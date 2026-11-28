@@ -10,9 +10,12 @@ const termLog = document.getElementById('lx-term-log');
 const termForm = document.getElementById('lx-term-form');
 const termInput = document.getElementById('lx-term-input');
 const termPrompt = document.getElementById('lx-term-prompt');
+const termTitle = document.getElementById('lx-term-title');
 const missionsEl = document.getElementById('lx-missions');
 const scoreBadge = document.getElementById('lx-score-badge');
+const progressFill = document.getElementById('lx-progress-fill');
 const resetBtn = document.getElementById('lx-btn-reset');
+const clearBtn = document.getElementById('lx-btn-clear');
 const quickEl = document.getElementById('lx-quick-cmds');
 const modeLinuxBtn = document.getElementById('lx-mode-linux');
 const modeGitBtn = document.getElementById('lx-mode-git');
@@ -27,7 +30,11 @@ function currentMissions() {
 }
 
 function promptText() {
-  const shortCwd = state.cwd === '/home/sre' ? '~' : state.cwd;
+  const shortCwd = state.cwd === '/home/sre' ? '~' : state.cwd.replace('/home/sre/', '~/');
+  if (state.cwd.startsWith(state.git.repoPath)) {
+    const br = state.git.headBranch || 'detached';
+    return `${state.user}@${state.host}:${shortCwd} (${br})$`;
+  }
   return `${state.user}@${state.host}:${shortCwd}$`;
 }
 
@@ -78,8 +85,14 @@ function renderMissions() {
     card.append(head, p, hintBtn, hintText);
     missionsEl.appendChild(card);
   }
-  scoreBadge.textContent = `${done} / ${list.length} Missions Solved`;
+  scoreBadge.textContent = `${done} / ${list.length} Solved`;
+  if (progressFill) progressFill.style.width = `${Math.round((done / list.length) * 100)}%`;
   termPrompt.textContent = promptText();
+  if (termTitle) {
+    termTitle.textContent = activeMode === 'git'
+      ? `${state.user}@${state.host} — git (${state.git.headBranch || 'detached'})`
+      : `${state.user}@${state.host} — bash (${state.cwd})`;
+  }
 }
 
 function runInput(raw) {
@@ -143,7 +156,7 @@ function renderQuickCommands() {
   for (const q of QUICK_BY_MODE[activeMode]) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'tool-btn tool-btn-sm';
+    btn.className = 'lx-quick-chip';
     btn.textContent = q;
     btn.addEventListener('click', () => {
       runInput(q);
@@ -152,6 +165,11 @@ function renderQuickCommands() {
     quickEl.appendChild(btn);
   }
 }
+
+clearBtn?.addEventListener('click', () => {
+  termLog.innerHTML = '';
+  termInput.focus();
+});
 
 function switchMode(mode) {
   activeMode = mode;

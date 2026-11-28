@@ -34,32 +34,50 @@
   <h1>Interactive Linux Shell &amp; Troubleshooting Lab</h1>
   <p class="tool-lead">Type real Linux commands on a simulated Ubuntu host (<code>prod-web-01</code>). Practice permissions, process hunting, pipes (<code>|</code>), log triage, and disk recovery—zero setup required.</p>
 
-  <section class="tool-card" aria-labelledby="lx-lab-h">
+  <section class="tool-card lx-shell-card" aria-labelledby="lx-lab-h">
     <div class="lx-bar">
-      <h2 id="lx-lab-h" style="margin: 0;">Terminal &amp; Practice Missions</h2>
-      <div class="lx-bar__right">
-        <div class="tool-row" role="group" aria-label="Lab mode">
-          <button id="lx-mode-linux" type="button" class="tool-btn tool-btn-sm is-active">Linux SRE</button>
-          <button id="lx-mode-git" type="button" class="tool-btn tool-btn-sm">Git Practice</button>
+      <div class="lx-bar__left">
+        <h2 id="lx-lab-h" style="margin: 0;">Terminal &amp; Practice Missions</h2>
+        <div class="lx-segmented" role="group" aria-label="Lab mode">
+          <button id="lx-mode-linux" type="button" class="lx-seg-btn is-active">Linux SRE</button>
+          <button id="lx-mode-git" type="button" class="lx-seg-btn">Git Practice</button>
         </div>
-        <span id="lx-score-badge" class="sql-plan-pill">0 / 6 Missions Solved</span>
+      </div>
+      <div class="lx-bar__right">
+        <div class="lx-progress-wrap">
+          <span id="lx-score-badge" class="lx-score-pill">0 / 6 Solved</span>
+          <div class="lx-progress-track" aria-hidden="true"><div id="lx-progress-fill" class="lx-progress-fill"></div></div>
+        </div>
         <button id="lx-btn-reset" type="button" class="tool-btn tool-btn-sm">Reset VM</button>
       </div>
     </div>
 
     <div class="lx-layout">
       <div class="lx-term-wrap">
-        <div class="lx-quick" id="lx-quick-cmds" aria-label="Quick commands"></div>
+        <div class="lx-quick-row">
+          <span class="lx-quick-label">Quick run:</span>
+          <div class="lx-quick" id="lx-quick-cmds" aria-label="Quick commands"></div>
+        </div>
         <div class="lx-term" role="region" aria-label="Linux terminal">
+          <div class="lx-term__chrome">
+            <div class="lx-term__dots" aria-hidden="true">
+              <span class="lx-dot lx-dot--red"></span>
+              <span class="lx-dot lx-dot--yellow"></span>
+              <span class="lx-dot lx-dot--green"></span>
+            </div>
+            <span id="lx-term-title" class="lx-term__title">sre@prod-web-01 — bash</span>
+            <button id="lx-btn-clear" type="button" class="lx-term__clear">Clear</button>
+          </div>
           <div id="lx-term-log" class="lx-term__log"></div>
           <form id="lx-term-form" class="lx-term__form" autocomplete="off">
             <label id="lx-term-prompt" for="lx-term-input" class="lx-term__prompt">sre@prod-web-01:~$</label>
-            <input id="lx-term-input" class="lx-term__input" type="text" spellcheck="false" autocapitalize="off" placeholder="Type a command (e.g. help, ls -la, ss -tulpn)..." autofocus>
+            <input id="lx-term-input" class="lx-term__input" type="text" spellcheck="false" autocapitalize="off" placeholder="Type a command (help, ls -la, git status)..." autofocus>
           </form>
         </div>
       </div>
 
       <aside class="lx-missions-wrap" aria-label="Missions">
+        <h3 class="lx-missions-heading">Missions</h3>
         <div id="lx-missions" class="lx-missions"></div>
       </aside>
     </div>
