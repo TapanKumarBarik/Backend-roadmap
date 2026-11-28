@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interactive Linux Shell &amp; Troubleshooting Lab · %SITE_NAME%</title>
+<meta name="description" content="Practice real Linux shell commands in your browser: fix chmod permissions, kill rogue processes on port 8080, pipe access logs with grep/awk/sort/uniq, and reclaim disk space.">
+<link rel="canonical" href="%SITE_URL%/tools/linux-shell/">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta name="theme-color" content="#111111">
+<meta property="og:site_name" content="%SITE_NAME%">
+<meta property="og:type" content="website">
+<meta property="og:url" content="%SITE_URL%/tools/linux-shell/">
+<meta property="og:title" content="Interactive Linux Shell &amp; Troubleshooting Lab">
+<meta property="og:description" content="Type real Linux commands (ls, chmod, grep, awk, ss, kill, systemctl, df) in an interactive virtual Ubuntu shell to solve 6 production SRE missions.">
+<meta property="og:image" content="%SITE_SOCIAL_IMAGE%">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="%SITE_SOCIAL_IMAGE%">
+</head>
+<body class="tool">
+<header class="tool-top tool-top--wide">
+  <a class="tool-brand" href="/">%SITE_NAME%</a>
+  <nav aria-label="Related">
+    <a href="/tools/">Interactive Labs</a>
+    <a href="/learn/01-linux/">Linux Course</a>
+    <a href="/practice/">Practice</a>
+    <a href="/videos/">Videos</a>
+  </nav>
+</header>
+
+<main class="tool-main tool-main--lab">
+  <h1>Interactive Linux Shell &amp; Troubleshooting Lab</h1>
+  <p class="tool-lead">Type real Linux commands on a simulated Ubuntu host (<code>prod-web-01</code>). Practice permissions, process hunting, pipes (<code>|</code>), log triage, and disk recovery—zero setup required.</p>
+
+  <section class="tool-card" aria-labelledby="lx-lab-h">
+    <div class="lx-bar">
+      <h2 id="lx-lab-h" style="margin: 0;">Terminal &amp; SRE Missions</h2>
+      <div class="lx-bar__right">
+        <span id="lx-score-badge" class="sql-plan-pill">0 / 6 Missions Solved</span>
+        <button id="lx-btn-reset" type="button" class="tool-btn tool-btn-sm">Reset VM</button>
+      </div>
+    </div>
+
+    <div class="lx-layout">
+      <div class="lx-term-wrap">
+        <div class="lx-quick" id="lx-quick-cmds" aria-label="Quick commands"></div>
+        <div class="lx-term" role="region" aria-label="Linux terminal">
+          <div id="lx-term-log" class="lx-term__log"></div>
+          <form id="lx-term-form" class="lx-term__form" autocomplete="off">
+            <label id="lx-term-prompt" for="lx-term-input" class="lx-term__prompt">sre@prod-web-01:~$</label>
+            <input id="lx-term-input" class="lx-term__input" type="text" spellcheck="false" autocapitalize="off" placeholder="Type a command (e.g. help, ls -la, ss -tulpn)..." autofocus>
+          </form>
+        </div>
+      </div>
+
+      <aside class="lx-missions-wrap" aria-label="Missions">
+        <div id="lx-missions" class="lx-missions"></div>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<script type="module" src="/src/tools/linuxShellLab.js"></script>
+</body>
+</html>

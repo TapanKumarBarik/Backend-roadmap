@@ -145,6 +145,15 @@ export const TOOLS_CATALOG = {
     badge: 'On-Call Outage Lab',
     tagline: 'Step into an on-call SEV-1 outage: diagnose CPU spikes, thread pool exhaustion, database locks, and apply mitigations.',
     animType: 'incident-telemetry'
+  },
+  'linux-shell': {
+    id: 'linux-shell',
+    title: 'Interactive Linux Shell & Troubleshooting Lab',
+    shortTitle: 'Linux Shell Lab',
+    href: '/tools/linux-shell/',
+    badge: 'Interactive Shell',
+    tagline: 'Practice real Linux commands (chmod, grep | awk, ss, kill, systemctl, df) on a simulated Ubuntu host.',
+    animType: 'incident-telemetry'
   }
 };
 
@@ -250,7 +259,14 @@ export const LESSON_TOOLS_MAP = {
 
   // --- Observability & Incident Response ---
   'backend/08-observability-and-operational-readiness/00-error-handling-strategies/README.md': ['incident-debugger'],
-  'backend/08-observability-and-operational-readiness/04-logging-fundamentals/README.md': ['incident-debugger']
+  'backend/08-observability-and-operational-readiness/04-logging-fundamentals/README.md': ['incident-debugger'],
+
+  // --- Linux & Shell Troubleshooting ---
+  'learn/01-linux/README.md': ['linux-shell'],
+  'learn/01-linux/01-filesystem-navigation/README.md': ['linux-shell'],
+  'learn/01-linux/03-permissions-and-ownership/README.md': ['linux-shell'],
+  'learn/01-linux/04-processes-and-signals/README.md': ['linux-shell'],
+  'learn/01-linux/06-networking-tools/README.md': ['linux-shell']
 };
 
 /**

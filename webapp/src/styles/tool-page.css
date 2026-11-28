@@ -1199,3 +1199,37 @@ html[data-theme="auto"] .sd-meter.is-ok .sd-meter__value { color: #4ade80; }
   .ws-cluster-grid { grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); }
   .inc-output-box { overflow-x: auto; }
 }
+
+/* ---------- Interactive Linux Shell Lab (/tools/linux-shell/) ---------- */
+.lx-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
+.lx-bar__right { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.lx-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(260px, 1fr); gap: var(--space-4); align-items: start; }
+.lx-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--space-2); }
+.lx-term { background: #0d1117; color: #e6edf3; border: 1px solid #30363d; border-radius: var(--r-md); padding: 12px; font-family: var(--mono); font-size: 13px; line-height: 1.5; }
+.lx-term__log { height: 380px; overflow-y: auto; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lx-line--cmd { color: #79c0ff; font-weight: 600; margin-top: 6px; }
+.lx-line--out { color: #e6edf3; }
+.lx-line--err { color: #ff7b72; }
+.lx-line--meta { color: #8b949e; }
+.lx-term__form { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #30363d; }
+.lx-term__prompt { color: #7ee787; font-weight: 600; white-space: nowrap; }
+.lx-term__input { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: #e6edf3; font: inherit; }
+.lx-missions { display: grid; gap: var(--space-2); }
+.lx-mission { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-sunken); display: grid; gap: 6px; }
+.lx-mission.is-done { border-color: #10b981; background: color-mix(in srgb, #10b981 10%, var(--bg-raised)); }
+.lx-mission__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--text-sm); }
+.lx-mission__badge { font-size: 11px; font-weight: 700; text-transform: uppercase; padding: 2px 8px; border-radius: var(--r-pill); border: 1px solid var(--border); color: var(--fg-muted); }
+.lx-mission__badge.is-done { border-color: #10b981; color: #10b981; }
+.lx-mission__prompt { margin: 0; font-size: 13px; line-height: 1.45; color: var(--fg-muted); }
+.lx-mission__hint { font-size: 12px; overflow-wrap: anywhere; }
+
+@media (max-width: 860px) {
+  .lx-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .lx-term__log { height: 280px; }
+  .lx-term__form { flex-wrap: wrap; }
+}
+@media (pointer: coarse) {
+  .lx-term__input { font-size: 16px; min-height: 36px; }
+}

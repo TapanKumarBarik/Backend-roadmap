@@ -871,6 +871,11 @@
       "id": "incident-debugger",
       "url": "/tools/incident-debugger/",
       "entry": "tools/incident-debugger/index.html"
+    },
+    {
+      "id": "linux-shell",
+      "url": "/tools/linux-shell/",
+      "entry": "tools/linux-shell/index.html"
     }
   ]
 }
