@@ -1,16 +1,53 @@
 // Pure virtual Linux shell engine & interactive SRE missions for /tools/linux-shell/.
 // Zero external dependencies; runs 100% client-side and in Node unit tests.
 
-export function createInitialState() {
+export function createInitialState(mode = 'linux') {
   return {
-    cwd: '/home/sre',
+    mode,
+    cwd: mode === 'git' ? '/home/sre/app-repo' : '/home/sre',
     user: 'sre',
     host: 'prod-web-01',
     history: [],
     lastQueryOutput: '',
     diskUsedPct: 96,
+    git: {
+      repoPath: '/home/sre/app-repo',
+      headBranch: 'main',
+      detachedHead: null,
+      branches: {
+        main: 'c3d4e5f',
+        'feature/auth': 'b7a8c9d',
+        'hotfix/null-ptr': 'f9e8d7c'
+      },
+      remoteBranches: {
+        'origin/main': 'c3d4e5f',
+        'origin/feature/auth': 'b7a8c9d'
+      },
+      commits: {
+        'a0b1c2d': { hash: 'a0b1c2d', parent: null, msg: 'chore: initial api-gateway scaffold' },
+        'c3d4e5f': { hash: 'c3d4e5f', parent: 'a0b1c2d', msg: 'feat: add healthcheck endpoint' },
+        'a1b2c3d': { hash: 'a1b2c3d', parent: 'c3d4e5f', msg: 'feat: add circuit breaker (lost via reset)' },
+        'b7a8c9d': { hash: 'b7a8c9d', parent: 'a0b1c2d', msg: 'feat(auth): verify JWT expiry' },
+        'f9e8d7c': { hash: 'f9e8d7c', parent: 'a0b1c2d', msg: 'fix: guard null pointer in checkout' }
+      },
+      staged: ['.env.local'],
+      unstaged: ['server.js'],
+      reflog: [
+        'c3d4e5f HEAD@{0}: reset: moving to c3d4e5f',
+        'a1b2c3d HEAD@{1}: commit: feat: add circuit breaker (lost via reset)',
+        'c3d4e5f HEAD@{2}: commit: feat: add healthcheck endpoint'
+      ],
+      nextSeq: 1,
+      cherryPickedHotfix: false,
+      rebasedAuth: false,
+      pushedForceLease: false
+    },
     files: {
       '/home/sre': { type: 'dir', mode: '0755', owner: 'sre' },
+      '/home/sre/app-repo': { type: 'dir', mode: '0755', owner: 'sre' },
+      '/home/sre/app-repo/server.js': { type: 'file', mode: '0644', owner: 'sre', size: 220, content: 'export const port = 8080;\n' },
+      '/home/sre/app-repo/.env.local': { type: 'file', mode: '0600', owner: 'sre', size: 64, content: 'AWS_SECRET_ACCESS_KEY=AKIAIOSFODNN7EXAMPLE\n' },
+      '/home/sre/app-repo/README.md': { type: 'file', mode: '0644', owner: 'sre', size: 42, content: '# App Repo\nPractice Git workflows here.\n' },
       '/home/sre/notes.txt': {
         type: 'file',
         mode: '0644',
@@ -145,6 +182,51 @@ export const MISSIONS = [
     prompt: 'Check disk usage (df -h) and remove the 42 GB stale archive at /var/log/backups/dump-2026.tar.gz.',
     hint: 'df -h && rm /var/log/backups/dump-2026.tar.gz',
     check: (s) => !s.files['/var/log/backups/dump-2026.tar.gz']
+  }
+];
+
+export const GIT_MISSIONS = [
+  {
+    id: 'git-unstage-secret',
+    title: '1. Unstage leaked .env.local secret',
+    prompt: 'Someone ran git add -A and staged .env.local! Unstage it without deleting the file.',
+    hint: 'git restore --staged .env.local',
+    check: (s) => !s.git.staged.includes('.env.local') && Boolean(s.files['/home/sre/app-repo/.env.local'])
+  },
+  {
+    id: 'git-branch-commit',
+    title: '2. Create branch & commit server.js',
+    prompt: 'Create a feature/rate-limit branch, stage server.js, and commit your change.',
+    hint: 'git switch -c feature/rate-limit && git add server.js && git commit -m "feat: add rate limit"',
+    check: (s) => Boolean(s.git.branches['feature/rate-limit']) && s.git.branches['feature/rate-limit'] !== 'c3d4e5f' && s.git.branches['feature/rate-limit'] !== 'a1b2c3d'
+  },
+  {
+    id: 'git-cherry-pick',
+    title: '3. Cherry-pick hotfix onto main',
+    prompt: 'Switch back to main and cherry-pick the production hotfix commit f9e8d7c from hotfix/null-ptr.',
+    hint: 'git switch main && git cherry-pick f9e8d7c',
+    check: (s) => s.git.cherryPickedHotfix
+  },
+  {
+    id: 'git-reflog-rescue',
+    title: '4. Rescue lost commit via reflog',
+    prompt: 'Inspect git reflog to find the commit lost by reset (a1b2c3d) and recover it (reset or cherry-pick or rescue branch).',
+    hint: 'git reflog && git branch rescue a1b2c3d',
+    check: (s) => s.history.some((c) => c.includes('reflog')) && (Object.values(s.git.branches).includes('a1b2c3d') || s.git.historyRescued)
+  },
+  {
+    id: 'git-rebase-main',
+    title: '5. Rebase feature/auth onto main',
+    prompt: 'Switch to feature/auth and replay its commit on top of main using git rebase main.',
+    hint: 'git switch feature/auth && git rebase main',
+    check: (s) => s.git.rebasedAuth
+  },
+  {
+    id: 'git-force-lease',
+    title: '6. Safely push rebased branch',
+    prompt: 'Push your rebased feature/auth branch using --force-with-lease instead of raw --force.',
+    hint: 'git push --force-with-lease origin feature/auth',
+    check: (s) => s.git.pushedForceLease
   }
 ];
 
@@ -507,7 +589,207 @@ function runSingleCommand(state, rawCmd, stdinText) {
     return { out: state.files['/var/log/syslog'].content.replace(/\n$/, ''), err: '' };
   }
 
+  if (cmd === 'git') {
+    return runGitCommand(state, args);
+  }
+
   return { out: '', err: `${cmd}: command not found (type 'help' for supported commands)` };
+}
+
+function runGitCommand(state, args) {
+  if (!state.cwd.startsWith(state.git.repoPath)) {
+    return { out: '', err: 'fatal: not a git repository (cd ~/app-repo first)' };
+  }
+  const sub = args[0];
+  const rest = args.slice(1);
+  const g = state.git;
+  const headHash = () => g.detachedHead || g.branches[g.headBranch];
+
+  if (!sub || sub === '--help') {
+    return {
+      out: 'git commands: status, log [--oneline], branch, switch [-c], checkout [-b], add, restore --staged, commit -m, merge, rebase, cherry-pick, reset --hard, reflog, push [--force-with-lease]',
+      err: ''
+    };
+  }
+
+  if (sub === 'status') {
+    const lines = [`On branch ${g.headBranch || 'HEAD detached'}`];
+    if (g.staged.length) {
+      lines.push('Changes to be committed:');
+      g.staged.forEach((f) => lines.push(`  modified:   ${f}`));
+    }
+    if (g.unstaged.length) {
+      lines.push('Changes not staged for commit:');
+      g.unstaged.forEach((f) => lines.push(`  modified:   ${f}`));
+    }
+    if (!g.staged.length && !g.unstaged.length) lines.push('nothing to commit, working tree clean');
+    return { out: lines.join('\n'), err: '' };
+  }
+
+  if (sub === 'log') {
+    const out = [];
+    let cur = headHash();
+    const seen = new Set();
+    while (cur && g.commits[cur] && !seen.has(cur)) {
+      seen.add(cur);
+      const refs = [];
+      for (const [b, h] of Object.entries(g.branches)) {
+        if (h === cur) refs.push(b === g.headBranch ? `HEAD -> ${b}` : b);
+      }
+      for (const [rb, h] of Object.entries(g.remoteBranches)) {
+        if (h === cur) refs.push(rb);
+      }
+      const refStr = refs.length ? ` (${refs.join(', ')})` : '';
+      out.push(`${cur}${refStr} ${g.commits[cur].msg}`);
+      cur = g.commits[cur].parent;
+    }
+    return { out: out.join('\n'), err: '' };
+  }
+
+  if (sub === 'branch') {
+    if (!rest.length || rest[0] === '-a') {
+      const lines = Object.keys(g.branches).map((b) => `${b === g.headBranch ? '* ' : '  '}${b}`);
+      if (rest[0] === '-a') {
+        Object.keys(g.remoteBranches).forEach((rb) => lines.push(`  remotes/${rb}`));
+      }
+      return { out: lines.join('\n'), err: '' };
+    }
+    if (rest[0] === '-d' || rest[0] === '-D') {
+      const name = rest[1];
+      if (!g.branches[name]) return { out: '', err: `error: branch '${name}' not found.` };
+      delete g.branches[name];
+      return { out: `Deleted branch ${name}.`, err: '' };
+    }
+    const name = rest[0];
+    const target = rest[1] && g.commits[rest[1]] ? rest[1] : headHash();
+    g.branches[name] = target;
+    return { out: `Created branch '${name}' at ${target}.`, err: '' };
+  }
+
+  if (sub === 'switch' || sub === 'checkout') {
+    const createFlag = rest[0] === '-c' || rest[0] === '-b';
+    const name = createFlag ? rest[1] : rest[0];
+    if (!name) return { out: '', err: `git ${sub}: missing branch name` };
+    if (createFlag) {
+      g.branches[name] = headHash();
+      g.headBranch = name;
+      g.detachedHead = null;
+      g.reflog.unshift(`${headHash()} HEAD@{0}: checkout: moving to ${name}`);
+      return { out: `Switched to a new branch '${name}'`, err: '' };
+    }
+    if (g.branches[name]) {
+      g.headBranch = name;
+      g.detachedHead = null;
+      g.reflog.unshift(`${g.branches[name]} HEAD@{0}: checkout: moving to ${name}`);
+      return { out: `Switched to branch '${name}'`, err: '' };
+    }
+    return { out: '', err: `error: pathspec '${name}' did not match any branch` };
+  }
+
+  if (sub === 'add') {
+    const target = rest[0];
+    if (!target) return { out: '', err: 'Nothing specified, nothing added.' };
+    if (target === '.' || target === '-A') {
+      for (const f of g.unstaged) {
+        if (!g.staged.includes(f)) g.staged.push(f);
+      }
+      g.unstaged = [];
+      return { out: '', err: '' };
+    }
+    const idx = g.unstaged.indexOf(target);
+    if (idx !== -1) {
+      g.unstaged.splice(idx, 1);
+      if (!g.staged.includes(target)) g.staged.push(target);
+    }
+    return { out: '', err: '' };
+  }
+
+  if (sub === 'restore') {
+    const isStaged = rest.includes('--staged');
+    const file = rest.find((a) => !a.startsWith('-'));
+    if (isStaged && file) {
+      const idx = g.staged.indexOf(file);
+      if (idx !== -1) {
+        g.staged.splice(idx, 1);
+        if (!g.unstaged.includes(file)) g.unstaged.push(file);
+      }
+      return { out: '', err: '' };
+    }
+    return { out: '', err: 'usage: git restore --staged <file>' };
+  }
+
+  if (sub === 'commit') {
+    const mIdx = rest.indexOf('-m');
+    const msg = mIdx !== -1 ? rest[mIdx + 1] : null;
+    if (!msg) return { out: '', err: 'error: provide a commit message with -m "..."' };
+    if (!g.staged.length && !rest.includes('--allow-empty')) {
+      return { out: '', err: 'nothing staged to commit (use git add <file>)' };
+    }
+    const newHash = `e${String(g.nextSeq++).padStart(6, '0')}`;
+    g.commits[newHash] = { hash: newHash, parent: headHash(), msg };
+    g.branches[g.headBranch] = newHash;
+    g.staged = [];
+    g.reflog.unshift(`${newHash} HEAD@{0}: commit: ${msg}`);
+    return { out: `[${g.headBranch} ${newHash}] ${msg}`, err: '' };
+  }
+
+  if (sub === 'cherry-pick') {
+    const hash = rest[0];
+    if (!hash || !g.commits[hash]) return { out: '', err: `fatal: bad revision '${hash}'` };
+    const newHash = `cp${String(g.nextSeq++).padStart(5, '0')}`;
+    g.commits[newHash] = { hash: newHash, parent: headHash(), msg: g.commits[hash].msg };
+    g.branches[g.headBranch] = newHash;
+    g.reflog.unshift(`${newHash} HEAD@{0}: cherry-pick: ${g.commits[hash].msg}`);
+    if (hash === 'f9e8d7c' && g.headBranch === 'main') g.cherryPickedHotfix = true;
+    if (hash === 'a1b2c3d') g.historyRescued = true;
+    return { out: `[${g.headBranch} ${newHash}] ${g.commits[hash].msg}`, err: '' };
+  }
+
+  if (sub === 'rebase') {
+    const target = rest[0];
+    if (!target || !g.branches[target]) return { out: '', err: `fatal: invalid upstream '${target}'` };
+    const curHash = headHash();
+    const newHash = `rb${String(g.nextSeq++).padStart(5, '0')}`;
+    g.commits[newHash] = { hash: newHash, parent: g.branches[target], msg: g.commits[curHash].msg };
+    g.branches[g.headBranch] = newHash;
+    g.reflog.unshift(`${newHash} HEAD@{0}: rebase (finish): returning to refs/heads/${g.headBranch}`);
+    if (g.headBranch === 'feature/auth' && target === 'main') g.rebasedAuth = true;
+    return { out: `Successfully rebased and updated refs/heads/${g.headBranch}.`, err: '' };
+  }
+
+  if (sub === 'merge') {
+    const src = rest[0];
+    if (!src || !g.branches[src]) return { out: '', err: `merge: ${src} - not something we can merge` };
+    const newHash = `mg${String(g.nextSeq++).padStart(5, '0')}`;
+    g.commits[newHash] = { hash: newHash, parent: headHash(), msg: `Merge branch '${src}' into ${g.headBranch}` };
+    g.branches[g.headBranch] = newHash;
+    g.reflog.unshift(`${newHash} HEAD@{0}: merge ${src}: Merge made`);
+    return { out: `Merge made by the 'ort' strategy.`, err: '' };
+  }
+
+  if (sub === 'reset') {
+    const ref = rest.find((a) => !a.startsWith('-'));
+    const target = ref === 'HEAD~1' ? g.commits[headHash()]?.parent : (g.branches[ref] || (g.commits[ref] ? ref : null));
+    if (!target) return { out: '', err: `fatal: ambiguous argument '${ref}': unknown revision` };
+    g.branches[g.headBranch] = target;
+    g.reflog.unshift(`${target} HEAD@{0}: reset: moving to ${ref}`);
+    if (target === 'a1b2c3d') g.historyRescued = true;
+    return { out: `HEAD is now at ${target} ${g.commits[target]?.msg || ''}`, err: '' };
+  }
+
+  if (sub === 'reflog') {
+    return { out: g.reflog.join('\n'), err: '' };
+  }
+
+  if (sub === 'push') {
+    const hasLease = rest.includes('--force-with-lease');
+    const branch = rest.filter((a) => !a.startsWith('-') && a !== 'origin')[0] || g.headBranch;
+    g.remoteBranches[`origin/${branch}`] = g.branches[branch] || headHash();
+    if (hasLease && branch === 'feature/auth' && g.rebasedAuth) g.pushedForceLease = true;
+    return { out: `To github.com:org/app-repo.git\n   -> origin/${branch}`, err: '' };
+  }
+
+  return { out: '', err: `git: '${sub}' is not supported in this sandbox (try 'git --help')` };
 }
 
 export function executeCommand(state, rawInput) {
@@ -536,7 +818,7 @@ export function autocompleteInput(state, input) {
   const parts = String(input || '').split(/\s+/);
   const last = parts[parts.length - 1] || '';
   if (parts.length <= 1) {
-    const cmds = ['awk', 'cat', 'cd', 'chmod', 'clear', 'df', 'dmesg', 'du', 'echo', 'free', 'grep', 'head', 'help', 'kill', 'ls', 'lsof', 'mkdir', 'ps', 'pwd', 'rm', 'sort', 'ss', 'systemctl', 'tail', 'touch', 'uname', 'uniq', 'wc', 'whoami'];
+    const cmds = ['awk', 'cat', 'cd', 'chmod', 'clear', 'df', 'dmesg', 'du', 'echo', 'free', 'git', 'grep', 'head', 'help', 'kill', 'ls', 'lsof', 'mkdir', 'ps', 'pwd', 'rm', 'sort', 'ss', 'systemctl', 'tail', 'touch', 'uname', 'uniq', 'wc', 'whoami'];
     const hits = cmds.filter((c) => c.startsWith(last));
     return hits.length === 1 ? hits[0] + ' ' : null;
   }

@@ -1,11 +1,12 @@
 import '../styles/tokens.css';
 import '../styles/tool-page.css';
 import { initToolShell } from '../lib/toolShell.js';
-import { createInitialState, executeCommand, MISSIONS, autocompleteInput } from '../lib/linux/shellEngine.js';
+import { createInitialState, executeCommand, MISSIONS, GIT_MISSIONS, autocompleteInput } from '../lib/linux/shellEngine.js';
 
 initToolShell();
 
-let state = createInitialState();
+let activeMode = new URLSearchParams(window.location.search).get('mode') === 'git' ? 'git' : 'linux';
+let state = createInitialState(activeMode);
 let cmdHistory = [];
 let historyIdx = -1;
 
@@ -17,8 +18,17 @@ const missionsEl = document.getElementById('lx-missions');
 const scoreBadge = document.getElementById('lx-score-badge');
 const resetBtn = document.getElementById('lx-btn-reset');
 const quickEl = document.getElementById('lx-quick-cmds');
+const modeLinuxBtn = document.getElementById('lx-mode-linux');
+const modeGitBtn = document.getElementById('lx-mode-git');
 
-const QUICK_COMMANDS = ['ls -la', 'ss -tulpn', 'ps aux', 'df -h', 'grep -i oom /var/log/syslog', 'help'];
+const QUICK_BY_MODE = {
+  linux: ['ls -la', 'ss -tulpn', 'ps aux', 'df -h', 'grep -i oom /var/log/syslog', 'help'],
+  git: ['git status', 'git log --oneline', 'git branch -a', 'git reflog', 'git --help']
+};
+
+function currentMissions() {
+  return activeMode === 'git' ? GIT_MISSIONS : MISSIONS;
+}
 
 function promptText() {
   const shortCwd = state.cwd === '/home/sre' ? '~' : state.cwd;
@@ -34,9 +44,10 @@ function appendLine(text, cls = 'lx-line') {
 }
 
 function renderMissions() {
+  const list = currentMissions();
   let done = 0;
   missionsEl.innerHTML = '';
-  for (const m of MISSIONS) {
+  for (const m of list) {
     const ok = m.check(state);
     if (ok) done++;
     const card = document.createElement('div');
@@ -71,7 +82,7 @@ function renderMissions() {
     card.append(head, p, hintBtn, hintText);
     missionsEl.appendChild(card);
   }
-  scoreBadge.textContent = `${done} / ${MISSIONS.length} Missions Solved`;
+  scoreBadge.textContent = `${done} / ${list.length} Missions Solved`;
   termPrompt.textContent = promptText();
 }
 
@@ -131,24 +142,39 @@ termInput.addEventListener('keydown', (e) => {
 
 termLog.addEventListener('click', () => termInput.focus());
 
-resetBtn.addEventListener('click', () => {
-  state = createInitialState();
-  cmdHistory = [];
-  historyIdx = -1;
-  bootBanner();
-  termInput.focus();
-});
-
-for (const q of QUICK_COMMANDS) {
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'tool-btn tool-btn-sm';
-  btn.textContent = q;
-  btn.addEventListener('click', () => {
-    runInput(q);
-    termInput.focus();
-  });
-  quickEl.appendChild(btn);
+function renderQuickCommands() {
+  quickEl.innerHTML = '';
+  for (const q of QUICK_BY_MODE[activeMode]) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tool-btn tool-btn-sm';
+    btn.textContent = q;
+    btn.addEventListener('click', () => {
+      runInput(q);
+      termInput.focus();
+    });
+    quickEl.appendChild(btn);
+  }
 }
 
+function switchMode(mode) {
+  activeMode = mode;
+  state = createInitialState(mode);
+  cmdHistory = [];
+  historyIdx = -1;
+  modeLinuxBtn?.classList.toggle('is-active', mode === 'linux');
+  modeGitBtn?.classList.toggle('is-active', mode === 'git');
+  renderQuickCommands();
+  bootBanner();
+  termInput.focus();
+}
+
+modeLinuxBtn?.addEventListener('click', () => switchMode('linux'));
+modeGitBtn?.addEventListener('click', () => switchMode('git'));
+
+resetBtn.addEventListener('click', () => switchMode(activeMode));
+
+modeLinuxBtn?.classList.toggle('is-active', activeMode === 'linux');
+modeGitBtn?.classList.toggle('is-active', activeMode === 'git');
+renderQuickCommands();
 bootBanner();

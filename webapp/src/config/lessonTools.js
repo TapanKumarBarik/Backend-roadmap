@@ -266,7 +266,13 @@ export const LESSON_TOOLS_MAP = {
   'learn/01-linux/01-filesystem-navigation/README.md': ['linux-shell'],
   'learn/01-linux/03-permissions-and-ownership/README.md': ['linux-shell'],
   'learn/01-linux/04-processes-and-signals/README.md': ['linux-shell'],
-  'learn/01-linux/06-networking-tools/README.md': ['linux-shell']
+  'learn/01-linux/06-networking-tools/README.md': ['linux-shell'],
+
+  // --- Git & Version Control ---
+  'learn/08-git-and-version-control/README.md': ['linux-shell'],
+  'learn/08-git-and-version-control/02-branching-and-merging/README.md': ['linux-shell'],
+  'learn/08-git-and-version-control/03-rebasing-and-history-rewriting/README.md': ['linux-shell'],
+  'learn/08-git-and-version-control/07-troubleshooting-and-recovery/README.md': ['linux-shell']
 };
 
 /**

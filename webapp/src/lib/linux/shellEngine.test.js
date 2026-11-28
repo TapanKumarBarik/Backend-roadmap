@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInitialState, executeCommand, MISSIONS, autocompleteInput } from './shellEngine.js';
+import { createInitialState, executeCommand, MISSIONS, GIT_MISSIONS, autocompleteInput } from './shellEngine.js';
 
 test('linux shell supports navigation, chmod, kill, systemctl, rm, and pipes', () => {
   const state = createInitialState();
@@ -47,4 +47,35 @@ test('autocomplete completes commands and relative file paths', () => {
   const state = createInitialState();
   assert.equal(autocompleteInput(state, 'sys'), 'systemctl ');
   assert.equal(autocompleteInput(state, 'cat no'), 'cat notes.txt');
+});
+
+test('git practice mode supports unstage, branch+commit, cherry-pick, reflog rescue, rebase, and force-with-lease', () => {
+  const state = createInitialState('git');
+  assert.equal(executeCommand(state, 'pwd').out, '/home/sre/app-repo');
+
+  // 1. Unstage .env.local
+  executeCommand(state, 'git restore --staged .env.local');
+  assert.equal(GIT_MISSIONS[0].check(state), true);
+
+  // 2. Create feature/rate-limit and commit server.js
+  executeCommand(state, 'git switch -c feature/rate-limit && git add server.js && git commit -m "feat: rate limit"');
+  assert.equal(GIT_MISSIONS[1].check(state), true);
+
+  // 3. Cherry-pick hotfix onto main
+  executeCommand(state, 'git switch main && git cherry-pick f9e8d7c');
+  assert.equal(GIT_MISSIONS[2].check(state), true);
+
+  // 4. Reflog rescue
+  const reflog = executeCommand(state, 'git reflog');
+  assert.match(reflog.out, /a1b2c3d/);
+  executeCommand(state, 'git branch rescue a1b2c3d');
+  assert.equal(GIT_MISSIONS[3].check(state), true);
+
+  // 5. Rebase feature/auth onto main
+  executeCommand(state, 'git switch feature/auth && git rebase main');
+  assert.equal(GIT_MISSIONS[4].check(state), true);
+
+  // 6. Safe push --force-with-lease
+  executeCommand(state, 'git push --force-with-lease origin feature/auth');
+  assert.equal(GIT_MISSIONS[5].check(state), true);
 });
