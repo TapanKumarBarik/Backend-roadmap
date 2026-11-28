@@ -207,16 +207,74 @@ body.tool.tool--lesson::before { opacity: 0.18; mask-image: linear-gradient(180d
 .tool-sources li { margin: 4px 0; }
 
 /* ---------- the Network Lab's front page ---------- */
-.tool-hub { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin: var(--space-6) 0; }
-.tool-hub .tool-card {
-  margin: 0;
+.tool-hub-controls {
   display: grid;
   gap: var(--space-3);
-  align-content: start;
+  margin: var(--space-5) 0 var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-lg);
+  background: var(--bg-raised);
+}
+.tool-hub-search-wrap { display: flex; gap: var(--space-2); align-items: center; }
+.tool-hub-search {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 14px;
+  font: inherit;
+  font-size: 14.5px;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+.tool-hub-search:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tool-hub-clear {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tool-hub-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tool-hub-tab {
+  padding: 6px 13px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--bg);
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .15s, border-color .15s, color .15s;
+}
+.tool-hub-tab:hover { border-color: var(--fg-subtle); color: var(--fg); }
+.tool-hub-tab.is-active { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.tool-hub-count { font-size: 12.5px; color: var(--fg-subtle); font-variant-numeric: tabular-nums; }
+.tool-hub-empty {
+  text-align: center;
+  padding: var(--space-8) var(--space-4);
+  border: 1px dashed var(--border);
+  border-radius: var(--r-lg);
+  color: var(--fg-muted);
+}
+
+.tool-hub { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); margin: var(--space-4) 0 var(--space-6); }
+.tool-hub .tool-card {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
   position: relative;
   overflow: hidden;
   transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
 }
+.tool-hub .tool-card[hidden] { display: none; }
 .tool-hub .tool-card::before {
   content: "";
   position: absolute;
@@ -234,7 +292,7 @@ body.tool.tool--lesson::before { opacity: 0.18; mask-image: linear-gradient(180d
 }
 .tool-hub .tool-card:hover::before { opacity: 1; height: 4px; }
 .tool-hub__tag {
-  justify-self: start;
+  align-self: flex-start;
   font-family: var(--display);
   font-size: 11px;
   font-weight: 700;
@@ -248,7 +306,7 @@ body.tool.tool--lesson::before { opacity: 0.18; mask-image: linear-gradient(180d
 }
 .tool-hub h2 { margin: 0; font-family: var(--sans); font-size: 18px; letter-spacing: -.01em; text-transform: none; }
 .tool-hub p { margin: 0; color: var(--fg-muted); font-family: var(--sans); font-size: 15px; }
-.tool-hub .tool-btn { justify-self: start; margin-top: auto; }
+.tool-hub .tool-btn { align-self: flex-start; margin-top: auto; }
 @media (prefers-reduced-motion: reduce) {
   .tool-hub .tool-card { transition: none; }
   .tool-hub .tool-card:hover { transform: none; }
