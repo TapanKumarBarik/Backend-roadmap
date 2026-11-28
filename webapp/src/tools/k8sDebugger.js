@@ -8,6 +8,7 @@ let historyIdx = -1;
 const termLog = document.getElementById('k8s-term-log');
 const termForm = document.getElementById('k8s-term-form');
 const termInput = document.getElementById('k8s-term-input');
+const podStrip = document.getElementById('k8s-pod-strip');
 const missionsEl = document.getElementById('k8s-missions');
 const scoreBadge = document.getElementById('k8s-score-badge');
 const progressFill = document.getElementById('k8s-progress-fill');
@@ -24,12 +25,65 @@ const QUICK_CMDS = [
   'help'
 ];
 
+function classifyLine(line, baseCls) {
+  if (baseCls.includes('--cmd') || baseCls.includes('--meta') || baseCls.includes('--err')) return baseCls;
+  if (/CrashLoopBackOff|OOMKilled|FATAL|ERROR|Failed|Out of memory|exit-code/i.test(line)) return 'lx-line lx-line--err';
+  if (/Running|rolled back|updated|listening|ready|scheduled/i.test(line)) return 'lx-line lx-line--ok';
+  if (/ImagePullBackOff|Pending|Warning|BackOff|Insufficient/i.test(line)) return 'lx-line lx-line--warn';
+  if (/^NAME\s+READY|^Name:|^Events:/i.test(line)) return 'lx-line lx-line--hdr';
+  return baseCls;
+}
+
 function appendLine(text, cls = 'lx-line') {
-  const div = document.createElement('div');
-  div.className = cls;
-  div.textContent = text;
-  termLog.appendChild(div);
+  for (const line of String(text).split('\n')) {
+    const div = document.createElement('div');
+    div.className = classifyLine(line, cls);
+    div.textContent = line;
+    termLog.appendChild(div);
+  }
   termLog.scrollTop = termLog.scrollHeight;
+}
+
+function renderPodStrip() {
+  if (!podStrip) return;
+  podStrip.innerHTML = '';
+  for (const pod of Object.values(state.pods)) {
+    const tone = pod.status === 'Running' ? 'ok' : (pod.status === 'Pending' || pod.status === 'ImagePullBackOff' ? 'warn' : 'bad');
+    const card = document.createElement('div');
+    card.className = `lx-stat-card is-${tone}`;
+
+    const top = document.createElement('div');
+    top.className = 'lx-stat-card__top';
+    const dot = document.createElement('span');
+    dot.className = `lx-pulse-dot is-${tone}`;
+    const name = document.createElement('strong');
+    name.textContent = pod.name;
+    const status = document.createElement('span');
+    status.className = `lx-status-pill is-${tone}`;
+    status.textContent = pod.status;
+    top.append(dot, name, status);
+
+    const meta = document.createElement('div');
+    meta.className = 'lx-stat-card__meta';
+    meta.textContent = `Ready ${pod.ready} · Mem ${pod.memLimit} · Restarts ${pod.restarts}`;
+
+    const btns = document.createElement('div');
+    btns.className = 'lx-stat-card__actions';
+    const logsBtn = document.createElement('button');
+    logsBtn.type = 'button';
+    logsBtn.className = 'lx-mini-btn';
+    logsBtn.textContent = 'Logs';
+    logsBtn.addEventListener('click', () => runInput(`kubectl logs ${pod.name}`));
+    const descBtn = document.createElement('button');
+    descBtn.type = 'button';
+    descBtn.className = 'lx-mini-btn';
+    descBtn.textContent = 'Describe';
+    descBtn.addEventListener('click', () => runInput(`kubectl describe pod ${pod.name}`));
+    btns.append(logsBtn, descBtn);
+
+    card.append(top, meta, btns);
+    podStrip.appendChild(card);
+  }
 }
 
 function renderMissions() {
@@ -47,17 +101,27 @@ function renderMissions() {
     title.textContent = m.title;
     const badge = document.createElement('span');
     badge.className = `lx-mission__badge${ok ? ' is-done' : ''}`;
-    badge.textContent = ok ? 'Fixed' : 'Failing';
+    badge.textContent = ok ? '✓ Fixed' : 'Failing';
     head.append(title, badge);
 
     const p = document.createElement('p');
     p.className = 'lx-mission__prompt';
     p.textContent = m.prompt;
 
+    const hintRow = document.createElement('div');
+    hintRow.className = 'lx-hint-row';
     const hintBtn = document.createElement('button');
     hintBtn.type = 'button';
     hintBtn.className = 'tool-btn tool-btn-sm';
     hintBtn.textContent = 'Show Hint';
+    const runHintBtn = document.createElement('button');
+    runHintBtn.type = 'button';
+    runHintBtn.className = 'lx-mini-btn';
+    runHintBtn.textContent = 'Run Hint ▶';
+    runHintBtn.addEventListener('click', () => {
+      runInput(m.hint);
+      termInput.focus();
+    });
     const hintText = document.createElement('code');
     hintText.className = 'lx-mission__hint';
     hintText.hidden = true;
@@ -67,11 +131,13 @@ function renderMissions() {
       hintBtn.textContent = hintText.hidden ? 'Show Hint' : 'Hide Hint';
     });
 
-    card.append(head, p, hintBtn, hintText);
+    hintRow.append(hintBtn, runHintBtn);
+    card.append(head, p, hintRow, hintText);
     missionsEl.appendChild(card);
   }
-  scoreBadge.textContent = `${done} / ${K8S_MISSIONS.length} Fixed`;
+  scoreBadge.textContent = done === K8S_MISSIONS.length ? `All ${done}/${K8S_MISSIONS.length} Fixed!` : `${done} / ${K8S_MISSIONS.length} Fixed`;
   if (progressFill) progressFill.style.width = `${Math.round((done / K8S_MISSIONS.length) * 100)}%`;
+  renderPodStrip();
 }
 
 function runInput(raw) {
@@ -94,7 +160,7 @@ function runInput(raw) {
 function boot() {
   termLog.innerHTML = '';
   appendLine('Connected to Kubernetes context: prod-cluster (namespace: prod)', 'lx-line lx-line--meta');
-  appendLine("Run 'kubectl get pods' or 'help' to inspect failing workloads.\n", 'lx-line lx-line--meta');
+  appendLine("Click a pod card above or run 'kubectl get pods' / 'help'.\n", 'lx-line lx-line--meta');
   runInput('kubectl get pods');
 }
 
