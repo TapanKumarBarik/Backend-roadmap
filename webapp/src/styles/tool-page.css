@@ -1321,3 +1321,58 @@ html[data-theme="auto"] .sd-meter.is-ok .sd-meter__value { color: #4ade80; }
   .lx-term__input { font-size: 16px; min-height: 36px; }
   .lx-seg-btn, .lx-quick-chip { min-height: 36px; }
 }
+
+/* ---------- Auth Playground (/tools/auth-playground/) ---------- */
+.auth-card { padding: var(--space-5); }
+.auth-tabs { margin-bottom: var(--space-4); }
+.auth-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: start; }
+.auth-col { display: grid; gap: var(--space-3); min-width: 0; }
+.auth-field { display: grid; gap: 6px; font-size: var(--text-sm); font-weight: 600; color: var(--fg-muted); min-width: 0; }
+.auth-input, .auth-mono-input {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--sans);
+  font-size: 14px;
+}
+.auth-mono-input { font-family: var(--mono); font-size: 12.5px; line-height: 1.5; resize: vertical; }
+.auth-actions, .auth-pkce-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.auth-pkce-bar { margin-bottom: var(--space-3); }
+.auth-verdict {
+  padding: 10px 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--bg-sunken);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+.auth-verdict.is-ok { border-color: #10b981; background: color-mix(in srgb, #10b981 12%, var(--bg)); color: #10b981; }
+.auth-verdict.is-bad { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, var(--bg)); color: var(--danger); }
+.auth-pre {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-sunken);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 260px;
+}
+.auth-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.auth-form-grid label { display: grid; gap: 4px; font-size: var(--text-xs); font-weight: 650; color: var(--fg-muted); }
+.auth-check { display: flex !important; align-items: center; gap: 8px; align-self: end; padding: 8px 0; font-size: var(--text-sm) !important; color: var(--fg) !important; }
+
+@media (max-width: 780px) {
+  .auth-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .auth-card { padding: var(--space-3); }
+  .auth-form-grid { grid-template-columns: minmax(0, 1fr); }
+}

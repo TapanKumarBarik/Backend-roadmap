@@ -876,6 +876,11 @@
       "id": "linux-shell",
       "url": "/tools/linux-shell/",
       "entry": "tools/linux-shell/index.html"
+    },
+    {
+      "id": "auth-playground",
+      "url": "/tools/auth-playground/",
+      "entry": "tools/auth-playground/index.html"
     }
   ]
 }

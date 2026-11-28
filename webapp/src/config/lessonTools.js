@@ -154,6 +154,15 @@ export const TOOLS_CATALOG = {
     badge: 'Interactive Shell',
     tagline: 'Practice real Linux commands (chmod, grep | awk, ss, kill, systemctl, df) on a simulated Ubuntu host.',
     animType: 'incident-telemetry'
+  },
+  'auth-playground': {
+    id: 'auth-playground',
+    title: 'JWT, OAuth 2.0 & RBAC Flow Playground',
+    shortTitle: 'Auth Playground',
+    href: '/tools/auth-playground/',
+    badge: 'Security Lab',
+    tagline: 'Inspect HS256 JWTs, simulate OAuth 2.0 PKCE handshakes, and test multi-tenant RBAC/ABAC rules.',
+    animType: 'incident-telemetry'
   }
 };
 
@@ -272,7 +281,14 @@ export const LESSON_TOOLS_MAP = {
   'learn/08-git-and-version-control/README.md': ['linux-shell'],
   'learn/08-git-and-version-control/02-branching-and-merging/README.md': ['linux-shell'],
   'learn/08-git-and-version-control/03-rebasing-and-history-rewriting/README.md': ['linux-shell'],
-  'learn/08-git-and-version-control/07-troubleshooting-and-recovery/README.md': ['linux-shell']
+  'learn/08-git-and-version-control/07-troubleshooting-and-recovery/README.md': ['linux-shell'],
+
+  // --- Authentication, OAuth 2.0 & RBAC ---
+  'backend/03-authentication-and-authorization/README.md': ['auth-playground'],
+  'backend/03-authentication-and-authorization/01-jwt-and-token-based-auth/README.md': ['auth-playground'],
+  'backend/03-authentication-and-authorization/02-oauth2-and-oidc/README.md': ['auth-playground'],
+  'backend/03-authentication-and-authorization/03-rbac-and-abac/README.md': ['auth-playground'],
+  'system-design/13-security/README.md': ['auth-playground']
 };
 
 /**

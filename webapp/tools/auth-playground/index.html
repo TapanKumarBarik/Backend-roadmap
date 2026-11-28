@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JWT, OAuth 2.0 &amp; RBAC Flow Playground · %SITE_NAME%</title>
+<meta name="description" content="Interactive JWT (HS256) signer and tamper detector, OAuth 2.0 PKCE (S256) handshake simulator, and RBAC/ABAC policy evaluator.">
+<link rel="canonical" href="%SITE_URL%/tools/auth-playground/">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta name="theme-color" content="#111111">
+<meta property="og:site_name" content="%SITE_NAME%">
+<meta property="og:type" content="website">
+<meta property="og:url" content="%SITE_URL%/tools/auth-playground/">
+<meta property="og:title" content="JWT, OAuth 2.0 &amp; RBAC Flow Playground">
+<meta property="og:description" content="Inspect and tamper with HS256 JWTs, walk through an OAuth 2.0 PKCE handshake, and test multi-tenant RBAC + ABAC policies.">
+<meta property="og:image" content="%SITE_SOCIAL_IMAGE%">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="%SITE_SOCIAL_IMAGE%">
+</head>
+<body class="tool">
+<header class="tool-top tool-top--wide">
+  <a class="tool-brand" href="/">%SITE_NAME%</a>
+  <nav aria-label="Related">
+    <a href="/tools/">Interactive Labs</a>
+    <a href="/backend/03-authentication-and-authorization/">Auth Course</a>
+    <a href="/system-design/13-security/">Security Track</a>
+    <a href="/practice/">Practice</a>
+  </nav>
+</header>
+
+<main class="tool-main tool-main--lab">
+  <h1>JWT, OAuth 2.0 &amp; RBAC Flow Playground</h1>
+  <p class="tool-lead">Inspect real HMAC-SHA256 JWT signatures, walk through an OAuth 2.0 PKCE handshake (and try intercepting the auth code), and test multi-tenant RBAC + ABAC authorization rules.</p>
+
+  <section class="tool-card auth-card" aria-label="Auth playground">
+    <div class="lx-segmented auth-tabs" role="tablist" aria-label="Auth tools">
+      <button type="button" role="tab" aria-selected="true" class="lx-seg-btn is-active" data-tab="jwt">1. JWT Inspector &amp; Tamper</button>
+      <button type="button" role="tab" aria-selected="false" class="lx-seg-btn" data-tab="pkce">2. OAuth 2.0 + PKCE</button>
+      <button type="button" role="tab" aria-selected="false" class="lx-seg-btn" data-tab="rbac">3. RBAC / ABAC Policy</button>
+    </div>
+
+    <!-- TAB 1: JWT -->
+    <div id="auth-pane-jwt" class="auth-pane">
+      <div class="auth-grid">
+        <div class="auth-col">
+          <div class="auth-field">
+            <label for="jwt-token">Encoded JWT (<code>header.payload.signature</code>)</label>
+            <textarea id="jwt-token" class="auth-mono-input" rows="5" spellcheck="false"></textarea>
+          </div>
+          <div class="auth-field">
+            <label for="jwt-secret">HMAC-SHA256 Signing Secret</label>
+            <input id="jwt-secret" class="auth-input" type="text" value="prod-signing-secret-2026" spellcheck="false">
+          </div>
+          <div class="auth-actions">
+            <button id="jwt-btn-resign" type="button" class="tool-btn tool-btn--primary tool-btn-sm">Re-sign with Secret</button>
+            <button id="jwt-btn-tamper" type="button" class="tool-btn tool-btn-sm">Tamper role → admin</button>
+            <button id="jwt-btn-expire" type="button" class="tool-btn tool-btn-sm">Set Expired</button>
+            <button id="jwt-btn-algnone" type="button" class="tool-btn tool-btn-sm">Test alg=none Attack</button>
+          </div>
+        </div>
+        <div class="auth-col">
+          <div id="jwt-verdict" class="auth-verdict">-</div>
+          <div class="auth-field">
+            <label>Decoded Header</label>
+            <pre id="jwt-header-out" class="auth-pre"></pre>
+          </div>
+          <div class="auth-field">
+            <label>Decoded Payload (Claims)</label>
+            <pre id="jwt-payload-out" class="auth-pre"></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: PKCE -->
+    <div id="auth-pane-pkce" class="auth-pane" hidden>
+      <div class="auth-pkce-bar">
+        <button id="pkce-btn-start" type="button" class="tool-btn tool-btn--primary tool-btn-sm">1. Generate Verifier &amp; Challenge</button>
+        <button id="pkce-btn-auth" type="button" class="tool-btn tool-btn-sm" disabled>2. Request Auth Code</button>
+        <button id="pkce-btn-exchange" type="button" class="tool-btn tool-btn-sm" disabled>3. Exchange Code + Verifier</button>
+        <button id="pkce-btn-attack" type="button" class="tool-btn tool-btn-sm" disabled>Attack: Steal Auth Code</button>
+      </div>
+      <div id="pkce-status" class="auth-verdict">Click Step 1 to begin the OAuth 2.0 + PKCE (S256) handshake.</div>
+      <div class="auth-grid" style="margin-top: var(--space-3);">
+        <div class="auth-field">
+          <label>Client Secret-Free Proof (PKCE)</label>
+          <pre id="pkce-state-out" class="auth-pre"></pre>
+        </div>
+        <div class="auth-field">
+          <label>Protocol Exchange Log</label>
+          <pre id="pkce-log-out" class="auth-pre"></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: RBAC / ABAC -->
+    <div id="auth-pane-rbac" class="auth-pane" hidden>
+      <div class="auth-grid">
+        <div class="auth-col">
+          <h3 style="margin: 0 0 8px;">Subject &amp; Resource Attributes</h3>
+          <div class="auth-form-grid">
+            <label>Subject Role
+              <select id="rbac-role" class="auth-input">
+                <option value="viewer">viewer</option>
+                <option value="editor" selected>editor</option>
+                <option value="admin">admin</option>
+              </select>
+            </label>
+            <label>Subject Dept
+              <select id="rbac-sdept" class="auth-input">
+                <option value="eng" selected>eng</option>
+                <option value="billing">billing</option>
+              </select>
+            </label>
+            <label>Subject Tenant
+              <select id="rbac-stenant" class="auth-input">
+                <option value="acme" selected>acme</option>
+                <option value="globex">globex</option>
+              </select>
+            </label>
+            <label>Action
+              <select id="rbac-action" class="auth-input">
+                <option value="read">read</option>
+                <option value="write" selected>write</option>
+                <option value="delete">delete</option>
+              </select>
+            </label>
+            <label>Resource Owner Dept
+              <select id="rbac-rdept" class="auth-input">
+                <option value="eng" selected>eng</option>
+                <option value="billing">billing</option>
+              </select>
+            </label>
+            <label>Resource Tenant
+              <select id="rbac-rtenant" class="auth-input">
+                <option value="acme" selected>acme</option>
+                <option value="globex">globex</option>
+              </select>
+            </label>
+            <label>Classification
+              <select id="rbac-class" class="auth-input">
+                <option value="internal" selected>internal</option>
+                <option value="confidential">confidential</option>
+              </select>
+            </label>
+            <label class="auth-check">
+              <input id="rbac-mfa" type="checkbox"> MFA Verified
+            </label>
+          </div>
+        </div>
+        <div class="auth-col">
+          <div id="rbac-verdict" class="auth-verdict">-</div>
+          <div class="auth-field">
+            <label>Policy Evaluation Trace</label>
+            <pre id="rbac-trace-out" class="auth-pre"></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script type="module" src="/src/tools/authPlayground.js"></script>
+</body>
+</html>

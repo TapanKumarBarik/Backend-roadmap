@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TOOLS_CATALOG, LESSON_TOOLS_MAP, getToolsForLesson } from './lessonTools.js';
 
-test('TOOLS_CATALOG covers all 17 interactive tools with valid URLs', () => {
+test('TOOLS_CATALOG covers all 18 interactive tools with valid URLs', () => {
   const tools = Object.values(TOOLS_CATALOG);
-  assert.equal(tools.length, 17, 'must contain exactly 17 tools');
+  assert.equal(tools.length, 18, 'must contain exactly 18 tools');
   for (const tool of tools) {
     assert.ok(tool.id, 'tool must have an id');
     assert.ok(tool.title, 'tool must have a title');
