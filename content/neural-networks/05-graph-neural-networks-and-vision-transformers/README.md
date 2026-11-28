@@ -67,4 +67,4 @@ Across this track, you implement deep learning architectures designed for high-p
 
 - **Previous Track:** [Track 04: Autoencoders, VAEs, GANs & Diffusion Models](../04-autoencoders-vaes-gans-and-diffusion/README.md)
 - **Next Track:** [Track 06: Neural Network Performance, Optimization & Deployment](../06-neural-network-performance-and-deployment/README.md)
-- **Math Track Reference:** [Vector and Matrix Linear Algebra](../../../ml/02-math-for-machine-learning/00-vectors-matrices-and-linear-transformations/README.md)
+- **Math Track Reference:** [Vector and Matrix Linear Algebra](../../ml/02-math-for-machine-learning/00-vectors-matrices-and-linear-transformations/README.md)

@@ -2,75 +2,209 @@
 
 > **Difficulty**: Advanced | **Estimated Time**: 40m | **Hands-On**: Mandatory
 
+> [!NOTE]
+> **In one line:** Multi-Window Multi-Burn-Rate (MWMBR) alerting wakes engineers only when an active incident is consuming a meaningful fraction of the error budget right now—eliminating both alert fatigue and silent budget drains.
+
 > [!TIP]
 > **The Golden Rule of Burn Rate Alerting:**
 > **Alert on the rate of budget consumption, not static metric thresholds.** A naive alert on "Error rate > 1%" either pages you for brief, harmless 30-second spikes (alert fatigue) or remains silent while a subtle 0.2% background leak drains your entire quarterly error budget before Monday morning. Use **Multi-Window Multi-Burn-Rate alerts** to wake on-call engineers only when an active incident is burning through meaningful fractions of your budget right now.
 
 ---
 
-## 1. Visual Mental Models: Burn Rate Mechanics
+## 1. What Burn-Rate Alerting Is, and What It Isn't
 
-A **Burn Rate** ($B$) is the speed at which your system is consuming its error budget relative to your target SLO window.
+A **Burn Rate ($B$)** is the speed at which a service consumes its error budget relative to its SLO compliance window. At $B = 1.0$, a 30-day error budget lasts exactly 30 days. At $B = 14.4$, you burn through **2% of your 30-day budget in 1 hour** and will exhaust 100% of the budget in 50 hours.
 
-- **Burn Rate 1 ($B=1$)**: You are consuming your error budget at exactly the rate allowed. A 30-day budget will last exactly 30 days (zero margin, zero breach).
-- **Burn Rate 14.4 ($B=14.4$)**: You are burning through your budget **14.4 times faster** than allowed. You will consume **2% of your 30-day budget in 1 hour**, and 100% of your budget in under 50 hours.
-- **Burn Rate 6 ($B=6$)**: You will consume **5% of your 30-day budget in 6 hours**.
+MWMBR alerting is **not** a static threshold like `error_rate > 5%` or `cpu > 85%`. Static thresholds are decoupled from your SLO: a `5%` threshold is wildly too high for a `99.95%` SLO (where `0.72%` errors already burn budget at `14.4x`), and wildly too noisy during brief 10-second restarts.
+
+| Term | Precise Meaning | Concrete Example (30d @ 99.9% SLO) |
+| :--- | :--- | :--- |
+| **Burn Rate ($B$)** | Ratio of current error rate to the SLO's allowed error rate: $e_{\text{actual}} / (1 - \text{SLO})$. | `1.44%` error rate against `0.1%` allowed = **$14.4\times$ burn rate**. |
+| **Long Window ($W_L$)** | Rolling window confirming meaningful budget consumption has occurred. | `1h` window at $B = 14.4\times$ proves `2%` of the 30d budget was burned. |
+| **Short Window ($W_S$)** | Recent rolling window (typically $W_L / 12$) confirming the outage is **still active**. | `5m` window ensures the page auto-resolves within 5m once fixed. |
+| **Reset Time** | How long an alert keeps firing after an incident is mitigated. | Single `1h` window = 55m false alarm; `1h AND 5m` = **5m reset**. |
+| **Page vs. Ticket** | High burn rates ($B \ge 6\times$) page humans; slow leaks ($B = 1\times - 2\times$) file tickets. | $14.4\times$ pages phone; $2\times$ creates a Jira ticket. |
+
+### Why It Matters
+
+1. **Catches Subtle Partial Degradations:** A `0.96%` failure affecting only Safari users slips under a static `5%` alert for weeks, but triggers a `9.6x` burn-rate alert within hours.
+2. **Eliminates Post-Fix Alert Lingering:** Pairing a long window (`1h`) with a short window (`5m`) causes alerts to auto-resolve within 5 minutes of recovery instead of lingering for 55 minutes.
+3. **Scales Uniformly Across All SLO Tiers:** Whether a service has a `99%`, `99.9%`, or `99.99%` SLO, the exact same burn-rate multipliers (`14.4x`, `6x`, `2x`) apply automatically.
+
+---
+
+## 2. Anatomy: Burn Rate Scenarios & Multi-Window Gate
 
 ```mermaid
 flowchart TD
     subgraph BudgetDrain["30-Day Error Budget Drain Scenarios"]
-        Normal["Burn Rate 1.0<br/>Drains 100% in 30 Days<br/>(No Alert - Ideal State)"]
-        Ticket["Burn Rate 6.0<br/>Drains 5% in 6 Hours<br/>(Dispatch Ticket / Slack)"]
-        Page["Burn Rate 14.4<br/>Drains 2% in 1 Hour<br/>(PAGE ON-CALL HUMAN)"]
-        Catastrophic["Burn Rate 1000<br/>Drains 100% in 43 Minutes<br/>(P1 EMERGENCY AUTOMATED ROLLBACK)"]
+        Normal["Burn Rate 1.0: Drains 100% in 30 Days - Ideal"]
+        Ticket["Burn Rate 2.0: Drains 10% in 3 Days - Create Ticket"]
+        PageSlow["Burn Rate 6.0: Drains 5% in 6 Hours - Page High"]
+        PageFast["Burn Rate 14.4: Drains 2% in 1 Hour - Page Critical"]
     end
 ```
 
-### The Flaw of Single-Window Alerts & The Multi-Window Solution
-
-If you alert on a **1-hour window**, once the incident is resolved, the alert continues to fire for another 59 minutes (false alarm reset delay).
-If you alert on a **5-minute window**, a 6-minute transient network glitch triggers a full page even though only 0.01% of the budget was consumed.
-
-The **Google SRE Multi-Window Multi-Burn-Rate pattern** solves this by requiring **two simultaneous windows**:
-1. **Long Window** (e.g., 1 hour): Confirms significant budget consumption.
-2. **Short Window** (e.g., 5 minutes): Confirms the incident is **still actively firing right now**.
+### The Multi-Window Evaluation Gate
 
 ```mermaid
 flowchart LR
     subgraph MultiWindowRule["Multi-Window Evaluation Gate"]
-        LongWindow{"Long Window (1h)<br/>Burn Rate > 14.4?"}
-        ShortWindow{"Short Window (5m)<br/>Burn Rate > 14.4?"}
-        Trigger{"AND Condition<br/>Both True?"}
+        LongWindow{"Long Window 1h: Burn Rate > 14.4?"}
+        ShortWindow{"Short Window 5m: Burn Rate > 14.4?"}
+        Trigger{"AND Condition: Both True?"}
     end
 
     LongWindow -->|Yes| Trigger
     ShortWindow -->|Yes| Trigger
-    Trigger -->|Both True| PageEngineers["🔥 DISPATCH PAGERDUTY ALERT"]
-    Trigger -->|Short Window Recovers| AutoResolve["✅ AUTO-RESOLVE IMMEDIATELY (Within 5m)"]
+    Trigger -->|Both True| PageEngineers["DISPATCH PAGERDUTY ALERT"]
+    Trigger -->|Short Window Recovers| AutoResolve["AUTO-RESOLVE WITHIN 5m"]
 ```
 
----
+### Google SRE Burn Rate Alerting Matrix (30-Day Window)
 
-## 2. Google SRE Burn Rate Alerting Matrix
-
-This table represents the industry-standard multi-window alerting parameters for an organization targeting a **99.9% SLO over a 30-day period**:
-
-| Severity | Target Action | Budget Consumed | Burn Rate ($B$) | Long Window | Short Window | Alert Notification Channel |
+| Severity | Action | Budget Consumed | Burn Rate ($B$) | Long Window | Short Window | Notification Channel |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **P1 - Critical** | **Page Human** | **2%** | **14.4x** | 1 hour | 5 minutes | PagerDuty (Phone / SMS) |
 | **P2 - High** | **Page Human** | **5%** | **6.0x** | 6 hours | 30 minutes | PagerDuty (SMS) |
-| **P3 - Warning** | **Create Ticket** | **10%** | **2.0x** | 3 days | 6 hours | Jira / Slack Notification |
-| **P4 - Low** | **Daily Review** | **10%** | **1.0x** | 30 days | 3 days | SRE Weekly Standup Report |
+| **P3 - Warning** | **Create Ticket** | **10%** | **2.0x** | 3 days | 6 hours | Jira / Slack Channel |
+| **P4 - Low** | **Weekly Review** | **10%** | **1.0x** | 30 days | 3 days | SRE Weekly Digest |
+
+> [!WARNING]
+> **The #1 Trap: Alerting on a Single Long Window Without a Short Window**
+> If you alert solely on `error_rate[1h] > 14.4 * (1 - SLO)`, an outage from 10:00 to 10:05 leaves the 1-hour rolling average elevated until 11:05. Your on-call engineer receives repeat pages for 55 minutes *after* production is already healthy! Always require `AND error_rate[5m] > threshold`.
 
 ---
 
-## 3. Production War Story: The 3-Day Silent Drain
+## 3. Mathematical Model: Burn Rate, Thresholds, and Exhaustion Time
 
+### 1. Burn Rate & Instantaneous Error Rate Threshold
+
+$$B = \frac{e_{\text{actual}}}{1 - \text{SLO}}, \qquad e_{\text{threshold}} = B \times (1 - \text{SLO})$$
+
+### 2. Time-to-Exhaustion & Budget Fraction Consumed
+
+$$T_{\text{exhaust}} = \frac{W}{B}, \qquad F_{\text{consumed}} = \frac{B \times t}{W}$$
+
+Where $W$ is the SLO window (e.g., $720\text{ hours}$ for 30 days) and $t$ is the duration of the outage.
+
+### Worked Numerical Example
+
+For a **99.95% SLO** ($\text{SLO} = 0.9995$, allowed error rate $= 0.0005 = 0.05\%$) over $W = 720\text{ hours}$:
+1. **P1 Critical Error Rate Threshold ($B = 14.4$):**
+   $$e_{\text{threshold}} = 14.4 \times 0.0005 = 0.0072 = 0.72\%$$
+   Even a `0.72%` error rate triggers a P1 page within 5–60 minutes.
+2. **Budget Consumed in 1 Hour at $B = 14.4$:**
+   $$F_{\text{consumed}} = \frac{14.4 \times 1\text{h}}{720\text{h}} = 0.02 = 2.0\%$$
+3. **Time to Total Exhaustion at $B = 14.4$:**
+   $$T_{\text{exhaust}} = \frac{720\text{h}}{14.4} = 50 \text{ hours}$$
+   Notice why `14.4x` is Google SRE's magic number: `2%` of 720h in 1h gives `720 / (1 / 0.02) = 14.4`!
+
+---
+
+## 4. Metrics & Percentiles
+
+| Metric | Meaning | Alert / Action Trigger |
+| :--- | :--- | :--- |
+| **1h / 5m Burn Rate** | Fast-burn indicator for acute outages. | Page P1 when both `1h` and `5m` exceed `14.4x`. |
+| **6h / 30m Burn Rate** | Medium-burn indicator for partial degradations. | Page P2 when both `6h` and `30m` exceed `6.0x`. |
+| **3d / 6h Burn Rate** | Slow-leak indicator catching silent 0.2%–0.3% regressions. | File P3 Jira ticket when both exceed `2.0x`. |
+| **Latency Burn Rate** | Same MWMBR math applied to slow-request ratio (`1 - fast_bucket / count`). | Page when slow requests burn $> 2\%$ of latency budget in 1h. |
+| **Alert Precision (%)** | Ratio of pages corresponding to real user-impacting incidents. | Target $> 85\%$ precision; tune `for:` or add min-RPS guards if lower. |
+
+### Worked Example: Latency Burn Rate
+
+Suppose your latency SLO is **99.0% of requests $\le 300\text{ms}$** (allowed slow-request budget $= 1\% = 0.01$).
+If for the last 1 hour and last 5 minutes, `14.4%` of requests take $> 300\text{ms}$:
+$$B_{\text{latency}} = \frac{0.144}{0.01} = 14.4\times$$
+The Latency MWMBR rule fires a P1 page even though HTTP status codes are `200 OK`!
+
+---
+
+## 5. Compounding & Failure Modes
+
+How do different alerting strategies perform against real production failure modes?
+
+| Failure Mode | Static `err > 5%` | Single `1h` Window | Single `5m` Window | Google MWMBR (`1h+5m` & `6h+30m`) |
+| :--- | :--- | :--- | :--- | :--- |
+| **100% Outage (2 min)** | Pages unnecessarily | Misses or lingers 58m | Pages on noise | Absorbed safely ($<0.1\%$ budget) |
+| **100% Outage (5 min)** | Pages | Lingers 55m after fix | Pages | Pages at ~2m, **auto-resolves in 5m** |
+| **1.5% Partial Bug (2h)** | **SILENT** (misses!) | Pages (lingers 1h) | Flaps repeatedly | Pages P1 within 1h; zero flapping |
+| **0.8% Browser Bug (3d)** | **SILENT** (burns 100%!) | **SILENT** ($<14.4\times$) | **SILENT** | Caught by `6h/30m` ($8\times > 6\times$) in 3h |
+
+---
+
+## 6. Numbers Every Engineer Must Know
+
+| Item | Typical Value | Implication |
+| :--- | :--- | :--- |
+| **Fast-Burn Multiplier** | `14.4x` (`1h` / `5m`) | Burns 2% of 30d budget in 1h; exhausts 100% in 50h. |
+| **Slow-Burn Multiplier** | `6.0x` (`6h` / `30m`) | Burns 5% of 30d budget in 6h; exhausts 100% in 5 days. |
+| **Ticket Multiplier** | `2.0x` (`3d` / `6h`) | Burns 10% of 30d budget in 3d; exhausts 100% in 15 days. |
+| **Short-to-Long Window Ratio** | `1 : 12` (e.g., 5m : 1h) | Guarantees alert clears within ~8% of the long window after recovery. |
+| **Minimum Traffic Guard** | `rate(total[5m]) > 0.1` | Prevents 1 single failed request at 3 AM from triggering a 100% error spike. |
+
+---
+
+## 7. Protocol / Mechanism Deep Dive: Multi-Window Alert Lifecycle
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as Checkout Service
+    participant Prom as Prometheus Rule Engine
+    participant AM as Alertmanager
+    participant PD as PagerDuty On-Call
+
+    Note over App: T=0m: Bad deploy causes 2.0% error rate (20x burn on 99.9% SLO)
+    Prom->>Prom: Evaluates 5m rate (20x > 14.4x) AND 1h rate (rising...)
+    Note over Prom: T=45m: 1h rolling average crosses 14.4x; 5m is still 20x
+    Prom->>AM: Fires ErrorBudgetBurnRateFast
+    AM->>PD: Pages Primary On-Call Engineer
+    Note over App: T=50m: Engineer rolls back deploy; error rate drops to 0.01%
+    Prom->>Prom: T=55m: 5m window drops to 0.1x (< 14.4x)
+    Prom->>AM: Sends RESOLVED (even though 1h window is still > 14.4x!)
 ```
+
+| Question | SRE Design Answer |
+| :--- | :--- |
+| **Why `1:12` ratio between short and long windows?** | It ensures that once the incident is fixed, the short window drops below threshold in ~5 minutes (for 1h) or 30 minutes (for 6h), preventing lingering pages. |
+| **How do we handle low-traffic night hours?** | Add a minimum request-rate guard (`and sum(rate(http_requests_total[5m])) > 0.5`) or pair with synthetic probes so 1 failed request doesn't page at 3 AM. |
+| **Should P1 and P2 alerts use `inhibit_rules`?** | Yes! Configure Alertmanager `inhibit_rules` so an active P1 (`14.4x`) suppresses the redundant P2 (`6x`) alert for the same service. |
+| **When NOT to use MWMBR?** | For non-SLO infrastructure capacity warnings (e.g., "TLS cert expires in 7 days" or "Disk will fill in 4 hours")—those need predictive linear-regression tickets, not burn-rate pages. |
+
+---
+
+## 8. Hierarchical Budgets & Design Rules
+
+| Slice | Rule | Control |
+| :--- | :--- | :--- |
+| **Recording Rules First** | Precompute `5m`, `30m`, `1h`, `6h`, `3d` error ratios before evaluating alert rules. | `PrometheusRule` recording group. |
+| **Inhibition Rules** | Suppress P2 (`6x`) when P1 (`14.4x`) is already firing for the same `service`. | Alertmanager `inhibit_rules`. |
+| **Runbook Annotation** | Every burn-rate alert must carry `summary`, `description`, and `runbook_url`. | CI `promtool check rules` validation. |
+| **Maintenance Silencing** | Filter out planned maintenance traffic or mute via Alertmanager silence API. | `maintenance!="true"` label or AM silence. |
+| **Grafana 3-Panel Layout** | Always show 30d SLI Gauge, Remaining Budget %, and Burn-Rate Timeline together. | Standardized Terraform Grafana module. |
+
+---
+
+## 9. Top Mitigations for Alerting Anti-Patterns
+
+1. **Delete All Static `error_rate > X%` Pages:** Replace them with MWMBR rules tied directly to your service's SLO.
+2. **Always Pair Long + Short Windows:** Never deploy a `1h` or `6h` burn-rate alert without its `5m` or `30m` short-window counterpart.
+3. **Add Minimum-Traffic Guards for Low-RPS Services:** Require `sum(rate(requests[5m])) > 0.2` (or use Laplace smoothing / synthetic traffic) to stop single-request false positives.
+4. **Configure Alertmanager Inhibition:** Prevent P1 (`14.4x`), P2 (`6x`), and P3 (`2x`) from all firing simultaneously for the same outage.
+5. **Apply MWMBR to Latency SLIs Too:** Use `1 - (rate(bucket{le="0.3"}) / rate(count))` as your latency error rate so slowdowns page just like `5xx`s.
+6. **Lint Every `PrometheusRule` in CI:** Run `promtool test rules` with synthetic unit-test time series to prove alerts fire and auto-resolve as expected.
+
+---
+
+## 10. Production Reference / War Story: The 3-Day Silent Drain (`INC-7104`)
+
+```text
 INCIDENT SUMMARY: INC-7104
 SEVERITY: P1 - Silent Budget Depletion
-IMPACT: 100% of the quarterly error budget burned; enterprise customers entitled to $850,000 in SLA credit refunds.
-ROOT CAUSE: Alerting was configured on static "Error Rate > 5%". A subtle 0.8% background failure rate persisted unmonitored for 3 weeks.
+IMPACT: 100% of quarterly error budget burned; $850,000 in enterprise SLA credit refunds owed.
+ROOT CAUSE: Alerting configured on static "Error Rate > 5%". A 0.96% Safari-only failure persisted for 21 days.
 ```
 
 ### Incident Timeline
@@ -79,34 +213,172 @@ ROOT CAUSE: Alerting was configured on static "Error Rate > 5%". A subtle 0.8% b
 sequenceDiagram
     autonumber
     participant App as Checkout Service
-    participant Prom as Prometheus (Static Alert: > 5%)
-    participant Slack as #alerts Channel
+    participant Prom as Prometheus (Static Alert > 5%)
     participant SRE as On-Call Team
-    participant Finance as CFO / Enterprise Clients
+    participant Finance as CFO and Enterprise Clients
 
-    App->>App: Bad configuration causes Safari browser checkout to return 500
-    Note over App: Safari represents 12% of user base.<br/>Overall error rate increases to 0.96%.
-    Prom->>Prom: Evaluates rule: error_rate > 5%?
-    Note over Prom: 0.96% < 5.0%. Threshold NOT reached!<br/>Zero alerts triggered.
-    Note over SRE: SRE team assumes all systems are healthy.<br/>No pages or Slack messages for 21 days.
-    Finance->>SRE: "Why are Fortune 500 clients demanding $850k in SLA penalty credits?"
-    SRE->>Prom: Inspects 30-day availability: 99.04% (Target was 99.90%)
-    Note over SRE: 30-day error budget is at -960% (Completely destroyed).
+    App->>App: Bad config causes Safari checkout to return HTTP 500
+    Note over App: Safari is 12% of users; overall error rate rises to 0.96%
+    Prom->>Prom: Evaluates static rule error_rate > 5%?
+    Note over Prom: 0.96% < 5.0%. Zero alerts triggered for 21 days!
+    Note over SRE: SRE team assumes all systems are healthy
+    Finance->>SRE: Why are Fortune 500 clients demanding $850k in SLA credits?
+    SRE->>Prom: Inspects 30d availability: 99.04% vs 99.90% target (-960% budget)
 ```
 
-### The Post-Mortem
+### Root Cause & Fix
 
-- **The Flaw**: Static threshold alerts assume failures are catastrophic and noisy. Subtle partial degradations (0.5% - 2%) slip under static 5% thresholds, quietly devouring the error budget over weeks.
-- **The Remediation**:
-  1. Deleted all arbitrary static threshold alerts (`rate > 5%`).
-  2. Implemented Multi-Burn-Rate alerting rules based on the 30-day error budget.
-  3. A 0.96% failure rate with an SLO of 99.9% represents a **Burn Rate of 9.6x**, which immediately triggers a P2 warning within 3 hours instead of running undetected for 3 weeks.
+- **The Flaw:** Static `> 5%` thresholds only catch catastrophic total outages; subtle `0.5% - 2%` degradations slip underneath and silently destroy the monthly error budget.
+- **The Remediation:**
+  1. Deleted all arbitrary static `error_rate > 5%` pages.
+  2. Deployed Multi-Window Multi-Burn-Rate rules (`14.4x` P1, `6x` P2, `2x` P3).
+  3. At a `99.9%` SLO, the `0.96%` failure rate equals a **9.6x burn rate**, which would have paged P2 within **3 hours** instead of running undetected for 21 days.
 
 ---
 
-## 4. Declarative Prometheus Multi-Burn-Rate Alerting Rules
+## 11. Multi-Language Production Code Tabs: Multi-Window Burn-Rate Evaluator
 
-This production `PrometheusRule` manifest implements Google's 1-hour/5-minute and 6-hour/30-minute dual-window burn rate alerts:
+````carousel
+```go
+// burn_rate.go
+package main
+
+import "fmt"
+
+type BurnWindow struct {
+	LongRate  float64
+	ShortRate float64
+}
+
+type BurnRule struct {
+	Name       string
+	Severity   string
+	Multiplier float64
+}
+
+func EvaluateMWMBR(slo float64, w1h5m, w6h30m BurnWindow) (string, string) {
+	allowedErr := 1.0 - slo
+	fastThresh := 14.4 * allowedErr
+	slowThresh := 6.0 * allowedErr
+
+	if w1h5m.LongRate > fastThresh && w1h5m.ShortRate > fastThresh {
+		return "FIRING", fmt.Sprintf("P1 PAGE: 14.4x burn rate (1h=%.4f, 5m=%.4f)", w1h5m.LongRate, w1h5m.ShortRate)
+	}
+	if w6h30m.LongRate > slowThresh && w6h30m.ShortRate > slowThresh {
+		return "FIRING", fmt.Sprintf("P2 PAGE: 6.0x burn rate (6h=%.4f, 30m=%.4f)", w6h30m.LongRate, w6h30m.ShortRate)
+	}
+	return "OK", "Within error budget burn thresholds."
+}
+
+func main() {
+	// Simulate 0.96% Safari bug (INC-7104) against 99.9% SLO
+	status, msg := EvaluateMWMBR(0.999, BurnWindow{0.0096, 0.0096}, BurnWindow{0.0096, 0.0096})
+	fmt.Printf("[%s] %s\n", status, msg)
+}
+```
+<!-- slide -->
+```typescript
+// burn_rate.ts
+interface WindowSample {
+  longErrRate: number;
+  shortErrRate: number;
+}
+
+export function evaluateBurnRate(
+  slo: number,
+  fastWindow: WindowSample,
+  slowWindow: WindowSample
+): { state: 'P1_PAGE' | 'P2_PAGE' | 'OK'; burnRate1h: number } {
+  const budget = 1 - slo;
+  const fastThreshold = 14.4 * budget;
+  const slowThreshold = 6.0 * budget;
+
+  if (fastWindow.longErrRate > fastThreshold && fastWindow.shortErrRate > fastThreshold) {
+    return { state: 'P1_PAGE', burnRate1h: fastWindow.longErrRate / budget };
+  }
+  if (slowWindow.longErrRate > slowThreshold && slowWindow.shortErrRate > slowThreshold) {
+    return { state: 'P2_PAGE', burnRate1h: fastWindow.longErrRate / budget };
+  }
+  return { state: 'OK', burnRate1h: fastWindow.longErrRate / budget };
+}
+
+console.log(evaluateBurnRate(0.999, { longErrRate: 0.0096, shortErrRate: 0.0096 }, { longErrRate: 0.0096, shortErrRate: 0.0096 }));
+```
+<!-- slide -->
+```python
+# burn_rate.py
+from dataclasses import dataclass
+
+
+@dataclass
+class BurnEvaluation:
+    severity: str
+    burn_rate: float
+    exhaustion_hours: float
+    message: str
+
+
+def evaluate_mwmbr(
+    slo: float,
+    err_1h: float,
+    err_5m: float,
+    err_6h: float,
+    err_30m: float,
+    window_hours: float = 720.0,
+) -> BurnEvaluation:
+    budget = 1.0 - slo
+    burn_1h = err_1h / budget
+    exhaust_h = window_hours / burn_1h if burn_1h > 0 else float("inf")
+
+    if err_1h > 14.4 * budget and err_5m > 14.4 * budget:
+        return BurnEvaluation("P1_PAGE", round(burn_1h, 2), round(exhaust_h, 1), "14.4x fast burn active")
+    if err_6h > 6.0 * budget and err_30m > 6.0 * budget:
+        return BurnEvaluation("P2_PAGE", round(err_6h / budget, 2), round(exhaust_h, 1), "6.0x slow burn active")
+    return BurnEvaluation("OK", round(burn_1h, 2), round(exhaust_h, 1), "Burn rate nominal")
+
+
+if __name__ == "__main__":
+    res = evaluate_mwmbr(0.999, err_1h=0.0096, err_5m=0.0096, err_6h=0.0096, err_30m=0.0096)
+    print(res)
+```
+<!-- slide -->
+```csharp
+// BurnRateEvaluator.cs
+using System;
+
+public record BurnResult(string Severity, double BurnRate, double ExhaustionHours);
+
+public static class BurnRateEvaluator
+{
+    public static BurnResult Evaluate(double slo, double err1h, double err5m, double err6h, double err30m)
+    {
+        double budget = 1.0 - slo;
+        double burn1h = err1h / budget;
+        double exhaustHours = burn1h > 0 ? 720.0 / burn1h : double.PositiveInfinity;
+
+        if (err1h > 14.4 * budget && err5m > 14.4 * budget)
+            return new BurnResult("P1_PAGE", Math.Round(burn1h, 2), Math.Round(exhaustHours, 1));
+
+        if (err6h > 6.0 * budget && err30m > 6.0 * budget)
+            return new BurnResult("P2_PAGE", Math.Round(err6h / budget, 2), Math.Round(exhaustHours, 1));
+
+        return new BurnResult("OK", Math.Round(burn1h, 2), Math.Round(exhaustHours, 1));
+    }
+
+    public static void Main()
+    {
+        var res = Evaluate(0.999, 0.0096, 0.0096, 0.0096, 0.0096);
+        Console.WriteLine($"{res.Severity} | Burn={res.BurnRate}x | Exhausts in {res.ExhaustionHours}h");
+    }
+}
+```
+````
+
+---
+
+## 12. Hands-On CLI Verification Workflows
+
+### Declarative Prometheus Multi-Burn-Rate Alerting Rules
 
 ```yaml
 apiVersion: monitoring.coreos.com/v1
@@ -114,115 +386,30 @@ kind: PrometheusRule
 metadata:
   name: slo-burn-rate-alerts
   namespace: monitoring
-  labels:
-    role: alert-rules
-    prometheus: kps-prometheus
 spec:
   groups:
     - name: slo_burn_rate.rules
       rules:
-        # Precomputed Error Rates across required evaluation windows
         - record: job:http_error_rate:ratio_rate5m
           expr: sum by (service) (rate(http_requests_total{status=~"5.."}[5m])) / sum by (service) (rate(http_requests_total[5m]))
-
         - record: job:http_error_rate:ratio_rate30m
           expr: sum by (service) (rate(http_requests_total{status=~"5.."}[30m])) / sum by (service) (rate(http_requests_total[30m]))
-
         - record: job:http_error_rate:ratio_rate1h
           expr: sum by (service) (rate(http_requests_total{status=~"5.."}[1h])) / sum by (service) (rate(http_requests_total[1h]))
-
         - record: job:http_error_rate:ratio_rate6h
           expr: sum by (service) (rate(http_requests_total{status=~"5.."}[6h])) / sum by (service) (rate(http_requests_total[6h]))
 
-        # P1 CRITICAL: 14.4x Burn Rate (Burns 2% of budget in 1 hour)
-        # For a 99.9% SLO (0.001 error budget), 14.4 * 0.001 = 0.0144 (1.44% error rate)
         - alert: ErrorBudgetBurnRateFast
           expr: |
             (job:http_error_rate:ratio_rate1h{service="checkout-service"} > (14.4 * (1 - 0.999)))
             and
             (job:http_error_rate:ratio_rate5m{service="checkout-service"} > (14.4 * (1 - 0.999)))
-          for: 2m
           labels:
             severity: page
-            team: checkout
-            tier: critical
           annotations:
             summary: "Critical SLO Error Budget Burn Rate (14.4x)"
-            description: "High error budget consumption on {{ $labels.service }}. 2% of the monthly error budget will be consumed within 1 hour."
             runbook_url: "https://wiki.internal/ops/slo-burn-fast"
-
-        # P2 HIGH: 6x Burn Rate (Burns 5% of budget in 6 hours)
-        # For 99.9% SLO, 6 * 0.001 = 0.006 (0.6% error rate)
-        - alert: ErrorBudgetBurnRateSlow
-          expr: |
-            (job:http_error_rate:ratio_rate6h{service="checkout-service"} > (6.0 * (1 - 0.999)))
-            and
-            (job:http_error_rate:ratio_rate30m{service="checkout-service"} > (6.0 * (1 - 0.999)))
-          for: 15m
-          labels:
-            severity: warning
-            team: checkout
-            tier: high
-          annotations:
-            summary: "Elevated SLO Error Budget Burn Rate (6x)"
-            description: "Service {{ $labels.service }} is burning budget at 6x normal rate. 5% of monthly budget will be lost in 6 hours."
-            runbook_url: "https://wiki.internal/ops/slo-burn-slow"
 ```
-
----
-
-## 5. Grafana Production SLO Dashboard Specifications
-
-A production SRE dashboard must present three critical panels side by side:
-
-```
-+------------------------------------+------------------------------------+
-|  1. Current 30-Day Availability   |  2. Remaining Error Budget (%)     |
-|     [ 99.942% ] (Target: 99.90%)   |     [ 42.1% ] (State: HEALTHY)     |
-+------------------------------------+------------------------------------+
-|  3. Multi-Window Burn Rate Timeline                                    |
-|     ----------------------- (Threshold 14.4x) -----------------------  |
-|               /\                                                       |
-|              /  \      (Spike: 18.2x Burn Rate during Incident)        |
-|     ________/    \_________________________________________________    |
-+-------------------------------------------------------------------------+
-```
-
-### Dashboard JSON Panel Query Snippets
-
-#### Panel 1: Current 30-Day SLI Gauge
-```promql
-(
-  sum(rate(http_requests_total{service="$service",status!~"5.."}[30d]))
-  /
-  sum(rate(http_requests_total{service="$service"}[30d]))
-) * 100
-```
-- **Thresholds**: `< 99.90` (Red), `99.90 - 99.95` (Yellow), `> 99.95` (Green).
-
-#### Panel 2: Remaining Error Budget Gauge
-```promql
-clamp_min(
-  (
-    (sum(rate(http_requests_total{service="$service",status!~"5.."}[30d])) / sum(rate(http_requests_total{service="$service"}[30d])))
-    - 0.999
-  ) / (1 - 0.999) * 100,
-  0
-)
-```
-
-#### Panel 3: Multi-Burn-Rate Graph
-- **Series A (1h Burn Rate)**:
-  `job:http_error_rate:ratio_rate1h{service="$service"} / (1 - 0.999)`
-- **Series B (6h Burn Rate)**:
-  `job:http_error_rate:ratio_rate6h{service="$service"} / (1 - 0.999)`
-- **Horizontal Annotation Line**: `y = 14.4` (Critical Page Threshold).
-
----
-
-## 6. Practical CLI Workflows
-
-Follow this CLI verification workflow to calculate the current burn rate against Prometheus.
 
 ### Step 1: Query Current 1-Hour Burn Rate via Prometheus API
 
@@ -231,73 +418,171 @@ curl -s -G "http://localhost:9090/api/v1/query" \
   --data-urlencode 'query=(sum(rate(http_requests_total{status=~"5.."}[1h])) / sum(rate(http_requests_total[1h]))) / (1 - 0.999)'
 ```
 
-**Expected Output:**
-```json
-{
-  "status": "success",
-  "data": {
-    "resultType": "vector",
-    "result": [
-      {
-        "metric": {},
-        "value": [1712498200.123, "1.24"]
-      }
-    ]
-  }
-}
-```
-
-A value of `1.24` indicates the system is burning through its budget at **1.24x the baseline rate**—well below the 14.4x paging threshold!
-
 ### Step 2: Test Dual-Window Condition Evaluation
-
-Evaluate whether both the 1-hour and 5-minute windows exceed 14.4x simultaneously:
 
 ```bash
 curl -s -G "http://localhost:9090/api/v1/query" \
   --data-urlencode 'query=((sum(rate(http_requests_total{status=~"5.."}[1h])) / sum(rate(http_requests_total[1h]))) / 0.001 > 14.4) and ((sum(rate(http_requests_total{status=~"5.."}[5m])) / sum(rate(http_requests_total[5m]))) / 0.001 > 14.4)'
 ```
 
-If this returns an empty result `[]`, the condition is false and the on-call engineer sleeps peacefully.
+### Step 3: Validate Alert Rules Offline with `promtool`
+
+```bash
+promtool check rules slo-burn-rate-alerts.yaml
+```
 
 ---
 
-## 7. Operational Validation Checkpoints
+## 13. Common Mistakes to Avoid
 
-Confirm your mastery of burn rate alerting and SLO dashboarding with these scenarios.
+1. **Using Static Error-Rate Thresholds (`err > 5%`):** Misses slow 0.5%–2% leaks that drain the entire budget.
+2. **Omitting the Short Window:** Causes alerts to keep paging for 55+ minutes after an incident is resolved.
+3. **Forgetting Low-Traffic Minimum RPS Guards:** Lets a single failed request at 3 AM trigger a `100%` 5-minute error rate page.
+4. **Not Inhibiting Lower-Severity Burn Alerts:** Allows P1, P2, and P3 alerts to all fire simultaneously for one incident.
+5. **Alerting Only on Errors and Ignoring Latency Burn:** Slow `200 OK` responses silently break user experience.
+6. **Hardcoding `for: 15m` on Top of a `1h` Long Window:** Delays P1 detection unnecessarily; the long window already smooths spikes.
+7. **Missing `runbook_url` Annotations:** Leaves the paged engineer hunting for wiki links at 3 AM.
+
+---
+
+## 14. Key Terms Glossary
+
+| Key Term | Definition |
+| :--- | :--- |
+| **Burn Rate ($B$)** | Speed of error budget consumption relative to the SLO window ($e_{\text{actual}} / (1 - \text{SLO})$). |
+| **MWMBR** | Multi-Window Multi-Burn-Rate alerting requiring both a long and short window to exceed $B$. |
+| **Long Window ($W_L$)** | Rolling period (e.g., 1h, 6h) confirming significant budget loss. |
+| **Short Window ($W_S$)** | Rolling period (e.g., 5m, 30m) confirming the incident is currently active. |
+| **Alert Reset Time** | Elapsed time after mitigation before a firing alert transitions back to resolved. |
+| **Silent Drain** | Low-grade error rate (0.3%–2%) below static thresholds that exhausts budget over days. |
+| **Inhibition Rule** | Alertmanager rule suppressing lower-severity alerts when a higher-severity alert fires. |
+| **Alert Precision** | Percentage of fired pages that correspond to real, actionable user-impacting incidents. |
+| **Alert Recall** | Percentage of real SLO-threatening incidents that successfully triggered an alert. |
+| **`promtool`** | Official Prometheus CLI for linting and unit-testing recording and alerting rules. |
+
+---
+
+## 15. System Design & SRE Interview Questions & Answers
+
+### Basic Conceptual Questions
 
 <details>
-<summary><b>Checkpoint 1: Why is an alert rule with ONLY a 1-hour window problematic when an incident is fixed?</b></summary>
+<summary><strong>Q1: What does a Burn Rate of 1.0 vs. 14.4 mean? [BASIC]</strong></summary>
 
-**Analysis:**
-If you alert only on a 1-hour window (`error_rate[1h] > threshold`), the moving window retains the past errors for 60 minutes.
-- **Example:** An outage begins at 10:00 and engineers fix it at 10:05.
-- Because the 1-hour rolling window includes the heavy failures from 10:00 to 10:05, the average error rate over the last 1 hour remains above the threshold until 11:05.
-- The on-call engineer receives repeated alert pages for 55 minutes *after* production has already fully recovered!
-- Adding the **short 5-minute window** (`and error_rate[5m] > threshold`) ensures that as soon as the service recovers at 10:05, the 5-minute window drops below the threshold, and the alert **auto-resolves at 10:10**.
+At a **Burn Rate of 1.0**, you consume your error budget at the exact steady pace that exhausts 100% at the end of the 30-day window. At **14.4x**, you burn budget 14.4 times faster—consuming **2% of your 30-day budget in 1 hour** and exhausting 100% in 50 hours.
 </details>
 
 <details>
-<summary><b>Checkpoint 2: Calculate the error rate threshold for a 99.95% SLO with a 14.4x burn rate.</b></summary>
+<summary><strong>Q2: Why are static error-rate alerts (e.g., error rate > 5%) an anti-pattern? [BASIC]</strong></summary>
 
-**Calculation:**
-1. **Target SLO:** $99.95\%$ ($0.9995$).
-2. **Error Budget Fraction:** $1 - 0.9995 = 0.0005$ ($0.05\%$).
-3. **Burn Rate ($B$):** $14.4$.
-4. **Instantaneous Error Rate Threshold:**
-   $$\text{Threshold} = B \times (1 - \text{SLO}) = 14.4 \times 0.0005 = 0.0072 = 0.72\%$$
-An active error rate of **0.72%** (less than 1 failure per 100 requests) will trigger the P1 critical page!
+Static thresholds ignore your SLO. For a 99.9% SLO, a 0.8% error rate is an **8x burn rate** that destroys your monthly budget in under 4 days, yet a `> 5%` alert stays completely silent. Conversely, a 30-second 6% spike during a pod restart triggers a noisy page despite consuming $< 0.1\%$ of the budget.
 </details>
 
 <details>
-<summary><b>Checkpoint 3: How should an SLO dashboard handle scheduled maintenance downtime?</b></summary>
+<summary><strong>Q3: What is the purpose of the Short Window in Multi-Window alerting? [BASIC]</strong></summary>
 
-**Production Solution:**
-1. **Metric Tagging:** When maintenance begins, automation tags the service or routes with an operational flag or maintenance label.
-2. **Alertmanager Silences:** Active Alertmanager silences mute pager dispatches during approved maintenance windows.
-3. **SLI Query Exclusion:** The PromQL SLI formula filters out traffic routed during maintenance using label exclusions:
-   `http_requests_total{maintenance!="true"}`.
+The short window (e.g., 5m alongside 1h) confirms the outage is **still happening right now**. Without it, a 5-minute outage keeps the 1-hour rolling average elevated for 55 minutes after recovery, causing false lingering pages.
 </details>
+
+<details>
+<summary><strong>Q4: Calculate the P1 (14.4x) error rate threshold for a 99.95% SLO. [BASIC]</strong></summary>
+
+Allowed error budget fraction $= 1 - 0.9995 = 0.0005$ ($0.05\%$).
+Threshold $= 14.4 \times 0.0005 = 0.0072 = \mathbf{0.72\%}$.
+</details>
+
+### Scenario-Based Architecture Questions
+
+<details>
+<summary><strong>Q5: How do you handle scheduled maintenance on an SLO dashboard without false pages? [SCENARIO]</strong></summary>
+
+1. Tag maintenance traffic with a label (`maintenance="true"`) or route to a maintenance page.
+2. Create an automated Alertmanager silence for the maintenance window.
+3. Exclude or track maintenance separately in PromQL if contractually excluded, though ideally zero-downtime deploys avoid maintenance altogether.
+</details>
+
+<details>
+<summary><strong>Q6: A service receives only 2 requests/minute overnight. One request fails at 3 AM. How do you prevent a false page? [SCENARIO]</strong></summary>
+
+1 failed request out of 10 in 5 minutes is a 10% error rate (100x burn rate!). Prevent false pages by adding a minimum-volume guard (`and sum(rate(http_requests_total[5m])) > 0.5`) or requiring a minimum absolute error count (`sum(increase(http_requests_total{status=~"5.."}[1h])) > 20`) alongside the burn-rate condition.
+</details>
+
+<details>
+<summary><strong>Q7: How do you build MWMBR alerts for a Latency SLO? [SCENARIO]</strong></summary>
+
+Define the latency "error rate" as the proportion of requests exceeding your threshold $T$ (e.g., `0.3s`):
+`1 - (sum(rate(http_request_duration_seconds_bucket{le="0.3"}[1h])) / sum(rate(http_request_duration_seconds_count[1h])))`.
+Plug that ratio into the exact same `14.4 * (1 - SLO_latency)` and `6.0 * (1 - SLO_latency)` dual-window formulas.
+</details>
+
+<details>
+<summary><strong>Q8: Your P1 (14.4x) and P2 (6x) alerts both fire during an outage, paging two different channels. How do you fix this? [SCENARIO]</strong></summary>
+
+Configure an Alertmanager `inhibit_rule` matching `service` so that whenever `ErrorBudgetBurnRateFast` (`severity: page`) is firing, it automatically suppresses `ErrorBudgetBurnRateSlow` (`severity: warning`) for the same service.
+</details>
+
+### Advanced & Tricky Interview Questions
+
+<details>
+<summary><strong>Q9: Why does Google SRE use 1:12 as the ratio between Short and Long windows (5m/1h, 30m/6h)? [TRICKY]</strong></summary>
+
+It balances **detection speed** and **reset time**. A 5-minute short window (1/12th of 1 hour) ensures the alert clears within ~5 minutes of mitigation, while still being long enough to smooth out 15-second Prometheus scrape jitter.
+</details>
+
+<details>
+<summary><strong>Q10: Why can a 100% outage take up to 5 minutes to trigger a 14.4x (1h/5m) burn-rate alert? [TRICKY]</strong></summary>
+
+For a 100% outage ($e = 1.0$) against a `99.9%` SLO ($0.001$), the 1-hour rolling window needs `1.44%` of the hour's requests to fail before crossing `0.0144`. At constant traffic, `1.44%` of 60 minutes is **0.86 minutes (~52 seconds)**, plus scrape/evaluation intervals (~2 minutes total). For a `99.0%` SLO (`0.01`), `14.4 * 0.01 = 14.4%`, which takes `0.144 * 60 = 8.6 minutes` of 100% outage!
+</details>
+
+<details>
+<summary><strong>Q11: What is the difference between Alert Precision and Alert Recall in MWMBR tuning? [TRICKY]</strong></summary>
+
+- **Precision:** Fraction of pages that were real incidents (fewer false alarms). Longer windows and higher `B` increase precision.
+- **Recall:** Fraction of real budget-burning incidents caught before exhaustion. Adding slower tiers (`6x`, `2x`) increases recall for subtle leaks.
+</details>
+
+<details>
+<summary><strong>Q12: How should a Grafana SLO dashboard present telemetry during an active incident? [TRICKY]</strong></summary>
+
+Show three panels at the top: (1) Current 30d SLI vs. SLO target, (2) Remaining Error Budget % (with `clamp_min(..., 0)`), and (3) Multi-Window Burn Rate timeline (`1h` and `6h`) with a horizontal threshold line at `y = 14.4`. Below those, link directly to the Four Golden Signals by route/dependency for rapid root-cause triage.
+</details>
+
+---
+
+## 16. One-Page Master Cheat Sheet
+
+```text
++-----------------------------------------------------------------------------+
+|             SLO DASHBOARDS & MULTI-BURN-RATE ALERTING CHEAT SHEET           |
++-----------------------------------------------------------------------------+
+| KEY FORMULAS (W = 720h for 30 days):                                        |
+|   Burn Rate (B)      = Actual Error Rate / (1 - SLO)                        |
+|   Alert Threshold    = B * (1 - SLO)                                        |
+|   Time to Exhaust    = W / B                                                |
+|   Budget Consumed    = (B * t) / W                                          |
++-----------------------------------------------------------------------------+
+| GOOGLE SRE MWMBR MATRIX (30-DAY WINDOW):                                    |
+|   P1 Page   : B = 14.4x | Long = 1h  | Short = 5m  | Burns 2% in 1h         |
+|   P2 Page   : B =  6.0x | Long = 6h  | Short = 30m | Burns 5% in 6h         |
+|   P3 Ticket : B =  2.0x | Long = 3d  | Short = 6h  | Burns 10% in 3d        |
++-----------------------------------------------------------------------------+
+| ESSENTIAL SAFEGUARDS:                                                       |
+|   1. ALWAYS use (LongWindow > T) AND (ShortWindow > T) for fast auto-reset. |
+|   2. Add min-RPS guard so 1 failed request at 3 AM doesn't page.            |
+|   3. Use Alertmanager inhibit_rules: P1 suppresses P2 for same service.     |
+|   4. Validate rules in CI with `promtool check rules`.                      |
++-----------------------------------------------------------------------------+
+```
+
+---
+
+## Further Reading & Sources
+
+- **Google SRE Workbook** — *Chapter 5: Alerting on SLOs* (Canonical MWMBR derivation).
+- **Alex Hidalgo** — *Implementing Service Level Objectives* (O'Reilly), Chapters 11–13.
+- **Sloth / Pyrra** — Open-source Prometheus SLO & MWMBR rule generators.
+- **Prometheus Documentation** — *Alerting Rules & Alertmanager Inhibition*.
 
 ---
 

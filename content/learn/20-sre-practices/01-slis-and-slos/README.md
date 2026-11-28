@@ -2,74 +2,197 @@
 
 > **Difficulty**: Intermediate | **Estimated Time**: 35m | **Hands-On**: Mandatory
 
+> [!NOTE]
+> **In one line:** An SLI is a quantitative ratio of good user-facing events to total valid events, while an SLO is the internal reliability target that triggers engineering action before a legal SLA is breached.
+
 > [!TIP]
 > **The Golden Rule of SLI & SLO Design:**
-> **Measure what users experience, not what servers consume.** An API with 95% CPU utilization that returns accurate responses in 40ms is a healthy service; an API with 5% CPU utilization whose database queries time out is broken. Define SLIs exclusively around user-visible outcomes (Availability and Latency) using the canonical formula: $\frac{\text{Good Events}}{\text{Total Valid Events}} \times 100$.
+> **Measure what users experience, not what servers consume.** An API with 95% CPU utilization that returns accurate responses in 40ms is a healthy service; an API with 5% CPU utilization whose database queries time out is broken. Define SLIs exclusively around user-visible outcomes (Availability and Latency) using the canonical ratio: $\frac{\text{Good Events}}{\text{Total Valid Events}} \times 100$.
 
 ---
 
-## 1. Visual Mental Models: The SLI $\to$ SLO $\to$ SLA Hierarchy
+## 1. What SLIs and SLOs Are, and What They Aren't
 
-A common organizational flaw is confusing internal metrics with external legal promises. SRE strictly partitions reliability commitments into three distinct tiers:
+A common organizational failure is conflating internal infrastructure metrics with customer-facing reliability commitments. SRE strictly partitions reliability into three distinct tiers: **SLI** (telemetry), **SLO** (internal target), and **SLA** (external legal contract).
+
+SLIs are **not** server-centric resource gauges like CPU %, disk usage, or JVM heap size. Those are *diagnostic causes* used during debugging, never *reliability symptoms* experienced by users.
+
+| Term | Precise Meaning | Concrete Example |
+| :--- | :--- | :--- |
+| **SLI (Indicator)** | A strictly bounded ($0\% - 100\%$) ratio measuring a specific aspect of user-perceived service quality. | Proportion of valid `POST /checkout` requests returning HTTP `2xx`/`3xx` in $\le 350\text{ms}$. |
+| **SLO (Objective)** | An internal target value (or range) for an SLI over a rolling compliance window, agreed upon by Product and Engineering. | `99.90%` availability and `99.0%` of requests $< 350\text{ms}$ over a rolling 30-day window. |
+| **SLA (Agreement)** | A legally binding contract with customers defining financial credits or penalties if reliability drops below a threshold. | `99.50%` monthly uptime; 10% service credit if breached. |
+| **Golden Signals** | The four foundational telemetry dimensions in Google SRE: **Latency, Traffic, Errors, Saturation**. | Measuring p99 latency, RPS, 5xx error ratio, and DB connection pool saturation. |
+| **Valid Events** | Total events excluding noise that the server is not responsible for (e.g., `4xx` client auth errors, health probes). | Excluding HTTP `400`/`401`/`404` and `/healthz` from the denominator of an availability SLI. |
+
+### Why It Matters
+
+1. **The Safety Margin ($\text{SLO} > \text{SLA}$):** Your internal SLO must always be stricter than your contractual SLA (e.g., `99.90%` SLO vs. `99.50%` SLA). This buffer gives engineering time to detect, page, and remediate degradation *before* financial penalties trigger.
+2. **Eliminates "Green Dashboard, Broken Product" Syndrome:** Measuring at the load balancer or API Gateway edge captures DNS, TLS, routing, and application errors together—whereas internal `/healthz` pings miss real user failures.
+3. **Standardizes Cross-Team Communication:** Every microservice exposes the same universal currency (`Good / Valid`), allowing upstream teams to reason about downstream reliability without knowing internal implementation details.
+
+---
+
+## 2. Anatomy: The SLI -> SLO -> SLA Hierarchy & Four Golden Signals
 
 ```mermaid
 flowchart TD
     subgraph Hierarchy["The Reliability Commitment Hierarchy"]
-        SLI["1. SLI: Service Level Indicator<br/>'What did the system actually do?'<br/>Quantitative telemetry metric: (Good / Total) * 100"]
-        SLO["2. SLO: Service Level Objective<br/>'What do we internally target?'<br/>Engineering & Product agreement (e.g., 99.9% over 30 days)"]
-        SLA["3. SLA: Service Level Agreement<br/>'What happens legally if we fail?'<br/>Customer contract with financial penalties & credits (e.g., 99.5%)"]
+        SLI["1. SLI: Service Level Indicator - Good Events / Total Valid Events"]
+        SLO["2. SLO: Service Level Objective - Internal Target e.g. 99.9% over 30d"]
+        SLA["3. SLA: Service Level Agreement - Legal Contract e.g. 99.5% with Refunds"]
     end
 
     SLI -->|Evaluated against| SLO
     SLO -->|Provides safety buffer for| SLA
 ```
 
-### The Safety Margin: Why SLO $\neq$ SLA
+### The Four Golden Signals & Good vs. Bad SLIs
 
-Your internal engineering **SLO must always be stricter than your contractual SLA**. This buffer gives your team time to detect, page, and remediate degradation *before* breach of contract penalties occur.
+| Signal / Dimension | Bad SLI (Server-Centric Anti-Pattern) | Good SLI (User-Centric Best Practice) |
+| :--- | :--- | :--- |
+| **Availability (Errors)** | Server CPU load $< 80\%$ or `/healthz` returns 200. | Proportion of valid HTTP requests returning non-`5xx` status codes over total valid requests. |
+| **Latency** | Arithmetic mean (average) API response time $< 200\text{ms}$. | Proportion of valid requests served in $\le 350\text{ms}$ (tail distribution via histogram buckets). |
+| **Traffic / Saturation** | Raw pod count or memory RSS in GB. | Queue wait time $\le 5\text{s}$ or connection pool saturation $< 85\%$ before rejecting requests. |
+| **Data Freshness** | Kafka consumer lag count in raw bytes. | Proportion of processed events whose completion timestamp is within $5\text{s}$ of enqueue timestamp. |
+| **Correctness** | Zero uncaught exceptions in logs. | Proportion of response payloads passing schema/checksum validation without silent corruption. |
 
-```
-+-------------------------------------------------------------------------+
-|  Actual System Performance (SLI): 99.95%                                |
-|  ---------------------------------------------------------------------  |
-|  Internal Target (SLO):            99.90%  <-- Alert & Freeze Features  |
-|  ---------------------------------------------------------------------  |
-|  Legal Contract (SLA):             99.50%  <-- Financial Refund Penalty |
-+-------------------------------------------------------------------------+
-```
+> [!WARNING]
+> **The #1 Trap: Using Arithmetic Mean Latency as an SLI**
+> Averages hide catastrophic tail latency. If 99 requests take `10ms` and 1 request takes `10,000ms` (10s timeout), the average is `109.9ms`—looking completely green while 1% of your users experience 10-second hangs. Always use **percentile thresholds** (e.g., p95, p99) or **proportion-within-threshold** buckets (`le="0.35"`).
 
 ---
 
-## 2. The Canonical SLI Formulation & The Four Golden Signals
+## 3. Mathematical Model: Canonical SLI Ratios & Histogram Quantiles
 
-Every production SLI must be expressed as a ratio between 0% and 100%:
+### 1. Canonical Availability & Latency SLI Equations
 
-$$\text{SLI} = \frac{\sum \text{Good Events}}{\sum \text{Total Valid Events}} \times 100$$
+$$\text{SLI}_{\text{avail}} = \frac{\sum \text{Good Events}}{\sum \text{Total Valid Events}} \times 100\%, \qquad \text{SLI}_{\text{latency}}(T) = \frac{\sum \text{Valid Events with } t \le T}{\sum \text{Total Valid Events}} \times 100\%$$
 
-### The Four Golden Signals (Google SRE)
+Note why **proportion-within-threshold** ($\text{SLI}_{\text{latency}}(T)$) is superior to raw `histogram_quantile()` for SLOs: buckets are **additive across services and time windows**, whereas quantiles (p99) cannot be averaged across shards or days.
+
+### 2. Tail Latency Amplification in Fan-Out Architectures
+
+If a user request fans out in parallel to $n$ backend shards, and each shard has probability $p$ of being slow (e.g., $p = 0.01$ at p99), the probability that **at least one shard** is slow (making the entire user request slow) is:
+
+$$P(\text{user request slow}) = 1 - (1 - p)^n$$
+
+### Worked Numerical Example
+
+Suppose a search page fans out to **$n = 20$ parallel shards**, and each shard meets a **99% latency target** ($p = 0.01$ slow requests $> 200\text{ms}$):
+$$P(\text{search slow}) = 1 - (1 - 0.01)^{20} = 1 - 0.99^{20} \approx 1 - 0.8179 = 0.1821 = 18.21\%$$
+Even though every shard hits its p99 target, **18.21% of user searches** experience tail latency! To keep user-facing p99 under 1%, each of the 20 shards must hit:
+$$1 - (1 - p)^{20} \le 0.01 \implies p \le 1 - 0.99^{1/20} \approx 0.000502 \quad (\text{p99.95 per shard})$$
+
+---
+
+## 4. Metrics & Percentiles
+
+| Metric | Meaning | Alert / Action Threshold |
+| :--- | :--- | :--- |
+| **Good-to-Valid Ratio** | `(total - 5xx) / (total - 4xx_client)` over rolling window. | Alert when burn rate consumes $> 2\%$ budget in 1h. |
+| **Histogram `le` Bucket Ratio** | `bucket{le="0.3"} / count` measuring fast-request share. | Alert when fast-request share drops below SLO (e.g., $< 99\%$). |
+| **p99 / p50 Skew Ratio** | Ratio of 99th percentile latency to median latency. | Investigate when `p99 / p50 > 10x` (GC pauses, lock contention). |
+| **Valid Event Coverage** | Percentage of user journeys covered by edge-measured SLIs. | Audit quarterly; must cover 100% of Tier-0 revenue/auth paths. |
+| **SLO-to-SLA Buffer** | Difference between internal SLO and external SLA (`SLO - SLA`). | Maintain at least $2\times - 5\times$ error budget buffer above SLA. |
+
+### Worked Example: Filtering Valid Events
+
+In 1 hour, an API Gateway logs `1,000,000` total requests:
+- `940,000` HTTP `200`/`201`
+- `50,000` HTTP `401`/`404` (invalid client tokens / bot 404 scans)
+- `9,000` HTTP `200` on `/healthz` (internal kubelet liveness probes)
+- `1,000` HTTP `500`/`504` (server errors)
+
+If you naively include `/healthz` and `4xx`, your denominator is inflated. Excluding `/healthz` and client `4xx` leaves `941,000` valid user requests:
+$$\text{SLI}_{\text{avail}} = \frac{940,000}{941,000} \times 100\% = 99.8937\%$$
+This reveals a breach of a `99.90%` SLO that the naive `999,000 / 1,000,000 = 99.90%` calculation would have masked!
+
+---
+
+## 5. Compounding & Failure Modes
+
+Choosing the wrong **measurement point** creates blind spots that compound during incidents:
+
+| Measurement Point | What It Catches | What It Misses |
+| :--- | :--- | :--- |
+| **1. Server Process (`/metrics`)** | App exceptions, DB pool exhaustion, slow handlers. | Load balancer 502s, TLS handshake failures, OOM kills before response. |
+| **2. API Gateway / Ingress** | Upstream timeouts, 502/503s, TLS errors, routing bugs. | CDN outages, regional DNS failures, client-side JS crashes. |
+| **3. Synthetic Prober (External)** | DNS, CDN, TLS, and end-to-end reachability from global POPs. | Real-user payload edge cases, authenticated session bugs, low-frequency routes. |
+| **4. Real-User Monitoring (RUM)** | True client-perceived latency and network errors. | Noisy client networks (cannot separate ISP drops from backend bugs). |
+
+**Best Practice:** Measure primary availability and latency SLIs at the **API Gateway / Load Balancer**, and pair them with **authenticated synthetic journeys** for critical flows like checkout.
+
+---
+
+## 6. Numbers Every Engineer Must Know
+
+| Item | Typical Value | Implication |
+| :--- | :--- | :--- |
+| **SLIs per Service** | 2 – 4 SLIs | More than 5 SLIs per service dilutes focus and creates dashboard clutter. |
+| **Prometheus Histogram Buckets** | 7 – 12 buckets | Too many buckets explode time-series cardinality (`buckets * routes * pods`). |
+| **Minimum Window for 99.9% SLO** | 28 – 30 days | Shorter windows (e.g., 24h) make a single 2-minute deploy blip look like a catastrophic breach. |
+| **Human Perception Threshold** | 100ms – 300ms | Responses $< 100\text{ms}$ feel instant; $> 1,000\text{ms}$ breaks user flow. |
+| **SLO-to-SLA Margin** | `99.9%` SLO -> `99.5%` SLA | Provides a $5\times$ error budget safety buffer before financial credits trigger. |
+| **Async Freshness Target** | $\Delta t \le 5\text{s} - 30\text{s}$ | Background queues use event age (`t_done - t_enqueued`), not HTTP latency. |
+
+---
+
+## 7. Protocol / Mechanism Deep Dive: Request Instrumentation & Aggregation
 
 ```mermaid
-flowchart TB
-    Latency["1. Latency<br/>Time to service a request.<br/>Separate fast successes from slow failures."]
-    Traffic["2. Traffic<br/>Demand on the system.<br/>Requests/sec, concurrent streams, network bandwidth."]
-    Errors["3. Errors<br/>Rate of failing requests.<br/>Explicit (5xx) vs. Implicit (200 with wrong body)."]
-    Saturation["4. Saturation<br/>How full the service is.<br/>Memory % capacity, thread pools, queue depths."]
+sequenceDiagram
+    autonumber
+    participant Client as End User
+    participant GW as API Gateway
+    participant App as App Middleware
+    participant Prom as Prometheus Scraper
+
+    Client->>GW: POST /checkout
+    GW->>App: Forward request (start timer)
+    App->>App: Execute handler and record status + duration
+    App-->>GW: HTTP 200 (duration = 0.142s)
+    GW-->>Client: HTTP 200 OK
+    Prom->>App: GET /metrics (every 15s)
+    App-->>Prom: http_requests_total and http_request_duration_seconds_bucket
+    Note over Prom: Evaluates Good/Valid ratio over rolling 30d window
 ```
 
-### Anatomy of Good vs. Bad SLIs
-
-| Dimension | Bad SLI (Server-Centric Anti-Pattern) | Good SLI (User-Centric Best Practice) |
-| :--- | :--- | :--- |
-| **Availability** | Server CPU load is below 80%. | Proportion of HTTP requests returning status `2xx` or `3xx` over total valid requests (excluding client `4xx` errors). |
-| **Latency** | Average API response time is under 200ms. | Proportion of valid HTTP requests served in under `350ms` (measured at the 95th or 99th percentile). |
-| **Data Freshness** | Kafka consumer lag count in bytes. | Proportion of processed records whose processing timestamp is within `5 seconds` of event generation. |
-| **Correctness** | Pod memory usage is stable. | Proportion of response payloads matching the declared OpenAPI JSON schema validation without errors. |
+| Question | SRE Design Answer |
+| :--- | :--- |
+| **Should HTTP `429 Too Many Requests` count as a failure?** | If triggered by an abusive scraper hitting a rate limit, exclude it. If triggered by your own under-provisioned backend rejecting legitimate traffic, count it as a failure. |
+| **Why use `rate(...[30d])` instead of `increase(...[30d])`?** | `rate()` and `increase()` both handle counter resets; `sum(rate(good)) / sum(rate(total))` cleanly cancels out the time unit. |
+| **How do we avoid high-cardinality label explosions?** | Never put `user_id`, `request_id`, or raw unparameterized URLs (`/users/12345`) into Prometheus labels; always use the matched route template (`/users/:id`). |
+| **When NOT to use a Latency SLI?** | For asynchronous batch jobs or event consumers—use a **Data Freshness** or **Throughput** SLI instead. |
 
 ---
 
-## 3. Production War Story: The Pingdom Synthetic Illusion
+## 8. Hierarchical Budgets & Design Rules
 
-```
+| Slice | Rule | Control |
+| :--- | :--- | :--- |
+| **Label Cardinality** | Max 3–4 bounded labels per SLI metric (`service`, `method`, `route`, `status_code`). | OpenAPI route normalization in middleware. |
+| **Bucket Alignment** | Align histogram `le` boundaries exactly with your SLO latency thresholds (e.g., `0.1`, `0.25`, `0.5`, `1.0`). | Shared telemetry library across all services. |
+| **4xx Exclusion** | Exclude client `4xx` errors from server availability SLIs, except internal `429` capacity rejections. | PromQL status regex `status_code!~"5.."`. |
+| **SLO Review Cadence** | Re-evaluate SLO targets every quarter against actual user happiness and support tickets. | Quarterly Product + SRE review. |
+| **Low-Traffic Services** | Services with $< 1\text{ RPS}$ cannot use pure request ratios; supplement with synthetic probes. | Synthetic blackbox exporter every 30s. |
+
+---
+
+## 9. Top Mitigations for SLI/SLO Pitfalls
+
+1. **Measure at the Load Balancer / API Gateway Edge:** Capture requests that fail before reaching application code (TLS errors, 502s, pod OOMs).
+2. **Exclude `/healthz`, `/metrics`, and Static Assets from SLI Denominators:** Synthetic liveness probes inflate request counts and mask real customer failures.
+3. **Normalize Dynamic URL Parameters Before Recording Metrics:** Map `/orders/98231` to `/orders/:id` so Prometheus does not crash from millions of unique time series.
+4. **Use Proportion-Within-Threshold Instead of Averaging Quantiles:** Compute `sum(rate(bucket{le="0.3"})) / sum(rate(count))` so latency SLIs remain mathematically valid across pods and regions.
+5. **Pair Availability SLIs with Correctness / Business SLIs:** A bug returning HTTP `200 OK` with an empty JSON array `[]` passes an HTTP availability SLI; add schema/invariant assertions.
+6. **Keep SLOs Strictly Tighter Than SLAs:** Never publish your internal SLO to customers as a legal SLA; preserve a $2\times - 5\times$ operational buffer.
+
+---
+
+## 10. Production Reference / War Story: The Pingdom Synthetic Illusion (`INC-6102`)
+
+```text
 INCIDENT SUMMARY: INC-6102
 SEVERITY: P1 - Undetected Production Outage
 IMPACT: 72 hours of total checkout failure for 100,000 customers; executive dashboard showed 100% green uptime.
@@ -87,36 +210,32 @@ sequenceDiagram
     participant User as End Users
 
     Redis->>Redis: OOM Crash (Eviction policy failed)
-    Note over App: App code crashes on every user session lookup.<br/>Returns HTTP 500 to all real shoppers.
-    User->>App: Clicks "Complete Purchase"
-    App-->>User: HTTP 500: "Internal Error"
-    Note over User: 100% of customer purchases fail for 3 days.
-    Ping->>App: GET /healthz (Every 60 seconds)
-    App-->>Ping: HTTP 200 OK ("app process running")
-    Note over Ping: Status page displays: "100.0% UPTIME - ALL SYSTEMS HEALTHY"
-    Note over App: Support tickets ignored because "the dashboard is green".
+    Note over App: App crashes on every session lookup and returns HTTP 500
+    User->>App: Clicks Complete Purchase
+    App-->>User: HTTP 500 Internal Error
+    Note over User: 100% of customer purchases fail for 3 days
+    Ping->>App: GET /healthz (Every 60s)
+    App-->>Ping: HTTP 200 OK (process is alive)
+    Note over Ping: Status page displays 100.0% UPTIME - ALL SYSTEMS HEALTHY
+    Note over App: Support tickets ignored because the dashboard is green
 ```
 
-### The Post-Mortem
+### Root Cause & Fix
 
-- **The Fallacy**: The engineering team defined their availability SLI as:
-  $$\text{Bad SLI} = \frac{\text{Successful Synthetic Pings to } \texttt{/healthz}}{\text{Total Synthetic Pings}}$$
-  Because `/healthz` was a static route hardcoded in memory, it returned HTTP 200 even while the database and Redis connections were completely dead.
-- **The Remediation**:
-  1. Deprecated synthetic health pings for SLO accounting.
-  2. Defined the true user-centric SLI from the API Gateway ingress log:
+- **The Fallacy:** Availability was defined as $\frac{\text{Successful } \texttt{/healthz} \text{ Pings}}{\text{Total Pings}}$. Because `/healthz` was a static in-memory route, it returned `200 OK` even when Redis and Postgres were dead.
+- **The Remediation:**
+  1. Deprecated `/healthz` pings for SLO accounting.
+  2. Defined the true user-centric SLI at the API Gateway ingress:
      $$\text{SLI}_{\text{Checkout}} = \frac{\text{HTTP } 200 \text{ responses on } \texttt{POST /checkout}}{\text{Total valid } \texttt{POST /checkout} \text{ requests}}$$
-  3. Added synthetic browser journeys that actually authenticate, add to cart, and charge a test card.
+  3. Added end-to-end synthetic browser journeys that authenticate, add to cart, and exercise a sandbox payment.
 
 ---
 
-## 4. Multi-Language Production Instrumentation for SLIs
+## 11. Multi-Language Production Code Tabs: SLI Middleware & Evaluator
 
-To measure user-centric SLIs, applications must record request counts and latency distributions partitioned by exact HTTP status codes and routes.
-
-### Go (`prometheus/client_golang`)
-
+````carousel
 ```go
+// sli_middleware.go
 package main
 
 import (
@@ -125,11 +244,9 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 var (
-	// Total Requests Counter Vector for Availability SLI
 	httpRequestsTotal = prometheus.NewCounterVec(
 		prometheus.CounterOpts{
 			Name: "http_requests_total",
@@ -138,35 +255,28 @@ var (
 		[]string{"method", "route", "status_code"},
 	)
 
-	// Request Duration Histogram for Latency SLI
 	httpRequestDuration = prometheus.NewHistogramVec(
 		prometheus.HistogramOpts{
 			Name:    "http_request_duration_seconds",
 			Help:    "HTTP request latency distributions.",
-			Buckets: []float64{0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0},
+			Buckets: []float64{0.05, 0.1, 0.25, 0.35, 0.5, 1.0, 2.5},
 		},
 		[]string{"method", "route"},
 	)
 )
 
 func init() {
-	prometheus.MustRegister(httpRequestsTotal)
-	prometheus.MustRegister(httpRequestDuration)
+	prometheus.MustRegister(httpRequestsTotal, httpRequestDuration)
 }
 
-// SLI Middleware measuring Availability and Latency
 func sliMiddleware(route string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		wrappedWriter := &statusRecorder{ResponseWriter: w, statusCode: http.StatusOK}
-
-		next(wrappedWriter, r)
+		rec := &statusRecorder{ResponseWriter: w, statusCode: http.StatusOK}
+		next(rec, r)
 
 		duration := time.Since(start).Seconds()
-		statusStr := strconv.Itoa(wrappedWriter.statusCode)
-
-		// Record metrics for SLI computation
-		httpRequestsTotal.WithLabelValues(r.Method, route, statusStr).Inc()
+		httpRequestsTotal.WithLabelValues(r.Method, route, strconv.Itoa(rec.statusCode)).Inc()
 		httpRequestDuration.WithLabelValues(r.Method, route).Observe(duration)
 	}
 }
@@ -181,10 +291,9 @@ func (rec *statusRecorder) WriteHeader(code int) {
 	rec.ResponseWriter.WriteHeader(code)
 }
 ```
-
-### Node.js / TypeScript (`express` + `prom-client`)
-
+<!-- slide -->
 ```typescript
+// sli_middleware.ts
 import express, { Request, Response, NextFunction } from 'express';
 import client from 'prom-client';
 
@@ -200,14 +309,15 @@ const latencyHistogram = new client.Histogram({
   name: 'http_request_duration_seconds',
   help: 'HTTP request latency for SLI latency calculation',
   labelNames: ['method', 'route'],
-  buckets: [0.05, 0.1, 0.2, 0.5, 1.0, 2.0],
+  buckets: [0.05, 0.1, 0.25, 0.35, 0.5, 1.0, 2.5],
 });
 
 export function sliTrackerMiddleware(req: Request, res: Response, next: NextFunction) {
   const start = process.hrtime();
 
   res.on('finish', () => {
-    const route = req.route ? req.route.path : req.path;
+    // Always use matched route template to prevent cardinality explosion
+    const route = req.route ? req.route.path : '/unmatched';
     const [seconds, nanoseconds] = process.hrtime(start);
     const duration = seconds + nanoseconds / 1e9;
 
@@ -216,7 +326,6 @@ export function sliTrackerMiddleware(req: Request, res: Response, next: NextFunc
       route,
       status_code: res.statusCode.toString(),
     });
-
     latencyHistogram.observe({ method: req.method, route }, duration);
   });
 
@@ -225,96 +334,103 @@ export function sliTrackerMiddleware(req: Request, res: Response, next: NextFunc
 
 app.use(sliTrackerMiddleware);
 ```
-
-### Python (`prometheus_client`)
-
+<!-- slide -->
 ```python
+# sli_middleware.py
 import time
 from flask import Flask, request, g
-from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
+from prometheus_client import Counter, Histogram
 
 app = Flask(__name__)
 
 REQUESTS_TOTAL = Counter(
     "http_requests_total",
     "Total HTTP requests partitioned for SLIs",
-    ["method", "route", "status_code"]
+    ["method", "route", "status_code"],
 )
 
 REQUEST_DURATION = Histogram(
     "http_request_duration_seconds",
     "Request latency distributions for SLIs",
     ["method", "route"],
-    buckets=[0.05, 0.1, 0.25, 0.5, 1.0, 2.5]
+    buckets=[0.05, 0.1, 0.25, 0.35, 0.5, 1.0, 2.5],
 )
+
 
 @app.before_request
 def start_timer():
-    g.start_time = time.time()
+    g.start_time = time.perf_counter()
+
 
 @app.after_request
 def record_sli(response):
     if hasattr(g, "start_time"):
-        duration = time.time() - g.start_time
-        route = request.url_rule.rule if request.url_rule else request.path
+        duration = time.perf_counter() - g.start_time
+        route = request.url_rule.rule if request.url_rule else "/unmatched"
 
         REQUESTS_TOTAL.labels(
             method=request.method,
             route=route,
-            status_code=str(response.status_code)
+            status_code=str(response.status_code),
         ).inc()
 
-        REQUEST_DURATION.labels(
-            method=request.method,
-            route=route
-        ).observe(duration)
-
+        REQUEST_DURATION.labels(method=request.method, route=route).observe(duration)
     return response
 ```
+<!-- slide -->
+```csharp
+// SliMiddleware.cs
+using System.Diagnostics;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
+using System.Diagnostics.Metrics;
+
+public class SliMiddleware
+{
+    private readonly RequestDelegate _next;
+    private static readonly Meter SliMeter = new("Checkout.Sli", "1.0.0");
+    private static readonly Counter<long> RequestsTotal =
+        SliMeter.CreateCounter<long>("http_requests_total");
+    private static readonly Histogram<double> RequestDuration =
+        SliMeter.CreateHistogram<double>("http_request_duration_seconds");
+
+    public SliMiddleware(RequestDelegate next) => _next = next;
+
+    public async Task InvokeAsync(HttpContext context)
+    {
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            await _next(context);
+        }
+        finally
+        {
+            sw.Stop();
+            var route = context.GetEndpoint()?.DisplayName ?? "/unmatched";
+            var tags = new TagList
+            {
+                { "method", context.Request.Method },
+                { "route", route },
+                { "status_code", context.Response.StatusCode.ToString() }
+            };
+            RequestsTotal.Add(1, tags);
+            RequestDuration.Record(sw.Elapsed.TotalSeconds,
+                new TagList { { "method", context.Request.Method }, { "route", route } });
+        }
+    }
+}
+```
+````
 
 ---
 
-## 5. Declarative PromQL Formulations for SLIs
+## 12. Hands-On CLI Verification Workflows
 
-These production PromQL formulas implement the exact mathematical definitions of Availability and Latency SLIs.
-
-### Availability SLI (Rolling 30-Day Window)
-
-Calculates the percentage of valid requests returning successful HTTP statuses (`2xx`, `3xx`, and `4xx` except server `5xx` errors):
-
-```promql
-# Availability SLI: Proportion of non-5xx requests over 30 days
-(
-  sum(rate(http_requests_total{job="checkout-api", status_code!~"5.."}[30d]))
-  /
-  sum(rate(http_requests_total{job="checkout-api"}[30d]))
-) * 100
-```
-
-### Latency SLI (Rolling 30-Day Window)
-
-Calculates the proportion of requests served in **less than or equal to 300ms** ($0.3$ seconds):
-
-```promql
-# Latency SLI: Proportion of requests served within 300ms over 30 days
-(
-  sum(rate(http_request_duration_seconds_bucket{job="checkout-api", le="0.3"}[30d]))
-  /
-  sum(rate(http_request_duration_seconds_count{job="checkout-api"}[30d]))
-) * 100
-```
-
----
-
-## 6. Practical CLI Verification Workflows
-
-Follow this exercise to evaluate your live service's SLI and verify whether it meets an agreed **99.9% SLO**.
-
-### Step 1: Query Current 7-Day Availability SLI via Prometheus API
+### Step 1: Query 7-Day Availability SLI via Prometheus API
 
 ```bash
 curl -s -G "http://localhost:9090/api/v1/query" \
-  --data-urlencode 'query=(sum(rate(http_requests_total{status_code!~"5.."}[7d])) / sum(rate(http_requests_total[7d]))) * 100'
+  --data-urlencode 'query=(sum(rate(http_requests_total{job="checkout-api",status_code!~"5.."}[7d])) / sum(rate(http_requests_total{job="checkout-api"}[7d]))) * 100'
 ```
 
 **Expected Output:**
@@ -323,74 +439,183 @@ curl -s -G "http://localhost:9090/api/v1/query" \
   "status": "success",
   "data": {
     "resultType": "vector",
-    "result": [
-      {
-        "metric": {},
-        "value": [1712498200.123, "99.94821"]
-      }
-    ]
+    "result": [{ "metric": {}, "value": [1712498200.123, "99.94821"] }]
   }
 }
 ```
 
-The measured SLI is **99.948%**, surpassing our internal 99.90% SLO target!
-
-### Step 2: Query Latency Compliance at 500ms Threshold
-
-Verify the percentage of requests completing within `500ms` over the past 24 hours:
+### Step 2: Query Latency Compliance at 350ms Threshold
 
 ```bash
 curl -s -G "http://localhost:9090/api/v1/query" \
-  --data-urlencode 'query=(sum(rate(http_request_duration_seconds_bucket{le="0.5"}[24h])) / sum(rate(http_request_duration_seconds_count[24h]))) * 100'
+  --data-urlencode 'query=(sum(rate(http_request_duration_seconds_bucket{job="checkout-api",le="0.35"}[24h])) / sum(rate(http_request_duration_seconds_count{job="checkout-api"}[24h]))) * 100'
 ```
 
-**Expected Output:**
-```json
-{
-  "status": "success",
-  "data": {
-    "resultType": "vector",
-    "result": [
-      {
-        "metric": {},
-        "value": [1712498200.123, "98.812"]
-      }
-    ]
-  }
-}
+### Step 3: Verify Fan-Out Tail Latency Amplification in Python
+
+```bash
+python3 -c "p=0.01; n=20; print(f'User slow rate: {(1-(1-p)**n)*100:.2f}%')"
 ```
 
 ---
 
-## 7. Operational Validation Checkpoints
+## 13. Common Mistakes to Avoid
 
-Confirm your ability to design robust SLIs and SLOs with these scenarios.
+1. **Measuring `/healthz` Pings Instead of Real User Traffic:** Produces 100% green dashboards while customers see HTTP 500s.
+2. **Using Arithmetic Mean Latency:** Averages mask catastrophic p99/p99.9 tail timeouts.
+3. **Counting Client `4xx` Errors Against Server Availability:** Lets broken clients or bot scans burn your team's error budget.
+4. **Unbounded Route Labels in Prometheus:** Recording raw URLs (`/users/1234`) causes OOM crashes in Prometheus TSDB.
+5. **Setting SLO Equal to SLA:** Leaves zero margin to react before owing legal financial penalties.
+6. **Creating 30 SLIs for One Service:** Pick 2–4 user-critical SLIs; everything else is a diagnostic metric.
+7. **Averaging p99 Quantiles Across Shards:** Quantiles are non-additive; always aggregate raw histogram `bucket` counters first.
+
+---
+
+## 14. Key Terms Glossary
+
+| Key Term | Definition |
+| :--- | :--- |
+| **SLI** | Quantitative ratio of good user-facing events to total valid events ($0\% - 100\%$). |
+| **SLO** | Internal reliability target for an SLI over a rolling window (e.g., 99.9% over 30d). |
+| **SLA** | External legal contract specifying financial or service-credit penalties if missed. |
+| **Four Golden Signals** | Latency, Traffic, Errors, and Saturation—the core pillars of service monitoring. |
+| **Tail Latency** | High-percentile response times (p95, p99, p99.9) experienced by the slowest requests. |
+| **Histogram Bucket (`le`)** | Cumulative counter tracking requests completed in $\le T$ seconds. |
+| **Cardinality** | Number of unique label-value combinations stored in a time-series database. |
+| **Synthetic Monitoring** | Automated scripted probes simulating real user journeys from external locations. |
+| **Data Freshness SLI** | Proportion of async events processed within a maximum age threshold $\Delta t$. |
+| **Valid Event** | A request or operation that the service is legitimately responsible for fulfilling. |
+
+---
+
+## 15. System Design & SRE Interview Questions & Answers
+
+### Basic Conceptual Questions
 
 <details>
-<summary><b>Checkpoint 1: Should HTTP 4xx client errors be counted as failures in an Availability SLI?</b></summary>
+<summary><strong>Q1: What is the exact difference between an SLI, an SLO, and an SLA? [BASIC]</strong></summary>
 
-**Analysis:**
-- **General Rule:** No. An HTTP 401 Unauthorized or 404 Not Found indicates that the client made an invalid or unauthorized request. The server handled the request perfectly according to HTTP specification. Counting 4xx errors as server failures allows malicious scrapers or faulty third-party clients to artificially burn your team's error budget.
-- **Exceptions:** HTTP 429 Too Many Requests (Rate Limited) is borderline: if rate limiting was triggered by your own microservices due to unscaled downstream capacity, it reflects an internal engineering failure.
+- **SLI (Indicator):** The actual measured telemetry ratio (e.g., `99.94%` of checkout requests succeeded).
+- **SLO (Objective):** The internal engineering target (e.g., `99.90%` over 30 days) that governs alerting and error budgets.
+- **SLA (Agreement):** The external legal contract with customers (e.g., `99.50%` uptime) carrying financial refunds if breached.
 </details>
 
 <details>
-<summary><b>Checkpoint 2: Why is "Average Latency" an invalid metric for an SRE Latency SLI?</b></summary>
+<summary><strong>Q2: What are the Four Golden Signals of monitoring? [BASIC]</strong></summary>
 
-**Analysis:**
-The average (arithmetic mean) hides severe tail-latency degradation. For example, if 99 requests take 10ms and 1 request takes 10,000ms (10 seconds), the average latency is:
-$$\frac{99 \times 10 + 10000}{100} = \frac{10990}{100} \approx 109.9\text{ms}$$
-A dashboard reporting "Average latency is 110ms" appears completely healthy, yet 1% of all customers are suffering catastrophic 10-second timeouts. A proper SLI measures the **distribution percentile** (e.g., 99% of requests complete within 350ms).
+1. **Latency:** Time to service a request (must separate fast failures from fast successes).
+2. **Traffic:** Demand placed on the system (RPS, concurrent streams, messages/sec).
+3. **Errors:** Rate of failing requests—both explicit (`5xx`) and implicit (`200 OK` with wrong/empty payload).
+4. **Saturation:** How "full" the system is (CPU, memory, disk I/O, DB connection pool, queue depth).
 </details>
 
 <details>
-<summary><b>Checkpoint 3: How should an SLI handle asynchronous background message processing?</b></summary>
+<summary><strong>Q3: Why should HTTP 4xx client errors generally be excluded from Availability SLIs? [BASIC]</strong></summary>
 
-**Mechanism:**
-For asynchronous event-driven architectures (Kafka / RabbitMQ / SQS consumers), request-response latency does not apply. Instead, define an **Execution Freshness SLI**:
-$$\text{SLI}_{\text{Async}} = \frac{\sum \text{Messages processed within } 30 \text{ seconds of enqueue timestamp}}{\sum \text{Total valid messages processed}} \times 100$$
-Measure the latency delta: $\Delta t = t_{\text{completed}} - t_{\text{enqueued}}$.
+A `401 Unauthorized` or `404 Not Found` means the client sent a bad request and the server correctly enforced the HTTP spec. Counting `4xx` against your SLO allows buggy third-party clients or malicious scanners to exhaust your error budget. (Exception: `429` caused by your own unscaled capacity).
 </details>
+
+<details>
+<summary><strong>Q4: Why is "Average Latency" an invalid metric for an SRE Latency SLI? [BASIC]</strong></summary>
+
+If 99 requests take 10ms and 1 request takes 10,000ms, the average is `(99*10 + 10000)/100 = 109.9ms`, hiding a 10-second timeout suffered by 1% of users. Always use tail percentiles (p95/p99) or proportion-within-threshold histogram buckets.
+</details>
+
+### Scenario-Based Architecture Questions
+
+<details>
+<summary><strong>Q5: How do you define an SLI for an asynchronous Kafka/SQS consumer pipeline? [SCENARIO]</strong></summary>
+
+Request-response HTTP latency does not apply. Define a **Data Freshness SLI** and a **Correctness/Completion SLI**:
+$$\text{SLI}_{\text{freshness}} = \frac{\text{Messages processed within } 30\text{s of enqueue timestamp}}{\text{Total valid messages enqueued}} \times 100\%$$
+Track $\Delta t = t_{\text{completed}} - t_{\text{enqueued}}$ in histogram buckets.
+</details>
+
+<details>
+<summary><strong>Q6: Your `/healthz` synthetic monitor is 100% green, yet customers complain checkout is down. Why? [SCENARIO]</strong></summary>
+
+Static `/healthz` endpoints only verify the web process is alive in memory—they do not exercise Redis, Postgres, auth, or payment dependencies. Replace `/healthz`-based SLIs with **API Gateway ingress telemetry** on real user routes (`POST /checkout`) plus end-to-end authenticated synthetic journeys.
+</details>
+
+<details>
+<summary><strong>Q7: How should an SLI handle a low-traffic internal service receiving only 5 requests per hour? [SCENARIO]</strong></summary>
+
+At 5 requests/hour, 1 single failed request drops hourly availability to 80%, causing noisy false alarms. Solutions:
+1. Measure over a longer window (30 days = 3,600 requests) for SLO compliance.
+2. Supplement real traffic with a continuous synthetic prober (e.g., 1 request every 10s = 8,640/day) so failures are detected within minutes.
+</details>
+
+<details>
+<summary><strong>Q8: Your API returns HTTP 200 OK, but due to a serialization bug the JSON body is empty. How do you catch this? [SCENARIO]</strong></summary>
+
+This is an **implicit error**. HTTP status codes alone miss it. Add response-invariant checks (e.g., non-empty payload, schema validation, expected field presence) in middleware or API Gateway filters and emit a custom `sli_valid_responses_total{outcome="corrupt"}` counter.
+</details>
+
+### Advanced & Tricky Interview Questions
+
+<details>
+<summary><strong>Q9: Why can't you average p99 latencies across 10 Kubernetes pods to get the service's p99? [TRICKY]</strong></summary>
+
+Percentiles are non-linear and non-additive. If 9 pods have 100 RPS at 20ms p99 and 1 overloaded pod has 1,000 RPS at 800ms p99, averaging the p99s gives `(9*20 + 800)/10 = 98ms`, which is mathematically wrong. You must **sum the raw histogram buckets** across all pods first (`sum(rate(bucket[5m])) by (le)`), and compute `histogram_quantile(0.99, ...)` on the merged distribution.
+</details>
+
+<details>
+<summary><strong>Q10: Explain Tail Latency Amplification in a 20-shard fan-out query. [TRICKY]</strong></summary>
+
+If a single user request must wait for all 20 backend shards in parallel, the user's latency equals the **slowest** of the 20 shards. Even if each shard has a 99% chance of responding in $< 200\text{ms}$, the probability all 20 are fast is $0.99^{20} \approx 81.8\%$, meaning **18.2% of user requests** breach 200ms. Mitigation: **hedged requests** (send duplicate request to backup shard if primary hasn't responded by p95) and partial-result degradation.
+</details>
+
+<details>
+<summary><strong>Q11: How do you prevent Prometheus cardinality explosions when tracking per-route SLIs? [TRICKY]</strong></summary>
+
+Never use raw `req.URL.Path` (which turns `/orders/101`, `/orders/102` into millions of distinct series). Extract the **router template** (`/orders/:id`), group unknown 404 paths under `/unmatched`, and keep label dimensions to $\le 4$ bounded keys (`service`, `method`, `route`, `status_code`).
+</details>
+
+<details>
+<summary><strong>Q12: Your service's SLA is 99.9% monthly. What should your internal SLO be, and why? [TRICKY]</strong></summary>
+
+Set the internal SLO to **99.95%** (or **99.99%** if architecture supports it). A 99.95% SLO gives you a 21.6-minute internal budget vs. the 43.2-minute SLA cliff. When you burn through 21.6 minutes, internal error budget policies freeze risky deploys and fix stability *with 21.6 minutes of SLA buffer still intact*.
+</details>
+
+---
+
+## 16. One-Page Master Cheat Sheet
+
+```text
++-----------------------------------------------------------------------------+
+|                    SLIs, SLOs, AND SLAs MASTER CHEAT SHEET                  |
++-----------------------------------------------------------------------------+
+| HIERARCHY:                                                                  |
+|   SLI (Telemetry)  -->  SLO (Internal Target)  -->  SLA (Legal Contract)    |
+|   Rule: Always keep SLO strictly tighter than SLA (2x - 5x safety buffer).  |
++-----------------------------------------------------------------------------+
+| CANONICAL FORMULAS:                                                         |
+|   Availability SLI = (Good Events / Total Valid Events) * 100%              |
+|   Latency SLI (T)  = (Valid Events with t <= T / Total Valid Events) * 100% |
+|   Fan-Out Slow %   = 1 - (1 - p)^n   (n parallel shards, p slow rate)       |
++-----------------------------------------------------------------------------+
+| FOUR GOLDEN SIGNALS:                                                        |
+|   1. Latency     (Tail p95/p99, NOT arithmetic mean)                        |
+|   2. Traffic     (RPS, concurrent streams, queue throughput)                |
+|   3. Errors      (Explicit 5xx + implicit 200-with-bad-body)                |
+|   4. Saturation  (Memory, DB pool, thread queue depth)                      |
++-----------------------------------------------------------------------------+
+| PROMQL PATTERNS:                                                            |
+|   Avail:   sum(rate(http_requests_total{status_code!~"5.."}[30d]))          |
+|            / sum(rate(http_requests_total[30d]))                            |
+|   Latency: sum(rate(http_request_duration_seconds_bucket{le="0.35"}[30d]))  |
+|            / sum(rate(http_request_duration_seconds_count[30d]))            |
++-----------------------------------------------------------------------------+
+```
+
+---
+
+## Further Reading & Sources
+
+- **Beyer, Jones, Petoff, Murphy** — *Site Reliability Engineering* (O'Reilly), Chapter 4: Service Level Objectives.
+- **Alex Hidalgo** — *Implementing Service Level Objectives* (O'Reilly), Chapters 2–5.
+- **Google SRE Workbook** — *Implementing SLOs* & *Alerting on SLOs*.
+- **Prometheus Documentation** — *Histograms and Summaries* (Best Practices for Aggregating Buckets).
 
 ---
 
