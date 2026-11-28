@@ -40,7 +40,7 @@
       <button id="hub-search-clear" class="tool-hub-clear" type="button" hidden>Clear</button>
     </div>
     <div class="tool-hub-tabs" role="tablist" aria-label="Filter labs by category">
-      <button type="button" role="tab" aria-selected="true" class="tool-hub-tab is-active" data-cat="all">All (18)</button>
+      <button type="button" role="tab" aria-selected="true" class="tool-hub-tab is-active" data-cat="all">All (20)</button>
       <button type="button" role="tab" aria-selected="false" class="tool-hub-tab" data-cat="networking">Networking</button>
       <button type="button" role="tab" aria-selected="false" class="tool-hub-tab" data-cat="distributed">Distributed</button>
       <button type="button" role="tab" aria-selected="false" class="tool-hub-tab" data-cat="data">Databases &amp; Caching</button>
@@ -158,6 +158,18 @@
       <h2 id="auth-h">JWT, OAuth 2.0 &amp; RBAC Flow Playground</h2>
       <p>Inspect and tamper with HS256 JWTs, walk through an OAuth 2.0 PKCE (<code>S256</code>) handshake, and evaluate multi-tenant RBAC + ABAC policies.</p>
       <a class="tool-btn tool-btn--primary" href="/tools/auth-playground/">Open the playground</a>
+    </section>
+    <section class="tool-card" data-cat="ops" aria-labelledby="k8s-h">
+      <span class="tool-hub__tag">Kubernetes</span>
+      <h2 id="k8s-h">Docker &amp; Kubernetes Pod Debugger</h2>
+      <p>Run <code>kubectl get pods</code>, <code>logs</code>, <code>describe</code>, and <code>rollout undo</code> to fix <code>CrashLoopBackOff</code>, <code>OOMKilled</code>, <code>ImagePullBackOff</code>, and <code>Pending</code> pods.</p>
+      <a class="tool-btn tool-btn--primary" href="/tools/k8s-debugger/">Open the debugger</a>
+    </section>
+    <section class="tool-card" data-cat="data" aria-labelledby="dbi-h">
+      <span class="tool-hub__tag">Databases</span>
+      <h2 id="dbi-h">Database MVCC &amp; Locking Visualizer</h2>
+      <p>Watch side-by-side Transaction A &amp; B timelines for Dirty Reads, Non-Repeatable Reads, Phantom Reads, and Deadlocks across SQL isolation levels.</p>
+      <a class="tool-btn tool-btn--primary" href="/tools/db-isolation/">Open the visualizer</a>
     </section>
   </div>
 

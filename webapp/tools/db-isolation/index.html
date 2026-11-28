@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Database MVCC &amp; Locking Visualizer · %SITE_NAME%</title>
+<meta name="description" content="Simulate concurrent Transaction A & B timelines to see Dirty Reads, Non-Repeatable Reads, Phantom Reads, and Deadlocks across SQL isolation levels.">
+<link rel="canonical" href="%SITE_URL%/tools/db-isolation/">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta name="theme-color" content="#111111">
+<meta property="og:site_name" content="%SITE_NAME%">
+<meta property="og:type" content="website">
+<meta property="og:url" content="%SITE_URL%/tools/db-isolation/">
+<meta property="og:title" content="Database MVCC &amp; Locking Visualizer">
+<meta property="og:description" content="Compare Read Uncommitted, Read Committed, Repeatable Read, and Serializable on side-by-side Transaction A & B timelines.">
+<meta property="og:image" content="%SITE_SOCIAL_IMAGE%">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="%SITE_SOCIAL_IMAGE%">
+</head>
+<body class="tool">
+<header class="tool-top tool-top--wide">
+  <a class="tool-brand" href="/">%SITE_NAME%</a>
+  <nav aria-label="Related">
+    <a href="/tools/">Interactive Labs</a>
+    <a href="/backend/04-databases-and-data-layer/">Databases Course</a>
+    <a href="/system-design/04-databases/">System Design DBs</a>
+    <a href="/practice/">Practice</a>
+  </nav>
+</header>
+
+<main class="tool-main tool-main--lab">
+  <h1>Database MVCC &amp; Locking Visualizer</h1>
+  <p class="tool-lead">Pick an anomaly scenario and SQL isolation level to watch how MVCC snapshots and row locks behave across concurrent <strong>Transaction A</strong> and <strong>Transaction B</strong> timelines.</p>
+
+  <section class="tool-card auth-card" aria-label="MVCC simulator">
+    <div class="dbi-controls">
+      <div>
+        <span class="lx-quick-label">1. Anomaly Scenario</span>
+        <div id="dbi-scenarios" class="lx-segmented" style="margin-top: 6px; flex-wrap: wrap;"></div>
+      </div>
+      <div>
+        <span class="lx-quick-label">2. Isolation Level</span>
+        <div id="dbi-levels" class="lx-segmented" style="margin-top: 6px; flex-wrap: wrap;"></div>
+      </div>
+    </div>
+
+    <p id="dbi-desc" class="tool-note" style="margin: var(--space-3) 0;"></p>
+    <div id="dbi-verdict" class="auth-verdict" style="margin-bottom: var(--space-4);">-</div>
+
+    <div class="dbi-table-wrap">
+      <table class="dbi-table">
+        <thead>
+          <tr>
+            <th>Step</th>
+            <th>Transaction A</th>
+            <th>Transaction B</th>
+            <th>Engine / MVCC Outcome</th>
+          </tr>
+        </thead>
+        <tbody id="dbi-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script type="module" src="/src/tools/dbIsolation.js"></script>
+</body>
+</html>

@@ -163,6 +163,24 @@ export const TOOLS_CATALOG = {
     badge: 'Security Lab',
     tagline: 'Inspect HS256 JWTs, simulate OAuth 2.0 PKCE handshakes, and test multi-tenant RBAC/ABAC rules.',
     animType: 'incident-telemetry'
+  },
+  'k8s-debugger': {
+    id: 'k8s-debugger',
+    title: 'Docker & Kubernetes Pod Debugger',
+    shortTitle: 'K8s Debugger',
+    href: '/tools/k8s-debugger/',
+    badge: 'Cluster Lab',
+    tagline: 'Debug CrashLoopBackOff, OOMKilled, ImagePullBackOff, and Pending pods using kubectl.',
+    animType: 'incident-telemetry'
+  },
+  'db-isolation': {
+    id: 'db-isolation',
+    title: 'Database MVCC & Locking Visualizer',
+    shortTitle: 'MVCC Visualizer',
+    href: '/tools/db-isolation/',
+    badge: 'Transactions Lab',
+    tagline: 'Simulate Dirty Reads, Non-Repeatable Reads, Phantom Reads, and Deadlocks across SQL isolation levels.',
+    animType: 'query-tree'
   }
 };
 
@@ -219,7 +237,7 @@ export const LESSON_TOOLS_MAP = {
   // --- SQL & Database Optimization ---
   'backend/04-databases-and-data-layer/01-acid-and-cap-theorem/README.md': ['sql-optimizer', 'raft-consensus'],
   'backend/04-databases-and-data-layer/03-schema-design-and-indexing/README.md': ['sql-optimizer', 'bloom-filter'],
-  'backend/04-databases-and-data-layer/04-transactions-and-concurrency-control/README.md': ['sql-optimizer'],
+  'backend/04-databases-and-data-layer/04-transactions-and-concurrency-control/README.md': ['sql-optimizer', 'db-isolation'],
   'backend/04-databases-and-data-layer/08-replication-and-sharding/README.md': ['consistent-hashing', 'sql-optimizer'],
 
   // --- Low-Level Design (LLD) ---
@@ -288,7 +306,14 @@ export const LESSON_TOOLS_MAP = {
   'backend/03-authentication-and-authorization/01-jwt-and-token-based-auth/README.md': ['auth-playground'],
   'backend/03-authentication-and-authorization/02-oauth2-and-oidc/README.md': ['auth-playground'],
   'backend/03-authentication-and-authorization/03-rbac-and-abac/README.md': ['auth-playground'],
-  'system-design/13-security/README.md': ['auth-playground']
+  'system-design/13-security/README.md': ['auth-playground'],
+
+  // --- Kubernetes & Containers ---
+  'learn/03-kubernetes/README.md': ['k8s-debugger'],
+  'learn/03-kubernetes/04-deployments-and-rollouts/README.md': ['k8s-debugger'],
+
+  // --- Database MVCC & Isolation ---
+  'system-design/04-databases/README.md': ['db-isolation', 'sql-optimizer']
 };
 
 /**

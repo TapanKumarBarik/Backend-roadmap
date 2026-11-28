@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docker &amp; Kubernetes Pod Debugger · %SITE_NAME%</title>
+<meta name="description" content="Debug CrashLoopBackOff, OOMKilled (exit 137), ImagePullBackOff, and Pending pods using interactive kubectl commands in your browser.">
+<link rel="canonical" href="%SITE_URL%/tools/k8s-debugger/">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta name="theme-color" content="#111111">
+<meta property="og:site_name" content="%SITE_NAME%">
+<meta property="og:type" content="website">
+<meta property="og:url" content="%SITE_URL%/tools/k8s-debugger/">
+<meta property="og:title" content="Docker &amp; Kubernetes Pod Debugger">
+<meta property="og:description" content="Run kubectl get pods, logs, describe, rollout undo, and set resources on a simulated cluster to rescue 4 failing pods.">
+<meta property="og:image" content="%SITE_SOCIAL_IMAGE%">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="%SITE_SOCIAL_IMAGE%">
+</head>
+<body class="tool">
+<header class="tool-top tool-top--wide">
+  <a class="tool-brand" href="/">%SITE_NAME%</a>
+  <nav aria-label="Related">
+    <a href="/tools/">Interactive Labs</a>
+    <a href="/learn/03-kubernetes/">Kubernetes Course</a>
+    <a href="/learn/02-docker/">Docker Course</a>
+    <a href="/practice/">Practice</a>
+  </nav>
+</header>
+
+<main class="tool-main tool-main--lab">
+  <h1>Docker &amp; Kubernetes Pod Debugger</h1>
+  <p class="tool-lead">Inspect failing pods in namespace <code>prod</code> using <code>kubectl</code>. Diagnose <code>CrashLoopBackOff</code>, <code>OOMKilled</code> (exit 137), <code>ImagePullBackOff</code>, and <code>Pending</code> scheduler failures.</p>
+
+  <section class="tool-card lx-shell-card" aria-labelledby="k8s-lab-h">
+    <div class="lx-bar">
+      <h2 id="k8s-lab-h" style="margin: 0;">Cluster Terminal &amp; Incidents</h2>
+      <div class="lx-bar__right">
+        <div class="lx-progress-wrap">
+          <span id="k8s-score-badge" class="lx-score-pill">0 / 4 Fixed</span>
+          <div class="lx-progress-track" aria-hidden="true"><div id="k8s-progress-fill" class="lx-progress-fill"></div></div>
+        </div>
+        <button id="k8s-btn-reset" type="button" class="tool-btn tool-btn-sm">Reset Cluster</button>
+      </div>
+    </div>
+
+    <div class="lx-layout">
+      <div class="lx-term-wrap">
+        <div class="lx-quick-row">
+          <span class="lx-quick-label">Quick run:</span>
+          <div class="lx-quick" id="k8s-quick-cmds"></div>
+        </div>
+        <div class="lx-term" role="region" aria-label="kubectl terminal">
+          <div class="lx-term__chrome">
+            <div class="lx-term__dots" aria-hidden="true">
+              <span class="lx-dot lx-dot--red"></span>
+              <span class="lx-dot lx-dot--yellow"></span>
+              <span class="lx-dot lx-dot--green"></span>
+            </div>
+            <span class="lx-term__title">k8s-context: prod-cluster (ns: prod)</span>
+            <button id="k8s-btn-clear" type="button" class="lx-term__clear">Clear</button>
+          </div>
+          <div id="k8s-term-log" class="lx-term__log"></div>
+          <form id="k8s-term-form" class="lx-term__form" autocomplete="off">
+            <label for="k8s-term-input" class="lx-term__prompt">sre@prod-cluster:~$</label>
+            <input id="k8s-term-input" class="lx-term__input" type="text" spellcheck="false" autocapitalize="off" placeholder="Type kubectl get pods, kubectl logs api-v4-7b9d..." autofocus>
+          </form>
+        </div>
+      </div>
+
+      <aside class="lx-missions-wrap" aria-label="Cluster missions">
+        <h3 class="lx-missions-heading">Cluster Incidents</h3>
+        <div id="k8s-missions" class="lx-missions"></div>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<script type="module" src="/src/tools/k8sDebugger.js"></script>
+</body>
+</html>

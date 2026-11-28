@@ -881,6 +881,16 @@
       "id": "auth-playground",
       "url": "/tools/auth-playground/",
       "entry": "tools/auth-playground/index.html"
+    },
+    {
+      "id": "k8s-debugger",
+      "url": "/tools/k8s-debugger/",
+      "entry": "tools/k8s-debugger/index.html"
+    },
+    {
+      "id": "db-isolation",
+      "url": "/tools/db-isolation/",
+      "entry": "tools/db-isolation/index.html"
     }
   ]
 }

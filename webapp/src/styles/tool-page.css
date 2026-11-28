@@ -1376,3 +1376,14 @@ html[data-theme="auto"] .sd-meter.is-ok .sd-meter__value { color: #4ade80; }
   .auth-card { padding: var(--space-3); }
   .auth-form-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---------- Database MVCC & Locking Visualizer (/tools/db-isolation/) ---------- */
+.dbi-controls { display: grid; gap: var(--space-3); }
+.dbi-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-md); }
+.dbi-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.dbi-table th, .dbi-table td { padding: 10px 12px; border-bottom: 1px solid var(--border-subtle); text-align: left; vertical-align: top; }
+.dbi-table thead th { background: var(--bg-sunken); font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--fg-muted); }
+.dbi-table tbody tr:last-child td { border-bottom: 0; }
+.dbi-op { font-family: var(--mono); font-size: 12.5px; font-weight: 600; color: var(--fg); }
+.dbi-table tr.is-warn td { background: color-mix(in srgb, #f59e0b 12%, transparent); }
+.dbi-table tr.is-bad td { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); font-weight: 650; }
