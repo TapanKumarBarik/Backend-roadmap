@@ -1297,7 +1297,10 @@ html[data-theme="auto"] .sd-meter.is-ok .sd-meter__value { color: #4ade80; }
 .lx-line--meta { color: #8b949e; }
 .lx-term__form { display: flex; align-items: center; gap: 8px; padding: 10px 14px 12px; border-top: 1px solid #21262d; background: #0b0f14; }
 .lx-term__prompt { color: #7ee787; font-weight: 600; white-space: nowrap; }
-.lx-term__input { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: #ffffff; font: inherit; caret-color: #7ee787; }
+.lx-term__input,
+.lx-term__input:focus,
+.lx-term__input:focus-visible { flex: 1; min-width: 0; background: transparent !important; border: 0 !important; outline: 0 !important; box-shadow: none !important; color: #ffffff !important; font: inherit; caret-color: #7ee787; }
+.lx-term__input::placeholder { color: #6e7681; }
 
 .lx-missions-heading { margin: 0 0 var(--space-2); font-size: var(--text-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--fg-subtle); }
 .lx-missions { display: grid; gap: var(--space-2); }

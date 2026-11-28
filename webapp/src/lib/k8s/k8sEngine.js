@@ -124,6 +124,9 @@ function runSingleKubectl(state, cmdStr) {
   const args = cmdStr.split(/\s+/).filter(Boolean);
   if (!args.length) return { out: '', err: '' };
   if (args[0] === 'clear') return { out: '', err: '', clear: true };
+  if (args[0] === 'pwd') return { out: '/home/sre/k8s-manifests', err: '' };
+  if (args[0] === 'whoami') return { out: 'sre', err: '' };
+  if (args[0] === 'ls') return { out: 'api-deploy.yaml  worker-deploy.yaml  search-deploy.yaml  analytics-deploy.yaml', err: '' };
   if (args[0] === 'help') {
     return {
       out: [
