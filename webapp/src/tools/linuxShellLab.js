@@ -1,9 +1,5 @@
-import '../styles/tokens.css';
-import '../styles/tool-page.css';
-import { initToolShell } from '../lib/toolShell.js';
+import './shell.js';
 import { createInitialState, executeCommand, MISSIONS, GIT_MISSIONS, autocompleteInput } from '../lib/linux/shellEngine.js';
-
-initToolShell();
 
 let activeMode = new URLSearchParams(window.location.search).get('mode') === 'git' ? 'git' : 'linux';
 let state = createInitialState(activeMode);
