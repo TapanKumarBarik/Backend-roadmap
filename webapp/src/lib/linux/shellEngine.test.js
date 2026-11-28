@@ -79,3 +79,21 @@ test('git practice mode supports unstage, branch+commit, cherry-pick, reflog res
   executeCommand(state, 'git push --force-with-lease origin feature/auth');
   assert.equal(GIT_MISSIONS[5].check(state), true);
 });
+
+test('linux shell supports find, sed, cut, curl, and output redirection', () => {
+  const state = createInitialState('linux');
+  const found = executeCommand(state, 'find /var/log -name "*.log"');
+  assert.match(found.out, /access\.log/);
+
+  executeCommand(state, 'echo "PORT=8080" > /home/sre/port.env');
+  assert.equal(executeCommand(state, 'cat /home/sre/port.env').out, 'PORT=8080');
+
+  const sedOut = executeCommand(state, "sed 's/8080/9090/' /home/sre/port.env");
+  assert.equal(sedOut.out, 'PORT=9090');
+
+  const curlDown = executeCommand(state, 'curl http://localhost:8080/healthz');
+  assert.match(curlDown.out, /502/);
+  executeCommand(state, 'kill 4182 && systemctl restart api-gateway');
+  const curlUp = executeCommand(state, 'curl http://localhost:8080/healthz');
+  assert.match(curlUp.out, /200 OK/);
+});

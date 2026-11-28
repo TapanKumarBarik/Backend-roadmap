@@ -315,18 +315,26 @@ function runSingleCommand(state, rawCmd, stdinText) {
   if (cmd === 'help') {
     return {
       out: [
-        'Available commands (pipes | supported):',
-        '  Navigation : pwd, ls [-la], cd <dir>, cat <file>, head [-n N], tail [-n N]',
-        '  Text/Logs  : grep [-i -n -c -v] <pat> [file], awk \'{print $1}\', sort [-r -n], uniq [-c], wc [-l]',
-        '  Files/Perms: chmod <+x|600|755> <file>, rm <file>, touch <file>, mkdir <dir>, echo <text>',
-        '  Sys/Proc   : ps [aux], ss [-tulpn], lsof [-i :port], kill <pid>, systemctl <status|restart> <svc>',
-        '  Disk/Mem   : df [-h], du [-sh] <path>, free [-m], dmesg, whoami, uname [-a], clear'
+        'Available commands (pipes |, &&, and > / >> supported):',
+        '  Files/Nav  : pwd, ls [-la -h], cd, cat, head, tail, touch, mkdir, cp, mv, rm, chmod, stat, find',
+        '  Text/Pipes : grep, awk, sed, cut, tr, sort, uniq, wc, tee, xargs, echo',
+        '  Sys/Proc   : ps, top, ss, lsof, kill, systemctl, df, du, free, dmesg, uptime, env, id, hostname, date, which, history',
+        '  Net/HTTP   : curl [-I], ping, dig, nslookup, ip addr',
+        '  Git        : git status, log, diff, show, branch, switch, checkout, add, restore, commit, merge, rebase, cherry-pick, reset, reflog, stash, tag, remote, fetch, push'
       ].join('\n'),
       err: ''
     };
   }
   if (cmd === 'pwd') return { out: state.cwd, err: '' };
   if (cmd === 'whoami') return { out: state.user, err: '' };
+  if (cmd === 'hostname') return { out: state.host, err: '' };
+  if (cmd === 'id') return { out: `uid=1000(${state.user}) gid=1000(${state.user}) groups=1000(${state.user}),27(sudo)`, err: '' };
+  if (cmd === 'date') return { out: 'Sat Nov 28 15:30:00 UTC 2026', err: '' };
+  if (cmd === 'uptime') return { out: ' 15:30:00 up 14 days,  3:22,  1 user,  load average: 0.42, 0.38, 0.31', err: '' };
+  if (cmd === 'env' || cmd === 'printenv') return { out: `USER=${state.user}\nHOME=/home/${state.user}\nPWD=${state.cwd}\nSHELL=/bin/bash\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`, err: '' };
+  if (cmd === 'which') return { out: pos[0] ? `/usr/bin/${pos[0]}` : '', err: pos[0] ? '' : 'which: missing command' };
+  if (cmd === 'history') return { out: state.history.map((h, i) => `${String(i + 1).padStart(4)}  ${h}`).join('\n'), err: '' };
+  if (cmd === 'vim' || cmd === 'vi' || cmd === 'nano') return { out: '', err: `${cmd}: interactive full-screen editor is disabled in web sandbox — use echo "..." > file or sed -i 's/a/b/' file` };
   if (cmd === 'uname') return { out: flags.has('a') ? 'Linux prod-web-01 6.8.0-45-generic #45-Ubuntu x86_64 GNU/Linux' : 'Linux', err: '' };
   if (cmd === 'clear') return { out: '', err: '', clear: true };
   if (cmd === 'echo') return { out: args.join(' '), err: '' };
@@ -589,6 +597,136 @@ function runSingleCommand(state, rawCmd, stdinText) {
     return { out: state.files['/var/log/syslog'].content.replace(/\n$/, ''), err: '' };
   }
 
+  if (cmd === 'top') {
+    const header = 'top - 15:30:00 up 14 days,  1 user,  load average: 0.42, 0.38, 0.31\nUSER       PID %CPU %MEM STAT COMMAND';
+    const rows = state.processes.map((p) => `${p.user.padEnd(10)} ${String(p.pid).padStart(4)} ${p.cpu.padStart(4)} ${p.mem.padStart(4)} ${p.stat.padEnd(4)} ${p.cmd}`);
+    return { out: [header, ...rows].join('\n'), err: '' };
+  }
+
+  if (cmd === 'cp' || cmd === 'mv') {
+    if (pos.length < 2) return { out: '', err: `${cmd}: missing file operand` };
+    const src = resolvePath(state.cwd, pos[0]);
+    const dst = resolvePath(state.cwd, pos[1]);
+    if (!state.files[src]) return { out: '', err: `${cmd}: cannot stat '${pos[0]}': No such file or directory` };
+    state.files[dst] = { ...state.files[src] };
+    if (cmd === 'mv') delete state.files[src];
+    return { out: '', err: '' };
+  }
+
+  if (cmd === 'stat') {
+    if (!pos[0]) return { out: '', err: 'stat: missing operand' };
+    const p = resolvePath(state.cwd, pos[0]);
+    const n = state.files[p];
+    if (!n) return { out: '', err: `stat: cannot stat '${pos[0]}': No such file` };
+    return { out: `  File: ${p}\n  Size: ${n.size || 4096}\tType: ${n.type}\nAccess: (${n.mode}/${formatMode(n.type, n.mode)})  Uid: (${n.owner})`, err: '' };
+  }
+
+  if (cmd === 'find') {
+    const root = resolvePath(state.cwd, pos[0] || '.');
+    const nameIdx = args.indexOf('-name');
+    const namePat = nameIdx !== -1 ? args[nameIdx + 1] : null;
+    const typeIdx = args.indexOf('-type');
+    const typeFilter = typeIdx !== -1 ? args[typeIdx + 1] : null;
+    const re = namePat ? new RegExp('^' + namePat.replace(/\./g, '\\.').replace(/\*/g, '.*') + '$') : null;
+    const hits = Object.entries(state.files)
+      .filter(([p, meta]) => {
+        if (p !== root && !p.startsWith(root === '/' ? '/' : `${root}/`)) return false;
+        if (typeFilter === 'f' && meta.type !== 'file') return false;
+        if (typeFilter === 'd' && meta.type !== 'dir') return false;
+        if (re && !re.test(p.split('/').pop())) return false;
+        return true;
+      })
+      .map(([p]) => p)
+      .sort();
+    return { out: hits.join('\n'), err: '' };
+  }
+
+  if (cmd === 'sed') {
+    const inPlace = flags.has('i');
+    const expr = pos[0] || '';
+    const m = expr.match(/^s(.)(.*?)\1(.*?)\1([gi]*)$/);
+    if (!m) return { out: '', err: "sed: expected s/old/new/[g] expression" };
+    const re = new RegExp(m[2], (m[4].includes('g') ? 'g' : '') + (m[4].includes('i') ? 'i' : ''));
+    let text = stdinText;
+    let filePath = null;
+    if (pos[1]) {
+      filePath = resolvePath(state.cwd, pos[1]);
+      if (!state.files[filePath] || state.files[filePath].type !== 'file') return { out: '', err: `sed: can't read ${pos[1]}: No such file` };
+      text = state.files[filePath].content;
+    }
+    const replaced = String(text || '').replace(re, m[3]);
+    if (inPlace && filePath) {
+      state.files[filePath].content = replaced;
+      state.files[filePath].size = replaced.length;
+      return { out: '', err: '' };
+    }
+    return { out: replaced.replace(/\n$/, ''), err: '' };
+  }
+
+  if (cmd === 'cut') {
+    let delim = '\t';
+    let field = 1;
+    for (let i = 0; i < args.length; i++) {
+      if (args[i] === '-d' && args[i + 1]) { delim = args[i + 1]; i++; }
+      else if (args[i].startsWith('-d') && args[i].length > 2) delim = args[i].slice(2);
+      if (args[i] === '-f' && args[i + 1]) { field = parseInt(args[i + 1], 10) || 1; i++; }
+      else if (args[i].startsWith('-f') && args[i].length > 2) field = parseInt(args[i].slice(2), 10) || 1;
+    }
+    let text = stdinText;
+    const fileArg = pos.find((a) => state.files[resolvePath(state.cwd, a)]);
+    if (fileArg) text = state.files[resolvePath(state.cwd, fileArg)].content;
+    const lines = String(text || '').replace(/\n$/, '').split('\n').filter(Boolean);
+    return { out: lines.map((l) => l.split(delim)[field - 1] ?? '').join('\n'), err: '' };
+  }
+
+  if (cmd === 'tr') {
+    const from = pos[0] || '';
+    const to = pos[1] || '';
+    const text = String(stdinText || '');
+    let out = text;
+    if (from === 'a-z' && to === 'A-Z') out = text.toUpperCase();
+    else if (from === 'A-Z' && to === 'a-z') out = text.toLowerCase();
+    else if (from) out = text.split('').map((c) => { const idx = from.indexOf(c); return idx !== -1 ? (to[idx] ?? to[to.length - 1] ?? '') : c; }).join('');
+    return { out: out.replace(/\n$/, ''), err: '' };
+  }
+
+  if (cmd === 'tee') {
+    const text = String(stdinText || '');
+    if (pos[0]) {
+      const p = resolvePath(state.cwd, pos[0]);
+      const prev = flags.has('a') && state.files[p] ? state.files[p].content : '';
+      state.files[p] = { type: 'file', mode: '0644', owner: state.user, size: (prev + text).length, content: prev + text };
+    }
+    return { out: text.replace(/\n$/, ''), err: '' };
+  }
+
+  if (cmd === 'curl') {
+    const url = pos.find((a) => a.startsWith('http')) || pos[0] || '';
+    const gwUp = state.services['api-gateway']?.status.startsWith('active');
+    if (url.includes(':8080')) {
+      if (!gwUp) return { out: 'HTTP/1.1 502 Bad Gateway\n{"error":"connection refused / upstream unhealthy on :8080"}', err: '' };
+      return { out: 'HTTP/1.1 200 OK\n{"status":"ok","service":"api-gateway","version":"v2.4.1"}', err: '' };
+    }
+    if (url.includes('localhost') || url.includes('127.0.0.1')) {
+      return { out: 'HTTP/1.1 200 OK\nServer: nginx/1.24.0', err: '' };
+    }
+    return { out: `HTTP/1.1 200 OK\n{"url":"${url}","status":"reachable"}`, err: '' };
+  }
+
+  if (cmd === 'ping') {
+    const host = pos[0] || 'localhost';
+    return { out: `PING ${host} (127.0.0.1) 56(84) bytes of data.\n64 bytes from ${host}: icmp_seq=1 ttl=64 time=0.042 ms\n64 bytes from ${host}: icmp_seq=2 ttl=64 time=0.039 ms\n--- ${host} ping statistics ---\n2 packets transmitted, 2 received, 0% packet loss`, err: '' };
+  }
+
+  if (cmd === 'dig' || cmd === 'nslookup') {
+    const host = pos[0] || 'api.internal';
+    return { out: `; <<>> DiG 9.18 <<>> ${host}\n${host}.\t\t60\tIN\tA\t10.0.2.15`, err: '' };
+  }
+
+  if (cmd === 'ip' || cmd === 'ifconfig') {
+    return { out: '1: lo: <LOOPBACK,UP> inet 127.0.0.1/8\n2: eth0: <BROADCAST,MULTICAST,UP> inet 10.0.1.24/24', err: '' };
+  }
+
   if (cmd === 'git') {
     return runGitCommand(state, args);
   }
@@ -789,6 +927,51 @@ function runGitCommand(state, args) {
     return { out: `To github.com:org/app-repo.git\n   -> origin/${branch}`, err: '' };
   }
 
+  if (sub === 'diff') {
+    const lines = [];
+    for (const f of g.unstaged) {
+      lines.push(`diff --git a/${f} b/${f}\n--- a/${f}\n+++ b/${f}\n@@ -1 +1 @@\n+export const rateLimit = 100;`);
+    }
+    return { out: lines.join('\n'), err: '' };
+  }
+
+  if (sub === 'show') {
+    const ref = rest[0] || headHash();
+    const h = g.branches[ref] || ref;
+    const c = g.commits[h];
+    if (!c) return { out: '', err: `fatal: bad object ${ref}` };
+    return { out: `commit ${c.hash}\nAuthor: sre <sre@prod-web-01>\n\n    ${c.msg}`, err: '' };
+  }
+
+  if (sub === 'remote') {
+    return { out: 'origin\tgit@github.com:org/app-repo.git (fetch)\norigin\tgit@github.com:org/app-repo.git (push)', err: '' };
+  }
+
+  if (sub === 'fetch') {
+    return { out: 'From github.com:org/app-repo\n * [up to date]      main       -> origin/main', err: '' };
+  }
+
+  if (sub === 'tag') {
+    g.tags = g.tags || ['v2.4.0'];
+    if (!rest.length) return { out: g.tags.join('\n'), err: '' };
+    g.tags.push(rest[0]);
+    return { out: '', err: '' };
+  }
+
+  if (sub === 'stash') {
+    g.stashList = g.stashList || [];
+    if (rest[0] === 'pop') {
+      const popped = g.stashList.pop();
+      if (!popped) return { out: '', err: 'No stash entries found.' };
+      g.unstaged.push(...popped);
+      return { out: 'Dropped refs/stash@{0}', err: '' };
+    }
+    if (!g.unstaged.length) return { out: 'No local changes to save', err: '' };
+    g.stashList.push([...g.unstaged]);
+    g.unstaged = [];
+    return { out: `Saved working directory and index state WIP on ${g.headBranch}`, err: '' };
+  }
+
   return { out: '', err: `git: '${sub}' is not supported in this sandbox (try 'git --help')` };
 }
 
@@ -801,7 +984,17 @@ export function executeCommand(state, rawInput) {
   const chained = trimmed.split(/\s*&&\s*/);
   const outputs = [];
   for (const part of chained) {
-    const stages = splitPipes(part);
+    // Support > and >> output redirection
+    let redirFile = null;
+    let redirAppend = false;
+    let cmdPart = part;
+    const redirMatch = part.match(/^(.*?)\s*(>>?)\s*([^\s]+)\s*$/);
+    if (redirMatch) {
+      cmdPart = redirMatch[1].trim();
+      redirAppend = redirMatch[2] === '>>';
+      redirFile = redirMatch[3];
+    }
+    const stages = splitPipes(cmdPart);
     let stdin = null;
     for (const stage of stages) {
       const res = runSingleCommand(state, stage, stdin);
@@ -809,7 +1002,14 @@ export function executeCommand(state, rawInput) {
       if (res.err) return { out: outputs.join('\n'), err: res.err, clear: false };
       stdin = res.out;
     }
-    if (stdin) outputs.push(stdin);
+    if (redirFile) {
+      const p = resolvePath(state.cwd, redirFile);
+      const prev = redirAppend && state.files[p] ? state.files[p].content : '';
+      const nextContent = prev + (stdin ? stdin + '\n' : '');
+      state.files[p] = { type: 'file', mode: '0644', owner: state.user, size: nextContent.length, content: nextContent };
+    } else if (stdin) {
+      outputs.push(stdin);
+    }
   }
   return { out: outputs.join('\n'), err: '', clear: false };
 }
@@ -818,7 +1018,7 @@ export function autocompleteInput(state, input) {
   const parts = String(input || '').split(/\s+/);
   const last = parts[parts.length - 1] || '';
   if (parts.length <= 1) {
-    const cmds = ['awk', 'cat', 'cd', 'chmod', 'clear', 'df', 'dmesg', 'du', 'echo', 'free', 'git', 'grep', 'head', 'help', 'kill', 'ls', 'lsof', 'mkdir', 'ps', 'pwd', 'rm', 'sort', 'ss', 'systemctl', 'tail', 'touch', 'uname', 'uniq', 'wc', 'whoami'];
+    const cmds = ['awk', 'cat', 'cd', 'chmod', 'clear', 'cp', 'curl', 'cut', 'date', 'df', 'dig', 'dmesg', 'du', 'echo', 'env', 'find', 'free', 'git', 'grep', 'head', 'help', 'history', 'hostname', 'id', 'ip', 'kill', 'ls', 'lsof', 'mkdir', 'mv', 'nslookup', 'ping', 'ps', 'pwd', 'rm', 'sed', 'sort', 'ss', 'stat', 'systemctl', 'tail', 'tee', 'top', 'touch', 'tr', 'uname', 'uniq', 'uptime', 'wc', 'which', 'whoami'];
     const hits = cmds.filter((c) => c.startsWith(last));
     return hits.length === 1 ? hits[0] + ' ' : null;
   }

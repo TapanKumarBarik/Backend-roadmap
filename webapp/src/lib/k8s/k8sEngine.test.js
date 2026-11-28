@@ -19,4 +19,8 @@ test('k8s debugger resolves CrashLoopBackOff, OOMKilled, ImagePullBackOff, and P
 
   runKubectl(s, 'kubectl set resources deployment/analytics --requests=cpu=500m');
   assert.equal(K8S_MISSIONS[3].check(s), true);
+
+  assert.match(runKubectl(s, 'kubectl get events').out, /OOMKilling/);
+  assert.match(runKubectl(s, 'kubectl get deployments').out, /api/);
+  assert.match(runKubectl(s, 'kubectl rollout status deployment/api').out, /successfully rolled out/);
 });

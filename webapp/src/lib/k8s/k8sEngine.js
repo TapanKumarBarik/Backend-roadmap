@@ -131,10 +131,14 @@ function runSingleKubectl(state, cmdStr) {
     return {
       out: [
         'Supported kubectl commands:',
-        '  kubectl get pods',
+        '  kubectl get pods | deployments | events | services | nodes',
+        '  kubectl top pods | nodes',
         '  kubectl logs <pod>',
         '  kubectl describe pod <pod>',
+        '  kubectl exec <pod> -- <ls|env|ps>',
+        '  kubectl delete pod <pod>',
         '  kubectl rollout undo deployment/api',
+        '  kubectl rollout status deployment/<name>',
         '  kubectl set resources deployment/worker --limits=memory=512Mi',
         '  kubectl set resources deployment/analytics --requests=cpu=500m',
         '  kubectl set image deployment/search search=ghcr.io/org/search:v1.0.0'
@@ -153,6 +157,70 @@ function runSingleKubectl(state, cmdStr) {
       (p) => `${p.name.padEnd(17)} ${p.ready.padEnd(7)} ${p.status.padEnd(18)} ${String(p.restarts).padEnd(10)} ${p.memLimit}`
     );
     return { out: [hdr, ...rows].join('\n'), err: '' };
+  }
+
+  if (sub === 'get' && (args[2] === 'deployments' || args[2] === 'deploy')) {
+    const hdr = 'NAME        READY   UP-TO-DATE   AVAILABLE';
+    const rows = Object.values(state.pods).map((p) => {
+      const ok = p.status === 'Running' ? '1/1' : '0/1';
+      return `${p.deployment.padEnd(11)} ${ok.padEnd(7)} 1            ${p.status === 'Running' ? '1' : '0'}`;
+    });
+    return { out: [hdr, ...rows].join('\n'), err: '' };
+  }
+
+  if (sub === 'get' && (args[2] === 'events' || args[2] === 'ev')) {
+    const lines = ['LAST SEEN   TYPE      REASON             OBJECT                 MESSAGE'];
+    for (const p of Object.values(state.pods)) {
+      for (const ev of p.events) lines.push(`${p.name.padEnd(18)} ${ev}`);
+    }
+    return { out: lines.join('\n'), err: '' };
+  }
+
+  if (sub === 'get' && (args[2] === 'services' || args[2] === 'svc')) {
+    return {
+      out: 'NAME         TYPE           CLUSTER-IP     PORT(S)\napi          ClusterIP      10.96.14.12    8080/TCP\nsearch       ClusterIP      10.96.18.44    9200/TCP',
+      err: ''
+    };
+  }
+
+  if (sub === 'get' && (args[2] === 'nodes' || args[2] === 'no')) {
+    return {
+      out: 'NAME      STATUS   ROLES           AGE   VERSION\nnode-01   Ready    control-plane   42d   v1.31.1\nnode-02   Ready    worker          42d   v1.31.1\nnode-03   Ready    worker          42d   v1.31.1',
+      err: ''
+    };
+  }
+
+  if (sub === 'top') {
+    if (args[2] === 'nodes') return { out: 'NAME      CPU(cores)   CPU%   MEMORY(bytes)   MEMORY%\nnode-01   210m         10%    1840Mi          22%\nnode-02   640m         32%    3920Mi          48%', err: '' };
+    return {
+      out: 'NAME              CPU(cores)   MEMORY(bytes)\napi-v4-7b9d       12m          48Mi\nworker-6c8f       85m          127Mi\nsearch-9a1e       0m           0Mi\nanalytics-3d2a    0m           0Mi',
+      err: ''
+    };
+  }
+
+  if (sub === 'delete' && args[2] === 'pod') {
+    const pod = state.pods[args[3]];
+    if (!pod) return { out: '', err: `Error from server (NotFound): pods "${args[3] || ''}" not found` };
+    pod.restarts += 1;
+    return { out: `pod "${pod.name}" deleted (ReplicaSet recreated pod; current status: ${pod.status})`, err: '' };
+  }
+
+  if (sub === 'rollout' && args[2] === 'status') {
+    const dep = (args[3] || '').replace('deployment/', '');
+    const pod = Object.values(state.pods).find((p) => p.deployment === dep);
+    if (!pod) return { out: '', err: `deployments.apps "${dep}" not found` };
+    return { out: pod.status === 'Running' ? `deployment "${dep}" successfully rolled out` : `Waiting for deployment "${dep}" rollout to finish: 0 of 1 updated replicas are available...`, err: '' };
+  }
+
+  if (sub === 'exec') {
+    const pod = state.pods[args[2]];
+    if (!pod) return { out: '', err: `Error from server (NotFound): pods "${args[2] || ''}" not found` };
+    if (pod.status !== 'Running') return { out: '', err: `error: unable to upgrade connection: container not found (${pod.status})` };
+    return { out: `Executed inside ${pod.name}: ok`, err: '' };
+  }
+
+  if (sub === 'config') {
+    return { out: 'prod-cluster', err: '' };
   }
 
   if (sub === 'logs') {
