@@ -1,228 +1,500 @@
 # Module 06: Git Hooks and Automation
 
-> **Prerequisites:** Module 01 (Basic Local Workflow), Module 09 in Linux track (Bash Scripting).  
-> **Estimated Reading Time:** 25 minutes  
+> **Prerequisites:** [Module 01 (Basic Local Workflow)](../01-basic-local-workflow/README.md), Module 09 in Linux track (Bash Scripting).  
+> **Estimated Reading Time:** 26 minutes  
 > **Target Audience:** DevOps Engineers, Backend Developers, Security Engineers.
 
+> [!NOTE]
+> **In one line:** Git hooks are lifecycle event scripts triggered automatically by local or server-side Git operations—use client-side hooks for sub-2-second developer feedback and server-side `pre-receive` hooks / CI gates for unbypassable security enforcement.
+
 > [!TIP]
-> **The Golden Rule of Git Hooks:** **Client-side hooks are for developer convenience; server-side hooks (and CI/CD gates) are for security and quality enforcement.** Because any developer can bypass client-side hooks with `git commit --no-verify`, never rely on local pre-commit hooks as your sole security boundary. Use local hooks to give fast developer feedback ($< 2$ seconds), but enforce mandatory pre-receive checks and CI scanning on the central Git server.
+> **The Golden Rule of Git Hooks:** **Client-side hooks are for developer convenience; server-side hooks (and CI/CD gates) are for security and quality enforcement.** Because any developer can bypass client-side hooks with `git commit --no-verify`, never rely on local `pre-commit` hooks as your sole security boundary. Use local hooks to give fast developer feedback ($< 2$ seconds), but enforce mandatory `pre-receive` checks and push protection on the central Git server.
 
 ---
 
-## 1. Architectural Mental Model: The Hook Execution Lifecycle
+## 1. What Git Hooks Are, and What They Aren't
 
-Git hooks are executable programs placed inside `.git/hooks/` (or a custom directory via `core.hooksPath`) that Git invokes automatically at specific lifecycle events:
+Git hooks are executable scripts (Bash, Python, Go binaries, Node.js) stored in `.git/hooks/` or a custom `core.hooksPath` directory that Git invokes at deterministic points during `commit`, `rebase`, `push`, and `receive`.
+
+They are **not** a replacement for CI/CD or server-side branch protection. Because client-side hooks execute on an untrusted workstation, a developer can disable them with `--no-verify` or `chmod -x`. Conversely, **server-side hooks** (`pre-receive`, `update`, `post-receive`) execute on the remote Git server before any ref pointer updates—meaning they cannot be bypassed by any client flag.
+
+| Term | Precise Meaning | Example |
+| :--- | :--- | :--- |
+| **Client-Side Hook** | Script executed on the developer's machine during local Git commands | `.githooks/pre-commit` running `gitleaks protect --staged` |
+| **Server-Side Hook** | Script executed on the Git server when receiving a `git push` | `pre-receive` rejecting pushes containing `AKIA...` AWS keys |
+| **`core.hooksPath`** | Git config key redirecting hook lookup from `.git/hooks` to a tracked repo folder | `git config core.hooksPath .githooks` |
+| **`--no-verify` (`-n`)** | Flag that skips `pre-commit`, `commit-msg`, and `pre-push` client hooks | `git commit -m "wip" --no-verify` |
+| **Exit Code Contract** | Non-zero exit (`exit 1`) aborts the Git operation; `exit 0` allows it to proceed | `commit-msg` exits `1` if Conventional Commit regex fails |
+
+### Why It Matters
+
+1. **Shift-Left Feedback Loop:** Catching a formatting error or hardcoded `.env` secret in 300 ms locally avoids waiting 10 minutes for a CI runner to fail.
+2. **Zero-Friction Commit Standards:** Enforcing Conventional Commits (`feat:`, `fix:`, `BREAKING CHANGE:`) in `commit-msg` powers automated SemVer releases and changelog generation.
+3. **Immutable History Hygiene:** Once a secret enters a pushed commit, simply deleting it in the next commit leaves it in `.git/objects` forever—hooks prevent the secret from ever entering the DAG.
+
+---
+
+## 2. Anatomy: The Hook Execution Lifecycle
 
 ```mermaid
 flowchart TD
-    subgraph ClientHooks["Client-Side Hooks (Developer Workstation)"]
-        PreCommit["1. pre-commit\n(Linting, formatting, secret check)\nCan abort commit!"]
-        PrepMsg["2. prepare-commit-msg\n(Injects branch name / ticket ID)"]
-        CommitMsg["3. commit-msg\n(Enforces Conventional Commits)\nCan abort commit!"]
-        PostCommit["4. post-commit\n(Desktop notifications, metrics)"]
-        PrePush["5. pre-push\n(Runs fast test suite)\nCan abort push!"]
+    subgraph ClientHooks["Client-Side Hooks on Workstation"]
+        PreCommit["1. pre-commit (Lint and secret scan)"]
+        PrepMsg["2. prepare-commit-msg (Inject ticket ID)"]
+        CommitMsg["3. commit-msg (Validate Conventional Commit)"]
+        PostCommit["4. post-commit (Local telemetry)"]
+        PrePush["5. pre-push (Run fast unit tests)"]
     end
 
-    subgraph Bypass["Bypass Hole"]
-        NoVerify["git commit --no-verify\n(Completely skips pre-commit & commit-msg!)"]
+    subgraph Bypass["Client Bypass Hole"]
+        NoVerify["git commit --no-verify skips local hooks"]
     end
 
-    subgraph ServerHooks["Server-Side Quality Gates (GitHub / GitLab / CI)"]
-        PreReceive["6. pre-receive\n(Runs on Git Server)\nUnbypassable! Rejects push if secrets found!"]
-        UpdateHook["7. update\n(Per-branch validation)"]
-        PostReceive["8. post-receive\n(Triggers CI/CD deployment webhooks)"]
+    subgraph ServerHooks["Server-Side Quality Gates"]
+        PreReceive["6. pre-receive (Unbypassable secret and GPG gate)"]
+        UpdateHook["7. update (Per-branch policy check)"]
+        PostReceive["8. post-receive (Trigger CD webhook)"]
     end
 
     PreCommit --> PrepMsg --> CommitMsg --> PostCommit --> PrePush
-    PreCommit -.->|Bypassed by --no-verify| NoVerify
-    PrePush -->|git push across wire| PreReceive
+    PreCommit -.->|Bypassed| NoVerify
+    PrePush -->|git push| PreReceive
     PreReceive -->|All checks green| UpdateHook --> PostReceive
-    PreReceive -->|Secret detected| RejectPush["Push Rejected! (Code 1)"]
-
-    classDef bypass fill:#ffebee,stroke:#c62828,stroke-width:2px;
-    class NoVerify bypass;
-    classDef server fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
-    class PreReceive,UpdateHook,PostReceive server;
+    PreReceive -->|Secret or policy violation| RejectPush["Push Rejected Exit 1"]
 ```
 
----
-
-## 2. Taxonomic Reference: Essential Git Hooks Compared
+### Essential Git Hooks Compared
 
 | Hook Name | Lifecycle Trigger | Can Abort Operation? | Execution Environment | Primary Production Use Case |
 | :--- | :--- | :--- | :--- | :--- |
-| **`pre-commit`** | Before commit message prompt opens | **YES** (Exit $\neq 0$) | Local Client | Fast code formatting, secret scanning (`gitleaks`), syntax linting. |
-| **`commit-msg`** | After commit message is written | **YES** (Exit $\neq 0$) | Local Client | Enforcing Conventional Commits (`feat:`, `fix:`) and Jira ticket IDs. |
-| **`pre-push`** | Before objects are uploaded over wire | **YES** (Exit $\neq 0$) | Local Client | Running local unit test suites to prevent pushing broken builds. |
-| **`post-commit`** | Immediately after commit is created | No (Read-only) | Local Client | Emitting analytics, updating local status dashboards. |
-| **`pre-receive`** | On the remote server prior to updating refs | **YES (Unbypassable)** | Remote Server / CI | Rejecting pushed secrets, verifying GPG signatures, enforcing linear DAG. |
-| **`post-receive`** | On remote server after refs updated | No (Read-only) | Remote Server | Dispatching webhooks to Kubernetes CI/CD, updating deployment trackers. |
+| **`pre-commit`** | Before commit message prompt opens | **YES** (Exit $\neq 0$) | Local Client | Fast formatting (`gofmt`, `ruff`), staged secret scanning (`gitleaks`). |
+| **`prepare-commit-msg`** | After default message created, before editor opens | **YES** (Exit $\neq 0$) | Local Client | Auto-prefixing Jira ticket IDs parsed from branch name (`feat/PAY-123`). |
+| **`commit-msg`** | After commit message is saved | **YES** (Exit $\neq 0$) | Local Client | Enforcing Conventional Commits (`feat:`, `fix:`) and ticket references. |
+| **`post-commit`** | Immediately after commit is created | No (Read-only) | Local Client | Local notifications, metrics, re-indexing tags. |
+| **`pre-push`** | Before objects are uploaded over wire | **YES** (Exit $\neq 0$) | Local Client | Running fast unit test suites (`go test -short ./...`). |
+| **`pre-receive`** | On remote server prior to updating any refs | **YES (Unbypassable)** | Remote Server / CI | Rejecting pushed secrets, verifying GPG signatures, blocking force-pushes. |
+| **`post-receive`** | On remote server after refs updated | No (Read-only) | Remote Server | Dispatching webhooks to Kubernetes CD, Slack release alerts. |
+
+> [!WARNING]
+> **The #1 Hook Trap: Scanning the Working Tree Instead of the Staging Area (Index).**  
+> If your `pre-commit` hook runs `grep` or `eslint` on files on disk rather than `git diff --cached` (or `git show :file`), it will **pass or fail based on unstaged edits**! Always inspect **only staged content** in `pre-commit`, or stash unstaged changes cleanly.
 
 ---
 
-## 3. Systematic Breakdown: Managing Version-Controlled Hooks
+## 3. Mathematical Model: Hook Latency Budget vs. Developer Bypass Rate
 
-By default, `.git/hooks/` resides in the local `.git` directory and **is never committed to source control**. This makes sharing hooks across engineering teams difficult.
+Developers tolerate local hooks only when feedback is nearly instantaneous. We can model the **bypass probability** $P_{\text{bypass}}$ as a logistic function of hook execution time $t_{\text{hook}}$ (in seconds):
 
-### The Modern Standard: `core.hooksPath`
-To version-control hooks across your team, create a `.githooks/` directory in the root of your repository and instruct Git to use it:
+$$P_{\text{bypass}}(t_{\text{hook}}) = \frac{1}{1 + e^{-k(t_{\text{hook}} - t_0)}}$$
+
+Where $t_0 \approx 5\text{ s}$ is the impatience inflection point and $k \approx 0.8\text{ s}^{-1}$.
+
+And the **expected CI cost saved per day** across a team of $N$ engineers making $c$ commits/day is:
+
+$$\text{CI Savings/Day} = N \cdot c \cdot p_{\text{catch}} \cdot (1 - P_{\text{bypass}}) \cdot C_{\text{CI}}$$
+
+### Worked Numerical Example
+
+Suppose $N = 25$ engineers each commit $c = 6$ times/day ($150$ commits/day). Assume $p_{\text{catch}} = 12\%$ of commits have a lint/format/secret issue, and each failed CI run wastes $C_{\text{CI}} = 8\text{ minutes}$ of runner + engineer wait time:
+- **Fast `pre-commit` ($t_{\text{hook}} = 1.2\text{ s}$):** $P_{\text{bypass}} \approx \frac{1}{1 + e^{-0.8(1.2 - 5)}} = 4.5\%$. Caught locally: $150 \times 0.12 \times 0.955 = 17.2\text{ failures/day}$, saving **$137.5\text{ minutes/day}$** (11.5 hours/week) of wasted CI cycles.
+- **Bloated `pre-commit` ($t_{\text{hook}} = 18\text{ s}$, running full integration tests):** $P_{\text{bypass}} \approx 99.9\%$. Nearly every developer adopts `alias gc="git commit --no-verify"`, reducing local catch value to **zero** while training engineers to bypass security checks!
+
+---
+
+## 4. Metrics & Percentiles
+
+| Metric | Meaning | Alert When |
+| :--- | :--- | :--- |
+| **`pre-commit` Duration (`p95`)** | 95th percentile execution time of local pre-commit hook | `> 2.5 seconds` |
+| **`pre-push` Duration (`p95`)** | 95th percentile execution time of local pre-push test hook | `> 15 seconds` |
+| **`--no-verify` Bypass Rate** | Percentage of PR commits that bypassed local lint/commit-msg checks | `> 5%` (indicates slow/flaky hooks) |
+| **Server-Side Push Rejections** | Count of pushes blocked by `pre-receive` / GitHub Push Protection | `> 0` for secrets (triggers rotation audit) |
+| **Hook Adoption Coverage** | Percentage of active developer clones with `core.hooksPath` configured | `< 95%` |
+
+### Worked Example: Budgeting a Multi-Step `pre-commit` Pipeline
+
+You have 3 checks: secret scan (`gitleaks`), formatter (`gofmt`), and full linter (`golangci-lint`).
+- `gitleaks protect --staged`: **120 ms** (keep in `pre-commit`).
+- `gofmt -l` on staged `.go` files only: **80 ms** (keep in `pre-commit`).
+- `golangci-lint run ./...` across 200k LOC: **14,000 ms** (move to `pre-push` or CI—never put a 14-second check in `pre-commit`!).
+Total `pre-commit` `p95`: **200 ms**—fast enough that developers never reach for `--no-verify`.
+
+---
+
+## 5. Real-World Production Examples
+
+### Real-World Example 1: Sharing Version-Controlled Hooks via `core.hooksPath`
+
+Because `.git/hooks/` is never committed to Git, production teams store hooks in `.githooks/` and automate activation in `Makefile` or `package.json`:
 
 ```bash
-# 1. Create a committed hooks directory in the repository
+# 1. Create tracked hooks directory
 mkdir -p .githooks
 
-# 2. Instruct Git to load hooks from this directory
+# 2. Configure Git locally (run automatically via make setup / npm prepare)
 git config core.hooksPath .githooks
-```
-Now, every hook in `.githooks/` is tracked in version control, reviewed via Pull Requests, and automatically shared across all team members!
-
----
-
-## 4. Production War Story: The `--no-verify` Secret Leak Outage
-
-```mermaid
-sequenceDiagram
-    actor Dev as Feature Developer
-    participant Git as Local Git Engine (.git/hooks/pre-commit)
-    participant GitHub as Remote GitHub Repository
-    participant Scanner as Threat Actor Botnet (Automated GitHub Scraper)
-    participant Stripe as Stripe Live Payment API
-
-    Note over Dev: Dev stages bugfix + accidentally stages .env file containing STRIPE_SECRET_KEY!
-    Dev->>Git: git commit -m "fix: patch login bug"
-    Note over Git: Local pre-commit hook runs ESLint: fails on trailing comma!
-    Note over Dev: Dev is in a rush: runs git commit --no-verify to skip ESLint!
-    Note over Git: --no-verify disables pre-commit hook! Secret scan NEVER executes!
-    Git->>GitHub: git push origin main
-    Note over GitHub: Remote lacks server-side push protection!
-    Scanner->>GitHub: Public commit event detected#59; scrapes STRIPE_SECRET_KEY in 45 seconds!
-    Scanner->>Stripe: Execute 15,000 stolen credit card verification charges!
-    Stripe-->>Dev: Account flagged for massive fraudulent card testing: $45,000 fine incurred!
-    Note over Dev: Emergency SEV-1: Revoke keys#59; dispute fraudulent transactions!
+chmod +x .githooks/*
 ```
 
-### The Incident
-During a late-night incident response, a developer patched a bug. The local `pre-commit` hook failed on an unrelated markdown formatting warning. Frustrated, the developer ran:
-```bash
-git commit -m "hotfix: resolve customer issue" --no-verify
-git push origin main
+In `package.json` or `Makefile`:
+```makefile
+setup:
+	git config core.hooksPath .githooks
+	chmod +x .githooks/*
+	@echo "Git hooks activated from .githooks/"
 ```
-Unbeknownst to the developer, their `git add .` command had staged a `.env` file containing live Stripe API production keys (`sk_live_...`). 
 
-Forty-five seconds after pushing to GitHub, an automated scanning bot harvested the credentials and initiated 15,000 card-testing transactions, incurring \$45,000 in payment processor penalty fees.
+### Real-World Example 2: Blocking AWS, Stripe & Private Keys in `.githooks/pre-commit`
 
-### The Post-Mortem Data
-* **Severity:** SEV-1 (Financial Fraud & Credential Exposure)
-* **Mean Time to Detect (MTTD):** 8 minutes
-* **Mean Time to Resolution (MTTR):** 35 minutes (Key revocation and dispute filing)
+Inspect **only staged diff lines added** (`git diff --cached --diff-filter=ACM -U0`) so existing files or deletions never cause false positives:
 
-### The Root Cause
-The team relied entirely on a **client-side `pre-commit` hook** for secret scanning. Because `git commit --no-verify` completely disables client-side hooks, the security check was easily bypassed.
-
-### The Fix & Hardening
-1. **Enable Server-Side Push Protection:** In GitHub/GitLab, enable **Push Protection**. The server-side `pre-receive` hook intercepts pushes containing known secret patterns (AWS, Stripe, Slack tokens) and rejects the push before the objects enter the repository.
-2. **Automate Hook Installation in Setup:**
-In `package.json` or Makefile, configure automated hook binding:
-```json
-"scripts": {
-  "prepare": "git config core.hooksPath .githooks"
-}
-```
-3. **CI/CD Quality Gate:** Run `trufflehog` and `gitleaks` in GitHub Actions CI workflows as a mandatory blocking status check.
-
----
-
-## 5. Multi-Language Production Code: Production Git Hook Implementations
-
-Git hooks can be written in any scripting or compiled language, as long as the file is executable (`chmod +x`) and begins with a valid shebang.
-
-### Bash: Production `.githooks/pre-commit` (Secret Detection)
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Scan staged files for sensitive credential patterns
-FORBIDDEN_REGEX="(sk_live_[0-9a-zA-Z]{24}|AKIA[0-9A-Z]{16}|-----BEGIN RSA PRIVATE KEY-----)"
+# Match high-confidence secret patterns in newly added staged lines (+)
+FORBIDDEN_REGEX='(AKIA[0-9A-Z]{16}|sk_live_[0-9a-zA-Z]{24}|ghp_[0-9a-zA-Z]{36}|-----BEGIN (RSA|EC|OPENSSH) PRIVATE KEY-----)'
 
-# Inspect only the staged diff (not unstaged files on disk)
-if git diff --cached | grep -Eq "$FORBIDDEN_REGEX"; then
-    echo "❌ [SECURITY ERROR] Attempting to commit sensitive credentials or private keys!" >&2
-    echo "   Found matching pattern in staged changes. Clean up before committing." >&2
+# Inspect only added lines in staged changes
+if git diff --cached --diff-filter=ACM -U0 | grep -E '^\+' | grep -Eq "$FORBIDDEN_REGEX"; then
+    echo "ERROR: Potential secret or private key detected in staged changes!" >&2
+    echo "Remove the secret, rotate it if exposed, and use environment variables." >&2
     exit 1
 fi
 
-echo "✅ Pre-commit security scan passed."
 exit 0
 ```
 
-### Node.js / TypeScript: `.githooks/commit-msg` (Conventional Commits)
-````carousel
-```javascript
-#!/usr/bin/env node
-const fs = require('fs');
+### Real-World Example 3: Auto-Injecting Jira Ticket IDs in `prepare-commit-msg` + Validating in `commit-msg`
 
-// Git passes the path to the commit message file as the first argument ($1)
-const commitMsgFile = process.argv[2];
-const message = fs.readFileSync(commitMsgFile, 'utf8').trim();
+If a developer is on branch `feat/PAY-418-retry-webhook`, `prepare-commit-msg` automatically prepends `[PAY-418]` if not already present, and `commit-msg` enforces Conventional Commits:
 
-// Conventional Commit regex: type(scope)?: description
-const conventionalRegex = /^(feat|fix|docs|style|refactor|perf|test|chore|ci)(\([a-z0-9-]+\))?: .+/;
+```bash
+#!/usr/bin/env bash
+# .githooks/prepare-commit-msg
+COMMIT_MSG_FILE="$1"
+COMMIT_SOURCE="${2:-}"
 
-if (!conventionalRegex.test(message)) {
-  console.error('\n❌ [INVALID COMMIT MESSAGE]');
-  console.error(`   Received: "${message}"`);
-  console.error('   Expected format: <type>(<scope>): <subject>');
-  console.error('   Examples:');
-  console.error('     feat(auth): add jwt signature validation');
-  console.error('     fix(db): resolve connection pool leak\n');
-  process.exit(1);
-}
-
-process.exit(0);
+# Only auto-prefix normal commits (skip merge, squash, amend)
+if [ -z "$COMMIT_SOURCE" ]; then
+    BRANCH_NAME=$(git symbolic-ref --short HEAD 2>/dev/null || true)
+    if [[ "$BRANCH_NAME" =~ ([A-Z]+-[0-9]+) ]]; then
+        TICKET="${BASH_REMATCH[1]}"
+        if ! grep -q "$TICKET" "$COMMIT_MSG_FILE"; then
+            sed -i.bak "1s/^/[$TICKET] /" "$COMMIT_MSG_FILE"
+            rm -f "${COMMIT_MSG_FILE}.bak"
+        fi
+    fi
+fi
 ```
 
-<!-- slide -->
+### Real-World Example 4: Server-Side `pre-receive` Hook (Unbypassable Gate)
 
-### Python: `.githooks/pre-push` (Fast Unit Test Validation)
+On a self-hosted GitLab/Gitea/bare Git server, `hooks/pre-receive` receives `<old-oid> <new-oid> <ref-name>` on `stdin` for every pushed ref:
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+while read -r old_oid new_oid ref_name; do
+    # Block force-pushes to main (new_oid is not a descendant of old_oid)
+    if [ "$ref_name" = "refs/heads/main" ] && [ "$old_oid" != "0000000000000000000000000000000000000000" ]; then
+        if ! git merge-base --is-ancestor "$old_oid" "$new_oid"; then
+            echo "REJECTED: Force-push to main is forbidden by server policy." >&2
+            exit 1
+        fi
+    fi
+done
+```
+
+---
+
+## 6. Numbers Every Engineer Must Know
+
+| Item | Typical | Implication |
+| :--- | :--- | :--- |
+| **`pre-commit` Latency Target** | `< 2 seconds` | Above 5s, developers begin bypassing with `--no-verify` |
+| **GitHub Secret Scanning Speed** | `< 5 seconds` | Publicly pushed secrets are scraped by bots within 30–60 seconds |
+| **Null OID (Deleted/New Ref)** | `0000...0000` (40 zeros) | `pre-receive` receives all-zeros for `old_oid` on new branch or `new_oid` on delete |
+| **Default Hook Directory** | `.git/hooks/` | Untracked by Git for security; override with `core.hooksPath` |
+| **Bypassable Hooks** | `100%` of client hooks | `pre-commit`, `commit-msg`, `pre-push` are all skipped by `--no-verify` |
+| **Server-Side Enforcement** | `0%` bypassable | `pre-receive` and GitHub Push Protection run on remote before ref update |
+
+---
+
+## 7. Protocol / Mechanism Deep Dive: How `pre-receive` Validates Pushed Objects
+
+When a client runs `git push origin feat/auth`, Git transfers packfiles into a temporary **quarantine directory** on the server before updating `refs/heads/feat/auth`. The `pre-receive` hook inspects those quarantined objects; if it exits non-zero, the quarantine is discarded and the repository's refs remain untouched.
+
+```mermaid
+sequenceDiagram
+    participant Client as Developer git push
+    participant ReceivePack as Server git-receive-pack
+    participant Quarantine as Object Quarantine Dir
+    participant PreReceive as Server pre-receive Hook
+    participant Refs as Server refs/heads/*
+
+    Client->>ReceivePack: Send packfile + ref update (old_oid -> new_oid)
+    ReceivePack->>Quarantine: Unpack objects into temporary quarantine
+    ReceivePack->>PreReceive: Pipe old_oid new_oid ref_name to stdin
+    PreReceive->>Quarantine: Inspect commits and blobs for secrets
+    alt Secret Detected or Policy Violated
+        PreReceive-->>ReceivePack: Exit 1 (Reject)
+        ReceivePack->>Quarantine: Delete quarantine objects
+        ReceivePack-->>Client: remote: error: hook declined to update refs
+    else All Checks Passed
+        PreReceive-->>ReceivePack: Exit 0 (Approve)
+        ReceivePack->>Refs: Atomically migrate objects & update ref
+        ReceivePack-->>Client: Push succeeded
+    end
+```
+
+### Deep-Dive Q&A Table
+
+| Question | Precise Technical Answer |
+| :--- | :--- |
+| Why doesn't Git track `.git/hooks/` in version control? | Automatically executing scripts inside `.git/hooks/` upon `git clone` would be an immediate **Remote Code Execution (RCE)** vulnerability on untrusted repos. |
+| What is the difference between `pre-receive` and `update`? | `pre-receive` runs **once** per push and receives all updated refs on `stdin` (all-or-nothing). `update` runs **once per ref**, allowing partial acceptance of some branches while rejecting others. |
+| When should you **NOT** use a Git hook? | Never put slow (>15s) integration tests, database migrations, or network-dependent API calls in `pre-commit`—they belong in CI/CD pipelines. |
+
+---
+
+## 8. Hierarchical Budgets & Design Rules
+
+| Slice | Rule | Control |
+| :--- | :--- | :--- |
+| **Local `pre-commit`** | Must finish in $< 2\text{ s}$; inspect staged files only | `git diff --cached --name-only --diff-filter=ACM` |
+| **Local `commit-msg`** | Enforce Conventional Commits + ticket ID | Regex validator exiting `1` on mismatch |
+| **Local `pre-push`** | Fast unit tests only ($< 15\text{ s}$); no Docker E2E | `go test -short ./...` or `pytest -m unit` |
+| **Shared Hook Distribution** | Never copy-paste into `.git/hooks/` manually | Commit `.githooks/` + `core.hooksPath` in `Makefile`/`package.json` |
+| **Security Boundary** | Never trust client hooks alone for secrets | Enable GitHub Push Protection / server `pre-receive` + CI `gitleaks` |
+| **Emergency Bypass** | Document when `--no-verify` is permitted | Allowed for WIP local saves only; CI still blocks merge |
+
+---
+
+## 9. Top Mitigations for Hook & Automation Failures
+
+1. **Enable Server-Side Push Protection:** Block AWS, Stripe, GCP, and GitHub tokens at the server `pre-receive` layer before objects ever enter the remote repository.
+2. **Scope `pre-commit` to Staged Files Only:** Running linters across the entire monorepo on every commit guarantees developers will use `--no-verify`.
+3. **Use `pre-commit` Framework or `lefthook` for Polyglot Teams:** Tools like `lefthook` (Go binary) run staged checks in parallel in milliseconds without Python/Node version conflicts.
+4. **Automate `core.hooksPath` on Project Setup:** Wire `git config core.hooksPath .githooks` into `make setup`, `npm prepare`, or devcontainer `postCreateCommand`.
+5. **Handle Deleted Branches Gracefully in `pre-push`:** When deleting a remote branch (`git push origin --delete feat/x`), `local_sha` is 40 zeros—check for `0000...` so your hook doesn't crash trying to diff a null commit.
+6. **Mirror Every Local Hook Check in CI:** Any rule enforced by `commit-msg` or `pre-commit` must also run as a required GitHub Actions check so `--no-verify` commits cannot merge.
+
+---
+
+## 10. Production War Story: `INC-2025-064` — The `--no-verify` Secret Leak Outage
+
+```mermaid
+sequenceDiagram
+    actor Dev as Feature Developer
+    participant Git as Local pre-commit Hook
+    participant GitHub as Remote GitHub Repo
+    participant Bot as Automated Secret Scraper
+    participant Stripe as Stripe Live API
+
+    Note over Dev: Dev runs git add . and stages .env with STRIPE_SECRET_KEY
+    Dev->>Git: git commit -m "fix: patch login bug"
+    Git-->>Dev: FAIL: ESLint trailing comma warning in README.md
+    Dev->>Git: git commit -m "hotfix: resolve login" --no-verify
+    Note over Git: --no-verify skips ESLint AND secret scanner
+    Dev->>GitHub: git push origin main
+    Note over GitHub: Server-side Push Protection was disabled
+    Bot->>GitHub: Scrapes STRIPE_SECRET_KEY in 45 seconds
+    Bot->>Stripe: Executes 15,000 fraudulent card-testing charges
+    Stripe-->>Dev: Account flagged and $45,000 penalty incurred
+```
+
+### The Incident
+During a late-night hotfix, a developer ran `git add .`, accidentally staging a `.env` file containing a live Stripe key (`sk_live_...`). The local `pre-commit` hook failed on an unrelated Markdown linting warning. Frustrated, the developer ran `git commit -m "hotfix: resolve customer issue" --no-verify` and pushed directly to `main`. Within 45 seconds of the push, an automated scraper harvested the key and executed 15,000 card-testing transactions.
+
+### The Post-Mortem Data
+- **Incident ID:** `INC-2025-064`
+- **Severity:** SEV-1 (Credential Exposure & Financial Fraud)
+- **Mean Time to Detect (MTTD):** 8 minutes (Stripe fraud alert)
+- **Mean Time to Resolution (MTTR):** 35 minutes (key revocation, history purge, dispute filing)
+
+### The Root Cause
+1. The team relied solely on a **client-side `pre-commit` hook** for secret scanning.
+2. An unrelated slow/noisy linter in `pre-commit` incentivized the developer to pass `--no-verify`, bypassing the secret scanner too.
+3. Server-side Push Protection and `.gitignore` protections for `.env` were missing.
+
+### The Fix & Hardening
+1. **Enable GitHub Push Protection (`pre-receive`):** Server rejects any push containing Stripe, AWS, or private key patterns before refs update.
+2. **Purge History & Rotate Keys:** Immediately rotated the Stripe key in the dashboard and purged `.env` from all historical commits via `git filter-repo --path .env --invert-paths`.
+3. **Add `.env` to `.gitignore` + Remove Noisy Formatters from `pre-commit`:** Keep `pre-commit` strictly focused on fast, zero-false-positive checks.
+
+---
+
+## 11. Multi-Language Production Code Tabs: Commit-Message & Secret Hook Validator
+
+````carousel
+```go
+package main
+
+import (
+	"fmt"
+	"os"
+	"regexp"
+	"strings"
+)
+
+var (
+	conventionalRe = regexp.MustCompile(`^(feat|fix|docs|style|refactor|perf|test|chore|ci)(\([a-z0-9-]+\))?: .+`)
+	secretRe       = regexp.MustCompile(`(AKIA[0-9A-Z]{16}|sk_live_[0-9a-zA-Z]{24}|-----BEGIN (RSA|EC|OPENSSH) PRIVATE KEY-----)`)
+)
+
+func ValidateCommitAndDiff(commitMsg, stagedDiff string) error {
+	msg := strings.TrimSpace(commitMsg)
+	if !conventionalRe.MatchString(msg) {
+		return fmt.Errorf("invalid commit message %q: expected <type>(<scope>): <subject>", msg)
+	}
+	if match := secretRe.FindString(stagedDiff); match != "" {
+		return fmt.Errorf("security violation: staged diff contains secret pattern (%s...)", match[:8])
+	}
+	return nil
+}
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Println("Usage: hook-validator <commit-msg-file>")
+		os.Exit(1)
+	}
+	raw, err := os.ReadFile(os.Args[1])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to read commit msg: %v\n", err)
+		os.Exit(1)
+	}
+	if err := ValidateCommitAndDiff(string(raw), ""); err != nil {
+		fmt.Fprintf(os.Stderr, "HOOK REJECTED: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Println("Hook validation passed.")
+}
+```
+<!-- slide -->
+```typescript
+import * as fs from "fs";
+
+const CONVENTIONAL_RE = /^(feat|fix|docs|style|refactor|perf|test|chore|ci)(\([a-z0-9-]+\))?: .+/;
+const SECRET_RE = /(AKIA[0-9A-Z]{16}|sk_live_[0-9a-zA-Z]{24}|-----BEGIN (RSA|EC|OPENSSH) PRIVATE KEY-----)/;
+
+export function validateHook(commitMsg: string, stagedDiff = ""): string[] {
+  const errors: string[] = [];
+  const trimmed = commitMsg.trim();
+
+  if (!CONVENTIONAL_RE.test(trimmed)) {
+    errors.push(`Invalid commit message "${trimmed}". Expected: feat(scope): description`);
+  }
+  if (SECRET_RE.test(stagedDiff)) {
+    errors.push("Security error: staged diff contains a hardcoded secret or private key.");
+  }
+  return errors;
+}
+
+if (require.main === module) {
+  const msgFile = process.argv[2];
+  if (!msgFile) {
+    console.error("Usage: commit-msg <path-to-msg-file>");
+    process.exit(1);
+  }
+  const msg = fs.readFileSync(msgFile, "utf8");
+  const errors = validateHook(msg);
+  if (errors.length > 0) {
+    errors.forEach((e) => console.error(`HOOK REJECTED: ${e}`));
+    process.exit(1);
+  }
+}
+```
+<!-- slide -->
 ```python
 #!/usr/bin/env python3
+import re
 import subprocess
 import sys
+from pathlib import Path
 
-def main():
-    print("🚀 [pre-push] Running fast test suite before pushing...")
-    res = subprocess.run(["go", "test", "-short", "./..."], capture_output=True, text=True)
-    
-    if res.returncode != 0:
-        print("\n❌ [PUSH ABORTED] Tests failed locally! Fix tests before pushing:", file=sys.stderr)
-        print(res.stderr or res.stdout, file=sys.stderr)
-        sys.exit(1)
+CONVENTIONAL_RE = re.compile(r"^(feat|fix|docs|style|refactor|perf|test|chore|ci)(\([a-z0-9-]+\))?: .+")
+SECRET_RE = re.compile(r"(AKIA[0-9A-Z]{16}|sk_live_[0-9a-zA-Z]{24}|-----BEGIN (RSA|EC|OPENSSH) PRIVATE KEY-----)")
 
-    print("✅ All unit tests passed.")
-    sys.exit(0)
+
+def validate_commit_msg(msg_path: Path) -> bool:
+    message = msg_path.read_text(encoding="utf-8").splitlines()[0].strip()
+    if not CONVENTIONAL_RE.match(message):
+        print(f"REJECTED: '{message}' does not match Conventional Commits.", file=sys.stderr)
+        return False
+    return True
+
+
+def scan_staged_diff() -> bool:
+    diff = subprocess.check_output(["git", "diff", "--cached", "--diff-filter=ACM", "-U0"], text=True)
+    for line in diff.splitlines():
+        if line.startswith("+") and SECRET_RE.search(line):
+            print("REJECTED: Potential secret detected in staged diff!", file=sys.stderr)
+            return False
+    return True
+
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) < 2 or not validate_commit_msg(Path(sys.argv[1])) or not scan_staged_diff():
+        sys.exit(1)
+```
+<!-- slide -->
+```csharp
+using System;
+using System.IO;
+using System.Text.RegularExpressions;
+
+public static class GitHookValidator
+{
+    private static readonly Regex ConventionalRegex =
+        new(@"^(feat|fix|docs|style|refactor|perf|test|chore|ci)(\([a-z0-9-]+\))?: .+", RegexOptions.Compiled);
+
+    private static readonly Regex SecretRegex =
+        new(@"(AKIA[0-9A-Z]{16}|sk_live_[0-9a-zA-Z]{24}|-----BEGIN (RSA|EC|OPENSSH) PRIVATE KEY-----)", RegexOptions.Compiled);
+
+    public static int Main(string[] args)
+    {
+        if (args.Length < 1 || !File.Exists(args[0]))
+        {
+            Console.Error.WriteLine("Usage: hook-validator <commit-msg-file>");
+            return 1;
+        }
+
+        var message = File.ReadAllText(args[0]).Trim();
+        if (!ConventionalRegex.IsMatch(message))
+        {
+            Console.Error.WriteLine($"HOOK REJECTED: '{message}' violates Conventional Commits.");
+            return 1;
+        }
+
+        if (SecretRegex.IsMatch(message))
+        {
+            Console.Error.WriteLine("HOOK REJECTED: Secret pattern detected.");
+            return 1;
+        }
+
+        return 0;
+    }
+}
 ```
 ````
 
 ---
 
-## 6. Practical Hands-On Verification CLI Workflows
-
-Follow these workflows in your Ubuntu terminal:
+## 12. Hands-On CLI Verification Workflows (WSL2 / Ubuntu)
 
 ### Workflow 1: Author and Test a Local Pre-Commit Hook
 ```bash
 # 1. Initialize temporary repo
 mkdir -p /tmp/git-hooks-lab && cd /tmp/git-hooks-lab
-git init
+git init -b main
 
-# 2. Author a pre-commit hook that blocks commits containing 'TODO_BLOCK'
+# 2. Author a pre-commit hook that blocks commits containing 'TODO_BLOCK' or AWS keys
 cat << 'EOF' > .git/hooks/pre-commit
 #!/usr/bin/env bash
-if git diff --cached | grep -q "TODO_BLOCK"; then
-    echo "❌ Commit rejected: 'TODO_BLOCK' detected in staged files!" >&2
+if git diff --cached -U0 | grep -E '^\+' | grep -Eq "(TODO_BLOCK|AKIA[0-9A-Z]{16})"; then
+    echo "Commit rejected: forbidden token detected in staged files!" >&2
     exit 1
 fi
 exit 0
@@ -237,13 +509,18 @@ git add test.txt
 git commit -m "feat: test hook" || echo "Commit cleanly rejected by hook!"
 ```
 
-### Workflow 2: Test the `--no-verify` Bypass
+### Workflow 2: Test the `--no-verify` Bypass & Verify `core.hooksPath`
 ```bash
-# Bypass the hook with --no-verify
+# Bypass the hook with --no-verify (demonstrates why client hooks aren't security!)
 git commit -m "feat: bypass hook" --no-verify
 git log -n 1 --oneline
+
+# Switch to tracked .githooks directory
+mkdir -p .githooks
+mv .git/hooks/pre-commit .githooks/pre-commit
+git config core.hooksPath .githooks
+git config --get core.hooksPath   # Outputs: .githooks
 ```
-*(Notice the commit succeeded because `--no-verify` bypassed the pre-commit script completely!)*
 
 ### Workflow 3: Clean Up
 ```bash
@@ -252,53 +529,162 @@ cd ~ && rm -rf /tmp/git-hooks-lab
 
 ---
 
-## 7. Operational Validation Checkpoint
+## 13. Common Mistakes to Avoid
+
+1. **Relying on `pre-commit` as a Security Boundary:** Any developer can pass `--no-verify`; always enforce secret scanning in server-side `pre-receive` / Push Protection and CI.
+2. **Scanning Unstaged Working Tree Files in `pre-commit`:** Always use `git diff --cached` so unstaged WIP edits do not cause false positives or false negatives.
+3. **Putting Slow Integration Suites in `pre-commit`:** A 20-second `pre-commit` hook guarantees widespread `--no-verify` abuse; keep `pre-commit` under 2 seconds.
+4. **Forgetting `chmod +x` on Hook Scripts:** Non-executable hook files are silently ignored by Git without raising an error!
+5. **Hardcoding `#!/bin/bash` on Cross-Platform Teams:** Use `#!/usr/bin/env bash` for portability across macOS, Ubuntu, and WSL2.
+6. **Crashing `pre-push` on Branch Deletion:** When deleting a remote branch, `local_sha` is 40 zeros (`0000...`); skip diffing when `local_sha` is all zeros.
+7. **Editing `.git/hooks/` Without Sharing:** Unversioned hooks inside `.git/hooks/` vanish on fresh clones; use `.githooks/` + `core.hooksPath`.
+
+---
+
+## 14. Key Terms Glossary
+
+| Key Term | Definition |
+| :--- | :--- |
+| **`pre-commit`** | Client-side hook executed before the commit message editor opens; ideal for fast lint/secret checks. |
+| **`prepare-commit-msg`** | Client-side hook that pre-populates or modifies the commit message template (e.g., ticket IDs). |
+| **`commit-msg`** | Client-side hook validating the final commit message against regex/Conventional Commit rules. |
+| **`pre-push`** | Client-side hook running before objects are sent to the remote; used for fast unit tests. |
+| **`pre-receive`** | Unbypassable server-side hook executed on `git push` before any remote refs are updated. |
+| **`post-receive`** | Read-only server-side hook triggered after refs update; dispatches CI/CD webhooks. |
+| **`core.hooksPath`** | Git configuration setting pointing to a version-controlled hooks directory such as `.githooks/`. |
+| **`--no-verify` (`-n`)** | Git CLI flag that bypasses client-side `pre-commit`, `commit-msg`, and `pre-push` hooks. |
+| **Object Quarantine** | Temporary server-side staging directory where `pre-receive` inspects pushed objects before commit. |
+| **Push Protection** | Managed server-side `pre-receive` secret scanner (e.g., GitHub/GitLab) that blocks leaked credentials. |
+
+---
+
+## 15. System Design & Git Interview Questions & Answers
+
+### Basic Conceptual Questions
 
 <details>
-<summary><strong>Question 1: Why Client-Side Hooks Cannot Guarantee Security</strong></summary>
+<summary><strong>Q1: Why Client-Side Hooks Cannot Guarantee Security [BASIC]</strong></summary>
 
-**Scenario:** A company mandates: "All developers must install our local `pre-commit` hook to guarantee that no secret keys or unformatted code enter our GitHub repository." 
-
-Why is this policy fundamentally flawed, and where must the true security boundary reside?
-
-**Answer:**
-Client-side hooks run on **untrusted developer hardware under developer control**. 
-1. Any developer can bypass local hooks by passing the **`--no-verify`** flag (`git commit -n` or `git push --no-verify`).
-2. Developers can delete or disable the executable bit on `.git/hooks/*`.
-3. New clones do not automatically activate hooks unless explicitly configured.
-
-**The True Security Boundary:** Mandatory quality and security checks must be enforced **server-side** (via GitHub/GitLab server-side **pre-receive hooks**, push protection, and automated CI status check gates).
+**Answer:** Client-side hooks run on untrusted developer workstations. Any developer can bypass them with `git commit --no-verify`, remove the executable bit (`chmod -x`), or clone without configuring `core.hooksPath`. Mandatory security gates must live **server-side** (`pre-receive`, Push Protection, and required CI checks).
 </details>
 
 <details>
-<summary><strong>Question 2: Why `.git/hooks/` is Not Tracked by Git</strong></summary>
+<summary><strong>Q2: Why `.git/hooks/` is Not Tracked by Git [BASIC]</strong></summary>
 
-**Scenario:** A junior developer writes five helpful Git hooks inside `.git/hooks/`. They run `git status`, but the hooks do not appear in the untracked file list. 
-
-Why does Git forbid tracking files inside `.git/hooks/` in version control?
-
-**Answer:**
-Allowing repositories to automatically execute arbitrary scripts from source control upon clone would create an **immediate Remote Code Execution (RCE) vulnerability**. 
-
-If `.git/hooks/` were version-controlled, cloning an untrusted third-party repository could execute malicious scripts automatically without the user's consent. 
-
-**The Secure Solution:** Store hooks in a version-controlled directory such as `.githooks/` and require developers or setup scripts to explicitly opt in by configuring `git config core.hooksPath .githooks`.
+**Answer:** Tracking executable scripts in `.git/hooks/` that run automatically on `git clone` or `git commit` would create an immediate **Remote Code Execution (RCE)** vulnerability when cloning untrusted repositories. Instead, teams commit hooks to `.githooks/` and explicitly opt in via `git config core.hooksPath .githooks`.
 </details>
 
 <details>
-<summary><strong>Question 3: `pre-commit` vs `commit-msg` Hook Responsibilities</strong></summary>
+<summary><strong>Q3: `pre-commit` vs `commit-msg` Hook Responsibilities [BASIC]</strong></summary>
 
-**Scenario:** You want to validate that every commit message starts with a JIRA ticket number (e.g., `PROJ-123: ...`). 
-Why should you implement this check in the `commit-msg` hook rather than the `pre-commit` hook?
-
-**Answer:**
-The **`pre-commit` hook runs BEFORE the user is prompted to write a commit message**. At the time `pre-commit` executes, the commit message does not yet exist!
-
-The **`commit-msg` hook executes AFTER the commit message has been written** (and saved in a temporary file passed as `$1`). This is the dedicated hook designed specifically to inspect, validate, or reject commit message syntax.
+**Answer:** `pre-commit` executes **before** the commit message exists, so it can only inspect staged code (`git diff --cached`). `commit-msg` executes **after** the user saves the commit message, receiving the temp file path as `$1` to validate Conventional Commits or Jira ticket IDs.
 </details>
+
+<details>
+<summary><strong>Q4: What Exit Code Contract Do Git Hooks Follow? [BASIC]</strong></summary>
+
+**Answer:** An exit code of `0` signals success and allows Git to continue. Any non-zero exit code (e.g., `exit 1`) aborts the Git command (`commit`, `push`, or server `receive`) before refs are updated.
+</details>
+
+### Scenario-Based Architecture Questions
+
+<details>
+<summary><strong>Q5: Designing a Hook Pipeline for a 100-Engineer Monorepo [SCENARIO]</strong></summary>
+
+**Scenario:** Running `eslint` and `pytest` on the entire monorepo takes 45 seconds, causing engineers to bypass `pre-commit`. How do you redesign it?
+
+**Answer:** Split by latency budget:
+1. `pre-commit` (< 1.5s): Run `gitleaks protect --staged` + formatters **only on staged files** (`git diff --cached --name-only --diff-filter=ACM`).
+2. `pre-push` (< 12s): Run affected unit tests only.
+3. CI/CD: Run the full 45-second lint + integration suite as a mandatory PR merge gate.
+</details>
+
+<details>
+<summary><strong>Q6: Catching Secrets That Already Bypassed Local Hooks [SCENARIO]</strong></summary>
+
+**Scenario:** A developer used `--no-verify` and pushed an AWS key to a feature branch, then deleted it in a second commit before opening the PR. How do you prevent this from reaching `main`?
+
+**Answer:** Enable server-side **Push Protection** (`pre-receive`) so the first push is rejected immediately. Additionally, configure CI `gitleaks` to scan the **entire commit range** (`origin/main..HEAD`), not just the final `HEAD` snapshot, so deleted-in-next-commit secrets still fail CI and trigger key rotation.
+</details>
+
+<details>
+<summary><strong>Q7: Auto-Populating Ticket Numbers Without Annoying Developers [SCENARIO]</strong></summary>
+
+**Answer:** Use `prepare-commit-msg` to parse the ticket ID from the branch name (e.g., `feat/ENG-402-cache` -> `[ENG-402] `) and prepend it automatically, while `commit-msg` validates the final format.
+</details>
+
+<details>
+<summary><strong>Q8: Preventing Force-Pushes on Self-Hosted Bare Git Servers [SCENARIO]</strong></summary>
+
+**Answer:** Implement a server-side `pre-receive` hook that checks `git merge-base --is-ancestor "$old_oid" "$new_oid"` for protected branches like `refs/heads/main` and `refs/heads/release/*`, exiting `1` if the update is non-fast-forward.
+</details>
+
+### Advanced & Tricky Interview Questions
+
+<details>
+<summary><strong>Q9: The Unstaged-Changes Bug in Naive `pre-commit` Hooks [TRICKY]</strong></summary>
+
+**Scenario:** A developer edits `app.py`, stages half of it with `git add -p`, and leaves syntax errors in the unstaged working tree. Running `git commit` fails in `pre-commit` even though the staged version is valid! Why?
+
+**Answer:** A naive `pre-commit` hook runs `ruff check app.py` against the working directory file on disk instead of the **index (staging area)**. Fix this by stashing unstaged changes (`git stash push --keep-index --include-untracked`) or using tools/frameworks like `pre-commit` / `lefthook` that automatically stash unstaged hunks before running checks.
+</details>
+
+<details>
+<summary><strong>Q10: Why `pre-receive` Uses a Quarantine Directory [TRICKY]</strong></summary>
+
+**Answer:** During `git push`, `git-receive-pack` unpacks incoming objects into a temporary quarantine directory (`objects/incoming-*`). If `pre-receive` exits non-zero, Git deletes the quarantine directory without polluting `.git/objects/` with unreferenced blobs (which would otherwise require `git gc` to clean up).
+</details>
+
+<details>
+<summary><strong>Q11: `pre-receive` vs `update` Hook Atomicity [TRICKY]</strong></summary>
+
+**Answer:** `pre-receive` is **atomic across all pushed refs**—if a developer runs `git push origin main feat/a` and `main` violates policy, *both* `main` and `feat/a` are rejected. `update` runs per-ref, so `feat/a` could succeed while `main` is rejected.
+</details>
+
+<details>
+<summary><strong>Q12: Why `core.hooksPath` Disables `.git/hooks/` Completely [TRICKY]</strong></summary>
+
+**Answer:** Setting `git config core.hooksPath .githooks` **replaces** `.git/hooks/` rather than merging with it. Any personal scripts left in `.git/hooks/` stop executing unless explicitly chained or migrated into `.githooks/`.
+</details>
+
+---
+
+## 16. One-Page Master Cheat Sheet
+
+```text
++-----------------------------------------------------------------------------+
+|                    MODULE 06: GIT HOOKS & AUTOMATION                        |
++-----------------------------------------------------------------------------+
+| GOLDEN RULE: Client hooks = fast feedback (<2s). Server hooks = security.   |
++-----------------------------------------------------------------------------+
+| CLIENT HOOKS (Bypassable via --no-verify)                                   |
+|   pre-commit         -> Lint/format/secret-scan STAGED diff (git diff --cached)
+|   prepare-commit-msg -> Auto-inject Jira ticket ID from branch name         |
+|   commit-msg         -> Validate Conventional Commits regex on $1 file      |
+|   pre-push           -> Run fast unit tests (<15s); check for 40-zero delete|
++-----------------------------------------------------------------------------+
+| SERVER HOOKS (Unbypassable)                                                 |
+|   pre-receive        -> Inspect stdin (old_oid new_oid ref); reject secrets |
+|   update             -> Per-branch authorization / fast-forward enforcement |
+|   post-receive       -> Trigger Kubernetes CD / Slack deployment webhooks   |
++-----------------------------------------------------------------------------+
+| TEAM DISTRIBUTION                                                           |
+|   mkdir -p .githooks && git config core.hooksPath .githooks                 |
+|   chmod +x .githooks/*                                                      |
++-----------------------------------------------------------------------------+
+```
+
+---
+
+## Further Reading & Sources
+
+- **Git Reference — `githooks(5)` Manual Page:** [git-scm.com/docs/githooks](https://git-scm.com/docs/githooks)
+- **GitHub Docs — Secret Scanning & Push Protection:** [docs.github.com/en/code-security/secret-scanning](https://docs.github.com/en/code-security/secret-scanning)
+- **Conventional Commits Specification v1.0.0:** [conventionalcommits.org](https://www.conventionalcommits.org/)
+- **Pro Git (2nd Edition) — Scott Chacon & Ben Straub:** Chapter 8.3 (Customizing Git — Git Hooks)
 
 ---
 
 ## Next Step
 
-Now that you understand Git hooks, client vs. server enforcement, and automation workflows, proceed to **[07 · Troubleshooting and Recovery](../07-troubleshooting-and-recovery/README.md)** to master `git reflog`, `git reset`, recovering deleted commits, and bisecting production regressions.
+Now that you understand Git hooks, client vs. server enforcement, and automation workflows, proceed to **[07 · Troubleshooting and Recovery](../07-troubleshooting-and-recovery/README.md)** to master `git reflog`, `git reset`, `git fsck`, recovering force-pushed branches, and bisecting production regressions.
