@@ -42,6 +42,50 @@ function SingleLesson({ track, statusMap, onOpenFile }) {
 // Lessons under an area, a single-lesson track counting as one.
 const countLessons = (area) => area.children.reduce((n, t) => n + (lessonsOf(t).length || (t.file ? 1 : 0)), 0);
 
+function AreaIcon({ id }) {
+  const k = (id || '').toLowerCase();
+  if (k.includes('lld') || k.includes('oop') || k.includes('pattern')) {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="7" height="6" rx="1" /><rect x="14" y="4" width="7" height="6" rx="1" /><rect x="8" y="14" width="8" height="6" rx="1" /><path d="M6.5 10v2h11v-2M12 12v2" />
+      </svg>
+    );
+  }
+  if (k.includes('ai') || k.includes('ml') || k.includes('neural') || k.includes('genai')) {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="12" cy="5" r="2.5" /><circle cx="5" cy="18" r="2.5" /><circle cx="19" cy="18" r="2.5" /><path d="M10.5 7 6.5 15.5M13.5 7l4 8.5M7.5 18h9" />
+      </svg>
+    );
+  }
+  if (k.includes('cloud') || k.includes('azure') || k.includes('k8s') || k.includes('devops')) {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M17.5 19H9a5 5 0 0 1-.5-9.97A6 6 0 0 1 20 11a4 4 0 0 1-2.5 8Z" />
+      </svg>
+    );
+  }
+  if (k.includes('linux') || k.includes('ops') || k.includes('sre') || k.includes('found')) {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 10l3 2.5L7 15M13 15h4" />
+      </svg>
+    );
+  }
+  if (k.includes('data') || k.includes('sql') || k.includes('db')) {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+    </svg>
+  );
+}
+
 function TrackCard({ track, statusMap, onOpenFile }) {
   const lessons = lessonsOf(track);
   if (!lessons.length && track.file) return <SingleLesson track={track} statusMap={statusMap} onOpenFile={onOpenFile} />;
@@ -89,8 +133,14 @@ export default function ExploreView({
   return (
     <div id="empty" className="explore-screen">
       <header className="explore-hero">
+        <span className="explore-eyebrow">Curriculum Directory</span>
         <h1>Explore</h1>
-        <p className="explore-hero-lead">Pick an area to see everything in it.</p>
+        <p className="explore-hero-lead">Pick an area to see every track and lesson in it, or jump straight to offline PDFs and interactive simulators.</p>
+        <div className="explore-quick-links">
+          <a className="explore-quick-pill" href="/study-packs/">PDF Study Packs</a>
+          <a className="explore-quick-pill" href="/tools/">Interactive Labs</a>
+          <a className="explore-quick-pill" href="/tracker/">Prep Tracker</a>
+        </div>
       </header>
 
       {areas.length > 0 && (
@@ -119,12 +169,15 @@ export default function ExploreView({
             </>
           ) : (
             <ul className="xa-areas">
-              {areas.filter((a) => a.node).map((a) => (
+              {areas.filter((a) => a.node).map((a, idx) => (
                 <li key={a.id}>
-                  <button type="button" className="xa-area" onClick={() => onPickArea(a.id)}>
+                  <button type="button" className="xa-area" data-tone={idx % 5} onClick={() => onPickArea(a.id)}>
+                    <div className="xa-area__head">
+                      <span className="xa-area__icon"><AreaIcon id={a.id} /></span>
+                      <span className="xa-area__count">{a.node.children.length} tracks · {countLessons(a.node)} lessons</span>
+                    </div>
                     <span className="xa-area__name">{a.label}</span>
                     <span className="xa-area__blurb">{a.blurb}</span>
-                    <span className="xa-area__count">{a.node.children.length} tracks · {countLessons(a.node)} lessons</span>
                   </button>
                 </li>
               ))}
