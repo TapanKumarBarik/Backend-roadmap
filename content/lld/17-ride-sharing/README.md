@@ -13,6 +13,9 @@
 > [!TIP]
 > **Try it:** Draw `Dispatcher → MatchingStrategy / PricingService / LocationBus → Driver` in [LLD Studio](/tools/lld-studio/), then run the Python example below and watch 20 riders fight over 3 drivers with zero double assignments.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Ride Sharing (Python PDF)](/notes/lld-study-pack/lld-case-17-ride-sharing.pdf) or get the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
+
 ---
 
 ## 1. Interview pressure

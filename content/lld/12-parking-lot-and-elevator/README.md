@@ -15,6 +15,9 @@
 
 ---
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Parking Lot & Elevator (Python PDF)](/notes/lld-study-pack/lld-case-12-parking-lot-and-elevator.pdf) or get the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
+
 ## 1. Interview pressure
 
 *"Design a multi-level parking lot with multiple entry gates. Then — if we have time — an elevator system."*

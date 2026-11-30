@@ -13,6 +13,9 @@
 > [!TIP]
 > **Try it:** Sketch both halves in [LLD Studio](/tools/lld-studio/) — a class diagram for `Title / Copy / Loan / Library` and a state diagram for the machine — then run the Python examples below.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Library & Vending Machine (Python PDF)](/notes/lld-study-pack/lld-case-13-library-and-vending-machine.pdf) or get the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
+
 ---
 
 ## 1. Interview pressure

@@ -15,6 +15,9 @@
 
 ---
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Concurrency-Safe Design (Python PDF)](/notes/lld-study-pack/lld-10-concurrency-safe-design.pdf) or get the [Complete Guide](/notes/lld-study-pack/lld-concurrency-and-interview-guide.pdf).
+
 ## 1. When this shows up in an interview
 
 You finish the class diagram, the interviewer smiles, then: *"Two gates enter at the same time. Two users book the last seat. Two transfers touch the same account. What breaks?"*

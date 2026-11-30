@@ -13,6 +13,9 @@
 > [!TIP]
 > **Try it:** Redraw the class diagram below in [LLD Studio](/tools/lld-studio/), then add a `BookingPolicy` interface and see which arrows you need to change.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [LLD Machine Coding Case Studies — Complete Guide (Python PDF)](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
+
 ---
 
 ## 1. When this shows up in an interview

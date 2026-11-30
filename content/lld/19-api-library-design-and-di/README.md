@@ -13,6 +13,9 @@
 > [!TIP]
 > **Try it:** Sketch `BillingService → PaymentGateway / Metrics` in [LLD Studio](/tools/lld-studio/), then run the Python example below and swap the fake for a second fake.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [API, Library Design & DI (Python PDF)](/notes/lld-study-pack/lld-19-api-library-design-and-di.pdf) or get the [Complete Guide](/notes/lld-study-pack/lld-concurrency-and-interview-guide.pdf).
+
 ---
 
 ## 1. The smell: when this topic shows up

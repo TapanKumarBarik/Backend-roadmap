@@ -13,6 +13,9 @@
 > [!TIP]
 > **Try it:** Draw your next practice problem in [LLD Studio](/tools/lld-studio/) in 7 minutes flat (entities + relationships + the one method that needs a lock), then run the timed dry run in section 12.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [LLD Interview Playbook (Python PDF)](/notes/lld-study-pack/lld-21-lld-interview-playbook.pdf) or get the [Complete Guide](/notes/lld-study-pack/lld-concurrency-and-interview-guide.pdf).
+
 ---
 
 ## 1. Interview pressure

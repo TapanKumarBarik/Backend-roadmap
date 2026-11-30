@@ -13,6 +13,9 @@
 > [!TIP]
 > **Try it:** Run the seven-trap program in section 2 *before* reading any lesson. Predict each output first. Whatever you got wrong tells you which lesson to read first.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Python LLD & Internals Interview Guide (PDF)](/notes/lld-study-pack/lld-27-python-interview.pdf) or get the [Complete Guide](/notes/lld-study-pack/lld-concurrency-and-interview-guide.pdf).
+
 ---
 
 ## 1. The smell: how Python interviews are structured

@@ -13,6 +13,9 @@
 > [!TIP]
 > **Try it:** Paste the "before" `UserManager` into [LLD Studio](/tools/lld-studio/) as a class diagram and count arrows out of it. Then run the Python refactoring below and watch the dependencies become injectable.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Anti-Patterns & Code Smells (Python PDF)](/notes/lld-study-pack/lld-20-anti-patterns-and-code-smells.pdf) or get the [Complete Guide](/notes/lld-study-pack/lld-concurrency-and-interview-guide.pdf).
+
 ---
 
 ## 1. The smell: how this shows up in an interview

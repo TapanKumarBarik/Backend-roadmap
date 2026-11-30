@@ -8,7 +8,7 @@
 > **Hands-on Workbench:** Design, simulate, and export UML class diagrams and ER schemas live in our browser-based [Low-Level Design (LLD) & Schema Studio](/tools/lld-studio/). Test design pattern templates (Parking Lot, Elevator, Payment Gateway, Rate Limiter) and export production code with one click.
 
 > [!TIP]
-> **Offline PDF Study Packs (Python Edition):** Download the complete Python books — [OOP Complete Guide](/notes/lld-study-pack/oop-complete-guide.pdf), [SOLID Complete Guide](/notes/lld-study-pack/solid-complete-guide.pdf), and [Design Patterns Complete Guide](/notes/lld-study-pack/design-patterns-complete-guide.pdf) — or browse all 48 individual module PDFs on the [Study Packs page](/study-packs/#section-lld-python).
+> **Offline PDF Study Packs (Python Edition):** Download the complete Python books — [OOP Complete Guide](/notes/lld-study-pack/oop-complete-guide.pdf), [SOLID Complete Guide](/notes/lld-study-pack/solid-complete-guide.pdf), [Design Patterns Complete Guide](/notes/lld-study-pack/design-patterns-complete-guide.pdf), [Machine Coding Case Studies Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf), and [Concurrency & Interview Guide](/notes/lld-study-pack/lld-concurrency-and-interview-guide.pdf) — or browse all 62 PDFs on the [Study Packs page](/study-packs/#section-lld-python).
 
 ---
 

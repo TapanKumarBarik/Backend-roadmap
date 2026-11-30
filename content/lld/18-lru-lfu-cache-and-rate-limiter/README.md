@@ -13,6 +13,9 @@
 > [!TIP]
 > **Try it:** See the four rate-limit algorithms side by side in the [Rate Limiting simulator](/tools/rate-limiting/), sketch `Cache → EvictionPolicy` in [LLD Studio](/tools/lld-studio/), then run the Python demos below.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [LRU/LFU Cache & Rate Limiter (Python PDF)](/notes/lld-study-pack/lld-case-18-lru-lfu-cache-and-rate-limiter.pdf) or get the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
+
 ---
 
 ## 1. Interview pressure

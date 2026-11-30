@@ -13,6 +13,9 @@
 > [!TIP]
 > **Try it:** Draw `Show → ShowSeat (status, version, hold_id, expires_at) → Booking` in [LLD Studio](/tools/lld-studio/), then run the Python example and watch the 16-thread race produce exactly one winner.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Movie Ticket Booking (Python PDF)](/notes/lld-study-pack/lld-case-16-movie-ticket-booking.pdf) or get the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
+
 ---
 
 ## 1. Interview pressure

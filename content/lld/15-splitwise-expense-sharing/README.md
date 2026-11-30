@@ -13,6 +13,9 @@
 > [!TIP]
 > **Try it:** Draw `Expense → SplitStrategy → Ledger` in [LLD Studio](/tools/lld-studio/), then run the Python example below and watch $100.00 split three ways come out as `3334 + 3333 + 3333`.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Splitwise Expense Sharing (Python PDF)](/notes/lld-study-pack/lld-case-15-splitwise-expense-sharing.pdf) or get the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
+
 ---
 
 ## 1. Interview pressure

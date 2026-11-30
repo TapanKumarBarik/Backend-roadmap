@@ -13,6 +13,9 @@
 > [!TIP]
 > **Try it:** Draw `Board / Piece / SlidingPiece / Game` in [LLD Studio](/tools/lld-studio/), then run the Tic-Tac-Toe and Chess Python examples below.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Tic-Tac-Toe & Chess (Python PDF)](/notes/lld-study-pack/lld-case-14-tic-tac-toe-and-chess.pdf) or get the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
+
 ---
 
 ## 1. Interview pressure
