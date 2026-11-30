@@ -32402,6 +32402,406 @@
    "solution": "import re\n\n_PLACEHOLDER = re.compile(r\"\\{\\{\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*\\}\\}\")\n\n\ndef render(template, variables):\n    def fill(match):\n        name = match.group(1)\n        if name not in variables:\n            raise KeyError(name)\n        return str(variables[name])\n\n    # re.sub reads the template once and never looks at what it inserted, so a value cannot add placeholders\n    return _PLACEHOLDER.sub(fill, template)\n",
    "explanation": "**The idea.** One pass over the template with a regular expression and a function that supplies each replacement. `re.sub` never rescans the text it has produced, which is exactly the guarantee wanted here.\n\n**Why not `str.replace` in a loop.** Replacing the variables one after another lets the value of the first one contain `{{second}}`, and the second pass then expands it. When a value comes from a user (a document, a message), that lets them reach other variables: a system prompt, a retrieved secret, another user's data. That is a form of **prompt injection** you create yourself, in the template engine, before any model sees the text. The same reasoning is behind parameterised SQL queries.\n\n**Fail loudly.** A missing variable that silently renders as an empty string sends the model a broken prompt and the bug appears as \"the answers got worse\". Raising at render time catches it in a test.\n\n**Complexity.** O(length of template + values).\n\n**Usual mistakes.** Chained `.replace` calls; treating `{{ name }}` (spaces) and `{{name}}` differently; matching names with `\\w+` that accepts `1abc`; `.format()` with user-controlled text (it can read attributes: `\"{0.__class__}\"`).\n\n**Follow-up.** Escaping is the other half: if the template is HTML or JSON, a value must be escaped for that format, which is a different problem from placeholder expansion."
   },
+  "python-context-manager-pool": {
+   "title": "Context Manager for Bounded Resource Lease",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/28-python-basics-step-by-step/10-files-modules-and-the-standard-library/README.md",
+   "description": "Implement __enter__ and __exit__ so acquired leases are always released, even on errors.",
+   "statement": "Implement `LeasePool(capacity)` and its context manager `acquire()`:\n- `pool.in_use` starts at `0`.\n- Entering `with pool.acquire():` increments `in_use` by `1` (raising `RuntimeError(\"Pool exhausted\")` if `in_use >= capacity`).\n- Exiting the `with` block **always** decrements `in_use` by `1` — even if an exception is raised inside the block (and must NOT suppress the exception).\n\n**Example**\n```\npool = LeasePool(1)\nwith pool.acquire():\n    assert pool.in_use == 1\nassert pool.in_use == 0\n```",
+   "starter": "class LeasePool:\n    def __init__(self, capacity):\n        self.capacity = capacity\n        self.in_use = 0\n\n    def acquire(self):\n        ...\n",
+   "tests": [
+    "pool = LeasePool(2)\nwith pool.acquire():\n    assert pool.in_use == 1\n    with pool.acquire():\n        assert pool.in_use == 2\nassert pool.in_use == 0",
+    "try:\n    with pool.acquire():\n        assert pool.in_use == 1\n        raise ValueError(\"boom\")\nexcept ValueError:\n    pass\nassert pool.in_use == 0",
+    "pool1 = LeasePool(1)\nwith pool1.acquire():\n    try:\n        with pool1.acquire():\n            assert False\n    except RuntimeError:\n        pass\nassert pool1.in_use == 0"
+   ],
+   "hints": [
+    "Return a small `_Lease(self)` object with `__enter__` and `__exit__(self, exc_type, exc_val, exc_tb)` (or use `@contextmanager`).",
+    "Return `False` (or `None`) from `__exit__` so exceptions inside the `with` block are never swallowed."
+   ],
+   "solution": "class _Lease:\n    def __init__(self, pool):\n        self._pool = pool\n\n    def __enter__(self):\n        if self._pool.in_use >= self._pool.capacity:\n            raise RuntimeError(\"Pool exhausted\")\n        self._pool.in_use += 1\n        return self\n\n    def __exit__(self, exc_type, exc_val, exc_tb):\n        self._pool.in_use -= 1\n        return False\n\n\nclass LeasePool:\n    def __init__(self, capacity):\n        self.capacity = capacity\n        self.in_use = 0\n\n    def acquire(self):\n        return _Lease(self)\n",
+   "explanation": "`__exit__` is guaranteed to run whenever `__enter__` succeeds, preventing resource leaks even when the caller raises an exception."
+  },
+  "python-custom-exceptions-and-retry": {
+   "title": "Custom Exception Hierarchy & Classifier",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/28-python-basics-step-by-step/09-errors-and-exceptions-basics/README.md",
+   "description": "Design a clean Python exception hierarchy distinguishing retryable vs permanent failures.",
+   "statement": "Define a custom exception hierarchy:\n- `ServiceError(Exception)` (base)\n- `TransientError(ServiceError)` (retryable, e.g. timeout/503)\n- `PermanentError(ServiceError)` (non-retryable, e.g. invalid input/400)\n\nThen implement `classify_call(fn)` that calls `fn()` and returns:\n- `(\"ok\", result)` if `fn()` succeeds\n- `(\"retry\", str(err))` if `fn()` raises `TransientError`\n- `(\"fail\", str(err))` if `fn()` raises `PermanentError`\n- Any other `ServiceError` (not `TransientError` or `PermanentError`) should return `(\"unknown\", str(err))`. Other non-`ServiceError` exceptions must propagate.",
+   "starter": "class ServiceError(Exception):\n    pass\n\n\nclass TransientError(ServiceError):\n    pass\n\n\nclass PermanentError(ServiceError):\n    pass\n\n\ndef classify_call(fn):\n    \"\"\"Call fn() and classify ServiceError subclasses.\"\"\"\n    ...\n",
+   "tests": [
+    "assert classify_call(lambda: 42) == (\"ok\", 42)",
+    "def t(): raise TransientError(\"timeout\")",
+    "def p(): raise PermanentError(\"bad id\")",
+    "def u(): raise ServiceError(\"other\")",
+    "assert classify_call(t) == (\"retry\", \"timeout\")",
+    "assert classify_call(p) == (\"fail\", \"bad id\")",
+    "assert classify_call(u) == (\"unknown\", \"other\")",
+    "try:\n    classify_call(lambda: 1 / 0)\n    assert False, 'ZeroDivisionError should propagate'\nexcept ZeroDivisionError:\n    pass"
+   ],
+   "hints": [
+    "Catch subclasses (`TransientError`, `PermanentError`) *before* the base `ServiceError`.",
+    "Do not catch bare `Exception`, so `ZeroDivisionError` propagates untouched."
+   ],
+   "solution": "class ServiceError(Exception):\n    pass\n\n\nclass TransientError(ServiceError):\n    pass\n\n\nclass PermanentError(ServiceError):\n    pass\n\n\ndef classify_call(fn):\n    try:\n        return (\"ok\", fn())\n    except TransientError as err:\n        return (\"retry\", str(err))\n    except PermanentError as err:\n        return (\"fail\", str(err))\n    except ServiceError as err:\n        return (\"unknown\", str(err))\n",
+   "explanation": "Ordering `except` clauses from most specific subclass to base class prevents the base `ServiceError` handler from swallowing `TransientError` and `PermanentError`."
+  },
+  "python-decorators-and-closures": {
+   "title": "Retry Decorator with Closures & functools.wraps",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/28-python-basics-step-by-step/03-functions-from-scratch/README.md",
+   "description": "Build a parameterized @retry(max_attempts) decorator that preserves function metadata.",
+   "statement": "Implement a decorator factory `retry(max_attempts)` where `max_attempts >= 1`.\n\n**Rules**\n- If `max_attempts < 1`, raise `ValueError(\"max_attempts must be >= 1\")`.\n- Call the wrapped function up to `max_attempts` times. Return the result on the first call that does not raise.\n- If all `max_attempts` attempts raise an exception, re-raise the **last** exception.\n- Preserve the wrapped function's `__name__` and `__doc__` using `functools.wraps`.\n\n**Example**\n```\n@retry(3)\ndef flaky(): ...\n```",
+   "starter": "from functools import wraps\n\n\ndef retry(max_attempts):\n    \"\"\"Decorator factory that retries a failing call up to `max_attempts` times.\"\"\"\n    ...\n",
+   "tests": [
+    "attempts = 0\n@retry(3)\ndef flaky():\n    \"\"\"Flaky doc\"\"\"\n    global attempts\n    attempts += 1\n    if attempts < 3:\n        raise RuntimeError(\"boom\")\n    return \"ok\"",
+    "assert flaky() == \"ok\"",
+    "assert attempts == 3",
+    "assert flaky.__name__ == \"flaky\" and flaky.__doc__ == \"Flaky doc\"",
+    "@retry(2)\ndef always_fails():\n    raise ValueError(\"nope\")",
+    "try:\n    always_fails()\n    assert False, 'Expected ValueError'\nexcept ValueError as e:\n    assert str(e) == \"nope\"",
+    "try:\n    retry(0)\n    assert False, 'Expected ValueError'\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "A decorator factory has 3 nested levels: `retry(max_attempts)` -> `decorator(fn)` -> `wrapper(*args, **kwargs)`.",
+    "Decorate `wrapper` with `@wraps(fn)` so `__name__` and `__doc__` are preserved.",
+    "Track `last_err` in a loop `for _ in range(max_attempts):` and `raise last_err` after the loop."
+   ],
+   "solution": "from functools import wraps\n\n\ndef retry(max_attempts):\n    if max_attempts < 1:\n        raise ValueError(\"max_attempts must be >= 1\")\n\n    def decorator(fn):\n        @wraps(fn)\n        def wrapper(*args, **kwargs):\n            last_err = None\n            for _ in range(max_attempts):\n                try:\n                    return fn(*args, **kwargs)\n                except Exception as err:\n                    last_err = err\n            raise last_err\n\n        return wrapper\n\n    return decorator\n",
+   "explanation": "Parameterized decorators use a 3-layer closure: `retry` captures `max_attempts`, `decorator` captures `fn`, and `wrapper` executes the retry loop while `@wraps(fn)` copies `__name__`, `__doc__`, and `__wrapped__`."
+  },
+  "python-dict-grouping-and-counter": {
+   "title": "Dictionary Grouping & Frequency Aggregation",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/28-python-basics-step-by-step/07-dictionaries-every-operation/README.md",
+   "description": "Group orders by customer and compute per-customer totals using Python dictionaries.",
+   "statement": "Implement `summarize_orders(orders)` where `orders` is a list of `(customer, amount_cents)` tuples.\n\nReturn a dictionary mapping each `customer` to `{\"count\": int, \"total_cents\": int}`.\n\n**Example**\n```\nsummarize_orders([(\"ana\", 500), (\"bob\", 200), (\"ana\", 300)])\n# -> {\"ana\": {\"count\": 2, \"total_cents\": 800}, \"bob\": {\"count\": 1, \"total_cents\": 200}}\n```",
+   "starter": "def summarize_orders(orders):\n    \"\"\"Aggregate order count and total_cents per customer.\"\"\"\n    ...\n",
+   "tests": [
+    "assert summarize_orders([(\"ana\", 500), (\"bob\", 200), (\"ana\", 300)]) == {\"ana\": {\"count\": 2, \"total_cents\": 800}, \"bob\": {\"count\": 1, \"total_cents\": 200}}",
+    "assert summarize_orders([]) == {}",
+    "assert summarize_orders([(\"zoe\", 0)]) == {\"zoe\": {\"count\": 1, \"total_cents\": 0}}"
+   ],
+   "hints": [
+    "Use `summary.setdefault(customer, {\"count\": 0, \"total_cents\": 0})` or `collections.defaultdict`.",
+    "Update both `count` and `total_cents` in a single $O(N)$ loop."
+   ],
+   "solution": "def summarize_orders(orders):\n    summary = {}\n    for customer, amount in orders:\n        entry = summary.setdefault(customer, {\"count\": 0, \"total_cents\": 0})\n        entry[\"count\"] += 1\n        entry[\"total_cents\"] += amount\n    return summary\n",
+   "explanation": "`dict.setdefault` initializes missing keys cleanly in one line and returns the mutable dict entry so we can increment `count` and `total_cents` in $O(1)$ per order."
+  },
+  "python-generators-and-iterators": {
+   "title": "Lazy Generator Batching",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/28-python-basics-step-by-step/08-comprehensions-and-iteration/README.md",
+   "description": "Write a memory-efficient Python generator that yields fixed-size chunks from any iterable.",
+   "statement": "Implement a generator function `chunked(iterable, size)` that yields lists of length `size` (the final chunk may be shorter if items remain).\n\n**Rules**\n- If `size <= 0`, raise `ValueError(\"size must be positive\")` immediately when `chunked(...)` is called (even before iterating, or use a helper generator).\n- Must work on **any** iterable, including single-pass generators, without loading everything into a list first.\n\n**Example**\n```\nlist(chunked(range(5), 2))  # -> [[0, 1], [2, 3], [4]]\n```",
+   "starter": "def chunked(iterable, size):\n    \"\"\"Yield lists of up to `size` items lazily from `iterable`.\"\"\"\n    ...\n",
+   "tests": [
+    "assert list(chunked(range(5), 2)) == [[0, 1], [2, 3], [4]]",
+    "assert list(chunked([], 3)) == []",
+    "assert list(chunked((x * 10 for x in range(4)), 2)) == [[0, 10], [20, 30]]",
+    "try:\n    chunked([1, 2], 0)\n    assert False, 'Expected ValueError'\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "A Python function containing `yield` doesn't execute its body until `next()` is called! Validate `size <= 0` in the outer function and return an inner generator.",
+    "Use `itertools.islice(it, size)` in a `while True` loop on `it = iter(iterable)`."
+   ],
+   "solution": "from itertools import islice\n\n\ndef chunked(iterable, size):\n    if size <= 0:\n        raise ValueError(\"size must be positive\")\n\n    def _gen():\n        it = iter(iterable)\n        while batch := list(islice(it, size)):\n            yield batch\n\n    return _gen()\n",
+   "explanation": "Validating `size` before returning `_gen()` ensures `chunked(x, 0)` raises `ValueError` eagerly at call time instead of waiting for the first `next()`. Using `iter()` + `islice()` streams arbitrarily large iterables in $O(\\text{size})$ memory."
+  },
+  "python-lambda-and-comprehensions": {
+   "title": "Lambda, Comprehensions & Pipeline Transform",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/28-python-basics-step-by-step/08-comprehensions-and-iteration/README.md",
+   "description": "Transform, filter, and index records cleanly using Python comprehensions and lambda keys.",
+   "statement": "Implement `top_active_emails(users, min_score)` where `users` is a list of dicts like `{\"email\": \"A@b.com\", \"active\": True, \"score\": 85}`.\n\n**Rules**\n1. Keep only users where `active` is `True` and `score >= min_score`.\n2. Normalize each email with `.strip().lower()`.\n3. Return a list of normalized emails sorted by **descending `score`**, then **ascending normalized email**.\n\n**Example**\n```\ntop_active_emails([\n  {\"email\": \" Bob@x.io \", \"active\": True, \"score\": 90},\n  {\"email\": \"ana@x.io\", \"active\": False, \"score\": 99},\n  {\"email\": \"amy@x.io\", \"active\": True, \"score\": 90}\n], 80)  # -> [\"amy@x.io\", \"bob@x.io\"]\n```",
+   "starter": "def top_active_emails(users, min_score):\n    \"\"\"Return normalized emails of active users >= min_score sorted by (-score, email).\"\"\"\n    ...\n",
+   "tests": [
+    "users = [{\"email\": \" Bob@x.io \", \"active\": True, \"score\": 90}, {\"email\": \"ana@x.io\", \"active\": False, \"score\": 99}, {\"email\": \"amy@x.io\", \"active\": True, \"score\": 90}, {\"email\": \"low@x.io\", \"active\": True, \"score\": 50}]",
+    "assert top_active_emails(users, 80) == [\"amy@x.io\", \"bob@x.io\"]",
+    "assert top_active_emails([], 0) == []",
+    "assert top_active_emails(users, 95) == []"
+   ],
+   "hints": [
+    "Build a list comprehension of `(u[\"email\"].strip().lower(), u[\"score\"])` for matching users.",
+    "Sort with `key=lambda item: (-item[1], item[0])`, then extract the emails."
+   ],
+   "solution": "def top_active_emails(users, min_score):\n    eligible = [\n        (u[\"email\"].strip().lower(), u[\"score\"])\n        for u in users\n        if u.get(\"active\") and u.get(\"score\", 0) >= min_score\n    ]\n    eligible.sort(key=lambda item: (-item[1], item[0]))\n    return [email for email, _ in eligible]\n",
+   "explanation": "List comprehensions combine filtering and projection concisely, while a `lambda` sort key handles multi-field ordering without mutating the input dicts."
+  },
+  "python-list-and-slicing-ops": {
+   "title": "List Ops, Slicing & Stable Deduplication",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/28-python-basics-step-by-step/04-lists-every-operation/README.md",
+   "description": "Use Python list slicing, stable deduplication, and multi-key sorting to clean an event log.",
+   "statement": "Implement `clean_and_rank(items)` where `items` is a list of `(name, score)` tuples.\n\n**Rules**\n1. Keep only items with `score >= 0`.\n2. If the same `name` appears multiple times, keep the **first** occurrence (case-sensitive) and drop later duplicates.\n3. Return a new list sorted by **descending `score`**, breaking ties by **ascending `name`**.\n\n**Example**\n```\nclean_and_rank([(\"bob\", 10), (\"alice\", 20), (\"bob\", 99), (\"eve\", -5), (\"zoe\", 20)])\n# -> [(\"alice\", 20), (\"zoe\", 20), (\"bob\", 10)]\n```",
+   "starter": "def clean_and_rank(items):\n    \"\"\"Filter negative scores, deduplicate by first occurrence of name, and sort by (-score, name).\"\"\"\n    ...\n",
+   "tests": [
+    "assert clean_and_rank([(\"bob\", 10), (\"alice\", 20), (\"bob\", 99), (\"eve\", -5), (\"zoe\", 20)]) == [(\"alice\", 20), (\"zoe\", 20), (\"bob\", 10)]",
+    "assert clean_and_rank([]) == []",
+    "assert clean_and_rank([(\"a\", -1), (\"b\", -2)]) == []",
+    "assert clean_and_rank([(\"c\", 0), (\"a\", 0), (\"b\", 0)]) == [(\"a\", 0), (\"b\", 0), (\"c\", 0)]"
+   ],
+   "hints": [
+    "Track seen names in a `set()` while iterating `items` in order.",
+    "Skip any item with `score < 0` or `name in seen`.",
+    "Use `sorted(filtered, key=lambda pair: (-pair[1], pair[0]))`."
+   ],
+   "solution": "def clean_and_rank(items):\n    seen = set()\n    filtered = []\n    for name, score in items:\n        if score < 0 or name in seen:\n            continue\n        seen.add(name)\n        filtered.append((name, score))\n    return sorted(filtered, key=lambda pair: (-pair[1], pair[0]))\n",
+   "explanation": "A `set` gives $O(1)$ membership checks so deduplication stays $O(N)$ instead of $O(N^2)$ with `name in list`. Python's `sorted(..., key=lambda x: (-x[1], x[0]))` sorts by descending score and ascending name in one pass."
+  },
+  "python-pattern-chain-middleware": {
+   "title": "Design Pattern: Middleware Chain of Responsibility",
+   "topic": "backend-coding",
+   "difficulty": "intermediate",
+   "module": "lld/25-design-patterns-one-at-a-time/20-chain-of-responsibility-and-middleware/README.md",
+   "description": "Compose an ordered HTTP middleware pipeline in Python using Chain of Responsibility.",
+   "statement": "Implement `Pipeline(middlewares, handler)` where:\n- `handler(req)` is the final function returning a response dict.\n- Each middleware in `middlewares` is a function `mw(req, next_fn)` that can inspect/modify `req`, short-circuit by returning a response early, or call `next_fn(req)` and transform its response.\n- Calling `pipeline.run(req)` executes `middlewares[0]` -> `middlewares[1]` -> ... -> `handler(req)`.\n\n**Example**\n```\ndef auth(req, nxt):\n    return {\"status\": 401} if not req.get(\"user\") else nxt(req)\n```",
+   "starter": "class Pipeline:\n    def __init__(self, middlewares, handler):\n        ...\n\n    def run(self, req):\n        ...\n",
+   "tests": [
+    "def auth(req, nxt):\n    return {\"status\": 401} if not req.get(\"user\") else nxt(req)\ndef tag(req, nxt):\n    res = nxt(req)\n    res[\"tagged\"] = True\n    return res\np = Pipeline([tag, auth], lambda r: {\"status\": 200, \"user\": r[\"user\"]})",
+    "assert p.run({}) == {\"status\": 401, \"tagged\": True}",
+    "assert p.run({\"user\": \"ada\"}) == {\"status\": 200, \"user\": \"ada\", \"tagged\": True}",
+    "assert Pipeline([], lambda r: {\"ok\": True}).run({}) == {\"ok\": True}"
+   ],
+   "hints": [
+    "Build the chain from right to left starting from `chain = handler`: `for mw in reversed(middlewares): chain = (lambda m, nxt: lambda r: m(r, nxt))(mw, chain)`.",
+    "Be careful with Python's loop-variable late-binding closure trap — bind `mw` and `nxt` as default args or in a helper function!"
+   ],
+   "solution": "class Pipeline:\n    def __init__(self, middlewares, handler):\n        chain = handler\n        for mw in reversed(middlewares):\n            def _wrap(m, nxt):\n                return lambda req: m(req, nxt)\n            chain = _wrap(mw, chain)\n        self._entry = chain\n\n    def run(self, req):\n        return self._entry(req)\n",
+   "explanation": "Wrapping from `reversed(middlewares)` builds an ASGI/WSGI-style Russian-doll pipeline where each middleware wraps `next_fn` cleanly without late-binding closure bugs."
+  },
+  "python-pattern-observer-bus": {
+   "title": "Design Pattern: Observer Event Bus",
+   "topic": "oop-and-classes",
+   "difficulty": "intermediate",
+   "module": "lld/25-design-patterns-one-at-a-time/16-observer/README.md",
+   "description": "Implement a decoupled pub/sub EventBus with subscribe, unsubscribe, and publish.",
+   "statement": "Implement `EventBus`:\n- `subscribe(event_name, callback)` registers `callback` for `event_name` (ignore duplicate registration of the same callback for the same event).\n- `unsubscribe(event_name, callback)` removes `callback` if present (no error if absent).\n- `publish(event_name, payload)` invokes all currently subscribed callbacks for `event_name` in registration order with `payload`, and returns the number of callbacks invoked.",
+   "starter": "class EventBus:\n    def __init__(self):\n        ...\n\n    def subscribe(self, event_name, callback):\n        ...\n\n    def unsubscribe(self, event_name, callback):\n        ...\n\n    def publish(self, event_name, payload):\n        ...\n",
+   "tests": [
+    "bus = EventBus()\nseen = []\nfn1 = lambda p: seen.append((\"1\", p))\nfn2 = lambda p: seen.append((\"2\", p))",
+    "bus.subscribe(\"paid\", fn1)\nbus.subscribe(\"paid\", fn1)\nbus.subscribe(\"paid\", fn2)",
+    "assert bus.publish(\"paid\", 100) == 2",
+    "assert seen == [(\"1\", 100), (\"2\", 100)]",
+    "bus.unsubscribe(\"paid\", fn1)\nbus.unsubscribe(\"paid\", fn1)",
+    "assert bus.publish(\"paid\", 200) == 1",
+    "assert seen[-1] == (\"2\", 200)",
+    "assert bus.publish(\"unknown\", 1) == 0"
+   ],
+   "hints": [
+    "Keep a dict `self._subs` mapping `event_name` -> list of callbacks.",
+    "Iterate over a shallow copy `list(self._subs.get(event_name, []))` during `publish` so a callback unsubscribing itself during publish stays safe."
+   ],
+   "solution": "class EventBus:\n    def __init__(self):\n        self._subs = {}\n\n    def subscribe(self, event_name, callback):\n        cbs = self._subs.setdefault(event_name, [])\n        if callback not in cbs:\n            cbs.append(callback)\n\n    def unsubscribe(self, event_name, callback):\n        cbs = self._subs.get(event_name)\n        if cbs and callback in cbs:\n            cbs.remove(callback)\n\n    def publish(self, event_name, payload):\n        cbs = list(self._subs.get(event_name, []))\n        for cb in cbs:\n            cb(payload)\n        return len(cbs)\n",
+   "explanation": "Iterating over a copy (`list(...)`) prevents bugs if a subscriber unsubscribes itself during notification."
+  },
+  "python-pattern-state-vending": {
+   "title": "Design Pattern: State Machine Vending Flow",
+   "topic": "oop-and-classes",
+   "difficulty": "intermediate",
+   "module": "lld/25-design-patterns-one-at-a-time/19-state/README.md",
+   "description": "Model a VendingMachine using explicit State objects instead of flag spaghetti.",
+   "statement": "Implement a `VendingMachine` with two states (`Idle` and `HasCoin`) and methods:\n- `state_name` property returning `\"IDLE\"` or `\"HAS_COIN\"`.\n- `insert_coin()`: in `IDLE` -> transitions to `HAS_COIN` and returns `\"coin accepted\"`; in `HAS_COIN` -> raises `RuntimeError(\"Coin already inserted\")`.\n- `dispense()`: in `HAS_COIN` -> transitions to `IDLE` and returns `\"item dispensed\"`; in `IDLE` -> raises `RuntimeError(\"Insert coin first\")`.\n- `refund()`: in `HAS_COIN` -> transitions to `IDLE` and returns `\"coin returned\"`; in `IDLE` -> raises `RuntimeError(\"No coin to refund\")`.",
+   "starter": "class VendingMachine:\n    def __init__(self):\n        ...\n\n    @property\n    def state_name(self):\n        ...\n\n    def insert_coin(self):\n        ...\n\n    def dispense(self):\n        ...\n\n    def refund(self):\n        ...\n",
+   "tests": [
+    "vm = VendingMachine()\nassert vm.state_name == \"IDLE\"",
+    "assert vm.insert_coin() == \"coin accepted\" and vm.state_name == \"HAS_COIN\"",
+    "assert vm.dispense() == \"item dispensed\" and vm.state_name == \"IDLE\"",
+    "assert vm.insert_coin() == \"coin accepted\"",
+    "assert vm.refund() == \"coin returned\" and vm.state_name == \"IDLE\"",
+    "try:\n    vm.dispense()\n    assert False\nexcept RuntimeError:\n    pass",
+    "try:\n    vm.refund()\n    assert False\nexcept RuntimeError:\n    pass"
+   ],
+   "hints": [
+    "Create `_IdleState` and `_HasCoinState` classes, each implementing `insert_coin(vm)`, `dispense(vm)`, and `refund(vm)`.",
+    "`VendingMachine` delegates every call to `self._state`."
+   ],
+   "solution": "class _IdleState:\n    name = \"IDLE\"\n\n    def insert_coin(self, vm):\n        vm._state = _HasCoinState()\n        return \"coin accepted\"\n\n    def dispense(self, vm):\n        raise RuntimeError(\"Insert coin first\")\n\n    def refund(self, vm):\n        raise RuntimeError(\"No coin to refund\")\n\n\nclass _HasCoinState:\n    name = \"HAS_COIN\"\n\n    def insert_coin(self, vm):\n        raise RuntimeError(\"Coin already inserted\")\n\n    def dispense(self, vm):\n        vm._state = _IdleState()\n        return \"item dispensed\"\n\n    def refund(self, vm):\n        vm._state = _IdleState()\n        return \"coin returned\"\n\n\nclass VendingMachine:\n    def __init__(self):\n        self._state = _IdleState()\n\n    @property\n    def state_name(self):\n        return self._state.name\n\n    def insert_coin(self):\n        return self._state.insert_coin(self)\n\n    def dispense(self):\n        return self._state.dispense(self)\n\n    def refund(self):\n        return self._state.refund(self)\n",
+   "explanation": "Each state encapsulates its own valid transitions and error cases, eliminating scattered `if self.has_coin:` checks."
+  },
+  "python-sets-and-permissions": {
+   "title": "Set Operations: RBAC Permission Diff",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/28-python-basics-step-by-step/06-sets-every-operation/README.md",
+   "description": "Compute missing, extra, and common permissions using Python set operations.",
+   "statement": "Implement `diff_permissions(granted, required)` where `granted` and `required` are any iterables of permission strings.\n\nReturn a dictionary with **sorted lists**:\n- `\"missing\"`: permissions in `required` but not in `granted`\n- `\"extra\"`: permissions in `granted` but not in `required`\n- `\"common\"`: permissions in both `granted` and `required`\n\n**Example**\n```\ndiff_permissions([\"read\", \"export\"], [\"read\", \"write\"])\n# -> {\"missing\": [\"write\"], \"extra\": [\"export\"], \"common\": [\"read\"]}\n```",
+   "starter": "def diff_permissions(granted, required):\n    \"\"\"Return sorted missing, extra, and common permission lists.\"\"\"\n    ...\n",
+   "tests": [
+    "assert diff_permissions([\"read\", \"export\"], [\"read\", \"write\"]) == {\"missing\": [\"write\"], \"extra\": [\"export\"], \"common\": [\"read\"]}",
+    "assert diff_permissions([], []) == {\"missing\": [], \"extra\": [], \"common\": []}",
+    "assert diff_permissions([\"a\", \"b\", \"a\"], [\"b\", \"c\"]) == {\"missing\": [\"c\"], \"extra\": [\"a\"], \"common\": [\"b\"]}"
+   ],
+   "hints": [
+    "Convert both inputs to sets: `g = set(granted)` and `r = set(required)`.",
+    "Use `r - g` for missing, `g - r` for extra, and `g & r` for common, each wrapped in `sorted(...)`."
+   ],
+   "solution": "def diff_permissions(granted, required):\n    g = set(granted)\n    r = set(required)\n    return {\n        \"missing\": sorted(r - g),\n        \"extra\": sorted(g - r),\n        \"common\": sorted(g & r),\n    }\n",
+   "explanation": "Set difference (`-`) and intersection (`&`) express permission diffs declaratively in $O(|G| + |R|)$ time."
+  },
+  "python-solid-dip-notification-port": {
+   "title": "SOLID DIP: Injected Notifier Port",
+   "topic": "oop-and-classes",
+   "difficulty": "beginner",
+   "module": "lld/34-solid-in-depth/05-dependency-inversion-principle/README.md",
+   "description": "Decouple high-level AlertService from concrete email/SMS senders via dependency injection.",
+   "statement": "Implement:\n- `AlertService(notifier, threshold=90)`: stores `notifier` (which has `.send(message)`).\n  - `check_cpu(pct)`: if `pct >= threshold`, calls `notifier.send(f\"HIGH CPU: {pct}%\")` and returns `True`; otherwise does not call `notifier` and returns `False`.\n- `FakeNotifier`: records every sent message in `self.sent` (a list) via `send(message)`.",
+   "starter": "class FakeNotifier:\n    def __init__(self):\n        self.sent = []\n\n    def send(self, message):\n        ...\n\n\nclass AlertService:\n    def __init__(self, notifier, threshold=90):\n        ...\n\n    def check_cpu(self, pct):\n        ...\n",
+   "tests": [
+    "fake = FakeNotifier()\nsvc = AlertService(fake, threshold=85)",
+    "assert svc.check_cpu(80) is False and fake.sent == []",
+    "assert svc.check_cpu(85) is True and fake.sent == [\"HIGH CPU: 85%\"]",
+    "assert svc.check_cpu(95) is True and fake.sent == [\"HIGH CPU: 85%\", \"HIGH CPU: 95%\"]"
+   ],
+   "hints": [
+    "Store `self._notifier = notifier` and `self._threshold = threshold` in `AlertService.__init__`.",
+    "Check `if pct >= self._threshold:` before calling `self._notifier.send(...)`."
+   ],
+   "solution": "class FakeNotifier:\n    def __init__(self):\n        self.sent = []\n\n    def send(self, message):\n        self.sent.append(message)\n\n\nclass AlertService:\n    def __init__(self, notifier, threshold=90):\n        self._notifier = notifier\n        self._threshold = threshold\n\n    def check_cpu(self, pct):\n        if pct >= self._threshold:\n            self._notifier.send(f\"HIGH CPU: {pct}%\")\n            return True\n        return False\n",
+   "explanation": "`AlertService` depends only on the `.send(message)` abstraction, making it trivial to test with `FakeNotifier` without touching SMTP or Slack."
+  },
+  "python-solid-isp-role-protocols": {
+   "title": "SOLID ISP: Segregated Printer & Scanner Roles",
+   "topic": "oop-and-classes",
+   "difficulty": "beginner",
+   "module": "lld/34-solid-in-depth/04-interface-segregation-principle/README.md",
+   "description": "Split a fat Machine interface into focused Printer and Scanner role contracts.",
+   "statement": "Implement:\n- `BasicPrinter`: only has `print_doc(doc)` returning `f\"Printing: {doc}\"` (must NOT define `scan_doc`).\n- `AllInOne`: has both `print_doc(doc)` (`f\"Printing: {doc}\"`) and `scan_doc(doc)` (`f\"Scanning: {doc}\"`).\n- `print_all(printers, doc)`: calls `p.print_doc(doc)` on each printer and returns the list of results.\n- `scan_all(scanners, doc)`: calls `s.scan_doc(doc)` on each scanner and returns the list of results.",
+   "starter": "class BasicPrinter:\n    def print_doc(self, doc):\n        ...\n\n\nclass AllInOne:\n    def print_doc(self, doc):\n        ...\n\n    def scan_doc(self, doc):\n        ...\n\n\ndef print_all(printers, doc):\n    ...\n\n\ndef scan_all(scanners, doc):\n    ...\n",
+   "tests": [
+    "bp = BasicPrinter()\naio = AllInOne()",
+    "assert not hasattr(bp, \"scan_doc\")",
+    "assert print_all([bp, aio], \"report\") == [\"Printing: report\", \"Printing: report\"]",
+    "assert scan_all([aio], \"id\") == [\"Scanning: id\"]"
+   ],
+   "hints": [
+    "In Python, duck typing / `Protocol` lets `BasicPrinter` implement only `print_doc` without inheriting a fat base class.",
+    "Use list comprehensions in `print_all` and `scan_all`."
+   ],
+   "solution": "class BasicPrinter:\n    def print_doc(self, doc):\n        return f\"Printing: {doc}\"\n\n\nclass AllInOne:\n    def print_doc(self, doc):\n        return f\"Printing: {doc}\"\n\n    def scan_doc(self, doc):\n        return f\"Scanning: {doc}\"\n\n\ndef print_all(printers, doc):\n    return [p.print_doc(doc) for p in printers]\n\n\ndef scan_all(scanners, doc):\n    return [s.scan_doc(doc) for s in scanners]\n",
+   "explanation": "`BasicPrinter` is never forced to stub out `scan_doc` with `NotImplementedError`, and callers depend only on the role method they actually use."
+  },
+  "python-solid-lsp-shapes": {
+   "title": "SOLID LSP: Immutable Rectangle & Square",
+   "topic": "oop-and-classes",
+   "difficulty": "beginner",
+   "module": "lld/34-solid-in-depth/03-liskov-substitution-principle/README.md",
+   "description": "Fix the classic Square-extends-Rectangle LSP violation using a shared Shape contract.",
+   "statement": "Implement `Shape` (with `area()`), `Rectangle(width, height)`, `Square(side)`, and `total_area(shapes)`:\n- Both `Rectangle` and `Square` must be **immutable** (or independent `Shape` implementations so `Square` never breaks `Rectangle` invariants).\n- Raise `ValueError` if any dimension is `<= 0`.\n- `total_area(shapes)` returns the sum of `s.area()` for all shapes in `shapes`.",
+   "starter": "class Shape:\n    def area(self):\n        raise NotImplementedError\n\n\nclass Rectangle(Shape):\n    def __init__(self, width, height):\n        ...\n\n    def area(self):\n        ...\n\n\nclass Square(Shape):\n    def __init__(self, side):\n        ...\n\n    def area(self):\n        ...\n\n\ndef total_area(shapes):\n    ...\n",
+   "tests": [
+    "assert Rectangle(4, 5).area() == 20",
+    "assert Square(4).area() == 16",
+    "assert total_area([Rectangle(3, 4), Square(5)]) == 37",
+    "assert total_area([]) == 0",
+    "try:\n    Square(0)\n    assert False, 'Expected ValueError'\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Validate `width <= 0 or height <= 0` in `Rectangle.__init__` and `side <= 0` in `Square.__init__`.",
+    "`Square` inherits `Shape`, NOT `Rectangle`, so neither class can violate the other's expectations."
+   ],
+   "solution": "class Shape:\n    def area(self):\n        raise NotImplementedError\n\n\nclass Rectangle(Shape):\n    def __init__(self, width, height):\n        if width <= 0 or height <= 0:\n            raise ValueError(\"Dimensions must be positive\")\n        self._width = width\n        self._height = height\n\n    def area(self):\n        return self._width * self._height\n\n\nclass Square(Shape):\n    def __init__(self, side):\n        if side <= 0:\n            raise ValueError(\"Side must be positive\")\n        self._side = side\n\n    def area(self):\n        return self._side * self._side\n\n\ndef total_area(shapes):\n    return sum(s.area() for s in shapes)\n",
+   "explanation": "By making `Rectangle` and `Square` siblings under `Shape` rather than `Square(Rectangle)`, both honor the `Shape.area()` postcondition without any setter surprises."
+  },
+  "python-solid-srp-invoice-split": {
+   "title": "SOLID SRP: Split Invoice Calculation, Storage & Formatting",
+   "topic": "oop-and-classes",
+   "difficulty": "beginner",
+   "module": "lld/34-solid-in-depth/01-single-responsibility-principle/README.md",
+   "description": "Refactor a God Invoice class into three single-responsibility collaborators.",
+   "statement": "Split invoice responsibilities across three focused classes:\n1. `Invoice(invoice_id, lines)` where `lines` is a list of `(item, qty, unit_cents)` tuples:\n   - `total_cents()` returns `sum(qty * unit_cents for _, qty, unit_cents in lines)`.\n2. `InMemoryInvoiceRepo()`:\n   - `save(invoice)` stores by `invoice.invoice_id`.\n   - `get(invoice_id)` returns the stored `Invoice` or `None`.\n3. `InvoiceFormatter()`:\n   - `render(invoice)` returns `\"Invoice #<id>: <total_cents> cents\"`.",
+   "starter": "class Invoice:\n    def __init__(self, invoice_id, lines):\n        ...\n\n    def total_cents(self):\n        ...\n\n\nclass InMemoryInvoiceRepo:\n    def __init__(self):\n        ...\n\n    def save(self, invoice):\n        ...\n\n    def get(self, invoice_id):\n        ...\n\n\nclass InvoiceFormatter:\n    def render(self, invoice):\n        ...\n",
+   "tests": [
+    "inv = Invoice(\"INV-1\", [(\"Book\", 2, 1500), (\"Pen\", 3, 200)])",
+    "assert inv.total_cents() == 3600",
+    "repo = InMemoryInvoiceRepo()\nrepo.save(inv)",
+    "assert repo.get(\"INV-1\") is inv and repo.get(\"MISSING\") is None",
+    "assert InvoiceFormatter().render(inv) == \"Invoice #INV-1: 3600 cents\""
+   ],
+   "hints": [
+    "Keep `Invoice` purely about line-item domain math.",
+    "`InMemoryInvoiceRepo` holds `self._store = {}` keyed by `invoice.invoice_id`."
+   ],
+   "solution": "class Invoice:\n    def __init__(self, invoice_id, lines):\n        self.invoice_id = invoice_id\n        self.lines = list(lines)\n\n    def total_cents(self):\n        return sum(qty * unit_cents for _, qty, unit_cents in self.lines)\n\n\nclass InMemoryInvoiceRepo:\n    def __init__(self):\n        self._store = {}\n\n    def save(self, invoice):\n        self._store[invoice.invoice_id] = invoice\n\n    def get(self, invoice_id):\n        return self._store.get(invoice_id)\n\n\nclass InvoiceFormatter:\n    def render(self, invoice):\n        return f\"Invoice #{invoice.invoice_id}: {invoice.total_cents()} cents\"\n",
+   "explanation": "Each class now serves a single actor: Finance (`Invoice`), Persistence (`InMemoryInvoiceRepo`), and Presentation (`InvoiceFormatter`)."
+  },
+  "python-solid-strategy-registry": {
+   "title": "SOLID OCP: Extensible Discount Registry",
+   "topic": "oop-and-classes",
+   "difficulty": "intermediate",
+   "module": "lld/34-solid-in-depth/02-open-closed-principle/README.md",
+   "description": "Replace a brittle if/elif discount chain with an Open-Closed Strategy Registry in Python.",
+   "statement": "Implement `DiscountRegistry` that is **open for extension, closed for modification**:\n- `register(code, rule)` stores a callable or object with `.apply(subtotal_cents) -> int`.\n- `price_after(code, subtotal_cents)` looks up `code` (raising `KeyError` if unknown) and returns the discounted integer cents, clamped to at least `0` (`max(0, ...)`).\n\nAlso implement two rule classes:\n- `PercentOff(pct)` -> `apply(subtotal_cents)` subtracts `subtotal_cents * pct // 100`.\n- `FlatOff(cents)` -> `apply(subtotal_cents)` subtracts `cents`.",
+   "starter": "class PercentOff:\n    def __init__(self, pct):\n        ...\n\n    def apply(self, subtotal_cents):\n        ...\n\n\nclass FlatOff:\n    def __init__(self, cents):\n        ...\n\n    def apply(self, subtotal_cents):\n        ...\n\n\nclass DiscountRegistry:\n    def __init__(self):\n        ...\n\n    def register(self, code, rule):\n        ...\n\n    def price_after(self, code, subtotal_cents):\n        ...\n",
+   "tests": [
+    "reg = DiscountRegistry()\nreg.register(\"SAVE10\", PercentOff(10))\nreg.register(\"MINUS500\", FlatOff(500))",
+    "assert reg.price_after(\"SAVE10\", 2000) == 1800",
+    "assert reg.price_after(\"MINUS500\", 1200) == 700",
+    "assert reg.price_after(\"MINUS500\", 300) == 0",
+    "try:\n    reg.price_after(\"NOPE\", 1000)\n    assert False, 'Expected KeyError'\nexcept KeyError:\n    pass"
+   ],
+   "hints": [
+    "Store rules in `self._rules = {}` inside `DiscountRegistry.__init__`.",
+    "In `price_after`, fetch `rule = self._rules[code]` (which raises `KeyError` automatically if missing) and return `max(0, rule.apply(subtotal_cents))`."
+   ],
+   "solution": "class PercentOff:\n    def __init__(self, pct):\n        self._pct = pct\n\n    def apply(self, subtotal_cents):\n        return subtotal_cents - (subtotal_cents * self._pct // 100)\n\n\nclass FlatOff:\n    def __init__(self, cents):\n        self._cents = cents\n\n    def apply(self, subtotal_cents):\n        return subtotal_cents - self._cents\n\n\nclass DiscountRegistry:\n    def __init__(self):\n        self._rules = {}\n\n    def register(self, code, rule):\n        self._rules[code] = rule\n\n    def price_after(self, code, subtotal_cents):\n        rule = self._rules[code]\n        return max(0, rule.apply(subtotal_cents))\n",
+   "explanation": "New promo rules (like `BogoRule` or `VipTierRule`) can be registered at runtime without ever editing `DiscountRegistry.price_after`."
+  },
+  "python-thread-safe-counter-and-lock": {
+   "title": "Thread-Safe Ledger with Locks & Lock Ordering",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/10-concurrency-safe-design/README.md",
+   "description": "Protect shared account balances with threading.RLock and deadlock-free ordered locking.",
+   "statement": "Implement `ThreadSafeAccount(owner, balance=0)` with a `threading.RLock` (`self._lock`) and:\n- `deposit(amount)` -> adds `amount` (`> 0`, else `ValueError`) and returns new balance.\n- `withdraw(amount)` -> subtracts `amount` (`> 0` and `<= balance`, else `ValueError`) and returns new balance.\n- `transfer_to(other, amount)` -> atomically moves `amount` from `self` to `other` while acquiring both locks in a deterministic order (`id(self)` vs `id(other)`) so two concurrent opposite transfers never deadlock!\n\nAlso expose `balance` as a `@property` that reads under `self._lock`.",
+   "starter": "import threading\n\n\nclass ThreadSafeAccount:\n    def __init__(self, owner, balance=0):\n        self.owner = owner\n        self._balance = balance\n        self._lock = threading.RLock()\n\n    @property\n    def balance(self):\n        ...\n\n    def deposit(self, amount):\n        ...\n\n    def withdraw(self, amount):\n        ...\n\n    def transfer_to(self, other, amount):\n        ...\n",
+   "tests": [
+    "a = ThreadSafeAccount(\"A\", 100)\nb = ThreadSafeAccount(\"B\", 50)",
+    "assert a.deposit(25) == 125",
+    "assert a.withdraw(25) == 100",
+    "a.transfer_to(b, 40)",
+    "assert (a.balance, b.balance) == (60, 90)",
+    "try:\n    a.transfer_to(b, 500)\n    assert False, 'Expected ValueError'\nexcept ValueError:\n    pass",
+    "assert (a.balance, b.balance) == (60, 90)",
+    "a.transfer_to(a, 10)",
+    "assert a.balance == 60"
+   ],
+   "hints": [
+    "In `transfer_to`, if `self is other`, just validate `amount > 0` and return (or acquire `self._lock` once).",
+    "Sort `(self, other)` by `id(acct)` so `first, second = (self, other) if id(self) < id(other) else (other, self)`.",
+    "Use nested `with first._lock:` and `with second._lock:` then call `self.withdraw(amount)` and `other.deposit(amount)`."
+   ],
+   "solution": "import threading\n\n\nclass ThreadSafeAccount:\n    def __init__(self, owner, balance=0):\n        self.owner = owner\n        self._balance = balance\n        self._lock = threading.RLock()\n\n    @property\n    def balance(self):\n        with self._lock:\n            return self._balance\n\n    def deposit(self, amount):\n        if amount <= 0:\n            raise ValueError(\"Amount must be positive\")\n        with self._lock:\n            self._balance += amount\n            return self._balance\n\n    def withdraw(self, amount):\n        if amount <= 0:\n            raise ValueError(\"Amount must be positive\")\n        with self._lock:\n            if amount > self._balance:\n                raise ValueError(\"Insufficient funds\")\n            self._balance -= amount\n            return self._balance\n\n    def transfer_to(self, other, amount):\n        if self is other:\n            if amount <= 0:\n                raise ValueError(\"Amount must be positive\")\n            return\n        first, second = (self, other) if id(self) < id(other) else (other, self)\n        with first._lock:\n            with second._lock:\n                self.withdraw(amount)\n                other.deposit(amount)\n",
+   "explanation": "Acquiring multiple locks in global `id()` order eliminates circular wait (one of the four Coffman deadlock conditions). Using `RLock` allows `transfer_to` to hold `self._lock` while calling `self.withdraw()`."
+  },
+  "python-tuples-and-unpacking": {
+   "title": "Tuple Unpacking & Starred Expressions",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/28-python-basics-step-by-step/05-tuples-and-unpacking/README.md",
+   "description": "Use Python tuple unpacking and *rest patterns to parse structured log records.",
+   "statement": "Implement `parse_record(record)` where `record` is a tuple `(timestamp, user_id, *events)`.\n\n**Rules**\n- If `len(record) < 2`, raise `ValueError(\"Record must have at least timestamp and user_id\")`.\n- Return a dictionary: `{\"timestamp\": timestamp, \"user_id\": user_id, \"first_event\": first_or_none, \"extra_count\": len_of_rest}`.\n- If there are no events, `first_event` is `None` and `extra_count` is `0`.\n\n**Example**\n```\nparse_record((\"2026-01-01\", \"u1\", \"login\", \"click\", \"logout\"))\n# -> {\"timestamp\": \"2026-01-01\", \"user_id\": \"u1\", \"first_event\": \"login\", \"extra_count\": 2}\n```",
+   "starter": "def parse_record(record):\n    \"\"\"Unpack (timestamp, user_id, *events) into a summary dict.\"\"\"\n    ...\n",
+   "tests": [
+    "assert parse_record((\"2026-01-01\", \"u1\", \"login\", \"click\", \"logout\")) == {\"timestamp\": \"2026-01-01\", \"user_id\": \"u1\", \"first_event\": \"login\", \"extra_count\": 2}",
+    "assert parse_record((\"2026-01-01\", \"u2\")) == {\"timestamp\": \"2026-01-01\", \"user_id\": \"u2\", \"first_event\": None, \"extra_count\": 0}",
+    "assert parse_record((\"t\", \"u3\", \"only\")) == {\"timestamp\": \"t\", \"user_id\": \"u3\", \"first_event\": \"only\", \"extra_count\": 0}",
+    "try:\n    parse_record((\"only_one\",))\n    assert False, 'Expected ValueError'\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Check `if len(record) < 2: raise ValueError(...)` first.",
+    "Unpack `timestamp, user_id, *events = record` and then handle empty vs non-empty `events`."
+   ],
+   "solution": "def parse_record(record):\n    if len(record) < 2:\n        raise ValueError(\"Record must have at least timestamp and user_id\")\n    timestamp, user_id, *events = record\n    first_event = events[0] if events else None\n    extra_count = max(0, len(events) - 1)\n    return {\n        \"timestamp\": timestamp,\n        \"user_id\": user_id,\n        \"first_event\": first_event,\n        \"extra_count\": extra_count,\n    }\n",
+   "explanation": "Starred unpacking (`a, b, *rest = record`) cleanly captures variable-length trailing items into a list without manual index slicing."
+  },
   "queue-using-two-stacks": {
    "title": "Queue Using Two Stacks",
    "topic": "stacks-heaps-and-intervals",
