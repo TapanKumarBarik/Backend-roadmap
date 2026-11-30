@@ -12,8 +12,17 @@
 /* the list of guides */
 .tp-grid { list-style: none; margin: var(--space-4, 16px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 12px; }
 .tp-grid--small { margin-top: 8px; }
-.tp-card { display: flex; flex-direction: column; gap: 6px; height: 100%; padding: 16px 18px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-raised); box-shadow: var(--shadow-sm); color: var(--fg); text-decoration: none; transition: border-color .15s ease, box-shadow .15s ease; }
-.tp-card:hover { border-color: var(--fg-subtle); box-shadow: var(--shadow-md); }
+.tp-card { display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 16px 18px; border: 1px solid var(--border); border-top: 3px solid var(--tp-cat, var(--accent)); border-radius: var(--r-lg); background: var(--bg-raised); box-shadow: var(--shadow-sm); color: var(--fg); text-decoration: none; transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease; }
+.tp-card[data-tone="0"] { --tp-cat: #3b82f6; }
+.tp-card[data-tone="1"] { --tp-cat: #8b5cf6; }
+.tp-card[data-tone="2"] { --tp-cat: #10b981; }
+.tp-card[data-tone="3"] { --tp-cat: #f59e0b; }
+.tp-card[data-tone="4"] { --tp-cat: #ec4899; }
+.tp-card:hover { transform: translateY(-2px); border-color: var(--tp-cat, var(--fg-subtle)); box-shadow: var(--shadow-md); }
+.tp-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tp-card__icon { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: var(--r-md); background: color-mix(in srgb, var(--tp-cat, var(--accent)) 14%, transparent); border: 1px solid color-mix(in srgb, var(--tp-cat, var(--accent)) 28%, transparent); color: var(--tp-cat, var(--accent)); flex-shrink: 0; }
+.tp-card__icon svg { width: 18px; height: 18px; }
+.tp-card__pill { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--tp-cat, var(--fg-muted)); padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--tp-cat, var(--accent)) 10%, transparent); }
 .tp-card:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 .tp-card__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; color: var(--fg-subtle); }
 .tp-card__title { font-size: 18px; font-weight: 700; letter-spacing: -.01em; line-height: 1.25; }

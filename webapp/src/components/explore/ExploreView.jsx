@@ -201,9 +201,13 @@ export default function ExploreView({
             <h2 id="explore-learn-title">{TOPIC_COPY.hubHeading}</h2>
             <p className="explore-topics-lead">{TOPIC_COPY.hubLead}</p>
             <ul className="tp-grid">
-              {TOPICS.map((t) => (
+              {TOPICS.map((t, idx) => (
                 <li key={t.id}>
-                  <a className="tp-card" href={pageUrl(TOPIC_ROUTE, t.id)} onClick={(e) => { e.preventDefault(); onOpenTopic(t.id); }}>
+                  <a className="tp-card" data-tone={idx % 5} href={pageUrl(TOPIC_ROUTE, t.id)} onClick={(e) => { e.preventDefault(); onOpenTopic(t.id); }}>
+                    <div className="tp-card__head">
+                      <span className="tp-card__icon" aria-hidden="true"><AreaIcon id={t.id} /></span>
+                      <span className="tp-card__pill">Topic guide</span>
+                    </div>
                     <span className="tp-card__title">{t.title}</span>
                     <span className="tp-card__text">{t.summary}</span>
                   </a>
