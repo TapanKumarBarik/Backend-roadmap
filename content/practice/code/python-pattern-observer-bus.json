@@ -1,0 +1,25 @@
+{
+  "title": "Design Pattern: Observer Event Bus",
+  "topic": "oop-and-classes",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/16-observer/README.md",
+  "description": "Implement a decoupled pub/sub EventBus with subscribe, unsubscribe, and publish.",
+  "statement": "Implement `EventBus`:\n- `subscribe(event_name, callback)` registers `callback` for `event_name` (ignore duplicate registration of the same callback for the same event).\n- `unsubscribe(event_name, callback)` removes `callback` if present (no error if absent).\n- `publish(event_name, payload)` invokes all currently subscribed callbacks for `event_name` in registration order with `payload`, and returns the number of callbacks invoked.",
+  "starter": "class EventBus:\n    def __init__(self):\n        ...\n\n    def subscribe(self, event_name, callback):\n        ...\n\n    def unsubscribe(self, event_name, callback):\n        ...\n\n    def publish(self, event_name, payload):\n        ...\n",
+  "tests": [
+    "bus = EventBus()\nseen = []\nfn1 = lambda p: seen.append((\"1\", p))\nfn2 = lambda p: seen.append((\"2\", p))",
+    "bus.subscribe(\"paid\", fn1)\nbus.subscribe(\"paid\", fn1)\nbus.subscribe(\"paid\", fn2)",
+    "assert bus.publish(\"paid\", 100) == 2",
+    "assert seen == [(\"1\", 100), (\"2\", 100)]",
+    "bus.unsubscribe(\"paid\", fn1)\nbus.unsubscribe(\"paid\", fn1)",
+    "assert bus.publish(\"paid\", 200) == 1",
+    "assert seen[-1] == (\"2\", 200)",
+    "assert bus.publish(\"unknown\", 1) == 0"
+  ],
+  "hints": [
+    "Keep a dict `self._subs` mapping `event_name` -> list of callbacks.",
+    "Iterate over a shallow copy `list(self._subs.get(event_name, []))` during `publish` so a callback unsubscribing itself during publish stays safe."
+  ],
+  "solution": "class EventBus:\n    def __init__(self):\n        self._subs = {}\n\n    def subscribe(self, event_name, callback):\n        cbs = self._subs.setdefault(event_name, [])\n        if callback not in cbs:\n            cbs.append(callback)\n\n    def unsubscribe(self, event_name, callback):\n        cbs = self._subs.get(event_name)\n        if cbs and callback in cbs:\n            cbs.remove(callback)\n\n    def publish(self, event_name, payload):\n        cbs = list(self._subs.get(event_name, []))\n        for cb in cbs:\n            cb(payload)\n        return len(cbs)\n",
+  "explanation": "Iterating over a copy (`list(...)`) prevents bugs if a subscriber unsubscribes itself during notification."
+}

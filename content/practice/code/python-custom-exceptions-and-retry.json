@@ -1,0 +1,25 @@
+{
+  "title": "Custom Exception Hierarchy & Classifier",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/28-python-basics-step-by-step/09-errors-and-exceptions-basics/README.md",
+  "description": "Design a clean Python exception hierarchy distinguishing retryable vs permanent failures.",
+  "statement": "Define a custom exception hierarchy:\n- `ServiceError(Exception)` (base)\n- `TransientError(ServiceError)` (retryable, e.g. timeout/503)\n- `PermanentError(ServiceError)` (non-retryable, e.g. invalid input/400)\n\nThen implement `classify_call(fn)` that calls `fn()` and returns:\n- `(\"ok\", result)` if `fn()` succeeds\n- `(\"retry\", str(err))` if `fn()` raises `TransientError`\n- `(\"fail\", str(err))` if `fn()` raises `PermanentError`\n- Any other `ServiceError` (not `TransientError` or `PermanentError`) should return `(\"unknown\", str(err))`. Other non-`ServiceError` exceptions must propagate.",
+  "starter": "class ServiceError(Exception):\n    pass\n\n\nclass TransientError(ServiceError):\n    pass\n\n\nclass PermanentError(ServiceError):\n    pass\n\n\ndef classify_call(fn):\n    \"\"\"Call fn() and classify ServiceError subclasses.\"\"\"\n    ...\n",
+  "tests": [
+    "assert classify_call(lambda: 42) == (\"ok\", 42)",
+    "def t(): raise TransientError(\"timeout\")",
+    "def p(): raise PermanentError(\"bad id\")",
+    "def u(): raise ServiceError(\"other\")",
+    "assert classify_call(t) == (\"retry\", \"timeout\")",
+    "assert classify_call(p) == (\"fail\", \"bad id\")",
+    "assert classify_call(u) == (\"unknown\", \"other\")",
+    "try:\n    classify_call(lambda: 1 / 0)\n    assert False, 'ZeroDivisionError should propagate'\nexcept ZeroDivisionError:\n    pass"
+  ],
+  "hints": [
+    "Catch subclasses (`TransientError`, `PermanentError`) *before* the base `ServiceError`.",
+    "Do not catch bare `Exception`, so `ZeroDivisionError` propagates untouched."
+  ],
+  "solution": "class ServiceError(Exception):\n    pass\n\n\nclass TransientError(ServiceError):\n    pass\n\n\nclass PermanentError(ServiceError):\n    pass\n\n\ndef classify_call(fn):\n    try:\n        return (\"ok\", fn())\n    except TransientError as err:\n        return (\"retry\", str(err))\n    except PermanentError as err:\n        return (\"fail\", str(err))\n    except ServiceError as err:\n        return (\"unknown\", str(err))\n",
+  "explanation": "Ordering `except` clauses from most specific subclass to base class prevents the base `ServiceError` handler from swallowing `TransientError` and `PermanentError`."
+}

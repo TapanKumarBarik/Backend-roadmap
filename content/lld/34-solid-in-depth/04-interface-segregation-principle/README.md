@@ -70,6 +70,9 @@ flowchart LR
 
 ---
 
+> [!TIP]
+> **Hands-on Checkpoint (ISP Role Protocols):** Split a fat `Machine` interface into focused `Printer` and `Scanner` roles: [SOLID ISP: Segregated Printer & Scanner Roles](/practice/code/python-solid-isp-role-protocols/).
+
 ## 2. The smell: the printer that cannot scan
 
 ```python

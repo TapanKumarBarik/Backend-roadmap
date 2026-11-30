@@ -75,6 +75,9 @@ flowchart LR
 
 ---
 
+> [!TIP]
+> **Hands-on Checkpoint (Tuples & Unpacking):** Practise starred tuple unpacking (`timestamp, user_id, *events`) right now: [Tuple Unpacking & Starred Expressions](/practice/code/python-tuples-and-unpacking/).
+
 ## 3. Creating a tuple (every way)
 
 ```python

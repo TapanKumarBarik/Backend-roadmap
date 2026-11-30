@@ -37,6 +37,9 @@ Compare it to a kitchen. Your program is the cook. Files are the pantry. Modules
 
 ---
 
+> [!TIP]
+> **Hands-on Checkpoint (Context Managers):** Implement `__enter__` and `__exit__` so resource leases always release even on error: [Context Manager for Bounded Resource Lease](/practice/code/python-context-manager-pool/).
+
 ## 3. Explanation
 
 ### 3.1 Writing and reading a text file

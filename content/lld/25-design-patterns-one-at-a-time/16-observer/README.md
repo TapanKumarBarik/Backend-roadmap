@@ -71,6 +71,9 @@ flowchart LR
 
 ---
 
+> [!TIP]
+> **Hands-on Checkpoint (Observer EventBus):** Build a decoupled pub/sub `EventBus` with safe unsubscribe during publish: [Design Pattern: Observer Event Bus](/practice/code/python-pattern-observer-bus/).
+
 ## 2. Visual Mental Model / Taxonomic Comparison
 
 In the Observer pattern, the **Subject** maintains a list of observer callbacks or interface references. Observers register at runtime via `Subscribe()` and can deregister at any time.

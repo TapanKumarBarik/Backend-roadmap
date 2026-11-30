@@ -1,0 +1,21 @@
+{
+  "title": "SOLID ISP: Segregated Printer & Scanner Roles",
+  "topic": "oop-and-classes",
+  "difficulty": "beginner",
+  "module": "lld/34-solid-in-depth/04-interface-segregation-principle/README.md",
+  "description": "Split a fat Machine interface into focused Printer and Scanner role contracts.",
+  "statement": "Implement:\n- `BasicPrinter`: only has `print_doc(doc)` returning `f\"Printing: {doc}\"` (must NOT define `scan_doc`).\n- `AllInOne`: has both `print_doc(doc)` (`f\"Printing: {doc}\"`) and `scan_doc(doc)` (`f\"Scanning: {doc}\"`).\n- `print_all(printers, doc)`: calls `p.print_doc(doc)` on each printer and returns the list of results.\n- `scan_all(scanners, doc)`: calls `s.scan_doc(doc)` on each scanner and returns the list of results.",
+  "starter": "class BasicPrinter:\n    def print_doc(self, doc):\n        ...\n\n\nclass AllInOne:\n    def print_doc(self, doc):\n        ...\n\n    def scan_doc(self, doc):\n        ...\n\n\ndef print_all(printers, doc):\n    ...\n\n\ndef scan_all(scanners, doc):\n    ...\n",
+  "tests": [
+    "bp = BasicPrinter()\naio = AllInOne()",
+    "assert not hasattr(bp, \"scan_doc\")",
+    "assert print_all([bp, aio], \"report\") == [\"Printing: report\", \"Printing: report\"]",
+    "assert scan_all([aio], \"id\") == [\"Scanning: id\"]"
+  ],
+  "hints": [
+    "In Python, duck typing / `Protocol` lets `BasicPrinter` implement only `print_doc` without inheriting a fat base class.",
+    "Use list comprehensions in `print_all` and `scan_all`."
+  ],
+  "solution": "class BasicPrinter:\n    def print_doc(self, doc):\n        return f\"Printing: {doc}\"\n\n\nclass AllInOne:\n    def print_doc(self, doc):\n        return f\"Printing: {doc}\"\n\n    def scan_doc(self, doc):\n        return f\"Scanning: {doc}\"\n\n\ndef print_all(printers, doc):\n    return [p.print_doc(doc) for p in printers]\n\n\ndef scan_all(scanners, doc):\n    return [s.scan_doc(doc) for s in scanners]\n",
+  "explanation": "`BasicPrinter` is never forced to stub out `scan_doc` with `NotImplementedError`, and callers depend only on the role method they actually use."
+}

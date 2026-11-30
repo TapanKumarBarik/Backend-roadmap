@@ -1,0 +1,20 @@
+{
+  "title": "Context Manager for Bounded Resource Lease",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/28-python-basics-step-by-step/10-files-modules-and-the-standard-library/README.md",
+  "description": "Implement __enter__ and __exit__ so acquired leases are always released, even on errors.",
+  "statement": "Implement `LeasePool(capacity)` and its context manager `acquire()`:\n- `pool.in_use` starts at `0`.\n- Entering `with pool.acquire():` increments `in_use` by `1` (raising `RuntimeError(\"Pool exhausted\")` if `in_use >= capacity`).\n- Exiting the `with` block **always** decrements `in_use` by `1` — even if an exception is raised inside the block (and must NOT suppress the exception).\n\n**Example**\n```\npool = LeasePool(1)\nwith pool.acquire():\n    assert pool.in_use == 1\nassert pool.in_use == 0\n```",
+  "starter": "class LeasePool:\n    def __init__(self, capacity):\n        self.capacity = capacity\n        self.in_use = 0\n\n    def acquire(self):\n        ...\n",
+  "tests": [
+    "pool = LeasePool(2)\nwith pool.acquire():\n    assert pool.in_use == 1\n    with pool.acquire():\n        assert pool.in_use == 2\nassert pool.in_use == 0",
+    "try:\n    with pool.acquire():\n        assert pool.in_use == 1\n        raise ValueError(\"boom\")\nexcept ValueError:\n    pass\nassert pool.in_use == 0",
+    "pool1 = LeasePool(1)\nwith pool1.acquire():\n    try:\n        with pool1.acquire():\n            assert False\n    except RuntimeError:\n        pass\nassert pool1.in_use == 0"
+  ],
+  "hints": [
+    "Return a small `_Lease(self)` object with `__enter__` and `__exit__(self, exc_type, exc_val, exc_tb)` (or use `@contextmanager`).",
+    "Return `False` (or `None`) from `__exit__` so exceptions inside the `with` block are never swallowed."
+  ],
+  "solution": "class _Lease:\n    def __init__(self, pool):\n        self._pool = pool\n\n    def __enter__(self):\n        if self._pool.in_use >= self._pool.capacity:\n            raise RuntimeError(\"Pool exhausted\")\n        self._pool.in_use += 1\n        return self\n\n    def __exit__(self, exc_type, exc_val, exc_tb):\n        self._pool.in_use -= 1\n        return False\n\n\nclass LeasePool:\n    def __init__(self, capacity):\n        self.capacity = capacity\n        self.in_use = 0\n\n    def acquire(self):\n        return _Lease(self)\n",
+  "explanation": "`__exit__` is guaranteed to run whenever `__enter__` succeeds, preventing resource leaks even when the caller raises an exception."
+}

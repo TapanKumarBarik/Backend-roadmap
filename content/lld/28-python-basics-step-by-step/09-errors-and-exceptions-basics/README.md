@@ -35,6 +35,9 @@ Think of a fire alarm in a building. Whoever finds the fire pulls the alarm (`ra
 
 ---
 
+> [!TIP]
+> **Hands-on Checkpoint (Custom Exceptions):** Build and test a `ServiceError -> TransientError / PermanentError` hierarchy right now: [Custom Exception Hierarchy & Classifier](/practice/code/python-custom-exceptions-and-retry/).
+
 ## 3. Explanation
 
 ### 3.1 Syntax error or runtime error?

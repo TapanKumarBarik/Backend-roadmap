@@ -1,0 +1,24 @@
+{
+  "title": "Design Pattern: State Machine Vending Flow",
+  "topic": "oop-and-classes",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/19-state/README.md",
+  "description": "Model a VendingMachine using explicit State objects instead of flag spaghetti.",
+  "statement": "Implement a `VendingMachine` with two states (`Idle` and `HasCoin`) and methods:\n- `state_name` property returning `\"IDLE\"` or `\"HAS_COIN\"`.\n- `insert_coin()`: in `IDLE` -> transitions to `HAS_COIN` and returns `\"coin accepted\"`; in `HAS_COIN` -> raises `RuntimeError(\"Coin already inserted\")`.\n- `dispense()`: in `HAS_COIN` -> transitions to `IDLE` and returns `\"item dispensed\"`; in `IDLE` -> raises `RuntimeError(\"Insert coin first\")`.\n- `refund()`: in `HAS_COIN` -> transitions to `IDLE` and returns `\"coin returned\"`; in `IDLE` -> raises `RuntimeError(\"No coin to refund\")`.",
+  "starter": "class VendingMachine:\n    def __init__(self):\n        ...\n\n    @property\n    def state_name(self):\n        ...\n\n    def insert_coin(self):\n        ...\n\n    def dispense(self):\n        ...\n\n    def refund(self):\n        ...\n",
+  "tests": [
+    "vm = VendingMachine()\nassert vm.state_name == \"IDLE\"",
+    "assert vm.insert_coin() == \"coin accepted\" and vm.state_name == \"HAS_COIN\"",
+    "assert vm.dispense() == \"item dispensed\" and vm.state_name == \"IDLE\"",
+    "assert vm.insert_coin() == \"coin accepted\"",
+    "assert vm.refund() == \"coin returned\" and vm.state_name == \"IDLE\"",
+    "try:\n    vm.dispense()\n    assert False\nexcept RuntimeError:\n    pass",
+    "try:\n    vm.refund()\n    assert False\nexcept RuntimeError:\n    pass"
+  ],
+  "hints": [
+    "Create `_IdleState` and `_HasCoinState` classes, each implementing `insert_coin(vm)`, `dispense(vm)`, and `refund(vm)`.",
+    "`VendingMachine` delegates every call to `self._state`."
+  ],
+  "solution": "class _IdleState:\n    name = \"IDLE\"\n\n    def insert_coin(self, vm):\n        vm._state = _HasCoinState()\n        return \"coin accepted\"\n\n    def dispense(self, vm):\n        raise RuntimeError(\"Insert coin first\")\n\n    def refund(self, vm):\n        raise RuntimeError(\"No coin to refund\")\n\n\nclass _HasCoinState:\n    name = \"HAS_COIN\"\n\n    def insert_coin(self, vm):\n        raise RuntimeError(\"Coin already inserted\")\n\n    def dispense(self, vm):\n        vm._state = _IdleState()\n        return \"item dispensed\"\n\n    def refund(self, vm):\n        vm._state = _IdleState()\n        return \"coin returned\"\n\n\nclass VendingMachine:\n    def __init__(self):\n        self._state = _IdleState()\n\n    @property\n    def state_name(self):\n        return self._state.name\n\n    def insert_coin(self):\n        return self._state.insert_coin(self)\n\n    def dispense(self):\n        return self._state.dispense(self)\n\n    def refund(self):\n        return self._state.refund(self)\n",
+  "explanation": "Each state encapsulates its own valid transitions and error cases, eliminating scattered `if self.has_coin:` checks."
+}

@@ -1,0 +1,21 @@
+{
+  "title": "Design Pattern: Middleware Chain of Responsibility",
+  "topic": "backend-coding",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/20-chain-of-responsibility-and-middleware/README.md",
+  "description": "Compose an ordered HTTP middleware pipeline in Python using Chain of Responsibility.",
+  "statement": "Implement `Pipeline(middlewares, handler)` where:\n- `handler(req)` is the final function returning a response dict.\n- Each middleware in `middlewares` is a function `mw(req, next_fn)` that can inspect/modify `req`, short-circuit by returning a response early, or call `next_fn(req)` and transform its response.\n- Calling `pipeline.run(req)` executes `middlewares[0]` -> `middlewares[1]` -> ... -> `handler(req)`.\n\n**Example**\n```\ndef auth(req, nxt):\n    return {\"status\": 401} if not req.get(\"user\") else nxt(req)\n```",
+  "starter": "class Pipeline:\n    def __init__(self, middlewares, handler):\n        ...\n\n    def run(self, req):\n        ...\n",
+  "tests": [
+    "def auth(req, nxt):\n    return {\"status\": 401} if not req.get(\"user\") else nxt(req)\ndef tag(req, nxt):\n    res = nxt(req)\n    res[\"tagged\"] = True\n    return res\np = Pipeline([tag, auth], lambda r: {\"status\": 200, \"user\": r[\"user\"]})",
+    "assert p.run({}) == {\"status\": 401, \"tagged\": True}",
+    "assert p.run({\"user\": \"ada\"}) == {\"status\": 200, \"user\": \"ada\", \"tagged\": True}",
+    "assert Pipeline([], lambda r: {\"ok\": True}).run({}) == {\"ok\": True}"
+  ],
+  "hints": [
+    "Build the chain from right to left starting from `chain = handler`: `for mw in reversed(middlewares): chain = (lambda m, nxt: lambda r: m(r, nxt))(mw, chain)`.",
+    "Be careful with Python's loop-variable late-binding closure trap — bind `mw` and `nxt` as default args or in a helper function!"
+  ],
+  "solution": "class Pipeline:\n    def __init__(self, middlewares, handler):\n        chain = handler\n        for mw in reversed(middlewares):\n            def _wrap(m, nxt):\n                return lambda req: m(req, nxt)\n            chain = _wrap(mw, chain)\n        self._entry = chain\n\n    def run(self, req):\n        return self._entry(req)\n",
+  "explanation": "Wrapping from `reversed(middlewares)` builds an ASGI/WSGI-style Russian-doll pipeline where each middleware wraps `next_fn` cleanly without late-binding closure bugs."
+}

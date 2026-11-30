@@ -1,0 +1,21 @@
+{
+  "title": "Tuple Unpacking & Starred Expressions",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/28-python-basics-step-by-step/05-tuples-and-unpacking/README.md",
+  "description": "Use Python tuple unpacking and *rest patterns to parse structured log records.",
+  "statement": "Implement `parse_record(record)` where `record` is a tuple `(timestamp, user_id, *events)`.\n\n**Rules**\n- If `len(record) < 2`, raise `ValueError(\"Record must have at least timestamp and user_id\")`.\n- Return a dictionary: `{\"timestamp\": timestamp, \"user_id\": user_id, \"first_event\": first_or_none, \"extra_count\": len_of_rest}`.\n- If there are no events, `first_event` is `None` and `extra_count` is `0`.\n\n**Example**\n```\nparse_record((\"2026-01-01\", \"u1\", \"login\", \"click\", \"logout\"))\n# -> {\"timestamp\": \"2026-01-01\", \"user_id\": \"u1\", \"first_event\": \"login\", \"extra_count\": 2}\n```",
+  "starter": "def parse_record(record):\n    \"\"\"Unpack (timestamp, user_id, *events) into a summary dict.\"\"\"\n    ...\n",
+  "tests": [
+    "assert parse_record((\"2026-01-01\", \"u1\", \"login\", \"click\", \"logout\")) == {\"timestamp\": \"2026-01-01\", \"user_id\": \"u1\", \"first_event\": \"login\", \"extra_count\": 2}",
+    "assert parse_record((\"2026-01-01\", \"u2\")) == {\"timestamp\": \"2026-01-01\", \"user_id\": \"u2\", \"first_event\": None, \"extra_count\": 0}",
+    "assert parse_record((\"t\", \"u3\", \"only\")) == {\"timestamp\": \"t\", \"user_id\": \"u3\", \"first_event\": \"only\", \"extra_count\": 0}",
+    "try:\n    parse_record((\"only_one\",))\n    assert False, 'Expected ValueError'\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Check `if len(record) < 2: raise ValueError(...)` first.",
+    "Unpack `timestamp, user_id, *events = record` and then handle empty vs non-empty `events`."
+  ],
+  "solution": "def parse_record(record):\n    if len(record) < 2:\n        raise ValueError(\"Record must have at least timestamp and user_id\")\n    timestamp, user_id, *events = record\n    first_event = events[0] if events else None\n    extra_count = max(0, len(events) - 1)\n    return {\n        \"timestamp\": timestamp,\n        \"user_id\": user_id,\n        \"first_event\": first_event,\n        \"extra_count\": extra_count,\n    }\n",
+  "explanation": "Starred unpacking (`a, b, *rest = record`) cleanly captures variable-length trailing items into a list without manual index slicing."
+}

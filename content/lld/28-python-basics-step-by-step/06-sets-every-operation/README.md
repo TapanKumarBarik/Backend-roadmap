@@ -70,6 +70,9 @@ flowchart LR
 
 ---
 
+> [!TIP]
+> **Hands-on Checkpoint (Sets & RBAC Diff):** Use set difference and intersection to diff permissions in the interactive editor: [Set Operations: RBAC Permission Diff](/practice/code/python-sets-and-permissions/).
+
 ## 3. Creating a set (every way)
 
 ```python

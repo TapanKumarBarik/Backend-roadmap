@@ -1,0 +1,20 @@
+{
+  "title": "Set Operations: RBAC Permission Diff",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/28-python-basics-step-by-step/06-sets-every-operation/README.md",
+  "description": "Compute missing, extra, and common permissions using Python set operations.",
+  "statement": "Implement `diff_permissions(granted, required)` where `granted` and `required` are any iterables of permission strings.\n\nReturn a dictionary with **sorted lists**:\n- `\"missing\"`: permissions in `required` but not in `granted`\n- `\"extra\"`: permissions in `granted` but not in `required`\n- `\"common\"`: permissions in both `granted` and `required`\n\n**Example**\n```\ndiff_permissions([\"read\", \"export\"], [\"read\", \"write\"])\n# -> {\"missing\": [\"write\"], \"extra\": [\"export\"], \"common\": [\"read\"]}\n```",
+  "starter": "def diff_permissions(granted, required):\n    \"\"\"Return sorted missing, extra, and common permission lists.\"\"\"\n    ...\n",
+  "tests": [
+    "assert diff_permissions([\"read\", \"export\"], [\"read\", \"write\"]) == {\"missing\": [\"write\"], \"extra\": [\"export\"], \"common\": [\"read\"]}",
+    "assert diff_permissions([], []) == {\"missing\": [], \"extra\": [], \"common\": []}",
+    "assert diff_permissions([\"a\", \"b\", \"a\"], [\"b\", \"c\"]) == {\"missing\": [\"c\"], \"extra\": [\"a\"], \"common\": [\"b\"]}"
+  ],
+  "hints": [
+    "Convert both inputs to sets: `g = set(granted)` and `r = set(required)`.",
+    "Use `r - g` for missing, `g - r` for extra, and `g & r` for common, each wrapped in `sorted(...)`."
+  ],
+  "solution": "def diff_permissions(granted, required):\n    g = set(granted)\n    r = set(required)\n    return {\n        \"missing\": sorted(r - g),\n        \"extra\": sorted(g - r),\n        \"common\": sorted(g & r),\n    }\n",
+  "explanation": "Set difference (`-`) and intersection (`&`) express permission diffs declaratively in $O(|G| + |R|)$ time."
+}

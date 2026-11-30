@@ -1,0 +1,22 @@
+{
+  "title": "SOLID LSP: Immutable Rectangle & Square",
+  "topic": "oop-and-classes",
+  "difficulty": "beginner",
+  "module": "lld/34-solid-in-depth/03-liskov-substitution-principle/README.md",
+  "description": "Fix the classic Square-extends-Rectangle LSP violation using a shared Shape contract.",
+  "statement": "Implement `Shape` (with `area()`), `Rectangle(width, height)`, `Square(side)`, and `total_area(shapes)`:\n- Both `Rectangle` and `Square` must be **immutable** (or independent `Shape` implementations so `Square` never breaks `Rectangle` invariants).\n- Raise `ValueError` if any dimension is `<= 0`.\n- `total_area(shapes)` returns the sum of `s.area()` for all shapes in `shapes`.",
+  "starter": "class Shape:\n    def area(self):\n        raise NotImplementedError\n\n\nclass Rectangle(Shape):\n    def __init__(self, width, height):\n        ...\n\n    def area(self):\n        ...\n\n\nclass Square(Shape):\n    def __init__(self, side):\n        ...\n\n    def area(self):\n        ...\n\n\ndef total_area(shapes):\n    ...\n",
+  "tests": [
+    "assert Rectangle(4, 5).area() == 20",
+    "assert Square(4).area() == 16",
+    "assert total_area([Rectangle(3, 4), Square(5)]) == 37",
+    "assert total_area([]) == 0",
+    "try:\n    Square(0)\n    assert False, 'Expected ValueError'\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Validate `width <= 0 or height <= 0` in `Rectangle.__init__` and `side <= 0` in `Square.__init__`.",
+    "`Square` inherits `Shape`, NOT `Rectangle`, so neither class can violate the other's expectations."
+  ],
+  "solution": "class Shape:\n    def area(self):\n        raise NotImplementedError\n\n\nclass Rectangle(Shape):\n    def __init__(self, width, height):\n        if width <= 0 or height <= 0:\n            raise ValueError(\"Dimensions must be positive\")\n        self._width = width\n        self._height = height\n\n    def area(self):\n        return self._width * self._height\n\n\nclass Square(Shape):\n    def __init__(self, side):\n        if side <= 0:\n            raise ValueError(\"Side must be positive\")\n        self._side = side\n\n    def area(self):\n        return self._side * self._side\n\n\ndef total_area(shapes):\n    return sum(s.area() for s in shapes)\n",
+  "explanation": "By making `Rectangle` and `Square` siblings under `Shape` rather than `Square(Rectangle)`, both honor the `Shape.area()` postcondition without any setter surprises."
+}

@@ -67,6 +67,9 @@ flowchart LR
 
 ---
 
+> [!TIP]
+> **Hands-on Checkpoint (DIP Port Injection):** Decouple `AlertService` from concrete senders using an injected `FakeNotifier`: [SOLID DIP: Injected Notifier Port](/practice/code/python-solid-dip-notification-port/).
+
 ## 2. The smell: policy that knows its tools
 
 ```python

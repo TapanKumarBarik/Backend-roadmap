@@ -68,6 +68,9 @@ flowchart LR
 
 ---
 
+> [!TIP]
+> **Hands-on Checkpoint (LSP Shapes):** Fix the classic `Square(Rectangle)` LSP violation in Python: [SOLID LSP: Immutable Rectangle & Square](/practice/code/python-solid-lsp-shapes/).
+
 ## 2. The smell: the subclass that surprises its caller
 
 The classic example, in Python:

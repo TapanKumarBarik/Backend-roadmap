@@ -84,6 +84,9 @@ flowchart LR
 
 ---
 
+> [!TIP]
+> **Hands-on Checkpoint (Middleware Pipeline):** Compose an ASGI/WSGI-style middleware chain in Python: [Design Pattern: Middleware Chain of Responsibility](/practice/code/python-pattern-chain-middleware/).
+
 ## 2. Visual Mental Model / Taxonomic Comparison
 
 Modern middleware uses a nested "Russian Doll" architecture. When an HTTP request enters the pipeline, it traverses inward through every middleware until it reaches the routing endpoint. The response then travels backward through each layer in reverse order.

@@ -108,6 +108,9 @@ flowchart LR
 
 ---
 
+> [!TIP]
+> **Hands-on Checkpoint (State Machine):** Replace flag spaghetti with explicit `_IdleState` and `_HasCoinState` objects: [Design Pattern: State Machine Vending Flow](/practice/code/python-pattern-state-vending/).
+
 ## 2. Visual Mental Model / Taxonomic Comparison
 
 In the State pattern, the `Order` context holds a reference to an `OrderState`. When a client calls `order.Ship()`, the context delegates to `_state.Ship(this)`.

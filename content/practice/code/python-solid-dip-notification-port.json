@@ -1,0 +1,21 @@
+{
+  "title": "SOLID DIP: Injected Notifier Port",
+  "topic": "oop-and-classes",
+  "difficulty": "beginner",
+  "module": "lld/34-solid-in-depth/05-dependency-inversion-principle/README.md",
+  "description": "Decouple high-level AlertService from concrete email/SMS senders via dependency injection.",
+  "statement": "Implement:\n- `AlertService(notifier, threshold=90)`: stores `notifier` (which has `.send(message)`).\n  - `check_cpu(pct)`: if `pct >= threshold`, calls `notifier.send(f\"HIGH CPU: {pct}%\")` and returns `True`; otherwise does not call `notifier` and returns `False`.\n- `FakeNotifier`: records every sent message in `self.sent` (a list) via `send(message)`.",
+  "starter": "class FakeNotifier:\n    def __init__(self):\n        self.sent = []\n\n    def send(self, message):\n        ...\n\n\nclass AlertService:\n    def __init__(self, notifier, threshold=90):\n        ...\n\n    def check_cpu(self, pct):\n        ...\n",
+  "tests": [
+    "fake = FakeNotifier()\nsvc = AlertService(fake, threshold=85)",
+    "assert svc.check_cpu(80) is False and fake.sent == []",
+    "assert svc.check_cpu(85) is True and fake.sent == [\"HIGH CPU: 85%\"]",
+    "assert svc.check_cpu(95) is True and fake.sent == [\"HIGH CPU: 85%\", \"HIGH CPU: 95%\"]"
+  ],
+  "hints": [
+    "Store `self._notifier = notifier` and `self._threshold = threshold` in `AlertService.__init__`.",
+    "Check `if pct >= self._threshold:` before calling `self._notifier.send(...)`."
+  ],
+  "solution": "class FakeNotifier:\n    def __init__(self):\n        self.sent = []\n\n    def send(self, message):\n        self.sent.append(message)\n\n\nclass AlertService:\n    def __init__(self, notifier, threshold=90):\n        self._notifier = notifier\n        self._threshold = threshold\n\n    def check_cpu(self, pct):\n        if pct >= self._threshold:\n            self._notifier.send(f\"HIGH CPU: {pct}%\")\n            return True\n        return False\n",
+  "explanation": "`AlertService` depends only on the `.send(message)` abstraction, making it trivial to test with `FakeNotifier` without touching SMTP or Slack."
+}
