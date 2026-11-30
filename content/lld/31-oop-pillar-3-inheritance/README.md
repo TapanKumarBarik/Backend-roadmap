@@ -15,7 +15,10 @@
 
 ---
 
-## The smell: when inheritance comes up
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [OOP Pillar 3: Inheritance (Python PDF)](/notes/lld-study-pack/oop-03-inheritance.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/oop-complete-guide.pdf).
+
+The smell: when inheritance comes up
 
 Two opposite prompts trigger this chapter:
 

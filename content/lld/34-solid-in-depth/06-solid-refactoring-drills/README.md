@@ -13,6 +13,9 @@
 > [!TIP]
 > **Try it:** Take the five quizzes, [SRP](/practice/quiz/srp-single-responsibility/), [OCP](/practice/quiz/ocp-open-closed/), [LSP](/practice/quiz/lsp-liskov-substitution/), [ISP](/practice/quiz/isp-interface-segregation/) and [DIP](/practice/quiz/dip-dependency-inversion/), then the longer [SOLID design principles](/practice/quiz/solid-design-principles/) quiz.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [SOLID Refactoring Drills (Python PDF)](/notes/lld-study-pack/solid-06-solid-refactoring-drills.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
+
 ---
 
 ## 1. Roadmap

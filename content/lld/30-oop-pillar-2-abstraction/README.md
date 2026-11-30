@@ -15,7 +15,10 @@
 
 ---
 
-## The smell: why interviewers ask this
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [OOP Pillar 2: Abstraction (Python PDF)](/notes/lld-study-pack/oop-02-abstraction.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/oop-complete-guide.pdf).
+
+The smell: why interviewers ask this
 
 Prompt: *"Send notifications by email today. SMS and push come next quarter. And I want to unit-test without sending anything."*
 

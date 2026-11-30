@@ -13,6 +13,9 @@
 > [!TIP]
 > **Try it:** Take the quiz [SRP: Single Responsibility Principle](/practice/quiz/srp-single-responsibility/) first, without reading on. Then read this lesson and take it again.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Single Responsibility Principle (Python PDF)](/notes/lld-study-pack/solid-01-single-responsibility-principle.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
+
 ---
 
 ## 1. Roadmap

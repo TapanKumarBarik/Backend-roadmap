@@ -13,6 +13,9 @@
 > [!TIP]
 > **Try it:** Take the quiz [DIP: Dependency Inversion Principle](/practice/quiz/dip-dependency-inversion/).
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Dependency Inversion Principle (Python PDF)](/notes/lld-study-pack/solid-05-dependency-inversion-principle.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
+
 ---
 
 ## 1. Roadmap

@@ -13,6 +13,9 @@
 > [!TIP]
 > **Try it:** Take the quiz [ISP: Interface Segregation Principle](/practice/quiz/isp-interface-segregation/).
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Interface Segregation Principle (Python PDF)](/notes/lld-study-pack/solid-04-interface-segregation-principle.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
+
 ---
 
 ## 1. Roadmap

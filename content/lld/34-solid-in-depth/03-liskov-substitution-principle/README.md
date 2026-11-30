@@ -13,6 +13,9 @@
 > [!TIP]
 > **Try it:** Take the quiz [LSP: Liskov Substitution Principle](/practice/quiz/lsp-liskov-substitution/).
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Liskov Substitution Principle (Python PDF)](/notes/lld-study-pack/solid-03-liskov-substitution-principle.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
+
 ---
 
 ## 1. Roadmap

@@ -53,8 +53,9 @@ function pickPythonSlide(body) {
 }
 
 function stripWebNavFooter(md) {
-  // Remove trailing "## Further reading" / "## Next" relative-link blocks that only make sense in the web UI
+  // Remove trailing "## Further reading" / "## Next" relative-link blocks and web-only PDF download banners
   return md
+    .replace(/\r?\n>\s*\[!TIP\]\r?\n>\s*\*\*PDF Study Pack \(Python Edition\):\*\*[^\n]*\r?\n/g, '\n')
     .replace(/\n##\s+Next\s*\n[\s\S]*$/i, '')
     .replace(/\n##\s+Further reading\s*\n[\s\S]*$/i, '');
 }

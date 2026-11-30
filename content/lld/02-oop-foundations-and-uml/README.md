@@ -15,7 +15,10 @@
 
 ---
 
-## 1. When this shows up in an interview
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Object-Oriented Programming — Complete Study Guide (Python)](/notes/lld-study-pack/oop-complete-guide.pdf).
+
+1. When this shows up in an interview
 
 Interviewer: *"Design a notification system: email and SMS now, push next quarter. Draw the class diagram."*
 

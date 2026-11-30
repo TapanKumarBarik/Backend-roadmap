@@ -15,7 +15,10 @@
 
 ---
 
-## 1. When this shows up in an interview
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Object-Oriented Programming — Complete Study Guide (Python)](/notes/lld-study-pack/oop-complete-guide.pdf).
+
+1. When this shows up in an interview
 
 Interviewer: *"Design a `BankAccount` (or `Wallet`, `Locker`, `Order`). Deposit, withdraw, show history."* It sounds easy, which is the point — they are watching for **encapsulation instincts**.
 

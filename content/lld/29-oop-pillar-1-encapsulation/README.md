@@ -13,6 +13,9 @@
 > [!TIP]
 > **Try it:** Solve [Encapsulated Wallet](/practice/code/oop-wallet-encapsulation/), then open [LLD Studio](/tools/lld-studio/) and sketch the `Cart` from section 15. Try to break each invariant from outside the class.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [OOP Pillar 1: Encapsulation (Python PDF)](/notes/lld-study-pack/oop-01-encapsulation.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/oop-complete-guide.pdf).
+
 ---
 
 ## 1. Roadmap: where this chapter sits

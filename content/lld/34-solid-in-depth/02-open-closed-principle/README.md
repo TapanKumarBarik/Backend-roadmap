@@ -13,6 +13,9 @@
 > [!TIP]
 > **Try it:** Take the quiz [OCP: Open/Closed Principle](/practice/quiz/ocp-open-closed/) before and after this lesson.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Open-Closed Principle (Python PDF)](/notes/lld-study-pack/solid-02-open-closed-principle.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
+
 ---
 
 ## 1. Roadmap

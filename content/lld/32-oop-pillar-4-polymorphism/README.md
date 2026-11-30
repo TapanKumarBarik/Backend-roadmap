@@ -13,6 +13,9 @@
 > [!TIP]
 > **Try it:** Open [LLD Studio](/tools/lld-studio/), draw `Discount` with `Student` and `Vip` below it, then add `BlackFriday`. Notice that the `Checkout` box never changes. That is polymorphism paying you back.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [OOP Pillar 4: Polymorphism (Python PDF)](/notes/lld-study-pack/oop-04-polymorphism.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/oop-complete-guide.pdf).
+
 ---
 
 ## The smell: the `if/elif` ladder

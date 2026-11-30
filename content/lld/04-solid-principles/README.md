@@ -15,7 +15,10 @@
 
 ---
 
-## 1. When SOLID shows up in an interview
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [SOLID Principles — Complete Study Guide (Python)](/notes/lld-study-pack/solid-complete-guide.pdf).
+
+1. When SOLID shows up in an interview
 
 Interviewer: *"Design a checkout that can add new payment providers without rewriting the service."*
 

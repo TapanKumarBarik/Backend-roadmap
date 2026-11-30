@@ -15,7 +15,10 @@
 
 ---
 
-## The smell: when you must draw
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [UML Class Diagram Relationships (Python PDF)](/notes/lld-study-pack/oop-05-uml-class-diagram-relationships.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/oop-complete-guide.pdf).
+
+The smell: when you must draw
 
 Prompt: *"Design a library system. Start with a class diagram."*
 

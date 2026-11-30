@@ -10,7 +10,10 @@
 > [!TIP]
 > **Golden rule:** A principle is a tool for a pain you can name: a team conflict, a growing `if` chain, a test that needs a database. If you cannot name the pain, do not apply the principle yet.
 
-## The lessons
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [SOLID Principles — Complete Study Guide (Python)](/notes/lld-study-pack/solid-complete-guide.pdf).
+
+The lessons
 
 | # | Lesson | The question it answers | Quiz |
 | :--- | :--- | :--- | :--- |
