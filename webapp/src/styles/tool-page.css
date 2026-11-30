@@ -275,34 +275,52 @@ body.tool.tool--lesson::before { opacity: 0.18; mask-image: linear-gradient(180d
   transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
 }
 .tool-hub .tool-card[hidden] { display: none; }
+.tool-hub .tool-card[data-cat="networking"] { --hub-cat: #3b82f6; }
+.tool-hub .tool-card[data-cat="distributed"] { --hub-cat: #8b5cf6; }
+.tool-hub .tool-card[data-cat="data"] { --hub-cat: #10b981; }
+.tool-hub .tool-card[data-cat="architecture"] { --hub-cat: #f59e0b; }
+.tool-hub .tool-card[data-cat="ops"] { --hub-cat: #ec4899; }
 .tool-hub .tool-card::before {
   content: "";
   position: absolute;
   inset: 0 0 auto 0;
   height: 3px;
-  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--signal) 70%, var(--accent)));
-  opacity: .55;
+  background: linear-gradient(90deg, var(--hub-cat, var(--accent)), color-mix(in srgb, var(--hub-cat, var(--accent)) 45%, var(--signal)));
+  opacity: .75;
 }
 .tool-hub .tool-card:hover {
   transform: translateY(-5px) scale(1.01);
-  border-color: color-mix(in srgb, var(--accent) 35%, var(--border-subtle));
+  border-color: color-mix(in srgb, var(--hub-cat, var(--accent)) 40%, var(--border-subtle));
   box-shadow:
     0 16px 36px color-mix(in srgb, var(--fg) 10%, transparent),
-    0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
+    0 0 0 1px color-mix(in srgb, var(--hub-cat, var(--accent)) 14%, transparent);
 }
 .tool-hub .tool-card:hover::before { opacity: 1; height: 4px; }
+.tool-hub__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.tool-hub__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--hub-cat, var(--accent)) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--hub-cat, var(--accent)) 28%, transparent);
+  color: var(--hub-cat, var(--accent));
+  flex-shrink: 0;
+}
+.tool-hub__icon svg { width: 20px; height: 20px; }
 .tool-hub__tag {
-  align-self: flex-start;
   font-family: var(--display);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: .08em;
   text-transform: uppercase;
-  color: var(--fg-muted);
-  padding: 3px 8px;
+  color: var(--hub-cat, var(--fg-muted));
+  padding: 3px 9px;
   border-radius: 999px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--hub-cat, var(--border)) 30%, transparent);
+  background: color-mix(in srgb, var(--hub-cat, var(--bg)) 8%, transparent);
 }
 .tool-hub h2 { margin: 0; font-family: var(--sans); font-size: 18px; letter-spacing: -.01em; text-transform: none; }
 .tool-hub p { margin: 0; color: var(--fg-muted); font-family: var(--sans); font-size: 15px; }
