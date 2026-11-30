@@ -86,14 +86,21 @@ function AreaIcon({ id }) {
   );
 }
 
-function TrackCard({ track, statusMap, onOpenFile }) {
+function TrackCard({ track, statusMap, onOpenFile, tone = 0 }) {
   const lessons = lessonsOf(track);
   if (!lessons.length && track.file) return <SingleLesson track={track} statusMap={statusMap} onOpenFile={onOpenFile} />;
   const done = lessons.filter((l) => statusMap[l.file] === 'done').length;
   return (
-    <details className="xa-track" open>
+    <details className="xa-track" data-tone={tone} open>
       <summary>
-        <span className="xa-track__name">{stripOrdinal(track.title || track.name) || track.name}</span>
+        <span className="xa-track__title-wrap">
+          <span className="xa-track__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+            </svg>
+          </span>
+          <span className="xa-track__name">{stripOrdinal(track.title || track.name) || track.name}</span>
+        </span>
         <span className="xa-track__count">{done ? `${done}/${lessons.length}` : lessons.length} {lessons.length === 1 ? 'lesson' : 'lessons'}</span>
       </summary>
       <ol className="xa-lessons">
@@ -160,8 +167,8 @@ export default function ExploreView({
                   <div key={s.label || i} className="xa-group">
                     {s.label && !only && <h2 className="xa-group__title">{s.label}</h2>}
                     <div className="xa-tracks">
-                      {multi.map((track) => <TrackCard key={track.path} track={track} statusMap={statusMap} onOpenFile={onOpenFile} />)}
-                      {bundle && <TrackCard track={bundle} statusMap={statusMap} onOpenFile={onOpenFile} />}
+                      {multi.map((track, tIdx) => <TrackCard key={track.path} track={track} tone={(i + tIdx) % 5} statusMap={statusMap} onOpenFile={onOpenFile} />)}
+                      {bundle && <TrackCard track={bundle} tone={(i + multi.length) % 5} statusMap={statusMap} onOpenFile={onOpenFile} />}
                     </div>
                   </div>
                 );
