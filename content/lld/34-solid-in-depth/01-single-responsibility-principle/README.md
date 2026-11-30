@@ -73,6 +73,9 @@ flowchart LR
 
 ---
 
+> [!TIP]
+> **Hands-on Checkpoint (SRP Refactor):** Stop and refactor a God `Invoice` class into 3 cohesive classes right now: [SOLID SRP: Split Invoice Calculation, Storage & Formatting](/practice/code/python-solid-srp-invoice-split/).
+
 ## 2. The smell: one class, three bosses
 
 An `Invoice` class that totals the lines, saves itself to a database and prints itself as text:

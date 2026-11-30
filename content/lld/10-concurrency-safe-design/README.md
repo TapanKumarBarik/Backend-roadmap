@@ -84,6 +84,9 @@ Read the second diagram top to bottom: **the best lock is the one you don't need
 
 ---
 
+> [!TIP]
+> **Hands-on Checkpoint (Locks & Deadlock Prevention):** Practise protecting shared balances with `threading.RLock` and deterministic lock ordering: [Thread-Safe Ledger with Locks](/practice/code/python-thread-safe-counter-and-lock/).
+
 ## 3. Tools: what exists in each language
 
 | Need | Python | C# | Notes |

@@ -72,6 +72,9 @@ flowchart LR
 
 ---
 
+> [!TIP]
+> **Hands-on Checkpoint (Dictionaries & Grouping):** Test your dictionary skills right now by aggregating customer order counts and totals: [Dictionary Grouping & Frequency Aggregation](/practice/code/python-dict-grouping-and-counter/).
+
 ## 3. Creating a dict (every way)
 
 ```python

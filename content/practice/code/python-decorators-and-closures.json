@@ -1,0 +1,25 @@
+{
+  "title": "Retry Decorator with Closures & functools.wraps",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/28-python-basics-step-by-step/03-functions-from-scratch/README.md",
+  "description": "Build a parameterized @retry(max_attempts) decorator that preserves function metadata.",
+  "statement": "Implement a decorator factory `retry(max_attempts)` where `max_attempts >= 1`.\n\n**Rules**\n- If `max_attempts < 1`, raise `ValueError(\"max_attempts must be >= 1\")`.\n- Call the wrapped function up to `max_attempts` times. Return the result on the first call that does not raise.\n- If all `max_attempts` attempts raise an exception, re-raise the **last** exception.\n- Preserve the wrapped function's `__name__` and `__doc__` using `functools.wraps`.\n\n**Example**\n```\n@retry(3)\ndef flaky(): ...\n```",
+  "starter": "from functools import wraps\n\n\ndef retry(max_attempts):\n    \"\"\"Decorator factory that retries a failing call up to `max_attempts` times.\"\"\"\n    ...\n",
+  "tests": [
+    "attempts = 0\n@retry(3)\ndef flaky():\n    \"\"\"Flaky doc\"\"\"\n    global attempts\n    attempts += 1\n    if attempts < 3:\n        raise RuntimeError(\"boom\")\n    return \"ok\"",
+    "assert flaky() == \"ok\"",
+    "assert attempts == 3",
+    "assert flaky.__name__ == \"flaky\" and flaky.__doc__ == \"Flaky doc\"",
+    "@retry(2)\ndef always_fails():\n    raise ValueError(\"nope\")",
+    "try:\n    always_fails()\n    assert False, 'Expected ValueError'\nexcept ValueError as e:\n    assert str(e) == \"nope\"",
+    "try:\n    retry(0)\n    assert False, 'Expected ValueError'\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "A decorator factory has 3 nested levels: `retry(max_attempts)` -> `decorator(fn)` -> `wrapper(*args, **kwargs)`.",
+    "Decorate `wrapper` with `@wraps(fn)` so `__name__` and `__doc__` are preserved.",
+    "Track `last_err` in a loop `for _ in range(max_attempts):` and `raise last_err` after the loop."
+  ],
+  "solution": "from functools import wraps\n\n\ndef retry(max_attempts):\n    if max_attempts < 1:\n        raise ValueError(\"max_attempts must be >= 1\")\n\n    def decorator(fn):\n        @wraps(fn)\n        def wrapper(*args, **kwargs):\n            last_err = None\n            for _ in range(max_attempts):\n                try:\n                    return fn(*args, **kwargs)\n                except Exception as err:\n                    last_err = err\n            raise last_err\n\n        return wrapper\n\n    return decorator\n",
+  "explanation": "Parameterized decorators use a 3-layer closure: `retry` captures `max_attempts`, `decorator` captures `fn`, and `wrapper` executes the retry loop while `@wraps(fn)` copies `__name__`, `__doc__`, and `__wrapped__`."
+}

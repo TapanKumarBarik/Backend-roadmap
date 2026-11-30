@@ -3,6 +3,7 @@
 
 // The coding problems are grouped by topic, in this order, under these names (a topic that is not here comes last, named from its id).
 export const CODE_TOPICS = [
+  { id: 'python-fundamentals', label: 'Python fundamentals & concurrency', glyph: 'code' },
   { id: 'arrays-and-hashing', label: 'Arrays & hashing', glyph: 'list' },
   { id: 'two-pointers-and-sliding-window', label: 'Two pointers & sliding window', glyph: 'repeat' },
   { id: 'stacks-heaps-and-intervals', label: 'Stacks, heaps & intervals', glyph: 'layers' },

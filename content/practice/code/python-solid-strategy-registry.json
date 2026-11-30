@@ -1,0 +1,22 @@
+{
+  "title": "SOLID OCP: Extensible Discount Registry",
+  "topic": "oop-and-classes",
+  "difficulty": "intermediate",
+  "module": "lld/34-solid-in-depth/02-open-closed-principle/README.md",
+  "description": "Replace a brittle if/elif discount chain with an Open-Closed Strategy Registry in Python.",
+  "statement": "Implement `DiscountRegistry` that is **open for extension, closed for modification**:\n- `register(code, rule)` stores a callable or object with `.apply(subtotal_cents) -> int`.\n- `price_after(code, subtotal_cents)` looks up `code` (raising `KeyError` if unknown) and returns the discounted integer cents, clamped to at least `0` (`max(0, ...)`).\n\nAlso implement two rule classes:\n- `PercentOff(pct)` -> `apply(subtotal_cents)` subtracts `subtotal_cents * pct // 100`.\n- `FlatOff(cents)` -> `apply(subtotal_cents)` subtracts `cents`.",
+  "starter": "class PercentOff:\n    def __init__(self, pct):\n        ...\n\n    def apply(self, subtotal_cents):\n        ...\n\n\nclass FlatOff:\n    def __init__(self, cents):\n        ...\n\n    def apply(self, subtotal_cents):\n        ...\n\n\nclass DiscountRegistry:\n    def __init__(self):\n        ...\n\n    def register(self, code, rule):\n        ...\n\n    def price_after(self, code, subtotal_cents):\n        ...\n",
+  "tests": [
+    "reg = DiscountRegistry()\nreg.register(\"SAVE10\", PercentOff(10))\nreg.register(\"MINUS500\", FlatOff(500))",
+    "assert reg.price_after(\"SAVE10\", 2000) == 1800",
+    "assert reg.price_after(\"MINUS500\", 1200) == 700",
+    "assert reg.price_after(\"MINUS500\", 300) == 0",
+    "try:\n    reg.price_after(\"NOPE\", 1000)\n    assert False, 'Expected KeyError'\nexcept KeyError:\n    pass"
+  ],
+  "hints": [
+    "Store rules in `self._rules = {}` inside `DiscountRegistry.__init__`.",
+    "In `price_after`, fetch `rule = self._rules[code]` (which raises `KeyError` automatically if missing) and return `max(0, rule.apply(subtotal_cents))`."
+  ],
+  "solution": "class PercentOff:\n    def __init__(self, pct):\n        self._pct = pct\n\n    def apply(self, subtotal_cents):\n        return subtotal_cents - (subtotal_cents * self._pct // 100)\n\n\nclass FlatOff:\n    def __init__(self, cents):\n        self._cents = cents\n\n    def apply(self, subtotal_cents):\n        return subtotal_cents - self._cents\n\n\nclass DiscountRegistry:\n    def __init__(self):\n        self._rules = {}\n\n    def register(self, code, rule):\n        self._rules[code] = rule\n\n    def price_after(self, code, subtotal_cents):\n        rule = self._rules[code]\n        return max(0, rule.apply(subtotal_cents))\n",
+  "explanation": "New promo rules (like `BogoRule` or `VipTierRule`) can be registered at runtime without ever editing `DiscountRegistry.price_after`."
+}

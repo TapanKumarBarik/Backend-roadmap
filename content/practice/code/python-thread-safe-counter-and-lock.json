@@ -1,0 +1,27 @@
+{
+  "title": "Thread-Safe Ledger with Locks & Lock Ordering",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/10-concurrency-safe-design/README.md",
+  "description": "Protect shared account balances with threading.RLock and deadlock-free ordered locking.",
+  "statement": "Implement `ThreadSafeAccount(owner, balance=0)` with a `threading.RLock` (`self._lock`) and:\n- `deposit(amount)` -> adds `amount` (`> 0`, else `ValueError`) and returns new balance.\n- `withdraw(amount)` -> subtracts `amount` (`> 0` and `<= balance`, else `ValueError`) and returns new balance.\n- `transfer_to(other, amount)` -> atomically moves `amount` from `self` to `other` while acquiring both locks in a deterministic order (`id(self)` vs `id(other)`) so two concurrent opposite transfers never deadlock!\n\nAlso expose `balance` as a `@property` that reads under `self._lock`.",
+  "starter": "import threading\n\n\nclass ThreadSafeAccount:\n    def __init__(self, owner, balance=0):\n        self.owner = owner\n        self._balance = balance\n        self._lock = threading.RLock()\n\n    @property\n    def balance(self):\n        ...\n\n    def deposit(self, amount):\n        ...\n\n    def withdraw(self, amount):\n        ...\n\n    def transfer_to(self, other, amount):\n        ...\n",
+  "tests": [
+    "a = ThreadSafeAccount(\"A\", 100)\nb = ThreadSafeAccount(\"B\", 50)",
+    "assert a.deposit(25) == 125",
+    "assert a.withdraw(25) == 100",
+    "a.transfer_to(b, 40)",
+    "assert (a.balance, b.balance) == (60, 90)",
+    "try:\n    a.transfer_to(b, 500)\n    assert False, 'Expected ValueError'\nexcept ValueError:\n    pass",
+    "assert (a.balance, b.balance) == (60, 90)",
+    "a.transfer_to(a, 10)",
+    "assert a.balance == 60"
+  ],
+  "hints": [
+    "In `transfer_to`, if `self is other`, just validate `amount > 0` and return (or acquire `self._lock` once).",
+    "Sort `(self, other)` by `id(acct)` so `first, second = (self, other) if id(self) < id(other) else (other, self)`.",
+    "Use nested `with first._lock:` and `with second._lock:` then call `self.withdraw(amount)` and `other.deposit(amount)`."
+  ],
+  "solution": "import threading\n\n\nclass ThreadSafeAccount:\n    def __init__(self, owner, balance=0):\n        self.owner = owner\n        self._balance = balance\n        self._lock = threading.RLock()\n\n    @property\n    def balance(self):\n        with self._lock:\n            return self._balance\n\n    def deposit(self, amount):\n        if amount <= 0:\n            raise ValueError(\"Amount must be positive\")\n        with self._lock:\n            self._balance += amount\n            return self._balance\n\n    def withdraw(self, amount):\n        if amount <= 0:\n            raise ValueError(\"Amount must be positive\")\n        with self._lock:\n            if amount > self._balance:\n                raise ValueError(\"Insufficient funds\")\n            self._balance -= amount\n            return self._balance\n\n    def transfer_to(self, other, amount):\n        if self is other:\n            if amount <= 0:\n                raise ValueError(\"Amount must be positive\")\n            return\n        first, second = (self, other) if id(self) < id(other) else (other, self)\n        with first._lock:\n            with second._lock:\n                self.withdraw(amount)\n                other.deposit(amount)\n",
+  "explanation": "Acquiring multiple locks in global `id()` order eliminates circular wait (one of the four Coffman deadlock conditions). Using `RLock` allows `transfer_to` to hold `self._lock` while calling `self.withdraw()`."
+}

@@ -39,6 +39,9 @@ Think of a book (iterable) and a bookmark (iterator). The book holds the pages. 
 
 ---
 
+> [!TIP]
+> **Hands-on Checkpoints (Lambdas, Comprehensions & Generators):** Put this chapter into practice immediately: 1) [Lambda, Comprehensions & Pipeline Transform](/practice/code/python-lambda-and-comprehensions/) · 2) [Lazy Generator Batching](/practice/code/python-generators-and-iterators/).
+
 ## 3. Explanation
 
 ### 3.1 What a `for` loop really does

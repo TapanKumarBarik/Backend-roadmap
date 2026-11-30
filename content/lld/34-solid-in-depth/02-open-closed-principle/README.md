@@ -69,6 +69,9 @@ flowchart LR
 
 ---
 
+> [!TIP]
+> **Hands-on Checkpoint (OCP Strategy Registry):** Replace an `if/elif` discount chain with an extensible Strategy Registry: [SOLID OCP: Extensible Discount Registry](/practice/code/python-solid-strategy-registry/).
+
 ## 2. The smell: the method that grows every sprint
 
 ```python

@@ -1,0 +1,21 @@
+{
+  "title": "Lambda, Comprehensions & Pipeline Transform",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/28-python-basics-step-by-step/08-comprehensions-and-iteration/README.md",
+  "description": "Transform, filter, and index records cleanly using Python comprehensions and lambda keys.",
+  "statement": "Implement `top_active_emails(users, min_score)` where `users` is a list of dicts like `{\"email\": \"A@b.com\", \"active\": True, \"score\": 85}`.\n\n**Rules**\n1. Keep only users where `active` is `True` and `score >= min_score`.\n2. Normalize each email with `.strip().lower()`.\n3. Return a list of normalized emails sorted by **descending `score`**, then **ascending normalized email**.\n\n**Example**\n```\ntop_active_emails([\n  {\"email\": \" Bob@x.io \", \"active\": True, \"score\": 90},\n  {\"email\": \"ana@x.io\", \"active\": False, \"score\": 99},\n  {\"email\": \"amy@x.io\", \"active\": True, \"score\": 90}\n], 80)  # -> [\"amy@x.io\", \"bob@x.io\"]\n```",
+  "starter": "def top_active_emails(users, min_score):\n    \"\"\"Return normalized emails of active users >= min_score sorted by (-score, email).\"\"\"\n    ...\n",
+  "tests": [
+    "users = [{\"email\": \" Bob@x.io \", \"active\": True, \"score\": 90}, {\"email\": \"ana@x.io\", \"active\": False, \"score\": 99}, {\"email\": \"amy@x.io\", \"active\": True, \"score\": 90}, {\"email\": \"low@x.io\", \"active\": True, \"score\": 50}]",
+    "assert top_active_emails(users, 80) == [\"amy@x.io\", \"bob@x.io\"]",
+    "assert top_active_emails([], 0) == []",
+    "assert top_active_emails(users, 95) == []"
+  ],
+  "hints": [
+    "Build a list comprehension of `(u[\"email\"].strip().lower(), u[\"score\"])` for matching users.",
+    "Sort with `key=lambda item: (-item[1], item[0])`, then extract the emails."
+  ],
+  "solution": "def top_active_emails(users, min_score):\n    eligible = [\n        (u[\"email\"].strip().lower(), u[\"score\"])\n        for u in users\n        if u.get(\"active\") and u.get(\"score\", 0) >= min_score\n    ]\n    eligible.sort(key=lambda item: (-item[1], item[0]))\n    return [email for email, _ in eligible]\n",
+  "explanation": "List comprehensions combine filtering and projection concisely, while a `lambda` sort key handles multi-field ordering without mutating the input dicts."
+}

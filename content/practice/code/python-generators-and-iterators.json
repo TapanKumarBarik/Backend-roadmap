@@ -1,0 +1,21 @@
+{
+  "title": "Lazy Generator Batching",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/28-python-basics-step-by-step/08-comprehensions-and-iteration/README.md",
+  "description": "Write a memory-efficient Python generator that yields fixed-size chunks from any iterable.",
+  "statement": "Implement a generator function `chunked(iterable, size)` that yields lists of length `size` (the final chunk may be shorter if items remain).\n\n**Rules**\n- If `size <= 0`, raise `ValueError(\"size must be positive\")` immediately when `chunked(...)` is called (even before iterating, or use a helper generator).\n- Must work on **any** iterable, including single-pass generators, without loading everything into a list first.\n\n**Example**\n```\nlist(chunked(range(5), 2))  # -> [[0, 1], [2, 3], [4]]\n```",
+  "starter": "def chunked(iterable, size):\n    \"\"\"Yield lists of up to `size` items lazily from `iterable`.\"\"\"\n    ...\n",
+  "tests": [
+    "assert list(chunked(range(5), 2)) == [[0, 1], [2, 3], [4]]",
+    "assert list(chunked([], 3)) == []",
+    "assert list(chunked((x * 10 for x in range(4)), 2)) == [[0, 10], [20, 30]]",
+    "try:\n    chunked([1, 2], 0)\n    assert False, 'Expected ValueError'\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "A Python function containing `yield` doesn't execute its body until `next()` is called! Validate `size <= 0` in the outer function and return an inner generator.",
+    "Use `itertools.islice(it, size)` in a `while True` loop on `it = iter(iterable)`."
+  ],
+  "solution": "from itertools import islice\n\n\ndef chunked(iterable, size):\n    if size <= 0:\n        raise ValueError(\"size must be positive\")\n\n    def _gen():\n        it = iter(iterable)\n        while batch := list(islice(it, size)):\n            yield batch\n\n    return _gen()\n",
+  "explanation": "Validating `size` before returning `_gen()` ensures `chunked(x, 0)` raises `ValueError` eagerly at call time instead of waiting for the first `next()`. Using `iter()` + `islice()` streams arbitrarily large iterables in $O(\\text{size})$ memory."
+}

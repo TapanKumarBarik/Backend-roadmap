@@ -1,0 +1,22 @@
+{
+  "title": "List Ops, Slicing & Stable Deduplication",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/28-python-basics-step-by-step/04-lists-every-operation/README.md",
+  "description": "Use Python list slicing, stable deduplication, and multi-key sorting to clean an event log.",
+  "statement": "Implement `clean_and_rank(items)` where `items` is a list of `(name, score)` tuples.\n\n**Rules**\n1. Keep only items with `score >= 0`.\n2. If the same `name` appears multiple times, keep the **first** occurrence (case-sensitive) and drop later duplicates.\n3. Return a new list sorted by **descending `score`**, breaking ties by **ascending `name`**.\n\n**Example**\n```\nclean_and_rank([(\"bob\", 10), (\"alice\", 20), (\"bob\", 99), (\"eve\", -5), (\"zoe\", 20)])\n# -> [(\"alice\", 20), (\"zoe\", 20), (\"bob\", 10)]\n```",
+  "starter": "def clean_and_rank(items):\n    \"\"\"Filter negative scores, deduplicate by first occurrence of name, and sort by (-score, name).\"\"\"\n    ...\n",
+  "tests": [
+    "assert clean_and_rank([(\"bob\", 10), (\"alice\", 20), (\"bob\", 99), (\"eve\", -5), (\"zoe\", 20)]) == [(\"alice\", 20), (\"zoe\", 20), (\"bob\", 10)]",
+    "assert clean_and_rank([]) == []",
+    "assert clean_and_rank([(\"a\", -1), (\"b\", -2)]) == []",
+    "assert clean_and_rank([(\"c\", 0), (\"a\", 0), (\"b\", 0)]) == [(\"a\", 0), (\"b\", 0), (\"c\", 0)]"
+  ],
+  "hints": [
+    "Track seen names in a `set()` while iterating `items` in order.",
+    "Skip any item with `score < 0` or `name in seen`.",
+    "Use `sorted(filtered, key=lambda pair: (-pair[1], pair[0]))`."
+  ],
+  "solution": "def clean_and_rank(items):\n    seen = set()\n    filtered = []\n    for name, score in items:\n        if score < 0 or name in seen:\n            continue\n        seen.add(name)\n        filtered.append((name, score))\n    return sorted(filtered, key=lambda pair: (-pair[1], pair[0]))\n",
+  "explanation": "A `set` gives $O(1)$ membership checks so deduplication stays $O(N)$ instead of $O(N^2)$ with `name in list`. Python's `sorted(..., key=lambda x: (-x[1], x[0]))` sorts by descending score and ascending name in one pass."
+}

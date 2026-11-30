@@ -73,6 +73,9 @@ flowchart LR
 
 ---
 
+> [!TIP]
+> **Hands-on Checkpoint (Lists & Slicing):** Before moving on, practise list filtering, `set` deduplication, and `sorted(..., key=lambda ...)` in the interactive editor: [List Ops, Slicing & Stable Deduplication](/practice/code/python-list-and-slicing-ops/).
+
 ## 3. Creating a list (every way)
 
 ### 3.1 Literal, list(), range, repeat

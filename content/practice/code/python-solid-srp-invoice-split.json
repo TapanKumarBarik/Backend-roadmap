@@ -1,0 +1,22 @@
+{
+  "title": "SOLID SRP: Split Invoice Calculation, Storage & Formatting",
+  "topic": "oop-and-classes",
+  "difficulty": "beginner",
+  "module": "lld/34-solid-in-depth/01-single-responsibility-principle/README.md",
+  "description": "Refactor a God Invoice class into three single-responsibility collaborators.",
+  "statement": "Split invoice responsibilities across three focused classes:\n1. `Invoice(invoice_id, lines)` where `lines` is a list of `(item, qty, unit_cents)` tuples:\n   - `total_cents()` returns `sum(qty * unit_cents for _, qty, unit_cents in lines)`.\n2. `InMemoryInvoiceRepo()`:\n   - `save(invoice)` stores by `invoice.invoice_id`.\n   - `get(invoice_id)` returns the stored `Invoice` or `None`.\n3. `InvoiceFormatter()`:\n   - `render(invoice)` returns `\"Invoice #<id>: <total_cents> cents\"`.",
+  "starter": "class Invoice:\n    def __init__(self, invoice_id, lines):\n        ...\n\n    def total_cents(self):\n        ...\n\n\nclass InMemoryInvoiceRepo:\n    def __init__(self):\n        ...\n\n    def save(self, invoice):\n        ...\n\n    def get(self, invoice_id):\n        ...\n\n\nclass InvoiceFormatter:\n    def render(self, invoice):\n        ...\n",
+  "tests": [
+    "inv = Invoice(\"INV-1\", [(\"Book\", 2, 1500), (\"Pen\", 3, 200)])",
+    "assert inv.total_cents() == 3600",
+    "repo = InMemoryInvoiceRepo()\nrepo.save(inv)",
+    "assert repo.get(\"INV-1\") is inv and repo.get(\"MISSING\") is None",
+    "assert InvoiceFormatter().render(inv) == \"Invoice #INV-1: 3600 cents\""
+  ],
+  "hints": [
+    "Keep `Invoice` purely about line-item domain math.",
+    "`InMemoryInvoiceRepo` holds `self._store = {}` keyed by `invoice.invoice_id`."
+  ],
+  "solution": "class Invoice:\n    def __init__(self, invoice_id, lines):\n        self.invoice_id = invoice_id\n        self.lines = list(lines)\n\n    def total_cents(self):\n        return sum(qty * unit_cents for _, qty, unit_cents in self.lines)\n\n\nclass InMemoryInvoiceRepo:\n    def __init__(self):\n        self._store = {}\n\n    def save(self, invoice):\n        self._store[invoice.invoice_id] = invoice\n\n    def get(self, invoice_id):\n        return self._store.get(invoice_id)\n\n\nclass InvoiceFormatter:\n    def render(self, invoice):\n        return f\"Invoice #{invoice.invoice_id}: {invoice.total_cents()} cents\"\n",
+  "explanation": "Each class now serves a single actor: Finance (`Invoice`), Persistence (`InMemoryInvoiceRepo`), and Presentation (`InvoiceFormatter`)."
+}

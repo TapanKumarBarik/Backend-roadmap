@@ -1,0 +1,20 @@
+{
+  "title": "Dictionary Grouping & Frequency Aggregation",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/28-python-basics-step-by-step/07-dictionaries-every-operation/README.md",
+  "description": "Group orders by customer and compute per-customer totals using Python dictionaries.",
+  "statement": "Implement `summarize_orders(orders)` where `orders` is a list of `(customer, amount_cents)` tuples.\n\nReturn a dictionary mapping each `customer` to `{\"count\": int, \"total_cents\": int}`.\n\n**Example**\n```\nsummarize_orders([(\"ana\", 500), (\"bob\", 200), (\"ana\", 300)])\n# -> {\"ana\": {\"count\": 2, \"total_cents\": 800}, \"bob\": {\"count\": 1, \"total_cents\": 200}}\n```",
+  "starter": "def summarize_orders(orders):\n    \"\"\"Aggregate order count and total_cents per customer.\"\"\"\n    ...\n",
+  "tests": [
+    "assert summarize_orders([(\"ana\", 500), (\"bob\", 200), (\"ana\", 300)]) == {\"ana\": {\"count\": 2, \"total_cents\": 800}, \"bob\": {\"count\": 1, \"total_cents\": 200}}",
+    "assert summarize_orders([]) == {}",
+    "assert summarize_orders([(\"zoe\", 0)]) == {\"zoe\": {\"count\": 1, \"total_cents\": 0}}"
+  ],
+  "hints": [
+    "Use `summary.setdefault(customer, {\"count\": 0, \"total_cents\": 0})` or `collections.defaultdict`.",
+    "Update both `count` and `total_cents` in a single $O(N)$ loop."
+  ],
+  "solution": "def summarize_orders(orders):\n    summary = {}\n    for customer, amount in orders:\n        entry = summary.setdefault(customer, {\"count\": 0, \"total_cents\": 0})\n        entry[\"count\"] += 1\n        entry[\"total_cents\"] += amount\n    return summary\n",
+  "explanation": "`dict.setdefault` initializes missing keys cleanly in one line and returns the mutable dict entry so we can increment `count` and `total_cents` in $O(1)$ per order."
+}

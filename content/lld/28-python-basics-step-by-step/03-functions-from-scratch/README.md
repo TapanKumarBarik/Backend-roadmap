@@ -104,6 +104,9 @@ In C# you must also write the **type** of every parameter and of the return valu
 
 ---
 
+> [!TIP]
+> **Hands-on Checkpoint (Closures & Decorators):** Build a real parameterized `@retry(max_attempts)` decorator using closures and `functools.wraps`: [Retry Decorator with Closures](/practice/code/python-decorators-and-closures/).
+
 ## 3. Return values
 
 `return` ends the function and sends a value back.
