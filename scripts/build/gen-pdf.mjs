@@ -2,7 +2,7 @@
 // Generates publication-grade, Python-focused PDFs from Markdown lessons using marked, katex, mermaid, and playwright-core + Edge/Chrome.
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -145,10 +145,8 @@ function estimateMinutes(texts) {
 }
 
 export async function buildPdf(browser, { outPath, title, subtitle, category, files, extraMarkdown = '' }) {
-  const katexCssPath = join(repoRoot, 'webapp/node_modules/katex/dist/katex.min.css');
-  const katexCssUrl = pathToFileURL(katexCssPath).href;
-  const mermaidJsPath = join(repoRoot, 'webapp/node_modules/mermaid/dist/mermaid.min.js');
-  const mermaidJsUrl = pathToFileURL(mermaidJsPath).href;
+  const katexCssPath = require.resolve('katex/dist/katex.min.css');
+  const mermaidJsPath = require.resolve('mermaid/dist/mermaid.min.js');
 
   const rawMds = files.map((relPath) => readFileSync(join(repoRoot, relPath), 'utf8'));
   const readMins = estimateMinutes([...rawMds, extraMarkdown]);
@@ -190,7 +188,6 @@ export async function buildPdf(browser, { outPath, title, subtitle, category, fi
 <head>
 <meta charset="utf-8">
 <title>${escapeHtml(title)}</title>
-<link rel="stylesheet" href="${katexCssUrl}">
 <style>
   @page { size: A4; margin: 17mm 15mm 17mm 15mm; }
   * { box-sizing: border-box; }
@@ -232,8 +229,8 @@ export async function buildPdf(browser, { outPath, title, subtitle, category, fi
   .tok-cm { color: #64748b; font-style: italic; }
   .tok-dc { color: #b45309; font-weight: 600; }
   .tok-nm { color: #be123c; }
-  table { width: 100%; border-collapse: collapse; margin: 9px 0 13px; font-size: 8.6pt; page-break-inside: avoid; }
-  th, td { border: 1px solid #cbd5e1; padding: 5.5px 8px; text-align: left; vertical-align: top; }
+  table { width: 100%; border-collapse: collapse; margin: 9px 0 13px; font-size: 8.4pt; page-break-inside: avoid; table-layout: auto; }
+  th, td { border: 1px solid #cbd5e1; padding: 5.5px 7px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
   thead th { background: #f1f5f9; font-weight: 700; color: #1e293b; }
   .callout { margin: 9px 0 11px; padding: 8px 12px; border-left: 4px solid #5b21b6; background: #f5f3ff; border-radius: 0 6px 6px 0; page-break-inside: avoid; }
   .callout-warning, .callout-caution { border-left-color: #dc2626; background: #fef2f2; }
@@ -242,7 +239,7 @@ export async function buildPdf(browser, { outPath, title, subtitle, category, fi
   .callout-title { font-size: 7.8pt; font-weight: 800; letter-spacing: .08em; margin-bottom: 3px; color: #334155; }
   .qa-box { margin: 8px 0; padding: 8px 11px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fafafa; page-break-inside: avoid; }
   .qa-q { font-weight: 700; font-size: 9.4pt; color: #0f172a; margin-bottom: 4px; }
-  .mermaid-wrap { margin: 9px 0 13px; padding: 8px; border: 1px solid #e2e8f0; border-radius: 6px; background: #ffffff; text-align: center; page-break-inside: avoid; }
+  .mermaid-wrap { margin: 9px 0 13px; padding: 8px; border: 1px solid #e2e8f0; border-radius: 6px; background: #ffffff; text-align: center; page-break-inside: avoid; max-width: 100%; overflow: hidden; }
   .mermaid-wrap svg { max-width: 100%; height: auto !important; }
   .math-display { margin: 9px 0; text-align: center; page-break-inside: avoid; }
 </style>
@@ -267,13 +264,6 @@ export async function buildPdf(browser, { outPath, title, subtitle, category, fi
   </section>
   ${tocHtml}
   ${chaptersHtml}
-  <script src="${mermaidJsUrl}"></script>
-  <script>
-    mermaid.initialize({ startOnLoad: false, theme: 'default', securityLevel: 'loose' });
-    window.__renderDone = (async () => {
-      try { await mermaid.run({ querySelector: '.mermaid' }); } catch (e) { console.error(e); }
-    })();
-  </script>
 </body>
 </html>`;
 
@@ -281,7 +271,28 @@ export async function buildPdf(browser, { outPath, title, subtitle, category, fi
   mkdirSync(dirname(absOut), { recursive: true });
   const page = await browser.newPage();
   await page.setContent(fullHtml, { waitUntil: 'load' });
-  await page.evaluate(() => globalThis.__renderDone);
+  await page.addStyleTag({ path: katexCssPath });
+  await page.addScriptTag({ path: mermaidJsPath });
+  const mermaidErrors = await page.evaluate(async () => {
+    /* global document, mermaid */
+    mermaid.initialize({ startOnLoad: false, theme: 'default', securityLevel: 'loose' });
+    const nodes = [...document.querySelectorAll('.mermaid')];
+    const errors = [];
+    for (let i = 0; i < nodes.length; i += 1) {
+      const el = nodes[i];
+      const code = el.textContent || '';
+      try {
+        const { svg } = await mermaid.render(`mmd-${i}`, code);
+        el.parentElement.innerHTML = svg;
+      } catch (err) {
+        errors.push(`Diagram #${i + 1}: ${err?.message || String(err)}`);
+      }
+    }
+    return errors;
+  });
+  if (mermaidErrors.length > 0) {
+    throw new Error(`Mermaid render errors in ${outPath}:\n${mermaidErrors.join('\n')}`);
+  }
   await page.pdf({
     path: absOut,
     format: 'A4',
