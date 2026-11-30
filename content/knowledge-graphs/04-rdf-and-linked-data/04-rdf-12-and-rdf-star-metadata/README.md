@@ -83,7 +83,25 @@ flowchart LR
 oa:W1 onto:hasTopic oa:T_KG {| onto:score 0.92 ; onto:method "OpenAlex" |} .
 ```
 
-*(Note: Support in Python `rdflib 7.6.0` for full RDF 1.2 CR syntax is evolving—for maximum compatibility across all tools today, we also show Named Graphs and `PROV-O` in Module 8.)*
+*(Note: Support in Python `rdflib 7.6.0` for full RDF 1.2 CR syntax is evolving—for maximum compatibility across all tools today, you can model statement metadata in Python using an explicit reifier IRI or Named Graph as shown below, and `PROV-O` in Module 8.)*
+
+```python
+from rdflib import Graph, Literal, Namespace, RDF, XSD
+
+OA = Namespace("https://kg.example.org/openalex/")
+ONTO = Namespace("https://kg.example.org/openalex/ontology#")
+
+g = Graph()
+g.add((OA["W1"], ONTO.hasTopic, OA["T_KG"]))
+# Compatible statement-metadata pattern in rdflib 7.6.0:
+reifier = OA["claim/W1_hasTopic_T_KG"]
+g.add((reifier, RDF.type, ONTO.StatementMetadata))
+g.add((reifier, ONTO.subject, OA["W1"]))
+g.add((reifier, ONTO.predicate, ONTO.hasTopic))
+g.add((reifier, ONTO.object, OA["T_KG"]))
+g.add((reifier, ONTO.score, Literal(0.92, datatype=XSD.decimal)))
+print(g.serialize(format="turtle"))
+```
 
 ---
 

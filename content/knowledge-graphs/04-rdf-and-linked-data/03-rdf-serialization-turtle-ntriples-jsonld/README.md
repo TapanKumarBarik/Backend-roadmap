@@ -48,6 +48,19 @@ All RDF serialization formats express **the exact same underlying graph of tripl
 
 ---
 
+## Visual Diagram: One Graph, Multiple Serializations
+
+```mermaid
+flowchart LR
+  TTL["Turtle (.ttl)<br/>Human & Git Friendly"] <-->|"Parse / Serialize"| MEM["RDFLib Graph<br/>{(S, P, O)} Set"]
+  MEM <-->|"Line-by-Line Streaming"| NT["N-Triples (.nt)"]
+  MEM <-->|"Web APIs & schema.org"| JLD["JSON-LD (.jsonld)<br/>@context + @id + @type"]
+```
+
+*Caption: Every RDF serialization encodes the exact same underlying set of triples, allowing lossless round-trips via RDFLib.*
+
+---
+
 ## Hands-On Walkthrough: Convert Between Turtle, N-Triples & JSON-LD in Python
 
 Create `src/m4_formats.py`:

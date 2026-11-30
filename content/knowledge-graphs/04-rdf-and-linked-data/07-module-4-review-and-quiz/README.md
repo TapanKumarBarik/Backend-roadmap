@@ -80,7 +80,7 @@ flowchart LR
 ---
 
 ## Guided Project Milestone Check
-- [x] OpenAlex RDF export (`src/m4_vocabularies.py`) uses `schema:`, `dcterms:`, `foaf:`, `skos:`, and `prov:` with minted IRIs and `CC0 1.0` `dcterms:license`.
+- [x] `src/export_openalex_rdf.py` exports `data/openalex_slice.jsonl` → `data/openalex_slice.ttl` using `schema:`, `dcterms:`, `foaf:`, `skos:`, and `prov:` with minted IRIs, `skos:broader` topic hierarchies, `schema:citation` links, and `CC0 1.0` `dcterms:license`.
 
 ---
 

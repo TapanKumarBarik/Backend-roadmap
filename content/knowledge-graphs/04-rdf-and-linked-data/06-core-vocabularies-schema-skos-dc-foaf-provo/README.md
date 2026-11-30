@@ -114,6 +114,78 @@ if __name__ == "__main__":
     main()
 ```
 
+### Full Guided Project Exporter (`src/export_openalex_rdf.py`)
+To prepare `data/openalex_slice.ttl` for **Module 5 (SPARQL)**, create `src/export_openalex_rdf.py`:
+
+```python
+import json
+from pathlib import Path
+from rdflib import Graph, Literal, Namespace, URIRef
+from rdflib.namespace import DCTERMS, FOAF, RDF, SKOS, XSD
+
+IN_PATH = Path("data/openalex_slice.jsonl")
+OUT_PATH = Path("data/openalex_slice.ttl")
+
+OA = Namespace("https://kg.example.org/openalex/")
+SCHEMA = Namespace("https://schema.org/")
+PROV = Namespace("http://www.w3.org/ns/prov#")
+
+
+def short_id(raw: str) -> str:
+    return raw.rstrip("/").split("/")[-1]
+
+
+def export_rdf() -> None:
+    g = Graph()
+    for pfx, ns in [("oa", OA), ("schema", SCHEMA), ("dcterms", DCTERMS), ("foaf", FOAF), ("skos", SKOS), ("prov", PROV)]:
+        g.bind(pfx, ns)
+
+    slice_ids: set[str] = set()
+    works = [json.loads(ln) for ln in IN_PATH.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    for w in works:
+        slice_ids.add(w["id"])
+
+    for w in works:
+        w_iri = OA[f"work/{short_id(w['id'])}"]
+        g.add((w_iri, RDF.type, SCHEMA.ScholarlyArticle))
+        g.add((w_iri, DCTERMS.title, Literal(w.get("title") or "Untitled", lang="en")))
+        if yr := w.get("publication_year"):
+            g.add((w_iri, SCHEMA.datePublished, Literal(int(yr), datatype=XSD.integer)))
+        g.add((w_iri, DCTERMS.license, URIRef("https://creativecommons.org/publicdomain/zero/1.0/")))
+        g.add((w_iri, PROV.wasDerivedFrom, URIRef(w["id"])))
+
+        for au in w.get("authorships", []):
+            author = au.get("author") or {}
+            if not author.get("id"):
+                continue
+            a_iri = OA[f"author/{short_id(author['id'])}"]
+            g.add((a_iri, RDF.type, FOAF.Person))
+            g.add((a_iri, FOAF.name, Literal(author.get("display_name") or "Unknown")))
+            g.add((w_iri, DCTERMS.creator, a_iri))
+
+        if pt := w.get("primary_topic"):
+            t_iri = OA[f"topic/{short_id(pt['id'])}"]
+            g.add((t_iri, RDF.type, SKOS.Concept))
+            g.add((t_iri, SKOS.prefLabel, Literal(pt.get("display_name") or "Topic", lang="en")))
+            g.add((w_iri, DCTERMS.subject, t_iri))
+            if sf := pt.get("subfield"):
+                sf_iri = OA[f"topic/{short_id(sf['id'])}"]
+                g.add((sf_iri, RDF.type, SKOS.Concept))
+                g.add((sf_iri, SKOS.prefLabel, Literal(sf.get("display_name") or "Subfield", lang="en")))
+                g.add((t_iri, SKOS.broader, sf_iri))
+
+        for ref_id in w.get("referenced_works", []):
+            if ref_id in slice_ids:
+                g.add((w_iri, SCHEMA.citation, OA[f"work/{short_id(ref_id)}"]))
+
+    g.serialize(destination=str(OUT_PATH), format="turtle")
+    print(f"Exported {len(g)} triples to {OUT_PATH}")
+
+
+if __name__ == "__main__":
+    export_rdf()
+```
+
 ---
 
 ## Common Mistakes
