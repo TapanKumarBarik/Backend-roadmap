@@ -13,6 +13,9 @@
 > [!TIP]
 > **Try it:** Run the symptom → pattern example in section 2, then open [LLD Studio](/tools/lld-studio/) and redraw it as Strategy. Do that once per lesson and the track sticks.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [All Design Patterns — Complete Python Study Guide](/notes/lld-study-pack/design-patterns-complete-guide.pdf).
+
 ---
 
 ## 1. The smell: how pattern questions are asked

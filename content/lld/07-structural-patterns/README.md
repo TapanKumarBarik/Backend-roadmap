@@ -13,6 +13,9 @@
 > [!TIP]
 > **Try it:** Draw the four wrapper shapes in [LLD Studio](/tools/lld-studio/), then run the Python Adapter + Decorator example below.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Structural Design Patterns — Complete Guide (Python PDF)](/notes/lld-study-pack/patterns-structural-complete-guide.pdf).
+
 ---
 
 ## 1. Interview pressure

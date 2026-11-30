@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of the Proxy Pattern:** A Proxy is a **surrogate or placeholder** that implements the **exact same interface** as the target object to **control access** to it (such as lazy instantiation, role-based authorization, memoized caching, or network boundary serialization). While a **Decorator** enhances an already existing object provided by the caller, a **Proxy** controls *whether, when, and how* the real subject is created and accessed.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-14-proxy.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-structural-complete-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

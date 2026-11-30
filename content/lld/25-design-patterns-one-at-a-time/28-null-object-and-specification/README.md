@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of Null Object and Specification:** Eliminate defensive conditional checks by injecting a **Null Object** that polymorphically performs a safe, predictable non-op; encapsulate domain business rules into **Specifications** that compose logically (`And`, `Or`, `Not`) and evaluate against both in-memory entities and database queries. If a Null Object starts throwing exceptions or returning special error codes, or if a Specification starts mutating domain entities, encapsulation and intent are violated.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-28-null-object-and-specification.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-enterprise-and-drills-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

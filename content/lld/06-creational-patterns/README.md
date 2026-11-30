@@ -15,6 +15,9 @@
 
 ---
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Creational Design Patterns — Complete Guide (Python PDF)](/notes/lld-study-pack/patterns-creational-complete-guide.pdf).
+
 ## 1. When this shows up in an interview
 
 Interviewer: *"How would you create the right notification channel from config without `if` soup in the service?"*

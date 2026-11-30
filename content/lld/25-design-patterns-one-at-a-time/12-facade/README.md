@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of the Facade Pattern:** A Facade provides a **simplified, high-level doorway** to a complex subsystem to reduce cognitive load and coupling—it does **not** encapsulate or hide the subsystem classes from callers who genuinely need fine-grained control, nor does it adapt incompatible interfaces. If a facade starts accumulating state, domain business logic, and dozens of unrelated methods, it has degenerated into a God Object antipattern.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-12-facade.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-structural-complete-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

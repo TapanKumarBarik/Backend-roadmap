@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of Factory Patterns:** Use a **Simple Factory** when you just need to centralize conditional object creation (`switch/case`) in one utility class; use the **Factory Method** GoF pattern when an abstract creator defines an end-to-end workflow but delegates *which* concrete product to instantiate to subclasses. "New is glue"—factories decouple consumers from concrete constructors, transforming hardcoded compile-time dependencies into runtime polymorphic flexibility.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-03-factory-method-and-simple-factory.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-creational-complete-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

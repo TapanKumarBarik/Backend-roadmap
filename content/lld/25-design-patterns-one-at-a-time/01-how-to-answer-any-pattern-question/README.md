@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of Design Pattern Interviews:** Never define a design pattern by its internal mechanics alone; define it by the **tension** it resolves. Use the 5-step framework: **Intent** (what problem does it solve in one sentence?), **Tension** (what forces conflict without it?), **Structure** (who are the actors and contracts?), **Concrete Example** (production use case in Python/C#), and **Trade-offs** (what complexity or performance penalty do you pay?). And remember: saying *"I would NOT use a pattern here because a simple first-class function suffices"* is often the hallmark of a senior engineer.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-01-how-to-answer-any-pattern-question.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-enterprise-and-drills-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

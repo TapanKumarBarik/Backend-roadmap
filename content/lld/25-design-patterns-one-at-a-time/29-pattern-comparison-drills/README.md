@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of Pattern Comparison:** Design patterns are defined by their **intent and architectural relationships**, never their class diagram. Two patterns can have identical UML structures yet solve opposing engineering problems. When asked to compare, start with the problem each was invented to solve.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-29-pattern-comparison-drills.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-enterprise-and-drills-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

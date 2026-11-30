@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of the Builder Pattern:** Use a Builder when constructing a complex object requires **step-by-step assembly**, **multi-attribute validation before instantiation**, or **constructing immutable representations without telescoping constructors**. If creation can occur in a single atomic invocation with sensible defaults, a simple constructor or factory method is cleaner.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-05-builder.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-creational-complete-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of the Object Pool Pattern:** Pool objects only when creation involves **heavy unmanaged OS resources, rate-limited network sockets, or massive heap allocations causing GC pauses**; pooling lightweight managed objects is a performance antipattern that increases GC pressure through lock contention and reference lifetime inflation. Always enforce automatic return and mandatory sanitization before re-leasing.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-07-object-pool.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-creational-complete-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of the Flyweight Pattern:** Separate invariant, shareable state (**intrinsic**) from variable, contextual state (**extrinsic**). A flyweight object stores *only* intrinsic state and remains strictly immutable; callers pass the extrinsic context into methods at invocation time. If a flyweight ever mutates its internal state or directly owns context-dependent coordinates, it corrupts reference sharing across all consumers.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-13-flyweight.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-structural-complete-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

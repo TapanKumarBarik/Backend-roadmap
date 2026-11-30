@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of the State Pattern:** State encapsulates state-dependent behavior and transitions into discrete polymorphic classes, allowing an object's behavior to vary dynamically as its state changes without monolithic `switch` or `if/elif` statements. If a state machine has rich behavior coupled to each state, use the State pattern; if states are dumb data flags with static transitions, use an enum or lookup table.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-19-state.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

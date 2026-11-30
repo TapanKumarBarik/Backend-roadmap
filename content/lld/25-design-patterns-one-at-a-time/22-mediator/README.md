@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of the Mediator Pattern:** Mediator transforms an unmaintainable $O(N^2)$ mesh of direct dependencies between interacting components into an $O(N)$ star topology by routing all inter-component communication through a centralized coordinator. In enterprise .NET and Python backends, this pattern is the industry standard for implementing in-process CQRS (Command Query Responsibility Segregation) pipelines and domain event dispatching.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-22-mediator.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

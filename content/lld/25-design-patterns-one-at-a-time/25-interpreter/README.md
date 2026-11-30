@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of the Interpreter Pattern:** Model each grammar production rule as a distinct composite class containing an `Interpret(context)` method. Reserve the Interpreter pattern strictly for **tiny, well-defined Domain-Specific Languages (DSLs)** or rule engines with simple grammars (e.g., boolean filters, discount criteria, search query ASTs). If your grammar expands to include control flow loops, function closures, complex operator precedence, or deep nesting, abandon the Interpreter pattern immediately in favor of a parser generator (such as ANTLR) and a bytecode compiler.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-25-interpreter.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

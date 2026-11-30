@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of Dependency Injection:** Invert the control of dependency construction. A class should declare what abstractions it requires through its constructor and never instantiate its collaborators directly with `new` or call a global locator.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-26-dependency-injection-and-inversion-of-control.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-enterprise-and-drills-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of the Prototype Pattern:** Use the Prototype pattern when creating an object from scratch via constructors is **computationally expensive, requires copying private internal state, or when the client must remain decoupled from concrete classes by cloning pre-configured templates**. Always be explicit about copy depth: never rely on ambiguous cloning contracts.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-06-prototype.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-creational-complete-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

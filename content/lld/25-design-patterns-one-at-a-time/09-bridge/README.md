@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of the Bridge Pattern:** Use the Bridge pattern to **decouple an abstraction from its implementation so that both can vary independently**, transforming a multiplicative $M \times N$ combinatorial class explosion into an additive $M + N$ composition structure. Design Bridge **up front** to handle orthogonal dimensions of change; use Adapter **after the fact** to resolve interface incompatibility.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-09-bridge.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-structural-complete-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of Strategy:** Prefer composition over conditional branching: encapsulate varying algorithms behind a shared interface and inject them into a context object. If adding a new business rule requires adding an `else if` or `case` branch to existing core code, you are violating the Open/Closed Principle and need a Strategy.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-15-strategy.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of the Composite Pattern:** Treat individual leaf objects and composite tree branches **identically through a single shared interface**, eliminating conditional type checks (`if (item is Directory)`) when traversing, calculating, or operating on hierarchical part-whole structures.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-10-composite.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-structural-complete-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

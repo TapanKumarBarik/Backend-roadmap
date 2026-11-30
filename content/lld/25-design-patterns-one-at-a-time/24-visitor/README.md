@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of the Visitor Pattern:** Use Visitor when your object structure (class hierarchy) is **stable and rarely changes**, but you frequently need to define **new operations** over that structure without polluting the element classes. Visitor achieves this via **double dispatch**—the element routes to the visitor based on its runtime type (`element.Accept(visitor)`), and the visitor routes based on the element type (`visitor.Visit(this)`). If your class hierarchy changes frequently, Visitor is an architectural antipattern: adding a single new element class forces recompilation and method additions across every visitor in the codebase (the Expression Problem).
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-24-visitor.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

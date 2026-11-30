@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of Observer:** Prefer push notifications over pull polling: decouple the subject from its observers so multiple independent consumers can react to state changes without the subject knowing their concrete types or count. Always provide a clean unsubscription mechanism to prevent the lapsed listener memory leak.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-16-observer.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

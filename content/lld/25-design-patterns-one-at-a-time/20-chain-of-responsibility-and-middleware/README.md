@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of Chain of Responsibility & Middleware:** Chain of Responsibility decouples the request sender from concrete handlers by composing handlers into a pipeline where each node either handles the request, forwards it to the next delegate (`await next()`), or short-circuits the pipeline entirely. In modern backend architectures, this is the "Russian doll" middleware pattern executing two-way onion-layered processing (pre-processing on the way in, post-processing on the way out).
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-20-chain-of-responsibility-and-middleware.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

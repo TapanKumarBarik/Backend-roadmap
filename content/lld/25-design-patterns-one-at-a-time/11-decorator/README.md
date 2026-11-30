@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of the Decorator Pattern:** A Decorator **wraps** an instance while **conforming to the exact same interface** as the wrapped object, dynamically adding behavior before or after delegating work. If it changes the interface, it is an **Adapter**; if it controls object lifecycle and access, it is a **Proxy**; if it is merely a Python `@decorator` function, it is syntactic sugar for callable wrapping, not the object-oriented GoF structural pattern.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-11-decorator.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-structural-complete-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

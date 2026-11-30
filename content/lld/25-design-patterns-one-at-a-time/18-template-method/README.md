@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of Template Method:** Invert control using the Hollywood Principle ("Don't call us, we'll call you"): fix the invariant execution skeleton in a non-overridable base method and let subclasses plug into abstract primitive steps and optional hooks. Never let subclasses override the skeleton itself.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-18-template-method.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

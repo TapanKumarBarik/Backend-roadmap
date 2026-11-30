@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of Singleton:** Never implement the classic GoF static Singleton (with a private constructor and static `GetInstance()`) when you can use **Dependency Injection lifetime management (`AddSingleton`)**. GoF Singleton introduces hidden dependencies, tight coupling, and untestable global state; DI-managed singletons provide exact single-instance semantics while preserving interfaces, loose coupling, and parallel unit test isolation.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-02-singleton.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-creational-complete-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

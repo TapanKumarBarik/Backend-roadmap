@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of Abstract Factory:** Abstract Factory is designed to enforce **semantic consistency across families of related or dependent products**. If you need to create a single object polymorphically, use **Factory Method**; if you must guarantee that an entire cluster of interdependent objects—such as an AWS S3 client with an SQS queue, or a macOS button with a macOS scrollbar—are strictly instantiated from the same vendor or theme without cross-contamination, use **Abstract Factory**.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-04-abstract-factory.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-creational-complete-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

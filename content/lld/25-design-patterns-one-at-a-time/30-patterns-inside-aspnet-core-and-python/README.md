@@ -10,6 +10,9 @@
 > [!TIP]
 > **The One Rule of Framework Patterns:** Frameworks are not magic; they are composed of classical Gang of Four design patterns collaborating at scale. Being able to name the pattern behind a framework feature proves you understand *how* it works beneath the hood, not just *how to call it*.
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-30-patterns-inside-aspnet-core-and-python.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-enterprise-and-drills-guide.pdf).
+
 ---
 
 ## 1. Why This Matters: The Interview Trap

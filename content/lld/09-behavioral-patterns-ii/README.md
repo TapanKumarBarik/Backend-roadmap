@@ -15,6 +15,9 @@
 
 ---
 
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Behavioral Design Patterns — Complete Guide (Python PDF)](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
+
 ## 1. Interview pressure
 
 Typical prompts that hide these patterns:
