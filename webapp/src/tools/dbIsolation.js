@@ -80,4 +80,10 @@ for (const lvl of Object.values(ISOLATION_LEVELS)) {
   levelsEl.appendChild(btn);
 }
 
+document.getElementById('dbi-reset').addEventListener('click', () => {
+  activeScenario = 'non-repeatable';
+  activeLevel = ISOLATION_LEVELS.READ_COMMITTED;
+  render();
+});
+
 render();
