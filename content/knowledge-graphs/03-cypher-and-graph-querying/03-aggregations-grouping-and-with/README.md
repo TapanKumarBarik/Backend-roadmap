@@ -52,17 +52,57 @@ Unlike SQL, Cypher has **no `GROUP BY` keyword**. Any non-aggregated expression 
 
 ---
 
-## Hands-On Walkthrough: Author Impact Summary in Cypher
+## Visual Diagram: `WITH` Pipeline Scoping
 
-```cypher
+```mermaid
+flowchart LR
+  M["MATCH (a)-...->(w)<br/>OPTIONAL MATCH (w)->(t)"] --> W1["WITH a, count(DISTINCT w) AS works,<br/>collect(DISTINCT t.name) AS topics"]
+  W1 --> F["WHERE works >= 2<br/>(Post-aggregation filter)"]
+  F --> R["RETURN a.name, works, topics[0..5]"]
+```
+
+*Caption: The `WITH` clause aggregates and scopes variables between stages, allowing `WHERE` to filter on aggregated totals like `works >= 2`.*
+
+---
+
+## Hands-On Walkthrough: Author Impact Summary in Python
+
+**Pinned Versions:** `Python 3.12+`, `neo4j 6.x`, `Neo4j 5.x`
+
+Create `src/m3_aggregations.py`:
+
+```python
+import os
+from dotenv import load_dotenv
+from neo4j import GraphDatabase
+
+load_dotenv()
+URI = os.environ["NEO4J_URI"]
+AUTH = (os.environ["NEO4J_USER"], os.environ["NEO4J_PASSWORD"])
+
+QUERY = """
 MATCH (a:Author)-[:HAS_AUTHORSHIP]->(:Authorship)-[:FOR_WORK]->(w:Work)
 OPTIONAL MATCH (w)-[:HAS_TOPIC]->(t:Topic)
-WITH a, count(DISTINCT w) AS work_count, sum(coalesce(w.cited_by_count, 0)) AS total_citations,
+WITH a,
+     count(DISTINCT w) AS work_count,
+     sum(coalesce(w.cited_by_count, 0)) AS total_citations,
      collect(DISTINCT t.name) AS topics
-WHERE work_count >= 2
+WHERE work_count >= $min_works
 RETURN a.name AS author, work_count, total_citations, topics[0..5] AS top_topics
 ORDER BY total_citations DESC
 LIMIT 10
+"""
+
+
+def main() -> None:
+    with GraphDatabase.driver(URI, auth=AUTH) as driver:
+        records, _, _ = driver.execute_query(QUERY, min_works=2, database_="neo4j")
+        for rec in records:
+            print(rec.data())
+
+
+if __name__ == "__main__":
+    main()
 ```
 
 ---

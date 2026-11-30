@@ -65,13 +65,39 @@ flowchart LR
 
 ## Hands-On Walkthrough: Safe Sparse Queries in Python
 
+**Pinned Versions:** `Python 3.12+`, `neo4j 6.x`, `Neo4j 5.x`
+
+Create `src/m3_optional_match.py`:
+
 ```python
+import os
+from dotenv import load_dotenv
+from neo4j import GraphDatabase
+
+load_dotenv()
+URI = os.environ["NEO4J_URI"]
+AUTH = (os.environ["NEO4J_USER"], os.environ["NEO4J_PASSWORD"])
+
 QUERY = """
 MATCH (w:Work)
 OPTIONAL MATCH (w)-[:PUBLISHED_IN]->(s:Source)
-RETURN w.title AS title, coalesce(s.name, 'Preprint / Unknown Venue') AS venue
-ORDER BY w.title
+RETURN w.title AS title,
+       coalesce(s.name, 'Preprint / Unknown Venue') AS venue,
+       coalesce(w.cited_by_count, 0) AS citations
+ORDER BY citations DESC, w.title ASC
+LIMIT 10
 """
+
+
+def main() -> None:
+    with GraphDatabase.driver(URI, auth=AUTH) as driver:
+        records, _, _ = driver.execute_query(QUERY, database_="neo4j")
+        for rec in records:
+            print(rec.data())
+
+
+if __name__ == "__main__":
+    main()
 ```
 
 ---

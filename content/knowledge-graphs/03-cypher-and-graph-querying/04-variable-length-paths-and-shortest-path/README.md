@@ -52,17 +52,56 @@ Cypher's **variable-length path syntax** (`-[:BROADER_THAN*1..5]->`) traverses a
 
 ---
 
-## Hands-On Walkthrough: Taxonomy Rollup & Citation Shortest Path
+## Visual Diagram: Bounded Variable-Length Traversal
 
-```cypher
-// 1. Walk up the Topic hierarchy (1 to 4 hops)
+```mermaid
+flowchart LR
+  W["Work"] -->|":HAS_TOPIC"| T0["Topic (0 hops)"]
+  T0 -->|":BROADER_THAN (1 hop)"| T1["Subfield"]
+  T1 -->|":BROADER_THAN (2 hops)"| T2["Field"]
+  T2 -->|":BROADER_THAN (3 hops)"| T3["Domain"]
+```
+
+*Caption: `[:BROADER_THAN*0..4]` walks cleanly from a leaf Topic up through Subfield, Field, and Domain without needing separate `MATCH` clauses per depth.*
+
+---
+
+## Hands-On Walkthrough: Taxonomy Rollup & Citation Shortest Path in Python
+
+**Pinned Versions:** `Python 3.12+`, `neo4j 6.x`, `Neo4j 5.x`
+
+Create `src/m3_paths.py`:
+
+```python
+import os
+from dotenv import load_dotenv
+from neo4j import GraphDatabase
+
+load_dotenv()
+URI = os.environ["NEO4J_URI"]
+AUTH = (os.environ["NEO4J_USER"], os.environ["NEO4J_PASSWORD"])
+
+ROLLUP_QUERY = """
 MATCH path = (w:Work)-[:HAS_TOPIC]->(t:Topic)-[:BROADER_THAN*0..4]->(ancestor:Topic)
-RETURN t.name AS leaf_topic, [n IN nodes(path)[1..] | n.name] AS hierarchy
-LIMIT 10;
+RETURN w.title AS work, t.name AS leaf_topic, [n IN nodes(path)[1..] | n.name] AS hierarchy
+LIMIT 10
+"""
 
-// 2. Find shortest citation path between two works (max 6 hops)
+SHORTEST_QUERY = """
 MATCH p = shortestPath((w1:Work {openalex_id: $from_id})-[:CITES*1..6]->(w2:Work {openalex_id: $to_id}))
-RETURN length(p) AS hops, [n IN nodes(p) | n.title] AS chain;
+RETURN length(p) AS hops, [n IN nodes(p) | n.title] AS chain
+"""
+
+
+def main() -> None:
+    with GraphDatabase.driver(URI, auth=AUTH) as driver:
+        records, _, _ = driver.execute_query(ROLLUP_QUERY, database_="neo4j")
+        for rec in records:
+            print(rec.data())
+
+
+if __name__ == "__main__":
+    main()
 ```
 
 ---

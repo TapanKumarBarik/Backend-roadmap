@@ -51,18 +51,55 @@ Cypher's **`CALL (topic) { ... }`** (or Neo4j 5 `CALL { WITH topic ... }`) subqu
 
 ---
 
-## Hands-On Walkthrough: Top 3 Papers per Topic + Inline `COUNT { ... }`
+## Visual Diagram: Correlated `CALL { ... }` Per-Row Scope
 
-```cypher
+```mermaid
+flowchart LR
+  OUT["Outer Rows: Topic t1, t2, t3"] -->|"1 row at a time"| SUB["CALL { WITH t ...<br/>ORDER BY local_cites DESC LIMIT 3 }"]
+  SUB --> RES["Top 3 Works PER Topic"]
+```
+
+*Caption: Unlike global `LIMIT 3`, a correlated `CALL { ... }` subquery applies `ORDER BY` and `LIMIT 3` independently for each outer `Topic` row.*
+
+---
+
+## Hands-On Walkthrough: Top 3 Papers per Topic + Inline `COUNT { ... }` in Python
+
+**Pinned Versions:** `Python 3.12+`, `neo4j 6.x`, `Neo4j 5.x`
+
+Create `src/m3_subqueries.py`:
+
+```python
+import os
+from dotenv import load_dotenv
+from neo4j import GraphDatabase
+
+load_dotenv()
+URI = os.environ["NEO4J_URI"]
+AUTH = (os.environ["NEO4J_USER"], os.environ["NEO4J_PASSWORD"])
+
+QUERY = """
 MATCH (t:Topic)
 CALL {
   WITH t
   MATCH (w:Work)-[:HAS_TOPIC]->(t)
   RETURN w.title AS title, COUNT { (w)<-[:CITES]-(:Work) } AS local_cites
-  ORDER BY local_cites DESC
+  ORDER BY local_cites DESC, w.openalex_id ASC
   LIMIT 3
 }
 RETURN t.name AS topic, title, local_cites
+"""
+
+
+def main() -> None:
+    with GraphDatabase.driver(URI, auth=AUTH) as driver:
+        records, _, _ = driver.execute_query(QUERY, database_="neo4j")
+        for rec in records:
+            print(rec.data())
+
+
+if __name__ == "__main__":
+    main()
 ```
 
 ---

@@ -48,18 +48,56 @@ Pure Cypher handles 90% of graph queries cleanly—but sooner or later you need 
 
 ---
 
-## Hands-On Walkthrough: Safe Batching & Text Normalization
+## Visual Diagram: Chunked Batching (`apoc.periodic.iterate` vs. `IN TRANSACTIONS`)
 
-```cypher
-// 1. Batch-update works safely in chunks of 500
-CALL apoc.periodic.iterate(
-  "MATCH (w:Work) WHERE w.title_lower IS NULL RETURN w",
-  "SET w.title_lower = toLower(w.title)",
-  {batchSize: 500, parallel: false}
-) YIELD batches, total;
+```mermaid
+flowchart LR
+  ALL["Outer Read: 100,000 Works"] --> B1["Tx Batch 1 (500 rows) -> Commit"]
+  ALL --> B2["Tx Batch 2 (500 rows) -> Commit"]
+  ALL --> BN["Tx Batch N (500 rows) -> Commit"]
+```
 
-// 2. Inspect APOC Core version
-RETURN apoc.version() AS version;
+*Caption: Batching splits one giant write into small bounded transactions so Neo4j's heap memory stays flat.*
+
+---
+
+## Hands-On Walkthrough: Safe Batching & APOC Check in Python
+
+**Pinned Versions:** `Python 3.12+`, `neo4j 6.x`, `Neo4j 5.x`
+
+Create `src/m3_apoc_batch.py`:
+
+```python
+import os
+from dotenv import load_dotenv
+from neo4j import GraphDatabase
+
+load_dotenv()
+URI = os.environ["NEO4J_URI"]
+AUTH = (os.environ["NEO4J_USER"], os.environ["NEO4J_PASSWORD"])
+
+
+def main() -> None:
+    with GraphDatabase.driver(URI, auth=AUTH) as driver:
+        recs, _, _ = driver.execute_query("RETURN apoc.version() AS version", database_="neo4j")
+        print("APOC Core version:", recs[0]["version"])
+
+        batch_res, _, _ = driver.execute_query(
+            """
+            CALL apoc.periodic.iterate(
+              "MATCH (w:Work) WHERE w.title_lower IS NULL RETURN w",
+              "SET w.title_lower = toLower(w.title)",
+              {batchSize: 500, parallel: false}
+            ) YIELD batches, total
+            RETURN batches, total
+            """,
+            database_="neo4j",
+        )
+        print("Batch result:", batch_res[0].data())
+
+
+if __name__ == "__main__":
+    main()
 ```
 
 ---

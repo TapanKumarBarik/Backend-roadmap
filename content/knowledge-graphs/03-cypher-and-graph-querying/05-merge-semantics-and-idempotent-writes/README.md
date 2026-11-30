@@ -59,12 +59,58 @@ Data pipelines crash halfway through. When you re-run your loader, `CREATE` blin
 
 ---
 
-## Hands-On Walkthrough: Safe `ON CREATE` / `ON MATCH` Ingestion
+## Visual Diagram: Safe `MERGE` Order vs. Full-Pattern Trap
 
-```cypher
+```mermaid
+flowchart LR
+  subgraph Safe["Safe Pattern (Nodes First, Then Edge)"]
+    S1["MERGE (a:Author {id})"] --> S2["MERGE (w:Work {id})"] --> S3["MERGE (a)-[:AUTHORED]->(w)"]
+  end
+  subgraph Trap["Trap (Full-Pattern MERGE)"]
+    T1["MERGE (a {id})-[:AUTHORED]->(w {id})"] -->|"Edge missing"| T2["Tries to create duplicate a & w!"]
+  end
+```
+
+*Caption: Merging endpoints individually before merging the relationship prevents duplicate-node creation and constraint errors.*
+
+---
+
+## Hands-On Walkthrough: Safe `ON CREATE` / `ON MATCH` Ingestion in Python
+
+**Pinned Versions:** `Python 3.12+`, `neo4j 6.x`, `Neo4j 5.x`
+
+Create `src/m3_merge_idempotent.py`:
+
+```python
+import os
+from dotenv import load_dotenv
+from neo4j import GraphDatabase
+
+load_dotenv()
+URI = os.environ["NEO4J_URI"]
+AUTH = (os.environ["NEO4J_USER"], os.environ["NEO4J_PASSWORD"])
+
+UPSERT_WORK = """
 MERGE (w:Work {openalex_id: $oid})
-ON CREATE SET w.title = $title, w.created_at = datetime()
+ON CREATE SET w.title = $title, w.cited_by_count = $cites, w.created_at = datetime()
 ON MATCH SET  w.cited_by_count = $cites, w.updated_at = datetime()
+RETURN w.openalex_id AS id, w.cited_by_count AS cites
+"""
+
+
+def main() -> None:
+    with GraphDatabase.driver(URI, auth=AUTH) as driver:
+        for run, cites in ((1, 10), (2, 12)):
+            _, summary, _ = driver.execute_query(
+                UPSERT_WORK, oid="W_35_DEMO", title="Idempotent Merge Demo", cites=cites, database_="neo4j"
+            )
+            print(f"Run {run} -> nodes_created={summary.counters.nodes_created}")
+
+        driver.execute_query("MATCH (w:Work {openalex_id: 'W_35_DEMO'}) DELETE w", database_="neo4j")
+
+
+if __name__ == "__main__":
+    main()
 ```
 
 ---
