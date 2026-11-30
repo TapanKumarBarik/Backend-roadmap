@@ -564,14 +564,15 @@ test('the study packs page offers every PDF in its HTML: a link for each file, t
   const html = fs.readFileSync(path.join(ROOT, 'dist', 'study-packs', 'index.html'), 'utf8');
   assert.match(html, /<title>Azure Study Packs · [^<]+<\/title>/);
   assert.match(html, new RegExp(`<link rel="canonical" href="${config.site.url}/study-packs/">`));
-  assert.match(html, /<h1>Azure study packs<\/h1>/);
+  assert.match(html, /<h1>Study packs &amp; PDF books<\/h1>/);
   assert.doesNotMatch(html, /noindex/);
   assert.doesNotMatch(html, /%BLOCK_|%DEVELOPER_|%SITE_/, 'no placeholder is left in the page');
   const catalogue = JSON.parse(fs.readFileSync(path.join(ROOT, config.content.dir, 'study-packs.json'), 'utf8'));
   const files = catalogue.sections.flatMap((section) => section.packs.flatMap((pack) => pack.files));
   assert.ok(files.length >= 20, 'the catalogue lists the books');
-  assert.equal((html.match(/<article class="tool-card study-pack"/g) || []).length, catalogue.sections.reduce((sum, section) => sum + section.packs.length, 0), 'a card for each pack');
-  assert.equal((html.match(/type="application\/pdf"/g) || []).length, files.length, 'a link for each file');
+  // The page also carries hand-written cards (the LLD and Python books), so the catalogue's packs and files are checked one by one rather than by total.
+  for (const pack of catalogue.sections.flatMap((section) => section.packs)) assert.ok(html.includes(`id="${pack.id}"`) || html.includes(pack.title), `a card for the pack ${pack.id}`);
+  assert.ok((html.match(/type="application\/pdf"/g) || []).length >= files.length, 'a link for each file');
   for (const f of files) {
     const href = `/${catalogue.folder}/${f.file}`;
     assert.ok(html.includes(`href="${href}"`), `it links to ${href}`);

@@ -120,7 +120,7 @@ function preprocessMarkdown(md) {
   });
 
   // 5. Render markdown to HTML
-  let html = marked.parse(out, { gfm: true, breaks: false });
+  let html = String(marked.parse(out, { gfm: true, breaks: false, async: false }));
 
   // 6. Style [!NOTE], [!TIP], [!WARNING], [!IMPORTANT], [!CAUTION], [!KEY] blockquotes
   html = html.replace(/<blockquote>\s*<p>\[!(NOTE|TIP|WARNING|IMPORTANT|CAUTION|KEY)\]\s*([\s\S]*?)<\/blockquote>/gi, (_, kind, inner) => {
@@ -274,7 +274,8 @@ export async function buildPdf(browser, { outPath, title, subtitle, category, fi
   await page.addStyleTag({ path: katexCssPath });
   await page.addScriptTag({ path: mermaidJsPath });
   const mermaidErrors = await page.evaluate(async () => {
-    /* global document, mermaid */
+    /* global document */
+    const mermaid = /** @type {any} */ (globalThis).mermaid;
     mermaid.initialize({ startOnLoad: false, theme: 'default', securityLevel: 'loose' });
     const nodes = [...document.querySelectorAll('.mermaid')];
     const errors = [];
