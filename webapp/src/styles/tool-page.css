@@ -513,17 +513,47 @@ body.tool.tool--lesson::before { opacity: 0.18; mask-image: linear-gradient(180d
 .about__bio { font-family: var(--sans); font-size: 17px; }
 .about .tool-sources { clear: both; }
 
-/* ---------- the study packs page: a card for each pack, a link for each PDF with what it is beside it ---------- */
+/* ---------- the study packs page: search, tabs, featured books shelf, and 2-col card grid ---------- */
+.study-packs-page .tool-main { max-width: 1120px; }
+.sp-toolbar { margin: var(--space-5) 0 var(--space-6); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); display: grid; gap: var(--space-3); }
+.sp-search-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.sp-search-wrap { position: relative; flex: 1 1 280px; display: flex; align-items: center; }
+.sp-search { width: 100%; padding: 10px 38px 10px 14px; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; }
+.sp-search:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sp-clear { position: absolute; right: 8px; border: 0; background: transparent; color: var(--fg-muted); font-size: 18px; line-height: 1; cursor: pointer; padding: 4px 8px; border-radius: var(--r-sm); }
+.sp-clear:hover { color: var(--fg); background: var(--surface-2); }
+.sp-count { font-family: var(--mono); font-size: 13px; color: var(--fg-muted); white-space: nowrap; }
+.sp-tabs { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.sp-tab { padding: 6px 13px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); color: var(--fg-muted); font-family: var(--sans); font-size: 13.5px; font-weight: 600; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
+.sp-tab:hover { border-color: var(--accent); color: var(--fg); }
+.sp-tab.is-active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sp-featured { margin-bottom: var(--space-6); }
+.sp-featured-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: var(--space-3); }
+.sp-featured-head h2 { margin: 0; font-size: 16px; text-transform: uppercase; letter-spacing: .06em; color: var(--fg-muted); }
+.sp-featured-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--space-3); }
+.sp-book-card { display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: var(--r-lg); background: var(--surface); text-decoration: none; color: inherit; transition: transform .15s, border-color .15s, box-shadow .15s; }
+.sp-book-card:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: 0 6px 20px rgba(0, 0, 0, .08); }
+.sp-book-badge { display: inline-block; align-self: flex-start; font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft, rgba(124, 58, 237, .12)); color: var(--accent); }
+.sp-book-title { font-family: var(--sans); font-size: 15.5px; font-weight: 700; line-height: 1.35; color: var(--fg); }
+.sp-book-meta { font-family: var(--mono); font-size: 12px; color: var(--fg-muted); }
+.sp-empty { padding: var(--space-8) var(--space-4); text-align: center; border: 1px dashed var(--border-strong); border-radius: var(--r-lg); color: var(--fg-muted); }
+
 .study-section { margin-top: var(--space-8); }
-.study-section > p { font-family: var(--sans); font-size: 17px; color: var(--fg-muted); }
-.study-totals { margin-top: var(--space-4); }
-.tool-main .study-pack h3 { margin: 0; font-family: var(--sans); font-size: 20px; letter-spacing: 0; text-transform: none; }
-.study-code { display: inline-block; margin-right: var(--space-2); padding: 1px var(--space-2); border: 1px solid var(--border); border-radius: var(--r-md); font-family: var(--mono); font-size: 14px; font-weight: 600; color: var(--fg-muted); vertical-align: 2px; }
-.study-pack > p { margin: var(--space-2) 0 0; font-family: var(--sans); font-size: 17px; line-height: 1.65; }
-.study-files { margin: var(--space-4) 0 0; padding: 0; list-style: none; display: grid; gap: var(--space-3); }
-.study-files li { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); row-gap: 2px; }
-.study-files a { font-family: var(--sans); font-size: 17px; font-weight: 600; }
-.study-meta { font-family: var(--sans); font-size: var(--text-sm); color: var(--fg-subtle); }
+.study-section > h2 { margin: 0 0 var(--space-2); font-size: 24px; }
+.study-section > p { margin: 0 0 var(--space-4); font-family: var(--sans); font-size: 15.5px; color: var(--fg-muted); max-width: 72ch; }
+.study-totals { margin: 0 0 var(--space-4); font-family: var(--mono); font-size: 13px; color: var(--fg-muted); }
+.study-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: var(--space-4); align-items: start; }
+@media (max-width: 520px) { .study-cards-grid { grid-template-columns: 1fr; } }
+.study-pack { margin: 0; border-top: 3px solid var(--border-strong); display: flex; flex-direction: column; }
+.tool-main .study-pack h3 { margin: 0; font-family: var(--sans); font-size: 18px; letter-spacing: 0; text-transform: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.study-code { display: inline-block; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: var(--accent); }
+.study-pack > p { margin: var(--space-2) 0 0; font-family: var(--sans); font-size: 14.5px; line-height: 1.55; color: var(--fg-muted); }
+.study-files { margin: var(--space-4) 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.study-files li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 8px 10px; border: 1px solid var(--border-subtle); border-radius: var(--r-md); background: var(--bg); transition: border-color .15s, background .15s; }
+.study-files li:hover { border-color: var(--accent); background: var(--surface-2); }
+.study-files a { font-family: var(--sans); font-size: 14.5px; font-weight: 600; text-decoration: none; flex: 1 1 200px; }
+.study-files a::before { content: "PDF"; display: inline-block; margin-right: 8px; padding: 1px 5px; border-radius: 4px; background: rgba(220, 38, 38, .12); color: #dc2626; font-family: var(--mono); font-size: 10px; font-weight: 800; letter-spacing: .04em; vertical-align: 1px; }
+.study-meta { font-family: var(--mono); font-size: 11.5px; color: var(--fg-subtle); white-space: nowrap; }
 
 /* ---------- the TCP Congestion & Flow Control Lab (/tools/tcp-congestion/) ---------- */
 .tc-chart-box { margin: var(--space-4) 0; }

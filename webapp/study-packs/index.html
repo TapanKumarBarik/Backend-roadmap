@@ -20,20 +20,73 @@
 <meta name="twitter:image" content="%SITE_SOCIAL_IMAGE%">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"Azure Study Packs","url":"%SITE_URL%/study-packs/","isAccessibleForFree":true,"author":{"@type":"Person","name":"%DEVELOPER_NAME%"}}</script>
 </head>
-<body class="tool">
+<body class="tool study-packs-page">
 <header class="tool-top">
   <a class="tool-brand" href="/">%SITE_NAME%</a>
   <nav aria-label="Related">
-    <a href="/learn/">Linux to Cloud</a>
+    <a href="/lld/">LLD Masterclass</a>
+    <a href="/tools/">Interactive Labs</a>
     <a href="/practice/">Practice</a>
-    <a href="/tracker/">Prep tracker</a>
     <a href="/about/">About</a>
   </nav>
 </header>
 
 <main class="tool-main">
-  <h1>Azure study packs</h1>
-  <p class="tool-lead">Free PDF books and lab workbooks for the Azure certifications, from AZ-900 to AB-100, written for self-study by %DEVELOPER_NAME%. Open a PDF in the browser or save it to read later.</p>
+  <h1>Study packs &amp; PDF books</h1>
+  <p class="tool-lead">Free, offline-ready PDF books, Python LLD guides, and Azure lab workbooks written for self-study by %DEVELOPER_NAME%. Open any PDF in your browser or save it for offline reading.</p>
+
+  <div class="sp-toolbar" role="region" aria-label="Filter study packs">
+    <div class="sp-search-row">
+      <div class="sp-search-wrap">
+        <input id="sp-search" class="sp-search" type="search" placeholder="Search PDFs (e.g. SOLID, Strategy, Parking Lot, AZ-104, Concurrency...)" autocomplete="off">
+        <button id="sp-clear" class="sp-clear" type="button" aria-label="Clear search" hidden>&times;</button>
+      </div>
+      <span id="sp-count" class="sp-count"></span>
+    </div>
+    <div class="sp-tabs" role="tablist" aria-label="Study pack categories">
+      <button class="sp-tab is-active" type="button" role="tab" aria-selected="true" data-cat="all">All Packs</button>
+      <button class="sp-tab" type="button" role="tab" aria-selected="false" data-cat="oop-solid">OOP &amp; SOLID</button>
+      <button class="sp-tab" type="button" role="tab" aria-selected="false" data-cat="patterns">Design Patterns</button>
+      <button class="sp-tab" type="button" role="tab" aria-selected="false" data-cat="case-studies">Case Studies</button>
+      <button class="sp-tab" type="button" role="tab" aria-selected="false" data-cat="interview">Concurrency &amp; Interview</button>
+      <button class="sp-tab" type="button" role="tab" aria-selected="false" data-cat="azure">Azure &amp; Cloud</button>
+    </div>
+  </div>
+
+  <section id="sp-featured" class="sp-featured" aria-label="Featured complete books">
+    <div class="sp-featured-head">
+      <h2>Complete Python Books (Start Here)</h2>
+    </div>
+    <div class="sp-featured-grid">
+      <a class="sp-book-card" href="/notes/lld-study-pack/oop-complete-guide.pdf" type="application/pdf">
+        <span class="sp-book-badge">OOP · Book</span>
+        <span class="sp-book-title">Object-Oriented Programming — Complete Guide</span>
+        <span class="sp-book-meta">7 Chapters · Python</span>
+      </a>
+      <a class="sp-book-card" href="/notes/lld-study-pack/solid-complete-guide.pdf" type="application/pdf">
+        <span class="sp-book-badge">SOLID · Book</span>
+        <span class="sp-book-title">SOLID Principles — Complete Study Guide</span>
+        <span class="sp-book-meta">9 Chapters · Python</span>
+      </a>
+      <a class="sp-book-card" href="/notes/lld-study-pack/design-patterns-complete-guide.pdf" type="application/pdf">
+        <span class="sp-book-badge">GoF · Book</span>
+        <span class="sp-book-title">All Design Patterns — Complete Python Guide</span>
+        <span class="sp-book-meta">35 Chapters · Python</span>
+      </a>
+      <a class="sp-book-card" href="/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf" type="application/pdf">
+        <span class="sp-book-badge">Machine Coding</span>
+        <span class="sp-book-title">LLD Machine Coding Case Studies — Complete Guide</span>
+        <span class="sp-book-meta">9 Chapters · Python</span>
+      </a>
+      <a class="sp-book-card" href="/notes/lld-study-pack/lld-concurrency-and-interview-guide.pdf" type="application/pdf">
+        <span class="sp-book-badge">Interview · Book</span>
+        <span class="sp-book-title">Concurrency, Architecture &amp; LLD Interview Guide</span>
+        <span class="sp-book-meta">6 Chapters · Python</span>
+      </a>
+    </div>
+  </section>
+
+  <div id="sp-empty" class="sp-empty" hidden>No PDFs match your search. Try clearing the filter or searching another topic.</div>
 
     %BLOCK_STUDY_PACKS%
 
@@ -192,5 +245,6 @@
 </main>
 
 <script type="module" src="/src/tools/plain.js"></script>
+<script type="module" src="/src/tools/studyPacksPage.js"></script>
 </body>
 </html>
