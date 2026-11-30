@@ -351,9 +351,9 @@ In [Lesson 0.3: Installing Protégé and Configuring Ontology Reasoners](../03-i
 ---
 
 ## Further Reading
-- *Neo4j Python Driver Manual* — Neo4j Official Documentation
-- *Neo4j Cypher Manual (`MERGE` & Constraints)* — Neo4j Official Documentation
-- *Neo4j Aura Free Documentation* — Neo4j Cloud Docs
+- [Neo4j Python Driver Manual (`6.x`)](https://neo4j.com/docs/python-manual/current/) — Neo4j Official Documentation
+- [Neo4j Cypher Manual (`MERGE` & Constraints)](https://neo4j.com/docs/cypher-manual/current/) — Neo4j Official Documentation
+- [Neo4j Data Modeling Guide](https://neo4j.com/docs/getting-started/current/data-modeling/) — Neo4j Official Documentation
 
 ---
 

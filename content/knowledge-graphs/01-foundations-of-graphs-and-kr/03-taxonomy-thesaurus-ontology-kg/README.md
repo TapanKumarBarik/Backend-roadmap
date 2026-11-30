@@ -243,7 +243,8 @@ In [Lesson 1.4: Knowledge Representation Fundamentals](../04-knowledge-represent
 ---
 
 ## Further Reading
-- *SKOS Simple Knowledge Organization System Primer* — W3C Working Group Note
+- [SKOS Simple Knowledge Organization System Primer](https://www.w3.org/TR/skos-primer/) — W3C Working Group Note
+- [OWL 2 Web Ontology Language Primer](https://www.w3.org/TR/owl2-primer/) — W3C Recommendation
 - *Toward Principles for the Design of Ontologies Used for Knowledge Sharing* — Thomas R. Gruber (1993)
 
 ---

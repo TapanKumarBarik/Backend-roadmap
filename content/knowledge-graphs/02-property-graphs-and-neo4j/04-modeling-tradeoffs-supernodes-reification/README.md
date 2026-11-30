@@ -264,7 +264,8 @@ In [Lesson 2.5: Module 2 Review & Property Graph Modeling Quiz](../05-module-2-r
 ---
 
 ## Further Reading
-- *Neo4j Graph Data Modeling: Intermediate Nodes & Dense Nodes* — Neo4j Official Documentation
+- [Neo4j Graph Data Modeling: Intermediate Nodes & Supernodes](https://neo4j.com/docs/getting-started/current/data-modeling/) — Neo4j Official Documentation
+- [Neo4j Cypher Manual](https://neo4j.com/docs/cypher-manual/current/) — Neo4j Official Documentation
 
 ---
 

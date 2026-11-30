@@ -46,7 +46,7 @@ In this lesson, you will compare all three models concretely—and simulate in P
 ### 1. Relational Data Model
 - **Formal Definition (Codd, 1970):** A data model organizing facts into mathematical relations (tables) of fixed columns (attributes) and rows (tuples), linked across tables via primary keys and foreign keys.
 - **Plain-English Explanation:** Data lives in strict spreadsheets; connections between rows are recomputed at query time by matching IDs (`JOIN`).
-- **Real-World Use:** Financial ledgers, payroll, inventory balances, and ACID transactional systems.
+- **Real-World Use:** Financial ledgers, payroll, inventory balances, and **ACID** *(Atomicity, Consistency, Isolation, Durability—all-or-nothing safe transactions)* systems.
 - **Maturity:** **Widely used in industry.**
 
 ### 2. Document Data Model
@@ -292,7 +292,7 @@ In [Lesson 1.2: Graph Theory Fundamentals](../02-graph-theory-fundamentals/READM
 
 ## Further Reading
 - *A Relational Model of Data for Large Shared Data Banks* — E. F. Codd (1970)
-- *Neo4j: Graph Databases vs. Relational Databases* — Neo4j Official Documentation
+- [Neo4j Graph Data Modeling Guide](https://neo4j.com/docs/getting-started/current/data-modeling/) — Neo4j Official Documentation
 
 ---
 

@@ -67,7 +67,7 @@ In this lesson, you will install **Protégé 5.6.9** (the standard open-source o
 
 | Reasoner | Availability in Protégé | Strengths | Best For |
 | :--- | :--- | :--- | :--- |
-| **HermiT** | Built-in / one-click plugin | Full OWL 2 DL support; fast hypertableau calculus | Everyday ontology debugging & classification |
+| **HermiT** | Built-in / one-click plugin | Full OWL 2 DL support; fast hypertableau calculus *(a formal tree-search proof method)* | Everyday ontology debugging & classification |
 | **Pellet** | Plugin (Openllet) | Full OWL 2 DL + SWRL rules + explanations | Rule-heavy ontologies and explanation trees |
 | **ELK** | Plugin | Ultra-fast polynomial time for OWL 2 EL | Huge biomedical taxonomies (100k+ classes) |
 
@@ -332,10 +332,10 @@ In [Lesson 0.4: Setting Up a Local SPARQL Triple Store (Apache Jena Fuseki)](../
 ---
 
 ## Further Reading
-- *OWL 2 Web Ontology Language Primer (Second Edition)* — W3C Recommendation
-- *RDF 1.1 Turtle: Terse RDF Triple Language* — W3C Recommendation
-- *Protégé Desktop Documentation* — Stanford Center for Biomedical Informatics Research
-- *RDFLib 7.6.0 Documentation* — RDFLib Project
+- [OWL 2 Web Ontology Language Primer (Second Edition)](https://www.w3.org/TR/owl2-primer/) — W3C Recommendation
+- [RDF 1.1 Turtle: Terse RDF Triple Language](https://www.w3.org/TR/turtle/) — W3C Recommendation
+- [Protégé Desktop Documentation](https://protege.stanford.edu/) — Stanford Center for Biomedical Informatics Research
+- [RDFLib Documentation](https://rdflib.readthedocs.io/) — RDFLib Project
 
 ---
 

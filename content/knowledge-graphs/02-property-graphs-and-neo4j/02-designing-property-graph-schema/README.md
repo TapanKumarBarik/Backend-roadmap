@@ -230,7 +230,8 @@ In [Lesson 2.3: Neo4j Constraints, Indexes, and Identity Management](../03-neo4j
 ---
 
 ## Further Reading
-- *Neo4j Graph Data Modeling Best Practices* — Neo4j Official Documentation
+- [Neo4j Graph Data Modeling Best Practices](https://neo4j.com/docs/getting-started/current/data-modeling/) — Neo4j Official Documentation
+- [OpenAlex Documentation](https://docs.openalex.org/) — OpenAlex
 
 ---
 

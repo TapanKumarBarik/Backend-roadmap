@@ -244,7 +244,7 @@ In [Lesson 1.5: Industry Applications and Realistic Boundaries of Knowledge Grap
 
 ## Further Reading
 - *The Description Logic Handbook* — Baader et al. (Cambridge University Press)
-- *W3C OWL 2 Primer (Classes, Properties, Individuals)* — W3C
+- [OWL 2 Web Ontology Language Primer (Classes, Properties, Individuals)](https://www.w3.org/TR/owl2-primer/) — W3C Recommendation
 
 ---
 

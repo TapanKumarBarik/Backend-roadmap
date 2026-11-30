@@ -46,7 +46,7 @@ In Neo4j, **indexes** find your *starting nodes* fast, and **constraints** prote
 ### 1. Constraints vs. Indexes
 - **Uniqueness Constraint (`IS UNIQUE`):** Guarantees no two nodes with the same label share the same property value, **and automatically creates a backing range index**.
 - **Range Index (`CREATE INDEX`):** Speeds up equality (`=`), range (`>=`, `<`), `STARTS WITH`, and `IS NOT NULL` lookups on non-unique properties like `publication_year` or `name`.
-- **Full-Text Index (`CREATE FULLTEXT INDEX`):** Lucene-backed tokenized search across text fields like `w.title` and `w.abstract`.
+- **Full-Text Index (`CREATE FULLTEXT INDEX`):** Powered by **Apache Lucene** *(a fast text search engine that splits sentences into searchable word tokens)* for fields like `w.title` and `w.abstract`.
 - **Edition Note:** Property existence (`IS NOT NULL`) and Node Key constraints require **Neo4j Enterprise** (or Aura Professional/Enterprise). On **Community / Aura Free**, use `UNIQUE` constraints + application-level / Python validation before writing!
 
 ### 2. Never Rely on Internal Neo4j Node IDs
@@ -248,7 +248,8 @@ In [Lesson 2.4: Property Graph Modeling Trade-Offs](../04-modeling-tradeoffs-sup
 ---
 
 ## Further Reading
-- *Neo4j Cypher Manual: Constraints & Indexes* — Neo4j Official Documentation
+- [Neo4j Cypher Manual: Constraints & Indexes](https://neo4j.com/docs/cypher-manual/current/) — Neo4j Official Documentation
+- [Neo4j Python Driver Manual](https://neo4j.com/docs/python-manual/current/) — Neo4j Official Documentation
 
 ---
 

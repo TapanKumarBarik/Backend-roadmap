@@ -273,7 +273,8 @@ In [Lesson 2.2: Designing a Property Graph Schema from Domain Requirements](../0
 ---
 
 ## Further Reading
-- *Neo4j Graph Data Modeling Fundamentals* — Neo4j GraphAcademy / Official Docs
+- [Neo4j Graph Data Modeling Guide](https://neo4j.com/docs/getting-started/current/data-modeling/) — Neo4j Official Documentation
+- [Neo4j Python Driver Manual](https://neo4j.com/docs/python-manual/current/) — Neo4j Official Documentation
 
 ---
 

@@ -307,8 +307,9 @@ In [Lesson 0.2: Installing and Configuring Neo4j Desktop and Aura Free](../02-in
 
 ## Further Reading
 - *Knowledge Graphs* — Aidan Hogan et al., ACM Computing Surveys (2021)
-- *OpenAlex Documentation* — `https://docs.openalex.org`
-- *W3C Semantic Web Standards Overview* — World Wide Web Consortium (W3C)
+- [OpenAlex Documentation](https://docs.openalex.org/) — OpenAlex (`CC0 1.0`)
+- [W3C RDF 1.1 Turtle](https://www.w3.org/TR/turtle/) — World Wide Web Consortium (W3C)
+- [Neo4j Graph Data Modeling Guide](https://neo4j.com/docs/getting-started/current/data-modeling/) — Neo4j Official Docs
 
 ---
 

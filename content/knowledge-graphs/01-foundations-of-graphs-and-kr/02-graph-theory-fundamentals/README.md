@@ -178,7 +178,7 @@ Components: [{'W2', 'W1', 'W3', 'W4'}, {'W5', 'W6'}]
 
 1. **Mistake:** Omitting a `visited` set in BFS/DFS on a graph with cycles.
    - **What you will observe:** Infinite loop or `RecursionError`.
-   - **Fix:** Always track visited nodes (or visited edges for Eulerian traversals).
+   - **Fix:** Always track visited nodes (or visited edges when walking every edge once).
 2. **Mistake:** Confusing **in-degree** with **out-degree** in directed graphs.
    - **Fix:** Always read arrow direction explicitly (`(Paper)-[:CITES]->(CitedPaper)` means `in-degree` = citations received).
 3. **Mistake:** Assuming a real-world citation graph is always a strict DAG.
@@ -341,7 +341,7 @@ In [Lesson 1.3: The Semantic Spectrum](../03-taxonomy-thesaurus-ontology-kg/READ
 
 ## Further Reading
 - *Introduction to Graph Theory* — Richard J. Trudeau
-- *Neo4j Graph Data Science: Path Finding & Connectivity* — Neo4j Official Documentation
+- [Neo4j Cypher Manual: Patterns & Paths](https://neo4j.com/docs/cypher-manual/current/) — Neo4j Official Documentation
 
 ---
 

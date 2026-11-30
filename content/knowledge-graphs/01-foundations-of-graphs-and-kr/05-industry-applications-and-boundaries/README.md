@@ -220,8 +220,8 @@ In [Lesson 1.6: Module 1 Review & Knowledge Representation Quiz](../06-module-1-
 
 ## Further Reading
 - *Google Official Blog: Introducing the Knowledge Graph* (2012)
-- *Schema.org Documentation* — `https://schema.org`
-- *Wikidata Documentation* — Wikimedia Foundation
+- [Schema.org Documentation](https://schema.org/) — Schema.org
+- [Wikidata Documentation](https://www.wikidata.org/wiki/Wikidata:Main_Page) — Wikimedia Foundation
 
 ---
 
