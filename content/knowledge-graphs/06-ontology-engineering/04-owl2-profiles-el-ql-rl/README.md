@@ -57,6 +57,56 @@ flowchart LR
   DL --> RL["OWL 2 RL (Rule Materialization)"]
 ```
 
+> [!TIP]
+> **Choosing a Profile in Practice:** If your graph lives in a triple store (Fuseki, GraphDB) or Python pipeline and you want fast rule materialization (`inverseOf`, `SymmetricProperty`, `subClassOf`), target **OWL 2 RL**.
+
+---
+
+## Hands-On Walkthrough: OWL 2 RL Rule Materialization in Python (`rdflib 7.6.0`)
+
+Because **OWL 2 RL** boils down to `IF -> THEN` forward-chaining rules, you can materialize core RL inferences directly in Python without a heavy tableaux reasoner:
+
+```python
+from rdflib import Graph, Namespace
+from rdflib.namespace import OWL, RDF, RDFS
+
+ONTO = Namespace("https://kg.example.org/openalex/ontology#")
+OA = Namespace("https://kg.example.org/openalex/")
+
+g = Graph()
+g.add((ONTO.JournalArticle, RDFS.subClassOf, ONTO.Work))
+g.add((ONTO.authoredBy, OWL.inverseOf, ONTO.authored))
+g.add((ONTO.coauthoredWith, RDF.type, OWL.SymmetricProperty))
+
+g.add((OA.w1, RDF.type, ONTO.JournalArticle))
+g.add((OA.ada, ONTO.authored, OA.w1))
+g.add((OA.ada, ONTO.coauthoredWith, OA.charles))
+
+# Lightweight OWL 2 RL forward-chaining loop
+changed = True
+while changed:
+    new_triples = set()
+    for s, _, cls in g.triples((None, RDF.type, None)):
+        for sup in g.objects(cls, RDFS.subClassOf):
+            if (s, RDF.type, sup) not in g:
+                new_triples.add((s, RDF.type, sup))
+    for p_inv, _, p in g.triples((None, OWL.inverseOf, None)):
+        for s, _, o in g.triples((None, p, None)):
+            if (o, p_inv, s) not in g:
+                new_triples.add((o, p_inv, s))
+    for sym_p in g.subjects(RDF.type, OWL.SymmetricProperty):
+        for s, _, o in g.triples((None, sym_p, None)):
+            if (o, sym_p, s) not in g:
+                new_triples.add((o, sym_p, s))
+    for t in new_triples:
+        g.add(t)
+    changed = bool(new_triples)
+
+print("Inferred Work?", (OA.w1, RDF.type, ONTO.Work) in g)
+print("Inferred authoredBy?", (OA.w1, ONTO.authoredBy, OA.ada) in g)
+print("Inferred symmetric coauthor?", (OA.charles, ONTO.coauthoredWith, OA.ada) in g)
+```
+
 ---
 
 ## Practice Exercises
@@ -138,6 +188,8 @@ In [Lesson 6.5: Ontology Engineering in Protégé: Methodologies and Competency 
 
 ## Further Reading
 - [OWL 2 Profiles](https://www.w3.org/TR/owl2-profiles/) — W3C Recommendation
+- [OWL 2 Web Ontology Language Primer](https://www.w3.org/TR/owl2-primer/) — W3C Recommendation
+- [RDFLib Documentation](https://rdflib.readthedocs.io/) — Python RDF graph & rule materialization API
 
 ---
 

@@ -47,6 +47,13 @@ In this lesson, you will fetch a deterministic, reproducible **slice of scholarl
 ### 2. OpenAlex Inverted-Index Abstracts
 - **Real-World Quirk:** To respect publisher text rules while remaining indexable, OpenAlex stores `abstract_inverted_index` as `{"word": [pos1, pos2, ...]}` instead of a single string. Reconstructing the abstract takes a simple 6-line Python sort by position!
 
+```mermaid
+flowchart LR
+  API["OpenAlex /works API"] -->|"Cursor pagination"| INV["abstract_inverted_index"]
+  INV -->|"reconstruct_abstract()"| CLEAN["Normalized JSON Record"]
+  CLEAN -->|"1 JSON object per line"| JSONL["data/openalex_slice.jsonl"]
+```
+
 ---
 
 ## Hands-On Walkthrough: Fetch & Inspect `data/openalex_slice.jsonl`

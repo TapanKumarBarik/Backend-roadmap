@@ -54,6 +54,16 @@ In this lesson, you will lock down `requirements.txt` with our verified course v
 - **`httpx` (`>=0.27,<1.0`):** Modern sync/async HTTP client for OpenAlex API fetching and Fuseki SPARQL calls.
 - **`python-dotenv`:** Loads `.env` secrets safely without hard-coding passwords.
 
+```mermaid
+flowchart LR
+  VENV["Python 3.12+ (.venv)"] --> NEO["neo4j 6.x (Bolt)"]
+  VENV --> RDF["rdflib 7.6.0 + pyshacl 0.40.2"]
+  VENV --> HTTP["httpx + python-dotenv"]
+  NEO --> DB1["Neo4j Instance"]
+  RDF --> DB2["RDF / Turtle / SHACL"]
+  HTTP --> DB3["OpenAlex API & Fuseki"]
+```
+
 ---
 
 ## Hands-On Walkthrough: Pin & Verify All Dependencies

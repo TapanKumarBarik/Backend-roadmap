@@ -48,7 +48,9 @@ Understanding that **RDFS is an inference vocabulary, not a validation gate** is
 ### 2. `rdfs:domain` and `rdfs:range` (Inference, NOT Validation!)
 - **`rdfs:domain`:** Declares the expected class of the **Subject** of a property. If `oa:X :authored oa:W1` and `:authored rdfs:domain :Author`, RDFS **infers** `oa:X a :Author`!
 - **`rdfs:range`:** Declares the expected class (or datatype) of the **Object**. If `:authored rdfs:range :Work`, RDFS **infers** `oa:W1 a :Work`!
-- **Note:** If you want to *reject* bad types instead of inferring them, use **SHACL** (Module 7).
+
+> [!WARNING]
+> **RDFS Is Not a Validation Gate:** Adding `rdfs:domain` or `rdfs:range` will **never** reject an untyped or mistyped triple. Instead, a reasoner adds *new* `rdf:type` triples. If you want to reject bad data, use **SHACL** (Module 7).
 
 ---
 
@@ -194,6 +196,8 @@ In [Lesson 6.2: OWL 2 Core: Classes, Individuals, Object/Datatype Properties, an
 
 ## Further Reading
 - [RDF Schema 1.1](https://www.w3.org/TR/rdf-schema/) — W3C Recommendation
+- [W3C OWL 2 Primer](https://www.w3.org/TR/owl2-primer/) — How OWL 2 extends RDFS
+- [RDFLib Documentation](https://rdflib.readthedocs.io/) — Python RDF & RDFS graph API
 
 ---
 

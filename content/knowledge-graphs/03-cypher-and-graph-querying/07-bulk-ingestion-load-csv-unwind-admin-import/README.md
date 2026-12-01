@@ -49,6 +49,13 @@ The production sweet spot is **`UNWIND $rows AS row` batching** (500–2,000 row
 | **`LOAD CSV` + `IN TRANSACTIONS`** | Fast | Yes | Yes (needs URL/import dir) | Clean tabular CSV files |
 | **`neo4j-admin database import`** | Fastest (millions/sec) | No (empty DB only) | **No** (offline local/self-hosted only) | Initial billion-edge bootstrap |
 
+```mermaid
+flowchart LR
+  JSONL["data/openalex_slice.jsonl"] -->|"Chunk 500-1,000 rows"| UNW["UNWIND $rows AS row"]
+  UNW -->|"Idempotent"| MERGEW["MERGE (:Work)"]
+  MERGEW -->|"FOREACH authorships"| AUTH["MERGE (:Author)-[:HAS_AUTHORSHIP]->(:Authorship)-[:FOR_WORK]->(:Work)"]
+```
+
 ---
 
 ## Hands-On Walkthrough: Load `data/openalex_slice.jsonl` into Neo4j

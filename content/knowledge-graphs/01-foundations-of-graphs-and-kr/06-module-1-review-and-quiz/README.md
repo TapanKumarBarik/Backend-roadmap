@@ -121,6 +121,13 @@ In [Lesson 2.1: Labeled Property Graph (LPG) Model](../../02-property-graphs-and
 
 ---
 
+## Further Reading
+- [Neo4j Graph Modeling Guidelines](https://neo4j.com/docs/getting-started/data-modeling/guide-data-modeling/) — Neo4j Official Docs
+- [NetworkX Documentation](https://networkx.org/documentation/stable/) — Python Graph Theory Library
+- [W3C RDF 1.1 Primer](https://www.w3.org/TR/rdf11-primer/) — Knowledge Representation & Graph Standards
+
+---
+
 ## BIBLE UPDATE
 - **Lesson:** `1.6 — Module 1 Review & Knowledge Representation Quiz` — Synthesized Module 1 and published `schemas/ADR-01.md`.
 - **New Glossary Entries:** None.

@@ -50,6 +50,14 @@ A Cypher query that returns in 15 milliseconds on 200 test papers can stall for 
 | **`Eager`** | Buffers *all* rows in memory before the next write/read | Split reads and writes cleanly or isolate stages |
 | **High `DbHits`** | Excessive storage reads per row | Start from the most selective node/index first |
 
+```mermaid
+flowchart LR
+  Q["Cypher Query"] --> EXP["1. EXPLAIN (No execution)"]
+  EXP -->|"Check for Scans / Cartesian / Eager"| FIX["Add Constraint / Index or Rewrite"]
+  EXP -->|"Clean Plan"| PROF["2. PROFILE (Measures DbHits)"]
+  PROF -->|"NodeUniqueIndexSeek"| FAST["Low DbHits & Fast Latency"]
+```
+
 ---
 
 ## Hands-On Walkthrough: Inspect `PROFILE` in Python

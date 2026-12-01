@@ -94,9 +94,54 @@ oa:w1 a :Work ; :fundedBy oa:g1 .
 
 When HermiT runs, `oa:w1` is **automatically classified** as `:FundedWork`!
 
+### Verifying & Inspecting Defined Classes in Python (`rdflib 7.6.0`)
+
+```python
+from rdflib import Graph, Namespace
+from rdflib.namespace import OWL, RDF
+
+ONTO = Namespace("https://kg.example.org/openalex/ontology#")
+
+ttl = """
+@prefix :     <https://kg.example.org/openalex/ontology#> .
+@prefix oa:   <https://kg.example.org/openalex/> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+
+:Work  a owl:Class .
+:Grant a owl:Class .
+:fundedBy a owl:ObjectProperty .
+
+:FundedWork a owl:Class ;
+    owl:equivalentClass [
+        a owl:Class ;
+        owl:intersectionOf (
+            :Work
+            [ a owl:Restriction ;
+              owl:onProperty :fundedBy ;
+              owl:someValuesFrom :Grant ]
+        )
+    ] .
+
+oa:g1 a :Grant .
+oa:w1 a :Work ; :fundedBy oa:g1 .
+"""
+
+g = Graph().parse(data=ttl, format="turtle")
+
+# Simulate existential classification for :FundedWork in Python
+for work in g.subjects(RDF.type, ONTO.Work):
+    if any((g_id, RDF.type, ONTO.Grant) in g for g_id in g.objects(work, ONTO.fundedBy)):
+        g.add((work, RDF.type, ONTO.FundedWork))
+
+print("Inferred FundedWorks:", list(g.subjects(RDF.type, ONTO.FundedWork)))
+```
+
 ---
 
 ## Common Mistakes
+
+> [!WARNING]
+> **The `owl:allValuesFrom` Vacuous-Truth Trap:** Under OWL's Open-World Assumption, an individual with **zero** `:fundedBy` edges vacuously satisfies `owl:allValuesFrom :Grant`! Always use `owl:someValuesFrom` (or `minQualifiedCardinality 1`) when at least one link is required.
 
 1. **Mistake:** Using `owl:allValuesFrom` (`only`) instead of `owl:someValuesFrom` (`some`) for a defined class.
    - **What you will observe:** Under Open-World Assumption, an entity with **zero** `:fundedBy` edges vacuously satisfies `allValuesFrom`, classifying un-funded papers as `:FundedWork`!
@@ -191,6 +236,8 @@ In [Lesson 6.4: OWL 2 Profiles (`EL`, `QL`, `RL`) and Expressivity vs. Scalabili
 
 ## Further Reading
 - [OWL 2 Web Ontology Language Primer](https://www.w3.org/TR/owl2-primer/) — W3C Recommendation
+- [Protégé Official Site](https://protege.stanford.edu/) — Visual OWL 2 ontology editor & HermiT integration
+- [RDFLib Documentation](https://rdflib.readthedocs.io/) — Python RDF graph manipulation
 
 ---
 

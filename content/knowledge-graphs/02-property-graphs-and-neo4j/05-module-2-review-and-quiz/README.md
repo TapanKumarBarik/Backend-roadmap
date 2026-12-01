@@ -106,6 +106,12 @@ In **Module 3**, Lesson `3.1`: *Cypher Fundamentals: `MATCH`, `WHERE`, `RETURN`,
 
 ---
 
+## Further Reading
+- [Neo4j Data Modeling Guide](https://neo4j.com/docs/getting-started/data-modeling/guide-data-modeling/) — Neo4j Official Docs
+- [Neo4j Cypher Constraints & Indexes](https://neo4j.com/docs/cypher-manual/current/constraints/) — Neo4j Cypher Manual
+
+---
+
 ## BIBLE UPDATE
 - **Lesson:** `2.5 — Module 2 Review & Property Graph Modeling Quiz` — Finalized v1 OpenAlex Neo4j schema with constraints, indexes, and `:Authorship` reification.
 - **New Glossary Entries:** None.

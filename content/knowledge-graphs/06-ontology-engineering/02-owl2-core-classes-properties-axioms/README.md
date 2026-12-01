@@ -101,7 +101,10 @@ print(g.serialize(format="turtle"))
 
 ## Common Mistakes
 
-1. **Mistake:** Trying to declare a `DatatypeProperty` as `Symmetric` or `Transitive` (literals cannot be Subjects!).
+> [!WARNING]
+> **Datatype Properties Cannot Be Symmetric, Transitive, or Inverse:** Literals (like `"2025"` or `"MIT"`) can never be the Subject of an RDF triple. Only `owl:ObjectProperty` can be declared `Symmetric`, `Transitive`, or `InverseOf`.
+
+1. **Mistake:** Trying to declare a `DatatypeProperty` as `Symmetric` or `Transitive`.
    - **Fix:** Only `owl:ObjectProperty` can be `Symmetric`, `Transitive`, or `InverseOf`.
 2. **Mistake:** Putting `owl:FunctionalProperty` on `:hasDOI` and then giving one paper two *different* DOI strings—under OWL's Non-Unique Name Assumption, two *individuals* on a functional ObjectProperty get merged (`owl:sameAs`), while two different *literals* cause an **inconsistency**!
 
@@ -195,6 +198,8 @@ In [Lesson 6.3: OWL 2 Restrictions, Defined Classes, and Logical Axioms](../03-o
 
 ## Further Reading
 - [OWL 2 Web Ontology Language Primer](https://www.w3.org/TR/owl2-primer/) — W3C Recommendation
+- [Protégé Official Site](https://protege.stanford.edu/) — Visual OWL 2 ontology editor
+- [RDFLib Documentation](https://rdflib.readthedocs.io/) — Python OWL/RDF graph serialization
 
 ---
 
