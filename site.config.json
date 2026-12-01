@@ -55,7 +55,8 @@
       "neural-networks",
       "genai",
       "learn",
-      "lld"
+      "lld",
+      "knowledge-graphs"
     ],
     "placeholderMarker": "has not been written yet",
     "placeholderScanLines": 25,
@@ -437,6 +438,37 @@
               "25-design-patterns-one-at-a-time",
               "26-csharp-and-dotnet-interview",
               "27-python-interview"
+            ]
+          }
+        ]
+      },
+      "knowledge-graphs": {
+        "label": "Ontologies & Knowledge Graphs",
+        "short": "Knowledge Graphs",
+        "blurb": "Property Graphs (Neo4j & Cypher), RDF, Turtle/JSON-LD, SPARQL, OWL 2 & SKOS ontologies, SHACL validation, and GraphRAG pipelines.",
+        "groups": [
+          {
+            "label": "Foundations & Property Graphs",
+            "tracks": [
+              "00-environment-setup",
+              "01-foundations-of-graphs-and-kr",
+              "02-property-graphs-and-neo4j",
+              "03-cypher-and-graph-querying"
+            ]
+          },
+          {
+            "label": "Semantic Web & Ontologies",
+            "tracks": [
+              "04-rdf-and-linked-data",
+              "05-sparql",
+              "06-ontology-engineering"
+            ]
+          },
+          {
+            "label": "Reasoning, Validation & Hybrid Systems",
+            "tracks": [
+              "07-reasoning-and-validation",
+              "08-kg-construction-and-hybrid-systems"
             ]
           }
         ]
