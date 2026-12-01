@@ -1,24 +1,3 @@
----
-title: "1.5 Industry Applications and Realistic Boundaries of Knowledge Graphs"
-seo_title: "Industry Knowledge Graph Use Cases & Limits (Lesson 1.5)"
-description: "Explore documented industry Knowledge Graph applications in search, life sciences, and fraud—and learn when a KG is overkill."
-slug: "industry-applications-and-boundaries"
-primary_keyword: "knowledge graph industry applications"
-secondary_keywords:
-  - "when not to use knowledge graphs"
-  - "wikidata knowledge graph"
-  - "schema.org web graphs"
-  - "knowledge graph trade-offs"
-difficulty: "Beginner"
-reading_time: "20 min"
-prerequisites:
-  - "1.3"
-  - "1.4"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
----
-
 # 1.5 · Industry Applications and Realistic Boundaries of Knowledge Graphs
 
 Knowledge Graphs are powerful—but they are not magic pixie dust. Plenty of teams spend six months designing a 200-class ontology for a problem that a single PostgreSQL table and a `WHERE` clause would have solved in an afternoon.
@@ -222,12 +201,3 @@ In [Lesson 1.6: Module 1 Review & Knowledge Representation Quiz](../06-module-1-
 - *Google Official Blog: Introducing the Knowledge Graph* (2012)
 - [Schema.org Documentation](https://schema.org/) — Schema.org
 - [Wikidata Documentation](https://www.wikidata.org/wiki/Wikidata:Main_Page) — Wikimedia Foundation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `1.5 — Industry Applications and Realistic Boundaries` — Covered documented KG use cases and anti-use-case criteria.
-- **New Glossary Entries:** `Entity Disambiguation`.
-- **Project Schema & State:** `src/m1_kg_fit_check.py` added.
-- **Technical Decisions:** None.
-- **Verification Items:** None.

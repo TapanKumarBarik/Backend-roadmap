@@ -161,8 +161,3 @@ In [Lesson 8.2: Entity Resolution, Record Linkage & Canonicalization](../02-enti
 - [RDFLib Documentation](https://rdflib.readthedocs.io/)
 - [pySHACL Repository & Docs](https://github.com/RDFLib/pySHACL)
 - [Neo4j Cypher Manual (UNWIND & MERGE)](https://neo4j.com/docs/cypher-manual/current/clauses/merge/)
-
----
-
-## BIBLE UPDATE
-- **Created:** Production OpenAlex ETL & validation-gate pattern (`transform_work` + `run_etl_batch` with deterministic IRIs and `quarantine_graph`).

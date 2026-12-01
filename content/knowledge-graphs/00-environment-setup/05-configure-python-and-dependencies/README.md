@@ -1,26 +1,3 @@
----
-title: "0.5 Configuring Python, Virtual Environments, and Project Dependencies"
-seo_title: "Configure Python KG Dependencies (Lesson 0.5)"
-description: "Pin neo4j 6.x, rdflib 7.6.0, pyshacl 0.40.2, and httpx in requirements.txt and verify both Neo4j and SPARQL connectivity."
-slug: "configure-python-and-dependencies"
-primary_keyword: "python knowledge graph dependencies"
-secondary_keywords:
-  - "neo4j rdflib pyshacl setup"
-  - "requirements.txt python kg"
-  - "virtual environment python"
-difficulty: "Beginner"
-reading_time: "25 min"
-prerequisites:
-  - "0.2"
-  - "0.4"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  neo4j_driver: "6.x"
-  rdflib: "7.6.0"
-  pyshacl: "0.40.2"
----
-
 # 0.5 · Configuring Python, Virtual Environments, and Project Dependencies
 
 Have you ever cloned a tutorial repository, run `python main.py`, and immediately hit `ImportError` or a breaking API change because the author forgot to pin their library versions? Knowledge Graph tooling spans binary Bolt drivers, XML/Turtle parsers, and SHACL validators—so **reproducible dependency pinning** is essential from day one.
@@ -242,12 +219,3 @@ In [Lesson 0.6: Fetching and Inspecting the Guided Project Dataset](../06-load-g
 - [Neo4j Python Driver Manual](https://neo4j.com/docs/python-manual/current/) — Neo4j
 - [RDFLib Documentation](https://rdflib.readthedocs.io/) — RDFLib
 - [PySHACL Repository](https://github.com/RDFLib/pyshacl) — RDFLib / PySHACL
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `0.5 — Configuring Python & Dependencies` — Pinned `requirements.txt` and created `src/health_check.py`.
-- **New Glossary Entries:** `Virtual Environment (.venv)`, `requirements.txt`.
-- **Project Schema & State:** `requirements.txt` and `src/health_check.py` added.
-- **Technical Decisions:** Include `networkx` as pure-Python GDS fallback for Aura Free learners.
-- **Verification Items:** None.

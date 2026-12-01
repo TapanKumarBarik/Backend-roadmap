@@ -1,28 +1,19 @@
----
-title: "6.1 RDFS Fundamentals: Classes, Subclasses, rdfs:domain, and rdfs:range"
-seo_title: "RDFS Fundamentals: Subclasses, Domain & Range (Lesson 6.1)"
-description: "Learn RDF Schema (RDFS): rdfs:Class, rdfs:subClassOf, rdfs:subPropertyOf, and why rdfs:domain and rdfs:range infer types instead of rejecting data."
-slug: "rdfs-classes-subclasses-domain-range"
-primary_keyword: "rdfs domain range inference"
-secondary_keywords:
-  - "rdfs subclassof vs rdf type"
-  - "rdf schema tutorial python"
-  - "rdfs entailment"
-difficulty: "Beginner"
-reading_time: "30 min"
-prerequisites:
-  - "4.6"
-last_updated: "2026-12-01"
-pinned_versions:
-  python: "3.12+"
-  rdflib: "7.6.0"
----
-
 # 6.1 · RDFS Fundamentals: Classes, Subclasses, `rdfs:domain`, and `rdfs:range`
 
 Every SQL developer who learns **RDFS (RDF Schema)** makes the exact same mistake at least once: they write `:authored rdfs:domain :Author` expecting the database to *reject* a triple if the subject isn't already typed as `:Author`. Instead, RDFS **infers** that the subject *must be* an `:Author`!
 
+### Real-World Analogy: The Club Bouncer vs. The Detective
+- **SQL / JSON Schema / SHACL is a Club Bouncer:** If your ID doesn't say `"Author"`, the bouncer blocks you at the door (`400 Bad Request`).
+- **RDFS is a Detective:** The detective sees a clue (`oa:ada :authored oa:paper_1`) and knows the rule (*"Only `:Author`s `:authored` things"*). Instead of rejecting the clue, the detective deduces a **new fact**: *"Aha! `oa:ada` must be an `:Author`!"*
+
 Understanding that **RDFS is an inference vocabulary, not a validation gate** is the #1 mental shift in Semantic Web engineering.
+
+### Set-Theoretic Intuition (Why Multiple Domains Mean `AND`)
+In set theory, `C1 rdfs:subClassOf C2` means $C_1 \subseteq C_2$ (every member of $C_1$ is also in $C_2$). When you write:
+- `:hasTitle rdfs:domain :Work` $\implies \text{Subjects}(:hasTitle) \subseteq :Work$
+- `:hasTitle rdfs:domain :Source` $\implies \text{Subjects}(:hasTitle) \subseteq :Source$
+
+Both rules hold simultaneously, so any subject with `:hasTitle` is forced into the **intersection** $:Work \cap :Source$! That is why multiple `rdfs:domain` declarations mean **`AND`**, never `OR`.
 
 ---
 
@@ -198,12 +189,3 @@ In [Lesson 6.2: OWL 2 Core: Classes, Individuals, Object/Datatype Properties, an
 - [RDF Schema 1.1](https://www.w3.org/TR/rdf-schema/) — W3C Recommendation
 - [W3C OWL 2 Primer](https://www.w3.org/TR/owl2-primer/) — How OWL 2 extends RDFS
 - [RDFLib Documentation](https://rdflib.readthedocs.io/) — Python RDF & RDFS graph API
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `6.1 — RDFS Fundamentals` — Covered `rdfs:subClassOf`, `rdfs:subPropertyOf`, and `rdfs:domain`/`range` inference semantics.
-- **New Glossary Entries:** `RDFS (RDF Schema)`, `rdfs:domain / rdfs:range`.
-- **Project Schema & State:** No schema changes.
-- **Technical Decisions:** Never attach multiple `rdfs:domain` classes to shared properties.
-- **Verification Items:** None.

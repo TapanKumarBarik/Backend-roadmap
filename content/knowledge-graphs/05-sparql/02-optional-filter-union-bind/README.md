@@ -1,23 +1,3 @@
----
-title: "5.2 OPTIONAL, FILTER, UNION, and BIND in SPARQL"
-seo_title: "SPARQL OPTIONAL, FILTER, UNION & BIND (Lesson 5.2)"
-description: "Handle sparse RDF graphs with OPTIONAL, filter strings/dates with FILTER, merge alternative patterns with UNION, and compute values with BIND."
-slug: "optional-filter-union-bind"
-primary_keyword: "sparql optional filter union bind"
-secondary_keywords:
-  - "sparql optional filter trap"
-  - "sparql regex langmatches"
-  - "sparql bind coalesce"
-difficulty: "Beginner"
-reading_time: "30 min"
-prerequisites:
-  - "5.1"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  rdflib: "7.6.0"
----
-
 # 5.2 · `OPTIONAL`, `FILTER`, `UNION`, and `BIND` in SPARQL
 
 Just like Cypher's `OPTIONAL MATCH`, RDF graphs frequently have missing properties—a paper might lack a `schema:datePublished` year or a `dcterms:subject` topic. In SPARQL, **`OPTIONAL`** keeps unmatched rows, **`FILTER`** applies expressions (`>=`, `REGEX`, `LANG`, `BOUND`), **`UNION`** combines alternative graph patterns, and **`BIND`** computes new variables cleanly.
@@ -192,12 +172,3 @@ In [Lesson 5.3: SPARQL Property Paths (`+`, `*`, `/`, `^`)](../03-sparql-propert
 
 ## Further Reading
 - [SPARQL 1.1: Optional, Union, Filter, Bind](https://www.w3.org/TR/sparql11-query/) — W3C Recommendation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `5.2 — OPTIONAL, FILTER, UNION, BIND` — Covered sparse RDF querying and `OPTIONAL`+`FILTER` scoping in `src/m5_optional_filter.py`.
-- **New Glossary Entries:** `OPTIONAL`, `BIND`, `BOUND(?v)`.
-- **Project Schema & State:** `src/m5_optional_filter.py` added.
-- **Technical Decisions:** Keep `FILTER`s on optional variables inside `OPTIONAL { ... }`.
-- **Verification Items:** None.

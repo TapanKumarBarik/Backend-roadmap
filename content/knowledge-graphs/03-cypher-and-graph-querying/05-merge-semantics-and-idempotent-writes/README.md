@@ -1,24 +1,3 @@
----
-title: "3.5 MERGE Semantics, ON CREATE / ON MATCH, and Idempotent Writes"
-seo_title: "Cypher MERGE Idempotent Writes & Pitfalls (Lesson 3.5)"
-description: "Write crash-safe, re-runnable Neo4j ingestion queries using MERGE, ON CREATE SET, ON MATCH SET, and avoid the full-pattern MERGE trap."
-slug: "merge-semantics-and-idempotent-writes"
-primary_keyword: "cypher merge idempotent writes"
-secondary_keywords:
-  - "neo4j merge on create on match"
-  - "merge full pattern trap"
-  - "idempotent graph ingestion"
-difficulty: "Intermediate"
-reading_time: "30 min"
-prerequisites:
-  - "2.3"
-  - "3.1"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  neo4j_driver: "6.x"
----
-
 # 3.5 · `MERGE` Semantics, `ON CREATE` / `ON MATCH`, and Idempotent Writes
 
 Data pipelines crash halfway through. When you re-run your loader, `CREATE` blindly inserts duplicate nodes and relationships—corrupting every citation count in your Knowledge Graph.
@@ -229,12 +208,3 @@ In [Lesson 3.6: Subqueries (`CALL { ... }`) and Composable Cypher Pipelines](../
 
 ## Further Reading
 - [Neo4j Cypher Manual: MERGE](https://neo4j.com/docs/cypher-manual/current/) — Neo4j Official Documentation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `3.5 — MERGE Semantics & Idempotent Writes` — Covered `ON CREATE`/`ON MATCH` and avoiding the full-pattern `MERGE` trap.
-- **New Glossary Entries:** `Idempotency`, `ON CREATE SET / ON MATCH SET`.
-- **Project Schema & State:** No schema changes.
-- **Technical Decisions:** Put only constrained unique IDs inside `MERGE { ... }`; always `MERGE` nodes before relationships.
-- **Verification Items:** None.

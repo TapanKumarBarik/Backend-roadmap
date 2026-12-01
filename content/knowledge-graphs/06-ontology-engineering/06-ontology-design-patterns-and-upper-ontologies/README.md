@@ -218,9 +218,3 @@ In [Lesson 6.7: SKOS Taxonomies & Concept Schemes](../07-skos-taxonomies-and-con
 - [W3C Defining N-ary Relations on the Semantic Web](https://www.w3.org/TR/swbp-n-aryRelations/)
 - [W3C OWL 2 Primer](https://www.w3.org/TR/owl2-primer/)
 - [RDFLib Documentation](https://rdflib.readthedocs.io/)
-
----
-
-## BIBLE UPDATE
-- **Added ODP Blueprint:** `:Authorship` N-ary / Agent-Role pattern (`:contributor`, `:forWork`, `:withAffiliation`, `:authorPosition`) documented for OpenAlex multi-author/affiliation modeling.
-- **Clarified:** Industry vocabulary reuse (`Schema.org`, `SKOS`, `PROV-O`) vs. `[Academic/Niche]` Upper Ontologies (`BFO`, `DOLCE`).

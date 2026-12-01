@@ -1,25 +1,3 @@
----
-title: "2.2 Designing a Property Graph Schema from Domain Requirements"
-seo_title: "Designing a Neo4j Property Graph Schema (Lesson 2.2)"
-description: "Translate competency questions into clean Neo4j node labels, relationship types, directionality, and our v1 Guided Project schema."
-slug: "designing-property-graph-schema"
-primary_keyword: "neo4j property graph schema design"
-secondary_keywords:
-  - "graph data modeling"
-  - "competency questions neo4j"
-  - "nodes vs properties"
-  - "relationship directionality"
-difficulty: "Beginner"
-reading_time: "35 min"
-prerequisites:
-  - "2.1"
-  - "1.6"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  neo4j_driver: "6.x"
----
-
 # 2.2 · Designing a Property Graph Schema from Domain Requirements
 
 The fastest way to ruin a graph database is to mirror your SQL tables 1-to-1—or worse, dump raw JSON keys into nodes without thinking about the questions users will ask. A good property graph schema is **question-driven**: every label, relationship, and direction exists to make real queries fast, readable, and unambiguous.
@@ -232,12 +210,3 @@ In [Lesson 2.3: Neo4j Constraints, Indexes, and Identity Management](../03-neo4j
 ## Further Reading
 - [Neo4j Graph Data Modeling Best Practices](https://neo4j.com/docs/getting-started/current/data-modeling/) — Neo4j Official Documentation
 - [OpenAlex Documentation](https://docs.openalex.org/) — OpenAlex
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `2.2 — Designing a Property Graph Schema` — Designed the v1 OpenAlex LPG schema (`Work`, `Author`, `Institution`, `Source`, `Topic`) driven by CQs.
-- **New Glossary Entries:** `Schema`, `Competency Question (CQ)`.
-- **Project Schema & State:** `v1` LPG schema finalized (`5` node labels, `6` relationship types) in `src/m2_schema_check.py`.
-- **Technical Decisions:** Single-direction relationships only (never duplicate inverse edges in Neo4j).
-- **Verification Items:** None.

@@ -1,24 +1,3 @@
----
-title: "3.3 Aggregations, Grouping, and List Comprehensions in Cypher"
-seo_title: "Cypher Aggregations, collect() & WITH Pipelines (Lesson 3.3)"
-description: "Compute graph metrics using count, sum, collect(), WITH pipelines, and Cypher list comprehensions for clean JSON-ready outputs."
-slug: "aggregations-grouping-and-with"
-primary_keyword: "cypher aggregations collect with"
-secondary_keywords:
-  - "neo4j group by implicit"
-  - "cypher list comprehension"
-  - "cypher with clause"
-difficulty: "Intermediate"
-reading_time: "30 min"
-prerequisites:
-  - "3.1"
-  - "3.2"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  neo4j_driver: "6.x"
----
-
 # 3.3 · Aggregations, Grouping, and List Comprehensions in Cypher
 
 Unlike SQL, Cypher has **no `GROUP BY` keyword**. Any non-aggregated expression in your `RETURN` or `WITH` clause *automatically* becomes the grouping key! Understanding this implicit grouping rule—along with `collect()`, `WITH` chaining, and list comprehensions—lets you transform graph neighborhoods directly into clean nested API payloads.
@@ -225,12 +204,3 @@ In [Lesson 3.4: Variable-Length Paths, `shortestPath`, and Cycle Avoidance](../0
 
 ## Further Reading
 - [Neo4j Cypher Manual: Aggregating Functions & WITH](https://neo4j.com/docs/cypher-manual/current/) — Neo4j Official Documentation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `3.3 — Aggregations, Grouping & List Comprehensions` — Covered implicit grouping, `collect(DISTINCT ...)`, `WITH` pipelines, and list comprehensions.
-- **New Glossary Entries:** `Implicit Grouping`, `WITH Clause`.
-- **Project Schema & State:** No schema changes.
-- **Technical Decisions:** Always use `DISTINCT` inside `count()`/`collect()` on multi-branch matches.
-- **Verification Items:** None.

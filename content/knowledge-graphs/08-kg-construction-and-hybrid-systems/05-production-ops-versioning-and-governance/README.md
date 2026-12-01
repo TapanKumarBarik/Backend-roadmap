@@ -19,10 +19,13 @@ flowchart LR
     CI2 -->|"Fail"| BLK["Block Merge"]
 ```
 
-### A. Ontology Semantic Versioning (`owl:versionInfo` & `owl:deprecated`)
-Never silently delete a class IRI from `ontologies/openalex-ontology.ttl`! Instead:
-1. Bump `owl:versionInfo "1.1.0"` and `owl:versionIRI <https://kg.example.org/openalex/ontology/1.1.0>`.
-2. Mark retired terms with **`owl:deprecated true`** and `rdfs:comment "Use :newProperty instead."@en` for at least one release cycle.
+### A. Ontology Governance: Roles, RFCs & Semantic Versioning
+An enterprise ontology fails when three teams edit the same vocabulary with no ownership. Borrow proven **Ontology Governance** practices:
+- **Ontology Steward & Domain Owners:** One steward owns core upper/shared classes (`:Agent`, `:Work`, `:Grant`), while domain teams propose extensions via Pull Requests (RFCs) backed by new **Competency Questions**.
+- **Semantic Versioning (`owl:versionInfo` & `owl:versionIRI`):** Never silently delete a class IRI from `ontologies/openalex-ontology.ttl`!
+  1. Bump `owl:versionInfo "1.1.0"` and `owl:versionIRI <https://kg.example.org/openalex/ontology/1.1.0>`.
+  2. Mark retired terms with **`owl:deprecated true`** and `rdfs:comment "Use :newProperty instead."@en` for at least one release cycle.
+- **Compliance & Auditability:** Every schema change must pass `audit_ontology()` (`rdfs:label` + CQ coverage) and `pyshacl` regression tests before merging.
 
 ### B. Data Lineage with `PROV-O`
 Attach provenance to every ingested named graph (`oa:graph/batch_2026_12_01`) using W3C **PROV-O**:
@@ -134,8 +137,3 @@ In [Lesson 8.6: Module 8 Review, Final Quiz & Course Capstone](../06-module-8-re
 - [W3C PROV-O Overview](https://www.w3.org/TR/prov-o/)
 - [W3C OWL 2 Primer (Versioning)](https://www.w3.org/TR/owl2-primer/)
 - [RDFLib Documentation](https://rdflib.readthedocs.io/)
-
----
-
-## BIBLE UPDATE
-- **Established:** Production KG governance blueprint (`owl:versionInfo` / `owl:deprecated`, `PROV-O` TriG named-graph provenance, and CI/CD `rdflib` + `pyshacl` gates).

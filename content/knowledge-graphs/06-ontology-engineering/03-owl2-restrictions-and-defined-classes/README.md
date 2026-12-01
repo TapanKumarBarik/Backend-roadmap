@@ -1,25 +1,21 @@
----
-title: "6.3 OWL 2 Restrictions, Defined Classes, and Logical Axioms"
-seo_title: "OWL 2 Restrictions & Defined Classes (Lesson 6.3)"
-description: "Author existential (someValuesFrom), universal (allValuesFrom), cardinality restrictions, owl:equivalentClass defined classes, and disjointness axioms."
-slug: "owl2-restrictions-and-defined-classes"
-primary_keyword: "owl 2 restrictions equivalentclass"
-secondary_keywords:
-  - "owl somevaluesfrom allvaluesfrom"
-  - "defined class vs primitive class"
-  - "owl disjointwith"
-difficulty: "Intermediate"
-reading_time: "40 min"
-prerequisites:
-  - "6.2"
-last_updated: "2026-12-01"
-pinned_versions:
-  protege: "5.6.9"
----
-
 # 6.3 · OWL 2 Restrictions, Defined Classes, and Logical Axioms
 
 In Lesson 6.2, you declared classes manually (`oa:W1 a :JournalArticle`). What if you want the ontology reasoner to **automatically classify** any `:Work` that has at least one `:fundedBy` link to a `:Grant` as a **`:FundedWork`**—without anyone manually tagging it?
+
+### Real-World Analogy: The Menu Definition (The Classic Protégé Pizza Example)
+In Stanford's famous **Pizza Ontology**, how does a kitchen know what makes a `VegetarianPizza`?
+- **Primitive Class (`rdfs:subClassOf`):** *"If it's a `MargheritaPizza`, it has `Mozzarella` and `Tomato`."* That only works one way: if someone hands you a mystery pizza with Mozzarella and Tomato, you can't be 100% sure it's a Margherita (maybe it also has anchovies!).
+- **Defined Class (`owl:equivalentClass`):** *"A `VegetarianPizza` **is by definition** a `Pizza` whose toppings are **only** `VegetarianTopping`."* Because the rule is **Necessary AND Sufficient ($\equiv$)**, any pizza meeting the criteria is **automatically classified** as `VegetarianPizza`!
+
+### Description Logic ($\mathcal{DL}$) Symbols You Will See
+Ontology papers and Protégé use compact mathematical notation for restrictions:
+- $\sqcap$ (**Intersection / `AND`**): `:Work` $\sqcap$ `...`
+- $\sqcup$ (**Union / `OR`**): `:Article` $\sqcup$ `:Book`
+- $\exists$ (**Existential / `owl:someValuesFrom`**): *"At least one link"* ($\exists :fundedBy.:Grant$)
+- $\forall$ (**Universal / `owl:allValuesFrom`**): *"All links, if any exist"* ($\forall :hasTopping.:VegTopping$)
+
+> [!NOTE]
+> **The Closure Axiom Pattern (Practitioner Best Practice):** In OWL, saying a `Margherita` has `someValuesFrom Mozzarella` and `someValuesFrom Tomato` does *not* forbid pepperoni under OWA! To close a class, add a **Closure Axiom**: `allValuesFrom (Mozzarella or Tomato)`.
 
 That is the superpower of **OWL 2 Defined Classes (`owl:equivalentClass`)** and **Property Restrictions** (`someValuesFrom`, `allValuesFrom`, `minQualifiedCardinality`).
 
@@ -238,12 +234,3 @@ In [Lesson 6.4: OWL 2 Profiles (`EL`, `QL`, `RL`) and Expressivity vs. Scalabili
 - [OWL 2 Web Ontology Language Primer](https://www.w3.org/TR/owl2-primer/) — W3C Recommendation
 - [Protégé Official Site](https://protege.stanford.edu/) — Visual OWL 2 ontology editor & HermiT integration
 - [RDFLib Documentation](https://rdflib.readthedocs.io/) — Python RDF graph manipulation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `6.3 — OWL 2 Restrictions & Defined Classes` — Covered `someValuesFrom`, `allValuesFrom`, `equivalentClass`, and `AllDisjointClasses`.
-- **New Glossary Entries:** `Defined Class`, `Existential Restriction (someValuesFrom)`, `Disjointness`.
-- **Project Schema & State:** `ontologies/06-restrictions-demo.ttl` added.
-- **Technical Decisions:** Enforce `AllDisjointClasses` across core top-level OpenAlex entity classes.
-- **Verification Items:** None.

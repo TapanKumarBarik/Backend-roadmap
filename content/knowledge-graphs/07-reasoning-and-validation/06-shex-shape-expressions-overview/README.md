@@ -124,8 +124,3 @@ In [Lesson 7.7: Module 7 Review & Quiz](../07-module-7-review-and-quiz/README.md
 - [ShEx Specification](https://shexspec.github.io/spec/) — Shape Expressions Community Group
 - [W3C SHACL Specification](https://www.w3.org/TR/shacl/) — W3C Recommendation
 - [pySHACL Repository & Docs](https://github.com/RDFLib/pySHACL)
-
----
-
-## BIBLE UPDATE
-- **Documented:** ShEx vs. SHACL comparison (`[Niche/Interoperability]`), confirming **SHACL (`pyshacl 0.40.2`)** as the primary validation standard for OpenAlex.

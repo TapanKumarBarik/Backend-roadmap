@@ -1,26 +1,3 @@
----
-title: "2.1 Labeled Property Graph (LPG) Model: Nodes, Relationships, Labels, and Properties"
-seo_title: "Labeled Property Graph (LPG) Model in Neo4j (Lesson 2.1)"
-description: "Learn the four building blocks of Neo4j's Labeled Property Graph model—nodes, labels, typed relationships, and properties—with Python examples."
-slug: "lpg-model-nodes-relationships-properties"
-primary_keyword: "labeled property graph model"
-secondary_keywords:
-  - "neo4j nodes and relationships"
-  - "relationship properties vs node properties"
-  - "neo4j labels"
-  - "property graph vs rdf"
-difficulty: "Beginner"
-reading_time: "25 min"
-prerequisites:
-  - "1.2"
-  - "0.2"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  neo4j_driver: "6.x"
-  neo4j_db: "5.x / Aura Free"
----
-
 # 2.1 · Labeled Property Graph (LPG) Model: Nodes, Relationships, Labels, and Properties
 
 In a relational database, if an author writes a paper *as first author in 2025 while affiliated with MIT*, you have to create an `authorships` join table with extra columns (`position`, `year`, `institution_id`). In **RDF 1.1**, edges cannot carry properties directly without blank-node reification or RDF 1.2 triple terms.
@@ -275,12 +252,3 @@ In [Lesson 2.2: Designing a Property Graph Schema from Domain Requirements](../0
 ## Further Reading
 - [Neo4j Graph Data Modeling Guide](https://neo4j.com/docs/getting-started/current/data-modeling/) — Neo4j Official Documentation
 - [Neo4j Python Driver Manual](https://neo4j.com/docs/python-manual/current/) — Neo4j Official Documentation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `2.1 — Labeled Property Graph (LPG) Model` — Covered nodes, labels, relationships, properties, and `DETACH DELETE`.
-- **New Glossary Entries:** `Node`, `Label`, `Relationship Type`, `Property`, `DETACH DELETE`.
-- **Project Schema & State:** `src/m2_lpg_basics.py` added.
-- **Technical Decisions:** Enforce Neo4j naming conventions (`PascalCase` labels, `UPPER_SNAKE_CASE` relationship types, `snake_case` property keys).
-- **Verification Items:** None.

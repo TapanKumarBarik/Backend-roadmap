@@ -1,23 +1,3 @@
----
-title: "4.2 Named Graphs and RDF Datasets (TriG & N-Quads)"
-seo_title: "Named Graphs, TriG & N-Quads in RDF (Lesson 4.2)"
-description: "Partition RDF triples into Named Graphs using TriG and N-Quads for provenance, multi-tenancy, and ontology vs instance separation."
-slug: "named-graphs-and-rdf-datasets"
-primary_keyword: "rdf named graphs trig n-quads"
-secondary_keywords:
-  - "rdf dataset vs rdf graph"
-  - "rdflib conjunctivegraph dataset"
-  - "named graphs provenance"
-difficulty: "Beginner"
-reading_time: "25 min"
-prerequisites:
-  - "4.1"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  rdflib: "7.6.0"
----
-
 # 4.2 · Named Graphs and RDF Datasets (TriG & N-Quads)
 
 Imagine your Knowledge Graph ingests facts from three sources: curated OpenAlex metadata (`CC0`), an automated NLP extractor (which sometimes makes mistakes), and a temporary test batch. If you dump all triples into one flat bucket, how do you **delete or re-run just the NLP extractor's triples** without touching the curated OpenAlex facts?
@@ -206,12 +186,3 @@ In [Lesson 4.3: RDF Serialization Formats: Turtle, N-Triples, and JSON-LD](../03
 ## Further Reading
 - [RDF 1.1 TriG Specification](https://www.w3.org/TR/trig/) — W3C Recommendation
 - [RDF 1.1 N-Quads Specification](https://www.w3.org/TR/n-quads/) — W3C Recommendation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `4.2 — Named Graphs & RDF Datasets` — Covered TriG, N-Quads, and `rdflib.Dataset` partitioning (`src/m4_named_graphs.py`).
-- **New Glossary Entries:** `Named Graph`, `RDF Dataset`, `TriG / N-Quads`.
-- **Project Schema & State:** `src/m4_named_graphs.py` added.
-- **Technical Decisions:** Separate `graph/ontology` and `graph/openalex` named graphs in Fuseki/TriG.
-- **Verification Items:** None.

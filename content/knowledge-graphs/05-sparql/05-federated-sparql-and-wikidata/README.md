@@ -1,25 +1,3 @@
----
-title: "5.5 Federated SPARQL Queries (SERVICE) and Querying Wikidata"
-seo_title: "Federated SPARQL SERVICE & Querying Wikidata (Lesson 5.5)"
-description: "Query live Wikidata over SPARQL and combine remote facts with your local RDF graph using SPARQL 1.1 Federated Query (SERVICE)."
-slug: "federated-sparql-and-wikidata"
-primary_keyword: "federated sparql service wikidata"
-secondary_keywords:
-  - "wikidata sparql python"
-  - "sparql service silent"
-  - "linked data enrichment"
-difficulty: "Intermediate"
-reading_time: "35 min"
-prerequisites:
-  - "5.1"
-  - "5.2"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  httpx: "0.27+"
-  fuseki: "6.3.0"
----
-
 # 5.5 · Federated SPARQL Queries (`SERVICE`) and Querying Wikidata
 
 Remember **5-Star Linked Data** from Lesson 4.5? The real payoff of global HTTP IRIs arrives when you can write **one query** that reads your local OpenAlex graph and reaches across the internet to **Wikidata's live SPARQL endpoint** (`https://query.wikidata.org/sparql`) to pull down country coordinates, founding years, or Wikipedia links—without copying all of Wikipedia onto your laptop!
@@ -224,12 +202,3 @@ In [Lesson 5.6: Practical SPARQL Patterns and Performance Considerations](../06-
 ## Further Reading
 - [SPARQL 1.1 Federated Query](https://www.w3.org/TR/sparql11-federated-query/) — W3C Recommendation
 - [Wikidata SPARQL Query Service Guide](https://www.wikidata.org/wiki/Wikidata:SPARQL_query_service) — Wikimedia Foundation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `5.5 — Federated SPARQL & Wikidata` — Covered `SERVICE`, `SERVICE SILENT`, `VALUES`, and live Wikidata queries in `src/m5_wikidata_enrich.py`.
-- **New Glossary Entries:** `Federated Query (SERVICE)`, `VALUES`.
-- **Project Schema & State:** `src/m5_wikidata_enrich.py` added.
-- **Technical Decisions:** Always include `User-Agent` and constrain `SERVICE` blocks with `VALUES` or small `LIMIT`.
-- **Verification Items:** None.

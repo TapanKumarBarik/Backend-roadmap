@@ -174,8 +174,3 @@ In [Lesson 7.6: ShEx (Shape Expressions) Overview](../06-shex-shape-expressions-
 - [W3C SHACL Specification (SHACL-SPARQL & Logical Constraints)](https://www.w3.org/TR/shacl/)
 - [pySHACL Repository & Docs](https://github.com/RDFLib/pySHACL)
 - [RDFLib Documentation](https://rdflib.readthedocs.io/)
-
----
-
-## BIBLE UPDATE
-- **Established:** Advanced SHACL patterns (`sh:sparql` with `sh:prefixes`, `sh:closed true` + `sh:ignoredProperties ( rdf:type )`, and `sh:inversePath`) for OpenAlex quality gates.

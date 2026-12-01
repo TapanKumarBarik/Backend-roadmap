@@ -174,8 +174,3 @@ In [Lesson 7.5: Advanced SHACL (`sh:sparql`, Closed Shapes & Property Paths)](..
 - [pySHACL Repository & Docs](https://github.com/RDFLib/pySHACL)
 - [W3C SHACL Specification](https://www.w3.org/TR/shacl/)
 - [RDFLib Documentation](https://rdflib.readthedocs.io/)
-
----
-
-## BIBLE UPDATE
-- **Established:** Reusable `validate_kg()` Python validation gate (`pyshacl 0.40.2`, `ont_graph`, `inference="rdfs"`, `results_graph` parser).

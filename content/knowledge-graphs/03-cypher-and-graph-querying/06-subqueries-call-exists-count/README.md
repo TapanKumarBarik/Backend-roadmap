@@ -1,23 +1,3 @@
----
-title: "3.6 Subqueries (CALL { ... }) and Composable Cypher Pipelines"
-seo_title: "Cypher Subqueries: CALL, EXISTS & COUNT (Lesson 3.6)"
-description: "Isolate per-row aggregations, top-N-per-group queries, and UNION branches using Cypher CALL { ... } subqueries and EXISTS/COUNT predicates."
-slug: "subqueries-call-exists-count"
-primary_keyword: "cypher call subqueries"
-secondary_keywords:
-  - "neo4j call subquery"
-  - "cypher exists count predicate"
-  - "top n per group cypher"
-difficulty: "Intermediate"
-reading_time: "30 min"
-prerequisites:
-  - "3.3"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  neo4j_driver: "6.x"
----
-
 # 3.6 · Subqueries (`CALL { ... }`) and Composable Cypher Pipelines
 
 Suppose you want to fetch the **top 3 most-cited papers *per* Topic** in one query. A plain `ORDER BY ... LIMIT 3` gives you 3 papers *globally*, not 3 *per topic*!
@@ -227,12 +207,3 @@ In [Lesson 3.7: Bulk Ingestion: `LOAD CSV`, `UNWIND` Batching, and `neo4j-admin 
 
 ## Further Reading
 - [Neo4j Cypher Manual: Subqueries](https://neo4j.com/docs/cypher-manual/current/) — Neo4j Official Documentation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `3.6 — Subqueries (CALL, EXISTS, COUNT)` — Covered correlated `CALL { ... }` subqueries and `EXISTS`/`COUNT` expressions.
-- **New Glossary Entries:** `Correlated Subquery (CALL)`, `Subquery Expression (EXISTS / COUNT)`.
-- **Project Schema & State:** No schema changes.
-- **Technical Decisions:** Use `COUNT { ... }` and `EXISTS { ... }` for inline pattern checks instead of row-multiplying `OPTIONAL MATCH`.
-- **Verification Items:** None.

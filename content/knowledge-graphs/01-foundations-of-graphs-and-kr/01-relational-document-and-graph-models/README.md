@@ -1,23 +1,3 @@
----
-title: "1.1 Comparing Relational, Document, and Graph Data Models"
-seo_title: "Relational vs Document vs Graph Data Models (Lesson 1.1)"
-description: "Compare SQL tables, JSON document stores, and graph databases on multi-hop queries, schema evolution, and real-world engineering trade-offs."
-slug: "relational-document-and-graph-models"
-primary_keyword: "relational vs document vs graph database"
-secondary_keywords:
-  - "sql joins vs graph traversal"
-  - "when to use a graph database"
-  - "knowledge graph data models"
-  - "multi-hop query performance"
-difficulty: "Beginner"
-reading_time: "25 min"
-prerequisites:
-  - "0.1"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
----
-
 # 1.1 · Comparing Relational, Document, and Graph Data Models
 
 Suppose you are building an internal developer portal that answers: *"If Microservice A goes down, which customer-facing checkout flows break—even three or four service hops away?"* In PostgreSQL, you store services in a `services` table and calls in a `service_dependencies` junction table. Finding 1-hop dependencies is easy; finding 4-hop blast radiuses requires recursive CTEs (`WITH RECURSIVE`), careful cycle guards, and repeated index lookups as the table grows.
@@ -293,12 +273,3 @@ In [Lesson 1.2: Graph Theory Fundamentals](../02-graph-theory-fundamentals/READM
 ## Further Reading
 - *A Relational Model of Data for Large Shared Data Banks* — E. F. Codd (1970)
 - [Neo4j Graph Data Modeling Guide](https://neo4j.com/docs/getting-started/current/data-modeling/) — Neo4j Official Documentation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `1.1 — Comparing Relational, Document, and Graph Data Models` — Contrasted SQL, Document, and Graph models with a Python 2-hop benchmark helper.
-- **New Glossary Entries:** `Relational Data Model`, `Document Data Model`, `Graph Data Model`, `Recursive CTE`.
-- **Project Schema & State:** `src/m1_compare_models.py` added.
-- **Technical Decisions:** None.
-- **Verification Items:** None.

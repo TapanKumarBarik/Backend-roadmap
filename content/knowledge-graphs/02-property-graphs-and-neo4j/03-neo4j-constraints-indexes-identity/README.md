@@ -1,25 +1,3 @@
----
-title: "2.3 Neo4j Constraints, Indexes, and Identity Management"
-seo_title: "Neo4j Constraints, Indexes & Identity (Lesson 2.3)"
-description: "Prevent duplicate nodes with uniqueness constraints and speed up Cypher lookups using range, composite, and full-text indexes."
-slug: "neo4j-constraints-indexes-identity"
-primary_keyword: "neo4j constraints and indexes"
-secondary_keywords:
-  - "neo4j uniqueness constraint"
-  - "neo4j range index"
-  - "neo4j fulltext index"
-  - "entity identity neo4j"
-difficulty: "Beginner"
-reading_time: "30 min"
-prerequisites:
-  - "2.2"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  neo4j_driver: "6.x"
-  neo4j_db: "5.x / Aura Free"
----
-
 # 2.3 · Neo4j Constraints, Indexes, and Identity Management
 
 Imagine loading 5,000 OpenAlex papers where two threads—or two batches—both run `MERGE (a:Author {openalex_id: "A5023888391"})` without a uniqueness constraint. Under load or typo drift, you end up with **two separate nodes** for the same researcher, splitting their citations in half. Worse, every `MATCH (w:Work {publication_year: 2025})` scans *every* `:Work` node on disk if no index exists!
@@ -250,12 +228,3 @@ In [Lesson 2.4: Property Graph Modeling Trade-Offs](../04-modeling-tradeoffs-sup
 ## Further Reading
 - [Neo4j Cypher Manual: Constraints & Indexes](https://neo4j.com/docs/cypher-manual/current/) — Neo4j Official Documentation
 - [Neo4j Python Driver Manual](https://neo4j.com/docs/python-manual/current/) — Neo4j Official Documentation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `2.3 — Neo4j Constraints, Indexes, and Identity Management` — Deployed 5 `UNIQUE` constraints, 2 range indexes, and 1 full-text index via `src/m2_apply_constraints.py`.
-- **New Glossary Entries:** `Uniqueness Constraint`, `Range Index`, `Full-Text Index`.
-- **Project Schema & State:** All 5 v1 node labels constrained on `openalex_id`; `Work(publication_year)`, `Author(name)`, and `Work(title, abstract)` indexed.
-- **Technical Decisions:** Validate mandatory fields in Python before `MERGE` for Aura Free/Community compatibility.
-- **Verification Items:** None.

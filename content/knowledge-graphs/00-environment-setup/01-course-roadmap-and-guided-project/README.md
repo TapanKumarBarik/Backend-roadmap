@@ -1,27 +1,3 @@
----
-title: "0.1 Course Roadmap, Learning Tracks, and Guided Project Overview"
-seo_title: "Knowledge Graphs Course Roadmap & Guided Project (0.1)"
-description: "Start building Ontologies and Knowledge Graphs from scratch: choose your learning track, pick a public dataset, and set up your Python workspace."
-slug: "course-roadmap-and-guided-project"
-primary_keyword: "knowledge graphs course roadmap"
-secondary_keywords:
-  - "ontologies and knowledge graphs"
-  - "neo4j vs rdf learning path"
-  - "guided knowledge graph project"
-  - "graphrag curriculum"
-difficulty: "Beginner"
-reading_time: "20 min"
-prerequisites: []
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  neo4j_driver: "6.x"
-  rdflib: "7.6.0"
-  pyshacl: "0.40.2"
-  protege: "5.6.9"
-  fuseki: "6.3.0"
----
-
 # 0.1 · Course Roadmap, Learning Tracks, and Guided Project Overview
 
 Imagine asking a traditional SQL database or a keyword search engine: *"Which researchers at European universities co-authored open-access papers on GraphRAG with industry labs in 2025, and what datasets did their papers cite?"* A keyword search returns thousands of PDFs containing the words "European" and "GraphRAG." A relational database forces you to write seven nested `JOIN`s across junction tables—and still misses synonyms like *"Knowledge Graph Retrieval"* unless you hard-code them.
@@ -310,12 +286,3 @@ In [Lesson 0.2: Installing and Configuring Neo4j Desktop and Aura Free](../02-in
 - [OpenAlex Documentation](https://docs.openalex.org/) — OpenAlex (`CC0 1.0`)
 - [W3C RDF 1.1 Turtle](https://www.w3.org/TR/turtle/) — World Wide Web Consortium (W3C)
 - [Neo4j Graph Data Modeling Guide](https://neo4j.com/docs/getting-started/current/data-modeling/) — Neo4j Official Docs
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `0.1 — Course Roadmap, Learning Tracks, and Guided Project Overview` — Introduced the dual-track KG curriculum, 4 dataset tracks, Graduation Rubric, and initialized `kg-course/` Python workspace.
-- **New Glossary Entries:** `Knowledge Graph (KG)`, `Labeled Property Graph (LPG)`, `RDF`, `Triple`, `IRI`, `Base IRI`, `Ontology`, `GraphRAG`.
-- **Project Schema & State:** `kg-course/` directory skeleton created; `src/check_env.py` verified for Python `3.12+`. No graph database or ontology files created yet.
-- **Technical Decisions:** Confirmed Python-only application code alongside Cypher/SPARQL/Turtle; confirmed 4-track Guided Project structure (`oa:` base IRI `https://kg.example.org/openalex/`).
-- **Verification Items:** None.

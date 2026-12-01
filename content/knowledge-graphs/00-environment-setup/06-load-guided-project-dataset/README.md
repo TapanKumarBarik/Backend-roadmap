@@ -1,23 +1,3 @@
----
-title: "0.6 Fetching and Inspecting the Guided Project Dataset (OpenAlex Slice)"
-seo_title: "Fetch OpenAlex Dataset Slice via Python API (Lesson 0.6)"
-description: "Download a reproducible CC0 1.0 OpenAlex research slice into JSONL, reconstruct abstracts, and inspect entities for your Knowledge Graph."
-slug: "load-guided-project-dataset"
-primary_keyword: "openalex dataset python api"
-secondary_keywords:
-  - "openalex cc0 license"
-  - "reconstruct abstract inverted index"
-  - "knowledge graph dataset slice"
-difficulty: "Beginner"
-reading_time: "30 min"
-prerequisites:
-  - "0.5"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  httpx: "0.27+"
----
-
 # 0.6 · Fetching and Inspecting the Guided Project Dataset (OpenAlex Slice)
 
 Tutorials that hard-code 5 toy nodes give you a false sense of confidence—real Knowledge Graphs have missing fields, authors with multiple affiliations, and text stored in quirks like inverted indexes. At the same time, downloading a 300 GB bulk snapshot isn't practical on a laptop.
@@ -244,12 +224,3 @@ In [Lesson 0.7: Module 0 Review & Environment Verification Checklist](../07-modu
 ## Further Reading
 - [OpenAlex API Documentation](https://docs.openalex.org/) — OpenAlex
 - [OpenAlex Bulk Snapshot Guide](https://docs.openalex.org/download-snapshot) — OpenAlex
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `0.6 — Fetching and Inspecting the Guided Project Dataset` — Added `src/fetch_openalex.py` saving `data/openalex_slice.jsonl` (`CC0 1.0`) with `abstract_text`.
-- **New Glossary Entries:** `JSON Lines (.jsonl)`, `Inverted Index`, `Cursor Pagination`.
-- **Project Schema & State:** `data/openalex_slice.jsonl` populated locally; ready for Module 1–3 ingestion.
-- **Technical Decisions:** Use cursor pagination and pre-reconstruct `abstract_text` during fetch.
-- **Verification Items:** None.

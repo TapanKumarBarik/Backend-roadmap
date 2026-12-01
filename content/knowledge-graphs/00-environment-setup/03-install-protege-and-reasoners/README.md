@@ -1,25 +1,3 @@
----
-title: "0.3 Installing Protégé and Configuring Ontology Reasoners"
-seo_title: "Install Protégé 5.6.9 & OWL Reasoners (Lesson 0.3)"
-description: "Install Protégé 5.6.9, configure the HermiT OWL 2 reasoner, author a starter Turtle ontology, and inspect it in Python with rdflib."
-slug: "install-protege-and-reasoners"
-primary_keyword: "install protege owl reasoner"
-secondary_keywords:
-  - "protege 5.6 tutorial"
-  - "hermit reasoner protege"
-  - "owl 2 ontology turtle"
-  - "rdflib parse turtle"
-difficulty: "Beginner"
-reading_time: "25 min"
-prerequisites:
-  - "0.1"
-last_updated: "2026-11-30"
-pinned_versions:
-  protege: "5.6.9"
-  rdflib: "7.6.0"
-  python: "3.12+"
----
-
 # 0.3 · Installing Protégé and Configuring Ontology Reasoners
 
 Suppose a hospital software system stores two rules: *"Every Antibiotic is a Medication"* and *"Penicillin is an Antibiotic."* Later, a doctor asks the database for all Medications. In a plain SQL table or un-reasoned graph, if someone forgot to tag Penicillin with `Medication` directly, it gets missed—or you have to write fragile `if/else` application code for every hierarchy edge.
@@ -336,12 +314,3 @@ In [Lesson 0.4: Setting Up a Local SPARQL Triple Store (Apache Jena Fuseki)](../
 - [RDF 1.1 Turtle: Terse RDF Triple Language](https://www.w3.org/TR/turtle/) — W3C Recommendation
 - [Protégé Desktop Documentation](https://protege.stanford.edu/) — Stanford Center for Biomedical Informatics Research
 - [RDFLib Documentation](https://rdflib.readthedocs.io/) — RDFLib Project
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `0.3 — Installing Protégé and Configuring Ontology Reasoners` — Installed Protégé 5.6.9 + HermiT, created `ontologies/00-smoke-test.ttl`, and verified parsing in Python with `rdflib 7.6.0`.
-- **New Glossary Entries:** `OWL 2`, `Reasoner`, `Class`, `Individual`, `Object Property`, `Turtle (.ttl)`, `Inference`.
-- **Project Schema & State:** `ontologies/00-smoke-test.ttl` (`:Agent`, `:Researcher`, `:Work`, `:JournalArticle`, `:authored`) and `src/verify_ontology.py` added.
-- **Technical Decisions:** Standardize on Turtle (`.ttl`) for all RDF/OWL ontology files; ontology base IRI set to `https://kg.example.org/openalex/ontology#`.
-- **Verification Items:** None.

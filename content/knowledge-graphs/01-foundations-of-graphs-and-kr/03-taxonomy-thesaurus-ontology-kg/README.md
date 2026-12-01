@@ -1,23 +1,3 @@
----
-title: "1.3 The Semantic Spectrum: Taxonomy, Thesaurus, Ontology, and Knowledge Graph"
-seo_title: "Taxonomy vs Thesaurus vs Ontology vs Knowledge Graph (1.3)"
-description: "Understand the semantic spectrum from controlled vocabularies and SKOS taxonomies to formal OWL ontologies and enterprise Knowledge Graphs."
-slug: "taxonomy-thesaurus-ontology-kg"
-primary_keyword: "taxonomy vs ontology vs knowledge graph"
-secondary_keywords:
-  - "semantic spectrum"
-  - "thesaurus skos"
-  - "formal ontology"
-  - "knowledge graph vs ontology"
-difficulty: "Beginner"
-reading_time: "25 min"
-prerequisites:
-  - "1.1"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
----
-
 # 1.3 · The Semantic Spectrum: Taxonomy, Thesaurus, Ontology, and Knowledge Graph
 
 Teams often say *"We need an ontology!"* when all they actually need is a **taxonomy** (a clean category tree)—or they build a **tag list** when they really need logical rules and instance facts. Mixing up these terms wastes months of engineering time.
@@ -246,12 +226,3 @@ In [Lesson 1.4: Knowledge Representation Fundamentals](../04-knowledge-represent
 - [SKOS Simple Knowledge Organization System Primer](https://www.w3.org/TR/skos-primer/) — W3C Working Group Note
 - [OWL 2 Web Ontology Language Primer](https://www.w3.org/TR/owl2-primer/) — W3C Recommendation
 - *Toward Principles for the Design of Ontologies Used for Knowledge Sharing* — Thomas R. Gruber (1993)
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `1.3 — The Semantic Spectrum` — Defined Controlled Vocabulary, Taxonomy, Thesaurus (SKOS), Ontology, and KG distinctions.
-- **New Glossary Entries:** `Controlled Vocabulary`, `Taxonomy`, `Thesaurus`, `SKOS`.
-- **Project Schema & State:** `src/m1_semantic_spectrum.py` added.
-- **Technical Decisions:** None.
-- **Verification Items:** None.

@@ -1,23 +1,3 @@
----
-title: "4.3 RDF Serialization Formats: Turtle, N-Triples, and JSON-LD"
-seo_title: "RDF Formats: Turtle vs N-Triples vs JSON-LD (Lesson 4.3)"
-description: "Author and convert Turtle, N-Triples, and JSON-LD (@context, @id, @type) in Python with RDFLib 7.6.0, and know when to use each format."
-slug: "rdf-serialization-turtle-ntriples-jsonld"
-primary_keyword: "turtle vs json-ld vs n-triples"
-secondary_keywords:
-  - "json-ld @context @id @type"
-  - "rdflib serialize json-ld"
-  - "rdf serialization formats"
-difficulty: "Beginner"
-reading_time: "35 min"
-prerequisites:
-  - "4.1"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  rdflib: "7.6.0"
----
-
 # 4.3 · RDF Serialization Formats: Turtle, N-Triples, and JSON-LD
 
 All RDF serialization formats express **the exact same underlying graph of triples**—just like Python `dict`s can be saved as JSON, YAML, or TOML. Choosing the right format matters in engineering: **Turtle** is best for humans and Git; **N-Triples** is best for streaming 100 million lines; and **JSON-LD** lets REST APIs and websites serve valid JSON that is *simultaneously* a valid RDF Knowledge Graph!
@@ -216,12 +196,3 @@ In [Lesson 4.4: RDF 1.2 and RDF-star: Statement-Level Metadata and Standard Stat
 - [RDF 1.1 Turtle Specification](https://www.w3.org/TR/turtle/) — W3C Recommendation
 - [JSON-LD 1.1 Specification](https://www.w3.org/TR/json-ld11/) — W3C Recommendation
 - [RDF 1.1 N-Triples](https://www.w3.org/TR/n-triples/) — W3C Recommendation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `4.3 — RDF Serialization Formats` — Covered Turtle, N-Triples, and JSON-LD round-tripping in `src/m4_formats.py`.
-- **New Glossary Entries:** `N-Triples`, `JSON-LD`.
-- **Project Schema & State:** `src/m4_formats.py` added.
-- **Technical Decisions:** Use Turtle for ontologies/Git, JSON-LD for APIs, and N-Triples/N-Quads for bulk streaming.
-- **Verification Items:** None.

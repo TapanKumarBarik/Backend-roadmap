@@ -135,8 +135,3 @@ In [Lesson 8.3: Knowledge Graph Embeddings & Link Prediction](../03-knowledge-gr
 - [W3C SKOS Primer (`exactMatch` & Mapping)](https://www.w3.org/TR/skos-primer/)
 - [W3C OWL 2 Primer (`owl:sameAs`)](https://www.w3.org/TR/owl2-primer/)
 - [RDFLib Documentation](https://rdflib.readthedocs.io/)
-
----
-
-## BIBLE UPDATE
-- **Established:** OpenAlex Entity Resolution pattern (ORCID/surname-initial blocking + canonical IRI merging over risky `owl:sameAs` linking).

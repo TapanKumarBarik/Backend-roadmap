@@ -1,26 +1,3 @@
----
-title: "5.1 SPARQL Query Fundamentals: SELECT, CONSTRUCT, ASK, and DESCRIBE"
-seo_title: "SPARQL Query Forms: SELECT, CONSTRUCT, ASK, DESCRIBE (5.1)"
-description: "Master all four SPARQL 1.1 query forms—SELECT, CONSTRUCT, ASK, and DESCRIBE—against OpenAlex RDF data in Python with RDFLib 7.6.0."
-slug: "sparql-fundamentals-select-construct-ask-describe"
-primary_keyword: "sparql select construct ask describe"
-secondary_keywords:
-  - "sparql 1.1 tutorial python"
-  - "rdflib sparql query"
-  - "sparql triple patterns"
-  - "sparql construct graph"
-difficulty: "Beginner"
-reading_time: "30 min"
-prerequisites:
-  - "4.3"
-  - "4.6"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  rdflib: "7.6.0"
-  fuseki: "6.3.0"
----
-
 # 5.1 · SPARQL Query Fundamentals: `SELECT`, `CONSTRUCT`, `ASK`, and `DESCRIBE`
 
 You now have `data/openalex_slice.ttl` packed with thousands of RDF triples. How do you ask questions across them—or reshape a slice of those triples into a brand-new RDF graph for a downstream service?
@@ -241,12 +218,3 @@ In [Lesson 5.2: `OPTIONAL`, `FILTER`, `UNION`, and `BIND` in SPARQL](../02-optio
 ## Further Reading
 - [SPARQL 1.1 Query Language](https://www.w3.org/TR/sparql11-query/) — W3C Recommendation
 - [RDFLib SPARQL Querying Guide](https://rdflib.readthedocs.io/en/stable/intro_to_sparql.html) — RDFLib Documentation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `5.1 — SPARQL Query Fundamentals` — Covered `SELECT`, `CONSTRUCT`, `ASK`, and `DESCRIBE` in `src/m5_sparql_forms.py`.
-- **New Glossary Entries:** `Triple Pattern`, `CONSTRUCT`, `ASK`.
-- **Project Schema & State:** `src/m5_sparql_forms.py` added.
-- **Technical Decisions:** Prefer `CONSTRUCT` over `DESCRIBE` for deterministic graph outputs.
-- **Verification Items:** None.

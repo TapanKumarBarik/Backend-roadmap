@@ -1,24 +1,3 @@
----
-title: "5.3 SPARQL Property Paths (+, *, /, ^) for Hierarchy and Citation Traversal"
-seo_title: "SPARQL Property Paths (+, *, /, ^) Tutorial (Lesson 5.3)"
-description: "Traverse arbitrary-depth SKOS hierarchies, chained predicates (/), and inverse edges (^) in SPARQL 1.1—and compare them to Cypher paths."
-slug: "sparql-property-paths"
-primary_keyword: "sparql property paths"
-secondary_keywords:
-  - "sparql skos broader+"
-  - "sparql inverse path"
-  - "sparql vs cypher paths"
-difficulty: "Intermediate"
-reading_time: "30 min"
-prerequisites:
-  - "5.1"
-  - "3.4"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  rdflib: "7.6.0"
----
-
 # 5.3 · SPARQL Property Paths (`+`, `*`, `/`, `^`) for Hierarchy and Citation Traversal
 
 In Lesson 3.4, you used Cypher's `[:BROADER_THAN*0..4]` to walk up a topic hierarchy. SPARQL 1.1 gives you an equally expressive—and regex-like—tool called **Property Paths**:
@@ -207,12 +186,3 @@ In [Lesson 5.4: Aggregation, `GROUP BY`, `HAVING`, and Subqueries in SPARQL](../
 
 ## Further Reading
 - [SPARQL 1.1: Property Paths](https://www.w3.org/TR/sparql11-query/#propertypaths) — W3C Recommendation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `5.3 — SPARQL Property Paths` — Covered `+`, `*`, `/`, `^`, `|` in `src/m5_property_paths.py` and compared with Cypher paths.
-- **New Glossary Entries:** `Property Path`.
-- **Project Schema & State:** `src/m5_property_paths.py` added.
-- **Technical Decisions:** None.
-- **Verification Items:** None.

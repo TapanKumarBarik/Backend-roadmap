@@ -1,23 +1,3 @@
----
-title: "3.8 Extending Cypher with APOC Procedures and Functions"
-seo_title: "Neo4j APOC Core Procedures & Functions (Lesson 3.8)"
-description: "Use APOC Core utilities in Neo4j—apoc.periodic.iterate, JSON/text helpers, and graph refactoring—and know Aura Free vs Extended limits."
-slug: "apoc-procedures-and-functions"
-primary_keyword: "neo4j apoc procedures"
-secondary_keywords:
-  - "apoc periodic iterate"
-  - "apoc core vs extended"
-  - "neo4j aura apoc"
-difficulty: "Intermediate"
-reading_time: "30 min"
-prerequisites:
-  - "3.7"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  neo4j_db: "5.x / Aura Free"
----
-
 # 3.8 · Extending Cypher with APOC Procedures and Functions
 
 Pure Cypher handles 90% of graph queries cleanly—but sooner or later you need to **batch-delete 2 million stale nodes without blowing up RAM**, **normalize messy Unicode strings**, or **dynamically merge duplicate nodes**. That is why Neo4j built **APOC (*Awesome Procedures on Cypher*)**.
@@ -208,12 +188,3 @@ In [Lesson 3.9: Cypher Query Tuning with `EXPLAIN` and `PROFILE`](../09-query-tu
 
 ## Further Reading
 - [Neo4j APOC Documentation](https://neo4j.com/docs/apoc/current/) — Neo4j Official Documentation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `3.8 — Extending Cypher with APOC` — Covered `apoc.periodic.iterate`, Core vs. Extended, and native `IN TRANSACTIONS`.
-- **New Glossary Entries:** `APOC Core / Extended`.
-- **Project Schema & State:** No schema changes.
-- **Technical Decisions:** Prefer APOC Core or native `IN TRANSACTIONS` for Aura Free compatibility.
-- **Verification Items:** None.

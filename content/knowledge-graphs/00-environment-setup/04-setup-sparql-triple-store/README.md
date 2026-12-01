@@ -1,25 +1,3 @@
----
-title: "0.4 Setting Up a Local SPARQL Triple Store (Apache Jena Fuseki)"
-seo_title: "Set Up Apache Jena Fuseki SPARQL Triple Store (Lesson 0.4)"
-description: "Deploy a local SPARQL 1.1 endpoint with Apache Jena Fuseki 6.3.0, upload Turtle data, and run your first query from Python."
-slug: "setup-sparql-triple-store"
-primary_keyword: "apache jena fuseki setup"
-secondary_keywords:
-  - "sparql triple store local"
-  - "fuseki docker setup"
-  - "sparql endpoint python"
-  - "tdb2 storage jena"
-difficulty: "Beginner"
-reading_time: "30 min"
-prerequisites:
-  - "0.1"
-  - "0.3"
-last_updated: "2026-11-30"
-pinned_versions:
-  fuseki: "6.3.0"
-  python: "3.12+"
----
-
 # 0.4 · Setting Up a Local SPARQL Triple Store (Apache Jena Fuseki)
 
 In Lesson 0.3, you parsed a 14-triple Turtle file in Python memory using `rdflib`. That works great for small files—just like loading a 10 KB CSV into a Python dictionary. But what happens when your Knowledge Graph grows to 5 million triples, multiple services need to query it over HTTP simultaneously, and updates must survive server restarts?
@@ -261,12 +239,3 @@ In [Lesson 0.5: Configuring Python, Virtual Environments, and Project Dependenci
 - [SPARQL 1.1 Protocol & Query Language](https://www.w3.org/TR/sparql11-query/) — W3C Recommendation
 - [RDFLib Documentation](https://rdflib.readthedocs.io/) — RDFLib Project
 - [Oxigraph Documentation](https://oxigraph.org/) — Oxigraph Project
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `0.4 — Setting Up a Local SPARQL Triple Store` — Launched Apache Jena Fuseki `6.3.0` and queried `00-smoke-test.ttl` via `src/verify_fuseki.py`.
-- **New Glossary Entries:** `Triple Store (RDF Store)`, `SPARQL`, `SPARQL Endpoint`, `TDB2`.
-- **Project Schema & State:** `src/verify_fuseki.py` added; local `/kg` endpoint verified.
-- **Technical Decisions:** Standardize on `http://localhost:3030/kg/sparql` for local Fuseki exercises.
-- **Verification Items:** None.

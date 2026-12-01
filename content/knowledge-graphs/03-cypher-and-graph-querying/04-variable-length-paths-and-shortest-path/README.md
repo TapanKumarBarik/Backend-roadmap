@@ -1,23 +1,3 @@
----
-title: "3.4 Variable-Length Paths, shortestPath, and Cycle Avoidance"
-seo_title: "Cypher Variable-Length Paths & shortestPath (Lesson 3.4)"
-description: "Traverse bounded multi-hop paths (*1..4), find shortest citation paths, and prevent exponential blowup in Neo4j Cypher."
-slug: "variable-length-paths-and-shortest-path"
-primary_keyword: "cypher variable length paths"
-secondary_keywords:
-  - "neo4j shortestpath"
-  - "cypher cycle avoidance"
-  - "multi-hop graph traversal"
-difficulty: "Intermediate"
-reading_time: "30 min"
-prerequisites:
-  - "3.1"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  neo4j_driver: "6.x"
----
-
 # 3.4 · Variable-Length Paths, `shortestPath`, and Cycle Avoidance
 
 Suppose you want to know: *"Which broad Domain does this granular paper topic belong to, even if the taxonomy is 3 or 4 levels deep?"* or *"How many citation hops separate Paper A from Paper B?"* Writing four nested `MATCH` patterns breaks as soon as a hierarchy has five levels.
@@ -223,12 +203,3 @@ In [Lesson 3.5: `MERGE` Semantics, `ON CREATE` / `ON MATCH`, and Idempotent Writ
 
 ## Further Reading
 - [Neo4j Cypher Manual: Patterns & Shortest Path](https://neo4j.com/docs/cypher-manual/current/) — Neo4j Official Documentation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `3.4 — Variable-Length Paths & shortestPath` — Covered bounded path syntax, `shortestPath`, and cycle/blowup protection.
-- **New Glossary Entries:** `Variable-Length Path`, `Relationship Isomorphism`.
-- **Project Schema & State:** No schema changes.
-- **Technical Decisions:** Always bound variable-length paths (`*1..4` / `*..6`).
-- **Verification Items:** None.

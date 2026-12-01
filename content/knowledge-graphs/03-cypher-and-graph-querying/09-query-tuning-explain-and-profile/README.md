@@ -1,24 +1,3 @@
----
-title: "3.9 Cypher Query Tuning with EXPLAIN and PROFILE"
-seo_title: "Neo4j Cypher Tuning: EXPLAIN & PROFILE (Lesson 3.9)"
-description: "Diagnose slow Cypher queries using EXPLAIN and PROFILE: spot NodeByLabelScan, CartesianProduct, Eager operators, and high DbHits."
-slug: "query-tuning-explain-and-profile"
-primary_keyword: "cypher explain profile tuning"
-secondary_keywords:
-  - "neo4j dbhits"
-  - "cypher eager operator"
-  - "nodebylabelscan vs nodeindexseek"
-difficulty: "Advanced"
-reading_time: "35 min"
-prerequisites:
-  - "3.3"
-  - "3.7"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  neo4j_driver: "6.x"
----
-
 # 3.9 · Cypher Query Tuning with `EXPLAIN` and `PROFILE`
 
 A Cypher query that returns in 15 milliseconds on 200 test papers can stall for 45 seconds on 2 million papers. Guessing why it's slow is futile—you need to inspect Neo4j's **query execution plan**.
@@ -180,12 +159,3 @@ In [Lesson 3.10: ISO GQL (`ISO/IEC 39075:2024`) and Its Relationship to Cypher](
 
 ## Further Reading
 - [Neo4j Cypher Manual: Execution Plans & Tuning](https://neo4j.com/docs/cypher-manual/current/) — Neo4j Official Documentation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `3.9 — Cypher Query Tuning with EXPLAIN and PROFILE` — Covered `EXPLAIN`, `PROFILE`, `DbHits`, `NodeIndexSeek`, `CartesianProduct`, and `Eager`.
-- **New Glossary Entries:** `EXPLAIN / PROFILE`, `DbHits`, `Eager Operator`.
-- **Project Schema & State:** No schema changes.
-- **Technical Decisions:** Verify entry-point queries hit `NodeUniqueIndexSeek` / `NodeIndexSeek` via `PROFILE`.
-- **Verification Items:** None.

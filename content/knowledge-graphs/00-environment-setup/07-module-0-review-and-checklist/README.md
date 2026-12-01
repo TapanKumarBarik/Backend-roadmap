@@ -1,31 +1,3 @@
----
-title: "0.7 Module 0 Review & Environment Verification Checklist"
-seo_title: "Module 0 Review & Environment Checklist (Lesson 0.7)"
-description: "Verify Python 3.12+, Neo4j Bolt, Protégé 5.6.9, Apache Jena Fuseki 6.3.0, and your OpenAlex JSONL slice before starting Module 1."
-slug: "module-0-review-and-checklist"
-primary_keyword: "knowledge graph environment checklist"
-secondary_keywords:
-  - "neo4j protege fuseki verification"
-  - "kg course setup check"
-difficulty: "Beginner"
-reading_time: "15 min"
-prerequisites:
-  - "0.1"
-  - "0.2"
-  - "0.3"
-  - "0.4"
-  - "0.5"
-  - "0.6"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  neo4j_driver: "6.x"
-  rdflib: "7.6.0"
-  pyshacl: "0.40.2"
-  protege: "5.6.9"
-  fuseki: "6.3.0"
----
-
 # 0.7 · Module 0 Review & Environment Verification Checklist
 
 Before diving into graph theory and Neo4j/RDF modeling, run through this quick checklist to make sure every piece of your `kg-course/` environment is healthy.
@@ -102,12 +74,3 @@ Proceed to **Module 1**, [Lesson 1.1: Comparing Relational, Document, and Graph 
 - [Neo4j Python Driver Manual](https://neo4j.com/docs/python-manual/current/) — Neo4j
 - [Apache Jena Fuseki Documentation](https://jena.apache.org/documentation/fuseki2/) — Apache Software Foundation
 - [OpenAlex Documentation](https://docs.openalex.org/) — OpenAlex
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `0.7 — Module 0 Review & Checklist` — Verified complete Module 0 environment (`Python 3.12+`, `neo4j 6.x`, `rdflib 7.6.0`, `pyshacl 0.40.2`, `Protégé 5.6.9`, `Fuseki 6.3.0`, `data/openalex_slice.jsonl`).
-- **New Glossary Entries:** None.
-- **Project Schema & State:** **Module 0 Complete.**
-- **Technical Decisions:** None.
-- **Verification Items:** None.

@@ -1,24 +1,3 @@
----
-title: "4.1 RDF Fundamentals: Triples, IRIs, Literals, and Blank Nodes"
-seo_title: "RDF Fundamentals: Triples, IRIs & Literals (Lesson 4.1)"
-description: "Learn W3C RDF 1.1 from scratch: Subject-Predicate-Object triples, IRIs, typed/language-tagged literals, blank nodes, and RDFLib 7.6.0 in Python."
-slug: "rdf-fundamentals-triples-iris-literals-blanks"
-primary_keyword: "rdf triples iris literals blank nodes"
-secondary_keywords:
-  - "w3c rdf 1.1 tutorial"
-  - "rdflib python triples"
-  - "rdf blank node vs iri"
-  - "rdf literal datatype"
-difficulty: "Beginner"
-reading_time: "30 min"
-prerequisites:
-  - "1.4"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  rdflib: "7.6.0"
----
-
 # 4.1 · RDF Fundamentals: Triples, IRIs, Literals, and Blank Nodes
 
 Suppose two universities exchange research spreadsheets. University A calls a column `pub_yr`, and University B calls it `year_of_publication`. Even if both export JSON, a computer cannot automatically merge `"2025"` from both files without guessing.
@@ -239,12 +218,3 @@ In [Lesson 4.2: Named Graphs and RDF Datasets (TriG & N-Quads)](../02-named-grap
 ## Further Reading
 - [RDF 1.1 Concepts and Abstract Syntax](https://www.w3.org/TR/rdf11-concepts/) — W3C Recommendation
 - [RDFLib Documentation](https://rdflib.readthedocs.io/) — RDFLib Project
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `4.1 — RDF Fundamentals` — Covered triples, IRIs, typed/language literals, blank nodes, and `rdflib` graph merging (`src/m4_rdf_triples.py`).
-- **New Glossary Entries:** `Literal`, `Blank Node (BNode)`, `Namespace / Prefix`.
-- **Project Schema & State:** `src/m4_rdf_triples.py` added.
-- **Technical Decisions:** Mint deterministic IRIs (`https://kg.example.org/openalex/<kind>/<id>`) instead of blank nodes.
-- **Verification Items:** None.

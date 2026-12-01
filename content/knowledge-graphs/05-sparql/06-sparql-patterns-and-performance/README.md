@@ -1,25 +1,3 @@
----
-title: "5.6 Practical SPARQL Patterns and Performance Considerations"
-seo_title: "SPARQL Performance & Query Patterns (Lesson 5.6)"
-description: "Write fast SPARQL queries: put selective triple patterns first, avoid regex-over-all-literals scans, use VALUES, and prevent Cartesian products."
-slug: "sparql-patterns-and-performance"
-primary_keyword: "sparql performance optimization"
-secondary_keywords:
-  - "sparql join order"
-  - "sparql cartesian product"
-  - "sparql values vs filter in"
-difficulty: "Advanced"
-reading_time: "30 min"
-prerequisites:
-  - "5.3"
-  - "5.4"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  rdflib: "7.6.0"
-  fuseki: "6.3.0"
----
-
 # 5.6 · Practical SPARQL Patterns and Performance Considerations
 
 Just like Cypher's `NodeByLabelScan` and `CartesianProduct` traps (Lesson 3.9), a poorly ordered SPARQL query can turn a 10 ms lookup into a 60-second timeout—especially when you start with an unselective pattern like `?s rdf:type schema:ScholarlyArticle` across millions of triples before filtering by one specific ID.
@@ -180,12 +158,3 @@ In [Lesson 5.7: Module 5 Review & SPARQL Querying Quiz](../07-module-5-review-an
 ## Further Reading
 - [SPARQL 1.1 Query Language](https://www.w3.org/TR/sparql11-query/) — W3C Recommendation
 - [Apache Jena ARQ Query Optimization](https://jena.apache.org/documentation/query/) — Apache Software Foundation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `5.6 — Practical SPARQL Patterns & Performance` — Covered selectivity ordering, `VALUES`, avoiding `STR()`/`REGEX` full scans, and Cartesian product prevention.
-- **New Glossary Entries:** `Selectivity`.
-- **Project Schema & State:** No schema changes.
-- **Technical Decisions:** Prefer `VALUES` over `FILTER(STR(...))` and defer `OPTIONAL` label joins outside `LIMIT` subqueries.
-- **Verification Items:** None.

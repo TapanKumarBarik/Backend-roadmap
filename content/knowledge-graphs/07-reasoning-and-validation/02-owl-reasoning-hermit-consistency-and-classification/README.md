@@ -24,6 +24,12 @@ flowchart LR
 2. **Classification (TBox):** Computes the complete inferred class hierarchy and flags **unsatisfiable classes** (classes equivalent to `owl:Nothing`, meaning *zero* individuals could ever belong to them!).
 3. **Realization (ABox):** Assigns individuals to their most specific inferred classes (e.g., classifying `oa:paper_1` as `:FundedWork`).
 
+### How HermiT Actually Thinks: Proof by Contradiction (Tableaux)
+Under the hood, **HermiT** is a **hypertableau reasoner**. To test if a class $C$ is satisfiable, it doesn't scan every individual—it acts like a mathematician doing a **proof by contradiction**:
+1. Assume *"Suppose at least one hypothetical individual $x$ belongs to $C$."*
+2. Expand every axiom on $C$ (e.g., $C \sqsubseteq \text{Work}$ and $C \sqsubseteq \text{Agent}$).
+3. If every possible branch hits a **clash** ($\text{Work} \cap \text{Agent} = \emptyset$), then *no* such $x$ can ever exist $\implies$ **$C$ is unsatisfiable (`owl:Nothing`)**!
+
 ---
 
 ## 2. Debugging an Unsatisfiable Class (The #1 Reasoner Skill)
@@ -164,8 +170,3 @@ In [Lesson 7.3: SHACL Fundamentals (Shapes, Targets & Constraints)](../03-shacl-
 - [Protégé Official Site](https://protege.stanford.edu/)
 - [W3C OWL 2 Primer](https://www.w3.org/TR/owl2-primer/)
 - [RDFLib Documentation](https://rdflib.readthedocs.io/)
-
----
-
-## BIBLE UPDATE
-- **Established:** TBox satisfiability verification workflow (HermiT in Protégé `5.6.9`) + Python materialization & disjointness guard for OpenAlex.

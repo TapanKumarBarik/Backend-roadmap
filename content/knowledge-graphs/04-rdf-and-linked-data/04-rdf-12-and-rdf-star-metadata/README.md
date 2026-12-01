@@ -1,24 +1,3 @@
----
-title: "4.4 RDF 1.2 and RDF-star: Statement-Level Metadata and Standard Status"
-seo_title: "RDF 1.2 & RDF-star: Triple Terms Explained (Lesson 4.4)"
-description: "Learn how RDF 1.2 (W3C Candidate Recommendation) and RDF-star model edge metadata using triple terms and rdf:reifies, compared to Neo4j."
-slug: "rdf-12-and-rdf-star-metadata"
-primary_keyword: "rdf 1.2 rdf-star triple terms"
-secondary_keywords:
-  - "rdf reifies"
-  - "statement level metadata rdf"
-  - "rdf-star vs property graph"
-difficulty: "Intermediate"
-reading_time: "30 min"
-prerequisites:
-  - "4.1"
-  - "4.2"
-last_updated: "2026-11-30"
-pinned_versions:
-  rdf_1_2: "W3C Candidate Recommendation (2026)"
-  python: "3.12+"
----
-
 # 4.4 · RDF 1.2 and RDF-star: Statement-Level Metadata and Standard Status
 
 For years, Property Graph advocates had one killer argument against RDF: *"In Neo4j, I can attach `{confidence: 0.92, source: 'LLM'}` directly onto an edge—in RDF 1.1, I have to explode one edge into 4 ugly reification triples!"*
@@ -204,12 +183,3 @@ In [Lesson 4.5: Linked Data Principles, 5-Star Open Data, and FAIR Principles](.
 ## Further Reading
 - [W3C RDF & SPARQL Working Group](https://www.w3.org/groups/wg/rdf-star/) — W3C
 - [RDF 1.2 Concepts and Abstract Data Model (CR)](https://www.w3.org/TR/rdf12-concepts/) — W3C
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `4.4 — RDF 1.2 and RDF-star` — Verified W3C CR (2026) status, triple terms, `rdf:reifies`, and `{| ... |}` syntax.
-- **New Glossary Entries:** `RDF 1.2 / RDF-star`, `Triple Term`.
-- **Project Schema & State:** No schema changes.
-- **Technical Decisions:** Note RDF 1.2 for edge metadata; keep Named Graphs + `PROV-O` as primary compatible pattern in `rdflib 7.6.0`.
-- **Verification Items:** None.

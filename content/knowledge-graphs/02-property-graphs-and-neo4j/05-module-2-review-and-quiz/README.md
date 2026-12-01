@@ -1,26 +1,3 @@
----
-title: "2.5 Module 2 Review & Property Graph Modeling Quiz"
-seo_title: "Module 2 Review: Neo4j Schema & Modeling Quiz (Lesson 2.5)"
-description: "Review LPG primitives, question-driven schema design, constraints, indexes, and supernode trade-offs—and finalize your v1 Neo4j schema."
-slug: "module-2-review-and-quiz"
-primary_keyword: "neo4j property graph review"
-secondary_keywords:
-  - "neo4j schema quiz"
-  - "lpg modeling checklist"
-  - "openalex neo4j schema"
-difficulty: "Beginner"
-reading_time: "15 min"
-prerequisites:
-  - "2.1"
-  - "2.2"
-  - "2.3"
-  - "2.4"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  neo4j_driver: "6.x"
----
-
 # 2.5 · Module 2 Review & Property Graph Modeling Quiz
 
 You have now mastered Neo4j's **Labeled Property Graph** model from primitives (`Node`, `Label`, `Relationship`, `Property`) through question-driven schema design, uniqueness constraints, range/full-text indexes, and reification/supernode trade-offs.
@@ -109,12 +86,3 @@ In **Module 3**, Lesson `3.1`: *Cypher Fundamentals: `MATCH`, `WHERE`, `RETURN`,
 ## Further Reading
 - [Neo4j Data Modeling Guide](https://neo4j.com/docs/getting-started/data-modeling/guide-data-modeling/) — Neo4j Official Docs
 - [Neo4j Cypher Constraints & Indexes](https://neo4j.com/docs/cypher-manual/current/constraints/) — Neo4j Cypher Manual
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `2.5 — Module 2 Review & Property Graph Modeling Quiz` — Finalized v1 OpenAlex Neo4j schema with constraints, indexes, and `:Authorship` reification.
-- **New Glossary Entries:** None.
-- **Project Schema & State:** **v1 OpenAlex Neo4j Schema Finalized** (`Author`, `Authorship`, `Work`, `Institution`, `Source`, `Topic`, all constrained and indexed).
-- **Technical Decisions:** Ready for Module 3 (Cypher & Ingestion).
-- **Verification Items:** None.

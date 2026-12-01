@@ -1,25 +1,3 @@
----
-title: "3.1 Cypher Fundamentals: MATCH, WHERE, RETURN, ORDER BY, and LIMIT"
-seo_title: "Cypher Fundamentals: MATCH, WHERE, RETURN (Lesson 3.1)"
-description: "Master Neo4j Cypher pattern matching, WHERE filtering, ORDER BY sorting, LIMIT pagination, and parameterized Python queries."
-slug: "cypher-fundamentals-match-where-return"
-primary_keyword: "cypher match where return"
-secondary_keywords:
-  - "neo4j cypher tutorial"
-  - "cypher order by limit"
-  - "parameterized cypher python"
-  - "ascii art graph patterns"
-difficulty: "Beginner"
-reading_time: "30 min"
-prerequisites:
-  - "2.5"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  neo4j_driver: "6.x"
-  neo4j_db: "5.x / Aura Free"
----
-
 # 3.1 · Cypher Fundamentals: `MATCH`, `WHERE`, `RETURN`, `ORDER BY`, and `LIMIT`
 
 In SQL, querying a three-table relationship forces your brain to mentally stitch together `FROM works w JOIN authorships a ON ... JOIN authors au ON ...`. **Cypher** flips that around: you *draw* the pattern you want to find using ASCII art—`(a:Author)-[:HAS_AUTHORSHIP]->(:Authorship)-[:FOR_WORK]->(w:Work)`—and let Neo4j match it directly on the graph.
@@ -250,12 +228,3 @@ In [Lesson 3.2: Handling Missing Data with `OPTIONAL MATCH` and `COALESCE`](../0
 ## Further Reading
 - [Neo4j Cypher Manual: MATCH, WHERE, RETURN](https://neo4j.com/docs/cypher-manual/current/) — Neo4j Official Documentation
 - [Neo4j Python Driver Manual](https://neo4j.com/docs/python-manual/current/) — Neo4j Official Documentation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `3.1 — Cypher Fundamentals` — Covered `MATCH`, `WHERE`, `RETURN`, `ORDER BY`, `SKIP`/`LIMIT`, and parameterized `execute_query`.
-- **New Glossary Entries:** `Pattern Matching`, `Query Parameter ($param)`.
-- **Project Schema & State:** `src/m3_cypher_basics.py` added.
-- **Technical Decisions:** Always pair `LIMIT` with deterministic `ORDER BY` + unique ID tiebreaker.
-- **Verification Items:** None.

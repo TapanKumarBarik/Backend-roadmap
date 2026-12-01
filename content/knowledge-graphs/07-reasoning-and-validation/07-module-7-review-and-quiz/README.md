@@ -120,9 +120,3 @@ In **Module 8 — Knowledge Graph Construction & Hybrid Systems** ([Lesson 8.1: 
 - [W3C SHACL Specification](https://www.w3.org/TR/shacl/)
 - [pySHACL Repository & Docs](https://github.com/RDFLib/pySHACL)
 - [W3C OWL 2 Primer](https://www.w3.org/TR/owl2-primer/)
-
----
-
-## BIBLE UPDATE
-- **Module 7 Complete:** Lessons `7.1`–`7.7` finalized, covering OWA vs. CWA, HermiT reasoning, SHACL core & `pyshacl 0.40.2` validation gates, `sh:sparql` & closed shapes, and ShEx overview.
-- **Milestone Ready:** `shapes/openalex-shapes.ttl` + `validate_kg()` ready for Module 8 end-to-end KG construction & GraphRAG.

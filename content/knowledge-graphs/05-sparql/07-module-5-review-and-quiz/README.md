@@ -1,29 +1,3 @@
----
-title: "5.7 Module 5 Review & SPARQL Querying Quiz"
-seo_title: "Module 5 Review: SPARQL & Wikidata Quiz (Lesson 5.7)"
-description: "Consolidate SPARQL SELECT/CONSTRUCT/ASK, OPTIONAL, Property Paths, GROUP BY, federated Wikidata queries, and performance tuning."
-slug: "module-5-review-and-quiz"
-primary_keyword: "sparql mastery quiz"
-secondary_keywords:
-  - "sparql review"
-  - "wikidata federation quiz"
-  - "rdf querying milestone"
-difficulty: "Intermediate"
-reading_time: "20 min"
-prerequisites:
-  - "5.1"
-  - "5.2"
-  - "5.3"
-  - "5.4"
-  - "5.5"
-  - "5.6"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  rdflib: "7.6.0"
-  fuseki: "6.3.0"
----
-
 # 5.7 · Module 5 Review & SPARQL Querying Quiz
 
 You can now query, transform (`CONSTRUCT`), traverse (`+`, `*`, `/`, `^`), aggregate (`GROUP BY`, `HAVING`, `GROUP_CONCAT`), federate (`SERVICE` to Wikidata), and optimize RDF graphs in SPARQL 1.1.
@@ -92,12 +66,3 @@ Proceed to **Module 6: Ontology Engineering** (`6.1`: *RDFS Fundamentals: Classe
 ## Further Reading
 - [SPARQL 1.1 Query Language](https://www.w3.org/TR/sparql11-query/) — W3C Recommendation
 - [Apache Jena Fuseki](https://jena.apache.org/documentation/fuseki2/) — Apache Software Foundation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `5.7 — Module 5 Review & SPARQL Querying Quiz` — **Module 5 Complete.**
-- **New Glossary Entries:** None.
-- **Project Schema & State:** Full SPARQL query suite (`5.1`–`5.6`) + live Wikidata enrichment verified.
-- **Technical Decisions:** None.
-- **Verification Items:** None.

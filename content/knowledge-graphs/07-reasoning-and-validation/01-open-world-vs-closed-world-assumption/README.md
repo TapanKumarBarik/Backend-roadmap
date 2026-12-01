@@ -6,6 +6,10 @@ Imagine you insert a brand-new `:JournalArticle` into your OWL ontology, leave o
 
 Instead, Protégé smiles and says: **Consistent. 0 errors.**
 
+### Real-World Analogy: The Airline Manifest vs. The Census
+- **Closed World (Airline Boarding Manifest):** If your name is not on the flight manifest, the gate agent treats `"On the flight?"` as **False** and denies boarding. SQL, JSON Schema, and **SHACL** work like this.
+- **Open World (World Census / Wikipedia):** If a researcher's biography page doesn't list a `birthPlace`, nobody concludes *"This person was born nowhere!"* You conclude **`birthPlace` is simply unknown so far**—another dataset on the Web might supply it tomorrow!
+
 Why? Because SQL databases and JSON schemas live in a **Closed World** (*"If it's not in the table, it's false or missing—reject it!"*), whereas OWL ontologies live in an **Open World** (*"If it's not in the file yet, maybe someone else on the Web knows it!"*).
 
 Understanding **OWA vs. CWA**—and **Unique Name Assumption (UNA) vs. Non-UNA**—is the single most important mental model in Knowledge Graph engineering. It explains why you need **OWL** for *inference* and **SHACL** for *validation*.
@@ -156,8 +160,3 @@ In [Lesson 7.2: OWL Reasoning in Practice (HermiT, Consistency & Classification)
 - [W3C OWL 2 Primer (OWA & UNA)](https://www.w3.org/TR/owl2-primer/)
 - [W3C SHACL Specification](https://www.w3.org/TR/shacl/)
 - [pySHACL Repository & Docs](https://github.com/RDFLib/pySHACL)
-
----
-
-## BIBLE UPDATE
-- **Established:** Clear architectural split for OpenAlex: **OWL 2** handles inference (`:FundedWork`, `:authoredBy` inverse, `:coauthoredWith` symmetric); **SHACL (`pyshacl 0.40.2`)** handles closed-world data-quality validation.

@@ -1,22 +1,3 @@
----
-title: "4.5 Linked Data Principles, 5-Star Open Data, and FAIR Principles"
-seo_title: "Linked Data, 5-Star Open Data & FAIR Principles (Lesson 4.5)"
-description: "Apply Tim Berners-Lee's 4 Linked Data rules, the 5-Star Open Data model, and FAIR principles (Findable, Accessible, Interoperable, Reusable)."
-slug: "linked-data-and-fair-principles"
-primary_keyword: "linked data and fair principles"
-secondary_keywords:
-  - "tim berners-lee 4 rules linked data"
-  - "5 star open data"
-  - "fair data principles knowledge graph"
-difficulty: "Beginner"
-reading_time: "25 min"
-prerequisites:
-  - "4.1"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
----
-
 # 4.5 · Linked Data Principles, 5-Star Open Data, and FAIR Principles
 
 Publishing a ZIP file of CSVs on a webpage technically puts data on the web—but a script still can't look up an author's ID, follow a link to their university, or know what license applies without human guesswork.
@@ -186,12 +167,3 @@ In [Lesson 4.6: Core Vocabularies: `schema.org`, `SKOS`, `Dublin Core`, `FOAF`, 
 - [5-Star Open Data](https://5stardata.info/en/) — Tim Berners-Lee
 - [GO FAIR: FAIR Principles](https://www.go-fair.org/fair-principles/) — GO FAIR Initiative
 - [Linked Data Design Issues](https://www.w3.org/DesignIssues/LinkedData.html) — W3C
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `4.5 — Linked Data & FAIR Principles` — Covered 4 Linked Data rules, 5-Star scale, and FAIR audit.
-- **New Glossary Entries:** `Linked Data`, `5-Star Open Data`, `FAIR Principles`.
-- **Project Schema & State:** Added FAIR `dcterms:license` requirement.
-- **Technical Decisions:** Use `https://` IRIs + explicit `dcterms:license` on all exported graphs.
-- **Verification Items:** None.

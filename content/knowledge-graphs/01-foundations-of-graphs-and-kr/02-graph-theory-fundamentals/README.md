@@ -1,23 +1,3 @@
----
-title: "1.2 Graph Theory Fundamentals: Nodes, Edges, Paths, and Connectivity"
-seo_title: "Graph Theory Fundamentals for Knowledge Graphs (Lesson 1.2)"
-description: "Master nodes, directed and weighted edges, degree centrality, paths, cycles, and connected components with runnable Python examples."
-slug: "graph-theory-fundamentals"
-primary_keyword: "graph theory fundamentals"
-secondary_keywords:
-  - "directed vs undirected graph"
-  - "in-degree out-degree"
-  - "connected components"
-  - "dag citation graph"
-difficulty: "Beginner"
-reading_time: "30 min"
-prerequisites:
-  - "1.1"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
----
-
 # 1.2 · Graph Theory Fundamentals: Nodes, Edges, Paths, and Connectivity
 
 When a social network suggests *"People you may know,"* when Google Maps routes around traffic, or when a citation graph identifies a foundational paper, every one of those features relies on basic **graph theory**. Without knowing the difference between **directed** and **undirected** edges, **in-degree** vs. **out-degree**, or **cycles** vs. **DAGs**, it is easy to write graph queries that hang in infinite loops or miscount influence.
@@ -342,12 +322,3 @@ In [Lesson 1.3: The Semantic Spectrum](../03-taxonomy-thesaurus-ontology-kg/READ
 ## Further Reading
 - *Introduction to Graph Theory* — Richard J. Trudeau
 - [Neo4j Cypher Manual: Patterns & Paths](https://neo4j.com/docs/cypher-manual/current/) — Neo4j Official Documentation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `1.2 — Graph Theory Fundamentals` — Covered graph variants, degree, paths, DAGs, and connected components with Python implementations.
-- **New Glossary Entries:** `Vertex (Node)`, `Edge (Relationship)`, `Directed Graph (Digraph)`, `Multigraph`, `In-Degree / Out-Degree`, `DAG`, `Connected Component`.
-- **Project Schema & State:** `src/m1_graph_theory.py` added.
-- **Technical Decisions:** None.
-- **Verification Items:** None.

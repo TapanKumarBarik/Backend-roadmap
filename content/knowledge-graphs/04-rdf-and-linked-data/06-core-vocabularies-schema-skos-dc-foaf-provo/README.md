@@ -1,25 +1,3 @@
----
-title: "4.6 Core Vocabularies: schema.org, SKOS, Dublin Core, FOAF, and PROV-O"
-seo_title: "Core RDF Vocabularies: schema.org, SKOS, PROV-O (Lesson 4.6)"
-description: "Reuse standard W3C and web vocabularies—schema.org, SKOS, Dublin Core (dcterms), FOAF, and PROV-O—to model OpenAlex works, authors, topics, and lineage."
-slug: "core-vocabularies-schema-skos-dc-foaf-provo"
-primary_keyword: "core rdf vocabularies schema skos prov-o"
-secondary_keywords:
-  - "dublin core dcterms rdf"
-  - "foaf vocabulary"
-  - "prov-o provenance"
-  - "skos broader narrower"
-difficulty: "Intermediate"
-reading_time: "35 min"
-prerequisites:
-  - "4.3"
-  - "4.5"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  rdflib: "7.6.0"
----
-
 # 4.6 · Core Vocabularies: `schema.org`, `SKOS`, `Dublin Core`, `FOAF`, and `PROV-O`
 
 One of the golden rules of Knowledge Engineering is: **never invent a new predicate when a global standard already exists.** If you invent `:paperTitle` and `:authorName`, nobody outside your team understands them. If you reuse `dcterms:title` and `foaf:name` (or `schema:name`), any RDF tool, search engine, or SPARQL query immediately understands your data!
@@ -292,12 +270,3 @@ In [Lesson 4.7: Module 4 Review & RDF Serialization Quiz](../07-module-4-review-
 - [SKOS Primer](https://www.w3.org/TR/skos-primer/) — W3C
 - [PROV-O: The PROV Ontology](https://www.w3.org/TR/prov-o/) — W3C Recommendation
 - [DCMI Metadata Terms (`dcterms:`)](https://www.dublincore.org/specifications/dublin-core/dcmi-terms/) — Dublin Core Metadata Initiative
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `4.6 — Core Vocabularies` — Mapped OpenAlex entities to `schema:`, `dcterms:`, `foaf:`, `skos:`, and `prov:` in `src/m4_vocabularies.py`.
-- **New Glossary Entries:** `schema.org`, `Dublin Core (dcterms:)`, `FOAF`, `PROV-O`.
-- **Project Schema & State:** Standard vocabulary mapping locked for RDF exports.
-- **Technical Decisions:** Use `dcterms:` over legacy `dc:`; use `skos:Concept` + `skos:broader` for Topic hierarchies.
-- **Verification Items:** None.

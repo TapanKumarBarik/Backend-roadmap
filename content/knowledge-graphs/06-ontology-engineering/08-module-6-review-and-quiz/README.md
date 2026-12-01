@@ -133,9 +133,3 @@ In **Module 7 — Reasoning, Inference & Validation** ([Lesson 7.1: Open World A
 - [W3C OWL 2 Primer](https://www.w3.org/TR/owl2-primer/)
 - [W3C SKOS Primer](https://www.w3.org/TR/skos-primer/)
 - [W3C RDFS 1.1](https://www.w3.org/TR/rdf-schema/)
-
----
-
-## BIBLE UPDATE
-- **Module 6 Complete:** Lessons `6.1`–`6.8` finalized, covering RDFS, OWL 2 core axioms, restrictions & defined classes, OWL 2 profiles (`[Academic/Niche]`), Protégé & Competency Questions, ODPs & Upper Ontologies, and SKOS taxonomies.
-- **Milestone Ready:** `ontologies/openalex-ontology.ttl` and `ontologies/openalex-topics-skos.ttl` ready for Module 7 reasoning (`HermiT`) and SHACL validation (`pyshacl 0.40.2`).

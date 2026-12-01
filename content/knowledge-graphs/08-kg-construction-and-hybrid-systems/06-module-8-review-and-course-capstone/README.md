@@ -119,8 +119,3 @@ Verify your complete end-to-end Knowledge Graph repository:
 - [W3C OWL 2 Primer](https://www.w3.org/TR/owl2-primer/)
 - [W3C SHACL Specification](https://www.w3.org/TR/shacl/)
 - [W3C PROV-O Overview](https://www.w3.org/TR/prov-o/)
-
----
-
-## BIBLE UPDATE
-- **Course Complete:** Modules `0`–`8` (`0.1`–`8.6`) finalized across Neo4j/Cypher, RDF/SPARQL, OWL 2/SKOS, HermiT/`pyshacl`, and Hybrid KG Systems (ETL, Entity Resolution, KGEs, GraphRAG, `PROV-O`).

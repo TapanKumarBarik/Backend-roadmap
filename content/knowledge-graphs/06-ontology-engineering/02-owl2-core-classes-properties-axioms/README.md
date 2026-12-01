@@ -1,29 +1,16 @@
----
-title: "6.2 OWL 2 Core: Classes, Individuals, Object/Datatype Properties, and Characteristics"
-seo_title: "OWL 2 Core: Properties & Axioms Tutorial (Lesson 6.2)"
-description: "Model OWL 2 classes, individuals, ObjectProperty vs DatatypeProperty, and Symmetric, Transitive, Functional, and InverseOf axioms."
-slug: "owl2-core-classes-properties-axioms"
-primary_keyword: "owl 2 objectproperty datatypeproperty"
-secondary_keywords:
-  - "owl symmetric transitive functional"
-  - "owl inverseof"
-  - "owl 2 primer tutorial"
-difficulty: "Intermediate"
-reading_time: "35 min"
-prerequisites:
-  - "6.1"
-last_updated: "2026-12-01"
-pinned_versions:
-  protege: "5.6.9"
-  rdflib: "7.6.0"
----
-
 # 6.2 · OWL 2 Core: Classes, Individuals, Object/Datatype Properties, and Characteristics
 
 RDFS lets you say *"A `JournalArticle` is a `Work`."* **OWL 2 (Web Ontology Language)** goes much further—it lets you teach the graph *algebraic laws* about relationships:
 - If Paper A `cites` Paper B and Paper B `cites` Paper C, is `cites` **Transitive** (`dependsOnTopic` / `broader` ancestry)?
 - If Alice `coauthoredWith` Bob, does Bob automatically `coauthoredWith` Alice (**Symmetric**)?
 - Can a `Work` have at most **one** `doi` (**Functional**)?
+
+### Real-World Analogy: Teaching a Database the Laws of Physics
+Think of raw RDF triples as **pieces on a chessboard**, and OWL 2 axioms as **the rules of chess**:
+- **Symmetric (`:coauthoredWith`):** Like *"married to"* or *"stood next to"*—if Alice is next to Bob, Bob is automatically next to Alice. You never have to store both directions manually!
+- **Transitive (`:locatedIn`):** Like Russian nesting dolls—if MIT is in Cambridge, and Cambridge is in Massachusetts, and Massachusetts is in the USA, MIT is automatically in the USA.
+- **Functional (`:hasDOI`, `:biologicalMother`):** A person has at most *one* biological mother. If two records say `"Ada's mother is Anne"` and `"Ada's mother is Lady Byron"`, OWL deduces `"Anne"` and `"Lady Byron"` must be the **same person** (`owl:sameAs`)—unless you explicitly say they are `owl:differentFrom` (triggering an inconsistency!).
+- **Inverse (`:authored` $\leftrightarrow$ `:authoredBy`):** Two sides of the same coin: `"Alice wrote Paper 1"` and `"Paper 1 was written by Alice"` mean the exact same thing.
 
 ---
 
@@ -200,12 +187,3 @@ In [Lesson 6.3: OWL 2 Restrictions, Defined Classes, and Logical Axioms](../03-o
 - [OWL 2 Web Ontology Language Primer](https://www.w3.org/TR/owl2-primer/) — W3C Recommendation
 - [Protégé Official Site](https://protege.stanford.edu/) — Visual OWL 2 ontology editor
 - [RDFLib Documentation](https://rdflib.readthedocs.io/) — Python OWL/RDF graph serialization
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `6.2 — OWL 2 Core` — Covered `ObjectProperty`, `DatatypeProperty`, `Symmetric`, `Transitive`, `Functional`, and `inverseOf`.
-- **New Glossary Entries:** `owl:ObjectProperty / DatatypeProperty`, `owl:SymmetricProperty / TransitiveProperty / FunctionalProperty`.
-- **Project Schema & State:** Core OWL 2 property axioms drafted.
-- **Technical Decisions:** Keep `FunctionalProperty` only on strictly single-valued attributes like `:hasDOI`.
-- **Verification Items:** None.

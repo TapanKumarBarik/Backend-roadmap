@@ -1,25 +1,3 @@
----
-title: "2.4 Property Graph Modeling Trade-Offs: Supernodes, Reification, and Refactoring"
-seo_title: "Supernodes, Reification & Graph Refactoring (Lesson 2.4)"
-description: "Solve dense supernode bottlenecks and N-ary relationship modeling in Neo4j using intermediate nodes and relationship specialization."
-slug: "modeling-tradeoffs-supernodes-reification"
-primary_keyword: "neo4j supernodes and reification"
-secondary_keywords:
-  - "graph reification intermediate node"
-  - "dense node bottleneck neo4j"
-  - "n-ary relationship property graph"
-  - "graph refactoring"
-difficulty: "Intermediate"
-reading_time: "35 min"
-prerequisites:
-  - "2.2"
-  - "2.3"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  neo4j_driver: "6.x"
----
-
 # 2.4 · Property Graph Modeling Trade-Offs: Supernodes, Reification, and Refactoring
 
 Eventually every real Knowledge Graph hits two classic growing pains:
@@ -266,12 +244,3 @@ In [Lesson 2.5: Module 2 Review & Property Graph Modeling Quiz](../05-module-2-r
 ## Further Reading
 - [Neo4j Graph Data Modeling: Intermediate Nodes & Supernodes](https://neo4j.com/docs/getting-started/current/data-modeling/) — Neo4j Official Documentation
 - [Neo4j Cypher Manual](https://neo4j.com/docs/cypher-manual/current/) — Neo4j Official Documentation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `2.4 — Property Graph Modeling Trade-Offs` — Introduced `:Authorship` reification (`W::A`) and supernode mitigation strategies.
-- **New Glossary Entries:** `Reification (Property Graph)`, `Supernode (Dense Node)`.
-- **Project Schema & State:** Added `:Authorship(authorship_id)` (`HAS_AUTHORSHIP`, `FOR_WORK`, `AT_INSTITUTION`) to v1 schema options; `src/m2_reify_authorship.py` added.
-- **Technical Decisions:** Keep `is_oa` and `language` as `:Work` properties; use `W::A` composite IDs for reified `:Authorship` nodes.
-- **Verification Items:** None.

@@ -1,27 +1,17 @@
----
-title: "6.4 OWL 2 Profiles (EL, QL, RL) and Expressivity vs. Scalability"
-seo_title: "OWL 2 Profiles: EL, QL, RL Compared (Lesson 6.4)"
-description: "Compare OWL 2 DL with EL, QL, and RL profiles—understand polynomial-time reasoning trade-offs for huge taxonomies, SQL rewriting, and rules."
-slug: "owl2-profiles-el-ql-rl"
-primary_keyword: "owl 2 profiles el ql rl"
-secondary_keywords:
-  - "owl 2 dl vs el"
-  - "owl 2 rl rule reasoning"
-  - "owl 2 ql obda"
-difficulty: "Advanced"
-reading_time: "25 min"
-prerequisites:
-  - "6.3"
-last_updated: "2026-12-01"
-pinned_versions:
-  protege: "5.6.9"
----
-
 # 6.4 · OWL 2 Profiles (`EL`, `QL`, `RL`) and Expressivity vs. Scalability
 
 *(Track Note: **Mostly academic or niche** outside large-scale healthcare/enterprise semantic platforms—important for architectural literacy.)*
 
 Full **OWL 2 DL** is wonderfully expressive, **but** worst-case reasoning complexity is **N2EXPTIME-complete**! On 100 classes it finishes in milliseconds; on 500,000 biomedical classes or 100 million triples, full OWL 2 DL reasoners can choke. W3C defined three **OWL 2 Profiles**—restricted subsets that run in **polynomial time**: **`EL`**, **`QL`**, and **`RL`**.
+
+### Real-World Analogy: Why Do Reasoning Engines Slow Down? (The Branching Tree)
+Why is full OWL 2 DL so expensive? Because of **disjunction (`OR` / `owl:unionOf`)** and **negation (`NOT`)**!
+Imagine a detective trying to prove a suspect guilty when a witness says *"The thief wore a red hat **OR** a blue coat **OR** drove a green car."* The tableaux reasoner has to **fork the universe into 3 parallel timelines** and test every single one for contradictions. With 1,000 `OR` rules, that's $2^{1000}$ timelines!
+
+Each **OWL 2 Profile** bans the exact features that cause exponential branching, tailored to a different real-world workload:
+- **`EL` (Existential Logic):** Keeps `someValuesFrom` ($\exists$) and intersections ($\sqcap$), bans `OR` and `allValuesFrom` ($\forall$). Result: classifies **350,000+ SNOMED CT medical classes in seconds**.
+- **`QL` (Query Language):** Restricts axioms so any SPARQL query can be **rewritten into a flat SQL `JOIN`** over an existing Postgres/Oracle database without moving the data!
+- **`RL` (Rule Language):** Restricts axioms to **`IF -> THEN` Horn rules** so triple stores and Python pipelines can materialize inferences in linear/polynomial passes.
 
 ---
 
@@ -190,12 +180,3 @@ In [Lesson 6.5: Ontology Engineering in Protégé: Methodologies and Competency 
 - [OWL 2 Profiles](https://www.w3.org/TR/owl2-profiles/) — W3C Recommendation
 - [OWL 2 Web Ontology Language Primer](https://www.w3.org/TR/owl2-primer/) — W3C Recommendation
 - [RDFLib Documentation](https://rdflib.readthedocs.io/) — Python RDF graph & rule materialization API
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `6.4 — OWL 2 Profiles` — Compared OWL 2 DL vs. EL, QL, and RL.
-- **New Glossary Entries:** `OWL 2 Profiles (EL, QL, RL)`.
-- **Project Schema & State:** No schema changes.
-- **Technical Decisions:** Keep OpenAlex OWL axioms OWL 2 RL-friendly where possible.
-- **Verification Items:** None.

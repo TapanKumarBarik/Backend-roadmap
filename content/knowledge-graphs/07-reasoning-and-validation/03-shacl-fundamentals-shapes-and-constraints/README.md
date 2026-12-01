@@ -12,6 +12,13 @@ In this lesson, you will learn how to write **NodeShapes** and **PropertyShapes*
 
 ## 1. Anatomy of a SHACL Shape
 
+### Real-World Analogy: The Customs Inspector
+If an OWL reasoner is a *detective* deducing new clues, **SHACL is a Customs Inspector at the border**:
+1. **Target Selection (`sh:targetClass :Work`):** *"Pull aside every shipment labeled `:Work`."*
+2. **Focus Node:** Each individual `:Work` (like `oa:paper_1`) being inspected.
+3. **Property Shapes (`sh:property`):** The customs checklist—*"Must have at least 1 `:title` (`sh:minCount 1`), at most 1 `:hasDOI` (`sh:maxCount 1`), and `:hasDOI` must match `^10\\.` (`sh:pattern`)."*
+4. **Validation Report (`sh:ValidationResult`):** Either a green stamp (`conforms: True`) or an exact ticket naming the **Focus Node**, **Path**, and **Message**.
+
 SHACL separates **what nodes to check** (*Targets*) from **what rules they must obey** (*Constraints*):
 
 ```mermaid
@@ -211,8 +218,3 @@ In [Lesson 7.4: Production SHACL Validation in Python with `pyshacl`](../04-shac
 - [W3C SHACL Specification](https://www.w3.org/TR/shacl/)
 - [pySHACL Repository & Docs](https://github.com/RDFLib/pySHACL)
 - [RDFLib Documentation](https://rdflib.readthedocs.io/)
-
----
-
-## BIBLE UPDATE
-- **Created:** `shapes/openalex-shapes.ttl` contract (`:WorkShape` and `:AuthorshipShape`) with cardinality, datatype, range, and DOI regex rules.

@@ -1,23 +1,3 @@
----
-title: "3.2 Handling Missing Data with OPTIONAL MATCH and COALESCE"
-seo_title: "Cypher OPTIONAL MATCH & COALESCE Null Handling (Lesson 3.2)"
-description: "Prevent silent row drops on sparse graphs using Cypher OPTIONAL MATCH, COALESCE fallbacks, and safe NULL semantics."
-slug: "optional-match-and-missing-data"
-primary_keyword: "cypher optional match coalesce"
-secondary_keywords:
-  - "neo4j left join optional match"
-  - "cypher null semantics"
-  - "sparse knowledge graph queries"
-difficulty: "Beginner"
-reading_time: "25 min"
-prerequisites:
-  - "3.1"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  neo4j_driver: "6.x"
----
-
 # 3.2 · Handling Missing Data with `OPTIONAL MATCH` and `COALESCE`
 
 Real-world Knowledge Graphs are messy and incomplete. In OpenAlex, a preprint might have no `Source` (journal), or an `Author` might lack an `Institution` affiliation. If you write a plain `MATCH (w:Work)-[:PUBLISHED_IN]->(s:Source)`, **every preprint silently disappears** from your query results—just like an inner join in SQL!
@@ -218,12 +198,3 @@ In [Lesson 3.3: Aggregations, Grouping, and List Comprehensions in Cypher](../03
 
 ## Further Reading
 - [Neo4j Cypher Manual: OPTIONAL MATCH & Expressions](https://neo4j.com/docs/cypher-manual/current/) — Neo4j Official Documentation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `3.2 — Handling Missing Data with OPTIONAL MATCH and COALESCE` — Covered sparse graph matching, `IS NULL` semantics, and `coalesce()`.
-- **New Glossary Entries:** `OPTIONAL MATCH`, `COALESCE`.
-- **Project Schema & State:** No schema changes.
-- **Technical Decisions:** Use `NOT EXISTS { ... }` for anti-patterns (finding missing edges) and `coalesce()` for sparse projections.
-- **Verification Items:** None.

@@ -318,9 +318,3 @@ In [Lesson 6.6: Ontology Design Patterns & Upper Ontologies](../06-ontology-desi
 - [Protégé Official Site (Stanford)](https://protege.stanford.edu/)
 - [W3C OWL 2 Primer](https://www.w3.org/TR/owl2-primer/)
 - [RDFLib Documentation](https://rdflib.readthedocs.io/)
-
----
-
-## BIBLE UPDATE
-- **Created:** `ontologies/openalex-ontology.ttl` design blueprint (`1.0.0`) with CQ1–CQ5 traceability (`:Agent`, `:Researcher`, `:Work`, `:JournalArticle`, `:Institution`, `:Source`, `:Grant`, `:FundedWork`, `:authored`, `:authoredBy`, `:coauthoredWith`, `:affiliatedWith`, `:publishedIn`, `:fundedBy`, `:hasDOI`, `:publicationYear`, `:title`).
-- **Established:** Automated Python schema audit pattern (`rdflib 7.6.0`) checking `rdfs:label` completeness and Competency Question term coverage.

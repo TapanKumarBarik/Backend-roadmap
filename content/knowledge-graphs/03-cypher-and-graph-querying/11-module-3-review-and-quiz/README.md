@@ -1,32 +1,3 @@
----
-title: "3.11 Module 3 Review & Cypher Querying Quiz"
-seo_title: "Module 3 Review: Cypher & Neo4j Ingestion Quiz (Lesson 3.11)"
-description: "Review Cypher MATCH, OPTIONAL MATCH, WITH, variable paths, MERGE idempotency, CALL subqueries, UNWIND ingestion, APOC, PROFILE, and ISO GQL."
-slug: "module-3-review-and-quiz"
-primary_keyword: "cypher mastery quiz"
-secondary_keywords:
-  - "neo4j cypher review"
-  - "unwind merge profile"
-  - "openalex neo4j milestone"
-difficulty: "Intermediate"
-reading_time: "20 min"
-prerequisites:
-  - "3.1"
-  - "3.2"
-  - "3.3"
-  - "3.4"
-  - "3.5"
-  - "3.6"
-  - "3.7"
-  - "3.8"
-  - "3.9"
-  - "3.10"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  neo4j_driver: "6.x"
----
-
 # 3.11 · Module 3 Review & Cypher Querying Quiz
 
 You can now ingest, query, aggregate, traverse, and performance-tune a live Neo4j Knowledge Graph from Python. Before pivoting to **W3C RDF, Turtle, JSON-LD, and SPARQL** in Module 4, lock in Module 3 with this review.
@@ -95,12 +66,3 @@ Proceed to **Module 4: RDF and Linked Data** (`4.1`: *RDF Fundamentals: Triples,
 
 ## Further Reading
 - [Neo4j Cypher Manual](https://neo4j.com/docs/cypher-manual/current/) — Neo4j Official Documentation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `3.11 — Module 3 Review & Cypher Querying Quiz` — **Module 3 Complete.**
-- **New Glossary Entries:** None.
-- **Project Schema & State:** OpenAlex slice loaded idempotently into Neo4j v1 schema with tuned Cypher queries.
-- **Technical Decisions:** None.
-- **Verification Items:** None.

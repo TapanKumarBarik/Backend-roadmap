@@ -1,24 +1,3 @@
----
-title: "3.10 ISO GQL (ISO/IEC 39075:2024) and Its Relationship to Cypher"
-seo_title: "ISO GQL Standard (ISO/IEC 39075:2024) & Cypher (Lesson 3.10)"
-description: "Understand ISO/IEC 39075:2024 (GQL)—the first international standard property graph query language—and how Neo4j Cypher maps to it."
-slug: "iso-gql-and-cypher"
-primary_keyword: "iso gql 39075 cypher"
-secondary_keywords:
-  - "graph query language standard"
-  - "gql vs cypher"
-  - "neo4j gql compliance"
-difficulty: "Intermediate"
-reading_time: "25 min"
-prerequisites:
-  - "3.1"
-  - "3.6"
-last_updated: "2026-11-30"
-pinned_versions:
-  gql_standard: "ISO/IEC 39075:2024"
-  neo4j_db: "5.x / Aura Free"
----
-
 # 3.10 · ISO GQL (`ISO/IEC 39075:2024`) and Its Relationship to Cypher
 
 For nearly 40 years, relational databases had **SQL** (an international ISO standard), and RDF graphs had **SPARQL** (a W3C standard)—but Labeled Property Graphs had no universal standard: Neo4j used Cypher, TinkerPop used Gremlin, and TigerGraph used GSQL.
@@ -160,12 +139,3 @@ In [Lesson 3.11: Module 3 Review & Cypher Querying Quiz](../11-module-3-review-a
 
 ## Further Reading
 - [Neo4j Cypher Manual & GQL Alignment](https://neo4j.com/docs/cypher-manual/current/) — Neo4j Official Documentation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `3.10 — ISO GQL and Cypher` — Covered `ISO/IEC 39075:2024` GQL standard and Cypher alignment.
-- **New Glossary Entries:** `GQL (ISO/IEC 39075:2024)`.
-- **Project Schema & State:** No schema changes.
-- **Technical Decisions:** None.
-- **Verification Items:** None.

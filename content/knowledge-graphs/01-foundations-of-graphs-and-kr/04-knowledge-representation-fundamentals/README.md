@@ -1,23 +1,3 @@
----
-title: "1.4 Knowledge Representation Fundamentals: Assertions, Schemas, and Semantics"
-seo_title: "TBox vs ABox & Knowledge Representation (Lesson 1.4)"
-description: "Learn TBox vs ABox, explicit vs implicit semantics, and how machines interpret graph assertions without brittle hard-coded rules."
-slug: "knowledge-representation-fundamentals"
-primary_keyword: "tbox vs abox knowledge representation"
-secondary_keywords:
-  - "explicit semantics"
-  - "knowledge base tbox abox"
-  - "assertions and axioms"
-  - "machine interpretable semantics"
-difficulty: "Beginner"
-reading_time: "25 min"
-prerequisites:
-  - "1.3"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
----
-
 # 1.4 · Knowledge Representation Fundamentals: Assertions, Schemas, and Semantics
 
 When a developer writes `{"type": "Paper", "creator": "Ada"}` in JSON, a human knows what `"creator"` means—but Python only sees a string key. Unless you also declare *what* a `Paper` is, *who* can be a `creator`, and whether `creator` means the same thing as `author`, two teams will inevitably invent incompatible keys (`author_id`, `writtenBy`, `creator`).
@@ -245,12 +225,3 @@ In [Lesson 1.5: Industry Applications and Realistic Boundaries of Knowledge Grap
 ## Further Reading
 - *The Description Logic Handbook* — Baader et al. (Cambridge University Press)
 - [OWL 2 Web Ontology Language Primer (Classes, Properties, Individuals)](https://www.w3.org/TR/owl2-primer/) — W3C Recommendation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `1.4 — Knowledge Representation Fundamentals` — Defined TBox vs. ABox and explicit semantics with Python inference helper.
-- **New Glossary Entries:** `TBox (Terminological Box)`, `ABox (Assertional Box)`, `Explicit Semantics`.
-- **Project Schema & State:** `src/m1_tbox_abox.py` added.
-- **Technical Decisions:** Keep `ontologies/` (TBox) separated from `data/` (ABox).
-- **Verification Items:** None.

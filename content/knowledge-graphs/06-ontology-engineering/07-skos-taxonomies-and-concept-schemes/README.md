@@ -252,9 +252,3 @@ In [Lesson 6.8: Module 6 Review & Quiz](../08-module-6-review-and-quiz/README.md
 - [W3C SKOS Primer](https://www.w3.org/TR/skos-primer/)
 - [W3C SKOS Reference](https://www.w3.org/TR/skos-reference/)
 - [RDFLib Documentation](https://rdflib.readthedocs.io/)
-
----
-
-## BIBLE UPDATE
-- **Generated:** `ontologies/openalex-topics-skos.ttl` Python builder (`build_skos_from_topics` using `rdflib 7.6.0` and `SKOS` namespace).
-- **Established:** OpenAlex subject taxonomy uses `oa:OpenAlexTopicScheme` (`skos:ConceptScheme`) with `skos:hasTopConcept` domains, `skos:broader` fields/topics, `skos:prefLabel`, and `skos:altLabel`.

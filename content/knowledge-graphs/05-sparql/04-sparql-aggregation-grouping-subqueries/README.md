@@ -1,23 +1,3 @@
----
-title: "5.4 Aggregation, GROUP BY, HAVING, and Subqueries in SPARQL"
-seo_title: "SPARQL GROUP BY, HAVING & Subqueries (Lesson 5.4)"
-description: "Compute COUNT, SUM, AVG, GROUP_CONCAT, HAVING filters, and nested SELECT subqueries in SPARQL 1.1 with Python RDFLib."
-slug: "sparql-aggregation-grouping-subqueries"
-primary_keyword: "sparql group by having subqueries"
-secondary_keywords:
-  - "sparql count distinct"
-  - "sparql group_concat"
-  - "sparql nested select"
-difficulty: "Intermediate"
-reading_time: "30 min"
-prerequisites:
-  - "5.2"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  rdflib: "7.6.0"
----
-
 # 5.4 · Aggregation, `GROUP BY`, `HAVING`, and Subqueries in SPARQL
 
 Unlike Cypher's implicit grouping, SPARQL uses explicit SQL-like **`GROUP BY`** and **`HAVING`** clauses—plus **`GROUP_CONCAT`** (SPARQL's equivalent of Cypher's `collect()`, joining strings with a delimiter) and **nested `SELECT` subqueries** for top-N filtering before joining extra labels.
@@ -185,12 +165,3 @@ In [Lesson 5.5: Federated SPARQL Queries (`SERVICE`) and Querying Wikidata](../0
 
 ## Further Reading
 - [SPARQL 1.1: Aggregates & Subqueries](https://www.w3.org/TR/sparql11-query/#aggregates) — W3C Recommendation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `5.4 — Aggregation, GROUP BY, HAVING, Subqueries` — Covered `COUNT(DISTINCT)`, `GROUP_CONCAT`, `HAVING`, and nested `SELECT` in `src/m5_aggregates.py`.
-- **New Glossary Entries:** `GROUP_CONCAT`, `HAVING`.
-- **Project Schema & State:** `src/m5_aggregates.py` added.
-- **Technical Decisions:** Use bottom-up subqueries to shrink candidate sets before fetching labels.
-- **Verification Items:** None.

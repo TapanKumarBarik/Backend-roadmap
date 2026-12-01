@@ -134,8 +134,3 @@ In [Lesson 8.4: GraphRAG & LLM-to-KG Integration](../04-graphrag-and-llm-kg-inte
 - [NetworkX Documentation](https://networkx.org/documentation/stable/)
 - [RDFLib Documentation](https://rdflib.readthedocs.io/)
 - [W3C SHACL Specification](https://www.w3.org/TR/shacl/)
-
----
-
-## BIBLE UPDATE
-- **Added `[Advanced/ML]` Track:** KGE fundamentals (`TransE`, `DistMult`, `RotatE`), Python L2 scoring demo, and candidate-link validation guardrails.

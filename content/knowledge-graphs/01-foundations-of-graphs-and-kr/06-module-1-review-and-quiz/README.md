@@ -1,26 +1,3 @@
----
-title: "1.6 Module 1 Review & Knowledge Representation Quiz"
-seo_title: "Module 1 Review: Graph Theory & KR Foundations (Lesson 1.6)"
-description: "Consolidate relational vs graph models, graph theory, semantic spectrum, and TBox/ABox—and publish ADR-01 for your Guided Project."
-slug: "module-1-review-and-quiz"
-primary_keyword: "knowledge representation review"
-secondary_keywords:
-  - "knowledge graph adr"
-  - "tbox abox review"
-  - "semantic spectrum quiz"
-difficulty: "Beginner"
-reading_time: "15 min"
-prerequisites:
-  - "1.1"
-  - "1.2"
-  - "1.3"
-  - "1.4"
-  - "1.5"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
----
-
 # 1.6 · Module 1 Review & Knowledge Representation Quiz
 
 Before writing Cypher or OWL schemas in Modules 2–7, let's lock in the mental models from Module 1 and create **ADR-01 (Architecture Decision Record)** for your Guided Project.
@@ -125,12 +102,3 @@ In [Lesson 2.1: Labeled Property Graph (LPG) Model](../../02-property-graphs-and
 - [Neo4j Graph Modeling Guidelines](https://neo4j.com/docs/getting-started/data-modeling/guide-data-modeling/) — Neo4j Official Docs
 - [NetworkX Documentation](https://networkx.org/documentation/stable/) — Python Graph Theory Library
 - [W3C RDF 1.1 Primer](https://www.w3.org/TR/rdf11-primer/) — Knowledge Representation & Graph Standards
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `1.6 — Module 1 Review & Knowledge Representation Quiz` — Synthesized Module 1 and published `schemas/ADR-01.md`.
-- **New Glossary Entries:** None.
-- **Project Schema & State:** `schemas/ADR-01.md` created defining core entities, relations, and TBox/ABox split.
-- **Technical Decisions:** Confirmed `ADR-01` entity/relation vocabulary for Modules 2–8.
-- **Verification Items:** None.

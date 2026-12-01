@@ -144,8 +144,3 @@ In [Lesson 8.5: Production KG Operations (Versioning, Provenance & CI/CD)](../05
 - [Neo4j Cypher Manual](https://neo4j.com/docs/cypher-manual/current/)
 - [W3C SHACL Specification](https://www.w3.org/TR/shacl/)
 - [pySHACL Repository & Docs](https://github.com/RDFLib/pySHACL)
-
----
-
-## BIBLE UPDATE
-- **Established:** Neuro-symbolic **GraphRAG** & **Schema-Constrained LLM-to-KG** architecture (`ontologies/openalex-ontology.ttl` + `pyshacl` gate + read-only query guard).

@@ -1,24 +1,3 @@
----
-title: "3.7 Bulk Ingestion: LOAD CSV, UNWIND Batching, and neo4j-admin import"
-seo_title: "Neo4j Bulk Ingestion: UNWIND, LOAD CSV & Admin Import (3.7)"
-description: "Load OpenAlex JSONL into Neo4j 100x faster using parameterized Python UNWIND batches, and compare LOAD CSV and neo4j-admin import."
-slug: "bulk-ingestion-load-csv-unwind-admin-import"
-primary_keyword: "neo4j unwind batch import python"
-secondary_keywords:
-  - "neo4j load csv"
-  - "neo4j-admin database import"
-  - "idempotent bulk ingestion"
-difficulty: "Intermediate"
-reading_time: "40 min"
-prerequisites:
-  - "3.5"
-  - "0.6"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  neo4j_driver: "6.x"
----
-
 # 3.7 · Bulk Ingestion: `LOAD CSV`, `UNWIND` Batching, and `neo4j-admin import`
 
 If you run 5,000 separate `MERGE` network round-trips from Python, each paying Bolt latency and transaction commit overhead, loading 5,000 papers takes minutes. Worse, putting 500,000 `MERGE`s inside a single giant transaction can blow up Neo4j's Java heap!
@@ -250,12 +229,3 @@ In [Lesson 3.8: Extending Cypher with APOC Procedures and Functions](../08-apoc-
 ## Further Reading
 - [Neo4j Cypher Manual: UNWIND & LOAD CSV](https://neo4j.com/docs/cypher-manual/current/) — Neo4j Official Documentation
 - [Neo4j Operations Manual: Import](https://neo4j.com/docs/operations-manual/current/) — Neo4j Official Documentation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `3.7 — Bulk Ingestion` — Built `src/load_neo4j_openalex.py` loading OpenAlex works, authors, authorships, and institutions via `UNWIND` batches.
-- **New Glossary Entries:** `UNWIND`, `neo4j-admin database import`.
-- **Project Schema & State:** `data/openalex_slice.jsonl` loaded into Neo4j v1 schema.
-- **Technical Decisions:** Standardize on 200–1,000 row Python `UNWIND` batches; two-pass `:CITES` linking.
-- **Verification Items:** None.

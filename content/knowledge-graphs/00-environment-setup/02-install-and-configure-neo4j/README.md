@@ -1,25 +1,3 @@
----
-title: "0.2 Installing and Configuring Neo4j Desktop and Aura Free"
-seo_title: "Install & Configure Neo4j + Python Driver 6.x (Lesson 0.2)"
-description: "Set up Neo4j locally with Docker/Desktop or Aura Free, configure Bolt credentials safely, and run your first idempotent MERGE query in Python."
-slug: "install-and-configure-neo4j"
-primary_keyword: "install and configure neo4j python"
-secondary_keywords:
-  - "neo4j aura free setup"
-  - "neo4j python driver 6"
-  - "neo4j docker community"
-  - "cypher merge idempotent"
-difficulty: "Beginner"
-reading_time: "30 min"
-prerequisites:
-  - "0.1"
-last_updated: "2026-11-30"
-pinned_versions:
-  python: "3.12+"
-  neo4j_driver: "6.x"
-  neo4j_db: "5.x / Aura Free"
----
-
 # 0.2 · Installing and Configuring Neo4j Desktop and Aura Free
 
 Picture a bank's fraud detection team investigating a suspicious transfer. Account A sent money to Account B, which paid Shell Company C, whose director shares a phone number with Account D. In a relational database (SQL), every extra hop requires another `JOIN` across an index—so a 5-hop ring query scans millions of index entries and stalls at checkout.
@@ -354,12 +332,3 @@ In [Lesson 0.3: Installing Protégé and Configuring Ontology Reasoners](../03-i
 - [Neo4j Python Driver Manual (`6.x`)](https://neo4j.com/docs/python-manual/current/) — Neo4j Official Documentation
 - [Neo4j Cypher Manual (`MERGE` & Constraints)](https://neo4j.com/docs/cypher-manual/current/) — Neo4j Official Documentation
 - [Neo4j Data Modeling Guide](https://neo4j.com/docs/getting-started/current/data-modeling/) — Neo4j Official Documentation
-
----
-
-## BIBLE UPDATE
-- **Lesson:** `0.2 — Installing and Configuring Neo4j Desktop and Aura Free` — Verified Neo4j Bolt connectivity using `neo4j` 6.x driver and idempotent `MERGE` + uniqueness constraint.
-- **New Glossary Entries:** `Index-Free Adjacency`, `Bolt Protocol`, `Cypher`, `MERGE`, `APOC`, `GDS (Graph Data Science)`.
-- **Project Schema & State:** `src/verify_neo4j.py` created; `Work(openalex_id)` uniqueness constraint established in Neo4j.
-- **Technical Decisions:** Standardize on `driver.execute_query(..., database_="neo4j")` with `.env` credentials (`python-dotenv`).
-- **Verification Items:** None.
