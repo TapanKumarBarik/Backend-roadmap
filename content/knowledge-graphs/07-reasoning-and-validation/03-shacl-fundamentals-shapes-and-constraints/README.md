@@ -4,7 +4,11 @@
 
 When an API receives bad JSON, you validate it with **Pydantic** or **JSON Schema** before saving it. When a Knowledge Graph receives RDF triples, what is your Pydantic?
 
-**SHACL (Shapes Constraint Language)**—the W3C standard for **closed-world validation** of RDF graphs.
+### Why JSON Schema & SQL Constraints Fail on Graphs (Old Way vs. New Way)
+- **Old Way (JSON Schema / Pydantic per endpoint):** Validates a single flat tree payload (`{"title": "...", "doi": "..."}`). The moment two different APIs or an LLM agent write triples into a shared graph, JSON Schema cannot enforce graph-wide rules (*"Every `:Authorship` node must point to an existing `:Researcher` IRI, and a `:JournalArticle` must have a `:title` even if it came from a SPARQL `INSERT`"*).
+- **New Way (SHACL — Shapes Constraint Language):** Validation lives **next to the data in RDF itself**, checking arbitrary graph paths, cardinalities, datatypes, and cross-node links regardless of which pipeline wrote the triples!
+
+**SHACL (Shapes Constraint Language)** is the W3C standard for **closed-world validation** of RDF graphs.
 
 In this lesson, you will learn how to write **NodeShapes** and **PropertyShapes** to enforce required fields (`sh:minCount`), maximum counts (`sh:maxCount`), datatypes (`sh:datatype`), regex patterns (`sh:pattern`), and class membership (`sh:class`)—and build **`shapes/openalex-shapes.ttl`** for our Guided Project.
 

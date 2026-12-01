@@ -1,23 +1,38 @@
-# Lesson 8.4: GraphRAG & LLM-to-KG Integration
+# Lesson 8.4: GraphRAG, Agentic Guardrails & LLM-to-KG Integration
 
-> **Time:** ~45 minutes | **Level:** Intermediate–Advanced | **Prerequisites:** Modules 3, 5, 6, 7
+> **Time:** ~55 minutes | **Level:** Intermediate–Advanced | **Prerequisites:** Modules 3, 5, 6, 7
 
-Standard **Vector RAG** chops PDFs into chunks, embeds them, and grabs the top-5 similar paragraphs. Ask it *"Which MIT researchers co-authored papers funded by NSF in 2024?"* and Vector RAG fails—no single paragraph holds all those hops!
+Imagine you deploy an AI research assistant powered by **Vector RAG** and **Pydantic** structured outputs. Within a week, two production bugs appear:
+1. **Read Failure (Vector RAG):** A user asks *"Which MIT researchers co-authored 2024 papers funded by NSF?"* Vector search grabs 5 chunks that mention `"MIT"` and `"NSF"`, misses the actual co-author link across two separate papers, and confidently invents a name.
+2. **Write Failure (Agent Tool-Use Loop):** An autonomous extraction agent reads 200 abstracts in a loop. Even with an English prompt saying *"Use only our schema!"* and a Pydantic model validating JSON types, by abstract #47 the LLM invents `:wrote_paper` instead of `:authored`, passes `"NSF"` (a string) instead of an `:Grant` IRI, and accidentally types an institution as a `:Work`!
 
-**GraphRAG** solves this by pairing LLMs with a **Knowledge Graph**. And going the other direction—**LLM-to-KG**—uses your **OWL ontology** and **SHACL shapes** to turn unstructured abstracts into *verified* triples with zero schema drift.
+**Why did the old way fail?**
+- **English instructions are probabilistic:** LLMs drift over long context windows and multi-step tool loops.
+- **Pydantic only checks the door, not the ledger:** Pydantic verifies that *one JSON object* has a string `title` and an integer `year`—it has **zero awareness** of whether `:Work` and `:Grant` are disjoint, whether `oa:G_NSF_42` actually exists in the graph, or whether a predicate matches your ontology!
+
+**Why the new way is better (Neurosymbolic AI):** You wrap the probabilistic LLM in a **deterministic symbolic guardrail**—using **GraphRAG** for multi-hop reads and **OWL 2 + SHACL (`pyshacl`)** for ledger-level writes.
 
 ---
 
-## 1. Two Directions: GraphRAG (Read) & Schema-Guided Extraction (Write)
+## 1. "Pydantic at the Door, Ontology at the Ledger"
+
+| Guardrail Layer | What It Checks | What It Misses |
+| :--- | :--- | :--- |
+| **English System Prompt** | Soft guidance (*"Please use `:authored`"*) | Silently ignored or paraphrased (`:wrote_by`) in long agent loops |
+| **Pydantic / JSON Schema** | Single-payload syntax (`year: int`, `title: str`) | Cross-entity relationships, disjoint classes, existing IRIs, global consistency |
+| **OWL 2 + SHACL (`pyshacl`)** | **Ledger-level semantics:** valid predicates (`sh:closed`), IRI targets (`sh:class :Grant`), disjointness (`owl:disjointWith`), cross-field rules (`sh:sparql`) | Needs a deterministic parser/validator step (which takes milliseconds in Python!) |
 
 ```mermaid
 flowchart LR
     Q["User Question"] --> RET["1. Hybrid Retrieval (Vector Anchor + 2-Hop Cypher/SPARQL Subgraph)"]
     RET --> LLM["2. Grounded LLM Answer (Cites Exact IRIs/DOIs)"]
-    TXT["Unstructured Paper Abstract"] --> EXT["LLM Extractor (Guided by openalex-ontology.ttl)"]
-    EXT --> SHACL["pyshacl Gate (shapes/openalex-shapes.ttl)"]
+    TXT["Unstructured Paper Abstract"] --> EXT["LLM Agent + Pydantic (Door Check)"]
+    EXT --> SHACL["OWL + pyshacl Gate (Ledger Check)"]
     SHACL -->|"conforms == True"| KG["Production KG"]
+    SHACL -->|"conforms == False (Self-Correction!)"| EXT
 ```
+
+Notice that feedback arrow (`conforms == False -> EXT`)! When `pyshacl` rejects an agent's tool call, you feed the exact `SH.ValidationResult` message (*"fundedBy must be an IRI of class :Grant, got literal 'NSF'"*) back into the agent loop so it **self-corrects** before touching production!
 
 ### Why Vector-Only RAG Struggles vs. GraphRAG
 

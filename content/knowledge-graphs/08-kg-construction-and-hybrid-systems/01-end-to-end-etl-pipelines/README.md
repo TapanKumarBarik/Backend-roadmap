@@ -1,14 +1,17 @@
 # Lesson 8.1: End-to-End KG ETL Pipelines (Structured APIs & Unstructured Text)
 
-> **Time:** ~45 minutes | **Level:** Intermediate–Advanced | **Prerequisites:** Modules 3, 5, 6, 7
+> **Time:** ~50 minutes | **Level:** Intermediate–Advanced | **Prerequisites:** Modules 3, 5, 6, 7
 
-You now know how to model Property Graphs in Neo4j, query RDF with SPARQL, design OWL 2 / SKOS schemas, and validate graphs with `pyshacl`.
+### Why Naive KG Scripts Fail in Production (The Old Way vs. The New Way)
+When teams build their first Knowledge Graph loader, they usually write a quick script that loops over JSON, generates `uuid4()` URIs, and pushes triples straight into Fuseki or Neo4j. In production, that naive approach fails in **three predictable ways**:
 
-In production, nobody hand-writes Turtle files for 50,000 papers. You build an **automated, idempotent ETL (Extract, Transform, Load) pipeline** that:
-1. **Extracts** raw JSON records from APIs (`data/openalex_slice.jsonl`) or unstructured text,
-2. **Transforms** them into RDF triples mapped to `ontologies/openalex-ontology.ttl`,
-3. **Validates** every batch against `shapes/openalex-shapes.ttl` (`pyshacl`)—quarantining bad records instead of crashing the whole job, and
-4. **Loads** clean data idempotently into **Apache Jena Fuseki** (SPARQL) and/or **Neo4j** (`UNWIND` + `MERGE`).
+| Failure Mode (Old Naive Script) | Production Consequence | Engineered Solution (New Pipeline) |
+| :--- | :--- | :--- |
+| **Random `uuid4()` IRIs** | Job crashes at record 4,000 -> retry creates **4,000 duplicate papers** | **Deterministic IRIs** (`oa:W2741809807`) + `MERGE` on unique keys |
+| **All-or-nothing validation** | One paper with a malformed DOI crashes the entire 50k-paper nightly run | **Per-record/batch `pyshacl` gate** routing bad records to `dead_letter.ttl` |
+| **No TBox inference at validation** | `:WorkShape` silently skips `:JournalArticle` records | Pass **`ont_graph`** + **`inference="rdfs"`** to `pyshacl.validate()` |
+
+In this lesson, you will build an **automated, idempotent ETL (Extract, Transform, Load) pipeline** that extracts `data/openalex_slice.jsonl`, transforms records into deterministic RDF triples, validates every record against `shapes/openalex-shapes.ttl` (`pyshacl`), quarantines failures, and loads clean batches into **Fuseki** and/or **Neo4j**.
 
 ---
 

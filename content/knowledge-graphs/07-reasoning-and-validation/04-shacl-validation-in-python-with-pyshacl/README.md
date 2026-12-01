@@ -19,12 +19,9 @@ flowchart LR
     PARSE --> QUAR["Quarantine Bad Nodes / Fail CI"]
 ```
 
-### Why `ont_graph` + `inference` Matter
-In Lesson 7.3 Exercise 3, `:WorkShape` (`sh:targetClass :Work`) missed an invalid `:JournalArticle` because the raw data graph didn't repeat `:JournalArticle rdfs:subClassOf :Work`. Passing:
-- `ont_graph=ontology_graph`
-- `inference="rdfs"` (or `"owlrl"`)
-
-tells `pyshacl 0.40.2` to **expand subclass and OWL 2 RL inferences in memory** before running every SHACL shape—catching every `:JournalArticle`, `:FundedWork`, and `:authoredBy` violation automatically!
+### Why `ont_graph` + `inference` Matter (A Real-World Production Incident)
+- **Old Way (Validating `data_graph` alone):** A team writes `:WorkShape` (`sh:targetClass :Work`) and runs `validate(data_graph, shacl_graph=shapes_graph)`. When an ETL job inserts `oa:art_1 a :JournalArticle` with a missing `:title`, `pyshacl` returns **`conforms = True`**! Why? Because `data_graph` (the ABox) doesn't contain `:JournalArticle rdfs:subClassOf :Work`—that rule lives in `ontologies/openalex-ontology.ttl` (the TBox)!
+- **New Way (`ont_graph` + `inference="rdfs"`):** Passing `ont_graph=ontology_graph` and `inference="rdfs"` (or `"owlrl"`) tells `pyshacl 0.40.2` to **expand subclass and OWL 2 RL inferences in memory** before running every SHACL shape—catching every `:JournalArticle`, `:FundedWork`, and `:authoredBy` violation automatically!
 
 > [!WARNING]
 > **Performance Tip on `inference="owlrl"`:** Running `owlrl` on 100,000+ triples inside `pyshacl` can be slow. Use `inference="rdfs"` for fast subclass/domain/range checks, or materialize OWL inferences once upstream before calling `pyshacl` with `inference="none"`.

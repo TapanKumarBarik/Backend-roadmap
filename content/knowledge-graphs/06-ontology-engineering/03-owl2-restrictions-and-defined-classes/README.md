@@ -2,6 +2,10 @@
 
 In Lesson 6.2, you declared classes manually (`oa:W1 a :JournalArticle`). What if you want the ontology reasoner to **automatically classify** any `:Work` that has at least one `:fundedBy` link to a `:Grant` as a **`:FundedWork`**—without anyone manually tagging it?
 
+### Why Hard-Coded `if/else` Classification Fails (Old Way vs. New Way)
+- **Old Way (Hard-coded Python/SQL tags):** A developer writes `if work.get("grants"): work["type"] = "FundedWork"` inside one ETL script. Six months later, a second team loads grants from Crossref without running that script—now half your funded papers are missing the `:FundedWork` tag, and every downstream dashboard undercounts!
+- **New Way (OWL 2 Defined Class):** You state the **meaning** of `:FundedWork` *once* inside the ontology (`:Work and (:fundedBy some :Grant)`). Now it doesn't matter *which* pipeline or agent added `:fundedBy`—the reasoner **automatically classifies** the paper as `:FundedWork` everywhere!
+
 ### Real-World Analogy: The Menu Definition (The Classic Protégé Pizza Example)
 In Stanford's famous **Pizza Ontology**, how does a kitchen know what makes a `VegetarianPizza`?
 - **Primitive Class (`rdfs:subClassOf`):** *"If it's a `MargheritaPizza`, it has `Mozzarella` and `Tomato`."* That only works one way: if someone hands you a mystery pizza with Mozzarella and Tomato, you can't be 100% sure it's a Margherita (maybe it also has anchovies!).
