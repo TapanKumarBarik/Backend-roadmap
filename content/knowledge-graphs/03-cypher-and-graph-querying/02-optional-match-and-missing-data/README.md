@@ -9,13 +9,48 @@ Real-world Knowledge Graphs are messy and incomplete. In OpenAlex, a preprint mi
 ## Learning Objectives
 
 - Query sparse graph patterns safely without dropping unmatched records.
-- Handle `NULL` semantics in aggregations and expressions.
+- Avoid the "accidental inner join" bug caused by misplaced `WHERE` clauses.
+- Handle three-valued `NULL` semantics in comparisons, `count()`, and `coalesce()`.
 
 ---
 
 ## Prerequisites
 
 - [Lesson 3.1: Cypher Fundamentals](../01-cypher-fundamentals-match-where-return/README.md).
+
+---
+
+## Why the Old Way Failed vs. Why the New Way Wins
+
+### Production Failure Story: The Vanishing Preprints Incident
+An academic search API shipped a new endpoint to rank "Top 20 AI Papers of 2025" using:
+```cypher
+MATCH (w:Work)-[:PUBLISHED_IN]->(s:Source)
+WHERE w.publication_year = 2025
+RETURN w.title, s.name, w.cited_by_count
+ORDER BY w.cited_by_count DESC LIMIT 20
+```
+The very next morning, researchers reported that **every arXiv preprint and institutional working paper had vanished** from the leaderboard—even papers with 1,500+ citations! Because preprints had no `:PUBLISHED_IN` edge, the strict `MATCH` dropped them silently. Worse, a quick hotfix added `OPTIONAL MATCH` but left `WHERE s.is_oa = true` *outside* the `OPTIONAL MATCH` block, which still rejected `s = null` and kept preprints invisible.
+
+Moving to **`OPTIONAL MATCH` + scoped `WHERE` + `coalesce()`** restored all preprints immediately while preserving journal metadata wherever present.
+
+| Aspect | Old Way (Strict `MATCH` / Naive `!= null`) | New Way (`OPTIONAL MATCH` + `COALESCE`) |
+| :--- | :--- | :--- |
+| **Missing `:PUBLISHED_IN` edge** | Entire `Work` row is silently dropped | `Work` row is preserved with `s = null` |
+| **Filtering optional nodes** | `WHERE s.is_oa = true` after `OPTIONAL MATCH` drops `null`s | `OPTIONAL MATCH (w)-[:PUBLISHED_IN]->(s:Source) WHERE s.is_oa = true` keeps `w` |
+| **Null checks** | `w.abstract != null` (evaluates to `null`, drops all rows!) | `w.abstract IS NOT NULL` (evaluates to `true`/`false`) |
+| **API defaults** | Returning `null` strings to downstream JSON clients | `coalesce(s.name, 'Preprint / Unknown Venue')` |
+
+---
+
+## Real-World Analogy & First-Principles Mental Model
+
+Think of `MATCH` vs. `OPTIONAL MATCH` like a **customs checkpoint with an optional baggage declaration**:
+- **`MATCH`** is the **passport check**: if you don't have a valid passport (`Work`), you do not enter the country (the row is dropped).
+- **`OPTIONAL MATCH`** is the **agricultural declaration line**: if you have fruit (`Source`), we inspect and record it (`s = Source`); if you don't, you still pass through with an empty form (`s = null`).
+- **`COALESCE`** is the **default stamp**: wherever the form is blank (`null`), stamp `'Preprint / Unknown Venue'` so downstream systems never crash on missing fields.
+
+From first principles, Cypher uses **three-valued logic** (`true`, `false`, `null`). Any comparison with `null` (`null = 'x'`, `null <> 'x'`) yields `null`, and `WHERE` treats `null` as **falsy**.
 
 ---
 
@@ -28,6 +63,7 @@ Real-world Knowledge Graphs are messy and incomplete. In OpenAlex, a preprint mi
 ### 2. `NULL` Semantics & `COALESCE`
 - In Cypher, almost any comparison with `null` (`null = 'x'`, `null <> 'x'`) evaluates to `null` (falsy in `WHERE`). Always check `IS NULL` or `IS NOT NULL`.
 - **`coalesce(expr1, expr2, ...)`** returns the first non-null argument (e.g., `coalesce(s.name, 'Unpublished / Preprint')`).
+- **Aggregation Note:** `count(s)` ignores `null`s (counting only works that *have* a `Source`), whereas `count(*)` counts all rows including `null`s!
 
 ---
 
@@ -43,11 +79,11 @@ flowchart LR
 
 ---
 
-## Hands-On Walkthrough: Safe Sparse Queries in Python
+## Step-by-Step Walkthrough: Safe Sparse Queries in Python
 
 **Pinned Versions:** `Python 3.12+`, `neo4j 6.x`, `Neo4j 5.x`
 
-Create `src/m3_optional_match.py`:
+Create `src/m3_optional_match.py` to query works with optional venues and optional primary topics without dropping preprints or untagged papers:
 
 ```python
 import os
@@ -61,9 +97,13 @@ AUTH = (os.environ["NEO4J_USER"], os.environ["NEO4J_PASSWORD"])
 QUERY = """
 MATCH (w:Work)
 OPTIONAL MATCH (w)-[:PUBLISHED_IN]->(s:Source)
+  WHERE s.is_oa = true
+OPTIONAL MATCH (w)-[:HAS_TOPIC]->(t:Topic)
+WITH w, s, collect(DISTINCT t.name) AS topic_names
 RETURN w.title AS title,
        coalesce(s.name, 'Preprint / Unknown Venue') AS venue,
-       coalesce(w.cited_by_count, 0) AS citations
+       coalesce(w.cited_by_count, 0) AS citations,
+       CASE WHEN size(topic_names) = 0 THEN ['Uncategorized'] ELSE topic_names END AS topics
 ORDER BY citations DESC, w.title ASC
 LIMIT 10
 """
@@ -73,21 +113,31 @@ def main() -> None:
     with GraphDatabase.driver(URI, auth=AUTH) as driver:
         records, _, _ = driver.execute_query(QUERY, database_="neo4j")
         for rec in records:
-            print(rec.data())
+            row = rec.data()
+            print(f"[{row['citations']:>4} cites] {row['title']} | {row['venue']} | {row['topics']}")
 
 
 if __name__ == "__main__":
     main()
 ```
 
+**Expected Output (example):**
+```text
+[1420 cites] Attention Is All You Need | Preprint / Unknown Venue | ['Deep Learning', 'NLP']
+[ 815 cites] Graph Neural Networks Survey | IEEE TPAMI | ['Graph Learning']
+[  42 cites] Early Draft on KG Validation | Preprint / Unknown Venue | ['Uncategorized']
+```
+
 ---
 
-## Common Mistakes
+## Production Anti-Patterns
 
-1. **Mistake:** Filtering an optional variable in a *separate* `WHERE` without checking `IS NULL`.
-   - **Fix:** Put `WHERE s.country = 'US'` immediately on the `OPTIONAL MATCH` clause, or use `WHERE s IS NULL OR s.country = 'US'`.
-2. **Mistake:** Writing `WHERE w.abstract != null` instead of `WHERE w.abstract IS NOT NULL`.
-   - **Fix:** `!= null` evaluates to `null` (false) for *every* node! Always use `IS NULL` / `IS NOT NULL`.
+| Mistake | Symptom | Fix |
+| :--- | :--- | :--- |
+| **Post-`OPTIONAL` `WHERE` filter** | `OPTIONAL MATCH (w)-->(s) WHERE s.country = 'US'` drops all `s = null` rows | Attach `WHERE` to the `OPTIONAL MATCH` or write `WHERE s IS NULL OR s.country = 'US'` |
+| **Using `= null` or `!= null`** | `WHERE w.abstract != null` returns 0 rows silently | Always use `IS NULL` or `IS NOT NULL` |
+| **Chaining one giant `OPTIONAL MATCH`** | `OPTIONAL MATCH (w)-->(s), (w)-->(t)` fails the *whole* pattern if either `s` or `t` is missing | Use **separate** `OPTIONAL MATCH` clauses for independent optional branches |
+| **Confusing `count(*)` and `count(s)`** | Counting `count(*)` reports total works instead of works *with* a `Source` | Use `count(s)` (or `count(DISTINCT s)`) to skip `null`s |
 
 ---
 
@@ -120,7 +170,7 @@ RETURN w.title, coalesce(s.name, 'Preprint') AS venue, coalesce(t.name, 'Uncateg
 
 </details>
 
-### Challenging: Counting Missing Relationships
+### Hard: Counting Missing Relationships
 Write a query returning how many `:Work` nodes have **no** `:HAS_TOPIC` relationship.
 
 <details>
@@ -131,6 +181,16 @@ MATCH (w:Work)
 WHERE NOT EXISTS { (w)-[:HAS_TOPIC]->(:Topic) }
 RETURN count(w) AS untagged_works
 ```
+
+</details>
+
+### Architecture: 2-Minute Interview Answer
+*Prompt:* "Why did our `OPTIONAL MATCH (w)-[:PUBLISHED_IN]->(s:Source) WHERE s.is_oa = true` query still drop preprints, and what's the difference between putting `WHERE` on `OPTIONAL MATCH` vs. after `WITH`?"
+
+<details>
+<summary>Show Solution</summary>
+
+"In Cypher, a `WHERE` clause belongs to the immediately preceding `MATCH` or `OPTIONAL MATCH`—or to `WITH`. When `WHERE s.is_oa = true` is scoped to `OPTIONAL MATCH`, Neo4j filters the *optional* match candidates; if no open-access `Source` matches, `w` is still preserved with `s = null`. However, if you put `WITH w, s WHERE s.is_oa = true`, `WITH` separates the `WHERE` from the `OPTIONAL MATCH`: for preprints where `s` is `null`, `null.is_oa = true` evaluates to `null` (falsy), so `WITH ... WHERE` drops the entire preprint row—turning your left outer join back into an inner join."
 
 </details>
 
@@ -181,7 +241,8 @@ RETURN count(w) AS untagged_works
 ## Summary
 1. Use `OPTIONAL MATCH` whenever a relationship might be absent.
 2. Always test missingness with `IS NULL` / `IS NOT NULL` (never `= null`).
-3. Use `coalesce()` for clean default values, and remember `count(var)` skips `null`s.
+3. Use separate `OPTIONAL MATCH` clauses for independent optional branches.
+4. Use `coalesce()` for clean default values, and remember `count(var)` skips `null`s.
 
 ---
 

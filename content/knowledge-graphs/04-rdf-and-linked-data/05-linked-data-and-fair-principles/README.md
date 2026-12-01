@@ -8,14 +8,43 @@ Publishing a ZIP file of CSVs on a webpage technically puts data on the web—bu
 
 ## Learning Objectives
 
-- Apply Tim Berners-Lee's 4 Linked Data rules and 5-Star Open Data model.
-- Connect Linked Data to **FAIR** (Findable, Accessible, Interoperable, Reusable).
+- Apply Tim Berners-Lee's 4 Linked Data rules and 5-Star Open Data maturity model.
+- Audit Knowledge Graphs against **FAIR** (Findable, Accessible, Interoperable, Reusable).
+- Mint dereferenceable HTTP(S) IRIs and external authority links (`owl:sameAs`, `rdfs:seeAlso`) in `rdflib 7.6.0`.
 
 ---
 
 ## Prerequisites
 
 - [Lesson 4.1: RDF Fundamentals](../01-rdf-fundamentals-triples-iris-literals-blanks/README.md).
+
+---
+
+## Why the Old Way Failed vs. Why the New Way Wins
+
+### Production Failure Story: The Unlinkable Biotech CSV Silo
+
+A pharmaceutical consortium spent $2M building a shared disease-target portal by uploading 400 CSVs to an S3 bucket. Within 6 months, downstream AI pipelines stalled: `gene_id` in one CSV used NCBI integers (`7157`), another used Ensembl strings (`ENSG00000141510`), and none of the files declared a machine-readable license or HTTP endpoint. Data scientists spent 70% of their sprint writing brittle string-matching scripts—and legal blocked model training because provenance and usage rights were missing. Refactoring the portal into **5-Star FAIR Linked Data** (persistent HTTP IRIs, `owl:sameAs` links to Wikidata/UniProt, and explicit `dcterms:license` + `PROV-O` triples) let automated agents resolve entities and verify licenses in milliseconds.
+
+### Side-by-Side Comparison
+
+| Dimension | Static CSV / PDF Dump (1★–3★) | 5-Star FAIR Linked Data (4★–5★) |
+| :--- | :--- | :--- |
+| **Identifiers** | Local row IDs (`123`, `MIT_1`) that collide across files | Global dereferenceable **HTTP(S) IRIs** |
+| **Schema & Semantics** | Column headers with ambiguous meaning | Shared W3C vocabularies (`schema.org`, `SKOS`, `DC`) |
+| **Cross-Dataset Joins** | Brittle string matching on names | Explicit `owl:sameAs` / `rdfs:seeAlso` to Wikidata, ORCID, ROR |
+| **Licensing & Reuse** | Buried in a PDF README (or missing) | Machine-readable `dcterms:license` triple (`CC0 1.0`) |
+
+---
+
+## Real-World Analogy & First-Principles Mental Model
+
+Think of the difference between a **printed phonebook** and the **World Wide Web**:
+
+- A **1★–3★ CSV/PDF** is a **scanned phonebook**: you have to download the whole book, parse columns manually, and if you see "MIT", you can't click it to learn its country or founding year.
+- **4★ RDF** turns every entity into a **web page with a structured JSON-LD/Turtle card** at a persistent `https://` address.
+- **5★ Linked Data** adds **hyperlinks (`owl:sameAs`, `rdfs:seeAlso`)** from your entity cards to global authorities (Wikidata, ORCID, ROR)—so a crawler or AI agent starting at your OpenAlex paper can seamlessly traverse to MIT's Wikidata entry!
+- **FAIR** is the **engineering checklist** ensuring that those links stay Findable (persistent IDs), Accessible (HTTP/SPARQL), Interoperable (RDF/vocabularies), and Reusable (explicit license + provenance).
 
 ---
 
@@ -48,36 +77,84 @@ flowchart LR
 
 ---
 
-## Hands-On Walkthrough: Audit a Dataset Against FAIR in Python
+## Step-by-Step Runnable Walkthrough: Build & Audit a 5-Star FAIR Graph in Python
+
+Create `src/m4_fair_audit.py`. This script constructs a 5-Star OpenAlex Institution + Work snippet with `dcterms:license`, `owl:sameAs`, and `rdfs:seeAlso`, then runs an automated FAIR compliance check:
 
 ```python
-def fair_audit(has_pid: bool, http_resolvable: bool, uses_rdf_vocab: bool, has_license_iri: bool) -> dict:
-    return {
-        "Findable": has_pid,
-        "Accessible": http_resolvable,
-        "Interoperable": uses_rdf_vocab,
-        "Reusable": has_license_iri,
-        "score": sum([has_pid, http_resolvable, uses_rdf_vocab, has_license_iri]),
+from rdflib import Graph, Literal, Namespace, URIRef
+from rdflib.namespace import DCTERMS, OWL, RDF, RDFS
+
+OA = Namespace("https://kg.example.org/openalex/")
+SCHEMA = Namespace("https://schema.org/")
+
+
+def build_five_star_graph() -> Graph:
+    g = Graph()
+    g.bind("oa", OA)
+    g.bind("schema", SCHEMA)
+    g.bind("dcterms", DCTERMS)
+    g.bind("owl", OWL)
+
+    inst = OA["I136199984"]  # MIT
+    work = OA["W1"]
+
+    # 4-Star: RDF + HTTP IRIs + standard vocabularies
+    g.add((inst, RDF.type, SCHEMA.Organization))
+    g.add((inst, SCHEMA.name, Literal("Massachusetts Institute of Technology", lang="en")))
+    g.add((work, RDF.type, SCHEMA.ScholarlyArticle))
+    g.add((work, DCTERMS.title, Literal("FAIR Knowledge Graphs", lang="en")))
+    g.add((work, SCHEMA.sourceOrganization, inst))
+
+    # FAIR Reusable (R): Explicit machine-readable CC0 license
+    g.add((work, DCTERMS.license, URIRef("https://creativecommons.org/publicdomain/zero/1.0/")))
+
+    # 5-Star: External links to Wikidata & OpenAlex authority records
+    g.add((inst, OWL.sameAs, URIRef("https://www.wikidata.org/entity/Q49108")))
+    g.add((work, RDFS.seeAlso, URIRef("https://openalex.org/W1")))
+    return g
+
+
+def fair_audit(g: Graph, entity: URIRef) -> dict[str, bool | int]:
+    has_pid = str(entity).startswith("https://")
+    has_vocab = any(True for _ in g.triples((entity, RDF.type, None)))
+    has_license = any(True for _ in g.triples((entity, DCTERMS.license, None)))
+    has_ext_link = any(True for _ in g.triples((entity, RDFS.seeAlso, None))) or any(
+        True for _ in g.triples((entity, OWL.sameAs, None))
+    )
+    checks = {
+        "Findable (HTTPS PID)": has_pid,
+        "Accessible (RDF/SPARQL)": True,
+        "Interoperable (Typed Vocab)": has_vocab,
+        "Reusable (License IRI)": has_license,
+        "5-Star External Link": has_ext_link,
     }
+    checks["score"] = sum(1 for v in checks.values() if v is True)
+    return checks
 
 
 if __name__ == "__main__":
-    print("OpenAlex Slice:", fair_audit(True, True, True, True))
+    graph = build_five_star_graph()
+    print(graph.serialize(format="turtle"))
+    print("FAIR Audit for oa:W1:", fair_audit(graph, OA["W1"]))
 ```
 
 ---
 
-## Common Mistakes
+## Production Anti-Patterns
 
-1. **Mistake:** Minting `urn:uuid:...` instead of HTTP(S) IRIs when publishing public Linked Data.
-   - **Fix:** Use `https://` IRIs so they can be dereferenced over HTTP.
-2. **Mistake:** Publishing RDF without an explicit `dcterms:license` triple (failing the **R** in FAIR).
+| Mistake | Symptom | Fix |
+| :--- | :--- | :--- |
+| **Minting `urn:uuid:...` instead of `https://` IRIs** | Browsers and HTTP clients cannot dereference entities; fails Linked Data Rule #2 | Use persistent `https://` IRIs backed by content negotiation or a SPARQL endpoint |
+| **Publishing RDF without `dcterms:license`** | Enterprise legal teams and AI crawlers block ingestion (fails **R** in FAIR) | Attach a standard license IRI (`CC0 1.0`, `CC-BY 4.0`) at the Dataset or Work level |
+| **Overusing `owl:sameAs` for "close enough" matches** | Reasoners merge two distinct entities (e.g., a city and a university), causing contradictions | Use `owl:sameAs` *only* for strict identity; use `skos:exactMatch` or `rdfs:seeAlso` otherwise |
+| **Minting custom predicates for `title` or `author`** | Zero interoperability; external tools don't understand `my:paperTitle` | Reuse `dcterms:title`, `schema:author`, `skos:prefLabel`, and `PROV-O` |
 
 ---
 
-## Practice Exercises
+## Graded Practice Exercises
 
-### Easy: Rate a CSV
+### 1. Easy: Rate a CSV
 Where does an open-licensed CSV with no IRIs sit on the 5-Star scale?
 
 <details>
@@ -87,7 +164,7 @@ Where does an open-licensed CSV with no IRIs sit on the 5-Star scale?
 
 </details>
 
-### Medium: Turn 4-Star into 5-Star
+### 2. Medium: Turn 4-Star into 5-Star
 What single triple turns a 4-Star OpenAlex Institution into 5-Star Linked Data?
 
 <details>
@@ -97,7 +174,7 @@ What single triple turns a 4-Star OpenAlex Institution into 5-Star Linked Data?
 
 </details>
 
-### Challenging: Add `dcterms:license` & `rdfs:seeAlso`
+### 3. Hard: Add `dcterms:license` & `rdfs:seeAlso`
 Add both triples for an OpenAlex work in `rdflib` and serialize as Turtle.
 
 <details>
@@ -106,7 +183,22 @@ Add both triples for an OpenAlex work in `rdflib` and serialize as Turtle.
 ```python
 g.add((work, DCTERMS.license, URIRef("https://creativecommons.org/publicdomain/zero/1.0/")))
 g.add((work, RDFS.seeAlso, URIRef("https://openalex.org/W1")))
+print(g.serialize(format="turtle"))
 ```
+
+</details>
+
+### 4. Architecture (2-Minute Interview Answer): Making an Internal Enterprise KG "FAIR"
+*"Your company has an internal Knowledge Graph for R&D. Leadership asks you to make it FAIR-compliant for internal AI agents without exposing it to the public internet. How do you design this?"*
+
+<details>
+<summary>Show Solution</summary>
+
+FAIR does **not** mean "publicly open"—the **A** stands for *Accessible under well-defined authentication and authorization*:
+1. **Findable:** Mint stable internal HTTPS IRIs (`https://kg.corp.internal/entity/...`) and register datasets in an internal catalog with rich `DCAT` metadata.
+2. **Accessible:** Serve entities over authenticated HTTPS content negotiation (JSON-LD/Turtle) and an OAuth2-protected SPARQL endpoint.
+3. **Interoperable:** Reuse standard ontologies (`schema.org`, `SKOS`, `PROV-O`) and link internal entities to public authorities (`Wikidata`, `ROR`) via `owl:sameAs` / `rdfs:seeAlso`.
+4. **Reusable:** Attach explicit internal data-classification / usage-policy IRIs (`dcterms:license` / `odrl:hasPolicy`) and `PROV-O` lineage so AI agents know which facts are approved for downstream models.
 
 </details>
 
@@ -140,13 +232,13 @@ g.add((work, RDFS.seeAlso, URIRef("https://openalex.org/W1")))
 ---
 
 ## Guided Project Update
-- **Added:** Explicit `dcterms:license` (`CC0 1.0`) and external linking (`rdfs:seeAlso` / `owl:sameAs`) conventions for FAIR compliance.
+- **Added:** Explicit `dcterms:license` (`CC0 1.0`) and external linking (`rdfs:seeAlso` / `owl:sameAs`) conventions with `src/m4_fair_audit.py` for FAIR compliance.
 
 ---
 
 ## Summary
 1. Linked Data uses **HTTP IRIs**, **RDF/SPARQL**, and **external links**.
-2. **5-Star Open Data** progresses from PDFs to interlinked RDF.
+2. **5-Star Open Data** progresses from PDFs (1★) to interlinked RDF (5★).
 3. **FAIR** ensures Knowledge Graphs are Findable, Accessible, Interoperable, and Reusable.
 
 ---

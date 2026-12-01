@@ -7,13 +7,39 @@ Unlike Cypher's implicit grouping, SPARQL uses explicit SQL-like **`GROUP BY`** 
 ## Learning Objectives
 
 - Compute `COUNT`, `SUM`, `AVG`, and `GROUP_CONCAT` over RDF datasets.
-- Optimize query shapes using nested `SELECT` subqueries.
+- Enforce SPARQL's strict `GROUP BY` projection rules and filter groups with `HAVING`.
+- Optimize analytical query shapes using bottom-up nested `SELECT` subqueries.
 
 ---
 
 ## Prerequisites
 
 - [Lesson 5.2: `OPTIONAL`, `FILTER`, `UNION`, `BIND`](../02-optional-filter-union-bind/README.md).
+
+---
+
+## Why the Old Way Failed vs. Why the New Way Wins
+
+### Production Failure Story: The 45-Second Label-Join Explosion
+
+An OpenAlex leaderboard endpoint needed the "Top 10 Most Productive Authors" with their full names, institutions, and concatenated publication years. Engineers wrote a flat query joining every author's works, names, institutions, and years *first*, then running `GROUP BY` and `LIMIT 10` at the very end. On 50 million triples, the triple store materialized 12 million intermediate label-joined rows before sorting and throwing away 99.999% of them—taking 45 seconds per request! Wrapping the `COUNT(DISTINCT ?w)` + `ORDER BY DESC(?works) LIMIT 10` inside a **nested `SELECT` subquery** shrank the intermediate set to just **10 author IRIs** before joining `foaf:name` and years, dropping latency to 35 milliseconds.
+
+### Side-by-Side Comparison
+
+| Pattern | Evaluation Order | Intermediate Rows (50M Triples) | Latency |
+| :--- | :--- | :--- | :--- |
+| **Flat `GROUP BY` + `LIMIT 10`** | Joins all labels & years for *every* author, then groups & slices | Millions of rows | ~45 s |
+| **Nested `SELECT` Subquery (`LIMIT 10`)** | Bottom-up: aggregates & picks Top 10 IRIs *first*, then joins labels | **10 rows** | ~35 ms |
+
+---
+
+## Real-World Analogy & First-Principles Mental Model
+
+Think of **SPARQL Aggregation & Subqueries** like **assembling a Top-10 awards ceremony**:
+
+- **Flat Aggregation (Slow):** Printing full biographies, framing photos, and engraving trophies for all 1,000,000 nominees *before* counting the votes and picking the Top 10 winners.
+- **Nested `SELECT` Subquery (Fast):** Count the votes first (`SELECT ?a (COUNT(?w) AS ?works) ... GROUP BY ?a ORDER BY DESC(?works) LIMIT 10`), then fetch biographies (`foaf:name`) and years *only* for those 10 winners!
+- **First-Principles Rule (`GROUP BY`):** SPARQL evaluates `WHERE` -> `GROUP BY` -> `HAVING` -> `SELECT` projections -> `ORDER BY` -> `LIMIT`. Because `SELECT` runs *after* `GROUP BY`, any non-aggregated variable in `SELECT` **must** appear in `GROUP BY` (otherwise its value within a group is undefined).
 
 ---
 
@@ -28,22 +54,37 @@ flowchart LR
 
 ---
 
-## Hands-On Walkthrough: Top Authors via Nested Subquery in Python
+## Step-by-Step Runnable Walkthrough: Top Authors via Nested Subquery in Python (`rdflib 7.6.0`)
 
-Create `src/m5_aggregates.py`:
+Create `src/m5_aggregates.py`. This self-contained script builds an OpenAlex slice with multiple authors and works, runs a bottom-up nested `SELECT` subquery with `HAVING`, and formats years with `GROUP_CONCAT(DISTINCT ...)`:
 
 ```python
-from pathlib import Path
 from rdflib import Graph
 
-g = Graph().parse(Path("data/openalex_slice.ttl"), format="turtle")
+SAMPLE_TTL = """
+@prefix oa: <https://kg.example.org/openalex/> .
+@prefix schema: <https://schema.org/> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+
+oa:A1 a foaf:Person ; foaf:name "Ada Lovelace"@en .
+oa:A2 a foaf:Person ; foaf:name "Alan Turing"@en .
+oa:A3 a foaf:Person ; foaf:name "Grace Hopper"@en .
+
+oa:W1 a schema:ScholarlyArticle ; dcterms:creator oa:A1 ; schema:datePublished 2024 .
+oa:W2 a schema:ScholarlyArticle ; dcterms:creator oa:A1 ; schema:datePublished 2025 .
+oa:W3 a schema:ScholarlyArticle ; dcterms:creator oa:A1 ; schema:datePublished 2025 .
+oa:W4 a schema:ScholarlyArticle ; dcterms:creator oa:A2 ; schema:datePublished 2023 .
+oa:W5 a schema:ScholarlyArticle ; dcterms:creator oa:A2 ; schema:datePublished 2025 .
+oa:W6 a schema:ScholarlyArticle ; dcterms:creator oa:A3 ; schema:datePublished 2025 .
+"""
 
 QUERY = """
 PREFIX schema: <https://schema.org/>
 PREFIX dcterms: <http://purl.org/dc/terms/>
 PREFIX foaf: <http://xmlns.com/foaf/0.1/>
 
-SELECT ?authorName ?works (GROUP_CONCAT(DISTINCT ?yr; separator=", ") AS ?years)
+SELECT ?authorName ?works (GROUP_CONCAT(DISTINCT STR(?yr); separator=", ") AS ?years)
 WHERE {
   {
     SELECT ?a (COUNT(DISTINCT ?w) AS ?works)
@@ -60,24 +101,40 @@ GROUP BY ?a ?authorName ?works
 ORDER BY DESC(?works)
 """
 
-if __name__ == "__main__":
+
+def main() -> None:
+    g = Graph().parse(data=SAMPLE_TTL, format="turtle")
     for row in g.query(QUERY):
-        print(row.authorName, "| works:", row.works, "| years:", row.years)
+        print(f"{row.authorName} | works: {row.works} | years: {row.years}")
+
+
+if __name__ == "__main__":
+    main()
 ```
 
+**Expected Output:**
+```text
+Ada Lovelace | works: 3 | years: 2024, 2025
+Alan Turing | works: 2 | years: 2023, 2025
+```
+*(Notice Grace Hopper has only 1 work, so `HAVING (COUNT(DISTINCT ?w) >= 2)` filters her out, and `DISTINCT STR(?yr)` prevents `"2025, 2025"` for Ada Lovelace!)*
+
 ---
 
-## Common Mistakes
+## Production Anti-Patterns
 
-1. **Mistake:** Selecting a non-aggregated variable in `SELECT` without listing it in `GROUP BY` (SPARQL throws a syntax/semantics error!).
-   - **Fix:** Every non-aggregated `SELECT` variable must appear in `GROUP BY`.
-2. **Mistake:** Using `GROUP_CONCAT(?x)` without `DISTINCT` when multiple triples produce duplicates.
+| Mistake | Symptom | Fix |
+| :--- | :--- | :--- |
+| **Selecting a non-aggregated variable missing from `GROUP BY`** | Triple store throws a parse/semantics error | List every non-aggregated `SELECT` variable in `GROUP BY` (or wrap it in `SAMPLE(?v)`) |
+| **Using `GROUP_CONCAT(?x)` without `DISTINCT`** | Repeated values appear (`"2025, 2025, 2025"`) when joins fan out | Always write `GROUP_CONCAT(DISTINCT STR(?x); separator=", ")` |
+| **Using `COUNT(?w)` instead of `COUNT(DISTINCT ?w)`** | Multi-author or multi-topic joins inflate work counts | Use `COUNT(DISTINCT ?w)` whenever optional/multi-valued triples are joined |
+| **Joining heavy labels/descriptions *before* `LIMIT`** | Slow sort & wasted memory on discarded rows | Push `GROUP BY` + `ORDER BY` + `LIMIT` into an inner `SELECT` subquery |
 
 ---
 
-## Practice Exercises
+## Graded Practice Exercises
 
-### Easy: Works per Year
+### 1. Easy: Works per Year
 Count `DISTINCT ?w` grouped by `?yr` (`schema:datePublished`), ordered descending by year.
 
 <details>
@@ -86,28 +143,55 @@ Count `DISTINCT ?w` grouped by `?yr` (`schema:datePublished`), ordered descendin
 ```sparql
 SELECT ?yr (COUNT(DISTINCT ?w) AS ?works)
 WHERE { ?w schema:datePublished ?yr }
-GROUP BY ?yr ORDER BY DESC(?yr)
+GROUP BY ?yr
+ORDER BY DESC(?yr)
 ```
 
 </details>
 
-### Medium: `HAVING` Filter
-Filter the works-per-year query to only years with `>= 5` works.
+### 2. Medium: `HAVING` Filter
+Filter the works-per-year query to only years with `>= 2` works.
 
 <details>
 <summary>Show Solution</summary>
 
-Add `HAVING (COUNT(DISTINCT ?w) >= 5)` after `GROUP BY ?yr`.
+Add `HAVING (COUNT(DISTINCT ?w) >= 2)` immediately after `GROUP BY ?yr`.
 
 </details>
 
-### Challenging: Top 5 Cited Works + Co-Author List
+### 3. Hard: Top 5 Cited Works + Co-Author List
 Use a nested subquery to pick the 5 works with most incoming `^schema:citation` links, then `GROUP_CONCAT` their authors' `foaf:name`s in the outer query.
 
 <details>
 <summary>Show Solution</summary>
 
-Inner `SELECT ?w (COUNT(DISTINCT ?c) AS ?cites) ... GROUP BY ?w ORDER BY DESC(?cites) LIMIT 5`, outer joins `?w dcterms:creator/foaf:name ?name` with `GROUP_CONCAT(DISTINCT ?name; separator="; ")`.
+```sparql
+SELECT ?w ?cites (GROUP_CONCAT(DISTINCT ?name; separator="; ") AS ?authors)
+WHERE {
+  {
+    SELECT ?w (COUNT(DISTINCT ?c) AS ?cites)
+    WHERE { ?w ^schema:citation ?c . }
+    GROUP BY ?w
+    ORDER BY DESC(?cites)
+    LIMIT 5
+  }
+  ?w dcterms:creator/foaf:name ?name .
+}
+GROUP BY ?w ?cites
+ORDER BY DESC(?cites)
+```
+
+</details>
+
+### 4. Architecture (2-Minute Interview Answer): Scaling SPARQL Analytics Dashboards
+*"A product team wants a live SPARQL dashboard showing Top-20 Institutions by citation count, with country labels, ROR IDs, and top 3 topics. How do you structure the SPARQL query so it stays under 100 ms?"*
+
+<details>
+<summary>Show Solution</summary>
+
+1. **Two-stage bottom-up subquery:** Run the expensive `COUNT(DISTINCT ?c)` + `GROUP BY ?inst` + `ORDER BY DESC(?cites) LIMIT 20` inside a tight inner `SELECT` subquery touching *only* the structural citation/affiliation triples.
+2. **Outer enrichment:** Join `rdfs:label`, ROR IDs, and `GROUP_CONCAT(DISTINCT ?topic)` *outside* the subquery so string formatting and `OPTIONAL` lookups run on at most **20 IRIs**.
+3. **Materialize if needed:** If the graph grows beyond 100M+ triples and real-time aggregation still lags, pre-compute the summary via a scheduled `CONSTRUCT`/`INSERT` job into a dedicated `graph/metrics` Named Graph.
 
 </details>
 

@@ -9,13 +9,41 @@ Data pipelines crash halfway through. When you re-run your loader, `CREATE` blin
 ## Learning Objectives
 
 - Write idempotent ingestion queries using `MERGE` without creating duplicate nodes.
-- Avoid the classic `MERGE` full-pattern pitfall.
+- Use `ON CREATE SET` and `ON MATCH SET` cleanly for audit timestamps and mutable properties.
+- Avoid the classic `MERGE` full-pattern pitfall and mutable-key constraint errors.
 
 ---
 
 ## Prerequisites
 
 - [Lesson 2.3: Constraints & Indexes](../../02-property-graphs-and-neo4j/03-neo4j-constraints-indexes-identity/README.md) and [Lesson 3.1: Cypher Fundamentals](../01-cypher-fundamentals-match-where-return/README.md).
+
+---
+
+## Why the Old Way Failed vs. Why the New Way Wins
+
+### Production Failure Story: The 3x Duplicate Author Crisis
+An ingestion job loading 500,000 OpenAlex papers crashed at record 320,000 due to a transient network blip. Because the loader used `CREATE (a:Author ...)` without uniqueness constraints, the engineer simply restarted the script from record 0. The next morning, every paper in the first 320,000 rows had **two identical `:Author` nodes** and **two `:Work` nodes**, inflating `count(w)` by 2x!
+
+When they switched to `MERGE (a:Author {openalex_id: $aid})-[:AUTHORED]->(w:Work {openalex_id: $wid})` *with* uniqueness constraints, a new bug appeared: `ConstraintValidationFailed` crashes whenever `a` and `w` already existed from another paper without that specific `:AUTHORED` edge!
+
+Adopting **key-only `MERGE` per node + separate edge `MERGE`**, backed by `UNIQUE` constraints, made every retry 100% idempotent.
+
+| Aspect | Old Way (`CREATE` or Full-Pattern `MERGE`) | New Way (Key-Only Node `MERGE` + Edge `MERGE`) |
+| :--- | :--- | :--- |
+| **Pipeline retry after crash** | `CREATE` duplicates nodes & corrupts counts | `MERGE` matches existing nodes; `nodes_created = 0` on retry |
+| **Full pattern `(a)-[:R]->(b)`** | Fails or duplicates `a` & `b` when only `:R` is missing | `MERGE (a)` then `MERGE (b)` then `MERGE (a)-[:R]->(b)` |
+| **Mutable fields (`cited_by_count`)** | Put inside `MERGE { ... }` -> constraint crash when count changes | Put **only** immutable ID in `MERGE { ... }`; update mutable fields in `ON MATCH SET` |
+| **Auditability** | No way to tell when a node was first seen vs. last refreshed | `ON CREATE SET w.created_at = datetime()` / `ON MATCH SET w.updated_at = datetime()` |
+
+---
+
+## Real-World Analogy & First-Principles Mental Model
+
+Think of `MERGE` like **checking into a hotel with a reservation**:
+- **`MERGE (w:Work {openalex_id: $oid})`** checks the front desk for your **passport number (`openalex_id`)**—not your current haircut or suitcase count (`cited_by_count`).
+- If you aren't in the system yet, they create your profile (`ON CREATE SET`). If you already stayed before, they pull up your existing profile and update your last-visit date (`ON MATCH SET`).
+- **The Full-Pattern Trap** is like asking the hotel: *"Find me a room where Alice AND Bob AND their specific Tuesday dinner reservation all already exist together—and if the dinner reservation is missing, build a brand-new Alice and a brand-new Bob!"* Obviously you look up Alice first, look up Bob second, and *then* merge their dinner reservation.
 
 ---
 
@@ -54,11 +82,11 @@ flowchart LR
 
 ---
 
-## Hands-On Walkthrough: Safe `ON CREATE` / `ON MATCH` Ingestion in Python
+## Step-by-Step Walkthrough: Safe `ON CREATE` / `ON MATCH` Ingestion in Python
 
 **Pinned Versions:** `Python 3.12+`, `neo4j 6.x`, `Neo4j 5.x`
 
-Create `src/m3_merge_idempotent.py`:
+Create `src/m3_merge_idempotent.py` to verify idempotency across two consecutive runs—observing `nodes_created=1` on Run 1 and `nodes_created=0` on Run 2 while `cited_by_count` updates cleanly:
 
 ```python
 import os
@@ -71,36 +99,76 @@ AUTH = (os.environ["NEO4J_USER"], os.environ["NEO4J_PASSWORD"])
 
 UPSERT_WORK = """
 MERGE (w:Work {openalex_id: $oid})
-ON CREATE SET w.title = $title, w.cited_by_count = $cites, w.created_at = datetime()
-ON MATCH SET  w.cited_by_count = $cites, w.updated_at = datetime()
+ON CREATE SET w.title = $title,
+              w.cited_by_count = $cites,
+              w.created_at = datetime()
+ON MATCH SET  w.cited_by_count = $cites,
+              w.updated_at = datetime()
 RETURN w.openalex_id AS id, w.cited_by_count AS cites
+"""
+
+LINK_AUTHOR_WORK = """
+MERGE (a:Author {openalex_id: $aid})
+  ON CREATE SET a.name = $author_name
+MERGE (w:Work {openalex_id: $oid})
+MERGE (a)-[r:AUTHORED]->(w)
+  ON CREATE SET r.position = $position
+RETURN a.openalex_id AS aid, w.openalex_id AS oid
 """
 
 
 def main() -> None:
     with GraphDatabase.driver(URI, auth=AUTH) as driver:
         for run, cites in ((1, 10), (2, 12)):
-            _, summary, _ = driver.execute_query(
-                UPSERT_WORK, oid="W_35_DEMO", title="Idempotent Merge Demo", cites=cites, database_="neo4j"
+            recs, summary, _ = driver.execute_query(
+                UPSERT_WORK,
+                oid="W_35_DEMO",
+                title="Idempotent Merge Demo",
+                cites=cites,
+                database_="neo4j",
             )
-            print(f"Run {run} -> nodes_created={summary.counters.nodes_created}")
+            print(
+                f"Run {run} -> nodes_created={summary.counters.nodes_created}, "
+                f"cites={recs[0]['cites']}"
+            )
 
-        driver.execute_query("MATCH (w:Work {openalex_id: 'W_35_DEMO'}) DELETE w", database_="neo4j")
+        _, rel_summary, _ = driver.execute_query(
+            LINK_AUTHOR_WORK,
+            aid="A_35_DEMO",
+            author_name="Ada Lovelace",
+            oid="W_35_DEMO",
+            position=1,
+            database_="neo4j",
+        )
+        print(f"Edge link -> rels_created={rel_summary.counters.relationships_created}")
+
+        driver.execute_query(
+            "MATCH (n) WHERE n.openalex_id IN ['W_35_DEMO', 'A_35_DEMO'] DETACH DELETE n",
+            database_="neo4j",
+        )
 
 
 if __name__ == "__main__":
     main()
 ```
 
+**Expected Output:**
+```text
+Run 1 -> nodes_created=1, cites=10
+Run 2 -> nodes_created=0, cites=12
+Edge link -> rels_created=1
+```
+
 ---
 
-## Common Mistakes
+## Production Anti-Patterns
 
-1. **Mistake:** Putting mutable properties inside `MERGE` braces: `MERGE (w:Work {openalex_id: $oid, cited_by_count: $cites})`.
-   - **What you will observe:** When `cited_by_count` changes from `5` to `6`, `MERGE` doesn't match and fails with a uniqueness error!
-   - **Fix:** Put **only** the immutable unique key inside `MERGE { ... }` and put mutable fields in `SET` / `ON MATCH SET`.
-2. **Mistake:** Full-pattern `MERGE (a {id: 1})-[:REL]->(b {id: 2})`.
-   - **Fix:** Always `MERGE (a)` and `MERGE (b)` separately before `MERGE (a)-[:REL]->(b)`.
+| Mistake | Symptom | Fix |
+| :--- | :--- | :--- |
+| **Mutable properties inside `MERGE { ... }`** | `ConstraintValidationFailed` when `cited_by_count` changes from `5` to `6` | Put **only** the immutable key (`openalex_id`) in `MERGE { ... }`; use `SET` / `ON MATCH SET` |
+| **Full-pattern `MERGE (a)-[:R]->(b)`** | Tries to recreate existing `a` and `b` when only `:R` is missing | `MERGE (a)` and `MERGE (b)` separately first, then `MERGE (a)-[:R]->(b)` |
+| **`MERGE` without a `UNIQUE` constraint** | Concurrent threads both miss and create duplicate nodes (race condition) | Always pair `MERGE (n:Label {id})` with `CREATE CONSTRAINT ... IS UNIQUE` |
+| **`MERGE` with `null` key** | `Cannot merge the following node because of null property value` error | Filter out `null` IDs in Python or `WHERE row.id IS NOT NULL` before `MERGE` |
 
 ---
 
@@ -134,13 +202,28 @@ MERGE (a)-[:AFFILIATED_WITH]->(i)
 
 </details>
 
-### Challenging: Idempotent Re-Run Test in Python
+### Hard: Idempotent Re-Run Test in Python
 Write a Python test running the `MERGE` loader twice on the same payload and asserting node count stays `1`.
 
 <details>
 <summary>Show Solution</summary>
 
-Check `summary.counters.nodes_created == 1` on run 1 and `== 0` on run 2.
+```python
+_, s1, _ = driver.execute_query(UPSERT_WORK, oid="W_TEST", title="Test", cites=1, database_="neo4j")
+_, s2, _ = driver.execute_query(UPSERT_WORK, oid="W_TEST", title="Test", cites=2, database_="neo4j")
+assert s1.counters.nodes_created == 1
+assert s2.counters.nodes_created == 0
+```
+
+</details>
+
+### Architecture: 2-Minute Interview Answer
+*Prompt:* "We already have `MERGE (w:Work {openalex_id: $id})` in our ingestion pipeline, yet we still ended up with two duplicate `:Work` nodes under high concurrency. How is that possible?"
+
+<details>
+<summary>Show Solution</summary>
+
+"`MERGE` without a **`UNIQUE` constraint** does not acquire a lock on a non-existent key before checking! If two parallel worker threads both run `MERGE (w:Work {openalex_id: 'W123'})` at the exact same millisecond before `'W123'` exists, both threads see 'not found' and both create a `:Work` node. Adding `CREATE CONSTRAINT work_id_unique IF NOT EXISTS FOR (w:Work) REQUIRE w.openalex_id IS UNIQUE` forces Neo4j to take an index-backed lock during `MERGE`—guaranteeing that only one thread creates the node while the second thread waits and then matches it."
 
 </details>
 
@@ -192,6 +275,7 @@ Check `summary.counters.nodes_created == 1` on run 1 and `== 0` on run 2.
 1. **Idempotency** makes ETL pipelines safe to retry after crashes.
 2. Put **only** the unique key in `MERGE { ... }`; put other attributes in `SET` / `ON CREATE SET` / `ON MATCH SET`.
 3. Never `MERGE` an entire `(a)-[:R]->(b)` pattern when `a` and `b` may already exist—`MERGE` nodes first, then the edge.
+4. Always back `MERGE` keys with a `UNIQUE` constraint to prevent concurrent duplicate creation.
 
 ---
 

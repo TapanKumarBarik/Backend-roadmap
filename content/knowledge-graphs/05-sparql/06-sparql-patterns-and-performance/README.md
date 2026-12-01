@@ -6,8 +6,9 @@ Just like Cypher's `NodeByLabelScan` and `CartesianProduct` traps (Lesson 3.9), 
 
 ## Learning Objectives
 
-- Avoid `OPTIONAL` + `FILTER` traps and Cartesian-product triple patterns.
-- Tune triple-store queries using selectivity ordering and `VALUES`.
+- Eliminate `OPTIONAL` + `FILTER` traps, `STR()` index-bypass casts, and Cartesian-product patterns.
+- Tune triple-store queries using selectivity-first ordering, `VALUES`, and bottom-up subqueries.
+- Benchmark `VALUES` vs. `FILTER(STR(...))` in Python (`rdflib 7.6.0`).
 
 ---
 
@@ -17,14 +18,30 @@ Just like Cypher's `NodeByLabelScan` and `CartesianProduct` traps (Lesson 3.9), 
 
 ---
 
-## High-Impact SPARQL Optimization Rules
+## Why the Old Way Failed vs. Why the New Way Wins
+
+### Production Failure Story: The `FILTER(STR(?w) IN (...))` Full-Graph Scan
+
+A GraphRAG retrieval service needed metadata for 50 paper IRIs returned by a vector database. The developer generated `FILTER(STR(?w) IN ("https://.../W1", ...))` after `?w a schema:ScholarlyArticle ; dcterms:title ?title`. On 20 million triples, every API call took **14 seconds**! Why? Casting `?w` with `STR(?w)` forced the triple store to scan *all* `ScholarlyArticle` IRIs, convert each IRI to a string, and evaluate `IN` row-by-row—completely bypassing the B+Tree IRI dictionary index. Replacing `FILTER(STR(?w) IN (...))` with **`VALUES ?w { oa:W1 oa:W2 ... }`** let the engine jump straight to the 50 indexed IRIs, cutting latency from 14 seconds to **8 milliseconds**.
+
+### High-Impact SPARQL Optimization Rules
 
 | Anti-Pattern | Why It's Slow | Fast Replacement |
 | :--- | :--- | :--- |
 | **`FILTER(REGEX(?t, "..."))` on all nodes** | Full string scan across every literal | Filter by exact type/year/ID first, or use full-text index (`jena:text`) |
 | **Disconnected patterns** (`?a :p ?b . ?c :q ?d .`) | Multiplies $N \times M$ rows (**Cartesian product**) | Connect patterns or move independent counts to subqueries |
-| **Unbounded `skos:broader*`** from root | Explodes traversal fan-out | Anchor at a specific starting IRI (`oa:work/W1 dcterms:subject/skos:broader* ?anc`) |
-| **`FILTER(?id IN (...))` on 100 IRIs** | Evaluates `IN` per candidate row | Use **`VALUES ?id { ... }`** so the engine uses index joins |
+| **Unbounded `skos:broader*`** from root | Explodes traversal fan-out | Anchor at a specific starting IRI (`oa:W1 dcterms:subject/skos:broader* ?anc`) |
+| **`FILTER(STR(?id) IN (...))` on 100 IRIs** | Bypasses IRI dictionary index; evaluates per row | Use **`VALUES ?id { ... }`** so the engine uses native index joins |
+
+---
+
+## Real-World Analogy & First-Principles Mental Model
+
+Think of a **triple store** as a **library with 3 sorted card catalogs** (`SPO`, `POS`, `OSP` indexes):
+
+- **`VALUES ?w { oa:W1 }`** is **walking straight to shelf `W1`** using the call number—$O(\log N)$ lookup.
+- **`FILTER(STR(?w) = "...")`** is **pulling every book off every shelf**, reading its title aloud, and checking if the string matches—$O(N)$ full scan.
+- **Selectivity-First Ordering** means narrowing down to the smallest possible set of candidates in line 1 of `WHERE` (specific IRI > narrow literal > class `rdf:type`), so every subsequent join touches dozens of triples instead of millions.
 
 ---
 
@@ -38,69 +55,144 @@ flowchart LR
 
 ---
 
-## Hands-On Walkthrough: Benchmark `VALUES` vs. `FILTER` in Python
+## Step-by-Step Runnable Walkthrough: Benchmark `VALUES` vs. `FILTER(STR(...))` in Python (`rdflib 7.6.0`)
+
+Create `src/m5_perf_benchmark.py`. It generates 1,000 synthetic OpenAlex works in memory and compares `FILTER(STR(?w) = ...)` against `VALUES ?w { ... }`:
 
 ```python
-from pathlib import Path
 import time
-from rdflib import Graph
+from rdflib import Graph, Literal, Namespace, RDF
 
-g = Graph().parse(Path("data/openalex_slice.ttl"), format="turtle")
+OA = Namespace("https://kg.example.org/openalex/")
+SCHEMA = Namespace("https://schema.org/")
+DCTERMS = Namespace("http://purl.org/dc/terms/")
 
-# Fast, index-friendly VALUES pattern
-q_fast = """
-PREFIX schema: <https://schema.org/>
-PREFIX dcterms: <http://purl.org/dc/terms/>
-SELECT ?w ?title WHERE {
-  VALUES ?yr { 2025 }
-  ?w schema:datePublished ?yr ;
-     dcterms:title ?title .
-}
-"""
-t0 = time.perf_counter()
-rows = list(g.query(q_fast))
-print(f"Found {len(rows)} works from 2025 in {(time.perf_counter()-t0)*1000:.2f} ms")
+
+def build_synthetic_graph(n: int = 1000) -> Graph:
+    g = Graph()
+    g.bind("oa", OA)
+    g.bind("schema", SCHEMA)
+    g.bind("dcterms", DCTERMS)
+    for i in range(n):
+        w = OA[f"W{i}"]
+        g.add((w, RDF.type, SCHEMA.ScholarlyArticle))
+        g.add((w, SCHEMA.datePublished, Literal(2020 + (i % 6))))
+        g.add((w, DCTERMS.title, Literal(f"Paper {i} on Knowledge Graphs", lang="en")))
+    return g
+
+
+def main() -> None:
+    g = build_synthetic_graph(1000)
+
+    q_slow = """
+    PREFIX schema: <https://schema.org/>
+    PREFIX dcterms: <http://purl.org/dc/terms/>
+    SELECT ?w ?title WHERE {
+      ?w a schema:ScholarlyArticle ;
+         dcterms:title ?title .
+      FILTER(STR(?w) IN (
+        "https://kg.example.org/openalex/W42",
+        "https://kg.example.org/openalex/W777"
+      ))
+    }
+    """
+
+    q_fast = """
+    PREFIX oa: <https://kg.example.org/openalex/>
+    PREFIX dcterms: <http://purl.org/dc/terms/>
+    SELECT ?w ?title WHERE {
+      VALUES ?w { oa:W42 oa:W777 }
+      ?w dcterms:title ?title .
+    }
+    """
+
+    t0 = time.perf_counter()
+    slow_rows = list(g.query(q_slow))
+    t_slow = (time.perf_counter() - t0) * 1000
+
+    t1 = time.perf_counter()
+    fast_rows = list(g.query(q_fast))
+    t_fast = (time.perf_counter() - t1) * 1000
+
+    print(f"Slow FILTER(STR): {len(slow_rows)} rows in {t_slow:.2f} ms")
+    print(f"Fast VALUES:      {len(fast_rows)} rows in {t_fast:.2f} ms")
+
+
+if __name__ == "__main__":
+    main()
 ```
 
 ---
 
-## Common Mistakes
+## Production Anti-Patterns
 
-1. **Mistake:** Leaving disconnected `?x` and `?y` triple groups in the same `WHERE` block.
-   - **Fix:** Verify your triple patterns form one connected graph!
-2. **Mistake:** Doing `FILTER(STR(?s) = "https://...")` instead of binding the IRI directly (`VALUES ?s { <https://...> }`).
+| Mistake | Symptom | Fix |
+| :--- | :--- | :--- |
+| **Disconnected triple groups in `WHERE`** | Result count explodes ($N \times M$ Cartesian product) | Ensure all triple patterns share a connecting variable |
+| **Casting IRIs with `STR(?s)` in `FILTER`** | Triple-store B+Tree IRI indexes are bypassed; full scan | Bind IRIs directly using `VALUES ?s { oa:W1 }` |
+| **Running `OPTIONAL` label joins before `LIMIT`** | Engine fetches labels for 500k rows only to keep 10 | Push `ORDER BY` + `LIMIT` into an inner `SELECT` subquery |
+| **Leading `WHERE` with `?s ?p ?o` or `?s rdf:type ?t`** | Broadest possible scan runs first when optimizer is naive | Lead with the most selective constant IRI or narrow literal |
 
 ---
 
-## Practice Exercises
+## Graded Practice Exercises
 
-### Easy: Replace `FILTER` with `VALUES`
+### 1. Easy: Replace `FILTER` with `VALUES`
 Rewrite `FILTER(?yr = 2024 || ?yr = 2025)` using `VALUES ?yr { 2024 2025 }`.
 
 <details>
 <summary>Show Solution</summary>
 
-`VALUES ?yr { 2024 2025 } ?w schema:datePublished ?yr .`
+```sparql
+VALUES ?yr { 2024 2025 }
+?w schema:datePublished ?yr .
+```
 
 </details>
 
-### Medium: Eliminate `STR()` String Casting
+### 2. Medium: Eliminate `STR()` String Casting
 Why is `VALUES ?w { oa:W1 }` faster than `FILTER(STR(?w) = "https://kg.example.org/openalex/W1")`?
 
 <details>
 <summary>Show Solution</summary>
 
-`STR(?w)` casts every node IRI to a string and prevents triple-store B+Tree IRI index lookups.
+`STR(?w)` casts every candidate node IRI to a string literal and forces a linear scan, bypassing the triple store's B+Tree IRI dictionary index.
 
 </details>
 
-### Challenging: Safe Bounded `SELECT` Architecture
+### 3. Hard: Safe Bounded `SELECT` Architecture
 Combine a nested `SELECT` (`ORDER BY DESC(?yr) LIMIT 10`) with `OPTIONAL` author labels so labels are only fetched for the top 10 works.
 
 <details>
 <summary>Show Solution</summary>
 
-Put `?w schema:datePublished ?yr` + `ORDER BY DESC(?yr) LIMIT 10` inside `{ SELECT ... }`, then fetch `?w dcterms:title ?title ; dcterms:creator/foaf:name ?author` outside.
+```sparql
+SELECT ?w ?yr ?title ?author WHERE {
+  {
+    SELECT ?w ?yr WHERE {
+      ?w a schema:ScholarlyArticle ;
+         schema:datePublished ?yr .
+    }
+    ORDER BY DESC(?yr)
+    LIMIT 10
+  }
+  ?w dcterms:title ?title .
+  OPTIONAL { ?w dcterms:creator/foaf:name ?author . }
+}
+```
+
+</details>
+
+### 4. Architecture (2-Minute Interview Answer): Debugging a Slow SPARQL Query in Production
+*"A production SPARQL query on your 50M-triple Fuseki instance suddenly takes 30+ seconds. Walk me through your systematic debugging and optimization checklist."*
+
+<details>
+<summary>Show Solution</summary>
+
+1. **Check for Cartesian Products:** Inspect `WHERE` for disconnected variable components or accidental `UNION`/`OPTIONAL` fan-out.
+2. **Check Selectivity & `VALUES`:** Ensure the query anchors on the most selective constant/IRI first, and replace `FILTER(STR(?s) IN (...))` with `VALUES ?s { ... }` so IRI indexes are used.
+3. **Inspect `REGEX` & `OPTIONAL` Placement:** Move `OPTIONAL` label lookups *outside* an inner `SELECT ... ORDER BY ... LIMIT` subquery, and offload substring searches from `REGEX` to a full-text index (`jena:text`).
+4. **Bound Property Paths:** Confirm `*` / `+` paths have at least one bound endpoint and don't traverse cyclic graphs without limits.
 
 </details>
 
@@ -134,7 +226,7 @@ Put `?w schema:datePublished ?yr` + `ORDER BY DESC(?yr) LIMIT 10` inside `{ SELE
 ---
 
 ## Guided Project Update
-- **Added:** `VALUES`-first and selectivity-ordered SPARQL patterns for fast queries on `openalex_slice.ttl` and Fuseki.
+- **Added:** `src/m5_perf_benchmark.py` benchmarking `VALUES`-first and selectivity-ordered SPARQL patterns on synthetic OpenAlex data.
 
 ---
 
@@ -147,6 +239,7 @@ Put `?w schema:datePublished ?yr` + `ORDER BY DESC(?yr) LIMIT 10` inside `{ SELE
 
 ## Glossary
 - **Selectivity:** How small a subset of the graph a triple pattern matches; high-selectivity patterns should run first.
+- **Cartesian Product:** An unintended $N \times M$ row explosion caused by two disconnected graph patterns in the same `WHERE` block.
 
 ---
 

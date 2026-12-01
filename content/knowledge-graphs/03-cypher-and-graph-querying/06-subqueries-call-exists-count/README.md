@@ -8,8 +8,9 @@ Cypher's **`CALL (topic) { ... }`** (or Neo4j 5 `CALL { WITH topic ... }`) subqu
 
 ## Learning Objectives
 
-- Isolate per-row aggregations and union branches using `CALL { ... }` subqueries.
-- Apply `EXISTS { ... }` and `COUNT { ... }` predicates.
+- Isolate per-row aggregations, `LIMIT`, and `UNION` branches using `CALL { ... }` subqueries.
+- Apply `EXISTS { ... }` and `COUNT { ... }` predicates without multiplying outer rows.
+- Understand when an inner `CALL { ... }` drops outer rows vs. `OPTIONAL CALL` / `OPTIONAL MATCH`.
 
 ---
 
@@ -19,11 +20,41 @@ Cypher's **`CALL (topic) { ... }`** (or Neo4j 5 `CALL { WITH topic ... }`) subqu
 
 ---
 
+## Why the Old Way Failed vs. Why the New Way Wins
+
+### Production Failure Story: The N+1 Topic Leaderboard & Row-Multiplication Bug
+A research portal needed a homepage widget showing the **top 3 papers for each of 50 Topics**. The original backend ran 1 query to fetch 50 topics, then fired **50 separate Python queries** (`N+1` round-trips) with `LIMIT 3`—adding 900 ms of network latency. A developer tried to combine them into a single Cypher query using `collect(w)[0..3]` after sorting, but sorting 200,000 works globally in memory before grouping blew the heap budget.
+
+Replacing the `N+1` loop with a single **correlated `CALL { WITH t ... LIMIT 3 }` subquery** pushed per-topic sorting and slicing into Neo4j's execution engine, cutting latency from 900 ms to **28 ms**.
+
+| Aspect | Old Way (`N+1` Queries / Global `collect()[0..3]`) | New Way (`CALL { ... }` + `EXISTS` / `COUNT`) |
+| :--- | :--- | :--- |
+| **Top-N per group** | 50 separate Bolt round-trips or sorting all works in memory | `CALL { WITH t ... ORDER BY cites DESC LIMIT 3 }` in 1 query |
+| **Counting neighbors** | `OPTIONAL MATCH (w)<-[:CITES]-(c)` multiplies rows before `RETURN` | Inline `COUNT { (w)<-[:CITES]-(:Work) }` returns an integer with 0 row fan-out |
+| **Existence checks** | `OPTIONAL MATCH` + `WHERE x IS NOT NULL` | Inline `WHERE EXISTS { (w)-[:CITES]->(w2) WHERE w2.is_oa = true }` |
+| **Post-`UNION` sorting** | Impossible in classic top-level `UNION` | Wrap `UNION` inside `CALL { ... }` and sort/limit afterward |
+
+---
+
+## Real-World Analogy & First-Principles Mental Model
+
+Think of a correlated **`CALL { ... }` subquery** like a **function call inside a Python `for` loop**:
+```python
+for topic in topics:          # Outer MATCH (t:Topic)
+    top_3 = get_top_3(topic)  # CALL { WITH t ... LIMIT 3 }
+```
+Each `topic` enters the `CALL` block **one row at a time**, runs its own `MATCH`, `ORDER BY`, and `LIMIT 3` in complete isolation from other topics, and emits its 3 rows back to the outer stream.
+
+Meanwhile, **`EXISTS { ... }`** and **`COUNT { ... }`** are like **boolean/integer helper expressions**: they inspect the graph neighborhood of the current node *without* expanding the outer row stream.
+
+---
+
 ## Core Concepts
 
 ### 1. Correlated `CALL { ... }` Subqueries
 - Each outer row enters the `CALL` block, runs its own `MATCH`/`ORDER BY`/`LIMIT`, and returns results back to the outer query without affecting sibling outer rows.
 - In Neo4j 5.23+/GQL, `CALL (t) { ... }` imports `t` directly; in earlier 5.x, start the block with `WITH t`.
+- **Important:** If an inner `CALL { ... }` returns **0 rows**, the outer row is dropped (just like an inner join). Use `OPTIONAL CALL { ... }` (Neo4j 5.24+) or `OPTIONAL MATCH` if you need to keep outer rows with zero matches.
 
 ### 2. `EXISTS { ... }` and `COUNT { ... }` Subquery Expressions
 - **`EXISTS { (w)-[:CITES]->(:Work) }`:** Returns `true`/`false` cleanly without multiplying rows or distorting outer `count()`s.
@@ -43,11 +74,11 @@ flowchart LR
 
 ---
 
-## Hands-On Walkthrough: Top 3 Papers per Topic + Inline `COUNT { ... }` in Python
+## Step-by-Step Walkthrough: Top 3 Papers per Topic + Inline `COUNT { ... }` in Python
 
 **Pinned Versions:** `Python 3.12+`, `neo4j 6.x`, `Neo4j 5.x`
 
-Create `src/m3_subqueries.py`:
+Create `src/m3_subqueries.py` to fetch the top 3 works per topic using `CALL { ... }` and inline `COUNT { ... }`, plus a second query showing `EXISTS { ... }` filtering:
 
 ```python
 import os
@@ -58,23 +89,43 @@ load_dotenv()
 URI = os.environ["NEO4J_URI"]
 AUTH = (os.environ["NEO4J_USER"], os.environ["NEO4J_PASSWORD"])
 
-QUERY = """
+TOP_PER_TOPIC_QUERY = """
 MATCH (t:Topic)
+WHERE t.level = 3
 CALL {
   WITH t
   MATCH (w:Work)-[:HAS_TOPIC]->(t)
-  RETURN w.title AS title, COUNT { (w)<-[:CITES]-(:Work) } AS local_cites
+  RETURN w.title AS title,
+         COUNT { (w)<-[:CITES]-(:Work) } AS local_cites
   ORDER BY local_cites DESC, w.openalex_id ASC
   LIMIT 3
 }
 RETURN t.name AS topic, title, local_cites
+ORDER BY topic ASC, local_cites DESC
+"""
+
+OA_CITING_QUERY = """
+MATCH (w:Work)
+WHERE EXISTS {
+  (w)-[:CITES]->(cited:Work)
+  WHERE cited.is_oa = true
+}
+RETURN w.title AS title,
+       COUNT { (w)-[:CITES]->(:Work) } AS total_refs
+LIMIT 5
 """
 
 
 def main() -> None:
     with GraphDatabase.driver(URI, auth=AUTH) as driver:
-        records, _, _ = driver.execute_query(QUERY, database_="neo4j")
+        records, _, _ = driver.execute_query(TOP_PER_TOPIC_QUERY, database_="neo4j")
+        print("--- Top 3 Works per Topic ---")
         for rec in records:
+            print(rec.data())
+
+        oa_recs, _, _ = driver.execute_query(OA_CITING_QUERY, database_="neo4j")
+        print("--- Works Citing >=1 OA Paper ---")
+        for rec in oa_recs:
             print(rec.data())
 
 
@@ -82,13 +133,25 @@ if __name__ == "__main__":
     main()
 ```
 
+**Expected Output (example):**
+```text
+--- Top 3 Works per Topic ---
+{'topic': 'Knowledge Graphs', 'title': 'SHACL Validation at Scale', 'local_cites': 18}
+{'topic': 'Knowledge Graphs', 'title': 'Property Graph Modeling', 'local_cites': 11}
+--- Works Citing >=1 OA Paper ---
+{'title': 'GraphRAG Survey 2025', 'total_refs': 42}
+```
+
 ---
 
-## Common Mistakes
+## Production Anti-Patterns
 
-1. **Mistake:** Importing a variable inside `CALL { WITH t ... }` and trying to `RETURN t` again with the same name.
-   - **Fix:** Only `RETURN` the newly computed columns (`title`, `local_cites`); `t` is already in scope outside!
-2. **Mistake:** Using `OPTIONAL MATCH` just to count edges when `COUNT { ... }` is cleaner and avoids row multiplication.
+| Mistake | Symptom | Fix |
+| :--- | :--- | :--- |
+| **Re-returning imported variable `t`** | `Variable 't' already declared` error inside `CALL { WITH t ... RETURN t, title }` | Only `RETURN` *new* columns from `CALL`; `t` is already in outer scope |
+| **Expecting `CALL` to keep 0-row topics** | Topics with 0 papers silently disappear from results | Use `OPTIONAL CALL { ... }` (5.24+) or `OPTIONAL MATCH` inside `CALL` + `RETURN` |
+| **Using `OPTIONAL MATCH` just to count edges** | Multiplies outer rows and distorts sibling `sum()`/`count()` calls | Use inline `COUNT { (w)<-[:CITES]-(:Work) }` |
+| **Top-level `UNION` without `CALL`** | Cannot `ORDER BY` or `LIMIT` across the combined `UNION` output | Wrap the `UNION` inside `CALL { ... }` and apply `ORDER BY`/`LIMIT` outside |
 
 ---
 
@@ -122,7 +185,7 @@ ORDER BY papers DESC LIMIT 10
 
 </details>
 
-### Challenging: `CALL { ... }` with `UNION`
+### Hard: `CALL { ... }` with `UNION`
 Combine direct citations and co-authored works for a researcher inside one `CALL { ... }` block using `UNION`.
 
 <details>
@@ -141,6 +204,16 @@ CALL {
 }
 RETURN title, relation
 ```
+
+</details>
+
+### Architecture: 2-Minute Interview Answer
+*Prompt:* "When should you use `COUNT { ... }` vs. `OPTIONAL MATCH` + `count()`, and how does `CALL { ... }` solve top-N-per-group?"
+
+<details>
+<summary>Show Solution</summary>
+
+"I use **`COUNT { (w)<-[:CITES]-(:Work) }`** whenever I only need the *integer count* of a pattern without binding the neighbor nodes. Unlike `OPTIONAL MATCH`, `COUNT { ... }` never multiplies the outer row stream, so it can't inflate sibling aggregations. For **top-N-per-group** (e.g., top 3 papers per topic), a global `ORDER BY ... LIMIT 3` only returns 3 rows total; wrapping `ORDER BY ... LIMIT 3` inside a correlated **`CALL { WITH t ... }`** subquery executes the sort and slice independently for each outer `t` row in one database round-trip."
 
 </details>
 
@@ -191,6 +264,7 @@ RETURN title, relation
 ## Summary
 1. `CALL { ... }` isolates per-row subqueries (top-N-per-group, `UNION` post-processing).
 2. `EXISTS { ... }` and `COUNT { ... }` evaluate patterns inline without multiplying outer rows.
+3. Never re-return an imported variable from `CALL { WITH t ... }`.
 
 ---
 

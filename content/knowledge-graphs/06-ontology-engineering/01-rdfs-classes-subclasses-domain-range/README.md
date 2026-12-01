@@ -1,19 +1,10 @@
 # 6.1 · RDFS Fundamentals: Classes, Subclasses, `rdfs:domain`, and `rdfs:range`
 
+> **Time:** ~35 minutes | **Level:** Foundational–Intermediate | **Prerequisites:** [Lesson 4.6: Core Vocabularies](../../04-rdf-and-linked-data/06-core-vocabularies-schema-skos-dc-foaf-provo/README.md)
+
 Every SQL developer who learns **RDFS (RDF Schema)** makes the exact same mistake at least once: they write `:authored rdfs:domain :Author` expecting the database to *reject* a triple if the subject isn't already typed as `:Author`. Instead, RDFS **infers** that the subject *must be* an `:Author`!
 
-### Real-World Analogy: The Club Bouncer vs. The Detective
-- **SQL / JSON Schema / SHACL is a Club Bouncer:** If your ID doesn't say `"Author"`, the bouncer blocks you at the door (`400 Bad Request`).
-- **RDFS is a Detective:** The detective sees a clue (`oa:ada :authored oa:paper_1`) and knows the rule (*"Only `:Author`s `:authored` things"*). Instead of rejecting the clue, the detective deduces a **new fact**: *"Aha! `oa:ada` must be an `:Author`!"*
-
 Understanding that **RDFS is an inference vocabulary, not a validation gate** is the #1 mental shift in Semantic Web engineering.
-
-### Set-Theoretic Intuition (Why Multiple Domains Mean `AND`)
-In set theory, `C1 rdfs:subClassOf C2` means $C_1 \subseteq C_2$ (every member of $C_1$ is also in $C_2$). When you write:
-- `:hasTitle rdfs:domain :Work` $\implies \text{Subjects}(:hasTitle) \subseteq :Work$
-- `:hasTitle rdfs:domain :Source` $\implies \text{Subjects}(:hasTitle) \subseteq :Source$
-
-Both rules hold simultaneously, so any subject with `:hasTitle` is forced into the **intersection** $:Work \cap :Source$! That is why multiple `rdfs:domain` declarations mean **`AND`**, never `OR`.
 
 ---
 
@@ -21,31 +12,66 @@ Both rules hold simultaneously, so any subject with `:hasTitle` is forced into t
 
 - Define class and property hierarchies in RDF Schema (`rdfs:subClassOf`, `rdfs:subPropertyOf`).
 - Explain why `rdfs:domain` and `rdfs:range` infer types rather than reject data.
+- Explain from set theory why multiple `rdfs:domain` or `rdfs:range` statements mean intersection (`AND`), not union (`OR`).
+- Implement a fixed-point RDFS closure engine in Python (`rdflib 7.6.0`) and spot domain-pollution bugs before they hit production.
 
 ---
 
-## Prerequisites
+## 1. Why the Old Way Failed vs. Why the New Way Wins
 
-- [Lesson 4.6: Core Vocabularies](../../04-rdf-and-linked-data/06-core-vocabularies-schema-skos-dc-foaf-provo/README.md).
+### The Production Failure Story: The "Type-Polluted" OpenAlex Graph
+A backend team migrating from PostgreSQL to an RDF triple store wanted to ensure that only `:Author` entities could use `:hasName`, and only `:Work` entities could use `:hasTitle`. Thinking in SQL `CHECK` constraints, they wrote:
+
+```turtle
+onto:name rdfs:domain onto:Author .
+onto:name rdfs:domain onto:Institution .
+onto:name rdfs:domain onto:Work .
+```
+
+Two weeks later, their GraphRAG dashboard broke: querying `SELECT ?x WHERE { ?x a onto:Author }` returned **every single paper, university, and journal** in the 5-million-triple graph! Because RDFS treated the three `rdfs:domain` triples as a logical **AND** ($\text{Author} \cap \text{Institution} \cap \text{Work}$) and **inferred** `rdf:type` instead of rejecting untyped nodes, every entity with `onto:name` was silently stamped as an `:Author`, `:Institution`, and `:Work` simultaneously.
+
+### Old Way (SQL Mindset in RDFS) vs. New Way (Inference + SHACL Separation)
+
+| Dimension | **Old Way (Misusing RDFS as Validation)** | **New Way (RDFS for Inference + SHACL for Validation)** |
+| :--- | :--- | :--- |
+| **Role of `rdfs:domain`** | Assumed to block invalid subjects at write time | Used to **infer** missing `rdf:type` in clean, single-domain hierarchies |
+| **Shared Properties (`:name`)** | Given multiple `rdfs:domain`s expecting `OR` | Kept domain-free (`dcterms:title`, `rdfs:label`) or scoped via **SHACL** shapes |
+| **Bad Data Handling** | Silently pollutes graph with wrong `rdf:type`s | Rejected at ingestion gate by `pyshacl` before entering the store |
+| **Hierarchy Queries** | Application code queries 12 subclasses manually | `rdfs:subClassOf` / `rdfs:subPropertyOf` entailment handles inheritance |
 
 ---
 
-## Core Concepts
+## 2. Real-World Analogy & First-Principles Mental Model
 
-### 1. Class & Property Hierarchies
-- **`rdfs:Class`** & **`rdfs:subClassOf`:** If `JournalArticle rdfs:subClassOf Work` and `oa:W1 a JournalArticle`, then `oa:W1 a Work` is automatically entailed!
-- **`rdfs:subPropertyOf`:** If `:leadAuthored rdfs:subPropertyOf :authored` and `oa:A1 :leadAuthored oa:W1`, then `oa:A1 :authored oa:W1` is automatically entailed!
+### The Club Bouncer vs. The Detective
+- **SQL / JSON Schema / SHACL is a Club Bouncer:** If your ID doesn't say `"Author"`, the bouncer blocks you at the door (`400 Bad Request`).
+- **RDFS is a Detective:** The detective sees a clue (`oa:ada onto:authored oa:paper_1`) and knows the rule (*"Only `:Author`s `:authored` things"*). Instead of rejecting the clue, the detective deduces a **new fact**: *"Aha! `oa:ada` must be an `:Author`!"*
 
-### 2. `rdfs:domain` and `rdfs:range` (Inference, NOT Validation!)
-- **`rdfs:domain`:** Declares the expected class of the **Subject** of a property. If `oa:X :authored oa:W1` and `:authored rdfs:domain :Author`, RDFS **infers** `oa:X a :Author`!
-- **`rdfs:range`:** Declares the expected class (or datatype) of the **Object**. If `:authored rdfs:range :Work`, RDFS **infers** `oa:W1 a :Work`!
+### Set-Theoretic Intuition (Why Multiple Domains Mean `AND`)
+In set theory, `C1 rdfs:subClassOf C2` means $C_1 \subseteq C_2$ (every member of $C_1$ is also in $C_2$). When you write:
+- `onto:hasTitle rdfs:domain onto:Work` $\implies \text{Subjects}(\text{hasTitle}) \subseteq \text{Work}$
+- `onto:hasTitle rdfs:domain onto:Source` $\implies \text{Subjects}(\text{hasTitle}) \subseteq \text{Source}$
+
+Both rules hold simultaneously, so any subject with `onto:hasTitle` is forced into the **intersection**:
+
+$$\text{Subjects}(\text{hasTitle}) \subseteq \text{Work} \cap \text{Source}$$
+
+That is why multiple `rdfs:domain` (or `rdfs:range`) declarations mean **`AND`**, never `OR`.
+
+---
+
+## 3. Core Concepts & Visual Entailment Flow
+
+### Class & Property Hierarchies
+- **`rdfs:Class` & `rdfs:subClassOf`:** Transitive inheritance. If `JournalArticle rdfs:subClassOf Work` and `Work rdfs:subClassOf CreativeArtifact`, then `oa:W1 a JournalArticle` entails both `oa:W1 a Work` and `oa:W1 a CreativeArtifact`.
+- **`rdfs:subPropertyOf`:** Transitive property specialization. If `onto:leadAuthored rdfs:subPropertyOf onto:authored` and `oa:ada onto:leadAuthored oa:W1`, then `oa:ada onto:authored oa:W1` is entailed.
+
+### `rdfs:domain` and `rdfs:range` (Inference, NOT Validation!)
+- **`rdfs:domain`:** Declares the inferred class of the **Subject** of a property.
+- **`rdfs:range`:** Declares the inferred class (or `xsd:` datatype) of the **Object** of a property.
 
 > [!WARNING]
 > **RDFS Is Not a Validation Gate:** Adding `rdfs:domain` or `rdfs:range` will **never** reject an untyped or mistyped triple. Instead, a reasoner adds *new* `rdf:type` triples. If you want to reject bad data, use **SHACL** (Module 7).
-
----
-
-## Visual Diagram: RDFS Entailment Rules
 
 ```mermaid
 flowchart LR
@@ -58,7 +84,9 @@ flowchart LR
 
 ---
 
-## Hands-On Walkthrough: RDFS Closure in Python (`rdflib 7.6.0`)
+## 4. Step-by-Step Runnable Walkthrough: Fixed-Point RDFS Closure (`rdflib 7.6.0`)
+
+In real graphs, one inference triggers another (e.g., `subPropertyOf` -> `domain` -> `subClassOf` -> superclass). A single pass misses multi-hop deductions, so we run a **fixed-point loop** until no new triples are produced:
 
 ```python
 from rdflib import Graph, Namespace
@@ -68,40 +96,69 @@ ONTO = Namespace("https://kg.example.org/openalex/ontology#")
 OA = Namespace("https://kg.example.org/openalex/")
 
 g = Graph()
+# Step 1: Define TBox (class & property hierarchies + domain/range)
 g.add((ONTO.JournalArticle, RDFS.subClassOf, ONTO.Work))
+g.add((ONTO.Work, RDFS.subClassOf, ONTO.CreativeArtifact))
+g.add((ONTO.Author, RDFS.subClassOf, ONTO.Agent))
+g.add((ONTO.leadAuthored, RDFS.subPropertyOf, ONTO.authored))
 g.add((ONTO.authored, RDFS.domain, ONTO.Author))
 g.add((ONTO.authored, RDFS.range, ONTO.Work))
 
-# Notice oa:ada has NO explicit rdf:type!
-g.add((OA.ada, ONTO.authored, OA.paper_1))
+# Step 2: Add minimal ABox facts (notice oa:ada has NO explicit rdf:type!)
+g.add((OA.ada, ONTO.leadAuthored, OA.paper_1))
 g.add((OA.paper_1, RDF.type, ONTO.JournalArticle))
 
-# Simulate basic RDFS domain/range/subclass closure
+# Step 3: Fixed-point RDFS closure loop
 inferred = Graph()
-for s, p, o in g:
-    for dom in g.objects(p, RDFS.domain):
-        inferred.add((s, RDF.type, dom))
-    for rng in g.objects(p, RDFS.range):
-        inferred.add((o, RDF.type, rng))
-    if p == RDF.type:
-        for sup in g.objects(o, RDFS.subClassOf):
-            inferred.add((s, RDF.type, sup))
+changed = True
+while changed:
+    new_triples = set()
+    all_triples = g + inferred
+    for s, p, o in all_triples:
+        # Rule rdfs7: subPropertyOf
+        for sup_p in all_triples.objects(p, RDFS.subPropertyOf):
+            if (s, sup_p, o) not in all_triples:
+                new_triples.add((s, sup_p, o))
+        # Rule rdfs2: domain
+        for dom in all_triples.objects(p, RDFS.domain):
+            if (s, RDF.type, dom) not in all_triples:
+                new_triples.add((s, RDF.type, dom))
+        # Rule rdfs3: range
+        for rng in all_triples.objects(p, RDFS.range):
+            if (o, RDF.type, rng) not in all_triples:
+                new_triples.add((o, RDF.type, rng))
+        # Rule rdfs9: subClassOf
+        if p == RDF.type:
+            for sup_c in all_triples.objects(o, RDFS.subClassOf):
+                if (s, RDF.type, sup_c) not in all_triples:
+                    new_triples.add((s, RDF.type, sup_c))
+    for t in new_triples:
+        inferred.add(t)
+    changed = bool(new_triples)
 
-print("Inferred triples:")
+print(f"Inferred {len(inferred)} new triples:")
 print(inferred.serialize(format="turtle"))
 ```
 
----
-
-## Common Mistakes
-
-1. **Mistake:** Putting multiple `rdfs:domain` triples on one property (`:name rdfs:domain :Author, :Work`) expecting an `OR` union.
-   - **What you will observe:** RDFS treats multiple `rdfs:domain`s as an **intersection (`AND`)**—every entity with `:name` is inferred to be *both* an `:Author` AND a `:Work`!
-   - **Fix:** Use `owl:unionOf` in OWL, or leave `rdfs:domain` off shared properties like `rdfs:label` / `dcterms:title`.
+Notice how `oa:ada onto:leadAuthored oa:paper_1` chains through 3 hops:
+1. `onto:leadAuthored` $\implies$ `oa:ada onto:authored oa:paper_1`
+2. `rdfs:domain` $\implies$ `oa:ada a onto:Author`
+3. `rdfs:subClassOf` $\implies$ `oa:ada a onto:Agent` (and `oa:paper_1 a onto:CreativeArtifact`)!
 
 ---
 
-## Practice Exercises
+## 5. Production Anti-Patterns
+
+| Mistake | Symptom in Production | Fix |
+| :--- | :--- | :--- |
+| **Multiple `rdfs:domain`s for `OR`** | Entities get stamped with *all* listed classes simultaneously (intersection) | Leave `rdfs:domain` off shared properties (`rdfs:label`), or use `owl:unionOf` / SHACL `sh:or` |
+| **Using `rdfs:range xsd:integer` as validation** | String literal `"2026"` is accepted without error; queries fail silently | Add a SHACL `sh:datatype xsd:integer` shape at the ingestion gate |
+| **Single-pass closure script** | Multi-hop `subPropertyOf` $\to$ `domain` $\to$ `subClassOf` triples are missing | Run a `while changed:` fixed-point loop or use a proper OWL/RDFS reasoner |
+| **Over-broad `rdfs:domain` on reused predicates** | Reusing `schema:name` with a custom `rdfs:domain` pollutes external datasets | Never attach local `rdfs:domain` axioms to third-party vocabularies (`dcterms:`, `foaf:`, `schema:`) |
+
+---
+
+## 6. Practice Exercises
 
 ### Easy: Subclass Entailment
 If `Preprint rdfs:subClassOf Work` and `oa:P1 a Preprint`, what new triple does RDFS entail?
@@ -119,17 +176,29 @@ Why is `:hasTitle rdfs:domain :Work, :Source` dangerous in RDFS?
 <details>
 <summary>Show Solution</summary>
 
-RDFS interprets multiple domains conjunctively (`AND`), inferring every titled entity is simultaneously a `:Work` AND a `:Source`.
+RDFS interprets multiple `rdfs:domain` triples conjunctively (`AND`), inferring that every entity with `:hasTitle` is simultaneously a `:Work` **and** a `:Source`.
 
 </details>
 
-### Challenging: Transitive Subclass Closure
-Extend the Python RDFS closure loop to handle multi-hop `rdfs:subClassOf` chains (`Preprint -> Work -> CreativeArtifact`).
+### Hard: Multi-Hop Property + Class Closure
+Given `:fundedLeadAuthored rdfs:subPropertyOf :authored`, `:authored rdfs:domain :Author`, and `:Author rdfs:subClassOf :Person`, trace all triples inferred from `oa:ada :fundedLeadAuthored oa:w1`.
 
 <details>
 <summary>Show Solution</summary>
 
-Loop `while changed:` adding `(s, RDF.type, sup)` until no new triples are added to `g + inferred`.
+1. `oa:ada :authored oa:w1` (via `rdfs:subPropertyOf`)
+2. `oa:ada a :Author` (via `rdfs:domain`)
+3. `oa:ada a :Person` (via `rdfs:subClassOf`)
+
+</details>
+
+### Architecture (2-Minute Interview Answer): RDFS vs. SHACL
+*"Our data team added `rdfs:domain` and `rdfs:range` to our ontology, but bad records are still entering the Knowledge Graph. Why, and how do you fix the architecture?"*
+
+<details>
+<summary>Show Solution</summary>
+
+**2-Minute Answer:** RDFS is an **inference vocabulary operating under the Open World Assumption**, not a validation gate. When a triple arrives whose subject lacks `rdf:type :Author`, RDFS does not reject it—it infers `rdf:type :Author` as a new fact, which can even mask data bugs or pollute classes if multiple domains are used. To enforce data quality, we separate concerns: keep RDFS/OWL for **semantic inference and hierarchy traversal**, and add a **Closed-World SHACL validation gate** (`pyshacl`) in the ETL pipeline before writing triples to the triple store so malformed or mistyped records are rejected immediately with actionable violation reports.
 
 </details>
 
@@ -168,7 +237,7 @@ Loop `while changed:` adding `(s, RDF.type, sup)` until no new triples are added
 ---
 
 ## Summary
-1. `rdfs:subClassOf` and `rdfs:subPropertyOf` build hierarchies with automatic inheritance.
+1. `rdfs:subClassOf` and `rdfs:subPropertyOf` build transitive hierarchies with automatic inheritance.
 2. `rdfs:domain` and `rdfs:range` **infer** types—they do **not** validate or reject bad data.
 3. Multiple `rdfs:domain` triples mean `AND` (intersection), not `OR`.
 
@@ -177,6 +246,7 @@ Loop `while changed:` adding `(s, RDF.type, sup)` until no new triples are added
 ## Glossary
 - **RDFS (RDF Schema):** W3C's foundational schema vocabulary (`rdfs:Class`, `rdfs:subClassOf`, `rdfs:domain`, `rdfs:range`) providing basic class/property hierarchy inference.
 - **`rdfs:domain` / `rdfs:range`:** RDFS predicates specifying the inferred class of a property's Subject (`domain`) and Object (`range`).
+- **Fixed-Point Closure:** Iteratively applying inference rules until no new triples can be derived.
 
 ---
 

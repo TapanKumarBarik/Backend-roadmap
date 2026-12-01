@@ -9,14 +9,40 @@ A Cypher query that returns in 15 milliseconds on 200 test papers can stall for 
 
 ## Learning Objectives
 
-- Read `EXPLAIN` and `PROFILE` execution plans (`NodeByLabelScan`, `DbHits`, `Eager`).
-- Eliminate `Eager` operators and cartesian products.
+- Read `EXPLAIN` and `PROFILE` execution plans (`NodeUniqueIndexSeek`, `NodeByLabelScan`, `DbHits`, `Eager`).
+- Eliminate `CartesianProduct`, index-defeating function wrappers, and `Eager` operators.
+- Programmatically verify query plans in Python using `summary.profile`.
 
 ---
 
 ## Prerequisites
 
 - [Lesson 3.3](../03-aggregations-grouping-and-with/README.md) and [Lesson 3.7](../07-bulk-ingestion-load-csv-unwind-admin-import/README.md).
+
+---
+
+## Why the Old Way Failed vs. Why the New Way Wins
+
+### Production Failure Story: The `toLower()` Index Bypass
+An autocomplete endpoint (`WHERE toLower(a.name) STARTS WITH 'ada'`) worked fine in staging with 1,000 authors. After importing 1.5 million OpenAlex authors, p99 latency jumped to **6.4 seconds** and CPU pegged at 100%. The team had created a range index on `a.name`, so they assumed the lookup was $O(\log N)$.
+
+Running `PROFILE` revealed the truth: wrapping `a.name` in `toLower(...)` prevented Neo4j from using the range index, forcing a **`NodeByLabelScan`** with **3,000,000+ `DbHits`** on every keystroke! Storing a pre-lowercased `a.name_lower` property (or using a Full-Text Index) switched the plan to **`NodeIndexSeek`**, dropping `DbHits` to **12** and latency to **3 ms**.
+
+| Aspect | Old Way (Guessing / Unprofiled Cypher) | New Way (`EXPLAIN` -> Fix -> `PROFILE`) |
+| :--- | :--- | :--- |
+| **Lookup strategy** | `NodeByLabelScan` scanning 1.5M nodes | `NodeUniqueIndexSeek` / `NodeIndexSeek` ($O(\log N)$) |
+| **Case-insensitive filter** | `WHERE toLower(a.name) = 'ada'` (defeats index) | `WHERE a.name_lower = 'ada'` (uses range index) or Full-Text Index |
+| **Disconnected patterns** | `MATCH (a:Author), (i:Institution)` -> `CartesianProduct` | Connect patterns explicitly or filter early |
+| **Write safety** | Running `PROFILE DELETE ...` (executes the delete!) | Always run `EXPLAIN` first on writes; `PROFILE` only on reads/rollbacks |
+
+---
+
+## Real-World Analogy & First-Principles Mental Model
+
+Think of **`EXPLAIN`** and **`PROFILE`** like a **flight plan vs. a black-box flight recorder**:
+- **`EXPLAIN`** is the **flight plan before takeoff**: it shows the route Neo4j *intends* to fly (`NodeByLabelScan` vs. `NodeUniqueIndexSeek`) without burning a drop of fuel or mutating a single node.
+- **`PROFILE`** is the **flight recorder after landing**: it actually flies the route and records exact fuel burned (**`DbHits`**) and passengers carried (**`Rows`**) at every leg.
+- **`DbHits`** is the universal currency of Cypher performance: every property read, label check, and relationship traversal costs `DbHits`. Fewer `DbHits` = faster query.
 
 ---
 
@@ -29,6 +55,12 @@ A Cypher query that returns in 15 milliseconds on 200 test papers can stall for 
 | **`Eager`** | Buffers *all* rows in memory before the next write/read | Split reads and writes cleanly or isolate stages |
 | **High `DbHits`** | Excessive storage reads per row | Start from the most selective node/index first |
 
+### How to Read a Plan Tree (Bottom-Up!)
+Neo4j execution plans read **from the bottom/leaves upward to `ProduceResults`**:
+1. **Leaf Operator (e.g., `NodeUniqueIndexSeek`):** Your entry point into the graph. Aim for `NodeUniqueIndexSeek` or `NodeIndexSeek`, never `NodeByLabelScan` on large labels.
+2. **Middle Operators (`Expand(All)`, `Filter`, `Apply`):** Traverse relationships and check predicates. Check `Rows` at each step to verify cardinality doesn't explode unexpectedly.
+3. **Blocking Operators (`Sort`, `EagerAggregation`, `Eager`):** Must consume all upstream rows before emitting any downstream row. Keep `LIMIT` close to `Sort` (`Top` operator) whenever possible.
+
 ```mermaid
 flowchart LR
   Q["Cypher Query"] --> EXP["1. EXPLAIN (No execution)"]
@@ -37,28 +69,70 @@ flowchart LR
   PROF -->|"NodeUniqueIndexSeek"| FAST["Low DbHits & Fast Latency"]
 ```
 
+*Caption: Always inspect `EXPLAIN` first (especially on writes), fix plan red flags, and then confirm low `DbHits` with `PROFILE`.*
+
 ---
 
-## Hands-On Walkthrough: Inspect `PROFILE` in Python
+## Step-by-Step Walkthrough: Inspect `PROFILE` in Python
+
+**Pinned Versions:** `Python 3.12+`, `neo4j 6.x`, `Neo4j 5.x`
+
+Create `src/m3_query_profile.py` to walk the operator tree returned by `summary.profile` and assert that our `Work.openalex_id` lookup uses `NodeUniqueIndexSeek` with minimal `DbHits`:
 
 ```python
-records, summary, _ = driver.execute_query(
-    "PROFILE MATCH (w:Work {openalex_id: $oid}) RETURN w.title",
-    oid="W_NONEXISTENT",
-    database_="neo4j",
-)
-print("Plan operator:", summary.profile["operatorType"])
-# Should show ProduceResults -> Projection -> NodeUniqueIndexSeek (NOT NodeByLabelScan!)
+import os
+from dotenv import load_dotenv
+from neo4j import GraphDatabase
+
+load_dotenv()
+URI = os.environ["NEO4J_URI"]
+AUTH = (os.environ["NEO4J_USER"], os.environ["NEO4J_PASSWORD"])
+
+
+def collect_operators(plan: dict, depth: int = 0) -> list[tuple[int, str, int, int]]:
+    rows = [(depth, plan["operatorType"], plan.get("dbHits", 0), plan.get("rows", 0))]
+    for child in plan.get("children", []):
+        rows.extend(collect_operators(child, depth + 1))
+    return rows
+
+
+def main() -> None:
+    with GraphDatabase.driver(URI, auth=AUTH) as driver:
+        _, summary, _ = driver.execute_query(
+            "PROFILE MATCH (w:Work {openalex_id: $oid}) RETURN w.title",
+            oid="W_NONEXISTENT",
+            database_="neo4j",
+        )
+        ops = collect_operators(summary.profile)
+        for depth, op_type, hits, rows in ops:
+            print(f"{'  ' * depth}{op_type} (dbHits={hits}, rows={rows})")
+
+        op_names = [op for _, op, _, _ in ops]
+        assert any("IndexSeek" in op for op in op_names), f"Expected IndexSeek, got {op_names}"
+        assert not any("LabelScan" in op for op in op_names), "Unexpected NodeByLabelScan!"
+
+
+if __name__ == "__main__":
+    main()
+```
+
+**Expected Output:**
+```text
+ProduceResults@neo4j (dbHits=0, rows=0)
+  Projection@neo4j (dbHits=0, rows=0)
+    NodeUniqueIndexSeek@neo4j (dbHits=1, rows=0)
 ```
 
 ---
 
-## Common Mistakes
+## Production Anti-Patterns
 
-1. **Mistake:** Wrapping a property in `toLower(w.name) = 'ada'` when `w.name` has a regular range index.
-   - **What you will observe:** Neo4j cannot use the range index and falls back to `NodeByLabelScan`.
-   - **Fix:** Store a pre-lowercased property or use a Full-Text Index.
-2. **Mistake:** Running `PROFILE` on a destructive `DELETE` query (remember: `PROFILE` *executes* the query—use `EXPLAIN` first!).
+| Mistake | Symptom | Fix |
+| :--- | :--- | :--- |
+| **Function wrapper on indexed key** | `WHERE toLower(a.name) = 'ada'` triggers `NodeByLabelScan` | Index a pre-normalized `name_lower` property or use a Full-Text Index |
+| **Running `PROFILE` on `DELETE`/`MERGE`** | `PROFILE` *executes* the write and mutates production data | Always use `EXPLAIN` for write queries |
+| **Comma-separated `MATCH (a), (b)`** | `CartesianProduct` multiplies $N \times M$ rows before filtering | Connect `(a)` and `(b)` via a path or filter each to 1 row first |
+| **Read-then-write in same query** | `Eager` operator materializes all rows in RAM to preserve snapshot isolation | Separate into two queries or use `CALL { ... } IN TRANSACTIONS` |
 
 ---
 
@@ -84,13 +158,23 @@ Connect them explicitly in `MATCH (a:Author {name: 'Ada'})-[:HAS_AUTHORSHIP]->(:
 
 </details>
 
-### Challenging: Measure `DbHits` Before vs. After Index
+### Hard: Measure `DbHits` Before vs. After Index
 Compare `summary.profile` `dbHits` for `WHERE w.publication_year = 2025` with vs. without `work_year_idx`.
 
 <details>
 <summary>Show Solution</summary>
 
-With `work_year_idx`, the plan uses `NodeIndexSeek` with $O(\log N)$ `dbHits` instead of scanning every `:Work` node.
+With `work_year_idx`, the plan uses `NodeIndexSeek` with $O(\log N)$ `dbHits` instead of scanning every `:Work` node via `NodeByLabelScan`.
+
+</details>
+
+### Architecture: 2-Minute Interview Answer
+*Prompt:* "You run `EXPLAIN` on a bulk update query and see an `Eager` operator in the middle of the plan. Why did Neo4j insert `Eager`, and why is it dangerous at scale?"
+
+<details>
+<summary>Show Solution</summary>
+
+"Neo4j guarantees that a Cypher query cannot read its own mid-query writes in a way that creates infinite feedback loops (for example, matching `(w:Work)` and creating new `:Work` nodes in the same query). To enforce that isolation, the planner inserts an **`Eager`** operator—which pulls **100% of upstream rows into memory** before allowing the downstream write operator to start. On 500 rows, `Eager` is invisible; on 5 million rows, it causes massive JVM heap pressure and OOM crashes. We eliminate `Eager` by splitting the read and write into separate queries, or by batching with `CALL { ... } IN TRANSACTIONS`."
 
 </details>
 
@@ -142,6 +226,7 @@ With `work_year_idx`, the plan uses `NodeIndexSeek` with $O(\log N)$ `dbHits` in
 1. Use `EXPLAIN` (dry-run) and `PROFILE` (actual `DbHits` + rows).
 2. Aim for `NodeUniqueIndexSeek` / `NodeIndexSeek` on entry points—avoid `NodeByLabelScan`.
 3. Watch for `CartesianProduct` and `Eager` in heavy write/read queries.
+4. Never wrap indexed properties in functions like `toLower()` inside `WHERE`.
 
 ---
 

@@ -1,49 +1,64 @@
-# Lesson 7.4: Production SHACL Validation in Python with `pyshacl`
+# 7.4 · Production SHACL Validation in Python with `pyshacl`
 
-> **Time:** ~40 minutes | **Level:** Intermediate | **Prerequisites:** Lesson 7.3
-
-Printing `results_text` to the terminal is great during development—but in a real backend or data pipeline, you need **structured error handling**:
-- Reject or **quarantine** invalid records into a `dead_letter.ttl` file instead of poisoning your production triple store.
-- Include your **OWL ontology** (`ont_graph`) and **inference** (`inference="rdfs"` or `"owlrl"`) so subclass targets (`:JournalArticle -> :Work`) and inverse properties are validated accurately.
-- Parse `results_graph` programmatically to return clean JSON errors or fail a GitHub Actions CI check!
+> **Time:** ~45 minutes | **Level:** Intermediate | **Prerequisites:** [Lesson 7.3](../03-shacl-fundamentals-shapes-and-constraints/README.md)
 
 ---
 
-## 1. The Production Validation Pipeline
+## 1. The Silent Subclass Bug (Why Naive `pyshacl` Calls Fail in Production)
+
+Printing `results_text` to a terminal works for a 10-line toy example. In production, two things immediately go wrong when teams call `pyshacl.validate(data_graph, shacl_graph=shapes_graph)` naively:
+
+1. **The Silent Subclass Bypass:** Your shapes file targets `sh:targetClass :Work`, but your incoming ETL batch types papers as `:JournalArticle` (a subclass of `:Work` declared in `ontologies/openalex-ontology.ttl`, *not* repeated in the data batch). Without `ont_graph` + `inference="rdfs"`, **`pyshacl` silently skips every `:JournalArticle`** and returns `conforms = True` on corrupt data!
+2. **All-or-Nothing Batch Failure:** If 1 out of 500 papers has a bad DOI and you only check `conforms == False`, you either drop all 499 valid papers or crash the nightly cron job. You need **structured error parsing** from `results_graph` to quarantine *only* the failing `focusNode`s into `dead_letter.ttl` and return clean JSON errors to your API or CI pipeline.
+
+---
+
+## 2. The Production Validation Architecture
 
 ```mermaid
 flowchart LR
-    RAW["Incoming RDF Batch (ABox)"] --> PY["pyshacl.validate(data_graph, shacl_graph, ont_graph, inference='owlrl')"]
+    RAW["Incoming RDF Batch (ABox)"] --> PY["pyshacl.validate(data_graph, shacl_graph, ont_graph, inference='rdfs')"]
     PY -->|"conforms == True"| LOAD["Load into Fuseki / Prod KG"]
-    PY -->|"conforms == False"| PARSE["Parse results_graph (Focus Node, Path, Message)"]
-    PARSE --> QUAR["Quarantine Bad Nodes / Fail CI"]
+    PY -->|"conforms == False"| PARSE["Parse results_graph (SH.ValidationResult)"]
+    PARSE -->|"Extract bad focusNodes"| SPLIT["Quarantine Bad Nodes -> dead_letter.ttl"]
+    PARSE -->|"Clean nodes"| LOAD
 ```
 
-### Why `ont_graph` + `inference` Matter (A Real-World Production Incident)
-- **Old Way (Validating `data_graph` alone):** A team writes `:WorkShape` (`sh:targetClass :Work`) and runs `validate(data_graph, shacl_graph=shapes_graph)`. When an ETL job inserts `oa:art_1 a :JournalArticle` with a missing `:title`, `pyshacl` returns **`conforms = True`**! Why? Because `data_graph` (the ABox) doesn't contain `:JournalArticle rdfs:subClassOf :Work`—that rule lives in `ontologies/openalex-ontology.ttl` (the TBox)!
-- **New Way (`ont_graph` + `inference="rdfs"`):** Passing `ont_graph=ontology_graph` and `inference="rdfs"` (or `"owlrl"`) tells `pyshacl 0.40.2` to **expand subclass and OWL 2 RL inferences in memory** before running every SHACL shape—catching every `:JournalArticle`, `:FundedWork`, and `:authoredBy` violation automatically!
+### Choosing the Right `inference` Mode in `pyshacl`
+
+| `inference` Setting | What Runs Before Validation | Speed on 10k Triples | When to Use |
+| :--- | :--- | :--- | :--- |
+| **`"none"`** | No inference | Fastest (~50ms) | When inferences were already materialized upstream |
+| **`"rdfs"`** | `rdfs:subClassOf`, `subPropertyOf`, `domain`, `range` | Fast (~150ms) | **Production default** when passing `ont_graph` |
+| **`"owlrl"`** | Full OWL 2 RL rules (`inverseOf`, `Symmetric`, `sameAs`) | Slower (seconds) | Small/medium CI batches needing OWL rule expansion |
 
 > [!WARNING]
-> **Performance Tip on `inference="owlrl"`:** Running `owlrl` on 100,000+ triples inside `pyshacl` can be slow. Use `inference="rdfs"` for fast subclass/domain/range checks, or materialize OWL inferences once upstream before calling `pyshacl` with `inference="none"`.
+> **Performance Trap:** Never run `inference="owlrl"` inside `pyshacl` on 100,000+ triples per API request. Use `inference="rdfs"` for fast subclass/domain checks, or materialize OWL 2 RL triples once during ETL and validate with `inference="none"`.
 
 ---
 
-## 2. Full Python Validator Script (`pyshacl 0.40.2`)
+## 3. Full Production Validator + Quarantine Splitter (`pyshacl 0.40.2`)
 
-Here is a reusable production validator that parses `results_graph` into structured Python dictionaries:
+Here is a complete, production-ready Python module that:
+1. Validates with `ont_graph` + `inference="rdfs"`,
+2. Separates hard `SH.Violation` errors from `SH.Warning` items,
+3. Returns structured dictionaries ready for JSON APIs or GitHub Actions CI, and
+4. Splits clean triples from quarantined `focusNode`s so 1 bad paper never blocks 499 good ones!
 
 ```python
-from rdflib import Graph, Namespace
+from rdflib import Graph, URIRef
 from rdflib.namespace import SH
 from pyshacl import validate
+
 
 def validate_kg(
     data_graph: Graph,
     shacl_graph: Graph,
     ont_graph: Graph | None = None,
     inference: str = "rdfs",
-) -> tuple[bool, list[dict[str, str]]]:
-    conforms, results_graph, _ = validate(
+) -> tuple[bool, list[dict[str, str]], list[dict[str, str]]]:
+    """Return (conforms_strict, violations, warnings) with structured details."""
+    _, results_graph, _ = validate(
         data_graph,
         shacl_graph=shacl_graph,
         ont_graph=ont_graph,
@@ -53,15 +68,39 @@ def validate_kg(
     )
 
     violations: list[dict[str, str]] = []
+    warnings: list[dict[str, str]] = []
+
     for result in results_graph.subjects(None, SH.ValidationResult):
-        violations.append({
+        entry = {
             "severity": str(results_graph.value(result, SH.resultSeverity) or ""),
             "focus_node": str(results_graph.value(result, SH.focusNode) or ""),
             "path": str(results_graph.value(result, SH.resultPath) or ""),
             "value": str(results_graph.value(result, SH.value) or ""),
             "message": str(results_graph.value(result, SH.resultMessage) or ""),
-        })
-    return conforms, violations
+        }
+        if entry["severity"] == str(SH.Warning):
+            warnings.append(entry)
+        else:
+            violations.append(entry)
+
+    return len(violations) == 0, violations, warnings
+
+
+def split_valid_and_quarantine(
+    data_graph: Graph,
+    violations: list[dict[str, str]],
+) -> tuple[Graph, Graph]:
+    """Route triples belonging to failing focus_nodes into a dead-letter graph."""
+    bad_nodes = {URIRef(v["focus_node"]) for v in violations if v["focus_node"]}
+    clean_g = Graph()
+    dead_g = Graph()
+    for s, p, o in data_graph:
+        if s in bad_nodes:
+            dead_g.add((s, p, o))
+        else:
+            clean_g.add((s, p, o))
+    return clean_g, dead_g
+
 
 if __name__ == "__main__":
     ont_ttl = """
@@ -72,7 +111,8 @@ if __name__ == "__main__":
     data_ttl = """
     @prefix :   <https://kg.example.org/openalex/ontology#> .
     @prefix oa: <https://kg.example.org/openalex/> .
-    oa:art_1 a :JournalArticle .
+    oa:art_good a :JournalArticle ; :title "Clean Graph Paper" .
+    oa:art_bad  a :JournalArticle .   # Missing :title!
     """
     shapes_ttl = """
     @prefix :   <https://kg.example.org/openalex/ontology#> .
@@ -82,64 +122,32 @@ if __name__ == "__main__":
         sh:property [ sh:path :title ; sh:minCount 1 ; sh:message "Missing :title" ] .
     """
 
-    ok, errs = validate_kg(
-        Graph().parse(data=data_ttl, format="turtle"),
+    data_g = Graph().parse(data=data_ttl, format="turtle")
+    ok, errs, warns = validate_kg(
+        data_g,
         Graph().parse(data=shapes_ttl, format="turtle"),
         ont_graph=Graph().parse(data=ont_ttl, format="turtle"),
         inference="rdfs",
     )
-    print("Conforms:", ok)
-    for err in errs:
-        print(err)
+    clean_g, dead_g = split_valid_and_quarantine(data_g, errs)
+    print(f"Conforms: {ok} | Violations: {len(errs)} | Clean triples: {len(clean_g)} | Quarantined: {len(dead_g)}")
 ```
-
-**Output:**
-```text
-Conforms: False
-{'severity': 'http://www.w3.org/ns/shacl#Violation', 'focus_node': 'https://kg.example.org/openalex/art_1', 'path': 'https://kg.example.org/openalex/ontology#title', 'value': '', 'message': 'Missing :title'}
-```
-
-Notice how `oa:art_1` (typed only as `:JournalArticle`) was **caught by `:WorkShape`** thanks to `ont_graph` + `inference="rdfs"`!
 
 ---
 
-## 3. Common Mistakes & How to Avoid Them
+## 4. Common Mistakes & Production Anti-Patterns
 
 1. **Validating `data_graph` without `ont_graph`:** Subclass targets (`sh:targetClass :Work`) silently miss `:JournalArticle` instances. Always pass `ont_graph`.
 2. **Setting `abort_on_first=True` during ETL triage:** Stopping on the very first violation hides the other 49 bad records in the batch. Keep `abort_on_first=False` so you get the full violation report in one pass.
-3. **Modifying the original `data_graph` in place with `inplace=True`:** Keep `inplace=False` (default) during validation so inferred triples don't accidentally get serialized back into raw input files unless intended.
+3. **Mutating `data_graph` with `inplace=True`:** Keep `inplace=False` (default) during validation so inferred triples don't leak back into raw input files unless intended.
+4. **Ignoring `meta_shacl=True` in CI:** When someone edits `shapes/openalex-shapes.ttl` in a PR, run `validate(..., meta_shacl=True)` in CI to verify the SHACL shapes file itself is valid!
 
 ---
 
-## 4. Exercises
+## 5. Practice Exercises
 
-### Exercise 1: Filter Only Hard Violations
-Modify the loop in `validate_kg()` so `conforms_strict` ignores `sh:Warning` and `sh:Info` and only counts `SH.Violation`.
-
-<details>
-<summary>Show Solution</summary>
-
-```python
-hard_errors = [v for v in violations if v["severity"] == str(SH.Violation)]
-```
-
-</details>
-
-### Exercise 2: Quarantine Bad Focus Nodes
-Given `violations` from `validate_kg()`, write 3 lines of Python to collect the unique set of failing `focus_node` IRIs so they can be routed to a dead-letter file.
-
-<details>
-<summary>Show Solution</summary>
-
-```python
-bad_nodes = {v["focus_node"] for v in violations if v["focus_node"]}
-print("Quarantine nodes:", bad_nodes)
-```
-
-</details>
-
-### Exercise 3: CI Exit Code Gate
-How do you make `validate_kg()` fail a GitHub Actions workflow step if `ok` is `False`?
+### Easy: CI Exit Gate
+How do you make a GitHub Actions step fail if `validate_kg()` returns `ok == False`?
 
 <details>
 <summary>Show Solution</summary>
@@ -147,8 +155,40 @@ How do you make `validate_kg()` fail a GitHub Actions workflow step if `ok` is `
 ```python
 import sys
 if not ok:
+    for e in errs:
+        print(f"ERROR [{e['focus_node']}] {e['path']}: {e['message']}")
     sys.exit(1)
 ```
+
+</details>
+
+### Medium: Handle `sh:Warning` Without Blocking Loads
+In `validate_kg()`, why did we separate `warnings` from `violations` instead of failing on `conforms`?
+
+<details>
+<summary>Show Solution</summary>
+
+`sh:Warning` items are meant for human curation/monitoring (e.g., missing optional DOIs on preprints), whereas `sh:Violation` items are structural contract breaks that must be quarantined.
+
+</details>
+
+### Hard: Cascading Quarantine for `:Authorship`
+If `oa:art_bad` is quarantined by `split_valid_and_quarantine()`, what happens to an `oa:authorship_1` node whose `:forWork` points to `oa:art_bad`? How would you handle that?
+
+<details>
+<summary>Show Solution</summary>
+
+If `oa:art_bad` is removed from `clean_g` while `oa:authorship_1` stays, `oa:authorship_1` now points to a dangling `:forWork` IRI! Extend `split_valid_and_quarantine()` to also quarantine any node whose object `o in bad_nodes` (or validate in a second pass).
+
+</details>
+
+### Architecture: 2-Minute Interview Answer
+*"How do you validate 500,000 incoming RDF records with SHACL without running out of RAM or blocking clean data?"*
+
+<details>
+<summary>Show Solution</summary>
+
+Stream records in small batches (500–1,000 entities), pass the shared `ont_graph` with `inference="rdfs"` (or pre-materialized inferences with `inference="none"`), parse `SH.ValidationResult` focus nodes to quarantine failing subgraphs to a dead-letter store, and load clean batches atomically into Named Graphs.
 
 </details>
 
@@ -156,8 +196,8 @@ if not ok:
 
 ## Summary
 - **`pyshacl.validate()`** returns `(conforms, results_graph, results_text)`.
-- Passing **`ont_graph`** + **`inference="rdfs"`** ensures subclass hierarchies are respected during SHACL validation.
-- Querying `SH.ValidationResult` on `results_graph` gives structured JSON-ready error records for ETL quarantine or CI gates.
+- Always pass **`ont_graph`** + **`inference="rdfs"`** so subclass hierarchies (`:JournalArticle -> :Work`) are respected.
+- Query `SH.ValidationResult` on `results_graph` to power structured JSON errors, CI gates, and per-node dead-letter quarantine.
 
 ## Glossary
 - **`pyshacl`:** Python SHACL validator library built on `rdflib` (`0.40.2` in this course).

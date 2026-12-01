@@ -9,13 +9,38 @@ In **April 2024**, ISO published **`ISO/IEC 39075:2024` — GQL (Graph Query Lan
 ## Learning Objectives
 
 - Explain the structure and goals of the `ISO/IEC 39075:2024` GQL standard.
-- Map Cypher syntax to standardized GQL pattern matching.
+- Map classic Cypher syntax to standardized GQL pattern matching (`&`/`|` label expressions, `->{1,4}` quantified paths, `FINISH`).
+- Distinguish **ISO GQL** (graph database query language) from **GraphQL** (application API query language).
 
 ---
 
 ## Prerequisites
 
 - [Lesson 3.1](../01-cypher-fundamentals-match-where-return/README.md) and [Lesson 3.6](../06-subqueries-call-exists-count/README.md).
+
+---
+
+## Why the Old Way Failed vs. Why the New Way Wins
+
+### Production Failure Story: The Vendor Lock-In Rewrite
+An enterprise compliance team built 180 graph analytics queries in Gremlin on a cloud graph database. Two years later, when they migrated to a dedicated Neo4j cluster for better traversal performance and APOC support, **every single query had to be rewritten by hand** because there was no portable Property Graph query standard—unlike SQL migrations between PostgreSQL and DuckDB.
+
+With **`ISO/IEC 39075:2024` (GQL)**, Property Graph vendors now converge on a shared ASCII-art pattern syntax `(a)-[e]->(b)`, standardized quantified path patterns (`->{1,4}`), and boolean label expressions (`:Work&OpenAccess`)—giving teams portable skills and future-proofed queries.
+
+| Aspect | Old Way (Fragmented Vendor Dialects) | New Way (ISO GQL `ISO/IEC 39075:2024`) |
+| :--- | :--- | :--- |
+| **Cross-vendor portability** | Cypher vs. Gremlin vs. GSQL (zero shared syntax) | Standardized ISO pattern matching across GQL-compliant engines |
+| **Label boolean logic** | Verbose `WHERE n:Work AND (n:Dataset OR n:Preprint)` | Concise inline `(n:Work&(Dataset\|Preprint))` |
+| **Quantified path patterns** | Classic `[:CITES*1..4]` (relationship-only repetition) | `((:Work)-[:CITES]->(:Work)){1,4}` (multi-hop subpattern repetition!) |
+| **Write-only termination** | Implicitly returning empty result | Explicit `FINISH` statement |
+
+---
+
+## Real-World Analogy & First-Principles Mental Model
+
+Think of **`ISO/IEC 39075:2024` GQL** as **POSIX / ANSI SQL for Property Graphs**:
+- Just as SQL standardized `SELECT ... FROM ... WHERE` across Oracle, PostgreSQL, and SQLite (even though each keeps vendor extensions), **GQL** standardizes `(a:Author)-[:AUTHORED]->(w:Work)`, `FILTER`, `LET`, and quantified path patterns across Property Graph databases.
+- **SQL/PGQ** (part of SQL:2023) is GQL's sibling: it lets you run read-only `GRAPH_TABLE` pattern queries *inside* relational SQL databases, while **GQL** is the standalone, full read-write graph database language.
 
 ---
 
@@ -28,6 +53,11 @@ In **April 2024**, ISO published **`ISO/IEC 39075:2024` — GQL (Graph Query Lan
 | **Bounded Quantified Path** | `[:CITES*1..4]` | `-[:CITES]->{1,4}` |
 | **Filter** | `FILTER` / `WHERE` | `FILTER` & `WHERE` |
 | **Finish without Return** | *(write-only)* | `FINISH` |
+
+### Key GQL Capabilities Beyond Classic Cypher
+- **Quantified Path Patterns (QPP):** Repeat *multi-node* subpatterns, e.g., `((:Author)-[:AUTHORED]->(:Work)<-[:AUTHORED]-(:Author)){1,3}`, not just single edges.
+- **Selective Path Modes (`SHORTEST 1`, `ANY SHORTEST`):** Standardized shortest-path semantics directly inside `MATCH` without needing legacy `shortestPath(...)` function wrappers.
+- **Typed Graph Schemas (Catalogs & Graphs):** GQL defines first-class `CREATE GRAPH` and graph-type catalog operations for multi-graph environments.
 
 ---
 
@@ -44,10 +74,73 @@ flowchart LR
 
 ---
 
-## Common Mistakes
+## Step-by-Step Walkthrough: Modern GQL-Aligned Cypher in Python
 
-1. **Mistake:** Confusing **GQL (ISO Graph Query Language)** with **GraphQL** (Meta's API query language).
-   - **Fix:** **GraphQL** is a REST-alternative API schema language; **GQL** (`ISO/IEC 39075:2024`) is a database query language for property graphs!
+**Pinned Versions:** `Python 3.12+`, `neo4j 6.x`, `Neo4j 5.23+`
+
+Create `src/m3_gql_syntax.py` to run modern GQL-aligned Cypher queries (label expressions `&` / `|`, quantified relationship syntax `->{1,3}`, and `FINISH` for write-only statements):
+
+```python
+import os
+from dotenv import load_dotenv
+from neo4j import GraphDatabase
+
+load_dotenv()
+URI = os.environ["NEO4J_URI"]
+AUTH = (os.environ["NEO4J_USER"], os.environ["NEO4J_PASSWORD"])
+
+# 1. GQL-aligned label expression (& / |) and quantified path (->{1,3})
+GQL_READ_QUERY = """
+MATCH (w:Work&!Retracted)-[:CITES]->{1,3}(cited:Work|Preprint)
+WHERE w.openalex_id = $oid
+RETURN DISTINCT cited.title AS cited_title
+LIMIT 10
+"""
+
+# 2. GQL FINISH keyword for write-only operations
+GQL_WRITE_QUERY = """
+MERGE (t:Topic {openalex_id: 'T_GQL_DEMO'})
+ON CREATE SET t.name = 'ISO GQL Standard'
+FINISH
+"""
+
+
+def main() -> None:
+    with GraphDatabase.driver(URI, auth=AUTH) as driver:
+        _, write_summary, _ = driver.execute_query(GQL_WRITE_QUERY, database_="neo4j")
+        print("FINISH write -> nodes_created:", write_summary.counters.nodes_created)
+
+        records, _, _ = driver.execute_query(
+            GQL_READ_QUERY, oid="W1", database_="neo4j"
+        )
+        print("GQL quantified path results:", [r["cited_title"] for r in records])
+
+        driver.execute_query(
+            "MATCH (t:Topic {openalex_id: 'T_GQL_DEMO'}) DELETE t FINISH",
+            database_="neo4j",
+        )
+
+
+if __name__ == "__main__":
+    main()
+```
+
+**Expected Output (example):**
+```text
+FINISH write -> nodes_created: 1
+GQL quantified path results: ['Property Graph Standards', 'Cypher to GQL']
+```
+
+---
+
+## Production Anti-Patterns
+
+| Mistake | Symptom | Fix |
+| :--- | :--- | :--- |
+| **Confusing ISO GQL with GraphQL** | Architects design REST/GraphQL schemas thinking they are adopting ISO GQL | **GraphQL** is an API query language; **GQL** (`ISO/IEC 39075:2024`) is a graph DB query language |
+| **Mixing `[:CITES*1..3]` and `->{1,3}` in one pattern** | Syntax error in Neo4j 5.23+ if old and new quantifiers are mixed carelessly | Pick one style consistently per query (prefer `->{1,3}` on Neo4j 5.23+/25) |
+| **Assuming 100% GQL parity on older Neo4j** | `FINISH` or `CALL (x) { ... }` fails on Neo4j 5.15 | Check server version (`CALL dbms.components()`) before using 5.23+ GQL features |
+| **Ignoring `SQL/PGQ` when data stays in SQL** | Deploying a separate graph DB when read-only SQL/PGQ suffices | Evaluate SQL/PGQ for lightweight read-only pattern matching over existing tables |
 
 ---
 
@@ -73,7 +166,7 @@ Rewrite `(n:Work:OpenAccess)` using GQL label-expression syntax (`&` / `|`).
 
 </details>
 
-### Challenging: Quantified Path Pattern
+### Hard: Quantified Path Pattern
 Translate `MATCH (a:Work)-[:CITES*1..3]->(b:Work)` into GQL quantified path syntax.
 
 <details>
@@ -83,6 +176,16 @@ Translate `MATCH (a:Work)-[:CITES*1..3]->(b:Work)` into GQL quantified path synt
 MATCH (a:Work)-[:CITES]->{1,3}(b:Work)
 RETURN a.title, b.title
 ```
+
+</details>
+
+### Architecture: 2-Minute Interview Answer
+*Prompt:* "How do **ISO GQL (`ISO/IEC 39075:2024`)**, **Cypher**, **SQL/PGQ**, and **SPARQL** relate to one another in a modern data architecture?"
+
+<details>
+<summary>Show Solution</summary>
+
+"They cover two distinct graph models and two standardization bodies. **SPARQL** (W3C) is the query language for **RDF triple/quad Knowledge Graphs** with URIs and formal OWL/SHACL semantics. **ISO GQL** (`ISO/IEC 39075:2024`) is the international ISO standard for **Labeled Property Graphs (LPGs)**—heavily shaped by Neo4j's **Cypher**, which is actively adopting GQL syntax like `&`/`|` label expressions, `->{1,4}` quantified paths, and `FINISH`. Meanwhile, **SQL/PGQ** (part of SQL:2023) brings read-only GQL-style pattern matching directly onto relational tables inside SQL engines."
 
 </details>
 
@@ -105,30 +208,36 @@ RETURN a.title, b.title
    - B) `->[1:4]`
    - C) `->(1..4)`
    - D) `->?`
+4. What does the GQL `FINISH` keyword indicate?
+   - A) A query that performs side effects (writes) without returning a result table
+   - B) Shutting down the Neo4j server
+   - C) Committing a Python virtual environment
+   - D) Exporting RDF Turtle
 
 <details>
 <summary>Show Answer Key</summary>
 
-1. **A** · 2. **A** · 3. **A**
+1. **A** · 2. **A** · 3. **A** · 4. **A**
 
 </details>
 
 ---
 
 ## Guided Project Update
-- **Added:** Awareness of GQL (`ISO/IEC 39075:2024`) label expressions (`&`, `|`) and quantified paths (`->{1,4}`) alongside classic Cypher.
+- **Added:** Awareness of GQL (`ISO/IEC 39075:2024`) label expressions (`&`, `|`), quantified paths (`->{1,4}`), and `FINISH` alongside classic Cypher.
 
 ---
 
 ## Summary
 1. **`ISO/IEC 39075:2024` (GQL)** is the international standard query language for Property Graphs.
-2. Neo4j Cypher heavily shaped GQL and adopts GQL features (`&`/`|` label expressions, `->{1,4}` quantified paths).
-3. Do not confuse **ISO GQL** with **GraphQL**.
+2. Neo4j Cypher heavily shaped GQL and adopts GQL features (`&`/`|` label expressions, `->{1,4}` quantified paths, `FINISH`).
+3. Do not confuse **ISO GQL** with **GraphQL** or **W3C SPARQL**.
 
 ---
 
 ## Glossary
 - **GQL (`ISO/IEC 39075:2024`):** The international ISO standard query language for Labeled Property Graphs, published in April 2024.
+- **SQL/PGQ:** The Property Graph Queries extension to SQL:2023 enabling read-only graph pattern matching over relational tables.
 
 ---
 

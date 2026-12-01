@@ -8,7 +8,23 @@ If you have ever looked at a Wikidata EntitySchema (like `E10` for *Human*) and 
 
 ---
 
-## 1. SHACL vs. ShEx at a Glance
+## Learning Objectives
+
+- Contrast **ShEx** (grammar-based, ShExC DSL) with **SHACL** (constraint-based, RDF/Turtle).
+- Read and write basic **ShExC** shapes using `+`, `?`, `*`, regex facets, and `@ShapeRef` recursion.
+- Translate cardinality and datatype rules between ShExC and SHACL in Python (`rdflib 7.6.0` / `pyshacl 0.40.2`).
+- Decide when to adopt SHACL vs. when to interoperate with ShEx ecosystems.
+
+---
+
+## 1. Why the Old Way Failed vs. Why the New Way Wins
+
+### The Production Failure Story: Fighting Wikidata & FHIR Schemas in Raw Turtle
+A biomedical Knowledge Graph team needed to ingest patient-observation graphs from **HL7 FHIR RDF** and align disease entities with **Wikidata EntitySchemas**. Their engineers initially tried to reverse-engineer 400+ FHIR and Wikidata validation rules from raw prose documentation into custom Python scripts—missing nested recursive shapes and regex facets, which caused silent schema drift every time Wikidata updated an `EntitySchema`.
+
+Once the team learned to read **ShExC** directly and map its grammar rules (`+`, `?`, `*`, `@ShapeRef`) into their internal **SHACL** pipeline, onboarding new external schemas dropped from **two weeks of manual debugging to under an hour**.
+
+### SHACL vs. ShEx at a Glance
 
 | Dimension | **SHACL** (Course Standard) | **ShEx** `[Niche/Interoperability]` |
 | :--- | :--- | :--- |
@@ -26,7 +42,15 @@ flowchart LR
 
 ---
 
-## 2. Reading ShExC Side by Side with SHACL
+## 2. Real-World Analogy & First-Principles Mental Model
+
+### Regex / TypeScript Interfaces vs. Database Checklists
+- **ShEx is like a TypeScript `interface` or Regex Grammar:** It describes the *exact shape of a node's neighborhood* as a closed-feel grammar (`title: string+`, `year?: integer`). A node *matches* a ShEx shape if its outgoing edges can be partitioned to satisfy every production rule in the grammar.
+- **SHACL is like a Building Inspector's Checklist:** Each constraint (`sh:minCount 1`, `sh:sparql`) independently tests the target node and emits a structured `sh:ValidationResult` for every rule that fails.
+
+---
+
+## 3. Reading ShExC Side by Side with SHACL
 
 Here is our `:WorkShape` written in **ShExC** (Shape Expressions Compact Syntax):
 
@@ -36,7 +60,7 @@ PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
 :WorkShape {
   a [ :Work :JournalArticle ] ;
-  :title xsd:string + ;          # 1 or more strings
+  :title xsd:string + ;            # 1 or more strings
   :publicationYear xsd:integer ? ; # 0 or 1 integer
   :hasDOI /^10\.[0-9]{4,9}\// ? ;  # optional regex-checked DOI
   :fundedBy @:GrantShape *         # 0 or more links matching :GrantShape
@@ -58,26 +82,108 @@ Notice the TypeScript/regex-inspired cardinality markers:
 
 ---
 
-## 3. Quick Python Comparison: Inspecting Cardinality Markers
+## 4. Step-by-Step Runnable Walkthrough: ShExC-to-SHACL Translator (`rdflib 7.6.0` + `pyshacl 0.40.2`)
+
+You can programmatically map ShExC-style cardinality specs (`+`, `?`, `*`, `1`) into an executable **SHACL** graph and validate OpenAlex data with `pyshacl`:
 
 ```python
-# Mapping ShExC cardinality symbols to SHACL sh:minCount / sh:maxCount
+from rdflib import BNode, Graph, Literal, Namespace
+from rdflib.namespace import RDF, XSD
+from pyshacl import validate
+
+SH = Namespace("http://www.w3.org/ns/shacl#")
+ONTO = Namespace("https://kg.example.org/openalex/ontology#")
+
 SHEX_TO_SHACL = {
-    "+": {"sh:minCount": 1, "sh:maxCount": None},
-    "?": {"sh:minCount": 0, "sh:maxCount": 1},
-    "*": {"sh:minCount": 0, "sh:maxCount": None},
-    "1": {"sh:minCount": 1, "sh:maxCount": 1},
+    "+": (1, None),
+    "?": (0, 1),
+    "*": (0, None),
+    "1": (1, 1),
 }
 
-for sym, bounds in SHEX_TO_SHACL.items():
-    print(f"ShEx '{sym}' -> {bounds}")
+# Build a SHACL NodeShape from a ShEx-style compact spec
+shex_fields = [
+    (ONTO.title, XSD.string, "+"),
+    (ONTO.publicationYear, XSD.integer, "?"),
+]
+
+shapes = Graph()
+shape_uri = ONTO.WorkShape
+shapes.add((shape_uri, RDF.type, SH.NodeShape))
+shapes.add((shape_uri, SH.targetClass, ONTO.Work))
+
+for prop, dtype, card in shex_fields:
+    min_c, max_c = SHEX_TO_SHACL[card]
+    b = BNode()
+    shapes.add((shape_uri, SH.property, b))
+    shapes.add((b, SH.path, prop))
+    shapes.add((b, SH.datatype, dtype))
+    if min_c:
+        shapes.add((b, SH.minCount, Literal(min_c)))
+    if max_c is not None:
+        shapes.add((b, SH.maxCount, Literal(max_c)))
+
+data_ttl = """
+@prefix :   <https://kg.example.org/openalex/ontology#> .
+@prefix oa: <https://kg.example.org/openalex/> .
+oa:w1 a :Work ; :publicationYear 2024 .
+"""
+conforms, _, report = validate(Graph().parse(data=data_ttl, format="turtle"), shacl_graph=shapes)
+print("Conforms?", conforms)
+print(report)
+```
+
+**Expected Output:**
+```text
+Conforms? False
+Validation Report
+Conforms: False
+Results (1):
+Constraint Violation in MinCountConstraintComponent:
+  Focus Node: oa:w1
+  Result Path: :title
+  Message: Less than 1 values on oa:w1->:title
 ```
 
 ---
 
-## 4. Exercises
+## 5. Quick Self-Check Quiz
 
-### Exercise 1: Translate ShExC to SHACL
+1. Which ShExC operator means **1 or more** (`sh:minCount 1`)?
+   - A) `?`
+   - B) `+`
+   - C) `*`
+2. Which two major ecosystems rely heavily on **ShEx**?
+   - A) Wikidata (`EntitySchema`) and HL7 FHIR RDF
+   - B) PostgreSQL and MongoDB
+   - C) CSS and HTML5
+3. For a new enterprise Knowledge Graph in Python (`rdflib` + `pyshacl`), which standard should be your default?
+   - A) **SHACL** (W3C Recommendation)
+   - B) ShExC only
+
+<details>
+<summary>Show Answer Key</summary>
+
+1. **B** · 2. **A** · 3. **A**
+
+</details>
+
+---
+
+## 6. Production Anti-Patterns
+
+| Mistake | Symptom in Production | Fix |
+| :--- | :--- | :--- |
+| **Mixing ShExC and Turtle in the same `.ttl` file** | `rdflib.Graph().parse()` throws a Turtle syntax error | Keep `.shex` files separate from `.ttl` SHACL/ontology files |
+| **Using ShEx when you need cross-field SPARQL rules** | Forced to write custom host-language semantic actions | Use **SHACL (`sh:sparql`)** for cross-field arithmetic/date checks |
+| **Ignoring `@ShapeRef` recursion in Wikidata/FHIR** | Flat validators miss nested entity validation errors | Map `@ShapeRef` to SHACL `sh:node` for nested shape validation |
+| **Rewriting FHIR/Wikidata ShEx schemas from scratch** | Manual translation drifts from upstream standards | Parse/translate ShExC/ShExJ systematically or run a ShEx validator on ingest |
+
+---
+
+## 6. Practice Exercises
+
+### Exercise 1 (Easy): Translate ShExC to SHACL
 What are `sh:minCount` and `sh:maxCount` for `:title xsd:string +` in ShExC?
 
 <details>
@@ -87,7 +193,7 @@ What are `sh:minCount` and `sh:maxCount` for `:title xsd:string +` in ShExC?
 
 </details>
 
-### Exercise 2: Choose Between SHACL and ShEx
+### Exercise 2 (Medium): Choose Between SHACL and ShEx
 You are building a new OpenAlex + internal enterprise Knowledge Graph in Python (`rdflib`) and Apache Jena Fuseki. Should you write your validation contracts in SHACL or ShEx?
 
 <details>
@@ -97,13 +203,33 @@ You are building a new OpenAlex + internal enterprise Knowledge Graph in Python 
 
 </details>
 
-### Exercise 3: Where Does ShEx Shine?
-Name two major real-world ecosystems that use ShEx for RDF schema validation.
+### Exercise 3 (Hard): Convert a ShExC Shape to SHACL Turtle
+Translate `:fundedBy @:GrantShape *` and `:hasDOI /^10\.[0-9]{4,9}\// ?` into SHACL `sh:property` blocks.
 
 <details>
 <summary>Show Solution</summary>
 
-**Wikidata** (`EntitySchema`) and **HL7 FHIR** (healthcare RDF interoperability).
+```turtle
+sh:property [
+    sh:path :fundedBy ;
+    sh:node :GrantShape ;
+] ;
+sh:property [
+    sh:path :hasDOI ;
+    sh:maxCount 1 ;
+    sh:pattern "^10\\.[0-9]{4,9}/" ;
+] .
+```
+
+</details>
+
+### Exercise 4 (Architecture — 2-Minute Interview Answer): SHACL vs. ShEx in Practice
+*"When should an engineering team use SHACL vs. ShEx, and how do they coexist?"*
+
+<details>
+<summary>Show Solution</summary>
+
+**2-Minute Answer:** **SHACL** is the W3C Recommendation and our default choice for enterprise Knowledge Graphs because shapes are native RDF triples (stored and versioned right alongside the ontology), `pyshacl` / Jena / GraphDB support it out of the box, and `sh:sparql` handles cross-field rules. **ShEx** is a compact, grammar-style DSL (`+`, `?`, `*`) that excels for human readability and dominates in **Wikidata (`EntitySchema`)** and **HL7 FHIR**. In practice, we standardize internal ETL validation on **SHACL**, while keeping **ShEx** literacy to consume or map external schemas from Wikidata and healthcare standards.
 
 </details>
 
@@ -112,13 +238,20 @@ Name two major real-world ecosystems that use ShEx for RDF schema validation.
 ## Summary
 - **ShEx** is a compact, grammar-style RDF schema language popular in **Wikidata** and **FHIR**.
 - **SHACL** remains the W3C Recommendation and our course standard for enterprise Knowledge Graphs.
+- ShExC cardinality operators (`+`, `?`, `*`, `@ShapeRef`) map cleanly to SHACL (`sh:minCount`, `sh:maxCount`, `sh:node`).
+
+---
 
 ## Glossary
 - **ShEx (Shape Expressions):** A concise, grammar-oriented schema language for validating and describing RDF graphs, widely used in Wikidata and FHIR.
 - **ShExC:** Shape Expressions Compact Syntax, a human-readable DSL using `+`, `?`, and `*` cardinality operators.
 
+---
+
 ## Next Lesson
 In [Lesson 7.7: Module 7 Review & Quiz](../07-module-7-review-and-quiz/README.md), we synthesize OWA vs. CWA, HermiT reasoning, and SHACL validation, and verify your Module 7 Guided Project milestone!
+
+---
 
 ## Further Reading
 - [ShEx Specification](https://shexspec.github.io/spec/) — Shape Expressions Community Group

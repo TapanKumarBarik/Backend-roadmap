@@ -8,14 +8,41 @@ SPARQL 1.1's **`SERVICE <endpoint>`** keyword turns the public web of RDF endpoi
 
 ## Learning Objectives
 
-- Execute federated `SERVICE <https://query.wikidata.org/sparql>` queries.
-- Enrich OpenAlex institutions/authors with live Wikidata identifiers.
+- Execute direct and federated `SERVICE <https://query.wikidata.org/sparql>` queries.
+- Enrich OpenAlex institutions and authors with live Wikidata identifiers (`wdt:P17`, `wdt:P571`, `wdt:P6782`).
+- Build resilient, rate-limit-safe pipelines using `VALUES`, `SERVICE SILENT`, and local `.ttl` caching.
 
 ---
 
 ## Prerequisites
 
 - [Lesson 5.1](../01-sparql-fundamentals-select-construct-ask-describe/README.md) and [Lesson 5.2](../02-optional-filter-union-bind/README.md).
+
+---
+
+## Why the Old Way Failed vs. Why the New Way Wins
+
+### Production Failure Story: The Unbounded `SERVICE` 504 Meltdown
+
+A university research portal added a live `SERVICE <https://query.wikidata.org/sparql>` block to enrich institution pages, writing `SERVICE <...> { ?wdEntity wdt:P17 ?country }` *before* binding `?wdEntity` locally—and forgot `SILENT` and a `User-Agent` header. Within minutes, the query asked Wikidata to stream *every* entity with a country on Earth! Wikidata returned `HTTP 429 Too Many Requests` / `504 Gateway Timeout`, which crashed the entire local SPARQL query—taking down the institution page even for locally cached data. Constraining the `SERVICE` block with a small `VALUES` / local `LIMIT 20` set, switching to `SERVICE SILENT`, and caching enriched triples locally into `data/wikidata_cache.ttl` dropped failure rates to 0%.
+
+### Side-by-Side Comparison
+
+| Strategy | Network Payload | Resilience on Remote Outage | Offline Reproducibility |
+| :--- | :--- | :--- | :--- |
+| **Unconstrained `SERVICE` (no `VALUES`)** | Attempts to stream millions of remote triples (429/504) | **Entire local query crashes** | None |
+| **Bounded `SERVICE SILENT` + `VALUES`** | Sends only 10–50 bound IRIs | **Degrades gracefully** (empty bindings) | Requires network |
+| **Batch Enrich + Local `.ttl` Cache** | One-time batch fetch with `User-Agent` | **100% immune** to live outages | **Full offline reproducibility** |
+
+---
+
+## Real-World Analogy & First-Principles Mental Model
+
+Think of **`SERVICE <endpoint>`** like an **API-backed microservice join** inside a database query:
+
+- Your **local triple store** holds private or domain-specific facts (`oa:I1 owl:sameAs wd:Q49108`).
+- **Wikidata** is a **remote public reference microservice** holding global facts (`wd:Q49108 wdt:P17 wd:Q30` = MIT is in the USA).
+- Just as you would never call a remote REST API with `GET /users/*` (no filter) inside a request loop, you must **bind a small list of IRIs first** (`VALUES` or a local `LIMIT`) before calling `SERVICE`—and wrap it in `SERVICE SILENT` (a circuit breaker) so a remote hiccup never breaks your local response.
 
 ---
 
@@ -43,16 +70,18 @@ flowchart LR
 
 ---
 
-## Hands-On Walkthrough: Query Live Wikidata from Python
+## Step-by-Step Runnable Walkthrough: Query Live Wikidata & Cache Locally
 
-Create `src/m5_wikidata_enrich.py`:
+Create `src/m5_wikidata_enrich.py`. It queries Wikidata with a polite `User-Agent` using `VALUES` for MIT (`Q49108`) and Oxford (`Q34433`), then caches the enriched triples into an `rdflib.Graph` (Turtle) for fast offline reuse:
 
 ```python
 import httpx
+from rdflib import Graph, Literal, Namespace, URIRef
+from rdflib.namespace import RDFS
 
 WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
+SCHEMA = Namespace("https://schema.org/")
 
-# Look up MIT (Q49108) and Oxford (Q34433) country & ROR ID
 QUERY = """
 PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
@@ -71,6 +100,7 @@ WHERE {
 
 
 def main() -> None:
+    # Step 1: Query Wikidata with a descriptive User-Agent
     resp = httpx.get(
         WIKIDATA_SPARQL,
         params={"query": QUERY},
@@ -81,8 +111,24 @@ def main() -> None:
         timeout=20.0,
     )
     resp.raise_for_status()
+
+    # Step 2: Materialize results into a local RDF cache graph
+    cache = Graph()
+    cache.bind("schema", SCHEMA)
     for row in resp.json()["results"]["bindings"]:
-        print(row["label"]["value"], "|", row["countryLabel"]["value"], "| ROR:", row.get("ror", {}).get("value"))
+        inst_iri = URIRef(row["inst"]["value"])
+        label = row["label"]["value"]
+        country = row["countryLabel"]["value"]
+        ror = row.get("ror", {}).get("value")
+
+        cache.add((inst_iri, RDFS.label, Literal(label, lang="en")))
+        cache.add((inst_iri, SCHEMA.addressCountry, Literal(country, lang="en")))
+        if ror:
+            cache.add((inst_iri, SCHEMA.identifier, Literal(ror)))
+        print(f"{label} | {country} | ROR: {ror}")
+
+    print("\n--- Cached Turtle ---")
+    print(cache.serialize(format="turtle"))
 
 
 if __name__ == "__main__":
@@ -96,54 +142,76 @@ PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 
 SELECT ?localInst ?founded
 WHERE {
-  ?localInst owl:sameAs ?wdEntity .
+  {
+    SELECT ?localInst ?wdEntity WHERE {
+      ?localInst owl:sameAs ?wdEntity .
+    } LIMIT 10
+  }
   SERVICE SILENT <https://query.wikidata.org/sparql> {
     ?wdEntity wdt:P571 ?founded .
   }
 }
-LIMIT 10
 ```
 
 ---
 
-## Common Mistakes
+## Production Anti-Patterns
 
-1. **Mistake:** Sending an unconstrained `SERVICE` block (`?s ?p ?o` with no bound variable or `VALUES`) to Wikidata.
-   - **What you will observe:** HTTP 429 / 504 timeout because Wikidata tries to stream millions of triples!
-   - **Fix:** Always constrain the `SERVICE` pattern with `VALUES` or a small pre-filtered local set (`LIMIT 20`).
-2. **Mistake:** Omitting `User-Agent` when calling Wikidata from Python (`httpx`/`requests`)—Wikidata blocks generic botless requests.
+| Mistake | Symptom | Fix |
+| :--- | :--- | :--- |
+| **Sending an unconstrained `SERVICE` block** | HTTP 429 / 504 timeout because Wikidata tries to stream millions of triples | Bind `?wdEntity` locally first (`VALUES` or inner `SELECT ... LIMIT 20`) |
+| **Omitting `User-Agent` in Python `httpx`/`requests`** | Wikidata blocks generic botless requests with HTTP 403/429 | Always pass a descriptive `User-Agent` header |
+| **Using `SERVICE` without `SILENT` in user-facing APIs** | Remote endpoint maintenance breaks your entire local query | Use `SERVICE SILENT` so remote outages degrade gracefully |
+| **Running live `SERVICE` joins on every page load** | High tail latency (300–2000 ms) and rate-limit bans | Batch-enrich via `CONSTRUCT` / Python and cache into a local Named Graph |
 
 ---
 
-## Practice Exercises
+## Graded Practice Exercises
 
-### Easy: Query Wikidata by ROR ID
-Modify `VALUES ?inst` to look up `wd:Q21578` (University of Cambridge) or filter by `wdt:P6782`.
+### 1. Easy: Query Wikidata by Entity IRI
+Modify `VALUES ?inst` in `src/m5_wikidata_enrich.py` to also look up University of Cambridge (`wd:Q35794`).
 
 <details>
 <summary>Show Solution</summary>
 
-Add `wd:Q35794` (Cambridge) to `VALUES ?inst { wd:Q49108 wd:Q34433 wd:Q35794 }`.
+```sparql
+VALUES ?inst { wd:Q49108 wd:Q34433 wd:Q35794 }
+```
 
 </details>
 
-### Medium: `SERVICE SILENT` Resilience
+### 2. Medium: `SERVICE SILENT` Resilience
 Explain why `SERVICE SILENT` is critical in production pipelines calling external endpoints.
 
 <details>
 <summary>Show Solution</summary>
 
-If the remote endpoint is down or rate-limiting, `SERVICE SILENT` treats that sub-block as empty instead of failing the entire local query.
+If the remote endpoint is down, slow, or rate-limiting, `SERVICE SILENT` treats that sub-block as returning an empty binding instead of failing the entire local query.
 
 </details>
 
-### Challenging: Cache Enriched Triples Locally
-Extend `src/m5_wikidata_enrich.py` to write fetched `(oa:inst, owl:sameAs, wd:entity)` and `(wd:entity, schema:foundingDate, ...)` triples into `data/wikidata_cache.ttl` so future runs work offline!
+### 3. Hard: Cache Enriched Triples to Disk
+Extend `src/m5_wikidata_enrich.py` to write `cache` to `data/wikidata_cache.ttl` so future runs work offline.
 
 <details>
 <summary>Show Solution</summary>
 
-Build an `rdflib.Graph()`, add `(URIRef(row["inst"]["value"]), RDFS.label, Literal(row["label"]["value"], lang="en"))`, and call `g.serialize("data/wikidata_cache.ttl", format="turtle")`.
+```python
+from pathlib import Path
+Path("data").mkdir(exist_ok=True)
+cache.serialize(destination="data/wikidata_cache.ttl", format="turtle")
+```
+
+</details>
+
+### 4. Architecture (2-Minute Interview Answer): Live Federation vs. Materialized Caching
+*"When enriching an enterprise Knowledge Graph with external public graphs like Wikidata or DBpedia, how do you decide between live `SERVICE` federation and batch ETL caching?"*
+
+<details>
+<summary>Show Solution</summary>
+
+- **Use Batch ETL Caching (into a dedicated Named Graph like `graph/wikidata-cache`)** for **95% of production workloads**: high-traffic UIs, GraphRAG retrieval, and analytical aggregations. You get single-digit millisecond local joins, zero rate-limit risk, and deterministic offline reproducibility.
+- **Use Live `SERVICE SILENT` Federation** only for **low-volume, ad-hoc exploration** or **rapidly changing facts** (e.g., live stock/regulatory feeds) where staleness is unacceptable—and always constrain the remote sub-query with `VALUES` or a tight inner `LIMIT`.
 
 </details>
 
@@ -177,7 +245,7 @@ Build an `rdflib.Graph()`, add `(URIRef(row["inst"]["value"]), RDFS.label, Liter
 ---
 
 ## Guided Project Update
-- **Added:** `src/m5_wikidata_enrich.py` querying live Wikidata for institution country & ROR metadata.
+- **Added:** `src/m5_wikidata_enrich.py` querying live Wikidata for institution country & ROR metadata and caching results as Turtle.
 
 ---
 

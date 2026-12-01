@@ -8,8 +8,9 @@ For years, Property Graph advocates had one killer argument against RDF: *"In Ne
 
 ## Learning Objectives
 
-- Model statement-level metadata (confidence, dates) using RDF 1.2 triple terms & `rdf:reifies`.
-- Compare RDF 1.2 with Property Graph edge properties.
+- Model statement-level metadata (confidence, dates, provenance) using RDF 1.2 triple terms & `rdf:reifies`.
+- Distinguish **asserted** annotations (`{| ... |}`) from **unasserted** claims (`rdf:reifies <<( ... )>>`).
+- Compare RDF 1.2 with Property Graph edge properties and legacy RDF 1.1 reification.
 
 ---
 
@@ -19,22 +20,38 @@ For years, Property Graph advocates had one killer argument against RDF: *"In Ne
 
 ---
 
-## Core Concepts
+## Why the Old Way Failed vs. Why the New Way Wins
 
-### 1. RDF 1.2 Triple Terms & `rdf:reifies`
-- **Triple Term:** A quoted triple `<<( oa:W1 :hasTopic oa:T_KG )>>` that can sit in the Object position of another triple so you can make statements *about* a statement!
-- **Annotation Syntax in Turtle 1.2:** Allows compact inline annotations (`{| :score 0.92 |}`) right on a triple without manually writing blank-node reification boilerplate.
-- **Note:** Asserting metadata *about* a triple term via `rdf:reifies` does **not** automatically assert that the inner triple is true unless you also assert it (or use Turtle 1.2's asserted annotation syntax `{| ... |}`).
+### Production Failure Story: The Unasserted Hallucination Leak
+
+An AI-assisted clinical literature team used legacy RDF 1.1 patterns to store LLM-extracted drug-gene interactions alongside confidence scores. Because engineers didn't separate *asserting a fact* from *recording metadata about a candidate claim*, a `0.23`-confidence hallucination (`DrugX treats DiseaseY`) was written directly as an asserted triple. Downstream SPARQL queries picked it up as ground truth and surfaced it in a clinician dashboard. **RDF 1.2** solves this cleanly: a reifier pointing to a **triple term** (`_:c rdf:reifies <<( s p o )>>`) lets you store and query low-confidence or disputed claims *without* asserting `s p o` as true in the graph!
+
+### Property Graph Edge Props vs. RDF 1.1 Reification vs. RDF 1.2
+
+| Approach | Conciseness | Can Point to Another Edge / Unasserted Claim? | Standard Status |
+| :--- | :--- | :--- | :--- |
+| **Neo4j LPG Edge Props** | Very high (`[:HAS_TOPIC {score: 0.92}]`) | Only via intermediate node; edges must be asserted | Widely used |
+| **RDF 1.1 Standard Reification** | Verbose (`rdf:Statement`, 4 triples per edge) | Yes, but slow & awkward to query | Legacy W3C Rec |
+| **RDF 1.2 / RDF-star** | High (`{\| :score 0.92 \|}` & `rdf:reifies`) | **Yes** (first-class triple terms, asserted or unasserted) | W3C Candidate Recommendation (2026) |
 
 ---
 
-## Property Graph Edge Props vs. RDF 1.1 Reification vs. RDF 1.2
+## Real-World Analogy & First-Principles Mental Model
 
-| Approach | Conciseness | Can Point to Another Edge? | Standard Status |
-| :--- | :--- | :--- | :--- |
-| **Neo4j LPG Edge Props** | Very high (`[:HAS_TOPIC {score: 0.92}]`) | Only via intermediate node | Widely used |
-| **RDF 1.1 Standard Reification** | Verbose (`rdf:Statement`, 4 triples) | Yes | Legacy W3C Rec |
-| **RDF 1.2 / RDF-star** | High (`{\| :score 0.92 \|}` & `rdf:reifies`) | Yes (first-class triple terms) | W3C Candidate Recommendation (2026) |
+Think of an **RDF 1.2 Triple Term** `<<( oa:W1 onto:hasTopic oa:T_KG )>>` as a **quoted sentence inside quotation marks**:
+
+- Writing `oa:W1 onto:hasTopic oa:T_KG .` is like **signing a sworn affidavit**: you assert the fact is true.
+- Writing `_:claim1 rdf:reifies <<( oa:W1 onto:hasTopic oa:T_KG )>> ; onto:confidence 0.41 .` is like **a journalist quoting a rumor**: *"Extractor v1 claims 'W1 hasTopic T_KG' with 0.41 confidence."* You can query, filter, and audit the claim without polluting ground-truth queries!
+- Writing `oa:W1 onto:hasTopic oa:T_KG {| onto:score 0.92 |} .` in Turtle 1.2 is syntactic sugar that **both** asserts the triple *and* attaches the annotation to an implicit reifier.
+
+---
+
+## Core Concepts
+
+### 1. RDF 1.2 Triple Terms & `rdf:reifies`
+- **Triple Term:** A quoted triple `<<( oa:W1 :hasTopic oa:T_KG )>>` that can sit in the Object position of `rdf:reifies` so you can make statements *about* a statement.
+- **Annotation Syntax in Turtle 1.2:** Allows compact inline annotations (`{| :score 0.92 |}`) right on an asserted triple without manually writing blank-node reification boilerplate.
+- **Asserted vs. Unasserted Semantics:** Using `rdf:reifies` alone does **not** assert the inner triple; only explicit assertion (or `{| ... |}`) puts `(S, P, O)` into the active graph.
 
 ---
 
@@ -51,18 +68,27 @@ flowchart LR
 
 ---
 
-## Hands-On Walkthrough: Authoring RDF 1.2 Annotations
+## Step-by-Step Runnable Walkthrough: Authoring Statement Metadata
+
+### 1. Turtle 1.2 Inline Annotation & Unasserted Claim (For Jena/Fuseki, Oxigraph, GraphDB)
 
 ```turtle
 @prefix oa:   <https://kg.example.org/openalex/> .
 @prefix onto: <https://kg.example.org/openalex/ontology#> .
 @prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 
-# Asserted triple + inline RDF 1.2 annotation block:
+# 1. Asserted triple + inline RDF 1.2 annotation block:
 oa:W1 onto:hasTopic oa:T_KG {| onto:score 0.92 ; onto:method "OpenAlex" |} .
+
+# 2. Unasserted low-confidence claim (NOT in ground truth):
+oa:claim_42 rdf:reifies <<( oa:W1 onto:cites oa:W99 )>> ;
+            onto:score 0.38 ;
+            onto:method "LLM-v1" .
 ```
 
-*(Note: Support in Python `rdflib 7.6.0` for full RDF 1.2 CR syntax is evolving—for maximum compatibility across all tools today, you can model statement metadata in Python using an explicit reifier IRI or Named Graph as shown below, and `PROV-O` in Module 8.)*
+### 2. Cross-Tool Compatible Python Pattern (`rdflib 7.6.0`)
+
+*(Note: Support in Python `rdflib 7.6.0` for full RDF 1.2 CR syntax is evolving—for maximum compatibility across all Python tools today, model statement metadata using an explicit reifier IRI as shown below, and `PROV-O` in Module 8.)*
 
 ```python
 from rdflib import Graph, Literal, Namespace, RDF, XSD
@@ -70,30 +96,56 @@ from rdflib import Graph, Literal, Namespace, RDF, XSD
 OA = Namespace("https://kg.example.org/openalex/")
 ONTO = Namespace("https://kg.example.org/openalex/ontology#")
 
-g = Graph()
-g.add((OA["W1"], ONTO.hasTopic, OA["T_KG"]))
-# Compatible statement-metadata pattern in rdflib 7.6.0:
-reifier = OA["claim/W1_hasTopic_T_KG"]
-g.add((reifier, RDF.type, ONTO.StatementMetadata))
-g.add((reifier, ONTO.subject, OA["W1"]))
-g.add((reifier, ONTO.predicate, ONTO.hasTopic))
-g.add((reifier, ONTO.object, OA["T_KG"]))
-g.add((reifier, ONTO.score, Literal(0.92, datatype=XSD.decimal)))
-print(g.serialize(format="turtle"))
+
+def main() -> None:
+    g = Graph()
+    g.bind("oa", OA)
+    g.bind("onto", ONTO)
+
+    # Step 1: Assert the high-confidence ground-truth edge
+    g.add((OA["W1"], ONTO.hasTopic, OA["T_KG"]))
+
+    # Step 2: Attach statement metadata via an explicit reifier IRI
+    reifier = OA["claim/W1_hasTopic_T_KG"]
+    g.add((reifier, RDF.type, ONTO.StatementMetadata))
+    g.add((reifier, ONTO.subject, OA["W1"]))
+    g.add((reifier, ONTO.predicate, ONTO.hasTopic))
+    g.add((reifier, ONTO.object, OA["T_KG"]))
+    g.add((reifier, ONTO.score, Literal(0.92, datatype=XSD.decimal)))
+
+    # Step 3: Query only ground-truth topics with score >= 0.80
+    q = """
+    PREFIX onto: <https://kg.example.org/openalex/ontology#>
+    SELECT ?w ?topic ?score WHERE {
+      ?w onto:hasTopic ?topic .
+      ?c onto:subject ?w ; onto:predicate onto:hasTopic ; onto:object ?topic ; onto:score ?score .
+      FILTER(?score >= 0.80)
+    }
+    """
+    for row in g.query(q):
+        print(f"Verified: {row.w} -> {row.topic} (score={row.score})")
+
+
+if __name__ == "__main__":
+    main()
 ```
 
 ---
 
-## Common Mistakes
+## Production Anti-Patterns
 
-1. **Mistake:** Assuming a quoted triple term (`<<( s p o )>>`) automatically asserts `s p o` as a fact in the graph.
-   - **Fix:** Triple terms let you talk *about* unverified/hypothetical claims; assert `s p o` explicitly (or use `{| ... |}`) when the fact itself is true!
+| Mistake | Symptom | Fix |
+| :--- | :--- | :--- |
+| **Assuming `rdf:reifies <<( s p o )>>` asserts `s p o`** | Queries for `?w onto:hasTopic ?t` return 0 rows | Assert `s p o` explicitly or use Turtle 1.2 `{| ... |}` syntax for ground truth |
+| **Using RDF 1.2 syntax on an RDF 1.1-only parser** | Parser throws syntax error on `<<(` or `{| ... |}` | Check store version (Jena 5+, Oxigraph, GraphDB) or use explicit reifier IRIs |
+| **Overusing reification for batch-level provenance** | Graph size quadruples unnecessarily | Use **Named Graphs** (Lesson 4.2) for batch/source metadata; reserve RDF 1.2 for per-edge metadata |
+| **Attaching mutable properties directly to entities** | Can't tell which edge a confidence score belongs to | Always bind `confidence`, `validFrom`, `validTo` to the **statement** (reifier), not the node |
 
 ---
 
-## Practice Exercises
+## Graded Practice Exercises
 
-### Easy: Spot the Use Case
+### 1. Easy: Spot the Use Case
 Give two examples of metadata better suited to RDF 1.2 annotations than plain triples.
 
 <details>
@@ -104,7 +156,7 @@ Give two examples of metadata better suited to RDF 1.2 annotations than plain tr
 
 </details>
 
-### Medium: Compare with Neo4j Reification
+### 2. Medium: Compare with Neo4j Reification
 How does RDF 1.2 compare to Lesson 2.4's `:Authorship` intermediate node?
 
 <details>
@@ -114,8 +166,8 @@ Neo4j uses edge properties for simple key-values and intermediate nodes for 3+ e
 
 </details>
 
-### Challenging: Unverified Claim Modeling
-Model *"Extractor v1 claims Paper W1 cites Paper W2 with confidence 0.41"* **without** asserting `W1 cites W2` as ground truth.
+### 3. Hard: Unverified Claim Modeling
+Model *"Extractor v1 claims Paper W1 cites Paper W2 with confidence 0.41"* **without** asserting `W1 cites W2` as ground truth in Turtle 1.2.
 
 <details>
 <summary>Show Solution</summary>
@@ -125,6 +177,18 @@ _:claim1 rdf:reifies <<( oa:W1 onto:cites oa:W2 )>> ;
          onto:confidence 0.41 ;
          onto:claimedBy oa:Extractor_v1 .
 ```
+
+</details>
+
+### 4. Architecture (2-Minute Interview Answer): Handling Conflicting LLM Extractions in a KG
+*"Your Knowledge Graph receives conflicting facts from two LLM extractors (e.g., Extractor A says Author X is at MIT with 0.91 confidence; Extractor B says Stanford with 0.45 confidence). How do you model this cleanly in RDF?"*
+
+<details>
+<summary>Show Solution</summary>
+
+1. **Never overwrite or assert unverified claims directly** into the ground-truth graph.
+2. **Store candidate claims as unasserted RDF 1.2 triple terms** (`_:c1 rdf:reifies <<( oa:AuthorX onto:affiliatedWith oa:MIT )>> ; onto:confidence 0.91`) alongside each extractor's **Named Graph** for batch rollback.
+3. **Promote only validated claims** (e.g., `confidence >= 0.85` or human-approved) as asserted triples (`oa:AuthorX onto:affiliatedWith oa:MIT {| onto:confidence 0.91 |}`), keeping downstream RAG and SPARQL queries 100% clean while preserving full auditability of rejected claims.
 
 </details>
 

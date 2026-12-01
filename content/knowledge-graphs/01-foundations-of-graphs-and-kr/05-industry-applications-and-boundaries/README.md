@@ -8,8 +8,9 @@ Knowing **where Knowledge Graphs genuinely shine** in production—and **where t
 
 ## Learning Objectives
 
-- Identify documented industry KG use cases (search, fraud, life sciences, enterprise metadata).
-- Recognize when KGs add unnecessary complexity.
+- Identify documented industry KG use cases (search, fraud, life sciences, enterprise metadata, GraphRAG).
+- Recognize when KGs add unnecessary complexity and should be replaced by SQL, time-series, or vector stores.
+- Apply a quantitative fit-scoring framework to justify KG vs. non-KG architectures.
 
 ---
 
@@ -19,13 +20,40 @@ Knowing **where Knowledge Graphs genuinely shine** in production—and **where t
 
 ---
 
+## Why the Old Way Failed vs. Why the New Way Wins
+
+### Production Failure Story: The 14-Month Ontology for IoT Telemetry
+A European logistics company decided to modernize its cold-chain monitoring platform by modeling every truck's 1-second temperature, humidity, and GPS ping as RDF triples in a triple store. Within 90 days, the cluster ingested 4.2 billion triples—mostly `(:SensorReading)-[:HAS_TIMESTAMP]->(...)` and `(:SensorReading)-[:HAS_VALUE]->(...)`. Simple dashboard queries (`"Show average temperature for Truck 42 over the last 6 hours"`) took **18 seconds** instead of 40 milliseconds, and storage costs ballooned 12x compared to TimescaleDB. The team had forced a flat, append-only time-series workload into a semantic graph engine.
+
+Conversely, when a global fintech tried to detect **synthetic identity fraud rings** using PostgreSQL, its 6-hop self-joins (`accounts -> devices -> cards -> addresses -> merchants -> accounts`) timed out at 30+ seconds under peak checkout load. Moving the entity-relationship subgraph to a Property Graph cut multi-hop ring detection to **14 milliseconds**.
+
+| Dimension | Old Way (Hype-Driven / Wrong Tool) | New Way (Problem-Shaped Architecture) |
+| :--- | :--- | :--- |
+| **Time-Series / Logs** | Storing every sensor tick as RDF triples or Neo4j nodes | Store ticks in TimescaleDB/ClickHouse; keep only `Truck`, `Route`, `Warehouse` in the KG |
+| **Cross-Silo Entity Links** | Fragile 8-table SQL `JOIN`s with hardcoded foreign keys | First-class graph edges + explicit entity resolution (`owl:sameAs` / canonical IDs) |
+| **LLM Context Retrieval** | Pure vector chunking that misses multi-hop citations & provenance | **GraphRAG**: vector entry point + 2-hop KG traversal for grounded, explainable answers |
+| **Schema Governance** | Building a 500-class speculative ontology before loading data | Competency-Question-driven thin vertical slices validated with SHACL / constraints |
+
+---
+
+## Real-World Analogy & First-Principles Mental Model
+
+Think of databases like **vehicles for cargo**:
+- **SQL / Columnar / Time-Series DB** is a **freight train on fixed tracks**: unmatched speed and throughput when every record has the same shape and travels a predictable route (invoices, CPU metrics, clickstreams).
+- **Vector Search** is a **metal detector**: great at finding semantically similar text chunks, blind to explicit structural rules or multi-hop dependencies.
+- **Knowledge Graph** is a **city metro map with transfer stations**: its superpower is **traversal across heterogeneous connections** (`Author -> Work -> Topic -> Funder -> Institution`) where the *relationships* carry just as much meaning as the entities themselves.
+
+From first principles, a Knowledge Graph pays off when **join depth $\ge 2$**, **schema semantics evolve across silos**, or **explainable provenance** is a hard requirement.
+
+---
+
 ## Core Concepts
 
 ### 1. Documented Industry & Open-Web Applications
 - **Web Search & Entity Disambiguation:** **Google Knowledge Graph** and **Wikidata** connect billions of entities so search engines understand that *"Apple"* (fruit) vs. *"Apple Inc."* (company) are distinct things.
 - **Structured Web Metadata (`schema.org`):** Millions of websites embed **JSON-LD** using `schema.org` so search engines extract recipes, job postings, products, and scholarly articles.
 - **Life Sciences & Healthcare:** Ontologies like **SNOMED CT** and the **Gene Ontology (GO)** standardize clinical diagnoses, genes, and drug interactions across hospitals and research labs worldwide.
-- **Financial Fraud & Risk (Hypothetical & Industry Pattern):** Payment networks model shared devices, cards, addresses, and shell companies as graphs to spot multi-hop fraud rings in milliseconds.
+- **Financial Fraud & Risk:** Payment networks model shared devices, cards, addresses, and shell companies as graphs to spot multi-hop fraud rings in milliseconds.
 - **Enterprise Data Catalogs & GraphRAG:** Connecting tables, dashboards, owners, and documentation—and grounding LLM assistants over complex multi-hop enterprise context.
 
 ### 2. When NOT to Build a Knowledge Graph
@@ -62,38 +90,78 @@ flowchart TD
 
 ---
 
-## Hands-On Walkthrough: Score a Use Case in Python
+## Step-by-Step Walkthrough: Score & Route Workloads in Python
 
-Create `src/m1_kg_fit_check.py`:
+**Pinned Versions:** `Python 3.12+`
+
+Let's build `src/m1_kg_fit_check.py` to evaluate real-world workloads—including our **OpenAlex** research graph, an enterprise **GraphRAG** catalog, and **IoT telemetry**—and output an architectural recommendation.
 
 ```python
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class WorkloadProfile:
+    name: str
+    multi_hop: bool
+    multiple_silos: bool
+    needs_taxonomy_or_rules: bool
+    purely_timeseries: bool
+    needs_formal_owl_interop: bool = False
+
+
 def evaluate_kg_fit(
     multi_hop: bool,
     multiple_silos: bool,
     needs_taxonomy_or_rules: bool,
     purely_timeseries: bool,
+    needs_formal_owl_interop: bool = False,
 ) -> str:
     if purely_timeseries and not multi_hop:
-        return "Skip KG: use a time-series or columnar SQL database."
+        return "Skip KG: use a time-series or columnar SQL database (e.g., TimescaleDB)."
     score = int(multi_hop) + int(multiple_silos) + int(needs_taxonomy_or_rules)
     if score >= 2:
-        return "Strong KG fit: proceed with graph schema & ontology design."
-    return "Borderline: prototype in SQL first before introducing a graph engine."
+        engine = "RDF / OWL / SHACL" if needs_formal_owl_interop else "Property Graph (Neo4j)"
+        return f"Strong KG fit (score={score}/3): proceed with {engine}."
+    return f"Borderline (score={score}/3): prototype in PostgreSQL before introducing a graph engine."
 
 
 if __name__ == "__main__":
-    print("OpenAlex Research:", evaluate_kg_fit(True, True, True, False))
-    print("IoT CPU Metrics:  ", evaluate_kg_fit(False, False, False, True))
+    workloads = [
+        WorkloadProfile("OpenAlex Research Graph", True, True, True, False, False),
+        WorkloadProfile("Clinical Drug-Allergy CDS", True, True, True, False, True),
+        WorkloadProfile("IoT Cold-Chain CPU/Temp", False, False, False, True, False),
+        WorkloadProfile("SaaS Billing Invoices", False, False, False, False, False),
+    ]
+    for w in workloads:
+        verdict = evaluate_kg_fit(
+            w.multi_hop,
+            w.multiple_silos,
+            w.needs_taxonomy_or_rules,
+            w.purely_timeseries,
+            w.needs_formal_owl_interop,
+        )
+        print(f"{w.name:28} -> {verdict}")
+```
+
+**Expected Output:**
+```text
+OpenAlex Research Graph      -> Strong KG fit (score=3/3): proceed with Property Graph (Neo4j).
+Clinical Drug-Allergy CDS    -> Strong KG fit (score=3/3): proceed with RDF / OWL / SHACL.
+IoT Cold-Chain CPU/Temp      -> Skip KG: use a time-series or columnar SQL database (e.g., TimescaleDB).
+SaaS Billing Invoices        -> Borderline (score=0/3): prototype in PostgreSQL before introducing a graph engine.
 ```
 
 ---
 
-## Common Mistakes
+## Production Anti-Patterns
 
-1. **Mistake:** Building an exhaustive 500-class ontology before loading any real data.
-   - **Fix:** Drive schema design from concrete **Competency Questions** and iterate in thin vertical slices.
-2. **Mistake:** Assuming a KG automatically cleans dirty data.
-   - **Fix:** Entity resolution and validation (Modules 7–8) are explicit engineering steps.
+| Mistake | Symptom | Fix |
+| :--- | :--- | :--- |
+| **Speculative 500-class ontology** | 6 months spent in Protégé with zero production queries running | Drive schema strictly from 5–10 prioritized **Competency Questions** |
+| **Time-series as graph nodes** | Billion-node bloat, OOMs, and 20-second dashboard aggregations | Keep raw metrics in TimescaleDB/ClickHouse; store only entity summaries in the KG |
+| **Assuming KG auto-cleans data** | Duplicate `"MIT"` / `"Mass. Inst. of Tech."` nodes split traversal results | Implement explicit entity resolution & SHACL/constraint validation gates |
+| **Replacing SQL CRUD with Cypher** | Higher operational overhead for simple 1-row `SELECT * BY id` lookups | Use a **polyglot architecture**: PostgreSQL for transactions, KG for multi-hop reasoning |
 
 ---
 
@@ -119,7 +187,7 @@ OpenAlex passes because it requires multi-hop citation/co-author traversals (`mu
 
 </details>
 
-### Challenging: Polyglot Design Note
+### Hard: Polyglot Design Note
 Design a 2-tier architecture for a hospital app that stores patient vitals in PostgreSQL/Timescale and drug-allergy rules in an OWL/RDF Knowledge Graph.
 
 <details>
@@ -127,6 +195,17 @@ Design a 2-tier architecture for a hospital app that stores patient vitals in Po
 
 - **Vitals & Billing:** PostgreSQL / TimescaleDB (high-write append-only time-series + ACID).
 - **Clinical Decision Support:** RDF/OWL KG modeling drugs, active ingredients, and contraindications (`Allergy ⊓ DrugClass`) queried before prescribing.
+- **Integration Key:** Shared canonical `patient_id` and `rxnorm_drug_uri` linking transactional prescriptions to semantic safety checks.
+
+</details>
+
+### Architecture: 2-Minute Interview Answer
+*Prompt:* "Our VP of Engineering wants to migrate our entire e-commerce PostgreSQL database—orders, line items, and clickstream logs—into Neo4j so we can 'do AI.' How do you respond?"
+
+<details>
+<summary>Show Solution</summary>
+
+"I'd recommend a **polyglot split** rather than a full migration. Orders, line items, and payment ledgers are flat, ACID-transactional 0–1 hop workloads where PostgreSQL excels, and clickstream logs belong in a columnar or time-series store. Where a Knowledge Graph genuinely wins is in a **targeted subgraph**: connecting `Customer`, `Product`, `Category` taxonomy, `Brand`, and `Session` co-views to power explainable recommendations, fraud-ring detection, and GraphRAG customer support. We keep Postgres as the system of record for transactions and sync only the entity-relationship subgraph into Neo4j or RDF."
 
 </details>
 
@@ -135,7 +214,7 @@ Design a 2-tier architecture for a hospital app that stores patient vitals in Po
 ## Quiz
 
 1. Which publicly documented knowledge graph powers structured entity cards on the open web?
-   - A) Wikidata & schema.org
+   - A) Wikidata & `schema.org`
    - B) SQLite WAL
    - C) Redis Streams
    - D) HTTP/1.1
@@ -189,6 +268,7 @@ Design a 2-tier architecture for a hospital app that stores patient vitals in Po
 
 ## Glossary
 - **Entity Disambiguation:** Resolving an ambiguous surface string (e.g., `"Apple"`) to the exact canonical entity (`Apple Inc.` vs. `Apple (fruit)`).
+- **Polyglot Persistence:** Using different data stores (e.g., PostgreSQL + Neo4j + TimescaleDB) for different workload shapes within one system.
 
 ---
 

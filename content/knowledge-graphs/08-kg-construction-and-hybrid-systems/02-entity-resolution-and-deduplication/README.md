@@ -10,7 +10,44 @@ If you mint three separate nodes, your graph fragments: citation counts split in
 
 ---
 
-## 1. The Three-Stage Entity Resolution Pipeline
+## Learning Objectives
+
+- Design a scalable **Blocking $\to$ Similarity Scoring $\to$ Canonicalization** ER pipeline that avoids $O(N^2)$ comparisons.
+- Choose correctly between **Canonical IRI Merging**, **`owl:sameAs`**, and **`skos:exactMatch`**.
+- Implement deterministic blocking, fuzzy scoring, and canonical RDF graph rewriting in Python (`rdflib 7.6.0`).
+- Prevent `owl:sameAs` transitive explosion and false-positive entity merges in production.
+
+---
+
+## 1. Why the Old Way Failed vs. Why the New Way Wins
+
+### The Production Failure Story: The `owl:sameAs` Explosion & $O(N^2)$ Hang
+A research-analytics team ingested 2 million author records from OpenAlex, Crossref, and internal grant systems. They made two classic mistakes:
+1. They ran all-pairs string matching in Python—$2\times 10^{12}$ comparisons—which hung their ETL worker for 36 hours.
+2. When they finally matched `"J. Smith"` records with fuzzy similarity `>= 0.70`, they connected them with **`owl:sameAs`**. Because `owl:sameAs` is transitive and symmetric in OWL, 400 different `"J. Smith"` researchers chained together into **one mega-node** with 18,000 papers, 95 institutions, and conflicting `owl:FunctionalProperty` values—crashing their reasoner!
+
+### Old Way (Naive All-Pairs + `owl:sameAs`) vs. New Way (Blocking + Canonical IRI Merge)
+
+| Dimension | **Old Way (Naive Pairwise + `owl:sameAs`)** | **New Way (Blocking + Deterministic Canonicalization)** |
+| :--- | :--- | :--- |
+| **Candidate Generation** | $O(N^2)$ all-pairs comparison (hangs at >50k nodes) | **Blocking** (`last_name + first_initial` or ORCID) $\to$ near-$O(N)$ |
+| **Identity Representation** | `owl:sameAs` chains causing transitive mega-clusters | **Canonical IRI Merge** internally; **`skos:exactMatch`** externally |
+| **Query Performance** | Queries must traverse `owl:sameAs*` paths | Single clean IRI (`oa:A1`)—zero join overhead |
+| **Auditability** | Lost provenance after blind merge | Provenance alias (`owl:sameAs` / `skos:altLabel` / `prov:wasDerivedFrom`) |
+
+---
+
+## 2. Real-World Analogy & First-Principles Mental Model
+
+### The Library Catalog Card Merger
+Imagine merging three regional library card catalogs into one national archive:
+- **Blocking:** You don't compare *every* card in Boston against *every* card in Chicago. You sort both stacks by **Surname + First Initial** (or ISBN/ORCID) and only compare cards inside the same drawer.
+- **Scoring:** Inside the `"Lovelace, A"` drawer, you check strong identifiers (ORCID = instant 1.0 match) and weak signals (fuzzy name + shared institution).
+- **Canonicalization:** You pick **one master card** (the one with a persistent ORCID/OpenAlex ID), copy all unique book references onto it, and stamp `"Also known as: cr:A9"` in the provenance notes rather than stapling two conflicting cards together.
+
+---
+
+## 3. The Three-Stage Entity Resolution Pipeline
 
 Comparing every pair of $N$ researchers ($O(N^2)$) is impossible at scale (10 million authors = $10^{14}$ comparisons!). Production ER uses **Blocking -> Scoring -> Linking**:
 
@@ -35,18 +72,22 @@ flowchart LR
 
 ---
 
-## 2. Python Entity Resolution Demo (Blocking + Fuzzy Scoring)
+## 4. Step-by-Step Runnable Walkthrough: Blocking + Canonical RDF Rewrite (`rdflib 7.6.0`)
+
+Let's run a complete ER pipeline that blocks records, scores pairs **only inside each block**, picks a deterministic canonical winner (preferring ORCID), and rewrites an `rdflib` graph cleanly:
 
 ```python
 from difflib import SequenceMatcher
+from rdflib import Graph, Literal, Namespace, RDF
+
+ONTO = Namespace("https://kg.example.org/openalex/ontology#")
+OA = Namespace("https://kg.example.org/openalex/")
 
 def normalize_name(name: str) -> str:
     return " ".join(name.lower().replace(".", " ").split())
 
 def blocking_key(record: dict) -> str:
-    # Block by ORCID if available, otherwise last-name + first-initial
-    if orcid := record.get("orcid"):
-        return f"ORCID:{orcid}"
+    # Block by last-name + first-initial so ORCID and non-ORCID records meet!
     parts = normalize_name(record["name"]).split()
     return f"NAME:{parts[-1]}_{parts[0][0]}" if parts else "UNK"
 
@@ -58,36 +99,91 @@ def similarity_score(a: dict, b: dict) -> float:
     return min(1.0, name_sim + inst_bonus)
 
 records = [
-    {"id": "oa:A1", "name": "Ada Lovelace", "institution": "MIT", "orcid": "0000-0002-1825-0097"},
-    {"id": "cr:A9", "name": "A. Lovelace", "institution": "MIT", "orcid": None},
-    {"id": "oa:A2", "name": "Alan Turing", "institution": "Cambridge", "orcid": None},
+    {"uri": OA.A1, "name": "Ada Lovelace", "institution": "MIT", "orcid": "0000-0002-1825-0097"},
+    {"uri": OA.cr_A9, "name": "A. Lovelace", "institution": "MIT", "orcid": None},
+    {"uri": OA.A2, "name": "Alan Turing", "institution": "Cambridge", "orcid": None},
 ]
 
-# Group into blocks
+# Step 1: Group into blocks (avoids O(N^2) across unrelated names)
 blocks: dict[str, list[dict]] = {}
 for r in records:
     blocks.setdefault(blocking_key(r), []).append(r)
 
-# Compare pairs sharing last-name/initial block
-for i in range(len(records)):
-    for j in range(i + 1, len(records)):
-        score = similarity_score(records[i], records[j])
-        if score >= 0.75:
-            print(f"MATCH ({score:.2f}): {records[i]['id']} <-> {records[j]['id']}")
+# Step 2: Compare pairs ONLY within each block & build alias -> canonical map
+canonical_map: dict = {}
+for bkey, group in blocks.items():
+    for i in range(len(group)):
+        for j in range(i + 1, len(group)):
+            r1, r2 = group[i], group[j]
+            score = similarity_score(r1, r2)
+            if score >= 0.75:
+                winner, loser = (r1, r2) if r1["orcid"] else (r2, r1)
+                canonical_map[loser["uri"]] = winner["uri"]
+                print(f"[{bkey}] MATCH ({score:.2f}): {loser['uri']} -> {winner['uri']}")
+
+# Step 3: Rewrite RDF graph to canonical IRIs
+g = Graph()
+g.add((OA.A1, RDF.type, ONTO.Author))
+g.add((OA.cr_A9, ONTO.authored, OA.paper_42))
+
+rewritten = Graph()
+for s, p, o in g:
+    rewritten.add((canonical_map.get(s, s), p, canonical_map.get(o, o)))
+
+print("\nCanonicalized triples:")
+print(rewritten.serialize(format="turtle"))
 ```
 
+**Expected Output:**
+```text
+[NAME:lovelace_a] MATCH (0.93): https://kg.example.org/openalex/cr_A9 -> https://kg.example.org/openalex/A1
+
+Canonicalized triples:
+@prefix ns1: <https://kg.example.org/openalex/ontology#> .
+
+<https://kg.example.org/openalex/A1> a ns1:Author ;
+    ns1:authored <https://kg.example.org/openalex/paper_42> .
+```
+
+### Preserving Provenance After Canonicalization
+Instead of losing the source ID `oa:cr_A9`, record it in a provenance graph or `skos:exactMatch` / `dcterms:source` link so downstream audits can trace *why* `oa:cr_A9` merged into `oa:A1`.
+
 ---
 
-## 3. Common Mistakes & How to Avoid Them
+## 5. Quick Self-Check Quiz
 
-1. **Running $O(N^2)$ pairwise comparisons without Blocking:** Always group by a cheap blocking key (ORCID, normalized surname + country, DOI prefix) first.
-2. **Overusing `owl:sameAs` for approximate matches:** Use `skos:closeMatch` or a custom `:possibleSameAs` review edge with a confidence score until verified.
+1. Why do production ER pipelines use **Blocking** before similarity scoring?
+   - A) To avoid $O(N^2)$ all-pairs comparisons across millions of entities
+   - B) To delete records without ORCIDs
+   - C) To disable Turtle serialization
+2. Why is **Canonical IRI Merging** usually safer than `owl:sameAs` for fuzzy matches?
+   - A) `owl:sameAs` is transitive and symmetric, so one false positive can merge hundreds of entities and break functional properties
+   - B) `owl:sameAs` is not valid in RDF
+   - C) Canonical merging disables SPARQL
+
+<details>
+<summary>Show Answer Key</summary>
+
+1. **A** · 2. **A**
+
+</details>
 
 ---
 
-## 4. Exercises
+## 6. Production Anti-Patterns
 
-### Exercise 1: Pick the Best Blocking Key
+| Mistake | Symptom in Production | Fix |
+| :--- | :--- | :--- |
+| **Running $O(N^2)$ pairwise comparisons without blocking** | ETL job hangs or OOMs once entities exceed ~50,000 | Block by normalized surname + initial, ORCID, or phonetic key (Soundex/Metaphone) |
+| **Overusing `owl:sameAs` for fuzzy matches** | Transitive chains merge hundreds of distinct people into one node | Merge to a **Canonical IRI** in ETL or use `skos:closeMatch` with confidence |
+| **Blocking *only* by ORCID** | Records missing an ORCID never land in the same block as ORCID records | Use multi-pass blocking (Pass 1: ORCID; Pass 2: `surname + first_initial`) |
+| **Non-deterministic canonical winner** | Re-running ETL flips canonical IRIs (`oa:A1` vs `cr:A9`), breaking links | Pick winner deterministically: `ORCID present > OpenAlex ID > lexicographical min` |
+
+---
+
+## 6. Practice Exercises
+
+### Exercise 1 (Easy): Pick the Best Blocking Key
 Which blocking key catches `"Ada Lovelace"` and `"A. Lovelace"` in the same bucket while keeping `"Alan Turing"` separate?
 
 <details>
@@ -97,7 +193,7 @@ Which blocking key catches `"Ada Lovelace"` and `"A. Lovelace"` in the same buck
 
 </details>
 
-### Exercise 2: `owl:sameAs` vs. `skos:exactMatch`
+### Exercise 2 (Medium): `owl:sameAs` vs. `skos:exactMatch`
 You link an OpenAlex topic `"Machine Learning"` to a Wikidata item `wd:Q2539`. Should you use `owl:sameAs` or `skos:exactMatch`?
 
 <details>
@@ -107,13 +203,25 @@ You link an OpenAlex topic `"Machine Learning"` to a Wikidata item `wd:Q2539`. S
 
 </details>
 
-### Exercise 3: Deterministic Canonical Winner
-When merging two duplicate researcher records (`oa:A1` with an ORCID and `cr:A9` without an ORCID), which ID should become the canonical IRI?
+### Exercise 3 (Hard): Multi-Pass Blocking Design
+Suppose `"J. Smith"` (with ORCID `0000-0001-1111-2222` at MIT) and `"Jane Smith"` (no ORCID, at MIT) are in your dataset, plus 5,000 other `"J. Smith"`s. How do you prevent a single `"smith_j"` block from blowing up?
 
 <details>
 <summary>Show Solution</summary>
 
-`oa:A1` (prefer the record backed by a verified persistent identifier like ORCID or OpenAlex ID, and record `cr:A9` as an alias/provenance source).
+Use **compound or multi-pass blocking**:
+- Pass 1: Block on exact `ORCID` (instant 100% precision).
+- Pass 2: Block on `surname + first_initial + normalized_institution` (or `surname + first_initial + country_code`), shrinking `"smith_j"` from 5,000 candidates to ~5 candidates at MIT!
+
+</details>
+
+### Exercise 4 (Architecture — 2-Minute Interview Answer): Entity Resolution at Scale
+*"How do you design an Entity Resolution pipeline for 10 million researchers across OpenAlex, Crossref, and internal HR systems without breaking your Knowledge Graph?"*
+
+<details>
+<summary>Show Solution</summary>
+
+**2-Minute Answer:** We implement a three-stage **Blocking $\to$ Scoring $\to$ Canonicalization** pipeline. First, **multi-pass blocking** (exact persistent IDs like ORCID, then compound keys like `surname + first_initial + institution`) reduces $O(N^2)$ comparisons to near-linear candidate pairs. Second, **weighted similarity scoring** combines exact ID matches, normalized string similarity, and co-authorship/affiliation overlap, routing borderline scores (e.g., 0.70–0.85) to human/LLM review rather than auto-merging. Third, instead of asserting risky **`owl:sameAs`** chains that cause transitive mega-clusters, we **deterministically pick one Canonical IRI** (preferring persistent OpenAlex/ORCID IDs), rewrite all triples in ETL, and preserve source IDs as `prov:wasDerivedFrom` metadata.
 
 </details>
 
@@ -122,14 +230,21 @@ When merging two duplicate researcher records (`oa:A1` with an ORCID and `cr:A9`
 ## Summary
 - **Entity Resolution** scales via **Blocking -> Similarity Scoring -> Canonicalization**.
 - Prefer **canonical IRI merging** inside your ETL pipeline and **`skos:exactMatch`** for external links; reserve `owl:sameAs` for 100% verified identity.
+- Always use deterministic winner selection so incremental ETL runs remain idempotent.
+
+---
 
 ## Glossary
 - **Entity Resolution (Record Linkage):** Identifying and merging or linking records from one or more sources that refer to the same real-world entity.
 - **Blocking:** Grouping records by a fast candidate key (e.g., surname + initial) to avoid $O(N^2)$ pairwise comparisons.
 - **Canonical IRI:** The single authoritative IRI chosen to represent an entity after deduplication.
 
+---
+
 ## Next Lesson
 In [Lesson 8.3: Knowledge Graph Embeddings & Link Prediction](../03-knowledge-graph-embeddings-and-link-prediction/README.md) `[Advanced/ML]`, we explore how machine learning turns graph triples into dense vectors to predict missing citations and collaborations.
+
+---
 
 ## Further Reading
 - [W3C SKOS Primer (`exactMatch` & Mapping)](https://www.w3.org/TR/skos-primer/)

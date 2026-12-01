@@ -11,8 +11,9 @@ In Lesson 3.4, you used Cypher's `[:BROADER_THAN*0..4]` to walk up a topic hiera
 
 ## Learning Objectives
 
-- Traverse `skos:broader+` topic trees and inverse paths (`^schema:citation`).
-- Compare SPARQL property paths with Cypher variable-length paths.
+- Traverse `skos:broader+` topic trees, sequence paths (`/`), and inverse paths (`^schema:citation`).
+- Compare SPARQL 1.1 property paths with Cypher variable-length paths (reachability vs. path objects).
+- Avoid unbounded fan-out traps when using `*` and `+` on large citation or taxonomy graphs.
 
 ---
 
@@ -22,7 +23,13 @@ In Lesson 3.4, you used Cypher's `[:BROADER_THAN*0..4]` to walk up a topic hiera
 
 ---
 
-## Property Path Operators vs. Cypher
+## Why the Old Way Failed vs. Why the New Way Wins
+
+### Production Failure Story: The 5-Level `OPTIONAL` Hierarchy Hack
+
+Before using SPARQL 1.1 Property Paths, an analytics team tried to roll up OpenAlex paper counts to top-level SKOS domains (e.g., *Computer Science*) by writing 5 nested `OPTIONAL { ?t1 skos:broader ?t2 . OPTIONAL { ?t2 skos:broader ?t3 ... } }` blocks. Not only was the query 60 lines of unreadable boilerplate, it **silently missed** concepts at depth 6 and **double-counted** papers whose concepts sat at depth 2! Replacing those 60 lines with a single `dcterms:subject/skos:broader*` property path fixed both depth limits and zero-hop self-matching in one line.
+
+### Property Path Operators vs. Cypher
 
 | Operator | Meaning | SPARQL Example | Cypher Equivalent |
 | :--- | :--- | :--- | :--- |
@@ -32,6 +39,18 @@ In Lesson 3.4, you used Cypher's `[:BROADER_THAN*0..4]` to walk up a topic hiera
 | `*` | 0 or more hops | `skos:broader*` | `[:BROADER_THAN*0..]` |
 | `?` | 0 or 1 hop | `skos:broader?` | `[:BROADER_THAN*0..1]` |
 | `\|` | Alternative | `dcterms:title\|schema:name` | `[:TITLE\|NAME]` |
+
+---
+
+## Real-World Analogy & First-Principles Mental Model
+
+Think of **SPARQL Property Paths** as **regular expressions over edge labels** instead of characters:
+
+- `/` is **concatenation** (`ab`): walk edge `A`, then edge `B`, without naming the intermediate node.
+- `|` is **alternation** (`a|b`): walk edge `A` OR edge `B`.
+- `+`, `*`, `?` are **quantifiers** (`1+`, `0+`, `0..1` hops).
+- `^` is a **one-way street reversal**: if triples are stored as `(CitingWork, schema:citation, CitedWork)`, `^schema:citation` lets you start at `CitedWork` and walk *backwards* to every `CitingWork`.
+- **Crucial First-Principles Distinction:** SPARQL 1.1 property paths compute **endpoint reachability** (pairs `(start, end)`), *not* full path objects or hop counts like Cypher's `p = (a)-[*]->(b)`.
 
 ---
 
@@ -48,15 +67,37 @@ flowchart LR
 
 ---
 
-## Hands-On Walkthrough: SKOS Rollup & Inverse Citations in Python
+## Step-by-Step Runnable Walkthrough: SKOS Rollup & Inverse Citations in Python (`rdflib 7.6.0`)
 
-Create `src/m5_property_paths.py`:
+Create `src/m5_property_paths.py`. This runnable script builds a 3-level SKOS topic hierarchy (`GraphRAG` → `Knowledge Graphs` → `Computer Science`) plus incoming citations, and rolls up works to every ancestor topic:
 
 ```python
-from pathlib import Path
 from rdflib import Graph
 
-g = Graph().parse(Path("data/openalex_slice.ttl"), format="turtle")
+SAMPLE_TTL = """
+@prefix oa: <https://kg.example.org/openalex/> .
+@prefix schema: <https://schema.org/> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+oa:W1 a schema:ScholarlyArticle ;
+    dcterms:title "GraphRAG Survey"@en ;
+    dcterms:subject oa:T_GraphRAG .
+
+oa:W2 a schema:ScholarlyArticle ;
+    dcterms:title "Follow-up Paper"@en ;
+    schema:citation oa:W1 .
+
+oa:W3 a schema:ScholarlyArticle ;
+    dcterms:title "Benchmarks Paper"@en ;
+    schema:citation oa:W1 .
+
+oa:T_GraphRAG skos:prefLabel "GraphRAG"@en ;
+    skos:broader oa:T_KG .
+oa:T_KG skos:prefLabel "Knowledge Graphs"@en ;
+    skos:broader oa:T_CS .
+oa:T_CS skos:prefLabel "Computer Science"@en .
+"""
 
 QUERY = """
 PREFIX schema: <https://schema.org/>
@@ -72,26 +113,43 @@ WHERE {
   OPTIONAL { ?w ^schema:citation ?citer . }
 }
 GROUP BY ?w ?title ?ancestorLabel
-LIMIT 15
+ORDER BY ?ancestorLabel
 """
 
-if __name__ == "__main__":
+
+def main() -> None:
+    g = Graph().parse(data=SAMPLE_TTL, format="turtle")
     for row in g.query(QUERY):
-        print(row.title, "->", row.ancestorLabel, "| in-citations:", row.inCitations)
+        print(f"{row.title} -> {row.ancestorLabel} | in-citations: {row.inCitations}")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+**Expected Output:**
+```text
+GraphRAG Survey -> Computer Science | in-citations: 2
+GraphRAG Survey -> GraphRAG | in-citations: 2
+GraphRAG Survey -> Knowledge Graphs | in-citations: 2
 ```
 
 ---
 
-## Common Mistakes
+## Production Anti-Patterns
 
-1. **Mistake:** Expecting SPARQL `*` / `+` to return the full path object (node list) like Cypher `p = (a)-[*]->(b)`.
-   - **Fix:** SPARQL 1.1 property paths only match reachability (`?start` to `?end`), not path length or intermediate nodes. Use Cypher or fixed-hop patterns when you need exact hop counts.
+| Mistake | Symptom | Fix |
+| :--- | :--- | :--- |
+| **Expecting `skos:broader*` to bind a path object or hop count** | Cannot compute `length(p)` or inspect intermediate nodes in SPARQL 1.1 | Use fixed-hop patterns (`?a :p/:p ?b`) or Cypher when you need exact hop counts |
+| **Running `?x schema:citation* ?y` with both ends unbound** | Traverses the entire citation graph ($O(V \cdot E)$), causing OOM or timeout | Always **anchor** at least one side (`VALUES ?x { oa:W1 }`) before `+` or `*` |
+| **Using `skos:broader+` when you also want the direct topic** | Direct topic (`0` hops) is excluded from rollups | Use `skos:broader*` (0 or more hops) for inclusive hierarchy rollups |
+| **Forgetting parentheses around `\|` alternatives** | `a/b\|c` parses as `(a/b)\|c` instead of `a/(b\|c)` | Always group alternatives: `a/(b\|c)` |
 
 ---
 
-## Practice Exercises
+## Graded Practice Exercises
 
-### Easy: Inverse Creator Query
+### 1. Easy: Inverse Creator Query
 Find all works for an author using `^dcterms:creator` starting from `?author`.
 
 <details>
@@ -99,25 +157,28 @@ Find all works for an author using `^dcterms:creator` starting from `?author`.
 
 ```sparql
 SELECT ?authorName ?title WHERE {
-  ?a foaf:name ?authorName ; ^dcterms:creator/dcterms:title ?title .
+  ?a foaf:name ?authorName ;
+     ^dcterms:creator/dcterms:title ?title .
 } LIMIT 10
 ```
 
 </details>
 
-### Medium: Alternative Title Predicates
+### 2. Medium: Alternative Title Predicates
 Use `dcterms:title|schema:name` to fetch labels uniformly across mixed schemas.
 
 <details>
 <summary>Show Solution</summary>
 
 ```sparql
-SELECT ?title WHERE { ?w (dcterms:title|schema:name) ?title } LIMIT 10
+SELECT ?w ?title WHERE {
+  ?w (dcterms:title|schema:name) ?title .
+} LIMIT 10
 ```
 
 </details>
 
-### Challenging: 2-Hop Citation Reachability
+### 3. Hard: 2-Hop Citation Reachability
 Find works reachable in 1 or 2 `schema:citation` hops (`schema:citation/schema:citation?`) from a seed work without self-loops.
 
 <details>
@@ -125,12 +186,24 @@ Find works reachable in 1 or 2 `schema:citation` hops (`schema:citation/schema:c
 
 ```sparql
 SELECT DISTINCT ?targetTitle WHERE {
-  ?seed a schema:ScholarlyArticle ;
-        schema:citation/schema:citation? ?target .
+  VALUES ?seed { oa:W2 }
+  ?seed schema:citation/schema:citation? ?target .
   ?target dcterms:title ?targetTitle .
   FILTER(?seed != ?target)
 } LIMIT 20
 ```
+
+</details>
+
+### 4. Architecture (2-Minute Interview Answer): Property Paths in SPARQL vs. Cypher
+*"When designing a GraphRAG retrieval layer, when would you run multi-hop traversals in SPARQL Property Paths versus Neo4j Cypher?"*
+
+<details>
+<summary>Show Solution</summary>
+
+- **SPARQL Property Paths (`+`, `*`, `/`, `^`)** excel at **taxonomy/ontology reachability** (e.g., rolling up `dcterms:subject/skos:broader*` or `rdfs:subClassOf*` in a semantic layer) and **predicates with mixed schemas** (`dcterms:title|schema:name`).
+- **Neo4j Cypher** excels when you need **the path itself** (`p = shortestPath(...)`), **exact hop-bounded weights** (`*1..3`), or **edge-property filtering per hop** (e.g., `WHERE all(r IN relationships(p) WHERE r.confidence > 0.8)`), which SPARQL 1.1 property paths cannot express.
+- In a hybrid stack, use SPARQL for ontological rollups and Cypher for weighted shortest-path / neighborhood expansion.
 
 </details>
 
@@ -171,6 +244,7 @@ SELECT DISTINCT ?targetTitle WHERE {
 ## Summary
 1. `/` chains predicates; `^` reverses direction; `+`, `*`, `?` match 1+, 0+, 0–1 hops; `|` matches alternatives.
 2. SPARQL 1.1 property paths match endpoint reachability (unlike Cypher path objects).
+3. Always anchor at least one endpoint before using `*` or `+` on large graphs.
 
 ---
 

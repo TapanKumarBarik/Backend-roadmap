@@ -1,74 +1,123 @@
 # 6.2 · OWL 2 Core: Classes, Individuals, Object/Datatype Properties, and Characteristics
 
-RDFS lets you say *"A `JournalArticle` is a `Work`."* **OWL 2 (Web Ontology Language)** goes much further—it lets you teach the graph *algebraic laws* about relationships:
-- If Paper A `cites` Paper B and Paper B `cites` Paper C, is `cites` **Transitive** (`dependsOnTopic` / `broader` ancestry)?
-- If Alice `coauthoredWith` Bob, does Bob automatically `coauthoredWith` Alice (**Symmetric**)?
-- Can a `Work` have at most **one** `doi` (**Functional**)?
+> **Time:** ~45 minutes | **Level:** Intermediate | **Prerequisites:** [Lesson 6.1: RDFS Fundamentals](../01-rdfs-classes-subclasses-domain-range/README.md)
 
-### Real-World Analogy: Teaching a Database the Laws of Physics
+---
+
+## 1. Why RDFS Alone Was Not Enough (The Production Failure Story)
+
+Suppose you built a scholarly Knowledge Graph using only **RDFS** (`rdfs:subClassOf`, `rdfs:domain`, `rdfs:range`). Everything looks clean on day one. Then your product team ships three features—and your RDFS-only schema breaks down on all three:
+
+1. **Duplicate Relationship Maintenance (No `owl:inverseOf`):**
+   - Team A writes `oa:ada :authored oa:paper_1 .`
+   - Team B's UI queries `?paper :authoredBy ?person .`
+   - Without `owl:inverseOf`, Team B gets **0 results** unless every ETL script remembers to insert *both* triples (`:authored` AND `:authoredBy`). Inevitably, one script forgets, and your graph goes out of sync.
+2. **One-Way Collaborations (No `owl:SymmetricProperty`):**
+   - Your ETL records `oa:ada :coauthoredWith oa:charles .`
+   - When Charles opens his profile page, his co-author list is **empty** unless you duplicate every edge in reverse!
+3. **Silent Data Corruption Across Entity Types (No Disjointness / Functional Rules):**
+   - A buggy parser accidentally tags `oa:paper_1` as both `:Work` and `:Researcher`, AND gives `oa:paper_1` two completely different DOIs (`"10.1000/a"` and `"10.1000/b"`).
+   - RDFS says: *"Looks fine to me!"*
+
+**Why the old way failed:** RDFS can only express *subset hierarchies* (`subClassOf`, `subPropertyOf`) and *typing hints* (`domain`, `range`). It has **no vocabulary for symmetry, transitivity, inverses, uniqueness, or mutual exclusion**.
+
+**Why OWL 2 is better:** **OWL 2 (Web Ontology Language)** teaches your Knowledge Graph the *algebraic laws* of your domain so a reasoner computes inverses, symmetries, and transitive chains automatically—and catches logical contradictions before corrupt data spreads.
+
+---
+
+## 2. Real-World Analogy: Teaching a Database the Laws of Physics
+
 Think of raw RDF triples as **pieces on a chessboard**, and OWL 2 axioms as **the rules of chess**:
-- **Symmetric (`:coauthoredWith`):** Like *"married to"* or *"stood next to"*—if Alice is next to Bob, Bob is automatically next to Alice. You never have to store both directions manually!
-- **Transitive (`:locatedIn`):** Like Russian nesting dolls—if MIT is in Cambridge, and Cambridge is in Massachusetts, and Massachusetts is in the USA, MIT is automatically in the USA.
+- **Symmetric (`:coauthoredWith`):** Like *"stood next to"* or *"married to"*—if Alice is married to Bob, Bob is automatically married to Alice. Storing only one direction is enough; the rule supplies the mirror image.
+- **Transitive (`:locatedIn`):** Like Russian nesting dolls—if MIT is in Cambridge, Cambridge is in Massachusetts, and Massachusetts is in the USA, MIT is automatically in the USA.
+- **Inverse (`:authored` $\leftrightarrow$ `:authoredBy`):** Two sides of the same coin: `"Alice wrote Paper 1"` and `"Paper 1 was written by Alice"` are the exact same real-world fact viewed from opposite ends.
 - **Functional (`:hasDOI`, `:biologicalMother`):** A person has at most *one* biological mother. If two records say `"Ada's mother is Anne"` and `"Ada's mother is Lady Byron"`, OWL deduces `"Anne"` and `"Lady Byron"` must be the **same person** (`owl:sameAs`)—unless you explicitly say they are `owl:differentFrom` (triggering an inconsistency!).
-- **Inverse (`:authored` $\leftrightarrow$ `:authoredBy`):** Two sides of the same coin: `"Alice wrote Paper 1"` and `"Paper 1 was written by Alice"` mean the exact same thing.
 
 ---
 
-## Learning Objectives
+## 3. Core Building Blocks: Classes, Individuals & The Two Property Worlds
 
-- Model `owl:Class`, `owl:ObjectProperty`, `owl:DatatypeProperty`, and `owl:NamedIndividual`.
-- Apply `Symmetric`, `Transitive`, `Functional`, and `InverseOf` property axioms.
+OWL 2 cleanly splits the world into **Entities** and **Literals**, and forces you to choose which kind of property you are defining:
 
----
-
-## Prerequisites
-
-- [Lesson 6.1: RDFS Fundamentals](../01-rdfs-classes-subclasses-domain-range/README.md).
-
----
-
-## OWL 2 Property Types & Characteristics
-
-| Characteristic | Meaning | OpenAlex Example |
-| :--- | :--- | :--- |
-| **`owl:ObjectProperty`** | Links an Individual → Individual | `:authored`, `:cites`, `:affiliatedWith` |
-| **`owl:DatatypeProperty`** | Links an Individual → Literal (`xsd:integer`, `xsd:string`) | `:publicationYear`, `:citationCount` |
-| **`owl:SymmetricProperty`** | If `A p B`, then `B p A` | `:coauthoredWith` |
-| **`owl:TransitiveProperty`** | If `A p B` and `B p C`, then `A p C` | `:ancestorTopic` (on `Topic`) |
-| **`owl:FunctionalProperty`** | At most **one** target value per Subject | `:hasDOI` (each paper has $\le 1$ DOI) |
-| **`owl:inverseOf`** | Reverses direction (`A :authored W` $\iff$ `W :authoredBy A`) | `:authored` $\leftrightarrow$ `:authoredBy` |
-
----
-
-## Visual Diagram: OWL 2 Property Characteristics
+| OWL 2 Construct | Connects... | Examples in OpenAlex | Can It Be Symmetric / Transitive / Inverse? |
+| :--- | :--- | :--- | :--- |
+| **`owl:Class`** | Set of entities | `:Agent`, `:Researcher`, `:Work`, `:Grant` | N/A (Class) |
+| **`owl:NamedIndividual`** | Concrete entity instance | `oa:ada`, `oa:paper_1`, `oa:mit` | N/A (Individual) |
+| **`owl:ObjectProperty`** | **Individual $\to$ Individual** | `:authored`, `:cites`, `:affiliatedWith` | **Yes** (`Symmetric`, `Transitive`, `InverseOf`, `Functional`, `InverseFunctional`) |
+| **`owl:DatatypeProperty`** | **Individual $\to$ Literal** (`xsd:string`, `xsd:integer`) | `:hasDOI`, `:publicationYear`, `:title` | **Only `FunctionalProperty`** (Literals can *never* be RDF Subjects!) |
+| **`owl:AnnotationProperty`** | Metadata for humans/tools | `rdfs:label`, `rdfs:comment`, `owl:versionInfo` | Ignored by logical reasoners |
 
 ```mermaid
 flowchart LR
-  A["oa:ada"] -->|":coauthoredWith (Symmetric)"| B["oa:charles"]
-  B -.->|"Inferred"| A
-  W["oa:W1"] -->|":hasDOI (Functional)"| D["'10.1000/xyz'"]
+  subgraph ObjectProperties["ObjectProperty World (Entity -> Entity)"]
+    A["oa:ada (:Researcher)"] -->|":authored"| W["oa:W1 (:Work)"]
+    W -.->|":authoredBy (owl:inverseOf)"| A
+    A -->|":coauthoredWith (Symmetric)"| B["oa:charles (:Researcher)"]
+    B -.->|"Inferred"| A
+  end
+  subgraph DatatypeProperties["DatatypeProperty World (Entity -> Literal)"]
+    W -->|":hasDOI (Functional)"| D["'10.1000/xyz'^^xsd:string"]
+    W -->|":publicationYear (Functional)"| Y["2025^^xsd:integer"]
+  end
 ```
-
-*Caption: Declaring `:coauthoredWith` as `owl:SymmetricProperty` entails the reverse link automatically; `:hasDOI` as `owl:FunctionalProperty` enforces at most one DOI per work.*
 
 ---
 
-## Hands-On Walkthrough: Author Core OWL 2 Axioms in Turtle + Python
+## 4. Deep Dive: All 6 Algebraic Property Characteristics
+
+### 1. `owl:inverseOf` (Eliminating Bidirectional Maintenance)
+$$\forall x, y:\; (x, p, y) \iff (y, p^{-1}, x)$$
+- Declare `:authoredBy owl:inverseOf :authored .`
+- Your ETL only writes `oa:ada :authored oa:W1`. Any SPARQL query or UI asking for `oa:W1 :authoredBy ?who` gets `oa:ada` automatically.
+
+### 2. `owl:SymmetricProperty` (Mutual Relationships)
+$$\forall x, y:\; (x, p, y) \implies (y, p, x)$$
+- Ideal for `:coauthoredWith`, `:marriedTo`, `:adjacentTo`.
+- Note: A property can be **both** Symmetric and have an inverse (its inverse is itself!).
+
+### 3. `owl:AsymmetricProperty` & `owl:IrreflexiveProperty` (Hierarchy Guardrails)
+- **Asymmetric:** If $A$ is `:parentOf` $B$, then $B$ can *never* be `:parentOf` $A$ (also implies **Irreflexive**: $A$ cannot be `:parentOf` $A$).
+- **Why it matters:** Catches circular org charts or self-citations if you declare `:cites a owl:IrreflexiveProperty`.
+
+### 4. `owl:TransitiveProperty` (Multi-Hop Chains)
+$$\forall x, y, z:\; (x, p, y) \land (y, p, z) \implies (x, p, z)$$
+- Ideal for `:locatedIn`, `:subTopicOf`, `:dependsOn`.
+- **Important OWL 2 DL Rule:** A `TransitiveProperty` **cannot** be declared `FunctionalProperty` or used in cardinality restrictions (`maxQualifiedCardinality`)—doing so makes OWL 2 DL undecidable!
+
+### 5. `owl:FunctionalProperty` (At Most One Value)
+$$\forall x, y_1, y_2:\; (x, p, y_1) \land (x, p, y_2) \implies y_1 = y_2$$
+- **DatatypeProperty example (`:hasDOI`):** If `oa:W1` gets two *different* literal strings `"10.1/a"` and `"10.1/b"`, two distinct strings can never be equal $\implies$ **immediate logical inconsistency**.
+- **ObjectProperty example (`:primaryInstitution`):** If `oa:ada` has `:primaryInstitution oa:mit` and `:primaryInstitution oa:MIT_univ`, OWL assumes **Non-Unique Name Assumption (Non-UNA)** and merges them (`oa:mit owl:sameAs oa:MIT_univ`)—unless `owl:differentFrom` was asserted!
+
+### 6. `owl:InverseFunctionalProperty` (Global Identity Keys)
+$$\forall x_1, x_2, y:\; (x_1, p, y) \land (x_2, p, y) \implies x_1 = x_2$$
+- The inverse of Functional: at most one Subject can point to a given Object!
+- **Real-world Entity Resolution superpower:** If `:hasORCIDRecord` is an `InverseFunctionalProperty` (linking a `:Researcher` to an ORCID URI), and two separate datasets mint `oa:ada_1` and `cr:ada_2` pointing to the *same* ORCID URI, an OWL reasoner automatically infers `oa:ada_1 owl:sameAs cr:ada_2`!
+
+---
+
+## 5. Step-by-Step Python Walkthrough (`rdflib 7.6.0`)
+
+Let's build a complete OpenAlex ontology snippet in Python, run a lightweight **OWL 2 RL materializer** over it, and watch `inverseOf`, `SymmetricProperty`, `TransitiveProperty`, and `FunctionalProperty` conflict detection work live:
 
 ```python
-from rdflib import Graph, Namespace
+from rdflib import Graph, Literal, Namespace
 from rdflib.namespace import OWL, RDF, RDFS, XSD
 
 ONTO = Namespace("https://kg.example.org/openalex/ontology#")
+OA = Namespace("https://kg.example.org/openalex/")
 
 g = Graph()
 g.bind("onto", ONTO)
+g.bind("oa", OA)
 g.bind("owl", OWL)
 
-for cls in (ONTO.Agent, ONTO.Work, ONTO.Institution, ONTO.Topic):
+# 1. Declare Classes
+for cls in (ONTO.Agent, ONTO.Researcher, ONTO.Work, ONTO.Institution, ONTO.Topic):
     g.add((cls, RDF.type, OWL.Class))
+g.add((ONTO.Researcher, RDFS.subClassOf, ONTO.Agent))
 
-# ObjectProperties
+# 2. Declare ObjectProperties + Algebraic Laws
 g.add((ONTO.authored, RDF.type, OWL.ObjectProperty))
 g.add((ONTO.authoredBy, RDF.type, OWL.ObjectProperty))
 g.add((ONTO.authoredBy, OWL.inverseOf, ONTO.authored))
@@ -76,40 +125,90 @@ g.add((ONTO.authoredBy, OWL.inverseOf, ONTO.authored))
 g.add((ONTO.coauthoredWith, RDF.type, OWL.ObjectProperty))
 g.add((ONTO.coauthoredWith, RDF.type, OWL.SymmetricProperty))
 
-# DatatypeProperty (Functional)
+g.add((ONTO.subTopicOf, RDF.type, OWL.ObjectProperty))
+g.add((ONTO.subTopicOf, RDF.type, OWL.TransitiveProperty))
+
+# 3. Declare Functional DatatypeProperty
 g.add((ONTO.hasDOI, RDF.type, OWL.DatatypeProperty))
 g.add((ONTO.hasDOI, RDF.type, OWL.FunctionalProperty))
 g.add((ONTO.hasDOI, RDFS.range, XSD.string))
 
-print(g.serialize(format="turtle"))
+# 4. Assert Minimal ABox Facts (no manual inverses or transitive shortcuts!)
+g.add((OA.ada, RDF.type, ONTO.Researcher))
+g.add((OA.charles, RDF.type, ONTO.Researcher))
+g.add((OA.W1, RDF.type, ONTO.Work))
+g.add((OA.ada, ONTO.authored, OA.W1))
+g.add((OA.ada, ONTO.coauthoredWith, OA.charles))
+g.add((OA.W1, ONTO.hasDOI, Literal("10.1000/xyz", datatype=XSD.string)))
+
+g.add((OA.topic_gnn, ONTO.subTopicOf, ONTO.topic_ml))
+g.add((ONTO.topic_ml, ONTO.subTopicOf, ONTO.topic_ai))
+
+# 5. Materialize OWL 2 RL Property Axioms in Python
+changed = True
+while changed:
+    new_triples = set()
+    for inv_p, _, p in g.triples((None, OWL.inverseOf, None)):
+        for s, _, o in g.triples((None, p, None)):
+            if (o, inv_p, s) not in g:
+                new_triples.add((o, inv_p, s))
+    for sym_p in g.subjects(RDF.type, OWL.SymmetricProperty):
+        for s, _, o in g.triples((None, sym_p, None)):
+            if (o, sym_p, s) not in g:
+                new_triples.add((o, sym_p, s))
+    for tr_p in g.subjects(RDF.type, OWL.TransitiveProperty):
+        for x, _, y in g.triples((None, tr_p, None)):
+            for _, _, z in g.triples((y, tr_p, None)):
+                if (x, tr_p, z) not in g:
+                    new_triples.add((x, tr_p, z))
+    for t in new_triples:
+        g.add(t)
+    changed = bool(new_triples)
+
+# 6. Check Functional DatatypeProperty Uniqueness
+for fp in g.subjects(RDF.type, OWL.FunctionalProperty):
+    if (fp, RDF.type, OWL.DatatypeProperty) in g:
+        for s in set(g.subjects(fp, None)):
+            vals = list(g.objects(s, fp))
+            assert len(vals) <= 1, f"Functional violation on {s} {fp}: {vals}"
+
+print("Inferred authoredBy:", (OA.W1, ONTO.authoredBy, OA.ada) in g)
+print("Inferred symmetric coauthor:", (OA.charles, ONTO.coauthoredWith, OA.ada) in g)
+print("Inferred transitive topic:", (OA.topic_gnn, ONTO.subTopicOf, ONTO.topic_ai) in g)
 ```
 
 ---
 
-## Common Mistakes
+## 6. Common Mistakes & Production Anti-Patterns
 
 > [!WARNING]
 > **Datatype Properties Cannot Be Symmetric, Transitive, or Inverse:** Literals (like `"2025"` or `"MIT"`) can never be the Subject of an RDF triple. Only `owl:ObjectProperty` can be declared `Symmetric`, `Transitive`, or `InverseOf`.
 
-1. **Mistake:** Trying to declare a `DatatypeProperty` as `Symmetric` or `Transitive`.
-   - **Fix:** Only `owl:ObjectProperty` can be `Symmetric`, `Transitive`, or `InverseOf`.
-2. **Mistake:** Putting `owl:FunctionalProperty` on `:hasDOI` and then giving one paper two *different* DOI strings—under OWL's Non-Unique Name Assumption, two *individuals* on a functional ObjectProperty get merged (`owl:sameAs`), while two different *literals* cause an **inconsistency**!
+| Mistake | Symptom in Production | Fix |
+| :--- | :--- | :--- |
+| **Declaring `:hasAge` as `SymmetricProperty`** | Ontology becomes invalid OWL 2 DL | Only use algebraic axioms on `owl:ObjectProperty` |
+| **Putting `owl:FunctionalProperty` on `:authored`** | Forces every researcher to have at most 1 paper (merges all their papers into one!) | `:authored` is 1-to-Many; only use `Functional` on single-valued links like `:hasDOI` |
+| **Combining `TransitiveProperty` + `FunctionalProperty`** | Reasoner rejects ontology as undecidable OWL 2 DL | Keep transitive chains non-functional |
+| **Expecting `FunctionalProperty` on an ObjectProperty to reject bad data** | Reasoner silently merges the two objects with `owl:sameAs`! | Assert `owl:AllDifferent` or enforce `sh:maxCount 1` in SHACL (Module 7) |
 
 ---
 
-## Practice Exercises
+## 7. Practice Exercises
 
 ### Easy: Object vs. Datatype Property
-Classify `:publicationYear`, `:cites`, and `:orcidString` as `ObjectProperty` or `DatatypeProperty`.
+Classify `:publicationYear`, `:cites`, `:orcidString`, and `:affiliatedWith` as `ObjectProperty` or `DatatypeProperty`.
 
 <details>
 <summary>Show Solution</summary>
 
-`:publicationYear` (`DatatypeProperty`), `:cites` (`ObjectProperty`), `:orcidString` (`DatatypeProperty`).
+- `:publicationYear`: `owl:DatatypeProperty` (`xsd:integer`)
+- `:cites`: `owl:ObjectProperty` (`:Work -> :Work`)
+- `:orcidString`: `owl:DatatypeProperty` (`xsd:string`)
+- `:affiliatedWith`: `owl:ObjectProperty` (`:Researcher -> :Institution`)
 
 </details>
 
-### Medium: Define `:partOf` Transitivity
+### Medium: Define `:subTopicOf` Transitivity & Irreflexivity
 Write Turtle declaring `:subTopicOf` as a `TransitiveProperty` between `:Topic` instances.
 
 <details>
@@ -117,71 +216,47 @@ Write Turtle declaring `:subTopicOf` as a `TransitiveProperty` between `:Topic` 
 
 ```turtle
 :subTopicOf a owl:ObjectProperty, owl:TransitiveProperty ;
-    rdfs:domain :Topic ; rdfs:range :Topic .
+    rdfs:domain :Topic ;
+    rdfs:range :Topic .
 ```
 
 </details>
 
-### Challenging: `InverseFunctionalProperty` for Identity
-Why is `owl:InverseFunctionalProperty` on `:hasORCID` (if modeled as an ObjectProperty) useful for entity resolution?
+### Hard: `InverseFunctionalProperty` for Entity Resolution
+Why is `owl:InverseFunctionalProperty` on `:hasORCID` (modeled as an ObjectProperty pointing to an ORCID URI) useful for entity resolution, and why is it invalid in OWL 2 DL on a `DatatypeProperty`?
 
 <details>
 <summary>Show Solution</summary>
 
-If two author IRIs share the same inverse-functional ORCID identifier, an OWL reasoner infers they represent the **same** person (`owl:sameAs`).
+1. If two author IRIs share the same inverse-functional ORCID URI, an OWL reasoner infers they represent the **same** person (`owl:sameAs`).
+2. OWL 2 DL only allows `owl:InverseFunctionalProperty` on `owl:ObjectProperty` (for literals, OWL 2 provides `owl:hasKey` instead!).
 
 </details>
 
----
-
-## Quiz
-
-1. Which OWL 2 property type links an Individual to a Literal (`2025`, `"MIT"`)?
-   - A) `owl:DatatypeProperty`
-   - B) `owl:ObjectProperty`
-   - C) `owl:SymmetricProperty`
-   - D) `owl:AnnotationProperty`
-2. If `:coauthoredWith` is `owl:SymmetricProperty` and `A :coauthoredWith B`, what is inferred?
-   - A) `B :coauthoredWith A`
-   - B) `A owl:sameAs B`
-   - C) `A` is deleted
-   - D) Nothing
-3. What does `owl:FunctionalProperty` guarantee?
-   - A) A Subject can have at most one distinct value for that property
-   - B) Every node must have at least 5 values
-   - C) The property is symmetric
-   - D) It is a Python function
+### Architecture: 2-Minute Interview Answer
+*"When should you store `:authoredBy` in your ETL vs. deriving it with `owl:inverseOf`?"*
 
 <details>
-<summary>Show Answer Key</summary>
+<summary>Show Solution</summary>
 
-1. **A** · 2. **A** · 3. **A**
+Store only the canonical direction (`:authored`) in your source ETL to avoid drift, and declare `:authoredBy owl:inverseOf :authored` in your ontology. Depending on read latency requirements, either let your triple store materialize `:authoredBy` at ingest time (OWL 2 RL) or traverse `^:authored` in SPARQL property paths.
 
 </details>
-
----
-
-## Guided Project Update
-- **Added:** Core OWL 2 `ObjectProperty` (`:authored`, `:authoredBy` inverse, `:coauthoredWith` symmetric) and `FunctionalProperty` (`:hasDOI`) axioms.
 
 ---
 
 ## Summary
-1. Split properties cleanly into **`owl:ObjectProperty`** (entity→entity) and **`owl:DatatypeProperty`** (entity→literal).
-2. Use `Symmetric`, `Transitive`, `Functional`, and `inverseOf` to express real domain laws.
-
----
+1. Split properties cleanly into **`owl:ObjectProperty`** (entity $\to$ entity) and **`owl:DatatypeProperty`** (entity $\to$ literal).
+2. Use **`inverseOf`**, **`SymmetricProperty`**, **`TransitiveProperty`**, **`FunctionalProperty`**, and **`InverseFunctionalProperty`** to encode domain laws once instead of duplicating edges in ETL scripts.
+3. Remember OWL's **Non-UNA**: a functional `ObjectProperty` merges values via `owl:sameAs` unless `owl:differentFrom` is present.
 
 ## Glossary
 - **`owl:ObjectProperty` / `owl:DatatypeProperty`:** OWL 2 property types linking Individuals to Individuals vs. Individuals to Literals.
 - **`owl:SymmetricProperty` / `owl:TransitiveProperty` / `owl:FunctionalProperty`:** Algebraic OWL 2 axioms expressing bidirectional symmetry, multi-hop transitivity, and single-value uniqueness.
-
----
+- **`owl:InverseFunctionalProperty`:** An ObjectProperty whose object uniquely identifies the subject (at most one subject per object).
 
 ## Next Lesson
 In [Lesson 6.3: OWL 2 Restrictions, Defined Classes, and Logical Axioms](../03-owl2-restrictions-and-defined-classes/README.md), you will build smart **defined classes** (`owl:equivalentClass`) that classify individuals automatically!
-
----
 
 ## Further Reading
 - [OWL 2 Web Ontology Language Primer](https://www.w3.org/TR/owl2-primer/) — W3C Recommendation

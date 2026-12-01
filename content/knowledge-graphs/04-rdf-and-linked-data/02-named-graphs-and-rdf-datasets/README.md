@@ -1,6 +1,6 @@
 # 4.2 · Named Graphs and RDF Datasets (TriG & N-Quads)
 
-Imagine your Knowledge Graph ingests facts from three sources: curated OpenAlex metadata (`CC0`), an automated NLP extractor (which sometimes makes mistakes), and a temporary test batch. If you dump all triples into one flat bucket, how do you **delete or re-run just the NLP extractor's triples** without touching the curated OpenAlex facts?
+Imagine your Knowledge Graph ingests facts from three sources: curated OpenAlex metadata (`CC0`), an automated NLP extractor (which sometimes hallucinates entity links), and a temporary QA test batch. If you dump all triples into one flat bucket, how do you **delete or re-run just the NLP extractor's triples** without touching the curated OpenAlex facts?
 
 **Named Graphs** add a fourth element—a **Graph IRI**—turning `(S, P, O)` triples into `(S, P, O, G)` **quads**. An **RDF Dataset** is simply a collection containing one unnamed **Default Graph** plus zero or more **Named Graphs**.
 
@@ -9,13 +9,42 @@ Imagine your Knowledge Graph ingests facts from three sources: curated OpenAlex 
 ## Learning Objectives
 
 - Partition triples into named graphs for provenance, versioning, and multi-tenancy.
-- Distinguish an **RDF Graph** from an **RDF Dataset**.
+- Distinguish an **RDF Graph** from an **RDF Dataset** and choose between **TriG** and **N-Quads**.
+- Execute safe graph-level reloads and provenance queries using `rdflib 7.6.0`.
 
 ---
 
 ## Prerequisites
 
 - [Lesson 4.1: RDF Fundamentals](../01-rdf-fundamentals-triples-iris-literals-blanks/README.md).
+
+---
+
+## Why the Old Way Failed vs. Why the New Way Wins
+
+### Production Failure Story: The Flat-Graph NLP Rollback Incident
+
+An enterprise research analytics team ingested 40 million OpenAlex triples into a single flat RDF graph, then ran an experimental LLM entity-extraction job that wrote 6 million `onto:hasTopic` triples into the **same** default graph. When QA discovered that the LLM had misclassified 18% of biomedical papers as astrophysics, engineers tried to run a `DELETE WHERE { ?s onto:hasTopic ?o }` query. Unfortunately, `onto:hasTopic` was also used by the curated OpenAlex pipeline! There was no way to distinguish curated topics from LLM-extracted topics without restoring a 3-day-old backup and losing 72 hours of production edits.
+
+### Side-by-Side Comparison
+
+| Dimension | Flat RDF Graph `(S, P, O)` | RDF Dataset with Named Graphs `(S, P, O, G)` |
+| :--- | :--- | :--- |
+| **Rollback / Reload** | Requires surgical `DELETE WHERE` or full DB restore | Atomic `DROP GRAPH <g>` + reload in seconds |
+| **TBox / ABox Isolation** | Ontology classes mixed with millions of data rows | Separate `graph/ontology` and `graph/openalex` |
+| **Multi-Tenancy & ACLs** | Must tag every node or reify every triple | Enforce permissions at the **Graph IRI** boundary |
+| **Provenance Overhead** | 4+ triples per statement (legacy reification) | 1 triple per dataset (`<g> dcterms:license <cc0>`) |
+| **Serialization Format** | Turtle (`.ttl`), N-Triples (`.nt`) | **TriG** (`.trig`), **N-Quads** (`.nq`) |
+
+---
+
+## Real-World Analogy & First-Principles Mental Model
+
+Think of an **RDF Dataset** as a **multi-tab spreadsheet workbook** (or a **Git repository with branches**):
+
+- Each **Named Graph** is a **labeled tab** (`graph/ontology`, `graph/openalex`, `graph/nlp-v1`). You can clear, replace, or audit a single tab without disturbing the others.
+- The **Default Graph** is the **workbook cover sheet**—used for dataset-level metadata (licenses, ingestion timestamps, pipeline versions) or as a read-only union view across tabs.
+- From first principles, a quad `(S, P, O, G)` simply scopes the truth claim `(S, P, O)` to a **context container `G`**. Two different Named Graphs can even hold conflicting values (e.g., `nlp-v1` vs. `nlp-v2` confidence scores) simultaneously without colliding, because set membership is scoped to `(S, P, O, G)`.
 
 ---
 
@@ -26,9 +55,9 @@ Imagine your Knowledge Graph ingests facts from three sources: curated OpenAlex 
 - **RDF Dataset:** One **Default Graph** + zero or more **(Graph IRI, RDF Graph)** pairs (serialized as **TriG** or **N-Quads**).
 
 ### 2. Why Named Graphs Matter in Production
-1. **Batch Reloads:** Drop and replace `<https://kg.example.org/graph/nlp-v1>` cleanly in one SPARQL `DROP GRAPH` command.
-2. **TBox / ABox Separation:** Keep `graph/ontology` separate from `graph/openalex-data`.
-3. **Graph-Level Provenance & Access Control:** Attach license, timestamp, or tenant permissions directly to the Graph IRI!
+1. **Atomic Batch Reloads:** Drop and replace `<https://kg.example.org/openalex/graph/nlp-v1>` cleanly in one SPARQL `DROP GRAPH` command or `ds.remove_graph(...)`.
+2. **TBox / ABox Separation:** Keep `graph/ontology` (schema) separate from `graph/openalex` (instance data) so ontology upgrades never require re-ingesting ABox data.
+3. **Graph-Level Provenance & Access Control:** Attach license, timestamp, or tenant permissions directly to the Graph IRI in the Default Graph.
 
 ---
 
@@ -46,54 +75,106 @@ flowchart TB
 
 ---
 
-## Hands-On Walkthrough: Manage Named Graphs in Python (`rdflib 7.6.0`)
+## Step-by-Step Runnable Walkthrough: Manage Named Graphs in Python (`rdflib 7.6.0`)
 
-Create `src/m4_named_graphs.py`:
+Create `src/m4_named_graphs.py`. This script builds a multi-graph OpenAlex dataset with TBox, curated ABox, and an experimental NLP graph, records graph-level provenance in the Default Graph, and demonstrates an atomic rollback of the NLP graph:
 
 ```python
-from rdflib import Dataset, Literal, Namespace
-from rdflib.namespace import RDF
+from rdflib import Dataset, Literal, Namespace, URIRef
+from rdflib.namespace import DCTERMS, RDF, RDFS, XSD
 
 OA = Namespace("https://kg.example.org/openalex/")
 ONTO = Namespace("https://kg.example.org/openalex/ontology#")
+
 GRAPH_ONTO = OA["graph/ontology"]
 GRAPH_DATA = OA["graph/openalex"]
+GRAPH_NLP = OA["graph/nlp-v1"]
 
 
 def main() -> None:
     ds = Dataset()
     ds.bind("oa", OA)
     ds.bind("onto", ONTO)
+    ds.bind("dcterms", DCTERMS)
 
-    # 1. TBox graph
+    # Step 1: Populate TBox (Ontology) Named Graph
     g_onto = ds.graph(GRAPH_ONTO)
-    g_onto.add((ONTO.Work, RDF.type, ONTO.Class))
+    g_onto.add((ONTO.Work, RDF.type, RDFS.Class))
+    g_onto.add((ONTO.hasTopic, RDF.type, RDF.Property))
 
-    # 2. ABox graph
+    # Step 2: Populate Curated OpenAlex ABox Named Graph
     g_data = ds.graph(GRAPH_DATA)
     g_data.add((OA["W1"], RDF.type, ONTO.Work))
     g_data.add((OA["W1"], ONTO.title, Literal("Named Graphs in Practice", lang="en")))
+    g_data.add((OA["W1"], ONTO.hasTopic, OA["T_KG"]))
 
-    print(f"Total quads across dataset: {len(ds)}")
+    # Step 3: Populate Experimental NLP Named Graph
+    g_nlp = ds.graph(GRAPH_NLP)
+    g_nlp.add((OA["W1"], ONTO.hasTopic, OA["T_Astrophysics"]))  # Bad extraction!
+
+    # Step 4: Record Graph-Level Provenance in the Default Graph
+    ds.default_context.add((
+        GRAPH_DATA,
+        DCTERMS.license,
+        URIRef("https://creativecommons.org/publicdomain/zero/1.0/"),
+    ))
+    ds.default_context.add((
+        GRAPH_NLP,
+        DCTERMS.created,
+        Literal("2026-11-30", datatype=XSD.date),
+    ))
+
+    print(f"Total quads before rollback: {len(ds)}")
+    print("\n--- TriG Serialization ---")
     print(ds.serialize(format="trig"))
+
+    # Step 5: Atomic Rollback of bad NLP batch without touching curated data
+    ds.remove_graph(GRAPH_NLP)
+    print(f"Total quads after dropping nlp-v1: {len(ds)}")
+    print(f"Curated W1 topics remaining: {list(ds.graph(GRAPH_DATA).objects(OA['W1'], ONTO.hasTopic))}")
 
 
 if __name__ == "__main__":
     main()
 ```
 
+**Expected Output (abbreviated):**
+```text
+Total quads before rollback: 8
+--- TriG Serialization ---
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix oa: <https://kg.example.org/openalex/> .
+@prefix onto: <https://kg.example.org/openalex/ontology#> .
+
+oa:graph/openalex dcterms:license <https://creativecommons.org/publicdomain/zero/1.0/> .
+oa:graph/nlp-v1 dcterms:created "2026-11-30"^^xsd:date .
+
+oa:graph/openalex {
+    oa:W1 a onto:Work ;
+        onto:hasTopic oa:T_KG ;
+        onto:title "Named Graphs in Practice"@en .
+}
+...
+Total quads after dropping nlp-v1: 7
+Curated W1 topics remaining: [rdflib.term.URIRef('https://kg.example.org/openalex/T_KG')]
+```
+
 ---
 
-## Common Mistakes
+## Production Anti-Patterns
 
-1. **Mistake:** Trying to serialize a multi-graph `Dataset` as `"turtle"` instead of `"trig"` or `"nquads"`.
-   - **Fix:** Turtle only supports a single graph; use `format="trig"` (human-readable) or `format="nquads"` (streaming line-by-line) for datasets.
+| Mistake | Symptom | Fix |
+| :--- | :--- | :--- |
+| **Serializing a `Dataset` as `"turtle"`** | `rdflib` silently drops Named Graphs or raises a serialization error | Use `format="trig"` for human-readable datasets or `format="nquads"` for streaming |
+| **Mixing TBox and ABox in one graph** | Upgrading ontology properties requires re-loading millions of entity triples | Isolate schema in `graph/ontology` and instance facts in `graph/openalex` |
+| **Minting millions of 1-triple Named Graphs** | Triple store graph-index explodes; `GRAPH ?g` queries slow down drastically | Group by **batch, source, or tenant** (thousands of triples per graph, not 1) |
+| **Querying `SELECT * WHERE { ?s ?p ?o }` without `GRAPH ?g`** | Returns empty results in Fuseki/Oxigraph when data lives in Named Graphs | Wrap patterns in `GRAPH ?g { ... }` or configure `unionDefaultGraph` on the store |
 
 ---
 
-## Practice Exercises
+## Graded Practice Exercises
 
-### Easy: Drop One Named Graph
+### 1. Easy: Drop One Named Graph
 Using `ds.remove_graph(GRAPH_DATA)` in Python, prove that `GRAPH_ONTO` remains intact while `GRAPH_DATA` is cleared.
 
 <details>
@@ -102,31 +183,52 @@ Using `ds.remove_graph(GRAPH_DATA)` in Python, prove that `GRAPH_ONTO` remains i
 ```python
 ds.remove_graph(GRAPH_DATA)
 print("Remaining in ontology graph:", len(ds.graph(GRAPH_ONTO)))
+print("Remaining in data graph:", len(ds.graph(GRAPH_DATA)))  # 0
 ```
 
 </details>
 
-### Medium: Serialize as N-Quads
-Change `format="trig"` to `format="nquads"` and observe how every line ends with the 4th Graph IRI element.
+### 2. Medium: Serialize as N-Quads & Inspect the 4th Element
+Change `format="trig"` to `format="nquads"` in `src/m4_named_graphs.py` and verify how Default Graph triples differ from Named Graph quads.
 
 <details>
 <summary>Show Solution</summary>
 
-Each line in N-Quads has `<S> <P> <O> <G> .`—ideal for line-by-line bulk streaming.
+In N-Quads, every Named Graph line has 4 IRIs/terms: `<S> <P> <O> <G> .`—ideal for line-by-line bulk streaming (`split()`). Default Graph triples have only 3 terms `<S> <P> <O> .` (no 4th Graph IRI).
 
 </details>
 
-### Challenging: Graph-Level Provenance
-Add triples in the Default Graph recording `(GRAPH_DATA, dcterms:license, URIRef("https://creativecommons.org/publicdomain/zero/1.0/"))`.
+### 3. Hard: SPARQL `GRAPH` Provenance Audit
+Write a SPARQL query against `ds.query(...)` that returns every work title alongside its `dcterms:license` by joining the Default Graph metadata with `GRAPH ?g { ... }`.
 
 <details>
 <summary>Show Solution</summary>
 
-```python
-from rdflib import URIRef
-from rdflib.namespace import DCTERMS
-ds.default_context.add((GRAPH_DATA, DCTERMS.license, URIRef("https://creativecommons.org/publicdomain/zero/1.0/")))
+```sparql
+PREFIX onto: <https://kg.example.org/openalex/ontology#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+
+SELECT ?title ?g ?license
+WHERE {
+  ?g dcterms:license ?license .
+  GRAPH ?g {
+    ?w a onto:Work ;
+       onto:title ?title .
+  }
+}
 ```
+
+</details>
+
+### 4. Architecture (2-Minute Interview Answer): Named Graphs vs. Reification for Provenance
+*"In an enterprise Knowledge Graph ingesting data from 12 upstream APIs and 3 LLM extractors, how do you decide between Named Graphs and statement-level reification (RDF 1.2)?"*
+
+<details>
+<summary>Show Solution</summary>
+
+- **Use Named Graphs** for **coarse-grained, batch/source-level** partitioning: multi-tenancy, access control, license tracking, TBox/ABox separation, and atomic `DROP GRAPH` rollbacks. You pay zero extra triple overhead per edge.
+- **Use RDF 1.2 / Reification** for **fine-grained, edge-level** metadata that varies per statement *within* the same source—such as per-edge LLM confidence scores (`0.92` vs `0.41`), extraction timestamps, or validity intervals (`startDate`/`endDate`).
+- **In production, combine both:** Put each extractor's output in its own Named Graph (`graph/llm-v2`) for atomic rollback, and attach per-edge confidence scores inside that graph.
 
 </details>
 
@@ -160,14 +262,14 @@ ds.default_context.add((GRAPH_DATA, DCTERMS.license, URIRef("https://creativecom
 ---
 
 ## Guided Project Update
-- **Added:** `src/m4_named_graphs.py` partitioning `graph/ontology` (TBox) and `graph/openalex` (ABox) in TriG.
+- **Added:** `src/m4_named_graphs.py` partitioning `graph/ontology` (TBox), `graph/openalex` (ABox), and `graph/nlp-v1` in TriG with Default Graph provenance and atomic rollback.
 
 ---
 
 ## Summary
-1. **Named Graphs** turn triples into `(S, P, O, G)` **quads**.
-2. Use **TriG** (readable) or **N-Quads** (streaming) to serialize RDF Datasets.
-3. Partitioning by source/TBox makes reloads, provenance, and access control clean.
+1. **Named Graphs** turn triples into `(S, P, O, G)` **quads** inside an **RDF Dataset**.
+2. Use **TriG** (readable) or **N-Quads** (line-by-line streaming) to serialize RDF Datasets.
+3. Partitioning by source, tenant, and TBox/ABox makes rollbacks, provenance, and access control clean.
 
 ---
 

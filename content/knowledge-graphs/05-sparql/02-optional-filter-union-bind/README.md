@@ -6,14 +6,42 @@ Just like Cypher's `OPTIONAL MATCH`, RDF graphs frequently have missing properti
 
 ## Learning Objectives
 
-- Handle missing triples using `OPTIONAL` and filter values with `FILTER` / `REGEX`.
-- Combine heterogeneous graph patterns with `UNION` and derive variables with `BIND`.
+- Handle missing triples using `OPTIONAL` without accidentally dropping rows via outer `FILTER`s.
+- Combine heterogeneous graph patterns with `UNION` and compute derived variables with `BIND` + `COALESCE`.
+- Filter strings, language tags, and missing relationships using `FILTER`, `LANGMATCHES`, and `FILTER NOT EXISTS`.
 
 ---
 
 ## Prerequisites
 
 - [Lesson 5.1: SPARQL Query Fundamentals](../01-sparql-fundamentals-select-construct-ask-describe/README.md).
+
+---
+
+## Why the Old Way Failed vs. Why the New Way Wins
+
+### Production Failure Story: The Silent `OPTIONAL` + `FILTER` Row Wipeout
+
+An academic search dashboard ran a SPARQL query to list all OpenAlex papers alongside their publication year (`OPTIONAL { ?w schema:datePublished ?yr }`) and added `FILTER(?yr >= 2020)` at the bottom of the `WHERE` block. Over 30% of preprints—which lacked a `schema:datePublished` triple—vanished from search results! Why? In SPARQL's algebra, an `OPTIONAL` block acts as a **left join** leaving `?yr` **unbound** when missing. When `FILTER(?yr >= 2020)` runs *outside* the `OPTIONAL` block, evaluating `unbound >= 2020` produces a type error, which SPARQL treats as `false`, silently dropping the row. Moving the `FILTER` *inside* `OPTIONAL { ... }` (or guarding with `!BOUND(?yr)`) restored all preprints immediately.
+
+### Side-by-Side Comparison
+
+| Pattern | Behavior on Missing `?yr` | Behavior on `?yr = 2018` | Verdict |
+| :--- | :--- | :--- | :--- |
+| `OPTIONAL { ?w :yr ?yr } FILTER(?yr >= 2020)` | **Drops row** (`unbound >= 2020` = error/false) | Drops row | **Buggy Trap** |
+| `OPTIONAL { ?w :yr ?yr . FILTER(?yr >= 2020) }` | **Keeps row** with `?yr` unbound | Keeps row with `?yr` unbound | **Safe Left Join** |
+| `OPTIONAL { ?w :yr ?yr } FILTER(!BOUND(?yr) \|\| ?yr >= 2020)` | **Keeps row** with `?yr` unbound | Drops row (`2018 < 2020`) | **Safe Filter** |
+
+---
+
+## Real-World Analogy & First-Principles Mental Model
+
+Think of SPARQL graph patterns as **SQL joins + spreadsheet formulas**:
+
+- **`OPTIONAL { ... }`** is a **SQL `LEFT OUTER JOIN`**: every match from the left side survives, even if the right-hand pattern finds nothing (leaving its variables `unbound`).
+- **`FILTER(...)`** is a **row-level gatekeeper** scoped to the `{ ... }` block it sits inside. Put it *inside* `OPTIONAL` if it should only filter the optional match; put it *outside* if it should filter the entire result row.
+- **`UNION`** is a **SQL `UNION ALL`** between two `{ ... }` graph shapes (e.g., matching either `dcterms:title` OR `schema:name`).
+- **`BIND(expr AS ?var)`** is a **computed column** (`COALESCE`, `STR`, `CONCAT`) evaluated inline as solutions flow through the `WHERE` block.
 
 ---
 
@@ -31,25 +59,46 @@ flowchart LR
 
 ---
 
-## Hands-On Walkthrough: Sparse Filtering & `BIND` in Python
+## Step-by-Step Runnable Walkthrough: Sparse Filtering, `UNION` & `BIND` in Python (`rdflib 7.6.0`)
 
-Create `src/m5_optional_filter.py`:
+Create `src/m5_optional_filter.py`. This self-contained example builds a small heterogeneous OpenAlex graph (some works use `dcterms:title`, others `schema:name`, and one preprint has no `datePublished`) and queries it cleanly:
 
 ```python
-from pathlib import Path
 from rdflib import Graph
 
-g = Graph().parse(Path("data/openalex_slice.ttl"), format="turtle")
+SAMPLE_TTL = """
+@prefix oa: <https://kg.example.org/openalex/> .
+@prefix schema: <https://schema.org/> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+oa:W1 a schema:ScholarlyArticle ;
+    dcterms:title "GraphRAG in Production"@en ;
+    schema:datePublished 2025 ;
+    dcterms:subject oa:T1 .
+
+oa:W2 a schema:ScholarlyArticle ;
+    schema:name "Graph Preprint (Undated)"@en .
+
+oa:W3 a schema:ScholarlyArticle ;
+    dcterms:title "Legacy Graph Paper"@en ;
+    schema:datePublished 2019 .
+
+oa:T1 skos:prefLabel "Knowledge Graphs"@en .
+"""
 
 QUERY = """
 PREFIX schema: <https://schema.org/>
 PREFIX dcterms: <http://purl.org/dc/terms/>
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 
-SELECT ?title ?displayYear ?topicLabel
+SELECT ?w ?title ?displayYear ?topicLabel
 WHERE {
-  ?w a schema:ScholarlyArticle ;
-     dcterms:title ?title .
+  ?w a schema:ScholarlyArticle .
+  # UNION handles mixed title predicates cleanly
+  { ?w dcterms:title ?title . } UNION { ?w schema:name ?title . }
+
+  # Safe OPTIONAL: FILTER is scoped INSIDE OPTIONAL
   OPTIONAL {
     ?w schema:datePublished ?yr .
     FILTER(?yr >= 2023)
@@ -57,40 +106,60 @@ WHERE {
   OPTIONAL {
     ?w dcterms:subject/skos:prefLabel ?topicLabel .
   }
+
   BIND(COALESCE(STR(?yr), "Pre-2023 or Unknown") AS ?displayYear)
   FILTER(REGEX(?title, "graph", "i"))
 }
-LIMIT 10
+ORDER BY ?w
 """
 
-if __name__ == "__main__":
+
+def main() -> None:
+    g = Graph().parse(data=SAMPLE_TTL, format="turtle")
     for row in g.query(QUERY):
-        print(row.title, "|", row.displayYear, "|", row.topicLabel)
+        print(f"{row.w.split('/')[-1]} | {row.title} | {row.displayYear} | {row.topicLabel}")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+**Expected Output:**
+```text
+W1 | GraphRAG in Production | 2025 | Knowledge Graphs
+W2 | Graph Preprint (Undated) | Pre-2023 or Unknown | None
+W3 | Legacy Graph Paper | Pre-2023 or Unknown | None
 ```
 
 ---
 
-## Common Mistakes
+## Production Anti-Patterns
 
-1. **Mistake:** Putting `FILTER(?yr >= 2023)` *outside* `OPTIONAL { ... }` when `?yr` might be unbound.
-   - **Fix:** Place `FILTER` inside `OPTIONAL { ... }` or check `FILTER(!BOUND(?yr) || ?yr >= 2023)`.
-2. **Mistake:** Using `||` in `WHERE` instead of `UNION` for two completely different triple patterns (`{ ?w dcterms:title ?t } UNION { ?w schema:name ?t }`).
+| Mistake | Symptom | Fix |
+| :--- | :--- | :--- |
+| **`FILTER(?x > 5)` outside `OPTIONAL { ... ?x }`** | Rows missing `?x` are silently dropped instead of kept as unbound | Move `FILTER` inside `OPTIONAL` or guard with `FILTER(!BOUND(?x) \|\| ?x > 5)` |
+| **Using `\|\|` in `FILTER` instead of `UNION` for different predicates** | Forces full scan + `OPTIONAL` bloat across unrelated triples | Use `{ ?w dcterms:title ?t } UNION { ?w schema:name ?t }` |
+| **Chaining 5 `OPTIONAL`s for dense required fields** | Query planner cannot reorder joins; latency spikes 10x | Only use `OPTIONAL` for genuinely sparse/nullable properties |
+| **Using `BIND` on a variable already bound in `WHERE`** | SPARQL throws a syntax/scope error (`Variable already bound`) | Always bind expressions to a **new** variable name (e.g., `?displayYear`) |
 
 ---
 
-## Practice Exercises
+## Graded Practice Exercises
 
-### Easy: Filter by Language Tag
+### 1. Easy: Filter by Language Tag
 Filter `?title` to English-only literals using `FILTER(LANGMATCHES(LANG(?title), "en"))`.
 
 <details>
 <summary>Show Solution</summary>
 
-`FILTER(LANGMATCHES(LANG(?title), "en"))` handles `"en"`, `"en-US"`, `"EN"` cleanly.
+```sparql
+FILTER(LANGMATCHES(LANG(?title), "en"))
+```
+`LANGMATCHES` handles `"en"`, `"en-US"`, and `"EN"` case-insensitively.
 
 </details>
 
-### Medium: `UNION` Title Fallback
+### 2. Medium: `UNION` Title Fallback
 Match either `dcterms:title` OR `schema:name` into `?label` using `UNION`.
 
 <details>
@@ -102,18 +171,32 @@ Match either `dcterms:title` OR `schema:name` into `?label` using `UNION`.
 
 </details>
 
-### Challenging: `FILTER NOT EXISTS` Anti-Pattern
-Find all articles in `data/openalex_slice.ttl` that have **no** `schema:citation` links.
+### 3. Hard: `FILTER NOT EXISTS` Negation
+Find all articles in `SAMPLE_TTL` that have **no** `schema:citation` links and **no** `dcterms:subject` topic.
 
 <details>
 <summary>Show Solution</summary>
 
 ```sparql
-SELECT ?title WHERE {
-  ?w a schema:ScholarlyArticle ; dcterms:title ?title .
+SELECT ?w ?title WHERE {
+  ?w a schema:ScholarlyArticle .
+  { ?w dcterms:title ?title } UNION { ?w schema:name ?title }
   FILTER NOT EXISTS { ?w schema:citation ?other }
+  FILTER NOT EXISTS { ?w dcterms:subject ?topic }
 }
 ```
+
+</details>
+
+### 4. Architecture (2-Minute Interview Answer): Handling Schema Drift Across Multi-Source RDF
+*"Your Knowledge Graph ingests papers from OpenAlex (`dcterms:title`), Crossref (`schema:name`), and arXiv preprints (often missing `datePublished`). How do you write resilient SPARQL queries without losing records or exploding latency?"*
+
+<details>
+<summary>Show Solution</summary>
+
+1. **Normalize mixed predicates with `UNION`** (or property path `dcterms:title|schema:name`) so heterogeneous sources map into a single projected variable (`?title`).
+2. **Isolate nullable fields in `OPTIONAL` blocks**, keeping any `FILTER`s on optional variables **inside** the `OPTIONAL { ... }` scope (or guarding with `!BOUND(?var)`) so preprints without dates are never silently dropped.
+3. **Provide clean defaults with `BIND(COALESCE(...))`** at the outer level so downstream APIs and RAG prompts receive deterministic display values instead of `None`.
 
 </details>
 
@@ -147,14 +230,14 @@ SELECT ?title WHERE {
 ---
 
 ## Guided Project Update
-- **Added:** `src/m5_optional_filter.py` handling sparse publication dates, regex title filtering, and `COALESCE` labels.
+- **Added:** `src/m5_optional_filter.py` handling sparse publication dates, `UNION` title normalization, regex filtering, and `COALESCE` labels.
 
 ---
 
 ## Summary
 1. Use `OPTIONAL` for missing triples and keep its `FILTER`s inside the `OPTIONAL` block.
 2. Use `UNION` to combine alternative graph shapes.
-3. Use `BIND` + `COALESCE` for derived display values.
+3. Use `BIND` + `COALESCE` for derived display values, and `FILTER NOT EXISTS` for negation.
 
 ---
 
