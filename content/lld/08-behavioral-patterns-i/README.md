@@ -5,6 +5,9 @@
 > **Audience:** LLD rounds — pricing, workflows, undo, and FSMs without `if` soup
 
 > [!NOTE]
+> **Quick Overview vs. Deep Dive:** This lesson gives you a fast grouped overview of Behavioral patterns. Want one dedicated lesson per pattern? See [25 · Design Patterns One at a Time](../25-design-patterns-one-at-a-time/README.md).
+
+> [!NOTE]
 > **In one line:** Behavioral patterns decide *how objects collaborate* — **Strategy** swaps algorithms, **Observer** broadcasts changes, **Command** turns actions into objects (queue/undo), **State** makes behavior follow an FSM, **Template Method** locks an algorithm skeleton and varies the steps.
 
 > [!TIP]

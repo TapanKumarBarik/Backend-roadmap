@@ -380,6 +380,7 @@
               "learn/00-python-refresher",
               "00-programming-basics-python-and-csharp",
               "28-python-basics-step-by-step",
+              "40-csharp-basics-step-by-step",
               "01-classes-objects-and-oop-building-blocks",
               "02-oop-foundations-and-uml",
               "29-oop-pillar-1-encapsulation",
@@ -419,13 +420,19 @@
               "16-movie-ticket-booking",
               "17-ride-sharing",
               "18-lru-lfu-cache-and-rate-limiter",
-              "19-api-library-design-and-di"
+              "19-api-library-design-and-di",
+              "35-in-memory-file-system",
+              "36-logging-framework-and-notification-service",
+              "37-pub-sub-and-task-scheduler",
+              "38-transactional-kv-and-order-state-machine",
+              "39-snake-and-ladder-and-deck-of-cards"
             ]
           },
           {
             "label": "Interview and projects",
             "tracks": [
               "20-anti-patterns-and-code-smells",
+              "41-unit-testing-and-domain-events-in-lld",
               "21-lld-interview-playbook",
               "22-capstone-project",
               "23-supply-chain-platform"

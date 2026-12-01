@@ -5,6 +5,9 @@
 > **Audience:** Anyone walking into an LLD / machine-coding round, or cleaning up a service that hurts to change
 
 > [!NOTE]
+> **Quick Overview vs. Deep Dive:** This lesson is a fast 25-minute interview overview of all five SOLID principles. Want one dedicated deep-dive lesson per principle + refactoring drills? Jump to [34 · SOLID in Depth](../34-solid-in-depth/README.md).
+
+> [!NOTE]
 > **In one line:** SOLID is five rules that keep change cheap — one reason to change per module, extend by adding classes, subtypes that keep contracts, small interfaces, and high-level code that depends on abstractions.
 
 > [!TIP]

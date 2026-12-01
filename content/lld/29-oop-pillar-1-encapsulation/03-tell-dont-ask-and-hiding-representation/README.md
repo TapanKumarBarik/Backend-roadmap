@@ -1,0 +1,285 @@
+> **Track:** [29 · OOP Pillar 1: Encapsulation](../README.md) · **Part 3 of 4**
+
+# 29.3 · Tell, Don't Ask & Hiding Representation
+
+## 9. Tell, don't ask, and the Law of Demeter
+
+### Tell, don't ask
+
+If your code **asks** an object for its data and then **decides** outside, the rule has escaped the class.
+
+```python
+# Ask (rule lives in the caller, and will be copied into five callers)
+if acct.balance >= 50:
+    acct.balance = acct.balance - 50
+
+# Tell (rule lives with the data)
+acct.withdraw(50)
+```
+
+The first version only works if every caller remembers the check. The second makes it impossible to forget. Martin Fowler's [TellDontAsk](https://martinfowler.com/bliki/TellDontAsk.html) note explains the idea in a few paragraphs.
+
+### The Law of Demeter in one page
+
+*"Talk to your friends, not to strangers."* A method should only call methods on:
+
+1. `self`,
+2. its own fields,
+3. its parameters,
+4. objects it creates itself.
+
+A "train wreck" shows the violation:
+
+```python
+city = order.customer.address.city      # you know Order has a Customer that has an Address...
+```
+
+The caller now depends on three classes and on how they are linked. If `Customer` stores `Address` differently tomorrow, this line breaks. Fix it by telling the nearest friend:
+
+```python
+class Order:
+    def shipping_city(self) -> str:
+        return self._customer.shipping_city()    # Order hides the path
+
+city = order.shipping_city()
+```
+
+**Honest caveat:** this is a guideline. Chaining on **immutable values or fluent builders** (`text.strip().lower()`) is fine, because nothing is being reached into. The law targets reaching through objects to change or inspect their internals.
+
+---
+
+## 10. Encapsulation above the class: modules and packages
+
+Encapsulation also works at the file and library level. Decide what a module **exports** and keep the rest internal.
+
+```python
+# pricing.py
+__all__ = ["quote"]                    # the public surface of this module
+
+
+def quote(base_cents: int, qty: int) -> int:
+    return _apply_discount(base_cents * qty, qty)
+
+
+def _apply_discount(total: int, qty: int) -> int:   # internal helper
+    return total - (total // 10 if qty >= 10 else 0)
+
+
+print(quote(1000, 12))
+```
+
+Output:
+
+```text
+10800
+```
+
+- `__all__` controls what `from pricing import *` brings in. It documents your intent.
+- A leading underscore marks a name internal to the module. Tools and reviewers respect it.
+- In a package, expose the public names in `__init__.py` and keep implementation files unexposed.
+
+**C# equivalent:** `internal` makes a type visible only inside its assembly (project). A library exposes a few `public` types and keeps the rest `internal`. You can also nest a private class inside the class that uses it.
+
+The principle is the same at every level: **a small public surface and a large hidden interior**. A small surface is easier to learn, test and change.
+
+---
+
+## 11. Getters and setters done wrong
+
+Wrapping every field in a getter and a setter is not encapsulation. It is a public field wearing a costume.
+
+```python
+class AnemicOrder:                       # a data bag: only getters and setters
+    def __init__(self):
+        self._status = "new"
+    def get_status(self): return self._status
+    def set_status(self, s): self._status = s    # accepts "banana"
+
+
+class Order:                             # behavior with rules
+    def __init__(self):
+        self._status = "new"
+
+    @property
+    def status(self) -> str:
+        return self._status
+
+    def ship(self) -> None:
+        if self._status != "paid":
+            raise ValueError("only a paid order can ship")
+        self._status = "shipped"
+
+    def cancel(self) -> None:
+        if self._status == "shipped":
+            raise ValueError("cannot cancel after shipping")
+        self._status = "cancelled"
+```
+
+This is the **anemic domain model** anti-pattern: objects with data but no behavior, and "service" classes full of `if` statements that really belong inside the object. See Fowler's [AnemicDomainModel](https://martinfowler.com/bliki/AnemicDomainModel.html).
+
+Use a plain getter for **reading**. For writing, prefer **named actions** over setters. Reserve a setter for the case where any value in a valid range is truly fine, and validate it (section 6).
+
+---
+
+## 12. Class attributes versus instance attributes
+
+A hidden form of broken encapsulation: state that you thought belonged to one object but is shared by all.
+
+````carousel
+```python
+class BadCart:
+    items = []                      # class attribute: ONE list shared by every cart
+
+    def add(self, item: str) -> None:
+        self.items.append(item)
+
+
+a, b = BadCart(), BadCart()
+a.add("book")
+print(b.items)                      # ['book']: b has an item it never added
+
+
+class GoodCart:
+    def __init__(self) -> None:
+        self._items: list[str] = [] # instance attribute: one list per cart
+
+    def add(self, item: str) -> None:
+        self._items.append(item)
+
+
+c, d = GoodCart(), GoodCart()
+c.add("book")
+print(d._items)                     # []
+```
+
+<!-- slide -->
+
+```csharp
+using System.Collections.Generic;
+
+public class BadCart
+{
+    private static readonly List<string> Items = new();   // static: one list for the whole process
+    public void Add(string item) => Items.Add(item);
+}
+
+public class GoodCart
+{
+    private readonly List<string> _items = new();          // instance: one list per cart
+    public void Add(string item) => _items.Add(item);
+}
+```
+````
+
+Output of the Python side:
+
+```text
+['book']
+[]
+```
+
+**Rules of thumb**
+
+- Per-object state belongs in `__init__` (Python) or an instance field (C#).
+- Class-level (`static`) members are for **constants**, pure helpers and factories.
+- Be careful with assignment through an instance: `self.count = 1` creates an *instance* attribute that hides the class one. Mutating it with `.append` changes the shared object.
+- Mutable defaults have the same smell: `def f(x, items=[])` shares one list across calls.
+
+Practice this in [Class vs Instance Attributes](/practice/code/oop-class-vs-instance-attributes/).
+
+---
+
+## 13. Encapsulating change: hide the representation
+
+The best reason to hide data is so that you can **change how it is stored** without touching callers.
+
+```python
+class Wallet:
+    def __init__(self, opening: str = "0.00") -> None:
+        self._cents = _to_cents(opening)       # stored as integer cents
+
+    @property
+    def balance(self) -> str:                  # callers see a string like "12.50"
+        return f"{self._cents // 100}.{self._cents % 100:02d}"
+
+    def add(self, amount: str) -> None:
+        cents = _to_cents(amount)
+        if cents <= 0:
+            raise ValueError("amount must be positive")
+        self._cents += cents
+
+
+def _to_cents(text: str) -> int:
+    whole, _, frac = text.partition(".")
+    frac = (frac + "00")[:2]
+    return int(whole) * 100 + int(frac)
+
+
+w = Wallet("10.50")
+w.add("2.25")
+print(w.balance)
+```
+
+Output:
+
+```text
+12.75
+```
+
+Version 1 might have stored a `float`. Money as a `float` drifts (`0.1 + 0.2` is `0.30000000000000004`). Because callers only ever saw `balance` and `add`, switching the inside to integer cents changed **no caller**. If `_balance` had been public, every line that touched it would need a rewrite.
+
+This is information hiding at work: *decide what is likely to change (the storage), and put a wall around it.*
+
+---
+
+## 14. Diagrams
+
+The `Cart` we build in section 15. `-` means private, `+` public. The cart owns its lines; `LineItem` is an immutable value object.
+
+```mermaid
+classDiagram
+  class Cart {
+    -dict~string, LineItem~ lines
+    -list~string~ events
+    -bool closed
+    +add(sku, qty, unitCents) void
+    +remove(sku) void
+    +checkout() LineItem[]
+    +lines() LineItem[]
+    +history() string[]
+    +totalCents int
+  }
+  class LineItem {
+    <<immutable value>>
+    +string sku
+    +int qty
+    +int unitCents
+    +totalCents int
+  }
+  class CartClosed {
+    <<exception>>
+  }
+  Cart "1" *-- "0..*" LineItem : owns
+  Cart ..> CartClosed : throws
+```
+
+Every call to a mutating method follows the same road. This is the "one door" idea:
+
+```mermaid
+flowchart TD
+  Caller["Caller: cart.add('pen', 2, 500)"] --> Open{"cart still open?"}
+  Open -->|no| E1["raise CartClosed"]
+  Open -->|yes| Valid{"sku, qty, price valid?"}
+  Valid -->|no| E2["raise ValueError (nothing changed)"]
+  Valid -->|yes| Merge["merge or create LineItem (new immutable object)"]
+  Merge --> Log["append event to history"]
+  Log --> Done["invariants hold again"]
+```
+
+---
+
+
+
+---
+
+**Next:** [29.4 · Worked Cart, Wallet Mini-Project & Interview Q&A](../04-worked-cart-and-interview-prep/README.md)

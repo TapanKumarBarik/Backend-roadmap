@@ -5,6 +5,9 @@
 > **Audience:** LLD / machine-coding rounds where object creation is the design question
 
 > [!NOTE]
+> **Quick Overview vs. Deep Dive:** This lesson gives you a fast grouped overview of Creational patterns. Want to study each pattern one at a time with full UML + Python + C# drills? See [25 · Design Patterns One at a Time](../25-design-patterns-one-at-a-time/README.md).
+
+> [!NOTE]
 > **In one line:** Creational patterns move `new ConcreteThing()` out of business logic so you can swap, assemble, or share instances without rewriting callers.
 
 > [!TIP]

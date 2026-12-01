@@ -1,0 +1,288 @@
+> **Track:** [29 · OOP Pillar 1: Encapsulation](../README.md) · **Part 2 of 4**
+
+# 29.2 · Properties, Defensive Copies & Immutability
+
+## 6. Properties: controlled access with validation
+
+A **property** looks like a field to the caller but runs code underneath. It is the tool that lets you start simple and add rules later **without changing a single caller**.
+
+````carousel
+```python
+class Temperature:
+    ABSOLUTE_ZERO_C = -273.15
+
+    def __init__(self, celsius: float) -> None:
+        self.celsius = celsius          # goes through the setter, so it is validated
+
+    @property
+    def celsius(self) -> float:
+        return self._celsius
+
+    @celsius.setter
+    def celsius(self, value: float) -> None:
+        if value < self.ABSOLUTE_ZERO_C:
+            raise ValueError("below absolute zero")
+        self._celsius = float(value)
+
+    @property
+    def fahrenheit(self) -> float:      # computed, read-only: no setter
+        return self._celsius * 9 / 5 + 32
+
+
+t = Temperature(25)
+print(t.celsius, t.fahrenheit)
+t.celsius = 100
+print(t.fahrenheit)
+for bad in (-300,):
+    try:
+        t.celsius = bad
+    except ValueError as exc:
+        print("rejected:", exc)
+try:
+    t.fahrenheit = 50
+except AttributeError:
+    print("fahrenheit is read-only")
+```
+
+<!-- slide -->
+
+```csharp
+using System;
+
+public sealed class Temperature
+{
+    public const double AbsoluteZeroC = -273.15;
+    private double _celsius;
+
+    public Temperature(double celsius) => Celsius = celsius;   // validated via the setter
+
+    public double Celsius
+    {
+        get => _celsius;
+        set
+        {
+            if (value < AbsoluteZeroC)
+                throw new ArgumentOutOfRangeException(nameof(value), "below absolute zero");
+            _celsius = value;
+        }
+    }
+
+    public double Fahrenheit => _celsius * 9 / 5 + 32;         // computed, get-only
+}
+
+public static class Program
+{
+    public static void Main()
+    {
+        var t = new Temperature(25);
+        Console.WriteLine($"{t.Celsius} {t.Fahrenheit}");
+        t.Celsius = 100;
+        Console.WriteLine(t.Fahrenheit);
+        try { t.Celsius = -300; }
+        catch (ArgumentOutOfRangeException ex) { Console.WriteLine("rejected: " + ex.ParamName); }
+    }
+}
+```
+````
+
+Notice three things:
+
+1. The constructor assigns through the **setter**, so the rule lives in one place.
+2. `fahrenheit` is **derived**, so it cannot go out of sync with `celsius`. No stored copy means no inconsistency.
+3. The caller writes `t.celsius = 100` in both the "plain field" and the "validated" version. You can upgrade later.
+
+### C# property flavours
+
+| Syntax | Meaning | Use for |
+| :--- | :--- | :--- |
+| `{ get; }` | Set only in the constructor | Values fixed for the object's life |
+| `{ get; private set; }` | Callers read; only the class writes | State the class manages itself |
+| `{ get; init; }` | Set in the constructor or an object initializer, then frozen | Immutable data objects |
+| `{ get; set; }` | Anyone reads and writes | **Rarely**. This is a public field with extra syntax |
+| `required` modifier | Caller must set it at creation | Forcing valid construction with `init` |
+
+Python equivalents: a read-only `@property` (no setter), a validating setter (above), and `@dataclass(frozen=True)` for init-only data.
+
+> **Rule:** do not add a setter just because the language makes it easy. Ask whether callers truly need to set the value freely. Often the right answer is a **method with a meaningful name** (`rename`, `withdraw`, `ship`) and no setter.
+
+---
+
+## 7. Read-only views and defensive copies
+
+This is the leak that catches the most people. The class has a private list and a getter. It *looks* safe.
+
+```python
+class Playlist:
+    def __init__(self) -> None:
+        self._songs: list[str] = []
+
+    def add(self, song: str) -> None:
+        if not song:
+            raise ValueError("song required")
+        self._songs.append(song)
+
+    def songs(self):                 # BUG: returns the internal list itself
+        return self._songs
+
+
+p = Playlist()
+p.add("Alpha")
+leaked = p.songs()
+leaked.append("")                    # the rule in add() is bypassed
+leaked.clear()                       # the data is wiped
+print(len(p.songs()))
+```
+
+Output:
+
+```text
+0
+```
+
+This is **aliasing**. `leaked` and `p._songs` are two names for **one** list in memory. Making the field private did nothing, because the getter handed out the key.
+
+**Fix: never return the internal mutable object.** Return a copy, or a read-only view.
+
+````carousel
+```python
+class Playlist:
+    def __init__(self) -> None:
+        self._songs: list[str] = []
+
+    def add(self, song: str) -> None:
+        if not song:
+            raise ValueError("song required")
+        self._songs.append(song)
+
+    def songs(self) -> tuple[str, ...]:
+        return tuple(self._songs)       # a snapshot: a new, immutable tuple
+
+
+p = Playlist()
+p.add("Alpha")
+snapshot = p.songs()
+try:
+    snapshot.append("x")                # tuples have no append
+except AttributeError:
+    print("cannot change the snapshot")
+p.add("Beta")
+print(snapshot)                         # still the old content
+print(p.songs())
+```
+
+<!-- slide -->
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+public sealed class Playlist
+{
+    private readonly List<string> _songs = new();
+
+    public void Add(string song)
+    {
+        if (string.IsNullOrWhiteSpace(song)) throw new ArgumentException("song required");
+        _songs.Add(song);
+    }
+
+    // Live read-only view: cheap, but it reflects later changes.
+    public IReadOnlyList<string> Songs => _songs.AsReadOnly();
+
+    // Snapshot: safe to keep, costs a copy.
+    public string[] Snapshot() => _songs.ToArray();
+}
+```
+````
+
+### Snapshot or live view?
+
+A **snapshot** (`tuple(x)`, `ToArray()`) is safe to keep and costs O(n) per call. A **live read-only view** (`AsReadOnly()`, `MappingProxyType`) is O(1) but shows later changes. Choose on purpose and say which.
+
+**Two traps**
+
+- **Shallow copies.** A tuple of *mutable* objects protects the list, not the objects inside it. If the items can change, make them immutable too (next section), or copy them as well.
+- **Returning `List<T>` typed as `IReadOnlyList<T>`.** In C#, a caller can cast it back to `List<T>`. `AsReadOnly()` wraps the list, so the cast fails. Prefer the wrapper or a snapshot.
+
+The same rule applies on the way **in**. If a constructor takes a list, copy it: `self._items = list(items)`. Otherwise the caller keeps a second key to your private data.
+
+---
+
+## 8. Immutability: the strongest encapsulation
+
+An **immutable** object cannot change after it is built. There is no door to guard, because there is no change. If you can make a class immutable, do it: you get thread safety, safe sharing and simple reasoning for free.
+
+````carousel
+```python
+from dataclasses import dataclass, replace
+
+
+@dataclass(frozen=True)
+class Money:
+    cents: int
+    currency: str = "INR"
+
+    def __post_init__(self) -> None:
+        if self.cents < 0:
+            raise ValueError("money cannot be negative")
+
+    def plus(self, other: "Money") -> "Money":
+        if other.currency != self.currency:
+            raise ValueError("currency mismatch")
+        return Money(self.cents + other.cents, self.currency)
+
+
+a = Money(500)
+b = a.plus(Money(250))               # a new object; a is untouched
+print(a.cents, b.cents)
+print(replace(a, currency="USD"))
+try:
+    a.cents = 1
+except Exception as exc:
+    print(type(exc).__name__)
+```
+
+<!-- slide -->
+
+```csharp
+using System;
+
+public sealed record Money
+{
+    public long Cents { get; }
+    public string Currency { get; }
+
+    public Money(long cents, string currency = "INR")
+    {
+        if (cents < 0) throw new ArgumentOutOfRangeException(nameof(cents));
+        Cents = cents;
+        Currency = currency;
+    }
+
+    public Money Plus(Money other)
+    {
+        if (other.Currency != Currency) throw new InvalidOperationException("currency mismatch");
+        return new Money(Cents + other.Cents, Currency);
+    }
+}
+```
+````
+
+Output of the Python side:
+
+```text
+500 750
+Money(cents=500, currency='USD')
+FrozenInstanceError
+```
+
+Good candidates for immutability: money, dates, coordinates, ids, ledger entries, configuration. Poor candidates: things with a life story that really change (an order moving to "shipped"). For those, use encapsulated mutation with a validated door, and keep their *parts* immutable.
+
+---
+
+
+
+---
+
+**Next:** [29.3 · Tell, Don't Ask & Hiding Representation](../03-tell-dont-ask-and-hiding-representation/README.md)

@@ -5,6 +5,9 @@
 > **Audience:** LLD / machine-coding rounds — especially “wrap this without rewriting the client”
 
 > [!NOTE]
+> **Quick Overview vs. Deep Dive:** This lesson gives you a fast grouped overview of Structural patterns. Want one dedicated lesson per pattern? See [25 · Design Patterns One at a Time](../25-design-patterns-one-at-a-time/README.md).
+
+> [!NOTE]
 > **In one line:** Structural patterns compose objects into larger structures — **Adapter** changes an interface, **Decorator** adds behavior with the *same* interface, **Facade** simplifies many APIs into one, **Proxy** controls access with the *same* interface, **Composite** treats trees uniformly.
 
 > [!TIP]

@@ -1,0 +1,339 @@
+> **Track:** [33 · UML Class Diagram Relationships](../README.md) · **Part 5 of 5**
+
+# 33.5 · Practice, Mini Library & Interview Q&A
+
+## 19. Practice: eight exercises
+
+Do each one on paper first. Then open the answer.
+
+### Exercise 1. Name the arrow
+
+For each pair, say the arrow: (a) `Teacher` and `Classroom` (a teacher is assigned a classroom), (b) `Document` and `Paragraph`, (c) `Dog` and `Animal`, (d) `Logger` and `Message` (logger has `log(Message m)` only).
+
+<details>
+<summary>Answer</summary>
+
+(a) association `-->` (both live apart). (b) composition `*--` (paragraphs belong to one document and die with it). (c) inheritance `Animal <|-- Dog`. (d) dependency `Logger ..> Message`.
+</details>
+
+### Exercise 2. Class to code
+
+Write the diagram and the code for `Rectangle` with private `width` and `height`, and a public `area()`.
+
+<details>
+<summary>Answer</summary>
+
+```mermaid
+classDiagram
+  class Rectangle {
+    -float width
+    -float height
+    +area() float
+  }
+```
+
+````carousel
+```python
+class Rectangle:
+    def __init__(self, width: float, height: float) -> None:
+        self._width = width
+        self._height = height
+
+    def area(self) -> float:
+        return self._width * self._height
+
+
+print(Rectangle(3, 4).area())
+```
+
+<!-- slide -->
+
+```csharp
+public class Rectangle
+{
+    private readonly double _width, _height;
+    public Rectangle(double width, double height) { _width = width; _height = height; }
+    public double Area() => _width * _height;
+}
+```
+````
+</details>
+
+### Exercise 3. Two objects
+
+Draw an object diagram: two `Player` objects `p1` and `p2` in one `Team` called "Red".
+
+<details>
+<summary>Answer</summary>
+
+```text
+red : Team            p1 : Player        p2 : Player
+name = "Red"          name = "Ravi"      name = "Sita"
+   o---------------------^                    ^
+   o------------------------------------------+
+```
+
+The team holds two references. The objects are separate boxes. The diamond end is at `red`.
+</details>
+
+### Exercise 4. Aggregation or composition?
+
+Decide: (a) `Playlist` and `Song`, (b) `Invoice` and `InvoiceLine`, (c) `Company` and `Employee`.
+
+<details>
+<summary>Answer</summary>
+
+(a) Aggregation: songs survive and sit in many playlists. (b) Composition: a line has no meaning without its invoice. (c) Aggregation: employees live on if the company closes (they go elsewhere). Say your reason aloud.
+</details>
+
+### Exercise 5. Spot the bug in the code
+
+This code claims `Library *-- Book` (composition). What is wrong?
+
+```python
+class Library:
+    def __init__(self, books):
+        self._books = books      # list passed in from outside
+```
+
+<details>
+<summary>Answer</summary>
+
+The books are passed in, so the library did not create them. That is **aggregation** (`o--`). For composition, the library would build its own `Book` objects from data, for example from titles.
+</details>
+
+### Exercise 6. Add the interface
+
+`Dog` and `Robot` can both `speak()`. A `Speaker` function takes either. Draw it and code it.
+
+<details>
+<summary>Answer</summary>
+
+```mermaid
+classDiagram
+  class Speaker {
+    <<interface>>
+    +speak() String
+  }
+  class Dog
+  class Robot
+  Speaker <|.. Dog
+  Speaker <|.. Robot
+```
+
+````carousel
+```python
+from abc import ABC, abstractmethod
+
+
+class Speaker(ABC):
+    @abstractmethod
+    def speak(self) -> str: ...
+
+
+class Dog(Speaker):
+    def speak(self) -> str:
+        return "Woof"
+
+
+class Robot(Speaker):
+    def speak(self) -> str:
+        return "Beep"
+
+
+def announce(s: Speaker) -> str:
+    return s.speak()
+
+
+print(announce(Dog()), announce(Robot()))
+```
+
+<!-- slide -->
+
+```csharp
+public interface ISpeaker { string Speak(); }
+public class Dog : ISpeaker { public string Speak() => "Woof"; }
+public class Robot : ISpeaker { public string Speak() => "Beep"; }
+```
+````
+</details>
+
+### Exercise 7. Multiplicity to code
+
+`Flight "1" --> "0..1" Pilot` and `Flight "1" --> "1..*" Passenger`. Write the constructor.
+
+<details>
+<summary>Answer</summary>
+
+````carousel
+```python
+class Pilot: ...
+class Passenger: ...
+
+
+class Flight:
+    def __init__(self, passengers: list[Passenger], pilot: Pilot | None = None) -> None:
+        if not passengers:                 # 1..*
+            raise ValueError("at least one passenger")
+        self._passengers = list(passengers)
+        self._pilot = pilot                # 0..1
+
+
+print(Flight([Passenger()])._pilot)
+```
+
+<!-- slide -->
+
+```csharp
+public class Flight
+{
+    private readonly List<Passenger> _passengers;
+    private readonly Pilot? _pilot;           // 0..1
+    public Flight(IEnumerable<Passenger> passengers, Pilot? pilot = null)
+    {
+        _passengers = passengers.ToList();
+        if (_passengers.Count == 0) throw new ArgumentException("at least one passenger");
+        _pilot = pilot;
+    }
+}
+public class Pilot { }
+public class Passenger { }
+```
+````
+</details>
+
+### Exercise 8. Code to diagram
+
+Draw this: `class Cart: def __init__(self): self._items = []`, `def add(self, product): self._items.append(product)`, `def checkout(self, payer): return payer.charge(self.total())`.
+
+<details>
+<summary>Answer</summary>
+
+`Cart` keeps `Product`s passed in through `add`: `Cart "1" o-- "*" Product` (aggregation, or plain association). `Cart` uses `payer` only as a parameter: `Cart ..> Payer`.
+
+```mermaid
+classDiagram
+  direction LR
+  class Cart {
+    +add(Product p) void
+    +checkout(Payer p) void
+  }
+  Cart "1" o-- "*" Product
+  Cart ..> Payer : uses
+```
+</details>
+
+---
+
+## 20. Mini project: a tiny library, drawn and coded
+
+Build the model, in both Python and C#, and draw it.
+
+**Requirements.**
+
+- A `Library` has many `Book`s and many `Member`s.
+- A `Book` is either a `PrintedBook` or an `EBook` (inheritance). Both are `Borrowable` (realization).
+- A `Member` can borrow up to three books. A loan records the **due date** (association class `Loan`).
+- A `Library` has several **shelves**, created by the library (composition). A shelf holds book **ids**.
+- `Library.report(printer)` takes a `ReportPrinter` (dependency).
+
+**Steps.**
+
+1. List the nouns and verbs.
+2. Draw one class diagram of at most eight boxes. Pick every arrow with the questions from sections 11 and 13.
+3. Write the Python. Make sure composition uses `new` inside, and aggregation takes parts from outside.
+4. Write the C#. Match the diagram line for line.
+5. Draw a sequence diagram for "a member borrows a book".
+6. Read every line of the class diagram aloud.
+
+**Check yourself.** The same project is available as a code problem where the diagram and the code are both checked: [UML and Code: Mini Library](/practice/code/uml-library-capstone/).
+
+### All the practice problems in one place
+
+| Problem | Skill |
+| :--- | :--- |
+| [UML: One Class, Two Objects](/practice/code/uml-class-and-objects/) | class vs object |
+| [UML: Association](/practice/code/uml-association-students-courses/) | field reference, multiplicity |
+| [UML: Aggregation](/practice/code/uml-aggregation-team-players/) | parts outlive the whole |
+| [UML: Composition](/practice/code/uml-composition-house-rooms/) | whole creates the parts |
+| [UML: Choose the Relationship](/practice/code/uml-choose-the-relationship/) | decide the arrow |
+| [UML: Inheritance](/practice/code/uml-inheritance-vehicles/) | is-a |
+| [UML: Dependency](/practice/code/uml-dependency-report-printer/) | parameter only |
+| [UML: Interface and Realization](/practice/code/uml-realization-printable/) | interface |
+| [UML: Multiplicity](/practice/code/uml-multiplicity-order-lines/) | `1`, `0..1`, `*`, `1..*` |
+| [UML and Code: Mini Library](/practice/code/uml-library-capstone/) | everything together |
+
+---
+
+## 21. Interview questions
+
+<details>
+<summary><strong>1. Aggregation vs composition: what is the difference? [BASIC]</strong></summary>
+
+Both are whole-part. In **aggregation** the parts can live without the whole and may be shared or moved (team and players). In **composition** the whole owns the parts: it creates them and they die with it (house and rooms). I use the lifecycle test ("delete the whole: does the part go?") and the ownership test ("can the part belong to two wholes?"). In code, composition means `new Part()` inside the whole; aggregation means parts are passed in.
+</details>
+
+<details>
+<summary><strong>2. Association vs dependency? [BASIC]</strong></summary>
+
+Association is a **structural** link: the class keeps a reference in a field, so it knows the other across method calls. Dependency is **temporary**: the other class is a parameter, a local variable, or a return type, and is forgotten when the method ends. Association is a solid arrow, dependency is dotted.
+</details>
+
+<details>
+<summary><strong>3. How do you show an interface on a class diagram? [BASIC]</strong></summary>
+
+Put `<<interface>>` above the name (or draw a lollipop). A class that implements it is connected with a **dotted line and a hollow triangle** pointing at the interface (realization). A class that only uses the interface has a dotted arrow (dependency) or solid arrow (association, if it keeps one in a field) to it.
+</details>
+
+<details>
+<summary><strong>4. What does multiplicity mean and how does it appear in code? [BASIC]</strong></summary>
+
+It says how many objects sit at one end of a line. `1` is a required field. `0..1` is optional (`None`, `null`). `*` is a list that can be empty. `1..*` is a list that must have at least one item, which I check in the constructor.
+</details>
+
+<details>
+<summary><strong>5. Is a Python list of objects aggregation or composition? [TRICKY]</strong></summary>
+
+The list itself says nothing. It depends on **who created the objects** and **who else holds them**. If the container builds them and nobody else keeps them, it is composition. If they come from outside and can outlive the container, it is aggregation or association.
+</details>
+
+<details>
+<summary><strong>6. When is an association class needed? [BASIC]</strong></summary>
+
+When the **relationship** has its own data. A grade belongs to the pair (student, course), not to either one. Make `Enrollment` its own class holding both references and the grade.
+</details>
+
+<details>
+<summary><strong>7. Inheritance vs composition: when to pick which? [SCENARIO]</strong></summary>
+
+Inherit for a true is-a where the child can replace the parent anywhere (Liskov). Compose for everything else. A `Stack` is not a `List` (it should not expose `insert(0, x)`), so a stack **has** a list. Composition also lets you swap behaviour at runtime.
+</details>
+
+<details>
+<summary><strong>8. Turn "a library lends books to members" into a diagram. Talk me through it. [SCENARIO]</strong></summary>
+
+Nouns: Library, Book, Member. Verb: lends, which is a `Loan` with a due date, so an association class between Member and Book. Library holds books and members passed in: aggregation, `Library "1" o-- "*" Book`. Member to Loan to Book is association. I add multiplicity (`Member "1" --> "0..3" Loan`) and read each line aloud to check it.
+</details>
+
+---
+
+## Further reading
+
+- [UML class diagrams](https://www.uml-diagrams.org/class-diagrams-overview.html) · uml-diagrams.org overview of class diagram notation
+- [Association, aggregation and composition](https://www.uml-diagrams.org/association.html) · uml-diagrams.org on association ends, multiplicity and shared vs composite aggregation
+- [Mermaid class diagrams](https://mermaid.js.org/syntax/classDiagram.html) · full Mermaid `classDiagram` syntax used in this chapter
+- [Mermaid sequence diagrams](https://mermaid.js.org/syntax/sequenceDiagram.html) · the sequence syntax from section 15
+- [UML Distilled (Martin Fowler)](https://martinfowler.com/books/umlDistilled.html) · the short, practical book on using UML
+- [Python data model](https://docs.python.org/3/reference/datamodel.html) · how objects, classes and `__init__` really work
+- [abc: Abstract Base Classes](https://docs.python.org/3/library/abc.html) · Python's way to write an interface
+- [C# interfaces](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/types/interfaces) · Microsoft Learn on interfaces in C#
+- [C# inheritance](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/object-oriented/inheritance) · Microsoft Learn on base classes, `virtual` and `override`
+
+## Next
+
+[03 · Generics, Exceptions and Value Objects](../03-generics-exceptions-and-value-objects/README.md)
+
+
+---
+
+**Back to track:** [33 · UML Class Diagram Relationships](../README.md)

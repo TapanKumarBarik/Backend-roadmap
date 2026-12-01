@@ -1,0 +1,233 @@
+> **Track:** [30 · OOP Pillar 2: Abstraction](../README.md) · **Part 4 of 4**
+
+# 30.4 · Practice, Pluggable Exporter & Interview Q&A
+
+## 14. Practice
+
+Try each one before you open the answer. Then do the hands-on problems:
+
+- [Abstract Payment Methods](/practice/code/oop-abstract-payment/): write an abstract `PaymentMethod` and three subclasses.
+- [Abstract Class With Shared Code](/practice/code/oop-abstract-report/): write the template method from section 4.3.
+- [UML: Interface and Realization](/practice/code/uml-realization-printable/): draw and code a realization.
+- [Shipping Strategies](/practice/code/lld-shipping-strategies/): swap behaviour behind one contract.
+- Interview sets: [Inheritance, Abstraction and Polymorphism](/practice/interview/oop-inheritance-and-polymorphism/) and [OOP four pillars questions](/practice/interview/oop-four-pillars/).
+
+### Exercise 1: Abstraction or encapsulation?
+
+For each sentence, say which pillar it mainly describes.
+
+1. "A `Wallet` refuses to let `_balance` go below zero."
+2. "Callers use `Logger.log(msg)` and never learn whether it writes to a file or the cloud."
+3. "The `radius` field is private and only changes through `resize()`."
+4. "Our code works with any class that has a `save()` method."
+
+<details>
+<summary>Answer</summary>
+
+1. **Encapsulation** (guarding data with a rule).
+2. **Abstraction** (a contract that hides the how).
+3. **Encapsulation** (hiding a field, controlling change).
+4. **Abstraction** (depending on a capability, like a `Protocol`).
+
+</details>
+
+### Exercise 2: What does this print?
+
+```python
+from abc import ABC, abstractmethod
+
+class Tool(ABC):
+    @abstractmethod
+    def use(self): ...
+
+class Hammer(Tool):
+    def use(self):
+        return "bang"
+
+class Saw(Tool):
+    pass
+
+print(Hammer().use())
+print(Saw().use())
+```
+
+<details>
+<summary>Answer</summary>
+
+It prints `bang`, then crashes on the next line with `TypeError: Can't instantiate abstract class Saw without an implementation for abstract method 'use'` (older Pythons: `... with abstract method use`). The error happens at `Saw()`, before `.use()` is called.
+
+</details>
+
+### Exercise 3: The silent decorator
+
+This class is meant to be abstract. What is wrong, and what is the fix?
+
+```python
+from abc import abstractmethod
+
+class Animal:
+    @abstractmethod
+    def speak(self): ...
+
+print(Animal())
+```
+
+<details>
+<summary>Answer</summary>
+
+`Animal` does not inherit from `ABC`, so `@abstractmethod` is ignored and `Animal()` works (it prints an object). Fix: `class Animal(ABC):`. After that, `Animal()` raises `TypeError`.
+
+</details>
+
+### Exercise 4: Abstract class or interface?
+
+Pick one for each case and say why.
+
+1. Many unrelated types (`Invoice`, `Customer`, `Product`) must be exportable to JSON.
+2. Three report types share a fixed layout (title, rows, footer) but differ in the rows.
+3. You want to replace the real payment gateway with a fake in tests.
+
+<details>
+<summary>Answer</summary>
+
+1. **Interface** (`IExportable`). The types share no identity, only a capability.
+2. **Abstract class** with a template method. The fixed layout is shared code.
+3. **Interface** (`PaymentGateway`). It is a dependency boundary you inject and fake.
+
+</details>
+
+### Exercise 5: Spot the leak
+
+What is wrong with this contract? Rewrite it.
+
+```python
+class Storage(ABC):
+    @abstractmethod
+    def save(self, bucket_name: str, aws_region: str, key: str, data: bytes): ...
+```
+
+<details>
+<summary>Answer</summary>
+
+`bucket_name` and `aws_region` are details of one implementation (a cloud bucket). A `FileStore` has neither. Rewrite as `def save(self, key: str, data: bytes) -> None` and pass the bucket and region to the constructor of `BucketStore`.
+
+</details>
+
+### Exercise 6: Should this be abstract?
+
+A teammate writes `IEmailValidator` and `EmailValidator`. There is one class, no tests that fake it, and no other validator planned. What do you say in code review?
+
+<details>
+<summary>Answer</summary>
+
+Remove the interface for now. It is premature abstraction: one implementation and no fake. Callers can use `EmailValidator` directly. Introduce the interface the day a second validator or a test double is truly needed. The refactor is small.
+
+</details>
+
+---
+
+## 15. Mini project: a pluggable exporter
+
+**Goal.** Build a small program that exports a list of records in different formats, using abstraction so that new formats can be added without changing the caller.
+
+**Requirements.**
+
+1. Records are plain dictionaries, for example `{"name": "Ana", "score": 90}`.
+2. Create an abstract class `Exporter` with:
+   - a concrete method `export(records) -> str` that checks the input is not empty, calls the abstract steps below in order, and joins the result (template method);
+   - abstract `header(records) -> str`, abstract `row(record) -> str`;
+   - an abstract property `extension` (`"csv"`, `"json"`, `"md"`).
+3. Implement `CsvExporter`, `MarkdownTableExporter` and `JsonLinesExporter`.
+4. Write `save_report(exporter: Exporter, store: BlobStore, name, records)` that writes `name + "." + exporter.extension` through the `BlobStore` from section 9.
+5. Write a `FakeExporter` and prove with a test that `save_report` works with it and an `InMemoryStore`.
+6. Add a fourth format by adding **one new class only**. If you had to edit `save_report`, your abstraction leaked. Find the leak.
+
+**Stretch.**
+
+- Add a `Protocol` called `Sink` with one method `write(text)` and let `save_report` accept anything that matches, including `sys.stdout`.
+- Draw the class diagram in [LLD Studio](/tools/lld-studio/) with `<<abstract>>` and `<<interface>>` stereotypes.
+- Write a short note: which parts are template method, which are dependency inversion, and which parts you chose not to abstract, and why.
+
+**Done when.** Adding a format touches one new class, the tests use only fakes, and `Exporter()` raises `TypeError` (Python) or fails to compile (C#).
+
+---
+
+## 16. Interview questions and model answers
+
+<details>
+<summary><strong>1. What is abstraction, and how is it different from encapsulation? [BASIC]</strong></summary>
+
+Abstraction shows the essential contract and hides the complexity behind it. Encapsulation protects the internal data with access control and validation. Abstraction is about what the outside **sees** (a small, stable set of operations). Encapsulation is about what the outside **cannot touch** (private state). Car example: pedals and steering wheel are the abstraction. The sealed engine bay is the encapsulation.
+
+</details>
+
+<details>
+<summary><strong>2. Abstract class or interface? And what is an abstract method? [BASIC]</strong></summary>
+
+An **abstract method** is one operation with a signature and no body. An **abstract class** is incomplete on purpose and cannot be instantiated. It may mix abstract methods with concrete methods, state and a constructor. An **interface** is a pure contract: what a type **can do**, no instance state, and a class can implement many. Use an abstract class when implementations share code or state (template method). Use an interface for a capability across unrelated types or at a dependency boundary. C# allows one base class only. In Python the closest to an interface is a `Protocol` or an ABC with only abstract methods.
+
+</details>
+
+<details>
+<summary><strong>3. Can you instantiate an abstract class? Can it have a constructor? [TRICKY]</strong></summary>
+
+No to the first. C# rejects `new Shape()` with CS0144. Python raises `TypeError: Can't instantiate abstract class ...` when the class uses `ABC` and a method is still unimplemented. The same applies to a subclass that skipped one. You can hold a variable of the abstract type that refers to a concrete object: `Shape s = new Circle(1);`. Yes to the second: subclasses call it through `super().__init__(...)` or `: base(...)`, and it is the right place for shared validation. Follow-up: never call an abstract or virtual method from it, because the subclass is not built yet. One more trap: in Python, without `ABC` the `@abstractmethod` decorator is silently ignored.
+
+</details>
+
+<details>
+<summary><strong>4. Does Python have interfaces? [BASIC]</strong></summary>
+
+Not as a keyword, but it has three ways to get the same effect. **Duck typing**: call the method and trust the object. **ABCs** (`abc.ABC` plus `@abstractmethod`): nominal, you must inherit, and Python enforces the contract at instantiation. **`typing.Protocol`**: structural, a type checker verifies the methods without inheritance. With `@runtime_checkable`, `isinstance` works too, but it only checks that the methods exist.
+
+</details>
+
+<details>
+<summary><strong>5. A teammate's `Storage.save(bucket_name, aws_region, key, data)` feels wrong. What is it, and how do you fix it? [SCENARIO]</strong></summary>
+
+It is a **leaky abstraction**: callers must know a detail of one implementation, and a `FileStore` has no bucket or region. Other signs: `connect()` must be called first, or code does `isinstance(store, FileStore)`. Fix: make the contract speak the caller's language (`save(key, data)`) and push bucket and region into the constructor of `BucketStore`.
+
+</details>
+
+<details>
+<summary><strong>6. How does abstraction help testing? [SCENARIO]</strong></summary>
+
+If `Notifier` depends on a `Channel` contract and receives it through its constructor, a test passes a `FakeChannel` that records messages. The test is fast, with no network and no flakiness. If `Notifier` created `EmailSender` itself, you could not test it without side effects. This is Dependency Inversion: high-level code and low-level code both depend on an abstraction.
+
+</details>
+
+<details>
+<summary><strong>7. A teammate adds `IEmailValidator` with one implementation and no fake. What do you say in review? [SCENARIO]</strong></summary>
+
+Remove it for now. That is premature abstraction: one implementation, no test double, no realistic second case. It adds files and indirection with no flexibility. Introduce the interface the day a second validator or a fake is truly needed. A wrong abstraction is harder to fix than a little duplication.
+
+</details>
+
+<details>
+<summary><strong>8. What is the template method pattern and why does it use an abstract class? [TRICKY]</strong></summary>
+
+A base class defines a fixed algorithm in a concrete method (`generate()`) and leaves some steps abstract (`title()`, `body_lines()`). The order is guaranteed because subclasses do not control it. An abstract class fits because it can hold the algorithm, shared state and the abstract steps in one place. An interface cannot hold shared state, and a default method is a poor home for a real algorithm.
+
+</details>
+
+---
+
+## 17. Further reading
+
+- [Python docs: `abc` - Abstract Base Classes](https://docs.python.org/3/library/abc.html)
+- [Python docs: `typing.Protocol`](https://docs.python.org/3/library/typing.html#typing.Protocol)
+- [PEP 544: Protocols, structural subtyping (static duck typing)](https://peps.python.org/pep-0544/)
+- [Microsoft Learn: Abstract and sealed classes and class members (C#)](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/abstract-and-sealed-classes-and-class-members)
+- [Microsoft Learn: Interfaces, define behavior for multiple types (C#)](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/types/interfaces)
+- [Dependency Inversion Principle (Robert C. Martin's SOLID principle)](https://en.wikipedia.org/wiki/Dependency_inversion_principle)
+- [Refactoring Guru: Template Method](https://refactoring.guru/design-patterns/template-method)
+- [Joel Spolsky: The Law of Leaky Abstractions](https://www.joelonsoftware.com/2002/11/11/the-law-of-leaky-abstractions/)
+
+---
+
+Previous: [OOP Pillar 1: Encapsulation](../29-oop-pillar-1-encapsulation/README.md) · Next: [OOP Pillar 3: Inheritance](../31-oop-pillar-3-inheritance/README.md)
+
+
+---
+
+**Back to track:** [30 · OOP Pillar 2: Abstraction](../README.md)

@@ -1,0 +1,372 @@
+> **Track:** [30 · OOP Pillar 2: Abstraction](../README.md) · **Part 2 of 4**
+
+# 30.2 · Designing Abstractions & Dependency Inversion
+
+## 6. Designing a good abstraction
+
+### 6.1 Five habits
+
+1. **Keep it small.** Fewer methods mean fewer ways to break and fewer things for implementers to write.
+2. **Keep it stable.** The contract is the part that many callers depend on. Changing it costs everyone.
+3. **Name by "what", not "how".** `store.save(key, data)` beats `store.write_to_disk(path, bytes)`.
+4. **Talk in the caller's language.** Take and return domain values, not SMTP settings or SQL strings.
+5. **Write down the promises.** Say what a method does when input is bad or the resource is missing. Implementers must all behave the same way.
+
+### 6.2 Leaky abstractions
+
+An abstraction **leaks** when callers must know the hidden detail to use it correctly.
+
+````carousel
+```python
+from abc import ABC, abstractmethod
+
+
+# LEAKY: the contract exposes how email works
+class LeakyChannel(ABC):
+    @abstractmethod
+    def send(self, smtp_host: str, port: int, use_tls: bool, to: str, text: str): ...
+
+
+# CLEAN: configuration lives inside the implementation
+class Channel(ABC):
+    @abstractmethod
+    def send(self, to: str, text: str) -> None: ...
+
+
+class EmailChannel(Channel):
+    def __init__(self, smtp_host: str, port: int = 587, use_tls: bool = True) -> None:
+        self.smtp_host, self.port, self.use_tls = smtp_host, port, use_tls
+
+    def send(self, to: str, text: str) -> None:
+        print(f"email via {self.smtp_host}:{self.port} to {to}: {text}")
+
+
+class SmsChannel(Channel):
+    def send(self, to: str, text: str) -> None:
+        print(f"sms to {to}: {text}")
+
+
+for channel in [EmailChannel("mail.example.com"), SmsChannel()]:
+    channel.send("ana", "Your order shipped")
+```
+<!-- slide -->
+```csharp
+using System;
+
+// LEAKY: the contract exposes how email works
+public interface ILeakyChannel
+{
+    void Send(string smtpHost, int port, bool useTls, string to, string text);
+}
+
+// CLEAN: configuration lives inside the implementation
+public interface IChannel
+{
+    void Send(string to, string text);
+}
+
+public class EmailChannel : IChannel
+{
+    private readonly string _host;
+    private readonly int _port;
+
+    public EmailChannel(string host, int port = 587) { _host = host; _port = port; }
+
+    public void Send(string to, string text) =>
+        Console.WriteLine($"email via {_host}:{_port} to {to}: {text}");
+}
+
+public class SmsChannel : IChannel
+{
+    public void Send(string to, string text) =>
+        Console.WriteLine($"sms to {to}: {text}");
+}
+
+public class Program
+{
+    public static void Main()
+    {
+        IChannel[] channels = { new EmailChannel("mail.example.com"), new SmsChannel() };
+        foreach (var channel in channels) channel.Send("ana", "Your order shipped");
+    }
+}
+```
+````
+
+**Expected output (both languages):**
+
+```text
+email via mail.example.com:587 to ana: Your order shipped
+sms to ana: Your order shipped
+```
+
+The leaky version cannot even be implemented by `SmsChannel`: SMS has no SMTP host. A contract that only fits one implementation is not an abstraction. It is that one class wearing a costume.
+
+Other signs of a leak: methods that must be called in a secret order, exceptions that only one implementation throws, `isinstance` checks in the caller, and comments like "only works for the database version".
+
+### 6.3 Interface Segregation: small contracts
+
+The **Interface Segregation Principle** (the "I" in SOLID) says: **no class should be forced to depend on methods it does not use**. Prefer several small contracts over one fat contract.
+
+````carousel
+```python
+from typing import Protocol
+
+
+class Reader(Protocol):
+    def read(self) -> str: ...
+
+
+class Writer(Protocol):
+    def write(self, text: str) -> None: ...
+
+
+class Clock:  # can only be read
+    def read(self) -> str:
+        return "12:00"
+
+
+class Notebook:  # can do both
+    def __init__(self) -> None:
+        self.text = ""
+
+    def read(self) -> str:
+        return self.text
+
+    def write(self, text: str) -> None:
+        self.text += text
+
+
+def copy(source: Reader, target: Writer) -> None:
+    target.write(source.read())
+
+
+book = Notebook()
+copy(Clock(), book)
+print(book.read())
+```
+<!-- slide -->
+```csharp
+using System;
+
+public interface IReader { string Read(); }
+public interface IWriter { void Write(string text); }
+
+public class Clock : IReader { public string Read() => "12:00"; }
+
+public class Notebook : IReader, IWriter
+{
+    private string _text = "";
+    public string Read() => _text;
+    public void Write(string text) { _text += text; }
+}
+
+public class Program
+{
+    public static void Copy(IReader source, IWriter target) => target.Write(source.Read());
+    public static void Main()
+    {
+        var book = new Notebook();
+        Copy(new Clock(), book);
+        Console.WriteLine(book.Read());
+    }
+}
+```
+````
+
+**Expected output (both languages):** `12:00`
+
+One fat `IReaderWriter` would force `Clock` to implement `Write` and throw "not supported". Small contracts keep every implementer honest.
+
+### 6.4 Program to an interface
+
+"Program to an interface, not an implementation" means: **declare your variables, parameters and fields with the abstract type**, and create the concrete object in only one place (often at the program start).
+
+- Good: `def archive(store: BlobStore)` and `void Archive(IBlobStore store)`.
+- Weak: `def archive(store: FileStore)`.
+
+The first works with any store, today and tomorrow. The second welds your function to one.
+
+---
+
+## 7. Dependency inversion in one page
+
+The **Dependency Inversion Principle** (the "D" in SOLID, by Robert C. Martin) has two parts:
+
+1. High-level code should not depend on low-level code. **Both should depend on abstractions.**
+2. Abstractions should not depend on details. **Details should depend on abstractions.**
+
+"High-level" means your business rule (send a welcome message). "Low-level" means a tool (SMTP, a database, a file). Without the abstraction, your rule is chained to one tool. With it, the arrow flips: the tool plugs into a socket your rule defined.
+
+```mermaid
+flowchart LR
+  subgraph Before["Before: rule depends on the tool"]
+    N1["Notifier"] --> E1["EmailSender<br/>(SMTP)"]
+  end
+  subgraph After["After: both depend on the contract"]
+    N2["Notifier"] --> C["Channel<br/>(abstraction)"]
+    E2["EmailChannel"] -.->|implements| C
+    F["FakeChannel<br/>(tests)"] -.->|implements| C
+  end
+```
+
+### 7.1 Before and after, with a fake for tests
+
+````carousel
+```python
+from abc import ABC, abstractmethod
+
+
+# ---------- BEFORE: Notifier builds and depends on EmailSender ----------
+class EmailSender:
+    def send_email(self, to: str, text: str) -> None:
+        print(f"SMTP -> {to}: {text}")
+
+
+class NotifierBefore:
+    def __init__(self) -> None:
+        self.sender = EmailSender()  # hard-wired; a test would send real email
+
+    def welcome(self, user: str) -> None:
+        self.sender.send_email(user, "Welcome!")
+
+
+# ---------- AFTER: Notifier depends on a Channel contract ----------
+class Channel(ABC):
+    @abstractmethod
+    def send(self, to: str, text: str) -> None: ...
+
+
+class EmailChannel(Channel):
+    def send(self, to: str, text: str) -> None:
+        print(f"SMTP -> {to}: {text}")
+
+
+class FakeChannel(Channel):  # for tests: records, sends nothing
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str]] = []
+
+    def send(self, to: str, text: str) -> None:
+        self.sent.append((to, text))
+
+
+class Notifier:
+    def __init__(self, channel: Channel) -> None:  # injected from outside
+        self.channel = channel
+
+    def welcome(self, user: str) -> None:
+        self.channel.send(user, "Welcome!")
+
+
+NotifierBefore().welcome("ana@x.com")      # works, but untestable without SMTP
+Notifier(EmailChannel()).welcome("bo@x.com")
+
+fake = FakeChannel()                        # the test
+Notifier(fake).welcome("cy@x.com")
+assert fake.sent == [("cy@x.com", "Welcome!")]
+print("test passed:", fake.sent)
+```
+<!-- slide -->
+```csharp
+using System;
+using System.Collections.Generic;
+
+// ---------- BEFORE ----------
+public class EmailSender
+{
+    public void SendEmail(string to, string text) => Console.WriteLine($"SMTP -> {to}: {text}");
+}
+
+public class NotifierBefore
+{
+    private readonly EmailSender _sender = new EmailSender();   // hard-wired
+    public void Welcome(string user) => _sender.SendEmail(user, "Welcome!");
+}
+
+// ---------- AFTER ----------
+public interface IChannel
+{
+    void Send(string to, string text);
+}
+
+public class EmailChannel : IChannel
+{
+    public void Send(string to, string text) => Console.WriteLine($"SMTP -> {to}: {text}");
+}
+
+public class FakeChannel : IChannel   // for tests: records, sends nothing
+{
+    public List<(string To, string Text)> Sent { get; } = new();
+    public void Send(string to, string text) => Sent.Add((to, text));
+}
+
+public class Notifier
+{
+    private readonly IChannel _channel;
+    public Notifier(IChannel channel) { _channel = channel; }   // injected
+    public void Welcome(string user) => _channel.Send(user, "Welcome!");
+}
+
+public class Program
+{
+    public static void Main()
+    {
+        new NotifierBefore().Welcome("ana@x.com");
+        new Notifier(new EmailChannel()).Welcome("bo@x.com");
+
+        var fake = new FakeChannel();
+        new Notifier(fake).Welcome("cy@x.com");
+        Console.WriteLine(fake.Sent.Count == 1 && fake.Sent[0] == ("cy@x.com", "Welcome!")
+            ? "test passed: [(cy@x.com, Welcome!)]"
+            : "test FAILED");
+    }
+}
+```
+````
+
+**Expected output (Python):**
+
+```text
+SMTP -> ana@x.com: Welcome!
+SMTP -> bo@x.com: Welcome!
+test passed: [('cy@x.com', 'Welcome!')]
+```
+
+**Expected output (C#):**
+
+```text
+SMTP -> ana@x.com: Welcome!
+SMTP -> bo@x.com: Welcome!
+test passed: [(cy@x.com, Welcome!)]
+```
+
+What improved:
+
+- **Testing.** The `Notifier` test needs no network, no SMTP server, no mail in someone's inbox.
+- **Change.** Adding `SmsChannel` means adding one class. `Notifier` does not change.
+- **Where the tool is chosen.** One place, at the edge of the program, instead of inside every class.
+
+Dependency *inversion* is the principle. Dependency *injection* (passing the channel in through the constructor) is the technique that makes it easy. They are related, but they are not the same thing.
+
+---
+
+## 8. When NOT to abstract
+
+Abstraction costs something: an extra file, an extra jump when reading, an extra name to learn. Pay that cost only when it buys something.
+
+| Smell | What it looks like | What to do |
+| :--- | :--- | :--- |
+| **Premature abstraction** | `IUserService` with exactly one class `UserService`, and no tests that fake it | Delete the interface. Add it the day a second implementation or a fake is needed |
+| **Speculative generality** | "We might add PayPal one day", so you build a plugin system for one provider | Build for today. Refactor when the second case arrives (it is cheap if the code is clean) |
+| **Wrong abstraction** | Two classes look alike, so you force a shared base, then keep adding flags and `if` branches to it | Duplicate the code, wait for a third case, then abstract what is truly common |
+| **Abstraction for its own sake** | Every class has an interface, a factory and a manager | Ask: "What breaks if I delete this layer?" If nothing, delete it |
+
+A useful rule: **wait for the second real case**. One example tells you nothing about what varies. Two or three examples show you where the seams are. Many experienced engineers repeat this as "duplication is cheaper than the wrong abstraction".
+
+---
+
+
+
+---
+
+**Next:** [30.3 · Worked Storage Abstraction & Anti-Patterns](../03-worked-storage-abstraction/README.md)

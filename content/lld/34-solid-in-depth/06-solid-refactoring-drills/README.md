@@ -33,6 +33,16 @@
 
 ## 2. Diagnose first: the symptom table
 
+```mermaid
+flowchart LR
+    REC["0. Record Output"] --> SRP["1. Split by Actor (SRP)"]
+    SRP --> DIP["2. Inject Collaborators (DIP)"]
+    DIP --> OCP["3. Replace Switch w/ Registry (OCP)"]
+    OCP --> ISP["4. Slim Interfaces (ISP)"]
+    ISP --> LSP["5. Contract Tests (LSP)"]
+    LSP --> VER["6. Re-run Recording"]
+```
+
 Before fixing, name the problem. Most smells point at one principle:
 
 | What you see | Likely principle |
@@ -393,6 +403,26 @@ Yes. Interfaces for pure helpers and one-method classes everywhere create indire
 | 4 | ISP | Keep each interface to the methods its caller uses |
 | 5 | LSP | One contract test for every implementation |
 | 6 | All | Re-run the recording: identical output |
+
+### C# Reference: Clean Refactored Shape (SRP + OCP + DIP)
+
+```csharp
+public interface IPriceRule { decimal Apply(decimal amount); }
+
+public sealed class VipRule : IPriceRule
+{
+    public decimal Apply(decimal amount) => amount * 0.90m;
+}
+
+public sealed class CheckoutService
+{
+    private readonly IReadOnlyDictionary<string, IPriceRule> _rules;
+    public CheckoutService(IReadOnlyDictionary<string, IPriceRule> rules) => _rules = rules;
+
+    public decimal Total(string tier, decimal subtotal) =>
+        _rules.TryGetValue(tier, out var rule) ? rule.Apply(subtotal) : subtotal;
+}
+```
 
 ---
 

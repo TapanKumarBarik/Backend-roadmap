@@ -1,0 +1,444 @@
+> **Track:** [33 · UML Class Diagram Relationships](../README.md) · **Part 4 of 5**
+
+# 33.4 · Requirements to UML & Sequence Diagrams
+
+## 13. From a requirements paragraph to a diagram (the noun and verb method)
+
+**Method.**
+
+1. Read the paragraph. **Underline the nouns**: candidate classes.
+2. **Underline the verbs**: candidate methods, and also hints of relationships.
+3. Throw away nouns that are only **attributes** (name, price, date) or are outside the system.
+4. For each pair, ask the two questions: *keep or use?* *die together?* Pick the arrow.
+5. Add multiplicity. Add `<<interface>>` where behaviour varies.
+6. Write the code from the diagram. Check it reads back to the same diagram.
+
+### Worked example: a small online shop
+
+> *A **customer** places **orders**. An order has one or more **lines**; each line is for a **product** and a **quantity**. An order is **paid** with a **payment method**: card or cash. The order can **calculate its total**. A customer keeps several **addresses**.*
+
+**Step 1 and 2: nouns and verbs.**
+
+| Noun | Decision |
+| :--- | :--- |
+| customer | class `Customer` |
+| order | class `Order` |
+| line | class `OrderLine` |
+| product | class `Product` |
+| quantity | attribute of `OrderLine` |
+| payment method (card, cash) | interface `PaymentMethod` with two classes |
+| total | method `total()` on `Order` |
+| address | class `Address` |
+
+| Verb | Becomes |
+| :--- | :--- |
+| places | `Customer` knows its orders |
+| has lines | `Order` owns `OrderLine` |
+| is for a product | `OrderLine` refers to `Product` |
+| is paid | `Order.pay(method)`: a dependency on `PaymentMethod` |
+| calculate total | `Order.total()` |
+
+**Step 4: pick each arrow.**
+
+| Pair | Questions | Arrow |
+| :--- | :--- | :--- |
+| Customer, Order | Keeps? Yes. Dies together? No (audit) | association `-->` |
+| Order, OrderLine | Part? Yes. Dies together? Yes | composition `*--` |
+| OrderLine, Product | Keeps? Yes. Dies together? No | association `-->` |
+| Order, PaymentMethod | Only a parameter of `pay` | dependency `..>` |
+| Card/Cash, PaymentMethod | Implements | realization `<\|..` |
+| Customer, Address | Part? Yes. One owner, dies together | composition `*--` |
+
+**Step 5: the diagram.**
+
+```mermaid
+classDiagram
+  direction LR
+  class Customer {
+    -String name
+  }
+  class Address {
+    -String city
+  }
+  class Order {
+    +total() int
+    +pay(PaymentMethod m) String
+  }
+  class OrderLine {
+    -int qty
+  }
+  class Product {
+    -String name
+    -int priceCents
+  }
+  Customer "1" --> "0..*" Order : places
+  Customer "1" *-- "0..*" Address
+  Order "1" *-- "1..*" OrderLine
+  OrderLine "*" --> "1" Product
+```
+
+```mermaid
+classDiagram
+  direction LR
+  class PaymentMethod {
+    <<interface>>
+    +pay(int cents) String
+  }
+  class CardPayment {
+    +pay(int cents) String
+  }
+  class CashPayment {
+    +pay(int cents) String
+  }
+  class Order {
+    +pay(PaymentMethod m) String
+  }
+  PaymentMethod <|.. CardPayment
+  PaymentMethod <|.. CashPayment
+  Order ..> PaymentMethod : uses
+```
+
+(Two small diagrams are easier to read than one big one. Split by theme.)
+
+**Step 6: the code.**
+
+````carousel
+```python
+from __future__ import annotations
+from abc import ABC, abstractmethod
+
+
+class PaymentMethod(ABC):                       # <<interface>>
+    @abstractmethod
+    def pay(self, cents: int) -> str: ...
+
+
+class CardPayment(PaymentMethod):
+    def __init__(self, last4: str) -> None:
+        self._last4 = last4
+
+    def pay(self, cents: int) -> str:
+        return f"Paid {cents} by card ending {self._last4}"
+
+
+class CashPayment(PaymentMethod):
+    def pay(self, cents: int) -> str:
+        return f"Paid {cents} in cash"
+
+
+class Product:
+    def __init__(self, name: str, price_cents: int) -> None:
+        self.name = name
+        self.price_cents = price_cents
+
+
+class OrderLine:
+    def __init__(self, product: Product, qty: int) -> None:
+        self._product = product                  # association: field
+        self._qty = qty
+
+    def subtotal(self) -> int:
+        return self._product.price_cents * self._qty
+
+
+class Order:
+    def __init__(self, items: list[tuple[Product, int]]) -> None:
+        if not items:
+            raise ValueError("an order needs at least one line")
+        # composition: the order creates its own lines
+        self._lines = [OrderLine(p, q) for p, q in items]
+
+    def total(self) -> int:
+        return sum(line.subtotal() for line in self._lines)
+
+    def pay(self, method: PaymentMethod) -> str:   # dependency: parameter only
+        return method.pay(self.total())
+
+
+class Address:
+    def __init__(self, city: str) -> None:
+        self.city = city
+
+
+class Customer:
+    def __init__(self, name: str, cities: list[str]) -> None:
+        self.name = name
+        self._addresses = [Address(c) for c in cities]   # composition
+        self._orders: list[Order] = []                    # association
+
+    def place(self, order: Order) -> None:
+        self._orders.append(order)
+
+    def order_count(self) -> int:
+        return len(self._orders)
+
+
+pen = Product("Pen", 150)
+book = Product("Book", 1200)
+order = Order([(pen, 2), (book, 1)])
+amy = Customer("Amy", ["Pune"])
+amy.place(order)
+print(order.total(), amy.order_count())
+print(order.pay(CardPayment("4242")))
+print(order.pay(CashPayment()))
+```
+
+<!-- slide -->
+
+```csharp
+public interface IPaymentMethod
+{
+    string Pay(int cents);
+}
+
+public class CardPayment : IPaymentMethod
+{
+    private readonly string _last4;
+    public CardPayment(string last4) => _last4 = last4;
+    public string Pay(int cents) => $"Paid {cents} by card ending {_last4}";
+}
+
+public class CashPayment : IPaymentMethod
+{
+    public string Pay(int cents) => $"Paid {cents} in cash";
+}
+
+public record Product(string Name, int PriceCents);
+
+public class OrderLine
+{
+    private readonly Product _product;          // association: field
+    private readonly int _qty;
+
+    public OrderLine(Product product, int qty)
+    {
+        _product = product;
+        _qty = qty;
+    }
+
+    public int Subtotal() => _product.PriceCents * _qty;
+}
+
+public class Order
+{
+    private readonly List<OrderLine> _lines;
+
+    public Order(IEnumerable<(Product Product, int Qty)> items)
+    {
+        // composition: the order creates its own lines
+        _lines = items.Select(i => new OrderLine(i.Product, i.Qty)).ToList();
+        if (_lines.Count == 0)
+            throw new ArgumentException("an order needs at least one line");
+    }
+
+    public int Total() => _lines.Sum(l => l.Subtotal());
+
+    // dependency: the payment method is a parameter only
+    public string Pay(IPaymentMethod method) => method.Pay(Total());
+}
+
+public class Address
+{
+    public string City { get; }
+    public Address(string city) => City = city;
+}
+
+public class Customer
+{
+    public string Name { get; }
+    private readonly List<Address> _addresses;              // composition
+    private readonly List<Order> _orders = new();           // association
+
+    public Customer(string name, IEnumerable<string> cities)
+    {
+        Name = name;
+        _addresses = cities.Select(c => new Address(c)).ToList();
+    }
+
+    public void Place(Order order) => _orders.Add(order);
+    public int OrderCount() => _orders.Count;
+}
+```
+````
+
+Notice how each arrow shows up in the code: **dependency** = parameter, **association** = field set from outside, **composition** = `new` inside the constructor, **realization** = `extends` an interface.
+
+**Extension point.** Requirement changes: "add gift cards." That is one new class realizing `PaymentMethod`; `Order.pay` and the diagram's existing lines do not change. "An order can have several shipments" means one new `Order *-- Shipment` composition with multiplicity `*`. If a change forces you to redraw old arrows, your first arrows were wrong.
+
+---
+
+## 14. From code back to a diagram
+
+You will often get code and be asked to draw it. Use this table.
+
+| You see in the code | Draw |
+| :--- | :--- |
+| `class A(B)` / `class A : B` where B is a class | `B <\|-- A` |
+| `class A(B)` / `class A : IB` where B is an interface | `IB <\|.. A` |
+| A field of type B, passed in | `A --> B` (or `o--` if it is a part) |
+| A field of type `list[B]`, parts passed in | `A "1" o-- "*" B` |
+| A field created with `new B()` inside A | `A *-- B` |
+| B appears only in a parameter, local variable or return | `A ..> B` |
+| Field type is a primitive (`int`, `str`) | An attribute in the box, no line |
+
+### Exercise: read this and draw it
+
+````carousel
+```python
+class Engine:
+    def start(self) -> str:
+        return "vroom"
+
+
+class Driver:
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+
+class Garage:
+    def inspect(self, car: "Car") -> str:
+        return car.model
+
+
+class Car:
+    def __init__(self, model: str, driver: Driver) -> None:
+        self.model = model
+        self._engine = Engine()      # created inside
+        self._driver = driver        # passed in
+
+    def start(self) -> str:
+        return self._engine.start()
+```
+
+<!-- slide -->
+
+```csharp
+public class Engine
+{
+    public string Start() => "vroom";
+}
+
+public class Driver
+{
+    public string Name { get; }
+    public Driver(string name) => Name = name;
+}
+
+public class Garage
+{
+    public string Inspect(Car car) => car.Model;
+}
+
+public class Car
+{
+    public string Model { get; }
+    private readonly Engine _engine = new();   // created inside
+    private readonly Driver _driver;           // passed in
+
+    public Car(string model, Driver driver)
+    {
+        Model = model;
+        _driver = driver;
+    }
+
+    public string Start() => _engine.Start();
+}
+```
+````
+
+**Answer:** `Car *-- Engine` (created inside), `Car --> Driver` (passed in, kept), `Garage ..> Car` (parameter only).
+
+```mermaid
+classDiagram
+  direction LR
+  class Car
+  class Engine
+  class Driver
+  class Garage
+  Car "1" *-- "1" Engine
+  Car "*" --> "1" Driver
+  Garage ..> Car : inspects
+```
+
+Practice: [UML and Code: Mini Library](/practice/code/uml-library-capstone/).
+
+---
+
+## 15. A companion: the sequence diagram
+
+A class diagram shows the **structure**. A **sequence diagram** shows **one scenario over time**: who calls whom, in what order. Use it for "what happens when the user pays?".
+
+- Each participant has a vertical **lifeline**.
+- `->>` is a call. `-->>` is a reply.
+- Time flows **down**.
+
+```mermaid
+sequenceDiagram
+  participant C as Customer
+  participant O as Order
+  participant P as PaymentMethod
+  C->>O: pay(card)
+  O->>O: total()
+  O->>P: pay(cents)
+  P-->>O: "Paid ..."
+  O-->>C: receipt
+```
+
+Read it: *The customer asks the order to pay with a card. The order works out its total. It asks the payment method to pay that amount. The payment method answers, and the order returns a receipt.*
+
+Every arrow in the sequence diagram must match a **method** on the class diagram. If the order calls `P.pay()`, then `PaymentMethod` must list `pay()`. That is the best check you have that both diagrams agree.
+
+---
+
+## 16. Common mistakes and anti-patterns
+
+| Mistake | Why it hurts | Fix |
+| :--- | :--- | :--- |
+| Every association drawn as a plain line | Reader cannot tell field from parameter | Use `-->` with direction, and `..>` for parameters |
+| Everything is composition | Hides the real lifecycle; hard to reuse parts | Apply the lifecycle and ownership tests |
+| Aggregation everywhere "just in case" | The diamond carries no information | Use plain association unless there is a real whole-part |
+| Both directions drawn without need | Two things to keep in sync | One direction by default |
+| No multiplicity | `1` or many? Nobody knows | Add `1`, `0..1`, `*`, `1..*` |
+| Getters and setters in boxes | Noise hides the behaviour | Show only the methods that carry the story |
+| Too many classes (20+ on the board) | Reader gets lost | Split by theme. 5 to 8 boxes per diagram |
+| Inheritance used only for code reuse | Breaks substitution | Compose instead |
+| Solid triangle line to an interface | Wrong arrow | Dotted line with hollow triangle |
+| Diagram and code disagree | The diagram is a lie | Redraw from the code, or fix the code |
+| Drawing `Customer --> String` | Primitives are attributes | Put `name : String` inside the box |
+
+---
+
+## 17. What you would say in two minutes
+
+> "A class diagram has boxes for classes and lines for relationships. I draw the weakest line that is true. If a class only takes another as a parameter, that is a **dependency**, a dotted arrow. If it keeps a reference in a field, that is an **association**, a solid arrow, with multiplicity. If the reference is a *part of a whole* and the part can live on its own, like players in a team, that is **aggregation**, a hollow diamond. If the whole creates the part and the part dies with it, like rooms in a house, that is **composition**, a filled diamond. **Inheritance** is a solid line with a hollow triangle, for a real is-a. **Realization** is the same triangle on a dotted line, for a class that implements an interface. I add multiplicity at the ends and read every line back as a sentence. In code: composition means the whole does `new Part()`; aggregation means the parts are passed in; dependency means the other class is only a parameter."
+
+---
+
+## 18. Cheat sheet
+
+| Relationship | Mermaid | Line look | Lifecycle | In code | Example |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Dependency | `A ..> B` | dotted, open arrow | none | parameter / local | Printer uses Report |
+| Association | `A --> B` | solid, open arrow | independent | field set from outside | Student and Course |
+| Aggregation | `A o-- B` | hollow diamond | parts outlive whole | list, parts passed in | Team and Player |
+| Composition | `A *-- B` | filled diamond | parts die with whole | `new` in constructor | House and Room |
+| Inheritance | `P <\|-- C` | solid, hollow triangle | n/a | `class C(P)` / `C : P` | Car is a Vehicle |
+| Realization | `I <\|.. C` | dotted, hollow triangle | n/a | implements interface | Invoice is Printable |
+
+| Multiplicity | Meaning | Code |
+| :---: | :--- | :--- |
+| `1` | exactly one | required field |
+| `0..1` | optional | `None` / `null` allowed |
+| `*` | zero or many | list |
+| `1..*` | at least one | non-empty list |
+
+| Visibility | `+` public | `-` private | `#` protected | `~` package |
+| :--- | :---: | :---: | :---: | :---: |
+
+---
+
+
+
+---
+
+**Next:** [33.5 · Practice, Mini Library & Interview Q&A](../05-practice-mini-library-and-interview/README.md)

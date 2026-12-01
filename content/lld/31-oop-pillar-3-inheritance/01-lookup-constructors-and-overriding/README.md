@@ -1,0 +1,522 @@
+> **Track:** [31 · OOP Pillar 3: Inheritance](../README.md) · **Part 1 of 4**
+
+# 31.1 · Lookup, Constructors & Overriding
+
+## 1. Roadmap
+
+Here is the path through this chapter. Each step builds on the one before it.
+
+1. **Concept:** what inheritance is, and why it exists (reuse and subtyping).
+2. **Vocabulary and shapes:** parent and child, and the five shapes of a hierarchy.
+3. **Mechanics:** how Python finds an attribute, how constructors chain, what `super()` really does.
+4. **Multiple inheritance:** the diamond problem, C3 linearisation worked by hand, mixins, and how C# does it differently.
+5. **Design:** abstract bases, the Liskov Substitution Principle, the fragile base class, and composition over inheritance.
+6. **Practice:** a worked walkthrough, exercises, a mini project and interview questions.
+
+```mermaid
+flowchart LR
+  A["Concept"] --> B["Terms and shapes"]
+  B --> C["Lookup, __init__, super()"]
+  C --> D["Multiple inheritance and MRO"]
+  D --> E["LSP, fragile base, composition"]
+  E --> F["Practice, project, interview"]
+```
+
+---
+
+## 2. The concept
+
+> [!key]
+> **Inheritance** is a relationship where a new class (the **child**) is defined in terms of an existing class (the **parent**). The child gets the parent's attributes and methods for free, may add new ones, and may **override** old ones. Because a child *is a* parent, you can pass a child anywhere a parent is expected. That second part is called **subtyping**, and it matters more than the code reuse.
+
+Inheritance gives you two different things. Keep them apart in your head.
+
+| Benefit | Plain meaning | Example |
+| :--- | :--- | :--- |
+| **Code reuse** | Write `name` and `greet()` once in `Person`. `Student` gets them. | No copy and paste. |
+| **Subtyping** | A `Student` can be used wherever a `Person` is expected. | `def welcome(p: Person)` accepts a `Student`. |
+
+Code reuse is the weaker reason. You can get reuse with composition. Subtyping is the strong reason, because it lets one function work with many kinds of objects. That is the bridge to the next pillar, polymorphism.
+
+### The is-a test
+
+Say the sentence out loud: "A Student **is a** Person." True. "A Car **is an** Engine." False, a Car **has an** Engine. If the sentence sounds wrong, you want composition.
+
+But a true sentence is not enough. "A Square is a Rectangle" is true in maths and still gives bad code. We will see why in the Liskov section.
+
+---
+
+## 3. Terms and the five shapes
+
+Parent, base class and superclass mean the same thing. So do child, derived class and subclass. To **override** is to replace a parent method; to **extend** is to add something new.
+
+### The five shapes
+
+**1. Single inheritance.** One child, one parent.
+
+**2. Multilevel.** A chain: grandparent, parent, child.
+
+**3. Hierarchical.** One parent, many children.
+
+**4. Multiple.** One child, several parents. Python allows it. C# does not for classes (it allows several interfaces).
+
+**5. Hybrid.** A mix of the shapes above, often with a diamond inside.
+
+```mermaid
+classDiagram
+  direction TB
+  %% single
+  class Animal
+  class Dog
+  Animal <|-- Dog
+  %% multilevel
+  class Vehicle
+  class Car
+  class SportsCar
+  Vehicle <|-- Car
+  Car <|-- SportsCar
+  %% hierarchical
+  class Shape
+  class Circle
+  class Square
+  class Triangle
+  Shape <|-- Circle
+  Shape <|-- Square
+  Shape <|-- Triangle
+```
+
+```mermaid
+classDiagram
+  direction TB
+  %% multiple
+  class Flyer
+  class Swimmer
+  class Duck
+  Flyer <|-- Duck
+  Swimmer <|-- Duck
+  %% hybrid (diamond)
+  class Device
+  class Scanner
+  class Printer
+  class AllInOne
+  Device <|-- Scanner
+  Device <|-- Printer
+  Scanner <|-- AllInOne
+  Printer <|-- AllInOne
+```
+
+The arrow with a hollow triangle points from the child **to the parent**. Read it as "is a".
+
+````carousel
+```python
+class Animal:                       # 1. single
+    def eat(self): return "eating"
+class Dog(Animal):
+    def bark(self): return "woof"
+
+class Vehicle: pass                 # 2. multilevel
+class Car(Vehicle): pass
+class SportsCar(Car): pass
+
+class Shape: pass                   # 3. hierarchical
+class Circle(Shape): pass
+class Square(Shape): pass
+
+class Flyer:                        # 4. multiple
+    def fly(self): return "flying"
+class Swimmer:
+    def swim(self): return "swimming"
+class Duck(Flyer, Swimmer): pass
+
+class Device: pass                  # 5. hybrid (a diamond, see section 9)
+class Scanner(Device): pass
+class Printer(Device): pass
+class AllInOne(Scanner, Printer): pass
+
+print(Dog().eat(), Duck().swim())   # eating swimming
+print([c.__name__ for c in SportsCar.__mro__])
+# ['SportsCar', 'Car', 'Vehicle', 'object']
+```
+
+<!-- slide -->
+
+```csharp
+public class Animal { public string Eat() => "eating"; }      // 1. single
+public class Dog : Animal { public string Bark() => "woof"; }
+
+public class Vehicle { }                                       // 2. multilevel
+public class Car : Vehicle { }
+public class SportsCar : Car { }
+
+public class Shape { }                                         // 3. hierarchical
+public class Circle : Shape { }
+
+public interface IFlyer { string Fly(); }                      // 4. "multiple":
+public interface ISwimmer { string Swim(); }                   // interfaces only
+public class Duck : IFlyer, ISwimmer
+{
+    public string Fly() => "flying";
+    public string Swim() => "swimming";
+}
+```
+````
+
+---
+
+## 4. The simplest example: Person, Student, Teacher
+
+Both a student and a teacher have a name and an age, and both can introduce themselves. Instead of writing that twice, put it in `Person`.
+
+```mermaid
+classDiagram
+  class Person {
+    +str name
+    +int age
+    +introduce() str
+  }
+  class Student {
+    +str school
+    +study() str
+  }
+  class Teacher {
+    +str subject
+    +teach() str
+  }
+  Person <|-- Student
+  Person <|-- Teacher
+```
+
+````carousel
+```python
+class Person:
+    def __init__(self, name, age):
+        self.name = name
+        self.age = age
+
+    def introduce(self):
+        return f"Hi, I am {self.name}, {self.age} years old."
+
+
+class Student(Person):
+    def __init__(self, name, age, school):
+        super().__init__(name, age)   # let Person set name and age
+        self.school = school
+
+    def study(self):
+        return f"{self.name} studies at {self.school}."
+
+
+class Teacher(Person):
+    def __init__(self, name, age, subject):
+        super().__init__(name, age)
+        self.subject = subject
+
+    def teach(self):
+        return f"{self.name} teaches {self.subject}."
+
+
+s = Student("Asha", 16, "Green High")
+t = Teacher("Mr Rao", 40, "Maths")
+print(s.introduce())   # Hi, I am Asha, 16 years old.
+print(s.study())       # Asha studies at Green High.
+print(t.introduce())   # Hi, I am Mr Rao, 40 years old.
+print(t.teach())       # Mr Rao teaches Maths.
+```
+
+<!-- slide -->
+
+```csharp
+public class Person
+{
+    public string Name { get; }
+    public int Age { get; }
+
+    public Person(string name, int age)
+    {
+        Name = name;
+        Age = age;
+    }
+
+    public string Introduce() => $"Hi, I am {Name}, {Age} years old.";
+}
+
+public class Student : Person
+{
+    public string School { get; }
+
+    public Student(string name, int age, string school)
+        : base(name, age)            // call the parent constructor
+    {
+        School = school;
+    }
+
+    public string Study() => $"{Name} studies at {School}.";
+}
+
+public class Teacher : Person
+{
+    public string Subject { get; }
+
+    public Teacher(string name, int age, string subject)
+        : base(name, age)
+    {
+        Subject = subject;
+    }
+
+    public string Teach() => $"{Name} teaches {Subject}.";
+}
+```
+````
+
+`Student` has `introduce()` even though it never wrote it. That is inheritance doing its first job.
+
+---
+
+## 5. How lookup works
+
+When you write `obj.thing`, Python searches in a fixed order and stops at the first hit:
+
+1. The **instance** itself (`obj.__dict__`).
+2. The object's **class**.
+3. The class's **parents**, in the order of the **MRO** (Method Resolution Order, section 9).
+
+If nothing is found you get `AttributeError`.
+
+```mermaid
+flowchart TD
+  Q["obj.thing"] --> I{"in the instance?"}
+  I -->|yes| R["use it"]
+  I -->|no| C{"in the class?"}
+  C -->|yes| R
+  C -->|no| P{"in the next parent in the MRO?"}
+  P -->|yes| R
+  P -->|"no more parents"| E["AttributeError"]
+```
+
+```python
+class Base:
+    colour = "grey"              # class attribute
+    def hello(self):
+        return "hello from Base"
+
+class Child(Base):
+    def hello(self):             # found in Child first
+        return "hello from Child"
+
+c = Child()
+print(c.colour)    # grey  (found on Base)
+c.colour = "red"   # creates an INSTANCE attribute only
+print(Child.colour, Base.colour)  # grey grey  (class untouched)
+print(c.hello(), "|", Base.hello(c))  # hello from Child | hello from Base
+```
+
+In C# the child's version runs through a parent variable only if the parent method is `virtual` and the child method is `override`.
+
+Two things beginners miss. Assigning `c.colour = "red"` never changes the parent. And C# only calls the child's version through a parent variable if the method is `virtual` in the parent and `override` in the child.
+
+---
+
+## 6. Constructors and `super().__init__`
+
+An object must be built from the top down. The parent part has to exist before the child part is added. If the child defines `__init__` and does not call the parent's, the parent part is never set up.
+
+````carousel
+```python
+class Animal:
+    def __init__(self, name):
+        print("Animal init")
+        self.name = name
+
+class Dog(Animal):
+    def __init__(self, name, breed):
+        print("Dog init starts")
+        super().__init__(name)      # forget this and self.name is missing
+        self.breed = breed
+        print("Dog init ends")
+
+class Broken(Animal):
+    def __init__(self):
+        pass                         # parent never called
+
+d = Dog("Rex", "lab")
+# Animal init  (printed between the two Dog lines)
+print(d.name, d.breed)   # Rex lab
+
+b = Broken()
+try:
+    print(b.name)
+except AttributeError as e:
+    print("AttributeError:", e)
+```
+
+<!-- slide -->
+
+```csharp
+public class Animal
+{
+    public string Name { get; }
+    public Animal(string name)
+    {
+        Console.WriteLine("Animal ctor");
+        Name = name;
+    }
+}
+
+public class Dog : Animal
+{
+    public string Breed { get; }
+
+    // : base(name) runs the parent constructor FIRST,
+    // then the body of this constructor.
+    public Dog(string name, string breed) : base(name)
+    {
+        Breed = breed;
+        Console.WriteLine("Dog ctor");
+    }
+}
+// Order: Animal ctor, then Dog ctor.
+// If the parent has no parameterless constructor, you MUST write : base(...).
+```
+````
+
+**Constructor order in C#:** field initialisers of the child, then the parent constructor, then the child constructor body. **In Python** you decide the order by where you put `super().__init__()`. Usually call it first.
+
+A common trap: a parent constructor that calls an overridable method. The child's override runs before the child's own fields exist. Avoid calling overridable methods from constructors, in both languages.
+
+---
+
+## 7. Overriding, extending, and `super()`
+
+There are two ways to change a parent method.
+
+- **Replace:** write a new body and ignore the parent's.
+- **Extend:** call `super().method()` and add to the result.
+
+````carousel
+```python
+class Employee:
+    def __init__(self, name, salary):
+        self.name = name
+        self.salary = salary
+
+    def pay(self):
+        return self.salary
+
+    def describe(self):
+        return f"{self.name} earns {self.pay()}"
+
+
+class Manager(Employee):
+    def __init__(self, name, salary, bonus):
+        super().__init__(name, salary)
+        self._bonus = bonus          # leading _ means "internal, hands off"
+
+    def pay(self):                   # EXTEND: reuse parent, add to it
+        return super().pay() + self._bonus
+
+    # describe() is NOT overridden, but it calls self.pay(),
+    # so it picks up the Manager version automatically.
+
+
+m = Manager("Ira", 1000, 250)
+print(m.describe())   # Ira earns 1250
+```
+
+<!-- slide -->
+
+```csharp
+public class Employee
+{
+    public string Name { get; }
+    protected decimal Salary { get; }          // visible to children
+
+    public Employee(string name, decimal salary)
+    {
+        Name = name;
+        Salary = salary;
+    }
+
+    public virtual decimal Pay() => Salary;
+    public string Describe() => $"{Name} earns {Pay()}";
+}
+
+public class Manager : Employee
+{
+    private readonly decimal _bonus;
+
+    public Manager(string name, decimal salary, decimal bonus)
+        : base(name, salary)
+    {
+        _bonus = bonus;
+    }
+
+    public override decimal Pay() => base.Pay() + _bonus;   // extend
+}
+```
+````
+
+### Protected by convention
+
+C# has `protected`: visible inside the class and its children. Python has no enforcement, only conventions:
+
+| Python | Meaning |
+| :--- | :--- |
+| `name` | public |
+| `_name` | "protected": for this class and its children, please do not touch from outside |
+| `__name` | name-mangled to `_ClassName__name` so a child cannot clash by accident |
+
+Prefer `_name`. Double underscore is for rare cases and surprises people.
+
+### How `super()` really works
+
+`super()` does **not** mean "my parent". It means "the **next class after me** in the MRO of the object's real type". For single inheritance these are the same thing. For multiple inheritance they are not, and that difference is what makes mixins work (section 10).
+
+---
+
+## 8. `isinstance`, `issubclass`, `object` and `__mro__`
+
+````carousel
+```python
+class Person: pass
+class Student(Person): pass
+
+s = Student()
+print(isinstance(s, Student))      # True
+print(isinstance(s, Person))       # True   (a Student IS a Person)
+print(type(s) is Person)           # False  (exact type check)
+print(issubclass(Student, Person)) # True
+print(issubclass(Person, Student)) # False
+print(isinstance(s, object))       # True   (everything is)
+print(Student.__mro__)
+# (<class '__main__.Student'>, <class '__main__.Person'>, <class 'object'>)
+print(Student.__bases__)           # (<class '__main__.Person'>,)
+```
+
+<!-- slide -->
+
+```csharp
+public class Person { }
+public class Student : Person { }
+
+var s = new Student();
+bool a = s is Student;            // true
+bool b = s is Person;             // true
+bool c = s.GetType() == typeof(Person);        // false (exact type)
+bool d = typeof(Person).IsAssignableFrom(typeof(Student)); // true
+bool e = s is object;             // true
+Person p = s;                     // upcast, always safe
+// Student again = (Student)p;    // downcast, can throw InvalidCastException
+```
+````
+
+Every class in Python 3 inherits from `object`, and every type in C# derives from `System.Object`. That is where `__str__`, `__eq__` and `__repr__` (Python) and `ToString()`, `Equals()` and `GetHashCode()` (C#) come from.
+
+Prefer `isinstance` to `type(x) is ...` because it respects subclasses. And if you find yourself writing long `isinstance` ladders, that is a sign polymorphism is missing (next pillar).
+
+---
+
+
+
+---
+
+**Next:** [31.2 · Diamond Problem, Mixins & C# Inheritance](../02-diamond-mixins-and-csharp-inheritance/README.md)

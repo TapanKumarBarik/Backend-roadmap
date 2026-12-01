@@ -5,6 +5,9 @@
 > **Audience:** LLD rounds — middleware pipelines, undo/redo, tree walks, and "who talks to whom" designs
 
 > [!NOTE]
+> **Quick Overview vs. Deep Dive:** This lesson gives you a fast grouped overview of Behavioral II patterns. Want one dedicated lesson per pattern? See [25 · Design Patterns One at a Time](../25-design-patterns-one-at-a-time/README.md).
+
+> [!NOTE]
 > **In one line:** These five patterns control *traffic between objects* — **Chain of Responsibility** passes a request along gatekeepers who may stop it, **Iterator** walks a collection without exposing its guts, **Mediator** puts one hub between peers, **Memento** snapshots state for undo, **Visitor** adds operations to a class family without editing the classes.
 
 > [!TIP]
