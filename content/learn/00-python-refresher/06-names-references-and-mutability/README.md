@@ -61,6 +61,13 @@ print(b)
 
 You appended to `b`, and `a` changed too, because `a` and `b` are the same list. This is called **aliasing**, and it is the source of a huge share of beginner bugs.
 
+```mermaid
+flowchart LR
+    a["Name: a"] --> List["Same List Object [1, 2, 3, 4]"]
+    b["Name: b"] --> List
+    Mutate["b.append(4) mutates in place"] -.-> List
+```
+
 ## 2. Same object, or just equal?
 
 Two operators ask two different questions:
@@ -83,6 +90,15 @@ True False
 ```
 
 `c` is a **separate** list that happens to hold the same items, so it is equal to `a` but is not `a`. Use `==` to compare values. Use `is` almost only for `None`, as in `if x is None:`.
+
+```mermaid
+flowchart TD
+    A["a, b"] --> Obj1["Object 1: [1, 2, 3]"]
+    C["c"] --> Obj2["Object 2: [1, 2, 3]"]
+    Eq["a == c (same value?)"] --> True1["True"]
+    Id1["a is b (same object?)"] --> True2["True"]
+    Id2["a is c (same object?)"] --> False1["False"]
+```
 
 > [!pitfall]
 > **Do not use `is` to compare numbers or text.** It sometimes appears to work, because Python reuses some small objects behind the scenes, and then fails on other values or other machines. `==` always means what you want.

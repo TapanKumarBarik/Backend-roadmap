@@ -68,7 +68,25 @@ ZeroDivisionError: division by zero
 2. **The line above it** is *where*: file, line number and the code that was running. Here it is line 2, inside `average`: dividing by `len(numbers)`, which is 0.
 3. **The lines further up** are *how you got there*: line 13 called `average`, which ran line 2. Each pair is one function that was waiting for the next.
 
+```mermaid
+flowchart BT
+    Bottom["1. Bottom Line: ZeroDivisionError (WHAT happened)"] --> Middle["2. Frame Above: line 2 in average (WHERE it failed)"]
+    Middle --> Top["3. Top Frames: line 13 in <module> (HOW you got there)"]
+```
+
 The fix here is not in `average` at all. It was called with an empty list, which is the caller's decision. We will fix it at the end of the next section.
+
+```mermaid
+sequenceDiagram
+    participant Module as "<module> (line 13)"
+    participant Avg as "average([]) (line 2)"
+    participant Tot as "total([])"
+    Module->>Avg: average(scores)
+    Avg->>Tot: total(numbers)
+    Tot-->>Avg: returns 0
+    Note over Avg: 0 / len([]) -> divide by 0
+    Avg-->>Module: raises ZeroDivisionError
+```
 
 ### The errors you will meet most
 

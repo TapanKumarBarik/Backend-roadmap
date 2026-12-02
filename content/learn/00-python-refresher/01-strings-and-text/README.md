@@ -21,6 +21,13 @@
 - Format numbers and columns neatly with f-strings.
 - Explain why `name.upper()` on its own line changes nothing.
 
+```mermaid
+flowchart LR
+    Name["name (variable)"] --> Old["'ada' (original str)"]
+    Call["name.upper()"] --> New["'ADA' (new str returned)"]
+    Note["Original 'ada' is never modified"]
+```
+
 ## 1. Making strings
 
 Single or double quotes make the same string. Use whichever lets you avoid escaping:
@@ -85,6 +92,15 @@ True
 ## 2. Positions: indexing and slicing
 
 Each character has a position called an **index**, counted from 0 on the left, and also from -1 on the right:
+
+```mermaid
+flowchart LR
+    P0["'P' (0 / -6)"] --- P1["'y' (1 / -5)"]
+    P1 --- P2["'t' (2 / -4)"]
+    P2 --- P3["'h' (3 / -3)"]
+    P3 --- P4["'o' (4 / -2)"]
+    P4 --- P5["'n' (5 / -1)"]
+```
 
 ```
   P    y    t    h    o    n

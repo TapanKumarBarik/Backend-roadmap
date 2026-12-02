@@ -43,6 +43,17 @@ Warm
 
 Python checks the conditions from the top and runs the **first** branch whose condition is true, then skips the rest. `else` is the "nothing above matched" branch. Notice the colons at the end of each condition and the four spaces of indentation under each one: both are required.
 
+```mermaid
+flowchart TD
+    Start["temperature = 31"] --> C1{"temperature > 35?"}
+    C1 -- "True" --> B1["print('Too hot')"]
+    C1 -- "False" --> C2{"temperature > 25?"}
+    C2 -- "True" --> B2["print('Warm') and skip rest"]
+    C2 -- "False" --> C3{"temperature > 15?"}
+    C3 -- "True" --> B3["print('Pleasant')"]
+    C3 -- "False" --> B4["else: print('Cold')"]
+```
+
 Conditions come from the comparison and logic operators of Module 00, plus `in` from Modules 01 to 03:
 
 ```python
@@ -81,6 +92,13 @@ for value in [0, 1, "", "hi", [], [0], None]:
 [] -> False
 [0] -> True
 None -> False
+```
+
+```mermaid
+flowchart TD
+    Val["Any Python Value"] --> Check{"Is it 0, 0.0, '', [], (), {}, set(), or None?"}
+    Check -- "Yes" --> F["Treated as False (Falsy)"]
+    Check -- "No" --> T["Treated as True (Truthy)"]
 ```
 
 That is why this is the normal way to test for emptiness:

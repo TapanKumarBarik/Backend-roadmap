@@ -42,6 +42,15 @@ Hello, Ravi!
 
 `def` starts the definition, `greet` is the function's name, and `name` is a **parameter**: a blank to be filled in each time. The indented block is the **body**. When you call `greet("Asha")`, the value `"Asha"` (the **argument**) fills in `name`, the body runs, and `return` sends the answer back to the place of the call.
 
+```mermaid
+sequenceDiagram
+    participant Caller
+    participant greet as greet(name)
+    Caller->>greet: Call greet("Asha")
+    Note over greet: name = "Asha", run body
+    greet-->>Caller: return "Hello, Asha!"
+```
+
 A function can take any number of parameters, including none:
 
 ```python
@@ -79,6 +88,14 @@ print(celsius_to_fahrenheit(-40))
 ### `return` is not `print`
 
 This is the confusion that costs beginners the most time. `print` **shows** a value on the screen. `return` **gives** the value back to the code that called the function, which can then use it.
+
+```mermaid
+flowchart LR
+    P["add_printing(2, 3)"] --> Screen["Writes 5 to screen"]
+    P --> RetNone["Returns None to caller"]
+    R["add_returning(2, 3)"] --> RetVal["Returns 5 to caller"]
+    RetVal --> Reuse["Caller stores x = 5"]
+```
 
 ```python
 def add_printing(a, b):

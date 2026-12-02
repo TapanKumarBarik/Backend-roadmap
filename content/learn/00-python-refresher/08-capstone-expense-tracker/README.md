@@ -39,6 +39,14 @@ Decisions made before writing any code, and the module each one comes from:
 
 Storing cents means `12.50` is saved as `1250`, and the arithmetic is exact. We turn it back into `12.50` only when we show it.
 
+```mermaid
+flowchart LR
+    Input["Raw Text Input"] --> Validate["Validate at Edge (ValueError)"]
+    Validate --> Store["List of Expense Dicts (cents as int)"]
+    Store --> Report["Formatted Report via money()"]
+    Store --> JSON["Atomic JSON Persistence"]
+```
+
 ## 2. Step 1: the data and showing money
 
 ```python
@@ -70,6 +78,15 @@ print(money(123456789))
 ## 3. Step 2: adding expenses safely
 
 Real input is messy: someone types `abc` for an amount, or a date that does not exist. We turn raw text into clean values in small functions that **raise** `ValueError` when the text is no good, and one function that puts an expense together.
+
+```mermaid
+flowchart TD
+    Text["Raw text (e.g. '12.50')"] --> Parse{"float(text) succeeds?"}
+    Parse -- "No" --> Err1["Raise ValueError('not a number')"]
+    Parse -- "Yes" --> Range{"0 < amount < 1,000,000?"}
+    Range -- "No" --> Err2["Raise ValueError('out of range')"]
+    Range -- "Yes" --> Cents["round(amount * 100) -> 1250 cents"]
+```
 
 ```python
 from datetime import date

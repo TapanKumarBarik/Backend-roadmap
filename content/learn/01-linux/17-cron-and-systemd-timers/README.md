@@ -1,7 +1,7 @@
 # Module 17: Cron, `systemd` Timers & `flock` Scheduling
 
 > **Prerequisites:** [11 · `systemd` Services](../11-systemd-services/README.md), [14 · Logging & `journald`](../14-logging-and-journald/README.md)  
-> **Estimated Reading Time:** ~35 minutes  
+> **Estimated Reading Time:** ~40 minutes  
 > **Target Audience:** Backend Engineers, Site Reliability Engineers, DevOps & Platform Developers
 
 > [!TIP]
@@ -34,6 +34,24 @@ flowchart LR
 | **Logging & Alerting** | Local mail spool or silent unless `>> log 2>&1` | Automatic **`journald`** capture + `OnFailure=` alert hook |
 | **Resource Isolation** | None—runaway job can OOM the entire host | **`MemoryMax=`**, **`CPUQuota=`**, **`TimeoutStartSec=`** |
 | **Overlap Protection** | None—spawns concurrent duplicates | Single-instance unit state + `flock` |
+
+### Production Internals: `OnCalendar=` vs. Monotonic Timers (`OnUnitActiveSec=`)
+
+`systemd` supports two fundamentally different clocks for scheduling:
+
+1. **Realtime / Wall-Clock Timers (`OnCalendar=`):**
+   - Anchored to calendar time (e.g., `OnCalendar=Mon..Fri 02:30:00` or `OnCalendar=daily`).
+   - Affected by NTP clock jumps and Daylight Saving Time (DST) transitions.
+   - Ideal for business-aligned schedules (nightly billing, 03:00 AM backups, weekly reports).
+   - **Gotcha:** `OnCalendar=daily` means `*-*-* 00:00:00` UTC on every server—always pair with `RandomizedDelaySec=` so your entire fleet does not stampede the database at midnight.
+2. **Monotonic Timers (`OnBootSec=`, `OnUnitActiveSec=`, `OnUnitInactiveSec=`):**
+   - Driven by the kernel's monotonic clock (uptime), immune to NTP or DST jumps.
+   - **`OnBootSec=2m`**: Fires 2 minutes after the machine boots.
+   - **`OnUnitActiveSec=10m`**: Fires 10 minutes after the service was *last started*.
+   - **`OnUnitInactiveSec=10m`**: Fires 10 minutes after the service *finished*—guaranteeing a strict 10-minute cooldown between runs even if a job takes 25 minutes to complete!
+3. **Ephemeral One-Off Scheduling (`systemd-run`):**
+   - Need to run a heavy backfill at `03:00` once without writing permanent unit files?
+   - `sudo systemd-run --on-calendar="03:00" --unit=backfill-once /opt/scripts/backfill.sh` creates a transient `.timer` + `.service` in memory, logs to `journald`, and cleans up automatically.
 
 ---
 
@@ -84,11 +102,64 @@ A fintech analytics team scheduled `*/15 * * * * python3 /opt/etl/sync_warehouse
 | **`flock -E 0 -n ...`** | Exit `0` instead of `1` when skipped | Prevents monitoring from paging on intentional overlap skips |
 | **`systemctl list-timers --all`** | Inspect all timers, `NEXT`, `LAST`, and `PASSED` | Verify a new `.timer` is armed and firing on schedule |
 | **`systemd-analyze calendar "Mon..Fri 02:30"`** | Parse and preview next 5 trigger timestamps | Validate complex `OnCalendar=` syntax before deploying |
+| **`OnUnitInactiveSec=10m`** | Monotonic cooldown after job *finishes* | Guarantee rest period between variable-duration ETL runs |
 | **`AccuracySec=1s` / `RandomizedDelaySec=2m`** | Control timer wakeup precision vs. fleet jitter | Prevent 500 VMs hitting an API at the exact same millisecond |
 
 ---
 
-## 4. Hands-On Exercises
+## 4. Step-by-Step Live Lab: Terminal Verification
+
+Run these four checks on a Linux/WSL2 host with `systemd` enabled to verify schedule math, active timers, and `flock` behavior.
+
+### Step 1: Validate `OnCalendar=` Syntax Before Deploying
+Never guess `OnCalendar=` expressions. Use `systemd-analyze calendar --iterations=3` to preview exact trigger times:
+
+```bash
+$ systemd-analyze calendar --iterations=3 "Mon..Fri 02:30:00"
+  Original form: Mon..Fri 02:30:00
+Normalized form: Mon..Fri *-*-* 02:30:00
+    Next elapse: Tue 2026-12-08 02:30:00 UTC
+       (in UTC): Tue 2026-12-08 02:30:00 UTC
+       From now: 18h left
+       Iter. #2: Wed 2026-12-09 02:30:00 UTC
+       Iter. #3: Thu 2026-12-10 02:30:00 UTC
+```
+
+### Step 2: Inspect Armed Timers with `systemctl list-timers`
+Confirm your timer is actually armed (`NEXT` is populated) and check when it `LAST` ran:
+
+```bash
+$ systemctl list-timers --all
+NEXT                        LEFT          LAST                        PASSED       UNIT                         ACTIVATES
+Tue 2026-12-08 06:15:00 UTC 3h 42min left Mon 2026-12-07 06:15:02 UTC 20h ago      apt-daily-upgrade.timer      apt-daily-upgrade.service
+Tue 2026-12-08 09:00:00 UTC 6h 27min left Tue 2026-12-08 03:00:01 UTC 27min ago    logrotate.timer              logrotate.service
+n/a                         n/a           n/a                         n/a          backup.timer                 backup.service
+```
+*Interpretation:* Notice `backup.timer` shows `n/a` across all columns—that means the unit file exists, but nobody ran `systemctl enable --now backup.timer` (or it is masked/inactive)!
+
+### Step 3: Prove `flock` Overlap Protection in Two Shells
+In Terminal 1, hold the lock for 15 seconds. In Terminal 2, attempt a second run immediately:
+
+```bash
+# Terminal 1 (holds lock)
+$ flock -E 0 -n /tmp/demo.lock bash -c 'echo "Job started"; sleep 15; echo "Job done"'
+Job started
+
+# Terminal 2 (while Terminal 1 is sleeping)
+$ flock -E 0 -n /tmp/demo.lock bash -c 'echo "Overlap ran!"'
+$ echo "Exit code: $?"
+Exit code: 0
+```
+*Interpretation:* Terminal 2 did **not** print `"Overlap ran!"` because the kernel rejected the non-blocking lock request (`EWOULDBLOCK`), and `-E 0` ensured it exited cleanly with `0` so alerting won't false-page.
+
+### Step 4: Inspect Timer Execution Logs
+```bash
+$ sudo journalctl -u backup.service -n 10 --no-pager
+```
+
+---
+
+## 5. Hands-On Exercises
 
 ### Exercise 1: Build a `flock`-Protected Cron Entry
 Write a `crontab` line that runs `/usr/local/bin/cleanup.sh` every 15 minutes, skips cleanly with exit code `0` if already running, and logs stdout+stderr to `/var/log/cleanup.log`.
@@ -151,9 +222,45 @@ A script `python3 report.py` works in your interactive shell, yet fails silently
 
 </details>
 
+### Exercise 4: Monotonic Cooldown Timer (`OnUnitInactiveSec=`)
+Write a `cache-warmer.timer` unit that starts `cache-warmer.service` 90 seconds after boot, and then waits **10 full minutes after the previous run finishes** before starting the next run (so a slow 12-minute run never causes back-to-back thrashing).
+
+<details>
+<summary>Show Solution</summary>
+
+`/etc/systemd/system/cache-warmer.timer`:
+```ini
+[Unit]
+Description=Cache Warmer with 10m Post-Completion Cooldown
+
+[Timer]
+OnBootSec=90s
+OnUnitInactiveSec=10m
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
+```
+Using `OnUnitInactiveSec=10m` (instead of `OnUnitActiveSec=10m`) measures the 10-minute interval from when `cache-warmer.service` **exits**, guaranteeing a 10-minute rest period regardless of job duration.
+
+</details>
+
+### Exercise 5 (Architecture): 2-Minute Interview Answer — Fleet-Wide Cron Migration
+An interviewer asks: *"We have 40 legacy `cron` jobs running across 12 application servers, and every midnight our primary database CPU spikes to 100%. How do you redesign this?"*
+
+<details>
+<summary>Show Solution</summary>
+
+1. **Migrate from `cron` to `systemd` `.timer` + `.service` units** managed via Ansible/Terraform so every job gets Cgroup bounds (`MemoryMax=`, `CPUQuota=`, `TimeoutStartSec=`) and `journald` logging.
+2. **Eliminate the midnight thundering herd:** Add `RandomizedDelaySec=10m` (or `FixedRandomDelay=true` per host) to every `.timer` so the 12 hosts spread their queries over a window instead of firing at `:00.000`.
+3. **Prevent overlap & add distributed coordination:** Keep local `flock -n` for single-host jobs, and for cluster-wide singletons (like billing), run the job on one designated leader or acquire a distributed lock (PostgreSQL advisory lock / Redis lease) so all 12 hosts don't run the same job.
+4. **Observability:** Attach `OnFailure=alert-slack@%n.service` and `Persistent=true` so missed or failed runs page immediately.
+
+</details>
+
 ---
 
-## 5. Common Mistakes & Troubleshooting
+## 6. Common Mistakes & Troubleshooting
 
 | Mistake | Symptom | Fix |
 | :--- | :--- | :--- |
@@ -161,10 +268,11 @@ A script `python3 report.py` works in your interactive shell, yet fails silently
 | **Forgetting `%` escaping in `cron`** | `date +%Y-%m-%d` truncates command at `%` | Escape `%` as `\%` in crontabs (`date +\%F`) |
 | **Enabling `.service` instead of `.timer`** | Job runs once at boot instead of on schedule | Only enable the `.timer` unit (`systemctl enable --now job.timer`) |
 | **No `flock` on long-running jobs** | CPU/DB spike during slow runs | Always guard with `flock -n` or `systemd` `Type=oneshot` |
+| **`OnCalendar=daily` without jitter** | All cluster nodes hit DB at `00:00:00` UTC | Add `RandomizedDelaySec=5m` to spread load |
 
 ---
 
-## 6. Checkpoint Quiz
+## 7. Checkpoint Quiz
 
 1. What does `Persistent=true` do in a `systemd` `.timer` file?
    - A) Runs missed executions immediately after the system boots back up
@@ -176,11 +284,16 @@ A script `python3 report.py` works in your interactive shell, yet fails silently
    - B) It slows down CPU clock speed
    - C) It skips every 5th run
    - D) It disables `OnCalendar`
+3. Which directive schedules a timer relative to when the previous run **finished** rather than wall-clock time?
+   - A) `OnUnitInactiveSec=`
+   - B) `OnCalendar=`
+   - C) `AccuracySec=`
+   - D) `Persistent=`
 
 <details>
 <summary>Show Answers</summary>
 
-1. **A** · 2. **A**
+1. **A** · 2. **A** · 3. **A**
 
 </details>
 

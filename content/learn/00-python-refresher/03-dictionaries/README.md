@@ -43,6 +43,13 @@ True
 False
 ```
 
+```mermaid
+flowchart LR
+    Key["Key: 'coffee'"] --> Hash["hash('coffee')"]
+    Hash --> Slot["Hash Table Slot"]
+    Slot --> Val["Value: 3.75 (O(1) average)"]
+```
+
 `in` checks the **keys**, not the values. Asking for a key that is not there is an error:
 
 ```python
@@ -71,6 +78,14 @@ None
 ```
 
 Use `prices["tea"]` when a missing key would be a bug and you want to hear about it. Use `prices.get("tea")` when a missing key is normal.
+
+```mermaid
+flowchart TD
+    Lookup["Lookup key 'juice'"] --> Bracket["prices['juice']"]
+    Lookup --> Get["prices.get('juice', 0)"]
+    Bracket -- "Missing" --> Err["Raises KeyError"]
+    Get -- "Missing" --> Default["Returns default: 0"]
+```
 
 ## 2. Changing a dictionary
 

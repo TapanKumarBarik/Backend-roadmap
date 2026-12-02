@@ -22,6 +22,15 @@
 - Unpack a tuple into separate names.
 - Use a set to remove duplicates and to compare two groups.
 
+```mermaid
+flowchart TD
+    Start["Need a collection?"] --> Dup{"Allow duplicates?"}
+    Dup -- "No" --> Set["Use set (unordered, O(1) lookup)"]
+    Dup -- "Yes" --> Mut{"Will items change?"}
+    Mut -- "Yes" --> List["Use list (ordered, mutable)"]
+    Mut -- "No" --> Tuple["Use tuple (ordered, immutable)"]
+```
+
 ## 1. Lists
 
 A list holds any number of values in order, written in square brackets. The values can be of different types, though in practice a list usually holds one kind of thing.
@@ -77,6 +86,13 @@ print(scores)
 
 ```text
 [75, 85, 90, 66]
+```
+
+```mermaid
+flowchart LR
+    Var["scores"] --> Obj["List Object in Memory"]
+    Obj --> Before["Before: [72, 85, 90, 66]"]
+    Before -- "scores[0] = 75 (in-place)" --> After["After: [75, 85, 90, 66]"]
 ```
 
 ## 2. Changing a list

@@ -45,6 +45,16 @@ Hello, world
 > [!tip]
 > Every example in this track is a complete program. Press Run, then change a number or a word and press Run again. Changing things and watching what happens teaches faster than reading.
 
+```mermaid
+flowchart LR
+    Code["Python Source Code"] --> Interactive["Interactive Prompt (python)"]
+    Code --> File["Script File (python hello.py)"]
+    Code --> Runner["In-Page Runner (Press Run)"]
+    Interactive --> Eval["Evaluate & Print Immediately"]
+    File --> Exec["Run Top to Bottom"]
+    Runner --> Exec
+```
+
 ## 2. Values and names
 
 A **value** is a piece of data: the number `30`, the text `"Asha"`. A **variable** is a name you give to a value so you can use it later.
@@ -74,6 +84,12 @@ print(score)
 ```
 
 The right side is worked out first (10 + 5 = 15), and then the name `score` is pointed at the result.
+
+```mermaid
+flowchart LR
+    Step1["1. score points to 10"] --> Step2["2. Evaluate RHS: 10 + 5 = 15"]
+    Step2 --> Step3["3. Rebind score to new value 15"]
+```
 
 **Rules for names:** letters, digits and underscores, never starting with a digit, and case matters (`Score` and `score` are different names). The convention, from [PEP 8](https://peps.python.org/pep-0008/), is `lower_case_with_underscores`, such as `total_price`. Pick names that say what the value is.
 

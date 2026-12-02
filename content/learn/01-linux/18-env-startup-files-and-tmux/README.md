@@ -1,7 +1,7 @@
 # Module 18: Environment Variables, Shell Startup Files & `tmux`
 
 > **Prerequisites:** [01 · Shell Basics](../01-shell-basics-and-philosophy/README.md), [06 · Process Management](../06-process-management/README.md), [13 · SSH Remote Access](../13-ssh-remote-access/README.md)  
-> **Estimated Reading Time:** ~35 minutes  
+> **Estimated Reading Time:** ~40 minutes  
 > **Target Audience:** Backend Engineers, SREs, and Developers managing remote servers & CI/CD
 
 > [!TIP]
@@ -31,6 +31,23 @@ flowchart TD
 > **Ubuntu's Hidden `~/.bashrc` Guard:** Line 6 of Ubuntu's default `~/.bashrc` says:
 > `case $- in *i*) ;; *) return;; esac`
 > Even if something manually sources `~/.bashrc`, a **non-interactive shell returns immediately on line 6** and skips every `export PATH=...` you wrote at the bottom!
+
+### Production Internals: `tmux` Server Architecture, `remain-on-exit`, & Scrollback
+
+`tmux` is a **client-server** application, not a wrapper around a single shell:
+1. **Detached Daemon:** The first `tmux` command launches a background `tmux` server listening on a Unix socket at `/tmp/tmux-$(id -u)/default`. Your SSH terminal is just a thin **client** attached to that socket.
+2. **Surviving Crashes with `remain-on-exit`:** By default, if a command inside a `tmux` pane exits (for example, a migration script crashes with a Python traceback), `tmux` **immediately destroys the pane**—taking the error message with it! Setting `remain-on-exit on` freezes the dead pane on screen (`Pane is dead (status 1)`) so you can read the full traceback before closing it.
+3. **Scrollback & Log Search (`Ctrl+b [`):** A standard mouse wheel often scrolls your local terminal buffer instead of `tmux`'s pane buffer. Press **`Ctrl+b [`** to enter **Copy/Scrollback Mode**, then use `PgUp`/`PgDn` or `k`/`j` to scroll, **`?`** to search backward for `ERROR`, and **`q`** to return to live output. Increase `history-limit` from the tiny `2000` default to `50000` in `~/.tmux.conf`.
+4. **Where Production Secrets Belong:** Never put `DATABASE_URL` or API keys in `~/.bashrc` or `/etc/environment` (world-readable). Store service secrets in `/etc/app/prod.env` (`chmod 600`, owned by the service user) and load them via `systemd`'s `EnvironmentFile=/etc/app/prod.env`.
+
+### Startup File Precedence Matrix
+
+| File | When Loaded | Typical Use | Safe for Secrets? |
+| :--- | :--- | :--- | :--- |
+| **`/etc/environment`** | PAM login (system-wide, `KEY=VALUE` only) | Global `HTTP_PROXY` or `LANG` | **No** (world-readable) |
+| **`~/.profile` / `~/.bash_profile`** | Interactive login shells (`ssh host`, `su -`) | Adding `~/.local/bin` to `PATH` | **No** (user-only, skipped by `cron`) |
+| **`~/.bashrc`** | Interactive non-login shells (usually sourced by `.profile`) | Aliases, prompt (`PS1`), completions | **No** (returns early if non-interactive) |
+| **`EnvironmentFile=` (`systemd`)** | Service startup in isolated Cgroup | `DATABASE_URL`, API keys (`chmod 600`) | **Yes** (root/service-user only) |
 
 ---
 
@@ -72,12 +89,73 @@ An engineer SSHed directly into a staging-to-prod bastion host and ran a 45-minu
 | **`APP_ENV=prod python3 app.py`** | One-shot inline env var for a single command | Avoid polluting current shell session |
 | **`tmux new -s ops`** | Create named persistent session `ops` | Wrap migrations, builds, and live log tailing |
 | **`Ctrl+b d`** | Detach from `tmux` (processes keep running!) | Safely close laptop or switch networks |
+| **`Ctrl+b [`** (then `q` to exit) | Enter `tmux` scrollback & search (`?` / `/`) mode | Inspect stack traces scrolled off the top of a pane |
+| **`tmux set-option remain-on-exit on`** | Keep pane open after process exits | Read crash tracebacks instead of losing the pane |
 | **`tmux ls` / `tmux attach -t ops`** | List sessions / re-attach to `ops` | Resume exact terminal state after reconnect |
 | **`Ctrl+b %` / `Ctrl+b "`** | Split pane vertically / horizontally | Watch `htop` on left, `journalctl -f` on right |
 
 ---
 
-## 4. Hands-On Exercises
+## 4. Step-by-Step Live Lab: Terminal Verification
+
+Run these commands in your WSL2/Linux terminal to see kernel environment blocks, shell mode flags (`$-`), and `tmux` crash forensics in action.
+
+### Step 1: Inspect the Kernel Environment Block (`/proc/$$/environ`)
+Entries in `/proc/<PID>/environ` are separated by null bytes (`\0`). Translate them to newlines with `tr`:
+
+```bash
+$ tr '\0' '\n' < /proc/$$/environ | sort | head -n 8
+HOME=/home/ubuntu
+LANG=C.UTF-8
+LOGNAME=ubuntu
+PATH=/home/ubuntu/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+PWD=/home/ubuntu
+SHELL=/bin/bash
+TERM=xterm-256color
+USER=ubuntu
+```
+*Interpretation:* To verify whether a running daemon (e.g., `nginx` or `gunicorn`) picked up an updated `EnvironmentFile=`, replace `$$` with its PID: `sudo tr '\0' '\n' < /proc/$(pgrep -n gunicorn)/environ`. Note that `/proc/<PID>/environ` reflects the environment at `execve()` time (process startup).
+
+### Step 2: Observe Interactive vs. Non-Interactive Shell Flags (`$-`)
+Compare an interactive shell with a non-interactive command execution:
+
+```bash
+$ echo "Interactive flags: $-"
+Interactive flags: himBHs
+
+$ bash -c 'echo "Non-interactive flags: $-"; echo "PATH: $PATH"'
+Non-interactive flags: hBc
+PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+```
+*Interpretation:* Notice the `i` flag is **present** in `himBHs` and **absent** in `hBc`. Because `i` is missing in `bash -c` (and in `cron` / `ssh host "cmd"`), Ubuntu's `~/.bashrc` guard `case $- in *i*) ;; *) return;; esac` exits immediately!
+
+### Step 3: Verify `tmux` `remain-on-exit` Forensics
+Launch a session, enable `remain-on-exit`, and run a command that fails:
+
+```bash
+$ tmux new-session -d -s crash-lab
+$ tmux set-option -t crash-lab remain-on-exit on
+$ tmux respawn-pane -k -t crash-lab "echo 'FATAL: connection refused to db:5432'; exit 1"
+$ tmux capture-pane -pt crash-lab
+FATAL: connection refused to db:5432
+
+Pane is dead (status 1, Tue Dec  8 10:14:22 2026)
+```
+*Interpretation:* Even though the process exited with status `1`, `tmux` preserved the error output in the pane. Clean up when done with `tmux kill-session -t crash-lab`.
+
+### Step 4: Verify `systemd` Service Environment Injection
+When debugging why a `systemd` unit cannot see an environment variable, inspect both the unit configuration and the live process:
+
+```bash
+$ systemctl show nginx.service --property=Environment,EnvironmentFiles
+Environment=
+EnvironmentFiles=/etc/default/nginx (ignore_errors=yes)
+```
+*Interpretation:* `systemctl show` tells you exactly which `EnvironmentFile=` paths `systemd` attempted to load before launching the daemon.
+
+---
+
+## 5. Hands-On Exercises
 
 ### Exercise 1: Local Shell Variable vs. Exported Environment
 Run `MY_VAR=hello; python3 -c "import os; print(os.getenv('MY_VAR'))"`, then `export MY_VAR=hello` and run it again. Also inspect your current shell's `/proc/$$/environ`.
@@ -109,9 +187,37 @@ Non-interactive SSH (`ssh host "cmd"`) does not run `~/.profile` or `~/.bashrc`,
 
 </details>
 
+### Exercise 4: Configure `tmux` for Production Forensics (`~/.tmux.conf`)
+Create a `~/.tmux.conf` that bumps scrollback history to `50000` lines, enables `remain-on-exit on` so failing commands never vanish, and enables mouse scrolling. Reload it in an active `tmux` session and test `Ctrl+b [` search.
+
+<details>
+<summary>Show Solution</summary>
+
+Write `~/.tmux.conf`:
+```tmux
+set -g history-limit 50000
+set -g remain-on-exit on
+set -g mouse on
+```
+Reload inside `tmux` with `Ctrl+b :` then `source-file ~/.tmux.conf` (or from shell: `tmux source-file ~/.tmux.conf`). Press `Ctrl+b [` to enter scrollback mode, `?` to search backward, and `q` to exit.
+
+</details>
+
+### Exercise 5 (Architecture): 2-Minute Interview Answer — Env Drift & Secret Leakage
+An interviewer asks: *"A developer put `STRIPE_KEY` in `~/.bashrc` on a prod VM. Now the `systemd` worker can't see it, `cron` can't see it, and security flagged it. How do you fix this cleanly?"*
+
+<details>
+<summary>Show Solution</summary>
+
+1. **Remove secrets from shell startup files (`~/.bashrc`, `~/.profile`, `/etc/environment`):** Startup files are user-scoped, often world-readable or backed up in dotfiles, and are **never** loaded by `systemd` or `cron` (non-interactive shells).
+2. **Use a dedicated `EnvironmentFile=`:** Place `STRIPE_KEY=...` in `/etc/myapp/prod.env` with strict permissions (`sudo chown root:myapp /etc/myapp/prod.env && sudo chmod 640 /etc/myapp/prod.env`).
+3. **Wire it into `systemd`:** Reference `EnvironmentFile=/etc/myapp/prod.env` inside the `.service` unit, run `systemctl daemon-reload && systemctl restart myapp`, and verify with `sudo tr '\0' '\n' < /proc/$(pgrep -n myapp)/environ | grep STRIPE_KEY` (or a secret manager like Vault/AWS Secrets Manager in larger fleets).
+
+</details>
+
 ---
 
-## 5. Common Mistakes & Troubleshooting
+## 6. Common Mistakes & Troubleshooting
 
 | Mistake | Symptom | Fix |
 | :--- | :--- | :--- |
@@ -119,10 +225,11 @@ Non-interactive SSH (`ssh host "cmd"`) does not run `~/.profile` or `~/.bashrc`,
 | **Putting service secrets in `~/.bashrc`** | Missing in `systemd` / `cron`; readable by any user shell script | Use `EnvironmentFile=/etc/app/prod.env` (`chmod 600`) |
 | **Forgetting `export` before `PATH=...`** | Subprocesses can't see updated variable | Use `export PATH="$HOME/.local/bin:$PATH"` |
 | **Running long jobs in raw SSH** | Wi-Fi drop sends `SIGHUP` and kills job | Always run inside `tmux` |
+| **Pane vanishes on script crash in `tmux`** | Can't read the error message after failure | Enable `set -g remain-on-exit on` in `~/.tmux.conf` |
 
 ---
 
-## 6. Checkpoint Quiz
+## 7. Checkpoint Quiz
 
 1. How can you inspect the exact environment variables of an already-running process with PID `4201`?
    - A) `sudo tr '\0' '\n' < /proc/4201/environ`
@@ -134,11 +241,16 @@ Non-interactive SSH (`ssh host "cmd"`) does not run `~/.profile` or `~/.bashrc`,
    - B) `Ctrl+c`
    - C) `exit`
    - D) `Ctrl+d`
+3. Which `tmux` key sequence enters scrollback/copy mode so you can search historical pane output?
+   - A) `Ctrl+b` then `[`
+   - B) `Ctrl+b` then `d`
+   - C) `Ctrl+b` then `%`
+   - D) `Ctrl+z`
 
 <details>
 <summary>Show Answers</summary>
 
-1. **A** · 2. **A**
+1. **A** · 2. **A** · 3. **A**
 
 </details>
 
