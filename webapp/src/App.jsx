@@ -230,6 +230,15 @@ export default function App() {
     document.body.classList.toggle('nav-open', navOpen);
   }, [navOpen]);
 
+  // The area of the module being read (backend, system-design, lld ...), on the page body: the colour of the bar under the top bar, the section
+  // rules, the callout headers and the selected row all come from it (styles/areas.css, styles/lesson-look.css). Off a module there is none.
+  const lessonArea = currentFile && AREAS[currentFile.split('/')[0]] ? currentFile.split('/')[0] : null;
+  useEffect(() => {
+    if (lessonArea) document.body.dataset.area = lessonArea;
+    else delete document.body.dataset.area;
+    return () => { delete document.body.dataset.area; };
+  }, [lessonArea]);
+
   // Once the page has settled, fetch the small screens (see smallScreens). A failure here is not an error: the
   // screen is simply fetched when someone opens it, and says so if that fails too (ScreenBoundary).
   useEffect(() => {

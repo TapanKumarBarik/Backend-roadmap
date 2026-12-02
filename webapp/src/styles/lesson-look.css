@@ -1,0 +1,64 @@
+/* The look of the module screen: the same voice as the front door. Each area has its own colour (--area, styles/areas.css), set on the page body
+   by App.jsx while a module is open, and the screen uses it in four places and no more: a bar under the top bar, a short rule above every
+   section heading, the header of a note or a tip, and the selected row in the tree. Titles are in the heading face (--head), heavy and tight.
+   Everything is built from the app's tokens, so light, dark and auto follow. */
+
+/* A tip's green: the same green as the Linux to Cloud area, lighter on a dark page. */
+:root { --tip: #2f7d32; }
+@media (prefers-color-scheme: dark) { html[data-theme="auto"] { --tip: #7fd48a; } }
+html[data-theme="dark"] { --tip: #7fd48a; }
+
+/* ── the bar under the top bar: which area you are in ── */
+body[data-area] #topbar { border-bottom: 3px solid var(--area); }
+
+/* ── the title block ── */
+body[data-area] #docHead { padding-top: 6px; }
+body[data-area] #crumb { font-family: var(--mono); font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; }
+body[data-area] #crumb .crumb-trail a, body[data-area] #crumb .crumb-trail button { color: var(--area); font-weight: 600; }
+body[data-area] #content h1,
+body[data-area] .doc-title {
+  font-size: clamp(2rem, 3.1vw, 2.7rem);
+  font-weight: 900;
+  letter-spacing: -.03em;
+  line-height: 1.06;
+  padding-bottom: 20px;
+  border-bottom: 0;
+}
+body[data-area] #readTime { font-family: var(--mono); font-size: 12.5px; }
+
+/* ── the tinted panel that opens a module (difficulty, prerequisites, who it is for) ── */
+body[data-area] #content > blockquote:first-child {
+  margin: 8px 0 28px; padding: 18px 22px; border: 0; border-radius: var(--r-lg);
+  background: var(--area-tint); color: var(--fg);
+}
+body[data-area] #content > blockquote:first-child p { color: var(--fg); }
+body[data-area] #content > blockquote:first-child a { color: var(--area); font-weight: 600; }
+
+/* ── section headings: a short coloured rule above, the heading face, no underline ── */
+body[data-area] #content h2 {
+  font-family: var(--head);
+  font-size: clamp(1.45rem, 2.2vw, 1.85rem);
+  font-weight: 800;
+  letter-spacing: -.025em;
+  line-height: 1.15;
+  margin-top: 60px;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+body[data-area] #content h2::before {
+  content: ""; display: block; width: 44px; height: 4px; margin-bottom: 16px; border-radius: 2px; background: var(--area);
+}
+body[data-area] #content h3 { font-family: var(--head); font-weight: 800; letter-spacing: -.015em; }
+
+/* ── callouts: a framed card; a note's header is tinted with the area, a tip's with green ── */
+body[data-area] #content .cblock { border-radius: var(--r-lg); overflow: hidden; border: 1px solid var(--border-subtle); box-shadow: none; }
+body[data-area] #content .cblock-note .cblock-h { background: var(--area-tint); color: var(--area); border-bottom-color: transparent; }
+body[data-area] #content .cblock-tip .cblock-h {
+  background: color-mix(in srgb, var(--tip) 14%, var(--bg-raised)); color: var(--tip); border-bottom-color: transparent;
+}
+body[data-area] #content .cblock-h { font-family: var(--mono); font-weight: 700; letter-spacing: .12em; }
+
+/* ── the tree and the outline ── */
+body[data-area] .row.sel { background: var(--area-tint); box-shadow: inset 3px 0 0 var(--area); }
+body[data-area] .row.sel .name { color: var(--area); font-weight: 700; }
+body[data-area] #toc .toc-h { color: var(--area); font-family: var(--mono); letter-spacing: .12em; }

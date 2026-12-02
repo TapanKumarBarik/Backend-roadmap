@@ -9,6 +9,8 @@ import './styles/global.css';
 import './styles/ui.css';
 import './styles/motion.css';
 import './styles/voice.css';
+import './styles/areas.css';
+import './styles/lesson-look.css';
 import { applyReadingPrefs } from './hooks/useReadingPrefs.js';
 
 applyReadingPrefs();
