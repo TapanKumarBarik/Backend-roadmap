@@ -5,19 +5,67 @@
 > **Prerequisites:** [06 · Creational](../06-creational-patterns/README.md), [08 · Behavioral I (Strategy)](../08-behavioral-patterns-i/README.md), [09 · Behavioral II (Chain of Responsibility)](../09-behavioral-patterns-ii/README.md)  
 > **Reading time:** ~25 minutes
 
-> [!NOTE]
-> **In one line:** Separate **LogLevel filtering**, **Formatting (`Strategy`)**, and **Destinations (`Appender` / `Observer`)** so adding a JSON file sink or Kafka sink never touches application code.
+> [!TIP]
+> **The Golden Rule:** Separate **Level Filtering**, **Formatting (`Strategy`)**, and **Delivery (`Appender` / `Observer`)** so adding a JSON file sink or Kafka sink never touches application code. In high-QPS services, **never perform blocking disk or network I/O on the caller thread**—buffer formatted records in a bounded async queue with explicit backpressure, and guard expensive `DEBUG` payloads with lazy evaluation.
+
+---
+
+## 1. Visual Mental Model: The Logging Pipeline
 
 ```mermaid
 flowchart LR
-    CALL["logger.info(msg)"] --> LVL{"level >= minLevel?"}
-    LVL -->|No| DROP["Drop"]
-    LVL -->|Yes| FMT["Formatter (Text / JSON)"]
-    FMT --> APP1["ConsoleAppender"]
-    FMT --> APP2["FileAppender"]
+    CALL["logger.log(level, msg_or_fn)"] --> LVL{"level >= min_level?"}
+    LVL -- No --> DROP["Drop Immediately (Zero Allocation)"]
+    LVL -- Yes --> FMT["Formatter Strategy\n(Text / JSON)"]
+    FMT --> Q["Bounded Async Queue\n(Non-Blocking Enqueue)"]
+    Q --> APP1["ConsoleAppender"]
+    Q --> APP2["RotatingFileAppender"]
+    Q --> APP3["Kafka / OTel Sink"]
+
+    classDef fast fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    classDef mid fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+    classDef warn fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
+
+    class DROP,CALL fast;
+    class LVL,FMT,Q mid;
+    class APP1,APP2,APP3 warn;
 ```
 
-## Python Implementation
+---
+
+## 2. Production War Story: The Synchronous File-Lock Stampede
+
+### The Incident
+A checkout microservice logged every request synchronously through a `FileAppender` protected by a global `threading.Lock`:
+1. During a routine cloud storage maintenance window, disk `fsync()` latency on `/var/log/checkout.log` spiked from `0.2ms` to `350ms`.
+2. Because `Logger.log()` held `_lock` while calling `file.write()` + `flush()`, all 200 HTTP worker threads piled up waiting for the single mutex.
+3. Simultaneously, developers had written `logger.debug(f"Cart dump: {json.dumps(cart)}")`—burning 18% CPU serializing megabyte-sized carts even though `min_level` was `INFO` and every `DEBUG` line was discarded.
+4. Request p99 latency jumped from `18ms` to `12s`, triggering cascading health-check failures.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Req as 200 HTTP Workers
+    participant Logger as Synchronous Logger (_lock)
+    participant Disk as Slow Disk / NFS Sink
+
+    Req->>Logger: logger.info("order_created")
+    Logger->>Logger: Acquire global _lock
+    Logger->>Disk: write() + flush() (Stalls 350ms!)
+    Note over Req,Logger: 199 other HTTP threads block on _lock!
+    Disk-->>Logger: Ack after 350ms
+    Logger-->>Req: Release _lock -> Health Checks Timeout (503)
+```
+
+### The Verified Fix
+1. **Decouple Caller Threads with an `AsyncAppender`:** Enqueue formatted lines into a bounded ring buffer / `queue.Queue(maxsize=10_000)` with a background flusher thread. If the queue fills up, drop low-severity logs and increment a `logs_dropped_total` metric rather than stalling checkout traffic.
+2. **Lazy Message Evaluation:** Accept `Callable[[], str]` (or `Func<string>` in C#) or check `is_enabled(LogLevel.DEBUG)` before serializing payloads.
+
+---
+
+## 3. Production Implementation (Python & C#)
+
+### Python: Thread-Safe `Logger` + `AsyncAppender` + Lazy Evaluation
 
 ```python
 from __future__ import annotations
@@ -26,7 +74,9 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import IntEnum
 import json
+import queue
 import threading
+from typing import Callable
 
 
 class LogLevel(IntEnum):
@@ -63,6 +113,32 @@ class ConsoleAppender(Appender):
         print(formatted)
 
 
+class AsyncAppender(Appender):
+    """Non-blocking bounded queue drained by a dedicated background thread."""
+
+    def __init__(self, inner: Appender, max_queue_size: int = 10_000) -> None:
+        self._inner = inner
+        self._q: queue.Queue[str | None] = queue.Queue(maxsize=max_queue_size)
+        self.dropped_count = 0
+        self._worker = threading.Thread(target=self._drain, daemon=True)
+        self._worker.start()
+
+    def append(self, formatted: str) -> None:
+        try:
+            self._q.put_nowait(formatted)
+        except queue.Full:
+            self.dropped_count += 1
+
+    def _drain(self) -> None:
+        while (line := self._q.get()) is not None:
+            self._inner.append(line)
+            self._q.task_done()
+
+    def close(self) -> None:
+        self._q.put(None)
+        self._worker.join(timeout=2.0)
+
+
 class Logger:
     def __init__(self, min_level: LogLevel, formatter: Formatter, appenders: list[Appender]) -> None:
         self.min_level = min_level
@@ -70,10 +146,14 @@ class Logger:
         self.appenders = appenders
         self._lock = threading.Lock()
 
-    def log(self, level: LogLevel, message: str) -> None:
-        if level < self.min_level:
+    def is_enabled(self, level: LogLevel) -> bool:
+        return level >= self.min_level
+
+    def log(self, level: LogLevel, message: str | Callable[[], str]) -> None:
+        if not self.is_enabled(level):
             return
-        rec = LogRecord(level, message, datetime.now(timezone.utc).isoformat())
+        text = message() if callable(message) else message
+        rec = LogRecord(level, text, datetime.now(timezone.utc).isoformat())
         line = self.formatter.format(rec)
         with self._lock:
             for app in self.appenders:
@@ -81,17 +161,21 @@ class Logger:
 
 
 if __name__ == "__main__":
-    log = Logger(LogLevel.INFO, JsonFormatter(), [ConsoleAppender()])
-    log.log(LogLevel.DEBUG, "ignored")
+    async_console = AsyncAppender(ConsoleAppender(), max_queue_size=1024)
+    log = Logger(LogLevel.INFO, JsonFormatter(), [async_console])
+    log.log(LogLevel.DEBUG, lambda: "expensive serialization skipped")
     log.log(LogLevel.INFO, "server started")
+    async_console.close()
 ```
 
-## C# Implementation
+### C#: `ILogFormatter`, `ILogAppender`, and `Channel<string>` Async Sink
 
 ```csharp
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
+using System.Threading.Channels;
+using System.Threading.Tasks;
 
 public enum LogLevel { Debug = 10, Info = 20, Warn = 30, Error = 40 }
 public sealed record LogRecord(LogLevel Level, string Message, DateTimeOffset Timestamp);
@@ -99,13 +183,45 @@ public sealed record LogRecord(LogLevel Level, string Message, DateTimeOffset Ti
 public interface ILogFormatter { string Format(LogRecord record); }
 public sealed class JsonLogFormatter : ILogFormatter
 {
-    public string Format(LogRecord r) => JsonSerializer.Serialize(new { r.Timestamp, Level = r.Level.ToString(), r.Message });
+    public string Format(LogRecord r) =>
+        JsonSerializer.Serialize(new { r.Timestamp, Level = r.Level.ToString(), r.Message });
 }
 
 public interface ILogAppender { void Append(string line); }
 public sealed class ConsoleLogAppender : ILogAppender
 {
     public void Append(string line) => Console.WriteLine(line);
+}
+
+public sealed class AsyncLogAppender : ILogAppender, IAsyncDisposable
+{
+    private readonly Channel<string> _channel;
+    private readonly Task _drainTask;
+    public long DroppedCount { get; private set; }
+
+    public AsyncLogAppender(ILogAppender inner, int capacity = 10_000)
+    {
+        _channel = Channel.CreateBounded<string>(new BoundedChannelOptions(capacity)
+        {
+            FullMode = BoundedChannelFullMode.DropWrite
+        });
+        _drainTask = Task.Run(async () =>
+        {
+            await foreach (var line in _channel.Reader.ReadAllAsync())
+                inner.Append(line);
+        });
+    }
+
+    public void Append(string line)
+    {
+        if (!_channel.Writer.TryWrite(line)) DroppedCount++;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _channel.Writer.Complete();
+        await _drainTask;
+    }
 }
 
 public sealed class AppLogger
@@ -118,20 +234,53 @@ public sealed class AppLogger
     public AppLogger(LogLevel minLevel, ILogFormatter formatter, IReadOnlyList<ILogAppender> appenders) =>
         (_minLevel, _formatter, _appenders) = (minLevel, formatter, appenders);
 
-    public void Log(LogLevel level, string message)
+    public void Log(LogLevel level, Func<string> messageFactory)
     {
         if (level < _minLevel) return;
-        var line = _formatter.Format(new LogRecord(level, message, DateTimeOffset.UtcNow));
+        var line = _formatter.Format(new LogRecord(level, messageFactory(), DateTimeOffset.UtcNow));
         lock (_lock) { foreach (var a in _appenders) a.Append(line); }
     }
 }
 ```
 
-## Interview Follow-Ups
-1. **How do you make logging non-blocking under high QPS?**
-   <details><summary>Show Answer</summary>Use an `AsyncAppender` wrapping a bounded ring buffer / `BlockingCollection` (`queue.Queue` in Python) drained by a background worker thread, with a drop-oldest or fallback policy when full.</details>
-2. **How do you prevent `logger.debug(expensive_fn())` from computing when `DEBUG` is disabled?**
-   <details><summary>Show Answer</summary>Accept a lazy lambda/callable `Func<string>` or check `is_enabled(LogLevel.DEBUG)` before formatting arguments.</details>
+---
+
+## 4. Production Anti-Patterns
+
+| Anti-Pattern | Symptom | Why It Hurts | Production Fix |
+| :--- | :--- | :--- | :--- |
+| **Blocking I/O inside caller mutex** | Request p99 spikes whenever disk/network slows | All application threads stall waiting for the logger lock | Use a bounded `AsyncAppender` (`queue.Queue` / `Channel`) |
+| **Unbounded log queue** | Process crashes with OOM during sink outage | Failed sink causes millions of log strings to accumulate in RAM | Bound the queue (`maxsize`) and drop or sample on overflow |
+| **Eager `DEBUG` string formatting** | High CPU & GC pressure in production | `json.dumps()` / string interpolation runs even when `DEBUG` is off | Guard with `is_enabled(level)` or pass a lazy `Callable` / `Func<string>` |
+| **Logging raw PII / secrets** | Credit cards or JWTs appear in Kibana/Datadog | Compliance breach (PCI/GDPR) and credential leakage | Add a redacting `Formatter` or `SensitiveDataFilter` before serialization |
+
+---
+
+## 5. Interview Exercises & Q&A
+
+<details>
+<summary><b>Exercise 1 (Easy): Why Separate `Formatter` from `Appender`?</b></summary>
+
+**Question:** Why not let `FileAppender` format its own JSON and `ConsoleAppender` format its own text?
+
+**Answer:** That couples formatting to destination (N formatters × M appenders = N×M classes). Separating `Formatter` (Strategy) from `Appender` (Observer/Sink) lets you send JSON to Console in Kubernetes and PlainText to a local file in dev without duplicating formatting logic.
+</details>
+
+<details>
+<summary><b>Exercise 2 (Medium): How Do You Make Logging Non-Blocking Under High QPS?</b></summary>
+
+**Question:** Your service handles 20,000 RPS and cannot afford disk `fsync()` latency on request threads. How do you design the appender?
+
+**Answer:** Wrap the sink in an `AsyncAppender` backed by a bounded ring buffer (`queue.Queue(maxsize=...)` in Python or `Channel.CreateBounded` in C#) drained by a dedicated background worker. Use `put_nowait` / `TryWrite` with a drop-newest or drop-oldest policy so request threads never block, and flush in batches (e.g., every 100ms or 256 records) for throughput.
+</details>
+
+<details>
+<summary><b>Exercise 3 (Hard): Preventing `logger.debug(expensive_fn())` CPU Waste</b></summary>
+
+**Question:** Even with `min_level = INFO`, `logger.debug(serialize_state())` still slows down your hot path. Why, and how do you fix it?
+
+**Answer:** Python and C# evaluate method arguments **eagerly** before `logger.debug()` is entered. Fix it by accepting a lazy lambda (`logger.log(LogLevel.DEBUG, lambda: serialize_state())` / `Func<string>`), or checking `if logger.is_enabled(LogLevel.DEBUG):` before building the string.
+</details>
 
 ---
 

@@ -3,23 +3,107 @@
 # 39.2 · Deck of Cards
 
 > **Prerequisites:** [39.1 · Snake & Ladder](../01-snake-and-ladder/README.md)  
-> **Reading time:** ~20 minutes
+> **Reading time:** ~25 minutes
+
+> [!TIP]
+> **Golden Rule:** Keep `Card` **pure and immutable** (`Suit` + `Rank`), use **Fisher-Yates shuffle** for uniform $O(N)$ randomization, and delegate game-specific scoring (Blackjack vs. Poker) to an injected **`HandEvaluator` Strategy**.
+
+---
+
+## Why Naive Implementations Break in Production
+
+### The "Biased Shuffle & Mutated Card" Bug
+
+An online Blackjack & Poker platform suffered two subtle production failures during a high-stakes weekend tournament:
+
+1. **The Biased Shuffle:** A junior engineer wrote `cards.sort(key=lambda _: random.random())` (or swapped every element `i` with `random.randint(0, n-1)` instead of `[i, n-1]`). Because naive swaps produce $N^N$ outcomes instead of $N!$, certain permutations became **statistically overrepresented**—sharp players noticed predictable card clusters and exploited the shoe!
+2. **Game-Logic Pollution in `Card`:** `Card` had a `get_value()` method hardcoded for Blackjack (`Ace = 11`, `King = 10`). When the team added Texas Hold'em Poker (`Ace = 14`, `King = 13`), they had to fork `Card` into `BlackjackCard` and `PokerCard`, duplicating `Deck`, `Shoe`, and serialization logic.
+3. **The Verified Fix:**
+   - Use **Fisher-Yates** (`random.shuffle` in Python / `Random.Shared.Shuffle` or manual `i` to `n-1` swap in C#) for mathematically uniform $1/N!$ permutations.
+   - Make `Card` a frozen value object (`@dataclass(frozen=True)` / `sealed record`) with no game rules.
+   - Inject `IHandEvaluator` / `HandEvaluator` Strategy per game mode.
+
+| Dimension | Naive Approach | Production-Grade LLD |
+| :--- | :--- | :--- |
+| **Shuffling** | `sort(key=random)` or `swap(i, rand(0, n-1))` (biased!) | Fisher-Yates shuffle ($O(N)$ time, $O(1)$ space, uniform $1/N!$) |
+| **Card Representation** | Mutable class with `game_value` property | Immutable value object (`frozen=True` / `sealed record`) |
+| **Multi-Game Support** | Subclasses (`PokerCard`, `BlackjackCard`) | Pure `Card` + Strategy (`PokerEvaluator`, `BlackjackEvaluator`) |
+| **Multi-Deck Shoe** | Single hardcoded 52-card list | `Deck(num_decks=6)` parameterized shoe with `remaining()` & `reshuffle()` |
+
+---
+
+## Architecture & Strategy Pattern
 
 ```mermaid
 classDiagram
-    class Suit { <<enumeration>> CLUBS DIAMONDS HEARTS SPADES }
-    class Card { +Suit suit +int rank }
-    class Deck { +list~Card~ cards +shuffle() +draw() Card }
+    class Suit {
+        <<enumeration>>
+        CLUBS
+        DIAMONDS
+        HEARTS
+        SPADES
+    }
+    class Card {
+        <<value object>>
+        +Suit suit
+        +Rank rank
+    }
+    class Deck {
+        -list~Card~ _cards
+        +shuffle()
+        +draw() Card
+        +remaining() int
+    }
+    class HandEvaluator {
+        <<interface>>
+        +score(cards) int
+    }
+    class BlackjackEvaluator {
+        +score(cards) int
+    }
+    class PokerHighCardEvaluator {
+        +score(cards) int
+    }
     Deck o-- Card
     Card --> Suit
+    HandEvaluator <|.. BlackjackEvaluator
+    HandEvaluator <|.. PokerHighCardEvaluator
+
+    style Card fill:#1e3a5f,stroke:#60a5fa,color:#f8fafc
+    style Deck fill:#065f46,stroke:#34d399,color:#f8fafc
+    style HandEvaluator fill:#312e81,stroke:#a78bfa,color:#f8fafc
 ```
 
-## Python Implementation
+```mermaid
+flowchart LR
+    NEW["Deck(num_decks=1)"] -->|"52 * N Cards"| SHUF["Fisher-Yates Shuffle O(N)"]
+    SHUF --> DRAW{"draw()"}
+    DRAW -->|"cards non-empty"| POP["Pop top Card O(1)"]
+    DRAW -->|"cards empty"| ERR["Raise EmptyDeckError"]
+    POP --> HAND["Player Hand"]
+    HAND -->|"Blackjack"| BJ["BlackjackEvaluator (Ace = 1 or 11)"]
+    HAND -->|"Poker"| PK["PokerEvaluator (Ace = 14)"]
+
+    style SHUF fill:#312e81,stroke:#a78bfa,color:#f8fafc
+    style POP fill:#065f46,stroke:#34d399,color:#f8fafc
+    style ERR fill:#7f1d1d,stroke:#f87171,color:#f8fafc
+    style BJ fill:#1e3a5f,stroke:#60a5fa,color:#f8fafc
+    style PK fill:#1e3a5f,stroke:#60a5fa,color:#f8fafc
+```
+
+---
+
+## Full Production Implementation (Python & C#)
+
+### Python (`3.12+`)
 
 ```python
+from __future__ import annotations
+
 from dataclasses import dataclass
-from enum import Enum
+from enum import Enum, IntEnum
 import random
+from typing import Protocol, Sequence
 
 
 class Suit(str, Enum):
@@ -29,49 +113,219 @@ class Suit(str, Enum):
     SPADES = "SPADES"
 
 
+class Rank(IntEnum):
+    TWO = 2
+    THREE = 3
+    FOUR = 4
+    FIVE = 5
+    SIX = 6
+    SEVEN = 7
+    EIGHT = 8
+    NINE = 9
+    TEN = 10
+    JACK = 11
+    QUEEN = 12
+    KING = 13
+    ACE = 14
+
+
 @dataclass(frozen=True)
 class Card:
     suit: Suit
-    rank: int  # 2..14 (14 = Ace)
+    rank: Rank
+
+    def __str__(self) -> str:
+        return f"{self.rank.name}_OF_{self.suit.value}"
+
+
+class EmptyDeckError(RuntimeError):
+    pass
 
 
 class Deck:
-    def __init__(self) -> None:
-        self._cards = [Card(s, r) for s in Suit for r in range(2, 15)]
+    def __init__(self, num_decks: int = 1, rng: random.Random | None = None) -> None:
+        if num_decks < 1:
+            raise ValueError("num_decks must be >= 1")
+        self._num_decks = num_decks
+        self._rng = rng or random.Random()
+        self._cards: list[Card] = []
+        self.reset()
+
+    def reset(self) -> None:
+        self._cards = [
+            Card(suit, rank)
+            for _ in range(self._num_decks)
+            for suit in Suit
+            for rank in Rank
+        ]
 
     def shuffle(self) -> None:
-        random.shuffle(self._cards)
+        # Fisher-Yates O(N) uniform shuffle
+        for i in range(len(self._cards) - 1, 0, -1):
+            j = self._rng.randint(0, i)
+            self._cards[i], self._cards[j] = self._cards[j], self._cards[i]
 
     def draw(self) -> Card:
         if not self._cards:
-            raise IndexError("Deck is empty")
+            raise EmptyDeckError("Cannot draw from an empty deck")
         return self._cards.pop()
+
+    def draw_many(self, count: int) -> list[Card]:
+        if count < 0:
+            raise ValueError("count must be >= 0")
+        if count > len(self._cards):
+            raise EmptyDeckError(f"Requested {count} cards, only {len(self._cards)} left")
+        return [self.draw() for _ in range(count)]
+
+    def remaining(self) -> int:
+        return len(self._cards)
+
+
+class HandEvaluator(Protocol):
+    def score(self, cards: Sequence[Card]) -> int: ...
+
+
+class BlackjackEvaluator:
+    def score(self, cards: Sequence[Card]) -> int:
+        total = 0
+        aces = 0
+        for card in cards:
+            if card.rank == Rank.ACE:
+                aces += 1
+                total += 11
+            elif card.rank >= Rank.TEN:
+                total += 10
+            else:
+                total += int(card.rank)
+
+        while total > 21 and aces > 0:
+            total -= 10
+            aces -= 1
+        return total
+
+
+if __name__ == "__main__":
+    deck = Deck(num_decks=1, rng=random.Random(42))
+    deck.shuffle()
+    hand = deck.draw_many(2)
+    evaluator = BlackjackEvaluator()
+    print("Hand:", [str(c) for c in hand], "Blackjack Score:", evaluator.score(hand))
 ```
 
-## C# Implementation
+### C# (`12 / .NET 8+`)
 
 ```csharp
 using System;
 using System.Collections.Generic;
 
 public enum Suit { Clubs, Diamonds, Hearts, Spades }
-public sealed record Card(Suit Suit, int Rank);
+
+public enum Rank
+{
+    Two = 2, Three, Four, Five, Six, Seven, Eight, Nine, Ten,
+    Jack = 11, Queen = 12, King = 13, Ace = 14
+}
+
+public sealed record Card(Suit Suit, Rank Rank);
 
 public sealed class Deck
 {
     private readonly List<Card> _cards = new();
-    public Deck()
+    private readonly int _numDecks;
+    private readonly Random _rng;
+
+    public Deck(int numDecks = 1, Random? rng = null)
     {
-        foreach (Suit s in Enum.GetValues<Suit>())
-            for (int r = 2; r <= 14; r++) _cards.Add(new Card(s, r));
+        if (numDecks < 1) throw new ArgumentOutOfRangeException(nameof(numDecks));
+        _numDecks = numDecks;
+        _rng = rng ?? Random.Shared;
+        Reset();
     }
-    public Card Draw() { var c = _cards[^1]; _cards.RemoveAt(_cards.Count - 1); return c; }
+
+    public int Remaining => _cards.Count;
+
+    public void Reset()
+    {
+        _cards.Clear();
+        for (int d = 0; d < _numDecks; d++)
+            foreach (Suit s in Enum.GetValues<Suit>())
+                foreach (Rank r in Enum.GetValues<Rank>())
+                    _cards.Add(new Card(s, r));
+    }
+
+    public void Shuffle()
+    {
+        for (int i = _cards.Count - 1; i > 0; i--)
+        {
+            int j = _rng.Next(0, i + 1);
+            (_cards[i], _cards[j]) = (_cards[j], _cards[i]);
+        }
+    }
+
+    public Card Draw()
+    {
+        if (_cards.Count == 0)
+            throw new InvalidOperationException("Cannot draw from an empty deck.");
+        Card top = _cards[^1];
+        _cards.RemoveAt(_cards.Count - 1);
+        return top;
+    }
+}
+
+public interface IHandEvaluator
+{
+    int Score(IReadOnlyList<Card> cards);
+}
+
+public sealed class BlackjackEvaluator : IHandEvaluator
+{
+    public int Score(IReadOnlyList<Card> cards)
+    {
+        int total = 0, aces = 0;
+        foreach (var card in cards)
+        {
+            if (card.Rank == Rank.Ace) { aces++; total += 11; }
+            else if (card.Rank >= Rank.Ten) total += 10;
+            else total += (int)card.Rank;
+        }
+        while (total > 21 && aces > 0) { total -= 10; aces--; }
+        return total;
+    }
 }
 ```
 
-## Interview Follow-Ups
-1. **How do you make Blackjack's Ace (`1` or `11`) and Poker's Ace-high work cleanly without duplicating `Card`?**
-   <details><summary>Show Answer</summary>Keep `Card` pure (immutable `Suit` + `Rank`) and inject a game-specific `HandEvaluator` Strategy that computes point values.</details>
+---
+
+## Production Anti-Patterns & Pitfalls
+
+| Mistake | Symptom | Fix |
+| :--- | :--- | :--- |
+| **Naive swap `[0, n-1]` for every `i`** | $N^N$ distribution doesn't divide $N!$, causing biased card deals | Use **Fisher-Yates** (`j = rng.randint(0, i)` for `i` down to `1`) |
+| **Drawing from index `0` (`pop(0)`)** | $O(N)$ array shift on every draw | Draw from the **tail** (`pop()` / `_cards[^1]`) in $O(1)$ |
+| **Hardcoding Blackjack values on `Card`** | Cannot reuse `Deck` or `Card` for Poker, Uno, or Rummy | Keep `Card` pure; inject a game-specific `HandEvaluator` Strategy |
+| **Returning mutable internal `_cards` list** | Callers can peek at upcoming cards or mutate deck state | Keep `_cards` private and expose only `remaining()`, `draw()`, `shuffle()` |
+
+---
+
+## Exercises & Interview Follow-Ups
+
+1. **Easy — Blackjack Soft vs. Hard 17:**
+   Why does `BlackjackEvaluator.score()` subtract `10` per Ace in a `while total > 21 and aces > 0` loop? What happens with two Aces + Nine?
+   <details><summary>Show Solution</summary>
+   Initially both Aces count as `11` (`11 + 11 + 9 = 31`). The loop converts one Ace to `1` (`31 - 10 = 21`), leaving `aces = 1`. The player gets `21` instead of busting.
+   </details>
+
+2. **Medium — Thread-Safe Multi-Table Shoe:**
+   If multiple dealer threads draw from a shared `Deck` or `Shoe`, how do you prevent two players from drawing the exact same `Card`?
+   <details><summary>Show Solution</summary>
+   Protect `draw()`, `shuffle()`, and `reset()` with a `threading.Lock` (Python) or `lock (_sync)` (C#), or confine each table's `Deck` to a single-threaded actor/event-loop partition.
+   </details>
+
+3. **Hard / Architecture — Provably Fair / Auditable Shuffling:**
+   In regulated online gaming, how do you prove to an auditor that a `Deck` was shuffled before cards were dealt and not rigged mid-game?
+   <details><summary>Show Solution</summary>
+   Use a cryptographic PRNG (`secrets` / `RandomNumberGenerator.GetInt32`) to generate the shuffle order, serialize the full 52-card sequence + a random salt, publish its **SHA-256 commitment hash** to players *before* dealing, and reveal the sequence + salt after the hand finishes.
+   </details>
 
 ---
 

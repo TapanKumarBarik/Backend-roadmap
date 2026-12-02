@@ -5,76 +5,257 @@
 > **Prerequisites:** [41.1 · Designing for Testability](../01-unit-testing-fakes-mocks/README.md)  
 > **Reading time:** ~25 minutes
 
-> [!NOTE]
-> **In one line:** Instead of `OrderService` directly calling `EmailService`, `LoyaltyService`, and `AnalyticsService`, emit an **`OrderPaid` Domain Event** through an **in-process EventBus/Mediator**.
+> [!TIP]
+> **Golden Rule:** Keep your core aggregate (`OrderService.pay()`) focused on **state transitions**, and emit immutable **Domain Events** (`OrderPaid`) through an **In-Process EventBus / Mediator** so side-effects (`Receipt`, `Loyalty`, `Analytics`) stay decoupled and independently testable.
+
+---
+
+## Why Tightly Coupled Services Break in Production
+
+### The "God `OrderService` & SMTP Outage" Incident
+
+A retail backend's `OrderService.pay()` directly injected `EmailService`, `LoyaltyService`, `FraudAuditService`, and `WarehouseNotifier`:
+
+1. **Bloated Constructor & Blast Radius:** `OrderService.__init__` took 9 dependencies. Whenever `EmailService` needed a new template dependency, 40 `OrderService` unit tests broke.
+2. **Cascading Failure:** When the third-party SMTP provider went down for 10 minutes, `EmailService.send_receipt()` threw an exception inside `OrderService.pay()`. That rolled back the entire payment confirmation—causing customers to be charged by Stripe while their orders remained stuck in `PENDING`!
+3. **Mutation Side-Effects:** One listener mutated the shared `order` dictionary in-place, causing the subsequent `AuditLogHandler` to log modified amounts instead of what the customer actually paid.
+4. **The Verified Fix:**
+   - `OrderService.pay()` commits the order state and publishes an immutable `OrderPaid` event to `EventBus`.
+   - Side-effect handlers (`SendReceiptHandler`, `AwardPointsHandler`) subscribe to `OrderPaid` independently.
+   - For critical side-effects, persist `Order` + `OutboxEvent` in the **same DB transaction** (Transactional Outbox) so an email outage never rolls back a confirmed payment.
+
+| Dimension | Tightly Coupled Calls | Domain Events + Mediator |
+| :--- | :--- | :--- |
+| **`OrderService` Dependencies** | 6–10 injected services | 1 (`EventBus` / `IMediator`) + `OrderRepo` |
+| **Adding a New Side-Effect** | Modify `OrderService.pay()` (violates OCP) | Register a new `Handler` (Open-Closed Principle!) |
+| **Failure Isolation** | SMTP failure can crash checkout | Handler errors isolated or retried via Outbox |
+| **Unit Testing** | Must stub 8 unrelated services | Assert `[OrderPaid(...)]` was published |
+
+---
+
+## First-Principles Mental Model: Commands vs. Events
+
+Understanding the difference between a **Command** and a **Domain Event** prevents 90% of event-driven architecture mistakes:
+
+- **Command** (`PayOrder`, `ReserveSeat`): Imperative, directed to **one** handler, can be **rejected** if invariants fail.
+- **Domain Event** (`OrderPaid`, `SeatReserved`): Past-tense **fact** that already happened, broadcast to **zero or more** independent handlers, **cannot be vetoed**.
+
+In an **In-Process Mediator** (`EventBus` / `MediatR`), publishing happens synchronously in memory—making it fast and trivial to test, while keeping modules cleanly decoupled.
 
 ```mermaid
 flowchart LR
-    ORD["OrderService.pay()"] -->|"publish(OrderPaid)"| BUS["InProcessEventBus"]
-    BUS --> H1["SendReceiptHandler"]
-    BUS --> H2["AwardPointsHandler"]
-    BUS --> H3["AuditLogHandler"]
+    ORD["OrderService.pay()"] -->|"1. Save Order (PAID)"| DB[("Database")]
+    ORD -->|"2. publish(OrderPaid)"| BUS["InProcessEventBus / Mediator"]
+    BUS -->|"subscribe(OrderPaid)"| H1["SendReceiptHandler"]
+    BUS -->|"subscribe(OrderPaid)"| H2["AwardPointsHandler"]
+    BUS -->|"subscribe(OrderPaid)"| H3["AuditLogHandler"]
+
+    style ORD fill:#1e3a5f,stroke:#60a5fa,color:#f8fafc
+    style BUS fill:#312e81,stroke:#a78bfa,color:#f8fafc
+    style DB fill:#065f46,stroke:#34d399,color:#f8fafc
+    style H1 fill:#14532d,stroke:#4ade80,color:#f8fafc
+    style H2 fill:#14532d,stroke:#4ade80,color:#f8fafc
+    style H3 fill:#14532d,stroke:#4ade80,color:#f8fafc
 ```
 
-## Python Implementation
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Customer
+    participant Svc as OrderService
+    participant Bus as InProcessEventBus
+    participant Receipt as SendReceiptHandler
+    participant Loyalty as AwardPointsHandler
+
+    Customer->>Svc: pay(order_id="ORD-99", cents=4900)
+    Svc->>Svc: Mark order PAID
+    Svc->>Bus: publish(OrderPaid("ORD-99", 4900))
+    Bus->>Receipt: handle(OrderPaid)
+    Receipt-->>Bus: Email queued
+    Bus->>Loyalty: handle(OrderPaid)
+    Loyalty-->>Bus: +49 points awarded
+    Bus-->>Svc: Done
+    Svc-->>Customer: OrderConfirmation("ORD-99")
+```
+
+---
+
+## Full Production Implementation (Python & C#)
+
+### Python (`3.12+`)
 
 ```python
+from __future__ import annotations
+
 from collections import defaultdict
-from dataclasses import dataclass
-from typing import Callable, Type
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Callable, Type, TypeVar
+
+E = TypeVar("E")
 
 
 @dataclass(frozen=True)
 class OrderPaid:
     order_id: str
+    user_id: str
     amount_cents: int
+    occurred_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 class EventBus:
     def __init__(self) -> None:
         self._handlers: dict[Type[object], list[Callable[[object], None]]] = defaultdict(list)
 
-    def subscribe(self, event_type: Type[object], handler: Callable[[object], None]) -> None:
-        self._handlers[event_type].append(handler)
+    def subscribe(self, event_type: Type[E], handler: Callable[[E], None]) -> None:
+        self._handlers[event_type].append(handler)  # type: ignore[arg-type]
 
-    def publish(self, event: object) -> None:
-        for h in self._handlers.get(type(event), []):
-            h(event)
+    def publish(self, event: object) -> list[Exception]:
+        errors: list[Exception] = []
+        # Snapshot handler list so dynamic subscriptions during dispatch are safe
+        for handler in list(self._handlers.get(type(event), [])):
+            try:
+                handler(event)
+            except Exception as exc:  # Isolate handler failures
+                errors.append(exc)
+        return errors
+
+
+class OrderService:
+    def __init__(self, bus: EventBus) -> None:
+        self._bus = bus
+        self.paid_orders: set[str] = set()
+
+    def pay(self, order_id: str, user_id: str, amount_cents: int) -> None:
+        if amount_cents <= 0:
+            raise ValueError("amount_cents must be positive")
+        if order_id in self.paid_orders:
+            return  # Idempotent guard
+        self.paid_orders.add(order_id)
+        self._bus.publish(OrderPaid(order_id, user_id, amount_cents))
 
 
 if __name__ == "__main__":
     bus = EventBus()
-    bus.subscribe(OrderPaid, lambda e: print(f"Receipt for {e.order_id}"))
-    bus.publish(OrderPaid("ORD-99", 4900))
+    loyalty_points: dict[str, int] = defaultdict(int)
+    published: list[OrderPaid] = []
+
+    def failing_analytics(_evt: OrderPaid) -> None:
+        raise RuntimeError("Analytics service unreachable")
+
+    bus.subscribe(OrderPaid, published.append)
+    bus.subscribe(OrderPaid, failing_analytics)
+    bus.subscribe(
+        OrderPaid,
+        lambda e: loyalty_points.__setitem__(
+            e.user_id, loyalty_points[e.user_id] + e.amount_cents // 100
+        ),
+    )
+
+    svc = OrderService(bus)
+    svc.pay("ORD-99", "USR-7", 4900)
+    assert len(published) == 1
+    assert loyalty_points["USR-7"] == 49
+    print("OrderPaid handled cleanly despite analytics failure!")
 ```
 
-## C# Implementation
+### C# (`12 / .NET 8+`)
 
 ```csharp
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 
-public sealed record OrderPaidEvent(string OrderId, int AmountCents);
+public interface IDomainEvent { DateTimeOffset OccurredAt { get; } }
+
+public sealed record OrderPaidEvent(string OrderId, string UserId, int AmountCents) : IDomainEvent
+{
+    public DateTimeOffset OccurredAt { get; } = DateTimeOffset.UtcNow;
+}
+
+public interface IEventHandler<in TEvent> where TEvent : IDomainEvent
+{
+    Task HandleAsync(TEvent evt, CancellationToken ct = default);
+}
 
 public sealed class InProcessEventBus
 {
-    private readonly Dictionary<Type, List<Action<object>>> _handlers = new();
-    public void Subscribe<T>(Action<T> handler)
+    private readonly Dictionary<Type, List<Func<IDomainEvent, CancellationToken, Task>>> _handlers = new();
+
+    public void Subscribe<TEvent>(IEventHandler<TEvent> handler) where TEvent : IDomainEvent
     {
-        if (!_handlers.TryGetValue(typeof(T), out var list)) _handlers[typeof(T)] = list = new();
-        list.Add(e => handler((T)e));
+        var type = typeof(TEvent);
+        if (!_handlers.TryGetValue(type, out var list))
+            _handlers[type] = list = new();
+
+        list.Add((evt, ct) => handler.HandleAsync((TEvent)evt, ct));
     }
-    public void Publish<T>(T evt) where T : notnull
+
+    public async Task<IReadOnlyList<Exception>> PublishAsync<TEvent>(
+        TEvent evt,
+        CancellationToken ct = default) where TEvent : IDomainEvent
     {
-        if (_handlers.TryGetValue(typeof(T), out var list))
-            foreach (var h in list) h(evt);
+        var errors = new List<Exception>();
+        if (!_handlers.TryGetValue(typeof(TEvent), out var list)) return errors;
+
+        foreach (var handler in list.ToArray())
+        {
+            try
+            {
+                await handler(evt, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                errors.Add(ex);
+            }
+        }
+        return errors;
+    }
+}
+
+public sealed class SendReceiptHandler : IEventHandler<OrderPaidEvent>
+{
+    public Task HandleAsync(OrderPaidEvent evt, CancellationToken ct = default)
+    {
+        Console.WriteLine($"[Receipt] Order={evt.OrderId}, Amount={evt.AmountCents}c");
+        return Task.CompletedTask;
     }
 }
 ```
 
-## Interview Follow-Ups
-1. **What happens if `SendReceiptHandler` throws an exception—should `OrderPaid` roll back?**
-   <details><summary>Show Answer</summary>Keep side-effect handlers decoupled via the **Transactional Outbox** pattern: persist the `Order` + `OutboxEvent` in one DB transaction, then dispatch handlers asynchronously.</details>
+---
+
+## Production Anti-Patterns & Pitfalls
+
+| Mistake | Symptom | Fix |
+| :--- | :--- | :--- |
+| **Mutable Domain Events** | Handler A mutates `evt.amount`, corrupting Handler B | Make events immutable (`@dataclass(frozen=True)` / `sealed record`) |
+| **Publishing events before DB commit** | Listeners read stale DB state or act on rolled-back orders | Commit DB transaction first, or use the **Transactional Outbox** |
+| **Unbounded recursive event chains** | Handler A emits Event B which emits Event A (stack overflow) | Keep events past-tense facts (`OrderPaid`), avoid cyclic triggers |
+| **One failing handler crashes all others** | Analytics bug prevents receipt email from sending | Isolate/catch per-handler errors or dispatch via async worker queue |
+
+---
+
+## Exercises & Interview Follow-Ups
+
+1. **Easy — Naming Domain Events:**
+   Why should domain events be named in the **past tense** (`OrderPaid`, `UserRegistered`) rather than imperative (`PayOrder`, `SendReceipt`)?
+   <details><summary>Show Solution</summary>
+   Commands (`PayOrder`) express an intent that can be rejected or fail. Domain Events (`OrderPaid`) represent **immutable historical facts** that have already occurred in the domain—handlers react to facts, they cannot veto them.
+   </details>
+
+2. **Medium — Handler Failure & Transactional Outbox:**
+   What happens if `SendReceiptHandler` throws an exception—should `OrderPaid` roll back?
+   <details><summary>Show Solution</summary>
+   No! Never roll back a confirmed payment because an email server is down. Persist the `Order` state and an `OutboxEvent` row in the **same atomic DB transaction**, then let a background relay worker dispatch handlers with retries and idempotency keys.
+   </details>
+
+3. **Hard / Architecture — In-Process Mediator (`MediatR`) vs. Message Broker (Kafka/RabbitMQ):**
+   When does an in-process `EventBus` stop being enough, requiring an external broker?
+   <details><summary>Show Solution</summary>
+   An in-process bus loses queued events if the server process crashes and only reaches handlers inside the same monolith. Move to an external broker (Kafka, RabbitMQ, SQS) when you need **cross-service communication**, **durable replay**, or **independent horizontal scaling** of consumers.
+   </details>
 
 ---
 

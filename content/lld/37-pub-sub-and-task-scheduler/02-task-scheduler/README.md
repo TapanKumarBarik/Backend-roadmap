@@ -5,23 +5,72 @@
 > **Prerequisites:** [37.1 · In-Memory Pub-Sub](../01-in-memory-pub-sub/README.md)  
 > **Reading time:** ~25 minutes
 
-> [!NOTE]
-> **In one line:** Store pending jobs in a **Min-Heap (`PriorityQueue`) ordered by `next_run_at`**, wake the dispatcher thread with a **`Condition` variable**, and dispatch due jobs to a **Worker Pool**.
+> [!TIP]
+> **The Golden Rule:** Store pending jobs in a **Min-Heap (`PriorityQueue`) ordered by monotonic `run_at`**, wake the dispatcher thread with a **`Condition` variable** (`wait(timeout)`), and execute due jobs on a **bounded `ThreadPoolExecutor`**—never on the dispatcher thread itself and never by spawning unbounded OS threads.
+
+---
+
+## 1. Visual Mental Model: Min-Heap + Condition Variable + Worker Pool
 
 ```mermaid
 flowchart LR
-    API["schedule(task, delay)"] --> HEAP["Min-Heap (next_run_at)"]
-    HEAP -->|"Condition.wait(timeout)"| DISP["Dispatcher Thread"]
-    DISP -->|"Due now"| POOL["Worker ThreadPool"]
-    POOL -->|"If recurring"| HEAP
+    API["schedule(delay, fn)"] -->|"heappush + cv.notify()"| HEAP["Min-Heap\n(Ordered by monotonic run_at)"]
+    HEAP -->|"cv.wait(timeout = top.run_at - now)"| DISP["Single Dispatcher Thread"]
+    DISP -->|"Due Now (Non-blocking)"| POOL["Bounded ThreadPoolExecutor\n(Max N Workers)"]
+    POOL -->|"Recurring? Re-schedule"| HEAP
+
+    classDef fast fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    classDef mid fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+    classDef warn fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
+
+    class API fast;
+    class HEAP,DISP mid;
+    class POOL warn;
 ```
 
-## Python Implementation
+---
+
+## 2. Production War Story: The NTP Clock Jump & Thread-Spawn Crash
+
+### The Incident
+A background billing service ran an in-memory scheduler for subscription renewals and webhook retries:
+1. The scheduler computed `run_at = time.time() + delay`. When an NTP sync stepped the host's wall clock backward by 45 minutes, every pending job's `run_at - time.time()` grew by 45 minutes—silently halting all webhook retries.
+2. Worse, when 6,000 delayed retries came due in the same second, the dispatcher called `threading.Thread(target=job.fn).start()` for every single one. The OS hit `ulimit -u` (`RuntimeError: can't start new thread`), killing the dispatcher loop permanently.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Caller as API Thread
+    participant Heap as Min-Heap + Condition
+    participant Disp as Dispatcher Thread
+    participant Pool as Bounded Worker Pool
+
+    Note over Heap,Disp: Heap top is Job B due in 60s -> Disp sleeps cv.wait(60s)
+    Caller->>Heap: schedule(delay=2s, Job A)
+    Heap->>Disp: cv.notify() wakes Dispatcher early!
+    Disp->>Heap: Peek top -> Job A due in 2s -> cv.wait(2s)
+    Note over Disp: 2s elapses (monotonic clock)
+    Disp->>Pool: submit(Job A) -> Pool runs Job A
+    Disp->>Heap: Peek top -> Job B due in 58s -> cv.wait(58s)
+```
+
+### The Verified Fix
+1. **Use `time.monotonic()`:** Monotonic clocks never jump backward on NTP adjustments or Daylight Saving Time changes.
+2. **Use a Bounded `ThreadPoolExecutor`:** Cap concurrent execution (e.g., `max_workers=16`) so a burst of due jobs queues cleanly in memory instead of exhausting OS threads.
+3. **Add a Monotonic Tie-Breaker (`seq`):** Include an incrementing sequence ID in the heap item so equal `run_at` timestamps never try to compare `Callable` objects (which raises `TypeError` in Python).
+
+---
+
+## 3. Production Implementation (Python & C#)
+
+### Python: Monotonic Min-Heap Scheduler with `ThreadPoolExecutor` & Cancellation
 
 ```python
 from __future__ import annotations
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 import heapq
+import itertools
 import threading
 import time
 from typing import Callable
@@ -30,22 +79,42 @@ from typing import Callable
 @dataclass(order=True)
 class ScheduledJob:
     run_at: float
+    seq: int
     interval_sec: float | None = field(compare=False, default=None)
     fn: Callable[[], None] = field(compare=False, default=lambda: None)
+    cancelled: bool = field(compare=False, default=False)
 
 
 class TaskScheduler:
-    def __init__(self) -> None:
+    def __init__(self, max_workers: int = 8) -> None:
         self._heap: list[ScheduledJob] = []
+        self._seq = itertools.count()
         self._cv = threading.Condition()
+        self._pool = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="sched")
         self._stopped = False
-        self._dispatcher = threading.Thread(target=self._run, daemon=True)
+        self._dispatcher = threading.Thread(target=self._run, name="sched-disp", daemon=True)
         self._dispatcher.start()
 
-    def schedule(self, delay_sec: float, fn: Callable[[], None], interval_sec: float | None = None) -> None:
+    def schedule(
+        self,
+        delay_sec: float,
+        fn: Callable[[], None],
+        interval_sec: float | None = None,
+    ) -> ScheduledJob:
+        job = ScheduledJob(
+            run_at=time.monotonic() + delay_sec,
+            seq=next(self._seq),
+            interval_sec=interval_sec,
+            fn=fn,
+        )
         with self._cv:
-            heapq.heappush(self._heap, ScheduledJob(time.monotonic() + delay_sec, interval_sec, fn))
+            heapq.heappush(self._heap, job)
             self._cv.notify()
+        return job
+
+    def cancel(self, job: ScheduledJob) -> None:
+        # O(1) lazy tombstone cancellation; skipped when popped
+        job.cancelled = True
 
     def _run(self) -> None:
         while True:
@@ -56,43 +125,83 @@ class TaskScheduler:
                     return
                 now = time.monotonic()
                 job = self._heap[0]
+                if job.cancelled:
+                    heapq.heappop(self._heap)
+                    continue
                 if job.run_at > now:
                     self._cv.wait(timeout=job.run_at - now)
                     continue
                 heapq.heappop(self._heap)
-            threading.Thread(target=job.fn, daemon=True).start()
-            if job.interval_sec is not None:
+
+            self._pool.submit(self._execute_and_reschedule, job)
+
+    def _execute_and_reschedule(self, job: ScheduledJob) -> None:
+        if job.cancelled:
+            return
+        try:
+            job.fn()
+        finally:
+            # Fixed-delay: schedules next run after completion to prevent overlap
+            if job.interval_sec is not None and not job.cancelled and not self._stopped:
                 self.schedule(job.interval_sec, job.fn, job.interval_sec)
 
     def stop(self) -> None:
         with self._cv:
             self._stopped = True
             self._cv.notify_all()
+        self._dispatcher.join(timeout=2.0)
+        self._pool.shutdown(wait=True)
+
+
+if __name__ == "__main__":
+    sched = TaskScheduler(max_workers=4)
+    sched.schedule(0.05, lambda: print("one-shot fired"))
+    recurring = sched.schedule(0.02, lambda: print("tick"), interval_sec=0.05)
+    time.sleep(0.14)
+    sched.cancel(recurring)
+    sched.stop()
 ```
 
-## C# Implementation
+### C#: `PriorityQueue<T, long>` + `Monitor.Wait` + `SemaphoreSlim` Bounded Concurrency
 
 ```csharp
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
-public sealed record JobItem(DateTimeOffset RunAt, TimeSpan? Interval, Action Work);
+public sealed class JobItem
+{
+    public long RunAtTicks { get; }
+    public TimeSpan? Interval { get; }
+    public Action Work { get; }
+    public volatile bool Cancelled;
+
+    public JobItem(long runAtTicks, TimeSpan? interval, Action work) =>
+        (RunAtTicks, Interval, Work) = (runAtTicks, interval, work);
+}
 
 public sealed class SimpleTaskScheduler
 {
-    private readonly PriorityQueue<JobItem, DateTimeOffset> _pq = new();
+    private readonly PriorityQueue<JobItem, long> _pq = new();
     private readonly object _lock = new();
+    private readonly SemaphoreSlim _concurrency;
 
-    public void Schedule(TimeSpan delay, Action work, TimeSpan? interval = null)
+    public SimpleTaskScheduler(int maxWorkers = 8) => _concurrency = new SemaphoreSlim(maxWorkers);
+
+    private static long NowTicks() => Stopwatch.GetTimestamp();
+
+    public JobItem Schedule(TimeSpan delay, Action work, TimeSpan? interval = null)
     {
-        var runAt = DateTimeOffset.UtcNow + delay;
+        var runAt = NowTicks() + (long)(delay.TotalSeconds * Stopwatch.Frequency);
+        var item = new JobItem(runAt, interval, work);
         lock (_lock)
         {
-            _pq.Enqueue(new JobItem(runAt, interval, work), runAt);
+            _pq.Enqueue(item, runAt);
             Monitor.Pulse(_lock);
         }
+        return item;
     }
 
     public void Start(CancellationToken ct) => Task.Run(() =>
@@ -105,22 +214,66 @@ public sealed class SimpleTaskScheduler
                 while (_pq.Count == 0 && !ct.IsCancellationRequested) Monitor.Wait(_lock);
                 if (ct.IsCancellationRequested) break;
                 _pq.TryPeek(out var top, out _);
-                var wait = top!.RunAt - DateTimeOffset.UtcNow;
-                if (wait > TimeSpan.Zero) { Monitor.Wait(_lock, wait); continue; }
+                if (top!.Cancelled) { _pq.Dequeue(); continue; }
+                var remainingMs = (int)((top.RunAtTicks - NowTicks()) * 1000 / Stopwatch.Frequency);
+                if (remainingMs > 0) { Monitor.Wait(_lock, remainingMs); continue; }
                 due = _pq.Dequeue();
             }
-            Task.Run(due.Work, ct);
-            if (due.Interval is { } iv) Schedule(iv, due.Work, iv);
+
+            _ = Task.Run(async () =>
+            {
+                await _concurrency.WaitAsync(ct);
+                try { if (!due.Cancelled) due.Work(); }
+                finally
+                {
+                    _concurrency.Release();
+                    if (due.Interval is { } iv && !due.Cancelled && !ct.IsCancellationRequested)
+                        Schedule(iv, due.Work, iv);
+                }
+            }, ct);
         }
     }, ct);
 }
 ```
 
-## Interview Follow-Ups
-1. **Why use `Condition.wait(timeout)` instead of `time.sleep(0.1)` polling?**
-   <details><summary>Show Answer</summary>Polling wastes CPU when idle and adds up to 100ms jitter; `Condition.wait(timeout)` sleeps with zero CPU until either the next job is due or an earlier job is inserted (`notify()`).</details>
-2. **Fixed-rate vs. fixed-delay recurring jobs?**
-   <details><summary>Show Answer</summary>Fixed-rate schedules `prev_run_at + interval` (catches up); fixed-delay schedules `completion_time + interval` (prevents overlapping runs of slow jobs).</details>
+---
+
+## 4. Production Anti-Patterns
+
+| Anti-Pattern | Symptom | Why It Hurts | Production Fix |
+| :--- | :--- | :--- | :--- |
+| **`time.sleep(0.1)` polling loop** | Idle CPU burn + up to 100ms firing jitter | Wakes up 10×/sec even with 0 jobs; misses exact sub-100ms deadlines | Use `Condition.wait(timeout)` / `Monitor.Wait(lock, ms)` |
+| **Using wall-clock `time.time()`** | Jobs stall or fire early during NTP / DST jumps | Wall clocks can step backward or forward unpredictably | Always schedule on `time.monotonic()` / `Stopwatch.GetTimestamp()` |
+| **Running `job.fn()` on dispatcher thread** | One slow 5s job delays every other due job | Dispatcher blocks instead of popping the heap | Offload execution to a bounded `ThreadPoolExecutor` |
+| **Unbounded `Thread().start()` per job** | `RuntimeError: can't start new thread` under bursts | Exhausts OS thread/memory limits during thundering herds | Cap concurrency with a `ThreadPoolExecutor` or `SemaphoreSlim` |
+
+---
+
+## 5. Interview Exercises & Q&A
+
+<details>
+<summary><b>Exercise 1 (Easy): Why Use `Condition.wait(timeout)` Instead of `sleep()` Polling?</b></summary>
+
+**Question:** Why is `Condition.wait(timeout)` strictly better than a `while True: check_heap(); time.sleep(0.05)` loop?
+
+**Answer:** Polling burns CPU when the heap is empty and introduces up to 50ms of firing jitter. `Condition.wait(timeout = next_run_at - now)` puts the dispatcher thread to sleep in the OS kernel with **0% CPU** and wakes it at the exact millisecond the top job is due—or immediately via `notify()` if a caller inserts an *earlier* job.
+</details>
+
+<details>
+<summary><b>Exercise 2 (Medium): Fixed-Rate vs. Fixed-Delay Recurring Jobs</b></summary>
+
+**Question:** A recurring job runs every 10 seconds, but one execution takes 12 seconds. What is the difference between **fixed-rate** and **fixed-delay** rescheduling?
+
+**Answer:** **Fixed-rate** schedules the next run at `prev_run_at + 10s` (it tries to catch up, which can cause overlapping runs or a backlog). **Fixed-delay** schedules the next run at `completion_time + 10s` (guarantees a 10s quiet gap after each execution finishes, preventing overlap).
+</details>
+
+<details>
+<summary><b>Exercise 3 (Hard): O(1) Cancellation Without Breaking the Min-Heap</b></summary>
+
+**Question:** Removing an arbitrary item from a binary heap takes $O(n)$ search + $O(\log n)$ sift. How do you support $O(1)$ `cancel(job)`?
+
+**Answer:** Use **lazy tombstone deletion**: set `job.cancelled = True` in $O(1)$. When the dispatcher peeks or pops `job` from the top of the heap, it checks `if job.cancelled:` and discards it in $O(\log n)$ without scanning the heap. (If cancelled jobs accumulate heavily, track `cancelled_count` and compact/rebuild the heap when it exceeds 50% of heap size.)
+</details>
 
 ---
 

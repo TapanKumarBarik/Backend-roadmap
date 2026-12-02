@@ -5,26 +5,79 @@
 > **Prerequisites:** [36.1 · Logging Framework](../01-logging-framework/README.md)  
 > **Reading time:** ~25 minutes
 
-> [!NOTE]
-> **In one line:** Route `NotificationRequest` objects through user **Preference Filters**, render via a **Template Engine**, and dispatch to **Channel Strategies** (`Email`, `SMS`, `Push`) with exponential-backoff **Retry**.
+> [!TIP]
+> **The Golden Rule:** Route `Notification` requests through **Preference Filters** (never block `TRANSACTIONAL` OTPs for `MARKETING` opt-outs), render via a **Template Engine**, deduplicate via an **`idempotency_key`**, and dispatch to **Channel Strategies** (`Email`, `SMS`, `Push`) with **exponential-backoff + jitter** and a Dead-Letter Queue (DLQ).
+
+---
+
+## 1. Visual Mental Model: The Notification Dispatch Pipeline
 
 ```mermaid
 flowchart LR
-    REQ["NotificationRequest"] --> PREF["PreferenceCheck"]
-    PREF --> TPL["TemplateRenderer"]
-    TPL --> ROUTER["ChannelRouter"]
-    ROUTER --> EMAIL["EmailSender"]
-    ROUTER --> SMS["SmsSender"]
-    ROUTER --> PUSH["PushSender"]
+    REQ["NotificationRequest\n(idempotency_key, category)"] --> DEDUP{"Already Sent?"}
+    DEDUP -- Yes --> SKIP["Return Cached Ack"]
+    DEDUP -- No --> PREF{"Marketing Opt-Out?"}
+    PREF -- "Yes (Marketing)" --> DROP["Suppress"]
+    PREF -- "Allowed / Transactional" --> TPL["TemplateRenderer"]
+    TPL --> ROUTER["ChannelRouter\n(Email / SMS / Push)"]
+    ROUTER -- "Retry Exhausted" --> DLQ["Dead-Letter Queue"]
+
+    classDef fast fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    classDef mid fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+    classDef warn fill:#ef4444,stroke:#b91c1c,stroke-width:2px,color:#fff;
+
+    class SKIP,DROP fast;
+    class REQ,DEDUP,PREF,TPL,ROUTER mid;
+    class DLQ warn;
 ```
 
-## Python Implementation
+---
+
+## 2. Production War Story: The Duplicate OTP Storm & Retry Stampede
+
+### The Incident
+An e-commerce platform's SMS gateway experienced a 3-second latency spike during a flash sale:
+1. `NotificationService.dispatch()` retried immediately in a tight `for` loop (`max_retries=3`, zero backoff, zero idempotency key).
+2. Because the SMS provider actually *accepted* the first request just after the 2-second client timeout, every retry sent **another** OTP SMS.
+3. Users received 3–4 conflicting 6-digit codes within 5 seconds, locking out their accounts, while the tight retry loop tripled outbound SMS traffic and triggered a `$14,000` overage bill.
+4. Worse, a recent "Unsubscribe All" migration blocked `TRANSACTIONAL` password resets alongside `MARKETING` promos.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Auth as AuthService
+    participant Notif as NotificationService
+    participant Dedup as IdempotencyStore
+    participant SMS as Twilio / SMS Provider
+
+    Auth->>Notif: dispatch(key="otp:u42:991", TRANSACTIONAL)
+    Notif->>Dedup: Check key "otp:u42:991" -> MISS
+    Notif->>SMS: POST /send (Attempt 1)
+    SMS-->>Notif: 504 Timeout (Provider actually queued it!)
+    Note over Notif: Exponential Backoff + Jitter (200ms + rand)
+    Notif->>SMS: POST /send (Attempt 2, same Idempotency-Key header)
+    SMS-->>Notif: 200 OK (Provider deduplicates!)
+    Notif->>Dedup: Mark "otp:u42:991" = SENT (TTL 24h)
+```
+
+### The Verified Fix
+1. **Idempotency Keys:** Attach `idempotency_key` to every `Notification`, check a deduplication store before sending, and forward the key to the provider.
+2. **Category-Aware Preferences:** Split `NotificationCategory.TRANSACTIONAL` (always bypasses marketing opt-out) from `NotificationCategory.MARKETING`.
+3. **Exponential Backoff + Jitter + DLQ:** Sleep `(base * 2^attempt) + random_jitter` between retries and push permanently failed payloads to a Dead-Letter Queue for replay.
+
+---
+
+## 3. Production Implementation (Python & C#)
+
+### Python: Multi-Channel Dispatcher with Idempotency, Preferences, Backoff & DLQ
 
 ```python
 from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import Enum
+import random
+import time
 
 
 class Channel(str, Enum):
@@ -33,10 +86,17 @@ class Channel(str, Enum):
     PUSH = "push"
 
 
+class NotificationCategory(str, Enum):
+    TRANSACTIONAL = "transactional"
+    MARKETING = "marketing"
+
+
 @dataclass(frozen=True)
 class Notification:
+    idempotency_key: str
     user_id: str
     channel: Channel
+    category: NotificationCategory
     subject: str
     body: str
 
@@ -59,58 +119,153 @@ class SmsSender(ChannelSender):
 
 
 class NotificationService:
-    def __init__(self, senders: dict[Channel, ChannelSender], max_retries: int = 3) -> None:
+    def __init__(
+        self,
+        senders: dict[Channel, ChannelSender],
+        opted_out_marketing: set[str] | None = None,
+        max_retries: int = 3,
+        base_backoff_sec: float = 0.05,
+    ) -> None:
         self._senders = senders
+        self._opted_out = opted_out_marketing or set()
+        self._sent_keys: set[str] = set()
+        self._dlq: list[Notification] = []
         self._max_retries = max_retries
+        self._base_backoff = base_backoff_sec
 
     def dispatch(self, n: Notification) -> bool:
+        if n.idempotency_key in self._sent_keys:
+            return True
+        if n.category == NotificationCategory.MARKETING and n.user_id in self._opted_out:
+            return False
+
         sender = self._senders[n.channel]
-        for attempt in range(1, self._max_retries + 1):
+        for attempt in range(self._max_retries):
             if sender.send(n):
+                self._sent_keys.add(n.idempotency_key)
                 return True
+            delay = self._base_backoff * (2 ** attempt) + random.uniform(0, 0.02)
+            time.sleep(delay)
+
+        self._dlq.append(n)
         return False
 
 
 if __name__ == "__main__":
-    svc = NotificationService({Channel.EMAIL: EmailSender(), Channel.SMS: SmsSender()})
-    svc.dispatch(Notification("u42", Channel.EMAIL, "Welcome", "Account verified"))
+    svc = NotificationService(
+        {Channel.EMAIL: EmailSender(), Channel.SMS: SmsSender()},
+        opted_out_marketing={"u42"},
+    )
+    # Transactional OTP bypasses marketing opt-out
+    otp = Notification("otp-u42-1", "u42", Channel.SMS, NotificationCategory.TRANSACTIONAL, "", "Code: 482910")
+    promo = Notification("promo-u42-1", "u42", Channel.EMAIL, NotificationCategory.MARKETING, "Sale", "50% off")
+    print("OTP sent:", svc.dispatch(otp))
+    print("Promo sent:", svc.dispatch(promo))
 ```
 
-## C# Implementation
+### C#: `NotificationDispatcher` with Category Filter, Idempotency & Backoff
 
 ```csharp
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Threading;
 
 public enum NotificationChannel { Email, Sms, Push }
-public sealed record NotificationPayload(string UserId, NotificationChannel Channel, string Subject, string Body);
+public enum NotificationCategory { Transactional, Marketing }
+
+public sealed record NotificationPayload(
+    string IdempotencyKey,
+    string UserId,
+    NotificationChannel Channel,
+    NotificationCategory Category,
+    string Subject,
+    string Body);
 
 public interface IChannelSender { bool Send(NotificationPayload payload); }
+
 public sealed class EmailChannelSender : IChannelSender
 {
-    public bool Send(NotificationPayload p) { Console.WriteLine($"[EMAIL -> {p.UserId}] {p.Subject}"); return true; }
+    public bool Send(NotificationPayload p)
+    {
+        Console.WriteLine($"[EMAIL -> {p.UserId}] {p.Subject}");
+        return true;
+    }
 }
 
 public sealed class NotificationDispatcher
 {
     private readonly IReadOnlyDictionary<NotificationChannel, IChannelSender> _senders;
-    public NotificationDispatcher(IReadOnlyDictionary<NotificationChannel, IChannelSender> senders) => _senders = senders;
+    private readonly HashSet<string> _marketingOptOut;
+    private readonly ConcurrentDictionary<string, byte> _sentKeys = new();
+    private readonly ConcurrentQueue<NotificationPayload> _dlq = new();
+
+    public NotificationDispatcher(
+        IReadOnlyDictionary<NotificationChannel, IChannelSender> senders,
+        HashSet<string>? marketingOptOut = null) =>
+        (_senders, _marketingOptOut) = (senders, marketingOptOut ?? new HashSet<string>());
 
     public bool Dispatch(NotificationPayload payload, int maxRetries = 3)
     {
+        if (_sentKeys.ContainsKey(payload.IdempotencyKey)) return true;
+        if (payload.Category == NotificationCategory.Marketing && _marketingOptOut.Contains(payload.UserId))
+            return false;
+
         var sender = _senders[payload.Channel];
-        for (var i = 0; i < maxRetries; i++)
-            if (sender.Send(payload)) return true;
+        for (var attempt = 0; attempt < maxRetries; attempt++)
+        {
+            if (sender.Send(payload))
+            {
+                _sentKeys.TryAdd(payload.IdempotencyKey, 1);
+                return true;
+            }
+            Thread.Sleep((int)(50 * Math.Pow(2, attempt)));
+        }
+
+        _dlq.Enqueue(payload);
         return false;
     }
 }
 ```
 
-## Interview Follow-Ups
-1. **How do you prevent sending duplicate OTP emails on network retries?**
-   <details><summary>Show Answer</summary>Attach an `idempotency_key` to every `Notification` and deduplicate in a short-lived cache/store before calling the external provider.</details>
-2. **How do you handle a user opting out of Marketing SMS but still receiving Security OTPs?**
-   <details><summary>Show Answer</summary>Classify notifications into `NotificationCategory` (`TRANSACTIONAL` vs. `MARKETING`) and bypass opt-out filters for `TRANSACTIONAL` messages.</details>
+---
+
+## 4. Production Anti-Patterns
+
+| Anti-Pattern | Symptom | Why It Hurts | Production Fix |
+| :--- | :--- | :--- | :--- |
+| **Retries without `idempotency_key`** | Users receive 3–4 duplicate OTPs or receipts | Network timeouts cause safe retries to double-deliver | Deduplicate on `idempotency_key` locally and at provider |
+| **Tight-loop retries (zero backoff)** | Outage amplifies traffic 3–5× against provider | Causes retry storms and provider rate-limit bans (`429`) | Use exponential backoff with random jitter + DLQ |
+| **Global opt-out without category** | Users stop receiving password resets & fraud alerts | Violates security expectations and breaks login flows | Separate `TRANSACTIONAL` from `MARKETING` preferences |
+| **Synchronous HTTP send in API thread** | Checkout API stalls when SendGrid/Twilio is slow | Couples core revenue path to 3rd-party email latency | Enqueue to a broker/worker fleet and return `202 Accepted` |
+
+---
+
+## 5. Interview Exercises & Q&A
+
+<details>
+<summary><b>Exercise 1 (Easy): Preventing Duplicate OTPs on Network Retries</b></summary>
+
+**Question:** How do you prevent sending duplicate OTP emails or SMS messages when a downstream provider times out and your worker retries?
+
+**Answer:** Attach a deterministic `idempotency_key` (e.g., `otp:{user_id}:{request_id}`) to every `Notification`. Check a short-lived deduplication store (Redis `SETNX` with 24h TTL) before calling the provider, and pass the same key in the provider's `Idempotency-Key` header.
+</details>
+
+<details>
+<summary><b>Exercise 2 (Medium): Marketing Opt-Outs vs. Security Alerts</b></summary>
+
+**Question:** How do you design user preferences so a user who clicks "Unsubscribe" still receives 2FA codes and payment receipts?
+
+**Answer:** Introduce a `NotificationCategory` enum (`TRANSACTIONAL` vs `MARKETING`). The `PreferenceFilter` only consults the user's opt-out settings when `category == MARKETING`, allowing `TRANSACTIONAL` messages to pass unconditionally (while still respecting channel-level bounce/invalid-number flags).
+</details>
+
+<details>
+<summary><b>Exercise 3 (Hard): Handling Rate Limits & Priority Across Channels</b></summary>
+
+**Question:** Suppose a bulk marketing campaign of 1,000,000 emails is queued, and a user requests an urgent password reset email. How do you ensure the OTP isn't stuck behind 1M marketing emails?
+
+**Answer:** Use **priority-separated queues** (or separate Kafka topics / Celery queues): `notifications.high` (OTP, fraud alerts) and `notifications.bulk` (marketing digests). Dedicate isolated worker pools to `notifications.high` so bulk campaigns can never starve transactional SLAs.
+</details>
 
 ---
 

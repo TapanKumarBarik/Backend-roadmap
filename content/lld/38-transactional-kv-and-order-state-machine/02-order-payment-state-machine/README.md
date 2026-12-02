@@ -5,24 +5,76 @@
 > **Prerequisites:** [08 · Behavioral I (State)](../08-behavioral-patterns-i/README.md)  
 > **Reading time:** ~25 minutes
 
-> [!NOTE]
-> **In one line:** Enforce legal e-commerce lifecycle transitions (`CREATED -> PAID -> SHIPPED -> REFUNDED`) using an explicit **Transition Table / State Pattern** so invalid jumps (like `SHIPPED -> CREATED`) fail fast.
+> [!TIP]
+> **The Golden Rule:** Enforce legal e-commerce lifecycle transitions (`CREATED -> PAID -> SHIPPED -> DELIVERED`) using an explicit **Transition Table / State Pattern**, **guard predicates**, and **optimistic concurrency (`version` CAS)** so invalid or out-of-order jumps (like `SHIPPED -> CREATED` or double `REFUND`) fail fast and never corrupt financial state.
+
+---
+
+## 1. Visual Mental Model: Order Lifecycle & Terminal States
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CREATED
-    CREATED --> PAID: pay()
-    CREATED --> CANCELLED: cancel()
-    PAID --> SHIPPED: ship()
-    PAID --> REFUNDED: refund()
-    SHIPPED --> DELIVERED: deliver()
+flowchart LR
+    CREATED["CREATED"] -->|"pay()"| PAID["PAID"]
+    CREATED -->|"cancel()"| CANCELLED["CANCELLED\n(Terminal)"]
+    PAID -->|"ship()"| SHIPPED["SHIPPED"]
+    PAID -->|"refund()"| REFUNDED["REFUNDED\n(Terminal)"]
+    SHIPPED -->|"deliver()"| DELIVERED["DELIVERED\n(Terminal)"]
+
+    classDef init fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+    classDef active fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
+    classDef done fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    classDef term fill:#ef4444,stroke:#b91c1c,stroke-width:2px,color:#fff;
+
+    class CREATED init;
+    class PAID,SHIPPED active;
+    class DELIVERED done;
+    class CANCELLED,REFUNDED term;
 ```
 
-## Python Implementation
+---
+
+## 2. Production War Story: The Concurrent Refund & Out-of-Order Webhook Loss
+
+### The Incident
+An e-commerce checkout service stored `order.status` as a plain string column updated via `UPDATE orders SET status = $1 WHERE id = $2` with no transition validation or version check:
+1. A warehouse worker clicked **Ship Order** (`PAID -> SHIPPED`) at the exact millisecond a customer clicked **Cancel & Refund** (`PAID -> REFUNDED`).
+2. Both handlers read `status == "PAID"` from PostgreSQL, passed their `if status == "PAID":` checks, and overwrote each other—shipping the `$650` electronics item **and** issuing a full refund.
+3. Worse, a duplicate payment-gateway webhook re-delivered `PAY` on a `DELIVERED` order, resetting `status` back to `PAID` and triggering a second warehouse pick ticket.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant WH as Warehouse Worker
+    participant Cust as Customer Refund API
+    participant FSM as OrderFSM (version=2, state=PAID)
+    participant DB as Orders DB (Optimistic Lock)
+
+    WH->>FSM: apply(SHIP, expected_version=2)
+    Cust->>FSM: apply(REFUND, expected_version=2)
+    FSM->>DB: UPDATE ... SET state=SHIPPED, version=3 WHERE version=2
+    DB-->>FSM: 1 row updated (Success!)
+    FSM->>DB: UPDATE ... SET state=REFUNDED, version=3 WHERE version=2
+    DB-->>FSM: 0 rows updated -> OptimisticLockError (409 Conflict)!
+    Note over Cust,DB: Double-action prevented! Warehouse shipped; Refund rejected.
+```
+
+### The Verified Fix
+1. **Explicit Transition Map + Guard Checks:** Reject any `(state, event)` pair not in `TRANSITIONS` with a domain error.
+2. **Optimistic Concurrency (`version`):** Every `apply()` requires `expected_version` and increments `version` atomically—turning concurrent races into deterministic `409 Conflict` retries.
+3. **Idempotent Event Keys + Audit Log:** Record processed `event_id`s and append `(from_state, event, to_state, timestamp)` to an immutable audit trail.
+
+---
+
+## 3. Production Implementation (Python & C#)
+
+### Python: `Order` FSM with Transition Table, Optimistic Locking & Audit Log
 
 ```python
 from __future__ import annotations
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from enum import Enum
+import threading
 
 
 class OrderState(str, Enum):
@@ -51,27 +103,60 @@ TRANSITIONS: dict[tuple[OrderState, OrderEvent], OrderState] = {
 }
 
 
+@dataclass(frozen=True)
+class TransitionRecord:
+    from_state: OrderState
+    event: OrderEvent
+    to_state: OrderState
+    version: int
+    occurred_at: str
+
+
 class Order:
     def __init__(self, order_id: str) -> None:
         self.order_id = order_id
         self.state = OrderState.CREATED
+        self.version = 1
+        self._processed_events: set[str] = set()
+        self.history: list[TransitionRecord] = []
+        self._lock = threading.Lock()
 
-    def apply(self, event: OrderEvent) -> OrderState:
-        key = (self.state, event)
-        if key not in TRANSITIONS:
-            raise ValueError(f"Illegal transition: {self.state.value} + {event.value}")
-        self.state = TRANSITIONS[key]
-        return self.state
+    def apply(
+        self,
+        event: OrderEvent,
+        expected_version: int | None = None,
+        event_id: str | None = None,
+    ) -> OrderState:
+        with self._lock:
+            if event_id and event_id in self._processed_events:
+                return self.state
+            if expected_version is not None and expected_version != self.version:
+                raise RuntimeError(f"Version conflict: expected {expected_version}, got {self.version}")
+
+            key = (self.state, event)
+            if key not in TRANSITIONS:
+                raise ValueError(f"Illegal transition: {self.state.value} + {event.value}")
+
+            prev = self.state
+            self.state = TRANSITIONS[key]
+            self.version += 1
+            if event_id:
+                self._processed_events.add(event_id)
+            self.history.append(
+                TransitionRecord(prev, event, self.state, self.version, datetime.now(timezone.utc).isoformat())
+            )
+            return self.state
 
 
 if __name__ == "__main__":
     o = Order("ORD-1")
-    o.apply(OrderEvent.PAY)
-    o.apply(OrderEvent.SHIP)
-    print(o.state)
+    o.apply(OrderEvent.PAY, expected_version=1, event_id="evt-pay-1")
+    o.apply(OrderEvent.PAY, event_id="evt-pay-1")  # idempotent duplicate webhook
+    o.apply(OrderEvent.SHIP, expected_version=2)
+    print(o.state, f"v{o.version}", len(o.history))
 ```
 
-## C# Implementation
+### C#: `OrderFsm` with Transition Map, Optimistic Version & Idempotency
 
 ```csharp
 using System;
@@ -91,21 +176,70 @@ public sealed class OrderFsm
         [(OrderStatus.Shipped, OrderTrigger.Deliver)] = OrderStatus.Delivered,
     };
 
-    public OrderStatus Status { get; private set; } = OrderStatus.Created;
+    private readonly HashSet<string> _seenEventIds = new();
+    private readonly object _lock = new();
 
-    public OrderStatus Apply(OrderTrigger trigger)
+    public OrderStatus Status { get; private set; } = OrderStatus.Created;
+    public int Version { get; private set; } = 1;
+
+    public OrderStatus Apply(OrderTrigger trigger, int? expectedVersion = null, string? eventId = null)
     {
-        if (!Map.TryGetValue((Status, trigger), out var next))
-            throw new InvalidOperationException($"Illegal: {Status} -> {trigger}");
-        Status = next;
-        return Status;
+        lock (_lock)
+        {
+            if (eventId is not null && _seenEventIds.Contains(eventId))
+                return Status;
+            if (expectedVersion.HasValue && expectedVersion.Value != Version)
+                throw new InvalidOperationException($"Version conflict: expected {expectedVersion}, actual {Version}");
+            if (!Map.TryGetValue((Status, trigger), out var next))
+                throw new InvalidOperationException($"Illegal: {Status} -> {trigger}");
+
+            Status = next;
+            Version++;
+            if (eventId is not null) _seenEventIds.Add(eventId);
+            return Status;
+        }
     }
 }
 ```
 
-## Interview Follow-Ups
-1. **When should you upgrade from a transition dictionary to full State classes?**
-   <details><summary>Show Answer</summary>When each state carries distinct side effects, guard conditions, or state-specific data (e.g., `PaidState` holding `payment_id` and `refund()` logic).</details>
+---
+
+## 4. Production Anti-Patterns
+
+| Anti-Pattern | Symptom | Why It Hurts | Production Fix |
+| :--- | :--- | :--- | :--- |
+| **Raw `order.status = "SHIPPED"` setters** | Orders jump from `CREATED` to `DELIVERED` skipping payment | Bypasses invariants and leaks revenue | Encapsulate transitions inside `apply(event)` + transition map |
+| **Missing optimistic `version` check** | Concurrent `SHIP` & `REFUND` both succeed | Lost updates cause double-payouts or free shipments | Add `version` CAS (`WHERE id = $1 AND version = $2`) |
+| **Non-idempotent webhook handlers** | Duplicate `PAY` / `REFUND` webhooks trigger errors or double work | Payment gateways guarantee at-least-once delivery | Deduplicate on `event_id` before applying transitions |
+| **Giant `if/elif` state logic in controllers** | Transition rules duplicated across API, CLI, and cron jobs | Rules drift out of sync across services | Centralize a single `OrderFsm` domain aggregate |
+
+---
+
+## 5. Interview Exercises & Q&A
+
+<details>
+<summary><b>Exercise 1 (Easy): Transition Dictionary vs. Full State Pattern Classes</b></summary>
+
+**Question:** When should you upgrade from a `TRANSITIONS[(state, event)] -> next_state` dictionary to full `OrderState` GoF State classes?
+
+**Answer:** Use a transition dictionary when states are pure labels with simple rules. Upgrade to full State classes (`CreatedState`, `PaidState`, `ShippedState`) when each state carries distinct **side effects**, **guard predicates** (e.g., `PaidState.refund()` checks `refund_window_days <= 30`), or **state-specific data** (`payment_id`, `tracking_number`).
+</details>
+
+<details>
+<summary><b>Exercise 2 (Medium): Handling Out-of-Order Webhooks (`DELIVERED` Before `SHIPPED`)</b></summary>
+
+**Question:** A carrier webhook reports `DELIVER` 200ms *before* the warehouse worker's `SHIP` event arrives. How should the state machine handle it?
+
+**Answer:** The state machine must **reject** `PAID + DELIVER` as an illegal transition (never silently corrupt state). In an event-driven architecture, the consumer either NACKs/retries the `DELIVER` event with short backoff until `SHIP` commits, or stores it in a pending-events table and re-evaluates once `SHIPPED` is reached.
+</details>
+
+<details>
+<summary><b>Exercise 3 (Hard): Persisting State Transitions Atomically with Side Effects (Outbox Pattern)</b></summary>
+
+**Question:** When `CREATED -> PAID` commits, you must also publish an `OrderPaid` event to Kafka to notify the warehouse. What if the DB commit succeeds and Kafka fails?
+
+**Answer:** Never do dual writes (`db.commit()` then `kafka.send()`). Use the **Transactional Outbox Pattern**: inside the **same** database transaction that updates `orders.state = 'PAID'` and increments `version`, insert an `OrderPaid` row into an `outbox` table. A separate relay worker tails the `outbox` table and publishes to Kafka with at-least-once guarantees.
+</details>
 
 ---
 

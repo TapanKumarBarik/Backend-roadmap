@@ -2,127 +2,222 @@
 
 # 32.3 · Pitfalls, Anti-Patterns & Spoken Answer
 
-## 7. Pitfalls, edge cases and anti-patterns
-
-### Pitfalls
-
-**1. `isinstance` chains.** This is the ladder in a different costume, and it has the same cost:
-
-```python
-def area_bad(shape):
-    if isinstance(shape, Circle):
-        return 3.14159 * shape.r ** 2
-    elif isinstance(shape, Square):
-        return shape.s ** 2
-    raise TypeError("unknown shape")
-```
-
-Every new shape reopens `area_bad`. Give each shape an `area()` method instead.
-
-**2. Liskov Substitution Principle (LSP) violations.** A child must work anywhere its parent works. If it cannot, the polymorphic call blows up in the caller:
-
-```python
-class Bird:
-    def fly(self):
-        return "flying"
-
-
-class Penguin(Bird):
-    def fly(self):
-        raise NotImplementedError("penguins cannot fly")   # breaks callers
-
-
-def launch(birds):
-    return [b.fly() for b in birds]    # crashes when it meets a Penguin
-```
-
-The fix is in the model: do not put `fly()` on a base class that includes non-fliers. Make `FlyingBird` a separate type, or use composition.
-
-**3. Overriding with a different meaning.** If `Stack.add()` pushes on top but `SafeStack.add()` appends at the bottom, the name lies. An override must keep the *meaning* (the contract), may accept more, and may promise more, but must never demand more or promise less.
-
-**4. Calling an overridable method from a constructor.** The parent constructor runs *before* the child has set up its fields:
-
-```python
-class Report:
-    def __init__(self):
-        self.title = self.make_title()   # calls an overridable method
-
-    def make_title(self):
-        return "Report"
-
-
-class SalesReport(Report):
-    def __init__(self, region):
-        super().__init__()
-        self.region = region
-
-    def make_title(self):
-        return f"Sales for {self.region}"   # self.region is not set yet!
-```
-
-Running `SalesReport("EU")` raises `AttributeError: 'SalesReport' object has no attribute 'region'`. In C# it is even sneakier: the override runs, but the child's fields still hold their default values (`null`, `0`), so you get silent wrong results instead of a crash. Rule: **constructors should not call virtual methods.** Set data first, compute titles lazily or in a factory method.
-
-**5. Forgetting `override` in C#.** Missing the keyword compiles with warning CS0108 and silently becomes `new`. A base-typed collection then runs the base code. Treat that warning as an error.
-
-### Edge cases interviewers push on
-
-- **Can you override a static method?** No. Static methods belong to the type, not an object, so there is no object to dispatch on. A child can only hide it.
-- **Can you override a private method?** In C# no (it is invisible to the child). In Python a leading `__name` is mangled to `_Class__name`, so a child defining `__name` creates a different method.
-- **Does the return type take part in overload resolution?** No in C#. Only the parameter list does.
-- **Which overload runs when the object is a `string` stored in an `object` variable?** The `object` one, because overloads use the declared type. Runtime types only matter for `virtual` calls (or for `dynamic`).
-- **What if both `__add__` and `__radd__` exist?** Python tries the left operand's `__add__` first. If that returns `NotImplemented`, it tries the right operand's `__radd__`. If the right operand's class is a subclass of the left's, the right's reflected method is tried first.
-- **`__eq__` without `__hash__`.** Defining `__eq__` sets `__hash__` to `None`, so the object can no longer be a dict key or set member. Define both (a frozen dataclass does it for you).
-- **Overloading and inheritance mix:** a derived class's overload does not hide the base's in C# unless the signatures match exactly, but the compiler prefers methods declared in the most derived class if they are applicable. This surprises people, so avoid mixing the two.
-
-### Anti-patterns
-
-| Anti-pattern | Why it hurts | Better |
-| :--- | :--- | :--- |
-| Type-code field (`kind == "vip"`) with a ladder | Every new kind edits old code | One class per kind |
-| `isinstance` chains in business logic | Same as above, harder to spot | Method on each class, or `singledispatch` |
-| Overriding to do nothing or throw | Breaks LSP | Re-model with smaller interfaces |
-| `new` instead of `override` "to make it compile" | One object, two answers | Add `virtual`/`override`, or rename |
-| Deep inheritance just to vary one behavior | Fragile and rigid | Strategy: compose the behavior |
-| Clever operators (`db + query`) | Violates least surprise | A named method |
-| "God" base class with 20 virtual methods | Children must override half and ignore the rest | Small interfaces |
+> [!TIP]
+> **The Golden Rule:** Polymorphism only works when callers depend on a **behavioral contract** (Liskov Substitution), never on concrete type checks (`isinstance` / `is`). Never call an overridable method from a constructor, never use C# `new` to silence compiler warnings instead of `override`, and treat compiler warning `CS0108` as a build-breaking error.
 
 ---
 
-## 8. Say it out loud
+## 1. Visual Mental Model: How Dispatch Breaks vs. Works
 
-### The two-minute spoken answer
+```mermaid
+flowchart TD
+    Caller["Caller: process(shape / report)"] --> Check{"How is behavior selected?"}
+    Check -- "isinstance / type-code ladder" --> Fragile["Fragile Branching\n(Violates Open/Closed)"]
+    Check -- "C# 'new' hiding" --> Split["Two Slots in Class\n(Base-typed ref runs Base!)"]
+    Check -- "Virtual / Override / Protocol" --> VTable["Single Dispatch Slot\n(vtable in C# / __mro__ in Python)"]
+    VTable --> Safe["Runtime Type Wins\n(Zero caller edits for new types)"]
 
-> "Polymorphism means one interface, many forms. I call the same method on different objects and each one responds in its own way, so my calling code depends on a contract rather than on concrete classes.
->
-> There are two kinds. **Compile-time**, or static, polymorphism is decided before the program runs. Method overloading is the main example: same name, different parameters, and the compiler picks using the declared argument types. Operator overloading and generics also belong here. **Runtime**, or dynamic, polymorphism is decided while the program runs, from the real type of the object. That is overriding: a child class replaces a parent's method, or a class implements an interface, and a call through the base type reaches the child's code.
->
-> The mechanism is dynamic dispatch. In C# each class has a virtual method table and each object points to it, so a call becomes: follow the pointer, read the slot, jump. `override` replaces the slot, but `new` creates a separate one, which is why `new` breaks polymorphism. Python has no table; it walks the method resolution order on the real object, so every method is already virtual and there is no `new`. Python has no overloading either, because a second `def` with the same name replaces the first. I use default arguments, `*args`, or `functools.singledispatch`.
->
-> The practical payoff is replacing `if/elif` ladders. I give each branch its own class behind one interface, so adding a new case means adding a class and editing no old code. That is the open/closed principle, and the strategy pattern is the same idea. The danger is subclasses that break the parent's contract, which is a Liskov violation, and calling overridable methods from constructors."
+    classDef bad fill:#ef4444,stroke:#b91c1c,stroke-width:2px,color:#fff;
+    classDef warn fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
+    classDef good fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
 
-### Cheat sheet
+    class Fragile,Split bad;
+    class Check warn;
+    class VTable,Safe good;
+```
+
+---
+
+## 2. Production War Story: The Silent Constructor & `new`-Hiding Billing Bug
+
+### The Incident
+A fintech invoicing pipeline had a base `TaxCalculator` in C# and a `Report` base class in Python:
+1. In Python, `SalesReport.__init__` called `super().__init__()`, which invoked `self.make_title()` before `self.region` was assigned—crashing batch PDF generation with `AttributeError` at 02:00 UTC.
+2. In C#, an engineer added `public decimal Calculate(Order o)` to `EuVatCalculator : TaxCalculator` **without** `override` (triggering ignored warning `CS0108`). Because the checkout service held `List<TaxCalculator>`, every EU order silently executed the base `0%` tax method for 6 hours before finance caught the discrepancy.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Checkout as CheckoutService (List~TaxCalculator~)
+    participant Base as TaxCalculator (vtable slot 0)
+    participant Child as EuVatCalculator (hidden 'new' method)
+
+    Note over Checkout,Child: Bug: EuVatCalculator omitted 'override' -> C# defaulted to 'new' hiding
+    Checkout->>Base: calc.Calculate(euOrder) via TaxCalculator ref
+    Note over Base: vtable slot 0 still points to TaxCalculator.Calculate!
+    Base-->>Checkout: Returns 0.00 (Base implementation!)
+    Note over Child: EuVatCalculator.Calculate (20% VAT) is never called!
+```
+
+### The Verified Fix
+1. **Eliminate virtual calls in constructors:** Initialize all subclass state first, then compute derived values lazily or via a static factory method (`Create()`).
+2. **Enforce `override` + `TreatWarningsAsErrors`:** Enable `<WarningsAsErrors>CS0108</WarningsAsErrors>` in `.csproj` so accidental method hiding fails CI immediately.
+
+---
+
+## 3. Core Pitfalls & Edge Cases
+
+### 5 Classic Polymorphism Pitfalls
+
+1. **`isinstance` / `is` chains:** The `if/elif` ladder in a different costume—every new subtype forces you to reopen existing business logic. Give each type its own method behind a shared interface.
+2. **Liskov Substitution Principle (LSP) violations:** A child must work anywhere its parent works. If `Penguin(Bird)` raises `NotImplementedError` inside `fly()`, any caller iterating `list[Bird]` crashes. Model capabilities separately (`FlyingBird` vs `Bird`, or composition).
+3. **Overriding with a different meaning:** If `Stack.add()` pushes onto the top but `SafeStack.add()` appends to the bottom, the name lies. Overrides may accept broader inputs and promise stricter guarantees, never the reverse.
+4. **Calling an overridable method from a constructor:** The parent constructor runs *before* the child initializes its fields—raising `AttributeError` in Python or silently reading default `null`/`0` in C#.
+5. **Forgetting `override` in C#:** Missing `override` compiles with `CS0108` and silently becomes `new` hiding. A base-typed collection then runs the base code.
+
+### Edge Cases Interviewers Push On
+
+- **Can you override a static method?** No. Static methods belong to the type, not an instance, so there is no object to dispatch on. A child can only hide it.
+- **Can you override a private method?** In C# no (invisible to the child). In Python, leading `__name` is name-mangled to `_Class__name`, so a child defining `__name` creates an unrelated method.
+- **Does the return type take part in overload resolution?** Not in C#—only the parameter list does.
+- **Which overload runs when a `string` is stored in an `object` variable?** The `object` overload, because overload resolution uses the **declared** (compile-time) type. Runtime types only matter for `virtual` calls (or `dynamic`).
+- **What if both `__add__` and `__radd__` exist?** Python tries the left operand's `__add__` first. If it returns `NotImplemented`, Python tries the right operand's `__radd__` (or tries the right first if it is a strict subclass of the left).
+- **`__eq__` without `__hash__`:** Defining `__eq__` in Python sets `__hash__` to `None`, making the object unhashable (cannot be a `dict` key or `set` member). Use `@dataclass(frozen=True)` or define both.
+
+---
+
+## 4. Production Implementation: Safe Polymorphism (Python & C#)
+
+### Python: `Protocol` + Factory Method (Zero Constructor Virtual Calls)
+
+```python
+from __future__ import annotations
+from dataclasses import dataclass
+from typing import Protocol
+
+
+class Report(Protocol):
+    def render_title(self) -> str: ...
+    def body(self) -> str: ...
+
+
+@dataclass(frozen=True)
+class SalesReport:
+    region: str
+    revenue_cents: int
+    title: str
+
+    @classmethod
+    def create(cls, region: str, revenue_cents: int) -> SalesReport:
+        # Safe: all fields are known before computing derived title
+        return cls(region=region, revenue_cents=revenue_cents, title=f"Sales Report ({region})")
+
+    def render_title(self) -> str:
+        return self.title
+
+    def body(self) -> str:
+        return f"Revenue: ${self.revenue_cents / 100:,.2f}"
+
+
+def export_reports(reports: list[Report]) -> list[str]:
+    return [f"{r.render_title()} -> {r.body()}" for r in reports]
+
+
+if __name__ == "__main__":
+    rpt = SalesReport.create("EU-West", 450_000)
+    print(export_reports([rpt]))
+```
+
+### C#: `abstract` / `override` + `sealed` + Safe Factory
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+public interface ITaxCalculator
+{
+    decimal Calculate(decimal amount);
+}
+
+public abstract class BaseTaxCalculator : ITaxCalculator
+{
+    public decimal Calculate(decimal amount)
+    {
+        if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
+        return ComputeTax(amount);
+    }
+
+    protected abstract decimal ComputeTax(decimal amount);
+}
+
+public sealed class EuVatCalculator : BaseTaxCalculator
+{
+    private readonly decimal _rate;
+    public EuVatCalculator(decimal rate) => _rate = rate;
+
+    // Explicit 'override' replaces the vtable slot; 'sealed' prevents fragile further subclassing
+    protected override decimal ComputeTax(decimal amount) => Math.Round(amount * _rate, 2);
+}
+
+public static class TaxDemo
+{
+    public static void Main()
+    {
+        IReadOnlyList<ITaxCalculator> calculators = new ITaxCalculator[] { new EuVatCalculator(0.20m) };
+        foreach (var calc in calculators)
+            Console.WriteLine($"Tax: {calc.Calculate(100.00m)}");
+    }
+}
+```
+
+---
+
+## 5. Production Anti-Patterns
+
+| Anti-Pattern | Symptom | Why It Hurts | Production Fix |
+| :--- | :--- | :--- | :--- |
+| **`isinstance` / type-code ladder** | `if isinstance(s, Circle): ... elif ...` | Every new subtype forces edits to existing callers (violates OCP) | Put behavior behind a shared `Protocol` / interface method |
+| **Throwing `NotImplementedError` in override** | `Penguin.fly()` raises at runtime | Violates LSP; base-typed loops crash unexpectedly | Split interfaces (`IFlyable`) or use composition |
+| **Virtual call inside constructor** | `AttributeError` in Python or `null`/`0` in C# | Base constructor executes before subclass fields are initialized | Pass precomputed values or use a static `Create()` factory |
+| **C# `new` instead of `override`** | Base-typed list executes base method | Creates two separate slots; runtime polymorphism is bypassed | Use `virtual`/`override` and enable `CS0108` as error |
+
+---
+
+## 6. Two-Minute Spoken Answer & Cheat Sheet
+
+> "Polymorphism means one interface, many forms. I call the same method on different objects and each responds in its own way, so my calling code depends on a contract rather than concrete classes.
+>
+> There are two kinds. **Compile-time** (static) polymorphism is resolved before execution: method overloading, operator overloading, and generics. **Runtime** (dynamic) polymorphism is resolved from the object's actual type: method overriding and interface dispatch.
+>
+> Under the hood, C# uses a per-class **vtable**—each object carries a type pointer, and a `virtual` call reads the slot and jumps. `override` replaces that slot, while `new` creates a separate hidden slot, breaking polymorphism. Python has no vtable; every method is virtual and resolved dynamically by walking `__mro__`. Python has no traditional overloading either, so I use default arguments, `*args`, or `functools.singledispatch`.
+>
+> The practical payoff is replacing `if/elif` ladders with one class per branch behind a shared interface (Open/Closed Principle & Strategy Pattern). The main dangers are Liskov violations—subclasses that throw or weaken contracts—and calling overridable methods from constructors."
 
 | Question | Answer |
 | :--- | :--- |
-| Polymorphism in one line | Same call, different code depending on the object |
-| Compile-time kinds | Overloading, operator overloading, generics |
-| Runtime kinds | Overriding, interfaces, duck typing |
-| Overload vs override | Same name + different params (compiler) vs same name + same params (object) |
-| Python overloading? | No. Defaults, `*args`, `singledispatch` |
-| C# keywords | `virtual`, `override`, `abstract`, `sealed`, `new` |
-| `new` does what? | Hides; the declared type decides which method runs |
-| Dispatch in C# | vtable slot lookup |
-| Dispatch in Python | Walk `__mro__`, first class with the name wins |
-| Unknown operand in `__add__` | `return NotImplemented` |
-| Polymorphism without inheritance | Duck typing, `typing.Protocol` |
-| Generic function | `TypeVar` in Python, `<T>` in C# |
-| Ladder refactor | One class per branch, one interface, registry at the edge |
-| Constructor rule | Never call overridable methods |
-| Smell | `isinstance` / type-code checks in business logic |
+| Polymorphism in one line | Same call, different code depending on the runtime object |
+| Compile-time vs Runtime | Overloading / generics (compiler) vs overriding / interfaces (vtable / `__mro__`) |
+| `new` in C# | Hides base method; declared type decides which method runs |
+| Constructor rule | Never call `virtual` / overridable methods inside `__init__` or constructors |
+| Python overloading | Not supported; use defaults, `*args`, or `@singledispatch` |
 
 ---
 
+## 7. Interview Exercises & Q&A
 
+<details>
+<summary><b>Exercise 1 (Easy): Refactoring an `isinstance` Pricing Ladder</b></summary>
+
+**Question:** A billing service computes discounts with `if isinstance(user, VipUser): ... elif isinstance(user, StudentUser): ...`. Why does this fail at scale, and how do you fix it?
+
+**Answer:** Every new tier (`EmployeeUser`, `PartnerUser`) forces edits to the central pricing function, risking regressions. Define a `DiscountPolicy` `Protocol` / `interface` with `apply(cents: int) -> int`, implement one class per tier, and inject a registry `dict[str, DiscountPolicy]` at the edge.
+</details>
+
+<details>
+<summary><b>Exercise 2 (Medium): Diagnosing a C# `new` vs `override` Incident</b></summary>
+
+**Question:** You have `BaseLogger` with `public virtual void Log(string msg)` and `JsonLogger : BaseLogger` with `public void Log(string msg)` (no `override`). What prints when `BaseLogger l = new JsonLogger(); l.Log("hi");` runs?
+
+**Answer:** `BaseLogger.Log` prints, **not** `JsonLogger.Log`. Without `override`, C# treats `JsonLogger.Log` as `new` (method hiding), so `BaseLogger`'s vtable slot still points to `BaseLogger.Log`. Fix by adding `override` and enabling `<WarningsAsErrors>CS0108</WarningsAsErrors>`.
+</details>
+
+<details>
+<summary><b>Exercise 3 (Hard): Why `ReadOnlyList` Inheriting from `MutableList` Breaks LSP</b></summary>
+
+**Question:** In an interview, someone proposes `class ReadOnlyList(MutableList)` that overrides `append()` to raise `PermissionError`. Why is this a classic LSP violation, and what is the right hierarchy?
+
+**Answer:** Callers typed against `MutableList` expect `append()` to succeed (postcondition: length increases by 1). Raising an exception weakens the postcondition and breaks callers. Instead, make `ReadOnlySequence` the base/protocol (with `__getitem__`, `__len__`) and `MutableList(ReadOnlySequence)` the subtype that *adds* `append()`.
+</details>
 
 ---
 

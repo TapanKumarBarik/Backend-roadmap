@@ -5,18 +5,65 @@
 > **Prerequisites:** [10 · Concurrency-Safe Design](../10-concurrency-safe-design/README.md)  
 > **Reading time:** ~25 minutes
 
-> [!NOTE]
-> **In one line:** Decouple **Publishers** from **Subscribers** using `Topic` queues and per-subscriber worker loops so a slow consumer never blocks `publish()`.
+> [!TIP]
+> **The Golden Rule:** Decouple **Publishers** from **Subscribers** using **per-subscriber bounded queues** and isolated worker loops so a slow or crashing consumer never blocks `publish()` or starves healthy subscribers. Snapshot subscriber lists under a short lock, deliver *outside* the lock, and track integer **offsets** against an append-only topic log if replay is required.
+
+---
+
+## 1. Visual Mental Model: Topic Fan-Out & Consumer Isolation
 
 ```mermaid
 flowchart LR
-    PUB["Publisher"] -->|"publish(topic, msg)"| BRK["MessageBroker"]
-    BRK --> T1["Topic: orders"]
-    T1 --> S1["Subscriber A (Queue + Thread)"]
-    T1 --> S2["Subscriber B (Queue + Thread)"]
+    PUB["Publisher"] -->|"publish(topic, payload)"| BRK["PubSubBroker\n(Snapshot Subscribers)"]
+    BRK --> T1["Topic: orders\n(Append-Only Log + Offsets)"]
+    T1 --> Q1["Bounded Queue A\n(maxsize=1000)"]
+    T1 --> Q2["Bounded Queue B\n(maxsize=1000)"]
+    Q1 --> W1["Worker Thread A\n(Fast: 1ms)"]
+    Q2 --> W2["Worker Thread B\n(Slow: 500ms)"]
+
+    classDef fast fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    classDef mid fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+    classDef warn fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
+
+    class PUB,W1 fast;
+    class BRK,T1,Q1,Q2 mid;
+    class W2 warn;
 ```
 
-## Python Implementation
+---
+
+## 2. Production War Story: The Slow-Subscriber Head-of-Line Outage
+
+### The Incident
+An order-processing service used an in-memory event bus to fan out `OrderPlaced` events to three subscribers: `InventoryReserver`, `ReceiptEmailer`, and `AnalyticsWarehouseSync`:
+1. Initially, `publish()` iterated through subscribers and called `sub.handler(msg)` **synchronously** under `self._lock`.
+2. When the analytics warehouse had a 2-second GC pause, `AnalyticsWarehouseSync` stalled `publish()`, blocking `InventoryReserver` and timing out customer checkouts.
+3. Engineers moved to async per-subscriber threads—but used an **unbounded** `queue.Queue()`. When analytics went down for 40 minutes, 2.4 million `OrderPlaced` events piled up in RAM and crashed the entire API pod with `OutOfMemoryError`.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Pub as OrderService (Publisher)
+    participant Brk as PubSubBroker
+    participant Fast as InventorySubscriber (Fast)
+    participant Slow as AnalyticsSubscriber (Slow / Down)
+
+    Pub->>Brk: publish("orders", "order-101")
+    Brk->>Fast: enqueue(msg) -> Non-blocking OK!
+    Brk->>Slow: enqueue(msg) -> Queue Full!
+    Note over Brk,Slow: Bounded queue triggers Drop-Oldest / DLQ + Alert<br/>Publisher & Fast Subscriber stay 100% unaffected!
+    Fast-->>Pub: Inventory reserved in 2ms
+```
+
+### The Verified Fix
+1. **Snapshot Under Lock, Enqueue Outside Lock:** `publish()` copies the subscriber list under `_lock` and releases it immediately before touching any queue.
+2. **Bounded Per-Subscriber Queues + Exception Isolation:** Cap each subscriber's queue (`maxsize`) with an explicit overflow counter/DLQ, and wrap `_handler(msg)` in `try/except` so one bad payload never kills the worker thread.
+
+---
+
+## 3. Production Implementation (Python & C#)
+
+### Python: Bounded Async `PubSubBroker` with Exception Isolation & Shutdown
 
 ```python
 from __future__ import annotations
@@ -29,85 +76,188 @@ from typing import Callable
 @dataclass(frozen=True)
 class Message:
     topic: str
+    offset: int
     payload: str
 
 
 class Subscriber:
-    def __init__(self, name: str, handler: Callable[[Message], None]) -> None:
+    def __init__(
+        self,
+        name: str,
+        handler: Callable[[Message], None],
+        max_queue_size: int = 1024,
+    ) -> None:
         self.name = name
         self._handler = handler
-        self._q: queue.Queue[Message | None] = queue.Queue()
-        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._q: queue.Queue[Message | None] = queue.Queue(maxsize=max_queue_size)
+        self.dropped = 0
+        self.errors = 0
+        self._thread = threading.Thread(target=self._loop, name=f"sub-{name}", daemon=True)
         self._thread.start()
 
     def enqueue(self, msg: Message) -> None:
-        self._q.put(msg)
+        try:
+            self._q.put_nowait(msg)
+        except queue.Full:
+            self.dropped += 1
 
     def _loop(self) -> None:
         while (msg := self._q.get()) is not None:
-            self._handler(msg)
+            try:
+                self._handler(msg)
+            except Exception:
+                self.errors += 1
+            finally:
+                self._q.task_done()
+
+    def close(self) -> None:
+        self._q.put(None)
+        self._thread.join(timeout=2.0)
 
 
 class PubSubBroker:
     def __init__(self) -> None:
         self._topics: dict[str, list[Subscriber]] = {}
+        self._offsets: dict[str, int] = {}
         self._lock = threading.Lock()
 
     def subscribe(self, topic: str, sub: Subscriber) -> None:
         with self._lock:
-            self._topics.setdefault(topic, []).append(sub)
+            subs = self._topics.setdefault(topic, [])
+            if sub not in subs:
+                subs.append(sub)
 
-    def publish(self, topic: str, payload: str) -> None:
+    def unsubscribe(self, topic: str, sub: Subscriber) -> None:
         with self._lock:
+            if topic in self._topics:
+                self._topics[topic] = [s for s in self._topics[topic] if s is not sub]
+
+    def publish(self, topic: str, payload: str) -> int:
+        with self._lock:
+            offset = self._offsets.get(topic, 0)
+            self._offsets[topic] = offset + 1
             subs = list(self._topics.get(topic, []))
-        msg = Message(topic, payload)
+        msg = Message(topic, offset, payload)
         for s in subs:
             s.enqueue(msg)
+        return offset
+
+
+if __name__ == "__main__":
+    broker = PubSubBroker()
+    inv = Subscriber("inventory", lambda m: print(f"[INV #{m.offset}] {m.payload}"))
+    ana = Subscriber("analytics", lambda m: print(f"[ANA #{m.offset}] {m.payload}"))
+    broker.subscribe("orders", inv)
+    broker.subscribe("orders", ana)
+    broker.publish("orders", "order-101")
+    inv.close()
+    ana.close()
 ```
 
-## C# Implementation
+### C#: `Channel<T>` Bounded Subscribers & Thread-Safe `InMemoryBroker`
 
 ```csharp
 using System;
 using System.Collections.Concurrent;
+using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
 
-public sealed record BrokerMessage(string Topic, string Payload);
+public sealed record BrokerMessage(string Topic, long Offset, string Payload);
 
-public sealed class BrokerSubscriber
+public sealed class BrokerSubscriber : IAsyncDisposable
 {
-    private readonly Channel<BrokerMessage> _ch = Channel.CreateUnbounded<BrokerMessage>();
-    public BrokerSubscriber(Func<BrokerMessage, Task> handler)
+    private readonly Channel<BrokerMessage> _ch;
+    private readonly Task _worker;
+    public long DroppedCount { get; private set; }
+
+    public BrokerSubscriber(Func<BrokerMessage, Task> handler, int capacity = 1024)
     {
-        _ = Task.Run(async () =>
+        _ch = Channel.CreateBounded<BrokerMessage>(new BoundedChannelOptions(capacity)
+        {
+            FullMode = BoundedChannelFullMode.DropWrite
+        });
+        _worker = Task.Run(async () =>
         {
             await foreach (var msg in _ch.Reader.ReadAllAsync())
-                await handler(msg);
+            {
+                try { await handler(msg); }
+                catch { /* isolate poison pill; emit metric / DLQ */ }
+            }
         });
     }
-    public void Enqueue(BrokerMessage msg) => _ch.Writer.TryWrite(msg);
+
+    public void Enqueue(BrokerMessage msg)
+    {
+        if (!_ch.Writer.TryWrite(msg)) DroppedCount++;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _ch.Writer.Complete();
+        await _worker;
+    }
 }
 
 public sealed class InMemoryBroker
 {
     private readonly ConcurrentDictionary<string, ConcurrentBag<BrokerSubscriber>> _topics = new();
+    private readonly ConcurrentDictionary<string, long> _offsets = new();
+
     public void Subscribe(string topic, BrokerSubscriber sub) =>
         _topics.GetOrAdd(topic, _ => new()).Add(sub);
 
-    public void Publish(string topic, string payload)
+    public long Publish(string topic, string payload)
     {
+        var offset = _offsets.AddOrUpdate(topic, 0, (_, prev) => prev + 1);
         if (_topics.TryGetValue(topic, out var subs))
-            foreach (var s in subs) s.Enqueue(new BrokerMessage(topic, payload));
+        {
+            var msg = new BrokerMessage(topic, offset, payload);
+            foreach (var s in subs) s.Enqueue(msg);
+        }
+        return offset;
     }
 }
 ```
 
-## Interview Follow-Ups
-1. **How do you add Consumer Groups (so 1 message goes to only 1 worker in a group)?**
-   <details><summary>Show Answer</summary>Give each Consumer Group one shared `Queue` / `Channel` per topic partition, and let multiple worker threads pull from that shared group queue.</details>
-2. **How do you support message replay from an offset?**
-   <details><summary>Show Answer</summary>Store messages in an append-only `list` / ring buffer per topic and track an integer `offset` cursor per subscriber instead of deleting on delivery.</details>
+---
+
+## 4. Production Anti-Patterns
+
+| Anti-Pattern | Symptom | Why It Hurts | Production Fix |
+| :--- | :--- | :--- | :--- |
+| **Synchronous handler inside `publish()`** | One slow subscriber stalls all publishers & peers | Head-of-line blocking destroys p99 latency | Give each subscriber a dedicated queue + worker loop |
+| **Unbounded subscriber queues** | Process OOMs when a consumer falls behind | Backlog grows without limit in RAM | Use bounded queues (`maxsize` / `CreateBounded`) with drop/DLQ |
+| **Holding broker lock during delivery** | Deadlocks when a handler calls `subscribe()` or `publish()` | Re-entrant lock contention or deadlock | Snapshot subscriber list under lock, then release before `enqueue()` |
+| **Uncaught exceptions in worker loop** | Subscriber silently stops consuming forever | First "poison pill" message kills the background thread | Wrap `_handler(msg)` in `try/except`, log, and route to DLQ |
+
+---
+
+## 5. Interview Exercises & Q&A
+
+<details>
+<summary><b>Exercise 1 (Easy): Supporting Consumer Groups (Competing Consumers)</b></summary>
+
+**Question:** Right now, every subscriber to `"orders"` receives every message (fan-out). How do you add Consumer Groups so 1 message goes to only 1 worker inside a group?
+
+**Answer:** Give each `(topic, group_id)` pair **one shared `Queue` / `Channel`** instead of one queue per worker. Multiple worker threads inside that group pull from the same shared group queue, giving load-balanced competing consumption while still fanning out across different groups.
+</details>
+
+<details>
+<summary><b>Exercise 2 (Medium): Supporting Message Replay from an Offset</b></summary>
+
+**Question:** A subscriber crashes and restarts. How do you let it replay missed messages starting from `offset = 42`?
+
+**Answer:** Replace ephemeral deletion with an **append-only log** (`list[Message]` or bounded ring buffer) per topic, and store an integer `offset` cursor per `(topic, subscriber)`. On reconnect or `seek(offset)`, the broker serves messages from `log[offset:]` instead of only newly published events.
+</details>
+
+<details>
+<summary><b>Exercise 3 (Hard): Avoiding Memory Leaks on Short-Lived Subscribers</b></summary>
+
+**Question:** WebSocket clients subscribe to `"ticker:AAPL"` and disconnect 30 seconds later without calling `unsubscribe()`. How do you prevent leaking `Subscriber` objects and threads?
+
+**Answer:** Implement explicit lifecycle cleanup (`unsubscribe()` + `close()` on disconnect), track last-heartbeat or queue-full streaks to auto-evict dead subscribers, and consider an `asyncio` / `Channel` multiplexed dispatcher instead of spawning one OS thread per transient client.
+</details>
 
 ---
 
