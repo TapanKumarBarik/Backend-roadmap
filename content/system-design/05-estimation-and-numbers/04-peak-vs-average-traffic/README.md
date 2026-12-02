@@ -41,6 +41,28 @@
 
 ## Component Anatomy & The Observability Gap
 
+```mermaid
+flowchart LR
+    Avg["Average RPS"] --> Peak["Expected Peak (2-3x Avg)"]
+    Peak --> Headroom["Add Headroom (+30-50%)"]
+    Headroom --> Cap["Provisioned Capacity (60-70% Busy)"]
+
+    Spike["Flash Crowd (10-100x)"] --> CDN["CDN Edge Offload"]
+    CDN --> Wait["Waiting Room & Rate Limit"]
+    Wait --> Queue["Queue + Pre-Scaled Workers"]
+    Queue --> Shed["Load Shedding (503 + Retry-After)"]
+
+    classDef base fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef safe fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef spike fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef protect fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
+
+    class Avg,Peak base
+    class Headroom,Cap safe
+    class Spike,CDN,Wait spike
+    class Queue,Shed protect
+```
+
 ```text
  average ──► expected peak (×2–3) ──► +30–50% headroom ──► capacity
  flash: CDN + waiting room + queue + rate limit + shed + pre-scale

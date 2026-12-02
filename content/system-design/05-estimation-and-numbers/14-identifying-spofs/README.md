@@ -27,6 +27,24 @@
 
 ## Core Definition & Taxonomic Comparison
 
+```mermaid
+flowchart TD
+    Audit["Ask: What if this dies?"] --> Box["Box SPOF<br/>Single Primary DB"]
+    Audit --> Arrow["Arrow SPOF<br/>Single LB / NAT"]
+    Audit --> Hidden["Hidden SPOF<br/>DNS, Certs, IdP, Secrets"]
+    Box -->|"Fix"| BoxFix["Multi-AZ + Auto Failover"]
+    Arrow -->|"Fix"| ArrowFix["Anycast / Dual-AZ LB"]
+    Hidden -->|"Fix"| HiddenFix["Multi-provider + Local Cache"]
+
+    style Audit fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
+    style Box fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
+    style Arrow fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
+    style Hidden fill:#fef9c3,stroke:#ca8a04,color:#713f12
+    style BoxFix fill:#dcfce7,stroke:#16a34a,color:#14532d
+    style ArrowFix fill:#dcfce7,stroke:#16a34a,color:#14532d
+    style HiddenFix fill:#dcfce7,stroke:#16a34a,color:#14532d
+```
+
 | Term | Meaning | Example |
 | :--- | :--- | :--- |
 | **Server SPOF** | One box. | Single primary DB |

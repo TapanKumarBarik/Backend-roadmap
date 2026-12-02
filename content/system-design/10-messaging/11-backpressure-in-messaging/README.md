@@ -139,6 +139,26 @@ stateDiagram-v2
     Paused --> Active: "Queue <= 50% (Low Watermark) -> consumer.resume()"
 ```
 
+```mermaid
+sequenceDiagram
+    autonumber
+    participant K as Kafka Broker
+    participant P as Consumer Poll Loop
+    participant Q as Bounded Queue
+    participant W as Worker Pool
+
+    P->>K: poll() batch
+    K-->>P: 500 records
+    P->>Q: enqueue() -> depth hits 80% (High Watermark)
+    P->>K: consumer.pause(partitions)
+    loop While paused
+        P->>K: poll() (0 records, keeps heartbeats alive)
+        W->>Q: drain & process items
+    end
+    Q-->>P: depth drops <= 50% (Low Watermark)
+    P->>K: consumer.resume(partitions)
+```
+
 | Question | Answer |
 | :--- | :--- |
 | **Why use high/low watermarks (80% / 50%) instead of pausing at 100% and resuming at 99%?** | Hysteresis! Pausing at 80% and resuming at 50% prevents rapid `pause()`/`resume()` oscillation on every single message. |

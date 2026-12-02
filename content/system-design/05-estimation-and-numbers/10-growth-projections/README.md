@@ -37,6 +37,23 @@
 
 ## Component Anatomy & The Observability Gap
 
+```mermaid
+flowchart LR
+    Today["Today Peak Load (L0)"] --> Compound["Compound Growth: L0 x (1 + g)^t"]
+    Compound --> Trigger["Compare to Safe Limit (60-70%)"]
+    Trigger --> Runway["Compute Runway (Months to Limit)"]
+    Runway --> Start["Start Project = Runway - Lead Time"]
+    Start --> Ladder["Scale Ladder: Replicas -> Cache -> Shard"]
+
+    classDef now fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef proj fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef act fill:#dcfce7,stroke:#16a34a,color:#14532d
+
+    class Today now
+    class Compound,Trigger,Runway proj
+    class Start,Ladder act
+```
+
 ```text
  today peak × (1+g)^t  → compare to safe limit → runway
  start_project = time_to_trigger − lead_time

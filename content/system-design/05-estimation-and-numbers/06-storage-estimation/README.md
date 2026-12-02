@@ -39,6 +39,23 @@
 
 ## Component Anatomy & The Observability Gap
 
+```mermaid
+flowchart LR
+    Inputs["Size x Objects/Day x Retention Days"] --> Raw["Raw Logical Data"]
+    Raw --> RF["x Replication (3x) or EC (1.5x)"]
+    RF --> Overhead["+ Metadata, Indexes & Thumbs (+20-100%)"]
+    Overhead --> Growth["x Compound Growth (2^y vs Linear)"]
+    Growth --> Tiering["Hot SSD + Cold Archive Tiering"]
+
+    classDef input fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef mult fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef out fill:#dcfce7,stroke:#16a34a,color:#14532d
+
+    class Inputs,Raw input
+    class RF,Overhead,Growth mult
+    class Tiering out
+```
+
 ```text
  size × objects/day × days × replicas  = raw
  + metadata + indexes (+50–100%) + thumbnails (+20–50%) + backups/regions

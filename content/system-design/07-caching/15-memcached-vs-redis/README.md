@@ -185,6 +185,23 @@ flowchart TD
 
 **Root cause:** Slab calcification—free memory in the wrong place.
 
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as App Server
+    participant MC as Memcached (Slab 64KB)
+    participant Old as Memcached (Slab 4KB)
+    participant DB as Origin DB
+
+    App->>MC: set("page:42", 60KB_html)
+    Note over Old: 30% RAM free, but locked in 4KB slab class
+    MC-->>MC: Evict recent 60KB item (few pages in 64KB class)
+    App->>MC: get("page:42")
+    MC-->>App: MISS (hit ratio drops 92% -> 61%)
+    App->>DB: Fallback render query (surge load)
+    DB-->>App: 60KB HTML + re-populate
+```
+
 **Fix:** Enable slab rebalancer; restart with correct item-size profile after big changes; warm gradually; alert on **per-slab** evictions.
 
 ---

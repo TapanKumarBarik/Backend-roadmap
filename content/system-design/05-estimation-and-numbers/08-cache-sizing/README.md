@@ -37,6 +37,24 @@
 
 ## Component Anatomy & The Observability Gap
 
+```mermaid
+flowchart LR
+    Total["Total Dataset (All Rows Ever)"] --> WS["Working Set (Read in Window)"]
+    WS --> Hot["Hot 20% Keys (80/20 Rule)"]
+    Hot --> Entry["x (Entry Size + 50% Overhead)"]
+    Entry --> Headroom["+ 25% RAM Headroom (Fork/Frag)"]
+    Headroom --> Nodes["Divide by Usable RAM/Node -> Primaries"]
+    Nodes --> Final["x2 Replicas + Ops/s Check"]
+
+    classDef data fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef size fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef cluster fill:#dcfce7,stroke:#16a34a,color:#14532d
+
+    class Total,WS,Hot data
+    class Entry,Headroom size
+    class Nodes,Final cluster
+```
+
 ```text
  total ⊃ working set ⊃ hot 20% → × bytes/entry (+overhead) → × headroom → ÷ usable/node → primaries ×2 replicas
 ```

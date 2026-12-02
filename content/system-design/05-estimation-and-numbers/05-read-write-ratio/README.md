@@ -39,6 +39,26 @@
 
 ## Component Anatomy & The Observability Gap
 
+```mermaid
+flowchart LR
+    Traffic["App Traffic Split"] --> Reads["Read Path (100k reads/s)"]
+    Traffic --> Writes["Write Path (1k writes/s)"]
+
+    Reads --> Cache["Cache / CDN (95% Hit Rate)"]
+    Cache -- "5% Miss (5k reads/s)" --> Replicas["Read Replicas (~3 Nodes)"]
+
+    Writes --> Queue["Queue / Batching (If Bursty)"]
+    Queue --> Primary["Primary DB (Indexes x RF3 Write Amp)"]
+
+    classDef entry fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef read fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef write fill:#fef3c7,stroke:#d97706,color:#78350f
+
+    class Traffic entry
+    class Reads,Cache,Replicas read
+    class Writes,Queue,Primary write
+```
+
 ```text
  100k reads/s ──95% hit──► 5k DB reads/s ──► ~3 replicas @ 2k each
  1k writes/s  ─────────────────────────────► primary (+ queue if bursty)

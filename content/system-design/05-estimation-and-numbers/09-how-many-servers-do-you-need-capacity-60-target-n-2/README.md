@@ -38,6 +38,23 @@
 
 ## Component Anatomy & The Observability Gap
 
+```mermaid
+flowchart LR
+    Peak["Peak RPS (p99 Load)"] --> Target["Divide by (Capacity x 60% Target)"]
+    Target --> Base["Ceil -> Base Server Count (N)"]
+    Base --> Spare["Add N+2 Spares (Failure + Deploy)"]
+    Spare --> AZ["Spread Across 3 AZs (Survive 1 AZ Loss)"]
+    AZ --> Deps["Verify DB Pool & Downstream Limits"]
+
+    classDef load fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef calc fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef safe fill:#dcfce7,stroke:#16a34a,color:#14532d
+
+    class Peak load
+    class Target,Base calc
+    class Spare,AZ,Deps safe
+```
+
 ```text
  peak RPS ÷ (capacity × 0.6) → ceil → +N+2 → (optional) recompute for AZ loss
 ```

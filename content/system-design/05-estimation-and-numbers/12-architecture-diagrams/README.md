@@ -26,6 +26,24 @@
 
 ## Core Definition & Taxonomic Comparison
 
+```mermaid
+flowchart LR
+    C["Client<br/>(23k-70k req/s)"] -->|"Sync HTTP (solid)"| LB["Edge / LB"]
+    LB -->|"Sync gRPC"| API["API Service"]
+    API -->|"Read 90% hit"| Cache[("Redis Cache")]
+    API -->|"Read 10% miss"| DB[("Primary DB")]
+    API -.->|"Async event (dashed)"| Q[["Kafka Queue"]]
+    Q -.->|"Fan-out consumer"| W["Async Worker"]
+
+    style C fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
+    style LB fill:#f1f5f9,stroke:#64748b,color:#0f172a
+    style API fill:#dcfce7,stroke:#16a34a,color:#14532d
+    style Cache fill:#fef9c3,stroke:#ca8a04,color:#713f12
+    style DB fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
+    style Q fill:#fae8ff,stroke:#c026d3,color:#701a75
+    style W fill:#dcfce7,stroke:#16a34a,color:#14532d
+```
+
 | Term | Meaning | Example |
 | :--- | :--- | :--- |
 | **C4 Container** | Deployable/data unit | API, DB, Kafka—not necessarily Docker |

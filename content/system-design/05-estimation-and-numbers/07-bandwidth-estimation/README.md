@@ -37,6 +37,23 @@
 
 ## Component Anatomy & The Observability Gap
 
+```mermaid
+flowchart LR
+    Ingress["Ingress (Uploads / API Requests)"] --> Origin["Origin / API / Storage"]
+    Origin --> Calc["Payload Bytes x 8 = Bits/sec (Gbps)"]
+    Calc --> CDN["CDN Edge Offload (95% Edge Hit)"]
+    CDN -- "5% Miss (Origin Egress)" --> OriginLink["Origin NIC / Egress Link"]
+    CDN -- "95% Hit (Edge Egress)" --> Users["End Users (Peak p99 Concurrency)"]
+
+    classDef inNode fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef math fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef edge fill:#dcfce7,stroke:#16a34a,color:#14532d
+
+    class Ingress,Origin inNode
+    class Calc,OriginLink math
+    class CDN,Users edge
+```
+
 ```text
  Users ──ingress──► Origin/API/Storage ──egress──► Users
               CDN edges serve most egress bytes near viewers

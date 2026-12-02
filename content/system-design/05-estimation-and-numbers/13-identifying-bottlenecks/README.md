@@ -27,6 +27,20 @@
 
 ## Core Definition & Taxonomic Comparison
 
+```mermaid
+flowchart LR
+    In["Peak Traffic<br/>50k writes/s"] --> App["App Tier<br/>20k / 36k = 56%"]
+    App --> Cache["Cache Memory<br/>90% util (watch)"]
+    App --> Pool["DB Connections<br/>1800 / 500 = 360% BOTTLENECK"]
+    Pool --> DB["DB Disk Writes<br/>20% util"]
+
+    style In fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
+    style App fill:#dcfce7,stroke:#16a34a,color:#14532d
+    style Cache fill:#fef9c3,stroke:#ca8a04,color:#713f12
+    style Pool fill:#fee2e2,stroke:#dc2626,stroke-width:3px,color:#7f1d1d
+    style DB fill:#dcfce7,stroke:#16a34a,color:#14532d
+```
+
 | Term | Meaning | Example |
 | :--- | :--- | :--- |
 | **App CPU 56%** | Not limiting | 20k/36k |
