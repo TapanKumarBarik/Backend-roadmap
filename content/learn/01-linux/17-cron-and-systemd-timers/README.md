@@ -1,45 +1,72 @@
-# 17 · Cron, `systemd` Timers & `flock` Scheduling
+# Module 17: Cron, `systemd` Timers & `flock` Scheduling
 
 > **Prerequisites:** [11 · `systemd` Services](../11-systemd-services/README.md), [14 · Logging & `journald`](../14-logging-and-journald/README.md)  
-> **Reading time:** ~35 minutes  
-> **Audience:** Backend & SRE engineers automating backups, cleanup jobs, and health checks on Linux
+> **Estimated Reading Time:** ~35 minutes  
+> **Target Audience:** Backend Engineers, Site Reliability Engineers, DevOps & Platform Developers
+
+> [!TIP]
+> **The Golden Rule of Linux Scheduling:** Never trust a bare `crontab` line in production without **two** guardrails: (1) an explicit **`flock -n` lock** so a slow run never overlaps with the next tick, and (2) **absolute paths + `2>&1` logging** (or better yet, a **`systemd` `.timer` + `.service`** unit with `Persistent=true` and automatic `journald` capture).
 
 ---
 
-## Why This Matters
+## 1. Architectural Mental Model: `cron` vs. `systemd` Timers
 
-A script you run manually works once. In production, you need jobs that run at **02:00 every night**, **every 5 minutes**, or **after a server reboot**—and fail loudly if something breaks.
+When `crond` wakes up every minute, it forks a minimal `/bin/sh` child process with an almost empty environment (`HOME`, `LOGNAME`, `SHELL=/bin/sh`, `PATH=/usr/bin:/bin`). It does **not** load `~/.bashrc`, does **not** track child processes in a Cgroup, and does **not** know if last night's job is still running.
 
-Two classic production failures happen when teams schedule Linux jobs naively:
-1. **The Overlap Stampede:** A nightly backup takes 12 minutes, but `cron` starts a second copy at minute 10—both fight over the same disk/database and corrupt the backup!
-2. **The Silent Cron Failure:** A script works when you run `./backup.sh` in your terminal, **but fails silently in `cron`** because `cron` runs with a minimal `PATH=/usr/bin:/bin` and doesn't load `.bashrc`.
-
-In this module, you will master **`crontab`**, **modern `systemd` `.timer` units**, and **`flock` overlap locks** so scheduled jobs are reliable, observable, and safe.
-
----
-
-## Concepts
-
-### 1. `cron` vs. `systemd` Timers (Why `systemd` Timers Are Better for Production)
-
-| Feature | Classic `cron` (`crontab -e`) | `systemd` `.timer` + `.service` |
-| :--- | :--- | :--- |
-| **Syntax** | 5-field `MIN HOUR DOM MON DOW` | Human-readable `OnCalendar=daily`, `OnBootSec=5min` |
-| **Logging** | Emails root or silent unless redirected (`>> file 2>&1`) | Automatic **`journald`** logs (`journalctl -u myjob.service`) |
-| **Missed Runs (Downtime)** | Skipped if server was off at 02:00 | **`Persistent=true`** catches up immediately on boot |
-| **Resource Limits** | None by default | Built-in `MemoryMax=`, `CPUQuota=`, `User=` |
-| **Overlap Protection** | Needs external `flock` | Built-in single-instance `Type=oneshot` + `flock` |
+By contrast, **`systemd` timers** separate *when* to run (`.timer`) from *how* to run (`.service`), placing every scheduled execution inside an isolated kernel Cgroup with resource limits, jitter control, and structured logging:
 
 ```mermaid
 flowchart LR
-    T["mybackup.timer (OnCalendar=02:00, Persistent=true)"] -->|"Triggers"| S["mybackup.service (Type=oneshot)"]
-    S -->|"Acquires lock"| FL["flock -n /var/lock/backup.lock"]
-    FL -->|"Lock acquired"| RUN["/usr/local/bin/backup.sh"]
-    FL -->|"Already running!"| SKIP["Exit cleanly (No stampede)"]
-    RUN --> J["journald (journalctl -u mybackup)"]
+    T["backup.timer\nOnCalendar=02:00\nRandomizedDelaySec=5m\nPersistent=true"] -->|"Triggers"| S["backup.service\nType=oneshot\nUser=backup\nMemoryMax=1G"]
+    S -->|"Acquires exclusive FD lock"| FL["flock -n /run/lock/backup.lock"]
+    FL -->|"Granted"| RUN["/usr/local/bin/pg_backup.sh"]
+    FL -->|"Busy (exit 0 or 1)"| SKIP["Skip overlap safely"]
+    RUN --> J["journald (journalctl -u backup.service)"]
 ```
 
-### 2. Anatomy of a `crontab` Line
+### Key Internals: Why `systemd` Timers Beat Legacy `cron`
+
+| Feature | Legacy `cron` (`crontab -e`) | `systemd` `.timer` + `.service` |
+| :--- | :--- | :--- |
+| **Environment & Shell** | Minimal `/bin/sh`, tiny `PATH` | Explicit `EnvironmentFile=`, `User=`, `WorkingDirectory=` |
+| **Missed Runs (Reboot/Downtime)** | Silently skipped forever | **`Persistent=true`** catches up immediately on boot |
+| **Thundering Herd Prevention** | All servers fire at `00` seconds past the minute | **`RandomizedDelaySec=5m`** spreads fleet load smoothly |
+| **Logging & Alerting** | Local mail spool or silent unless `>> log 2>&1` | Automatic **`journald`** capture + `OnFailure=` alert hook |
+| **Resource Isolation** | None—runaway job can OOM the entire host | **`MemoryMax=`**, **`CPUQuota=`**, **`TimeoutStartSec=`** |
+| **Overlap Protection** | None—spawns concurrent duplicates | Single-instance unit state + `flock` |
+
+---
+
+## 2. Production War Story: The 02:00 AM Backup Overlap Stampede
+
+```mermaid
+sequenceDiagram
+    actor Cron as crond (Every 15 min)
+    participant Lock as No Lock Used!
+    participant Script as sync_warehouse.py
+    participant DB as Primary PostgreSQL
+
+    Note over Script: Normal runtime: 4 minutes
+    Cron->>Script: 02:00 Tick #1 starts (PID 101)
+    Script->>DB: Heavy analytical query (table grows 10x -> takes 22 min)
+    Cron->>Script: 02:15 Tick #2 starts (PID 205) — Overlap!
+    Script->>DB: 2nd identical heavy query -> I/O wait jumps to 85%
+    Cron->>Script: 02:30 Tick #3 starts (PID 312) — Stampede!
+    DB-->>Script: Connection pool exhausted (100/100 connections)
+    Note over DB: Live API traffic fails with 503 Service Unavailable!
+```
+
+### The Incident
+A fintech analytics team scheduled `*/15 * * * * python3 /opt/etl/sync_warehouse.py` in `crontab`. For 6 months it finished in 4 minutes. After a major partner launch, the source table grew 10x and the query took **22 minutes**.
+
+### The Post-Mortem Data
+- **Severity:** SEV-1 (Production API Outage, 42 minutes)
+- **Root Cause:** Every 15 minutes `crond` spawned another overlapping copy of `sync_warehouse.py`. By 03:00 AM, 5 copies were hammering the same PostgreSQL primary simultaneously, exhausting all DB connections and saturating disk IOPS (`%util = 100%`).
+- **Fix:** Wrapped execution in `/usr/bin/flock -n /run/lock/sync_warehouse.lock`, migrated the job to a `systemd` `.timer` + `.service` with `TimeoutStartSec=12m` and `MemoryMax=2G`, and pointed `OnFailure=alert-slack@%n.service` to trigger an immediate alert on timeout.
+
+---
+
+## 3. Systematic Reference: `cron`, `flock`, & `systemd` Timers
 
 ```text
 ┌───────────── minute (0 - 59)
@@ -48,55 +75,35 @@ flowchart LR
 │ │ │ ┌───────────── month (1 - 12)
 │ │ │ │ ┌───────────── day of week (0 - 6, Sunday=0)
 │ │ │ │ │
-30 2 * * 1-5 /usr/local/bin/backup.sh >> /var/log/backup.log 2>&1
+30 2 * * 1-5 /usr/bin/flock -n /run/lock/backup.lock /usr/local/bin/backup.sh >> /var/log/backup.log 2>&1
 ```
 
-### 3. Preventing Overlap with `flock`
-
-```mermaid
-sequenceDiagram
-    participant Cron as Cron / Timer
-    participant Lock as /tmp/job.lock
-    participant Script as job.sh
-    Cron->>Lock: 02:00 Run #1 flock -n
-    Lock-->>Script: Lock granted (runs 12 min)
-    Cron->>Lock: 02:10 Run #2 flock -n
-    Lock-->>Cron: Busy! Exit immediately (no overlap)
-```
-
-> [!WARNING]
-> **Cron `PATH` Trap:** `cron` does **not** run `~/.bashrc`. Always use **absolute paths** (`/usr/bin/python3`, `/usr/local/bin/backup.sh`) or set `PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin` at the top of your crontab!
+| Command / Directive | Purpose | Production Use Case |
+| :--- | :--- | :--- |
+| **`flock -n /run/lock/x.lock cmd`** | Non-blocking exclusive file lock | Exit immediately if previous run still holds the lock |
+| **`flock -E 0 -n ...`** | Exit `0` instead of `1` when skipped | Prevents monitoring from paging on intentional overlap skips |
+| **`systemctl list-timers --all`** | Inspect all timers, `NEXT`, `LAST`, and `PASSED` | Verify a new `.timer` is armed and firing on schedule |
+| **`systemd-analyze calendar "Mon..Fri 02:30"`** | Parse and preview next 5 trigger timestamps | Validate complex `OnCalendar=` syntax before deploying |
+| **`AccuracySec=1s` / `RandomizedDelaySec=2m`** | Control timer wakeup precision vs. fleet jitter | Prevent 500 VMs hitting an API at the exact same millisecond |
 
 ---
 
-## Command Reference
-
-| Command / File | Purpose |
-| :--- | :--- |
-| `crontab -l` / `crontab -e` | List or edit your user's cron jobs |
-| `flock -n /tmp/job.lock cmd` | Run `cmd` only if non-blocking lock succeeds |
-| `systemctl list-timers --all` | Show all active `systemd` timers and next/last run |
-| `systemd-analyze calendar "Mon..Fri 02:30"` | Validate and preview `OnCalendar=` expressions |
-| `journalctl -u myjob.service -n 50` | Inspect logs of a `systemd` timer's service |
-
----
-
-## Hands-On Exercises
+## 4. Hands-On Exercises
 
 ### Exercise 1: Build a `flock`-Protected Cron Entry
-Write a `crontab` line that runs `/usr/local/bin/cleanup.sh` every 15 minutes, skips if a previous run is still active, and logs stdout+stderr to `/var/log/cleanup.log`.
+Write a `crontab` line that runs `/usr/local/bin/cleanup.sh` every 15 minutes, skips cleanly with exit code `0` if already running, and logs stdout+stderr to `/var/log/cleanup.log`.
 
 <details>
 <summary>Show Solution</summary>
 
 ```cron
-*/15 * * * * /usr/bin/flock -n /tmp/cleanup.lock /usr/local/bin/cleanup.sh >> /var/log/cleanup.log 2>&1
+*/15 * * * * /usr/bin/flock -E 0 -n /run/lock/cleanup.lock /usr/local/bin/cleanup.sh >> /var/log/cleanup.log 2>&1
 ```
 
 </details>
 
-### Exercise 2: Convert a Cron Job to a `systemd` Timer
-Create `backup.service` and `backup.timer` that run `/usr/local/bin/backup.sh` daily at 03:00 and catch up if the machine was off (`Persistent=true`).
+### Exercise 2: Production `systemd` Timer + Service with Resource Bounds
+Create `backup.service` and `backup.timer` that run `/usr/local/bin/backup.sh` daily at `03:00`, catch up after downtime (`Persistent=true`), add 5 minutes of jitter, and cap memory at `512M`.
 
 <details>
 <summary>Show Solution</summary>
@@ -108,6 +115,9 @@ Description=Nightly Backup Job
 
 [Service]
 Type=oneshot
+User=backup
+MemoryMax=512M
+TimeoutStartSec=20m
 ExecStart=/usr/local/bin/backup.sh
 ```
 
@@ -118,52 +128,54 @@ Description=Run Nightly Backup at 03:00
 
 [Timer]
 OnCalendar=*-*-* 03:00:00
+RandomizedDelaySec=5m
 Persistent=true
 
 [Install]
 WantedBy=timers.target
 ```
-Enable with `sudo systemctl enable --now backup.timer`.
+Enable with `sudo systemctl daemon-reload && sudo systemctl enable --now backup.timer`.
 
 </details>
 
 ### Exercise 3: Debug a Silent Cron Failure
-A developer's script runs `python3 report.py` in `crontab`, works in bash, and fails in cron. List 3 checks to diagnose it.
+A script `python3 report.py` works in your interactive shell, yet fails silently in `crontab`. List 4 root causes to check.
 
 <details>
 <summary>Show Solution</summary>
 
-1. Check `/var/log/syslog` or `journalctl -u cron` for execution errors.
-2. Replace relative paths (`python3`, `report.py`) with full paths (`/usr/bin/python3 /opt/app/report.py`).
-3. Redirect stderr (`>> /tmp/report.log 2>&1`) so Python tracebacks aren't silently discarded.
+1. **`PATH` mismatch:** `crond` uses `/usr/bin:/bin`, missing `~/.local/bin` or `.venv/bin/python3`.
+2. **Relative file paths:** `crond` runs with `PWD=$HOME`, not the script's directory—use absolute paths.
+3. **Discarded `stderr`:** Missing `>> /var/log/report.log 2>&1` hides Python tracebacks.
+4. **Unescaped `%` in `cron`:** `date +%F` in a crontab is treated as a newline unless escaped as `date +\%F`.
 
 </details>
 
 ---
 
-## Common Mistakes & Troubleshooting
+## 5. Common Mistakes & Troubleshooting
 
 | Mistake | Symptom | Fix |
 | :--- | :--- | :--- |
-| **Using relative paths in `cron`** | `command not found` in syslog | Always use `/usr/bin/...` and full script paths |
-| **Missing `2>&1` on log redirect** | Errors vanish while stdout logs stay empty | Append `>> /var/log/job.log 2>&1` |
-| **Forgetting `%` escaping in `cron`** | `date +%Y-%m-%d` truncates the command! | Escape `%` as `\%` in crontabs (`date +\%F`) |
+| **Using relative paths in `cron`** | `command not found` in syslog | Always use full paths (`/opt/venv/bin/python3`) |
+| **Forgetting `%` escaping in `cron`** | `date +%Y-%m-%d` truncates command at `%` | Escape `%` as `\%` in crontabs (`date +\%F`) |
 | **Enabling `.service` instead of `.timer`** | Job runs once at boot instead of on schedule | Only enable the `.timer` unit (`systemctl enable --now job.timer`) |
+| **No `flock` on long-running jobs** | CPU/DB spike during slow runs | Always guard with `flock -n` or `systemd` `Type=oneshot` |
 
 ---
 
-## Checkpoint Quiz
+## 6. Checkpoint Quiz
 
 1. What does `Persistent=true` do in a `systemd` `.timer` file?
    - A) Runs missed executions immediately after the system boots back up
    - B) Keeps the script in memory forever
    - C) Disables `journald` logging
    - D) Replaces `flock`
-2. Why does `flock -n /tmp/job.lock /opt/job.sh` prevent duplicate runs?
-   - A) `-n` (non-blocking) exits immediately if another process already holds `/tmp/job.lock`
-   - B) It deletes `/opt/job.sh`
-   - C) It restarts `systemd`
-   - D) It slows down CPU frequency
+2. Why does `RandomizedDelaySec=5m` matter when scheduling timers across a cluster?
+   - A) It spreads timer wakeups across a 5-minute window to avoid a thundering-herd spike on shared APIs/databases
+   - B) It slows down CPU clock speed
+   - C) It skips every 5th run
+   - D) It disables `OnCalendar`
 
 <details>
 <summary>Show Answers</summary>

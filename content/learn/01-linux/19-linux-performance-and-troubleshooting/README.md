@@ -1,132 +1,145 @@
-# 19 · Linux Performance & Incident Troubleshooting (`vmstat`, `iostat`, `lsof`, `strace`)
+# Module 19: Linux Performance & Incident Troubleshooting (`vmstat`, `iostat`, `lsof`, `strace`)
 
 > **Prerequisites:** [06 · Process Management](../06-process-management/README.md), [10 · Networking Basics](../10-networking-basics/README.md), [12 · Disk & Storage](../12-disk-storage-and-mounts/README.md)  
-> **Reading time:** ~40 minutes  
-> **Audience:** Backend & SRE engineers triaging slow servers, 100% CPU, disk I/O stalls, and OOM kills
+> **Estimated Reading Time:** ~40 minutes  
+> **Target Audience:** Backend Engineers, SREs, and Production Support Engineers
+
+> [!TIP]
+> **The Golden Rule of Linux Triage (The USE Method):** Never guess or reboot blindly during an outage. For every resource (**CPU, Memory, Disk, Network, File Descriptors**), check **Utilization, Saturation, and Errors** in 60 seconds: `uptime` $\to$ `vmstat 1` $\to$ `free -h` $\to$ `iostat -xz 1` $\to$ `ss -s` / `lsof`.
 
 ---
 
-## Why This Matters
+## 1. Architectural Mental Model: Why Load Average Lies
 
-It is 03:00 AM. An API server is timing out. You SSH in and run `top`—**load average is `14.2`, yet CPU usage is only `12%`!**
+At 03:00 AM, your monitoring fires: **Load Average = `16.4` on a 4-core VM**, yet `top` shows **CPU idle (`id`) = `85%`**!
 
-Why is a server "overloaded" when the CPU is mostly idle? Because **Linux load average counts both runnable (CPU) AND uninterruptible-sleep (`D` state: disk/NFS I/O) processes!** Without knowing how to separate **CPU saturation**, **Memory/OOM pressure**, **Disk I/O wait**, and **File Descriptor exhaustion**, engineers reboot blindly and lose the root cause.
-
----
-
-## Concepts: The USE Method (Utilization, Saturation, Errors)
-
-When triaging any slow Linux host, check the 4 core subsystems in order:
+Why does Linux report a 4x overload when the CPU is mostly idle? Because unlike Windows CPU%, **Linux Load Average counts TWO completely different queues**:
+1. **`R` (Runnable):** Threads actively executing on or waiting for a CPU core.
+2. **`D` (Uninterruptible Sleep):** Threads blocked waiting on **disk or NFS I/O**!
 
 ```mermaid
 flowchart TD
-    SLOW["Server Slow / Timing Out"] --> UPT["1. uptime / vmstat 1 (CPU vs. I/O Wait?)"]
-    UPT -->|"wa > 20% or D-state"| IO["2. iostat -xz 1 (Disk Latency / Queue)"]
-    UPT -->|"si/so > 0 or OOM"| MEM["3. free -h & dmesg -T | grep -i oom"]
-    UPT -->|"r > nproc"| CPU["4. top -H / pidstat (Runaway Thread)"]
-    SLOW -->|"Too many open files / Port busy"| FD["5. lsof / ss -tulpn / ulimit -n"]
+    LOAD["High Load Average (uptime)"] --> VM["Run vmstat 1 5"]
+    VM -->|"r > nproc & us/sy high"| CPU["CPU Saturation -> top -H / perf"]
+    VM -->|"b high & wa > 25%"| IO["Disk / NFS I/O Bottleneck -> iostat -xz 1"]
+    VM -->|"si / so > 0"| MEM["RAM Exhaustion & Swap Thrashing -> free -h & dmesg -T | grep -i oom"]
 ```
 
-### 1. Reading `vmstat 1` in 10 Seconds
-- **`r` (runnable processes):** If `r > $(nproc)` consistently, your CPUs are saturated.
-- **`b` (blocked in uninterruptible sleep `D`):** Waiting on disk or NFS I/O.
-- **`si` / `so` (swap in / swap out):** Any sustained non-zero `si`/`so` means the machine is **thrashing** (out of RAM!).
-- **`wa` (CPU I/O wait %):** CPU sitting idle waiting for slow disk reads/writes.
+---
 
-### 2. Essential Live Triage Tools
-
-| Tool | What It Answers | Classic Example |
-| :--- | :--- | :--- |
-| **`lsof -i :8080`** | *"Which process is holding port 8080?"* | Fixing `Address already in use` |
-| **`lsof +L1`** | *"Why is `df -h` 100% full when `du` says only 40% is used?"* | Finding **deleted-but-still-open** log files! |
-| **`dmesg -T \| grep -i oom`** | *"Did the Linux kernel kill my Python/Java worker?"* | Confirming **OOM Killer** (`Out of memory: Killed process`) |
-| **`strace -p <PID>`** | *"What syscall is this hung process stuck on?"* | Seeing an app blocked on `connect()` or `futex()` |
-| **`ulimit -n`** | *"Why did the server crash with `Too many open files`?"* | Default `1024` FD limit exhausted by sockets/files |
-
-> [!TIP]
-> **The Classic "Full Disk with No Big Files" Mystery (`lsof +L1`):** If you `rm /var/log/huge.log` while Nginx still holds the file open, the directory entry disappears (`du` shrinks), **but the disk blocks stay allocated (`df` stays 100%)** until Nginx closes the file descriptor (`reload`) or restarts! `lsof +L1` reveals unlinked open files immediately.
+## 2. Production War Story: The Ghost-Disk Outage (`df` 100% vs. `du` 38%)
 
 ```mermaid
-flowchart LR
-    RM["rm huge.log while app holds FD open"] --> DU["du -sh: looks empty!"]
-    RM --> DF["df -h: still 100% full!"]
-    DF --> FIX["lsof +L1 -> reload/restart PID to free blocks"]
+sequenceDiagram
+    participant App as Nginx (PID 901)
+    participant Dir as Directory (/var/log/nginx)
+    participant Inode as Inode & Disk Blocks (45 GB)
+    actor Ops as On-Call Engineer
+
+    Note over App,Inode: access.log grows to 45 GB (Disk 99% full!)
+    Ops->>Dir: Runs: sudo rm /var/log/nginx/access.log
+    Dir-->>Ops: Filename unlinked! du -sh /var/log shows 200 MB!
+    Note over App,Inode: Nginx STILL holds File Descriptor #7 open to that Inode!
+    Ops->>Inode: Runs: df -h -> STILL 99% FULL! New writes fail with ENOSPC!
+    Ops->>Inode: Runs: sudo lsof +L1 -> Sees nginx (PID 901) holding deleted 45GB FD!
+    Ops->>App: Runs: sudo systemctl reload nginx -> FD closed, 45GB freed instantly!
 ```
 
+### The Incident
+An API gateway disk hit 99% full (`ENOSPC: No space left on device`). An engineer ran `rm /var/log/nginx/access.log` to free 45 GB—yet `df -h` stayed at **99%** while `du -sh /var/log` dropped to 200 MB!
+
+### The Post-Mortem Data
+- **Severity:** SEV-1 (500 errors across all write endpoints for 25 minutes)
+- **Root Cause:** In Linux, `rm` only removes the *directory link* (`unlink()`). The kernel **cannot free disk blocks** while any running process still holds an open file descriptor (`FD`) to that inode.
+- **Fix:** Found the unlinked open file with **`sudo lsof +L1`**, reloaded Nginx (`systemctl reload nginx` or `kill -USR1` to rotate logs cleanly), and configured `logrotate` with `postrotate` reload so `rm` is never run on active logs again.
+
 ---
 
-## Command Reference
+## 3. Systematic Reference: Live Incident Triage Toolkit
 
-| Command | Purpose |
+### A. Reading `vmstat 1 5` Columns
+
+| Column | Meaning | Red-Flag Threshold |
+| :--- | :--- | :--- |
+| **`r`** | Runnable threads waiting for CPU | `r > $(nproc)` sustained |
+| **`b`** | Threads blocked in uninterruptible sleep (`D`) | `b > 2` with high `wa` |
+| **`si` / `so`** | Memory swapped **in** / **out** per second (KB/s) | Any sustained `> 0` (RAM thrashing!) |
+| **`wa`** | % of CPU time waiting on disk/network I/O | `wa > 20%` |
+
+### B. Essential Triage Commands
+
+| Command | Question It Answers |
 | :--- | :--- |
-| `nproc` & `uptime` | Compare CPU core count against 1/5/15-min load averages |
-| `vmstat 1 5` | Sample CPU queue (`r`), swap (`si`/`so`), and I/O wait (`wa`) every 1s |
-| `iostat -xz 1` | Per-disk IOPS, throughput, `%util`, and `await` latency |
-| `free -h` | Human-readable RAM, buffers/cache, and swap usage |
-| `dmesg -T \| grep -iE "oom\|killed"` | Check kernel ring buffer for OOM-killer events |
-| `lsof -i :8000` / `ss -tulpn` | Find which PID owns a listening TCP/UDP port |
-| `lsof +L1` | List deleted files still held open by running processes |
-| `strace -f -e trace=network -p <PID>` | Trace live network syscalls of a running process |
+| **`free -h`** | How much RAM is truly **`available`** (reclaimable page cache + free)? |
+| **`dmesg -T \| grep -iE "oom\|killed"`** | Did the kernel **OOM Killer** terminate my app? |
+| **`iostat -xz 1`** | Which disk has high `await` latency (ms) or `%util` near `100%`? |
+| **`lsof +L1`** | Which process is holding **deleted** files open on a full disk? |
+| **`lsof -i :8080` / `ss -tulpn`** | Which PID owns port `8080` (`Address already in use`)? |
+| **`ls -l /proc/<PID>/fd \| wc -l`** | How many file descriptors is PID holding vs. `cat /proc/<PID>/limits`? |
+| **`strace -f -e trace=network -p <PID>`** | What live network syscall (`connect`, `poll`) is a hung process stuck on? |
+
+> [!WARNING]
+> **Never Run Unfiltered `strace` on High-QPS Prod Processes:** `strace` uses `ptrace` to pause the target process twice per syscall—slowing throughput by **5x–20x**. Always filter (`-e trace=network` or `-e trace=file`), attach for only 2–3 seconds, or use `perf` / eBPF in production!
 
 ---
 
-## Hands-On Exercises
+## 4. Hands-On Exercises
 
-### Exercise 1: Separate RAM Cache from Real Free Memory
-Run `free -h`. Why is **`available`** (not `free`) the real number to watch before panicking about RAM?
+### Exercise 1: Read `free -h` Without Panicking
+On a 16 GB server, `free -h` shows `free: 300Mi`, `buff/cache: 10Gi`, `available: 10.1Gi`. Is this server about to OOM? Why?
 
 <details>
 <summary>Show Solution</summary>
 
-Linux uses unused RAM as **page cache** (`buff/cache`) to speed up disk reads, and immediately reclaims it when apps need memory. **`available`** shows how much RAM apps can actually allocate without swapping.
+**No!** Linux uses unused RAM as disk **page cache** (`buff/cache`) and instantly reclaims it when applications allocate memory. Always monitor **`available`** (`10.1Gi` free), not `free`.
 
 </details>
 
-### Exercise 2: Solve the Ghost-Disk Mystery
-`df -h` shows `/` at 99%, yet `du -sh /*` only adds up to 40%. What command finds the culprit, and how do you reclaim the space without rebooting?
+### Exercise 2: Solve the Ghost-Disk Mystery Safely
+If a process is actively writing to `/var/log/huge.log` and you cannot restart the process immediately, how can you free the disk space *without* `rm`?
 
 <details>
 <summary>Show Solution</summary>
 
-Run `sudo lsof +L1` to find deleted-but-still-open files (unlinked with link count `0`), then **reload or restart** the owning process (or truncate via `/proc/<PID>/fd/<FD>`) to release the blocks.
+Truncate the file in place: `sudo truncate -s 0 /var/log/huge.log` (or `: > /var/log/huge.log`). The inode stays intact for the running process while its disk blocks are freed immediately!
 
 </details>
 
 ### Exercise 3: Diagnose High Load with Low CPU
-`nproc` is `4`, `uptime` shows load average `12.5`, and `vmstat 1` shows `r=1`, `b=11`, `wa=78%`. Is this a CPU bottleneck or a Disk/I/O bottleneck?
+`nproc` is `4`, `uptime` shows load average `12.5`, and `vmstat 1` shows `r=1`, `b=11`, `wa=78%`, `si=0`, `so=0`. What is the exact bottleneck?
 
 <details>
 <summary>Show Solution</summary>
 
-**Disk/I/O bottleneck!** `r=1` means only 1 process wants CPU, while `b=11` and `wa=78%` show 11 processes stuck in uninterruptible sleep (`D`) waiting on slow storage/NFS.
+**Disk or NFS I/O bottleneck!** Only `1` thread wants CPU (`r=1`), while `11` threads are blocked in `D` state (`b=11`) waiting on slow storage (`wa=78%`). Inspect `iostat -xz 1` next.
 
 </details>
 
 ---
 
-## Common Mistakes & Troubleshooting
+## 5. Common Mistakes & Troubleshooting
 
 | Mistake | Symptom | Fix |
 | :--- | :--- | :--- |
-| **Panicking when `free` RAM is low** | `buff/cache` is high, `available` is healthy | Always check the **`available`** column in `free -h` |
-| **Running `strace` on a latency-critical prod PID blindly** | `strace` pauses the process on every syscall (10x slowdown!) | Use `strace` briefly, filter with `-e trace=...`, or use eBPF/`perf` in prod |
-| **Using `rm` on an active 50GB log file** | Disk stays 100% full | Use `truncate -s 0 app.log` (or `logrotate` `copytruncate`) instead of `rm` |
-| **Ignoring `ulimit -n` (`1024`) on high-concurrency servers** | Random `EMFILE: Too many open files` under load | Raise `LimitNOFILE=65536` in the `systemd` unit file |
+| **Deleting active logs with `rm`** | `df -h` stays at 100% | Use `truncate -s 0` or `logrotate` + `reload`, or find via `lsof +L1` |
+| **Ignoring `ulimit -n` (`1024`) on servers** | Random `EMFILE: Too many open files` under load | Set `LimitNOFILE=65536` in `systemd` unit |
+| **Mistaking `buff/cache` for a memory leak** | Alerts fire when `free` drops below 500 MB | Alert on `available` memory (`MemAvailable`) and `si`/`so` swap |
+| **Blindly running `strace -p <PID>` on prod** | Latency spikes 10x while `strace` is attached | Filter syscalls (`-e trace=...`), keep brief, or use `perf` |
 
 ---
 
-## Checkpoint Quiz
+## 6. Checkpoint Quiz
 
-1. Which `vmstat` columns indicate the server is actively thrashing (swapping to disk)?
-   - A) Non-zero `si` and `so`
-   - B) High `id` (idle)
-   - C) `r = 0`
-   - D) `b = 0`
-2. You deleted a 20GB log file, but `df -h` still shows the disk is full. Which command finds the process still holding it open?
-   - A) `lsof +L1`
-   - B) `cat /etc/passwd`
-   - C) `ping localhost`
-   - D) `uname -a`
+1. A 4-core server has Load Average `15.0`, `vmstat` shows `r=1`, `b=13`, `wa=82%`. What is happening?
+   - A) Heavy Disk/NFS I/O wait (`D`-state processes inflating load average)
+   - B) CPU is 100% busy computing math
+   - C) DNS is misconfigured
+   - D) `cron` is disabled
+2. Which command confirms whether the Linux kernel killed a worker process due to running out of RAM?
+   - A) `dmesg -T | grep -i oom`
+   - B) `df -h`
+   - C) `chmod 755`
+   - D) `tmux ls`
 
 <details>
 <summary>Show Answers</summary>
