@@ -44,6 +44,9 @@ track 1 of 4: Linux → Docker → Kubernetes → AKS.
 | 14 | [Logging and journald](14-logging-and-journald/README.md) | /var/log, journalctl in depth, log rotation | 45-60 min |
 | 15 | [Security Basics: sudo & Firewall](15-security-basics-sudo-firewall/README.md) | sudoers, ufw, hardening basics, checking exposure | 60-90 min |
 | 16 | [Capstone: Log Watchdog](16-capstone-project/README.md) | One project combining everything — script, schedule, lock it down | 3-5 hours |
+| 17 | [Cron, `systemd` Timers & `flock`](17-cron-and-systemd-timers/README.md) | crontab, systemd timers, Persistent=true, flock overlap locks | 35-45 min |
+| 18 | [Env Vars, Startup Files & `tmux`](18-env-startup-files-and-tmux/README.md) | export, .bashrc vs .profile, non-interactive PATH, tmux sessions | 35-45 min |
+| 19 | [Linux Performance & Troubleshooting](19-linux-performance-and-troubleshooting/README.md) | USE method, vmstat, iostat, lsof +L1, OOM killer, strace, ulimit | 40-60 min |
 
 Start here → [00-setup-wsl2/README.md](00-setup-wsl2/README.md)
 
