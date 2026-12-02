@@ -496,6 +496,9 @@ sequenceDiagram
 ## Senior Technical Interview Questions & Model Answers
 
 ### Question 1: How do you mathematically differentiate between Covariate Shift and Concept Drift? Why can an MLOps platform detect one immediately while the other is delayed?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Distribution shift is decomposed through the conditional probability definition:
 
@@ -513,9 +516,14 @@ $$P(X, Y) = P(X) \cdot P(Y \mid X)$$
      
 Because ground-truth labels do not exist at inference time, concept drift cannot be measured directly on day zero. MLOps platforms must instead rely on unsupervised proxy sentinels (prediction distribution drift $\text{PSI}(\hat{Y})$, feature reconstruction autoencoder loss, or early surrogate behavioral metrics) until labels mature.
 
+</details>
+
 ---
 
 ### Question 2: Why can the Kolmogorov-Smirnov (KS) test become unreliable on big data streams ($N > 500,000$)? How does an MLOps architect adapt it?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 The two-sample KS-test evaluates whether two empirical distributions deviate significantly. The critical value threshold scales inversely with sample size:
 
@@ -537,9 +545,14 @@ Because $N = 1,000,000$, the KS-test's standard error is near zero, causing the 
    
 $$\text{Drift Alert} = (p_{\text{KS}} < 0.01) \land (D_{\text{KS}} > 0.05) \land (\text{PSI} > 0.15)$$
 
+</details>
+
 ---
 
 ### Question 3: How should an MLOps team select the binning strategy for Population Stability Index (PSI)? What are the dangers of equal-width vs. equal-frequency binning?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 PSI calculation requires discretizing continuous feature distributions into $B$ discrete bins. The choice of binning strategy dictates the stability and accuracy of the metric:
 
@@ -553,9 +566,14 @@ PSI calculation requires discretizing continuous feature distributions into $B$ 
    - *Advantage*: High numerical stability, prevents empty reference bins, and provides maximum sensitivity to distribution shifts in both the body and tails of the distribution.
    - *Rule*: Always apply epsilon smoothing ($P_i \leftarrow \max(P_i, 10^{-4})$) to handle bins where production traffic drops to zero.
 
+</details>
+
 ---
 
 ### Question 4: How do you design an automated drift monitoring sentinel for multi-dimensional embedding vectors (e.g., 768-dimensional text or image embeddings)?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Computing univariate drift metrics (PSI, KS) independently across 768 individual embedding dimensions is an antipattern: it ignores spatial covariance, incurs high computational overhead, and suffers from the multiple testing problem ($768$ hypothesis tests).
 
@@ -574,9 +592,14 @@ $$d^2 = \|\mu_{ref} - \mu_{prod}\|_2^2 + \text{Tr}\left( \Sigma_{ref} + \Sigma_{
    - Train a fast linear classifier (Logistic Regression or small MLP) to distinguish between reference and production vectors.
    - If the classifier achieves an $\text{AUC} \approx 0.50$, the distributions are indistinguishable (no drift). If the classifier achieves an $\text{AUC} > 0.75$, significant multi-dimensional covariate shift has occurred.
 
+</details>
+
 ---
 
 ### Question 5: When ground-truth labels are delayed by 6 months, how do you construct a "Confidence-Based" or "Reconstruction-Based" early warning drift indicator?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 When true labels $Y$ are delayed, we monitor unsupervised surrogates that correlate strongly with accuracy degradation:
 
@@ -594,3 +617,6 @@ $$H(\hat{\mathbf{y}}) = - \sum_{k=1}^C \hat{y}_k \ln \hat{y}_k$$
 $$\mathcal{L}_{\text{recon}}(x) = \|x_{\text{prod}} - g(x_{\text{prod}})\|_2^2$$
 
    - If incoming production features deviate from the manifold, reconstruction error spikes immediately, providing a real-time, label-free warning of out-of-distribution drift.
+
+</details>
+

@@ -564,6 +564,9 @@ This brute-force linear search exhausted CPU memory bus bandwidth and L3 caches,
 
 ### Question 1: Why must the User Tower and Item Tower representations decouple into a strict inner product $\langle u(x), v(y) \rangle$ rather than feeding both feature sets into a unified deep neural network?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 The decoupling is required to satisfy sublinear retrieval latency over massive catalogs ($N \sim 10^7 - 10^9$) under a sub-10ms SLA.
 
@@ -577,9 +580,14 @@ the scoring function becomes an inner product in a metric vector space. This yie
 1. **Asymmetric Offline Caching**: Because item attributes $y$ do not depend on the user, all $10^7$ item vectors $\mathbf{v}(y)$ are precomputed offline and indexed into sublinear spatial data structures (HNSW or ScaNN).
 2. **Sublinear Querying**: At query time, the system executes **only a single** forward pass through the User Tower to produce $\mathbf{u}(x)$, followed by an $\mathcal{O}(\log N)$ Approximate Nearest Neighbor search that visits only a tiny fraction ($< 0.1\%$) of the catalog in under $5\text{ ms}$.
 
+</details>
+
 ---
 
 ### Question 2: In Two-Tower models trained with in-batch negatives, why is log-frequency correction mathematically necessary, and how does it prevent popularity bias?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 In-batch negative sampling selects negative items from the items consumed by other users within the mini-batch. 
@@ -605,9 +613,14 @@ Subtracting $\log(p_j)$ offsets the increased frequency with which popular items
 
 This correction guarantees that the learned vector dot products approximate the true pointwise mutual information (PMI) of relevance rather than sampling frequency.
 
+</details>
+
 ---
 
 ### Question 3: What are the fundamental differences between HNSW and IVF-PQ vector indexes, and how do you choose between them for production retrieval?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 HNSW and IVF-PQ represent distinct engineering trade-offs between search latency, index build time, memory footprint, and recall accuracy:
@@ -624,9 +637,14 @@ HNSW and IVF-PQ represent distinct engineering trade-offs between search latency
 * **Choose HNSW when**: Catalog size fits comfortably in memory (e.g., $N \le 10\text{ million}$ items with $d=128$ takes $\sim 15\text{ GB}$ RAM), lowest possible P99 latency is critical ($\le 5\text{ ms}$), and top-K recall accuracy cannot be compromised.
 * **Choose IVF-PQ when**: Catalog scale reaches hundreds of millions to billions of items ($N \ge 10^8$), infrastructure RAM budget is constrained, and the system can tolerate a $5\%$ recall drop in candidate generation that can be recovered in Stage 2 heavy ranking.
 
+</details>
+
 ---
 
 ### Question 4: How do you handle real-time contextual features (e.g., current device, battery level, local weather, immediate session query) in a Two-Tower retrieval architecture?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Real-time contextual features represent dynamic variables that cannot be precomputed. In the Two-Tower framework, they are ingested strictly through the **User Tower**:
@@ -643,3 +661,6 @@ Real-time contextual features represent dynamic variables that cannot be precomp
    The User Tower synthesizes user taste **conditioned on the immediate context** into the $d$-dimensional vector $\mathbf{u}$.
 3. **ANN Search Execution**:
    The context-aware query vector $\mathbf{u}$ is queried against the static ANN index. If the user is on mobile at 11 PM, the User Tower naturally projects $\mathbf{u}$ toward regions of the embedding space occupied by short-form mobile late-night content, without requiring dynamic re-indexing of items.
+
+</details>
+

@@ -154,7 +154,7 @@ sequenceDiagram
     C1->>GC: Rejoin(revoked P1)
     GC-->>C1: Assigned [P0]
     GC-->>C2: Assigned [P1]
-    Note over C1,C2: P0 had near-zero downtime; only P1 moved!
+    Note over C1,C2: P0 had near-zero downtime · only P1 moved!
 ```
 
 | Question | Answer |

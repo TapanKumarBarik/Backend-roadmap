@@ -78,8 +78,8 @@ sequenceDiagram
 
     Shopify->>API: 50,000 Incoming Orders Burst
     loop 50,000 times sequentially
-        API->>DB: INSERT INTO orders VALUES (1)#59; COMMIT#59; (1.5ms)
-        API->>DB: INSERT INTO orders VALUES (2)#59; COMMIT#59; (1.5ms)
+        API->>DB: INSERT INTO orders VALUES (1)#59 · COMMIT#59 · (1.5ms)
+        API->>DB: INSERT INTO orders VALUES (2)#59 · COMMIT#59 · (1.5ms)
     end
     Note over DB: 50,000 single fsync writes locks disk for 75 seconds!<br/>Incoming connections back up and time out!
     API-->>Shopify: 504 Gateway Timeout!

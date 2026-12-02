@@ -132,7 +132,7 @@ sequenceDiagram
     C->>GW: PATCH /api/v1/orders/550e... {"note":"fragile","status":"PAID"}
     GW->>GW: Verify JWT, body <= 64KB, rate limit
     GW->>H: Forward with X-Tenant-ID, X-User-ID
-    H->>H: Bind JSON to UpdateOrderInputDTO (only "note"; "status" ignored/rejected!)
+    H->>H: Bind JSON to UpdateOrderInputDTO (only "note" · "status" ignored/rejected!)
     H->>P: Authorize(user, "order:update", orderID)
     P->>D: SELECT id, tenant_id, status FROM orders WHERE id=$1 AND tenant_id=$2
     D-->>P: Row found (belongs to tenant)

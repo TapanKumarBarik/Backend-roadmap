@@ -628,6 +628,9 @@ eps_c, eps_u = torch.chunk(eps_both, 2, dim=0)
 ### Question 1: Derivation of the Simplified L2 Loss
 **Interviewer:** *"Derive why predicting the noise $\epsilon$ with mean squared error $\|\epsilon - \epsilon_\theta(x_t, t)\|^2$ is mathematically equivalent to predicting the posterior mean $\tilde{\mu}_t(x_t, x_0)$ in the variational bound."*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 1. From the ELBO derivation, the loss at step $t$ is the KL divergence between two Gaussians:
    $$\mathcal{L}_{t-1} = D_{\text{KL}}(q(x_{t-1} \mid x_t, x_0) \,\|\, p_\theta(x_{t-1} \mid x_t)) = \frac{1}{2\sigma_t^2} \|\tilde{\mu}_t(x_t, x_0) - \mu_\theta(x_t, t)\|_2^2$$
@@ -641,10 +644,15 @@ eps_c, eps_u = torch.chunk(eps_both, 2, dim=0)
    $$\mathcal{L}_{t-1} = \frac{\beta_t^2}{2\sigma_t^2 \alpha_t (1 - \bar{\alpha}_t)} \|\epsilon - \epsilon_\theta(x_t, t)\|_2^2$$
    Setting the scalar pre-factor to $1$ yields the simplified L2 objective $\mathcal{L}_{\text{simple}} = \|\epsilon - \epsilon_\theta(x_t, t)\|^2$. Thus, predicting noise $\epsilon$ is mathematically isomorphic to predicting the true posterior mean $\tilde{\mu}_t$.
 
+</details>
+
 ---
 
 ### Question 2: The DDIM Deterministic Sampling Derivation
 **Interviewer:** *"Explain how DDIM achieves deterministic sampling by setting $\sigma_t = 0$, and show why this preserves the exact same marginal distribution $q(x_t \mid x_0)$ as standard DDPM."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Marginal Invariance:**
@@ -658,10 +666,15 @@ eps_c, eps_u = torch.chunk(eps_both, 2, dim=0)
    $$x_{t-1} = \sqrt{\bar{\alpha}_{t-1}} \hat{x}_0 + \sqrt{1 - \bar{\alpha}_{t-1}} \epsilon_\theta(x_t, t)$$
    This deterministic step is an explicit Euler discretization of an **Ordinary Differential Equation (ODE)** whose probability flow matches the original diffusion SDE.
 
+</details>
+
 ---
 
 ### Question 3: Mathematical Mechanism of Classifier-Free Guidance
 **Interviewer:** *"Prove that Classifier-Free Guidance $\tilde{\epsilon} = \epsilon_\emptyset + s (\epsilon_c - \epsilon_\emptyset)$ is equivalent to sampling from a modified distribution where conditional likelihood is raised to the power of $s$: $p(x) \cdot p(c \mid x)^s$."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. Consider an artificially sharpened posterior distribution:
@@ -679,16 +692,23 @@ eps_c, eps_u = torch.chunk(eps_both, 2, dim=0)
    $$\tilde{\epsilon} = (1 - s) \epsilon_\emptyset + s \epsilon_c = \epsilon_\emptyset + s (\epsilon_c - \epsilon_\emptyset)$$
    **Q.E.D.**
 
+</details>
+
 ---
 
 ### Question 4: Conditioning Dropout Mechanics
 **Interviewer:** *"Why is conditioning dropout ($p_{\text{uncond}} \approx 10-20\%$) mandatory during training for Classifier-Free Guidance to work at inference time?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 If a network is always trained with the prompt condition $c$ present ($p_{\text{uncond}} = 0$), the network learns to rely entirely on $c$ and never learns the unconditional distribution $p(x)$.
 1. At inference time, evaluating $\epsilon_\theta(x_t, \emptyset)$ requires feeding a null token $\emptyset$.
 2. If the model was never trained on null tokens, $\emptyset$ represents an out-of-distribution input, causing the unconditional noise estimate $\epsilon_\theta(x_t, \emptyset)$ to produce erratic, uncalibrated vectors.
 3. The contrast vector $(\epsilon_\theta(x_t, c) - \epsilon_\theta(x_t, \emptyset))$ becomes noisy garbage, causing CFG extrapolation to destroy the image. Training with 10-20% conditioning dropout ensures that the model learns both the conditional manifold $p(x \mid c)$ and the unconditional manifold $p(x)$ simultaneously in the same parameter space.
+
+</details>
 
 ---
 
@@ -702,6 +722,9 @@ At a specific spatial pixel location:
 2. Compute $\tilde{\epsilon}$ for guidance scale $s = 5.0$.
 3. Compute $\tilde{\epsilon}$ for guidance scale $s = 10.0$.
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Solution:**
 Using $\tilde{\epsilon} = \epsilon_\emptyset + s (\epsilon_c - \epsilon_\emptyset)$:
 The contrast vector is $\Delta \epsilon = \epsilon_c - \epsilon_\emptyset = 0.60 - 0.20 = 0.40$.
@@ -713,6 +736,8 @@ The contrast vector is $\Delta \epsilon = \epsilon_c - \epsilon_\emptyset = 0.60
 3. For $s = 10.0$:
    $$\tilde{\epsilon} = 0.20 + 10.0(0.40) = 0.20 + 4.00 = 4.20$$
    *Observation:* At $s = 10.0$, the noise prediction scales to $4.20$, which is $7\times$ higher than the original prediction. Without dynamic thresholding, this extreme amplitude causes severe pixel clipping.
+
+</details>
 
 ---
 

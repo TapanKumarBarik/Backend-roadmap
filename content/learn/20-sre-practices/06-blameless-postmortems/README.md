@@ -200,12 +200,12 @@ sequenceDiagram
     participant Dev2 as Senior Engineer Elena
 
     Dev->>DB: Runs raw migration script via psql CLI in prod
-    Note over DB: Migration locks accounts table; production down for 2 hours.
+    Note over DB: Migration locks accounts table · production down for 2 hours.
     Exec->>Dev: "You violated protocol! You are fired."
-    Note over Exec: Dave terminated; no post-mortem written; migration tool unchanged.
+    Note over Exec: Dave terminated · no post-mortem written · migration tool unchanged.
     Note over Dev2: Engineers stop reporting staging errors out of fear for 3 months.
     Dev2->>DB: 3 months later, Elena runs similar script
-    Note over DB: Identical table lock crash occurs; site down 3 hours.
+    Note over DB: Identical table lock crash occurs · site down 3 hours.
     Dev2->>Exec: Elena resigns: "This workplace is unsafe."
 ```
 

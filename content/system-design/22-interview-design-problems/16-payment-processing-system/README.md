@@ -307,21 +307,21 @@ sequenceDiagram
   M->>API: POST /v1/payments (Idempotency-Key: k1, $50)
   API->>RD: SET lock:k1 NX PX 30000
   RD-->>API: OK (acquired)
-  API->>DB: BEGIN; INSERT payments (state=INITIATED); COMMIT
+  API->>DB: BEGIN · INSERT payments (state=INITIATED) · COMMIT
   API->>ACQ: Authorize $50 (ref=pay_99, timeout=3s)
 
   alt Acquirer Responds 200 OK
     ACQ-->>API: Approved (auth_code=A123)
-    API->>DB: BEGIN; UPDATE state=AUTHORIZED; INSERT 2 ledger_entries + outbox; COMMIT
+    API->>DB: BEGIN · UPDATE state=AUTHORIZED · INSERT 2 ledger_entries + outbox · COMMIT
     API->>RD: SET resp:k1 = 201 {AUTHORIZED} EX 86400
     API-->>M: 201 Created {state: AUTHORIZED}
   else Acquirer Times Out (Unknown Outcome)
     ACQ--xAPI: Read Timeout after 3s
-    API->>DB: BEGIN; UPDATE state=UNKNOWN; COMMIT
+    API->>DB: BEGIN · UPDATE state=UNKNOWN · COMMIT
     API-->>M: 202 Accepted {state: UNKNOWN}
     Note over API,ACQ: Background Resolver queries GET /acquirer/tx/pay_99
     ACQ-->>API: Status = Approved
-    API->>DB: BEGIN; UPDATE state=AUTHORIZED; INSERT 2 ledger_entries + outbox; COMMIT
+    API->>DB: BEGIN · UPDATE state=AUTHORIZED · INSERT 2 ledger_entries + outbox · COMMIT
   end
 ```
 

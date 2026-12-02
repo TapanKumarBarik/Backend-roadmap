@@ -717,6 +717,9 @@ Even though inference was executing inside `torch.no_grad()` in the main serving
 
 ### Question 1: Explain why `tensor.view()` fails on a transposed tensor, but `tensor.reshape()` succeeds. What are the concrete hardware and cache locality implications?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 A tensor's underlying memory is a flat 1D array. When a tensor is transposed (e.g., $X^T$), PyTorch leaves the physical memory untouched and merely swaps the metadata strides (e.g., a shape `(2, 3)` with strides `(3, 1)` becomes shape `(3, 2)` with strides `(1, 3)`). The tensor is now **non-contiguous** because traversing elements along the trailing dimension requires jumping 3 elements forward in memory rather than 1.
 
@@ -727,9 +730,14 @@ A tensor's underlying memory is a flat 1D array. When a tensor is transposed (e.
 **Hardware & Cache Locality Implications:**
 Non-contiguous memory traversal destroys CPU cache line utilization ($L1/L2/L3$) and causes uncoalesced memory transactions on NVIDIA GPUs. On a GPU, an SM accesses global memory in 32-byte or 128-byte aligned transactions across a warp of 32 threads. If a tensor is contiguous, a warp loads 32 adjacent floats in a single memory transaction. If strides force memory jumps, the memory controller issues 32 separate serialized memory transactions to read the exact same amount of data, reducing effective memory throughput by up to 90%.
 
+</details>
+
 ---
 
 ### Question 2: How does PyTorch's autograd engine mathematically handle backward propagation for broadcasted operations? Walk through the Jacobian and gradient reduction logic.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Broadcasting replicates elements across dimensions without memory copies by setting the stride for the expanded dimension to zero ($S_k = 0$).
@@ -756,9 +764,14 @@ In general, the autograd engine inspects the shapes of input $x$ and output $Y$:
 1. If $\text{rank}(Y) > \text{rank}(x)$, the upstream gradient is summed over the leading prepended dimensions.
 2. For any dimension $i$ where $\text{shape}(x)[i] == 1$ and $\text{shape}(Y)[i] > 1$, the upstream gradient is summed along dimension $i$ with `keepdim=True`.
 
+</details>
+
 ---
 
 ### Question 3: How does PyTorch detect in-place mutations that violate autograd safety? What is the internal data structure and version tracking mechanism?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 PyTorch prevents silent mathematical corruption via atomic version counters tracked in `c10::TensorImpl`.
@@ -781,9 +794,14 @@ PyTorch prevents silent mathematical corruption via atomic version counters trac
 
    If the user modified $x$ in-place between the forward and backward passes, $x.\_version > V_{\text{saved}}$. The engine immediately aborts and throws a `RuntimeError` stating that one of the variables needed for gradient computation was modified by an in-place operation.
 
+</details>
+
 ---
 
 ### Question 4: In distributed training, an engineer replaces `optimizer.zero_grad()` with `for p in model.parameters(): p.grad = None`. What happens at the C++ engine level regarding memory allocation and `AccumulateGrad`?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Executing `optimizer.zero_grad(set_to_none=True)` or setting `p.grad = None` directly alters how the Autograd C++ engine handles memory allocation and backward accumulation:
@@ -805,9 +823,14 @@ Executing `optimizer.zero_grad(set_to_none=True)` or setting `p.grad = None` dir
    - This replaces a read-modify-write addition kernel with a direct write, reducing memory traffic on the GPU bus.
    - Furthermore, peak memory usage during the forward pass can decrease because intermediate activations can reuse the memory pages freed by clearing `p.grad`.
 
+</details>
+
 ---
 
 ### Question 5: How does PyTorch implement zero-copy broadcasting using strides? What is a stride of 0, and how does it interact with the CUDA hardware memory coalescing engine?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 In PyTorch's strided memory model, element lookup is governed by:
@@ -826,6 +849,8 @@ On NVIDIA GPUs, memory coalescing is the consolidation of global memory accesses
 - **Broadcasted Stride of 0 ($S_{\text{broadcast}} = 0$):**
   If the broadcast occurs along the inner (contiguous) dimension, all 32 threads in the warp request the **exact same memory address** simultaneously.
   The NVIDIA SM memory controller detects this condition as a **broadcast read**: a single 32-byte request is issued, and the resulting word is broadcasted over the warp's internal interconnect to all 32 registers simultaneously. While this avoids memory divergence, having zero-stride across inner dimensions can prevent vectorization (such as `float4` SIMD load instructions), which is why compilers like Triton or PyTorch Inductor prefer broadcasting outer dimensions whenever possible.
+
+</details>
 
 ---
 

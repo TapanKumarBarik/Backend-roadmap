@@ -73,12 +73,12 @@ sequenceDiagram
     Edge->>App: Forward request with validated JWT Claims (sub=104)
     Note over App: Vulnerable Code: trusts raw path parameter invoice_id=9924
     alt Insecure Implementation (A01 IDOR)
-        App->>DB: SELECT * FROM invoices WHERE id = 9924;
+        App->>DB: SELECT * FROM invoices WHERE id = 9924 · 
         DB-->>App: Return Invoice 9924 (Owned by User 550)
         App-->>Attacker: 200 OK (Confidential financial records of User 550)
     else Hardened Implementation (Defense-in-Depth)
         App->>Auth: ValidateAccess(Caller: 104, Resource: Invoice 9924)
-        Auth->>DB: SELECT * FROM invoices WHERE id = 9924 AND owner_id = 104;
+        Auth->>DB: SELECT * FROM invoices WHERE id = 9924 AND owner_id = 104 · 
         DB-->>Auth: Zero rows returned
         Auth-->>App: AccessDenied / ResourceNotFound
         App-->>Attacker: 404 Not Found (Leak no object metadata)
@@ -128,7 +128,7 @@ sequenceDiagram
     Edge->>Attacker: Issues valid JWT (sub=104, role=user)
     loop Sequential Scraping Loop (100 req/sec)
         Attacker->>Edge: GET /api/v1/invoices/{id} (Iterating id 1 to 4,200,000)
-        Edge->>API: Valid JWT passed#59; request forwarded
+        Edge->>API: Valid JWT passed#59 · request forwarded
         API->>AuthContext: Is token valid?
         AuthContext-->>API: YES (User 104 is authenticated)
         Note over API: Handler executes: SELECT * FROM invoices WHERE id = $id

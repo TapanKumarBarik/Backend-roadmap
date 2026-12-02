@@ -668,6 +668,9 @@ K = 12  | 380,000      | 0.142           | 1.890          | 38.6%  <- PRODUCTION
 
 ### Question 1: Provide the exact mathematical derivation of the Silhouette Coefficient $s(i)$. Why is the denominator normalized by $\max(a(i), b(i))$, and what happens mathematically when a cluster consists of a single point?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Given a dataset $X$ partitioned into clusters $\{C_1, \dots, C_k\}$:
 1. For observation $i \in C_I$, intra-cluster dissimilarity is:
@@ -690,9 +693,14 @@ To ensure the score is strictly dimensionless and bounded within the closed inte
 **The Singleton Cluster Edge Case ($|C_I| = 1$):**  
 When a cluster contains only a single point, the denominator of $a(i)$ contains $|C_I| - 1 = 0$, causing division by zero. Rousseeuw (1987) defined $s(i) = 0$ for singleton clusters. This choice reflects neutrality: an isolated singleton point cannot be validated as either cohesive or misclustered.
 
+</details>
+
 ---
 
 ### Question 2: Why does the Calinski-Harabasz Index exhibit a bias toward favoring spherical, convex clusters? Under what data topologies does this metric systematically fail?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 The Calinski-Harabasz (CH) Index evaluates the ratio:
@@ -707,9 +715,14 @@ $$CH = \frac{\text{SSB} / (k - 1)}{\text{SSW} / (N - k)} = \frac{\sum_{j=1}^k n_
 - **Manifold Curves and Ribbons (Non-Convex):** Consider two interleaving half-moons. The true cluster centroid of a crescent shape lies in the empty concavity *outside* the actual data points. Consequently, $\|x - \mu_j\|^2$ is massive for points on the tips of the crescent, driving SSW up and yielding a poor CH score.
 - **Concentric Circles:** An inner dense sphere surrounded by an outer ring. Both clusters share the exact same global center of mass ($\mu_1 \approx \mu_2 \approx \mu$). As a result, the between-cluster scatter $\text{SSB} \to 0$, causing the CH score to collapse to zero despite perfect cluster separability.
 
+</details>
+
 ---
 
 ### Question 3: In an offline ETL job clustering 5,000,000 customer records, computing the full Silhouette Coefficient is computationally infeasible. Detail the mathematical principles and architecture of an approximation scheme that scales to 5M records.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Exact Silhouette calculation requires $O(N^2 \cdot D)$ compute operations and $O(N^2)$ memory:
@@ -746,9 +759,14 @@ Compute 95% Confidence Interval: s_mean ± 1.96 * (sigma / sqrt(B))
   $$20,000 \times (10 \times 500) = 10^8 \text{ operations} \approx 0.1 \text{ seconds of CPU compute!}$$
 - Statistical error bounds: Hoeffding's inequality guarantees that with $S = 20,000$, the sample mean silhouette score is within $\epsilon = 0.01$ of the true population score with probability $1 - \delta > 0.9999$.
 
+</details>
+
 ---
 
 ### Question 4: Compare Adjusted Rand Index (ARI) and Normalized Mutual Information (NMI) for external cluster evaluation. When is ARI preferred over NMI, and vice versa?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Both metrics evaluate the agreement between predicted clusters $K$ and true classes $C$, but they rely on fundamentally different mathematical frameworks:
@@ -771,9 +789,14 @@ Both metrics evaluate the agreement between predicted clusters $K$ and true clas
 **When to Prefer NMI (or Adjusted Mutual Information - AMI):**
 - When the ground truth classes exhibit **severe class imbalance** (e.g., $98\%$ majority class, $2\%$ minority class). ARI evaluates all pairs equally; the vast number of negative-negative pairs in the majority class can overwhelm the index. NMI's logarithmic information-theoretic weighting provides better sensitivity to minority cluster discovery.
 
+</details>
+
 ---
 
 ### Question 5: You are designing an automated AutoML clustering service for a multi-tenant SaaS platform. Write the architectural specification and objective decision rules for selecting the optimal $K$.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 An enterprise AutoML clustering service must avoid relying on any single internal metric. It must implement a **Multi-Criteria Decision Analysis (MCDA) Scoring Engine** with strict guardrails:
@@ -815,6 +838,8 @@ This multi-gated architecture ensures:
 1. Zero business risk from singleton or overlapping clusters.
 2. Complete reproducibility across random initialization seeds.
 3. Principled mathematical balancing of cohesion, separation, and variance criteria.
+
+</details>
 
 ---
 

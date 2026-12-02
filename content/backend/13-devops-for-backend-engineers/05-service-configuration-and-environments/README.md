@@ -120,7 +120,7 @@ sequenceDiagram
     Note over Vault: Permissive IAM role allows cross-environment secret retrieval!
     Vault-->>StagingCI: postgresql://admin:pass@prod-db.internal:5432/core
     StagingCI->>ProdDB: Connect to Database (Thinks it's Staging!)
-    StagingCI->>ProdDB: TRUNCATE TABLE users, orders CASCADE;
+    StagingCI->>ProdDB: TRUNCATE TABLE users, orders CASCADE · 
     Note over ProdDB: 850,000 Production Customer Records Deleted!
     App->>ProdDB: SELECT * FROM users WHERE id=...
     ProdDB-->>App: 0 rows (Empty Database)

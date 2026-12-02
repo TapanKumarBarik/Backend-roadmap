@@ -581,6 +581,9 @@ if __name__ == "__main__":
 ### Question 1: Ring AllReduce vs Tree AllReduce Latency Bounds
 **Scenario:** A distributed systems engineer proposes replacing NCCL's default Ring AllReduce algorithm with a Binary Tree AllReduce across a 2,048-GPU cluster. Under what exact cluster scale, latency parameters, and tensor size regimes does Tree AllReduce outperform Ring AllReduce, and when does it degrade?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 1. **Algorithmic Complexity Comparison:**
    Let $P$ be the number of ranks, $S$ the message size in bytes, $B$ the network link bandwidth, and $\alpha$ the per-message latency (handshake/hop overhead).
@@ -602,10 +605,15 @@ if __name__ == "__main__":
    - **Tree AllReduce Dominates:** When $S$ is small (e.g., small layer gradients, scalar reductions, or global norm calculations in optimizer clipping) and $P$ is large (e.g., $P = 2048$). Here, $2(P-1)\alpha = 4094\alpha$ creates massive latency stalls, whereas $2\log_2(2048)\alpha = 22\alpha$ reduces latency by $186\times$.
    - **Ring AllReduce Dominates:** When $S$ is large (e.g., transformer parameter buckets of $25\text{ MB}$ to $100\text{ MB}$) and network links are bandwidth-constrained. In a ring, every link in the cluster is utilized simultaneously at $100\%$ capacity with zero root-link congestion.
 
+</details>
+
 ---
 
 ### Question 2: DDP Gradient Bucketing Tuning and Memory Overhead
 **Scenario:** While profiling a 13-billion parameter model under DDP across 64 GPUs, an engineer observes that setting `bucket_cap_mb = 1` causes extreme network latency overhead, while setting `bucket_cap_mb = 1000` eliminates computation-communication overlap. Explain the micro-architectural trade-off governing optimal bucket sizing.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Role of Gradient Buckets:**
@@ -630,10 +638,15 @@ if __name__ == "__main__":
    - For ultra-high bandwidth fabrics (e.g., 3.2 Tbps InfiniBand on H100 clusters), buckets between $25\text{ MB}$ and $50\text{ MB}$ achieve peak network link saturation within microseconds while preserving seamless overlap with backward tensor operations.
    - DDP dynamically creates an extra-small first bucket (typically $1\text{ MB}$ or $5\text{ MB}$) for the very last layer of the network to initiate network communication immediately upon the start of the backward pass.
 
+</details>
+
 ---
 
 ### Question 3: Gradient Accumulation with Batch Normalization
 **Scenario:** A computer vision architecture featuring `nn.BatchNorm2d` layers is converted from full-batch multi-GPU training to small micro-batches with gradient accumulation to fit within GPU VRAM. The model converges to significantly worse validation accuracy ($4.2\%$ drop in top-1 accuracy). Explain the mathematical failure and propose two architectural solutions.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Mathematical Invariant Violation:**
@@ -660,10 +673,15 @@ if __name__ == "__main__":
      - **Layer Normalization (`nn.LayerNorm`)**
      These normalizations are mathematically invariant to batch size, guaranteeing exact equivalence under gradient accumulation.
 
+</details>
+
 ---
 
 ### Question 4: Debugging Asymmetric Distributed Deadlocks
 **Scenario:** During a distributed training run across 256 GPUs, your cluster hangs at step 10,000. All ranks show $0\%$ GPU compute utilization, and host CPU usage is pinned at $100\%$. Inspecting stack traces reveals ranks are blocked in `torch.distributed.all_reduce`. Detail the diagnostic methodology and configuration flags used to locate the culprit rank and root cause.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Set NCCL Debug and Flight Recorder Flags:**
@@ -698,6 +716,8 @@ if __name__ == "__main__":
 
 4. **Enable the NCCL Watchdog:**
    Configure a finite NCCL timeout (e.g., `init_process_group(..., timeout=datetime.timedelta(seconds=120))`). When a rank stalls, the watchdog terminates all processes with a detailed diagnostic trace identifying the deadlocked collective, rather than freezing indefinitely.
+
+</details>
 
 ---
 

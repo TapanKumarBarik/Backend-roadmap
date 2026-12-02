@@ -577,6 +577,9 @@ WHERE status = 'ACTIVE'
 
 ### Question 1: What is the formal causal justification for using Inverse Propensity Scoring (IPS) in recommender systems, and how does it prevent the Matthew Effect?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 In recommender systems, the observational interaction log does not reflect user preference in an unbiased vacuum; it reflects user preference **convoluted with historical system exposure**.
 
@@ -600,9 +603,14 @@ $$\mathbb{E}_O\left[\mathcal{L}_{\text{IPS}}\right] = \sum_{u, i} \mathbb{E}\lef
 
 The propensities cancel out, rendering $\mathcal{L}_{\text{IPS}}$ a mathematically **unbiased estimator** of true catalog relevance. An interaction on a long-tail item ($p_i = 0.01$) carries $100\times$ the gradient weight of an interaction on a blockbuster ($p_i = 1.0$), actively counteracting popularity bias.
 
+</details>
+
 ---
 
 ### Question 2: How does DropoutNet simulate cold-start conditions during training, and why is this superior to simple late-fusion of content and collaborative embeddings?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Standard late-fusion architectures train collaborative embeddings (e.g., matrix factorization factors $\mathbf{v}_{\text{cf}}$) and content embeddings (e.g., text/image embeddings $\mathbf{v}_{\text{content}}$) separately, concatenating or summing them at inference time:
@@ -622,9 +630,14 @@ DropoutNet addresses this via **collaborative feature dropout**. During training
 
 By exposing the neural network to both regimes during training, DropoutNet learns a joint latent projection space where content features are explicitly optimized to approximate collaborative coordinates in the absence of interaction history.
 
+</details>
+
 ---
 
 ### Question 3: What is the LinUCB exploration parameter $\alpha$, and what are the trade-offs in tuning it in production systems?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 In LinUCB, the decision rule scores each arm $a$ according to:
@@ -642,9 +655,14 @@ where $(1 - \delta)$ is the confidence level that the true expected reward lies 
 * **Production Calibration**:
   In industrial environments, $\alpha$ is typically set empirically between $0.2$ and $1.0$. Furthermore, modern systems apply **Time-Decayed Exploration**, where $\alpha(t)$ starts high during the first 48 hours of an item's catalog ingestion and decays monotonically toward zero as cumulative impressions cross statistical significance thresholds.
 
+</details>
+
 ---
 
 ### Question 4: How can session-based Graph Neural Networks (GNNs) or Transformers solve the cold-user problem without needing explicit user profiles?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Cold users possess an empty long-term historical profile ($\mathcal{H}_u = \emptyset$). However, within 30 to 60 seconds of arriving on a platform, they generate short-term **in-session action sequences** (e.g., Click Item A $\to$ Hover Item B $\to$ Click Item C).
@@ -659,3 +677,6 @@ Session-based models (such as SR-GNN or SASRec) shift the recommendation paradig
    The final attention head outputs a real-time query vector $\mathbf{q}_{\text{session}} \in \mathbb{R}^d$. This query is immediately dispatched to an Approximate Nearest Neighbor (ANN) index containing all pre-computed item embeddings.
 
 This eliminates reliance on user ID tables entirely. The system achieves high personalization accuracy on anonymous guests by modeling real-time behavioral trajectory rather than static historical identity.
+
+</details>
+

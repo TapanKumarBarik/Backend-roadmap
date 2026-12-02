@@ -486,6 +486,9 @@ if __name__ == "__main__":
 ### Question 1: Mathematical Proof of L1 vs L2 Regularization Sparsity
 **Scenario:** "Prove mathematically why the $L_1$ penalty in Lasso produces exact parameter sparsity ($w_j = 0$), whereas the $L_2$ penalty in Ridge only shrinks weights asymptotically. Derive the soft-thresholding closed-form operator."
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Consider a linear regression problem with an orthonormal design matrix $X^T X = I_D$.
 The unregularized OLS estimator is:
@@ -523,10 +526,15 @@ $$L(w) = \frac{1}{2} \sum_{j=1}^D (w_j - w_j^{\text{OLS}})^2 + C$$
    $$w_j^* = \mathcal{S}_\lambda(w_j^{\text{OLS}}) = \operatorname{sign}(w_j^{\text{OLS}}) \max(|w_j^{\text{OLS}}| - \lambda, 0)$$
    When $|w_j^{\text{OLS}}| \le \lambda$, the parameter is **identically zero**. This mathematically proves why the $L_1$ norm forces exact sparsity.
 
+</details>
+
 ---
 
 ### Question 2: Rigorous Analysis of Freedman's Paradox
 **Scenario:** "Explain Freedman's Paradox in detail. If you select the top 20 features from 5,000 pure noise variables using correlation with y, what will the apparent $R^2$ and p-values be? How do you architect an enterprise ML pipeline to guarantee immunity?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Mathematical Mechanics of Freedman's Paradox:**
@@ -558,10 +566,15 @@ $$L(w) = \frac{1}{2} \sum_{j=1}^D (w_j - w_j^{\text{OLS}})^2 + C$$
      ```
    - **Automated CI/CD Null Target Verification:** Implement a test suite that trains the candidate pipeline on a shuffled target permutation ($y_{\text{perm}} = \operatorname{shuffle}(y)$). The pipeline must assert that holdout $R^2 \le 0.05$ (or AUC $\approx 0.50$). If holdout performance exceeds random chance on shuffled targets, the build fails automatically.
 
+</details>
+
 ---
 
 ### Question 3: MDI Cardinality Bias vs Permutation Feature Importance
 **Scenario:** "Why is Random Forest Mean Decrease in Impurity (MDI) mathematically biased toward continuous and high-cardinality features? How does Permutation Feature Importance (PFI) resolve this, and under what conditions does PFI also fail?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Mathematical Defect of MDI:**
@@ -599,10 +612,15 @@ flowchart TD
    - **Conclusion:** Both critically predictive features are reported as having zero importance!
    - **Remedy:** Cluster collinear features into groups and permute the entire feature group simultaneously (**Grouped Permutation Feature Importance**).
 
+</details>
+
 ---
 
 ### Question 4: Designing a Multi-Stage Feature Selection Architecture for 2,000 Features
 **Scenario:** "You have a tabular dataset with 2,000 candidate features and 10,000 rows. Training your deep learning ranking model takes 4 hours. You need to prune the feature set down to 150 features. Design an end-to-end multi-stage selection architecture that balances computational budget, non-linear interaction discovery, and multi-collinearity."
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 
@@ -635,3 +653,6 @@ flowchart TD
 
 4. **Production Hand-Off:**
    Feed the curated 150 features into the deep learning ranking model. Training time collapses from 4 hours to 45 minutes, gradient descent conditioning is optimized, and real-time inference latency improves by $13\times$.
+
+</details>
+

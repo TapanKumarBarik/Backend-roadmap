@@ -55,7 +55,7 @@ sequenceDiagram
     DB-->>FSM: 1 row updated (Success!)
     FSM->>DB: UPDATE ... SET state=REFUNDED, version=3 WHERE version=2
     DB-->>FSM: 0 rows updated -> OptimisticLockError (409 Conflict)!
-    Note over Cust,DB: Double-action prevented! Warehouse shipped; Refund rejected.
+    Note over Cust,DB: Double-action prevented! Warehouse shipped · Refund rejected.
 ```
 
 ### The Verified Fix

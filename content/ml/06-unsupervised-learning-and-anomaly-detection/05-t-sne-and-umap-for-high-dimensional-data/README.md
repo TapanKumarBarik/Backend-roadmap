@@ -765,6 +765,9 @@ By decoupling manifold estimation into an offline deep parametric encoder, onlin
 
 ### Question 1: Why does t-SNE use a Gaussian distribution in high-dimensional space but a Student-t distribution in low-dimensional space? What would happen if we used a Gaussian distribution in both?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 This architectural design is specifically engineered to resolve the **crowding problem** arising from the discrepancy in volume scaling between high-dimensional and low-dimensional spaces.
 
@@ -778,9 +781,14 @@ $$q_{ij} \propto \frac{1}{1 + \|y_i - y_j\|^2}$$
 
 The low-dimensional kernel possesses **heavy, power-law tails** decaying as $r^{-2}$ rather than $e^{-r^2}$. For a given small probability $p_{ij}$, the low-dimensional points must be placed much further apart to match the affinity. This enables the map to push distinct clusters far apart, opening wide interstitial gaps while allowing local neighborhoods to preserve their fine-grained structure.
 
+</details>
+
 ---
 
 ### Question 2: A Junior MLE proposes replacing PCA with t-SNE for feature extraction upstream of a real-time fraud classification model. Explain why this proposal will fail in production.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 The proposal will fail due to four fundamental mathematical and systems-engineering barriers:
@@ -796,9 +804,14 @@ The proposal will fail due to four fundamental mathematical and systems-engineer
 
 *Remedy:* Use PCA, an Autoencoder, or Parametric UMAP for feature extraction.
 
+</details>
+
 ---
 
 ### Question 3: Mathematically derive why UMAP preserves global topological structure significantly better than t-SNE.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 The primary mathematical driver lies in the fundamental difference between their respective objective loss functions: **Kullback-Leibler divergence** (t-SNE) versus **Fuzzy Set Cross-Entropy** (UMAP).
@@ -826,9 +839,14 @@ $$\lim_{q_{ij} \to 1} [-\log(1 - q_{ij})] = \infty$$
 
 The objective inflicts an **infinite penalty** when non-neighbors are placed together. This explicit, non-zero repulsive force acts across all non-neighboring pairs globally, maintaining macroscopic cluster arrangements. Furthermore, UMAP initializes coordinates using the **Normalized Laplacian eigenvectors** (Spectral Embedding), anchoring global manifold structure before non-linear SGD begins.
 
+</details>
+
 ---
 
 ### Question 4: How does Barnes-Hut t-SNE accelerate gradient computation from $O(N^2)$ to $O(N \log N)$? At what parameter setting does Barnes-Hut break down?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 In exact t-SNE, the gradient $\frac{\partial \mathcal{L}}{\partial y_i}$ requires computing the pairwise interaction between point $y_i$ and every other point $y_j \in \{1, \dots, N\}$, requiring $N - 1$ calculations per point, or $O(N^2)$ across the dataset.
@@ -850,9 +868,14 @@ Because tree depth is $O(\log N)$, evaluating the quadtree for each point requir
 - **High Dimensionality ($d > 3$):** A $d$-dimensional quadtree (hyper-octtree) requires $2^d$ children per internal node. For $d \ge 4$, the tree overhead and traversal complexity explode exponentially ($O(2^d \log N)$), rendering Barnes-Hut slower than exact $O(N^2)$ evaluation. Barnes-Hut is strictly restricted to $d \in \{2, 3\}$.
 - **Large $\theta$ Setting ($\theta > 0.8$):** Large clusters are excessively grouped into coarse centers of mass, distorting local cluster boundaries and introducing visual artifacts.
 
+</details>
+
 ---
 
 ### Question 5: In an enterprise setting with 10 million rows, even UMAP's $O(N \log N)$ runtime is too slow for synchronous processing. Outline the architectural design of a production-grade visualization service that scales to 10M+ rows.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 A production-grade architecture scaling to $10\text{M}+$ high-dimensional vectors must decouple **manifold learning** from **real-time rendering** using a multi-tiered pipeline:
@@ -891,6 +914,8 @@ This architecture ensures:
 1. Exact SLA guarantees (sub-15ms) regardless of total dataset size.
 2. Complete out-of-sample capability for incoming streaming data via the ONNX encoder.
 3. Stable coordinates: existing customer points never move when new records arrive.
+
+</details>
 
 ---
 

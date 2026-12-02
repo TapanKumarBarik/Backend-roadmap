@@ -91,7 +91,7 @@ sequenceDiagram
     Crawler->>Gateway: GET /admin/delete-user?id=1092 HTTP/1.1
     Gateway->>App: Forward GET /admin/delete-user?id=1092
     Note over App: Developer implemented deletion on GET for convenience!
-    App->>DB: DELETE FROM users WHERE id = 1092;
+    App->>DB: DELETE FROM users WHERE id = 1092 · 
     DB-->>App: OK (Row Deleted)
     App-->>Gateway: HTTP/1.1 200 OK (User Deleted)
     Gateway-->>Crawler: HTTP/1.1 200 OK

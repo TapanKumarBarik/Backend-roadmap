@@ -110,7 +110,7 @@ sequenceDiagram
 
     Attacker->>API: GET /api/v1/users/42
     Note over API: Developer wrote: return db.Users.Find(42) (Dumps entire ORM object!)
-    API->>ORM: SELECT * FROM users WHERE id = 42;
+    API->>ORM: SELECT * FROM users WHERE id = 42 · 
     ORM-->>API: Returns User Row
     Note over API: json.Marshal() serializes EVERY struct field to HTTP response!
     API-->>Attacker: 200 OK Body:<br/>{ "id": 42, "email": "alice@corp.com",<br/>  "password_hash": "$2b$12$e8f...",<br/>  "stripe_customer_id": "cus_98214",<br/>  "mfa_secret": "JBSWY3DPEHPK3PXP" }

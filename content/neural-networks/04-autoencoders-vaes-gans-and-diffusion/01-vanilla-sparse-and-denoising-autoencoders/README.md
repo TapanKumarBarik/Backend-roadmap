@@ -646,6 +646,9 @@ def corrupt_good(x: torch.Tensor, max_manifold_scale: float = 1.0) -> torch.Tens
 ### Question 1: Score Matching & Vector Fields
 **Interviewer:** *"Prove how a Denoising Autoencoder trained with squared error loss on $x \in \mathbb{R}^D$ perturbed by Gaussian noise $\mathcal{N}(0, \sigma^2 I)$ relates to the score function $\nabla_x \log p(x)$, and explain why this equivalence breaks down when using L1 reconstruction loss."*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Under squared error loss $\mathcal{L} = \|x - r(\tilde{x})\|_2^2$, the Bayes-optimal estimator for $r(\tilde{x})$ is the conditional mean $r^*(\tilde{x}) = \mathbb{E}[x \mid \tilde{x}] = \int x \, p(x \mid \tilde{x}) \, dx$.
 
@@ -660,10 +663,15 @@ $$\nabla_{\tilde{x}} \log p(\tilde{x}) = \frac{r^*(\tilde{x}) - \tilde{x}}{\sigm
 **Why this breaks under L1 loss:**
 If the loss is changed to $L_1$ norm $\|x - r(\tilde{x})\|_1$, the optimal predictor is no longer the conditional mean $\mathbb{E}[x \mid \tilde{x}]$, but the **conditional median** $\text{Median}[x \mid \tilde{x}]$. The derivative of the Gaussian integral $\nabla_{\tilde{x}} p(\tilde{x} \mid x)$ directly produces the term $(x - \tilde{x})$, which integrates linearly to the mean, not the median. Thus, the direct algebraic link to the score function $\nabla_{\tilde{x}} \log p(\tilde{x})$ holds strictly under $L_2$ (squared error) loss.
 
+</details>
+
 ---
 
 ### Question 2: Sparsity Penalty Mechanics (KL vs. L1)
 **Interviewer:** *"Compare the mathematical and practical behavior of enforcing latent sparsity via an activation L1 norm $\|a\|_1$ versus a Bernoulli KL divergence penalty $\sum \text{KL}(\rho \,\|\, \hat{\rho}_j)$. When would an architect choose one over the other?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Mathematical Mechanics:**
@@ -673,10 +681,15 @@ If the loss is changed to $L_1$ norm $\|x - r(\tilde{x})\|_1$, the optimal predi
    - Choose **L1 Norm** when building streaming architectures or when inference requires strict sample-level sparsity (e.g., zero-activation pruning for hardware inference acceleration) without tracking inter-batch state.
    - Choose **Bernoulli KL Divergence** when learning an interpretable, overcomplete dictionary of features (such as in biological neural modeling or dictionary learning) to strictly prevent feature dominance and avoid dead neurons.
 
+</details>
+
 ---
 
 ### Question 3: Contractive Autoencoders vs. Denoising Autoencoders
 **Interviewer:** *"What is a Contractive Autoencoder (CAE), how does its Frobenius norm Jacobian penalty relate to the Denoising Autoencoder, and what is its primary computational drawback in high dimensions?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 A **Contractive Autoencoder (CAE)** (Rifai et al., 2011) achieves manifold invariance without stochastic noise by adding an explicit analytic penalty on the Frobenius norm of the encoder's Jacobian matrix:
@@ -688,16 +701,23 @@ where $J_f(x) = \frac{\partial f_\theta(x)}{\partial x} \in \mathbb{R}^{d \times
 - **Relationship to DAE:** Rifai et al. proved that a DAE trained with infinitesimal noise $\sigma^2$ is asymptotically equivalent to a first-order Taylor expansion whose regularization term matches the Contractive penalty $\|J(x)\|_F^2$. The DAE stochastic corruption simulates contractive Jacobian shrinkage along all ambient directions.
 - **Computational Drawback:** Evaluating $\|J_f(x)\|_F^2$ requires computing all partial derivatives $\frac{\partial h_i}{\partial x_j}$. In high dimensions (e.g., $D = 100,000$ pixels and $d = 2048$), calculating or backpropagating through the full Jacobian matrix requires $d$ separate backward passes or expensive vector-Jacobian products (VJPs), resulting in prohibitive $\mathcal{O}(d \cdot D)$ compute and memory overhead. In contrast, DAE evaluates the stochastic approximation with a single standard forward-backward pass.
 
+</details>
+
 ---
 
 ### Question 4: Masked Autoencoders in Vision
 **Interviewer:** *"In modern foundation models like He et al.'s Masked Autoencoders (MAE), why does masking 75% to 80% of image patches succeed as a self-supervised task, whereas standard Denoising Autoencoders historically failed when applied to raw pixels with pixel-level Gaussian noise?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Standard DAEs with pixel-level Gaussian noise fail on vision for two primary reasons:
 1. **High-Frequency Shortcut:** Natural images possess massive spatial redundancy. Adding Gaussian noise to individual pixels only removes high-frequency textures. A convolutional network easily solves this by learning a local low-pass filter (blurring), satisfying the reconstruction objective without understanding high-level scene semantics or object composition.
 2. **Information Density Discrepancy:** Vision has low information density per pixel compared to language per token. Masking 75-80% of patches completely removes entire semantic components (e.g., an entire eye, wheel, or wing). The network cannot interpolate from immediately adjacent pixels; it is forced to infer latent global geometry and semantic object representations to hallucinate the missing patches.
 3. **Asymmetric Encoder-Decoder Architecture:** MAE processes *only* the surviving unmasked patches (20%) through a heavy Vision Transformer encoder, reducing compute by $4\times$, while a lightweight decoder reconstructs the full image.
+
+</details>
 
 ---
 
@@ -708,6 +728,9 @@ Given a target firing rate $\rho = 0.05$:
 1. Compute $\text{KL}(\rho \,\|\, \hat{\rho})$ when a neuron fires at $\hat{\rho} = 0.05$.
 2. Compute $\text{KL}(\rho \,\|\, \hat{\rho})$ when a neuron fires at $\hat{\rho} = 0.20$.
 3. Compute $\text{KL}(\rho \,\|\, \hat{\rho})$ when a neuron is near dead at $\hat{\rho} = 0.005$.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Solution:**
 Using $D_{\text{KL}}(\rho \,\|\, \hat{\rho}) = \rho \ln \frac{\rho}{\hat{\rho}} + (1 - \rho) \ln \frac{1 - \rho}{1 - \hat{\rho}}$:
@@ -720,6 +743,8 @@ Using $D_{\text{KL}}(\rho \,\|\, \hat{\rho}) = \rho \ln \frac{\rho}{\hat{\rho}} 
 3. For $\hat{\rho} = 0.005$:
    $$\text{KL} = 0.05 \ln\left(\frac{0.05}{0.005}\right) + 0.95 \ln\left(\frac{0.95}{0.995}\right) = 0.05 \ln(10) + 0.95 \ln(0.95477)$$
    $$\text{KL} = 0.05 (2.3026) + 0.95 (-0.0463) = 0.1151 - 0.0440 = 0.0711 \text{ nats}$$
+
+</details>
 
 ---
 

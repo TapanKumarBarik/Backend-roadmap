@@ -606,6 +606,9 @@ When single-image inference ($N=1$) ran on Triton:
 ### Question 1: Mathematical Sensitivity of BatchNorm to Small Batches
 **Interviewer:** *"Why does Batch Normalization fail when mini-batch sizes are small ($N \le 4$), and what makes GroupNorm immune to this failure? Derive the error in the variance estimator as a function of batch size $m$."*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Batch Normalization estimates the population mean $\mu$ and population variance $\sigma^2$ using the mini-batch sample mean $\hat{\mu}_{\mathcal{B}}$ and sample variance $\hat{\sigma}_{\mathcal{B}}^2$.
 
@@ -631,10 +634,15 @@ Even for batch size $N=1$, on a standard feature map with $C=256, G=32, H=28, W=
 $$M_{\text{GN}} = \left(\frac{256}{32}\right) \times 28 \times 28 = 8 \times 784 = 6,272$$
 The sample size for estimating variance is $M = 6,272$, yielding a relative error of $\sqrt{2 / 6272} \approx 1.7\%$. Because GroupNorm never pools across the batch dimension $N$, its statistics and gradient updates are 100% independent of batch size.
 
+</details>
+
 ---
 
 ### Question 2: Exact Analytical Backward Pass of BatchNorm
 **Interviewer:** *"Explain why naive automatic differentiation of BatchNorm can be slower than a custom fused backward kernel. What is the cancellation property in the analytical derivative that eliminates intermediate tensors?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 In a naive autograd graph, BatchNorm decomposes into individual elementary operations: subtraction of the mean, squaring, summation, division by $m$, square root, inversion, multiplication, and addition. 
@@ -665,10 +673,15 @@ This reveals a profound mathematical property:
    $$\frac{\partial \mathcal{L}}{\partial x_i} \propto [m c - m c - 0] = 0$$
    BatchNorm automatically projects out any constant component from the upstream gradient, ensuring that global offsets in the loss do not perturb parameter updates.
 
+</details>
+
 ---
 
 ### Question 3: Why Modern LLMs Abandoned LayerNorm for RMSNorm
 **Interviewer:** *"Why did modern Foundation Models like LLaMA and Mistral abandon standard Layer Normalization in favor of RMSNorm? Derive the forward and backward computation of RMSNorm and discuss its kernel execution advantages."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Layer Normalization performs two statistical operations across the hidden dimension $D$:
@@ -695,10 +708,15 @@ $$\frac{\partial \mathcal{L}}{\partial x_i} = \frac{1}{\operatorname{RMS}(x)} \l
 2. **Zero Bias Addition:** RMSNorm eliminates the $\beta$ learnable vector, reducing parameter memory footprint and parameter gradient updates.
 3. **Wall-Clock Latency:** Benchmarks on 70B parameter models demonstrate an end-to-end training throughput gain of 3% to 5% and an individual normalization kernel speedup of up to 15% without any degradation in perplexity.
 
+</details>
+
 ---
 
 ### Question 4: Pre-LN vs. Post-LN Mathematical Convergence Dynamics
 **Interviewer:** *"Prove why Post-LN requires a strict learning rate warmup to avoid immediate optimization divergence in deep networks, whereas Pre-LN can be trained stably without warmup."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Consider a network of $L$ layers. 
@@ -727,10 +745,15 @@ The identity term $I$ creates an unobstructed residual highway directly connecti
 $$\left\| \nabla_{W_l} \mathcal{L} \right\|_F = O(1)$$
 Gradients are well-balanced across all layers $l \in \{1, \dots, L\}$ from step 0, allowing stable convergence without warmup.
 
+</details>
+
 ---
 
 ### Question 5: Ghost Batch Normalization
 **Interviewer:** *"What is 'Ghost Batch Normalization' (Hoffman et al., 2016), why is it utilized in large-batch training and tabular models like TabNet, and how does it reconcile generalization performance with distributed batch sizes?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 **The Large-Batch Generalization Problem:**  
@@ -750,6 +773,8 @@ Ghost Batch Normalization decouples the **optimization batch size** from the **n
 **Why It Is Used:**
 - **Restores Stochastic Regularization:** GBN re-injects the exact statistical noise profile of a small-batch model ($B=32$), preserving generalization while allowing distributed hardware to train with large batches ($N=8192$).
 - **Tabular Models (TabNet):** In tabular deep learning, individual features have vastly different distributions than images. GBN prevents large batches from washing out subtle feature interactions, significantly improving test-set AUC and calibration.
+
+</details>
 
 ---
 

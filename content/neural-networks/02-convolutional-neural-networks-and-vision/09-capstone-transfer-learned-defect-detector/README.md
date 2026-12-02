@@ -432,6 +432,9 @@ sequenceDiagram
 ### Question 1: Designing an Asymmetric Loss for Zero-Escape Manufacturing Inspection
 **Scenario:** "In semiconductor wafer inspection, a false negative (shipping a defective chip) costs \$50,000, while a false positive (flagging a good chip for manual review) costs \$2. How do you formulate a loss function and decision threshold that minimizes expected financial loss rather than maximizing raw accuracy?"
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 In asymmetric cost regimes, standard accuracy or symmetric cross-entropy is unaligned with business utility. We formulate a cost-weighted Bayesian risk framework:
 
@@ -454,10 +457,15 @@ In asymmetric cost regimes, standard accuracy or symmetric cross-entropy is unal
    $$\mathcal{L}_{\text{Tversky}} = 1 - \frac{|P \cap Y| + \epsilon}{|P \cap Y| + \beta_{\text{FN}} |Y \setminus P| + \alpha_{\text{FP}} |P \setminus Y| + \epsilon}$$
    By setting $\beta_{\text{FN}} = 0.9$ and $\alpha_{\text{FP}} = 0.1$, the optimizer severely penalizes missing any defect pixels while tolerating minor over-segmentation.
 
+</details>
+
 ---
 
 ### Question 2: Balancing Shared Backbone Representation vs. Task Interference in Multi-Task Vision
 **Scenario:** "When training a dual-head network (global classification + pixel segmentation), you observe negative transfer: the multi-task model achieves worse classification accuracy than a standalone classifier. How do you diagnose and resolve gradient conflict between the two heads?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Negative transfer occurs when the gradients from Task A ($\mathbf{g}_{\text{cls}} = \nabla_{\theta_{\text{shared}}} \mathcal{L}_{\text{cls}}$) and Task B ($\mathbf{g}_{\text{seg}} = \nabla_{\theta_{\text{shared}}} \mathcal{L}_{\text{seg}}$) point in opposing directions in the shared parameter space $\mathbb{R}^D$:
@@ -473,10 +481,15 @@ When the inner product is negative, updating along the combined gradient $\mathb
 3. **Decoupled Backbone Slicing:**
    If gradient conflict persists, the two tasks require conflicting spatial feature representations (e.g., classification requires translation-invariant global abstractions, whereas segmentation requires translation-equivariant local textures). In this case, fork the network earlier: share only low-level stages (C1-C3), and instantiate separate, dedicated convolutional branches for Stage C4 and C5.
 
+</details>
+
 ---
 
 ### Question 3: Deploying Vision Models to Edge Hardware under Hard Latency SLAs
 **Scenario:** "Your edge defect inspection model must process 512x512 video frames in under 12ms on an NVIDIA Jetson Orin with a 15W power envelope. The current FP32 PyTorch model takes 38ms. Detail your step-by-step optimization roadmap."
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 To bridge the gap from $38\text{ms}$ to $< 12\text{ms}$ ($3.2\times$ speedup) within a $15\text{W}$ budget:
@@ -496,10 +509,15 @@ To bridge the gap from $38\text{ms}$ to $< 12\text{ms}$ ($3.2\times$ speedup) wi
    - Eliminate host-to-device PCIe copying: On the NVIDIA Jetson architecture, CPU and GPU share a unified physical LPDDR5 memory pool.
    - Allocate camera frame buffers in pinned unified memory (`cudaHostAllocMapped`). The GPU accesses camera frames directly via pointer sharing without CPU-to-GPU memory copies, saving $2.5\text{ms}$ of latency per frame.
 
+</details>
+
 ---
 
 ### Question 4: Preventing Catastrophic Forgetting During Edge Fine-Tuning
 **Scenario:** "A deployed inspection model must continuously learn to identify new defect categories discovered on the factory line without access to the full historical training dataset. How do you prevent catastrophic forgetting of prior defect types?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Fine-tuning exclusively on new defect samples drives parameter weights toward the new loss landscape, obliterating activations corresponding to previously learned defect classes.
@@ -515,3 +533,6 @@ Fine-tuning exclusively on new defect samples drives parameter weights toward th
    Keep the core backbone and base classification head permanently frozen. When a new defect class is introduced, freeze existing weights $W_0$ and attach low-rank trainable adapter matrices:
    $$W = W_0 + \Delta W = W_0 + B A, \quad \text{where } B \in \mathbb{R}^{d \times r}, A \in \mathbb{R}^{r \times k}, \; r \ll d$$
    Historical classification weights remain mathematically unchanged, guaranteeing $0\%$ catastrophic forgetting while learning new defect signatures.
+
+</details>
+

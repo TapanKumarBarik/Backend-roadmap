@@ -46,7 +46,7 @@ flowchart LR
         Router -->|20% Complex| LargeGPU["Large Model (H100 + Continuous Batch)"]
     end
     Origin --> API_A
-    API_A -.->|Avoid: Cross-AZ Chatty Calls ($0.02/GB)| OtherAZ["Availability Zone B"]
+    API_A -.->|"Avoid: Cross-AZ Chatty Calls ($0.02/GB)"| OtherAZ["Availability Zone B"]
 ```
 
 In cloud networks (AWS, GCP, Azure), **same-AZ private IP traffic is free**, while **cross-AZ traffic costs ~$0.01/GB outbound + $0.01/GB inbound = $0.02/GB** (and **cross-region costs $0.02–$0.09/GB**). In a chatty microservice mesh or Kafka cluster with replication factor 3 across 3 AZs, every 1 MB payload can trigger 3–6 MB of cross-AZ transfer.

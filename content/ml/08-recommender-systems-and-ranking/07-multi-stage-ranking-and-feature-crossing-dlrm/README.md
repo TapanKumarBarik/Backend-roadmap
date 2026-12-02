@@ -511,6 +511,9 @@ eCPM = item.bid_price * dlrm_model.predict_ctr(user, item)
 
 ### Question 1: How does DLRM's feature interaction layer differ from the cross layers in Deep & Cross Network (DCN-v2), and what are their respective computational trade-offs?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 The architectural difference centers on **interaction order, parameterization, and algebraic form**:
 
@@ -532,9 +535,14 @@ The architectural difference centers on **interaction order, parameterization, a
 * DLRM is computationally lightweight, interpretable, and heavily optimized on GPUs via custom CUDA kernel tensor contractions (`bmm` + `tril`).
 * DCN-v2 learns high-order combinatorial interactions beyond pairs ($x_1 x_2 x_3$) without manual engineering, but requires tuning low-rank projection ranks $r$ and managing extra matrix parameters.
 
+</details>
+
 ---
 
 ### Question 2: Why do production recommendation rankers use Multi-gate Mixture-of-Experts (MMoE) instead of standard hard-parameter shared multi-task networks?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 In traditional shared multi-task networks, the bottom layers are shared identically across all tasks:
@@ -553,9 +561,14 @@ $$\mathbf{h}^k(x) = \sum_{i=1}^E g_i^k(x) f_i(x)$$
 * If Task A and Task B conflict, Gate A routes input exclusively to Expert 1, while Gate B routes to Expert 3.
 * MMoE mathematically isolates conflicting gradient flows, enabling multi-task training without negative transfer while maintaining sublinear parameter scaling compared to completely separate models.
 
+</details>
+
 ---
 
 ### Question 3: Why is probability calibration essential in stage-2 ranking, and how does Platt Scaling differ from Isotonic Regression?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Stage-2 rankers output continuous scores $\hat{y} \in [0, 1]$. While sorting candidates requires only **order accuracy** (AUC / NDCG), commercial decisions require **calibration accuracy** (LogLoss / Expected Value):
@@ -576,9 +589,14 @@ If $\hat{p}$ is overconfident (e.g., model predicts $0.20$ but empirical rate is
 * **Advantages**: Extremely flexible; can fit any monotonic non-linear mapping without distributional assumptions.
 * **Limitations**: High risk of overfitting on small calibration sets; produces discrete step-values (ties) where continuous probability distinctions are lost.
 
+</details>
+
 ---
 
 ### Question 4: How does Hybrid Parallelism (Model Parallelism + Data Parallelism) solve the distributed training bottleneck of DLRM with terabyte-scale embedding tables?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Production DLRM architectures exhibit an asymmetric systems profile across layers:
@@ -599,9 +617,14 @@ Standard Data Parallelism (replicating the entire model on every GPU) fails beca
 
 This architecture decouples memory capacity constraints from compute scaling, enabling models with trillions of parameters to train across hundreds of GPUs.
 
+</details>
+
 ---
 
 ### Question 5: Why do stage-2 heavy rankers train on un-sampled or exposure-stratified logs, unlike stage-1 retrieval models that rely on in-batch negative sampling?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 The divergence in negative sampling strategies stems from the **operational scope and decision boundary** of each stage:
@@ -622,4 +645,6 @@ Stage 2 models train strictly on **logged impressions**:
 * **Negatives**: Items that were retrieved, ranked, and displayed to the user, but **not clicked** (unclicked impressions, $y=0$).
 
 Training on unclicked impressions forces the heavy ranker to learn fine-grained preferences (pricing sensitivity, brand nuances, visual appeal) conditioned on the fact that the candidate was already deemed topically relevant by Stage 1.
+
+</details>
 

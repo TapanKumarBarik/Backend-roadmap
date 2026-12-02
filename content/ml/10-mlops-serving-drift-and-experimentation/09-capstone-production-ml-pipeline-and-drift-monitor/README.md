@@ -717,6 +717,9 @@ $$\text{Completeness Ratio} = \frac{N_{\text{observed}}}{\lambda_{\text{expected
 ## Senior Technical Interview Questions & Model Answers
 
 ### Question 1: How do you architect an end-to-end MLOps serving and monitoring platform that achieves sub-10ms P99 inference while logging 100% of rich feature telemetry to a data lakehouse?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Achieving sub-10ms P99 inference while capturing full telemetry requires **complete asynchronous decoupling** of the serving critical path from the observability pipeline:
 
@@ -735,9 +738,14 @@ Achieving sub-10ms P99 inference while capturing full telemetry requires **compl
 4. **Decoupled Analytical Drift Sentinel**:
    - A completely independent Kubernetes worker pod queries the lakehouse partitions via distributed SQL (Trino / DuckDB / Spark) on a 15-minute sliding schedule, computing vectorized PSI and KS metrics without consuming a single CPU cycle on the inference cluster.
 
+</details>
+
 ---
 
 ### Question 2: In an automated continuous retraining architecture, how do you prevent the "Retraining Feedback Cascade" where a retrained model destabilizes downstream systems?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 A Retraining Feedback Cascade occurs when an automated retraining pipeline promotes a model that alters downstream user actions, which then flow back into the next training partition as biased inputs, causing progressive parameter collapse across subsequent retraining iterations.
 
@@ -755,9 +763,14 @@ $$\mathcal{L}_{\text{prox}}(\theta) = \mathcal{L}(D; \theta) + \frac{\lambda_{\t
 
    - Enforce cooldown limits: regardless of drift alerts, prohibit automated model promotions from occurring more frequently than once every 48 hours.
 
+</details>
+
 ---
 
 ### Question 3: How do you design a graceful degradation strategy when the primary real-time ML feature store (e.g., Feast / Redis) suffers a complete network outage?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 A resilient MLOps serving engine must never allow an external database dependency to cause a hard service outage. We implement a **Three-Tier Graceful Degradation Hierarchy**:
 
@@ -773,9 +786,14 @@ A resilient MLOps serving engine must never allow an external database dependenc
    - Live traffic is routed around the complex machine learning model to a deterministic, zero-dependency heuristic rule engine (e.g., static credit policy rules or popularity-based recommendations).
    - Telemetry emits a critical PagerDuty incident alert while client requests continue receiving valid HTTP 200 responses with zero downtime.
 
+</details>
+
 ---
 
 ### Question 4: How do you mathematically and architecturally determine whether an observed statistical drift requires immediate automated retraining versus manual data engineering investigation?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Not all statistical drift is benign data drift that can be resolved by automated retraining. Retraining a model on corrupted upstream features merely encodes the corruption into the model weights.
 
@@ -810,9 +828,14 @@ $$\text{PSI}(X_j) > 0.20 \quad \text{and} \quad p_{\text{KS}} < \frac{\alpha}{D}
 
    The anomaly is classified as an **Organic Covariate Shift**. The sentinel approves the retraining webhook, triggering the continuous retraining pipeline with automated tournament evaluation gates.
 
+</details>
+
 ---
 
 ### Question 5: What are the trade-offs of deploying Triton Inference Server with dynamic batching versus deploying specialized LLM serving engines like vLLM / TensorRT-LLM?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 While both systems execute high-performance inference, they are optimized for fundamentally different computational workloads:
 
@@ -828,3 +851,6 @@ While both systems execute high-performance inference, they are optimized for fu
 - Use **Triton Inference Server** for core enterprise ML pipelines: fraud classification, CTR ranking, feature embeddings, object detection, and multi-model ensemble pipelines.
 - Use **vLLM / TensorRT-LLM** for generative AI pipelines: conversational chat, code generation, and long-context document synthesis.
 - *Enterprise Pattern*: Deploy vLLM as an internal backend engine routed through Triton via the Triton-vLLM backend, unifying governance, metrics exposition, and ingress security across the enterprise fleet.
+
+</details>
+

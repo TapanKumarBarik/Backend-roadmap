@@ -117,7 +117,7 @@ sequenceDiagram
     participant NewPod as 1 New Pod (v2.0 - Renames to iban)
     participant OnCall as Panicked On-Call Engineer
 
-    NewPod->>DB: ALTER TABLE accounts RENAME COLUMN account_number TO iban;
+    NewPod->>DB: ALTER TABLE accounts RENAME COLUMN account_number TO iban · 
     Note over DB: Column renamed in-place!
     Customer->>OldPod: POST /transfer (Process Payment)
     OldPod->>DB: SELECT account_number FROM accounts WHERE id=...

@@ -740,6 +740,9 @@ where $D_t(\lambda) = 1$ if $t > T\lambda$ and 0 otherwise.
 ### Question 1: ADF vs. KPSS Discrepancy
 **Prompt:** "In our automated ETL pipeline, an ADF test on a server memory consumption metric yields $p = 0.01$ (rejecting the unit root null), while a KPSS test on the exact same metric yields $p = 0.01$ (rejecting the stationarity null). How do you interpret this contradictory diagnosis, and what concrete engineering actions do you take before feeding this series into a forecasting engine?"
 
+<details>
+<summary>Show Model Answer</summary>
+
 #### Model Answer:
 "When ADF rejects its unit root null ($p < 0.05$) and KPSS simultaneously rejects its stationarity null ($p < 0.05$), the process is neither a simple $I(0)$ stationary series nor a standard $I(1)$ difference-stationary random walk. This empirical contradiction typically indicates one of two structural phenomena:
 
@@ -752,10 +755,15 @@ where $D_t(\lambda) = 1$ if $t > T\lambda$ and 0 otherwise.
    $$(1 - B)^d = \sum_{k=0}^\infty \frac{\Gamma(k - d)}{\Gamma(-d)\Gamma(k + 1)} B^k$$
    preserving maximal predictive memory while achieving strict covariance stationarity."
 
+</details>
+
 ---
 
 ### Question 2: Mathematical Dangers of Detrending a Random Walk
 **Prompt:** "A junior engineer suggests fitting a linear regression $Y_t = \alpha + \beta t + \epsilon_t$ on a stock's raw cumulative volume, subtracting the trend line, and training an ARMA model on the residuals. Why is this mathematically flawed, and what happens to the residual variance?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "This approach commits the classic error of treating a **Difference-Stationary Process (DSP)** as a **Trend-Stationary Process (TSP)**.
@@ -774,10 +782,15 @@ Even if $\hat{\beta} \xrightarrow{p} \mu$, the residual retains the un-differenc
 2. **Spurious Autoregressive Roots:** Fitting an ARMA model to $\tilde{Y}_t$ will yield an estimated autoregressive root $\hat{\phi}_1 \approx 1$. Standard inference fails, prediction intervals diverge unrealistically into the horizon, and out-of-sample forecasts fail to revert to the historical mean.
 3. **Correct Treatment:** The process must be first-differenced: $\Delta Y_t = \mu + \eta_t$, which is strictly covariance stationary with constant variance $\sigma_\eta^2$."
 
+</details>
+
 ---
 
 ### Question 3: MacKinnon Critical Value Asymptotics
 **Prompt:** "Why can't we use standard Student's $t$-critical values (e.g., $-1.96$ for $\alpha = 0.05$) to evaluate the significance of $\hat{\gamma}$ in the Dickey-Fuller regression $\Delta Y_t = \gamma Y_{t-1} + \epsilon_t$?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "Under the null hypothesis of a unit root ($H_0: \gamma = 0$, implying $\rho = 1$), the regressor $Y_{t-1}$ is non-stationary ($I(1)$). Standard asymptotic distribution theory—such as the Central Limit Theorem and the Law of Large Numbers—relies on stationary regressors where sample moments converge to deterministic population constants:
@@ -794,10 +807,15 @@ For a unit root process where $Y_t = \sum_{i=1}^t \epsilon_i$:
 3. **Asymmetric Distribution:** The resulting ratio defining the $t$-statistic does not follow a symmetric Student's $t$-distribution centered at 0. It is heavily skewed to the left with a negative median. 
    At a 5% significance level with a constant in the regression, the true critical value is approximately **$-2.86$**, not **$-1.96$**. Evaluating an empirical $t$-statistic of $-2.10$ against the Gaussian critical value of $-1.96$ would cause an engineer to incorrectly reject the null hypothesis, claiming stationarity when the series still has a unit root."
 
+</details>
+
 ---
 
 ### Question 4: Additive vs. Multiplicative Decomposition in Production
 **Prompt:** "Suppose you are designing an automated forecasting microservice ingesting 100,000 heterogeneous metrics from different microservices. How do you programmatically select between Additive and Multiplicative decomposition without human visual inspection?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "Programmatic selection requires an automated statistical test evaluating whether the amplitude of seasonal variations scales as a function of the local trend level.
@@ -817,10 +835,15 @@ For a unit root process where $Y_t = \sum_{i=1}^t \epsilon_i$:
 4. **Log-Likelihood Comparison under ETS:**
    Alternatively, fit both an $\text{ETS}(A, A, A)$ and an $\text{ETS}(M, A, M)$ state-space model via maximum likelihood estimation and select the model minimizing the Bayesian Information Criterion ($\text{BIC}$)."
 
+</details>
+
 ---
 
 ### Question 5: Invertibility and Over-Differencing Dynamics
 **Prompt:** "Why does over-differencing a series make it difficult to estimate an ARMA model, and how does the invertibility condition manifest in the presence of an artificial unit root?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "An ARMA process $\Phi(B)Y_t = \Theta(B)\epsilon_t$ is **invertible** if and only if all roots of the Moving Average characteristic polynomial:
@@ -842,3 +865,6 @@ The MA polynomial is $\Theta(z) = 1 - z$. Setting $\Theta(z) = 0$ yields root $z
    $$\epsilon_t = \sum_{j=0}^\infty \Delta Y_{t-j}$$
 2. **Numerical Instability in MLE:** Standard maximum likelihood estimation engines (such as the Gardner, Harvey, and Phillips Kalman filter) compute likelihood by inverting the covariance matrix. When roots approach $|z| = 1$, the Hessian becomes singular, optimization gradients oscillate wildly, and algorithms fail to converge or terminate on boundary constraints.
 3. **Forecast Degradation:** Point forecasts become excessively sensitive to historical errors, creating large prediction interval explosions."
+
+</details>
+

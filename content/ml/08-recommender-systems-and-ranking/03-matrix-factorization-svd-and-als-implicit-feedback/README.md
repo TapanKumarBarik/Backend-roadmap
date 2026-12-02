@@ -511,6 +511,9 @@ Due to low user count in that 1-hour slice, $A_i$ had rank $r < k$ (deficient ra
 
 ### Question 1: How does the Hu-Koren-Volinsky iALS algorithm reduce the computational complexity of each user update from $O(N \cdot k^2)$ to $O(k^3 + k^2 |R_u|)$?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 In the implicit feedback formulation, the objective function evaluates over all $M \times N$ user-item pairs because unobserved items are treated as negative evidence ($p_{ui} = 0$) with baseline confidence $c_{ui} = 1$.
 
@@ -536,9 +539,14 @@ Total time per user update is:
 $$\mathcal{O}\left(k^2 |\mathcal{R}_u| + k^3\right)$$
 This makes the entire epoch scale linearly with observed interactions $|\Omega|$ rather than catalog size $N$.
 
+</details>
+
 ---
 
 ### Question 2: Why is Stochastic Gradient Descent (SGD) rarely used over Alternating Least Squares (ALS) for implicit feedback matrix factorization?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 While SGD is widely used for explicit ratings (e.g., FunkSVD), it encounters severe algorithmic and operational bottlenecks on implicit feedback:
@@ -547,9 +555,14 @@ While SGD is widely used for explicit ratings (e.g., FunkSVD), it encounters sev
 2. **Sample Variance of Negative Sampling**: To run SGD on implicit data, one must sample unobserved items as negatives (e.g., via BPR or uniform sampling). Uniform sampling over-penalizes popular items that users simply haven't seen yet, introducing high gradient variance and requiring careful learning rate schedules, warm-up, and decay. ALS requires zero negative sampling.
 3. **Embarrassing Parallelism**: In ALS, once the item matrix $V$ and Gramian $\Gamma_V$ are broadcast to worker nodes, every user factor update $\mathbf{u}_u$ is completely independent and embarrassingly parallel. It can be distributed across thousands of CPU cores (e.g., Spark, Ray) with zero lock contention or synchronization barriers. In distributed SGD (e.g., Hogwild!), asynchronous updates to shared factor tables cause cache thrashing and stale gradient issues.
 
+</details>
+
 ---
 
 ### Question 3: How do you select the hyperparameter $\alpha$ in $c_{ui} = 1 + \alpha r_{ui}$, and what are the empirical consequences of setting it too high or too low?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 The hyperparameter $\alpha$ governs the signal-to-noise ratio between observed behaviors and unobserved negative assumptions.
@@ -562,9 +575,14 @@ The hyperparameter $\alpha$ governs the signal-to-noise ratio between observed b
 **Empirical Tuning Methodology**:
 In production, $\alpha$ is tuned via Bayesian Optimization or Grid Search over a log-scale $\alpha \in \{5, 10, 20, 40, 100\}$ using ranking evaluation metrics (NDCG@K or Recall@K) on a temporal holdout validation set. For noisy interaction streams (e.g., page views or banner impressions), lower values ($\alpha \approx 10 - 20$) are used. For high-intent actions (e.g., video completion, full track listens, e-commerce purchases), higher values ($\alpha \approx 40 - 100$) yield superior precision.
 
+</details>
+
 ---
 
 ### Question 4: How can an ALS model handle real-time candidate retrieval for a user who registers new interactions between scheduled batch training runs?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Because batch ALS retraining is expensive (running hourly or nightly), production architectures utilize **Online Factor Folding-In** (Partial ALS Projection) to update user embeddings in sub-milliseconds without modifying item factors $V$.
@@ -579,3 +597,6 @@ When user $u$ generates new interactions $\mathcal{R}_u^{\text{new}} = \{(i_1, w
 4. The updated vector $\mathbf{u}_u^{\text{realtime}}$ is immediately queried against the ANN vector index (HNSW / ScaNN) to retrieve updated candidates.
 
 This hybrid architecture gives the system the global semantic structure of matrix factorization combined with the instant real-time reactivity of memory-based collaborative filtering.
+
+</details>
+

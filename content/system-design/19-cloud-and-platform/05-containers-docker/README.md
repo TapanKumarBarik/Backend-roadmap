@@ -139,7 +139,7 @@ sequenceDiagram
     Dev->>B: COPY . -> CGO_ENABLED=0 go build -o /app
     B->>F: COPY --from=builder /app /app (Drops compiler & source!)
     F->>Reg: Push 18 MB image (sha256 digest)
-    Reg->>Node: Pull layers once; mount read-only lowerdir + writable upperdir
+    Reg->>Node: Pull layers once · mount read-only lowerdir + writable upperdir
     Node->>Node: Start PID 1 in isolated namespaces + cgroups
 ```
 

@@ -593,6 +593,9 @@ The incident resulted from three compounding algorithmic flaws:
 
 ### Question 1: What are the mathematical trade-offs between TF-IDF and Okapi BM25, and why does BM25 consistently outperform TF-IDF in content-based retrieval?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 TF-IDF calculates term frequency linearly:
 $$\text{TF}(t, d) = \frac{f_{t, d}}{|d|}$$
@@ -606,9 +609,14 @@ $$\text{Weight}_{\text{BM25}}(t, d) = \text{IDF}(t) \cdot \frac{f_{t, d} \cdot (
 * **Term Frequency Saturation ($k_1$)**: As raw term frequency $f_{t, d} \to \infty$, the term frequency component approaches an asymptotic upper bound of $(k_1 + 1)$. The parameter $k_1$ (typically $1.2 - 2.0$) dictates the curvature of diminishing returns.
 * **Document Length Penalization ($b$)**: When $b = 1.0$, the formulation fully normalizes by document length relative to average catalog length ($\text{avgdl}$); when $b = 0$, length normalization is disabled. Setting $b = 0.75$ penalizes verbose, keyword-stuffed descriptions while preserving credit for documents genuinely rich in distinct topical terms.
 
+</details>
+
 ---
 
 ### Question 2: In a streaming service with 10 million items, how do you handle the temporal decay of popularity baselines without running daily $O(N)$ re-indexing jobs across your entire catalog?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Running periodic batch re-indexing jobs across $10^7$ items creates unacceptable batch processing latency and high compute overhead. Instead, we decouple the continuous decay calculation into an $\mathcal{O}(1)$ stream processing update using **epoch-referenced exponential decay**.
@@ -625,9 +633,14 @@ When querying the score at time $t_{\text{query}}$, the real-time decayed popula
 $$S(i, t_{\text{query}}) = A_i \cdot e^{-\lambda (t_{\text{query}} - t_{\text{epoch}})}$$
 Because relative rankings among items that experienced zero interactions remain invariant under monotonic scalar multiplication ($e^{-\lambda t}$), pre-sorted top-K leaderboards in Redis sorted sets (`ZSET`) can simply store $A_i$, completely eliminating batch decay recomputation jobs.
 
+</details>
+
 ---
 
 ### Question 3: How do you mathematically prevent the Filter Bubble / Over-Specialization problem in pure content-based filtering while preserving personalization accuracy?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Preventing the filter bubble requires moving from unconstrained greedy relevance maximization to multi-objective optimization balancing relevance and diversity. Three established mathematical approaches achieve this:
@@ -644,9 +657,14 @@ Instead, cluster the user's historical interaction vectors using online K-Means 
 #### 3. Determinantal Point Processes (DPP)
 Construct an item kernel matrix $L \in \mathbb{R}^{M \times M}$ over the candidate pool, where $L_{ij} = q_i \cos(\mathbf{x}_i, \mathbf{x}_j) q_j$, with $q_i$ being the predicted user relevance. DPP slate sampling maximizes $\det(L_{\mathcal{S}})$, which geometrically corresponds to maximizing the volume of the subspace spanned by item vectors. Highly correlated (redundant) items reduce the determinant to zero.
 
+</details>
+
 ---
 
 ### Question 4: Under what conditions does content-based filtering systematically outperform collaborative filtering in production systems?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Content-based filtering systematically outperforms collaborative filtering under four structural operational regimes:
@@ -655,3 +673,6 @@ Content-based filtering systematically outperforms collaborative filtering under
 2. **Extreme Catalog Sparsity**: When the density of the interaction matrix $\rho = \frac{|\Omega|}{M \times N} < 10^{-5}$, collaborative filtering neighborhood graphs become disconnected and latent factor matrices fail to converge. Content attributes provide a dense semantic backbone that regularizes sparse interaction spaces.
 3. **Zero Exposure Bias on Niche Items**: Collaborative filtering suffers from severe popularity bias (the Matthew Effect), reinforcing blockbuster recommendations because popular items have dense gradient signals. Content-based filtering evaluates items solely on metadata alignment, surfacing deep long-tail items that match hyper-specific user interests regardless of historical click volume.
 4. **Regulatory Transparency and Explainability**: In regulated domains (e.g., medical recommendation, financial investment products, job matching), collaborative filtering's latent factors lack human-interpretable justifications. Content-based filtering provides transparent, auditable rationales: "Recommended because this posting matches your verified skills: *Distributed Systems, Go, Kubernetes*."
+
+</details>
+

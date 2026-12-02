@@ -516,6 +516,9 @@ if __name__ == "__main__":
 ## 5. Senior Technical Interview Questions & Model Answers
 
 ### Question 1: Why does the Candidate Cell State use $\tanh(\cdot)$ while the Forget, Input, and Output gates use $\sigma(\cdot)$? What breaks mathematically if you swap them?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 The choice of non-linearities reflects the mathematical role of gates versus feature representations:
 
@@ -529,9 +532,14 @@ The choice of non-linearities reflects the mathematical role of gates versus fea
    The candidate state $\tilde{\mathbf{C}}_t$ represents new content added to the cell state: $\mathbf{C}_t = \mathbf{C}_{t-1} + \mathbf{i}_t \odot \tilde{\mathbf{C}}_t$. To allow the network to both **increment** and **decrement** accumulated evidence, the update vector must be zero-centered with both positive and negative values.  
    If $\sigma$ were used for candidate state (range $[0, 1]$), updates would be strictly non-negative ($\mathbf{i}_t \odot \tilde{\mathbf{C}}_t \ge 0$). The cell state $\mathbf{C}_t$ would increase monotonically with sequence length, causing numerical saturation and arithmetic overflow.
 
+</details>
+
 ---
 
 ### Question 2: In the output emission $\mathbf{h}_t = \mathbf{o}_t \odot \tanh(\mathbf{C}_t)$, why do we apply $\tanh$ to $\mathbf{C}_t$ before multiplying by $\mathbf{o}_t$?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 The cell state $\mathbf{C}_t$ is an unrestricted linear accumulator:
 $$\mathbf{C}_t = \mathbf{f}_t \odot \mathbf{C}_{t-1} + \mathbf{i}_t \odot \tilde{\mathbf{C}}_t$$
@@ -542,9 +550,14 @@ If we omitted the activation and set $\mathbf{h}_t = \mathbf{o}_t \odot \mathbf{
 2. At the next time step, $\mathbf{h}_t$ is fed back into gate affine projections: $\mathbf{W}_{gate} \mathbf{h}_t$. An unconstrained $\mathbf{h}_t$ would saturate all downstream sigmoids ($\mathbf{f}_{t+1}, \mathbf{i}_{t+1}, \mathbf{o}_{t+1} \to 0$ or $1$) immediately, locking the gates and killing gradient flow through the gating parameters.
 3. Applying $\tanh(\mathbf{C}_t)$ squashes the internal memory strictly into $[-1, 1]$, decoupling the long-term scale of the internal accumulator from the bounded numerical range required by downstream linear layers and recurrent projections.
 
+</details>
+
 ---
 
 ### Question 3: How does the memory footprint of an LSTM compare to a Vanilla RNN during backpropagation through time? What is the exact activation storage requirement per token?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 During BPTT, an autograd engine must store all intermediate forward tensors required to evaluate parameter gradients during the backward pass.
 
@@ -567,9 +580,14 @@ For $H = 1024, B = 64, T = 512$ in FP32 ($4$ bytes):
 - LSTM: $\approx 512 \times 64 \times 8192 \times 4 \approx 1.07 \text{ GB}$ per layer!  
 An LSTM consumes approximately **$8\times$ more VRAM** for intermediate activation caching than a Vanilla RNN, which is why flash attention and kernel fusion techniques are so vital.
 
+</details>
+
 ---
 
 ### Question 4: Under what conditions does an LSTM still suffer from vanishing gradients despite the cell state highway?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 While the cell state provides an additive gradient highway, the gradient is scaled at each step by the forget gate:
 $$\frac{\partial \mathbf{C}_t}{\partial \mathbf{C}_k} \approx \prod_{j=k+1}^t \text{diag}(\mathbf{f}_j)$$
@@ -580,9 +598,14 @@ Vanishing gradients still occur under three specific operational scenarios:
    $$\frac{\partial \mathcal{L}_t}{\partial \mathbf{C}_t} = \frac{\partial \mathcal{L}_t}{\partial \mathbf{h}_t} \odot \mathbf{o}_t \odot (1 - \tanh^2(\mathbf{C}_t))$$
    vanishes, preventing any error signal from entering the carousel in the first place.
 
+</details>
+
 ---
 
 ### Question 5: What is the exact mathematical relationship between the LSTM and the ResNet skip connection?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 The LSTM cell state update and the ResNet residual block are mathematically isomorphic variants of the same fundamental discovery: **converting multiplicative operator compositions into additive perturbations**.
 
@@ -597,6 +620,8 @@ The LSTM cell state update and the ResNet residual block are mathematically isom
   $$\frac{\partial \mathbf{C}_t}{\partial \mathbf{C}_{t-1}} = \mathbf{I} + \frac{\partial \mathcal{G}}{\partial \mathbf{C}_{t-1}}$$
 
 ResNet is essentially a spatial, feedforward adaptation of the LSTM Constant Error Carousel where the forget gate is hardcoded to $\mathbf{I}$ and the input gate is folded directly into the residual transform $\mathcal{F}(\mathbf{x})$.
+
+</details>
 
 ---
 

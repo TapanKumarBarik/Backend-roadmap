@@ -559,6 +559,9 @@ Using `iterations = 1` or a single random permutation during offline exploratory
 ### Question 1: The LightGBM Histogram Subtraction Trick
 *Explain the mathematical and systems architecture reasons why the Histogram Subtraction Trick ($H_{\text{Right}} = H_{\text{Parent}} - H_{\text{Left}}$) provides an order-of-magnitude training speedup compared to standard split search.*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 In decision tree induction, split finding requires computing the sum of gradients and hessians for every candidate threshold across all features. 
 - In traditional pre-sorted algorithms (e.g., standard XGBoost exact greedy), evaluating splits requires reading contiguous 32-bit floats from RAM and sorting them: $O(N \log N \times D)$ operations.
@@ -574,10 +577,15 @@ $$H_{P, k} = H_{L, k} + H_{R, k} \implies H_{R, k} = H_{P, k} - H_{L, k}$$
 3. Because $K \le 256$, the entire subtraction executes within CPU L1/L2 cache registers without a single read to main memory.
 4. Across the entire depth of a tree, this reduces total memory access and data-scanning operations by **at least 50%**, completely removing the memory bus bottleneck.
 
+</details>
+
 ---
 
 ### Question 2: Mathematical Proof of GOSS Unbiasedness
 *Prove that Gradient-based One-Side Sampling (GOSS) produces an unbiased estimate of the gradient sum, despite discarding a substantial fraction of small-gradient training samples.*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Let $I$ be the set of instances in a tree node. We wish to estimate the true gradient sum:
@@ -599,10 +607,15 @@ $$\mathbb{E}[\tilde{G}_I] = \sum_{i \in I \cap A} g_i + \frac{1 - a}{b} \sum_{i 
 
 Because $\mathbb{E}[\tilde{G}_I] = G_I$, GOSS is an **unbiased estimator** of the true gradient sum.
 
+</details>
+
 ---
 
 ### Question 3: Prediction Shift and CatBoost's Ordered Boosting
 *What is "prediction shift" in gradient boosting on high-cardinality categorical data, and how do CatBoost's Ordered Target Statistics (OTS) and Ordered Boosting solve it?*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Prediction shift is a form of distribution discrepancy between training and testing that occurs when target information leaks into feature representations or gradient calculations.
@@ -620,10 +633,15 @@ suffer from bias: $F_{m-1}(x_i)$ is already overfitted to $y_i$.
 1. **Ordered Target Statistics (OTS):** Imposes a random permutation $\sigma$. Instance $\sigma_p$ computes its categorical target statistic strictly from instances preceding it in the sequence ($j < p$). Because $y_{\sigma_p}$ and all future instances are unseen, $\hat{x}_{\sigma_p}$ is statistically independent of $y_{\sigma_p}$, eliminating feature leakage.
 2. **Ordered Boosting:** CatBoost maintains supporting models $M_1, \dots, M_n$ where model $M_i$ is trained exclusively on the first $i$ instances of the permutation. When computing the pseudo-residual for instance $i+1$, CatBoost evaluates $M_i(x_{i+1})$. Because model $M_i$ never observed instance $i+1$, the residual is completely uncorrupted by prior training.
 
+</details>
+
 ---
 
 ### Question 4: Branch-Free Inference in Oblivious Trees
 *Why do Symmetric Oblivious Decision Trees (ODTs) in CatBoost evaluate faster than asymmetric CART trees during real-time CPU scoring? Describe the underlying hardware mechanism.*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 In a standard CART tree, evaluating an instance requires traversing a pointer-linked binary graph:
@@ -644,6 +662,8 @@ An Oblivious Tree of depth $D$ uses the exact same split condition $(x_{f_d} > \
    In assembly, the comparison `x[f_d] > theta_d` evaluates using the `CMP` and `SETG` instructions or vector comparisons, avoiding conditional jump instructions (`JMP`/`JNE`) entirely. Zero branch mispredictions occur.
 2. **Direct Array Lookup:** The final prediction is a flat array lookup: `leaf_weights[index]`.
 3. **SIMD Vectorization:** Because split conditions are identical across all samples, an AVX-512 register can load 16 continuous samples simultaneously and compute 16 leaf indices in parallel. This drives single-sample inference latency below $1.0\ \mu\text{s}$.
+
+</details>
 
 ---
 

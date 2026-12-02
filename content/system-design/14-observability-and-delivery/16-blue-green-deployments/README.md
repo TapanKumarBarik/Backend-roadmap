@@ -135,7 +135,7 @@ sequenceDiagram
     CI->>G: 2. Deploy Green + warm caches/pools
     CI->>G: 3. Run smoke tests on preview URL
     CI->>LB: 4. Switch active target group Blue -> Green
-    Note over LB,G: 100% traffic on Green (< 5s); Blue stays warm
+    Note over LB,G: 100% traffic on Green (< 5s) · Blue stays warm
     G->>DB: Dual-write old & new columns
     alt Regression detected
         CI->>LB: 5a. Instant rollback Green -> Blue (< 5s)

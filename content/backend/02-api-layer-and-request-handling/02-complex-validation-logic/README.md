@@ -61,12 +61,12 @@ sequenceDiagram
 
     Note over Attacker: Attacker has list of 100,000 corporate employee emails
     Attacker->>API: POST /login {"email": "ceo@corp.com", "password": "DummyPassword1!"}
-    API->>DB: SELECT * FROM users WHERE email = 'ceo@corp.com';
+    API->>DB: SELECT * FROM users WHERE email = 'ceo@corp.com' · 
     Note over DB: Email exists! Password check fails.
     API-->>Attacker: 401 Unauthorized: {"error": "Incorrect password for this account"}
 
     Attacker->>API: POST /login {"email": "fake.user@corp.com", "password": "DummyPassword1!"}
-    API->>DB: SELECT * FROM users WHERE email = 'fake.user@corp.com';
+    API->>DB: SELECT * FROM users WHERE email = 'fake.user@corp.com' · 
     Note over DB: Email does NOT exist!
     API-->>Attacker: 404 Not Found: {"error": "No user account exists with this email"}
 
@@ -112,7 +112,7 @@ sequenceDiagram
     Note over API: Endpoint validated dates are valid ISO strings, but NO cross-field check!
     API->>Billing: Calculate duration: end_date - start_date = -5 days
     Billing-->>API: Total Bill: -5 * 200 = -$1,000.00
-    API->>DB: INSERT INTO bookings (..., total_price) VALUES (..., -1000.00);
+    API->>DB: INSERT INTO bookings (..., total_price) VALUES (..., -1000.00) · 
     Note over DB: System refunds $1,000 credit to customer wallet for a negative stay!
 ```
 

@@ -232,7 +232,7 @@ sequenceDiagram
     Note over Queue: age → 40s
     Users->>Users: timeout + refresh
     Site->>Site: process abandoned work
-    Note over Site: goodput → ~0; hard restart needed
+    Note over Site: goodput → ~0 · hard restart needed
 ```
 
 **RCA:** Unbounded queues + synchronized retries → congestion collapse.

@@ -53,7 +53,7 @@ sequenceDiagram
     C->>D: write(value)
     D-->>C: ok
     C-->>A: ok
-    Note over A,D: Confirm only when both updated; prefer DB-first order
+    Note over A,D: Confirm only when both updated · prefer DB-first order
 ```
 
 *Figure 2. Write-through: write latency ≈ cache write + DB write.*

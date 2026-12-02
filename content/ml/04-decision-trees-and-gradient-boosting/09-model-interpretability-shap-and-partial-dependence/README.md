@@ -628,6 +628,9 @@ Such houses do not exist in reality (they are **off the data manifold**). The tr
 ### Question 1: Mathematical Foundations of the Shapley Axioms
 **Interviewer Prompt**: *"State the four fundamental axioms of Shapley values. Why can Mean Decrease in Impurity (Gini importance) violate the Monotonicity/Consistency axiom while Shapley values cannot?"*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer**:
 The four Shapley axioms are:
 1. **Efficiency (Local Accuracy)**: $\sum_{i=1}^M \phi_i(x) = f(x) - \mathbb{E}[f(X)]$. The sum of attributions exactly recovers the prediction delta.
@@ -644,10 +647,15 @@ Mean Decrease in Impurity (Gini importance) measures the total impurity reductio
 
 Shapley values mathematically prevent this: by the **Consistency Theorem** (Lundberg & Lee, 2017), if a model is modified such that the marginal contribution $f_{x \setminus \{i\}}(x) - f_{x \setminus \{i\}}(x \setminus \{i\})$ increases or stays equal for all inputs, its Shapley value $\phi_i$ is **monotonically guaranteed not to decrease**.
 
+</details>
+
 ---
 
 ### Question 2: TreeSHAP Algorithmic Complexity Reduction
 **Interviewer Prompt**: *"How does the TreeSHAP algorithm reduce the computational complexity of exact Shapley values from $O(2^M)$ to $O(T L D^2)$?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer**:
 Exact Shapley value calculation requires computing the marginal contribution across all $2^M$ possible feature coalitions:
@@ -665,10 +673,15 @@ Because the recursion operates over unique paths of length at most $D$, the cost
 $$\mathcal{O}(T \cdot L \cdot D^2)$$
 For $T = 200$, $L = 64$, $D = 6$, this requires $\approx 460{,}000$ operations ($< 5\text{ ms}$), compared to $2^{40} \approx 10^{12}$ operations ($> 12\text{ days}$).
 
+</details>
+
 ---
 
 ### Question 3: The Off-Manifold Extrapolation Hazard: PDP vs. ALE
 **Interviewer Prompt**: *"Explain why Partial Dependence Plots produce invalid explanations in the presence of strong multicollinearity, and how Accumulated Local Effects (ALE) resolves this issue."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer**:
 **The Failure of PDP**:
@@ -686,10 +699,15 @@ $$\hat{f}_{\text{ALE}}(x_1) = \int_{z_0}^{x_1} \mathbb{E}_{X_2 \mid X_1 = z} \le
 3. It accumulates (integrates) these purely local differences across the domain.
 Because ALE never evaluates points outside the empirical conditional distribution $\mathbb{P}(X_2 \mid X_1)$, it is immune to off-manifold extrapolation artifacts.
 
+</details>
+
 ---
 
 ### Question 4: Architecting Low-Latency Real-Time XAI Serving
 **Interviewer Prompt**: *"You are tasked with deploying a fraud detection service with a strict 15-millisecond p99 SLA. Business stakeholders require both the fraud probability and the top 3 SHAP explanation drivers in every API response. TreeExplainer takes 65 milliseconds per inference. How do you re-architect the system to satisfy the latency budget without sacrificing explanation validity?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer**:
 A 65 ms TreeSHAP inference exceeds the 15 ms SLA by $433\%$. We resolve this through a **Decoupled Asynchronous Dual-Path Architecture**:
@@ -717,6 +735,8 @@ Client Request ---> API Gateway ---> Fast Scoring Engine (C++ / Treelite) ---> R
    - When human fraud analysts open the investigation ticket in the internal dashboard, the SHAP explanation card is already cached and rendered instantly.
 3. **Approximation Cache for Synchronous Needs**:
    - If real-time explanation is legally mandated in the synchronous response, fit a shallow linear surrogate or maintain an in-memory k-d tree of precomputed prototype SHAP vectors for typical risk centroids, interpolating the local attribution in sub-millisecond time.
+
+</details>
 
 ---
 

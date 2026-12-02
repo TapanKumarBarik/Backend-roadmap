@@ -542,6 +542,9 @@ flowchart TD
 ### Question 1: Inverted vs. Standard Dropout Mathematical Scaling
 **Interviewer:** *"Derive the exact scaling formulas for Standard Dropout versus Inverted Dropout. Why is Inverted Dropout universally favored in production serving systems?"*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Let $h \in \mathbb{R}^d$ be the activation vector of a layer, and let $p \in [0, 1)$ be the probability of dropping a neuron. Let $m_i \sim \operatorname{Bernoulli}(1 - p)$.
 
@@ -565,10 +568,15 @@ Let $h \in \mathbb{R}^d$ be the activation vector of a layer, and let $p \in [0,
 1. **Zero Test-Time Computational Overhead:** Standard dropout requires multiplying every hidden tensor by a scalar $(1 - p)$ at inference. Inverted dropout is a complete no-op during evaluation.
 2. **Simplified Inference Graphs:** In production deployment (e.g., ONNX, TensorRT, TorchScript), the dropout layer is stripped from the computational graph entirely. The input tensor connects directly to the downstream layer without any conditional branching or kernel launches.
 
+</details>
+
 ---
 
 ### Question 2: Bounding Logits via Label Smoothing
 **Interviewer:** *"Prove mathematically that training a classification network with hard one-hot targets and cross-entropy loss drives logits to infinity, and derive the exact finite logit difference under label smoothing."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Consider a $K$-class classification problem with logits $z \in \mathbb{R}^K$. Predicted probabilities are given by the softmax function:
@@ -599,10 +607,15 @@ $$z_c^* - z_k^* = \ln\left( \frac{p_c^*}{p_k^*} \right) = \ln\left( \frac{\frac{
 
 For $\alpha > 0$, the quantity $\frac{K(1 - \alpha)}{\alpha} + 1$ is finite. Thus, the optimal logit separation $z_c^* - z_k^*$ is **strictly bounded**. The weights cannot diverge to infinity, and the softmax function remains unsaturated.
 
+</details>
+
 ---
 
 ### Question 3: Epistemic vs. Aleatoric Uncertainty via MC Dropout
 **Interviewer:** *"Distinguish between epistemic uncertainty and aleatoric uncertainty. How does Monte Carlo Dropout measure epistemic uncertainty, and what are its computational bottlenecks in low-latency production systems?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 - **Aleatoric Uncertainty (Data Noise):** The inherent stochasticity or ambiguity in the data generation process (e.g., sensor noise, motion blur, overlapping class boundaries). It cannot be reduced by collecting more training data of the same type.
@@ -621,10 +634,15 @@ $$\hat{p}_t = \operatorname{softmax}(f(x, m_t)), \quad t \in \{1, \dots, T\}$$
 1. **$T\times$ Compute Latency:** Estimating uncertainty requires executing $T$ forward passes (typically $T \in [30, 100]$). This increases inference FLOPs and latency by a factor of $T$, making real-time autonomous driving or high-frequency trading applications impossible.
 2. **GPU Memory Bandwidth Saturation:** Parallelizing $T$ forward passes requires tiling the batch size by $T$ ($B_{\text{effective}} = T \cdot B$), rapidly exhausting GPU SRAM and high-bandwidth memory (HBM).
 
+</details>
+
 ---
 
 ### Question 4: Deep Double Descent Mechanics
 **Interviewer:** *"Explain the phenomenon of 'Deep Double Descent' (Belkin et al., 2019). Why does test risk spike at the interpolation threshold and then decrease as parameter count grows far beyond sample size?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Classical learning theory predicts a U-shaped test risk curve governed by the bias-variance tradeoff: as model capacity increases, test error decreases, reaches a global minimum, and then monotonically explodes due to overfitting.
@@ -654,10 +672,15 @@ Test Risk
    $$\theta^* = \arg\min_\theta \|\theta\|_2 \quad \text{subject to } \mathcal{L}_{\text{train}}(\theta) = 0$$
    Because the parameter space has millions of extra degrees of freedom, the model can fit the training points without contorting its decision surface into sharp cusps. The global function becomes smooth, reducing variance while keeping training error at zero. Consequently, test risk **decreases monotonically** as overparameterization increases.
 
+</details>
+
 ---
 
 ### Question 5: Dropout and Batch Normalization Incompatibility
 **Interviewer:** *"Why does placing Dropout before Batch Normalization cause severe performance degradation? Explain the 'variance shift' phenomenon mathematically."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 The conflict arises from a mathematical mismatch between how Dropout scales variance during training versus evaluation, and how Batch Normalization tracks running variance (Li et al., 2019).
@@ -689,6 +712,8 @@ The normalized activations are scaled by an unintended factor of $\sqrt{1 - p}$.
 - If $p = 0.5$, every feature map is scaled down by $\sqrt{0.5} \approx 0.707$ ($29.3\%$ attenuation).
 - If multiple Dropout-BatchNorm blocks are stacked in series across a 20-layer network, the signal is attenuated by $(1 - p)^{L/2}$. For 10 blocks with $p=0.5$, $(0.707)^{10} \approx 0.031$ ($97\%$ signal annihilation).
 The network's learned weights, tuned to expected unit variance activations, receive near-zero inputs, causing massive accuracy degradation on test data.
+
+</details>
 
 ---
 

@@ -149,7 +149,7 @@ sequenceDiagram
         alt Final Answer
             O-->>U: Return verified response
         else Duplicate (name, args) detected
-            O->>O: Inject error observation ("Already tried; pick another path")
+            O->>O: Inject error observation ("Already tried · pick another path")
         else Execute Tool
             O->>T: Run tool with timeout
             T-->>O: Observation (truncated to 1500 tokens)

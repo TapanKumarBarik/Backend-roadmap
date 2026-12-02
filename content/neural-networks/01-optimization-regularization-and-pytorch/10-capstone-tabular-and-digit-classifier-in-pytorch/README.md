@@ -639,6 +639,9 @@ Although the ONNX model was correctly exported with `dynamic_axes`, ONNX Runtime
 
 ### Question 1: When should you choose Entity Embeddings over One-Hot Encoding for categorical features in deep tabular architectures? Analyze compute, memory, and generalization.
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 1. **Memory Complexity:**
    - **One-Hot Encoding:** For a categorical variable with vocabulary cardinality $C$, one-hot encoding requires a vector of size $C$. If a tabular record contains 10 high-cardinality features with $C_k = 100,000$, one-hot encoding requires $1,000,000$ sparse dimensions per sample. In a minibatch of $B = 256$, this consumes $256 \times 1,000,000 \times 4\text{ bytes} \approx 1.02\text{ GB}$ of memory per batch.
@@ -654,9 +657,14 @@ Although the ONNX model was correctly exported with `dynamic_axes`, ONNX Runtime
      The model cannot capture intrinsic similarities between categories (e.g., that "San Francisco" and "Oakland" share geographical and demographic traits).
    - Entity embeddings are continuous representations learned via backpropagation. Gradient updates cluster semantically similar categories closely in latent space (measured via cosine similarity), allowing models to generalize to rare categories that share latent properties with frequent categories.
 
+</details>
+
 ---
 
 ### Question 2: Compare and contrast `torch.jit.trace` versus `torch.jit.script`. Under what specific conditions does tracing silently fail to capture runtime behavior?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Both tools serialize PyTorch models into the intermediate representation (IR) executed by the C++ LibTorch runtime without Python dependencies, but they construct the computation graph through opposite mechanisms:
@@ -691,9 +699,14 @@ Tracing fails silently whenever the model relies on **input-dependent dynamic co
   Tracing unrolls the loop for the exact sequence length of `dummy_input` (e.g., 10 iterations). If production data arrives with sequence length 20, the model only executes 10 steps.
 - **Rule:** Use `torch.jit.trace` only for static, feed-forward graphs. Use `torch.jit.script` for models containing data-dependent conditions or variable loops.
 
+</details>
+
 ---
 
 ### Question 3: How do dynamic axes in ONNX affect tensor memory allocation in ONNX Runtime and TensorRT? What causes dynamic shape performance degradation?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Dynamic Axes Specification:**
@@ -706,9 +719,14 @@ Tracing fails silently whenever the model relies on **input-dependent dynamic co
    - **Sub-optimal Kernel Selection:** TensorRT builds optimization profiles for dynamic shapes across a range $[\min, \text{opt}, \max]$. If inputs deviate from the profile's $\text{opt}$ shape, the executed CUDA kernels utilize sub-optimal thread block configurations, lowering Tensor Core saturation.
    - **Remediation:** Implement server-side batch bucketing to round dynamic shapes to fixed discrete sizes, and enable pre-allocated memory pools (such as the BFC Arena allocator).
 
+</details>
+
 ---
 
 ### Question 4: In production inference, why is cold-start latency significantly higher than steady-state latency, and what concrete steps must an ML systems engineer take during pod startup?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 In cold-start inference (the first request processed by a newly launched microservice container), latency is often $10\times$ to $50\times$ higher than steady-state SLAs.
@@ -725,9 +743,14 @@ Before attaching a newly spawned Kubernetes pod to the production load balancer:
 2. **Explicit CUDA Synchronization:** Call `torch.cuda.synchronize()` to ensure all initialization kernels, memory allocations, and cuDNN autotuners have fully stabilized.
 3. **Pass Readiness Check:** Only signal readiness (`HTTP 200` on `/healthz/ready`) to the Kubernetes ingress after latency percentiles across the warmup passes meet the target SLA ($< 15\text{ ms}$).
 
+</details>
+
 ---
 
 ### Question 5: Why are residual connections critical in deep tabular architectures, and how does LayerNorm prior to activation (pre-norm) differ from post-norm in terms of gradient propagation?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Unlike computer vision or natural language data (which possess spatial or sequential translation equivariance), tabular data consists of heterogeneous, unaligned features with varying signal-to-noise ratios. Deep feed-forward MLPs frequently suffer from representation collapse or gradient vanishing when depth exceeds 4–6 layers.
@@ -761,6 +784,8 @@ Unlike computer vision or natural language data (which possess spatial or sequen
      $$\frac{\partial h_{l+1}}{\partial h_l} = \mathbf{I} + \frac{\partial \mathcal{F}}{\partial \tilde{h}_l} \cdot \mathbf{J}_{\text{LN}}$$
 
      Because the identity connection $\mathbf{I}$ is completely unimpeded by normalization layers, gradients flow unattenuated directly from the loss head back to the input embeddings. Pre-norm architectures exhibit superior training stability, converge faster, and eliminate the need for delicate warmup tuning.
+
+</details>
 
 ---
 

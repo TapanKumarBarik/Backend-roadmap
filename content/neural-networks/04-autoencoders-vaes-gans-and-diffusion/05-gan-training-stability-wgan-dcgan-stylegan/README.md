@@ -642,6 +642,9 @@ If your monitoring system observes high Precision ($P > 0.95$) alongside collaps
 ### Question 1: Kantorovich-Rubinstein Duality
 **Interviewer:** *"State the primal formulation of the Wasserstein-1 metric and prove how the Kantorovich-Rubinstein duality transforms it into an unconstrained supremum over 1-Lipschitz functions."*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 1. **Primal Formulation:**
    The Monge-Kantorovich optimal transport problem is:
@@ -661,10 +664,15 @@ If your monitoring system observes high Precision ($P > 0.95$) alongside collaps
    $$W(P_r, P_g) = \sup_{\|\phi\|_L \le 1} \left( \mathbb{E}_{x \sim P_r}[\phi(x)] - \mathbb{E}_{y \sim P_g}[\phi(y)] \right)$$
    **Q.E.D.**
 
+</details>
+
 ---
 
 ### Question 2: Why Interpolate on Straight Lines in WGAN-GP?
 **Interviewer:** *"In WGAN-GP, why is the gradient penalty evaluated specifically on random linear interpolations $\hat{x} = \epsilon x + (1 - \epsilon) \tilde{x}$ rather than uniformly over ambient space or strictly on the data points?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Ambient Space Curse of Dimensionality:**
@@ -676,10 +684,15 @@ If your monitoring system observes high Precision ($P > 0.95$) alongside collaps
    for almost all points $\hat{x}$ lying on the straight line segment between $x$ and $\tilde{x}$.
 3. Therefore, $\|\nabla_{\hat{x}} f^*(\hat{x})\|_2 = 1$ holds specifically on the segment connecting coupled points $(x, \tilde{x})$. Penalizing deviation from 1 along these line segments enforces the 1-Lipschitz condition along the exact transport trajectories that matter most for learning.
 
+</details>
+
 ---
 
 ### Question 3: AdaIN vs. Batch Normalization
 **Interviewer:** *"Explain why StyleGAN's Adaptive Instance Normalization (AdaIN) enables style mixing across different semantic levels, whereas injecting a latent vector into standard Batch Normalization layers does not."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Batch Normalization Entanglement:**
@@ -697,10 +710,15 @@ $$\text{AdaIN}(x_i, w) = y_{s, i}(w) \cdot \hat{x}_i + y_{b, i}(w)$$
 
 Because AdaIN is applied independently at each convolutional resolution (from $4 \times 4$ up to $1024 \times 1024$), one can feed latent code $w_1$ to the early layers ($4^2 - 8^2$) and latent code $w_2$ to the late layers ($64^2 - 1024^2$). This achieves **Style Mixing**: the generated output inherits global geometry (head pose, jawline) from $w_1$ and micro-textures (hair color, lighting) from $w_2$ with zero spatial feature interference.
 
+</details>
+
 ---
 
 ### Question 4: Mode Collapse Remediation Strategies
 **Interviewer:** *"A production GAN is experiencing mode collapse: it generates realistic images, but sample diversity has collapsed to 3 distinct visual patterns. List four distinct architectural or algorithmic techniques to restore diversity."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Transition to Wasserstein Loss with Gradient Penalty (WGAN-GP):**
@@ -712,6 +730,8 @@ Because AdaIN is applied independently at each convolutional resolution (from $4
 4. **Spectral Normalization (Miyato et al., 2018):**
    Normalize the spectral norm (largest singular value) of each weight matrix $W / \sigma(W)$ in the discriminator. This strictly enforces Lipschitz continuity across all layers without the computational overhead of gradient penalties.
 
+</details>
+
 ---
 
 ## 8. Practical Exercises & Verification Drills
@@ -722,6 +742,9 @@ $$P_r = \mathcal{U}[0, 1], \quad P_g = \mathcal{U}[2, 3]$$
 1. Compute the exact Wasserstein-1 distance $W(P_r, P_g)$.
 2. Compute the exact Jensen-Shannon divergence $D_{\text{JS}}(P_r \,\|\, P_g)$.
 3. If $P_g$ shifts to $\mathcal{U}[10, 11]$, compute the new $W$ and $D_{\text{JS}}$.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Solution:**
 1. The supports $[0, 1]$ and $[2, 3]$ are separated by a gap of $1.0$.
@@ -736,6 +759,8 @@ $$P_r = \mathcal{U}[0, 1], \quad P_g = \mathcal{U}[2, 3]$$
    - The distributions remain disjoint:
      $$D_{\text{JS}}(P_r \,\|\, P_g) = \log(2) \approx 0.69315 \text{ nats}$$
    *Key Takeaway:* As the distance increases from $2$ to $10$, $W$ scales linearly ($2 \to 10$), providing a gradient of $1.0$. The JS divergence remains completely flat at $\log 2$, providing **zero gradient**.
+
+</details>
 
 ---
 

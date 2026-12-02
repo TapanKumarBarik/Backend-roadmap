@@ -440,6 +440,9 @@ sequenceDiagram
 ## Senior Technical Interview Questions & Model Answers
 
 ### Question 1: How do you design an automated Canary Release system that detects model behavioral degradation when ground-truth labels take 30 days to arrive?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 When ground-truth labels exhibit significant observation delay (e.g., credit card default or loan charge-offs), a canary release cannot be gated on traditional predictive accuracy metrics (AUC, F1 score, MSE).
 
@@ -462,9 +465,14 @@ $$\text{PSI}(Y_{\text{canary}}, Y_{\text{champ}}) < 0.10$$
      - Drop-off rate at the identity verification step.
    - If the canary cohort exhibits an immediate $5\%$ drop in conversion compared to the control group, automated rollback triggers instantly.
 
+</details>
+
 ---
 
 ### Question 2: In Shadow Deployments, what is "State Leakage" and how do you mathematically and architecturally isolate candidate models from production side-effects?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 **State Leakage** occurs when a shadowed (dark) service revision inadvertently executes side-effects that mutate external shared system state, creating duplicate real-world actions or corrupting databases.
 
@@ -484,9 +492,14 @@ $$\text{PSI}(Y_{\text{canary}}, Y_{\text{champ}}) < 0.10$$
 3. **Database Read-Only IAM Scopes & Shadow Namespaces**:
    If the model requires feature store lookups, grant the shadow pod read-only IAM credentials to an isolated read replica or feature store cache, ensuring it cannot write or overwrite production state.
 
+</details>
+
 ---
 
 ### Question 3: How does Thompson Sampling for model routing compare to standard $\epsilon$-Greedy routing and A/B testing? When is it optimal?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 These three strategies represent different trade-offs along the exploration-exploitation spectrum:
 
@@ -504,9 +517,14 @@ These three strategies represent different trade-offs along the exploration-expl
 - Short-horizon commercial campaigns (e.g., Black Friday flash promotions) where the business cannot afford a two-week static A/B test.
 - Content recommendation and ad-click prediction where feedback loops are rapid (seconds to minutes) and the hypothesis space is large ($K \ge 5$ candidate models).
 
+</details>
+
 ---
 
 ### Question 4: How do you configure Envoy proxy to execute Header-Based Routing for internal Canary and Dogfooding rollouts?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Header-based routing allows internal employees, beta testers, or integration test runners to target candidate models without exposing external production traffic.
 
@@ -545,9 +563,14 @@ spec:
 
 This guarantees that QA automation suites can execute deep end-to-end integration tests on the exact live production infrastructure without altering public canary percentages.
 
+</details>
+
 ---
 
 ### Question 5: What is the "Sticky Session Problem" in ML Canary Deployments, and how do you resolve it mathematically?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 In user-facing machine learning systems (e.g., personalized feed ranking, dynamic pricing, conversational chatbots), routing requests randomly across Champion and Canary models causes severe user experience degradation:
 - A user refreshes their mobile app and sees UI/pricing variant A; 2 seconds later, a second API call routes to variant B.
@@ -569,3 +592,6 @@ $$\text{Target} = \begin{cases} \text{Challenger} & \text{if } h < W_{canary} \\
 1. **Deterministic**: The same user always evaluates to the identical model variant.
 2. **Statistically Uniform**: The hash uniformly distributes users across the $[0, 10000]$ interval.
 3. **Monotonic Expansion**: When ramping traffic from 5% ($W=500$) to 10% ($W=1000$), all users originally assigned to the Canary remain assigned to the Canary; only previously unexposed users are added to the cohort.
+
+</details>
+

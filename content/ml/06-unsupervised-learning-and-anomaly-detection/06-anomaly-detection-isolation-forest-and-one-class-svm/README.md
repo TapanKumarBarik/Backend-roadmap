@@ -690,6 +690,9 @@ A post-incident audit analyzed why the forest failed to isolate the botnet trans
 
 ### Question 1: Provide the complete mathematical derivation for $c(n)$, the average path length of an unsuccessful search in a Binary Search Tree. Why is it used as the denominator in the Isolation Forest anomaly score?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 The structure of an Isolation Tree is isomorphic to a random Binary Search Tree (BST). An unsuccessful search in a BST terminates at an external leaf node (null pointer).
 
@@ -724,9 +727,14 @@ $$c(n) = 2 \left(\ln(n - 1) + 0.5772156649\right) - \frac{2(n - 1)}{n}$$
 **Why it is used as the denominator:**  
 The raw path length $h(x)$ depends directly on the sample size $n$. Without normalization, one cannot compare trees constructed over different sample sizes or establish a universal anomaly threshold. Dividing $\mathbb{E}(h(x))$ by $c(n)$ standardizes the depth relative to a random null baseline. If $\frac{\mathbb{E}(h(x))}{c(n)} \to 1$, the point behaves exactly like a random search in a BST, yielding an anomaly score of $2^{-1} = 0.5$.
 
+</details>
+
 ---
 
 ### Question 2: In One-Class SVM, what is the geometric and statistical meaning of the parameter $\nu \in (0, 1]$? How does changing $\nu$ affect the dual optimization problem and the number of support vectors?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 In the One-Class SVM formulation (Schölkopf et al., 2001), the hyperparameter $\nu$ simultaneously acts as:
@@ -752,9 +760,14 @@ Thus, at least a fraction $\nu$ of the training instances are selected as suppor
 **Practical Consequence:**  
 Increasing $\nu$ forces the optimizer to treat a larger fraction of training points as outliers, pulling the separating hyperplane tighter around the dense core of the data distribution. Decreasing $\nu$ loosens the boundary, treating almost all training data as inliers, which risks including anomalies inside the nominal envelope.
 
+</details>
+
 ---
 
 ### Question 3: Explain the concepts of "swamping" and "masking" in anomaly detection. How does the subsampling mechanism in Isolation Forest address both problems simultaneously?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 - **Swamping** is the phenomenon where **normal instances are incorrectly identified as anomalies** (false positives). It typically happens when normal instances are situated close to outliers or when sparse nominal clusters are mistaken for anomaly regions due to global density over-smoothing.
@@ -768,9 +781,14 @@ Isolation Forest resolves both phenomena by constructing each tree on a small ra
 2. **Resolution of Swamping:**  
    In a massive dataset, normal peripheral instances can appear isolated relative to ultra-dense cores. Subsampling scales down the cardinality of the dense clusters, evening out background density and allowing macroscopic cluster boundaries to emerge cleanly without getting distracted by local density variations.
 
+</details>
+
 ---
 
 ### Question 4: An engineer suggests replacing the axis-aligned splits in Isolation Forest with PCA projections prior to tree construction. Will this solve the "slicing artifact" problem along diagonal manifolds? Compare this to Extended Isolation Forest (EIF).
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Applying global PCA before standard Isolation Forest **fails to solve the problem** for complex non-linear or multi-modal datasets, whereas **Extended Isolation Forest (EIF)** provides a principled, localized mathematical solution.
@@ -789,9 +807,14 @@ EIF (Hariri et al., 2019) addresses the problem locally at every branch split:
 
 Because hyperplanes are oriented at arbitrary continuous angles at every internal node, EIF cuts seamlessly along any diagonal, circular, or multi-modal boundary, completely removing axis-aligned slicing artifacts without requiring global linear coordinate transformations.
 
+</details>
+
 ---
 
 ### Question 5: You are tasked with architecting a real-time anomaly detection engine for an API handling 50,000 requests per second with a P99 latency SLA of 10ms. Evaluate the architectural feasibility of Isolation Forest vs One-Class SVM for this requirement.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 For an SLA of 10ms at 50,000 RPS, **Isolation Forest is architecturally feasible**, while **One-Class SVM is architecturally infeasible**.
@@ -814,6 +837,8 @@ For an SLA of 10ms at 50,000 RPS, **Isolation Forest is architecturally feasible
 **Recommended System Architecture:**
 - **Inference Path:** Deploy an ensemble of 100 Isolation Trees compiled via `treelite` into a high-performance C++ inference sidecar (Envoy filter or Go worker) running alongside the API gateway, achieving $< 0.1$ms latency overhead.
 - **Offline Batch Path:** Re-fit trees asynchronously every 6 hours using distributed Ray / Spark workers on rolling sliding windows of transaction telemetry.
+
+</details>
 
 ---
 

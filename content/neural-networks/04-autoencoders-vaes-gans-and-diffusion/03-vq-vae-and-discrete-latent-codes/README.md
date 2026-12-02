@@ -661,6 +661,9 @@ commitment_cost = 0.25
 ### Question 1: Straight-Through Estimator Bias
 **Interviewer:** *"Mathematically analyze the gradient error introduced by the Straight-Through Estimator (STE) in VQ-VAE. Under what mathematical conditions is this surrogate gradient an exact direction of descent?"*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Let the objective be $\mathcal{L}(z_q)$, where $z_q = \arg\min_{e_j} \|z_e - e_j\|_2$. The true gradient with respect to $z_e$ is zero almost everywhere:
 
@@ -681,10 +684,15 @@ $$\langle g_{\text{STE}}, \nabla_{z_e} \mathcal{L}_{\text{continuous}} \rangle >
 
 where $\mathcal{L}_{\text{continuous}}$ is the smooth surrogate loss obtained by integrating out quantization noise. This holds when the quantization error $\|z_e - z_q\|_2$ is small relative to the curvature (Lipschitz constant) of the decoder loss surface, which is precisely why the **commitment loss** $\beta \|z_e - z_q\|_2^2$ is mathematically mandatory: by bounding $\|z_e - z_q\|$, it guarantees that the STE direction remains an effective descent direction for the continuous encoder parameters.
 
+</details>
+
 ---
 
 ### Question 2: EMA vs. Gradient Codebook Updates
 **Interviewer:** *"Why does updating VQ-VAE codebook embeddings using Exponential Moving Averages (EMA) consistently yield superior stability compared to SGD or Adam updates?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Decoupling from Optimizer Hyperparameters:** Codebook embeddings represent static coordinate cluster centers in representation space. When updated via Adam, their updates are tied to learning rate schedules, weight decay, and momentum terms tuned for convolutional or transformer layers. Stale momentum on rarely-hit codebook vectors causes them to drift into empty space.
@@ -695,10 +703,15 @@ $$e_k^{(t)} = \frac{\gamma m_k^{(t-1)} + (1 - \gamma) \sum_{i \in S_k} z_{e, i}}
 is a stochastic approximation of online $k$-means clustering. It directly moves $e_k$ to the current empirical center of mass in a single step without step-size overshoot or momentum oscillation.
 3. **Elimination of Gradient Backpropagation:** EMA codebook updates remove the codebook loss term from automatic differentiation, saving GPU memory and computational overhead during the backward pass.
 
+</details>
+
 ---
 
 ### Question 3: VQ-VAE vs. Gumbel-Softmax Relaxation
 **Interviewer:** *"Compare VQ-VAE's hard nearest-neighbor lookup with the continuous Gumbel-Softmax relaxation for categorical discrete representations. When should an engineer prefer one over the other?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Mechanisms:**
@@ -713,16 +726,23 @@ representing the code as a continuous convex combination of all embeddings $\sum
    - **Discreteness:** VQ-VAE is strictly discrete during both training and inference. Gumbel-Softmax suffers from **train-test discrepancy**: during training it uses continuous mixtures, but at inference it must snap to one-hot vectors, introducing a sharp distribution shift that degrades reconstruction fidelity.
    - **Conclusion:** Prefer **VQ-VAE** for spatial/temporal tokenization with large codebooks (vision, audio). Prefer **Gumbel-Softmax** for small discrete decision spaces (e.g., neural architecture search, discrete routing in Mixture of Experts) where gradient variance must be rigorously controlled.
 
+</details>
+
 ---
 
 ### Question 4: Two-Stage Generation vs. End-to-End VAE
 **Interviewer:** *"Why does the two-stage VQ-VAE + Transformer architecture radically outperform an end-to-end continuous VAE in generating high-resolution, photorealistic images?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Inductive Bias Separation:**
    - **Stage 1 (Perceptual Compression):** The VQ-VAE handles local high-frequency spatial dependencies (textures, edges, color continuity) using 2D convolutions, compressing a $256 \times 256 \times 3$ image into a compact $32 \times 32$ grid of discrete tokens.
    - **Stage 2 (Global Composition):** The autoregressive Transformer operates solely on the $32 \times 32 = 1024$ discrete tokens, focusing its entire attention capacity on long-range semantic composition (e.g., placing ears symmetrically on a head) without wasting capacity modeling individual pixel color values.
 2. **Bypassing the Gaussian Prior Dilemma:** Continuous VAEs assume a single unimodal Gaussian prior $p(z) = \mathcal{N}(0, I)$, forcing all latent vectors to conform to a simple geometry. The Stage 2 Transformer learns an arbitrary, highly expressive, multimodal prior $p(s_1, \dots, s_{1024}) = \prod_i p(s_i \mid s_{<i})$ over discrete tokens, completely eliminating blurriness.
+
+</details>
 
 ---
 
@@ -736,6 +756,9 @@ A codebook contains $K = 4$ embeddings. Over a batch of test tokens, the assignm
 - Token 4 selected 0 times (Dead code)
 
 Calculate the empirical probability distribution $p_k$, the entropy $H$, and the codebook perplexity $P = \exp(H)$.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Solution:**
 Total assignments $N = 50 + 30 + 20 + 0 = 100$.
@@ -751,6 +774,8 @@ Total assignments $N = 50 + 30 + 20 + 0 = 100$.
 3. Perplexity:
    $$P = \exp(H) = \exp(1.02965) \approx 2.800$$
    *Interpretation:* Although the codebook has capacity $K = 4$, it effectively functions as if it only had $2.8$ active states due to non-uniform usage and one dead vector.
+
+</details>
 
 ---
 

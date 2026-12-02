@@ -136,7 +136,7 @@ sequenceDiagram
     participant S as Hash-Chain Sealer
     participant S3 as S3 Object Lock (WORM)
 
-    API->>DB: BEGIN; UPDATE roles...; INSERT INTO audit_outbox...; COMMIT;
+    API->>DB: BEGIN · UPDATE roles... · INSERT INTO audit_outbox... · COMMIT · 
     DB->>K: CDC / Outbox Relay publishes event (key=tenant_id)
     K->>S: Consume ordered batch for tenant_id
     S->>S: Canonicalize JSON + H_i = SHA256(H_{i-1} || event_i)

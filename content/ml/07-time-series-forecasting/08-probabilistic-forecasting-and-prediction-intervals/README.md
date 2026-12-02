@@ -509,6 +509,9 @@ if __name__ == "__main__":
 ### Question 1: Mathematical Derivation of the Pinball Loss Minimizer
 **Prompt:** "Derive from first principles why minimizing the pinball check loss $\mathcal{L}_\tau(y, \hat{y}) = \max(\tau(y - \hat{y}), (1 - \tau)(\hat{y} - y))$ yields the exact conditional $\tau$-quantile $F^{-1}(\tau)$."
 
+<details>
+<summary>Show Model Answer</summary>
+
 #### Model Answer:
 "Let $Y$ be a continuous random variable with cumulative distribution function $F(y)$ and probability density function $f(y)$. We seek the point $\hat{y}$ that minimizes the expected loss:
 
@@ -547,10 +550,15 @@ $$\hat{y}^* = F^{-1}(\tau)$$
 
 **Conclusion:** The unique global minimizer of expected pinball loss is mathematically identical to the true theoretical $\tau$-quantile of the target distribution."
 
+</details>
+
 ---
 
 ### Question 2: Conformal Prediction Finite-Sample Coverage Proof
 **Prompt:** "State the exact mathematical theorem behind Split-Conformal Prediction's coverage guarantee $P(Y_{n+1} \in \hat{C}(X_{n+1})) \ge 1 - \alpha$, and explain why the threshold uses $\frac{\lceil (n+1)(1-\alpha) \rceil}{n}$ rather than $1 - \alpha$."
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "**The Conformal Coverage Theorem:**
@@ -576,10 +584,15 @@ The proof relies on the **rank distribution of exchangeable random variables**:
 6. Converting this integer rank out of $n$ available calibration points gives the empirical quantile index $\frac{\lceil (n+1)(1-\alpha) \rceil}{n}$.
 The factor $\frac{n+1}{n} > 1$ directly inflates the quantile threshold to account for the finite-sample estimation variance of holding out only $n$ calibration points."
 
+</details>
+
 ---
 
 ### Question 3: Adaptive Conformal Inference (ACI) for Non-Stationary Signals
 **Prompt:** "In a live trading system, stock return volatility doubles overnight. Standard split-conformal intervals immediately experience an 80% error rate. How does Gibbs and Candès' Adaptive Conformal Inference (ACI) automatically recover target coverage, and what governs its convergence rate?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "Standard conformal prediction breaks down under regime shifts because the assumption of exchangeability between the calibration period and the production period is violated.
@@ -612,3 +625,6 @@ $$\lim_{T \to \infty} \frac{1}{T} \sum_{t=1}^T \text{err}_t = \alpha + \mathcal{
 The learning rate $\gamma$ governs the adaptation velocity:
 - High $\gamma$ (e.g., $\gamma = 0.05$): Fast response to sudden market regime changes, but high steady-state interval width volatility.
 - Low $\gamma$ (e.g., $\gamma = 0.005$): Smooth interval widths, but slower adaptation lag following a structural volatility shock."
+
+</details>
+

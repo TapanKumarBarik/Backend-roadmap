@@ -254,7 +254,7 @@ sequenceDiagram
     GW2->>Redis: GET idem:k1 → miss
     GW1->>Card: charge $40
     GW2->>Card: charge $40
-    Note over App: $80 charged; two ch_* IDs
+    Note over App: $80 charged · two ch_* IDs
 ```
 
 **RCA:** Non-atomic claim under at-least-once retries. Secondary: keys not forwarded to the processor, so the network could not dedupe either.

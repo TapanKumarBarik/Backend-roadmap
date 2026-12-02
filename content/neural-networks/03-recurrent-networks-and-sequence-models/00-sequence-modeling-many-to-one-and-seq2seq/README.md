@@ -667,6 +667,9 @@ if __name__ == "__main__":
 ## 5. Senior Technical Interview Questions & Model Answers
 
 ### Question 1: In Distributed Data Parallel (DDP) training of sequence models, how should the cross-entropy loss reduction be normalized across workers when sequence lengths are ragged?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Standard `torch.nn.CrossEntropyLoss(reduction='mean')` reduces by dividing by the number of elements in the local batch tensor ($B_{local} \times T_{max}$). In ragged sequences, this introduces two forms of gradient distortion:
 1. Padded tokens artificially inflate the divisor if not masked, under-weighting actual tokens in heavily padded batches.
@@ -675,9 +678,14 @@ Standard `torch.nn.CrossEntropyLoss(reduction='mean')` reduces by dividing by th
 **Correct Production Remediation:**  
 Compute the total unreduced loss sum locally: $S_k = \sum \ell_{i, t} \cdot M_{i, t}$. Execute an `all_reduce` collective communication call on both the loss sum $S = \sum_{k=1}^W S_k$ and the global token count $N_{total} = \sum_{k=1}^W N_k$. Set the final scalar loss as $\mathcal{L} = S / N_{total}$. This ensures the distributed objective matches exact mathematical single-node gradient equivalence.
 
+</details>
+
 ---
 
 ### Question 2: Why can't we export PyTorch models containing `pack_padded_sequence` directly to TensorRT or ONNX for real-time inference? What is the production alternative?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 `torch.nn.utils.rnn.pack_padded_sequence` is a dynamic CPU/GPU hybrid operation that sorts indices and flattens tensors into ragged buffers based on a runtime 1D integer tensor `lengths`. 
 - ONNX export engines and TensorRT execution graphs require static or semi-static tensor shapes (dynamic axes bounded by dimension bounds like `min_shape=(1, 1, 64)`, `max_shape=(32, 128, 64)`). The internal jagged buffer representation of `PackedSequence` breaks the multidimensional tensor stride contracts required by TensorRT's memory allocator and kernel fusions.
@@ -689,9 +697,14 @@ For TensorRT/ONNX export:
 2. Use dense input representations with explicit length tracking: feed $(B, T, D)$ directly through the RNN/Transformer.
 3. Use a custom CUDA kernel or standard tensor operations (e.g., `torch.gather` or matrix masking with `torch.where`) to extract the terminal hidden states $\mathbf{h}_{L_i-1}^{(i)}$ without reshaping the contiguous tensor buffer.
 
+</details>
+
 ---
 
 ### Question 3: What is "Exposure Bias" in Seq2Seq models trained with Teacher Forcing, and how does Scheduled Sampling mathematically address it?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 During training under standard **Teacher Forcing**, the decoder predicts token $\mathbf{y}_t$ conditioned on the **ground-truth prefix**:
 $$P(\mathbf{y}_t \mid \mathbf{y}_{1:t-1}^*, \mathbf{c})$$
@@ -712,9 +725,14 @@ $$\epsilon_i = \frac{k}{k + \exp(i / k)}$$
 
 This forces the recurrent network to learn recovery dynamics from its own intermediate errors.
 
+</details>
+
 ---
 
 ### Question 4: How does naive zero-padding corrupt Batch Normalization layers in sequential models, and why is Layer Normalization immune?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Let a batch of sequences be represented as a dense tensor $\mathbf{X} \in \mathbb{R}^{B \times T \times D}$. If shorter sequences are padded with zeros, a fraction $P = 1 - \frac{\sum L_i}{B \times T}$ of the tensor elements are identically zero.
 
@@ -737,9 +755,14 @@ $$\mu_{i, t} = \frac{1}{D} \sum_{d=1}^D X_{i, t, d}, \quad \sigma_{i, t}^2 = \fr
 
 For any valid token at step $t \le L_i$, $\mu_{i, t}$ and $\sigma_{i, t}$ are computed exclusively from the active channels of that specific token. Padded slots at $t > L_i$ are completely decoupled from valid slots and can be cleanly zeroed out via binary masking without polluting active token statistics.
 
+</details>
+
 ---
 
 ### Question 5: When implementing Causal Masking in attention-based sequence models, what numerical hazard occurs if one uses `-float('inf')` versus `-1e4` or `-1e9` in mixed-precision (FP16/BF16) training?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 In PyTorch FP32, using `-float('inf')` inside attention masks is standard because $\exp(-\infty) = 0.0$ analytically. However, in **FP16 (Half Precision)** training:
 1. The dynamic range of IEEE 754 half-precision float is $[-65504, 65504]$. Any negative number smaller than $-65504$ overflows to `-inf`.
@@ -750,6 +773,8 @@ In PyTorch FP32, using `-float('inf')` inside attention masks is standard becaus
 
 **Production Solution:**  
 Use `torch.finfo(dtype).min` or a bounded large negative constant tailored to the precision format (e.g., `-1e4` for FP16, `-1e9` for FP32/BF16). Additionally, ensure that attention implementations guard against completely masked rows by injecting an $\epsilon$ or setting masked rows to a uniform distribution prior to downstream projection.
+
+</details>
 
 ---
 

@@ -566,11 +566,16 @@ decisions = (probabilities >= THRESHOLD).astype(int)
 ### Exercise 1: Computing Theoretical Bayes Optimal Threshold
 **Question:** In an identity verification backend, authenticating a fraudulent login results in an average account takeover remediation loss of $\$1{,}200$ ($C_{FN} = 1200$). Triggering an automated multi-factor authentication (MFA) push notification costs $\$0.10$ in SMS gateway fees and creates minor customer friction, valued at $\$1.90$, totaling $\$2.00$ ($C_{FP} = 2.0$). Assuming no cost for correct decisions ($C_{TP} = C_{TN} = 0$), what is the theoretically optimal probability threshold $\tau^*$ at which the backend should trigger step-up MFA?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Detailed Solution:**
 Using the Bayes-optimal decision rule:
 $$\tau^* = \frac{C_{FP} - C_{TN}}{(C_{FP} - C_{TN}) + (C_{FN} - C_{TP})} = \frac{2.0 - 0}{(2.0 - 0) + (1200 - 0)} = \frac{2.0}{1202.0} \approx \mathbf{0.00166}$$
 
 The backend should trigger step-up authentication if the model's predicted probability of fraud exceeds just **$0.166\%$** (approximately 1 in 600 odds). Setting the threshold to 0.50 would cause massive unmitigated account takeover losses.
+
+</details>
 
 ---
 
@@ -580,6 +585,9 @@ The backend should trigger step-up authentication if the model's predicted proba
 2. Compute the Precision.
 3. Explain why the ROC curve gives a false sense of security compared to the PR curve.
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Detailed Solution:**
 1. True Negatives: $TN = N_0 - FP = 999{,}500 - 2{,}000 = 997{,}500$.
    $$FPR = \frac{FP}{FP + TN} = \frac{2{,}000}{2{,}000 + 997{,}500} = \frac{2{,}000}{999{,}500} \approx \mathbf{0.0020} \quad (0.20\%)$$
@@ -588,10 +596,15 @@ The backend should trigger step-up authentication if the model's predicted proba
 3. **Geometric Analysis**: 
    On an ROC plot, $FPR = 0.002$ is indistinguishable from 0. The ROC point $(0.002, 0.80)$ suggests near-perfect performance. However, in security operations, the Precision of $16.7\%$ means that **5 out of every 6 alerts investigated by analysts are false alarms**, causing severe alert fatigue. The PR curve reveals this reality; the ROC curve conceals it inside the massive $TN$ denominator.
 
+</details>
+
 ---
 
 ### Exercise 3: Inverse Class Frequency Calculation
 **Question:** A dataset of $N = 50{,}000$ examples contains $49{,}500$ benign samples and $500$ fraud samples. Compute the exact balanced class weights $w_0$ and $w_1$ applied under `class_weight='balanced'`. Verify that the total weighted sum of minority samples equals the total weighted sum of majority samples.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Detailed Solution:**
 1. Formula: $w_k = \frac{N}{K \cdot N_k}$ where $K = 2$.
@@ -601,6 +614,8 @@ The backend should trigger step-up authentication if the model's predicted proba
    $$\sum_{i \in \mathcal{C}_0} w_0 = 49{,}500 \times \frac{50{,}000}{2 \times 49{,}500} = 25{,}000$$
    $$\sum_{i \in \mathcal{C}_1} w_1 = 500 \times 50.0 = 25{,}000$$
    Both classes now exert exactly equal gradient mass ($25{,}000$) during optimization.
+
+</details>
 
 ---
 

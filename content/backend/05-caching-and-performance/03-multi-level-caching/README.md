@@ -56,7 +56,7 @@ sequenceDiagram
     participant PodB as API Pod B (Reader)
 
     User->>PodA: 1. POST /v1/config/banner {"active": false}
-    PodA->>DB: 2. UPDATE banner SET active = false#59; COMMIT#59;
+    PodA->>DB: 2. UPDATE banner SET active = false#59 · COMMIT#59 · 
     PodA->>Redis: 3. DEL config:banner (L2 Invalidation)
     PodA->>Redis: 4. PUBLISH "cache:invalidate" "config:banner"
     
@@ -97,7 +97,7 @@ sequenceDiagram
     actor Customer as Shopper
 
     Admin->>Web: Toggle Flag OFF: flags:new_checkout = false
-    Web->>DB: UPDATE flags SET enabled = false;
+    Web->>DB: UPDATE flags SET enabled = false · 
     Web->>Redis: DEL flags:new_checkout (L2 Invalidate OK)
     Note over Web,Pod4: BUG: Pod 4 never notified! Stale L1 holds 'true' for 45 mins!
     Customer->>Pod4: GET /v1/checkout

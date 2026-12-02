@@ -235,9 +235,9 @@ sequenceDiagram
     Note over CAB: Institutes 4-week manual review cycles and 12 VP signatures
     Dev->>CAB: Submits critical OpenSSL security patch
     CAB-->>Dev: Rejected: Too risky, we cannot risk any downtime
-    Note over Dev: 9 months pass with zero releases; 14 engineers resign
+    Note over Dev: 9 months pass with zero releases · 14 engineers resign
     Hacker->>App: Exploits 9-month-old unpatched public CVE
-    Note over App: Database breach; regulators force 14-day offline shutdown
+    Note over App: Database breach · regulators force 14-day offline shutdown
     Exec->>Dev: How did our 100% uptime policy cause a 2-week outage?
 ```
 

@@ -29,7 +29,108 @@ flowchart TD
 
 ---
 
-## 2. Module 6 Quiz (5 Questions)
+## 2. Ontology Modeling Decision Flow
+
+Use this decision tree whenever you introduce a new concept, class, or relationship into `ontologies/openalex-ontology.ttl` or `ontologies/openalex-topics-skos.ttl`:
+
+```mermaid
+flowchart TD
+    NEW["New Domain Concept or Fact"] --> Q1{"Is it a subject tag or controlled vocabulary term?"}
+    Q1 -->|"Yes (e.g., Machine Learning)"| A1["Model as skos:Concept in skos:ConceptScheme"]
+    Q1 -->|"No (structural entity or relation)"| Q2{"Does the relation carry metadata like role, position, or date?"}
+    Q2 -->|"Yes (e.g., 2nd author at Stanford)"| A2["Use N-ary ODP node (:Authorship)"]
+    Q2 -->|"No"| Q3{"Should a reasoner auto-classify instances?"}
+    Q3 -->|"Yes (necessary & sufficient)"| A3["Use owl:equivalentClass + owl:someValuesFrom"]
+    Q3 -->|"No (primitive hierarchy)"| A4["Use rdfs:subClassOf + owl:AllDisjointClasses"]
+```
+
+---
+
+## 3. Common Module 6 Pitfalls
+
+| Mistake | Symptom | Fix |
+| :--- | :--- | :--- |
+| Declaring multiple `rdfs:domain` triples expecting a union (`OR`) | Instance gets inferred as *both* `:Work` and `:Dataset`, triggering disjointness errors | Use `owl:unionOf` in a single `rdfs:domain` or define a shared superclass (e.g., `:ScholarlyArtifact`) |
+| Modeling 5,000+ OpenAlex topics as `owl:Class` subclasses | Protégé & HermiT slow down; instance queries mix TBox and ABox semantics | Model topics as `skos:Concept` individuals linked via `skos:broader` inside `oa:OpenAlexTopicScheme` |
+| Using `rdfs:subClassOf` instead of `owl:equivalentClass` on `:FundedWork` | Reasoner never classifies `oa:W1001` as `:FundedWork` even when `:fundedBy` is present | Switch to `owl:equivalentClass` with `owl:intersectionOf` (`:Work` and `:fundedBy some :Grant`) |
+| Giving a `skos:Concept` two `skos:prefLabel` values with the same `@en` tag | SKOS integrity check fails; UI pickers render ambiguous labels | Keep exactly one `skos:prefLabel` per language tag and move synonyms to `skos:altLabel` |
+
+---
+
+## 4. Runnable Python Verification Script (`rdflib 7.6.0`)
+
+Run this **Python 3.12+** script to audit your Module 6 ontology and SKOS artifacts (`ontologies/openalex-ontology.ttl` and `ontologies/openalex-topics-skos.ttl`, with inline fallback data if run standalone):
+
+```python
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["rdflib==7.6.0"]
+# ///
+from pathlib import Path
+from rdflib import Graph, Namespace, RDF, OWL, SKOS
+
+SAMPLE_ONTO_TTL = """
+@prefix onto: <https://example.org/openalex/onto#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+
+onto:Work a owl:Class .
+onto:Author a owl:Class .
+onto:Grant a owl:Class .
+[] a owl:AllDisjointClasses ; owl:members ( onto:Work onto:Author onto:Grant ) .
+
+onto:fundedBy a owl:ObjectProperty .
+onto:coauthoredWith a owl:ObjectProperty , owl:SymmetricProperty .
+onto:FundedWork a owl:Class ;
+    owl:equivalentClass [
+        a owl:Class ;
+        owl:intersectionOf (
+            onto:Work
+            [ a owl:Restriction ; owl:onProperty onto:fundedBy ; owl:someValuesFrom onto:Grant ]
+        )
+    ] .
+"""
+
+SAMPLE_SKOS_TTL = """
+@prefix oa:   <https://openalex.org/> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+oa:OpenAlexTopicScheme a skos:ConceptScheme ; skos:prefLabel "OpenAlex Topics"@en .
+oa:T_CS a skos:Concept ; skos:inScheme oa:OpenAlexTopicScheme ; skos:prefLabel "Computer Science"@en .
+oa:T_KG a skos:Concept ; skos:inScheme oa:OpenAlexTopicScheme ;
+    skos:broader oa:T_CS ; skos:prefLabel "Knowledge Graphs"@en ; skos:altLabel "KG"@en .
+"""
+
+
+def verify_module_6(
+    onto_path: Path = Path("ontologies/openalex-ontology.ttl"),
+    skos_path: Path = Path("ontologies/openalex-topics-skos.ttl"),
+) -> None:
+    onto = Graph().parse(onto_path, format="turtle") if onto_path.exists() else Graph().parse(data=SAMPLE_ONTO_TTL, format="turtle")
+    skos = Graph().parse(skos_path, format="turtle") if skos_path.exists() else Graph().parse(data=SAMPLE_SKOS_TTL, format="turtle")
+
+    assert (None, RDF.type, OWL.AllDisjointClasses) in onto, "Missing owl:AllDisjointClasses axiom"
+    assert ((None, RDF.type, OWL.SymmetricProperty) in onto) or ((None, OWL.inverseOf, None) in onto), "Missing symmetric or inverseOf property"
+    assert (None, OWL.equivalentClass, None) in onto, "Missing owl:equivalentClass defined class"
+    assert (None, RDF.type, SKOS.ConceptScheme) in skos, "Missing skos:ConceptScheme"
+    assert (None, SKOS.broader, None) in skos, "Missing skos:broader hierarchy link"
+
+    # Verify at most one skos:prefLabel per language tag per Concept
+    for concept in skos.subjects(RDF.type, SKOS.Concept):
+        langs = [lbl.language for lbl in skos.objects(concept, SKOS.prefLabel)]
+        assert len(langs) == len(set(langs)), f"Duplicate skos:prefLabel language on {concept}: {langs}"
+
+    print(f"[PASS] Module 6 audit passed (ontology={len(onto)} triples, skos={len(skos)} triples).")
+
+
+if __name__ == "__main__":
+    verify_module_6()
+```
+
+---
+
+## 5. Module 6 Quiz (5 Questions)
 
 Test your understanding before checking the answers!
 
@@ -105,7 +206,7 @@ Which statement about **SKOS** is **TRUE**?
 
 ---
 
-## 3. Guided Project Milestone Check
+## 6. Guided Project Milestone Check
 
 Verify that you have both schema artifacts ready for **Module 7 (Reasoning, Inference & Validation)**:
 

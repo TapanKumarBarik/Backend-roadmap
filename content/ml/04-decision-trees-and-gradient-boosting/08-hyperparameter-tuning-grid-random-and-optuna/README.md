@@ -739,6 +739,9 @@ When an engineer runs 5,000 Optuna trials against a single, static validation se
 ### Question 1: Theoretical Derivation of Random Search vs. Grid Search
 **Interviewer Prompt**: *"Prove mathematically why Random Search is more sample-efficient than Grid Search when tuning a machine learning model whose objective function has a low effective dimensionality."*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer**:
 Let the search space be bounded in $D$ dimensions: $\Theta \subset \mathbb{R}^D$. Suppose the true objective function $f(\theta)$ is dominated by an intrinsic subset of $d$ effective dimensions, where $d \ll D$ (e.g., in GBDT, $d \approx 2$ or $3$, while $D \approx 10$).
 
@@ -756,10 +759,15 @@ Furthermore, let $S_\epsilon$ be the optimal region representing the top $\epsil
 $$P = 1 - (1 - \epsilon)^N \implies N = \frac{\ln(1 - P)}{\ln(1 - \epsilon)}$$
 This proof shows that $N$ depends solely on the desired confidence level $P$ and target quantile $\epsilon$, and is **strictly invariant to total dimensionality $D$**.
 
+</details>
+
 ---
 
 ### Question 2: Mathematical Inversion in Tree-Structured Parzen Estimators (TPE)
 **Interviewer Prompt**: *"Why does Optuna use Tree-structured Parzen Estimators instead of standard Gaussian Process regression for tree-based ensemble optimization?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer**:
 Standard Bayesian Optimization uses Gaussian Process (GP) regression to model the posterior distribution of objective loss given hyperparameters: $P(y \mid \theta) \sim \mathcal{GP}(m(\theta), k(\theta, \theta'))$.
@@ -777,10 +785,15 @@ By proving that Expected Improvement $EI_{y^*}(\theta) \propto \left( \gamma + \
 $$\arg\max_\theta \frac{\ell(\theta)}{g(\theta)}$$
 Because $\ell(\theta)$ and $g(\theta)$ are constructed via univariate Parzen window (Kernel Density) estimators along tree-structured parameter graphs, TPE scales linearly $O(N)$ with trial count and natively supports conditional, discrete, and categorical parameters.
 
+</details>
+
 ---
 
 ### Question 3: Pruning Mechanics and Statistical Biases
 **Interviewer Prompt**: *"How does Optuna's MedianPruner decide when to abort an XGBoost trial? Under what conditions can aggressive pruning discard the true global optimum?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer**:
 **Mechanism**:
@@ -796,10 +809,15 @@ Aggressive pruning can discard the global optimum under **heterogeneous converge
 **Production Remediation**:
 Configure a warmup buffer: `n_warmup_steps = 50` (prohibits pruning during early iterations) and establish an `interval_steps = 10` checking cadence.
 
+</details>
+
 ---
 
 ### Question 4: Multi-Objective Pareto Optimization in Serving Systems
 **Interviewer Prompt**: *"In a high-throughput recommendation backend, maximizing ROC-AUC is insufficient; model inference latency must remain strictly below 8 milliseconds. How do you formulate and execute this as a multi-objective hyperparameter optimization problem in Optuna?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer**:
 We formulate this as a **Multi-Objective Pareto Optimization** problem:
@@ -830,6 +848,8 @@ def multi_objective(trial):
 ```
 
 The study computes the **Pareto Efficient Frontier**: the set of model configurations where no model can achieve lower latency without sacrificing ROC-AUC. The engineering team can then select the model on the Pareto frontier that satisfies the strict $8\text{ ms}$ SLA while maximizing discrimination.
+
+</details>
 
 ---
 

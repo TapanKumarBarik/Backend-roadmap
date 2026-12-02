@@ -353,6 +353,9 @@ sequenceDiagram
 ### Question 1: Mathematical Foundations of the Isolation Forest Path Length
 **Scenario:** "Explain why the average path length of an unsuccessful search in a Binary Search Tree (BST) is used as the normalization factor $c(n)$ in the Isolation Forest anomaly score. Derive the intuition behind the anomaly score formula."
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 1. **The BST Equivalence:**
    An Isolation Tree (iTree) recursively partitions a dataset by randomly choosing a feature and a random split value between the feature's minimum and maximum observed bounds until data points are isolated into individual leaf nodes. This recursive splitting mechanism is mathematically equivalent to the construction of a random Binary Search Tree (BST).
@@ -374,10 +377,15 @@ sequenceDiagram
      The score evaluates to $s(x, n) = 2^{-1} = 0.5$.
    By convention, a score $s(x, n) > 0.6$ signals potential anomaly, while $s(x, n) > 0.8$ represents an unmistakable outlier.
 
+</details>
+
 ---
 
 ### Question 2: GMM vs. K-Means: Covariance Geometries and Soft Responsibilities
 **Scenario:** "Under what mathematical conditions does a Gaussian Mixture Model simplify to standard K-Means clustering? What distinct architectural capabilities does GMM provide that K-Means fundamentally lacks?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Mathematical Equivalence Conditions:**
@@ -396,10 +404,15 @@ sequenceDiagram
    - **Calibrated Uncertainty / Soft Memberships:** GMM outputs true posterior probabilities $P(z_i = k \mid x_i) \in [0, 1]$. In customer analytics, a user residing on the boundary between "Frugal Shopper" and "Affluent Spender" receives an explicit 50/50 membership vector rather than being arbitrarily forced into one group.
    - **Statistical Density Estimation:** Because GMM is a generative probability density model $p(x) = \sum \pi_k \mathcal{N}(x \mid \mu_k, \Sigma_k)$, it can directly evaluate the likelihood of new points. Points with extremely low log-likelihood under all components ($\ln p(x) < \theta$) are naturally classified as novel anomalies without requiring a separate anomaly model.
 
+</details>
+
 ---
 
 ### Question 3: Metric Selection for Unsupervised Clustering Validation
 **Scenario:** "In an enterprise environment without ground truth labels, why is the Silhouette Score alone insufficient for selecting the optimal number of clusters K? What multi-metric audit protocol should be implemented?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Relying solely on the global mean Silhouette Score $S = \frac{1}{N} \sum s(i)$ introduces major failure modes:
@@ -416,3 +429,6 @@ Relying solely on the global mean Silhouette Score $S = \frac{1}{N} \sum s(i)$ i
    $$R_{ij} = \frac{s_i + s_j}{d(\mu_i, \mu_j)}, \quad \text{DB} = \frac{1}{k} \sum_{i=1}^k \max_{j \neq i} R_{ij}$$
    Lower DBI values indicate tighter clusters with greater inter-centroid separation.
 4. **Downstream Business Stability Testing:** Evaluate bootstrap cluster stability across 5 random resamples using the Adjusted Rand Index (ARI). If retraining on $90\%$ data resamples yields $\text{ARI} < 0.85$, the cluster boundaries are mathematically unstable and unsuited for production deployment.
+
+</details>
+

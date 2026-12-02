@@ -271,7 +271,7 @@ sequenceDiagram
     SRE->>Repo: Commit 350-line hotfix locally (4f1a9e2)
     SRE->>Repo: Run git pull (hits merge conflict)
     SRE->>Repo: Panics and runs git reset --hard origin/main
-    Note over Repo: Working tree wiped; 4f1a9e2 gone from git log
+    Note over Repo: Working tree wiped · 4f1a9e2 gone from git log
     SRE->>Reflog: git reflog
     Reflog-->>SRE: HEAD@{1}: commit: fix(db): resolve pool deadlock (4f1a9e2)
     SRE->>Repo: git reset --hard HEAD@{1}

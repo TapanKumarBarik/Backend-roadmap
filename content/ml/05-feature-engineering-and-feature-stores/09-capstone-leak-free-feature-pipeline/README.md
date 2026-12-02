@@ -676,6 +676,9 @@ if __name__ == "__main__":
 ### Question 1: Designing an Online Feature Store Serving 100,000 Requests/Sec at Sub-15ms p99 Latency
 **Scenario:** *"You are the Lead Systems Architect designing the real-time feature retrieval layer for an international payments processor. The system must support 100,000 scoring requests per second with a p99 latency SLA under 15ms. Each request requires 50 features fetched from Redis, 10 request-level features, and evaluation through a Scikit-learn gradient-boosted tree. How do you design the network topology, caching strategy, and scoring infrastructure?"*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 1. **Network & Redis Cluster Topology**:
    - At $100,000\text{ req/sec}$, single-node Redis will saturate network NICs and CPU event loops. Deploy a clustered Redis architecture with 16 shards, utilizing multi-threaded I/O (`io-threads 4`).
@@ -687,10 +690,15 @@ if __name__ == "__main__":
    - Python/Pandas DataFrame instantiation adds $2-4\text{ ms}$ of object allocation overhead. In high-concurrency C++ or Go gateways, compile the Scikit-learn pipeline into **ONNX Runtime (Open Neural Network Exchange)** or **Treelite**.
    - ONNX Runtime executes tree scoring directly over raw contiguous C-arrays in less than $0.5\text{ ms}$, entirely bypassing Python's Global Interpreter Lock (GIL) and reducing p99 inference latency to $\le 4.5\text{ ms}$.
 
+</details>
+
 ---
 
 ### Question 2: Zero-Downtime Pipeline Migrations and Feature Deprecation
 **Scenario:** *"A data science team trains a new model (`v2`) that replaces 10 existing features with 15 engineered embeddings and alters the imputation strategy. How do you execute a zero-downtime rolling deployment of the new feature pipeline and model without disrupting active client microservices?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Declarative Versioning via FeatureServices**:
@@ -714,10 +722,15 @@ if __name__ == "__main__":
    - Route $5\%$ of live production decisions to `v2`, gradually incrementing to $25\%$, $50\%$, and $100\%$ while observing business metrics (conversion rate, false decline alerts) and system health.
    - Decommission `v1` materialization jobs only after 30 days of 100% stable traffic on `v2`.
 
+</details>
+
 ---
 
 ### Question 3: Cold-Start Strategy for Missing Feature Store Entities
 **Scenario:** *"A brand new user downloads the mobile banking app and immediately attempts a \$500 transaction. When the inference gateway queries Redis for `user:999`, the key does not exist. How should the feature pipeline handle cold-start entities without crashing or causing false fraud declines?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Risk of Default Zeroing**:
@@ -726,3 +739,6 @@ if __name__ == "__main__":
    - **Population Prior Imputation**: Inside the Scikit-learn pipeline, configure `SimpleImputer(strategy='median')` fitted strictly on historical training data. If an entity is missing from the online store, Feast returns `NaN`, and the pipeline automatically substitutes the median population profile.
    - **Cohort / Geographic Backfill**: Instead of falling back to a global median, fetch coarse-grained cohort features (e.g., median risk score for the user's geographic region or acquisition channel) to serve as an informed baseline.
    - **Cold-Start Indicator Feature**: Explicitly engineer a binary indicator feature: `is_new_user = 1 if user_lifetime_days < 7 or user_not_found else 0`. Train the model to evaluate new users under a distinct decision path tailored to initial transaction verification (e.g., triggering SMS Two-Factor Authentication rather than outright declining).
+
+</details>
+

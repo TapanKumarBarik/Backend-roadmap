@@ -663,6 +663,9 @@ Calling `.toarray()` on a high-dimensional `scipy.sparse.csr_matrix` before feed
 ### Question 1: Derivation of Split Gain and Optimal Leaf Weight
 *Starting from the second-order Taylor expansion of empirical loss, derive the optimal leaf weight formula $w_j^* = -\frac{G_j}{H_j + \lambda}$ and the split gain formula. Why is $\gamma$ subtracted from the gain?*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 At round $t$, the regularized objective is:
 $$\mathcal{L}^{(t)} = \sum_{i=1}^n \left[ l(y_i, \hat{y}_i^{(t-1)}) + g_i f_t(x_i) + \frac{1}{2} h_i f_t(x_i)^2 \right] + \gamma T + \frac{1}{2}\lambda \sum_{j=1}^T w_j^2$$
@@ -682,10 +685,15 @@ $$\text{Gain} = \frac{1}{2}\left[ \frac{G_L^2}{H_L + \lambda} + \frac{G_R^2}{H_R
 
 The term $\gamma$ represents the cost of adding one additional leaf node ($2\gamma - \gamma = \gamma$). If the reduction in loss from splitting is smaller than $\gamma$, the gain is negative, enforcing pre-pruning.
 
+</details>
+
 ---
 
 ### Question 2: The Role of the Hessian in Approximate Split Finding
 *Why does XGBoost formulate continuous feature quantile sketch bucketing using the second-order hessian $h_i$ as a sample weight, rather than uniform weighting?*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Expand the second-order Taylor expansion objective by completing the square:
@@ -700,10 +708,15 @@ In standard quantile sketching, candidate split thresholds are spaced uniformly 
 
 Using $h_i$ as the rank weight in the **Weighted Quantile Sketch** ensures that candidate split thresholds are placed densely in regions of high curvature and high uncertainty, while allocating fewer thresholds to flat regions where $h_i \approx 0$.
 
+</details>
+
 ---
 
 ### Question 3: Sparsity-Aware Split Algorithm Mechanics
 *Walk through the exact sparsity-aware split finding algorithm in XGBoost. How does it handle unseen missing value patterns during inference with zero latency overhead?*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Let $I$ be the set of instances at a node.
@@ -724,10 +737,15 @@ Each node in the serialized tree stores three values: `feature_id`, `threshold`,
   ```
 This executes in a single branch instruction ($O(1)$) with zero imputation compute, and seamlessly handles arbitrary missingness patterns.
 
+</details>
+
 ---
 
 ### Question 4: XGBoost vs. Exact Newton Optimization
 *Why is XGBoost referred to as an exact second-order method during split evaluation, yet it is not a pure Newton-Raphson optimization in function space?*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 XGBoost is considered a second-order method because it incorporates the second derivative (hessian $h_i$) directly into the split-finding criterion ($\text{Gain}$) and solves for the optimal leaf weights $w^* = -\frac{G}{H + \lambda}$ using exact Newton-Raphson steps on the Taylor approximation.
@@ -737,6 +755,8 @@ However, it is **not a pure Newton-Raphson optimization** in function space for 
    $$F_t(x_i) = F_{t-1}(x_i) - \left[ \nabla^2 L \right]^{-1} \nabla L = F_{t-1}(x_i) - \frac{g_i}{h_i}$$
    XGBoost restricts the update to a piecewise-constant decision tree with $T$ terminal leaves ($f_t(x) = w_{q(x)}$).
 2. **Greedy Induction:** Finding the globally optimal tree structure $q$ that minimizes $\tilde{\mathcal{L}}^*(q)$ over all possible binary partitions is an NP-hard combinatorial problem. XGBoost uses a greedy, top-down split finding heuristic that maximizes split gain locally at each node, rather than globally optimizing the tree topology.
+
+</details>
 
 ---
 

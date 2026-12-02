@@ -262,12 +262,12 @@ sequenceDiagram
     participant Eng as SRE on Weekend Duty Dave
     participant Disk as Production Storage Array
 
-    Note over App: Data volume grows 50GB every weekend; disks hit 88% every Friday night.
+    Note over App: Data volume grows 50GB every weekend · disks hit 88% every Friday night.
     Note over Eng: Dave follows manual runbook across 32 nodes to unmount and resize.
     Eng->>Disk: Executes manual resize on nodes 1 through 28
     Note over Eng: At 03:45 AM Saturday after 5 hours of typing, severe fatigue sets in.
     Eng->>Disk: Runs mkfs.ext4 /dev/nvme0n1 instead of /dev/nvme1n1
-    Note over Disk: Filesystem metadata wiped; primary transaction log destroyed.
+    Note over Disk: Filesystem metadata wiped · primary transaction log destroyed.
     Eng->>Eng: Declares SEV-1. Cold backup restore takes 18 hours.
 ```
 

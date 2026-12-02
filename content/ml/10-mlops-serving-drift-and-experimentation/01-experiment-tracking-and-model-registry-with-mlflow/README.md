@@ -635,6 +635,9 @@ sequenceDiagram
 ## Senior Technical Interview Questions & Model Answers
 
 ### Question 1: How do you design an MLflow tracking architecture that scales to 1,000 concurrent distributed training nodes without crashing the backend database?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 A naive MLflow architecture where 1,000 distributed training workers log parameters, metrics, and artifacts directly to a centralized PostgreSQL database and S3 bucket will rapidly collapse due to connection exhaustion, write-lock contention, and network saturation.
 
@@ -648,9 +651,14 @@ A naive MLflow architecture where 1,000 distributed training workers log paramet
 4. **Artifact Proxy Mode**:
    Configure the MLflow server with `--artifacts-destination`. Clients stream artifacts via the MLflow server proxy rather than managing individual cloud IAM tokens. For high-volume binary uploads, configure the server to return **presigned S3 upload URLs**, allowing clients to stream heavy binaries directly to object storage without choking the MLflow proxy's network bandwidth.
 
+</details>
+
 ---
 
 ### Question 2: What is the difference between an MLflow Model Signature and standard Python type hints? Why is the signature critical for production serving?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 - **Python Type Hints** (`def predict(data: pd.DataFrame) -> np.ndarray:`):
   Are static and checked only at development time via linters (mypy). They do not perform runtime validation. Furthermore, a type hint of `pd.DataFrame` conveys nothing about the internal structure of the DataFrame—it does not specify column names, required column data types, whether columns are nullable, or tensor dimension bounds.
@@ -663,9 +671,14 @@ A naive MLflow architecture where 1,000 distributed training workers log paramet
 1. **Fail-Fast Protection**: When an inference request arrives with a missing feature, an unexpected data type, or extra unregistered fields, the MLflow `pyfunc` wrapper rejects the request immediately with an HTTP 400 Bad Request, before passing corrupt data into C++ or CUDA runtimes where it could cause unhandled segmentation faults or silent calculation errors.
 2. **Automated Documentation & Client Generation**: Downstream consumer services and API gateways can dynamically query the `/metadata` endpoint to discover the exact expected input payload structure without inspecting Python training source code.
 
+</details>
+
 ---
 
 ### Question 3: Why is saving a PyTorch model via `torch.save(model, path)` considered an antipattern in production MLOps, and how does MLflow solve this?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 `torch.save(model, path)` uses Python's standard `pickle` module under the hood to serialize the entire object instance:
 1. **Brittle Class Dependency**: The resulting `.pt` file does not store the class definition; it stores a serialized reference to the exact Python module path and class name (e.g., `src.models.networks.ResNetBackbone`). If the repository refactors code, moves files, or deletes the class, the model becomes completely unreadable (`ModuleNotFoundError`).
@@ -681,9 +694,14 @@ A naive MLflow architecture where 1,000 distributed training workers log paramet
    - The formal `ModelSignature`.
 3. **Universal Ingestion**: Consumers can load the model via the universal `mlflow.pyfunc.load_model()` API, abstracting away framework-specific nuances and exposing a uniform `predict()` interface across PyTorch, Scikit-learn, and XGBoost.
 
+</details>
+
 ---
 
 ### Question 4: How would you prevent "Model Hoarding" and manage automated archival of obsolete model versions in an enterprise Model Registry?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Model hoarding occurs when data scientists register dozens of experimental models that remain in `Staging` or `Production` indefinitely, consuming cloud storage, creating cognitive overhead, and violating compliance retention rules.
 
@@ -699,9 +717,14 @@ Model hoarding occurs when data scientists register dozens of experimental model
 4. **Registry Soft Limits & Ownership Quotas**:
    Enforce team-level quotas in the registry (e.g., maximum 5 registered models per team, maximum 20 versions per registered model). Require explicit managerial sign-off to increase quotas.
 
+</details>
+
 ---
 
 ### Question 5: In a regulated industry, what concrete metadata must be logged alongside a model to satisfy strict governance and explainability audits?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 To satisfy stringent regulatory standards (e.g., EU AI Act, US Federal Reserve SR 11-7, CFPB ECOA), every registered model artifact must be immutable and packaged with the following four-tier governance metadata:
 
@@ -722,3 +745,6 @@ To satisfy stringent regulatory standards (e.g., EU AI Act, US Federal Reserve S
    - Model input/output signature contract.
    - Slice-based performance metrics across demographic cohorts (disparate impact ratio, equal opportunity difference).
    - Global feature importance scores (SHAP / Integrated Gradients) baseline tensor against which live inference drift can be evaluated.
+
+</details>
+

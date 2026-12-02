@@ -27,7 +27,118 @@ flowchart LR
 
 ---
 
-## 2. Module 7 Quiz (5 Questions)
+## 2. Reasoning & Validation Troubleshooting Flow
+
+```mermaid
+flowchart TD
+    ISSUE["Unexpected Reasoning or Validation Result"] --> Q1{"HermiT turns a class red under owl:Nothing?"}
+    Q1 -->|"Yes"| F1["Remove conflicting owl:disjointWith or bad rdfs:domain"]
+    Q1 -->|"No"| Q2{"Missing required field passes OWL without error?"}
+    Q2 -->|"Yes"| F2["Expected under OWA: enforce sh:minCount 1 in SHACL"]
+    Q2 -->|"No"| Q3{"pyshacl ignores subclass instances like :JournalArticle?"}
+    Q3 -->|"Yes"| F3["Pass ont_graph=onto and inference='rdfs' to validate()"]
+    Q3 -->|"No"| Q4{"sh:closed true rejects rdf:type triples?"}
+    Q4 -->|"Yes"| F4["Add sh:ignoredProperties ( rdf:type ) to NodeShape"]
+    Q4 -->|"No"| F5["Inspect SH.ValidationResult focusNode and resultMessage"]
+```
+
+---
+
+## 3. Common Module 7 Pitfalls
+
+| Mistake | Symptom | Fix |
+| :--- | :--- | :--- |
+| Relying on `owl:minCardinality 1` to reject missing titles | HermiT reports **Consistent** even when `oa:W1001` has no `:title` | Enforce completeness with SHACL `sh:minCount 1` under CWA |
+| Calling `pyshacl.validate(data_graph, shacl_graph=shapes)` without `ont_graph` | Subclasses (`:JournalArticle`) bypass `:WorkShape` (`sh:targetClass :Work`) | Pass `ont_graph=onto_graph` and `inference="rdfs"` |
+| Setting `sh:closed true` without `sh:ignoredProperties ( rdf:type )` | Every valid node fails because `rdf:type` is flagged as an unallowed property | Always include `sh:ignoredProperties ( rdf:type )` on closed shapes |
+| Using `owl:differentFrom` omissions in OWL expecting distinct entities | Reasoner merges two authors via `owl:FunctionalProperty` instead of erroring | Understand Non-UNA in OWL, or enforce distinctness via deterministic IRIs + SHACL |
+
+---
+
+## 4. Runnable Python Verification Script (`rdflib 7.6.0` + `pyshacl 0.40.2`)
+
+Run this **Python 3.12+** script to verify your SHACL contract (`shapes/openalex-shapes.ttl`) against `ontologies/openalex-ontology.ttl` (with inline fallback shapes/ontology if run standalone), confirming both subclass inheritance (`inference="rdfs"`) and closed-world rejection of missing `:title`:
+
+```python
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["rdflib==7.6.0", "pyshacl==0.40.2"]
+# ///
+from pathlib import Path
+from rdflib import Graph
+import pyshacl
+
+SAMPLE_ONTO = """
+@prefix onto: <https://example.org/openalex/onto#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+
+onto:Work a owl:Class .
+onto:JournalArticle a owl:Class ; rdfs:subClassOf onto:Work .
+"""
+
+SAMPLE_SHAPES = """
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix onto: <https://example.org/openalex/onto#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+onto:WorkShape a sh:NodeShape ;
+    sh:targetClass onto:Work ;
+    sh:property [
+        sh:path onto:title ;
+        sh:minCount 1 ;
+        sh:datatype xsd:string ;
+    ] .
+"""
+
+VALID_DATA = """
+@prefix oa:   <https://openalex.org/> .
+@prefix onto: <https://example.org/openalex/onto#> .
+oa:W1001 a onto:JournalArticle ; onto:title "GraphRAG in Production" .
+"""
+
+INVALID_DATA = """
+@prefix oa:   <https://openalex.org/> .
+@prefix onto: <https://example.org/openalex/onto#> .
+oa:W_BAD a onto:JournalArticle .
+"""
+
+
+def verify_module_7(
+    onto_path: Path = Path("ontologies/openalex-ontology.ttl"),
+    shapes_path: Path = Path("shapes/openalex-shapes.ttl"),
+) -> None:
+    onto = Graph().parse(onto_path, format="turtle") if onto_path.exists() else Graph().parse(data=SAMPLE_ONTO, format="turtle")
+    shapes = Graph().parse(shapes_path, format="turtle") if shapes_path.exists() else Graph().parse(data=SAMPLE_SHAPES, format="turtle")
+
+    # 1. Valid subclass instance should conform
+    conforms_ok, _, report_ok = pyshacl.validate(
+        Graph().parse(data=VALID_DATA, format="turtle"),
+        shacl_graph=shapes,
+        ont_graph=onto,
+        inference="rdfs",
+    )
+    if not shapes_path.exists():
+        assert conforms_ok, f"Expected VALID_DATA to conform:\n{report_ok}"
+
+    # 2. Invalid subclass instance (missing title) must fail under CWA + RDFS inference
+    conforms_bad, _, _ = pyshacl.validate(
+        Graph().parse(data=INVALID_DATA, format="turtle"),
+        shacl_graph=shapes,
+        ont_graph=onto,
+        inference="rdfs",
+    )
+    assert not conforms_bad, "Expected INVALID_DATA (missing title) to fail SHACL validation"
+    print("[PASS] Module 7 SHACL + RDFS inference gate verified.")
+
+
+if __name__ == "__main__":
+    verify_module_7()
+```
+
+---
+
+## 5. Module 7 Quiz (5 Questions)
 
 ### Question 1
 You add `oa:paper_1 a :JournalArticle .` with no `:title` into an OWL 2 ontology where `:Work` has `owl:minCardinality 1` on `:title`. Why does HermiT report **Consistent**?
@@ -101,7 +212,7 @@ When should you prefer **SHACL** over **ShEx**?
 
 ---
 
-## 3. Guided Project Milestone Check
+## 6. Guided Project Milestone Check
 
 | Artifact | Path | Purpose | Verified By |
 | :--- | :--- | :--- | :--- |

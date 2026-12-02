@@ -522,6 +522,9 @@ if __name__ == "__main__":
 ### Question 1: Quantization Noise Accumulation in Attention Softmax
 **Scenario:** An inference engineer quantizes all operations of a transformer to INT8, including the scaled dot-product attention calculation $\text{Softmax}\left(\frac{Q K^T}{\sqrt{d_k}}\right)$. The model output degrades into repeating nonsensical tokens. When attention inputs $Q$ and $K$ are kept in INT8 but the Softmax calculation is forced back to FP32/FP16, accuracy is completely restored. What is the mathematical root cause?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 1. **The Exponential Gradient Amplification in Softmax:**
    Softmax computes:
@@ -542,10 +545,15 @@ if __name__ == "__main__":
    - GEMMs ($Q K^T$ and $P V$) in **INT8 Tensor Cores**.
    - Scaling ($\frac{1}{\sqrt{d_k}}$), Softmax, and LayerNorm strictly in **FP16 or FP32 accumulators**.
 
+</details>
+
 ---
 
 ### Question 2: Why Symmetric Weights Dominate Asymmetric Weights in Production
 **Scenario:** A junior engineer argues: *"Asymmetric quantization always provides higher precision than symmetric quantization because it uses the full range $[q_{\min}, q_{\max}]$ rather than forcing $Z=0$. Therefore, we should use asymmetric quantization for both weights and activations."* Refute this argument using hardware micro-architecture and GEMM computational complexity.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Math of Asymmetric-Asymmetric GEMM:**
@@ -565,10 +573,15 @@ if __name__ == "__main__":
    Weight tensors in properly regularized neural networks (trained with weight decay) are naturally distributed symmetrically around zero ($\mu \approx 0.0$). The real dynamic range is $[\alpha, \beta] \approx [-R, +R]$.  
    Consequently, the precision advantage of asymmetric weights is negligible ($< 0.05\%$), while the computational throughput penalty is substantial ($15\%$ to $30\%$ slower inference).
 
+</details>
+
 ---
 
 ### Question 3: Learnable Step Size Quantization (LSQ) vs Standard STE
 **Scenario:** In deep models with severe activation outliers, standard QAT with fixed clipping thresholds fails to recover full FP32 baseline accuracy. Explain the mathematical mechanics of Learnable Step Size Quantization (LSQ, Esser et al., 2020) and how its step-size gradient enables optimal clipping adaptation.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Limitation of Standard STE:**
@@ -591,10 +604,15 @@ if __name__ == "__main__":
    - When values are within bounds, the gradient is the rounding residual $\left\lfloor \frac{v}{s} \right\rceil - \frac{v}{s} \in [-0.5, 0.5]$. If rounding errors dominate the task loss, the optimizer drives $s$ to **decrease**, tightening quantization bins.
    - This continuous balance allows LSQ to automatically converge to the Pareto-optimal clipping boundary for every layer without manual heuristic calibration.
 
+</details>
+
 ---
 
 ### Question 4: Dynamic vs Static Quantization in Production Serving
 **Scenario:** Compare Dynamic Post-Training Quantization with Static Post-Training Quantization. Under what latency, memory bandwidth, and batch size conditions is dynamic quantization preferred over static quantization, and vice versa?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Definitions:**
@@ -615,6 +633,8 @@ if __name__ == "__main__":
      In small batch sizes ($B = 1$) or auto-regressive LLM token generation, execution time is dominated by reading weights from DRAM. Storing weights in INT8 cuts DRAM traffic in half. The small overhead of computing activation scales dynamically is completely dwarfed by memory transfer savings.
    - **Static PTQ is Superior for Compute-Bound Workloads:**  
      In high-throughput convolutional networks, large batch sizes ($B \ge 64$), or high-concurrency cross-encoders, the overhead of scanning activation tensors to find maxima creates a significant latency bottleneck. Pre-calibrated static scales allow immediate execution on INT8 Tensor Cores without host synchronization.
+
+</details>
 
 ---
 

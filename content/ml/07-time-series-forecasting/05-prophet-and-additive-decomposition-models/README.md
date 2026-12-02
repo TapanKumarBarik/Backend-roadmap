@@ -524,6 +524,9 @@ if __name__ == "__main__":
 ### Question 1: Mathematical Continuity in Piecewise Linear Models
 **Prompt:** "In Prophet's piecewise linear trend equation $g(t) = (k + \mathbf{a}(t)^T \boldsymbol{\delta}) t + (m + \mathbf{a}(t)^T \boldsymbol{\gamma})$, derive the exact formula for the continuity offset $\gamma_j$ at changepoint $s_j$. What physical defect occurs if $\boldsymbol{\gamma}$ is omitted?"
 
+<details>
+<summary>Show Model Answer</summary>
+
 #### Model Answer:
 "Let changepoints occur at discrete timestamps $0 < s_1 < s_2 < \dots < s_S$. The slope adjustment indicator vector is:
 
@@ -562,10 +565,15 @@ $$\boldsymbol{\gamma} = - \mathbf{s} \odot \boldsymbol{\delta}$$
 
 This guarantees that while the first derivative $g'(t)$ undergoes discrete step changes at each $s_j$, the function $g(t)$ itself is strictly continuous everywhere."
 
+</details>
+
 ---
 
 ### Question 2: Sparse Laplace Prior vs. Gaussian Prior on Changepoints
 **Prompt:** "Why does Prophet place a Laplace prior on the changepoint parameter vector $\boldsymbol{\delta} \sim \text{Laplace}(0, \tau)$ rather than a standard Gaussian prior $\boldsymbol{\delta} \sim \mathcal{N}(0, \sigma^2)$? What is the impact on model sparsity?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "The choice of prior distribution directly dictates whether the resulting parameter estimates are **sparse** (many parameters exactly zero) or **dense** (many parameters small but non-zero).
@@ -581,10 +589,15 @@ This guarantees that while the first derivative $g'(t)$ undergoes discrete step 
 3. **Operational Consequence:**
    The Laplace prior acts as an automatic variable selector. Out of 25 uniformly spaced candidate changepoints, the optimizer sets 20 of them to $\delta_j = 0$, retaining only the 5 true structural economic shifts. This yields an interpretable, parsimonious piecewise linear curve with minimal risk of overfitting."
 
+</details>
+
 ---
 
 ### Question 3: Fourier Harmonics vs. Seasonal Dummies in High-Frequency Data
 **Prompt:** "Why is a Fourier series expansion superior to categorical dummy variables when modeling annual seasonality in daily time series?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "Modeling annual seasonality using categorical indicator dummies requires defining a binary flag for each day of the year (365 separate dummy variables $D_1, \dots, D_{365}$). This approach suffers from two severe mathematical deficiencies:
@@ -602,3 +615,6 @@ $$s(t) = \sum_{n=1}^{10} \left[ a_n \cos\left( \frac{2\pi n t}{365.25} \right) +
 1. **Parsimony:** The entire annual seasonal curve is parameterized by only $2N = 20$ coefficients, reducing parameter complexity by over 94% ($20$ vs. $365$).
 2. **Intrinsic Continuity:** Because sinusoidal basis functions are smooth and infinitely differentiable ($C^\infty$), the fitted seasonal trajectory is continuous across adjacent calendar days.
 3. **Regularization:** Low-order harmonics capture broad macroeconomic seasonal contours, while high-frequency noise is automatically filtered out."
+
+</details>
+

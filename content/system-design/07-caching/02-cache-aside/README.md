@@ -198,7 +198,7 @@ sequenceDiagram
     W->>D: UPDATE → 12
     W->>C: DEL (nothing)
     R->>C: SET 10 (late)
-    Note over C: Stale 10 until TTL; double-delete or versions fix
+    Note over C: Stale 10 until TTL · double-delete or versions fix
 ```
 
 *Figure 3. The rare stale-write race. TTL bounds damage; delayed second delete removes most late write-backs.*
@@ -238,7 +238,7 @@ sequenceDiagram
     participant U as Buyer
     Job->>D: UPDATE prices (no DEL)
     U->>C: GET → HIT old price
-    Note over U,C: Stale up to 6h; DB was correct
+    Note over U,C: Stale up to 6h · DB was correct
 ```
 
 **Root Cause:** Cache-aside only works if *every* write path invalidates.

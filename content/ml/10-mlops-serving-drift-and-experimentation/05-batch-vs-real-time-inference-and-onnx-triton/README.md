@@ -488,6 +488,9 @@ sequenceDiagram
 ## Senior Technical Interview Questions & Model Answers
 
 ### Question 1: How does Dynamic Batching in Triton Inference Server work under the hood, and how do you tune `max_batch_size` vs `max_queue_delay` for a strict 20ms SLA?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Dynamic batching aggregates independent, asynchronous requests arriving on separate threads or gRPC connections into a single batch tensor.
 
@@ -518,9 +521,14 @@ $$\Delta t_{\text{max}} = 16\text{ms} - 8.5\text{ms} = 7.5\text{ms} \quad (7,500
 
 4. Verification: Even in the worst-case scenario where a request waits the full $7.5\text{ms}$ in queue and triggers a maximum batch of 32 ($8.5\text{ms}$ compute), total serving time is $16\text{ms}$. Adding the $4\text{ms}$ network budget guarantees that P99 latency never breaches the 20ms SLA.
 
+</details>
+
 ---
 
 ### Question 2: What is the architectural difference between Post-Training Quantization (PTQ) and Quantization-Aware Training (QAT)? When is PTQ insufficient?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Quantization reduces numerical precision (e.g., FP32 $\to$ INT8) to quadruple compute throughput and reduce VRAM footprint.
 
@@ -540,9 +548,14 @@ $$\frac{\partial \text{clip}(x)}{\partial x} \approx 1$$
 1. **Low-Bit Large Language Models (LLMs)**: In models like LLaMA or Mistral, activations develop extreme outlier channels ($\pm 50$ vs standard $\pm 1$) in specific hidden dimensions. Standard PTQ collapses accuracy completely.
 2. **Object Detection & Segmentation Heads**: Bounding box regression heads are extremely sensitive to floating-point rounding errors; PTQ often degrades mean Average Precision (mAP) by $> 10\%$.
 
+</details>
+
 ---
 
 ### Question 3: How do you choose between gRPC and REST (HTTP/JSON) for high-throughput production ML serving?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 While REST with JSON is common for external public APIs, internal microservice communication for high-throughput ML serving overwhelmingly favors **gRPC**:
 
@@ -557,9 +570,14 @@ While REST with JSON is common for external public APIs, internal microservice c
 
 **Verdict**: Use gRPC for all internal service-to-service inference gateways (e.g., API Gateway $\to$ Triton Inference Server). Expose REST/JSON only at the edge boundary for external public consumers.
 
+</details>
+
 ---
 
 ### Question 4: What is "Kernel Fusion," and why does it produce dramatic speedups on modern GPU architectures?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 On modern GPU architectures (e.g., NVIDIA H100, A100), raw compute capability (TFLOPS) has scaled much faster than memory bandwidth (High Bandwidth Memory / HBM transfer speeds). Deep learning inference is frequently **memory-bandwidth bound** rather than compute bound.
 
@@ -579,9 +597,14 @@ A compiler (TensorRT, PyTorch 2.0 `torch.compile`, XLA) fuses these three operat
 
 **Speedup Impact**: Eliminates redundant global memory access latency, eliminates kernel launch scheduling overhead, and keeps GPU Streaming Multiprocessors saturated, routinely achieving $2\times\text{-}4\times$ latency reductions on deep Transformer backbones.
 
+</details>
+
 ---
 
 ### Question 5: How do you design an inference service that supports Multi-Model Serving (e.g., serving 50 distinct fine-tuned models) on a single GPU without crashing VRAM?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Serving 50 distinct full-parameter deep models simultaneously on a single GPU will instantly trigger a CUDA Out-of-Memory (OOM) error. We solve this via a **Shared Backbone with Dynamic Multi-LoRA Adapters** or **Dynamic Model Offloading**:
 
@@ -595,3 +618,6 @@ Serving 50 distinct full-parameter deep models simultaneously on a single GPU wi
    - High-traffic models are pinned in GPU VRAM.
    - Inactive models are serialized in host system RAM (CPU).
    - Upon request arrival for an evicted model, stream weights over the PCIe bus (PCIe 5.0 delivers up to 64GB/s, loading a 2GB model in ~35ms) using non-blocking CUDA streams (`cudaMemcpyAsync`) while serving other active requests concurrently.
+
+</details>
+

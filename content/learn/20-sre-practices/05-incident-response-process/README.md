@@ -210,7 +210,7 @@ sequenceDiagram
     Exec->>Eng1: "Is this fixed in 5 minutes? We are losing customers!"
     Eng1->>DB: Runs manual SQL command to drop index without telling anyone
     Eng2->>App: Executes rolling pod restart simultaneously
-    Note over DB: Index drop deadlocks with rolling restart connections; 400 carts corrupted.
+    Note over DB: Index drop deadlocks with rolling restart connections · 400 carts corrupted.
     Note over Eng1,Eng2: Total chaos for 3.5 hours while engineers argue.
 ```
 

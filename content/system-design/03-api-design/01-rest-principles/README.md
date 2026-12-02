@@ -183,7 +183,7 @@ sequenceDiagram
 
     C->>GW: POST /orders/1001/cancellation<br/>Idempotency-Key: 7f3c-91ab
     GW->>O: forward + auth subject
-    O->>O: load order; shipped? missing?
+    O->>O: load order · shipped? missing?
     alt already shipped
         O-->>C: 409 Conflict
     else pending / paid

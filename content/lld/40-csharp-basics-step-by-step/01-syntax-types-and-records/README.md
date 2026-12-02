@@ -65,10 +65,10 @@ sequenceDiagram
     participant Roslyn as C# Compiler (NRT Enabled)
     participant Runtime as .NET Runtime
 
-    Dev->>Roslyn: string? email = req.Email;
-    Dev->>Roslyn: return email.Length;
+    Dev->>Roslyn: string? email = req.Email · 
+    Dev->>Roslyn: return email.Length · 
     Roslyn-->>Dev: CS8602 Error: Dereference of a possibly null reference!
-    Dev->>Roslyn: return email?.Length ?? 0;
+    Dev->>Roslyn: return email?.Length ?? 0 · 
     Roslyn-->>Runtime: Safe IL emitted (null-checked)
     Runtime-->>Dev: Returns 0 when email is null (No crash)
 ```

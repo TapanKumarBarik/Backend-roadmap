@@ -567,6 +567,9 @@ loss = lam * criterion(logits, y_a) + (1.0 - lam) * criterion(logits, y_b)
 #### Question 1: CutMix vs. Mixup Representation Dynamics
 **Interviewer**: *"Why does CutMix typically outperform Mixup on fine-grained visual classification and downstream dense prediction tasks (object detection, semantic segmentation), whereas Mixup often performs better on audio spectrograms or tabular embeddings?"*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer**:
 "The distinction lies in the **spatial locality of features** and the **natural manifold geometry** of the data modalities.
 
@@ -579,10 +582,15 @@ loss = lam * criterion(logits, y_a) + (1.0 - lam) * criterion(logits, y_b)
 3. **Continuous Fields (Audio & Tabular)**:
    In audio spectrograms or continuous tabular embeddings, features do not represent discrete physical boundaries in Euclidean space. Superimposing two audio waveforms ($\lambda s_1 + (1-\lambda)s_2$) corresponds physically to two acoustic sources sounding simultaneously. For audio and tabular distributions, linear superposition matches the generative process, making Mixup mathematically and empirically superior."
 
+</details>
+
 ---
 
 #### Question 2: Lipschitz Smoothness and Calibration Under Mixup
 **Interviewer**: *"Derive how Mixup acts as an implicit regularizer on the model's Lipschitz constant, and explain how this impacts Expected Calibration Error (ECE)."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer**:
 "Let $f: \mathcal{X} \to \mathbb{R}^K$ be a neural network. The Lipschitz constant $L$ with respect to the $\ell_2$ norm is defined as:
@@ -612,10 +620,15 @@ Mixup directly penalizes departures from this directional derivative. The networ
 Modern deep networks trained with standard cross-entropy on one-hot targets suffer from severe **overconfidence**: their predicted softmax probabilities are substantially higher than their empirical accuracy ($\mathbb{P}(\hat{y} = y | \hat{p} = p) \ll p$ for $p \to 1.0$). 
 Because Mixup trains the model on soft targets ($\lambda \in (0, 1)$), the network is explicitly penalized for outputting saturated probability vectors ($p_k \to 1.0$). The softmax outputs reflect continuous vicinal probabilities, dramatically reducing Expected Calibration Error (ECE) and producing well-calibrated confidence scores without requiring post-hoc temperature scaling."
 
+</details>
+
 ---
 
 #### Question 3: RandAugment vs. Reinforcement Learning Search Spaces
 **Interviewer**: *"Why does RandAugment achieve performance comparable to AutoAugment while reducing the hyperparameter search space from $10^{32}$ down to 2 parameters $(N, M)$? What is the theoretical flaw in AutoAugment's underlying premise?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer**:
 "AutoAugment operated on two fundamental premises:
@@ -632,10 +645,15 @@ Cubuk et al. (2020) demonstrated that the massive search space in AutoAugment wa
    * $M$: Distortion radius around training points.
 Because $(N, M)$ can be optimized directly on the target network using simple grid search, RandAugment eliminates proxy task bias, often outperforming AutoAugment on large models."
 
+</details>
+
 ---
 
 #### Question 4: Batch Normalization Interaction with Mixed Samples
 **Interviewer**: *"How does the presence of CutMix and Mixup samples affect Batch Normalization layers during training, and why did Touvron et al. (DeiT) propose specific strategies when combining data mixing with normalization?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer**:
 "Batch Normalization computes empirical mean $\mu_B$ and variance $\sigma_B^2$ across the current minibatch.
@@ -656,10 +674,15 @@ When Mixup or CutMix is applied to a batch:
 * **Clean-Sample Statistics Recalibration**: After training completes, freeze all network weights and perform a single forward pass over a subset of clean training images without augmentation, recalculating $\mu_{run}$ and $\sigma_{run}^2$ prior to inference.
 * **Layer Normalization / RMSNorm**: Vision Transformers (ViT, DeiT) rely on Layer Normalization rather than BatchNorm. Because LayerNorm computes moments independently per sample across channels ($D$), it eliminates batch-level covariance coupling and is substantially more invariant to mixed-sample distribution shifts."
 
+</details>
+
 ---
 
 #### Question 5: DistributedDataParallel (DDP) Vectorization of CutMix
 **Interviewer**: *"In a DistributedDataParallel (DDP) setup across 64 GPUs, how should CutMix be implemented to prevent inter-GPU communication overhead while avoiding intra-batch correlation?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer**:
 "In a large-scale DDP cluster:
@@ -678,3 +701,6 @@ x_mixed[:, :, y1:y2, x1:x2] = x[rand_index, :, y1:y2, x1:x2]
   To resolve this without exchanging image tensors:
   1. We only exchange the integer random seeds or random permutations across GPUs using a lightweight collective (`all_gather` on a single scalar seed, costing negligible bytes).
   2. Alternatively, ensure the global DataLoader employs pseudo-random distributed sampling (`DistributedSampler`) with high-entropy shuffling per epoch. Because each local batch of 8 is drawn independently from a pool of 1.2M images, intra-batch CutMix within the 8 samples provides sufficient diversity without any cross-node tensor communication."
+
+</details>
+

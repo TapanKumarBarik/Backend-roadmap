@@ -666,6 +666,9 @@ if __name__ == "__main__":
 ### Question 1: Durbin-Levinson Algorithm vs. Direct Matrix Inversion
 **Prompt:** "Why do production statistical systems use the Durbin-Levinson recurrence relation to compute PACF coefficients rather than inverting the Yule-Walker matrix directly via LU decomposition or Cholesky factorization?"
 
+<details>
+<summary>Show Model Answer</summary>
+
 #### Model Answer:
 "Directly inverting the $k \times k$ Yule-Walker autocorrelation matrix $R_k \boldsymbol{\phi}_k = \boldsymbol{\rho}_k$ presents two significant disadvantages in production:
 
@@ -675,10 +678,15 @@ if __name__ == "__main__":
    This allows an automated model selection service to evaluate AIC, BIC, and residual variance $v_m$ for all intermediate model orders simultaneously without re-running any matrix factorization.
 3. **Stability Guarantees:** At each step, $| \phi_{m,m} | < 1$ guarantees that the resulting autoregressive polynomial has roots strictly outside the unit circle (stationarity). If noise or rounding produces $|\phi_{m,m}| \ge 1$, the recursion detects non-stationarity instantly and can terminate early."
 
+</details>
+
 ---
 
 ### Question 2: Geometric PACF Cutoff in Moving Average (MA) Processes
 **Prompt:** "A candidate claims: 'For an $\text{MA}(1)$ process $Y_t = \epsilon_t + \theta \epsilon_{t-1}$, the ACF cuts off at lag 1, and the PACF cuts off at lag 1.' Is this statement correct? Derive the mathematical behavior of the PACF for an $\text{MA}(1)$ process."
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "The candidate's statement is incorrect. While the ACF of an $\text{MA}(1)$ process indeed cuts off cleanly at lag 1 ($\rho_1 = \frac{\theta}{1 + \theta^2}$ and $\rho_k = 0$ for all $k \ge 2$), the **PACF does not cut off**; it decays **infinitely** as a damped geometric progression.
@@ -706,10 +714,15 @@ $$\phi_{k,k} = \frac{-(-\theta)^k (1 - \theta^2)}{1 - \theta^{2(k+1)}} = \frac{(
 
 As $k$ grows, $\phi_{k,k}$ decays geometrically at rate $\theta^k$, oscillating in sign if $\theta > 0$. Hence, an $\text{MA}(q)$ process has a sharp cutoff at lag $q$ in the **ACF**, but displays **infinite geometric decay** in the **PACF**."
 
+</details>
+
 ---
 
 ### Question 3: Loess Smoothing Mechanics in STL Inner Loop
 **Prompt:** "Explain how STL decomposition isolates the seasonal component without allowing low-frequency macroeconomic trends to contaminate seasonal indices."
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "STL prevents trend contamination of seasonal indices through a multi-stage filtering sequence in its **inner loop**:
@@ -723,10 +736,15 @@ As $k$ grows, $\phi_{k,k}$ decays geometrically at rate $\theta^k$, oscillating 
    $$S_t = C_t - L_t$$
    Subtracting $L_t$ guarantees that the seasonal component $S_t$ has approximately zero mean across any full seasonal cycle ($\sum_{i=1}^m S_{t+i} \approx 0$), isolating the pure seasonal signal."
 
+</details>
+
 ---
 
 ### Question 4: Quenouille vs. Bartlett Confidence Intervals
 **Prompt:** "In an automated pipeline, an engineer tests whether lag 7 is a candidate autoregressive feature. Why must they use Quenouille's confidence bounds instead of Bartlett's formula when inspecting the PACF plot?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "Bartlett's formula and Quenouille's formula address two fundamentally distinct statistical estimators under different sampling distributions:
@@ -740,3 +758,6 @@ As $k$ grows, $\phi_{k,k}$ decays geometrically at rate $\theta^k$, oscillating 
    $$\hat{\phi}_{k,k} \xrightarrow{d} \mathcal{N}\left(0, \frac{1}{N}\right) \quad \forall k > p$$
 3. **Operational Implication:**
    When testing lag 7 for inclusion as an autoregressive feature, the engineer wants to determine whether lag 7 contains direct explanatory power **conditional on lags $1 \dots 6$**. The sample ACF cannot answer this because it conflates indirect paths. Quenouille's theorem guarantees that testing $\hat{\phi}_{7,7}$ against $\pm \frac{1.96}{\sqrt{N}}$ is a statistically valid Neyman-Pearson hypothesis test for whether the true autoregressive order $p \ge 7$."
+
+</details>
+

@@ -568,6 +568,9 @@ The team had recently migrated their codebase to support FP8 precision. In the l
 ### Question 1: Symmetry Breaking Mathematical Rigor
 **Interviewer:** *"Prove why a neural network initialized with identical weights fails to learn diverse features, even if the inputs across the batch are distinct and non-zero. Does adding non-zero identical biases (e.g., $W_{ij} = 0, b_i = 1$) break symmetry?"*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Let the weight matrix at layer 1 be $W \in \mathbb{R}^{d_1 \times d_0}$ with entries $W_{ij} = c$ for all $i \in \{1, \dots, d_1\}$ and $j \in \{1, \dots, d_0\}$. Let biases be $b_i = \beta$.
 
@@ -592,10 +595,15 @@ The gradients for all rows are identical. Under any standard optimizer (SGD, Ada
 $$W_{ij}^{(t+1)} = W_{ij}^{(t)} - \eta \frac{\partial \mathcal{L}}{\partial W_{ij}}$$
 Thus, all rows of $W$ remain identical for all future iterations. Adding identical non-zero biases ($b_i = 1$) does **not** break symmetry, because $b_i = 1$ is also invariant to the row index $i$. Symmetry can only be broken by introducing variation across the hidden dimension $i$, which requires sampling from a non-degenerate random distribution.
 
+</details>
+
 ---
 
 ### Question 2: The Factor of 2 in He vs. Xavier Initialization
 **Interviewer:** *"Walk through the mathematical derivation of why He (Kaiming) initialization requires a variance of $\frac{2}{n_{\text{in}}}$ whereas Xavier initialization requires $\frac{1}{n_{\text{in}}}$. What happens to signal variance if you apply Xavier initialization to a 100-layer ReLU network?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Consider the linear transformation $z_l = W_l a_{l-1}$, with $W_l \in \mathbb{R}^{d_l \times d_{l-1}}$ and $d_{l-1} = n_{\text{in}}$. Assume $W_l$ has zero mean and variance $\operatorname{Var}(W_l)$, independent of $a_{l-1}$.
@@ -626,10 +634,15 @@ If Xavier is used, $\operatorname{Var}(W_l) = \frac{1}{n_{\text{in}}}$. The recu
 $$\operatorname{Var}(z_l) = \frac{1}{2} \operatorname{Var}(z_{l-1}) \implies \operatorname{Var}(z_{100}) = \left(\frac{1}{2}\right)^{100} \operatorname{Var}(z_0) \approx 7.89 \times 10^{-31} \operatorname{Var}(z_0)$$
 The signal energy decays by a factor of $10^{30}$. In IEEE 754 float32, gradients and activations vanish completely into denormalized underflow, causing training to permanently stall on step 0.
 
+</details>
+
 ---
 
 ### Question 3: Fan-In vs. Fan-Out vs. Fan-Average Selection
 **Interviewer:** *"In PyTorch's `nn.init.kaiming_uniform_`, you can choose `mode='fan_in'` or `mode='fan_out'`. When would an engineer strictly choose `fan_out` over `fan_in`? What are the mathematical trade-offs?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 - **`mode='fan_in'`:** Enforces variance preservation during the **forward pass**:
@@ -648,10 +661,15 @@ If a layer has an aspect ratio $\rho = \frac{n_{\text{out}}}{n_{\text{in}}} \neq
 
 In networks with Batch Normalization or Layer Normalization, forward activation scale is automatically re-normalized at every layer. Thus, in modern normalized networks, `fan_out` is frequently preferred because backward gradient scale cannot be directly re-normalized by standard normalization layers.
 
+</details>
+
 ---
 
 ### Question 4: Orthogonal Initialization and Dynamical Isometry
 **Interviewer:** *"What is 'dynamical isometry'? Why does Orthogonal Initialization achieve dynamical isometry while Gaussian i.i.d. initialization can only achieve variance preservation?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 **Dynamical Isometry** is a mathematical property of a neural network where the input-output Jacobian $J = \frac{\partial z_L}{\partial z_0} \in \mathbb{R}^{d_L \times d_0}$ preserves the length of *every* singular vector, not merely the average variance. 
@@ -678,10 +696,15 @@ In the linear regime (or with activations designed to preserve isometry, such as
 $$J = \prod_{l=1}^L Q_l \implies J^T J = I$$
 Every singular value of the end-to-end Jacobian is identically 1, regardless of depth $L$. This allows training networks with hundreds or thousands of layers without normalization layers or skip connections (Saxe et al., 2013; Pennington et al., 2017).
 
+</details>
+
 ---
 
 ### Question 5: Residual Branch Initialization in Foundation Models
 **Interviewer:** *"In modern Pre-LN transformer models like GPT-3 or LLaMA, why are the final projection layers in the attention and MLP blocks initialized with $\sigma = \frac{0.02}{\sqrt{2 N_{\text{layers}}}}$ instead of standard $\sigma = 0.02$? Derive the variance accumulation in the residual stream."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Consider a Pre-LayerNorm Transformer consisting of $L$ sequential blocks. Let $x_l$ denote the activation vector in the main residual stream at layer $l$.
@@ -715,6 +738,8 @@ $$\sigma_{\text{proj}} = \frac{\sigma_0}{\sqrt{2L}}$$
 With the standard baseline $\sigma_0 = 0.02$:
 $$\sigma_{\text{proj}} = \frac{0.02}{\sqrt{2L}}$$
 This guarantees that $\operatorname{Var}(x_{2L}) \approx \operatorname{Var}(x_0) + \sigma_0^2 = 2 \sigma_0^2$, maintaining bounded variance and uniform gradient flow across all $L$ transformer layers.
+
+</details>
 
 ---
 

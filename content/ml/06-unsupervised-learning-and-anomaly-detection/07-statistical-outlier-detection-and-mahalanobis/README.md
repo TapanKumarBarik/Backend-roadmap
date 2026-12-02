@@ -737,6 +737,9 @@ The mathematical audit proved that a multivariate Mahalanobis monitor would have
 
 ### Question 1: Prove that under the assumption of multivariate normality $X \sim \mathcal{N}_p(\mu, \Sigma)$, the squared Mahalanobis distance $D_M^2(X)$ follows a Chi-squared distribution with $p$ degrees of freedom.
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Let $X \in \mathbb{R}^p$ be a multivariate random vector distributed as $X \sim \mathcal{N}_p(\mu, \Sigma)$, where $\Sigma \in \mathbb{R}^{p \times p}$ is symmetric and positive definite ($\Sigma \succ 0$).
 
@@ -764,9 +767,14 @@ $$D_M^2(X) = \left(\Sigma^{-1/2} (X - \mu)\right)^T \left(\Sigma^{-1/2} (X - \mu
 By definition, the sum of squares of $p$ independent standard normal variables $\sum_{k=1}^p Z_k^2$ follows a **Chi-squared distribution with $p$ degrees of freedom**:
 $$\boxed{D_M^2(X) \sim \chi^2_p} \quad \blacksquare$$
 
+</details>
+
 ---
 
 ### Question 2: Why does the classical sample covariance matrix fail in the presence of leverage points? Explain the Minimum Covariance Determinant (MCD) objective and why minimizing the determinant isolates outliers.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 The classical sample covariance matrix:
@@ -790,9 +798,14 @@ $$\text{Volume}\left(\{x \mid (x - \mu)^T \Sigma^{-1} (x - \mu) \le c^2\}\right)
 
 Therefore, minimizing $\det(\hat{\Sigma}_H)$ finds the subset of $h$ observations that occupies the **minimum spatial volume** in $\mathbb{R}^p$. Because outliers reside in sparse peripheral regions or are separated from the main cluster, including any outlier in the subset $H$ drastically inflates the bounding volume $\det(\Sigma_H)$. The optimizer strictly chooses the $h$ points from the dense, uncorrupted core, achieving a breakdown point up to **50%**.
 
+</details>
+
 ---
 
 ### Question 3: In an embedded IoT system with $p=8$ sensors sampling at 1 kHz, computing the exact FastMCD algorithm on every sample violates the real-time compute budget. Design a two-tier streaming architecture that provides robust Mahalanobis distance detection within 50 microseconds.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 To achieve robust multivariate anomaly detection within a 50-microsecond budget on constrained edge compute, we decouple the pipeline into an **asynchronous offline parameter estimation tier** and an **online $O(p^2)$ linear inference tier**:
@@ -823,9 +836,14 @@ To achieve robust multivariate anomaly detection within a 50-microsecond budget 
 2. **Robustness:** Parameters $(\mu_{\text{MCD}}, \Sigma_{\text{MCD}}^{-1})$ are estimated using 50% breakdown FastMCD, protecting the system against sensor drift and baseline corruption.
 3. **Thread Safety:** Atomic pointer updates ensure zero locks or mutex contention on the real-time scoring thread.
 
+</details>
+
 ---
 
 ### Question 4: Under what conditions does the Median Absolute Deviation (MAD) consistency constant equal $1.4826$? Derive this constant from first principles.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 The constant $b \approx 1.4826$ is derived to make the Median Absolute Deviation (MAD) an **asymptotically unbiased estimator of the population standard deviation $\sigma$** specifically for a **normal (Gaussian) distribution** $\mathcal{N}(\mu, \sigma^2)$.
@@ -864,9 +882,14 @@ $$\sigma = \frac{\text{MAD}(X)}{0.67448975} = \left(\frac{1}{0.67448975}\right) 
 **Conditions:**  
 This multiplier holds strictly for normally distributed data. If the population distribution is different (e.g., Uniform, Exponential, or Laplace), the multiplier must be re-derived using the respective quantile function of $|X - \tilde{x}|$.
 
+</details>
+
 ---
 
 ### Question 5: When feature dimensionality $p$ exceeds the number of observations $N$ ($p > N$), what happens to the Mahalanobis distance calculation? How do you architect a mathematically valid detector in this regime?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 When $p > N$:
@@ -888,6 +911,8 @@ When $p > N$:
    - As an anomalous distance *within* the principal subspace (measured by $D_{M, k}^2$).
    - As an orthogonal projection *outside* the principal subspace (measured by the reconstruction error / Q-statistic: $Q = \|x - \hat{x}_{\text{PCA}}\|^2$).  
    A production-grade detector combines both metrics: $T^2 = D_{M, k}^2$ (Hotelling's $T^2$) and SPE (Squared Prediction Error).
+
+</details>
 
 ---
 

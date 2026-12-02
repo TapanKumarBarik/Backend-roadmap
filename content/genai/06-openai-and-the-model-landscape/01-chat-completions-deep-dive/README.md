@@ -107,7 +107,7 @@ sequenceDiagram
     API-->>Worker: HTTP 200 OK<br/>content: '{"id": 8812, "items": [{"price": 100.0, "tax":'<br/>finish_reason: "length"
     Worker->>Worker: json.loads(content) -> CRASH: JSONDecodeError!
     Worker-->>Queue: Process exits (SIGABRT)
-    Note over Queue: Invoice #8812 becomes a poison pill.<br/>Queue deadlocks; all billing halts!
+    Note over Queue: Invoice #8812 becomes a poison pill.<br/>Queue deadlocks · all billing halts!
 ```
 
 ### The Architectural Hardening & Fix

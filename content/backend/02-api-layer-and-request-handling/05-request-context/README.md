@@ -73,7 +73,7 @@ sequenceDiagram
     Note over Server: Thread 2 sets global CURRENT_USER = 'Bob' (Overwrites Alice!)
     
     Note over Server: Thread 1 wakes up to save Alice's order!
-    Server->>DB: INSERT INTO orders (user_id, amount) VALUES (CURRENT_USER, $500);
+    Server->>DB: INSERT INTO orders (user_id, amount) VALUES (CURRENT_USER, $500) · 
     Note over DB: Order is inserted with user_id = 'Bob'!
     Note over DB: Alice's credit card charged Bob's account!
     Note over Alice,Bob: Severe Data Breach: User records corrupted across tenants!

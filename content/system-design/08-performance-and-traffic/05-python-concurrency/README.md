@@ -187,13 +187,13 @@ max_requests = 10000
 ```mermaid
 sequenceDiagram
     participant LB
-    participant Loop
+    participant EventLoop
     participant SyncHTTP
 
-    LB->>Loop: 50 concurrent requests
-    Loop->>SyncHTTP: blocking call 300ms
-    Note over Loop: Cannot schedule others
-    LB-->>LB: p99 → seconds; CPU low
+    LB->>EventLoop: 50 concurrent requests
+    EventLoop->>SyncHTTP: blocking call 300ms
+    Note over EventLoop: Cannot schedule others
+    LB-->>LB: p99 → seconds · CPU low
 ```
 
 **Lesson:** Async code is only as concurrent as its least asynchronous line.

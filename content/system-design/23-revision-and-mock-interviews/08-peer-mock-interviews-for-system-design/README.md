@@ -124,7 +124,7 @@ sequenceDiagram
     I->>C: 2. Three specific gaps (rubric row + exact minute + quote)
     I->>C: 3. Concrete alternative phrasing for the biggest gap
     I->>C: 4. Reveal numeric 8-row rubric scores (X/32)
-    C->>I: Write notes without defending; pick ONE fix for next week
+    C->>I: Write notes without defending · pick ONE fix for next week
 ```
 
 ---

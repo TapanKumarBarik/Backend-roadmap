@@ -434,6 +434,9 @@ if __name__ == "__main__":
 ### Question 1: The `closed='left'` vs. `closed='right'` Rolling Leak
 **Prompt:** "In an automated feature engineering pipeline written in Pandas, a developer uses `df['sales'].rolling(window=7).mean()` to predict daily sales. Explain the mathematical error in this code and write the exact one-line fix to eliminate leakage."
 
+<details>
+<summary>Show Model Answer</summary>
+
 #### Model Answer:
 "In Pandas, the `.rolling()` operator defaults to `closed='right'`. For any row at timestamp $t$, the rolling window includes the observation recorded at timestamp $t$:
 
@@ -454,10 +457,15 @@ df["sales_rolling_mean_7"] = df["sales"].rolling(window=7, closed="left").mean()
 ```
 This guarantees that the feature strictly conditions on $\{y_{t-1}, y_{t-2}, \dots, y_{t-7}\}$."
 
+</details>
+
 ---
 
 ### Question 2: Why GBDTs Fail at Trend Extrapolation
 **Prompt:** "Why do tree-based models like LightGBM and XGBoost fail to extrapolate linear trends outside the min/max range of historical training targets, and what architectural modifications are required to enable linear trend extrapolation?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "Tree-based regression models partition the feature space into orthogonal hyper-rectangles using axis-aligned decision stumps:
@@ -480,10 +488,15 @@ where $c_m$ is a constant scalar (the mean of targets falling into leaf region $
    $$\hat{y}_{t+h} = \hat{T}_{t+h} + \hat{r}_{t+h}^{\text{GBDT}}$$
 3. **Linear Tree Ensembles:** Use LightGBM's `linear_tree=True` mode, which fits linear models $\mathbf{w}_m^T \mathbf{x} + b_m$ in leaf nodes rather than constant values $c_m$."
 
+</details>
+
 ---
 
 ### Question 3: PACF-Driven Feature Pruning in High-Dimensional Feature Stores
 **Prompt:** "An automated feature store generates 120 historical lags and 40 rolling window statistics for each time series. How do you design an automated, statistically grounded pruning algorithm to reduce this feature set to under 15 features before training LightGBM?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "To prune redundant and collinear temporal features without losing predictive signal, we implement a two-stage filter and wrapper architecture:
@@ -508,3 +521,6 @@ where $c_m$ is a constant scalar (the mean of targets falling into leaf region $
 
 **Stage 3: Permutation Importance Pruning**
 Train a shallow LightGBM model on the top 20 candidates across purged walk-forward cross-validation folds. Retain the top 12–15 features by Out-of-Fold Permutation Importance, discarding features whose permutation yields negative or zero change in validation loss."
+
+</details>
+

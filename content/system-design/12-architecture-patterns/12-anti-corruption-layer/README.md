@@ -221,8 +221,8 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    L["Legacy Perl API"] -->|"{\"total\": \"19.99\", \"curr\": \"USD\"}"| N["New Checkout (No ACL)"]
-    L2["Legacy Perl API (JPY order)"] -->|"{\"total\": 2000, \"curr\": \"JPY\"}"| N
+    L["Legacy Perl API"] -->|"{'total': '19.99', 'curr': 'USD'}"| N["New Checkout (No ACL)"]
+    L2["Legacy Perl API (JPY order)"] -->|"{'total': 2000, 'curr': 'JPY'}"| N
     N -->|"Assumed dollars * 100 -> 200000 yen!"| P["Payment Gateway (Overcharged 100x)"]
 ```
 

@@ -71,7 +71,7 @@ sequenceDiagram
     participant DB as Shared PostgreSQL DB
 
     AdminA->>API: GET /v1/incidents?status=OPEN
-    Note over API: Developer forgot "AND tenant_id = :tenant_id"!<br/>Query runs: SELECT * FROM incidents WHERE status = 'OPEN';
+    Note over API: Developer forgot "AND tenant_id = :tenant_id"!<br/>Query runs: SELECT * FROM incidents WHERE status = 'OPEN' · 
     API->>DB: Executes unscoped query across shared table
     DB-->>API: Returns rows belonging to Hospitals A, B, C, D...
     API-->>AdminA: Displays 4,200 confidential malpractice records from competitor hospitals!

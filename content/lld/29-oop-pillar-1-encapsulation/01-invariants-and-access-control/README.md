@@ -48,6 +48,12 @@ A short way to remember them:
 - **Information hiding** is the *goal* (secrets that can change).
 - **Abstraction** is the *view* (a simple face for the caller).
 
+```mermaid
+flowchart LR
+    CALLER["Caller"] -->|"Simple Contract (Abstraction)"| DOOR["Public Methods (Encapsulation Door)"]
+    DOOR -->|"Validates Invariants"| PRIV["Private State _balance_cents (Information Hiding)"]
+```
+
 They help each other, but they are not the same. You can have a class with private fields (encapsulation) that still leaks every detail through its method names (poor abstraction). Chapter [30](../30-oop-pillar-2-abstraction/README.md) covers abstraction in full.
 
 ---
@@ -214,9 +220,26 @@ C# `private` is a guarantee at compile time. (Reflection can still reach private
 
 > **Say this aloud:** "In Python, private is a convention plus tooling. In C#, it is a compiler guarantee. Either way, I decide what the public surface is, and I keep it small."
 
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Caller
+    participant Good as GoodAccount (_balance)
+    Caller->>Good: withdraw(500)
+    Good->>Good: Check 500 <= _balance?
+    Good-->>Caller: ValueError: insufficient funds (Invariant preserved!)
+```
+
 ---
 
+## Practice Exercises
 
+1. **Why is `account.balance = -500` impossible in a properly encapsulated class?**
+   <details><summary>Show Answer</summary>The internal state (`_balance` / `_balanceCents`) is private, and every mutating method (`deposit`, `withdraw`) enforces the non-negative invariant before updating it.</details>
+2. **How does Python's `_count` differ from C#'s `private int _count`?**
+   <details><summary>Show Answer</summary>Python's `_count` is a convention enforced by linters/type-checkers and code review; C#'s `private` is enforced by the compiler (`CS0122`).</details>
+3. **Name the difference between Encapsulation and Information Hiding in one sentence.**
+   <details><summary>Show Answer</summary>Encapsulation bundles data and invariant-checking methods behind a controlled door, while information hiding keeps internal representation choices (like storing dollars vs. integer cents) secret so they can change safely.</details>
 
 ---
 

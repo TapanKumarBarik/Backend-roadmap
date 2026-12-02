@@ -71,7 +71,7 @@ sequenceDiagram
   NodeA-->>NodeD: steal p3
   NodeB-->>NodeD: steal p7
   NodeC-->>NodeD: steal p11
-  Note over Cluster: 3/12 = 25% move; keys keep their partition
+  Note over Cluster: 3/12 = 25% move · keys keep their partition
 ```
 
 *Figure 2. Fixed partitions: only whole partitions move; keys never change partition ID.*

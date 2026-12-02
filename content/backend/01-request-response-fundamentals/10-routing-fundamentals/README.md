@@ -78,7 +78,7 @@ sequenceDiagram
     Client->>Router: GET /users/me (With Bearer Token)
     Note over Router: Router tests Rule 1: /users/{id}<br/>Matches! Extracts id = "me"!
     Router->>HandlerId: Invoke GetUserById(id="me")
-    HandlerId->>DB: SELECT * FROM users WHERE id = 'me';
+    HandlerId->>DB: SELECT * FROM users WHERE id = 'me' · 
     Note over DB: PostgreSQL Error: invalid input syntax for type integer: "me"!
     DB-->>HandlerId: Query Failed (DB Error)
     HandlerId-->>Client: HTTP 500 Internal Server Error<br/>{"error": "Database error"}

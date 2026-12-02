@@ -110,9 +110,9 @@ sequenceDiagram
     Int->>Cand: "Tell me about a time you solved a hard scaling bottleneck."
     Cand->>Int: Deliver 2-min STAR-D (p95 3.2s -> 420ms via CDC search index)
     Int->>Cand: Probe 1: "Why didn't you just add Redis caching?"
-    Cand->>Int: "Long-tail query hit rate was <18%; caching wouldn't fix cold p95."
+    Cand->>Int: "Long-tail query hit rate was <18% · caching wouldn't fix cold p95."
     Int->>Cand: Probe 2: "What broke during rollout?"
-    Cand->>Int: "Found 2 CDC drift bugs at 5% canary; added hourly reconciliation."
+    Cand->>Int: "Found 2 CDC drift bugs at 5% canary · added hourly reconciliation."
     Int->>Cand: Probe 3: "What would you do differently?"
     Cand->>Int: "Build automated drift detection before enabling shadow traffic."
 ```

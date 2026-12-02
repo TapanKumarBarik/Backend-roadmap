@@ -612,6 +612,9 @@ However, because `scheduler.step()` was invoked unconditionally:
 
 ### Question 1: Explain why `optimizer.zero_grad(set_to_none=True)` improves performance and lowers peak VRAM usage compared to `zero_grad()`.
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 By default, `optimizer.zero_grad()` iterates over every parameter tensor $p \in \Theta$ and invokes `p.grad.zero_()`. 
 1. **Kernel Overhead & Bandwidth:** Calling `zero_()` executes an asynchronous CUDA memset/fill kernel across all parameter tensors in memory. For a 10-billion parameter model, this requires reading and writing 40 GB of floating-point data across the GPU memory bus solely to write zeros.
@@ -624,9 +627,14 @@ When using `set_to_none=True`:
 3. **Lower Peak VRAM:** The PyTorch C++ caching allocator reclaims the memory pages previously occupied by `p.grad`. During the forward pass, intermediate activation tensors can dynamically reuse these exact physical memory pages.
 4. **Direct Assignment:** During backpropagation, `AccumulateGrad` detects that `!p.grad` and performs a direct memory assignment ($p.\text{grad} = \delta$) rather than an addition kernel, saving 50% of memory bandwidth during leaf gradient accumulation.
 
+</details>
+
 ---
 
 ### Question 2: Walk through the exact mathematics and failure condition of `torch.amp.GradScaler`. What happens if you clip gradients before `scaler.unscale_(optimizer)`?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 `GradScaler` addresses IEEE 754 float16 dynamic range limitations. In FP16, the exponent is 5 bits with bias 15, meaning numbers smaller than $2^{-24} \approx 5.96 \times 10^{-8}$ underflow to zero.
@@ -659,9 +667,14 @@ If an engineer mistakenly calls `clip_grad_norm_` **before** `scaler.unscale_(op
 
 6. **The Failure Mode:** The true gradients are accidentally divided by $S \approx 65,536$! The effective gradient updates become microscopic ($10^{-5}$ of their intended value), freezing the model weights and stalling training completely.
 
+</details>
+
 ---
 
 ### Question 3: What is the architectural difference between `torch.no_grad()` and `torch.inference_mode()`? Why is `inference_mode()` preferred for production inference?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Both context managers suppress the construction of the dynamic Directed Acyclic Graph (DAG) during the forward pass, but they operate at fundamentally different levels of the PyTorch C++ engine (`c10` / `torch::autograd`):
@@ -677,9 +690,14 @@ Both context managers suppress the construction of the dynamic Directed Acyclic 
    - Any attempt to use an inference tensor in a subsequent autograd recording context throws a compile-time/runtime error.
    - **Production Advantage:** `inference_mode()` provides measurable throughput gains (5-15% lower CPU overhead) in low-latency microservices where thousands of inference calls execute per second.
 
+</details>
+
 ---
 
 ### Question 4: In distributed spot-instance training, how do you guarantee zero checkpoint corruption upon sudden SIGTERM / SIGKILL preemption signals?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Guaranteeing zero checkpoint corruption requires adhering to the **Atomic Write and Sync Protocol**:
@@ -691,9 +709,14 @@ Guaranteeing zero checkpoint corruption requires adhering to the **Atomic Write 
    - **Atomic Directory Entry Replacement (`os.replace`):** Execute `os.replace(tmp_path, target_path)`. Under POSIX standards, `rename()` / `os.replace()` is an atomic filesystem operation. The directory entry for `"checkpoint.pt"` flips instantaneously from the old inode to the new inode.
    - If preemption occurs before `os.replace`, the old checkpoint remains 100% pristine and uncorrupted. If it occurs after, the new checkpoint is 100% complete.
 
+</details>
+
 ---
 
 ### Question 5: Why is gradient accumulation mathematically equivalent to a larger batch size, and why must the loss be divided by the accumulation steps $K$ before `loss.backward()`?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Gradient descent updates parameters via the gradient of the mean loss across a global batch of size $M$:
@@ -716,6 +739,8 @@ $$\nabla_\theta \mathcal{L}(\theta) = \sum_{k=1}^K \nabla_\theta \left( \frac{\m
 Because PyTorch's autograd engine **accumulates gradients by addition** (`p.grad += incoming_grad`) on every invocation of `backward()`, calling `(loss / K).backward()` across $K$ consecutive steps mathematically sums $\frac{1}{K} \nabla_\theta \mathcal{L}_k(\theta)$.
 When `optimizer.step()` is invoked on the $K$-th step, the accumulated gradient in `p.grad` equals the exact mathematical gradient of the full global batch size $M$.
 If you fail to divide by $K$, the accumulated gradient will be $K$ times larger than intended, effectively multiplying the learning rate by $K$ and destabilizing training.
+
+</details>
 
 ---
 

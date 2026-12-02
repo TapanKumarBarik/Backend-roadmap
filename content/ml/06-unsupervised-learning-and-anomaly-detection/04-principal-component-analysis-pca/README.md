@@ -801,6 +801,9 @@ In supervised machine learning, variance does not necessarily equal predictive r
 
 ### Question 1: Provide the complete mathematical derivation showing why the maximum variance formulation of PCA yields the eigenvectors of the sample covariance matrix.
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Let $X \in \mathbb{R}^{N \times d}$ be a centered continuous data matrix ($\frac{1}{N} \sum_{i=1}^N x_i = \mathbf{0}$). The empirical sample covariance matrix is $\Sigma = \frac{1}{N} X^T X \in \mathbb{R}^{d \times d}$.  
 We seek a unit vector $u \in \mathbb{R}^d$ ($u^T u = 1$) that maximizes the empirical sample variance of the projected data $y = X u$:
@@ -831,9 +834,14 @@ $$\text{Var}(y) = u^T \Sigma u = u^T (\lambda u) = \lambda (u^T u) = \lambda \cd
 
 The projected variance along direction $u$ equals the eigenvalue $\lambda$. Therefore, to maximize projected variance, $u_1$ must be the eigenvector corresponding to the **maximum eigenvalue** $\lambda_1 = \lambda_{max}(\Sigma)$.
 
+</details>
+
 ---
 
 ### Question 2: Prove why computing PCA via Singular Value Decomposition (SVD) of the centered data matrix is numerically superior to computing the eigendecomposition of the covariance matrix $X^T X$.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Let $X \in \mathbb{R}^{N \times d}$ be the centered data matrix. The sample covariance is $\Sigma = \frac{1}{N} X^T X$.  
@@ -860,9 +868,14 @@ Computing the matrix product $X^T X$ requires $\mathcal{O}(N d^2)$ dot products:
 $$(X^T X)_{jk} = \sum_{i=1}^N X_{ij} X_{ik}$$
 When large positive and negative numbers are summed, catastrophic cancellation occurs, discarding lower-order bits. SVD via Golub-Kahan-Reinsch bidiagonalization operates via orthogonal Householder reflections directly on $X$, computing singular values without forming sums of squares.
 
+</details>
+
 ---
 
 ### Question 3: In Kernel PCA, explain why we cannot explicitly center the feature vectors $\Phi(x)$ in Hilbert space, and derive the implicit centering equation for the Gram matrix $\tilde{K}$.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 In Kernel PCA, input vectors $x \in \mathbb{R}^d$ are mapped to a high-dimensional feature space $\mathcal{F}$ via non-linear mapping $\Phi(x)$. For kernels such as the Radial Basis Function (RBF) kernel:
@@ -896,9 +909,14 @@ $$\tilde{K} = K - \mathbf{1}_N K - K \mathbf{1}_N + \mathbf{1}_N K \mathbf{1}_N 
 
 This enables us to compute the exact centered Gram matrix using only matrix multiplications on the uncentered kernel evaluations $K_{ij} = k(x_i, x_j)$, without ever instantiating vectors in $\mathcal{F}$.
 
+</details>
+
 ---
 
 ### Question 4: State the Eckart-Young-Mirsky Theorem and explain how it proves that PCA provides the optimal low-rank linear matrix approximation.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 The **Eckart-Young-Mirsky Theorem** (1936, generalized by Mirsky 1960) provides the theoretical foundation for truncated SVD and PCA as the optimal low-rank matrix approximation.
@@ -929,6 +947,8 @@ By the Eckart-Young-Mirsky theorem, no linear subspace of dimension $k$ can achi
 $$\frac{1}{N} \|X - \tilde{X}\|_F^2 = \frac{1}{N} \sum_{j=k+1}^d s_j^2 = \sum_{j=k+1}^d \lambda_j$$
 
 This proves that PCA is not merely a heuristic; it is the unique, mathematically optimal linear dimensional reduction for minimizing Euclidean reconstruction error.
+
+</details>
 
 ---
 

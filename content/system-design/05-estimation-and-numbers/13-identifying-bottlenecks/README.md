@@ -110,7 +110,7 @@ sequenceDiagram
     participant DB
     App->>Pool: checkout
     Pool-->>App: wait (exhausted)
-    Note over App,DB: CPU fine; connections are the bottleneck
+    Note over App,DB: CPU fine · connections are the bottleneck
 ```
 
 ---

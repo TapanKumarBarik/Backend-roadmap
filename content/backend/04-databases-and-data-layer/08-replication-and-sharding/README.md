@@ -78,7 +78,7 @@ sequenceDiagram
     
     User->>API: 2. GET /v1/profile (Immediately within 50ms)
     Note over API: Router routes GET to read replica pool!
-    API->>Replica: SELECT bio FROM users WHERE id = 42;
+    API->>Replica: SELECT bio FROM users WHERE id = 42 · 
     Note over Replica: Replica WAL stream is 1,400ms BEHIND Primary!<br/>Replica still has old row: bio = "Junior Developer"!
     Replica-->>API: bio = "Junior Developer"
     API-->>User: 200 OK (Renders old stale bio!)

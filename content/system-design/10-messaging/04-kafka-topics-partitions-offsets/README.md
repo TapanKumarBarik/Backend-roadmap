@@ -146,8 +146,8 @@ sequenceDiagram
     B-->>C: Offset 40
     C->>B: Fetch(offset=40)
     B-->>C: Records 40..106 (includes k2:null tombstone)
-    Note over Cleaner: Segment closes; Cleaner runs
-    Cleaner->>Cleaner: Keeps latest k1:v2@105; keeps k2:null until delete.retention.ms
+    Note over Cleaner: Segment closes · Cleaner runs
+    Cleaner->>Cleaner: Keeps latest k1:v2@105 · keeps k2:null until delete.retention.ms
     Note over Cleaner: After 24h, k2:null tombstone is purged
 ```
 

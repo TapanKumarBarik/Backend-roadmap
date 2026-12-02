@@ -524,6 +524,9 @@ Pointwise Loss: L = -y_click * log(p_click) - (1 - y_click) * log(1 - p_click)
 
 ### Question 1: What is the fundamental mathematical difference between Pointwise, Pairwise, and Listwise Learning to Rank, and why does Listwise consistently yield superior online ranking metrics?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 The distinction lies in the **loss domain** and its alignment with permutation metrics:
 
@@ -538,9 +541,14 @@ The distinction lies in the **loss domain** and its alignment with permutation m
 1. **Position Decay Alignment**: In real-world retrieval, ranking errors at position 1 are dramatically more costly than errors at position 50. Pointwise loss treats errors at all positions identically. Pairwise loss treats an inversion between ranks $(1, 2)$ identically to an inversion between ranks $(81, 82)$. Listwise formulations (like LambdaMART) scale gradients directly by $|\Delta \text{NDCG}|$, where the logarithmic discount factor $\frac{1}{\log_2(\text{rank} + 1)}$ guarantees that top positions exert massive gradient forces.
 2. **Query Normalization**: Listwise algorithms divide gains by the Ideal DCG ($\text{IDCG}_q$), ensuring queries with many relevant items do not dominate queries with few relevant items.
 
+</details>
+
 ---
 
 ### Question 2: In LambdaMART, the target ranking metric (NDCG) is non-differentiable. How does LambdaRank bypass this theoretical limitation to compute virtual gradients?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Direct gradient descent requires evaluating the derivative of the loss with respect to continuous model scores: $\frac{\partial \mathcal{L}}{\partial s_i}$. Because NDCG is calculated via step-function ranks:
@@ -562,9 +570,14 @@ LambdaRank bypasses this by **reversing the derivative derivation**:
 
 LambdaMART then treats these $\lambda_i$ values as pseudo-residuals and fits regression trees to them via Gradient Boosting.
 
+</details>
+
 ---
 
 ### Question 3: How does Bayesian Personalized Ranking (BPR) prevent negative sampling degradation in implicit feedback datasets?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 In implicit feedback, unobserved interactions ($y_{ui} = 0$) are highly ambiguous: they represent either true negative preference or lack of exposure.
@@ -584,9 +597,14 @@ BPR eliminates absolute negative assumptions entirely by reformulating ranking i
 
 This weaker, strictly relative assumption prevents the model from crushing latent affinities on unobserved long-tail items, maintaining high generalization and ranking fidelity.
 
+</details>
+
 ---
 
 ### Question 4: Under what production latency constraints would an engineering team choose LambdaMART over a Deep Learning Recommendation Model (e.g., DLRM), and vice versa?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 The choice between LambdaMART (GBDT) and Deep Learning (DLRM / Transformers) is governed by latency budgets, feature modalities, and infrastructure complexity:
@@ -600,3 +618,6 @@ The choice between LambdaMART (GBDT) and Deep Learning (DLRM / Transformers) is 
 1. **High-Cardinality Sparse Categorical IDs**: Deep models utilize dynamic embedding tables (e.g., millions of user IDs, item IDs, search terms) that can be trained end-to-end via gradient descent. Tree models choke on categorical features with cardinality $> 10^4$.
 2. **Multimodal Inputs**: The ranking stage must consume dense unstructured data (product image vectors, BERT text embeddings, real-time audio features).
 3. **Continuous Streaming Updates**: Deep models can be updated incrementally online via single-batch SGD passes as clicks stream in via Kafka. Retraining GBDTs incrementally is structurally difficult and typically requires periodic batch refits.
+
+</details>
+

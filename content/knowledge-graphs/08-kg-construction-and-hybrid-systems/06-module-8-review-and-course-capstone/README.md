@@ -18,9 +18,122 @@ flowchart TD
     M7 --> M8
 ```
 
+### Quick Reference Cheat Sheet
+- **Deterministic ETL (`8.1`):** Derive stable IRIs from canonical IDs (`oa:W1001`), never `uuid4()`, so pipeline retries remain idempotent.
+- **Entity Resolution (`8.2`):** Use **Blocking** (e.g., ORCID or surname + initial) before pairwise similarity; prefer canonical IRI merging or `skos:exactMatch` over `owl:sameAs`.
+- **Knowledge Graph Embeddings (`8.3`):** `TransE`, `ComplEx`, and `RotatE` score missing links in continuous vector space for link prediction and candidate ranking.
+- **GraphRAG (`8.4`):** Ground LLM retrieval in deterministic subgraph traversals (Cypher / SPARQL `CONSTRUCT`) and constrain LLM-to-KG extraction with `ontologies/openalex-ontology.ttl` + `pyshacl`.
+- **Governance & Lineage (`8.5`):** Load each ETL batch into a dedicated **Named Graph** stamped with **PROV-O** (`prov:wasGeneratedBy`, `prov:generatedAtTime`) for 1-command `DROP GRAPH` rollback.
+
 ---
 
-## 2. Module 8 & Course Final Quiz (5 Questions)
+## 2. Production ETL, Validation & Rollback Sequence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SRC as "OpenAlex API / LLM Extractor"
+    participant ETL as "Python ETL + Blocking ER"
+    participant GATE as "pyshacl Validation Gate"
+    participant STORE as "Fuseki Named Graph + PROV-O"
+    participant DLQ as "dead_letter.ttl Quarantine"
+
+    SRC->>ETL: Raw JSONL / extracted triples
+    ETL->>ETL: Mint deterministic IRIs (oa:W1001)
+    ETL->>GATE: Validate batch against shapes/openalex-shapes.ttl
+    alt conforms == True
+        GATE->>STORE: Load into Named Graph + stamp prov:Activity
+    else conforms == False
+        GATE->>DLQ: Quarantine invalid entities + SHACL report
+    end
+    Note over STORE: Bad batch? Roll back via DROP GRAPH &lt · batch-iri&gt · 
+```
+
+---
+
+## 3. Common Module 8 Pitfalls
+
+| Mistake | Symptom | Fix |
+| :--- | :--- | :--- |
+| Minting `uuid4()` IRIs inside ETL loops | Re-running a failed batch creates duplicate `:Work` and `:Author` nodes | Derive deterministic IRIs from source IDs (`oa:W1001`) or canonical hashes |
+| Running all-pairs Entity Resolution without Blocking | $O(N^2)$ comparisons stall pipelines at 100k+ authors | Group by blocking keys (ORCID, normalized surname + initial) first |
+| Using `owl:sameAs` across noisy external datasets | Minor attribute conflicts cascade into global OWL inconsistencies | Merge to a canonical IRI during ETL or link with `skos:exactMatch` / `skos:closeMatch` |
+| Loading unvalidated LLM triples into the Default Graph | Hallucinated predicates pollute production and cannot be rolled back cleanly | Gate with `pyshacl` against `shapes/openalex-shapes.ttl` and isolate batches in `PROV-O` Named Graphs |
+
+---
+
+## 4. Runnable Python Verification Script (`rdflib 7.6.0` + `pyshacl 0.40.2`)
+
+Run this **Python 3.12+** Capstone verification script to confirm deterministic IRI generation, `pyshacl` batch gating, `dead_letter` quarantine routing, and `PROV-O` Named Graph lineage in a single `Dataset`:
+
+```python
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["rdflib==7.6.0", "pyshacl==0.40.2"]
+# ///
+from datetime import datetime, timezone
+from pathlib import Path
+from rdflib import Dataset, Graph, Literal, Namespace, RDF, XSD
+import pyshacl
+
+OA = Namespace("https://openalex.org/")
+ONTO = Namespace("https://example.org/openalex/onto#")
+PROV = Namespace("http://www.w3.org/ns/prov#")
+
+SAMPLE_SHAPES = """
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix onto: <https://example.org/openalex/onto#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+onto:WorkShape a sh:NodeShape ;
+    sh:targetClass onto:Work ;
+    sh:property [ sh:path onto:title ; sh:minCount 1 ; sh:datatype xsd:string ] .
+"""
+
+
+def run_capstone_gate(
+    shapes_path: Path = Path("shapes/openalex-shapes.ttl"),
+) -> None:
+    shapes = Graph().parse(shapes_path, format="turtle") if shapes_path.exists() else Graph().parse(data=SAMPLE_SHAPES, format="turtle")
+    ds = Dataset()
+    batch_iri = OA["batch/2026_12_02"]
+    batch_graph = ds.graph(batch_iri)
+    dead_letter = Graph()
+
+    records = [
+        {"id": "W1001", "title": "GraphRAG with SHACL"},
+        {"id": "W_BAD", "title": None},
+    ]
+
+    for rec in records:
+        cand = Graph()
+        subj = OA[rec["id"]]  # Deterministic IRI (idempotent on retries)
+        cand.add((subj, RDF.type, ONTO.Work))
+        if rec["title"]:
+            cand.add((subj, ONTO.title, Literal(rec["title"], datatype=XSD.string)))
+
+        conforms, _, _ = pyshacl.validate(cand, shacl_graph=shapes)
+        target = batch_graph if conforms else dead_letter
+        for triple in cand:
+            target.add(triple)
+
+    # Stamp PROV-O lineage on the Named Graph
+    ds.default_context.add((batch_iri, RDF.type, PROV.Entity))
+    ds.default_context.add((batch_iri, PROV.generatedAtTime, Literal(datetime.now(timezone.utc).isoformat(), datatype=XSD.dateTime)))
+
+    assert len(batch_graph) == 2, f"Expected 2 valid triples in Named Graph, got {len(batch_graph)}"
+    assert len(dead_letter) == 1, f"Expected 1 quarantined triple, got {len(dead_letter)}"
+    assert (batch_iri, PROV.generatedAtTime, None) in ds.default_context
+    print(f"[PASS] Capstone gate verified (named_graph={len(batch_graph)}, dead_letter={len(dead_letter)}).")
+
+
+if __name__ == "__main__":
+    run_capstone_gate()
+```
+
+---
+
+## 5. Module 8 & Course Final Quiz (5 Questions)
 
 ### Question 1
 Why should an RDF ETL pipeline derive deterministic IRIs (e.g., `oa:W1001`) instead of `uuid4()`?
@@ -94,7 +207,7 @@ What is the cleanest way to support instant rollback of a bad ETL batch in an RD
 
 ---
 
-## 3. Course Capstone Checklist (OpenAlex or Your Domain Adapter)
+## 6. Course Capstone Checklist (OpenAlex or Your Domain Adapter)
 
 Verify your complete end-to-end Knowledge Graph repository:
 

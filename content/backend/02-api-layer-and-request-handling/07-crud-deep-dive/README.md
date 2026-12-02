@@ -57,7 +57,7 @@ sequenceDiagram
 
     Note over Scraper: Scraper iterates through product pages: page=1, page=2... page=25,000!
     Scraper->>API: GET /products?limit=20&offset=500000
-    API->>DB: SELECT * FROM products ORDER BY created_at OFFSET 500000 LIMIT 20;
+    API->>DB: SELECT * FROM products ORDER BY created_at OFFSET 500000 LIMIT 20 · 
     Note over DB: Postgres reads 500,020 index tuples from SSD storage!
     Note over DB: Database buffer pool exhausts RAM · Disk I/O hits 100%!
     Note over DB: Query executes for 18.4 seconds!
@@ -97,14 +97,14 @@ sequenceDiagram
     participant DB as Database
 
     Mobile->>API: 1. GET /feed?limit=2&offset=0 (Page 1)
-    API->>DB: SELECT * FROM posts ORDER BY id DESC LIMIT 2 OFFSET 0;
+    API->>DB: SELECT * FROM posts ORDER BY id DESC LIMIT 2 OFFSET 0 · 
     DB-->>Mobile: Returns Posts [Post #100, Post #99]
     Note over Mobile: User pauses on screen reading Post #100
 
     Note over DB: Concurrent creators publish 2 brand new posts! [Post #102, Post #101]
 
     Mobile->>API: 2. GET /feed?limit=2&offset=2 (Page 2)
-    API->>DB: SELECT * FROM posts ORDER BY id DESC LIMIT 2 OFFSET 2;
+    API->>DB: SELECT * FROM posts ORDER BY id DESC LIMIT 2 OFFSET 2 · 
     Note over DB: Table state: [#102, #101, #100, #99, #98, #97]
     Note over DB: OFFSET 2 skips #102 and #101... and returns [#100, #99] AGAIN!
     DB-->>Mobile: Returns Posts [Post #100, Post #99]

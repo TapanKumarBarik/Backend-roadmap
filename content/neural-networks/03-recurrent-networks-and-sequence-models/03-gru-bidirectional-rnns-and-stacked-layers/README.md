@@ -561,6 +561,9 @@ if __name__ == "__main__":
 ## 6. Senior Technical Interview Questions & Model Answers
 
 ### Question 1: When is GRU strictly preferred over LSTM, and conversely, in what specific tasks does LSTM systematically outperform GRU?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 The choice between GRU and LSTM is governed by representational inductive bias and hardware constraints:
 
@@ -573,9 +576,14 @@ The choice between GRU and LSTM is governed by representational inductive bias a
 1. **Long-Horizon Sequential Counting & Arithmetic:** As proven by Weiss et al. (2018), the LSTM cell state is an unbounded linear accumulator ($\mathbf{C}_t = \mathbf{C}_{t-1} + \dots$), allowing it to strictly track context counts over arbitrary temporal spans. The GRU uses convex combination ($\mathbf{h}_t = (1 - \mathbf{z}_t)\mathbf{h}_{t-1} + \mathbf{z}_t \tilde{\mathbf{h}}_t$); because $\mathbf{h}_t$ is bounded by $\tanh$, it cannot perform unbounded counting and struggles with formal language recognition ($a^n b^n c^n$).
 2. **Complex Multi-Turn Context Segregation:** In ultra-long sequences (e.g., full-document summarization, genomics), the explicit decoupling between the long-term memory carousel ($\mathbf{C}_t$) and the working output filter ($\mathbf{o}_t$) gives LSTM greater expressive isolation than GRU's coupled state.
 
+</details>
+
 ---
 
 ### Question 2: Why does PyTorch compute candidate hidden state using two separate biases: $\tanh(\mathbf{W}_{in}\mathbf{x} + \mathbf{b}_{in} + \mathbf{r} \odot (\mathbf{W}_{hn}\mathbf{h} + \mathbf{b}_{hn}))$ instead of Cho's original formula $\tanh(\mathbf{W}_n \mathbf{x} + \mathbf{U}_n(\mathbf{r} \odot \mathbf{h}) + \mathbf{b})$?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 This discrepancy represents a profound hardware-systems optimization:
 In Cho et al.'s original mathematical formula:
@@ -593,9 +601,14 @@ PyTorch can compute **all matrix multiplications simultaneously** at the beginni
 
 This mathematical refactoring delivers up to a **$2.5\times$ speedup** on NVIDIA hardware.
 
+</details>
+
 ---
 
 ### Question 3: In PyTorch `nn.GRU(bidirectional=True)`, how are the output tensors and hidden state tensors formatted? How do you extract the final forward and backward representations?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Given an input batch of shape $(B, T, D)$:
 1. **The Output Tensor (`output`):**  
@@ -612,9 +625,14 @@ Given an input batch of shape $(B, T, D)$:
 Engineers frequently attempt to extract the backward terminal state from `output[:, -1, H:]`. This is disastrous: `output[:, -1, H:]` is $\overleftarrow{\mathbf{h}}_T$, which is the *initial step* of the backward pass (having processed only token $T$)!  
 The true backward representation over the entire sequence lives at `output[:, 0, H:]`, which is identical to `h_n[1]`.
 
+</details>
+
 ---
 
 ### Question 4: Why does stacking more than 4 recurrent layers fail without residual connections, even if each individual layer uses GRU or LSTM cells?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Gated cells (LSTM/GRU) provide an additive gradient highway along the **horizontal temporal axis** ($t \to t-1$). However, along the **vertical architectural axis** ($l \to l-1$), the recurrence provides zero highway protection.
 
@@ -625,9 +643,14 @@ Across a stack of $L$ layers:
 $$\frac{\partial \mathcal{L}}{\partial \mathbf{h}_t^{(1)}} = \left( \prod_{l=2}^L \frac{\partial \mathbf{h}_t^{(l)}}{\partial \mathbf{h}_t^{(l-1)}} \right) \frac{\partial \mathcal{L}}{\partial \mathbf{h}_t^{(L)}}$$
 This vertical chain is a pure multiplicative product of non-orthogonal weight matrices and activation derivatives—identically matching the degradation problem of deep plain feedforward networks. Adding residual connections ($\mathbf{h}_t^{(l)} = \text{GRU}(\mathbf{h}_t^{(l-1)}) + \mathbf{h}_t^{(l-1)}$) introduces $\mathbf{I}$ into every vertical Jacobian term, ensuring unattenuated vertical gradient flow.
 
+</details>
+
 ---
 
 ### Question 5: Can you initialize a unidirectional decoder with the terminal states of a bidirectional encoder in Seq2Seq models? What are the standard architectural patterns?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Yes, but dimensionality and semantics must be aligned:
 - The bidirectional encoder emits forward terminal state $\overrightarrow{\mathbf{h}}_T \in \mathbb{R}^{H}$ and backward terminal state $\overleftarrow{\mathbf{h}}_1 \in \mathbb{R}^{H}$.
@@ -642,6 +665,8 @@ Yes, but dimensionality and semantics must be aligned:
    Directly set $\mathbf{s}_0 = [\overrightarrow{\mathbf{h}}_T ; \overleftarrow{\mathbf{h}}_1]$.
 3. **Forward-Only Initialization (Suboptimal):**
    Discarding $\overleftarrow{\mathbf{h}}_1$ and setting $\mathbf{s}_0 = \overrightarrow{\mathbf{h}}_T$. This causes information loss because $\overleftarrow{\mathbf{h}}_1$ contains the backward summary focused on the start of the source sentence.
+
+</details>
 
 ---
 

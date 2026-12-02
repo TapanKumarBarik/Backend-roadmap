@@ -465,6 +465,9 @@ Because the overall loss function summed losses across vehicles, cyclists, and l
 
 ### Question 1: Explain the mathematical derivation of the log-sum-exp trick and why naive softmax followed by cross-entropy produces NaNs in floating-point arithmetic.
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 In multi-class classification with $C$ classes and logits $z \in \mathbb{R}^C$, the cross-entropy loss for true class $y$ is:
 
@@ -493,9 +496,14 @@ The maximum value in the exponential is $e^0 = 1.0$. Thus:
 - No term can ever exceed $1.0$, preventing overflow (`+Inf`).
 - The sum is bounded below by $e^{c - c} = 1.0$, ensuring the argument to $\log(\cdot)$ is at least $1.0$, preventing logarithm underflow to `-\infty`.
 
+</details>
+
 ---
 
 ### Question 2: What causes the dying ReLU problem, and how can you mathematically prove that a neuron with negative pre-activation cannot recover under vanilla gradient descent?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 A dying ReLU occurs when a neuron's pre-activation $z = w^T x + b$ becomes non-positive across all samples in the training dataset $\mathcal{D}$.
@@ -532,9 +540,14 @@ $$b_{t+1} = b_t - \eta \nabla_b \mathcal{L} = b_t - \eta \cdot 0 = b_t$$
 Since the weights and bias remain identical, on step $t+1$, the pre-activations $z_{i, t+1} = w_{t+1}^T x_i + b_{t+1} = w_t^T x_i + b_t \le 0$ remain non-positive.
 By induction, the neuron will never produce a non-zero gradient and can never change its parameters under gradient descent. (Note: Only optimizers with decoupled momentum or weight decay can alter $w$, but weight decay pulls $w \to 0$, which exacerbates negative bias conditions).
 
+</details>
+
 ---
 
 ### Question 3: How does PyTorch's `torch.autograd.set_detect_anomaly(True)` function internally at the C++ engine level, and why does it impose a massive computational overhead?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Under standard execution, PyTorch optimizes for minimal latency:
@@ -548,9 +561,14 @@ When `set_detect_anomaly(True)` is invoked:
 4. **Failure Trigger:** If any check evaluates to true, the C++ engine looks up the serialized stack trace string stored during the forward pass and prints it to `stderr`, identifying the exact line of Python source code that created the offending tensor.
 5. **Overhead:** Because asynchronous GPU concurrency is disabled and call stacks are formatted at every operation, training throughput typically drops by **60% to 80%** (a 3x to 5x slowdown).
 
+</details>
+
 ---
 
 ### Question 4: In mixed-precision FP16 training, why does a standard LayerNorm $\epsilon = 10^{-12}$ cause catastrophic NaN explosions, while $\epsilon = 10^{-5}$ remains stable?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 LayerNorm computes:
@@ -584,9 +602,14 @@ When $\epsilon = 10^{-5}$:
 - $10^{-5} > 6.10 \times 10^{-5}$ is near the normal range and easily representable as a distinct non-zero float16 number.
 - Even if $\sigma^2 = 0.0$, the denominator is $\sqrt{10^{-5}} \approx 3.16 \times 10^{-3} \gg 0$, guaranteeing that division by zero is physically impossible.
 
+</details>
+
 ---
 
 ### Question 5: Describe the update-to-weight ratio metric $\|\eta \Delta w\| / \|w\|$. How do you compute it, and what are its target ranges for stable convergence?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 The update-to-weight ratio measures the relative step size applied to a layer's weight tensor during an optimization step:
@@ -619,6 +642,8 @@ with torch.no_grad():
 3. **$R_l < 10^{-5}$ ($< 0.00001$): Stagnant Updates.**
    The parameter updates are microscopic. The layer is essentially frozen, requiring tens of millions of steps to make meaningful progress.
    *Remediation:* Increase learning rate, verify learning rate warmups, or inspect upstream layers for vanishing gradients.
+
+</details>
 
 ---
 

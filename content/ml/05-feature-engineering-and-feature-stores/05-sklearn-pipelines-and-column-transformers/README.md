@@ -699,6 +699,9 @@ During cross-validation, Scikit-learn clones the entire pipeline DAG for each fo
 ### Question 1: Memory Layout and Sparse Concatenation in ColumnTransformer
 **Scenario:** *"You are building an advertising click-through rate (CTR) prediction pipeline. You have 10 continuous numerical features and 5 categorical features. One of the categorical features has a cardinality of 50,000 unique campaign IDs. When you run `ColumnTransformer` followed by an XGBoost model, your inference pod runs out of memory (OOM) under moderate load. What is happening internally, and how do you re-architect the pipeline?"*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 1. **Diagnosis**: When applying `OneHotEncoder` to a feature with 50,000 levels, the output is a high-dimensional sparse matrix ($N \times 50,000$). By default, `ColumnTransformer` evaluates `sparse_threshold=0.3`. If the overall density of non-zero elements across all combined columns is less than 0.3, `ColumnTransformer` outputs a `scipy.sparse.csr_matrix`. However, if downstream operations or user transformations call `.toarray()` or pass the matrix to an estimator that does not natively support CSR format efficiently, the matrix is expanded into dense 64-bit floating-point format:
    $$\text{RAM per row} = 50,000 \times 8 \text{ bytes} \approx 400 \text{ KB per sample}$$
@@ -708,10 +711,15 @@ During cross-validation, Scikit-learn clones the entire pipeline DAG for each fo
    - **Frequency Pruning**: Set `OneHotEncoder(min_frequency=100, max_categories=100, handle_unknown='infrequent_if_exist')` to limit expansion strictly to the top frequent categories.
    - **Embedding Lookup**: In production CTR systems, categorical IDs should be routed to low-dimensional dense entity embeddings (e.g., 32-dimensional embedding vectors) rather than high-dimensional sparse indicator vectors.
 
+</details>
+
 ---
 
 ### Question 2: Implementing a Leak-Free Out-of-Fold Target Encoder Inside Pipeline
 **Scenario:** *"Target encoding replaces categorical levels with the expected value of the target $y$. If implemented naively inside a custom TransformerMixin, target encoding severely overfits and leaks target information into training folds. How do you design an out-of-fold target encoding transformer that safely integrates into a Scikit-learn Pipeline?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Leakage Mechanism**: If a category $c$ appears only once in the dataset with $y=1$, a naive target encoder computes $\bar{y}_c = 1.0$. The downstream estimator learns that any sample with encoded value $1.0$ is guaranteed positive, creating an extreme shortcut that fails to generalize.
@@ -723,10 +731,15 @@ During cross-validation, Scikit-learn clones the entire pipeline DAG for each fo
    - In `transform(X)`: Use the global smoothed mappings `self.encoding_map_` computed across the entire training set.
    *(Note: Scikit-learn $\ge 1.3$ natively provides `TargetEncoder(cv=5, smooth="auto")` implementing this exact out-of-fold cross-fitting protocol).*
 
+</details>
+
 ---
 
 ### Question 3: Handling Missing Features and Unseen Categories in Live Microservices
 **Scenario:** *"During a black swan retail event, mobile clients running an older iOS version send requests where the `user_device_os` field is omitted completely, and a newly launched marketing campaign passes `campaign_code='SUMMER_BLOWOUT_2026'`, which did not exist during model training. How does a production Scikit-learn pipeline handle these without crashing or generating silent corruptions?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Missing Column Handling via Schema Pre-Transformation**:
@@ -751,10 +764,15 @@ During cross-validation, Scikit-learn clones the entire pipeline DAG for each fo
 3. **Missing Value Imputation**:
    Downstream categorical pipelines must include `SimpleImputer(strategy="constant", fill_value="MISSING")` prior to one-hot encoding so null or missing fields become an explicit categorical signal rather than an unhandled `NaN`.
 
+</details>
+
 ---
 
 ### Question 4: Stateful vs Stateless Transformers and Memory Leaks
 **Scenario:** *"An ML engineer wraps a PyTorch embedding model inside a Scikit-learn `TransformerMixin` to generate text embeddings inside a Pipeline. During cross-validation with 10 folds and a grid search of 20 iterations (200 fits), the training cluster runs out of memory and crashes. Profiling shows memory never garbage-collects between iterations. What is the cause and how do you resolve it?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Culprit: Circular References and PyTorch Autograd Graph Retention**:
@@ -766,3 +784,6 @@ During cross-validation, Scikit-learn clones the entire pipeline DAG for each fo
    - Explicitly convert all tensor outputs back to NumPy arrays: `tensor.detach().cpu().numpy()`.
    - Never store intermediate activations or input DataFrames as instance attributes (`self.X = X`) inside `fit()` or `transform()`. Only store lightweight summary statistics and parameter weights.
    - Implement explicit garbage collection triggers or clear CUDA caches (`torch.cuda.empty_cache()`) inside the transformer's lifecycle if native memory fragmentation occurs.
+
+</details>
+

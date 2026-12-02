@@ -213,7 +213,7 @@ sequenceDiagram
     PM->>CI: Uses executive override token to force deployment
     CI->>App: Deploys AI Upsell v2.1 to production pods
     User->>App: Surge traffic begins (15,000 checkouts/min)
-    Note over App: Unindexed SQL query saturates Postgres pool in 90s; pods crash-loop
+    Note over App: Unindexed SQL query saturates Postgres pool in 90s · pods crash-loop
     App-->>User: HTTP 504 Gateway Timeout
     Note over PM: Manual rollback fails due to non-backward-compatible schema migration
 ```

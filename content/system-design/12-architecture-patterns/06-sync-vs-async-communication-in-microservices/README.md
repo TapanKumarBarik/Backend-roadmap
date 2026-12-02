@@ -168,7 +168,7 @@ sequenceDiagram
     C->>O: POST /orders (timeout 500ms)
     O->>P: Authorize(deadline=200ms)
     P-->>O: Authorized (110ms)
-    O->>DB: BEGIN; INSERT order; INSERT outbox; COMMIT
+    O->>DB: BEGIN · INSERT order · INSERT outbox · COMMIT
     O-->>C: 201 Created (145ms)
     Note over DB,K: Async Outbox Relay
     DB->>K: Publish OrderPlaced (idempotency_key)

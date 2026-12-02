@@ -570,6 +570,9 @@ if __name__ == "__main__":
 ### Question 1: Mathematical Invertibility and Historical Shock Recovery
 **Prompt:** "What is the exact mathematical definition of invertibility for an $\text{ARMA}(p, q)$ model? What practical computational disaster happens inside a Kalman filter or Conditional Sum of Squares routine if the moving average polynomial has a root $|z| < 1$?"
 
+<details>
+<summary>Show Model Answer</summary>
+
 #### Model Answer:
 "An $\text{ARMA}(p, q)$ process $\Phi(B)Y_t = \Theta(B)\epsilon_t$ is **invertible** if and only if all complex roots of the Moving Average characteristic polynomial:
 
@@ -593,10 +596,15 @@ Consider an $\text{MA}(1)$ component with $\theta = 2.0$. The root is $z = -1/2 
 2. Because $|\theta| = 2.0 > 1$, the coefficient $(-\theta)^t = (-2)^t$ grows exponentially. Any minor floating-point rounding error in the initial guess $\epsilon_0$ is magnified by $2^{100} \approx 1.26 \times 10^{30}$.
 3. Within 60 time steps, the computed residuals overflow IEEE-754 floating-point buffers (`FloatingPointError: overflow / inf`). In a Kalman filter, the state covariance matrix explodes, condition numbers degenerate, and matrix inversion produces `NaN` outputs."
 
+</details>
+
 ---
 
 ### Question 2: Why Ljung-Box Portmanteau Test Adjusts Degrees of Freedom
 **Prompt:** "In the Ljung-Box test statistic $Q^* = N(N+2)\sum_{k=1}^K \frac{r_k^2}{N-k}$, why must the degrees of freedom for the reference Chi-Square distribution be adjusted to $K - p - q$ instead of $K$?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "The degrees of freedom adjustment directly accounts for the fact that the test is evaluated on **estimated residuals $\hat{\epsilon}_t$**, rather than true unobserved white noise shocks $\epsilon_t$.
@@ -612,12 +620,17 @@ Consider an $\text{MA}(1)$ component with $\theta = 2.0$. The root is $z = -1/2 
 4. **Consequence of Omitting the Adjustment:**
    Evaluating $Q^*$ against $\chi^2(K)$ would yield an artificially inflated critical threshold and an artificially high $p$-value. The engineer would fail to reject the null hypothesis of white noise, incorrectly certifying an under-fitted model whose residuals still retain systematic autocorrelation."
 
+</details>
+
 ---
 
 ### Question 3: Common Root Cancellation in ARMA Parameter Estimation
 **Prompt:** "An automated AutoML system fits an $\text{ARMA}(2, 2)$ model to a daily CPU utilization metric and converges on:
 $$(1 - 0.85 B + 0.14 B^2) Y_t = (1 - 0.70 B + 0.10 B^2) \epsilon_t$$
 How do you diagnose and refactor this model before deploying it to production?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "This is a classic manifestation of **Polynomial Redundancy (Common Root Cancellation)**.
@@ -647,3 +660,6 @@ $$\frac{\Phi(B)}{\Theta(B)} \approx \frac{(1 - 0.626 B)(1 - 0.20 B)}{(1 - 0.50 B
 1. The true data generating process is an **$\text{ARMA}(1, 1)$**, not an $\text{ARMA}(2, 2)$.
 2. The extra lag orders created a flat, non-identifiable valley on the likelihood surface.
 3. Drop model order to $\text{ARMA}(1, 1)$, re-estimate parameters, and confirm that the condition number of the information matrix drops from $\sim 10^6$ to $< 50$."
+
+</details>
+

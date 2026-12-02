@@ -251,9 +251,9 @@ sequenceDiagram
     AM->>Eng: Pager fires at 01:15 AM
     Note over Eng: Alice wakes up, sees it is staging, goes back to sleep
     App->>AM: Transient memory spike on batch cron job at 02:45 AM
-    AM->>Eng: Pager fires again; 28 total pages overnight
+    AM->>Eng: Pager fires again · 28 total pages overnight
     Note over Eng: Day 5: Real P1 production database failure fires
-    Note over Eng: Alice silences phone assuming another fake alarm; DB down 6 hours
+    Note over Eng: Alice silences phone assuming another fake alarm · DB down 6 hours
     Eng->>Lead: Alice and two other senior engineers submit resignations
 ```
 

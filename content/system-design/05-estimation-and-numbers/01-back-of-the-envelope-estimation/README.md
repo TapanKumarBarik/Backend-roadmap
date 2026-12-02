@@ -174,7 +174,7 @@ sequenceDiagram
     API->>DB: INSERT
     DB-->>API: OK
     API-->>U: 201 + short URL
-    Note over U,DB: Worldwide users → multi-region reads + CDN; one region → 150ms+ RTT tax
+    Note over U,DB: Worldwide users → multi-region reads + CDN · one region → 150ms+ RTT tax
 ```
 
 Cold path (DNS + TLS + first request) costs multiple RTTs; persistent connections amortize that—but **cross-continent RTT never drops below physics**. Ask where users are before promising $<100\,\mathrm{ms}$ $p_{99}$.

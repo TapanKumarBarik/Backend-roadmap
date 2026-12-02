@@ -711,6 +711,9 @@ When `DataLoader` spawned child workers via `os.fork()`, the child processes inh
 
 ### Question 1: Explain why `pin_memory=True` accelerates GPU training. What happens at the OS virtual memory, DMA controller, and CUDA driver levels?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Host operating systems use virtual memory with demand paging: user-space memory is pageable, meaning the OS kernel can swap physical page frames to disk or alter their physical addresses without notifying user-space processes.
 
@@ -727,9 +730,14 @@ When `pin_memory=True`:
 2. When transferring via `.to('cuda', non_blocking=True)`, the CPU does not copy data; it immediately enqueues a `cudaMemcpyAsync` DMA command to the PCIe controller and returns control back to Python.
 3. The host-to-device transfer occurs **concurrently with GPU compute kernels**, completely overlapping data transfer latency with mathematical forward/backward execution.
 
+</details>
+
 ---
 
 ### Question 2: In PyTorch, what is the exact difference between `register_buffer(..., persistent=True)` and `register_buffer(..., persistent=False)`? Give two real-world architectural examples of each.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Both methods register a tensor in the module's `self._buffers` registry. Both variants ensure the tensor is transferred across devices when `module.to(device)` or `module.cuda()` is called, and both exclude the tensor from `module.parameters()` (so optimizers do not calculate gradients or update them).
@@ -746,9 +754,14 @@ The sole difference is behavior during serialization (`module.state_dict()`):
    - **Causal Attention Masks:** A lower-triangular boolean mask (`torch.tril(torch.ones(max_len, max_len))`) in a Transformer decoder. The mask is mathematically deterministic and easily re-instantiated in `__init__`. Saving a $4096 \times 4096$ boolean table across dozens of layers wastes tens of megabytes per checkpoint file.
    - **Positional Frequency Tables (RoPE / Sinusoids):** Precomputed trigonometric tables ($\cos, \sin$) used in Rotary Position Embeddings. They depend solely on sequence length and dimension, making disk serialization redundant.
 
+</details>
+
 ---
 
 ### Question 3: Why does standard Python multiprocessing with `fork` cause massive memory leaks (RAM inflation) when reading large datasets, and how does `np.memmap` or SharedMemory resolve this?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 On POSIX platforms, `fork()` creates child worker processes by duplicating the parent's page table entries. The actual physical memory pages are marked with the **Copy-On-Write (COW)** flag. As long as processes only read from memory, all child workers and the parent share the exact same physical host RAM frames.
@@ -763,9 +776,14 @@ However, CPython implements memory management via **reference counting**:
 1. **`np.memmap`:** Bypasses Python object references entirely. Data is stored on disk in raw binary format. The OS manages pages in the filesystem page cache. Accessing a slice yields a NumPy array that references raw binary bytes without touching Python object headers in shared memory.
 2. **`multiprocessing.shared_memory` / PyTorch Shared Memory:** PyTorch tensors passed between workers are moved to POSIX shared memory segments (`/dev/shm`). Tensors are serialized as raw memory descriptors (file descriptors and offsets) rather than standard pickled Python objects, preventing reference-count-induced page dirties.
 
+</details>
+
 ---
 
 ### Question 4: Walk through the exact mechanism of a CUDA context deadlock when using `fork` versus `spawn`. Why does NVIDIA's driver forbid CUDA operations across forked processes?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 The NVIDIA CUDA driver is an intricate, multi-threaded user-space runtime that interfaces with the `nvidia.ko` kernel module. It maintains internal thread pools, asynchronous hardware work queues, event listeners, and synchronization mutexes.
@@ -780,9 +798,14 @@ The NVIDIA CUDA driver is an intricate, multi-threaded user-space runtime that i
    - Under `spawn`, the child process does not clone the parent's memory or driver state. It executes a clean `execve()` system call to start a brand-new Python interpreter binary from scratch.
    - The child process inherits zero locks, mutexes, or driver handles from the parent. It initializes its own independent, clean CUDA context only when explicitly commanded.
 
+</details>
+
 ---
 
 ### Question 5: How do forward hooks and full backward hooks interact with the autograd computation graph? What are the limitations regarding gradient modifications inside `register_full_backward_hook`?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Hooks are callbacks managed directly by `nn.Module.__call__` and the PyTorch C++ autograd engine:
@@ -797,6 +820,8 @@ Hooks are callbacks managed directly by `nn.Module.__call__` and the PyTorch C++
    - **Tuple Immutability:** `grad_input` and `grad_output` are passed as tuples corresponding to positional inputs/outputs. If a hook modifies gradients, it must return a tuple matching the exact dimensions and types of `grad_input`.
    - **In-Place Mutation Prohibition:** Modifying `grad_output` or `grad_input` in-place (`grad[0].add_(...)`) can corrupt downstream gradient accumulators or trigger version counter assertions.
    - **Tensor Detachment:** If a backward hook creates new operations requiring autograd (e.g., calculating higher-order gradients), cycles in the computation graph can form, resulting in engine crashes unless intermediate operations are detached or handled within double-backprop contexts.
+
+</details>
 
 ---
 

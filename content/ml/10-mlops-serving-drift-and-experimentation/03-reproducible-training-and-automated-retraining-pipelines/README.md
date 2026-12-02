@@ -539,6 +539,9 @@ sequenceDiagram
 ## Senior Technical Interview Questions & Model Answers
 
 ### Question 1: How do you design an automated Continuous Training pipeline that avoids train-test contamination and temporal lookahead bias?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Temporal lookahead bias occurs when information from the future is inadvertently leaked into the training or validation splits. In production CT pipelines, this is the leading cause of "offline high accuracy, online failure."
 
@@ -552,9 +555,14 @@ Temporal lookahead bias occurs when information from the future is inadvertently
 3. **Isolated Preprocessing Pipeline Serialization**:
    All stateful preprocessing transformations (e.g., standard deviation scalers, imputation medians, one-hot encoders) must be computed **strictly on $\mathcal{D}_{train}$** and serialized as part of the model artifact. Transforming the combined dataset $(\mathcal{D}_{train} \cup \mathcal{D}_{val})$ simultaneously allows global statistics to contaminate the validation evaluation.
 
+</details>
+
 ---
 
 ### Question 2: Why is a paired t-test superior to an independent two-sample t-test when evaluating Champion vs. Challenger models in an automated deployment gate?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 In an automated tournament gate, both the Champion model $m_{champ}$ and the Challenger model $m_{chall}$ are evaluated on the **exact same golden validation split** $\mathcal{D}_{val} = \{(x_i, y_i)\}_{i=1}^n$.
 
@@ -569,9 +577,14 @@ By testing whether the mean differential $\bar{d}$ is significantly greater than
 3. **Statistical Power**:
    The paired test possesses substantially higher statistical power. It requires fewer validation samples to detect a statistically significant effect size ($\alpha = 0.01$) because the standard error $\frac{s_d}{\sqrt{n}}$ is dramatically smaller than the pooled standard error of two independent samples.
 
+</details>
+
 ---
 
 ### Question 3: How do you handle cold-start models or features in an automated retraining pipeline where fresh labels have high observation delay?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 In many real-world domains (e.g., credit underwriting, insurance claims, fraud detection), **label arrival delay** $\tau_{delay}$ ranges from 30 days to 18 months:
 - An underwriting model deployed today issues a 36-month loan; default labels ($y=1$) only materialize months or years later.
@@ -589,9 +602,14 @@ Even if inference inputs are available from yesterday, only cohorts whose label 
 3. **Unsupervised Data Drift Retraining via Semi-Supervised Ensembles**:
    If inputs $P(X)$ have drifted significantly but labels $P(Y \mid X)$ are delayed, use unsupervised domain adaptation or self-supervised contrastive pretraining on the fresh unlabeled feature stream, updating feature representation backbones while freezing the downstream classification head until ground-truth labels mature.
 
+</details>
+
 ---
 
 ### Question 4: What is the difference between Pipeline Orchestration (Airflow/KFP) and Distributed Training Frameworks (Ray/PyTorch DDP)? How do they interface?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 These two layers occupy distinct tiers in the MLOps compute stack:
 
@@ -606,9 +624,14 @@ These two layers occupy distinct tiers in the MLOps compute stack:
 **Interface Pattern in Enterprise Architecture:**
 The Pipeline Orchestrator executes a task node: `train_step`. This task invokes a distributed driver (e.g., submitting a `RayJob` CRD or PyTorch `MPIJob` via Kubeflow Training Operator). The orchestrator waits asynchronously for the distributed training job to converge, captures the resulting model artifact URI from S3, and proceeds to the subsequent tournament evaluation node in the DAG.
 
+</details>
+
 ---
 
 ### Question 5: How do you design an automated retraining pipeline for an NLP LLM fine-tuning task versus a tabular XGBoost ranking model? What architectural changes are required?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 The architectural requirements diverge dramatically across compute intensity, validation methodology, and storage mechanics:
 
@@ -619,3 +642,6 @@ The architectural requirements diverge dramatically across compute intensity, va
 | **Artifact Size & Storage** | Lightweight binary ($10\text{MB} - 500\text{MB}$). Standard S3 upload and direct loading into memory. | Massive checkpoint tensors ($15\text{GB} - 200\text{GB}$). Requires sharded checkpointing (Safetensors), LoRA adapters, and high-throughput S3 streaming. |
 | **Tournament Validation Gate** | Deterministic paired statistical t-tests on quantitative loss (LogLoss, NDCG, AUC) over holdout tabular test splits. | Multi-faceted automated evaluation: Perplexity checks + LLM-as-a-Judge (GPT-4 evaluation) + safety guardrail benchmark tests (hallucination, jailbreak invariance). |
 | **Retraining Cadence** | High frequency (daily or weekly) triggered easily by tabular drift alerts. | Low frequency (monthly or quarterly) due to substantial compute costs (\$10,000+ per run); supplemented by prompt engineering and RAG index refreshes. |
+
+</details>
+

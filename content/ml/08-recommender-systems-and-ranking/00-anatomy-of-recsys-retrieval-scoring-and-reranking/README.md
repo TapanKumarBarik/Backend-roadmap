@@ -592,6 +592,9 @@ The Heavy Ranker, designed to score at most $1,500$ candidates per request withi
 
 ### Question 1: Why is a single-stage end-to-end neural network infeasible for industrial recommendation, and what mathematical trade-offs define the multi-stage funnel?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 A single-stage model fails due to the fundamental conflict between computational complexity and catalog scale under sub-100ms SLAs. 
 
@@ -604,9 +607,14 @@ The multi-stage funnel resolves this via a cascaded trade-off between **recall**
 2. **Scoring**: Relaxes the separability constraint over a drastically reduced set ($K_1 \approx 10^3$). Because $K_1 \ll N$, we can afford non-linear interactions, real-time context crosses, and hundreds of dense layers within a $30\text{ ms}$ budget.
 3. **Re-ranking**: Optimizes the joint slate utility over $K_2 \approx 10^2$ items, accounting for non-additive properties (diversity, cannibalization, freshness) that cannot be factored into independent pointwise scores.
 
+</details>
+
 ---
 
 ### Question 2: In implicit feedback systems, unobserved interactions ($y_{ui} = 0$) are ambiguous. How do you mathematically formulate the loss function to prevent negative collapse while accounting for exposure bias?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 In implicit feedback logs, $y_{ui} = 0$ represents the union of two disjoint states:
@@ -628,9 +636,14 @@ Let $O_{ui} \in \{0, 1\}$ denote the observation variable indicating whether ite
 $$\mathcal{L}_{\text{IPS}} = \sum_{(u, i) : O_{ui}=1} \frac{\ell(R_{ui}, \hat{R}_{ui})}{P(O_{ui} = 1 \mid x_u, x_i)}$$
 Propensities are estimated via historical position-bias models or randomized traffic buckets.
 
+</details>
+
 ---
 
 ### Question 3: How do you design and enforce a 50ms P99 latency SLA across a distributed recommender system featuring asynchronous fan-out?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Guaranteeing a $50\text{ ms}$ P99 SLA requires a combination of strict sub-budgeting, asynchronous execution, hedging, and aggressive deadline propagation.
@@ -653,9 +666,14 @@ Total SLA: 50ms
 * **Hedged Requests for Tail Latency**: The slowest $1\%$ of database or ANN requests are dominated by network jitter or garbage collection. The client orchestrator fires a duplicate request to a replica instance if the primary does not reply within the P90 latency ($6\text{ ms}$). Whichever returns first is accepted, cancelling the other.
 * **Graceful Degradation (Degraded Mode Fallback)**: If the heavy ranker times out or returns HTTP 503, the orchestrator immediately catches the exception and returns the candidates directly from Stage 1 ordered by retrieval dot-product score, or serves a cached pre-ranked slate. This guarantees availability at slightly reduced ranking fidelity.
 
+</details>
+
 ---
 
 ### Question 4: What is the mathematical justification for using Maximal Marginal Relevance (MMR) or Determinantal Point Processes (DPP) over naive greedy top-N scoring?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Naive greedy top-$N$ scoring assumes that the total utility of a recommendation slate $\mathcal{S}$ is strictly additive:
@@ -676,9 +694,14 @@ The determinant $\det(L_{\mathcal{S}})$ equals the squared volume of the paralle
 $$\det(L_{\mathcal{S}}) = \left( \prod_{i \in \mathcal{S}} q_i^2 \right) \cdot \text{Vol}^2(\{\phi_i\}_{i \in \mathcal{S}})$$
 If two items in $\mathcal{S}$ are highly correlated, their feature vectors are nearly collinear, causing $\text{Vol} \to 0$ and $\det(L_{\mathcal{S}}) \to 0$. DPP naturally penalizes redundant slates globally through linear algebraic volume maximization.
 
+</details>
+
 ---
 
 ### Question 5: How does candidate generation quality bound the theoretical performance of the downstream ranking stage?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 The candidate generation stage acts as an irreversible information filter. Let $\mathcal{I}$ be the catalog, $\mathcal{C}_u \subset \mathcal{I}$ be the retrieved candidates ($|\mathcal{C}_u| = K_1$), and $\mathcal{S}_u^* \subset \mathcal{C}_u$ be the final slate of size $K_2$ selected by the heavy ranker.
@@ -694,3 +717,6 @@ If an optimal item $i^* \in \mathcal{S}_{\text{true}}^*$ is omitted during candi
 $$\text{NDCG@}K_2(\text{Full Pipeline}) \le \text{Recall@}K_1(\text{Retrieval}) \times \text{NDCG@}K_2(\text{Ranker} \mid \text{Perfect Retrieval})$$
 
 Consequently, engineering efforts in Stage 1 must focus exclusively on maximizing coverage and recall across diverse behavioral segments (e.g., using multi-source retrieval: combining collaborative filtering, semantic vector search, visual embeddings, and graph random walks) rather than fine-grained calibration.
+
+</details>
+

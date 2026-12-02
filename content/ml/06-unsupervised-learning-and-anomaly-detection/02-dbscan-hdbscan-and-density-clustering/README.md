@@ -669,6 +669,9 @@ In DBSCAN, while core point assignments and noise classifications are determinis
 
 ### Question 1: Contrast direct density-reachability, density-reachability, and density-connectivity. Why is density-reachability non-symmetric, and why is density-connectivity required to formally define a cluster?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 In DBSCAN's topological framework:
 
@@ -686,9 +689,14 @@ However, because $b$ is not a core point, no point can be directly density-reach
 If a cluster were defined simply by density-reachability, we would face a contradiction: two border points $b_1$ and $b_2$ at opposite ends of a cluster would not be reachable from one another ($b_1 \not\to b_2$ and $b_2 \not\to b_1$).  
 Density-connectivity solves this by establishing a **symmetric equivalence relation on core components**: both $b_1$ and $b_2$ are density-reachable from the internal core points of the cluster. Requiring density-connectivity ensures that all points in a cluster share mutual topological coherence.
 
+</details>
+
 ---
 
 ### Question 2: In HDBSCAN, define mutual reachability distance mathematically and explain how it prevents the chaining effect that plagues standard DBSCAN.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Let $d(a, b)$ be the Euclidean distance between points $a$ and $b$. Let $\text{core}_k(x)$ denote the distance from point $x$ to its $k$-th nearest neighbor.  
@@ -706,9 +714,14 @@ In HDBSCAN:
 3. The mutual reachability metric artificially pushes sparse points away from dense clusters in metric space.
 4. When constructing the Minimum Spanning Tree (MST) over $d_{mreach}$, the edges connecting the bridge points to the true clusters are weighted by their large core distances. When the MST is filtered or converted into the condensed tree, these high-weight edges are severed early (at low $\lambda = 1/\epsilon$), isolating the bridge points as noise and preventing the two dense clusters from merging.
 
+</details>
+
 ---
 
 ### Question 3: How does HDBSCAN's cluster stability metric $\sum_{p \in C} (\lambda_p - \lambda_{birth})$ operate, and why is it superior to taking a flat horizontal slice across a dendrogram?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 In traditional hierarchical clustering, flat clusters are obtained by drawing a single horizontal cut across the dendrogram at a fixed distance threshold $\tau$.  
@@ -731,9 +744,14 @@ $$\mathcal{S}(C_{parent}) > \sum_{C_{child}} \mathcal{S}(C_{child})$$
 
 This selects clusters at variable heights across the tree, allowing the algorithm to extract both dense, high-frequency clusters and broader, lower-density clusters simultaneously from the same model.
 
+</details>
+
 ---
 
 ### Question 4: Analyze the computational complexity of DBSCAN with and without spatial indexing, and explain why spatial indexing fails in spaces with $d > 20$ dimensions.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 
@@ -757,6 +775,8 @@ Spatial trees partition data using orthogonal hyperplanes (KD-Tree) or bounding 
 - **Distance Concentration Phenomenon:** In high dimensions, the variance of the distances between random points converges toward zero relative to their mean:
   $$\lim_{d \to \infty} \frac{\text{Var}(\|x - y\|_2)}{\mathbb{E}[\|x - y\|_2]^2} = 0$$
   As a result, an $\epsilon$-sphere centered at any query point either contains almost every bounding node in the tree or none of them. Pruning branches becomes impossible, forcing the search algorithm to backtrack through every node in the index. The query time degenerates from $\mathcal{O}(\log N)$ to $\mathcal{O}(N)$, regressing total runtime back to $\mathcal{O}(N^2 \cdot d)$ with the added overhead of tree traversal.
+
+</details>
 
 ---
 

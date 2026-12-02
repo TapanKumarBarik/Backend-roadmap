@@ -577,6 +577,9 @@ valid_expected_loss = true_probs * exposure  # Mathematically sound!
 1. What is the Odds Ratio ($OR$) for a 1-standard-deviation increase in debt-to-income?
 2. If an applicant initially has a $2.0\%$ baseline probability of default, what is their new probability of default if their debt-to-income ratio increases by 1 standard deviation?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Detailed Solution:**
 1. Compute the Odds Ratio:
    $$OR = e^{w_1} = e^{2.156} \approx \mathbf{8.636}$$
@@ -588,6 +591,8 @@ valid_expected_loss = true_probs * exposure  # Mathematically sound!
    $$p_2 = \frac{\text{Odds}_2}{1 + \text{Odds}_2} = \frac{0.17626}{1 + 0.17626} = \frac{0.17626}{1.17626} \approx \mathbf{0.1498} \quad (\mathbf{14.98\%})$$
 *(A 1-standard-deviation increase in DTI raises the default probability from $2\%$ to nearly $15\%$).*
 
+</details>
+
 ---
 
 ### Exercise 2: Adverse Action Reason Ranking
@@ -597,6 +602,9 @@ valid_expected_loss = true_probs * exposure  # Mathematically sound!
 - $w_{\text{unverified}} = +0.391$
 
 Compute the marginal risk delta $\Delta z_j = w_j x_j$ for each factor and determine the top 2 statutory adverse action reason codes.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Detailed Solution:**
 1. Compute marginal risk contributions:
@@ -611,6 +619,8 @@ Compute the marginal risk delta $\Delta z_j = w_j x_j$ for each factor and deter
    - **Reason 2 ($\Delta z = +2.583$)**: Insufficient annual verified income.
    - **Reason 3 ($\Delta z = +0.391$)**: Unverified employment status.
 
+</details>
+
 ---
 
 ### Exercise 3: Financial ROI of Threshold Optimization
@@ -619,6 +629,9 @@ Compute the marginal risk delta $\Delta z_j = w_j x_j$ for each factor and deter
 2. Compute total dollar cost at $\tau^* = 0.90$.
 3. Compute the net balance-sheet savings.
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Detailed Solution:**
 1. Cost at $\tau = 0.50$:
    $$\text{Cost}_{0.50} = (14 \times \$50) + (11 \times \$1{,}000) = \$700 + \$11{,}000 = \mathbf{\$11{,}700}$$
@@ -626,6 +639,8 @@ Compute the marginal risk delta $\Delta z_j = w_j x_j$ for each factor and deter
    $$\text{Cost}_{0.90} = (5 \times \$50) + (7 \times \$1{,}000) = \$250 + \$7{,}000 = \mathbf{\$7{,}250}$$
 3. Net Balance-Sheet Savings:
    $$\text{Savings} = \$11{,}700 - \$7{,}250 = \mathbf{\$4{,}450} \quad (\mathbf{38.0\%} \text{ reduction in operating loss})$$
+
+</details>
 
 ---
 

@@ -158,7 +158,7 @@ sequenceDiagram
     D-->>A: row
     A->>R: SET
     A-->>C: Response (another ~90ms)
-    Note over C,D: Cross-ocean dominates; Redis still ≪ HDD seek
+    Note over C,D: Cross-ocean dominates · Redis still ≪ HDD seek
 ```
 
 Cold connection = DNS + TCP + TLS (+ HTTP/2 setup) = **multiple RTTs** before the first byte. Keep-Alive / HTTP/2 reuse amortizes that—WAN RTT remains.

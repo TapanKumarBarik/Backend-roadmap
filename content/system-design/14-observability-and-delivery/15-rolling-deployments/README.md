@@ -138,7 +138,7 @@ sequenceDiagram
     K8s->>App: Run preStop hook (sleep 10s)
     Note over LB,App: LB finishes draining new connections (2-8s)
     K8s->>App: Send SIGTERM
-    App->>App: Stop accepting new conns; drain in-flight (<=15s)
+    App->>App: Stop accepting new conns · drain in-flight (<=15s)
     App-->>K8s: Exit 0 (clean shutdown)
 ```
 

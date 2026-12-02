@@ -528,6 +528,9 @@ if __name__ == "__main__":
 ### Question 1: Condition Number of the Hessian and Gradient Descent Convergence
 **Scenario:** "Prove mathematically how feature standardization alters the condition number of the Hessian matrix in unregularized Ordinary Least Squares regression. Why does an ill-conditioned Hessian cause gradient descent to oscillate, and how does this relate to the optimal learning rate?"
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 In Ordinary Least Squares, the loss function is $L(w) = \frac{1}{2N} \|y - Xw\|_2^2$. The Hessian matrix with respect to $w$ is:
 $$H = \nabla^2 L(w) = \frac{1}{N} X^T X$$
@@ -556,10 +559,15 @@ $$\tilde{H} = \frac{1}{N} Z^T Z = R$$
 Where $R$ is the Pearson correlation matrix of the features. The diagonal entries are strictly $\tilde{H}_{jj} = 1.0$.
 Unless features are perfectly collinear, the eigenvalues are clustered near $1.0$, reducing the condition number from $10^8$ to $\kappa(\tilde{H}) \approx \mathcal{O}(1 - 10)$. This allows a large learning rate $\eta \approx 1.0$, collapsing the required iterations from millions to dozens.
 
+</details>
+
 ---
 
 ### Question 2: Invariance of Tree Splits vs Regularized Models
 **Scenario:** "A junior engineer argues: 'We should always run RobustScaler and PowerTransformer on all numerical features before training our LightGBM model to improve performance and prevent outliers from distorting tree splits.' How do you evaluate this statement theoretically and operationally?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 The junior engineer's statement reveals a fundamental misunderstanding of the split-finding mechanics of tree-based ensembles.
@@ -581,10 +589,15 @@ The junior engineer's statement reveals a fundamental misunderstanding of the sp
 
 The only exception where scaling aids trees is if the pipeline uses downstream distance-based post-processors (e.g., K-Means leaf embeddings) or hybrid architectures (e.g., Tree-to-Neural networks).
 
+</details>
+
 ---
 
 ### Question 3: Choosing Transformations for Ultra Heavy-Tailed Financial Regimes
 **Scenario:** "You are designing a fraud scoring model where the transaction feature `transfer_amount` follows a Pareto distribution with shape parameter $\alpha = 1.15$ (infinite variance). Explain why standard Z-score scaling will fail catastrophically, and compare the suitability of RobustScaler, Log1p, and QuantileTransformer."
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 
@@ -615,10 +628,15 @@ flowchart TD
    - **QuantileTransformer:**
      Ranks all transactions and forces them into a uniform or Gaussian distribution. While this completely eliminates the tail, it has a dangerous side effect for fraud detection: it destroys **metric distance elasticity**. In fraud underwriting, the difference between a $\$500$ transfer and a $\$50,000$ transfer is massive. QuantileTransformer flattens the top 1% of transactions into an indistinguishable narrow band, stripping the model of crucial financial scale signal.
 
+</details>
+
 ---
 
 ### Question 4: Streaming Feature Scaling in High-Throughput Online Inference Services
 **Scenario:** "In an online feature store serving a deep learning ranking model at 50,000 queries per second (QPS), how do you implement feature standardization without introducing training-serving skew, memory leaks, or running global distributed aggregations on every request?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 In high-throughput real-time serving architectures ($50,000\text{ QPS}$), dynamically computing mean and standard deviation per request is an anti-pattern that violates stateless service boundaries and creates latency bottlenecks.
@@ -649,3 +667,6 @@ sequenceDiagram
    Instead of preprocessing features in a separate Python service prior to model scoring, fuse the scaling operation directly into the first layer of the model graph:
    $$\text{Layer}_0(x) = W \left( \frac{\operatorname{clip}(x, x_{\min}, x_{\max}) - \mu}{\sigma} \right) + b$$
    In ONNX Runtime, TensorRT, or TorchScript, this executes as a vectorized SIMD instruction (e.g., AVX-512 `_mm512_sub_ps` and `_mm512_mul_ps`) in $< 5\text{ nanoseconds}$ per vector, completely eliminating inter-service serialization overhead and eliminating training-serving skew by construction.
+
+</details>
+

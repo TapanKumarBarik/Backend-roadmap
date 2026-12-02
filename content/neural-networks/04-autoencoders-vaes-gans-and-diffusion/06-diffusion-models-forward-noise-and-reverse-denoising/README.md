@@ -591,6 +591,9 @@ x_good = (raw_image / 127.5) - 1.0 # Bounded in [-1, 1], Mean ~0.0, Var ~0.33
 ### Question 1: Mathematical Foundations of Closed-Form Forward Jump
 **Interviewer:** *"Prove by mathematical induction that for the Gaussian Markov forward diffusion process $q(x_t \mid x_{t-1}) = \mathcal{N}(x_t \mid \sqrt{1 - \beta_t} x_{t-1}, \beta_t I)$, the distribution of $x_t$ given clean input $x_0$ can be written directly as $q(x_t \mid x_0) = \mathcal{N}(x_t \mid \sqrt{\bar{\alpha}_t} x_0, (1 - \bar{\alpha}_t) I)$."*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Let $\alpha_t = 1 - \beta_t$ and $\bar{\alpha}_t = \prod_{s=1}^t \alpha_s$.
 1. **Base Case ($t = 1$):**
@@ -613,10 +616,15 @@ Let $\alpha_t = 1 - \beta_t$ and $\bar{\alpha}_t = \prod_{s=1}^t \alpha_s$.
    This proves $q(x_t \mid x_0) = \mathcal{N}(x_t \mid \sqrt{\bar{\alpha}_t} x_0, (1 - \bar{\alpha}_t) I)$ for all $t \ge 1$.
    **Q.E.D.**
 
+</details>
+
 ---
 
 ### Question 2: The Tractable Reverse Posterior Derivation
 **Interviewer:** *"Explain why the true reverse step $q(x_{t-1} \mid x_t)$ is intractable, but the conditional reverse step $q(x_{t-1} \mid x_t, x_0)$ is tractable. Write the exact expression for the conditional posterior mean $\tilde{\mu}_t(x_t, x_0)$."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Intractability of $q(x_{t-1} \mid x_t)$:**
@@ -630,10 +638,15 @@ Let $\alpha_t = 1 - \beta_t$ and $\bar{\alpha}_t = \prod_{s=1}^t \alpha_s$.
 3. **Exact Expression for Posterior Mean:**
    $$\tilde{\mu}_t(x_t, x_0) = \frac{\sqrt{\alpha_t}(1 - \bar{\alpha}_{t-1})}{1 - \bar{\alpha}_t} x_t + \frac{\sqrt{\bar{\alpha}_{t-1}}\beta_t}{1 - \bar{\alpha}_t} x_0$$
 
+</details>
+
 ---
 
 ### Question 3: Cosine vs. Linear Schedule Mechanics
 **Interviewer:** *"Why does the cosine variance schedule significantly outperform the linear schedule in high-resolution image generation tasks?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Information Destruction Rate:**
@@ -643,10 +656,15 @@ Let $\alpha_t = 1 - \beta_t$ and $\bar{\alpha}_t = \prod_{s=1}^t \alpha_s$.
 3. **Cosine Schedule Dynamics:**
    The cosine schedule parameterizes $\bar{\alpha}_t = \cos^2(\dots)$. The derivative $\frac{d}{dt}\bar{\alpha}_t$ is near zero around $t = 0$ (preserving high-frequency details across the first 300 steps) and drops smoothly in the middle, only converging to pure noise near $t = T$. This yields a linear drop in log-SNR, providing balanced gradients across all levels of visual abstraction.
 
+</details>
+
 ---
 
 ### Question 4: Connection to Stochastic Differential Equations (SDEs)
 **Interviewer:** *"How does discrete-time DDPM relate to continuous-time Stochastic Differential Equations (SDEs) as formulated by Song et al. (2020)?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 When the number of timesteps $T \to \infty$ and step size $\Delta t \to 0$, the discrete forward Markov chain converges to a continuous-time **Itô Stochastic Differential Equation (SDE)**:
@@ -664,6 +682,8 @@ DDPM's discrete reverse step is simply an Euler-Maruyama discretization of this 
 
 $$\nabla_x \log p_t(x) \approx -\frac{\epsilon_\theta(x_t, t)}{\sqrt{1 - \bar{\alpha}_t}}$$
 
+</details>
+
 ---
 
 ## 8. Practical Exercises & Verification Drills
@@ -673,6 +693,9 @@ Given a 3-step toy diffusion process with variance schedule $\beta_1 = 0.1, \bet
 1. Calculate $\alpha_1, \alpha_2, \alpha_3$.
 2. Calculate $\bar{\alpha}_1, \bar{\alpha}_2, \bar{\alpha}_3$.
 3. Compute the Signal-to-Noise Ratio $\text{SNR}(t) = \frac{\bar{\alpha}_t}{1 - \bar{\alpha}_t}$ at each step.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Solution:**
 1. Alphas ($\alpha_t = 1 - \beta_t$):
@@ -687,6 +710,8 @@ Given a 3-step toy diffusion process with variance schedule $\beta_1 = 0.1, \bet
    $$\text{SNR}(1) = \frac{0.900}{1.0 - 0.900} = \frac{0.900}{0.100} = 9.000$$
    $$\text{SNR}(2) = \frac{0.720}{1.0 - 0.720} = \frac{0.720}{0.280} \approx 2.571$$
    $$\text{SNR}(3) = \frac{0.504}{1.0 - 0.504} = \frac{0.504}{0.496} \approx 1.016$$
+
+</details>
 
 ---
 

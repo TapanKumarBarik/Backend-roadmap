@@ -266,7 +266,7 @@ sequenceDiagram
   A->>S3: PUT h2_new (4 MB encrypted block)
   S3-->>A: 200 OK
   A->>API: POST /commit {ns: 7, path: "/doc.pdf", base_rev: 4, blocks: [h1,h2_new,h3]}
-  API->>DB: BEGIN; Check current rev == 4; UPDATE rev=5; INSERT changelog(c=109); COMMIT
+  API->>DB: BEGIN · Check current rev == 4 · UPDATE rev=5 · INSERT changelog(c=109) · COMMIT
   API-->>A: 200 OK (rev: 5, cursor: 109)
   API->>WS: Notify {ns: 7, cursor: 109}
   WS-->>B: Push hint {ns: 7, cursor: 109}

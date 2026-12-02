@@ -584,6 +584,9 @@ Result:               All activations clipped at 0 by ReLU -> Downstream signal 
 #### Question 1: Mathematical Foundations of Visual Domain Adaptation
 **Interviewer**: *"You are tasked with adapting an ImageNet-pretrained vision backbone to high-resolution satellite imagery (RGB + Near-Infrared). You only have 500 labeled satellite images. How do you formulate your transfer learning strategy? Discuss parameter dynamics, learning rates, and normalization behavior."*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer**:
 "With only 500 labeled instances and a significant domain shift (natural perspective photography $\to$ top-down multispectral satellite imagery), naive full fine-tuning will overfit, while a pure linear probe will fail because ImageNet filters do not ingest 4 channels or aerial spatial patterns.
 
@@ -602,10 +605,15 @@ The protocol is:
    - Incorporate explicit $L_2$-SP regularization: $\mathcal{L}_{total} = \mathcal{L}_{CE} + \frac{\alpha}{2} \sum_{l \in \{3, 4\}} \|\theta_l - \theta_l^{(0)}\|_2^2$ with $\alpha = 0.01$.
    - Maintain `FrozenBN` throughout training. Do not update running statistics on 500 samples."
 
+</details>
+
 ---
 
 #### Question 2: BatchNorm vs GroupNorm in Low-Batch Transfer Learning
 **Interviewer**: *"Explain why fine-tuning a ResNet with Batch Normalization on a batch size of 2 often causes complete accuracy collapse, whereas a Vision Transformer (ViT) with Layer Normalization fine-tuned on the same batch size exhibits stable convergence."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer**:
 "In Batch Normalization, normalization is computed across the batch and spatial dimensions:
@@ -624,10 +632,15 @@ $$\mu_L = \frac{1}{D} \sum_{d=1}^D x_{b, t, d}, \quad \sigma_L^2 = \frac{1}{D} \
 
 Because $D$ is large ($D = 768$ in ViT-Base), moment estimates have low variance. Crucially, LayerNorm is independent of batch size $B$. Normalization during training is identical to inference, with zero dependence on running statistics."
 
+</details>
+
 ---
 
 #### Question 3: Fisher Information and Catastrophic Forgetting
 **Interviewer**: *"How does Elastic Weight Consolidation (EWC) mathematically prevent catastrophic forgetting during transfer learning, and what are its computational bottlenecks in production vision backbones?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer**:
 "EWC formalizes transfer learning from a Bayesian perspective. Given a source task $\mathcal{D}_s$ and a target task $\mathcal{D}_t$, the posterior probability of parameters $\theta$ given both tasks is:
@@ -652,10 +665,15 @@ Parameters with large Fisher information $F_{ii}$ lie in steep loss valleys for 
 1. **Computational Overhead**: Computing the empirical Fisher requires running forward and backward passes across a significant subset of ImageNet to compute squared gradients for every parameter.
 2. **Diagonal Independence Assumption**: The diagonal Fisher ignores off-diagonal cross-parameter covariances. In modern deep backbones with residual connections, cross-layer correlations are significant; diagonal approximations can underestimate curvature along parameter interaction axes."
 
+</details>
+
 ---
 
 #### Question 4: Fine-Tuning High-Resolution Images on Pretrained Models
 **Interviewer**: *"An engineer fine-tunes a model pre-trained on $224 \times 224$ images on $896 \times 896$ inputs by simply feeding the larger images into the network. What happens to the effective receptive field, positional dynamics, and intermediate activation statistics?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer**:
 "In a convolutional network (e.g. ResNet with total stride 32), feeding an $896 \times 896$ image ($4\times$ spatial increase) causes several shifts:
@@ -665,10 +683,15 @@ Parameters with large Fisher information $F_{ii}$ lie in steep loss valleys for 
 3. **Effective Receptive Field (ERF) Ratio**: While theoretical receptive field covers hundreds of pixels, the ERF follows a 2D Gaussian distribution ($\operatorname{ERF} \propto \sqrt{L} \cdot k$). On an $896 \times 896$ image, the ERF spans a much smaller fraction of the visual area compared to $224 \times 224$. The network operates as a local patch extractor rather than a holistic scene recognizer.
 4. **ViT Positional Interpolation**: If the backbone is a Vision Transformer (patch size $16 \times 16$), the number of tokens jumps from $14 \times 14 = 196$ to $56 \times 56 = 3,136$. Pretrained positional embeddings must undergo bicubic spatial interpolation. Furthermore, self-attention memory scales quadratically ($\mathcal{O}(N^2)$), increasing activation memory by $(3,136 / 196)^2 = 256\times$ and triggering OOM errors unless FlashAttention or windowed attention is used."
 
+</details>
+
 ---
 
 #### Question 5: Linear Probing vs Full Fine-Tuning Under Distribution Shifts
 **Interviewer**: *"Kumar et al. (2022) demonstrated that under substantial out-of-distribution (OOD) test shifts, full fine-tuning can yield worse OOD accuracy than linear probing, even when full fine-tuning achieves superior in-distribution (ID) accuracy. Why does this occur, and what hybrid strategy resolves it?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer**:
 "This phenomenon is the **Fine-Tuning Distortion Hypothesis** (Kumar et al., ICLR 2022).
@@ -683,3 +706,6 @@ Parameters with large Fisher information $F_{ii}$ lie in steep loss valleys for 
 2. **Step 2 (Fine-Tune)**: Initialize training using the converged head $\theta_h^*$ from Step 1, then fine-tune all parameters $\theta = \{\theta_{bb}, \theta_h\}$ jointly using a small learning rate with cosine decay.
 
 Because the head is pre-aligned, initial gradients remain well-conditioned, preventing representational shock and yielding models that achieve both optimal ID accuracy and robust OOD generalization."
+
+</details>
+

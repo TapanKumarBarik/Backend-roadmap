@@ -254,7 +254,7 @@ sequenceDiagram
 
   C->>SAGA: POST /v1/reservations (IdemKey, SKU-A x2, TTL=15m)
   SAGA->>SH: BEGIN TX
-  Note over SAGA,SH: Pick random bucket if hot SKU; lock row
+  Note over SAGA,SH: Pick random bucket if hot SKU · lock row
   SAGA->>SH: UPDATE stock_balance SET reserved = reserved + 2 WHERE on_hand - reserved >= 2
   alt Enough Stock Available
     SAGA->>SH: INSERT stock_events (RESERVE, +2 reserved)

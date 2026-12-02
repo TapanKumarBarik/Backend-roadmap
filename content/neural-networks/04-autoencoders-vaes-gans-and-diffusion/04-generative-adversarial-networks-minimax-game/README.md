@@ -615,6 +615,9 @@ loss_d = bce_logits(real_logits, torch.full((B, 1), 0.9)) + \
 ### Question 1: Mathematical Foundations of the Optimal Discriminator
 **Interviewer:** *"Prove that for any fixed generator $G$, the optimal discriminator $D^*$ that maximizes $V(D, G)$ is given by $D^*(x) = \frac{p_{\text{data}}(x)}{p_{\text{data}}(x) + p_g(x)}$, and show that the value of the game at this optimal point is $V(D^*, G) = -\log(4) + 2 D_{\text{JS}}(p_{\text{data}} \,\|\, p_g)$."*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 1. Express the value function as an integral:
    $$V(D, G) = \int \left[ p_{\text{data}}(x) \log D(x) + p_g(x) \log(1 - D(x)) \right] dx$$
@@ -632,10 +635,15 @@ loss_d = bce_logits(real_logits, torch.full((B, 1), 0.9)) + \
    $$V(D^*, G) = -2\log(2) + D_{\text{KL}}(p_{\text{data}} \,\|\, M) + D_{\text{KL}}(p_g \,\|\, M) = -\log(4) + 2 D_{\text{JS}}(p_{\text{data}} \,\|\, p_g)$$
    **Q.E.D.**
 
+</details>
+
 ---
 
 ### Question 2: The Non-Saturating Gradient Advantage
 **Interviewer:** *"Explain quantitatively why minimizing $-\log D(G(z))$ prevents vanishing gradients compared to minimizing $\log(1 - D(G(z)))$ when the discriminator is strong."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Let $\ell$ be the discriminator's logit before the sigmoid activation, so $a = D(G(z)) = \sigma(\ell) = \frac{1}{1 + e^{-\ell}}$.
@@ -646,10 +654,15 @@ Let $\ell$ be the discriminator's logit before the sigmoid activation, so $a = D
    $$\frac{\partial \mathcal{L}_2}{\partial \ell} = \frac{\partial \mathcal{L}_2}{\partial a} \frac{\partial a}{\partial \ell} = \left(-\frac{1}{a}\right) a(1 - a) = -(1 - a) = -(1 - D(G(z)))$$
    When the discriminator is strong ($D(G(z)) \to 0$), the gradient magnitude becomes $|-(1 - 0)| = 1.0$. The gradient remains maximal, providing strong error signals that force the generator to improve.
 
+</details>
+
 ---
 
 ### Question 3: Mode Collapse vs. Nash Equilibrium
 **Interviewer:** *"Define Mode Collapse in GANs from both an optimization perspective and a game-theoretic perspective. Why does simultaneous gradient descent fail to guarantee convergence to a Nash equilibrium in zero-sum games?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Optimization Perspective:**
@@ -670,10 +683,15 @@ If $G$ optimizes against the current $D$ (inner minimization), it simply places 
    $$\dot{x} = -\frac{\partial f}{\partial x} = -y, \quad \dot{y} = \frac{\partial f}{\partial y} = x$$
    The solutions are concentric circles $x^2 + y^2 = C$; the trajectories oscillate forever around the equilibrium $(0, 0)$ without converging. When discretized with Euler steps (gradient descent), trajectories spiral outward toward infinity ($\lim_{t \to \infty} x_t^2 + y_t^2 = \infty$), proving that gradient descent is inherently unstable in bilinear/adversarial games.
 
+</details>
+
 ---
 
 ### Question 4: Disjoint Supports and the Arjovsky-Bottou Theorem
 **Interviewer:** *"State the Arjovsky-Bottou Theorem regarding probability distributions with support on low-dimensional manifolds in $\mathbb{R}^D$, and explain its implication for the Jensen-Shannon divergence."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 **Theorem (Arjovsky & Bottou, 2017):**
@@ -686,6 +704,8 @@ If $P$ and $Q$ are two probability distributions whose supports $\text{supp}(P)$
 5. **Implication:**
    Because $D_{\text{JS}}$ is constant everywhere its derivative with respect to generator parameters $\nabla_\theta D_{\text{JS}}(P \,\|\, P_\theta)$ is **identically zero**. Minimizing JS divergence provides zero continuous gradient signal to pull distant manifolds together. This provides the mathematical necessity for distances that account for metric space topology, namely the **Wasserstein (Earth Mover's) Distance**.
 
+</details>
+
 ---
 
 ## 8. Practical Exercises & Verification Drills
@@ -695,6 +715,9 @@ At a point $x_0$ in feature space, the real data density is $p_{\text{data}}(x_0
 1. Compute the Bayes-optimal discriminator prediction $D^*(x_0)$.
 2. If the generator improves so that $p_g(x_0) = 0.8$, what is $D^*(x_0)$?
 3. What is the value of the integrand $p_{\text{data}} \log D^* + p_g \log(1 - D^*)$ in both cases?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Solution:**
 1. Using $D^*(x) = \frac{p_{\text{data}}(x)}{p_{\text{data}}(x) + p_g(x)}$:
@@ -706,6 +729,8 @@ At a point $x_0$ in feature space, the real data density is $p_{\text{data}}(x_0
      $$\text{Val}_1 = 0.8 \ln(0.8) + 0.2 \ln(0.2) = 0.8(-0.22314) + 0.2(-1.60944) = -0.17851 - 0.32189 = -0.5004 \text{ nats}$$
    - Case 2 ($p_{\text{data}}=0.8, p_g=0.8, D^*=0.5$):
      $$\text{Val}_2 = 0.8 \ln(0.5) + 0.8 \ln(0.5) = 1.6 \ln(0.5) = 1.6(-0.69315) = -1.1090 \text{ nats}$$
+
+</details>
 
 ---
 

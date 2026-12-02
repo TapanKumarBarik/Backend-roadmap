@@ -761,6 +761,9 @@ Because Ward's criterion minimizes squared Euclidean variance from the centroid,
 
 ### Question 1: Derive the Lance-Williams recurrence formula parameters for Ward's Minimum Variance method from first principles.
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Recall from Ward's criterion that the distance between any two clusters $A$ and $B$ is defined as the increase in Error Sum of Squares resulting from their union:
 
@@ -806,9 +809,14 @@ $$D(i \cup j, k) = \alpha_i D(i, k) + \alpha_j D(j, k) + \beta D(i, j) + \gamma 
 We obtain the exact parameters:
 $$\alpha_i = \frac{n_i + n_k}{n_i + n_j + n_k}, \quad \alpha_j = \frac{n_j + n_k}{n_i + n_j + n_k}, \quad \beta = -\frac{n_k}{n_i + n_j + n_k}, \quad \gamma = 0 \quad \blacksquare$$
 
+</details>
+
 ---
 
 ### Question 2: Explain the ultrametric inequality and how it relates to dendrogram distances and cophenetic correlation.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 A metric space $(X, d)$ is defined by non-negativity, identity of indiscernibles, symmetry, and the triangle inequality ($d(x, z) \le d(x, y) + d(y, z)$).  
@@ -831,9 +839,14 @@ $$c_{xz} \le \max(c_{xy}, c_{yz})$$
 The dendrogram construction can be viewed as an isometric embedding that maps a general metric space $(X, d)$ into an ultrametric space $(X, c)$.  
 The **Cophenetic Correlation Coefficient** measures how much distortion this ultrametric projection induces. If $c \approx 1.0$, the original metric space already exhibited hierarchical, nested ultrametric properties, and the dendrogram accurately captures the true data topology.
 
+</details>
+
 ---
 
 ### Question 3: Why does the Nearest-Neighbor Chain algorithm fail for Centroid Linkage (UPGMC), and under what mathematical condition is it guaranteed to succeed?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 The Nearest-Neighbor Chain algorithm relies fundamentally on the **Reducibility Property** of the underlying linkage metric:
@@ -863,9 +876,14 @@ $$\alpha_i \ge 0, \quad \alpha_j \ge 0, \quad \gamma = 0, \quad \alpha_i + \alph
 
 This holds for Ward's method, Complete linkage, and Average linkage, but fails for Centroid and Median linkage.
 
+</details>
+
 ---
 
 ### Question 4: How would you architect a production hierarchical clustering pipeline for 2,000,000 items given strict latency ($\le 2$ minutes) and memory ($\le 16$ GB) limits?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Executing standard Agglomerative Clustering directly on $N = 2,000,000$ items requires a pairwise distance matrix with:
@@ -901,6 +919,8 @@ flowchart LR
 3. **Stage 3: Dendrogram Construction & Online Serving**  
    - Splice the internal micro-cluster members into the leaf levels of the dendrogram to provide a complete hierarchical query index.
    - For real-time inference, use the tree as an Approximate Nearest Neighbor hierarchical k-d tree: route query vectors from the root macro-nodes down to the micro-cluster leaves in $\mathcal{O}(\log M)$ time ($\approx 1.2$ ms).
+
+</details>
 
 ---
 

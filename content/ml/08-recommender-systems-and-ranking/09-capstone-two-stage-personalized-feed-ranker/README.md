@@ -593,6 +593,9 @@ During the fourth quarter of the Super Bowl broadcast, a premier social sports a
 
 ### Question 1: How do you design an end-to-end multi-stage recommender system to guarantee a 40ms P99 latency SLA at 50,000 QPS over a catalog of 10 million items?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Guaranteeing a $40\text{ ms}$ P99 SLA at $50,000\text{ QPS}$ requires strict stage-by-stage sub-budgeting, asynchronous execution, model partitioning, and graceful degradation:
 
@@ -612,9 +615,14 @@ Total Budget: 40ms
 3. **Fixed-Batch GPU Tensor Core Optimization**: The heavy ranker runs on NVIDIA Triton Inference Server using TensorRT-compiled FP16 execution graphs. Candidate batches are padded to fixed tensor shapes ($512$ items) to avoid CUDA dynamic kernel recompilation.
 4. **Deadline-Aware Distributed Tracing**: Every request carries a gRPC deadline. If retrieval takes $9\text{ ms}$ instead of $6\text{ ms}$, the downstream Feature Hydration and Ranker services adjust their internal timeouts dynamically to ensure the response returns to the client within $40\text{ ms}$.
 
+</details>
+
 ---
 
 ### Question 2: Why is Fast Greedy DPP superior to Maximal Marginal Relevance (MMR) for stage-3 slate diversification?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 While both algorithms diversify recommendation slates, their theoretical foundations and mathematical behaviors differ fundamentally:
@@ -632,9 +640,14 @@ While both algorithms diversify recommendation slates, their theoretical foundat
   * DPP provides a globally optimal balance between item quality and multi-dimensional diversity.
 * **Complexity**: Using incremental Cholesky decomposition downdates, Greedy DPP runs in $\mathcal{O}(K^2 \cdot |\mathcal{C}|)$ time, taking under $3\text{ ms}$ for selecting 10 items from 100 candidates on modern CPUs.
 
+</details>
+
 ---
 
 ### Question 3: How do you handle cold-start items and real-time user intent updates simultaneously in this production pipeline?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 We address this via a **Dual-Path Retrieval and Dynamic User Tower** architecture:
@@ -648,9 +661,14 @@ We address this via a **Dual-Path Retrieval and Dynamic User Tower** architectur
    * On the user's next request (e.g., 3 seconds later), the User Tower aggregates the updated sequence via causal attention, shifting the query vector $\hat{\mathbf{u}}$ immediately toward the newly expressed interest.
    * Stage 1 ANN search evaluates this updated query vector, retrieving candidates aligned with the user's immediate intent without requiring model retraining.
 
+</details>
+
 ---
 
 ### Question 4: How do you mathematically guarantee that sponsored or commercial advertising constraints do not destroy organic recommendation relevance and diversity?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Balancing commercial monetization with organic user engagement requires formalizing slate construction as a **Constrained Multi-Objective Optimization Problem**:
@@ -669,3 +687,6 @@ $$\text{ILD}(\mathcal{S}) \ge \tau_{\text{diversity}}, \quad \text{AdCount}(\mat
      $$\hat{p}_{\text{CTR}}^{\text{ad}} \ge 0.60 \times \hat{p}_{\text{CTR}}^{\text{organic}}$$
    * If no ad candidate crosses this relevance floor, the slot fails over to an organic recommendation, protecting long-term retention from spam ads.
 3. **DPP Diversity Conditioning**: During Stage 3 DPP slate construction, the sponsored items are fixed first as initial conditioning vectors. The remaining organic slots are then selected to maximize the orthogonal subspace volume relative to the sponsored items, ensuring ads do not cannibalize organic variety.
+
+</details>
+

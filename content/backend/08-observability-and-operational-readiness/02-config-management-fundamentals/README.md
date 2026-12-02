@@ -156,7 +156,7 @@ sequenceDiagram
     Dev->>Test: pytest tests/integration/
     Test->>Env: Reads DATABASE_URL (Points to prod database!)
     Note over Test: No validation checking if host == prod!
-    Test->>ProdDB: DROP SCHEMA public CASCADE;
+    Test->>ProdDB: DROP SCHEMA public CASCADE · 
     Note over ProdDB: 18 production tables dropped instantly!
     ProdDB-->>Test: Tables obliterated (Test proceeds...)
     Note over ProdDB: Production API crashes with UndefinedTable

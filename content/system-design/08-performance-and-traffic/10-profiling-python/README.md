@@ -156,7 +156,7 @@ sequenceDiagram
     Note over Eng: Widest frame = json.dumps 40%
     Eng->>Fix: Switch to orjson
     Eng->>Spy: Re-record
-    Spy-->>Eng: Frame gone; p99 improved
+    Spy-->>Eng: Frame gone · p99 improved
 ```
 
 - **asyncio:** profilers often show the event loop; hunt blocking calls; use `--idle`; monitor loop lag.

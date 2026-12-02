@@ -551,6 +551,9 @@ Running batch materialization once every 24 hours while serving high-velocity dy
 ### Question 1: Scaling Point-in-Time Joins over 100 Million Rows in Distributed Engines
 **Scenario:** *"You need to perform a Point-in-Time join between an observation table of 50 million transaction labels and a feature table containing 2 billion historical balance updates. Running a naive window function in Apache Spark or BigQuery triggers severe memory spill to disk, OOM executors, and takes 6 hours to run. How do you optimize the distributed execution plan?"*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 1. **The Distributed Bottleneck**:
    A naive join partitions by `user_id`. In real-world data, entity distribution follows a power law: a few "whale" users or bot accounts have millions of transactions, while the median user has 5. This causes extreme **data skew**: a single Spark executor receives a partition containing millions of records, spilling gigabytes to disk and crashing with `FetchFailedException` or `ExecutorLostFailure`.
@@ -560,10 +563,15 @@ Running batch materialization once every 24 hours while serving high-velocity dy
    - **Native Spark Range Join / AS-OF Operators**: In Spark 3.3+, use optimized `asof` join extensions or range-sort partitioning (`SORT BY user_id, timestamp`) so executors perform single-pass streaming merge-sort joins rather than building massive in-memory hash tables.
    - **Feature Store Pre-Aggregation**: Never join raw events on the fly. Pre-materialize sliding window aggregates (e.g., 1-day, 7-day, 30-day summaries) into daily snapshot tables using automated pipeline orchestration.
 
+</details>
+
 ---
 
 ### Question 2: Handling Out-of-Order Events in Streaming Materialization
 **Scenario:** *"Your feature store online layer is backed by Redis. An Apache Flink streaming pipeline consumes transaction events from Kafka and updates an entity's feature hash in Redis. Due to mobile network disconnections, a transaction that occurred at 10:00:00 AM arrives at Kafka at 10:45:00 AM, arriving AFTER transactions that occurred at 10:30:00 AM have already updated Redis. How do you prevent out-of-order events from overwriting newer state?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Concurrency Race Condition**:
@@ -586,10 +594,15 @@ Running batch materialization once every 24 hours while serving high-velocity dy
      ```
    - **Flink Watermarking for Event-Time Windows**: In the streaming layer, rely on Flink event-time watermarking (`BoundedOutOfOrdernessWatermarks`) to buffer and order events across a 15-minute tolerance window before computing windowed state and emitting to Redis.
 
+</details>
+
 ---
 
 ### Question 3: Redis Memory Sizing, Topology, and Eviction Policies for 100M Entities
 **Scenario:** *"You are architecting the online feature store for a fintech serving 100 million active users. Each user has 20 features (a mix of floats, integers, and short strings). What is your Redis memory sizing calculation, cluster topology, and cache eviction configuration?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Memory Sizing Calculation**:
@@ -608,3 +621,6 @@ Running batch materialization once every 24 hours while serving high-velocity dy
    - Provision a Redis Cluster with 6 shards (Master nodes), each sized at 32 GB RAM (e.g., AWS `cache.r6g.xlarge` with 26.32 GiB memory each), paired with 6 read replicas across multi-AZ configurations for high availability and zero-downtime failover.
 3. **Eviction Policy**:
    - **Configure `maxmemory-policy: volatile-lru` or `noeviction`**: In a feature store, random key eviction (`allkeys-lru`) can drop active user features unexpectedly, forcing inference fallback to sub-optimal default values. If memory hits limit, alerting must fire immediately to scale the cluster shards rather than silently evicting production features.
+
+</details>
+

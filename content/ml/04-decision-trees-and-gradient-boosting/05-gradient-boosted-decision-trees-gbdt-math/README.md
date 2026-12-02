@@ -663,6 +663,9 @@ When implementing custom feature generation (e.g., using out-of-fold GBDT leaf i
 ### Question 1: MSE Split Criterion for Arbitrary Loss Functions
 *When optimizing binary classification under Log-Loss or robust regression under Huber loss, why does Friedman's GBDT use Mean Squared Error (MSE) to find tree split thresholds, rather than the true loss function?*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 In Friedman's functional gradient descent framework, the optimization is decoupled into two distinct mathematical steps:
 1. **Determining the Basis Direction (Tree Topology $\{R_{jm}\}$):** We seek a function $h_m(x) \in \mathcal{H}$ that is maximally parallel to the unconstrained steepest descent direction $-g_m \in \mathbb{R}^N$. In Hilbert space, finding the vector that maximizes the inner product with $-g_m$ under a unit norm constraint is mathematically equivalent to minimizing the squared Euclidean distance:
@@ -672,10 +675,15 @@ In Friedman's functional gradient descent framework, the optimization is decoupl
 
 Decoupling the search enables $O(d \cdot N \log N)$ fast CART splitting algorithms to be reused for any arbitrary loss function.
 
+</details>
+
 ---
 
 ### Question 2: Derivation of the Binary Classification Leaf Update
 *Derive the Newton-Raphson one-step leaf update formula $\gamma_{jm} = \frac{\sum r_i}{\sum p_i(1 - p_i)}$ from a second-order Taylor expansion of Bernoulli deviance.*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Let $y_i \in \{0, 1\}$. The loss in terms of logit $F(x_i)$ is:
@@ -701,10 +709,15 @@ To find the minimum, differentiate with respect to $\gamma$ and equate to zero:
 $$\frac{d g(\gamma)}{d \gamma} = \sum_{x_i \in R_{jm}} \left[ -r_i + \gamma p_i(1 - p_i) \right] = 0$$
 $$\gamma \sum_{x_i \in R_{jm}} p_i(1 - p_i) = \sum_{x_i \in R_{jm}} r_i \implies \gamma_{jm} = \frac{\sum_{x_i \in R_{jm}} r_i}{\sum_{x_i \in R_{jm}} p_i(1 - p_i)} \quad \blacksquare$$
 
+</details>
+
 ---
 
 ### Question 3: Shrinkage as Functional $L_2$ Regularization
 *Why does multiplying tree leaf outputs by shrinkage parameter $\nu \in (0, 1]$ reduce overfitting? How does it differ fundamentally from post-hoc $L_2$ weight regularization?*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 In functional gradient descent, each tree $h_m(x)$ takes a discrete step in function space. Without shrinkage ($\nu = 1.0$), each tree greedily minimizes the empirical loss on the current residuals. Because decision trees are piecewise-constant step functions with high local capacity, an unconstrained step often overshoots the true underlying data manifold, memorizing idiosyncratic noise in leaf regions with sparse support.
@@ -719,10 +732,15 @@ This acts as a shrinkage prior on the function's Reproducing Kernel Hilbert Spac
 
 Unlike post-hoc $L_2$ weight decay (which penalizes large coefficient magnitudes in linear models), functional shrinkage directly regularizes the **functional capacity** and Lipschitz smoothness of the additive ensemble.
 
+</details>
+
 ---
 
 ### Question 4: Stochastic Gradient Boosting vs. Bagging
 *Explain the differences between Stochastic Gradient Boosting (row subsampling without replacement) and Bagging (Random Forest bootstrap sampling with replacement). Why does row subsampling in GBDT typically cause divergence if shrinkage $\nu$ is set to 1.0?*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 The key differences reside in sample dependency and variance dynamics:
@@ -734,6 +752,8 @@ The key differences reside in sample dependency and variance dynamics:
 If $\nu = 1.0$, tree $m$ updates predictions to eliminate residuals completely on subsample $\tilde{\mathcal{D}}_m$. Because $\tilde{\mathcal{D}}_m$ contains only a fraction of the data, the tree overfits to the random subset. When iteration $m+1$ draws a different subsample $\tilde{\mathcal{D}}_{m+1}$, the out-of-sample residuals for points in $\tilde{\mathcal{D}}_{m+1} \setminus \tilde{\mathcal{D}}_m$ explode due to the aggressive, unregularized update.
 
 Setting $\nu \le 0.1$ dampens this stochastic shock, ensuring that the ensemble only absorbs the expectation of the gradient across random subsamples rather than overfitting individual batch noise.
+
+</details>
 
 ---
 

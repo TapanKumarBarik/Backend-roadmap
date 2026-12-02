@@ -614,6 +614,9 @@ if __name__ == "__main__":
 ### Question 1: OLS Bias under Mean Imputation and Indicator Variable Correction
 **Scenario:** "Under what exact mathematical conditions does mean imputation introduce asymptotic bias into the Ordinary Least Squares (OLS) regression slope estimator $\hat{\beta}_1$? Does adding a binary missing indicator variable $M$ guarantee an unbiased estimate of $\beta_1$?"
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Let the true data generating process be $y = \beta_0 + \beta_1 x^* + \epsilon$, with $\mathbb{E}[\epsilon \mid x^*] = 0$.
 Let $M \in \{0, 1\}$ indicate missingness of $x^*$. We construct the mean-imputed feature:
@@ -639,10 +642,15 @@ By the Frisch-Waugh-Lovell (FWL) theorem, $\hat{\alpha}_1$ is obtained by regres
 - If $x^*$ is **MAR** conditional on other observed covariates $Z$, $\hat{\alpha}_1$ is still biased *unless* $Z$ is also included in the regression.
 - If $x^*$ is **MNAR** (e.g., $P(M=1 \mid x^*)$ depends directly on $x^*$), the residual missing values $x_{\text{mis}}^*$ violate the zero conditional mean assumption $\mathbb{E}[u \mid \hat{x}, M] \neq 0$. Therefore, simply adding a dummy variable $M$ does **not** mathematically eliminate bias under an MNAR regime. Unbiased estimation under MNAR requires modeling the joint selection probability (such as Heckman's inverse Mills ratio $\lambda(Z\gamma)$).
 
+</details>
+
 ---
 
 ### Question 2: Low-Latency Inference Serving for High-Dimensional MICE Pipelines
 **Scenario:** "Your data science team trained an end-to-end model pipeline using `IterativeImputer(estimator=RandomForestRegressor())` across 120 tabular features. The model achieves state-of-the-art AUC offline. However, the production deployment requires handling 10,000 requests per second at P99 latency $< 15\text{ms}$. The current MICE transform takes $180\text{ms}$ per row. How do you re-architect the inference system without degrading model accuracy?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 A production-grade re-architecture requires breaking the dependency on live multivariate iterative solving at request time while preserving the accuracy gains learned offline:
@@ -676,10 +684,15 @@ flowchart TD
      $$\hat{X}_{\text{mis}} = W X_{\text{obs}} + b$$
    - For all weakly correlated features, fall back to precomputed in-memory column medians. A vectorized linear matrix multiply executes in $< 0.8\text{ms}$ for 120 features using SIMD/BLAS instructions.
 
+</details>
+
 ---
 
 ### Question 3: Tree-Native Split Criterion vs Imputation
 **Scenario:** "Under what conditions can the native missingness handling of XGBoost or LightGBM fail or produce suboptimal splits compared to an explicit imputation pipeline?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 While tree-native sparsity routing is mathematically optimal under greedy split criteria, it exhibits three documented failure modes:
@@ -695,10 +708,15 @@ While tree-native sparsity routing is mathematically optimal under greedy split 
 3. **High-Dimensional Categoricals with High Cardinality:**
    When categorical features with missing values are handled natively without explicit grouping, rare categories that share null-like properties are fractured across splits, diluting statistical power.
 
+</details>
+
 ---
 
 ### Question 4: Testing MCAR vs MAR and Handling Suspected MNAR in Clinical & Financial Features
 **Scenario:** "You are designing an algorithmic underwriting pipeline. One feature, `liquid_assets`, is missing in 34% of applications. How do you design an empirical test to distinguish between MCAR and MAR? If your domain knowledge indicates the feature is MNAR, how do you model it without violating regulatory auditability?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 
@@ -729,3 +747,6 @@ flowchart TD
    - **Audit Trail via SHAP Decomposition:** Decompose the model's prediction using TreeSHAP:
      $$\phi_0 + \phi_{\text{liquid\_assets\_imputed}} + \phi_{\text{liquid\_assets\_is\_missing}}$$
      If an adverse action notice must be sent to the applicant, the regulatory reason code can clearly cite "Failure to verify liquid assets" driven by the SHAP attribution of the indicator, rather than an unexplainable artifact of a latent imputation algorithm.
+
+</details>
+

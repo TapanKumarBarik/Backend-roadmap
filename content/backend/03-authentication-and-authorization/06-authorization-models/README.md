@@ -71,7 +71,7 @@ sequenceDiagram
 
     Attacker->>API: GET /api/v1/patients/88/records/10492<br/>Authorization: Bearer <valid_jwt_user_88>
     API->>API: Validates JWT OK! (Scope = "patient")
-    API->>DB: SELECT * FROM medical_records WHERE id = 10492;
+    API->>DB: SELECT * FROM medical_records WHERE id = 10492 · 
     DB-->>API: Returns Patient 88's Record
     API-->>Attacker: 200 OK
 
@@ -79,7 +79,7 @@ sequenceDiagram
     Attacker->>API: GET /api/v1/patients/88/records/10493<br/>Authorization: Bearer <valid_jwt_user_88>
     API->>API: Validates JWT OK! (User is authenticated!)
     Note over API,DB: CRITICAL VULNERABILITY: API never checked if record 10493 belongs to User 88!
-    API->>DB: SELECT * FROM medical_records WHERE id = 10493;
+    API->>DB: SELECT * FROM medical_records WHERE id = 10493 · 
     DB-->>API: Returns Patient 99's Confidential Record!
     API-->>Attacker: 200 OK (Data Exfiltration of 412,000 Patients)
 ```

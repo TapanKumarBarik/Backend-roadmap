@@ -56,18 +56,18 @@ sequenceDiagram
     participant SUT as System Under Test (Route / Service)
 
     Runner->>Fixture: Request db_session
-    Fixture->>Conn: 1. BEGIN outer_transaction;
+    Fixture->>Conn: 1. BEGIN outer_transaction · 
     Fixture-->>SUT: Yields Session bound to outer_transaction
     
     Note over SUT,Conn: Test executes queries and writes records
-    SUT->>Conn: 2. INSERT INTO tasks (title) VALUES ('Ship feature');
-    SUT->>Conn: 3. SELECT * FROM tasks WHERE title = 'Ship feature';
+    SUT->>Conn: 2. INSERT INTO tasks (title) VALUES ('Ship feature') · 
+    SUT->>Conn: 3. SELECT * FROM tasks WHERE title = 'Ship feature' · 
     Conn-->>SUT: Row found (visible within transaction)
     
     Runner->>Runner: 4. Assert response status and DB state (PASS)
     
     Runner->>Fixture: Teardown trigger (Test Complete)
-    Fixture->>Conn: 5. ROLLBACK outer_transaction;
+    Fixture->>Conn: 5. ROLLBACK outer_transaction · 
     Note over Conn: Database immediately pristine! Zero rows persisted!<br/>Next test runs instantly with zero leftover state.
 ```
 

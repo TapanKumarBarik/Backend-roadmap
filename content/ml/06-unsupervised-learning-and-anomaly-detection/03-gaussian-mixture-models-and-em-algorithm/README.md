@@ -796,6 +796,9 @@ In high-dimensional spaces ($d > 50$), the probability density $\mathcal{N}(x \m
 
 ### Question 1: Prove mathematically using Jensen's Inequality that the EM algorithm guarantees non-decreasing incomplete log-likelihood $\ln p(X \mid \theta)$ at every step.
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Let $X$ denote the observed continuous data and $Z$ denote the latent cluster assignment indicators. The objective is to maximize the marginal log-likelihood:
 
@@ -846,9 +849,14 @@ Now trace the two-step optimization cycle:
 
 The incomplete log-likelihood is guaranteed to be monotonically non-decreasing at every iteration.
 
+</details>
+
 ---
 
 ### Question 2: Explain how K-Means emerges as a mathematically degenerate limiting case of Gaussian Mixture Models.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 K-Means corresponds exactly to a Gaussian Mixture Model under three structural constraints evaluated in the mathematical limit:
@@ -884,9 +892,14 @@ Finally, substituting hard assignments into the expected complete log-likelihood
 $$\lim_{\sigma^2 \to 0} 2\sigma^2 \ln p(X, Z \mid \theta) = -\sum_{i=1}^N \sum_{k=1}^K r_{ik} \|x_i - \mu_k\|_2^2 + \text{constant}$$
 Maximizing log-likelihood under vanishing isotropic variance is mathematically equivalent to minimizing the Within-Cluster Sum of Squares (WCSS).
 
+</details>
+
 ---
 
 ### Question 3: How does Bayesian Maximum A Posteriori (MAP) estimation resolve the singularity problem of GMM Maximum Likelihood, and what conjugate prior is used?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 In Maximum Likelihood Estimation, the objective is unbounded: if a component centroid matches a single point ($\mu_k = x_n$) and its variance collapses ($\Sigma_k \to 0$), the likelihood explodes to $+\infty$.  
@@ -926,9 +939,14 @@ $$\mu_k^{MAP} = \frac{N_k \bar{x}_k + \kappa_0 m_0}{N_k + \kappa_0}$$
 $$\Sigma_k^{MAP} = \frac{\Psi_0 + S_k + \frac{\kappa_0 N_k}{\kappa_0 + N_k}(\bar{x}_k - m_0)(\bar{x}_k - m_0)^T}{\nu_0 + N_k + d + 2}$$
 Even if an isolated point has $N_k \to 1$, the covariance matrix retains the prior scale matrix $\Psi_0$, ensuring it remains strictly positive definite and invertible.
 
+</details>
+
 ---
 
 ### Question 4: Detail the numerical execution of the E-step using the Log-Sum-Exp identity. Why does direct calculation fail in high-dimensional feature spaces?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 In the E-step, the posterior responsibility is:
@@ -962,6 +980,8 @@ We evaluate calculations strictly in the log-domain:
 4. Exponentiate back to linear probabilities:
    $$\gamma_{ik} = \exp(\ln \gamma_{ik})$$
    Because $\ln \gamma_{ik} \le 0$, $\gamma_{ik}$ is strictly bounded within $[0, 1]$ and guaranteed to sum to $1.0$ across all $k$.
+
+</details>
 
 ---
 

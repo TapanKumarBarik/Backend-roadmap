@@ -580,6 +580,9 @@ model.fit(X_unscaled, y)
 $$K(x, z) = (x^T z + 1)^2$$
 Derive the explicit 6-dimensional feature mapping $\phi(x) \in \mathbb{R}^6$ such that $K(x, z) = \langle \phi(x), \phi(z) \rangle$.
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Detailed Solution:**
 Expand the kernel algebraically:
 $$K(x, z) = (x_1 z_1 + x_2 z_2 + 1)^2 = (x_1 z_1 + x_2 z_2 + 1)(x_1 z_1 + x_2 z_2 + 1)$$
@@ -592,6 +595,8 @@ $$= (x_1^2)(z_1^2) + (\sqrt{2} x_1 x_2)(\sqrt{2} z_1 z_2) + (x_2^2)(z_2^2) + (\s
 This is exactly the dot product $\langle \phi(x), \phi(z) \rangle$ where:
 $$\phi(x) = \left[ x_1^2, \, \sqrt{2} x_1 x_2, \, x_2^2, \, \sqrt{2} x_1, \, \sqrt{2} x_2, \, 1 \right]^T \in \mathbb{R}^6$$
 
+</details>
+
 ---
 
 ### Exercise 2: Gram Matrix Memory Footprint Calculation
@@ -599,6 +604,9 @@ $$\phi(x) = \left[ x_1^2, \, \sqrt{2} x_1 x_2, \, x_2^2, \, \sqrt{2} x_1, \, \sq
 1. $N = 10{,}000$ samples
 2. $N = 100{,}000$ samples
 3. $N = 1{,}000{,}000$ samples
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Detailed Solution:**
 Formula: $\text{RAM} = N^2 \times 8 \text{ bytes}$.
@@ -609,6 +617,8 @@ Formula: $\text{RAM} = N^2 \times 8 \text{ bytes}$.
 3. For $N = 1{,}000{,}000$:
    $$1{,}000{,}000^2 \times 8 = 10^{12} \times 8 = 8{,}000{,}000{,}000{,}000 \text{ bytes} \approx \mathbf{8 \text{ Terabytes (TB)}} \quad (\text{Impossible on standard nodes})$$
 
+</details>
+
 ---
 
 ### Exercise 3: Predicting with Support Vectors
@@ -617,6 +627,9 @@ Formula: $\text{RAM} = N^2 \times 8 \text{ bytes}$.
 - $x_2 = [2.0, 0.0]^T$, with $y_2 = -1$ and $\alpha_2 = 2.0$.
 
 Evaluate the decision function $f(x_{\text{test}})$ for a test point $x_{\text{test}} = [0.0, 1.0]^T$. What is the predicted class?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Detailed Solution:**
 1. Formula: $f(x) = \alpha_1 y_1 K(x_1, x) + \alpha_2 y_2 K(x_2, x) + b$.
@@ -630,6 +643,8 @@ Evaluate the decision function $f(x_{\text{test}})$ for a test point $x_{\text{t
    $$f(x_{\text{test}}) = (2.0)(+1)(0.6065) + (2.0)(-1)(0.0821) - 0.5$$
    $$= 1.2130 - 0.1642 - 0.5 = \mathbf{+0.5488}$$
 5. Prediction: Since $f(x_{\text{test}}) = +0.5488 > 0$, the predicted class is **$\mathbf{+1}$**.
+
+</details>
 
 ---
 

@@ -551,6 +551,9 @@ if __name__ == "__main__":
 ## 5. Senior Technical Interview Questions & Model Answers
 
 ### Question 1: Derive mathematically why the variance of $\mathbf{q} \cdot \mathbf{k}$ equals $d_k$ when elements are independent random variables with mean 0 and variance 1.
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Let $\mathbf{q}, \mathbf{k} \in \mathbb{R}^{d_k}$ with components $q_i, k_i$ satisfying:
 $$\mathbb{E}[q_i] = \mathbb{E}[k_i] = 0, \quad \text{Var}(q_i) = \text{Var}(k_i) = 1, \quad \forall i \in \{1, \dots, d_k\}$$
@@ -572,9 +575,14 @@ $$S = \sum_{i=1}^{d_k} Z_i, \quad \text{where } Z_i = q_i k_i$$
    $$\text{Var}(S) = \text{Var}\left(\sum_{i=1}^{d_k} Z_i\right) = \sum_{i=1}^{d_k} \text{Var}(Z_i) = \sum_{i=1}^{d_k} 1 = \mathbf{d_k}$$
    The standard deviation is $\sigma = \sqrt{d_k}$. Therefore, dividing by $\sqrt{d_k}$ yields a standardized variable with variance $\frac{1}{(\sqrt{d_k})^2} \cdot d_k = 1.0$.
 
+</details>
+
 ---
 
 ### Question 2: In Multi-Head Attention, why do we split $d_{model}$ into $h$ heads of dimension $d_k = d_{model} / h$ rather than computing $h$ full-dimensional attention mechanisms of size $d_{model}$?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 This is governed by computational complexity and parameter scaling:
 
@@ -592,9 +600,14 @@ This is governed by computational complexity and parameter scaling:
    
 Splitting $d_{model}$ provides the representational power of multiple independent attention subspaces at **zero extra computational cost**.
 
+</details>
+
 ---
 
 ### Question 3: How does Rotary Position Embedding (RoPE) improve upon Sinusoidal Absolute Positional Encoding?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 In Vaswani's Sinusoidal encoding, position vectors are **additively injected** at the input layer: $\mathbf{x}_{pos} = \mathbf{x} + \mathbf{PE}$.
 - As activations flow through deep Transformer layers (layer 12, layer 32), the additive positional signal undergoes non-linear MLP transformations and layer normalizations, gradually decaying or becoming entangled with content representations.
@@ -612,9 +625,14 @@ $$\langle \tilde{\mathbf{q}}_m, \tilde{\mathbf{k}}_n \rangle = \mathbf{q}_m^T (\
 The inner product depends **purely on the relative displacement $n - m$**!  
 RoPE naturally decays attention weights as relative distance $|m - n|$ grows, preserves vector norms ($\|\mathbf{R}\mathbf{x}\| = \|\mathbf{x}\|$), and generalizes gracefully to longer context windows via frequency interpolation (YaRN).
 
+</details>
+
 ---
 
 ### Question 4: Why is causal masking implemented as an additive $-\infty$ matrix before Softmax, rather than multiplying the post-Softmax attention matrix by a lower-triangular binary matrix?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Let $\mathbf{A}_{raw} = \frac{\mathbf{Q}\mathbf{K}^T}{\sqrt{d_k}} \in \mathbb{R}^{T \times T}$.  
 Suppose we evaluated $\mathbf{P} = \text{Softmax}(\mathbf{A}_{raw})$ first, and then zeroed out upper-triangular future elements by multiplying by a lower-triangular mask $\mathbf{M} \in \{0, 1\}^{T \times T}$:
@@ -632,9 +650,14 @@ $$\mathbf{P}_{i, j} = \text{Softmax}(\mathbf{A}_{raw} + \mathbf{M}^{causal})_{i,
 For any future slot $j > i$, $e^{-\infty} = 0.0$.  
 The denominator $\sum_{k=1}^i \exp(A_{i, k})$ normalizes **strictly over past valid tokens**. The resulting probability distribution remains a mathematically valid probability simplex ($\sum_{k=1}^i P_{i, k} = 1.0$) with zero probability allocated to future slots.
 
+</details>
+
 ---
 
 ### Question 5: What is the fundamental memory bottleneck of Self-Attention during inference generation, and why is KV-Caching mandatory?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 During autoregressive generation (e.g., generating token $t+1$ given tokens $1 \dots t$):
 - Token $t+1$ acts as a **single new Query**: $\mathbf{q}_{t+1} \in \mathbb{R}^{1 \times d}$.
@@ -651,6 +674,8 @@ Because previous tokens do not change, their Key and Value vectors $(\mathbf{k}_
 3. Compute attention using the single query against the cached keys:
    $$\text{Attn} = \text{Softmax}\left(\frac{\mathbf{q}_{t+1} \mathbf{K}_{cache}^T}{\sqrt{d_k}}\right) \mathbf{V}_{cache}$$
 4. Compute complexity per token drops from $\mathcal{O}(t \cdot d^2)$ to $\mathcal{O}(t \cdot d)$ (a GEMV operation).
+
+</details>
 
 ---
 

@@ -61,7 +61,7 @@ sequenceDiagram
     participant DB as Postgres Primary DB
     actor Users as Active Customer API Traffic
 
-    CI->>DB: CREATE INDEX idx_payments_fraud ON payments (fraud_score);
+    CI->>DB: CREATE INDEX idx_payments_fraud ON payments (fraud_score) · 
     Note over DB: Locks table with ACCESS EXCLUSIVE!<br/>Sorting 65,000,000 rows on disk (24 mins)...
     loop 2,000 payment requests per second
         Users->>DB: INSERT INTO payments (...)

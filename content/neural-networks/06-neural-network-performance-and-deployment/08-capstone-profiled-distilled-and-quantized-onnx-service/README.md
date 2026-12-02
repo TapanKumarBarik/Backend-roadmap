@@ -525,6 +525,9 @@ if __name__ == "__main__":
 ### Question 1: Eliminating Cold-Start Latency in Production ONNX Runtimes
 **Scenario:** You deploy an ONNX Runtime microservice on a Kubernetes cluster with Horizontal Pod Autoscaling (HPA). When traffic spikes and new pods spin up, the first 50 incoming requests to a new pod experience a $350\text{ ms}$ latency penalty (causing SLA breaches), after which latency stabilizes at $2\text{ ms}$. Detail the micro-architectural causes of this cold-start spike and provide the zero-downtime remediation.
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 1. **The Three Causes of Cold-Start Latency:**
    - **Just-In-Time (JIT) Operator Fusion & Memory Allocation:**  
@@ -556,10 +559,15 @@ if __name__ == "__main__":
      ```
    - Kubernetes delays routing ingress traffic until the pod returns `200 OK`, guaranteeing that every client request hits a fully warmed, zero-overhead execution pipeline.
 
+</details>
+
 ---
 
 ### Question 2: Memory Leaks and Fragmentation in Async Inference Services
 **Scenario:** A high-throughput Python inference service running 24/7 leaks memory continuously at a rate of $200\text{ MB}$ per hour, eventually triggering a Kubernetes OOMKilled eviction. Code inspection reveals no global variables or growing lists. What are the two primary memory leak vectors in CPython-ONNX integration, and how do you diagnose and fix them?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Vector 1: NumPy Array Allocation & CPython Reference Cycling:**
@@ -585,10 +593,15 @@ if __name__ == "__main__":
      sess_options.add_session_config_entry("session.dynamic_block_base", "1")
      ```
 
+</details>
+
 ---
 
 ### Question 3: Dynamic Batching Window vs P99 Latency Optimization
 **Scenario:** To increase throughput from 1,000 QPS to 5,000 QPS, an infrastructure engineer introduces a dynamic server-side batching queue (e.g., using Triton or a custom async buffer) with `max_queue_delay_ms = 4.0` and `max_batch_size = 16`. Average throughput jumps to 5,200 QPS, but during low-traffic periods (100 QPS), P99 latency degrades from $2.0\text{ ms}$ to $5.8\text{ ms}$. Explain the mathematical mechanics of this latency trade-off and propose an adaptive batching solution.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Batching Queue Delay Dilemma:**
@@ -608,10 +621,15 @@ if __name__ == "__main__":
      $$t_{\text{wait}} = \min\left( t_{\text{max}}, \, \frac{B_{\text{target}}}{\hat{\lambda}} \right)$$
    This ensures that during low traffic, requests execute immediately with $2.0\text{ ms}$ latency, while during traffic surges, requests aggregate to maximize throughput.
 
+</details>
+
 ---
 
 ### Question 4: Verifying Numerical Stability across Architecture Transitions
 **Scenario:** You complete an optimization pipeline: FP32 Teacher $\to$ Student Distillation $\to$ INT8 Quantization $\to$ ONNX Export. The test set accuracy shows only a $0.4\%$ drop. However, when deployed, customer complaint tickets report that for a small percentage of inputs ($0.05\%$), the service returns complete nonsense. How do you design an automated adversarial invariant testing harness to catch these edge-case divergence bugs before deployment?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Why Aggregate Accuracy Conceals Catastrophic Edge Cases:**  
@@ -644,6 +662,8 @@ if __name__ == "__main__":
              assert not np.isnan(y_quant).any(), "NaN output encountered in quantized ONNX engine!"
      ```
    Executing differential fuzzing across millions of permutations uncovers dynamic range clipping and soft target mismatches prior to customer impact.
+
+</details>
 
 ---
 

@@ -456,6 +456,9 @@ if __name__ == "__main__":
 ### Question 1: Mathematical Mechanism of Lookahead Bias in Shuffled CV
 **Prompt:** "A machine learning engineer presents a customer churn model trained on weekly server telemetry with an extraordinary out-of-sample $R^2 = 0.96$ achieved via 10-fold shuffled cross-validation. The model is deployed to production and immediately collapses to $R^2 = 0.12$. Explain mathematically why this discrepancy occurred."
 
+<details>
+<summary>Show Model Answer</summary>
+
 #### Model Answer:
 "The collapse occurred because shuffled cross-validation on time-series telemetry transforms an extrapolation task into a trivial interpolation task through **two-sided information conditioning**.
 
@@ -474,10 +477,15 @@ When 10-fold cross-validation shuffles the dataset randomly:
 4. Furthermore, if any rolling lag features (e.g., 7-day rolling mean $\bar{Y}_{t,7}$) were engineered globally before splitting, $Y_t$ is directly embedded inside the training features of neighboring rows.
 5. In production, the model cannot peek at $Y_{t+1}$ or future rolling aggregates. The artificial $R^2 = 0.96$ vanishes, exposing the true out-of-sample skill ($R^2 = 0.12$)."
 
+</details>
+
 ---
 
 ### Question 2: Purging vs. Embargoing Distinctions
 **Prompt:** "In Marcos López de Prado's cross-validation framework, what is the precise mathematical difference between 'Purging' and 'Embargoing'? Under what conditions is Embargoing necessary if Purging has already been applied?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "Purging and Embargoing address two fundamentally different sources of temporal information leakage across train/test boundaries:
@@ -490,10 +498,15 @@ When 10-fold cross-validation shuffles the dataset randomly:
    - **Necessity:** Even if training labels post-test do not overlap with the test period ($t_{j,0} > T_{\text{test,end}}$), an autoregressive process $\text{AR}(p)$ or volatility process $\text{GARCH}(p, q)$ retains memory of the shocks $\epsilon_t$ that occurred during the test period.
    - For example, if a severe macroeconomic shock occurs on the final day of the test set ($T_{\text{test,end}}$), that shock dictates the state of the market on $T_{\text{test,end}} + 1$. A model trained on $T_{\text{test,end}} + 1$ can infer what must have happened during the test set, leaking residual correlation. Embargoing places a safety buffer equal to the autocorrelation memory length of the process, ensuring statistical independence."
 
+</details>
+
 ---
 
 ### Question 3: Combinatorial Purged Cross-Validation (CPCV) vs. Walk-Forward
 **Prompt:** "Walk-forward validation generates only a single historical path of out-of-sample predictions. What is Combinatorial Purged Cross-Validation (CPCV), and why does it produce more reliable out-of-sample backtest distributions than simple expanding-window walk-forward validation?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "Simple expanding-window walk-forward validation suffers from two major structural weaknesses:
@@ -511,10 +524,15 @@ Introduced by López de Prado (2018), CPCV generates **multiple out-of-sample ba
 **Why CPCV is Superior:**
 CPCV produces a **distribution of $\binom{N}{k}$ historical performance paths** rather than a single point estimate. This allows researchers to calculate the **Probability of Backtest Overfitting (PBO)**, verify performance dispersion, and simulate how the model would have navigated different historical permutations without violating causality."
 
+</details>
+
 ---
 
 ### Question 4: Hyperparameter Optimization on Non-Stationary Temporal Folds
 **Prompt:** "When running Bayesian hyperparameter optimization (e.g., Optuna) over temporal walk-forward cross-validation folds, should you optimize for the average validation score across all folds, or the score of the most recent fold? What are the risks of each?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "This presents a fundamental bias-variance and non-stationarity tradeoff in production ML platforms:
@@ -529,3 +547,6 @@ CPCV produces a **distribution of $\binom{N}{k}$ historical performance paths** 
    Staff engineers implement an exponentially-discounted aggregate objective:
    $$\mathcal{L}_{\text{opt}} = \sum_{k=1}^K w_k \cdot \text{Score}_k \quad \text{where } w_k = \frac{\lambda^{K - k}}{\sum_{j=1}^K \lambda^{K - j}}, \quad \lambda \in [0.7, 0.9]$$
    This anchors the search in broad multi-regime stability while assigning exponentially higher mathematical weight to recent operational reality."
+
+</details>
+

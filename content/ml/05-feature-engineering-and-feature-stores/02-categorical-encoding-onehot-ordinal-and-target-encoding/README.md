@@ -545,6 +545,9 @@ if __name__ == "__main__":
 ### Question 1: Mathematical Proof of In-Sample Target Leakage
 **Scenario:** "Formulate mathematically why in-sample mean target encoding causes overfitting on rare categories. Prove why an Out-of-Fold (OOF) cross-validation scheme eliminates this bias."
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Let $(X_i, Y_i)_{i=1}^N$ be i.i.d. samples. Let $X_i \in \{c_1, \dots, c_K\}$ be a categorical feature, and let $Y_i \in \{0, 1\}$.
 Suppose $X_i$ is statistically independent of $Y_i$ (i.e., $P(Y_i = 1 \mid X_i = c) = P(Y_i = 1) = p$).
@@ -570,10 +573,15 @@ Therefore:
 $$\operatorname{Cov}(\hat{S}_{\text{OOF}}(X_i), Y_i) = 0$$
 The artificial covariance is mathematically zero. The feature cannot leak the observation's own label.
 
+</details>
+
 ---
 
 ### Question 2: CatBoost Ordered Target Encoding vs Standard Target Encoding
 **Scenario:** "Why does CatBoost implement Ordered Target Encoding instead of standard K-fold Out-of-Fold Target Encoding? What theoretical flaw does OOF target encoding exhibit when used inside a gradient boosted decision tree?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 While $K$-fold Out-of-Fold (OOF) target encoding eliminates leakage for a single fixed feature matrix, it suffers from **conditional distribution shift** when embedded inside iterative gradient boosting:
@@ -600,10 +608,15 @@ flowchart TD
    $$\hat{x}_{\sigma(t)} = g\left(\{y_{\sigma(\tau)}\}_{\tau < t}\right)$$
    The residual at step $t$ is strictly independent of the feature construction at step $t$, completely preventing prediction shift throughout the entire boosting trajectory.
 
+</details>
+
 ---
 
 ### Question 3: Feature Hashing vs Target Encoding in Real-Time Recommenders
 **Scenario:** "You are designing a click-through rate (CTR) prediction engine for an e-commerce platform processing 100,000 queries per second. Two features are `search_query` (50 million distinct strings) and `user_id` (120 million distinct users). Compare Feature Hashing with Target Encoding across memory consumption, latency, cold-start handling, and concept drift."
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 
@@ -636,10 +649,15 @@ Use a **hybrid architecture**:
 - Apply **Feature Hashing** ($B = 2^{22}$) for the unbounded `search_query` text tokens directly inside the real-time scoring graph (zero network calls).
 - Apply **Target Encoding with Redis lookups** for `user_id` and `merchant_id`, maintained via real-time exponential decay moving averages in Flink.
 
+</details>
+
 ---
 
 ### Question 4: LightGBM's Native Categorical Histogram Sorting
 **Scenario:** "LightGBM can split categorical features natively without one-hot encoding or pre-computed target encoding. Derive the mathematical algorithm it uses to find the optimal categorical partition among $K$ unordered levels in $\mathcal{O}(K \log K)$ time instead of $\mathcal{O}(2^K)$."
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 For an unordered categorical variable with $K$ distinct categories, the number of possible non-empty binary subsets to evaluate as a candidate split is:
@@ -671,3 +689,6 @@ LightGBM (Ke et al., 2017) generalizes Fisher's theorem to arbitrary gradient-bo
    The split that maximizes $\Delta \mathcal{G}(j)$ is selected.
 
 **Regularization:** LightGBM adds a smoothing prior $l$ and minimum category constraint (`min_data_per_group`, `cat_smooth`) to ensure rare categories with noisy ratios do not cause overfitting.
+
+</details>
+

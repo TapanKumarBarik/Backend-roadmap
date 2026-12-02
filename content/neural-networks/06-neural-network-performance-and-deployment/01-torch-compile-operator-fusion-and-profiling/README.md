@@ -532,6 +532,9 @@ if __name__ == "__main__":
 ### Question 1: Dissecting TorchDynamo Graph Breaks and Mitigation Strategies
 **Scenario:** A transformer vision model achieves a $1.9\times$ speedup under `torch.compile` during synthetic unit tests. However, in production, latency increases by $15\%$, and memory consumption doubles. You suspect catastrophic graph breaks. How do you programmatically detect, locate, and eliminate graph breaks in complex neural networks?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 1. **Diagnosis via Diagnostic Flags:**
    PyTorch provides native introspection tools to expose graph segmentation:
@@ -561,10 +564,15 @@ if __name__ == "__main__":
 3. **Production Overhead of Graph Fragmentation:**
    When a model breaks into $K$ subgraphs, PyTorch must compile $K$ independent Inductor kernels and return execution control to the CPython interpreter between each subgraph. The interpreter overhead and loss of cross-boundary fusion can exceed the benefits of compiling individual fragments.
 
+</details>
+
 ---
 
 ### Question 2: The Mechanics of AOTAutograd Min-Cut Partitioning
 **Scenario:** When compiling a deep transformer for training using `torch.compile`, activation memory during the backward pass is observed to decrease by $35\%$ compared to eager mode without any manual gradient checkpointing. Explain the mathematical graph algorithm executed by AOTAutograd that achieves this reduction.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 AOTAutograd optimizes backward memory consumption via **Min-Cut Optimal Activation Checkpointing (Partitioning)**.
@@ -590,10 +598,15 @@ AOTAutograd optimizes backward memory consumption via **Min-Cut Optimal Activati
 4. **Result:**
    Cheap elementwise operations (such as `tanh`, `GELU`, `relu`, and scaling) are automatically pruned from the saved activation list and recomputed instantly in backward register loops, saving gigabytes of HBM without requiring the developer to manually annotate `torch.utils.checkpoint`.
 
+</details>
+
 ---
 
 ### Question 3: CUDA Graphs and Dynamic Shapes Tradeoffs
 **Scenario:** An engineer enables `mode="reduce-overhead"` to minimize CPU launch overhead for a production recommendation system. The service immediately experiences intermittent CUDA driver errors and massive host memory leaks. What architectural mechanism causes this, and when is `reduce-overhead` safe to deploy?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **How `mode="reduce-overhead"` Operates:**
@@ -620,10 +633,15 @@ AOTAutograd optimizes backward memory consumption via **Min-Cut Optimal Activati
      ```
      This forces Inductor to generate symbolic shapes using **SymInt** representations, synthesizing Triton kernels with dynamic dimension parameters without capturing static CUDA Graphs.
 
+</details>
+
 ---
 
 ### Question 4: Dissecting Profiler GPU Kernel Bubbles
 **Scenario:** You inspect a Chrome tracing profile (`chrome://tracing`) of a distributed training step. The trace reveals a $2.5\text{ ms}$ idle gap ("bubble") on the GPU timeline between the forward and backward passes. During this bubble, GPU SM utilization is $0\%$, while the CPU timeline shows heavy activity inside a single thread. Detail four distinct engineering flaws that cause this pattern and how to fix each.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 
@@ -652,6 +670,8 @@ GPU: [ Forward Ops ] =======================================> [ Backward Ops ]
    - *Cause:* The backward pass traverses hundreds of tiny autograd nodes implemented as individual Python functions rather than vectorized C++ primitives.
    - *Mechanism:* CPython GIL contention and object creation latency between forward and backward tape resolution.
    - *Fix:* Wrap the forward pass under `torch.compile`, allowing AOTAutograd to synthesize a single optimized backward FX graph executed by fused Triton kernels.
+
+</details>
 
 ---
 

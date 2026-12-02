@@ -46,7 +46,7 @@ sequenceDiagram
     B->>S: POST /login (email, password)
     S->>S: Verify Argon2id hash
     S->>R: SETEX sess:new_csprng_id 3600 "{user:108}"
-    S-->>B: 200 OK + Set-Cookie: __Host-sid=new_csprng_id; HttpOnly; Secure; SameSite=Lax; Path=/
+    S-->>B: 200 OK + Set-Cookie: __Host-sid=new_csprng_id · HttpOnly · Secure · SameSite=Lax · Path=/
     Note over B: Browser stores cookie (hidden from JS)
     B->>S: POST /transfer (Cookie: __Host-sid=..., X-CSRF-Token: ...)
     S->>S: Verify Origin/Referer + CSRF token
@@ -203,7 +203,7 @@ sequenceDiagram
     participant App as app.acme.com
 
     Victim->>Attacker: Visits promo.acme.com link
-    Attacker-->>Victim: Set-Cookie: sid=ATTACKER_SESSION; Domain=.acme.com
+    Attacker-->>Victim: Set-Cookie: sid=ATTACKER_SESSION · Domain=.acme.com
     Note over Victim: promo.acme.com is "same-site" to app.acme.com!
     Victim->>App: Logs in -> App reuses existing sid=ATTACKER_SESSION (No rotation!)
     Attacker->>App: Uses sid=ATTACKER_SESSION -> Full Account Takeover

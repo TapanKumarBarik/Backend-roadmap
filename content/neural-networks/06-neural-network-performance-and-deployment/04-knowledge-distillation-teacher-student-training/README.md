@@ -464,6 +464,9 @@ if __name__ == "__main__":
 ### Question 1: Distillation Loss Balancing and Temperature Edge Cases
 **Scenario:** A candidate implements knowledge distillation with $\alpha = 0.5$ and $T = 20.0$, but forgets the $T^2$ scaling factor. During training, the student model converges to the exact same loss and accuracy as training without the teacher. Explain the mathematical mechanism behind this failure. Furthermore, what happens if $T \to 0$ or $T \to \infty$?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 1. **The Gradient Attenuation Mechanism:**
    As derived from the Taylor expansion of the softmax function, when $T$ is large, the gradient of the unscaled KL divergence loss is:
@@ -480,10 +483,15 @@ if __name__ == "__main__":
      $$\lim_{T \to \infty} p_i(z, T) = \frac{1}{C} \quad \forall i$$
      The softened probabilities collapse into a completely flat uniform distribution across all $C$ classes. All informative signal is lost to maximum entropy ($H = \log C$), rendering the teacher supervisory signal uninformative.
 
+</details>
+
 ---
 
 ### Question 2: Offline Logit Caching vs Online Distillation
 **Scenario:** To speed up distillation of a 100-billion parameter teacher into a 7-billion parameter student across 64 GPUs, an engineer caches the teacher's output logits to an NVMe drive during a single forward pass over the dataset. However, when training the student with aggressive data augmentation (MixUp, CutMix, RandAugment), student performance drops drastically compared to live online distillation. What causes this degradation?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Data Augmentation Conditioning Mismatch:**
@@ -502,10 +510,15 @@ if __name__ == "__main__":
    - **Deterministic Seeded Augmentations:** Pre-generate $K$ fixed augmented versions of each training sample with fixed random seeds, storing both the transformed sample and the teacher's logits.
    - **Teacher Quantization & Forward Caching:** Keep the teacher in memory on a dedicated GPU rank quantized to INT4/FP8 to minimize compute while generating live logits for stochastically augmented micro-batches on the fly.
 
+</details>
+
 ---
 
 ### Question 3: Distillation with Capacity Mismatch (The Student Saturation Problem)
 **Scenario:** You attempt to distill an extremely large 540B parameter dense language model directly into a tiny 125M parameter edge model. Counter-intuitively, the 125M student trained via distillation achieves *worse* validation perplexity than a 125M student trained from scratch on raw tokens. What structural information-theoretic failure occurred, and how do you resolve it?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Capacity Gap & Representational Mismatch:**
@@ -524,10 +537,15 @@ if __name__ == "__main__":
    $$p_{\text{truncated}, i}^T = \frac{p_i^T}{\sum_{j \in \text{TopK}} p_j^T}$$
    This removes noisy long-tail distribution constraints, allowing the student to allocate capacity strictly to the most probable hypotheses.
 
+</details>
+
 ---
 
 ### Question 4: Self-Distillation Dynamics
 **Scenario:** A researcher trains a model using **Self-Distillation**, where a student architecture identical to the teacher ($f_S \equiv f_T$) is trained using soft logits from a frozen copy of itself. The self-distilled model improves top-1 accuracy by $1.8\%$. Explain the mathematical regularization mechanics that produce this improvement when no external knowledge was added.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Dark Knowledge as Label Smoothing Regularization:**
@@ -540,6 +558,8 @@ if __name__ == "__main__":
    Furlanello et al. (2018) proved that self-distillation acts as an implicit gradient penalty on the Hessian matrix of the loss surface:
    $$\mathcal{L}_{\text{self}} \approx \mathcal{L}(y, f(x)) + \lambda \cdot \text{Tr}\left( \nabla^2 \mathcal{L} \right)$$
    Matching softened logits flattens the local curvature around minima, driving optimization into broader, flatter basins in parameter space. By the PAC-Bayes generalization bound, flat minima exhibit significantly lower generalization error on unseen test distributions than sharp minima.
+
+</details>
 
 ---
 

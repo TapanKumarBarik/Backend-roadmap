@@ -707,6 +707,9 @@ def loss_good_gaussian(x_hat: torch.Tensor, x_true: torch.Tensor, log_sigma: flo
 ### Question 1: Mathematical Foundations of the ELBO
 **Interviewer:** *"Derive the Evidence Lower Bound starting from the Kullback-Leibler divergence between the approximate posterior $q_\phi(z|x)$ and the true posterior $p_\theta(z|x)$."*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 We begin with the non-negativity of the KL divergence:
 
@@ -742,10 +745,15 @@ $$\log p_\theta(x) \ge \mathcal{L}_{\text{ELBO}}(\theta, \phi; x)$$
 
 This proves that maximizing the ELBO simultaneously maximizes the marginal data log-likelihood and minimizes the approximation error between $q_\phi(z|x)$ and the intractable true posterior $p_\theta(z|x)$.
 
+</details>
+
 ---
 
 ### Question 2: Reparameterization vs. REINFORCE Variance
 **Interviewer:** *"Why can't we use the reparameterization trick for categorical discrete latent variables $z \in \{1, \dots, K\}$, and what are the quantitative trade-offs of the Gumbel-Softmax relaxation?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Discrete Barrier:**
@@ -760,10 +768,15 @@ where $g_i \sim \text{Gumbel}(0, 1) = -\log(-\log(u_i))$ with $u_i \sim \mathcal
      - When $\tau \to \infty$, the distribution becomes smooth and uniform; gradient variance is low, but the samples are heavily biased and far from discrete one-hot vectors.
      - When $\tau \to 0$, samples converge to true discrete one-hot vectors, but gradients vanish or explode, causing high variance. In practice, temperature must be annealed dynamically ($\tau_t = \max(0.5, \tau_0 \cdot \gamma^t)$).
 
+</details>
+
 ---
 
 ### Question 3: Posterior Collapse Diagnostics and Solutions
 **Interviewer:** *"You train a conditional VAE on text sequences using an autoregressive LSTM decoder. After training, the model achieves a strong perplexity score, but during inference, varying the latent code $z$ produces no change in the generated sentences. Diagnose the exact failure mode and detail three distinct engineering countermeasures."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 - **Diagnosis:** This is classic **Posterior Collapse**. Because an autoregressive language model conditions on ground-truth previous tokens $p(x_t \mid x_{<t})$, the decoder's teacher-forcing signal is strong enough to minimize cross-entropy without conditioning on $z$. The encoder learns the trivial solution $\mu(x) = \mathbf{0}, \sigma^2(x) = \mathbf{1}$, reducing the KL divergence to zero. The decoder completely ignores $z$ ($I(X; Z) = 0$).
@@ -772,10 +785,15 @@ where $g_i \sim \text{Gumbel}(0, 1) = -\log(-\log(u_i))$ with $u_i \sim \mathcal
   2. **Free Bits / Minimum KL Floor:** Alter the objective to $\sum_j \max(\tau, D_{\text{KL}}(q(z_j|x) \,\|\, p(z_j)))$ with $\tau \approx 0.25\text{ nats}$. This stops penalizing latent dimensions that carry minimal information, preventing them from decaying to zero.
   3. **Weakened / Dilated Decoders:** Restrict the receptive field of the decoder (e.g., using a CNN decoder with small kernels rather than a full autoregressive Transformer) so that the decoder cannot model long-range correlations without the global semantic summary contained in $z$.
 
+</details>
+
 ---
 
 ### Question 4: Disentanglement and the InfoVAE Perspective
 **Interviewer:** *"In Higgins et al.'s $\beta$-VAE, why does setting $\beta > 1$ often lead to blurry image reconstructions? How does the InfoVAE framework decouple this trade-off?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The $\beta$-VAE Penalty Dilemma:**
@@ -792,6 +810,8 @@ $$\mathcal{L}_{\text{InfoVAE}} = -\mathbb{E}_{q_\phi(z|x)}[\log p_\theta(x|z)] +
 
 By choosing $\alpha = 0$, the model enforces that the aggregated latent code covers the prior $p(z)$ globally without restricting the per-sample information capacity $I(X; Z)$, yielding sharp reconstructions and disentangled representations simultaneously.
 
+</details>
+
 ---
 
 ## 8. Practical Exercises & Verification Drills
@@ -800,6 +820,9 @@ By choosing $\alpha = 0$, the model enforces that the aggregated latent code cov
 Given a 2-dimensional latent code with predicted parameters:
 $$\mu = [1.0, -0.5]^T, \quad \log(\sigma^2) = [-0.2, 0.4]^T$$
 Compute the analytical KL divergence to standard normal prior $\mathcal{N}(\mathbf{0}, I_2)$.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Solution:**
 Using $D_{\text{KL}} = -\frac{1}{2} \sum_{j=1}^2 \left( 1 + \log(\sigma_j^2) - \mu_j^2 - \sigma_j^2 \right)$:
@@ -815,6 +838,8 @@ Using $D_{\text{KL}} = -\frac{1}{2} \sum_{j=1}^2 \left( 1 + \log(\sigma_j^2) - \
 3. Sum and scale:
    $$\text{Sum} = -1.01873 + (-0.34182) = -1.36055$$
    $$D_{\text{KL}} = -0.5 \times (-1.36055) = 0.680275 \text{ nats}$$
+
+</details>
 
 ---
 

@@ -148,12 +148,12 @@ sequenceDiagram
     C->>GW: POST /orders (untrusted or missing traceparent)
     GW->>GW: Generate trace_id=T1, root span=S0, flag=01
     GW->>S1: POST /internal/orders [traceparent: 00-T1-S0-01]
-    S1->>S1: Extract T1, parent=S0; create child span=S1
+    S1->>S1: Extract T1, parent=S0 · create child span=S1
     S1->>K: Produce OrderPlaced [header traceparent: 00-T1-S1-01]
     S1-->>GW: 202 Accepted [X-Correlation-ID: T1]
     GW-->>C: 202 Accepted [X-Request-ID: T1]
     K->>W: Consume OrderPlaced [header traceparent: 00-T1-S1-01]
-    W->>W: Extract T1, parent=S1; create child span=S2
+    W->>W: Extract T1, parent=S1 · create child span=S2
 ```
 
 | Question | Answer |

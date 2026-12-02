@@ -636,6 +636,9 @@ sequenceDiagram
 ## Senior Technical Interview Questions & Model Answers
 
 ### Question 1: How does an MLOps platform choose between using DVC versus a Lakehouse table format (Delta Lake / Apache Iceberg) for data versioning?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 The choice depends on data granularity, storage modality, access patterns, and compute engine integration:
 
@@ -652,9 +655,14 @@ In modern enterprise architectures, both tools coexist:
 - **Lakehouse (Delta / Iceberg)** manages tabular feature stores, streaming ingestion, and historical ETL transformations.
 - **DVC** versions unstructured raw assets, training splits, and links pipeline dependencies between disparate compute frameworks (e.g., Spark ETL $\to$ DVC $\to$ PyTorch GPU training).
 
+</details>
+
 ---
 
 ### Question 2: In Delta Lake and Apache Iceberg, what is the difference between Copy-on-Write (CoW) and Merge-on-Read (MoR)? When should each be chosen for ML feature stores?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 - **Copy-on-Write (CoW)**:
   - When an update or delete occurs, the engine rewrites the entire physical Parquet data file containing the affected rows, producing a brand-new Parquet file and tombstoning the old one in the transaction log.
@@ -667,9 +675,14 @@ In modern enterprise architectures, both tools coexist:
 - **Batch Training Workloads**: Choose **Copy-on-Write (CoW)**. Training iterations scan billions of rows repeatedly across multiple epochs. The read overhead of MoR degrades GPU training throughput. The write cost during daily ETL is easily amortized.
 - **Real-Time Streaming Feature Ingestion**: Choose **Merge-on-Read (MoR)**. When streaming high-frequency event streams (e.g., Kafka user click events) into the lakehouse with $< 1\text{ minute}$ freshness requirements, CoW would cause catastrophic write amplification and small-file proliferation. Run background compaction jobs periodically to convert MoR delta files into optimized CoW Parquet files.
 
+</details>
+
 ---
 
 ### Question 3: How does DVC achieve zero-copy data switching when checking out different dataset versions in a local workspace?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 If checking out a 100GB dataset required physically copying files from `.dvc/cache` to the workspace directory every time an engineer switched Git branches, local disk space would double and branch switching would take 10-20 minutes.
 
@@ -685,9 +698,14 @@ DVC achieves near-instantaneous, zero-copy checkouts using OS-level filesystem l
 
 By defaulting to reflinks or hardlinks, running `git checkout experiment-b && dvc checkout` switches a 500GB dataset in under 2 seconds without consuming additional disk storage.
 
+</details>
+
 ---
 
 ### Question 4: How do you design an automated data garbage collection policy that prevents cloud storage exhaustion while guaranteeing regulatory audit compliance?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 A naive data retention policy either retains everything (leading to petabyte-scale storage bloat and multi-million dollar cloud bills) or purges old data aggressively (violating regulatory audit requirements or breaking reproducibility of historical models).
 
@@ -709,9 +727,14 @@ $$\mathcal{S}_{active} = \mathcal{S}_{prod\_models} \cup \mathcal{S}_{git\_relea
 5. **GDPR / CCPA Cryptographic Tombstoning**:
    When a user submits a "Right to be Forgotten" request, execute an automated Lakehouse transaction that deletes the user record from the latest snapshot and appends a tombstone commit. Re-running historical audits verifies the deletion log while preserving aggregate mathematical model lineage.
 
+</details>
+
 ---
 
 ### Question 5: Why can a dataset hash match exactly between two runs, yet the resulting model training produces different validation metrics? What hidden variables must be captured?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Matching dataset hashes ($H(D_1) = H(D_2)$) proves content immutability of the raw input bytes, but does **not** guarantee training determinism. Validation divergence under identical data hashes occurs due to five uncaptured variables:
 
@@ -726,3 +749,6 @@ Matching dataset hashes ($H(D_1) = H(D_2)$) proves content immutability of the r
    If stochastic transforms (random cropping, rotations, Gaussian noise) do not have their random seeds fixed across Python `random`, NumPy `np.random`, and PyTorch `torch.manual_seed`, inputs to neural layers diverge despite identical raw data hashes.
 5. **System Environment & Dependency Skew**:
    Differences in underlying C-libraries (CUDA driver version, cuDNN version, MKL runtime) can alter numerical approximations. A robust MLOps manifest must capture the complete container digest (`docker.io/repo@sha256:...`) alongside data hashes.
+
+</details>
+

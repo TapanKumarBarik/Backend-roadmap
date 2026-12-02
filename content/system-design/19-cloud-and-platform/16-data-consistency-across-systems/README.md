@@ -44,7 +44,7 @@ flowchart LR
     end
     subgraph good["Single-Commit + CDC + Reconciliation"]
         App2["App Service"] -->|1. Single ACID Commit| DB2["Postgres + WAL"]
-        DB2 -->|2. Tail WAL (Debezium)| CDC["CDC Stream (Kafka)"]
+        DB2 -->|"2. Tail WAL (Debezium)"| CDC["CDC Stream (Kafka)"]
         CDC -->|3. Idempotent Upsert| ES2["Elasticsearch"]
         CDC -->|3. Idempotent Upsert| DW["Warehouse / Cache"]
         Recon["Reconciliation Job"] -.->|4. Periodic Diff & Repair| DB2
@@ -146,7 +146,7 @@ sequenceDiagram
     participant ES as "Elasticsearch Sink"
 
     Client->>API: POST /orders/123 (Pay)
-    API->>PG: BEGIN; UPDATE orders SET status='PAID', ver=5; COMMIT;
+    API->>PG: BEGIN · UPDATE orders SET status='PAID', ver=5 · COMMIT · 
     API-->>Client: 200 OK (Committed)
     PG->>Deb: Stream WAL record (ver=5)
     Deb->>K: Publish event (key=123, ver=5)

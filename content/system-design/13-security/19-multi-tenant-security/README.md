@@ -138,12 +138,12 @@ sequenceDiagram
     participant PGB as PgBouncer (Tx Pool)
     participant PG as Postgres (app_user, RLS)
     C->>API: GET /invoices/99 (JWT: tid=42)
-    API->>PGB: BEGIN; SET LOCAL app.tenant_id = '42';
+    API->>PGB: BEGIN · SET LOCAL app.tenant_id = '42' · 
     PGB->>PG: Forward on pooled conn
-    API->>PG: SELECT * FROM invoices WHERE id = 99;
+    API->>PG: SELECT * FROM invoices WHERE id = 99 · 
     Note over PG: RLS appends: AND tenant_id = '42'
     PG-->>API: 0 rows (if invoice 99 belongs to Tenant 7!)
-    API->>PGB: COMMIT; (app.tenant_id automatically cleared)
+    API->>PGB: COMMIT · (app.tenant_id automatically cleared)
 ```
 
 | Question | Answer |

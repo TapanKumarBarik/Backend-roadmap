@@ -137,7 +137,7 @@ sequenceDiagram
     WR->>API: Admit 5k/s
     API->>Q: Reserve intent
     Q->>W: Steady pace
-    Note over Fans,W: Pre-scaled at 9:30; origin never sees full refresh storm
+    Note over Fans,W: Pre-scaled at 9:30 · origin never sees full refresh storm
 ```
 
 ---

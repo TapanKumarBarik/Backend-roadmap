@@ -669,6 +669,9 @@ def extract_point_in_time_logins(events_df, user_id, t_cutoff):
 ### Question 1: Mathematical Derivation of the Financial Utility Threshold
 **Interviewer Prompt**: *"In an enterprise churn model, explain why the default threshold $\tau = 0.50$ is commercially suboptimal. Derive the exact mathematical formula for the Bayes-optimal decision threshold $\tau^*$ as a function of Customer Lifetime Value ($LTV$), intervention cost ($C$), and intervention success rate ($p_{\text{save}}$)."*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer**:
 The default cutoff $\tau = 0.50$ is only optimal when the cost of a False Positive equals the cost of a False Negative ($C_{FP} = C_{FN}$) and the class distribution is symmetric. In enterprise SaaS, failing to detect an at-risk customer results in an unmitigated loss of customer lifetime value ($-LTV \approx -\$10{,}000$), while falsely intervening on a loyal account incurs only the marginal outreach cost ($-C \approx -\$400$).
 
@@ -690,10 +693,15 @@ To derive $\tau^*$, consider an account with calibrated churn probability $\hat{
 
 If $LTV = \$10{,}000$, $C = \$400$, and $p_{\text{save}} = 0.40$, then $\tau^* = \frac{400}{10{,}000 \times 1.40} \approx \mathbf{0.0286} \quad (2.86\%)$. Operating at $\tau = 0.50$ leaves millions of dollars of recoverable accounts untouched.
 
+</details>
+
 ---
 
 ### Question 2: Uplift Modeling vs. Standard Churn Classification
 **Interviewer Prompt**: *"Why does predicting high churn probability $P(\text{churn} \mid x)$ fail to maximize retention campaign ROI? Formulate the Uplift Modeling objective and explain how it prevents targeting 'Sleeping Dogs'."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer**:
 Standard churn classification models the conditional probability of churn in the absence of treatment:
@@ -712,10 +720,15 @@ where $Y \in \{0, 1\}$ is the churn indicator and $T \in \{0, 1\}$ is the retent
 
 By training a **Two-Model (T-Learner)** or **Causal Forest** directly on the difference $\tau_{\text{uplift}}(x)$, the pipeline targets only users where $\tau_{\text{uplift}}(x) \cdot LTV > C_{\text{offer}}$, maximizing campaign ROI and shielding Sleeping Dogs from unwanted contact.
 
+</details>
+
 ---
 
 ### Question 3: Point-in-Time Correctness in Feature Stores
 **Interviewer Prompt**: *"Describe the architecture of a point-in-time feature store designed to prevent temporal lookahead bias in churn prediction pipelines."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer**:
 Point-in-time correctness guarantees that feature values computed for training match the exact state of knowledge that existed at the historical prediction cutoff timestamp $T_{\text{split}}$.
@@ -747,10 +760,15 @@ GROUP BY obs.account_id, obs.cutoff_timestamp;
    - Offline Mode (Training): Executes vectorized point-in-time ASOF joins across millions of historical events.
    - Online Mode (Real-Time Serving): Queries low-latency Redis/DynamoDB tables maintaining rolling 30-day sliding windows updated via streaming Kafka/Flink pipelines.
 
+</details>
+
 ---
 
 ### Question 4: Actionable vs. Immutable SHAP Governance in Automated Workflows
 **Interviewer Prompt**: *"You are deploying an automated retention CRM webhook. How do you design an attribution parser that extracts actionable business interventions from TreeSHAP values while filtering out immutable features?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer**:
 Directly exposing raw SHAP values to Customer Success Managers creates operational paralysis (e.g., seeing that `tenure = 2 months` has a high SHAP value provides zero recourse). 
@@ -777,6 +795,8 @@ Directly exposing raw SHAP values to Customer Success Managers creates operation
    - If `unresolved_support_tickets` ranks #1: Post an urgent ticket to the VP of Engineering's Slack channel with an SLA escalation.
    - If `login_velocity_30d` drop ranks #1: Trigger an automated calendar invite from the designated CSM for an executive workflow review.
    - If only immutable features are elevated: Route account to finance for renewal risk monitoring without disturbing the customer.
+
+</details>
 
 ---
 

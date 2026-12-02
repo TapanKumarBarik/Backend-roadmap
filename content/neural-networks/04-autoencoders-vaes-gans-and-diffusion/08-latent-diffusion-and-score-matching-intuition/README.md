@@ -556,6 +556,9 @@ x_rec = vae.decode(z_diff / 0.18215)
 ### Question 1: Latent vs. Pixel Diffusion Computational Complexity
 **Interviewer:** *"Mathematically demonstrate the computational and memory speedup achieved by moving a diffusion model from pixel space ($512 \times 512$) to a latent space with downsampling factor $f = 8$."*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Let the image resolution be $H \times W$ with $C = 3$ channels.
 1. **Pixel Space:**
@@ -573,10 +576,15 @@ Let the image resolution be $H \times W$ with $C = 3$ channels.
      $$\left( \frac{N_{\text{pixel}}}{N_{\text{latent}}} \right)^2 = 64^2 = 4,096\times!$$
 3. **Conclusion:** Latent diffusion reduces convolutional operations by $64\times$ and attention matrix footprint by $4,096\times$, turning an impossible computation into real-time inference on a single consumer GPU.
 
+</details>
+
 ---
 
 ### Question 2: Why the Latent Scaling Constant ($0.18215$) Is Necessary
 **Interviewer:** *"Why does the pre-trained autoencoder in Stable Diffusion require the constant $0.18215$, and what happens mathematically to the forward diffusion schedule if this factor is omitted?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Mathematical Necessity:**
@@ -592,10 +600,15 @@ Let the image resolution be $H \times W$ with $C = 3$ channels.
 4. **Failure if Omitted:**
    If omitted, $\mathbb{V}[z_0] \approx 30$. At timestep $t$, $\mathbb{V}[z_t] = 30 \bar{\alpha}_t + (1 - \bar{\alpha}_t)$. The signal term heavily dominates the noise term even at large $t$, completely violating the variance-preserving schedule and causing decoder numerical explosion during reconstruction.
 
+</details>
+
 ---
 
 ### Question 3: Connection Between Denoising and Score Matching
 **Interviewer:** *"Prove the relationship between the optimal denoising network $\epsilon_\theta(x_t, t)$ in DDPM and the score function $\nabla_{x_t} \log p_t(x_t)$ of the perturbed data distribution."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. From Tweedie's Formula for Gaussian variables $x_t \sim \mathcal{N}(\sqrt{\bar{\alpha}_t} x_0, (1 - \bar{\alpha}_t) I)$:
@@ -611,10 +624,15 @@ Let the image resolution be $H \times W$ with $C = 3$ channels.
    $$\nabla_{x_t} \log p_t(x_t) = -\frac{\epsilon_\theta(x_t, t)}{\sqrt{1 - \bar{\alpha}_t}}$$
    **Conclusion:** The predicted noise vector $\epsilon_\theta(x_t, t)$ is strictly a scaled negative score vector of the smoothed data distribution at timestep $t$.
 
+</details>
+
 ---
 
 ### Question 4: Cross-Attention vs. Concat Conditioning
 **Interviewer:** *"Why do Latent Diffusion Models use Spatial Cross-Attention to inject text conditioning rather than simply concatenating the text embedding as additional input channels?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Dimensional Incompatibility:**
@@ -626,6 +644,8 @@ Let the image resolution be $H \times W$ with $C = 3$ channels.
 3. **Expressive Power:**
    Cross-attention enables localized compositional control (e.g., *"a red hat and blue shoes"*), whereas channel concatenation forces global entanglement where colors leak across object boundaries.
 
+</details>
+
 ---
 
 ## 8. Practical Exercises & Verification Drills
@@ -635,6 +655,9 @@ Given an input batch of images with dimensions $B = 8$, $H = 768$, $W = 1024$, a
 1. Calculate the spatial dimensions $(h, w, c)$ of the latent representation under downsampling factor $f = 8$ with $c = 4$ latent channels.
 2. What is the total number of scalar values in the pixel batch versus the latent batch?
 3. Calculate the exact compression ratio.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Solution:**
 1. Latent dimensions:
@@ -648,6 +671,8 @@ Given an input batch of images with dimensions $B = 8$, $H = 768$, $W = 1024$, a
 3. Compression Ratio:
    $$\text{Ratio} = \frac{N_{\text{pixel}}}{N_{\text{latent}}} = \frac{18,874,368}{393,216} = 48.0\times$$
    *Observation:* The latent representation uses only $2.08\%$ of the memory required by raw pixels!
+
+</details>
 
 ---
 

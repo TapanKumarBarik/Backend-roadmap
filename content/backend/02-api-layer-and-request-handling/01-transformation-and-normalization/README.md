@@ -58,14 +58,14 @@ sequenceDiagram
 
     Note over Mobile: iOS autocorrect capitalizes first letter!
     Mobile->>API: POST /signup (Email: "Sarah@example.com")
-    API->>DB: INSERT INTO users (email) VALUES ('Sarah@example.com');
+    API->>DB: INSERT INTO users (email) VALUES ('Sarah@example.com') · 
     DB-->>Mobile: Account Created (User ID: 101)
 
     Note over Desktop: Months later, user signs in on desktop Chrome
     Desktop->>API: POST /signup (Email: "sarah@example.com")
-    API->>DB: SELECT * FROM users WHERE email = 'sarah@example.com';
+    API->>DB: SELECT * FROM users WHERE email = 'sarah@example.com' · 
     Note over DB: Standard SQL string equality compares exact bytes: NO MATCH!
-    API->>DB: INSERT INTO users (email) VALUES ('sarah@example.com');
+    API->>DB: INSERT INTO users (email) VALUES ('sarah@example.com') · 
     Note over DB: Second duplicate account created! (User ID: 202)
 
     Note over Desktop: User triggers password reset: updates User ID 202
@@ -103,7 +103,7 @@ sequenceDiagram
     Attacker->>API: POST /register (Email: "\u0430dmin@company.com")
     API->>DB: Check if email exists: "admin@company.com" (Latin)
     Note over DB: No match! The bytes differ!
-    API->>DB: INSERT INTO users (email) VALUES ('\u0430dmin@company.com');
+    API->>DB: INSERT INTO users (email) VALUES ('\u0430dmin@company.com') · 
     Note over Attacker: Attacker signs into internal portal as "admin@company.com"!<br/>Tricks employees into transferring funds via visual spoofing!
 ```
 

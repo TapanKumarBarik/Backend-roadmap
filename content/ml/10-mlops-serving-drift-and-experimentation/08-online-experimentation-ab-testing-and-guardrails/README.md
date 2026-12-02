@@ -445,6 +445,9 @@ sequenceDiagram
 ## Senior Technical Interview Questions & Model Answers
 
 ### Question 1: What is a Sample Ratio Mismatch (SRM), how do you detect it mathematically, and what are its most common root causes in ML systems?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 A **Sample Ratio Mismatch (SRM)** occurs when the observed ratio of traffic allocated between experiment variants deviates significantly from the designed allocation ratio (e.g., an intended 50/50 split results in 48,500 Control vs 51,500 Treatment users).
 
@@ -463,9 +466,14 @@ If the resulting $p\text{-value} < 0.001$ (corresponding to $\chi^2 > 10.83$), a
 2. **Client-Side Exception Crashes**: The Treatment model returns an unexpected null field in its JSON payload, crashing the mobile client app before the tracking beacon fires.
 3. **Bot / Web Scraper Skew**: A high-frequency automated web crawler lands deterministically in one variant due to static User-Agent / IP hashing, adding 10,000 non-human samples to one arm.
 
+</details>
+
 ---
 
 ### Question 2: In a two-sided marketplace (e.g., Uber, DoorDash), how do you design an online experiment that eliminates SUTVA interference bias?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 In two-sided marketplaces, standard user-level randomization violates SUTVA because treatment users consume shared physical inventory (drivers, delivery couriers), directly impacting control users.
 
@@ -480,9 +488,14 @@ In two-sided marketplaces, standard user-level randomization violates SUTVA beca
    - *Buffer Windows (Washout Periods)*: Discard data from the first 5 minutes of each window to allow residual supply imbalances from the prior window to clear.
    - Analyze using Generalized Linear Mixed Models (GLMM) or clustered standard errors to account for temporal auto-correlation.
 
+</details>
+
 ---
 
 ### Question 3: How does Wald's Sequential Probability Ratio Test (SPRT) solve the "Peeking Problem" in continuous A/B testing?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 In classical fixed-horizon hypothesis testing, the Type I error rate $\alpha = 0.05$ assumes a single test at fixed sample size $N$. Repeatedly calculating $p$-values as samples arrive (peeking) is equivalent to taking the minimum $p$-value over a random walk, which inflates false positive rates to $> 30\%$.
 
@@ -502,9 +515,14 @@ $$P\left( \exists n \ge 1 \text{ s.t. } \Lambda_n \ge A \mid H_0 \right) \le \al
 
 This guarantees that product teams can inspect the sequential likelihood ratio continuously without inflating false positive rates, achieving up to $50\%$ faster time-to-decision when true effect sizes are large.
 
+</details>
+
 ---
 
 ### Question 4: What is the difference between Family-Wise Error Rate (FWER) and False Discovery Rate (FDR)? When should an MLOps platform use Bonferroni vs Benjamini-Hochberg?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 When an experimentation platform evaluates $M$ metrics simultaneously:
 
@@ -525,9 +543,14 @@ $$\text{FDR} = \mathbb{E}\left[ \frac{V}{\max(R, 1)} \right]$$
   - *Characteristics*: Balances discovery velocity against false positives. If 20 metrics are declared significant at $Q=0.05$, on average exactly 1 is expected to be a false positive, while 19 are genuine discoveries.
   - *When to Use*: Standard production MLOps dashboards evaluating secondary business metrics, engagement signals, and feature slice telemetry.
 
+</details>
+
 ---
 
 ### Question 5: How do you design an automated Experimentation Circuit Breaker that protects downstream microservices from model latency degradation?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 An Experimentation Circuit Breaker operates at the ingress proxy / service mesh layer (Envoy sidecar) to isolate and kill degraded experiments before they cause systemic outages:
 
@@ -547,3 +570,6 @@ An Experimentation Circuit Breaker operates at the ingress proxy / service mesh 
    The circuit breaker executes an atomic in-memory flag change, setting `treatment_weight = 0.0`. 100% of live traffic is routed back to the Champion model in $< 10\text{ milliseconds}$.
 4. **Automated Notification & Diagnostic Snapshot**:
    The platform emits an incident event to PagerDuty and persists a diagnostic snapshot containing the exact payload, stack traces, and system metrics that triggered the circuit breaker.
+
+</details>
+

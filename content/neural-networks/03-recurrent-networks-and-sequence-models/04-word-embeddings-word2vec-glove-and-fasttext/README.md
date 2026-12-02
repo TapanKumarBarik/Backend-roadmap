@@ -506,6 +506,9 @@ if __name__ == "__main__":
 ## 6. Senior Technical Interview Questions & Model Answers
 
 ### Question 1: What is the exact mathematical justification for raising the unigram frequency distribution to the $0.75$ power in Word2Vec Negative Sampling?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 In natural language corpora, word frequencies exhibit power-law dynamics governed by Zipf's Law ($P(w) \propto 1 / \text{rank}^\alpha$). 
 
@@ -521,9 +524,14 @@ Raising to the $0.75$ power:
 $$\frac{f_1^{0.75}}{f_2^{0.75}} = \frac{0.924}{0.0000316} \approx 29,200$$
 The relative probability of sampling the rare word as a negative is increased by a factor of $\approx 31\times$. The exponent $0.75$ was found empirically to achieve the ideal Pareto frontier between damping over-frequent stopwords and providing sufficient contrastive signal to properly shape the vector geometry of rare words.
 
+</details>
+
 ---
 
 ### Question 2: Why do GloVe authors claim that modeling ratios of co-occurrence probabilities is superior to modeling raw co-occurrence counts?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Raw co-occurrence counts $X_{i,j}$ are heavily confounded by the baseline marginal frequencies of words $X_i$ and $X_j$. A high count $X_{i,j}$ could indicate a strong semantic link, or it could simply mean that word $j$ is a ubiquitous stopword like *"the"*.
 
@@ -535,9 +543,14 @@ By examining the **ratio of conditional probabilities**:
 $$\rho_{i,j,k} = \frac{P(k \mid i)}{P(k \mid j)} = \frac{X_{i,k} / X_i}{X_{j,k} / X_j}$$
 The influence of generic non-informative background words cancels out ($\rho \approx 1$ for both *"water"* and *"fashion"*). Only words that are uniquely relevant to concept $i$ yield $\rho \gg 1$, and words uniquely relevant to concept $j$ yield $\rho \ll 1$. Fitting vector differences $\mathbf{w}_i - \mathbf{w}_j$ to the logarithm of this ratio guarantees that distance in vector space corresponds directly to discriminative thermodynamic properties rather than raw text volume.
 
+</details>
+
 ---
 
 ### Question 3: How does FastText solve the Out-of-Vocabulary (OOV) problem, and what are its memory tradeoffs compared to standard Word2Vec?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 - **Word2Vec Failure on OOV:** Word2Vec stores an atomic lookup table $\mathbf{E} \in \mathbb{R}^{|\mathcal{V}| \times D}$. If token $w \notin \mathcal{V}$, there is no entry in the matrix; the model returns an arbitrary default vector (e.g., zero vector) or throws an error.
 - **FastText Solution:** FastText represents every word as the sum of its character $n$-grams:
@@ -549,9 +562,14 @@ The influence of generic non-informative background words cancels out ($\rho \ap
 - **VRAM / Storage Footprint:** A standard Word2Vec model on $500,000$ words with $D=300$ in FP32 requires $\approx 500,000 \times 300 \times 4 \approx 600\text{ MB}$. FastText requires storing both the vocabulary table and the 2,000,000-row hash table: $\approx 2.5 \times 10^6 \times 300 \times 4 \approx 3.0\text{ GB}$.
 - FastText trades a $5\times$ increase in RAM footprint and slightly higher forward latency (accumulating 5-10 vectors per token) for complete immunity to OOV collapse.
 
+</details>
+
 ---
 
 ### Question 4: What is the "Polysemy Dilemma" in static word embeddings (Word2Vec, GloVe, FastText), and why did it motivate contextualized representations (ELMo, BERT)?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Static word embeddings assign **one fixed vector per word token**: $\mathbf{w} \in \mathbb{R}^D$.  
 Many words in natural language are **polysemous** (possessing multiple distinct meanings depending on context):
@@ -567,9 +585,14 @@ Contextualized architectures (ELMo, BERT, Transformers) do not look up static ve
 $$\mathbf{h}_t = \text{Encoder}(\mathbf{x}_1, \dots, \mathbf{x}_t, \dots, \mathbf{x}_T)$$
 The vector for *"bank"* at position $t$ is a dynamic function of its surrounding context tokens, producing distinct vectors $\mathbf{h}_t^{(financial)} \neq \mathbf{h}_t^{(geographical)}$.
 
+</details>
+
 ---
 
 ### Question 5: When implementing an embedding layer in hardware (CUDA / TensorRT), why is `nn.Embedding` implemented as an indirect memory gather rather than a matrix multiplication?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Mathematically, looking up token $i$ in an embedding table $\mathbf{E} \in \mathbb{R}^{V \times D}$ is equivalent to multiplying a 1-hot row vector $\mathbf{e}_i \in \mathbb{R}^{1 \times V}$ by $\mathbf{E}$:
 $$\mathbf{y} = \mathbf{e}_i \mathbf{E}$$
@@ -582,6 +605,8 @@ However, executing this as a general matrix multiplication (GEMM) would be compu
 The CUDA kernel calculates memory byte offsets directly:
 $$\text{offset}(i) = X_{b, t} \times D \times \text{sizeof(float)}$$
 CUDA threads execute an asynchronous parallel memory copy (`cudaMemcpyAsync` or direct global memory load `LDG`) to gather the $D$ floating-point values directly into output registers in $\mathcal{O}(B \cdot T \cdot D)$ time and zero FLOPs.
+
+</details>
 
 ---
 

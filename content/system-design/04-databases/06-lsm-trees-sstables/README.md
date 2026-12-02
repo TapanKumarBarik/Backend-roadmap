@@ -223,7 +223,7 @@ sequenceDiagram
     C->>MT: merge SSTables, skip 100k+ tombstones per read
     MT-->>App: TombstoneOverwhelmingException / 4 s latency
     Note over C,MT: tombstones purgeable only after gc_grace_seconds (10 days) and compaction
-    Note over Job,C: Fix: TTL on write, TWCS, drop whole partitions; reduce gc_grace after repair
+    Note over Job,C: Fix: TTL on write, TWCS, drop whole partitions · reduce gc_grace after repair
     Job->>C: INSERT ... USING TTL 7776000
     C->>MT: expired SSTables dropped whole at window end
 ```

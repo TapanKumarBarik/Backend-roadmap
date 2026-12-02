@@ -502,6 +502,9 @@ if __name__ == "__main__":
 ## 5. Senior Technical Interview Questions & Model Answers
 
 ### Question 1: How do you prove mathematically that a 1D convolutional network has zero future information leakage?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Let the output sequence of a network be denoted by $\mathbf{Y} = \mathcal{N}(\mathbf{X})$, where $\mathbf{X} = (\mathbf{x}_1, \dots, \mathbf{x}_T)$.  
 The network is strictly causal if and only if the temporal Jacobian satisfies:
@@ -520,9 +523,14 @@ $$\frac{\partial \mathbf{y}_t}{\partial \mathbf{x}_{t'}} = \mathbf{0}, \quad \fo
    $$\frac{\partial \mathbf{y}_t^{(L)}}{\partial \mathbf{x}_{t'}^{(0)}} = \sum_{\tau_1} \dots \sum_{\tau_{L-1}} \frac{\partial \mathbf{y}_t^{(L)}}{\partial \mathbf{y}_{\tau_{L-1}}^{(L-1)}} \dots \frac{\partial \mathbf{y}_{\tau_1}^{(1)}}{\partial \mathbf{x}_{t'}^{(0)}}$$
    Since every intermediate layer $l$ satisfies $\tau_l \le \tau_{l+1}$, the chain of non-zero Jacobian entries requires $t' \le \tau_1 \le \dots \le t$. If $t' > t$, the product is identically zero.
 
+</details>
+
 ---
 
 ### Question 2: In streaming real-time inference (e.g., live 16 kHz audio processing), how does a TCN avoid re-evaluating convolutions over the full past history at each tick?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 If implemented naively by appending token $x_t$ to an array and running the entire forward pass, latency scales as $\mathcal{O}(L \cdot T)$ per tick.  
 In production, a TCN is deployed as a **Stateful Circular Ring Buffer (FIFO Cache)**:
@@ -538,9 +546,14 @@ In production, a TCN is deployed as a **Stateful Circular Ring Buffer (FIFO Cach
 3. **Total Step Complexity:**  
    The compute complexity per tick is $\mathcal{O}\left(\sum_{l=0}^{L-1} k \cdot C_l \cdot C_{l+1}\right)$, which is strictly constant $\mathcal{O}(1)$ independent of the elapsed sequence length $T$!
 
+</details>
+
 ---
 
 ### Question 3: What is the "Gridding / Hole Effect" in dilated convolutions, and how must kernel size and dilation base be chosen to prevent blind spots?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Dilated convolutions sample inputs with stride $d > 1$, leaving gaps of size $d - 1$ uninspected by that specific filter.  
 If the dilation rates increase too aggressively relative to the kernel size (e.g., $d = [1, 4, 16]$ with $k = 2$), the receptive field expands but becomes **non-contiguous (sparse)**:
@@ -555,9 +568,14 @@ $$k \ge \frac{d_{l+1}}{d_l} + 1 \quad \text{for standard binary dilations } (d_{
 
 For a binary exponential schedule ($d = 2^l$), choosing **$k \ge 3$** (or $k=2$ with consecutive residual units) mathematically guarantees that the receptive field is completely contiguous with zero sampling gaps.
 
+</details>
+
 ---
 
 ### Question 4: Why is Weight Normalization preferred over Batch Normalization in Temporal Convolutional Networks?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 1. **Sequence Padding Artifacts in BatchNorm:**  
    In sequence modeling, batches often contain variable-length sequences padded with zeros. As proved in Module 00, BatchNorm computes mean $\mu$ and variance $\sigma^2$ across the batch and time dimensions ($B \times T$). Zero-padding distorts running mean and variance statistics, causing train/test distribution shift.
@@ -566,9 +584,14 @@ For a binary exponential schedule ($d = 2^l$), choosing **$k \ge 3$** (or $k=2$ 
 3. **Decoupling Magnitude from Direction:**  
    Weight Normalization reparameterizes weights as $\mathbf{w} = \frac{g}{\|\mathbf{v}\|} \mathbf{v}$. This is an operation performed **purely on the static weight tensors**, completely independent of input data, batch size, or sequence length. It prevents gradient explosion and improves the loss landscape condition number without introducing cross-sample coupling.
 
+</details>
+
 ---
 
 ### Question 5: Compare the GPU VRAM training memory footprint between a TCN, an LSTM, and a Transformer for a sequence of length $T = 4096$.
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Let $T = 4096$, batch size $B = 16$, hidden dimension $H = 512$, and layers $L = 8$.
 
@@ -581,6 +604,8 @@ Let $T = 4096$, batch size $B = 16$, hidden dimension $H = 512$, and layers $L =
    Memory is dominated by the quadratic attention score tensors $\mathcal{O}(T^2)$, requiring tens of gigabytes of VRAM unless FlashAttention is used.
 3. **TCN Memory: $\mathcal{O}(L \cdot B \cdot T \cdot H)$**  
    TCN stores convolutional feature maps of shape $(B, H, T)$. There is no quadratic attention matrix ($\mathcal{O}(T^2) = 0$), and no 4-gate expansion per step. The memory scales strictly linearly with $T$. Furthermore, with gradient checkpointing, intermediate layers can be recomputed from cached inputs in $\mathcal{O}(1)$ memory overhead.
+
+</details>
 
 ---
 

@@ -795,6 +795,9 @@ In 5,000-dimensional sparse feature spaces, all points appear virtually equidist
 
 ### Question 1: Provide the mathematical intuition behind why K-Means++ achieves an $\mathcal{O}(\log K)$ approximation bound, whereas uniform random seeding has an unbounded competitive ratio.
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Uniform random seeding selects initial centers independently from the empirical data distribution. If a dataset contains $K$ well-separated, balanced clusters, the probability of selecting all $K$ centers from distinct clusters in $K$ random draws is:
 
@@ -814,9 +817,14 @@ Arthur and Vassilvitskii leveraged this conditional coverage property to prove v
 
 $$\mathbb{E}[\phi] \le 8(\ln K + 2) \cdot \phi_{OPT}$$
 
+</details>
+
 ---
 
 ### Question 2: In a high-throughput vector retrieval pipeline, why do we use Spherical K-Means instead of Euclidean K-Means, and how does the centroid update rule change mathematically?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 In semantic search, document retrieval, and deep learning embeddings (e.g., text-embedding-3, BERT, CLIP), semantic similarity is governed by angular displacement (cosine similarity) rather than Euclidean magnitude:
@@ -844,9 +852,14 @@ $$\mu_k^* = \frac{\sum_{x \in S_k} x}{\left\| \sum_{x \in S_k} x \right\|_2}$$
 
 The update rule simply sums all assigned vectors and projects the resulting vector back onto the unit sphere via $L_2$ normalization. In production retrieval indexes (like IVFFlat in Faiss), this guarantees that centroid distance comparisons reduce to single matrix multiplications ($X M^T$) accelerated by GPU BLAS GEMM kernels.
 
+</details>
+
 ---
 
 ### Question 3: How does Mini-Batch K-Means handle concept drift in continuous real-time streaming pipelines, and what failure modes arise when applying fixed learning rate decay?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 In stationary Mini-Batch K-Means, the learning rate for centroid $k$ is $\eta_k = \frac{1}{v_k}$, where $v_k$ is the cumulative number of points assigned to cluster $k$ since process initialization.  
@@ -869,9 +882,14 @@ $$v_k^{(t)} = \gamma v_k^{(t-1)} + b_k^{(t)}, \qquad \eta_k = \max\left(\frac{1}
 
 This bounds the effective memory window to the most recent $\frac{1}{1 - \gamma}$ observations, allowing centroids to track non-stationary distributional shifts over time.
 
+</details>
+
 ---
 
 ### Question 4: An engineer suggests running K-Means directly on a 10,000-dimensional sparse TF-IDF text matrix with $K=100$. What will happen numerically and computationally, and how would you redesign the architecture?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Running standard K-Means directly on a 10,000-dimensional sparse matrix leads to three severe failure modes:
@@ -892,9 +910,14 @@ Running standard K-Means directly on a 10,000-dimensional sparse matrix leads to
 2. **Spherical K-Means / Cosine Quantization:** Perform Spherical K-Means in the low-dimensional dense space where dot products directly measure cosine similarity.
 3. **Alternative Topic Models:** If interpretable word topics are strictly required, replace K-Means with Latent Dirichlet Allocation (LDA) or Non-Negative Matrix Factorization (NMF), which natively preserve sparse word distributions.
 
+</details>
+
 ---
 
 ### Question 5: Prove mathematically that the sample mean minimizes the Within-Cluster Sum of Squares for any arbitrary cluster assignment $S_k$.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Let $S_k \subset \mathbb{R}^d$ be a fixed set of $M$ vectors $\{x_1, x_2, \dots, x_M\}$. We seek the vector $c \in \mathbb{R}^d$ that minimizes the scalar function:
@@ -922,6 +945,8 @@ To verify that $c^*$ is a global minimum rather than a maximum or saddle point, 
 $$H_{f}(c) = \nabla_c^2 f(c) = 2 M \cdot \mathbf{I}_d$$
 
 where $\mathbf{I}_d$ is the $d \times d$ identity matrix. Since the cluster size $M \ge 1$, the Hessian is strictly positive definite ($H \succ 0$ with all eigenvalues equal to $2M > 0$). Therefore, the objective function $f(c)$ is strictly convex, and the empirical sample mean $\mu_k$ is the unique global minimizer.
+
+</details>
 
 ---
 

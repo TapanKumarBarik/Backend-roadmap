@@ -449,6 +449,9 @@ if __name__ == "__main__":
 ### Question 1: Mathematical Proof of Compounding Non-Linear Error
 **Prompt:** "In non-linear time series forecasting, explain why recursive forecasting $\hat{y}_{t+2} = f(f(y_t))$ produces a biased estimate of the true conditional expectation $\mathbb{E}[y_{t+2} \mid y_t]$, even when the 1-step model $f$ is perfectly unbiased. Use a Taylor series expansion to prove your answer."
 
+<details>
+<summary>Show Model Answer</summary>
+
 #### Model Answer:
 "Let the true stochastic process be:
 
@@ -490,10 +493,15 @@ $$\text{Bias}(\hat{y}_{t+2}^{\text{recursive}}) = \mathbb{E}[y_{t+2} \mid y_t] -
 **Conclusion:**
 Unless $f$ is strictly linear ($f'' = 0$), the recursive forecast is systematically biased. If the function is strictly convex ($f'' > 0$), the recursive forecast systematically under-predicts the true expectation. If concave ($f'' < 0$), it systematically over-predicts."
 
+</details>
+
 ---
 
 ### Question 2: Trade-Off Analysis: Direct vs. MIMO Strategies
 **Prompt:** "Under what operational constraints would you choose a Direct Forecasting fleet over a single Joint MIMO Neural Network, and vice versa?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "The choice between Direct Forecasting and Joint MIMO represents a fundamental architectural tradeoff:
@@ -510,10 +518,15 @@ Unless $f$ is strictly linear ($f'' = 0$), the recursive forecast is systematica
 2. **Inter-Temporal Budget Constraints:** When business decisions require cumulative consistency (e.g., total quarterly budget or water reservoir depletion). MIMO architectures model the full joint distribution $P(\mathbf{y}_{t+1:t+H} \mid \mathbf{x}_t)$, preserving the cross-horizon error covariance matrix $\boldsymbol{\Sigma}_H$.
 3. **Deep Sequence Representations:** When using raw, un-engineered sequential inputs (e.g., raw sensor audio, high-frequency limit order books) where 1D-CNNs, Temporal Fusion Transformers, or PatchTST extract hierarchical temporal embeddings."
 
+</details>
+
 ---
 
 ### Question 3: Mitigating Feedback Loops in Recursive Tree Ensembles
 **Prompt:** "If you are strictly forced to use a Recursive forecasting architecture due to serving memory limits, what techniques can you use during offline training to prevent compounding error drift?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "To make recursive models robust against their own error feedback, we apply three industrial techniques:
@@ -530,3 +543,6 @@ Unless $f$ is strictly linear ($f'' = 0$), the recursive forecast is systematica
    Wrap the recursive update step with physical domain-invariant bounding functions:
    $$\hat{y}_{t+h} = \text{clip}\left( f(\hat{\mathbf{x}}_{t+h-1}), \,\, \text{P05}_{30\text{d}}, \,\, \text{P95}_{30\text{d}} \right)$$
    This prevents a single runaway iteration from launching an exponential spiral."
+
+</details>
+

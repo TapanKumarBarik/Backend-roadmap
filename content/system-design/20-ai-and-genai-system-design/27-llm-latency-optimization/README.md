@@ -152,7 +152,7 @@ sequenceDiagram
     T->>T: Single parallel forward pass -> logits [p1, p2, p3, p4, p5]
     T->>S: Pass draft probs q1..q4 and target probs p1..p5
     S->>S: Accept ti if rand() < min(1, pi/qi)
-    Note over S: Suppose t1, t2 accepted; t3 rejected
+    Note over S: Suppose t1, t2 accepted · t3 rejected
     S-->>D: Sample corrected t3' from norm(max(0, p3 - q3)) and discard t4
 ```
 

@@ -163,7 +163,7 @@ sequenceDiagram
     C->>S3: PUT /bucket/key + requiredHeaders + X-Amz-Signature
     S3->>S3: Check Now() <= X-Amz-Date + X-Amz-Expires
     S3->>S3: Check IAM credential validity & bucket policy
-    S3->>S3: Recompute HMAC-SHA256; constant-time compare
+    S3->>S3: Recompute HMAC-SHA256 · constant-time compare
     S3-->>C: 200 OK + ETag
     S3->>API: Async Event (ObjectCreated) via Queue
     API->>DB: Verify actual size & update status='QUARANTINED' -> 'READY'

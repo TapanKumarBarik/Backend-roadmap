@@ -473,6 +473,9 @@ For a normal user where $|\mathcal{I}_u| \approx 10$, the candidate neighbor poo
 
 ### Question 1: Why does Item-Item Collaborative Filtering scale significantly better than User-User Collaborative Filtering in real-world consumer platforms?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 The superiority of Item-Item CF over User-User CF stems from three structural asymmetries:
 
@@ -480,9 +483,14 @@ The superiority of Item-Item CF over User-User CF stems from three structural as
 2. **Temporal Invariance and Stationarity**: A user's profile is volatile: their mood, session intent, and immediate context change minute by minute. User-User CF requires dynamic neighbor searches against moving user vectors. Conversely, an item's identity is static. An espresso machine remains an espresso machine; its co-purchase relationships with burr grinders and tampers remain stable over weeks. Item similarity matrices can be computed offline in batch jobs (e.g., nightly Spark runs) and served via $\mathcal{O}(1)$ key-value lookups.
 3. **Statistical Support and Density**: The average consumer rates or interacts with only a handful of items (extreme sparsity). User-to-user overlap is statistically noisy. Items, however, accumulate interactions across thousands of distinct users. The support for item columns is orders of magnitude denser, yielding robust, statistically significant cosine vectors.
 
+</details>
+
 ---
 
 ### Question 2: What is the mathematical formulation of significance shrinkage in neighborhood models, and what failure mode does it prevent?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Significance shrinkage prevents spurious, high-similarity artifacts caused by low co-occurrence support.
@@ -503,9 +511,14 @@ where $\beta$ is the minimum confidence threshold (typically $\beta \in [25, 100
   $$\text{sim}_{\text{shrunk}} = 0.88 \times \frac{50}{50} = 0.88$$
 The shrinkage multiplier penalizes small sample sizes, ensuring recommendations are backed by statistical confidence.
 
+</details>
+
 ---
 
 ### Question 3: How do you design an Item-kNN inference pipeline to serve real-time recommendations under a 5ms SLA when a user has thousands of historical interactions?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Serving Item-kNN in $< 5\text{ ms}$ for heavy users requires three architectural optimizations:
@@ -536,9 +549,14 @@ for item_i, weight_i in recent_history:
 ```
 The maximum candidate pool size is bounded by $30 \times 100 = 3,000$ items. Extracting the top 20 items from 3,000 candidates via a Min-Heap (`heapq.nlargest`) takes $< 0.5\text{ ms}$ on modern CPU cores. Total serving latency is well under the $5\text{ ms}$ SLA.
 
+</details>
+
 ---
 
 ### Question 4: How does Adjusted Cosine Similarity resolve the rating scale heterogeneity problem across users?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 In explicit rating systems, users exhibit severe **scale calibration divergence**:
@@ -557,3 +575,6 @@ By centering across rows (users) before computing similarity across columns (ite
 * Ratings below the user's mean become negative $(-)$.
 
 If two items are rated above the mean by the same users and below the mean by the same users, their adjusted cosine is strongly positive. If users consistently like item $i$ but dislike item $j$, the product of their deviations is negative, correctly driving $\text{sim}_{\text{adj}}(i, j) < 0$.
+
+</details>
+

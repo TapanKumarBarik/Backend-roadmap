@@ -589,6 +589,9 @@ When running Confident Learning or Cleanlab on severely imbalanced datasets, rar
 ### Question 1: Mathematical Contrast of SMOTE vs Borderline-SMOTE vs ADASYN
 **Scenario:** *"Compare the mathematical formulation and generation mechanisms of standard SMOTE, Borderline-SMOTE, and ADASYN. Under what real-world data topology does ADASYN degrade model performance compared to Borderline-SMOTE?"*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 1. **Mathematical Comparison**:
    - **SMOTE**: Selects minority instances uniformly at random. For each $\mathbf{x}_i \in \mathcal{S}_{\text{min}}$, generates $\mathbf{x}_{\text{new}} = \mathbf{x}_i + \lambda(\mathbf{x}_{zi} - \mathbf{x}_i)$ where $\lambda \sim \mathcal{U}(0, 1)$ and $\mathbf{x}_{zi}$ is a $k$-NN minority neighbor.
@@ -601,10 +604,15 @@ When running Confident Learning or Cleanlab on severely imbalanced datasets, rar
    - If an extreme noise point (e.g. an erroneous sensor reading or mislabeled fraud case) sits deep inside the majority class cluster ($\Delta_i = K$), ADASYN generates a dense cloud of synthetic minority points directly on top of the noise point.
    - This corrupts the decision boundary, driving up false-positive rates. **Borderline-SMOTE avoids this** by explicitly identifying such points as `NOISE` ($m_{\text{maj}} = m$) and excluding them from oversampling.
 
+</details>
+
 ---
 
 ### Question 2: Trade-Offs in $(\epsilon, \delta)$-Differential Privacy for Tabular Generation
 **Scenario:** *"An ML platform is evaluating a Differentially Private Tabular GAN (DP-CTGAN) to share synthetic medical records with external academic researchers. The researchers complain that a downstream XGBoost model trained on the synthetic data achieves 12% lower F1-score than when trained on real data. How do you analyze the privacy-utility trade-off, and what architectural adjustments can recover utility without breaching privacy?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Privacy-Utility Trade-Off ($\epsilon$)**:
@@ -617,10 +625,15 @@ When running Confident Learning or Cleanlab on severely imbalanced datasets, rar
    - **Relax Privacy Budget to Reasonable Standards**: In non-adversarial research settings, an $\epsilon \in [2.0, 5.0]$ with $\delta = 10^{-6}$ provides mathematically robust defense against membership inference while preserving $95\%+$ of downstream tabular predictive utility.
    - **Marginal-Based Synthesis (PrivBayes / PATE-CTGAN)**: Replace end-to-end DP-SGD with PATE (Private Aggregation of Teacher Ensembles) or differentially private Bayesian networks (PrivBayes), which explicitly model low-dimensional marginal distributions and require significantly less noise than deep generative neural networks.
 
+</details>
+
 ---
 
 ### Question 3: Confident Learning vs Loss-Based Sample Pruning
 **Scenario:** *"Why can't we simply identify label errors by sorting training samples by cross-entropy loss and removing the top 5% highest-loss samples? What mathematical flaw makes loss-based pruning dangerous compared to Confident Learning?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Flaw of Naive Loss-Based Pruning**:
@@ -633,3 +646,6 @@ When running Confident Learning or Cleanlab on severely imbalanced datasets, rar
    - It computes **class-specific self-confidence thresholds** $t_j = \mathbb{E}_{i \in \text{Class } j}[\hat{P}_{i, j}]$, adjusting for the fact that some classes are naturally harder to predict than others.
    - It requires the predicted probability for an alternate class $k$ to exceed $t_k$ ($\hat{P}_{i, k} \ge t_k$). A hard boundary point will typically have diffuse, low probabilities across multiple classes ($\hat{P}_{i, 0} = 0.51, \hat{P}_{i, 1} = 0.49$) and will **not** exceed the threshold for either class.
    - Only samples where the model has high, confident belief in an alternative class that exceeds that class's empirical baseline are classified as errors, leaving hard, legitimate boundary points intact.
+
+</details>
+

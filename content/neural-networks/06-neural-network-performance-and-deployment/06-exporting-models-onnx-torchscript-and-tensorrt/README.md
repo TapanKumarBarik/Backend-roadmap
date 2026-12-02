@@ -425,6 +425,9 @@ if __name__ == "__main__":
 ### Question 1: Debugging Dynamic Control Flow in PyTorch Export
 **Scenario:** You are tasked with exporting a recursive autoregressive decoder that uses dynamic while-loops (`while token != EOS_TOKEN:`) and data-dependent length checks into ONNX. When exporting using `torch.onnx.export`, the resulting ONNX graph produces only a single token output. How do you explain this failure, and what are the two production architectural solutions?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 1. **The Tracing Mechanism Failure:**  
    Standard `torch.onnx.export` utilizes PyTorch tracing under the hood by default. It executes the model with a single sample input. If the sample input loop terminates after 1 iteration, the tracer records only that single loop iteration into the flat execution DAG. The Python `while` loop construct itself is never compiled into an ONNX `Loop` operator; only the recorded operations are serialized.
@@ -450,10 +453,15 @@ if __name__ == "__main__":
      $$\text{Forward}: (x_{\text{token}}, K_{\text{past}}, V_{\text{past}}) \longrightarrow (x_{\text{logit}}, K_{\text{new}}, V_{\text{new}})$$
    - The loop orchestration is handled externally by a high-performance C++ or Rust serving engine (e.g., Triton Inference Server). The accelerated engine runs the loop on the host, passing updated KV-cache pointers to the compiled single-step TensorRT engine with zero Python overhead.
 
+</details>
+
 ---
 
 ### Question 2: Resolving TensorRT Optimization Profile Latency Degradation
 **Scenario:** A computer vision team compiles an ONNX model into a TensorRT engine with dynamic batch sizes using an Optimization Profile: `min = (1, 3, 224, 224)`, `opt = (16, 3, 224, 224)`, `max = (64, 3, 224, 224)`. In production, when traffic drops during off-peak hours and batch size becomes $1$, inference latency is $4\times$ slower than an engine built strictly with static batch size $1$. What causes this degradation, and how do you architect multi-profile serving?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Kernel Selection Bias in TensorRT Builder:**  
@@ -477,10 +485,15 @@ if __name__ == "__main__":
      ```
    - **Method B: Model Slicing:** Maintain two separate static TensorRT engines (`engine_b1.plan` and `engine_b16.plan`) behind an adaptive batcher reverse proxy.
 
+</details>
+
 ---
 
 ### Question 3: Dynamic Axes vs Memory Allocation in Zero-Copy Inference
 **Scenario:** In an ultra-low latency trading environment, an engineer notices that ONNX Runtime with CUDAExecutionProvider allocates and frees GPU memory on every request when dynamic axes are enabled, introducing $3\text{ ms}$ of CUDA driver overhead per call. How do you achieve true zero-allocation (zero-copy) inference with dynamic inputs?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Root Cause: Dynamic Buffer Reallocation:**  
@@ -517,10 +530,15 @@ if __name__ == "__main__":
      ```
    - **Custom Arena Allocators:** Configure the ORT memory arena with `arena_extend_strategy = kSameAsRequested` and set an initial pre-allocation chunk matching the memory required for `MaxShape`.
 
+</details>
+
 ---
 
 ### Question 4: Dissecting TensorRT Layer Fusion Failures
 **Scenario:** When inspecting a TensorRT execution engine profile via the NVIDIA Nsight Systems profiler, you notice that a Convolution followed by a Batch Normalization and LeakyReLU layer failed to fuse into a single CBR kernel, remaining as three separate kernels. Detail three distinct root causes that inhibit layer fusion during TensorRT engine compilation.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Root Cause 1: Branching Output Tensor (Multiple Consumers):**
@@ -538,6 +556,8 @@ if __name__ == "__main__":
 3. **Root Cause 3: Quantization Scale Mismatches (QAT Missing Scale Alignment):**
    - In INT8 quantization, if a `FakeQuantize` node is placed between the Convolution and LeakyReLU with an explicit dynamic range that differs from the post-activation range, TensorRT must insert an explicit re-quantization / saturation pass.
    - The hardware cannot execute the activation inside the accumulator registers without first writing and scaling the intermediate values, breaking the fusion contract.
+
+</details>
 
 ---
 

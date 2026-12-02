@@ -247,7 +247,7 @@ sequenceDiagram
     participant Pool as Connection pool
     U->>API: POST /posts/7/like
     API->>DB: UPDATE like_count = like_count + 1
-    Note over DB: One row lock; ~1,000 updates/s max
+    Note over DB: One row lock · ~1,000 updates/s max
     DB-->>API: waits 50 ms, 500 ms, 5 s...
     API->>Pool: connections held while waiting
     Pool-->>API: pool exhausted

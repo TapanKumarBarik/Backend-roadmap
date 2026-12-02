@@ -128,7 +128,7 @@ sequenceDiagram
     Coord->>R: Push new map (revision)
     Note over N_B: Stale writes rejected (fencing token)
     R->>N_C: Requests for keys in p7
-    N_C-->>R: Serve; buffered requests resume
+    N_C-->>R: Serve · buffered requests resume
 ```
 
 **Assignment options:**

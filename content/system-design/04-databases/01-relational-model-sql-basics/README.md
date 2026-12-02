@@ -207,7 +207,7 @@ sequenceDiagram
     App->>DB: INSERT 3 items (autocommit)
     Note over App: Process killed / OOM
     App--xDB: UPDATE stock (never ran)
-    Note over DB: Orphaned order with items; stock wrong
+    Note over DB: Orphaned order with items · stock wrong
 ```
 
 ### Root Cause & Fix

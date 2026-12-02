@@ -582,6 +582,9 @@ flowchart TD
 ### Question 1: Adam Bias Correction Mathematical Derivation
 **Interviewer:** *"Walk through the mathematical proof of why the bias correction factors in Adam are $1 - \beta_1^t$ for the first moment and $1 - \beta_2^t$ for the second moment. What happens numerically if you omit the bias correction on Step 1?"*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 At initialization ($t=0$), the moment vectors are initialized to zero: $m_0 = \mathbf{0}, v_0 = \mathbf{0}$.
 The first moment update is:
@@ -610,10 +613,15 @@ $$\hat{m}_1 = \frac{0.1 g_1}{1 - 0.9} = g_1, \quad \hat{v}_1 = \frac{0.001 g_1^2
 $$\Delta \theta_1 = -\eta \frac{\hat{m}_1}{\sqrt{\hat{v}_1} + \epsilon} = -\eta \frac{g_1}{|g_1|} = -1.0 \eta \operatorname{sgn}(g_1)$$
 Without bias correction, the initial update step is **$3.16\times$ larger** than mathematically intended. Furthermore, for $\beta_2 = 0.9999$ (common in LLM pre-training), the uncorrected step would be $\sqrt{1 - 0.9999}^{-1} = \sqrt{0.0001}^{-1} = 100\times$ larger, immediately causing catastrophic parameter divergence on step 1.
 
+</details>
+
 ---
 
 ### Question 2: The Mathematical Dissection of AdamW vs. Adam
 **Interviewer:** *"Prove mathematically why adding L2 regularization to Adam couples weight decay to the second moment, and explain why this damages generalization in language models."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Consider an optimization problem with objective function $\mathcal{L}(\theta)$. Adding an L2 regularization penalty gives:
@@ -639,10 +647,15 @@ $$\lambda_{\text{effective}, i} = \frac{\lambda}{\sqrt{\hat{v}_{t, i}} + \epsilo
 $$\theta_{t+1} = (1 - \eta \lambda) \theta_t - \frac{\eta}{\sqrt{\hat{v}_t} + \epsilon} \hat{m}_t$$
 The decay factor $(1 - \eta \lambda)$ is mathematically independent of the gradient magnitude and historical variance $\hat{v}_t$. Every weight is regularized uniformly according to its magnitude, restoring true weight shrinkage.
 
+</details>
+
 ---
 
 ### Question 3: Nesterov Accelerated Gradient vs. Polyak Momentum
 **Interviewer:** *"Compare the mathematical formulations and state transitions of Polyak Heavy-Ball Momentum versus Nesterov Accelerated Gradient. What geometric behavior prevents Nesterov from oscillating wildly when approaching a sharp minimum?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Both algorithms leverage velocity vectors to accelerate first-order descent, but they evaluate the gradient at fundamentally different points in parameter space.
@@ -664,10 +677,15 @@ Consider a particle rapidly approaching the bottom of a steep ravine:
 2. Under Nesterov momentum, the lookahead operation $\theta_t - \beta v_{t-1}$ projects where the particle would land if it continued along its current trajectory. If that trajectory overshoots the valley floor and lands on the opposing uphill wall, the lookahead gradient $\nabla \mathcal{L}(\theta_{\text{lookahead}})$ points **backward**.
 3. This backward-pointing lookahead gradient acts as an automatic predictive brake, decelerating the velocity *before* the parameter update is executed. This eliminates transverse oscillations and allows NAG to achieve the optimal $O(1/t^2)$ theoretical convergence rate for convex functions, compared to $O(1/t)$ for Polyak momentum.
 
+</details>
+
 ---
 
 ### Question 4: Coordinate-Wise Scale Invariance of Adam
 **Interviewer:** *"Prove that Adam's parameter updates are invariant to scalar re-scaling of the loss function gradients. Under what conditions does this invariance break down?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Let the loss function be scaled by a positive constant $c > 0$, such that the new loss is $\tilde{\mathcal{L}}(\theta) = c \cdot \mathcal{L}(\theta)$.
@@ -693,10 +711,15 @@ The parameter update step is completely invariant to the scale factor $c$.
 1. **Vanishing Gradients ($c \to 0$):** If the gradient scale becomes so small that $c \sqrt{\hat{v}_t} \approx \epsilon$, the epsilon term dominates the denominator, and the update contracts linearly with $c$: $\Delta \theta \approx -\frac{\eta c}{\epsilon} \hat{m}_t \to 0$.
 2. **Coupled Weight Decay:** If Adam is used with L2 regularization instead of AdamW, the gradient is $\tilde{g}_t = c g_t + \lambda \theta_t$. The scalar $c$ scales only the task gradient $g_t$ and not the regularization term $\lambda \theta_t$, breaking the mathematical ratio between $m_t$ and $\sqrt{v_t}$.
 
+</details>
+
 ---
 
 ### Question 5: Why AdaGrad Fails in Deep Learning While RMSProp Succeeds
 **Interviewer:** *"Explain the structural difference between AdaGrad's accumulator and RMSProp's accumulator. Why does AdaGrad perform well in sparse linear models (e.g., TF-IDF logistic regression) but fail completely in deep neural networks?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 The mathematical difference lies entirely in how historical gradient energy is accumulated:
@@ -716,6 +739,8 @@ In text classification or recommendation systems with sparse one-hot or TF-IDF f
 1. **Infinite Memory Trap:** In deep neural networks, early iterations traverse high-loss, high-gradient regions where loss is large ($\|g_t\| \gg 1$). AdaGrad adds these initial massive gradients into $G_t$.
 2. **Monotonic Step Size Collapse:** Because $g_k^2 \ge 0$, $G_t$ is strictly monotonically increasing. Over thousands of mini-batches, the denominator $\sqrt{G_t}$ grows so large that $\eta_t \to 0$.
 3. **Loss Landscape Non-Stationarity:** In deep networks, the loss surface changes as parameters evolve. A parameter may need large steps late in training to escape saddle points or traverse flat plateaus. Because AdaGrad has accumulated all past gradients, its learning rate is permanently frozen at near-zero, rendering late-stage learning impossible. RMSProp resolves this by exponentially decaying historical gradients, effectively restricting memory to a sliding window of $\approx \frac{1}{1 - \alpha}$ steps.
+
+</details>
 
 ---
 

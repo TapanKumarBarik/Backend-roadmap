@@ -68,7 +68,7 @@ sequenceDiagram
 
     Shopper->>App: Scrolls to Page 1
     App->>GraphQL: POST /graphql { books(first: 2) { edges { cursor node { title } } pageInfo { endCursor hasNextPage } } }
-    GraphQL->>DB: SELECT id, title, created_at FROM books ORDER BY id DESC LIMIT 3;
+    GraphQL->>DB: SELECT id, title, created_at FROM books ORDER BY id DESC LIMIT 3 · 
     DB-->>GraphQL: Returns [Book 100 (Cursor: c100), Book 99 (Cursor: c99)]
     GraphQL-->>App: PageInfo: { endCursor: "c99", hasNextPage: true }
     
@@ -77,7 +77,7 @@ sequenceDiagram
     Shopper->>App: Scrolls to Page 2 (Passes after: "c99")
     App->>GraphQL: POST /graphql { books(first: 2, after: "c99") { edges { cursor node { title } } } }
     Note over GraphQL: Query uses stable cursor: WHERE id < 99 ORDER BY id DESC LIMIT 2
-    GraphQL->>DB: SELECT id, title FROM books WHERE id < 99 ORDER BY id DESC LIMIT 3;
+    GraphQL->>DB: SELECT id, title FROM books WHERE id < 99 ORDER BY id DESC LIMIT 3 · 
     DB-->>GraphQL: Returns [Book 98, Book 97]
     GraphQL-->>App: Returns exact next items with ZERO duplicated or skipped records!
 ```

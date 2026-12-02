@@ -447,6 +447,9 @@ sequenceDiagram
 ## Senior Technical Interview Questions & Model Answers
 
 ### Question 1: How do you design an automated Behavioral Testing suite for a large-scale Tabular Gradient Boosted Decision Tree (GBDT) model? What tools and test types would you use?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Designing behavioral testing for a tabular GBDT model (XGBoost, LightGBM) requires moving beyond statistical test splits into systematic perturbation suites:
 
@@ -464,9 +467,14 @@ $$\frac{f(x + \Delta e_j) - f(x)}{\Delta} \ge -\epsilon$$
 3. **Deployment Gate Integration**:
    Package the test suite into the CI/CD pipeline. Execution takes $< 60\text{ seconds}$ for 10,000 synthetic evaluations. The deployment controller rejects candidate models that exhibit non-zero MFT failures or DIR violations.
 
+</details>
+
 ---
 
 ### Question 2: What is the difference between Data Validation (Pandera/Great Expectations) and Data Drift Monitoring (Evidently/PSI)? At what stages of the MLOps lifecycle does each operate?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 While both safeguard data integrity, they operate at different phases of the lifecycle and target fundamentally different failure modes:
 
@@ -480,9 +488,14 @@ While both safeguard data integrity, they operate at different phases of the lif
 **System Synergy:**
 Data validation catches acute, human-introduced bugs (e.g., an upstream software engineer renames a column or formats dates as strings). Data drift monitoring catches organic, real-world societal changes (e.g., inflation gradually shifting average purchase prices over several months).
 
+</details>
+
 ---
 
 ### Question 3: How do you mathematically guarantee and enforce monotonicity in deep neural networks versus decision tree models?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Enforcing monotonicity ($\frac{\partial f(x)}{\partial x_j} \ge 0$) ensures that increasing a favorable feature never arbitrarily reduces a model's prediction score:
 
@@ -506,9 +519,14 @@ $$\frac{\partial f}{\partial x} = \prod_{l=1}^L W^{(l)} \cdot \sigma'(\cdot) \ge
      
 $$f(x) = f_{mono}(x_m) + f_{unconstrained}(x_u)$$
 
+</details>
+
 ---
 
 ### Question 4: What is "Counterfactual Fairness," and how do you implement it as an automated test in an MLOps pipeline?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 **Counterfactual Fairness** (Kusner et al., NeurIPS 2017) is a causal definition of fairness. A model $f$ is counterfactually fair if, for any individual with features $X$ and protected attribute $A$ (e.g., race, gender, age), the prediction in the actual world is identical to the prediction in a counterfactual world where the individual's protected attribute had been altered to $A'$, while holding non-descendant causal factors constant:
 
@@ -527,9 +545,14 @@ $$\Delta_{CF} = \frac{1}{N} \sum_{i=1}^N \left| f(\mathbf{x}_i^{(A)}) - f(\mathb
 4. **CI Gate Enforcement**:
    Assert that $\Delta_{CF} < \epsilon$ (e.g., $< 0.005$) and that the maximum single-instance deviation $\max_i |f(\mathbf{x}_i^{(A)}) - f(\mathbf{x}_i^{(A')})| < 0.02$. If the model discriminates based on the counterfactual swap, the CI pipeline fails and prohibits deployment.
 
+</details>
+
 ---
 
 ### Question 5: How do you design tests for Large Language Model (LLM) serving systems to prevent prompt injection and hallucination regressions in production?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Testing LLM serving systems requires combining deterministic invariant tests with statistical evaluation oracles:
 
@@ -546,3 +569,6 @@ Testing LLM serving systems requires combining deterministic invariant tests wit
      2. **Answer Relevance**: Does the response directly address the user query without tangential hallucinations?
      3. **Negative Constraint Satisfaction**: Did the model follow negative rules (e.g., *"Do not mention competitor brand names"*).
    - If the candidate checkpoint's Faithfulness score drops by $> 2\%$ compared to the production baseline, the automated release gate blocks deployment.
+
+</details>
+

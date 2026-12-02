@@ -144,7 +144,7 @@ sequenceDiagram
     Rekor-->>GH: 5. Signed Inclusion Proof (SET)
     GH->>Reg: 6. Push .sig & .att (SBOM/SLSA) alongside image
     K8s->>Reg: 7. Fetch .sig + verify OIDC issuer/repo + Rekor proof
-    K8s-->>K8s: 8. Allow Pod if valid; Reject otherwise
+    K8s-->>K8s: 8. Allow Pod if valid · Reject otherwise
 ```
 
 | Question | Answer |

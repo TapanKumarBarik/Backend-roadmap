@@ -496,6 +496,9 @@ In naive AdaBoost implementations, calculating $Z_t = \sum w_t(i) \exp(-\alpha_t
 ### Question 1: The Margin Generalization Paradox
 *In classical statistical learning theory, adding parameters to a model after driving training error to zero inevitably causes overfitting. Yet in empirical experiments (Schapire et al., 1998), AdaBoost frequently continues to decrease test error long after the training error has hit zero ($T > 100$). How do you explain this mathematically?*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 This phenomenon is explained by **margin theory**. The 0-1 training error only measures whether an instance is on the correct side of the decision boundary ($y_i f(x_i) > 0$). It does not capture *how far* the instance lies from the boundary.
 
@@ -508,10 +511,15 @@ Schapire et al. proved a PAC-style generalization bound independent of the numbe
 $$P_{(x,y)\sim \mathcal{D}}[y F(x) \le 0] \le \frac{1}{N}\sum_{i=1}^N \mathbf{1}(m(x_i, y_i) \le \theta) + \mathcal{O}\left( \frac{1}{\sqrt{N}} \sqrt{\frac{d_{\text{VC}} \ln^2(N / d_{\text{VC}})}{\theta^2} + \ln(1/\delta)} \right)$$
 for any margin threshold $\theta > 0$. Because the bound depends inversely on the margin $\theta^2$ rather than the number of trees $T$, pushing the margin distribution higher directly shrinks the capacity penalty, explaining why test generalization improves post-convergence.
 
+</details>
+
 ---
 
 ### Question 2: Distribution Equalization Property of AdaBoost
 *Prove that under AdaBoost's sample weight update rule, the error of the current weak learner $h_t$ evaluated on the newly updated distribution $D_{t+1}$ is identically equal to 0.5.*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Recall the sample weight update rule:
@@ -532,10 +540,15 @@ $$\epsilon_{t+1}(h_t) = \frac{\epsilon_t}{2\sqrt{\epsilon_t(1 - \epsilon_t)}} \s
 
 This proves that AdaBoost completely neutralizes the current weak learner on the next round: on distribution $D_{t+1}$, learner $h_t$ performs no better than a random coin toss ($\epsilon = 0.5$). The subsequent learner $h_{t+1}$ is mathematically forced to extract orthogonal information from the data.
 
+</details>
+
 ---
 
 ### Question 3: Functional Gradient Descent vs. Pointwise Updating
 *In standard gradient descent on parameter vectors $\theta \in \mathbb{R}^p$, we update $\theta^{(m)} = \theta^{(m-1)} - \eta \nabla_\theta L$. In Friedman's Gradient Boosting, why can we not simply update our predictions directly as $F_m(x_i) = F_{m-1}(x_i) - \eta g_i$ on the training samples? Why do we need to fit a decision tree to the gradient values?*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Updating discrete points directly via $F_m(x_i) = F_{m-1}(x_i) - \eta g_i$ performs unconstrained point-wise optimization in $\mathbb{R}^N$. While this minimizes empirical loss on the $N$ training points, **it yields zero generalization ability to unseen data points $x \notin \{x_1, \dots, x_N\}$.** Predictions at novel inputs $F(x_{\text{test}})$ would remain completely undefined.
@@ -547,10 +560,15 @@ $$h_m = \arg\min_{h \in \mathcal{H}} \sum_{i=1}^N \left( (-g_i) - h(x_i) \right)
 
 The fitted tree $h_m(x)$ acts as a function approximator that generalizes the negative gradient direction across the entire feature space $\mathbb{R}^d$, allowing unseen test instances to be evaluated.
 
+</details>
+
 ---
 
 ### Question 4: Multi-Class Boosting (SAMME vs. SAMME.R)
 *Standard AdaBoost.M1 requires $\epsilon_t < 0.5$. In a $K$-class classification problem with $K = 10$, a random guess has error $\frac{K-1}{K} = 0.9$. A weak learner with error $\epsilon_t = 0.4$ is substantially better than random guessing, yet AdaBoost.M1 would reject it because $\epsilon_t \ge 0.5$. How does the SAMME algorithm resolve this?*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Hastie, Rosset, Zhu, and Zou (2009) introduced **SAMME (Stagewise Additive Modeling using a Multi-class Exponential loss)** to extend AdaBoost to $K > 2$ classes.
@@ -568,6 +586,8 @@ $$\ln\left( \frac{1 - \epsilon_t}{\epsilon_t} \right) + \ln(K - 1) > 0 \iff \fra
 Instead of discrete class predictions $h_t(x) \in \{1, \dots, K\}$, SAMME.R leverages weighted class probability estimates $p_k(x) = P(Y = k | x)$. The additive update for class $k$ is:
 $$f_k^{(t)}(x) = f_k^{(t-1)}(x) + (K - 1)\left( \ln p_k(x) - \frac{1}{K}\sum_{j=1}^K \ln p_j(x) \right)$$
 SAMME.R converges significantly faster than discrete SAMME because continuous probabilities convey confidence margins, eliminating sensitivity to hard 0-1 misclassification thresholds.
+
+</details>
 
 ---
 

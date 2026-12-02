@@ -542,6 +542,9 @@ true_probs = calibrated_svm.predict_proba(X_test)  # Valid calibrated probabilit
 ### Exercise 1: Computing Euclidean Distance to Hyperplane
 **Question:** Given a trained linear SVM with normal vector $w = [3.0, -4.0]^T$ and bias $b = 5.0$, compute the exact Euclidean distance from the test point $x_0 = [2.0, 1.0]^T$ to the decision boundary. On which side of the boundary does the point lie?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Detailed Solution:**
 1. Compute the $L_2$ norm of $w$:
    $$\|w\|_2 = \sqrt{3.0^2 + (-4.0)^2} = \sqrt{9 + 16} = \sqrt{25} = 5.0$$
@@ -551,6 +554,8 @@ true_probs = calibrated_svm.predict_proba(X_test)  # Valid calibrated probabilit
    $$d(x_0, \mathcal{H}) = \frac{|w^T x_0 + b|}{\|w\|_2} = \frac{|7.0|}{5.0} = \mathbf{1.40} \text{ distance units}$$
 4. Because $w^T x_0 + b = +7.0 > 0$, the point lies on the **positive ($+1$) half-space** side of the decision boundary.
 
+</details>
+
 ---
 
 ### Exercise 2: Margin Corridor Width Calculation
@@ -558,6 +563,9 @@ true_probs = calibrated_svm.predict_proba(X_test)  # Valid calibrated probabilit
 1. What is the Euclidean width of the half-margin corridor (distance from boundary to gutter)?
 2. What is the total width of the margin corridor?
 3. If data noise increases by $50\%$, should you increase or decrease $C$ to maintain generalization?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Detailed Solution:**
 1. Compute the norm:
@@ -568,6 +576,8 @@ true_probs = calibrated_svm.predict_proba(X_test)  # Valid calibrated probabilit
    $$\text{Width} = \frac{2}{\|w\|_2} = \frac{2}{1.0} = \mathbf{2.0}$$
 4. If noise increases, you should **decrease $C$**. Decreasing $C$ lowers the penalty on slack variables $\xi_i$, allowing the model to tolerate noisier data points while maintaining a wider, more robust margin corridor.
 
+</details>
+
 ---
 
 ### Exercise 3: Hinge Loss Evaluation Under Different Margin States
@@ -575,6 +585,9 @@ true_probs = calibrated_svm.predict_proba(X_test)  # Valid calibrated probabilit
 1. $f(x) = +2.5$
 2. $f(x) = +1.0$
 3. $f(x) = -0.8$
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Detailed Solution:**
 1. For $f(x) = +2.5$:
@@ -586,6 +599,8 @@ true_probs = calibrated_svm.predict_proba(X_test)  # Valid calibrated probabilit
 3. For $f(x) = -0.8$:
    $$y f(x) = (+1)(-0.8) = -0.8 < 1 \implies \ell_{\text{hinge}} = \max(0, 1 - (-0.8)) = \mathbf{1.8}, \quad \xi = 1.8$$
    *(Point is severely misclassified and contributes a gradient update).*
+
+</details>
 
 ---
 

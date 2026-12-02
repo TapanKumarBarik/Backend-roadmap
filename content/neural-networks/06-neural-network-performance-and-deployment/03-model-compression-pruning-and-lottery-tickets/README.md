@@ -493,6 +493,9 @@ if __name__ == "__main__":
 ### Question 1: Unstructured Sparsity vs NVIDIA Ampere 2:4 Sparse Tensor Cores
 **Scenario:** A candidate states: *"Unstructured pruning never accelerates inference on modern GPUs."* Is this claim strictly true? Explain how NVIDIA Ampere (A100) and Hopper (H100) hardware 2:4 structured sparsity bridges this gap, detailing its mathematical constraint and throughput benefit.
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 1. **The Claim's Validity:**  
    The statement is true for **arbitrary** unstructured sparsity (where zeros appear at random positions throughout a tensor). Because dense Tensor Cores perform SIMD matrix-multiply-accumulate (MMA) operations across fixed tile grids ($16 \times 8 \times 16$), irregular zeros require index lookups and non-coalesced memory fetches, which destroy throughput.
@@ -510,10 +513,15 @@ if __name__ == "__main__":
 4. **Trade-off:**
    Standard unstructured pruning cannot guarantee the 2:4 pattern. Specialized 2:4 pruning algorithms (e.g., greedy local selection per 4-block) must be applied during training or fine-tuning to satisfy hardware constraints while preserving accuracy.
 
+</details>
+
 ---
 
 ### Question 2: Why Does Direct Rewinding to Step 0 Fail in Deep Networks?
 **Scenario:** In the original Lottery Ticket Hypothesis paper (Frankle & Carbin, 2018), pruning and resetting to initial weights $\theta_0$ found winning tickets on small networks (VGG, LeNet). However, when applied to ResNet-50 or BERT on ImageNet, resetting to $\theta_0$ consistently failed to match dense accuracy. Explain the mathematical mechanics of **optimization trajectory stability** that explains why resetting to step $k$ (rewinding) succeeds where step 0 fails.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Geometry of Early Training (SGD Trajectory Instability):**
@@ -531,10 +539,15 @@ if __name__ == "__main__":
    - The gradient trajectories are now stable with respect to mini-batch noise.
    - Pruning weights at step $T$ and resetting to $\theta_k$ places the sparse subnetwork directly into the correct basin, allowing it to converge to an optimal solution matching or exceeding the dense network.
 
+</details>
+
 ---
 
 ### Question 3: Structured Pruning Across Residual Additions
 **Scenario:** You are implementing structured channel pruning on a ResNet architecture consisting of residual blocks ($y = \mathcal{F}(x) + x$). If you prune $30\%$ of the filters in the final convolution of block $\mathcal{F}(x)$, the forward pass immediately crashes during tensor addition. Detail the architectural dependency constraint and describe how to solve it.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Residual Dimension Invariant:**
@@ -556,10 +569,15 @@ if __name__ == "__main__":
    - **Method B: Pruning Internal Residual Layers Only:**  
      Restrict structured channel pruning to the **bottleneck/internal layers** of the residual block (e.g., the intermediate $3\times 3$ conv in a ResNet bottleneck), leaving the input and final output convolutions untouched at $C$ channels. This contracts intermediate FLOPs and activations without breaking residual tensor dimensions.
 
+</details>
+
 ---
 
 ### Question 4: First-Order Taylor Pruning vs Magnitude Pruning
 **Scenario:** A platform team proposes replacing $L_1$-norm magnitude pruning with First-Order Taylor Expansion Pruning for fine-tuning large language models. Derive the mathematical objective of Taylor pruning, and explain why it is superior to simple weight magnitude when pruning pre-trained models.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Mathematical Limitation of Weight Magnitude:**
@@ -580,6 +598,8 @@ if __name__ == "__main__":
 3. **Why Taylor Pruning Outperforms Magnitude on Pre-Trained LLMs:**
    - In pre-trained models, many weights have drifted far from zero during pre-training but have very flat loss curvatures on downstream domain tasks ($g_i \approx 0$). Magnitude pruning mistakenly retains them.
    - Conversely, newly adapted sensitive parameters might have small magnitudes ($W_i \approx 10^{-4}$) but large gradients ($g_i \gg 1$). Taylor pruning explicitly preserves parameters that prevent loss degradation on the task distribution.
+
+</details>
 
 ---
 

@@ -565,6 +565,9 @@ if __name__ == "__main__":
 ### Question 1: Mathematical Behavior of Damped Trend vs. Linear Trend
 **Prompt:** "Derive the multi-step ahead forecast equation for Holt's linear trend versus Gardner's damped trend. What is the limit of the forecast as horizon $h \to \infty$, and why is this critical for infrastructure capacity planning?"
 
+<details>
+<summary>Show Model Answer</summary>
+
 #### Model Answer:
 "For Holt's Additive Linear Trend, the level and trend states advance as:
 
@@ -594,10 +597,15 @@ $$\lim_{h \to \infty} \hat{y}_{t+h|t} = l_t + \frac{\phi}{1 - \phi} b_t$$
 
 **Infrastructure Implication:** The damped forecast is strictly bounded. If $\phi = 0.90$ and current trend growth is $b_t = 100$ requests/sec, the maximum cumulative addition to current level $l_t$ over any horizon is $\frac{0.9}{0.1} \times 100 = 900$ requests/sec. The autoscaler cannot extrapolate infinite resource requirements."
 
+</details>
+
 ---
 
 ### Question 2: Single Source of Error (SSOE) vs. Multiple Sources of Error (MSOE)
 **Prompt:** "Hyndman's ETS models use a 'Single Source of Error' (SSOE) state-space representation. How does SSOE differ mathematically from classical Kalman Filter 'Multiple Sources of Error' (MSOE) models, and what computational advantages does SSOE provide in high-scale production systems?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "In classical engineering state-space formulations (such as Kalman filtering), models use **Multiple Sources of Error (MSOE)**. Each state equation contains an independent, mutually orthogonal white noise innovation:
@@ -624,10 +632,15 @@ where $\epsilon_t = y_t - (l_{t-1} + b_{t-1})$ is the 1-step-ahead forecast erro
    This can be evaluated in $\mathcal{O}(N)$ scalar operations.
 2. **Direct Parameter Estimation:** SSOE avoids estimating latent error covariance matrices ($\Sigma_\xi, \Sigma_\zeta$). The smoothing parameters $(\alpha, \beta, \gamma)$ directly govern state updates, avoiding non-identifiability."
 
+</details>
+
 ---
 
 ### Question 3: Additive vs. Multiplicative Holt-Winters Selection Under Volatility
 **Prompt:** "Suppose an e-commerce platform's traffic triples from 100,000 to 300,000 visits over 3 years. If the Sunday traffic dip expanded from 20,000 visits in Year 1 to 60,000 visits in Year 3, which Holt-Winters model should be deployed, and what would happen if the wrong model were selected?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "The correct model is **Multiplicative Seasonality** ($\text{ETS}(A, A_d, M)$ or $\text{ETS}(M, A_d, M)$).
@@ -644,3 +657,6 @@ If an **Additive Seasonality** model were deployed:
 2. In Year 1, when demand was 100,000, subtracting 40,000 predicts Sunday demand of 60,000 (an over-penalized under-forecast by 20,000 visits).
 3. In Year 3, when demand is 300,000, subtracting 40,000 predicts Sunday demand of 260,000 (an under-penalized over-forecast by 20,000 visits).
 4. The residual errors will exhibit severe **heteroskedasticity** (variance growing with time), violating model assumptions and invalidating prediction intervals."
+
+</details>
+

@@ -691,6 +691,9 @@ The detector selected the first carton and suppressed its neighboring cartons ac
 #### Question 1: Mathematical Mechanics of CIoU vs. DIoU and GIoU
 **Interviewer**: *"Derive the CIoU loss function. What specific geometric failure mode of DIoU does CIoU resolve, and how does the gradient avoid singularities when the predicted and target aspect ratios are identical?"*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer**:
 "DIoU loss minimizes centroid distance alongside bounding box overlap:
 
@@ -720,10 +723,15 @@ Notice that:
 2. The denominator $w^2 + h^2$ is bounded away from zero by adding $\epsilon = 10^{-7}$ in practice.
 3. Crucially, the balancing term $\alpha$ is treated as a detached constant ($\nabla_\theta \alpha = 0$) during autograd backpropagation to prevent complex higher-order gradient instability."
 
+</details>
+
 ---
 
 #### Question 2: RoI Pooling vs. RoIAlign Sub-Pixel Alignment
 **Interviewer**: *"Explain the quantization errors introduced by RoI Pooling in Fast R-CNN, and explain how RoIAlign in Mask R-CNN resolves them using continuous bilinear interpolation."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer**:
 "In two-stage object detectors, the backbone downsamples an image by a stride factor (e.g. $16\times$). An RoI proposal in image coordinates $[x_1, y_1, x_2, y_2]$ must be projected onto the feature map to extract a fixed-size representation (e.g., $7 \times 7$).
@@ -747,10 +755,15 @@ RoIAlign avoids all coordinate rounding:
 5. The 4 sampled values are aggregated via max or average pooling to produce the final bin value.
 Because coordinates are never rounded, RoIAlign preserves exact sub-pixel spatial fidelity, significantly increasing $\text{mAP}_{75}$ and enabling precise pixel-level mask prediction."
 
+</details>
+
 ---
 
 #### Question 3: Anchor-Free Detection Mechanisms (FCOS & CenterNet)
 **Interviewer**: *"What are the key architectural advantages of Anchor-Free object detectors over Anchor-Based detectors, and how does FCOS resolve the problem of overlapping bounding boxes and low-quality peripheral predictions?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer**:
 "*Shortcomings of Anchor-Based Detectors*:
@@ -779,10 +792,15 @@ $$s_{final} = s_{class} \times \text{Centerness}$$
 
 This downweights peripheral boxes, ensuring that only detections near the object center survive NMS."
 
+</details>
+
 ---
 
 #### Question 4: Soft-NMS vs. Greedy NMS in Dense Detection
 **Interviewer**: *"Prove why Greedy NMS causes false negatives in dense crowd scenes, and explain how Gaussian Soft-NMS mathematically preserves adjacent true detections."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer**:
 "Let $M$ denote the top-scoring candidate box with confidence $s_M$, and let $b_i$ denote a neighboring box with confidence $s_i$ representing an adjacent, distinct physical object (e.g. two people standing close together).
@@ -809,10 +827,15 @@ $$s_i \leftarrow s_i \exp\left(-\frac{\operatorname{IoU}(M, b_i)^2}{\sigma}\righ
    The duplicate score falls below $T_{conf}$ and is pruned.
 This continuous scaling preserves true adjacent objects in crowded environments without requiring retraining."
 
+</details>
+
 ---
 
 #### Question 5: Evaluation Mechanics of COCO mAP@[.5:.95]
 **Interviewer**: *"Why did the vision community transition from PASCAL VOC mAP@50 to COCO mAP@[.50:.05:.95]? Give a concrete example where a model achieves 90% mAP@50 but performs poorly under COCO mAP."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer**:
 "PASCAL VOC evaluated object detection strictly at $\text{IoU} = 0.50$ ($\text{mAP}_{50}$). 
@@ -835,3 +858,6 @@ Consider a detector deployed for robotic pick-and-place:
   $$\text{mAP}_{COCO} = \frac{0.90 + 0 + 0 + \dots + 0}{10} = 0.090 \quad (9.0\%)$$
 
 The COCO metric penalizes detectors with poor localization, driving the architectural development of advanced regression heads, RoIAlign, and CIoU Loss functions."
+
+</details>
+

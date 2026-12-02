@@ -622,6 +622,9 @@ if __name__ == "__main__":
 ### Question 1: FP16 Underflow vs BF16 Precision Loss in Transformer Scaling
 **Scenario:** A senior engineer advocates converting a large LLM pre-training pipeline from FP16 with dynamic scaling to BF16 without scaling on an NVIDIA H100 cluster. A team member objects, arguing that BF16 loses 3 bits of mantissa precision compared to FP16 ($7$ bits vs $10$ bits), which could degrade language model perplexity. As the Principal Architect, how do you evaluate this tradeoff mathematically and micro-architecturally?
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 1. **Mathematical Representation:**
    - FP16 provides 10 bits of mantissa, giving $\epsilon_{\text{mach}} = 2^{-10} \approx 9.77 \times 10^{-4}$ (approx. 3.3 decimal digits of precision), but only 5 bits of exponent ($E_{\max} = 15$, dynamic range up to $65,504$, minimum normalized $6.1 \times 10^{-5}$).
@@ -635,10 +638,15 @@ if __name__ == "__main__":
 4. **Conclusion:**
    Transitioning to BF16 eliminates the dynamic `GradScaler` entirely, removing GPU-CPU synchronization stalls, saving memory bandwidth, and eliminating the risk of unscaled Inf/NaN explosions. Empirical research (Chinchilla, Llama, PaLM) proves that perplexity curves for BF16 match full FP32 training across trillions of tokens.
 
+</details>
+
 ---
 
 ### Question 2: Silent Underflow in Layer Normalization under Mixed Precision
 **Scenario:** During an audit of an open-source Vision Transformer, you discover the forward pass wraps `nn.LayerNorm` directly in `torch.autocast(dtype=torch.float16)`. During fine-tuning on high-resolution images, training collapses into `NaN` values after 1,000 steps. What is the exact mathematical failure mechanism, and how is it remediated?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 `nn.LayerNorm` performs the transformation:
@@ -662,10 +670,15 @@ $$\mu = \frac{1}{D} \sum_{i=1}^{D} x_i, \qquad \sigma^2 = \frac{1}{D} \sum_{i=1}
        return (out * gamma.float() + beta.float()).to(x.dtype)
    ```
 
+</details>
+
 ---
 
 ### Question 3: Distributed Synchronization Bottlenecks in Gradient Scaling
 **Scenario:** In a multi-node Distributed Data Parallel (DDP) cluster with 512 GPUs, dynamic gradient scaling causes a $22\%$ drop in training throughput compared to a baseline without scaling. Profiling shows heavy GPU stalls at `scaler.step(optimizer)`. Diagnose the communication pattern responsible for this latency, and detail the architectural optimization required.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Distributed Scale Check Invariant:**
@@ -679,10 +692,15 @@ $$\mu = \frac{1}{D} \sum_{i=1}^{D} x_i, \qquad \sigma^2 = \frac{1}{D} \sum_{i=1}
    - **AllReduce Overlap:** Fuse the global finite check into the gradient reduction phase: combine the Inf/NaN detection into the DDP bucket AllReduce communication call. If any gradient in the bucket contains an `Inf`, the AllReduce reduction flags the entire bucket.
    - **Asynchronous Scaler Update:** Do not transfer the scale decision back to the CPU host. Keep the scale factor and skip flag as device tensors, executing the optimizer update conditionally via masked device kernels.
 
+</details>
+
 ---
 
 ### Question 4: Master Weights vs Optimizer States Memory Redundancy
 **Scenario:** A candidate suggests: *"To save memory in mixed precision training, we should delete the FP32 master weights and store the weights strictly in FP16. Since AdamW already tracks first ($m$) and second ($v$) moments in FP32, the FP32 master weights are redundant."* Is this statement valid? Prove or disprove using the mathematical formulation of the AdamW parameter update.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 The statement is **mathematically and numerically false**.
@@ -709,6 +727,8 @@ The statement is **mathematically and numerically false**.
 
 4. **Necessity of Master Weights:**
    The FP32 master copy maintains $\text{ulp}(1.0) = 2^{-23} \approx 1.19 \times 10^{-7}$. Increments of magnitude $10^{-5}$ are integrated with 16 bits of remaining precision. Storing FP32 master weights is mandatory to accumulate tiny gradient updates over thousands of optimization steps.
+
+</details>
 
 ---
 

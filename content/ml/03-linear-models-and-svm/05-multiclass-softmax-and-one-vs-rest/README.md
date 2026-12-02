@@ -598,6 +598,9 @@ The parameterization is redundant with an extra degree of freedom.
 1. Compute the exact Softmax probabilities $p = [p_0, p_1, p_2]^T$ using the subtract-max trick.
 2. Compute the residual gradient vector $\frac{\partial \mathcal{L}}{\partial z} = p - y$.
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Detailed Solution:**
 1. Subtract the maximum logit: $c = \max(2.0, 3.0, 1.0) = 3.0$.
    $$z - c = [2.0 - 3.0, 3.0 - 3.0, 1.0 - 3.0] = [-1.0, 0.0, -2.0]$$
@@ -611,10 +614,15 @@ The parameterization is redundant with an extra degree of freedom.
    $$\frac{\partial \mathcal{L}}{\partial z} = p - y = \begin{bmatrix} 0.2447 - 0 \\ 0.6652 - 1 \\ 0.0900 - 0 \end{bmatrix} = \begin{bmatrix} +0.2447 \\ -0.3348 \\ +0.0900 \end{bmatrix}$$
 *Notice that the sum of the gradient components is exactly $0.2447 - 0.3348 + 0.0900 = 0.0000$, reflecting the simplex conservation constraint.*
 
+</details>
+
 ---
 
 ### Exercise 2: Equivalence of Softmax to Sigmoid for $K=2$
 **Question:** Prove algebraically that when $K=2$, Multinomial Softmax Regression reduces to standard binary Logistic Regression.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Detailed Solution:**
 For $K=2$, let the logits be $z_1 = w_1^T x + b_1$ and $z_0 = w_0^T x + b_0$.
@@ -632,6 +640,8 @@ $$P(y = 1 \mid x) = \frac{1}{1 + \exp(-(w^T x + b))} = \sigma(w^T x + b)$$
 
 This matches the standard binary Logistic Regression formulation.
 
+</details>
+
 ---
 
 ### Exercise 3: Complexity Analysis for Large $K$
@@ -639,6 +649,9 @@ This matches the standard binary Logistic Regression formulation.
 1. How many binary models must be trained under One-vs-Rest (OvR)?
 2. How many binary models must be trained under One-vs-One (OvO)?
 3. For a single inference query $x \in \mathbb{R}^{300}$, compare the number of floating-point operations (FLOPs) required by Softmax vs. OvO.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Detailed Solution:**
 1. **OvR Model Count**: $K = 500$ models.
@@ -648,6 +661,8 @@ This matches the standard binary Logistic Regression formulation.
    - **OvO**: Evaluating $124{,}750$ independent models, each computing a dot product $w_{jk}^T x + b_{jk}$ ($300$ multiply-adds):
      $$124{,}750 \times 300 = 37{,}425{,}000 \text{ multiply-adds } (\approx 74.85 \times 10^6 \text{ FLOPs})$$
    - Softmax is $\approx \mathbf{250\times}$ faster and requires orders of magnitude less memory.
+
+</details>
 
 ---
 

@@ -550,6 +550,9 @@ if __name__ == "__main__":
 ## 5. Senior Technical Interview Questions & Model Answers
 
 ### Question 1: How does Temperature Scaling $\tau$ alter the entropy of the Softmax distribution? Derive the limits as $\tau \to 0$ and $\tau \to \infty$.
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Let $\mathbf{z} \in \mathbb{R}^V$ be unnormalized logits. The temperature-scaled Softmax is:
 
@@ -573,9 +576,14 @@ $$H(P(\tau)) = -\sum_{i=1}^V P_i(\tau) \log P_i(\tau)$$
    $$\lim_{\tau \to 0^+} P_i(\tau) = \begin{cases} 1 & \text{if } i = \text{argmax}_j z_j \\ 0 & \text{otherwise} \end{cases}$$
    The distribution collapses to a **deterministic point mass** (argmax). The entropy collapses to $H = 0$.
 
+</details>
+
 ---
 
 ### Question 2: In Top-$p$ (Nucleus) sampling, why is sorting and cumulative sum preferred over static Top-$k$ filtering?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 The fundamental flaw of static Top-$k$ is that the entropy of language model predictions varies dramatically depending on context:
 
@@ -594,9 +602,14 @@ By defining the candidate pool as the smallest set whose cumulative probability 
 - In the CEO example, $\mathcal{V}^{(p)}$ dynamically expands to include **180 plausible names**.  
 Nucleus sampling automatically matches the candidate pool size to the true contextual uncertainty of the data distribution.
 
+</details>
+
 ---
 
 ### Question 3: Why does a standard linear emission head produce illegal BIO sequences (e.g., `O` $\to$ `I-PER`), and how does a Linear-Chain CRF mathematically forbid them?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 - **Standard Linear Head:**  
   The cross-entropy loss factorizes as independent classifications per step:
@@ -612,9 +625,14 @@ Nucleus sampling automatically matches the candidate pool size to the true conte
   $$P(\mathbf{y}_{illegal} \mid \mathbf{X}) = \frac{\exp(-\infty)}{\sum \exp(\text{Score})} = \mathbf{0.0}$$
   The illegal sequence is mathematically precluded from ever being selected.
 
+</details>
+
 ---
 
 ### Question 4: Derive the Viterbi dynamic programming recurrence for global optimal path decoding in $\mathcal{O}(T \cdot K^2)$ time.
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 We wish to find the tag sequence $\mathbf{y}^* = (y_1, \dots, y_T)$ that maximizes:
 
@@ -640,9 +658,14 @@ $$B_t(j) = \text{argmax}_{i \in \{1, \dots, K\}} \left( V_{t-1}(i) + \mathbf{A}_
 - Total computation time: $T \times K \times K = \mathcal{O}(T \cdot K^2)$.  
 For $T=100, K=10$, this evaluates in $100 \times 100 = 10,000$ operations instead of $10^{100}$ operations!
 
+</details>
+
 ---
 
 ### Question 5: What are the engineering tradeoffs between character-level, subword (BPE/WordPiece), and word-level tokenization in production sequence models?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 
 | Metric | Word-Level Tokenization | Subword Tokenization (BPE/WordPiece) | Character-Level Tokenization |
@@ -656,6 +679,8 @@ For $T=100, K=10$, this evaluates in $100 \times 100 = 10,000$ operations instea
 
 **Production Synthesis:**  
 Character-level models are preferred in domains with noisy inputs, spelling errors, or infinite alphabets (malware shellcode analysis, DNA genomics, code decompilation). Subword tokenization remains the dominant standard for large-scale natural language processing.
+
+</details>
 
 ---
 

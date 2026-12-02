@@ -230,7 +230,7 @@ sequenceDiagram
   GW-->>D: PUBACK
   K->>PU: Consume batch
   PU->>PU: Validate speed & compute H3 cell
-  PU->>CS: Update d_42 pos; if cell changed, remove old cell, add new cell
+  PU->>CS: Update d_42 pos · if cell changed, remove old cell, add new cell
   CS-->>PUB: Emit delta to cell subscribers
   Note over PUB: Coalesce updates per viewer every 1000 ms
   PUB-->>V: WS Push([{d_42, lat, lng}])

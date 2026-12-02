@@ -155,7 +155,7 @@ sequenceDiagram
     C->>GW: POST /order
     GW->>Ord: POST /internal/order (X-Deadline: +1950ms)
     Note over Ord: Local work takes 150ms -> 1800ms left
-    Ord->>DB: SET LOCAL statement_timeout = '1800ms'; INSERT...
+    Ord->>DB: SET LOCAL statement_timeout = '1800ms' · INSERT...
     alt DB responds in 40ms
         DB-->>Ord: OK
         Ord-->>GW: 200 OK

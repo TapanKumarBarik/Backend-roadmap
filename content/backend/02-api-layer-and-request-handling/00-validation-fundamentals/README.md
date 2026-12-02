@@ -82,8 +82,8 @@ sequenceDiagram
     Note over API: Developer assumed quantity is always positive because of HTML form!
     API->>Cart: Calculate total: 1000.00 * -2
     Cart-->>API: Total Amount: -$2,000.00
-    API->>DB: UPDATE account_balance SET balance = balance - (-2000.00);
-    API->>DB: UPDATE inventory SET stock = stock - (-2);
+    API->>DB: UPDATE account_balance SET balance = balance - (-2000.00) · 
+    API->>DB: UPDATE inventory SET stock = stock - (-2) · 
     Note over DB: Balance INCREASES by $2,000 · Stock INCREASES by 2!
     API-->>Attacker: 200 OK: Checkout Completed!
     Note over Attacker: Attacker stole $2,000 cash and corrupted inventory ledger!

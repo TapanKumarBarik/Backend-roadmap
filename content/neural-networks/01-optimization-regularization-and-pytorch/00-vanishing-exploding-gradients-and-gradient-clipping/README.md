@@ -713,6 +713,9 @@ flowchart TD
 ### Question 1: Mathematical Geometry of Value vs. Norm Clipping
 **Interviewer:** *"Explain the mathematical difference between coordinate-wise value clipping (`clip_grad_value_`) and global L2 norm clipping (`clip_grad_norm_`). Construct a concrete 2D geometric scenario where value clipping produces a pathological descent step that norm clipping handles correctly."*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Coordinate-wise value clipping clamps each component $g_i$ of the gradient vector independently to the interval $[-c, c]$:
 $$g_i^{\text{val}} = \max(-c, \min(g_i, c))$$
@@ -740,10 +743,15 @@ Consider an optimization problem with an ill-conditioned ravine where the gradie
 
 Value clipping introduced a massive $45^\circ$ directional error, forcing the optimizer to take an update step with equal magnitude along the $x_2$ axis where the loss gradient was actually minimal. In ill-conditioned valleys, this causes severe oscillations across the canyon walls, preventing convergence. Norm clipping preserves the exact descent direction.
 
+</details>
+
 ---
 
 ### Question 2: Why Gradient Clipping Cannot Alleviate Vanishing Gradients
 **Interviewer:** *"A candidate proposes using a modified gradient clipping threshold to solve vanishing gradients in a 50-layer deep feedforward network using Sigmoid activations. How do you evaluate this proposal mathematically?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 The proposal is mathematically invalid. 
@@ -765,10 +773,15 @@ To solve vanishing gradients caused by Sigmoid activations ($\sigma'(z) \le 0.25
 2. **Residual connections:** Modifying the forward transformation to $a_{l+1} = a_l + F(a_l)$, which transforms the backward Jacobian into $J = I + \frac{\partial F}{\partial a_l}$. The identity term $I$ ensures that even if $\frac{\partial F}{\partial a_l}$ vanishes, the gradient flows unattenuated via the identity path.
 3. **Variance-controlled initialization:** Scaling initial weight variances inversely with fan-in (He/Kaiming initialization) to ensure the spectral radius of the transition matrix remains close to 1.0.
 
+</details>
+
 ---
 
 ### Question 3: Distributed Gradient Accumulation and Clipping Mechanics
 **Interviewer:** *"You are training a large language model across 64 GPUs using Distributed Data Parallel (DDP) with 4 steps of gradient accumulation per optimizer step and Automatic Mixed Precision (AMP). Outline the precise sequence of function calls required around `loss.backward()`, gradient clipping, optimizer step, and gradient zeroing. What happens if you clip before all accumulation steps finish?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 The exact sequence must ensure that:
@@ -815,10 +828,15 @@ This introduces two catastrophic errors:
 1. **Threshold Inflation:** By triangle inequality, $\|\tilde{G}\|_2 \le \sum_{m=1}^M c = M \cdot c$. The intended maximum gradient norm constraint $c$ is violated by a factor of up to $M$.
 2. **Relative Weight Distortion:** If microbatch 1 has an unclipped norm of $10c$ and microbatch 2 has a norm of $1c$, clipping per microbatch reduces microbatch 1 to $c$ while leaving microbatch 2 at $c$. Their effective ratio becomes $1:1$ instead of the true mathematical ratio of $10:1$. This distorts the empirical expectation over the true batch distribution.
 
+</details>
+
 ---
 
 ### Question 4: Spectral Normalization vs. Dynamic Gradient Clipping
 **Interviewer:** *"Compare Dynamic Gradient Clipping to Spectral Normalization (Miyato et al., 2018). How does Spectral Normalization mathematically enforce gradient stability, and what are its trade-offs compared to clipping?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Both techniques regulate gradient growth, but they operate at fundamentally different stages of the computation graph:
@@ -849,10 +867,15 @@ Spectral normalization mathematically **guarantees** that gradients cannot explo
 1. **Computational Overhead:** Spectral normalization runs power iteration on every forward pass for every weight matrix, increasing FLOP overhead. Dynamic gradient clipping requires only a single scalar reduction across parameter tensors after backpropagation.
 2. **Model Capacity & Expressivity:** Restricting $\sigma_{\max}(W_l) = 1$ limits the maximum gain of each layer. In deep networks, this can overly constrain representation learning, leading to underfitting unless combined with scaling factors. Consequently, spectral normalization is predominantly used in Generative Adversarial Networks (GANs) to satisfy discriminator Lipschitz constraints, whereas Global L2 Norm Clipping is the universal choice for Large Language Models and Vision Transformers.
 
+</details>
+
 ---
 
 ### Question 5: Adaptive Gradient Clipping (AGC)
 **Interviewer:** *"What is Adaptive Gradient Clipping (AGC), how does it calculate clipping thresholds, and why was it essential for training deep Normalizer-Free Networks (NF-Nets)?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Adaptive Gradient Clipping (AGC) was introduced by Brock, De, Smith, and Simonyan (2021) to train deep ResNets and Vision Transformers without Batch Normalization (NF-Nets).
@@ -879,6 +902,8 @@ where:
 Batch Normalization acts as an automatic down-scaling mechanism: when gradient norms grow, the scale of activations shifts, and the batch statistics re-center and re-scale the signal, damping gradient explosion. 
 
 In Normalizer-Free networks, this safety valve is absent. As depth increases ($L > 50$), training without normalization inevitably diverges because standard optimizers destabilize early residual blocks. AGC dynamically limits the maximum fractional change of any weight tensor to at most $\lambda$ per step, enabling stable training of 100+ layer architectures without Batch Normalization.
+
+</details>
 
 ---
 

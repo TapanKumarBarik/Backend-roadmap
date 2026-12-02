@@ -687,6 +687,9 @@ assert active_count >= min_required_dims, f"Posterior collapse! Active units: {a
 ### Question 1: Architectural Selection Matrix for Generative Paradigms
 **Interviewer:** *"Construct an architectural comparison matrix across Autoencoders, VAEs, GANs, and Diffusion Models evaluating Inference Latency, Training Stability, Sample Diversity, and High-Frequency Fidelity. Recommend which model to deploy for a real-time (\$50\text{ms}$ SLA) edge video call background generator versus an offline medical dataset synthesis pipeline."*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 1. **Comparative Evaluation Matrix:**
 
@@ -704,10 +707,15 @@ assert active_count >= min_required_dims, f"Posterior collapse! Active units: {a
    - **Recommendation:** Deploy a **Latent Diffusion Model (LDM)** with Cosine Variance Scheduling.
    - **Rationale:** In clinical oncology augmentation, mode coverage and statistical diversity are paramount. A GAN suffering even mild mode collapse will discard rare tumor morphologies. Latent Diffusion guarantees coverage of the entire distribution support with zero mode collapse risk, and offline generation is unconstrained by real-time latency budgets.
 
+</details>
+
 ---
 
 ### Question 2: The Reparameterization Trick Gradient Flow
 **Interviewer:** *"Walk through the exact backpropagation graph of the reparameterization trick $z = \mu_\phi(x) + \sigma_\phi(x) \odot \epsilon$. Why does treating $\epsilon$ as a non-differentiable constant input solve the gradient blockage?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Blockage in Direct Sampling:**
@@ -727,10 +735,15 @@ assert active_count >= min_required_dims, f"Posterior collapse! Active units: {a
    $$\frac{\partial \mathcal{L}}{\partial \ell} = \frac{\partial \mathcal{L}}{\partial \sigma} \cdot \frac{\partial \sigma}{\partial \ell} = \left( \frac{\partial \mathcal{L}}{\partial z} \odot \epsilon \right) \odot \left( \frac{1}{2} \exp(0.5 \cdot \ell) \right) = \frac{1}{2} \frac{\partial \mathcal{L}}{\partial z} \odot \sigma \odot \epsilon$$
    Every operation in this chain consists of elementary affine arithmetic (addition, multiplication, exponentiation), allowing automatic differentiation engines (PyTorch Autograd) to backpropagate directly into the encoder parameters $\phi$.
 
+</details>
+
 ---
 
 ### Question 3: Geodesic SLERP vs. Linear LERP in Latent Spaces
 **Interviewer:** *"Why is Linear Interpolation (LERP) mathematically unsuited for traversing high-dimensional Gaussian latent spaces, and why is Spherical Linear Interpolation (SLERP) necessary?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Gaussian Annulus Theorem (The Soap Bubble Effect):**
@@ -750,10 +763,15 @@ assert active_count >= min_required_dims, f"Posterior collapse! Active units: {a
    where $\omega = \arccos\left( \frac{z_1^T z_2}{\|z_1\| \|z_2\|} \right)$.
    SLERP strictly maintains a constant radius $\|z(t)\|_2 = \sqrt{d}$ throughout the entire trajectory, guaranteeing that every intermediate point remains on the valid data manifold.
 
+</details>
+
 ---
 
 ### Question 4: Disentanglement Measurement in $\beta$-VAE
 **Interviewer:** *"How is disentanglement formally quantified in a $\beta$-VAE, and what is the Higgins et al. Disentanglement Metric?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 A representation is **disentangled** if individual latent dimensions $z_j$ correlate with single, independent ground-truth generative factors of the world (e.g., azimuth angle, elevation, scale) while being invariant to others.
@@ -766,6 +784,8 @@ A representation is **disentangled** if individual latent dimensions $z_j$ corre
    - Train a simple linear classifier to predict which factor $y$ was held constant given the difference vector $d$.
    - The classification accuracy of this linear model serves as the **Disentanglement Score**. A score near 100% indicates that single latent dimensions isolate single generative factors.
 
+</details>
+
 ---
 
 ## 8. Practical Exercises & Verification Drills
@@ -775,6 +795,9 @@ For latent dimensions $d = 16, 64, 256$:
 1. Calculate the expected Euclidean norm $\mathbb{E}[\|z\|_2] \approx \sqrt{d}$.
 2. Calculate the norm of the LERP midpoint between two orthogonal samples: $\|0.5 z_1 + 0.5 z_2\|$.
 3. What percentage of the expected radius is lost at the midpoint in all three dimensions?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Solution:**
 1. Expected radii:
@@ -789,6 +812,8 @@ For latent dimensions $d = 16, 64, 256$:
 3. Percentage lost:
    $$\text{Deficit} = 1.0 - \frac{1}{\sqrt{2}} = 1.0 - 0.7071 = 29.29\%$$
    *Conclusion:* In any dimension, standard linear interpolation drops the norm by nearly $30\%$ at the midpoint, plunging into empty latent space.
+
+</details>
 
 ---
 

@@ -538,6 +538,9 @@ if __name__ == "__main__":
 ### Question 1: WAPE vs. MAPE in Retail Demand Forecasting
 **Prompt:** "Why is Mean Absolute Percentage Error (MAPE) considered fundamentally flawed for retail demand forecasting, and why do enterprise supply chain systems enforce Weighted Absolute Percentage Error (WAPE) instead?"
 
+<details>
+<summary>Show Model Answer</summary>
+
 #### Model Answer:
 "While MAPE is mathematically intuitive, it exhibits two structural mathematical flaws that make it hazardous for enterprise inventory planning:
 
@@ -558,10 +561,15 @@ $$\text{WAPE} = \frac{\sum_{i=1}^N |y_i - \hat{y}_i|}{\sum_{i=1}^N y_i}$$
 1. **Robust to Zero:** Individual zeroes in $y_i$ cause zero mathematical difficulty as long as the aggregate catalog volume $\sum y_i > 0$.
 2. **Volume-Weighted Economic Relevance:** An error of 100 units on a top-selling SKU (where daily sales = 10,000) contributes negligibly ($\frac{100}{10,000} = 1\%$), whereas that same error on a low-volume SKU is properly contextualized by total platform throughput."
 
+</details>
+
 ---
 
 ### Question 2: Designing an Asymmetric Cost-Utility Forecasting Layer
 **Prompt:** "In a grocery supply chain, the cost of an out-of-stock event (lost margin + customer churn penalty) is \$45 per unit, whereas the cost of holding unsold perishable inventory that spoils is \$5 per unit. If your forecasting team can only provide a single point forecast, what quantile $\tau^*$ should your model optimize for?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "This is the classical **Newsvendor Problem** of operations research. When loss costs are asymmetric, predicting the conditional mean $\mathbb{E}[Y]$ or median is economically sub-optimal.
@@ -591,10 +599,15 @@ $$\tau^* = \frac{45}{45 + 5} = \frac{45}{50} = 0.90$$
 **Conclusion:**
 To minimize expected commercial cost, the model must not output the mean or median forecast. It must directly optimize for the **90th percentile ($\text{P90}$)** conditional quantile using the asymmetric pinball loss with $\tau^* = 0.90$. Ordering at the 90th percentile guarantees that stockouts occur on only 10% of days, matching the optimal economic risk balance."
 
+</details>
+
 ---
 
 ### Question 3: Real-Time Serving Architecture for 100,000 Time Series
 **Prompt:** "You must design a microservice serving 14-day forward forecasts for 100,000 enterprise tenants with an end-to-end P99 latency SLA of $< 100\text{ms}$. Walk through the caching, compute, and model serialization architecture."
+
+<details>
+<summary>Show Model Answer</summary>
 
 #### Model Answer:
 "Serving multi-horizon probabilistic forecasts across 100,000 series within a 100ms P99 SLA requires decoupling real-time feature computation from online serving:
@@ -615,3 +628,6 @@ When an interactive user overrides assumptions (e.g., simulating an ad-hoc promo
 - Redis Cache Hit: 4ms
 - Cache Miss Fallback: Feature generation (2ms) + ONNX inference (12ms) + Pydantic serialization (2ms) = 16ms
 - Total P99 Latency: $< 30\text{ms}$, comfortably inside the 100ms statutory SLA."
+
+</details>
+

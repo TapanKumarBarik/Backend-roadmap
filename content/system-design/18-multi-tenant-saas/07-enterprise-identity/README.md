@@ -144,7 +144,7 @@ sequenceDiagram
     U->>SP: GET /sso/oidc/callback
     SP->>IdP: POST /token (code + code_verifier)
     IdP-->>SP: id_token (sub, email, groups)
-    SP->>SP: Verify signature, iss, aud, nonce; map groups -> RBAC roles
+    SP->>SP: Verify signature, iss, aud, nonce · map groups -> RBAC roles
     SP-->>U: Set HttpOnly Session Cookie + 10m Access JWT
 ```
 

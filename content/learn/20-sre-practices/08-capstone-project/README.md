@@ -281,7 +281,7 @@ sequenceDiagram
     TL->>IC: "Revision 43 deployed 4 minutes ago."
     IC->>TL: "Execute immediate rollback to Revision 42."
     TL->>Gateway: kubectl rollout undo deployment/api-gateway
-    Note over Gateway: Pods revert to stable image; 5m error rate drops to 0.0%
+    Note over Gateway: Pods revert to stable image · 5m error rate drops to 0.0%
     Prom->>AM: Auto-resolves alert
     IC->>IC: Incident mitigated in 4 minutes 12 seconds
 ```

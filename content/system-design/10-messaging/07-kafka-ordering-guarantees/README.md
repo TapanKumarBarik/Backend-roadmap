@@ -137,7 +137,7 @@ sequenceDiagram
     Note over P,B: Initial state: Broker last_seq = -1
     P->>B: Produce Batch 1 (seq=0, Created)
     P->>B: Produce Batch 2 (seq=1, Cancelled)
-    Note over B: Batch 1 dropped on network; Batch 2 arrives first
+    Note over B: Batch 1 dropped on network · Batch 2 arrives first
     B-->>P: Error: OutOfOrderSequence (expected seq=0, got 1)
     P->>B: Retry Batch 1 (seq=0, Created)
     B->>B: seq == -1 + 1 -> Append at offset 100, last_seq=0

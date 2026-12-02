@@ -158,10 +158,10 @@ sequenceDiagram
 
     Note over App: T=0m: Bad deploy causes 2.0% error rate (20x burn on 99.9% SLO)
     Prom->>Prom: Evaluates 5m rate (20x > 14.4x) AND 1h rate (rising...)
-    Note over Prom: T=45m: 1h rolling average crosses 14.4x; 5m is still 20x
+    Note over Prom: T=45m: 1h rolling average crosses 14.4x · 5m is still 20x
     Prom->>AM: Fires ErrorBudgetBurnRateFast
     AM->>PD: Pages Primary On-Call Engineer
-    Note over App: T=50m: Engineer rolls back deploy; error rate drops to 0.01%
+    Note over App: T=50m: Engineer rolls back deploy · error rate drops to 0.01%
     Prom->>Prom: T=55m: 5m window drops to 0.1x (< 14.4x)
     Prom->>AM: Sends RESOLVED (even though 1h window is still > 14.4x!)
 ```
@@ -218,7 +218,7 @@ sequenceDiagram
     participant Finance as CFO and Enterprise Clients
 
     App->>App: Bad config causes Safari checkout to return HTTP 500
-    Note over App: Safari is 12% of users; overall error rate rises to 0.96%
+    Note over App: Safari is 12% of users · overall error rate rises to 0.96%
     Prom->>Prom: Evaluates static rule error_rate > 5%?
     Note over Prom: 0.96% < 5.0%. Zero alerts triggered for 21 days!
     Note over SRE: SRE team assumes all systems are healthy

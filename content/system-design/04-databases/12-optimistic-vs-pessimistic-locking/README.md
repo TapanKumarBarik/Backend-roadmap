@@ -203,14 +203,14 @@ sequenceDiagram
 
     C->>API: "GET /docs/12"
     API->>DB: "SELECT … version"
-    API-->>C: "200 ETag: \"v7\""
-    C->>API: "PUT If-Match: \"v7\""
+    API-->>C: "200 ETag: 'v7'"
+    C->>API: "PUT If-Match: 'v7'"
     API->>DB: "UPDATE … WHERE version = 7"
     alt "0 rows"
         API-->>C: "412 Precondition Failed"
         C->>API: "GET again, merge, retry"
     else "1 row"
-        API-->>C: "200 ETag: \"v8\""
+        API-->>C: "200 ETag: 'v8'"
     end
 ```
 

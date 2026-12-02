@@ -84,7 +84,7 @@ sequenceDiagram
     Dev->>Profiler: Runs EXPLAIN (ANALYZE, BUFFERS) on underlying query
     Note over Profiler: QUERY PLAN:<br/>Seq Scan on invoices (cost=0.00..894212.00 rows=48102)<br/>Filter: (tenant_id = 'acme' AND status = 'UNPAID')<br/>Buffers: shared read=84,210 (Disk I/O 6,650ms!)
     Note over Dev: EUREKA: The table had 22,000,000 rows and ZERO index on (tenant_id, status)!
-    Dev->>Disk: Executes: CREATE INDEX CONCURRENTLY idx_invoices ON invoices (tenant_id, status);
+    Dev->>Disk: Executes: CREATE INDEX CONCURRENTLY idx_invoices ON invoices (tenant_id, status) · 
     Note over Profiler: Query execution time drops from 6,800ms to 1.8ms!
 ```
 

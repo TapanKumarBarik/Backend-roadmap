@@ -129,7 +129,7 @@ sequenceDiagram
     participant DB as PostgreSQL 16
     participant Mig as CI Migration Job
 
-    Mig->>DB: ALTER TABLE orders ADD COLUMN currency NOT NULL;
+    Mig->>DB: ALTER TABLE orders ADD COLUMN currency NOT NULL · 
     Note over DB: DB grants ACCESS EXCLUSIVE Lock on 'orders'<br/>Begins scanning 42,000,000 rows (Estimated: 15 mins)
     Customer->>API: POST /checkout (Insert Order)
     API->>DB: INSERT INTO orders ...

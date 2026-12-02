@@ -171,7 +171,7 @@ sequenceDiagram
     W->>R: SET 40k keys TTL=300s (no jitter)
     Note over R: t+300s all expire
     R-->>D: 40k misses together
-    D-->>D: CPU cliff; pattern repeats
+    D-->>D: CPU cliff · pattern repeats
 ```
 
 **Fix:** ±20% jitter; spread warm writes over a minute; soft TTL on hottest keys; alert on DB CPU sawtooth matching TTL.

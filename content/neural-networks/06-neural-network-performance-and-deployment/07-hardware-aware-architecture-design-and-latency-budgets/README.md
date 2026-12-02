@@ -498,6 +498,9 @@ if __name__ == "__main__":
 ### Question 1: Arithmetic Intensity of FlashAttention vs Standard Attention
 **Scenario:** A candidate states: *"FlashAttention-2 runs up to $3\times$ faster than standard PyTorch attention because it eliminates $50\%$ of the FLOPs."* Refute this statement mathematically using the Roofline model, and derive the exact mechanism of FlashAttention's speedup.
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 1. **The FLOP Invariant:**  
    The candidate's claim is **mathematically false**. FlashAttention does **not** reduce the number of FLOPs! In fact, FlashAttention executes slightly *more* FLOPs than naive attention because it recomputes local softmax scaling factors during backward propagation to save activation memory. Both algorithms compute the exact same mathematical dot products:
@@ -519,10 +522,15 @@ if __name__ == "__main__":
      $$I_{\text{Flash}} = O\left( \frac{\text{SRAM Tile Size}}{d} \right) \approx 300 \text{ to } 500 \text{ FLOPs/Byte}$$
    - By exceeding $I_{\text{crit}}$, FlashAttention moves attention from the memory-bound slope onto the **compute-bound plateau**, saturating Tensor Cores and achieving a $2\times$ to $4\times$ speedup without altering the mathematical output.
 
+</details>
+
 ---
 
 ### Question 2: Memory-Bound vs Compute-Bound Invariant under INT8 Quantization
 **Scenario:** You quantize a model from FP16 to INT8. For Layer 1 (a standard large GEMM), inference latency drops by exactly $50\%$. For Layer 2 (a sequence of LayerNorm and GELU operations), inference latency drops by only $3\%$. Explain this disparity using the Roofline model.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Layer 1: Compute-Bound Large GEMM:**
@@ -542,10 +550,15 @@ if __name__ == "__main__":
    - LayerNorm requires computing the mean $\mu$ and variance $\sigma^2$ across the hidden dimension. To prevent numerical overflow and underflow during variance summation, intermediate accumulators **must remain in FP32 or FP16 registers**.
    - Furthermore, in many runtime engines, if INT8 quantization does not support fused normalization kernels, the tensor must be cast from INT8 to FP32, normalized, and re-quantized back to INT8. The extra casting instructions and memory traffic offset any minor memory bus savings, resulting in a negligible $3\%$ speedup.
 
+</details>
+
 ---
 
 ### Question 3: Little's Law and GPU Concurrency Dimensioning
 **Scenario:** Your microservice handles an average arrival rate of $\lambda = 500$ queries per second. The neural network inference engine requires $T = 40\text{ ms}$ per batch. What is the minimum number of concurrent requests the system must process simultaneously to prevent unbounded queue growth? Formulate this using Little's Law, and explain how server worker pool sizing relates to GPU stream concurrency.
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Application of Little's Law:**  
@@ -571,10 +584,15 @@ if __name__ == "__main__":
      $$\mu_{\text{batched}} = \frac{20}{0.048} \approx 416 \text{ req/sec}$$
      A single physical GPU with dynamic batching serves over $80\%$ of the total traffic volume, slashing hardware procurement costs by over $\$150,000$.
 
+</details>
+
 ---
 
 ### Question 4: P99 Latency Spikes under Heterogeneous Sequence Lengths
 **Scenario:** In an online LLM serving cluster, client requests arrive with prompt lengths ranging from 10 tokens to 4,000 tokens. The P50 latency is $12\text{ ms}$, but the P99 latency is $380\text{ ms}$. Profiling reveals that short requests are frequently blocked behind a single massive request in the static batch. How does **Continuous / Iterative Batching (vLLM / Orca)** eliminate this queueing pathology?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **The Static Batching Pathology (Head-of-Line Blocking):**  
@@ -594,6 +612,8 @@ if __name__ == "__main__":
 
 3. **Queueing Impact:**  
    Continuous batching decouples individual request latencies from the variance of neighboring batch elements. Short requests complete and return in $O(S_{\text{short}} \cdot T_{\text{step}})$, restoring P99 latency to within $2\times$ of P50.
+
+</details>
 
 ---
 

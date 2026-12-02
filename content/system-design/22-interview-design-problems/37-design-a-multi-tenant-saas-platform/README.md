@@ -241,11 +241,11 @@ sequenceDiagram
     GW->>DIR: Lookup routing for t_acme (cached)
     DIR-->>GW: region=us-east, tier=pooled, shard=shard_04
     GW->>APP: Forward request + signed X-Tenant-Context: t_acme
-    APP->>DB: BEGIN; SET LOCAL app.tenant_id = 't_acme';
-    APP->>DB: SELECT * FROM invoices LIMIT 50;
+    APP->>DB: BEGIN · SET LOCAL app.tenant_id = 't_acme' · 
+    APP->>DB: SELECT * FROM invoices LIMIT 50 · 
     Note over DB: Postgres RLS appends WHERE tenant_id = 't_acme'
     DB-->>APP: Only Acme rows returned
-    APP->>DB: COMMIT;
+    APP->>DB: COMMIT · 
     APP-->>U: 200 OK (invoices)
   end
 ```

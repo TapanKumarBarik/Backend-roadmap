@@ -248,7 +248,7 @@ sequenceDiagram
     App->>DNS: resolve db-replica (TTL 60s)
     DNS-->>App: 10.0.4.88
     Note over App: Pool holds 10.0.4.88 for 10 min
-    Note over OldIP,NewSvc: Replica replaced; IP reused
+    Note over OldIP,NewSvc: Replica replaced · IP reused
     App->>OldIP: query via pooled connection
     OldIP-->>App: wrong service / RST / garbage
 ```

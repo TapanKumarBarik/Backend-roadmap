@@ -241,7 +241,7 @@ sequenceDiagram
     API->>Pool: acquire()
     Note over Pool: 40/40 in use, 80 waiters
     Pool->>DB: Slow report query holds conn
-    Note over API: Workers blocked; CPU ~20%
+    Note over API: Workers blocked · CPU ~20%
     API-->>Client: Timeouts / 504
 ```
 

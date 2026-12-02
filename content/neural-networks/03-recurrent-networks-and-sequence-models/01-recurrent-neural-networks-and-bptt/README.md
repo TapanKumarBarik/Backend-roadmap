@@ -578,6 +578,9 @@ if __name__ == "__main__":
 ## 7. Senior Technical Interview Questions & Model Answers
 
 ### Question 1: What is the exact mathematical distinction between the spectral norm $\|\mathbf{W}_{hh}\|_2$ and the spectral radius $\rho(\mathbf{W}_{hh})$? Under what conditions can an RNN explode even if $\rho(\mathbf{W}_{hh}) < 1$?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 The **spectral norm** $\|\mathbf{W}\|_2$ is the largest singular value of $\mathbf{W}$:
 $$\|\mathbf{W}\|_2 = \sigma_{max}(\mathbf{W}) = \sqrt{\lambda_{max}(\mathbf{W}^T \mathbf{W})}$$
@@ -596,9 +599,14 @@ However, at step $k=2$:
 $$\mathbf{W}_{hh}^2 = \begin{bmatrix} 0.25 & 100 \\ 0 & 0.25 \end{bmatrix}$$
 For finite sequence lengths $T \in [10, 50]$, non-orthogonal eigenvector projections can cause intermediate gradient signals to explode by orders of magnitude before asymptotic decay takes over. Therefore, enforcing orthogonality ($\mathbf{W}\mathbf{W}^T = \mathbf{I}$, where $\|\mathbf{W}\|_2 = \rho(\mathbf{W}) = 1$) is strictly superior to merely constraining eigenvalues.
 
+</details>
+
 ---
 
 ### Question 2: Why does clipping gradients by value alter the optimization trajectory, while clipping by norm preserves it? Illustrate with a 2D parameter example.
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Gradient descent updates parameters along the direction of steepest descent: $\Delta \mathbf{\Theta} \propto -\mathbf{g}$.
 
@@ -615,9 +623,14 @@ $$\|\mathbf{g}\|_2 = \sqrt{100^2 + 1^2} \approx 100.005$$
 $$\mathbf{g}_{norm} = \frac{1.0}{100.005} [100.0, 1.0]^T \approx [0.99995, 0.0099995]^T$$
 The directional angle remains $\arctan(0.0099995 / 0.99995) = 0.57^\circ$. The parameter update takes a conservative step of magnitude $1.0$ along the exact authentic descent direction.
 
+</details>
+
 ---
 
 ### Question 3: Can replacing the $\tanh$ activation with ReLU ($\text{ReLU}(z) = \max(0, z)$) eliminate the vanishing gradient problem in Vanilla RNNs? What new instability does it introduce?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 In 2015, Le, Jaitly, and Hinton proposed the **IRNN** (Identity-initialized ReLU RNN).  
 Because $\frac{d}{dz}\text{ReLU}(z) = 1$ for all $z > 0$, the activation derivative matrix $\text{diag}(\mathbf{h}_j' > 0)$ is an identity selector ($\mathbf{I}_{active}$). It does not shrink toward zero like $\tanh'(z) = 1 - \tanh^2(z) \to 0$ in saturation regimes.
@@ -630,9 +643,14 @@ While ReLU removes the upper bound on gradient transmission, it simultaneously d
    Over a 100-step sequence with $\rho = 1.2$, activations reach $1.2^{100} \approx 8.28 \times 10^7$, causing immediate activation explosion and arithmetic overflow during the forward pass itself!
 3. To train an IRNN stably, $\mathbf{W}_{hh}$ must be initialized strictly to the identity matrix $\mathbf{I}$, biases initialized to 0, learning rates set $10\times$ smaller than normal, and gradient norm clipping rigidly applied.
 
+</details>
+
 ---
 
 ### Question 4: In PyTorch, what happens to GPU memory if an engineer implements Truncated BPTT but forgets to call `hidden.detach()`?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 In PyTorch's dynamic autograd engine, every tensor produced by an operation retains a reference to its creator node (`grad_fn`).  
 If `hidden` is returned from chunk $k$ and passed into chunk $k+1$ without `.detach()`:
@@ -641,15 +659,22 @@ If `hidden` is returned from chunk $k$ and passed into chunk $k+1$ without `.det
 3. Over successive chunks $k=1, 2, \dots, N$, the computation graph unrolls indefinitely across the entire lifetime of the process.
 4. GPU VRAM consumption increases monotonically by $\mathcal{O}(chunk\_len \times batch\_size \times hidden\_dim \times sizeof(float))$ per iteration until the PyTorch runtime throws a fatal `torch.cuda.OutOfMemoryError (CUDA OOM)`.
 
+</details>
+
 ---
 
 ### Question 5: How does the memory complexity of full BPTT compare between naive PyTorch execution and gradient-checkpointed execution?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Let $T$ be sequence length, $B$ batch size, and $H$ hidden size.
 - **Naive BPTT:** Stores all hidden states $\mathbf{h}_1, \dots, \mathbf{h}_T$ in GPU VRAM during the forward pass to evaluate $\frac{\partial \mathbf{h}_t}{\partial \mathbf{a}_t} = 1 - \mathbf{h}_t^2$ and parameter outer products $\mathbf{a}_t \otimes \mathbf{h}_{t-1}^T$ during the backward pass.  
   **Memory Complexity:** $\mathcal{O}(T \cdot B \cdot H)$.
 - **Gradient Checkpointed BPTT (Sublinear Memory):** Stores only 1 out of every $\sqrt{T}$ hidden states during the primary forward pass (checkpoints). During the backward pass, as the adjoint reaches each chunk of length $\sqrt{T}$, PyTorch recomputes the forward activations locally inside that chunk from the nearest checkpoint.  
   **Memory Complexity:** $\mathcal{O}(\sqrt{T} \cdot B \cdot H)$ VRAM at the cost of one additional forward pass per chunk ($\approx 33\%$ additional compute FLOPs).
+
+</details>
 
 ---
 

@@ -496,6 +496,9 @@ flowchart TD
 ### Question 1: Mathematical Proof of the Linear Scaling Rule
 **Interviewer:** *"Derive Goyal et al.'s Linear Scaling Rule for large-batch training. Under what exact mathematical assumptions does the linear rule hold, and why does it break down for extreme batch sizes ($B > 64k$)?"*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**  
 Consider training for $k$ iterations with a baseline mini-batch size $B$ and baseline learning rate $\eta$.
 The parameter state at iteration $t+k$ is:
@@ -519,10 +522,15 @@ This is the **Linear Scaling Rule**.
    $$\mathcal{L}(\theta - \eta g) \le \mathcal{L}(\theta) - \eta \|\nabla \mathcal{L}\|^2 + \frac{L \eta^2}{2} \|g\|^2$$
    To guarantee descent, $\eta < \frac{2}{L}$, where $L = \lambda_{\max}(H)$ is the maximum eigenvalue of the Hessian. If $\hat{\eta} = k \eta$ exceeds $\frac{2}{\lambda_{\max}}$, the step violates the curvature limit, causing immediate divergence regardless of batch size. At this point, scaling must transition from linear scaling ($\hat{\eta} \propto k$) to square root scaling ($\hat{\eta} \propto \sqrt{k}$), or utilize adaptive layer-wise optimizers like LAMB (You et al., 2019).
 
+</details>
+
 ---
 
 ### Question 2: Inverted Momentum Mechanics in the 1Cycle Policy
 **Interviewer:** *"In Leslie Smith's 1Cycle Policy, momentum is scheduled inversely to the learning rate—ramping down when learning rate increases, and ramping up when learning rate decreases. Explain the mathematical and empirical rationale behind this design."*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 Recall the velocity recurrence in Polyak momentum:
@@ -543,10 +551,15 @@ In the second half of training, the learning rate contracts toward zero to allow
 - If momentum were low, tiny learning rates would stall progress along flat directions or shallow ravines where $\|g\| \approx 0$.
 - By increasing momentum back to $\beta = 0.95$, the velocity multiplier increases to $20\times$. This accumulated kinetic energy allows the optimizer to continue traversing flat plateaus and overcome small ripples on the basin floor, guiding the parameters directly to the lowest point of the flat minimum.
 
+</details>
+
 ---
 
 ### Question 3: Why Cosine Annealing Outperforms Step Decay in Transformers
 **Interviewer:** *"Why does Cosine Annealing systematically outperform discrete Step Decay (e.g., dropping LR by $0.1$ every 30 epochs) when training deep Transformers and Large Language Models?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 1. **Absence of Optimization Shock:**  
@@ -557,10 +570,15 @@ In the second half of training, the learning rate contracts toward zero to allow
 3. **Asymptotic Zero-Slope Convergence:**  
    At the end of training ($t = T_{\max}$), $\left. \frac{d\eta}{dt} \right|_{t=T} = 0$. The learning rate settles smoothly into $\eta_{\min}$ with zero slope. This allows deep transformer layers to settle into flat minima without being jolted by sudden schedule shifts.
 
+</details>
+
 ---
 
 ### Question 4: Setting the Warmup Horizon
 **Interviewer:** *"How should an engineer mathematically determine the optimal warmup duration $T_{\text{warmup}}$? What diagnostic metrics indicate that warmup is too short or too long?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 **Theoretical Determination:**  
@@ -581,10 +599,15 @@ The warmup period must be sufficiently long to satisfy two physical conditions:
   - *Optimization Stagnation:* If training loss barely decreases during the first 10%–20% of the training budget, compute is wasted in an overly conservative low-learning-rate regime.
   - *Sub-optimal Exploration:* The network commits to the nearest local basin before having sufficient step size to explore alternative global basins, resulting in inferior final validation performance.
 
+</details>
+
 ---
 
 ### Question 5: Interaction Between Learning Rate Decay and Weight Decay
 **Interviewer:** *"In AdamW, parameter updates take the form $\theta_{t+1} = (1 - \eta_t \lambda) \theta_t - \eta_t \frac{\hat{m}_t}{\sqrt{\hat{v}_t} + \epsilon}$. How does decaying $\eta_t$ over time affect the regularization strength of weight decay $\lambda$? Should weight decay be scheduled alongside learning rate?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**  
 In AdamW, the weight decay contraction applied to parameter $\theta_t$ at step $t$ is:
@@ -602,6 +625,8 @@ The effective regularizing force **decays in direct proportion to the learning r
 In standard practice, **no**. The coupling of the decay magnitude to $\eta_t$ is mathematically desirable: it keeps the ratio between the gradient step and the weight decay step constant:
 $$\frac{\|\Delta \theta_t^{\text{decay}}\|}{\|\Delta \theta_t^{\text{grad}}\|} \approx \frac{\eta_t \lambda \|\theta_t\|}{\eta_t \frac{\|\hat{m}_t\|}{\sqrt{\hat{v}_t}}} = \lambda \|\theta_t\| \frac{\sqrt{\hat{v}_t}}{\|\hat{m}_t\|}$$
 The $\eta_t$ term cancels out in the ratio. If one were to keep weight decay constant while decaying learning rate ($\Delta \theta^{\text{decay}} = -\lambda \theta_t$), weight decay would completely dominate the gradient update near the end of training, erasing learned features.
+
+</details>
 
 ---
 

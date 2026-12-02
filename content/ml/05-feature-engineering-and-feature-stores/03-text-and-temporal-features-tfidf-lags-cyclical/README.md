@@ -572,6 +572,9 @@ if __name__ == "__main__":
 ### Question 1: Topological Invariance of Cyclical Projections in Linear vs Tree Models
 **Scenario:** "Prove mathematically why projecting a periodic variable $t \in [0, T)$ onto $[\sin(2\pi t/T), \cos(2\pi t/T)]$ resolves the boundary discontinuity for distance-based and linear models. Why do decision trees struggle with this encoding, and what is the optimal representation for a tree?"
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 1. **Mathematical Proof for Distance and Linear Models:**
    Let $t \in [0, T)$ have period $T$. Define the map $\phi: \mathbb{R} / T\mathbb{Z} \to S^1 \subset \mathbb{R}^2$:
@@ -606,10 +609,15 @@ flowchart TD
      $$h_{\text{shifted}} = (h + 12) \pmod{24}$$
    Because tree splits are step functions, providing $h$ and $h_{\text{shifted}}$ allows a single orthogonal split to isolate any contiguous time interval (e.g. $h \ge 22 \implies [22, 23]$ and $h_{\text{shifted}} \le 2 \implies [0, 2]$) in $\mathcal{O}(1)$ depth.
 
+</details>
+
 ---
 
 ### Question 2: Designing Asynchronous Streaming Rolling Aggregations at 20,000 Writes/Sec
 **Scenario:** "You are designing a real-time feature store for credit card fraud detection. A key feature is `user_rolling_spend_30d`. Transactions arrive via Kafka at 20,000 events/second across 50 million active users. Scanning 30 days of historical transactions in SQL on every event takes 800ms, violating the 10ms SLA. How do you architect this feature pipeline in production?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 
@@ -647,10 +655,15 @@ sequenceDiagram
 3. **Causal Point-in-Time Parity:**
    To train models offline without training-serving skew, the Flink pipeline logs periodic state snapshots or uses a lakehouse engine (Apache Iceberg / Delta Lake) with **AS OF TIMESTAMP** queries, ensuring training features exactly match what was materialized in Redis.
 
+</details>
+
 ---
 
 ### Question 3: Sublinear Term Frequency vs Raw Counts in Text Features
 **Scenario:** "In linear models and support vector machines, why does sublinear term frequency scaling ($1 + \ln(TF)$) dramatically outperform raw term frequency ($TF$)? Derive how document length and $L_2$ normalization interact with high-frequency term domination."
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Zipf's Law and the Power-Law Distribution of Words:**
@@ -680,10 +693,15 @@ sequenceDiagram
    $$x_{\text{timeout, norm}} = \frac{1}{5.68} \approx 0.176$$
    The discriminative low-frequency term retains $17.6\times$ higher magnitude, preserving the semantic payload of the text.
 
+</details>
+
 ---
 
 ### Question 4: Point-in-Time Feature Joining for Time-Series Tabular Pipelines
 **Scenario:** "Explain the concept of an 'AS-OF' or Point-in-Time Join in feature stores. Why does standard SQL `LEFT JOIN ON user_id AND timestamp` cause catastrophic target leakage during training set generation?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 
@@ -730,3 +748,6 @@ flowchart TD
      AND a.timestamp >= b.timestamp
    ```
    This guarantees that every historical training sample sees the exact feature state that was available at the microsecond the prediction was requested.
+
+</details>
+

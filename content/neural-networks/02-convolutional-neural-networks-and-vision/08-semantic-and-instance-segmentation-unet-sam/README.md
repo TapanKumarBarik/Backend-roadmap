@@ -495,6 +495,9 @@ sequenceDiagram
 ### Question 1: Mathematical Proof of Gradient Scaling in Soft Dice Loss vs. BCE
 **Scenario:** "In extreme class imbalance (e.g., 99.9% background, 0.1% defect), training with standard Cross-Entropy results in gradients vanishing to zero for the foreground class. Show mathematically how Soft Dice Loss circumvents this problem."
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 Consider a binary segmentation problem with $N$ pixels where only a small subset $\mathcal{P} = \{i : y_i = 1\}$ are foreground ($|\mathcal{P}| = M \ll N$).
 Under Binary Cross-Entropy with sigmoid activation, the loss is:
@@ -509,10 +512,15 @@ Let $U = 2 \sum_i \hat{p}_i y_i + \epsilon$ and $V = \sum_i \hat{p}_i + \sum_i y
 $$\frac{\partial \mathcal{L}_{\text{Dice}}}{\partial z_k} = -2 \cdot \frac{y_k V - U}{V^2} \cdot \hat{p}_k (1 - \hat{p}_k)$$
 Notice the denominator: it is $V^2$, where $V \approx \sum_i \hat{p}_i + M$. The gradient is normalized **not** by the total image area $N$, but by the **sum of predicted and ground-truth positive pixel areas** $V$. When the target object is small ($M \approx 100$ pixels), $V$ is on the order of hundreds rather than hundreds of thousands. The resulting gradient magnitude for foreground pixels is several orders of magnitude larger, preventing foreground signals from being washed out by background dominance.
 
+</details>
+
 ---
 
 ### Question 2: Why U-Net Concatenates Skip Features Instead of Adding Them Like ResNet
 **Scenario:** "ResNet adds identity shortcuts ($x + \mathcal{F}(x)$), whereas U-Net concatenates lateral features ($[x \;\|\; \mathcal{F}(x)]$). Why doesn't U-Net use element-wise addition to save memory and parameter count?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 The choice between concatenation and addition stems from fundamentally different inductive objectives:
@@ -527,10 +535,15 @@ Element-wise addition ($X_{\text{enc}} + X_{\text{dec}}$) forces the network to 
 
 Channel concatenation ($[X_{\text{enc}} \;\|\; X_{\text{dec}}]$) preserves both representations distinctly. The subsequent $3 \times 3$ convolutional layer can learn independent filter weights: one subset of kernel weights extracts spatial coordinates from $X_{\text{enc}}$, while another extracts semantic gating from $X_{\text{dec}}$, allowing the model to dynamically resolve *where* an object boundary lies based on *what* the object is.
 
+</details>
+
 ---
 
 ### Question 3: SAM Architecture: Zero-Shot Generalization via Decoupled Prompting
 **Scenario:** "Explain how the Segment Anything Model (SAM) achieves sub-50ms interactive web browser inference despite utilizing a massive 632-million parameter Vision Transformer (ViT-H) image encoder."
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 SAM achieves real-time interactive inference by decoupling **feature extraction** from **prompt conditioning**:
@@ -548,10 +561,15 @@ SAM achieves real-time interactive inference by decoupling **feature extraction*
 3. **Ambiguity Resolution:**
    When a single point prompt is ambiguous (e.g., clicking on a shirt could mean the button, the shirt, or the person), SAM's decoder outputs 3 hierarchical masks simultaneously (whole, part, subpart) along with estimated IoU scores, avoiding iterative re-encoding.
 
+</details>
+
 ---
 
 ### Question 4: Transposed Convolution vs. Sub-Pixel Convolution (PixelShuffle)
 **Scenario:** "What is Sub-Pixel Convolution (PixelShuffle), and why is it mathematically superior to Transposed Convolution for spatial upsampling in super-resolution and segmentation?"
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Shi et al. (2016) introduced Sub-Pixel Convolution (PixelShuffle) to eliminate both the computational inefficiency and the checkerboard artifacts of transposed convolutions.
@@ -568,3 +586,6 @@ Shi et al. (2016) introduced Sub-Pixel Convolution (PixelShuffle) to eliminate b
    - **Zero Padding / No Strided Splatting:** Transposed convolutions insert zeros or overlap filter applications unevenly across spatial dimensions. PixelShuffle applies convolutions entirely in the low-resolution space ($H \times W$), where every pixel represents genuine information.
    - **No Checkerboard Artifacts:** Because the initial convolution is standard with stride $1$, every output channel is uniformly learned across all spatial coordinates without periodic stride overlap discrepancies.
    - **Computational Efficiency:** Convolutions are evaluated at resolution $H \times W$ rather than $(r H) \times (r W)$, reducing FLOPs by a factor of $r^2$ compared to performing convolutions post-upsampling.
+
+</details>
+

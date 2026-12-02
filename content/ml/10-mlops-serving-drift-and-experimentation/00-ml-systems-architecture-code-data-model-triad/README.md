@@ -697,6 +697,9 @@ sequenceDiagram
 ## Senior Technical Interview Questions & Model Answers
 
 ### Question 1: How does Continuous Integration and Continuous Delivery (CI/CD) in traditional software differ from Continuous Training (CT) and CD in MLOps?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 In traditional software engineering, CI/CD operates over a single dimension: source code. 
 - **CI** automates linting, compilation, unit testing, and integration testing of code commits. The build output is a deterministic binary or container image. 
@@ -711,9 +714,14 @@ In MLOps, software stability is multi-dimensional across Code, Data, and Model:
    - Time intervals or new data partition availability.
 4. **Continuous Monitoring (CM)**: Traditional systems monitor infrastructure telemetry (CPU, memory, latency, HTTP 5xx error rates). MLOps CM must monitor statistical distribution telemetry: feature drift ($P(X)$), label shift ($P(Y)$), concept shift ($P(Y \mid X)$), and prediction distribution variance over sliding windows.
 
+</details>
+
 ---
 
 ### Question 2: Explain the CACE principle ("Changing Anything Changes Everything") in ML systems. Provide a concrete architectural pattern to mitigate it.
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 The CACE principle (Sculley et al., 2015) stems from the fact that machine learning models learn joint representations across all input features simultaneously. Unlike modular object-oriented software where interfaces hide internal state, in an ML model:
 
@@ -730,9 +738,14 @@ This can silently degrade the importance and predictive power of previously stab
 2. **Regularization and Feature Attenuation**: Employ $L_1$ regularization (Lasso) to enforce sparsity, or tree-based ensembles with strict feature subsampling (`colsample_bytree < 0.8`), limiting the ability of a single erratic feature to dominate the entire decision space.
 3. **Slice-Based Behavioral Testing**: Before deploying a model trained with new features, run automated slice-based evaluation (using tools like CheckList or Fairlearn) to ensure that performance gains in aggregate do not conceal severe regressions in critical subgroups or previously stable operational slices.
 
+</details>
+
 ---
 
 ### Question 3: What is "Glue Code" and "Pipeline Jungle" technical debt, and why is it dangerous in enterprise ML?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 - **Glue Code**: Occurs when generic, off-the-shelf machine learning packages (e.g., scikit-learn, PyTorch, XGBoost) are connected to bespoke data sources and serving layers using vast amounts of supporting boilerplate. The system becomes dominated by code that translates data back and forth between disparate formats (JSON $\leftrightarrow$ Pandas $\leftrightarrow$ NumPy $\leftrightarrow$ Torch Tensors $\leftrightarrow$ C++ Protobuf). Glue code freezes the architecture because updating an underlying package breaks multiple brittle translation layers.
 - **Pipeline Jungles**: The evolution of data preparation into an unmanaged tangle of cron jobs, shell scripts, temporary SQL tables, and ad-hoc Python extractors. Data is scrubbed, joined, and transformed across disparate systems without centralized lineage tracking or atomic rollback capabilities.
@@ -746,9 +759,14 @@ This can silently degrade the importance and predictive power of previously stab
 - Use compiled graph serialization standards (**ONNX**, **TorchScript**) to encapsulate feature pre-processing inside the model artifact itself.
 - Replace pipeline jungles with declarative DAG orchestrators (Kubeflow Pipelines, Airflow) that enforce immutable data lineage and strict schema validation between stages.
 
+</details>
+
 ---
 
 ### Question 4: An ML system in production shows acceptable aggregate accuracy, but business stakeholders complain that recommendations for new users are degraded. How do you diagnose and resolve this from an MLOps systems perspective?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 This is a classic failure of **aggregate metric evaluation masking slice-level degradation**, compounded by cold-start feature sparsity.
 
@@ -768,9 +786,14 @@ $$\text{Deploy Gate} = (\text{Global NDCG} \ge 0.85) \land (\text{Cold-Start NDC
 
 If the challenger model passes global metrics but fails the cold-start slice gate, the deployment is automatically rejected.
 
+</details>
+
 ---
 
 ### Question 5: How do you design an automated Model Registry promotion gate that guarantees zero downtime and prevents silent model corruption?
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 A production-grade Model Registry promotion gate must operate as a strictly automated, multi-stage state machine:
 
@@ -803,3 +826,6 @@ A production-grade Model Registry promotion gate must operate as a strictly auto
    - Memory consumption does not exhibit leaks under sustained load.
    - Prediction distribution divergence ($\text{PSI}(Y_{champ}, Y_{chall}) < 0.1$) is within expected bounds.
 4. **Automated Progressive Canary Cutover**: Istio/Envoy gradually shifts user traffic (1%, 5%, 25%, 100%). If automated observability sentinels detect an anomaly (e.g., error rate $> 0.05\%$ or PSI spike), the circuit breaker trips, instantly reverting traffic to the Champion within 500 milliseconds.
+
+</details>
+

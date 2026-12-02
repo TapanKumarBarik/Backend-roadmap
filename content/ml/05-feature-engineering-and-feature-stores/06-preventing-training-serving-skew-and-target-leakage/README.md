@@ -675,6 +675,9 @@ An engineer trains a fraud detection model using transactions from 2024. To fetc
 ### Question 1: Programmatic Detection of Multi-Feature Latent Target Leakage
 **Scenario:** *"You are auditing an insurance claim fraud detection model. Univariate correlation scans show that no individual feature has an AUC above 0.72. However, when you train a Random Forest on all 80 features, it achieves an AUC of 0.995 on the training set and 0.991 on the 5-fold cross-validation test set. When deployed to production, the true positive rate falls below 40%. How could target leakage exist across multiple features without appearing in univariate scans, and how do you isolate it?"*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 1. **The Phenomenon (Latent Combinatorial Leakage)**:
    Target leakage is not always contained in a single overt column. It often manifests as a combination or mathematical difference between two seemingly innocuous features. For instance:
@@ -688,10 +691,15 @@ An engineer trains a fraud detection model using transactions from 2024. To fetc
    - **Recursive Feature Elimination (RFE) by Ablation**: Iteratively drop the top-ranked feature by importance. If dropping two specific features causes model performance to drop precipitously from 0.99 to 0.73, those two features form a composite leak.
    - **Temporal Train/Test Split Audit**: Evaluate the model on a strictly future holdout set (e.g., train on Q1-Q3, test on Q4). If cross-validation is 0.99 but temporal holdout is 0.65, look for features whose values change retroactively in the data warehouse over time.
 
+</details>
+
 ---
 
 ### Question 2: Mathematical Derivation and Production Application of Population Stability Index (PSI)
 **Scenario:** *"Explain the mathematical formulation of the Population Stability Index (PSI). Why is it preferred over raw KL-divergence for monitoring training-serving skew, and what are the production operational thresholds?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Mathematical Formulation**:
@@ -709,10 +717,15 @@ An engineer trains a fraud detection model using transactions from 2024. To fetc
    - $0.10 \le \text{PSI} < 0.25$: Moderate shift. Trigger automated monitoring alerts; queue retraining pipeline.
    - $\text{PSI} \ge 0.25$: Significant shift (Critical SEV-2). Covariate shift has invalidated model assumptions. Automated circuit-breakers should fall back to heuristic rule-based systems or an ensemble baseline while alerting the on-call engineer.
 
+</details>
+
 ---
 
 ### Question 3: Real-Time Streaming vs Offline Batch Divergence
 **Scenario:** *"An e-commerce platform computes a feature `user_items_viewed_last_24h`. In offline training, it is computed via an hourly SQL query over BigQuery clickstream tables. In online serving, it is computed in real time using Apache Flink aggregating a Kafka topic into Redis. Production monitoring reveals that the online model under-predicts purchase likelihood by 35%. How do you diagnose and resolve this training-serving skew?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 1. **Root Cause Analysis (Discrepancy Vectors)**:
@@ -722,3 +735,6 @@ An engineer trains a fraud detection model using transactions from 2024. To fetc
 2. **Systemic Solution (The Feature Store / Dual-Write Verification Architecture)**:
    - **Inference Logging (Log What You See)**: Rather than attempting to reconstruct features retroactively for training, log the **exact feature vector computed by Flink/Redis at inference time** directly to an event lake (Kafka $\to$ S3/Iceberg). Train future models on these logged serving vectors rather than re-querying the data warehouse.
    - **Continuous Parity Testing (Shadow Validation)**: Set up an automated canary test comparing the Flink streaming feature value against the BigQuery calculated feature value for a 1% sample of users. If the absolute percentage error exceeds 1%, raise an alert.
+
+</details>
+

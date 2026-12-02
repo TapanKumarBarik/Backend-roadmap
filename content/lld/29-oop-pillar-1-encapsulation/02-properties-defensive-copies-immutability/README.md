@@ -2,7 +2,17 @@
 
 # 29.2 · Properties, Defensive Copies & Immutability
 
+> [!TIP]
+> **The Golden Rule:** Never return a mutable internal `list` or `dict` directly from a getter—return a **defensive copy** (`tuple` / `IReadOnlyList<T>`) or make value objects **immutable** (`@dataclass(frozen=True)` / C# `record`).
+
 ## 6. Properties: controlled access with validation
+
+```mermaid
+flowchart LR
+    SET["t.celsius = -300"] --> PROP["@celsius.setter"]
+    PROP -->|"< -273.15"| ERR["Raises ValueError (Invariant Safe)"]
+    PROP -->|">= -273.15"| STORE["Stores _celsius"]
+```
 
 A **property** looks like a field to the caller but runs code underneath. It is the tool that lets you start simple and add rules later **without changing a single caller**.
 
@@ -279,9 +289,26 @@ FrozenInstanceError
 
 Good candidates for immutability: money, dates, coordinates, ids, ledger entries, configuration. Poor candidates: things with a life story that really change (an order moving to "shipped"). For those, use encapsulated mutation with a validated door, and keep their *parts* immutable.
 
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Caller
+    participant Obj as Team (private _members)
+    Caller->>Obj: members()
+    Obj-->>Caller: Returns tuple(self._members) (Defensive Copy)
+    Note over Caller: Caller cannot mutate Obj._members!
+```
+
 ---
 
+## Practice Exercises
 
+1. **What is the Aliasing Bug?**
+   <details><summary>Show Answer</summary>Returning a direct reference to an internal mutable `list`/`dict` lets the caller call `.append()` or `.clear()` and bypass all class validation.</details>
+2. **Why store `Temperature` with a validated `@property` setter instead of a raw public attribute?**
+   <details><summary>Show Answer</summary>Callers keep using `t.celsius = 100` syntax while the setter enforces `>= -273.15` on every write.</details>
+3. **When should you choose `@dataclass(frozen=True)` / C# `record` over a mutable class?**
+   <details><summary>Show Answer</summary>For small value objects like `Money`, `DateRange`, `Coordinate`, or `OrderId` where equality is by value and instances should never change after creation.</details>
 
 ---
 

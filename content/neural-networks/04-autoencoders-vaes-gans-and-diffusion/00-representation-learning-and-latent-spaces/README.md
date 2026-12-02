@@ -770,6 +770,9 @@ def slerp(z_a: torch.Tensor, z_b: torch.Tensor, alpha: float) -> torch.Tensor:
 ### Question 1: Mathematical Foundations & Linear Autoencoders
 **Interviewer:** *"Prove why a linear autoencoder trained with mean squared error cannot learn arbitrary orthogonal coordinate rotations like PCA, and explain the exact relationship between the linear autoencoder's weight matrices and the principal components of the data covariance matrix."*
 
+<details>
+<summary>Show Model Answer</summary>
+
 **Model Answer:**
 A linear autoencoder computes $\hat{X} = X W_e^T W_d^T$, where $W_e \in \mathbb{R}^{d \times D}$ and $W_d \in \mathbb{R}^{D \times d}$. Let $W = W_d W_e \in \mathbb{R}^{D \times D}$. The rank of $W$ is at most $d$.
 
@@ -783,10 +786,15 @@ $$W_d W_e = (W_d C) (C^{-1} W_e) = W_d' W_e'$$
 
 Because gradient descent updates $W_e$ and $W_d$ independently without orthogonality constraints, $W_e$ will span the same subspace as the principal components $V_d$, but its individual row vectors will not be mutually orthogonal, nor will they be ordered by decreasing eigenvalues $\sigma_1 \ge \sigma_2 \ge \dots \ge \sigma_d$. To recover the exact ordered principal components from a trained linear autoencoder, one must perform an explicit SVD on the resulting low-rank weight matrix $W_d W_e$.
 
+</details>
+
 ---
 
 ### Question 2: The Manifold Hypothesis & Intrinsic Dimensionality
 **Interviewer:** *"Suppose you are designing an embedding space for a high-throughput search engine indexing 50 million image crops. The raw embedding dimension is $D = 1536$. How would you quantitatively verify that an undercomplete bottleneck of $d = 64$ will not discard critical information before spending thousands of GPU hours training an autoencoder?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 We should apply non-parametric intrinsic dimensionality estimation algorithms directly to the raw feature embeddings prior to training:
@@ -805,10 +813,15 @@ We should apply non-parametric intrinsic dimensionality estimation algorithms di
 3. **Residual Variance on Isomap Graph:**
    - Construct a $k$-nearest neighbor graph on a subset of points, calculate shortest path geodesic distances via Dijkstra's algorithm, and evaluate the residual variance $1 - R^2(\text{geodesic}, \text{Euclidean})$ as a function of target dimension $d$.
 
+</details>
+
 ---
 
 ### Question 3: Information Bottleneck & Mutual Information Estimation
 **Interviewer:** *"In Tishby's Information Bottleneck objective $\min I(X; Z) - \beta I(Z; Y)$, why is directly computing mutual information $I(X; Z)$ mathematically intractable for deep neural networks with continuous activations, and how do practical architectures bypass this limitation?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 Mutual information is defined as:
@@ -827,10 +840,15 @@ $$I(X; Z) \le \mathbb{E}_{p(x)} \left[ D_{\text{KL}}(q_\phi(z|x) \,\|\, p(z)) \r
 2. **Vector Quantization (Discrete Latents):** VQ-VAEs discretize $Z$ into a finite codebook of size $K$. When $Z$ is discrete, $H(Z) \le \log_2(K)$ is strictly finite and bounded.
 3. **Variational Mutual Information Bounds (MINE, InfoNCE):** Utilizing dual representations (like the Donsker-Varadhan representation or Noise-Contrastive Estimation) to optimize parameterized lower bounds on mutual information without density estimation.
 
+</details>
+
 ---
 
 ### Question 4: Systems & Latent Space Metric Geometry
 **Interviewer:** *"Why is the standard Euclidean L2 metric often completely unsuited for computing semantic similarity in the latent space of an unregularized deep autoencoder, and what mathematical structure must be introduced to make distances meaningful?"*
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Model Answer:**
 An unregularized autoencoder optimizes only reconstruction loss $\mathbb{E}[\|x - g_\phi(f_\theta(x))\|^2]$. It provides zero guarantees regarding the **metric tensor** of the latent space.
@@ -848,6 +866,8 @@ In an unregularized autoencoder:
    - Calculate true **Riemannian geodesic paths** by solving the Euler-Lagrange boundary value problem $\ddot{\gamma}^k + \Gamma_{ij}^k \dot{\gamma}^i \dot{\gamma}^j = 0$ using Christoffel symbols $\Gamma_{ij}^k$ derived from $G(z)$.
    - Regularize the network during training (e.g., Contractive Autoencoders with a penalty $\|J_f(x)\|_F^2$, or VAEs with prior matching) to force $G(z) \approx I_d$.
 
+</details>
+
 ---
 
 ## 8. Practical Exercises & Verification Drills
@@ -857,6 +877,9 @@ Given a centered data matrix $X \in \mathbb{R}^{3 \times 3}$ whose singular valu
 1. Calculate the minimum Frobenius reconstruction error when compressing to $d = 1$ dimension.
 2. Calculate the minimum Frobenius reconstruction error when compressing to $d = 2$ dimensions.
 3. What percentage of total variance is preserved in each case?
+
+<details>
+<summary>Show Model Answer</summary>
 
 **Solution:**
 Total variance (squared Frobenius norm of $X$) is:
@@ -874,6 +897,8 @@ $$\text{Variance Preserved} = \frac{\sigma_1^2}{\|X\|_F^2} = \frac{144}{170.44} 
 $$\text{Error}_{d=2} = \sigma_3^2 = 1.44$$
 
 $$\text{Variance Preserved} = \frac{144 + 25}{170.44} = \frac{169}{170.44} \approx 99.16\%$$
+
+</details>
 
 ---
 
