@@ -90,8 +90,27 @@ sequenceDiagram
 2. **Replication Lag Invisibility:** The application lacked Read-Your-Own-Writes (RYOW) session stickiness.
 
 ### The Verified Fix
-- **Read-Your-Own-Writes Session Pinning:** When a user executes a write operation, set an `HttpOnly` cookie or Redis timestamp: `last_write_at = now()`.
-- **Router Logic:** For any read request arriving from that user within the next **5 seconds**, route the query directly to the **Primary** database. All other unmutated reads continue hitting the read replicas.
+- **Read-Your-Own-Writes (RYOW) Session Pinning:** On any mutating request (`POST`/`PUT`/`DELETE`), set a short-lived `HttpOnly` cookie or Redis timestamp (`last_write_ts`) and route that user's reads to the **Primary** for 5 seconds:
+  ```go
+  // Pin reader to Primary for 5 seconds after any write by this user
+  if time.Now().Unix()-lastWriteTs < 5 {
+      return cluster.Primary
+  }
+  return cluster.NextReplica()
+  ```
+- **Result:** Mutating users immediately see their own updates from the primary, while 98% of read traffic continues scaling horizontally across read replicas.
+
+---
+
+## 3.5 Production Anti-Patterns & Pitfalls
+
+| Anti-Pattern / Mistake | Production Symptom | Verified Fix |
+| :--- | :--- | :--- |
+| **Unconditional `GET` Routing to Replicas** | Users see stale data right after saving a profile or order | Enforce **RYOW pinning** (5–10s primary stickiness) after every write. |
+| **Sharding on `created_at` (Monotonic Key)** | 100% of new writes slam the newest shard while old shards sit idle | Shard on high-cardinality uniform keys (`hash(tenant_id) % N`). |
+| **Async Replication for Financial Ledgers** | Primary crash before WAL flush permanently loses committed payments | Enable `synchronous_commit = on` with at least one synchronous standby. |
+| **Ignoring Replica Lag in Health Checks** | Load balancer sends traffic to a replica lagging 60 seconds behind | Evict replicas from LB pool when `pg_last_xact_replay_timestamp()` lag > 2s. |
+| **Cross-Shard `JOIN`s in Scatter-Gather** | Queries fan out to all $N$ shards, multiplying tail latency | Co-locate related tables by the same shard key (`tenant_id`). |
 
 ---
 

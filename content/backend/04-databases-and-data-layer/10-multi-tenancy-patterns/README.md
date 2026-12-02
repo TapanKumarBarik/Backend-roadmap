@@ -97,6 +97,18 @@ sequenceDiagram
 
 ---
 
+## 3.5 Production Anti-Patterns & Pitfalls
+
+| Anti-Pattern / Mistake | Production Symptom | Verified Fix |
+| :--- | :--- | :--- |
+| **Connecting as Superuser / Table Owner** | Postgres bypasses RLS policies silently, exposing all tenants | Execute `FORCE ROW LEVEL SECURITY` and connect as a non-owner `app_user` role. |
+| **Using `SET` Instead of `SET LOCAL` with PgBouncer** | Tenant A's session variable leaks onto Tenant B's pooled transaction | Always use `SET LOCAL app.current_tenant = $1` inside an explicit `BEGIN...COMMIT`. |
+| **Missing Leading `tenant_id` in Composite Indexes** | Queries scan rows across all tenants before RLS filters them out | Put `tenant_id` **first** in every composite index: `(tenant_id, status, created_at)`. |
+| **Scaling Schema-per-Tenant Past 1,000+ Tenants** | `pg_class` catalog bloat, multi-hour migrations, high connection RAM | Use **Shared Table + RLS** for >1,000 tenants; reserve DB-per-tenant for whales. |
+| **Unbounded Noisy-Neighbor Queries** | One tenant's un-indexed report saturates 100% CPU for all tenants | Enforce `SET LOCAL statement_timeout = '3000ms'` + per-tenant API rate limits. |
+
+---
+
 ## 4. Multi-Language Production Implementation: Postgres RLS Integration
 
 ### Go: PostgreSQL Row-Level Security Transaction Wrapper

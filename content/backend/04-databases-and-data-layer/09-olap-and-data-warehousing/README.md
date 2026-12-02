@@ -94,8 +94,36 @@ sequenceDiagram
 2. **Missing Architectural Separation:** Transactional data was not decoupled from analytical queries.
 
 ### The Verified Fix
-- **Change Data Capture (CDC) Pipeline:** Deployed **Debezium** to tail the PostgreSQL Write-Ahead Log (WAL) stream asynchronously and emit row mutations into an Apache Kafka topic with zero database query overhead.
-- **Dedicated Analytical Warehouse:** Streamed events from Kafka into **ClickHouse** (or DuckDB/BigQuery). Analytical queries execute in 40ms over columnar storage without touching PostgreSQL.
+- **Guard OLTP Primary + Decouple via CDC:** Enforce strict `statement_timeout` on the OLTP primary so runaway analytical queries abort before evicting the buffer pool, and stream WAL mutations via **Debezium $\rightarrow$ Kafka $\rightarrow$ ClickHouse**:
+  ```sql
+  -- 1. Protect OLTP Primary from runaway BI queries
+  ALTER ROLE bi_readonly SET statement_timeout = '3000ms';
+  ```
+  ```json
+  // 2. Debezium PostgreSQL CDC Connector (Zero-query WAL tailing)
+  {
+    "name": "orders-cdc-connector",
+    "config": {
+      "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+      "plugin.name": "pgoutput",
+      "slot.name": "debezium_orders_slot",
+      "table.include.list": "public.orders,public.line_items",
+      "topic.prefix": "oltp"
+    }
+  }
+  ```
+- **Result:** Analytical queries execute in **40ms** over columnar storage in ClickHouse/DuckDB without touching PostgreSQL.
+
+---
+
+## 3.5 Production Anti-Patterns & Pitfalls
+
+| Anti-Pattern / Mistake | Production Symptom | Verified Fix |
+| :--- | :--- | :--- |
+| **Connecting BI Tools to OLTP Primary** | Full table scans evict RAM buffer cache and crash live checkouts | Route BI tools to a dedicated **OLAP warehouse** fed via WAL CDC. |
+| **Single-Row `INSERT`s into ClickHouse** | Creates thousands of tiny disk parts/sec (`Too many parts` crash) | Buffer writes in Kafka/memory and batch-insert 10,000+ rows at a time. |
+| **Polling ETL (`WHERE updated_at > ?`)** | Silently misses `DELETE`s and strains primary DB with hourly scans | Use **WAL-based CDC** (Debezium) to capture inserts, updates, and deletes. |
+| **Running `SELECT *` on Columnar Tables** | Reads every column block from disk, negating 95% of columnar I/O savings | Project only the 2–4 columns needed for the aggregation. |
 
 ---
 

@@ -106,9 +106,29 @@ sequenceDiagram
 2. **PostgreSQL Process Model:** PostgreSQL is process-based, not thread-based; thousands of connections cause severe kernel memory exhaustion and CPU context switching thrash.
 
 ### The Verified Fix
-- **Deploy PgBouncer in Transaction Pooling Mode:** Placed PgBouncer between Kubernetes pods and PostgreSQL.
-- **Strict Server Connection Limit:** Capped physical PostgreSQL backend processes to **48 connections** (matching 16 vCPUs $\times 3$).
-- **Result:** PgBouncer comfortably absorbed 15,000 incoming pod connections, multiplexing them into 48 dedicated physical connections with average query latencies dropping by 70%.
+- **Deploy PgBouncer in Transaction Pooling Mode:** Placed PgBouncer between Kubernetes pods and PostgreSQL, capping physical backend connections to **48** (matching 16 vCPUs $\times 3$):
+  ```ini
+  ; /etc/pgbouncer/pgbouncer.ini
+  [pgbouncer]
+  pool_mode = transaction
+  max_client_conn = 15000
+  default_pool_size = 48
+  reserve_pool_size = 5
+  server_idle_timeout = 300
+  ```
+- **Result:** PgBouncer comfortably absorbed 15,000 incoming pod connections, multiplexing them into 48 dedicated physical connections with average query latencies dropping by **70%**.
+
+---
+
+## 3.5 Production Anti-Patterns & Pitfalls
+
+| Anti-Pattern / Mistake | Production Symptom | Verified Fix |
+| :--- | :--- | :--- |
+| **Setting `max_connections = 1000+` on Postgres** | RAM exhaustion (10MB/proc), CPU context-switch thrashing, OOM crash | Cap DB connections near `(Cores × 2) + Spindles` and multiplex via PgBouncer. |
+| **Missing `finally: client.release()`** | Unhandled exceptions leak connections until pool starves with 500 errors | Always wrap acquisitions in `try-finally` or `async with db_pool.acquire()`. |
+| **Using `SELECT *` on Wide Tables** | Forces heap table lookups and prevents fast `Index Only Scan` | Select only needed columns and use covering indexes (`INCLUDE (col)`). |
+| **Deep `OFFSET 100000` Pagination** | Postgres scans and discards 100,000 rows on every page request | Use **Keyset (Cursor) Pagination**: `WHERE id > :last_seen_id ORDER BY id LIMIT 50`. |
+| **Prepared Statements in `transaction` Mode** | `prepared statement does not exist` errors across pooled clients | Disable unnamed/server-side prepared statements or use `prepare_threshold=None`. |
 
 ---
 

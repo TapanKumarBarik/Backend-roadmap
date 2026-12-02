@@ -82,6 +82,18 @@ sequenceDiagram
 
 ---
 
+## 3.5 Production Anti-Patterns & Pitfalls
+
+| Anti-Pattern / Mistake | Production Symptom | Verified Fix |
+| :--- | :--- | :--- |
+| **`CREATE INDEX` Without `CONCURRENTLY`** | `ACCESS EXCLUSIVE` / `SHARE` lock blocks all writes for 20+ minutes | Always use `CREATE INDEX CONCURRENTLY` outside a transaction block. |
+| **Wrapping `CONCURRENTLY` in `BEGIN...COMMIT`** | Migration crashes immediately with `cannot run inside a transaction block` | Set `-- ADBC / Alembic autocommit` for concurrent index migrations. |
+| **Single-Step `RENAME COLUMN`** | Running v1 app pods throw `column does not exist` 500 errors mid-deploy | Use **Expand-and-Contract**: add new column, dual-write, backfill, switch reads, drop old. |
+| **ORM Lazy Loading in Serializers** | 100-item API list fires 101 SQL queries, exhausting DB connections | Enforce eager loading (`selectinload` / `joinedload` / Prisma `include`) and query-count tests. |
+| **Unbounded Backfill `UPDATE` Statements** | Single `UPDATE table SET col = 0` locks millions of rows and bloats WAL | Backfill in throttled batches of 5,000 rows (`WHERE id BETWEEN x AND y`) with sleep/commit. |
+
+---
+
 ## 4. Multi-Language Production Implementation
 
 ### Go: Safe Concurrency-Aware Migration Script with Lock Timeouts

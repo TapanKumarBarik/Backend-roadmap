@@ -1,5 +1,8 @@
 # Module 02: HTTP Headers Deep Dive
 
+> [!TIP]
+> **The Golden Rule:** Don't memorize 80 random headers. Memorize the **5 functional categories**: *General, Request, Response, Representation, and Security*. Once you know the category, you immediately know who sets it and what it controls.
+
 ## Why This Matters
 
 Headers are the control plane of the web. While the request line specifies *what* you want (`GET /users`), **headers dictate *how* the exchange behaves**:
@@ -7,9 +10,6 @@ Headers are the control plane of the web. While the request line specifies *what
 * **Performance:** Dictating browser and CDN caching, compression, and connection reuse.
 * **Authentication:** Transmitting Bearer JWTs, API tokens, and session cookies.
 * **Content Negotiation:** Translating JSON vs. Protocol Buffers vs. XML on the fly.
-
-> [!TIP]
-> **The Golden Rule:** Don't memorize 80 random headers. Memorize the **5 functional categories**: *General, Request, Response, Representation, and Security*. Once you know the category, you immediately know who sets it and what it controls.
 
 ---
 
@@ -28,6 +28,20 @@ graph TD
     Res --> ResEx["Location, Set-Cookie, Server, Retry-After"]
     Rep --> RepEx["Content-Type, Content-Length, Content-Encoding"]
     Sec --> SecEx["HSTS, CSP, X-Frame-Options, X-Content-Type-Options"]
+
+    classDef root fill:#1e293b,stroke:#0f172a,stroke-width:2px,color:#fff;
+    classDef gen fill:#6366f1,stroke:#4338ca,stroke-width:2px,color:#fff;
+    classDef req fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+    classDef res fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    classDef rep fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
+    classDef sec fill:#ef4444,stroke:#b91c1c,stroke-width:2px,color:#fff;
+
+    class H root;
+    class Gen,GenEx gen;
+    class Req,ReqEx req;
+    class Res,ResEx res;
+    class Rep,RepEx rep;
+    class Sec,SecEx sec;
 ```
 
 ---
@@ -77,13 +91,14 @@ Omitting these headers is the #1 finding in automated vulnerability scans:
 
 ```mermaid
 sequenceDiagram
+    autonumber
     actor Victim as User (Signed In)
     participant App as Bank App (app.bank.com)
     participant CDN as External CDN / Analytics (cdn.track.com)
 
-    Victim->>App: 1. Password Reset Link: /reset?token=SECRET_JWT_99
+    Victim->>App: Password Reset Link: /reset?token=SECRET_JWT_99
     Note over App: App loads page without Referrer-Policy header
-    App->>CDN: 2. GET /analytics.js (Browser auto-attaches Referer)
+    App->>CDN: GET /analytics.js (Browser auto-attaches Referer)
     Note over CDN: cdn.track.com logs full URL including ?token=SECRET_JWT_99!
     Note over CDN: Attacker accesses third-party logs and hijacks account
 ```
@@ -94,12 +109,26 @@ A financial SaaS platform allowed users to invite team members via URL links: `h
 ### The Root Cause
 By default, older browser specifications transmitted the **full URL** (including path and query parameters) in the `Referer` header to all external images, scripts, and links. Because the application did not specify a `Referrer-Policy` header, the sensitive `invite_token` was transmitted in plain text to the third-party analytics servers.
 
-### The Fix
-Always set a strict referrer policy on your API gateway or application server:
-```http
-Referrer-Policy: strict-origin-when-cross-origin
+### The Verified Fix
+Enforce a strict `Referrer-Policy` on your API gateway or reverse proxy (and never put secret tokens in URL query strings—use `POST` bodies or `Authorization` headers):
+```nginx
+# Nginx / Edge Gateway Security Header Enforcement
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 ```
 *(This ensures external domains only receive the origin `https://app.example.com`, completely stripping the path and sensitive query tokens).*
+
+---
+
+## 3.5 Production Anti-Patterns & Pitfalls
+
+| Anti-Pattern / Mistake | Production Symptom | Verified Fix |
+| :--- | :--- | :--- |
+| **Caching Authenticated Responses** | User B sees User A's private profile or PII via CDN/proxy cache | Set `Cache-Control: private, no-store` on all responses carrying `Authorization` or `Set-Cookie`. |
+| **Trusting Raw `X-Forwarded-For`** | Attackers spoof IP headers to bypass rate limiters and geo-blocks | Only trust `X-Forwarded-For` from verified load-balancer/CDN CIDR ranges; read the rightmost untrusted hop. |
+| **Missing `nosniff` on User Uploads** | Uploaded `.jpg` or `.txt` containing `<script>` executes as XSS | Always attach `X-Content-Type-Options: nosniff` and serve user uploads from an isolated sandbox domain. |
+| **CORS `*` with Credentials** | Browsers reject authenticated API responses with CORS errors | Return an explicit origin allowlist (`Access-Control-Allow-Origin: https://app.example.com`) + `Vary: Origin`. |
 
 ---
 

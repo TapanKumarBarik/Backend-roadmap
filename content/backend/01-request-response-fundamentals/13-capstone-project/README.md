@@ -1,5 +1,8 @@
 # Module 13: Capstone Project — Production HTTP Engine
 
+> [!TIP]
+> **The Golden Rule:** High-level frameworks (FastAPI, NestJS, Spring Boot) hide HTTP mechanisms behind layers of abstraction. Building this capstone close to the metal ensures that when an automated production gateway starts failing with `502 Bad Gateway` or silent connection hangs, you can diagnose the root cause immediately.
+
 ## Why This Matters
 
 Every module in this step taught a distinct facet of the HTTP request-response cycle in isolation:
@@ -9,9 +12,6 @@ Every module in this step taught a distinct facet of the HTTP request-response c
 * **Application Architecture:** Trie-based routing (10), API versioning, and DTO serialization (11).
 
 In production engineering, you never encounter these concepts in isolation. A single production request must negotiate content, validate conditional ETags, enforce strict CORS policies, route on versioned prefixes, and return machine-readable RFC 9457 errors simultaneously.
-
-> [!TIP]
-> **The Golden Rule:** High-level frameworks (FastAPI, NestJS, Spring Boot) hide HTTP mechanisms behind layers of abstraction. Building this capstone close to the metal ensures that when an automated production gateway starts failing with `502 Bad Gateway` or silent connection hangs, you can diagnose the root cause immediately.
 
 ---
 
@@ -41,6 +41,18 @@ flowchart TD
     
     Gzip --> Final["8. Set Final Headers & Flush Wire:\nContent-Type, Content-Length\nCache-Control, Vary, Security Headers\n-> 200 OK"]
     Raw --> Final
+
+    classDef entry fill:#6366f1,stroke:#4338ca,stroke-width:2px,color:#fff;
+    classDef decision fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
+    classDef err fill:#ef4444,stroke:#b91c1c,stroke-width:2px,color:#fff;
+    classDef ok fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    classDef proc fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+
+    class Client,TLS entry;
+    class Preflight,ETagCheck,Compress decision;
+    class C404,C405,C406 err;
+    class CORS,C304,Final ok;
+    class Router,Auth,Serialize,Gzip,Raw proc;
 ```
 
 ---
@@ -63,6 +75,7 @@ Your capstone project requires building a **Catalog & Inventory Service** withou
 
 ```mermaid
 sequenceDiagram
+    autonumber
     actor Client as Mobile Client App
     participant Server as Custom Hand-Written HTTP Server
 
@@ -83,13 +96,25 @@ The developers calculated the `Content-Length` header using language string leng
 
 Because UTF-8 characters and emojis consume 2 to 4 bytes each, the declared `Content-Length` did not match the actual byte count transmitted over the TCP socket. The client browser's TCP buffer held the socket open, waiting for the missing bytes that never arrived until the connection timed out.
 
-### The Fix
-Always calculate `Content-Length` from the encoded **byte slice / Buffer**:
+### The Verified Fix
+Always calculate `Content-Length` from the encoded **byte slice / Buffer** (after compression, if applied):
 ```go
 // In Go:
 payloadBytes := []byte(jsonString)
 w.Header().Set("Content-Length", strconv.Itoa(len(payloadBytes))) // Byte count, not runes!
 ```
+
+---
+
+## 2.5 Production Anti-Patterns & Pitfalls
+
+| Anti-Pattern / Mistake | Production Symptom | Verified Fix |
+| :--- | :--- | :--- |
+| **`Content-Length` from String Length** | UTF-8/emoji payloads hang until 504 timeout or truncate mid-JSON | Always compute `Content-Length` from the final compressed UTF-8 byte buffer (`len(bytes)`). |
+| **Sending Body Bytes on `304 Not Modified`** | Client HTTP parsers desync or corrupt keep-alive connection pools | Return `304` with headers only and **0 body bytes** (RFC 9110 §15.4.5). |
+| **Sending Both `Content-Length` & `chunked`** | Reverse proxies reject response as HTTP Request Smuggling (502) | Emit **either** `Content-Length` (known size) **or** `Transfer-Encoding: chunked`, never both. |
+| **Omitting `Vary: Accept-Encoding`** | Proxies serve Gzipped JSON to clients that cannot decompress it | Always set `Vary: Accept, Accept-Encoding` whenever responses are negotiated. |
+| **Dynamic `{id}` Shadowing Static Routes** | `GET /v1/products/featured` hits `{id}="featured"` and returns `404` | Register static literal routes in the Radix tree with higher priority than param nodes. |
 
 ---
 

@@ -1,14 +1,14 @@
 # Module 12: CDN and Edge Caching
 
+> [!TIP]
+> **The Golden Rule:** Use `CDN-Cache-Control` (or `s-maxage`) to configure aggressive caching at the edge (e.g. 24 hours) while keeping browser `max-age` short (e.g. 60 seconds), and always configure edge query-string normalization to strip marketing tracking parameters (`utm_*`).
+
 ## Why This Matters
 
 Module 06 established the foundational HTTP caching contract (`Cache-Control`, `ETags`, `304 Not Modified`). A **Content Delivery Network (CDN)**—such as Cloudflare, Fastly, AWS CloudFront, or Akamai—takes that exact contract and scales it across hundreds of distributed Points of Presence (PoPs) globally:
 * **The Speed of Light Limit:** Network latency has a physical minimum determined by distance. A user in Sydney requesting data from an AWS origin in Virginia suffers a minimum $\sim 180\text{ms}$ speed-of-light round-trip penalty. Serving cached assets from a Sydney edge PoP cuts response time to **sub-$8\text{ms}$**.
 * **Origin Shielding:** Without an intermediate shield tier, a traffic spike across 300 global edge PoPs causes 300 simultaneous cache misses, creating a catastrophic distributed thundering herd that annihilates your database.
 * **Instant Global Invalidation:** Relying on URL-by-URL cache purges during breaking changes is brittle and slow. Modern architectures use **Surrogate Keys (Cache-Tags)** to purge 50,000 related product pages across the entire planet in under $150\text{ms}$.
-
-> [!TIP]
-> **The Golden Rule:** Use `CDN-Cache-Control` (or `s-maxage`) to configure aggressive caching at the edge (e.g. 24 hours) while keeping browser `max-age` short (e.g. 60 seconds), and always configure edge query-string normalization to strip marketing tracking parameters (`utm_*`).
 
 ---
 
@@ -46,8 +46,15 @@ flowchart TD
 
     ShieldPoP -->|1 Request to Origin| App
 
-    style ShieldPoP fill:#dcfce7,stroke:#16a34a,stroke-width:2px
-    style App fill:#fef3c7,stroke:#d97706,stroke-width:2px
+    classDef users fill:#6366f1,stroke:#4338ca,stroke-width:2px,color:#fff;
+    classDef edge fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+    classDef shield fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    classDef origin fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
+
+    class U1,U2,U3 users;
+    class PoP1,PoP2,PoP3 edge;
+    class ShieldPoP shield;
+    class App origin;
 ```
 
 ---
@@ -83,6 +90,7 @@ Every major CDN identifies its caching decision in standard response headers:
 
 ```mermaid
 sequenceDiagram
+    autonumber
     actor Users as 200,000 Global Readers
     participant Edge as 280 Edge PoPs Worldwide (No Shield)
     participant Origin as Backend Origin Server & DB
@@ -103,11 +111,12 @@ A high-traffic digital news publication published a breaking global scoop. To en
 ### The Root Cause
 The CDN was configured with direct origin routing across **280 worldwide Points of Presence without Origin Shielding**. When all 280 PoPs experienced a concurrent cache miss, each PoP independently forwarded the request to the origin at the exact same millisecond, creating an accidental distributed denial-of-service attack against their own database.
 
-### The Fix
+### The Verified Fix
 1. **Enable Origin Shielding:** Designate a single central PoP (e.g. AWS Virginia or Frankfurt) as the Origin Shield. When edge PoPs worldwide miss cache, they route to the Shield. The Shield executes a single request to the origin and fans the response back out to all other PoPs.
 2. **Enable `stale-while-revalidate` and `stale-if-error`:**
 ```http
-Cache-Control: public, s-maxage=3600, stale-while-revalidate=60, stale-if-error=86400
+Cache-Control: public, max-age=60
+CDN-Cache-Control: max-age=3600, stale-while-revalidate=60, stale-if-error=86400
 ```
 
 ---
@@ -116,6 +125,7 @@ Cache-Control: public, s-maxage=3600, stale-while-revalidate=60, stale-if-error=
 
 ```mermaid
 sequenceDiagram
+    autonumber
     actor AdTraffic as Black Friday Paid Ads (Google / Meta)
     participant Edge as CDN Edge (Raw Cache Key: Method + URL + Query)
     participant Origin as Product Catalog Backend
@@ -132,9 +142,38 @@ sequenceDiagram
     Note over Origin: 98% of all Black Friday traffic bypassed cache, crushing origin!
 ```
 
-### The Root Cause & The Fix
+### The Root Cause & The Verified Fix
 * **The Failure:** By default, CDNs include the complete URL query string in the cache key. When marketing teams launched ad campaigns with unique tracking query parameters (`utm_source`, `utm_medium`, `fbclid`, `gclid`), every single customer received a unique URL, driving the CDN cache hit ratio from **95% down to 2%**.
-* **The Fix:** Configure edge **Query String Normalization** at the CDN tier. Strip all analytics and marketing parameters from the cache key before lookup while forwarding only the necessary application parameters to the origin.
+* **The Verified Fix:** Configure edge **Query String Normalization** (e.g. Cloudflare Workers / Fastly VCL) to strip marketing parameters from the cache key before lookup:
+```javascript
+// Cloudflare Worker: Strip tracking query params from CDN Cache Key
+export default {
+  async fetch(request) {
+    const url = new URL(request.url);
+    for (const param of ['utm_source', 'utm_medium', 'utm_campaign', 'fbclid', 'gclid']) {
+      url.searchParams.delete(param);
+    }
+    return fetch(request, { cf: { cacheKey: url.toString(), cacheEverything: true } });
+  },
+};
+```
+
+---
+
+## 3.5 Edge Latency & Scale Comparison + Production Pitfalls
+
+| Delivery Tier | Typical Latency (Sydney $\rightarrow$ US Origin) | Origin Requests (100k RPM Spike) | Cache Hit Ratio |
+| :--- | :--- | :--- | :--- |
+| **Direct to Origin (No CDN)** | ~180–240 ms | 100,000 RPM (Origin Overload) | 0% |
+| **CDN Edge (No Origin Shield)** | ~8–15 ms (Hit) | ~280 concurrent misses per purge | ~85–92% |
+| **CDN Edge + Origin Shield + SWR** | **~5–10 ms (Hit)** | **1 request per TTL** (Singleflight) | **98–99.5%** |
+
+| Anti-Pattern / Mistake | Production Symptom | Verified Fix |
+| :--- | :--- | :--- |
+| **Using `max-age=86400` Without `s-maxage`** | Purging CDN leaves users seeing stale/broken pages for 24 hours | Keep browser `max-age=60` and set `CDN-Cache-Control: max-age=86400`. |
+| **Triggering "Purge All" on Every Deploy** | Global stampede across 300 PoPs crashes origin DB | Use surgical `Cache-Tag` / `Surrogate-Key` purges for changed entities only. |
+| **Default Query-String Cache Keys** | Paid ad traffic (`?gclid=...`) achieves <5% cache hit rate | Strip `utm_*`, `fbclid`, and `gclid` at the edge before cache key hashing. |
+| **Forgetting `Vary: Accept-Encoding`** | Edge serves Gzip bytes to a client that requested uncompressed/Brotli | Always emit `Vary: Accept-Encoding` on compressed cacheable responses. |
 
 ---
 
