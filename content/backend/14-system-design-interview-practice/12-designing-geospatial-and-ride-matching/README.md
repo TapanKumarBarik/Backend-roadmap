@@ -58,23 +58,25 @@ The entire live driver state comfortably fits in RAM on a single modest server, 
 
 ## 3. High-Level Architecture
 
-```
-[ Active Drivers ]  (GPS ping every 4s)
-        │
-        ▼ (WebSocket / gRPC)
-[ Edge Connection Gateways ] (SSL termination, session management)
-        │
-        ▼
-[ Location Ingestion Service ] ──► [ Kafka Topic: driver-locations ]
-        │                                    │
-        ▼                                    ▼
-[ Live Spatial Index (H3 / RAM) ]   [ Trip History Archive (Cassandra/S3) ]
-        ▲
-        │ (Query nearest k-ring drivers)
-[ Dispatch & Matching Engine ] ◄── [ Ride Request API ] ◄── [ Rider App ]
-        │
-        ├─► [ Lock Manager / Lease Coordinator (Redis) ]
-        └─► [ Match Notification (Push / WebSocket) ] ──► [ Matched Driver ]
+```mermaid
+flowchart TD
+    DRV["Active Drivers (5M, GPS ping / 4s)"] -->|WebSocket / gRPC| GW["Edge Connection Gateways (TLS)"]
+    GW --> ING["Location Ingestion Service"]
+    ING -->|Async Stream| KFK["Kafka: driver-locations"]
+    KFK --> ARCH["Trip & Location Archive (Cassandra / S3)"]
+    ING -->|"H3 Index Update"| IDX["Live Spatial Index (H3 / RAM Shards)"]
+
+    RDR["Rider App"] -->|"POST /v1/rides"| DISP["Dispatch & Matching Engine"]
+    DISP -->|"1. k-ring RAM lookup"| IDX
+    DISP -->|"2. SET lock:driver:D1 NX EX 15"| REDIS["Redis Lease Coordinator"]
+    DISP -->|"3. Push Offer (15s TTL)"| DRV
+
+    classDef fast fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    classDef dist fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+    classDef warn fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
+    class IDX,REDIS fast;
+    class ING,DISP,GW dist;
+    class KFK,ARCH warn;
 ```
 
 ### Components
@@ -156,11 +158,49 @@ When a rider requests a car, the system must not assign the same driver to two r
 ```
 
 ### Preventing Race Conditions with Distributed Leases
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor R1 as Rider A
+    actor R2 as Rider B
+    participant Disp as Dispatch Engine
+    participant Redis as Redis Lease (NX EX 15)
+    participant D1 as Driver D1
+
+    R1->>Disp: Request pickup (H3 cell 8828308281fffff)
+    R2->>Disp: Request pickup (same cell, 2ms later)
+    Disp->>Redis: SET lock:driver:D1 rider_A NX EX 15
+    Redis-->>Disp: OK (Lease granted to Rider A)
+    Disp->>Redis: SET lock:driver:D1 rider_B NX EX 15
+    Redis-->>Disp: nil (Already leased! Fallback to Driver D2)
+    Disp->>D1: Push offer for Rider A (15s countdown)
+```
+
 When candidate driver `D1` is selected:
 1. Dispatch issues an atomic `SET lock:driver:D1 rider_123 NX EX 15` in Redis.
 2. If acquired, driver `D1` receives the match push notification with a 15-second countdown timer.
 3. If driver accepts, the status transitions to `ACCEPTED` in PostgreSQL and the lease is converted to an active trip.
-4. If driver rejects or timer expires, the lock is released and the dispatch engine immediately falls back to candidate `D2`.
+4. If driver rejects or timer expires, the lock is released (via Lua check-and-delete verifying `rider_123` owns the lock) and the dispatch engine immediately falls back to candidate `D2`.
+
+### Production Implementation (Python: Atomic Driver Lease & Safe Release)
+
+```python
+import redis
+
+UNLOCK_LUA = """
+if redis.call("GET", KEYS[1]) == ARGV[1] then
+    return redis.call("DEL", KEYS[1])
+end
+return 0
+"""
+
+def try_lease_driver(r: redis.Redis, driver_id: str, rider_id: str, ttl_sec: int = 15) -> bool:
+    return bool(r.set(f"lock:driver:{driver_id}", rider_id, nx=True, ex=ttl_sec))
+
+def release_driver_lease(r: redis.Redis, driver_id: str, rider_id: str) -> None:
+    r.eval(UNLOCK_LUA, 1, f"lock:driver:{driver_id}", rider_id)
+```
 
 ---
 
@@ -174,8 +214,32 @@ $$\text{Surge Multiplier} = f\left(\frac{\text{Demand (ride requests in cell ove
 
 ---
 
-## 7. Bottlenecks and Tradeoffs
+## 7. Production War Story: The Stadium Concert Spatial-Shard Collapse
+
+### The Incident
+When an 80,000-person stadium concert ended at 11:15 PM, 14,000 riders opened the app simultaneously inside **3 adjacent H3 cells**.
+1. The dispatch engine ran unthrottled $k$-ring broadcasts to every nearby driver for all 14,000 riders at once.
+2. Because the spatial index was sharded by **H3 Resolution-8 cell** instead of a broader metro/Resolution-5 parent cell, **100% of those 14,000 queries hit a single RAM shard**, spiking its CPU to 100% and triggering cascading `504` timeouts across the entire city!
+
+### The Verified Fix
+1. **Shard by Coarse Parent Cell (H3 Res-5) + Read Replicas:** Spread hot-spot read traffic across read replicas within the metro shard.
+2. **Batch & Queue Match Offers:** Buffer surge-zone requests in 500ms micro-batches and solve bipartite Rider–Driver matching globally rather than firing 14,000 greedy broadcasts.
+
+---
+
+## 8. Bottlenecks and Tradeoffs
 
 1. **Cell Boundary Jitter:** A driver parked right on the border between two H3 cells might alternate between them due to GPS noise. Solution: apply hysteresis filtering (require 3 consecutive pings in the new cell before migrating spatial buckets).
 2. **Thundering Herd on Hot Events:** When a concert or sports game ends, 10,000 riders request pickups in the same H3 cell within 60 seconds. Solution: rate limit dispatch broadcasts, queue requests in an order buffer, and expand search radius outward in batches.
 3. **Partitioning with Consistent Hashing:** Shard the in-memory spatial index by City ID or H3 Level-4 parent cell using consistent hashing (e.g. Ringpop). If a shard fails, adjacent replicas reconstitute the active driver list from the Kafka heartbeat topic in seconds.
+
+---
+
+## 9. Interview Practice Exercises
+
+1. **Why does H3 beat Geohash for $k$-ring radius searches?**
+   <details><summary>Show Answer</summary>In square Geohash/S2 grids, diagonal neighbors are $\sqrt{2} \approx 1.414\times$ farther than orthogonal neighbors. In H3 hexagons, all 6 neighbors have identical centroid distances, making concentric radius expansion uniform.</details>
+2. **Why must `release_driver_lease()` use a Lua `GET == rider_id` check instead of bare `DEL`?**
+   <details><summary>Show Answer</summary>If Dispatch Worker A stalls for 16 seconds, Driver D1's 15-second lease expires and Rider B acquires it. A bare `DEL` from Worker A would accidentally delete Rider B's active lease!</details>
+3. **Why shouldn't 1.25M driver pings/sec hit PostgreSQL directly?**
+   <details><summary>Show Answer</summary>1.25M writes/sec would saturate B-Tree index locks, WAL disk IOPS, and MVCC vacuuming immediately. Keep live ephemeral coordinates in RAM/Redis/H3 and stream asynchronously to Kafka for cold trip archives.</details>
