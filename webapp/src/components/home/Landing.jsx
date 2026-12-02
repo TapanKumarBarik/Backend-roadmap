@@ -11,11 +11,14 @@ import { TRUST } from '../../config/trust.js';
 import { PATH_ROUTE, pageUrl } from '../../lib/appPages.js';
 import { FALLBACK_START_FILE, HERO, PICK, LIBRARY, TOPICS_LINE, VIDEO, ACCOUNT, OPEN_SOURCE } from '../../config/landing.js';
 import { TOPIC_ROUTE } from '../../lib/appPages.js';
+import '../../styles/areas.css';
 import '../../styles/landing.css';
 
 // Its own chunk: the front door does not wait for the practice catalog or the page-view ranking.
 const PracticeStrip = lazy(() => import('./PracticeStrip.jsx'));
 const PopularLessons = lazy(() => import('./PopularLessons.jsx'));
+// The drawings on the area cards: their own chunk, so the front door's first load stays small. Each card's picture box has a fixed height, so nothing moves when they arrive.
+const AreaArt = lazy(() => import('./AreaArt.jsx'));
 
 // The front door, shown to someone who has not started yet (see hooks/useLanding.js). It has one job: help a newcomer choose
 // where to begin. So it is six short sections in the order a newcomer asks the questions: what is this and what do I do first
@@ -43,6 +46,8 @@ export default function Landing({ stats, videoData, nodeByFile, user, onLogin, o
   });
 
   const modules = stats?.modules;
+  const areaIds = Object.keys(stats?.curricula || {});
+  const trackTotal = areaIds.reduce((sum, id) => sum + (stats.curricula[id].tracks || 0), 0);
   const startFile = stats?.curricula?.backend?.start || FALLBACK_START_FILE;
   const paths = stats?.paths || [];
   const topics = stats?.topics || [];
@@ -56,8 +61,10 @@ export default function Landing({ stats, videoData, nodeByFile, user, onLogin, o
   const videoTotals = totals(videos);
 
   return (
+    <div className="lp-page">
     <div className="lp">
       <section className="lp-hero" aria-labelledby="lp-h1">
+        <div className="lp-hero-main">
         <p className="lp-eyebrow">{HERO.eyebrow}</p>
         <h1 id="lp-h1">{HERO.headline}</h1>
         <p className="lp-lead">{HERO.lead(modules)}</p>
@@ -72,6 +79,50 @@ export default function Landing({ stats, videoData, nodeByFile, user, onLogin, o
           <span>{HERO.searchLabel(modules)}</span>
         </button>
         <p className="lp-facts">{HERO.facts(modules, videoTotals.count)}</p>
+        </div>
+        {modules && (
+          <aside className="lp-panel" aria-label={HERO.panel.label}>
+            <p className="lp-panel-label">{HERO.panel.label}</p>
+            <p className="lp-panel-big"><span>{modules.written.toLocaleString('en-US')}</span>{HERO.panel.big}</p>
+            <dl className="lp-panel-row">
+              <div><dt>{HERO.panel.tracks}</dt><dd>{trackTotal}</dd></div>
+              <div><dt>{HERO.panel.areas}</dt><dd>{areaIds.length}</dd></div>
+            </dl>
+          </aside>
+        )}
+      </section>
+
+      <section className="lp-sec" aria-labelledby="lp-areas">
+        <p className="lp-eyebrow lp-eyebrow-quiet">{LIBRARY.eyebrow}</p>
+        <h2 id="lp-areas">{LIBRARY.heading}</h2>
+        <p className="lp-sec-sub">{LIBRARY.sub}</p>
+        <ul className="lp-areas">
+          {LIBRARY.items.map((p) => {
+            const c = stats?.curricula?.[p.id];
+            const target = c?.overview || c?.start;
+            const body = (
+              <>
+                <span className="lp-area-art"><Suspense fallback={null}><AreaArt id={p.id} /></Suspense></span>
+                <span className="lp-area-body">
+                  <span className="lp-area-t">{p.title}</span>
+                  <span className="lp-area-b">{p.blurb}</span>
+                  {c && <span className="lp-area-m">{LIBRARY.meta(p.id, c)}</span>}
+                  {target && <span className="lp-area-go">{LIBRARY.openLabel} <ArrowRightIcon /></span>}
+                </span>
+              </>
+            );
+            return (
+              <li key={p.id}>
+                {target
+                  ? <a className="lp-area" data-area={p.id} {...link(target)}>{body}</a>
+                  : <div className="lp-area" data-area={p.id}>{body}</div>}
+              </li>
+            );
+          })}
+        </ul>
+        <p className="lp-more">
+          <button type="button" className="lp-link lp-link-button" onClick={onDismiss}>{LIBRARY.treeLabel} <ArrowRightIcon /></button>
+        </p>
       </section>
 
       {paths.length > 0 && (
@@ -107,33 +158,6 @@ export default function Landing({ stats, videoData, nodeByFile, user, onLogin, o
 
       <Suspense fallback={null}><PopularLessons nodeByFile={nodeByFile || {}} onOpenFile={onOpenFile} /></Suspense>
 
-      <section className="lp-sec" aria-labelledby="lp-areas">
-        <h2 id="lp-areas">{LIBRARY.heading}</h2>
-        <p className="lp-sec-sub">{LIBRARY.sub}</p>
-        <ul className="lp-areas">
-          {LIBRARY.items.map((p) => {
-            const c = stats?.curricula?.[p.id];
-            const target = c?.overview || c?.start;
-            return (
-              <li key={p.id}>
-                {target
-                  ? <a className="lp-area" {...link(target)}>
-                    <span className="lp-area-t">{p.title}</span>
-                    <span className="lp-area-b">{p.blurb}</span>
-                    {c && <span className="lp-area-m">{LIBRARY.meta(p.id, c)}</span>}
-                  </a>
-                  : <div className="lp-area">
-                    <span className="lp-area-t">{p.title}</span>
-                    <span className="lp-area-b">{p.blurb}</span>
-                  </div>}
-              </li>
-            );
-          })}
-        </ul>
-        <p className="lp-more">
-          <button type="button" className="lp-link lp-link-button" onClick={onDismiss}>{LIBRARY.treeLabel} <ArrowRightIcon /></button>
-        </p>
-      </section>
 
       {practice && <Suspense fallback={null}><PracticeStrip variant="landing" practice={practice} /></Suspense>}
 
@@ -174,7 +198,8 @@ export default function Landing({ stats, videoData, nodeByFile, user, onLogin, o
         </div>
       </section>
 
-      <SiteFooter />
+    </div>
+    <SiteFooter />
     </div>
   );
 }

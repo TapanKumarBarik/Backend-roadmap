@@ -20,6 +20,8 @@ export const HOME_META = {
 export const FALLBACK_START_FILE = 'backend/01-request-response-fundamentals/00-system-overview-and-request-flow/README.md';
 
 export const HERO = {
+  // The dark panel beside the headline: the size of the library in the build's own numbers (modules written, tracks, areas).
+  panel: { label: 'The library today', big: 'lessons across the areas below, free to read', tracks: 'tracks', areas: 'areas' },
   eyebrow: 'Free · No sign-up to read',
   headline: 'Build the engineering skills that matter.',
   // Said once, in plain words, and only what is true of every module: the interview questions are in the newer ones (see INSIDE).
@@ -51,7 +53,7 @@ export const TOPICS_LINE = {
 
 // The learning paths, as cards. The numbers come from the stats (`stats.paths`).
 export const PICK = {
-  heading: 'Pick a path',
+  heading: 'Not sure where to begin? Follow a path to the end.',
   sub: 'A path is a short, ordered route with a finish line. Choose one and work through it in order.',
   startLabel: 'Start this path',
   // The flagship paths each end in a project; the card names it on one line.
@@ -63,8 +65,10 @@ export const PICK = {
 // The whole library, one row per area. The names and the lines about them are site.config.json -> content.areas (the id is the
 // curriculum folder); the numbers come from the stats.
 export const LIBRARY = {
-  heading: 'Or browse by subject',
-  sub: 'Every module belongs to one of these areas. The paths above are routes through them.',
+  eyebrow: 'Choose an area',
+  heading: 'Pick the area you need this month.',
+  sub: 'Every module belongs to one of these areas. The paths below are routes through them.',
+  openLabel: 'Open the area',
   startLabel: (title) => `Start ${title}`,
   tracksLabel: 'See the tracks',
   // The way from here to the working curriculum (the sidebar and your progress), for someone who would rather look around.

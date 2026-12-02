@@ -8,10 +8,10 @@
 
 /* Page titles: clean, modern, high-contrast heading */
 #content h1, .doc-title, .planned-title {
-  font-family: var(--sans);
+  font-family: var(--head);
   text-transform: none;
-  letter-spacing: -.025em;
-  font-weight: 750;
+  letter-spacing: -.028em;
+  font-weight: 800;
   color: var(--fg);
   font-size: clamp(26px, 2.8vw, 36px);
   line-height: 1.2;
@@ -140,22 +140,31 @@
 
 /* Headings on landing and listing pages */
 #root :is(.lp h1) {
-  font-family: var(--sans);
+  font-family: var(--head);
   text-transform: none;
   letter-spacing: -.03em;
-  font-weight: 800;
+  font-weight: 900;
   color: var(--fg);
-  font-size: clamp(2rem, 4vw, 3.2rem);
-  line-height: 1.08;
+  font-size: clamp(2.3rem, 4.6vw, 4.1rem);
+  line-height: .98;
 }
 
-#root :is(.lp-sec h2, .lp-account h2, .lpath-picker-head h2, .lpath-done h2, .vid-head h2, #empty h2) {
-  font-family: var(--sans);
+#root :is(.lp-account h2, .lpath-picker-head h2, .lpath-done h2, .vid-head h2, #empty h2) {
+  font-family: var(--head);
   text-transform: none;
-  letter-spacing: -.02em;
-  font-weight: 700;
-  font-size: 22px;
-  line-height: 1.25;
+  letter-spacing: -.022em;
+  font-weight: 800;
+  font-size: 24px;
+  line-height: 1.2;
+}
+/* The front door's section titles are the loudest thing after the headline. */
+#root .lp-sec h2 {
+  font-family: var(--head);
+  text-transform: none;
+  font-weight: 900;
+  font-size: clamp(1.7rem, 3.4vw, 2.6rem);
+  line-height: 1.04;
+  letter-spacing: -.028em;
 }
 
 /* Table of Contents in Right Rail */

@@ -1,19 +1,23 @@
 /* The landing page (components/home/Landing.jsx). Everything is built from the app's own tokens, so it
    follows light, dark and auto themes with no theme-specific rules. Class names are prefixed lp- . */
 
-.lp { max-width: 1080px; margin: 0 auto; padding: 56px 32px 80px; color: var(--fg); }
+.lp-page { color: var(--fg); }
+.lp { max-width: 1280px; margin: 0 auto; padding: 56px 32px 80px; color: var(--fg); }
 .lp h1, .lp h2, .lp h3 { text-wrap: balance; }
 .lp a { text-decoration: none; }
 /* Text links keep the app's convention (blue and underlined); buttons and cards are not text links. */
 .lp-link { text-decoration: underline; text-underline-offset: 3px; }
 
 /* ── hero ───────────────────────────────────────────────────────────── */
-.lp-hero { max-width: 760px; padding: 24px 0 64px; }
+/* The headline and, beside it, the size of the library on a dark panel. Wraps to one column when narrow. */
+.lp-hero { display: flex; flex-wrap: wrap; gap: 40px 56px; align-items: stretch; padding: 24px 0 72px; }
+.lp-hero-main { flex: 1 1 520px; min-width: 0; max-width: 760px; }
 .lp-eyebrow {
-  margin: 0 0 18px; font-size: 12px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--signal);
+  margin: 0 0 18px; font-family: var(--mono); font-size: 12.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--signal);
 }
-.lp h1 { margin: 0 0 20px; font-size: clamp(2rem, 4vw, 3rem); line-height: 1.08; letter-spacing: -.028em; font-weight: 700; }
-.lp-lead { margin: 0 0 28px; max-width: 58ch; font-size: 17px; line-height: 1.6; color: var(--fg-muted); }
+.lp-eyebrow-quiet { color: var(--fg-muted); margin-bottom: 12px; }
+.lp h1 { margin: 0 0 22px; font-family: var(--head); font-size: clamp(2.3rem, 4.6vw, 4.1rem); line-height: .98; letter-spacing: -.03em; font-weight: 900; }
+.lp-lead { margin: 0 0 28px; max-width: 56ch; font-size: 19px; line-height: 1.55; color: var(--fg-muted); }
 .lp-cta { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
 .lp-facts { margin: 14px 0 0; font-size: 13px; color: var(--fg-subtle); font-variant-numeric: tabular-nums; }
 
@@ -39,15 +43,16 @@
 .lp-search svg { width: 15px; height: 15px; flex: none; }
 
 /* ── sections ───────────────────────────────────────────────────────── */
-.lp-sec { padding: 8px 0 56px; }
-.lp-sec h2, .lp-end h2 { margin: 0 0 8px; font-size: 24px; line-height: 1.2; letter-spacing: -.02em; font-weight: 700; }
-.lp-sec-sub { margin: 0 0 24px; max-width: 62ch; font-size: 15px; line-height: 1.6; color: var(--fg-muted); }
+.lp-sec { padding: 8px 0 72px; }
+.lp-sec h2, .lp-end h2 { margin: 0 0 10px; font-family: var(--head); font-size: clamp(1.7rem, 3.4vw, 2.6rem); line-height: 1.04; letter-spacing: -.028em; font-weight: 900; }
+.lp-sec-sub { margin: 0 0 28px; max-width: 62ch; font-size: 16.5px; line-height: 1.6; color: var(--fg-muted); }
 .lp-sec > h2:not(:has(+ .lp-sec-sub)) { margin-bottom: 22px; }
 
-.lp-paths { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.lp-card { display: flex; flex-direction: column; padding: 20px 22px; border: 1px solid var(--border-subtle); border-radius: var(--r-lg); background: var(--bg-raised); box-shadow: var(--shadow-sm); transition: border-color .15s ease, box-shadow .15s ease; }
+.lp-paths { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; }
+.lp-card { display: flex; flex-direction: column; padding: 24px; border: 1.5px solid var(--fg); border-radius: var(--r-lg); background: var(--bg-raised); transition: transform .18s ease, box-shadow .18s ease; }
+.lp-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md, 0 10px 24px rgba(15,20,25,.1)); }
 .lp-topic { margin-bottom: 8px; font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--signal); }
-.lp-card h3 { margin: 0 0 8px; font-size: 19px; line-height: 1.25; letter-spacing: -.012em; }
+.lp-card h3 { margin: 0 0 8px; font-family: var(--head); font-size: 22px; line-height: 1.2; letter-spacing: -.015em; font-weight: 800; }
 .lp-card p { margin: 0 0 12px; font-size: 14.5px; line-height: 1.55; color: var(--fg-muted); }
 .lp-card > p:not(.lp-project) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 .lp-card p.lp-project { font-size: 13px; color: var(--fg); }
@@ -76,21 +81,38 @@
 .lp-topics > a:not(.lp-link):hover { border-color: var(--fg-subtle); }
 .lp-topics > a:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 
-/* ── the subjects: a plain list, so it reads as a directory and the paths above stay the only cards ── */
-.lp-areas { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border-subtle); }
-.lp-areas li { border-bottom: 1px solid var(--border-subtle); }
-.lp-area { display: grid; grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) auto; align-items: baseline; gap: 4px 24px; padding: 14px 8px; color: var(--fg); border-radius: var(--r-sm); }
-a.lp-area:hover { background: var(--hover); }
-.lp-area-t { font-size: 15.5px; font-weight: 650; }
-.lp-area-b { font-size: 14px; line-height: 1.5; color: var(--fg-muted); }
-.lp-area-m { font-size: 12.5px; font-family: var(--mono); color: var(--fg-subtle); white-space: nowrap; }
+/* ── the areas: image-led cards. Each has its own colour (--area, areas.css) on a tint, with a small drawing of what it is about ── */
+.lp-areas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 24px; }
+.lp-areas li { display: flex; }
+.lp-area { display: flex; flex-direction: column; width: 100%; overflow: hidden; color: var(--fg); background: var(--bg-raised); border: 1px solid var(--border-subtle); border-radius: var(--r-lg); transition: transform .18s ease, box-shadow .18s ease; }
+a.lp-area:hover { transform: translateY(-3px); box-shadow: var(--shadow-md, 0 14px 30px rgba(15,20,25,.12)); }
+.lp-area-art { display: flex; align-items: center; justify-content: center; height: 170px; background: var(--area-tint); }
+.lp-area-art svg { width: min(260px, 90%); height: auto; }
+.lp-area-body { display: flex; flex-direction: column; gap: 10px; flex-grow: 1; padding: 22px 24px 24px; }
+.lp-area-t { font-family: var(--head); font-size: 24px; font-weight: 800; letter-spacing: -.015em; line-height: 1.15; }
+.lp-area-b { flex-grow: 1; font-size: 15px; line-height: 1.55; color: var(--fg-muted); }
+.lp-area-m { font-size: 12.5px; font-family: var(--mono); color: var(--fg-subtle); }
+.lp-area-go { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 650; color: var(--area); transition: gap .18s ease; }
+.lp-area-go svg { width: 13px; height: 13px; }
+a.lp-area:hover .lp-area-go { gap: 12px; }
+
+/* ── the size of the library, on a dark panel beside the headline ── */
+.lp-panel { flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; padding: 36px; border-radius: 20px; background: #0e1116; color: #fff; border: 1px solid #2a313b; }
+.lp-panel p { margin: 0; }
+.lp-panel-label { font-family: var(--mono); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: #9aa2ae; }
+.lp-panel-big { font-size: 17px; line-height: 1.4; color: #c5cbd4; }
+.lp-panel-big span { display: block; margin-bottom: 6px; font-family: var(--head); font-size: clamp(3.4rem, 8vw, 6.5rem); font-weight: 900; line-height: .9; letter-spacing: -.045em; color: #fff; font-variant-numeric: tabular-nums; }
+.lp-panel-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin: 0; padding-top: 24px; border-top: 1px solid #2a313b; }
+.lp-panel-row div { display: flex; flex-direction: column-reverse; gap: 4px; }
+.lp-panel-row dt { font-size: 14px; color: #9aa2ae; }
+.lp-panel-row dd { margin: 0; font-family: var(--head); font-size: 2.5rem; font-weight: 800; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
 
 /* ── practice on the front door: three cards in one row (the cards themselves are practice.css) ── */
 .practice-strip.lp-sec .pr-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 /* ── the small print: an account is optional, a mistake is welcome ── */
 .lp-end { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 32px; padding: 32px 0; border-top: 1px solid var(--border-subtle); margin-bottom: 8px; }
-.lp-end h2 { font-size: 18px; }
+.lp-end h2 { font-size: 22px; letter-spacing: -.02em; }
 .lp-end p { margin: 0 0 12px; max-width: 52ch; font-size: 14.5px; line-height: 1.6; color: var(--fg-muted); }
 .lp-end .gsi-btn { height: auto; padding: 10px 18px 10px 14px; font-size: 14.5px; gap: 10px; background: var(--bg); box-shadow: var(--shadow-sm); }
 .lp-end .gsi-btn span { display: inline; }
@@ -99,16 +121,15 @@ a.lp-area:hover { background: var(--hover); }
 /* ── narrower screens ───────────────────────────────────────────────── */
 @media (max-width: 900px) {
   .lp { padding: 40px 24px 64px; }
-  .lp-paths, .lp-fresh, .practice-strip.lp-sec .pr-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .lp-area { grid-template-columns: minmax(0, 1fr) auto; }
-  .lp-area-b { grid-column: 1 / -1; grid-row: 2; }
+  .lp-fresh, .practice-strip.lp-sec .pr-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 600px) {
   .lp { padding: 28px 20px 56px; }
   .lp-lead { font-size: 16px; }
   .lp-cta { flex-direction: column; }
   .lp-btn { width: 100%; }
-  .lp-paths, .lp-fresh, .practice-strip.lp-sec .pr-cards { grid-template-columns: minmax(0, 1fr); }
+  .lp-fresh, .practice-strip.lp-sec .pr-cards { grid-template-columns: minmax(0, 1fr); }
   .lp-sec { padding-bottom: 44px; }
-  .lp-area-m { grid-column: 1 / -1; }
 }
+
+@media (prefers-reduced-motion: reduce) { .lp-area, .lp-card, .lp-area-go { transition: none; } a.lp-area:hover, .lp-card:hover { transform: none; } }

@@ -69,6 +69,7 @@ export default function EmptyState({
   const pickPath = (id) => { onPickPath(id); onChoosing(false); };
 
   return (
+    <>
     <div id="empty" className={onDashboard ? 'gm-screen' : undefined}>
       {onDashboard && (
         <Suspense fallback={<DashboardSkeleton />}>
@@ -137,7 +138,8 @@ export default function EmptyState({
       {practice && <Suspense fallback={null}><PracticeStrip variant="dashboard" practice={practice} /></Suspense>}
       {community && <Suspense fallback={null}><CommunityStrip variant="dashboard" community={community} user={user} /></Suspense>}
 
-      <SiteFooter />
     </div>
+    <SiteFooter />
+    </>
   );
 }

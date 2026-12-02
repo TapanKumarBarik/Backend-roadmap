@@ -27,7 +27,7 @@ a:hover { text-decoration: underline; }
   background: var(--bg); position: relative; z-index: 30;
 }
 @media (max-width: 360px) { #topbar { padding: 0; gap: 8px;} }
-.brand { display: flex; align-items: center; gap: 9px; font-weight: 650; font-size: 14.5px; letter-spacing: -.01em; background: none; border: 0; color: inherit; padding: 0; }
+.brand { display: flex; align-items: center; gap: 9px; font-family: var(--head); font-weight: 800; font-size: 15.5px; letter-spacing: -.015em; background: none; border: 0; color: inherit; padding: 0; }
 /* The logo tile (components/common/BrandMark.jsx), in the header and the footer. */
 .mark {
   width: 24px; height: 24px; border-radius: var(--r-sm); flex-shrink: 0;
@@ -59,13 +59,24 @@ kbd {
 .skip-link:focus { top: 8px; }
 
 /* Shared by the landing page and the dashboard (components/common/SiteFooter.jsx). */
-.site-footer { margin-top: 48px; font-size: 12.5px; color: var(--fg-subtle); }
-.site-footer .sf-row { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: 0 0 6px; color: inherit; }
-.site-footer .sf-brand { gap: 9px; margin-bottom: 12px; }
-.site-footer .sf-brand strong { color: var(--fg); }
-.site-footer a { color: var(--fg-muted); text-decoration: underline; text-underline-offset: 3px; }
-.site-footer a:hover { color: var(--fg); }
-.site-footer strong { color: var(--fg-muted); font-weight: 600; }
+/* The footer is a dark band in every theme, so a page has a frame (components/common/SiteFooter.jsx). */
+.site-footer { margin-top: 64px; background: #0e1116; color: #c5cbd4; font-size: 14.5px; border-top: 1px solid #2a313b; }
+.site-footer .sf-inner { max-width: 1280px; margin: 0 auto; padding: 56px 32px 32px; }
+.site-footer .sf-cols { display: flex; flex-wrap: wrap; gap: 36px 64px; }
+.site-footer .sf-col { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.site-footer .sf-about { flex: 2 1 300px; gap: 14px; }
+.site-footer .sf-brand { display: flex; align-items: center; gap: 12px; margin: 0; font-family: var(--head); font-size: 26px; letter-spacing: -.02em; }
+.site-footer .sf-brand strong { color: #fff; font-weight: 900; }
+.site-footer .sf-blurb { margin: 0; max-width: 40ch; line-height: 1.6; }
+.site-footer .sf-h { margin: 0 0 4px; font-family: var(--mono); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: #9aa2ae; }
+.site-footer a { color: #c5cbd4; text-decoration: none; }
+.site-footer a:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.site-footer a:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 2px; }
+.site-footer .sf-base { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 40px 0 0; padding-top: 24px; border-top: 1px solid #2a313b; font-size: 13px; color: #9aa2ae; }
+.site-footer .sf-base a { color: #9aa2ae; text-decoration: underline; text-underline-offset: 3px; }
+.site-footer .sf-base a:hover { color: #fff; }
+.site-footer strong { color: #c5cbd4; font-weight: 600; }
+@media (max-width: 600px) { .site-footer .sf-inner { padding: 40px 20px 28px; } }
 .icon-btn {
   width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--r-sm);
   border: 1px solid transparent; background: transparent; color: var(--fg-muted);
