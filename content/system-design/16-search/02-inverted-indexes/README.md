@@ -162,6 +162,22 @@ stateDiagram-v2
 
 **When not to index positions/offsets:** If a field is only used for single-term matching or bag-of-words scoring (e.g., tags, categories, short keywords), set `index_options: docs` (or `freqs`). Storing positions and character offsets wastes 30–60% of disk and page cache.
 
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant A as Analyzer & Tokenizer
+    participant T as Term Dictionary (.tim)
+    participant P as Postings (.doc/.frq)
+    participant S as BM25 Scorer
+    C->>A: Query ("distributed cache")
+    A->>T: Normalized tokens ["distribut", "cach"]
+    T-->>P: Block pointers & skip-list offsets
+    P->>P: Intersect docID posting lists (skip-to)
+    P-->>S: Matching docIDs + term frequencies
+    S-->>C: Ranked Top-K results (BM25 score)
+```
+
 ---
 
 ## 8. Hierarchical Budgets & Design Rules

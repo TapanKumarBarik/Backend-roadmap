@@ -151,6 +151,28 @@ flowchart TB
 | **How does Warm Standby differ from Pilot Light?** | **Pilot Light** keeps compute at `0` (only data replicates live); **Warm Standby** runs a scaled-down *working* copy of the entire stack (e.g., 20% pods + smaller DB) so you can continuously run synthetic tests against DR and absorb traffic immediately on cutover. |
 | **When NOT to use Active-Active?** | When your business tolerates a 5–30 minute RTO, when your team is small, or when your data model requires strict global ACID serializability without the budget for Spanner/CockroachDB. |
 
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as Global Users
+    participant DNS as Route53 / GeoDNS
+    participant P as Primary (us-east-1)
+    participant S as DR DB Replica (us-west-2)
+    participant DR as DR App Stack (us-west-2)
+
+    P->>S: Continuous async WAL replication (RPO < 5s)
+    DNS->>P: Health check probe (/healthz)
+    P--xDNS: Timeout / 503 (Region outage)
+    Note over DNS,S: Health check fails 3 consecutive probes
+    DR->>S: Fence old primary & promote replica to Read/Write
+    S-->>DR: Promotion complete (new primary ready)
+    DNS->>DNS: Flip DNS / ARC weight (100% -> us-west-2)
+    U->>DNS: Resolve api.example.com
+    DNS-->>U: Return us-west-2 endpoint (low TTL 30s)
+    U->>DR: Route live traffic to DR App Stack
+    DR->>S: Read/Write queries succeed in us-west-2
+```
+
 ---
 
 ## 8. Hierarchical Budgets & Design Rules

@@ -156,6 +156,31 @@ stateDiagram-v2
 
 **When not to use Prometheus:** Do not use Prometheus for **per-user billing**, **audit trails**, or **exact event counting** where losing a 15s scrape on crash is unacceptable. Prometheus is an eventually-consistent operational telemetry system, not an ACID ledger.
 
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as App Pod (/metrics)
+    participant Prom as Prometheus Server
+    participant TSDB as TSDB (WAL + Blocks)
+    participant Graf as Grafana
+    participant AM as Alertmanager
+    participant PD as PagerDuty
+
+    loop Every 15s (scrape_interval)
+        Prom->>App: GET /metrics (scrape_timeout 10s)
+        App-->>Prom: OpenMetrics text (counters, histograms)
+        Prom->>TSDB: Append samples to WAL & memory chunks
+    end
+    Graf->>Prom: PromQL query (rate + histogram_quantile)
+    Prom->>TSDB: Scan time-series blocks
+    TSDB-->>Prom: Aggregated series
+    Prom-->>Graf: Render p99 latency & error panels
+    Prom->>Prom: Evaluate alert rule (Pending -> Firing after 3m)
+    Prom->>AM: POST /api/v2/alerts (Firing)
+    AM->>AM: Group by (cluster, service) & check inhibition
+    AM->>PD: Send single deduplicated incident page
+```
+
 ---
 
 ## 8. Hierarchical Budgets & Design Rules

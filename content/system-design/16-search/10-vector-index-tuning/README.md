@@ -144,6 +144,20 @@ stateDiagram-v2
 
 **When not to quantise:** If your total dataset fits in $< 8\text{ GB}$ RAM as `float32` or `float16`, skip `int8`/binary quantisation complexity and keep full precision.
 
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant F as Metadata Filter
+    participant H as HNSW Graph (int8 RAM)
+    participant N as NVMe Vector Store
+    C->>F: Query vector + filter + efSearch=100
+    F-->>H: Allowed docID bitset
+    H->>H: Greedy upper-layer descent -> Layer 0 beam search
+    H-->>N: Top 3*K candidate IDs (filtered)
+    N-->>C: Exact float32 rescore -> Top-K results
+```
+
 ---
 
 ## 8. Hierarchical Budgets & Design Rules

@@ -161,6 +161,28 @@ stateDiagram-v2
 **When NOT to use Microservices at all:**
 - Early-stage startups (<15 engineers) searching for product-market fit—boundaries will change every month; start with a **Modular Monolith**.
 
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant GW as API Gateway
+    participant O as Order Service
+    participant I as Inventory Service
+    participant P as Payment Service (Degraded)
+
+    C->>GW: POST /checkout (timeout 5s)
+    GW->>O: CreateOrder() (3 retries)
+    O->>I: ReserveStock() (3 retries)
+    I->>P: ChargeCard() (3 retries)
+    P--xI: 504 Timeout (DB lock)
+    Note over O,P: Each hop retries 3x -> 3 x 3 x 3 = 27x amplification!
+    I->>P: Retry #1, #2, #3
+    P--xI: Thread pool exhausted (503)
+    I--xO: Retry storm saturates Inventory workers
+    O--xGW: Cascading 503 failure across all services
+    GW--xC: Checkout completely down despite only Payment slowness
+```
+
 ---
 
 ## 8. Hierarchical Budgets & Design Rules

@@ -149,6 +149,33 @@ stateDiagram-v2
 - Tiny (< 100 KB) synchronous JSON/form payloads where the API immediately parses and discards the data in-memory without persisting a blob.
 - Ultra-low-latency synchronous workflows where a user cannot wait 1–2 seconds for async scanning (though even then, upload to Quarantine and stream-scan inline is rare).
 
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant API as API Server
+    participant DB as Metadata DB
+    participant Q as S3 Quarantine
+    participant W as SQS + Scanner Worker
+    participant Clean as S3 Clean Bucket
+
+    C->>API: POST /uploads/init (filename, size, mime)
+    API->>DB: INSERT upload (status=PENDING)
+    API-->>C: 200 OK (uploadId, presigned PUT URL)
+    C->>Q: PUT /quarantine/key (direct bytes, bypasses API)
+    Q-->>C: 200 OK
+    Q-)W: S3 ObjectCreated event via SQS
+    W->>Q: Stream object & check magic bytes + clamd scan
+    alt Clean file
+        W->>Clean: Copy object to Clean Bucket (private)
+        W->>Q: Delete object from Quarantine
+        W->>DB: UPDATE upload SET status=READY
+    else Malware or bad magic bytes
+        W->>Q: Delete malicious object
+        W->>DB: UPDATE upload SET status=REJECTED
+    end
+```
+
 ---
 
 ## 8. Hierarchical Budgets & Design Rules

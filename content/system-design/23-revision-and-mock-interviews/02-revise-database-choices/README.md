@@ -146,6 +146,20 @@ When a single node cannot hold the dataset or absorb the write IOPS, you partiti
 > [!WARNING]
 > **The #1 Sharding Trap:** Sharding before exhausting indexes, caching, and vertical scaling. Sharding permanently breaks cross-shard joins, foreign keys, and single-node ACID transactions (requiring 2PC or Sagas).
 
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Access Pattern
+    participant C as ACID & Scale Check
+    participant E as Engine Selection
+    participant M as Migration Path
+    A->>C: Classify read/write ratio, QPS & query shape
+    C->>E: Evaluate strong consistency vs. horizontal scale
+    E-->>M: Pick Postgres / DynamoDB / ClickHouse / Redis
+    M->>M: Dual-write, backfill & shadow-read parity check
+    M-->>A: Cutover with zero-downtime rollback ready
+```
+
 ---
 
 ## 8. How This Scales: 1K vs 100K vs 10M+ Users

@@ -163,6 +163,28 @@ Every paging alert payload MUST include **5 fields** so the on-call engineer nev
 
 **When NOT to use burn-rate alerts:** On **zero-traffic or batch cron jobs** (e.g., a nightly billing job that runs once per day). Use dead-man's-switch / job-completion alerts (`time_since_last_success > 26h`) instead.
 
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Prom as Prometheus
+    participant AM as Alertmanager
+    participant PD as PagerDuty
+    participant Eng as On-Call Engineer
+    participant RB as Runbook & Grafana
+
+    Prom->>Prom: Evaluate 1h AND 5m burn-rate > 14.4x
+    Note over Prom: Condition true for 2m -> Firing
+    Prom->>AM: Send Firing alert + runbook_url + dashboard_url
+    AM->>AM: Group & inhibit noisy downstream warnings
+    AM->>PD: Trigger SEV-2 page with impact summary
+    PD->>Eng: Page on-call engineer
+    Eng->>PD: Ack alert
+    Eng->>RB: Open dashboard & execute runbook rollback command
+    Note over Prom: Error rate drops -> 5m window < 14.4x
+    Prom->>AM: Send Resolved notification
+    AM->>PD: Auto-resolve PagerDuty incident
+```
+
 ---
 
 ## 8. Hierarchical Budgets & Design Rules

@@ -148,6 +148,28 @@ flowchart LR
 
 **When not to run a Gateway Collector:** For small clusters ($< 10$ nodes) using head sampling and a single OTLP backend, a per-node DaemonSet Agent exporting directly to the backend avoids an extra network hop.
 
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant A as Service A (OTel SDK)
+    participant K as Kafka Broker
+    participant B as Service B (OTel SDK)
+    participant Col as OTel Collector
+    participant T as Tempo (Trace Backend)
+
+    C->>A: HTTP POST /orders
+    Note over A: Start Span 1 (trace_id=4bf9..., span_id=00f0...)
+    A->>K: Produce OrderCreated + header traceparent: 00-4bf9-00f0-01
+    A-->>C: 202 Accepted
+    K->>B: Consume OrderCreated (with traceparent header)
+    Note over B: Extract traceparent -> Start Child Span 2 (parent=00f0...)
+    A-)Col: Async BatchSpanProcessor OTLP/gRPC :4317 (Span 1)
+    B-)Col: Async BatchSpanProcessor OTLP/gRPC :4317 (Span 2)
+    Col->>Col: memory_limiter -> redact PII -> batch
+    Col->>T: Export stitched distributed trace (Span 1 -> Span 2)
+```
+
 ---
 
 ## 8. Hierarchical Budgets & Design Rules

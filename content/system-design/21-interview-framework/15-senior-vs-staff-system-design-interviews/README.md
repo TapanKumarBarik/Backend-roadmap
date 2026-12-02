@@ -180,6 +180,19 @@ Two foundational Staff-level engineering papers define how L6+ architects think:
 - **Jeff Dean & Luiz André Barroso (*The Tail at Scale*, Google):** Demonstrated that at $N=100$ parallel backend calls, even if each leaf is $99\%$ fast, $1 - 0.99^{100} = 63\%$ of composite requests hit the tail! Solutions like **hedged requests** (send a backup request after $p_{95}$ delay) and **canary requests** cut $p_{99}$ latency dramatically without over-provisioning.
 - **AWS Builders' Library (*Minimizing blast radius with cells*):** Rather than scaling one giant global cluster where a bad config or poison pill breaks 100% of customers, partition into independent **cells** (e.g., 20 cells $\times$ 5% traffic each) with a thin routing layer.
 
+```mermaid
+sequenceDiagram
+    autonumber
+    participant I as Interviewer
+    participant C as Staff Candidate
+    I->>C: Ambiguous prompt (45-min loop)
+    C->>I: 0-8m: Problem Framing, non-goals & phased MVP
+    C->>I: 8-22m: Core architecture & explicit trade-offs
+    C->>I: 22-35m: Failure modes, blast radius & cellular isolation
+    C->>I: 35-45m: Org boundaries, TCO & strangler-fig migration
+    I-->>C: Evaluates L6+ scope, judgment & reversibility
+```
+
 ---
 
 ## 11. Multi-Language Production Code Tabs

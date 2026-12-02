@@ -152,6 +152,23 @@ A classic trap is fixing `Estimation` in Week 1, moving to `Failures` in Week 2,
 - **2-Pass Closure Rule:** One 3/4 retest can be prompt luck. Require two consecutive 3+/4 scores on *different* system archetypes (e.g., one read-heavy social feed, one write-heavy telemetry/payments system).
 - **14-Day Regression Spot Check:** Every closed item gets one quick 10-minute verification inside a full mock two weeks later.
 
+```mermaid
+sequenceDiagram
+    autonumber
+    participant M as Mock Rubric
+    participant R as Root Concept Log
+    participant D as 3-Day Re-Test
+    participant C as Mastery Gate
+    M->>R: Log missed question (score < 3/4)
+    R->>D: Isolate root concept + run 15-min fix block
+    D->>C: Re-test under timer after 3 days on new prompt
+    alt Score >= 3/4 twice consecutively
+        C-->>M: Mark Closed (schedule 14-day spot check)
+    else Score < 3/4
+        C-->>R: Keep Open & repeat targeted drill
+    end
+```
+
 ---
 
 ## 8. Calibration Across Levels (Mid vs. Senior vs. Staff)

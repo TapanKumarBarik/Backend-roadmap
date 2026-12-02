@@ -211,6 +211,20 @@ A senior backend engineer preparing for Staff-level loops recorded 8 timed solo 
 - **Week 4 (Sessions 7–8, Prompts: *Enterprise RAG*, *Re-attempt Notification System*):**
   - *Result:* Scored **8/8** on both, finishing Top-3 Trade-off Summary at minute `44:15`. Dead silences dropped from 45s to <4s. Subsequent peer mocks immediately scored 27/32+.
 
+```mermaid
+sequenceDiagram
+    autonumber
+    participant T as 45-Min Timer
+    participant W as Whiteboard & Voice
+    participant R as 8-Point Rubric
+    participant G as Gap Drill
+    T->>W: Start countdown (chimes at 5, 15, 25, 38, 45m)
+    W->>W: Narrate requirements, HLD, deep dives & failures
+    W-->>R: Hard stop at 45m -> audio playback & self-score
+    R-->>G: Flag lowest-scoring phase or silent stall
+    G->>T: Run 15-min targeted fix drill before next mock
+```
+
 ---
 
 ## 11. Executable Reference Tooling (4 Languages)
