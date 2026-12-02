@@ -13,7 +13,8 @@ body[data-area] #topbar { border-bottom: 3px solid var(--area); }
 
 /* ── the title block ── */
 body[data-area] #docHead { padding-top: 6px; }
-body[data-area] #crumb { font-family: var(--mono); font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; }
+/* In the body face, not the monospace: the monospace arrives late and re-wrapped a long trail, which moved the title (layout shift). */
+body[data-area] #crumb { font-weight: 600; }
 body[data-area] #crumb .crumb-trail a, body[data-area] #crumb .crumb-trail button { color: var(--area); font-weight: 600; }
 body[data-area] #content h1,
 body[data-area] .doc-title {
