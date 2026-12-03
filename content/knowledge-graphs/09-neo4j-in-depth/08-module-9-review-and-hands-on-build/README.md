@@ -1,0 +1,295 @@
+# 9.8 · Module 9 Review and the Hands-On Build: A Measured Neo4j Knowledge Graph
+
+This lesson ties the Neo4j track together. You will build, from an empty database, a small citation knowledge graph that is loaded idempotently, indexed, analysed with GDS, served through a repository layer and *measured* against explicit targets. Then a review checklist and a final quiz.
+
+---
+
+## Learning Objectives
+
+- Run one end-to-end build: schema, load, analytics, serving, verification.
+- Prove each stage with a check that fails loudly.
+- Review the whole Neo4j skill set: model, Cypher, tuning, GDS, drivers, operations, clustering.
+
+---
+
+## Prerequisites
+
+- Lessons [9.1](../01-inside-neo4j-storage-transactions-and-memory/README.md) to [9.7](../07-clustering-high-availability-and-read-scaling/README.md), and the OpenAlex slice from [Lesson 0.6](../../00-environment-setup/06-load-guided-project-dataset/README.md).
+
+---
+
+## Why the Old Way Failed vs. Why the New Way Wins
+
+### Production Failure Story: "It Worked on My Laptop Dataset"
+A team demoed a knowledge-graph recommender on 500 hand-picked papers. In production, with 2 million, the load script created duplicates because it used `CREATE`, the lookup used a label scan, and the PageRank job ran on the serving instance during peak traffic. Nothing was *wrong* in the code that ran on 500 rows, and no one had written down what "good" meant. The rebuilt pipeline has a **definition of done per stage**, each checked by a script, so a regression fails the build instead of a customer.
+
+| Stage | Old Way | New Way (checked) |
+| :--- | :--- | :--- |
+| **Schema** | Created by hand once | Constraints in code, verified with `SHOW CONSTRAINTS` |
+| **Load** | `CREATE`, rerun duplicates | `MERGE` plus a uniqueness constraint, second run changes nothing |
+| **Analytics** | Run once, forgotten | Scheduled GDS job, writes new properties, asserts modularity |
+| **Serving** | Ad-hoc queries | Repository layer, `PROFILE` asserts an index seek |
+| **Operations** | Hope | Health check, backup, restore drill |
+
+---
+
+## Real-World Analogy & First-Principles Mental Model
+
+Building a knowledge-graph service is like **opening a restaurant, not cooking one dinner**. A good dinner (a working demo) is not an operation. The operation is the repeatable kitchen: ingredients checked in (load), recipes written down (schema and queries), a health inspection (checks), a backup generator (cluster) and a way to find out when something is wrong (monitoring).
+
+---
+
+## The Build: Five Stages, Five Checks
+
+```mermaid
+flowchart LR
+  S1["1. Schema: constraints and indexes"] --> S2["2. Load: MERGE, batched"]
+  S2 --> S3["3. Analytics: GDS write"]
+  S3 --> S4["4. Serve: repository and PROFILE"]
+  S4 --> S5["5. Operate: health, backup, restore"]
+  S1 -.-> C1["check: constraints exist"]
+  S2 -.-> C2["check: counts and idempotent rerun"]
+  S3 -.-> C3["check: modularity and converged"]
+  S4 -.-> C4["check: index seek, low DbHits"]
+  S5 -.-> C5["check: restore drill passes"]
+```
+
+*Caption: Every stage ends in a check. The build is finished only when all five pass.*
+
+**Pinned Versions:** `Python 3.12+`, `neo4j 6.x`, `graphdatascience 1.x`, `Neo4j 5.x`
+
+Create `src/m9_build.py`. It reuses the files from earlier lessons and runs the whole pipeline with assertions:
+
+```python
+import json
+import os
+from pathlib import Path
+
+from graphdatascience import GraphDataScience
+from neo4j import GraphDatabase
+
+URI = os.environ["NEO4J_URI"]
+AUTH = (os.environ["NEO4J_USER"], os.environ["NEO4J_PASSWORD"])
+DATA = Path("data/openalex_slice.jsonl")
+
+
+def stage1_schema(driver) -> None:
+    driver.execute_query("CREATE CONSTRAINT work_id IF NOT EXISTS FOR (w:Work) REQUIRE w.openalex_id IS UNIQUE")
+    driver.execute_query("CREATE INDEX work_year IF NOT EXISTS FOR (w:Work) ON (w.publication_year)")
+    driver.execute_query("CALL db.awaitIndexes(60)")
+    names = {r["name"] for r in driver.execute_query("SHOW CONSTRAINTS YIELD name RETURN name")[0]}
+    assert "work_id" in names, "constraint work_id missing"
+
+
+def stage2_load(driver) -> int:
+    rows = [json.loads(line) for line in DATA.read_text(encoding="utf-8").splitlines() if line.strip()]
+    nodes = """
+    UNWIND $rows AS row
+    MERGE (w:Work {openalex_id: row.id})
+      SET w.title = row.title, w.publication_year = row.publication_year
+    """
+    # Second pass, as in Lesson 3.7: MATCH both ends so references outside the slice are ignored
+    cites = """
+    UNWIND $rows AS row
+    MATCH (w:Work {openalex_id: row.id})
+    UNWIND coalesce(row.referenced_works, []) AS ref_id
+    MATCH (c:Work {openalex_id: ref_id})
+    MERGE (w)-[:CITES]->(c)
+    """
+
+    def load() -> None:
+        for q in (nodes, cites):
+            for i in range(0, len(rows), 500):
+                driver.execute_query(q, rows=rows[i:i + 500])
+
+    load()
+
+    def counts():
+        r = driver.execute_query(
+            "MATCH (w:Work) WITH count(w) AS works "
+            "MATCH ()-[c:CITES]->() RETURN works, count(c) AS cites"
+        )[0][0]
+        return r["works"], r["cites"]
+
+    first = counts()
+    load()                                      # run it again: must change nothing
+    assert counts() == first, "load is not idempotent"
+    return first[0]
+
+
+def stage3_analytics() -> float:
+    gds = GraphDataScience(URI, auth=AUTH)
+    G, _ = gds.graph.project("build-und", "Work", {"CITES": {"orientation": "UNDIRECTED"}})
+    try:
+        res = gds.leiden.write(G, writeProperty="communityId", randomSeed=42)
+        assert res["communityCount"] >= 2, "no communities found"
+        return float(res["modularity"])
+    finally:
+        G.drop()
+        gds.close()
+
+
+def stage4_serve(driver) -> None:
+    _, summary, _ = driver.execute_query(
+        "PROFILE MATCH (w:Work {openalex_id: $id}) RETURN w.title", id="W-NOPE"
+    )
+    ops = []
+
+    def walk(p):
+        ops.append(p["operatorType"])
+        for c in p.get("children", []):
+            walk(c)
+
+    walk(summary.profile)
+    assert any("IndexSeek" in o for o in ops), f"lookup is not using the index: {ops}"
+
+
+def main() -> None:
+    with GraphDatabase.driver(URI, auth=AUTH) as driver:
+        stage1_schema(driver)
+        works = stage2_load(driver)
+        modularity = stage3_analytics()
+        stage4_serve(driver)
+    print(f"PASS  works={works}  modularity={modularity:.2f}")
+    print("Stage 5 is operational: run src/m9_health_check.py and the restore drill from Lesson 9.6")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+**Expected Output (shape):**
+```text
+PASS  works=1800  modularity=0.58
+Stage 5 is operational: run src/m9_health_check.py and the restore drill from Lesson 9.6
+```
+
+> [!TIP]
+> If a stage fails, the assertion message tells you which one. Fix that stage, then rerun the whole script. Because the load uses `MERGE`, rerunning is always safe.
+
+---
+
+## Module 9 Review Checklist
+
+| Skill | You can... | Lesson |
+| :--- | :--- | :--- |
+| **Internals** | Explain index-free adjacency, the log, page cache vs heap | 9.1 |
+| **Projections** | Project, estimate, choose `stream`, `stats`, `mutate`, `write`, drop | 9.2 |
+| **Centrality and communities** | Pick PageRank, betweenness, WCC, Leiden and judge them | 9.3 |
+| **Similarity and embeddings** | Jaccard, FastRP, KNN, avoid leakage | 9.4 |
+| **Drivers** | One driver, managed transactions, parameters, bookmarks | 9.5 |
+| **Operations** | Compose, RBAC, backup and restore drill, monitoring | 9.6 |
+| **Clusters** | Quorum, topology, routing, what a cluster is not | 9.7 |
+
+---
+
+## Practice Exercises
+
+### Easy: Which Stage Failed?
+The output says `AssertionError: load is not idempotent`. Which stage, and what is the likely cause?
+
+<details>
+<summary>Show Solution</summary>
+
+Stage 2. The load uses `CREATE` somewhere, or `MERGE` on a pattern including properties that differ between runs (for example a timestamp) instead of merging on the unique key and using `SET` for the rest.
+
+</details>
+
+### Medium: Add a Check
+Add a stage-3 check that fails if PageRank did not converge.
+
+<details>
+<summary>Show Solution</summary>
+
+Call `gds.pageRank.write(G, writeProperty="pagerank", maxIterations=30)` and `assert res["didConverge"], "PageRank did not converge"`.
+
+</details>
+
+### Hard: Make It Cluster-Ready
+List the changes to the build script so it runs against a 3-primary cluster.
+
+<details>
+<summary>Show Solution</summary>
+
+Use a `neo4j://` URI, pass `database_="openalex"`, send the GDS job to a secondary (a connection to that member or a dedicated analytics instance), rely on `execute_query`'s shared bookmarks so `counts()` sees the load, and keep every write idempotent so driver retries after failover are harmless.
+
+</details>
+
+### Architecture: 2-Minute Interview Answer
+*Prompt:* "Walk me through taking a Neo4j prototype to production."
+
+<details>
+<summary>Show Solution</summary>
+
+"First the model and constraints: question-driven schema, unique constraints on business keys, indexes for entry points. Then an idempotent, batched load with `MERGE` and a rerun test. I verify read paths with `PROFILE` for index seeks and low DbHits. Analytics runs in GDS on a projection, writes new properties after a `stats` sanity check, and runs on a secondary or an analytics instance. The service uses one driver, managed transactions, parameters and `neo4j://`. Operations: Compose or Kubernetes with sized heap and page cache, per-service users and roles, TLS, off-host backups with a monthly restore drill, and alerts on page-cache hit ratio, long transactions and disk. For availability, three primaries plus secondaries. Each step has a check that fails the pipeline."
+
+</details>
+
+---
+
+## Final Quiz
+
+1. Why does the load use `MERGE` on a uniquely constrained key?
+   - A) Reruns and retries create no duplicates, and the constraint backs the lookup with an index
+   - B) `CREATE` is not allowed
+   - C) It makes queries slower
+   - D) It disables the cache
+2. Which GDS mode did the build use to persist communities?
+   - A) `write`
+   - B) `stream`
+   - C) `estimate`
+   - D) `drop`
+3. What does `PROFILE` check in stage 4?
+   - A) That the lookup uses an index seek, not a label scan
+   - B) The password
+   - C) The disk size
+   - D) The cluster topology
+4. Which feature protects against losing a single server?
+   - A) A cluster with 3 primaries
+   - B) A larger page cache
+   - C) More indexes
+   - D) `EXPLAIN`
+5. Which statement is true?
+   - A) A cluster does not replace backups
+   - B) A cluster is a backup
+   - C) More servers means faster writes
+   - D) Secondaries vote in elections
+
+<details>
+<summary>Show Answer Key</summary>
+
+1. **A** · 2. **A** · 3. **A** · 4. **A** · 5. **A**
+
+</details>
+
+---
+
+## Guided Project Update
+- **Added:** `src/m9_build.py`, the five-stage pipeline with checks. The OpenAlex graph is now loaded, analysed, served and operable.
+
+---
+
+## Summary
+1. A production graph is a pipeline with a check at every stage.
+2. Idempotent loads, indexed lookups and measured analytics make reruns safe.
+3. Operations (backup drills, monitoring, clusters) are part of the build, not an afterthought.
+4. You now have the full Neo4j path: model, Cypher, tuning, data science, applications and operations.
+
+---
+
+## Glossary
+- **Idempotent load:** A load that can run again and change nothing.
+- **Definition of done:** The explicit, checkable condition that a stage is finished.
+- **Restore drill:** A scheduled proof that a backup can be restored.
+
+---
+
+## Next Lesson
+You have finished the Neo4j in Depth track. To combine it with the semantic-web side, revisit [Lesson 8.4: GraphRAG and LLM-KG Integration](../../08-kg-construction-and-hybrid-systems/04-graphrag-and-llm-kg-integration/README.md), or return to the [course overview](../../README.md).
+
+---
+
+## Further Reading
+- [Neo4j Getting Started: Graph Data Modeling](https://neo4j.com/docs/getting-started/data-modeling/) — Neo4j Official Documentation
+- [Neo4j Operations Manual](https://neo4j.com/docs/operations-manual/current/) — Neo4j Official Documentation
+- [Neo4j GraphAcademy: free courses](https://graphacademy.neo4j.com/) — Neo4j

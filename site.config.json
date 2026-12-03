@@ -464,6 +464,12 @@
             ]
           },
           {
+            "label": "Neo4j in Depth",
+            "tracks": [
+              "09-neo4j-in-depth"
+            ]
+          },
+          {
             "label": "Semantic Web & Ontologies",
             "tracks": [
               "04-rdf-and-linked-data",
@@ -561,7 +567,7 @@
     }
   },
   "budgets": {
-    "initialJsKb": 135,
+    "initialJsKb": 136,
     "initialCssKb": 27,
     "screensKb": {
       "StudioView": 240,

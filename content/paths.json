@@ -448,6 +448,42 @@
       },
       "flagship": true,
       "next": "genai-foundations"
+    },
+    {
+      "id": "neo4j-knowledge-graphs",
+      "title": "Neo4j and Knowledge Graphs",
+      "topic": "Graph Databases",
+      "goal": "Learn Neo4j in depth and build a knowledge graph with it: the property-graph model, Cypher, tuning, Graph Data Science, applications, production operations and clustering.",
+      "audience": "Engineers and analysts who want to model connected data, query it fluently and run a Neo4j-backed knowledge graph in production.",
+      "difficulty": "intermediate",
+      "prerequisites": [
+        "Basic programming in Python",
+        "Basic SQL or any database experience"
+      ],
+      "skills": [
+        "Property graph modelling",
+        "Cypher: matching, MERGE, bulk loading, tuning",
+        "Graph Data Science: PageRank, Leiden, FastRP",
+        "Neo4j driver and transactions",
+        "Backups, security and clustering"
+      ],
+      "steps": [
+        "knowledge-graphs/00-environment-setup/02-install-and-configure-neo4j",
+        "knowledge-graphs/02-property-graphs-and-neo4j",
+        "knowledge-graphs/03-cypher-and-graph-querying",
+        "knowledge-graphs/09-neo4j-in-depth"
+      ],
+      "milestone": {
+        "title": "A Measured Citation Knowledge Graph",
+        "description": "Build the OpenAlex citation graph in Neo4j from an empty database, with an idempotent load, an indexed read path, GDS analytics and a backup you have restored.",
+        "deliverables": [
+          "Constraints and indexes created in code",
+          "Idempotent MERGE load that a rerun does not change",
+          "PageRank and Leiden communities written to the nodes",
+          "A restore drill that passes"
+        ]
+      },
+      "next": "genai-foundations"
     }
   ]
 }

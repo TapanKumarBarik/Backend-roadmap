@@ -1,0 +1,334 @@
+# 9.6 · Running Neo4j in Production: Docker, Security, Backup and Monitoring
+
+A laptop install and a production database are different jobs. Production means a repeatable deployment, locked-down access, backups you have *restored* at least once, and graphs of the things that fail first. This lesson builds that checklist.
+
+---
+
+## Learning Objectives
+
+- Run Neo4j in **Docker Compose** with persistent volumes and sized memory.
+- Secure it: authentication, **roles and privileges**, and TLS.
+- Back up and restore with `neo4j-admin`, and know which commands need which edition.
+- Watch the right signals: slow queries, page-cache hit ratio, transactions.
+
+---
+
+## Prerequisites
+
+- [Lesson 9.1: Inside Neo4j](../01-inside-neo4j-storage-transactions-and-memory/README.md) and [Lesson 0.2: Install and Configure Neo4j](../../00-environment-setup/02-install-and-configure-neo4j/README.md).
+
+---
+
+## Why the Old Way Failed vs. Why the New Way Wins
+
+### Production Failure Story: The Backup Nobody Had Restored
+A startup ran a nightly dump of its graph for a year. The day a bad migration deleted 200,000 relationships, they discovered three things: the dump job had been writing to the container's own disk (lost with the container), the file that did exist was a dump of the *wrong database name*, and nobody knew the restore command. Recovery took 31 hours from application logs. The new routine puts backups on a separate volume and bucket, names the database in the job, and runs a **restore drill into a scratch instance every month**, so the first restore is never during an emergency.
+
+| Aspect | Old Way | New Way |
+| :--- | :--- | :--- |
+| **Deployment** | Hand-run `docker run` from memory | `docker-compose.yml` in Git, same everywhere |
+| **Data** | Inside the container | Named volumes (or persistent disks) |
+| **Passwords** | Default `neo4j/neo4j` or a shared admin | Secrets from the environment, per-service users and roles |
+| **Backups** | "We have a cron" | Off-host backups plus a monthly restore drill |
+| **Monitoring** | Look when users complain | Alerts on page-cache hit ratio, long-running queries, disk |
+
+---
+
+## Real-World Analogy & First-Principles Mental Model
+
+A production database is a **bank vault with a delivery door**. The vault (data volume) must survive the building being rebuilt (container replaced). Every employee gets a **key card for the rooms they need** (roles), not the master key. The **tape backups are only worth anything if someone has proven they can rebuild the vault from them**.
+
+---
+
+## Core Concepts
+
+### 1. Docker Compose with Sized Memory and Volumes
+
+```yaml
+services:
+  neo4j:
+    image: neo4j:5
+    restart: unless-stopped
+    ports:
+      - "7474:7474"   # Browser (HTTP): do not expose publicly
+      - "7687:7687"   # Bolt: the driver port
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD}          # from a secret, not committed
+      NEO4J_ACCEPT_LICENSE_AGREEMENT: "no"         # only needed for enterprise images
+      NEO4J_PLUGINS: '["graph-data-science", "apoc"]'
+      NEO4J_server_memory_heap_initial__size: 4G
+      NEO4J_server_memory_heap_max__size: 4G
+      NEO4J_server_memory_pagecache_size: 12G
+    volumes:
+      - neo4j-data:/data
+      - neo4j-logs:/logs
+      - ./backups:/backups
+volumes:
+  neo4j-data:
+  neo4j-logs:
+```
+
+In the Docker image, environment variables map to settings: `NEO4J_` plus the setting name, with `.` written as `_` and a literal `_` written as `__`. So `server.memory.heap.max_size` becomes `NEO4J_server_memory_heap_max__size`.
+
+### 2. Security in Layers
+
+| Layer | What | Notes |
+| :--- | :--- | :--- |
+| **Network** | Expose Bolt (7687) only to your app subnet, never the Browser port to the internet | Firewall or private network |
+| **Authentication** | Strong password for `neo4j`, one user per service | `CREATE USER`, `ALTER USER` |
+| **Authorisation** | Roles and privileges | **Custom roles and fine-grained privileges are Enterprise** |
+| **Encryption** | TLS on Bolt and HTTPS | Use `bolt+s://` or `neo4j+s://` from clients |
+| **Secrets** | Passwords from a secret store | Never in Git |
+
+Role-based access control (Enterprise and Aura):
+
+```cypher
+CREATE ROLE analyst;
+GRANT ACCESS ON DATABASE neo4j TO analyst;
+GRANT MATCH {*} ON GRAPH neo4j NODES * TO analyst;
+GRANT MATCH {*} ON GRAPH neo4j RELATIONSHIPS * TO analyst;
+DENY READ {email} ON GRAPH neo4j NODES Author TO analyst;
+
+CREATE USER ana SET PASSWORD $pw CHANGE NOT REQUIRED;
+GRANT ROLE analyst TO ana;
+SHOW USER ana PRIVILEGES AS COMMANDS;
+```
+
+This analyst can read the graph but never `Author.email`. In **Community Edition** you get users and the built-in roles only, so the application layer and the network must do more of the work.
+
+### 3. Backup and Restore
+
+| Command | Online? | Edition | Use |
+| :--- | :--- | :--- | :--- |
+| `neo4j-admin database dump <db>` | **No**, the database must be stopped | Community and Enterprise | Portable single-file snapshot |
+| `neo4j-admin database load <db>` | No | Community and Enterprise | Restore a dump |
+| `neo4j-admin database backup` | **Yes** | **Enterprise** | Online full and differential backups |
+| `neo4j-admin database restore` | No | Enterprise | Restore an online backup |
+
+Community example with Docker (stop the database, dump, start):
+
+```bash
+docker compose stop neo4j
+docker run --rm -v neo4j-data:/data -v "$PWD/backups":/backups neo4j:5 \
+  neo4j-admin database dump neo4j --to-path=/backups
+docker compose start neo4j
+```
+
+Restore drill into a scratch volume:
+
+```bash
+docker run --rm -v scratch-data:/data -v "$PWD/backups":/backups neo4j:5 \
+  neo4j-admin database load neo4j --from-path=/backups --overwrite-destination=true
+```
+
+### 4. Monitoring: What to Watch
+
+| Signal | Where | Alert when |
+| :--- | :--- | :--- |
+| **Page-cache hit ratio** | Metrics, or JMX (Lesson 9.1) | Below about 98 percent |
+| **Heap used and GC pauses** | JVM metrics | Pauses over 1 second, heap steadily near max |
+| **Long-running queries** | `SHOW TRANSACTIONS` | Running longer than your SLA |
+| **Disk free** | OS | Under 20 percent (logs and store grow) |
+| **Query log** | `db.logs.query.enabled` (Enterprise) | Slow queries, for tuning |
+
+```cypher
+SHOW TRANSACTIONS YIELD transactionId, currentQuery, elapsedTime, status
+WHERE elapsedTime > duration('PT30S')
+RETURN transactionId, currentQuery, elapsedTime;
+// A runaway query can be stopped:
+TERMINATE TRANSACTIONS 'neo4j-transaction-123';
+```
+
+```mermaid
+flowchart LR
+  APP["Application"] -->|"bolt+s, per-service user"| NEO["Neo4j container"]
+  NEO --> VOL["Data volume"]
+  NEO -->|"dump or backup"| BK["Off-host backup storage"]
+  BK -->|"monthly restore drill"| SCR["Scratch instance"]
+  NEO -->|"metrics and logs"| MON["Monitoring and alerts"]
+```
+
+*Caption: A backup counts only after the restore drill proves it. Metrics tell you before users do.*
+
+---
+
+## Step-by-Step Walkthrough: Health Check Script
+
+**Pinned Versions:** `Python 3.12+`, `neo4j 6.x`, `Neo4j 5.x`
+
+Create `src/m9_health_check.py`, which a scheduler or monitor can run every minute:
+
+```python
+import os
+import sys
+from neo4j import GraphDatabase
+
+URI = os.environ["NEO4J_URI"]
+AUTH = (os.environ["NEO4J_USER"], os.environ["NEO4J_PASSWORD"])
+SLOW_SECONDS = 30
+
+
+def main() -> int:
+    problems: list[str] = []
+    with GraphDatabase.driver(URI, auth=AUTH) as driver:
+        driver.verify_connectivity()
+
+        recs, _, _ = driver.execute_query(
+            "SHOW DATABASES YIELD name, currentStatus WHERE name = 'neo4j' RETURN currentStatus AS s",
+            database_="system",
+        )
+        if not recs or recs[0]["s"] != "online":
+            problems.append("database neo4j is not online")
+
+        slow, _, _ = driver.execute_query(
+            """
+            SHOW TRANSACTIONS YIELD transactionId, elapsedTime
+            WHERE elapsedTime > duration({seconds: $s}) RETURN count(*) AS n
+            """,
+            s=SLOW_SECONDS, database_="neo4j",
+        )
+        if slow[0]["n"] > 0:
+            problems.append(f"{slow[0]['n']} transactions running over {SLOW_SECONDS}s")
+
+    for p in problems:
+        print("PROBLEM:", p)
+    print("OK" if not problems else "FAILED")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+```
+
+**Expected Output:**
+```text
+OK
+```
+
+---
+
+## Production Anti-Patterns
+
+| Mistake | Symptom | Fix |
+| :--- | :--- | :--- |
+| **Data inside the container** | All data lost on `docker rm` | Named volume or persistent disk |
+| **Browser port open to the internet** | Anyone can try passwords | Private network or VPN only |
+| **Single shared admin user** | No audit trail, one leak is total | One user per service, least-privilege roles |
+| **Backups on the same disk** | Disk failure takes both | Off-host copy |
+| **Never restoring a backup** | Backup turns out unusable | Monthly restore drill |
+| **Copying store files while running** | Corrupt, inconsistent copy | Use `dump` (offline) or Enterprise online backup |
+| **No disk alert** | Database stops when the disk fills | Alert at 80 percent |
+
+---
+
+## Practice Exercises
+
+### Easy: Translate a Setting
+What environment variable sets `server.memory.pagecache.size` in the Docker image?
+
+<details>
+<summary>Show Solution</summary>
+
+`NEO4J_server_memory_pagecache_size`. Dots become single underscores. A literal underscore in a name, as in `max_size`, becomes a double underscore: `NEO4J_server_memory_heap_max__size`.
+
+</details>
+
+### Medium: Pick the Backup
+You run Community Edition and can accept 5 minutes of downtime at 03:00. Which backup command, and what is the risk?
+
+<details>
+<summary>Show Solution</summary>
+
+Stop the database, run `neo4j-admin database dump`, start it again, then copy the file off-host. The risk is that you can lose up to a day of writes, since there is no point-in-time or online backup in Community. Reduce it with a more frequent dump or by moving to Enterprise or Aura.
+
+</details>
+
+### Hard: Least Privilege
+Design the access for a reporting service that must read everything except `Author.email` and must never write.
+
+<details>
+<summary>Show Solution</summary>
+
+Create a role `reporting` with `GRANT ACCESS`, `GRANT MATCH {*}` on nodes and relationships, and `DENY READ {email}` on `Author`. Do not grant any `WRITE`. Create a dedicated user, grant it only that role, and connect with `neo4j+s://`. Verify with `SHOW USER ... PRIVILEGES AS COMMANDS` and a test that a write is rejected.
+
+</details>
+
+### Architecture: 2-Minute Interview Answer
+*Prompt:* "How do you know your Neo4j backups are good?"
+
+<details>
+<summary>Show Solution</summary>
+
+"By restoring them. Backups go off-host on a schedule. Once a month a job restores the newest backup into a scratch instance, runs a verification query set (node and relationship counts per label, a few known paths) and compares them to expected ranges. The drill also times the restore, so we know our real recovery time. Alerts fire if a backup is missing or the drill fails."
+
+</details>
+
+---
+
+## Quiz
+
+1. How do you set `server.memory.heap.max_size` in the Docker image?
+   - A) `NEO4J_server_memory_heap_max__size`
+   - B) `HEAP=4G`
+   - C) `NEO4J_HEAP.MAX`
+   - D) It cannot be set
+2. Which command needs the database to be stopped?
+   - A) `neo4j-admin database dump`
+   - B) `SHOW TRANSACTIONS`
+   - C) `SHOW DATABASES`
+   - D) `EXPLAIN`
+3. Where do fine-grained custom roles and privileges live?
+   - A) Enterprise and Aura
+   - B) Only in Python
+   - C) Community only
+   - D) Nowhere
+4. Which port should *not* be reachable from the public internet?
+   - A) 7474 (Browser) and 7687 (Bolt)
+   - B) 443 behind a load balancer for your app
+   - C) None
+   - D) Only 22
+5. What makes a backup trustworthy?
+   - A) A successful restore drill
+   - B) A file that exists
+   - C) A nightly cron entry
+   - D) A large file size
+
+<details>
+<summary>Show Answer Key</summary>
+
+1. **A** · 2. **A** · 3. **A** · 4. **A** · 5. **A**
+
+</details>
+
+---
+
+## Guided Project Update
+- **Added:** `docker-compose.yml` for the OpenAlex graph with sized memory and volumes, a dump and restore script, and `src/m9_health_check.py`.
+
+---
+
+## Summary
+1. Deploy from a Compose file with named volumes and sized memory.
+2. Secure in layers: network, per-service users, roles, TLS, secrets.
+3. Know which backup commands are online and which edition they need, and drill the restore.
+4. Alert on page cache, GC, long transactions and disk.
+
+---
+
+## Glossary
+- **Dump:** An offline single-file snapshot made by `neo4j-admin database dump`.
+- **RBAC:** Role-based access control: users get roles, roles hold privileges.
+- **TLS:** Encryption of the connection between driver and server.
+- **Restore drill:** A scheduled test that restores a backup into a scratch environment.
+
+---
+
+## Next Lesson
+In [Lesson 9.7: Clustering, High Availability and Read Scaling](../07-clustering-high-availability-and-read-scaling/README.md), you will see how Neo4j stays up when a server fails.
+
+---
+
+## Further Reading
+- [Neo4j Operations Manual: Docker](https://neo4j.com/docs/operations-manual/current/docker/) — Neo4j Official Documentation
+- [Neo4j Operations Manual: Backup and restore](https://neo4j.com/docs/operations-manual/current/backup-restore/) — Neo4j Official Documentation
+- [Neo4j Operations Manual: Authentication and authorization](https://neo4j.com/docs/operations-manual/current/authentication-authorization/) — Neo4j Official Documentation
