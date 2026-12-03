@@ -48,6 +48,9 @@ body.tool.tool--lesson::before { opacity: 0.18; mask-image: linear-gradient(180d
 .tool-top nav { display: flex; flex-wrap: wrap; gap: var(--space-4); font-size: var(--text-sm); }
 .tool-top nav a { color: var(--fg-muted); text-decoration: none; }
 .tool-top nav a:hover { color: var(--signal); }
+/* The way back to the app, first in the row and drawn as a button, so a page opened from the side rail never leaves a reader stranded. */
+.tool-top nav a.tool-back { color: var(--fg); font-weight: 600; padding: 5px 12px; border: 1px solid var(--border); border-radius: var(--r-md, 8px); background: var(--bg-raised); }
+.tool-top nav a.tool-back:hover { color: var(--signal); border-color: var(--signal); }
 
 .tool-main { max-width: 820px; margin: 0 auto; padding: var(--space-6) var(--space-4) var(--space-16); }
 .tool-main--wide { max-width: 1120px; }

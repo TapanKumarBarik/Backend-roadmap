@@ -54,6 +54,16 @@
 #root .cp-md p, #root .cp-md li { margin: 0 0 var(--space-3); }
 #root .cp-md ul, #root .cp-md ol { margin: 0 0 var(--space-3); padding-left: 1.3em; }
 #root .cp-md pre { margin: 0 0 var(--space-3); }
+/* The examples under a problem are read, not edited: wrap a long line (the comment after the answer) instead of hiding the end of it behind a
+   sideways scroll bar, and set the block off as a card so it reads as part of the statement. */
+#root .cp-md pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: visible; padding: var(--space-3) var(--space-4); border-radius: var(--r-md); background: var(--bg-sunken); border: 1px solid var(--border-subtle); font-size: 13px; line-height: 1.65; }
+#root .cp-md pre code { white-space: inherit; overflow-wrap: inherit; background: none; padding: 0; }
+#root .cp-md h3, #root .cp-md h4 { font-family: var(--head); font-weight: 800; letter-spacing: -.01em; margin: var(--space-5) 0 var(--space-2); }
+#root .cp-md li::marker { color: var(--fg-subtle); }
+#root .cp-head h2 { font-family: var(--head); font-weight: 900; letter-spacing: -.025em; font-size: clamp(1.7rem, 3vw, 2.3rem); }
+/* The work side stays in view while the statement is long, so the editor and the Run button are never scrolled away from the problem. */
+@media (min-width: 1020px) { .cp-work { position: sticky; top: var(--space-4); } }
+.cp-statement { padding-right: var(--space-2); }
 #root .cp-md > :last-child { margin-bottom: 0; }
 .cp-lesson { margin: var(--space-3) 0 0; font-size: var(--text-sm); }
 .cp-panel { padding: var(--space-4) var(--space-5); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-raised); display: grid; gap: var(--space-3); }
