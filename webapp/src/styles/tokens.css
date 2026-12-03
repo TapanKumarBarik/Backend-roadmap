@@ -48,6 +48,14 @@
   src: url("/fonts/jetbrains-mono-latin-ext.woff2") format("woff2");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
+/* Box drawing, arrows and maths symbols, in the same monospace. The two files above have none of them, so a diagram drawn with ┌─┬─┐ fell back
+   to another font whose characters are a different width, and the right-hand border of every box wandered. Same 600-unit advance as the letters,
+   so the box lines up; fetched only by a page that uses one of these characters. */
+@font-face {
+  font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap;
+  src: url("/fonts/jetbrains-mono-symbols.woff2") format("woff2");
+  unicode-range: U+2190-21FF, U+2200-22FF, U+2300-23FF, U+2500-25FF, U+2700-27BF;
+}
 
 :root {
   --bg: #fbfbf9;          /* paper */
