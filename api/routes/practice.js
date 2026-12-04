@@ -14,6 +14,7 @@ import { all, batch, first, run } from '../lib/d1.js';
 import { getSession, requireAdmin } from '../lib/admin.js';
 import { checkRateLimit } from '../lib/rateLimit.js';
 import { audit } from '../lib/audit.js';
+import { recordActivityDay } from '../lib/activity.js';
 import game from '../../game.config.json' with { type: 'json' };
 import { pickDrill, questionKey } from '../../webapp/src/lib/practice/drill.js';
 import { pickProblems, pickQuestions } from '../../webapp/src/lib/practice/picks.js';
@@ -138,6 +139,7 @@ router.post('/practice/quizzes/:slug/attempts', async (c) => {
       ['INSERT INTO quiz_attempts (id, user_id, quiz_id, score, max_score, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)', id, session.sub, slug, score, results.length, now],
       ...results.map((r) => ['INSERT INTO quiz_answers (attempt_id, question_id, answer, correct) VALUES (?1, ?2, ?3, ?4)', id, r.id, JSON.stringify(r.chosen), r.correct ? 1 : 0])
     ]);
+    await recordActivityDay(c.env, session.sub);
     saved = true;
   }
   return c.json({ score, max: results.length, saved, results });
@@ -355,7 +357,10 @@ router.post('/practice/submissions/:kind/:slug/submit', async (c) => {
   const row = await first(c.env, 'SELECT * FROM submissions WHERE user_id = ?1 AND kind = ?2 AND challenge_id = ?3', session.sub, at.kind, at.slug);
   if (!row) return c.json({ error: 'Write something first.' }, 400);
   if (row.text.trim().length < MIN_SUBMISSION && !row.diagram.trim() && !row.diagram_url) return c.json({ error: `Say a little more before submitting (at least ${MIN_SUBMISSION} characters, or a diagram).` }, 400);
-  if (row.status === 'draft') await run(c.env, "UPDATE submissions SET status = 'submitted', submitted_at = ?1, updated_at = ?1 WHERE id = ?2", new Date().toISOString(), row.id);
+  if (row.status === 'draft') {
+    await run(c.env, "UPDATE submissions SET status = 'submitted', submitted_at = ?1, updated_at = ?1 WHERE id = ?2", new Date().toISOString(), row.id);
+    await recordActivityDay(c.env, session.sub);
+  }
   return c.json({ submission: await mineShape(c.env, await first(c.env, 'SELECT * FROM submissions WHERE id = ?1', row.id)) });
 });
 
@@ -687,6 +692,7 @@ router.post('/practice/daily-incident/attempt', async (c) => {
      ON CONFLICT(user_id) DO UPDATE SET current_streak = ?2, longest_streak = ?3, last_active_date = ?4`,
     session.sub, current, longest, today
   );
+  await recordActivityDay(c.env, session.sub, today);
 
   return c.json({
     isCorrect: !!isCorrect,

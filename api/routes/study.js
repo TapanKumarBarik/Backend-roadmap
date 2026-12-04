@@ -11,6 +11,7 @@ import { commentsOfAccount } from '../lib/commentData.js';
 import { practiceRemoval } from '../lib/practiceData.js';
 import { workspaceRemoval } from '../lib/workspaceData.js';
 import { DELETED } from '../lib/deleted.js';
+import { computeStreaksFromDays, fetchActivityDays, recordActivityDay, utcDayStr } from '../lib/activity.js';
 
 const study = createRouter();
 
@@ -152,6 +153,7 @@ study.put('/progress/:path{.+}', async (c) => {
        ON CONFLICT(user_id, path) DO UPDATE SET status = ?3, updated_at = ?4`,
       session.sub, path, status, new Date().toISOString()
     );
+    await recordActivityDay(c.env, session.sub);
   }
   return c.body(null, 204);
 });
@@ -193,6 +195,25 @@ study.get('/streak', async (c) => {
     currentStreak: row.current_streak,
     longestStreak: row.longest_streak,
     lastActiveDate: row.last_active_date
+  });
+});
+
+study.get('/activity/heatmap', async (c) => {
+  const { session, res } = await requireSession(c);
+  if (res) return res;
+
+  const today = utcDayStr();
+  const [days, streakRow] = await Promise.all([
+    fetchActivityDays(c.env, session.sub, today),
+    first(c.env, 'SELECT current_streak, longest_streak FROM streaks WHERE user_id = ?1', session.sub)
+  ]);
+  const computed = computeStreaksFromDays(days, today);
+
+  return c.json({
+    today,
+    days,
+    currentStreak: computed.currentStreak,
+    longestStreak: Math.max(computed.longestStreak, (streakRow && streakRow.longest_streak) || 0)
   });
 });
 
@@ -258,6 +279,7 @@ study.delete('/account', async (c) => {
 
   await batch(c.env, [
     ['DELETE FROM module_progress WHERE user_id = ?1', uid],
+    ['DELETE FROM activity_days WHERE user_id = ?1', uid],
     ['DELETE FROM notes WHERE user_id = ?1', uid],
     ['DELETE FROM bookmarks WHERE user_id = ?1', uid],
     ['DELETE FROM streaks WHERE user_id = ?1', uid],

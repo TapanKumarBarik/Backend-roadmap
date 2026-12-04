@@ -245,3 +245,35 @@
 .pr-ask__text { font-size: var(--text-sm); color: var(--fg-muted); }
 .pr-ask__count { position: absolute; top: var(--space-3); right: var(--space-3); font-size: var(--text-xs); color: var(--fg-subtle); font-variant-numeric: tabular-nums; }
 .pr-back { margin: var(--space-2) 0 var(--space-3); }
+
+/* Study activity heatmap on My Learning (components/me/ActivityHeatmap.jsx). */
+.me-heatmap-card {
+  --heatmap-0: var(--bg-sunken);
+  --heatmap-1: color-mix(in srgb, var(--accent) 24%, var(--bg-sunken));
+  --heatmap-2: color-mix(in srgb, var(--accent) 48%, var(--bg-sunken));
+  --heatmap-3: color-mix(in srgb, var(--accent) 74%, var(--bg-sunken));
+  --heatmap-4: var(--accent);
+  padding: var(--space-4) var(--space-5);
+  margin: var(--space-4) 0;
+}
+.me-heatmap-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); }
+.me-heatmap-stats { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); font-size: var(--text-sm); color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.me-heatmap-stats strong { color: var(--fg); font-weight: var(--weight-semibold); }
+.me-heatmap-sep { color: var(--fg-subtle); }
+.me-heatmap-scroll { overflow-x: auto; padding-bottom: var(--space-1); }
+.me-heatmap-svg { display: block; width: 100%; min-width: 640px; height: auto; }
+.me-heatmap-label { font-size: 9px; fill: var(--fg-subtle); font-family: var(--sans); }
+.me-heatmap-cell { fill: var(--heatmap-0); stroke: var(--border-subtle); stroke-width: 0.6; cursor: pointer; }
+.me-heatmap-cell.is-l1 { fill: var(--heatmap-1); stroke-color: transparent; }
+.me-heatmap-cell.is-l2 { fill: var(--heatmap-2); }
+.me-heatmap-cell.is-l3 { fill: var(--heatmap-3); }
+.me-heatmap-cell.is-l4 { fill: var(--heatmap-4); }
+.me-heatmap-cell.is-today { stroke: var(--fg); stroke-width: 1.2; }
+.me-heatmap-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.me-heatmap-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-2); font-size: var(--text-xs); color: var(--fg-subtle); }
+.me-heatmap-legend { display: inline-flex; align-items: center; gap: 4px; }
+.me-heatmap-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; border: 1px solid var(--border-subtle); background: var(--heatmap-0); }
+.me-heatmap-swatch.is-l1 { background: var(--heatmap-1); }
+.me-heatmap-swatch.is-l2 { background: var(--heatmap-2); }
+.me-heatmap-swatch.is-l3 { background: var(--heatmap-3); }
+.me-heatmap-swatch.is-l4 { background: var(--heatmap-4); }

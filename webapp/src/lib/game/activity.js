@@ -111,3 +111,81 @@ export function doneOn(statusMap, timeMap, day) {
   }
   return n;
 }
+
+/** Per-day activity counts from browser progress maps (`statusMap` + `timeMap`). */
+export function activityCountsFromTimes(statusMap, timeMap) {
+  const counts = {};
+  for (const [path, iso] of Object.entries(timeMap || {})) {
+    const status = statusMap && statusMap[path];
+    if (status !== 'done' && status !== 'wip') continue;
+    const t = Date.parse(iso);
+    if (!Number.isNaN(t)) {
+      const k = dayKey(t);
+      counts[k] = (counts[k] || 0) + 1;
+    }
+  }
+  return counts;
+}
+
+/** Intensity level 0..4 for a day's activity count. */
+export function heatmapLevel(count) {
+  if (!count || count <= 0) return 0;
+  if (count === 1) return 1;
+  if (count <= 3) return 2;
+  if (count <= 5) return 3;
+  return 4;
+}
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * Build a `weeks` x 7 calendar grid ending on the week containing `today`.
+ * Pure so both the SVG heatmap and screen-reader table share the exact same data.
+ */
+export function buildHeatmapGrid(countsByDay, today, weeks = 53, weekStartsOn = 0) {
+  const endWeekStart = weekStart(today, weekStartsOn);
+  const firstDay = addDays(endWeekStart, -(weeks - 1) * 7);
+  const columns = [];
+  const months = [];
+  const activeList = [];
+  let totalCount = 0;
+  let lastMonth = -1;
+
+  for (let w = 0; w < weeks; w += 1) {
+    const colStart = addDays(firstDay, w * 7);
+    const [, m] = parts(colStart);
+    const monthIdx = m - 1;
+    if (monthIdx !== lastMonth) {
+      if (months.length === 0 || w - months[months.length - 1].weekIndex >= 3) {
+        months.push({ label: MONTH_NAMES[monthIdx], weekIndex: w });
+      }
+      lastMonth = monthIdx;
+    }
+    const col = [];
+    for (let d = 0; d < 7; d += 1) {
+      const key = addDays(colStart, d);
+      const future = key > today;
+      const count = future ? 0 : ((countsByDay && countsByDay[key]) || 0);
+      if (!future && count > 0) {
+        totalCount += count;
+        activeList.push({ day: key, count });
+      }
+      col.push({
+        key,
+        count,
+        level: future ? 0 : heatmapLevel(count),
+        future,
+        today: key === today
+      });
+    }
+    columns.push(col);
+  }
+
+  return {
+    weeks: columns,
+    months,
+    totalCount,
+    activeDayCount: activeList.length,
+    activeList
+  };
+}

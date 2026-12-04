@@ -360,6 +360,12 @@ export async function fetchStreak() {
   return res.json();
 }
 
+export async function fetchActivityHeatmap() {
+  const res = await fetch('/api/activity/heatmap');
+  if (!res.ok) throw await apiError(res, 'failed to load activity heatmap');
+  return res.json();
+}
+
 // Deletes progress/notes/bookmarks/streaks/reactions outright, anonymizes
 // this user's comments and pageview history in place, and signs them out
 // server-side (clears the session cookie) — see the /account route in api/routes/study.js

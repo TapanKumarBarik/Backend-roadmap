@@ -1,9 +1,11 @@
 import { useMemo } from 'react';
 import { pathUrl } from '../../lib/appPages.js';
-import { fetchAllNotes } from '../../lib/api.js';
+import { fetchActivityHeatmap, fetchAllNotes } from '../../lib/api.js';
 import { fetchMySubmissions, fetchPracticeCatalog, fetchQuizAttempts, fetchWeakAreas } from '../../lib/practiceApi.js';
 import { pathProgress, pickPathNext } from '../../lib/curriculum/learningPaths.js';
 import { routeUrl } from '../../lib/curriculum/moduleUrl.js';
+import { dayKey } from '../../lib/curriculum/progressStats.js';
+import { activeDays, activityCountsFromTimes, currentStreak as computeLocalCurrentStreak, longestStreak as computeLocalLongestStreak } from '../../lib/game/activity.js';
 import { describeActivity } from '../../lib/comments.js';
 import { useLoader } from '../../hooks/useLoader.js';
 import { DIFFICULTY, ME, WEAK } from '../../config/practice.js';
@@ -12,6 +14,7 @@ import { continueProblem, groupByTopic, tally, withoutLldProblems } from '../../
 import { Card } from '../ui/Card.jsx';
 import { Button } from '../ui/Button.jsx';
 import ProgressBar from '../common/ProgressBar.jsx';
+import ActivityHeatmap from './ActivityHeatmap.jsx';
 import '../../styles/practice.css';
 
 const SHOWN = 6;
@@ -38,6 +41,21 @@ export default function MyLearningView({
   const { data: submissions } = useLoader(fetchMySubmissions, [user?.userId], { enabled: !!user });
   const { data: catalog } = useLoader(fetchPracticeCatalog);
   const { data: weak } = useLoader(fetchWeakAreas, [user?.userId], { enabled: !!user });
+  const { data: heatmap, loading: heatmapLoading } = useLoader(fetchActivityHeatmap, [user?.userId, counts.done, counts.wip], { enabled: !!user });
+
+  const localToday = dayKey(Date.now());
+  const localHeatmap = useMemo(() => {
+    const days = activityCountsFromTimes(statusMap, timeMap);
+    const active = activeDays(statusMap, timeMap);
+    return {
+      today: localToday,
+      days,
+      currentStreak: computeLocalCurrentStreak(active, localToday),
+      longestStreak: computeLocalLongestStreak(active)
+    };
+  }, [statusMap, timeMap, localToday]);
+
+  const heatmapData = user && heatmap ? heatmap : localHeatmap;
 
   const progress = activePath ? pathProgress(activePath.files, statusMap, nodeByFile) : null;
   const continueFile = activePath ? pickPathNext(activePath.files, statusMap) : (flatFiles || []).find((f) => statusMap[f] === 'wip') || null;
@@ -77,6 +95,16 @@ export default function MyLearningView({
       </div>
 
       {!user && <p className="pr-note">Your lesson progress is kept in this browser. <button type="button" className="signin-link" onClick={onLogin}>Sign in with Google</button> to keep it everywhere, and to keep notes, quiz tries and submissions.</p>}
+
+      <Section title="Study activity" items={1} empty="">
+        <ActivityHeatmap
+          days={heatmapData.days}
+          today={heatmapData.today}
+          currentStreak={heatmapData.currentStreak}
+          longestStreak={heatmapData.longestStreak}
+          loading={!!user && heatmapLoading && !heatmap}
+        />
+      </Section>
 
       <Section title="Your path" items={activePath ? 1 : 0} empty="You have not picked a learning path. A path is a short, ordered route with a finish line.">
         {activePath && (
