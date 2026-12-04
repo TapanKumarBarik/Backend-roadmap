@@ -48,12 +48,14 @@ export function resolvePath(p) {
     else steps++;
   }
 
+  const files = written.map((w) => path.relative(CONTENT_ROOT, path.join(w.dir, 'README.md')).split(path.sep).join('/'));
   return {
     modules: written.length,
     planned,
     steps,
     minutes: written.reduce((total, m) => total + m.minutes, 0),
-    start: written.length ? path.relative(CONTENT_ROOT, path.join(written[0].dir, 'README.md')).split(path.sep).join('/') : null,
+    start: files[0] || null,
+    files,
     problems
   };
 }

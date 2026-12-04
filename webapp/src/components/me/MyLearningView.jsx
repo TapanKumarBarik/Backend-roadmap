@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
-import { pathUrl } from '../../lib/appPages.js';
+import { pathUrl, certUrl } from '../../lib/appPages.js';
 import { fetchActivityHeatmap, fetchAllNotes } from '../../lib/api.js';
+import { fetchMyCertificates } from '../../lib/certificatesApi.js';
 import { fetchMySubmissions, fetchPracticeCatalog, fetchQuizAttempts, fetchWeakAreas } from '../../lib/practiceApi.js';
 import { pathProgress, pickPathNext } from '../../lib/curriculum/learningPaths.js';
 import { routeUrl } from '../../lib/curriculum/moduleUrl.js';
@@ -34,7 +35,7 @@ function Section({ title, empty, children, items }) {
 // a section with nothing in it says so and says where to start.
 export default function MyLearningView({
   user, onLogin, counts, statusMap, timeMap, activePath, bookmarks, nodeByFile, flatFiles, activity,
-  onOpenFile, onOpenPath, onOpenPractice, onOpenActivity, onOpenSaved, onOpenPaths
+  onOpenFile, onOpenPath, onOpenPractice, onOpenActivity, onOpenSaved, onOpenPaths, onOpenCertificate
 }) {
   const { data: notes } = useLoader(fetchAllNotes, [user?.userId], { enabled: !!user });
   const { data: attempts } = useLoader(fetchQuizAttempts, [user?.userId], { enabled: !!user });
@@ -42,6 +43,8 @@ export default function MyLearningView({
   const { data: catalog } = useLoader(fetchPracticeCatalog);
   const { data: weak } = useLoader(fetchWeakAreas, [user?.userId], { enabled: !!user });
   const { data: heatmap, loading: heatmapLoading } = useLoader(fetchActivityHeatmap, [user?.userId, counts.done, counts.wip], { enabled: !!user });
+  const { data: certsData } = useLoader(fetchMyCertificates, [user?.userId], { enabled: !!user });
+  const certificates = (certsData && certsData.certificates) || [];
 
   const localToday = dayKey(Date.now());
   const localHeatmap = useMemo(() => {
@@ -150,6 +153,19 @@ export default function MyLearningView({
 
       {user && (
         <>
+          <Section title="Completion certificates" items={certificates.length} empty="Finish every module of a learning path to claim a shareable completion certificate.">
+            <ul className="me-list">
+              {certificates.map((c) => (
+                <li key={c.id}>
+                  <a href={certUrl(c.id)} onClick={(e) => { e.preventDefault(); if (onOpenCertificate) onOpenCertificate(c.id); }}>
+                    {c.pathTitle}
+                  </a>
+                  <small>{c.moduleCount} modules · {c.hoursText}</small>
+                </li>
+              ))}
+            </ul>
+          </Section>
+
           <Section title="Personal notes" items={notes ? notes.filter((n) => n.text && nodeByFile[n.path]).length : 0} empty="No notes yet. The notes panel on a lesson is private to you.">
             <ul className="me-list">
               {(notes || []).filter((n) => n.text && nodeByFile[n.path]).slice(0, SHOWN).map((n) => (

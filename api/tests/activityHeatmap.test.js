@@ -46,15 +46,17 @@ test('marking progress records activity_days and updates heatmap + streaks', asy
 test('0010_activity_days backfills existing module_progress history and /account deletes it', async () => {
   const db = createTestDb({ withMigrations: false });
   const files = migrationFiles();
-  for (const name of files.slice(0, -1)) {
+  const idx10 = files.indexOf('0010_activity_days.sql');
+  for (const name of files.slice(0, idx10)) {
     db.raw.exec(fs.readFileSync(path.join(MIGRATIONS_DIR, name), 'utf8'));
   }
   await db.prepare(
     'INSERT INTO module_progress (user_id, path, status, updated_at) VALUES (?1, ?2, ?3, ?4)'
   ).bind('u-backfill', 'backend/01/README.md', 'done', '2026-11-20T12:00:00.000Z').run();
 
-  const lastMigration = fs.readFileSync(path.join(MIGRATIONS_DIR, files[files.length - 1]), 'utf8');
-  db.raw.exec(lastMigration);
+  for (const name of files.slice(idx10)) {
+    db.raw.exec(fs.readFileSync(path.join(MIGRATIONS_DIR, name), 'utf8'));
+  }
 
   const env = createEnv({ DB: db });
   const cookie = await signedInAs('backfill@example.com', { sub: 'u-backfill' });

@@ -50,8 +50,12 @@ out.modules.planned = out.modules.total - out.modules.written;
 out.topics = loadTopics().map(({ id, title, short }) => ({ id, title: short || title }));
 
 // The learning paths (paths.json) as the landing page shows them, before the app has loaded its module index.
+const pathsCatalog = {};
 out.paths = loadCatalogue().map((p) => {
   const r = resolvePath(p);
+  if (r.modules > 0) {
+    pathsCatalog[p.id] = { id: p.id, title: p.title, topic: p.topic, minutes: r.minutes, files: r.files };
+  }
   return {
     id: p.id,
     title: p.title,
@@ -67,6 +71,9 @@ out.paths = loadCatalogue().map((p) => {
     milestone: p.milestone || null
   };
 }).filter((p) => p.modules > 0);
+
+fs.mkdirSync(path.join(ROOT, 'api', 'generated'), { recursive: true });
+fs.writeFileSync(path.join(ROOT, 'api', 'generated', 'paths-catalog.json'), `${JSON.stringify(pathsCatalog, null, 1)}\n`);
 
 fs.mkdirSync(path.join(ROOT, 'dist'), { recursive: true });
 const dest = path.join(ROOT, 'dist', 'site-stats.json');

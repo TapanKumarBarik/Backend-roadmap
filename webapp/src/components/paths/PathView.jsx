@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { fetchPracticeCatalog } from '../../lib/practiceApi.js';
+import { claimCertificate } from '../../lib/certificatesApi.js';
 import { PRACTICE_ROUTE, pageUrl, pathUrl } from '../../lib/appPages.js';
 import { pathProgress, pickPathNext } from '../../lib/curriculum/learningPaths.js';
 import { routeUrl } from '../../lib/curriculum/moduleUrl.js';
@@ -12,9 +14,12 @@ import '../../styles/practice.css';
 
 // One learning path: what it is for and who for, what to know first, the skills it covers, the curriculum step by step with a
 // dot for each module you have done, your progress, and the practice that goes with it.
-export default function PathView({ id, paths, statusMap, nodeByFile, activeId, onBack, onOpenFile, onStart, onOpenQuiz, onOpenPath }) {
+export default function PathView({ id, paths, statusMap, nodeByFile, activeId, user, onLogin, onBack, onOpenFile, onStart, onOpenQuiz, onOpenPath, onOpenCertificate }) {
   const path = paths.find((p) => p.id === id);
   const { data: catalog } = useLoader(fetchPracticeCatalog);
+  const [projectUrl, setProjectUrl] = useState('');
+  const [certBusy, setCertBusy] = useState(false);
+  const [certError, setCertError] = useState('');
   if (!path) {
     return (
       <div id="empty" className="pr-screen">
@@ -46,6 +51,51 @@ export default function PathView({ id, paths, statusMap, nodeByFile, activeId, o
         {started && <span className="pr-note">{progress.done} of {progress.total} done</span>}
       </div>
       {started && <ProgressBar done={progress.done} wip={progress.wip} total={progress.total} />}
+      {!nextFile && (
+        <div className="path-milestone-banner" style={{ marginTop: 'var(--space-4)' }}>
+          <h3 className="path-milestone-title">Completion record</h3>
+          <p className="path-milestone-desc">
+            You completed all {path.files.length} modules ({formatDuration(path.minutes)}). Claim a shareable completion page for your LinkedIn profile.
+          </p>
+          {user ? (
+            <div style={{ display: 'grid', gap: 'var(--space-2)', marginTop: 'var(--space-3)', maxWidth: '460px' }}>
+              <input
+                type="url"
+                className="ui-input"
+                placeholder="Optional milestone project URL (https://github.com/...)"
+                value={projectUrl}
+                onChange={(e) => setProjectUrl(e.target.value)}
+                aria-label="Optional milestone project URL"
+              />
+              {certError && <p className="cp-problem" role="status">{certError}</p>}
+              <div>
+                <Button
+                  variant="primary"
+                  loading={certBusy}
+                  onClick={async () => {
+                    setCertBusy(true);
+                    setCertError('');
+                    try {
+                      const res = await claimCertificate({ pathId: path.id, projectUrl });
+                      if (onOpenCertificate) onOpenCertificate(res.certificate.id);
+                    } catch (err) {
+                      setCertError(err && err.message ? err.message : 'Could not issue certificate.');
+                    } finally {
+                      setCertBusy(false);
+                    }
+                  }}
+                >
+                  View completion certificate
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <p className="pr-note" style={{ marginTop: 'var(--space-2)' }}>
+              <button type="button" className="signin-link" onClick={onLogin}>Sign in with Google</button> to claim your shareable completion certificate.
+            </p>
+          )}
+        </div>
+      )}
 
       <h3>Before you start</h3>
       <ul className="pr-list">{path.prerequisites.map((t) => <li key={t}>{t}</li>)}</ul>

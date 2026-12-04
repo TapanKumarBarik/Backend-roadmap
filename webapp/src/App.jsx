@@ -35,7 +35,7 @@ import { areaOf, areaList, effectiveArea } from './lib/curriculum/areas.js';
 import { trackPageView, deleteAccount } from './lib/api.js';
 import { fetchPracticeCatalog } from './lib/practiceApi.js';
 import { useLoader } from './hooks/useLoader.js';
-import { BLOG_ROUTE, AUTHOR_ROUTE, WRITE_ROUTE, PATH_ROUTE, TOPIC_ROUTE, VIDEOS_ROUTE, PRACTICE_ROUTE, ME_ROUTE, PROFILE_ROUTE, pageUrl } from './lib/appPages.js';
+import { BLOG_ROUTE, AUTHOR_ROUTE, WRITE_ROUTE, PATH_ROUTE, TOPIC_ROUTE, VIDEOS_ROUTE, PRACTICE_ROUTE, ME_ROUTE, PROFILE_ROUTE, CERT_ROUTE, pageUrl } from './lib/appPages.js';
 import { routeUrl } from './lib/curriculum/moduleUrl.js';
 import { activityTarget } from './lib/comments.js';
 import { pickContinue, neighbourModules } from './lib/curriculum/curriculumPosition.js';
@@ -109,6 +109,7 @@ const TodayDialog = lazy(() => import('./components/layout/TodayDialog.jsx'));
 const WorkspaceView = lazy(() => import('./components/workspace/WorkspaceView.jsx'));
 // A public profile (/#__profile@<handle>) is opened from a link someone shared, so the first page does not carry it.
 const ProfileView = lazy(() => import('./components/game/ProfileView.jsx'));
+const CertificateView = lazy(() => import('./components/paths/CertificateView.jsx'));
 
 const ADMIN_ROUTE = '__admin';
 // Bookmarks and notes merged into one "Saved" destination with two tabs.
@@ -217,6 +218,7 @@ export default function App() {
   const isPracticeRoute = path === PRACTICE_ROUTE;
   const isMeRoute = path === ME_ROUTE;
   const isProfileRoute = path === PROFILE_ROUTE && !!heading;
+  const isCertRoute = path === CERT_ROUTE && !!heading;
   const isPathRoute = path === PATH_ROUTE;
   const isTopicRoute = path === TOPIC_ROUTE;
   // The community's articles have addresses of their own (/blog/<slug>, lib/appPages.js) and set their own page title.
@@ -224,7 +226,7 @@ export default function App() {
   const isAuthorRoute = path === AUTHOR_ROUTE;
   const isWriteRoute = path === WRITE_ROUTE;
   const isPageRoute = isBlogRoute || isAuthorRoute || isWriteRoute;
-  const isSpecialRoute = isAdminRoute || isSavedRoute || isExploreRoute || isCommunityRoute || isWorkspaceRoute || isVideosRoute || isDesignRoute || isPracticeRoute || isMeRoute || isProfileRoute || isPathRoute || isTopicRoute || isPageRoute;
+  const isSpecialRoute = isAdminRoute || isSavedRoute || isExploreRoute || isCommunityRoute || isWorkspaceRoute || isVideosRoute || isDesignRoute || isPracticeRoute || isMeRoute || isProfileRoute || isCertRoute || isPathRoute || isTopicRoute || isPageRoute;
   const currentFile = !isSpecialRoute && path && fileSet.has(path) ? path : null;
   // The paths and the videos have addresses of their own (/paths/<id>/, /videos/), each served with its own <title>; keep it right.
   const listingTitle = isPathRoute ? (heading ? paths.find((p) => p.id === heading)?.title : LISTING_COPY.pathsTitle) : isVideosRoute ? LISTING_COPY.videosTitle : null;
@@ -692,15 +694,19 @@ export default function App() {
                     statusMap={statusMap}
                     nodeByFile={nodeByFile}
                     activeId={activePath?.id}
+                    user={user}
+                    onLogin={login}
                     onBack={openExplore}
                     onOpenFile={openFile}
                     onStart={startPath}
                     onOpenQuiz={(slug) => openPractice(`quiz/${slug}`)}
                     onOpenPath={openPathPage}
+                    onOpenCertificate={(id) => navigate(CERT_ROUTE, id)}
                   />
                 )}
                 {isPracticeRoute && <PracticeView item={heading} onOpenItem={openPractice} onOpenFile={openFile} onOpenPath={openPathPage} user={user} onLogin={login} onToast={toast.show} nodeByFile={nodeByFile} statusMap={statusMap} onMark={setStatus} />}
                 {isProfileRoute && <Suspense fallback={null}><ProfileView handle={heading} onBack={handleGoHome} onGoHome={handleGoHome} /></Suspense>}
+                {isCertRoute && <Suspense fallback={null}><CertificateView id={heading} onBack={openExplore} onOpenPath={openPathPage} /></Suspense>}
                 {isMeRoute && (
                   <MyLearningView
                     user={user}
@@ -719,6 +725,7 @@ export default function App() {
                     onOpenActivity={openActivity}
                     onOpenSaved={openSaved}
                     onOpenPaths={choosePath}
+                    onOpenCertificate={(id) => navigate(CERT_ROUTE, id)}
                   />
                 )}
                 {hubTab && (
