@@ -62,7 +62,9 @@ export default function PracticeView({ item, onOpenItem, onOpenFile, onOpenPath,
   const { data: weak } = useLoader(fetchWeakAreas, [user?.userId, item], { enabled: !!user });
   usePageTitle(item ? null : PRACTICE.title);
 
-  const [kind, slug] = item ? item.split('/') : [];
+  const parts = item ? item.split('/') : [];
+  const kind = parts[0];
+  const slug = parts.slice(1).join('/');
   const Item = KINDS[kind];
   const best = useMemo(() => {
     const byQuiz = {};

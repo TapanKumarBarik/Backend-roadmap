@@ -227,6 +227,12 @@ export default function DesignMockView({ slug: questionFromUrl, onBack, onOpenFi
 
           <div className="me-grid" style={{ alignItems: 'start' }}>
             <Card style={{ padding: 'var(--space-4)' }}>
+              {run.notes && run.notes.trim() && (
+                <details style={{ marginBottom: 'var(--space-3)' }} open>
+                  <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Your notes</summary>
+                  <pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'var(--mono)', fontSize: 'var(--text-sm)', marginTop: 'var(--space-2)' }}>{run.notes}</pre>
+                </details>
+              )}
               <h3>Model answer</h3>
               <ContentMarkdown className="cp-md" text={activeQuestion.modelAnswer} />
             </Card>

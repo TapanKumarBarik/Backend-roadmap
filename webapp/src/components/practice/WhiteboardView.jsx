@@ -75,7 +75,7 @@ export default function WhiteboardView({ slug, user, onLogin, onBack, onOpenFile
         if (design && design.model) {
           setModel(design.model);
           setShared(design.shared);
-          setShareUrl(design.shared ? `${window.location.origin}/practice/whiteboard/share/${design.id}` : '');
+          setShareUrl(design.shared ? `${window.location.origin}/#__practice/whiteboard/share/${design.id}` : '');
         } else {
           setModel(readJson(`${LOCAL_KEY}${problem.id}`, DEFAULT_MODEL));
           setShared(false);
@@ -165,7 +165,7 @@ export default function WhiteboardView({ slug, user, onLogin, onBack, onOpenFile
     try {
       const { design } = await saveMyWhiteboard(problem.id, { title: problem.title, model, shared: nextShared });
       setShared(design.shared);
-      setShareUrl(design.shared ? `${window.location.origin}/practice/whiteboard/share/${design.id}` : '');
+      setShareUrl(design.shared ? `${window.location.origin}/#__practice/whiteboard/share/${design.id}` : '');
       setSaveMsg(design.shared ? 'Saved and shared.' : 'Saved to your account.');
     } catch (err) {
       setSaveMsg(err && err.message ? err.message : 'Could not save design.');
