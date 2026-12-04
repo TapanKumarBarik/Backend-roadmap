@@ -35,10 +35,14 @@ flowchart LR
         UserEntity[("User Database Model\nid, first, last, password_hash,\nmfa_secret, stripe_id")]
     end
 
+    %% step: MobileApp → V1Router
     MobileApp --> V1Router
+    %% step: WebDashboard → V2Router
     WebDashboard --> V2Router
 
+    %% step: V1Router → V1DTO
     V1Router --> V1DTO
+    %% step: V2Router → V2DTO
     V2Router --> V2DTO
 
     V1DTO <--> UserEntity

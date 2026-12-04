@@ -18,8 +18,10 @@ A JSON Web Token (RFC 7519) consists of three Base64URL-encoded strings separate
 
 ```mermaid
 flowchart TD
+    %% step: RawToken → Parser
     RawToken["Bearer Token: Header.Payload.Signature"] --> Parser["Split on '.' & Decode Header"]
     
+    %% step: Parser → AlgCheck
     Parser --> AlgCheck{"Algorithm Whitelisted?\n(e.g., MUST be RS256)"}
     AlgCheck -- "No (e.g. alg='none' or 'HS256')" --> RejectAlg["401 Unauthorized: Disallowed Algorithm"]
     

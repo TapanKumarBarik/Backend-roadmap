@@ -21,8 +21,11 @@ flowchart TD
     subgraph H1["HTTP/1.1: Serial Text on TCP"]
         direction TB
         H1Conn["1 TCP Connection"]
+        %% step: H1Conn → R1
         H1Conn --> R1["Req 1: GET /index.html"]
+        %% step: R1 → S1
         R1 --> S1["Wait for Resp 1..."]
+        %% step: S1 → R2
         S1 --> R2["Req 2: GET /style.css (BLOCKED until Resp 1 finishes!)"]
         style H1 fill:#fef2f2,stroke:#f87171,stroke-width:2px
     end
@@ -30,8 +33,11 @@ flowchart TD
     subgraph H2["HTTP/2: Multiplexed Binary Streams on TCP"]
         direction TB
         H2Conn["1 TCP Connection"]
+        %% step: H2Conn → Mux
         H2Conn --> Mux["Interleaved Binary Frames\nStream 1 (HTML) | Stream 3 (CSS) | Stream 5 (IMG)"]
+        %% step: Mux → Drop
         Mux -.-> Drop["⚠️ Dropped TCP Packet!"]
+        %% step: Drop → Stall
         Drop --> Stall["TCP HOL Blocking: ALL STREAMS STALLED until packet retransmits!"]
         style H2 fill:#fffbeb,stroke:#fbbf24,stroke-width:2px
     end
@@ -39,8 +45,11 @@ flowchart TD
     subgraph H3["HTTP/3: Independent Streams via QUIC on UDP"]
         direction TB
         H3Conn["QUIC Connection (UDP)"]
+        %% step: H3Conn → Q1
         H3Conn --> Q1["Stream 1 (HTML): Lost Packet -> Stream 1 Retransmits Alone"]
+        %% step: H3Conn → Q2
         H3Conn --> Q2["Stream 3 (CSS): Streams Uninterrupted! (0 Latency Penalty)"]
+        %% step: H3Conn → Q3
         H3Conn --> Q3["Stream 5 (IMG): Streams Uninterrupted! (0 Latency Penalty)"]
         style H3 fill:#f0fdf4,stroke:#4ade80,stroke-width:2px
     end

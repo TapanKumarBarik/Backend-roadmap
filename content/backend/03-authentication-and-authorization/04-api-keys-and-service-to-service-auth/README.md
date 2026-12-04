@@ -12,14 +12,20 @@ Modern developer platforms (Stripe, GitHub, OpenAI) use structured, prefixed API
 ```mermaid
 flowchart TD
     subgraph Minting ["Key Generation (Show Once)"]
+        %% step: Gen → HashGen
         Gen["Generate: prefix + '_' + CSPRNG(32 bytes)\nExample: sk_live_8f3a...c1"] --> HashGen["Compute SHA-256 Hash:\nhash = SHA256(raw_key)"]
+        %% step: HashGen → StoreDB
         HashGen --> StoreDB[("Store in DB:\n{ id, key_hash, prefix, last4, scopes, tenant_id }")]
+        %% step: Gen → ShowUser
         Gen --> ShowUser["Display Raw Key to User ONCE\n(Never logged, never recoverable)"]
     end
 
     subgraph Verification ["Request Authentication (Runtime)"]
+        %% step: Req → Extract
         Req["Incoming Request: Authorization: Bearer sk_live_..."] --> Extract["Extract Key & Hash with SHA-256"]
+        %% step: Extract → DBLookup
         Extract --> DBLookup[("Lookup DB by SHA-256 Hash\nor Key Prefix Pivot")]
+        %% step: DBLookup → Found
         DBLookup --> Found{"Key Exists & Active?"}
         Found -- No --> Err401["401 Unauthorized: Invalid API Key"]
         Found -- Yes --> TimeComp{"Constant-Time Hash Comparison\nsubtle.ConstantTimeCompare()"}

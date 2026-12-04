@@ -17,21 +17,33 @@ sequenceDiagram
     participant Cache as Redis Session Store (TTL: 24h)
 
     Note over Client,API: 1. Unauthenticated Login Request
+    %% step: Client → API: POST /v1/auth/login {"email", "password"}
     Client->>API: POST /v1/auth/login {"email", "password"}
+    %% step: API → API: Verify Password Hash (Argon2id)
     API->>API: Verify Password Hash (Argon2id)
+    %% step: API → API: Generate CSPRNG Session ID: "sess_8f2b...9a" (128-bit)
     API->>API: Generate CSPRNG Session ID: "sess_8f2b...9a" (128-bit)
+    %% step: API → Cache: SETEX "sess_8f2b...9a" 86400 {"user_id": 42, "role": "admin"}
     API->>Cache: SETEX "sess_8f2b...9a" 86400 {"user_id": 42, "role": "admin"}
+    %% step: API → Client: 200 OK<br/>Set-Cookie: session_id=sess_8f2b...9a#59 · HttpOnly#59 · Secure#59 · SameSite=Lax#59 · Path=/
     API-->>Client: 200 OK<br/>Set-Cookie: session_id=sess_8f2b...9a#59 · HttpOnly#59 · Secure#59 · SameSite=Lax#59 · Path=/
     
     Note over Client,API: 2. Authenticated Interaction
+    %% step: Client → API: GET /v1/user/profile<br/>Cookie: session_id=sess_8f2b...9a
     Client->>API: GET /v1/user/profile<br/>Cookie: session_id=sess_8f2b...9a
+    %% step: API → Cache: GET "sess_8f2b...9a"
     API->>Cache: GET "sess_8f2b...9a"
+    %% step: Cache → API: {"user_id": 42, "role": "admin"}
     Cache-->>API: {"user_id": 42, "role": "admin"}
+    %% step: API → Client: 200 OK {"id": 42, "name": "Jane Doe"}
     API-->>Client: 200 OK {"id": 42, "name": "Jane Doe"}
 
     Note over Client,API: 3. Instant Revocation / Logout
+    %% step: Client → API: POST /v1/auth/logout
     Client->>API: POST /v1/auth/logout
+    %% step: API → Cache: DEL "sess_8f2b...9a"
     API->>Cache: DEL "sess_8f2b...9a"
+    %% step: API → Client: 200 OK<br/>Set-Cookie: session_id=#59 · Max-Age=0#59 · HttpOnly#59 · Secure
     API-->>Client: 200 OK<br/>Set-Cookie: session_id=#59 · Max-Age=0#59 · HttpOnly#59 · Secure
 ```
 

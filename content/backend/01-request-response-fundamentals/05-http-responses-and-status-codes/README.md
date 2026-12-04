@@ -16,6 +16,7 @@ The HTTP status code is the server's three-digit executive summary of what happe
 
 ```mermaid
 flowchart TD
+    %% step: Start → Parse
     Start(["Incoming Request"]) --> Parse{"Is Request Syntax Valid?"}
     Parse -- No --> C400["400 Bad Request\n(Malformed JSON / Headers)"]
     Parse -- Yes --> Auth{"Is Client Authenticated?"}

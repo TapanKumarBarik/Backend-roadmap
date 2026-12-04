@@ -11,22 +11,28 @@ When a user submits credentials, verifying a password using Argon2id or bcrypt t
 
 ```mermaid
 flowchart TD
+    %% step: Req → RateLimit
     Req["POST /v1/auth/login { email, password }"] --> RateLimit{"Check Rate Limits\n(IP + Email Sliding Window)"}
     RateLimit -- "Too Many Attempts" --> Err429["429 Too Many Requests\nRetry-After: 900"]
     
     RateLimit -- "Within Limits" --> LookupUser[("SELECT * FROM users\nWHERE email = :email")]
+    %% step: LookupUser → Exists
     LookupUser --> Exists{"User Exists in DB?"}
     
     Exists -- Yes --> RealHash["Execute Argon2id Verify\n(Real password_hash, ~300ms)"]
     Exists -- No --> DummyHash["Execute Argon2id Verify on DUMMY HASH\n(Simulates identical ~300ms CPU work!)"]
     
+    %% step: RealHash → RealCheck
     RealHash --> RealCheck{"Password Valid?"}
+    %% step: DummyHash → FailState
     DummyHash --> FailState["Return Constant False (Zero Branching)"]
     
     RealCheck -- Yes --> GenSession["Generate Session / JWT Tokens -> 200 OK"]
     RealCheck -- No --> AuditFail["Log Security Event: Failed Auth Attempt"]
+    %% step: FailState → AuditFail
     FailState --> AuditFail
     
+    %% step: AuditFail → Err401
     AuditFail --> Err401["401 Unauthorized:\n'Invalid email or password' (Identical 300ms Latency)"]
 
     classDef proc fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;

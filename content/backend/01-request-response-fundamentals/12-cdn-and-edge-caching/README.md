@@ -36,14 +36,21 @@ flowchart TD
         App["Production Backend API & Postgres DB\n(Receives ONLY 1 single request!)"]
     end
 
+    %% step: U1 → PoP1 (Anycast BGP)
     U1 -->|Anycast BGP| PoP1
+    %% step: U2 → PoP2 (Anycast BGP)
     U2 -->|Anycast BGP| PoP2
+    %% step: U3 → PoP3 (Anycast BGP)
     U3 -->|Anycast BGP| PoP3
 
+    %% step: PoP1 → ShieldPoP (Forward Miss)
     PoP1 -->|Forward Miss| ShieldPoP
+    %% step: PoP2 → ShieldPoP (Forward Miss)
     PoP2 -->|Forward Miss| ShieldPoP
+    %% step: PoP3 → ShieldPoP (Forward Miss)
     PoP3 -->|Forward Miss| ShieldPoP
 
+    %% step: ShieldPoP → App (1 Request to Origin)
     ShieldPoP -->|1 Request to Origin| App
 
     classDef users fill:#6366f1,stroke:#4338ca,stroke-width:2px,color:#fff;

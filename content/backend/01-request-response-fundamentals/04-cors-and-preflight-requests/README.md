@@ -27,17 +27,23 @@ sequenceDiagram
     participant Gateway as API Gateway (https://api.com)
 
     Note over Browser,Gateway: SCENARIO A: SIMPLE REQUEST (GET / Standard Form POST)
+    %% step: Browser → Gateway: GET /public-feed (Origin: https://app.com)
     Browser->>Gateway: 1. GET /public-feed (Origin: https://app.com)
     Note over Gateway: Server executes request & sends response
+    %% step: Gateway → Browser: 200 OK (Access-Control-Allow-Origin: https://app.com)
     Gateway-->>Browser: 2. 200 OK (Access-Control-Allow-Origin: https://app.com)
     Note over Browser: Browser verifies origin matches -> JavaScript reads payload
 
     Note over Browser,Gateway: SCENARIO B: PREFLIGHTED REQUEST (JSON / PUT / Bearer Token)
+    %% step: Browser → Gateway: OPTIONS /orders (Origin, A-C-Request-Method: POST, A-C-Request-Headers: auth)
     Browser->>Gateway: 3. OPTIONS /orders (Origin, A-C-Request-Method: POST, A-C-Request-Headers: auth)
     Note over Gateway: Server validates permissions WITHOUT executing business logic
+    %% step: Gateway → Browser: 204 No Content (A-C-Allow-Origin, Allow-Methods, Allow-Headers, Max-Age: 86400)
     Gateway-->>Browser: 4. 204 No Content (A-C-Allow-Origin, Allow-Methods, Allow-Headers, Max-Age: 86400)
     Note over Browser: Preflight approved! Now browser transmits the actual payload
+    %% step: Browser → Gateway: POST /orders (Authorization: Bearer ..., Content-Type: application/json)
     Browser->>Gateway: 5. POST /orders (Authorization: Bearer ..., Content-Type: application/json)
+    %% step: Gateway → Browser: 201 Created (Access-Control-Allow-Origin: https://app.com)
     Gateway-->>Browser: 6. 201 Created (Access-Control-Allow-Origin: https://app.com)
 ```
 

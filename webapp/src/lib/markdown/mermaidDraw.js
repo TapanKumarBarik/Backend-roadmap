@@ -7,6 +7,7 @@
 import { DIAGRAMS } from '../../config/diagrams.js';
 import { readableWidth, isSideways, topDown, viewBoxSize, preferTopDown, regionTint, parseColor, over, inkFor, wrappedFigures, boxActors, fitNotesToText } from './diagramFit.js';
 import { openDiagram } from './diagramViewer.js';
+import { attachDiagramStepper } from './diagramStepPlayer.js';
 
 // What this module uses from the first page's code (lib/markdown/mermaidRender.js passes it in). Passed, not imported: a module both
 // bundles import is split out into a chunk of its own, and importing these three split the first page's code into 18 chunks that
@@ -275,6 +276,7 @@ async function redrawAll() {
       if (wrap.isConnected) {
         paint(wrap, svg);
         fit(wrap);
+        attachDiagramStepper(wrap, sourceOf.get(wrap));
       }
     } catch { /* keep the drawing it already has */ }
   }
@@ -332,7 +334,9 @@ export async function drawDiagrams(root, given) {
       paint(wrap, svg);
       host.replaceWith(wrap);
       try {
-        sourceOf.set(wrap, await settle(mermaid, wrap, source, svg));
+        const settledSource = await settle(mermaid, wrap, source, svg);
+        sourceOf.set(wrap, settledSource);
+        attachDiagramStepper(wrap, settledSource);
       } finally {
         wrap.style.visibility = '';
       }

@@ -22,17 +22,22 @@ sequenceDiagram
     participant App as Backend Origin Server
 
     Note over Client,App: PHASE 1: INITIAL REQUEST (COLD CACHE)
+    %% step: Client → App: GET /api/v1/products/42
     Client->>App: 1. GET /api/v1/products/42
     Note over App: Computes payload & SHA-256 ETag fingerprint
+    %% step: App → Client: 200 OK [Body: 120 KB]<br/>Cache-Control: public, max-age=60<br/>ETag: "w/9f2a7b"
     App-->>Client: 2. 200 OK [Body: 120 KB]<br/>Cache-Control: public, max-age=60<br/>ETag: "w/9f2a7b"
 
     Note over Client,Edge: PHASE 2: FRESHNESS WINDOW (0 to 60 Seconds)
+    %% step: Client → Client: GET /api/v1/products/42 (Within 60s)
     Client->>Client: 3. GET /api/v1/products/42 (Within 60s)
     Note over Client: Served INSTANTLY from local disk/memory cache!<br/>0ms Latency · 0 Network Packets · Server untouched
 
     Note over Client,App: PHASE 3: STALE REVALIDATION (After 60 Seconds)
+    %% step: Client → App: GET /api/v1/products/42<br/>If-None-Match: "w/9f2a7b"
     Client->>App: 4. GET /api/v1/products/42<br/>If-None-Match: "w/9f2a7b"
     Note over App: Server compares hash: "w/9f2a7b" matches current DB row!
+    %% step: App → Client: 304 Not Modified<br/>[0 Bytes Body · Payload re-used from local cache]
     App-->>Client: 5. 304 Not Modified<br/>[0 Bytes Body · Payload re-used from local cache]
 ```
 

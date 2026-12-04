@@ -452,7 +452,18 @@ li.node.planned > .row.sel .name { color: var(--fg-muted); }
     var(--corner) bottom left / 5px 1.6px no-repeat, var(--corner) bottom left / 1.6px 5px no-repeat,
     var(--corner) bottom right / 5px 1.6px no-repeat, var(--corner) bottom right / 1.6px 5px no-repeat;
 }
-@media print { .diagram-tools { display: none; } .mermaid-diagram .diagram-scroll { overflow: visible; } }
+@media print { .diagram-tools, .diagram-stepper { display: none; } .mermaid-diagram .diagram-scroll { overflow: visible; } }
+.mermaid-diagram.is-stepping [data-step-idx] { transition: opacity .22s ease; }
+@media (prefers-reduced-motion: reduce) { .mermaid-diagram.is-stepping [data-step-idx] { transition: none; } }
+.mermaid-diagram.is-stepping .is-step-hidden { opacity: 0; pointer-events: none; }
+.mermaid-diagram.is-stepping .is-step-active { filter: drop-shadow(0 0 3px var(--accent)); }
+.diagram-stepper { padding: 10px 14px; border-top: 1px solid var(--border-subtle); background: var(--bg-raised); display: grid; gap: 8px; }
+.diagram-stepper__caption { margin: 0; font-size: 13px; color: var(--fg); font-weight: 500; }
+.diagram-stepper__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.diagram-stepper__dots { display: inline-flex; align-items: center; gap: 4px; margin: 0 auto 0 6px; flex-wrap: wrap; }
+.diagram-stepper__dot { width: 8px; height: 8px; padding: 0; border-radius: 99px; border: 1px solid var(--border-strong); background: transparent; cursor: pointer; }
+.diagram-stepper__dot.is-done { background: var(--fg-muted); border-color: var(--fg-muted); }
+.diagram-stepper__dot.is-active { background: var(--accent); border-color: var(--accent); transform: scale(1.25); }
 
 /* The full-screen view (lib/markdown/diagramViewer.js): a native <dialog> in #overlays that fills the screen. */
 dialog.diagram-viewer {

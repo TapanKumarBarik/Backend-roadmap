@@ -18,20 +18,28 @@ sequenceDiagram
     participant API as Resource Server (API)
 
     Note over Client: 1. Generate PKCE verifier & challenge<br/>verifier = CSPRNG(32 bytes)<br/>challenge = BASE64URL(SHA256(verifier))
+    %% step: Client → Auth: GET /authorize?response_type=code<br/>&client_id=my_client&redirect_uri=https://app.com/cb<br/>&scope=openid profile email&code_challenge=xyz&code_challenge_method=S256<br/>&state=csrf_token_abc
     Client->>Auth: GET /authorize?response_type=code<br/>&client_id=my_client&redirect_uri=https://app.com/cb<br/>&scope=openid profile email&code_challenge=xyz&code_challenge_method=S256<br/>&state=csrf_token_abc
     
+    %% step: Auth → User: Display Consent & Login Screen
     Auth->>User: Display Consent & Login Screen
+    %% step: User → Auth: Authenticate & Grant Scopes
     User->>Auth: Authenticate & Grant Scopes
+    %% step: Auth → Client: Redirect to /cb?code=AUTH_CODE_456&state=csrf_token_abc
     Auth-->>Client: Redirect to /cb?code=AUTH_CODE_456&state=csrf_token_abc
     
     Note over Client: 2. Verify state matches session csrf_token_abc!
+    %% step: Client → Auth: POST /oauth/token<br/>grant_type=authorization_code&code=AUTH_CODE_456<br/>&redirect_uri=https://app.com/cb&code_verifier=verifier_secret
     Client->>Auth: POST /oauth/token<br/>grant_type=authorization_code&code=AUTH_CODE_456<br/>&redirect_uri=https://app.com/cb&code_verifier=verifier_secret
     
     Note over Auth: 3. Verify SHA256(code_verifier) == code_challenge
+    %% step: Auth → Client: 200 OK { "access_token": "...", "id_token": "...", "expires_in": 3600 }
     Auth-->>Client: 200 OK { "access_token": "...", "id_token": "...", "expires_in": 3600 }
     
     Note over Client: 4. Use Access Token at Resource Server
+    %% step: Client → API: GET /v1/userinfo<br/>Authorization: Bearer <access_token>
     Client->>API: GET /v1/userinfo<br/>Authorization: Bearer <access_token>
+    %% step: API → Client: 200 OK { "sub": "usr_99", "email": "user@example.com" }
     API-->>Client: 200 OK { "sub": "usr_99", "email": "user@example.com" }
 ```
 

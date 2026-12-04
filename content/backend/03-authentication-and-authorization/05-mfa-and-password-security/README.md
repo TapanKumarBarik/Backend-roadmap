@@ -18,7 +18,9 @@ flowchart TD
         CSPRNG["CSPRNG 128-bit Salt:\nsalt = secrets.token_bytes(16)"]
         
         RawPass & CSPRNG --> Argon2Engine["Argon2id Engine\n(Memory: 64MB, Iterations: 3, Parallelism: 4)"]
+        %% step: Argon2Engine → EncodedHash
         Argon2Engine --> EncodedHash["Formatted String:\n$argon2id$v=19$m=65536,t=3,p=4$<salt>$<hash>"]
+        %% step: EncodedHash → StoreDB
         EncodedHash --> StoreDB[("Store in PostgreSQL:\nusers.password_hash")]
     end
 

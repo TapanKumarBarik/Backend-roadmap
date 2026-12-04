@@ -31,20 +31,31 @@ sequenceDiagram
     participant Server as HTTP Server (Go / Node / Python)
 
     Note over Client,Transport: Plain Text Stream (ASCII / UTF-8)
+    %% step: Client → Transport: Request Line: GET /users HTTP/1.1\r\n
     Client->>Transport: 1. Request Line: GET /users HTTP/1.1\r\n
+    %% step: Client → Transport: Headers: Host: api.example.com\r\n
     Client->>Transport: 2. Headers: Host: api.example.com\r\n
+    %% step: Client → Transport: Headers: Accept: application/json\r\n
     Client->>Transport: 3. Headers: Accept: application/json\r\n
+    %% step: Client → Transport: Empty Line: \r\n (DELIMITER: Headers Done)
     Client->>Transport: 4. Empty Line: \r\n (DELIMITER: Headers Done)
 
     Note over Transport,Server: OS Kernel buffers & notifies runtime
+    %% step: Transport → Server: Kernel dispatches socket stream to App
     Transport->>Server: Kernel dispatches socket stream to App
 
     Note over Server: Server executes handler and writes response
+    %% step: Server → Transport: Status Line: HTTP/1.1 200 OK\r\n
     Server->>Transport: 5. Status Line: HTTP/1.1 200 OK\r\n
+    %% step: Server → Transport: Headers: Content-Type: application/json\r\n
     Server->>Transport: 6. Headers: Content-Type: application/json\r\n
+    %% step: Server → Transport: Headers: Content-Length: 27\r\n
     Server->>Transport: 7. Headers: Content-Length: 27\r\n
+    %% step: Server → Transport: Empty Line: \r\n (DELIMITER: Body Starts)
     Server->>Transport: 8. Empty Line: \r\n (DELIMITER: Body Starts)
+    %% step: Server → Transport: Body Bytes: {"status":"healthy"}
     Server->>Transport: 9. Body Bytes: {"status":"healthy"}
+    %% step: Transport → Client: Delivered and parsed by Client
     Transport-->>Client: Delivered and parsed by Client
 ```
 

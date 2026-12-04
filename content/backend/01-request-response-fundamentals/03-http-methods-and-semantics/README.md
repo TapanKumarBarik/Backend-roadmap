@@ -19,22 +19,27 @@ flowchart TD
     subgraph SAFE["SAFE METHODS (Read-Only)"]
         direction TB
         S1["GET / HEAD / OPTIONS"]
+        %% step: S1 → SR (Safe & Idempotent)
         S1 -->|Safe & Idempotent| SR["Server state NEVER changes\nSafe for auto-retries, prefetching & aggressive caching"]
     end
 
     subgraph UNSAFE_IDEMPOTENT["UNSAFE BUT IDEMPOTENT (State Mutates, but Deterministic)"]
         direction TB
         UI1["PUT / DELETE"]
+        %% step: UI1 → UIR (Executing 1x == Executing 100x)
         UI1 -->|Executing 1x == Executing 100x| UIR["PUT /users/42: State is identical whether sent once or 10 times\nDELETE /users/42: Target remains deleted"]
     end
 
     subgraph NON_IDEMPOTENT["NON-IDEMPOTENT (Side Effects Accumulate)"]
         direction TB
         NI1["POST / PATCH (Relative)"]
+        %% step: NI1 → NIR (Each execution adds side effects)
         NI1 -->|Each execution adds side effects| NIR["POST /payments: Executing 3 times charges the user 3 times!\nRequires Idempotency-Key deduplication"]
     end
 
+    %% step: SAFE → UNSAFE_IDEMPOTENT (Never Mutate)
     SAFE -.->|Never Mutate| UNSAFE_IDEMPOTENT
+    %% step: UNSAFE_IDEMPOTENT → NON_IDEMPOTENT (Deduplicate Retries)
     UNSAFE_IDEMPOTENT -.->|Deduplicate Retries| NON_IDEMPOTENT
 ```
 

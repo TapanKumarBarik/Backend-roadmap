@@ -11,15 +11,18 @@ Every protected backend system enforces a strict two-stage security boundary. Fi
 
 ```mermaid
 flowchart TD
+    %% step: Client → Request
     Client["Client / User Agent"] --> Request["Incoming Request + Credential Header"]
     
     subgraph AuthN ["Stage 1: Authentication (AuthN) — Who are you?"]
+        %% step: Request → CheckCred
         Request --> CheckCred{"Credential Valid & Verified?"}
         CheckCred -- No --> Err401["HTTP 401 Unauthorized\nWWW-Authenticate: Bearer"]
         CheckCred -- Yes --> ResolveUser["Resolve Subject / Principal (User, Role, Scopes)"]
     end
     
     subgraph AuthZ ["Stage 2: Authorization (AuthZ) — Are you allowed?"]
+        %% step: ResolveUser → CheckPolicy
         ResolveUser --> CheckPolicy{"Has Permission on Resource?"}
         CheckPolicy -- No --> Err403["HTTP 403 Forbidden\nCaller identity verified, action denied"]
         CheckPolicy -- Yes --> Handler["Invoke Downstream Business Handler"]

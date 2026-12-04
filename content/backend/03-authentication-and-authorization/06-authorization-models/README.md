@@ -12,11 +12,15 @@ $$\text{Decision} = f(\text{Subject}, \text{Action}, \text{Resource}, \text{Envi
 
 ```mermaid
 flowchart TD
+    %% step: Req → DecisionEngine
     Req["Request: Subject, Action, Target Resource ID"] --> DecisionEngine{"Policy Decision Point (PDP)\nEvaluation"}
     
     subgraph Models ["Authorization Models"]
+        %% step: DecisionEngine → RBAC
         DecisionEngine --> RBAC["RBAC:\nSubject Role in ['admin', 'manager']?"]
+        %% step: DecisionEngine → ABAC
         DecisionEngine --> ABAC["ABAC:\nSubject.Dept == Resource.Dept AND Time < 18:00?"]
+        %% step: DecisionEngine → ReBAC
         DecisionEngine --> ReBAC["ReBAC:\nSubject has relation 'owner' or 'editor' on doc?"]
     end
 
@@ -24,6 +28,7 @@ flowchart TD
         RBAC & ABAC & ReBAC --> DBQuery["Scoped DB Query:\nSELECT * FROM documents\nWHERE id = :id AND tenant_id = :tenant_id"]
     end
 
+    %% step: DBQuery → Found
     DBQuery --> Found{"Record Found for Subject?"}
     Found -- "No (Belongs to Other Tenant)" --> Err404["404 Not Found / 403 Forbidden\n(Zero Cross-Tenant Leakage)"]
     Found -- Yes --> Success["200 OK: Execute Business Logic"]

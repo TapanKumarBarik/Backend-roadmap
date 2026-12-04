@@ -20,6 +20,7 @@ In production engineering, you never encounter these concepts in isolation. A si
 ```mermaid
 flowchart TD
     Client(["Client Request (curl / Browser)"]) --> TLS["1. TLS Termination & Protocol Negotiation\n(ALPN: h2, http/1.1)"]
+    %% step: TLS → Preflight
     TLS --> Preflight{"2. Is Request an OPTIONS Preflight?"}
     
     Preflight -- Yes --> CORS["Emit CORS Headers:\nAccess-Control-Allow-Origin\nAccess-Control-Allow-Methods\nAccess-Control-Max-Age: 86400\n-> Return 204 No Content"]
@@ -29,6 +30,7 @@ flowchart TD
     Router -- Method Not Allowed --> C405["Return 405 Method Not Allowed\n+ Allow: GET, POST"]
     Router -- Matched Route --> Auth["4. Method & Security Validation"]
 
+    %% step: Auth → ETagCheck
     Auth --> ETagCheck{"5. Conditional Request Check\n(If-None-Match == Current ETag?)"}
     ETagCheck -- Match --> C304["Return 304 Not Modified\n(0 Body Bytes · Refresh Cache-Control)"]
     ETagCheck -- No Match --> Serialize["6. DTO Serialization\n(Accept: application/json vs Protobuf)"]
@@ -39,7 +41,9 @@ flowchart TD
     Compress -- Yes --> Gzip["Compress Payload with Gzip\n+ Content-Encoding: gzip"]
     Compress -- No --> Raw["Raw Wire Body"]
     
+    %% step: Gzip → Final
     Gzip --> Final["8. Set Final Headers & Flush Wire:\nContent-Type, Content-Length\nCache-Control, Vary, Security Headers\n-> 200 OK"]
+    %% step: Raw → Final
     Raw --> Final
 
     classDef entry fill:#6366f1,stroke:#4338ca,stroke-width:2px,color:#fff;

@@ -43,21 +43,27 @@ flowchart LR
         Browser["Browser / App (Initiator)"]
         DNS["DNS Resolver (1.1.1.1 / 8.8.8.8)"]
         Transit["Home NAT + ISP + Backbone Routers"]
+        %% step: Browser → DNS (Lookup A/AAAA Record)
         Browser -->|1. Lookup A/AAAA Record| DNS
+        %% step: Browser → Transit (TCP SYN + TLS over Port 443)
         Browser -->|2. TCP SYN + TLS over Port 443| Transit
     end
 
     subgraph CloudIngress["Cloud Region Edge & Proxy Tier"]
         LB["Load Balancer / Anycast Edge"]
         Proxy["Reverse Proxy (TLS Termination)"]
+        %% step: Transit → LB (Encrypted HTTPS Bytes)
         Transit -->|3. Encrypted HTTPS Bytes| LB
+        %% step: LB → Proxy (Picks Healthy Backend)
         LB -->|4. Picks Healthy Backend| Proxy
     end
 
     subgraph AppTier["Application & Data Plane"]
         App["App Server (Go / Node / Python / .NET)"]
         DB["Database / Cache (Server Role)"]
+        %% step: Proxy → App (Plain HTTP + X-Forwarded-For)
         Proxy -->|5. Plain HTTP + X-Forwarded-For| App
+        %% step: App → DB (Backend Becomes Client to DB)
         App -->|6. Backend Becomes Client to DB| DB
     end
 ```

@@ -25,19 +25,26 @@ sequenceDiagram
     participant Server as Origin Server / Reverse Proxy
 
     Note over Client,Server: 1. TCP 3-WAY HANDSHAKE (SYN -> SYN/ACK -> ACK) - 1 RTT
+    %% step: Client → Server: TCP SYN
     Client->>Server: TCP SYN
+    %% step: Server → Client: TCP SYN/ACK
     Server-->>Client: TCP SYN/ACK
+    %% step: Client → Server: TCP ACK
     Client->>Server: TCP ACK
 
     Note over Client,Server: 2. TLS 1.3 HANDSHAKE (1 RTT)
+    %% step: Client → Server: ClientHello<br/>+ Supported Ciphers (AES-GCM, ChaCha20)<br/>+ SNI: api.example.com<br/>+ ALPN: h2, http/1.1<br/>+ Client ECDHE Public Key Share
     Client->>Server: ClientHello<br/>+ Supported Ciphers (AES-GCM, ChaCha20)<br/>+ SNI: api.example.com<br/>+ ALPN: h2, http/1.1<br/>+ Client ECDHE Public Key Share
     
     Note over Server: Server validates SNI, selects cipher suite,<br/>computes symmetric session key, signs handshake
+    %% step: Server → Client: ServerHello<br/>+ Server ECDHE Public Key Share<br/>+ Server X.509 Certificate Chain<br/>+ Handshake Finished Signature
     Server-->>Client: ServerHello<br/>+ Server ECDHE Public Key Share<br/>+ Server X.509 Certificate Chain<br/>+ Handshake Finished Signature
 
     Note over Client: Client verifies Certificate Chain against Trust Store,<br/>computes matching symmetric session key
     Note over Client,Server: 3. ENCRYPTED APPLICATION DATA (HTTP OVER TLS)
+    %% step: Client → Server: Encrypted HTTP Request: GET /v1/orders
     Client->>Server: Encrypted HTTP Request: GET /v1/orders
+    %% step: Server → Client: Encrypted HTTP Response: 200 OK [JSON Payload]
     Server-->>Client: Encrypted HTTP Response: 200 OK [JSON Payload]
 ```
 
