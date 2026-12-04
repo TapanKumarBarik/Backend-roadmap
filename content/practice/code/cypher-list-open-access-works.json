@@ -1,0 +1,47 @@
+{
+  "title": "List Open-Access Works",
+  "difficulty": "beginner",
+  "module": "knowledge-graphs/02-property-graphs-and-neo4j/01-lpg-model-nodes-relationships-properties/README.md",
+  "description": "Filter nodes with multiple labels and sort by citation count.",
+  "statement": "Return the `title` and `cited_by_count` of every `Work` node that also has the `OpenAccess` label, ordered by `cited_by_count` descending.",
+  "starter": "MATCH (w:Work:OpenAccess)\nRETURN w.title AS title, w.cited_by_count AS cited_by_count\n",
+  "solution": "MATCH (w:Work:OpenAccess)\nRETURN w.title AS title, w.cited_by_count AS cited_by_count\nORDER BY w.cited_by_count DESC",
+  "explanation": "Multi-label matching `(w:Work:OpenAccess)` restricts results to nodes carrying both labels, and `ORDER BY ... DESC` ranks them by citations.",
+  "orderMatters": true,
+  "hints": [
+    "Use `:Work:OpenAccess` on the node pattern.",
+    "Order with `ORDER BY w.cited_by_count DESC`."
+  ],
+  "language": "cypher",
+  "topic": "cypher-querying",
+  "expected": [
+    {
+      "columns": [
+        "title",
+        "cited_by_count"
+      ],
+      "rows": [
+        [
+          "Property Graphs at Scale",
+          148
+        ],
+        [
+          "Knowledge Graph Embeddings for RAG",
+          92
+        ],
+        [
+          "Hybrid Vector and Graph Retrieval",
+          210
+        ],
+        [
+          "Temporal Knowledge Graphs",
+          175
+        ],
+        [
+          "Entity Resolution with LLMs",
+          119
+        ]
+      ]
+    }
+  ]
+}

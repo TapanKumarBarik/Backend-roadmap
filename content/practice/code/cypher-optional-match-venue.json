@@ -1,0 +1,58 @@
+{
+  "title": "Works and Optional Venues",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/03-cypher-and-graph-querying/02-optional-match-and-missing-data/README.md",
+  "description": "Keep works even when PUBLISHED_IN is missing.",
+  "statement": "Return every `Work` (`w.title AS title`) and its optional `Source` (`s.name AS venue`) via `PUBLISHED_IN`. Order by `title` ascending.",
+  "starter": "MATCH (w:Work)\nOPTIONAL MATCH (w)-[:PUBLISHED_IN]->(s:Source)\nRETURN w.title AS title, s.name AS venue\n",
+  "solution": "MATCH (w:Work)\nOPTIONAL MATCH (w)-[:PUBLISHED_IN]->(s:Source)\nRETURN w.title AS title, s.name AS venue\nORDER BY title ASC",
+  "explanation": "`OPTIONAL MATCH` behaves like a SQL `LEFT JOIN`, returning `null` for `s.name` when a work has no `PUBLISHED_IN` edge.",
+  "orderMatters": true,
+  "hints": [
+    "Match `(w:Work)` first, then `OPTIONAL MATCH (w)-[:PUBLISHED_IN]->(s:Source)`."
+  ],
+  "language": "cypher",
+  "topic": "cypher-querying",
+  "expected": [
+    {
+      "columns": [
+        "title",
+        "venue"
+      ],
+      "rows": [
+        [
+          "Cypher Query Optimization",
+          "VLDB Proceedings"
+        ],
+        [
+          "Entity Resolution with LLMs",
+          null
+        ],
+        [
+          "Hybrid Vector and Graph Retrieval",
+          "NeurIPS"
+        ],
+        [
+          "Knowledge Graph Embeddings for RAG",
+          "NeurIPS"
+        ],
+        [
+          "OWL 2 RL Reasoning Benchmarks",
+          "Journal of Web Semantics"
+        ],
+        [
+          "Property Graphs at Scale",
+          "VLDB Proceedings"
+        ],
+        [
+          "SHACL Validation in Production",
+          "Journal of Web Semantics"
+        ],
+        [
+          "Temporal Knowledge Graphs",
+          "VLDB Proceedings"
+        ]
+      ]
+    }
+  ]
+}

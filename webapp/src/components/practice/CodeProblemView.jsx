@@ -22,6 +22,8 @@ import ContentMarkdown from './ContentMarkdown.jsx';
 import CodeEditor from './CodeEditor.jsx';
 import ResultTable from './ResultTable.jsx';
 import SqlSchema from './SqlSchema.jsx';
+import CypherSchema from './CypherSchema.jsx';
+import { renderCypherGraphSvg } from '../../lib/practice/cypherGraphView.js';
 
 // The discussion is shut until it is asked for (or the problem is solved), so it is fetched only then.
 const CommentsSection = lazy(() => import('../article/CommentsSection.jsx'));
@@ -104,6 +106,9 @@ function Results({ phase, current, outcome, boot, onRetry, words, timeoutMs }) {
       </div>
       {!all && <p className="cp-note">{words.failedLead}</p>}
       {result.table && <ResultTable table={result.table} />}
+      {result.graph && result.graph.nodes && result.graph.nodes.length > 0 && (
+        <div dangerouslySetInnerHTML={{ __html: renderCypherGraphSvg(result.graph) }} />
+      )}
       <TestList results={result.results} />
       {out}
     </div>
@@ -142,7 +147,9 @@ export default function CodeProblemView({ slug, onBack, onOpenFile, onOpenItem, 
   // What runs the problem (Python or SQL) is known once it has loaded, and starts loading then, so it is ready by the time the statement has been read.
   const engine = problem ? engineOf(problem) : null;
   const isSql = !!problem && problem.language === 'sql';
-  const words = isSql ? { ...CODE, ...SQL_CODE } : CODE;
+  const isCypher = !!problem && problem.language === 'cypher';
+  const isQuery = isSql || isCypher;
+  const words = isQuery ? { ...CODE, ...SQL_CODE } : CODE;
   const start = useCallback(() => {
     if (!engine) return;
     setBoot('booting');
@@ -223,7 +230,7 @@ export default function CodeProblemView({ slug, onBack, onOpenFile, onOpenItem, 
             <p className="pr-card__meta">
               <span className="pr-badge">{DIFFICULTY[problem.difficulty]}</span>
               <span>{topic}</span>
-              <span>{isSql ? SQL.checks(problem.expected.length) : CODE.tests(problem.tests.filter(isCase).length)}</span>
+              <span>{isQuery ? SQL.checks(problem.expected.length) : CODE.tests(problem.tests.filter(isCase).length)}</span>
               {status === 'done' && <span className="cp-state is-done"><TickIcon aria-hidden="true" /> {CODE.solved}</span>}
               {status === 'wip' && <span className="cp-state">{CODE.tried}</span>}
             </p>
@@ -237,6 +244,7 @@ export default function CodeProblemView({ slug, onBack, onOpenFile, onOpenItem, 
               </section>
 
               {isSql && <SqlSchema data={problem.data} />}
+              {isCypher && <CypherSchema />}
 
               {!mock && <section className="cp-panel" aria-label={CODE.hints}>
                 <h3><LightbulbIcon aria-hidden="true" /> {CODE.hints}</h3>
@@ -259,7 +267,7 @@ export default function CodeProblemView({ slug, onBack, onOpenFile, onOpenItem, 
                   {solution && solution.error && <LoadError error={new Error('solution')} what={LOAD_WHAT.practice} onRetry={showSolution} />}
                   {solution && !solution.error && (
                     <>
-                      <ContentMarkdown className="cp-md" text={fence(solution.solution, isSql ? 'sql' : 'python')} />
+                      <ContentMarkdown className="cp-md" text={fence(solution.solution, isCypher ? 'cypher' : isSql ? 'sql' : 'python')} />
                       <h4 className="cp-sub">{CODE.explanation}</h4>
                       <ContentMarkdown className="cp-md" text={solution.explanation} />
                     </>
@@ -286,7 +294,7 @@ export default function CodeProblemView({ slug, onBack, onOpenFile, onOpenItem, 
                 )}
               </div>
 
-              {code == null ? <Loading /> : <CodeEditor value={code} onChange={setCode} onRun={run} errorLine={errorLine} language={isSql ? 'sql' : 'python'} label={words.editorLabel} />}
+              {code == null ? <Loading /> : <CodeEditor value={code} onChange={setCode} onRun={run} errorLine={errorLine} language={isCypher ? 'cypher' : isSql ? 'sql' : 'python'} label={words.editorLabel} />}
               <p className="ce-help">{CODE.escapeHint}</p>
 
               {solved && (

@@ -20044,6 +20044,598 @@
    "solution": "SELECT name\nFROM customers\nWHERE email IS NULL\nORDER BY name;\n",
    "explanation": "**The idea.** `NULL` means \"no value\" or \"unknown\", and nothing is equal to it, not even another `NULL`: `email = NULL` is never true (it is `NULL`, which a `WHERE` treats as false). The test for a missing value is `IS NULL` (and `IS NOT NULL` for the opposite).\n\n**Usual mistakes.** `= NULL`, which returns no rows; `= ''`, which is a different thing (an empty text is a value); forgetting that `NULL` also matters in `ORDER BY`, `COUNT(column)` and `NOT IN`."
   },
+  "cypher-authors-and-works": {
+   "title": "Authors and Their Works",
+   "difficulty": "beginner",
+   "module": "knowledge-graphs/03-cypher-and-graph-querying/01-cypher-fundamentals-match-where-return/README.md",
+   "description": "Traverse AUTHORED relationships from Author to Work.",
+   "statement": "Find all `(Author)-[:AUTHORED]->(Work)` pairs where the work was published in `2025`. Return `author` (`a.name`) and `title` (`w.title`), ordered by `title` then `author`.",
+   "starter": "MATCH (a:Author)-[:AUTHORED]->(w:Work)\nWHERE w.publication_year = 2025\nRETURN a.name AS author, w.title AS title\n",
+   "solution": "MATCH (a:Author)-[:AUTHORED]->(w:Work)\nWHERE w.publication_year = 2025\nRETURN a.name AS author, w.title AS title\nORDER BY title ASC, author ASC",
+   "explanation": "Filtering `w.publication_year = 2025` in `WHERE` narrows the matched works before projecting `a.name` and `w.title`.",
+   "orderMatters": true,
+   "hints": [
+    "Match `(a:Author)-[:AUTHORED]->(w:Work)`.",
+    "Sort with `ORDER BY title ASC, author ASC`."
+   ],
+   "language": "cypher",
+   "topic": "cypher-querying",
+   "expected": [
+    {
+     "columns": [
+      "author",
+      "title"
+     ],
+     "rows": [
+      [
+       "Marcus Chen",
+       "Cypher Query Optimization"
+      ],
+      [
+       "Elena Rostova",
+       "Hybrid Vector and Graph Retrieval"
+      ],
+      [
+       "Sofia Alvarez",
+       "Hybrid Vector and Graph Retrieval"
+      ],
+      [
+       "Marcus Chen",
+       "Knowledge Graph Embeddings for RAG"
+      ],
+      [
+       "Priya Nair",
+       "Knowledge Graph Embeddings for RAG"
+      ]
+     ]
+    }
+   ]
+  },
+  "cypher-collect-author-topics": {
+   "title": "Distinct Topics per Author",
+   "difficulty": "intermediate",
+   "module": "knowledge-graphs/03-cypher-and-graph-querying/03-aggregations-grouping-and-with/README.md",
+   "description": "Aggregate unique topic names into a list with collect(DISTINCT ...).",
+   "statement": "For each `Author`, collect the distinct `Topic` names across all works they authored. Return `a.name AS author` and `count(DISTINCT t) AS topic_count`, ordered by `topic_count` descending, `author` ascending.",
+   "starter": "MATCH (a:Author)-[:AUTHORED]->(:Work)-[:HAS_TOPIC]->(t:Topic)\nRETURN a.name AS author, count(DISTINCT t) AS topic_count\n",
+   "solution": "MATCH (a:Author)-[:AUTHORED]->(:Work)-[:HAS_TOPIC]->(t:Topic)\nRETURN a.name AS author, count(DISTINCT t) AS topic_count\nORDER BY topic_count DESC, author ASC",
+   "explanation": "An author may publish multiple papers in the same topic, so `count(DISTINCT t)` avoids double-counting.",
+   "orderMatters": true,
+   "hints": [
+    "Traverse `(a:Author)-[:AUTHORED]->(:Work)-[:HAS_TOPIC]->(t:Topic)`."
+   ],
+   "language": "cypher",
+   "topic": "cypher-querying",
+   "expected": [
+    {
+     "columns": [
+      "author",
+      "topic_count"
+     ],
+     "rows": [
+      [
+       "Kenji Takahashi",
+       4
+      ],
+      [
+       "Elena Rostova",
+       3
+      ],
+      [
+       "Priya Nair",
+       3
+      ],
+      [
+       "Sofia Alvarez",
+       3
+      ],
+      [
+       "David Lindqvist",
+       2
+      ],
+      [
+       "Marcus Chen",
+       2
+      ]
+     ]
+    }
+   ]
+  },
+  "cypher-cross-institution-collabs": {
+   "title": "Cross-Institution Collaborations",
+   "difficulty": "advanced",
+   "module": "knowledge-graphs/02-property-graphs-and-neo4j/02-designing-property-graph-schema/README.md",
+   "description": "Count shared works between distinct institutions.",
+   "statement": "Find pairs of distinct institutions `(i1)` and `(i2)` connected through co-authors of the same `Work`. Return `i1.name AS inst1`, `i2.name AS inst2`, and `count(DISTINCT w) AS shared_works`, ordered by `shared_works` descending, `inst1` ascending, `inst2` ascending.",
+   "starter": "MATCH (i1:Institution)<-[:AFFILIATED_WITH]-(:Author)-[:AUTHORED]->(w:Work)<-[:AUTHORED]-(:Author)-[:AFFILIATED_WITH]->(i2:Institution)\nWHERE i1 <> i2\n",
+   "solution": "MATCH (i1:Institution)<-[:AFFILIATED_WITH]-(:Author)-[:AUTHORED]->(w:Work)<-[:AUTHORED]-(:Author)-[:AFFILIATED_WITH]->(i2:Institution)\nWHERE i1 <> i2\nRETURN i1.name AS inst1, i2.name AS inst2, count(DISTINCT w) AS shared_works\nORDER BY shared_works DESC, inst1 ASC, inst2 ASC",
+   "explanation": "Checking `i1 <> i2` excludes same-institution pairs, and `count(DISTINCT w)` counts unique co-authored papers.",
+   "orderMatters": true,
+   "hints": [
+    "Filter with `WHERE i1 <> i2`."
+   ],
+   "language": "cypher",
+   "topic": "cypher-querying",
+   "expected": [
+    {
+     "columns": [
+      "inst1",
+      "inst2",
+      "shared_works"
+     ],
+     "rows": [
+      [
+       "ETH Zurich",
+       "MIT",
+       2
+      ],
+      [
+       "MIT",
+       "ETH Zurich",
+       2
+      ],
+      [
+       "ETH Zurich",
+       "University of Tokyo",
+       1
+      ],
+      [
+       "MIT",
+       "TU Delft",
+       1
+      ],
+      [
+       "MIT",
+       "University of Tokyo",
+       1
+      ],
+      [
+       "TU Delft",
+       "MIT",
+       1
+      ],
+      [
+       "University of Tokyo",
+       "ETH Zurich",
+       1
+      ],
+      [
+       "University of Tokyo",
+       "MIT",
+       1
+      ]
+     ]
+    }
+   ]
+  },
+  "cypher-first-authors": {
+   "title": "First-Position Authors",
+   "difficulty": "beginner",
+   "module": "knowledge-graphs/02-property-graphs-and-neo4j/01-lpg-model-nodes-relationships-properties/README.md",
+   "description": "Filter on relationship properties.",
+   "statement": "Return `a.name AS author` and `w.title AS title` for every `AUTHORED` relationship where `r.position = 1`, ordered by `author` ascending, `title` ascending.",
+   "starter": "MATCH (a:Author)-[r:AUTHORED]->(w:Work)\nRETURN a.name AS author, w.title AS title\n",
+   "solution": "MATCH (a:Author)-[r:AUTHORED]->(w:Work)\nWHERE r.position = 1\nRETURN a.name AS author, w.title AS title\nORDER BY author ASC, title ASC",
+   "explanation": "Bind the relationship to variable `r` so `WHERE r.position = 1` filters on the edge property.",
+   "orderMatters": true,
+   "hints": [
+    "Bind the relationship as `[r:AUTHORED]`."
+   ],
+   "language": "cypher",
+   "topic": "cypher-querying",
+   "expected": [
+    {
+     "columns": [
+      "author",
+      "title"
+     ],
+     "rows": [
+      [
+       "David Lindqvist",
+       "OWL 2 RL Reasoning Benchmarks"
+      ],
+      [
+       "Elena Rostova",
+       "Hybrid Vector and Graph Retrieval"
+      ],
+      [
+       "Elena Rostova",
+       "Property Graphs at Scale"
+      ],
+      [
+       "Kenji Takahashi",
+       "Temporal Knowledge Graphs"
+      ],
+      [
+       "Marcus Chen",
+       "Cypher Query Optimization"
+      ],
+      [
+       "Marcus Chen",
+       "Knowledge Graph Embeddings for RAG"
+      ],
+      [
+       "Priya Nair",
+       "SHACL Validation in Production"
+      ],
+      [
+       "Sofia Alvarez",
+       "Entity Resolution with LLMs"
+      ]
+     ]
+    }
+   ]
+  },
+  "cypher-list-open-access-works": {
+   "title": "List Open-Access Works",
+   "difficulty": "beginner",
+   "module": "knowledge-graphs/02-property-graphs-and-neo4j/01-lpg-model-nodes-relationships-properties/README.md",
+   "description": "Filter nodes with multiple labels and sort by citation count.",
+   "statement": "Return the `title` and `cited_by_count` of every `Work` node that also has the `OpenAccess` label, ordered by `cited_by_count` descending.",
+   "starter": "MATCH (w:Work:OpenAccess)\nRETURN w.title AS title, w.cited_by_count AS cited_by_count\n",
+   "solution": "MATCH (w:Work:OpenAccess)\nRETURN w.title AS title, w.cited_by_count AS cited_by_count\nORDER BY w.cited_by_count DESC",
+   "explanation": "Multi-label matching `(w:Work:OpenAccess)` restricts results to nodes carrying both labels, and `ORDER BY ... DESC` ranks them by citations.",
+   "orderMatters": true,
+   "hints": [
+    "Use `:Work:OpenAccess` on the node pattern.",
+    "Order with `ORDER BY w.cited_by_count DESC`."
+   ],
+   "language": "cypher",
+   "topic": "cypher-querying",
+   "expected": [
+    {
+     "columns": [
+      "title",
+      "cited_by_count"
+     ],
+     "rows": [
+      [
+       "Property Graphs at Scale",
+       148
+      ],
+      [
+       "Knowledge Graph Embeddings for RAG",
+       92
+      ],
+      [
+       "Hybrid Vector and Graph Retrieval",
+       210
+      ],
+      [
+       "Temporal Knowledge Graphs",
+       175
+      ],
+      [
+       "Entity Resolution with LLMs",
+       119
+      ]
+     ]
+    }
+   ]
+  },
+  "cypher-most-cited-works": {
+   "title": "Most-Cited Works in the Graph",
+   "difficulty": "intermediate",
+   "module": "knowledge-graphs/03-cypher-and-graph-querying/01-cypher-fundamentals-match-where-return/README.md",
+   "description": "Count incoming CITES relationships per work.",
+   "statement": "Count how many incoming `CITES` edges each `Work` receives. Return `w.title AS title` and `count(c) AS in_citations`, ordered by `in_citations` descending, `title` ascending, limited to `5` rows.",
+   "starter": "MATCH (c:Work)-[:CITES]->(w:Work)\nRETURN w.title AS title, count(c) AS in_citations\n",
+   "solution": "MATCH (c:Work)-[:CITES]->(w:Work)\nRETURN w.title AS title, count(c) AS in_citations\nORDER BY in_citations DESC, title ASC\nLIMIT 5",
+   "explanation": "Reversing the arrow `(c:Work)-[:CITES]->(w:Work)` groups by the cited work `w` and counts citing works `c`.",
+   "orderMatters": true,
+   "hints": [
+    "Use `LIMIT 5` at the end."
+   ],
+   "language": "cypher",
+   "topic": "cypher-querying",
+   "expected": [
+    {
+     "columns": [
+      "title",
+      "in_citations"
+     ],
+     "rows": [
+      [
+       "Property Graphs at Scale",
+       3
+      ],
+      [
+       "Knowledge Graph Embeddings for RAG",
+       2
+      ],
+      [
+       "OWL 2 RL Reasoning Benchmarks",
+       1
+      ],
+      [
+       "Temporal Knowledge Graphs",
+       1
+      ]
+     ]
+    }
+   ]
+  },
+  "cypher-optional-match-venue": {
+   "title": "Works and Optional Venues",
+   "difficulty": "intermediate",
+   "module": "knowledge-graphs/03-cypher-and-graph-querying/02-optional-match-and-missing-data/README.md",
+   "description": "Keep works even when PUBLISHED_IN is missing.",
+   "statement": "Return every `Work` (`w.title AS title`) and its optional `Source` (`s.name AS venue`) via `PUBLISHED_IN`. Order by `title` ascending.",
+   "starter": "MATCH (w:Work)\nOPTIONAL MATCH (w)-[:PUBLISHED_IN]->(s:Source)\nRETURN w.title AS title, s.name AS venue\n",
+   "solution": "MATCH (w:Work)\nOPTIONAL MATCH (w)-[:PUBLISHED_IN]->(s:Source)\nRETURN w.title AS title, s.name AS venue\nORDER BY title ASC",
+   "explanation": "`OPTIONAL MATCH` behaves like a SQL `LEFT JOIN`, returning `null` for `s.name` when a work has no `PUBLISHED_IN` edge.",
+   "orderMatters": true,
+   "hints": [
+    "Match `(w:Work)` first, then `OPTIONAL MATCH (w)-[:PUBLISHED_IN]->(s:Source)`."
+   ],
+   "language": "cypher",
+   "topic": "cypher-querying",
+   "expected": [
+    {
+     "columns": [
+      "title",
+      "venue"
+     ],
+     "rows": [
+      [
+       "Cypher Query Optimization",
+       "VLDB Proceedings"
+      ],
+      [
+       "Entity Resolution with LLMs",
+       null
+      ],
+      [
+       "Hybrid Vector and Graph Retrieval",
+       "NeurIPS"
+      ],
+      [
+       "Knowledge Graph Embeddings for RAG",
+       "NeurIPS"
+      ],
+      [
+       "OWL 2 RL Reasoning Benchmarks",
+       "Journal of Web Semantics"
+      ],
+      [
+       "Property Graphs at Scale",
+       "VLDB Proceedings"
+      ],
+      [
+       "SHACL Validation in Production",
+       "Journal of Web Semantics"
+      ],
+      [
+       "Temporal Knowledge Graphs",
+       "VLDB Proceedings"
+      ]
+     ]
+    }
+   ]
+  },
+  "cypher-prolific-authors-with": {
+   "title": "Prolific Authors (WITH Filter)",
+   "difficulty": "intermediate",
+   "module": "knowledge-graphs/03-cypher-and-graph-querying/03-aggregations-grouping-and-with/README.md",
+   "description": "Filter aggregated counts using WITH.",
+   "statement": "Find authors who authored at least `2` works with `cited_by_count >= 50`. Return `a.name AS author` and `papers`, ordered by `papers` descending, `author` ascending.",
+   "starter": "MATCH (a:Author)-[:AUTHORED]->(w:Work)\nWHERE w.cited_by_count >= 50\nWITH a, count(w) AS papers\n",
+   "solution": "MATCH (a:Author)-[:AUTHORED]->(w:Work)\nWHERE w.cited_by_count >= 50\nWITH a, count(w) AS papers\nWHERE papers >= 2\nRETURN a.name AS author, papers\nORDER BY papers DESC, author ASC",
+   "explanation": "`WITH` acts like SQL `GROUP BY ... HAVING`, letting you apply `WHERE papers >= 2` to an aggregated value.",
+   "orderMatters": true,
+   "hints": [
+    "Use `WITH a, count(w) AS papers` followed by `WHERE papers >= 2`."
+   ],
+   "language": "cypher",
+   "topic": "cypher-querying",
+   "expected": [
+    {
+     "columns": [
+      "author",
+      "papers"
+     ],
+     "rows": [
+      [
+       "Elena Rostova",
+       3
+      ],
+      [
+       "Kenji Takahashi",
+       2
+      ],
+      [
+       "Marcus Chen",
+       2
+      ],
+      [
+       "Priya Nair",
+       2
+      ],
+      [
+       "Sofia Alvarez",
+       2
+      ]
+     ]
+    }
+   ]
+  },
+  "cypher-topics-starts-with": {
+   "title": "Works in Knowledge Topics",
+   "difficulty": "beginner",
+   "module": "knowledge-graphs/03-cypher-and-graph-querying/01-cypher-fundamentals-match-where-return/README.md",
+   "description": "Use STARTS WITH to match topic prefixes.",
+   "statement": "Find all works linked via `HAS_TOPIC` to a `Topic` whose `name` starts with `'Knowledge'`. Return `w.title AS title` and `t.name AS topic`, ordered by `title` ascending.",
+   "starter": "MATCH (w:Work)-[:HAS_TOPIC]->(t:Topic)\nWHERE t.name STARTS WITH 'Knowledge'\nRETURN w.title AS title, t.name AS topic\n",
+   "solution": "MATCH (w:Work)-[:HAS_TOPIC]->(t:Topic)\nWHERE t.name STARTS WITH 'Knowledge'\nRETURN w.title AS title, t.name AS topic\nORDER BY title ASC, topic ASC",
+   "explanation": "`STARTS WITH` performs a prefix match on string properties and can use range indexes in Neo4j.",
+   "orderMatters": true,
+   "hints": [
+    "Filter with `WHERE t.name STARTS WITH 'Knowledge'`."
+   ],
+   "language": "cypher",
+   "topic": "cypher-querying",
+   "expected": [
+    {
+     "columns": [
+      "title",
+      "topic"
+     ],
+     "rows": [
+      [
+       "Cypher Query Optimization",
+       "Knowledge Graphs"
+      ],
+      [
+       "Entity Resolution with LLMs",
+       "Knowledge Representation"
+      ],
+      [
+       "Hybrid Vector and Graph Retrieval",
+       "Knowledge Graphs"
+      ],
+      [
+       "Knowledge Graph Embeddings for RAG",
+       "Knowledge Graphs"
+      ],
+      [
+       "OWL 2 RL Reasoning Benchmarks",
+       "Knowledge Representation"
+      ],
+      [
+       "Property Graphs at Scale",
+       "Knowledge Graphs"
+      ],
+      [
+       "Temporal Knowledge Graphs",
+       "Knowledge Graphs"
+      ]
+     ]
+    }
+   ]
+  },
+  "cypher-two-hop-citations": {
+   "title": "Two-Hop Citation Reach",
+   "difficulty": "advanced",
+   "module": "knowledge-graphs/03-cypher-and-graph-querying/04-variable-length-paths-and-shortest-path/README.md",
+   "description": "Use variable-length CITES*1..2 traversal.",
+   "statement": "Find all distinct target works `target` reachable in `1` to `2` `CITES` hops from `\"Hybrid Vector and Graph Retrieval\"`. Return `target.title AS title`, ordered by `title` ascending.",
+   "starter": "MATCH (src:Work {title: 'Hybrid Vector and Graph Retrieval'})-[:CITES*1..2]->(target:Work)\nRETURN DISTINCT target.title AS title\n",
+   "solution": "MATCH (src:Work {title: 'Hybrid Vector and Graph Retrieval'})-[:CITES*1..2]->(target:Work)\nRETURN DISTINCT target.title AS title\nORDER BY title ASC",
+   "explanation": "Variable-length `[:CITES*1..2]` matches both direct citations (1 hop) and citations-of-citations (2 hops). `DISTINCT` removes duplicates when a paper is reachable via both 1 and 2 hops.",
+   "orderMatters": true,
+   "hints": [
+    "Use `[:CITES*1..2]` and `RETURN DISTINCT target.title AS title`."
+   ],
+   "language": "cypher",
+   "topic": "cypher-querying",
+   "expected": [
+    {
+     "columns": [
+      "title"
+     ],
+     "rows": [
+      [
+       "Knowledge Graph Embeddings for RAG"
+      ],
+      [
+       "Property Graphs at Scale"
+      ]
+     ]
+    }
+   ]
+  },
+  "cypher-venue-citation-impact": {
+   "title": "Venue Citation Impact",
+   "difficulty": "intermediate",
+   "module": "knowledge-graphs/03-cypher-and-graph-querying/03-aggregations-grouping-and-with/README.md",
+   "description": "Sum citations per publication venue.",
+   "statement": "For each `Source` venue, return `s.name AS venue`, `count(w) AS works`, and `sum(w.cited_by_count) AS total_citations`, ordered by `total_citations` descending.",
+   "starter": "MATCH (w:Work)-[:PUBLISHED_IN]->(s:Source)\nRETURN s.name AS venue, count(w) AS works, sum(w.cited_by_count) AS total_citations\n",
+   "solution": "MATCH (w:Work)-[:PUBLISHED_IN]->(s:Source)\nRETURN s.name AS venue, count(w) AS works, sum(w.cited_by_count) AS total_citations\nORDER BY total_citations DESC",
+   "explanation": "`sum(w.cited_by_count)` totals citations across all works published in each venue.",
+   "orderMatters": true,
+   "hints": [
+    "Group by `s.name` and use `sum(w.cited_by_count)`."
+   ],
+   "language": "cypher",
+   "topic": "cypher-querying",
+   "expected": [
+    {
+     "columns": [
+      "venue",
+      "works",
+      "total_citations"
+     ],
+     "rows": [
+      [
+       "VLDB Proceedings",
+       3,
+       361
+      ],
+      [
+       "NeurIPS",
+       2,
+       302
+      ],
+      [
+       "Journal of Web Semantics",
+       2,
+       115
+      ]
+     ]
+    }
+   ]
+  },
+  "cypher-works-per-author": {
+   "title": "Count Works per Author",
+   "difficulty": "intermediate",
+   "module": "knowledge-graphs/03-cypher-and-graph-querying/03-aggregations-grouping-and-with/README.md",
+   "description": "Group by Author and count authored works.",
+   "statement": "Count how many works each `Author` has `AUTHORED`. Return `a.name AS author` and `count(w) AS works`, ordered by `works` descending, `author` ascending.",
+   "starter": "MATCH (a:Author)-[:AUTHORED]->(w:Work)\nRETURN a.name AS author, count(w) AS works\n",
+   "solution": "MATCH (a:Author)-[:AUTHORED]->(w:Work)\nRETURN a.name AS author, count(w) AS works\nORDER BY works DESC, author ASC",
+   "explanation": "Non-aggregate expressions in `RETURN` (`a.name`) automatically form the grouping key for `count(w)`.",
+   "orderMatters": true,
+   "hints": [
+    "Include `a.name AS author` and `count(w) AS works` in `RETURN`."
+   ],
+   "language": "cypher",
+   "topic": "cypher-querying",
+   "expected": [
+    {
+     "columns": [
+      "author",
+      "works"
+     ],
+     "rows": [
+      [
+       "Elena Rostova",
+       3
+      ],
+      [
+       "Marcus Chen",
+       3
+      ],
+      [
+       "Kenji Takahashi",
+       2
+      ],
+      [
+       "Priya Nair",
+       2
+      ],
+      [
+       "Sofia Alvarez",
+       2
+      ],
+      [
+       "David Lindqvist",
+       1
+      ]
+     ]
+    }
+   ]
+  },
   "daily-active-users": {
    "title": "Daily Active Users",
    "topic": "sql-subqueries-windows",

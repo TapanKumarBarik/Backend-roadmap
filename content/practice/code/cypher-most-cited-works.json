@@ -1,0 +1,42 @@
+{
+  "title": "Most-Cited Works in the Graph",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/03-cypher-and-graph-querying/01-cypher-fundamentals-match-where-return/README.md",
+  "description": "Count incoming CITES relationships per work.",
+  "statement": "Count how many incoming `CITES` edges each `Work` receives. Return `w.title AS title` and `count(c) AS in_citations`, ordered by `in_citations` descending, `title` ascending, limited to `5` rows.",
+  "starter": "MATCH (c:Work)-[:CITES]->(w:Work)\nRETURN w.title AS title, count(c) AS in_citations\n",
+  "solution": "MATCH (c:Work)-[:CITES]->(w:Work)\nRETURN w.title AS title, count(c) AS in_citations\nORDER BY in_citations DESC, title ASC\nLIMIT 5",
+  "explanation": "Reversing the arrow `(c:Work)-[:CITES]->(w:Work)` groups by the cited work `w` and counts citing works `c`.",
+  "orderMatters": true,
+  "hints": [
+    "Use `LIMIT 5` at the end."
+  ],
+  "language": "cypher",
+  "topic": "cypher-querying",
+  "expected": [
+    {
+      "columns": [
+        "title",
+        "in_citations"
+      ],
+      "rows": [
+        [
+          "Property Graphs at Scale",
+          3
+        ],
+        [
+          "Knowledge Graph Embeddings for RAG",
+          2
+        ],
+        [
+          "OWL 2 RL Reasoning Benchmarks",
+          1
+        ],
+        [
+          "Temporal Knowledge Graphs",
+          1
+        ]
+      ]
+    }
+  ]
+}

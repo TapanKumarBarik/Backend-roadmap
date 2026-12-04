@@ -22,11 +22,24 @@ function panelOf(block) {
   return panel;
 }
 
-function show(panel, { text = '', note = '', error = false }) {
+function show(panel, { text = '', html = '', note = '', error = false }) {
   panel.classList.toggle('is-error', error);
   const pre = panel.querySelector('.cb-out-pre');
   pre.textContent = text;
   pre.hidden = !text;
+  let rich = panel.querySelector('.cb-out-rich');
+  if (html) {
+    if (!rich) {
+      rich = document.createElement('div');
+      rich.className = 'cb-out-rich';
+      panel.insertBefore(rich, panel.querySelector('.cb-out-note'));
+    }
+    rich.innerHTML = html;
+    rich.hidden = false;
+  } else if (rich) {
+    rich.innerHTML = '';
+    rich.hidden = true;
+  }
   const line = panel.querySelector('.cb-out-note');
   line.textContent = note;
   line.hidden = !note;
@@ -42,12 +55,29 @@ function explain(error, line) {
 
 async function run(block) {
   const code = block.querySelector('pre > code');
+  const lang = (block.querySelector('.cb-lang')?.textContent || '').trim().toLowerCase();
   const button = block.querySelector('.cb-run');
   const panel = panelOf(block);
   button.disabled = true;
   button.textContent = RUN.running;
-  show(panel, { note: `${RUN.starting} ${RUN.startingNote}` });
+  show(panel, { note: lang === 'cypher' ? 'Running Cypher on OpenAlex sample graph…' : `${RUN.starting} ${RUN.startingNote}` });
   try {
+    if (lang === 'cypher') {
+      const [{ runCypherQuery }, { renderCypherOutputHtml }] = await Promise.all([
+        import('./cypherRunner.js'),
+        import('./cypherGraphView.js')
+      ]);
+      const result = await runCypherQuery({ query: code.textContent });
+      if (result.error) {
+        show(panel, { error: true, note: result.error });
+      } else {
+        show(panel, {
+          html: renderCypherOutputHtml(result),
+          note: `${result.rows.length} row${result.rows.length === 1 ? '' : 's'} in ${result.ms} ms (OpenAlex sample graph)`
+        });
+      }
+      return;
+    }
     const result = await runSnippet({ code: code.textContent });
     if (result.error) show(panel, { text: result.stdout, note: explain(result.error, result.line), error: true });
     else show(panel, { text: result.stdout, note: result.stdout ? '' : RUN.noOutput });

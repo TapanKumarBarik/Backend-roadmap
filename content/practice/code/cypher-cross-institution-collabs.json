@@ -1,0 +1,67 @@
+{
+  "title": "Cross-Institution Collaborations",
+  "difficulty": "advanced",
+  "module": "knowledge-graphs/02-property-graphs-and-neo4j/02-designing-property-graph-schema/README.md",
+  "description": "Count shared works between distinct institutions.",
+  "statement": "Find pairs of distinct institutions `(i1)` and `(i2)` connected through co-authors of the same `Work`. Return `i1.name AS inst1`, `i2.name AS inst2`, and `count(DISTINCT w) AS shared_works`, ordered by `shared_works` descending, `inst1` ascending, `inst2` ascending.",
+  "starter": "MATCH (i1:Institution)<-[:AFFILIATED_WITH]-(:Author)-[:AUTHORED]->(w:Work)<-[:AUTHORED]-(:Author)-[:AFFILIATED_WITH]->(i2:Institution)\nWHERE i1 <> i2\n",
+  "solution": "MATCH (i1:Institution)<-[:AFFILIATED_WITH]-(:Author)-[:AUTHORED]->(w:Work)<-[:AUTHORED]-(:Author)-[:AFFILIATED_WITH]->(i2:Institution)\nWHERE i1 <> i2\nRETURN i1.name AS inst1, i2.name AS inst2, count(DISTINCT w) AS shared_works\nORDER BY shared_works DESC, inst1 ASC, inst2 ASC",
+  "explanation": "Checking `i1 <> i2` excludes same-institution pairs, and `count(DISTINCT w)` counts unique co-authored papers.",
+  "orderMatters": true,
+  "hints": [
+    "Filter with `WHERE i1 <> i2`."
+  ],
+  "language": "cypher",
+  "topic": "cypher-querying",
+  "expected": [
+    {
+      "columns": [
+        "inst1",
+        "inst2",
+        "shared_works"
+      ],
+      "rows": [
+        [
+          "ETH Zurich",
+          "MIT",
+          2
+        ],
+        [
+          "MIT",
+          "ETH Zurich",
+          2
+        ],
+        [
+          "ETH Zurich",
+          "University of Tokyo",
+          1
+        ],
+        [
+          "MIT",
+          "TU Delft",
+          1
+        ],
+        [
+          "MIT",
+          "University of Tokyo",
+          1
+        ],
+        [
+          "TU Delft",
+          "MIT",
+          1
+        ],
+        [
+          "University of Tokyo",
+          "ETH Zurich",
+          1
+        ],
+        [
+          "University of Tokyo",
+          "MIT",
+          1
+        ]
+      ]
+    }
+  ]
+}

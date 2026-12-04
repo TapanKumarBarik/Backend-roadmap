@@ -1,0 +1,50 @@
+{
+  "title": "Distinct Topics per Author",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/03-cypher-and-graph-querying/03-aggregations-grouping-and-with/README.md",
+  "description": "Aggregate unique topic names into a list with collect(DISTINCT ...).",
+  "statement": "For each `Author`, collect the distinct `Topic` names across all works they authored. Return `a.name AS author` and `count(DISTINCT t) AS topic_count`, ordered by `topic_count` descending, `author` ascending.",
+  "starter": "MATCH (a:Author)-[:AUTHORED]->(:Work)-[:HAS_TOPIC]->(t:Topic)\nRETURN a.name AS author, count(DISTINCT t) AS topic_count\n",
+  "solution": "MATCH (a:Author)-[:AUTHORED]->(:Work)-[:HAS_TOPIC]->(t:Topic)\nRETURN a.name AS author, count(DISTINCT t) AS topic_count\nORDER BY topic_count DESC, author ASC",
+  "explanation": "An author may publish multiple papers in the same topic, so `count(DISTINCT t)` avoids double-counting.",
+  "orderMatters": true,
+  "hints": [
+    "Traverse `(a:Author)-[:AUTHORED]->(:Work)-[:HAS_TOPIC]->(t:Topic)`."
+  ],
+  "language": "cypher",
+  "topic": "cypher-querying",
+  "expected": [
+    {
+      "columns": [
+        "author",
+        "topic_count"
+      ],
+      "rows": [
+        [
+          "Kenji Takahashi",
+          4
+        ],
+        [
+          "Elena Rostova",
+          3
+        ],
+        [
+          "Priya Nair",
+          3
+        ],
+        [
+          "Sofia Alvarez",
+          3
+        ],
+        [
+          "David Lindqvist",
+          2
+        ],
+        [
+          "Marcus Chen",
+          2
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "title": "Authors and Their Works",
+  "difficulty": "beginner",
+  "module": "knowledge-graphs/03-cypher-and-graph-querying/01-cypher-fundamentals-match-where-return/README.md",
+  "description": "Traverse AUTHORED relationships from Author to Work.",
+  "statement": "Find all `(Author)-[:AUTHORED]->(Work)` pairs where the work was published in `2025`. Return `author` (`a.name`) and `title` (`w.title`), ordered by `title` then `author`.",
+  "starter": "MATCH (a:Author)-[:AUTHORED]->(w:Work)\nWHERE w.publication_year = 2025\nRETURN a.name AS author, w.title AS title\n",
+  "solution": "MATCH (a:Author)-[:AUTHORED]->(w:Work)\nWHERE w.publication_year = 2025\nRETURN a.name AS author, w.title AS title\nORDER BY title ASC, author ASC",
+  "explanation": "Filtering `w.publication_year = 2025` in `WHERE` narrows the matched works before projecting `a.name` and `w.title`.",
+  "orderMatters": true,
+  "hints": [
+    "Match `(a:Author)-[:AUTHORED]->(w:Work)`.",
+    "Sort with `ORDER BY title ASC, author ASC`."
+  ],
+  "language": "cypher",
+  "topic": "cypher-querying",
+  "expected": [
+    {
+      "columns": [
+        "author",
+        "title"
+      ],
+      "rows": [
+        [
+          "Marcus Chen",
+          "Cypher Query Optimization"
+        ],
+        [
+          "Elena Rostova",
+          "Hybrid Vector and Graph Retrieval"
+        ],
+        [
+          "Sofia Alvarez",
+          "Hybrid Vector and Graph Retrieval"
+        ],
+        [
+          "Marcus Chen",
+          "Knowledge Graph Embeddings for RAG"
+        ],
+        [
+          "Priya Nair",
+          "Knowledge Graph Embeddings for RAG"
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "title": "Venue Citation Impact",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/03-cypher-and-graph-querying/03-aggregations-grouping-and-with/README.md",
+  "description": "Sum citations per publication venue.",
+  "statement": "For each `Source` venue, return `s.name AS venue`, `count(w) AS works`, and `sum(w.cited_by_count) AS total_citations`, ordered by `total_citations` descending.",
+  "starter": "MATCH (w:Work)-[:PUBLISHED_IN]->(s:Source)\nRETURN s.name AS venue, count(w) AS works, sum(w.cited_by_count) AS total_citations\n",
+  "solution": "MATCH (w:Work)-[:PUBLISHED_IN]->(s:Source)\nRETURN s.name AS venue, count(w) AS works, sum(w.cited_by_count) AS total_citations\nORDER BY total_citations DESC",
+  "explanation": "`sum(w.cited_by_count)` totals citations across all works published in each venue.",
+  "orderMatters": true,
+  "hints": [
+    "Group by `s.name` and use `sum(w.cited_by_count)`."
+  ],
+  "language": "cypher",
+  "topic": "cypher-querying",
+  "expected": [
+    {
+      "columns": [
+        "venue",
+        "works",
+        "total_citations"
+      ],
+      "rows": [
+        [
+          "VLDB Proceedings",
+          3,
+          361
+        ],
+        [
+          "NeurIPS",
+          2,
+          302
+        ],
+        [
+          "Journal of Web Semantics",
+          2,
+          115
+        ]
+      ]
+    }
+  ]
+}

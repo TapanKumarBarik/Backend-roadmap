@@ -1,0 +1,54 @@
+{
+  "title": "Works in Knowledge Topics",
+  "difficulty": "beginner",
+  "module": "knowledge-graphs/03-cypher-and-graph-querying/01-cypher-fundamentals-match-where-return/README.md",
+  "description": "Use STARTS WITH to match topic prefixes.",
+  "statement": "Find all works linked via `HAS_TOPIC` to a `Topic` whose `name` starts with `'Knowledge'`. Return `w.title AS title` and `t.name AS topic`, ordered by `title` ascending.",
+  "starter": "MATCH (w:Work)-[:HAS_TOPIC]->(t:Topic)\nWHERE t.name STARTS WITH 'Knowledge'\nRETURN w.title AS title, t.name AS topic\n",
+  "solution": "MATCH (w:Work)-[:HAS_TOPIC]->(t:Topic)\nWHERE t.name STARTS WITH 'Knowledge'\nRETURN w.title AS title, t.name AS topic\nORDER BY title ASC, topic ASC",
+  "explanation": "`STARTS WITH` performs a prefix match on string properties and can use range indexes in Neo4j.",
+  "orderMatters": true,
+  "hints": [
+    "Filter with `WHERE t.name STARTS WITH 'Knowledge'`."
+  ],
+  "language": "cypher",
+  "topic": "cypher-querying",
+  "expected": [
+    {
+      "columns": [
+        "title",
+        "topic"
+      ],
+      "rows": [
+        [
+          "Cypher Query Optimization",
+          "Knowledge Graphs"
+        ],
+        [
+          "Entity Resolution with LLMs",
+          "Knowledge Representation"
+        ],
+        [
+          "Hybrid Vector and Graph Retrieval",
+          "Knowledge Graphs"
+        ],
+        [
+          "Knowledge Graph Embeddings for RAG",
+          "Knowledge Graphs"
+        ],
+        [
+          "OWL 2 RL Reasoning Benchmarks",
+          "Knowledge Representation"
+        ],
+        [
+          "Property Graphs at Scale",
+          "Knowledge Graphs"
+        ],
+        [
+          "Temporal Knowledge Graphs",
+          "Knowledge Graphs"
+        ]
+      ]
+    }
+  ]
+}

@@ -47,8 +47,8 @@ export function exerciseProblems(slug, item) {
 // in their browser: public/runner/harness.py), and the model solution they can look at once they have tried. A test is a piece of Python that
 // runs after theirs in the same namespace; one with an `assert` in it is a case that passes or fails, one without is set-up for the next.
 export const CODE_RULES = { minCases: 3, maxTests: 60, maxHints: 5 };
-/** The languages a coding problem can be in: Python (the default) runs tests in Pyodide, SQL runs a query on SQLite (docs/PRACTICE.md). */
-export const CODE_LANGUAGES = ['python', 'sql'];
+/** The languages a coding problem can be in: Python (the default) runs tests in Pyodide, SQL runs a query on SQLite, Cypher runs on the OpenAlex sample graph. */
+export const CODE_LANGUAGES = ['python', 'sql', 'cypher'];
 export const SQL_RULES = { maxVariants: 6, maxRows: 200, maxHints: 5 };
 
 const isTest = (test) => isText(test) || (!!test && typeof test === 'object' && !Array.isArray(test) && isText(test.code) && (test.name === undefined || isText(test.name)));
@@ -94,10 +94,22 @@ function sqlProblems(slug, item) {
   return problems;
 }
 
+function cypherProblems(slug, item) {
+  const at = `code ${slug}`;
+  const problems = [];
+  for (const field of ['title', 'topic', 'description', 'statement', 'starter', 'solution', 'explanation']) if (!isText(item[field])) problems.push(`${at}: ${field} is missing`);
+  if (!DIFFICULTIES.includes(item.difficulty)) problems.push(`${at}: difficulty must be one of ${DIFFICULTIES.join(', ')}`);
+  if (item.orderMatters !== undefined && typeof item.orderMatters !== 'boolean') problems.push(`${at}: orderMatters must be true or false`);
+  if (!Array.isArray(item.expected) || item.expected.length < 1 || !item.expected.every(isTable)) problems.push(`${at}: expected must be a list of at least 1 table ({ columns, rows }, at most ${SQL_RULES.maxRows} rows)`);
+  if (item.hints !== undefined && !(Array.isArray(item.hints) && item.hints.length <= CODE_RULES.maxHints && item.hints.every(isText))) problems.push(`${at}: hints must be a list of at most ${CODE_RULES.maxHints} texts`);
+  return problems;
+}
+
 export function codeProblems(slug, item) {
   const at = `code ${slug}`;
   if (item.language !== undefined && !CODE_LANGUAGES.includes(item.language)) return [`${at}: language must be one of ${CODE_LANGUAGES.join(', ')}`];
   if (item.language === 'sql') return sqlProblems(slug, item);
+  if (item.language === 'cypher') return cypherProblems(slug, item);
   const problems = [];
   for (const field of ['title', 'topic', 'description', 'statement', 'starter', 'solution', 'explanation']) if (!isText(item[field])) problems.push(`${at}: ${field} is missing`);
   if (!DIFFICULTIES.includes(item.difficulty)) problems.push(`${at}: difficulty must be one of ${DIFFICULTIES.join(', ')}`);

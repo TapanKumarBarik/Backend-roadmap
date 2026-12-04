@@ -1,0 +1,31 @@
+{
+  "title": "Two-Hop Citation Reach",
+  "difficulty": "advanced",
+  "module": "knowledge-graphs/03-cypher-and-graph-querying/04-variable-length-paths-and-shortest-path/README.md",
+  "description": "Use variable-length CITES*1..2 traversal.",
+  "statement": "Find all distinct target works `target` reachable in `1` to `2` `CITES` hops from `\"Hybrid Vector and Graph Retrieval\"`. Return `target.title AS title`, ordered by `title` ascending.",
+  "starter": "MATCH (src:Work {title: 'Hybrid Vector and Graph Retrieval'})-[:CITES*1..2]->(target:Work)\nRETURN DISTINCT target.title AS title\n",
+  "solution": "MATCH (src:Work {title: 'Hybrid Vector and Graph Retrieval'})-[:CITES*1..2]->(target:Work)\nRETURN DISTINCT target.title AS title\nORDER BY title ASC",
+  "explanation": "Variable-length `[:CITES*1..2]` matches both direct citations (1 hop) and citations-of-citations (2 hops). `DISTINCT` removes duplicates when a paper is reachable via both 1 and 2 hops.",
+  "orderMatters": true,
+  "hints": [
+    "Use `[:CITES*1..2]` and `RETURN DISTINCT target.title AS title`."
+  ],
+  "language": "cypher",
+  "topic": "cypher-querying",
+  "expected": [
+    {
+      "columns": [
+        "title"
+      ],
+      "rows": [
+        [
+          "Knowledge Graph Embeddings for RAG"
+        ],
+        [
+          "Property Graphs at Scale"
+        ]
+      ]
+    }
+  ]
+}

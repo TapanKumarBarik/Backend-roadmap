@@ -25,6 +25,7 @@ export const CODE_TOPICS = [
   { id: 'sql-joins-aggregates', label: 'SQL: joins & aggregates', glyph: 'cube' },
   { id: 'sql-subqueries-windows', label: 'SQL: subqueries, CTEs & windows', glyph: 'eye' },
   { id: 'sql-genai-ml-data', label: 'SQL for GenAI & ML data', glyph: 'flask' },
+  { id: 'cypher-querying', label: 'Cypher & knowledge graphs', glyph: 'nodes' },
   { id: 'ml-from-scratch', label: 'Machine learning from scratch', glyph: 'chart' },
   { id: 'llm-and-genai', label: 'LLM & GenAI building blocks', glyph: 'spark' },
   { id: 'debugging', label: 'Bug hunt', glyph: 'bug' }
@@ -104,7 +105,8 @@ export const RUNNER = {
 // How the editor behaves for each language of problem: the step Tab indents by, the highlighter's language, and what Ctrl+/ puts in front of a line.
 export const EDITORS = {
   python: { indent: '    ', language: 'python', comment: '#' },
-  sql: { indent: '  ', language: 'sql', comment: '--' }
+  sql: { indent: '  ', language: 'sql', comment: '--' },
+  cypher: { indent: '  ', language: 'cypher', comment: '//' }
 };
 
 // Running SQL in the browser (public/runner/sql-worker.js, lib/practice/sqlRunner.js): SQLite, in a worker, on a fresh in-memory copy of the problem's data.

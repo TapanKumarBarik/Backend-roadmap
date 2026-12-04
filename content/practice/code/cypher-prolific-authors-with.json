@@ -1,0 +1,46 @@
+{
+  "title": "Prolific Authors (WITH Filter)",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/03-cypher-and-graph-querying/03-aggregations-grouping-and-with/README.md",
+  "description": "Filter aggregated counts using WITH.",
+  "statement": "Find authors who authored at least `2` works with `cited_by_count >= 50`. Return `a.name AS author` and `papers`, ordered by `papers` descending, `author` ascending.",
+  "starter": "MATCH (a:Author)-[:AUTHORED]->(w:Work)\nWHERE w.cited_by_count >= 50\nWITH a, count(w) AS papers\n",
+  "solution": "MATCH (a:Author)-[:AUTHORED]->(w:Work)\nWHERE w.cited_by_count >= 50\nWITH a, count(w) AS papers\nWHERE papers >= 2\nRETURN a.name AS author, papers\nORDER BY papers DESC, author ASC",
+  "explanation": "`WITH` acts like SQL `GROUP BY ... HAVING`, letting you apply `WHERE papers >= 2` to an aggregated value.",
+  "orderMatters": true,
+  "hints": [
+    "Use `WITH a, count(w) AS papers` followed by `WHERE papers >= 2`."
+  ],
+  "language": "cypher",
+  "topic": "cypher-querying",
+  "expected": [
+    {
+      "columns": [
+        "author",
+        "papers"
+      ],
+      "rows": [
+        [
+          "Elena Rostova",
+          3
+        ],
+        [
+          "Kenji Takahashi",
+          2
+        ],
+        [
+          "Marcus Chen",
+          2
+        ],
+        [
+          "Priya Nair",
+          2
+        ],
+        [
+          "Sofia Alvarez",
+          2
+        ]
+      ]
+    }
+  ]
+}

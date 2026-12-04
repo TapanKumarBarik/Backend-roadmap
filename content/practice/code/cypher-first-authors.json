@@ -1,0 +1,58 @@
+{
+  "title": "First-Position Authors",
+  "difficulty": "beginner",
+  "module": "knowledge-graphs/02-property-graphs-and-neo4j/01-lpg-model-nodes-relationships-properties/README.md",
+  "description": "Filter on relationship properties.",
+  "statement": "Return `a.name AS author` and `w.title AS title` for every `AUTHORED` relationship where `r.position = 1`, ordered by `author` ascending, `title` ascending.",
+  "starter": "MATCH (a:Author)-[r:AUTHORED]->(w:Work)\nRETURN a.name AS author, w.title AS title\n",
+  "solution": "MATCH (a:Author)-[r:AUTHORED]->(w:Work)\nWHERE r.position = 1\nRETURN a.name AS author, w.title AS title\nORDER BY author ASC, title ASC",
+  "explanation": "Bind the relationship to variable `r` so `WHERE r.position = 1` filters on the edge property.",
+  "orderMatters": true,
+  "hints": [
+    "Bind the relationship as `[r:AUTHORED]`."
+  ],
+  "language": "cypher",
+  "topic": "cypher-querying",
+  "expected": [
+    {
+      "columns": [
+        "author",
+        "title"
+      ],
+      "rows": [
+        [
+          "David Lindqvist",
+          "OWL 2 RL Reasoning Benchmarks"
+        ],
+        [
+          "Elena Rostova",
+          "Hybrid Vector and Graph Retrieval"
+        ],
+        [
+          "Elena Rostova",
+          "Property Graphs at Scale"
+        ],
+        [
+          "Kenji Takahashi",
+          "Temporal Knowledge Graphs"
+        ],
+        [
+          "Marcus Chen",
+          "Cypher Query Optimization"
+        ],
+        [
+          "Marcus Chen",
+          "Knowledge Graph Embeddings for RAG"
+        ],
+        [
+          "Priya Nair",
+          "SHACL Validation in Production"
+        ],
+        [
+          "Sofia Alvarez",
+          "Entity Resolution with LLMs"
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "title": "Count Works per Author",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/03-cypher-and-graph-querying/03-aggregations-grouping-and-with/README.md",
+  "description": "Group by Author and count authored works.",
+  "statement": "Count how many works each `Author` has `AUTHORED`. Return `a.name AS author` and `count(w) AS works`, ordered by `works` descending, `author` ascending.",
+  "starter": "MATCH (a:Author)-[:AUTHORED]->(w:Work)\nRETURN a.name AS author, count(w) AS works\n",
+  "solution": "MATCH (a:Author)-[:AUTHORED]->(w:Work)\nRETURN a.name AS author, count(w) AS works\nORDER BY works DESC, author ASC",
+  "explanation": "Non-aggregate expressions in `RETURN` (`a.name`) automatically form the grouping key for `count(w)`.",
+  "orderMatters": true,
+  "hints": [
+    "Include `a.name AS author` and `count(w) AS works` in `RETURN`."
+  ],
+  "language": "cypher",
+  "topic": "cypher-querying",
+  "expected": [
+    {
+      "columns": [
+        "author",
+        "works"
+      ],
+      "rows": [
+        [
+          "Elena Rostova",
+          3
+        ],
+        [
+          "Marcus Chen",
+          3
+        ],
+        [
+          "Kenji Takahashi",
+          2
+        ],
+        [
+          "Priya Nair",
+          2
+        ],
+        [
+          "Sofia Alvarez",
+          2
+        ],
+        [
+          "David Lindqvist",
+          1
+        ]
+      ]
+    }
+  ]
+}
