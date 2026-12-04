@@ -45,6 +45,7 @@ export default function PracticeTools({ statusMap, onOpen, onMark }) {
         <Tool glyph="repeat" title={TOOLS.review.title} lead={due > 0 ? TOOLS.review.due(due) : TOOLS.review.none} note={due > 0 && waiting > 0 ? TOOLS.review.soon(waiting) : null} label={TOOLS.review.start} strong={due > 0} onOpen={() => onOpen('review')} />
         <Tool glyph="target" title={TOOLS.level.title} lead={TOOLS.level.lead} note={level ? TOOLS.level.done(new Date(level.at).toLocaleDateString()) : null} label={level ? TOOLS.level.again : TOOLS.level.start} onOpen={() => onOpen('level')} />
         <Tool glyph="users" title={TOOLS.mock.title} lead={TOOLS.mock.lead} note={best >= 0 ? TOOLS.mock.best(best) : null} label={TOOLS.mock.start} onOpen={() => onOpen('mock')} />
+        <Tool glyph="nodes" title="Design mock interview" lead="45-minute LLD & System Design prompts with a diagram board and rubric." label="Start design mock" onOpen={() => onOpen('design-mock')} />
       </div>
     </section>
   );

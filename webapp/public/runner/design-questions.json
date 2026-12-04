@@ -1,0 +1,276 @@
+{
+  "questions": [
+    {
+      "id": "sd-url-shortener",
+      "kind": "system-design",
+      "title": "Design a URL Shortener (100M links/day)",
+      "difficulty": "intermediate",
+      "minutes": 45,
+      "module": "system-design/22-interview-design-problems/01-design-url-shortener/README.md",
+      "prompt": "Design a highly available URL shortening service handling 100M new links per day and 10B redirects per day with sub-50ms p99 redirect latency.",
+      "rubric": [
+        { "id": "req", "label": "Requirements & capacity math", "hint": "QPS (~1,150 writes/s, ~115k reads/s), 100:1 read/write ratio, 7-char Base62 space." },
+        { "id": "api", "label": "API & HTTP semantics", "hint": "POST /v1/urls, GET /:code with 301 vs 302 trade-off, rate limiting." },
+        { "id": "data", "label": "Data model & ID generation", "hint": "Distributed counter / Snowflake / KGS, unique short_code index, TTL." },
+        { "id": "scale", "label": "Caching & read scaling", "hint": "80/20 rule in Redis/CDN edge cache, read replicas, sharding by short_code." },
+        { "id": "tradeoffs", "label": "Trade-offs & failure modes", "hint": "301 caching vs analytics accuracy, cache stampede protection, collision handling." }
+      ],
+      "modelAnswer": "### 1. Capacity & API\n- **Traffic:** ~1,160 writes/s (peak 3,500), ~115,700 reads/s (peak 350k).\n- **Endpoints:** `POST /v1/urls { longUrl, customAlias?, expiresAt? } -> 201 { shortUrl }` and `GET /{code} -> 302 Location` (use 302 if click analytics matter, 301 for edge-cached static redirects).\n\n### 2. ID Generation & Storage\n- Use a **7-character Base62** code (`62^7 ≈ 3.5 trillion` combinations) fed by pre-allocated range leases (e.g. ZooKeeper/etcd counter ranges per app node) to avoid DB round-trips or collisions.\n- Store `(short_code PK, long_url, user_id, created_at, expires_at)` partitioned by `short_code`.\n\n### 3. Scaling & Trade-offs\n- Put **Redis** (or CDN edge KV) in front of the DB for hot keys (20% of URLs drive 80% of redirects) with singleflight/mutex stampede protection.\n- Emit click events asynchronously to **Kafka** so redirect latency stays < 20ms."
+    },
+    {
+      "id": "sd-rate-limiter",
+      "kind": "system-design",
+      "title": "Design a Distributed Rate Limiter",
+      "difficulty": "intermediate",
+      "minutes": 45,
+      "module": "system-design/22-interview-design-problems/02-design-rate-limiter/README.md",
+      "prompt": "Design a distributed API rate limiter supporting per-user, per-IP, and per-API-key rules across multiple gateway nodes with minimal latency overhead.",
+      "rubric": [
+        { "id": "req", "label": "Requirements & placement", "hint": "Gateway/edge vs app middleware, soft vs hard limits, fail-open vs fail-closed." },
+        { "id": "api", "label": "Headers & responses", "hint": "429 Too Many Requests, Retry-After, X-RateLimit-Remaining." },
+        { "id": "data", "label": "Algorithm & atomicity", "hint": "Token bucket / sliding window log / counter, Redis Lua script for atomic check-and-increment." },
+        { "id": "scale", "label": "Scaling & hot keys", "hint": "Redis Cluster sharded by key, local token batching for ultra-hot keys." },
+        { "id": "tradeoffs", "label": "Trade-offs & failure modes", "hint": "Fixed window boundary bursts vs sliding window memory, Redis outage fallback." }
+      ],
+      "modelAnswer": "### 1. Placement & Algorithm\n- Run at the **API Gateway** before auth/business logic.\n- Use **Token Bucket** (allows controlled bursts) or **Sliding Window Counter** stored in **Redis**.\n\n### 2. Atomicity & Response\n- Execute check + decrement inside a single **Redis Lua script** (`EVALSHA`) to prevent race conditions between concurrent gateway pods.\n- Return `429 Too Many Requests` with `Retry-After` and `X-RateLimit-Remaining`.\n\n### 3. Failure Modes\n- **Fail-open** with a local in-memory fallback limiter if Redis is unreachable so a cache blip does not take down the entire API."
+    },
+    {
+      "id": "sd-notification-system",
+      "kind": "system-design",
+      "title": "Design a Multi-Channel Notification Service",
+      "difficulty": "intermediate",
+      "minutes": 45,
+      "module": "system-design/22-interview-design-problems/03-design-notification-system/README.md",
+      "prompt": "Design a notification platform sending transactional and marketing messages over Push, Email, and SMS at 50M notifications/day with user preferences and retries.",
+      "rubric": [
+        { "id": "req", "label": "Priorities & channels", "hint": "OTP/transactional high priority vs bulk marketing, opt-out & quiet hours." },
+        { "id": "api", "label": "API & idempotency", "hint": "POST /v1/notifications with Idempotency-Key, template ID + variables." },
+        { "id": "data", "label": "Queues & workers", "hint": "Separate priority queues per channel, DLQ, vendor adapter workers." },
+        { "id": "scale", "label": "Rate limits & retries", "hint": "Exponential backoff + jitter, vendor circuit breakers, deduplication." },
+        { "id": "tradeoffs", "label": "Trade-offs & failure modes", "hint": "At-least-once delivery + idempotency key to prevent duplicate SMS/emails." }
+      ],
+      "modelAnswer": "### 1. Architecture\n- **API Gateway -> Notification Service -> Preference/Rate-Limit Check -> Channel Queues** (separate topics/queues for `priority-otp`, `push`, `email`, `sms`).\n- Channel workers call third-party providers (APNs, FCM, SES, Twilio) with circuit breakers.\n\n### 2. Reliability\n- Require an **`Idempotency-Key`** per event so retries never double-send an OTP or billing alert.\n- Route failed deliveries after exponential backoff + jitter to a **Dead-Letter Queue (DLQ)** for inspection."
+    },
+    {
+      "id": "sd-news-feed",
+      "kind": "system-design",
+      "title": "Design a Social News Feed",
+      "difficulty": "advanced",
+      "minutes": 45,
+      "module": "system-design/22-interview-design-problems/04-design-news-feed/README.md",
+      "prompt": "Design a social media home timeline for 50M DAU supporting both regular users and celebrities with 10M+ followers.",
+      "rubric": [
+        { "id": "req", "label": "Requirements & fan-out math", "hint": "Feed read latency < 200ms, post propagation < 5s, celebrity fan-out problem." },
+        { "id": "api", "label": "API & cursor pagination", "hint": "GET /v1/feed?cursor=..., POST /v1/posts." },
+        { "id": "data", "label": "Hybrid fan-out model", "hint": "Push (fan-out-on-write) for normal users, pull (fan-out-on-read) for celebrities." },
+        { "id": "scale", "label": "Caching & storage", "hint": "Redis sorted sets of post IDs per user, hydration from Post cache/DB." },
+        { "id": "tradeoffs", "label": "Trade-offs & failure modes", "hint": "Eventual consistency, cold-cache rebuild from follows table, ranking." }
+      ],
+      "modelAnswer": "### 1. Hybrid Fan-Out\n- **Normal users (< 10k followers):** Fan-out-on-write via Kafka workers pushing `post_id` into followers' Redis feed sorted sets (`ZADD`).\n- **Celebrities (10M+ followers):** Fan-out-on-read — do not push to 10M timelines; merge their recent posts at read time.\n\n### 2. Read Path & Pagination\n- Use **cursor-based pagination** (`before_ts` / `post_id`), fetch top IDs from Redis, and batch-hydrate post bodies and author profiles from cache."
+    },
+    {
+      "id": "sd-distributed-cache",
+      "kind": "system-design",
+      "title": "Design a Distributed In-Memory Cache",
+      "difficulty": "advanced",
+      "minutes": 45,
+      "module": "system-design/05-caching/01-distributed-caching/README.md",
+      "prompt": "Design a multi-node distributed key-value cache like Redis/Memcached supporting consistent hashing, eviction, replication, and hot-key mitigation.",
+      "rubric": [
+        { "id": "req", "label": "Requirements & SLOs", "hint": "Sub-ms GET/SET, memory bounds, eventual consistency, eviction policy." },
+        { "id": "api", "label": "Partitioning & routing", "hint": "Consistent hashing with virtual nodes to minimize key movement on resize." },
+        { "id": "data", "label": "Eviction & expiration", "hint": "LRU/LFU (doubly-linked list + hash map) + lazy & active TTL expiration." },
+        { "id": "scale", "label": "Replication & failover", "hint": "Primary-replica async replication, gossip/coordinator health checks." },
+        { "id": "tradeoffs", "label": "Hot keys & stampede", "hint": "Local L1 cache, key salting, singleflight/XFetch." }
+      ],
+      "modelAnswer": "### 1. Partitioning\n- Partition keys across shards with **Consistent Hashing + Virtual Nodes** (e.g. 150 vnodes per physical host) so adding/removing a node moves only `1/N` keys.\n\n### 2. Eviction & Hot Keys\n- Combine **Hash Map + Doubly Linked List** for O(1) LRU eviction, plus active random-sampling TTL cleanup.\n- Mitigate hot keys with a small **L1 in-process cache** on app servers or salted key copies."
+    },
+    {
+      "id": "sd-chat-system",
+      "kind": "system-design",
+      "title": "Design a Real-Time Chat System",
+      "difficulty": "advanced",
+      "minutes": 45,
+      "module": "system-design/22-interview-design-problems/07-design-chat-system/README.md",
+      "prompt": "Design a 1:1 and group chat application (up to 500 members/group) with online presence, message ordering, and offline delivery.",
+      "rubric": [
+        { "id": "req", "label": "Connections & protocols", "hint": "Persistent WebSockets for chat, HTTP for history/media, heartbeats." },
+        { "id": "api", "label": "Message routing", "hint": "Chat gateway -> session registry (Redis) -> recipient gateway or push queue." },
+        { "id": "data", "label": "Storage & ordering", "hint": "Wide-column / partitioned store keyed by (channel_id, message_id/Snowflake)." },
+        { "id": "scale", "label": "Group fan-out & presence", "hint": "Group message fan-out via queue, presence heartbeat with debounce." },
+        { "id": "tradeoffs", "label": "Offline sync & idempotency", "hint": "Client-generated UUID for dedup, cursor sync on reconnect." }
+      ],
+      "modelAnswer": "### 1. Connection & Storage\n- Clients hold **WebSocket** connections to stateless Chat Gateways; a Redis session map tracks `user_id -> gateway_id`.\n- Persist messages in a store partitioned by `channel_id` and clustered by monotonic **Snowflake `message_id`** for deterministic ordering.\n\n### 2. Offline & Dedup\n- Include a `client_msg_id` UUID for idempotent retries; on reconnect, clients sync from `last_acked_message_id`."
+    },
+    {
+      "id": "sd-metrics-pipeline",
+      "kind": "system-design",
+      "title": "Design a Metrics & Alerting Pipeline",
+      "difficulty": "advanced",
+      "minutes": 45,
+      "module": "system-design/14-observability-and-delivery/02-metrics-and-alerting/README.md",
+      "prompt": "Design a time-series metrics ingestion, rollup, and alerting system handling 1M data points/sec across thousands of microservices.",
+      "rubric": [
+        { "id": "req", "label": "Ingestion & cardinality", "hint": "1M pts/s, tag cardinality explosion guardrails, pull vs push." },
+        { "id": "api", "label": "Ingestion & query APIs", "hint": "Batch compressed HTTP/gRPC ingest, PromQL-style range queries." },
+        { "id": "data", "label": "TSDB storage", "hint": "Gorilla/delta-of-delta compression, time-partitioned blocks, downsampling rollups." },
+        { "id": "scale", "label": "Buffering & alerting", "hint": "Kafka buffer before TSDB writers, stateful alert evaluator + dedup." },
+        { "id": "tradeoffs", "label": "Trade-offs & failure modes", "hint": "High-cardinality label limits, retention tiers (raw 7d, 1m rollup 90d)." }
+      ],
+      "modelAnswer": "### 1. Ingestion & Storage\n- Collectors batch and compress samples into **Kafka**, feeding partitioned **TSDB** writers using Gorilla/XOR compression and time-windowed blocks.\n- Enforce **cardinality caps** per metric/tenant to protect memory indexes.\n\n### 2. Alerting & Rollups\n- Background jobs downsample raw 10s points into 1m/1h rollups; an Alert Evaluator runs sliding-window rules and deduplicates alerts via an Alertmanager."
+    },
+    {
+      "id": "sd-saas-billing",
+      "kind": "system-design",
+      "title": "Design a Multi-Tenant SaaS Billing & Usage System",
+      "difficulty": "intermediate",
+      "minutes": 45,
+      "module": "system-design/22-interview-design-problems/37-design-a-multi-tenant-saas-platform/README.md",
+      "prompt": "Design a usage-based and subscription billing engine for a multi-tenant SaaS API platform with accurate metering, invoicing, and webhook handling.",
+      "rubric": [
+        { "id": "req", "label": "Correctness & idempotency", "hint": "Zero double-billing, exactly-once metering via event_id, audit trail." },
+        { "id": "api", "label": "Metering & webhook APIs", "hint": "Async usage ingestion, Stripe/PSP webhook signature verification." },
+        { "id": "data", "label": "Double-entry ledger", "hint": "Immutable ledger entries, tenant_id isolation, invoice state machine." },
+        { "id": "scale", "label": "Aggregation & rating", "hint": "Stream aggregation per (tenant_id, metric, window), late-event handling." },
+        { "id": "tradeoffs", "label": "Failure modes", "hint": "Outbox pattern for payment/invoice events, reconciliation job." }
+      ],
+      "modelAnswer": "### 1. Metering & Ledger\n- Emit usage events with a unique `event_id` to **Kafka** and deduplicate in a streaming aggregator keyed by `(tenant_id, metric, billing_period)`.\n- Record charges in an **immutable double-entry ledger** (`SELECT ... FOR UPDATE` or optimistic locking on invoice generation).\n\n### 2. Payment Integration\n- Use the **Transactional Outbox** pattern for PSP calls and verify webhook signatures + idempotency before marking invoices `paid`."
+    },
+    {
+      "id": "lld-parking-lot",
+      "kind": "lld",
+      "title": "Design a Multi-Floor Parking Lot (LLD)",
+      "difficulty": "beginner",
+      "minutes": 45,
+      "module": "lld/36-design-problems-easy/01-design-parking-lot/README.md",
+      "prompt": "Design the classes, interfaces, and concurrency-safe spot allocation for a multi-floor parking lot supporting motorcycles, cars, and trucks with hourly/flat pricing.",
+      "rubric": [
+        { "id": "req", "label": "Entities & spot sizes", "hint": "VehicleType, SpotSize, Floor, Gate, Ticket, Payment." },
+        { "id": "api", "label": "Core interfaces", "hint": "park(vehicle) -> Ticket, unpark(ticket) -> Receipt." },
+        { "id": "data", "label": "Spot allocation strategy", "hint": "Strategy pattern (nearest-to-gate, smallest-fit), priority queues per floor/size." },
+        { "id": "scale", "label": "Concurrency & pricing", "hint": "Per-spot/floor locking at entry gates, Strategy for pricing rules." },
+        { "id": "tradeoffs", "label": "Extensibility & edge cases", "hint": "Lot full handling, lost ticket, EV charging spots." }
+      ],
+      "modelAnswer": "### 1. Core Classes\n- `ParkingLot` (singleton/service) -> `List<ParkingFloor>` -> `ParkingSpot(id, size, status)`.\n- `Ticket(id, spotId, vehicle, entryTime)` and `FeeStrategy` (`HourlyFeeStrategy`, `WeekendFlatStrategy`).\n\n### 2. Allocation & Concurrency\n- Use a `SpotAllocationStrategy` backed by per-`(floor, size)` min-heaps.\n- Guard spot reservation inside a lock / atomic `compareAndSet(FREE, OCCUPIED)` so two entry gates never assign the same spot."
+    },
+    {
+      "id": "lld-lru-cache",
+      "kind": "lld",
+      "title": "Design a Thread-Safe LRU Cache (LLD)",
+      "difficulty": "beginner",
+      "minutes": 45,
+      "module": "lld/36-design-problems-easy/02-design-lru-cache/README.md",
+      "prompt": "Design an in-memory LRU cache with O(1) get/put, optional TTL expiration, and thread safety under concurrent reads and writes.",
+      "rubric": [
+        { "id": "req", "label": "O(1) invariants", "hint": "Capacity > 0, get promotes to MRU, put evicts LRU when full." },
+        { "id": "api", "label": "Clean API", "hint": "get(key) -> Optional<V>, put(key, value, ttlMs?), evict()." },
+        { "id": "data", "label": "Data structures", "hint": "HashMap<K, Node> + DoublyLinkedList with dummy head/tail sentinels." },
+        { "id": "scale", "label": "Thread safety", "hint": "ReentrantLock or striped/sharded locks (N segments) to reduce contention." },
+        { "id": "tradeoffs", "label": "Trade-offs & edge cases", "hint": "Lock striping vs single lock, lazy vs background TTL eviction." }
+      ],
+      "modelAnswer": "### 1. Data Structure\n- Pair a `HashMap<Key, Node>` with a **Doubly Linked List** using sentinel `head` and `tail` nodes so `remove(node)` and `addToFront(node)` are branch-free O(1) operations.\n\n### 2. Concurrency\n- Because `get()` mutates list order, a plain RWLock is insufficient; use **lock striping** across `K` independent LRU shards (`hash(key) % K`) for high concurrency."
+    },
+    {
+      "id": "lld-elevator",
+      "kind": "lld",
+      "title": "Design an Elevator Controller System (LLD)",
+      "difficulty": "intermediate",
+      "minutes": 45,
+      "module": "lld/37-design-problems-medium/01-design-elevator-system/README.md",
+      "prompt": "Design an elevator bank controller for a 20-floor building with 4 elevators, handling internal/external requests and minimizing wait time.",
+      "rubric": [
+        { "id": "req", "label": "States & requests", "hint": "ElevatorState (IDLE, UP, DOWN, MAINTENANCE), ExternalRequest, InternalRequest." },
+        { "id": "api", "label": "Dispatcher & Car API", "hint": "requestElevator(floor, dir), selectFloor(carId, floor), step()." },
+        { "id": "data", "label": "Scheduling algorithm", "hint": "LOOK / SCAN (continue in current direction until no more stops, then reverse)." },
+        { "id": "scale", "label": "Car selection strategy", "hint": "DispatchStrategy scoring nearest same-direction car or idle car." },
+        { "id": "tradeoffs", "label": "Edge cases & safety", "hint": "Weight limit overload, emergency stop, starvation prevention." }
+      ],
+      "modelAnswer": "### 1. Entities & State\n- `ElevatorCar` maintains `currentFloor`, `direction`, `state`, and two ordered sets: `upStops` (min-heap) and `downStops` (max-heap) implementing the **LOOK** algorithm.\n\n### 2. Dispatching\n- `ElevatorController` uses a pluggable `DispatchStrategy` that prefers cars already moving toward the hall call in the requested direction before waking an `IDLE` car."
+    },
+    {
+      "id": "lld-splitwise",
+      "kind": "lld",
+      "title": "Design Splitwise Expense Sharing (LLD)",
+      "difficulty": "intermediate",
+      "minutes": 45,
+      "module": "lld/37-design-problems-medium/03-design-splitwise/README.md",
+      "prompt": "Design the domain model and balance-simplification service for an expense-sharing app supporting equal, exact, and percentage splits.",
+      "rubric": [
+        { "id": "req", "label": "Precision & invariants", "hint": "Use integer cents (never float), sum of splits == total amount." },
+        { "id": "api", "label": "Service methods", "hint": "addExpense(group, payer, amount, splitType, shares), getBalances(user), simplifyDebts(group)." },
+        { "id": "data", "label": "Strategy pattern for splits", "hint": "SplitStrategy (Equal, Exact, Percent) with validation & remainder cent rules." },
+        { "id": "scale", "label": "Debt simplification", "hint": "Net balance map per user, greedy min/max matching to minimize transactions." },
+        { "id": "tradeoffs", "label": "Edge cases", "hint": "Rounding 100/3 cents deterministically, audit log of expenses." }
+      ],
+      "modelAnswer": "### 1. Money & Splits\n- Represent all money in **integer minor units (cents)**.\n- Model `SplitStrategy` (`EqualSplit`, `ExactSplit`, `PercentSplit`) validating that `sum(splits) === totalCents` (assigning remainder cents deterministically).\n\n### 2. Simplifying Balances\n- Compute each member's net balance (`paid - owed`), split into positive creditors and negative debtors, and greedily match largest creditor with largest debtor in O(N log N)."
+    },
+    {
+      "id": "lld-pubsub-bus",
+      "kind": "lld",
+      "title": "Design an In-Process Pub/Sub Event Bus (LLD)",
+      "difficulty": "intermediate",
+      "minutes": 45,
+      "module": "lld/37-design-problems-medium/05-design-pub-sub-system/README.md",
+      "prompt": "Design a topic-based Pub/Sub message broker supporting multiple topics, per-subscriber async delivery, ordering per topic, and dead-letter handling.",
+      "rubric": [
+        { "id": "req", "label": "Delivery & ordering", "hint": "Per-topic FIFO ordering, slow subscriber isolation, non-blocking publish." },
+        { "id": "api", "label": "Broker interface", "hint": "createTopic, subscribe(topic, handler), unsubscribe, publish(topic, msg)." },
+        { "id": "data", "label": "Topic & offset model", "hint": "Topic log/queue + per-subscriber worker queue/offset cursor." },
+        { "id": "scale", "label": "Concurrency & backpressure", "hint": "Bounded subscriber queues, retry with backoff, DLQ on repeated failure." },
+        { "id": "tradeoffs", "label": "Trade-offs", "hint": "Push vs pull workers, dropping vs blocking on full subscriber queue." }
+      ],
+      "modelAnswer": "### 1. Isolation & Ordering\n- Each `Topic` appends messages to an ordered log; each `Subscriber` has its own **bounded queue + worker** so one slow subscriber never blocks publishers or other subscribers.\n\n### 2. Retries & DLQ\n- Wrap subscriber execution with bounded retries and route poison messages to a per-topic **Dead-Letter Queue**."
+    },
+    {
+      "id": "lld-order-state-machine",
+      "kind": "lld",
+      "title": "Design an Order & Payment State Machine (LLD)",
+      "difficulty": "intermediate",
+      "minutes": 45,
+      "module": "lld/33-state-and-command-patterns/01-state-pattern-and-fsm/README.md",
+      "prompt": "Design an e-commerce Order & Payment workflow using a finite state machine supporting idempotent transitions, cancellations, and refunds.",
+      "rubric": [
+        { "id": "req", "label": "Valid state graph", "hint": "CREATED -> PENDING_PAYMENT -> PAID -> SHIPPED -> DELIVERED; CANCELLED / REFUNDED." },
+        { "id": "api", "label": "Transition API", "hint": "apply(event, idempotencyKey) returning new state or InvalidTransitionError." },
+        { "id": "data", "label": "State pattern / transition table", "hint": "Explicit transition table (state, event) -> (nextState, guard, sideEffects)." },
+        { "id": "scale", "label": "Concurrency & persistence", "hint": "Optimistic locking (version column) + Outbox for side-effect events." },
+        { "id": "tradeoffs", "label": "Edge cases", "hint": "Duplicate webhook events, partial refunds, cancel-after-ship rejection." }
+      ],
+      "modelAnswer": "### 1. Explicit Transition Table\n- Define transitions declaratively as `(fromState, event) -> { toState, guard, action }` rather than scattered `if/else` blocks.\n\n### 2. Idempotency & Locking\n- Persist `version` for optimistic concurrency (`UPDATE orders SET state=?, version=version+1 WHERE id=? AND version=?`) and store processed `idempotency_key`s."
+    },
+    {
+      "id": "lld-board-game",
+      "kind": "lld",
+      "title": "Design a Turn-Based Board Game Engine (LLD)",
+      "difficulty": "beginner",
+      "minutes": 45,
+      "module": "lld/36-design-problems-easy/03-design-tic-tac-toe/README.md",
+      "prompt": "Design an extensible N×N turn-based board game engine (Tic-Tac-Toe / Connect-4 style) with O(1) win detection, undo, and bot players.",
+      "rubric": [
+        { "id": "req", "label": "Separation of concerns", "hint": "Board, Player (Human/Bot), Move, GameState, WinChecker." },
+        { "id": "api", "label": "Game loop API", "hint": "makeMove(player, row, col), undo(), status() -> IN_PROGRESS|WIN|DRAW." },
+        { "id": "data", "label": "O(1) win detection", "hint": "Track rowCounts[N], colCounts[N], diag, antiDiag per player." },
+        { "id": "scale", "label": "Undo & Bot strategy", "hint": "Command stack for undo(), Strategy interface for Bot move selection." },
+        { "id": "tradeoffs", "label": "Validation", "hint": "Out-of-bounds, occupied cell, wrong turn, move after game over." }
+      ],
+      "modelAnswer": "### 1. O(1) Win Detection\n- Maintain `rowSum[N]`, `colSum[N]`, `diagSum`, `antiDiagSum` (+1 for P1, -1 for P2). A player wins in O(1) when `abs(count) === N`.\n\n### 2. Undo & Extensibility\n- Push each validated `Move` onto a history stack for `undo()`, and plug in `PlayerStrategy` (`HumanInput` vs `MinimaxBot`)."
+    },
+    {
+      "id": "lld-rate-limiter-library",
+      "kind": "lld",
+      "title": "Design a Pluggable Rate Limiter Library (LLD)",
+      "difficulty": "intermediate",
+      "minutes": 45,
+      "module": "lld/38-design-problems-hard/01-design-rate-limiter-lld/README.md",
+      "prompt": "Design a reusable, thread-safe rate limiter library supporting Token Bucket and Sliding Window Log algorithms behind a single interface.",
+      "rubric": [
+        { "id": "req", "label": "Interface & clock abstraction", "hint": "Inject Clock interface for deterministic unit testing without sleep()." },
+        { "id": "api", "label": "RateLimiter contract", "hint": "allow(key) -> Decision(allowed, remaining, retryAfterMs)." },
+        { "id": "data", "label": "Algorithm implementations", "hint": "TokenBucket (lazy refill on access) vs SlidingWindowLog (deque of timestamps)." },
+        { "id": "scale", "label": "Concurrency & memory", "hint": "Per-key ConcurrentHashMap + synchronized/atomic bucket, TTL eviction of idle keys." },
+        { "id": "tradeoffs", "label": "Trade-offs", "hint": "O(1) memory of Token Bucket vs exactness/O(K) memory of Sliding Window Log." }
+      ],
+      "modelAnswer": "### 1. Interface & Testability\n- Inject a `Clock` (`nowMs()`) into `RateLimiter.allow(key)` so tests advance virtual time without `sleep()`.\n\n### 2. Lazy Refill & Eviction\n- `TokenBucket` computes `tokens = min(cap, tokens + (now - lastRefill) * rate)` lazily on each `allow(key)` call — no background timer thread needed."
+    }
+  ]
+}

@@ -41,9 +41,10 @@ const PlanView = lazy(() => import('./PlanView.jsx'));
 const LevelCheckView = lazy(() => import('./LevelCheckView.jsx'));
 const ReviewView = lazy(() => import('./ReviewView.jsx'));
 const MockView = lazy(() => import('./MockView.jsx'));
+const DesignMockView = lazy(() => import('./DesignMockView.jsx'));
 const KINDS = { quiz: QuizView, exercise: ExerciseView, interview: InterviewView, code: CodeProblemView, plan: PlanView };
 // Screens that are not one item of a kind: today's drill, the level check, the review and a mock interview (/practice/mock/ or, for one track, /practice/mock/backend/).
-const SCREENS = { drill: DrillView, level: LevelCheckView, review: ReviewView, mock: MockView };
+const SCREENS = { drill: DrillView, level: LevelCheckView, review: ReviewView, mock: MockView, 'design-mock': DesignMockView };
 const LEVELS = Object.keys(DIFFICULTY);
 
 export default function PracticeView({ item, onOpenItem, onOpenFile, onOpenPath, user, onLogin, onToast, nodeByFile, statusMap = {}, onMark }) {
@@ -88,7 +89,7 @@ export default function PracticeView({ item, onOpenItem, onOpenFile, onOpenPath,
   const openCode = (problemSlug) => onOpenItem(`code/${problemSlug}`);
 
   const Screen = SCREENS[kind];
-  if (Screen && (!slug || kind === 'mock')) {
+  if (Screen && (!slug || kind === 'mock' || kind === 'design-mock')) {
     return (
       <Suspense fallback={<Loading />}>
         <Screen

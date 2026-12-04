@@ -536,6 +536,7 @@
     "reviewAdded": "docs.reviewAdded",
     "levelCheck": "docs.levelCheck",
     "mockRun": "docs.mockRun",
+    "designMockRun": "docs.designMockRun",
     "mockHistory": "docs.mockHistory",
     "tracker": "docs.tracker",
     "trackerSync": "docs.trackerSync",
