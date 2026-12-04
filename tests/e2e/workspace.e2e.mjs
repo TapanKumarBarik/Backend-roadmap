@@ -574,12 +574,10 @@ test('a diagram starts as text; "Visual" draws it instead, and a drawing is boxe
   assert.equal(await page.getByLabel('Mermaid source', { exact: true }).count(), 0);
   await page.getByText('Nothing drawn yet').waitFor();
 
-  await page.getByRole('button', { name: 'Add box' }).click();
-  await page.getByRole('menuitem', { name: 'Rectangle' }).click();
+  await page.getByRole('button', { name: 'Add rectangle' }).click();
   await page.locator('.dg-edit').fill('Client');
   await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: 'Add box' }).click();
-  await page.getByRole('menuitem', { name: 'Rounded box' }).click();
+  await page.getByRole('button', { name: 'Add rounded box' }).click();
   await page.locator('.dg-edit').fill('API');
   await page.keyboard.press('Enter');
   await shows(page, 2, 0);
@@ -631,7 +629,8 @@ test('a box is dragged with the mouse and snaps to the grid; an arrow is dragged
   assert.equal(moved.x % 20, 0);
   assert.equal(moved.y % 20, 0);
 
-  // select Client and drag its handle onto Cache: an arrow Client -> Cache
+  // select Client and drag its handle onto Cache: an arrow Client -> Cache (the whole board on screen first: the mouse only reaches what is shown)
+  await page.locator('.dg-stage').evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await node(page, 'n1').click();
   const handle = await page.locator('.dg-handle__hit').boundingBox();
   await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
@@ -782,7 +781,7 @@ test('the list says in words what the canvas shows, and choosing an item selects
 
 test('a drawing is downloaded as an SVG that stands alone, and as a PNG', async () => {
   const { context, page, problems } = await openDrawn();
-  const [svgDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download SVG' }).click()]);
+  const [svgDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click().then(() => page.getByRole('menuitem', { name: 'Download SVG' }).click())]);
   assert.equal(svgDownload.suggestedFilename(), 'drawn-diagram.svg');
   const svg = fs.readFileSync(await svgDownload.path(), 'utf8');
   assert.match(svg, /^<svg[^>]+xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
@@ -791,7 +790,7 @@ test('a drawing is downloaded as an SVG that stands alone, and as a PNG', async 
   assert.ok(!svg.includes('data-export'), 'what only helps editing is left out');
   assert.ok(!svg.includes('dg-handle'), 'so are the handles');
 
-  const [pngDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download PNG' }).click()]);
+  const [pngDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click().then(() => page.getByRole('menuitem', { name: 'Download PNG' }).click())]);
   assert.equal(pngDownload.suggestedFilename(), 'drawn-diagram.png');
   assert.deepEqual([...fs.readFileSync(await pngDownload.path()).subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47], 'a PNG');
   assert.deepEqual(problems, []);

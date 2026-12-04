@@ -10,7 +10,7 @@ export const DIAGRAM_CANVAS = {
   zoomStep: 1.2,
   wheelStep: 1.1,
   /** Room round the drawing when it is fitted to the view. */
-  fitPadding: 40,
+  fitPadding: 84, // clear of the floating palette, tool bar and selection bar on the board
   dragStartPx: 4,
   /** The round handle on a box that an arrow is dragged from: how far it sits outside the box, how big it looks, how big it is to a finger. */
   handleGap: 16,
@@ -37,7 +37,17 @@ export const SHAPE_NEW_LABEL = { rect: 'Box', rounded: 'Step', decision: 'Decisi
 export const DIAGRAM_EDITOR = {
   region: 'Diagram canvas',
   help: 'Tab moves between boxes and arrows. On a box, the arrow keys move it, Enter edits its words, C connects it to another box and Delete removes it. On an arrow, Enter edits its words, D makes it dashed or solid and Delete removes it. Plus and minus zoom, and the arrow keys pan when nothing is selected.',
-  empty: 'Nothing drawn yet. Use “Add box” to begin.',
+  empty: 'Nothing drawn yet. Pick a shape on the left, or double-click the canvas.',
+  palette: 'Drawing palette',
+  addShape: (shape) => `Add ${SHAPE_NAME[shape].toLowerCase()}`,
+  components: 'Components',
+  addComponent: (label) => `Add part: ${label}`,
+  view: 'View and history',
+  exportMenu: 'Export',
+  fullscreen: 'Full screen',
+  exitFullscreen: 'Exit full screen',
+  helpToggle: 'Keyboard and mouse help',
+  helpMouse: 'Drag a box to move it. Drag the dot on its right edge onto another box to connect them. Double-click a box or an arrow to edit its words, or empty space to add a box. Drag empty space to pan; Ctrl + wheel zooms (a plain wheel zooms in full screen).',
   toolbar: 'Drawing tools',
   add: 'Add box',
   undo: 'Undo',

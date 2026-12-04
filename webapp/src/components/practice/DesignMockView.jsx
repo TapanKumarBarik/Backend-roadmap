@@ -12,6 +12,19 @@ import Loading from '../common/Loading.jsx';
 import ContentMarkdown from './ContentMarkdown.jsx';
 
 const DiagramEditor = lazy(() => import('../workspace/DiagramEditor.jsx'));
+
+// The parts a system design is drawn with, one click each on the board's palette.
+const DESIGN_PARTS = [
+  { label: 'Client', shape: 'circle' },
+  { label: 'Load balancer', shape: 'rect' },
+  { label: 'API gateway', shape: 'rect' },
+  { label: 'Service', shape: 'rounded' },
+  { label: 'Database', shape: 'database' },
+  { label: 'Cache', shape: 'database' },
+  { label: 'Queue', shape: 'rect' },
+  { label: 'Object storage', shape: 'database' },
+  { label: 'CDN', shape: 'rect' }
+];
 const SECOND = 1000;
 const EMPTY_DIAGRAM = { nodes: [], edges: [] };
 const clock = (ms) => {
@@ -203,6 +216,8 @@ export default function DesignMockView({ slug: questionFromUrl, onBack, onOpenFi
             <div style={{ marginTop: 'var(--space-4)' }}>
               <Suspense fallback={<Loading />}>
                 <DiagramEditor
+                  presets={DESIGN_PARTS}
+                  title={activeQuestion ? activeQuestion.title : 'design'}
                   model={run.diagram || EMPTY_DIAGRAM}
                   onChange={(model) => setRun((old) => (old ? { ...old, diagram: model } : old))}
                 />

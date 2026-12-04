@@ -4,42 +4,80 @@
 
 .dg-editor { display: grid; gap: var(--space-3); }
 
-/* ---------- the tools ---------- */
-.dg-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
-.dg-toolbar__group { display: inline-flex; align-items: center; gap: var(--space-1); }
-.dg-toolbar__end { margin-left: auto; }
-.dg-zoom { min-width: 3.5em; text-align: center; font-size: var(--text-xs); font-variant-numeric: tabular-nums; color: var(--fg-muted); }
-.dg-inspector {
-  display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); min-height: 52px; padding: var(--space-2) var(--space-3);
-  background: var(--bg-sunken); border: 1px solid var(--border-subtle); border-radius: var(--r-md);
+/* ---------- the canvas: a framed board, with its tools floating on it ----------
+   The palette of shapes down the left edge, history / zoom / export / full screen along the top right, the selected item's tools along the
+   bottom, help behind "?". Everything floats, so the board is the whole of the editor. */
+.dg-stage {
+  position: relative; height: clamp(420px, 64vh, 700px); overflow: hidden;
+  border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--bg);
 }
-.dg-inspector p { margin: 0; align-self: center; font-size: var(--text-sm); }
-.dg-inspector__none { color: var(--fg-muted); }
-.dg-inspector__name { font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
-.dg-inspector__shape { min-width: 160px; margin: 0; }
-.dg-check { display: inline-flex; align-items: center; gap: var(--space-2); align-self: center; font-size: var(--text-sm); cursor: pointer; }
-.dg-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
-.dg-help { margin: 0; font-size: var(--text-xs); line-height: var(--leading-snug); color: var(--fg-muted); }
-.dg-connecting { margin: 0; padding: var(--space-2) var(--space-3); font-size: var(--text-sm); background: var(--signal-bg); border: 1px dashed var(--signal-line); border-radius: var(--r-md); }
-
-/* ---------- the canvas ---------- */
-.dg-stage { position: relative; height: clamp(360px, 62vh, 620px); border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; background: var(--bg-raised); }
-.dg-svg { display: block; width: 100%; height: 100%; background: var(--bg-raised); touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.dg-svg { display: block; width: 100%; height: 100%; background: transparent; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
 .dg-svg:active { cursor: grabbing; }
 .dg-svg.is-connecting { cursor: crosshair; }
 .dg-svg:focus-visible { outline: 2px solid var(--signal); outline-offset: -2px; }
 .dg-grid-dot { fill: var(--border); }
-.dg-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: var(--space-4); text-align: center; pointer-events: none; color: var(--fg-muted); font-size: var(--text-sm); }
+.dg-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: var(--space-4) var(--space-4) var(--space-4) 84px; text-align: center; pointer-events: none; color: var(--fg-muted); font-size: var(--text-sm); }
+
+/* A floating panel: the board's tools sit on cards of their own. */
+.dg-palette, .dg-toolbar, .dg-inspector, .dg-connecting, .dg-help-panel {
+  position: absolute; z-index: 2; background: var(--bg-raised); border: 1px solid var(--border-strong); border-radius: var(--r-md); box-shadow: var(--shadow-md);
+}
+.dg-palette {
+  top: var(--space-3); left: var(--space-3); bottom: var(--space-3); display: flex; flex-direction: column; gap: 2px; padding: 4px;
+  overflow-y: auto; scrollbar-width: thin; max-width: 132px; width: max-content; height: max-content; max-height: calc(100% - 2 * var(--space-3));
+}
+.dg-tool {
+  display: inline-flex; align-items: center; justify-content: flex-start; gap: 8px; min-width: 36px; min-height: 36px; padding: 0 8px;
+  font: inherit; font-size: var(--text-xs); font-weight: var(--weight-semibold); color: var(--fg); background: transparent;
+  border: 1px solid transparent; border-radius: var(--r-sm); cursor: pointer; white-space: nowrap;
+}
+.dg-tool svg { width: 20px; height: 20px; flex: none; }
+.dg-tool:hover { background: var(--hover); border-color: var(--border); }
+.dg-tool:active { background: var(--active); }
+.dg-tool:focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; }
+.dg-palette__shapes { display: grid; grid-template-columns: repeat(3, 36px); gap: 2px; }
+.dg-palette__shapes .dg-tool { justify-content: center; padding: 0; }
+.dg-palette__label { margin: 6px 6px 2px; padding-top: 6px; border-top: 1px solid var(--border-subtle); font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-muted); }
+
+.dg-toolbar { top: var(--space-3); right: var(--space-3); display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px; max-width: calc(100% - 170px); }
+.dg-toolbar svg { width: 16px; height: 16px; }
+.dg-toolbar__sep { width: 1px; align-self: stretch; margin: 4px 4px; background: var(--border-subtle); }
+.dg-zoom { min-width: 3.4em; text-align: center; font-size: var(--text-xs); font-variant-numeric: tabular-nums; color: var(--fg-muted); }
+
+.dg-inspector {
+  left: 50%; bottom: var(--space-3); transform: translateX(-50%); width: max-content; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: center;
+  gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-3); max-width: calc(100% - 2 * var(--space-3));
+}
+.dg-inspector p { margin: 0; align-self: center; font-size: var(--text-sm); }
+/* One compact row: the shape field's label sits beside its select, not above it. */
+.dg-inspector { align-items: center; padding: 6px var(--space-2); }
+:is(#root, #overlays) .dg-inspector .dg-inspector__shape { display: inline-flex; flex-direction: row; align-items: center; gap: var(--space-2); }
+:is(#root, #overlays) .dg-inspector .ui-field__label { margin: 0; font-size: var(--text-xs); }
+:is(#root, #overlays) .dg-inspector .ui-field__select { min-height: 32px; height: 32px; padding-top: 0; padding-bottom: 0; font-size: var(--text-sm); }
+.dg-inspector__name { font-weight: var(--weight-semibold); overflow-wrap: anywhere; max-width: 28ch; }
+.dg-inspector__shape { margin: 0; }
+.dg-check { display: inline-flex; align-items: center; gap: var(--space-2); align-self: center; font-size: var(--text-sm); cursor: pointer; }
+.dg-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+
+.dg-connecting { top: 64px; left: 50%; transform: translateX(-50%); margin: 0; padding: var(--space-2) var(--space-3); max-width: min(560px, calc(100% - 180px)); font-size: var(--text-sm); border-style: dashed; }
+.dg-help-panel { top: 64px; right: var(--space-3); width: min(380px, calc(100% - 2 * var(--space-3))); padding: var(--space-3); display: grid; gap: var(--space-2); }
+.dg-help-panel[hidden] { display: none; }
+.dg-help { margin: 0; font-size: var(--text-xs); line-height: var(--leading-snug); color: var(--fg-muted); }
+
+/* Full screen: the editor covers the window, the board takes all of it but the list. */
+.dg-editor.is-full { position: fixed; inset: 0; z-index: var(--z-dialog, 60); padding: var(--space-3); background: var(--bg); grid-template-rows: 1fr auto; }
+.dg-editor.is-full .dg-stage { height: auto; min-height: 0; }
+.dg-editor.is-full .dg-list { max-height: 30vh; overflow: auto; }
 
 /* A box. */
 .dg-node { cursor: move; outline: none; }
 .dg-svg.is-connecting .dg-node { cursor: pointer; }
-.dg-shape { fill: var(--bg-raised); stroke: var(--border-strong); stroke-width: 1.5; }
+.dg-shape { fill: var(--bg-raised); stroke: var(--fg); stroke-width: 1.5; }
 .dg-shape--rim { fill: none; }
 .dg-label { fill: var(--fg); font-family: var(--sans); font-size: 13px; pointer-events: none; }
-.dg-ring { display: none; fill: none; stroke: var(--signal); stroke-width: 2; stroke-dasharray: 5 3; pointer-events: none; }
+.dg-ring { display: none; fill: none; stroke: var(--signal); stroke-width: 1.5; pointer-events: none; }
 .dg-node.is-selected .dg-ring, .dg-node:focus-visible .dg-ring { display: block; }
-.dg-node.is-selected .dg-shape, .dg-node:focus-visible .dg-shape { stroke: var(--fg); stroke-width: 3; }
+.dg-node.is-selected .dg-shape, .dg-node:focus-visible .dg-shape { stroke: var(--fg); stroke-width: 2.5; }
 .dg-node.is-source .dg-shape { stroke: var(--signal); stroke-width: 3; stroke-dasharray: 8 4; }
 .dg-node.is-target .dg-shape { stroke: var(--signal); stroke-width: 3.5; fill: var(--signal-bg); }
 
@@ -79,10 +117,21 @@
 .dg-list__item.is-selected { font-weight: var(--weight-semibold); border-color: var(--border-strong); border-style: dashed; }
 @media (pointer: coarse) {
   .dg-list__item { min-height: 44px; }
-  .dg-toolbar button, .dg-inspector button, .dg-inspector select { min-height: 44px; }
+  .dg-tool, .dg-toolbar button, .dg-inspector button, .dg-inspector select { min-height: 44px; }
 }
 
+/* A phone: the palette becomes a strip along the bottom-left, the toolbar wraps under the top edge. */
 @media (max-width: 640px) {
-  .dg-toolbar__end { margin-left: 0; }
-  .dg-stage { height: clamp(280px, 52vh, 480px); }
+  .dg-stage { height: clamp(440px, 70vh, 620px); }
+  .dg-palette { flex-direction: row; top: auto; bottom: var(--space-2); left: var(--space-2); right: var(--space-2); max-width: none; width: auto; height: auto; overflow-x: auto; }
+  .dg-palette__label { display: none; }
+  .dg-tool--word span { display: none; }
+  .dg-toolbar { left: var(--space-2); right: var(--space-2); top: var(--space-2); max-width: none; }
+  .dg-palette__shapes { display: flex; }
+  .dg-inspector { bottom: 64px; }
+  .dg-connecting, .dg-help-panel { top: 96px; }
+  .dg-empty { padding: var(--space-4); }
 }
+
+/* While a box or an arrow is being dragged, the floating tools step aside: a box can be dropped on, or moved under, any of them. */
+.dg-stage.is-dragging :is(.dg-palette, .dg-toolbar, .dg-inspector, .dg-connecting, .dg-help-panel) { pointer-events: none; opacity: .35; transition: opacity .12s ease-out; }

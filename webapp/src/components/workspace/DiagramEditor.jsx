@@ -55,7 +55,7 @@ function Shape({ node, w, h }) {
       );
     }
     default:
-      return <rect className="dg-shape" width={w} height={h} rx={4} />;
+      return <rect className="dg-shape" width={w} height={h} />;
   }
 }
 
@@ -71,7 +71,27 @@ function Words({ node, w, h }) {
   );
 }
 
-export default function DiagramEditor({ model, title, onChange }) {
+// A small picture of each shape, for the palette.
+function ShapeGlyph({ shape }) {
+  const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.6 };
+  switch (shape) {
+    case DIAGRAM_SHAPE.decision: return <svg viewBox="0 0 20 20" aria-hidden="true"><polygon points="10,2 18,10 10,18 2,10" {...common} /></svg>;
+    case DIAGRAM_SHAPE.circle: return <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" {...common} /></svg>;
+    case DIAGRAM_SHAPE.rounded: return <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="5" width="16" height="10" rx="5" {...common} /></svg>;
+    case DIAGRAM_SHAPE.database: return <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5C3 3.6 17 3.6 17 5.5V14.5C17 16.4 3 16.4 3 14.5Z M3 5.5C3 7.4 17 7.4 17 5.5" {...common} /></svg>;
+    default: return <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="5" width="16" height="10" {...common} /></svg>;
+  }
+}
+
+const GLYPH = {
+  undo: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3 2 6.5 5.5 10M2.5 6.5H10a4 4 0 0 1 0 8H7" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>,
+  redo: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3 14 6.5 10.5 10M13.5 6.5H6a4 4 0 0 0 0 8h3" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>,
+  full: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>,
+  exitFull: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
+};
+
+// `presets`: ready-made boxes for the palette ({ label, shape }), such as the parts of a system design. Optional.
+export default function DiagramEditor({ model, title, onChange, presets = null }) {
   const uid = useId().replace(/\W/g, '');
   const helpId = `${uid}-help`;
   const svgRef = useRef(null);
@@ -94,6 +114,10 @@ export default function DiagramEditor({ model, title, onChange }) {
   const draftRef = useRef(null);
   const focusNext = useRef(null);
   const fitted = useRef(false);
+  const [full, setFull] = useState(false);
+  const fullRef = useRef(false);
+  fullRef.current = full;
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const present = draft || hist.present;
   const byId = useMemo(() => new Map(present.nodes.map((n) => [n.id, n])), [present]);
@@ -171,17 +195,18 @@ export default function DiagramEditor({ model, title, onChange }) {
     if (refocus) select({ type: edit.type, id: edit.id }, true);
   }
 
-  function addBox(shape) {
+  // A new box: in the middle of the view, or where the canvas was double-clicked (`at`, a point of the drawing). `given` is a preset's words.
+  function addBox(shape, given, at) {
     const current = histRef.current.present;
-    const label = `${SHAPE_NEW_LABEL[shape]} ${current.nodes.length + 1}`;
-    const centre = toModel(view, { x: size.w / 2, y: size.h / 2 });
-    const spot = current.nodes.length ? freeSpot(current, { x: centre.x - GEOMETRY.minWidth / 2, y: centre.y - GEOMETRY.minHeight / 2 }) : CANVAS.firstBox;
+    const label = given || `${SHAPE_NEW_LABEL[shape]} ${current.nodes.length + 1}`;
+    const centre = at || toModel(view, { x: size.w / 2, y: size.h / 2 });
+    const spot = current.nodes.length || at ? freeSpot(current, { x: centre.x - GEOMETRY.minWidth / 2, y: centre.y - GEOMETRY.minHeight / 2 }) : CANVAS.firstBox;
     const added = addNode(current, { shape, label, ...spot });
     if (!added) { setSaid(ED.said.full); return; }
     if (commit(added.model, ED.said.added(label, shape))) {
       const item = { type: 'node', id: added.node.id };
-      select(item);
-      startEdit(item, label);
+      if (given) select(item, true);
+      else { select(item); startEdit(item, label); }
     }
   }
 
@@ -253,11 +278,11 @@ export default function DiagramEditor({ model, title, onChange }) {
     fit();
   }, [size, fit]);
 
-  // Ctrl + wheel zooms under the pointer. (A plain wheel scrolls the page, as it does everywhere else.)
+  // Ctrl + wheel zooms under the pointer. (A plain wheel scrolls the page, as it does everywhere else; in full screen there is no page to scroll, so it zooms.)
   useEffect(() => {
     const el = svgRef.current;
     const wheel = (e) => {
-      if (!hasModifier(e)) return;
+      if (!hasModifier(e) && !fullRef.current) return;
       e.preventDefault();
       const rect = el.getBoundingClientRect();
       setView((v) => zoomAt(v, e.deltaY < 0 ? CANVAS.wheelStep : 1 / CANVAS.wheelStep, { x: e.clientX - rect.left, y: e.clientY - rect.top }, ZOOM));
@@ -347,7 +372,22 @@ export default function DiagramEditor({ model, title, onChange }) {
     const under = document.elementFromPoint(e.clientX, e.clientY);
     const item = under && itemOf(under);
     if (item) startEdit(item);
+    else if (under && under.closest && under.closest('.dg-svg') && !under.closest('[data-handle]')) addBox(DIAGRAM_SHAPE.rect, undefined, toModel(view, screenPoint(e)));
   }
+
+  // Full screen: the editor covers the window; Escape (with nothing selected) or the button leaves it. The page behind does not scroll.
+  useEffect(() => {
+    if (!full) return undefined;
+    const before = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = before; };
+  }, [full]);
+  const fullSeen = useRef(full);
+  useEffect(() => {
+    if (fullSeen.current === full || !size.w) return;
+    fullSeen.current = full;
+    fit();
+  }, [full, size, fit]);
 
   // ------------------------------------------------------------------------------------------------ keyboard
   function onKeyDown(e) {
@@ -364,6 +404,7 @@ export default function DiagramEditor({ model, title, onChange }) {
     if (key === 'Escape') {
       if (connecting) { setConnecting(null); setSaid(ED.said.connectCancelled); e.preventDefault(); }
       else if (selected) { setSel(null); svgRef.current.focus({ preventScroll: true }); }
+      else if (full) setFull(false);
       return;
     }
     if (!item) {
@@ -422,55 +463,8 @@ export default function DiagramEditor({ model, title, onChange }) {
   }
 
   return (
-    <div className="dg-editor">
-      <div className="dg-toolbar" role="group" aria-label={ED.toolbar}>
-        <Menu align="start" trigger={<Button size="sm" variant="primary">{ED.add}</Button>}>
-          {DIAGRAM_SHAPES.map((shape) => <MenuItem key={shape} onSelect={() => addBox(shape)}>{SHAPE_NAME[shape]}</MenuItem>)}
-        </Menu>
-        <span className="dg-toolbar__group">
-          <Button size="sm" onClick={() => stepHistory(undo, ED.said.undone)} disabled={!canUndo(hist)}>{ED.undo}</Button>
-          <Button size="sm" onClick={() => stepHistory(redo, ED.said.redone)} disabled={!canRedo(hist)}>{ED.redo}</Button>
-        </span>
-        <span className="dg-toolbar__group">
-          <IconButton label={ED.zoomOut} size="sm" variant="secondary" onClick={() => zoomBy(1 / CANVAS.zoomStep)}>{ED.zoomOutGlyph}</IconButton>
-          <span className="dg-zoom">{ED.zoom(Math.round(view.k * 100))}</span>
-          <IconButton label={ED.zoomIn} size="sm" variant="secondary" onClick={() => zoomBy(CANVAS.zoomStep)}>{ED.zoomInGlyph}</IconButton>
-          <Button size="sm" onClick={fit}>{ED.fit}</Button>
-        </span>
-        <Button size="sm" title={ED.tidyTitle} onClick={tidy} disabled={present.nodes.length < 2}>{ED.tidy}</Button>
-        <span className="dg-toolbar__group dg-toolbar__end">
-          <Button size="sm" onClick={() => download('svg')} disabled={!present.nodes.length}>{ED.downloadSvg}</Button>
-          <Button size="sm" onClick={() => download('png')} disabled={!present.nodes.length}>{ED.downloadPng}</Button>
-        </span>
-      </div>
-
-      <div className="dg-inspector" role="group" aria-label={ED.inspector}>
-        {!selected && <p className="dg-inspector__none">{ED.noSelection}</p>}
-        {selected && <p className="dg-inspector__name">{ED.selected(selectedName)}</p>}
-        {selectedNode && (
-          <>
-            <SelectField
-              className="dg-inspector__shape" label={ED.shape} value={selectedNode.shape}
-              onChange={(e) => commit(updateNode(histRef.current.present, selectedNode.id, { shape: e.target.value }), ED.said.shape(selectedNode.label, e.target.value))}
-            >
-              {DIAGRAM_SHAPES.map((shape) => <option key={shape} value={shape}>{SHAPE_NAME[shape]}</option>)}
-            </SelectField>
-            <Button size="sm" onClick={() => startConnect(selectedNode.id)} aria-pressed={connecting === selectedNode.id}>{ED.connect}</Button>
-          </>
-        )}
-        {selectedEdge && (
-          <label className="dg-check">
-            <input type="checkbox" checked={selectedEdge.dashed} onChange={() => toggleDashed(selectedEdge.id)} /> {ED.dashed}
-          </label>
-        )}
-        {selected && <Button size="sm" onClick={() => startEdit(selected)}>{ED.editWords}</Button>}
-        {selected && <Button size="sm" variant="danger" onClick={removeSelected}>{ED.remove}</Button>}
-      </div>
-
-      <p id={helpId} className="dg-help">{ED.help}</p>
-      {connecting && <p className="dg-connecting" role="note">{ED.connectingFrom(labelOf(connecting))}</p>}
-
-      <div className="dg-stage" ref={stageRef}>
+    <div className={cx('dg-editor', full && 'is-full')}>
+      <div className={cx('dg-stage', (rubber || draft) && 'is-dragging')} ref={stageRef}>
         <svg
           ref={svgRef} className={cx('dg-svg', connecting && 'is-connecting')} role="application" aria-label={ED.region} aria-describedby={helpId} tabIndex={0}
           onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={(e) => endGesture(e, true)} onPointerCancel={(e) => endGesture(e, false)}
@@ -495,7 +489,7 @@ export default function DiagramEditor({ model, title, onChange }) {
                   aria-label={nodeName(node)} aria-pressed={!!isSel}
                   className={cx('dg-node', `dg-node--${node.shape}`, isSel && 'is-selected', connecting === node.id && 'is-source', rubber && rubber.over === node.id && 'is-target')}
                 >
-                  <rect className="dg-ring" data-export="skip" x={-6} y={-6} width={b.w + 12} height={b.h + 12} rx={8} />
+                  <rect className="dg-ring" data-export="skip" x={-6} y={-6} width={b.w + 12} height={b.h + 12} />
                   <Shape node={node} w={b.w} h={b.h} />
                   <Words node={node} w={b.w} h={b.h} />
                 </g>
@@ -546,6 +540,75 @@ export default function DiagramEditor({ model, title, onChange }) {
             }}
             onBlur={() => finishEdit(true, false)}
           />
+        )}
+
+        <div className="dg-palette" role="group" aria-label={ED.palette}>
+          <div className="dg-palette__shapes">
+            {DIAGRAM_SHAPES.map((shape) => (
+              <button key={shape} type="button" className="dg-tool" aria-label={ED.addShape(shape)} title={ED.addShape(shape)} onClick={() => addBox(shape)}>
+                <ShapeGlyph shape={shape} />
+              </button>
+            ))}
+          </div>
+          {presets && presets.length > 0 && (
+            <>
+              <span className="dg-palette__label">{ED.components}</span>
+              {presets.map((preset) => (
+                <button key={preset.label} type="button" className="dg-tool dg-tool--word" aria-label={ED.addComponent(preset.label)} title={ED.addComponent(preset.label)} onClick={() => addBox(preset.shape, preset.label)}>
+                  <ShapeGlyph shape={preset.shape} /><span>{preset.label}</span>
+                </button>
+              ))}
+            </>
+          )}
+        </div>
+
+        <div className="dg-toolbar" role="group" aria-label={ED.toolbar}>
+          <IconButton label={ED.undo} size="sm" variant="ghost" onClick={() => stepHistory(undo, ED.said.undone)} disabled={!canUndo(hist)}>{GLYPH.undo}</IconButton>
+          <IconButton label={ED.redo} size="sm" variant="ghost" onClick={() => stepHistory(redo, ED.said.redone)} disabled={!canRedo(hist)}>{GLYPH.redo}</IconButton>
+          <span className="dg-toolbar__sep" aria-hidden="true" />
+          <IconButton label={ED.zoomOut} size="sm" variant="ghost" onClick={() => zoomBy(1 / CANVAS.zoomStep)}>{ED.zoomOutGlyph}</IconButton>
+          <span className="dg-zoom">{ED.zoom(Math.round(view.k * 100))}</span>
+          <IconButton label={ED.zoomIn} size="sm" variant="ghost" onClick={() => zoomBy(CANVAS.zoomStep)}>{ED.zoomInGlyph}</IconButton>
+          <Button size="sm" variant="ghost" onClick={fit}>{ED.fit}</Button>
+          <Button size="sm" variant="ghost" title={ED.tidyTitle} onClick={tidy} disabled={present.nodes.length < 2}>{ED.tidy}</Button>
+          <span className="dg-toolbar__sep" aria-hidden="true" />
+          <Menu align="end" trigger={<Button size="sm" variant="ghost" disabled={!present.nodes.length}>{ED.exportMenu}</Button>}>
+            <MenuItem onSelect={() => download('svg')}>{ED.downloadSvg}</MenuItem>
+            <MenuItem onSelect={() => download('png')}>{ED.downloadPng}</MenuItem>
+          </Menu>
+          <IconButton label={full ? ED.exitFullscreen : ED.fullscreen} size="sm" variant="ghost" aria-pressed={full} onClick={() => setFull((f) => !f)}>{full ? GLYPH.exitFull : GLYPH.full}</IconButton>
+          <IconButton label={ED.helpToggle} size="sm" variant="ghost" aria-expanded={helpOpen} onClick={() => setHelpOpen((o) => !o)}>?</IconButton>
+        </div>
+
+        {connecting && <p className="dg-connecting" role="note">{ED.connectingFrom(labelOf(connecting))}</p>}
+
+        <div className="dg-help-panel" hidden={!helpOpen}>
+          <p className="dg-help">{ED.helpMouse}</p>
+          <p id={helpId} className="dg-help">{ED.help}</p>
+        </div>
+
+        {selected && (
+          <div className="dg-inspector" role="group" aria-label={ED.inspector}>
+            <p className="dg-inspector__name">{ED.selected(selectedName)}</p>
+            {selectedNode && (
+              <>
+                <SelectField
+                  className="dg-inspector__shape" label={ED.shape} value={selectedNode.shape}
+                  onChange={(e) => commit(updateNode(histRef.current.present, selectedNode.id, { shape: e.target.value }), ED.said.shape(selectedNode.label, e.target.value))}
+                >
+                  {DIAGRAM_SHAPES.map((shape) => <option key={shape} value={shape}>{SHAPE_NAME[shape]}</option>)}
+                </SelectField>
+                <Button size="sm" onClick={() => startConnect(selectedNode.id)} aria-pressed={connecting === selectedNode.id}>{ED.connect}</Button>
+              </>
+            )}
+            {selectedEdge && (
+              <label className="dg-check">
+                <input type="checkbox" checked={selectedEdge.dashed} onChange={() => toggleDashed(selectedEdge.id)} /> {ED.dashed}
+              </label>
+            )}
+            <Button size="sm" onClick={() => startEdit(selected)}>{ED.editWords}</Button>
+            <Button size="sm" variant="danger" onClick={removeSelected}>{ED.remove}</Button>
+          </div>
         )}
       </div>
 
