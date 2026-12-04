@@ -3,6 +3,7 @@
 export const TRUST = {
   about: { url: '/about/', label: 'About' },
   corrections: { url: '/corrections/', label: 'Corrections', lessonLabel: 'See the corrections' },
+  contact: { url: '/contact/', label: 'Contact' },
   // The words inside one entry of the log.
   entry: { wrong: 'What was wrong', changed: 'What changed' }
 };

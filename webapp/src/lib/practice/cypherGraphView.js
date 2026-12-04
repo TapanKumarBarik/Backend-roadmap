@@ -33,11 +33,11 @@ export function renderCypherGraphSvg(graph) {
   const shownEdges = edges.filter((e) => shownIds.has(e.start) && shownIds.has(e.end));
 
   const w = 540;
-  const h = 230;
+  const h = 270;
   const cx = w / 2;
   const cy = h / 2;
   const rx = 195;
-  const ry = 82;
+  const ry = 96;
   const pos = new Map();
 
   shownNodes.forEach((n, i) => {
@@ -55,7 +55,7 @@ export function renderCypherGraphSvg(graph) {
     const mx = Math.round((a.x + b.x) / 2);
     const my = Math.round((a.y + b.y) / 2);
     return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="var(--border-strong, #8a8a82)" stroke-width="1.3" marker-end="url(#cy-arrow)" />`
-      + `<text x="${mx}" y="${my - 3}" text-anchor="middle" font-size="8" fill="var(--fg-subtle, #676d77)">${esc(e.type)}</text>`;
+      + `<text x="${mx}" y="${my - 3}" text-anchor="middle" font-size="11" fill="var(--fg-subtle, #676d77)">${esc(e.type)}</text>`;
   }).join('');
 
   const nodeSvg = shownNodes.map((n) => {
@@ -64,13 +64,13 @@ export function renderCypherGraphSvg(graph) {
     const fill = LABEL_COLORS[lbl] || '#5a1fe0';
     const rawName = (n.properties && (n.properties.name || n.properties.title || n.properties.openalex_id)) || n.id;
     const shortName = String(rawName).length > 18 ? `${String(rawName).slice(0, 16)}…` : String(rawName);
-    return `<g><circle cx="${p.x}" cy="${p.y}" r="14" fill="${fill}" fill-opacity="0.16" stroke="${fill}" stroke-width="1.6" />`
-      + `<text x="${p.x}" y="${p.y + 3}" text-anchor="middle" font-size="8" font-weight="600" fill="var(--fg, #16181c)">${esc(lbl.slice(0, 4))}</text>`
-      + `<text x="${p.x}" y="${p.y + 24}" text-anchor="middle" font-size="9" fill="var(--fg, #16181c)">${esc(shortName)}</text></g>`;
+    return `<g><circle cx="${p.x}" cy="${p.y}" r="16" fill="${fill}" fill-opacity="0.16" stroke="${fill}" stroke-width="1.6" />`
+      + `<text x="${p.x}" y="${p.y + 4}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fg, #16181c)">${esc(lbl.slice(0, 1))}<title>${esc(lbl)}</title></text>`
+      + `<text x="${p.x}" y="${p.y + 30}" text-anchor="middle" font-size="12" fill="var(--fg, #16181c)">${esc(shortName)}</text></g>`;
   }).join('');
 
   return `<svg viewBox="0 0 ${w} ${h}" class="cy-graph-svg" role="img" aria-label="Matched graph with ${shownNodes.length} nodes and ${shownEdges.length} relationships" style="width:100%;max-width:${w}px;height:auto;display:block;margin-top:10px;border:1px solid var(--border-subtle);border-radius:6px;background:var(--bg-raised)">`
-    + '<defs><marker id="cy-arrow" viewBox="0 0 10 10" refX="22" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--border-strong, #8a8a82)" /></marker></defs>'
+    + '<defs><marker id="cy-arrow" viewBox="0 0 10 10" refX="24" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--border-strong, #8a8a82)" /></marker></defs>'
     + edgeSvg + nodeSvg + '</svg>';
 }
 

@@ -3,6 +3,7 @@ import '../styles/tokens.css';
 import '../styles/tool-page.css';
 import { STORAGE } from '../config/index.js';
 import { readStored } from '../lib/storage.js';
+import './siteRail.js';
 
 const saved = readStored(STORAGE.theme);
 if (['auto', 'light', 'dark'].includes(saved)) document.documentElement.dataset.theme = saved;

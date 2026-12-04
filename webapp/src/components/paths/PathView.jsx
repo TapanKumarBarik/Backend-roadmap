@@ -55,7 +55,7 @@ export default function PathView({ id, paths, statusMap, nodeByFile, activeId, u
         <div className="path-milestone-banner" style={{ marginTop: 'var(--space-4)' }}>
           <h3 className="path-milestone-title">Completion record</h3>
           <p className="path-milestone-desc">
-            You completed all {path.files.length} modules ({formatDuration(path.minutes)}). Claim a shareable completion page for your LinkedIn profile.
+            You completed all {path.files.length} modules ({formatDuration(path.minutes)}). Claim a shareable completion page for your LinkedIn profile. It shows your Google account name to anyone with the link, never your email.
           </p>
           {user ? (
             <div style={{ display: 'grid', gap: 'var(--space-2)', marginTop: 'var(--space-3)', maxWidth: '460px' }}>

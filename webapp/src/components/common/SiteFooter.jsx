@@ -35,6 +35,7 @@ export default function SiteFooter() {
           <nav className="sf-col" aria-label="About the site">
             <p className="sf-h">Site</p>
             <a href={TRUST.about.url}>{TRUST.about.label}</a>
+            <a href={TRUST.contact.url}>{TRUST.contact.label}</a>
             <a href={TRUST.corrections.url}>{TRUST.corrections.label}</a>
             <a href="/privacy.html">Privacy</a>
             <a href="/terms.html">Terms</a>

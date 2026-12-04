@@ -94,7 +94,8 @@ router.post('/certificates', async (c) => {
   );
   const id = existing ? existing.id : `cert_${timeId(4)}`;
   const issuedAt = existing ? existing.issued_at : new Date().toISOString();
-  const holderName = (session.name || session.email || 'Reader').slice(0, 80);
+  // The certificate page and its image are public to anyone with the link, so never fall back to the email address.
+  const holderName = (String(session.name || '').trim() || 'A Backend Roadmap learner').slice(0, 80);
   const hoursText = formatHours(pathMeta.minutes || 0);
 
   await run(

@@ -825,6 +825,11 @@
       "entry": "corrections/index.html"
     },
     {
+      "id": "contact",
+      "url": "/contact/",
+      "entry": "contact/index.html"
+    },
+    {
       "id": "tracker",
       "url": "/tracker/",
       "entry": "tracker/index.html"
