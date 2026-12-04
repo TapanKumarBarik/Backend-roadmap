@@ -54,6 +54,19 @@
       </div>
     </div>
 
+    <div class="tool-card" style="margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); background: var(--bg-sunken);">
+      <div class="tool-row" style="justify-content: space-between; align-items: center; gap: var(--space-2);">
+        <strong>Break the system</strong>
+        <div class="tool-row">
+          <button id="raft-btn-split" type="button" class="tool-btn">Split Network (3 / 2)</button>
+          <button id="raft-btn-heal" type="button" class="tool-btn">Heal Network</button>
+        </div>
+      </div>
+      <p id="raft-notice" class="tool-note" style="margin: var(--space-2) 0 0;" aria-live="polite">
+        <strong>What to notice:</strong> Crash the leader or split the 5-node cluster to see how Raft elects a new leader only on the majority side (3 of 5) and advances the term number. <a href="/backend/10-distributed-systems-patterns/">Read Distributed Systems Patterns &rarr;</a>
+      </p>
+    </div>
+
     <!-- Cluster Visual Mesh & Live Metrics -->
     <div class="raft-stage-grid">
       <div class="raft-canvas-card">

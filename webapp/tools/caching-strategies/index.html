@@ -65,6 +65,19 @@
         <p id="sd-feedback" class="sd-feedback is-empty" aria-live="polite"></p>
       </div>
 
+      <div class="tool-card" style="margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); background: var(--bg-sunken);">
+        <div class="tool-row" style="justify-content: space-between; align-items: center; gap: var(--space-2);">
+          <strong>Break the system</strong>
+          <div class="tool-row">
+            <button id="cache-btn-herd" type="button" class="tool-btn">Kill Cache &amp; Fire Herd</button>
+            <button id="cache-btn-coalesce" type="button" class="tool-btn">Enable Request Coalescing</button>
+          </div>
+        </div>
+        <p id="cache-notice" class="tool-note" style="margin: var(--space-2) 0 0;" aria-live="polite">
+          <strong>What to notice:</strong> Kill the hot cache key under load to watch every concurrent request stampede the database, then enable Mutex request coalescing to collapse them into 1 DB query. <a href="/backend/05-caching-and-performance/00-caching-fundamentals/">Read Caching Fundamentals &rarr;</a>
+        </p>
+      </div>
+
       <div class="sd-copy">
         <h2 id="sd-heading" tabindex="-1">Send reads against a warm cache</h2>
         <p id="sd-body" class="sd-body"></p>

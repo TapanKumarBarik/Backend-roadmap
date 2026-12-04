@@ -82,6 +82,19 @@
       </div>
     </div>
 
+    <div class="tool-card" style="margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); background: var(--bg-sunken);">
+      <div class="tool-row" style="justify-content: space-between; align-items: center; gap: var(--space-2);">
+        <strong>Break the system</strong>
+        <div class="tool-row">
+          <button id="stream-btn-stop-lag" type="button" class="tool-btn">Stop Consumer &amp; Spike Lag</button>
+          <button id="stream-btn-restart-drain" type="button" class="tool-btn">Restart Consumer &amp; Drain</button>
+        </div>
+      </div>
+      <p id="stream-notice" class="tool-note" style="margin: var(--space-2) 0 0;" aria-live="polite">
+        <strong>What to notice:</strong> Stop a consumer under incoming traffic to watch partition lag climb, then restart it to rebalance partitions and drain the backlog. <a href="/backend/17-kafka-and-streaming/">Read Kafka &amp; Event Streaming &rarr;</a>
+      </p>
+    </div>
+
     <!-- Semantics Note -->
     <div class="stream-semantics-info">
       <span class="tool-note">Semantics Guarantee: </span>

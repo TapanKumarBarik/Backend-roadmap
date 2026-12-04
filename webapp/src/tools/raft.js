@@ -300,12 +300,18 @@ function setupScenarios() {
   });
 }
 
+function setNotice(html) {
+  const el = $('raft-notice');
+  if (el) el.innerHTML = html;
+}
+
 function init() {
   setupScenarios();
 
   $('raft-btn-election')?.addEventListener('click', () => {
     const alive = cluster.nodes.filter((n) => !n.isCrashed);
     if (alive.length) triggerElection(alive[0].id);
+    setNotice(`<strong>What to notice:</strong> Election triggered in Term ${cluster.currentTerm}. Leader is ${cluster.leaderId ? `Node ${cluster.leaderId}` : 'none (no majority quorum)'}. <a href="/backend/10-distributed-systems-patterns/">Read Distributed Systems Patterns &rarr;</a>`);
     renderAll();
   });
 
@@ -324,6 +330,7 @@ function init() {
       const l = cluster.leaderId;
       crashNode(cluster, l);
       logStatus(`Crashed current leader Node ${l}.`);
+      setNotice(`<strong>What happened:</strong> Leader Node ${l} crashed. The remaining ${cluster.nodes.filter((n) => !n.isCrashed).length} nodes still hold a majority quorum (3/5), so clicking Trigger Election elects a new leader in Term ${cluster.currentTerm + 1}. <a href="/backend/10-distributed-systems-patterns/">Read Distributed Systems Patterns &rarr;</a>`);
     } else {
       const alive = cluster.nodes.filter((n) => !n.isCrashed);
       if (alive.length) {
@@ -334,9 +341,28 @@ function init() {
     renderAll();
   });
 
+  $('raft-btn-split')?.addEventListener('click', () => {
+    for (const n of cluster.nodes) recoverNode(cluster, n.id);
+    crashNode(cluster, 4);
+    crashNode(cluster, 5);
+    if (!cluster.leaderId || cluster.leaderId >= 4) triggerElection(1);
+    logStatus('Network split: Nodes {1, 2, 3} partitioned from {4, 5}.');
+    setNotice(`<strong>What happened:</strong> Network partitioned into {1, 2, 3} vs {4, 5} in Term ${cluster.currentTerm}. Only the majority partition (3/5) can elect Leader Node ${cluster.leaderId || 1} and commit writes; {4, 5} cannot form a quorum, preventing split-brain. <a href="/system-design/01-core-fundamentals/13-cap-theorem/">Read CAP Theorem &rarr;</a>`);
+    renderAll();
+  });
+
+  $('raft-btn-heal')?.addEventListener('click', () => {
+    for (const n of cluster.nodes) recoverNode(cluster, n.id);
+    handleHeartbeat();
+    logStatus('Network healed: all 5 nodes reconnected and synced.');
+    setNotice(`<strong>What happened:</strong> Network healed in Term ${cluster.currentTerm}. Reconnected nodes accept heartbeats from Leader Node ${cluster.leaderId || 1} and catch up on any committed log entries. <a href="/backend/10-distributed-systems-patterns/">Read Distributed Systems Patterns &rarr;</a>`);
+    renderAll();
+  });
+
   $('raft-btn-recover-all')?.addEventListener('click', () => {
     for (const n of cluster.nodes) recoverNode(cluster, n.id);
     logStatus('All nodes recovered.');
+    setNotice(`<strong>What to notice:</strong> All 5 nodes are alive in Term ${cluster.currentTerm}. <a href="/backend/10-distributed-systems-patterns/">Read Distributed Systems Patterns &rarr;</a>`);
     renderAll();
   });
 

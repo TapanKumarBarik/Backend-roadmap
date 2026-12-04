@@ -587,6 +587,23 @@ function setup() {
     renderAll(true);
   });
 
+  const cacheNotice = (html) => {
+    const el = $('cache-notice');
+    if (el) el.innerHTML = html;
+  };
+  $('cache-btn-herd')?.addEventListener('click', () => {
+    runAction('mitigation-none');
+    runAction('expire-key');
+    runAction('send-burst');
+    cacheNotice('<strong>What happened:</strong> The hot cache key expired with no stampede protection. Every concurrent request missed the cache and hit the database simultaneously (thundering herd). <a href="/backend/05-caching-and-performance/00-caching-fundamentals/">Read Caching Fundamentals &rarr;</a>');
+  });
+  $('cache-btn-coalesce')?.addEventListener('click', () => {
+    runAction('mitigation-mutex');
+    runAction('expire-key');
+    runAction('send-burst');
+    cacheNotice('<strong>What happened:</strong> Request coalescing (singleflight / mutex) is active. Only 1 request queries the database while concurrent callers wait for and share the singleflight result. <a href="/backend/05-caching-and-performance/00-caching-fundamentals/">Read Caching Fundamentals &rarr;</a>');
+  });
+
   window.addEventListener('keydown', (e) => {
     if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
     if (e.key === 'ArrowRight' || e.key === 'l') {

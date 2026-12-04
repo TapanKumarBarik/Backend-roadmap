@@ -315,6 +315,35 @@ function setupControls() {
       renderLogs();
     });
   }
+
+  const streamNotice = (html) => {
+    const el = $('stream-notice');
+    if (el) el.innerHTML = html;
+  };
+
+  $('stream-btn-stop-lag')?.addEventListener('click', () => {
+    const target = consumerGroup.consumers.find((c) => c.isAlive) || consumerGroup.consumers[0];
+    if (target) target.isAlive = false;
+    const active = consumerGroup.consumers.filter((c) => c.isAlive);
+    rebalanceGroup(consumerGroup, active, partitionCount);
+    for (let i = 0; i < 8; i++) publishSingle();
+    const lag = calculateLag(broker, consumerGroup).totalLag;
+    logActivity(`Stopped ${target ? target.id : 'consumer'} and published 8 events — total lag is now ${lag}.`, true);
+    streamNotice(`<strong>What happened:</strong> ${target ? target.id : 'A consumer'} stopped. The remaining ${active.length} active consumer(s) rebalanced, and 8 new events pushed total lag to <strong>${lag}</strong>. <a href="/backend/17-kafka-and-streaming/">Read Kafka &amp; Event Streaming &rarr;</a>`);
+    renderAll();
+  });
+
+  $('stream-btn-restart-drain')?.addEventListener('click', () => {
+    for (const c of consumerGroup.consumers) c.isAlive = true;
+    const active = consumerGroup.consumers.filter((c) => c.isAlive);
+    rebalanceGroup(consumerGroup, active, partitionCount);
+    consumeNextBatch();
+    consumeNextBatch();
+    const lag = calculateLag(broker, consumerGroup).totalLag;
+    logActivity(`All ${active.length} consumers restarted & rebalanced; drained batches (remaining lag: ${lag}).`, true);
+    streamNotice(`<strong>What happened:</strong> All ${active.length} consumers are active again. Partitions rebalanced across the group and two batches were consumed (remaining lag: <strong>${lag}</strong>). <a href="/backend/17-kafka-and-streaming/">Read Kafka &amp; Event Streaming &rarr;</a>`);
+    renderAll();
+  });
 }
 
 function init() {
