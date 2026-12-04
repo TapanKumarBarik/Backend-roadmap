@@ -22,6 +22,7 @@ import popular from './routes/popular.js';
 import profile from './routes/profile.js';
 import state from './routes/state.js';
 import certificates from './routes/certificates.js';
+import whiteboard from './routes/whiteboard.js';
 
 const app = createRouter();
 
@@ -42,6 +43,7 @@ app.route('/api', popular);
 app.route('/api', profile);
 app.route('/api', state);
 app.route('/api', certificates);
+app.route('/api', whiteboard);
 
 app.notFound((c) => c.json({ error: 'not found' }, 404));
 app.onError((err, c) => {

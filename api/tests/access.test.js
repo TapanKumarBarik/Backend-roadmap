@@ -36,6 +36,7 @@ const PUBLIC = [
   'GET /api/profiles/:handle', // a public profile is public: its owner chose to publish it
   'GET /api/certificates/:id', // a completion certificate is public for anyone with the link
   'GET /api/certificates/:id/image.svg', // share card image for a completion certificate
+  'GET /api/whiteboard/share/:id', // shared system design whiteboard link
   'GET /api/practice/daily-incident',
   'GET /api/practice/daily-incident/archive', // the list of earlier days: titles only, and whether a signed-in reader solved each
   'POST /api/practice/daily-incident/attempt', // signed out, the answer is shown and nothing is saved, as with a quiz

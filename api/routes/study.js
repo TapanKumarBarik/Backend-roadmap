@@ -284,6 +284,7 @@ study.delete('/account', async (c) => {
     ['DELETE FROM bookmarks WHERE user_id = ?1', uid],
     ['DELETE FROM streaks WHERE user_id = ?1', uid],
     ['DELETE FROM certificates WHERE user_id = ?1', uid],
+    ['DELETE FROM whiteboard_designs WHERE user_id = ?1', uid],
     ['DELETE FROM public_profiles WHERE user_id = ?1', uid],
     ['DELETE FROM user_state WHERE user_id = ?1', uid],
     ['DELETE FROM rate_limits WHERE user_id = ?1', uid],

@@ -1,0 +1,124 @@
+{
+  "problems": [
+    {
+      "id": "wb-url-shortener",
+      "title": "Design a URL Shortener (100M links/day)",
+      "difficulty": "intermediate",
+      "prompt": "Handle 100M new short URLs/day and 10B redirects/day with sub-50ms p99 redirect latency and zero single points of failure.",
+      "rubric": [
+        { "id": "lb", "type": "has_component", "component": "lb", "label": "Load balancer at edge", "failText": "Add a Load Balancer to distribute redirect traffic across stateless API nodes.", "lesson": "system-design/03-load-balancing-and-proxies/01-load-balancing-fundamentals/README.md" },
+        { "id": "cache", "type": "cache_before_db", "label": "Cache in front of database", "failText": "Wire a Cache on the read path so hot short codes avoid hitting the database.", "lesson": "backend/05-caching-and-performance/00-caching-fundamentals/README.md" },
+        { "id": "replica", "type": "no_single_db", "label": "Database redundancy / read replica", "failText": "A single Database without a Read Replica is a single point of failure.", "lesson": "system-design/04-databases/02-replication-and-read-replicas/README.md" },
+        { "id": "analytics", "type": "writes_via_queue", "label": "Async click analytics via queue", "severity": "risky", "failText": "Writing click analytics synchronously slows redirects; route Service -> Queue (async).", "lesson": "backend/17-kafka-and-streaming/00-event-streaming-fundamentals/README.md" }
+      ]
+    },
+    {
+      "id": "wb-rate-limiter",
+      "title": "Design a Distributed Rate Limiter",
+      "difficulty": "intermediate",
+      "prompt": "Enforce per-user and per-API-key rate limits at the edge across multiple gateway instances with sub-5ms overhead.",
+      "rubric": [
+        { "id": "gw", "type": "has_component", "component": "gateway", "label": "API Gateway in request path", "failText": "Place an API Gateway in front of backend services to reject 429s early.", "lesson": "backend/02-api-layer-and-request-handling/03-rate-limiting-and-throttling/README.md" },
+        { "id": "cache", "type": "has_component", "component": "cache", "label": "Shared Redis counter store", "failText": "Add a Cache (Redis) to share token-bucket state across gateway instances.", "lesson": "system-design/05-caching/01-distributed-caching/README.md" },
+        { "id": "edge", "type": "edge_between", "from": "gateway", "to": "cache", "label": "Gateway checks shared Cache", "failText": "Connect API Gateway -> Cache so limits are enforced before calling Services.", "lesson": "backend/02-api-layer-and-request-handling/03-rate-limiting-and-throttling/README.md" },
+        { "id": "svc", "type": "edge_between", "from": "gateway", "to": "service", "label": "Allowed traffic forwarded to Service", "failText": "Connect API Gateway -> Service for allowed requests.", "lesson": "system-design/03-load-balancing-and-proxies/02-api-gateways/README.md" }
+      ]
+    },
+    {
+      "id": "wb-notification-service",
+      "title": "Design a Multi-Channel Notification Service",
+      "difficulty": "intermediate",
+      "prompt": "Deliver 50M Push, Email, and SMS notifications per day with priority queues, retries, and user preference checks.",
+      "rubric": [
+        { "id": "lb", "type": "has_component", "component": "lb", "label": "Load balancer for ingestion API", "failText": "Add a Load Balancer in front of the notification API.", "lesson": "system-design/03-load-balancing-and-proxies/01-load-balancing-fundamentals/README.md" },
+        { "id": "queue", "type": "writes_via_queue", "label": "Async dispatch via Message Queue", "severity": "missing", "failText": "Connect Service -> Queue (async) to decouple API ingestion from slow vendor calls.", "lesson": "backend/06-background-processing-and-realtime/00-background-jobs-and-queues/README.md" },
+        { "id": "cache", "type": "has_component", "component": "cache", "label": "Cache for user preferences", "failText": "Add a Cache to look up opt-out/channel preferences without hammering the DB.", "lesson": "backend/05-caching-and-performance/00-caching-fundamentals/README.md" },
+        { "id": "db", "type": "no_single_db", "label": "Replicated notification log DB", "failText": "Add a Read Replica alongside your Database for delivery audit logs.", "lesson": "system-design/04-databases/02-replication-and-read-replicas/README.md" }
+      ]
+    },
+    {
+      "id": "wb-news-feed",
+      "title": "Design a Social News Feed",
+      "difficulty": "advanced",
+      "prompt": "Serve personalized timelines in < 200ms for 50M DAU, handling both regular users and celebrity fan-out.",
+      "rubric": [
+        { "id": "cdn", "type": "has_component", "component": "cdn", "label": "CDN for media assets", "failText": "Add a CDN for images/videos referenced by feed posts.", "lesson": "backend/01-request-response-fundamentals/12-cdn-and-edge-caching/README.md" },
+        { "id": "cache", "type": "cache_before_db", "label": "Timeline cache in Redis", "failText": "Add a Cache wired to your feed Service for precomputed timeline lists.", "lesson": "system-design/05-caching/01-distributed-caching/README.md" },
+        { "id": "queue", "type": "writes_via_queue", "label": "Fan-out workers via Queue", "severity": "missing", "failText": "Connect Service -> Queue (async) for fan-out-on-write workers.", "lesson": "system-design/10-messaging/04-kafka-topics-partitions-offsets/README.md" },
+        { "id": "replica", "type": "no_single_db", "label": "Replicated post/graph DB", "failText": "Add a Read Replica so feed hydration reads do not overload the primary DB.", "lesson": "system-design/04-databases/02-replication-and-read-replicas/README.md" }
+      ]
+    },
+    {
+      "id": "wb-video-streaming",
+      "title": "Design a Video Streaming Platform",
+      "difficulty": "intermediate",
+      "prompt": "Ingest uploaded videos, transcode them into adaptive HLS bitrates, and stream globally with low buffering.",
+      "rubric": [
+        { "id": "storage", "type": "has_component", "component": "storage", "label": "Object Storage for raw & transcoded segments", "failText": "Add Object Storage (S3/GCS) for video segments.", "lesson": "system-design/15-storage/01-object-storage-and-cdns/README.md" },
+        { "id": "cdn", "type": "edge_between", "from": "cdn", "to": "storage", "label": "CDN backed by Object Storage", "failText": "Connect CDN -> Object Storage so video chunks are served from edge PoPs.", "lesson": "backend/01-request-response-fundamentals/12-cdn-and-edge-caching/README.md" },
+        { "id": "queue", "type": "writes_via_queue", "label": "Async transcoding pipeline via Queue", "severity": "missing", "failText": "Connect Service -> Queue (async) to trigger background transcoding jobs.", "lesson": "backend/06-background-processing-and-realtime/00-background-jobs-and-queues/README.md" },
+        { "id": "db", "type": "no_single_db", "label": "Replicated metadata DB", "failText": "Add a Read Replica for video metadata and catalog queries.", "lesson": "system-design/04-databases/02-replication-and-read-replicas/README.md" }
+      ]
+    },
+    {
+      "id": "wb-chat-system",
+      "title": "Design a Real-Time Chat System",
+      "difficulty": "advanced",
+      "prompt": "Support 1:1 and group messaging with WebSockets, online presence, and durable message history.",
+      "rubric": [
+        { "id": "lb", "type": "has_component", "component": "lb", "label": "Load balancer for WebSocket gateways", "failText": "Add a Load Balancer in front of your real-time chat Service/gateways.", "lesson": "system-design/03-load-balancing-and-proxies/01-load-balancing-fundamentals/README.md" },
+        { "id": "cache", "type": "has_component", "component": "cache", "label": "Presence & session registry cache", "failText": "Add a Cache (Redis) to track online presence and active gateway mappings.", "lesson": "system-design/05-caching/01-distributed-caching/README.md" },
+        { "id": "queue", "type": "writes_via_queue", "label": "Message routing / offline push queue", "failText": "Connect Service -> Queue (async) for group fan-out and offline push notifications.", "lesson": "backend/17-kafka-and-streaming/00-event-streaming-fundamentals/README.md" },
+        { "id": "db", "type": "no_single_db", "label": "Replicated message store", "failText": "Add a Read Replica so chat history reads do not compete with message writes.", "lesson": "system-design/04-databases/02-replication-and-read-replicas/README.md" }
+      ]
+    },
+    {
+      "id": "wb-payment-processing",
+      "title": "Design an Idempotent Payment Engine",
+      "difficulty": "advanced",
+      "prompt": "Process checkout payments with strict idempotency, double-entry ledger durability, and async webhook/receipt dispatch.",
+      "rubric": [
+        { "id": "gw", "type": "has_component", "component": "gateway", "label": "API Gateway for auth & rate limits", "failText": "Place an API Gateway before the payment Service.", "lesson": "system-design/03-load-balancing-and-proxies/02-api-gateways/README.md" },
+        { "id": "cache", "type": "has_component", "component": "cache", "label": "Distributed lock / idempotency cache", "failText": "Add a Cache for fast idempotency-key deduplication / distributed locks.", "lesson": "backend/10-distributed-systems-patterns/00-idempotency-and-retries/README.md" },
+        { "id": "db", "type": "no_single_db", "label": "Replicated ledger database", "failText": "A single Database for financial ledgers is risky; add a Read Replica / standby.", "lesson": "system-design/04-databases/02-replication-and-read-replicas/README.md" },
+        { "id": "queue", "type": "writes_via_queue", "label": "Outbox / receipt events via Queue", "failText": "Connect Service -> Queue (async) for receipts and settlement webhooks.", "lesson": "backend/10-distributed-systems-patterns/01-transactional-outbox-and-cdc/README.md" }
+      ]
+    },
+    {
+      "id": "wb-search-autocomplete",
+      "title": "Design Search Autocomplete",
+      "difficulty": "intermediate",
+      "prompt": "Return top-10 query suggestions in < 50ms per keystroke while updating popularity weights from billions of search logs.",
+      "rubric": [
+        { "id": "cdn", "type": "has_component", "component": "cdn", "label": "Edge/CDN caching for top prefixes", "failText": "Add a CDN for popular single/two-letter prefix responses.", "lesson": "backend/01-request-response-fundamentals/12-cdn-and-edge-caching/README.md" },
+        { "id": "cache", "type": "cache_before_db", "label": "In-memory trie / prefix cache", "failText": "Wire a Cache in front of the Database for sub-50ms prefix lookups.", "lesson": "backend/05-caching-and-performance/00-caching-fundamentals/README.md" },
+        { "id": "queue", "type": "writes_via_queue", "label": "Search log stream via Queue", "failText": "Route search query logs asynchronously via Service -> Queue -> aggregator.", "lesson": "backend/17-kafka-and-streaming/00-event-streaming-fundamentals/README.md" },
+        { "id": "db", "type": "no_single_db", "label": "Replicated snapshot store", "failText": "Add a Read Replica for trie snapshot persistence.", "lesson": "system-design/04-databases/02-replication-and-read-replicas/README.md" }
+      ]
+    },
+    {
+      "id": "wb-file-storage",
+      "title": "Design Dropbox / Cloud File Sync",
+      "difficulty": "advanced",
+      "prompt": "Sync chunked files across devices with deduplication, metadata versioning, and pre-signed direct-to-storage uploads.",
+      "rubric": [
+        { "id": "storage", "type": "has_component", "component": "storage", "label": "Object Storage for file chunks", "failText": "Add Object Storage for immutable content-addressed file chunks.", "lesson": "system-design/15-storage/05-pre-signed-urls-sas-tokens/README.md" },
+        { "id": "client_store", "type": "edge_between", "from": "client", "to": "storage", "label": "Direct Client -> Object Storage upload", "failText": "Connect Client -> Object Storage (pre-signed URL) so large chunks bypass app servers.", "lesson": "system-design/15-storage/05-pre-signed-urls-sas-tokens/README.md" },
+        { "id": "queue", "type": "writes_via_queue", "label": "Sync notifications via Queue", "failText": "Connect Service -> Queue (async) to notify connected devices of file changes.", "lesson": "backend/06-background-processing-and-realtime/00-background-jobs-and-queues/README.md" },
+        { "id": "db", "type": "no_single_db", "label": "Replicated metadata DB", "failText": "Add a Read Replica for file tree & version metadata.", "lesson": "system-design/04-databases/02-replication-and-read-replicas/README.md" }
+      ]
+    },
+    {
+      "id": "wb-analytics-pipeline",
+      "title": "Design a Real-Time Analytics Pipeline",
+      "difficulty": "intermediate",
+      "prompt": "Ingest 500k clickstream events/sec, aggregate rolling 1-minute metrics, and archive raw events to cold storage.",
+      "rubric": [
+        { "id": "lb", "type": "has_component", "component": "lb", "label": "Load balancer for collector tier", "failText": "Add a Load Balancer in front of ingestion collector Services.", "lesson": "system-design/03-load-balancing-and-proxies/01-load-balancing-fundamentals/README.md" },
+        { "id": "queue", "type": "writes_via_queue", "label": "Durable Kafka buffer", "severity": "missing", "failText": "Connect Service -> Queue (async) to absorb traffic spikes before DB/storage writes.", "lesson": "system-design/10-messaging/04-kafka-topics-partitions-offsets/README.md" },
+        { "id": "storage", "type": "has_component", "component": "storage", "label": "Object Storage data lake archive", "failText": "Add Object Storage to archive raw Parquet/JSON events cheaply.", "lesson": "system-design/15-storage/01-object-storage-and-cdns/README.md" },
+        { "id": "cache", "type": "cache_before_db", "label": "Dashboard query cache", "failText": "Add a Cache in front of your analytics Database for fast dashboard reads.", "lesson": "backend/05-caching-and-performance/00-caching-fundamentals/README.md" }
+      ]
+    }
+  ]
+}
