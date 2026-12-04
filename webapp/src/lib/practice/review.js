@@ -6,12 +6,19 @@ import { dayFromName, dayName } from './days.js';
 
 const DAY_MS = 86400000;
 
-/** What names a question and a coding problem in the queue. */
+/** What names a question, a coding problem, and a lesson flash card in the queue. */
 export const questionItem = (key) => `q:${key}`;
 export const problemItem = (slug) => `c:${slug}`;
+export const cardItem = (modulePath, cardId) => `f:${modulePath}#${cardId}`;
 export const isQuestionItem = (item) => item.startsWith('q:');
 export const isProblemItem = (item) => item.startsWith('c:');
+export const isCardItem = (item) => item.startsWith('f:');
 export const itemRef = (item) => item.slice(2);
+export function parseCardItem(item) {
+  const ref = itemRef(item);
+  const idx = ref.lastIndexOf('#');
+  return idx === -1 ? { modulePath: ref, cardId: '' } : { modulePath: ref.slice(0, idx), cardId: ref.slice(idx + 1) };
+}
 
 /** The day `n` days after `day` (both as "2026-11-12"). */
 export const addDays = (day, n) => dayName(dayFromName(day) * DAY_MS + n * DAY_MS);
@@ -46,4 +53,24 @@ export const counts = (state, today) => ({ total: Object.keys(state).length, due
 export function forget(state, item) {
   const { [item]: gone, ...rest } = state; // eslint-disable-line no-unused-vars
   return rest;
+}
+
+/**
+ * Enqueue up to `dailyCap - addedToday` new lesson flash cards into box 0 (due after `intervals[0]` days).
+ * Existing cards in `state` are left untouched.
+ */
+export function enqueueCards(state, modulePath, cardIds, today, { intervals, dailyCap = 10, addedToday = 0 }) {
+  const limit = Math.max(0, dailyCap - addedToday);
+  if (!limit || !cardIds || !cardIds.length) return { state, added: 0 };
+  const next = { ...state };
+  let added = 0;
+  const due = addDays(today, intervals[0]);
+  for (const cardId of cardIds) {
+    if (added >= limit) break;
+    const key = cardItem(modulePath, cardId);
+    if (key in next) continue;
+    next[key] = { box: 0, due };
+    added += 1;
+  }
+  return added > 0 ? { state: next, added } : { state, added: 0 };
 }

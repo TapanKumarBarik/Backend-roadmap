@@ -174,6 +174,9 @@ export default function App() {
         if (reward) showReward(toast, reward);
       })
       .catch(() => { /* the reward is a nicety: a failed chunk must never get in the way of the mark */ });
+    import('./lib/practice/lessonCardsQueue.js')
+      .then(({ queueLessonCardsOnDone }) => queueLessonCardsOnDone(file))
+      .catch(() => {});
   }, [storeStatus, statusMap, timeMap, treeData, paths, streak, toast]);
   useSidebarResize();
   // The right rail is display:none below 1180px, so notes have to fall back

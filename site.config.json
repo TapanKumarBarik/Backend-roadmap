@@ -505,7 +505,8 @@
   "review": {
     "_about": "The spaced review of what a reader missed and the coding problems they solved (webapp/src/lib/practice/review.js): the days until an item is due again, from the first box to the last (a right answer moves it on, a wrong one back to the first), and how many items come in one session. Here, not in game.config.json, because the screens that feed the review must not carry the whole game.",
     "intervalsDays": [1, 3, 7, 14, 30],
-    "sessionSize": 8
+    "sessionSize": 8,
+    "dailyNewCardsCap": 10
   },
   "storage": {
     "lastFile": "docs.lastFile",
@@ -531,6 +532,8 @@
     "lessonDraft": "docs.lessonDraft.",
     "plan": "docs.plan",
     "review": "docs.review",
+    "reviewPrefs": "docs.reviewPrefs",
+    "reviewAdded": "docs.reviewAdded",
     "levelCheck": "docs.levelCheck",
     "mockRun": "docs.mockRun",
     "mockHistory": "docs.mockHistory",

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { usePageTitle } from '../../hooks/usePageTitle.js';
 import { useReview } from '../../hooks/useReview.js';
 import { checkQuestions, fetchQuestions } from '../../lib/practiceApi.js';
-import { isProblemItem, isQuestionItem, itemRef } from '../../lib/practice/review.js';
+import { isCardItem, isProblemItem, isQuestionItem, itemRef, parseCardItem } from '../../lib/practice/review.js';
+import { fetchLessonCards, readReviewPrefs, writeReviewPrefs } from '../../lib/practice/lessonCardsQueue.js';
 import { toggled } from '../../lib/practice/questions.js';
 import { friendlyMessage } from '../../lib/errors.js';
 import { REVIEW_RULES } from '../../config/index.js';
@@ -22,9 +23,12 @@ export default function ReviewView({ onBack, onOpenItem, catalog }) {
   usePageTitle(REVIEW.title);
   const [session, setSession] = useState(null); // the items of this session, taken once when the queue has been read
   const [questions, setQuestions] = useState(null); // key -> question
+  const [lessonCards, setLessonCards] = useState(null); // { modules: { path: cards[] } }
   const [at, setAt] = useState(0);
   const [picked, setPicked] = useState({});
   const [result, setResult] = useState(null);
+  const [flipped, setFlipped] = useState(false);
+  const [autoQueue, setAutoQueue] = useState(() => readReviewPrefs().autoQueue);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [reviewed, setReviewed] = useState(0);
@@ -38,22 +42,42 @@ export default function ReviewView({ onBack, onOpenItem, catalog }) {
   useEffect(() => {
     if (!session) return;
     const keys = session.filter(isQuestionItem).map(itemRef);
-    if (!keys.length) { setQuestions(new Map()); return; }
-    fetchQuestions(keys).then(
-      ({ questions: found, missing }) => { setQuestions(new Map(found.map((q) => [q.key, q]))); missing.forEach((key) => review.remove(`q:${key}`)); },
-      (err) => { setProblem(friendlyMessage(err) || REVIEW.failed); setQuestions(new Map()); }
-    );
+    if (!keys.length) { setQuestions(new Map()); }
+    else {
+      fetchQuestions(keys).then(
+        ({ questions: found, missing }) => { setQuestions(new Map(found.map((q) => [q.key, q]))); missing.forEach((key) => review.remove(`q:${key}`)); },
+        (err) => { setProblem(friendlyMessage(err) || REVIEW.failed); setQuestions(new Map()); }
+      );
+    }
+    if (session.some(isCardItem)) {
+      fetchLessonCards().then((d) => setLessonCards(d || { modules: {} }), () => setLessonCards({ modules: {} }));
+    } else {
+      setLessonCards({ modules: {} });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session]);
 
+  const cardLookup = useMemo(() => {
+    const map = new Map();
+    const mods = (lessonCards && lessonCards.modules) || {};
+    for (const [modPath, cards] of Object.entries(mods)) {
+      for (const c of cards) map.set(`${modPath}#${c.id}`, { ...c, modulePath: modPath });
+    }
+    return map;
+  }, [lessonCards]);
+
   // items that are no longer in the content are taken out
-  const items = useMemo(() => (session && questions ? session.filter((item) => (isQuestionItem(item) ? questions.has(itemRef(item)) : code.has(itemRef(item)))) : null), [session, questions, code]);
+  const items = useMemo(() => (session && questions && lessonCards ? session.filter((item) => {
+    if (isQuestionItem(item)) return questions.has(itemRef(item));
+    if (isCardItem(item)) return cardLookup.has(itemRef(item));
+    return code.has(itemRef(item));
+  }) : null), [session, questions, lessonCards, cardLookup, code]);
   const item = items && items[at];
   const finished = items && at >= items.length;
 
   const question = item && isQuestionItem(item) ? questions.get(itemRef(item)) : null;
   const chosen = (question && picked[question.key]) || [];
-  const next = () => { setAt(at + 1); setResult(null); setProblem(''); setReviewed((n) => n + 1); };
+  const next = () => { setAt(at + 1); setResult(null); setFlipped(false); setProblem(''); setReviewed((n) => n + 1); };
 
   const check = async () => {
     setBusy(true);
@@ -70,13 +94,23 @@ export default function ReviewView({ onBack, onOpenItem, catalog }) {
     }
   };
   const problemInfo = item && isProblemItem(item) ? code.get(itemRef(item)) : null;
+  const cardInfo = item && isCardItem(item) ? cardLookup.get(itemRef(item)) : null;
+  const cardMeta = item && isCardItem(item) ? parseCardItem(item) : null;
   const grade = (correct) => { review.answered(item, correct); next(); };
+  const toggleAutoQueue = (checked) => {
+    setAutoQueue(checked);
+    writeReviewPrefs({ autoQueue: checked });
+  };
 
   return (
     <div id="empty" className="pr-screen dr-screen rv-screen">
       <button type="button" className="back-link" onClick={onBack}>{REVIEW.back}</button>
       <h2>{REVIEW.title}</h2>
       <p className="home-sub">{REVIEW.lead}</p>
+      <label className="pr-check" style={{ marginBottom: 'var(--space-4)', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+        <input type="checkbox" checked={autoQueue} onChange={(e) => toggleAutoQueue(e.target.checked)} />
+        <span>Auto-add flash cards when finishing a lesson (up to {REVIEW_RULES.dailyNewCardsCap || 10}/day)</span>
+      </label>
       {!items && <Loading />}
       {items && items.length === 0 && <p className="cp-note">{REVIEW.empty}</p>}
       {items && items.length > 0 && !finished && (
@@ -107,6 +141,44 @@ export default function ReviewView({ onBack, onOpenItem, catalog }) {
                 <Button variant="primary" onClick={() => onOpenItem(`code/${problemInfo.slug}`)}>{REVIEW.solveAgain}</Button>
                 <Button variant="secondary" onClick={() => grade(true)}>{REVIEW.remembered}</Button>
                 <Button variant="secondary" onClick={() => grade(false)}>{REVIEW.needsWork}</Button>
+                <Button variant="ghost" onClick={() => { review.remove(item); next(); }}>{REVIEW.drop}</Button>
+              </div>
+            </>
+          )}
+          {cardInfo && (
+            <>
+              <p className="dr-from">
+                {cardInfo.kind === 'glossary' ? 'Glossary flash card' : 'Lesson quiz card'}
+                {cardMeta?.modulePath ? ` · ${cardMeta.modulePath.replace(/\/README\.md$/, '')}` : ''}
+              </p>
+              <div
+                className={`cd-card${flipped ? ' is-flipped' : ''}`}
+                role="button"
+                tabIndex={0}
+                aria-label={flipped ? 'Show front of card' : 'Reveal answer'}
+                onClick={() => setFlipped((f) => !f)}
+                onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setFlipped((f) => !f); } }}
+              >
+                <div className="cd-face cd-face--front">
+                  <p className="cd-label">{cardInfo.kind === 'glossary' ? 'Term' : 'Question'}</p>
+                  <p className="cd-text">{cardInfo.front}</p>
+                  <p className="cd-hint">Click or press Space to flip</p>
+                </div>
+                <div className="cd-face cd-face--back">
+                  <p className="cd-label">Answer</p>
+                  <div className="cd-answer"><p>{cardInfo.back}</p></div>
+                  <p className="cd-hint">Click or press Space to flip back</p>
+                </div>
+              </div>
+              <div className="pr-actions">
+                {!flipped ? (
+                  <Button variant="primary" onClick={() => setFlipped(true)}>Show answer</Button>
+                ) : (
+                  <>
+                    <Button variant="primary" onClick={() => grade(true)}>{REVIEW.remembered}</Button>
+                    <Button variant="secondary" onClick={() => grade(false)}>{REVIEW.needsWork}</Button>
+                  </>
+                )}
                 <Button variant="ghost" onClick={() => { review.remove(item); next(); }}>{REVIEW.drop}</Button>
               </div>
             </>

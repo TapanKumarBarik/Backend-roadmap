@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, counts, dueItems, forget, problemItem, questionItem, record } from './review.js';
+import { addDays, cardItem, counts, dueItems, enqueueCards, forget, isCardItem, parseCardItem, problemItem, questionItem, record } from './review.js';
 
 const RULES = { intervals: [1, 3, 7, 14, 30] };
 const TODAY = '2026-11-12';
@@ -58,4 +58,30 @@ test('an item can be taken out of the queue', () => {
   assert.deepEqual(forget(state, 'c:a'), { 'c:b': { box: 0, due: TODAY } });
   assert.deepEqual(forget(state, 'c:none'), state);
   assert.equal(Object.keys(state).length, 2, 'the state given is not changed');
+});
+
+test('lesson flash cards enqueue into box 0 and respect the daily new-card cap', () => {
+  const key = cardItem('backend/01/README.md', 'g1');
+  assert.equal(isCardItem(key), true);
+  assert.deepEqual(parseCardItem(key), { modulePath: 'backend/01/README.md', cardId: 'g1' });
+
+  const first = enqueueCards({}, 'backend/01/README.md', ['q1', 'g1', 'g2'], TODAY, {
+    intervals: RULES.intervals,
+    dailyCap: 2,
+    addedToday: 0
+  });
+  assert.equal(first.added, 2);
+  assert.deepEqual(first.state, {
+    'f:backend/01/README.md#q1': { box: 0, due: '2026-11-13' },
+    'f:backend/01/README.md#g1': { box: 0, due: '2026-11-13' }
+  });
+
+  // Re-enqueuing the same cards or exceeding dailyCap adds nothing
+  const second = enqueueCards(first.state, 'backend/01/README.md', ['q1', 'g1', 'g2'], TODAY, {
+    intervals: RULES.intervals,
+    dailyCap: 2,
+    addedToday: 2
+  });
+  assert.equal(second.added, 0);
+  assert.equal(second.state, first.state);
 });
