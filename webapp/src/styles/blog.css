@@ -159,7 +159,7 @@ a.post-byline__author:hover span { text-decoration: underline; }
 .post-body .task-item { display: flex; align-items: baseline; gap: var(--space-3); }
 .post-body .task-item > div { min-width: 0; }
 .post-body .task-item > div > p { margin-bottom: 4px; }
-.post-body .task-box { position: relative; flex: none; width: 16px; height: 16px; border: 1.5px solid var(--border-strong); border-radius: 4px; transform: translateY(2px); }
+.post-body .task-box { position: relative; flex: none; width: 16px; height: 16px; border: 1.5px solid var(--border-strong); border-radius: 0; transform: translateY(2px); }
 .post-body .is-done .task-box { background: var(--accent); border-color: var(--accent); }
 .post-body .is-done .task-box::after { content: ""; position: absolute; left: 4px; top: 1px; width: 4px; height: 8px; border: solid var(--accent-fg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .post-body .is-done > div { color: var(--fg-subtle); }

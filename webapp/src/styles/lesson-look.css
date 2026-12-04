@@ -47,7 +47,7 @@ body[data-area] #content h2 {
   border-bottom: 0;
 }
 body[data-area] #content h2::before {
-  content: ""; display: block; width: 44px; height: 4px; margin-bottom: 16px; border-radius: 2px; background: var(--area);
+  content: ""; display: block; width: 44px; height: 4px; margin-bottom: 16px; border-radius: 0; background: var(--area);
 }
 body[data-area] #content h3 { font-family: var(--head); font-weight: 800; letter-spacing: -.015em; }
 

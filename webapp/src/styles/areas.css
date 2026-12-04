@@ -26,7 +26,7 @@
 /* One accent per area, so the reader can tell at a glance which part of the library a tab, a heading or a rule belongs to. Only these places use it: the
    page's own accent (links, buttons) stays the violet one. --area is the colour, --area-fg the text that sits on it. Contrast is at least 4.5:1 in each theme. */
 [data-area] { --area: var(--accent); --area-fg: var(--accent-fg); --area-tint: color-mix(in srgb, var(--area) 12%, var(--bg-raised)); }
-[data-area="backend"]         { --area: #5a1fe0; --area-fg: #fff; }
+[data-area="backend"]         { --area: #000000; --area-fg: #fff; }
 [data-area="system-design"]   { --area: #1d4ed8; --area-fg: #fff; }
 [data-area="ml"]              { --area: #0b7f73; --area-fg: #fff; }
 [data-area="neural-networks"] { --area: #b4237a; --area-fg: #fff; }
@@ -35,7 +35,7 @@
 [data-area="lld"]             { --area: #0e7490; --area-fg: #fff; }
 [data-area="knowledge-graphs"] { --area: #8a5a2b; --area-fg: #fff; }
 @media (prefers-color-scheme: dark) {
-  html[data-theme="auto"] [data-area="backend"]         { --area: #b69cff; --area-fg: #0e1116; }
+  html[data-theme="auto"] [data-area="backend"]         { --area: #ffffff; --area-fg: #000000; }
   html[data-theme="auto"] [data-area="system-design"]   { --area: #7ea6ff; --area-fg: #0e1116; }
   html[data-theme="auto"] [data-area="ml"]              { --area: #4fd1bd; --area-fg: #0e1116; }
   html[data-theme="auto"] [data-area="neural-networks"] { --area: #f08cc8; --area-fg: #0e1116; }
@@ -44,7 +44,7 @@
   html[data-theme="auto"] [data-area="lld"]             { --area: #5cc8e6; --area-fg: #0e1116; }
   html[data-theme="auto"] [data-area="knowledge-graphs"] { --area: #d9a76e; --area-fg: #0e1116; }
 }
-html[data-theme="dark"] [data-area="backend"]         { --area: #b69cff; --area-fg: #0e1116; }
+html[data-theme="dark"] [data-area="backend"]         { --area: #ffffff; --area-fg: #000000; }
 html[data-theme="dark"] [data-area="system-design"]   { --area: #7ea6ff; --area-fg: #0e1116; }
 html[data-theme="dark"] [data-area="ml"]              { --area: #4fd1bd; --area-fg: #0e1116; }
 html[data-theme="dark"] [data-area="neural-networks"] { --area: #f08cc8; --area-fg: #0e1116; }

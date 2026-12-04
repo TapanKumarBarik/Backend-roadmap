@@ -32,7 +32,7 @@
    (the pager, the discussion) is on screen to be pushed down when the real text replaces it. */
 .content-skeleton { min-height: 70vh; }
 .content-skeleton i {
-  display: block; height: 14px; margin: 0 0 16px; border-radius: 7px;
+  display: block; height: 14px; margin: 0 0 16px; border-radius: 0;
   background: var(--active); animation: skeleton-pulse 1.5s ease-in-out infinite;
 }
 .content-skeleton i:nth-of-type(1) { width: 92%; }

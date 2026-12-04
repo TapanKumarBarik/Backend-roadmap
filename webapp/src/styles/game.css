@@ -327,7 +327,7 @@
 #overlays .gm-xpbar.is-mini { display: inline-block; width: 90px; }
 #overlays .gm-confetti { position: fixed; inset: 0; z-index: var(--z-toast); overflow: hidden; pointer-events: none; }
 #overlays .gm-confetti i {
-  position: absolute; left: 50%; bottom: 96px; width: 8px; height: 12px; border-radius: 2px; background: var(--c); opacity: 0;
+  position: absolute; left: 50%; bottom: 96px; width: 8px; height: 12px; border-radius: 0; background: var(--c); opacity: 0;
   animation: gm-confetti 1.9s var(--ease-out) var(--d) both;
 }
 @keyframes gm-confetti {

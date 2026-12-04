@@ -200,7 +200,7 @@
 @media (max-width: 860px) { :is(#root, #overlays) .ui-toasts { bottom: 70px; } }
 
 /* ---------- skeleton and empty state ---------- */
-:is(#root, #overlays) .ui-skeleton i { display: block; height: 14px; margin: 0 0 14px; border-radius: 7px; background: var(--active); animation: skeleton-pulse 1.5s ease-in-out infinite; }
+:is(#root, #overlays) .ui-skeleton i { display: block; height: 14px; margin: 0 0 14px; border-radius: 0; background: var(--active); animation: skeleton-pulse 1.5s ease-in-out infinite; }
 :is(#root, #overlays) .ui-skeleton-block { border-radius: var(--r-md); background: var(--active); animation: skeleton-pulse 1.5s ease-in-out infinite; }
 :is(#root, #overlays) .ui-empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-10) var(--space-4); text-align: center; }
 :is(#root, #overlays) .ui-empty__icon { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: var(--space-2); border-radius: 50%; background: var(--signal-bg); color: var(--signal); }

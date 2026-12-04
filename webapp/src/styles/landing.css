@@ -97,7 +97,7 @@ a.lp-area:hover { transform: translateY(-3px); box-shadow: var(--shadow-md, 0 14
 a.lp-area:hover .lp-area-go { gap: 12px; }
 
 /* ── the size of the library, on a dark panel beside the headline ── */
-.lp-panel { flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; padding: 36px; border-radius: 20px; background: #0e1116; color: #fff; border: 1px solid #2a313b; }
+.lp-panel { flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; padding: 36px; border-radius: 0; background: #0e1116; color: #fff; border: 1px solid #2a313b; }
 .lp-panel p { margin: 0; }
 .lp-panel-label { font-family: var(--mono); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: #9aa2ae; }
 .lp-panel-big { font-size: 17px; line-height: 1.4; color: #c5cbd4; }

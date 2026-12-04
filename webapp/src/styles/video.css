@@ -19,7 +19,7 @@
 :is(#content, #article .lecture) .video .video-link:hover img { transform: scale(1.03); }
 :is(#content, #article .lecture) .video .video-play {
   position: absolute; left: 50%; top: 50%; width: 68px; height: 48px; margin: -24px 0 0 -34px;
-  border-radius: 14px; background: rgba(14, 17, 22, .82);
+  border-radius: 0; background: rgba(14, 17, 22, .82);
   transition: background var(--dur-base), transform var(--dur-base) var(--ease-out);
 }
 :is(#content, #article .lecture) .video .video-play::after {
@@ -44,7 +44,7 @@
 /* (the id and three classes: the card's own rule above is :is(#id, …) .video .video-label, which this must outrank) */
 #article .lecture .video .video-label { padding-right: 78px; }
 #article .lecture .video-time {
-  position: absolute; right: 12px; bottom: 12px; padding: 2px 7px; border-radius: 6px;
+  position: absolute; right: 12px; bottom: 12px; padding: 2px 7px; border-radius: 0;
   background: rgba(0, 0, 0, .8); color: #fff; font: 600 12px/1.5 var(--mono); font-variant-numeric: tabular-nums;
 }
 

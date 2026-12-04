@@ -25,7 +25,7 @@
 .vid-filter input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--fg); font: inherit; font-size: 14px; }
 .vid-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .vid-chip {
-  padding: 6px 12px; border: 1px solid var(--border-subtle); border-radius: 999px; background: transparent;
+  padding: 6px 12px; border: 1px solid var(--border-subtle); border-radius: 0; background: transparent;
   color: var(--fg-muted); font: inherit; font-size: 13px; cursor: pointer;
 }
 .vid-chip:hover { border-color: var(--border); color: var(--fg); }
@@ -49,11 +49,11 @@
 .vid-card:hover .vid-thumb img { transform: scale(1.04); }
 .vid-card:hover .vid-thumb { box-shadow: var(--shadow-md); }
 .vid-dur {
-  position: absolute; right: 8px; bottom: 8px; padding: 2px 7px; border-radius: 6px; background: rgba(0, 0, 0, .78); color: #fff;
+  position: absolute; right: 8px; bottom: 8px; padding: 2px 7px; border-radius: 0; background: rgba(0, 0, 0, .78); color: #fff;
   font: 600 11.5px/1.5 var(--mono); font-variant-numeric: tabular-nums;
 }
 .vid-play {
-  position: absolute; left: 50%; top: 50%; width: 48px; height: 34px; margin: -17px 0 0 -24px; border-radius: 10px;
+  position: absolute; left: 50%; top: 50%; width: 48px; height: 34px; margin: -17px 0 0 -24px; border-radius: 0;
   background: rgba(14, 17, 22, .8); opacity: 0; transform: scale(.9);
   transition: opacity var(--dur-base), transform var(--dur-base) var(--ease-out), background var(--dur-base);
 }

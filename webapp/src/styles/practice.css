@@ -236,7 +236,7 @@
 .pr-ask__card {
   position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); width: 100%; height: 100%;
   padding: var(--space-4); text-align: left; font: inherit; color: var(--fg); text-decoration: none;
-  background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--radius-md, 10px); cursor: pointer;
+  background: var(--bg-raised); border: 1px solid var(--border); border-radius: 0; cursor: pointer;
 }
 .pr-ask__card:hover, .pr-ask__card:focus-visible { border-color: var(--signal); background: var(--signal-bg); }
 .pr-ask__icon { display: inline-flex; width: 2rem; height: 2rem; color: var(--signal); }
@@ -272,7 +272,7 @@
 .me-heatmap-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .me-heatmap-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-2); font-size: var(--text-xs); color: var(--fg-subtle); }
 .me-heatmap-legend { display: inline-flex; align-items: center; gap: 4px; }
-.me-heatmap-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; border: 1px solid var(--border-subtle); background: var(--heatmap-0); }
+.me-heatmap-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 0; border: 1px solid var(--border-subtle); background: var(--heatmap-0); }
 .me-heatmap-swatch.is-l1 { background: var(--heatmap-1); }
 .me-heatmap-swatch.is-l2 { background: var(--heatmap-2); }
 .me-heatmap-swatch.is-l3 { background: var(--heatmap-3); }

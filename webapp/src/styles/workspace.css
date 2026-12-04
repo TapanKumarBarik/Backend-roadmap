@@ -136,7 +136,7 @@
 .ws-row.is-drop-inside { background: var(--signal-bg) !important; outline: 2px solid var(--signal); outline-offset: -2px; }
 .ws-row.is-drop-denied { outline: 2px dashed var(--danger); outline-offset: -2px; cursor: not-allowed; }
 .ws-row.is-drop-before::before, .ws-row.is-drop-after::after {
-  content: ""; position: absolute; left: 4px; right: 4px; height: 3px; border-radius: 2px; background: var(--signal); pointer-events: none;
+  content: ""; position: absolute; left: 4px; right: 4px; height: 3px; border-radius: 0; background: var(--signal); pointer-events: none;
 }
 .ws-row.is-drop-before::before { top: -3px; }
 .ws-row.is-drop-after::after { bottom: -3px; }

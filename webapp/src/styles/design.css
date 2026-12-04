@@ -16,7 +16,7 @@
 #root .dz-serif { font-family: var(--serif); font-size: var(--text-lg); line-height: var(--leading-relaxed); }
 #root .dz-mono { font-family: var(--mono); font-size: var(--text-sm); }
 #root .dz-space-row { display: grid; grid-template-columns: 120px 1fr; align-items: center; gap: var(--space-4); padding: 3px 0; }
-#root .dz-bar { display: block; height: 10px; background: var(--signal); border-radius: 2px; }
+#root .dz-bar { display: block; height: 10px; background: var(--signal); border-radius: 0; }
 #root .dz-boxes { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-top: var(--space-6); }
 #root .dz-box { display: grid; place-items: center; width: 120px; height: 72px; background: var(--bg-raised); border: 1px solid var(--border); }
 #root .dz-shadow { border-color: transparent; }
@@ -25,7 +25,7 @@
 #root .dz-card { padding: var(--space-5); }
 #root .dz-card p { margin: var(--space-2) 0 0; color: var(--fg-muted); font-size: var(--text-sm); line-height: var(--leading-normal); }
 #root .dz-motion { display: grid; gap: 6px; justify-items: start; min-width: 140px; }
-#root .dz-motion span { display: block; width: 100%; height: 10px; border-radius: 5px; background: var(--signal); transform-origin: left; animation: dz-grow var(--dur-base) var(--ease-out) both; }
+#root .dz-motion span { display: block; width: 100%; height: 10px; border-radius: 0; background: var(--signal); transform-origin: left; animation: dz-grow var(--dur-base) var(--ease-out) both; }
 @keyframes dz-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @media (max-width: 700px) {
   #root .dz { padding: var(--space-6) var(--space-4) 96px; }
