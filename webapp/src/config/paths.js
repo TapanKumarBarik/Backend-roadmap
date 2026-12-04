@@ -100,7 +100,8 @@ export const LISTING_COPY = {
 /** The language of a coding problem as the pages for crawlers word it: its name, and what the reader does with it. */
 const LISTING_CODE = {
   python: { name: 'Python', action: 'write the function and run it against its tests' },
-  sql: { name: 'SQL', action: 'write the query and run it on sample tables' }
+  sql: { name: 'SQL', action: 'write the query and run it on sample tables' },
+  cypher: { name: 'Cypher', action: 'write the query and run it on the OpenAlex graph' }
 };
 
 // The line under the title of a track's or curriculum's own page: its size is worded like a path step's.

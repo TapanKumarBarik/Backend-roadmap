@@ -67,7 +67,7 @@ test('coding problems are listed, served without their solution, and the solutio
   assert.ok(slugs.length >= 3, 'there are coding problems');
   const { json, raw } = await call(null, 'GET', '/practice/catalog');
   assert.deepEqual(json.code.map((c) => c.slug), slugs, 'everything in git is listed');
-  assert.ok(json.code.every((c) => c.title && c.topic && c.difficulty && c.description && c.tests >= (c.language === 'sql' ? 2 : 3) && ['python', 'sql'].includes(c.language)));
+  assert.ok(json.code.every((c) => c.title && c.topic && c.difficulty && c.description && c.tests >= (c.language === 'cypher' ? 1 : c.language === 'sql' ? 2 : 3) && ['python', 'sql', 'cypher'].includes(c.language)));
   assert.doesNotMatch(raw, /"solution"|"statement"|"starter"|"explanation"/, 'the list carries no problem text');
 
   const slug = slugs[0];
