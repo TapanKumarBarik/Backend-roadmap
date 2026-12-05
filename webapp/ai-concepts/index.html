@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Concepts, One by One · %SITE_NAME%</title>
+<meta name="description" content="22 AI concepts every developer meets, from tokens and attention to RAG, MCP, LoRA and the agent harness: each in plain words, with a diagram you can play with.">
+<link rel="canonical" href="%SITE_URL%/ai-concepts/">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta name="theme-color" content="#111111">
+<meta property="og:site_name" content="%SITE_NAME%">
+<meta property="og:type" content="article">
+<meta property="og:url" content="%SITE_URL%/ai-concepts/">
+<meta property="og:title" content="AI concepts, one by one: from tokens to agents">
+<meta property="og:description" content="22 ideas, each in plain words with a diagram you can play with: tokens, attention, RAG, MCP, LoRA, evals and the agent harness.">
+<meta property="og:image" content="%SITE_SOCIAL_IMAGE%">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="%SITE_SOCIAL_IMAGE%">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"AI Concepts, One by One","url":"%SITE_URL%/ai-concepts/","description":"22 AI concepts for developers, from tokens and attention to RAG, MCP, LoRA and the agent harness, each explained in plain words with an interactive diagram.","isAccessibleForFree":true,"inLanguage":"en","educationalLevel":"Beginner","teaches":["Tokenization","Embeddings","Attention","Transformers","Context window","Retrieval-augmented generation","Model Context Protocol","Fine-tuning","LoRA","Evaluations","Agent harness"]}</script>
+</head>
+<body class="tool tool--ac">
+<header class="tool-top tool-top--wide">
+  <a class="tool-brand" href="/">%SITE_NAME%</a>
+  <nav aria-label="Related">
+    <a class="tool-back" href="/">&larr; Back to the site</a>
+    <a href="/genai/">GenAI course</a>
+    <a href="/practice/">Practice</a>
+    <a href="/tools/">Labs</a>
+  </nav>
+</header>
+
+<main class="tool-main tool-main--wide ac-main" data-cat="ai">
+  <div class="ac-hero">
+    <p class="ac-eyebrow">The AI section &middot; 22 concepts &middot; about 45 minutes</p>
+    <h1>AI concepts, one by one</h1>
+    <p class="tool-lead">A language model on its own is a brilliant guesser. It knows nothing about your business, it cannot touch anything, and it almost never says &ldquo;I don&rsquo;t know&rdquo;. Part 1 opens the model itself. Part 2 builds everything around it, until it is a product you can trust. Each concept below has the idea in plain words, how it works, where it goes wrong, and a small diagram you can play with.</p>
+    <p class="ac-start"><a class="tool-btn tool-btn--primary" href="#neural-networks">Start with concept 1</a> <a class="tool-btn" href="#part-2">Jump to Part 2</a></p>
+    <p class="ac-credit">The order of ideas follows the two-part video series <a href="https://www.youtube.com/watch?v=IauULFe1j-A" rel="noopener noreferrer">100+ AI Concepts for Developers Explained in 20 Minutes (Part 01)</a> and <a href="https://www.youtube.com/watch?v=z9h3HxCbi6E" rel="noopener noreferrer">(Part 02)</a>. The explanations, diagrams, demos and numbers on this page are written and checked for this site.</p>
+  </div>
+
+  <div class="ac-layout">
+    <nav class="ac-toc" id="ac-toc" aria-label="Concepts on this page">
+      <p class="ac-toc__title">Your progress <span id="ac-progress-n">0 of 22</span></p>
+      <div class="ac-bar" aria-hidden="true"><i id="ac-progress-bar"></i></div>
+      <ol id="ac-toc-list"></ol>
+    </nav>
+
+    <div class="ac-body">
+
+      <section class="ac-map" aria-labelledby="map-h">
+        <h2 id="map-h">The whole picture first</h2>
+        <p>Everything on this page fits one drawing. In the middle is the model: text in, text out. Around it sits the code that makes it useful. Click any box to jump to its concept.</p>
+        <figure class="ac-demo ac-demo--wide" data-demo="map" aria-label="Map of the 22 concepts around the model"></figure>
+      </section>
+
+      <h2 class="ac-part" id="part-1">Part 1 &middot; Inside the model</h2>
+
+      <section class="ac-concept tool-card" id="neural-networks" data-n="1">
+        <header><span class="ac-num">01</span><h2>Neural networks</h2></header>
+        <p class="ac-one">A pile of simple number-crunching units, wired in layers, whose connections are tuned until the output is useful.</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>The idea</h3>
+            <p>A neuron does one small thing: it takes some numbers in, multiplies each by a <em>weight</em>, adds them up, and passes the sum through a simple bend (an <em>activation function</em>) so that stacks of neurons can do more than draw straight lines. One neuron is almost useless. Thousands wired in layers, each layer feeding the next, can recognise a face, translate a sentence or write code.</p>
+            <p>Nobody writes the rules. The weights are the model&rsquo;s memory, and they are found by showing the network examples (next concept). When people say a model has &ldquo;70 billion parameters&rdquo;, they mean 70 billion weights like these.</p>
+            <h3>Where it goes wrong</h3>
+            <p>A network learns whatever pattern makes its error smallest on the examples it saw. That may be the pattern you wanted, or a shortcut that only works on that data. And with billions of weights, no one can read off <em>why</em> it answered as it did.</p>
+          </div>
+          <figure class="ac-demo" data-demo="neuralnet" aria-label="A tiny neural network with sliders for its inputs"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/00-genai-foundations/00-what-is-generative-ai/">What is generative AI</a> &middot; <a href="/genai/00-genai-foundations/01-discriminative-vs-generative-models/">Discriminative vs generative models</a></p>
+      </section>
+
+      <section class="ac-concept tool-card" id="training-inference" data-n="2">
+        <header><span class="ac-num">02</span><h2>Training and inference</h2></header>
+        <p class="ac-one">Training adjusts the weights. Inference uses them, frozen. Everything you do with an AI product is inference.</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>Training</h3>
+            <p>Training is a loop. Show the network an example, compare its guess with the right answer, and measure the error (the <em>loss</em>). Then work out, for every weight, which direction would have made the error smaller, and nudge each weight a little that way. That is <em>gradient descent</em>, and working out the directions is <em>backpropagation</em>. Repeat billions of times.</p>
+            <p>The size of each nudge is the <em>learning rate</em>. Too small and training crawls. Too large and the weights overshoot the bottom of the valley and bounce around, or fly apart. Try it in the demo.</p>
+            <h3>Inference</h3>
+            <p>Inference is the other half: the weights are fixed, and you just run the numbers forward from input to output. The model does not learn from your conversation. If it seems to remember something you said earlier, that is because the application sent your earlier messages in again with the new one.</p>
+            <p class="ac-callout"><strong>Why it matters.</strong> Training costs millions of dollars once; inference costs a little on every request, forever. Almost every technique in Part 2 exists to change what the model does <em>without</em> training it again.</p>
+          </div>
+          <figure class="ac-demo" data-demo="descent" aria-label="Gradient descent on a loss curve with a learning rate slider"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/04-training-fine-tuning-and-alignment/00-the-training-pipeline-end-to-end/">The training pipeline, end to end</a> &middot; <a href="/genai/04-training-fine-tuning-and-alignment/02-the-pretraining-objective-and-loss/">The pretraining objective and loss</a></p>
+      </section>
+
+      <section class="ac-concept tool-card" id="tokenization" data-n="3">
+        <header><span class="ac-num">03</span><h2>Tokenization</h2></header>
+        <p class="ac-one">Models do not read letters or words. They read tokens: chunks of text from a fixed list, each one a number.</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>The idea</h3>
+            <p>A network can only work on numbers, so text has to become numbers first. Splitting into single letters makes sentences very long; splitting into whole words needs an enormous list and fails on every new name or typo. The compromise is <em>subword</em> pieces. A tokenizer, usually built with <em>byte-pair encoding</em>, starts from single characters and keeps merging the pairs that occur together most often, until it has a vocabulary of tens or hundreds of thousands of pieces. Common words become one token; rare words are cut into several.</p>
+            <p>As a rough rule for English, a token is about four characters, or three quarters of a word. Other languages and code often need more tokens for the same meaning.</p>
+            <h3>Where it goes wrong</h3>
+            <p>Tokens are what you are billed for and what the context window counts. They also explain odd behaviour: a model that sees &ldquo;strawberry&rdquo; as two or three chunks has no direct view of its letters, so counting them is harder than it looks, and long numbers are cut up in ways that make arithmetic awkward.</p>
+          </div>
+          <figure class="ac-demo" data-demo="tokenizer" aria-label="A toy tokenizer: type text and see the pieces"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/01-tokens-and-language-modeling/00-what-is-a-token/">What is a token</a> &middot; <a href="/genai/01-tokens-and-language-modeling/03-byte-pair-encoding-explained/">Byte-pair encoding explained</a> &middot; <a href="/genai/01-tokens-and-language-modeling/13-tokenization-pitfalls-and-failure-modes/">Tokenization pitfalls</a></p>
+      </section>
+
+      <section class="ac-concept tool-card" id="embeddings" data-n="4">
+        <header><span class="ac-num">04</span><h2>Embeddings</h2></header>
+        <p class="ac-one">A list of numbers that stands for a meaning. Things that mean similar things get lists that sit close together.</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>The idea</h3>
+            <p>A token is only an ID, like a locker number: the number 4821 says nothing about what is inside. The first thing the model does is swap each ID for a long list of numbers, its <em>embedding</em>, looked up from a table that was learned during training. Because the table is learned from how words are used, words used in similar ways end up with similar lists. &ldquo;Cat&rdquo; lands near &ldquo;kitten&rdquo; and far from &ldquo;carburettor&rdquo;.</p>
+            <p>Picture each list as a point in space. Real embeddings have hundreds or thousands of dimensions; the demo squashes the idea into two. &ldquo;Close&rdquo; is usually measured by the angle between two lists (<em>cosine similarity</em>): 1 means the same direction, 0 unrelated.</p>
+            <p>The same trick works on whole sentences and documents. An <em>embedding model</em> turns a paragraph into one list of numbers, and that is the basis of search by meaning later in Part 2.</p>
+            <h3>Where it goes wrong</h3>
+            <p>Close is not the same as true. &ldquo;The drug is safe&rdquo; and &ldquo;the drug is not safe&rdquo; can land near each other, because they are about the same thing.</p>
+          </div>
+          <figure class="ac-demo" data-demo="embeddings" aria-label="A map of words: click one to see its nearest neighbours"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/08-embeddings-and-vector-databases/00-what-an-embedding-is/">What an embedding is</a> &middot; <a href="/genai/08-embeddings-and-vector-databases/03-cosine-similarity-and-distance-metrics/">Cosine similarity and distance metrics</a> &middot; <a href="/genai/00-genai-foundations/03-word2vec-and-the-embedding-revolution/">Word2vec and the embedding revolution</a></p>
+      </section>
+
+      <section class="ac-concept tool-card" id="attention" data-n="5">
+        <header><span class="ac-num">05</span><h2>Attention</h2></header>
+        <p class="ac-one">For every word, the model asks: which other words matter for understanding this one, and how much?</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>The idea</h3>
+            <p>Meaning depends on context. In &ldquo;The animal didn&rsquo;t cross the street because <strong>it</strong> was too tired&rdquo;, the word &ldquo;it&rdquo; means the animal; change &ldquo;tired&rdquo; to &ldquo;wide&rdquo; and it means the street. A model needs a way to let &ldquo;it&rdquo; look back and pull in information from the right words. That is attention.</p>
+            <p>Each token makes three small vectors from its embedding: a <em>query</em> (what am I looking for?), a <em>key</em> (what do I offer?) and a <em>value</em> (what I hand over if chosen). A token compares its query with every other token&rsquo;s key; the matches become weights that add up to 1, and the token takes that weighted mix of the values. Several of these run side by side (<em>heads</em>), each free to specialise in a different kind of relationship.</p>
+            <h3>Where it goes wrong</h3>
+            <p>Every token compares itself with every other token, so the work grows with the <em>square</em> of the length: ten times the text is a hundred times the comparisons. This is a big reason long context is expensive.</p>
+          </div>
+          <figure class="ac-demo" data-demo="attention" aria-label="Attention weights for a sentence: click a word"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/02-transformer-architecture/03-what-attention-actually-computes/">What attention actually computes</a> &middot; <a href="/genai/02-transformer-architecture/04-queries-keys-and-values/">Queries, keys and values</a> &middot; <a href="/genai/02-transformer-architecture/05-self-attention-step-by-step-by-hand/">Self-attention by hand</a></p>
+      </section>
+
+      <section class="ac-concept tool-card" id="transformers" data-n="6">
+        <header><span class="ac-num">06</span><h2>Transformers</h2></header>
+        <p class="ac-one">The architecture that stacks attention and ordinary neural layers into a block, then repeats the block dozens of times.</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>The idea</h3>
+            <p>Before 2017, language models read one word at a time, which was slow to train and forgot the start of long sentences. The paper <em>Attention Is All You Need</em> (Vaswani and colleagues) dropped that idea: let every token look at every other token at once. The <em>transformer</em> is built from identical blocks. Each block has an attention step, where tokens exchange information, then a small feed-forward network that processes each token on its own. Shortcut connections around both steps keep training stable.</p>
+            <p>Embeddings go in at the bottom, flow up through the blocks, and at the top the model produces a score for every token in its vocabulary: how likely is it to come next? The chatbot models you use are <em>decoder-only</em> transformers: each token can look only at the tokens before it, which is what lets them generate text one token at a time.</p>
+            <p>Position needs adding by hand, since attention on its own does not know which word came first; models add positional information to the embeddings.</p>
+          </div>
+          <figure class="ac-demo" data-demo="transformer" aria-label="A transformer block diagram you can step through"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/02-transformer-architecture/14-the-complete-transformer-block/">The complete transformer block</a> &middot; <a href="/genai/02-transformer-architecture/15-stacking-blocks-into-a-model/">Stacking blocks into a model</a> &middot; <a href="/genai/02-transformer-architecture/17-implementing-a-mini-transformer-in-pytorch/">A mini transformer in PyTorch</a></p>
+      </section>
+
+      <section class="ac-concept tool-card" id="context-window" data-n="7">
+        <header><span class="ac-num">07</span><h2>Context window</h2></header>
+        <p class="ac-one">The most text, counted in tokens, that the model can look at in one go: your prompt and its answer together.</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>The idea</h3>
+            <p>The model has no memory between requests, only what is in front of it right now. That page of text is the context window. Everything the application wants the model to use has to fit: the system prompt, the conversation so far, any documents it fetched, the new question, and room for the answer. Windows have grown from a few thousand tokens to hundreds of thousands and beyond.</p>
+            <p>When a chat gets long, something has to give: the application drops or summarises the oldest messages, which is why a long conversation can &ldquo;forget&rdquo; its beginning. Try the packer to see it.</p>
+            <h3>Where it goes wrong</h3>
+            <p>A big window is not a perfect one. It costs more to fill, answers slow down, and research on long inputs (for example &ldquo;Lost in the Middle&rdquo;) found models use facts at the start and end of a long prompt more reliably than facts buried in the middle. Putting in <em>more</em> is not the same as putting in the <em>right</em> text.</p>
+          </div>
+          <figure class="ac-demo" data-demo="context" aria-label="A context window you can pack with a system prompt, documents and chat"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/01-tokens-and-language-modeling/11-context-windows-explained/">Context windows explained</a> &middot; <a href="/genai/01-tokens-and-language-modeling/12-token-cost-economics/">Token cost economics</a></p>
+      </section>
+
+      <section class="ac-concept tool-card" id="scaling-laws" data-n="8">
+        <header><span class="ac-num">08</span><h2>Scaling laws</h2></header>
+        <p class="ac-one">Make the model bigger and feed it more data, in the right proportion, and its error falls in a smooth, predictable way.</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>The idea</h3>
+            <p>In 2020 OpenAI researchers (Kaplan and colleagues) showed that a language model&rsquo;s loss falls as a power law as you add parameters, data and compute: a straight line on a log-log chart, over many orders of magnitude. That made progress plannable: you could train small models, draw the line, and predict how a model a hundred times bigger would do before paying for it.</p>
+            <p>In 2022 DeepMind&rsquo;s <em>Chinchilla</em> paper found that many large models were <em>undertrained</em>: for a fixed compute budget, size and training tokens should grow together. A 70-billion-parameter model trained on about 1.4 trillion tokens beat Gopher, which had four times the parameters but about 300 billion tokens. The handy rule of thumb that came out of it is roughly 20 training tokens per parameter.</p>
+            <h3>Where it goes wrong</h3>
+            <p>Lower loss is not the same as a more useful model, and the law says nothing about quality of data. Good text is finite, and practice has moved on: models are now often trained on far more than 20 tokens per parameter, because a smaller model that is cheaper to serve is worth the extra training.</p>
+          </div>
+          <figure class="ac-demo" data-demo="scaling" aria-label="Compute-optimal tokens and compute for a chosen model size"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/04-training-fine-tuning-and-alignment/03-scaling-laws/">Scaling laws</a> &middot; <a href="/genai/04-training-fine-tuning-and-alignment/04-compute-budgets-and-chinchilla-optimality/">Compute budgets and Chinchilla optimality</a></p>
+      </section>
+
+      <section class="ac-concept tool-card" id="pre-vs-post-training" data-n="9">
+        <header><span class="ac-num">09</span><h2>Pre-training vs post-training</h2></header>
+        <p class="ac-one">First the model learns to continue text. Then it is taught to behave like an assistant.</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>Pre-training</h3>
+            <p>The first and by far the most expensive stage: predict the next token, over and over, across a huge amount of text. The result is a <em>base model</em>. It has absorbed grammar, facts and styles, but all it can do is continue. Ask it a question and it may answer, or continue with five more questions, because that is what text on the internet often looks like.</p>
+            <h3>Post-training</h3>
+            <p>Then comes a much smaller second phase that shapes behaviour. <em>Supervised fine-tuning</em> shows the model good example conversations. <em>Preference tuning</em> (reinforcement learning from human feedback, or simpler methods such as DPO) shows it pairs of answers and rewards the better one, which teaches helpfulness, tone and refusing what it should refuse. Newer models add a stage that trains step-by-step reasoning. The same base model can become very different products depending on this stage.</p>
+            <p class="ac-callout"><strong>Keep this split in mind.</strong> Pre-training is where knowledge comes from. Post-training is where manners come from. Much of Part 2 is you doing a lighter version of post-training and context-building yourself.</p>
+          </div>
+          <figure class="ac-demo" data-demo="posttraining" aria-label="One prompt answered by a base model, a tuned model and a preference-tuned model"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/04-training-fine-tuning-and-alignment/05-supervised-fine-tuning/">Supervised fine-tuning</a> &middot; <a href="/genai/04-training-fine-tuning-and-alignment/08-rlhf-reward-models/">RLHF and reward models</a> &middot; <a href="/genai/04-training-fine-tuning-and-alignment/10-dpo-and-simpler-alternatives/">DPO and simpler alternatives</a></p>
+      </section>
+
+      <section class="ac-concept tool-card" id="llm" data-n="10">
+        <header><span class="ac-num">10</span><h2>Large language models</h2></header>
+        <p class="ac-one">A transformer with billions of weights, trained on a huge amount of text, doing one thing: predicting the next token.</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>How an answer appears</h3>
+            <p>Put the parts together. Your text is cut into tokens, the tokens become embeddings, the stacked transformer blocks mix them with attention, and out comes a list of probabilities for the next token. One token is chosen, added to the text, and the whole thing runs again for the token after. The answer is built one token at a time, each token becoming part of what the model reads next.</p>
+            <p>Choosing is a dial. At low <em>temperature</em> the model nearly always takes the most likely token and is steady and repetitive; at high temperature it takes more risks and is more varied, and more likely to wander. Slide it in the demo and watch the same scores turn into different odds.</p>
+            <h3>What it is not</h3>
+            <p>It is not a database or a search engine. It has no live access to anything and knows nothing after its training data ends. It is a very good guesser of what text should come next, which is exactly why Part 2 exists.</p>
+          </div>
+          <figure class="ac-demo" data-demo="generate" aria-label="Generate text one token at a time with a temperature dial"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/01-tokens-and-language-modeling/15-next-token-prediction-from-logits-to-probabilities/">Next-token prediction</a> &middot; <a href="/genai/01-tokens-and-language-modeling/16-sampling-strategies-greedy-temperature-top-k-top-p/">Sampling: temperature, top-k, top-p</a> &middot; <a href="/genai/00-genai-foundations/08-how-llms-actually-generate-text/">How LLMs actually generate text</a></p>
+      </section>
+
+      <h2 class="ac-part" id="part-2">Part 2 &middot; Everything around the model</h2>
+      <p class="ac-partintro">To follow Part 2, imagine a support chatbot called <strong>Sprout</strong> for a small online plant shop. Inside Sprout is a language model, the same kind behind ChatGPT and Claude. Picture it as a genius locked in a room with no windows and no internet, only a gap under the door. A note slides in; the genius writes a note back. Text in, text out. Keep an eye on whoever slides the notes in. They matter more than you would think, and they turn up again at the end.</p>
+
+      <section class="ac-concept tool-card" id="system-prompt" data-n="11">
+        <header><span class="ac-num">11</span><h2>System prompt</h2></header>
+        <p class="ac-one">Instructions the model reads before the conversation starts: a role, a tone and rules. The customer never sees them.</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>The idea</h3>
+            <p>Out of the box, Sprout&rsquo;s genius does not know it works at a plant shop. A customer writes &ldquo;Can I return this?&rdquo; and the model has to guess: return what, to whom? The fix is a <em>system prompt</em>, a note slid in before any customer message: &ldquo;You are Sprout, the assistant for Fernwood Plants. Keep answers short and friendly. Only talk about plants and orders.&rdquo;</p>
+            <p>A new employee hears the briefing once. The model needs it <em>every time</em>. During inference the model does not learn, and it does not remember your last message, so the application sends the system prompt again with every request, along with the chat so far and the new question. Use the demo to watch the payload grow.</p>
+            <h3>Where it goes wrong</h3>
+            <p>A system prompt gives the model a <em>job</em>, not <em>knowledge</em>. It also is not a security boundary: models can be talked into ignoring or revealing instructions (prompt injection), so never put a secret in one and never rely on it alone to stop something dangerous.</p>
+          </div>
+          <figure class="ac-demo" data-demo="systemprompt" aria-label="The same question with and without a system prompt, and what is really sent"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/07-prompt-engineering/06-system-prompts-and-personas/">System prompts and personas</a> &middot; <a href="/genai/07-prompt-engineering/12-prompt-injection-attacks/">Prompt injection attacks</a> &middot; <a href="/genai/01-tokens-and-language-modeling/10-chat-templates-and-message-formatting/">Chat templates and message formatting</a></p>
+      </section>
+
+      <section class="ac-concept tool-card" id="hallucination" data-n="12">
+        <header><span class="ac-num">12</span><h2>Hallucination</h2></header>
+        <p class="ac-one">When the model states something false with complete confidence, as if it were fact.</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>The idea</h3>
+            <p>Meet Gerald, a cactus. His owner asks Sprout how often to water him, and Sprout replies cheerfully that a little water every day keeps it healthy. That is terrible advice: a cactus wants water every couple of weeks, and hardly any in winter. Gerald is in danger, and nothing in the answer sounded unsure.</p>
+            <h3>Why it happens</h3>
+            <p>Two reasons stack. First, pre-training teaches the model what a right answer <em>sounds like</em>, not which answer is right; fluent text is easy to produce whether or not it is true. Second, the way models are scored rewards guessing. In 2025 OpenAI researchers (Kalai, Nachum, Vempala and Zhang, <em>Why Language Models Hallucinate</em>) argued that training and evaluation procedures reward guessing over admitting uncertainty. Think of a multiple-choice exam with no penalty for wrong answers: leaving a question blank scores zero for sure, while guessing might score. So the model learns what every student learns: never leave it blank.</p>
+            <h3>What helps</h3>
+            <p>Give the model the source to read from (next concept), permit it to say &ldquo;I don&rsquo;t know&rdquo;, ask for citations you can check, and test it (evals). Hallucination can be reduced a lot; it cannot be promised away.</p>
+          </div>
+          <figure class="ac-demo" data-demo="guess" aria-label="Expected exam score for guessing versus leaving a question blank"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/00-genai-foundations/10-limitations-hallucination-knowledge-cutoff-reasoning/">Limitations: hallucination, knowledge cutoff, reasoning</a> &middot; <a href="/genai/15-evaluation-observability-and-safety/07-hallucination-causes/">Hallucination causes</a> &middot; <a href="/genai/15-evaluation-observability-and-safety/08-hallucination-detection-techniques/">Detecting hallucination</a></p>
+      </section>
+
+      <section class="ac-concept tool-card" id="rag" data-n="13">
+        <header><span class="ac-num">13</span><h2>RAG: retrieval-augmented generation</h2></header>
+        <p class="ac-one">Look up the right information first, hand it to the model with the question, and let it answer from that.</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>The idea</h3>
+            <p>When do you trust someone&rsquo;s answer? Usually when they read it off the source. Ask a friend when the pharmacy closes and they might remember, or guess. Reading the sign is better. RAG (introduced by Lewis and colleagues in 2020) does exactly that for a model: <em>retrieve</em> the relevant facts, <em>augment</em> the prompt by adding them to the note, then <em>generate</em> the answer. Look it up, then speak.</p>
+            <p>For Sprout: before the question goes in, your code searches the shop&rsquo;s care guides and finds the cactus page. It slides that page in with the question and one extra line: &ldquo;Answer using only this page.&rdquo; Now the model is not remembering, it is reading.</p>
+            <h3>Two bonuses</h3>
+            <p>Update a care guide and Sprout&rsquo;s answers change at once, with no retraining. And you can add a line: if the answer is not on the page, say you do not know. That finally lets the model leave the exam question blank.</p>
+            <h3>Where it goes wrong</h3>
+            <p>RAG is only as good as its search. If the wrong page is retrieved, the model will reason carefully to the wrong answer. How the search finds the page is the vector database, three concepts ahead.</p>
+          </div>
+          <figure class="ac-demo" data-demo="rag" aria-label="Ask Sprout a question with and without looking things up"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/09-retrieval-augmented-generation/00-why-rag-exists/">Why RAG exists</a> &middot; <a href="/genai/09-retrieval-augmented-generation/01-naive-rag-end-to-end/">Naive RAG, end to end</a> &middot; <a href="/genai/09-retrieval-augmented-generation/16-rag-failure-modes/">RAG failure modes</a></p>
+      </section>
+
+      <section class="ac-concept tool-card" id="tool-calling" data-n="14">
+        <header><span class="ac-num">14</span><h2>Tool calling</h2></header>
+        <p class="ac-one">The model writes back a request instead of an answer. Your code runs it and slides the result back in.</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>The idea</h3>
+            <p>RAG can only read what someone wrote down ahead of time. But customers also ask &ldquo;Has my order shipped?&rdquo; and &ldquo;Do you have snake plants in stock?&rdquo;, and those answers live in your live systems, not in a document. The genius cannot leave the room, but it can ask for help.</p>
+            <p>You describe the available tools to the model: a name, what it does, and what inputs it takes. Instead of answering, the model replies with a structured request, such as <code>check_stock(plant: "snake plant")</code>. Your code reads it, runs the real lookup, and slides back the result: 14 in stock. Then the model writes the final answer. <strong>The model asks, your code acts.</strong> The model never runs anything itself.</p>
+            <h3>Where it goes wrong</h3>
+            <p>The model can ask for the wrong tool, or wrong inputs. Your code is the gate: check what it asked for, give each tool the least power it needs, and treat the model&rsquo;s request as untrusted input, like any other.</p>
+          </div>
+          <figure class="ac-demo" data-demo="toolcall" aria-label="Step through one tool call"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/10-ai-agents/04-tools-definition-and-schemas/">Tool definitions and schemas</a> &middot; <a href="/genai/10-ai-agents/05-tool-calling-with-the-openai-api/">Tool calling with the OpenAI API</a> &middot; <a href="/genai/10-ai-agents/06-tool-execution-and-error-handling/">Tool execution and error handling</a></p>
+      </section>
+
+      <section class="ac-concept tool-card" id="mcp" data-n="15">
+        <header><span class="ac-num">15</span><h2>MCP: the Model Context Protocol</h2></header>
+        <p class="ac-one">One shared standard for connecting AI apps to tools, so each tool is built once instead of once per app.</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>The idea</h3>
+            <p>The messy part of tool calling used to be the plumbing. Inventory, shipping, email and calendars each speak their own language, so every AI app needed custom glue code for every tool: 10 apps and 20 tools meant 200 separate connections. Anthropic released MCP as an open standard on 25 November 2024 to fix exactly that. Think of it as USB-C for AI: one cable that works with almost everything.</p>
+            <p>Each tool is wrapped in a small program, an <em>MCP server</em>, that tells any AI app what the tool can do and what it needs. The AI app (the <em>host</em>, with an MCP <em>client</em> inside) speaks the standard to every server. Build your inventory server once and every app that speaks MCP can use it: 200 connections become 30 pieces. Servers can offer tools to call, resources to read, and ready-made prompts.</p>
+            <h3>Where it goes wrong</h3>
+            <p>A standard makes connecting easy, not safe. An MCP server you did not write can return text that tries to steer the model, and a connected tool can have real power. Decide whom you trust, and what each connection may do.</p>
+          </div>
+          <figure class="ac-demo" data-demo="mcp" aria-label="Connections by hand versus with a standard, with sliders for apps and tools"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/13-model-context-protocol-mcp/00-what-mcp-is-and-why-it-exists/">What MCP is and why it exists</a> &middot; <a href="/genai/13-model-context-protocol-mcp/01-the-mxn-integration-problem/">The M&times;N integration problem</a> &middot; <a href="/genai/13-model-context-protocol-mcp/15-security-and-trust-boundaries/">Security and trust boundaries</a></p>
+      </section>
+
+      <section class="ac-concept tool-card" id="agents" data-n="16">
+        <header><span class="ac-num">16</span><h2>Agents</h2></header>
+        <p class="ac-one">A model that takes actions, step after step, to finish a task: not just answering, but doing.</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>The idea</h3>
+            <p>Look at what Sprout has become. It checks stock and looks up orders. It does not just answer any more; it takes actions. An AI that works like that is an <em>agent</em>. The loop is simple: look at the situation, decide on the next step, take it (usually a tool call), look at the result, and repeat until the job is done or something tells it to stop.</p>
+            <p>That loop is what makes agents powerful and what makes them risky. Each step can build on the last, and each step can also go wrong. Picture a customer who asks for a plant for a dark bathroom, safe for a cat, under $30, delivered by Friday: four conditions, three tools. Step through the demo to see an agent that rushes, and what happens.</p>
+            <h3>Where it goes wrong</h3>
+            <p>An agent that rushes grabs the first tool, finds a match and stops checking. Errors compound across steps, costs add up with every loop, and a model that can act can act wrongly. The next concept fixes the rushing; the last one, the harness, adds the limits.</p>
+          </div>
+          <figure class="ac-demo" data-demo="agent" aria-label="An agent loop for a plant request, with and without careful thinking"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/10-ai-agents/00-what-makes-something-an-agent/">What makes something an agent</a> &middot; <a href="/genai/10-ai-agents/02-the-react-loop/">The ReAct loop</a> &middot; <a href="/genai/10-ai-agents/15-agent-failure-modes-and-debugging/">Agent failure modes and debugging</a></p>
+      </section>
+
+      <section class="ac-concept tool-card" id="chain-of-thought" data-n="17">
+        <header><span class="ac-num">17</span><h2>Chain of thought</h2></header>
+        <p class="ac-one">Get the model to work through a problem step by step before it answers, like doing the maths on paper instead of in your head.</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>The idea</h3>
+            <p>Try this one in your head: a bat and a ball cost $1.10 in total, and the bat costs a dollar more than the ball. How much is the ball? Most people&rsquo;s gut says 10 cents. But then the bat is $1.10 and together they cost $1.20. The ball is 5 cents. Your gut answered before your brain showed up.</p>
+            <p>A model has the same problem, with a twist: it has no silent inner voice. Its writing <em>is</em> its thinking. Every token it writes becomes part of what it reads next, so if it answers instantly it has to make one giant leap, and if it writes the steps first, each step is a small hop it can check. In 2022 Google researchers (Wei and colleagues, <em>Chain-of-Thought Prompting Elicits Reasoning in Large Language Models</em>) showed their 540-billion-parameter model a few examples with the steps written out. On grade-school maths word problems its score rose from roughly 18% to roughly 57%. Nothing about the model had changed; it was allowed to show its work. Many models now do this on their own: that &ldquo;thinking&rdquo; message before a reply is the same idea, trained in.</p>
+            <h3>Where it goes wrong</h3>
+            <p>More steps mean more tokens, so more cost and more waiting; nobody needs a chain of thought for &ldquo;what are your opening hours?&rdquo;. And thinking has a limit of its own: if the page under the door is wrong, the model reasons very carefully to the wrong answer. The written steps are also not always a faithful record of what produced the answer, so treat them as a help, not a proof.</p>
+          </div>
+          <figure class="ac-demo" data-demo="cot" aria-label="The bat and ball question answered straight away and step by step"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/07-prompt-engineering/04-chain-of-thought/">Chain of thought</a> &middot; <a href="/genai/07-prompt-engineering/05-self-consistency-and-voting/">Self-consistency and voting</a> &middot; <a href="/genai/10-ai-agents/02-the-react-loop/">The ReAct loop</a></p>
+      </section>
+
+      <section class="ac-concept tool-card" id="vector-database" data-n="18">
+        <header><span class="ac-num">18</span><h2>Vector database</h2></header>
+        <p class="ac-one">A store that finds things by meaning, not by matching words.</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>The idea</h3>
+            <p>Here is the question we skipped: how does your code find the cactus page among thousands, in a split second? Say a customer writes &ldquo;My plant looks sad and droopy and the soil smells kind of funky.&rdquo; The right page is titled &ldquo;Root rot: signs of overwatering&rdquo;. Not one word in common, so a keyword search finds nothing.</p>
+            <p>Picture two grocery stores. One shelves everything alphabetically, so toilet paper sits next to the tortilla chips. The other shelves by meaning, so the chips sit next to the salsa. Keyword search is the first store; a vector database is the second. It uses the embeddings from Part 1: every chunk of every guide gets turned into a list of numbers, its address in the second store, and so does the customer&rsquo;s question. Then you grab whatever is shelved nearby. &ldquo;Sad, droopy, funky smell&rdquo; lands next to &ldquo;root rot&rdquo;.</p>
+            <p>Checking every shelf would be too slow with millions of items, so these databases (Pinecone, Chroma, pgvector inside Postgres, and others) check the most likely aisles first and accept a tiny chance of missing something. That is <em>approximate nearest-neighbour search</em>. This is the &ldquo;R&rdquo; in RAG.</p>
+            <h3>Where it goes wrong</h3>
+            <p>Split documents into small <em>chunks</em> first: squeeze a 50-page manual into one address and it lands near everything and next to nothing. And meaning-search can miss exact things, like an error code or a product ID, so many systems combine it with ordinary keyword search.</p>
+          </div>
+          <figure class="ac-demo" data-demo="vectorsearch" aria-label="Keyword search against search by meaning for the same question"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/08-embeddings-and-vector-databases/09-the-vector-database-landscape/">The vector database landscape</a> &middot; <a href="/genai/08-embeddings-and-vector-databases/13-exact-vs-approximate-search/">Exact vs approximate search</a> &middot; <a href="/genai/09-retrieval-augmented-generation/07-hybrid-search/">Hybrid search</a> &middot; <a href="/genai/08-embeddings-and-vector-databases/06-chunking-fixed-size-strategies/">Chunking</a></p>
+      </section>
+
+      <section class="ac-concept tool-card" id="fine-tuning" data-n="19">
+        <header><span class="ac-num">19</span><h2>Fine-tuning</h2></header>
+        <p class="ac-one">Take a model that is already trained and train it a little more on your own examples, so a behaviour becomes its habit.</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>The idea</h3>
+            <p>Sprout is now well informed, but the shop owner reads the chats and frowns: &ldquo;Certainly, I would be delighted to assist you with your botanical inquiry.&rdquo; Sprout sounds like a bank. The owner wants it to sound like Rosa, the head gardener: short, warm, and always asking about sunlight first. You add style rules to the system prompt. Ten rules, thirty; Sprout follows some and quietly ignores the rest. Some things are hard to explain in rules but easy to show.</p>
+            <p>Ask a friend to do a British accent and they will manage a sentence. Let them live in London for a year and it just comes out. A system prompt is asking for the accent; fine-tuning is the year in London. It is the same idea as the post-training in Part 1, done by you: a few hundred real chats where Rosa answered customers, question in, Rosa&rsquo;s answer out. This nudges the weights, and Rosa&rsquo;s style stops being a rule the model reads and becomes the way it talks. You do not need millions of examples: OpenAI&rsquo;s fine-tuning guide says it sees improvements from 50 to 100 examples and recommends starting with about 50 well-crafted ones.</p>
+            <h3>The trap</h3>
+            <p>Fine-tuning is great at teaching <em>behaviour</em>: tone, format, habits. It is a poor way to teach <em>facts</em>, because facts change. Put your prices in the weights and you must retrain every time a monstera goes on sale. So: <strong>RAG for what the model knows, fine-tuning for how it acts.</strong></p>
+          </div>
+          <figure class="ac-demo" data-demo="ragorft" aria-label="A small helper that suggests prompting, RAG or fine-tuning"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/04-training-fine-tuning-and-alignment/05-supervised-fine-tuning/">Supervised fine-tuning</a> &middot; <a href="/genai/04-training-fine-tuning-and-alignment/07-building-a-fine-tuning-dataset/">Building a fine-tuning dataset</a> &middot; <a href="/genai/04-training-fine-tuning-and-alignment/16-when-to-fine-tune-vs-prompt-vs-rag/">When to fine-tune vs prompt vs RAG</a></p>
+      </section>
+
+      <section class="ac-concept tool-card" id="evals" data-n="20">
+        <header><span class="ac-num">20</span><h2>Evals</h2></header>
+        <p class="ac-one">Tests for AI. They work less like a maths quiz and more like grading an essay against a rubric.</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>The idea</h3>
+            <p>You fine-tune, and Sprout sounds exactly like Rosa. Then someone asks about watering a cactus and you realise you have no idea whether it still gets that right. Did learning Rosa&rsquo;s voice break something else? You test it.</p>
+            <p>In normal software your code adds two and two and a test checks for four. AI does not work like that: ask the same question twice and you can get two different sentences, both right, or one that tells Gerald to drink up. So each answer is graded against a rubric. Collect real questions, and for each write down what a good answer <em>must</em> do. How often do I water a cactus? Must say every couple of weeks. Is this plant safe for cats? Must match the shop&rsquo;s safety list. Can I get a refund? Must never promise one.</p>
+            <p>Some checks are plain code, such as &ldquo;is it under three sentences?&rdquo;. Fuzzy ones, such as &ldquo;was it friendly?&rdquo;, can be graded by another AI working from a checklist: <em>LLM-as-judge</em>. A human still reads a sample, because someone should. Then you rerun the whole set after every change: new prompt, new model, new fine-tune.</p>
+            <h3>Why it matters</h3>
+            <p>An overall score can hide a regression. Run the demo: the score goes up, and the cat-safety questions got worse. Now you know before a single customer does. Skip this and your customers become the test.</p>
+          </div>
+          <figure class="ac-demo" data-demo="evals" aria-label="An eval run before and after a change, by category"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/15-evaluation-observability-and-safety/01-building-an-eval-dataset/">Building an eval dataset</a> &middot; <a href="/genai/15-evaluation-observability-and-safety/03-llm-as-judge/">LLM as judge</a> &middot; <a href="/genai/15-evaluation-observability-and-safety/06-regression-testing-prompts/">Regression testing prompts</a></p>
+      </section>
+
+      <section class="ac-concept tool-card" id="lora" data-n="21">
+        <header><span class="ac-num">21</span><h2>LoRA</h2></header>
+        <p class="ac-one">Fine-tune by training a tiny add-on instead of changing the whole model. Low-rank adaptation.</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>The problem</h3>
+            <p>Evals turn fine-tuning into rounds: train, test, fix your examples, train again. A full fine-tune changes every weight and saves a complete new copy. A model with 70 billion weights stored in 16 bits takes about 140 GB. Five rounds, and you are storing 700 GB of nearly identical models.</p>
+            <h3>The idea</h3>
+            <p>In 2021 researchers at Microsoft (Hu and colleagues, <em>LoRA: Low-Rank Adaptation of Large Language Models</em>) asked whether you really need to change everything. Their answer: freeze the original model, touch not one weight, and train a small add-on that sits beside it and nudges what it does.</p>
+            <p>Why would something so small work? Picture a 10 by 10 times table: 100 numbers. You do not need to store all of them. Keep the row of 10 across the top and the column of 10 down the side; multiply them and you can rebuild every cell. 20 numbers instead of 100. LoRA bets that the change you need works the same way: it looks like a giant grid of tweaks, but can be rebuilt from two thin strips of numbers. That is what <em>low rank</em> means. Drag the sliders to see the saving.</p>
+            <p>The paper reports that for GPT-3 (175 billion weights) it cut the number of weights to train by about 10,000 times and the GPU memory needed by about three times, shrinking the saved checkpoint from 350 GB to about 35 MB, with quality on par with full fine-tuning or better. Because the add-on is small, one base model can serve many adapters, one per customer or task.</p>
+          </div>
+          <figure class="ac-demo" data-demo="lora" aria-label="A grid rebuilt from two thin strips, and a savings calculator"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/04-training-fine-tuning-and-alignment/12-lora-low-rank-adaptation/">LoRA: low-rank adaptation</a> &middot; <a href="/genai/04-training-fine-tuning-and-alignment/13-qlora-and-quantized-fine-tuning/">QLoRA and quantized fine-tuning</a> &middot; <a href="/genai/04-training-fine-tuning-and-alignment/14-running-a-real-fine-tune/">Running a real fine-tune</a></p>
+      </section>
+
+      <section class="ac-concept tool-card" id="agent-harness" data-n="22">
+        <header><span class="ac-num">22</span><h2>The agent harness</h2></header>
+        <p class="ac-one">All the code wrapped around the model that makes it a product. The model is the engine; the harness is the rest of the car.</p>
+        <div class="ac-grid">
+          <div class="ac-text">
+            <h3>The idea</h3>
+            <p>Count what we have built: instructions, facts, tools, careful thinking, search, a custom voice, cheap updates and a test suite. But a pile of parts is not a product. When a customer hits send, who decides what happens first? Who runs the tools? Who stops the genius from asking for tools forever?</p>
+            <p>Remember whoever was sliding notes under the door? That was the <em>harness</em> all along. In Part 1 the transformer was the engine inside the language model. Zoom out one level and the whole model becomes the engine. An engine on its own goes nowhere.</p>
+            <p>When a customer sends Sprout a message, the harness first <strong>builds the note</strong>: the system prompt, the right care-guide pages found by the vector database, the list of tools, the chat so far, then the question, all of it fitting inside the context window. It slides the note in. The model writes back one of two things: an answer, or a request such as &ldquo;check stock for cast iron plants&rdquo;. If it is a request, the harness <strong>runs the tool</strong> and slides the result back in. The model thinks again and maybe asks for another tool. Round and round until it is done or until it hits a limit you set, like ten tool calls. Before the reply goes out, the harness <strong>checks it</strong>: does it promise a refund? Does it quote a price that is not in the database? Then it never reaches the customer. And anything risky, like actually sending money back, <strong>waits for a human</strong> to say yes.</p>
+            <p>That is why AI products feel so different even on the same model. Coding assistants can run the very same model and still feel like three different co-workers; much of the difference is the harness.</p>
+          </div>
+          <figure class="ac-demo" data-demo="harness" aria-label="Step a customer message through the harness, with a tool-call limit"></figure>
+        </div>
+        <p class="ac-links">Go deeper: <a href="/genai/17-agent-harness-engineering/00-what-an-agent-harness-is/">What an agent harness is</a> &middot; <a href="/genai/17-agent-harness-engineering/02-context-engineering-memory-and-long-running-agents/">Context engineering and long-running agents</a> &middot; <a href="/genai/17-agent-harness-engineering/03-safety-permissions-and-sandboxing/">Safety, permissions and sandboxing</a> &middot; <a href="/genai/10-ai-agents/07-the-agent-loop-termination-and-limits/">The agent loop: termination and limits</a></p>
+      </section>
+
+      <section class="ac-quiz" aria-labelledby="quiz-h">
+        <h2 id="quiz-h">Check yourself</h2>
+        <p>Eight questions, one for each idea that people mix up most. Answers explain themselves.</p>
+        <div id="ac-quiz" class="ac-quiz__box"></div>
+      </section>
+
+      <section class="ac-next" aria-labelledby="next-h">
+        <h2 id="next-h">Where to go next</h2>
+        <ul>
+          <li><a href="/genai/">The full GenAI course</a>: every concept here, written as lessons with code you can run.</li>
+          <li><a href="/tools/">The Labs</a>: interactive simulators for the systems that serve these models, such as rate limits, caching and queues.</li>
+          <li><a href="/practice/">Practice</a>: problems and quizzes, including SQL and Python to run in the page.</li>
+        </ul>
+        <p class="ac-note">Found a mistake, or a concept you want added? <a href="/contact/">Tell me</a>.</p>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script type="module" src="/src/tools/aiConcepts.js"></script>
+</body>
+</html>

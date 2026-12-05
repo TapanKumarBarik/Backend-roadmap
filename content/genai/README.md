@@ -7,6 +7,10 @@ multi-agent orchestration, and MCP-integrated tooling — with a working
 understanding of what's actually happening underneath (tokens, transformers,
 GPUs, inference serving), not just which library call to make.
 
+> **New to all of this?** Start with [AI concepts, one by one](/ai-concepts/): the 22 ideas
+> this course is built on, from tokens and attention to RAG, MCP, LoRA and the agent harness,
+> each in plain words with a diagram you can play with. About 45 minutes.
+
 This is a large curriculum, being built out in batches. Tracks are added in
 dependency order; if a track's folder doesn't exist yet, it hasn't been
 built out yet — check back.
