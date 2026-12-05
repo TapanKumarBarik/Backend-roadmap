@@ -43,6 +43,12 @@
 
 /* ------------------------------------------------------------------------------------------------------------- the map of topics */
 /* Columns, not a grid: topics have different numbers of problems, and columns let the shorter ones sit under each other without gaps. */
+.cm-shelves { display: flex; flex-direction: column; gap: var(--space-6); margin-top: var(--space-4); }
+.cm-shelf__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); padding-bottom: var(--space-2); border-bottom: 2px solid var(--fg); }
+#root .cm-shelf__head h3 { margin: 0; font-size: var(--text-lg); }
+#root .cm-shelf__head p { flex: 1 1 260px; margin: 0; font-size: var(--text-sm); color: var(--fg-muted); }
+.cm-shelf__count { font-size: var(--text-xs); color: var(--fg-subtle); font-variant-numeric: tabular-nums; }
+.pr-areas__n { opacity: .6; font-variant-numeric: tabular-nums; margin-left: 2px; }
 .cm-grid { columns: 330px; column-gap: var(--space-4); margin-top: var(--space-3); }
 .cm-topic { break-inside: avoid; margin-bottom: var(--space-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-raised); padding: var(--space-4) var(--space-4) var(--space-2); min-width: 0; }
 .cm-head { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-2); }

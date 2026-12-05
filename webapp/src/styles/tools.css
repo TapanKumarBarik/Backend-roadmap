@@ -16,6 +16,9 @@
 .tl-card__text { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: var(--text-sm); }
 .tl-card__text > span, .tl-card__text > small { color: var(--fg-muted); }
 .tl-card__text > small { font-size: var(--text-xs); color: var(--fg-subtle); }
+.tl-grid .tl-card { flex-direction: column; align-items: flex-start; text-align: left; }
+.tl-grid .tl-card__text { width: 100%; }
+.tl-grid .tl-card__go { margin-top: auto; padding-top: var(--space-1); }
 .tl-card__go { flex: none; font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--signal); }
 .tl-plan .tl-card__go { color: var(--reward-ink); }
 

@@ -25,6 +25,7 @@ const searchInput = document.getElementById('hub-search');
 const clearBtn = document.getElementById('hub-search-clear');
 const tabs = Array.from(document.querySelectorAll('.tool-hub-tab'));
 const cards = Array.from(document.querySelectorAll('.tool-hub .tool-card'));
+const groups = Array.from(document.querySelectorAll('.lab-group'));
 const countEl = document.getElementById('hub-count');
 const emptyEl = document.getElementById('hub-empty');
 const resetEmptyBtn = document.getElementById('hub-reset-empty');
@@ -44,6 +45,11 @@ for (const card of cards) {
   }
 }
 
+for (const t of tabs) {
+  const cat = t.dataset.cat;
+  if (cat && cat !== 'all') t.insertAdjacentHTML('beforeend', ` <span class="tool-hub-tab__n">${cards.filter((c) => c.dataset.cat === cat).length}</span>`);
+}
+
 let activeCat = 'all';
 
 function applyFilter() {
@@ -59,6 +65,14 @@ function applyFilter() {
     const visible = matchCat && matchQuery;
     card.hidden = !visible;
     if (visible) shown++;
+  }
+
+  for (const g of groups) {
+    const here = Array.from(g.querySelectorAll('.tool-card'));
+    const n = here.filter((c) => !c.hidden).length;
+    g.hidden = n === 0;
+    const label = g.querySelector('.lab-group__n');
+    if (label) label.textContent = n === here.length ? `${n} labs` : `${n} of ${here.length}`;
   }
 
   if (countEl) countEl.textContent = `Showing ${shown} of ${cards.length} labs`;

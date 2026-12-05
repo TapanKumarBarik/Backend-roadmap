@@ -32,6 +32,16 @@ export const CODE_TOPICS = [
 ];
 export const CODE_TOPIC_FALLBACK_GLYPH = 'code';
 
+// The topics above, gathered into shelves so 24 cards read as six areas. A topic not named here lands on a "More" shelf.
+export const CODE_SHELVES = [
+  { id: 'python', label: 'Python & OOP', blurb: 'The language, concurrency, classes and UML. Start here if you are new.', topics: ['python-fundamentals', 'oop-and-classes', 'oop-uml-and-relationships', 'strings-and-parsing', 'math-and-bits'] },
+  { id: 'dsa', label: 'Data structures & algorithms', blurb: 'The interview staples, from arrays and hashing to graphs and dynamic programming.', topics: ['arrays-and-hashing', 'two-pointers-and-sliding-window', 'stacks-heaps-and-intervals', 'linked-lists-and-trees', 'binary-search-and-sorting', 'graphs-and-backtracking', 'dynamic-programming'] },
+  { id: 'backend', label: 'Backend engineering', blurb: 'Build the pieces of a real service: caches, limiters, APIs, queues, consensus.', topics: ['backend-coding', 'caching-and-limits', 'apis-and-data', 'distributed-systems', 'fault-tolerance', 'concurrency-and-locking', 'databases-and-indexing', 'security', 'data-processing'] },
+  { id: 'sql', label: 'SQL & graph queries', blurb: 'Queries from SELECT to window functions, plus Cypher on knowledge graphs.', topics: ['sql-querying', 'sql-joins-aggregates', 'sql-subqueries-windows', 'sql-genai-ml-data', 'cypher-querying'] },
+  { id: 'ml', label: 'ML & GenAI', blurb: 'Machine learning from scratch and the building blocks of LLM applications.', topics: ['ml-from-scratch', 'llm-and-genai'] },
+  { id: 'debug', label: 'Debugging', blurb: 'Find and fix the bug in code that almost works.', topics: ['debugging'] }
+];
+
 // The top of the Practice Center: today's drill and problem, how far the reader has got, and the map of coding problems.
 export const HUB = {
   today: 'Today',
@@ -65,6 +75,8 @@ export const HUB = {
     allSolved: 'Every problem is solved. More are added regularly.',
     shown: (shown, total) => `${shown} of ${total} problems`,
     group: (solved, total) => `${solved}/${total}`,
+    allShelves: 'All areas',
+    shelfSummary: (solved, total) => `${solved} of ${total} solved`,
     state: { done: 'Solved', wip: 'Tried, not solved yet', todo: 'Not started' },
     levelDots: (label) => `Level: ${label}`
   }

@@ -18,7 +18,7 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="%SITE_SOCIAL_IMAGE%">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"Network Lab","url":"%SITE_URL%/tools/","isAccessibleForFree":true,"mainEntity":{"@type":"ItemList","itemListElement":[{"@type":"ListItem","position":1,"name":"Page load latency calculator","url":"%SITE_URL%/tools/page-load-latency/"},{"@type":"ListItem","position":2,"name":"Subnet calculator and CIDR practice","url":"%SITE_URL%/tools/subnet/"},{"@type":"ListItem","position":3,"name":"TCP Congestion & Flow Control Simulator","url":"%SITE_URL%/tools/tcp-congestion/"},{"@type":"ListItem","position":4,"name":"Consistent Hashing & Partitioning Lab","url":"%SITE_URL%/tools/consistent-hashing/"},{"@type":"ListItem","position":5,"name":"Rate Limiting & Traffic Shaping Simulator","url":"%SITE_URL%/tools/rate-limiting/"},{"@type":"ListItem","position":6,"name":"Bloom Filter Simulator & Sizing Calculator","url":"%SITE_URL%/tools/bloom-filter/"},{"@type":"ListItem","position":7,"name":"Low-Level Design (LLD) & Schema Studio","url":"%SITE_URL%/tools/lld-studio/"},{"@type":"ListItem","position":8,"name":"Raft Distributed Consensus Simulator","url":"%SITE_URL%/tools/raft-consensus/"},{"@type":"ListItem","position":9,"name":"Vector Clocks & Distributed Causality Lab","url":"%SITE_URL%/tools/vector-clocks/"},{"@type":"ListItem","position":10,"name":"SQL Query & Index Optimizer Playground","url":"%SITE_URL%/tools/sql-optimizer/"}]}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"Network Lab","url":"%SITE_URL%/tools/","isAccessibleForFree":true,"mainEntity":{"@type":"ItemList","itemListElement":[{"@type":"ListItem","position":1,"name":"Page load latency calculator","url":"%SITE_URL%/tools/page-load-latency/"},{"@type":"ListItem","position":2,"name":"Subnet calculator and CIDR practice","url":"%SITE_URL%/tools/subnet/"},{"@type":"ListItem","position":3,"name":"TCP Congestion & Flow Control Simulator","url":"%SITE_URL%/tools/tcp-congestion/"},{"@type":"ListItem","position":4,"name":"Rate Limiting & Traffic Shaping Simulator","url":"%SITE_URL%/tools/rate-limiting/"},{"@type":"ListItem","position":5,"name":"Real-Time Connection & WebSocket Scaling Lab","url":"%SITE_URL%/tools/websocket-scaling/"},{"@type":"ListItem","position":6,"name":"Consistent Hashing & Partitioning Lab","url":"%SITE_URL%/tools/consistent-hashing/"},{"@type":"ListItem","position":7,"name":"Vector Clocks & Distributed Causality Lab","url":"%SITE_URL%/tools/vector-clocks/"},{"@type":"ListItem","position":8,"name":"Raft Distributed Consensus Simulator","url":"%SITE_URL%/tools/raft-consensus/"},{"@type":"ListItem","position":9,"name":"Kafka & Event Streaming Simulator","url":"%SITE_URL%/tools/event-streaming/"},{"@type":"ListItem","position":10,"name":"Distributed Transactions & Saga Simulator","url":"%SITE_URL%/tools/distributed-transactions/"},{"@type":"ListItem","position":11,"name":"Bloom Filter Simulator & Sizing Calculator","url":"%SITE_URL%/tools/bloom-filter/"},{"@type":"ListItem","position":12,"name":"SQL Query & Index Optimizer Playground","url":"%SITE_URL%/tools/sql-optimizer/"},{"@type":"ListItem","position":13,"name":"Database MVCC & Locking Visualizer","url":"%SITE_URL%/tools/db-isolation/"},{"@type":"ListItem","position":14,"name":"Caching & Stampede Protection","url":"%SITE_URL%/tools/caching-strategies/"},{"@type":"ListItem","position":15,"name":"System Design Capacity Estimator","url":"%SITE_URL%/tools/system-design-estimator/"},{"@type":"ListItem","position":16,"name":"Low-Level Design (LLD) & Schema Studio","url":"%SITE_URL%/tools/lld-studio/"},{"@type":"ListItem","position":17,"name":"JWT, OAuth 2.0 & RBAC Flow Playground","url":"%SITE_URL%/tools/auth-playground/"},{"@type":"ListItem","position":18,"name":"Interactive Linux Shell & Git Lab","url":"%SITE_URL%/tools/linux-shell/"},{"@type":"ListItem","position":19,"name":"Docker & Kubernetes Pod Debugger","url":"%SITE_URL%/tools/k8s-debugger/"},{"@type":"ListItem","position":20,"name":"Production Incident Troubleshooting & RCA Simulator","url":"%SITE_URL%/tools/incident-debugger/"}]}}</script>
 </head>
 <body class="tool">
 <header class="tool-top tool-top--wide">
@@ -41,17 +41,19 @@
       <button id="hub-search-clear" class="tool-hub-clear" type="button" hidden>Clear</button>
     </div>
     <div class="tool-hub-tabs" role="tablist" aria-label="Filter labs by category">
-      <button type="button" role="tab" aria-selected="true" class="tool-hub-tab is-active" data-cat="all">All (20)</button>
+      <button type="button" role="tab" aria-selected="true" class="tool-hub-tab is-active" data-cat="all">All 20</button>
       <button type="button" role="tab" aria-selected="false" class="tool-hub-tab" data-cat="networking">Networking</button>
       <button type="button" role="tab" aria-selected="false" class="tool-hub-tab" data-cat="distributed">Distributed</button>
-      <button type="button" role="tab" aria-selected="false" class="tool-hub-tab" data-cat="data">Databases &amp; Caching</button>
-      <button type="button" role="tab" aria-selected="false" class="tool-hub-tab" data-cat="architecture">Architecture &amp; LLD</button>
-      <button type="button" role="tab" aria-selected="false" class="tool-hub-tab" data-cat="ops">Linux &amp; SRE</button>
+      <button type="button" role="tab" aria-selected="false" class="tool-hub-tab" data-cat="data">Databases &amp; caching</button>
+      <button type="button" role="tab" aria-selected="false" class="tool-hub-tab" data-cat="architecture">Architecture &amp; design</button>
+      <button type="button" role="tab" aria-selected="false" class="tool-hub-tab" data-cat="ops">Linux &amp; ops</button>
     </div>
-    <span id="hub-count" class="tool-hub-count">Showing 17 of 17 labs</span>
+    <span id="hub-count" class="tool-hub-count">Showing 20 of 20 labs</span>
   </div>
 
-  <div class="tool-hub">
+  <section class="lab-group" data-cat="networking" aria-labelledby="grp-networking">
+    <header class="lab-group__head"><h2 id="grp-networking">Networking & traffic</h2><p>How packets, connections and requests behave on the wire.</p><span class="lab-group__n"></span></header>
+    <div class="tool-hub">
     <section class="tool-card" data-cat="networking" aria-labelledby="load-h">
       <span class="tool-hub__tag">Networking</span>
       <h2 id="load-h">Page load latency calculator</h2>
@@ -70,71 +72,11 @@
       <p>Explore the AIMD Sawtooth waveform, Slow Start exponential doubling, router bufferbloat, and receiver window flow control. See how TCP dynamically models network pipes and recovers from packet loss.</p>
       <a class="tool-btn tool-btn--primary" href="/tools/tcp-congestion/">Open the simulator</a>
     </section>
-    <section class="tool-card" data-cat="distributed" aria-labelledby="hash-h">
-      <span class="tool-hub__tag">Distributed</span>
-      <h2 id="hash-h">Consistent Hashing &amp; Partitioning Lab</h2>
-      <p>Explore virtual nodes (vnodes), circular hash ring partitioning, failover rebalancing, and minimal key migration across distributed cache and storage clusters.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/consistent-hashing/">Open the simulator</a>
-    </section>
     <section class="tool-card" data-cat="networking" aria-labelledby="rate-h">
       <span class="tool-hub__tag">Traffic</span>
       <h2 id="rate-h">Rate Limiting &amp; Traffic Shaping Simulator</h2>
       <p>Compare Token Bucket, Leaky Bucket, and Sliding Window algorithms under real-world bursty web traffic. See how API gateways and CDNs protect microservices from abuse.</p>
       <a class="tool-btn tool-btn--primary" href="/tools/rate-limiting/">Open the simulator</a>
-    </section>
-    <section class="tool-card" data-cat="data" aria-labelledby="bloom-h">
-      <span class="tool-hub__tag">Data structures</span>
-      <h2 id="bloom-h">Bloom Filter Simulator &amp; Sizing Calculator</h2>
-      <p>Test probabilistic set membership on an interactive bit array, observe false positive collisions, and calculate optimal memory sizing and hash counts for production databases.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/bloom-filter/">Open the simulator</a>
-    </section>
-    <section class="tool-card" data-cat="architecture" aria-labelledby="lld-h">
-      <span class="tool-hub__tag">LLD</span>
-      <h2 id="lld-h">Low-Level Design (LLD) &amp; Schema Studio</h2>
-      <p>Interactive UML class diagrams, relational ER schemas, and design pattern templates (Parking Lot, Elevator, Payment Gateway) with 1-click code export to Python, TypeScript, Go, SQL DDL, and Mermaid.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/lld-studio/">Open the studio</a>
-    </section>
-    <section class="tool-card" data-cat="distributed" aria-labelledby="raft-h">
-      <span class="tool-hub__tag">Consensus</span>
-      <h2 id="raft-h">Raft Distributed Consensus Simulator</h2>
-      <p>Simulate a 5-node distributed cluster running Raft consensus. Watch leader election, split-vote scenarios, heartbeat intervals, and majority quorum log replication in real time.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/raft-consensus/">Open the simulator</a>
-    </section>
-    <section class="tool-card" data-cat="distributed" aria-labelledby="vc-h">
-      <span class="tool-hub__tag">Causality</span>
-      <h2 id="vc-h">Vector Clocks &amp; Distributed Causality Lab</h2>
-      <p>Explore Lamport timestamps, vector clock rules, happens-before causal ordering (V₁ ≤ V₂), and multi-version concurrent conflict detection (Dynamo-style) across independent nodes.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/vector-clocks/">Open the lab</a>
-    </section>
-    <section class="tool-card" data-cat="data" aria-labelledby="sqlopt-h">
-      <span class="tool-hub__tag">Databases</span>
-      <h2 id="sqlopt-h">SQL Query &amp; Index Optimizer Playground</h2>
-      <p>Visualize database query execution plans. Toggle B-tree indexes, test composite left-prefix rules, observe covering index-only scans, and understand query planner cost models.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/sql-optimizer/">Open the playground</a>
-    </section>
-    <section class="tool-card" data-cat="distributed" aria-labelledby="stream-h">
-      <span class="tool-hub__tag">Streaming</span>
-      <h2 id="stream-h">Kafka &amp; Event Streaming Simulator</h2>
-      <p>Simulate partitioned commit logs, deterministic hash key routing, dynamic consumer group rebalancing, offset tracking, consumer lag, and delivery semantics (At-Least-Once vs Idempotent).</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/event-streaming/">Open the simulator</a>
-    </section>
-    <section class="tool-card" data-cat="architecture" aria-labelledby="est-h">
-      <span class="tool-hub__tag">Estimation</span>
-      <h2 id="est-h">System Design Capacity Estimator</h2>
-      <p>Back-of-the-envelope calculations for distributed architectures. Estimate peak QPS, network ingress/egress bandwidth, multi-year replicated storage, 80/20 RAM cache sizing, and database sharding with 1-click Markdown export.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/system-design-estimator/">Open the estimator</a>
-    </section>
-    <section class="tool-card" data-cat="distributed" aria-labelledby="distxt-h">
-      <span class="tool-hub__tag">Transactions</span>
-      <h2 id="distxt-h">Distributed Transactions &amp; Saga Simulator</h2>
-      <p>Compare strict ACID Two-Phase Commit (2PC) with eventually consistent Sagas. Test microservice partial failures, coordinator timeouts, and backwards compensating rollbacks.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/distributed-transactions/">Open the simulator</a>
-    </section>
-    <section class="tool-card" data-cat="data" aria-labelledby="cache-h">
-      <span class="tool-hub__tag">Caching</span>
-      <h2 id="cache-h">Caching &amp; Stampede Protection</h2>
-      <p>Step through a hot-key expiration: warm hits, TTL cliff, thundering herd, mutex, and XFetch — live diagram and instruments, one pressure at a time.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/caching-strategies/">Open the lesson</a>
     </section>
     <section class="tool-card" data-cat="networking" aria-labelledby="ws-h">
       <span class="tool-hub__tag">Realtime</span>
@@ -142,29 +84,59 @@
       <p>Model socket buffer memory overhead (<code>rmem</code>/<code>wmem</code>), Linux file descriptor limits (<code>ulimit -n</code>), pub/sub backplane throughput, and reconnection storm jitter windows.</p>
       <a class="tool-btn tool-btn--primary" href="/tools/websocket-scaling/">Open the lab</a>
     </section>
-    <section class="tool-card" data-cat="ops" aria-labelledby="inc-h">
-      <span class="tool-hub__tag">Incidents</span>
-      <h2 id="inc-h">Production Incident Troubleshooting &amp; RCA Simulator</h2>
-      <p>Step into an on-call engineer's shoes during an active P0 backend outage. Inspect database locks, analyze JVM Full GC freezes, and mitigate thundering retry storms live.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/incident-debugger/">Open the simulator</a>
+    </div>
+  </section>
+
+  <section class="lab-group" data-cat="distributed" aria-labelledby="grp-distributed">
+    <header class="lab-group__head"><h2 id="grp-distributed">Distributed systems</h2><p>Agreement, ordering, partitioning and failure across many machines.</p><span class="lab-group__n"></span></header>
+    <div class="tool-hub">
+    <section class="tool-card" data-cat="distributed" aria-labelledby="hash-h">
+      <span class="tool-hub__tag">Distributed</span>
+      <h2 id="hash-h">Consistent Hashing &amp; Partitioning Lab</h2>
+      <p>Explore virtual nodes (vnodes), circular hash ring partitioning, failover rebalancing, and minimal key migration across distributed cache and storage clusters.</p>
+      <a class="tool-btn tool-btn--primary" href="/tools/consistent-hashing/">Open the simulator</a>
     </section>
-    <section class="tool-card" data-cat="ops" aria-labelledby="lx-h">
-      <span class="tool-hub__tag">Linux &amp; Git</span>
-      <h2 id="lx-h">Interactive Linux Shell &amp; Git Lab</h2>
-      <p>Type real Linux &amp; Git commands (<code>chmod</code>, <code>grep | awk</code>, <code>ss</code>, <code>kill</code>, <code>systemctl</code>, <code>git rebase</code>, <code>reflog</code>) on a simulated Ubuntu host.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/linux-shell/">Open the shell</a>
+    <section class="tool-card" data-cat="distributed" aria-labelledby="vc-h">
+      <span class="tool-hub__tag">Causality</span>
+      <h2 id="vc-h">Vector Clocks &amp; Distributed Causality Lab</h2>
+      <p>Explore Lamport timestamps, vector clock rules, happens-before causal ordering (V₁ ≤ V₂), and multi-version concurrent conflict detection (Dynamo-style) across independent nodes.</p>
+      <a class="tool-btn tool-btn--primary" href="/tools/vector-clocks/">Open the lab</a>
     </section>
-    <section class="tool-card" data-cat="architecture" aria-labelledby="auth-h">
-      <span class="tool-hub__tag">Security</span>
-      <h2 id="auth-h">JWT, OAuth 2.0 &amp; RBAC Flow Playground</h2>
-      <p>Inspect and tamper with HS256 JWTs, walk through an OAuth 2.0 PKCE (<code>S256</code>) handshake, and evaluate multi-tenant RBAC + ABAC policies.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/auth-playground/">Open the playground</a>
+    <section class="tool-card" data-cat="distributed" aria-labelledby="raft-h">
+      <span class="tool-hub__tag">Consensus</span>
+      <h2 id="raft-h">Raft Distributed Consensus Simulator</h2>
+      <p>Simulate a 5-node distributed cluster running Raft consensus. Watch leader election, split-vote scenarios, heartbeat intervals, and majority quorum log replication in real time.</p>
+      <a class="tool-btn tool-btn--primary" href="/tools/raft-consensus/">Open the simulator</a>
     </section>
-    <section class="tool-card" data-cat="ops" aria-labelledby="k8s-h">
-      <span class="tool-hub__tag">Kubernetes</span>
-      <h2 id="k8s-h">Docker &amp; Kubernetes Pod Debugger</h2>
-      <p>Run <code>kubectl get pods</code>, <code>logs</code>, <code>describe</code>, and <code>rollout undo</code> to fix <code>CrashLoopBackOff</code>, <code>OOMKilled</code>, <code>ImagePullBackOff</code>, and <code>Pending</code> pods.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/k8s-debugger/">Open the debugger</a>
+    <section class="tool-card" data-cat="distributed" aria-labelledby="stream-h">
+      <span class="tool-hub__tag">Streaming</span>
+      <h2 id="stream-h">Kafka &amp; Event Streaming Simulator</h2>
+      <p>Simulate partitioned commit logs, deterministic hash key routing, dynamic consumer group rebalancing, offset tracking, consumer lag, and delivery semantics (At-Least-Once vs Idempotent).</p>
+      <a class="tool-btn tool-btn--primary" href="/tools/event-streaming/">Open the simulator</a>
+    </section>
+    <section class="tool-card" data-cat="distributed" aria-labelledby="distxt-h">
+      <span class="tool-hub__tag">Transactions</span>
+      <h2 id="distxt-h">Distributed Transactions &amp; Saga Simulator</h2>
+      <p>Compare strict ACID Two-Phase Commit (2PC) with eventually consistent Sagas. Test microservice partial failures, coordinator timeouts, and backwards compensating rollbacks.</p>
+      <a class="tool-btn tool-btn--primary" href="/tools/distributed-transactions/">Open the simulator</a>
+    </section>
+    </div>
+  </section>
+
+  <section class="lab-group" data-cat="data" aria-labelledby="grp-data">
+    <header class="lab-group__head"><h2 id="grp-data">Databases & caching</h2><p>Indexes, isolation, caches and the data structures behind them.</p><span class="lab-group__n"></span></header>
+    <div class="tool-hub">
+    <section class="tool-card" data-cat="data" aria-labelledby="bloom-h">
+      <span class="tool-hub__tag">Data structures</span>
+      <h2 id="bloom-h">Bloom Filter Simulator &amp; Sizing Calculator</h2>
+      <p>Test probabilistic set membership on an interactive bit array, observe false positive collisions, and calculate optimal memory sizing and hash counts for production databases.</p>
+      <a class="tool-btn tool-btn--primary" href="/tools/bloom-filter/">Open the simulator</a>
+    </section>
+    <section class="tool-card" data-cat="data" aria-labelledby="sqlopt-h">
+      <span class="tool-hub__tag">Databases</span>
+      <h2 id="sqlopt-h">SQL Query &amp; Index Optimizer Playground</h2>
+      <p>Visualize database query execution plans. Toggle B-tree indexes, test composite left-prefix rules, observe covering index-only scans, and understand query planner cost models.</p>
+      <a class="tool-btn tool-btn--primary" href="/tools/sql-optimizer/">Open the playground</a>
     </section>
     <section class="tool-card" data-cat="data" aria-labelledby="dbi-h">
       <span class="tool-hub__tag">Databases</span>
@@ -172,11 +144,66 @@
       <p>Watch side-by-side Transaction A &amp; B timelines for Dirty Reads, Non-Repeatable Reads, Phantom Reads, and Deadlocks across SQL isolation levels.</p>
       <a class="tool-btn tool-btn--primary" href="/tools/db-isolation/">Open the visualizer</a>
     </section>
-  </div>
+    <section class="tool-card" data-cat="data" aria-labelledby="cache-h">
+      <span class="tool-hub__tag">Caching</span>
+      <h2 id="cache-h">Caching &amp; Stampede Protection</h2>
+      <p>Step through a hot-key expiration: warm hits, TTL cliff, thundering herd, mutex, and XFetch — live diagram and instruments, one pressure at a time.</p>
+      <a class="tool-btn tool-btn--primary" href="/tools/caching-strategies/">Open the lesson</a>
+    </section>
+    </div>
+  </section>
+
+  <section class="lab-group" data-cat="architecture" aria-labelledby="grp-architecture">
+    <header class="lab-group__head"><h2 id="grp-architecture">Architecture & design</h2><p>Sizing, modelling and securing a system before you build it.</p><span class="lab-group__n"></span></header>
+    <div class="tool-hub">
+    <section class="tool-card" data-cat="architecture" aria-labelledby="est-h">
+      <span class="tool-hub__tag">Estimation</span>
+      <h2 id="est-h">System Design Capacity Estimator</h2>
+      <p>Back-of-the-envelope calculations for distributed architectures. Estimate peak QPS, network ingress/egress bandwidth, multi-year replicated storage, 80/20 RAM cache sizing, and database sharding with 1-click Markdown export.</p>
+      <a class="tool-btn tool-btn--primary" href="/tools/system-design-estimator/">Open the estimator</a>
+    </section>
+    <section class="tool-card" data-cat="architecture" aria-labelledby="lld-h">
+      <span class="tool-hub__tag">LLD</span>
+      <h2 id="lld-h">Low-Level Design (LLD) &amp; Schema Studio</h2>
+      <p>Interactive UML class diagrams, relational ER schemas, and design pattern templates (Parking Lot, Elevator, Payment Gateway) with 1-click code export to Python, TypeScript, Go, SQL DDL, and Mermaid.</p>
+      <a class="tool-btn tool-btn--primary" href="/tools/lld-studio/">Open the studio</a>
+    </section>
+    <section class="tool-card" data-cat="architecture" aria-labelledby="auth-h">
+      <span class="tool-hub__tag">Security</span>
+      <h2 id="auth-h">JWT, OAuth 2.0 &amp; RBAC Flow Playground</h2>
+      <p>Inspect and tamper with HS256 JWTs, walk through an OAuth 2.0 PKCE (<code>S256</code>) handshake, and evaluate multi-tenant RBAC + ABAC policies.</p>
+      <a class="tool-btn tool-btn--primary" href="/tools/auth-playground/">Open the playground</a>
+    </section>
+    </div>
+  </section>
+
+  <section class="lab-group" data-cat="ops" aria-labelledby="grp-ops">
+    <header class="lab-group__head"><h2 id="grp-ops">Linux, Kubernetes & incidents</h2><p>Run, debug and rescue a system under pressure.</p><span class="lab-group__n"></span></header>
+    <div class="tool-hub">
+    <section class="tool-card" data-cat="ops" aria-labelledby="lx-h">
+      <span class="tool-hub__tag">Linux &amp; Git</span>
+      <h2 id="lx-h">Interactive Linux Shell &amp; Git Lab</h2>
+      <p>Type real Linux &amp; Git commands (<code>chmod</code>, <code>grep | awk</code>, <code>ss</code>, <code>kill</code>, <code>systemctl</code>, <code>git rebase</code>, <code>reflog</code>) on a simulated Ubuntu host.</p>
+      <a class="tool-btn tool-btn--primary" href="/tools/linux-shell/">Open the shell</a>
+    </section>
+    <section class="tool-card" data-cat="ops" aria-labelledby="k8s-h">
+      <span class="tool-hub__tag">Kubernetes</span>
+      <h2 id="k8s-h">Docker &amp; Kubernetes Pod Debugger</h2>
+      <p>Run <code>kubectl get pods</code>, <code>logs</code>, <code>describe</code>, and <code>rollout undo</code> to fix <code>CrashLoopBackOff</code>, <code>OOMKilled</code>, <code>ImagePullBackOff</code>, and <code>Pending</code> pods.</p>
+      <a class="tool-btn tool-btn--primary" href="/tools/k8s-debugger/">Open the debugger</a>
+    </section>
+    <section class="tool-card" data-cat="ops" aria-labelledby="inc-h">
+      <span class="tool-hub__tag">Incidents</span>
+      <h2 id="inc-h">Production Incident Troubleshooting &amp; RCA Simulator</h2>
+      <p>Step into an on-call engineer's shoes during an active P0 backend outage. Inspect database locks, analyze JVM Full GC freezes, and mitigate thundering retry storms live.</p>
+      <a class="tool-btn tool-btn--primary" href="/tools/incident-debugger/">Open the simulator</a>
+    </section>
+    </div>
+  </section>
 
   <div id="hub-empty" class="tool-hub-empty" hidden>
     <p>No interactive labs match your search.</p>
-    <button id="hub-reset-empty" type="button" class="tool-btn">Show all 17 labs</button>
+    <button id="hub-reset-empty" type="button" class="tool-btn">Show all 20 labs</button>
   </div>
 
   <section aria-labelledby="learn-h" class="tool-prose">

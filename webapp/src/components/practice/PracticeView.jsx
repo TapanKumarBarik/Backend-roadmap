@@ -22,7 +22,7 @@ import LoadError from '../common/LoadError.jsx';
 import QuizView from './QuizView.jsx';
 import ExerciseView from './ExerciseView.jsx';
 import TodayStrip from './TodayStrip.jsx';
-import CodeMap from './CodeMap.jsx';
+import CodeMap, { shelve } from './CodeMap.jsx';
 import PracticeTools from './PracticeTools.jsx';
 import { TOOLS } from '../../config/toolsHub.js';
 import '../../styles/practice.css';
@@ -56,6 +56,7 @@ export default function PracticeView({ item, onOpenItem, onOpenFile, onOpenPath,
   const [level, setLevel] = useState('');
   const [query, setQuery] = useState('');
   const [unsolved, setUnsolved] = useState(false);
+  const [area, setArea] = useState(''); // a shelf of the coding problems ('' is all of them)
   const { data: catalog, error, reload } = useLoader(fetchPracticeCatalog);
   // `item` is a dependency: opening a quiz and coming back reloads the tries, so the best scores and the suggestions are not from before the try.
   const { data: attempts } = useLoader(fetchQuizAttempts, [user?.userId, item], { enabled: !!user });
@@ -84,7 +85,10 @@ export default function PracticeView({ item, onOpenItem, onOpenFile, onOpenPath,
   const isCodeTab = tab === 'code' || tab === 'lld';
   const shelf = tab === 'lld' ? lld : code;
   const groups = useMemo(() => groupByTopic(shelf, statusMap, CODE_TOPICS, LEVELS), [shelf, statusMap]);
-  const shownGroups = useMemo(() => filterGroups(groups, statusMap, { query, level, unsolved }), [groups, statusMap, query, level, unsolved]);
+  const filteredGroups = useMemo(() => filterGroups(groups, statusMap, { query, level, unsolved }), [groups, statusMap, query, level, unsolved]);
+  const areas = useMemo(() => shelve(groups).filter((s) => s.label), [groups]);
+  const areaGroups = area && areas.some((s) => s.id === area) ? areas.find((s) => s.id === area).groups.map((g) => g.id) : null;
+  const shownGroups = useMemo(() => (areaGroups ? filteredGroups.filter((g) => areaGroups.includes(g.id)) : filteredGroups), [filteredGroups, areaGroups]);
   const today = dayNumber();
   const daily = useMemo(() => dailyProblem(code, today, GAME.dailyProblem.levels), [code, today]);
   const pickUp = continueProblem(groups, statusMap);
@@ -203,6 +207,12 @@ export default function PracticeView({ item, onOpenItem, onOpenFile, onOpenPath,
               <ChoiceChip selected={unsolved} onClick={() => setUnsolved(!unsolved)}>{HUB.code.unsolved}</ChoiceChip>
               <span className="hub-count" aria-live="polite">{HUB.code.shown(shownGroups.reduce((n, g) => n + g.problems.length, 0), total)}</span>
             </div>
+            {areas.length > 1 && (
+              <div className="pr-filters pr-areas" role="group" aria-label="Filter by area">
+                <ChoiceChip selected={!area} onClick={() => setArea('')}>{HUB.code.allShelves}</ChoiceChip>
+                {areas.map((s) => <ChoiceChip key={s.id} selected={area === s.id} onClick={() => setArea(area === s.id ? '' : s.id)}>{s.label} <span className="pr-areas__n">{s.total}</span></ChoiceChip>)}
+              </div>
+            )}
             {pickUp ? (
               <div className="hub-continue">
                 <span>{statusMap[codeKey(pickUp.slug)] === 'wip' ? HUB.code.continueTried : HUB.code.continueNew}</span>
