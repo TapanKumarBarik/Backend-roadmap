@@ -1,0 +1,161 @@
+/* The look every interactive lab shares (webapp/tools/<lab>/index.html). It sits on top of tool-page.css and only touches what is inside .tool-main--lab,
+   so the hub, the subnet drills and the lesson-style tool pages keep their own look. Each lab carries a category colour (--lab-cat, set from
+   data-cat by labFrame.js) that picks out its card edge, its stat tiles and its focus ring, so a lab is recognisable at a glance. */
+
+.tool-main--lab { --lab-cat: var(--accent); }
+.tool-main--lab[data-cat="networking"] { --lab-cat: #2563eb; }
+.tool-main--lab[data-cat="distributed"] { --lab-cat: #7c3aed; }
+.tool-main--lab[data-cat="data"] { --lab-cat: #059669; }
+.tool-main--lab[data-cat="architecture"] { --lab-cat: #d97706; }
+.tool-main--lab[data-cat="ops"] { --lab-cat: #db2777; }
+:root[data-theme="dark"] .tool-main--lab[data-cat="networking"] { --lab-cat: #60a5fa; }
+:root[data-theme="dark"] .tool-main--lab[data-cat="distributed"] { --lab-cat: #a78bfa; }
+:root[data-theme="dark"] .tool-main--lab[data-cat="data"] { --lab-cat: #34d399; }
+:root[data-theme="dark"] .tool-main--lab[data-cat="architecture"] { --lab-cat: #fbbf24; }
+:root[data-theme="dark"] .tool-main--lab[data-cat="ops"] { --lab-cat: #f472b6; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .tool-main--lab[data-cat="networking"] { --lab-cat: #60a5fa; }
+  :root:not([data-theme="light"]) .tool-main--lab[data-cat="distributed"] { --lab-cat: #a78bfa; }
+  :root:not([data-theme="light"]) .tool-main--lab[data-cat="data"] { --lab-cat: #34d399; }
+  :root:not([data-theme="light"]) .tool-main--lab[data-cat="architecture"] { --lab-cat: #fbbf24; }
+  :root:not([data-theme="light"]) .tool-main--lab[data-cat="ops"] { --lab-cat: #f472b6; }
+}
+
+/* ----------------------------------------------------------------------------------------------------------------- the top: where you are, what it is */
+.lab-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 var(--space-3); font-size: 13px; color: var(--fg-muted); }
+.lab-crumbs a { color: var(--fg-muted); text-decoration: none; }
+.lab-crumbs a:hover { color: var(--fg); text-decoration: underline; }
+.lab-crumbs__sep { opacity: .5; }
+.lab-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border: 1px solid var(--border); font-size: 12px; font-weight: 600; color: var(--fg-muted); background: var(--bg-raised); }
+.lab-chip--cat { border-color: var(--lab-cat); color: var(--lab-cat); }
+.lab-chip--cat::before { content: ""; width: 7px; height: 7px; background: var(--lab-cat); }
+.tool-main--lab > h1 { margin-bottom: var(--space-2); }
+.tool-main--lab > .tool-lead { max-width: 70ch; font-size: 17px; margin-bottom: var(--space-5); }
+
+/* ----------------------------------------------------------------------------------------------------------------- "Try this": a short list of things to do */
+.lab-try { margin: 0 0 var(--space-5); border: 1px solid var(--border); border-left: 4px solid var(--lab-cat); background: var(--bg-raised); }
+.lab-try > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: var(--space-3) var(--space-4); cursor: pointer; list-style: none; font-weight: 700; }
+.lab-try > summary::-webkit-details-marker { display: none; }
+.lab-try > summary::before { content: ""; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s ease; }
+.lab-try[open] > summary::before { transform: rotate(45deg); }
+.lab-try__count { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.lab-try__bar { flex-basis: 100%; height: 3px; background: var(--border-subtle); }
+.lab-try__bar i { display: block; height: 100%; width: 0; background: var(--lab-cat); transition: width .3s ease; }
+.lab-try ol { list-style: none; margin: 0; padding: 0 var(--space-4) var(--space-3); display: grid; gap: var(--space-2); }
+.lab-try li label { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: start; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-subtle); cursor: pointer; background: var(--bg); }
+.lab-try li label:hover { border-color: var(--lab-cat); }
+.lab-try input[type="checkbox"] { grid-row: 1 / span 2; width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--lab-cat); }
+.lab-try__do { font-weight: 600; }
+.lab-try__see { font-size: 14px; color: var(--fg-muted); }
+.lab-try li.is-done label { background: color-mix(in srgb, var(--lab-cat) 7%, var(--bg)); }
+.lab-try li.is-done .lab-try__do { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--fg) 40%, transparent); }
+
+/* ----------------------------------------------------------------------------------------------------------------- the card the lab lives in */
+.tool-main--lab > .tool-card {
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--lab-cat);
+  background: var(--bg-raised);
+  backdrop-filter: none;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--fg) 5%, transparent), 0 24px 40px -28px color-mix(in srgb, var(--fg) 40%, transparent);
+}
+.tool-main--lab > .tool-card > h2:first-child,
+.tool-main--lab > .tool-card > .tool-card-inner > h2:first-child {
+  margin-bottom: var(--space-4);
+  font-family: var(--head);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+  text-transform: none;
+}
+.tool-main--lab .tool-card .tool-card { border: 1px solid var(--border-subtle); border-radius: 0; box-shadow: none; backdrop-filter: none; }
+.tool-main--lab .tool-stage { border-radius: 0; box-shadow: none; background: var(--bg-raised); }
+.tool-main--lab .tool-prose h2, .tool-main--lab > section:not(.tool-card) h2 { font-family: var(--head); font-size: 20px; letter-spacing: -.015em; text-transform: none; }
+
+/* ----------------------------------------------------------------------------------------------------------------- controls */
+.tool-main--lab :is(input:not([type]), input[type="text"], input[type="number"], input[type="search"], textarea, select) {
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 14px;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.tool-main--lab :is(input:not([type]), input[type="text"], input[type="number"], input[type="search"], textarea, select):hover { border-color: var(--fg-subtle); }
+.tool-main--lab :is(input:not([type]), input[type="text"], input[type="number"], input[type="search"], textarea, select):focus-visible {
+  outline: none;
+  border-color: var(--lab-cat);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lab-cat) 28%, transparent);
+}
+.tool-main--lab select { cursor: pointer; }
+.tool-main--lab input[type="range"] { accent-color: var(--lab-cat); cursor: pointer; }
+.tool-main--lab input[type="checkbox"], .tool-main--lab input[type="radio"] { accent-color: var(--lab-cat); }
+
+.tool-main--lab .tool-btn { transition: transform .12s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease; }
+.tool-main--lab .tool-btn:hover { border-color: var(--fg); }
+.tool-main--lab .tool-btn:active { transform: translateY(1px); }
+.tool-main--lab .tool-btn--primary { box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--fg) 60%, transparent); }
+.tool-main--lab .tool-btn--primary:hover { opacity: 1; transform: translateY(-1px); }
+.tool-main--lab .tool-btn--primary:active { transform: none; }
+.tool-main--lab .tool-btn[aria-pressed="true"],
+.tool-main--lab .is-active.tool-btn { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+
+/* ----------------------------------------------------------------------------------------------------------------- the numbers */
+.tool-main--lab .ll-stat {
+  position: relative;
+  padding: var(--space-3) var(--space-4) var(--space-3) calc(var(--space-4) + 3px);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: var(--bg);
+  overflow: hidden;
+}
+.tool-main--lab .ll-stat::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--lab-cat); }
+.tool-main--lab .ll-stat > span { font-size: 12.5px; font-weight: 600; letter-spacing: .02em; color: var(--fg-muted); }
+.tool-main--lab .ll-stat strong { font-family: var(--head); font-weight: 800; font-size: 26px; line-height: 1.15; letter-spacing: -.02em; }
+.tool-main--lab .ll-stat.is-flash { animation: lab-flash .7s ease; }
+@keyframes lab-flash { 0% { background: color-mix(in srgb, var(--lab-cat) 22%, var(--bg)); } 100% { background: var(--bg); } }
+
+/* ----------------------------------------------------------------------------------------------------------------- the drawing areas: a flat dot grid, not a grey glow */
+.tool-main--lab :is(.hr-ring-box, .raft-canvas-card, .lld-canvas-container, .tc-chart-container, .ll-diagram) {
+  border-radius: 0;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--fg) 14%, transparent) 1px, transparent 1.4px);
+  background-size: 18px 18px;
+  box-shadow: none;
+}
+.tool-main--lab .raft-canvas-card::after, .tool-main--lab .lld-canvas-container::before { display: none; }
+.tool-main--lab .raft-svg { filter: none; }
+
+/* ----------------------------------------------------------------------------------------------------------------- tables and logs */
+.tool-main--lab table { border-collapse: collapse; }
+.tool-main--lab table th { position: sticky; top: 0; background: var(--bg-sunken); font-size: 12px; letter-spacing: .06em; }
+.tool-main--lab table tbody tr { transition: background .12s ease; }
+.tool-main--lab table tbody tr:hover { background: color-mix(in srgb, var(--lab-cat) 6%, transparent); }
+
+/* ----------------------------------------------------------------------------------------------------------------- the foot: keep going */
+.lab-next { margin: var(--space-8) 0 0; }
+.lab-next > h2 { margin: 0 0 var(--space-3); font-family: var(--head); font-size: 20px; letter-spacing: -.015em; text-transform: none; }
+.lab-next__grid { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.lab-next__card { display: grid; gap: 4px; align-content: start; padding: var(--space-4); border: 1px solid var(--border); border-top: 3px solid var(--lab-card, var(--border)); background: var(--bg-raised); color: var(--fg); text-decoration: none; transition: transform .15s ease, box-shadow .15s ease; }
+.lab-next__card:hover { transform: translateY(-2px); box-shadow: 0 14px 28px -18px color-mix(in srgb, var(--fg) 50%, transparent); text-decoration: none; }
+.lab-next__card small { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--lab-card, var(--fg-muted)); }
+.lab-next__card strong { font-size: 16px; line-height: 1.3; }
+.lab-next__card span { font-size: 14px; color: var(--fg-muted); }
+.lab-next__card[data-cat="networking"] { --lab-card: #2563eb; }
+.lab-next__card[data-cat="distributed"] { --lab-card: #7c3aed; }
+.lab-next__card[data-cat="data"] { --lab-card: #059669; }
+.lab-next__card[data-cat="architecture"] { --lab-card: #d97706; }
+.lab-next__card[data-cat="ops"] { --lab-card: #db2777; }
+
+@media (max-width: 640px) {
+  .tool-main--lab > .tool-card { padding: var(--space-4); }
+  .tool-main--lab .ll-stat strong { font-size: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tool-main--lab .tool-btn, .lab-next__card, .lab-try__bar i, .tool-main--lab table tbody tr { transition: none; }
+  .tool-main--lab .ll-stat.is-flash { animation: none; }
+}
