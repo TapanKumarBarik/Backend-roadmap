@@ -203,6 +203,210 @@
         "db-every-req": "Turns the Auth DB into a synchronous single point of failure for every internal RPC."
       },
       "lesson": "backend/03-authentication-and-authorization/02-jwt-deep-dive/README.md"
+    },
+    {
+      "id": "retry-storm-jitter",
+      "topic": "Reliability",
+      "constraints": "Downstream payment gateway recovers from 5s outage · 50k clients retry simultaneously",
+      "options": [
+        { "id": "jitter", "label": "Exponential Backoff + Full Jitter + Circuit Breaker", "summary": "Spread retries randomly across widening windows and fail fast when unhealthy" },
+        { "id": "fixed-retry", "label": "Immediate fixed-interval 100ms retry (5 attempts)", "summary": "Every client retries at the exact same cadence" },
+        { "id": "infinite-retry", "label": "Synchronous blocking retry loop until 200 OK", "summary": "Keep HTTP worker threads waiting until downstream recovers" }
+      ],
+      "answer": "jitter",
+      "whyRight": "Full jitter desynchronizes the 50k clients so traffic ramps gradually, while a circuit breaker sheds load before thread pools exhaust.",
+      "whyOthersFail": {
+        "fixed-retry": "Synchronized 100ms retries create a second thundering herd that knocks the recovering gateway back down.",
+        "infinite-retry": "Holding threads open exhausts upstream connection pools and cascades the outage across the whole platform."
+      },
+      "lesson": "system-design/11-reliability-and-sre/05-retry-storms/README.md"
+    },
+    {
+      "id": "circuit-breaker-failfast",
+      "topic": "Reliability",
+      "constraints": "Recommendation RPC hangs for 30s during overload · checkout API must stay < 300ms p99",
+      "options": [
+        { "id": "cb", "label": "Short timeout (150ms) + Circuit Breaker + graceful fallback", "summary": "Trip open on high error rate and return cached/popular items" },
+        { "id": "long-timeout", "label": "Raise RPC timeout to 60s so fewer calls fail", "summary": "Wait longer for slow recommendation responses" },
+        { "id": "retry-3x", "label": "Retry every timed-out recommendation call 3 times", "summary": "Multiply calls to overcome slowness" }
+      ],
+      "answer": "cb",
+      "whyRight": "A tight timeout bounds tail latency, and an open circuit breaker skips the failing dependency entirely so checkout succeeds with a safe fallback.",
+      "whyOthersFail": {
+        "long-timeout": "Threads sit blocked for 60s, starving checkout workers and causing a site-wide outage.",
+        "retry-3x": "Tripling traffic to an already overloaded service makes its queue backlog 3x worse."
+      },
+      "lesson": "system-design/11-reliability-and-sre/06-circuit-breaker-pattern/README.md"
+    },
+    {
+      "id": "rag-hybrid-search",
+      "topic": "AI / Retrieval",
+      "constraints": "Enterprise docs RAG · queries mix conceptual questions + exact error codes like ERR_4091",
+      "options": [
+        { "id": "hybrid-rag", "label": "Hybrid Search (BM25 lexical + dense vector + RRF)", "summary": "Combine exact keyword matching with semantic embeddings" },
+        { "id": "dense-only", "label": "Dense vector similarity only", "summary": "Embed query and documents into 1536-d vectors" },
+        { "id": "stuff-all", "label": "Stuff all 10,000 docs into the LLM prompt", "summary": "Skip retrieval and pass the entire corpus" }
+      ],
+      "answer": "hybrid-rag",
+      "whyRight": "BM25 nails exact error codes like ERR_4091 while dense vectors capture semantic paraphrases; Reciprocal Rank Fusion merges both cleanly.",
+      "whyOthersFail": {
+        "dense-only": "Dense embeddings often miss rare alphanumeric IDs, SKUs, and error codes.",
+        "stuff-all": "Exceeds context windows, explodes token cost, and suffers lost-in-the-middle degradation."
+      },
+      "lesson": "system-design/20-ai-and-genai-system-design/05-rag-architecture-explained/README.md"
+    },
+    {
+      "id": "covering-index-read",
+      "topic": "Databases",
+      "constraints": "100M-row orders table · hot query: SELECT status, total FROM orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 20",
+      "options": [
+        { "id": "covering", "label": "Composite Covering Index (user_id, created_at DESC) INCLUDE (status, total)", "summary": "Index-only scan with zero heap table lookups" },
+        { "id": "single-idx", "label": "Single-column index on (user_id) only", "summary": "Fetch all matching rows from heap and sort in memory" },
+        { "id": "seq-scan", "label": "Partition by status with no user_id index", "summary": "Scan status partitions sequentially" }
+      ],
+      "answer": "covering",
+      "whyRight": "The composite key satisfies both the equality filter and pre-sorted LIMIT 20, while INCLUDE(status, total) lets Postgres/DB answer from the index alone.",
+      "whyOthersFail": {
+        "single-idx": "A power user with 50,000 orders forces 50k random heap fetches plus an in-memory sort.",
+        "seq-scan": "Scanning 100M rows across status partitions burns CPU and disk I/O on every request."
+      },
+      "lesson": "system-design/04-databases/05-composite-covering-partial-indexes/README.md"
+    },
+    {
+      "id": "l4-vs-l7-lb",
+      "topic": "Networking",
+      "constraints": "Route /api/v1/orders vs /api/v1/billing to different microservice pools · inspect JWT header",
+      "options": [
+        { "id": "l7", "label": "Layer 7 (Application) Load Balancer / Envoy", "summary": "Terminates TLS, parses HTTP path/headers, and routes per service" },
+        { "id": "l4", "label": "Layer 4 (TCP/UDP) Pass-through LB", "summary": "Forwards raw TCP packets by IP/port only" },
+        { "id": "dns-rr", "label": "DNS Round-Robin across all pods", "summary": "Return multiple A records directly to clients" }
+      ],
+      "answer": "l7",
+      "whyRight": "Path- and header-based routing requires terminating TLS and inspecting HTTP requests, which only an L7 proxy/LB can do.",
+      "whyOthersFail": {
+        "l4": "L4 only sees IP/port tuples and encrypted TCP streams — it cannot read URL paths or HTTP headers.",
+        "dns-rr": "DNS cannot route by URL path and clients cache stale IPs of dead pods."
+      },
+      "lesson": "system-design/06-load-balancing/02-layer-4-vs-layer-7-load-balancing/README.md"
+    },
+    {
+      "id": "power-of-two-choices",
+      "topic": "Networking",
+      "constraints": "500 backend workers · variable request cost (5ms to 2s) · decentralized stateless proxies",
+      "options": [
+        { "id": "p2c", "label": "Power of Two Choices (P2C) + Least Connections", "summary": "Pick 2 random backends and route to the one with fewer active requests" },
+        { "id": "rr", "label": "Strict Round-Robin", "summary": "Send 1 request to each backend in fixed cyclic order" },
+        { "id": "global-lock", "label": "Global shared min-heap across all proxies", "summary": "Synchronize exact queue depth across every proxy on every request" }
+      ],
+      "answer": "p2c",
+      "whyRight": "P2C avoids herd behavior without global coordination and dramatically cuts max queue depth compared to Round-Robin under variable request latency.",
+      "whyOthersFail": {
+        "rr": "Round-Robin keeps sending heavy requests to a slow or overloaded worker.",
+        "global-lock": "A centralized queue-depth lock becomes a severe contention bottleneck at high QPS."
+      },
+      "lesson": "system-design/06-load-balancing/04-least-connections-ewma-power-of-two-choices-explained/README.md"
+    },
+    {
+      "id": "write-through-vs-behind",
+      "topic": "Caching",
+      "constraints": "Financial account balance · reads 50x writes · strict durability (zero lost writes on cache crash)",
+      "options": [
+        { "id": "write-through", "label": "Write-Through (or Cache-Aside with DB first)", "summary": "Write synchronously to DB before/with cache update" },
+        { "id": "write-behind", "label": "Write-Behind (Write-Back) to Redis only", "summary": "Acknowledge client from Redis and flush to DB asynchronously later" },
+        { "id": "no-cache-db", "label": "Skip DB and store balances only in Redis", "summary": "Rely on volatile cache memory as source of truth" }
+      ],
+      "answer": "write-through",
+      "whyRight": "Write-through guarantees every acknowledged balance update is durable in the database while keeping the cache warm for the 50x read traffic.",
+      "whyOthersFail": {
+        "write-behind": "If the cache node crashes before flushing its dirty queue, committed financial writes are permanently lost.",
+        "no-cache-db": "Redis eviction or node failure loses authoritative financial state."
+      },
+      "lesson": "system-design/07-caching/03-read-through-vs-write-through-caching/README.md"
+    },
+    {
+      "id": "cdc-event-bus",
+      "topic": "Databases",
+      "constraints": "Legacy monolith DB · sync search index + analytics warehouse without changing monolith app code",
+      "options": [
+        { "id": "cdc", "label": "Change Data Capture (Debezium reading DB WAL -> Kafka)", "summary": "Stream committed row changes directly from the database transaction log" },
+        { "id": "cron-select", "label": "Cron job running SELECT * FROM table every 5 minutes", "summary": "Full table dump polling" },
+        { "id": "triggers", "label": "Synchronous HTTP calls inside SQL triggers", "summary": "Call Elasticsearch from inside Postgres triggers" }
+      ],
+      "answer": "cdc",
+      "whyRight": "WAL-based CDC captures every insert/update/delete in commit order with near-zero impact on the monolith and requires no application code changes.",
+      "whyOthersFail": {
+        "cron-select": "Full-table polling misses deletes, adds heavy read load, and introduces 5-minute staleness.",
+        "triggers": "Network calls inside SQL triggers hold DB locks open and crash transactions if search is slow."
+      },
+      "lesson": "system-design/10-messaging/04-kafka-topics-partitions-offsets/README.md"
+    },
+    {
+      "id": "rebac-permissions",
+      "topic": "Security",
+      "constraints": "Google-Drive-style nested folders & shared docs · 'can user X edit doc Y via group Z?'",
+      "options": [
+        { "id": "rebac", "label": "Relationship-Based Access Control (ReBAC / Zanzibar)", "summary": "Model user->group->folder->doc tuples and evaluate graph reachability" },
+        { "id": "jwt-claims", "label": "Embed all permitted doc_ids inside the user's JWT", "summary": "Put every resource permission in the auth token" },
+        { "id": "flat-rbac", "label": "Global RBAC role only (Admin / Editor / Viewer)", "summary": "One site-wide role per user" }
+      ],
+      "answer": "rebac",
+      "whyRight": "ReBAC models hierarchical resource-to-resource sharing natively and reflects permission revocations immediately.",
+      "whyOthersFail": {
+        "jwt-claims": "A user with access to 50,000 docs creates a multi-megabyte JWT that breaks HTTP headers and goes stale on unshare.",
+        "flat-rbac": "Global roles cannot express per-document or per-folder ownership and sharing."
+      },
+      "lesson": "system-design/13-security/06-rbac-vs-abac-vs-rebac/README.md"
+    },
+    {
+      "id": "multipart-resumable",
+      "topic": "Storage",
+      "constraints": "50 GB dataset uploads from mobile/field devices · frequent network drops mid-upload",
+      "options": [
+        { "id": "multipart", "label": "Chunked Multipart / Resumable Uploads (S3 Multipart / tus)", "summary": "Split into 16 MB parts, track ETags, resume only missing chunks" },
+        { "id": "single-put", "label": "Single 50 GB HTTP PUT request", "summary": "Upload entire file in one continuous stream" },
+        { "id": "base64-json", "label": "Base64-encode file inside JSON POST body", "summary": "Send file as a JSON string field" }
+      ],
+      "answer": "multipart",
+      "whyRight": "Multipart uploads parallelize chunks, survive disconnects by retrying only failed parts, and verify integrity per part.",
+      "whyOthersFail": {
+        "single-put": "A drop at 99% forces restarting all 50 GB from byte zero.",
+        "base64-json": "Base64 inflates size by 33% and blows up JSON parser memory."
+      },
+      "lesson": "system-design/15-storage/06-multipart-resumable-uploads/README.md"
+    },
+    {
+      "id": "stateless-sessions",
+      "topic": "Performance",
+      "constraints": "Autoscale web tier from 5 to 200 pods in 30s · zero dropped user sessions on scale-in",
+      "options": [
+        { "id": "stateless", "label": "Stateless App Pods + External Redis Session Store", "summary": "Keep session state in shared Redis so any pod serves any request" },
+        { "id": "in-proc", "label": "In-memory sessions + Sticky LB", "summary": "Store session dict in pod RAM and pin client IP" },
+        { "id": "local-disk", "label": "Write session files to pod /tmp disk", "summary": "Persist sessions on container filesystem" }
+      ],
+      "answer": "stateless",
+      "whyRight": "Externalizing session state to Redis makes pods disposable — scale-in never logs users out and traffic rebalances instantly across new pods.",
+      "whyOthersFail": {
+        "in-proc": "When autoscaling terminates a pod or a user's IP changes, their session is lost.",
+        "local-disk": "Container /tmp is ephemeral and invisible to the other 199 pods."
+      },
+      "lesson": "system-design/08-performance-and-traffic/01-stateless-service-design/README.md"
+    },
+    {
+      "id": "lamport-ordering",
+      "topic": "Distributed Systems",
+      "constraints": "Multi-region collaborative editor · physical clocks drift by 200ms · need causal happens-before order",
+      "options": [
+        { "id": "logical-clocks", "label": "Logical / Vector Clocks (or HLC) + CRDTs", "summary": "Track causal dependencies via message counters rather than wall-clock NTP" },
+        { "id": "ntp-lww", "label": "Raw client Date.now() Last-Write-Wins", "summary": "Trust each browser's local wall clock" },
+        { "id": "single-lock", "label": "Global synchronous lock server in us-east-1", "summary": "Every keystroke waits for a cross-ocean lock" }
+      ],
+      "answer": "logical-clocks",
+      "whyRight": "Logical/Vector clocks capture true causal happens-before relationships without depending on synchronized physical wall clocks.",
+      "whyOthersFail": {
+        "ntp-lww": "A client with a 5-minute skewed clock silently overwrites everyone else's newer edits.",
+        "single-lock": "Cross-region RTT (150ms+) makes every keystroke laggy and halts editing if the lock server is unreachable."
+      },
+      "lesson": "system-design/09-distributed-systems/06-lamport-clocks-happens-before-explained-simply/README.md"
     }
   ]
 }

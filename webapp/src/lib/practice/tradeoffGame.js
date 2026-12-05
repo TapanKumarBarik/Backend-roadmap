@@ -1,8 +1,31 @@
 // Pure logic for the daily "Pick the Right Tool" / Architecture Trade-off 3-round game.
 
+function hashStr(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/** Deterministically shuffle a scenario's 3 options per (id, dayNum) so the winner is not always A. */
+export function shuffleOptions(options, seedStr) {
+  const arr = [...options];
+  let seed = hashStr(seedStr);
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const j = seed % (i + 1);
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+  return arr;
+}
+
 /**
- * Deterministically pick `count` distinct scenarios for UTC `dayNum`.
- * Uses a coprime stride so consecutive days rotate cleanly without repeating yesterday's set.
+ * Deterministically pick `count` distinct scenarios for UTC `dayNum` (preferring distinct topics)
+ * and shuffle each round's options so A/B/C positions vary every day.
  */
 export function pickDailyRounds(scenarios, dayNum, count = 3) {
   if (!Array.isArray(scenarios) || scenarios.length === 0) return [];
@@ -10,10 +33,31 @@ export function pickDailyRounds(scenarios, dayNum, count = 3) {
   const take = Math.min(count, n);
   const start = ((dayNum * count) % n + n) % n;
   const picked = [];
-  for (let i = 0; i < take; i += 1) {
-    picked.push(scenarios[(start + i) % n]);
+  const usedIds = new Set();
+  const usedTopics = new Set();
+
+  // First pass: prefer distinct topics
+  for (let offset = 0; offset < n && picked.length < take; offset += 1) {
+    const s = scenarios[(start + offset) % n];
+    if (!usedTopics.has(s.topic)) {
+      usedIds.add(s.id);
+      usedTopics.add(s.topic);
+      picked.push(s);
+    }
   }
-  return picked;
+  // Fallback pass if fewer than `take` topics exist
+  for (let offset = 0; offset < n && picked.length < take; offset += 1) {
+    const s = scenarios[(start + offset) % n];
+    if (!usedIds.has(s.id)) {
+      usedIds.add(s.id);
+      picked.push(s);
+    }
+  }
+
+  return picked.map((s) => ({
+    ...s,
+    options: shuffleOptions(s.options, `${dayNum}:${s.id}`)
+  }));
 }
 
 /** Score a single round and return the explanation for both the winner and any failed pick. */

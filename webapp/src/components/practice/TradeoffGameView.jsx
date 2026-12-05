@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePageTitle } from '../../hooks/usePageTitle.js';
 import { useLoader } from '../../hooks/useLoader.js';
 import { useLocalJson } from '../../hooks/useLocalJson.js';
@@ -31,35 +31,60 @@ export default function TradeoffGameView({ onBack, onOpenFile, onMark = () => {}
   );
 
   const [saved, setSaved] = useLocalJson(STORAGE.tradeoffRun, null);
-  const run = saved && saved.day === today ? saved : { day: today, picks: {}, done: false };
-  const [step, setStep] = useState(() => {
-    const firstUnpicked = rounds.findIndex((r) => !(run.picks && r.id in run.picks));
-    return firstUnpicked === -1 ? 0 : firstUnpicked;
-  });
+  const run = useMemo(() => (saved && saved.day === today ? saved : { day: today, picks: {}, done: false }), [saved, today]);
+  const [step, setStep] = useState(0);
+  const initializedStep = useRef(false);
   const [copied, setCopied] = useState(false);
 
-  if (!data) return <div id="empty" className="pr-screen"><Loading /></div>;
-  if (!rounds.length) return <div id="empty" className="pr-screen"><button type="button" className="back-link" onClick={onBack}>&larr; Practice</button><p>No trade-off rounds available.</p></div>;
+  useEffect(() => {
+    if (initializedStep.current || !rounds.length) return;
+    initializedStep.current = true;
+    const firstUnpicked = rounds.findIndex((r) => !(run.picks && r.id in run.picks));
+    setStep(firstUnpicked === -1 ? 0 : firstUnpicked);
+  }, [rounds, run]);
 
-  const allPicked = rounds.every((r) => run.picks && r.id in run.picks);
+  const allPicked = rounds.length > 0 && rounds.every((r) => run.picks && r.id in run.picks);
   const showSummary = run.done || (allPicked && step >= rounds.length);
-  const current = rounds[Math.min(step, rounds.length - 1)];
+  const current = rounds[Math.min(step, Math.max(0, rounds.length - 1))];
   const pickedId = run.picks && current ? run.picks[current.id] : null;
   const verdict = current && pickedId ? scoreRound(current, pickedId) : null;
   const totalCorrect = rounds.filter((r) => run.picks && run.picks[r.id] === r.answer).length;
 
-  const choose = (optionId) => {
+  const choose = useCallback((optionId) => {
     if (!current || pickedId) return;
     const nextPicks = { ...(run.picks || {}), [current.id]: optionId };
     const finishedNow = rounds.every((r) => r.id in nextPicks);
     setSaved({ day: today, picks: nextPicks, done: false });
     if (finishedNow) onMark(`practice/tradeoff/${today}`, 'done');
-  };
+  }, [current, pickedId, run.picks, rounds, setSaved, today, onMark]);
 
-  const nextRound = () => {
+  const nextRound = useCallback(() => {
     if (step < rounds.length - 1) setStep(step + 1);
     else setSaved({ ...run, done: true });
-  };
+  }, [step, rounds.length, setSaved, run]);
+
+  useEffect(() => {
+    if (!current || showSummary) return undefined;
+    const onKeyDown = (e) => {
+      if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+      const k = e.key.toLowerCase();
+      if (!pickedId) {
+        const idx = k === '1' || k === 'a' ? 0 : k === '2' || k === 'b' ? 1 : k === '3' || k === 'c' ? 2 : -1;
+        if (idx >= 0 && current.options[idx]) {
+          e.preventDefault();
+          choose(current.options[idx].id);
+        }
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        nextRound();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [current, showSummary, pickedId, choose, nextRound]);
+
+  if (!data) return <div id="empty" className="pr-screen"><Loading /></div>;
+  if (!rounds.length) return <div id="empty" className="pr-screen"><button type="button" className="back-link" onClick={onBack}>&larr; Practice</button><p>No trade-off rounds available.</p></div>;
 
   const copyShare = async () => {
     try {

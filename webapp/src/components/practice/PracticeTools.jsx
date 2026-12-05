@@ -1,6 +1,7 @@
 import { useActivePlan } from '../../hooks/useActivePlan.js';
 import { useLocalJson } from '../../hooks/useLocalJson.js';
 import { useReview } from '../../hooks/useReview.js';
+import { dayName } from '../../lib/practice/days.js';
 import { STORAGE } from '../../config/index.js';
 import { TOOLS } from '../../config/toolsHub.js';
 import { Glyph } from '../game/glyphs.jsx';
@@ -22,7 +23,10 @@ export default function PracticeTools({ statusMap, onOpen, onMark }) {
   const review = useReview();
   const [level] = useLocalJson(STORAGE.levelCheck, null);
   const [history] = useLocalJson(STORAGE.mockHistory, []);
+  const [tradeoff] = useLocalJson(STORAGE.tradeoffRun, null);
   const active = useActivePlan(statusMap, onMark);
+  const today = dayName();
+  const tradeoffDone = tradeoff && tradeoff.day === today && Object.keys(tradeoff.picks || {}).length >= 3;
   const due = review.counts.due;
   const waiting = review.counts.total - due;
   const best = (history || []).reduce((m, h) => Math.max(m, h.percent), -1);
@@ -47,7 +51,7 @@ export default function PracticeTools({ statusMap, onOpen, onMark }) {
         <Tool glyph="users" title={TOOLS.mock.title} lead={TOOLS.mock.lead} note={best >= 0 ? TOOLS.mock.best(best) : null} label={TOOLS.mock.start} onOpen={() => onOpen('mock')} />
         <Tool glyph="nodes" title="Design mock interview" lead="45-minute LLD & System Design prompts with a diagram board and rubric." label="Start design mock" onOpen={() => onOpen('design-mock')} />
         <Tool glyph="layers" title="System design whiteboard" lead="Drag components, connect flows, and run a rule-based architecture review." label="Open whiteboard" onOpen={() => onOpen('whiteboard')} />
-        <Tool glyph="spark" title="Pick the right tool" lead="Daily 3-round rapid-fire architecture trade-off game." label="Play today's 3 rounds" onOpen={() => onOpen('tradeoff')} />
+        <Tool glyph="spark" title="Pick the right tool" lead="Daily 3-round rapid-fire architecture trade-off game." note={tradeoffDone ? 'Completed today' : null} label={tradeoffDone ? 'Review today' : "Play today's 3 rounds"} onOpen={() => onOpen('tradeoff')} />
       </div>
     </section>
   );
