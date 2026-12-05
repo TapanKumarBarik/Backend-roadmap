@@ -537,6 +537,7 @@
     "levelCheck": "docs.levelCheck",
     "mockRun": "docs.mockRun",
     "designMockRun": "docs.designMockRun",
+    "tradeoffRun": "docs.tradeoffRun",
     "mockHistory": "docs.mockHistory",
     "tracker": "docs.tracker",
     "trackerSync": "docs.trackerSync",
@@ -582,7 +583,7 @@
       "PathDashboard": 20,
       "PathPicker": 14,
       "Reward": 12,
-      "PracticeView": 27,
+      "PracticeView": 28,
       "CodeProblemView": 36,
       "DrillView": 29
     }
@@ -828,6 +829,11 @@
       "id": "contact",
       "url": "/contact/",
       "entry": "contact/index.html"
+    },
+    {
+      "id": "ai-concepts",
+      "url": "/ai-concepts/",
+      "entry": "ai-concepts/index.html"
     },
     {
       "id": "tracker",

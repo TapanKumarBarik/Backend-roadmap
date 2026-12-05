@@ -1,0 +1,208 @@
+{
+  "scenarios": [
+    {
+      "id": "tsdb-telemetry",
+      "topic": "Storage",
+      "constraints": "Write-heavy IoT telemetry · 1M points/sec · 30-day retention · time-range rollups",
+      "options": [
+        { "id": "lsm", "label": "LSM-Tree Time-Series DB (e.g. Timescale/Influx)", "summary": "Append-only memtable + sorted SSTables with time-windowed partitions" },
+        { "id": "btree", "label": "Single-node B-Tree RDBMS", "summary": "In-place page updates with secondary B-Tree indexes" },
+        { "id": "redis", "label": "In-memory Redis Hash/List", "summary": "Pure RAM key-value store with RDB snapshots" }
+      ],
+      "answer": "lsm",
+      "whyRight": "LSM-trees convert 1M random writes/sec into sequential appends, and time-partitioned chunks let 30-day retention drop expired blocks in O(1) without vacuum overhead.",
+      "whyOthersFail": {
+        "btree": "Random B-Tree page splits and WAL fsyncs thrash disk IOPS well below 1M writes/sec, and DELETE by age causes heavy vacuum/fragmentation.",
+        "redis": "30 days at 1M pts/sec is tens of terabytes — storing raw history in RAM is prohibitively expensive and risks OOM."
+      },
+      "lesson": "system-design/14-observability-and-delivery/03-metrics-design/README.md"
+    },
+    {
+      "id": "cache-stampede",
+      "topic": "Caching",
+      "constraints": "Hot product key expires every 60s · 10,000 concurrent reads/sec · DB saturates at 200 QPS",
+      "options": [
+        { "id": "singleflight", "label": "Cache-aside + Singleflight (Mutex coalescing)", "summary": "Coalesce concurrent misses per key so 1 request hits DB" },
+        { "id": "plain-aside", "label": "Plain Cache-aside with 60s TTL", "summary": "Every miss queries the DB directly and populates cache" },
+        { "id": "no-ttl", "label": "Remove TTL completely", "summary": "Keep cached entries forever with no expiration" }
+      ],
+      "answer": "singleflight",
+      "whyRight": "Singleflight collapses all 10,000 simultaneous cache misses for the expired key into 1 database query while the other 9,999 callers await that single result.",
+      "whyOthersFail": {
+        "plain-aside": "On TTL expiry, thousands of threads miss simultaneously and stampede the DB with 10,000 QPS, exceeding its 200 QPS limit.",
+        "no-ttl": "Without TTL or explicit invalidation, stale prices/inventory persist indefinitely after updates."
+      },
+      "lesson": "backend/05-caching-and-performance/00-caching-fundamentals/README.md"
+    },
+    {
+      "id": "kafka-ordering",
+      "topic": "Messaging",
+      "constraints": "Per-account ledger events · strict ordering per account · 100k events/sec across 1M accounts",
+      "options": [
+        { "id": "kafka-key", "label": "Partitioned log (Kafka) keyed by account_id", "summary": "Hash(account_id) % N partitions with 1 consumer per partition" },
+        { "id": "single-q", "label": "Single-partition FIFO queue with 1 consumer", "summary": "Global ordering across all accounts via one worker" },
+        { "id": "random-q", "label": "Round-robin work queue with 20 competing consumers", "summary": "Each message goes to whichever worker is free" }
+      ],
+      "answer": "kafka-key",
+      "whyRight": "Keying by account_id guarantees all events for the same account land in the same partition in order while spreading 1M accounts across parallel partitions.",
+      "whyOthersFail": {
+        "single-q": "A single consumer cannot sustain 100k events/sec and creates a hard throughput bottleneck.",
+        "random-q": "Competing consumers process an account's debit and credit concurrently out of order, corrupting balances."
+      },
+      "lesson": "system-design/10-messaging/07-kafka-ordering-guarantees/README.md"
+    },
+    {
+      "id": "consistent-hashing",
+      "topic": "Distributed Systems",
+      "constraints": "64-node distributed cache · frequent node autoscaling · minimize cache miss spikes on resize",
+      "options": [
+        { "id": "ring", "label": "Consistent Hashing with Virtual Nodes", "summary": "Map keys and multiple vnodes per host onto a 32-bit hash ring" },
+        { "id": "modulo", "label": "Static hash(key) % N routing", "summary": "Route directly by node count N" },
+        { "id": "broadcast", "label": "Broadcast reads to all 64 nodes", "summary": "Query every node and take the first hit" }
+      ],
+      "answer": "ring",
+      "whyRight": "Consistent hashing moves only ~1/N keys when a node joins or leaves, and virtual nodes keep key distribution balanced across all 64 hosts.",
+      "whyOthersFail": {
+        "modulo": "Changing N from 64 to 65 remaps ~98% of keys, causing a massive cold-cache miss storm against the backing DB.",
+        "broadcast": "Multiplying read traffic by 64x saturates network bandwidth and CPU."
+      },
+      "lesson": "system-design/06-load-balancing/05-consistent-hashing-explained/README.md"
+    },
+    {
+      "id": "outbox-pattern",
+      "topic": "Reliability",
+      "constraints": "Create order in Postgres + publish OrderCreated to Kafka · zero lost events on crash",
+      "options": [
+        { "id": "outbox", "label": "Transactional Outbox + CDC/Poller", "summary": "Write order + outbox row in one DB transaction, then relay to Kafka" },
+        { "id": "dual-write", "label": "Commit DB then call kafka.produce()", "summary": "Two separate network calls in the request handler" },
+        { "id": "2pc", "label": "Distributed 2PC across Postgres and Kafka", "summary": "Coordinate XA transactions between DB and broker" }
+      ],
+      "answer": "outbox",
+      "whyRight": "Writing the order and outbox event in the same ACID transaction guarantees atomicity; a relay/CDC worker publishes reliably with at-least-once delivery.",
+      "whyOthersFail": {
+        "dual-write": "If the process crashes after DB commit and before Kafka ack, the order exists with no event ever published.",
+        "2pc": "Kafka does not support XA 2PC with external databases, and 2PC blocks on coordinator failure."
+      },
+      "lesson": "backend/10-distributed-systems-patterns/03-distributed-transactions-and-two-phase-commit/README.md"
+    },
+    {
+      "id": "cursor-pagination",
+      "topic": "APIs",
+      "constraints": "Infinite-scroll activity feed · 50M rows · frequent inserts at top · consistent pages at depth 10,000",
+      "options": [
+        { "id": "cursor", "label": "Keyset / Cursor Pagination (WHERE (ts, id) < ?)", "summary": "Seek directly via indexed tuple cursor" },
+        { "id": "offset", "label": "OFFSET / LIMIT pagination", "summary": "Use SQL OFFSET 100000 LIMIT 20" },
+        { "id": "full-load", "label": "Return all IDs and slice on client", "summary": "Send full list on initial load" }
+      ],
+      "answer": "cursor",
+      "whyRight": "Keyset pagination uses a B-Tree index seek in O(log N) regardless of depth and never skips or duplicates rows when new posts arrive.",
+      "whyOthersFail": {
+        "offset": "OFFSET 100000 forces the DB to scan and discard 100k rows on every page, and new inserts shift rows between pages causing duplicates.",
+        "full-load": "Transferring millions of IDs blows up payload size and mobile memory."
+      },
+      "lesson": "backend/02-api-layer-and-request-handling/07-crud-deep-dive/README.md"
+    },
+    {
+      "id": "presigned-uploads",
+      "topic": "Storage",
+      "constraints": "User video uploads up to 2 GB · 10k concurrent uploads · keep API servers stateless and cheap",
+      "options": [
+        { "id": "presigned", "label": "Pre-signed S3/GCS URLs (direct-to-object-store)", "summary": "API issues short-lived signed PUT URL; client uploads straight to storage" },
+        { "id": "proxy-api", "label": "Stream 2 GB multipart through API servers", "summary": "API buffers upload and forwards to object storage" },
+        { "id": "blob-db", "label": "Store 2 GB BLOBs inside Postgres", "summary": "Insert binary chunks into BYTEA columns" }
+      ],
+      "answer": "presigned",
+      "whyRight": "Pre-signed URLs offload 100% of bandwidth and connection duration to object storage while keeping API servers fast and lightweight.",
+      "whyOthersFail": {
+        "proxy-api": "Holding 10k long-lived 2 GB streams exhausts API worker threads, memory, and egress bandwidth.",
+        "blob-db": "Storing multi-GB binaries in a relational DB bloats backups, WAL logs, and buffer pool."
+      },
+      "lesson": "system-design/15-storage/05-pre-signed-urls-sas-tokens/README.md"
+    },
+    {
+      "id": "hybrid-fanout",
+      "topic": "System Design",
+      "constraints": "Social feed · 50M DAU · 99% users have < 500 followers · 0.1% celebrities have 20M followers",
+      "options": [
+        { "id": "hybrid", "label": "Hybrid Fan-out (Push for normal, Pull for celebrities)", "summary": "Fan-out-on-write for < 10k followers; merge celebrity posts on read" },
+        { "id": "pure-push", "label": "Pure Fan-out-on-Write for everyone", "summary": "Push every post to every follower's Redis list immediately" },
+        { "id": "pure-pull", "label": "Pure Fan-out-on-Read for everyone", "summary": "Query and merge all followed users' posts on every timeline open" }
+      ],
+      "answer": "hybrid",
+      "whyRight": "Hybrid fan-out keeps reads O(1) for 99% of timelines while avoiding 20M Redis writes whenever a celebrity posts.",
+      "whyOthersFail": {
+        "pure-push": "One celebrity post triggers 20M background writes, saturating queues and delaying delivery by minutes.",
+        "pure-pull": "Users following 1,000+ accounts trigger massive scatter-gather DB queries on every feed refresh."
+      },
+      "lesson": "system-design/22-interview-design-problems/08-news-feed/README.md"
+    },
+    {
+      "id": "idempotency-payments",
+      "topic": "Reliability",
+      "constraints": "Mobile checkout over flaky 3G · client retries on timeout · zero double-charges allowed",
+      "options": [
+        { "id": "idemp-key", "label": "Client-generated Idempotency-Key + atomic DB record", "summary": "Store key + response hash in DB inside payment transaction" },
+        { "id": "ip-dedup", "label": "Deduplicate by (user_id, amount) for 5 seconds", "summary": "Reject identical amounts within a short window" },
+        { "id": "no-retry", "label": "Disable client retries on POST /charge", "summary": "Tell mobile client never to retry" }
+      ],
+      "answer": "idemp-key",
+      "whyRight": "A unique Idempotency-Key per checkout intent lets the client safely retry after network timeouts while the server returns the original outcome without charging twice.",
+      "whyOthersFail": {
+        "ip-dedup": "Breaks legitimate repeat purchases of the same item and fails if a retry arrives after 6 seconds.",
+        "no-retry": "Leaves users stuck with failed checkouts on flaky mobile networks."
+      },
+      "lesson": "backend/10-distributed-systems-patterns/01-idempotency-in-practice/README.md"
+    },
+    {
+      "id": "rate-limit-lua",
+      "topic": "APIs",
+      "constraints": "100 req/min API quota · 12 stateless gateway pods · prevent race-condition burst bypass",
+      "options": [
+        { "id": "redis-lua", "label": "Redis Token Bucket via atomic Lua script", "summary": "Check, refill, and decrement in one atomic Redis execution" },
+        { "id": "local-mem", "label": "In-memory counter on each gateway pod", "summary": "Each pod tracks 100 req/min independently" },
+        { "id": "get-set", "label": "Redis GET then SET in application code", "summary": "Read counter in app, increment, and write back" }
+      ],
+      "answer": "redis-lua",
+      "whyRight": "A Redis Lua script runs atomically on the single-threaded Redis event loop, giving all 12 gateway pods a race-free shared quota.",
+      "whyOthersFail": {
+        "local-mem": "A client round-robined across 12 pods gets 12 x 100 = 1,200 req/min instead of 100.",
+        "get-set": "Concurrent GET-then-SET calls suffer lost updates under burst traffic, letting extra requests slip through."
+      },
+      "lesson": "system-design/22-interview-design-problems/02-rate-limiter/README.md"
+    },
+    {
+      "id": "cypher-graph-traversal",
+      "topic": "Databases",
+      "constraints": "Find 4-hop co-author & citation paths across 10M researchers · sub-50ms traversal",
+      "options": [
+        { "id": "lpg", "label": "Native Property Graph DB (Neo4j / Index-free adjacency)", "summary": "Each node stores direct physical pointers to its relationships" },
+        { "id": "sql-join", "label": "4-way self-JOIN on a relational edges table", "summary": "Join 100M-row edges table 4 times via B-Tree index" },
+        { "id": "doc-db", "label": "Document store with embedded neighbor IDs", "summary": "Application-level N+1 fetches per hop" }
+      ],
+      "answer": "lpg",
+      "whyRight": "Index-free adjacency traverses each hop in O(degree) pointer hops regardless of total graph size, keeping 4-hop queries fast.",
+      "whyOthersFail": {
+        "sql-join": "Multi-hop recursive JOINs perform repeated global B-Tree index lookups whose latency explodes with hop depth.",
+        "doc-db": "Application-side hop loops trigger thousands of network round-trips (N+1 explosion)."
+      },
+      "lesson": "knowledge-graphs/01-foundations-of-graphs-and-kr/01-relational-document-and-graph-models/README.md"
+    },
+    {
+      "id": "jwt-revocation",
+      "topic": "Security",
+      "constraints": "Stateless auth across 30 microservices · immediate logout/revocation on compromised token",
+      "options": [
+        { "id": "short-jwt-refresh", "label": "Short-lived JWT (5 min) + revocable Refresh Token in Redis/DB", "summary": "Fast stateless access checks with centralized refresh revocation" },
+        { "id": "long-jwt", "label": "7-day stateless JWT with no server state", "summary": "Verify signature only until expiry" },
+        { "id": "db-every-req", "label": "Opaque session lookup on central Auth DB for every RPC", "summary": "Every microservice calls Auth DB synchronously" }
+      ],
+      "answer": "short-jwt-refresh",
+      "whyRight": "Short-lived JWTs keep microservice verification stateless and fast while revoking the refresh token blocks renewal within minutes (and a tiny Redis denylist covers emergencies).",
+      "whyOthersFail": {
+        "long-jwt": "A stolen 7-day token cannot be revoked after logout or compromise.",
+        "db-every-req": "Turns the Auth DB into a synchronous single point of failure for every internal RPC."
+      },
+      "lesson": "backend/03-authentication-and-authorization/02-jwt-deep-dive/README.md"
+    }
+  ]
+}
