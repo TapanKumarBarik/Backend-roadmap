@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DECK } from '../../config/cards.js';
 import { isFinished, mark, missedCards, progressOf, startDeck, topCard } from '../../lib/practice/deck.js';
 import { Button } from '../ui/Button.jsx';
+import StepRail from '../ui/StepRail.jsx';
 import ContentMarkdown from './ContentMarkdown.jsx';
 
 const freshSeed = () => Math.floor(Math.random() * 2 ** 32);
@@ -46,12 +47,13 @@ export default function CardDeck({ cards }) {
 
   return (
     <section className="cd" aria-label={DECK.label} onKeyDown={onKeyDown}>
-      <div className="pr-progress cd-progress">
-        <p className="pr-progress__text">{finished ? DECK.gotCount(stats.done, stats.total) : `${DECK.left(stats.left)} · ${DECK.gotCount(stats.done, stats.total)}`}</p>
-        <div className="pr-progress__bar" role="progressbar" aria-label={DECK.progressLabel} aria-valuemin={0} aria-valuemax={stats.total} aria-valuenow={stats.done}>
-          <span style={{ width: `${stats.total ? (stats.done / stats.total) * 100 : 0}%` }} />
-        </div>
-      </div>
+      {/* One segment for each card: green once got, red while it is a card that was missed and has not been got yet, blue for the one on top. */}
+      <StepRail
+        className="cd-progress" bar
+        text={finished ? DECK.gotCount(stats.done, stats.total) : `${DECK.left(stats.left)} · ${DECK.gotCount(stats.done, stats.total)}`}
+        label={DECK.progressLabel} min={0} count={stats.total} valueNow={stats.done} current={card ? deck.cards.findIndex((c) => c.key === card.key) : -1}
+        states={deck.cards.map((c) => (deck.done.includes(c.key) ? 'right' : deck.missed.includes(c.key) ? 'wrong' : undefined))}
+      />
 
       {finished ? (
         <div className="cd-done" tabIndex={-1} ref={done}>

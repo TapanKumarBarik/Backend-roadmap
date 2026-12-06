@@ -11,6 +11,7 @@ import { GAME } from '../../config/game.js';
 import { DIFFICULTY, PRACTICE, QUIZ } from '../../config/practice.js';
 import { LOAD_WHAT } from '../../config/messages.js';
 import { Button } from '../ui/Button.jsx';
+import StepRail from '../ui/StepRail.jsx';
 import Loading from '../common/Loading.jsx';
 import LoadError from '../common/LoadError.jsx';
 import ErrorText from '../common/ErrorText.jsx';
@@ -120,12 +121,10 @@ export default function QuizView({ slug, onBack, onOpenFile, user, onLogin, node
           )}
 
           {stepping && (
-            <div className="pr-progress">
-              <p className="pr-progress__text">{QUIZ.stepOf(at + 1, questions.length)} · {QUIZ.answeredOf(answered)}</p>
-              <div className="pr-progress__bar" role="progressbar" aria-label={QUIZ.progressLabel} aria-valuemin={1} aria-valuemax={questions.length} aria-valuenow={at + 1}>
-                <span style={{ width: `${((at + 1) / questions.length) * 100}%` }} />
-              </div>
-            </div>
+            <StepRail
+              text={`${QUIZ.stepOf(at + 1, questions.length)} · ${QUIZ.answeredOf(answered)}`} label={QUIZ.progressLabel} count={questions.length} current={at}
+              states={questions.map((x) => ((chosen[x.id] || []).length ? 'answered' : undefined))}
+            />
           )}
 
           <ol className="pr-questions">

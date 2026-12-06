@@ -3,6 +3,7 @@
 
 import './shell.js';
 import { CACHE_LESSON } from '../config/cache-lesson.js';
+import { STEP_COLORS } from '../config/stepColors.js';
 import { simulateCacheTraffic } from '../lib/netlab/cachelab.js';
 
 const $ = (id) => document.getElementById(id);
@@ -265,6 +266,7 @@ function renderNav() {
   CACHE_LESSON.steps.forEach((step, i) => {
     const btn = make('button', `sd-step${i === stepIndex ? ' is-current' : ''}${i < stepIndex ? ' is-done' : ''}`);
     btn.type = 'button';
+    btn.style.setProperty('--c', STEP_COLORS[i % STEP_COLORS.length]);
     btn.append(make('span', 'sd-step__num', String(i + 1)), make('span', 'sd-step__label', step.nav));
     btn.addEventListener('click', () => goTo(i));
     list.append(btn);

@@ -2,6 +2,7 @@
 // HTML (so it is indexed and readable without this script); this file only brings the diagrams to life. Every number a demo shows comes from
 // lib/aiConcepts/math.js or is a stated illustration. Text typed by the reader is only ever put on the page with textContent.
 import './shell.js';
+import { STEP_COLORS } from '../config/stepColors.js';
 import '../styles/ai-concepts.css';
 import { computeOptimal, contextFit, cosine, greedyTokens, guessBreakEven, guessValue, integrations, loraSize, nearest, softmax, weightsGb } from '../lib/aiConcepts/math.js';
 
@@ -56,6 +57,9 @@ const note = (text) => h('p', { class: 'ac-demo__note' }, text);
 /** Previous / next / reset controls for a step-through. `count` steps, `onChange(i)` paints step i. */
 function stepper(count, onChange, labels = {}) {
   let i = 0;
+  // A numbered chip for each step, in the step's colour (config/stepColors.js, the same as the lesson diagrams and the labs); a click jumps to that step.
+  const chips = Array.from({ length: count }, (_, k) => h('button', { type: 'button', class: 'ac-stepchip', style: `--c:${STEP_COLORS[k % STEP_COLORS.length]}`, 'aria-label': `Step ${k + 1}`, onclick: () => go(k) }, String(k + 1)));
+  const rail = h('div', { class: 'ac-steprail', role: 'group', 'aria-label': 'Steps' }, ...chips);
   const status = h('span', { class: 'ac-step', 'aria-live': 'polite' });
   const prev = h('button', { type: 'button', class: 'ac-btn', onclick: () => go(i - 1) }, labels.prev || 'Back');
   const next = h('button', { type: 'button', class: 'ac-btn ac-btn--go', onclick: () => go(i + 1) }, labels.next || 'Next step');
@@ -65,9 +69,10 @@ function stepper(count, onChange, labels = {}) {
     prev.disabled = i === 0;
     next.disabled = i === count - 1;
     status.textContent = `Step ${i + 1} of ${count}`;
+    chips.forEach((c, k) => { c.classList.toggle('is-active', k === i); c.classList.toggle('is-done', k < i); if (k === i) c.setAttribute('aria-current', 'step'); else c.removeAttribute('aria-current'); });
     onChange(i);
   }
-  const el = h('div', { class: 'ac-controls' }, prev, next, reset, status);
+  const el = h('div', { class: 'ac-stepper' }, rail, h('div', { class: 'ac-controls' }, prev, next, reset, status));
   go(0);
   return { el, go, get index() { return i; } };
 }

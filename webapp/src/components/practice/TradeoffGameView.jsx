@@ -7,6 +7,7 @@ import { pickDailyRounds, scoreRound, shareCardText } from '../../lib/practice/t
 import { STORAGE } from '../../config/index.js';
 import { Button } from '../ui/Button.jsx';
 import { Card } from '../ui/Card.jsx';
+import StepRail from '../ui/StepRail.jsx';
 import Loading from '../common/Loading.jsx';
 
 let bankPromise = null;
@@ -102,12 +103,10 @@ export default function TradeoffGameView({ onBack, onOpenFile, onMark = () => {}
 
       {!showSummary && current && (
         <>
-          <div className="pr-progress">
-            <p className="pr-progress__text">Round {step + 1} of {rounds.length} · <span className="pr-badge">{current.topic}</span></p>
-            <div className="pr-progress__bar" role="progressbar" aria-valuemin={1} aria-valuemax={rounds.length} aria-valuenow={step + 1}>
-              <span style={{ width: `${((step + 1) / rounds.length) * 100}%` }} />
-            </div>
-          </div>
+          <StepRail
+            text={<>Round {step + 1} of {rounds.length} · <span className="pr-badge">{current.topic}</span></>} label="Rounds" count={rounds.length} current={step}
+            states={rounds.map((r) => { const p = run.picks && run.picks[r.id]; return p ? (p === r.answer ? 'right' : 'wrong') : undefined; })}
+          />
 
           <Card style={{ padding: 'var(--space-5)', margin: 'var(--space-4) 0' }}>
             <p className="cd-label">Constraints</p>

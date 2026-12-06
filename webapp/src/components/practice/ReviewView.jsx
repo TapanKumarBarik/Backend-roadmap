@@ -14,6 +14,7 @@ import { Button } from '../ui/Button.jsx';
 import ErrorText from '../common/ErrorText.jsx';
 import Loading from '../common/Loading.jsx';
 import QuestionFieldset from './QuestionFieldset.jsx';
+import StepRail from '../ui/StepRail.jsx';
 
 // The review: what is due today from the review queue (lib/practice/review.js), a few at a time. A question is answered here and checked on the server; a
 // coding problem is solved again on its own page (solving it, with every test passing, moves it on, by CodeProblemView) or marked as remembered or not.
@@ -115,10 +116,7 @@ export default function ReviewView({ onBack, onOpenItem, catalog }) {
       {items && items.length === 0 && <p className="cp-note">{REVIEW.empty}</p>}
       {items && items.length > 0 && !finished && (
         <>
-          <div className="pr-progress">
-            <p className="pr-progress__text">{REVIEW.step(at + 1, items.length)}</p>
-            <div className="pr-progress__bar" role="progressbar" aria-label={REVIEW.title} aria-valuemin={1} aria-valuemax={items.length} aria-valuenow={at + 1}><span style={{ width: `${((at + 1) / items.length) * 100}%` }} /></div>
-          </div>
+          <StepRail text={REVIEW.step(at + 1, items.length)} label={REVIEW.title} count={items.length} current={at} states={items.map((_, i) => (i < at ? 'answered' : undefined))} />
           {question && (
             <>
               <p className="dr-from">{REVIEW.question}: {question.quizTitle}</p>

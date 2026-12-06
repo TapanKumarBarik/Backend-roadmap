@@ -1,0 +1,29 @@
+/* The step rail (components/ui/StepRail.jsx): where you are in a quiz, the daily drill, the level check, a review or a deck of flash cards. One chip for each step,
+   in the colour of what became of it. Blue is the step you are on, violet answered, green right, red wrong, an outline not yet. */
+
+.stp { --stp-now: #2563eb; --stp-answered: #7c3aed; --stp-right: #047857; --stp-wrong: #c62828; --stp-on: #fff; margin: var(--space-5) 0 0; }
+:root[data-theme="dark"] .stp { --stp-now: #60a5fa; --stp-answered: #a78bfa; --stp-right: #34d399; --stp-wrong: #f87171; --stp-on: #0b0d10; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .stp { --stp-now: #60a5fa; --stp-answered: #a78bfa; --stp-right: #34d399; --stp-wrong: #f87171; --stp-on: #0b0d10; } }
+
+.stp__text { margin: 0 0 10px; font-size: var(--text-sm); color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.stp__rail { display: flex; flex-wrap: wrap; gap: 6px; }
+.stp__chip {
+  display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 6px; border: 2px solid var(--c, var(--border-strong)); border-radius: 0;
+  background: transparent; color: var(--fg-muted); font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums;
+  transition: background .2s ease, border-color .2s ease, transform .15s ease;
+}
+.stp__chip[data-state="answered"] { --c: var(--stp-answered); background: color-mix(in srgb, var(--c) 18%, var(--bg)); color: var(--fg); }
+.stp__chip[data-state="right"] { --c: var(--stp-right); background: var(--c); color: var(--stp-on); }
+.stp__chip[data-state="wrong"] { --c: var(--stp-wrong); background: var(--c); color: var(--stp-on); }
+.stp__chip[data-now] { outline: 2px solid var(--stp-now); outline-offset: 2px; transform: translateY(-2px); }
+.stp__chip[data-now][data-state="todo"], .stp__chip[data-now][data-state="answered"] { --c: var(--stp-now); background: var(--c); color: var(--stp-on); }
+
+/* Many steps: thin segments, the same colours, no numbers. */
+.stp__rail--bar { gap: 3px; }
+.stp__rail--bar .stp__chip { flex: 1 1 0; min-width: 6px; height: 12px; padding: 0; border-width: 0; background: var(--border-subtle); }
+.stp__rail--bar .stp__chip[data-state="answered"] { background: var(--stp-answered); }
+.stp__rail--bar .stp__chip[data-state="right"] { background: var(--stp-right); }
+.stp__rail--bar .stp__chip[data-state="wrong"] { background: var(--stp-wrong); }
+.stp__rail--bar .stp__chip[data-now] { outline-offset: 1px; background: var(--stp-now); transform: translateY(-1px) scaleY(1.25); }
+
+@media (prefers-reduced-motion: reduce) { .stp__chip { transition: none; } }

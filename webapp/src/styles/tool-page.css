@@ -1042,8 +1042,8 @@ body.tool.tool--lesson::before { opacity: 0.18; mask-image: linear-gradient(180d
 .sd-steps { display: grid; gap: 4px; }
 .sd-step {
   display: grid;
-  grid-template-columns: 1.5rem 1fr;
-  gap: var(--space-2);
+  grid-template-columns: 1.7rem 1fr;
+  gap: var(--space-3);
   align-items: center;
   width: 100%;
   padding: 8px 10px;
@@ -1058,18 +1058,26 @@ body.tool.tool--lesson::before { opacity: 0.18; mask-image: linear-gradient(180d
 }
 .sd-step:hover { background: var(--hover); color: var(--fg); }
 .sd-step.is-current {
-  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
-  border-color: color-mix(in srgb, var(--accent) 35%, var(--border-subtle));
+  background: color-mix(in srgb, var(--c, var(--accent)) 10%, var(--bg));
+  border-color: color-mix(in srgb, var(--c, var(--accent)) 45%, var(--border-subtle));
   color: var(--fg);
   font-weight: 600;
 }
-.sd-step.is-done .sd-step__num { color: var(--signal); }
 .sd-step__num {
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border: 2px solid var(--c, var(--border-strong));
   font-family: var(--mono);
   font-size: 12px;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
-  color: var(--fg-muted);
+  color: var(--c, var(--fg-muted));
+  transition: background .2s ease, transform .15s ease;
 }
+.sd-step.is-done .sd-step__num { background: color-mix(in srgb, var(--c, var(--signal)) 20%, var(--bg)); color: var(--fg); }
+.sd-step.is-current .sd-step__num { background: var(--c, var(--signal)); color: #fff; transform: translateY(-1px); }
 .sd-rail__controls {
   display: grid;
   grid-template-columns: 1fr 1fr;

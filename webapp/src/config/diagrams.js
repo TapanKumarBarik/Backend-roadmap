@@ -5,6 +5,8 @@
 // Why these rules exist: the page used to shrink every diagram to the width of its box. Of the 1,945 diagrams in the curriculum, 1,434 then
 // showed their smallest text below 12px in a 942px box (802 below 8px, the worst at 3px), and a few highlighted regions written for one theme
 // were unreadable in the other.
+import { STEP_COLORS } from './stepColors.js';
+
 export const DIAGRAMS = {
   // No text in a diagram is drawn smaller than this on the page. A diagram that cannot fit its box at this size scrolls sideways inside its
   // frame instead of shrinking further, and the full-screen view shows all of it.
@@ -43,7 +45,7 @@ export const DIAGRAMS = {
   // The step-through player (lib/markdown/diagramStepPlayer.js). Step i is drawn in colors[i % colors.length]: the chip, the badge, and the message and the
   // two participants it is about. Mid-dark hues, so white on them reads (4.5:1) and a 3px line in them is still seen on the dark theme.
   stepper: {
-    colors: ['#2563eb', '#7c3aed', '#db2777', '#c2410c', '#047857', '#0e7490'],
+    colors: STEP_COLORS,
     autoPlayMs: 2400,
     // Full screen ("Present") draws the diagram so its smallest text is this many px (the page's own text is 16.5), as long as the drawing still fits the width;
     // when that is taller than the screen it scrolls to keep the step being shown in the middle. It never blows a drawing up past presentMaxZoom times its own size.

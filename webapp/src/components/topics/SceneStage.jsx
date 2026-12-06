@@ -3,6 +3,7 @@ import { GlyphPaths } from '../game/glyphs.jsx';
 import { useMediaQuery } from '../../hooks/useMediaQuery.js';
 import { arrowHead, changesAt, flowGeometry, formatMetric, metricsAt, shownAt } from '../../lib/scene.js';
 import { SCENE_COPY } from '../../config/topics.js';
+import { STEP_COLORS } from '../../config/stepColors.js';
 import '../../styles/scene.css';
 
 // The scene is drawn on a 100 x 60 canvas. A part is a card that is 17 wide and 13 tall on it (the CSS agrees: .scene__node).
@@ -56,7 +57,7 @@ export default function SceneStage({ scene }) {
   }
 
   return (
-    <section className="scene" aria-label={scene.title} onKeyDown={onKeyDown}>
+    <section className="scene" aria-label={scene.title} onKeyDown={onKeyDown} style={{ '--sc': STEP_COLORS[index % STEP_COLORS.length] }}>
       <header className="scene__head">
         <h3 className="scene__title">{scene.title}</h3>
         <span className="scene__caption"><span className="scene__tag">{SCENE_COPY.illustration}</span> {scene.caption}</span>
@@ -134,7 +135,7 @@ export default function SceneStage({ scene }) {
       <ol className="scene__rail" aria-label={SCENE_COPY.rail}>
         {scene.steps.map((s, i) => (
           <li key={i}>
-            <button type="button" className="scene__dot" data-state={i === index ? 'now' : i < index ? 'past' : 'next'} aria-current={i === index ? 'step' : undefined} onClick={() => go(i)}>
+            <button type="button" className="scene__dot" style={{ '--c': STEP_COLORS[i % STEP_COLORS.length] }} data-state={i === index ? 'now' : i < index ? 'past' : 'next'} aria-current={i === index ? 'step' : undefined} onClick={() => go(i)}>
               <span className="scene__dot-n">{i + 1}</span>
               <span className="scene__dot-l">{s.short || s.title}</span>
             </button>

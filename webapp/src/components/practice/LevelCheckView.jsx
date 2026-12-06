@@ -13,6 +13,7 @@ import { DRILL } from '../../config/code.js';
 import { LEVEL_CHECK } from '../../config/practiceTools.js';
 import { LOAD_WHAT } from '../../config/messages.js';
 import { Button } from '../ui/Button.jsx';
+import StepRail from '../ui/StepRail.jsx';
 import ErrorText from '../common/ErrorText.jsx';
 import Loading from '../common/Loading.jsx';
 import LoadError from '../common/LoadError.jsx';
@@ -81,12 +82,10 @@ export default function LevelCheckView({ onBack, onOpenItem, onOpenPath, catalog
 
           {phase === 'asking' && q && (
             <>
-              <div className="pr-progress">
-                <p className="pr-progress__text">{LEVEL_CHECK.step(at + 1, questions.length)}</p>
-                <div className="pr-progress__bar" role="progressbar" aria-label={LEVEL_CHECK.progressLabel} aria-valuemin={1} aria-valuemax={questions.length} aria-valuenow={at + 1}>
-                  <span style={{ width: `${((at + 1) / questions.length) * 100}%` }} />
-                </div>
-              </div>
+              <StepRail
+                text={LEVEL_CHECK.step(at + 1, questions.length)} label={LEVEL_CHECK.progressLabel} count={questions.length} current={at}
+                states={questions.map((x) => ((picked[x.key] || []).length ? 'answered' : undefined))}
+              />
               <p className="dr-from">{LEVEL_CHECK.area(q.area)}</p>
               <QuestionFieldset question={q} chosen={chosen} onToggle={(id) => setPicked((p) => ({ ...p, [q.key]: toggled(q, p[q.key] || [], id) }))} disabled={busy} selectAll={DRILL.selectAll} rightAnswer={DRILL.rightAnswer} />
               <ErrorText>{problem}</ErrorText>

@@ -10,6 +10,7 @@ import { DRILL } from '../../config/code.js';
 import { LOAD_WHAT } from '../../config/messages.js';
 import { cx } from '../../lib/cx.js';
 import { Button } from '../ui/Button.jsx';
+import StepRail from '../ui/StepRail.jsx';
 import { CrossIcon, TickIcon } from '../common/icons.jsx';
 import ErrorText from '../common/ErrorText.jsx';
 import Loading from '../common/Loading.jsx';
@@ -82,12 +83,10 @@ export default function DrillView({ onBack, onOpenItem, statusMap = {}, onMark =
 
           {!finished && q && (
             <>
-              <div className="pr-progress">
-                <p className="pr-progress__text">{DRILL.step(at + 1, questions.length)}</p>
-                <div className="pr-progress__bar" role="progressbar" aria-label={DRILL.progressLabel} aria-valuemin={1} aria-valuemax={questions.length} aria-valuenow={at + 1}>
-                  <span style={{ width: `${((at + 1) / questions.length) * 100}%` }} />
-                </div>
-              </div>
+              <StepRail
+                text={DRILL.step(at + 1, questions.length)} label={DRILL.progressLabel} count={questions.length} current={at}
+                states={questions.map((x) => (checked[x.key] ? (checked[x.key].correct ? 'right' : 'wrong') : ((picked[x.key] || []).length ? 'answered' : undefined)))}
+              />
               <p className="dr-from">{DRILL.from(q.quizTitle)}</p>
               <fieldset className="dr-question" disabled={!!result}>
                 <legend>{q.text}{q.choose === 'any' && !/select all/i.test(q.text) && <em> {DRILL.selectAll}</em>}</legend>
