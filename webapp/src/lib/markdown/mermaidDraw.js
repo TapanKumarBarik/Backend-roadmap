@@ -163,6 +163,7 @@ function fit(wrap) {
   sizeOf.set(wrap, size);
   const keep = readableWidth(size.width, size.smallest, DIAGRAMS.minTextPx);
   svg.style.minWidth = keep > 0 ? `${Math.ceil(keep)}px` : '';
+  svg.style.setProperty('--natural', `${Math.round(size.width)}px`); // styles/global.css grows a drawing to 1.5 times this in a wide frame
   markWide(wrap);
 }
 
@@ -264,6 +265,23 @@ async function settle(mermaid, wrap, source, svg) {
   return shown;
 }
 
+// "Present" under a stepped diagram opens it full screen with its step bar, already stepping.
+function stepperOptions(wrap) {
+  return { onPresent: (button) => openDiagram(wrap, sizeOf.get(wrap), button, helpers, { step: true }) };
+}
+
+// The main area's width, for styles/global.css: a diagram may leave the reading column when the screen has room. Kept in a custom property on <html>.
+let watchingMain = false;
+function watchMain() {
+  if (watchingMain || typeof ResizeObserver === 'undefined') return;
+  const main = document.getElementById('main');
+  if (!main) return;
+  watchingMain = true;
+  const set = () => document.documentElement.style.setProperty('--main-width', `${main.clientWidth}px`);
+  set();
+  new ResizeObserver(set).observe(main);
+}
+
 async function redrawAll() {
   const wraps = [...document.querySelectorAll('.mermaid-diagram')].filter((w) => w.isConnected && sourceOf.has(w));
   if (!wraps.length) return;
@@ -276,7 +294,7 @@ async function redrawAll() {
       if (wrap.isConnected) {
         paint(wrap, svg);
         fit(wrap);
-        attachDiagramStepper(wrap, sourceOf.get(wrap));
+        attachDiagramStepper(wrap, sourceOf.get(wrap), stepperOptions(wrap));
       }
     } catch { /* keep the drawing it already has */ }
   }
@@ -316,6 +334,7 @@ export async function drawDiagrams(root, given) {
   // that is active right now — the memoized import above only avoids re-fetching the library itself.
   initialize(mermaid);
   watchTheme();
+  watchMain();
 
   for (const code of codes) {
     const host = code.closest('.codeblock') || code.parentElement;
@@ -336,7 +355,7 @@ export async function drawDiagrams(root, given) {
       try {
         const settledSource = await settle(mermaid, wrap, source, svg);
         sourceOf.set(wrap, settledSource);
-        attachDiagramStepper(wrap, settledSource);
+        attachDiagramStepper(wrap, settledSource, stepperOptions(wrap));
       } finally {
         wrap.style.visibility = '';
       }

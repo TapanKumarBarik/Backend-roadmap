@@ -8,6 +8,7 @@ import { DIAGRAMS } from '../../config/diagrams.js';
 import { stepZoom, fitZoom, openingZoom } from './diagramFit.js';
 
 const L = DIAGRAMS.labels;
+const SL = DIAGRAMS.stepper.labels;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 // The room the stage keeps around the diagram, in px (styles/global.css .diagram-viewer__stage has the same padding).
 const STAGE_PADDING = 24;
@@ -69,7 +70,11 @@ function build(overlays) {
   const actual = button({ label: L.actual, hint: L.actualHint, className: 'ui-btn ui-btn--ghost ui-btn--sm' });
   actual.textContent = L.actual;
   const close = button({ label: L.close, className: 'ui-icon-btn ui-icon-btn--ghost ui-icon-btn--sm diagram-viewer__close', content: icon(['M3.5 3.5l9 9', 'M12.5 3.5l-9 9']) });
-  controls.append(zoomOut, zoomLevel, zoomIn, fit, actual, close);
+  // For a diagram that can be stepped through: starts the same step-through player the lesson has, in this view.
+  const stepBtn = button({ label: `▶ ${SL.start}`, hint: SL.startHint, className: 'ui-btn ui-btn--primary ui-btn--sm diagram-viewer__step' });
+  stepBtn.textContent = `▶ ${SL.start}`;
+  stepBtn.hidden = true;
+  controls.append(stepBtn, zoomOut, zoomLevel, zoomIn, fit, actual, close);
   bar.append(title, controls);
 
   const canvas = document.createElement('div');
@@ -84,23 +89,30 @@ function build(overlays) {
   keys.className = 'diagram-viewer__keys';
   keys.textContent = L.keys;
 
-  dialog.append(bar, canvas, keys);
+  // Where the step-through bar stands while the diagram is full screen (it is moved here from under the drawing, and back).
+  const stepSlot = document.createElement('div');
+  stepSlot.className = 'diagram-viewer__steps';
+
+  dialog.append(bar, canvas, stepSlot, keys);
   overlays.overlayRoot().appendChild(dialog);
 
-  const v = { dialog, title, canvas, stage, zoomLevel, overlays, zoom: 1, size: null, svg: null, home: null, placeholder: null, style: null, opener: null, drag: null };
+  const v = { dialog, title, canvas, stage, zoomLevel, stepBtn, stepSlot, stepper: null, stopWatching: null, overlays, zoom: 1, size: null, svg: null, home: null, placeholder: null, style: null, opener: null, drag: null };
 
   const view = () => ({ viewWidth: canvas.clientWidth - 2 * STAGE_PADDING, viewHeight: canvas.clientHeight - 2 * STAGE_PADDING });
-  v.fit = () => setZoom(v, Math.min(DIAGRAMS.zoom.max, Math.max(DIAGRAMS.zoom.min, fitZoom({ naturalWidth: v.size.width, naturalHeight: v.size.height, ...view() }))));
+  v.fit = (most = DIAGRAMS.zoom.max) => setZoom(v, Math.min(most, Math.max(DIAGRAMS.zoom.min, fitZoom({ naturalWidth: v.size.width, naturalHeight: v.size.height, ...view() }))));
   v.view = view;
 
   zoomIn.addEventListener('click', () => setZoom(v, stepZoom(v.zoom, 1, DIAGRAMS.zoom), centre(v)));
   zoomOut.addEventListener('click', () => setZoom(v, stepZoom(v.zoom, -1, DIAGRAMS.zoom), centre(v)));
   fit.addEventListener('click', () => v.fit());
+  stepBtn.addEventListener('click', () => { if (v.stepper) { v.stepper.start(0); v.canvas.focus(); } });
   actual.addEventListener('click', () => setZoom(v, 1, centre(v)));
   close.addEventListener('click', () => dialog.close());
 
   dialog.addEventListener('keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
+    // While stepping, the arrows and space belong to the steps.
+    if (v.stepper && v.stepper.onKey(e)) return;
     if (e.key === '+' || e.key === '=') setZoom(v, stepZoom(v.zoom, 1, DIAGRAMS.zoom), centre(v));
     else if (e.key === '-' || e.key === '_') setZoom(v, stepZoom(v.zoom, -1, DIAGRAMS.zoom), centre(v));
     else if (e.key === '0') v.fit();
@@ -135,6 +147,34 @@ function build(overlays) {
 
   dialog.addEventListener('close', () => giveBack(v));
   return v;
+}
+
+/**
+ * The view for stepping through a diagram: its text at least presentMinTextPx where the width allows, not shrunk to fit the height as "Fit" does, and
+ * scrolled so the step being shown is in the middle. A tall sequence diagram on a laptop screen was otherwise drawn at 56% with 9px text.
+ */
+function presentView(v) {
+  const { viewWidth, viewHeight } = v.view();
+  const fit = fitZoom({ naturalWidth: v.size.width, naturalHeight: v.size.height, viewWidth, viewHeight });
+  const widthFit = viewWidth / v.size.width;
+  const want = v.size.smallest > 0 ? DIAGRAMS.stepper.presentMinTextPx / v.size.smallest : 1;
+  const zoom = Math.min(Math.max(want, fit), Math.max(widthFit, fit), DIAGRAMS.stepper.presentMaxZoom);
+  setZoom(v, Math.min(DIAGRAMS.zoom.max, Math.max(DIAGRAMS.zoom.min, zoom)));
+  followStep(v, false);
+}
+
+/** Scroll the canvas so the message of the current step is in its middle. */
+function followStep(v, smooth = true) {
+  const el = v.svg && v.svg.querySelector('.is-step-active');
+  if (!el) return;
+  const c = v.canvas.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const reduce = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  v.canvas.scrollTo({
+    top: v.canvas.scrollTop + (r.top - c.top) - c.height / 2 + r.height / 2,
+    left: v.canvas.scrollLeft + (r.left - c.left) - c.width / 2 + r.width / 2,
+    behavior: smooth && !reduce ? 'smooth' : 'auto'
+  });
 }
 
 /** The middle of the canvas, the point a button's zoom keeps still. */
@@ -175,7 +215,7 @@ function headingBefore(element) {
  * mermaidRender.js measured them. `opener` gets focus back when the view closes. `overlays` is { overlayRoot, setAppInert } from
  * components/ui/overlays.js.
  */
-export function openDiagram(frame, size, opener, overlays) {
+export function openDiagram(frame, size, opener, overlays, options = {}) {
   const svg = frame.querySelector('.diagram-scroll svg');
   if (!svg || !size || !(size.width > 0)) return;
   const v = viewer || (viewer = build(overlays));
@@ -194,12 +234,33 @@ export function openDiagram(frame, size, opener, overlays) {
   v.stage.appendChild(svg);
   const heading = headingBefore(frame);
   v.title.textContent = heading ? `${L.dialog}: ${heading}` : L.dialog;
+  // A diagram with a step-through player brings its bar along: it stands under the drawing here, and "Present" starts it at once.
+  const stepper = frame.__diagramStepper || null;
+  v.stepper = stepper;
+  v.stepBtn.hidden = true;
+  if (stepper) {
+    stepper.mount(v.stepSlot);
+    if (options.step && !stepper.isActive()) stepper.start(0);
+    let wasActive = stepper.isActive();
+    const sync = () => {
+      v.stepBtn.hidden = stepper.isActive();
+      // The bar appears or goes away, so the room for the drawing changes: fit it again so it is still all there.
+      if (wasActive !== stepper.isActive()) { wasActive = stepper.isActive(); requestAnimationFrame(() => { if (v.dialog.open && stepper.isActive()) presentView(v); else if (v.dialog.open) v.fit(); }); }
+      else if (stepper.isActive() && v.dialog.open) followStep(v);
+    };
+    v.stopWatching = stepper.onChange(sync);
+    v.stepBtn.hidden = stepper.isActive();
+  }
   v.overlays.setAppInert(true);
   v.dialog.showModal();
   v.zoom = 1;
-  setZoom(v, openingZoom({ naturalWidth: size.width, naturalHeight: size.height, smallestFontPx: size.smallest, minTextPx: DIAGRAMS.minTextPx, zoom: DIAGRAMS.zoom, ...v.view() }));
-  v.canvas.scrollLeft = 0;
-  v.canvas.scrollTop = 0;
+  if (stepper && stepper.isActive()) {
+    presentView(v);
+  } else {
+    setZoom(v, openingZoom({ naturalWidth: size.width, naturalHeight: size.height, smallestFontPx: size.smallest, minTextPx: DIAGRAMS.minTextPx, zoom: DIAGRAMS.zoom, ...v.view() }));
+    v.canvas.scrollLeft = 0;
+    v.canvas.scrollTop = 0;
+  }
   v.canvas.focus();
 }
 
@@ -212,6 +273,14 @@ function giveBack(v) {
   if (home && home.isConnected && placeholder && placeholder.parentNode === home) home.insertBefore(svg, placeholder);
   else svg.remove();
   placeholder?.remove();
+  if (v.stepper) {
+    if (v.stopWatching) v.stopWatching();
+    v.stepper.unmount();
+    v.stepper.refresh(); // the drawing's own style was put back above, with whatever step colour it had when the view opened
+    v.stepper = null;
+    v.stopWatching = null;
+  }
+  v.stepBtn.hidden = true;
   v.svg = null;
   v.home = null;
   v.placeholder = null;

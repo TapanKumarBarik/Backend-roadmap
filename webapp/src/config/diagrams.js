@@ -40,6 +40,22 @@ export const DIAGRAMS = {
   minContrast: 4.5,
   darkInk: '#16181c',
   lightInk: '#ffffff',
+  // The step-through player (lib/markdown/diagramStepPlayer.js). Step i is drawn in colors[i % colors.length]: the chip, the badge, and the message and the
+  // two participants it is about. Mid-dark hues, so white on them reads (4.5:1) and a 3px line in them is still seen on the dark theme.
+  stepper: {
+    colors: ['#2563eb', '#7c3aed', '#db2777', '#c2410c', '#047857', '#0e7490'],
+    autoPlayMs: 2400,
+    // Full screen ("Present") draws the diagram so its smallest text is this many px (the page's own text is 16.5), as long as the drawing still fits the width;
+    // when that is taller than the screen it scrolls to keep the step being shown in the middle. It never blows a drawing up past presentMaxZoom times its own size.
+    presentMinTextPx: 15,
+    presentMaxZoom: 2,
+    labels: {
+      start: 'Step through', startHint: 'Reveal this diagram one step at a time',
+      back: 'Back', next: 'Next', play: 'Auto-play', pause: 'Pause', showAll: 'Show all',
+      present: 'Present', presentHint: 'Step through it full screen',
+      steps: 'Diagram steps', step: (i, n) => `Step ${i} of ${n}`
+    }
+  },
   labels: {
     open: 'Full screen',
     openHint: 'Open this diagram full screen (zoom and pan)',

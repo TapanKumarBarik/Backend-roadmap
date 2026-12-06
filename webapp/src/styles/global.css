@@ -453,20 +453,15 @@ li.node.planned > .row.sel .name { color: var(--fg-muted); }
     var(--corner) bottom right / 5px 1.6px no-repeat, var(--corner) bottom right / 1.6px 5px no-repeat;
 }
 @media print { .diagram-tools, .diagram-stepper { display: none; } .mermaid-diagram .diagram-scroll { overflow: visible; } }
-.mermaid-diagram.is-stepping [data-step-idx] { transition: opacity .22s ease; }
-@media (prefers-reduced-motion: reduce) { .mermaid-diagram.is-stepping [data-step-idx] { transition: none; } }
-.mermaid-diagram.is-stepping .is-step-hidden { opacity: 0; pointer-events: none; }
-.mermaid-diagram.is-stepping .is-step-active { filter: drop-shadow(0 0 3px var(--accent)); }
-.diagram-stepper { padding: 10px 14px; border-top: 1px solid var(--border-subtle); background: var(--bg-raised); display: grid; gap: 8px; }
-.diagram-stepper__caption { margin: 0; font-size: 13px; color: var(--fg); font-weight: 500; }
-.diagram-stepper__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.diagram-stepper__dots { display: inline-flex; align-items: center; gap: 4px; margin: 0 auto 0 6px; flex-wrap: wrap; }
-.diagram-stepper__dot { position: relative; width: 9px; height: 9px; padding: 0; border-radius: 0; border: 1px solid var(--border-strong); background: transparent; cursor: pointer; }
-/* A 9px dot is too small to hit with a thumb: the hit area reaches past the dot (the 4px gap keeps neighbours apart). */
-.diagram-stepper__dot::after { content: ''; position: absolute; inset: -8px -3px; }
-.diagram-stepper__dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.diagram-stepper__dot.is-done { background: var(--fg-muted); border-color: var(--fg-muted); }
-.diagram-stepper__dot.is-active { background: var(--accent); border-color: var(--accent); transform: scale(1.25); }
+/* On a wide screen a diagram leaves the reading column and takes the room the screen has (the column is 944px whatever the window): up to the width of the
+   main area less a margin, 1500px at most, and a drawing narrower than that grows to 1.5 times its own size, so its text is readable from further back.
+   --main-width is set by lib/markdown/mermaidDraw.js; without it, or on a screen with no room to spare, nothing changes. */
+#content .mermaid-diagram {
+  --fig-w: max(100%, min(calc(var(--main-width, 0px) - 96px), 1500px));
+  width: var(--fig-w); margin-left: calc((100% - var(--fig-w)) / 2);
+}
+#content .mermaid-diagram .diagram-scroll svg { width: min(100%, calc(var(--natural, 100%) * 1.5)); max-width: none !important; }
+@media print { #content .mermaid-diagram { width: auto; margin-left: 0; } #content .mermaid-diagram .diagram-scroll svg { width: auto; max-width: 100% !important; } }
 
 /* The full-screen view (lib/markdown/diagramViewer.js): a native <dialog> in #overlays that fills the screen. */
 dialog.diagram-viewer {
@@ -486,6 +481,8 @@ dialog.diagram-viewer::backdrop { background: var(--scrim, rgba(0, 0, 0, .5)); }
 .diagram-viewer__controls { display: flex; align-items: center; gap: 4px; }
 .diagram-viewer__zoom { min-width: 48px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--fg-muted); }
 .diagram-viewer__close { margin-left: 8px; }
+.diagram-viewer__steps { flex: none; background: var(--bg-raised); }
+.diagram-viewer__steps:empty { display: none; }
 .diagram-viewer__canvas {
   flex: 1; min-height: 0; overflow: auto; background: var(--bg-sunken); cursor: grab; overscroll-behavior: contain;
 }
@@ -668,17 +665,33 @@ h1:hover .anchor, h2:hover .anchor, h3:hover .anchor, h4:hover .anchor { opacity
 /* task list checkboxes in md */
 #content input[type=checkbox] { margin-right: 7px; accent-color: var(--accent); }
 
-/* language tabs ({{tabs}} & ````carousel) */
+/* language tabs ({{tabs}} & ````carousel): each language has its own colour, on the dot before its name and on the line under the tab that is open. */
 .tabs { border: 1px solid var(--border); border-radius: var(--r-md); margin: 0 0 18px; overflow: hidden; }
-.tab-buttons { display: flex; flex-wrap: wrap; gap: 0; background: var(--bg-sunken); border-bottom: 1px solid var(--border); padding: 0 6px; }
+.tab-buttons { display: flex; flex-wrap: wrap; gap: 2px; background: var(--bg-sunken); border-bottom: 1px solid var(--border); padding: 4px 6px 0; }
 .tab-btn {
-  font-size: 13px; font-weight: 600; padding: 9px 15px; border: none;
-  background: transparent; color: var(--fg-muted); border-bottom: 2px solid transparent; margin-bottom: -1px;
+  --lang: var(--fg-subtle);
+  display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; padding: 9px 14px; border: none;
+  background: transparent; color: var(--fg-muted); border-bottom: 3px solid transparent; margin-bottom: -1px; cursor: pointer;
+  transition: background .15s ease, color .15s ease;
 }
-.tab-btn:hover { color: var(--fg); }
-.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+.tab-btn::before { content: ''; width: 9px; height: 9px; background: var(--lang); flex: none; }
+.tab-btn:hover { color: var(--fg); background: color-mix(in srgb, var(--lang) 10%, transparent); }
+.tab-btn.active { color: var(--fg); border-bottom-color: var(--lang); background: color-mix(in srgb, var(--lang) 12%, var(--bg-raised)); }
+.tab-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tab-btn[data-lang="Go"] { --lang: #00add8; }
+.tab-btn[data-lang="Python"] { --lang: #3776ab; }
+.tab-btn[data-lang="TypeScript"] { --lang: #3178c6; }
+.tab-btn[data-lang="JavaScript"], .tab-btn[data-lang="Node.js"] { --lang: #c9a400; }
+.tab-btn[data-lang="C#"] { --lang: #7c3aed; }
+.tab-btn[data-lang="Java"] { --lang: #e11d48; }
+.tab-btn[data-lang="Rust"] { --lang: #c2410c; }
+.tab-btn[data-lang="Bash"], .tab-btn[data-lang="Shell"], .tab-btn[data-lang="PowerShell"] { --lang: #16a34a; }
+.tab-btn[data-lang="SQL"] { --lang: #d97706; }
+.tab-btn[data-lang="YAML"], .tab-btn[data-lang="JSON"], .tab-btn[data-lang="Dockerfile"], .tab-btn[data-lang="HTTP"], .tab-btn[data-lang="GraphQL"] { --lang: #0891b2; }
+.tab-btn[data-lang="C++"], .tab-btn[data-lang="C"] { --lang: #0369a1; }
 .tab-panes { padding: 14px 16px 2px; }
 .tab-pane > *:first-child { margin-top: 0; }
+@media (prefers-reduced-motion: reduce) { .tab-btn { transition: none; } }
 
 /* KaTeX math blocks & inline expressions */
 #content .math-display {

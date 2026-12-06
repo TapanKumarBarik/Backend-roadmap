@@ -174,7 +174,7 @@ test('the same token marks an escape sequence in a plain code block, a diagram l
   await context.close();
 });
 
-test('on a wide screen a lesson\'s prose, callouts and rules end at one edge, and code, tables and diagrams keep the whole column', async () => {
+test('on a wide screen a lesson\'s prose, callouts and rules end at one edge, and code and tables keep the whole column, and diagrams at least that', async () => {
   const { context, page, goto } = await open('/backend/01-request-response-fundamentals/01-http-protocol-basics/', { width: 1800, height: 900 });
   await goto();
   await page.waitForSelector('#content .cblock-tip');
@@ -189,7 +189,9 @@ test('on a wide screen a lesson\'s prose, callouts and rules end at one edge, an
   });
   assert.ok(widths.paragraph < widths.column, 'the column is wider than a line of text, or there is nothing to line up');
   for (const name of ['callout', 'list', 'quote', 'rule', 'heading']) assert.ok(Math.abs(widths[name] - widths.paragraph) <= 1, `${name} is ${widths[name]}px, the paragraph ${widths.paragraph}px`);
-  for (const name of ['code', 'table', 'diagram']) assert.equal(widths[name], widths.column, `${name} keeps the whole column`);
+  for (const name of ['code', 'table']) assert.equal(widths[name], widths.column, `${name} keeps the whole column`);
+  // A diagram keeps at least the column and, on a screen with room to spare, takes more of it (test/e2e/diagram-stepper.e2e.mjs measures how much).
+  assert.ok(widths.diagram >= widths.column, `the diagram is ${widths.diagram}px, the column ${widths.column}px`);
   assert.ok(widths.sideways <= 0, 'and nothing makes the page scroll sideways');
   await context.close();
 });
