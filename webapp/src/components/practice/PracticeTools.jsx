@@ -50,7 +50,7 @@ export default function PracticeTools({ statusMap, onOpen, onMark }) {
         <Tool glyph="target" title={TOOLS.level.title} lead={TOOLS.level.lead} note={level ? TOOLS.level.done(new Date(level.at).toLocaleDateString()) : null} label={level ? TOOLS.level.again : TOOLS.level.start} onOpen={() => onOpen('level')} />
         <Tool glyph="users" title={TOOLS.mock.title} lead={TOOLS.mock.lead} note={best >= 0 ? TOOLS.mock.best(best) : null} label={TOOLS.mock.start} onOpen={() => onOpen('mock')} />
         <Tool glyph="nodes" title="Design mock interview" lead="45-minute LLD & System Design prompts with a diagram board and rubric." label="Start design mock" onOpen={() => onOpen('design-mock')} />
-        <Tool glyph="layers" title="System design whiteboard" lead="Drag components, connect flows, and run a rule-based architecture review." label="Open whiteboard" onOpen={() => onOpen('whiteboard')} />
+        <Tool glyph="layers" title="System design stress test" lead="Draw a design, then watch it run: peak traffic, a 3× launch, a dead cache or database. Scored out of 100." label="Stress my design" onOpen={() => onOpen('whiteboard')} />
         <Tool glyph="spark" title="Pick the right tool" lead="Daily 3-round rapid-fire architecture trade-off game." note={tradeoffDone ? 'Completed today' : null} label={tradeoffDone ? 'Review today' : "Play today's 3 rounds"} onOpen={() => onOpen('tradeoff')} />
       </div>
     </section>

@@ -5,6 +5,7 @@
       "title": "Design a URL Shortener (100M links/day)",
       "difficulty": "intermediate",
       "prompt": "Handle 100M new short URLs/day and 10B redirects/day with sub-50ms p99 redirect latency and zero single points of failure.",
+      "load": { "rps": 6000, "readRatio": 0.95 },
       "rubric": [
         { "id": "lb", "type": "has_component", "component": "lb", "label": "Load balancer at edge", "failText": "Add a Load Balancer to distribute redirect traffic across stateless API nodes.", "lesson": "system-design/06-load-balancing/01-load-balancer-fundamentals/README.md" },
         { "id": "cache", "type": "cache_before_db", "label": "Cache in front of database", "failText": "Wire a Cache on the read path so hot short codes avoid hitting the database.", "lesson": "backend/05-caching-and-performance/00-caching-fundamentals/README.md" },
@@ -17,6 +18,7 @@
       "title": "Design a Distributed Rate Limiter",
       "difficulty": "intermediate",
       "prompt": "Enforce per-user and per-API-key rate limits at the edge across multiple gateway instances with sub-5ms overhead.",
+      "load": { "rps": 10000, "readRatio": 0.7 },
       "rubric": [
         { "id": "gw", "type": "has_component", "component": "gateway", "label": "API Gateway in request path", "failText": "Place an API Gateway in front of backend services to reject 429s early.", "lesson": "system-design/03-api-design/13-distributed-rate-limiting/README.md" },
         { "id": "cache", "type": "has_component", "component": "cache", "label": "Shared Redis counter store", "failText": "Add a Cache (Redis) to share token-bucket state across gateway instances.", "lesson": "system-design/07-caching/16-distributed-caching/README.md" },
@@ -29,6 +31,7 @@
       "title": "Design a Multi-Channel Notification Service",
       "difficulty": "intermediate",
       "prompt": "Deliver 50M Push, Email, and SMS notifications per day with priority queues, retries, and user preference checks.",
+      "load": { "rps": 3000, "readRatio": 0.2 },
       "rubric": [
         { "id": "lb", "type": "has_component", "component": "lb", "label": "Load balancer for ingestion API", "failText": "Add a Load Balancer in front of the notification API.", "lesson": "system-design/06-load-balancing/01-load-balancer-fundamentals/README.md" },
         { "id": "queue", "type": "writes_via_queue", "label": "Async dispatch via Message Queue", "severity": "missing", "failText": "Connect Service -> Queue (async) to decouple API ingestion from slow vendor calls.", "lesson": "backend/06-background-processing-and-realtime/00-task-queues-fundamentals/README.md" },
@@ -41,6 +44,7 @@
       "title": "Design a Social News Feed",
       "difficulty": "advanced",
       "prompt": "Serve personalized timelines in < 200ms for 50M DAU, handling both regular users and celebrity fan-out.",
+      "load": { "rps": 8000, "readRatio": 0.9 },
       "rubric": [
         { "id": "cdn", "type": "has_component", "component": "cdn", "label": "CDN for media assets", "failText": "Add a CDN for images/videos referenced by feed posts.", "lesson": "backend/01-request-response-fundamentals/12-cdn-and-edge-caching/README.md" },
         { "id": "cache", "type": "cache_before_db", "label": "Timeline cache in Redis", "failText": "Add a Cache wired to your feed Service for precomputed timeline lists.", "lesson": "system-design/07-caching/16-distributed-caching/README.md" },
@@ -53,6 +57,7 @@
       "title": "Design a Video Streaming Platform",
       "difficulty": "intermediate",
       "prompt": "Ingest uploaded videos, transcode them into adaptive HLS bitrates, and stream globally with low buffering.",
+      "load": { "rps": 4000, "readRatio": 0.9 },
       "rubric": [
         { "id": "storage", "type": "has_component", "component": "storage", "label": "Object Storage for raw & transcoded segments", "failText": "Add Object Storage (S3/GCS) for video segments.", "lesson": "system-design/15-storage/01-object-storage-fundamentals/README.md" },
         { "id": "cdn", "type": "edge_between", "from": "cdn", "to": "storage", "label": "CDN backed by Object Storage", "failText": "Connect CDN -> Object Storage so video chunks are served from edge PoPs.", "lesson": "backend/01-request-response-fundamentals/12-cdn-and-edge-caching/README.md" },
@@ -65,6 +70,7 @@
       "title": "Design a Real-Time Chat System",
       "difficulty": "advanced",
       "prompt": "Support 1:1 and group messaging with WebSockets, online presence, and durable message history.",
+      "load": { "rps": 5000, "readRatio": 0.6 },
       "rubric": [
         { "id": "lb", "type": "has_component", "component": "lb", "label": "Load balancer for WebSocket gateways", "failText": "Add a Load Balancer in front of your real-time chat Service/gateways.", "lesson": "system-design/06-load-balancing/01-load-balancer-fundamentals/README.md" },
         { "id": "cache", "type": "has_component", "component": "cache", "label": "Presence & session registry cache", "failText": "Add a Cache (Redis) to track online presence and active gateway mappings.", "lesson": "system-design/07-caching/16-distributed-caching/README.md" },
@@ -77,6 +83,7 @@
       "title": "Design an Idempotent Payment Engine",
       "difficulty": "advanced",
       "prompt": "Process checkout payments with strict idempotency, double-entry ledger durability, and async webhook/receipt dispatch.",
+      "load": { "rps": 1500, "readRatio": 0.4 },
       "rubric": [
         { "id": "gw", "type": "has_component", "component": "gateway", "label": "API Gateway for auth & rate limits", "failText": "Place an API Gateway before the payment Service.", "lesson": "system-design/03-api-design/17-api-gateway-explained/README.md" },
         { "id": "cache", "type": "has_component", "component": "cache", "label": "Distributed lock / idempotency cache", "failText": "Add a Cache for fast idempotency-key deduplication / distributed locks.", "lesson": "backend/10-distributed-systems-patterns/01-idempotency-in-practice/README.md" },
@@ -89,6 +96,7 @@
       "title": "Design Search Autocomplete",
       "difficulty": "intermediate",
       "prompt": "Return top-10 query suggestions in < 50ms per keystroke while updating popularity weights from billions of search logs.",
+      "load": { "rps": 15000, "readRatio": 0.99 },
       "rubric": [
         { "id": "cdn", "type": "has_component", "component": "cdn", "label": "Edge/CDN caching for top prefixes", "failText": "Add a CDN for popular single/two-letter prefix responses.", "lesson": "backend/01-request-response-fundamentals/12-cdn-and-edge-caching/README.md" },
         { "id": "cache", "type": "cache_before_db", "label": "In-memory trie / prefix cache", "failText": "Wire a Cache in front of the Database for sub-50ms prefix lookups.", "lesson": "backend/05-caching-and-performance/00-caching-fundamentals/README.md" },
@@ -101,6 +109,7 @@
       "title": "Design Dropbox / Cloud File Sync",
       "difficulty": "advanced",
       "prompt": "Sync chunked files across devices with deduplication, metadata versioning, and pre-signed direct-to-storage uploads.",
+      "load": { "rps": 2500, "readRatio": 0.5 },
       "rubric": [
         { "id": "storage", "type": "has_component", "component": "storage", "label": "Object Storage for file chunks", "failText": "Add Object Storage for immutable content-addressed file chunks.", "lesson": "system-design/15-storage/05-pre-signed-urls-sas-tokens/README.md" },
         { "id": "client_store", "type": "edge_between", "from": "client", "to": "storage", "label": "Direct Client -> Object Storage upload", "failText": "Connect Client -> Object Storage (pre-signed URL) so large chunks bypass app servers.", "lesson": "system-design/15-storage/05-pre-signed-urls-sas-tokens/README.md" },
@@ -113,6 +122,7 @@
       "title": "Design a Real-Time Analytics Pipeline",
       "difficulty": "intermediate",
       "prompt": "Ingest 500k clickstream events/sec, aggregate rolling 1-minute metrics, and archive raw events to cold storage.",
+      "load": { "rps": 20000, "readRatio": 0.05 },
       "rubric": [
         { "id": "lb", "type": "has_component", "component": "lb", "label": "Load balancer for collector tier", "failText": "Add a Load Balancer in front of ingestion collector Services.", "lesson": "system-design/06-load-balancing/01-load-balancer-fundamentals/README.md" },
         { "id": "queue", "type": "writes_via_queue", "label": "Durable Kafka buffer", "severity": "missing", "failText": "Connect Service -> Queue (async) to absorb traffic spikes before DB/storage writes.", "lesson": "system-design/10-messaging/04-kafka-topics-partitions-offsets/README.md" },
