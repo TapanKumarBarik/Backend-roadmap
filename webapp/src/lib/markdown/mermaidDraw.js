@@ -8,6 +8,8 @@ import { DIAGRAMS } from '../../config/diagrams.js';
 import { readableWidth, isSideways, topDown, viewBoxSize, preferTopDown, regionTint, parseColor, over, inkFor, wrappedFigures, boxActors, fitNotesToText } from './diagramFit.js';
 import { openDiagram } from './diagramViewer.js';
 import { attachDiagramStepper } from './diagramStepPlayer.js';
+import { colorizeDiagram, hex, lift, mix } from './diagramColor.js';
+import { STEP_COLORS } from '../../config/stepColors.js';
 
 // What this module uses from the first page's code (lib/markdown/mermaidRender.js passes it in). Passed, not imported: a module both
 // bundles import is split out into a chunk of its own, and importing these three split the first page's code into 18 chunks that
@@ -33,26 +35,54 @@ function cssVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-// A plain --border gray outline read as flat and utilitarian rather than
-// designed. --link is the one accent color this app already uses to mean
-// "something purposeful, follow me" (real hyperlinks) — reusing it for node
-// borders and connecting arrows gives a diagram a clear focal color without
-// introducing a palette the rest of the app doesn't already have.
+// The theme: nodes, states, classes and entities in a tint of blue with a blue border, slate lines, amber notes, and the activation bars and label boxes of a
+// sequence diagram in violet; what is on the page keeps the page's own ink and cards. The colours are the step colours (config/stepColors.js) mixed into the
+// page's card colour, so they are as pale (or as deep, in the dark theme) as the page they sit on. lib/markdown/diagramColor.js then colours what means
+// something: a flowchart node by its role, a sequence participant and its messages.
+const WHITE = { r: 255, g: 255, b: 255 };
+const BLACK = { r: 0, g: 0, b: 0 };
+function look() {
+  const dark = isDarkTheme();
+  const card = parseColor(cssVar('--bg-raised')) || (dark ? BLACK : WHITE);
+  const ink = parseColor(cssVar('--fg')) || (dark ? WHITE : BLACK);
+  const [blue] = STEP_COLORS.map(parseColor);
+  return { dark, card, ink, plain: mix(blue, card, dark ? 0.26 : 0.12) };
+}
+
 function themeVariables() {
+  const { dark, card, plain } = look();
+  const [blue, violet, , amber] = STEP_COLORS.map(parseColor);
+  const line = dark ? '#94a3b8' : '#475569';
   return {
     background: cssVar('--bg-sunken'),
-    primaryColor: cssVar('--bg-raised'),
+    primaryColor: hex(plain),
     primaryTextColor: cssVar('--fg'),
-    primaryBorderColor: cssVar('--link'),
+    primaryBorderColor: hex(lift(blue, dark)),
     secondaryColor: cssVar('--bg-sunken'),
     tertiaryColor: cssVar('--bg-sunken'),
-    lineColor: cssVar('--link'),
+    lineColor: line,
     textColor: cssVar('--fg'),
     fontFamily: cssVar('--sans'),
-    // Sequence-diagram notes in the app's own quiet violet instead of mermaid's sticky-note yellow, which glared in the dark theme.
-    noteBkgColor: cssVar('--signal-bg'),
+    // Sequence diagrams: participants, messages, activations and label boxes.
+    actorBkg: hex(plain),
+    actorBorder: hex(lift(blue, dark)),
+    actorTextColor: cssVar('--fg'),
+    actorLineColor: hex(mix(blue, card, 0.5)),
+    signalColor: line,
+    signalTextColor: cssVar('--fg'),
+    activationBkgColor: hex(mix(violet, card, dark ? 0.35 : 0.2)),
+    activationBorderColor: hex(lift(violet, dark)),
+    labelBoxBkgColor: hex(mix(violet, card, dark ? 0.26 : 0.12)),
+    labelBoxBorderColor: hex(lift(violet, dark)),
+    labelTextColor: cssVar('--fg'),
+    loopTextColor: cssVar('--fg'),
+    // Entity-relationship tables: the rows alternate between two tints of the primary colour (mermaid derives them from it, and came out near-white in the dark theme).
+    rowOdd: hex(mix(blue, card, dark ? 0.08 : 0.04)),
+    rowEven: hex(mix(blue, card, dark ? 0.16 : 0.09)),
+    // Notes in a warm amber tint, which reads in both themes (mermaid's own sticky-note yellow glared in the dark one).
+    noteBkgColor: hex(mix(amber, card, dark ? 0.3 : 0.13)),
     noteTextColor: cssVar('--fg'),
-    noteBorderColor: cssVar('--signal-line')
+    noteBorderColor: hex(lift(amber, dark))
   };
 }
 
@@ -157,6 +187,7 @@ function fit(wrap) {
   if (!svg) return;
   // A note narrower than its longest line is widened first, so the size measured below is the size of what is drawn.
   if (DIAGRAMS.widenNotes && svg.getAttribute('aria-roledescription') === 'sequence') fitNotesToText(svg, DIAGRAMS.notePadding);
+  colorizeDiagram(scrollerOf(wrap), sourceOf.get(wrap), look());
   fixLabelContrast(scrollerOf(wrap));
   const box = svg.viewBox && svg.viewBox.baseVal;
   const size = { width: box ? box.width : 0, height: box ? box.height : 0, smallest: smallestFont(svg) };

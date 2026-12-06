@@ -1,4 +1,5 @@
 import { extractDiagramSteps } from './diagramStep.js';
+import { messageGroups } from './diagramColor.js';
 import { DIAGRAMS } from '../../config/diagrams.js';
 import '../../styles/diagram-stepper.css';
 
@@ -11,14 +12,8 @@ const S = DIAGRAMS.stepper;
 const L = S.labels;
 
 function tagSequenceSteps(svg, count) {
-  // A message is drawn as its text, then its line: one text element for each wrapped line of the label, so a long message has several. Group the texts
-  // that come before a line with that line (document order), instead of pairing the nth text with the nth line, which drifts at the first wrapped message.
-  const groups = [];
-  let texts = [];
-  for (const el of svg.querySelectorAll('.messageText, .messageLine0, .messageLine1')) {
-    if (el.classList.contains('messageText')) texts.push(el);
-    else { groups.push({ texts, line: el }); texts = []; }
-  }
+  // A message is its text, then its line (one text element for each wrapped line of the label): lib/markdown/diagramColor.js groups them in the order written.
+  const groups = messageGroups(svg);
   const nums = [...svg.querySelectorAll('.sequenceNumber')];
   const n = Math.min(count, groups.length);
   for (let i = 0; i < n; i += 1) {
