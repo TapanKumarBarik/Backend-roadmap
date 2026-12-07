@@ -16,32 +16,14 @@ Producers publish messages with a `routing_key` to an exchange; the exchange eva
 #### 1. Producer-to-Exchange-to-Queue Routing
 
 ```mermaid
-flowchart LR
-    subgraph Producers ["Producers"]
-        P1["Order<br/>Service"]
-        P2["Billing<br/>Service"]
-    end
+flowchart TD
+    P1["Order Service"] -->|"orders.eu.buy"| EX_TOPIC{{"Topic Exchange"}}
+    P2["Billing Service"] -->|"pay.charge"| EX_DIRECT{{"Direct Exchange"}}
+    EX_FANOUT{{"Fanout Exchange"}} --> Q_CACHE[("cache.invalidate")]
 
-    subgraph Exchanges ["Exchanges"]
-        EX_TOPIC{{"Topic<br/>(Wildcards)"}}
-        EX_DIRECT{{"Direct<br/>(Exact)"}}
-        EX_FANOUT{{"Fanout<br/>(Broadcast)"}}
-    end
-
-    subgraph Queues ["Durable Queues"]
-        Q_EU[("orders.eu")]
-        Q_ALL_ORDERS[("orders.audit")]
-        Q_PAY[("payment.process")]
-        Q_CACHE[("cache.invalidate")]
-    end
-
-    P1 -->|"orders.eu.buy"| EX_TOPIC
-    P2 -->|"pay.charge"| EX_DIRECT
-
-    EX_TOPIC -->|"orders.eu.#"| Q_EU
-    EX_TOPIC -->|"orders.#"| Q_ALL_ORDERS
-    EX_DIRECT -->|"pay.charge"| Q_PAY
-    EX_FANOUT --> Q_CACHE
+    EX_TOPIC -->|"orders.eu.#"| Q_EU[("orders.eu")]
+    EX_TOPIC -->|"orders.#"| Q_ALL_ORDERS[("orders.audit")]
+    EX_DIRECT -->|"pay.charge"| Q_PAY[("payment.process")]
 
     classDef prod fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
     classDef ex fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
@@ -90,15 +72,14 @@ sequenceDiagram
     autonumber
     participant Queue as Durable Queue
     participant Worker as Worker Process
-    participant DB as Postgres DB
     participant DLX as Dead-Letter (DLX)
 
     Queue->>Worker: basic_deliver (Tag: 101, Order #890)
-    Worker->>DB: INSERT order row (Success)
-    Worker->>Queue: basic_ack(Tag=101) -> Deleted from disk
-    Queue->>Worker: basic_deliver (Tag: 102, Corrupted JSON)
+    Worker->>Worker: INSERT order in Postgres (Success)
+    Worker->>Queue: basic_ack(Tag=101) -> Deleted
+    Queue->>Worker: basic_deliver (Tag: 102, Bad JSON)
     Worker->>Queue: basic_nack(Tag=102, requeue=false)
-    Queue->>DLX: Route poison pill to dead_letters queue
+    Queue->>DLX: Route poison pill to dead_letters
 ```
 
 ---

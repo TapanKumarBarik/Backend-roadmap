@@ -36,24 +36,12 @@ sequenceDiagram
 Delivering webhooks requires bulletproof decoupling. If your database writes the order, but the server crashes before enqueueing the webhook, the event is permanently lost. The **Transactional Outbox Pattern** ensures zero event loss:
 
 ```mermaid
-flowchart LR
-    subgraph CoreService ["1. Core TX"]
-        API["POST /checkout<br/>TX: orders +<br/>webhook_outbox"]
-    end
-
-    subgraph OutboxRelay ["2. Dispatch"]
-        RELAY[("Outbox Poller<br/>& Queue")]
-    end
-
-    subgraph FanOutWorkers ["3. Delivery Tier"]
-        W1["Worker 1"] -->|"3s"| C1["Consumer A"]
-        W2["Worker 2"] -->|"3s"| C2["Consumer B"]
-        W1 -. "500" .-> RETRY["Retry"]
-    end
-
-    API -.-> RELAY
-    RELAY --> W1
-    RELAY --> W2
+flowchart TD
+    API["POST /checkout (TX: orders + outbox)"] -.-> RELAY[("Outbox Poller & Queue")]
+    RELAY --> W1["Worker 1"] & W2["Worker 2"]
+    W1 -->|"3s"| C1["Consumer A"]
+    W2 -->|"3s"| C2["Consumer B"]
+    W1 -. "500" .-> RETRY["Retry"]
 
     classDef core fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
     classDef relay fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
@@ -120,13 +108,12 @@ sequenceDiagram
     autonumber
     actor Customer as Shoppers
     participant API as API Pods (Max: 100)
-    participant DB as Postgres
     participant Hook as Bad Webhook (192.168.1.50)
 
     Customer->>API: POST /v1/checkout
-    API->>DB: INSERT order (10ms)
+    API->>API: INSERT order in DB (10ms)
     API->>Hook: POST http://192.168.1.50:8000/webhook (sync!)
-    Note over API,Hook: Host unreachable — socket hangs 60s!<br/>Worker thread pinned waiting on TCP SYN ACK
+    Note over API,Hook: Host unreachable — socket hangs 60s!
     Customer->>API: More checkout requests arrive
     Note over API: All 100 threads frozen -> API crashes (504)!
 ```

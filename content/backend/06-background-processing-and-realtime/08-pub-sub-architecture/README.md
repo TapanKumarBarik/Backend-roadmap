@@ -47,17 +47,15 @@ Bridging the multi-process gap: Redis acts as a high-speed shared bus so that an
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Alice as Alice (Pod 1)
-    participant Pod1 as WS Pod 1
+    participant Pod1 as WS Pod 1 (Alice)
     participant Redis as Redis Pub/Sub
     participant Pod2 as WS Pod 2 (Bob)
 
-    Alice->>Pod1: Send WS Frame: "Hello!"
+    Note over Pod1: Alice sends WS frame: "Hello!"
     Pod1->>Redis: PUBLISH chat:general "Hello!"
     Note over Redis: Instant fan-out to subscribed pods
     Redis-->>Pod1: Forward frame
-    Redis-->>Pod2: Forward frame
-    Pod2->>Pod2: Push frame to Bob's socket
+    Redis-->>Pod2: Forward frame -> Push to Bob
 ```
 
 ---
@@ -96,14 +94,13 @@ A FinTech startup built their stock trading engine using Redis Pub/Sub. When a t
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Trader as Trader
+    actor Trader
     participant API as Ingestion API
     participant Redis as Redis Pub/Sub
-    participant Workers as Workers (4 Pods)
 
     Trader->>API: POST /v1/trades/buy (AAPL)
-    Note over Workers,Redis: K8s SIGTERM (Rolling Update) -> 0 subscribers
-    API->>Redis: PUBLISH trade_orders (trade_id: 9012)
+    Note over Redis: K8s SIGTERM (Rolling Update) -> 0 subscribers
+    API->>Redis: PUBLISH trade_orders (id: 9012)
     Redis-->>API: (integer) 0 (Message dropped!)
     API-->>Trader: 200 OK (4,200 trades lost silently)
 ```

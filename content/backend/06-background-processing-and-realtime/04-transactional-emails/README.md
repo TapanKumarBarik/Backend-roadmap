@@ -18,19 +18,13 @@ sequenceDiagram
     autonumber
     participant App as API
     participant Provider as Mail Provider
-    participant DNS as Public DNS
     participant Receiver as Receiving MX
 
     App->>Provider: POST /v1/email/send
     Note over Provider: Build MIME & DKIM sign
     Provider->>Receiver: SMTP STARTTLS (HELO)
-
-    rect rgb(240, 248, 255)
-        Receiver->>DNS: Query SPF & DKIM & DMARC
-        DNS-->>Receiver: SPF PASS · DKIM Key · DMARC reject
-    end
-
-    Note over Receiver: Verify DKIM signature (PASS)<br/>Deliver to Primary Inbox
+    Receiver->>Receiver: Query DNS (SPF / DKIM / DMARC)
+    Note over Receiver: Verify DKIM PASS -> Deliver to Inbox
 ```
 
 ### Asynchronous Multi-Part Email Worker Architecture
@@ -38,18 +32,13 @@ sequenceDiagram
 The web application delegates email dispatch to a background worker, ensuring instantaneous HTTP response times while the worker manages templating, MIME formatting, and idempotency:
 
 ```mermaid
-flowchart LR
-    subgraph Ingestion ["HTTP Web Layer"]
-        API["POST /checkout"] -->|"Save"| DB[("PostgreSQL")]
-        API -->|"201"| CLIENT["Browser"]
-        API --> BROKER[("Redis")]
-    end
-
-    subgraph BackgroundWorker ["Worker Compute Tier"]
-        BROKER --> W{"Worker:<br/>Sent?"}
-        W -- "Yes" --> SKIP["Skip"]
-        W -- "No" --> RENDER["Render, Send<br/>& Log"]
-    end
+flowchart TD
+    API["POST /checkout"] -->|"Save"| DB[("PostgreSQL")]
+    API -->|"201"| CLIENT["Browser"]
+    API --> BROKER[("Redis")]
+    BROKER --> W{"Worker: Sent?"}
+    W -- "Yes" --> SKIP["Skip"]
+    W -- "No" --> RENDER["Render, Send & Log"]
 
     classDef ing fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
     classDef work fill:#e8f5e9,stroke:#388e3c,stroke-width:2px;
@@ -96,14 +85,12 @@ A fast-growing SaaS provider onboarded an enterprise customer whose company name
 sequenceDiagram
     autonumber
     actor Attacker
-    participant App as Checkout
-    participant Worker as Email Worker
+    participant App as App & Worker
     participant Gmail as Gmail MX
 
     Attacker->>App: Register: Acme <script>...
-    App->>Worker: Enqueue receipt email
-    Note over Worker: Rendered without autoescaping!
-    Worker->>Gmail: Send unescaped HTML via SMTP
+    Note over App: Rendered without autoescaping!
+    App->>Gmail: Send unescaped HTML via SMTP
     Gmail-->>Gmail: Detect <script> -> Flag PHISHING
     Note over Gmail: Reputation = 0; all receipts -> SPAM!
 ```

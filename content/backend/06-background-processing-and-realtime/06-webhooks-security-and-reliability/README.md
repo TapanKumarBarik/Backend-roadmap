@@ -19,16 +19,11 @@ sequenceDiagram
     actor Attacker
     participant Sender as Sender (Stripe)
     participant Receiver as Ingestion API
-    participant Store as Event Store
 
     Note over Sender,Receiver: 1. Legitimate Delivery
     Sender->>Receiver: POST /webhooks (t=..., v1=...)
-    
-    rect rgb(240, 248, 255)
-        Note over Receiver: |now - t| <= 300s & HMAC PASS
-        Receiver->>Store: INSERT event_id (idempotent)
-        Receiver-->>Sender: 200 OK (12ms) & enqueue worker
-    end
+    Note over Receiver: |now - t| <= 300s & HMAC PASS<br/>INSERT event_id (idempotent)
+    Receiver-->>Sender: 200 OK (12ms) & enqueue worker
 
     Note over Attacker,Receiver: 2. Attack Vectors
     Attacker->>Receiver: Forged payload -> 401 (bad HMAC)
@@ -40,17 +35,12 @@ sequenceDiagram
 Never execute heavy business logic, PDF generation, or third-party API calls inside the inbound webhook HTTP handler. Acknowledge within milliseconds to prevent sender timeouts and retry cascades:
 
 ```mermaid
-flowchart LR
-    subgraph WebhookIngestionTier ["1. Ingestion (< 25ms)"]
-        POST["POST /webhooks"] --> SIG{"HMAC &<br/>New ID?"}
-        SIG -- "Bad" --> REJ["401/400"]
-        SIG -- "Dup" --> ACK_EARLY["200 (Skip)"]
-        SIG -- "OK" --> SAVE["Save &<br/>200 OK"]
-    end
-
-    subgraph AsyncWorkerTier ["2. Async Worker"]
-        SAVE -.-> WORKER["Worker:<br/>Fulfill Order"]
-    end
+flowchart TD
+    POST["POST /webhooks"] --> SIG{"HMAC & New ID?"}
+    SIG -- "Bad" --> REJ["401 / 400"]
+    SIG -- "Dup" --> ACK_EARLY["200 (Skip)"]
+    SIG -- "OK" --> SAVE["Save & 200 OK (< 25ms)"]
+    SAVE -.-> WORKER["Async Worker: Fulfill Order"]
 
     classDef ing fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
     classDef worker fill:#e8f5e9,stroke:#388e3c,stroke-width:2px;
@@ -106,17 +96,15 @@ Within 48 hours, an attacker found the bypass in a decompiled frontend build, fo
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Attacker as Malicious User
+    actor Attacker
     participant API as Ingestion API
-    participant Worker as Background Worker
-    participant Cloud as GPU Infrastructure
+    participant Cloud as Worker -> GPU Cloud
 
-    Attacker->>API: POST /webhooks/stripe (Bypass Header + Fake payment_intent.succeeded $5,000)
-    Note over API: Signature verification bypassed due to JSON parsing confusion!
-    API->>Worker: Enqueue credit_account(user_id=attacker, amount=5000)
+    Attacker->>API: POST /webhooks (Bypass Header + $5k fake event)
+    Note over API: Signature check bypassed!
+    API->>Cloud: Enqueue credit_account(attacker, $5000)
     API-->>Attacker: 200 OK
-    Worker->>Cloud: Provision 8x NVIDIA H100 GPU cluster
-    Note over Attacker,Cloud: Attacker runs crypto miners for 48 hours for free!
+    Note over Cloud: Provisions 8x H100 GPUs; mines crypto 48h free!
 ```
 
 #### The Root Cause
