@@ -1,6 +1,11 @@
 {
   "playlists": [
     {
+      "id": "kg-course",
+      "title": "Knowledge Graph & Ontology Course",
+      "url": "https://www.youtube.com/playlist?list=PLNRBNr9ndPBE"
+    },
+    {
       "id": "phase-1",
       "title": "Phase 1: Core Fundamentals",
       "url": "https://www.youtube.com/playlist?list=PLdZs-f1PXX48"
@@ -47,6 +52,45 @@
     }
   ],
   "videos": [
+    {
+      "id": "KQnyXOQgXLY",
+      "title": "Knowledge Graphs from Zero: Graph Theory, Neo4j & Cypher Full Course (Part 1 of 2)",
+      "playlist": "kg-course",
+      "number": 1,
+      "published": "2026-12-07T07:00:00Z",
+      "seconds": 6414,
+      "module": "knowledge-graphs/01-foundations-of-graphs-and-kr/01-relational-document-and-graph-models",
+      "summary": "Learn knowledge graphs from absolute zero in one sitting: why graph databases exist, graph theory basics, taxonomy vs ontology vs knowledge graph, the property graph model, Cypher for reading and writing, Neo4j internals and Graph Data Science, and a mini project that builds a movie recommender. Every term is defined and every chapter ends with a quiz.",
+      "chapters": [
+        "0:00 The big idea: why graphs",
+        "22:04 Taxonomy to knowledge graph",
+        "37:11 The property graph model",
+        "54:05 Cypher: reading the graph",
+        "1:10:36 Cypher: writing the graph",
+        "1:24:30 Inside Neo4j",
+        "1:39:57 Mini project: movie recommender"
+      ]
+    },
+    {
+      "id": "j-qIbSU2hsg",
+      "title": "Ontologies, RDF, SPARQL, OWL, SHACL & GraphRAG: Full Course (Knowledge Graphs Part 2 of 2)",
+      "playlist": "kg-course",
+      "number": 2,
+      "published": "2026-12-07T07:15:00Z",
+      "seconds": 4851,
+      "module": "knowledge-graphs/04-rdf-and-linked-data/01-rdf-fundamentals-triples-iris-literals-blanks",
+      "summary": "Part 2 of the Knowledge Graph course adds meaning to graphs: RDF and Linked Data, SPARQL with real Wikidata queries, ontologies with RDFS and OWL, ontology design and SKOS, reasoning, SHACL validation, and real systems with entity resolution, embeddings and GraphRAG.",
+      "chapters": [
+        "0:00 Why meaning matters",
+        "4:07 RDF: facts as triples",
+        "19:21 SPARQL: asking RDF questions",
+        "31:26 Ontologies with RDFS and OWL",
+        "44:06 Designing good ontologies",
+        "51:53 Reasoning and validation (SHACL)",
+        "1:03:41 Building real systems and GraphRAG",
+        "1:16:51 Final project and course recap"
+      ]
+    },
     {
       "id": "p0uO6MyQgz0",
       "lesson": "SD-A-001",
