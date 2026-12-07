@@ -143,7 +143,7 @@ sequenceDiagram
     DB-->>App: 20 orders
     App->>DB: SELECT * FROM order_items WHERE order_id = 1..20 (20x)
     Note over App,DB: selectinload: 2 queries total
-    App->>DB: SELECT orders LIMIT 20; SELECT items WHERE order_id IN (1..20)
+    App->>DB: SELECT orders LIMIT 20 then SELECT items WHERE order_id IN (1..20)
     DB-->>App: all items in 1 round trip
 ```
 
@@ -301,7 +301,7 @@ sequenceDiagram
     loop 100x per request
         API->>DB: SELECT items WHERE order_id = ? (2 ms)
     end
-    Note over DB: 800 q/s, 90% CPU; slow log empty (<500 ms)
+    Note over DB: 800 q/s, 90% CPU, slow log empty (<500 ms)
     Ops->>DB: pg_stat_statements ORDER BY total_exec_time
     DB-->>Ops: items lookup: 50k calls/min
     Ops->>API: Ship selectinload + raiseload (2 q/req -> 18% CPU)

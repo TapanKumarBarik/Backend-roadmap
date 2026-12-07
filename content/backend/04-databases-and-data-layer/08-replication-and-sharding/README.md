@@ -80,7 +80,7 @@ sequenceDiagram
     Primary-->>API: Committed to Primary WAL
     Note over API: User redirects to GET /v1/profile
     API->>Replica: SELECT bio FROM users WHERE id = 42
-    Note over Replica: WAL 1.4s behind; still has old bio!
+    Note over Replica: WAL 1.4s behind, still has old bio!
     Replica-->>API: bio = 'Junior Dev' (Stale!)
 ```
 

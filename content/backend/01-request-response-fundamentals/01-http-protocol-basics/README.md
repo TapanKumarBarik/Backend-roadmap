@@ -177,7 +177,7 @@ sequenceDiagram
 
     Clients->>Proxy: POST / (CL:42, TE:chunked) + GET /admin
     Proxy->>Backend: Forwards 42 bytes via CL
-    Note over Backend: Stops at 0\r\n\r\n; GET /admin buffered
+    Note over Backend: Stops at 0\r\n\r\n, GET /admin buffered
     Clients->>Proxy: Victim: GET /profile (Cookie)
     Proxy->>Backend: Reuses socket -> appends to GET /admin!
     Backend-->>Clients: Leaks /admin or victim headers

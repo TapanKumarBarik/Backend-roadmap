@@ -104,7 +104,7 @@ sequenceDiagram
     Note over API: Signature check bypassed!
     API->>Cloud: Enqueue credit_account(attacker, $5000)
     API-->>Attacker: 200 OK
-    Note over Cloud: Provisions 8x H100 GPUs; mines crypto 48h free!
+    Note over Cloud: Provisions 8x H100 GPUs, mines crypto 48h free!
 ```
 
 #### The Root Cause

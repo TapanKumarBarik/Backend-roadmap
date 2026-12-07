@@ -133,7 +133,7 @@ sequenceDiagram
     App->>VPN: "POST /upload (1,500 B, DF bit set)"
     Note over VPN: "1,500 B + 80 B tunnel > 1,500 B!"
     VPN--xApp: "ICMP Frag-Needed (dropped by FW!)"
-    Note over App: "Never shrinks packet; retries 1,500 B until hang!"
+    Note over App: "Never shrinks packet, retries 1,500 B until hang!"
 ```
 
 1. Engineers added an encrypted tunnel wrapping outgoing `1,500-byte` packets with an extra `80-byte` tunnel header, pushing total size to `1,580 B` and shrinking inner **Path MTU** to `1,420 B`.

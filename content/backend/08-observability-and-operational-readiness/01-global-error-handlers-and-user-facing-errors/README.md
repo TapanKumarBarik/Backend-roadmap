@@ -50,7 +50,7 @@ sequenceDiagram
 
     Client->>App: POST /api/v1/payments
     App-->>Handler: Uncaught UniqueViolation
-    Note over Handler: ID: req_88f2b10a; scrub SQL/paths
+    Note over Handler: ID: req_88f2b10a, scrub SQL/paths
     Handler->>App: ERROR: UniqueViolation
     Handler-->>Client: 500 problem+json (req_88f2b10a)
 ```

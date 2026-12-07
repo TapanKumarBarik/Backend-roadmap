@@ -67,7 +67,7 @@ sequenceDiagram
     S->>R: Data 24,000 B (then 40,000 B)
     Note over R: Receive buffer full!
     R-->>S: ACK rwnd = 0 (ZeroWindow)
-    Note over S: Pause send; start persist timer
+    Note over S: Pause send, start persist timer
     S->>R: ZeroWindowProbe (1 byte)
     R-->>S: ACK rwnd = 0
     A->>R: App read() drains 32 KB

@@ -55,7 +55,7 @@ sequenceDiagram
     participant C as Customer
     R->>DB: BEGIN (snapshot @900)
     C->>DB: UPDATE order 42 @905 (txn 1050), COMMIT
-    Note over DB: v2 xmin=1050; v1 xmax=1050
+    Note over DB: v2 xmin=1050, v1 xmax=1050
     R->>DB: SELECT order 42 @910
     DB-->>R: v1 (paid) - 1050 not in snapshot
     C->>DB: SELECT order 42 (fresh snapshot)
@@ -270,11 +270,11 @@ sequenceDiagram
     participant E as Idle psql / Ops
     participant DB as Postgres + Autovacuum
     participant App as Checkout traffic
-    E->>DB: BEGIN; SELECT ... (Fri 18:10, left idle)
+    E->>DB: BEGIN then SELECT ... (Fri 18:10, left idle)
     App->>DB: ~500 UPDATEs/s for 63h (vacuum blocked!)
     Note over DB: 113M dead rows, 40 GB bloat, p99 400 ms
     E->>DB: pg_terminate_backend(pid)
-    DB-->>E: Vacuum reclaims space; pg_repack shrinks files
+    DB-->>E: Vacuum reclaims space, pg_repack shrinks files
 ```
 
 ### Root Cause & Fix

@@ -49,7 +49,7 @@ sequenceDiagram
     Plan-->>PG: Plan #42 Ready
     PG-->>App: Parse Complete (Handle #42)
 
-    Note over App,PG: Hostile input: "104 OR 1=1; DROP TABLE users"
+    Note over App,PG: Hostile input: "104 OR 1=1#59; DROP TABLE users"
     App->>PG: 2. EXECUTE #42, Param[0] = "104 OR 1=1..."
     PG->>Plan: Run Plan #42 (scalar byte string)
     PG-->>App: 0 rows (treated as literal)

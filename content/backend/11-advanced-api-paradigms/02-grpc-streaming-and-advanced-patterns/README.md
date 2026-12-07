@@ -91,7 +91,7 @@ sequenceDiagram
         App->>PriceSvc: WatchPrice() [Server Stream]
         PriceSvc->>Pool: Assign Worker #104
         Pool-->>App: yield PriceUpdate ($49.99)
-        Note over App,Pool: Client drops; handler ignores is_active() -> Worker loops forever
+        Note over App,Pool: Client drops, handler ignores is_active() -> Worker loops forever
     end
     Note over Pool: All 500 workers locked by zombies
     PriceSvc-->>App: RESOURCE_EXHAUSTED (Starvation)

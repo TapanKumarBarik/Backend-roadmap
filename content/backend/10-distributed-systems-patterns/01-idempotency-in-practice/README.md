@@ -25,7 +25,7 @@ sequenceDiagram
     GW-->>API: 200 OK (ch_8901) -> Save
     Note over Client,API: Connection drops before 200 OK!
     Client->>API: RETRY POST /charges (idem_901a)
-    API-->>Client: 200 OK (Cached ch_8901; GW skipped)
+    API-->>Client: 200 OK (Cached ch_8901, GW skipped)
 ```
 
 ### The Complete Idempotency Key State Machine

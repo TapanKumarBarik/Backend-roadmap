@@ -29,7 +29,7 @@ sequenceDiagram
     K8s->>Pod: 1. Terminating + preStop (sleep 5s)
     Note over K8s: Remove IP from endpoints (2-5s)
     K8s->>Pod: 2. Send SIGTERM
-    Pod->>Pod: 3. /ready=503; drain in-flight (<=20s)
+    Pod->>Pod: 3. /ready=503, drain in-flight (<=20s)
     Pod->>DB: 4. Commit tx & close pools
     Pod-->>K8s: 5. Flush logs & exit 0 (else SIGKILL @ 30s)
 ```

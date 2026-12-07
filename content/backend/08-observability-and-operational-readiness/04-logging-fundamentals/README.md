@@ -135,7 +135,7 @@ sequenceDiagram
     loop 14,000 req/sec
         App->>Pipe: Emits raw JSON packet dump
     end
-    Note over Pipe: Streams 1.8 GB/min; indexers throttle<br/>Spend surges $400/hr
+    Note over Pipe: Streams 1.8 GB/min, indexers throttle<br/>Spend surges $400/hr
     Pipe-->>FinOps: Daily volume cap exceeded
     FinOps-->>App: Alert: $14,200 overage bill!
 ```

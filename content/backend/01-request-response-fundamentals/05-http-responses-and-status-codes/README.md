@@ -92,7 +92,7 @@ sequenceDiagram
     Note over App: DB pool exhausted (Deadlock)!<br/>Catch-all traps error -> returns 200 OK
     App-->>Gateway: 200 OK {"success": false, "code": "DB_DOWN"}
     Gateway-->>Client: 200 OK {"success": false, "code": "DB_DOWN"}
-    Note over Gateway: Breaker sees 200 OK as HEALTHY;<br/>keeps routing traffic; 0% error alerts!
+    Note over Gateway: Breaker sees 200 OK as HEALTHY<br/>keeps routing traffic, 0% error alerts!
 ```
 
 ### The Incident

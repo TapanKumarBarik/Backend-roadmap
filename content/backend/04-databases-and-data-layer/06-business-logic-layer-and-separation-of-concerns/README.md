@@ -63,7 +63,7 @@ sequenceDiagram
     participant DB as Postgres DB
 
     H1->>DB: SELECT order 42 (PENDING)
-    Note over H1: Sets CANCELLED; calls Refund API (4s)
+    Note over H1: Sets CANCELLED, calls Refund API (4s)
     H2->>DB: SELECT order 42 (PENDING)
     H2->>DB: Charge $450 & UPDATE PAID
     H1->>DB: UPDATE CANCELLED (after 4s)

@@ -119,7 +119,7 @@ sequenceDiagram
     Note over Worker: Background timer (5000ms) ticks
     Worker->>Kafka: AUTO-COMMIT Offset: 1,500
     Worker->>DB: Write 1,042 -> DB Pool Exhaustion! Crash!
-    Note over Worker,Kafka: Pod restarts; 1,043 - 1,500 never written
+    Note over Worker,Kafka: Pod restarts, 1,043 - 1,500 never written
     Worker->>Kafka: Resume from Offset 1,500 (Data Lost!)
 ```
 

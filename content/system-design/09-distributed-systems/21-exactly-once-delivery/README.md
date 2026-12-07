@@ -143,7 +143,7 @@ sequenceDiagram
     C->>C: process
     C->>K: begin tx -> produce outputs
     C->>K: send offsets (20) -> commit tx
-    Note over K: output + offset commit atomically;<br/>read_committed hides aborted output
+    Note over K: output + offset commit atomically<br/>read_committed hides aborted output
 ```
 
 Straight from Kafka's design documentation, in three layers:

@@ -150,7 +150,7 @@ sequenceDiagram
     S-->>C: 503 Unavailable
     C->>RB: Request 1 retry token
     alt Token >= 1.0
-        RB-->>C: Granted (-1.0); sleep FullJitter(2^k)
+        RB-->>C: Granted (-1.0), sleep FullJitter(2^k)
         C->>S: Attempt 2
         S-->>C: 200 OK
     else Budget < 1.0

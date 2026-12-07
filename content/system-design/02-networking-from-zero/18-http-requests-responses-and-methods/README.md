@@ -103,7 +103,7 @@ sequenceDiagram
 
     Clients->>Proxy: Attacker POST (CL=36, TE=chunked)
     Proxy->>Back: Forwards 36B on keep-alive pool
-    Note over Back: Stops at "0\r\n\r\n"; buffers "GET /admin..."
+    Note over Back: Stops at "0\r\n\r\n", buffers "GET /admin..."
     Back-->>Proxy: 200 OK for Attacker
     Clients->>Proxy: Victim GET /profile (Cookie=secret)
     Proxy->>Back: Appends Victim GET on same socket
@@ -303,7 +303,7 @@ sequenceDiagram
 
     Clients->>Edge: Attacker Req 1 (CL=44, TE=chunked)
     Edge->>App: Forwards 44B down shared socket
-    Note over App: Reads "0\r\n\r\n"; buffers "POST /v1/orders..."
+    Note over App: Reads "0\r\n\r\n", buffers "POST /v1/orders..."
     Clients->>Edge: Mobile GET /v1/catalog (Bearer Token)
     Edge->>App: Writes GET behind smuggled prefix
     App-->>Clients: Runs smuggled POST -> 504 -> SDK retries!

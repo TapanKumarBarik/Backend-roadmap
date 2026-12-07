@@ -3,7 +3,7 @@
   "id": "production-core",
   "title": "Production Core",
   "topic": "Production Backend",
-  "minutes": 312,
+  "minutes": 316,
   "files": [
    "backend/01-request-response-fundamentals/00-system-overview-and-request-flow/README.md",
    "backend/01-request-response-fundamentals/01-http-protocol-basics/README.md",
@@ -67,7 +67,7 @@
   "id": "high-scale-distributed",
   "title": "High-Scale & Distributed Systems",
   "topic": "Distributed Systems",
-  "minutes": 461,
+  "minutes": 462,
   "files": [
    "backend/06-background-processing-and-realtime/00-task-queues-fundamentals/README.md",
    "backend/06-background-processing-and-realtime/01-task-dependencies-and-groups/README.md",
@@ -287,7 +287,7 @@
   "id": "backend-foundations",
   "title": "Backend foundations",
   "topic": "Backend",
-  "minutes": 265,
+  "minutes": 269,
   "files": [
    "backend/01-request-response-fundamentals/00-system-overview-and-request-flow/README.md",
    "backend/01-request-response-fundamentals/01-http-protocol-basics/README.md",
@@ -341,7 +341,7 @@
   "id": "production-backend",
   "title": "Fast, observable and reliable",
   "topic": "Backend",
-  "minutes": 288,
+  "minutes": 289,
   "files": [
    "backend/05-caching-and-performance/00-caching-fundamentals/README.md",
    "backend/05-caching-and-performance/01-caching-strategies/README.md",

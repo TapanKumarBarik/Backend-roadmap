@@ -125,7 +125,7 @@ sequenceDiagram
     User->>Pod2: POST /cart/add ($500 TV)
     Note over Pod2: Stored in local RAM {cart: ["TV"]}
     Pod2-->>User: 200 OK
-    Note over User: HPA scales 4 -> 32 pods; LB rebalances
+    Note over User: HPA scales 4 -> 32 pods, LB rebalances
     User->>Pod14: GET /checkout (Routed to Pod 14)
     Note over Pod14: Local RAM lookup -> Session missing!
     Pod14-->>User: 401 Unauthorized / Empty Cart!

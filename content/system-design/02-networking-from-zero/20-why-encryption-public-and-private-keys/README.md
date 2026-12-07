@@ -94,7 +94,7 @@ sequenceDiagram
     participant S as HTTPS Server
 
     Note over C: Ephemeral X25519 (a, A)
-    C->>S: ClientHello (public share A; Snooper E sees A only)
+    C->>S: ClientHello (public share A, Snooper E sees A only)
     Note over S: Ephemeral (b, B) -> S_key(b, A) + sign
     S-->>C: ServerHello (B) + Cert + Signature
     Note over C: Verifies cert + computes S_key(a, B)

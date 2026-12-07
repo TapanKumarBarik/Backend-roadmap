@@ -289,7 +289,7 @@ sequenceDiagram
     Note over DB: Power loss within 600 ms
     DB->>DB: Replay only fsynced WAL (~1,100 orders lost)
     PSP-->>API: Charges exist without orders
-    API->>DB: Reconcile from PSP & logs; refund rest
+    API->>DB: Reconcile from PSP & logs, refund rest
 ```
 
 ### Root Cause & Fix

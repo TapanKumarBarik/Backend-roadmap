@@ -142,7 +142,7 @@ sequenceDiagram
     US->>US: Write K="alpha" -> HLC=(100,1,"us")
     US->>EU: Replicate K="alpha" @ (100,1,"us")
     Note over EU: EU clock behind (95 < 100)
-    EU->>EU: Advance HLC=(100,2,"eu"); Write K="beta"
+    EU->>EU: Advance HLC=(100,2,"eu"), Write K="beta"
     Note over US,EU: Total order: (100,2,"eu") > (100,1,"us")
 ```
 

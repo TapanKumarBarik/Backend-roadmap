@@ -12,7 +12,7 @@ sequenceDiagram
     participant Cons as State Consumer
 
     Prod->>Broker: Produce u1="v1" (Off 0), u1="v2" (Off 2)
-    Note over Broker: Segment rolls; Compaction purges Off 0!
+    Note over Broker: Segment rolls, Compaction purges Off 0!
     Prod->>Broker: Produce u2=null (Off 3: Tombstone)
     Cons->>Broker: Bootstrap from Offset 0
     Broker-->>Cons: Off 2 (u1="v2") & Off 3 (Evict u2)

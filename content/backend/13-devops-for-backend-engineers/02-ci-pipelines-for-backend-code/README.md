@@ -98,7 +98,7 @@ sequenceDiagram
     K8s->>Reg: Pull :latest (OOMKilled crash!)
     CI->>K8s: kubectl rollout undo
     K8s->>Reg: Pull :latest again (Still broken!)
-    Note over Reg,K8s: Stable image overwritten; rollback fails!
+    Note over Reg,K8s: Stable image overwritten, rollback fails!
 ```
 
 #### Root Cause Analysis

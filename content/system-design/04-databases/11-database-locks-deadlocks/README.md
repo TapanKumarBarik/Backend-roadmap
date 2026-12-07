@@ -294,7 +294,7 @@ sequenceDiagram
     App->>DB: 300 INSERTs/s queue behind ALTER
     Note over DB: Pool of 50 exhausted in 0.17s -> 502s
     BI->>DB: Ops runs pg_terminate_backend(BI pid)
-    DB-->>App: ALTER finishes in 1 ms; traffic drains
+    DB-->>App: ALTER finishes in 1 ms then traffic drains
 ```
 
 ### Root Cause & Fix

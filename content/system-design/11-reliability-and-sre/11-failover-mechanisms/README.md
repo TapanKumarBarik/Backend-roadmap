@@ -45,7 +45,7 @@ sequenceDiagram
     participant P as Old Primary
     participant S as Standby / New Primary
 
-    LB->>P: t=0s Crash; Probes #1..#3 (10s)
+    LB->>P: t=0s Crash, Probes #1..#3 (10s)
     P--xLB: Timeout
     S->>S: t=10s Fence P, promote & WAL (5-15s)
     LB->>LB: Update DNS / VIP (1-60s)

@@ -92,7 +92,7 @@ sequenceDiagram
     Note over App: Rendered without autoescaping!
     App->>Gmail: Send unescaped HTML via SMTP
     Gmail-->>Gmail: Detect <script> -> Flag PHISHING
-    Note over Gmail: Reputation = 0; all receipts -> SPAM!
+    Note over Gmail: Reputation = 0, all receipts -> SPAM!
 ```
 
 #### The Root Cause

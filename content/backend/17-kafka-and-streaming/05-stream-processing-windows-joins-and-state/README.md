@@ -87,7 +87,7 @@ sequenceDiagram
     participant Dash as Dashboard & BI
 
     Mobile->>Engine: Order at 10:00:58 (Delayed)
-    Note over Engine: Ingested 10:01:05; grace=0 -> DROPPED!
+    Note over Engine: Ingested 10:01:05, grace=0 -> DROPPED!
     Engine->>Dash: Window [10:00-10:01]: $85,000
     Dash->>Dash: Nightly Batch SQL: $100,000!
     Note over Dash: 15% revenue undercount!

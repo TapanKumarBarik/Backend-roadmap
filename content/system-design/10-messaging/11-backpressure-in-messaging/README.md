@@ -147,7 +147,7 @@ sequenceDiagram
     P->>K: poll() batch -> 500 records
     P->>QW: enqueue() -> depth hits 80% (HWM)
     P->>K: consumer.pause(partitions)
-    Note over K,QW: While paused: P sends poll() heartbeats; Workers drain queue
+    Note over K,QW: While paused: P sends poll() heartbeats, Workers drain queue
     QW-->>P: depth drops <= 50% (LWM)
     P->>K: consumer.resume(partitions)
 ```

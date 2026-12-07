@@ -258,7 +258,7 @@ sequenceDiagram
     participant VAC as Autovacuum
     W->>PG: SELECT pending ORDER BY run_at LIMIT 10
     PG-->>W: Scans millions of done/dead -> slow (sec)
-    VAC-->>PG: Blocked by index churn; CPU 90%
+    VAC-->>PG: Blocked by index churn, CPU 90%
     Note over W,PG: Fix: Partial index WHERE status='pending' + SKIP LOCKED
     W->>PG: Claim 10 jobs (FOR UPDATE SKIP LOCKED)
     PG-->>W: 1-2 pages (~300 entries) in <1 ms

@@ -89,7 +89,7 @@ sequenceDiagram
     Note over Vault: Permissive IAM allows cross-env read!
     Vault-->>CI: Returns Prod DB connection string
     CI->>DB: TRUNCATE TABLE users, orders CASCADE
-    Note over DB: 850,000 prod records wiped; Prod crashes!
+    Note over DB: 850,000 prod records wiped, Prod crashes!
 ```
 
 #### Root Cause Analysis

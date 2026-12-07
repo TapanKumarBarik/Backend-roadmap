@@ -133,7 +133,7 @@ sequenceDiagram
     E-->>A: ok, token 33
     A->>S: write (token 33)
     S-->>A: accepted
-    Note over A,E: A pauses 20 s; lease expires
+    Note over A,E: A pauses 20 s, lease expires
 ```
 
 #### Phase 2: Candidate B takes over and fences stale A
@@ -207,7 +207,7 @@ sequenceDiagram
     participant C2 as Client 2
     participant S as Lock & Storage
     C1->>S: acquire lock (token 33)
-    Note over C1: long pause; lease expires
+    Note over C1: long pause, lease expires
     C2->>S: acquire lock (token 34)
     C2->>S: write (token 34) -> accepted
     C1->>S: write (token 33) -> rejected (33 < 34)

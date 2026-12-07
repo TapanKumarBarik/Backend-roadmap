@@ -92,7 +92,7 @@ sequenceDiagram
     API->>Stripe: POST /orders -> Charge $120
     Stripe-->>API: 200 OK (ch_9921)
     API->>Repo: INSERT order (JSONB @> query)
-    Note over Repo: SQLite mocked in CI; Prod crashes!
+    Note over Repo: SQLite mocked in CI, Prod crashes!
     Repo--xAPI: ERROR: operator jsonb @> unknown
     Note over API: 500 Error! Card charged, no DB order!
 ```

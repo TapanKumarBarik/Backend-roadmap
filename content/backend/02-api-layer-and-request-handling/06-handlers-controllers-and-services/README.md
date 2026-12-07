@@ -87,7 +87,7 @@ sequenceDiagram
     participant DB as Docker Postgres
 
     Dev->>CI: Push 1-line typo fix
-    Note over CI: Controllers embed raw SQL;<br/>must boot real DB per test!
+    Note over CI: Controllers embed raw SQL<br/>must boot real DB per test!
     CI->>DB: Run 2,000 DB migrations & queries
     Note over DB: 45 min of disk I/O & locks
     CI-->>Dev: Passed after 45 min

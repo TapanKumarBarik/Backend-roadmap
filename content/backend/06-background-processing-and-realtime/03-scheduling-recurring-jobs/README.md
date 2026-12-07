@@ -24,7 +24,7 @@ sequenceDiagram
     Redis-->>S1: OK (Acquired)
     S1->>Redis: Enqueue backup_db -> Worker runs once
     S2->>Redis: SET lock:cron NX EX 3600
-    Redis-->>S2: nil (Held by peer; skip)
+    Redis-->>S2: nil (Held by peer, skip)
 ```
 
 ### Decoupled Distributed Scheduler Architecture

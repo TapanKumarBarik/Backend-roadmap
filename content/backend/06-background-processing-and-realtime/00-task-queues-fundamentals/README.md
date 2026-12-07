@@ -147,7 +147,7 @@ sequenceDiagram
 
     Users->>API: POST /api/register
     API->>SMTP: Connect & send email
-    Note over API,SMTP: SMTP hangs 30s; all 200 API threads blocked!
+    Note over API,SMTP: SMTP hangs 30s, all 200 API threads blocked!
     Users->>API: POST /api/checkout
     API-->>Users: 504 Gateway Timeout
 ```

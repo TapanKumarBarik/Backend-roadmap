@@ -31,7 +31,7 @@ flowchart TD
     CLIENT["Client UI"] -->|POST /orders| CMD["Command -> PG Write Store"]
     CMD -->|Outbox CDC| PROJ["Projector -> ES Read Store"]
     CLIENT -.->|GET /orders/1042| QUERY["Query Handler"]
-    QUERY -.->|O(1) Lookup| PROJ
+    QUERY -.->|"O(1) Lookup"| PROJ
 
     classDef w fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
     classDef p fill:#fff3e0,stroke:#f57c00,stroke-width:2px;

@@ -153,7 +153,7 @@ sequenceDiagram
 
     App->>KMS: GenerateDataKey(KEK_id)
     KMS-->>App: PlaintextDEK + EncryptedDEK
-    App->>DB: Save {AES-GCM(data, DEK), EncDEK}; zero DEK
+    App->>DB: Save {AES-GCM(data, DEK), EncDEK}, zero DEK
     App->>DB: Read envelope record
     DB-->>App: {ciphertext, nonce, tag, EncDEK}
     alt DEK Cache Miss

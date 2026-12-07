@@ -169,8 +169,8 @@ sequenceDiagram
     C->>D2: PREPARE
     D1-->>C: YES
     D2-->>C: YES
-    Note over D1,D2: prepared, locks held; other queries block
-    Note over C: crashes after YES; recovers from log
+    Note over D1,D2: prepared, locks held, other queries block
+    Note over C: crashes after YES, recovers from log
     C->>D1: COMMIT / ABORT
     C->>D2: COMMIT / ABORT
 ```

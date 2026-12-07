@@ -105,7 +105,7 @@ sequenceDiagram
     Note over W1: API triggers charge_card -> $250 ACKed
     W1->>W2: reserve_seat(order_id)
     Note over W2: OOM crash! Message lost
-    Note over W1,W3: W3 never called; user charged, no ticket!
+    Note over W1,W3: W3 never called, user charged, no ticket!
 ```
 
 #### The Root Cause

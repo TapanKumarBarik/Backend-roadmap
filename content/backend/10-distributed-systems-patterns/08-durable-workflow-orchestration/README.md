@@ -99,7 +99,7 @@ sequenceDiagram
 
     Dev->>Worker: Deploy Feature Flag inside Workflow
     Cluster->>Worker: Deliver WorkflowTask (started on v1.1.0)
-    Worker->>Worker: Replay v1.1.0 history; flag=TRUE -> expects ActivityA
+    Worker->>Worker: Replay v1.1.0 history, flag=TRUE -> expects ActivityA
     Worker-->>Cluster: NonDeterministicError (ActivityA != ActivityB)
     Note over Cluster,Worker: 14,200 checkouts stalled in purgatory!
     Dev->>Worker: Rollback & add workflow.GetVersion()

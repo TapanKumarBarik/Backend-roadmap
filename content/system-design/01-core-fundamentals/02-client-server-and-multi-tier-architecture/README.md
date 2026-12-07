@@ -95,7 +95,7 @@ sequenceDiagram
 
     Traffic->>App: Flash sale checkout burst
     App->>DB: Unindexed queries -> CPU 95%
-    Note over App,DB: Queries stall 2s; threads pile up
+    Note over App,DB: Queries stall 2s, threads pile up
 
     Traffic->>App: HPA autoscales 12 -> 45 pods
     App->>DB: 45 pods x 20 conns = 900 attempts

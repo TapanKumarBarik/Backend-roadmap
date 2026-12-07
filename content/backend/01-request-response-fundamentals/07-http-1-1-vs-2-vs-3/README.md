@@ -79,7 +79,7 @@ sequenceDiagram
     Mobile->>Edge: Stream 1: Video Segment #12
     Mobile->>Edge: Stream 2: Chat Comments (JSON)
     Mobile->>Edge: Stream 3: Telemetry Heartbeat
-    Note over Mobile,Edge: 2% Packet Loss on Stream 1!<br/>TCP holds back Stream 2 & 3 until Stream 1 retransmits;<br/>Chat UI freezes even though its packets arrived!
+    Note over Mobile,Edge: 2% Packet Loss on Stream 1!<br/>TCP holds back Stream 2 & 3 until Stream 1 retransmits<br/>Chat UI freezes even though its packets arrived!
 ```
 
 ### The Incident

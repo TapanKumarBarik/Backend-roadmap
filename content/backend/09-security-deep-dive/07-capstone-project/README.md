@@ -64,7 +64,7 @@ sequenceDiagram
     participant Remote as External Web Target
 
     MW->>Outbound: FetchLinkPreview(PreviewURL)
-    Note over Outbound: Resolve DNS; block 127.0.0.1 & 169.254.169.254
+    Note over Outbound: Resolve DNS, block 127.0.0.1 & 169.254.169.254
     Outbound->>Remote: Dial pinned public IP (No redirects)
     Remote-->>Outbound: 200 OK (HTML Document)
     Outbound-->>MW: Safe JSON Metadata -> 201 Created

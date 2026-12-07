@@ -241,7 +241,7 @@ sequenceDiagram
     PG->>Disk: read cold leaf page (miss)
     Disk-->>PG: 8 KB page -> split + WAL
     PG-->>App: ack after many ms
-    Note over Disk: ~75%+ miss cache; IOPS saturated
+    Note over Disk: ~75%+ miss cache, IOPS saturated
     App->>PG: Fix (UUIDv7): append at cached right edge
     PG-->>App: fast ack (hot page in RAM)
 ```

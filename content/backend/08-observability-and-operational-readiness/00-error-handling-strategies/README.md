@@ -141,7 +141,7 @@ sequenceDiagram
     Note over Worker: KeyError: 'customer_id'
     Note over Worker: except Exception: pass (Swallowed!)
     Worker-->>Gateway: HTTP 200 OK {"status": "ok"}
-    Note over Gateway: Marks event delivered; no retry
+    Note over Gateway: Marks event delivered, no retry
     Worker--xOps: Zero DB records inserted
     Note over Ops: Dashboards: 0% error rate<br/>6h later: $340k deficit found
 ```

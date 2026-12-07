@@ -22,7 +22,7 @@ sequenceDiagram
     actor Client as Client
     participant Origin as API Server
 
-    Client->>Origin: GET /v1/analytics<br/>Accept: json, csv;q=0.5<br/>Enc: br, gzip | Lang: fr
+    Client->>Origin: GET /v1/analytics<br/>Accept: json, csv#59;q=0.5<br/>Enc: br, gzip | Lang: fr
     Note over Origin: Picks JSON + fr + Brotli (br)
     Origin-->>Client: 200 OK (Enc: br, Vary: Accept*)<br/>[Brotli JSON: 14 KB]
 ```

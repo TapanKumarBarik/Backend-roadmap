@@ -46,7 +46,7 @@ sequenceDiagram
     P1-->>Coord: VOTE: YES (Locks Held)
     P2-->>Coord: VOTE: YES (Locks Held)
     Note over Coord: CRASH before sending COMMIT!
-    Note over P1,P2: In-Doubt: Cannot commit or abort; locks stall all queries!
+    Note over P1,P2: In-Doubt: Cannot commit or abort, locks stall all queries!
 ```
 
 ---
@@ -93,7 +93,7 @@ sequenceDiagram
     ShardB-->>Coord: YES (Locked)
     Coord->>ShardA: COMMIT PREPARED 'tx_901'
     Note over Coord: Network partition! Coordinator dies!
-    Note over ShardB: 140k accounts frozen; ATMs blocked 9h!
+    Note over ShardB: 140k accounts frozen, ATMs blocked 9h!
 ```
 
 #### The Root Cause

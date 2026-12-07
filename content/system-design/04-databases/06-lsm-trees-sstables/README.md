@@ -216,7 +216,7 @@ sequenceDiagram
     C-->>App: Scans 100k+ tombstones -> 4s / exception
     Note over Job,C: Fix: Write-time TTL + TWCS (drop whole windows)
     Job->>C: INSERT ... USING TTL 7776000
-    C-->>App: Expired SSTables dropped whole; 8 ms reads
+    C-->>App: Expired SSTables dropped whole, 8 ms reads
 ```
 
 **Root cause:** Deletes in an LSM are writes; the "deleted" data and tombstones remain until compaction *and* `gc_grace_seconds` allow purging.
