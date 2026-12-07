@@ -16,56 +16,11 @@
 Because zero-downtime rolling deployments guarantee that two application versions run concurrently against a single shared database, every schema change must keep data structures valid for both versions at every instant.
 
 ```mermaid
-flowchart LR
-    subgraph Phase1["Phase 1: Expand (Migration 1)"]
-        direction TB
-        Mig1["Run Additive Migration\n(ALTER TABLE ADD COLUMN nullable)"]
-        OldApp1["v1.0 Old App (Reads/Writes col_old)"]
-        Note1["Old code ignores new column"]
-        Mig1 --> OldApp1
-    end
-
-    subgraph Phase2["Phase 2: Dual-Write & Backfill (Deploy A)"]
-        direction TB
-        DeployA["Deploy v1.1 App (Dual-Write)"]
-        DualWrite["Writes: col_old AND col_new\nReads: col_old"]
-        Backfill["Idempotent Batched Backfill Job\n(UPDATE WHERE col_new IS NULL)"]
-        DeployA --> DualWrite
-        DeployA --> Backfill
-    end
-
-    subgraph Phase3["Phase 3: Shift Reads (Deploy B)"]
-        direction TB
-        DeployB["Deploy v1.2 App (Shift Reads)"]
-        ShiftRead["Writes: col_old AND col_new\nReads: col_new"]
-        DeployB --> ShiftRead
-    end
-
-    subgraph Phase4["Phase 4: Cease Old Writes (Deploy C)"]
-        direction TB
-        DeployC["Deploy v2.0 App (New Only)"]
-        NewOnly["Writes: col_new ONLY\nReads: col_new ONLY"]
-        DeployC --> NewOnly
-    end
-
-    subgraph Phase5["Phase 5: Contract (Migration 2)"]
-        direction TB
-        Mig2["Run Destructive Migration\n(ALTER TABLE DROP COLUMN col_old)"]
-        SafeContract["Safe: Zero running replicas reference col_old"]
-        Mig2 --> SafeContract
-    end
-
-    Phase1 --> Phase2
-    Phase2 --> Phase3
-    Phase3 --> Phase4
-    Phase4 --> Phase5
-
-    classDef expand fill:#e6fffa,stroke:#00a389,stroke-width:2px;
-    classDef contract fill:#fff0f0,stroke:#e53e3e,stroke-width:2px;
-    classDef code fill:#f0f4ff,stroke:#3182ce,stroke-width:2px;
-    class Phase1 expand;
-    class Phase5 contract;
-    class Phase2,Phase3,Phase4 code;
+flowchart TD
+    P1["1. Expand: ADD COLUMN nullable"] --> P2["2. Dual-Write + Backfill (v1.1)"]
+    P2 --> P3["3. Shift Reads to col_new (v1.2)"]
+    P3 --> P4["4. Cease Old Writes (v2.0)"]
+    P4 --> P5["5. Contract: DROP COLUMN col_old"]
 ```
 
 ---
@@ -124,22 +79,15 @@ Because the column was declared `NOT NULL` without a default value on an existin
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Customer as Active Customer
+    participant Mig as CI Migration Job
     participant API as Order Service
     participant DB as PostgreSQL 16
-    participant Mig as CI Migration Job
 
-    Mig->>DB: ALTER TABLE orders ADD COLUMN currency NOT NULL · 
-    Note over DB: DB grants ACCESS EXCLUSIVE Lock on 'orders'<br/>Begins scanning 42,000,000 rows (Estimated: 15 mins)
-    Customer->>API: POST /checkout (Insert Order)
-    API->>DB: INSERT INTO orders ...
-    Note over DB: Queued behind ACCESS EXCLUSIVE lock!
-    Customer->>API: GET /orders/123 (Read Order)
-    API->>DB: SELECT * FROM orders WHERE id=123
-    Note over DB: Blocked behind queued INSERT! Lock pileup!
-    Note over API: Connection pool exhausted (Max 100 conns reached)
-    API-->>Customer: 504 Gateway Timeout / 500 Server Error
-    Note over API,DB: Entire platform down for 18 minutes until migration completes!
+    Mig->>DB: ALTER TABLE ADD col NOT NULL
+    Note over DB: ACCESS EXCLUSIVE lock (42M rows)
+    API->>DB: INSERT / SELECT orders (traffic)
+    Note over DB: Queries pile up behind DDL lock!
+    DB--xAPI: Pool exhausted -> 504 Timeout (18m outage)
 ```
 
 #### Root Cause Analysis

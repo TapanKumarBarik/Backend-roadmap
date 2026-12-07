@@ -17,23 +17,11 @@
 gRPC leverages the full multiplexing power of HTTP/2 to support four distinct communication primitives. Rather than opening separate TCP sockets, multiple concurrent streams are interleaved over a single persistent TCP connection.
 
 ```mermaid
-flowchart TD
-    subgraph FourRPCShapes ["The Four gRPC Communication Primitives"]
-        Unary["1. Unary RPC<br/>(One Request -> One Response)"]
-        ServerStream["2. Server Streaming<br/>(One Request -> Stream of Responses)"]
-        ClientStream["3. Client Streaming<br/>(Stream of Requests -> One Response)"]
-        BidiStream["4. Bidirectional Streaming<br/>(Stream of Requests <-> Stream of Responses)"]
-    end
-
-    subgraph StreamingUseCases ["Production Architectural Workloads"]
-        LiveFeed["Live Real-Time Market Feed / Log Tailing"]
-        ChunkedUpload["High-Volume Batch Telemetry / Chunked File Upload"]
-        InteractivePipe["Financial Order Negotiation / Live Dual-Sync"]
-    end
-
-    ServerStream --> LiveFeed
-    ClientStream --> ChunkedUpload
-    BidiStream --> InteractivePipe
+flowchart LR
+    Unary["1. Unary RPC<br/>(1 Req -> 1 Resp)"] --> ReqResp["Standard CRUD / Auth"]
+    ServerStream["2. Server Streaming<br/>(1 Req -> Stream Resp)"] --> LiveFeed["Live Market Feed / Logs"]
+    ClientStream["3. Client Streaming<br/>(Stream Req -> 1 Resp)"] --> ChunkedUpload["Telemetry / Chunked Upload"]
+    BidiStream["4. Bidirectional<br/>(Stream Req <-> Stream Resp)"] --> InteractivePipe["Order Negotiation / Sync"]
 ```
 
 ### Deadline Propagation & Distributed Cancellation
@@ -43,21 +31,17 @@ A gRPC deadline is not merely a local client timeout; it is an absolute wall-clo
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as API Gateway (Client)
-    participant SvcA as Order Service (Intermediate)
-    participant SvcB as Payment Service (Downstream)
+    participant Client as API Gateway
+    participant SvcA as Order Service
+    participant SvcB as Payment Service
 
-    Client->>SvcA: RPC CreateOrder (grpc-timeout: 2000m)
-    Note over SvcA: Order Service starts processing (Budget remaining: 1800ms)
-    SvcA->>SvcB: RPC ChargeCard (grpc-timeout: 1800m - Budget Propagated!)
-    
-    Note over SvcB: Payment Gateway network slows down... 2000ms elapses
-    Note over Client: Client Deadline expires!
-    Client->>SvcA: HTTP/2 RST_STREAM frame (Error: DEADLINE_EXCEEDED)
-    SvcA->>SvcB: HTTP/2 RST_STREAM frame (Cancellation propagated downstream!)
-    Note over SvcB: SvcB context.Done() fires#59 · immediately aborts database transaction!
-    SvcB-->>SvcA: Error: DEADLINE_EXCEEDED
-    SvcA-->>Client: Error: DEADLINE_EXCEEDED
+    Client->>SvcA: CreateOrder (timeout: 2000ms)
+    SvcA->>SvcB: ChargeCard (timeout: 1800ms)
+    Note over SvcB: Gateway stalls > 2000ms
+    Client->>SvcA: RST_STREAM (DEADLINE_EXCEEDED)
+    SvcA->>SvcB: RST_STREAM (aborts DB tx via context.Done)
+    SvcB-->>SvcA: DEADLINE_EXCEEDED
+    SvcA-->>Client: DEADLINE_EXCEEDED
 ```
 
 ---
@@ -99,23 +83,18 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Shopper as Mobile App Users
     participant App as Mobile Client
-    participant PriceSvc as Pricing Microservice (Python gRPC Server)
-    participant ThreadPool as Server ThreadPool (Max: 500 Workers)
+    participant PriceSvc as Pricing gRPC Svc
+    participant Pool as Workers (500)
 
-    loop 5,000 Shoppers browse catalog
-        App->>PriceSvc: rpc WatchPrice(ItemRequest) [Server Streaming]
-        PriceSvc->>ThreadPool: Assign Worker Thread #104
-        Note over ThreadPool: Worker enters infinite while(True) yield loop
-        ThreadPool-->>App: yield PriceUpdate ($49.99)
-        Note over Shopper: Shopper closes mobile app or loses cell signal
-        Note over App: Client TCP connection terminates abruptly
-        Note over PriceSvc: Flaw: Handler NEVER checks context.is_active()!
-        Note over ThreadPool: Worker Thread #104 continues looping and computing prices indefinitely!
+    loop 5,000 Shoppers
+        App->>PriceSvc: WatchPrice() [Server Stream]
+        PriceSvc->>Pool: Assign Worker #104
+        Pool-->>App: yield PriceUpdate ($49.99)
+        Note over App,Pool: Client drops; handler ignores is_active() -> Worker loops forever
     end
-    Note over ThreadPool: All 500 Worker Threads permanently locked by zombie streams!
-    PriceSvc-->>App: Rejects all new incoming calls: RESOURCE_EXHAUSTED / ThreadPool Starvation
+    Note over Pool: All 500 workers locked by zombies
+    PriceSvc-->>App: RESOURCE_EXHAUSTED (Starvation)
 ```
 
 #### What Happened & Root Cause

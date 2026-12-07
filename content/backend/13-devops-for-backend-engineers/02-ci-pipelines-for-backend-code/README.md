@@ -15,28 +15,24 @@
 
 Modern continuous integration pipelines enforce a dual-lane architecture: a **fast gating lane** on every pull request to catch defects in minutes, and an **artifact publication lane** on merges to `main` that scans vulnerabilities and pushes the immutable release image.
 
+#### Pull Request Gating Lane (Target < 5 mins)
+
 ```mermaid
 flowchart TD
-    subgraph PR_Gate["Pull Request Gating Lane (Every PR - Target < 5 mins)"]
-        direction TB
-        Checkout["actions/checkout@v4 (Clean Working Tree)"] --> LockedInstall["Install Locked Dependencies (Cache Key: Lockfile)"]
-        LockedInstall --> LintStage["Stage 1: Lint & Format (Ruff / ESLint / golangci-lint)\n~5 seconds"]
-        LintStage --> TypeStage["Stage 2: Static Typing (mypy --strict / tsc / Roslyn)\n~15 seconds"]
-        TypeStage --> SecretStage["Stage 3: Secret Detection (Gitleaks / TruffleHog)\n~10 seconds"]
-        SecretStage --> UnitStage["Stage 4: Unit Test Suite (Parallelized)\n~45 seconds"]
-        UnitStage --> ServiceContainer[("CI Service Container\n(postgres:16 Sidecar)")]
-        ServiceContainer --> IntegStage["Stage 5: DB Integration Tests (Real SQL)\n~90 seconds"]
-        IntegStage --> BranchProtect{"Branch Protection Rules\n(Enforce Green Gate)"}
-    end
+    Checkout["actions/checkout & Lockfile Install"] --> Lint["1. Lint & Type Check (Ruff / mypy)"]
+    Lint --> Secret["2. Secret Scan (Gitleaks)"]
+    Secret --> Unit["3. Unit & DB Integration Tests"]
+    Unit --> Gate["Branch Protection Green Gate"]
+```
 
-    BranchProtect -- Approved & Merged --> MainArtifact
+#### Artifact & Security Lane (Merge to main)
 
-    subgraph MainArtifact["Artifact & Security Lane (Merge to main Only)"]
-        direction TB
-        DockerBuild["Build OCI Container Image\n(Multi-Stage Dockerfile)"] --> VulnScan["Vulnerability Scan (Trivy / Grype)\nFail on CRITICAL CVEs"]
-        VulnScan --> RegistryPush["Push to Container Registry (GHCR / ECR / ACR)\nTag: myapp:git-${GITHUB_SHA}"]
-        RegistryPush --> CD_Trigger["Trigger Continuous Deployment (CD / GitOps)\n(Module 03 Hand-off)"]
-    end
+```mermaid
+flowchart TD
+    Merge["Approved & Merged to main"] --> Build["Build Multi-Stage OCI Image"]
+    Build --> Scan["Trivy Scan (Fail on CRITICAL CVEs)"]
+    Scan --> Push["Push Image (:git-SHA)"]
+    Push --> CD["Trigger CD / GitOps Rollout"]
 ```
 
 ---
@@ -94,18 +90,15 @@ The rollback failed completely:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Engineer as DevOps On-Call
-    participant K8s as Kubernetes Cluster
-    participant Registry as Container Registry (ECR)
-    participant CI as CI Pipeline
+    participant CI as CI / On-Call
+    participant Reg as Registry (ECR)
+    participant K8s as Kubernetes
 
-    Note over CI: Bad commit merged to main
-    CI->>Registry: Pushes broken build as :latest (Overwrites good image!)
-    K8s->>Registry: Pulls :latest (Broken code running)
-    Note over K8s: Production crashes with OOMKilled!
-    Engineer->>K8s: kubectl rollout undo (Rollback to previous state!)
-    K8s->>Registry: Pulls :latest again (Still points to broken build!)
-    Note over Engineer,K8s: Rollback failed! Stable image was overwritten and cannot be recovered!
+    CI->>Reg: Push broken build as :latest
+    K8s->>Reg: Pull :latest (OOMKilled crash!)
+    CI->>K8s: kubectl rollout undo
+    K8s->>Reg: Pull :latest again (Still broken!)
+    Note over Reg,K8s: Stable image overwritten; rollback fails!
 ```
 
 #### Root Cause Analysis

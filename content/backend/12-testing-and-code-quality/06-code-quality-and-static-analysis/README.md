@@ -15,32 +15,24 @@
 
 Tests verify **dynamic runtime behavior on selected inputs**, but they cannot inspect code they do not execute, nor can they quantify structural decay. **Static analysis inspects code structure across 100% of source files without running them**, catching structural footguns, type mismatches, dead branches, and excessive complexity in milliseconds.
 
+#### Developer Workstation (Shift-Left Pre-Commit)
+
 ```mermaid
 flowchart TD
-    subgraph Local_Dev["Developer Workstation (Shift Left)"]
-        Source["Source Code Buffer"] --> AST["Abstract Syntax Tree (AST)"]
-        AST --> Linter["Linter & Formatter\n(Ruff, ESLint, golangci-lint, Roslyn)"]
-        AST --> TypeCheck["Static Type Checker\n(mypy --strict, tsc, Go compiler, C# Nullable)"]
-        AST --> Complexity["Complexity Analyzer\n(McCabe C901 / Cognitive Complexity <= 10)"]
-        
-        Linter --> PreCommit{"Git Pre-Commit Hook\n(.pre-commit-config.yaml)"}
-        TypeCheck --> PreCommit
-        Complexity --> PreCommit
-    end
+    Source["Source Code"] --> AST["AST Analysis (0-2s)<br/>Linter + Type Checker + C901 <= 10"]
+    AST -->|Pass| GitPush["git push to Remote Branch"]
+    AST -->|Fail| FixLocal["Fix Locally (0-2s)"] --> Source
+```
 
-    PreCommit -- Blocked (Exit != 0) --> FixLocal["Fix Instant Local Feedback\n(0-2 seconds)"] --> Source
-    PreCommit -- Passed (Exit == 0) --> GitPush["git push to Remote Branch"]
+#### Continuous Integration (Authoritative Merge Gate)
 
-    subgraph CI_Enforcement["Continuous Integration (Authoritative Gate)"]
-        GitPush --> CIPipeline["CI Runner Pipeline"]
-        CIPipeline --> FastStatic["Fast Static Checks (Lint + Type + Complexity)"]
-        FastStatic --> UnitTests["Fast Unit Test Suite (Mocks / Fakes)"]
-        UnitTests --> IntTests["Integration Test Suite (Disposable DB)"]
-        IntTests --> BranchProtect{"Branch Protection Rules"}
-    end
-
-    BranchProtect -- Failed --> BlockMerge["Merge Blocked"]
-    BranchProtect -- Passed --> ProdDeploy["Safe Merge to main"]
+```mermaid
+flowchart TD
+    CI["CI Runner"] --> Static["Static Checks (Lint + Type + C901)"]
+    Static --> Unit["Unit Tests (Mocks / Fakes)"]
+    Unit --> Int["Integration Tests (Disposable DB)"]
+    Int -->|Pass| Prod["Safe Merge to main"]
+    Int -->|Fail| Block["Merge Blocked"]
 ```
 
 ---
@@ -90,20 +82,15 @@ At deployment, thousands of unauthenticated guest users triggered an unhandled d
 sequenceDiagram
     autonumber
     actor Guest as Guest User
-    participant API as Checkout Route
-    participant Service as Order Processing Service
-    participant DB as Customer DB
-    participant Sentry as Monitoring / Sentry
+    participant Svc as API / Order Service
+    participant DB as DB / Monitoring
 
-    Guest->>API: POST /checkout (Guest Checkout - No Address)
-    API->>Service: process_payment(order_req)
-    Service->>DB: fetch_customer_profile(guest_id)
-    DB-->>Service: Customer(billing_address=None)
-    Note over Service: Service calls: customer.billing_address.country_code
-    Service--xService: Crash: NullReferenceException / AttributeError!
-    Service-->>API: Unhandled 500 Internal Server Error
-    API-->>Guest: 500 Internal Server Error (Checkout Aborted)
-    API->>Sentry: Alert: Null dereference spike (18,400 events)
+    Guest->>Svc: POST /checkout (No Address)
+    Svc->>DB: fetch_customer(guest_id)
+    DB-->>Svc: Customer(billing_address=None)
+    Note over Svc: Calls billing_address.country_code<br/>💥 Crash: AttributeError / NullRef!
+    Svc-->>Guest: 500 Internal Server Error
+    Svc->>DB: Sentry alert (18,400 events)
 ```
 
 #### Root Cause Analysis

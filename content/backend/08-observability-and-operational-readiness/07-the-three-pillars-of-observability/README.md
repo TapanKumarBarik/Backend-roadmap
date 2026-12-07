@@ -21,26 +21,8 @@ Did the request wait 2.9 seconds in an overloaded database connection pool, stal
 
 ```mermaid
 flowchart TD
-    subgraph Step1["1. METRICS (Detection: 'Is something wrong?')"]
-        Alert["Prometheus Alert Fires:<br/>Checkout p99 Latency > 2000ms!"]
-        Graph["Grafana Dashboard shows spike"]
-        Alert --> Graph
-    end
-
-    subgraph Step2["2. TRACES (Localization: 'WHERE is it slow?')"]
-        Exemplar["Click Exemplar Dot on Metric Graph"]
-        Waterfall["Jaeger / Tempo Distributed Waterfall:<br/>Gateway (2100ms)<br/>↳ OrderService (2050ms)<br/>  ↳ InventoryService (1980ms)<br/>    ↳ Postgres Query (1920ms! FOUND BOTTLE NECK)"]
-        Exemplar --> Waterfall
-    end
-
-    subgraph Step3["3. LOGS (Root Cause: 'WHY did it fail?')"]
-        LogFilter["Filter Centralized Logs by trace_id = '4bf9...'"]
-        RootCause["Log Output:<br/>[WARN] Connection pool exhausted! Max conns (20) reached.<br/>[ERROR] Query timeout on 'SELECT pg_advisory_lock'"]
-        LogFilter --> RootCause
-    end
-
-    Graph -->|Pivot via trace_id| Exemplar
-    Waterfall -->|Pivot via trace_id| LogFilter
+    M["1. METRICS (Detection)<br/>Alert: Checkout p99 > 2000ms"] -->|Click Exemplar| T["2. TRACES (Localization)<br/>Waterfall: Postgres Query 1920ms"]
+    T -->|Pivot via trace_id| L["3. LOGS (Root Cause)<br/>WARN: Connection pool exhausted (20/20)"]
 ```
 
 ### Anatomy of a Distributed Trace (Spans & Context Trees)
@@ -50,28 +32,16 @@ A **Trace** represents the complete lifecycle of a request as it flows across a 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as Web Client
-    participant GW as API Gateway (Root Span)
-    participant Order as Order Service (Child Span A)
-    participant DB as Postgres DB (Child Span B)
-    participant Pay as Payment Service (Child Span C)
+    participant Edge as Client & Gateway
+    participant Order as Order Service
+    participant Deps as DB & Payment
 
-    Client->>GW: POST /api/v1/orders
-    Note over GW: Root Span: TraceID=00-4bf9... SpanID=101 Duration=240ms
-    
-    GW->>Order: RPC PlaceOrder()
-    Note over Order: Child Span A: ParentSpanID=101 SpanID=102 Duration=190ms
-    
-    Order->>DB: SQL INSERT INTO orders
-    Note over DB: Child Span B: ParentSpanID=102 SpanID=103 Duration=25ms
-    DB-->>Order: OK
-    
-    Order->>Pay: RPC AuthorizeCard()
-    Note over Pay: Child Span C: ParentSpanID=102 SpanID=104 Duration=140ms
-    Pay-->>Order: Approved
-    
-    Order-->>GW: Order Processed
-    GW-->>Client: HTTP 201 Created
+    Edge->>Order: PlaceOrder() [Root Span 101, 240ms]
+    Order->>Deps: SQL INSERT orders [Span 103, 25ms]
+    Deps-->>Order: OK
+    Order->>Deps: RPC AuthorizeCard() [Span 104, 140ms]
+    Deps-->>Order: Approved
+    Order-->>Edge: HTTP 201 Created [Span 102, 190ms]
 ```
 
 ### The OpenTelemetry (OTel) Unified Pipeline
@@ -80,33 +50,10 @@ OpenTelemetry provides a single vendor-agnostic standard (API, SDK, and Collecto
 
 ```mermaid
 flowchart TD
-    subgraph Services["Application Services (Instrumented via OTel SDK)"]
-        GoApp["Go Microservice (OTel Go SDK)"]
-        NodeApp["Node.js Microservice (OTel Node SDK)"]
-        PyApp["Python Microservice (OTel Python SDK)"]
-    end
-
-    subgraph OTelCollector["OpenTelemetry Collector Daemon / Gateway"]
-        Receivers["Receivers (OTLP gRPC / HTTP :4317/:4318)"]
-        Processors["Processors (Batching, Memory Limiter, Tail Sampling)"]
-        Exporters["Exporters (OTLP, Prometheus, Jaeger, Loki)"]
-        
-        Receivers --> Processors --> Exporters
-    end
-
-    GoApp -->|OTLP / gRPC| Receivers
-    NodeApp -->|OTLP / gRPC| Receivers
-    PyApp -->|OTLP / gRPC| Receivers
-
-    subgraph BackendStorage["Specialized Storage Engines"]
-        PromTSDB[("Prometheus (Metrics)")]
-        Tempo[("Grafana Tempo / Jaeger (Traces)")]
-        Loki[("Grafana Loki / Elasticsearch (Logs)")]
-        
-        Exporters --> PromTSDB
-        Exporters --> Tempo
-        Exporters --> Loki
-    end
+    Apps["Instrumented Services<br/>(Go / Node.js / Python OTel SDKs)"] -->|OTLP gRPC :4317| OTel["OTel Collector<br/>(Receive -> Batch/Sample -> Export)"]
+    OTel --> Prom[("Prometheus<br/>(Metrics)")]
+    OTel --> Tempo[("Tempo / Jaeger<br/>(Traces)")]
+    OTel --> Loki[("Loki / Elastic<br/>(Logs)")]
 ```
 
 ---
@@ -158,21 +105,19 @@ A product team launched an e-commerce feature allowing customers to buy product 
 Engineers opened Grafana. The Gateway showed 3.2s latency, but CPU, memory, and database connection pool utilization across all downstream microservices (Cart, Inventory, Pricing, Database) were hovering under 25%. Centralized logs revealed no errors. The on-call team was baffled: all downstream services appeared completely idle and healthy, yet requests took over 3 seconds to complete.
 
 ```mermaid
-gantt
-    title Distributed Waterfall Trace: GET /bundle/checkout (Total: 3,200ms)
-    dateFormat  X
-    axisFormat %s ms
+sequenceDiagram
+    autonumber
+    participant GW as Gateway (3200ms)
+    participant Cart as CartService (130ms)
+    participant Price as PricingService (3000ms)
 
-    section Gateway
-    HTTP Ingress Handler           :active, 0, 3200
-    section CartService
-    ValidateCart()                 :active, 20, 150
-    section PricingService
-    CalculateBundleDiscounts()     :crit, active, 150, 3150
-    GetItemPrice(Item 1)           :150, 180
-    GetItemPrice(Item 2)           :180, 210
-    GetItemPrice(Item 3)           :210, 240
-    GetItemPrice(Item 100)         :3120, 3150
+    GW->>Cart: ValidateCart() [20ms..150ms]
+    Cart-->>GW: Valid
+    GW->>Price: CalculateBundleDiscounts()
+    loop 100 Sequential Items (30ms each)
+        Price->>Price: GetItemPrice(i) -> 30ms
+    end
+    Price-->>GW: Total: 3,000ms N+1 Waterfall!
 ```
 
 #### Root Cause

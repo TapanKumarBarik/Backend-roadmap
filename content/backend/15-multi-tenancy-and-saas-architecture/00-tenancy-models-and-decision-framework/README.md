@@ -16,27 +16,11 @@
 When building software as a service (SaaS), your infrastructure architecture dictates cost efficiency, security boundaries, and operational complexity.
 
 ```mermaid
-flowchart TD
-    subgraph SingleTenant["1. Single-Tenant (Silo Architecture)"]
-        direction TB
-        AppA["App Instance A"] --> DBA[("Database A (Acme)")]
-        AppB["App Instance B"] --> DBB[("Database B (Globex)")]
-        Note1["Maximum isolation; 100% blast radius protection.\nHigh compute & operational cost."]
-    end
-
-    subgraph MultiTenant["2. Multi-Tenant (Pool Architecture)"]
-        direction TB
-        AppPool["Shared App Fleet\n(Replicas 1..N)"]
-        AppPool --> DBPool[("Shared Multi-Tenant DB\n(Row-Level Security / tenant_id)")]
-        Note2["Lowest cost per tenant; rapid onboarding.\nShared blast radius; requires strict RLS."]
-    end
-
-    subgraph Hybrid["3. Hybrid Architecture (Bridge Pattern)"]
-        direction TB
-        AppShared["Shared App Tier"] --> DBSmall[("Shared DB\n(Self-Serve Tier)")]
-        AppShared --> DBEnterprise[("Dedicated DB / Schema\n(Fortune 500 Enterprise)")]
-        Note3["Cost-effective for SMBs;\nPhysically isolated for high-value enterprise."]
-    end
+flowchart LR
+    A1["1. Silo: App A"] --> D1[("DB A (Acme)")]
+    A2["2. Pool: Shared App"] --> D2[("Shared DB (RLS)")]
+    A3["3. Hybrid: Shared App"] --> D3[("SMB Shared DB")]
+    A3 --> D4[("Ent Dedicated DB")]
 ```
 
 ---
@@ -110,17 +94,17 @@ Because the system lacked database-enforced Row-Level Security (RLS) and relied 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Attacker as Clinic A Staff
-    participant API as Backend API Handler
-    participant DB as PostgreSQL (No RLS Enforced)
+    actor Attacker as Clinic A
+    participant API as API
+    participant DB as DB (No RLS)
 
-    Attacker->>API: GET /api/v1/patients/pt_9921 (Patient belongs to Clinic B!)
-    API->>API: Validates Clinic A Auth Token -> OK
-    Note over API: Handler executes: SELECT * FROM patients WHERE id = 'pt_9921'<br/>(Forgot tenant_id check!)
-    API->>DB: Query executed without tenant isolation
-    DB-->>API: Patient Record (Clinic B data returned!)
-    API-->>Attacker: 200 OK: Sensitive Clinic B Patient Data Exfiltrated!
-    Note over Attacker,API: Massive HIPAA Violation! $2.4M Fine!
+    Attacker->>API: GET /patients/9921 (Clinic B)
+    API->>API: Clinic A token valid -> OK
+    Note over API: SELECT * FROM patients<br/>WHERE id='9921' (No tenant_id)
+    API->>DB: Query without tenant filter
+    DB-->>API: Clinic B patient record
+    API-->>Attacker: 200 OK: Clinic B data!
+    Note over Attacker,API: HIPAA Violation! $2.4M Fine
 ```
 
 #### Root Cause Analysis

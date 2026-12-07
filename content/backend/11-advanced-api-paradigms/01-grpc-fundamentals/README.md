@@ -18,39 +18,15 @@ gRPC is built upon three foundational technologies: **Protocol Buffers** for int
 
 ```mermaid
 flowchart TD
-    subgraph ContractLayer ["Single Source of Truth (Contract First)"]
-        ProtoFile["order_service.proto<br/>(Service Definition + Numbered Fields)"]
-    end
+    ProtoFile["order_service.proto<br/>(Service + Numbered Fields)"] --> ProtocGen["protoc Compiler & Plugins"]
 
-    subgraph CompilerLayer ["Protobuf Compiler Toolchain (protoc)"]
-        ProtocGen["protoc Compiler & Plugins"]
-    end
+    ProtocGen --> GoCSharp["Go & C# Stubs"]
+    ProtocGen --> TsPy["TS & Python Stubs"]
 
-    subgraph GeneratedArtifacts ["Language-Specific Generated Code"]
-        GoStubs["Go: pb.go & grpc.pb.go"]
-        NodeStubs["TypeScript: pb.d.ts & grpc_pb.js"]
-        PyStubs["Python: pb2.py & pb2_grpc.py"]
-        CSharpStubs["C#: Grpc.Tools Generated Stubs"]
-    end
+    GoCSharp --> H2Stream["HTTP/2 Multiplexed Stream"]
+    TsPy --> H2Stream
 
-    subgraph RuntimeWire ["HTTP/2 Binary Wire Protocol"]
-        H2Stream["HTTP/2 Multiplexed TCP Stream"]
-        Framing["5-Byte Frame Header<br/>[1-byte Compressed Flag | 4-byte Big-Endian Length]"]
-        BinaryPayload["Protobuf Wire Packed Message<br/>(Field Tags + Varints - No Field Names)"]
-    end
-
-    ProtoFile --> ProtocGen
-    ProtocGen --> GoStubs
-    ProtocGen --> NodeStubs
-    ProtocGen --> PyStubs
-    ProtocGen --> CSharpStubs
-
-    GoStubs --> RuntimeWire
-    NodeStubs --> RuntimeWire
-    PyStubs --> RuntimeWire
-    CSharpStubs --> RuntimeWire
-    RuntimeWire --> Framing
-    Framing --> BinaryPayload
+    H2Stream --> Wire["5B Frame Header + Protobuf Tags/Varints"]
 ```
 
 ### Anatomy of an HTTP/2 gRPC Unary RPC Call
@@ -61,19 +37,15 @@ A standard unary gRPC call consists of three distinct HTTP/2 frame phases: reque
 sequenceDiagram
     autonumber
     participant Client as gRPC Client Stub
-    participant HTTP2 as HTTP/2 Transport Stream
-    participant Server as gRPC Server Servicer
+    participant HTTP2 as HTTP/2 Stream
+    participant Server as gRPC Server
 
-    Client->>HTTP2: HEADERS frame (path: /orders.v1.OrderService/GetOrder, content-type: application/grpc)
-    Client->>HTTP2: DATA frame (Flags: 0x00, 5-byte prefix + Protobuf binary bytes)
-    HTTP2->>Server: Dispatch to GetOrder(request, context)
-    
-    Note over Server: Server executes business logic & database queries
-    
-    Server->>HTTP2: HEADERS frame (status: 200, content-type: application/grpc)
-    Server->>HTTP2: DATA frame (Flags: 0x00, 5-byte prefix + Serialized Order message)
-    Server->>HTTP2: HEADERS frame with END_STREAM flag (TRAILERS: grpc-status: 0, grpc-message: OK)
-    HTTP2-->>Client: Returns strongly typed Order object
+    Client->>HTTP2: HEADERS + DATA (5B prefix + Protobuf)
+    HTTP2->>Server: Dispatch GetOrder(req, ctx)
+    Note over Server: Execute logic & DB query
+    Server->>HTTP2: HEADERS (200) + DATA (Order bytes)
+    Server->>HTTP2: TRAILERS (END_STREAM, grpc-status: 0)
+    HTTP2-->>Client: Return typed Order object
 ```
 
 ---
@@ -125,22 +97,16 @@ In gRPC, the underlying HTTP/2 status is almost always `200 OK` if the server is
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Dev as Service A Developer
-    participant Git as Internal Protobuf Registry
-    participant SvcA as Order Service (Version 2.1)
-    participant SvcB as Invoicing Service (Version 2.0 - Unrecompiled)
+    participant Git as Proto Registry
+    participant SvcA as Order Svc (v2.1)
+    participant SvcB as Invoice Svc (v2.0)
 
-    Note over Dev: Dev decides to clean up message layout alphabetically
-    Dev->>Git: PR: Swaps field numbers in InvoiceMessage:
-    Note over Dev: Old: int64 amount_cents = 2#59 · int64 tax_cents = 3#59 · 
-    Note over Dev: New: int64 amount_cents = 3#59 · int64 tax_cents = 2#59 · 
-    Git-->>SvcA: SvcA builds with new schema
-    Note over SvcB: SvcB continues running with old v2.0 schema!
-    
-    SvcA->>SvcB: rpc GenerateInvoice(InvoiceMessage)
-    Note over SvcA: SvcA encodes: Tag 3 = $10,000 (amount), Tag 2 = $800 (tax)
-    Note over SvcB: SvcB decodes: Tag 2 = amount ($800!), Tag 3 = tax ($10,000!)
-    SvcB->>SvcB: Invoices customer $800 instead of $10,800!
+    Note over Git: Dev swaps tags 2 & 3 alphabetically
+    Git-->>SvcA: Builds v2.1 (3=amount, 2=tax)
+    Note over SvcB: Still running v2.0 (2=amount, 3=tax)
+    SvcA->>SvcB: GenerateInvoice(Tag3=$10k, Tag2=$800)
+    Note over SvcB: Decodes Tag2 as amount ($800!)
+    SvcB->>SvcB: Invoices $800 instead of $10,800
 ```
 
 #### What Happened & Root Cause

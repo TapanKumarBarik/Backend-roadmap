@@ -17,37 +17,23 @@
 
 The system coordinates four autonomous services around Apache Kafka, demonstrating the integration of all previous module concepts:
 
+#### Core Order, Payment & DLQ Pipeline
+
 ```mermaid
 flowchart TD
-    Client["Client / Load Generator<br/>(HTTP POST /orders)"] --> Ingest["Order Ingest Service<br/>(Idempotent Producer, key=order_id)"]
-    
-    subgraph KafkaCluster["Kafka Cluster (KRaft Mode)"]
-        T_Orders["orders (Topic)<br/>Partitions: 6, retention: 7d"]
-        T_Payments["payments (Topic)<br/>Partitions: 6, isolation: read_committed"]
-        T_Inventory["inventory-state (Topic)<br/>cleanup.policy=compact, min.ratio=0.01"]
-        T_DLQ["orders.DLQ (Topic)<br/>Partitions: 3, retention: 30d"]
-    end
+    Client["Client (POST /orders)"] --> Ingest["Order Ingest (Idempotent, acks=all)"]
+    Ingest --> T_Orders["orders (6p, retention: 7d)"]
+    T_Orders -->|"Consume (read_committed)"| PaymentWorker["Payment Processor (EOS Tx)"]
+    PaymentWorker -->|"Atomic Produce"| T_Payments["payments (6p, read_committed)"]
+    PaymentWorker -.->|"Poison Pill + Headers"| T_DLQ["orders.DLQ (3p, 30d)"]
+```
 
-    Ingest -->|"Produce (acks=all)"| T_Orders
+#### Inventory State, Analytics & Lag Telemetry
 
-    subgraph Workers["Distributed Consumer Services"]
-        PaymentWorker["Payment Processor<br/>(EOS Transactional Producer-Consumer)"]
-        InvWorker["Inventory Projector<br/>(Topic as State Rebuilder)"]
-        AnalyticsWorker["Windowed Analytics Engine<br/>(Event-Time Tumbling Windows + Watermarks)"]
-        LagMonitor["SRE Lag & Drift Monitor<br/>(Per-Partition dLag/dt Telemetry)"]
-    end
-
-    T_Orders -->|"Consume (read_committed)"| PaymentWorker
-    PaymentWorker -->|"Atomic Produce"| T_Payments
-    PaymentWorker -->|"Atomic Commit Offsets"| T_Orders
-    PaymentWorker -.->|"Poison Pill + Headers"| T_DLQ
-
-    T_Payments -->|"Consume Confirmed"| InvWorker
-    InvWorker -->|"Produce State / Tombstone"| T_Inventory
-    T_Inventory -.->|"Bootstrap State on Startup"| InvWorker
-
-    T_Orders -->|"Consume Event Time"| AnalyticsWorker
-    KafkaCluster -.->|"Inspect Offsets & High Watermarks"| LagMonitor
+```mermaid
+flowchart TD
+    Inv["payments (6p) --> Inventory Projector<br/><--> inventory-state (compact)"] ~~~ Ana["orders (6p) --> Windowed Analytics Engine"]
+    Ana ~~~ Lag["Kafka Cluster (Offsets / HWM)<br/>-. Per-Partition dLag/dt .-> SRE Lag Monitor"]
 ```
 
 ### 1.1 Transactional Coordination Lifecycle (Module 02)
@@ -57,29 +43,18 @@ The core transaction encapsulates reading from `orders`, computing payment eligi
 ```mermaid
 sequenceDiagram
     autonumber
-    participant C as Payment Consumer (read_committed)
-    participant TC as Transaction Coordinator (Kafka Broker)
-    participant P as Payment Producer (transactional.id)
-    participant Top as Target Topic (payments)
-    participant CG as Consumer Group Offsets (__consumer_offsets)
+    participant App as Payment Service (EOS)
+    participant TC as Tx Coordinator
+    participant Logs as Kafka Topics & Offsets
 
-    P->>TC: initTransactions() (fences zombie instances)
-    TC-->>P: Producer ID (PID) + Epoch assigned
-
-    loop Processing Batch (num_messages=50)
-        C->>Top: poll(timeout=1.0s) -> records[]
-        P->>TC: beginTransaction()
-        P->>Top: produce(PaymentProcessed, key=order_id)
-        alt Poison Pill Encountered
-            P->>TC: produce(orders.DLQ, headers=[orig_partition, orig_offset, err])
-        end
-        P->>TC: sendOffsetsToTransaction(consumer.position(), group_id)
-        TC->>CG: Write pending offset commit marker
-        P->>TC: commitTransaction()
-        TC->>Top: Write COMMIT control batch
-        TC->>CG: Write COMMIT control batch
-        TC-->>P: Transaction Acknowledged
-    end
+    App->>TC: initTransactions() -> Fences zombies (PID+Epoch)
+    App->>Logs: poll() batch (50 msgs)
+    App->>TC: beginTransaction()
+    App->>Logs: produce(payments) or produce(orders.DLQ)
+    App->>TC: sendOffsetsToTransaction(pos, group_id)
+    App->>TC: commitTransaction()
+    TC->>Logs: Write COMMIT markers (Data + Offsets)
+    TC-->>App: Transaction Acknowledged
 ```
 
 ---
@@ -105,18 +80,15 @@ When the network blip healed, both pods were active simultaneously. The old pod 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant OldPod as Zombie Worker Pod (tx-rand-1)
-    participant NewPod as Replacement Worker Pod (tx-rand-2)
-    participant Broker as Kafka Transaction Coordinator
-    participant Ext as Stripe / Payment Gateway
+    participant OldPod as Zombie Pod (tx-rand-1)
+    participant NewPod as New Pod (tx-rand-2)
+    participant Sys as TxCoord & Stripe API
 
-    Note over OldPod,NewPod: Network Partition Occurs (90s blip)
-    NewPod->>Broker: initTransactions(tx-rand-2) -> OK
-    OldPod->>Ext: Charge Credit Card ($149.00)
-    OldPod->>Broker: commitTransaction(tx-rand-1) -> Succeeded! (No fencing!)
-    NewPod->>Ext: Charge Credit Card AGAIN ($149.00)
-    NewPod->>Broker: commitTransaction(tx-rand-2) -> Succeeded!
-    Note over OldPod,NewPod: Disaster: Duplicate Billing & Double Deduction
+    Note over OldPod,NewPod: Network Partition (90s blip)
+    NewPod->>Sys: initTransactions(tx-rand-2) -> OK
+    OldPod->>Sys: Charge Card ($149) & commit(tx-rand-1) -> OK!
+    NewPod->>Sys: Charge Card AGAIN ($149) & commit(tx-rand-2) -> OK!
+    Note over OldPod,NewPod: Disaster: No fencing -> Duplicate billing!
 ```
 
 ### The Root Cause & Remediation

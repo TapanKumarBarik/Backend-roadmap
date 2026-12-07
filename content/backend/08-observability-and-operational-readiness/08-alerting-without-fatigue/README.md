@@ -19,21 +19,13 @@ Observability allows you to investigate a system once an issue is detected; **Al
 
 ```mermaid
 flowchart TD
-    subgraph AntiPattern["Cause-Based Alerting (The Noise Factory)"]
+    subgraph Noise["Cause-Based (Noise Factory)"]
         direction TB
-        C1["CPU > 85% on Pod 4"] --> P1["Pages On-Call Engineer at 3 AM"]
-        C2["Disk > 80% on Node 2"] --> P2["Pages On-Call Engineer at 3 AM"]
-        C3["Database Connection Count > 50"] --> P3["Pages On-Call Engineer at 3 AM"]
-        
-        P1 -.-> Result1["Engineer wakes up, checks system, sees traffic is normal.<br/>No user is affected. Goes back to sleep frustrated.<br/>Mutes alert channel!"]
+        C["CPU > 85% / Disk > 80%<br/>DB Conns > 50"] --> P1["3 AM Page<br/>(No User Impact -> Muted!)"]
     end
-
-    subgraph BestPractice["Symptom-Based Alerting (The SRE Standard)"]
+    subgraph Signal["Symptom-Based (SRE Standard)"]
         direction TB
-        S1["Error Budget Burning at 14.4x!<br/>(User 5xx Rate > 1.44% over 1h & 5m)"] --> Page["PAGES PagerDuty with Runbook Link"]
-        S2["Checkout p99 Latency > 2.0s for 10m"] --> Page
-        
-        Page --> Result2["Definitive User Impact: System is failing users.<br/>Engineer follows runbook and mitigates immediately.<br/>High signal, zero fatigue."]
+        S["Error Burn 14.4x<br/>p99 Latency > 2.0s"] --> P2["Page + Runbook<br/>(Real User Impact!)"]
     end
 ```
 
@@ -46,45 +38,25 @@ The Google SRE **Multi-Window Multi-Burn-Rate** model solves this by requiring *
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Prom as Prometheus Rule Engine
+    participant Prom as Prometheus Rules
     participant AM as Alertmanager
-    participant Pager as On-Call SRE (PagerDuty)
+    participant Pager as On-Call SRE
 
-    rect rgb(255, 240, 240)
-    note over Prom: Scenario A: Brief 2-Minute Traffic Spike (Resolved)
-    Prom->>Prom: Short window (5m) burn rate spikes to 20x
-    Prom->>Prom: Long window (1h) burn rate is only 0.5x
-    Note over Prom: Condition Not Met (Both windows must exceed 14.4x) -> NO ALERT FIRED!
-    end
-
-    rect rgb(240, 255, 240)
-    note over Prom, Pager: Scenario B: Catastrophic Active Database Outage
-    Prom->>Prom: Long window (1h) burn rate exceeds 14.4x (2% budget burned)
-    Prom->>Prom: Short window (5m) burn rate exceeds 14.4x (Fire is active!)
-    Prom->>AM: Fire Alert: PageSev1_HighErrorBurnRate
-    AM->>AM: Grouping, Deduplication, & Inhibition checks
-    AM->>Pager: PAGE: Critical Burn Rate on Billing API (Runbook: http://rb/billing-err)
-    end
+    Note over Prom: A: Brief 2m Spike -> 5m=20x, 1h=0.5x<br/>Condition NOT met -> NO ALERT!
+    Note over Prom: B: Active Outage -> 1h > 14.4x AND 5m > 14.4x
+    Prom->>AM: Fire PageSev1_HighErrorBurnRate
+    AM->>AM: Dedup, Group & Inhibit
+    AM->>Pager: PAGE: Critical Burn Rate + Runbook
 ```
 
 ### Alertmanager Routing, Grouping, and Inhibition Topology
 
 ```mermaid
-flowchart LR
-    PromRules["Prometheus Server Rules"] --> AM["Prometheus Alertmanager"]
-    
-    subgraph Pipeline["Alertmanager Processing Pipeline"]
-        direction TB
-        Dedup["1. Deduplication<br/>(Groups identical alerts by cluster/service)"]
-        Inhibit["2. Inhibition<br/>(Mute 50 app alerts if NodeDown alert active)"]
-        Route["3. Routing Tree<br/>(Severity: page vs ticket)"]
-        
-        Dedup --> Inhibit --> Route
-    end
-
-    AM --> Dedup
-    Route -->|severity = page| PagerDuty["PagerDuty (SMS / Call)"]
-    Route -->|severity = ticket| Jira["Jira Ticket / Slack #alerts-warn"]
+flowchart TD
+    PromRules["Prometheus Rules"] --> Pipe["Alertmanager:<br/>1. Dedup & 2. Inhibit"]
+    Pipe --> Route{"3. Severity?"}
+    Route -->|page| PagerDuty["PagerDuty (SMS / Call)"]
+    Route -->|ticket| Jira["Jira / Slack #alerts-warn"]
 ```
 
 ---
@@ -146,23 +118,17 @@ The outage persisted undetected for 105 minutes until the VP of Engineering was 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Prom as Prometheus
-    participant Slack as #alerts-prod (Muted Channel)
-    participant SRE as On-Call Engineer (Asleep)
-    participant DB as Production Database
-    participant VP as VP of Engineering
+    participant Sys as DB & Prometheus
+    participant Slack as #alerts-prod (Muted)
+    participant Human as SRE & VP
 
-    loop 40 times throughout the night
-        Prom->>Slack: [ALERT] CPU > 75% on worker-pod-12 (Transient noise)
+    loop 40x Overnight
+        Sys->>Slack: [ALERT] CPU > 75% (Noise)
     end
-    Note over SRE: SRE mutes phone notifications due to incessant false alarms
-    
-    DB->>DB: Hardware storage controller stalls#59 · DB goes down!
-    Prom->>Slack: [CRITICAL] PrimaryDatabaseUnreachable!
-    Note over Slack: Alert lands in muted channel next to 40 CPU alerts!
-    Note over SRE: SRE sleeps through critical page
-    Note over DB: 105 minutes of complete downtime accumulates ($120k lost)
-    VP->>SRE: Emergency Phone Call: "Why is production down?!"
+    Note over Human: SRE mutes phone notifications
+    Sys->>Slack: [CRITICAL] PrimaryDBUnreachable!
+    Note over Slack: Buried in muted channel!<br/>105m outage ($120k lost)
+    Human->>Human: VP calls SRE: "Why is prod down?!"
 ```
 
 #### Root Cause

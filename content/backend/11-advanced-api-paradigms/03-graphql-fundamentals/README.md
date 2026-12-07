@@ -18,39 +18,11 @@ In contrast to REST endpoints that return static pre-computed payloads, GraphQL 
 
 ```mermaid
 flowchart TD
-    subgraph ClientLayer ["Client Application"]
-        Query["Client GraphQL Query:<br/>query { books { title author { name } } }"]
-    end
-
-    subgraph GraphQLEngine ["GraphQL Execution Engine"]
-        Lexer["AST Parser & Schema Validator"]
-        RootResolver["Query.books Resolver<br/>(Fetches 100 Books)"]
-        
-        subgraph ResolverTree ["Field Resolver Tree Walk"]
-            Field1["Book[0].author"]
-            Field2["Book[1].author"]
-            FieldN["Book[99].author"]
-        end
-        
-        subgraph DataLoaderBoundary ["Per-Request DataLoader Queue (Event Loop Tick)"]
-            BatchQueue["De-duplicate Keys: [author_1, author_2]"]
-            BatchFn["Single Batched Fetch:<br/>SELECT * FROM authors WHERE id IN (1, 2)"]
-        end
-    end
-
-    subgraph DataStorage ["Database / Service Tier"]
-        DB[(PostgreSQL Primary)]
-    end
-
-    Query --> Lexer
-    Lexer --> RootResolver
-    RootResolver -->|"1. SELECT * FROM books"| DB
-    RootResolver --> Field1 & Field2 & FieldN
-    Field1 & Field2 & FieldN -->|"Enqueues author_id"| BatchQueue
-    BatchQueue --> BatchFn
-    BatchFn -->|"2. Single Batched Query"| DB
-    DB -->|"Returns Author Map"| DataLoaderBoundary
-    DataLoaderBoundary -->|"Dispatches to individual promises"| Field1 & Field2 & FieldN
+    Query["Client Query: books { title author { name } }"] --> Root["AST Parser + Query.books"]
+    Root -->|"1. SELECT * FROM books"| DB[(PostgreSQL)]
+    Root --> Fields["Book[0..99].author -> DataLoader Queue"]
+    Fields -->|"2. WHERE id IN (1, 2)"| DB
+    DB -->|Author Map -> Resolve| Fields
 ```
 
 ### The N+1 Database Explosion vs. DataLoader Batching
@@ -60,32 +32,17 @@ Without a DataLoader, resolving a list of $N$ books and their corresponding auth
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as Web / Mobile Client
-    participant Resolver as GraphQL Execution Engine
-    participant DB as PostgreSQL Database
+    participant Client as Client
+    participant Resolver as GraphQL Engine
+    participant DB as PostgreSQL
 
-    Client->>Resolver: POST /graphql { books(limit: 5) { title author { name } } }
-    Resolver->>DB: 1. SELECT * FROM books LIMIT 5#59 · 
-    DB-->>Resolver: Returns 5 Books (Authors: ID 1, 2, 1, 3, 2)
-    
-    rect rgb(255, 220, 220)
-    Note over Resolver,DB: VULNERABLE: Naive Resolver Execution (N+1 Storm)
-    Resolver->>DB: 2. SELECT * FROM authors WHERE id = 1#59 · 
-    Resolver->>DB: 3. SELECT * FROM authors WHERE id = 2#59 · 
-    Resolver->>DB: 4. SELECT * FROM authors WHERE id = 1#59 · (Redundant!)
-    Resolver->>DB: 5. SELECT * FROM authors WHERE id = 3#59 · 
-    Resolver->>DB: 6. SELECT * FROM authors WHERE id = 2#59 · (Redundant!)
-    Note over DB: Total: 6 distinct database network round trips!
-    end
-
-    rect rgb(220, 255, 220)
-    Note over Resolver,DB: HARDENED: DataLoader Batching & Deduplication
-    Resolver->>Resolver: DataLoader coalesces unique author IDs: [1, 2, 3]
-    Resolver->>DB: 2. SELECT * FROM authors WHERE id IN (1, 2, 3)#59 · 
-    DB-->>Resolver: Returns 3 Author records in a single round trip
-    Note over DB: Total: Exactly 2 database network round trips!
-    end
-    Resolver-->>Client: 200 OK (Clean Nested JSON Response)
+    Client->>Resolver: { books(limit: 5) { author { name } } }
+    Resolver->>DB: SELECT * FROM books LIMIT 5
+    DB-->>Resolver: 5 Books (authors: 1, 2, 1, 3, 2)
+    Note over Resolver,DB: NAIVE: 5 extra queries | HARDENED (DataLoader): 1 query
+    Resolver->>DB: SELECT author WHERE id IN (1, 2, 3)
+    DB-->>Resolver: 3 Author rows (2 trips total)
+    Resolver-->>Client: 200 OK (Nested JSON)
 ```
 
 ---
@@ -127,26 +84,16 @@ When implementing a batch loading function for a DataLoader, three absolute inva
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Frontend as Mobile App Client
-    participant GraphQL as GraphQL BFF Service
-    participant DB as Aurora PostgreSQL Primary (Max: 500 Connections)
+    actor Frontend as Mobile Client
+    participant GraphQL as GraphQL BFF
+    participant DB as Aurora PG (Max 500)
 
-    Frontend->>GraphQL: POST /graphql { categories { products { reviews { author { name } } } } }
-    Note over GraphQL: Query is syntactically valid and passes schema validation!
-    GraphQL->>DB: 1. SELECT * FROM categories (Returns 20 categories)
-    loop For each category (20 iterations)
-        GraphQL->>DB: 2. SELECT * FROM products WHERE category_id = $1 (Returns 50 products each = 1,000 products)
-    end
-    loop For each product (1,000 iterations)
-        GraphQL->>DB: 3. SELECT * FROM reviews WHERE product_id = $1 (Returns 10 reviews each = 10,000 reviews)
-    end
-    loop For each review (10,000 iterations)
-        GraphQL->>DB: 4. SELECT * FROM authors WHERE id = $1 (10,000 individual queries!)
-    end
-    Note over DB: Over 11,021 SQL queries dispatched for a SINGLE HTTP request!
-    Note over DB: PostgreSQL Connection Pool saturated (PoolTimeout: 5000ms)
-    DB-->>GraphQL: Fatal: remaining connection slots are reserved for non-replication superuser connections
-    GraphQL-->>Frontend: HTTP 500 Internal Server Error (Database Deadlock)
+    Frontend->>GraphQL: { categories { products { reviews { author } } } }
+    GraphQL->>DB: 1. SELECT * FROM categories (20 rows)
+    GraphQL->>DB: 20x products -> 1,000x reviews -> 10,000x authors
+    Note over DB: 11,021 SQL queries from 1 HTTP request!
+    DB-->>GraphQL: Fatal: connection slots exhausted
+    GraphQL-->>Frontend: HTTP 500 Internal Server Error
 ```
 
 #### What Happened & Root Cause

@@ -19,42 +19,24 @@
 
 The system decouples synchronous money movement from downstream notifications and partner webhooks using the Transactional Outbox pattern:
 
+#### Idempotency & ACID Ledger Writes
+
 ```mermaid
 flowchart TD
-    Client["Client / Merchant System"] -->|"POST /api/v1/transfers<br/>(Idempotency-Key: uuid)"| Gateway["API Gateway / Ingress"]
+    Client["Client"] -->|"POST /transfers + Idemp-Key"| GW["API Gateway (Idempotency)"]
+    GW -->|"COMPLETED"| Ret["Return Cached Response"]
+    GW -->|"New Key"| Svc["Core Ledger Service (ACID Txn)"]
+    Svc --> Txn["Write: idempotency_keys, ledger_entries,<br/>accounts, transactional_outbox"]
+```
 
-    subgraph Perimeter["1. Idempotency Perimeter"]
-        Gateway --> IdempCheck{"Check Key in Redis / DB"}
-        IdempCheck -->|"Key Exists (COMPLETED)"| CacheReturn["Return Cached Response<br/>(Zero Re-execution)"]
-        IdempCheck -->|"New Key"| LedgerSvc["Core Ledger Service"]
-    end
+#### Reliable Outbox & Webhook Dispatch
 
-    subgraph CoreDB["2. ACID Relational Database Tier (PostgreSQL)"]
-        LedgerSvc -->|"Begin ACID Transaction"| TxnScope["Atomic DB Transaction Scope"]
-        
-        subgraph Tables["Strict Serialized Writes"]
-            T_Idemp["idempotency_keys<br/>(key, status, response_body)"]
-            T_Ledger["ledger_entries<br/>(txn_id, account_id, debit, credit)"]
-            T_Balance["accounts<br/>(account_id, balance, version)"]
-            T_Outbox["transactional_outbox<br/>(event_id, payload, published=false)"]
-        end
-
-        TxnScope --> T_Idemp
-        TxnScope --> T_Ledger
-        TxnScope --> T_Balance
-        TxnScope --> T_Outbox
-    end
-
-    subgraph AsyncPipeline["3. Reliable Asynchronous Dispatch"]
-        CDC["CDC / Outbox Relay Worker<br/>(Debezium / Poller)"]
-        Kafka[("Kafka: payment_events")]
-        WebhookWorker["Webhook & Notification Workers"]
-    end
-
-    T_Outbox -.->|"Tail WAL / Poll"| CDC
-    CDC --> Kafka
-    Kafka --> WebhookWorker
-    WebhookWorker --> ThirdParty["Bank / Partner Webhook APIs"]
+```mermaid
+flowchart TD
+    Outbox[("transactional_outbox")] -.->|"Tail WAL / Poll"| CDC["CDC / Outbox Relay"]
+    CDC --> Kafka[("Kafka: payment_events")]
+    Kafka --> Workers["Webhook Workers"]
+    Workers --> Partner["Bank / Partner APIs"]
 ```
 
 ### 1.2 Concurrent Double-Spend Prevention Sequence
@@ -64,31 +46,17 @@ Two concurrent checkout threads attempt to drain the same account simultaneously
 ```mermaid
 sequenceDiagram
     autonumber
-    participant ThreadA as Checkout Worker A
-    participant ThreadB as Checkout Worker B
-    participant DB as Relational Database (PostgreSQL)
+    participant ThreadA as Worker A ($80)
+    participant ThreadB as Worker B ($70)
+    participant DB as Postgres (Bal=$100, v4)
 
-    Note over DB: Account 101 Balance: $100.00 (version: 4)
-
-    ThreadA->>DB: SELECT balance, version FROM accounts WHERE id = 101
-    DB-->>ThreadA: Balance: $100.00, Version: 4
-    
-    ThreadB->>DB: SELECT balance, version FROM accounts WHERE id = 101
-    DB-->>ThreadB: Balance: $100.00, Version: 4
-
-    Note over ThreadA: Validates $100 >= $80 (Debit $80.00)
-    Note over ThreadB: Validates $100 >= $70 (Debit $70.00)
-
-    ThreadA->>DB: UPDATE accounts SET balance = 20.00, version = 5 WHERE id = 101 AND version = 4
-    DB-->>ThreadA: Rows Affected: 1 (SUCCESS)
-    ThreadA->>DB: COMMIT Transaction A
-    Note over DB: Account 101 Balance: $20.00 (version: 5)
-
-    ThreadB->>DB: UPDATE accounts SET balance = 30.00, version = 5 WHERE id = 101 AND version = 4
-    DB-->>ThreadB: Rows Affected: 0 (OPTIMISTIC LOCK FAILURE!)
-    Note over ThreadB: Stale Version! Abort Transaction B
-    ThreadB->>DB: ROLLBACK Transaction B
-    ThreadB-->>ThreadB: Return 409 Conflict / Insufficient Funds
+    ThreadA->>DB: SELECT balance, version (id=101) -> $100, v4
+    ThreadB->>DB: SELECT balance, version (id=101) -> $100, v4
+    ThreadA->>DB: UPDATE ... SET bal=20, v=5 WHERE v=4
+    DB-->>ThreadA: 1 row updated -> COMMIT (now v5)
+    ThreadB->>DB: UPDATE ... SET bal=30, v=5 WHERE v=4
+    DB-->>ThreadB: 0 rows (OCC conflict!)
+    ThreadB->>DB: ROLLBACK -> 409 Conflict
 ```
 
 ---
@@ -130,20 +98,18 @@ When a user requested a $\$500.00$ refund:
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Worker as Refund Worker Pod
+    participant Worker as Refund Worker
     participant DB as Postgres Ledger
-    participant Gateway as Stripe / Card Network
+    participant Gateway as Stripe / Card Net
 
-    Worker->>Gateway: POST /v1/refunds (amount: $500.00, NO IDEMPOTENCY KEY)
-    Note over Gateway: Card Network debits $500.00 successfully!
-    Gateway--xWorker: Network Timeout (504 Gateway Drops ACK)
-    Note over Worker: Worker assumes failure! ROLLBACK DB!
-    Note over Worker: Background Queue Retries (Attempt 2)...
-    Worker->>Gateway: POST /v1/refunds (amount: $500.00)
-    Note over Gateway: Card Network debits ANOTHER $500.00!
-    Gateway-->>Worker: 200 OK Refund Processed!
-    Worker->>DB: INSERT INTO ledger (Debit $500.00)
-    Note over DB,Gateway: Ledger: -$500 | Bank: -$1000 ($500 Lost!)
+    Worker->>Gateway: POST /v1/refunds ($500, no Idemp-Key)
+    Note over Gateway: Debits $500 successfully
+    Gateway--xWorker: 504 Timeout (ACK lost)
+    Note over Worker: Assumes failure -> Retry #2
+    Worker->>Gateway: POST /v1/refunds ($500)
+    Gateway-->>Worker: 200 OK (Debits ANOTHER $500!)
+    Worker->>DB: INSERT debit $500
+    Note over DB,Gateway: Ledger: -$500 | Bank: -$1000 ($500 lost!)
 ```
 
 ### The Post-Mortem & Fix

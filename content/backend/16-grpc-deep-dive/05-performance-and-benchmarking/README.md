@@ -7,20 +7,16 @@
 ```mermaid
 sequenceDiagram
     autonumber
-    participant BenchClient as Load Generator (ghz / hey)
-    participant Channel as Persistent HTTP/2 Socket
-    participant gRPCServer as gRPC Microservice
-    participant Database as PostgreSQL Database
+    participant Client as Load Gen (ghz / HTTP/2)
+    participant Server as gRPC Microservice
+    participant DB as PostgreSQL
 
-    Note over BenchClient,Database: THE HONEST LATENCY BUDGET (Total: 25.4ms)
-    BenchClient->>Channel: Send Binary Frame (Tags + Varints: 0.1ms)
-    Channel->>gRPCServer: Demux HTTP/2 Stream (0.1ms)
-    gRPCServer->>gRPCServer: Unmarshal Protobuf Message (0.2ms)
-    Note over gRPCServer,Database: The Real Bottleneck: Downstream I/O (98% of latency!)
-    gRPCServer->>Database: SELECT * FROM orders WHERE id = $1
-    Database-->>gRPCServer: Return Row Data (25.0ms)
-    gRPCServer->>Channel: Marshal & Emit Response (0.2ms)
-    Channel-->>BenchClient: Deliver HTTP/2 Data Frame
+    Note over Client,DB: HONEST LATENCY BUDGET (Total: 25.4ms)
+    Client->>Server: Binary Frame + HTTP/2 Demux (0.2ms)
+    Server->>Server: Unmarshal Protobuf (0.2ms)
+    Server->>DB: SELECT * FROM orders (98% of latency!)
+    DB-->>Server: Row Data (25.0ms)
+    Server-->>Client: Marshal & HTTP/2 Frame (0.2ms)
 ```
 
 ---
@@ -32,15 +28,14 @@ gRPC derives its performance advantages from four specific architectural mechani
 ```mermaid
 flowchart TD
     subgraph gRPCWins["The 4 Drivers of gRPC Performance"]
-        W1["1. Binary Wire Framing<br/>Packed varints encode 30-70% smaller than JSON strings"]
-        W2["2. HTTP/2 Stream Multiplexing<br/>Hundreds of parallel RPCs share 1 TCP connection"]
-        W3["3. Persistent Connections<br/>0 TCP/TLS handshake overhead per call"]
-        W4["4. HPACK Header Compression<br/>Static/Dynamic tables eliminate repetitive metadata"]
+        direction TB
+        W1["1. Binary Wire Framing (30-70% smaller)<br/>2. HTTP/2 Stream Multiplexing (1 TCP conn)"]
+        W2["3. Persistent Connections (0 handshake/call)<br/>4. HPACK Header Compression"]
     end
 
-    subgraph BottleneckReality["The Production Reality Check"]
-        R1["If your handler queries Postgres or calls Stripe (30ms - 200ms)..."]
-        R2["...the 0.3ms gained by binary serialization is pure statistical noise!"]
+    subgraph BottleneckReality["Production Reality Check"]
+        direction TB
+        R1["If handler queries Postgres or Stripe (30-200ms),<br/>0.3ms saved on serialization is statistical noise!"]
     end
 
     gRPCWins --> BottleneckReality
@@ -60,19 +55,22 @@ When measuring gRPC against REST, you must evaluate three distinct configuration
 
 ## 2. Load Testing Traps: Closed-Loop vs. Open-Loop
 
+#### Closed-Loop Testing (Fixed Concurrency: `-c 50`)
+
 ```mermaid
 flowchart TD
-    subgraph ClosedLoop["Closed-Loop Testing (Fixed Concurrency: -c 50)"]
-        CL1["Client sends 50 parallel requests"] --> CL2["Server slows down under load"]
-        CL2 --> CL3["Client waits for response before sending next!"]
-        CL3 --> CL4["CRITICAL FLAW: Load automatically self-throttles!<br/>Latency appears stable while throughput collapses."]
-    end
+    CL1["Client sends 50 parallel requests"] --> CL2["Server slows down under load"]
+    CL2 --> CL3["Client waits for response before next!"]
+    CL3 --> CL4["FLAW: Load self-throttles!<br/>Latency looks flat while throughput collapses."]
+```
 
-    subgraph OpenLoop["Open-Loop Testing (Arrival Rate: --rps 2500)"]
-        OL1["Client injects requests at constant clock tick"] --> OL2["Server slows down under load"]
-        OL2 --> OL3["Incoming requests queue up relentlessly"]
-        OL3 --> OL4["REALISTIC SIMULATION: p99 latency spikes,<br/>revealing actual service collapse point!"]
-    end
+#### Open-Loop Testing (Constant Arrival Rate: `--rps 2500`)
+
+```mermaid
+flowchart TD
+    OL1["Client injects requests at constant rate"] --> OL2["Server slows down under load"]
+    OL2 --> OL3["Requests queue up relentlessly"]
+    OL3 --> OL4["REALISTIC: p99 latency spikes,<br/>revealing true collapse point!"]
 ```
 
 ### Little's Law in gRPC Serving
@@ -91,17 +89,16 @@ Any offered load beyond 800 RPS will not execute in parallel; incoming calls que
 ```mermaid
 sequenceDiagram
     autonumber
-    participant DevLead as Senior Backend Architect
-    participant Execs as Engineering VP & Directors
-    participant Team as 4 Engineering Squads (6 Months)
-    participant Prod as Production Kubernetes Cluster
+    participant Team as Eng Lead / 4 Squads
+    participant Execs as Engineering VP
+    participant Prod as Prod K8s Cluster
 
-    DevLead->>Execs: Benchmark Demo: "gRPC is 14x faster than our Python REST API!"
-    Note over DevLead: Flawed Benchmark: Used requests.get() without connection pooling<br/>against a stubbed gRPC service that did zero DB queries!
-    Execs->>Team: Mandate: Migrate all 24 microservices from REST to gRPC!
-    Team->>Prod: 6 Months of engineering effort: Deployed v1.0.0 gRPC
-    Note over Prod: Real-world latency measured in DataDog APM:<br/>p99 before: 184ms | p99 after: 182ms (1.08% improvement!)
-    Execs->>DevLead: "Why did we spend $800,000 in engineering time to save 2 milliseconds?"
+    Team->>Execs: Demo: "gRPC is 14x faster than REST!"
+    Note over Team: Flawed test: unpooled requests.get()<br/>vs stubbed gRPC with zero DB calls!
+    Execs->>Team: Mandate: Migrate 24 services to gRPC!
+    Team->>Prod: 6 months later: Deploy v1.0 gRPC
+    Note over Prod: DataDog APM p99: 184ms -> 182ms (1% delta!)
+    Execs->>Team: "We spent $800k to save 2ms?!"
 ```
 
 ### Incident Post-Mortem

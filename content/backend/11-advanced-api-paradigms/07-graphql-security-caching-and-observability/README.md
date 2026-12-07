@@ -21,24 +21,17 @@ Standard GraphQL sends HTTP `POST` requests with arbitrary query strings in the 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Web / Mobile App
-    participant CDN as Edge CDN (Cloudflare / Fastly)
-    participant Gateway as GraphQL Server / Gateway
-    participant Registry as Persisted Query Manifest
+    participant Client as Web / Mobile
+    participant CDN as Edge CDN
+    participant GW as GraphQL Gateway
 
-    Note over Client,Registry: Build Phase: Extracted Queries -> Hashed -> Deployed to Registry
-    Client->>CDN: GET /graphql?id=sha256:8f4c2...&variables={"id":"usr_42"}
-    
-    alt Edge Cache Hit (Valid TTL)
-        CDN-->>Client: 200 OK (Age: 32s, Cache-Control: public, max-age=120)
-    else Edge Cache Miss
-        CDN->>Gateway: Forward GET /graphql?id=sha256:8f4c2...&variables=...
-        Gateway->>Registry: Lookup AST by SHA256 Hash
-        Registry-->>Gateway: AST Document Found
-        Gateway->>Gateway: Execute Query & Compute Cache-Control (Min TTL)
-        Gateway-->>CDN: 200 OK + Cache-Control: max-age=120
-        CDN-->>Client: Return 200 OK & Populate Edge Cache
-    end
+    Note over Client,GW: Build: Queries hashed & stored in Registry
+    Client->>CDN: GET /graphql?id=sha256:8f4c...
+    Note over CDN: Cache Hit -> 200 OK (Age: 32s)
+    CDN->>GW: Cache Miss -> Forward GET ?id=sha256:8f4c...
+    Note over GW: Lookup AST in Registry, execute & set Min TTL
+    GW-->>CDN: 200 OK + Cache-Control: max-age=120
+    CDN-->>Client: 200 OK (Edge Cached)
 ```
 
 ---
@@ -49,16 +42,18 @@ A query with depth 3 can easily consume more server CPU and memory than a query 
 
 ```mermaid
 flowchart TD
-    subgraph NaiveScorer["Naive Scorer: Cost = 4 points"]
+    subgraph NaiveScorer["Naive: Cost = 4 pts"]
+        direction TB
         A1["Query.users (1 pt)"] --> B1["User.posts (1 pt)"]
         B1 --> C1["Post.comments (1 pt)"]
         C1 --> D1["Comment.author (1 pt)"]
     end
 
-    subgraph MultiplicativeScorer["Multiplicative Scorer: Cost = 1,010,100 points"]
-        A2["Query.users(first: 100) [100 items]"] --> B2["User.posts(first: 100) [10,000 items]"]
-        B2 --> C2["Post.comments(first: 100) [1,000,000 items]"]
-        C2 --> D2["Comment.author [1,000,000 items]"]
+    subgraph MultiplicativeScorer["Multiplicative: 1,010,100 pts"]
+        direction TB
+        A2["users(first:100) [100]"] --> B2["posts(first:100) [10k]"]
+        B2 --> C2["comments(first:100) [1M]"]
+        C2 --> D2["author [1M]"]
     end
 
     style NaiveScorer fill:#f8d7da,stroke:#dc3545,stroke-width:2px
@@ -135,19 +130,15 @@ Across 94 requests, the backend attempted to hydrate and serialize **11,750,000 
 sequenceDiagram
     autonumber
     actor Scraper as Malicious Scraper
-    participant WAF as Edge WAF / Rate Limiter
-    participant Gateway as GraphQL Server
-    participant DB as Postgres Primary DB
+    participant GW as WAF & GraphQL GW
+    participant DB as Postgres Primary
 
-    Scraper->>WAF: POST /graphql (94 req/min with first: 50 nested)
-    Note over WAF: 94 req < 100 req/min limit: PASS!
-    WAF->>Gateway: Forward Request
-    Note over Gateway: Depth = 4 (< 8): PASS!<br/>Static Field Count = 7 (< 1000): PASS!
-    Gateway->>DB: Fetch 50 categories * 50 products * 50 variants
-    Note over DB: Query cascades into 125,000 row joins per request!<br/>94 requests = 11.75M records!
-    DB--xGateway: 💥 Connection Pool Exhausted / CPU 100%
-    Gateway--xScraper: 504 Gateway Timeout
-    Note over DB: All legitimate users blocked globally!
+    Scraper->>GW: POST /graphql (94 req/min, first: 50 nested)
+    Note over GW: Rate < 100/m, Depth=4 (<8), Fields=7 (<1000) -> PASS!
+    GW->>DB: Fetch 50 * 50 * 50 = 125,000 variants/req
+    Note over DB: 94 reqs = 11.75M rows! CPU 100%
+    DB--xGW: 💥 Connection Pool Exhausted
+    GW--xScraper: 504 Gateway Timeout
 ```
 
 #### 2. Root Cause Analysis

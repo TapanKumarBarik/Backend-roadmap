@@ -65,35 +65,41 @@ GET  /leaderboard/me   ?window=weekly&around=5      # my rank, score, and 5 play
 
 ## 4. High-Level Architecture
 
+#### Score Ingestion
+
 ```mermaid
-flowchart LR
-    Game["Game servers"] -->|"match result with match_id"| Score["Score service: validate, apply once"]
-    Score --> DB[("Database: match results")]
-    Score -->|"ZINCRBY for the daily, weekly and all-time boards"| Redis[("Sorted sets in Redis")]
-    Client["Players: app"] --> API["Leaderboard API"]
-    API --> Cache["Top-N cache, 1 to 2 seconds"]
-    API -->|"rank and neighbours"| Redis
-    API --> Profiles[("Profile cache")]
-    DB -->|"rebuild if Redis is lost"| Redis
+flowchart TD
+    Game["Game Servers"] -->|"match_id + pts"| Score["Score Service (Idempotent)"]
+    Score --> DB[("Match DB")]
+    Score -->|"ZINCRBY"| Redis[("Redis Sorted Sets")]
+    DB -.->|"Rebuild on Loss"| Redis
+```
+
+#### Leaderboard Read
+
+```mermaid
+flowchart TD
+    Client["Players"] --> API["Leaderboard API"]
+    API --> Cache["Top-N Cache (1–2s)"]
+    API -->|"Rank & Neighbours"| Redis[("Redis Sorted Sets")]
+    API --> Profiles[("Profile Cache")]
 ```
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant G as Game server
-    participant S as Score service
-    participant R as Redis sorted set
-    participant A as Leaderboard API
-    participant P as Player
-    G->>S: result (player, match_id, points)
-    S->>S: seen this match_id? ignore if yes
-    S->>R: ZINCRBY the board keys
-    P->>A: GET /leaderboard/me?around=5
-    A->>R: ZREVRANK player
-    R-->>A: index
-    A->>R: ZREVRANGE index-5 .. index+5 WITHSCORES
-    R-->>A: neighbours
-    A-->>P: rank, score and neighbours with names
+    participant App as Game / Player
+    participant Svc as Score & API Service
+    participant R as Redis Sorted Set
+
+    App->>Svc: Result (player, match_id, pts)
+    Svc->>R: ZINCRBY board keys (dedup match_id)
+    App->>Svc: GET /leaderboard/me?around=5
+    Svc->>R: ZREVRANK player
+    R-->>Svc: index
+    Svc->>R: ZREVRANGE index±5 WITHSCORES
+    R-->>Svc: neighbours
+    Svc-->>App: Rank, score & neighbours
 ```
 
 ---

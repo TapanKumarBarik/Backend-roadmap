@@ -15,31 +15,24 @@
 
 A Docker image is built as a stack of immutable, content-addressed filesystem layers. By splitting the build into a **builder stage** (containing compilers, build tools, and package caches) and a **runtime stage** (containing only the minimal OS and compiled artifacts), you drastically reduce image size and attack surface.
 
+#### Stage 1: Ephemeral Builder Stage (Discarded)
+
 ```mermaid
 flowchart TD
-    subgraph Builder_Stage["Stage 1: Ephemeral Builder Stage (Discarded)"]
-        BaseB["FROM base-image:slim AS builder"] --> OSBuildDeps["RUN apt-get update && apt-get install -y gcc make"]
-        OSBuildDeps --> CopyManifest["COPY package.json / requirements.txt / go.mod"]
-        CopyManifest --> DownloadDeps["RUN install / compile dependencies\n(Wheel builds, node_modules, go build)"]
-        DownloadDeps --> CopySrc["COPY src/ ."]
-        CopySrc --> CompileArtifact["RUN build application binary / venv"]
-    end
+    BaseB["FROM python:3.12-slim AS builder"] --> OSDeps["RUN apt-get install -y gcc make"]
+    OSDeps --> CopyMan["COPY requirements.txt ."]
+    CopyMan --> InstallDeps["RUN pip install (compile wheels)"]
+    InstallDeps --> CopySrc["COPY src/ . && build artifacts"]
+```
 
-    subgraph Runtime_Stage["Stage 2: Production Runtime Stage (Shipped)"]
-        BaseR["FROM base-image:slim (Clean Minimal Base)"] --> AddUser["RUN useradd -u 1001 appuser\n(Unprivileged Non-Root)"]
-        AddUser --> CopyArtifacts["COPY --from=builder /app/artifacts /app/\n(Only compiled binaries / virtualenv)"]
-        CopyArtifacts --> ChownUser["RUN chown -R appuser:appuser /app"]
-        ChownUser --> UserDirective["USER appuser"]
-        UserDirective --> ExposeMeta["EXPOSE 8000"]
-        ExposeMeta --> ExecCMD["CMD ['binary', '--host', '0.0.0.0', '--port', '8000']\n(Exec Form: Direct PID 1 Signal Reception)"]
-    end
+#### Stage 2: Production Runtime Stage (Shipped)
 
-    CompileArtifact -. Transfer Only Finished Artifacts .-> CopyArtifacts
-
-    classDef build fill:#f9f0ff,stroke:#8a2be2,stroke-width:2px;
-    classDef runtime fill:#e6fffa,stroke:#00a389,stroke-width:2px;
-    class Builder_Stage build;
-    class Runtime_Stage runtime;
+```mermaid
+flowchart TD
+    BaseR["FROM python:3.12-slim"] --> AddUser["RUN useradd -u 1001 appuser"]
+    AddUser --> CopyArt["COPY --from=builder /app /app"]
+    CopyArt --> UserDir["USER appuser & EXPOSE 8000"]
+    UserDir --> ExecCMD["CMD ['app', '--host', '0.0.0.0']"]
 ```
 
 ---
@@ -87,20 +80,16 @@ Simultaneously, during an autoscaling event triggered by the load, Kubernetes wo
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Attacker as Remote Malicious Actor
-    participant Route as Vulnerable PDF Endpoint
-    participant Container as Naive Container (Root + Build Tools)
-    participant Disk as Baked Local Filesystem (.env, .git)
-    participant K8s as Kubernetes Scheduler
+    actor Attacker
+    participant Container as Container (UID 0 + Tools)
+    participant K8s as Kubernetes
 
-    Attacker->>Route: POST /api/render (Path Traversal Exploit)
-    Route->>Container: Executes arbitrary payload as UID 0 (root)
-    Note over Container: Container contains curl, gcc, and root privileges!
-    Container->>Attacker: Exfiltrates baked .env credentials (AWS keys)
-    Attacker->>Container: Downloads & executes crypto-miner via curl
-    Note over K8s: Cluster autoscale triggered due to 100% CPU spike
-    K8s->>K8s: Node pulls 1.4 GB uncompressed image (8-minute timeout)
-    K8s-->>Route: ImagePullBackOff -> Cluster-wide cascading outage!
+    Attacker->>Container: POST /api/render (Path Traversal)
+    Container-->>Attacker: Exfiltrates .env & .git secrets
+    Attacker->>Container: Downloads & runs crypto-miner
+    Note over K8s: 100% CPU triggers autoscale
+    K8s->>K8s: Pulls 1.4 GB image (8m timeout)
+    K8s-->>Container: ImagePullBackOff outage!
 ```
 
 #### Root Cause Analysis

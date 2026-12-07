@@ -68,45 +68,43 @@ Selected suggestions are logged too (what was shown, what was chosen, at which p
 
 ## 4. High-Level Architecture
 
+#### Offline: Build & Snapshot
+
 ```mermaid
-flowchart LR
-    subgraph Offline["Offline: build"]
-        Logs[("Query log stream")] --> Agg["Aggregator: counts per window"]
-        Agg --> Build["Trie builder: top completions per node"]
-        Block[("Blocklist")] --> Build
-        Build --> Snap[("Snapshot store: versioned files")]
-    end
-    subgraph Online["Online: serve"]
-        Client["Browser or app: debounce, cancel stale"] --> Edge["CDN and edge cache: short prefixes"]
-        Edge --> Server["Suggest server: snapshot in memory"]
-        Delta[("Delta store: rising queries")] --> Server
-        Block --> Server
-    end
-    Snap -->|"load, then swap atomically"| Server
-    Logs -->|"stream job"| Delta
+flowchart TD
+    Logs[("Query Log Stream")] --> Agg["Aggregator (Window Counts)"]
+    Agg --> Build["Trie Builder (Top-K / Node)"]
+    Block[("Blocklist")] --> Build
+    Build --> Snap[("Versioned Snapshot Store")]
+    Logs -->|"Stream Job"| Delta[("Delta Store (Rising)")]
+```
+
+#### Online: Edge & Suggest Serving
+
+```mermaid
+flowchart TD
+    Client["Client (Debounce)"] --> Edge["CDN / Edge Cache"]
+    Edge --> Server["Suggest Server (In-Memory Trie)"]
+    Snap[("Snapshot Store")] -->|"Atomic Swap"| Server
+    Delta[("Delta Store")] --> Server
+    Block[("Blocklist")] --> Server
 ```
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant C as Client
-    participant E as Edge cache
-    participant S as Suggest server
-    participant D as Delta store
-    C->>C: user types, wait for a short pause
-    C->>E: GET /suggest?q=app
-    alt cached for this prefix
-        E-->>C: suggestions
-    else miss
+    participant E as Edge Cache
+    participant S as Suggest & Delta
+
+    C->>E: GET /suggest?q=app (debounced)
+    alt Cached
+        E-->>C: Top-5 suggestions
+    else Cache Miss
         E->>S: GET /suggest?q=app
-        S->>S: walk the trie, read the top list of that node
-        S->>D: any rising queries under this prefix?
-        D-->>S: a few increments
-        S->>S: merge, drop blocked queries, keep the best 5
-        S-->>E: suggestions with max-age
-        E-->>C: suggestions
+        S-->>E: Top-5 (trie + delta - blocklist)
+        E-->>C: Suggestions (drop if stale)
     end
-    C->>C: drop the answer if a newer prefix has been sent
 ```
 
 ---

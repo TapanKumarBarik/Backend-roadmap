@@ -15,52 +15,43 @@
 
 This capstone unifies the six pillars of multi-tenancy into a single running project management platform. Every HTTP request traverses a hardened defense pipeline before touching application state.
 
+#### Stages 1–3: Ingress Routing, Rate Limiting & Tenant Auth
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Alice as Alice (Acme Admin)
-    participant Edge as Edge / Reverse Proxy
-    participant MW_Route as 1. Routing Middleware
-    participant MW_Rate as 2. Rate Limiting Governor
-    participant MW_Auth as 3. Auth & Tenant Matcher
-    participant MW_Quota as 4. Quota Enforcement Engine
-    participant DB as 5. Postgres DB (RLS Enforced)
+    actor Alice as Alice
+    participant MW as Route & Rate MW
+    participant Auth as Auth Matcher
 
-    Alice->>Edge: POST /api/v1/projects (Host: acme.saas.local)<br/>Authorization: Bearer <Acme_JWT><br/>Payload: {"name": "Mobile App"}
-
-    Note over Edge,MW_Route: Pipeline Stage 1: Identification & Context
-    Edge->>MW_Route: Forward request
-    MW_Route->>DB: SELECT id, plan_id, status FROM tenants WHERE slug = 'acme'
-    MW_Route->>MW_Route: Attach tenant context to request state (Tenant: 't_acme')
-
-    Note over MW_Route,MW_Rate: Pipeline Stage 2: Rate Limiting & Governor
-    MW_Route->>MW_Rate: Check Token Bucket for 't_acme' (Plan: 'free', Cap: 30 rpm)
-    alt Rate Limit Exceeded
-        MW_Rate-->>Alice: 429 Too Many Requests (Retry-After: 15s)
+    Alice->>MW: POST /projects (acme, JWT)
+    MW->>MW: 1. Resolve 't_acme' & rate limit
+    MW->>Auth: 2. Verify JWT & tenant_id
+    alt Rate Limit / Tenant Mismatch
+        Auth-->>Alice: 429 Too Many / 403 Forbidden
+    else Valid Request
+        Auth-->>MW: 3. Authorized ('t_acme')
     end
+```
 
-    Note over MW_Rate,MW_Auth: Pipeline Stage 3: Cryptographic Identity & Scope
-    MW_Rate->>MW_Auth: Validate JWT & Claims
-    MW_Auth->>MW_Auth: Verify token signature & expiration
-    MW_Auth->>MW_Auth: Cross-Tenant Check: token.tenant_id == request.tenant_id?
-    alt Token Mismatch (Cross-Tenant Replay)
-        MW_Auth-->>Alice: 403 Forbidden: "Token does not belong to this tenant"
+#### Stages 4–5: Quota Metering & Postgres RLS Execution
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Auth as Auth MW
+    participant Quota as Quota Engine
+    participant DB as Postgres RLS
+
+    Auth->>Quota: 4. Check 'projects' (Limit: 3)
+    Quota->>DB: Upsert usage_counters
+    alt Quota Breached
+        Quota-->>Auth: 402 Payment Required
+    else Under Quota
+        Quota->>DB: 5. SET LOCAL tenant='t_acme' & INSERT
+        DB-->>Quota: Committed (proj_999)
+        Quota-->>Auth: 201 Created
     end
-
-    Note over MW_Auth,MW_Quota: Pipeline Stage 4: Plan Entitlements & Metering
-    MW_Auth->>MW_Quota: Check & Increment metric 'projects' (Limit: 3)
-    MW_Quota->>DB: INSERT INTO usage_counters ... ON CONFLICT DO UPDATE
-    alt Plan Quota Breached
-        MW_Quota-->>Alice: 402 Payment Required: "Project quota reached. Upgrade to Pro."
-    end
-
-    Note over MW_Quota,DB: Pipeline Stage 5: Database Row-Level Security Execution
-    MW_Quota->>DB: BEGIN TRANSACTION
-    MW_Quota->>DB: SET LOCAL app.current_tenant = 't_acme'
-    MW_Quota->>DB: INSERT INTO projects (tenant_id, name) VALUES ('t_acme', 'Mobile App')
-    Note over DB: Postgres RLS Policy verifies: tenant_id == current_setting('app.current_tenant')
-    DB-->>MW_Quota: Row Committed (id: 'proj_999')
-    MW_Quota-->>Alice: 201 Created: {"id": "proj_999", "name": "Mobile App"}
 ```
 
 ---
@@ -125,26 +116,17 @@ Even worse, when **Globex** (`tenant_id = 't_globex'`) executed a request that r
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Acme as Acme Admin
-    actor Globex as Globex Admin
-    participant Pool as Database Connection Pool
-    participant Conn14 as Postgres Connection #14
-    participant DB as Postgres Storage Engine
+    actor Tenants as Acme & Globex
+    participant Pool as Conn Pool
+    participant Conn14 as Conn #14 (RLS)
 
-    Acme->>Pool: Acquire Connection
-    Pool-->>Acme: Grant Connection #14
-    Acme->>Conn14: SET app.current_tenant = 't_acme'
-    Acme->>Conn14: SELECT * FROM projects -> Returns Acme Projects
-    Acme->>Pool: Return Connection #14 (Session variable remains 't_acme'!)
-
-    Note over Pool,Conn14: Connection returned to pool without RESET ALL or DISCARD ALL!
-
-    Globex->>Pool: Acquire Connection
-    Pool-->>Globex: Grant Connection #14
-    Note over Globex,Conn14: Request crashes before SET executes!
-    Globex->>Conn14: SELECT * FROM projects
-    Note over Conn14,DB: Postgres RLS evaluates: tenant_id == 't_acme'!
-    Conn14-->>Globex: Returns ACME'S PRIVATE PROJECTS to Globex! (Data Leak!)
+    Tenants->>Pool: Acme acquires Conn #14
+    Tenants->>Conn14: Acme: SET tenant='t_acme' & SELECT
+    Conn14-->>Tenants: Acme rows
+    Tenants->>Pool: Return Conn #14 (no RESET!)
+    Tenants->>Pool: Globex acquires Conn #14 ('t_acme'!)
+    Tenants->>Conn14: Globex crashes before SET -> SELECT
+    Conn14-->>Tenants: Leaks ACME PROJECTS to Globex!
 ```
 
 #### Root Cause Analysis

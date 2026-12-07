@@ -7,22 +7,16 @@
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Application Microservice
-    participant Broker as Kafka Broker (Partition 0)
-    participant Cleaner as Background Log Cleaner Thread
-    participant Consumer as State Consumer (Materialized View)
+    participant Prod as Producer / App
+    participant Broker as Kafka (P0 + Cleaner)
+    participant Cons as State Consumer
 
-    App->>Broker: Produce key="user-1", val="v1" (Offset 0)
-    App->>Broker: Produce key="user-2", val="v1" (Offset 1)
-    App->>Broker: Produce key="user-1", val="v2" (Offset 2)
-    Note over Broker: Active Segment closes & rolls to disk (segment.ms elapsed)
-    Cleaner->>Broker: Background Compaction runs (min.cleanable.dirty.ratio reached)
-    Note over Cleaner: Offset 0 ("user-1", "v1") is superseded by Offset 2!<br/>Offset 0 is purged from segment file.
-    App->>Broker: Produce key="user-2", val=null (Offset 3: TOMBSTONE)
-    Consumer->>Broker: Read from Offset 0 (Bootstrapping local cache)
-    Broker-->>Consumer: Stream Offset 2 ("user-1", "v2")
-    Broker-->>Consumer: Stream Offset 3 ("user-2", null -> Evicts from cache)
-    Note over Cleaner: After delete.retention.ms elapses, tombstone is permanently scrubbed!
+    Prod->>Broker: Produce u1="v1" (Off 0), u1="v2" (Off 2)
+    Note over Broker: Segment rolls; Compaction purges Off 0!
+    Prod->>Broker: Produce u2=null (Off 3: Tombstone)
+    Cons->>Broker: Bootstrap from Offset 0
+    Broker-->>Cons: Off 2 (u1="v2") & Off 3 (Evict u2)
+    Note over Broker: After delete.retention.ms, tombstone scrubbed
 ```
 
 ---
@@ -69,19 +63,11 @@ A common operational crisis occurs when an operator sets `retention.ms = 8640000
 By setting `cleanup.policy = compact`, a topic transforms from a transient event log into a durable, replayable key-value store.
 
 ```mermaid
-stateDiagram-v2
-    [*] --> OfflineCache: Consumer Process Launches
-    OfflineCache --> BootstrapReplay: Seek to Offset 0 (Reading Compacted Topic)
-    state BootstrapReplay {
-        [*] --> ReadRecord: Fetch Record (Key, Value)
-        ReadRecord --> SetValue: Value != null -> cache[key] = value
-        ReadRecord --> DeleteKey: Value == null -> cache.delete(key) [Tombstone]
-        SetValue --> [*]
-        DeleteKey --> [*]
-    }
-    BootstrapReplay --> LiveTail: High Watermark Reached (All Keys Rebuilt)
-    LiveTail --> ServingQueries: Cache Warm: Ready to serve in-memory lookups (<0.1ms)
-    LiveTail --> LiveTail: Process incoming change events in real time
+flowchart TD
+    S1["Launch -> Seek Offset 0 (Bootstrap)"] --> S2{"Record Value?"}
+    S2 -->|"!= null"| S3["cache[key] = value"]
+    S2 -->|"== null (Tombstone)"| S4["cache.delete(key)"]
+    S3 & S4 --> S5["High Watermark -> Live Tail (<0.1ms lookups)"]
 ```
 
 ### Architectural Guarantees & Constraints
@@ -97,18 +83,14 @@ stateDiagram-v2
 ```mermaid
 sequenceDiagram
     autonumber
-    participant DevOps as Platform Engineering
-    participant Producer as 200 Sensor Ingestion Topics
-    participant Broker as 3-Broker Kafka Cluster (24 TB Storage)
-    participant DiskAlert as PagerDuty Storage Alert (92% Full!)
+    participant Ops as Platform Ops
+    participant Prod as 200 Sensor Topics
+    participant Broker as 3-Broker Cluster (24TB)
 
-    DevOps->>Broker: Configure retention.ms = 86400000 (1 Day Retention)
-    Note over DevOps: "We set 1 day retention, storage should stay under 2 TB!"
-    Producer->>Broker: Low-throughput telemetry (0.5 msgs/sec per partition across 200 partitions)
-    Note over Broker: segment.bytes = 1GB (default), segment.ms = 7 days (default)
-    Note over Broker: Partitions take 18 days to fill 1GB! Segments NEVER CLOSE!
-    Note over Broker: Active segments remain open, retaining 18 days of data!
-    DiskAlert-->>DevOps: SEV-1 OUTAGE: Broker 2 Disk Full! Read-only mode triggered!
+    Ops->>Broker: Set retention.ms = 1 Day
+    Prod->>Broker: 0.5 msgs/s per partition
+    Note over Broker: 18 days to fill 1GB segment!<br/>Active segments NEVER CLOSE!
+    Broker-->>Ops: SEV-1: Disk 92% Full! Read-only!
 ```
 
 ### Incident Post-Mortem

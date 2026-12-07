@@ -21,28 +21,14 @@ The difference between a fragile hobby script and an enterprise-grade backend li
 
 ```mermaid
 flowchart TD
-    subgraph AllErrors["Total System Anomalies & Failures"]
-        direction TB
-        
-        subgraph OperationalErrors["1. Operational Errors (Expected Domain Failures)"]
-            E1["Client Validation Failure (HTTP 400)"]
-            E2["Authentication / Token Expired (HTTP 401)"]
-            E3["Resource Not Found (HTTP 404)"]
-            E4["Transient Upstream Timeout / 503"]
-            E5["Database Unique Key Conflict (HTTP 409)"]
-        end
+    Root["System Failures"] --> Op["1. Operational Errors<br/>(Expected Domain Failures)"]
+    Root --> Prog["2. Programmer Errors<br/>(Unexpected Bugs)"]
 
-        subgraph ProgrammerErrors["2. Programmer Errors (Unexpected Bugs)"]
-            B1["Null / None Dereference (AttributeError / NPE)"]
-            B2["Divide by Zero / Arithmetic Overflow"]
-            B3["Invalid Type Assertion / Unchecked Cast"]
-            B4["Unhandled Internal Promise Rejection"]
-            B5["Memory Out of Bounds / Buffer Corruption"]
-        end
-    end
+    Op --> OpEx["400 Validation · 401 Auth<br/>404 Not Found · 409 Conflict<br/>503 Upstream Timeout"]
+    Prog --> ProgEx["Null Dereference · Divide by 0<br/>Bad Type Cast · Unhandled Reject<br/>Buffer / Memory Corruption"]
 
-    OperationalErrors -->|Action| Translate["Translate to Clean HTTP Response (RFC 7807)<br/>Safe for Clients; No Internal Leaks"]
-    ProgrammerErrors -->|Action| CrashOrLog["Log Full Stack Trace Server-Side<br/>Fail Fast; Return Generic HTTP 500"]
+    OpEx -->|Action| Translate["Translate to RFC 7807 HTTP<br/>Safe for Clients; No Leaks"]
+    ProgEx -->|Action| Crash["Log Full Stack Server-Side<br/>Fail Fast; Generic HTTP 500"]
 ```
 
 ### Exception Propagation Through Layered Architecture
@@ -51,60 +37,33 @@ flowchart TD
 sequenceDiagram
     autonumber
     participant Client as HTTP Client
-    participant Middleware as Error Boundary Middleware
-    participant Controller as Controller / Route Handler
-    participant Service as Domain Service Layer
-    participant Repository as Database Repository
+    participant Boundary as Error Boundary
+    participant Core as Service & DB
 
-    Client->>Middleware: POST /v1/orders
-    Middleware->>Controller: Dispatch Request Context
-    Controller->>Service: CreateOrder(cmd)
-    Service->>Repository: Save(order)
-    
-    rect rgb(255, 240, 240)
-    note over Repository, Service: Failure: Duplicate Order ID (Unique Constraint Violation)
-    Repository-->>Service: db.ErrDuplicateKey
-    Service->>Service: Wrap into Domain Error: ErrOrderAlreadyExists
-    Service-->>Controller: Return ErrOrderAlreadyExists (Typed Domain Error)
-    Controller-->>Middleware: Propagate Error Out
-    end
-
-    rect rgb(240, 255, 240)
-    note over Middleware, Client: Boundary Resolution: Clean HTTP 409
-    Middleware->>Middleware: Inspect error type (is DomainError?) -> Yes
-    Middleware-->>Client: HTTP 409 Conflict {"code": "ORDER_EXISTS", "message": "Order already processed"}
-    end
+    Client->>Boundary: POST /v1/orders
+    Boundary->>Core: CreateOrder(cmd) -> Save(order)
+    Note over Core: Duplicate ID (Unique Constraint)
+    Core-->>Boundary: Wrap db.ErrDuplicateKey -> ErrOrderExists
+    Note over Boundary: Inspect: is DomainError? Yes
+    Boundary-->>Client: HTTP 409 Conflict {"code": "ORDER_EXISTS"}
 ```
 
 ### State Machine of Transient Error Handling (Retries & Circuit Breaking)
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Initial_Call: Execute Network Call
-    
-    Initial_Call --> Success: HTTP 200 OK
-    Initial_Call --> Non_Retryable_Fail: Client Error (HTTP 4xx)
-    Initial_Call --> Retryable_Fail: Transient Network Drop / 503
+    [*] --> Call: Execute Network Call
+    Call --> Done: 200 OK
+    Call --> Fail: 4xx (Non-Retryable)
+    Call --> RetryCheck: 503 / Timeout
 
-    state Retryable_Fail {
-        Check_Budget: Check Remaining Retry Budget
-        Calculate_Backoff: Calculate Exponential Backoff + Full Jitter
-        Wait: Sleep Backoff Duration
-        
-        Check_Budget --> Calculate_Backoff: Retries Left (< Max)
-        Calculate_Backoff --> Wait
-        Wait --> Execute_Retry: Attempt Call
-        Check_Budget --> Exhausted: Retries Exceeded
-    }
+    RetryCheck --> Backoff: Retries < Max
+    Backoff --> Call: Wait + Full Jitter
+    RetryCheck --> TripBreaker: Retries Exhausted
+    TripBreaker --> Fail: Bubble Error
 
-    Execute_Retry --> Success: Success
-    Execute_Retry --> Retryable_Fail: Fails Again
-    
-    Non_Retryable_Fail --> Final_Error: Bubble up to Caller
-    Exhausted --> Circuit_Breaker_Trip: Increment Error Counter
-    Circuit_Breaker_Trip --> Final_Error
-    Success --> [*]
-    Final_Error --> [*]
+    Done --> [*]
+    Fail --> [*]
 ```
 
 ---
@@ -174,20 +133,17 @@ Because of the broad `except Exception: pass`, the exception was caught, swallow
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Gateway as Payment Gateway Webhook
-    participant Worker as Subscription Ingestion Worker
-    participant DB as Postgres Billing DB
-    participant SRE as On-Call Engineer
+    participant Gateway as Payment Gateway
+    participant Worker as Ingestion Worker
+    participant Ops as DB & SRE
 
-    Gateway->>Worker: POST /webhooks/renewals (New payload schema)
-    Worker->>Worker: Parse payload["customer_id"]
-    Note over Worker: KeyError: 'customer_id'!
-    Note over Worker: except Exception: pass (Swallowed silently!)
+    Gateway->>Worker: POST /webhooks/renewals
+    Note over Worker: KeyError: 'customer_id'
+    Note over Worker: except Exception: pass (Swallowed!)
     Worker-->>Gateway: HTTP 200 OK {"status": "ok"}
-    Note over Gateway: Gateway marks event as successfully delivered!
-    Note over DB: Zero renewal records inserted
-    Note over SRE: Dashboards show 100% 200 OK, Error Rate = 0.00%
-    Note over SRE: 6 hours later: Finance team detects $340k revenue deficit
+    Note over Gateway: Marks event delivered; no retry
+    Worker--xOps: Zero DB records inserted
+    Note over Ops: Dashboards: 0% error rate<br/>6h later: $340k deficit found
 ```
 
 #### Root Cause

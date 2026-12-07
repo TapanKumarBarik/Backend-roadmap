@@ -19,26 +19,23 @@
 
 Video systems decouple heavy asynchronous encoding from high-bandwidth edge delivery:
 
+#### Video Ingestion & Transcoding
+
 ```mermaid
 flowchart TD
-    subgraph UploadPath["1. Resumable Multipart Ingestion"]
-        Creator["Content Creator"] -->|"Chunked Upload (TUS / S3 Multipart)"| UploadGW["Upload API Gateway"]
-        UploadGW --> RawBucket[("Raw Video Bucket<br/>(S3 / GCS Cold Blob)")]
-        UploadGW --> SQS["Transcoding Queue (SQS / Kafka)"]
-    end
+    Creator["Creator -> Upload Gateway"] --> RawBucket[("Raw Video (S3/GCS)")]
+    Creator --> SQS["Transcode Queue"]
+    SQS & RawBucket --> Workers["FFmpeg GPU Workers"]
+    Workers -->|"4s ABR Chunks"| OutBucket[("Processed Bucket (.m3u8 + .ts)")]
+```
 
-    subgraph TranscodingPipeline["2. Distributed Transcoding Fleet"]
-        SQS --> Workers["Transcoder Worker Fleet<br/>(FFmpeg GPU Pods)"]
-        RawBucket --> Workers
-        Workers -->|"Slice into 4s chunks<br/>(1080p, 720p, 480p, 360p)"| Segmenter["HLS/DASH Segmenter"]
-        Segmenter --> TranscodedBucket[("Processed Video Bucket<br/>(Master Manifest + .ts Chunks)")]
-    end
+#### Global CDN Edge Delivery
 
-    subgraph EdgeDelivery["3. Global CDN Delivery Tier"]
-        TranscodedBucket -.->|"Origin Fetch on Cache Miss"| CDN["Global Edge CDN Fleet<br/>(Cloudflare / Fastly / Open Connect)"]
-        Viewer["End-User Device<br/>(HLS Video Player)"] -->|"1. GET master.m3u8 (Manifest)"| CDN
-        Viewer -->|"2. Fetch 4s Segments via Adaptive Bitrate (ABR)"| CDN
-    end
+```mermaid
+flowchart TD
+    OutBucket[("Processed Bucket")] -.->|"Origin Fetch on Miss"| CDN["Global Edge CDN"]
+    Viewer["Player"] -->|"1. GET master.m3u8"| CDN
+    Viewer -->|"2. Fetch 4s ABR Segments"| CDN
 ```
 
 ### 1.2 Distributed Full-Text Search: Two-Phase Scatter-Gather
@@ -48,28 +45,17 @@ To search billions of documents in under $50\text{ ms}$, queries are broadcast a
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as User / Client
-    participant Coord as Search Coordinator Node
-    participant S1 as Shard 1 (Docs 1-10M)
-    participant S2 as Shard 2 (Docs 10M-20M)
-    participant S3 as Shard 3 (Docs 20M-30M)
+    participant Client as Client
+    participant Coord as Search Coordinator
+    participant Shards as Shards 1..3
 
-    Client->>Coord: GET /search?q="distributed+consensus"&size=10
-    Note over Coord: Phase 1: Query Scatter (Broadcast)
-    par Parallel Shard Execution
-        Coord->>S1: Query inverted index for terms, score with BM25
-        Coord->>S2: Query inverted index for terms, score with BM25
-        Coord->>S3: Query inverted index for terms, score with BM25
-    end
-    par Local Top-K Return
-        S1-->>Coord: Returns local Top-10 [DocID, Score]
-        S2-->>Coord: Returns local Top-10 [DocID, Score]
-        S3-->>Coord: Returns local Top-10 [DocID, Score]
-    end
-    Note over Coord: Phase 2: Gather & Merge Sort<br/>Maintain Min-Heap of size K=10<br/>Select global Top-10 Document IDs
-    Coord->>S2: Fetch full document source for winning IDs (MGET)
-    S2-->>Coord: Returns JSON documents
-    Coord-->>Client: 200 OK [Global Top-10 Search Results]
+    Client->>Coord: GET /search?q="consensus"&size=10
+    Coord->>Shards: Phase 1 Scatter: BM25 query all shards
+    Shards-->>Coord: Local Top-10 [DocID, Score] per shard
+    Note over Coord: Phase 2 Gather: Min-Heap Top-10
+    Coord->>Shards: MGET full docs for winning IDs
+    Shards-->>Coord: JSON documents
+    Coord-->>Client: 200 OK [Global Top-10]
 ```
 
 ---
@@ -113,19 +99,15 @@ GET /search?q=*&size=10000&from=500000
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Scraper as Rogue Price Scraping Bot
-    participant Coord as Search Coordinator Node (Heap: 16 GB)
-    participant Shards as 200 Document Shards
+    participant Scraper as Scraping Bot
+    participant Coord as Coordinator (16 GB)
+    participant Shards as 200 Shards
 
     Scraper->>Coord: GET /search?from=500000&size=10000
-    Coord->>Shards: Broadcast request for top 510,000 documents
-    loop 200 Shards in Parallel
-        Shards-->>Coord: Each returns 510,000 [DocID, Score] pairs!
-    end
-    Note over Coord: Coordinator receives 102 Million objects!
-    Note over Coord: Memory Footprint: 24 GB / 16 GB Heap!
-    Coord-->>Coord: JVM Fatal Error: OutOfMemoryError
-    Coord-->>Scraper: Connection Terminated / 503 Cluster Down
+    Coord->>Shards: Broadcast top 510,000 docs
+    Shards-->>Coord: 200 × 510k [DocID, Score] = 102M objs
+    Note over Coord: 24 GB used / 16 GB Heap -> OOM!
+    Coord-->>Scraper: 503 Cluster Down
 ```
 
 ### The Post-Mortem & Fix

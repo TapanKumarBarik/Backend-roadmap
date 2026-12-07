@@ -18,25 +18,18 @@ In a multi-tenant platform, high-concurrency requests competing for limited plan
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Tenant Client
-    participant MW as Tenant & Quota Middleware
-    participant DB as Multi-Tenant Database
-    participant Handler as Business Logic Handler
+    actor Client as Client
+    participant MW as Quota MW
+    participant DB as DB
 
-    Client->>MW: POST /api/v1/projects (Host: acme.saas.com)
-    MW->>MW: 1. Resolve Tenant Context ('t_acme') & Plan ('free')
-    MW->>DB: 2. Atomic Increment & Quota Check Query:<br/>INSERT ... ON CONFLICT DO UPDATE SET count = count + 1 RETURNING count
-    
-    alt Under Quota (count <= max_projects)
-        DB-->>MW: 3. Return New Count: 3 (Limit: 5)
-        MW->>Handler: 4. Forward Request with Enforced Context
-        Handler->>DB: 5. Create Project Record
-        Handler-->>Client: 201 Created: Project Initialized
-    else Quota Exceeded (count > max_projects)
-        DB-->>MW: 3. Return New Count: 6 (Limit: 5)
-        MW->>DB: 4. Compensating Decrement (Roll back count - 1)
-        MW-->>Client: 402 Payment Required: {"error": "Plan limit reached. Upgrade to Pro."}
-        Note over MW,Client: Request short-circuited! Handler never executed.
+    Client->>MW: POST /projects (t_acme, free)
+    MW->>DB: Atomic inc ON CONFLICT
+    alt Under Quota (count <= 5)
+        DB-->>MW: count=3 (Limit: 5)
+        MW-->>Client: 201 Created
+    else Over Quota (count > 5)
+        DB-->>MW: count=6 -> Roll back -1
+        MW-->>Client: 402 Payment Required
     end
 ```
 
@@ -47,28 +40,17 @@ Your billing provider (such as Stripe) processes recurring renewals, upgrades, c
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Stripe as Stripe Billing Gateway
-    participant Ingress as Public Webhook Ingress
-    participant DB as System Database
-    participant Cache as Tenant Cache / Redis
+    participant Stripe as Stripe
+    participant Ingress as Webhook Ingress
+    participant Store as DB & Redis
 
-    Stripe->>Ingress: POST /webhooks/stripe (Stripe-Signature: t=...,v1=...)
-    
-    Ingress->>Ingress: 1. Verify HMAC-SHA256 Signature with Webhook Secret
-    alt Invalid Signature
-        Ingress-->>Stripe: 400 Bad Request: Invalid Signature
-    else Valid Signature
-        Ingress->>DB: 2. Check Event Idempotency (SELECT 1 FROM processed_webhooks WHERE event_id=...)
-        alt Event Already Processed
-            Ingress-->>Stripe: 200 OK: Event Acknowledged (Safe No-Op)
-        else First Event Delivery
-            Ingress->>DB: 3. BEGIN TRANSACTION
-            Ingress->>DB: - INSERT INTO processed_webhooks (event_id, event_type, processed_at)
-            Ingress->>DB: - UPDATE tenants SET plan_id = 'pro', status = 'active' WHERE stripe_customer_id = ...
-            Ingress->>DB: 4. COMMIT TRANSACTION
-            Ingress->>Cache: 5. Invalidate Cached Tenant Plan Context ('tenant:t_acme:plan')
-            Ingress-->>Stripe: 200 OK: Event Processed Successfully
-        end
+    Stripe->>Ingress: POST /webhooks/stripe
+    Ingress->>Ingress: Verify HMAC-SHA256 sig
+    alt Invalid Sig / Duplicate Event
+        Ingress-->>Stripe: 400 Invalid / 200 No-op
+    else Valid & First Delivery
+        Ingress->>Store: TX: Save event, update plan & clear cache
+        Ingress-->>Stripe: 200 OK (Processed)
     end
 ```
 
@@ -154,28 +136,14 @@ Compounding the disaster, when paying users downgraded their subscriptions on St
 sequenceDiagram
     autonumber
     actor Attacker as Free-Tier Tenant
-    participant W1 as Worker Thread 1
-    participant W2 as Worker Thread 2
-    participant W3 as Worker Thread 50
-    participant DB as Postgres Database
+    participant Workers as Threads 1..50
+    participant DB as Postgres DB
 
-    Attacker->>W1: POST /projects (Concurrent Req 1)
-    Attacker->>W2: POST /projects (Concurrent Req 2)
-    Attacker->>W3: POST /projects (Concurrent Req 50)
-    
-    W1->>DB: SELECT count(*) -> Returns 0 (Limit: 1)
-    W2->>DB: SELECT count(*) -> Returns 0 (Limit: 1)
-    W3->>DB: SELECT count(*) -> Returns 0 (Limit: 1)
-    
-    Note over W1,W3: Race Condition! All 50 threads pass the check!
-    
-    W1->>DB: INSERT INTO projects ... (1 Committed)
-    W2->>DB: INSERT INTO projects ... (2 Committed)
-    W3->>DB: INSERT INTO projects ... (50 Committed)
-    
-    W1-->>Attacker: 201 Created
-    W2-->>Attacker: 201 Created
-    W3-->>Attacker: 201 Created (50 VMs Provisioned for $0!)
+    Attacker->>Workers: 50 concurrent POST /projects
+    Workers->>DB: T1..T50: SELECT count(*) -> 0 (Limit: 1)
+    Note over Workers,DB: Race Condition! All 50 pass check!
+    Workers->>DB: T1..T50: INSERT INTO projects (50 rows)
+    Workers-->>Attacker: 50x 201 Created ($0 VMs provisioned!)
 ```
 
 #### Root Cause Analysis

@@ -20,59 +20,37 @@
 Senior candidates control the clock and narrate the process explicitly to prevent running out of time before reaching technical depth:
 
 ```mermaid
-gantt
-    title 45-Minute System Design Interview Execution Plan
-    dateFormat  m
-    axisFormat %M min
-
-    section Phase 1: Scoping
-    1. Requirements & Scope Clarification (FR & NFR) :active, p1, 0, 5m
-    2. Capacity & Back-of-Envelope Math               :p2, 5, 10m
-
-    section Phase 2: Contracts
-    3. Core API Signature Design                     :p3, 10, 15m
-    4. Data Model & Storage Choice                   :p4, 15, 20m
-
-    section Phase 3: Architecture
-    5. High-Level Design (Happy Path End-to-End)     :crit, p5, 20, 30m
-
-    section Phase 4: Seniority
-    6. Deep-Dive on Complex Components               :p6, 30, 40m
-    7. Failure Modes, SPoF & Bottleneck Tradeoffs    :p7, 40, 45m
+flowchart TD
+    P1["1. Scoping (0–10m): FR/NFR (0–5m) + Math (5–10m)"]
+    P2["2. Contracts (10–20m): APIs (10–15m) + Data Model (15–20m)"]
+    P3["3. Architecture (20–30m): End-to-End High-Level Design"]
+    P4["4. Seniority (30–45m): Deep-Dive (30–40m) + Failures (40–45m)"]
+    P1 --> P2 --> P3 --> P4
 ```
 
 ### 1.2 Evolutionary Architectural Progression
 
 Never draw the final complex distributed architecture on minute one. Build it incrementally to justify every added component with concrete numbers:
 
+#### Stages 1 & 2: Monolithic Simplicity to Read Scaling
+
 ```mermaid
 flowchart TD
-    subgraph StepA["Stage 1: Monolithic Simplicity"]
-        ClientA[Client] --> LBA[Load Balancer]
-        LBA --> AppA[App Servers]
-        AppA --> DBA[(Single RDBMS)]
-    end
+    S1["Stage 1: Monolith<br/>Client -> LB -> App -> Single RDBMS"]
+    S1 -->|"100x Read Bottleneck"| S2["Stage 2: Read Scaling<br/>Client -> L7 Ingress -> Stateless Apps"]
+    S2 --> CacheB[(Redis Cache)]
+    S2 --> DBP[(RDBMS Primary)]
+    DBP -->|"Async"| DBR[(Read Replicas)]
+```
 
-    subgraph StepB["Stage 2: Scale Reads & Caching"]
-        ClientB[Client] --> LBB[L7 Ingress]
-        LBB --> AppB[Stateless App Fleet]
-        AppB --> CacheB[(Distributed Redis Cache)]
-        AppB --> DBB_Primary[(RDBMS Primary)]
-        DBB_Primary -->|"Async Replication"| DBB_Replica[(Read Replicas)]
-    end
+#### Stage 3: Write Scaling & Decoupled Target State
 
-    subgraph StepC["Stage 3: Scale Writes & Decouple (Target State)"]
-        ClientC[Client] --> LBC[Global Anycast DNS / CDN]
-        LBC --> IngressC[API Gateway Fleet]
-        IngressC --> AppC[Microservice Domain]
-        AppC --> QueueC[(Kafka Event Stream)]
-        QueueC --> WorkerC[Asynchronous Worker Pool]
-        AppC --> CacheC[(Sharded Redis Cache Cluster)]
-        WorkerC --> ShardedDB[(Horizontally Sharded Data Tier)]
-    end
-
-    StepA -->|"Traffic 100x -> Read Bottleneck"| StepB
-    StepB -->|"Traffic 1000x -> Write Lock Contention"| StepC
+```mermaid
+flowchart TD
+    CC["Client -> Anycast DNS / CDN -> API Gateway"] --> AppC["Microservices"]
+    AppC --> CacheC[(Sharded Redis)]
+    AppC --> QueueC[(Kafka Stream)]
+    QueueC --> WorkerC["Async Workers"] --> ShardedDB[(Sharded Data Tier)]
 ```
 
 ---
@@ -102,21 +80,16 @@ During a Staff Engineer architectural review at a financial technology company, 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Auditor as Financial Auditor
     participant App as Audit Service
-    participant Cass1 as Cassandra Node A (Coordinator)
-    participant Cass2 as Cassandra Node B (Replica)
+    participant Cass1 as Cassandra Node A
+    participant Cass2 as Cassandra Node B
 
-    Auditor->>App: Record $500,000 Settlement
-    App->>Cass1: INSERT INTO ledger (Consistency: ONE)
-    Cass1-->>App: Acknowledged (Written to Node A)
-    App-->>Auditor: Settlement Confirmed
-    
-    Auditor->>App: Fetch Total Balance
-    App->>Cass2: SELECT SUM(amount) FROM ledger
-    Note over Cass2: Node B has not received background gossip replication!
+    App->>Cass1: INSERT settlement $500k (CL: ONE)
+    Cass1-->>App: Ack (Written to Node A)
+    App->>Cass2: SELECT SUM(amount)
+    Note over Cass2: Gossip replication not yet arrived
     Cass2-->>App: Balance: $0.00 (STALE READ!)
-    App-->>Auditor: Displayed $0.00 -> Regulatory Panic!
+    Note over App: Auditor sees $0.00 -> Panic!
 ```
 
 ### The Post-Mortem & Rule

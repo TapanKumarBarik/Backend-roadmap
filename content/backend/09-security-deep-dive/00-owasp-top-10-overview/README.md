@@ -18,41 +18,10 @@ Application security begins by establishing precise architectural boundaries bet
 
 ```mermaid
 flowchart TD
-    subgraph UntrustedZone ["Untrusted Outside World (Zero Trust)"]
-        Browser["Web Browser (DOM / JS)"]
-        Attacker["Hostile Actor (Raw cURL / Scripts)"]
-        Webhook["External Webhook / 3rd Party API"]
-    end
-
-    subgraph Perimeter ["Edge & Transport Boundary"]
-        WAF["Edge WAF / CDN / Cloudflare"]
-        TLS["TLS Termination & Header Hardening"]
-    end
-
-    subgraph InternalApp ["Application Trust Boundary (Trusted Zone)"]
-        Gateway["API Gateway / AuthN Verifier"]
-        AuthZ["Central Authorization & Context Engine"]
-        
-        subgraph Interpreters ["Downstream Execution Subsystems"]
-            SQL["SQL Engine (RDBMS)<br/>Risk: A03 SQLi"]
-            HTML["Client Browser Engine<br/>Risk: A03 XSS"]
-            OSCmd["OS Process Shell<br/>Risk: A03 Command Injection"]
-            HTTPClient["Outbound HTTP Client<br/>Risk: A10 SSRF"]
-            Unpickle["Object Deserializer<br/>Risk: A08 Insecure Deserialization"]
-            DataLayer["Tenant Data Store<br/>Risk: A01 Broken Access Control / IDOR"]
-        end
-    end
-
-    Browser -->|"HTTP Request"| WAF
-    Attacker -->|"Crafted Malicious Payload"| WAF
-    Webhook -->|"POST /webhooks"| WAF
-    WAF --> TLS
-    TLS --> Gateway
-    Gateway -->|"Extract & Verify JWT / Session"| AuthZ
-    AuthZ -->|"Scoped DB Query"| DataLayer
-    AuthZ -->|"Parameterized Query"| SQL
-    AuthZ -->|"Sanitized URL"| HTTPClient
-    AuthZ -->|"Safe JSON Unmarshal"| Unpickle
+    Ext["Untrusted Clients (Browser, Attacker, Webhook)"] --> Edge["Edge WAF & TLS Termination"]
+    Edge --> GW["API Gateway & AuthZ Guard (Verify JWT & Scope)"]
+    GW -->|"Scoped / Parameterized"| SQL["SQL & Tenant Store (A01 IDOR, A03 SQLi)"]
+    GW -->|"No Shell / Safe JSON / Encoded"| Exec["OS Shell, Deserializer, DOM & HTTP (A03, A08, A10)"]
 ```
 
 ### The Anatomy of an Insecure Trust Boundary Crossing
@@ -61,27 +30,17 @@ When an endpoint relies solely on client-side constraints or implicit trust, an 
 
 ```mermaid
 sequenceDiagram
-    autonumber
     actor Attacker as Hostile Actor
-    participant Edge as API Gateway / Load Balancer
-    participant App as Backend Service
-    participant Auth as AuthZ Guard
-    participant DB as Postgres Database
+    participant App as API & AuthZ Guard
+    participant DB as Postgres DB
 
-    Attacker->>Edge: GET /api/v1/invoices/9924 (Auth Bearer Token: User 104)
-    Note over Attacker,Edge: Attacker uses raw HTTP request to bypass UI dropdown
-    Edge->>App: Forward request with validated JWT Claims (sub=104)
-    Note over App: Vulnerable Code: trusts raw path parameter invoice_id=9924
-    alt Insecure Implementation (A01 IDOR)
-        App->>DB: SELECT * FROM invoices WHERE id = 9924 · 
-        DB-->>App: Return Invoice 9924 (Owned by User 550)
-        App-->>Attacker: 200 OK (Confidential financial records of User 550)
-    else Hardened Implementation (Defense-in-Depth)
-        App->>Auth: ValidateAccess(Caller: 104, Resource: Invoice 9924)
-        Auth->>DB: SELECT * FROM invoices WHERE id = 9924 AND owner_id = 104 · 
-        DB-->>Auth: Zero rows returned
-        Auth-->>App: AccessDenied / ResourceNotFound
-        App-->>Attacker: 404 Not Found (Leak no object metadata)
+    Attacker->>App: GET /invoices/9924 (JWT sub=104)
+    alt Insecure (A01 IDOR: trusts raw ID)
+        App->>DB: SELECT * FROM invoices WHERE id = 9924
+        DB-->>Attacker: 200 OK (Leaked User 550 PII)
+    else Hardened (Scoped AuthZ)
+        App->>DB: SELECT * ... WHERE id = 9924 AND owner_id = 104
+        DB-->>Attacker: 404 Not Found (0 rows)
     end
 ```
 
@@ -117,24 +76,15 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor Attacker as Malicious Scraping Bot
-    participant Edge as Edge CDN & Gateway
-    participant API as Invoicing Microservice
-    participant AuthContext as AuthContext Filter
-    participant DB as Customer PostgreSQL DB
+    actor Bot as Scraping Bot
+    participant API as Gateway & API
+    participant DB as Postgres DB
 
-    Attacker->>Edge: Authenticates legitimately as free-tier User 104
-    Edge->>Attacker: Issues valid JWT (sub=104, role=user)
-    loop Sequential Scraping Loop (100 req/sec)
-        Attacker->>Edge: GET /api/v1/invoices/{id} (Iterating id 1 to 4,200,000)
-        Edge->>API: Valid JWT passed#59 · request forwarded
-        API->>AuthContext: Is token valid?
-        AuthContext-->>API: YES (User 104 is authenticated)
-        Note over API: Handler executes: SELECT * FROM invoices WHERE id = $id
-        API->>DB: Query executes with no tenant constraint
-        DB-->>API: Returns confidential invoice of User 89123
-        API-->>Attacker: 200 OK (Confidential PII & Tax Data)
+    Bot->>API: Login as User 104 -> Valid JWT (sub=104)
+    loop Sequential Scrape (1..4,200,000)
+        Bot->>API: GET /api/v1/invoices/{id}
+        API->>DB: SELECT * FROM invoices WHERE id = $id (no tenant check)
+        DB-->>Bot: 200 OK (Exfiltrated PII & Tax Data)
     end
 ```
 

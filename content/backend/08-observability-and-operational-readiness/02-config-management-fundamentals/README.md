@@ -21,65 +21,35 @@ The foundation of production-grade configuration management is **Build Immutabil
 
 ```mermaid
 flowchart TD
-    subgraph BuildPhase["1. Build Phase (CI Server)"]
-        Source["Application Source Code (Git)"] --> Test["Unit & Lint Checks"]
-        Test --> Build["Compile & Containerize"]
-        Build --> Image[("Single Immutable Container Image<br/>(ghcr.io/acme/api:v1.4.2)")]
-    end
-
-    subgraph DeployPhase["2. Release & Runtime Phase (CD / Kubernetes)"]
-        Image --> Dev["Development Environment<br/>(Local Minikube)"]
-        Image --> Staging["Staging Environment<br/>(Preview Cluster)"]
-        Image --> Prod["Production Environment<br/>(Multi-AZ Cluster)"]
-    end
-
-    subgraph Injection["3. External Environment Injection"]
-        EnvDev["Dev Config & Secrets<br/>(DEBUG=true, DB=localhost)"] -.->|Inject at Boot| Dev
-        EnvStaging["Staging Config & Secrets<br/>(DEBUG=false, DB=staging-db)"] -.->|Inject at Boot| Staging
-        EnvProd["Prod Config & Secrets<br/>(DEBUG=false, DB=prod-db-cluster)"] -.->|Inject at Boot| Prod
-    end
+    Source["Source (Git)"] --> Build["CI: Test & Containerize"]
+    Build --> Image[("Immutable Image<br/>api:v1.4.2")]
+    Image --> Dev["Dev<br/>(DEBUG=true)"]
+    Image --> Staging["Staging<br/>(stage-db)"]
+    Image --> Prod["Prod<br/>(prod-db)"]
 ```
 
 ### The Configuration Litmus Test Decision Tree
 
 ```mermaid
 flowchart TD
-    Start["New Application Value or Constant"] --> Q1{"Could this value differ between<br/>Dev, Staging, and Production?"}
-    
-    Q1 -->|Yes| IsConfig["It is CONFIGURATION.<br/>Must be externalized to Environment Variables / Secrets."]
-    Q1 -->|No| Q2{"Could this value change at runtime<br/>without deploying new code<br/>(e.g., A/B test, emergency kill-switch)?"}
-    
-    Q2 -->|Yes| IsDynamic["It is DYNAMIC CONFIG.<br/>Feature flag or dynamic parameter store."]
-    Q2 -->|No| IsCode["It is CODE.<br/>Bake directly into codebase as typed constant."]
+    Start["New Value"] --> Q1["Differs per env?"]
+    Q1 -->|Yes| IsConfig["CONFIG (Env / Secrets)"]
+    Q1 -->|No| Q2["Changes at runtime?"]
+    Q2 -->|Yes| IsDynamic["DYNAMIC (Feature Flag)"]
+    Q2 -->|No| IsCode["CODE (Constant)"]
 ```
 
 ### Configuration Startup Lifecycle & Fail-Fast Validation
 
 ```mermaid
 stateDiagram-v2
-    direction TB
-    [*] --> Process_Start: OS Spawns Process
-    Process_Start --> Ingest_Environment: Read OS Environment Variables
-    
-    state Ingest_Environment {
-        Parse_Strings: Ingest Raw Key-Value Strings
-        Type_Coercion: Convert "8080" -> int, "true" -> bool
-    }
-
-    Ingest_Environment --> Schema_Validation: Validate against Pydantic / Zod Schema
-    
-    state Schema_Validation {
-        Check_Required: Are all required keys present?
-        Range_Validation: Is port between 1-65535?
-        Format_Validation: Is DATABASE_URL a valid PostgreSQL URI?
-    }
-
-    Schema_Validation --> Boot_Failure: Validation Error (Missing DB_URL)
-    Boot_Failure --> [*]: Exit Code 1 (Fail Fast with Clear Diagnostics)
-
-    Schema_Validation --> Instantiate_Singletons: Validation Successful
-    Instantiate_Singletons --> Ready_For_Traffic: Bind HTTP Listener
-    Ready_For_Traffic --> [*]
+    [*] --> ReadEnv: Process Starts
+    ReadEnv --> Coerce: Parse & Coerce Types
+    Coerce --> Validate: Validate Schema & Ranges
+    Validate --> Fail: Missing / Invalid Key
+    Fail --> [*]: Exit 1 (Fail Fast)
+    Validate --> Ready: Validated -> Bind HTTP
+    Ready --> [*]
 ```
 
 ---
@@ -147,19 +117,16 @@ Within 12 seconds, the test runner connected directly over the corporate VPN to 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Dev as Local Developer Machine
-    participant Env as Local .env File
-    participant Test as Pytest Test Runner
-    participant ProdDB as Production Primary Database
+    participant Dev as Dev & .env
+    participant Test as Pytest Runner
+    participant ProdDB as Prod Primary DB
 
-    Dev->>Env: Accidentally uncomments prod connection string
+    Dev->>Dev: Uncomments prod URL in .env
     Dev->>Test: pytest tests/integration/
-    Test->>Env: Reads DATABASE_URL (Points to prod database!)
-    Note over Test: No validation checking if host == prod!
-    Test->>ProdDB: DROP SCHEMA public CASCADE · 
-    Note over ProdDB: 18 production tables dropped instantly!
-    ProdDB-->>Test: Tables obliterated (Test proceeds...)
-    Note over ProdDB: Production API crashes with UndefinedTable
+    Note over Test: Reads prod URL (no guard!)
+    Test->>ProdDB: DROP SCHEMA public CASCADE
+    ProdDB-->>Test: 18 prod tables dropped!
+    Note over ProdDB: Prod API crashes (UndefinedTable)
 ```
 
 #### Root Cause

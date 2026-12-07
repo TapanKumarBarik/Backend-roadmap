@@ -6,19 +6,16 @@
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant ClientV1 as Client (Schema v1)
-    participant Network as HTTP/2 gRPC Channel
-    participant ServerV2 as Server (Schema v2)
+    participant ClientV1 as Client v1
+    participant Channel as HTTP/2 Channel
+    participant ServerV2 as Server v2
 
-    Note over ClientV1: Encodes: field 2 (varint, val: 42)<br/>Raw Wire: [0x10, 0x2a]
-    ClientV1->>Network: Transmit Binary Frame
-    Network->>ServerV2: Deliver Payload [0x10, 0x2a]
-    alt Safe Evolution (Field Added / Preserved)
-        ServerV2->>ServerV2: Decodes field 2 as int64(42) -> OK!
-    else Dangerous Evolution (Field 2 retyped as string)
-        ServerV2->>ServerV2: Wire type mismatch (expected len-delimited, got varint)
-        Note over ServerV2: SILENT FAILURE: Field filed into UnknownFieldSet!<br/>No exception raised, field value is dropped to null!
+    ClientV1->>Channel: Binary Frame (field 2, varint 42: [0x10, 0x2a])
+    Channel->>ServerV2: Deliver Payload [0x10, 0x2a]
+    alt Safe Evolution (Preserved)
+        ServerV2->>ServerV2: Decode field 2 as int64(42) -> OK
+    else Retyped as string
+        Note over ServerV2: Wire mismatch -> UnknownFieldSet (null)!
     end
 ```
 
@@ -29,16 +26,16 @@ sequenceDiagram
 In JSON or XML, keys are transmitted as ASCII strings (`{"quantity": 42}`). In Protocol Buffers, field names exist purely for human ergonomics in code; the serialization engine packs data into tight binary tuples of **Tag** and **Value**.
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph BinaryTag["Binary Tag (Varint: 1-5 bytes)"]
-        direction TB
+        direction LR
         FNum["Field Number<br/>(Bits 3+)"]
         WType["Wire Type<br/>(Bits 0-2)"]
     end
     subgraph WireValue["Wire Payload"]
         Val["Value (Varint, Fixed, or Length-Delimited)"]
     end
-    BinaryTag -->|"Combined: (field_num << 3) #124; wire_type"| WireValue
+    BinaryTag -->|"(field_num << 3) | wire_type"| WireValue
 ```
 
 ### The Tag Bitmask Formula
@@ -66,13 +63,8 @@ Because the wire type occupies exactly the lowest 3 bits ($2^3 = 8$ possible wir
 ```mermaid
 flowchart TD
     Change{"Proposed Schema Change"}
-    
-    Change -->|Rename Field| Safe1["SAFE (Wire-Compatible)<br/>Wire only sees field number.<br/>Breaks JSON mapping & SDK call sites."]
-    Change -->|Add Optional Field| Safe2["SAFE (Forward & Backward)<br/>Old clients ignore it.<br/>New clients use default/presence."]
-    Change -->|int32 to int64| Safe3["SAFE (Varint to Varint)<br/>Values decode seamlessly.<br/>Truncation only if narrowing."]
-    Change -->|int32 to sint32| Corrupt1["CRITICAL CORRUPTION!<br/>Both varints, but sint32 uses zigzag.<br/>-1 becomes 1 or positive garbage."]
-    Change -->|float to double| Corrupt2["HARD WIRE BREAK!<br/>Wire Type 5 (32-bit) vs Wire Type 1 (64-bit).<br/>Parser drops or corrupts byte stream."]
-    Change -->|Reuse Field Number| Disaster["CATASTROPHIC ERROR!<br/>Old payloads deserialize into wrong target fields."]
+    Change -->|Safe| Safe["1. Rename Field (Wire-safe, breaks JSON/SDK)<br/>2. Add Optional Field (Forward & backward)<br/>3. int32 to int64 (Both wire type 0)"]
+    Change -->|Breaking| Unsafe["1. int32 to sint32 (ZigZag corrupts -1 -> 1)<br/>2. float to double (Wire type 5 vs 1 break)<br/>3. Reuse Field Num (Decodes wrong field)"]
 ```
 
 ### Safe vs. Dangerous Modification Guide
@@ -94,16 +86,16 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    participant PricingEngine as Trading Engine (Producer)
-    participant Kafka as Event Bus / gRPC Stream
-    participant AccountingSvc as Ledger Service (Consumer)
+    participant Producer as Trading Engine
+    participant Bus as Event Bus / gRPC
+    participant Consumer as Ledger Service
 
-    Note over PricingEngine: Changed schema: int32 delta = 3 -> sint32 delta = 3<br/>Engine deployed with new proto
-    PricingEngine->>Kafka: Publish adjustment: delta = -50
-    Note over Kafka: Encoded with ZigZag: raw bits = 99
-    Kafka->>AccountingSvc: Consumer running previous proto (int32 delta = 3)
-    AccountingSvc->>AccountingSvc: Decodes raw varint 99 as plain int32: +99!
-    Note over AccountingSvc: INCIDENT: Balance credited instead of debited!<br/>$4.2M over-allocated across customer accounts!
+    Note over Producer: Changed: int32 delta -> sint32 delta
+    Producer->>Bus: Publish delta = -50
+    Note over Bus: ZigZag bits = 99
+    Bus->>Consumer: Read with old proto (int32)
+    Consumer->>Consumer: Decodes 99 as +99!
+    Note over Consumer: INCIDENT: Credited vs debited!<br/>$4.2M over-allocated!
 ```
 
 ### Incident Post-Mortem

@@ -15,27 +15,25 @@
 
 Every incoming request must be identified, authenticated, and verified against an active tenant before touching downstream business logic or database layers.
 
+#### Stage 1: Allowlist & Identifier Extraction
+
 ```mermaid
 flowchart TD
-    Req["Incoming HTTP Request"] --> AllowlistCheck{"Is Path in Tenant-Agnostic\nAllowlist? (/health, /signup)"}
-    
-    AllowlistCheck -- Yes --> PassThrough["Bypass Tenant Resolution\nExecute Handler Directly"]
-    AllowlistCheck -- No --> ExtractSignal["Extract Tenant Identifier\n(Subdomain Host / URL Path / X-Tenant-ID)"]
-    
-    ExtractSignal --> MatchSignal{"Valid Identifier\nFormat?"}
-    MatchSignal -- No / Empty --> Reject400["Fail Closed: 400 Bad Request\n(Unresolvable Host / Missing Header)"]
-    
-    MatchSignal -- Yes --> LookupTenant[("Lookup Tenant by Slug/ID\n(Redis Cache -> Database)")]
-    
-    LookupTenant --> ExistCheck{"Tenant Exists?"}
-    ExistCheck -- No --> Reject404["Fail Closed: 404 Not Found\n(Unknown Tenant Slug)"]
-    
-    ExistCheck -- Yes --> StatusCheck{"Tenant Status\nActive?"}
-    StatusCheck -- Suspended / Inactive --> Reject403["Fail Closed: 403 Forbidden\n(Tenant Suspended / Overdue)"]
-    
-    StatusCheck -- Active --> BindContext["Bind to request.state.tenant\nSet ContextVar / ThreadLocal"]
-    BindContext --> Handler["Execute Downstream Route Handler"]
-    Handler --> Teardown["Finally: Reset ContextVar\n(Prevent Leaking into Next Async Worker!)"]
+    Req["HTTP Request"] --> Allow{"Allowlisted?"}
+    Allow -- Yes --> Bypass["Bypass & Run Handler"]
+    Allow -- No --> Extract["Extract Tenant ID\n(Host / Path / Header)"]
+    Extract -- Invalid --> R400["400 Bad Request"]
+    Extract -- Valid --> Next["Stage 2: Tenant Lookup"]
+```
+
+#### Stage 2: Tenant Lookup, Status Check & Context Binding
+
+```mermaid
+flowchart TD
+    Lookup["Lookup Tenant\n(Redis -> DB)"] -- Missing --> R404["404 Not Found"]
+    Lookup -- Suspended --> R403["403 Forbidden"]
+    Lookup -- Active --> Bind["Bind tenant & Run"]
+    Bind --> Reset["Finally: Reset ContextVar"]
 ```
 
 ---
@@ -95,18 +93,16 @@ Two weeks later, a marketing team sent an email newsletter containing a broken t
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as External Public User
-    participant Ingress as Ingress Router
-    participant MW as Vulnerable Tenant Middleware
-    participant AcmeDB as Acme Corp Financial Records
+    actor User as Public User
+    participant MW as Ingress & Middleware
+    participant DB as Acme DB
 
-    User->>Ingress: GET /dashboard (Host: mail-tracker.saas.com)
-    Ingress->>MW: Process Request
-    Note over MW: Subdomain 'mail-tracker' not found in database!
-    MW->>MW: Fallback Triggered: tenant = "acme-corp" (DISASTER!)
-    MW->>AcmeDB: Query financial reports for tenant "acme-corp"
-    AcmeDB-->>MW: Acme Corp Payroll & Financial Data
-    MW-->>User: 200 OK: Acme Corp Private Data Rendered to Public!
+    User->>MW: GET /dashboard (Host: mail-tracker.saas.com)
+    Note over MW: 'mail-tracker' not found in DB!
+    MW->>MW: Fallback: tenant = "acme-corp" (DISASTER!)
+    MW->>DB: Query reports for "acme-corp"
+    DB-->>MW: Acme Payroll & Financial Data
+    MW-->>User: 200 OK: Acme Private Data Leaked!
 ```
 
 #### Root Cause Analysis

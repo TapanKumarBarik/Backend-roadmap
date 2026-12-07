@@ -20,29 +20,13 @@ Unlike in-process integration tests, E2E tests drive the fully assembled, contai
 
 ```mermaid
 flowchart TD
-    subgraph TestProcess["External Test Process (Client Perspective)"]
-        TestRunner["🧪 E2E Test Runner (httpx / Playwright)"]
-    end
+    TestRunner["🧪 E2E Test Runner (httpx / Playwright)"] -->|HTTP POST /signup & /orders| Proxy["🛡️ Reverse Proxy (:8080) -> 🚀 App (:8000)"]
+    Proxy -->|Write User / Order| DB[(PostgreSQL Primary)]
+    Proxy -->|Enqueue Email| Redis[(Redis Queue)]
+    Redis -->|Dequeue| Worker["⚙️ Background Worker"]
 
-    subgraph Infrastructure["Deployed System Under Test (Real Sockets & Processes)"]
-        Proxy["🛡️ Reverse Proxy / Gateway (:8080)"]
-        App["🚀 App Service Process (:8000)"]
-        Worker["⚙️ Background Async Worker"]
-        Redis[(Redis Queue)]
-        DB[(PostgreSQL Primary)]
-    end
-
-    TestRunner -->|1. HTTP POST /v1/auth/signup| Proxy
-    Proxy -->|Forward| App
-    App -->|Write User| DB
-    App -->|Enqueue Welcome Email| Redis
-    Redis -->|Dequeue| Worker
-    TestRunner -->|"2. HTTP POST /v1/orders (with JWT)"| Proxy
-    Proxy -->|Forward| App
-    App -->|Commit Order| DB
-
-    style TestProcess fill:#e2e3e5,stroke:#6c757d,stroke-width:2px
-    style Infrastructure fill:#d4edda,stroke:#28a745,stroke-width:2px
+    style TestRunner fill:#e2e3e5,stroke:#6c757d,stroke-width:2px
+    style Proxy fill:#d4edda,stroke:#28a745,stroke-width:2px
 ```
 
 ---
@@ -52,17 +36,11 @@ flowchart TD
 Contract testing uses the API's OpenAPI specification as an executable oracle, fuzzing endpoints with thousands of schema-derived inputs to catch interface drift before production:
 
 ```mermaid
-flowchart LR
-    Spec[(OpenAPI 3.1 Spec openapi.json)] --> Engine["⚡ Contract Fuzzing Engine (Schemathesis / Pact)"]
-    
-    Engine -->|1. Generate Schema-Compliant Payloads| API["🌐 Running Target API Endpoint"]
-    API -->|2. Return HTTP Status & JSON Payload| Engine
-    
-    Engine --> Validation{Validate Response vs Spec}
-    Validation -->|Payload matches schema & status declared| Pass[✅ Contract Intact]
-    Validation -->|Undeclared field / 500 error / wrong status| Fail[❌ Contract Broken: Schema Drift Detected]
+flowchart TD
+    Engine["⚡ Schemathesis Fuzzer<br/>(OpenAPI 3.1 Spec -> Target API)"] --> Validation{Response Matches Spec?}
+    Validation -->|Yes| Pass[✅ Contract Intact]
+    Validation -->|No / 500| Fail[❌ Schema Drift Detected]
 
-    style Spec fill:#cce5ff,stroke:#004085,stroke-width:2px
     style Engine fill:#fff3cd,stroke:#856404,stroke-width:2px
     style Fail fill:#f8d7da,stroke:#dc3545,stroke-width:2px
 ```

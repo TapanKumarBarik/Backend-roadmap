@@ -18,52 +18,57 @@
 
 Directly patching third-party libraries couples your test suite to a vendor's internal implementation details. Wrapping external SDKs behind an application-owned domain interface creates a clean, testable seam:
 
+#### ❌ Anti-Pattern: Direct SDK Patching (Brittle & Leaky)
+
 ```mermaid
 flowchart TD
-    subgraph AntiPattern["❌ Anti-Pattern: Direct SDK Patching (Brittle & Leaky)"]
-        Service1[OrderService] -->|Direct Call| StripeSDK[stripe.Charge.create]
-        Test1[Unit Test] -.->|Monkeypatch Internal Method| StripeSDK
-        note1["Fragile: If Stripe SDK renames internal parameters,<br/>test passes green while production crashes!"]
-    end
+    Service1[OrderService] -->|Direct Call| StripeSDK[stripe.Charge.create]
+    Test1[Unit Test] -.->|Monkeypatch Internal| StripeSDK
 
-    subgraph RecommendedPattern["✅ Golden Standard: Wrap Behind Domain Interface"]
-        Service2[OrderService] --> Interface[PaymentGateway Interface]
-        Interface -->|Production Impl| RealStripe[StripePaymentGateway Adapter]
-        Interface -->|Test Impl| FakeStripe[FakePaymentGateway In-Memory]
-        RealStripe --> StripeAPI[Stripe Cloud API]
-        note2["Robust: Service depends on an interface YOU own.<br/>Fast in-memory fake tests business behavior without network."]
-    end
+    style Service1 fill:#f8d7da,stroke:#dc3545
+    style StripeSDK fill:#f8d7da,stroke:#dc3545
+    style Test1 fill:#f8d7da,stroke:#dc3545
+```
 
-    style AntiPattern fill:#f8d7da,stroke:#dc3545,stroke-width:2px
-    style RecommendedPattern fill:#d4edda,stroke:#28a745,stroke-width:2px
+#### ✅ Golden Standard: Wrap Behind Domain Interface
+
+```mermaid
+flowchart TD
+    Service2[OrderService] --> Interface[PaymentGateway Interface]
+    Interface -->|Prod Impl| RealStripe[StripePaymentGateway]
+    Interface -->|Test Impl| FakeStripe[FakePaymentGateway In-Memory]
+    RealStripe --> StripeAPI[Stripe Cloud API]
+
+    style Service2 fill:#d4edda,stroke:#28a745
+    style Interface fill:#d4edda,stroke:#28a745
+    style FakeStripe fill:#d4edda,stroke:#28a745
 ```
 
 ---
 
 ### Over-Mocking (Change Detector) vs Healthy State Verification
 
+#### Over-Mocking: Testing Implementation Steps (Change-Detector Smell)
+
 ```mermaid
 flowchart LR
-    subgraph OverMocking["Over-Mocking: Testing Implementation Steps"]
-        direction TB
-        OM_Test["Over-Mocked Test"]
-        OM_Test -->|Assert| Step1["assert service._calculate_tax called once"]
-        OM_Test -->|Assert| Step2["assert service._format_receipt called once"]
-        OM_Test -->|Assert| Step3["assert service._log called once"]
-        noteOM["💥 Change-Detector Smell: Any internal refactoring<br/>breaks the test even if business behavior is identical!"]
-    end
+    OM_Test["Over-Mocked Test"] --> Step1["assert _calculate_tax 1x"]
+    OM_Test --> Step2["assert _format_receipt 1x"]
+    OM_Test --> Step3["assert _log 1x"]
 
-    subgraph HealthyVerification["Healthy: Testing Behavioral Outcomes"]
-        direction TB
-        HV_Test["Healthy Behavior Test"]
-        HV_Test --> SUT["service.checkout(cart)"]
-        HV_Test -->|Assert Return Value| Result["assert order.total == $108.00"]
-        HV_Test -->|Assert Fake State| FakeState["assert fakeEmailer.sent == [receipt]"]
-        noteHV["🛡️ Resilient: You can completely refactor internal methods,<br/>and tests remain green as long as business outcomes hold!"]
-    end
+    style OM_Test fill:#fff3cd,stroke:#856404
+```
 
-    style OverMocking fill:#fff3cd,stroke:#856404,stroke-width:2px
-    style HealthyVerification fill:#d1ecf1,stroke:#0c5460,stroke-width:2px
+#### Healthy: Testing Behavioral Outcomes (Resilient)
+
+```mermaid
+flowchart TD
+    HV_Test["Healthy Behavior Test"] --> SUT["service.checkout(cart)"]
+    SUT -->|Return Value| Result["assert order.total == $108.00"]
+    SUT -->|Fake State| FakeState["assert fakeEmailer.sent == [receipt]"]
+
+    style HV_Test fill:#d1ecf1,stroke:#0c5460
+    style SUT fill:#d1ecf1,stroke:#0c5460
 ```
 
 ---
@@ -146,18 +151,16 @@ In production, the real `SiftFraudClient` had no method named `evaluate_trasacti
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Developer
-    participant CI as GitHub CI (Specless Mocks)
-    participant Prod as Production Service
+    participant CI as Dev / CI (Specless)
+    participant Prod as Prod Service
     participant Sift as Real Fraud API
 
-    Dev->>CI: Push typo: evaluate_trasaction_risk()
-    Note over CI: Specless Mock accepts ANY method call!<br/>Synthesizes mock on the fly!
-    CI-->>Dev: ✅ 400 Tests PASSED! Build Approved!
-    Dev->>Prod: Deploy to Production
+    CI->>CI: Push typo: evaluate_trasaction_risk()
+    Note over CI: Specless Mock accepts ANY call!<br/>✅ 400 Tests PASSED!
+    CI->>Prod: Deploy to Production
     Prod->>Sift: Call evaluate_trasaction_risk()
-    Note over Sift: 💥 AttributeError: Method does not exist!
-    Note over Prod: Fallback catch block fails open!<br/>Fraud checks bypassed for 72 hours!
+    Sift--xProd: 💥 AttributeError (no such method)
+    Note over Prod: Catch block fails open!<br/>Fraud bypassed for 72h!
 ```
 
 #### 2. Root Cause Analysis

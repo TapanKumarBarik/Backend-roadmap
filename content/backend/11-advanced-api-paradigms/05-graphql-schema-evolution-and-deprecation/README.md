@@ -19,24 +19,10 @@
 In REST, changing a resource representation breaks every client because payloads are monolithic. In GraphQL, client queries declare an explicit selection set. Adding fields is completely invisible to existing callers, while removing or altering a field only impacts callers selecting that exact field.
 
 ```mermaid
-stateDiagram-v2
-    [*] --> Phase1_Add: 1. Add Replacement Field
-    Phase1_Add --> Phase2_DualServe: 2. Dual-Serve Both Fields
-    Phase2_DualServe --> Phase3_Deprecate: 3. Add @deprecated Directive
-    Phase3_Deprecate --> Phase4_Telemetry: 4. Telemetry (Attribute x-client-name)
-    Phase4_Telemetry --> Phase5_Outreach: 5. Targeted Outreach to Consumers
-    Phase5_Outreach --> Phase6_ZeroTraffic: 6. Await Zero Traffic (Full Mobile Cycle)
-    Phase6_ZeroTraffic --> Phase7_Remove: 7. Delete Field in CI via Diff Gate
-    Phase7_Remove --> [*]
-
-    note right of Phase3_Deprecate
-      Deprecation hides field from introspection
-      and triggers tooling linters without breaking wire traffic.
-    end note
-    note right of Phase4_Telemetry
-      Without client attribution per field,
-      teams accumulate deprecated 'zombie fields' forever.
-    end note
+flowchart TD
+    P1["1. Add New Field & Dual-Serve"] --> P2["2. Mark Old @deprecated<br/>(Hides from introspection, warns linters)"]
+    P2 --> P3["3. Track x-client-name & Outreach"]
+    P3 --> P4["4. Await 0 Traffic -> Delete in CI"]
 ```
 
 ---
@@ -45,19 +31,11 @@ stateDiagram-v2
 
 ```mermaid
 flowchart TD
-    PR[Developer Pull Request] --> Export[Export Current SDL schema.graphql]
-    Export --> Inspector[CI Linter: GraphQL Inspector / Apollo Rover]
-    BaseSchema[(Base Production Schema in Git/Registry)] --> Inspector
-
-    Inspector --> Rules{Evaluate AST Rules}
-    Rules -->|Add Field / Relax Input / Strengthen Output| Pass[✅ Safe Additive Change Approved]
-    Rules -->|Remove Field / Add Required Arg / Weaken Output| FailCheck{Traffic-Aware Registry Check}
-    
-    FailCheck -->|Recent Traffic Detected > 0| Reject[❌ CI Gate Failed: Active Traffic on Field]
-    FailCheck -->|Zero Traffic for 90+ Days & Signed Off| Override[⚠️ Intentional Deletion: Approved Breaking Change]
-    
-    Pass --> Deploy[Deploy to Staging / Production Canary]
-    Override --> Deploy
+    PR["PR SDL + Base Schema"] --> Inspector["CI Diff (Inspector / Rover)"]
+    Inspector --> Rules["AST & Traffic Check"]
+    Rules -->|Additive| Pass["✅ Pass -> Canary"]
+    Rules -->|Traffic > 0| Reject["❌ CI Failed"]
+    Rules -->|0 Traffic 90d+| Override["⚠️ Delete -> Canary"]
 ```
 
 ---
@@ -122,19 +100,16 @@ When legacy free-tier users received `{"id": "usr_99", "billingTier": null}`, th
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Mobile App User
-    participant App as iOS Client (Compiled Swift)
-    participant Gateway as GraphQL Gateway
-    participant DB as User Database
+    participant App as iOS Client (Swift)
+    participant GW as GraphQL Gateway
+    participant DB as User DB
 
-    User->>App: Launch App
-    App->>Gateway: POST /graphql { me { id billingTier } }
-    Gateway->>DB: Fetch User (Legacy Free Account)
-    DB-->>Gateway: Row found (billing_tier = NULL)
-    Note over Gateway: Schema modified: BillingTier! -> BillingTier (Nullable)<br/>Gateway returns JSON with null value
-    Gateway-->>App: 200 OK: {"data": {"me": {"id": "usr_99", "billingTier": null}}}
-    Note over App: Swift Decodable expects non-optional BillingTier<br/>Fatal Error: DecodingError.valueNotFound
-    App--xUser: 💥 App Crash (SIGABRT on Main Thread)
+    App->>GW: POST /graphql { me { id billingTier } }
+    GW->>DB: Fetch User (Legacy Free Account)
+    DB-->>GW: Row found (billing_tier = NULL)
+    Note over GW: Schema weakened: BillingTier! -> BillingTier
+    GW-->>App: 200 OK: {"me": {"id": "usr_99", "billingTier": null}}
+    Note over App: Swift expects non-optional BillingTier<br/>DecodingError.valueNotFound -> 💥 SIGABRT
 ```
 
 #### 3. The Architectural Hardening & Resolution

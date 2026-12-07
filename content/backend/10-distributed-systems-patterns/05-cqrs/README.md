@@ -13,43 +13,32 @@ In traditional web architectures, applications rely on a unified CRUD (Create, R
 
 A single model forces compromises between transactional safety and query performance; CQRS optimizes both paths independently:
 
+#### 1. Unified CRUD Model (High Contention)
+
 ```mermaid
 flowchart TD
-    subgraph AntiPattern ["1. Unified CRUD Model (High Contention)"]
-        UI1["Client UI"] --> CRUD["Monolithic API Handler"]
-        CRUD -->|"Writes & Reads compete for locks"| DB1[("Single Normalized DB<br/>Heavy 6-table JOINs slow down writes")]
-    end
-
-    subgraph CQRS ["2. Physical CQRS Architecture (Optimized Paths)"]
-        CLIENT["Client UI"]
-        
-        subgraph CommandSide ["Write Path (Commands: Focus on Invariants)"]
-            CMD["POST /api/orders (PlaceOrder)"] --> WRITER["Command Handler"]
-            WRITER --> DB_W[("PostgreSQL Write Store<br/>(3NF Normalized, Strict Constraints)")]
-            DB_W --> OUTBOX[("webhook_outbox table")]
-        end
-
-        subgraph ProjectionTier ["Event Relay & Projection Engine"]
-            OUTBOX -.->|"Debezium / Worker Relay"| PROJ["Projector Worker"]
-            PROJ -->|"Idempotent UPSERT"| DB_R[("Read Store (Elasticsearch / Redis)<br/>Pre-joined, Denormalized JSON")]
-        end
-
-        subgraph QuerySide ["Read Path (Queries: Focus on Latency)"]
-            CLIENT -.->|"GET /api/orders/1042/summary"| QUERY["Query Handler"]
-            QUERY -.->|"O(1) Direct Document Lookup (0 JOINs)"| DB_R
-        end
-
-        CLIENT --> CMD
-    end
+    UI1["Client UI"] --> CRUD["Monolithic API"]
+    CRUD -->|Lock Contention| DB1[("Single DB (Heavy JOINs)")]
 
     classDef uni fill:#ffebee,stroke:#c62828,stroke-width:2px;
+    class UI1,CRUD,DB1 uni;
+```
+
+#### 2. Physical CQRS Architecture (Optimized Paths)
+
+```mermaid
+flowchart TD
+    CLIENT["Client UI"] -->|POST /orders| CMD["Command -> PG Write Store"]
+    CMD -->|Outbox CDC| PROJ["Projector -> ES Read Store"]
+    CLIENT -.->|GET /orders/1042| QUERY["Query Handler"]
+    QUERY -.->|O(1) Lookup| PROJ
+
     classDef w fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
     classDef p fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
     classDef r fill:#e8f5e9,stroke:#388e3c,stroke-width:2px;
 
-    class UI1,CRUD,DB1 uni;
-    class CMD,WRITER,DB_W,OUTBOX w;
-    class PROJ,DB_R p;
+    class CMD w;
+    class PROJ p;
     class QUERY r;
 ```
 
@@ -60,31 +49,16 @@ Because projections are asynchronous, a user who executes a write may read their
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Shopper
-    participant Client as Frontend SPA
-    participant API as Command API
-    participant DB as Postgres Write Model
-    participant Proj as Projector Worker
-    participant ReadDB as Elasticsearch Read Model
+    participant Client as SPA Client
+    participant WriteAPI as Write API + PG
+    participant ReadDB as Projector + ES
 
-    User->>Client: Click "Place Order" ($150)
-    Client->>API: POST /api/v1/orders (PlaceOrderCommand)
-    API->>DB: INSERT INTO orders ... (Committed in 12ms)
-    API-->>Client: 201 Created {"order_id": 1042, "status": "PENDING", "total": 150}
-    
-    rect rgb(255, 240, 245)
-        Note over DB,ReadDB: Asynchronous Projection Lag (Takes 500ms)
-        DB-.->Proj: CDC / Outbox Event: OrderCreated
-        Proj-.->ReadDB: Index document orders_summary/1042
-    end
-
-    Note over Client: User immediately navigates to /orders/1042
-    Client->>ReadDB: GET /api/v1/orders/1042 (Hits lagging read model at T=50ms!)
-    Note over ReadDB: Document not indexed yet! Returns 404 Not Found!
-    
-    Note over Client: Mitigation: Optimistic UI or Sticky Routing
-    Note over Client: Option A: Render state returned directly in 201 Created response!
-    Note over Client: Option B: Query Write DB directly for the acting user's recent updates!
+    Client->>WriteAPI: POST /orders ($150)
+    WriteAPI-->>Client: 201 Created (1042)
+    WriteAPI-->>ReadDB: CDC Lag (500ms)
+    Client->>ReadDB: GET /orders/1042
+    ReadDB-->>Client: 404 Not Found!
+    Note over Client,ReadDB: Fix: Optimistic UI or Sticky Read
 ```
 
 ---
@@ -122,24 +96,16 @@ An international retailer adopted Physical CQRS ahead of Black Friday. Checkout 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Shopper as 8,000 Shoppers / Minute
-    participant Web as Checkout Frontend
-    participant API as Order API (Command)
-    participant PG as Postgres (Write Model)
-    participant Kafka as Kafka Broker (Lag: 45s)
-    participant ES as Elasticsearch (Read Model)
+    participant Web as Checkout UI
+    participant Write as Order API + PG
+    participant Read as Kafka + ES (45s lag)
 
-    Shopper->>Web: Click "Place Order"
-    Web->>API: POST /api/orders
-    API->>PG: INSERT order (Success!)
-    API->>Kafka: Publish OrderCreated
-    API-->>Web: Redirect to /orders/confirm?id=1042
-    
-    Note over Kafka: High traffic: Kafka partition queue delayed by 45 seconds!
-    Web->>ES: GET /api/orders/1042 (Hits Read Model)
-    ES-->>Web: 404 NOT FOUND!
-    Web-->>Shopper: "Error: Order not found! Please try again."
-    Shopper->>Web: Re-clicks "Place Order" (Duplicate orders created!)
+    Web->>Write: POST /orders
+    Write-->>Web: Redirect /confirm
+    Write-->>Read: OrderCreated (45s lag)
+    Web->>Read: GET /orders/1042
+    Read-->>Web: 404 NOT FOUND!
+    Note over Web,Read: Re-clicks -> 18k dupes!
 ```
 
 #### The Root Cause

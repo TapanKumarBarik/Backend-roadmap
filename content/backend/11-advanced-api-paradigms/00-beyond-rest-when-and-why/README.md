@@ -18,54 +18,34 @@ Production architectures do not force a single paradigm across all boundaries. M
 
 ```mermaid
 flowchart TD
-    subgraph ExternalConsumers ["Public Edge & Diverse Frontends"]
-        ThirdParty["External Partners & 3rd Parties<br/>(Demand Universal Tooling & Caching)"]
-        MobileApp["Mobile iOS / Android App<br/>(Constrained Radio, Dynamic Data Shapes)"]
-        WebSPA["Web Single Page App (React/Vue)<br/>(Relational Screens & Real-time Feeds)"]
-    end
-
-    subgraph EdgePerimeter ["API Gateway & BFF Tier"]
-        RestGateway["Public REST Gateway<br/>(OpenAPI 3.1, CDN Caching, OAuth2)"]
-        GraphQLBFF["GraphQL Backend-for-Frontend<br/>(Federated Schema, Query Batching, DataLoader)"]
-        WebSocketGateway["WebSocket / SSE Gateway<br/>(Continuous Push, Persistent Socket Pool)"]
-    end
-
-    subgraph InternalMesh ["Internal Microservice Service Mesh (Private Subnet)"]
-        OrderService["Order Microservice (Go)"]
-        InventoryService["Inventory Microservice (C#)"]
-        BillingService["Billing Microservice (Python)"]
-        EventBus["Distributed Event Broker (Kafka / Redis)"]
-    end
-
-    ThirdParty -->|"1. Standard REST (GET /orders/123)"| RestGateway
-    MobileApp -->|"2. Declarative GraphQL Query"| GraphQLBFF
-    WebSPA -->|"3. GraphQL Query & WS Subscription"| GraphQLBFF
-    WebSPA --> WebSocketGateway
-
-    RestGateway -->|"gRPC Unary Call"| OrderService
-    GraphQLBFF -->|"gRPC Multiplexed Streams"| OrderService
-    GraphQLBFF -->|"gRPC Unary Call"| InventoryService
-    OrderService <-->|"High-Throughput gRPC (HTTP/2 + Protobuf)"| InventoryService
-    OrderService <-->|"High-Throughput gRPC"| BillingService
-    OrderService -->|"Publish Domain Event (order.created)"| EventBus
-    EventBus -->|"Async Notification"| WebSocketGateway
+    Clients["3rd-Party | Mobile | Web SPA"] --> GW["Gateways: REST GW | GraphQL BFF | WS GW"]
+    GW -->|gRPC| Mesh["Internal Mesh: Order (Go) <-> Inv (C#) <-> Bill (Py)"]
+    Mesh -->|order.created| Bus["Kafka Event Bus"]
+    Bus -->|Async Push| GW
 ```
 
 ### The Architectural Paradigm Decision Tree
 
 Walk these decision gates in order. The first definitive match determines the optimal protocol:
 
+#### 1. External & Real-Time Gates
+
 ```mermaid
 flowchart TD
-    Start["New API Requirement"] --> Q1{"Is consumer an external<br/>public partner or 3rd party?"}
-    Q1 -->|YES| UseREST["Use REST (HTTP/JSON)<br/>Universal tooling, standard HTTP caching"]
-    Q1 -->|NO| Q2{"Is interaction server-initiated,<br/>continuous, or bidirectional?"}
-    Q2 -->|YES| UseEvents["Use WebSockets / SSE / Webhooks<br/>Real-time streams & async notifications"]
-    Q2 -->|NO| Q3{"Is client an internal service<br/>with high throughput / low latency SLA?"}
-    Q3 -->|YES| UseGRPC["Use gRPC (Protobuf / HTTP/2)<br/>Sub-millisecond serialization, typed stubs"]
-    Q3 -->|NO| Q4{"Does client require dynamic,<br/>heterogeneous relational data graphs?"}
-    Q4 -->|YES| UseGraphQL["Use GraphQL<br/>Single round trip, eliminates over/under-fetching"]
-    Q4 -->|NO| DefaultREST["Default to REST<br/>Lowest operational complexity & cognitive load"]
+    Q1["1. Public 3rd-party?"] -->|YES| R1["REST"]
+    Q1 -->|NO| Q2["2. Server push / bidi?"]
+    Q2 -->|YES| R2["WS / SSE / Webhooks"]
+    Q2 -->|NO| Next["Proceed to Gate 3"]
+```
+
+#### 2. Internal & Graph Gates
+
+```mermaid
+flowchart TD
+    Q3["3. Internal high-TPS?"] -->|YES| R3["gRPC (Protobuf)"]
+    Q3 -->|NO| Q4["4. Dynamic graph?"]
+    Q4 -->|YES| R4["GraphQL"]
+    Q4 -->|NO| R5["Default: REST"]
 ```
 
 ---
@@ -120,25 +100,15 @@ SCENARIO: A mobile user profile screen requires User Name, Avatar, and Total Cou
 ```mermaid
 sequenceDiagram
     autonumber
-    actor MobileUser as 250,000 Concurrent Mobile Users
-    participant EdgeGateway as Ingress API Gateway (REST)
-    participant UserSvc as User Microservice
-    participant OrderSvc as Order Microservice
-    participant CatalogSvc as Catalog Microservice
+    actor MobileUser as 250k Mobile Users
+    participant EdgeGW as REST API Gateway
+    participant Svcs as Backend Svcs
 
-    Note over MobileUser,EdgeGateway: Mobile Home Screen requires: User, Cart Count, Recommendations, Flash Deals
-    MobileUser->>EdgeGateway: 1. GET /api/v1/users/me
-    MobileUser->>EdgeGateway: 2. GET /api/v1/cart
-    MobileUser->>EdgeGateway: 3. GET /api/v1/recommendations
-    MobileUser->>EdgeGateway: 4. GET /api/v1/deals/flash
-    Note over EdgeGateway: 250,000 users * 4 concurrent REST calls = 1,000,000 concurrent HTTP requests!
-    EdgeGateway->>UserSvc: Forward GET /users/me
-    EdgeGateway->>OrderSvc: Forward GET /cart
-    EdgeGateway->>CatalogSvc: Forward GET /recommendations
-    EdgeGateway->>CatalogSvc: Forward GET /deals/flash
-    Note over EdgeGateway: Gateway ephemeral socket pool exhausted (TIME_WAIT saturation)
-    Note over EdgeGateway: JSON deserialization saturates Gateway CPU at 100%
-    EdgeGateway-->>MobileUser: HTTP 504 Gateway Timeout / HTTP 502 Bad Gateway
+    MobileUser->>EdgeGW: GET /users/me + /cart + /recs + /deals
+    Note over EdgeGW: 250k * 4 = 1M concurrent HTTP reqs!
+    EdgeGW->>Svcs: Fan-out 4 REST calls per user
+    Note over EdgeGW: Ephemeral sockets & JSON CPU exhausted
+    EdgeGW-->>MobileUser: HTTP 504 / 502 Gateway Timeout
 ```
 
 #### What Happened & Root Cause

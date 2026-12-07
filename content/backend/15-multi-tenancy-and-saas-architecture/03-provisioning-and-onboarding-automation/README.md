@@ -15,38 +15,37 @@
 
 When a customer completes a signup form, provisioning transforms an unverified visitor into an isolated tenant entity with dedicated data partitions, an administrator account, default role templates, and initial billing allocations.
 
+#### Phase 1: Synchronous Signup & Job Enqueue
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor User as Prospective Admin
-    participant API as Ingress API Gateway
-    participant Queue as Durable Job Queue
+    participant API as Ingress API
+    participant DBQ as DB & Job Queue
+
+    User->>API: POST /signup (Slug: "acme")
+    API->>API: Validate payload & reserved slugs
+    API->>DBQ: Create pending job & enqueue
+    API-->>User: 202 Accepted (job_id: "job_acme_123")
+```
+
+#### Phase 2: Asynchronous Idempotent Provisioning
+
+```mermaid
+sequenceDiagram
+    autonumber
     participant Worker as Provisioning Worker
-    participant DB as Multi-Tenant Database
-    participant Mail as External Mail Gateway
+    participant DB as Multi-Tenant DB
+    participant Mail as Mail Gateway
 
-    User->>API: POST /api/v1/signup (Company: "Acme", Slug: "acme", Email: "admin@acme.com")
-    API->>API: 1. Validate Payload & Reserved Slugs ("admin", "api", "www")
-    API->>DB: 2. Create Provisioning Job (Status: 'pending', Idempotency Key: 'job_acme_123')
-    API->>Queue: 3. Enqueue Provisioning Task ('job_acme_123')
-    API-->>User: 202 Accepted: {"status": "provisioning", "job_id": "job_acme_123"}
-
-    Note over Queue,Worker: Asynchronous Processing Decoupled from Ingress HTTP Thread
-    Queue->>Worker: Dispatch Provisioning Task ('job_acme_123')
-    
-    Worker->>DB: 4. Check Idempotency Marker (SELECT * FROM provisioning_jobs WHERE id=...)
+    Worker->>DB: Check idempotency key
     alt Already Processed
-        Worker-->>Queue: Ack & Terminate (No-Op)
-    else First Processing Attempt
-        Worker->>DB: 5. BEGIN TRANSACTION
-        Worker->>DB: - INSERT INTO tenants (id, slug, name, status='active')
-        Worker->>DB: - INSERT INTO users (id, tenant_id, email, password_hash, role='admin')
-        Worker->>DB: - INSERT INTO projects (tenant_id, name) VALUES ('General')
-        Worker->>DB: - UPDATE provisioning_jobs SET status='completed', completed_at=NOW()
-        Worker->>DB: 6. COMMIT TRANSACTION
-        
-        Worker->>Mail: 7. Send Welcome & Email Verification (External Side Effect)
-        Worker-->>Queue: 8. Ack Message
+        Worker-->>Worker: Ack & terminate (No-op)
+    else First Attempt
+        Worker->>DB: BEGIN TX: Insert tenant, admin, project
+        Worker->>DB: Update job='completed' & COMMIT
+        Worker->>Mail: Send welcome & verification email
     end
 ```
 
@@ -54,32 +53,27 @@ sequenceDiagram
 
 A tenant does not immediately transition from non-existence to fully active operations. Infrastructure provisioning, schema migrations, and billing verifications require deterministic state progression.
 
-```mermaid
-stateDiagram-v2
-    [*] --> ProvisioningRequested: POST /signup
-    ProvisioningRequested --> PendingValidation: Payload & Slug Check
-    PendingValidation --> Failed: Reserved Slug / Duplicate Slug
-    PendingValidation --> Provisioning: Enqueued to Worker
-    
-    state Provisioning {
-        [*] --> CreatingTenantRecord
-        CreatingTenantRecord --> ExecutingMigrations: Schema-Per-Tenant Only
-        CreatingTenantRecord --> SeedingDefaults: Shared-Schema RLS
-        ExecutingMigrations --> SeedingDefaults: Migrations Successful
-        ExecutingMigrations --> RollingBack: Migration Error
-        RollingBack --> [*]
-        SeedingDefaults --> CommittingTransaction
-        CommittingTransaction --> [*]
-    }
+#### Provisioning Pipeline Sub-States
 
-    Provisioning --> Failed: DB Error / Rollback Executed
-    Provisioning --> Active: Transaction Committed & State Verified
-    
-    Active --> Suspended: Delinquent Payment / Quota Abuse
-    Suspended --> Active: Invoice Paid
-    Active --> MarkedForDeletion: Customer Cancellation
-    Suspended --> MarkedForDeletion: 90-Day Dormant Timeout
-    MarkedForDeletion --> [*]: Automated Hard Purge
+```mermaid
+flowchart TD
+    Req["POST /signup"] -- "Invalid/Dup Slug" --> Fail["Failed"]
+    Req -- "Valid" --> Create["Create Tenant & Seed"]
+    Create -- "Shared RLS" --> Active["Active"]
+    Create -- "Schema/Tenant" --> Mig["Run Migrations"]
+    Mig -- "OK" --> Active
+    Mig -- "Error" --> Roll["Rollback -> Failed"]
+```
+
+#### Post-Provisioning Tenant Lifecycle
+
+```mermaid
+flowchart TD
+    Active["Active"] -- "Delinquent / Abuse" --> Susp["Suspended"]
+    Susp -- "Invoice Paid" --> Active
+    Active -- "Cancel" --> Del["Marked for Deletion"]
+    Susp -- "90d Timeout" --> Del
+    Del -- "Hard Purge" --> Purged(["Purged"])
 ```
 
 ---
@@ -160,24 +154,17 @@ Each retry executed concurrently on separate worker threads:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Browser as Client Browser
-    participant API1 as Ingress Worker 1
-    participant API2 as Ingress Worker 2
-    participant DB as Postgres
-    participant Stripe as Stripe Billing Gateway
+    actor Browser as Browser
+    participant API as Workers 1 & 2
+    participant Backend as DB & Stripe
 
-    Browser->>API1: POST /signup (Slug: "globex", Plan: "pro")
-    API1->>DB: CREATE SCHEMA tenant_globex#59 · Run Migrations (Slow: 14s)
-    
-    Note over Browser: 10s HTTP Timeout Expires! Browser Retries!
-    Browser->>API2: POST /signup (Slug: "globex", Plan: "pro") [RETRY]
-    
-    API2->>DB: CREATE SCHEMA tenant_globex_retry...
-    API1->>Stripe: Subscription.create(customer="globex") -> Charged $150!
-    API2->>Stripe: Subscription.create(customer="globex") -> Charged $150! (Duplicate!)
-    
-    API1-->>Browser: [Connection Dropped by Client]
-    API2-->>Browser: 200 OK (With duplicate credentials and tenant ID)
+    Browser->>API: POST /signup (W1: "globex")
+    API->>Backend: W1: CREATE SCHEMA (14s)
+    Browser->>API: 10s Timeout -> Retry (W2)
+    API->>Backend: W2: CREATE SCHEMA_retry
+    API->>Backend: W1: Stripe charge $150
+    API->>Backend: W2: Stripe charge $150 (Dup!)
+    API-->>Browser: W2: 200 OK (Duplicate!)
 ```
 
 #### Root Cause Analysis

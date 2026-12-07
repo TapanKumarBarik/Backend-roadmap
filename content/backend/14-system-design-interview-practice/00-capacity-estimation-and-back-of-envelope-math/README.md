@@ -21,20 +21,10 @@ Capacity estimation is a deterministic funnel that translates a single business 
 
 ```mermaid
 flowchart TD
-    DAU["Daily Active Users (DAU)"] -->|"× Actions per User per Day"| ActionsDay["Total Actions / Day"]
-    ActionsDay -->|"÷ 10^5 (Seconds / Day)"| AvgQPS["Average Write QPS"]
-    AvgQPS -->|"× Peak Factor (2× to 5×)"| PeakWriteQPS["Peak Write QPS"]
-    
-    AvgQPS -->|"× Read:Write Ratio (e.g. 10:1 or 100:1)"| AvgReadQPS["Average Read QPS"]
-    AvgReadQPS -->|"× Peak Factor"| PeakReadQPS["Peak Read QPS"]
-
-    PeakWriteQPS & PeakReadQPS -->|"× Payload Bytes"| Bandwidth["Ingress & Egress Bandwidth<br/>(MB/s, Gbps)"]
-    
-    ActionsDay -->|"× Record Size × Retention Days × Replication Factor (3×)"| Storage["Raw & Replicated Disk Storage<br/>(TB / PB over 5 Years)"]
-    
-    AvgReadQPS -->|"× 80/20 Pareto Rule (20% of Daily Volume)"| CacheRAM["Distributed Memory Cache<br/>(Redis / Memcached RAM Size)"]
-    
-    PeakReadQPS & PeakWriteQPS -->|"÷ Target RPS per Server (at 60% CPU) + N+2"| ServerFleet["Compute Fleet Sizing<br/>(Worker Instances Required)"]
+    DAU["DAU × Actions/Day ÷ 10^5"] --> AvgW["Avg Write QPS"]
+    AvgW -->|"× Read:Write × Peak"| Peak["Peak Write & Read QPS"]
+    Peak -->|"× Payload / Node RPS"| Compute["Bandwidth & Compute Fleet"]
+    AvgW -->|"× Size × 3× / 20% Pareto"| Store["Disk Storage & Cache RAM"]
 ```
 
 ### 1.2 The Latency Ladder Spectrum
@@ -42,18 +32,12 @@ flowchart TD
 Relative execution costs dictate whether a request path can hit disk, network, or must remain strictly in-memory:
 
 ```mermaid
-timeline
-    title System Latency Spectrum (Logarithmic Scale)
-    1 ns : CPU L1 Cache Reference (0.5 ns)
-         : CPU Branch Mispredict (5 ns)
-         : CPU L2 Cache Reference (7 ns)
-    100 ns : Mutex Lock / Unlock (25 ns)
-           : Main Memory (RAM) Access (~100 ns)
-    100000 ns (100 us) : SSD NVMe Random Read (~100 us)
-                       : Datacenter LAN Round-Trip (~500 us)
-    10000000 ns (10 ms) : Rotational HDD Disk Seek (~10 ms)
-                        : Cross-Continent WAN Round-Trip (CA to NY ~100 ms)
-                        : Transatlantic Packet (US to EU ~150 ms)
+flowchart TD
+    L1["1 ns: L1 Cache (0.5 ns) · Branch Mispredict (5 ns) · L2 (7 ns)"]
+    L2["100 ns: Mutex Lock (25 ns) · Main Memory RAM (~100 ns)"]
+    L3["100 µs: NVMe SSD (~100 µs) · DC LAN RTT (~500 µs)"]
+    L4["10–150 ms: HDD Seek (10 ms) · WAN CA–NY (100 ms) · US–EU (150 ms)"]
+    L1 --> L2 --> L3 --> L4
 ```
 
 ---
@@ -100,17 +84,15 @@ sequenceDiagram
     autonumber
     participant App as Checkout Service
     participant DB as Primary PostgreSQL
-    participant Repl as Standby Replica (Streaming WAL)
-    participant Disk as NVMe Storage Array (250 GB)
+    participant Disk as NVMe Array (250 GB)
 
     App->>DB: INSERT INTO orders (50M target)
-    DB->>Disk: Write raw table tuple (100 GB)
-    DB->>Disk: Write 5 Secondary B-Tree Indexes (120 GB!)
-    DB->>Disk: Retain Postgres WAL Segments for Replicas (40 GB!)
-    Note over Disk: Total Disk Used: 260 GB / 250 GB
-    Disk-->>DB: PANIC: No space left on device (ENOSPC)
-    DB-->>App: 500 Internal Error / Connection Terminated
-    Note over App: Global Checkout Outage ($1.8M lost revenue)
+    DB->>Disk: Write raw table (100 GB)
+    DB->>Disk: Write 5 B-Tree indexes (120 GB)
+    DB->>Disk: Retain WAL for replicas (40 GB)
+    Note over Disk: Used: 260 GB / 250 GB
+    Disk-->>DB: PANIC: ENOSPC (No space left)
+    DB-->>App: 500 Error / Outage (42 min)
 ```
 
 ### The Post-Mortem & Formula Correction

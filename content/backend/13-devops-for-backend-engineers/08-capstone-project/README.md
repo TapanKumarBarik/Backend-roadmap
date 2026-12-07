@@ -15,49 +15,24 @@
 
 The capstone project integrates the entire lifecycle of a containerized backend application: from local multi-stage compilation and automated CI gating to live zero-downtime rolling deployment and reversible database schema migrations.
 
+#### CI Pipeline: Gating & Artifact Build
+
 ```mermaid
 flowchart TD
-    subgraph Development["1. Developer Workspace"]
-        Code["Backend Source Code"] --> LocalTest["Run Local Pre-Commit Checks\n(Ruff, mypy, secret scan)"]
-        LocalTest --> Push["git push origin feature-branch"]
-    end
+    Push["git push feature-branch"] --> Gate["PR Gate: Lint, Type, Secret, Unit, DB Tests"]
+    Gate -->|Merged to main| Build["Build Multi-Stage Dockerfile"]
+    Build --> Scan["Trivy Scan (CRITICAL=0)"]
+    Scan --> Registry["Push OCI Image (:git-SHA)"]
+```
 
-    subgraph CI_Pipeline["2. GitHub Actions Dual-Lane CI"]
-        Push --> PRGate["PR Fast Gating Lane (< 4 mins)"]
-        
-        subgraph Gating_Checks["Automated Quality Gates"]
-            Lint["Lint & Format"] --> TypeCheck["Strict Typing"]
-            TypeCheck --> SecretScan["Gitleaks Scan"]
-            SecretScan --> UnitTests["Unit Test Suite"]
-            UnitTests --> IntegTests["Integration Tests\n(Service Container Postgres)"]
-        end
-        PRGate --> Gating_Checks
-        Gating_Checks --> MergeEvent{"PR Approved & Merged\nto main"}
-        
-        subgraph Artifact_Lane["Main Artifact Lane"]
-            MergeEvent --> MultiBuild["Build Multi-Stage Dockerfile\n(Non-Root, Cache-Optimized)"]
-            MultiBuild --> TrivyScan["Trivy Vulnerability Scan (CRITICAL=0)"]
-            TrivyScan --> RegistryPush["Push OCI Image to Registry\nTag: :git-${GITHUB_SHA}"]
-        end
-    end
+#### CD Execution: Migration & Rolling Update
 
-    subgraph Production_Deploy["3. Zero-Downtime Deployment Execution"]
-        RegistryPush --> CD_Trigger["Trigger Release Pipeline / Runbook"]
-        
-        subgraph Database_Phase["Phase A: Pre-Deploy Admin Job"]
-            MigrateJob["Run Migration Job (Factor XII)\n(Expand: Add nullable column)"]
-        end
-        
-        subgraph Compute_Rollout["Phase B: Rolling Update (Surge=1, Unavail=0)"]
-            NewPod["Spin Up New Pod (:git-SHA)"] --> StartupCheck["/startupz & /readyz Pass"]
-            StartupCheck --> RouteTraffic["Ingress Routes Traffic to New Pod"]
-            RouteTraffic --> DrainOld["Send SIGTERM to Old Pod"]
-            DrainOld --> GracefulExit["Old Pod: 503 /readyz -> Drain -> Exit 0"]
-        end
-        
-        CD_Trigger --> Database_Phase
-        Database_Phase --> Compute_Rollout
-    end
+```mermaid
+flowchart TD
+    CD["Trigger Release Runbook"] --> Mig["Pre-Deploy Job: Expand Migration"]
+    Mig --> NewPod["Start New Pod (:git-SHA) & Pass Probes"]
+    NewPod --> Route["Route Traffic & Send SIGTERM to Old Pod"]
+    Route --> Drain["Old Pod: /readyz 503 -> Drain -> Exit 0"]
 ```
 
 ---
@@ -111,20 +86,15 @@ The team had **no written deployment runbook** and had not separated database mi
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Customer as Mobile User
-    participant OldPod as 9 Old Pods (v1.0 - Expects account_number)
+    participant OldPod as 9 Old Pods (v1.0)
     participant DB as PostgreSQL
-    participant NewPod as 1 New Pod (v2.0 - Renames to iban)
-    participant OnCall as Panicked On-Call Engineer
+    participant NewPod as 1 New Pod (v2.0)
 
-    NewPod->>DB: ALTER TABLE accounts RENAME COLUMN account_number TO iban · 
-    Note over DB: Column renamed in-place!
-    Customer->>OldPod: POST /transfer (Process Payment)
-    OldPod->>DB: SELECT account_number FROM accounts WHERE id=...
-    DB--xOldPod: ERROR: column "account_number" does not exist!
-    OldPod-->>Customer: 500 Internal Server Error (Outage Begins!)
-    OnCall->>NewPod: Emergency Rollback: Deploy Old Image!
-    Note over OldPod,NewPod: Old image boots up and immediately crashes:<br/>Column 'account_number' is missing! Rollback blocked!
+    NewPod->>DB: RENAME account_number TO iban
+    OldPod->>DB: SELECT account_number FROM accounts
+    DB--xOldPod: ERROR: column does not exist (500!)
+    Note over OldPod,NewPod: On-Call rolls back to v1.0 image
+    Note over OldPod,DB: v1.0 crashes: account_number is gone!
 ```
 
 #### Root Cause Analysis

@@ -17,41 +17,11 @@ To achieve true dev/prod parity, runtime configuration is externalized from cont
 
 ```mermaid
 flowchart TD
-    subgraph Storage_Tiers["Configuration Storage Tiers"]
-        Vault["Secret Store / Vault\n(AWS Secrets Mgr, Azure Key Vault, HashiCorp)"]
-        ConfigRepo["Environment Config Repo / ConfigMap\n(GitOps Versioned - Non-Sensitive)"]
-        FlagService["Feature Flag Engine\n(LaunchDarkly, Unleash, In-Memory Config)"]
-    end
-
-    subgraph Runtime_Pod["Container Runtime Boundary (Deploy Time)"]
-        EnvInjection["Environment Injection\n(Pod Spec envFrom / secretRef)"]
-        
-        subgraph Boot_Validation["Application Boot (Fail-Fast Gate)"]
-            Parser["Typed Config Validator\n(Pydantic Settings, Zod, Viper)"]
-            FailCheck{"Valid Schema &\nRequired Fields?"}
-            Parser --> FailCheck
-        end
-
-        FailCheck -- No (Missing / Malformed) --> Crash["Crash Container Immediately (Exit 1)\nPrevents Half-Configured Deploy!"]
-        FailCheck -- Yes (Validated) --> MemoryConfig["In-Memory App State"]
-
-        subgraph Execution["Runtime Execution"]
-            MemoryConfig --> SecretRedact["SecretStr Redaction\n(Logs print '**********')"]
-            MemoryConfig --> FlagEval["Dynamic Feature Toggle Check\n(if flags.new_checkout: ...)"]
-        end
-    end
-
-    Vault -. Encrypted Ingestion .-> EnvInjection
-    ConfigRepo -. Injected Values .-> EnvInjection
-    FlagService -. Live State Stream .-> FlagEval
-    EnvInjection --> Parser
-
-    classDef storage fill:#f9f0ff,stroke:#8a2be2,stroke-width:2px;
-    classDef runtime fill:#e6fffa,stroke:#00a389,stroke-width:2px;
-    classDef error fill:#fff0f0,stroke:#e53e3e,stroke-width:2px;
-    class Storage_Tiers storage;
-    class Runtime_Pod runtime;
-    class Crash error;
+    Vault["Vault + ConfigMap"] --> Env["Env Injection"]
+    Flag["Feature Flags"] -.-> Mem
+    Env --> Val["Typed Config Validator"]
+    Val -->|Invalid| Crash["Exit 1 (Fail-Fast)"]
+    Val -->|Valid| Mem["In-Memory State + Redact"]
 ```
 
 ---
@@ -111,20 +81,15 @@ The staging test suite booted against the production database, verified connecti
 ```mermaid
 sequenceDiagram
     autonumber
-    actor StagingCI as Staging CI Test Runner
-    participant Vault as Shared Secrets Manager
-    participant ProdDB as Production PostgreSQL
-    participant App as Production Traffic
+    participant CI as Staging CI Runner
+    participant Vault as Shared Vault
+    participant DB as Prod PostgreSQL
 
-    StagingCI->>Vault: GetSecretValue("/backend/prod/DATABASE_URL")
-    Note over Vault: Permissive IAM role allows cross-environment secret retrieval!
-    Vault-->>StagingCI: postgresql://admin:pass@prod-db.internal:5432/core
-    StagingCI->>ProdDB: Connect to Database (Thinks it's Staging!)
-    StagingCI->>ProdDB: TRUNCATE TABLE users, orders CASCADE · 
-    Note over ProdDB: 850,000 Production Customer Records Deleted!
-    App->>ProdDB: SELECT * FROM users WHERE id=...
-    ProdDB-->>App: 0 rows (Empty Database)
-    Note over App: Production crash loop! All customer sessions invalidated!
+    CI->>Vault: GetSecretValue("/backend/prod/DATABASE_URL")
+    Note over Vault: Permissive IAM allows cross-env read!
+    Vault-->>CI: Returns Prod DB connection string
+    CI->>DB: TRUNCATE TABLE users, orders CASCADE
+    Note over DB: 850,000 prod records wiped; Prod crashes!
 ```
 
 #### Root Cause Analysis

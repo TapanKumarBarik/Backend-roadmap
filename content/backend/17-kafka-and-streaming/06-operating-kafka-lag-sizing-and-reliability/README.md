@@ -7,21 +7,16 @@
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Consumer as Microservice Consumer
-    participant Partition as Kafka Partition 4 (Lead Offset: 8901)
-    participant DLQ as Dead Letter Queue (orders.v1.DLQ)
-    participant Prometheus as Prometheus Metric Exporter
+    participant Cons as Microservice Consumer
+    participant Part as Partition 4 (Offset 8901)
+    participant DLQ as orders.v1.DLQ + Metrics
 
-    Consumer->>Partition: poll() -> Ingests Offset 8901
-    Note over Consumer: Poison Pill: Malformed JSON or Type Cast Failure!
-    loop Transient Retry (Max 3 Attempts with Exponential Backoff)
-        Consumer->>Consumer: Attempt 1, 2, 3: Permanent Deserialization Error
-    end
-    Note over Consumer: Error is PERMANENT. Route to DLQ to unblock partition!
-    Consumer->>DLQ: Produce Poison Record with Metadata Headers<br/>(original_topic, partition, offset, error_trace)
-    Consumer->>Partition: Commit Offset 8902 (Advances past poisoned record!)
-    Consumer->>Prometheus: Inc(kafka_consumer_dlq_routed_total, partition=4)
-    Note over Partition: Partition unblocked! Continues consuming healthy backlog.
+    Cons->>Part: poll() -> Offset 8901 (Malformed JSON!)
+    Note over Cons: Retry 3x (backoff) -> Permanent Error!
+    Cons->>DLQ: Produce to DLQ (orig_topic, partition, offset, trace)
+    Cons->>Part: Commit Offset 8902 (Unblocks Partition 4!)
+    Cons->>DLQ: Inc(kafka_consumer_dlq_routed_total)
+    Note over Part: Partition unblocked! Healthy backlog resumes.
 ```
 
 ---
@@ -32,18 +27,20 @@ Monitoring consumer lag purely by raw message count is one of the most widesprea
 - A lag of **10,000 records** on a high-throughput stream processing 20,000 req/sec represents **0.5 seconds** of lag (Healthy).
 - A lag of **500 records** on a downstream payment batch consumer processing 2 req/sec represents **4.1 minutes** of lag (Severe Degradation).
 
+#### Anti-Pattern: Raw Group Count
+
 ```mermaid
 flowchart TD
-    subgraph RawLagAntiPattern["Anti-Pattern: Raw Group Count"]
-        R1["Group Lag: 2,500 records"] --> R2["Dashboard: GREEN<br/>(Looks normal compared to peak)"]
-        R2 -. Hidden Reality .-> R3["Partitions 0-11: Lag 0<br/>Partition 12: Lag 2,500 (STUCK FOR 6 HOURS!)"]
-    end
+    R1["Group Lag: 2,500 records"] --> R2["Dashboard: GREEN (Looks normal)"]
+    R2 -. "Hidden Reality" .-> R3["P0-P11: Lag 0<br/>P12: Lag 2,500 (STUCK 6 HOURS!)"]
+```
 
-    subgraph TimeDerivativeMetric["Production Standard: Time & Rate Derivative"]
-        T1["Calculate Lag in Seconds:<br/>lag_seconds = lag_records / consumption_rate"]
-        T2["Calculate Derivative:<br/>deriv(kafka_consumergroup_lag[10m]) > 0"]
-        T1 & T2 --> T3["Alert fires within 3 minutes of consumption stalling!"]
-    end
+#### Production Standard: Time & Rate Derivative
+
+```mermaid
+flowchart TD
+    T1["lag_seconds = lag_records / rate"] --> T3["Alert fires within 3 minutes<br/>of consumption stalling!"]
+    T2["deriv(kafka_consumergroup_lag[10m]) > 0"] --> T3
 ```
 
 ### Kafka Metric Taxonomy & Alerting Thresholds
@@ -64,16 +61,9 @@ flowchart TD
 As established in Module 00, adding partitions to an existing keyed topic changes the hash modulus, breaking per-key FIFO ordering. Therefore, partition counts must be sized accurately up front.
 
 ```mermaid
-flowchart LR
-    subgraph Inputs["Capacity Sizing Inputs"]
-        T["Target Throughput (MB/s or msg/s)"]
-        P["Single Partition Bandwidth Limit (~20 MB/s)"]
-        C["Single Consumer Thread Processing Rate"]
-        K["Peak Consumer Group Replicas"]
-    end
-
-    Inputs --> Calc["Formula:<br/>Partitions = max(T/P, T/C, K) * 1.3"]
-    Calc --> SafeCount["Sized Partition Count (e.g. 12 or 24)"]
+flowchart TD
+    Inputs["Capacity Inputs:<br/>T: Target MB/s or msg/s | P: ~20 MB/s per partition<br/>C: Consumer Thread Rate | K: Peak Consumer Replicas"] --> Calc["Formula:<br/>Partitions = max(T/P, T/C, K) * 1.3"]
+    Calc --> SafeCount["Sized Partition Count (e.g., 12 or 24)"]
 ```
 
 ### The Tradeoffs of Over-Partitioning
@@ -90,21 +80,15 @@ While under-partitioning creates a hard bottleneck on concurrency, extreme over-
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Attacker as Malicious Client
-    participant Producer as Checkout Service
-    participant Broker as Kafka (Topic: fraud.events, 48 Partitions)
-    participant Worker as Fraud Consumer (Partition 7)
-    participant GroupTotal as Aggregate Dashboard: "Total Group Lag: 1,800"
+    participant Prod as Checkout Prod
+    participant Broker as Kafka (48p)
+    participant Worker as Consumer (P7)
 
-    Attacker->>Producer: Submit order with malformed Unicode character
-    Producer->>Broker: Writes malformed payload to Partition 7
-    Worker->>Broker: Fetch Offset 49021
-    Note over Worker: json.loads() raises UnicodeDecodeError!
-    Note over Worker: Unbounded retry loop: Worker catches error and retries forever!
-    Worker->>Broker: Fetch Offset 49021 (Again!)
-    Note over Worker: Offset NEVER advances! Partition 7 is 100% frozen!
-    GroupTotal->>GroupTotal: 47 Partitions at lag 0, Partition 7 at lag 1,800.<br/>Average is normal -> Dashboard stays GREEN!
-    Note over Worker,GroupTotal: 6 HOURS ELAPSED: Fraud alerts for 14,000 customers failed to fire!<br/>Attackers extract $2.1M in unauthorized gift cards!
+    Prod->>Broker: Malformed Unicode -> Partition 7
+    Worker->>Broker: Fetch Off 49021 -> DecodeError!
+    Note over Worker: Retries forever -> P7 frozen!
+    Worker->>Broker: Fetch Off 49021 (Infinite loop)
+    Note over Broker,Worker: 47p lag=0, P7 lag=1,800 -> Dashboard GREEN!<br/>6 HOURS: $2.1M fraud loss!
 ```
 
 ### Incident Post-Mortem

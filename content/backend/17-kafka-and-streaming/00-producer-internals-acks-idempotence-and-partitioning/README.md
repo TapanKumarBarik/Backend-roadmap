@@ -7,21 +7,16 @@
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Application Code
-    participant Accumulator as Record Accumulator (In-Memory Buffer)
-    participant Sender as Kafka Producer Sender Thread
-    participant Leader as Kafka Leader Broker
-    participant Follower as Follower Broker (ISR)
+    participant P as Producer (App + Sender)
+    participant L as Leader Broker
+    participant F as Follower (ISR)
 
-    App->>Accumulator: produce(topic, key, value, on_delivery)
-    Note over App,Accumulator: Asynchronous! Returns immediately.<br/>Record batched by partition until linger.ms or batch.size
-    Sender->>Accumulator: Drain Batches for Leader Broker
-    Sender->>Leader: ProduceRequest (PID=104, Epoch=0, Seq=42, acks=all)
-    Leader->>Leader: Append to Local Commit Log (Offset: 8901)
-    Leader->>Follower: Replication FetchRequest
-    Follower-->>Leader: Replica Acknowledged (Written to Disk)
-    Leader-->>Sender: ProduceResponse: Success (Offset: 8901)
-    Sender->>App: Invoke on_delivery(err=None, msg) Callback
+    Note over P: produce() buffers in RecordAccumulator (async)
+    P->>L: ProduceRequest (PID=104, Seq=42, acks=all)
+    L->>F: Append Offset 8901 & Replicate
+    F-->>L: Replica Acked (Disk Write)
+    L-->>P: ProduceResponse: Success (Offset 8901)
+    Note over P: Invoke on_delivery(err=None) callback
 ```
 
 ---
@@ -32,17 +27,11 @@ A default Kafka producer configuration will lose data during ordinary rolling br
 
 ```mermaid
 flowchart TD
-    subgraph LossWindow1["Loss Window 1: Local Client Memory Buffer"]
-        P1["app.produce() called"] --> P2["Buffered in RecordAccumulator"]
-        P2 -. Process Crash / SIGKILL .-> P3["CRITICAL LOSS: Records never hit the network!<br/>Fix: Mandatory flush() & modest linger.ms"]
-    end
-
-    subgraph LossWindow2["Loss Window 2: Broker In-Sync Replication"]
-        P2 --> P4["Sender thread transmits over TCP"]
-        P4 --> P5["Leader Broker writes local log"]
-        P5 -. acks=1: Leader dies before replication .-> P6["SILENT LOSS: Leader acks, then crashes!<br/>Fix: acks=all + min.insync.replicas=2"]
-        P5 -->|acks=all| P7["Replicated to all In-Sync Replicas (ISR)"]
-    end
+    P1["app.produce()"] --> P2["RecordAccumulator<br/>(Memory Buffer)"]
+    P2 -. "Crash / SIGKILL" .-> P3["LOSS: Never sent!<br/>Fix: flush()"]
+    P2 --> P4["Sender TCP -> Leader Log"]
+    P4 -. "acks=1: Leader dies" .-> P5["LOSS: Unreplicated!<br/>Fix: acks=all, min.isr=2"]
+    P4 -->|acks=all| P6["Replicated to ISR"]
 ```
 
 ### The Durability Triad
@@ -64,23 +53,32 @@ $$\text{Durability Guarantee} = \left( \text{Producer } \texttt{acks=all} \right
 
 Without idempotence, retrying failed requests causes message duplication and partition reordering.
 
+#### Without Idempotence (Reordering & Duplication)
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Prod as Standard Producer (retries=5)
-    participant Broker as Kafka Partition Leader
+    participant Prod as Producer (retries=5)
+    participant Broker as Partition Leader
 
-    Note over Prod,Broker: FAILURE SCENARIO WITHOUT IDEMPOTENCE
-    Prod->>Broker: Send Batch B1 (Records 1-10) -> Network Timeout on Ack!
-    Prod->>Broker: Send Batch B2 (Records 11-20) -> SUCCESS (Offset 100-109)
-    Prod->>Broker: Retry Batch B1 -> SUCCESS (Offset 110-119)
-    Note over Broker: CORRUPTED ORDER: B2 is in the log BEFORE B1!<br/>If B1 originally committed, records 1-10 are DUPLICATED!
+    Prod->>Broker: Batch B1 (Recs 1-10) -> Ack Timeout!
+    Prod->>Broker: Batch B2 (Recs 11-20) -> OK (Off 100-109)
+    Prod->>Broker: Retry Batch B1 -> OK (Off 110-119)
+    Note over Broker: CORRUPTED ORDER: B2 before B1!<br/>If B1 committed, recs 1-10 are DUPLICATED.
+```
 
-    Note over Prod,Broker: IDEMPOTENT PRODUCER (enable.idempotence=true)
-    Prod->>Broker: Batch B1 (PID=50, Seq=0) -> Network Timeout!
+#### With Idempotence (`enable.idempotence=true`)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Prod as Idempotent Producer
+    participant Broker as Partition Leader
+
+    Prod->>Broker: Batch B1 (PID=50, Seq=0) -> Timeout!
     Prod->>Broker: Retry Batch B1 (PID=50, Seq=0)
-    Broker->>Broker: Detected Duplicate Seq=0! Discards duplicate, returns cached Ack!
-    Note over Broker: Exact ordering preserved. Zero duplicate writes.
+    Broker->>Broker: Duplicate Seq=0! Discard, return cached Ack
+    Note over Broker: Exact order preserved. Zero duplicates.
 ```
 
 ### The Idempotent Producer Contract
@@ -97,20 +95,16 @@ Enabling `enable.idempotence = true` assigns each producer a unique 64-bit **Pro
 ```mermaid
 sequenceDiagram
     autonumber
-    participant DevOps as SRE Team (Executing Rolling Patch)
-    participant Broker1 as Broker 1 (Leader for orders-0)
-    participant Broker2 as Broker 2 (Follower)
-    participant Producer as Checkout Producer (acks=1, retries=5)
-    participant DB as Warehouse DB
+    participant P as Checkout Producer (acks=1)
+    participant B1 as Broker 1 (Leader)
+    participant B2 as Broker 2 (Follower)
 
-    DevOps->>Broker1: Issue systemctl restart kafka
-    Producer->>Broker1: Produce Order-9921 ($450)
-    Broker1-->>Producer: Ack: Written to page cache!
-    Note over Broker1: Broker 1 shuts down BEFORE replicating to Broker 2!
-    Broker2->>Broker2: Elected New Leader for orders-0
-    Note over Broker2: Order-9921 does not exist in Broker 2 log!
-    Producer->>Broker2: Produce Order-9922 ($120) -> SUCCESS
-    Note over Producer,DB: INCIDENT: Customer was charged, but Order-9921 vanished forever!<br/>41,200 orders ($3.8M) lost during the 20-minute upgrade window!
+    Note over B1: SRE runs systemctl restart kafka
+    P->>B1: Produce Order-9921 ($450)
+    B1-->>P: Ack (Page cache) -> Shuts down!
+    B2->>B2: Elected Leader (Order-9921 missing!)
+    P->>B2: Produce Order-9922 ($120) -> OK
+    Note over P,B2: INCIDENT: 41,200 orders ($3.8M) lost!
 ```
 
 ### Incident Post-Mortem

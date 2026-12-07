@@ -16,78 +16,58 @@
 
 The Capstone architecture models an enterprise collaborative notes and webhook preview service (`SecureNoteFlow`). The system is architected to guarantee that every ingress request traverses edge security filters, application-level identity and rate-limit chokepoints, parameterized data layers, and isolated outbound egress proxies.
 
+#### Ingress & Security Middleware Chokepoint
+
 ```mermaid
 flowchart TD
-    subgraph ClientAndEdge ["Untrusted Perimeter & Edge Layer"]
-        Client["Browser Client / Mobile App / API Client"]
-        EdgeWAF["Edge WAF & Reverse Proxy<br/>(TLS 1.3 Termination, Coarse IP Rate Limit)"]
-    end
+    Client["Client (Browser / API)"] -->|"POST/PUT/DELETE"| Edge["Edge WAF & TLS 1.3 (Coarse IP Limit)"]
+    Edge --> MW["Headers & Anti-CSRF (HSTS, CSP, __Host-csrf)"]
+    MW --> RL["Redis Lua Rate Limiter & Tenant AuthZ Guard"]
+```
 
-    subgraph SecurityChokepoint ["Application Security Middleware Tier"]
-        HeaderMW["Security Headers Injector<br/>(HSTS, CSP, nosniff, frame-ancestors)"]
-        CSRFGuard["Anti-CSRF Synchronizer Engine<br/>(Validates __Host-csrf-token in constant-time)"]
-        RateLimitGuard["Distributed Rate Limiter<br/>(Atomic Redis Lua Sliding Window Log)"]
-        AuthZGuard["Tenant Scoping & Claims Verifier<br/>(Extracts sub and org_id; Enforces RBAC)"]
-    end
+#### Core Services, Data & Egress Isolation
 
-    subgraph CoreServices ["Application Subsystem Tier"]
-        NotesService["Notes Management Service<br/>(Context-aware HTML Escaping & nh3 Sanitization)"]
-        PreviewService["Link Preview Engine<br/>(Pre-Dial DNS Resolver + Socket Pinning + No Redirects)"]
-    end
-
-    subgraph DataAndSecrets ["Persistent Data & Secrets Infrastructure"]
-        PostgresDB[("PostgreSQL Database<br/>Least-Privilege User: App_Worker<br/>Parameterized Prepared Statements Only")]
-        RedisStore[("Redis Cluster<br/>Data-Only JSON Payloads<br/>Zero Insecure Deserialization")]
-        CloudVault[("HashiCorp Vault / Cloud KMS<br/>Dual-Key Rotator: Active (v2) & Grace (v1)")]
-    end
-
-    Client -->|"1. HTTP Mutation (POST / PUT / DELETE)"| EdgeWAF
-    EdgeWAF --> HeaderMW
-    HeaderMW --> CSRFGuard
-    CSRFGuard --> RateLimitGuard
-    RateLimitGuard <--> RedisStore
-    RateLimitGuard --> AuthZGuard
-    AuthZGuard --> NotesService
-    AuthZGuard --> PreviewService
-    
-    NotesService -->|"2. Scoped Parameterized SQL"| PostgresDB
-    PreviewService -->|"3. SSRF-Safe Pinned Outbound Dial"| ExternalWeb["External Public Web Target"]
-    CloudVault -.->|"4. Injects Rotating Keys via Workload Identity"| AuthZGuard
+```mermaid
+flowchart TD
+    AuthZ["Tenant & RBAC Guard"] --> Notes["Notes Service<br/>(HTML Escape + nh3)"]
+    AuthZ --> Preview["Link Preview Engine<br/>(Pre-Dial DNS + Pinning)"]
+    Vault["Vault / KMS<br/>(Dual-Key v2 / v1)"] -.->|"Workload Identity"| AuthZ
+    Notes -->|"Parameterized SQL"| PG[("PostgreSQL<br/>(Least-Privilege)")]
+    Preview -->|"Public IP Only"| Web["External Web Target"]
 ```
 
 ### End-to-End Secure Request Lifecycle
 
 When a user requests a note and triggers an asynchronous preview fetch, the data flow strictly isolates all untrusted inputs across distinct subsystems:
 
+#### Phase 1: Ingress Guards & Scoped Persistence
+
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor User as Authenticated User (Tenant Org 104)
-    participant Edge as Edge Reverse Proxy
-    participant MW as Security Middleware Chain
-    participant Redis as Redis State Store
-    participant DB as Postgres Relational DB
+    actor User as User (Org 104)
+    participant MW as Edge & Security MW
+    participant Data as Redis & Postgres
+
+    User->>MW: POST /notes (Cookie + X-CSRF-Token)
+    Note over MW: Injects headers, verifies CSRF & org_id=104
+    MW->>Data: Redis Lua Rate Limit Check (OK)
+    MW->>Data: INSERT INTO notes ... VALUES ($1,$2,$3)
+    Data-->>MW: 201 Created (Note 9912)
+```
+
+#### Phase 2: SSRF-Safe Link Preview Egress
+
+```mermaid
+sequenceDiagram
+    participant MW as Security MW
     participant Outbound as SSRF-Safe Dialer
-    participant RemoteServer as External Web Target
+    participant Remote as External Web Target
 
-    User->>Edge: POST /api/v1/notes (Headers: Cookie + X-CSRF-Token, Body: Title, Content, PreviewURL)
-    Edge->>MW: Injects Security Headers (HSTS, CSP, nosniff)
-    MW->>MW: Constant-time CSRF Token Verification (Valid)
-    MW->>Redis: Execute Sliding Window Rate Limit Script (Budget OK)
-    MW->>MW: Validate Tenant Context: caller.org_id == 104
-    
-    Note over MW,DB: Parameterized Scoped Storage (No SQLi / No IDOR)
-    MW->>DB: INSERT INTO notes (org_id, title, content) VALUES ($1, $2, $3)
-    DB-->>MW: 201 Created (Note ID: 9912)
-
-    Note over MW,Outbound: Outbound Egress Check (No SSRF / No Cloud Metadata Access)
     MW->>Outbound: FetchLinkPreview(PreviewURL)
-    Outbound->>Outbound: Resolve Hostname -> Reject 127.0.0.1, 10.0.0.0/8, 169.254.169.254
-    Outbound->>RemoteServer: Dial Pinned Public IP directly (No Redirects)
-    RemoteServer-->>Outbound: 200 OK (HTML Document)
-    Outbound->>Outbound: Safe JSON Deserialization of Metadata
-    Outbound-->>MW: Return Preview Metadata
-    MW-->>User: 201 Created (Sanitized JSON Response)
+    Note over Outbound: Resolve DNS; block 127.0.0.1 & 169.254.169.254
+    Outbound->>Remote: Dial pinned public IP (No redirects)
+    Remote-->>Outbound: 200 OK (HTML Document)
+    Outbound-->>MW: Safe JSON Metadata -> 201 Created
 ```
 
 ---
@@ -120,27 +100,16 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    autonumber
     actor Attacker as Hostile Actor
-    participant App as Web Application API
-    participant InternalRedis as Private Redis Cache (Port 6379)
-    participant Worker as Background Task Worker (Celery)
-    participant DB as Production Database
+    participant App as API & Redis (6379)
+    participant Worker as Celery Worker & DB
 
-    Note over Attacker,App: Vector 1: Attacker discovers link-preview SSRF on /api/preview
-    Attacker->>App: POST /api/preview (url: "http://127.0.0.1:6379")
-    Note over App: App makes outbound TCP fetch to local Redis port
-    App->>InternalRedis: Sends HTTP GET to Redis port (Protocol Smuggling)
-    Note over InternalRedis: Redis executes payload smuggled in URL path, writing a poisoned pickle key
-    
-    Note over Attacker,Worker: Vector 2: Background worker runs pickle.loads() on cache key
-    Worker->>InternalRedis: GET cache:summary:job9921
-    InternalRedis-->>Worker: Returns malicious serialized Pickle object
-    Note over Worker: Worker calls pickle.loads() -> Executes embedded os.system("ncat -e /bin/sh ...")
-    Worker-->>Attacker: Spawns Remote Reverse Shell!
-    
-    Note over Attacker,DB: Vector 3: Attacker accesses database using hardcoded environment credentials
-    Attacker->>DB: Dumps entire production multi-tenant database
+    Attacker->>App: POST /api/preview (url=http://127.0.0.1:6379)
+    Note over App: SSRF + Protocol Smuggling poisons pickle key
+    Worker->>App: GET cache:summary:job9921
+    App-->>Worker: Malicious Pickle payload
+    Note over Worker: pickle.loads() runs os.system("ncat...")
+    Worker-->>Attacker: Spawns Reverse Shell + Dumps DB!
 ```
 
 #### What Happened & Root Cause

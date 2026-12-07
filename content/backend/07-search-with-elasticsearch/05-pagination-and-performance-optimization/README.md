@@ -17,32 +17,34 @@ As indices grow into millions of documents, pagination strategies, shard sizing,
 
 When querying `from: 10000, size: 10` across a 5-shard index, Elasticsearch cannot simply jump to item 10,001. Because documents are distributed across independent shards, each shard must collect its **local top 10,010 documents** and transmit them to the coordinating node. The coordinator sorts **50,050 documents** in heap memory, discards 50,040 of them, and returns 10.
 
+#### Naive `from: 10000, size: 10` Anti-Pattern
+
 ```mermaid
 flowchart TD
-    subgraph FromSize["Naive 'from: 10000, size: 10' Anti-Pattern"]
-        C1["Coordinating Node"] -->|Request top 10,010| S1["Shard 1: Sorts 10,010 items"]
-        C1 -->|Request top 10,010| S2["Shard 2: Sorts 10,010 items"]
-        C1 -->|Request top 10,010| S3["Shard 3: Sorts 10,010 items"]
-        
-        S1 -->|Send 10,010| C1
-        S2 -->|Send 10,010| C1
-        S3 -->|Send 10,010| C1
-        
-        C1 --> M1["Merge & Sort 30,030 items in Heap!<br/>Discard 30,020 -> Return 10 rows.<br/>FATAL MEMORY & CPU CHURN!"]
-    end
+    C1["Coordinating Node"] -->|Top 10,010| S1["Shard 1"]
+    C1 -->|Top 10,010| S2["Shard 2"]
+    C1 -->|Top 10,010| S3["Shard 3"]
 
-    subgraph SearchAfter["Scalable 'search_after' Cursor Pattern"]
-        C2["Coordinating Node"] -->|"Query: sort > [148.5, 'doc_992'] limit 10"| S4["Shard 1: BKD index jump"]
-        C2 -->|"Query: sort > [148.5, 'doc_992'] limit 10"| S5["Shard 2: BKD index jump"]
-        
-        S4 -->|Send ONLY 10 items| C2
-        S5 -->|Send ONLY 10 items| C2
-        
-        C2 --> M2["Merge 20 items -> Return 10.<br/>Strict O(1) Memory Footprint!"]
-    end
+    S1 -->|10,010| M1["Merge & Sort 30,030 in Heap<br/>Discard 30,020 -> Return 10<br/>FATAL MEMORY & CPU CHURN!"]
+    S2 -->|10,010| M1
+    S3 -->|10,010| M1
 
-    style FromSize fill:#ffebee,stroke:#c62828,stroke-width:2px
-    style SearchAfter fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
+    style C1 fill:#ffebee,stroke:#c62828,stroke-width:2px
+    style M1 fill:#ffcdd2,stroke:#b71c1c,stroke-width:2px
+```
+
+#### Scalable `search_after` Cursor Pattern
+
+```mermaid
+flowchart TD
+    C2["Coordinating Node"] -->|"sort > [148.5, 'doc_992'] limit 10"| S4["Shard 1: BKD Jump"]
+    C2 -->|"sort > [148.5, 'doc_992'] limit 10"| S5["Shard 2: BKD Jump"]
+
+    S4 -->|10 items| M2["Merge 20 items -> Return 10<br/>Strict O(1) Memory Footprint!"]
+    S5 -->|10 items| M2
+
+    style C2 fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
+    style M2 fill:#c8e6c9,stroke:#1b5e20,stroke-width:2px
 ```
 
 ---
@@ -54,26 +56,17 @@ When paginating via `search_after`, concurrent background segment merges, deleti
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client
-    participant API as Search API
+    participant Client as Client / API
     participant ES as Elasticsearch Cluster
-    participant PIT as Point-In-Time Context (ID: 46To...)
+    participant PIT as PIT Context (46To...)
 
-    Client->>API: POST /products/_pit?keep_alive=1m
-    API->>ES: Open PIT Reader View
-    ES->>PIT: Pin active Lucene Segments (read-only view)
-    ES-->>Client: PIT ID: "46ToAwEB..."
-
-    Client->>API: Search Page 1 (PIT: 46To..., size: 10, sort: [price, _id])
-    API->>ES: Execute query against Pinned Segments
-    ES-->>Client: 10 Items + Sort Values: [129.99, "prod_401"]
-
-    Client->>API: Search Page 2 (search_after: [129.99, "prod_401"], PIT: 46To...)
-    API->>ES: Fast index seek after cursor (Guaranteed consistent view)
-    ES-->>Client: 10 Items (Zero duplicate or dropped records)
-
-    Client->>API: DELETE /_pit (PIT: 46To...)
-    API->>ES: Release pinned segments for background garbage collection
+    Client->>ES: POST /products/_pit?keep_alive=1m
+    ES->>PIT: Pin Lucene Segments -> PIT ID "46To..."
+    Client->>ES: Page 1 (PIT: 46To..., sort: [price, _id])
+    ES->>PIT: Query pinned segments
+    PIT-->>Client: 10 Items + Cursor [129.99, "prod_401"]
+    Client->>ES: Page 2 (search_after: [129.99, "prod_401"], PIT)
+    ES-->>Client: 10 Items (Consistent) -> DELETE /_pit
 ```
 
 ---
@@ -83,11 +76,11 @@ sequenceDiagram
 Indexing documents individually via single HTTP `POST` requests creates massive network TCP overhead, frequent Lucene commits, and disk thrashing. The **`_bulk` API** batches updates into high-density buffers:
 
 ```mermaid
-flowchart LR
+flowchart TD
     App["Application Workers"] -->|"Batches of 1,000 docs (5-15MB)"| Buffer["Ingest Node HTTP Buffer"]
-    Buffer --> Router["Routing by Document ID: hash(id) % shards"]
-    Router --> P0["Primary Shard 0 (Append to Translog)"]
-    Router --> P1["Primary Shard 1 (Append to Translog)"]
+    Buffer --> Router["Routing: hash(id) % shards"]
+    Router --> P0["Primary Shard 0<br/>(Append Translog)"]
+    Router --> P1["Primary Shard 1<br/>(Append Translog)"]
 
     style App fill:#e1f5fe,stroke:#0288d1,stroke-width:2px
     style Buffer fill:#ede7f6,stroke:#512da8,stroke-width:2px
@@ -143,24 +136,16 @@ For every single scrape request, all 10 shards were forced to allocate priority 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Scraper as Rogue Competitor Scraper (200 threads)
-    participant API as Search API
+    participant Client as Scraper (200 threads) / API
     participant Coord as ES Coordinating Node
     participant Shard as 10 Primary Shards
 
-    Scraper->>API: GET /catalog?page=50000
-    API->>Coord: POST /products/_search (from: 1,000,000, size: 20)
-    Note over Coord: max_result_window was raised to 1,000,000!
-    
-    Coord->>Shard: Broadcast query (Each shard must fetch Top 1,000,020!)
-    Note over Shard: 10 Shards allocate 1,000,020 elements in Lucene Heap memory!
-    Shard-->>Coord: Send 10,000,200 Document Hits!
-    
-    Note over Coord: Coord attempts to merge 10M objects in Java Heap!
-    Note over Coord: 200 Concurrent Threads = 2 Billion Objects in Memory!
-    Coord--xCoord: java.lang.OutOfMemoryError: Java heap space!
-    Coord--xAPI: JVM Process Terminated!
-    API-->>Scraper: HTTP 502 Bad Gateway (Cluster Crash)
+    Client->>Coord: POST /_search (from: 1,000,000, size: 20)
+    Note over Coord: max_result_window raised to 1,000,000!
+    Coord->>Shard: Broadcast (fetch Top 1,000,020 per shard)
+    Shard-->>Coord: Send 10,000,200 Doc Hits!
+    Note over Coord: 200 threads * 10M = 2B objects -> OOM!
+    Coord--xClient: HTTP 502 Bad Gateway (Cluster Crash)
 ```
 
 #### Root Cause Analysis

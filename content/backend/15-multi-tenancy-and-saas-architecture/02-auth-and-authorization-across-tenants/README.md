@@ -18,24 +18,16 @@ In a multi-tenant system, authentication must verify both **who the user is** an
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Alice as Alice (Consultant)
-    participant MW as Tenant Resolution Middleware
-    participant Auth as Auth & Token Verifier
-    participant Handler as Protected Route Handler
-    participant DB as Tenant-Scoped Database
+    actor Alice as Alice (Acme JWT)
+    participant MW as Tenant MW
+    participant Auth as Auth Verifier
 
-    Note over Alice: Alice logs into Acme Corp -> Receives JWT with tenant_id: 't_acme'
-    
-    Alice->>MW: GET /api/v1/projects (Host: globex.saas.com)<br/>Authorization: Bearer <Acme_JWT>
-    
-    MW->>MW: 1. Resolves Request Tenant from Host: 't_globex'
-    MW->>Auth: Forward Request with context.tenant = 't_globex'
-    
-    Auth->>Auth: 2. Verify JWT Signature & Expiry (Valid!)
-    Auth->>Auth: 3. Cross-Tenant Defense Check:<br/>token.tenant_id ('t_acme') == request.tenant_id ('t_globex')?
-    
-    Auth-->>Alice: 403 Forbidden: "Token does not belong to this tenant"
-    Note over Auth,Alice: Cross-tenant attack thwarted! Request never reaches Handler or DB!
+    Alice->>MW: GET /projects (globex.saas.com)
+    MW->>MW: Resolve Host: 't_globex'
+    MW->>Auth: Check JWT (tenant='t_globex')
+    Auth->>Auth: Verify sig & expiry (OK)
+    Auth->>Auth: token.tenant_id == 't_globex'?
+    Auth-->>Alice: 403 Forbidden: Tenant mismatch
 ```
 
 ---
@@ -94,18 +86,16 @@ An engineer at a competitor organization discovered that:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Attacker as Malicious User (Tenant X)
-    participant API as Ingress & Route Handler
-    participant Auth as Flawed Auth Dependency
-    participant DB as Shared Database (Acme Data)
+    actor Attacker as Attacker (Tenant X)
+    participant API as API & Auth
+    participant DB as DB (Acme)
 
-    Attacker->>API: DELETE /projects/101 (Host: acme.saas.com)<br/>Bearer Token (Issued to Tenant X!)
-    API->>Auth: Validate Token Signature
-    Note over Auth: Signature is VALID!<br/>(Forgot to check if token belongs to Acme!)
-    Auth-->>API: Authorized: User(id=attacker_id, role=admin)
+    Attacker->>API: DELETE /projects/101 (acme.saas.com)
+    API->>API: Verify JWT sig (VALID!)
+    Note over API: Forgot tenant_id == 'acme'!
     API->>DB: DELETE FROM projects WHERE id=101
     DB-->>API: Row Deleted!
-    API-->>Attacker: 200 OK: Acme Project Deleted by Competitor!
+    API-->>Attacker: 200 OK: Acme Project Deleted!
 ```
 
 #### Root Cause Analysis

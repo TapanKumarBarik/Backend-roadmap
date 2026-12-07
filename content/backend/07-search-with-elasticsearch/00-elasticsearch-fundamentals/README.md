@@ -20,20 +20,9 @@ Elasticsearch solves this by organizing data into **Inverted Indexes**, sharded 
 While a relational database maps an identifier to a row of text, an **inverted index** tokenizes text into distinct terms and maps each term to the sorted list of document IDs (the **postings list**) in which it appears.
 
 ```mermaid
-flowchart LR
-    subgraph ForwardStorage["Relational Forward Storage (Table Rows)"]
-        D1["Doc 1: 'the quick brown fox'"]
-        D2["Doc 2: 'the lazy brown dog'"]
-        D3["Doc 3: 'quick foxes jump'"]
-    end
-
-    subgraph InvertedIndex["Lucene Inverted Index (Term -> Postings List)"]
-        T_brown["'brown'"] --> P_brown["[Doc 1, Doc 2]"]
-        T_dog["'dog'"] --> P_dog["[Doc 2]"]
-        T_fox["'fox'"] --> P_fox["[Doc 1]"]
-        T_foxes["'foxes'"] --> P_foxes["[Doc 3]"]
-        T_quick["'quick'"] --> P_quick["[Doc 1, Doc 3]"]
-    end
+flowchart TD
+    ForwardStorage["Relational Forward Storage (Rows)<br/>Doc 1: 'the quick brown fox'<br/>Doc 2: 'the lazy brown dog'<br/>Doc 3: 'quick foxes jump'"]
+    InvertedIndex["Lucene Inverted Index (Term -> Postings)<br/>'brown' -> [1, 2] | 'dog' -> [2] | 'fox' -> [1]<br/>'foxes' -> [3] | 'quick' -> [1, 3]"]
 
     ForwardStorage -.->|Tokenize & Index| InvertedIndex
 
@@ -47,32 +36,24 @@ An Elasticsearch index is a logical namespace partitioned across one or more phy
 
 ```mermaid
 flowchart TD
-    subgraph Cluster["Elasticsearch Cluster (Logical Namespace)"]
+    subgraph Cluster["Elasticsearch Cluster (Index: orders)"]
         subgraph Node1["Data Node 1"]
-            P0["Primary Shard 0 (Index: orders)"]
-            R1["Replica Shard 1 (Index: orders)"]
-            
-            subgraph Lucene1["Inside Primary Shard 0 (Lucene Index)"]
-                S1["Segment 1 (Immutable)"]
-                S2["Segment 2 (Immutable)"]
-                S3["Segment 3 (Immutable)"]
-                TL["Translog (Write-Ahead Log)"]
-            end
+            P0["Primary Shard 0<br/>(Lucene Index:<br/>Seg 1, Seg 2, Seg 3<br/>+ Translog WAL)"]
+            R1["Replica Shard 1"]
         end
 
         subgraph Node2["Data Node 2"]
-            P1["Primary Shard 1 (Index: orders)"]
-            R0["Replica Shard 0 (Index: orders)"]
+            R0["Replica Shard 0"]
+            P1["Primary Shard 1"]
         end
     end
 
-    P0 -.->|Replicates writes to| R0
-    P1 -.->|Replicates writes to| R1
+    P0 -.->|Replicates| R0
+    P1 -.->|Replicates| R1
 
     style Cluster fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px
     style Node1 fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
     style Node2 fill:#e1f5fe,stroke:#0288d1,stroke-width:2px
-    style Lucene1 fill:#fff3e0,stroke:#e65100,stroke-width:2px
 ```
 
 ### 1.3 Near-Real-Time (NRT) Refresh & Flush Lifecycle
@@ -83,24 +64,15 @@ When a document is indexed, it does not immediately write to an immutable Lucene
 sequenceDiagram
     autonumber
     actor Client
-    participant Primary as Primary Shard (Node 1)
-    participant Buffer as In-Memory Indexing Buffer
-    participant Translog as Translog (Disk WAL)
-    participant OS_Cache as OS Filesystem Cache (Lucene Segment)
-    participant Disk as Physical Disk (Fsynced Segment)
+    participant Primary as Primary (Buffer & OS Cache)
+    participant Disk as Translog & Disk
 
-    Client->>Primary: Index Document {"id": "101", "name": "Laptop"}
-    Primary->>Buffer: Append to Indexing Memory Buffer
-    Primary->>Translog: Append to Translog (Crash Recovery WAL)
-    Primary-->>Client: HTTP 201 Created (Not yet searchable!)
-
-    Note over Buffer, OS_Cache: Refresh Interval (Default: every 1s)
-    Buffer->>OS_Cache: Flush buffer into new In-Memory Lucene Segment
-    Note over OS_Cache: Document is now SEARCHABLE! (Near-Real-Time)
-
-    Note over Translog, Disk: Flush Interval (Default: every 30m or 512MB Translog)
-    Translog->>Disk: fsync() all OS cache segments to physical storage
-    Translog->>Translog: Truncate / Commit Point written
+    Client->>Primary: Index Doc {"id": "101", "name": "Laptop"}
+    Primary->>Primary: Append to Indexing Buffer
+    Primary->>Disk: Append to Translog (WAL)
+    Primary-->>Client: 201 Created (Not yet searchable)
+    Note over Primary: Refresh (1s): Buffer -> OS Cache Segment<br/>Document is now SEARCHABLE (NRT)
+    Primary->>Disk: Flush (30m/512MB): fsync() & truncate WAL
 ```
 
 ---
@@ -155,27 +127,15 @@ At 11:00 AM on a high-traffic marketing day, a surge of user searches hit the cl
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Customer
-    participant Gateway as API Gateway
-    participant Node1 as Data Node 1 (16GB Heap)
-    participant Node2 as Data Node 2 (16GB Heap)
-    participant Master as Master Node
+    participant Gateway as Customer / Gateway
+    participant Node1 as Data Node 1 (16GB)
+    participant Cluster as Master & Node 2
 
-    Note over Node1, Node2: 4,800 Active Shards! Each shard holds Lucene term dictionary in Heap memory.
-    Note over Node1, Node2: 1,600 Shards per node = ~14GB Heap eaten purely by shard metadata!
-    
-    Customer->>Gateway: GET /search?q=sneakers
-    Gateway->>Node1: Broadcast query to 20 index shards
-    Note over Node1: JVM attempts to allocate thread execution pool...
-    Node1-->>Node1: java.lang.OutOfMemoryError: Java heap space!
-    Node1--xMaster: Process died!
-    
-    Master->>Node2: Reroute failed primary shards to Node 2!
-    Note over Node2: Node 2 overwhelmed with 3,200 shards!
-    Node2-->>Node2: java.lang.OutOfMemoryError: Java heap space!
-    Node2--xGateway: Process died!
-    
-    Gateway-->>Customer: HTTP 504 Gateway Timeout (Total Storefront Outage)
+    Note over Node1,Cluster: 4,800 shards = ~14GB Heap used on metadata
+    Gateway->>Node1: GET /search?q=sneakers (20 shards)
+    Node1-->>Node1: OutOfMemoryError: Java heap space!
+    Node1--xCluster: Node 1 died -> Reroute to Node 2 (3,200 shards)
+    Cluster--xGateway: Node 2 OOM Crash -> HTTP 504 Outage
 ```
 
 #### Root Cause Analysis

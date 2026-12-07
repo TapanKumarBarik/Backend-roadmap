@@ -15,27 +15,24 @@
 
 Selecting a hosting destination is an ordered evaluation of architectural constraints. By working top-down through workload characteristics, team capacity, and concurrency needs, you systematically identify the optimal operational tier.
 
-```mermaid
-flowchart TD
-    Start["New Backend Service to Deploy"] --> Q1{"1. Workload Shape?\nIs traffic bursty with long idle periods\nand tolerant of 1-second cold starts?"}
-    
-    Q1 -- Yes (Event-driven / Webhook) --> TargetServerless["Serverless Functions\n(AWS Lambda, Azure Functions)"]
-    Q1 -- No (Steady / Latency-Critical) --> Q2{"2. Team Operational Capacity?\nDoes team have dedicated 24/7 SREs\nto manage etcd, CNI, and upgrades?"}
-    
-    Q2 -- No (Small / Product-Focused Team) --> Q3{"3. Scale & Service Count?\nSingle service or modest fleet (< 10 apps)\nstandard HTTP/gRPC ingress?"}
-    Q3 -- Yes --> TargetPaaS["Managed Container PaaS\n(Azure Container Apps, Google Cloud Run)"]
-    Q3 -- No (Massive Mesh / Complex) --> TargetManagedK8s["Managed Kubernetes\n(AKS, EKS, GKE)"]
-    
-    Q2 -- Yes (Enterprise Platform Team) --> Q4{"4. Custom Kernel, GPU, or DaemonSets?"}
-    Q4 -- Yes (Standard Cloud Platform) --> TargetManagedK8s
-    Q4 -- Specialized (On-Prem, Bare Metal) --> TargetSelfK8s["Self-Managed Kubernetes / IaaS VMs"]
+#### Step 1: Workload & Team Capacity
 
-    classDef managed fill:#e6fffa,stroke:#00a389,stroke-width:2px;
-    classDef balanced fill:#f0f4ff,stroke:#3182ce,stroke-width:2px;
-    classDef heavy fill:#fff0f0,stroke:#e53e3e,stroke-width:2px;
-    class TargetServerless,TargetPaaS managed;
-    class TargetManagedK8s balanced;
-    class TargetSelfK8s heavy;
+```mermaid
+flowchart LR
+    Q1["Bursty?"] -->|Yes| Svc["Serverless"]
+    Q1 -->|No| Q2["24/7 SRE?"]
+    Q2 -->|No| PaaS["PaaS / M-K8s"]
+    Q2 -->|Yes| K8s["M-K8s / Self"]
+```
+
+#### Step 2: Scale & Control Refinement
+
+```mermaid
+flowchart LR
+    PaaS["No SRE: Services?"] -->|"< 10"| ACA["Managed PaaS (ACA / Run)"]
+    PaaS -->|"15+"| MK8s["Managed K8s (AKS / EKS)"]
+    SRE["Has SRE: Custom?"] -->|No| MK8s2["Managed K8s (AKS / EKS)"]
+    SRE -->|Yes| Self["Self-Managed K8s / VMs"]
 ```
 
 ---
@@ -88,18 +85,16 @@ Ten months into production:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Team as 5-Person Startup Team
-    participant Cluster as Self-Managed Kubernetes Cluster
-    participant Etcd as Etcd Control Plane Database
-    participant App as Single FastAPI Service
+    actor Team as 5-Person Team
+    participant Cluster as Self-Managed K8s
+    participant Etcd as Etcd Control Plane
 
-    Note over Team,Cluster: 10 months of high operational burden for 1 service!
-    Cluster->>Cluster: Internal Node TLS Certificates Expire at 03:00 UTC
-    Cluster--xApp: Control plane cuts communication to all worker pods
-    Team->>Cluster: Emergency SSH: Restarting cluster nodes
-    Team->>Etcd: Forced restart without quorum consensus!
-    Etcd--xEtcd: Split-Brain State Corruption!
-    Note over Team,App: Entire cluster dead! 14 hours spent rebuilding Kubernetes!
+    Cluster->>Cluster: Node TLS certs expire at 03:00 UTC
+    Note over Cluster: Control plane drops worker pods
+    Team->>Cluster: Emergency SSH: restart nodes
+    Team->>Etcd: Forced restart without quorum
+    Etcd--xEtcd: Split-brain state corruption!
+    Note over Team,Etcd: 14-hour outage for 1 FastAPI service!
 ```
 
 #### Root Cause Analysis

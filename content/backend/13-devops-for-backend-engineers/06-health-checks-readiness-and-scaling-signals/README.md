@@ -15,40 +15,24 @@
 
 Orchestrators (Kubernetes, Azure Container Apps, Nomad) rely on three distinct probe types and custom telemetry to manage container lifecycles, routing, and scaling.
 
+#### Lifecycle Probes (`/startupz`, `/livez`, `/readyz`)
+
 ```mermaid
 flowchart TD
-    subgraph Scheduler_Polls["Orchestrator Probing & Scaling Engine"]
-        direction TB
-        
-        subgraph Startup_Gate["1. Startup Probe (/startupz)"]
-            StartCheck{"Initialization Complete?\n(Warmup, cache prefetch)"}
-            StartCheck -- "Failed (Within Timeout)" --> HoldProbes["Delay Liveness & Readiness"]
-            StartCheck -- "Failed (Exceeded Timeout)" --> KillStalled["Restart Container (Stalled Boot)"]
-            StartCheck -- Passed --> EnableProbes["Activate Regular Probes"]
-        end
+    Start["/startupz OK?"] -->|No| Hold["Hold Probes"]
+    Start -->|Yes| Live["/livez OK?"]
+    Live -->|No| Kill["Restart Pod"]
+    Live -->|Yes| Ready["/readyz OK?"]
+    Ready -->|No| Drop["Remove from LB"]
+```
 
-        subgraph Liveness_Gate["2. Liveness Probe (/livez)"]
-            LiveCheck{"Event Loop / Thread Deadlocked?\n(In-Process Only!)"}
-            LiveCheck -- Failed --> RestartPod["Kill Pod & Restart Container\n(kubectl rollout restart)"]
-            LiveCheck -- Passed --> KeepRunning["Keep Container Running"]
-        end
+#### Autoscaling Telemetry (`/metrics`)
 
-        subgraph Readiness_Gate["3. Readiness Probe (/readyz)"]
-            ReadyCheck{"Shallow DB Check OK & Not Draining?"}
-            ReadyCheck -- Failed / 503 --> DropEndpoint["Remove Pod IP from Ingress\n(Traffic routed around pod; NO RESTART)"]
-            ReadyCheck -- Passed / 200 --> AddEndpoint["Include Pod in Load Balancer Pool"]
-        end
-
-        subgraph Scaling_Telemetry["4. Metrics Endpoint (/metrics)"]
-            PromScrape["Scrape In-Flight Requests & Latency"] --> HPA["Autoscaler Engine (HPA / KEDA)"]
-            HPA --> ScaleDecision{"In-Flight > Target?"}
-            ScaleDecision -- Yes --> ScaleUp["Scale Out Replicas (+N)"]
-            ScaleDecision -- No --> ScaleDown["Scale In Replicas (-N)"]
-        end
-    end
-
-    EnableProbes --> Liveness_Gate
-    EnableProbes --> Readiness_Gate
+```mermaid
+flowchart TD
+    Metrics["/metrics: In-Flight & Latency"] --> HPA["HPA / KEDA Autoscaler"]
+    HPA -->|Above Target| Up["Scale Out Replicas (+N)"]
+    HPA -->|Below Target| Down["Scale In Replicas (-N)"]
 ```
 
 ---
@@ -113,23 +97,18 @@ At 14:15, a cloud networking blip caused database queries to stall for 4 seconds
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Cloud as Cloud Network
+    participant Kubelet
+    participant Pods as 50 API Pods
     participant DB as PostgreSQL
-    participant Kubelet as Kubernetes Kubelet
-    participant Pods as 50 API Pods (Liveness = DB Check)
 
-    Cloud->>DB: 4-Second Transient Network Flap
+    Note over DB: 4s transient network flap
     Kubelet->>Pods: GET /health (Liveness Probe)
     Pods->>DB: SELECT 1
-    DB--xPods: Timed Out (4s delay)
-    Pods-->>Kubelet: 500 Server Error / Timeout
-    Note over Kubelet,Pods: Liveness Failed! Kubernetes kills ALL 50 pods at once!
-    Kubelet->>Pods: SIGKILL (Entire fleet destroyed!)
-    Note over Pods: 50 replacement pods boot simultaneously
-    Pods->>DB: 50 pods open 20 connections each (1,000 conns!)
-    DB--xPods: FATAL: remaining connection slots reserved for non-replication superusers
-    Pods-->>Kubelet: Startup Failed!
-    Note over Kubelet,Pods: Cascading CrashLoopBackOff! Self-inflicted outage!
+    DB--xPods: Timeout (4s delay)
+    Pods-->>Kubelet: 500 Timeout (Liveness Failed!)
+    Kubelet->>Pods: SIGKILL all 50 pods at once
+    Pods->>DB: 50 new pods open 1,000 conns
+    DB--xPods: max_connections exhausted -> CrashLoopBackOff!
 ```
 
 #### Root Cause Analysis

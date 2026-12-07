@@ -18,26 +18,16 @@ Under Kubernetes, Docker Swarm, or cloud container runtimes, containers are sche
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Scheduler as Orchestrator / K8s
-    participant LB as Ingress / Load Balancer
-    participant App as Backend Container (PID 1)
-    participant Backing as Backing Services (DB / Cache)
+    participant K8s as K8s / Load Balancer
+    participant App as Container (PID 1)
+    participant DB as Backing Services
 
-    Note over Scheduler,App: Deploy or Scale-Down Event Triggered
-    Scheduler->>App: Sends POSIX SIGTERM Signal
-    par Concurrent Ingress Update & App Drain
-        Scheduler->>LB: Remove Pod IP from Endpoint Slice
-        Note over LB: Stops routing NEW HTTP requests to Pod
-    and
-        App->>App: Flip /readyz probe to 503 Service Unavailable
-        Note over App: Complete remaining in-flight HTTP requests
-    end
-    App->>Backing: Complete pending transactions & commit
-    App->>Backing: Close Connection Pools (Postgres, Redis)
-    App->>App: Terminate worker threads & background tasks
-    App->>Scheduler: Exit Code 0 (Clean Disposability)
-    Note over Scheduler: If process does not exit within terminationGracePeriodSeconds (e.g. 30s):
-    Scheduler--xApp: Sends POSIX SIGKILL (Hard Termination - Dropped Data!)
+    K8s->>App: Send POSIX SIGTERM
+    K8s->>K8s: Remove Pod IP from endpoints
+    App->>App: Flip /readyz to 503 & drain HTTP
+    App->>DB: Commit txns & close pools
+    App->>K8s: Exit 0 (Clean Disposability)
+    Note over K8s,App: If > grace period (30s): sends SIGKILL
 ```
 
 ---
@@ -92,20 +82,16 @@ Immediately, user sessions collapsed:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Mobile User
-    participant LB as Round-Robin Load Balancer
-    participant PodA as App Replica A (In-Memory Sessions)
-    participant PodB as App Replica B (In-Memory Sessions)
+    actor User as User (via LB)
+    participant PodA as Replica A (Heap)
+    participant PodB as Replica B (Heap)
 
-    User->>LB: POST /api/v1/login (Credentials)
-    LB->>PodA: Route to Replica A
-    PodA->>PodA: Store token in local memory heap dict: sessions[token] = user_1
-    PodA-->>User: 200 OK (Auth Token Issued)
-
-    User->>LB: GET /api/v1/cart (Bearer Token)
-    LB->>PodB: Round-Robin routes to Replica B!
-    Note over PodB: Replica B checks local heap dict... Token Not Found!
-    PodB-->>User: 401 Unauthorized (Session Evicted!)
+    User->>PodA: POST /login (LB -> Replica A)
+    PodA->>PodA: Save token in local dict
+    PodA-->>User: 200 OK (Token Issued)
+    User->>PodB: GET /cart (LB -> Replica B)
+    Note over PodB: Token missing in Replica B heap!
+    PodB-->>User: 401 Unauthorized (Logged Out!)
 ```
 
 #### Root Cause Analysis

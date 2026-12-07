@@ -17,23 +17,17 @@ A central Coordinator manages participants across two discrete phases: Voting (P
 sequenceDiagram
     autonumber
     participant Coord as 2PC Coordinator
-    participant DB1 as Order Shard (Postgres A)
-    participant DB2 as Inventory Shard (Postgres B)
+    participant DB1 as Order Shard
+    participant DB2 as Inventory Shard
 
-    Note over Coord,DB2: Phase 1: Voting (PREPARE)
-    Coord->>DB1: PREPARE TRANSACTION 'tx_order_890'
-    Coord->>DB2: PREPARE TRANSACTION 'tx_inv_890'
-    Note over DB1,DB2: Both databases write changes to WAL and acquire exclusive row locks!<br/>They promise durably: "I can commit if instructed!"
-    DB1-->>Coord: VOTE: YES
-    DB2-->>Coord: VOTE: YES
-
-    Note over Coord,DB2: Phase 2: Decision (COMMIT)
-    Note over Coord: Coordinator durably writes "COMMIT" to local log
-    Coord->>DB1: COMMIT PREPARED 'tx_order_890'
-    Coord->>DB2: COMMIT PREPARED 'tx_inv_890'
-    DB1-->>Coord: 200 OK (Row locks released)
-    DB2-->>Coord: 200 OK (Row locks released)
-    Note over Coord: Distributed Transaction Finished Successfully!
+    Coord->>DB1: Phase 1: PREPARE 'tx_890'
+    Coord->>DB2: Phase 1: PREPARE 'tx_890'
+    DB1-->>Coord: VOTE: YES (WAL + Locks Held)
+    DB2-->>Coord: VOTE: YES (WAL + Locks Held)
+    Coord->>DB1: Phase 2: COMMIT PREPARED 'tx_890'
+    Coord->>DB2: Phase 2: COMMIT PREPARED 'tx_890'
+    DB1-->>Coord: OK (Locks released)
+    DB2-->>Coord: OK (Locks released)
 ```
 
 ### The In-Doubt Coordinator Crash Block
@@ -44,19 +38,15 @@ If the coordinator crashes during Phase 2, participants are stranded in the **In
 sequenceDiagram
     autonumber
     participant Coord as 2PC Coordinator
-    participant P1 as Participant 1 (Order DB)
-    participant P2 as Participant 2 (Inventory DB)
+    participant P1 as Order DB
+    participant P2 as Inventory DB
 
-    Coord->>P1: PREPARE TRANSACTION 'tx_901'
-    Coord->>P2: PREPARE TRANSACTION 'tx_901'
-    P1-->>Coord: VOTE: YES (Locks Held!)
-    P2-->>Coord: VOTE: YES (Locks Held!)
-    
-    Note over Coord: CRASH! Coordinator power failure before transmitting COMMIT!
-    Note over P1,P2: The In-Doubt Dilemma!
-    Note over P1: P1 cannot abort (it promised to commit!)<br/>P1 cannot commit (it does not know if P2 voted YES!)
-    Note over P2: Both participants BLOCK holding exclusive row locks!
-    Note over P1,P2: All other application queries attempting to access these rows stall!
+    Coord->>P1: PREPARE 'tx_901'
+    Coord->>P2: PREPARE 'tx_901'
+    P1-->>Coord: VOTE: YES (Locks Held)
+    P2-->>Coord: VOTE: YES (Locks Held)
+    Note over Coord: CRASH before sending COMMIT!
+    Note over P1,P2: In-Doubt: Cannot commit or abort; locks stall all queries!
 ```
 
 ---
@@ -93,21 +83,17 @@ A European retail bank operated an internal cross-shard transfer system using 2P
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Coord as Bank 2PC Coordinator
-    participant ShardA as Checking Shard (Postgres)
-    participant ShardB as Savings Shard (Postgres)
+    participant Coord as Bank Coordinator
+    participant ShardA as Checking Shard
+    participant ShardB as Savings Shard
 
-    Coord->>ShardA: PREPARE TRANSACTION 'transfer_901'
-    Coord->>ShardB: PREPARE TRANSACTION 'transfer_901'
-    ShardA-->>Coord: YES (Row Locked)
-    ShardB-->>Coord: YES (Row Locked)
-    
-    Coord->>ShardA: COMMIT PREPARED 'transfer_901'
-    Note over ShardA: Checking account deducted!
-    Note over Coord: Switch reboot! Network partitioned! Coordinator process dies!
-    Note over ShardB: Savings shard NEVER receives COMMIT!
-    Note over ShardB: 140,000 accounts frozen in pg_prepared_xacts holding exclusive row locks!
-    Note over ShardB: Customers at ATMs receive "Account Locked / System Unavailable"!
+    Coord->>ShardA: PREPARE 'tx_901'
+    Coord->>ShardB: PREPARE 'tx_901'
+    ShardA-->>Coord: YES (Locked)
+    ShardB-->>Coord: YES (Locked)
+    Coord->>ShardA: COMMIT PREPARED 'tx_901'
+    Note over Coord: Network partition! Coordinator dies!
+    Note over ShardB: 140k accounts frozen; ATMs blocked 9h!
 ```
 
 #### The Root Cause

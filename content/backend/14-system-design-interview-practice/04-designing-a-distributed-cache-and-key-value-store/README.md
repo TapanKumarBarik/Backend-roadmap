@@ -21,53 +21,49 @@ Consistent hashing projects both node identifiers and data keys onto a continuou
 
 ```mermaid
 flowchart TD
-    subgraph Ring["Consistent Hash Ring (Space: 0 to 2^32 - 1)"]
-        NodeA1["Node A (vnode 1)<br/>Hash: 0x1000"]
-        NodeB1["Node B (vnode 1)<br/>Hash: 0x4000"]
-        NodeC1["Node C (vnode 1)<br/>Hash: 0x8000"]
-        NodeA2["Node A (vnode 2)<br/>Hash: 0xB000"]
-        NodeB2["Node B (vnode 2)<br/>Hash: 0xE000"]
-        
-        Key1["Key: 'user:9981'<br/>Hash: 0x2500<br/>Routes clockwise -> Node B1"]
-        Key2["Key: 'order:412'<br/>Hash: 0x9200<br/>Routes clockwise -> Node A2"]
-    end
-
-    NodeA1 --> NodeB1 --> NodeC1 --> NodeA2 --> NodeB2 --> NodeA1
-    Key1 -.->|"Clockwise Search"| NodeB1
-    Key2 -.->|"Clockwise Search"| NodeA2
+    A1["Node A1 (0x1000)"] --> B1["Node B1 (0x4000)"]
+    K1["Key 'user:9981' (0x2500)"] -.->|"Clockwise"| B1
+    B1 --> C1["Node C1 (0x8000)"]
+    C1 --> A2["Node A2 (0xB000)"]
+    K2["Key 'order:412' (0x9200)"] -.->|"Clockwise"| A2
+    A2 --> B2["Node B2 (0xE000)"]
+    B2 -.->|"Wraps to 0x0"| A1
 ```
 
 ### 1.2 Tunable Quorum Read & Write Topology ($N=3, W=2, R=2$)
 
 To guarantee strong consistency without two-phase commit, configure replication parameters such that the write quorum and read quorum mathematically intersect on at least one up-to-date node:
 
+#### Write Quorum ($W=2, N=3$)
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as Application Client
-    participant Coord as Coordinator Node (Proxy)
-    participant N1 as Replica Node 1 (Version 2)
-    participant N2 as Replica Node 2 (Version 2)
-    participant N3 as Replica Node 3 (Version 1 - Stale)
+    participant Client as Client
+    participant Coord as Coordinator
+    participant Replicas as Replicas (N1, N2, N3)
 
-    Note over Client,Coord: Write Path: W=2, N=3
-    Client->>Coord: PUT key="cart:1", val="{item: A}", version=2
-    par Write to Quorum Replicas
-        Coord->>N1: Write (v2) -> ACK
-        Coord->>N2: Write (v2) -> ACK
-        Coord->>N3: Write (v2) -> (Network Lag / Dropped)
-    end
-    Coord-->>Client: 200 OK (W=2 acknowledged)
+    Client->>Coord: PUT cart:1 (v2)
+    Coord->>Replicas: Write v2 to N1, N2, N3
+    Replicas-->>Coord: N1 ACK, N2 ACK (N3 lags)
+    Coord-->>Client: 200 OK (W=2 met)
+```
 
-    Note over Client,Coord: Read Path: R=2, N=3 (W + R = 4 > 3)
-    Client->>Coord: GET key="cart:1"
-    par Read from Quorum Replicas
-        Coord->>N2: Read -> Returns val="{item: A}", v=2
-        Coord->>N3: Read -> Returns val="{item: nil}", v=1
-    end
-    Note over Coord: Conflict Detection:<br/>v2 > v1 -> Return v2 to client
-    Coord-->>Client: 200 OK val="{item: A}" (Strong Consistency Guaranteed)
-    Coord-.->|"Async Read Repair"| N3: PUT key="cart:1", val="{item: A}", v=2
+#### Read Quorum & Repair ($R=2, N=3$)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Client as Client
+    participant Coord as Coordinator
+    participant Replicas as Replicas
+
+    Client->>Coord: GET cart:1
+    Coord->>Replicas: Read N2 & N3
+    Replicas-->>Coord: N2: v2, N3: v1
+    Note over Coord: v2 > v1
+    Coord-->>Client: 200 OK (v2)
+    Coord->>Replicas: Async repair N3
 ```
 
 ---
@@ -114,20 +110,16 @@ At 3:00:01 AM, early morning search traffic in Europe and Asia experienced a $10
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Cron as Nightly Batch Pre-warmer
-    participant Redis as Redis Cache (8M Hotel Keys)
-    participant Search as Search Web Fleet
-    participant DB as MySQL Primary Cluster
+    participant Search as Search Fleet
+    participant Redis as Redis (8M Keys)
+    participant DB as MySQL Cluster
 
-    Cron->>Redis: Pre-warm 8M keys with fixed TTL=86400s (3:00 AM)
-    Note over Redis: Exactly 24 Hours Later (3:00:00 AM next day)...
-    Redis->>Redis: 8,000,000 keys expire SIMULTANEOUSLY!
-    Search->>Redis: GET hotel:room:* -> 100% CACHE MISS!
-    Note over Search,DB: CACHE AVALANCHE!
-    Search->>DB: 280,000 queries/sec hit MySQL!
-    Note over DB: CPU 100%, Threads Locked, Pool Maxed!
-    DB-->>Search: FATAL: Too many connections (Crash)
-    Search-->>Cron: 503 Service Unavailable Worldwide
+    Note over Redis: 3:00 AM: All 8M keys expire (TTL=86400s)!
+    Search->>Redis: GET hotel:room:* -> 100% MISS
+    Search->>DB: 280,000 queries/sec (CACHE AVALANCHE)
+    Note over DB: CPU 100%, 5,000 conns maxed
+    DB-->>Search: FATAL: Too many connections
+    Search-->>Search: 503 Unavailable Worldwide
 ```
 
 ### The Post-Mortem & Fix

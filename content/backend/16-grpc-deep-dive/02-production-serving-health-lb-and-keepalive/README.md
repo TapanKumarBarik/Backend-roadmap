@@ -4,28 +4,36 @@
 > **The Golden Rule of Production gRPC Serving:**
 > gRPC multiplexes all RPCs over long-lived HTTP/2 TCP connections. L4 load balancers make routing decisions per-connection, resulting in 100% of traffic pinning to a single backend replica while other pods idle. To serve gRPC reliably in production, you must enforce L7 per-stream load balancing (or client-side DNS round-robin across headless services), implement the standard `grpc.health.v1.Health` protocol, and execute phased graceful shutdowns that allow load balancers to deregister the pod before closing sockets.
 
+#### Phase 1: Fail Readiness & Evict Pod
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant K8s as Kubernetes Kubelet / SIGTERM
-    participant LB as L7 Ingress / Envoy Proxy
-    participant Health as grpc.health.v1.Health Servicer
-    participant Server as gRPC Application Server
-    participant InFlight as In-Flight RPC Worker
+    participant K8s as K8s Kubelet
+    participant LB as L7 Proxy / LB
+    participant Server as Server + Health
 
-    Note over Server,Health: PHASE 1: Fail Readiness Probe
-    K8s->>Server: Send SIGTERM Signal
-    Server->>Health: SetServingStatus("", NOT_SERVING)
-    LB->>Health: Periodic Health Check Probe
-    Health-->>LB: 200 OK (NOT_SERVING)
-    LB->>LB: Evict Pod from Upstream Endpoint Pool!
+    K8s->>Server: Send SIGTERM
+    Server->>Server: SetHealth("", NOT_SERVING)
+    LB->>Server: Health Check Probe
+    Server-->>LB: 200 OK (NOT_SERVING)
+    LB->>LB: Evict Pod from Pool
+```
 
-    Note over Server,InFlight: PHASE 2: Wait for Propagation & Drain
-    Server->>Server: sleep(5s - 10s) [Allow Ingress/DNS to propagate]
-    Server->>Server: server.GracefulStop() / server.stop(grace=30)
-    Note over Server: Refuse new inbound streams (send GOAWAY)
-    InFlight-->>Server: In-flight RPC completes cleanly
-    Server-->>K8s: Process Terminates Cleanly (0 Dropped Requests)
+#### Phase 2: Propagation Wait & Graceful Drain
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant K8s as K8s Kubelet
+    participant Server as gRPC Server
+    participant InFlight as In-Flight RPCs
+
+    Server->>Server: sleep(5s - 10s) for LB propagation
+    Server->>Server: GracefulStop(grace=30s)
+    Note over Server: Send HTTP/2 GOAWAY
+    InFlight-->>Server: Active RPCs finish cleanly
+    Server-->>K8s: Exit 0 (0 Dropped Requests)
 ```
 
 ---
@@ -36,21 +44,24 @@ Because HTTP/1.1 creates and recycles many short-lived TCP connections, traditio
 
 In gRPC, a client establishes **one single TCP connection** and multiplexes thousands of concurrent RPCs as HTTP/2 binary streams over that single connection. An L4 balancer makes a routing decision only once during the initial TCP handshake—binding that client permanently to one backend.
 
+#### Broken: L4 TCP Load Balancing
+
 ```mermaid
 flowchart TD
-    subgraph L4Balancing["Broken: L4 TCP Load Balancer"]
-        C1["gRPC Client"] -->|Single Persistent TCP Connection| L4["L4 Load Balancer (AWS NLB / kube-proxy)"]
-        L4 -->|Pins all streams to 1st socket| P1["Pod 1: 100% CPU (Overloaded)"]
-        L4 -. Never balanced .-> P2["Pod 2: 0% CPU (Idle)"]
-        L4 -. Never balanced .-> P3["Pod 3: 0% CPU (Idle)"]
-    end
+    C1["gRPC Client"] -->|1 Persistent TCP Conn| L4["L4 LB (NLB / kube-proxy)"]
+    L4 -->|Pins all streams| P1["Pod 1: 100% CPU"]
+    L4 -.->|Idle| P2["Pod 2: 0% CPU"]
+    L4 -.->|Idle| P3["Pod 3: 0% CPU"]
+```
 
-    subgraph L7Balancing["Correct: L7 Stream Proxy / Envoy / Service Mesh"]
-        C2["gRPC Client"] -->|Single TCP Connection| L7["L7 Proxy (Envoy / Istio / NGINX)"]
-        L7 -->|"Stream 1 (RPC A)"| B1["Pod 1 (33% Load)"]
-        L7 -->|"Stream 2 (RPC B)"| B2["Pod 2 (33% Load)"]
-        L7 -->|"Stream 3 (RPC C)"| B3["Pod 3 (33% Load)"]
-    end
+#### Correct: L7 Per-Stream Load Balancing
+
+```mermaid
+flowchart TD
+    C2["gRPC Client"] -->|1 Persistent TCP Conn| L7["L7 Proxy (Envoy / Istio)"]
+    L7 -->|Stream 1| B1["Pod 1 (33%)"]
+    L7 -->|Stream 2| B2["Pod 2 (33%)"]
+    L7 -->|Stream 3| B3["Pod 3 (33%)"]
 ```
 
 ### Load Balancing Architecture Comparison
@@ -68,22 +79,10 @@ flowchart TD
 A common mistake in containerized gRPC environments is calling `server.stop(0)` or immediately killing the container upon receiving `SIGTERM`. This severs active streams, causing clients to experience bursts of `UNAVAILABLE` errors during rolling deployments.
 
 ```mermaid
-stateDiagram-v2
-    [*] --> Running: Serving Normal Traffic (Health: SERVING)
-    Running --> Deregistering: SIGTERM Received
-    state Deregistering {
-        [*] --> SetNotServing: Health.SetServingStatus("", NOT_SERVING)
-        SetNotServing --> PropagationDelay: Sleep 5-10 Seconds
-        PropagationDelay --> [*]: Load Balancers Evict Pod from Endpoints
-    }
-    Deregistering --> Draining: Call server.GracefulStop(grace=30s)
-    state Draining {
-        [*] --> SendGoAway: HTTP/2 GOAWAY Frame Sent to Clients
-        SendGoAway --> CompleteInFlight: Await In-Flight RPC Handlers
-        CompleteInFlight --> [*]: All Streams Finished
-    }
-    Draining --> Terminated: Process Exits with Code 0
-    Terminated --> [*]
+flowchart TD
+    S1["Running (Health: SERVING)"] -->|SIGTERM| S2["Deregistering: Set NOT_SERVING + Sleep 5-10s"]
+    S2 -->|LB evicts pod| S3["Draining: GracefulStop (GOAWAY + drain)"]
+    S3 -->|All streams done| S4["Terminated (Exit 0)"]
 ```
 
 ### Essential Channel Tuning Flags
@@ -103,21 +102,17 @@ stateDiagram-v2
 ```mermaid
 sequenceDiagram
     autonumber
-    participant CD as CI/CD Deployment Pipeline
-    participant K8s as Kubernetes API Server
-    participant OldPod as Pod v1.0.0 (Terminating)
-    participant KubeProxy as iptables / kube-proxy
-    participant Client as Frontend Service Client
+    participant K8s as K8s Control Plane
+    participant OldPod as Terminating Pod v1
+    participant Client as Client / kube-proxy
 
-    CD->>K8s: Rollout Deployment v1.1.0
-    K8s->>OldPod: Send SIGTERM
-    Note over OldPod: Application shutdown hook triggers server.stop(0) IMMEDIATELY!
-    OldPod-->>Client: RST_STREAM on all 450 active checkout calls!
-    Client-->>Client: 450 Customer Requests Fail with Code UNAVAILABLE (14)
-    K8s->>KubeProxy: Update EndpointSlice (Remove Pod v1.0.0)
-    Note over KubeProxy: iptables takes 2.4 seconds to remove pod IP!
-    Client->>OldPod: Inbound checkout request arrives during those 2.4s
-    OldPod-->>Client: Connection Refused (ECONNREFUSED)
+    K8s->>OldPod: Rollout v1.1 -> Send SIGTERM
+    Note over OldPod: Calls server.stop(0) IMMEDIATELY!
+    OldPod-->>Client: RST_STREAM on 450 active calls!
+    Client->>Client: 450 Failures: UNAVAILABLE (14)
+    K8s->>Client: Update EndpointSlice (takes 2.4s)
+    Client->>OldPod: New RPCs sent during 2.4s window
+    OldPod-->>Client: ECONNREFUSED
 ```
 
 ### Incident Post-Mortem

@@ -7,25 +7,17 @@
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Consumer Processing Loop
-    participant HeartbeatThread as Background Heartbeat Thread
-    participant Coordinator as Kafka Group Coordinator (Broker)
+    participant App as Processing Loop
+    participant HB as Heartbeat Thread
+    participant Coord as Group Coordinator
 
-    Note over App,HeartbeatThread: NORMAL OPERATION (Polling on time)
-    HeartbeatThread->>Coordinator: HeartbeatRequest (every heartbeat.interval.ms = 3s)
-    Coordinator-->>HeartbeatThread: HeartbeatResponse (OK)
-    App->>Coordinator: poll() (every 2.5s < max.poll.interval.ms = 300s)
-
-    Note over App,Coordinator: THE DANGEROUS DISCONNECT TRAP
-    Note over App: Processing slow batch (500 msgs * 800ms API call = 400s!)
-    HeartbeatThread->>Coordinator: HeartbeatRequest (Still healthy!)
-    Coordinator-->>HeartbeatThread: HeartbeatResponse (OK)
-    Note over Coordinator: 300s elapsed with NO poll() call!
-    Coordinator->>Coordinator: Member EXPIRED: Exceeded max.poll.interval.ms!
-    Coordinator->>Coordinator: Trigger Consumer Group REBALANCE!
-    Note over Coordinator: Partitions evicted & reassigned to other workers!
-    HeartbeatThread->>Coordinator: HeartbeatRequest
-    Coordinator-->>HeartbeatThread: REBALANCE_IN_PROGRESS / UNKNOWN_MEMBER_ID
+    Note over App,Coord: NORMAL: poll() every 2.5s (< 300s max)
+    HB->>Coord: Heartbeat (3s) -> OK
+    App->>Coord: poll() -> Next Batch
+    Note over App: SLOW BATCH: 500 msgs * 800ms = 400s!
+    HB->>Coord: Heartbeat -> OK (Process alive!)
+    Note over Coord: 300s elapsed with NO poll()!<br/>Evict member & trigger REBALANCE
+    HB->>Coord: Heartbeat -> UNKNOWN_MEMBER_ID
 ```
 
 ---
@@ -36,21 +28,24 @@ Under the legacy **Eager** assignment protocol (e.g., `RangeAssignor`), whenever
 
 In contrast, the modern **Cooperative-Sticky** protocol (`KIP-429`) only revokes partitions that must physically migrate to new owners.
 
+#### Legacy Eager Protocol (Stop-The-World)
+
 ```mermaid
 flowchart TD
-    subgraph EagerProtocol["Legacy Eager Protocol (Stop-The-World)"]
-        E1["Consumer 3 Joins Group"] --> E2["ALL Consumers immediately REVOKE all partitions"]
-        E2 --> E3["Total Cluster Stall: 0 messages processed"]
-        E3 --> E4["Leader computes new layout"]
-        E4 --> E5["Consumers re-assigned partitions (Dead time: 5-30s)"]
-    end
+    E1["Consumer 3 Joins Group"] --> E2["ALL Consumers REVOKE all partitions"]
+    E2 --> E3["Total Cluster Stall: 0 msgs/s"]
+    E3 --> E4["Leader computes new layout"]
+    E4 --> E5["Partitions re-assigned (5-30s pause)"]
+```
 
-    subgraph CooperativeProtocol["Modern Cooperative-Sticky (KIP-429)"]
-        C1["Consumer 3 Joins Group"] --> C2["Consumers retain non-moving partitions"]
-        C2 --> C3["Only migrating partitions revoked"]
-        C3 --> C4["Unchanged partitions CONTINUE PROCESSING throughout!"]
-        C4 --> C5["Minimal blip (Sub-second migration)"]
-    end
+#### Modern Cooperative-Sticky (KIP-429)
+
+```mermaid
+flowchart TD
+    C1["Consumer 3 Joins Group"] --> C2["Retain non-moving partitions"]
+    C2 --> C3["Revoke ONLY migrating partitions"]
+    C3 --> C4["Unchanged partitions KEEP PROCESSING"]
+    C4 --> C5["Sub-second migration blip"]
 ```
 
 ### The Consumer Timeout Interplay Grid
@@ -73,19 +68,16 @@ Using **Static Membership** (`KIP-345`) via `group.instance.id` binds the consum
 ```mermaid
 sequenceDiagram
     autonumber
-    participant K8s as Kubernetes Rolling Restart
-    participant Pod1 as Consumer Pod-1 (group.instance.id="worker-1")
-    participant Coordinator as Group Coordinator (Broker)
-    participant OtherPods as Worker Pod-0 & Pod-2
+    participant Pod1 as Pod-1 (instance.id="worker-1")
+    participant Coord as Group Coordinator
+    participant Others as Pod-0 & Pod-2
 
-    K8s->>Pod1: Send SIGTERM -> Pod Reboots
-    Note over Coordinator: Sees Pod-1 disconnect, BUT knows it is STATIC!
-    Note over Coordinator: Does NOT trigger rebalance! Waits up to session.timeout.ms (45s)
-    Note over OtherPods: Pod-0 and Pod-2 continue processing with ZERO pause!
-    K8s->>Pod1: Pod-1 restarts and rejoins within 15 seconds
-    Pod1->>Coordinator: JoinGroup(group.instance.id="worker-1")
-    Coordinator-->>Pod1: Welcome back! Resume existing partition assignments!
-    Note over Coordinator,OtherPods: Zero rebalance events triggered! 100% throughput maintained.
+    Note over Pod1: K8s sends SIGTERM -> Pod Reboots
+    Note over Coord: Sees disconnect, knows it is STATIC.<br/>Waits up to session.timeout.ms (45s)
+    Note over Others: Continue processing with ZERO pause!
+    Pod1->>Coord: Rejoins in 15s: JoinGroup("worker-1")
+    Coord-->>Pod1: Welcome back! Keep existing partitions
+    Note over Coord,Others: Zero rebalances! 100% throughput maintained.
 ```
 
 ---
@@ -95,19 +87,16 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Gateway as External Payment Gateway (Latency Spike: 800ms)
-    participant Worker1 as Consumer 1 (max.poll.records: 500)
-    participant Coordinator as Kafka Group Coordinator
-    participant Worker2 as Consumer 2 (max.poll.records: 500)
+    participant W1 as Consumer 1 (500 recs)
+    participant Coord as Group Coordinator
+    participant W2 as Consumer 2 (500 recs)
 
-    Worker1->>Coordinator: poll() -> Receives 500 records
-    Note over Worker1: 500 records * 800ms = 400 Seconds processing time!
-    Note over Coordinator: 300s max.poll.interval.ms exceeded!
-    Coordinator->>Coordinator: Evict Consumer 1! Trigger Stop-The-World Rebalance!
-    Coordinator->>Worker2: Assign Consumer 1's partitions to Consumer 2
-    Note over Worker2: Consumer 2 polls() -> Receives same 500 records PLUS 500 backlog!
-    Note over Worker1,Worker2: DISASTER: Worker 1 is still processing! Double processing payments!<br/>Worker 2 now takes 600s, times out, and is evicted too!
-    Note over Coordinator: Rebalance Storm: All consumers continuously cycling, processing 0% backlog!
+    W1->>Coord: poll() -> 500 records
+    Note over W1: Gateway latency 800ms!<br/>500 * 800ms = 400s (> 300s max)
+    Coord->>Coord: Evict Consumer 1! Rebalance!
+    Coord->>W2: Reassign partitions to Consumer 2
+    Note over W2: Polls same 500 + 500 backlog!
+    Note over W1,W2: DISASTER: W1 still running -> double charges!<br/>W2 takes 600s, times out -> Rebalance Storm!
 ```
 
 ### Incident Post-Mortem

@@ -16,26 +16,16 @@ When network sockets time out ambiguously, an idempotency key guarantees that re
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Mobile Client
-    participant API as Ingestion API
-    participant DB as Postgres Idempotency Table
-    participant Gateway as Stripe Gateway
+    participant Client as Mobile Client
+    participant API as API & Idem DB
+    participant GW as Stripe Gateway
 
-    Note over Client,Gateway: 1. Initial Attempt: Ambiguous Network Timeout
-    Client->>API: POST /v1/charges (Idempotency-Key: "idem_cart_901a", Amount: $50)
-    API->>DB: INSERT INTO idempotency_keys (key, status) VALUES ("idem_cart_901a", "IN_PROGRESS")
-    API->>Gateway: POST /v1/charges (Charge $50)
-    Gateway-->>API: 200 OK {"charge_id": "ch_8901"}
-    API->>DB: UPDATE idempotency_keys SET status = 'COMPLETED', response = '{"id":"ch_8901"}'
-    Note over API,Client: Network router drops connection before 200 OK reaches client!
-    Note over Client: Socket Read Timeout after 5000ms! Did it charge?
-
-    Note over Client,Gateway: 2. Retry Attempt: Safe Deduplication
-    Client->>API: RETRY: POST /v1/charges (SAME Idempotency-Key: "idem_cart_901a")
-    API->>DB: SELECT status, response FROM idempotency_keys WHERE key = "idem_cart_901a"
-    DB-->>API: Record found: status="COMPLETED", response='{"id":"ch_8901"}'
-    Note over API: Operation bypassed! Gateway is NOT called a second time!
-    API-->>Client: 200 OK {"charge_id": "ch_8901"} (Customer charged once!)
+    Client->>API: POST /charges (idem_901a, $50)
+    API->>GW: Claim key & Charge $50
+    GW-->>API: 200 OK (ch_8901) -> Save
+    Note over Client,API: Connection drops before 200 OK!
+    Client->>API: RETRY POST /charges (idem_901a)
+    API-->>Client: 200 OK (Cached ch_8901; GW skipped)
 ```
 
 ### The Complete Idempotency Key State Machine
@@ -43,30 +33,20 @@ sequenceDiagram
 An industrial idempotency engine must guard against concurrent in-flight collisions, payload tampering, and stale execution:
 
 ```mermaid
-flowchart TD
-    REQ["Incoming Request<br/>(Idempotency-Key: K, Payload: P)"] --> HASH["Compute SHA-256(P)"]
-    HASH --> ATOMIC{"Atomic Claim on Key K<br/>(INSERT ON CONFLICT / SET NX)"}
-    
-    ATOMIC -- "Claim Acquired (New Key)" --> EXEC["Execute Business Logic<br/>(Charge, Database Write)"]
-    EXEC --> SAVE["Store Response & Status: COMPLETED<br/>(Set TTL: 24 Hours)"]
-    SAVE --> RESP["Return 200/201 Response"]
+flowchart LR
+    ATOMIC{"Claim Key K<br/>(SHA-256 P)?"}
+    ATOMIC -->|New| EXEC["Execute & Save 200"]
+    ATOMIC -->|Mismatch| ERR422["422 Tampered"]
+    ATOMIC -->|In-Flight| ERR409["409 Conflict"]
+    ATOMIC -->|Completed| REPLAY["200 Cached"]
 
-    ATOMIC -- "Key Exists in DB" --> CHECK{"Check Stored Payload Hash"}
-    CHECK -- "Hash Mismatch" --> ERR_422["Return 422 Unprocessable Entity<br/>(Payload Tampered / Reused Key)"]
-    CHECK -- "Hash Matches" --> STATUS{"Check Current Status"}
-    
-    STATUS -- "Status: IN_PROGRESS" --> ERR_409["Return 409 Conflict<br/>(Concurrent Request In-Flight)"]
-    STATUS -- "Status: COMPLETED" --> REPLAY["Return Cached Original Response<br/>(Header: Idempotent-Replayed: true)"]
-
-    classDef req fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
     classDef claim fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
     classDef ok fill:#e8f5e9,stroke:#388e3c,stroke-width:2px;
     classDef err fill:#ffebee,stroke:#c62828,stroke-width:2px;
 
-    class REQ,HASH req;
-    class ATOMIC,CHECK,STATUS claim;
-    class EXEC,SAVE,RESP,REPLAY ok;
-    class ERR_422,ERR_409 err;
+    class ATOMIC claim;
+    class EXEC,REPLAY ok;
+    class ERR422,ERR409 err;
 ```
 
 ---
@@ -113,23 +93,17 @@ A municipal transit authority launched mobile QR-code ticketing. When entering s
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Rider as 28,000 Commuters (Underground Subway)
-    participant App as Mobile App Client
-    participant API as Transit API Server
-    participant Gateway as Bank Merchant Gateway
+    participant App as Mobile App
+    participant API as Transit API
+    participant GW as Bank Gateway
 
-    Rider->>App: Tap "Enter Turnstile" ($2.50)
-    App->>API: Attempt 1: POST /tickets/buy (Idempotency-Key: "uuid_v1")
-    API->>Gateway: Charge $2.50
-    Gateway-->>API: 200 OK (Charged)
-    Note over API,App: Tunnel cellular connection drops! ACK lost!
-    Note over App: Timeout after 3s! Mobile client retries...
-    Note over App: BUG: App generates NEW UUID on retry!
-    App->>API: Attempt 2: POST /tickets/buy (Idempotency-Key: "uuid_v2")
-    API->>Gateway: Charge $2.50 (Treated as completely new ticket!)
-    Gateway-->>API: 200 OK (Charged $5.00 total!)
-    App->>API: Attempt 3: POST /tickets/buy (Idempotency-Key: "uuid_v3")
-    API->>Gateway: Charge $2.50 (Charged $7.50 total!)
+    App->>API: Attempt 1: POST /tickets/buy (uuid_v1)
+    API->>GW: Charge $2.50
+    GW-->>API: 200 OK (Charged)
+    Note over App,API: Tunnel drops ACK! BUG: App makes new UUID on retry!
+    App->>API: Attempt 2: POST /tickets/buy (uuid_v2)
+    API->>GW: Charge $2.50 (Treated as new!)
+    GW-->>API: 200 OK ($5.00+ charged!)
 ```
 
 #### The Root Cause

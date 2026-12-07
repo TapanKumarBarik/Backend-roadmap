@@ -15,47 +15,21 @@
 
 The capstone project requires transforming an untested, coupled backend service into a fully hardened, multi-tier testing ecosystem.
 
+#### Tier 0 & Tier 1: Static Floor and Unit Base
+
 ```mermaid
 flowchart TD
-    subgraph Pyramid_Architecture["Hardened Test Pyramid Architecture"]
-        direction TB
-        
-        subgraph Tip["Tier 3: The Tip (Contract & E2E - Non-Gating / Main)"]
-            E2E["1 Critical E2E Journey\n(Readiness-Polled Health, No Sleep)"]
-            Contract["Schemathesis OpenAPI Contract Test\n(Detects Endpoint Schema Drift)"]
-        end
+    Tier0["Tier 0: Static Floor (<3s)<br/>Ruff/ESLint + mypy/tsc + C901<=10"] --> Domain["Tier 1: Unit Base (<2s)<br/>Domain Service + Parametrized Tests"]
+    Domain --> FakeRepo["In-Memory Fake Repo"]
+    Domain --> MockGW["Spec'd Mock Gateway (1x call)"]
+```
 
-        subgraph Middle["Tier 2: The Middle (Integration Layer - Fast Gating)"]
-            FastAPI["HTTP Routing Layer (TestClient / Supertest)"]
-            DB["Real PostgreSQL (Testcontainers / Disposable Instance)"]
-            TxIso["Transaction Rollback Isolation\n(Per-test atomic rollback)"]
-            Overrides["Dependency Overrides\n(get_db, get_payment_gateway)"]
-            FastAPI --- Overrides
-            Overrides --- DB
-            DB --- TxIso
-        end
+#### Tier 2 & Tier 3: Integration Middle and E2E/Contract Tip
 
-        subgraph Base["Tier 1: The Base (Unit Layer - High Volume, < 1s)"]
-            DomainService["Domain Business Logic Service"]
-            FakeRepo["In-Memory Fake Repository\n(Stateful Dictionary / Slice)"]
-            MockGateway["Spec'd Mock External Gateway\n(Asserts Exactly-Once Side Effects)"]
-            ParamTests["Parametrized Boundary Tests\n(@pytest.mark.parametrize)"]
-            DomainService --- FakeRepo
-            DomainService --- MockGateway
-            DomainService --- ParamTests
-        end
-
-        Tip --- Middle
-        Middle --- Base
-    end
-
-    subgraph Quality_Gate["Tier 0: Static Analysis Floor"]
-        Linter["Ruff / ESLint / golangci-lint (Format & Lint)"]
-        TypeCheck["Strict Type Checker (mypy --strict / tsc / Roslyn)"]
-        Complexity["McCabe Complexity Ceiling (C901 <= 10)"]
-    end
-
-    Quality_Gate --> Base
+```mermaid
+flowchart TD
+    Tier3["Tier 3: Tip (<30s, Non-Gating)<br/>1 E2E Journey + Schemathesis Contract"] --> Tier2["Tier 2: Integration (<15s)<br/>TestClient + Dependency Overrides"]
+    Tier2 --> DB["Real Postgres (Testcontainers + Rollback)"]
 ```
 
 ---
@@ -111,19 +85,16 @@ The moment the first production order was submitted, the PostgreSQL engine threw
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Customer as Mobile App Customer
-    participant API as Checkout Handler
-    participant Repo as PostgreSQL 16
+    participant API as Customer / Checkout API
     participant Stripe as Payment Gateway
+    participant Repo as Postgres 16
 
-    Customer->>API: POST /orders (Checkout $120.00)
-    API->>Stripe: Charge Card ($120.00)
-    Stripe-->>API: 200 OK (Charge ID: ch_9921)
-    API->>Repo: INSERT INTO orders (JSONB metadata, strict FKs)
-    Note over Repo: In CI (SQLite): Mocked / Passed!<br/>In Prod (PostgreSQL 16): Crash!
-    Repo--xAPI: ERROR: operator does not exist: jsonb @> unknown
-    API-->>Customer: 500 Internal Server Error
-    Note over Customer,Stripe: Money charged to card, but order record never created in DB!
+    API->>Stripe: POST /orders -> Charge $120
+    Stripe-->>API: 200 OK (ch_9921)
+    API->>Repo: INSERT order (JSONB @> query)
+    Note over Repo: SQLite mocked in CI; Prod crashes!
+    Repo--xAPI: ERROR: operator jsonb @> unknown
+    Note over API: 500 Error! Card charged, no DB order!
 ```
 
 #### Root Cause Analysis

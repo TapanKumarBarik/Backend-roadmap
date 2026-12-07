@@ -17,33 +17,13 @@ When multiple organizations share common API ingress nodes and background worker
 
 ```mermaid
 flowchart TD
-    subgraph Ingress["Traffic Ingress & Reverse Proxy"]
-        ReqA["Tenant A: Free Starter<br/>(Bursting 500 req/s)"]
-        ReqB["Tenant B: Enterprise<br/>(Steady 50 req/s)"]
-    end
-
-    subgraph Gateway["Tenant-Aware API Gateway"]
-        MW["Tenant Context Resolver"]
-        RL["Distributed Token Bucket Limiter<br/>(Redis Cluster)"]
-    end
-
-    subgraph IsolationLayer["Tiered Execution & Queue Bulkheads"]
-        SharedPool["Shared HTTP Worker Pool<br/>(Default & Free Tiers)"]
-        DedicatedPool["Dedicated Enterprise Worker Pool<br/>(Siloed Compute)"]
-        VIPQueue["High-Priority Worker Queue<br/>(Enterprise Async Jobs)"]
-        StandardQueue["Best-Effort Worker Queue<br/>(Free/Starter Jobs)"]
-    end
-
-    ReqA --> MW
-    ReqB --> MW
-    MW --> RL
-
-    RL -- "Tenant A (Cap: 30 rpm) Exceeded" --> DropA["429 Too Many Requests<br/>(Retry-After: 20s)"]
-    RL -- "Tenant A Allowed (Within Limit)" --> SharedPool
-    RL -- "Tenant B (Cap: 3000 rpm) Allowed" --> DedicatedPool
-
-    SharedPool -- "Async Task" --> StandardQueue
-    DedicatedPool -- "Async Task" --> VIPQueue
+    ReqA["Tenant A: Free"] --> MW["Resolver & Limiter"]
+    ReqB["Tenant B: Ent"] --> MW
+    MW -- "Over 30rpm" --> DropA["429 Too Many"]
+    MW -- "A: OK" --> Shared["Shared Pool"]
+    MW -- "B: OK" --> Ded["Ent Pool"]
+    Shared --> StdQ["Std Queue"]
+    Ded --> VipQ["VIP Queue"]
 ```
 
 ### Distributed Per-Tenant Token Bucket State Flow
@@ -53,26 +33,17 @@ Using in-process memory for rate limiting leads to dramatic leakage in horizonta
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Tenant A User
-    participant App as API Server Replica #4
-    participant Redis as Central Redis Cluster
-    participant Handler as Route Handler
+    actor Client as Tenant A
+    participant App as API Server
+    participant Redis as Redis
 
-    Client->>App: GET /api/v1/analytics (Host: acme.saas.com)
-    App->>App: 1. Extract tenant_id ('t_acme') & plan ('starter')
-    App->>Redis: 2. EVALSHA rate_limit.lua 'rate:t_acme' capacity=60 refill=1.0 now=1731234000
-    
-    activate Redis
-    Note over Redis: Atomic Lua Script:<br/>1. Calculate elapsed time since last_refill<br/>2. Add regenerated tokens to bucket<br/>3. IF tokens >= 1 THEN deduct 1 token ELSE reject
-    Redis-->>App: Return: [allowed=0, remaining=0, retry_after=12]
-    deactivate Redis
-
+    Client->>App: GET /analytics (t_acme)
+    App->>Redis: EVALSHA rate_limit.lua (cap=60)
+    Redis-->>App: Refill & check -> [allowed=0, retry=12]
     alt Allowed (tokens >= 1)
-        App->>Handler: Forward to Handler
-        Handler-->>Client: 200 OK
+        App-->>Client: 200 OK
     else Throttled (tokens < 1)
-        App-->>Client: 429 Too Many Requests<br/>(X-RateLimit-Limit: 60, Retry-After: 12)
-        Note over App,Client: Dropped at gateway! Core application CPU preserved!
+        App-->>Client: 429 Too Many (Retry: 12s)
     end
 ```
 
@@ -140,22 +111,17 @@ When users from other organizations (Acme, Globex, Initech) attempted simple, su
 ```mermaid
 sequenceDiagram
     autonumber
-    actor MegaCorp as MegaCorp ETL (Tenant A)
-    actor OtherTenants as 14,000 Other Tenants
-    participant ALB as Application Load Balancer
-    participant AppPool as Shared App Cluster (192 Threads Max)
-    participant DB as Postgres Database
+    actor Tenants as MegaCorp & 14k Tenants
+    participant ALB as Load Balancer
+    participant Pool as App Cluster (192 Threads)
 
-    MegaCorp->>ALB: 200 Concurrent Heavy CSV Requests
-    ALB->>AppPool: Dispatches 192 Requests Across Cluster
-    Note over AppPool: ALL 192 Worker Threads Occupied!<br/>Running 42-second CSV generation queries!
-    
-    OtherTenants->>ALB: GET /tasks/123 (Sub-10ms queries)
-    ALB->>AppPool: Forward request...
-    Note over ALB,AppPool: Queue Full! Zero Available Worker Threads!
-    
-    ALB-->>OtherTenants: 504 Gateway Timeout (Platform Outage!)
-    Note over OtherTenants: 14,000 innocent tenants locked out!
+    Tenants->>ALB: MegaCorp: 200 heavy CSV exports
+    ALB->>Pool: Dispatch 192 requests
+    Note over Pool: All 192 threads busy (42s CSV queries)!
+    Tenants->>ALB: 14k Tenants: GET /tasks/123 (<10ms)
+    ALB->>Pool: Forward request...
+    Note over ALB,Pool: Queue full! 0 threads free!
+    ALB-->>Tenants: 504 Gateway Timeout (Global outage!)
 ```
 
 #### Root Cause Analysis

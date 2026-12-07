@@ -19,24 +19,13 @@ At 3:00 AM during an active production outage, when you cannot attach an interac
 
 ```mermaid
 flowchart TD
-    subgraph Legacy["Legacy: Unstructured Text Logging"]
+    subgraph Legacy["Legacy: Plain Text"]
         direction TB
-        App1["App Code: print(f'Processing {order_id} for {user_id}')"]
-        Out1["[2026-11-10 14:02:11] INFO: Processing ord_99 for usr_42"]
-        Collector1["Log Shipper (Regex Parsing)"]
-        Index1["Brute-Force Text Search (Slow, High CPU, Fragile)"]
-        
-        App1 --> Out1 --> Collector1 --> Index1
+        A1["print('Order 99')"] --> B1["Regex Shipper"] --> C1["Slow Grep"]
     end
-
-    subgraph Modern["Modern: Structured JSON Logging (12-Factor Standard)"]
+    subgraph Modern["Modern: Structured JSON"]
         direction TB
-        App2["App Code: logger.info('order_processed', order_id=oid, user_id=uid)"]
-        Out2["{'timestamp':'2026-11-10T14:02:11Z','level':'INFO','event':'order_processed','order_id':'ord_99','user_id':'usr_42','trace_id':'00-4bf9...'}"]
-        Collector2["Log Collector (Native JSON Ingestion)"]
-        Index2["Instant Columnar Filtering in Loki / Elastic / Datadog"]
-        
-        App2 --> Out2 --> Collector2 --> Index2
+        A2["logger.info('ok', id=99)"] --> B2["JSON Collector"] --> C2["Columnar Index"]
     end
 ```
 
@@ -47,23 +36,16 @@ Log levels provide operational control over volume. You instrument your codebase
 ```mermaid
 stateDiagram-v2
     direction TB
-    
-    state "FATAL / CRITICAL" as L5
-    state "ERROR" as L4
-    state "WARN" as L3
-    state "INFO" as L2
-    state "DEBUG" as L1
-
-    L5: System panic, unrecoverable crash, data loss risk
-    L4: Programmer bugs, 500s, failed downstream operations
-    L3: Recoverable domain anomalies, transient retries, degraded performance
-    L2: Normal operational milestones (service boot, order placed, job finished)
-    L1: Deep diagnostic traces (variable dumps, internal step timings)
+    L1: DEBUG - Diagnostic variable dumps
+    L2: INFO - Normal business milestones
+    L3: WARN - Recoverable anomalies
+    L4: ERROR - 500s / failed ops
+    L5: FATAL - Panic / crash risk
 
     L1 --> L2: Dev Threshold
-    L2 --> L3: Production Default
+    L2 --> L3: Prod Default
     L3 --> L4: Critical Focus
-    L4 --> L5: Pager Alerting
+    L4 --> L5: Pager Alert
 ```
 
 ### Contextual Log Enrichment Architecture
@@ -74,18 +56,14 @@ Every log line emitted within an asynchronous request pipeline must inherit cont
 sequenceDiagram
     autonumber
     participant Client as Inbound Request
-    participant Middleware as Request Context Middleware
-    participant ContextStore as Context Store (contextvars / AsyncLocalStorage)
-    participant Service as Business Service
-    participant Stdout as stdout Stream (JSON)
+    participant MW as Middleware & Context
+    participant Svc as Service & stdout
 
-    Client->>Middleware: GET /orders/123 (X-Request-ID: req_42)
-    Middleware->>ContextStore: Initialize Context: {trace_id: "req_42", user_id: "u_99"}
-    Middleware->>Service: Execute ProcessOrder()
-    Service->>ContextStore: Read Contextual Attributes
-    Service->>Stdout: logger.info("payment_authorized", amount=50.00)
-    Note over Stdout: Log automatically enriched with trace_id & user_id!
-    Stdout-->>Client: Response returned
+    Client->>MW: GET /orders/123
+    Note over MW: Store {trace_id:"req_42", user:"u_99"}
+    MW->>Svc: ProcessOrder()
+    Svc->>Svc: stdout JSON: {"trace_id":"req_42"}
+    Svc-->>Client: 200 OK
 ```
 
 ---
@@ -149,19 +127,17 @@ In development, this line was harmless. In production at 14,000 QPS, it emitted 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Production API Gateway (14k QPS)
-    participant Fluent as FluentBit Sidecar Shipper
-    participant DD as Datadog / Cloud Log SaaS
-    participant FinOps as FinOps Budget Monitor
+    participant App as API Gateway (14k QPS)
+    participant Pipe as FluentBit & Cloud SaaS
+    participant FinOps as Budget Monitor
 
-    Note over App: Engineer deploys LOG_LEVEL=DEBUG to diagnose bug
-    loop 14,000 Requests Every Second
-        App->>Fluent: Emits raw JSON packet dump on every request
+    Note over App: Engineer deploys LOG_LEVEL=DEBUG
+    loop 14,000 req/sec
+        App->>Pipe: Emits raw JSON packet dump
     end
-    Fluent->>DD: Streams 1.8 GB of log text per minute
-    Note over DD: Ingestion pipeline throttles indexers
-    Note over DD: On-demand log ingestion bill surges $400/hour
-    FinOps-->>App: Monday Morning Alert: Log spend exceeded monthly budget by $14,000!
+    Note over Pipe: Streams 1.8 GB/min; indexers throttle<br/>Spend surges $400/hr
+    Pipe-->>FinOps: Daily volume cap exceeded
+    FinOps-->>App: Alert: $14,200 overage bill!
 ```
 
 #### Root Cause

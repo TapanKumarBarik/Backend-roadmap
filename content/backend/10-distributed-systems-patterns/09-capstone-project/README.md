@@ -7,34 +7,38 @@
 > [!TIP]
 > **The Golden Rule of the Capstone Architecture:** Real-world distributed systems are not composed of isolated patterns. An idempotency key guards the gateway against network retries; a distributed saga orchestrates multi-service transactions with compensations; atomic conditional writes prevent overselling under high concurrency; an event-sourced log acts as the immutable source of truth; and CQRS projections serve fast read queries with read-your-writes guarantees.
 
+#### Phase 1: Ingress, Payment & Inventory Saga
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client
-    participant Gateway as API Gateway (Idempotency Filter)
-    participant Orchestrator as Saga Orchestrator
-    participant PaymentSvc as Payment Service
-    participant InventorySvc as Inventory Service (Atomic Write)
-    participant EventStore as Append-Only Event Store
-    participant Projection as CQRS Projection (Read Model)
+    participant GW as Client -> Gateway
+    participant Orch as Saga Orchestrator
+    participant Svc as Payment & Inventory
 
-    Client->>Gateway: POST /orders (Idempotency-Key: idemp_ord_777)
-    Gateway->>Gateway: Verify Key & Payload Hash in Redis/DB
-    Gateway->>Orchestrator: Dispatch CreateOrder Command
-    Orchestrator->>EventStore: Append(OrderPlaced)
+    GW->>GW: Verify Idempotency-Key & Hash
+    GW->>Orch: Dispatch CreateOrder
+    Orch->>Svc: T1: Capture Payment ($250)
+    Svc-->>Orch: 200 OK (ch_abc)
+    Orch->>Svc: T2: Atomic Reserve (SKU-44)
+    Svc-->>Orch: 200 OK (Reserved)
+    Orch-->>GW: 201 Created (Order Confirmed)
+```
 
-    Orchestrator->>PaymentSvc: T1: Capture Payment (USD 250.00)
-    PaymentSvc-->>Orchestrator: 200 OK (charge_id: "ch_abc")
-    Orchestrator->>EventStore: Append(PaymentCaptured)
+#### Phase 2: Event Sourcing & CQRS Projection
 
-    Orchestrator->>InventorySvc: T2: Reserve Stock (SKU-44, qty: 1)
-    Note over InventorySvc: Atomic UPDATE ... WHERE reserved + qty <= total
-    InventorySvc-->>Orchestrator: 200 OK (Reservation Confirmed)
-    Orchestrator->>EventStore: Append(InventoryReserved)
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Orch as Saga Orchestrator
+    participant Store as Append-Only Event Store
+    participant Proj as CQRS Read Model
 
-    Orchestrator->>EventStore: Append(OrderConfirmed)
-    EventStore-->>Projection: Async Event Consumer Projects into order_summary
-    Gateway-->>Client: 201 Created (Order Confirmed + Write-Side Fallback)
+    Orch->>Store: Append(OrderPlaced)
+    Orch->>Store: Append(PaymentCaptured)
+    Orch->>Store: Append(InventoryReserved)
+    Orch->>Store: Append(OrderConfirmed)
+    Store-->>Proj: Async Consumer updates order_summary
 ```
 
 ---
@@ -43,28 +47,24 @@ sequenceDiagram
 
 This capstone integrates every pattern mastered in this track into an end-to-end, crash-resilient distributed system.
 
+#### Write & Saga Path
+
 ```mermaid
 flowchart TD
-    subgraph Ingress["Ingress & Idempotency Boundary"]
-        C["Client Request"] -->|POST orders| IKey["Idempotency Filter (Module 01) - Hash verification & Deduping"]
-    end
+    C["Client POST /orders"] --> IK["Idempotency Filter (Mod 01)"]
+    IK --> SO["Saga Coordinator (Mod 04/08)"]
+    SO -->|"T1/T2"| SVC["Pay & Inv (Mod 02)<br/>Fail? Refund/Release"]
+    SO -->|Append| ES[("Event Store (Mod 06)")]
+```
 
-    subgraph Coordination["Saga Orchestration & Resilience"]
-        IKey -->|Valid Command| SO["Saga Coordinator (Module 04 / 08) - Crash-Resilient State Machine"]
-        SO -->|T1 Authorize and Capture| PS["Payment Gateway"]
-        SO -->|T2 Conditional Reserve| IS["Inventory Store (Module 02) - Atomic Fencing & Conditional Locks"]
-        SO -. Failure Compensate .-> C1["Refund Payment (C1)"]
-        SO -. Failure Compensate .-> C2["Release Inventory (C2)"]
-    end
+#### Event Store & CQRS Read Path
 
-    subgraph Persistence["Storage & Read Layer"]
-        SO -->|Append Events| ES[("Event Store (Module 06) - Immutable Source of Truth")]
-        ES -->|Async CDC or Tail Log| PRJ["Projection Worker"]
-        PRJ -->|Materialize Views| RM[("CQRS Read Model (Module 05) - order_summary")]
-        C -->|GET order by id| RYW["Read-Your-Writes Cache Check"]
-        RYW -->|Author Cache Hit| ES
-        RYW -->|General Query| RM
-    end
+```mermaid
+flowchart TD
+    ES[("Event Store (Mod 06)")] -->|CDC| PRJ["CQRS Read Model (Mod 05)"]
+    C["Client GET /order"] --> RYW{"Read-Your-Writes?"}
+    RYW -->|Recent Author| ES
+    RYW -->|General| PRJ
 ```
 
 ### Architectural Seam Reference Matrix
@@ -84,30 +84,16 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    participant OrderA as Order A (Client)
-    participant OrderB as Order B (Client)
-    participant Orchestrator as Saga Orchestrator
-    participant Payment as Payment Gateway
-    participant Inventory as Inventory DB (Stock = 1)
+    participant Orders as Order A & B
+    participant Orch as Saga Orchestrator
+    participant Svc as Pay & Inv (Stock=1)
 
-    OrderA->>Orchestrator: Checkout SKU-99 (Qty: 1)
-    OrderB->>Orchestrator: Checkout SKU-99 (Qty: 1)
-
-    Orchestrator->>Payment: Charge Card A (USD 100) -> SUCCESS
-    Orchestrator->>Payment: Charge Card B (USD 100) -> SUCCESS
-
-    Note over Orchestrator,Inventory: Contended Step: Atomic Reservation
-    Orchestrator->>Inventory: UPDATE stock SET reserved = reserved + 1 WHERE sku = 'SKU-99' AND (stock - reserved) >= 1
-    Inventory-->>Orchestrator: Rows Affected: 1 (Order A Wins)
-
-    Orchestrator->>Inventory: UPDATE stock SET reserved = reserved + 1 WHERE sku = 'SKU-99' AND (stock - reserved) >= 1
-    Inventory-->>Orchestrator: Rows Affected: 0 (Order B Loses: Out of Stock!)
-
-    Note over Orchestrator,Payment: Compensation Triggered for Order B
-    Orchestrator->>Payment: Refund Charge B (USD 100, Reason: OOS)
-    Payment-->>Orchestrator: Refund Confirmed
-    Orchestrator-->>OrderB: 409 Conflict: Sold Out (Payment Fully Refunded)
-    Orchestrator-->>OrderA: 201 Created: Order Confirmed
+    Orders->>Orch: Concurrent Checkout SKU-99 (Qty: 1)
+    Orch->>Svc: Charge A & B ($100 each) -> OK
+    Orch->>Svc: Atomic Reserve A (stock - res >= 1) -> 1 row (Wins)
+    Orch->>Svc: Atomic Reserve B (stock - res >= 1) -> 0 rows (OOS)
+    Orch->>Svc: Compensate: Refund Card B ($100)
+    Orch-->>Orders: A: 201 Created | B: 409 Conflict (Refunded)
 ```
 
 ---
@@ -123,18 +109,17 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    participant FlashSale as Flash Sale Traffic (50,000 req/sec)
-    participant AppServer as Node.js Checkout Cluster
-    participant RedisLock as Redis Lock (SET NX EX 5)
-    participant MySQL as MySQL Inventory DB
+    participant App as Checkout Nodes (A & B)
+    participant Redis as Redis Lock (TTL: 5s)
+    participant MySQL as MySQL Inventory
 
-    FlashSale->>AppServer: 2,000 Concurrent Requests for Limited Shoe (100 in stock)
-    AppServer->>RedisLock: Acquire Lock (key: lock:sku_shoe)
-    Note over AppServer: GC Pause / Latency Spike: Lock expires after 5s!
-    AppServer->>RedisLock: Node B acquires expired lock!
-    AppServer->>MySQL: Node A wakes up and writes: reserved = reserved + 1
-    AppServer->>MySQL: Node B writes: reserved = reserved + 1
-    Note over MySQL: Oversold by 1,400 pairs! Company owes USD 280,000 in refunds & apology coupons.
+    Note over App: 2,000 reqs for 100 shoes
+    App->>Redis: Node A acquires lock:sku_shoe
+    Note over App: Node A GC pause -> 5s TTL expires!
+    App->>Redis: Node B acquires expired lock!
+    App->>MySQL: Node A wakes & writes reserved + 1
+    App->>MySQL: Node B writes reserved + 1
+    Note over MySQL: Oversold 1,400 pairs ($280k loss)!
 ```
 
 ### Incident Post-Mortem

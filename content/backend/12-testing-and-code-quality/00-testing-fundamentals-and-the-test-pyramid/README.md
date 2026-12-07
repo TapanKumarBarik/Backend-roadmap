@@ -18,30 +18,36 @@
 
 The test pyramid dictates the distribution of automated tests across your codebase. Inverting this pyramid creates a fragile, slow CI pipeline that degrades developer velocity and masks regressions.
 
+#### Ideal Test Pyramid (Fast, Deterministic)
+
 ```mermaid
 flowchart TD
-    subgraph IdealPyramid["Ideal Test Pyramid (Fast, Cheap, Deterministic)"]
-        direction TB
-        E2E1["🔼 E2E Tests (5%)<br/>• Slow (Seconds to Minutes)<br/>• External browsers / real networks<br/>• Broadest scope, high flakiness"]
-        Int1["🔶 Integration Tests (20%)<br/>• Medium (100ms - 2s)<br/>• Real DB containers, TestClient, wiring<br/>• Verifies I/O & boundaries"]
-        Unit1["🟩 Unit Tests (75%)<br/>• Blazing Fast (< 5ms each)<br/>• In-memory fakes, pure functions<br/>• High precision root-cause isolation"]
-        
-        E2E1 --> Int1
-        Int1 --> Unit1
-    end
+    E2E1["🔼 E2E Tests (5%)<br/>Slow (sec-min), real networks, high flakiness"]
+    Int1["🔶 Integration Tests (20%)<br/>Medium (100ms-2s), real DB containers"]
+    Unit1["🟩 Unit Tests (75%)<br/>Fast (<5ms), in-memory fakes, high precision"]
 
-    subgraph IceCreamCone["The Inverted Ice-Cream Cone Anti-Pattern"]
-        direction TB
-        E2E2["💥 70% E2E UI / Selenium Tests<br/>(Slow, flaky, 45-minute CI runs)"]
-        Int2["⚠️ 20% Integration Tests"]
-        Unit2["❌ 10% Unit Tests<br/>(Zero coverage of core domain edge cases)"]
-        
-        E2E2 --> Int2
-        Int2 --> Unit2
-    end
+    E2E1 --> Int1
+    Int1 --> Unit1
 
-    style IdealPyramid fill:#d4edda,stroke:#28a745,stroke-width:2px
-    style IceCreamCone fill:#f8d7da,stroke:#dc3545,stroke-width:2px
+    style E2E1 fill:#f8d7da,stroke:#dc3545
+    style Int1 fill:#fff3cd,stroke:#856404
+    style Unit1 fill:#d4edda,stroke:#28a745
+```
+
+#### Inverted Ice-Cream Cone Anti-Pattern
+
+```mermaid
+flowchart TD
+    E2E2["💥 70% E2E UI / Selenium Tests<br/>Slow, flaky, 45-min CI runs"]
+    Int2["⚠️ 20% Integration Tests"]
+    Unit2["❌ 10% Unit Tests<br/>Zero domain edge-case coverage"]
+
+    E2E2 --> Int2
+    Int2 --> Unit2
+
+    style E2E2 fill:#f8d7da,stroke:#dc3545
+    style Int2 fill:#fff3cd,stroke:#856404
+    style Unit2 fill:#f8d7da,stroke:#dc3545
 ```
 
 ---
@@ -50,21 +56,24 @@ flowchart TD
 
 Gerard Meszaros' classic taxonomy categorizes the five distinct types of test doubles and their verification mechanisms:
 
+#### State Verification Doubles (Assert on Return Values & State)
+
 ```mermaid
-flowchart TD
-    Doubles["🎭 Test Doubles (Generic Substitutes)"]
-    
-    Doubles --> StateVerify["📊 State Verification<br/>(Assert on return values & in-memory state)"]
-    Doubles --> InteractionVerify["🔍 Interaction Verification<br/>(Assert that specific calls & parameters occurred)"]
-
-    StateVerify --> Dummy["1. Dummy<br/>Passed around to satisfy method signatures;<br/>never actually inspected or used."]
-    StateVerify --> Stub["2. Stub<br/>Provides canned, hardcoded responses to invocations.<br/>Feeds input to the System Under Test (SUT)."]
-    StateVerify --> Fake["3. Fake<br/>Fully functional in-memory implementation<br/>(e.g., InMemoryOrderRepository using a Map)."]
-
-    InteractionVerify --> Spy["4. Spy<br/>Wraps a real or stubbed dependency;<br/>passively records invocation history for later assertions."]
-    InteractionVerify --> Mock["5. Mock<br/>Configured with strict upfront expectations<br/>(e.g., must be called exactly once with specific args)."]
+flowchart LR
+    StateVerify["📊 State Verification"] --> Dummy["1. Dummy<br/>Satisfies signature"]
+    StateVerify --> Stub["2. Stub<br/>Canned responses"]
+    StateVerify --> Fake["3. Fake<br/>In-memory impl"]
 
     style StateVerify fill:#cce5ff,stroke:#004085,stroke-width:2px
+```
+
+#### Interaction Verification Doubles (Assert on Calls & Parameters)
+
+```mermaid
+flowchart LR
+    InteractionVerify["🔍 Interaction Verification"] --> Spy["4. Spy<br/>Records calls"]
+    InteractionVerify --> Mock["5. Mock<br/>Strict expectations"]
+
     style InteractionVerify fill:#fff3cd,stroke:#856404,stroke-width:2px
 ```
 
@@ -121,22 +130,17 @@ When the engineer pushed the one-line hotfix, the CI pipeline required **45 minu
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Customer as Billing Outage
     participant Eng as Backend Engineer
-    participant Git as GitHub CI Pipeline
-    participant E2E as 620 E2E Selenium Tests
-    participant Sandbox as 3rd-Party Payment Sandbox
-    participant Prod as Production Kubernetes
+    participant CI as CI (620 E2E Tests)
+    participant Ext as Sandbox / Prod
 
-    Note over Customer: Double charges occurring ($15,000/min)!
-    Eng->>Git: Push 1-line Domain Hotfix (09:32 AM)
-    Git->>E2E: Launch CI Suite (Inverted Pyramid)
-    Note over E2E: Running 620 heavyweight tests...<br/>Takes 45 minutes!
-    E2E->>Sandbox: Flaky HTTP Sandbox Call (09:55 AM)
-    Sandbox--xE2E: 504 Gateway Timeout (Sandbox Flake)
-    E2E--xGit: ❌ CI Build FAILED (3 Flaky E2E Tests Failed)
-    Note over Eng,Git: Pipeline BLOCKED. Cannot release hotfix!<br/>Engineers scramble to bypass security gates!
-    Eng->>Prod: Manual Force Push to Production (10:13 AM)
+    Note over Eng,Ext: Double charges occurring ($15k/min)
+    Eng->>CI: Push 1-line hotfix (09:32 AM)
+    Note over CI: Runs 620 Selenium tests (45 min)
+    CI->>Ext: Flaky HTTP sandbox call (09:55 AM)
+    Ext--xCI: 504 Gateway Timeout (flake)
+    CI--xEng: ❌ Build FAILED (pipeline blocked)
+    Eng->>Ext: Manual force-push to Prod (10:13 AM)
 ```
 
 #### 2. Root Cause Analysis

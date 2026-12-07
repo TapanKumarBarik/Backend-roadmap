@@ -18,34 +18,10 @@ Hardening is an architectural envelope that spans the edge ingress, reverse prox
 
 ```mermaid
 flowchart TD
-    subgraph BrowserSandbox ["Browser Client Runtime"]
-        DOMEngine["DOM & HTML Parser"]
-        NetworkStack["Browser Network Layer"]
-        HSTSStore["Preload HSTS Cache"]
-    end
-
-    subgraph EdgePerimeter ["Edge & Ingress (Cloudflare / NGINX / Envoy)"]
-        TLS["TLS 1.3 Termination<br/>(Enforces Modern Ciphers)"]
-        HeaderInjector["Security Header Injector"]
-        HeaderStripper["Banner Stripper<br/>(Removes Server: nginx, X-Powered-By)"]
-    end
-
-    subgraph ApplicationBackend ["Backend Microservice Runtime"]
-        AppMiddleware["Global Security Headers Middleware"]
-        CORSGuard["Strict Origin Allowlist Guard"]
-        ErrorHandler["Generic Production Error Boundary<br/>(debug=False: Zero Stack Traces)"]
-    end
-
-    NetworkStack -->|"1. Inbound Request"| TLS
-    TLS --> HeaderStripper
-    HeaderStripper --> AppMiddleware
-    AppMiddleware --> CORSGuard
-    CORSGuard --> ErrorHandler
-    ErrorHandler -->|"2. Response Payload"| AppMiddleware
-    AppMiddleware -->|"3. Injects HSTS, CSP, nosniff, frame-ancestors"| HeaderInjector
-    HeaderInjector --> NetworkStack
-    NetworkStack -->|"Enforce HTTPS Only"| HSTSStore
-    NetworkStack -->|"Block hostile <iframe>"| DOMEngine
+    Browser["Browser Sandbox<br/>(DOM, Network Stack, HSTS Cache)"] -->|"1. Inbound HTTPS"| Edge["Edge Ingress (CDN / NGINX / Envoy)<br/>(TLS 1.3 + Strip Server Banners)"]
+    Edge -->|"2. Forward Request"| App["Backend Runtime<br/>(Headers MW + CORS + Generic Error)"]
+    App -->|"3. Response"| Edge
+    Edge -->|"4. Inject HSTS, CSP, nosniff, frame-ancestors"| Browser
 ```
 
 ### The SSL-Stripping Downgrade MITM Attack vs. HSTS Preload
@@ -54,23 +30,18 @@ Without HTTP Strict Transport Security (HSTS), an active Man-in-the-Middle (MITM
 
 ```mermaid
 sequenceDiagram
-    autonumber
     actor Victim as Victim Browser
-    participant MITM as Network Attacker (SSL-Strip Proxy)
-    participant Origin as Secure Banking Backend (bank.com)
+    participant MITM as SSL-Strip Attacker
+    participant Origin as Bank (bank.com)
 
-    Note over Victim,MITM: Victim navigates to "bank.com" (defaults to http://bank.com)
-    alt Vulnerable Flow (Without HSTS)
+    alt Vulnerable (No HSTS)
         Victim->>MITM: GET http://bank.com/
-        MITM->>Origin: GET https://bank.com/ (Legitimate TLS Connection)
-        Origin-->>MITM: 200 OK (Confidential HTML + Cookies)
-        MITM-->>Victim: 200 OK (Plaintext HTTP, Strips HTTPS Links)
-        Note over MITM: Attacker intercepts cleartext credentials in flight!
-    else Hardened Flow (HSTS Preloaded)
-        Note over Victim: Browser checks internal HSTS Preload List
-        Victim->>Victim: Upgrades connection internally: http:// -> https://
-        Victim->>Origin: Direct TLS 1.3 Connection (Direct to bank.com)
-        Note over MITM: MITM cannot intercept or downgrade traffic without TLS error!
+        MITM->>Origin: GET https://bank.com/
+        Origin-->>MITM: 200 OK (HTML + Cookies)
+        MITM-->>Victim: 200 OK (Plaintext HTTP -> steals creds!)
+    else Hardened (HSTS Preload)
+        Victim->>Origin: Internal http -> https upgrade (TLS 1.3)
+        Note over MITM: Cannot intercept or downgrade!
     end
 ```
 
@@ -111,19 +82,16 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor Victim as Authenticated Bank Customer
-    participant MaliciousSite as FreeGamePromo.com (Attacker Origin)
-    participant BankAPI as BankPortal.com (Vulnerable Origin)
+    actor Victim as Bank Customer
+    participant Evil as FreeGamePromo.com
+    participant Bank as BankPortal.com
 
-    Victim->>BankAPI: Logs in legitimately (Session cookie active)
-    Victim->>MaliciousSite: Navigates to promo page ("Click here to claim \$100 gift card")
-    Note over MaliciousSite: Attacker loads BankPortal.com/transfer inside invisible <iframe> (opacity: 0.001)
-    Note over MaliciousSite: The "Confirm \$500 Transfer" button is aligned directly over the "Claim Gift Card" button
-    Victim->>MaliciousSite: Clicks "Claim Gift Card"
-    Note over Victim,BankAPI: Browser registers click on the underlying invisible BankPortal.com iframe!
-    BankAPI->>BankAPI: Executes Transfer: \$500 sent to Attacker account
-    BankAPI-->>Victim: 200 OK Transfer Confirmed
+    Victim->>Bank: Logs in (Session cookie active)
+    Victim->>Evil: Opens promo page
+    Note over Evil: Embeds BankPortal/transfer in invisible iframe
+    Victim->>Evil: Clicks "Claim Gift Card"
+    Note over Victim,Bank: Click hits hidden "Confirm \$500 Wire"
+    Bank-->>Victim: 200 OK (\$500 sent to Attacker)
 ```
 
 #### What Happened & Root Cause

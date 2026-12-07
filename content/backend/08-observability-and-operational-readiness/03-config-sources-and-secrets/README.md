@@ -19,29 +19,9 @@ Configuration values and secrets travel different security pathways. While non-s
 
 ```mermaid
 flowchart TD
-    subgraph SecretVault["Centralized Secrets Management (Encrypted at Rest)"]
-        Vault["HashiCorp Vault / AWS Secrets Manager / GCP Secret Manager"]
-        KMS["Cloud KMS Master Encryption Key"]
-        Vault <--> KMS
-    end
-
-    subgraph Kubernetes["Container Orchestration Cluster"]
-        ESO["External Secrets Operator (ESO)"]
-        Vault -->|mTLS Sync via Workload Identity| ESO
-        ESO --> K8sSecret["Kubernetes Secret (Memory-Backed tmpfs)"]
-        
-        subgraph Pod["Application Pod"]
-            K8sSecret -->|Mount as File| Tmpfs["/run/secrets/db_password (tmpfs)"]
-            K8sSecret -.->|Inject as Env| EnvVar["DB_PASSWORD (Env Var)"]
-            
-            subgraph AppProcess["App Runtime Process"]
-                Loader["Config & Secret Loader"]
-                Tmpfs --> Loader
-                EnvVar --> Loader
-                Loader --> Memory["RAM Heap (Masked as SecretStr)"]
-            end
-        end
-    end
+    Vault["Secrets Manager / Vault (+ KMS)"] -->|mTLS Workload ID| ESO["External Secrets Op -> K8s tmpfs"]
+    ESO --> Mount["/run/secrets/* or DB_PASSWORD"]
+    Mount --> Loader["App Loader -> RAM (SecretStr)"]
 ```
 
 ### The Git Commit Secret Leak Anatomy (Why `git rm` Fails)
@@ -50,43 +30,26 @@ flowchart TD
 sequenceDiagram
     autonumber
     participant Dev as Developer
-    participant Git as Local Git History
-    participant Remote as GitHub / GitLab
-    participant Bot as Automated Threat Scraper
-    participant Cloud as Cloud Provider (AWS/GCP)
+    participant Git as Git & Remote
+    participant Attacker as Bot & Cloud
 
-    Dev->>Git: git commit -m "add payment feature" (Includes .env with AWS keys)
-    Dev->>Remote: git push origin main
-    Note over Remote: Remote receives commit SHA "a1b2c3d"
-    Remote->>Bot: Public commit hook / Event stream indexed (< 60s)
-    Bot->>Cloud: Extract AWS_ACCESS_KEY_ID & AWS_SECRET_ACCESS_KEY
-    Bot->>Cloud: Launch 128 GPU crypto-mining instances
-    
-    rect rgb(255, 240, 240)
-    note over Dev, Remote: The Ineffective "Fix"
-    Dev->>Git: git rm .env && git commit -m "delete secret"
-    Dev->>Remote: git push origin main
-    Note over Remote: Secret is removed from HEAD, BUT STILL EXISTS IN COMMIT "a1b2c3d"!
-    Note over Remote: Anyone who cloned or forks retain the full commit history!
-    end
+    Dev->>Git: git commit & push (.env with AWS keys)
+    Note over Git: Commit SHA "a1b2c3d" indexed (< 60s)
+    Git->>Attacker: Public stream scraped by bot
+    Attacker->>Attacker: Launch 128 GPU miners in AWS
+    Dev->>Git: git rm .env && git push (Ineffective!)
+    Note over Git: Removed from HEAD, still in "a1b2c3d"!<br/>Clones & forks retain full history
 ```
 
 ### Dynamic Secret Rotation Lifecycle (Zero Downtime)
 
 ```mermaid
 stateDiagram-v2
-    direction TB
-    [*] --> Active_Key_V1: Key V1 Active in Production
-    Active_Key_V1 --> Rotation_Initiated: Vault Generates Key V2
-    
-    state Rotation_Initiated {
-        Dual_Verification_Window: System Accepts Key V1 OR Key V2
-        Update_Consumers: Background Service Loads Key V2
-    }
-
-    Rotation_Initiated --> Fully_Migrated: All Replicas Verified on Key V2
-    Fully_Migrated --> Key_V1_Revoked: Revoke Key V1 in Vault / Database
-    Key_V1_Revoked --> [*]: Steady State on Key V2
+    [*] --> Active_V1: Key V1 Active
+    Active_V1 --> Dual_Window: Vault Generates Key V2
+    Dual_Window --> Migrated: Accept V1 or V2; Replicas Load V2
+    Migrated --> Revoked: Revoke Key V1
+    Revoked --> [*]: Steady State on Key V2
 ```
 
 ---
@@ -139,21 +102,16 @@ Four minutes later, the adversary used the leaked credentials to call the AWS EC
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Dev as Developer
-    participant GitHub as Public GitHub Repo
-    participant Bot as Threat Actor Bot
-    participant AWS as AWS EC2 Control Plane
-    participant SecOps as Cloud SecOps Team
+    participant Dev as Dev & GitHub
+    participant Bot as Threat Bot
+    participant Cloud as AWS & SecOps
 
-    Dev->>GitHub: git push origin main (Contains un-gitignored .env with root AWS key)
-    Note over GitHub: Public commit indexed within 60 seconds
-    GitHub->>Bot: Commit event scraped by automated scanner
-    Bot->>AWS: Authenticate with stolen AWS keys
-    Bot->>AWS: Request instance quota increase & launch 128 GPU mining instances
-    Note over AWS: Compute bill accumulates at $1,200/hour
-    AWS-->>SecOps: Automated GuardDuty Anomaly Alert (Unusual API activity)
-    SecOps->>AWS: Revoke IAM Access Key immediately
-    SecOps->>AWS: Terminate rogue GPU instances across all 6 regions
+    Dev->>Dev: git push public repo (un-gitignored .env)
+    Dev->>Bot: Commit scraped within 60s
+    Bot->>Cloud: Authenticate with stolen root keys
+    Bot->>Cloud: Launch 128 GPU miners ($1,200/hr)
+    Note over Cloud: GuardDuty Anomaly Alert fires
+    Cloud->>Cloud: Revoke IAM key & terminate GPUs
 ```
 
 #### Root Cause

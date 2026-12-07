@@ -21,20 +21,20 @@ When a document string is indexed:
 
 ```mermaid
 flowchart TD
-    Raw["Input String: 'Ultra Running Shoes!'"]
+    Raw["Input: 'Ultra Running Shoes!'"]
 
-    subgraph TextPipeline["Text Field Pipeline (type: 'text')"]
+    subgraph TextPipeline["Text ('text')"]
         direction TB
-        T1["Standard Tokenizer: ['Ultra', 'Running', 'Shoes']"]
-        T2["Lowercase Filter: ['ultra', 'running', 'shoes']"]
-        T3["Stemmer / Stopwords: ['ultra', 'run', 'shoe']"]
-        T3 --> II["Inverted Index Postings<br/>Matches: 'run', 'shoes', 'running'"]
+        T1["Tokenize + Lower:<br/>['ultra','running','shoes']"]
+        T2["Stem -> Inverted Index:<br/>['ultra','run','shoe']"]
+        T1 --> T2
     end
 
-    subgraph KeywordPipeline["Keyword Field Pipeline (type: 'keyword')"]
+    subgraph KeywordPipeline["Keyword ('keyword')"]
         direction TB
-        K1["Bypasses Analysis<br/>Stores exact: 'Ultra Running Shoes!'"]
-        K1 --> DV["Doc Values (Columnar Disk Storage)<br/>Enables Sorting, Faceting, Terms Aggregations"]
+        K1["Exact: 'Ultra Running...'"]
+        K2["Doc Values (Columnar)<br/>Sort, Facets, Aggs"]
+        K1 --> K2
     end
 
     Raw --> TextPipeline
@@ -69,24 +69,14 @@ If arbitrary user-supplied JSON keys are indexed into an index configured with `
 
 ```mermaid
 flowchart TD
-    subgraph Payload["User Ingress (Arbitrary Dynamic Keys)"]
-        J1["Doc 1: {'metadata': {'device_1928': 'iOS'}}"]
-        J2["Doc 2: {'metadata': {'device_8841': 'Android'}}"]
-        J3["Doc 100000: {'metadata': {'device_N': '...'}}"]
-    end
+    Payload["User Ingress (Dynamic Keys)<br/>Doc 1: {'device_1928': 'iOS'}<br/>Doc 2: {'device_8841': 'Android'}<br/>Doc 100k: {'device_N': '...'}"]
+    ClusterState["Master Node: Cluster State (RAM)<br/>Tracks every field across all shards"]
+    OOM["Cluster State Bloat (>200MB)<br/>Thread Pool Starvation -> CRASH"]
 
-    subgraph ES["Elasticsearch Master Node"]
-        ClusterState["Cluster State Metadata (RAM)<br/>Tracks every field name and type across all shards"]
-    end
-
-    J1 -->|Generates 1 new field| ClusterState
-    J2 -->|Generates 1 new field| ClusterState
-    J3 -->|Explosion: 100,000 unique fields!| ClusterState
-
-    ClusterState --> OOM["Cluster State Bloat (>200MB)<br/>Master Node Thread Pool Starvation<br/>FATAL CLUSTER CRASH"]
+    Payload -->|100,000 unique fields!| ClusterState --> OOM
 
     style Payload fill:#ffebee,stroke:#c62828,stroke-width:2px
-    style ES fill:#fce4ec,stroke:#c2185b,stroke-width:2px
+    style ClusterState fill:#fce4ec,stroke:#c2185b,stroke-width:2px
     style OOM fill:#b71c1c,stroke:#ffffff,color:#ffffff,stroke-width:2px
 ```
 
@@ -155,22 +145,16 @@ The cluster state ballooned from 3 MB to **380 MB**. Every time a node joined or
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as Telemetry Producer
-    participant Ingest as ES Ingest Node
-    participant Master as ES Master Node (32GB RAM)
+    participant Client as Producer / Ingest
+    participant Master as ES Master Node (32GB)
     participant Data as ES Data Nodes
 
-    Client->>Ingest: POST /customer_events {"device_uuid_948a201": 42}
-    Ingest->>Master: Request Cluster State Update: Add field "device_uuid_948a201"
-    Note over Master: Appends field to Cluster State Metadata
-    Note over Master: Cluster State reaches 140,000 fields (Size: 380MB)
-    
-    Master->>Data: Broadcast 380MB Cluster State via TCP
-    Note over Data: Deserialization takes 8,000ms! JVM GC pauses triggered!
-    Data--xMaster: Heartbeat Ack Missing (Timeout > 5000ms)
-    Note over Master: Master assumes Data Node is dead! Drops Data Node!
-    
-    Note over Master: Node reassignment cascade -> Total Cluster Freeze!
+    Client->>Master: Add field "device_uuid_948a201"
+    Note over Master: Cluster State hits 140k fields (380MB)
+    Master->>Data: Broadcast 380MB Cluster State
+    Note over Data: Deserialization takes 8,000ms (GC pauses)
+    Data--xMaster: Heartbeat Ack Missing (>5000ms)
+    Note over Master: Drops Data Node -> Total Cluster Freeze!
 ```
 
 #### Root Cause Analysis

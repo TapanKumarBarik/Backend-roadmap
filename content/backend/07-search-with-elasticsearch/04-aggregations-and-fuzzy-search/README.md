@@ -19,25 +19,20 @@ Aggregations partition documents into **Buckets** (sets of documents) and comput
 
 ```mermaid
 flowchart TD
-    Root["All Matching Documents (Query / Filtered Set)"] --> B_Brand["Bucket Agg: terms('brand.keyword')"]
+    Root["Matching Documents"] --> B_Brand["Bucket: terms('brand.keyword')"]
     
-    B_Brand --> B1["Bucket: 'Nike' (doc_count: 140)"]
-    B_Brand --> B2["Bucket: 'Adidas' (doc_count: 95)"]
+    B_Brand --> B1["Bucket: 'Nike'<br/>(doc_count: 140)"]
+    B_Brand --> B2["Bucket: 'Adidas'<br/>(doc_count: 95)"]
     
-    B1 --> M1_Price["Metric: avg('price') -> $118.50"]
-    B1 --> M1_Stats["Metric: stats('stock') -> min: 2, max: 80"]
-    
-    B2 --> M2_Price["Metric: avg('price') -> $94.20"]
-    B2 --> M2_Stats["Metric: stats('stock') -> min: 0, max: 45"]
+    B1 --> M1["Metrics:<br/>avg(price) = $118.50<br/>stats(stock) = 2..80"]
+    B2 --> M2["Metrics:<br/>avg(price) = $94.20<br/>stats(stock) = 0..45"]
 
     style Root fill:#eceff1,stroke:#607d8b,stroke-width:2px
     style B_Brand fill:#e1f5fe,stroke:#0288d1,stroke-width:2px
     style B1 fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
     style B2 fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
-    style M1_Price fill:#fff3e0,stroke:#e65100,stroke-width:2px
-    style M1_Stats fill:#fff3e0,stroke:#e65100,stroke-width:2px
-    style M2_Price fill:#fff3e0,stroke:#e65100,stroke-width:2px
-    style M2_Stats fill:#fff3e0,stroke:#e65100,stroke-width:2px
+    style M1 fill:#fff3e0,stroke:#e65100,stroke-width:2px
+    style M2 fill:#fff3e0,stroke:#e65100,stroke-width:2px
 ```
 
 ---
@@ -47,19 +42,18 @@ flowchart TD
 Typo tolerance computes the minimum number of single-character operations required to transform string $A$ into string $B$:
 
 ```mermaid
-flowchart LR
+flowchart TD
     Input["User Query: 'runing'"]
     
-    subgraph Operations["Damerau-Levenshtein Operations (Distance = 1)"]
-        Ins["Insertion: 'runing' + 'n' -> 'running'"]
-        Del["Deletion: 'runing' - 'u' -> 'rning'"]
-        Sub["Substitution: 'runing' -> 't' -> 'tuning'"]
-        Trans["Transposition: 'ru' -> 'ur' -> 'urning'"]
+    subgraph Operations["Damerau-Levenshtein Ops (Distance = 1)"]
+        direction LR
+        Op1["Insert: +'n' -> 'running'<br/>Delete: -'u' -> 'rning'"]
+        Op2["Sub: 'r'->'t' -> 'tuning'<br/>Swap: 'ru'->'ur' -> 'urning'"]
     end
 
     Target["Inverted Index Term: 'running'"]
 
-    Input --> Ins --> Target
+    Input --> Op1 --> Target
 
     style Input fill:#ffebee,stroke:#c62828,stroke-width:2px
     style Operations fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
@@ -79,18 +73,13 @@ sequenceDiagram
     participant S1 as Shard 1
     participant S2 as Shard 2
 
-    Coord->>S1: Aggregate by Brand (Request Top 5)
-    Coord->>S2: Aggregate by Brand (Request Top 5)
-    
-    Note over S1: Local Top: Puma=100, Nike=90, Adidas=80, Asics=70, UnderArmour=60... (Brooks=55 dropped!)
-    S1-->>Coord: Return Top 5 (Omits Brooks)
-    
-    Note over S2: Local Top: Brooks=95, Nike=40, Puma=30, Reebok=20, Saucony=10
-    S2-->>Coord: Return Top 5 (Includes Brooks=95)
-    
-    Note over Coord: Sum Brooks: 0 + 95 = 95! (ACTUAL TOTAL: 55 + 95 = 150!)
-    Note over Coord: RESULT SKEW: Brooks undercounted due to shard boundary truncation!
-    Note over Coord: FIX: Configure shard_size: 20 so shards return deeper candidate pools!
+    Coord->>S1: Aggregate by Brand (Top 5)
+    Coord->>S2: Aggregate by Brand (Top 5)
+    Note over S1: Brooks=55 ranked 6th -> dropped!
+    S1-->>Coord: Top 5 (Omits Brooks)
+    Note over S2: Brooks=95 ranked 1st
+    S2-->>Coord: Top 5 (Brooks=95)
+    Note over Coord: Sum Brooks: 0+95=95 (Actual: 150!)<br/>FIX: Set shard_size: 20
 ```
 
 ---
@@ -151,26 +140,16 @@ The `user_id.keyword` field contained **48,000,000 unique UUID values**. When th
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Admin as Dashboard User
-    participant App as Analytics Gateway
-    participant Node1 as ES Data Node 1 (16GB Heap)
-    participant Node2 as ES Data Node 2 (16GB Heap)
-    participant Master as ES Master Node
+    participant App as Dashboard / Gateway
+    participant Node1 as Data Node 1 (16GB)
+    participant Cluster as Master & Node 2
 
-    Admin->>App: Load Dashboard (User Breakdown Widget)
-    App->>Node1: POST /logs/_search (terms: user_id.keyword, size: 1,000,000)
-    Note over Node1, Node2: 48,000,000 Unique UUIDs in index!
-    Note over Node1, Node2: Each node builds in-memory hash table for 1,000,000 string buckets!
-    Note over Node1: JVM Heap hits 15.9GB (99.8% capacity)
-    Note over Node1: Stop-The-World GC Pause (42,000ms)!
-    
-    Master->>Node1: Ping Node 1?
-    Node1--xMaster: [Blocked by JVM GC pause#59 · no response]
-    Master->>Master: Mark Node 1 DEAD! Evacuate Shards!
-    
-    Note over Node2: Node 2 inherits Node 1 shards -> OutOfMemoryError!
-    Node2--xMaster: Process died!
-    App-->>Admin: HTTP 504 Gateway Timeout (TOTAL FLEET OUTAGE)
+    App->>Node1: terms(user_id.keyword, size: 1,000,000)
+    Note over Node1: 48M UUIDs -> 1M buckets -> 99.8% Heap (42s GC!)
+    Cluster->>Node1: Master ping?
+    Node1--xCluster: No response (GC pause) -> Evicted!
+    Cluster-->>Cluster: Node 2 inherits shards -> OOM Crash!
+    Node1-->>App: HTTP 504 (Total Fleet Outage)
 ```
 
 #### Root Cause Analysis

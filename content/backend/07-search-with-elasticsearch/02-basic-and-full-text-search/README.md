@@ -20,21 +20,18 @@ When a user executes a `match` query, Elasticsearch runs the search string throu
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Doc as Document Ingress
+    participant Ingress as Doc / Query Ingress
     participant Analyzer as Standard Analyzer
-    participant Postings as Inverted Index (Postings)
-    participant Query as Search Query Ingress
+    participant Postings as Inverted Index
 
-    Note over Doc, Postings: INDEX TIME
-    Doc->>Analyzer: "The Quick Brown Fox!"
-    Analyzer->>Analyzer: Tokenize + Lowercase
-    Analyzer->>Postings: Store Terms: ['the', 'quick', 'brown', 'fox']
+    Note over Ingress,Postings: INDEX TIME
+    Ingress->>Analyzer: "The Quick Brown Fox!"
+    Analyzer->>Postings: Tokenize+Lowercase -> ['the','quick','brown','fox']
 
-    Note over Query, Postings: SEARCH TIME
-    Query->>Analyzer: match("description", "QUICK foxes")
-    Analyzer->>Analyzer: Tokenize + Lowercase -> ['quick', 'foxes']
-    Analyzer->>Postings: Lookup 'quick' in Postings List
-    Postings-->>Query: MATCH FOUND: Doc 1!
+    Note over Ingress,Postings: SEARCH TIME
+    Ingress->>Analyzer: match("description", "QUICK foxes")
+    Analyzer->>Postings: Lookup 'quick' in Postings
+    Postings-->>Ingress: MATCH FOUND: Doc 1!
 ```
 
 ---
@@ -45,24 +42,24 @@ Production search engines rarely issue raw single queries. The **`bool` query** 
 
 ```mermaid
 flowchart TD
-    subgraph BoolQuery["Compound Bool Query Pipeline"]
+    subgraph QueryContext["1. Query Context (_score)"]
         direction TB
-        
-        subgraph QueryContext["1. Query Context (Calculates Relevance Score: _score)"]
-            Must["must (AND)<br/>Document MUST match; contributes to _score<br/>e.g. match('title', 'running shoes')"]
-            Should["should (OR / Boost)<br/>Matches increase _score; optional unless must is absent<br/>e.g. match_phrase('title', 'trail running')"]
-        end
-
-        subgraph FilterContext["2. Filter Context (Zero-Scoring; Fast Bitset Cache)"]
-            Filter["filter (AND)<br/>Document MUST match; NO score calculated<br/>e.g. term('status', 'active'), range('price', lte: 100)"]
-            MustNot["must_not (NOT)<br/>Document MUST NOT match; NO score calculated<br/>e.g. term('in_stock', false)"]
-        end
+        Must["must (AND): _score<br/>match('title','running')"]
+        Should["should (OR): boost<br/>match_phrase('trail')"]
+        Must --> Should
     end
 
-    QueryContext --> FinalScore["Combine BM25 Scores<br/>_score = Score(must) + Score(should)"]
-    FilterContext --> BitsetFilter["Filter via Bitset Intersection<br/>(Cached in Memory)"]
+    subgraph FilterContext["2. Filter Context (Cached)"]
+        direction TB
+        Filter["filter (AND): no _score<br/>term('status','active')"]
+        MustNot["must_not (NOT): no _score<br/>term('in_stock', false)"]
+        Filter --> MustNot
+    end
 
-    FinalScore --> Result["Ranked Search Hits"]
+    QueryContext --> FinalScore["BM25 Scores"]
+    FilterContext --> BitsetFilter["Bitset Filter"]
+
+    FinalScore --> Result["Ranked Hits"]
     BitsetFilter --> Result
 
     style QueryContext fill:#e1f5fe,stroke:#0288d1,stroke-width:2px
@@ -134,18 +131,15 @@ Because `tenant_id`, `status`, and `created_at` were placed in `must`, Elasticse
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Shopper
-    participant API as Search API Gateway
+    participant Client as Shopper / API
     participant Node as ES Data Node (CPU 100%)
-    participant Lucene as Lucene Segment Engine
+    participant Lucene as Lucene Engine
 
-    Shopper->>API: GET /search?q=chair
-    API->>Node: POST /products/_search (must: [match, tenant_id, status, range])
-    Note over Node, Lucene: Query Context: Engine forced to compute BM25 scores on tenant_id!
-    Note over Node, Lucene: Zero bitset caching allowed!
+    Client->>Node: POST /products/_search (must: [match, tenant, status, range])
+    Node->>Lucene: Evaluate all 4 clauses in Query Context
+    Note over Node,Lucene: Forced to compute BM25 on tenant_id! Zero bitset cache!
     Note over Node: Search thread pool queue exceeds 1,000 tasks!
-    Node-->>API: 429 Too Many Requests (EsRejectedExecutionException)
-    API-->>Shopper: HTTP 504 Gateway Timeout!
+    Node-->>Client: 429 Too Many Requests -> HTTP 504 Timeout!
 ```
 
 #### Root Cause Analysis

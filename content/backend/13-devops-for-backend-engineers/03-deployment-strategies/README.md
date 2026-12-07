@@ -17,37 +17,12 @@ All zero-downtime deployment strategies must handle concurrent version coexisten
 
 ```mermaid
 flowchart TD
-    subgraph Traffic_Shifting["Traffic Routing & Rollout Models"]
-        direction TB
-        
-        subgraph Rolling["1. Rolling Deployment (Default)"]
-            LB1["Load Balancer"] --> R1_Old["v1.0 (Old - 66%)"]
-            LB1 --> R2_New["v2.0 (New - 33%)"]
-            Note1["Gradual replica replacement\nZero idle compute cost"]
-        end
-
-        subgraph BlueGreen["2. Blue/Green Deployment"]
-            Router["Active Router"] -- 100% Traffic --> Blue["Blue Pool (v1.0 Live)"]
-            Router -. Instant Cutover .-> Green["Green Pool (v2.0 Staged)"]
-            Note2["Near-instant rollback\nRequires 2x idle compute"]
-        end
-
-        subgraph Canary["3. Canary Deployment"]
-            LB3["Traffic Splitter"] -- 95% Traffic --> Stable["Stable Pool (v1.0)"]
-            LB3 -- 5% Traffic --> Can["Canary Pool (v2.0)"]
-            Note3["Blast radius bounded to 5%\nMetrics-driven auto-promotion"]
-        end
-    end
-
-    subgraph Data_Layer["The Immutable Constraint: Shared Production State"]
-        DB[("Single Production Database\n(Schema Must Support Both v1.0 and v2.0 Concurrently)")]
-    end
-
-    R1_Old --> DB
-    R2_New --> DB
-    Blue --> DB
-    Green --> DB
-    Stable --> DB
+    LB["Ingress / Load Balancer"]
+    LB -->|Rolling| Roll["v1.0 + v2.0"]
+    LB -->|Blue/Green| BG["v1.0 -> v2.0"]
+    LB -->|Canary| Can["95% v1 / 5% v2"]
+    Roll --> DB[("Shared DB (v1.0 & v2.0)")]
+    BG --> DB
     Can --> DB
 ```
 
@@ -103,20 +78,16 @@ During the 8-minute rollout window:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Customer as Mobile User
-    participant LB as Round-Robin Ingress
-    participant OldPod as Old Backend Replica (v1.0 - Expects 'zip')
-    participant NewPod as New Backend Replica (v2.0 - Expects 'postal_code')
+    actor Client as Client (via LB)
+    participant OldPod as Old Pod (v1.0: zip)
+    participant NewPod as New Pod (v2.0: postal_code)
 
-    Note over LB: Mid-Rollout: 50% v1.0 pods, 50% v2.0 pods active!
-    Customer->>LB: POST /orders { "postal_code": "90210" } (New Client)
-    LB->>OldPod: Routes to v1.0 Pod!
-    OldPod-->>Customer: 422 Unprocessable Entity: field 'zip' required!
-    
-    Customer->>LB: Retries: POST /orders { "zip": "90210" } (Old Client)
-    LB->>NewPod: Routes to v2.0 Pod!
-    NewPod-->>Customer: 422 Unprocessable Entity: field 'postal_code' required!
-    Note over Customer: Complete checkout gridlock! 100% of clients failing!
+    Note over OldPod,NewPod: Mid-Rollout: 50% v1.0 & 50% v2.0
+    Client->>OldPod: POST { "postal_code": "90210" }
+    OldPod-->>Client: 422 Error: 'zip' required!
+    Client->>NewPod: POST { "zip": "90210" }
+    NewPod-->>Client: 422 Error: 'postal_code' required!
+    Note over Client,NewPod: Checkout gridlock across all clients!
 ```
 
 #### Root Cause Analysis

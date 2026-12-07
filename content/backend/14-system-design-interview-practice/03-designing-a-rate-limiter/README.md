@@ -19,24 +19,23 @@
 
 Choosing the wrong algorithm introduces boundary bursts or uncontrollable memory consumption:
 
+#### Fixed & Sliding Window Limits
+
 ```mermaid
 flowchart TD
-    subgraph FixedWindow["Fixed Window Counter"]
-        FW1["Bucket [12:00 - 12:01]<br/>Max 100 reqs"]
-        FW2["Bucket [12:01 - 12:02]<br/>Max 100 reqs"]
-        FW_Burst["⚠️ Boundary Burst Risk:<br/>100 reqs at 12:00:59 + 100 reqs at 12:01:01<br/>= 200 reqs in 2 seconds!"]
-    end
+    FW["Fixed Window Counter<br/>[12:00–12:01]: 100 reqs<br/>[12:01–12:02]: 100 reqs<br/>⚠️ Boundary Burst: 200 reqs in 2s"]
+    SW["Sliding Window Log (Exact)<br/>Redis ZSET (score = ms)<br/>ZREMRANGEBYSCORE + ZCARD<br/>⚠️ O(N) memory per caller"]
+    FW ~~~ SW
+```
 
-    subgraph SlidingWindow["Sliding Window Log (Exact)"]
-        SW_Log["Redis Sorted Set (ZSET)<br/>Score = Timestamp (ms)<br/>ZREMRANGEBYSCORE: Drop t < now - window<br/>ZCARD: Count remaining<br/>⚠️ O(N) memory per caller"]
-    end
+#### Token Bucket Flow (Gold Standard)
 
-    subgraph TokenBucket["Token Bucket (Gold Standard)"]
-        TB_Refill["Refill: r tokens / sec<br/>(Computed lazily on arrival)"] --> TB_Bucket["Bucket Capacity: B<br/>(Tolerates controlled bursts up to B)"]
-        TB_Req["Incoming Request"] --> TB_Check{"Tokens >= 1?"}
-        TB_Check -->|"Yes"| TB_Allow["Consume 1 Token<br/>Allow Request (200 OK)"]
-        TB_Check -->|"No"| TB_Reject["HTTP 429 Too Many Requests<br/>Retry-After: delta_ms"]
-    end
+```mermaid
+flowchart TD
+    TB_Refill["Refill: r tokens/sec (lazy)"] --> TB_Bucket["Capacity: B (bursts up to B)"]
+    TB_Req["Incoming Request"] --> TB_Check{"Tokens >= 1?"}
+    TB_Check -->|"Yes"| TB_Allow["Consume 1 Token (200 OK)"]
+    TB_Check -->|"No"| TB_Reject["HTTP 429 + Retry-After"]
 ```
 
 ### 1.2 Distributed Gateway Architecture & Atomic Lua Scripting
@@ -46,23 +45,18 @@ In a distributed multi-node fleet, state cannot live in application memory. The 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as User / Bot Client
-    participant GW as API Gateway / Envoy Proxy
-    participant Redis as Redis Cluster (Atomic Lua)
-    participant Backend as Core Microservices
+    participant Client as Client
+    participant GW as API Gateway
+    participant Redis as Redis (Lua)
 
-    Client->>GW: POST /api/checkout (API-Key: usr_89a1)
-    GW->>Redis: EVALSHA token_bucket.lua (Key: rate:usr_89a1, Cap: 50, Rate: 10/s)
-    Note over Redis: Atomic Server-Side Execution:<br/>1. Compute elapsed time since last_updated<br/>2. Refill tokens = min(Cap, tokens + elapsed*rate)<br/>3. If tokens >= 1: tokens -= 1, return ALLOW<br/>4. Else: return REJECT + reset_time
-    Redis-->>GW: Result: [ALLOW=1, Remaining=42, ResetSeconds=1]
-
-    alt Allowed Path
-        GW->>Backend: Forward Request
-        Backend-->>GW: 200 OK Response
-        GW-->>Client: 200 OK + RateLimit-Remaining: 42
-    else Rejected Path
-        Redis-->>GW: Result: [ALLOW=0, Remaining=0, ResetSeconds=4]
-        GW-->>Client: 429 Too Many Requests + Retry-After: 4
+    Client->>GW: POST /api/checkout
+    GW->>Redis: EVALSHA token_bucket.lua
+    alt Allowed
+        Redis-->>GW: [ALLOW=1, Rem=42]
+        GW-->>Client: 200 OK (via Backend)
+    else Rejected
+        Redis-->>GW: [ALLOW=0, Reset=4s]
+        GW-->>Client: 429 Too Many Requests
     end
 ```
 
@@ -112,21 +106,16 @@ During a flash-sale event, an e-commerce platform configured a rate limiter to r
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Bot as Concurrent Bot Client (50 parallel threads)
     participant Pod1 as API Pod A
     participant Pod2 as API Pod B
-    participant Redis as Redis Cache (Counter = 0)
-    participant Core as Payment Gateway
+    participant Redis as Redis (Counter = 0)
 
-    Bot->>Pod1: POST /checkout (Thread 1)
-    Bot->>Pod2: POST /checkout (Thread 2)
-    Pod1->>Redis: GET rate:user_123 -> returns 0
-    Pod2->>Redis: GET rate:user_123 -> returns 0
-    Note over Pod1,Pod2: Both see 0 < 10! Race Condition!
-    Pod1->>Redis: INCR rate:user_123 -> returns 1
-    Pod2->>Redis: INCR rate:user_123 -> returns 2
-    Pod1->>Core: Process Payment 1 (SUCCESS)
-    Pod2->>Core: Process Payment 2 (SUCCESS - Limit Violated!)
+    Pod1->>Redis: GET rate:user_123 -> 0
+    Pod2->>Redis: GET rate:user_123 -> 0
+    Note over Pod1,Pod2: Both see 0 < 10 (Race!)
+    Pod1->>Redis: INCR rate:user_123 -> 1
+    Pod2->>Redis: INCR rate:user_123 -> 2
+    Note over Pod1,Pod2: Both charge Payment Gateway!
 ```
 
 ### The Post-Mortem & Fix

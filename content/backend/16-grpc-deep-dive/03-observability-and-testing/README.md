@@ -6,26 +6,18 @@
 
 ```mermaid
 sequenceDiagram
-    autonumber
     participant Client as Frontend Gateway
-    participant Interceptor as OpenTelemetry Server Interceptor
+    participant OTel as OTel Interceptor + Prom
     participant Handler as OrderService.GetOrder()
-    participant Prom as Prometheus Metrics Registry
 
-    Client->>Interceptor: RPC GetOrder() [Metadata: traceparent=00-4bf92f3577b3...]
-    Interceptor->>Interceptor: Extract W3C Trace Context & Start Server Span
-    Interceptor->>Prom: Inc(grpc_server_started_total, method="/shop.v1.OrderService/GetOrder")
-    Interceptor->>Handler: Invoke continuation(handler_call_details)
-    alt Handler Success
-        Handler-->>Interceptor: Return *pb.Order
-        Interceptor->>Prom: Inc(grpc_server_handled_total, code="OK")
-        Interceptor->>Prom: Observe(grpc_server_handling_seconds, duration)
-    else Order Not Found
-        Handler-->>Interceptor: context.Abort(NOT_FOUND, "Order missing")
-        Interceptor->>Prom: Inc(grpc_server_handled_total, code="NOT_FOUND")
-        Interceptor->>Prom: Observe(grpc_server_handling_seconds, duration)
+    Client->>OTel: GetOrder() [traceparent] -> Inc(started)
+    OTel->>Handler: Invoke continuation()
+    alt Success
+        Handler-->>OTel: *pb.Order -> Inc(OK) + Observe(sec)
+    else Not Found
+        Handler-->>OTel: Abort(NOT_FOUND) -> Inc(NOT_FOUND)
     end
-    Interceptor-->>Client: Return HTTP/2 Frame + Error Trailers
+    OTel-->>Client: HTTP/2 Frame + Trailers
 ```
 
 ---
@@ -36,18 +28,11 @@ In REST, every request is a single request/response cycle. In gRPC, a call can t
 
 ```mermaid
 flowchart TD
-    Req["Incoming RPC Call"] --> HandlerType{"Inspect Handler Type"}
-    
-    HandlerType -->|unary_unary| UU["Unary In, Unary Out<br/>(GetOrder)"]
-    HandlerType -->|unary_stream| US["Unary In, Server Stream Out<br/>(WatchOrders)<br/>MUST wrap generator!"]
-    HandlerType -->|stream_unary| SU["Client Stream In, Unary Out<br/>(UploadTelemetry)"]
-    HandlerType -->|stream_stream| SS["Bidirectional Stream<br/>(ChatSession)"]
-
-    UU --> Rebuild["Rebuild Handler with Preserved Serializers:<br/>request_deserializer & response_serializer"]
-    US --> Rebuild
-    SU --> Rebuild
-    SS --> Rebuild
-    Rebuild --> WrapExec["Execute inside try / finally block<br/>Record Metrics with context.code()"]
+    Type["RPC Handler Modality"]
+    Type -->|Unary Out| UGroup["unary_unary / stream_unary<br/>(GetOrder / UploadTelemetry)"]
+    Type -->|Stream Out| SGroup["unary_stream / stream_stream<br/>(MUST wrap generator!)"]
+    UGroup --> WrapExec["Rebuild Handler & Run in try/finally<br/>Record Metrics with context.code()"]
+    SGroup --> WrapExec
 ```
 
 ### The Standard Golden Four Prometheus Metrics
@@ -75,13 +60,11 @@ sequenceDiagram
     participant OrderSvc as Order Service
     participant PaymentSvc as Payment Service
 
-    Gateway->>Gateway: Generate TraceID (4bf92f3577b34da6a3ce929d0e0e4736)
-    Gateway->>OrderSvc: RPC CreateOrder() [metadata: traceparent=00-4bf9...-01]
-    Note over OrderSvc: Server Interceptor extracts traceparent
-    OrderSvc->>OrderSvc: Start Local Span (OrderSvc.CreateOrder)
-    Note over OrderSvc: MANDATORY: Inject context into outbound metadata!
-    OrderSvc->>PaymentSvc: RPC Charge() [metadata: traceparent=00-4bf9...-02]
-    Note over PaymentSvc: Child Span linked to parent TraceID! Single trace visualization!
+    Gateway->>Gateway: Generate TraceID (4bf9...)
+    Gateway->>OrderSvc: CreateOrder() [traceparent: ...-01]
+    Note over OrderSvc: Extract traceparent & start Span
+    OrderSvc->>PaymentSvc: Charge() [traceparent: ...-02]
+    Note over PaymentSvc: Child Span linked to TraceID!
 ```
 
 ---
@@ -91,20 +74,16 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as Web Checkout
-    participant Interceptor as Flawed Metrics Interceptor
-    participant Handler as Order Processing Logic
-    participant DB as Postgres Orders DB
-    participant Alert as PagerDuty Error Rate Alert
+    participant Client as Web / PagerDuty Alert
+    participant Interceptor as Flawed Interceptor
+    participant Handler as Handler / Postgres DB
 
-    Client->>Interceptor: POST /shop.v1.OrderService/CreateOrder
+    Client->>Interceptor: CreateOrder()
     Interceptor->>Handler: Forward Request
-    Handler->>DB: INSERT INTO orders ...
-    DB-->>Handler: ERROR: Connection Pool Exhausted (500)
-    Handler-->>Interceptor: context.abort(RESOURCE_EXHAUSTED)
-    Note over Interceptor: Code executed outside try/finally!<br/>RPC_HANDLED.inc(code="OK") was placed after handler call!<br/>Failing call NEVER increments counter!
-    Alert->>Alert: Query: sum(rate(failed)) / sum(rate(total)) = 0.00%
-    Note over Alert: Green Dashboard! No alerts triggered while 100% of checkouts fail!
+    Handler-->>Interceptor: DB Pool Exhausted -> abort(RESOURCE_EXHAUSTED)
+    Note over Interceptor: No try/finally! inc(code="OK")<br/>is skipped on exception!
+    Client->>Client: Error Rate = 0.00% (Green Dashboard!)
+    Note over Client: Silent 100% checkout blackout!
 ```
 
 ### Incident Post-Mortem

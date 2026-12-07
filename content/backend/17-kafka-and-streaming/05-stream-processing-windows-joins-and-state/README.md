@@ -7,24 +7,15 @@
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Sensor as IoT Event Producer
-    participant Engine as Stream Processing Engine
-    participant WindowState as Window State Store (Window: 10:00 - 10:05)
-    participant Output as Analytics Sink Topic
+    participant Sensor as IoT Producer
+    participant Engine as Stream Engine (10:00-10:05)
+    participant Output as Analytics Sink
 
-    Sensor->>Engine: Event A (EventTime: 10:01, IngestTime: 10:01) -> ON TIME
-    Engine->>WindowState: Accumulate Event A
-    Sensor->>Engine: Event B (EventTime: 10:04, IngestTime: 10:04) -> ON TIME
-    Engine->>WindowState: Accumulate Event B
-    Note over Engine: Clock advances: IngestTime is 10:06 (Past Window End 10:05)
-    Sensor->>Engine: Event C (EventTime: 10:03, IngestTime: 10:06) -> LATE ARRIVAL
-    alt Within Grace Period (Grace = 2m, Closes at 10:07)
-        Engine->>WindowState: Accepted! Updated Window Sum (10:00 - 10:05)
-    else Beyond Grace Period (> 10:07)
-        Engine->>Engine: DROPPED! Inc(late_dropped_events_total)
-    end
-    Note over Engine: Watermark passes 10:07: Window Finalized & Emitted
-    Engine->>Output: Emit Window Result (10:00 - 10:05)
+    Sensor->>Engine: Event A (10:01) & B (10:04) -> Accumulate
+    Note over Engine: IngestTime 10:06 (Grace=2m -> closes 10:07)
+    Sensor->>Engine: Event C (10:03) -> LATE ARRIVAL
+    Note over Engine: <= 10:07: Accepted into Window!<br/>(> 10:07: Dropped & inc late_dropped_total)
+    Engine->>Output: Watermark > 10:07 -> Emit Window Result
 ```
 
 ---
@@ -34,23 +25,9 @@ sequenceDiagram
 In event streaming, streams and tables represent two distinct perspectives on the same underlying data:
 
 ```mermaid
-flowchart LR
-    subgraph StreamView["The Stream (Changelog of Facts)"]
-        direction TB
-        S1["Offset 0: user-42 login (10:01)"]
-        S2["Offset 1: user-42 update_cart (10:03)"]
-        S3["Offset 2: user-42 logout (10:08)"]
-        SNote["Append-only log of occurrences<br/>Represented by cleanup.policy=delete"]
-    end
-
-    subgraph TableView["The Table (Current State View)"]
-        direction TB
-        T1["Key: user-42 -> Status: LOGGED_OUT"]
-        TNote["Materialized current state per key<br/>Represented by cleanup.policy=compact"]
-    end
-
-    StreamView -->|Aggregate / Fold by Key| TableView
-    TableView -->|"Emit Change Data Capture (CDC)"| StreamView
+flowchart TD
+    S["The Stream (Changelog of Facts)<br/>Off 0: login | Off 1: cart | Off 2: logout<br/>(cleanup.policy=delete)"] -->|"Aggregate / Fold by Key"| T["The Table (Current State View)<br/>Key: user-42 -> Status: LOGGED_OUT<br/>(cleanup.policy=compact)"]
+    T -->|"Emit Change Data Capture (CDC)"| S
 ```
 
 ### Window Typology Matrix
@@ -59,17 +36,8 @@ Stream engines group unbounded event streams into bounded segments using four fu
 
 ```mermaid
 flowchart TD
-    subgraph Tumbling["1. Tumbling Windows (Fixed, Non-Overlapping)"]
-        TW1["[10:00 - 10:05]"] --- TW2["[10:05 - 10:10]"] --- TW3["[10:10 - 10:15]"]
-    end
-    subgraph Hopping["2. Hopping Windows (Fixed, Overlapping Sliding)"]
-        HW1["[10:00 - 10:05]"]
-        HW2["[10:01 - 10:06]"]
-        HW3["[10:02 - 10:07]"]
-    end
-    subgraph Session["3. Session Windows (Inactivity Gap Driven)"]
-        SW1["Events: ● ● ● (Gap > 15m)"] --- SW2["Events: ● ●"]
-    end
+    TW["1. Tumbling Windows (Fixed, Non-Overlapping)<br/>[10:00-10:05] | [10:05-10:10] | [10:10-10:15]"] ~~~ HW["2. Hopping Windows (Fixed, Overlapping)<br/>[10:00-10:05], [10:01-10:06], [10:02-10:07]"]
+    HW ~~~ SW["3. Session Windows (Inactivity Gap > 15m)<br/>Events: ● ● ● --- (Gap > 15m) --- ● ●"]
 ```
 
 | Windowing Model | Boundaries | Overlap? | Primary Production Use Case |
@@ -83,19 +51,20 @@ flowchart TD
 
 ## 2. Stream Joins & Co-Partitioning Axiom
 
+#### Co-Partitioned Topics (Successful Join)
+
 ```mermaid
 flowchart TD
-    subgraph CoPartitioned["Co-Partitioned Topics (SUCCESSFUL JOIN)"]
-        P1["Topic: orders.v1<br/>Partitions: 6<br/>Key: customer_id"]
-        P2["Topic: customer_tier.v1<br/>Partitions: 6<br/>Key: customer_id"]
-        P1 & P2 -->|Partition 2 matches Partition 2| JWorker["Stream Task 2<br/>Both keys reside in same local memory!"]
-    end
+    P1["orders.v1 (6 partitions, key: customer_id)"] --> JWorker["Stream Task 2 (Local Memory)<br/>Partition 2 matches Partition 2"]
+    P2["customer_tier.v1 (6 partitions, key: customer_id)"] --> JWorker
+```
 
-    subgraph BrokenPartitioning["Violated Co-Partitioning (SILENT DATA LOSS)"]
-        BP1["Topic: orders.v1 (6 partitions)"]
-        BP2["Topic: customer_tier.v1 (3 partitions)"]
-        BP1 & BP2 -. Keys map to different task instances! .-> JFail["SILENT FAILURE:<br/>Join produces zero output records!"]
-    end
+#### Violated Co-Partitioning (Silent Data Loss)
+
+```mermaid
+flowchart TD
+    BP1["orders.v1 (6 partitions)"] -. "Keys map to different tasks!" .-> JFail["SILENT FAILURE:<br/>Join produces zero output!"]
+    BP2["customer_tier.v1 (3 partitions)"] -. "Partition mismatch" .-> JFail
 ```
 
 ### Stream Join Taxonomy
@@ -113,18 +82,15 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    participant MobileApp as Mobile E-Commerce App
-    participant Engine as Stream Analytics Engine (Tumbling: 1 Min)
-    participant Dashboard as Real-Time Executive Dashboard
-    participant BI as Nightly Batch SQL Reconciliation
+    participant Mobile as Mobile App
+    participant Engine as Stream Engine (1m)
+    participant Dash as Dashboard & BI
 
-    MobileApp->>Engine: Emits Order at 10:00:58 (Poor cellular connectivity)
-    Note over Engine: Ingests Order at 10:01:05 (EventTime: 10:00:58)
-    Note over Engine: Flawed Logic: Engine closed window 10:00-10:01 with ZERO grace period!
-    Engine->>Engine: Discards Order! (Late arrival dropped silently)
-    Engine->>Dashboard: Emits Window [10:00-10:01] Total: $85,000
-    BI->>BI: Nightly Batch SQL audits database: Actual Total = $100,000!
-    BI-->>Dashboard: DISCREPANCY: Streaming dashboard undercounted revenue by 15%!
+    Mobile->>Engine: Order at 10:00:58 (Delayed)
+    Note over Engine: Ingested 10:01:05; grace=0 -> DROPPED!
+    Engine->>Dash: Window [10:00-10:01]: $85,000
+    Dash->>Dash: Nightly Batch SQL: $100,000!
+    Note over Dash: 15% revenue undercount!
 ```
 
 ### Incident Post-Mortem

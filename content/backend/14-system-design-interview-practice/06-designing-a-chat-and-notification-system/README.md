@@ -19,55 +19,28 @@
 
 The architecture decouples stateful WebSocket connection servers from stateless business logic and persistent storage:
 
+#### Connection, Presence & Message Ingestion
+
 ```mermaid
 flowchart TD
-    subgraph Clients["User Device Tier"]
-        ClientA["User A (Online Mobile App)"]
-        ClientB["User B (Online Desktop App)"]
-        ClientC["User C (Offline Device)"]
-    end
+    UserA["User A (Online)"] <-->|"WSS"| WSA["WS Gateway 1"]
+    WSA <-->|"30s Heartbeat"| Presence["Presence Service"]
+    Presence <--> RedisPres[("Redis: user -> ws_ip")]
+    WSA -->|"1. Forward Msg"| ChatAPI["Chat Service"]
+    ChatAPI -->|"2. Persist + SeqID"| MsgDB[("ScyllaDB")]
+    ChatAPI -->|"3. Publish"| Kafka[("Kafka: chat_events")]
+```
 
-    subgraph EdgeIngress["Connection & Ingress Gateway"]
-        LB["L4/L7 Anycast Load Balancers"]
-        WS_A["WebSocket Gateway Node 1"]
-        WS_B["WebSocket Gateway Node 2"]
-    end
+#### Real-Time Dispatch & Offline Push
 
-    ClientA <-->|"Persistent WSS"| WS_A
-    ClientB <-->|"Persistent WSS"| WS_B
-
-    subgraph CoreServices["Stateless Application Tier"]
-        ChatAPI["Chat & Message Service"]
-        PresenceSvc["Presence Service<br/>(Heartbeat & Status)"]
-        PushWorker["Push Notification Worker Fleet"]
-    end
-
-    WS_A -->|"1. Forward Inbound Message"| ChatAPI
-    WS_A & WS_B <-->|"Heartbeat Ping/Pong (30s)"| PresenceSvc
-
-    subgraph StorageTier["State & Storage Tier"]
-        RedisPresence[("Redis Cluster: Presence & Routing<br/>(user_id -> ws_gateway_ip)")]
-        MsgDB[("ScyllaDB / Cassandra Message Store<br/>(Partition: conversation_id<br/>Cluster: sequence_id DESC)")]
-        Kafka[("Kafka Stream: chat_events")]
-    end
-
-    PresenceSvc <--> RedisPresence
-    ChatAPI -->|"2. Persist Message & Get SeqID"| MsgDB
-    ChatAPI -->|"3. Publish Event"| Kafka
-
-    subgraph DeliveryDispatch["Real-Time Dispatch Engine"]
-        RedisPubSub[("Redis Pub/Sub Exchange<br/>Channel: ws_gateway_nodes")]
-    end
-
-    Kafka -->|"Route to Recipient"| ChatAPI
-    ChatAPI <-->|"4. Lookup Recipient Gateway"| RedisPresence
-    
-    ChatAPI -->|"5a. Recipient B Online"| RedisPubSub
-    RedisPubSub -->|"Forward to Target Pod"| WS_B
-    WS_B -->|"Push down socket"| ClientB
-
-    ChatAPI -->|"5b. Recipient C Offline"| PushWorker
-    PushWorker -->|"APNs / FCM Push Gateway"| ClientC
+```mermaid
+flowchart TD
+    Kafka[("Kafka: chat_events")] --> ChatAPI["Chat Service"]
+    ChatAPI <-->|"Lookup GW"| RedisPres[("Redis Presence")]
+    ChatAPI -->|"Online"| PubSub["Pub/Sub -> WS GW 2"]
+    PubSub -->|"Push"| UserB["User B (Online)"]
+    ChatAPI -->|"Offline"| Push["Push -> APNs / FCM"]
+    Push --> UserC["User C (Offline)"]
 ```
 
 ### 1.2 The Three-Phase Message Delivery State Machine
@@ -77,25 +50,9 @@ Messages traverse three distinct states, each acknowledged explicitly to power r
 ```mermaid
 stateDiagram-v2
     [*] --> DRAFT : User types message
-    DRAFT --> SENT : Client transmits over WSS
-    
-    state SENT {
-        [*] --> PersistedInDB : Written to ScyllaDB
-        PersistedInDB --> SingleCheck : Server ACKs sender (Single Checkmark ✓)
-    }
-
-    SENT --> DELIVERED : Recipient device receives & ACKs over WSS
-    note right of DELIVERED
-        Double Gray Checkmark (✓✓)
-        Recipient client received payload
-    end note
-
-    DELIVERED --> READ : Recipient opens conversation viewport
-    note right of READ
-        Double Blue Checkmark (✓✓)
-        Read receipt event dispatched
-    end note
-
+    DRAFT --> SENT : Transmitted over WSS
+    SENT --> DELIVERED : Persisted & recipient ACKs (✓✓ gray)
+    DELIVERED --> READ : Viewport opened (✓✓ blue)
     READ --> [*]
 ```
 

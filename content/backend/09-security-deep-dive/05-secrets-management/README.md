@@ -18,66 +18,43 @@ Enterprise secrets management eliminates long-lived static credentials by levera
 
 ```mermaid
 flowchart TD
-    subgraph CloudControlPlane ["Cloud KMS & Secrets Vault (AWS Secrets Manager / Vault)"]
-        VaultStore[("Central Encrypted Vault<br/>AES-256-GCM / Hardware HSM")]
-        DynamicEngine["Dynamic Secrets Engine<br/>(Generates 15-min DB credentials)"]
-        AuditLog["Immutable Vault Access Audit Trail"]
-    end
-
-    subgraph KubernetesCluster ["Production Application Runtime (Zero-Trust VPC)"]
-        PodWorker["Application Pod / Process<br/>(Go / Node / Python / .NET)"]
-        WorkloadIdentity["Workload Identity Federation<br/>(Signed OIDC Token - No Static Secret)"]
-        
-        subgraph InProcessMemory ["Application Process Memory"]
-            MaskedWrapper["Opaque Wrapper (SecretStr)<br/>Redacts ********** in logs"]
-            DualKeyStore["Active Key Registry<br/>kid=v2 (Current) & kid=v1 (Grace)"]
-        end
-    end
-
-    PodWorker -->|"1. Present Ephemeral OIDC Pod Token"| WorkloadIdentity
-    WorkloadIdentity -->|"2. Authenticate & Request Short-Lived Secret"| VaultStore
-    VaultStore --> AuditLog
-    VaultStore -->|"3. Stream Encrypted JSON Payload via TLS 1.3"| PodWorker
-    PodWorker --> MaskedWrapper
-    MaskedWrapper --> DualKeyStore
-    DynamicEngine -.->|"Auto-Revoke Expired Lease"| VaultStore
+    Pod["App Pod / Process<br/>(Go / Node / Python / .NET)"] -->|"1. OIDC Token"| WI["Workload Identity<br/>(No Static Secret)"]
+    WI -->|"2. Request Secret"| Vault["Cloud Vault / KMS<br/>(AES-256-GCM + Audit Log)"]
+    Dyn["Dynamic Secrets Engine<br/>(15-min Auto-Revoke Lease)"] -.->|"Revokes"| Vault
+    Vault -->|"3. TLS 1.3 Payload"| Mem["In-Process Memory<br/>(SecretStr + Dual-Key kid)"]
 ```
 
 ### Zero-Downtime Key Rotation Lifecycle: Overlapping Validity
 
 Rotating signing keys (such as JWT RSA/ECDSA/HMAC keys) without invalidating active user sessions requires an overlapping validity phase governed by Key IDs (`kid`):
 
+#### Phase 1: Key Transition & Overlapping Window
+
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant Issuer as Auth Issuer Service
     participant Vault as Secret Manager / KMS
-    participant Verifier as Resource API Gateway
-    participant User as End-User Browser
+    participant Issuer as Auth Issuer
+    participant Verifier as API Verifier
 
-    Note over Issuer,Verifier: State 1: Active Key is v1 (kid: "key-2026-v1")
-    User->>Verifier: Request with JWT (Signed by v1)
-    Verifier->>Verifier: Validate signature using v1 (Success)
+    Note over Vault,Verifier: Active Key: v1 (key-2026-v1)
+    Vault-->>Verifier: Expose JWKS: [v1, v2]
+    Issuer->>Vault: Fetch Active Key
+    Vault-->>Issuer: Active Key: v2 (key-2026-v2)
+    Note over Verifier: Recognizes BOTH v1 and v2
+```
 
-    Note over Vault: Step 1: Transition Phase - Generate Key v2
-    Vault-->>Verifier: Push / Expose new JWKS: [key-2026-v1, key-2026-v2]
-    Note over Verifier: Verifier now recognizes BOTH v1 and v2
+#### Phase 2: Dual-Key Validation & Decommission
 
-    Note over Issuer: Step 2: Switch Issuer to Sign with v2
-    Issuer->>Vault: Retrieve Active Key
-    Vault-->>Issuer: Active Key: "key-2026-v2"
-    User->>Issuer: Log in / Refresh Token
-    Issuer-->>User: Issues new JWT (Header: {"kid": "key-2026-v2"})
+```mermaid
+sequenceDiagram
+    participant User as End-User
+    participant Verifier as API Verifier
+    participant Vault as Secret Manager / KMS
 
-    Note over User,Verifier: State 2: Overlapping Window (TTL = 1 Hour)
-    User->>Verifier: Sends old JWT (Signed by v1)
-    Verifier->>Verifier: Checks kid="key-2026-v1" -> Validates against v1 (Success)
-    User->>Verifier: Sends new JWT (Signed by v2)
-    Verifier->>Verifier: Checks kid="key-2026-v2" -> Validates against v2 (Success)
-
-    Note over Vault,Verifier: Step 3: Decommissioning Phase
-    Note over Vault: All v1 tokens have naturally expired (Past Max Token TTL)
-    Vault-->>Verifier: Revoke v1. JWKS now contains ONLY [key-2026-v2]
+    User->>Verifier: Old JWT (kid=v1) -> Validated!
+    User->>Verifier: New JWT (kid=v2) -> Validated!
+    Note over Vault: All v1 tokens past Max TTL
+    Vault-->>Verifier: Revoke v1 (JWKS: [v2] only)
 ```
 
 ---
@@ -118,24 +95,17 @@ When a credential is leaked in a commit, log file, or external report, execute a
 
 ```mermaid
 sequenceDiagram
-    autonumber
     actor Dev as Junior Developer
-    participant Git as Public GitHub Repository
-    participant Bot as Automated Malicious Scraper
-    participant AWS as AWS EC2 Cloud API
-    participant Miners as 500 GPU Mining Instances
+    participant Git as Public GitHub & Bot
+    participant AWS as AWS EC2 & Miners
 
-    Dev->>Git: git push origin feature/s3-uploader (Accidentally commits aws_secret_access_key)
-    Note over Bot: Bot scrapes GitHub Public Event Stream (Latency < 20s)
-    Git-->>Bot: Extracts AWS Access Key & Secret
-    Bot->>AWS: Authenticate with stolen Admin credentials
-    loop Across 12 AWS Regions (us-east-1, eu-west-1, ap-northeast-1)
-        Bot->>AWS: Request Service Quota Increase & Launch 50x p4de.24xlarge GPU instances
-        AWS-->>Miners: Instances provisioned and execute Monero mining scripts
+    Dev->>Git: git push (commits aws_secret_access_key)
+    Git->>AWS: Bot scrapes firehose (< 20s) & authenticates
+    loop Across 12 AWS Regions
+        Git->>AWS: Launch 50x p4de.24xlarge GPUs (500 miners)
     end
-    Note over Dev: Dev realizes mistake after 5 minutes, pushes "remove secret" commit
-    Note over Git: The secret remains fully visible in Git commit history!
-    AWS-->>Dev: Alert: Billing threshold exceeded (\$50,000 in 45m)
+    Dev->>Git: Pushes "remove secret" (still in Git history!)
+    AWS-->>Dev: Billing Alert (\$50,000 in 45m)
 ```
 
 #### What Happened & Root Cause

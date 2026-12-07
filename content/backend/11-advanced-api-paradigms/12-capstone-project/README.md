@@ -19,28 +19,14 @@
 The core architectural pattern in enterprise distributed backends couples a public client-facing GraphQL BFF with high-performance internal gRPC microservices:
 
 ```mermaid
-flowchart LR
-    subgraph PublicBoundary["Public Network Boundary"]
-        Client["📱 Web / Mobile Client"]
-    end
+flowchart TD
+    Client["📱 Web / Mobile Client"] -->|1. GraphQL Query| BFF["🔮 GraphQL BFF<br/>(DTOs + DataLoader)"]
+    BFF -->|2. ListProducts| Catalog["⚡ catalog-service (gRPC)"]
+    BFF -->|3. BatchGetSuppliers| Catalog
+    Catalog --> DB[(Catalog Storage)]
 
-    subgraph BFFBoundary["BFF Tier (Translation Seam)"]
-        GraphQLBFF["🔮 GraphQL BFF (Strawberry / Apollo)<br/>• Owns NO database<br/>• Maps DTOs & translates errors<br/>• Batches gRPC calls via DataLoader"]
-    end
-
-    subgraph MeshBoundary["Internal Service Mesh (HTTP/2 gRPC)"]
-        CatalogSvc["⚡ catalog-service (gRPC Server)<br/>• GetProduct<br/>• ListProducts (capped first)<br/>• BatchGetSuppliers (bulk lookup)"]
-        DB[(Catalog Storage)]
-    end
-
-    Client -->|1. GraphQL Query: products + supplier| GraphQLBFF
-    GraphQLBFF -->|2. RPC 1: ListProducts| CatalogSvc
-    GraphQLBFF -->|"3. RPC 2: BatchGetSuppliers(ids)"| CatalogSvc
-    CatalogSvc --> DB
-
-    style PublicBoundary fill:#e2e3e5,stroke:#6c757d,stroke-width:1px
-    style BFFBoundary fill:#cce5ff,stroke:#004085,stroke-width:2px
-    style MeshBoundary fill:#d4edda,stroke:#28a745,stroke-width:2px
+    style BFF fill:#cce5ff,stroke:#004085,stroke-width:2px
+    style Catalog fill:#d4edda,stroke:#28a745,stroke-width:2px
 ```
 
 ---
@@ -52,23 +38,17 @@ Without a per-request DataLoader, querying a page of 20 products with their supp
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Web as Web Client
-    participant BFF as GraphQL BFF
-    participant Loader as Per-Request DataLoader
-    participant gRPC as Catalog gRPC Service
+    participant Web as Web Client
+    participant BFF as GraphQL BFF (DataLoader)
+    participant gRPC as Catalog gRPC Svc
 
-    Web->>BFF: POST /graphql { products(first: 20) { node { name supplier { name } } } }
+    Web->>BFF: { products(first: 20) { supplier { name } } }
     BFF->>gRPC: RPC 1: ListProducts(pageSize: 20)
-    gRPC-->>BFF: Returns 20 Product Messages
-    
-    Note over BFF,Loader: Resolvers execute for 20 products concurrently.<br/>Each resolver registers its supplier_id with DataLoader.
-    BFF->>Loader: loader.load(supplier_id_1) ... loader.load(supplier_id_20)
-    
-    Note over Loader: Next event loop tick: DataLoader deduplicates & batches IDs
-    Loader->>gRPC: RPC 2: BatchGetSuppliers(ids: [sup_1, sup_2, sup_3...])
-    gRPC-->>Loader: Returns Map<SupplierId, SupplierMessage>
-    Loader-->>BFF: Resolves each individual supplier promise
-    BFF-->>Web: 200 OK: Complete JSON graph returned in ONE HTTP response!
+    gRPC-->>BFF: 20 Product Messages
+    Note over BFF: 20 resolvers enqueue supplier_id<br/>DataLoader dedupes & batches on tick
+    BFF->>gRPC: RPC 2: BatchGetSuppliers([sup_1..N])
+    gRPC-->>BFF: Map<SupplierId, Supplier>
+    BFF-->>Web: 200 OK (Full JSON in 1 HTTP call)
 ```
 
 ---

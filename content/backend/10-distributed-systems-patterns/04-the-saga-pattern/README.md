@@ -15,67 +15,52 @@ A Saga ensures that a mid-pipeline failure walks the system back to a clean, con
 
 ```mermaid
 flowchart TD
-    subgraph ForwardPath ["1. Forward Execution (Local Commits)"]
-        T1["T1: Create Order<br/>(Order Service)"] -->|"Order #1042 Created"| T2["T2: Charge Payment<br/>(Payment Service)"]
-        T2 -->|"$150 Captured"| T3["T3: Reserve Inventory<br/>(Warehouse Service)"]
-        T3 -->|"Stock Reserved"| T4["T4: Dispatch Confirmation<br/>(Notification Service - IRREVERSIBLE)"]
-        T4 --> SUCCESS([Order Fulfilled])
-    end
-
-    subgraph FailureEvent ["2. Mid-Pipeline Failure"]
-        T3 -. "OUT OF STOCK ERROR" .-> FAIL_BARRIER{{"Failure Detected!<br/>Trigger Compensations"}}
-    end
-
-    subgraph CompensationPath ["3. Backward Compensation Unwind (Reverse Order)"]
-        FAIL_BARRIER --> C2["C2: Issue Full Refund<br/>(Reverses T2)"]
-        C2 --> C1["C1: Mark Order Cancelled<br/>(Reverses T1)"]
-        C1 --> FINAL_FAIL([Saga Terminated Cleanly])
-    end
+    T12["T1: Create Order -> T2: Charge $150"] --> T3["T3: Reserve Stock"]
+    T3 -->|OK| T4["T4: Notify -> Fulfilled"]
+    T3 -.->|Out of Stock| FAIL{{"Compensate"}}
+    FAIL --> C2["C2: Refund $150 -> C1: Cancel"]
+    C2 --> END([Saga Terminated])
 
     classDef fwd fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
     classDef fail fill:#ffebee,stroke:#c62828,stroke-width:2px;
     classDef comp fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
 
-    class T1,T2,T3,T4,SUCCESS fwd;
-    class FAIL_BARRIER fail;
-    class C2,C1,FINAL_FAIL comp;
+    class T12,T3,T4 fwd;
+    class FAIL fail;
+    class C2,END comp;
 ```
 
 ### Choreography (Event-Driven Pinball) vs. Orchestration (Centralized Brain)
 
 Choosing between Choreography and Orchestration is the defining architectural decision in Saga design:
 
+#### Choreography (Decentralized Event Reaction)
+
 ```mermaid
 flowchart TD
-    subgraph Pattern1 ["Choreography (Decentralized Event Reaction)"]
-        S_ORD["Order Service"] -->|"OrderCreated"| BUS{{"Event Bus / Kafka"}}
-        BUS --> S_PAY["Payment Service"]
-        S_PAY -->|"PaymentCaptured"| BUS
-        BUS --> S_INV["Inventory Service"]
-        Note1["Danger: Hard to trace; event loops risk 'pinball architecture'"]
-    end
-
-    subgraph Pattern2 ["Orchestration (Centralized State Coordinator)"]
-        ORCH[["Saga Orchestrator<br/>(State Machine Engine)"]]
-        O_ORD["Order Service"]
-        O_PAY["Payment Service"]
-        O_INV["Inventory Service"]
-        
-        ORCH -->|"1. Invoke create()"| O_ORD
-        O_ORD -- "Success" --> ORCH
-        ORCH -->|"2. Invoke charge()"| O_PAY
-        O_PAY -- "Success" --> ORCH
-        ORCH -->|"3. Invoke reserve()"| O_INV
-        O_INV -- "OutOfStock Error" --> ORCH
-        ORCH -.->|"4. Invoke refund()"| O_PAY
-        Note2["Clear auditability; deterministic failure recovery and timeouts"]
-    end
+    ORD["Order Service"] -->|OrderCreated| BUS{{"Event Bus / Kafka"}}
+    BUS --> PAY["Payment Service"]
+    PAY -->|PaymentCaptured| BUS
+    BUS --> INV["Inventory Service"]
+    INV -.->|Risk: Event loops| NOTE["Hard to trace; 'pinball' loops"]
 
     classDef ch fill:#ede7f6,stroke:#512da8,stroke-width:2px;
-    classDef or fill:#e8f5e9,stroke:#388e3c,stroke-width:2px;
+    class ORD,BUS,PAY,INV,NOTE ch;
+```
 
-    class S_ORD,BUS,S_PAY,S_INV,Note1 ch;
-    class ORCH,O_ORD,O_PAY,O_INV,Note2 or;
+#### Orchestration (Centralized State Coordinator)
+
+```mermaid
+flowchart TD
+    ORCH[["Saga Orchestrator (State Machine)"]]
+    ORCH -->|"1. create()"| O_ORD["Order Service"]
+    ORCH -->|"2. charge()"| O_PAY["Payment Service"]
+    ORCH -->|"3. reserve()"| O_INV["Inventory Service"]
+    O_INV -.->|OutOfStock| ORCH
+    ORCH -.->|"4. refund()"| O_PAY
+
+    classDef or fill:#e8f5e9,stroke:#388e3c,stroke-width:2px;
+    class ORCH,O_ORD,O_PAY,O_INV or;
 ```
 
 ---
@@ -112,26 +97,17 @@ An online fashion marketplace implemented checkout using choreographed events vi
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Bus as RabbitMQ Event Bus
+    participant Bus as RabbitMQ Bus
     participant Pay as Payment Service
-    participant Inv as Inventory Service
     participant Order as Order Service
 
-    Inv->>Bus: Publish InventoryFailed (Out of Stock)
-    par Dual Event Consumption
-        Bus->>Pay: InventoryFailed received
-        Pay->>Pay: Issue Refund #1 ($250)
-        Pay->>Bus: Publish PaymentRefunded
-    and
-        Bus->>Order: InventoryFailed received
-        Order->>Order: Mark status CANCELLED
-        Order->>Bus: Publish OrderCancelled
-    end
-    Note over Bus: Cyclic Feedback Pinball Loop!
-    Bus->>Pay: OrderCancelled received!
-    Pay->>Pay: BUG: PaymentService listens to OrderCancelled too!
-    Pay->>Pay: Issue Refund #2 ($250 duplicate!)
-    Pay->>Bus: Publish PaymentRefunded
+    Note over Bus: InventoryFailed arrives
+    Bus->>Pay: InventoryFailed -> Refund #1 ($250)
+    Pay->>Bus: PaymentRefunded
+    Bus->>Order: InventoryFailed -> OrderCancelled
+    Note over Bus: Cyclic Pinball Loop!
+    Bus->>Pay: OrderCancelled (BUG: listens to both!)
+    Pay->>Pay: Refund #2 ($250 duplicate!)
 ```
 
 #### The Root Cause

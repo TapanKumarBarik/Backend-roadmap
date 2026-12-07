@@ -20,24 +20,9 @@ When a resolver throws an unhandled exception or returns `null` for a field mark
 
 ```mermaid
 flowchart TD
-    subgraph Query Root: data
-        direction TB
-        Root["Query.dashboard: Dashboard!"]
-        
-        subgraph Dashboard Object
-            User["user: User!"]
-            Orders["orders: [Order!]!"]
-            Recs["recommendations: [Product!]! (Non-Null)"]
-        end
-        
-        Root --> User
-        Root --> Orders
-        Root --> Recs
-    end
-
-    Fault[💥 Recommendation Service Timeout] -.->|Throws Exception| Recs
-    Recs -->|1. Cannot be null! Bubbles up| Root
-    Root -->|2. Dashboard! cannot be null! Bubbles up| DataNull["data: null<br/>(Entire 200 OK Response Destroyed)"]
+    Fault["💥 Recs Service Timeout"] -.->|Throws| Recs["recommendations: [Product!]!"]
+    Recs -->|1. Bubbles up| Root["Query.dashboard: Dashboard!"]
+    Root -->|2. Bubbles up| DataNull["data: null (200 OK Destroyed)"]
 
     style Recs fill:#ff9999,stroke:#ff0000,stroke-width:2px
     style Root fill:#ff9999,stroke:#ff0000,stroke-width:2px
@@ -49,16 +34,12 @@ flowchart TD
 ### Errors as Schema Data vs Exceptional Errors
 
 ```mermaid
-flowchart LR
-    Request[GraphQL Client Request] --> Gateway[GraphQL Gateway]
-    
-    Gateway --> Classify{Resolver Outcome}
-    
-    Classify -->|Expected Domain Failure e.g., EmailTaken, CardDeclined| Union[Return Typed Result Union member]
-    Classify -->|Infrastructure Failure e.g., DB Down, Panic, Timeout| TopLevel[Mask & Append to top-level errors array]
-
-    Union --> SuccessEnvelope["data: { mutationName: { __typename: 'CardDeclined', reason: '...' } }"]
-    TopLevel --> ErrorEnvelope["data: { user: null }, errors: [ { message: 'Internal Server Error', extensions: { code: 'INTERNAL_SERVER_ERROR', ref: 'corr-892' } } ]"]
+flowchart TD
+    Gateway["GraphQL Gateway"] --> Classify{Resolver Outcome}
+    Classify -->|Domain Failure| Union["Typed Result Union"]
+    Classify -->|Infra Fault / Panic| TopLevel["Top-Level errors[]"]
+    Union --> SuccessEnvelope["data: { __typename: 'CardDeclined' }"]
+    TopLevel --> ErrorEnvelope["data: { user: null }, errors: [...]"]
 
     style SuccessEnvelope fill:#d4edda,stroke:#28a745,stroke-width:2px
     style ErrorEnvelope fill:#f8d7da,stroke:#dc3545,stroke-width:2px
@@ -137,21 +118,17 @@ Every customer attempting to view their cart or complete their purchase saw a bl
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Customer as Shopper
     participant Web as Web SPA
-    participant Gateway as GraphQL Server
-    participant CartSvc as Cart Database
-    participant RecsSvc as 3rd-Party Offers API
+    participant GW as GraphQL Server
+    participant Svcs as Cart DB / Recs API
 
-    Customer->>Web: Navigate to /checkout
-    Web->>Gateway: POST /graphql { checkout(id: "c_1") { items total crossSellOffers } }
-    Gateway->>CartSvc: Load Cart (15ms)
-    CartSvc-->>Gateway: Cart Items & Total OK
-    Gateway->>RecsSvc: Fetch Cross-Sell Offers (Timeout 2000ms)
-    RecsSvc--xGateway: 504 Gateway Timeout
-    Note over Gateway: crossSellOffers is Non-Null [Offer!]!<br/>Bubble error to Checkout!<br/>Bubble error to Root Query!
-    Gateway-->>Web: HTTP 200 OK: {"data": null, "errors": [...]}
-    Web-->>Customer: 💥 Render blank crash page! Cart unreachable!
+    Web->>GW: { checkout(id: "c_1") { items total crossSellOffers } }
+    GW->>Svcs: Load Cart (15ms) -> OK
+    GW->>Svcs: Fetch Cross-Sell Offers (2000ms)
+    Svcs--xGW: 504 Gateway Timeout
+    Note over GW: crossSellOffers is [Offer!]!<br/>Null bubbles to Checkout! -> Root Query!
+    GW-->>Web: 200 OK: {"data": null, "errors": [...]}
+    Note over Web: 💥 Blank crash page! Cart unreachable!
 ```
 
 #### 2. Root Cause Analysis

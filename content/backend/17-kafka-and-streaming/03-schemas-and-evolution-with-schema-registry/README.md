@@ -7,20 +7,16 @@
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Producer as Order Producer
-    participant Registry as Confluent Schema Registry (:8081)
-    participant Broker as Kafka Broker (:9092)
-    participant Consumer as Order Consumer
+    participant Prod as Order Producer
+    participant Reg as Schema Registry (:8081)
+    participant Cons as Order Consumer (via Broker)
 
-    Producer->>Registry: POST /subjects/orders-value/versions (Avro Schema v2)
-    Registry->>Registry: Check BACKWARD_TRANSITIVE against v1 & historical versions
-    Registry-->>Producer: Schema Approved (Schema ID: 42)
-    Producer->>Broker: Produce Record: [0x00][ID: 0x0000002A][Binary Avro Payload]
-    Consumer->>Broker: Fetch Record
-    Consumer->>Consumer: Extract 4-byte Schema ID (42)
-    Consumer->>Registry: GET /schemas/ids/42 (Fetch & Cache Schema v2)
-    Registry-->>Consumer: Return Writer Schema
-    Consumer->>Consumer: Reconcile Writer Schema (v2) with Reader Schema (v2) -> Success!
+    Prod->>Reg: Register v2 (Check BACKWARD_TRANSITIVE)
+    Reg-->>Prod: Approved (Schema ID: 42)
+    Prod->>Cons: Produce via Broker: [0x00][ID:42][Avro]
+    Cons->>Reg: Extract ID 42 -> GET /schemas/ids/42
+    Reg-->>Cons: Return Writer Schema (v2)
+    Cons->>Cons: Reconcile Writer (v2) + Reader (v2) -> OK
 ```
 
 ---
@@ -30,16 +26,9 @@ sequenceDiagram
 Plain JSON payloads force consumers to perform unsafe runtime type guessing. Confluent Schema Registry standardizes binary payloads by prepending a 5-byte framing header to Avro or Protobuf bytes:
 
 ```mermaid
-flowchart LR
-    subgraph Header["5-Byte Framing Header"]
-        direction TB
-        M["Magic Byte (1 byte)<br/>Always 0x00"]
-        SID["Schema ID (4 bytes)<br/>Big-Endian 32-bit uint"]
-    end
-    subgraph Payload["Serialized Payload"]
-        AV["Raw Binary Avro / Protobuf Bytes<br/>Zero schema metadata inside!"]
-    end
-    Header --> Payload
+flowchart TD
+    M["Magic Byte (1 byte)<br/>Always 0x00"] --> SID["Schema ID (4 bytes)<br/>Big-Endian 32-bit uint"]
+    SID --> AV["Serialized Payload<br/>Raw Binary Avro / Protobuf Bytes"]
 ```
 
 ### The Schema Resolution Engine
@@ -54,21 +43,24 @@ When a consumer reads a message:
 
 ## 2. Compatibility Modes & The Drift Hazard
 
+#### Non-Transitive Drift Hazard (`BACKWARD`)
+
 ```mermaid
 flowchart TD
-    subgraph NonTransitiveDrift["The Non-Transitive Drift Hazard"]
-        v1["Schema v1 (Initial)"] -->|Compatible| v2["Schema v2 (Field A deleted)"]
-        v2 -->|Compatible| v3["Schema v3 (Field A re-added as int)"]
-        v1 -. INCOMPATIBLE! .-> v3
-        Note1["DISASTER: v3 cannot read v1 records!<br/>Historical replays crash."]
-    end
+    v1["Schema v1 (Initial)"] -->|Compatible| v2["Schema v2 (Field A deleted)"]
+    v2 -->|Compatible| v3["Schema v3 (Field A as int)"]
+    v1 -. "INCOMPATIBLE!" .-> v3
+    v3 --> Note1["DISASTER: v3 cannot read v1!<br/>Historical replays crash."]
+```
 
-    subgraph TransitiveGuard["BACKWARD_TRANSITIVE (Safe Production Standard)"]
-        tv1["Schema v1"] --> tv2["Schema v2"]
-        tv3["Schema v3 Candidate"] -->|Checked against ALL historical versions| Check{"Valid against v1 AND v2?"}
-        Check -->|Yes| Appr["Approved & Registered"]
-        Check -->|No| Rej["HTTP 409 Incompatible Rejected!"]
-    end
+#### Transitive Guard (`BACKWARD_TRANSITIVE`)
+
+```mermaid
+flowchart TD
+    tv1["Schema v1 & v2"] --> tv3["Schema v3 Candidate"]
+    tv3 --> Check{"Valid against v1 AND v2?"}
+    Check -->|Yes| Appr["Approved & Registered"]
+    Check -->|No| Rej["HTTP 409 Incompatible!"]
 ```
 
 ### Compatibility Mode Matrix & Deployment Sequencing
@@ -88,17 +80,15 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Analytics as Data Warehouse Monthly Replay Job
-    participant Broker as Kafka orders Topic (1 Year Retention)
-    participant Registry as Schema Registry (Mode: BACKWARD)
-    participant DB as Snowflake / ClickHouse Warehouse
+    participant Analytics as Warehouse Replay Job
+    participant Broker as Kafka orders Topic
+    participant Reg as Schema Registry (BACKWARD)
 
-    Analytics->>Broker: Begin Replay from Offset 0 (Records from 10 months ago)
-    Broker-->>Analytics: Deliver Record #1001 (Encoded under Schema v2)
-    Note over Analytics: Analytics service runs newest Schema v14
-    Analytics->>Registry: Resolve Schema v2 against Reader Schema v14
-    Note over Analytics: CRASH: AvroTypeException: Field 'customer_tax_id' missing with no default!
-    Analytics-->>DB: Process ABORTED! Warehouse sync failed at 3:15 AM!
+    Analytics->>Broker: Replay from Offset 0 (10 months ago)
+    Broker-->>Analytics: Record #1001 (Encoded under Schema v2)
+    Note over Analytics: Replay service runs Schema v14
+    Analytics->>Reg: Resolve Schema v2 vs Reader v14
+    Note over Analytics: CRASH: Missing 'customer_tax_id' (no default)!<br/>Warehouse sync ABORTED at 3:15 AM!
 ```
 
 ### Incident Post-Mortem

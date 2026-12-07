@@ -18,32 +18,17 @@ In an enterprise e-commerce platform, the search subsystem acts as the high-thro
 
 ```mermaid
 flowchart TD
-    subgraph ClientLayer ["Client & Edge Layer"]
-        User["Web / Mobile User"]
-        API["Search Gateway API Service"]
+    User["1. User"] -->|"GET /search?q=labtop"| API["2. Search Gateway"]
+    API -->|"POST /catalog/_search"| CoordNode["3. Coordinating Node<br/>(Scatter-Gather)"]
+
+    subgraph ShardExec["4. Primary Data Shards (Lucene)"]
+        direction LR
+        Match["Full-Text<br/>+ Filter"] --> Boost["Relevance<br/>Booster"] --> Agg["Aggs &<br/>Suggester"]
     end
 
-    subgraph ElasticCluster ["Elasticsearch Cluster (Production Ingestion & Query Tier)"]
-        CoordNode["Coordinating Node<br/>(Request Parsing & Agg Scatter-Gather)"]
-        
-        subgraph ShardExec ["Primary Data Shards (Lucene Segments)"]
-            FuzzyText["Full-Text Matcher<br/>(BM25 Scoring + Multi-Match)"]
-            FilterBitset["Filter Cache<br/>(Bitsets & Roaring Bitmaps)"]
-            FuncScore["Relevance Booster<br/>(Field Value: Rating & In-Stock)"]
-            AggEngine["Aggregation Engine<br/>(Doc Values for Brand/Price Facets)"]
-            SuggestEngine["Completion Suggester<br/>(FST / Memory Trie for Autocomplete)"]
-        end
-    end
-
-    User -->|"1. GET /api/search?q=labtop&cat=laptops"| API
-    API -->|"2. POST /catalog/_search (Bool Query)"| CoordNode
-    CoordNode -->|"3. Scatter Query & Aggs"| ShardExec
-    FuzzyText -->|"Candidate Matches"| FuncScore
-    FilterBitset -->|"Prune Non-Matching Docs (Fast)"| FuncScore
-    FuncScore -->|"Compute Top-N Hits"| AggEngine
-    ShardExec -->|"4. Gather Top Hits + Agg Buckets"| CoordNode
-    CoordNode -->|"5. Merged JSON Response"| API
-    API -->|"6. Search Results & Facets UI"| User
+    CoordNode -->|"Scatter"| ShardExec
+    ShardExec -->|"5. Gather Hits & Buckets"| CoordNode
+    CoordNode -->|"6. JSON"| API
 ```
 
 ### Complete Query Execution Lifecycle
@@ -53,27 +38,17 @@ When the search query arrives at the coordinating node, the execution splits int
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as Search Gateway Service
-    participant Coord as ES Coordinating Node
-    participant LuceneInverted as Inverted Index (Text)
-    participant DocValues as Columnar Doc Values
-    participant Cache as Node Query Cache
+    participant Client as Search Gateway
+    participant Coord as Coordinating Node
+    participant Shard as Lucene (Index / DocValues / Cache)
 
     Client->>Coord: POST /products/_search (Query + Aggs + Page)
-    Coord->>Cache: Check Bitset for Filter Clauses (category_id, in_stock)
-    alt Cache Hit
-        Cache-->>Coord: Return Cached Bitset
-    else Cache Miss
-        Coord->>LuceneInverted: Evaluate Filter Postings List
-        LuceneInverted-->>Cache: Populate Roaring Bitmap Cache
-    end
-    Coord->>LuceneInverted: Run multi_match (BM25 score on title, description)
-    LuceneInverted-->>Coord: Scored Candidate List (Doc IDs + BM25)
-    Coord->>DocValues: Apply function_score (rating, margin decay)
-    DocValues-->>Coord: Final Boosted Top-N Doc IDs
-    Coord->>DocValues: Execute Aggregations (brand facet, price histogram)
-    DocValues-->>Coord: Facet Bucket Counts
-    Coord->>Client: 200 OK (Hits, Total, Highlighting, Aggregation Buckets)
+    Coord->>Shard: Check Bitset Cache (or populate Roaring Bitmap)
+    Coord->>Shard: Run multi_match (BM25 on title, desc)
+    Shard-->>Coord: Scored Candidates (Doc IDs + BM25)
+    Coord->>Shard: Apply function_score & Aggs (Doc Values)
+    Shard-->>Coord: Boosted Top-N + Facet Buckets
+    Coord-->>Client: 200 OK (Hits, Highlights, Buckets)
 ```
 
 ---
@@ -115,22 +90,16 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Shoppers as 15,000 Concurrent Shoppers
-    participant Gateway as API Gateway
-    participant ESCoord as ES Coordinating Node
-    participant Shard1 as Data Shard 1 (JVM Heap)
-    participant CircuitBreaker as Fielddata Circuit Breaker
+    participant Client as 15k Shoppers / Gateway
+    participant ESCoord as Coordinating Node
+    participant Shard1 as Data Shard 1 & Breaker
 
-    Shoppers->>Gateway: Search "laptop" + Facet Brand + Sort Price
-    Gateway->>ESCoord: POST /products/_search (from: 8500, size: 50, terms aggs on user_reviews)
-    ESCoord->>Shard1: Request 8,550 Docs + Terms Agg on Analyzed Field
-    Note over Shard1: Shard attempts to build Unbounded In-Memory Global Ordinals
-    Shard1->>CircuitBreaker: Memory allocation exceeds 60% JVM Heap
-    CircuitBreaker-->>Shard1: CircuitBreakingException / Memory Exhaustion
-    Note over Shard1: GC Pauses exceed 32 seconds (Stop-The-World)
+    Client->>ESCoord: Search (from: 8500, size: 50, terms agg on text)
+    ESCoord->>Shard1: Fetch 8,550 Docs + Terms Agg on Analyzed Field
+    Note over Shard1: Global Ordinals exceed 60% Heap -> CircuitBreaker!
+    Note over Shard1: 32s Stop-The-World GC Pause!
     Shard1-->>ESCoord: Shard Failure / Timeout
-    ESCoord-->>Gateway: HTTP 503 Internal Server Error
-    Gateway-->>Shoppers: "Search Temporarily Unavailable"
+    ESCoord-->>Client: HTTP 503 ("Search Temporarily Unavailable")
 ```
 
 #### What Happened & Root Cause

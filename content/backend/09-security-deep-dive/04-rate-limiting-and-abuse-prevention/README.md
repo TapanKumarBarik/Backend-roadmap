@@ -18,77 +18,41 @@ Rate limiting must operate in multi-layered defense tiers. Coarse volumetric flo
 
 ```mermaid
 flowchart TD
-    subgraph ExternalClients ["Inbound Traffic Matrix"]
-        Botnet["Distributed Botnet<br/>(10,000 Rotated IPs)"]
-        Scraper["High-Frequency Scraper<br/>(Single Corporate Proxy)"]
-        LegitUser["Legitimate Browser Client"]
-    end
-
-    subgraph EdgeTier ["Edge & Reverse Proxy Tier (Cloudflare / NGINX / Envoy)"]
-        CoarseLimiter["Coarse IP Rate Limiter<br/>(100 req/sec per /24 subnet)"]
-        IPExtractor["Client IP Normalizer<br/>(Extracts trusted CF-Connecting-IP / X-Real-IP)"]
-    end
-
-    subgraph AppTier ["Application Gateway Tier (Microservice Layer)"]
-        AuthMiddleware["Identity & Scope Extractor"]
-        
-        subgraph RedisCluster ["Centralized Redis Cluster"]
-            LuaScript["Atomic Lua Script<br/>(Sliding Window Log / Token Bucket)"]
-            RateLimitStore[("Redis In-Memory State<br/>Key: rl:{user}:{action}")]
-        end
-        
-        DecisionEngine{"Is Request<br/>Within Budget?"}
-        Handler["Protected Core Business Logic<br/>(e.g., Argon2 Login / PDF Export)"]
-        RejectHandler["Fast 429 Responder<br/>(Sets Retry-After: 30)"]
-    end
-
-    Botnet -->|"Massive Distributed Flood"| CoarseLimiter
-    Scraper --> CoarseLimiter
-    LegitUser --> CoarseLimiter
-    CoarseLimiter -->|"Allowed Traffic"| IPExtractor
-    IPExtractor --> AuthMiddleware
-    AuthMiddleware --> LuaScript
-    LuaScript <--> RateLimitStore
-    LuaScript --> DecisionEngine
-    DecisionEngine -->|"YES: Allow & Decrement"| Handler
-    DecisionEngine -->|"NO: Budget Depleted"| RejectHandler
+    Edge["Inbound Traffic -> Edge & App Gateway (IP + Identity) -> Redis Lua"] --> Dec{"Within Budget?"}
+    Dec -->|"YES"| Allow["Core Business Logic (Login / Export)"]
+    Dec -->|"NO"| Deny["429 Too Many Requests (Retry-After: 30)"]
 ```
 
 ### The Atomicity Race Condition & Redis Lua Solution
 
 When multiple concurrent requests arrive across distributed application workers, a standard application-level read-modify-write pattern causes a race condition that leaks budget:
 
+#### Broken: Non-Atomic Read-Modify-Write
+
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor Attacker as Distributed Script (10 Threads)
-    participant Worker1 as App Worker 1
-    participant Worker2 as App Worker 2
-    participant Redis as Redis Cluster (Single-Threaded Engine)
+    participant W1 as App Worker 1
+    participant W2 as App Worker 2
+    participant Redis as Redis (count=4, limit=5)
 
-    Note over Worker1,Worker2: Scenario: Limit is 5 req/sec. Current count in Redis = 4.
-    Attacker->>Worker1: Request A arrives
-    Attacker->>Worker2: Request B arrives concurrently
-    
-    rect rgb(255, 220, 220)
-    Note over Worker1,Redis: BROKEN: Non-Atomic Read-Modify-Write
-    Worker1->>Redis: GET rl:user104 (Returns 4)
-    Worker2->>Redis: GET rl:user104 (Returns 4)
-    Note over Worker1: Evaluates: 4 < 5 (Allows Request A)
-    Note over Worker2: Evaluates: 4 < 5 (Allows Request B - LEAK!)
-    Worker1->>Redis: SET rl:user104 5
-    Worker2->>Redis: SET rl:user104 5
-    end
+    W1->>Redis: GET rl:user104 -> 4 (Allows A)
+    W2->>Redis: GET rl:user104 -> 4 (Allows B - LEAK!)
+    W1->>Redis: SET rl:user104 5
+    W2->>Redis: SET rl:user104 5
+```
 
-    rect rgb(220, 255, 220)
-    Note over Worker1,Redis: HARDENED: Atomic Redis Lua Script (EVAL)
-    Worker1->>Redis: EVAL script.lua (Keys: rl:user104, Args: limit=5, now, window=60)
-    Note over Redis: Lua script executes atomically without thread interleaving
-    Redis-->>Worker1: Returns [1, 5] (Allowed: true, Remaining: 0)
-    Worker2->>Redis: EVAL script.lua (Keys: rl:user104, Args: limit=5, now, window=60)
-    Redis-->>Worker2: Returns [0, 0] (Allowed: false, Remaining: 0, RetryAfter: 45s)
-    Worker2-->>Attacker: HTTP 429 Too Many Requests (Blocked)
-    end
+#### Hardened: Atomic Redis Lua Script (EVAL)
+
+```mermaid
+sequenceDiagram
+    participant W1 as App Worker 1
+    participant W2 as App Worker 2
+    participant Redis as Redis (Single-Threaded)
+
+    W1->>Redis: EVAL script.lua (limit=5)
+    Redis-->>W1: [1, 5] (Allowed, Remaining: 0)
+    W2->>Redis: EVAL script.lua (limit=5)
+    Redis-->>W2: [0, 0] (Blocked -> HTTP 429)
 ```
 
 ---
@@ -128,25 +92,18 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor Botnet as Distributed Botnet (15,000 Rotated Residential IPs)
-    participant Edge as Edge CDN Proxy
-    participant AuthAPI as Authentication Service
-    participant MemoryStore as In-Process Cache
-    participant DB as Postgres Auth DB
+    actor Botnet as Botnet (15k IPs)
+    participant Auth as Edge & Auth API
+    participant Store as Local Cache & DB
 
-    loop 10,000,000 Login Attempts (120 req/sec)
-        Botnet->>Edge: POST /api/v1/auth/login (Rotated IP, Target: user@domain.com)
-        Edge->>AuthAPI: Forward request with X-Forwarded-For: <Rotated_IP>
-        Note over AuthAPI: Flaw 1: Rate limiter keyed ONLY on Client IP (rl:ip:{ip})
-        Note over AuthAPI: Flaw 2: State kept in local Go memory, not shared across 16 worker pods
-        AuthAPI->>MemoryStore: Check IP hit count -> Each pod sees < 2 req/min
-        AuthAPI->>DB: SELECT password_hash FROM users WHERE email = $1
-        DB-->>AuthAPI: Returns Argon2id Hash
-        Note over AuthAPI: CPU evaluates Argon2 (150ms of intense CPU time)
-        AuthAPI-->>Botnet: 401 Unauthorized
+    loop 10M Attempts (120 req/s)
+        Botnet->>Auth: POST /auth/login (Rotated IP)
+        Auth->>Store: Check local IP count (< 2 req/min per pod)
+        Auth->>Store: SELECT password_hash FROM users
+        Store-->>Auth: Argon2id hash (150ms CPU)
+        Auth-->>Botnet: 401 Unauthorized
     end
-    Note over Botnet: After 2,000 attempts per user, passwords match! 45K Accounts Taken Over.
+    Note over Botnet: 45K Accounts Compromised!
 ```
 
 #### What Happened & Root Cause

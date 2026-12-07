@@ -17,70 +17,31 @@ This Capstone Project synthesizes all operational disciplines mastered throughou
 
 ### The Complete Production-Ready Microservice Architecture
 
+#### Request Path, Resilience & Lifecycle
+
 ```mermaid
 flowchart TD
-    subgraph ClientIngress["1. Client Ingress Layer"]
-        Client["Web / Mobile API Consumers"] --> Ingress["Ingress / Load Balancer<br/>(HTTP / HTTPS)"]
-    end
+    Client["Client -> Ingress (:8080)"] --> MW["Middleware: Trace · RED · Logs · RFC 7807"]
+    MW --> Router["Router (/orders, /live, /ready, /metrics)"]
+    Router --> CB["Circuit Breaker + Retry -> Order Service"]
+    Sig["SIGTERM"] --> Ready["Readiness = 503"]
+```
 
-    subgraph ServicePod["2. Stateless Container Process (:8080)"]
-        Ingress --> MiddlewarePipeline["Outermost Middleware Pipeline"]
-        
-        subgraph MiddlewarePipeline["Middleware Stack (Execution Order)"]
-            W1["1. W3C Trace Context Injector (trace_id)"]
-            W2["2. Prometheus RED Metrics Middleware (Rate, Duration, In-Flight)"]
-            W3["3. Structured JSON Logger (Contextual Injection)"]
-            W4["4. Global RFC 7807 Error Boundary & Recovery"]
-            
-            W1 --> W2 --> W3 --> W4
-        end
+#### Backing Services & Observability Telemetry
 
-        W4 --> Router["Route Controllers (/orders, /healthz, /ready, /metrics)"]
-        
-        subgraph DomainExecution["Business Domain & Circuit Breaking"]
-            Router --> CircuitBreaker["Circuit Breaker & Retry Layer (Full Jitter)"]
-            CircuitBreaker --> OrderService["Order Processing Domain Logic"]
-        end
-
-        subgraph Lifecycle["Process Lifecycle Manager"]
-            SignalTrap["Signal Handler (SIGTERM / SIGINT)"]
-            ReadinessState["Readiness Flag (atomic.Bool)"]
-            SignalTrap -->|SIGTERM| ReadinessState
-        end
-    end
-
-    subgraph BackingServices["3. Attached Backing Services (12-Factor)"]
-        OrderService <--> PostgresDB[("PostgreSQL Database (Primary)")]
-        OrderService <--> RedisCache[("Redis Distributed Cache")]
-        CircuitBreaker <--> FlakyGateway["External Payment Provider (Simulated 503 Flakiness)"]
-    end
-
-    subgraph CentralObservability["4. Unified Observability Cluster"]
-        W2 -.->|Scraped every 15s| PromServer["Prometheus TSDB"]
-        W3 -.->|stdout stream| Shipper["FluentBit / Vector"] --> Loki["Grafana Loki"]
-        W1 -.->|OTLP gRPC| OTelCollector["OpenTelemetry Collector"] --> Tempo["Grafana Tempo / Jaeger"]
-    end
+```mermaid
+flowchart TD
+    Domain["Order Service (:8080)"] <--> Backing[("Postgres, Redis & Pay")]
+    Domain -.->|"/metrics"| Prom["Prometheus"]
+    Domain -.->|"stdout / OTLP"| OTel["Loki & Tempo"]
 ```
 
 ### The Four Operational Verification Drills
 
 ```mermaid
-flowchart LR
-    subgraph Drill1["Drill 1: Dependency Failure"]
-        D1["Kill Downstream Payment Gateway"] --> R1["Circuit Breaker Trips Open<br/>Fast Failover to RFC 7807 503<br/>Zero Socket Leaks"]
-    end
-
-    subgraph Drill2["Drill 2: Rolling Deploy"]
-        D2["Issue SIGTERM under 100 QPS Load"] --> R2["preStop waits 5s<br/>Readiness fails 503<br/>In-flight requests drain<br/>0 Dropped Requests!"]
-    end
-
-    subgraph Drill3["Drill 3: Error Rate Surge"]
-        D3["Inject 5% Synthetic 500s"] --> R3["14.4x Multi-Burn-Rate Fires<br/>Alertmanager routes page<br/>Runbook link verified"]
-    end
-
-    subgraph Drill4["Drill 4: Config Fail-Fast"]
-        D4["Boot with Missing Secret"] --> R4["Pydantic/Zod fails at startup<br/>Container exits Code 1<br/>CrashLoopBackOff prevents bad deploy"]
-    end
+flowchart TD
+    D1["1. Kill Payment Gateway<br/>-> Breaker opens, 503 RFC 7807"] ~~~ D2["2. SIGTERM @ 100 QPS<br/>-> preStop 5s, drain, 0 drops"]
+    D3["3. Inject 5% 500s<br/>-> 14.4x burn alert + runbook"] ~~~ D4["4. Boot Missing Secret<br/>-> Fail-fast exit(1) at startup"]
 ```
 
 ---
@@ -134,18 +95,15 @@ The Kubernetes Kubelet detected liveness probe timeouts and simultaneously issue
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Chaos as Chaos Tool (Sever DB Link)
+    participant Chaos as Chaos Tool
     participant Pods as 200 OrderService Pods
-    participant Kubelet as Kubernetes Kubelet
-    participant API as Kubernetes API Server
+    participant K8s as Kubelet & API Server
 
-    Chaos->>Pods: Sever network link to PostgreSQL
-    Note over Pods: 1,000 requests/sec spawn blocking reconnect threads!
-    Note over Pods: Thread count hits 32,768 (OS PID exhaustion)
-    Pods-->>Kubelet: Liveness probe /live times out! (Unresponsive)
-    Kubelet->>API: Attempt concurrent restart of all 200 pods
-    Note over API: API Server CPU spikes 100% (Etcd lock contention)
-    API-->>Kubelet: API server crashes! Entire cluster management freezes.
+    Chaos->>Pods: Sever network link to Postgres
+    Note over Pods: 1,000 req/s spawn blocking reconnects<br/>32,768 threads -> PID exhaustion!
+    Pods-->>K8s: /live probe times out!
+    K8s->>K8s: Restart all 200 pods simultaneously
+    Note over K8s: API Server CPU 100% -> Cluster freezes!
 ```
 
 #### Root Cause

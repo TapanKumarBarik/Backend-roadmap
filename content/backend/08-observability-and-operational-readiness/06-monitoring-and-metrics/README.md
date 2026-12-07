@@ -21,65 +21,20 @@ A metric is an aggregate numeric measurement sampled over time (a time series). 
 
 ```mermaid
 flowchart TD
-    subgraph Microservices["Application Cluster (Microservices)"]
-        App1["API Gateway (:8080/metrics)"]
-        App2["Order Service (:8081/metrics)"]
-        App3["Payment Service (:8082/metrics)"]
-    end
-
-    subgraph PrometheusServer["Prometheus Server"]
-        Scraper["Scrape Engine (Pulls every 15s)"]
-        TSDB[("Time Series Database (Local SSD / RAM)")]
-        RuleEngine["Alerting & Recording Rules Engine"]
-        
-        Scraper -->|HTTP GET /metrics| App1
-        Scraper -->|HTTP GET /metrics| App2
-        Scraper -->|HTTP GET /metrics| App3
-        Scraper --> TSDB
-        TSDB --> RuleEngine
-    end
-
-    subgraph Consumers["Observability & Alerting"]
-        Grafana["Grafana Dashboards (PromQL)"]
-        Alertmanager["Prometheus Alertmanager"]
-        PagerDuty["PagerDuty / Slack Notifications"]
-        
-        TSDB --> Grafana
-        RuleEngine --> Alertmanager --> PagerDuty
-    end
+    Apps["Microservices<br/>(Gateway :8080, Order :8081, Pay :8082)"]
+    Scraper["Prometheus Scraper<br/>(HTTP GET /metrics every 15s)"]
+    Scraper -->|Pull| Apps
+    Scraper --> TSDB[("Prometheus TSDB")]
+    TSDB --> Grafana["Grafana Dashboards<br/>(PromQL)"]
+    TSDB --> Rules["Alert Rules"] --> AM["Alertmanager -> PagerDuty"]
 ```
 
 ### The Four Prometheus Metric Types
 
 ```mermaid
-flowchart LR
-    subgraph Counter["1. Counter"]
-        direction TB
-        C1["Value: Strictly Monotonic Increase"]
-        C2["Usage: Requests, Errors, Bytes"]
-        C3["PromQL: rate(http_requests_total[5m])"]
-    end
-
-    subgraph Gauge["2. Gauge"]
-        direction TB
-        G1["Value: Rises & Falls Dynamically"]
-        G2["Usage: Queue Depth, In-Flight Conns, RAM"]
-        G3["PromQL: in_flight_requests"]
-    end
-
-    subgraph Histogram["3. Histogram"]
-        direction TB
-        H1["Value: Observations in Pre-Set Buckets"]
-        H2["Usage: Latencies, Payload Sizes"]
-        H3["PromQL: histogram_quantile(0.99, ...)"]
-    end
-
-    subgraph Summary["4. Summary"]
-        direction TB
-        S1["Value: Client-Side Calculated Quantiles"]
-        S2["Usage: Legacy / Standalone Percentiles"]
-        S3["Note: Cannot be aggregated across pods!"]
-    end
+flowchart TD
+    C["1. Counter: Monotonic increase<br/>rate(http_requests_total[5m])"] ~~~ H["3. Histogram: Bucketed obs<br/>histogram_quantile(0.99, ...)"]
+    G["2. Gauge: Rises & falls<br/>in_flight_requests"] ~~~ S["4. Summary: Client quantiles<br/>No cross-pod aggregation"]
 ```
 
 ### The RED Method Framework for Services
@@ -87,23 +42,11 @@ flowchart LR
 For every request-driven service, structure your baseline dashboard around the **RED Method**:
 
 ```mermaid
-stateDiagram-v2
-    direction TB
-    state "The RED Method" as RED {
-        Rate: R - Rate (Requests per second)
-        Errors: E - Errors (Failed requests per second)
-        Duration: D - Duration (Latency distribution percentiles)
-    }
-
-    state "PromQL Representations" as PromQL {
-        R_QL: sum(rate(http_requests_total[5m]))
-        E_QL: sum(rate(http_requests_total{status=~"5.."}[5m])) / sum(rate(http_requests_total[5m]))
-        D_QL: histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by (le))
-    }
-
-    Rate --> R_QL
-    Errors --> E_QL
-    Duration --> D_QL
+flowchart TD
+    R["R - Rate (req/s)<br/>sum(rate(http_requests_total[5m]))"]
+    E["E - Errors (5xx ratio)<br/>sum(rate(...{status=~'5..'}[5m])) / total"]
+    D["D - Duration (p99)<br/>histogram_quantile(0.99, sum(rate(..._bucket[5m])) by (le))"]
+    R ~~~ E ~~~ D
 ```
 
 ---
@@ -168,22 +111,17 @@ Within 10 minutes, the Prometheus server's active time series count surged from 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Auth Microservice
-    participant Prom as Central Prometheus Server
-    participant TSDB as Prometheus In-Memory TSDB
-    participant OOM as Linux Kernel OOM Killer
+    participant App as Auth Service
+    participant Prom as Prometheus & TSDB
+    participant OOM as Kernel OOM Killer
 
-    App->>App: User 42 logs in -> Creates series {status="success", user_id="u_42"}
-    App->>App: User 43 logs in -> Creates series {status="success", user_id="u_43"}
     loop 600,000 Active Users
-        App->>App: Creates 600,000 unique metric series!
+        App->>App: New series per user_id!
     end
-    Prom->>App: Scrape /metrics endpoint
-    App-->>Prom: Returns 250 MB text payload containing 600k series
-    Prom->>TSDB: Ingest and index 18 million new time series
-    Note over TSDB: RAM utilization surges past 64 GB limit
-    OOM->>Prom: SIGKILL sent to Prometheus process
-    Note over Prom: All platform dashboards and alert rules crash
+    Prom->>App: Scrape /metrics
+    App-->>Prom: 250 MB payload (600k series)
+    Note over Prom: 18M series -> RAM > 64 GB
+    OOM->>Prom: SIGKILL (Dashboards & alerts crash)
 ```
 
 #### Root Cause

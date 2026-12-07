@@ -21,39 +21,11 @@ The traditional practice of SSHing into a server to run `tail -f /var/log/app.lo
 
 ```mermaid
 flowchart TD
-    subgraph K8sNode["Kubernetes Node 1"]
-        PodA["Pod A (API Gateway)<br/>stdout: JSON Lines"]
-        PodB["Pod B (Billing Service)<br/>stdout: JSON Lines"]
-        
-        DockerPipe["Container Runtime Engine<br/>(/var/log/pods/*.log)"]
-        
-        Shipper["DaemonSet Log Collector<br/>(FluentBit / Vector)"]
-        
-        PodA --> DockerPipe
-        PodB --> DockerPipe
-        DockerPipe -->|Tail & Parse JSON| Shipper
-    end
-
-    subgraph AggregationBuffer["Buffering & Ingestion Tier"]
-        Kafka["Kafka / Redis Stream Ingestion Buffer"]
-        Shipper -->|Batch HTTP / TCP| Kafka
-    end
-
-    subgraph CentralStorage["Centralized Storage & Indexing Engine"]
-        Loki["Grafana Loki (Label-Indexed Storage)"]
-        ES["Elasticsearch / OpenSearch (Full Inverted Index)"]
-        S3[("Cold Object Storage (S3 / GCS Compressed Blobs)")]
-        
-        Kafka --> Loki
-        Kafka --> ES
-        Loki <--> S3
-    end
-
-    subgraph ObservabilityUI["Unified Querying & Dashboards"]
-        Grafana["Grafana Logs Explorer / Kibana UI"]
-        Loki --> Grafana
-        ES --> Grafana
-    end
+    Pods["Pods stdout JSON<br/>(/var/log/pods/*.log)"] -->|Tail & Parse| Shipper["FluentBit / Vector<br/>-> Kafka Buffer"]
+    Shipper --> Loki["Grafana Loki (+ S3)"]
+    Shipper --> ES["Elasticsearch"]
+    Loki --> UI["Grafana / Kibana UI"]
+    ES --> UI
 ```
 
 ### Distributed Correlation via W3C Trace Context
@@ -63,44 +35,29 @@ A single user transaction often traverses multiple independent microservices and
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as Web Client
-    participant GW as API Gateway
-    participant Order as Order Microservice
-    participant Queue as Kafka Event Queue
-    participant Payment as Payment Microservice
-    participant CentralLogs as Centralized Log Lake
+    participant Edge as Client & Gateway
+    participant Svc as Order -> Kafka -> Pay
+    participant Logs as Centralized Logs
 
-    Client->>GW: POST /checkout
-    GW->>GW: Generate W3C Trace ID: "00-4bf92f3577b34da6a3ce929d0e0e4736-..."
-    GW->>CentralLogs: {"trace_id": "4bf92f35...", "service": "gateway", "msg": "ingress_received"}
-    
-    GW->>Order: HTTP POST /orders (Header: traceparent: 00-4bf92f35...)
-    Order->>CentralLogs: {"trace_id": "4bf92f35...", "service": "order-svc", "msg": "validating_cart"}
-    
-    Order->>Queue: Publish OrderCreatedEvent (Header: traceparent: 00-4bf92f35...)
-    Queue->>Payment: Consume OrderCreatedEvent
-    Payment->>CentralLogs: {"trace_id": "4bf92f35...", "service": "payment-svc", "msg": "charging_card"}
-    
-    note over CentralLogs: Querying 'trace_id = 4bf92f35...' reconstructs the COMPLETE end-to-end timeline across all 4 services!
+    Edge->>Edge: POST /checkout (trace_id="4bf9")
+    Edge->>Logs: {trace_id:"4bf9", svc:"gateway"}
+    Edge->>Svc: POST /orders (traceparent: 00-4bf9...)
+    Svc->>Logs: {trace_id:"4bf9", svc:"order & pay"}
+    Note over Logs: Query trace_id="4bf9" reconstructs<br/>full end-to-end timeline!
 ```
 
 ### Tiered Log Lifecycle & Cost Management
 
 ```mermaid
 stateDiagram-v2
-    direction LR
-    state "Ingestion & Hot Tier" as Hot
-    state "Warm Storage Tier" as Warm
-    state "Cold Archive Tier" as Cold
-    state "Data Destruction" as Purged
+    direction TB
+    Hot: Hot Tier (0-7 Days) - NVMe / Fast Query
+    Warm: Warm Tier (7-30 Days) - Compressed Object Store
+    Cold: Cold Tier (30-365 Days) - Glacier / Compliance
+    Purged: Purged (> 365 Days) - TTL Deletion
 
-    Hot: 0 to 7 Days<br/>High-speed NVMe / RAM<br/>Full real-time query speed
-    Warm: 7 to 30 Days<br/>Compressed Object Store<br/>Slower query latency
-    Cold: 30 to 365 Days<br/>Glacier / GCS Coldline<br/>Auditing & compliance
-    Purged: > 365 Days<br/>Automated deletion policy
-
-    Hot --> Warm: Auto Lifecycle Rule
-    Warm --> Cold: Glacier Transition
+    Hot --> Warm: Lifecycle Rule
+    Warm --> Cold: Archive Transition
     Cold --> Purged: TTL Expiry
 ```
 
@@ -154,23 +111,17 @@ The Payment Service logged transactions strictly by internal `"charge_id"`, whic
 ```mermaid
 sequenceDiagram
     autonumber
-    participant GW as API Gateway
-    participant Order as Order Service
-    participant Pay as Payment Service
-    participant Kibana as Centralized Logs (No Correlation ID)
-    participant SRE as On-Call Engineer
+    participant Svcs as GW -> Order -> Pay
+    participant Logs as Centralized Logs
+    participant SRE as On-Call SRE
 
-    GW->>Order: Forward Request (Generates GW_ID: "gw_101")
-    Order->>Pay: Forward Payment (Generates ORD_ID: "ord_505")
-    Pay->>Pay: Charges Bank successfully, then throws NPE formatting response
-    Pay->>Kibana: Log: "[ERROR] NullPointer in formatter. Charge: ch_999"
-    GW->>Kibana: Log: "[ERROR] Checkout failed for User 42. GW_ID: gw_101"
-
-    SRE->>Kibana: Query "gw_101"
-    Kibana-->>SRE: Shows Gateway log only!
-    SRE->>Kibana: Query "User 42" in Payment logs
-    Kibana-->>SRE: 0 hits (Payment service does not log User ID!)
-    Note over SRE: 4 hours lost trying to find which payment belonged to gw_101!
+    Note over Svcs: Pay charges bank, throws NPE
+    Svcs->>Logs: Pay: ch_999 | GW: User 42, gw_101
+    SRE->>Logs: Query "gw_101"
+    Logs-->>SRE: Gateway log only!
+    SRE->>Logs: Query "User 42" in Pay logs
+    Logs-->>SRE: 0 hits (No correlation ID!)
+    Note over SRE: 4 hours lost matching timestamps
 ```
 
 #### Root Cause

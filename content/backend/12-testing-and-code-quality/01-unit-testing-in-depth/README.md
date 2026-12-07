@@ -19,25 +19,15 @@
 Separating pure decision logic from side-effecting I/O drastically simplifies testing and collapses test suite maintenance overhead:
 
 ```mermaid
-flowchart LR
-    subgraph ImperativeShell["Imperative Shell (Thin, Side-Effecting Outer Tier)"]
-        HTTPHandler["🌐 HTTP Controller / GraphQL Resolver"]
-        DBWriter["💾 Database / Redis I/O"]
-        EmailService["✉️ External Email / Stripe API"]
-    end
+flowchart TD
+    HTTP["🌐 Imperative Shell: HTTP Controller"] -->|1. Parse Request| Core["🧮 Functional Core: calculateLateFee()<br/>Pure math, 0 I/O, 0 mocks needed"]
+    Core -->|2. Return penalty DTO| ShellOut["💾 Imperative Shell: Side Effects"]
+    ShellOut --> DBWriter["Database / Redis I/O"]
+    ShellOut --> EmailService["External Email / Stripe API"]
 
-    subgraph FunctionalCore["Functional Core (Pure Domain Logic - 0 Mocks Needed)"]
-        CalculateFees["🧮 calculateLateFee(balance, daysOverdue)<br/>• Pure mathematical transformation<br/>• Zero I/O, zero network, zero clock<br/>• 100% testable via Parametrized Tables"]
-    end
-
-    HTTPHandler -->|1. Parse Request| ImperativeShell
-    ImperativeShell -->|2. Pass raw data| CalculateFees
-    CalculateFees -->|3. Return calculated penalty DTO| ImperativeShell
-    ImperativeShell -->|4. Commit transaction & send notification| DBWriter
-    ImperativeShell --> EmailService
-
-    style FunctionalCore fill:#d4edda,stroke:#28a745,stroke-width:3px
-    style ImperativeShell fill:#fff3cd,stroke:#856404,stroke-width:2px
+    style Core fill:#d4edda,stroke:#28a745,stroke-width:2px
+    style HTTP fill:#fff3cd,stroke:#856404
+    style ShellOut fill:#fff3cd,stroke:#856404
 ```
 
 ---
@@ -50,23 +40,16 @@ Fixtures in modern test runners (`pytest`, xUnit, Vitest) form a directed acycli
 sequenceDiagram
     autonumber
     participant Runner as Test Engine (pytest)
-    participant FixEngine as Session Fixture (db_engine)
-    participant FixTx as Function Fixture (db_tx)
-    participant Test as Test Execution (test_user_create)
+    participant Fix as Fixtures (Session/Tx)
+    participant Test as Test Execution
 
-    Runner->>FixEngine: 1. Setup Session Fixture (create_engine)
-    FixEngine-->>Runner: Engine Ready
-    
-    Runner->>FixTx: 2. Setup Function Fixture (begin transaction)
-    FixTx-->>Test: Injects Isolated Transaction Connection
-    
-    Note over Test: Execute Arrange, Act, Assert<br/>Perform database writes within transaction
+    Runner->>Fix: Setup session db_engine
+    Runner->>Fix: Begin function db_tx
+    Fix-->>Test: Inject isolated transaction
+    Note over Test: Arrange, Act, Assert<br/>DB writes inside tx
     Test-->>Runner: Test Completed (PASS)
-
-    Runner->>FixTx: 3. Teardown: Code after 'yield'
-    Note over FixTx: Rollback Transaction!<br/>Database returns to pristine state
-    
-    Note over Runner,FixEngine: Subsequent tests reuse db_engine without re-allocating!
+    Runner->>Fix: Teardown (after yield)
+    Note over Fix: Rollback tx! Engine reused.
 ```
 
 ---
@@ -143,19 +126,17 @@ The test suite ran, all tests passed green, branch coverage remained at 100%, an
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Developer
-    participant Git as GitHub CI (100% Coverage Gate)
+    participant CI as Dev / CI Gate
     participant SUT as calculate_late_fee()
-    participant Billing as Monthly Billing Batch Job
+    participant Billing as Monthly Billing
 
-    Dev->>Git: Push inverted logic: if days > 30 and is_exempt
-    Git->>SUT: Run test_calculate_late_fee_coverage
-    Note over SUT: Tests execute all lines & branches!<br/>NO ASSERTIONS on return value!
-    SUT-->>Git: Execution completes without throwing!
-    Git-->>Dev: ✅ 100% Coverage Passed! Build Deployed!
-    Billing->>SUT: calculate_late_fee(balance=5000, days=45, exempt=False)
-    SUT-->>Billing: Returns $0.00 (Should be $250.00!)
-    Note over Billing: $1.2M in late fee penalties lost across 84,000 invoices!
+    CI->>SUT: Push inverted logic & run tests
+    Note over SUT: 100% lines hit, 0 assertions!
+    SUT-->>CI: Completes without throwing
+    Note over CI: ✅ 100% Coverage Passed! Deployed!
+    Billing->>SUT: calculate_late_fee(5000, 45, False)
+    SUT-->>Billing: Returns $0.00 (Should be $250!)
+    Note over Billing: $1.2M lost across 84k invoices
 ```
 
 #### 2. Root Cause Analysis

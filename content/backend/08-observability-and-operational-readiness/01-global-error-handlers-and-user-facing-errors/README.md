@@ -19,35 +19,24 @@ A **Centralized Global Error Handler** establishes an authoritative boundary bet
 
 ### Centralized Error Boundary Architecture
 
+#### Request Pipeline & Exception Capture
+
 ```mermaid
 flowchart TD
-    Client["Client Request"] --> Gateway["API Gateway / Ingress"]
-    Gateway --> OuterMiddleware["Global Error Boundary Middleware<br/>(RFC 7807 Formatter & Recovery)"]
-    
-    subgraph AppPipeline["Application Execution Context"]
-        OuterMiddleware --> Correlation["Request ID / Trace Context Injector"]
-        Correlation --> Auth["Authentication & Rate Limiter"]
-        Auth --> Controller["Route Controller Handler"]
-        Controller --> Domain["Domain Business Logic"]
-        Domain --> DB["Database / Upstream RPC"]
-    end
+    Client["Client Request"] --> Boundary["Global Error Boundary<br/>(RFC 7807 Formatter)"]
+    Boundary --> Pipeline["Auth -> Controller -> Domain -> DB"]
+    Pipeline -->|Exception Escapes| Boundary
+```
 
-    DB -->|Exception Escapes!| Domain
-    Domain -->|Bubble Up| Controller
-    Controller -->|Bubble Up| OuterMiddleware
+#### Boundary Classification & RFC 7807 Output
 
-    subgraph ErrorFilter["Centralized Boundary Resolution"]
-        OuterMiddleware --> TypeCheck{"Is DomainError<br/>(Expected Operational Failure)?"}
-        
-        TypeCheck -->|Yes: Operational| FormatDomain["Format Specific RFC 7807 Response<br/>(HTTP 400 / 404 / 409 / 422)<br/>Status, Type URI, Actionable Detail"]
-        
-        TypeCheck -->|No: Programmer Bug| LogServer["Log Full Stack Trace Server-Side<br/>(Tagged with Correlation ID)"]
-        LogServer --> FormatGeneric["Format Generic RFC 7807 Response<br/>(HTTP 500 Internal Server Error)<br/>Opaque Correlation ID only; Zero Leaks"]
-    end
-
-    FormatDomain --> Output["HTTP application/problem+json Response"]
-    FormatGeneric --> Output
-    Output --> Client
+```mermaid
+flowchart TD
+    Boundary["Error Boundary"] --> Check{"DomainError?"}
+    Check -->|Yes| Domain["Specific RFC 7807<br/>(400/404/409/422)"]
+    Check -->|No| Generic["Log Stack + Generic 500<br/>(Zero Leaks)"]
+    Domain --> Out["application/problem+json"]
+    Generic --> Out
 ```
 
 ### Information Sanitization Filter Sequence
@@ -56,25 +45,14 @@ flowchart TD
 sequenceDiagram
     autonumber
     participant Client as API Caller
-    participant Handler as Global Error Handler
-    participant Logger as Structured Log Aggregator
-    participant App as Application Service Layer
+    participant Handler as Error Handler
+    participant App as App & Logger
 
-    Client->>App: POST /api/v1/payments (Card Token)
-    App->>App: Database Driver throws: psycopg.errors.UniqueViolation on table "billing_records"
-    App-->>Handler: Uncaught Internal Driver Exception
-    
-    rect rgb(255, 240, 240)
-    note over Handler: Internal Security Sanitization
-    Handler->>Handler: Generate Correlation ID: "req_88f2b10a"
-    Handler->>Logger: ERROR: UniqueViolation table="billing_records" query="INSERT INTO..." traceId="req_88f2b10a" traceback="..."
-    Handler->>Handler: Scrub all SQL, table names, file paths, and memory addresses
-    end
-
-    rect rgb(240, 255, 240)
-    note over Handler, Client: Client-Facing RFC 7807 Problem Details
-    Handler-->>Client: HTTP 500 Internal Server Error<br/>Content-Type: application/problem+json<br/>{"type": "https://api.example.com/errors/internal-error", "title": "Internal Server Error", "status": 500, "instance": "urn:uuid:req_88f2b10a"}
-    end
+    Client->>App: POST /api/v1/payments
+    App-->>Handler: Uncaught UniqueViolation
+    Note over Handler: ID: req_88f2b10a; scrub SQL/paths
+    Handler->>App: ERROR: UniqueViolation
+    Handler-->>Client: 500 problem+json (req_88f2b10a)
 ```
 
 ### The RFC 7807 Problem Details Data Structure
@@ -173,19 +151,17 @@ Armed with the exact table and column names, the attacker crafted a secondary re
 sequenceDiagram
     autonumber
     participant Attacker as Malicious Client
-    participant Framework as Web App (No Global Handler)
-    participant DB as Postgres Database
+    participant App as Web App (No Handler)
+    participant DB as Postgres DB
 
-    Attacker->>Framework: GET /api/v1/shipments?sort=INVALID
-    Framework->>DB: Execute raw query with unvalidated parameter
-    DB-->>Framework: psycopg2.errors.UndefinedColumn
-    Note over Framework: Default framework handler catches unhandled error
-    Framework-->>Attacker: Leaks full traceback + raw SQL + table "tbl_logistics_v2"
-    Note over Attacker: Attacker analyzes leaked query & table structure
-    Attacker->>Framework: GET /api/v1/shipments?sort=customer_internal_id#59 · --
-    Framework->>DB: Executes injected query
-    DB-->>Framework: Dumps 45,000 customer records
-    Framework-->>Attacker: Unauthorized data exfiltration
+    Attacker->>App: GET /shipments?sort=INVALID
+    App->>DB: Raw query (unvalidated param)
+    DB-->>App: UndefinedColumn error
+    App-->>Attacker: Leaks traceback + SQL + table
+    Attacker->>App: GET /shipments?sort=customer_id --
+    App->>DB: Executes injected SQL query
+    DB-->>App: Returns 45,000 customer records
+    App-->>Attacker: Unauthorized data exfiltration
 ```
 
 #### Root Cause

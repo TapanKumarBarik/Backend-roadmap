@@ -18,27 +18,28 @@
 
 Integration tests verify the real web application stack without paying the networking latency and port collision costs of opening an external TCP socket.
 
+#### 1. In-Process TestClient / ASGI (15-50ms, Zero Socket Flake)
+
 ```mermaid
 flowchart TD
-    subgraph InProcess["1. In-Process TestClient / ASGI / Supertest (Fast & Deterministic)"]
-        direction TB
-        TestRunner1["🧪 Test Runner (pytest / Vitest)"] -->|Direct Memory Invocation| ASGI["⚡ FastAPI / Express Router"]
-        ASGI --> Middleware["🛡️ Middleware (Auth, CORS, Logging)"]
-        Middleware --> RouteHandler["📍 Route Handler & Validation"]
-        RouteHandler --> RealDB1[(🐳 Real PostgreSQL Testcontainer)]
-        note1["Execution: 15ms - 50ms<br/>No OS Port Allocation, No Socket Flakiness"]
-    end
+    TestRunner1["🧪 Test Runner (pytest / Vitest)"] -->|Direct Memory Call| ASGI["⚡ Router + Middleware + Handler"]
+    ASGI --> RealDB1[(🐳 Real Postgres Testcontainer)]
 
-    subgraph OutOfProcess["2. Out-of-Process Socket Testing (Full Network Hop)"]
-        direction TB
-        TestRunner2["🧪 Test Runner"] -->|HTTP / TCP Socket :8080| Network["🌐 Localhost Network Interface"]
-        Network --> WebServer["🚀 Uvicorn / Node Server Process"]
-        WebServer --> RealDB2[(PostgreSQL)]
-        note2["Execution: 250ms - 1,500ms<br/>Port Binding Collisions, Socket Timeouts"]
-    end
+    style TestRunner1 fill:#d4edda,stroke:#28a745
+    style ASGI fill:#d4edda,stroke:#28a745
+    style RealDB1 fill:#d4edda,stroke:#28a745
+```
 
-    style InProcess fill:#d4edda,stroke:#28a745,stroke-width:2px
-    style OutOfProcess fill:#fff3cd,stroke:#856404,stroke-width:1px
+#### 2. Out-of-Process Socket Testing (250-1500ms, Port Collisions)
+
+```mermaid
+flowchart TD
+    TestRunner2["🧪 Test Runner"] -->|TCP :8080| Network["🌐 Localhost Socket + Web Server"]
+    Network --> RealDB2[(PostgreSQL)]
+
+    style TestRunner2 fill:#fff3cd,stroke:#856404
+    style Network fill:#fff3cd,stroke:#856404
+    style RealDB2 fill:#fff3cd,stroke:#856404
 ```
 
 ---
@@ -50,25 +51,18 @@ To execute hundreds of integration tests against a real database in seconds, tes
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Runner as Test Runner
+    participant Runner as Test / SUT
     participant Fixture as db_session Fixture
-    participant Conn as Real PostgreSQL DB
-    participant SUT as System Under Test (Route / Service)
+    participant DB as Real Postgres DB
 
     Runner->>Fixture: Request db_session
-    Fixture->>Conn: 1. BEGIN outer_transaction · 
-    Fixture-->>SUT: Yields Session bound to outer_transaction
-    
-    Note over SUT,Conn: Test executes queries and writes records
-    SUT->>Conn: 2. INSERT INTO tasks (title) VALUES ('Ship feature') · 
-    SUT->>Conn: 3. SELECT * FROM tasks WHERE title = 'Ship feature' · 
-    Conn-->>SUT: Row found (visible within transaction)
-    
-    Runner->>Runner: 4. Assert response status and DB state (PASS)
-    
-    Runner->>Fixture: Teardown trigger (Test Complete)
-    Fixture->>Conn: 5. ROLLBACK outer_transaction · 
-    Note over Conn: Database immediately pristine! Zero rows persisted!<br/>Next test runs instantly with zero leftover state.
+    Fixture->>DB: BEGIN outer_transaction
+    Fixture-->>Runner: Yield bound session
+    Runner->>DB: INSERT & SELECT tasks
+    DB-->>Runner: Row visible in tx (PASS)
+    Runner->>Fixture: Teardown trigger
+    Fixture->>DB: ROLLBACK outer_transaction
+    Note over DB: Pristine! Zero rows persisted.
 ```
 
 ---
@@ -134,19 +128,16 @@ Every search request failed with HTTP 500 Internal Server Error, taking down the
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Developer
-    participant CI as GitHub CI (SQLite in-memory)
-    participant Prod as Production Kubernetes (Postgres 16)
-    participant DB as Production PostgreSQL Primary
+    participant Dev as Developer
+    participant CI as CI (SQLite in-mem)
+    participant Prod as Prod (Postgres 16)
 
-    Dev->>CI: Push code: SELECT id, name, window FROM ... WHERE tags @> :tags
-    Note over CI: Running on SQLite in-memory!<br/>SQLite allows 'window' as identifier!<br/>Custom stub passes @>!
-    CI-->>Dev: ✅ All 350 Integration Tests PASSED (45s)!
+    Dev->>CI: Push query using 'window' & '@>'
+    Note over CI: SQLite allows 'window' & stubs '@>'
+    CI-->>Dev: ✅ 350 Tests PASSED (45s)!
     Dev->>Prod: Deploy to Production
-    Prod->>DB: Execute get_active_promotions()
-    Note over DB: 💥 PostgreSQL Syntax Error: 'window' is reserved keyword!<br/>Type Mismatch on @> operator!
-    DB--xProd: ERROR: 42601 syntax error at or near "window"
-    Prod--xDev: 💥 HTTP 500 across 100% of Catalog Searches!
+    Note over Prod: 💥 'window' is reserved! Type mismatch!
+    Prod--xDev: HTTP 500 on 100% of Catalog Searches
 ```
 
 #### 2. Root Cause Analysis

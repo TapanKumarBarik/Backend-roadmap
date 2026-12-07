@@ -10,21 +10,17 @@
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as Public Client (Browser / Mobile)
-    participant Gateway as FastAPI REST Gateway (:8000)
-    participant OrdersSvc as Orders gRPC Service (:50051)
-    participant InvSvc as Inventory gRPC Service (:50052)
-    participant Prom as Prometheus Scraper (:9101, :9102)
+    participant GW as Gateway (:8000)
+    participant Orders as Orders Svc (:50051)
+    participant Inv as Inventory Svc (:50052)
 
-    Client->>Gateway: POST /v1/orders (Header Authorization Bearer JWT)
-    Note over Gateway: Transcodes JSON to Protobuf and validates JWT Signature
-    Gateway->>OrdersSvc: RPC CreateOrder() with mTLS + forwarded Bearer Token (timeout 2.0s)
-    Note over OrdersSvc: Auth Interceptor validates Bearer Token, Observability Interceptor records latency
-    OrdersSvc->>InvSvc: RPC CheckStock() with mTLS + forwarded Bearer Token (timeout 1.5s)
-    InvSvc-->>OrdersSvc: CheckStockResponse(all_available=True)
-    OrdersSvc-->>Gateway: CreateOrderResponse(Order CONFIRMED)
-    Gateway-->>Client: HTTP 201 Created (JSON Response with Stringified int64)
-    Prom->>OrdersSvc: GET :9102/metrics (Scrapes grpc_server_handled_total)
+    Note over GW: Client POST /v1/orders (JWT)
+    GW->>Orders: CreateOrder() [mTLS + JWT, 2.0s]
+    Note over Orders: Auth + OTel (:9102/metrics)
+    Orders->>Inv: CheckStock() [mTLS + JWT, 1.5s]
+    Inv-->>Orders: CheckStockResponse(available=True)
+    Orders-->>GW: CreateOrderResponse(CONFIRMED)
+    Note over GW: HTTP 201 JSON to Client
 ```
 
 ---
@@ -35,22 +31,12 @@ This guided project constructs a complete three-tier production e-commerce fulfi
 
 ```mermaid
 flowchart TD
-    subgraph PublicBoundary["Public Ingress Boundary"]
-        ExtClient["External Client (HTTP/1.1 REST)"] -->|POST v1 orders| GW["API Gateway (:8000) - FastAPI / Gin - Translates JSON to gRPC"]
-    end
-
-    subgraph ServiceMeshBoundary["Private Microservice Mesh (mTLS Enforced)"]
-        GW -->|gRPC Unary + Bearer Token| ORD["Orders Microservice (:50051) - CreateOrder Unary, WatchOrders Server Stream"]
-        ORD -->|gRPC Unary CheckStock| INV["Inventory Microservice (:50052) - CheckStock Unary, BulkRestock Client Stream"]
-        Ops["Admin / Warehouse CLI"] -->|gRPC Client Streaming| INV
-    end
-
-    subgraph Observability["Operational Metrics & Probes"]
-        K8s["Kubernetes / Load Balancers"] -.->|grpc.health.v1.Health/Check| ORD
-        K8s -.->|grpc.health.v1.Health/Check| INV
-        PromServer["Prometheus Scraper"] -->|GET metrics port 9101| INV
-        PromServer -->|GET metrics port 9102| ORD
-    end
+    ExtClient["Client (REST)"] -->|POST /v1/orders| GW["Gateway :8000"]
+    GW -->|gRPC + JWT| ORD["Orders :50051"]
+    ORD -->|gRPC CheckStock| INV["Inventory :50052"]
+    Ops["Warehouse CLI"] -->|Client Stream| INV
+    Obs["K8s & Prom"] -.->|Health + /metrics| ORD
+    Obs -.->|Health + /metrics| INV
 ```
 
 ### Multi-Service Interface Contract Matrix
@@ -65,25 +51,32 @@ flowchart TD
 
 ## 2. Advanced Streaming Flow Mechanics
 
+#### Client Streaming: `BulkRestock()`
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Warehouse as Warehouse Scanner CLI
-    participant Inventory as Inventory Service (:50052)
+    participant Warehouse as Warehouse CLI
+    participant Inventory as Inventory (:50052)
+
+    Warehouse->>Inventory: RestockItem("LAPTOP-X1", 50)
+    Warehouse->>Inventory: RestockItem("MOUSE-A2", 200)
+    Warehouse->>Inventory: Half-Close Stream
+    Inventory-->>Warehouse: Summary(processed: 250, skus: 2)
+```
+
+#### Server Streaming: `WatchOrders()`
+
+```mermaid
+sequenceDiagram
+    autonumber
     participant Client as Web Frontend
-    participant Orders as Orders Service (:50051)
+    participant Orders as Orders (:50051)
 
-    Note over Warehouse,Inventory: CLIENT STREAMING: BulkRestock()
-    Warehouse->>Inventory: Stream RestockItem(sku: "LAPTOP-X1", qty: 50)
-    Warehouse->>Inventory: Stream RestockItem(sku: "MOUSE-A2", qty: 200)
-    Warehouse->>Inventory: Close Stream (Half-Close)
-    Inventory-->>Warehouse: Return BulkRestockSummary(items_processed: 250, skus_updated: 2)
-
-    Note over Client,Orders: SERVER STREAMING: WatchOrders()
-    Client->>Orders: RPC WatchOrders(customer_id: "CUST-100", limit: 2)
-    Orders-->>Client: Stream Frame 1: Order(id: "ORD-01", status: CONFIRMED)
-    Orders-->>Client: Stream Frame 2: Order(id: "ORD-02", status: REJECTED)
-    Orders-->>Client: Close Stream (Trailers: grpc-status = 0)
+    Client->>Orders: WatchOrders("CUST-100", limit: 2)
+    Orders-->>Client: Frame 1: Order(ORD-01, CONFIRMED)
+    Orders-->>Client: Frame 2: Order(ORD-02, REJECTED)
+    Orders-->>Client: Close Stream (grpc-status=0)
 ```
 
 ---
@@ -99,19 +92,15 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    participant WebTraffic as 5,000 Concurrent Shoppers
-    participant Gateway as FastAPI REST Gateway (Worker Threads: 64)
+    participant GW as Traffic / Gateway (64 threads)
     participant Orders as Orders Service
-    participant Inventory as Inventory Service
-    participant SlowDB as Overloaded Inventory MySQL DB
+    participant Inv as Inventory + MySQL
 
-    WebTraffic->>Gateway: POST /v1/orders
-    Gateway->>Orders: RPC CreateOrder() with NO DEADLINE CONFIGURED
-    Orders->>Inventory: RPC CheckStock() with NO DEADLINE CONFIGURED
-    Inventory->>SlowDB: Heavy Table Scan (Locks DB for 12 seconds)
-    Note over Gateway,Orders: All 64 Gateway worker threads blocked awaiting Orders, and Orders threads blocked awaiting Inventory
-    Gateway-->>WebTraffic: 504 Gateway Timeout across 100% of routes
-    Note over Gateway: CASCADING FAILURE - Health check endpoints starve on blocked threads, Kubernetes restarts Gateway pods
+    GW->>Orders: CreateOrder() [NO DEADLINE]
+    Orders->>Inv: CheckStock() [NO DEADLINE]
+    Inv->>Inv: Heavy Table Scan (Locks DB 12s)
+    Note over GW,Orders: All 64 Gateway threads block!<br/>Health checks starve & K8s restarts pods!
+    GW-->>GW: 504 Gateway Timeout on 100% of routes!
 ```
 
 ### Incident Post-Mortem

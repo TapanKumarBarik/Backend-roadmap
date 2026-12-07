@@ -18,40 +18,10 @@ Enterprise GraphQL architectures extend beyond basic CRUD by integrating continu
 
 ```mermaid
 flowchart TD
-    subgraph ClientDevices ["Consumer Applications"]
-        MobileClient["Mobile Client (Relay / Apollo Client)"]
-        LiveDashboard["Live Real-Time Dashboard (WebSockets)"]
-    end
-
-    subgraph SecurityAndIngress ["Ingress & Complexity Gateway"]
-        DepthLimiter["Query Depth & Complexity Guard<br/>(Rejects Depth > 5 / Cost > 500)"]
-        AuthContext["Auth Context Extractor<br/>(Injects caller claims into info.context)"]
-    end
-
-    subgraph GraphQLSubsystems ["Advanced Execution Subsystems"]
-        RelayPagination["Relay Cursor Connection Engine<br/>(Opaque Base64 Cursors + PageInfo)"]
-        FieldAuthZ["Field-Level Directive Guard<br/>(@auth(role: ADMIN) / Field Masking)"]
-        SubscriptionEngine["WebSocket Subscription Broker<br/>(Redis Pub/Sub Event Loop)"]
-    end
-
-    subgraph DistributedFederation ["Federated Subgraph Architecture (Apollo Federation v2)"]
-        Router["Apollo Federation Router / Supergraph"]
-        UsersSubgraph["Users Subgraph (Go)"]
-        ProductsSubgraph["Products Subgraph (TypeScript)"]
-        OrdersSubgraph["Orders Subgraph (Python)"]
-    end
-
-    MobileClient --> DepthLimiter
-    LiveDashboard --> DepthLimiter
-    DepthLimiter --> AuthContext
-    AuthContext --> RelayPagination
-    AuthContext --> FieldAuthZ
-    AuthContext --> SubscriptionEngine
-    
-    FieldAuthZ --> Router
-    Router --> UsersSubgraph
-    Router --> ProductsSubgraph
-    Router --> OrdersSubgraph
+    Clients["Mobile & Live Dashboard Clients"] --> Guard["Depth/Complexity Guard + Auth Context"]
+    Guard --> Exec["Relay Cursors | @auth | WS Pub/Sub"]
+    Exec --> Router["Apollo Federation Router"]
+    Router --> Subgraphs["Users (Go) | Products (TS) | Orders (Py)"]
 ```
 
 ### Relay Cursor Pagination vs. Offset Pagination Under Concurrent Writes
@@ -61,25 +31,17 @@ Standard offset pagination (`offset: 20, limit: 10`) suffers from row-shifting a
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Shopper as Mobile User
     participant App as Mobile App
-    participant GraphQL as GraphQL Engine
-    participant DB as Relational Database
+    participant GQL as GraphQL Engine
+    participant DB as Relational DB
 
-    Shopper->>App: Scrolls to Page 1
-    App->>GraphQL: POST /graphql { books(first: 2) { edges { cursor node { title } } pageInfo { endCursor hasNextPage } } }
-    GraphQL->>DB: SELECT id, title, created_at FROM books ORDER BY id DESC LIMIT 3 · 
-    DB-->>GraphQL: Returns [Book 100 (Cursor: c100), Book 99 (Cursor: c99)]
-    GraphQL-->>App: PageInfo: { endCursor: "c99", hasNextPage: true }
-    
-    Note over DB: CONCURRENT MUTATION: Another user inserts Book 101!
-    
-    Shopper->>App: Scrolls to Page 2 (Passes after: "c99")
-    App->>GraphQL: POST /graphql { books(first: 2, after: "c99") { edges { cursor node { title } } } }
-    Note over GraphQL: Query uses stable cursor: WHERE id < 99 ORDER BY id DESC LIMIT 2
-    GraphQL->>DB: SELECT id, title FROM books WHERE id < 99 ORDER BY id DESC LIMIT 3 · 
-    DB-->>GraphQL: Returns [Book 98, Book 97]
-    GraphQL-->>App: Returns exact next items with ZERO duplicated or skipped records!
+    App->>GQL: { books(first: 2) { edges { cursor } } }
+    GQL->>DB: SELECT ... ORDER BY id DESC LIMIT 3
+    DB-->>GQL: [Book 100 (c100), Book 99 (c99)]
+    GQL-->>App: endCursor: "c99", hasNextPage: true
+    App->>GQL: { books(first: 2, after: "c99") } (Book 101 inserted!)
+    GQL->>DB: SELECT ... WHERE id < 99 LIMIT 3
+    DB-->>GQL: [Book 98, Book 97] (0 skips/dups)
 ```
 
 ---
@@ -140,21 +102,14 @@ query MaliciousCartesianExplosion {
 sequenceDiagram
     autonumber
     actor Attacker as Hostile Actor
-    participant Gateway as GraphQL API Gateway
-    participant ASTParser as GraphQL AST Compiler
-    participant Resolver as Execution Engine
+    participant GW as GraphQL Gateway
     participant DB as Postgres Primary
 
-    Attacker->>Gateway: POST /graphql (Crafted 12-level nested circular query)
-    Note over Attacker,Gateway: Query: users { posts { author { posts { author { posts ... } } } } }
-    Gateway->>ASTParser: Parse query string into AST
-    Note over Gateway: Flaw: No query depth or complexity limiter configured!
-    Gateway->>Resolver: Begin recursive field-by-field execution
-    Note over Resolver,DB: Combinatorial explosion: 100 users * 50 posts * 50 posts...
-    Resolver->>DB: Dispatches tens of thousands of sub-queries
-    Note over Gateway: AST node tree allocates 14GB of memory
-    Note over Gateway: Linux Kernel invokes OOM-Killer: SIGKILL sent to Gateway process!
-    Gateway-->>Attacker: HTTP 502 Bad Gateway (Process Terminated)
+    Attacker->>GW: POST /graphql (12-level circular query)
+    Note over GW: No depth/complexity limiter -> parse & recurse
+    GW->>DB: 10,000+ sub-queries (100 * 50 * 50...)
+    Note over GW: AST allocates 14GB RAM -> OOM-Killer SIGKILL
+    GW-->>Attacker: HTTP 502 Bad Gateway (Process Killed)
 ```
 
 #### What Happened & Root Cause

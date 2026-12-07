@@ -20,25 +20,11 @@ Before choosing a protocol, ask the fundamental topological question: **Can the 
 
 ```mermaid
 flowchart TD
-    Start[Consumer Needs State Updates] --> Q1{Can consumer receive<br/>inbound HTTP requests?}
-    
-    Q1 -->|Yes: Server with Public IP/URL| S2S{High Frequency Stream<br/>or Discrete Events?}
-    S2S -->|Discrete Business Events| Webhook[🚀 Webhooks: HTTP POST + HMAC + Idempotency]
-    S2S -->|High Frequency Churn| Kafka[📡 Direct Event Streaming / Kafka / gRPC]
-
-    Q1 -->|No: Browser / Mobile Client behind NAT| Q2{What freshness latency<br/>is acceptable?}
-    
-    Q2 -->|Loose: 15s to Minutes| Poll[⏱️ Conditional Polling: ETag / 304 Not Modified]
-    Q2 -->|Near Real-Time: Sub-Second| Q3{Does client need to SEND data<br/>over the same connection?}
-    
-    Q3 -->|No: Server-to-Client Stream Only| SSE[🌊 Server-Sent Events: text/event-stream over HTTP]
-    Q3 -->|Yes: Bidirectional Full-Duplex| WS[⚡ WebSockets: ws:// or wss:// full duplex]
-    Q3 -->|Client already speaks GraphQL| GQLSub[🔮 GraphQL Subscriptions over WS/SSE]
-
-    style Webhook fill:#d4edda,stroke:#28a745,stroke-width:2px
-    style Poll fill:#e2e3e5,stroke:#6c757d,stroke-width:2px
-    style SSE fill:#cce5ff,stroke:#004085,stroke-width:2px
-    style WS fill:#fff3cd,stroke:#856404,stroke-width:2px
+    Q1["1. Inbound HTTP possible?"]
+    Q1 -->|Yes| S2S["Webhooks (HMAC) / Kafka"]
+    Q1 -->|No: Behind NAT| Q2["2. Freshness SLA?"]
+    Q2 -->|15s+| Poll["⏱️ ETag Polling (304)"]
+    Q2 -->|Sub-sec| Stream["🌊 SSE (1-way) / ⚡ WS (2-way)"]
 ```
 
 ---
@@ -48,27 +34,16 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    box rgba(0, 100, 255, 0.1) Pull Models (Client Initiated)
-    actor Browser as Browser Client
-    participant RestServer as REST API
-    end
-    box rgba(40, 167, 69, 0.1) Push Models (Server Initiated)
-    participant OriginServer as Origin Event Service
-    actor PartnerServer as Partner Webhook Endpoint
-    end
+    participant Client as Browser Client
+    participant Server as Origin / REST API
+    participant Partner as Partner Webhook
 
-    Note over Browser,RestServer: 1. Conditional Polling: Client Pulls on Interval
-    Browser->>RestServer: GET /orders/101 (If-None-Match: "v1")
-    RestServer-->>Browser: 304 Not Modified (0-byte payload, cheap!)
-    
-    Note over Browser,RestServer: 2. SSE: Client Opens HTTP Stream, Server Pushes
-    Browser->>RestServer: GET /events (Accept: text/event-stream)
-    RestServer-->>Browser: HTTP 200 (Connection: keep-alive)
-    RestServer-->>Browser: data: {"status": "shipped"}
-
-    Note over OriginServer,PartnerServer: 3. Webhooks: Server Calls Consumer Inbound
-    OriginServer->>PartnerServer: POST /webhook-receiver (HMAC-SHA256 signature)
-    PartnerServer-->>OriginServer: 202 Accepted (Processed asynchronously)
+    Client->>Server: 1. Poll: GET /orders/101 (If-None-Match)
+    Server-->>Client: 304 Not Modified (0B)
+    Client->>Server: 2. SSE: GET /events (text/event-stream)
+    Server-->>Client: 200 OK -> data: {"status": "shipped"}
+    Server->>Partner: 3. Webhook: POST /webhook (HMAC-SHA256)
+    Partner-->>Server: 202 Accepted
 ```
 
 ---
@@ -115,19 +90,16 @@ The database connection pools across all 12 backend services were exhausted with
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Users as 40,000 Concurrent Users
-    participant Edge as Load Balancer
-    participant StatusSvc as Status Page Server
-    participant CoreDB as 12 Core Microservices & DBs
+    actor Users as 40k Users
+    participant StatusSvc as Status Svc (via LB)
+    participant CoreDB as 12 Core Svcs & DBs
 
-    Users->>Edge: 40,000 req/sec (1s polling loop)
-    Edge->>StatusSvc: Forward 40,000 req/sec
-    Note over StatusSvc: On EVERY request:<br/>Execute 12 synchronous health probes!
-    StatusSvc->>CoreDB: 480,000 health check probes/sec!
-    Note over CoreDB: 💥 Connection Pools Exhausted!<br/>PostgreSQL & gRPC worker threads crash!
-    CoreDB--xStatusSvc: 503 Service Unavailable / Connection Refused
+    Users->>StatusSvc: 40,000 req/sec (1s polling)
+    Note over StatusSvc: Runs 12 inline probes per req!
+    StatusSvc->>CoreDB: 480,000 health probes/sec!
+    Note over CoreDB: 💥 Pools exhausted! Pods crashloop
+    CoreDB--xStatusSvc: 503 Service Unavailable
     StatusSvc-->>Users: 503 Internal Error
-    Note over CoreDB: Kubernetes Liveness Probes Fail -> Pod Crashloop!
 ```
 
 #### 2. Root Cause Analysis

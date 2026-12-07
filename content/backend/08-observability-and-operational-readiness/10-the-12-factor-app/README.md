@@ -19,32 +19,10 @@ The **Twelve-Factor App** methodology, formulated by the system architects at He
 
 ```mermaid
 flowchart TD
-    subgraph Group1["1. Code & Dependencies"]
-        F1["I. Codebase<br/>(One repo, many deploys)"]
-        F2["II. Dependencies<br/>(Explicitly declared & isolated)"]
-    end
-
-    subgraph Group2["2. Configuration & Backing Services"]
-        F3["III. Config<br/>(Stored in Environment)"]
-        F4["IV. Backing Services<br/>(Attached resources via URL)"]
-    end
-
-    subgraph Group3["3. Build, Release, Run"]
-        F5["V. Build, Release, Run<br/>(Strictly separated stages)"]
-    end
-
-    subgraph Group4["4. Execution, Scaling & Disposability"]
-        F6["VI. Processes<br/>(Stateless & share-nothing)"]
-        F7["VII. Port Binding<br/>(Export services via port)"]
-        F8["VIII. Concurrency<br/>(Scale out via process model)"]
-        F9["IX. Disposability<br/>(Fast startup & graceful shutdown)"]
-    end
-
-    subgraph Group5["5. Parity & Operations"]
-        F10["X. Dev/Prod Parity<br/>(Keep environments similar)"]
-        F11["XI. Logs<br/>(Event streams to stdout)"]
-        F12["XII. Admin Processes<br/>(Run one-off admin tasks)"]
-    end
+    G1["1. I. Codebase · II. Dependencies"] --> G2["2. III. Config · IV. Backing Services"]
+    G2 --> G3["3. V. Build, Release, Run"]
+    G3 --> G4["4. VI-IX. Stateless, Port, Scale, Disposable"]
+    G4 --> G5["5. X-XII. Parity, Logs, Admin"]
 ```
 
 ### Build, Release, Run Separation Pipeline
@@ -54,48 +32,36 @@ A build artifact must never change after compilation. A release is the immutable
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Git as Source Code (Git)
-    participant CI as CI Build Server
-    participant Registry as Container Registry
-    participant CD as Release Pipeline (CD)
-    participant K8s as Kubernetes Runtime
+    participant Build as Git & CI Server
+    participant Rel as Registry & CD
+    participant K8s as K8s Runtime
 
-    Git->>CI: Git Commit (Release Tag v2.1.0)
-    CI->>CI: Stage 1: BUILD (Compile assets, install deps, create Docker image)
-    CI->>Registry: Push immutable image: my-app:v2.1.0 (SHA: 4a9f...)
-    
-    CD->>CD: Stage 2: RELEASE (Combine immutable image + Prod Config / Secrets)
-    Note over CD: Creates Release #142 (Image v2.1.0 + Prod Config Bundle)
-    
-    CD->>K8s: Stage 3: RUN (Spawn stateless pods running Release #142)
-    K8s->>K8s: Pods execute in target production environment
+    Build->>Build: 1. BUILD: Tag v2.1.0 -> Docker image
+    Build->>Rel: Push immutable my-app:v2.1.0
+    Rel->>Rel: 2. RELEASE: Image + Prod Config/Secrets
+    Rel->>K8s: 3. RUN: Deploy Release #142 pods
+    Note over K8s: Stateless pods run in production
 ```
 
 ### Stateless vs. Stateful Process Scalability
 
-```mermaid
-flowchart LR
-    subgraph AntiPattern["Anti-Pattern: Stateful Process (Fails Horizontally)"]
-        direction TB
-        ClientA["User A"] --> Pod1["Pod 1 (Session in Memory)"]
-        ClientB["User B"] --> Pod2["Pod 2 (Session in Memory)"]
-        Pod1 -.->|Pod 1 evicted!| Lost["User A Session LOST!<br/>Logged out, cart dropped."]
-    end
+#### Anti-Pattern: Stateful Process (Fails Horizontally)
 
-    subgraph TwelveFactor["12-Factor: Stateless Share-Nothing (Scales Elastically)"]
-        direction TB
-        User["User A & B"] --> LB["Round-Robin Load Balancer"]
-        LB --> Worker1["Pod 1 (Stateless)"]
-        LB --> Worker2["Pod 2 (Stateless)"]
-        LB --> Worker3["Pod 3 (Stateless)"]
-        
-        Worker1 <--> Redis[("Redis Session Store")]
-        Worker2 <--> Redis
-        Worker3 <--> Redis
-        Worker1 <--> DB[("PostgreSQL Database")]
-        Worker2 <--> DB
-        Worker3 <--> DB
-    end
+```mermaid
+flowchart TD
+    UserA["User A"] --> Pod1["Pod 1 (In-Memory Session)"]
+    Pod1 -.->|Pod 1 Evicted!| Lost["Session LOST -> Logged Out"]
+```
+
+#### 12-Factor: Stateless Share-Nothing (Scales Elastically)
+
+```mermaid
+flowchart TD
+    Users["Users A & B"] --> LB["Load Balancer"]
+    LB --> P1["Pod 1"]
+    LB --> P2["Pod 2"]
+    P1 <--> Store[("Redis Sessions + Postgres DB")]
+    P2 <--> Store
 ```
 
 ---
@@ -152,22 +118,17 @@ As 28 new pods initialized, the ingress load balancer re-distributed traffic acr
 ```mermaid
 sequenceDiagram
     autonumber
-    participant User as Shopper
-    participant Ingress as Ingress Load Balancer
-    participant Pod2 as Pod 2 (Old Replica)
-    participant Pod14 as Pod 14 (New Scaled Replica)
+    participant User as Shopper & LB
+    participant Pod2 as Pod 2 (Old)
+    participant Pod14 as Pod 14 (New)
 
-    User->>Ingress: POST /cart/add (Item: $500 TV)
-    Ingress->>Pod2: Route to Pod 2
-    Pod2->>Pod2: Store session in local RAM heap {cart: ["TV"]}
-    Pod2-->>User: HTTP 200 OK (Cart updated)
-    
-    Note over Ingress: HPA adds 28 new pods! Traffic rebalanced.
-    User->>Ingress: GET /checkout
-    Ingress->>Pod14: Route to Pod 14 (New pod)
-    Pod14->>Pod14: Lookup session in local RAM -> Session Not Found!
-    Pod14-->>User: HTTP 401 Unauthorized / Empty Cart!
-    Note over User: Customer abandons purchase in frustration
+    User->>Pod2: POST /cart/add ($500 TV)
+    Note over Pod2: Stored in local RAM {cart: ["TV"]}
+    Pod2-->>User: 200 OK
+    Note over User: HPA scales 4 -> 32 pods; LB rebalances
+    User->>Pod14: GET /checkout (Routed to Pod 14)
+    Note over Pod14: Local RAM lookup -> Session missing!
+    Pod14-->>User: 401 Unauthorized / Empty Cart!
 ```
 
 #### Root Cause

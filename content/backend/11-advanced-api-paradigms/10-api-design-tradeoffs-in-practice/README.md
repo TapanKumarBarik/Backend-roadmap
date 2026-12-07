@@ -20,35 +20,17 @@ Business logic must never be copy-pasted or rewritten across protocol handlers. 
 
 ```mermaid
 flowchart TD
-    subgraph Clients["Heterogeneous Consumers"]
-        Partners["🏢 B2B Partners"]
-        InternalPods["⚙️ Internal Microservices"]
-        WebMobile["📱 First-Party Web & Mobile"]
-    end
+    Partners["🏢 Partners"] -->|REST| Rest["🌐 REST"]
+    Internal["⚙️ Internal"] -->|gRPC| Grpc["⚡ gRPC"]
+    WebMob["📱 Web/Mob"] -->|GraphQL| Gql["🔮 GraphQL"]
 
-    subgraph Adapters["Protocol Translation Adapters (No Business Logic)"]
-        RestAdapter["🌐 REST Controller<br/>• Maps JSON to Domain DTO<br/>• Maps Domain Errors to HTTP 4xx/5xx"]
-        GrpcAdapter["⚡ gRPC Servicer<br/>• Unmarshals Protobuf<br/>• Maps Domain Errors to gRPC Status Codes"]
-        GqlAdapter["🔮 GraphQL Resolver<br/>• Maps Queries to Domain DTO<br/>• Maps Domain Errors to Result Unions"]
-    end
+    Rest -->|createOrder| Domain["💼 Order Domain (Qty, Stock, Tax)"]
+    Grpc -->|createOrder| Domain
+    Gql -->|createOrder| Domain
 
-    subgraph DomainCore["Unified Domain Core (Single Source of Truth)"]
-        DomainService["💼 Order Domain Service<br/>• Enforces Qty > 0<br/>• Validates Inventory Reserves<br/>• Computes Tax & Price Totals"]
-        DB[(Primary Database)]
-    end
+    Domain --> DB[(Primary DB)]
 
-    Partners -->|HTTPS REST JSON| RestAdapter
-    InternalPods -->|HTTP/2 gRPC Protobuf| GrpcAdapter
-    WebMobile -->|GraphQL POST /bff| GqlAdapter
-
-    RestAdapter -->|createOrder| DomainService
-    GrpcAdapter -->|createOrder| DomainService
-    GqlAdapter -->|createOrder| DomainService
-
-    DomainService --> DB
-
-    style DomainService fill:#d4edda,stroke:#28a745,stroke-width:3px
-    style Adapters fill:#fff3cd,stroke:#856404,stroke-width:2px
+    style Domain fill:#d4edda,stroke:#28a745,stroke-width:3px
 ```
 
 ---
@@ -57,21 +39,9 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    subgraph REST["REST Contract Evolution"]
-        R1["/v1/orders<br/>(Additive fields safe)"] -->|Breaking Change| R2["/v2/orders<br/>(Coarse URL path bump)"]
-    end
-
-    subgraph Protobuf["gRPC / Protobuf Evolution"]
-        P1["message Order {<br/>  int64 id = 1;<br/>  double total = 2;<br/>}"] -->|Evolve Additively| P2["message Order {<br/>  int64 id = 1;<br/>  double total = 2;<br/>  string currency = 3;<br/>  reserved 4 to 10;<br/>}"]
-    end
-
-    subgraph GraphQL["GraphQL Schema Evolution"]
-        G1["type Order {<br/>  id: ID!<br/>  total: Float!<br/>}"] -->|Additive + Deprecate| G2["type Order {<br/>  id: ID!<br/>  total: Float!<br/>  legacyCents: Int @deprecated<br/>  currency: String!<br/>}"]
-    end
-
-    style REST fill:#e2e3e5,stroke:#6c757d,stroke-width:2px
-    style Protobuf fill:#d1ecf1,stroke:#0c5460,stroke-width:2px
-    style GraphQL fill:#f8d7da,stroke:#721c24,stroke-width:2px
+    R1["REST: /v1/orders"] -->|Break| R2["/v2/orders"]
+    P1["Proto: id=1, total=2"] -->|Add| P2["+ currency=3, reserved 4..10"]
+    G1["GQL: id, total"] -->|Add| G2["+ currency, @deprecated"]
 ```
 
 ---
@@ -130,16 +100,16 @@ The developer rebuilt the `credit-evaluator` service and deployed it to producti
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Evaluator as credit-evaluator (NEW Protos: 2=Tier, 3=Limit)
-    participant Originator as loan-originator (OLD Protos: 2=Limit, 3=Tier)
-    participant WalletDB as Core Banking Ledger
+    participant Eval as credit-eval (NEW)
+    participant Orig as loan-orig (OLD)
+    participant DB as Banking Ledger
 
-    Originator->>Evaluator: EvaluateCredit(user_id: "usr_99")
-    Note over Evaluator: User is HIGH RISK (Tier 3)<br/>Assigns minimal credit limit: $500 (50,000 cents)<br/>Encodes: Tag 2 = 3 (Risk), Tag 3 = 50000 (Limit)
-    Evaluator-->>Originator: Binary Protobuf Payload: 0x10 0x03 0x18 0xC8 0x86 0x03
-    Note over Originator: OLD Proto decodes Tag 2 as credit_limit_cents!<br/>credit_limit_cents = 3 cents!<br/>Decodes Tag 3 as risk_tier!<br/>risk_tier = 50,000 (Out of range -> interpreted as Tier 0 VIP!)
-    Originator->>WalletDB: Auto-approve Uncapped Emergency Overdraft!
-    WalletDB-->>Originator: $4.8M drawn across 2,400 accounts!
+    Orig->>Eval: EvaluateCredit("usr_99")
+    Note over Eval: High Risk (Tier 3), Limit $500<br/>Encodes: Tag2=3, Tag3=50000
+    Eval-->>Orig: Protobuf: 0x10 0x03 0x18 0xC8...
+    Note over Orig: OLD decodes Tag2 as limit (3c!)<br/>Tag3 as risk (50,000 -> VIP!)
+    Orig->>DB: Approve Uncapped Overdraft
+    DB-->>Orig: $4.8M drawn across 2,400 accts
 ```
 
 #### 2. Root Cause Analysis

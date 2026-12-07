@@ -19,35 +19,26 @@
 
 The system bifurcates the write ingestion path based on the author's follower threshold, converging only on the read path:
 
+#### Write Ingestion & Fan-Out Path
+
 ```mermaid
 flowchart TD
-    subgraph IngestPath["1. Content Ingestion Path"]
-        Author[User / Creator] -->|"POST /api/v1/posts"| PostService[Post Service]
-        PostService --> PostDB[(Posts Sharded DB)]
-        PostService --> Kafka[Kafka Topic: 'post_created']
-    end
+    Author["Creator -> Post Service"] --> PostDB[("Posts DB")]
+    Author -->|"Kafka: post_created"| Router{"Followers >= 50k?"}
+    Router -->|"No"| Workers["Fan-Out Workers -> User Feed ZSETs"]
+    Router -->|"Yes"| Celeb[("Celebrity Cache List")]
+```
 
-    subgraph ForkLogic["2. Fan-Out Classification"]
-        Kafka --> FanoutRouter[Fan-Out Router]
-        FanoutRouter -->|"Author Followers < 50k (Normal)"| QueueNormal[Normal Queue]
-        FanoutRouter -->|"Author Followers >= 50k (Celebrity)"| CelebStore[Celebrity Post Cache<br/>Redis List: celeb:posts:uid]
-    end
+#### Hybrid Read & Hydration Path
 
-    subgraph AsyncWorkerFleet["3. Asynchronous Fan-Out Workers"]
-        QueueNormal --> Workers[Fan-Out Worker Pool]
-        Workers -->|"Lookup Followers via Graph DB"| SocialGraph[(Social Graph DB / Cache)]
-        Workers -->|"ZADD user:feed:uid timestamp post_id"| UserTimelines[(User Feed Cache Tier<br/>Redis ZSET: Max 800 IDs)]
-    end
-
-    subgraph ReadPath["4. Feed Query Path (Hybrid Merge)"]
-        Reader[Reader App] -->|"GET /api/v1/feed"| FeedService[Feed Aggregator Service]
-        FeedService -->|"Fetch Precomputed IDs"| UserTimelines
-        FeedService -->|"Fetch Followed Celebrities"| SocialGraph
-        FeedService -->|"Pull Recent Celebrity Posts"| CelebStore
-        FeedService -->|"K-Way Merge & Rank"| Merger[Merge & Ranking Engine]
-        Merger -->|"Hydrate Post IDs (MGET)"| PostCache[(Hydration Cache / DB)]
-        PostCache --> Reader
-    end
+```mermaid
+flowchart TD
+    Reader["Reader App"] -->|"GET /feed"| FeedSvc["Feed Aggregator"]
+    FeedSvc --> Timelines[("User Feed ZSETs")]
+    FeedSvc -->|"Followed Celebs"| Graph[("Social Graph")]
+    FeedSvc --> Celeb[("Celebrity Cache List")]
+    Timelines & Celeb --> Merger["K-Way Merge + MGET Hydrate"]
+    Merger --> Reader
 ```
 
 ### 1.2 Feed Read & Hydration Lifecycle
@@ -58,23 +49,17 @@ Feeds store lightweight identifiers rather than full JSON documents, decoupling 
 sequenceDiagram
     autonumber
     participant Client as Mobile Client
-    participant Feed as Feed Aggregator Service
-    participant RedisFeed as Redis (User Timeline ZSET)
-    participant RedisCeleb as Redis (Celebrity Lists)
-    participant PostStore as Post Hydration Store
+    participant Feed as Feed Aggregator
+    participant Store as Redis & Post Store
 
     Client->>Feed: GET /api/v1/feed?limit=20
-    par Fetch Precomputed & Celebrity Streams
-        Feed->>RedisFeed: ZREVRANGEBYSCORE user:feed:123 +inf -inf LIMIT 0 50
-        RedisFeed-->>Feed: Returns [PostID_A, PostID_B, PostID_C...]
-        Feed->>RedisCeleb: LRANGE celeb:posts:elonmusk 0 10
-        RedisCeleb-->>Feed: Returns [PostID_X, PostID_Y...]
-    end
-    Note over Feed: K-Way Merge Sort by Timestamp (Epoch MS)
-    Feed->>Feed: Select top 20 candidate Post IDs
-    Feed->>PostStore: MGET [PostID_A, PostID_X, PostID_B...]
-    PostStore-->>Feed: Returns full JSON payloads (Author, Media, Text, Likes)
-    Feed-->>Client: 200 OK [Hydrated Post Objects]
+    Feed->>Store: ZREVRANGEBYSCORE user:feed:123 (Top 50)
+    Feed->>Store: LRANGE celeb:posts:elon 0 10
+    Store-->>Feed: Candidate Post IDs
+    Note over Feed: K-Way Merge Sort & select top 20 IDs
+    Feed->>Store: MGET [PostID_A, PostID_X, ...]
+    Store-->>Feed: Full JSON post payloads
+    Feed-->>Client: 200 OK [Hydrated Posts]
 ```
 
 ---
@@ -115,19 +100,17 @@ On New Year's Eve at exactly 12:00:00 AM, a world-famous pop star with 68 millio
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Celeb as Celebrity (68M Followers)
-    participant Normal as Regular User (120 Followers)
     participant Queue as Kafka Fanout Topic
     participant Workers as Worker Pool
-    participant Redis as Redis Timeline Store
+    participant Redis as Redis Timeline
 
-    Celeb->>Queue: Post "Happy New Year!"
-    Queue->>Queue: 68,000,000 tasks queued!
-    Normal->>Queue: Post Family Photo (Trapped behind 68M tasks!)
-    loop 3.5 Hours Processing Backlog
-        Workers->>Redis: ZADD follower_1 ... follower_68000000
+    Note over Queue: Celeb (68M followers) posts -> 68M tasks queued!
+    Note over Queue: Normal user (120 followers) trapped behind 68M tasks!
+    loop 3.5 Hours Backlog
+        Queue->>Workers: Consume fan-out batch
+        Workers->>Redis: ZADD follower_1..68000000
     end
-    Note over Normal,Redis: Regular user waits 3.5 hours for photo to appear!
+    Note over Queue,Redis: Regular user waits 3.5h for photo to appear!
 ```
 
 ### The Post-Mortem & Fix

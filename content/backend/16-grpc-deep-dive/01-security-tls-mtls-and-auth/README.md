@@ -4,30 +4,37 @@
 > **The Golden Rule of gRPC Security:**
 > Channel credentials verify the transport pipe and peer identity at connection time via TLS/mTLS; call credentials authenticate the caller per-RPC via metadata. Never conflate the two: mTLS proves which *service* is talking, while a signed JWT in metadata proves which *end-user* they are acting on behalf of. Always fail closed in auth interceptors and exempt `/grpc.health.v1.Health/Check` to prevent cluster-wide health probe blackouts.
 
+#### Step 1: Channel Credentials (mTLS Handshake)
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as Microservice A (Client)
-    participant Channel as TLS / mTLS Transport Layer
-    participant Interceptor as Server Auth Interceptor
-    participant Handler as OrderService Handler
-    participant HealthSvc as gRPC Health Service
+    participant Client as Service A (Client)
+    participant Channel as Server TLS / mTLS
 
-    Note over Client,Channel: STEP 1: Handshake (Channel Credentials)
-    Client->>Channel: Present client.crt (Signed by Private CA, SAN: "svc-orders")
-    Channel->>Channel: Validate Server Cert SAN & Client Cert CA Chain
-    Channel-->>Client: Mutual TLS Established (Encrypted HTTP/2 Pipe)
+    Client->>Channel: Present client.crt (SAN: svc-orders)
+    Channel->>Channel: Verify Server & Client CA Chain
+    Channel-->>Client: mTLS Established (Encrypted HTTP/2)
+```
 
-    Note over Client,Interceptor: STEP 2: Per-RPC Execution (Call Credentials)
-    Client->>Interceptor: RPC GetOrder() [Metadata: "authorization: Bearer eyJ..."]
-    alt Method == "/grpc.health.v1.Health/Check"
-        Interceptor->>HealthSvc: Bypass Auth Interceptor (Exempt Path)
-        HealthSvc-->>Client: 200 OK (SERVING)
+#### Step 2: Call Credentials (Per-RPC Auth)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Client as Service A (Client)
+    participant Interceptor as Auth Interceptor
+    participant Handler as Handler / Health
+
+    Client->>Interceptor: RPC GetOrder() [Bearer JWT]
+    alt Method == /grpc.health.v1.Health/Check
+        Interceptor->>Handler: Bypass Auth (Exempt)
+        Handler-->>Client: 200 OK (SERVING)
     else Invalid or Missing Token
-        Interceptor-->>Client: UNAUTHENTICATED (16): Short-circuit & Abort
-    else Valid JWT & Authorized SAN
-        Interceptor->>Handler: Forward Request with Claims in Context
-        Handler-->>Client: 200 OK (Order Payload)
+        Interceptor-->>Client: UNAUTHENTICATED (16)
+    else Valid JWT & SAN
+        Interceptor->>Handler: Forward with Claims
+        Handler-->>Client: 200 OK (Payload)
     end
 ```
 
@@ -39,22 +46,18 @@ In gRPC, security operates across two distinct operational boundaries that compo
 
 ```mermaid
 flowchart TD
-    subgraph ChannelSecurity["1. Channel Credentials (Transport Layer)"]
+    subgraph ChannelSecurity["1. Channel Credentials (Transport)"]
         direction TB
-        C1["TLS / Mutual TLS (mTLS)"]
-        C2["Answers: 'Is this the genuine server?'<br/>'Is this an authenticated microservice peer?'"]
-        C3["Configured ONCE at socket connection time"]
+        C1["TLS / Mutual TLS (mTLS)<br/>Verifies service peer identity once at connect"]
     end
 
-    subgraph CallSecurity["2. Call Credentials (Application Layer)"]
+    subgraph CallSecurity["2. Call Credentials (Application)"]
         direction TB
-        A1["Per-RPC Metadata Headers ('authorization: Bearer ...')"]
-        A2["Answers: 'Which tenant/user is making this call?'<br/>'Do they possess read/write scope?'"]
-        A3["Evaluated on EVERY single RPC request"]
+        A1["Per-RPC Metadata ('authorization: Bearer ...')<br/>Verifies user/tenant & scope on every RPC"]
     end
 
     ChannelSecurity -->|Composite Channel| CallSecurity
-    CallSecurity -->|gRPC Server Interceptor| Handler["Business Logic Servicer"]
+    CallSecurity -->|Auth Interceptor| Handler["Business Logic Servicer"]
 ```
 
 ### Credential Taxonomy & Comparison
@@ -76,16 +79,11 @@ All incoming RPCs pass through a global interceptor before reaching service logi
 
 ```mermaid
 flowchart TD
-    Req["Incoming RPC Call"] --> ExtCheck{"Is Method in Exempt Set?<br/>(/grpc.health.v1.Health/Check)"}
-    ExtCheck -->|Yes| Bypass["Bypass Auth: Allow Health Probes to Pass"]
-    ExtCheck -->|No| CheckHeader{"Header 'authorization' Present?<br/>(Must be lowercase!)"}
-    
-    CheckHeader -->|No / Capitalized| Deny["ABORT: Code UNAUTHENTICATED (16)<br/>Do NOT invoke continuation()"]
-    CheckHeader -->|Yes| VerifyToken{"Verify JWT Signature & Expiry"}
-    
-    VerifyToken -->|Invalid / Expired| Deny
-    VerifyToken -->|Valid| AttachContext["Inject Claims & Peer Identity into Context"]
-    AttachContext --> Continue["Invoke continuation() -> Handler Executes"]
+    ExtCheck["1. Exempt Health Probe?"]
+    ExtCheck -->|Yes| Bypass["Allow Probe"]
+    ExtCheck -->|No| Auth["2. Valid Lowercase JWT?"]
+    Auth -->|No| Deny["ABORT: UNAUTHENTICATED (16)"]
+    Auth -->|Yes| Continue["Inject Claims & Call Handler"]
 ```
 
 ### gRPC Status Codes for Security Violations
@@ -103,20 +101,18 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    participant AWS_ALB as AWS Application Load Balancer
-    participant Interceptor as Production Auth Interceptor
-    participant HealthSvc as grpc.health.v1.Health
-    participant K8s as Kubernetes Ingress / Nodes
+    participant ALB as AWS ALB / Ingress
+    participant Interceptor as Auth Interceptor
+    participant Health as Health / Pods
 
-    Note over Interceptor: PR Merged: "Enforce JWT on all gRPC routes"
-    AWS_ALB->>Interceptor: Health Check Probe: /grpc.health.v1.Health/Check
-    Note over Interceptor: Interceptor does NOT exempt health check path!
-    Interceptor-->>AWS_ALB: UNAUTHENTICATED (16): Missing Bearer Token
-    AWS_ALB->>AWS_ALB: Marks Pod 1 UNHEALTHY
-    AWS_ALB->>Interceptor: Probes Pod 2, Pod 3, Pod 4...
-    Interceptor-->>AWS_ALB: UNAUTHENTICATED (16) across entire cluster
-    AWS_ALB->>K8s: 0 Healthy Backends! Dropping 100% of Production Traffic!
-    Note over AWS_ALB,K8s: OUTAGE: 502 Bad Gateway across all customer endpoints!
+    Note over Interceptor: PR: Enforce JWT on all routes
+    ALB->>Interceptor: Probe /grpc.health.v1.Health/Check
+    Note over Interceptor: Health path NOT exempted!
+    Interceptor-->>ALB: UNAUTHENTICATED (16)
+    ALB->>Health: Mark Pod 1 UNHEALTHY
+    ALB->>Interceptor: Probe Pods 2, 3, 4...
+    Interceptor-->>ALB: UNAUTHENTICATED (16)
+    Note over ALB,Health: OUTAGE: 0 Healthy Backends (502)!
 ```
 
 ### Incident Post-Mortem

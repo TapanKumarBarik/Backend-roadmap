@@ -84,49 +84,46 @@ Keep the **canonical form of a URL** as the identity: lower-case scheme and host
 
 ## 4. High-Level Architecture
 
+#### Frontier & Fetching
+
 ```mermaid
 flowchart TD
-    Seeds["Seed URLs"] --> Frontier
-    subgraph Frontier["URL Frontier"]
-        Prio["Front queues: priority"] --> Back["Back queues: one per host, with next-allowed time"]
-    end
-    Back -->|"lease a URL whose host is ready"| Fetchers["Fetcher workers"]
-    Fetchers --> Robots["robots.txt cache, 24 h"]
-    Fetchers --> DNS["DNS cache and resolver"]
-    Fetchers -->|"GET"| Web(("The web"))
-    Fetchers --> Parser["Parser and link extractor"]
-    Parser --> Content{"Content-seen? fingerprint"}
-    Content -->|"new"| Archive[("Archive: WARC files")]
-    Content -->|"same text"| Drop["Drop and count it"]
-    Parser --> Links["Canonicalize and filter links"]
-    Links --> Seen{"URL-seen?"}
-    Seen -->|"new"| Prio
-    Seen -->|"already known"| Drop
+    Seeds["Seed URLs"] --> Prio["Front Queues (Priority)"]
+    Prio --> Back["Back Queues (Per-Host Politeness)"]
+    Back -->|"Lease ready host"| Fetch["Fetcher Workers"]
+    Fetch --> Robots["robots.txt Cache (24h)"]
+    Fetch --> DNS["DNS Cache / Resolver"]
+    Fetch -->|"GET"| Web(("The Web"))
+```
+
+#### Parsing & Deduplication
+
+```mermaid
+flowchart TD
+    Fetch["Fetcher Workers"] --> Parser["Parser & Link Extractor"]
+    Parser --> Content{"Content Seen?"}
+    Content -->|"New"| Archive[("WARC Archive")]
+    Content -->|"Duplicate"| Drop["Drop & Count"]
+    Parser -->|"Canonicalize"| Seen{"URL Seen?"}
+    Seen -->|"New"| Frontier["Enqueue to Frontier"]
+    Seen -->|"Known"| Drop
 ```
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant W as Fetcher worker
-    participant F as Frontier
-    participant R as robots.txt cache
-    participant S as Web server
-    participant D as Dedup (content and URL)
-    W->>F: lease()
-    F-->>W: URL on a host that is ready
-    W->>R: allowed(host, path)?
-    alt host has no robots.txt cached
-        W->>S: GET /robots.txt
-        S-->>W: 200, 404 or 5xx
-        W->>R: store the rules for up to 24 hours
+    participant W as Fetcher Worker
+    participant F as Frontier & Dedup
+    participant S as Web / robots.txt
+
+    W->>F: lease() -> ready host URL
+    opt robots.txt not cached
+        W->>S: GET /robots.txt -> cache 24h
     end
-    R-->>W: yes or no
-    W->>S: GET page
-    S-->>W: 200 with body
-    W->>D: fingerprint(body) already seen?
-    D-->>W: new
-    W->>F: add(each new canonical link)
-    W->>F: done(url) so the host's next slot opens
+    W->>S: GET page -> 200 body
+    W->>F: fingerprint(body) seen? -> new
+    W->>F: add(new canonical links)
+    W->>F: done(url) -> release host slot
 ```
 
 The loop never changes: **lease, check robots, fetch, deduplicate, extract, enqueue, release**. The sections below are the deep-dives an interviewer will pick from.

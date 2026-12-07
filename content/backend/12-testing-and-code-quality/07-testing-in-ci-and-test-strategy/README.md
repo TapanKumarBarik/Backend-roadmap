@@ -15,29 +15,25 @@
 
 To keep development velocity high without compromising production stability, modern CI pipelines split validation into **fast, merge-blocking gating lanes** and **slow, non-blocking informing lanes**.
 
+#### Fast Gating PR Lane (Target: < 5 Minutes)
+
 ```mermaid
 flowchart TD
-    subgraph PR_Trigger["Pull Request Lifecycle (Fast Gating Lane - Target: < 5 Minutes)"]
-        PR["Developer Submits PR"] --> Static["Stage 1: Cheap Static Checks\n(Ruff, mypy, ESLint, compiler)"]
-        Static -- Fail --> Block1["Block PR Immediately (< 30s)"]
-        Static -- Pass --> FastUnit["Stage 2: Parallelized Unit Tests\n(Mocks & Fakes, xdist / parallel)"]
-        FastUnit -- Fail --> Block2["Block PR (< 2m)"]
-        FastUnit -- Pass --> Integ["Stage 3: Integration Tests\n(Disposable Test DB, Transaction Rollback)"]
-        Integ -- Fail --> Block3["Block PR (< 5m)"]
-        Integ -- Pass --> BranchGate{"Branch Protection Rules\n(Enforce Green Gate)"}
-    end
+    Static["1. PR Static Checks (<30s)<br/>Ruff, mypy, ESLint, compiler"] -->|Pass| Unit["2. Parallel Unit Tests (<2m)<br/>Mocks & Fakes"]
+    Unit -->|Pass| Integ["3. Integration Tests (<5m)<br/>Disposable DB + Rollback"]
+    Integ -->|Pass| Merge["Merge PR to main"]
+    Integ -->|Fail| Block["Block PR"]
+```
 
-    BranchGate --> Merge["Merge PR to main"]
+#### Post-Merge & Nightly Informing Lane
 
-    subgraph Main_Schedule["Post-Merge & Nightly (Informing / Heavy Lane)"]
-        Merge --> NightlyTrig["Nightly / Post-Merge Trigger"]
-        NightlyTrig --> E2E["Stage 4: End-to-End Journeys\n(Full Deployed Environment, Real Gateways)"]
-        NightlyTrig --> Contract["Stage 5: Schema Fuzzing & Contract Testing\n(Schemathesis, Pact)"]
-        NightlyTrig --> Quarantined["Stage 6: Flaky Quarantine Suite\n(Re-run 50x for Diagnostics)"]
-        
-        E2E -- Regression Detected --> Pager["Trigger On-Call Alert / Jira Defect"]
-        Contract -- Drift Detected --> Pager
-    end
+```mermaid
+flowchart LR
+    Nightly["Nightly / Main"] --> E2E["4. E2E"]
+    Nightly --> Contract["5. Contract"]
+    Nightly --> Quarantine["6. Quarantine"]
+    E2E -->|Fail| Pager["Alert"]
+    Contract -->|Drift| Pager
 ```
 
 ---
@@ -86,25 +82,14 @@ In production, the intermittent failure was not a flaky test—it was a **real c
 sequenceDiagram
     autonumber
     actor Attacker as User / Bot
-    participant API as Payment API
-    participant Engine as Ledger Service
-    participant DB as Postgres (No Row Lock)
+    participant Engine as API / Ledger Service
+    participant DB as Postgres (No Lock)
 
-    Note over CI: In CI: Concurrency test failed 3% of runs.<br/>--reruns 3 re-executed until green and allowed merge!
-    
-    Attacker->>API: POST /withdraw ($500) [Request A]
-    Attacker->>API: POST /withdraw ($500) [Request B]
-    par Concurrent Execution
-        API->>Engine: Process Request A
-        Engine->>DB: Check balance ($500) -> OK
-        API->>Engine: Process Request B
-        Engine->>DB: Check balance ($500) -> OK (Race!)
-    end
-    Engine->>DB: Deduct $500 (Request A) -> Balance $0
-    Engine->>DB: Deduct $500 (Request B) -> Balance -$500 (Overdraft!)
-    Engine-->>Attacker: Payout $500 (Tx 1)
-    Engine-->>Attacker: Payout $500 (Tx 2)
-    Note over Attacker: Double spend successful! Total extracted: $1000 from $500 balance.
+    Note over Engine: CI --reruns 3 hid 3% race failure!
+    Attacker->>Engine: Concurrent POST /withdraw ($500) x2
+    Engine->>DB: Req A & B both read balance ($500)
+    Engine->>DB: Deduct $500 x2 -> Balance -$500!
+    Engine-->>Attacker: Payout $1,000 from $500 balance!
 ```
 
 #### Root Cause Analysis

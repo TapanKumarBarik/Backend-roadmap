@@ -19,28 +19,21 @@ Kibana serves as the administrative control plane, interactive developer console
 
 ```mermaid
 flowchart TD
-    subgraph Browser["Engineer / SRE Browser UI"]
-        DevTools["Dev Tools / Console<br/>Interactive Query DSL, Autocomplete"]
-        Discover["Discover<br/>Ad-hoc Document Inspection & Field Filtering"]
-        Dashboards["Lens & Dashboards<br/>Visual Analytics & Time-Series Graphs"]
-        ILM_UI["Stack Management<br/>ILM Policies, Shard Routing & Snapshot Repos"]
-    end
+    Browser["Engineer / SRE Browser UI<br/>DevTools, Discover, Dashboards, Stack Mgmt"]
+    KibanaCore["Kibana Server (Node.js :5601)"]
 
-    subgraph KibanaNode["Kibana Server (Node.js :5601)"]
-        KibanaCore["Kibana Backend Service"]
-    end
-
-    subgraph Cluster["Elasticsearch Distributed Cluster (:9200)"]
-        MasterNode["Master Node (Cluster State & Shard Routing)"]
-        DataNodes["Data Nodes (Lucene Inverted Indexes & Doc Values)"]
+    subgraph Cluster["Elasticsearch Cluster (:9200)"]
+        direction LR
+        MasterNode["Master Node<br/>State & Routing"]
+        DataNodes["Data Nodes<br/>Lucene & Doc Values"]
     end
 
     Browser -->|HTTP / React UI| KibanaCore
-    KibanaCore -->|REST / JSON API| MasterNode
-    KibanaCore -->|REST / JSON Queries| DataNodes
+    KibanaCore -->|REST API| MasterNode
+    KibanaCore -->|REST Queries| DataNodes
 
     style Browser fill:#e1f5fe,stroke:#0288d1,stroke-width:2px
-    style KibanaNode fill:#ede7f6,stroke:#512da8,stroke-width:2px
+    style KibanaCore fill:#ede7f6,stroke:#512da8,stroke-width:2px
     style Cluster fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
 ```
 
@@ -51,35 +44,18 @@ flowchart TD
 Data changes in value over time: recent events require fast SSDs and high write throughput, while historical data is read rarely and can be compressed onto cheaper storage before deletion.
 
 ```mermaid
-stateDiagram-v2
-    [*] --> HOT : Index Created via Rollover Alias
-    
-    state HOT {
-        [*] --> Ingesting : Fast NVMe SSDs
-        Ingesting --> RolloverCondition : Size >= 30GB OR Age >= 7 days
-    }
-    
-    HOT --> WARM : Rollover Triggered! (New Index created)
-    
-    state WARM {
-        [*] --> Shrink : Read-Only
-        Shrink --> ForceMerge : Merge Lucene Segments to 1
-        ForceMerge --> AllocateWarm : Move to Standard HDD / SSD
-    }
-    
-    WARM --> COLD : Age >= 30 days
-    
-    state COLD {
-        [*] --> ReplicasZero : Replicas reduced or Snapshot Mounted
-    }
-    
-    COLD --> DELETE : Age >= 90 days
-    
-    state DELETE {
-        [*] --> PurgeFromDisk : Indices Deleted Atomically
-    }
-    
-    DELETE --> [*]
+flowchart TD
+    HOT["1. HOT (NVMe SSDs): Rollover >=30GB or 7d"]
+    WARM["2. WARM (SSD/HDD): Shrink + ForceMerge (1 seg)"]
+    COLD["3. COLD (Object/HDD): Age >=30d, Replicas=0"]
+    DELETE["4. DELETE: Age >=90d -> Purge from disk"]
+
+    HOT --> WARM --> COLD --> DELETE
+
+    style HOT fill:#ffebee,stroke:#c62828,stroke-width:2px
+    style WARM fill:#fff3e0,stroke:#e65100,stroke-width:2px
+    style COLD fill:#e1f5fe,stroke:#0288d1,stroke-width:2px
+    style DELETE fill:#eceff1,stroke:#607d8b,stroke-width:2px
 ```
 
 ---
@@ -89,13 +65,14 @@ stateDiagram-v2
 Applications write exclusively to a single logical alias (`logs-write`). When ILM conditions are met, Elasticsearch atomically points the write alias to the newly initialized index partition with zero application reconfiguration:
 
 ```mermaid
-flowchart LR
-    App["Backend Application (POST /logs-write/_doc)"] --> Alias["Write Alias: 'logs-write'<br/>(is_write_index: true)"]
+flowchart TD
+    App["Backend App (POST /logs-write/_doc)"] --> Alias["Write Alias: 'logs-write'<br/>(is_write_index: true)"]
     
-    subgraph Partitions["Underlying Time-Series Partitions"]
-        Idx1["logs-000001 (WARM)<br/>Read-Only, Merged Segments"]
-        Idx2["logs-000002 (WARM)<br/>Read-Only, Merged Segments"]
-        Idx3["logs-000003 (HOT)<br/>Active Write Target"]
+    subgraph Partitions["Time-Series Partitions"]
+        direction LR
+        Idx1["logs-000001<br/>(WARM)"]
+        Idx2["logs-000002<br/>(WARM)"]
+        Idx3["logs-000003<br/>(HOT Active)"]
     end
 
     Alias --> Idx3
@@ -157,20 +134,15 @@ Instantly, all write requests (`POST /order-events/_doc`) failed with HTTP 403 F
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Checkout Service
-    participant Ingest as ES Ingest Node
+    participant App as Checkout / Ingest
     participant Node4 as Data Node 4 (Disk 95.1%)
     participant Master as Master Node
 
     Note over Node4: Disk breaches 95% flood_stage watermark!
     Node4->>Master: Flood stage breached!
-    Note over Master: Safety Guard: Forcibly sets read_only_allow_delete: true on ALL INDICES!
-    
-    App->>Ingest: POST /order-events/_doc {"orderId": "ORD-9912"}
-    Ingest->>Node4: Route write to Primary Shard
-    Node4-->>Ingest: HTTP 403 Forbidden (ClusterBlockException: index read-only)
-    Ingest-->>App: HTTP 403 Forbidden!
-    Note over App: Checkout Pipeline Paralyzed! $900K in uncaptured orders!
+    Note over Master: Sets read_only_allow_delete: true on ALL INDICES!
+    App->>Node4: POST /order-events/_doc {"orderId": "ORD-9912"}
+    Node4-->>App: HTTP 403 Forbidden (Paralyzed! $900K lost)
 ```
 
 #### Root Cause Analysis

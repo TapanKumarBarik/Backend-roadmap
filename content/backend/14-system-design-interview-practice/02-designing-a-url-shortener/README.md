@@ -19,47 +19,25 @@
 
 The architecture separates the high-velocity read redirect path from the write creation and background analytics paths:
 
+#### Write & ID Generation Path
+
 ```mermaid
 flowchart TD
-    Client["Client / Web Browser"] --> L7["Global Anycast L7 Load Balancer"]
+    Client["Client"] -->|"POST /api/v1/links"| L7["Anycast L7 LB"]
+    L7 --> API["URL Shortener Fleet"]
+    API <-->|"Lease ID Block"| Lease["Range Allocator<br/>(ZK / Redis INCRBY)"]
+    API -->|"Write Record"| DB[("Sharded Primary DB<br/>(PK: short_code)")]
+    API -->|"Warm Cache"| Redis[("Redis Cluster<br/>(LRU Eviction)")]
+```
 
-    subgraph ServiceFleet["Stateless Application Tier"]
-        API1["URL Shortener Worker 1"]
-        API2["URL Shortener Worker 2"]
-        API3["URL Shortener Worker N"]
-    end
+#### Read Redirect & Async Analytics Path
 
-    L7 -->|"POST /api/v1/links (Writes)"| ServiceFleet
-    L7 -->|"GET /{short_code} (Reads)"| ServiceFleet
-
-    subgraph KeyGeneration["Decoupled ID Generation"]
-        LeaseService["Token Range Allocator<br/>(Zookeeper / Redis Atomic INCRBY)"]
-    end
-
-    ServiceFleet <-->|"Lease ID Block [1000..1999]"| LeaseService
-
-    subgraph CacheTier["Distributed Cache Tier (Cache-Aside)"]
-        RedisCluster[("Redis Cluster Shards<br/>(Key: short_code -> long_url)<br/>LRU Eviction")]
-    end
-
-    subgraph StorageTier["Horizontally Sharded Data Tier"]
-        DBPrimary[("Primary SQL/NoSQL Cluster<br/>(Partition Key: short_code)")]
-        DBReplica[("Read Replicas (Async Replication)")]
-    end
-
-    ServiceFleet <-->|"1. Check Cache (sub-ms)"| RedisCluster
-    ServiceFleet -->|"2. Write URL Record"| DBPrimary
-    DBPrimary -.->|"Replicate"| DBReplica
-    ServiceFleet -.->|"3. Cache Miss Fallback"| DBReplica
-
-    subgraph AnalyticsAsync["Asynchronous Analytics Stream"]
-        Kafka[("Kafka Stream: link_clicks")]
-        Worker["Click Aggregator Workers"]
-        AnalyticsDB[("ClickHouse / TimescaleDB")]
-    end
-
-    ServiceFleet -.->|"Emit Click Event (Non-blocking)"| Kafka
-    Kafka --> Worker --> AnalyticsDB
+```mermaid
+flowchart TD
+    Client["Client (GET /{code})"] --> API["L7 LB -> URL Shortener Fleet"]
+    API <-->|"1. Cache Lookup"| Redis[("Redis Cluster")]
+    API -.->|"2. Miss Fallback"| Replica[("DB Read Replicas")]
+    API -.->|"3. Emit Click"| Kafka["Kafka -> Click Aggregator -> ClickHouse"]
 ```
 
 ### 1.2 Range-Lease ID Generation Sequence
@@ -69,24 +47,19 @@ Workers lease integer ranges in bulk, converting integers to Base62 entirely in 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as URL Worker Node 1
-    participant Alloc as Range Allocator (Redis / DB)
-    participant Client as User Client
+    participant Client as Client
+    participant App as URL Worker 1
+    participant Alloc as Range Allocator
 
-    Note over App: App starts up with empty local buffer
     App->>Alloc: INCRBY range_counter 1000
-    Alloc-->>App: Returns range ceiling: 50,000 (Leased: 49,001 - 50,000)
-    Note over App: Local atomic pointer = 49,001
-
-    loop Handling User Requests
-        Client->>App: POST /api/v1/links {"destination_url": "https://..."}
-        App->>App: local_id = atomic.AddInt64(&current, 1)
-        App->>App: short_code = Base62Encode(local_id) -> "8M3xQp"
-        App-->>Client: 201 Created {"short_url": "https://sho.rt/8M3xQp"}
+    Alloc-->>App: Leased block: 49,001–50,000
+    loop Handle Requests
+        Client->>App: POST /api/v1/links
+        App->>App: atomic.AddInt64 & Base62Encode
+        App-->>Client: 201 Created (sho.rt/8M3xQp)
     end
-
-    Note over App: When local pointer reaches 50,000:
-    App->>Alloc: INCRBY range_counter 1000 (Fetches next block: 50,001 - 51,000)
+    Note over App: Pointer hits 50,000
+    App->>Alloc: INCRBY range_counter 1000
 ```
 
 ---
@@ -127,18 +100,17 @@ The database CPU instantly reached $100\%$, connection pools exhausted within 80
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Users as 160,000 Concurrent Readers
-    participant App as API Server Fleet
+    participant App as API Fleet
     participant Redis as Redis Cache
-    participant DB as Postgres Read Replica
+    participant DB as Postgres Replica
 
-    Users->>App: GET /evac91 (160k req/s)
-    App->>Redis: GET evac91 -> (CACHE MISS!)
-    Note over App,DB: Thundering Herd / Cache Stampede!
-    App->>DB: 160,000 concurrent SELECT queries!
-    Note over DB: Connection Pool Exhausted (Max 2,000 conns)
-    DB-->>App: 500 FATAL: remaining connection slots reserved
-    App-->>Users: 503 Service Unavailable (System Wide Outage)
+    Note over App: 160,000 req/s GET /evac91
+    App->>Redis: GET evac91 (CACHE MISS)
+    Note over App,DB: Thundering Herd / Cache Stampede
+    App->>DB: 160,000 concurrent SELECTs
+    Note over DB: Pool exhausted (max 2,000 conns)
+    DB-->>App: 500 FATAL: connection slots full
+    App-->>App: Return 503 Service Unavailable
 ```
 
 ### The Post-Mortem & Architectural Remediation

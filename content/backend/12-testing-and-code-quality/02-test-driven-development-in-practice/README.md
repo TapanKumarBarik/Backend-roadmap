@@ -20,32 +20,13 @@ TDD is an iterative engineering rhythm designed to maintain constant forward mom
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Red: 1. Write One Small Failing Test
-    Red --> VerifyRed: Run Suite & Verify Failure
-    VerifyRed --> Red: Fails due to typo/syntax? (Fix test)
-    VerifyRed --> Green: Fails for correct domain reason!
-
-    Green --> VerifyGreen: 2. Write MINIMUM Code to Pass
-    VerifyGreen --> Green: Still failing? (Iterate minimally)
-    VerifyGreen --> Refactor: All tests pass green!
-
-    Refactor --> CleanCode: 3. Clean Duplication & Improve Design
-    CleanCode --> VerifyRefactor: Run Suite Continuously
-    VerifyRefactor --> CleanCode: Broke behavior? (Revert immediately!)
-    VerifyRefactor --> Red: Stayed green! Next tiny behavior.
-
-    note right of Red
-      You act as the FIRST CALLER of the API,
-      designing the interface from the outside.
-    end note
-    note right of Green
-      Resist building speculative features (YAGNI).
-      Hardcoding a return is valid at this stage.
-    end note
-    note right of Refactor
-      Never add new behavior during Refactor.
-      Refactor tests (fixtures, parametrization) too!
-    end note
+    [*] --> Red: 1. Write Failing Test
+    Red --> Red: Typo / syntax error
+    Red --> Green: Fails for right reason
+    Green --> Green: 2. Iterate minimally (YAGNI)
+    Green --> Refactor: All tests pass
+    Refactor --> Refactor: 3. Clean up (no new behavior)
+    Refactor --> Red: Next behavior
 ```
 
 ---
@@ -117,23 +98,16 @@ In production under high concurrent load, two carts checking out with overlappin
 ```mermaid
 sequenceDiagram
     autonumber
-    actor ShopperA as Shopper A (Checkout)
-    actor ShopperB as Shopper B (Checkout)
-    participant Engine as Over-Engineered Discount Engine
-    participant DB as Postgres Database
+    actor Shoppers as Shoppers A & B
+    participant Engine as Discount Engine
+    participant DB as Postgres DB
 
-    ShopperA->>Engine: Apply Promo "SUMMER"
-    ShopperB->>Engine: Apply Promo "SUMMER"
-    Note over Engine: Speculative Architecture executes recursive locks!
-    Engine->>DB: Lock User A Cart Row
-    Engine->>DB: Lock Promo Row "SUMMER"
-    Note over DB: Shopper B attempts concurrent promo lock!
-    Engine->>DB: Lock User B Cart Row
-    Engine->>DB: Lock Promo Row "SUMMER" (WAITING...)
-    Note over DB: 💥 Circular Lock Dependency! DEADLOCK DETECTED!
+    Shoppers->>Engine: Concurrent Apply Promo "SUMMER"
+    Engine->>DB: Lock Cart A, then Promo "SUMMER"
+    Engine->>DB: Lock Cart B, wait Promo "SUMMER"
+    Note over DB: 💥 Circular lock! DEADLOCK!
     DB--xEngine: Error: deadlock detected (57P01)
-    Engine--xShopperA: 500 Internal Server Error
-    Engine--xShopperB: 500 Internal Server Error
+    Engine--xShoppers: 500 Internal Server Error
 ```
 
 #### 2. Root Cause Analysis

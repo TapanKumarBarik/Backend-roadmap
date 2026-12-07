@@ -7,22 +7,16 @@
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Consumer as Transactional Consumer
-    participant TxCoord as Transaction Coordinator (Broker)
-    participant TopicOut as Output Topic (Partition Leader)
-    participant OffsetsTopic as __consumer_offsets Partition
-    participant Downstream as Downstream Consumer (read_committed)
+    participant App as Transactional App
+    participant Kafka as Kafka (TxCoord + Logs)
+    participant Down as Downstream (read_committed)
 
-    Consumer->>TxCoord: AddPartitionsToTxnRequest(TopicOut-0)
-    Consumer->>TopicOut: Produce transformed records (Tx Marker: OPEN)
-    Note over Downstream: Downstream is blocked at Last Stable Offset (LSO)! Cannot read open txn!
-    Consumer->>TxCoord: AddOffsetsToTxnRequest(group_id="payments")
-    Consumer->>OffsetsTopic: Produce Consumer Group Offsets inside Txn
-    Consumer->>TxCoord: EndTxnRequest(commit=True)
-    TxCoord->>TopicOut: Write COMMIT marker
-    TxCoord->>OffsetsTopic: Write COMMIT marker
-    TxCoord-->>Consumer: Transaction Committed Successfully!
-    Note over Downstream: LSO advances! Downstream reads committed records cleanly.
+    App->>Kafka: AddPartitionsToTxn & Produce (Tx: OPEN)
+    Note over Down: Blocked at LSO! Cannot read open txn
+    App->>Kafka: AddOffsetsToTxn & Produce Offsets
+    App->>Kafka: EndTxnRequest (commit=True)
+    Kafka-->>App: Write COMMIT markers -> Committed!
+    Note over Down: LSO advances! Reads committed records
 ```
 
 ---
@@ -31,26 +25,32 @@ sequenceDiagram
 
 In distributed stream processing, the delivery semantic is determined entirely by the sequence in which processing and offset commits occur:
 
+#### At-Most-Once (Commit Before Process)
+
 ```mermaid
 flowchart TD
-    subgraph AtMostOnce["At-Most-Once (Commit BEFORE Process)"]
-        A1["poll() returns message"] --> A2["commitSync()"]
-        A2 --> A3["processMessage()"]
-        A3 -. Crash mid-processing .-> A4["CRITICAL LOSS: Offset already moved forward!<br/>Message is lost forever."]
-    end
+    A1["poll() returns message"] --> A2["commitSync()"]
+    A2 --> A3["processMessage()"]
+    A3 -. "Crash mid-processing" .-> A4["CRITICAL LOSS: Offset advanced!<br/>Message lost forever."]
+```
 
-    subgraph AtLeastOnce["At-Least-Once (Commit AFTER Process)"]
-        B1["poll() returns message"] --> B2["processMessage()"]
-        B2 --> B3["commitSync()"]
-        B2 -. Crash mid-processing .-> B4["DUPLICATE RISK: Next worker re-reads message.<br/>Requires idempotent handler!"]
-    end
+#### At-Least-Once (Commit After Process)
 
-    subgraph ExactlyOnce["Exactly-Once Semantics (Transactional EOS)"]
-        C1["begin_transaction()"] --> C2["produce(output_topic)"]
-        C2 --> C3["send_offsets_to_transaction()"]
-        C3 --> C4["commit_transaction()"]
-        C4 --> C5["ATOMIC: Offsets and outputs commit together!"]
-    end
+```mermaid
+flowchart TD
+    B1["poll() returns message"] --> B2["processMessage()"]
+    B2 --> B3["commitSync()"]
+    B2 -. "Crash mid-processing" .-> B4["DUPLICATE RISK: Re-read on restart.<br/>Requires idempotent handler!"]
+```
+
+#### Exactly-Once Semantics (Transactional EOS)
+
+```mermaid
+flowchart TD
+    C1["begin_transaction()"] --> C2["produce(output_topic)"]
+    C2 --> C3["send_offsets_to_transaction()"]
+    C3 --> C4["commit_transaction()"]
+    C4 --> C5["ATOMIC: Offsets & outputs commit together!"]
 ```
 
 ### Delivery Guarantee Taxonomy
@@ -69,20 +69,11 @@ flowchart TD
 Kafka transactions allow a consumer to read from Topic A, produce to Topic B, and commit its consumer offset to `__consumer_offsets` in a single atomic transaction.
 
 ```mermaid
-stateDiagram-v2
-    [*] --> InitTransactions: Producer sets transactional.id="worker-01"
-    InitTransactions --> ZombieFenced: New Epoch Issued (Fences older instances of worker-01)
-    ZombieFenced --> BeginTransaction: begin_transaction()
-    BeginTransaction --> WritePayloads: produce() to output topics
-    WritePayloads --> SendOffsets: send_offsets_to_transaction(offsets, group_metadata)
-    state SendOffsets {
-        [*] --> CoordinateCommit: 2-Phase Commit initiated with TxCoordinator
-        CoordinateCommit --> WriteCommitMarkers: Write Control Markers to Data & Offsets logs
-    }
-    SendOffsets --> CommitSuccess: commit_transaction()
-    CommitSuccess --> [*]
-    WritePayloads --> Aborted: Error / Crash detected
-    Aborted --> Rollback: abort_transaction() -> Write ABORT control markers
+flowchart TD
+    S0["InitTransactions (transactional.id)<br/>-> Zombie Fencing (New Epoch)"] --> S2["begin_transaction() & produce()"]
+    S2 --> S3["send_offsets_to_transaction()<br/>-> 2PC COMMIT markers (Data + Offsets)"]
+    S3 --> S5["commit_transaction() -> Done"]
+    S2 -. "Error / Crash" .-> S6["abort_transaction() -> ABORT markers"]
 ```
 
 ### Core Transactional Requirements
@@ -98,21 +89,16 @@ stateDiagram-v2
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Worker as Transactional Kafka Consumer
-    participant Stripe as Stripe API (External HTTP Gateway)
-    participant Kafka as Kafka Output Topic (Receipts)
-    participant TxCoord as Transaction Coordinator
+    participant W as Tx Consumer
+    participant Stripe as Stripe API (HTTP)
+    participant Kafka as Kafka + TxCoord
 
-    Worker->>Worker: begin_transaction()
-    Worker->>Stripe: POST /v1/charges ($100.00) -> 200 OK (ch_9128)
-    Worker->>Kafka: produce("receipts", charge_id="ch_9128")
-    Worker->>TxCoord: send_offsets_to_transaction()
-    Note over Worker,TxCoord: Network partition or Worker OOM Crash occurs before commit!
-    TxCoord->>TxCoord: Transaction TIMEOUT -> Writes ABORT Marker!
-    Note over Worker: New Worker pod restarts & takes over partition
-    Note over Worker: Offset was NEVER committed because transaction aborted!
-    Worker->>Stripe: POST /v1/charges ($100.00) -> 200 OK (ch_9129)!
-    Note over Worker,Stripe: CATASTROPHE: Customer billed TWICE ($200.00)!<br/>Kafka rolled back its own topic, but could NOT roll back Stripe!
+    W->>Kafka: begin_transaction()
+    W->>Stripe: POST /v1/charges ($100) -> 200 OK
+    W->>Kafka: produce("receipts") & send_offsets()
+    Note over W,Kafka: Worker OOM crash -> Txn ABORTED!<br/>Offset NOT committed!
+    W->>Stripe: New Worker: POST /v1/charges ($100) -> 200 OK!
+    Note over W,Stripe: CATASTROPHE: Billed TWICE ($200)!
 ```
 
 ### Incident Post-Mortem

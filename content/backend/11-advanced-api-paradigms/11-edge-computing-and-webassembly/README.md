@@ -20,21 +20,23 @@ Edge computing introduces active, programmable compute at the edge Point of Pres
 
 ```mermaid
 flowchart TD
-    subgraph Path1["1. Traditional Architecture (High Latency)"]
-        C1[Client in Tokyo] -->|180ms Trans-Pacific Hop| O1[(Origin Server in Virginia)]
+    subgraph Path1["1. Traditional"]
+        direction TB
+        C1["Tokyo"] -->|180ms| O1[(VA Origin)]
     end
 
-    subgraph Path2["2. CDN Edge Caching (Passive Hit/Miss)"]
-        C2[Client in Tokyo] --> CDN2{Tokyo Edge CDN}
-        CDN2 -->|Cache Hit: 5ms| C2
-        CDN2 -->|Cache Miss: 180ms| O2[(Origin Server in Virginia)]
+    subgraph Path2["2. CDN Cache"]
+        direction TB
+        C2["Tokyo"] --> CDN2{Edge CDN}
+        CDN2 -->|Hit 5ms| C2
+        CDN2 -->|Miss 180ms| O2[(Origin)]
     end
 
-    subgraph Path3["3. Edge Compute + Wasm (Active Programmable Execution)"]
-        C3[Client in Tokyo] --> Edge3[⚡ Tokyo Edge Isolate / Wasm]
-        Edge3 -->|1. Reject Invalid Auth: 3ms| C3
-        Edge3 -->|2. Geo-Redirect / AB Variant: 4ms| C3
-        Edge3 -->|3. Forward Clean Request: 180ms| O3[(Origin Server in Virginia)]
+    subgraph Path3["3. Edge Wasm"]
+        direction TB
+        C3["Tokyo"] --> Edge3["⚡ Wasm"]
+        Edge3 -->|3ms| C3
+        Edge3 -->|180ms| O3[(Origin)]
     end
 
     style Edge3 fill:#d4edda,stroke:#28a745,stroke-width:2px
@@ -49,19 +51,12 @@ Edge computing achieves near-instant startup by replacing full operating system 
 
 ```mermaid
 flowchart LR
-    subgraph ContainerRuntime["Traditional Container / VM (FaaS)"]
-        OS[Host Linux OS] --> Docker[Docker / Containerd Daemon]
-        Docker --> GuestOS[Guest Container Userspace]
-        GuestOS --> NodeVM[Node.js / Python Runtime]
-        NodeVM --> AppCode[Application Handler]
-        note1["Cold Start: 250ms - 2,000ms<br/>Memory Footprint: 50MB - 250MB"]
+    subgraph ContainerRuntime["Container / VM (Cold: 250ms-2s)"]
+        OS["Linux -> Docker"] --> Guest["Guest OS -> Runtime -> App"]
     end
 
-    subgraph WasmIsolate["Edge Wasm / V8 Isolate (Edge Compute)"]
-        HostProc[Host Process: workerd / Fastly Viceroy]
-        HostProc --> IsolateA["Isolate A (Customer 1 Wasm Sandbox)"]
-        HostProc --> IsolateB["Isolate B (Customer 2 JS Isolate)"]
-        note2["Cold Start: < 5ms<br/>Memory Footprint: 2MB - 5MB"]
+    subgraph WasmIsolate["Edge Wasm / V8 (Cold: <5ms)"]
+        HostProc["Host (workerd)"] --> Iso["Wasm Sandbox / JS Isolate"]
     end
 
     style ContainerRuntime fill:#fff3cd,stroke:#856404,stroke-width:2px
@@ -139,26 +134,17 @@ However, in production, a botnet distributed scrapers across global proxy networ
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Bot as Scraper IP (3,000 req/min)
-    participant PoP1 as Tokyo PoP (Isolate 1)
-    participant PoP2 as London PoP (Isolate 2)
-    participant PoP3 as Frankfurt PoP (Isolate 3)
-    participant Origin as Origin Database (Virginia)
+    actor Bot as Scraper (3k req/m)
+    participant Edge as Global Edge PoPs
+    participant Origin as Origin DB (VA)
 
-    Note over Bot: Scraper issues requests distributed across global IPs and PoPs
-    Bot->>PoP1: Request 1 (Routes to Tokyo Isolate 1)
-    Note over PoP1: Local Map count = 1 (< 60) -> PASS!
-    PoP1->>Origin: Forward to Origin
-
-    Bot->>PoP2: Request 2 (Routes to London Isolate 2)
-    Note over PoP2: Local Map count = 1 (< 60) -> PASS!
-    PoP2->>Origin: Forward to Origin
-
-    Bot->>PoP3: Request 3 (Routes to Frankfurt Isolate 3)
-    Note over PoP3: Local Map count = 1 (< 60) -> PASS!
-    PoP3->>Origin: Forward to Origin
-
-    Note over Origin: 💥 300 PoPs each keep their own separate counter!<br/>Bot executes 60 * 300 = 18,000 requests before hitting a single 429!
+    Bot->>Edge: Req 1 -> Tokyo PoP (count=1 -> PASS)
+    Edge->>Origin: Forward to Origin
+    Bot->>Edge: Req 2 -> London PoP (count=1 -> PASS)
+    Edge->>Origin: Forward to Origin
+    Bot->>Edge: Req 3 -> Frankfurt PoP (count=1 -> PASS)
+    Edge->>Origin: Forward to Origin
+    Note over Origin: 💥 300 PoPs * 60 = 18,000 reqs before any 429!
 ```
 
 #### 2. Root Cause Analysis

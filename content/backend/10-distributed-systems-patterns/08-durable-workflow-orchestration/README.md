@@ -7,30 +7,17 @@
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client
-    participant TemporalCluster as Temporal Cluster (History Service)
-    participant TaskQueue as Task Queue (gRPC)
-    participant Worker as Durable Worker Process
-    participant ExtAPI as External Payment API
+    participant Cluster as Temporal Cluster + Queue
+    participant Worker as Durable Worker
+    participant ExtAPI as Payment API
 
-    Client->>TemporalCluster: StartWorkflowExecution(OrderSaga, "order-99")
-    TemporalCluster->>TaskQueue: Dispatch WorkflowTask
-    Worker->>TaskQueue: PollWorkflowTaskQueue()
-    TaskQueue-->>Worker: Deliver Task (History: [WorkflowStarted])
-    Worker->>Worker: Execute Workflow Logic: Schedule Activity (ChargeCard)
-    Worker->>TemporalCluster: RespondWorkflowTaskCompleted(Schedule: ChargeCard)
-    TemporalCluster->>TaskQueue: Dispatch ActivityTask (ChargeCard)
-    Worker->>TaskQueue: PollActivityTaskQueue()
-    TaskQueue-->>Worker: Deliver ActivityTask (ChargeCard)
-    Worker->>ExtAPI: POST /v1/charges (Idempotency-Key: saga-order-99)
-    ExtAPI-->>Worker: 200 OK (charge_id: "ch_99x")
-    Worker->>TemporalCluster: RespondActivityTaskCompleted("ch_99x")
-    Note over Worker,TemporalCluster: WORKER DIES / RESTARTS (Simulated Crash)
-    TemporalCluster->>TaskQueue: Re-dispatch WorkflowTask to Fresh Worker
-    Worker->>TaskQueue: PollWorkflowTaskQueue()
-    TaskQueue-->>Worker: History Replay: [Started, ActivityScheduled, ActivityCompleted("ch_99x")]
-    Worker->>Worker: Deterministic Replay: skips ChargeCard execution, reuses cached "ch_99x"
-    Worker->>TemporalCluster: RespondWorkflowTaskCompleted(WorkflowComplete)
+    Cluster-->>Worker: Poll WorkflowTask -> Schedule ChargeCard
+    Worker->>ExtAPI: POST /charges (Key: saga-order-99)
+    ExtAPI-->>Worker: 200 OK (ch_99x)
+    Worker->>Cluster: ActivityCompleted("ch_99x")
+    Note over Worker: CRASH! Fresh worker replays history...
+    Cluster-->>Worker: Replay [Started, Completed("ch_99x")]
+    Worker->>Cluster: Skips ChargeCard -> WorkflowComplete
 ```
 
 ---
@@ -41,25 +28,24 @@ In Module 04, we engineered a distributed saga orchestrator by hand: maintaining
 
 A **durable execution engine** (such as Temporal, Cadence, or AWS Step Functions) abstracts this entire operational burden into the runtime platform.
 
+#### Hand-Rolled Saga (Module 04)
+
 ```mermaid
 flowchart TD
-    subgraph HandRolled["Hand-Rolled Saga (Module 04)"]
-        H1["Client POST /order"] --> H2["Write saga_state (PENDING)"]
-        H2 --> H3["Call Payment Service"]
-        H3 --> H4["Write saga_state (CHARGED)"]
-        H4 --> H5["Call Inventory Service"]
-        H5 -. Crash .-> H6["Database Poller Daemon"]
-        H6 --> H7["Manual State Inspection & Recovery Loop"]
-    end
+    H1["POST /order"] --> H2["Write saga_state (PENDING)"]
+    H2 --> H3["Call Payment & Write CHARGED"]
+    H3 --> H4["Call Inventory Service"]
+    H4 -.->|Crash| H5["DB Poller Daemon -> Manual Recovery"]
+```
 
-    subgraph DurableEngine["Durable Workflow Engine (Temporal)"]
-        D1["Client StartWorkflow"] --> D2["Temporal History Service"]
-        D2 --> D3["Event History: Append-Only Event Log"]
-        D3 --> D4["Task Queues (gRPC Long Poll)"]
-        D4 --> D5["Worker Poll & Replay"]
-        D5 -. Crash .-> D6["Fresh Worker Replays Event Stream"]
-        D6 --> D7["Activities Cached, Re-executes from Exact Point of Interruption"]
-    end
+#### Durable Workflow Engine (Temporal)
+
+```mermaid
+flowchart TD
+    D1["StartWorkflow"] --> D2["Append-Only Event History"]
+    D2 --> D3["gRPC Task Queues -> Worker Replay"]
+    D3 -.->|Crash| D4["Fresh Worker Replays History"]
+    D4 --> D5["Cached Activities Skipped; Resumes Exact Step"]
 ```
 
 ### Architectural Contrast Grid
@@ -82,20 +68,11 @@ The central contract of durable orchestration is **Event History Replay**:
 When a worker crashes mid-workflow, a completely fresh worker process loads the event history from the Temporal cluster and re-runs the workflow function from line 1.
 
 ```mermaid
-stateDiagram-v2
-    [*] --> WorkflowExecutionStarted: Client Invocation
-    WorkflowExecutionStarted --> WorkflowTaskScheduled: Engine Enqueues Task
-    WorkflowTaskScheduled --> WorkflowTaskStarted: Worker Polls Task
-    WorkflowTaskStarted --> ActivityTaskScheduled: Workflow Code Calls execute_activity()
-    ActivityTaskScheduled --> ActivityTaskStarted: Activity Worker Picks Up
-    ActivityTaskStarted --> ActivityTaskCompleted: Side Effect Committed to DB
-    ActivityTaskCompleted --> ReplayOrResume: Engine Records Result in History
-    state ReplayOrResume {
-        [*] --> HistoricalReplay: Worker Replays Step (Returns Cached Value)
-        HistoricalReplay --> NextStepExecution: Event Log Exhausted (Issues New RPC)
-    }
-    NextStepExecution --> WorkflowExecutionCompleted: Return Final Value
-    WorkflowExecutionCompleted --> [*]
+flowchart TD
+    START([WorkflowStarted]) --> WT["WorkflowTask -> Schedule Activity"]
+    WT --> ACT["ActivityTask -> Side Effect Committed"]
+    ACT --> REPLAY["Crash? Replay Cached History -> Issue Next RPC"]
+    REPLAY --> DONE([WorkflowCompleted])
 ```
 
 ### The Forbidden Operations in Workflow Code
@@ -116,19 +93,16 @@ stateDiagram-v2
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Dev as Engineering Team
+    participant Dev as Engineering
     participant Cluster as Temporal Cluster
-    participant Worker as Production Worker (v1.2.0)
-    participant DB as Postgres Orders DB
+    participant Worker as Worker (v1.2.0)
 
-    Dev->>Worker: Deploy Code Patch adding Feature Flag Check inside Workflow
-    Note over Worker: Code added: if (featureFlag.isEnabled()) { ActivityA()#59 · }
-    Cluster->>Worker: Deliver Pending WorkflowTask (Started on v1.1.0)
-    Worker->>Worker: Replay Event History from v1.1.0
-    Worker->>Worker: Evaluates featureFlag = TRUE -> Expects ActivityA in History!
-    Worker-->>Cluster: Non-Deterministic Error: [ScheduleActivityTask: ActivityA does not match History: ActivityB]
-    Note over Worker,Cluster: Workflow Blocked! Thousands of in-flight checkouts locked in purgatory!
-    Dev->>Worker: Emergency Rollback & Implementation of workflow.GetVersion()
+    Dev->>Worker: Deploy Feature Flag inside Workflow
+    Cluster->>Worker: Deliver WorkflowTask (started on v1.1.0)
+    Worker->>Worker: Replay v1.1.0 history; flag=TRUE -> expects ActivityA
+    Worker-->>Cluster: NonDeterministicError (ActivityA != ActivityB)
+    Note over Cluster,Worker: 14,200 checkouts stalled in purgatory!
+    Dev->>Worker: Rollback & add workflow.GetVersion()
 ```
 
 ### Incident Post-Mortem

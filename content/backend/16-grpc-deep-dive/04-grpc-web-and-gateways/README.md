@@ -7,19 +7,16 @@
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Browser as Web Browser (JavaScript)
-    participant Envoy as Envoy Proxy (gRPC-Web / Transcoder)
-    participant Backend as gRPC Backend Microservice
+    participant Browser as Web Browser (JS)
+    participant Envoy as Envoy Proxy
+    participant Backend as gRPC Backend
 
-    Note over Browser,Envoy: Browser cannot read HTTP/2 trailers!
-    Browser->>Envoy: POST /shop.v1.OrderService/GetOrder (HTTP/1.1 gRPC-Web)
-    Envoy->>Backend: POST /shop.v1.OrderService/GetOrder (HTTP/2 Binary gRPC)
-    Backend-->>Envoy: 1. HEADERS: :status = 200, content-type = application/grpc
-    Backend-->>Envoy: 2. DATA: Serialized protobuf Order bytes
-    Backend-->>Envoy: 3. TRAILERS: grpc-status = 0, grpc-message = OK
-    Note over Envoy: Transforms HTTP/2 Trailers into framed final body chunk
-    Envoy-->>Browser: HTTP/1.1 200 OK [CORS: Expose-Headers: grpc-status, grpc-message]
-    Browser->>Browser: gRPC-Web client unpacks body & reads status cleanly!
+    Browser->>Envoy: POST GetOrder (HTTP/1.1 gRPC-Web)
+    Envoy->>Backend: POST GetOrder (HTTP/2 gRPC)
+    Backend-->>Envoy: HEADERS (200) + DATA + TRAILERS (status=0)
+    Note over Envoy: Encodes trailers into framed body chunk
+    Envoy-->>Browser: HTTP/1.1 200 OK (Framed Body + CORS)
+    Browser->>Browser: Unpack body & read grpc-status
 ```
 
 ---
@@ -30,20 +27,8 @@ Web browsers are structurally incapable of acting as direct native gRPC clients:
 
 ```mermaid
 flowchart TD
-    subgraph BrowserConstraints["Browser Networking Constraints"]
-        B1["fetch() / XHR cannot access HTTP/2 Trailers (:grpc-status)"]
-        B2["Request bodies cannot be streamed incrementally (No client bidi)"]
-        B3["CORS security constraints block custom binary headers"]
-    end
-
-    subgraph SolutionSpectrum["Interop Solutions"]
-        direction TB
-        S1["Option 1: gRPC-Web + Envoy Proxy<br/>Typed client SDK, server streaming supported"]
-        S2["Option 2: JSON Transcoding Gateway (Envoy / grpc-gateway)<br/>Exposes standard REST + JSON OpenAPI for partners"]
-        S3["Option 3: Shared In-Process Domain Layer<br/>FastAPI / Gin + gRPC server in one binary"]
-    end
-
-    BrowserConstraints --> SolutionSpectrum
+    B1["Browser Constraints:<br/>1. No HTTP/2 Trailers in fetch/XHR<br/>2. No client/bidi request streaming<br/>3. CORS blocks binary headers"]
+    B1 --> S1["Interop Solutions:<br/>1. gRPC-Web + Envoy (Typed SDK, server stream)<br/>2. JSON Transcoder (Standard REST + OpenAPI)<br/>3. Dual Serving (REST + gRPC in one binary)"]
 ```
 
 ### Architectural Tradeoff Matrix
@@ -76,18 +61,17 @@ When transcoding protobuf to JSON via Envoy or `grpc-gateway`, the protobuf spec
 ```mermaid
 sequenceDiagram
     autonumber
-    participant ReactClient as React E-Commerce Frontend
-    participant Envoy as Envoy JSON Transcoder
-    participant InventorySvc as gRPC Inventory Service
+    participant React as React Frontend
+    participant Envoy as Envoy Transcoder
+    participant Inv as Inventory Svc
 
-    ReactClient->>Envoy: GET /v1/inventory/LAPTOP-X1
-    Envoy->>InventorySvc: RPC GetStock(sku: "LAPTOP-X1")
-    InventorySvc-->>Envoy: Protobuf Response: { sku: "LAPTOP-X1", stock: 0 }
-    Note over Envoy: Default Transcoder behavior: Omits default values!<br/>stock=0 is omitted from JSON output!
-    Envoy-->>ReactClient: HTTP 200 OK: { "sku": "LAPTOP-X1" }
-    Note over ReactClient: Frontend logic: if (data.stock === 0) showSoldOut()#59 · <br/>data.stock is undefined!<br/>Undefined evaluates to false -> "In Stock - Order Now!"
-    ReactClient->>Envoy: 1,200 Customers checkout out-of-stock laptops!
-    Note over Envoy,InventorySvc: Disaster: Severe overselling & negative warehouse balance!
+    React->>Envoy: GET /v1/inventory/LAPTOP-X1
+    Envoy->>Inv: GetStock(sku: "LAPTOP-X1")
+    Inv-->>Envoy: { sku: "LAPTOP-X1", stock: 0 }
+    Note over Envoy: Default omits proto3 zero values (stock=0)!
+    Envoy-->>React: 200 OK: { "sku": "LAPTOP-X1" }
+    Note over React: data.stock is undefined (not 0)!<br/>Shows "In Stock - Order Now!"
+    React->>Envoy: 1,200 out-of-stock checkouts!
 ```
 
 ### Incident Post-Mortem

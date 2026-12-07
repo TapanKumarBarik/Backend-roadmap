@@ -26,16 +26,9 @@ Where:
 - $b$ controls **Field Length Normalization** (default $\approx 0.75$): penalizes longer documents for accidental term inclusion.
 
 ```mermaid
-flowchart LR
-    subgraph Curves["TF Saturation: Classic TF-IDF vs. Okapi BM25"]
-        Classic["Linear TF-IDF<br/>Score continues rising indefinitely with 100+ occurrences.<br/>Vulnerable to keyword stuffing!"]
-        BM25["Okapi BM25 (k1 = 1.2)<br/>Rapid rise on initial occurrences,<br/>then plateaus asymptotically at an upper bound."]
-    end
-
-    subgraph LengthNorm["Field Length Normalization (b = 0.75)"]
-        Short["Short Field (Title: 5 words)<br/>Match on 'Running' -> Huge boost!"]
-        Long["Long Field (Book: 50,000 words)<br/>Match on 'Running' -> Discounted penalty!"]
-    end
+flowchart TD
+    Curves["TF Saturation: TF-IDF vs. BM25<br/>• Linear TF-IDF: Rises indefinitely (stuffing risk)<br/>• Okapi BM25 (k1=1.2): Rapid rise, asymptotic plateau"]
+    LengthNorm["Field Length Normalization (b=0.75)<br/>• Short Field (Title: 5w): 'Running' -> Huge boost<br/>• Long Field (Book: 50kw): 'Running' -> Penalized"]
 
     Curves --> LengthNorm
 
@@ -51,11 +44,21 @@ To blend text matching with commercial ranking, production search applies a 4-ti
 
 ```mermaid
 flowchart TD
-    RawHits["Raw Query Matches (Lucene Inverted Index)"] --> Tier1["Tier 1: Multi-Match with Field Boosts<br/>title^4, tags^2, description^1"]
-    Tier1 --> Tier2["Tier 2: Disjunction Max (dis_max) Tie-Breaker<br/>Takes best matching field score + (tie_breaker * other fields)"]
-    Tier2 --> Tier3["Tier 3: Function Score Modifier<br/>Multiply BM25 by Decay Curves (Recency, Rating, Distance)"]
-    Tier3 --> Tier4["Tier 4: Rescore Window (Top 100 hits only)<br/>Applies expensive exact phrase or ML ranking models"]
-    Tier4 --> RankedHits["Final Ordered Search Results"]
+    RawHits["Raw Matches (Inverted Index)"] --> S1
+
+    subgraph S1["1. Text & Field Scoring"]
+        direction LR
+        Tier1["Tier 1: Multi-Match<br/>title^4, tags^2"] --> Tier2["Tier 2: dis_max<br/>best + tie_breaker"]
+    end
+
+    S1 --> S2
+
+    subgraph S2["2. Business & ML Rescoring"]
+        direction LR
+        Tier3["Tier 3: Function Score<br/>BM25 * Decay"] --> Tier4["Tier 4: Rescore (100)<br/>Phrase / ML ranker"]
+    end
+
+    S2 --> RankedHits["Ranked Search Results"]
 
     style RawHits fill:#eceff1,stroke:#607d8b,stroke-width:2px
     style Tier1 fill:#e3f2fd,stroke:#1565c0,stroke-width:2px
@@ -113,22 +116,15 @@ Genuine top-tier brands were pushed to page 3. Conversion rates cratered by 32%,
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Shopper
-    participant Web as Web Search Gateway
+    participant Client as Shopper / Web
     participant ES as Elasticsearch Cluster
-    participant Legit as Doc 1 (Legitimate Brand: 3 mentions)
-    participant Spam as Doc 2 (Rogue Seller: 300 mentions)
+    participant Docs as Legit vs. Spam Docs
 
-    Shopper->>Web: GET /search?q=running+shoes
-    Web->>ES: multi_match query: fields: ["title", "description"]
-    
-    Note over ES, Spam: Doc 2 description contains 'running shoes' repeated 300 times in hidden CSS!
-    Note over ES: Default un-tuned query evaluates without field boosts!
-    Note over ES: Spam document accumulates slightly higher raw TF score!
-    
-    ES-->>Web: Return Ranked Hits: #1 Spam Seller, #2 Legit Brand
-    Web-->>Shopper: Render search results (Spam item at the top!)
-    Note over Shopper: Leaves platform in disgust -> $2.1M in lost revenue!
+    Client->>ES: multi_match ["title", "description"] q="running shoes"
+    ES->>Docs: Score candidate documents (no field boosts)
+    Note over Docs: Spam Doc repeats keyword 300x in hidden CSS!
+    Docs-->>ES: Spam Doc gets higher raw TF score than Legit Doc
+    ES-->>Client: #1 Spam Seller, #2 Legit Brand ($2.1M lost revenue)
 ```
 
 #### Root Cause Analysis

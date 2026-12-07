@@ -20,41 +20,18 @@ In a mature multi-client, microservice architecture, traffic flows through speci
 
 ```mermaid
 flowchart TD
-    subgraph Clients["Client Tier (Heterogeneous Consumers)"]
-        Web["💻 Web SPA (React)"]
-        Mobile["📱 Mobile App (iOS / Android)"]
-        Partner["🏢 Partner API Integrations"]
-    end
+    Clients["Web SPA | Mobile App | Partner API"] --> GW["🛡️ Unified API Gateway<br/>(TLS, JWT Auth, Rate Limits, WAF)"]
 
-    subgraph EdgePolicy["Edge Policy Tier (Domain-Agnostic)"]
-        Gateway["🛡️ Unified API Gateway<br/>• TLS Termination<br/>• Auth Verification (JWT / API Key)<br/>• Central Quotas & Rate Limiting<br/>• WAF & Coarse Routing"]
-    end
-
-    subgraph ClientShaping["Client Shaping Tier (Domain-Aware BFFs)"]
-        WebBFF["⚛️ Web GraphQL BFF<br/>(Shapes desktop views)"]
-        MobileBFF["📱 Mobile GraphQL/REST BFF<br/>(Minimizes mobile payload & round trips)"]
-    end
-
-    subgraph CoreServices["Internal Service Mesh (High-Speed RPC)"]
-        OrderSvc["📦 Order Service<br/>(gRPC)"]
-        UserSvc["👤 User Service<br/>(gRPC)"]
-        CatalogSvc["📚 Catalog Service<br/>(gRPC)"]
-    end
-
-    Web --> Gateway
-    Mobile --> Gateway
-    Partner --> Gateway
-
-    Gateway -->|Route /graphql/web + X-User-Id| WebBFF
-    Gateway -->|Route /graphql/mobile + X-User-Id| MobileBFF
-    Gateway -->|Direct Proxy /v1/partner/*| OrderSvc
+    GW -->|/graphql/web| WebBFF["⚛️ Web GraphQL BFF"]
+    GW -->|/graphql/mobile| MobileBFF["📱 Mobile BFF"]
+    GW -->|/v1/partner/*| OrderSvc["📦 Order Svc (gRPC)"]
 
     WebBFF -->|gRPC| OrderSvc
-    WebBFF -->|gRPC| UserSvc
-    MobileBFF -->|gRPC| CatalogSvc
+    WebBFF -->|gRPC| UserCat["👤 User & Catalog (gRPC)"]
     MobileBFF -->|gRPC| OrderSvc
+    MobileBFF -->|gRPC| UserCat
 
-    style Gateway fill:#fff3cd,stroke:#856404,stroke-width:2px
+    style GW fill:#fff3cd,stroke:#856404,stroke-width:2px
     style WebBFF fill:#cce5ff,stroke:#004085,stroke-width:2px
     style MobileBFF fill:#cce5ff,stroke:#004085,stroke-width:2px
 ```
@@ -66,12 +43,10 @@ flowchart TD
 Teams frequently conflate these three networking layers. Each answers an entirely distinct architectural question:
 
 ```mermaid
-flowchart LR
-    Client[Internet Client] -->|North-South Public Boundary| Ingress[1. Ingress Controller<br/>• TCP/HTTP Routing into Cluster<br/>• 'Which Pod IP receives traffic?']
-    Ingress --> Gateway[2. API Gateway<br/>• Product & Identity Boundary<br/>• 'Is this consumer authorized & within quota?']
-    Gateway -->|East-West Internal Boundary| Mesh[3. Service Mesh<br/>• Istio / Envoy / Linkerd<br/>• mTLS & Resiliency between Pods<br/>• 'Can Service A call Service B safely?']
-    Mesh --> PodA[Service A Pod]
-    Mesh --> PodB[Service B Pod]
+flowchart TD
+    Client["Internet Client"] -->|North-South| Ingress["1. Ingress (L7 Cluster Routing)"]
+    Ingress --> Gateway["2. API Gateway (Auth, Quotas)"]
+    Gateway -->|East-West| Mesh["3. Service Mesh (mTLS) -> Pods A & B"]
 
     style Ingress fill:#e2e3e5,stroke:#6c757d,stroke-width:2px
     style Gateway fill:#ffeeba,stroke:#856404,stroke-width:2px
@@ -129,20 +104,17 @@ An unauthorized automated scraper discovered that sending requests directly to t
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Attacker as Malicious Scraper
-    participant LoansSvc as Loans Microservice (Outdated Lib)
-    participant CardsSvc as Cards Microservice (Drifted Limit)
-    participant CoreDB as Primary PostgreSQL
+    actor Attacker as Scraper
+    participant Svcs as Loans & Cards Svcs
+    participant DB as Primary PG
 
-    Note over Attacker: Exploit drifted security across un-gated services!
-    Attacker->>LoansSvc: POST /loans/query (alg: "none" unsigned token)
-    Note over LoansSvc: Outdated local middleware verifies alg: none!<br/>Signature check bypassed!
-    LoansSvc-->>Attacker: 200 OK: Sensitive PII records returned!
-
-    Attacker->>CardsSvc: GET /cards/list (8,000 req/min flood)
-    Note over CardsSvc: Hardcoded rate limit = 10,000 req/min (Not 100!)<br/>Passes all requests directly to DB!
-    CardsSvc->>CoreDB: 8,000 queries/sec flood
-    CoreDB--xCardsSvc: 💥 DB CPU 100% / Connection Pool Starved
+    Attacker->>Svcs: POST /loans/query (alg: "none" JWT)
+    Note over Svcs: Loans outdated lib skips sig check!
+    Svcs-->>Attacker: 200 OK (Customer PII leaked!)
+    Attacker->>Svcs: GET /cards/list (8,000 req/min)
+    Note over Svcs: Cards drifted limit = 10,000/min
+    Svcs->>DB: 8,000 queries/sec flood
+    DB--xSvcs: 💥 CPU 100% / Pool Starved
 ```
 
 #### 2. Root Cause Analysis

@@ -14,22 +14,15 @@ Traditional relational applications rely on state-in-place mutation: executing a
 Current aggregate state is calculated by reducing historical events using a deterministic, side-effect-free reducer: $\text{State} = \text{reduce}(\text{apply}, \text{Events}, \text{InitialState})$:
 
 ```mermaid
-flowchart LR
-    INIT[("Initial State<br/>Balance: $0")] --> E1["Event 1: AccountOpened<br/>(v1: +$0)"]
-    E1 -->|"apply(state, e1)"| S1["State v1: $0"]
-    S1 --> E2["Event 2: MoneyDeposited<br/>(v2: +$100)"]
-    E2 -->|"apply(state, e2)"| S2["State v2: $100"]
-    S2 --> E3["Event 3: MoneyWithdrawn<br/>(v3: -$30)"]
-    E3 -->|"apply(state, e3)"| S3["State v3: $70"]
-    S3 --> E4["Event 4: MoneyDeposited<br/>(v4: +$50)"]
-    E4 -->|"apply(state, e4)"| CURR[("Current State<br/>Balance: $120<br/>Version: 4")]
+flowchart TD
+    INIT[("Initial: $0 (v1 Opened)")] -->|"E2: Deposit (+$100)"| S2["v2: $100"]
+    S2 -->|"E3: Withdraw (-$30)"| S3["v3: $70"]
+    S3 -->|"E4: Deposit (+$50)"| CURR[("Current: $120 (v4)")]
 
-    classDef ev fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
     classDef st fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
     classDef cur fill:#e8f5e9,stroke:#388e3c,stroke-width:2px;
 
-    class E1,E2,E3,E4 ev;
-    class INIT,S1,S2,S3 st;
+    class INIT,S2,S3 st;
     class CURR cur;
 ```
 
@@ -40,35 +33,17 @@ Every state mutation executes through a rigorous three-step cycle protected by s
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as API Client
+    participant Client as API Client
     participant App as Account Aggregate
-    participant Store as Event Store (Postgres)
-    participant Snap as Snapshot Store
+    participant Store as Event & Snapshot Store
 
-    Client->>App: WithdrawMoneyCommand(account_id: 101, amount: $50)
-    
-    rect rgb(240, 248, 255)
-        Note over App,Store: 1. Hydrate Aggregate State
-        App->>Snap: Fetch latest snapshot (Snapshot @ v100: Balance $200)
-        App->>Store: SELECT * FROM events WHERE stream_id = 101 AND version > 100
-        Store-->>App: Return events [v101: +$20, v102: -$10]
-        Note over App: Fold events -> Current Balance: $210 (Version: 102)
-    end
-
-    rect rgb(255, 245, 238)
-        Note over App: 2. Validate Command against Invariants
-        Note over App: Rule: $210 >= $50 -> ALLOWED!
-        Note over App: Produce Event: MoneyWithdrawn(amount: 50, version: 103)
-    end
-
-    rect rgb(240, 255, 240)
-        Note over App,Store: 3. Append to Event Log (OCC Check)
-        App->>Store: INSERT INTO events (stream_id, version, payload) VALUES (101, 103, ...)
-        Note over Store: Enforces UNIQUE(stream_id, version)!<br/>If another writer wrote v103 -> VersionConflictError!
-        Store-->>App: Commit Confirmed
-    end
-
-    App-->>Client: 200 OK {"status": "SUCCESS", "new_balance": 160}
+    Client->>App: Withdraw($50)
+    App->>Store: Load snapshot v100 ($200) + events > v100
+    Store-->>App: [v101: +$20, v102: -$10] -> $210
+    Note over App: $210 >= $50 -> Emit v103 (-$50)
+    App->>Store: INSERT (stream=101, v=103) [OCC Check]
+    Store-->>App: Committed
+    App-->>Client: 200 OK (balance: $160)
 ```
 
 ---
@@ -127,18 +102,15 @@ A FinTech payment gateway built its merchant accounts using Event Sourcing. Over
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Merchant as Enterprise Merchant
-    participant API as Payout API Server
-    participant DB as Postgres Event Log (450,000 Events)
-    participant Memory as Process RAM (Heap Limit: 2GB)
+    participant Merchant as Merchant
+    participant API as Payout API (2GB RAM)
+    participant DB as Postgres (450k Events)
 
     Merchant->>API: POST /api/payouts ($10,000)
-    API->>DB: SELECT * FROM events WHERE stream_id = 'merchant_901' ORDER BY version ASC
-    Note over DB: Database transfers 450,000 JSON rows across socket!
-    Note over Memory: Deserializing 450,000 objects into memory...
-    Note over Memory: Heap reaches 1.95GB / 2.0GB Limit!
-    Note over Memory: FATAL: Process crashes with OOM (Out-Of-Memory)!
-    Note over API: Container restarts! Payout fails! All balance lookups broken!
+    API->>DB: SELECT * FROM events (merchant_901)
+    DB-->>API: Streams 450,000 JSON rows
+    Note over API: Deserializing 450k objects -> 1.95GB RAM
+    Note over API: FATAL: Process crashes with OOM!
 ```
 
 #### The Root Cause

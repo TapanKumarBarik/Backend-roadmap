@@ -16,35 +16,16 @@ In a 5-node consensus cluster split by a network partition, the majority partiti
 ```mermaid
 sequenceDiagram
     autonumber
-    participant NodeA as Node 1 (Leader, Term 1)
-    participant NodeB as Node 2
-    participant Partition as Network Partition (WAN Fiber Cut)
-    participant NodeC as Node 3
-    participant NodeD as Node 4
-    participant NodeE as Node 5
+    participant Min as Nodes 1-2 (Minority)
+    participant N3 as Node 3 (Majority)
+    participant Peers as Nodes 4-5 (Majority)
 
-    Note over NodeA,NodeE: 5-Node Raft Cluster (Quorum Majority = 3 nodes)
-    Note over NodeA,NodeB: Minority Partition (2 Nodes)
-    Note over NodeC,NodeE: Majority Partition (3 Nodes)
-
-    par Network Partition Severance
-        Note over NodeA,Partition: Node 1 & 2 cut off from Node 3, 4, 5!
-    and Election in Majority Partition
-        NodeC->>NodeD: RequestVote(Term 2)
-        NodeC->>NodeE: RequestVote(Term 2)
-        NodeD-->>NodeC: Vote Granted
-        NodeE-->>NodeC: Vote Granted
-        Note over NodeC: Quorum Reached (3/5 Votes)! Node 3 is New Leader (Term 2)!
-    end
-
-    Note over NodeA: Stale Leader Node 1 attempts client write in Minority...
-    NodeA->>NodeB: AppendEntries(Term 1)
-    Note over NodeA: Cannot reach Quorum (Only 2/5 nodes)! Rejects write!
-    
-    Note over NodeC: Client writes to Node 3 in Majority...
-    NodeC->>NodeD: AppendEntries(Term 2)
-    NodeC->>NodeE: AppendEntries(Term 2)
-    Note over NodeC: Quorum Reached (3/5 nodes commit)! Write Confirmed!
+    Note over Min,Peers: WAN cut splits 5-node cluster (Quorum = 3)
+    N3->>Peers: RequestVote(Term 2)
+    Peers-->>N3: Votes Granted (3/5 -> Leader!)
+    Min->>Min: Stale N1 AppendEntries(Term 1) -> No Quorum!
+    N3->>Peers: AppendEntries(Term 2)
+    Peers-->>N3: 3/5 ACK -> Committed!
 ```
 
 ### The Raft Leader Election Lifecycle
@@ -52,35 +33,20 @@ sequenceDiagram
 Nodes transition between Follower, Candidate, and Leader states governed by randomized election timeouts:
 
 ```mermaid
-stateDiagram-v2
-    [*] --> Follower: Node boots up
-    
-    state Follower {
-        [*] --> Listening
-        Listening --> HeartbeatReceived: Leader sends AppendEntries
-        HeartbeatReceived --> Listening: Reset election timer (150-300ms)
-    }
+flowchart TD
+    FOL["Follower (Resets timer on heartbeat)"] -->|Timeout 150-300ms| CAND["Candidate (Term++, self-vote)"]
+    CAND -->|Split vote| CAND
+    CAND -->|Quorum N/2 + 1| LEAD["Leader (Heartbeats & log sync)"]
+    LEAD -->|Higher Term| FOL
+    CAND -->|Higher Term| FOL
 
-    Follower --> Candidate: Election Timeout expires (No heartbeat)
-    
-    state Candidate {
-        [*] --> VoteRequest
-        VoteRequest --> RequestVotes: Increment Term; Vote for self
-        RequestVotes --> ElectionWon: Receive votes from Quorum (N/2 + 1)
-        RequestVotes --> SplitVote: Timeout expires before Quorum
-        SplitVote --> VoteRequest: New election round with fresh random timeout
-    }
+    classDef f fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
+    classDef c fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
+    classDef l fill:#e8f5e9,stroke:#388e3c,stroke-width:2px;
 
-    Candidate --> Leader: Quorum Achieved!
-    
-    state Leader {
-        [*] --> SendHeartbeats
-        SendHeartbeats --> LogReplication: Replicate client writes to followers
-        LogReplication --> SendHeartbeats: Continuous keepalive pings
-    }
-
-    Leader --> Follower: Discovers peer with higher Term epoch!
-    Candidate --> Follower: Discovers peer with higher Term epoch!
+    class FOL f;
+    class CAND c;
+    class LEAD l;
 ```
 
 ---
@@ -120,27 +86,18 @@ A FinTech company built an automated failover system for their core payment proc
 ```mermaid
 sequenceDiagram
     autonumber
-    participant ClientEast as East Coast Shoppers
-    participant Node1 as Node 1 (US-East Primary)
-    participant WAN as Trans-Continental WAN Fiber
-    participant Node2 as Node 2 (US-West Standby)
-    participant ClientWest as West Coast Shoppers
+    participant Clients as East & West Clients
+    participant N1 as Node 1 (US-East)
+    participant N2 as Node 2 (US-West)
 
-    Note over Node1,Node2: Healthy state: Node 1 is Leader#59 · Node 2 is Standby
-    Note over WAN: Fiber cut between US-East and US-West!
-    
-    Node2->>Node1: HTTP Ping (Timeout!)
-    Node2->>Node1: HTTP Ping (Timeout!)
-    Note over Node2: Node 2 assumes Node 1 is dead! Promotes itself to LEADER!
-    
-    par Concurrent Independent Leaders (Split-Brain Catastrophe!)
-        ClientEast->>Node1: POST /charge (Invoice #9001 - Billed to Alice)
-        Node1-->>ClientEast: 200 OK
-    and
-        ClientWest->>Node2: POST /charge (Invoice #9001 - Billed to Bob)
-        Node2-->>ClientWest: 200 OK
-    end
-    Note over Node1,Node2: FATAL: Identical invoice #9001 issued to two different customers!
+    Note over N1,N2: WAN fiber cut severs US-East & US-West!
+    N2->>N1: HTTP Ping (Timeout x3!)
+    Note over N2: Assumes N1 dead -> Promotes self to LEADER!
+    Clients->>N1: POST /charge (Invoice #9001 - Alice)
+    N1-->>Clients: 200 OK
+    Clients->>N2: POST /charge (Invoice #9001 - Bob)
+    N2-->>Clients: 200 OK
+    Note over N1,N2: SPLIT-BRAIN: Same invoice #9001 issued twice!
 ```
 
 #### The Root Cause

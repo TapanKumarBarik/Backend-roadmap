@@ -16,31 +16,22 @@
 
 When user-controlled input is concatenated directly into a query or command string, it enters the parser on a single channel. The lexer tokenizes hostile input into structural keywords (`OR`, `UNION`, `DROP`, `;`, `|`), rewriting the syntax tree.
 
+#### Vulnerable: Single-Channel Concatenation
+
 ```mermaid
 flowchart TD
-    subgraph VulnerablePath ["Vulnerable: Single-Channel Concatenation"]
-        Input1["User Payload:<br/>' OR '1'='1"]
-        Code1["SQL Template:<br/>SELECT * FROM users WHERE name = '"]
-        Concat["String Concatenation (+)"]
-        Parser1["SQL Lexer / Parser Engine"]
-        AST1["Compromised AST:<br/>BinaryOp(OR, Literal(True))<br/>-> Exfiltrates Entire Table"]
+    Input1["Payload: ' OR '1'='1"] --> Concat["String Concat (+)"]
+    Code1["SQL: ... WHERE name = '"] --> Concat
+    Concat --> Parser1["SQL Lexer -> Compromised AST (Full Dump)"]
+```
 
-        Input1 --> Concat
-        Code1 --> Concat
-        Concat --> Parser1
-        Parser1 --> AST1
-    end
+#### Hardened: Dual-Channel Parameterized Protocol
 
-    subgraph HardenedPath ["Hardened: Dual-Channel Parameterized Protocol"]
-        Code2["Static SQL Blueprint:<br/>SELECT * FROM users WHERE name = $1"]
-        Value2["Raw Parameter Value:<br/>' OR '1'='1"]
-        DBEngine["RDBMS Driver & Server"]
-        AST2["Fixed AST:<br/>Predicate: name == LiteralValue<br/>-> Matches Literal String Only"]
-
-        Code2 -->|"1. COM_STMT_PREPARE"| DBEngine
-        Value2 -->|"2. COM_STMT_EXECUTE (Data Type: String)"| DBEngine
-        DBEngine --> AST2
-    end
+```mermaid
+flowchart TD
+    Code2["Static SQL: ... WHERE name = $1"] -->|"1. PREPARE"| DBEngine["RDBMS Driver & Server"]
+    Value2["Param: ' OR '1'='1"] -->|"2. EXECUTE (String)"| DBEngine
+    DBEngine --> AST2["Fixed AST (Matches Literal Only)"]
 ```
 
 ### The Database Binary Protocol: Prepared Statement Lifecycle
@@ -49,21 +40,19 @@ Prepared statements separate the syntactic compilation of the SQL command from t
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant App as Backend Application Driver
-    participant PGServer as PostgreSQL Database Engine
-    participant PlanCache as Query Execution Planner
+    participant App as App Driver
+    participant PG as PostgreSQL
+    participant Plan as Query Planner
 
-    App->>PGServer: 1. Parse (COM_STMT_PREPARE): "SELECT id, email FROM users WHERE org_id = $1"
-    PGServer->>PlanCache: Build Syntactic Abstract Syntax Tree (AST)
-    PlanCache-->>PGServer: Cache Query Execution Plan (Statement Handle #42)
-    PGServer-->>App: Parse Complete (Handle #42 Acknowledged)
-    
-    Note over App,PGServer: Hostile Payload arrives: org_id = "104 OR 1=1#59 · DROP TABLE users"
-    App->>PGServer: 2. Bind & Execute (COM_STMT_EXECUTE): Handle #42, Param[0] = "104 OR 1=1#59 · DROP TABLE users"
-    Note over PGServer: Parameter is treated as pure literal scalar byte array
-    PGServer->>PlanCache: Execute Plan #42 with bound scalar parameter
-    PGServer-->>App: Returns exactly 0 rows (No org matches that literal string)
+    App->>PG: 1. PREPARE: SELECT ... WHERE org_id = $1
+    PG->>Plan: Build AST & Cache Plan (#42)
+    Plan-->>PG: Plan #42 Ready
+    PG-->>App: Parse Complete (Handle #42)
+
+    Note over App,PG: Hostile input: "104 OR 1=1; DROP TABLE users"
+    App->>PG: 2. EXECUTE #42, Param[0] = "104 OR 1=1..."
+    PG->>Plan: Run Plan #42 (scalar byte string)
+    PG-->>App: 0 rows (treated as literal)
 ```
 
 ---
@@ -102,24 +91,18 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    autonumber
     actor Attacker as Hostile Actor
-    participant AdminUI as Internal Admin Dashboard
-    participant API as Transaction API Service
-    participant DB as Production PostgreSQL DB
+    participant API as Admin & Txn API
+    participant DB as Postgres DB
 
-    Attacker->>AdminUI: GET /admin/txns?sort_by=amount,(SELECT CASE WHEN (SELECT ascii(substr(secret,1,1)) FROM keys)=107 THEN pg_sleep(5) ELSE pg_sleep(0) END)
-    AdminUI->>API: Forward query string to backend
-    Note over API: Developer assumed: "ORMs protect us, and sort_by is just a column name"
-    Note over API: Code: db.Order(rawQueryParam) -> Interpolated directly into SQL
-    API->>DB: SELECT * FROM transactions ORDER BY amount, (SELECT CASE WHEN ... THEN pg_sleep(5) ...)
-    Note over DB: PostgreSQL pauses execution for 5000ms
-    DB-->>API: Response arrives after 5.12s
-    API-->>Attacker: 200 OK (5.14s round trip confirms character is 'k')
-    loop Iterate ASCII values 32-126 across key length
-        Attacker->>API: Send time-delay probes
-        API->>DB: Execute time-delayed queries
-        DB-->>Attacker: Bitwise leak of raw KMS recovery passphrase
+    Attacker->>API: GET /admin/txns?sort_by=amount,(CASE...pg_sleep(5))
+    API->>DB: db.Order(rawParam) -> SELECT ... pg_sleep(5)
+    DB-->>API: Sleeps 5.12s on match
+    API-->>Attacker: 200 OK (5.14s confirms char 'k')
+    loop ASCII 32..126 across key
+        Attacker->>API: Time-delay probes
+        API->>DB: Execute pg_sleep() query
+        DB-->>Attacker: Leaks KMS recovery passphrase
     end
 ```
 

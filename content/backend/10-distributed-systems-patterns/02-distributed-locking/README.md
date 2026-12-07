@@ -17,22 +17,16 @@ Even with an explicit TTL, a distributed lock cannot prevent split-brain executi
 sequenceDiagram
     autonumber
     participant W1 as Worker 1
-    participant Redis as Redis Lock Service
-    participant W2 as Worker 2
-    participant Storage as Shared Storage (Postgres/S3)
+    participant Redis as Redis Lock
+    participant DB as Shared Storage
 
-    W1->>Redis: SET lock:order:1042 token_A NX EX 10 (Acquires Lock, TTL: 10s)
-    Note over W1: Worker 1 begins file processing...
-    Note over W1: FATAL EVENT: 14-second Stop-The-World JVM GC Pause / CPU Stall!
-    Note over Redis: Clock ticks... 10 seconds elapse... Lock EXPIRES in Redis!
-    
-    W2->>Redis: SET lock:order:1042 token_B NX EX 10 (Acquires Lock, TTL: 10s)
-    W2->>Storage: Write updated file (Worker 2 is active and valid)
-    
-    Note over W1: Worker 1 wakes up from GC pause!
-    Note over W1: Worker 1 DOES NOT KNOW the lock expired!
-    W1->>Storage: Write file (SPLIT-BRAIN CONFLICT!)
-    Note over Storage: Worker 1 overwrites Worker 2's clean data! Silent Data Corruption!
+    W1->>Redis: SET lock:1042 tok_A NX EX 10
+    Note over W1: 14s JVM GC Pause!
+    Note over Redis: 10s elapse -> Lock EXPIRES!
+    Note over Redis,DB: Worker 2 acquires lock (tok_B) & writes clean file
+    Note over W1: W1 wakes up (unaware lock expired)
+    W1->>DB: Write stale file (SPLIT-BRAIN!)
+    Note over DB: Overwrites Worker 2's clean data!
 ```
 
 ### The Fencing Token Defense Architecture
@@ -41,36 +35,21 @@ Because the lock service cannot stop an expired worker from transmitting across 
 
 ```mermaid
 flowchart TD
-    subgraph LockService ["1. Distributed Lock Service"]
-        GRANT["Lock Granted<br/>(Increments monotonic counter)"]
-    end
-
-    subgraph Workers ["2. Competing Processes"]
-        W1["Worker 1<br/>Holds Token: 33"]
-        W2["Worker 2<br/>Holds Token: 34"]
-    end
-
-    subgraph StorageResource ["3. Protected Storage Engine"]
-        ST[("Database / File Storage<br/>Highest Fencing Token Seen: 34")]
-    end
-
-    GRANT -->|"Acquire (Token: 33)"| W1
-    W1 -. "Pauses for 15s (Lock expires)" .-> W1
-    GRANT -->|"Acquire (Token: 34)"| W2
-    
-    W2 -->|"Write with Token 34"| ST
-    Note1["Storage accepts Token 34. Records highest token = 34."]
-    
-    W1 -->|"Wakes up; writes with Token 33"| ST
-    Note2["REJECTED! Token 33 < 34. Stale write fenced off!"]
+    GRANT["Lock Service (Monotonic Counter)"]
+    GRANT -->|Token 33| W1["Worker 1 (Pauses 15s)"]
+    GRANT -->|Token 34| W2["Worker 2 (Active)"]
+    W2 -->|Write w/ Token 34| ST["Storage (Max Token: 34)<br/>ACCEPTED"]
+    W1 -->|Stale Write w/ Token 33| REJ["Storage: 33 < 34<br/>REJECTED (Fenced Off)"]
 
     classDef lk fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
     classDef wk fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
     classDef st fill:#e8f5e9,stroke:#388e3c,stroke-width:2px;
+    classDef err fill:#ffebee,stroke:#c62828,stroke-width:2px;
 
     class GRANT lk;
     class W1,W2 wk;
-    class ST,Note1,Note2 st;
+    class ST st;
+    class REJ err;
 ```
 
 ---
@@ -111,19 +90,17 @@ During an end-of-quarter calculation, Worker 1 acquired the lock. Halfway throug
 ```mermaid
 sequenceDiagram
     autonumber
-    participant W1 as Worker 1 (Java Process)
+    participant W1 as Worker 1 (Java)
     participant Redis as Redis Lock
-    participant W2 as Worker 2
-    participant S3 as AWS S3 (Bucket: financial-records)
+    participant S3 as AWS S3 Bucket
 
-    W1->>Redis: SET lock:ledger token_1 NX EX 10 (Acquired)
-    Note over W1: JVM Garbage Collection freezes all threads for 14 seconds!
-    Note over Redis: 10 seconds elapse -> Lock EXPIRES!
-    W2->>Redis: SET lock:ledger token_2 NX EX 10 (Acquired)
-    W2->>S3: PUT journal_2026.parquet (Clean, corrected calculation: $1.4M)
-    Note over W1: Worker 1 wakes up! Still holds local reference!
-    W1->>S3: PUT journal_2026.parquet (Overwrites with stale data!)
-    Note over S3: Clean calculation destroyed by stale worker write!
+    W1->>Redis: SET lock:ledger tok_1 NX EX 10
+    Note over W1: JVM GC freezes threads 14s!
+    Note over Redis: 10s elapse -> Lock EXPIRES!
+    Note over Redis,S3: Worker 2 acquires lock & PUTs clean $1.4M file
+    Note over W1: W1 wakes up with stale reference
+    W1->>S3: PUT journal_2026.parquet (Stale!)
+    Note over S3: Clean calculation overwritten!
 ```
 
 #### The Root Cause

@@ -22,52 +22,29 @@ A naive process that terminates abruptly upon receiving a shutdown signal drops 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant K8s as Kubernetes API / Kubelet
-    participant Ingress as Ingress / Kube-Proxy (iptables)
-    participant Pod as Application Container Process
-    participant DB as Postgres Database
+    participant K8s as K8s & Ingress
+    participant Pod as App Container
+    participant DB as Postgres DB
 
-    K8s->>Pod: 1. Pod marked "Terminating"
-    par Concurrent Endpoint Removal & PreStop
-        K8s->>Ingress: Remove Pod IP from Service Endpoints (Takes 2-5s to propagate)
-        K8s->>Pod: 2. Execute preStop hook (sleep 5s)
-    end
-    Note over Ingress: Ingress stops routing NEW requests to Pod IP
-    K8s->>Pod: 3. Kubelet sends SIGTERM signal
-    Pod->>Pod: 4. Mark /ready endpoint as DOWN (HTTP 503)
-    Pod->>Pod: 5. Stop HTTP Listener#59 · Drain in-flight requests (up to 20s)
-    Pod->>DB: 6. Commit active transactions & close connection pools
-    Pod->>Pod: 7. Flush structured logs and OpenTelemetry spans
-    Pod-->>K8s: 8. Process exits cleanly (Exit Code 0)
-    Note over K8s: If process had not exited within 30s, Kubelet would issue SIGKILL!
+    K8s->>Pod: 1. Terminating + preStop (sleep 5s)
+    Note over K8s: Remove IP from endpoints (2-5s)
+    K8s->>Pod: 2. Send SIGTERM
+    Pod->>Pod: 3. /ready=503; drain in-flight (<=20s)
+    Pod->>DB: 4. Commit tx & close pools
+    Pod-->>K8s: 5. Flush logs & exit 0 (else SIGKILL @ 30s)
 ```
 
 ### In-Flight Request Draining State Machine
 
 ```mermaid
 stateDiagram-v2
-    direction TB
-    [*] --> Steady_Running: Serving Production Traffic
-    
-    Steady_Running --> Shutdown_Triggered: OS Signal (SIGTERM / SIGINT)
-    
-    state Shutdown_Triggered {
-        Fail_Readiness: Mark /ready = 503 (Reject new traffic)
-        Stop_Listener: Close TCP Listen Socket (No new SYNs accepted)
-        Wait_In_Flight: Drain In-Flight Requests (active_requests == 0)
-        Cleanup_Resources: Close DB Pools, Redis, Message Queues
-        Flush_Telemetry: Flush Pending Logs & Traces
-        
-        Fail_Readiness --> Stop_Listener
-        Stop_Listener --> Wait_In_Flight
-        Wait_In_Flight --> Cleanup_Resources
-        Cleanup_Resources --> Flush_Telemetry
-    }
-
-    Shutdown_Triggered --> Clean_Exit: Success within deadline -> exit(0)
-    Shutdown_Triggered --> Forced_Kill: Deadline exceeded -> SIGKILL by OS
-    Clean_Exit --> [*]
-    Forced_Kill --> [*]
+    [*] --> Running: Serving Traffic
+    Running --> Drain: SIGTERM / SIGINT
+    Drain --> Cleanup: /ready=503, stop listener & drain
+    Cleanup --> CleanExit: Close pools, flush telemetry -> exit(0)
+    Drain --> ForcedKill: Timeout -> SIGKILL
+    CleanExit --> [*]
+    ForcedKill --> [*]
 ```
 
 ---
@@ -138,18 +115,16 @@ def sigterm_handler(signum, frame):
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Kubelet as Kubelet
-    participant Ingress as Ingress NGINX (Routing Proxy)
+    participant Kube as Kubelet
     participant App as Old Pod (Terminating)
-    participant Client as Web Browser
+    participant Edge as Ingress & Client
 
-    Kubelet->>App: Sends SIGTERM
-    App->>App: Closes HTTP listener socket instantly!
-    Note over Ingress: Ingress iptables HAS NOT YET UPDATED! (Takes 3 seconds)
-    Client->>Ingress: POST /checkout
-    Ingress->>App: Routes request to Old Pod IP (10.244.2.45)
-    App-->>Ingress: TCP RST (Connection Refused! Socket closed!)
-    Ingress-->>Client: HTTP 502 Bad Gateway (Transaction Aborted)
+    Kube->>App: Sends SIGTERM
+    App->>App: Closes HTTP socket instantly!
+    Note over Edge: iptables NOT updated yet (3s lag)
+    Edge->>App: Routes POST /checkout to Old Pod IP
+    App-->>Edge: TCP RST (Connection Refused!)
+    Edge-->>Edge: Returns HTTP 502 Bad Gateway
 ```
 
 #### Root Cause

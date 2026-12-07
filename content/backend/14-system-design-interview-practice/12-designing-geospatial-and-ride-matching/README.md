@@ -58,25 +58,37 @@ The entire live driver state comfortably fits in RAM on a single modest server, 
 
 ## 3. High-Level Architecture
 
+#### Driver Location Ingestion
+
 ```mermaid
 flowchart TD
-    DRV["Active Drivers (5M, GPS ping / 4s)"] -->|WebSocket / gRPC| GW["Edge Connection Gateways (TLS)"]
-    GW --> ING["Location Ingestion Service"]
-    ING -->|Async Stream| KFK["Kafka: driver-locations"]
-    KFK --> ARCH["Trip & Location Archive (Cassandra / S3)"]
-    ING -->|"H3 Index Update"| IDX["Live Spatial Index (H3 / RAM Shards)"]
-
-    RDR["Rider App"] -->|"POST /v1/rides"| DISP["Dispatch & Matching Engine"]
-    DISP -->|"1. k-ring RAM lookup"| IDX
-    DISP -->|"2. SET lock:driver:D1 NX EX 15"| REDIS["Redis Lease Coordinator"]
-    DISP -->|"3. Push Offer (15s TTL)"| DRV
+    DRV["Active Drivers (5M, /4s)"] -->|"WSS / gRPC"| GW["Edge Gateways"]
+    GW --> ING["Location Ingestion"]
+    ING -->|"H3 Update"| IDX["H3 Spatial Index (RAM)"]
+    ING -->|"Async"| KFK["Kafka: driver-locations"]
+    KFK --> ARCH["Location Archive (S3/Cassandra)"]
 
     classDef fast fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
     classDef dist fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
     classDef warn fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
-    class IDX,REDIS fast;
-    class ING,DISP,GW dist;
+    class IDX fast;
+    class ING,GW dist;
     class KFK,ARCH warn;
+```
+
+#### Rider Dispatch & Matching
+
+```mermaid
+flowchart TD
+    RDR["Rider App"] -->|"POST /v1/rides"| DISP["Dispatch Engine"]
+    DISP -->|"1. k-ring lookup"| IDX["H3 Spatial Index"]
+    DISP -->|"2. SET NX EX 15"| REDIS["Redis Lease Coordinator"]
+    DISP -->|"3. Push Offer (15s)"| DRV["Target Driver"]
+
+    classDef fast fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    classDef dist fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+    class IDX,REDIS fast;
+    class DISP dist;
 ```
 
 ### Components
@@ -162,19 +174,17 @@ When a rider requests a car, the system must not assign the same driver to two r
 ```mermaid
 sequenceDiagram
     autonumber
-    actor R1 as Rider A
-    actor R2 as Rider B
+    participant Riders as Rider A & Rider B
     participant Disp as Dispatch Engine
-    participant Redis as Redis Lease (NX EX 15)
-    participant D1 as Driver D1
+    participant Redis as Redis Lease / Driver D1
 
-    R1->>Disp: Request pickup (H3 cell 8828308281fffff)
-    R2->>Disp: Request pickup (same cell, 2ms later)
+    Riders->>Disp: Rider A requests pickup (H3 cell)
+    Riders->>Disp: Rider B requests same cell (+2ms)
     Disp->>Redis: SET lock:driver:D1 rider_A NX EX 15
     Redis-->>Disp: OK (Lease granted to Rider A)
     Disp->>Redis: SET lock:driver:D1 rider_B NX EX 15
-    Redis-->>Disp: nil (Already leased! Fallback to Driver D2)
-    Disp->>D1: Push offer for Rider A (15s countdown)
+    Redis-->>Disp: nil (Locked -> fallback to D2)
+    Disp->>Redis: Push 15s offer to Driver D1
 ```
 
 When candidate driver `D1` is selected:
