@@ -149,16 +149,14 @@ Batching or parallelizing collapses this to ~one RTT plus compute.
 sequenceDiagram
     participant C as Client (EU)
     participant A as API (US-East)
-    participant R as Redis (same AZ as API)
-    participant D as DB (US-East)
+    participant S as Redis / DB (US)
     C->>A: Request (RTT ~90ms)
-    A->>R: GET cache (~0.5ms)
-    R-->>A: miss
-    A->>D: SELECT (~1-5ms SSD)
-    D-->>A: row
-    A->>R: SET
-    A-->>C: Response (another ~90ms)
-    Note over C,D: Cross-ocean dominates · Redis still ≪ HDD seek
+    A->>S: GET Redis (~0.5ms)
+    S-->>A: miss
+    A->>S: SELECT DB (~1-5ms SSD)
+    S-->>A: row → SET Redis
+    A-->>C: Response (~90ms)
+    Note over C,S: Cross-ocean dominates · Redis ≪ HDD
 ```
 
 Cold connection = DNS + TCP + TLS (+ HTTP/2 setup) = **multiple RTTs** before the first byte. Keep-Alive / HTTP/2 reuse amortizes that—WAN RTT remains.

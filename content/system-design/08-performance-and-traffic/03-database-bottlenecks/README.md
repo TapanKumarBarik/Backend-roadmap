@@ -125,13 +125,10 @@ $$\text{Client connections} = k \cdot N \cdot c$$
 ## 7. Protocol / Ladder Deep Dive
 
 ```mermaid
-flowchart LR
-  A[1 Queries / EXPLAIN] --> B[2 Indexes]
-  B --> C[3 Pooler]
-  C --> D[4 Cache]
-  D --> E[5 Read replicas]
-  E --> F[6 Partition]
-  F --> G[7 Shard]
+flowchart TD
+  A["1 Queries / EXPLAIN · 2 Indexes"] --> B["3 Pooler · 4 Cache"]
+  B --> C["5 Read replicas"]
+  C --> D["6 Partition · 7 Shard"]
 ```
 
 | Step | What | Watch out for |

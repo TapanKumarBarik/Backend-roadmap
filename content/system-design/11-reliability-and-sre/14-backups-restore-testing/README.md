@@ -37,12 +37,10 @@ Every night at 01:00 UTC, a cron job runs `pg_dump` and uploads a 400 GB archive
 ## 2. Anatomy: Continuous Backup & Automated Restore Verification
 
 ```mermaid
-flowchart LR
-    DB[(Primary DB)] -->|"Daily Base Snapshot"| S3[(Immutable S3 + Object Lock)]
-    DB -->|"Continuous WAL Stream"| S3
-    S3 -->|"Nightly Canary Restore"| Sandbox[(Isolated Ephemeral DB)]
-    Sandbox -->|"Verify Checksums + Row Counts + App Query"| Report["Publish RTA & Pass/Fail Metric"]
-    Report -->|"Failure"| Pager["Alert On-Call Immediately"]
+flowchart TD
+    DB[(Primary DB)] -->|"Daily Base + WAL"| S3[(Immutable S3 + Lock)]
+    S3 -->|"Nightly Canary Restore"| Sandbox[(Ephemeral DB)]
+    Sandbox -->|"Verify Checksums & Queries"| Report["Publish RTA; Alert on Failure"]
 ```
 
 Notice the closed loop: backups flow into **immutable storage** (so compromised production credentials cannot `rm -rf` the backups), and an **automated canary restore pipeline** periodically hydrates an isolated sandbox, verifies checksums and invariants, and records the actual **RTA**.
@@ -132,19 +130,14 @@ A 1.5 TB PostgreSQL database uses `pg_dump` (logical) vs `pg_basebackup` + WAL a
 ```mermaid
 sequenceDiagram
     participant P as Primary DB
-    participant S as Immutable Backup Store
+    participant S as Immutable Backup
     participant R as Restore Engine
-    Note over P,S: 00:00 UTC Base Snapshot
-    P->>S: Upload base.tar.zst + manifest (SHA-256)
-    loop Every 60s or 16MB
-        P->>S: Archive WAL segment (0001..0042)
-    end
-    Note over P: 14:22:08 UTC Accidental DROP TABLE users!
-    R->>S: Fetch base.tar.zst & verify SHA-256
-    R->>R: Extract base data directory
+    P->>S: 00:00 Base base.tar.zst + SHA-256
+    P->>S: Every 60s: Archive WAL 0001..0042
+    Note over P: 14:22:08 Accidental DROP TABLE!
+    R->>S: Fetch & verify base.tar.zst
     R->>S: Fetch WAL 0001..0041
-    R->>R: Set recovery_target_time = "14:22:07 UTC"
-    R->>R: Replay WAL until 14:22:07, then stop & promote
+    R->>R: Replay to 14:22:07 UTC & promote
 ```
 
 ### When NOT to Use Logical Backups (`pg_dump` / `mysqldump`)
@@ -185,11 +178,9 @@ Inspired by real-world post-mortems (including the famous 2017 GitLab database i
 
 ```mermaid
 flowchart TD
-    A["Primary DB Wiped"] --> B["Check Replication"]
-    B -->|"Lag / Corrupted"| C["Check Backup 1: pg_dump"]
-    C -->|"Version mismatch + empty"| D["Check Backup 2: LVM Snapshot"]
-    D -->|"Only ran on wrong mount"| E["Check Backup 3: WAL Archive"]
-    E -->|"Silent 403 error for 3 weeks"| F["Recover from 6-hour-old staging sync"]
+    A["Primary DB Wiped; Replica Corrupted"] --> C["Backup 1 (pg_dump): Empty; LVM: Wrong mount"]
+    C --> E["Backup 3 (WAL): Silent 403 for 3 weeks"]
+    E --> F["Recover from 6h-old staging sync"]
 ```
 
 - **Root Cause:** Five independent backup mechanisms were configured, *none* of which had an automated restore test: `pg_dump` failed silently due to a client/server version mismatch, cron emails went to an unmonitored `/var/mail/root`, and S3 credentials for WAL archiving had expired 3 weeks earlier.

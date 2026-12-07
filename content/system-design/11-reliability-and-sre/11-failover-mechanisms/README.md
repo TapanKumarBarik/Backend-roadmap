@@ -41,20 +41,16 @@ Every failover has three phases: **Detect** (confirm the primary is actually dea
 
 ```mermaid
 sequenceDiagram
-    participant C as App Client / Pool
-    participant LB as DNS / Proxy / VIP
-    participant P as Old Primary (Fails)
+    participant LB as Client / LB / DNS
+    participant P as Old Primary
     participant S as Standby / New Primary
 
-    Note over P: t=0s: Old Primary crashes or partitions
-    LB->>P: Health probe #1..#3 (Interval x Threshold = 10s)
+    LB->>P: t=0s Crash; Probes #1..#3 (10s)
     P--xLB: Timeout
-    Note over S: t=10s: Quorum / Orchestrator fences P & promotes S
-    S->>S: Replay WAL / acquire epoch lease (5-15s)
-    LB->>LB: Update routing / DNS / VIP (1-60s)
-    C->>LB: Retry failed transaction
-    LB->>S: Route to New Primary
-    S-->>C: 200 OK (Total Failover = 15-85s)
+    S->>S: t=10s Fence P, promote & WAL (5-15s)
+    LB->>LB: Update DNS / VIP (1-60s)
+    LB->>S: Retry & route to New Primary
+    S-->>LB: 200 OK (Total: 15-85s)
 ```
 
 | Mechanism | Typical Failover Time | Data Loss Risk | Split-Brain Risk | Best For |
@@ -148,20 +144,18 @@ If failover takes $15\text{ minutes}$ ($900\text{ s}$) twice a year, downtime ju
 
 ```mermaid
 sequenceDiagram
-    participant C1 as Old Primary (Epoch 41, Stalled)
-    participant C2 as New Primary (Epoch 42)
-    participant K as Quorum / Lock Service
-    participant S as Storage / Ledger
+    participant C1 as Old Primary (E41)
+    participant C2 as New Primary (E42)
+    participant KS as Quorum & Storage
 
-    C1->>K: Acquire lease -> granted Epoch 41
-    Note over C1: Long GC pause / network partition
-    K->>K: Lease expires
-    C2->>K: Acquire lease -> granted Epoch 42
-    C2->>S: Write(data, epoch=42)
-    S-->>C2: OK (current_epoch = 42)
-    Note over C1: C1 wakes up, unaware it lost leadership!
-    C1->>S: Write(stale_data, epoch=41)
-    S-->>C1: REJECTED (41 < 42)!
+    C1->>KS: Acquire lease -> Epoch 41
+    Note over C1: Long GC pause / partition
+    KS->>KS: Lease expires
+    C2->>KS: Acquire lease -> Epoch 42
+    C2->>KS: Write(data, epoch=42)
+    KS-->>C2: OK (current_epoch=42)
+    C1->>KS: Wakes up -> Write(stale, epoch=41)
+    KS-->>C1: REJECTED (41 < 42)!
 ```
 
 | Question | Answer |
@@ -204,15 +198,14 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant JVM as Java Services (Default DNS Cache = Forever)
-    participant DNS as Route 53 (TTL=30s)
-    participant DB1 as Old Primary (DEAD)
-    participant DB2 as New Primary (Promoted in 18s)
+    participant JVM as Java Services
+    participant DNS as Route53 (TTL=30s)
+    participant DB as DB1 (DEAD) / DB2 (New)
 
-    Note over DB1,DB2: t=18s: DB2 promoted, DNS updated to DB2 IP
-    JVM->>DB1: Existing pooled connections hang for 15m TCP timeout
-    JVM->>DNS: Reconnect -> JVM reads cached DB1 IP (networkaddress.cache.ttl=-1)!
-    JVM->>DB1: Keeps trying dead IP for 45 minutes until pods manually restarted!
+    Note over DB: t=18s: DB2 promoted, DNS updated
+    JVM->>DB: Pooled conns hang 15m TCP timeout
+    JVM->>DNS: Reconnect -> uses cached DB1 IP (ttl=-1)
+    JVM->>DB: Retries dead DB1 for 45m until restart!
 ```
 
 **Root Cause:**

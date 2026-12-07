@@ -117,14 +117,12 @@ Celebrity exception: 50 M followers → hybrid fan-out on read.
 sequenceDiagram
     participant U as User
     participant F as Feed API
-    participant US as User service
-    participant L as Likes
-    participant A as Ads
+    participant S as Backend Svcs
     U->>F: Open feed (1 external)
-    F->>US: avatars
-    F->>L: counts
-    F->>A: sponsored
-    Note over U,A: 1 action → 4+ internal requests
+    F->>S: User svc (avatars)
+    F->>S: Likes svc (counts)
+    F->>S: Ads svc (sponsored)
+    Note over U,S: 1 action → 4+ internal requests
 ```
 
 ---

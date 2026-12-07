@@ -266,22 +266,17 @@ sequenceDiagram
     autonumber
     actor User as Client
     participant GW as API Gateway
-    participant S1 as User Profile (60ms)
-    participant S2 as Pricing Engine (60ms)
-    participant S3 as Inventory (60ms)
+    participant Svcs as S1, S2, S3 (60ms each)
 
-    Note over GW,S3: Independent calls dispatched concurrently! Total elapsed = ~60ms!
+    Note over GW,Svcs: Concurrent fan-out: total = ~60ms
     par Parallel Fan-Out
-        GW->>S1: GET /user
-        S1-->>GW: Profile Data (60ms)
+        GW->>Svcs: GET /user -> 60ms
     and
-        GW->>S2: GET /pricing
-        S2-->>GW: Price Data (60ms)
+        GW->>Svcs: GET /pricing -> 60ms
     and
-        GW->>S3: GET /inventory
-        S3-->>GW: Stock Data (60ms)
+        GW->>Svcs: GET /inventory -> 60ms
     end
-    GW-->>User: 200 OK Aggregated Response (60ms Total!)
+    GW-->>User: 200 OK (60ms Total!)
 ```
 
 ### 2. Remove Round Trips (The $N+1$ Anti-Pattern)

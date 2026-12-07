@@ -37,14 +37,14 @@ A user clicks "Delete My Account." The monolith runs `DELETE FROM users WHERE id
 ## 2. Anatomy: Hybrid Deletion Saga + Crypto-Shredding
 
 ```mermaid
-flowchart LR
-    U["User: Delete My Account"] --> ORCH["Erasure Orchestrator (Saga)"]
-    ORCH -->|"1. Revoke Auth + Cache"| AUTH["Auth / Redis"]
-    ORCH -->|"2. Publish ErasureRequested"| K["Kafka Erasure Topic"]
-    K -->|"3a. Hard Delete / Anonymize"| SVC["App DBs (Orders, Profile)"]
-    K -->|"3b. Tombstone + Purge"| ES["Search / Analytics"]
-    ORCH -->|"4. Destroy User DEK"| KS[("Key Vault / DEK Store")]
-    KS -.->|"5. Ciphertext Unreadable"| BK[("Backups, S3 Lake, Audit WORM")]
+flowchart TD
+    U["Delete Account"] --> ORCH["Erasure Saga"]
+    ORCH -->|"1. Revoke"| AUTH["Auth / Redis"]
+    ORCH -->|"2. Publish"| K["Kafka Erasure"]
+    K -->|"3a. Delete"| SVC["App DBs"]
+    K -->|"3b. Purge"| ES["Search / Lake"]
+    ORCH -->|"4. Destroy DEK"| KS[("Key Vault")]
+    KS -.->|"5. Unreadable"| BK[("Backups / WORM")]
 ```
 
 A production erasure architecture runs **two complementary mechanisms**:
@@ -140,18 +140,16 @@ A user submits an erasure request at `T = 0`:
 ```mermaid
 sequenceDiagram
     participant App as App Service
-    participant KS as DEK Store (DynamoDB/Vault)
-    participant KMS as Master KEK (AWS KMS)
+    participant KS as DEK Store + KMS
     participant Lake as S3 Parquet / Kafka
-    App->>KS: 1. Get wrapped DEK for user_42
-    KS-->>App: 2. EncryptedDEK
-    App->>KMS: 3. Decrypt(EncryptedDEK) [cached 60s]
-    KMS-->>App: 4. PlaintextDEK
-    App->>Lake: 5. Write AES-GCM(PlaintextDEK, PII)
+
+    App->>KS: 1. Get & decrypt DEK(user_42) [cached 60s]
+    KS-->>App: 2. PlaintextDEK
+    App->>Lake: 3. Write AES-GCM(PlaintextDEK, PII)
     Note over App,Lake: Later: User requests GDPR Erasure
-    App->>KS: 6. DELETE DEK for user_42
-    KS-->>App: 7. Deleted (irreversible)
-    Note over Lake: All historical copies are now random ciphertext
+    App->>KS: 4. DELETE DEK for user_42
+    KS-->>App: 5. Deleted (irreversible)
+    Note over Lake: Historical copies are now random ciphertext
 ```
 
 | Question | Answer |

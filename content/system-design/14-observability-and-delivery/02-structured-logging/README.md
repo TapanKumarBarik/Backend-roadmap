@@ -41,16 +41,11 @@ When 40 pods interleave multiline Java/Python stack traces onto stdout, regex pa
 ## 2. Anatomy: Plaintext vs Structured Pipeline
 
 ```mermaid
-flowchart LR
-    subgraph App["Application Pod (Non-Blocking)"]
-        Req["HTTP Request + trace_id"] --> Ctx["Logger with Bound Context"]
-        Ctx --> Redact["PII Redaction Hook"]
-        Redact -->|"Single-line JSON to stdout"| Stdout["Container Runtime Log File"]
-    end
-    subgraph Ship["Node Agent & Store"]
-        Stdout --> Agent["Fluent Bit / Vector (Tail + Parse)"]
-        Agent -->|"Drop DEBUG / Sample INFO"| Store["Loki / OpenSearch / S3"]
-    end
+flowchart TD
+    Req["HTTP Request + trace_id"] --> Ctx["Logger (Context + PII Redact)"]
+    Ctx -->|"Single-line JSON"| Stdout["Container stdout"]
+    Stdout --> Agent["Fluent Bit / Vector (Tail + Parse)"]
+    Agent -->|"Drop DEBUG / Sample INFO"| Store["Loki / OpenSearch / S3"]
 ```
 
 | Aspect | Unstructured Plaintext | Structured JSON (Wide Events) |
@@ -133,17 +128,12 @@ An engineer logs a raw user-supplied JSON payload under `"payload": { "<arbitrar
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant MW as Logging Middleware
-    participant H as Handler / Service
-    participant R as Redactor
-    participant Out as Stdout (JSON)
-    C->>MW: POST /login (Authorization, email, password)
-    MW->>MW: Extract/generate trace_id + request_id
-    MW->>H: Attach context logger (trace_id, route)
-    H->>H: Process login + measure db_ms
-    H->>R: Emit canonical wide event (level, user_id, err)
-    R->>R: Mask secret keys (password -> "[REDACTED]")
-    R->>Out: Write single-line JSON + newline
+    participant App as Middleware & Handler
+    participant Out as Redactor -> Stdout
+    C->>App: POST /login (Auth, email, password)
+    App->>App: Bind trace_id, process login + db_ms
+    App->>Out: Emit wide event (level, user_id, err)
+    Out->>Out: Mask secrets -> write JSON line
 ```
 
 | Question | Answer |
@@ -187,7 +177,7 @@ sequenceDiagram
 During a Friday afternoon incident, an engineer enabled `LOG_LEVEL=DEBUG` on a Kubernetes auth gateway deployment to inspect a token-validation bug and forgot to revert it.
 
 ```mermaid
-flowchart LR
+flowchart TD
     GW["Auth Gateway (LOG_LEVEL=DEBUG)"] -->|"Logs full HTTP headers (Bearer JWT)"| FB["Fluent Bit"]
     FB -->|"10x volume spike"| ES["Elasticsearch Cluster"]
     ES -->|"Disk 98% full + 429 drops"| Drop["Prod Logs Dropped"]

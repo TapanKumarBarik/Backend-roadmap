@@ -39,17 +39,10 @@ Take two replicas, **Node A** and **Node B**, when the network link between them
 
 ```mermaid
 flowchart TD
-    Req["Client Request Arrives at Node"] --> Net{"Is Node Connected to<br/>Majority Quorum?"}
-    
-    Net -- "Normal Operation (No Partition)" --> Normal["Both C and A achievable<br/>(Latency vs Consistency via PACELC)"]
-    Net -- "Partition Active!" --> Strategy{"Configured Guarantee<br/>for This Operation?"}
-    
-    Strategy -- "CP: Payments, Locks, Inventory<br/>(Linearizable)" --> CheckQ{"Majority Quorum Reachable?<br/>(e.g. >= 3 of 5 nodes)"}
-    CheckQ -- "Yes (Majority Side)" --> Commit["Execute via Raft / Sync Quorum"]
-    CheckQ -- "No (Minority Side)" --> Reject["Reject / 503 Unavailable<br/>(Protect Invariant: Zero Double-Spend)"]
-    
-    Strategy -- "AP: Carts, Likes, DNS, Metrics<br/>(Available)" --> LocalExec["Serve Locally from Reachable Node"]
-    LocalExec --> Reconcile["On Partition Heal: Read Repair /<br/>Hinted Handoff / CRDT Merge / LWW"]
+    Strategy{"Partition: Mode?"} -->|CP| CheckQ{"Majority Quorum?"}
+    CheckQ -->|Yes| Commit["Commit (Raft / Sync)"]
+    CheckQ -->|No| Reject["503 Unavailable (Safe)"]
+    Strategy -->|AP| LocalExec["Serve Locally -> Heal Merge"]
 ```
 
 ---
@@ -119,27 +112,15 @@ A fintech payout runner used a single-node Redis `SET lock:payout_batch EX 30 NX
 ```mermaid
 sequenceDiagram
     autonumber
-    participant WA as Worker A (az-c Minority)
-    participant OldP as Old Redis Primary (az-c)
-    participant Sent as Sentinel Quorum (az-a + az-b Majority)
-    participant NewP as Promoted Redis Primary (az-a)
-    participant WB as Worker B (az-a Majority)
+    participant A as Worker A + Old Primary (az-c)
+    participant B as Worker B + New Primary (az-a)
     participant Ledger as SQL Payout Ledger
 
-    Note over OldP,Sent: Network Partition Severs az-c from az-a/az-b!
-
-    WA->>OldP: SET lock:batch_42 EX 30 NX (Isolated AP accept!)
-    OldP-->>WA: OK (Worker A believes it holds lock!)
-
-    Sent->>NewP: Minority unreachable -> Promote Replica in az-a to Primary
-    WB->>NewP: SET lock:batch_42 EX 30 NX
-    NewP-->>WB: OK (Worker B ALSO holds lock!)
-
-    par Concurrent Split-Brain Payouts
-        WA->>Ledger: Execute Bank Payout $500 (No Fencing Token!)
-    and
-        WB->>Ledger: Execute Bank Payout $500 (Double Spend!)
-    end
+    Note over A,B: Partition severs az-c from az-a/az-b!
+    A->>A: Acquire lock on isolated Old Primary
+    B->>B: Sentinel promotes New Primary -> acquires lock
+    A->>Ledger: Pay $500 (No fencing token)
+    B->>Ledger: Pay $500 (Double spend!)
 ```
 
 #### Root Cause Analysis

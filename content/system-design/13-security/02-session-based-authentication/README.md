@@ -41,16 +41,13 @@ When a user logs into a web app, the server creates a record in Redis (`sess:9f8
 sequenceDiagram
     participant B as Browser
     participant S as App Server
-    participant R as Redis Session Store
+    participant R as Redis Store
 
     B->>S: POST /login (email, password)
-    S->>S: Verify Argon2id hash
-    S->>R: SETEX sess:new_csprng_id 3600 "{user:108}"
-    S-->>B: 200 OK + Set-Cookie: __Host-sid=new_csprng_id · HttpOnly · Secure · SameSite=Lax · Path=/
-    Note over B: Browser stores cookie (hidden from JS)
-    B->>S: POST /transfer (Cookie: __Host-sid=..., X-CSRF-Token: ...)
-    S->>S: Verify Origin/Referer + CSRF token
-    S->>R: GET sess:new_csprng_id
+    S->>R: Verify Argon2id -> SETEX sess:id 3600
+    S-->>B: 200 OK + Set-Cookie: __Host-sid (HttpOnly, Secure, Lax)
+    B->>S: POST /transfer (Cookie + X-CSRF-Token)
+    S->>R: Verify Origin+CSRF -> GET sess:id
     R-->>S: "{user:108}"
     S-->>B: 200 OK (Transfer complete)
 ```
@@ -140,19 +137,17 @@ An e-commerce site serves $20{,}000\text{ req/s}$ across 40 stateless Go/Node in
 
 ```mermaid
 sequenceDiagram
-    participant E as Evil Site (evil.com)
-    participant B as Browser (logged into bank.com)
-    participant Bank as Bank API (bank.com)
+    participant E as Evil Site
+    participant B as Browser
+    participant Bank as Bank API
 
-    E->>B: Auto-submit hidden form POST https://bank.com/transfer
+    E->>B: Auto-submit POST bank.com/transfer
     alt SameSite=Lax or Strict
-        Note over B: Browser strips __Host-sid cookie on cross-site POST!
-        B->>Bank: POST /transfer (No session cookie)
+        B->>Bank: POST /transfer (No __Host-sid)
         Bank-->>B: 401 Unauthorized
-    else Legacy browser or SameSite=None
-        B->>Bank: POST /transfer (Cookie: __Host-sid=..., Origin: https://evil.com)
-        Bank->>Bank: Check Origin/Referer != bank.com AND missing X-CSRF-Token
-        Bank-->>B: 403 Forbidden (CSRF blocked)
+    else SameSite=None / Legacy
+        B->>Bank: POST /transfer (Cookie + Origin: evil.com)
+        Bank-->>B: 403 Forbidden (Bad Origin / No CSRF)
     end
 ```
 

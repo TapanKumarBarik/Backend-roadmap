@@ -31,14 +31,17 @@
 ## Visual Mental Models & Architecture
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph Direct["Direct DB writes"]
+        direction LR
         A1[App] -->|50k writes/s| D1[(Database)]
     end
     subgraph Behind["Write-behind"]
+        direction LR
         A2[App] -->|INCR| R[Redis]
         R -->|batch every 10s| D2[(Database)]
     end
+    Direct ~~~ Behind
 ```
 
 *Figure 1. Counting in Redis and flushing every 10 seconds turns 50k writes/s into a few thousand batched row updates.*
@@ -124,14 +127,12 @@ Without coalescing, DB writes = view rate. With coalescing, DB writes ≈ unique
 
 ```mermaid
 sequenceDiagram
-    participant A as App
+    participant AW as App / Flusher
     participant R as Redis
-    participant W as Flusher
     participant D as DB
-    A->>R: INCR views:42
-    A->>R: SADD dirty 42
-    W->>R: SPOP dirty / GETDEL views:42
-    W->>D: UPDATE views = views + n
+    AW->>R: App: INCR views:42 + SADD dirty 42
+    AW->>R: Flusher: SPOP dirty / GETDEL views:42
+    AW->>D: Flusher: UPDATE views = views + n
 ```
 
 ---
@@ -162,11 +163,10 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant Ads as Ad servers
     participant R as Redis primary
     participant Rep as Replica
     participant D as Billing DB
-    Ads->>R: INCR impressions
+    Note over R: Ad servers: INCR impressions
     Note over R,Rep: Lag ~40s
     R--xR: crash
     Rep->>Rep: promoted (missing 40s)

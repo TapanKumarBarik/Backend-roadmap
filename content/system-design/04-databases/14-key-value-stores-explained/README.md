@@ -35,11 +35,9 @@
 Shopping cart for user 42: no joins, no reports—just get/put the cart. Three ops cover almost everything: `PUT`, `GET`, `DELETE`.
 
 ```mermaid
-flowchart LR
-    App -->|"PUT cart:42"| Store["KV store"]
-    App -->|"GET cart:42"| Store
-    App -->|"DELETE cart:42"| Store
-    Store --> V["opaque value / lightly structured item"]
+flowchart TD
+    App -->|"PUT / GET / DELETE cart:42"| Store["KV store"]
+    Store --> V["Opaque value / lightly structured item"]
 ```
 
 *Figure 1. The store finds by key; it usually does not query inside the value.*
@@ -48,11 +46,11 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-    K["cart:42"] --> H["hash(key) → partition"]
-    H --> P0["P0 node A + replicas"]
-    H --> P1["P1 node B + replicas"]
-    H --> P2["P2 node C + replicas"]
-    H --> P3["P3 node D + replicas"]
+    K["cart:42"] --> H["hash(key) -> partition"]
+    H --> P0["P0 (A)"]
+    H --> P1["P1 (B)"]
+    H --> P2["P2 (C)"]
+    H --> P3["P3 (D)"]
 ```
 
 *Figure 2. Hash spreads keys; each partition is replicated. A single hot key still lands on one partition.*

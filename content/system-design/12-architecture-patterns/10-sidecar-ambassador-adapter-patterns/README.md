@@ -33,22 +33,30 @@ In Kubernetes and modern container orchestrators, a **Pod** groups tightly coupl
 
 ## 2. Anatomy: Sidecar vs Ambassador vs Adapter
 
+#### Sidecar: Log Shipping
+
 ```mermaid
-flowchart LR
-    subgraph Pod1["Sidecar: Log Shipping"]
-        A1["App Container"] -->|"writes JSON"| V[("Shared EmptyDir Volume")]
-        S1["Fluent Bit Sidecar"] -->|"tails & ships"| V
-        S1 -->|HTTPS| ES[("Elasticsearch / Loki")]
-    end
-    subgraph Pod2["Ambassador: Outbound Proxy"]
-        A2["App Container"] -->|"localhost:6379"| AMB["Ambassador (Twemproxy)"]
-        AMB -->|"Shard 1"| R1[("Redis 1")]
-        AMB -->|"Shard 2"| R2[("Redis 2")]
-    end
-    subgraph Pod3["Adapter: Format Normalization"]
-        A3["Legacy App"] -->|"localhost:9000 XML"| ADP["Adapter Container"]
-        PROM["Prometheus"] -->|"GET /metrics"| ADP
-    end
+flowchart TD
+    A1["App Container"] -->|"writes JSON"| V[("EmptyDir Vol")]
+    S1["Fluent Bit Sidecar"] -->|"tails & ships"| V
+    S1 -->|HTTPS| ES[("Elasticsearch / Loki")]
+```
+
+#### Ambassador: Outbound Proxy
+
+```mermaid
+flowchart TD
+    A2["App"] -->|"localhost:6379"| AMB["Ambassador (Twemproxy)"]
+    AMB -->|"Shard 1"| R1[("Redis 1")]
+    AMB -->|"Shard 2"| R2[("Redis 2")]
+```
+
+#### Adapter: Format Normalization
+
+```mermaid
+flowchart TD
+    A3["Legacy App"] -->|"XML :9000"| ADP["Adapter"]
+    PROM["Prometheus"] -->|"/metrics"| ADP
 ```
 
 All three patterns rely on **co-location** inside the same Pod (or VM host):
@@ -126,23 +134,17 @@ An Orders pod writes `stdout` or `/var/log/orders.log`. Under a Black Friday 5x 
 ```mermaid
 sequenceDiagram
     participant K as Kubelet
-    participant S as Log Sidecar (Native Init)
-    participant A as App Container
-    participant V as Shared Volume
-    participant L as Log Sink (Loki/ES)
-    K->>S: Start Native Sidecar (startupProbe passes)
+    participant S as Log Sidecar -> Sink
+    participant A as App + Shared Vol
+
+    K->>S: Start Native Sidecar (startupProbe ok)
     K->>A: Start Main App Container
     loop Steady State
-        A->>V: Append structured JSON log
-        S->>V: Tail & batch (gzip)
-        S->>L: POST /loki/api/v1/push
+        A->>A: Append JSON log to Shared Vol
+        S->>A: Tail, batch & push to Loki
     end
-    Note over K,L: Pod Shutdown (SIGTERM)
-    K->>A: SIGTERM App
-    A->>V: Flush final logs & exit (0)
-    K->>S: SIGTERM Sidecar (ONLY AFTER App exits!)
-    S->>V: Read remaining bytes
-    S->>L: Final flush & exit (0)
+    K->>A: SIGTERM App -> flush & exit (0)
+    K->>S: SIGTERM Sidecar (after App) -> final flush
 ```
 
 | Question | Answer |
@@ -184,9 +186,9 @@ sequenceDiagram
 A regulated payments platform ran a legacy Java monolith and 40 microservices. The Java app wrote both `stdout` operational logs and a separate `/var/log/pci/audit.log` file that had to be shipped to an isolated PCI-compliant SIEM with custom field masking—making a shared node-level DaemonSet unsuitable.
 
 ```mermaid
-flowchart LR
-    J["Payments App"] -->|"/var/log/pci/audit.log"| V[("emptyDir (sizeLimit: 512Mi)")]
-    FB["Fluent Bit Sidecar (Mask PAN + Ship)"] -->|"tail"| V
+flowchart TD
+    J["Payments App"] -->|"/var/log/pci/audit.log"| V[("emptyDir (512Mi)")]
+    FB["Fluent Bit Sidecar (Mask PAN)"] -->|"tail"| V
     FB -->|"mTLS Batch"| SIEM[("PCI SIEM")]
 ```
 

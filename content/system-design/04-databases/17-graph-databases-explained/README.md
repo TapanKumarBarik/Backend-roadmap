@@ -35,13 +35,16 @@
 SQL: self-join friendships twice (three hops = three joins); rows multiply each hop. Graph: follow pointers.
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph SQL["SQL joins"]
+      direction LR
       H1["200 friends"] --> H2["40,000"] --> H3["8,000,000"]
     end
     subgraph G["Graph"]
+      direction LR
       M["me"] --> E["touch only needed edges"]
     end
+    SQL ~~~ G
 ```
 
 *Figure 1. SQL work grows with hops × index depth on huge tables; graph work grows with edges touched.*

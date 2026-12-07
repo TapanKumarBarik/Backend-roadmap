@@ -38,11 +38,11 @@ A junior engineer sanitizes SQL input with a regex (`replace("'", "")`) and assu
 ## 2. Anatomy: How A01, A03, and A10 Exploit a Backend
 
 ```mermaid
-flowchart LR
-    U["Attacker"] -->|"A01: GET /orders/999 (other tenant)"| API["API Handler (Missing Owner Check)"]
-    U -->|"A03: ' OR 1=1 --"| DB["SQL Query Built via String Concat"]
-    U -->|"A10: url=http://169.254.169.254/..."| F["Image Fetcher / Webhook Service"]
-    F -->|"Egress allowed to link-local"| IMDS["Cloud Metadata (IAM Keys)"]
+flowchart TD
+    U["Attacker"] -->|"A01: /orders/999"| API["API (No Owner)"]
+    U -->|"A03: ' OR 1=1"| DB["SQL Concat"]
+    U -->|"A10: 169.254..."| F["Fetcher"]
+    F -->|"Link-local"| IMDS["IMDS Keys"]
 ```
 
 Notice the common thread across all three attacks: **the application trusts caller-supplied data to cross a trust boundary without structural enforcement**.
@@ -130,17 +130,14 @@ Simple URL regexes fail against **DNS rebinding** (a domain resolves to a public
 sequenceDiagram
     participant U as Attacker
     participant S as Backend Service
-    participant R as Custom Dialer (DNS + IP Check)
-    participant P as Egress Proxy / VPC
-    participant M as Cloud IMDS (169.254.169.254)
+    participant R as Custom Dialer (DNS + IP)
 
-    U->>S: POST /webhook (url="https://rebind.evil/hook")
+    U->>S: POST /webhook (url="rebind.evil/hook")
     S->>R: Connect to rebind.evil
-    R->>R: Resolve DNS -> 169.254.169.254
-    R->>R: Check IsPrivate / IsLinkLocal -> BLOCKED!
+    R->>R: DNS -> 169.254.169.254 -> BLOCKED!
     R-->>S: ErrBlockedPrivateIP
-    S-->>U: 400 Bad Request (Invalid webhook URL)
-    Note over P,M: Defense-in-depth: IMDSv2 requires PUT token + HopLimit=1
+    S-->>U: 400 Bad Request
+    Note over S,R: Defense-in-depth: IMDSv2 PUT token + HopLimit=1
 ```
 
 | Question | Answer |
@@ -185,12 +182,12 @@ sequenceDiagram
 In 2019, Capital One suffered a breach exposing over 100 million customer credit applications. It was a textbook **OWASP Top 10 chain** combining **A10 (SSRF)**, **A05 (Misconfiguration)**, and **A01 (Broken Access Control / Over-privileged IAM)**:
 
 ```mermaid
-flowchart LR
-    A["Attacker"] -->|"1. SSRF via misconfigured WAF proxy"| W["EC2 Instance (ModSecurity WAF)"]
-    W -->|"2. GET 169.254.169.254/latest/meta-data/iam/..."| IMDS["AWS IMDSv1"]
-    IMDS -->|"3. Returns temporary IAM Role creds"| W
-    W -->|"4. Exfiltrates creds"| A
-    A -->|"5. aws s3 sync (Role had Read-All S3!)"| S3["700+ S3 Buckets (100M records)"]
+flowchart TD
+    A["Attacker"] -->|"1. SSRF via WAF proxy"| W["EC2 Instance (ModSecurity WAF)"]
+    W -->|"2. GET 169.254.169.254/..."| IMDS["AWS IMDSv1"]
+    IMDS -->|"3. Return IAM Role creds"| W
+    W -->|"4. Exfiltrate creds"| A
+    A -->|"5. aws s3 sync (Read-All S3!)"| S3["700+ S3 Buckets (100M records)"]
 ```
 
 **Root Cause:**

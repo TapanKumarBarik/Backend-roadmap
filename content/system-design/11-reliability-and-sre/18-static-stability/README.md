@@ -36,17 +36,21 @@ During a major cloud outage, an Availability Zone (`us-east-1a`) loses connectiv
 
 ## 2. Anatomy: Dynamic Recovery vs Static Stability
 
+#### Dynamic Recovery (fragile if control plane fails)
+
 ```mermaid
-flowchart LR
-    subgraph Dyn["Dynamic Recovery (Fragile if Control Plane Fails)"]
-        F1["AZ-a Fails"] --> CP["Call Autoscaler / Control Plane"]
-        CP -->|"Blocked / Throttled!"| Fail["Remaining AZs Overload & Crash"]
-    end
-    subgraph Stat["Static Stability (Survives Control Plane Failure)"]
-        F2["AZ-a Fails"] --> LB["Health Check Drops AZ-a"]
-        LB --> B["AZ-b (Pre-warmed, 66% cap) + AZ-c (Pre-warmed, 66% cap)"]
-        B --> OK["100% Traffic Served (0 Control Plane Calls)"]
-    end
+flowchart TD
+    F1["AZ-a Fails"] --> CP["Call Control Plane"]
+    CP -->|"Throttled!"| Fail["Remaining AZs Crash"]
+```
+
+#### Static Stability (survives control plane failure)
+
+```mermaid
+flowchart TD
+    F2["AZ-a Fails"] --> LB["HC Drops AZ-a"]
+    LB --> B["Pre-warmed AZ-b & AZ-c"]
+    B --> OK["100% Served (0 CP Calls)"]
 ```
 
 In **Dynamic Recovery**, surviving a 1-AZ outage requires the control plane to launch new instances, attach volumes, register targets, and push new configs—all while thousands of other customers are hammering the same control plane. In **Static Stability**, every remaining AZ already has the compute, warmed caches, and cached routing state needed to carry 100% of traffic immediately.
@@ -135,19 +139,16 @@ An API gateway runs across **3 AZs** (`us-east-1a/b/c`) with 30 pods total (10 p
 sequenceDiagram
     participant App as Data Plane Pod
     participant Cache as Local LKG Snapshot
-    participant CP as Control Plane (Config / xDS / IAM)
+    participant CP as Control Plane
     loop Background Refresh (30s + jitter)
-        App->>CP: Fetch latest config + ETag
-        alt Control Plane Healthy
-            CP-->>App: 200 OK (new config)
-            App->>Cache: Atomically swap LKG snapshot
-        else Control Plane Down / Timeout
-            CP--xApp: 503 / Timeout
-            App->>Cache: Keep existing LKG snapshot (DO NOT EXPIRE!)
-            App->>App: Emit metric: control_plane_stale=1
+        App->>CP: Fetch config + ETag
+        alt Healthy
+            CP-->>App: 200 OK -> Swap LKG
+        else Down / Timeout
+            CP--xApp: 503 -> Keep LKG (no expiry!)
         end
     end
-    Note over App,Cache: Hot path ALWAYS reads local LKG Snapshot in < 1 microsecond
+    Note over App,Cache: Hot path reads LKG in < 1 us
 ```
 
 ### When NOT to Optimize for Full Static Stability

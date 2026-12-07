@@ -41,27 +41,25 @@ Half the couriers still have the old map. You don’t rename the street in one n
 
 ```mermaid
 sequenceDiagram
-  participant Users
-  participant Old as Old pods V1
-  participant New as New pods V2
+  participant Old as "Old pods V1"
   participant DB
+  participant New as "New pods V2"
 
-  Note over DB: RENAME name→full_name
-  Users->>Old: SELECT name
-  Old->>DB: column missing → 500
-  Users->>New: SELECT full_name
-  New->>DB: OK
+  Note over DB: RENAME name -> full_name
+  Old->>DB: SELECT name
+  DB-->>Old: column missing -> 500
+  New->>DB: SELECT full_name
+  DB-->>New: OK
 ```
 
 *Figure 1. Instant schema + gradual code = outage window.*
 
 ```mermaid
-flowchart LR
-  E1["1 Expand add nullable full_name"] --> E2["2 Dual write both"]
-  E2 --> E3["3 Backfill batches"]
-  E3 --> E4["4 Switch reads"]
-  E4 --> E5["5 Stop old writes"]
-  E5 --> E6["6 Contract DROP name"]
+flowchart TD
+  E1["1. Expand: add nullable full_name"] --> E2["2. Dual write both"]
+  E2 --> E3["3. Backfill batches"]
+  E3 --> E4["4. Switch reads & stop old writes"]
+  E4 --> E6["5. Contract: DROP name"]
 ```
 
 *Figure 2. Six reversible deploys beat one big bang.*

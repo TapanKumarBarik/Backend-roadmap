@@ -36,23 +36,24 @@ Authentication (AuthN) answers *"Who are you?"* (OIDC, JWTs, mTLS). **Authorizat
 
 ## 2. Anatomy: RBAC vs ABAC vs ReBAC
 
+#### RBAC vs ABAC
+
 ```mermaid
-flowchart LR
-    subgraph RBAC["RBAC: User -> Role -> Permission"]
-        U1["User: Alice"] --> R1["Role: Editor"]
-        R1 --> P1["Perm: doc:write"]
-    end
-    subgraph ABAC["ABAC: Policy(Subject, Resource, Env)"]
-        S2["Subject (dept=Eng)"] --> PE["Policy Engine (OPA)"]
-        Res2["Resource (owner=Eng)"] --> PE
-        Env2["Env (ip=CorpVPN)"] --> PE
-        PE --> D2["Allow / Deny"]
-    end
-    subgraph ReBAC["ReBAC (Zanzibar): Graph Traversal"]
-        U3["user:alice"] -->|member| G3["group:sre"]
-        G3 -->|viewer| F3["folder:runbooks"]
-        F3 -->|parent| D3["doc:sev1-guide"]
-    end
+flowchart TD
+    U1["RBAC: Alice"] --> R1["Editor"] --> P1["doc:write"]
+    S2["Subj: Eng"] --> PE["OPA PDP"]
+    Res2["Res: Eng"] --> PE
+    Env2["Env: VPN"] --> PE
+    PE --> D2["Allow/Deny"]
+```
+
+#### ReBAC (Zanzibar) Graph
+
+```mermaid
+flowchart TD
+    U3["user:alice"] -->|member| G3["group:sre"]
+    G3 -->|viewer| F3["folder:runbooks"]
+    F3 -->|parent| D3["doc:sev1-guide"]
 ```
 
 In **RBAC**, the lookup is a simple set intersection: does the user's role set contain a role mapped to the required permission? It is fast and auditable, making compliance reviews ("who has `prod_db_admin`?") trivial. However, RBAC has no native concept of *which* specific document or folder a user owns.
@@ -156,22 +157,14 @@ If `group:A#member@group:B#member` and `group:B#member@group:A#member` are both 
 sequenceDiagram
     participant C as Client (Alice)
     participant A as Doc Service
-    participant Z as Zanzibar (AuthZ)
-    participant DB as Tuple Store (Spanner/PG)
+    participant Z as Zanzibar + Tuple DB
 
     C->>A: 1. Remove Bob from doc:42
-    A->>Z: 2. Write(Delete doc:42#viewer@bob)
-    Z->>DB: Commit at t=105
-    DB-->>Z: OK
-    Z-->>A: Zookie(t=105)
-    A->>A: Store doc:42.zookie = t105
+    A->>Z: 2. Delete doc:42#viewer@bob
+    Z-->>A: Zookie(t=105) -> save on doc:42
     C->>A: 3. Update doc:42 content
-    A->>A: Update doc:42, keep zookie >= t105
-    Note over Z: Bob requests doc:42
-    A->>Z: 4. Check(bob, viewer, doc:42, zookie=t105)
-    Z->>Z: Cache is at t=102 (< t105), bypass cache!
-    Z->>DB: Read snapshot >= t105
-    DB-->>Z: Tuple not found
+    A->>Z: 4. Check(bob, viewer, doc:42, zookie=t=105)
+    Note over Z: Cache t=102 < t=105 -> read snapshot >= t=105
     Z-->>A: DENIED
 ```
 
@@ -224,11 +217,11 @@ Google's 2019 USENIX ATC paper (*Zanzibar: Google's Consistent, Global Authoriza
   3. **Request hedging** (send a backup RPC to another server if the first takes > 5 ms) and **Leopard** indexing for deeply nested groups.
 
 ```mermaid
-flowchart LR
+flowchart TD
     App["App Service"] -->|"Check(sub, rel, obj, zookie)"| Z["Zanzibar Proxy"]
-    Z -->|"Cache hit (t_cache >= zookie)"| C["Quantized Cache"]
-    Z -->|"Cache miss / stale"| S["Spanner (TrueTime)"]
-    Z -.->|"Hedge after 5ms"| Z2["Zanzibar Replica 2"]
+    Z -->|"Hit (t >= zookie)"| C["Quantized Cache"]
+    Z -->|"Miss / Stale"| S["Spanner"]
+    Z -.->|"Hedge 5ms"| Z2["Replica 2"]
 ```
 
 **Lesson:** Consistency and latency in authorization are not mutually exclusive—Zookies let you have *strict causal consistency* where it matters and *sub-millisecond cached reads* everywhere else.

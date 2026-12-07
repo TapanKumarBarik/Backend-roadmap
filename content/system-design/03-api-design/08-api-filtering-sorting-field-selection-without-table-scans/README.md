@@ -127,8 +127,8 @@ Allowing 30 free-form attributes with independent B-trees still fails for arbitr
 ## Protocol Deep Dive
 
 ```mermaid
-flowchart LR
-    A["?category=shoes&sort=-price"] --> B{Allow list?}
+flowchart TD
+    A["?category=shoes&sort=-price"] --> B[Allow list check]
     B -->|yes| C[Map to columns + bind]
     C --> D["Index (category, price, id)"]
     D --> E[Return page + cursor]

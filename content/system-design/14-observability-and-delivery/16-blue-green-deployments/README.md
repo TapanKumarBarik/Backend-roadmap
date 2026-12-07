@@ -36,7 +36,7 @@ In a rolling deployment, `v1` and `v2` serve production traffic simultaneously f
 ## 2. Anatomy: Load Balancer Cutover & Shared Database
 
 ```mermaid
-flowchart LR
+flowchart TD
     USERS["Production Traffic (100%)"] --> LB["Load Balancer / Router"]
     LB -- "Active" --> BLUE["Blue Fleet (v1 - 40 pods)"]
     LB -. "Instant Cutover / Rollback" .-> GREEN["Green Fleet (v2 - 40 pods)"]
@@ -127,20 +127,16 @@ You need to rename column `user.name` to `user.full_name` with Blue-Green:
 ```mermaid
 sequenceDiagram
     participant CI as CD Controller
-    participant LB as Load Balancer
-    participant B as Blue (v1)
-    participant G as Green (v2)
+    participant LB as LB (Blue v1 / Green v2)
     participant DB as Shared DB
-    CI->>DB: 1. Expand schema (add nullable col)
-    CI->>G: 2. Deploy Green + warm caches/pools
-    CI->>G: 3. Run smoke tests on preview URL
-    CI->>LB: 4. Switch active target group Blue -> Green
-    Note over LB,G: 100% traffic on Green (< 5s) · Blue stays warm
-    G->>DB: Dual-write old & new columns
-    alt Regression detected
-        CI->>LB: 5a. Instant rollback Green -> Blue (< 5s)
-    else Healthy after 30 min
-        CI->>B: 5b. Scale down Blue to 0
+    CI->>DB: 1. Expand schema (nullable col)
+    CI->>LB: 2. Deploy Green (v2) + smoke tests
+    CI->>LB: 3. Switch Blue -> Green (< 5s)
+    LB->>DB: Dual-write old & new columns
+    alt Regression
+        CI->>LB: 4a. Instant rollback to Blue (< 5s)
+    else Healthy (30m)
+        CI->>LB: 4b. Scale down Blue (v1) to 0
     end
 ```
 
@@ -184,11 +180,10 @@ sequenceDiagram
 A SaaS billing service used Blue-Green deployments. For `v2`, an engineer included a migration `ALTER TABLE invoices RENAME COLUMN amount_cents TO total_cents`. After flipping to `Green`, a bug in `Green`'s PDF generator caused 40% 500 errors. The on-call engineer hit "Rollback to Blue" in 10 seconds—and **Blue immediately threw 100% 500 errors** because `amount_cents` no longer existed.
 
 ```mermaid
-flowchart LR
-    MIG["Migration: RENAME amount_cents -> total_cents"] --> FLIP["Flip LB to Green (v2)"]
-    FLIP --> BUG["Green Has 40% 500s"]
-    BUG --> RB["Instant Rollback to Blue (v1)"]
-    RB --> CRASH["Blue Queries amount_cents -> 100% Outage!"]
+flowchart TD
+    MIG["RENAME amount_cents -> total_cents"] --> FLIP["Flip LB to Green (v2)"]
+    FLIP --> BUG["Green 40% 500s -> Rollback to Blue"]
+    BUG --> CRASH["Blue Queries amount_cents -> Outage!"]
 ```
 
 - **Root Cause:** Destructive `RENAME COLUMN` broke backward compatibility with `Blue`, destroying Blue-Green's instant-rollback guarantee.

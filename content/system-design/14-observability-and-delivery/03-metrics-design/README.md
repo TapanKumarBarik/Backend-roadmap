@@ -38,19 +38,19 @@ Suppose you run 20 checkout pods. Pod 1 handles 1,000 RPS at `p99 = 40 ms`; Pod 
 ## 2. Anatomy: Metric Types & RED vs USE
 
 ```mermaid
-flowchart LR
-    subgraph Service["Service Layer (RED Method)"]
-        R["Rate: rate(requests_total[5m])"]
-        E["Errors: rate(requests_total{status=~'5..'}[5m])"]
-        D["Duration: histogram_quantile(0.99, ...)"]
+flowchart TD
+    subgraph Service["Service Layer (RED)"]
+        R["Rate: reqs/s"]
+        E["Errors: 5xx/s"]
+        D["Duration: p99"]
     end
-    subgraph Infra["Resource Layer (USE Method)"]
-        U["Utilization: active_workers / max_workers"]
-        S["Saturation: queue_depth / wait_time"]
-        IE["Errors: pool_timeouts_total / oom_kills"]
+    subgraph Infra["Resource Layer (USE)"]
+        U["Util: active/max"]
+        S["Sat: queue depth"]
+        IE["Errors: timeouts"]
     end
-    Service -->|"Diagnose User Impact"| Triage["SLO Burn / Incident"]
-    Infra -->|"Diagnose Bottleneck"| Triage
+    Service -->|"User Impact"| Triage["SLO Burn / Incident"]
+    Infra -->|"Bottleneck"| Triage
 ```
 
 | Metric Type | Operations Allowed | Aggregatable Across Pods? | Cost per Label Combo |
@@ -190,7 +190,7 @@ sequenceDiagram
 An e-commerce search team instrumented their 30-pod search cluster using a client-side `Summary` metric (`search_latency_summary{quantile="0.99"}`). Their Grafana panel plotted `avg(search_latency_summary{quantile="0.99"})`. During a regional AZ brownout, 3 pods in `us-east-1c` stalled on a degraded cache shard, spiking their `p99` to `4,500 ms` while the other 27 pods stayed at `80 ms`.
 
 ```mermaid
-flowchart LR
+flowchart TD
     P1["27 Healthy Pods (p99 = 80ms)"] --> Avg["Grafana: avg(p99) = 522ms"]
     P2["3 Degraded Pods (p99 = 4500ms)"] --> Avg
     Avg -->|"Alert threshold = 800ms"| NoAlert["No Page Fired for 45 Mins"]

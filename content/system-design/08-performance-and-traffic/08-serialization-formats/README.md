@@ -104,14 +104,13 @@ If fraction $f$ of events use the new name while old consumers read the old fiel
 ```mermaid
 sequenceDiagram
     participant P as Producer
-    participant R as Schema Registry
-    participant K as Kafka
+    participant RK as Registry / Kafka
     participant C as Consumer
 
-    P->>R: Register / check schema (BACKWARD)
-    R-->>P: schema ID
-    P->>K: schema ID + binary payload
-    C->>R: Fetch schema by ID (cached)
+    P->>RK: Register / check schema (BACKWARD)
+    RK-->>P: schema ID
+    P->>RK: Produce (schema ID + binary)
+    C->>RK: Consume + fetch schema by ID
     C->>C: Resolve writer vs reader schema
 ```
 
@@ -155,13 +154,12 @@ sequenceDiagram
 sequenceDiagram
     participant Prod as Producer
     participant Bus as Event Bus
-    participant C1 as Consumer A
-    participant C2 as Consumer B
+    participant C as Consumers (A & B)
 
-    Prod->>Bus: {user_id: 42}  (renamed)
-    C1->>C1: read userId → null
-    C2->>C2: read userId → null
-    Note over C1,C2: Bad rows for 6 hours — no schema to fail loud
+    Prod->>Bus: {user_id: 42} (renamed)
+    Bus->>C: Deliver to Consumer A & B
+    C->>C: Both read userId -> null
+    Note over C: Bad rows for 6h — no schema to fail loud
 ```
 
 **Lesson:** Without a schema, a rename is a silent outage.

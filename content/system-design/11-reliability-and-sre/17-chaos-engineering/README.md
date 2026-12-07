@@ -37,14 +37,11 @@ A team configures circuit breakers, 500 ms timeouts, and a multi-AZ database fai
 ## 2. Anatomy: The Chaos Experiment Loop
 
 ```mermaid
-flowchart LR
-    S["1. Define Steady State (SLOs)"] --> H["2. Form Hypothesis (System survives X)"]
-    H --> B["3. Bound Blast Radius (1% / Canary)"]
-    B --> I["4. Inject Fault (Latency / Kill / Drop)"]
-    I --> M{"5. Monitor SLOs"}
-    M -->|"SLOs Healthy"| V["Verify Hypothesis & Expand Gradually"]
-    M -->|"Abort Threshold Hit"| K["Kill Switch: Stop Fault Immediately"]
-    K --> F["Fix Bug & Re-Test"]
+flowchart TD
+    S["1-2. Steady State (SLOs) & Hypothesis"] --> B["3-4. Bound 1% Canary & Inject Fault"]
+    B --> M{"5. Monitor SLOs"}
+    M -->|"Healthy"| V["Verify & Expand Gradually"]
+    M -->|"Abort Hit"| K["Kill Switch -> Fix & Re-Test"]
 ```
 
 Notice the **Abort Loop**: you never just "inject and wait 10 minutes." A control loop polls your steady-state metrics every 5–10 seconds and **auto-aborts** the experiment if error rates or latencies cross a strict threshold.
@@ -129,20 +126,17 @@ Bounding blast radius + automating the kill switch reduces worst-case customer i
 ```mermaid
 sequenceDiagram
     participant C as Chaos Controller
-    participant M as Metrics (Prometheus)
-    participant P as Target Pods (1% Canary)
-    participant R as Real Dependencies
+    participant M as Prometheus
+    participant P as Target Pods (1%)
     C->>M: Verify Steady State (5xx < 0.05%)
     C->>P: Inject 500ms latency to Redis
-    loop Every 5 seconds
-        C->>M: Query Canary Error Rate & p99
-        alt Error Rate > 0.5%
-            C->>P: ABORT! Remove fault injection immediately
-        else Healthy
-            C->>C: Continue until TTL (120s) expires
+    loop Every 5s (up to 120s TTL)
+        C->>M: Query Error Rate & p99
+        opt Error Rate > 0.5%
+            C->>P: ABORT! Stop fault immediately
         end
     end
-    C->>P: Clean up fault & emit experiment report
+    C->>P: Clean up fault & emit report
 ```
 
 ### When NOT to Run Chaos Engineering
@@ -181,11 +175,10 @@ sequenceDiagram
 Netflix pioneered Chaos Engineering in production with **Chaos Monkey** (randomly terminating EC2 instances during business hours) and **ChAP** (Chaos Automation Platform) for microservice-level fault injection.
 
 ```mermaid
-flowchart LR
-    T["100% Prod Traffic"] -->|"99% Control"| C["Control Cluster (No Fault)"]
-    T -->|"1% Experiment"| E["Experiment Cluster (+Latency / Errors)"]
-    C --> M["Compare Business KPIs (Stream Starts/s)"]
-    E --> M
+flowchart TD
+    T["100% Prod Traffic"] -->|"99%"| C["Control Cluster"]
+    T -->|"1%"| E["Experiment (+Fault)"]
+    C & E --> M["Compare KPIs"]
     M -->|"Deviation > Threshold"| A["Instant Auto-Abort"]
 ```
 

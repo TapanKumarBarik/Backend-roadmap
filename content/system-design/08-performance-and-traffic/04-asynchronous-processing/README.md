@@ -122,19 +122,14 @@ $$P(\ge 1 \text{ duplicate send}) = 1 - (1-p)^{k} \text{ over } k \text{ deliver
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant API
-    participant DB
-    participant Q as Queue
-    participant W as Worker
+    participant API as API + DB (Outbox)
+    participant QW as Queue + Worker
 
     C->>API: POST /reports
-    API->>DB: Insert job pending (outbox/tx)
-    API->>Q: Enqueue (or relay from outbox)
+    API->>QW: Tx: insert pending + enqueue
     API-->>C: 202 {task_id, status_url}
-    W->>Q: Reserve message
-    W->>W: Do work (idempotent)
-    W->>DB: Mark succeeded + result_url
-    W->>Q: Ack
+    QW->>QW: Reserve, run (idempotent), ack
+    QW->>API: Mark succeeded + result_url
     C->>API: GET /reports/{id}
     API-->>C: {state, result_url}
 ```
@@ -179,14 +174,14 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     participant Q as Queue
-    participant W1 as Worker 1
+    participant W as Workers (W1 / W2)
     participant Mail as Provider
-    participant W2 as Worker 2
 
-    W1->>Mail: Send promo
-    W1--xW1: Crash before ack
-    Q->>W2: Redeliver after visibility timeout
-    W2->>Mail: Send again
+    Q->>W: Deliver to Worker 1
+    W->>Mail: W1 sends promo
+    W--xW: W1 crashes before ack
+    Q->>W: Visibility timeout -> W2
+    W->>Mail: W2 sends promo again
 ```
 
 - **Fix:** Record `sent` flag keyed by task before ack; `acks_late` with idempotent handlers; DLQ + alert.

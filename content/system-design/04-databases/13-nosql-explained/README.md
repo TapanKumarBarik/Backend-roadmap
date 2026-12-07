@@ -36,14 +36,9 @@
 Your app stores sessions in Postgres at 100,000 simple lookups/s by session ID—no joins, no reports. You pay for features you never use, and one primary struggles. That workload shaped late-2000s NoSQL from Amazon/Google: **scale beyond one machine**, **flexible shapes**, **specific access patterns served extremely fast**.
 
 ```mermaid
-flowchart TB
-    subgraph Families["Four NoSQL families"]
-      KV["Key-value<br/>Redis / DynamoDB<br/>get/put by key"]
-      Doc["Document<br/>MongoDB<br/>JSON docs"]
-      WC["Wide-column<br/>Cassandra<br/>partitioned sorted rows"]
-      G["Graph<br/>Neo4j<br/>relationship hops"]
-    end
-    Q["Known access patterns at scale"] --> Families
+flowchart TD
+    Q["Known access patterns at scale"] --> G1["Lookup & Nested:<br/>Key-value (Redis / DynamoDB)<br/>Document (MongoDB)"]
+    Q --> G2["Partitioned & Connected:<br/>Wide-column (Cassandra)<br/>Graph (Neo4j)"]
 ```
 
 *Figure 1. “NoSQL” is four families shaped for different data—not one technology.*
@@ -51,12 +46,10 @@ flowchart TB
 ### What You Give Up
 
 ```mermaid
-flowchart LR
+flowchart TD
     Rel["Relational: joins, ACID, ad hoc SQL"] -->|"trade"| NS["NoSQL: scale-out, fast by key"]
-    NS --> Cost1["Denormalize instead of joins"]
-    NS --> Cost2["Limited multi-row txns"]
-    NS --> Cost3["Design keys up front"]
-    NS --> Cost4["Sometimes weaker consistency"]
+    NS --> C1["Data model: denormalize<br/>& design keys up front"]
+    NS --> C2["Guarantees: limited txns<br/>& weaker consistency"]
 ```
 
 *Figure 2. Scale and speed for known queries, paid for with features SQL gives you for free.*

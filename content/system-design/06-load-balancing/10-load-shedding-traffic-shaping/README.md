@@ -44,13 +44,11 @@ A restaurant does not seat everyone and serve nothing. It turns some guests away
 
 ```mermaid
 flowchart TD
-    A["Offered load > capacity"] --> B["Queues grow"]
-    B --> C["Latency rises"]
-    C --> D["Client timeouts + retries"]
-    D --> E["Even more load"]
-    E --> F["Goodput collapses<br/>CPU 100% on abandoned work"]
-    A --> G["Shed early: 503 + priority"]
-    G --> H["Goodput stays near capacity"]
+    A["Offered load > capacity"] --> B["Queues grow → latency rises"]
+    B --> C["Timeouts + retries → more load"]
+    C --> D["Goodput collapses<br/>CPU 100% on abandoned work"]
+    A --> E["Shed early: 503 + priority"]
+    E --> F["Goodput stays near capacity"]
 ```
 
 *Figure 1. The overload spiral versus intentional shedding.*
@@ -176,15 +174,13 @@ sequenceDiagram
     participant Browser
     participant Gateway
     participant API
-    participant Analytics
 
     Browser->>Gateway: GET /recs + POST /checkout
-    Note over Gateway: load ρ=0.92
+    Note over Gateway: load ρ=0.92 · analytics dropped
     Gateway-->>Browser: 503 /recs (shed tier 2) Retry-After: 2
     Gateway->>API: POST /checkout (tier 0 admitted)
     API-->>Gateway: 200
     Gateway-->>Browser: 200 checkout ok
-    Note over Analytics: beacon dropped cheaply at edge
 ```
 
 Clients must honor `Retry-After`, use exponential backoff with **full jitter**, and keep a retry budget.

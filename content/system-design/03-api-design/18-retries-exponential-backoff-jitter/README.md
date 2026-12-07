@@ -158,7 +158,7 @@ $$\text{worst-case downstream calls} = R^{L}$$
 | 4 | 3 | 81 |
 
 ```mermaid
-flowchart LR
+flowchart TD
     U["User 1 call"] --> G["Gateway ≤3"]
     G --> S["Service ≤3"]
     S --> D["DB client ≤3 → 27"]
@@ -230,12 +230,10 @@ $$n_{\max} \cdot T + \sum J_i \le D$$
 
 ```mermaid
 sequenceDiagram
-    participant User
-    participant GW as Gateway (×3)
+    participant GW as User → Gateway (×3)
     participant Svc as Checkout (×3)
     participant DB as DB pool (×3)
 
-    User->>GW: Checkout
     GW->>Svc: attempt
     Svc->>DB: attempt ×3
     Note over DB: 27× load from 1 click

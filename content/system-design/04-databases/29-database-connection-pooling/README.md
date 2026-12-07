@@ -53,6 +53,7 @@ flowchart TB
   subgraph Tx["Transaction mode"]
     T1["server conn lent only during a transaction"]
   end
+  Session ~~~ Tx
 ```
 
 *Figure 2. Transaction mode multiplexes; session state does not stick.*

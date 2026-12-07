@@ -41,16 +41,14 @@ In [Lesson 10](../10-tcp-flow-and-congestion-control/README.md) we learned how T
 - **Streaming *With* Backpressure:** Connecting the pump to the customer's straw with a **tight, sealed pressure pipe**. When the customer slows sipping, water pressure pushes straight back up the pipe and **automatically slows the pump (`DB cursor`)** to match the straw!
 
 ```mermaid
-flowchart LR
-    DB["PostgreSQL Cursor (150 MB/s)"] -->|"1. Read 64 KB Batch"| App["App Stream Buffer (64 KB Cap)"]
-    App -->|"2. Socket write()"| Kernel["Linux Kernel SO_SNDBUF"]
-    Kernel -->|"3. TCP Packets"| Proxy["Nginx (proxy_buffering off)"]
-    Proxy -->|"4. 500 KB/s Cellular"| Client["Slow Mobile Client"]
+flowchart TD
+    DB["PostgreSQL (150 MB/s)"] -->|"1. 64 KB"| App["App Buffer (64 KB)"]
+    App -->|"2. write()"| Kernel["SO_SNDBUF -> Nginx"]
+    Kernel -->|"3. 500 KB/s"| Client["Slow Client"]
 
-    Client -.->|"A. TCP rwnd = 0 (ZeroWindow)"| Proxy
-    Proxy -.->|"B. Propagates TCP Stall Upstream"| Kernel
-    Kernel -.->|"C. SO_SNDBUF Full -> EAGAIN / Block"| App
-    App -.->|"D. Await drain / Flush -> Pause Next Batch!"| DB
+    Client -.->|"A. rwnd=0"| Kernel
+    Kernel -.->|"B. EAGAIN"| App
+    App -.->|"C. Pause"| DB
 ```
 
 *Figure 1. End-to-end backpressure chain: a slow mobile client drops `rwnd` to `0`, filling the kernel `SO_SNDBUF` and forcing the server stream to pause reading from the database cursor until bytes drain.*
@@ -102,30 +100,32 @@ Watch closely what happens inside your backend process when a mobile download sl
 - **HTTP/2 Two-Level Flow Control (`WINDOW_UPDATE`):** Every HTTP/2 stream starts with a `65,535`-byte window (configurable via `SETTINGS_INITIAL_WINDOW_SIZE`), alongside a **connection-level** window. As the browser consumes bytes for Stream `3`, it sends `WINDOW_UPDATE` frames granting Stream `3` more quota. Crucially, if a user pauses Stream `3` (e.g., pausing a video tab) while keeping Stream `5` active on the same socket, Stream `3`'s window hits `0` without starving Stream `5`—*provided* the app doesn't exhaust the shared connection window first!
 - **Nginx `proxy_buffering` & `proxy_max_temp_file_size`:** Why does Nginx set **`proxy_buffering on`** by default? Because if your origin is slow-worker-limited (like synchronous Gunicorn workers), Nginx tries to slurp the whole `50 MB` response in `0.2s` to free the Gunicorn worker, then slowly spoon-feed the `3G` client. **The trap:** When a response exceeds `proxy_buffers` in RAM (`~32–64 KB`), Nginx spools overflow bytes onto `/var/lib/nginx/tmp` up to `proxy_max_temp_file_size` (`1 GB` per request by default!). Launch `16` concurrent `10 GB` exports to slow clients and Nginx fills `16 GB` of container ephemeral storage -> **`ENOSPC` (`No space left on device`)** -> entire ingress cluster crashes! Setting **`proxy_buffering off`** (or sending `X-Accel-Buffering: no`) disables temp-file spooling and relays TCP backpressure straight back to your streaming origin app!
 
+#### Failure Mode: proxy_buffering on + Unbounded Loop
+
 ```mermaid
 sequenceDiagram
-    participant Client as Slow Mobile Client (500 KB/s)
+    participant Client as Slow Client (500 KB/s)
     participant Nginx as Ingress Nginx
-    participant App as Export API Pod
-    participant DB as PostgreSQL Cursor (150 MB/s)
+    participant App as App + Postgres (150 MB/s)
 
-    Note over Client,DB: Failure Mode - proxy_buffering on + Unbounded App Loop
-    App->>DB: SELECT * FROM events (10 GB)
-    DB-->>App: Pushes 150 MB/s rows
-    App-->>Nginx: Streams 150 MB/s into Nginx RAM + /tmp disk
+    App->>Nginx: Streams 10 GB at 150 MB/s
     Client--xNginx: TCP rwnd = 0 (Stalls at 500 KB/s)
-    Note over Nginx: Spools up to 1 GB/req on disk -> ENOSPC crashes Nginx!
+    Note over Nginx: Spools up to 1 GB/req on /tmp disk -> ENOSPC crash!
+```
 
-    Note over Client,DB: Hardened Architecture - proxy_buffering off + Backpressure + Cancel
-    App->>DB: Open streaming cursor with Request Context
-    DB-->>App: Yields 64 KB batch
-    App->>Nginx: Writes 64 KB (proxy_buffering off)
-    Nginx->>Client: Forwards 64 KB -> Client rwnd hits 0
-    Note over Nginx,App: TCP stall propagates -> App awaits drain / FlushAsync!
-    Note over DB: Cursor pauses naturally at 64 KB RAM footprint!
-    Client--xNginx: User clicks Cancel (TCP FIN / RST)
-    Nginx--xApp: Closes downstream socket -> Context / AbortSignal cancels!
-    App->>DB: Immediately cancels SQL query (Zero wasted DB IOPS!)
+#### Hardened: proxy_buffering off + Backpressure + Cancel
+
+```mermaid
+sequenceDiagram
+    participant Client as Slow Client (500 KB/s)
+    participant Nginx as Ingress Nginx (buffering off)
+    participant App as App + Postgres Cursor
+
+    App->>Nginx: Writes 64 KB batch
+    Nginx->>Client: Forwards 64 KB -> rwnd hits 0
+    Note over Nginx,App: TCP stall propagates -> App awaits drain (64 KB RAM)!
+    Client--xNginx: User clicks Cancel (FIN / RST)
+    Nginx--xApp: Closes socket -> Context cancels SQL query!
 ```
 
 *Figure 2. Buffering vs. backpressure trace: Nginx `proxy_buffering on` causes disk exhaustion under large exports, whereas `proxy_buffering off` plus explicit app backpressure and disconnect cancellation keeps memory flat and stops orphaned DB queries.*

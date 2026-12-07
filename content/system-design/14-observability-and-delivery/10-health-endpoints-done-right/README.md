@@ -35,7 +35,7 @@ Every production service behind a load balancer or Kubernetes orchestrator needs
 ## 2. Anatomy: Kubernetes Probe Lifecycle & Traffic Routing
 
 ```mermaid
-flowchart LR
+flowchart TD
     K["Kubelet Probe"] -->|"1. /startup (until 200)"| APP["App Container"]
     K -->|"2. /live (process-local)"| APP
     K -->|"3. /ready (traffic gate)"| APP
@@ -122,16 +122,16 @@ During a rolling deploy, Kubernetes sends `SIGTERM` to a pod **in parallel** wit
 
 ```mermaid
 sequenceDiagram
-    participant K8s as "Kubernetes Control Plane"
+    participant K8s as "K8s Control Plane"
     participant LB as "ALB / kube-proxy"
     participant App as "App Pod"
 
-    K8s->>App: Send SIGTERM + preStop hook
+    K8s->>App: SIGTERM + preStop hook
     App->>App: Flip ready=false (/ready -> 503)
-    K8s->>LB: Remove Pod IP from Endpoints (async, 2-5s)
-    Note over LB,App: Pod still handles late-arriving requests during 5s drain
+    K8s->>LB: Remove Pod IP (async, 2-5s)
+    Note over LB,App: Drain 5s for late-arriving requests
     LB--xApp: New traffic stops arriving
-    App->>App: Finish in-flight requests + close DB pool
+    App->>App: Finish in-flight + close DB pool
     App-->>K8s: Exit 0 (Zero 502s!)
 ```
 
@@ -175,7 +175,7 @@ sequenceDiagram
 A fintech API had `/healthz` wired to **both** `livenessProbe` and `readinessProbe` in Kubernetes, and `/healthz` ran `SELECT 1` on Postgres and `PING` on Redis. When Redis underwent a routine 12-second primary failover:
 
 ```mermaid
-flowchart LR
+flowchart TD
     R["Redis Failover (12s)"] -->|"PING fails"| H["/healthz returns 503"]
     H -->|"Liveness kills all 80 pods"| K["80 Pods Restart Simultaneously"]
     K -->|"80 pods warm 2 GB caches on boot"| DB["Postgres Overloaded (14 min outage!)"]

@@ -36,11 +36,11 @@ A celebrity posts; their profile is read a million times a minute. All reads hit
 
 ```mermaid
 flowchart TD
-    Traffic["1M reads/min on profile:42"] --> Slot["CRC16 → one hash slot"]
+    Traffic["1M reads/min: profile:42"] --> Slot["CRC16 -> 1 hash slot"]
     Slot --> N3["Node 3 @ 100% CPU"]
-    N1["Node 1 @ 9%"] --> Idle["Idle capacity unused"]
+    N1["Node 1 @ 9%"] --> Idle["Unused capacity"]
     N2["Node 2 @ 11%"] --> Idle
-    N3 --> Pain["Timeouts for ALL keys on node 3"]
+    N3 --> Pain["Timeouts on Node 3"]
 ```
 
 *Figure 1. Averages hide it: the cluster looks healthy while one node is saturated.*
@@ -180,16 +180,14 @@ $N$ copies → roughly $\lambda/N$ per shard (if hash tags do **not** force one 
 
 ```mermaid
 sequenceDiagram
-    participant Fans as 150k fans
-    participant App as App tier
-    participant Hot as Redis node (event keys)
+    participant App as 150k Fans / App
+    participant Hot as Redis node (events)
     participant Sess as Same node (sessions)
-    Fans->>App: Refresh event page + availability
     App->>Hot: GET event:* (two hot keys)
     Hot-->>App: Timeouts at 100% CPU
     App->>Sess: Session reads on same node
-    Sess-->>App: Fail → users logged out
-    App->>Hot: Retries ×3
+    Sess-->>App: Fail -> users logged out
+    App->>Hot: Retries x3
 ```
 
 **Fix:** 2 s L1 for page + counter; availability counter split into 16 sub-counters (sum on read); sessions moved to a separate Redis; dashboards show **max node CPU** and top-10 keys by access rate.

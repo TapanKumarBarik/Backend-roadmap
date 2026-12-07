@@ -33,7 +33,7 @@
 ### Pick the Tool by Scope
 
 ```mermaid
-flowchart TD
+flowchart LR
     Pure["Pure function, one process"] --> LRU["functools.lru_cache / cache"]
     TTL["Per-process + TTL"] --> CT["cachetools TTLCache"]
     Async["async def memoisation"] --> ALRU["async_lru / aiocache"]

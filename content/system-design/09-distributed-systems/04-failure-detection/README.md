@@ -37,18 +37,20 @@ In a cluster of fifty nodes, one dies at 3 a.m. How fast do the others notice? T
 ## 2. Anatomy: Three Ways to Collect Liveness
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph Push["Push heartbeats"]
-        N1[node] -->|I am alive| M1[monitor]
+        N1[node] -->|alive| M1[monitor]
     end
     subgraph Pull["Pull / health check"]
-        M2[monitor] -->|are you alive?| N2[node]
+        M2[monitor] -->|alive?| N2[node]
     end
     subgraph Gossip["Gossip"]
-        G1[node] <-->|share counters| G2[node]
+        G1[node] <-->|counters| G2[node]
         G2 <--> G3[node]
         G3 <--> G1
     end
+    Push ~~~ Pull
+    Pull ~~~ Gossip
 ```
 
 | Style | How it works | Used by | Weak spot |
@@ -110,9 +112,9 @@ A node with heartbeats every 1 s has a GC pause of 4 s. A 3-second timeout convi
 ## 5. Compounding: How False Positives Become Outages
 
 ```mermaid
-flowchart LR
+flowchart TD
     P[healthy node pauses] --> D[declared dead]
-    D --> R[its data is re-replicated]
+    D --> R[data re-replicated]
     R --> L[more load on survivors]
     L --> P2[more pauses, more misses]
     P2 --> D
@@ -147,18 +149,13 @@ SWIM (Das, Gupta and Motivala, 2002) is a gossip-based membership protocol. If A
 ```mermaid
 sequenceDiagram
     participant A
-    participant C
-    participant D
+    participant P as Peers (C, D)
     participant B
-    A->>B: ping
-    Note over A,B: no ack
-    A->>C: ping-req(B)
-    A->>D: ping-req(B)
-    C->>B: ping
-    D->>B: ping
-    Note over C,D: no ack from B either
+    A->>B: ping (no ack)
+    A->>P: ping-req(B)
+    P->>B: indirect ping (no ack)
     A->>A: mark B suspect, start grace timer
-    B-->>A: (if alive) alive, higher incarnation number
+    B-->>A: (if alive) alive, higher incarnation
     Note over A: suspicion withdrawn
 ```
 

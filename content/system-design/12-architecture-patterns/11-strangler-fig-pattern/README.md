@@ -37,14 +37,13 @@ In 2004, Martin Fowler named the pattern after Australian strangler figs, which 
 ## 2. Anatomy: Interception, Shadowing & Data Sync
 
 ```mermaid
-flowchart LR
-    C["Clients (Web / Mobile)"] --> P["Interception Proxy (Envoy / API Gateway)"]
+flowchart TD
+    C["Clients"] --> P["Envoy Proxy"]
     P -->|"90% /legacy/*"| M["Legacy Monolith"]
-    P -->|"10% /api/v1/checkout"| N["New Checkout Service"]
-    P -.->|"Async Shadow Mirror"| N
-    M --> LDB[("Legacy Shared DB")]
-    LDB -->|"Debezium CDC (WAL)"| K["Kafka / Event Bus"]
-    K -->|"Sync + ACL"| NDB[("New Checkout DB")]
+    P -->|"10% /v1/checkout"| N["New Checkout Svc"]
+    P -.->|"Shadow"| N
+    M --> LDB[("Legacy DB")]
+    LDB -->|"Debezium CDC -> Kafka"| NDB[("New Checkout DB")]
     N --> NDB
 ```
 
@@ -146,31 +145,18 @@ What happens when teams rush a Strangler Fig migration? Three compounding failur
 
 ```mermaid
 sequenceDiagram
-    participant C as Client
-    participant E as Envoy Proxy
-    participant M as Legacy Monolith
-    participant LDB as Legacy DB (WAL)
-    participant CDC as Debezium + Kafka
-    participant N as New Service
-    participant NDB as New DB
+    participant E as Client / Envoy
+    participant M as Legacy + DB
+    participant N as CDC / New Svc + DB
 
-    C->>E: POST /api/v1/orders (canary=10%)
-    alt 90% Legacy Route
-        E->>M: Forward request
-        M->>LDB: INSERT orders (origin='legacy')
-        LDB-->>M: commit
+    alt 90% Legacy Route (POST /orders)
+        E->>M: Forward -> INSERT (origin='legacy')
         M-->>E: 201 Created
-        E-->>C: 201 Created
-        LDB->>CDC: WAL event (origin='legacy')
-        CDC->>NDB: Upsert order (ignore if origin='new')
-    else 10% Strangler Route
-        E->>N: Forward request
-        N->>NDB: INSERT orders (origin='new')
-        NDB-->>N: commit
+        M->>N: CDC WAL -> Upsert (skip if origin='new')
+    else 10% Strangler Route (POST /orders)
+        E->>N: Forward -> INSERT (origin='new')
         N-->>E: 201 Created
-        E-->>C: 201 Created
-        NDB->>CDC: WAL event (origin='new')
-        CDC->>LDB: Upsert order (origin='new', skip re-emit)
+        N->>M: CDC WAL -> Upsert (skip re-emit)
     end
 ```
 
@@ -220,14 +206,14 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     participant LDB as legacy_pg
-    participant D1 as Debezium (Legacy->New)
+    participant CDC as Debezium CDC
     participant NDB as payments_pg
-    participant D2 as Debezium (New->Legacy)
-    LDB->>D1: Row updated (id=42)
-    D1->>NDB: UPDATE payments SET status='PAID'
-    NDB->>D2: WAL captures UPDATE (no origin filter!)
-    D2->>LDB: UPDATE payments SET status='PAID'
-    LDB->>D1: WAL captures UPDATE again -> INFINITE LOOP
+
+    LDB->>CDC: Row updated (id=42)
+    CDC->>NDB: UPDATE payments SET status='PAID'
+    NDB->>CDC: WAL captures UPDATE (no filter!)
+    CDC->>LDB: UPDATE payments SET status='PAID'
+    LDB->>CDC: WAL captures UPDATE -> LOOP!
 ```
 
 - **Root Cause:** `Debezium (New->Legacy)` did not filter out rows modified by the `cdc_sync_user` database role (nor check an `origin_system` column). A single `UPDATE` on row `id=42` triggered an infinite ping-pong loop between the two PostgreSQL WAL streams.

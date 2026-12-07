@@ -40,16 +40,9 @@
 > **The Observability Gap:** L4 metrics show even **connection** counts while one backend can still be drowning in multiplexed **requests**. Measure **per-backend RPS and CPU**, not only open TCP connections — especially for gRPC/HTTP/2.
 
 ```mermaid
-flowchart TB
-    subgraph L4[Layer 4]
-      C1[Client conn] --> P1[Backend A forever]
-    end
-    subgraph L7[Layer 7]
-      C2[Client conn] --> Proxy
-      Proxy --> A[A]
-      Proxy --> B[B]
-      Proxy --> C[C]
-    end
+flowchart TD
+    C1[L4: Client conn] --> P1[Backend A forever]
+    C2[L7: Client conn] --> Proxy --> A[A / B / C]
 ```
 
 ---
@@ -133,12 +126,10 @@ sequenceDiagram
     participant Client
     participant L4 as L4 edge (NLB)
     participant L7 as L7 proxy
-    participant Svc
     Client->>L4: TCP/TLS
     L4->>L7: forward connection
     L7->>L7: read Host / path / headers
-    L7->>Svc: pooled request
-    Svc-->>L7: response
+    Note over L7: route to pooled Svc
     L7-->>Client: response
 ```
 
@@ -176,12 +167,10 @@ sequenceDiagram
 sequenceDiagram
     participant Clients
     participant NLB as L4 NLB
-    participant Hot as Backends A,B
-    participant Idle as Backends C–H
+    participant Backends as Backends A–H
     Clients->>NLB: 1 conn each (hours lived)
-    NLB->>Hot: most conns after restarts
-    Note over Hot: 95% CPU, timeouts
-    Note over Idle: ~20% CPU
+    NLB->>Backends: most conns on A,B after restarts
+    Note over Backends: A,B: 95% CPU, timeouts<br/>C–H: ~20% CPU
 ```
 
 **Fix:** Envoy L7 per-request balancing; max connection age; skew alerts.  

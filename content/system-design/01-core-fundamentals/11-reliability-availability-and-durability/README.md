@@ -33,17 +33,11 @@ A system cannot be reliable if it is unreachable, so reliability strictly presup
 
 ```mermaid
 flowchart TD
-    Client["Client Request (with Idempotency-Key)"] --> API["API Gateway / Payment Service"]
-    API -->|"1. Checksum + Validation"| Guard["Schema & Invariant Validator"]
-    Guard -->|"Invalid"| Reject["400 / 422 Explicit Rejection"]
-    Guard -->|"Valid"| IdemCheck{"Idempotency Store:<br/>Seen Key?"}
-    IdemCheck -- "Yes (Retry)" --> Replay["Return Cached 200 Result (No Double Charge)"]
-    IdemCheck -- "No (New Write)" --> Primary[("Primary WAL Storage + CRC32 Checksum")]
-    Primary -->|"Sync Quorum Replication"| Replicas[("Multi-AZ Standby Replicas")]
-    Replicas -->|"WAL & Snapshot Backup"| Archive[("Cross-Region Immutable Backup + Restore Test")]
-    Primary -->|"Sync Ack Only After Quorum + Checksum"| API
-    API -->|"200 / 201 Confirmed Durable"| Client
-    Recon["Synthetic Probe & Reconciliation Job"] -. "Compare Orders vs. Ledger" .-> Primary
+    API["Client -> API + Schema Guard"] -->|Invalid| Reject["400 / 422 Reject"]
+    API -->|Valid| Idem["Idempotency Check"]
+    Idem -->|Seen| Replay["Cached 200 (No Double Charge)"]
+    Idem -->|New| Primary[("Primary WAL + CRC32 -> 200 Ack")]
+    Primary -->|Sync Quorum| Replicas[("Multi-AZ Replicas + Archive")]
 ```
 
 ---
@@ -92,20 +86,19 @@ A fast-growing marketplace separated its checkout microservice from its warehous
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Payer as Payment Provider (Stripe)
-    participant API as Order API (Buffered in RAM)
+    actor Caller as Stripe / Monitor
+    participant API as Order API (RAM Queue)
     participant DB as Durable PostgreSQL
-    participant Mon as Uptime Monitor (/health)
 
-    Mon->>API: GET /health
-    API-->>Mon: 200 OK (Dashboard stays 100% Green!)
+    Caller->>API: GET /health
+    API-->>Caller: 200 OK (Dashboard Green!)
 
-    Payer->>API: POST /webhooks/payment_succeeded (1,840 events)
-    API->>API: Push to local volatile RAM queue
-    API-->>Payer: 200 OK (Lies: not yet durable!)
+    Caller->>API: POST /webhooks (1,840 events)
+    API->>API: Buffer in volatile RAM queue
+    API-->>Caller: 200 OK (Not durable!)
 
-    Note over API: Container hits OOM limit and restarts!
-    API--xDB: Queue never flushed — 1,840 orders lost forever!
+    Note over API: Container OOM-restarts!
+    API--xDB: Queue lost (1,840 orders gone)
 ```
 
 #### Root Cause Analysis

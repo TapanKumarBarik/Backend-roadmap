@@ -37,26 +37,12 @@ When you extract a new `BillingService` from a 15-year-old ERP using Strangler F
 ## 2. Anatomy: Where the ACL Sits
 
 ```mermaid
-flowchart LR
-    subgraph New["New Bounded Context (Clean Domain)"]
-        D["Domain Service & Entities"]
-        P["Outbound Port Interface"]
-    end
-    subgraph ACL["Anti-Corruption Layer"]
-        AD["Adapter"]
-        FA["Facade (Aggregates Calls)"]
-        TR["Translator (DTO -> Domain)"]
-    end
-    subgraph Legacy["Legacy / External System"]
-        L1["Legacy ERP (SOAP / XML)"]
-        L2["Legacy DB / Mainframe"]
-    end
-    D --> P
-    P --> AD
-    AD --> FA
-    FA --> TR
-    FA --> L1
-    FA --> L2
+flowchart TD
+    D["Domain Service"] --> P["Outbound Port"]
+    P --> AD["ACL Adapter & Translator"]
+    AD --> FA["ACL Facade"]
+    FA --> L1["Legacy ERP (SOAP/XML)"]
+    FA --> L2["Legacy DB / Mainframe"]
 ```
 
 An ACL can be deployed in **two topologies**, each with clear trade-offs:
@@ -156,25 +142,16 @@ How does a poorly designed ACL—or missing ACL—compound into production outag
 ```mermaid
 sequenceDiagram
     participant D as Billing Domain
-    participant P as CustomerPort (Interface)
-    participant A as LegacyCustomerACL
-    participant L as Legacy ERP (HTTP/XML)
+    participant A as CustomerACL (Port)
+    participant L as Legacy ERP
 
-    D->>P: GetCustomer("cust-42")
-    P->>A: GetCustomer("cust-42")
+    D->>A: GetCustomer("cust-42")
     A->>L: GET /erp/CUST_MSTR?id=42
-    L-->>A: 200 OK {"CUST_STAT_CD":"01","BAL_CENTS":"1999","ERR":""}
-    A->>A: Validate non-empty ERR & parse int64 cents
-    A->>A: Map "01" -> CustomerStatus.Active
-    A-->>P: Customer(Id="cust-42", Active, Money(1999, USD))
-    P-->>D: Clean Domain Entity
-
-    Note over A,L: Failure / Drift Path
-    D->>P: GetCustomer("cust-99")
-    A->>L: GET /erp/CUST_MSTR?id=99
-    L-->>A: 200 OK {"CUST_STAT_CD":"04","ERR":"E_LOCKED"}
-    A->>A: Detect embedded ERR & unknown status "04"
-    A-->>D: DomainError.UpstreamUnavailable (never leaks "E_LOCKED")
+    L-->>A: 200 {"CUST_STAT_CD":"01","BAL_CENTS":"1999"}
+    A-->>D: Customer(Active, Money(1999, USD))
+    D->>A: GetCustomer("cust-99") [Drift Path]
+    A->>L: GET /erp?id=99 -> 200 {"ERR":"E_LOCKED"}
+    A-->>D: DomainError.UpstreamUnavailable
 ```
 
 | Question | Answer |
@@ -220,10 +197,10 @@ sequenceDiagram
 **Context:** A retail platform migrated its `Checkout` service away from a 12-year-old Perl/MySQL monolith. To save time, the new Node.js `Checkout` service directly consumed the legacy `GET /legacy/cart` JSON response without an ACL.
 
 ```mermaid
-flowchart LR
-    L["Legacy Perl API"] -->|"{'total': '19.99', 'curr': 'USD'}"| N["New Checkout (No ACL)"]
-    L2["Legacy Perl API (JPY order)"] -->|"{'total': 2000, 'curr': 'JPY'}"| N
-    N -->|"Assumed dollars * 100 -> 200000 yen!"| P["Payment Gateway (Overcharged 100x)"]
+flowchart TD
+    L["Legacy Perl API (USD)"] -->|"'total': '19.99'"| N["New Checkout (No ACL)"]
+    L2["Legacy Perl API (JPY)"] -->|"'total': 2000"| N
+    N -->|"Multiplied by 100 -> 200k yen!"| P["Payment Gateway (100x Overcharge)"]
 ```
 
 - **Root Cause:** The legacy API returned `total` as a string in major units (`"19.99"`) for USD/EUR, but as an integer in minor units (`2000`) for zero-decimal currencies like JPY—and sometimes returned `"total": ""` for free promotional items. Without an ACL normalizing this into a `Money(amountMinorUnits: int64, currency: Currency)` value object, three different handlers in `Checkout` multiplied `total` by `100` inconsistently.

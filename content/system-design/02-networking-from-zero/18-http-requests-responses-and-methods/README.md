@@ -71,14 +71,12 @@ Notice the four structural parts:
 
 ```mermaid
 flowchart TD
-    S["Raw TCP Byte Stream"] --> L1["1. Start-Line: METHOD /path HTTP/1.1 + CRLF"]
-    L1 --> H["2. Headers: Host, Content-Type, Auth + CRLF"]
-    H --> D["3. Empty Line Delimiter: CRLF CRLF"]
-    D --> F{"Body Framing Header?"}
-    F -->|"Neither CL nor TE"| NB["Zero-Byte Body (e.g. GET / HEAD / 204)"]
-    F -->|"Content-Length: N"| CL["Read Exactly N Bytes"]
-    F -->|"Transfer-Encoding: chunked"| TE["Read Hex-Length Chunks Until 0 CRLF CRLF"]
-    F -->|"Both CL and TE Present!"| ERR["Reject 400 Bad Request (Prevent CL.TE Smuggling!)"]
+    S["Raw TCP Stream"] --> L1["1. Start-Line + 2. Headers + 3. CRLF"]
+    L1 --> F{"Body Framing?"}
+    F -->|"None"| NB["0B<br/>GET/HEAD"]
+    F -->|"CL: N"| CL["N Bytes<br/>(CL)"]
+    F -->|"TE"| TE["Chunks<br/>(TE)"]
+    F -->|"Both!"| ERR["400<br/>Both!"]
 ```
 
 *Figure 1. Exact HTTP/1.1 wire parsing pipeline over a persistent TCP stream: the blank `\r\n\r\n` boundary separates headers from the body, whose length must be framed unambiguously.*
@@ -99,20 +97,17 @@ Suppose an attacker sends a malformed request containing **both** `Content-Lengt
 
 ```mermaid
 sequenceDiagram
-    participant Att as Attacker
-    participant Proxy as Legacy Front Proxy (Uses CL)
-    participant Back as Legacy Backend (Uses TE)
-    participant Vic as Victim User
+    participant Clients as Attacker & Victim
+    participant Proxy as Front Proxy (Uses CL)
+    participant Back as Backend (Uses TE)
 
-    Att->>Proxy: POST / with CL=36, TE=chunked, body "0\r\n\r\nGET /admin HTTP/1.1\r\nX: "
-    Note over Proxy: Reads 36 bytes using CL -> sees 1 request
-    Proxy->>Back: Forwards 36 bytes on shared keep-alive pool
-    Note over Back: Parses TE chunked -> stops at "0\r\n\r\n"! Leaves "GET /admin..." buffered!
-    Back-->>Proxy: 200 OK for Attacker POST
-    Vic->>Proxy: GET /profile with Cookie=secret_session
-    Proxy->>Back: Appends Victim GET onto same pooled socket
-    Note over Back: Prepends buffered "GET /admin..." + Victim Cookie!
-    Back-->>Vic: Executes smuggled admin action with Victim Cookie!
+    Clients->>Proxy: Attacker POST (CL=36, TE=chunked)
+    Proxy->>Back: Forwards 36B on keep-alive pool
+    Note over Back: Stops at "0\r\n\r\n"; buffers "GET /admin..."
+    Back-->>Proxy: 200 OK for Attacker
+    Clients->>Proxy: Victim GET /profile (Cookie=secret)
+    Proxy->>Back: Appends Victim GET on same socket
+    Back-->>Clients: Runs buffered "GET /admin" + Cookie!
 ```
 
 *Figure 2. `CL.TE` request smuggling over a shared keep-alive backend connection: conflicting body-length rules let an attacker poison the next legitimate caller's request.*
@@ -134,12 +129,12 @@ HTTP methods are not just labels—they are **machine-readable safety contracts*
 
 ```mermaid
 flowchart TD
-    M["HTTP Request Timed Out / Returned 503"] --> CHK{"Which HTTP Method?"}
-    CHK -->|"GET, HEAD, OPTIONS"| SAFE["Safe & Idempotent: Retry Immediately (Backoff + Jitter)"]
-    CHK -->|"PUT, DELETE"| IDEM["Idempotent (Not Safe): Safe to Retry if Unconditional"]
-    CHK -->|"POST or Non-Idempotent PATCH"| KEY{"Has Client Idempotency-Key?"}
-    KEY -->|"Yes"| RETRY["Safe to Retry: Server Deduplicates & Replays Stored Result"]
-    KEY -->|"No"| STOP["NEVER Auto-Retry: Surface Uncertain State to Caller"]
+    M["HTTP Timeout / 503"] --> CHK{"Method?"}
+    CHK -->|"GET/HEAD"| SAFE["Retry<br/>(Jitter)"]
+    CHK -->|"PUT/DEL"| IDEM["Retry if<br/>Uncond."]
+    CHK -->|"POST/PATCH"| KEY{"Idemp-Key?"}
+    KEY -->|"Yes"| RETRY["Safe<br/>Retry"]
+    KEY -->|"No"| STOP["NEVER<br/>Retry"]
 ```
 
 *Figure 3. Retry safety decision tree: only Safe methods, unconditionally Idempotent methods, or `POST` requests protected by a server-enforced `Idempotency-Key` can be automatically retried.*
@@ -302,18 +297,16 @@ A cold HTTP/1.1 request over TLS 1.3 costs `3 RTT` before the response begins (T
 
 ```mermaid
 sequenceDiagram
-    participant Att as Attacker Client
-    participant Edge as Edge LB (Honored CL)
-    participant App as App Server (Honored TE)
-    participant Cust as Mobile Checkout Client
+    participant Clients as Attacker & Mobile Client
+    participant Edge as Edge LB (Uses CL)
+    participant App as App Server (Uses TE)
 
-    Att->>Edge: Request 1 with CL=44 and TE=chunked (smuggled prefix in body)
-    Edge->>App: Forwards 44 bytes down shared HTTP/1.1 keep-alive socket
-    Note over App: Reads TE chunk "0\r\n\r\n", leaves smuggled "POST /v1/orders..." buffered!
-    Cust->>Edge: Legitimate GET /v1/catalog (with Cust Bearer Token)
-    Edge->>App: Writes Cust request directly behind smuggled prefix
-    Note over App: Executes smuggled POST using Cust Bearer Token!
-    App-->>Cust: Unexpected 504 / Error -> Mobile SDK auto-retries raw POST!
+    Clients->>Edge: Attacker Req 1 (CL=44, TE=chunked)
+    Edge->>App: Forwards 44B down shared socket
+    Note over App: Reads "0\r\n\r\n"; buffers "POST /v1/orders..."
+    Clients->>Edge: Mobile GET /v1/catalog (Bearer Token)
+    Edge->>App: Writes GET behind smuggled prefix
+    App-->>Clients: Runs smuggled POST -> 504 -> SDK retries!
 ```
 
 ### Root Cause Analysis

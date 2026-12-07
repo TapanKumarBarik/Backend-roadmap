@@ -36,27 +36,35 @@ A 12-person startup builds an e-commerce backend. Someone reads a blog post abou
 
 ## 2. Anatomy: Clean Monolith vs Microservices vs Distributed Monolith
 
+#### Clean Monolith (1 Deployable Unit)
+
+```mermaid
+flowchart TD
+    M_API["Gateway"] --> M_ORD["Orders Module"]
+    M_API --> M_INV["Inventory Module"]
+    M_ORD -->|"50 ns"| M_INV
+    M_ORD --> M_DB[("Shared DB")]
+    M_INV --> M_DB
+```
+
+#### Distributed Monolith (Worst of Both Worlds)
+
+```mermaid
+flowchart TD
+    D_ORD["Order Svc"] -->|"4 ms RPC"| D_INV["Inventory Svc"]
+    D_ORD --> D_SDB[("Coupled DB")]
+    D_INV --> D_SDB
+    D_ORD -.->|"lockstep"| D_INV
+```
+
+#### True Microservices (Autonomous)
+
 ```mermaid
 flowchart LR
-    subgraph mono["Clean Monolith (1 Deployable Unit)"]
-        M_API["HTTP/gRPC Gateway"] --> M_ORD["Orders Module"]
-        M_API --> M_INV["Inventory Module"]
-        M_ORD -->|"in-process call (50 ns)"| M_INV
-        M_ORD --> M_DB[("Shared DB (isolated schemas)")]
-        M_INV --> M_DB
-    end
-    subgraph dist["Distributed Monolith (Worst of Both Worlds)"]
-        D_ORD["Order Service"] -->|"sync RPC (4 ms)"| D_INV["Inventory Service"]
-        D_ORD -->|"reads/writes directly"| D_SDB[("Shared Coupled DB")]
-        D_INV --> D_SDB
-        D_ORD -.->|"lockstep deploy required"| D_INV
-    end
-    subgraph micro["True Microservices (Autonomous)"]
-        U_ORD["Order Service"] -->|"async event / contract"| U_BRK[("Event Broker")]
-        U_BRK --> U_INV["Inventory Service"]
-        U_ORD --> U_ODB[("Order DB")]
-        U_INV --> U_IDB[("Inventory DB")]
-    end
+    U_ORD["Order Svc"] -->|"event"| U_BRK[("Broker")]
+    U_BRK --> U_INV["Inventory Svc"]
+    U_ORD --> U_ODB[("Order DB")]
+    U_INV --> U_IDB[("Inventory DB")]
 ```
 
 | Dimension | Monolith | Distributed Monolith | True Microservices |
@@ -150,18 +158,16 @@ Consider a request that fans out to $k$ downstream services in parallel vs seque
 
 ```mermaid
 sequenceDiagram
-    participant Dev as Product Engineer
-    participant A as Order Service (v2)
-    participant B as Inventory Service (v1)
-    participant DB as Shared Database
+    participant A as Order Svc (v2)
+    participant B as Inventory Svc (v1)
+    participant DB as Shared DB
 
-    Note over Dev,DB: Distributed Monolith Failure (Coupled Deploy)
-    Dev->>A: Deploy v2 (expects column stock_v2)
-    A->>B: RPC ReserveStock(item_id, qty)
-    B->>DB: SELECT stock FROM inventory (v1 schema)
-    DB-->>B: Missing or stale column error
+    Note over A,DB: Coupled Deploy Failure
+    A->>B: RPC ReserveStock (expects stock_v2)
+    B->>DB: SELECT stock (v1 schema)
+    DB-->>B: Missing column error
     B-->>A: 500 Internal Server Error
-    Note over A,B: Rollback required across BOTH services!
+    Note over A,B: Must roll back BOTH services
 ```
 
 | Question | Answer |
@@ -209,12 +215,12 @@ sequenceDiagram
 In 2017, Segment (a customer data platform) split its ingestion pipeline into over 140 microservices—one per destination integration—hoping for isolation and independent scaling.
 
 ```mermaid
-flowchart LR
+flowchart TD
     I["Ingestion API"] --> Q[("Kafka")]
-    Q --> W1["Worker: Salesforce (v12)"]
-    Q --> W2["Worker: Mixpanel (v8)"]
-    Q --> W140["Worker: 140+ Services"]
-    W1 -.->|"shared lib bug"| K["140x Repo/CI/Deploy Tax"]
+    Q --> W1["Salesforce (v12)"]
+    Q --> W2["Mixpanel (v8)"]
+    Q --> W140["140+ Workers"]
+    W1 -.->|"shared lib bug"| K["140x Deploy Tax"]
 ```
 
 - **What Happened (Root Cause):** Whenever a shared internal library (rate limiting, retry logic, metrics) needed a bug fix or security patch, engineers had to test, version-bump, and deploy **140+ separate repositories and pipelines**. Queue backlogs in one destination required manual scaling across dozens of tiny services, and operational overhead consumed the engineering team.

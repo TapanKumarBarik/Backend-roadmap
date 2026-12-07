@@ -37,22 +37,26 @@ Suppose your platform processes `OrderPlaced`. The billing team wants to charge 
 
 ## 2. Anatomy: Destructive Queue vs Append-Only Log
 
+#### Message Queue (RabbitMQ / SQS)
+
 ```mermaid
-flowchart LR
-    subgraph queue["Message Queue (RabbitMQ / SQS)"]
-        P1["Producer"] -->|publish| Q["Queue: m1, m2, m3 (deleted on ack)"]
-        Q -->|"m1 (in-flight)"| W1["Worker 1"]
-        Q -->|"m2 (in-flight)"| W2["Worker 2"]
-        Q -.->|"m3 (waiting)"| W1
-    end
-    subgraph stream["Event Stream (Kafka Topic, 2 Partitions)"]
-        P2["Producer"] -->|"key A -> P0"| L0["Partition 0: 0 | 1 | 2 | 3"]
-        P2 -->|"key B -> P1"| L1["Partition 1: 0 | 1 | 2"]
-        L0 -->|"offset=2"| CG1["Group A: Billing"]
-        L1 -->|"offset=1"| CG1
-        L0 -->|"offset=0 (replay)"| CG2["Group B: Analytics"]
-        L1 -->|"offset=0"| CG2
-    end
+flowchart TD
+    P1["Producer"] -->|publish| Q["Queue: m1, m2, m3<br/>(deleted on ack)"]
+    Q -->|"m1 (in-flight)"| W1["Worker 1"]
+    Q -->|"m2 (in-flight)"| W2["Worker 2"]
+    Q -.->|"m3 (waiting)"| W1
+```
+
+#### Event Stream (Kafka Topic, 2 Partitions)
+
+```mermaid
+flowchart TD
+    P2["Producer"] -->|"key A -> P0"| L0["P0: 0 | 1 | 2 | 3"]
+    P2 -->|"key B -> P1"| L1["P1: 0 | 1 | 2"]
+    L0 -->|"offset=2"| CG1["Group A: Billing"]
+    L1 -->|"offset=1"| CG1
+    L0 -->|"offset=0 (replay)"| CG2["Group B: Analytics"]
+    L1 -->|"offset=0"| CG2
 ```
 
 In a **queue**, the broker tracks the state of every individual message (`ready`, `unacked`, `requeued`, `deleted`). Workers pull or receive pushes concurrently; if Worker 1 takes 5 seconds on `m1` while Worker 2 finishes `m2` in 50 ms, that is completely fine—and `m2` finishes before `m1`.
@@ -154,29 +158,34 @@ What happens when a single downstream call stalls for 10 seconds on 1% of messag
 
 ## 7. Protocol / Mechanism Deep Dive: Ack & Offset Lifecycle
 
+#### Queue: Per-Message State Machine
+
 ```mermaid
 sequenceDiagram
     participant P as Producer
-    participant Q as Queue (SQS/RabbitMQ)
+    participant Q as Queue (SQS/RMQ)
     participant W as Worker
-    participant K as Kafka Partition
-    participant C as Kafka Consumer
-
-    Note over P,W: Queue: Per-Message State Machine
     P->>Q: Send(m1)
     W->>Q: Receive()
-    Q-->>W: m1 (marked in-flight / invisible)
+    Q-->>W: m1 (in-flight / invisible)
     W->>W: Process m1
     W->>Q: Ack / Delete(m1)
     Q->>Q: Permanently delete m1
+```
 
-    Note over P,C: Stream: Append-Only Log + Offset Pointer
-    P->>K: Produce(m1) -> appended at offset 42
-    C->>K: Fetch(offset=42, maxBytes=1MB)
+#### Stream: Append-Only Log + Offset Pointer
+
+```mermaid
+sequenceDiagram
+    participant P as Producer
+    participant K as Kafka Partition
+    participant C as Consumer
+    P->>K: Produce(m1) -> offset 42
+    C->>K: Fetch(offset=42, max=1MB)
     K-->>C: [m1@42, m2@43, m3@44]
     C->>C: Process batch
-    C->>K: CommitOffset(group="billing", offset=45)
-    Note over K: m1..m3 remain on disk until retention expires
+    C->>K: CommitOffset(billing, 45)
+    Note over K: m1..m3 kept until retention expires
 ```
 
 | Question | Answer |
@@ -223,16 +232,15 @@ A fintech startup used Kafka (8 partitions) to process bank-transfer webhooks. E
 
 ```mermaid
 sequenceDiagram
-    participant K as Kafka Partition 3
+    participant K as Partition 3
     participant C as Consumer 3
-    participant Bank as Partner Bank API
-    K->>C: Batch [m100 (bad), m101..m199 (good)]
-    C->>Bank: POST m100
-    Note over Bank: Hangs 60s, times out
+    participant Bank as Partner Bank
+    K->>C: Batch [m100 (bad), m101..199]
+    C->>Bank: POST m100 (hangs 60s, times out)
     C->>C: Retries m100 5x (300s total)
-    Note over K,C: max.poll.interval.ms (300s) exceeded!
-    C--xK: Kicked out of Consumer Group -> Rebalance!
-    K->>C: Re-delivers m100..m199 to another consumer
+    Note over K,C: max.poll.interval.ms (300s) exceeded
+    C--xK: Kicked from group -> Rebalance!
+    K->>C: Re-delivers m100..199 to another consumer
 ```
 
 - **Root Cause:** Blocking retries inside the Kafka `poll()` loop exceeded `max.poll.interval.ms` (5 minutes). The broker assumed the consumer was dead, triggered a group rebalance, and handed Partition 3 to another consumer—which immediately choked on the exact same `m100` poison pill in an infinite "rebalance storm."

@@ -41,24 +41,17 @@ Long-lived WebSocket connections are inherently **stateful**: User Bob's TCP soc
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Alice as Alice (Connected to GW-1)
-    actor Bob as Bob (Connected to GW-2)
-    participant GW1 as WebSocket Gateway 1
-    participant DB as Message Store (PostgreSQL)
-    participant Reg as Redis Registry + Pub/Sub
-    participant GW2 as WebSocket Gateway 2
+    actor Users as Alice (GW-1) / Bob (GW-2)
+    participant GW as Gateways (GW-1 & GW-2)
+    participant Store as Postgres + Redis Pub/Sub
 
-    Alice->>GW1: WS Frame: Send "Hello Bob!"
-    GW1->>DB: Persist message durably (msg_id=501)
-    GW1->>Reg: GET ws:user:bob -> Returns "GW-2"
-    GW1->>Reg: PUBLISH chan:GW-2 {to: bob, msg_id: 501, body: "Hello Bob!"}
-    Reg-->>GW2: Deliver frame from chan:GW-2
-    GW2-->>Bob: Push via local Bob TCP socket!
+    Users->>GW: Alice sends "Hello Bob!" to GW-1
+    GW->>Store: Persist msg_id=501 + GET ws:user:bob
+    Store-->>GW: PUBLISH chan:GW-2 -> deliver to GW-2
+    GW-->>Users: Push frame to Bob's socket
 
-    Note over Bob,GW2: Suppose GW-2 crashes cleanly...
-    Bob--xGW2: TCP Socket Closed (FIN / RST)
-    Note over Bob: Client sleeps: rand(0, min(cap, base * 2^attempt)) — Full Jitter!
-    Bob->>GW1: Reconnect WS + GET /messages?after_id=501 (Zero Missed Chat!)
+    Note over Users,GW: GW-2 crashes -> Bob sleeps with Full Jitter
+    Users->>GW: Bob reconnects GW-1 + GET ?after_id=501
 ```
 
 ---
@@ -117,19 +110,17 @@ A real-time marketplace combined a REST API (relying on NGINX `ip_hash` sticky s
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Phones as 100k Mobile Apps on GW-4
-    participant LB as L7 Load Balancer
-    participant GW4 as WebSocket Gateway 4 (Drained for OS Patch)
-    participant Survivors as Surviving Gateways 1..9
+    actor Phones as 100k Mobile Apps
+    participant GW4 as Gateway 4 (Drained)
+    participant Survivors as Gateways 1..9 (via LB)
 
-    Note over GW4: K8s Terminates GW-4 cleanly for OS Security Patch!
-    GW4-->>Phones: Close 100,000 Sockets Simultaneously!
+    Note over GW4: K8s terminates GW-4 for OS patch
+    GW4-->>Phones: Close 100k sockets simultaneously!
 
-    Note over Phones: Hardcoded 2,000ms timer (ZERO JITTER!)
-    Phones->>LB: 100,000 TLS Handshakes + Session Auth Hit AT ONCE (t=2.00s)!
-    LB->>Survivors: Forward Thundering Herd Burst
-    Note over Survivors: TLS CPU spikes 100% -> GW-1, GW-2, GW-3 OOMCrash!
-    Survivors--xPhones: Drops ANOTHER 300k Sockets -> Herd Triples in Size!
+    Note over Phones: Hardcoded 2,000ms timer (Zero Jitter!)
+    Phones->>Survivors: 100k TLS handshakes at t=2.00s
+    Note over Survivors: TLS CPU 100% -> GW 1..3 OOMCrash!
+    Survivors--xPhones: Drops 300k more -> Herd triples!
 ```
 
 #### Root Cause Analysis

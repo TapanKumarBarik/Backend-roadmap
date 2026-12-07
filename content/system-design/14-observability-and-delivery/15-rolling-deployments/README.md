@@ -36,12 +36,12 @@ You have 20 pods running `v1`. During a rolling update, Kubernetes spins up a fe
 ## 2. Anatomy: Rolling Wave & Pod Termination Timeline
 
 ```mermaid
-flowchart LR
-    LB["Load Balancer / Service"] --> V1A["v1 Pod (Serving)"]
-    LB --> V1B["v1 Pod (Draining SIGTERM)"]
-    LB --> V2A["v2 Pod (Ready - Receiving Traffic)"]
-    V2B["v2 Pod (Starting - Readiness Failing)"] -. "Not in LB" .-> LB
-    V1A --> DB["Shared DB / Cache / Queue"]
+flowchart TD
+    LB["Load Balancer"] --> V1A["v1 (Serving)"]
+    LB --> V1B["v1 (Draining)"]
+    LB --> V2A["v2 (Ready)"]
+    V2B["v2 (Starting)"] -. "Not in LB" .-> LB
+    V1A --> DB["Shared DB / Cache"]
     V2A --> DB
 ```
 
@@ -182,7 +182,7 @@ sequenceDiagram
 A payments team added a required `currency_minor_units` field to a cached `MerchantConfig` struct and deployed `v2` via a 50-pod rolling update (`maxSurge=25%`). As `v2` pods came up, they populated Redis with the new JSON shape, removing an old field `v1` expected. The 35 remaining `v1` pods read those keys, threw `NullPointerException` on every request, and failed their readiness probes—leaving only 12 `v2` pods to handle 100% of traffic, which immediately overloaded and crashed.
 
 ```mermaid
-flowchart LR
+flowchart TD
     V2["12 v2 Pods Write New Redis Format"] --> REDIS["Shared Redis Cache"]
     REDIS --> V1["35 v1 Pods Read New Format -> NPE"]
     V1 --> UNREADY["v1 Pods Fail Readiness -> Removed from LB"]

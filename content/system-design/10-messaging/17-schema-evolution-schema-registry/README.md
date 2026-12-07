@@ -39,13 +39,13 @@ The Checkout service publishes `OrderPlaced` events to Kafka. On Tuesday, a deve
 ## 2. Anatomy: Wire Format & Compatibility Matrix
 
 ```mermaid
-flowchart LR
+flowchart TD
     P["Producer (v2)"] -->|"1. Register / Lookup v2"| SR["Schema Registry"]
     SR -->|"2. Return ID = 42"| P
-    P -->|"3. 0x00 + ID 42 + Binary Payload"| K["Kafka Topic (orders)"]
+    P -->|"3. 0x00 + ID 42 + Binary"| K["Kafka Topic (orders)"]
     K -->|"4. Read bytes (ID 42)"| C["Consumer (v1 or v2)"]
     C -->|"5. Fetch Schema 42 (cached)"| SR
-    C -->|"6. Decode via Reader/Writer Resolution"| APP["Business Logic"]
+    C -->|"6. Reader/Writer Resolution"| APP["Business Logic"]
 ```
 
 Unlike JSON—which repeats `"order_id"`, `"customer_id"`, `"total_cents"` in every single message—a Schema Registry architecture strips field names off the wire. The producer sends a 5-byte prefix (`0x00` magic byte + 4-byte big-endian schema ID) followed by compact binary data (Avro or Protobuf). Consumers cache `ID -> Schema` locally in memory, so the Registry is **not** on the hot path per message.
@@ -143,22 +143,29 @@ What happens when schema discipline breaks at scale?
 
 ## 7. Protocol / Mechanism Deep Dive: Avro vs. Protobuf vs. JSON Schema
 
+#### 1. CI/CD Schema Registration
+
 ```mermaid
 sequenceDiagram
     participant CI as CI/CD Pipeline
     participant SR as Schema Registry
     participant Prod as Producer (v2)
-    participant Broker as Kafka Broker
-    participant Cons as Consumer (v1)
-
     CI->>SR: POST /subjects/orders-value/versions (v2)
     SR->>SR: Check FULL_TRANSITIVE vs v1
     SR-->>CI: 200 OK (id: 42)
     Prod->>SR: GET/Register v2 -> id: 42 (cached)
-    Prod->>Broker: Produce [0x00 | 42 | binary_v2]
-    Cons->>Broker: Poll message
-    Cons->>SR: GET /schemas/ids/42 (cached forever)
-    SR-->>Cons: Writer Schema v2
+```
+
+#### 2. Produce & Consume Resolution
+
+```mermaid
+sequenceDiagram
+    participant Prod as Producer (v2)
+    participant B as Broker / Registry
+    participant Cons as Consumer (v1)
+    Prod->>B: Produce [0x00 | 42 | binary_v2]
+    Cons->>B: Poll message
+    Cons->>B: GET /schemas/ids/42 (cached) -> Writer v2
     Cons->>Cons: Avro/Proto Resolution (Writer v2 -> Reader v1)
 ```
 
@@ -213,16 +220,13 @@ A fintech payments platform used Kafka + Avro with the default `BACKWARD` (non-t
 
 ```mermaid
 sequenceDiagram
-    participant V1 as Schema v1 (fee: int)
-    participant V2 as Schema v2 (no fee)
-    participant V3 as Schema v3 (fee: string)
+    participant P as Schemas (v1 / v2 / v3)
     participant SR as Registry (BACKWARD)
     participant C as Consumer v3
-
-    V1->>SR: Register v1 (OK)
-    V2->>SR: Register v2 vs v1 (OK: field dropped)
-    V3->>SR: Register v3 vs v2 only (OK: v2 has no fee!)
-    Note over C,SR: 11 months later: replay from offset 0
+    P->>SR: Register v1 (fee: int) -> OK
+    P->>SR: Register v2 vs v1 (no fee) -> OK
+    P->>SR: Register v3 vs v2 only (fee: string) -> OK
+    Note over SR,C: 11 months later: replay from offset 0
     C->>SR: Read v1 bytes with v3 reader
     C--xC: CRASH: int cannot coerce to string!
 ```

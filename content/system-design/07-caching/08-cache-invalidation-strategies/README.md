@@ -35,8 +35,8 @@
 A user changes their name, and three different caches keep showing the old one for hours: the browser, a CDN edge, Redis, plus the search index nobody remembered. Caching is easy to add; keeping the copies correct is the real work.
 
 ```mermaid
-flowchart TB
-    W["User renames Anna → Anya"] --> DB[(Postgres)]
+flowchart LR
+    W["Rename Anna -> Anya"] --> DB[(Postgres)]
     DB --> P["profile cache"]
     DB --> F["feed fragments"]
     DB --> T["team page CDN"]
@@ -49,7 +49,7 @@ flowchart TB
 ### Four Families of Strategies
 
 ```mermaid
-flowchart LR
+flowchart TD
     TTL["TTL only"] --> Del["Delete on write"]
     Del --> CDC["Events / CDC"]
     CDC --> Ver["Versioned keys / tags"]
@@ -162,16 +162,11 @@ Embedding author names in feed fragments multiplies copies; storing author id an
 ## Protocol & Network Deep Dive
 
 ```mermaid
-sequenceDiagram
-    participant U as User service
-    participant P as Postgres
-    participant D as Debezium
-    participant K as Kafka
-    participant C as Cache consumers
-    U->>P: UPDATE name
-    P->>D: WAL
-    D->>K: user.updated
-    K->>C: DEL user:42 / purge tags / reindex
+flowchart TD
+    U["User service: UPDATE name"] --> P["Postgres WAL"]
+    P --> D["Debezium"]
+    D --> K["Kafka: user.updated"]
+    K --> C["Cache consumers: DEL user:42 / purge tags / reindex"]
 ```
 
 *Figure 3. Every committed change is in the log — no code path can skip it. Consumers own their invalidation.*
@@ -218,15 +213,11 @@ Search index updated by nightly batch
 ```
 
 ```mermaid
-sequenceDiagram
-    participant U as User
-    participant R as Redis profile
-    participant F as Feed cache
-    participant CDN as CDN team page
-    participant S as Search
-    U->>R: DEL ok
-    Note over F,CDN: still old name
-    Note over S: until nightly batch
+flowchart LR
+    U["User renames"] --> R["Redis profile: DEL ok"]
+    U -. missed .-> F["Feed cache: old name"]
+    U -. missed .-> CDN["CDN team page: old name"]
+    U -. missed .-> S["Search: stale until nightly batch"]
 ```
 
 **Root Cause:** Invalidated only the obvious key. Every copy of a value is an invalidation obligation.

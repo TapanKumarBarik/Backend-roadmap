@@ -67,19 +67,16 @@ Your router lends your phone `192.168.1.5` and your laptop `192.168.1.6` interna
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Phone as "Phone (Private 192.168.1.5)"
-    participant Router as "Home Router (NAT Public 203.0.113.7)"
-    participant ISP as "Internet Hop-by-Hop Routers"
-    participant Server as "Target Server (Public 198.51.100.20)"
+    actor Phone as "Phone (192.168.1.5)"
+    participant Router as "NAT Router (203.0.113.7)"
+    participant Server as "Server (198.51.100.20)"
 
-    Phone->>Router: "From 192.168.1.5 -> To 198.51.100.20"
-    Note over Router: "Swap private source -> public 203.0.113.7 + track return slot"
-    Router->>ISP: "From 203.0.113.7 -> To 198.51.100.20"
-    ISP->>Server: "Deliver across backbone"
-    Server->>ISP: "Reply: From 198.51.100.20 -> To 203.0.113.7"
-    ISP->>Router: "Returns to public home IP"
-    Note over Router: "Lookup return table -> swap destination back to 192.168.1.5"
-    Router->>Phone: "Deliver cleanly to Phone!"
+    Phone->>Router: "Src 192.168.1.5 -> Dst 198.51.100.20"
+    Note over Router: "Swap src -> 203.0.113.7 + save NAT slot"
+    Router->>Server: "Src 203.0.113.7 -> Dst 198.51.100.20"
+    Server->>Router: "Reply: Src 198.51.100.20 -> Dst 203.0.113.7"
+    Note over Router: "Lookup NAT table -> restore 192.168.1.5"
+    Router->>Phone: "Deliver cleanly to Phone"
 ```
 
 1. **Address It:** Your laptop stamps `"from 192.168.1.5 -> to 198.51.100.20"` on the packet header.
@@ -161,13 +158,12 @@ sequenceDiagram
     autonumber
     actor Dev as "Analytics Pod (10.0.1.12)"
     participant Route as "Analytics VPC Router"
-    participant Local as "Wrong Local Analytics Cache (10.0.1.25!)"
-    participant Billing as "Intended Billing DB (10.0.1.25 in Peered VPC)"
+    participant Local as "Local Cache (10.0.1.25)"
 
-    Dev->>Route: "Connect to Billing DB at 10.0.1.25"
-    Note over Route: "10.0.1.25 matches LOCAL subnet CIDR 10.0.0.0/16!"
-    Route->>Local: "Short-circuit locally -> NEVER crosses VPC peering!"
-    Local--xDev: "Connection refused / wrong service banner!"
+    Dev->>Route: "Connect to Billing DB (10.0.1.25)"
+    Note over Route: "Matches local 10.0.0.0/16! Ignores Peered VPC DB"
+    Route->>Local: "Short-circuit locally -> never crosses peering"
+    Local--xDev: "Connection refused / wrong banner!"
 ```
 
 1. Team A spun up production in `10.0.0.0/16`, while Team B picked the exact same default tutorial CIDR `10.0.0.0/16` for their isolated analytics VPC.

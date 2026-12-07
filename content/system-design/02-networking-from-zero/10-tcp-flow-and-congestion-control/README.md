@@ -64,17 +64,15 @@ sequenceDiagram
     participant R as Receiver Kernel
     participant A as Slow Receiver App
 
-    S->>R: Data 24,000 bytes
-    R-->>S: ACK with rwnd = 40,000
-    S->>R: Data 40,000 bytes
-    Note right of R: Receive buffer is now full
-    R-->>S: ACK with rwnd = 0 (TCP ZeroWindow)
-    Note left of S: Sender pauses data transmission and starts persist timer
+    S->>R: Data 24,000 B (then 40,000 B)
+    Note over R: Receive buffer full!
+    R-->>S: ACK rwnd = 0 (ZeroWindow)
+    Note over S: Pause send; start persist timer
     S->>R: ZeroWindowProbe (1 byte)
-    R-->>S: ACK with rwnd = 0
-    A->>R: App calls read() and drains 32 KB
-    R-->>S: Window Update with rwnd = 32,768
-    S->>R: Resumes sending up to min(rwnd, cwnd)
+    R-->>S: ACK rwnd = 0
+    A->>R: App read() drains 32 KB
+    R-->>S: Window Update rwnd = 32,768
+    S->>R: Resume up to min(rwnd, cwnd)
 ```
 
 ### Congestion Control: The Sender's Guess (`cwnd`)
@@ -99,16 +97,20 @@ The sender can't see the routers in between, so it keeps its own guess, the **co
 
 ```mermaid
 stateDiagram-v2
-    [*] --> SlowStart: Handshake complete (cwnd = 10 MSS)
-    SlowStart --> SlowStart: ACK received (cwnd doubles per RTT)
-    SlowStart --> CongestionAvoidance: cwnd >= ssthresh
-    CongestionAvoidance --> CongestionAvoidance: ACK received (cwnd + 1 MSS per RTT)
-    SlowStart --> FastRecovery: 3 Duplicate ACKs (ssthresh = cwnd / 2)
-    CongestionAvoidance --> FastRecovery: 3 Duplicate ACKs (cut cwnd, retransmit)
-    FastRecovery --> CongestionAvoidance: New ACK clears lost packet
-    SlowStart --> SlowStart: RTO Timeout (ssthresh = cwnd / 2, cwnd = 1 MSS)
-    CongestionAvoidance --> SlowStart: RTO Timeout (ssthresh = cwnd / 2, cwnd = 1 MSS)
-    FastRecovery --> SlowStart: RTO Timeout (severe loss, cwnd = 1 MSS)
+    direction TB
+    state "Slow Start" as SS
+    state "Congestion Avoidance" as CA
+    state "Fast Recovery" as FR
+    [*] --> SS: cwnd=10
+    SS --> SS: ACK (x2)
+    SS --> CA: >= ssthresh
+    CA --> CA: ACK (+1)
+    SS --> FR: 3 DupACK
+    CA --> FR: 3 DupACK
+    FR --> CA: New ACK
+    SS --> SS: RTO (1 MSS)
+    CA --> SS: RTO (1 MSS)
+    FR --> SS: RTO (1 MSS)
 ```
 
 ### Real Numbers & Bandwidth-Delay Product (BDP)

@@ -33,15 +33,11 @@ Read PACELC directly as an `if / else` sentence: **If Partition**, choose **A** 
 
 ```mermaid
 flowchart TD
-    Client["Application Request"] --> Classify{"Request Path Classification<br/>(Healthy Cluster: E Branch)"}
-    
-    Classify -- "Catalog Browse / Reviews / Feeds<br/>(Pick EL: Low Latency Priority)" --> AsyncPool["Route to Async Read Replicas<br/>(1-5ms local read; accept bounded replica lag)"]
-    
-    Classify -- "Checkout / Inventory / Auth Tokens<br/>(Pick EC: Strong Consistency Priority)" --> SyncPrimary["Route to Primary + Sync Standby<br/>(Wait for WAL remote_apply / quorum ACK)"]
-    
-    SyncPrimary --> CommitCheck{"Replication Policy Configured"}
-    CommitCheck -- "sync_commit = on" --> DurableAck["Standby disk-flushed<br/>(Durable on failover; read may lag slightly)"]
-    CommitCheck -- "sync_commit = remote_apply" --> LinearAck["Standby applied to B-Tree/pages<br/>(EC: Zero stale reads on standby; slowest writes)"]
+    Client["App Request (E Branch)"] --> Classify{"Path Priority?"}
+    Classify -->|"EL: Browse"| AsyncPool["Async Replicas (1-5ms)"]
+    Classify -->|"EC: Checkout"| SyncPrimary["Primary + Sync Standby"]
+    SyncPrimary -->|"sync_commit=on"| DurableAck["Disk-flushed (minor lag)"]
+    SyncPrimary -->|"remote_apply"| LinearAck["Applied (zero stale lag)"]
 ```
 
 ---
@@ -107,20 +103,18 @@ An e-commerce platform replicated product and cart tables from an `ap-south-1` (
 ```mermaid
 sequenceDiagram
     autonumber
-    actor EU as European Shopper (Dublin)
+    actor EU as EU Shopper (Dublin)
     participant App as App Tier (eu-west-1)
-    participant Local as Local Replica (eu-west-1, 2ms)
-    participant Primary as Primary Leader (ap-south-1, 125ms RTT)
+    participant Primary as Mumbai Primary (125ms RTT)
 
-    Note over EU,Primary: Blanket EC Configuration (ConsistentRead=true & sync remote_apply)
-
-    EU->>App: GET /product/iphone-16 (12 read queries)
-    App--xLocal: Local replica bypassed!
-    loop 12 Sequential Strong Reads Across Continents
-        App->>Primary: ConsistentRead -> Wait ~125ms cross-continent RTT
-        Primary-->>App: Authoritative Result
+    Note over EU,Primary: Blanket EC: ConsistentRead=true & remote_apply
+    EU->>App: GET /product/iphone-16 (12 queries)
+    Note over App: Local 2ms replica bypassed!
+    loop 12 Sequential Strong Reads
+        App->>Primary: ConsistentRead (125ms RTT)
+        Primary-->>App: Result
     end
-    App-->>EU: 200 OK after 1,420ms (Pool exhausted & 2x RCU Bill!)
+    App-->>EU: 200 OK after 1,420ms (2x RCU cost!)
 ```
 
 #### Root Cause Analysis

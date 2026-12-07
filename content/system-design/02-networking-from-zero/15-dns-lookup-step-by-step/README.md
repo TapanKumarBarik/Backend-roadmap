@@ -53,21 +53,18 @@ When an application calls `getaddrinfo("api.stripe.com")`, resolution walks a de
 
 ```mermaid
 sequenceDiagram
-    participant App as "App / OS Stub Resolver"
+    participant App as "App / Stub Resolver"
     participant Rec as "Recursive Resolver (1.1.1.1)"
-    participant Root as "Root Server (.)"
-    participant TLD as "TLD Server (.com)"
-    participant Auth as "Authoritative NS (example.com)"
+    participant Auth as "Root -> .com TLD -> Auth NS"
 
-    Note over App: "1. Checks /etc/hosts + local cache (miss)"
-    App->>Rec: "2. Recursive Query (RD=1) for www.example.com over UDP 53"
-    Rec->>Root: "3. Iterative Query for www.example.com"
-    Root-->>Rec: "4. Referral: ask .com TLD NS + Glue IP"
-    Rec->>TLD: "5. Iterative Query for www.example.com"
-    TLD-->>Rec: "6. Referral: NS ns1.example.com + Glue A 198.51.100.2"
-    Rec->>Auth: "7. Iterative Query for www.example.com"
+    App->>Rec: "1-2. Cache miss -> Recursive query www.example.com"
+    Rec->>Auth: "3. Iterative query -> Root (.)"
+    Auth-->>Rec: "4. Referral: .com TLD NS + Glue"
+    Rec->>Auth: "5. Iterative query -> .com TLD"
+    Auth-->>Rec: "6. Referral: ns1.example.com + Glue"
+    Rec->>Auth: "7. Iterative query -> Auth NS"
     Auth-->>Rec: "8. Answer: 93.184.215.14 (TTL 3600)"
-    Rec-->>App: "9. Cached final IP returned to client"
+    Rec-->>App: "9. Return cached IP to client"
 ```
 
 *Figure 1. Cold DNS lookup end-to-end: the client sends one recursive query (`RD=1`), while the recursive resolver walks three iterative hops from Root `.` to `.com` (using glue IPs) to the authoritative server.*
@@ -103,10 +100,10 @@ That is **`8` CoreDNS lookups** (`10` if your node inherits a cloud VPC search d
 
 ```mermaid
 flowchart TD
-    Q["Pod calls api.stripe.com (2 dots, no trailing dot)"] --> Check{"dots >= ndots (5)?"}
-    Check -->|"No (2 < 5) - Default K8s ndots:5"| Amp["Tries search suffixes first: .default.svc.cluster.local, .svc.cluster.local, .cluster.local"]
-    Amp --> Waste["6 wasted NXDOMAIN queries (A+AAAA) before trying api.stripe.com. -> 8x CoreDNS load"]
-    Check -->|"Yes (or trailing dot api.stripe.com. / ndots:2)"| Fast["Queries api.stripe.com. directly -> only 2 queries (A+AAAA)"]
+    Q["api.stripe.com (2 dots)"] --> Check{"dots >= ndots (5)?"}
+    Check -->|"No (K8s ndots:5)"| Amp["Tries .default, .svc, .cluster.local"]
+    Amp --> Waste["6 NXDOMAINs before external (8x load)"]
+    Check -->|"Yes (trailing dot)"| Fast["Direct query (2 queries: A+AAAA)"]
 ```
 
 *Figure 2. Kubernetes `ndots:5` amplification: external domains with `1–4` dots trigger `6+` guaranteed `NXDOMAIN` queries per lookup unless you set `ndots:2` or append a trailing dot (`api.stripe.com.`).*
@@ -343,16 +340,14 @@ Instrument DNS like any tier-0 dependency: latency histograms, error-code mix, c
 sequenceDiagram
     participant Pod as "Webhook Pod (ndots:5)"
     participant Core as "CoreDNS (10.96.0.10)"
-    participant FW as "Egress Firewall (UDP 53 Only)"
-    participant Auth as "Merchant DNSSEC Auth NS"
+    participant Auth as "Egress FW (UDP 53) -> Auth NS"
 
-    Pod->>Core: "3 x (A+AAAA) NXDOMAIN search probes for pay.shop.com"
-    Note over Core: "1,200 lookups/s x 8 = 9,600 CoreDNS queries/s (CPU 100%)"
-    Core->>FW: "4th try: UDP 53 query for pay.shop.com."
-    FW->>Auth: "Forwards UDP 53 query"
-    Auth-->>Core: "Response > 1,232B -> sets TC=1 (Truncated bit)"
-    Core->>FW: "Retries via TCP 53 SYN for full DNSSEC answer"
-    FW--xCore: "DROPPED silently (Firewall forgot TCP 53!)"
+    Pod->>Core: "3x (A+AAAA) NXDOMAIN search probes"
+    Note over Core: "1,200/s x 8 = 9,600 qps (CPU 100%)"
+    Core->>Auth: "4th try: UDP 53 pay.shop.com."
+    Auth-->>Core: "Response > 1,232B -> TC=1 (Truncated)"
+    Core->>Auth: "Retry via TCP 53 SYN for DNSSEC"
+    Auth--xCore: "DROPPED by FW (TCP 53 blocked!)"
     Note over Pod: "Pod stalls 5,000ms per webhook call"
 ```
 

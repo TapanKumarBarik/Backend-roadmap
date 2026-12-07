@@ -40,27 +40,17 @@ A user opens **My orders**. The `orders` table has 100 million rows. Without an 
 
 ```mermaid
 flowchart TB
-    R["Root page<br/>200 | 400"]
-    I1["Internal<br/>50 | 120"]
-    I2["Internal<br/>250 | 320"]
-    I3["Internal<br/>450 | 520"]
-    L1["Leaf<br/>10 30 45"]
-    L2["Leaf<br/>50 80 99"]
-    L3["Leaf<br/>120 150 190"]
-    L4["Leaf<br/>200 230 245"]
-    L5["Leaf<br/>250 280 300"]
-    R --> I1
-    R --> I2
-    R --> I3
-    I1 --> L1
-    I1 --> L2
-    I1 --> L3
-    I2 --> L4
-    I2 --> L5
-    L1 <--> L2
-    L2 <--> L3
-    L3 <--> L4
-    L4 <--> L5
+    R["Root: 200 | 400"]
+    I1["50 | 120"]
+    I2["250 | 320"]
+    L1["10 30 45"]
+    L2["50 80 99"]
+    L3["200 230"]
+    L4["250 280"]
+    R --> I1 & I2
+    I1 --> L1 & L2
+    I2 --> L3 & L4
+    L1 <--> L2 <--> L3 <--> L4
 ```
 
 *Figure 1. A small B-tree. To find key 230: root says "200 ≤ key < 400" → internal page says "key < 250" → leaf `200, 230, 245`. Three page reads. Double arrows are the sibling links used by range scans.*
@@ -68,19 +58,14 @@ flowchart TB
 ### Why Random Keys Hurt
 
 ```mermaid
-flowchart LR
-    subgraph V4["UUIDv4 primary key: random inserts"]
-        direction TB
-        A1["new key"] --> B1["any leaf in the whole tree"]
-        B1 --> C1["cold page read + frequent splits"]
-        C1 --> D1["pages about 69% full, hot set = entire index"]
+flowchart TD
+    subgraph V4["UUIDv4 PK: random inserts"]
+        A1["new key -> random leaf -> cold I/O + splits (~69% full)"]
     end
-    subgraph SEQ["BIGINT identity or UUIDv7: increasing keys"]
-        direction TB
-        A2["new key"] --> B2["rightmost leaf"]
-        B2 --> C2["one hot page in cache"]
-        C2 --> D2["packed pages, small fast index"]
+    subgraph SEQ["BIGINT / UUIDv7: increasing keys"]
+        A2["new key -> rightmost leaf -> hot page cached (packed)"]
     end
+    V4 ~~~ SEQ
 ```
 
 *Figure 2. Left: random keys spread writes over every leaf. Right: increasing keys fill one page at a time at the right edge.*
@@ -145,10 +130,12 @@ LIMIT 20;
 ```
 
 ```mermaid
-flowchart LR
-    E1["user 41<br/>Nov 03"] --- E2["user 42<br/>Aug 14"] --- E3["user 42<br/>Oct 01"] --- E4["user 42<br/>Oct 29"] --- E5["user 42<br/>Nov 02"] --- E6["user 42<br/>Nov 04"] --- E7["user 43<br/>Jan 07"]
-    S["1. descend to newest<br/>user-42 entry"] --> E6
-    E6 -. "2. walk left, already in date order, read 20, stop" .-> E2
+flowchart TD
+    S["1. Descend to newest user-42 entry"] --> E6["user 42: Nov 04"]
+    E6 -. "2. Walk backward in date order" .-> E5["user 42: Nov 02"]
+    E5 --- E4["user 42: Oct 29"] --- E2["user 42: Aug 14 (stop after 20)"]
+    E1["user 41: Nov 03"] --- E2
+    E6 --- E7["user 43: Jan 07"]
 ```
 
 *Figure 4. Inside the composite index, all of user 42's orders sit next to each other in date order. The query is a descent plus a short backward walk: no sort, no table scan.*
@@ -248,19 +235,15 @@ With a 1 GB buffer pool and the UUIDv4 index at ~4 GB, the chance an insert's ta
 ```mermaid
 sequenceDiagram
     participant App as Ingest workers
-    participant PG as Postgres primary
-    participant Idx as PK B-tree (UUIDv4)
+    participant PG as Postgres + PK B-tree
     participant Disk as SSD
-    App->>PG: INSERT event (id = random uuid)
-    PG->>Idx: find leaf for random key
-    Idx->>Disk: read cold leaf page (cache miss)
-    Disk-->>Idx: 8 KB page
-    Idx->>Idx: page full, split, write 2 pages + WAL
+    App->>PG: INSERT event (random UUIDv4)
+    PG->>Disk: read cold leaf page (miss)
+    Disk-->>PG: 8 KB page -> split + WAL
     PG-->>App: ack after many ms
-    Note over Disk: ~75%+ of inserts miss cache, read IOPS saturated
-    Note over App,PG: Fix: UUIDv7 / BIGINT, new inserts hit the rightmost leaf (cached)
-    App->>PG: INSERT event (id = uuidv7)
-    PG->>Idx: append at right edge, hot page cached
+    Note over Disk: ~75%+ miss cache; IOPS saturated
+    App->>PG: Fix (UUIDv7): append at cached right edge
+    PG-->>App: fast ack (hot page in RAM)
 ```
 
 **Root cause:** Random primary key ⇒ working set = entire index.

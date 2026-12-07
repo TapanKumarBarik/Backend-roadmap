@@ -36,15 +36,15 @@ Staging never has production's data skew, traffic patterns, or third-party laten
 ## 2. Anatomy: Progressive Traffic Shifting & ACA Loop
 
 ```mermaid
-flowchart LR
-    T["Live Traffic (100%)"] --> GW["L7 Gateway / Service Mesh"]
-    GW -- "95% Weight" --> V1["v1 Baseline Fleet"]
-    GW -- "5% Weight" --> V2["v2 Canary Pods"]
-    V1 --> PROM["Metrics Store (Errors, p99, CPU)"]
+flowchart TD
+    T["Live Traffic (100%)"] --> GW["L7 Gateway / Mesh"]
+    GW -- "95%" --> V1["v1 Baseline"]
+    GW -- "5%" --> V2["v2 Canary"]
+    V1 --> PROM["Metrics (Errors, p99)"]
     V2 --> PROM
-    PROM --> ACA["ACA Engine (Mann-Whitney / Thresholds)"]
-    ACA -- "Pass: Next Step" --> GW
-    ACA -. "Fail: Abort & Revert to 0%" .-> GW
+    PROM --> ACA["ACA Engine"]
+    ACA -- "Pass" --> GW
+    ACA -. "Fail: 0%" .-> GW
 ```
 
 A dedicated **Control/Baseline** pod (deployed fresh alongside the canary, at the same pod age) prevents "JVM/cache warmup bias" from making `v2` look falsely slower than long-running `v1` pods.
@@ -129,22 +129,18 @@ A canary receives 5% traffic. Average latency is 42 ms (`v1` is 40 ms)—looks f
 
 ```mermaid
 sequenceDiagram
-    participant Ctrl as Rollout Controller (Argo/Flagger)
-    participant Mesh as Service Mesh / ALB
-    participant V2 as Canary (v2)
-    participant V1 as Baseline (v1)
+    participant Ctrl as Rollout Controller
+    participant Mesh as Mesh / ALB (v1 vs v2)
     participant Met as Prometheus
     Ctrl->>Mesh: Set weight: v1=95%, v2=5%
     loop Every 60s for 10 min
-        Ctrl->>Met: Query error_rate & p99 for v1 vs v2
-        Met-->>Ctrl: Return distributions
-        Ctrl->>Ctrl: Run Mann-Whitney U / threshold check
+        Ctrl->>Met: Query error_rate & p99 (v1 vs v2)
+        Met-->>Ctrl: Return distributions -> Mann-Whitney U
     end
     alt Score >= 90 (Healthy)
         Ctrl->>Mesh: Promote to 25% -> 50% -> 100%
     else Score < 90 (Regression)
-        Ctrl->>Mesh: Immediately revert v2=0%, v1=100%
-        Ctrl->>V2: Scale down canary
+        Ctrl->>Mesh: Revert v2=0%, v1=100% & scale down v2
     end
 ```
 
@@ -188,7 +184,7 @@ sequenceDiagram
 A social platform rolled out a `v2` profile service to a 2% canary. HTTP status codes were 200 OK and $p_{99}$ latency looked identical to `v1`—so ACA promoted `v2` to 100% after 30 minutes. Ten minutes later, mobile apps crashed globally: `v2` had a serialization bug that wrote `settings: null` instead of `{}` into the shared `users` table whenever a user updated their bio.
 
 ```mermaid
-flowchart LR
+flowchart TD
     C["2% Canary (v2) Writes settings: null"] --> DB["Shared Users Table"]
     DB --> V1["98% v1 & Mobile Clients Read null -> Crash"]
     ACA["ACA Checks HTTP 5xx (0%) & p99 (OK)"] --> PROMOTE["Promotes v2 to 100%!"]

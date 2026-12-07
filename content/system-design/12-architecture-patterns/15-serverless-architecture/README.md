@@ -37,15 +37,11 @@ You run a SaaS webhook processor that receives 2 requests/minute overnight, 400 
 ## 2. Anatomy: Cold Start vs Warm Execution & Concurrency
 
 ```mermaid
-flowchart LR
-    R["Inbound Request / Event"] --> Q{"Warm MicroVM Available?"}
-    Q -->|"Yes (95-99%)"| W["Invoke Handler (~1-50 ms)"]
-    Q -->|"No (Cold Start)"| C1["1. Allocate Firecracker MicroVM"]
-    C1 --> C2["2. Download & Unzip Artifact"]
-    C2 --> C3["3. Boot Runtime (Python/Node/JVM)"]
-    C3 --> C4["4. Run Init Code (DB/SDK setup)"]
-    C4 --> W
-    W --> RESP["Return Response (Freeze VM for ~5-15 min)"]
+flowchart TD
+    R["Inbound Request"] --> Q{"Warm MicroVM?"}
+    Q -->|"Yes (95-99%)"| W["Invoke Handler & Freeze VM"]
+    Q -->|"No (Cold Start)"| C1["Alloc MicroVM + Boot + Init"]
+    C1 --> W
 ```
 
 Every concurrent request in AWS Lambda requires its own dedicated microVM (1 concurrent request per instance, unlike a Node/Go container handling 1,000 requests per pod).
@@ -144,24 +140,18 @@ A B2B dashboard uses Java Lambdas (Spring Boot, `InitDuration = 2,400 ms`, `p50 
 
 ```mermaid
 sequenceDiagram
-    participant C as Client / SQS
-    participant GW as API Gateway / Poller
+    participant GW as Client / API GW
     participant L as Lambda MicroVM
-    participant P as RDS Proxy / PgBouncer
-    participant DB as Postgres RDS
+    participant P as RDS Proxy + Postgres
 
-    Note over L: INIT PHASE (Cold Start Only - billed!)
-    GW->>L: Spawn MicroVM + Run global init()
-    L->>P: Open 1 pooled TLS connection
-    Note over L: INVOKE PHASE (Warm Reuse)
-    C->>GW: POST /invoices
-    GW->>L: Invoke handler(event)
-    L->>P: Query via reused connection
-    P->>DB: Multiplexed over backend pool
-    DB-->>P: Result
-    P-->>L: Result
-    L-->>GW: 201 Created
-    Note over L: FROZEN (global vars & TCP socket kept alive)
+    Note over L: INIT (Cold Start Only)
+    GW->>L: Spawn VM + global init()
+    L->>P: Open 1 pooled TLS conn
+    Note over L: INVOKE (Warm Reuse)
+    GW->>L: POST /invoices -> handler()
+    L->>P: Query via reused conn
+    P-->>L: Result (multiplexed)
+    L-->>GW: 201 Created (Freeze VM)
 ```
 
 | Question | Answer |
@@ -209,11 +199,11 @@ sequenceDiagram
 **Context:** A media startup deployed an AWS Lambda `ResizeImage` triggered by S3 `s3:ObjectCreated:*` on bucket `media-assets`. The Lambda resized uploaded images and saved metadata to Amazon RDS Postgres, then wrote the thumbnail back to `media-assets`.
 
 ```mermaid
-flowchart LR
-    U["User Uploads photo.jpg"] --> S3["S3 Bucket: media-assets"]
+flowchart TD
+    U["Upload photo.jpg"] --> S3["S3: media-assets"]
     S3 -->|"ObjectCreated:*"| L["Lambda: ResizeImage"]
-    L -->|"Writes thumb_photo.jpg (same bucket!)"| S3
-    L -->|"Opens new pg.Pool per cold VM"| RDS[("RDS Postgres (max_conn=200)")]
+    L -->|"Writes thumb (same bucket!)"| S3
+    L -->|"New pg.Pool per cold VM"| RDS[("RDS Postgres (max=200)")]
 ```
 
 - **Root Cause:** Two compounding bugs:

@@ -41,13 +41,13 @@ Confusing them is one of the most common causes of self-inflicted production out
 ```mermaid
 stateDiagram-v2
     [*] --> Starting: Container Created
-    Starting --> Ready: Startup Probe Succeeds & Readiness Succeeds
-    Starting --> Restarting: Startup Probe Exceeds failureThreshold
-    Ready --> NotReady: Readiness Probe Fails (Traffic Removed)
-    NotReady --> Ready: Readiness Probe Succeeds (Traffic Restored)
-    Ready --> Restarting: Liveness Probe Fails (Deadlock Detected)
-    NotReady --> Restarting: Liveness Probe Fails
-    Restarting --> Starting: Container Restarted (Backoff)
+    Starting --> Ready: Startup & Readiness OK
+    Starting --> Restarting: Startup Probe Fails
+    Ready --> NotReady: Readiness Fails
+    NotReady --> Ready: Readiness OK
+    Ready --> Restarting: Liveness Fails
+    NotReady --> Restarting: Liveness Fails
+    Restarting --> Starting: Restart (Backoff)
 ```
 
 - **Startup Probe** runs first. While it is running, Liveness and Readiness are paused. This prevents slow-starting JVM/ML containers from being killed mid-boot.
@@ -143,19 +143,17 @@ A Spring Boot service takes `45 s` to load caches on boot (up to `75 s` under CP
 
 ```mermaid
 sequenceDiagram
-    participant K as Kubelet / Control Plane
-    participant EP as Endpoints / Load Balancer
-    participant P as App Pod (/readyz & Server)
+    participant K as Kubelet
+    participant EP as Endpoints / LB
+    participant P as App Pod
 
-    Note over K,P: Rolling Deploy / Scale-Down Initiated
-    par Asynchronous Paths
-        K->>EP: Remove Pod IP from EndpointSlice
-        K->>P: Run preStop hook (e.g. sleep 5s) + mark /readyz = 503
-    end
-    Note over EP,P: During these 5s, in-flight & stray LB requests still finish cleanly
-    K->>P: Send SIGTERM (after preStop completes)
-    P->>P: Stop accepting new conns, drain active requests
-    P-->>K: Exit 0 cleanly (before terminationGracePeriodSeconds)
+    Note over K,P: Rolling Deploy / Scale-Down
+    K->>EP: Remove Pod IP from EndpointSlice
+    K->>P: Run preStop (sleep 5s) + /readyz=503
+    Note over EP,P: In-flight requests finish in 5s
+    K->>P: Send SIGTERM
+    P->>P: Drain active requests
+    P-->>K: Exit 0 cleanly
 ```
 
 | Question | Answer |

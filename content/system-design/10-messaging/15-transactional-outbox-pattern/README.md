@@ -40,18 +40,22 @@ The **Transactional Outbox** eliminates all three failure modes by reducing two 
 
 ## 2. Anatomy: Dual-Write Failure vs Transactional Outbox
 
+#### Dual-Write (Broken: Ghost or Lost Events)
+
 ```mermaid
 flowchart LR
-    subgraph dw["Dual-Write (Broken: Ghost or Lost Events)"]
-        S1["Order Service"] -->|"1. COMMIT"| DB1[("Postgres")]
-        S1 -.->|"2. Crash / Timeout!"| K1[("Kafka (Event Lost!)")]
-    end
-    subgraph ob["Transactional Outbox (Atomic Local Commit)"]
-        S2["Order Service"] -->|"1. Single ACID TX: INSERT order + INSERT outbox"| DB2[("Postgres (orders + outbox)")]
-        DB2 -->|"2a. Poll (SKIP LOCKED) OR 2b. CDC (WAL)"| R["Outbox Relay"]
-        R -->|"3. Publish (retry until ack)"| K2[("Kafka")]
-        R -.->|"4. Mark published / Delete"| DB2
-    end
+    S1["Order Service"] -->|"1. COMMIT"| DB1[("Postgres")]
+    S1 -.->|"2. Crash / Timeout!"| K1[("Kafka<br/>(Event Lost!)")]
+```
+
+#### Transactional Outbox (Atomic Local Commit)
+
+```mermaid
+flowchart TD
+    S2["Order Service"] -->|"1. Single ACID TX: orders + outbox"| DB2[("Postgres (orders + outbox)")]
+    DB2 -->|"2a. Poll (SKIP LOCKED) or 2b. CDC (WAL)"| R["Outbox Relay"]
+    R -->|"3. Publish (retry until ack)"| K2[("Kafka")]
+    R -.->|"4. Mark published / Delete"| DB2
 ```
 
 Because `orders` and `outbox` live in the **exact same database**, they share the same ACID transaction log. Either *both* rows commit, or *neither* does. Once committed, the relay retries publishing until the broker acknowledges—so an event can never be lost.
@@ -140,19 +144,12 @@ A payments service processes 800 payments/sec. Each `PaymentCaptured` event is i
 
 ```mermaid
 sequenceDiagram
-    participant App as Order Service
-    participant DB as Postgres (orders + outbox)
-    participant WAL as Postgres WAL
+    participant DB as Postgres (orders + outbox + WAL)
     participant CDC as Debezium CDC
     participant K as Kafka Broker
-
-    App->>DB: BEGIN TX
-    App->>DB: INSERT INTO orders (...)
-    App->>DB: INSERT INTO outbox (id, aggregate_id, payload)
-    App->>DB: COMMIT TX
-    DB->>WAL: Write both inserts atomically to WAL
-    WAL-->>CDC: Stream outbox INSERT (LSN=0/16A3F)
-    CDC->>K: Produce(key=aggregate_id, value=payload)
+    Note over DB: App commits orders + outbox in 1 TX -> WAL
+    DB-->>CDC: Stream outbox INSERT (LSN=0/16A3F)
+    CDC->>K: Produce(key=aggregate_id, payload)
     K-->>CDC: Ack
     CDC->>CDC: Commit offset LSN=0/16A3F
 ```
@@ -201,9 +198,9 @@ A logistics company migrated from dual-writes to **Transactional Outbox + Debezi
 Three months later, a staging-like config change accidentally paused the Debezium connector during a Friday deployment. Nobody had an alert on `pg_replication_slots` inactive duration. Because Postgres retains all WAL segments needed by an active/inactive replication slot, WAL files accumulated at 40 GB/hour. By Saturday morning, the 500 GB primary NVMe volume hit **100% disk utilization**, and PostgreSQL panicked and shut down—taking down the entire logistics platform.
 
 ```mermaid
-flowchart LR
+flowchart TD
     APP["App (3k writes/s)"] --> PG[("Postgres Primary (500 GB)")]
-    PG -->|"Retains WAL for slot (40 GB/hr)"| WAL[("WAL Disk: 100% FULL -> CRASH!")]
+    PG -->|"Retains WAL (40 GB/hr)"| WAL[("WAL Disk: 100% FULL -> CRASH!")]
     WAL -.->|"Connector paused!"| DEB["Debezium (Offline)"]
 ```
 

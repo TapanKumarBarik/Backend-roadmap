@@ -40,26 +40,25 @@ In [Lesson 18](../18-http-requests-responses-and-methods/README.md) we learned p
 - **`HTTP/2` (One Giant Multiplexed Conveyor Belt):** Instead of `6` cashiers, all `100` shoppers toss labeled baskets (`Stream 1`, `Stream 3`, `Stream 5`) onto **one super-wide conveyor belt** (`1` TCP connection). On smooth ground it flies. But if **one tiny box falls off the belt**, a strict safety sensor freezes the *entire belt* until that box is re-fetched—stalling all `99` other shoppers (**TCP-level HoL blocking**).
 - **`HTTP/3` over `QUIC` (Independent Encrypted Drones):** Every shopper gets their own courier drone flying over open air (`UDP`) using one shared security badge (`TLS 1.3`). If Drone `1` hits a gust of wind and retries, Drones `3` and `5` land on schedule without waiting.
 
+#### HTTP/1.1 vs HTTP/2 (TCP Head-of-Line Blocking)
+
+#### HTTP/1.1 vs HTTP/2 (TCP Head-of-Line Blocking)
+
 ```mermaid
-flowchart LR
-    subgraph H1["HTTP/1.1: 6 Separate TCP Sockets"]
-        direction TB
-        H1A["Socket 1 (Seq 1..N): Req A waits -> Req B"]
-        H1B["Socket 2 (Seq 1..M): Req C stalls only Req D"]
-        H1C["4 More Sockets = 6x Handshakes + Slow-Start"]
-    end
+flowchart TD
+    H1A["HTTP/1.1: 6 TCP Sockets (6x Handshakes)"] --> H2S["HTTP/2: 1 TCP Socket (Streams 1 + 3 + 5)"]
+    H2S --> H2T["Single TCP Reorder Buffer"]
+    H2T -->|"1 Lost Segment on Stream 1"| H2X["Freezes Streams 3 & 5 Too!"]
+```
 
-    subgraph H2["HTTP/2: 1 TCP Socket, Multiplexed Streams"]
-        direction TB
-        H2S["Stream 1 + Stream 3 + Stream 5 Interleaved"] --> H2T["Single Kernel TCP Reorder Buffer"]
-        H2T -->|"1 Lost Segment on Stream 1"| H2X["Freezes Stream 3 and Stream 5 Too!"]
-    end
+#### HTTP/3 over QUIC (Independent Streams)
 
-    subgraph H3["HTTP/3: 1 QUIC/UDP Association"]
-        direction TB
-        H3Q["UDP Port 443 + Baked-In TLS 1.3"] --> H3S1["Stream 1 Buffer (Recovers Lost Packet)"]
-        H3Q --> H3S3["Stream 3 Buffer (Delivers Immediately!)"]
-        H3Q --> H3S5["Stream 5 Buffer (Delivers Immediately!)"]
+```mermaid
+flowchart TD
+    subgraph H3["HTTP/3: 1 QUIC/UDP Assoc"]
+        H3Q["UDP 443 + TLS 1.3"] --> H3S1["Stream 1 (Recovers Loss)"]
+        H3Q --> H3S3["Stream 3 (Delivers!)"]
+        H3Q --> H3S5["Stream 5 (Delivers!)"]
     end
 ```
 
@@ -88,31 +87,36 @@ An `HTTP/1.1` connection carries **one active request-response at a time** per T
 
 **The Catch — TCP-Level Head-of-Line Blocking:** Because `HTTP/2` sits on top of a **single TCP socket**, the Linux kernel sees one flat, opaque byte stream—it knows nothing about Stream `1`, `3`, or `5`. If a single TCP segment carrying bytes for **Stream 1** drops on a lossy wireless link, segments carrying **Stream 3** and **Stream 5** that arrive safely right behind it **sit trapped inside the kernel's out-of-order TCP receive buffer**. The application's `read()` syscall blocks until the sender notices the gap (via 3 duplicate ACKs or a `200+ ms` RTO timeout) and retransmits the missing Stream 1 segment.
 
+#### Scenario A: HTTP/2 Over Single TCP
+
 ```mermaid
 sequenceDiagram
     participant C as Mobile Client
-    participant N as Lossy 4G Network (2% Loss)
+    participant N as Lossy 4G (2% Loss)
     participant S as Origin Server
 
-    Note over C,S: Scenario A - HTTP/2 Over Single TCP Connection
-    S->>N: TCP Seg 101 (H2 Stream 1 Data)
-    N--xC: Segment 101 Dropped in Transit!
-    S->>N: TCP Seg 102 (H2 Stream 3 Data)
-    N->>C: Segment 102 Arrives Safely
-    S->>N: TCP Seg 103 (H2 Stream 5 Data)
-    N->>C: Segment 103 Arrives Safely
-    Note over C: Kernel TCP holds Seg 102 and 103 in reorder buffer - Stream 3 and 5 FREEZE!
+    S->>N: TCP Seg 101 (Stream 1)
+    N--xC: Seg 101 Dropped!
+    S->>C: Seg 102 (Stream 3) & Seg 103 (Stream 5)
+    Note over C: Kernel buffers 102 & 103 -> Streams 3 & 5 FREEZE!
     C->>S: Dup-ACK expecting Seg 101
-    S->>C: Retransmits Seg 101 (+1 RTT or RTO stall)
-    Note over C: Only now can HTTP/2 read Stream 1, 3, and 5 together
+    S->>C: Retransmits Seg 101 (+1 RTT stall)
+```
 
-    Note over C,S: Scenario B - HTTP/3 Over QUIC (Independent UDP Streams)
+#### Scenario B: HTTP/3 Over QUIC (Independent Streams)
+
+```mermaid
+sequenceDiagram
+    participant C as Mobile Client
+    participant N as Lossy 4G (2% Loss)
+    participant S as Origin Server
+
     S->>N: QUIC Pkt 1 (Stream 1)
     N--xC: QUIC Pkt 1 Dropped!
-    S->>C: QUIC Pkt 2 (Stream 3) -> Delivered to App Immediately!
-    S->>C: QUIC Pkt 3 (Stream 5) -> Delivered to App Immediately!
-    C->>S: QUIC ACK (Got Pkts 2 and 3, Missing Pkt 1)
-    S->>C: Retransmits Stream 1 Only (Stream 3 and 5 Never Stalled)
+    S->>C: QUIC Pkt 2 (Stream 3) -> Delivered!
+    S->>C: QUIC Pkt 3 (Stream 5) -> Delivered!
+    C->>S: QUIC ACK (Got 2 & 3, Missing 1)
+    S->>C: Retransmits Stream 1 Only (3 & 5 never stalled)
 ```
 
 *Figure 2. Packet-loss trace: under HTTP/2, one dropped TCP segment freezes every in-flight stream inside the kernel; under HTTP/3, QUIC delivers Streams 3 and 5 immediately while retransmitting only Stream 1.*
@@ -261,17 +265,17 @@ With $k = 6$ H1 connections, a loss stalls ~$1/k$ of work. With one H2 connectio
 
 ```mermaid
 sequenceDiagram
-    participant B as Corporate Browser
-    participant FW as Enterprise Firewall / VPN (Drops UDP > 1280B or Port 443)
+    participant B as Corp Browser
+    participant FW as Enterprise FW (Drops UDP/443)
     participant Edge as CDN / Edge LB
 
     B->>Edge: Visit 1 over TCP/443 (HTTP/2)
-    Edge-->>B: 200 OK + alt-svc h3=":443", ma=86400
-    Note over B: Caches Alt-Svc for 24h! Next request tries QUIC
-    B->>FW: QUIC Initial (1200B+ UDP Padding on Port 443)
-    FW--xB: Silent Drop! (VPN blocks UDP/443 or drops oversized UDP)
-    Note over B: Client HTTP library waits 4,500 ms before falling back to HTTP/2 TCP!
-    B->>Edge: Finally falls back to TCP/443 (HTTP/2) -> 200 OK at T+4.5s
+    Edge-->>B: 200 OK + alt-svc h3=":443"
+    Note over B: Caches Alt-Svc -> next req tries QUIC
+    B->>FW: QUIC Initial (1200B+ UDP/443)
+    FW--xB: Silent Drop!
+    Note over B: Waits 4,500 ms before fallback!
+    B->>Edge: Fallback TCP/443 (HTTP/2) -> 200 OK at T+4.5s
 ```
 
 ### Root Cause Analysis

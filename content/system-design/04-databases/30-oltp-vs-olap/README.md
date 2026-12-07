@@ -40,11 +40,13 @@ Finance runs a 2-year revenue scan on production at 09:00 Monday. Checkout crawl
 - **OLAP:** counting every item’s price across the warehouse — walk only the **price aisle** (column), not every full pallet.
 
 ```mermaid
-flowchart LR
+flowchart TD
   subgraph OLTP
+    direction LR
     A["thousands of tiny key lookups"] --> R["row store"]
   end
   subgraph OLAP
+    direction LR
     B["few huge GROUP BYs"] --> C["column store"]
   end
   R -->|ETL/ELT/CDC| C

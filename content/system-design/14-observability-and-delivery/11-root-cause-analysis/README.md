@@ -37,8 +37,8 @@ When an unfamiliar SEV-1 hits—say, checkout $p_{99}$ latency spikes from 80 ms
 ## 2. Anatomy: The Incident Triage & 5-Whys Funnel
 
 ```mermaid
-flowchart LR
-    S["1. Symptom (RED: p99 4.5s)"] --> M{"2. Blast Radius?"}
+flowchart TD
+    S["1. Symptom (RED: p99 4.5s)"] --> M["2. Blast Radius?"]
     M -->|"Recent Deploy / Flag"| RB["Mitigate: Rollback / Flip Flag"]
     M -->|"Resource Saturated (USE)"| SC["Mitigate: Shed Load / Failover / Scale"]
     RB --> E["3. Preserve Evidence (Traces, Dumps, Logs)"]
@@ -133,13 +133,13 @@ Checkout $p_{50}$ is 45 ms, $p_{99}$ jumps to 4,500 ms, and pod CPU is only **12
 
 ```mermaid
 flowchart TD
-    A["Incident Starts (SLI Breach)"] --> B{"All Regions/AZs?"}
-    B -->|"No (Single AZ)"| C["Isolate & Drain AZ (Network/Hardware)"]
-    B -->|"Yes"| D{"Recent Deploy or Config?"}
-    D -->|"Yes (< 60m)"| E["Rollback / Revert Flag Immediately"]
-    D -->|"No"| F{"Trace: App CPU or Downstream Wait?"}
-    F -->|"App CPU / Memory"| G["Capture pprof/Heap Dump -> Scale/Shed"]
-    F -->|"Downstream Wait"| H["Check USE on DB/Cache/Queue/3rd-Party"]
+    A["Incident (SLI Breach)"] --> B["All Regions/AZs?"]
+    B -->|"Single AZ"| C["Drain AZ"]
+    B -->|"All"| D["Recent Deploy (<60m)?"]
+    D -->|"Yes"| E["Rollback / Revert Flag"]
+    D -->|"No"| F["Trace: CPU or Wait?"]
+    F -->|"CPU/Mem"| G["pprof -> Scale/Shed"]
+    F -->|"Wait"| H["Check USE (DB/Cache)"]
 ```
 
 | Question | Answer |

@@ -121,32 +121,39 @@ Parallel gRPC helps latency but tightens the joint success probability—set dea
 
 ```mermaid
 flowchart TD
-    A[Who calls this API?] --> B{Unknown external?}
-    B -->|Yes| R[REST + JSON + OpenAPI]
-    B -->|No| C{Own UIs needing varied shapes?}
-    C -->|Yes| G[GraphQL BFF]
-    C -->|No| D{Service-to-service high volume?}
-    D -->|Yes| GR[gRPC + deadlines]
-    D -->|No| R
+    A[Who calls this API?] -->|External / default| R[REST + OpenAPI]
+    A -->|Varied UIs| G[GraphQL BFF]
+    A -->|High-QPS S2S| GR[gRPC + deadlines]
 ```
+
+#### First-Party Mobile via GraphQL BFF
 
 ```mermaid
 sequenceDiagram
     participant M as Mobile
     participant BFF as GraphQL BFF
-    participant O as Orders gRPC
-    participant I as Inventory gRPC
-    participant P as Partner
-    participant GW as REST Gateway
+    participant Svc as Orders / Inventory gRPC
 
-    M->>BFF: one ProductPage query (~100ms RTT)
+    M->>BFF: ProductPage query (~100ms RTT)
     par
-        BFF->>O: GetProduct deadline 200ms
-        BFF->>I: CheckStock deadline 200ms
+        BFF->>Svc: GetProduct (200ms)
+        BFF->>Svc: CheckStock (200ms)
     end
     BFF-->>M: shaped JSON
+```
+
+#### Partner Traffic via REST Gateway
+
+```mermaid
+sequenceDiagram
+    participant P as Partner
+    participant GW as REST Gateway
+    participant C as CDN / Cache
+
     P->>GW: GET /v1/products?updated_after=...
-    GW-->>P: 200 (possibly CDN cached 60s)
+    GW->>C: check 60s cache
+    C-->>GW: cached response
+    GW-->>P: 200 OK
 ```
 
 ---

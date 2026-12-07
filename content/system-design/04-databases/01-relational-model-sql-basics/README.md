@@ -37,24 +37,16 @@ An online shop has customers, orders, and order items. Finance asks: revenue per
 erDiagram
     CUSTOMERS ||--o{ ORDERS : places
     ORDERS ||--|{ ORDER_ITEMS : contains
-    PRODUCTS ||--o{ ORDER_ITEMS : "sold as"
     CUSTOMERS {
         bigint id PK
-        text email UK
-        text name
     }
     ORDERS {
         bigint id PK
         bigint customer_id FK
-        text status
-        timestamptz created_at
     }
     ORDER_ITEMS {
         bigint id PK
         bigint order_id FK
-        bigint product_id FK
-        int quantity
-        numeric unit_price
     }
 ```
 

@@ -29,11 +29,11 @@
 This lesson **integrates** prior ones into one whiteboard pass. **Not** a new formula—it's choreography under time pressure.
 
 ```mermaid
-flowchart LR
-    A["1. Assume<br/>100M/day, 100:1, 5y"] --> B["2. Traffic<br/>1k W / 100k R (3x peak)"]
-    B --> C["3. Storage<br/>90 TB -> 270 TB @3x"]
-    C --> D["4. BW & Cache<br/>1.2 Gbps, 20 GB Redis"]
-    D --> E["5. Servers<br/>100 nodes @60% cap"]
+flowchart TD
+    A["1. Assume: 100M/d, 100:1, 5y"] --> B["2. Traffic: 1k W / 100k R (3x)"]
+    B --> C["3. Storage: 90 -> 270 TB @3x"]
+    C --> D["4. BW/Cache: 1.2 Gbps, 20 GB"]
+    D --> E["5. Servers: 100 @60% cap"]
 
     style A fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
     style B fill:#dcfce7,stroke:#16a34a,color:#14532d
@@ -106,7 +106,7 @@ Base62 length: $62^7\approx 3.5\times 10^{12}$ codes ≫ 180 B links—namespace
 ## Protocol & Network Deep Dive
 
 ```mermaid
-flowchart LR
+flowchart TD
   C[Clients 300k rps peak] --> LB
   LB --> APP[App ~100]
   APP -->|mostly hits| R[(Redis ~20GB)]

@@ -35,22 +35,26 @@ Consider an e-commerce checkout flow. When a user clicks **Pay Now**, the Order 
 
 ## 2. Anatomy: REST vs gRPC vs Event-Driven Flow
 
+#### Synchronous Chain (Temporal + Availability Coupling)
+
 ```mermaid
-flowchart LR
-    subgraph sync["Synchronous Chain (Temporal + Availability Coupling)"]
-        C1["Client"] -->|HTTP/JSON| O1["Order Service"]
-        O1 -->|gRPC| P1["Payment (120 ms)"]
-        O1 -->|gRPC| I1["Inventory (45 ms)"]
-        O1 -->|REST| E1["Email (600 ms)"]
-    end
-    subgraph hybrid["Hybrid Architecture (Sync Core + Async Fan-Out)"]
-        C2["Client"] -->|HTTP/JSON| O2["Order Service"]
-        O2 -->|gRPC Sync| P2["Payment (120 ms)"]
-        O2 -->|Outbox Publish| K[("Kafka / RabbitMQ")]
-        K --> I2["Inventory Consumer"]
-        K --> E2["Email Consumer"]
-        K --> L2["Loyalty Consumer"]
-    end
+flowchart TD
+    C1["Client"] -->|HTTP/JSON| O1["Order Service"]
+    O1 -->|gRPC| P1["Payment (120 ms)"]
+    O1 -->|gRPC| I1["Inventory (45 ms)"]
+    O1 -->|REST| E1["Email (600 ms)"]
+```
+
+#### Hybrid Architecture (Sync Core + Async Fan-Out)
+
+```mermaid
+flowchart TD
+    C2["Client"] -->|HTTP| O2["Order Svc"]
+    O2 -->|gRPC| P2["Payment (120ms)"]
+    O2 -->|Outbox| K[("Kafka / MQ")]
+    K --> I2["Inventory"]
+    K --> E2["Email"]
+    K --> L2["Loyalty"]
 ```
 
 In the hybrid architecture, **only** the Payment authorization remains synchronous because the user cannot be shown "Order Confirmed" if the card is declined. Inventory, Email, and Loyalty consume `OrderPlaced` asynchronously.
@@ -161,18 +165,17 @@ How do sync chains and async brokers behave under partial degradation? Consider 
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant O as Order Service
-    participant DB as Orders DB (Outbox)
-    participant P as Payment (gRPC)
-    participant K as Kafka Broker
+    participant O as Order Svc + DB
+    participant P as Payment / Kafka
+
     C->>O: POST /orders (timeout 500ms)
     O->>P: Authorize(deadline=200ms)
     P-->>O: Authorized (110ms)
-    O->>DB: BEGIN · INSERT order · INSERT outbox · COMMIT
+    O->>O: TX: INSERT order + outbox
     O-->>C: 201 Created (145ms)
-    Note over DB,K: Async Outbox Relay
-    DB->>K: Publish OrderPlaced (idempotency_key)
-    K-->>DB: Ack
+    Note over O,P: Async Outbox Relay
+    O->>P: Publish OrderPlaced to Kafka
+    P-->>O: Ack
 ```
 
 | Question | Answer |
@@ -220,8 +223,8 @@ At hyper-growth scale, Uber's early Python/Node microservices communicated over 
 - **Cascading Timeouts:** A 300 ms slowdown in a non-critical pricing-analytics service stalled trip dispatch because synchronous HTTP calls lacked propagated deadlines.
 
 ```mermaid
-flowchart LR
-    E["API Gateway (REST/JSON External)"] -->|gRPC + Deadline| D["Dispatch Service (Go)"]
+flowchart TD
+    E["API Gateway (REST/JSON)"] -->|gRPC + Deadline| D["Dispatch Service (Go)"]
     D -->|gRPC Sync| P["Pricing Engine"]
     D -->|Outbox Event| K[("Kafka Event Bus")]
     K --> A["Analytics Consumer"]

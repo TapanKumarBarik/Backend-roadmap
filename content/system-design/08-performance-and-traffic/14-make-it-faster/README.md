@@ -43,7 +43,7 @@
 ```
 
 ```mermaid
-flowchart LR
+flowchart TD
     T["Target"] --> Tr["Trace"]
     Tr --> P["Profile"]
     P --> F["Fix biggest"]
@@ -136,23 +136,18 @@ Never declare victory from a single local run—use [load tests](../11-load-test
 ```mermaid
 sequenceDiagram
     participant Page
-    participant User
-    participant Product
-    participant Recs
-    participant Reviews
+    participant Core as User + Product
+    participant Feed as Recs + Reviews
 
-    Note over Page: BEFORE — sequential 4×400 ms
-    Page->>User: 400ms
-    Page->>Product: 400ms
-    Page->>Recs: 400ms
-    Page->>Reviews: 400ms
+    Note over Page: BEFORE — sequential 4x400 ms
+    Page->>Core: User (400 ms)
+    Page->>Core: Product (400 ms)
+    Page->>Feed: Recs, then Reviews (800 ms)
 
-    Note over Page: AFTER — parallel gather
+    Note over Page: AFTER — parallel gather (400 ms)
     par
-        Page->>User: 400ms
-        Page->>Product: 400ms
-        Page->>Recs: 400ms
-        Page->>Reviews: 400ms
+        Page->>Core: User + Product (400 ms)
+        Page->>Feed: Recs + Reviews (400 ms)
     end
 ```
 
@@ -202,16 +197,15 @@ Stop when the **target** is met—further gains cost more.
 ```mermaid
 sequenceDiagram
     participant Team
-    participant Rewrite as Language Rewrite
+    participant App as Service
     participant Trace
-    participant Fix as Index + Parallel Queries
 
-    Team->>Rewrite: 6 months
-    Rewrite-->>Team: p95 −8%
+    Team->>App: Language rewrite (6 months)
+    App-->>Team: p95 −8%
     Team->>Trace: Measure finally
     Trace-->>Team: 70% waiting on sequential DB
-    Team->>Fix: 2 days
-    Fix-->>Team: latency −60%
+    Team->>App: Index + parallel queries (2 days)
+    App-->>Team: latency −60%
 ```
 
 **The Fix:** Require trace + profile before optimization projects; prefer cheap wins; track targets.

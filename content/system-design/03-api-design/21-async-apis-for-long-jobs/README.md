@@ -42,19 +42,16 @@ A user uploads a 300-page PDF. Parsing, chunking, embedding, and indexing take ~
 sequenceDiagram
     participant Client
     participant API
-    participant Store as Job store
-    participant Worker
+    participant Back as Job Store / Worker
 
     Client->>API: POST /documents (PDF)
-    API->>Store: save file + job j81
-    API->>Worker: enqueue
+    API->>Back: save file + job j81 + enqueue
     API-->>Client: 202 Accepted + Location /jobs/j81
     loop poll
         Client->>API: GET /jobs/j81
         API-->>Client: running 40%, Retry-After: 5
     end
-    Worker->>Store: succeeded + result link
-    Client->>API: GET /jobs/j81
+    Client->>API: GET /jobs/j81 (worker done)
     API-->>Client: succeeded → /documents/d42
 ```
 
@@ -198,16 +195,15 @@ Cancel: `POST /jobs/j81:cancel` or `DELETE /jobs/j81`; workers check a flag betw
 sequenceDiagram
     participant Mobile
     participant API
-    participant ES as Heavy pipeline
-    participant Worker
+    participant Back as Pipeline / Worker
 
     Mobile->>API: upload (retry×3, no key)
-    API->>Worker: 3 duplicate jobs
+    API->>Back: 3 duplicate jobs
     loop every 1s × 50k jobs
         Mobile->>API: GET status
-        API->>ES: recompute progress
+        API->>Back: recompute progress
     end
-    Note over Worker: starved of CPU/IO
+    Note over Back: starved of CPU/IO
 ```
 
 **Fix:** Always async; idempotency keys; status from Redis/row only; `Retry-After: 5`; webhooks; checkpoints; job timeout sweeper.

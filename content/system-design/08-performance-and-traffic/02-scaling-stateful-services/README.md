@@ -116,19 +116,16 @@ $$\text{Expected conflicting writes} \approx \lambda \cdot T$$
 
 ```mermaid
 sequenceDiagram
-    participant N_B as Node B (owner p7)
-    participant Coord as etcd / ZK
+    participant N_B as Node B (p7)
+    participant Coord as etcd / ZK + Router
     participant N_C as Node C
-    participant R as Router
 
     N_B--xCoord: Heartbeat lost
-    Coord->>Coord: Map update p7 → Node C (epoch+1)
-    Coord->>N_C: Assign p7
+    Coord->>Coord: Map p7 -> Node C (epoch+1)
+    Coord->>N_C: Assign p7 + push map to Router
     N_C->>N_C: Rebuild snapshot + log replay
-    Coord->>R: Push new map (revision)
     Note over N_B: Stale writes rejected (fencing token)
-    R->>N_C: Requests for keys in p7
-    N_C-->>R: Serve · buffered requests resume
+    Coord->>N_C: Route p7 requests -> serve
 ```
 
 **Assignment options:**

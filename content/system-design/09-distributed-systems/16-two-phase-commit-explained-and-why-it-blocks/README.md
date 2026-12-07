@@ -47,9 +47,9 @@ sequenceDiagram
     participant D2 as DB 2 (credit B)
     C->>D1: PREPARE
     C->>D2: PREPARE
-    D1-->>C: YES (prepared, locks held)
-    D2-->>C: YES (prepared, locks held)
-    C->>C: log "commit" (the decision point)
+    D1-->>C: YES (locks held)
+    D2-->>C: YES (locks held)
+    Note over C: log "commit" (decision point)
     C->>D1: COMMIT
     C->>D2: COMMIT
     D1-->>C: ack
@@ -169,12 +169,10 @@ sequenceDiagram
     C->>D2: PREPARE
     D1-->>C: YES
     D2-->>C: YES
-    Note over C: crashes after collecting YES votes
-    Note over D1,D2: prepared, locks held, cannot decide alone
-    Note over D1,D2: other queries on those rows block
-    C->>C: recovers, reads its log
-    C->>D1: COMMIT (or ABORT)
-    C->>D2: COMMIT (or ABORT)
+    Note over D1,D2: prepared, locks held; other queries block
+    Note over C: crashes after YES; recovers from log
+    C->>D1: COMMIT / ABORT
+    C->>D2: COMMIT / ABORT
 ```
 
 **Why not 3PC?** Three-phase commit adds a pre-commit phase to avoid blocking, but it assumes bounded delays and is not safe under network partitions, so it is rarely used. The practical fix is to make the **coordinator and participants fault tolerant**: each is itself a Raft or Paxos group, so they do not disappear. Gray and Lamport's *Paxos Commit* formalises this: the commit decision is made by consensus instead of a single coordinator.
@@ -213,16 +211,21 @@ sequenceDiagram
 
 **2PC done right inside Spanner.** The Spanner paper explains that each participant is a Paxos group: if a transaction involves only one Paxos group, "as is the case for most transactions", it can bypass the transaction manager. For multi-group transactions it runs two-phase commit across the groups' leaders, and "two-phase commit generates a Paxos write for the prepare phase". Because every participant and the coordinator are replicated, a single machine failure does not leave a transaction in doubt. The paper reports (Table 4) that two-phase commit "can scale to a reasonable number of participants": up to 50 is reasonable in both mean and 99th-percentile latency, and latencies "start to rise noticeably at 100 participants".
 
+#### Plain 2PC
+
 ```mermaid
 flowchart LR
-    subgraph naive["Plain 2PC"]
-        C1[coordinator: a single process] -->|crash| B[participants block]
-    end
-    subgraph spanner["2PC over Paxos groups"]
-        C2[coordinator group] --- P1[participant group 1]
-        C2 --- P2[participant group 2]
-    end
-    spanner --> OK[a machine failure does not leave anything in doubt]
+    C1[coordinator: single process] -->|crash| B[participants block]
+```
+
+#### 2PC over Paxos groups
+
+```mermaid
+flowchart TD
+    C2[coordinator group] --- P1[participant 1]
+    C2 --- P2[participant 2]
+    P1 --> OK[machine failure leaves nothing in doubt]
+    P2 --> OK
 ```
 
 **Lesson:** 2PC is not "bad", it is *dangerous when the coordinator is a single point of failure*. Databases that replicate the coordinator and participants with consensus get atomic commit without the blocking; independent microservices usually cannot, which is why they use sagas.

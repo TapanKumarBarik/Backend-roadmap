@@ -93,18 +93,15 @@ Read the numbers: each ACK is the other side's number, plus one.
 ```mermaid
 sequenceDiagram
     participant Client as Client Socket
-    participant SynQ as Server Kernel SYN Queue
-    participant AcceptQ as Server Kernel Accept Queue
+    participant Kernel as Server Kernel (SYN + Accept Q)
     participant App as Server App
 
-    Note over Client: CLOSED -> SYN_SENT
-    Client->>SynQ: 1. SYN seq=4000 MSS=1460
-    Note over SynQ: LISTEN -> SYN_RCVD (Half-Open Slot)
-    SynQ-->>Client: 2. SYN-ACK seq=9000 ack=4001 MSS=1460
-    Client->>AcceptQ: 3. ACK seq=4001 ack=9001 (+ Optional First Payload)
-    Note over Client: SYN_SENT -> ESTABLISHED
-    Note over AcceptQ: Moves from SYN Queue to Accept Queue (ESTABLISHED)
-    App->>AcceptQ: accept() pops established socket
+    Client->>Kernel: 1. SYN seq=4000 MSS=1460
+    Note over Kernel: SYN Queue: SYN_RCVD (Half-Open)
+    Kernel-->>Client: 2. SYN-ACK seq=9000 ack=4001
+    Client->>Kernel: 3. ACK seq=4001 ack=9001
+    Note over Kernel: Accept Queue (ESTABLISHED)
+    App->>Kernel: accept() pops socket
 ```
 
 ### Why Three Messages, and Why Random Numbers?
@@ -271,19 +268,15 @@ A blue-green Redis migration stood up a new cache shard in a subnet whose securi
 sequenceDiagram
     participant Worker as API Worker Pool
     participant Kernel as Linux TCP Stack
-    participant SG as Security Group (Silent DROP)
+    participant SG as Security Group (DROP)
 
-    Worker->>Kernel: connect(10.42.8.15 port 6379) with no connectTimeout
+    Worker->>Kernel: connect(10.42.8.15:6379) no timeout
     Kernel->>SG: SYN #1 at t=0s
-    SG--xKernel: Silently Dropped (No RST)
-    Kernel->>SG: SYN #2 at t=1s
-    Kernel->>SG: SYN #3 at t=3s (waited 2s)
-    Kernel->>SG: SYN #4 at t=7s (waited 4s)
-    Kernel->>SG: SYN #5 at t=15s (waited 8s)
-    Kernel->>SG: SYN #6 at t=31s (waited 16s)
-    Kernel->>SG: SYN #7 at t=63s (waited 32s)
-    Note over Kernel: Waits 64s Final Window -> ETIMEDOUT at ~127s
-    Kernel-->>Worker: Socket Fails After 127 Seconds (Worker Pool Exhausted)
+    SG--xKernel: Silently dropped (no RST)
+    Kernel->>SG: SYN #2..#6 (1s, 3s, 7s, 15s, 31s)
+    Kernel->>SG: SYN #7 at t=63s
+    Note over Kernel: Waits 64s -> ETIMEDOUT at ~127s
+    Kernel-->>Worker: Fails after 127s (pool exhausted)
 ```
 
 #### Root Cause Analysis

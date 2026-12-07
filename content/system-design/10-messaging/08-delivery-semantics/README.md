@@ -36,18 +36,24 @@ A consumer pulls `PaymentCaptured ($120)` from Kafka offset 410. Halfway through
 
 ## 2. Anatomy: Commit-Before vs. Commit-After vs. Auto-Commit
 
+#### At-Most-Once: Commit Before Process
+
+#### At-Most-Once: Commit Before Process
+
 ```mermaid
-flowchart LR
-    subgraph amo["At-Most-Once: Commit Before Process"]
-        A1["Poll offset 410"] --> A2["Commit offset 411"]
-        A2 --> A3["Process / Write DB"]
-        A3 -. "Crash before DB write" .-> A4["LOST: Restart reads 411"]
-    end
-    subgraph alo["At-Least-Once: Process Before Commit"]
-        B1["Poll offset 410"] --> B2["Write DB (commit)"]
-        B2 --> B3["Commit offset 411"]
-        B2 -. "Crash before offset commit" .-> B4["DUPLICATE: Restart replays 410"]
-    end
+flowchart TD
+    A1["Poll offset 410"] --> A2["Commit offset 411"]
+    A2 --> A3["Process / Write DB"]
+    A3 -. "Crash before DB" .-> A4["LOST: Restart reads 411"]
+```
+
+#### At-Least-Once: Process Before Commit
+
+```mermaid
+flowchart TD
+    B1["Poll offset 410"] --> B2["Write DB (commit)"]
+    B2 --> B3["Commit offset 411"]
+    B2 -. "Crash before offset" .-> B4["DUPLICATE: Replays 410"]
 ```
 
 | Dimension | At-Most-Once | At-Least-Once | At-Least-Once + Idempotency |

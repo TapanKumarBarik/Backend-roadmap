@@ -36,19 +36,21 @@ A SaaS platform starts in `us-east-1` (Virginia). European users complain about 
 
 ## 2. Anatomy: Home-Region Routing vs Multi-Writer Active-Active
 
+#### Pattern A: Home-Region Pinning (no write conflicts)
+
+```mermaid
+flowchart TD
+    U1["EU User"] -->|"GeoDNS"| E1["EU App"] -->|"Local Read (5ms)"| DB_EU[("EU DB (Home)")]
+    U2["EU User in US"] --> E2["US App"] -->|"Proxy Write (80ms)"| DB_EU
+```
+
+#### Pattern B: Multi-Writer Active-Active (conflict risk)
+
 ```mermaid
 flowchart LR
-    subgraph HR["Pattern A: Home-Region Pinning (No Write Conflicts)"]
-        U1["EU User"] -->|"GeoDNS"| E1["EU Edge / App"]
-        E1 -->|"Local Read (5 ms)"| DB_EU[("EU DB (Home for EU)")]
-        U2["EU User traveling in US"] -->|"Write"| E2["US App"]
-        E2 -->|"Proxy Write (80 ms)"| DB_EU
-    end
-    subgraph MW["Pattern B: Multi-Writer Active-Active (Conflict Risk)"]
-        A1["US Writer"] -->|"Write K=1 @ t=100"| D1[("US Primary")]
-        A2["EU Writer"] -->|"Write K=2 @ t=100"| D2[("EU Primary")]
-        D1 <-->|"Async Replication (80 ms)"| D2
-    end
+    A1["US Writer"] -->|"K=1 @ t=100"| D1[("US Primary")]
+    A2["EU Writer"] -->|"K=2 @ t=100"| D2[("EU Primary")]
+    D1 <-->|"Async (80ms)"| D2
 ```
 
 In **Pattern A (Home-Region)**, every user or tenant has exactly one home region (`home_region = eu-west-1`). Reads are served locally from read replicas; writes for that tenant always route to their home region, guaranteeing linearizability per tenant with zero conflicts. In **Pattern B (Multi-Writer)**, both US and EU accept writes to key `K` locally in 5 ms, then asynchronously reconcile—requiring Last-Write-Wins (LWW), CRDTs, or application-level conflict resolution.
@@ -137,12 +139,11 @@ $$A_{\text{multi}} = 1 - (1 - 0.9995)^2 = 1 - 2.5 \times 10^{-7} = \mathbf{99.99
 sequenceDiagram
     participant US as US Node (pt=100, l=0)
     participant EU as EU Node (pt=95, l=0)
-    US->>US: Local Write K="alpha" -> HLC=(100, 1, "us")
-    US->>EU: Replicate K="alpha" @ HLC=(100, 1, "us")
-    Note over EU: EU physical clock is behind (95 < 100)
-    EU->>EU: Advance HLC = max(pt_eu, msg_pt) = (100, 2, "eu")
-    EU->>EU: Local Write K="beta" -> HLC=(100, 2, "eu")
-    Note over US,EU: Deterministic total order: (100,2,"eu") > (100,1,"us")
+    US->>US: Write K="alpha" -> HLC=(100,1,"us")
+    US->>EU: Replicate K="alpha" @ (100,1,"us")
+    Note over EU: EU clock behind (95 < 100)
+    EU->>EU: Advance HLC=(100,2,"eu"); Write K="beta"
+    Note over US,EU: Total order: (100,2,"eu") > (100,1,"us")
 ```
 
 An **HLC** combines physical time ($pt$) with a logical counter ($l$) and node tie-breaker. Even if EU's physical clock lags behind US by 5 ms, receiving US's message bumps EU's HLC past US's, preserving causal ordering without needing atomic clocks.
@@ -184,9 +185,9 @@ A global SaaS ran Active-Active across `us-east-1`, `eu-west-1`, and `ap-northea
 
 ```mermaid
 flowchart TD
-    CI["Global CI/CD Pipeline"] -->|"Simultaneous Config Push"| US["us-east-1 (Down)"]
-    CI -->|"Simultaneous Config Push"| EU["eu-west-1 (Down)"]
-    CI -->|"Simultaneous Config Push"| AP["ap-northeast-1 (Down)"]
+    CI["Global CI/CD Pipeline"] -->|"Config Push"| US["us-east-1"]
+    CI -->|"Config Push"| EU["eu-west-1"]
+    CI -->|"Config Push"| AP["ap-northeast-1"]
     Note["100% Global Outage despite 3 regions!"]
 ```
 

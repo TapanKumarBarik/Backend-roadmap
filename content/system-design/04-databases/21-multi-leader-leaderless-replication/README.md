@@ -53,15 +53,13 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant R1
-    participant R2
-    participant R3
-    C->>R1: write v2
-    C->>R2: write v2
+    participant R12 as "Replicas 1 & 2 (W=2)"
+    participant R3 as "Replica 3"
+    C->>R12: write v2
     Note over R3: still v1
-    C->>R2: read
-    C->>R3: read
-    Note over C: see v2 and v1 → return v2 (W+R>N)
+    C->>R12: read R2 -> v2
+    C->>R3: read R3 -> v1
+    Note over C: see v2 & v1 -> return v2 (W+R > N)
 ```
 
 *Figure 2. $N=3,W=2,R=2$: any 2 readers overlap the 2 writers.*
@@ -161,12 +159,10 @@ Unique constraints & auto-increment **break** across leaders (two regions create
 
 ```mermaid
 flowchart TB
-    Read["Read R replicas"] --> Detect["versions differ"]
-    Detect --> Return["return newest"]
-    Detect --> RR["write back to stale = read repair"]
-    Down["Replica down on write"] --> Hint["peer stores hint"]
-    Hint --> HH["hand off when back"]
-    Rare["cold keys"] --> AE["Merkle anti-entropy"]
+    Read["Read R replicas -> versions differ?"] --> Return["Return newest"]
+    Read --> RR["Read repair (write back)"]
+    Return ~~~ Down
+    Down["Replica down -> peer hint -> handoff"] ~~~ Rare["Cold keys -> Merkle anti-entropy"]
 ```
 
 *Figure 3. Read repair, hinted handoff, anti-entropy.*

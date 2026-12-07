@@ -38,16 +38,11 @@ A user clicks "Pay Now." The request hits the API gateway, calls Auth, Checkout,
 ## 2. Anatomy: Context Propagation Across Sync and Async Hops
 
 ```mermaid
-flowchart LR
-    U["Client"] -->|"1. No header"| GW["API Gateway (Edge)"]
-    GW -->|"2. Generates trace_id=4bf9..., span_id=A1"| CO["Checkout Service"]
-    CO -->|"3. traceparent: 00-4bf9...-B2-01"| PAY["Payment Service"]
-    CO -->|"4. Kafka Header: traceparent=00-4bf9...-C3-01"| K[("Kafka Topic")]
-    K -->|"5. Consumer extracts C3 as parent"| EM["Email Worker (span_id=D4)"]
-    GW -.->|"Log: trace_id=4bf9 span=A1"| LOGS[("Log Aggregator")]
-    CO -.->|"Log: trace_id=4bf9 span=B2"| LOGS
-    PAY -.->|"Log: trace_id=4bf9 span=C3"| LOGS
-    EM -.->|"Log: trace_id=4bf9 span=D4"| LOGS
+flowchart TD
+    GW["Client -> API Gateway (trace_id=4bf9, A1)"] -->|"2. B2"| CO["Checkout Service"]
+    CO -->|"3. traceparent"| PAY["Payment (C3)"]
+    CO -->|"4. Kafka"| EM["Email Worker (D4)"]
+    GW & CO & PAY & EM -.->|"Log: trace_id=4bf9"| LOGS[("Log Aggregator")]
 ```
 
 At the edge, the API Gateway checks for an incoming `traceparent` header. Because external clients cannot be trusted to supply valid or non-colliding IDs, the edge **generates a fresh `trace_id`** (or records the untrusted client header as a span link/attribute) and starts the root span `A1`. Each downstream synchronous call receives `traceparent` with the **same `trace_id`** and the caller's `span_id` as its `parent_id`. When Checkout publishes to Kafka, it serializes `traceparent` into the **Kafka message headers**—not just the JSON payload—so the Email Worker extracts `C3` as its parent and continues the exact same trace.
@@ -139,21 +134,15 @@ Suppose Gateway receives 5,000 RPS and stamps `traceparent` with a 1% head-sampl
 
 ```mermaid
 sequenceDiagram
-    participant C as "External Client"
-    participant GW as "API Gateway (Edge)"
-    participant S1 as "Order Service"
-    participant K as "Kafka Broker"
-    participant W as "Fulfillment Worker"
+    participant GW as Client / API Gateway
+    participant S1 as Order Service
+    participant W as Kafka -> Worker
 
-    C->>GW: POST /orders (untrusted or missing traceparent)
-    GW->>GW: Generate trace_id=T1, root span=S0, flag=01
-    GW->>S1: POST /internal/orders [traceparent: 00-T1-S0-01]
-    S1->>S1: Extract T1, parent=S0 · create child span=S1
-    S1->>K: Produce OrderPlaced [header traceparent: 00-T1-S1-01]
+    GW->>S1: POST /orders (GW generates T1, S0)
+    S1->>S1: Extract T1, parent=S0 -> child span=S1
+    S1->>W: Produce OrderPlaced [traceparent: 00-T1-S1-01]
     S1-->>GW: 202 Accepted [X-Correlation-ID: T1]
-    GW-->>C: 202 Accepted [X-Request-ID: T1]
-    K->>W: Consume OrderPlaced [header traceparent: 00-T1-S1-01]
-    W->>W: Extract T1, parent=S1 · create child span=S2
+    W->>W: Consume -> child span=S2 (parent=S1)
 ```
 
 | Question | Answer |
@@ -199,16 +188,14 @@ During a Black Friday flash sale, a payment-reconciliation worker started deadlo
 
 ```mermaid
 sequenceDiagram
-    participant O as "Order Service"
-    participant Q as "SQS Queue"
-    participant W as "Worker Pool"
-    participant DB as "Postgres"
+    participant O as Order -> SQS
+    participant W as Worker
+    participant DB as Postgres
 
-    O->>Q: SendMessage (body + traceparent header)
-    Q->>W: ReceiveMessage
-    W->>W: Spawns goroutine WITHOUT ctx (context lost!)
+    O->>W: ReceiveMessage (traceparent)
+    Note over W: Spawns goroutine WITHOUT ctx!
     W->>DB: UPDATE orders (deadlock!)
-    W-.->W: Logs error with trace_id="" (invisible to query!)
+    Note over W: Logs error with trace_id="" (lost!)
 ```
 
 - **Root Cause:** The SQS consumer extracted `traceparent` into `ctx` on the poller thread, then dispatched `go processMessage(msg)` without passing `ctx`. The worker logged errors with `trace_id: ""`, making the deadlock invisible to trace-filtered dashboards for 45 minutes.

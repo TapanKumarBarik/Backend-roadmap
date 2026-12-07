@@ -177,22 +177,17 @@ $$P(\text{page fully loads}) = 0.99^{N}, \qquad P(\text{at least one failure}) =
 ```mermaid
 sequenceDiagram
     participant C as Mobile Client
-    participant GW as API Gateway
-    participant O as Order API
+    participant O as Gateway / Order API
     participant P as Payments
 
-    C->>GW: POST /orders/1001/cancellation<br/>Idempotency-Key: 7f3c-91ab
-    GW->>O: forward + auth subject
-    O->>O: load order · shipped? missing?
+    C->>O: POST /orders/1001/cancellation (Idem-Key)
     alt already shipped
         O-->>C: 409 Conflict
     else pending / paid
         O->>P: startRefund (async)
-        O-->>C: 202 Accepted · status cancelling
-        Note over C: response lost on cellular
-        C->>GW: retry same POST + same key
-        GW->>O: Idempotency-Key hit
-        O-->>C: same 202 (no second refund)
+        O-->>C: 202 Accepted (cancelling)
+        C->>O: retry POST + same key (lost response)
+        O-->>C: same 202 (no 2nd refund)
     end
 ```
 

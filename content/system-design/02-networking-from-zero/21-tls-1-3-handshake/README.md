@@ -62,18 +62,15 @@ Imagine mailing locked instructions across an ocean (`100 ms` round trip):
 
 ```mermaid
 sequenceDiagram
-    participant C as Client (Browser / SDK)
+    participant C as Client (Browser)
     participant S as TLS 1.3 Server
 
-    C->>S: TCP SYN (t = 0.0 RTT)
-    S-->>C: TCP SYN-ACK (t = 0.5 RTT)
-    Note over C: Generates ephemeral X25519 key_share + picks SNI & ALPN
-    C->>S: TCP ACK + ClientHello (key_share X25519, SNI, ALPN, AEAD suites) (t = 1.0 RTT)
-    Note over S: Computes shared secret -> HKDF handshake keys active!
-    S-->>C: ServerHello (X25519 share) + [Encrypted: Extensions, Certificate, CertificateVerify, Finished] (t = 1.5 RTT)
-    Note over C: Verifies cert + signature -> HKDF app keys active!
-    C->>S: [Encrypted: Client Finished + HTTP/2 GET /v1/orders] (t = 2.0 RTT)
-    S-->>C: [Encrypted: NewSessionTicket + HTTP/2 200 OK JSON] (t = 3.0 RTT)
+    C->>S: TCP SYN -> SYN-ACK -> ACK (0..1 RTT)
+    C->>S: ClientHello (X25519 share, SNI, ALPN) (1.0 RTT)
+    S-->>C: ServerHello + [Encrypted Cert, Verify, Fin] (1.5 RTT)
+    Note over C: Verifies cert -> HKDF app keys active
+    C->>S: [Encrypted Finished + HTTP/2 GET] (2.0 RTT)
+    S-->>C: [Encrypted NewSessionTicket + 200 OK] (3.0 RTT)
 ```
 
 *Figure 1. Full TCP + TLS 1.3 `1-RTT` handshake timeline: key agreement finishes in a single TLS round trip, encrypting the server's certificate and shipping the first HTTP response by `t = 3.0 RTT` (down from `4.0 RTT` in TLS 1.2).*
@@ -87,10 +84,10 @@ TLS 1.3 threw away every historically broken algorithm from TLS 1.0–1.2:
 
 ```mermaid
 flowchart LR
-    T1["Plain HTTP over TCP"] -->|"SYN/ACK (1) + HTTP (1)"| R1["2 RTT Total (Zero Secrecy)"]
-    T2["TCP + TLS 1.2"] -->|"TCP (1) + TLS Negotiate/KeyX (2) + HTTP (1)"| R2["4 RTT Total (Cold Start)"]
-    T3["TCP + TLS 1.3 (1-RTT)"] -->|"TCP (1) + TLS KeyShare (1) + HTTP (1)"| R3["3 RTT Total (Saves 1 Full RTT)"]
-    T4["TCP + TLS 1.3 (0-RTT PSK)"] -->|"TCP (1) + ClientHello & HTTP EarlyData Together (1)"| R4["2 RTT Total (Replay Risk on EarlyData!)"]
+    T1["Plain HTTP"] -->|"SYN + HTTP"| R1["2 RTT (No Secrecy)"]
+    T2["TLS 1.2"] -->|"TCP + 2 RTT TLS + HTTP"| R2["4 RTT (Cold)"]
+    T3["TLS 1.3 (1-RTT)"] -->|"TCP + 1 RTT TLS + HTTP"| R3["3 RTT (-1 RTT)"]
+    T4["TLS 1.3 (0-RTT)"] -->|"TCP + EarlyData"| R4["2 RTT (Replay Risk!)"]
 ```
 
 *Figure 2. Total cold-start round trips to first HTTP response byte across protocols: TLS 1.3 saves a full RTT on every cold TLS connection, while `0-RTT` overlaps TLS and HTTP at the price of anti-replay protection.*
@@ -268,18 +265,15 @@ Hybrid groups such as `X25519MLKEM768` add roughly `1.2 KB` to the `ClientHello`
 ```mermaid
 sequenceDiagram
     participant Att as Attacker Proxy
-    participant PoP1 as Edge PoP East (0-RTT On)
-    participant PoP2 as Edge PoP West (0-RTT On)
-    participant API as Coupon Origin (No Early-Data Check)
+    participant PoPs as Edge PoP East & West (0-RTT)
+    participant API as Coupon Origin
 
-    Note over Att: Captures legitimate PSK ClientHello + early_data POST /v1/coupons/redeem
-    Att->>PoP1: Sends Flight 1 (ClientHello + early_data POST)
-    Att->>PoP2: Replays identical Flight 1 byte-for-byte 5ms later!
-    Note over PoP1,PoP2: Both PoPs share PSK ticket key -> both decrypt early_data cleanly!
-    PoP1->>API: Forwards POST /v1/coupons/redeem (Early-Data=1 ignored)
-    PoP2->>API: Forwards replayed POST /v1/coupons/redeem
-    API-->>PoP1: 200 OK - Credits USD 50
-    API-->>PoP2: 200 OK - Credits USD 50 AGAIN!
+    Note over Att: Captures PSK ClientHello + early_data POST
+    Att->>PoPs: Sends Flight 1 to PoP East
+    Att->>PoPs: Replays Flight 1 to PoP West 5ms later!
+    Note over PoPs: Both PoPs share PSK key -> both decrypt!
+    PoPs->>API: Forwards POST /coupons/redeem (x2)
+    API-->>PoPs: 200 OK - Credits USD 50 TWICE!
 ```
 
 ### Root Cause Analysis

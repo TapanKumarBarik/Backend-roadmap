@@ -35,7 +35,7 @@
 Autoscaling adds checkout lanes when the queue gets long. Choose the right signal (queue length, not how tired cashiers look), accept that lanes take time to open, and do not open/close so often you waste more than you save.
 
 ```mermaid
-flowchart LR
+flowchart TD
     M["Metric: RPS / concurrency / queue / CPU"] --> S["Scaler HPA/KEDA/ASG"]
     S --> U["Scale up fast"]
     S --> D["Scale down slow"]
@@ -155,12 +155,11 @@ Latency-based scaling without stabilization oscillates: high latency → add pod
 
 ```mermaid
 sequenceDiagram
-    participant Traffic
     participant HPA
     participant Pods
     participant DB
 
-    Traffic->>Pods: spike RPS
+    Note over Pods: traffic spike RPS
     HPA->>Pods: scale 10 → 80
     Pods->>DB: 80 × 20 = 1600 conns
     Note over DB: max_connections=500

@@ -39,14 +39,14 @@ Consider a banking API receiving `DELETE /v1/accounts/acct_9921/cards/card_44`. 
 ## 2. Anatomy: The AuthN -> AuthZ Request Pipeline
 
 ```mermaid
-flowchart LR
-    C["Client"] -->|"1. Credential + Request"| GW["API Gateway (AuthN + Coarse PEP)"]
-    GW -->|"2. Verify Signature / Session"| IDP["Identity Store / JWKS"]
-    GW -->|"3. Invalid / Missing"| R401["401 Unauthorized"]
-    GW -->|"4. Verified Principal + Request"| SVC["Order Service (Fine-Grained PEP)"]
-    SVC -->|"5. Can principal do action on resource?"| PDP["Policy Decision Point (PDP)"]
-    PDP -->|"6a. Deny (Fail-Closed)"| R403["403 Forbidden"]
-    PDP -->|"6b. Allow"| DB[("Order DB")]
+flowchart TD
+    C["Client"] -->|"1. Request"| GW["API Gateway (AuthN)"]
+    GW -->|"2. Verify"| IDP["JWKS"]
+    GW -->|"3a. Bad"| R401["401"]
+    GW -->|"3b. OK"| SVC["Order Svc (PEP)"]
+    SVC -->|"4. Policy?"| PDP["PDP"]
+    PDP -->|"5a. Deny"| R403["403"]
+    PDP -->|"5b. Allow"| DB[("Order DB")]
 ```
 
 Separating **coarse-grained AuthN** at the gateway from **fine-grained AuthZ** inside the service prevents two classic failures:
@@ -143,26 +143,13 @@ What happens when AuthN/AuthZ boundaries degrade under load or misconfiguration?
 sequenceDiagram
     participant U as User Agent
     participant G as API Gateway (AuthN)
-    participant S as Billing Service (PEP)
-    participant P as Policy Engine (PDP)
-    participant D as Billing DB
+    participant S as Billing Service (PEP+PDP)
 
-    U->>G: GET /invoices/inv_42 (Bearer Token)
-    G->>G: Validate signature, exp, iss, aud
-    alt Token invalid or expired
-        G-->>U: 401 Unauthorized (WWW-Authenticate: Bearer)
-    else Token valid
-        G->>S: Forward request + signed Principal context (mTLS)
-        S->>D: Fetch invoice inv_42 (owner_id = user_99)
-        S->>P: Evaluate(principal=user_7, action=read, resource=inv_42, owner=user_99)
-        alt Policy denies
-            P-->>S: DENY
-            S-->>U: 404 Not Found (or 403 Forbidden)
-        else Policy allows
-            P-->>S: ALLOW
-            S-->>U: 200 OK (invoice JSON)
-        end
-    end
+    U->>G: GET /invoices/inv_42 (Bearer)
+    G->>G: Verify sig, exp, iss, aud (else 401)
+    G->>S: Forward + signed Principal (mTLS)
+    S->>S: Load inv_42 & evaluate PDP policy
+    S-->>U: 200 OK (Allow) | 404/403 (Deny)
 ```
 
 | Question | Answer |

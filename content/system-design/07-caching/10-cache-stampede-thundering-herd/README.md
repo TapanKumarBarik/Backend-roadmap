@@ -35,10 +35,10 @@
 Homepage data under one key, read 50,000 times per second. The key expires. In the next 100 ms thousands of requests miss and every one runs the same expensive query. The database slows, timeouts retry, and the site goes down — nothing was "broken"; the cache did exactly what it was told.
 
 ```mermaid
-flowchart LR
+flowchart TD
     Exp["key expires"] --> Miss["thousands of misses"]
     Miss --> DB[("database cliff")]
-    DB --> Retry["timeouts → retries"]
+    DB --> Retry["timeouts -> retries"]
     Retry --> DB
 ```
 
@@ -48,15 +48,14 @@ flowchart LR
 
 ```mermaid
 sequenceDiagram
-    participant R1 as Req1
-    participant R2 as Req2
-    participant C as Cache/Lock
+    participant R as Req1 / Req2
+    participant C as Cache / Lock
     participant D as DB
-    R1->>C: miss + win lock
-    R2->>C: miss + wait
-    R1->>D: one rebuild
-    R1->>C: SET + unlock
-    R2->>C: GET hit
+    R->>C: Req1: miss + win lock
+    R->>C: Req2: miss + wait
+    R->>D: Req1: one rebuild
+    R->>C: Req1: SET + unlock
+    R->>C: Req2: GET hit
 ```
 
 *Figure 2. Lock / single-flight: one rebuild, others share.*

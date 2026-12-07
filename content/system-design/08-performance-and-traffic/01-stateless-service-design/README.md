@@ -141,20 +141,15 @@ Kubernetes sends **SIGTERM**, marks the pod not-ready, then waits `terminationGr
 sequenceDiagram
     participant LB as Load Balancer
     participant Pod as API Pod
-    participant Redis as Redis Sessions
-    participant S3 as S3
-    participant K8s as kubelet
+    participant Store as S3 / Redis
 
     LB->>Pod: Request (upload start)
-    Pod->>S3: Generate presigned URL
-    Pod->>Redis: Optional session touch
+    Pod->>Store: Presigned URL + session touch
     Pod-->>LB: 200 {upload_url, key}
-    Note over LB,S3: Client PUTs bytes straight to S3
-    K8s->>Pod: SIGTERM (scale-in / deploy)
-    Pod->>LB: Fail readiness (stop new traffic)
-    Pod->>Pod: Drain in-flight (≤25s)
-    Pod-->>K8s: Exit 0
-    Note over Pod: No local blobs lost — key already in Postgres/S3
+    Note over LB,Store: Client PUTs bytes straight to S3
+    Pod->>LB: SIGTERM: fail readiness
+    Pod->>Pod: Drain in-flight (<=25s) & exit 0
+    Note over Pod: No local blobs lost (key in DB/S3)
 ```
 
 Cold vs warm: a brand-new pod needs env config and healthy connections to Redis/Postgres/S3—not a restored local disk. That is the twelve-factor payoff.
@@ -202,17 +197,15 @@ def upload(file: UploadFile, user=Depends(auth)):
 ```mermaid
 sequenceDiagram
     participant User
-    participant PodA as Pod A
-    participant Disk as Local Volume
+    participant PodA as Pod A (+ Local Disk)
     participant AS as Autoscaler
 
     User->>PodA: POST /avatars
-    PodA->>Disk: Write bytes
+    PodA->>PodA: Write bytes to local volume
     PodA-->>User: 200 OK (local URL)
     AS->>PodA: Scale-in / terminate
-    Note over Disk: Volume gone with pod
-    User->>PodA: GET image
-    Note over User: 404 — data unrecoverable
+    Note over PodA: Local volume gone with pod
+    User->>PodA: GET image -> 404 (unrecoverable)
 ```
 
 - **RCA:** Handlers treated local disk as durable storage. Statelessness was assumed, not enforced.

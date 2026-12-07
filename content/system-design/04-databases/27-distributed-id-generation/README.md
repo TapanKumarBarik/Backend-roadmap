@@ -44,17 +44,18 @@ Fifty order-service instances need unique IDs **now**, without asking a central 
 ```mermaid
 flowchart TB
   subgraph Bad["UUID v4 inserts"]
-    R["random leaf pages → splits, cold reads, bloat"]
+    R["random leaf pages -> splits, cold reads, bloat"]
   end
   subgraph Good["Snowflake / UUID v7"]
-    E["append at right edge → hot page in memory"]
+    E["append at right edge -> hot page in memory"]
   end
+  Bad ~~~ Good
 ```
 
 *Figure 1. Random vs time-ordered primary keys.*
 
 ```mermaid
-flowchart LR
+flowchart TD
   S["sign 0"] --> T["41-bit ms timestamp"]
   T --> W["10-bit worker"]
   W --> Q["12-bit sequence"]

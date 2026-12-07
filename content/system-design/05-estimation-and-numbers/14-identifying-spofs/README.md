@@ -29,12 +29,12 @@
 
 ```mermaid
 flowchart TD
-    Audit["Ask: What if this dies?"] --> Box["Box SPOF<br/>Single Primary DB"]
+    Audit["Ask: What if this dies?"] --> Box["Box SPOF<br/>Single DB"]
     Audit --> Arrow["Arrow SPOF<br/>Single LB / NAT"]
-    Audit --> Hidden["Hidden SPOF<br/>DNS, Certs, IdP, Secrets"]
-    Box -->|"Fix"| BoxFix["Multi-AZ + Auto Failover"]
-    Arrow -->|"Fix"| ArrowFix["Anycast / Dual-AZ LB"]
-    Hidden -->|"Fix"| HiddenFix["Multi-provider + Local Cache"]
+    Audit --> Hidden["Hidden SPOF<br/>DNS, Certs, IdP"]
+    Box -->|"Fix"| BoxFix["Multi-AZ +<br/>Auto Failover"]
+    Arrow -->|"Fix"| ArrowFix["Anycast /<br/>Dual-AZ LB"]
+    Hidden -->|"Fix"| HiddenFix["Multi-provider +<br/>Local Cache"]
 
     style Audit fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
     style Box fill:#fee2e2,stroke:#dc2626,color:#7f1d1d

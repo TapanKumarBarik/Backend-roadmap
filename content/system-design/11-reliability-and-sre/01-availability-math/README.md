@@ -37,21 +37,23 @@ A product manager asks for **99.99% ("four nines")** uptime for checkout. Your c
 
 ## 2. Anatomy: Series Chain vs Parallel Redundancy
 
+#### Series Chain (any single failure breaks the request)
+
+```mermaid
+flowchart TD
+    C1["Client"] --> GW["Gateway 99.95%"]
+    GW --> AU["Auth 99.95%"]
+    AU --> PG["Pay 99.90%"]
+    PG --> DB["DB 99.95%"]
+```
+
+#### Parallel Redundancy (succeeds if >= 1 replica is up)
+
 ```mermaid
 flowchart LR
-    subgraph series["Series Chain: any single failure breaks the request"]
-        direction LR
-        C1["Client"] --> GW["API Gateway (99.95%)"]
-        GW --> AU["Auth (99.95%)"]
-        AU --> PG["Payment (99.90%)"]
-        PG --> DB["Primary DB (99.95%)"]
-    end
-    subgraph parallel["Parallel Redundancy: request succeeds if >= 1 replica is up"]
-        direction LR
-        LB["Load Balancer"] --> N1["App Node AZ-1 (99.9%)"]
-        LB --> N2["App Node AZ-2 (99.9%)"]
-        LB --> N3["App Node AZ-3 (99.9%)"]
-    end
+    LB["Load Balancer"] --> N1["AZ-1 (99.9%)"]
+    LB --> N2["AZ-2 (99.9%)"]
+    LB --> N3["AZ-3 (99.9%)"]
 ```
 
 In a **series** topology, every component is a single point of failure (SPOF). If the Payment Gateway drops to 99.90%, the entire chain can *never* exceed 99.90%—and in fact drops to $0.9995^3 \times 0.9990 = 99.75\%$. In a **parallel** topology, three 99.9% nodes across independent Availability Zones fail simultaneously only if all three fail at the exact same time: $1 - (0.001)^3 = 99.9999999\%$ (nine nines) *in theory*—though in practice, the load balancer, DNS, or shared database in series caps the real number.
@@ -152,19 +154,16 @@ Notice the last two rows: adding just a **0.02% common-mode failure** (e.g., a s
 
 ```mermaid
 sequenceDiagram
-    participant C as Client
-    participant LB as Anycast / Global LB
-    participant P as Primary Region (AZ-A)
-    participant S as Standby Region (AZ-B)
-    C->>LB: HTTPS Request
-    LB->>P: Route to Primary
+    participant LB as Client / Anycast LB
+    participant P as Primary (AZ-A)
+    participant S as Standby (AZ-B)
+    LB->>P: HTTPS Request
     P-->>LB: 200 OK
-    Note over P: Hardware / AZ failure occurs
-    LB->>P: Health check (timeout 2s x 3)
+    Note over P: AZ-A hardware failure
+    LB->>P: Health check (2s x 3)
     P--xLB: Unreachable
-    LB->>S: Promote / Route to Standby
-    C->>LB: Next Request
-    LB->>S: Route to AZ-B
+    LB->>S: Promote & route to AZ-B
+    LB->>S: Next HTTPS Request
     S-->>LB: 200 OK
 ```
 
@@ -208,15 +207,15 @@ sequenceDiagram
 A major SaaS platform ran **active-active compute across 3 Availability Zones** inside `us-east-1` and advertised **99.99% availability** ($4.32\text{ min/month}$ budget). On paper, 3 AZs with 99.95% each gave $1 - (0.0005)^3 = 99.9999999\%$.
 
 ```mermaid
-flowchart LR
+flowchart TD
     U["Users"] --> LB["Regional LB"]
     LB --> AZ1["AZ-1 Workers"]
     LB --> AZ2["AZ-2 Workers"]
     LB --> AZ3["AZ-3 Workers"]
-    AZ1 --> CP["Shared Config & Auth DB (Single Primary)"]
+    AZ1 --> CP["Shared Auth/Config DB"]
     AZ2 --> CP
     AZ3 --> CP
-    CP -. "Bad schema migration locks table" .-> OUT["100% Outage (47 min)"]
+    CP -. "Bad migration locks table" .-> OUT["100% Outage (47 min)"]
 ```
 
 - **Root Cause:** All three "redundant" AZs depended synchronously on a single primary Config/Auth database. A routine schema migration acquired an `ACCESS EXCLUSIVE` lock on a hot table, blocking all auth lookups across all 3 AZs simultaneously.

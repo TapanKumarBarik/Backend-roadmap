@@ -41,20 +41,14 @@ Standard HTTP is walking up to a bank counter, filling out an `800`-byte paper s
 ```mermaid
 sequenceDiagram
     participant Client as Browser / Mobile Client
-    participant Gateway as WebSocket Gateway (Port 443)
+    participant Gateway as WebSocket Gateway (:443)
 
-    Client->>Gateway: GET /ws HTTP/1.1 with Upgrade websocket, Sec-WebSocket-Key
-    Note over Gateway: Computes Sec-WebSocket-Accept = Base64(SHA1(key + GUID))
-    Gateway-->>Client: 101 Switching Protocols with Sec-WebSocket-Accept
-    Note over Client,Gateway: HTTP framing ends - socket becomes full-duplex RFC 6455 pipe!
-    par Bidirectional Real-Time Frames
-        Client->>Gateway: Binary/Text Frame (FIN=1, MASK=1, 4-byte Masking Key)
-        Gateway-->>Client: Text Frame (FIN=1, MASK=0, 2-byte Header Only)
-    end
-    Gateway->>Client: Ping Frame (Opcode 0x9)
-    Client-->>Gateway: Pong Frame (Opcode 0xA within 10s deadline)
-    Gateway->>Client: Close Frame (Opcode 0x8, Code 1001 Going Away)
-    Client-->>Gateway: Close Ack (Opcode 0x8) -> Clean TCP FIN
+    Client->>Gateway: GET /ws (Upgrade: websocket, Key)
+    Gateway-->>Client: 101 Switching Protocols (full-duplex pipe!)
+    Client->>Gateway: Frame (FIN=1, MASK=1, 4B mask)
+    Gateway-->>Client: Frame (FIN=1, MASK=0, 2B hdr)
+    Gateway->>Client: Ping (0x9) -> Pong (0xA <10s)
+    Gateway->>Client: Close (0x8) -> Close Ack -> FIN
 ```
 
 *Figure 1. Complete WebSocket lifecycle: an HTTP/1.1 Upgrade handshake transitions via `101 Switching Protocols` into simultaneous full-duplex RFC 6455 frames, `Ping`/`Pong` liveness probes, and graceful `1001` close draining.*
@@ -131,20 +125,13 @@ Unlike stateless REST handlers where any pod can answer any request, **every liv
 4. **Graceful Rolling Deploy Draining:** Sending `SIGTERM` during a Kubernetes rollout must not abruptly drop `25,000` sockets (`RST`). Instead, stop accepting new `/ws` upgrades on readiness probe failure, and send WebSocket **`Close (1001 Going Away)`** frames staggered with randomized jitter (`0–30s`)—otherwise all `25,000` clients reconnect at `t=0ms` and stampede your newly booted pods!
 
 ```mermaid
-flowchart LR
-    C1["Client A (Fast Wi-Fi)"] -->|"TCP/TLS 443"| LB["L4 / L7 Load Balancer"]
-    C2["Client B (Slow 2G Tunnel)"] -->|"TCP/TLS 443"| LB
-    LB -->|"Pinned Socket"| PodA["WS Gateway Pod A"]
-    LB -->|"Pinned Socket"| PodB["WS Gateway Pod B"]
-    PodA <-->|"Publish / Subscribe (room:42)"| Bus["Redis / NATS Pub/Sub Backplane"]
-    PodB <-->|"Publish / Subscribe (room:42)"| Bus
-
-    subgraph PodB_Internal["Pod B Per-Client Guardrails"]
-        direction TB
-        Q1["Client B Bounded Queue (cap = 64)"] -->|"Queue Full -> Non-Blocking Evict!"| Evict["Close Slow Client (Protect Pod RAM)"]
-        HB["Ping Every 30s -> Pong Deadline 10s"] -->|"Missed Pong -> Reap Zombie FD"| Evict
-    end
-    PodB --- PodB_Internal
+flowchart TD
+    C1["Clients A (Wi-Fi) & B (2G)"] -->|"TLS 443"| LB["L4 / L7 Load Balancer"]
+    LB -->|"Pinned"| PodA["WS Pod A"]
+    LB -->|"Pinned"| PodB["WS Pod B"]
+    PodA <-->|"Pub/Sub"| Bus["Redis / NATS Bus"]
+    PodB <-->|"Pub/Sub"| Bus
+    PodB --> Q1["Bounded Queue (64) / 10s Pong -> Evict Slow Client"]
 ```
 
 *Figure 2. Multi-pod WebSocket gateway architecture: pods bridge stateful connections over a Redis/NATS Pub/Sub backplane while protecting pod RAM with bounded per-client send queues and Ping/Pong liveness timers.*
@@ -269,16 +256,14 @@ $1{,}000$ updates/s × ($700$ B HTTP headers + $50$ B body) = $750$ KB/s; WebSoc
 ```mermaid
 sequenceDiagram
     participant Slow as 900 Slow Mobile Clients
-    participant Pod1 as WS Gateway Pod 1 (8k Clients)
-    participant Bus as Redis Pub/Sub (15 KB/s)
-    participant Pod2 as WS Gateway Pod 2 (8k Clients)
+    participant Pod1 as WS Pod 1 (8k Clients)
+    participant Pod2 as WS Pod 2 (8k Clients)
 
-    Bus->>Pod1: Live Auction Tick Stream (15 KB/s)
-    Pod1->>Slow: Tries sending frames, TCP rwnd hits 0
-    Note over Pod1: Unbounded per-client list buffers 100+ MB per stalled client!
-    Note over Pod1: Pod 1 hits 8 GB cgroup limit -> OOMKilled!
-    Slow->>Pod2: All 8,000 Pod 1 clients reconnect at T+0ms to Pod 2!
-    Note over Pod2: Slow clients + reconnect spike OOMKill Pod 2 too -> Cascading Failure!
+    Note over Pod1: Redis Pub/Sub sends 15 KB/s ticks
+    Pod1->>Slow: Tries sending -> TCP rwnd hits 0
+    Note over Pod1: Unbounded queue buffers 100+ MB -> OOMKilled!
+    Slow->>Pod2: All 8,000 Pod 1 clients reconnect at T+0ms!
+    Note over Pod2: Slow clients + spike OOMKill Pod 2 -> Cascade!
 ```
 
 ### Root Cause Analysis

@@ -60,18 +60,13 @@ flowchart LR
 
 ```mermaid
 sequenceDiagram
-  participant Cluster
-  participant NodeA
-  participant NodeB
-  participant NodeC
-  participant NodeD
+  participant Cluster as "Coordinator"
+  participant ABC as "Nodes A, B, C (p0–p11)"
+  participant NodeD as "New Node D"
 
-  Note over Cluster: Fixed partitions p0–p11 on A,B,C
-  Cluster->>NodeD: join
-  NodeA-->>NodeD: steal p3
-  NodeB-->>NodeD: steal p7
-  NodeC-->>NodeD: steal p11
-  Note over Cluster: 3/12 = 25% move · keys keep their partition
+  Cluster->>NodeD: join cluster
+  ABC-->>NodeD: steal p3 (from A), p7 (from B), p11 (from C)
+  Note over Cluster,NodeD: 3/12 = 25% move; keys keep their partition ID
 ```
 
 *Figure 2. Fixed partitions: only whole partitions move; keys never change partition ID.*

@@ -36,12 +36,11 @@
 Two transfers run at the same moment. **Transfer 1** moves money from account A to B. **Transfer 2** moves money from B to A. Each locks its source account first, then waits for the other's. Forever. That is a deadlock.
 
 ```mermaid
-flowchart LR
-    T1["Transfer 1: A to B"] -- "holds lock" --> A["Account A"]
-    T2["Transfer 2: B to A"] -- "holds lock" --> B["Account B"]
-    T1 -. "wants B" .-> B
-    T2 -. "wants A" .-> A
-    B -. "cycle: nobody can proceed" .-> A
+flowchart TD
+    T1["Transfer 1: A to B"] -- "holds" --> A["Account A"]
+    T2["Transfer 2: B to A"] -- "holds" --> B["Account B"]
+    T1 -. "wants" .-> B
+    T2 -. "wants" .-> A
 ```
 
 *Figure 1. Transfer 1 holds A and wants B; Transfer 2 holds B and wants A. The waits form a cycle; only aborting one transaction breaks it.*
@@ -158,10 +157,9 @@ COMMIT;
 ### Schema Changes and the Lock Queue
 
 ```mermaid
-flowchart LR
-    S["Long SELECT, running for 10 min, holds ACCESS SHARE"] -- "blocks" --> A["ALTER TABLE needs ACCESS EXCLUSIVE, waits for the SELECT"]
-    A -- "blocks" --> Q["Every new query queues behind the ALTER"]
-    Q --> D["The table looks down"]
+flowchart TD
+    S["Long SELECT (10 min): holds ACCESS SHARE"] -- "blocks" --> A["ALTER TABLE: waits for ACCESS EXCLUSIVE"]
+    A -- "blocks" --> Q["All new queries queue behind ALTER -> table down"]
 ```
 
 *Figure 3. A harmless-looking migration stuck behind a long query takes the table offline. Set `lock_timeout` on migrations (for example 2–5 s) and retry.*
@@ -288,23 +286,15 @@ A routine migration, `ALTER TABLE orders ADD COLUMN gift_note text` (metadata-on
 
 ```mermaid
 sequenceDiagram
-    participant BI as BI analyst query
-    participant DB as Postgres orders table
-    participant M as Migration ALTER TABLE
-    participant App as Checkout traffic
-    participant Ops as On-call
-    BI->>DB: SELECT scanning orders, holds ACCESS SHARE
-    M->>DB: ALTER TABLE ADD COLUMN needs ACCESS EXCLUSIVE
-    DB-->>M: waits for the SELECT
-    App->>DB: INSERT order
-    DB-->>App: queued behind the ALTER
-    Note over App,DB: 300 queries/s, pool of 50 exhausted in about 0.17 s
-    App-->>App: 502 errors, retries add more load
-    Ops->>DB: pg_stat_activity wait_event_type Lock, pg_blocking_pids
-    DB-->>Ops: blocker is the BI SELECT, then the ALTER, then everyone
-    Ops->>DB: pg_terminate_backend on the BI session
-    DB-->>M: lock granted, ALTER completes in 1 ms
-    DB-->>App: queued queries drain
+    participant BI as BI Query / Ops
+    participant DB as Postgres (orders)
+    participant App as Migration + App
+    BI->>DB: Long SELECT (holds ACCESS SHARE)
+    App->>DB: ALTER TABLE ADD COLUMN (waits for BI)
+    App->>DB: 300 INSERTs/s queue behind ALTER
+    Note over DB: Pool of 50 exhausted in 0.17s -> 502s
+    BI->>DB: Ops runs pg_terminate_backend(BI pid)
+    DB-->>App: ALTER finishes in 1 ms; traffic drains
 ```
 
 ### Root Cause & Fix

@@ -51,15 +51,12 @@ flowchart TB
 sequenceDiagram
   participant Client
   participant L as Leader
-  participant A as Follower A
-  participant B as Follower B
+  participant AB as "Followers A & B"
 
   Client->>L: write
-  L->>A: append
-  L->>B: append
-  A-->>L: ack
-  Note over L: 2 of 3 = majority → commit
-  L-->>Client: committed
+  L->>AB: append to A & B
+  AB-->>L: ack from A (2 of 3 = majority)
+  L-->>Client: committed (B catches up)
 ```
 
 *Figure 2. Raft commit on majority; slow follower catches up later.*

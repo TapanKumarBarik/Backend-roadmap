@@ -78,24 +78,36 @@ So the famous line, “DNS changes take 48 hours to propagate”, isn't quite ri
 
 *Figure 5. Short versus long TTLs: short ones spread changes fast but cost more lookups; long ones save lookups but make a change take up to a day.*
 
+#### Positive Cache Hit (TTL 3600s)
+
 ```mermaid
 sequenceDiagram
     participant C as Client App
-    participant R as Recursive Resolver Cache
-    participant A as Authoritative Nameserver
+    participant R as Recursive Resolver
+    participant A as Authoritative NS
 
     C->>R: Query A api.example.com
     R->>A: Lookup api.example.com
-    A-->>R: Answer 198.51.100.10 with TTL 3600
-    R-->>C: Returns 198.51.100.10 (cached 3600s)
-    Note over R: T+1200s later (TTL remaining = 2400s)
+    A-->>R: 198.51.100.10 (TTL 3600)
+    R-->>C: 198.51.100.10 (cached 3600s)
+    Note over R: T+1200s later (TTL = 2400s left)
     C->>R: Query A api.example.com
-    R-->>C: Cache hit! Returns 198.51.100.10 immediately (0 ms WAN lookup)
-    Note over R: Query before record creation triggers negative caching
+    R-->>C: Cache hit! (0 ms WAN lookup)
+```
+
+#### Negative Caching (NXDOMAIN, RFC 2308)
+
+```mermaid
+sequenceDiagram
+    participant C as Client App
+    participant R as Recursive Resolver
+    participant A as Authoritative NS
+
+    Note over R: Query before record creation
     C->>R: Query A new-beta.example.com
     R->>A: Lookup new-beta.example.com
-    A-->>R: NXDOMAIN with SOA negative TTL 900
-    R-->>C: Caches NXDOMAIN for 900s (RFC 2308)
+    A-->>R: NXDOMAIN (SOA negative TTL 900)
+    R-->>C: Caches NXDOMAIN for 900s
 ```
 
 ### A Safe Migration, Step by Step
@@ -113,11 +125,10 @@ And the bonus: for the whole move, rolling back takes only five minutes.
 *Figure 6. A safe DNS migration: lower the TTL, wait at least the old TTL, switch the record while both servers run, watch traffic move, then raise the TTL again.*
 
 ```mermaid
-flowchart LR
-    S1["1. Lower TTL: 86,400 to 300"] --> S2["2. Wait >= 86,400s (Old TTL Drains)"]
-    S2 --> S3["3. Keep Old Origin Live + Cut Over A/CNAME"]
-    S3 --> S4["4. Monitor Old Origin Logs Until Zero"]
-    S4 --> S5["5. Decommission Old Origin + Raise TTL to 3,600"]
+flowchart TD
+    S1["1. Lower TTL: 86,400 -> 300"] --> S2["2. Wait >= 86,400s (old TTL drains)"]
+    S2 --> S3["3. Keep old live + cut over A/CNAME"]
+    S3 --> S4["4-5. Drain logs -> decommission & raise TTL"]
 ```
 
 ---
@@ -269,20 +280,16 @@ An API has `TTL = 43,200` (`12 h`) and must cut over Friday `14:00 UTC` with a `
 
 ```mermaid
 sequenceDiagram
-    participant CI as CI Canary Runner
+    participant CI as CI / Clients
     participant R as Corporate Resolver
-    participant Auth as Authoritative DNS
-    participant Old as Old Ingress (Terminated)
+    participant Auth as Auth DNS & Old Ingress
 
-    Note over Auth: Admin lowers TTL 86400 to 300 and swaps A record immediately
-    Auth-->>R: Already cached Old IP with 82,000s remaining
-    Note over Old: Admin shuts off Old Ingress after 30 min
-    R-->>Old: 22% of clients still route to dead Old IP
-    Note over CI: CI polls new subdomain 90s before Terraform creates it
-    CI->>R: Lookup pay-eu.example.com
+    Note over Auth: Lowers TTL 86400->300 & swaps A immediately
+    R-->>CI: 22% use cached Old IP -> Old Ingress killed at 30m!
+    CI->>R: Poll pay-eu.example.com 90s early
     R->>Auth: Query pay-eu.example.com
-    Auth-->>R: NXDOMAIN (SOA Minimum TTL = 900s)
-    Note over Auth: Record published 90s later, yet CI keeps failing for 13+ min
+    Auth-->>R: NXDOMAIN (SOA min TTL = 900s)
+    Note over CI: Record live 90s later, CI fails 13+ min!
 ```
 
 ### Root Cause Analysis

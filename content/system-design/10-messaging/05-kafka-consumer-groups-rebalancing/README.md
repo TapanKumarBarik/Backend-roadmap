@@ -45,13 +45,12 @@ flowchart LR
         P2["Partition 2"]
         P3["Partition 3"]
     end
-    subgraph cg["Consumer Group: billing (6 Consumers -> 2 Idle!)"]
+    subgraph cg["Consumer Group: billing (6 Consumers)"]
         C0["Consumer 0"]
         C1["Consumer 1"]
         C2["Consumer 2"]
         C3["Consumer 3"]
-        C4["Consumer 4 (IDLE)"]
-        C5["Consumer 5 (IDLE)"]
+        C45["Consumers 4 & 5 (IDLE)"]
     end
     P0 --> C0
     P1 --> C1
@@ -199,16 +198,15 @@ A logistics company ran 30 consumer pods on a 30-partition topic using default `
 
 ```mermaid
 sequenceDiagram
-    participant K8s as Kubernetes Deploy
-    participant Old as Old Pod
+    participant K8s as K8s Deploy
+    participant Pods as Old / New Pods
     participant GC as Group Coordinator
-    participant New as New Pod
-    K8s->>Old: SIGKILL (no graceful close)
+    K8s->>Pods: SIGKILL Old Pod (no graceful close)
     Note over GC: Waits 45s session.timeout.ms
     GC->>GC: Eager Rebalance #1 (ALL 30 pods pause!)
-    New->>GC: Joins group
+    Pods->>GC: New Pod joins group
     GC->>GC: Eager Rebalance #2 (ALL 30 pods pause!)
-    Note over Old,New: 500 records * 400ms = 200s -> spikes > 300s -> Rebalance #3!
+    Note over Pods,GC: 500 * 400ms = 200s -> spikes > 300s -> Rebalance #3!
 ```
 
 - **Root Cause:**

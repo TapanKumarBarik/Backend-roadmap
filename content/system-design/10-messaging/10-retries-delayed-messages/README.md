@@ -37,16 +37,12 @@ A payment webhook consumer calls Stripe, which returns `503 Service Unavailable`
 ## 2. Anatomy: Tiered Exponential Retry Topics + DLQ
 
 ```mermaid
-flowchart LR
-    M["Main Topic: orders"] --> C0["Main Consumer"]
-    C0 -->|"OK"| DONE["Commit Offset"]
-    C0 -->|"Fail #1 (transient)"| R1["orders.retry-10s"]
-    R1 -->|"Wait until +10s"| C1["Retry-10s Consumer"]
-    C1 -->|"Fail #2"| R2["orders.retry-1m"]
-    R2 -->|"Wait until +1m"| C2["Retry-1m Consumer"]
-    C2 -->|"Fail #3"| R3["orders.retry-10m"]
-    R3 -->|"Wait until +10m"| C3["Retry-10m Consumer"]
-    C3 -->|"Fail #4 (exhausted)"| DLQ["orders.dlq"]
+flowchart TD
+    M["orders -> C0"] -->|"OK"| DONE["Commit Offset"]
+    M -->|"Fail #1"| R1["retry-10s (+10s) -> C1"]
+    R1 -->|"Fail #2"| R2["retry-1m (+1m) -> C2"]
+    R2 -->|"Fail #3"| R3["retry-10m (+10m) -> C3"]
+    R3 -->|"Fail #4"| DLQ["orders.dlq"]
 ```
 
 Why do **fixed-delay tiers** (`10s`, `1m`, `10m`) work on a FIFO Kafka log without sorting?
@@ -131,12 +127,11 @@ sequenceDiagram
     participant GC as Group Coordinator
     R->>C: poll() -> msg (execute_at = now + 55s)
     C->>C: pause(partition 0)
-    loop Every 500ms while now < execute_at
-        C->>GC: poll() [paused -> 0 records fetched, heartbeat sent!]
-        GC-->>C: Heartbeat OK (stay in group)
-    end
+    Note over C,GC: Every 500ms while now < execute_at:
+    C->>GC: poll() [0 records, heartbeat sent]
+    GC-->>C: Heartbeat OK
     C->>C: resume(partition 0)
-    C->>R: poll() -> re-seek/process msg at execute_at
+    C->>R: poll() -> process msg at execute_at
 ```
 
 | Question | Answer |

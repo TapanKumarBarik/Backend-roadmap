@@ -33,7 +33,7 @@
 ### Why One Thread Is Fast
 
 ```mermaid
-flowchart LR
+flowchart TD
     Clients["Thousands of clients"] --> Epoll["epoll event loop"]
     Epoll --> Cmd["ONE command thread"]
     Cmd --> RAM["Data in RAM"]

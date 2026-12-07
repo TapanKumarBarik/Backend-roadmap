@@ -39,9 +39,8 @@
 ## Component Anatomy & The Observability Gap
 
 ```mermaid
-flowchart LR
-    Peak["Peak RPS (p99 Load)"] --> Target["Divide by (Capacity x 60% Target)"]
-    Target --> Base["Ceil -> Base Server Count (N)"]
+flowchart TD
+    Peak["Peak RPS (p99 Load)"] --> Base["N = Ceil(Peak / (Cap x 60% Target))"]
     Base --> Spare["Add N+2 Spares (Failure + Deploy)"]
     Spare --> AZ["Spread Across 3 AZs (Survive 1 AZ Loss)"]
     AZ --> Deps["Verify DB Pool & Downstream Limits"]
@@ -51,7 +50,7 @@ flowchart LR
     classDef safe fill:#dcfce7,stroke:#16a34a,color:#14532d
 
     class Peak load
-    class Target,Base calc
+    class Base calc
     class Spare,AZ,Deps safe
 ```
 
@@ -112,14 +111,12 @@ Losing 1 of 3 AZs leaves 2/3 fleet → need ~1.5× baseline instances for full p
 
 ```mermaid
 sequenceDiagram
-    participant LB
-    participant A as API pods
+    participant A as LB → API pods
     participant P as Pool
     participant DB
-    LB->>A: peak RPS
-    A->>P: checkout conn
+    A->>P: peak RPS → checkout conn
     P->>DB: query
-    Note over LB,DB: Scale app only after pools/DB can take N × load
+    Note over A,DB: Scale app only after pools/DB can take N × load
 ```
 
 ---

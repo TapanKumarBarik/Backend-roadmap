@@ -51,16 +51,13 @@ A linearizable system behaves as if there were **one copy** of the data, and eve
 ```mermaid
 sequenceDiagram
     participant A as Client A
-    participant B as Client B
-    participant C as Client C
+    participant BC as Clients B & C
     participant R as Replicas
     A->>R: write x = 1
     R-->>A: done
-    B->>R: read x
-    R-->>B: 1
-    C->>R: read x (starts after B finished)
-    R-->>C: 0 (stale replica)
-    Note over B,C: NOT linearizable: C's read started after B saw 1, yet returned 0
+    BC->>R: B reads x -> 1
+    BC->>R: C reads x (after B) -> 0 (stale)
+    Note over BC,R: NOT linearizable: C started after B saw 1, yet saw 0
 ```
 
 You get it from single-leader systems that read from the leader (with care, lesson 09), consensus stores such as etcd, and Spanner. Asynchronous replicas and most quorum setups do not provide it.

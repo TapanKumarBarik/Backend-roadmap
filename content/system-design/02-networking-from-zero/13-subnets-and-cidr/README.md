@@ -51,12 +51,12 @@ Every IPv4 address is `32` binary bits grouped into four `8`-bit octets (`0–25
 
 ```mermaid
 flowchart TD
-    Root["10.20.4.0/24 (256 total IPs - 251 cloud usable)"] --> SplitA["10.20.4.0/25 (128 total IPs - 123 cloud usable)"]
-    Root --> SplitB["10.20.4.128/25 (128 total IPs - 123 cloud usable)"]
-    SplitA --> Q1["10.20.4.0/26 (AZ-a: 64 IPs, 59 usable)"]
-    SplitA --> Q2["10.20.4.64/26 (AZ-b: 64 IPs, 59 usable)"]
-    SplitB --> Q3["10.20.4.128/26 (AZ-c: 64 IPs, 59 usable)"]
-    SplitB --> Q4["10.20.4.192/26 (Reserved future block)"]
+    Root["10.20.4.0/24 (256 IPs)"] --> SplitA["10.20.4.0/25"]
+    Root --> SplitB["10.20.4.128/25"]
+    SplitA --> Q1["/26<br/>AZ-a"]
+    SplitA --> Q2["/26<br/>AZ-b"]
+    SplitB --> Q3["/26<br/>AZ-c"]
+    SplitB --> Q4["/26<br/>Rsv"]
 ```
 
 *Figure 1. Clean binary subdivision of a `/24` block: each extra prefix bit splits the range in two with zero overlap (`0..63`, `64..127`, `128..191`, `192..255`).*
@@ -74,12 +74,11 @@ Because corporate clouds often exhaust `RFC 1918` or suffer overlaps during merg
 When a packet arrives at a router whose table holds overlapping prefixes (for instance `0.0.0.0/0`, `10.20.0.0/16`, and `10.20.4.0/24`), how does the router choose? By **Longest Prefix Match (LPM)**: every matching CIDR is evaluated, and the **longest `/p`** wins because it names the most specific neighborhood (`24 > 16 > 0`).
 
 ```mermaid
-flowchart LR
-    Pkt["Packet Dst: 10.20.4.15"] --> Match1{"Matches 10.20.4.0/24?"}
-    Match1 -->|"Yes (24 matching bits - MOST SPECIFIC)"| R1["Forward directly to Subnet Eth0"]
-    Match1 -->|No| Match2{"Matches 10.20.0.0/16?"}
-    Match2 -->|"Yes (16 matching bits)"| R2["Forward to VPC Peering Tunnel"]
-    Match2 -->|No| Match3["Fallback 0.0.0.0/0 (0 bits - Default Gateway)"]
+flowchart TD
+    Match1["Dst 10.20.4.15 in /24?"] -->|"Yes"| R1["Subnet Eth0"]
+    Match1 -->|"No"| Match2["In 10.20.0.0/16?"]
+    Match2 -->|"Yes"| R2["VPC Peering"]
+    Match2 -->|"No"| Match3["0.0.0.0/0 GW"]
 ```
 
 *Figure 2. Longest Prefix Match: `10.20.4.15` matches all three routes in the table, so the router picks `/24` (`24` bits) over `/16` and `0.0.0.0/0` regardless of table row order.*
@@ -132,25 +131,18 @@ $$\underbrace{10}_{\text{RFC 1918 /8}} . \underbrace{\text{env/region}}_{\text{b
 
 ```mermaid
 flowchart TB
-    Net((Internet)) --> IGW["Internet Gateway"]
-    subgraph VPC["VPC 10.0.0.0/16 (65,536 IPs)"]
+    IGW["Internet -> IGW"] --> PubA
+    IGW --> PubB
+    subgraph VPC["VPC 10.0.0.0/16"]
         subgraph AZA["AZ-a"]
-            PubA["Public 10.0.1.0/24 (ALB, NAT GW)"]
-            AppA["Private app 10.0.11.0/24"]
-            DataA["Private data 10.0.21.0/24 (no internet route)"]
+            PubA["Public 10.0.1.0/24"] -.->|"NAT"| AppA["App 10.0.11.0/24"]
+            AppA --> DataA["Data 10.0.21.0/24"]
         end
         subgraph AZB["AZ-b"]
-            PubB["Public 10.0.2.0/24 (ALB, NAT GW)"]
-            AppB["Private app 10.0.12.0/24"]
-            DataB["Private data 10.0.22.0/24 (no internet route)"]
+            PubB["Public 10.0.2.0/24"] -.->|"NAT"| AppB["App 10.0.12.0/24"]
+            AppB --> DataB["Data 10.0.22.0/24"]
         end
     end
-    IGW --> PubA
-    IGW --> PubB
-    PubA -.->|"outbound only via NAT"| AppA
-    PubB -.->|"outbound only via NAT"| AppB
-    AppA --> DataA
-    AppB --> DataB
 ```
 
 | Tier | Route table default (`0.0.0.0/0`) | Inbound from internet? | Outbound to internet? | Sizing driver |
@@ -328,17 +320,15 @@ sys.exit(1 if bad else 0)
 
 ```mermaid
 sequenceDiagram
-    participant HPA as "K8s Autoscaler"
-    participant CNI as "VPC CNI Plugin"
-    participant Subnet as "Subnet 10.0.1.0/24 (251 Usable)"
-    participant NetAdmin as "VPC Peering Control Plane"
+    participant CNI as "K8s HPA + VPC CNI"
+    participant Subnet as "Subnet 10.0.1.0/24 (251)"
+    participant NetAdmin as "VPC Peering Plane"
 
-    HPA->>CNI: "Schedule 40 new API pods during traffic surge"
-    CNI->>Subnet: "Allocate 40 ENI secondary IPs"
-    Subnet-->>CNI: "ERR: InsufficientFreeAddressesInSubnet (251/251 in use)"
-    CNI-->>HPA: "Pod stuck Pending: FailedCreatePodSandBox"
-    Note over NetAdmin: "Parallel attempt to peer prod-core (10.0.0.0/16) with prod-payments (10.0.0.0/16)"
-    NetAdmin-->>HPA: "REJECTED: Overlapping CIDR ranges cannot peer"
+    CNI->>Subnet: "Allocate 40 ENI IPs for surge"
+    Subnet-->>CNI: "ERR: InsufficientFreeAddresses (251/251)"
+    Note over CNI: "Pods stuck Pending: FailedCreatePodSandBox"
+    CNI->>NetAdmin: "Peer prod-core & prod-pay (both 10.0.0.0/16)"
+    NetAdmin-->>CNI: "REJECTED: Overlapping CIDRs!"
 ```
 
 *Figure 3. Dual CIDR failure: a `/24` VPC CNI subnet ran out of real IPs after 251 pods + ENIs, while identical `10.0.0.0/16` VPC defaults made peering impossible.*

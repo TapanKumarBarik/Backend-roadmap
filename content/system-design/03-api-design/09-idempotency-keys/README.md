@@ -175,21 +175,17 @@ Content-Type: application/json
 
 ```mermaid
 sequenceDiagram
-    participant A as Retry A
-    participant B as Retry B
-    participant S1 as Server 1
-    participant S2 as Server 2
-    participant DB as keys UNIQUE(account,key)
+    participant C as Client (Retries A, B)
+    participant S as Servers (S1 / S2)
+    participant DB as keys UNIQUE(acct,key)
 
-    A->>S1: POST key=k1
-    B->>S2: POST key=k1
-    S1->>DB: INSERT k1
-    S2->>DB: INSERT k1
-    DB-->>S1: OK (wins)
-    DB-->>S2: unique violation
-    S1->>S1: charge once, store response
-    S2-->>B: 409 Conflict
-    Note over B: later retry → replay stored 201
+    C->>S: S1: POST k1 / S2: POST k1
+    S->>DB: S1: INSERT k1 (wins)
+    S->>DB: S2: INSERT k1 (conflict)
+    DB-->>S: S1 OK · S2 unique violation
+    S->>S: S1 charges once, saves 201
+    S-->>C: S2 returns 409 Conflict
+    Note over C: later retry → replay stored 201
 ```
 
 *Figure 2. Concurrent duplicates: only the atomic claim winner charges.*
@@ -243,17 +239,14 @@ redis.set(f"idem:{acct}:{key}", response, ex=86400)
 ```mermaid
 sequenceDiagram
     participant App
-    participant GW1
-    participant GW2
-    participant Redis
-    participant Card
+    participant GW as Gateways (GW1 / GW2)
+    participant Back as Redis + Card
 
-    App->>GW1: POST k1 (timeout path)
-    App->>GW2: POST k1 (retry 5 ms later)
-    GW1->>Redis: GET idem:k1 → miss
-    GW2->>Redis: GET idem:k1 → miss
-    GW1->>Card: charge $40
-    GW2->>Card: charge $40
+    App->>GW: GW1: POST k1 (timeout)
+    App->>GW: GW2: POST k1 (retry 5ms)
+    GW->>Back: GW1 & GW2: GET idem:k1 → miss
+    GW->>Back: GW1: charge $40
+    GW->>Back: GW2: charge $40
     Note over App: $80 charged · two ch_* IDs
 ```
 

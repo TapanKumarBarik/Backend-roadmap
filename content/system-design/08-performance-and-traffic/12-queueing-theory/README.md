@@ -41,7 +41,7 @@
 ```
 
 ```mermaid
-flowchart LR
+flowchart TD
     A["Arrivals λ"] --> Q["Queue L"]
     Q --> Srv["Server rate μ"]
     Srv --> D["Departures"]
@@ -160,13 +160,12 @@ $M/M/1$ assumes exponential service. With general service ($M/G/1$), waiting gro
 sequenceDiagram
     participant Users
     participant Q as Shared Queue
-    participant S1 as Server 1
-    participant S2 as Server 2
+    participant S as Servers (S1, S2)
 
     Users->>Q: Arrivals λ
-    Q->>S1: Next free
-    Q->>S2: Next free
-    Note over Q,S2: No idle server while work waits
+    Q->>S: Dispatch to Server 1 (next free)
+    Q->>S: Dispatch to Server 2 (next free)
+    Note over Q,S: No idle server while work waits
 ```
 
 **Mitigation:** split slow endpoints to their own pool; cap concurrency; shed load ([Lesson 15](../15-backpressure/README.md)).

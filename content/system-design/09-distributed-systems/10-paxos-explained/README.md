@@ -44,20 +44,17 @@ In practice one server plays all three roles.
 
 ```mermaid
 sequenceDiagram
-    participant P as Proposer
+    participant P as Proposer (2/3 quorum)
     participant A1 as Acceptor 1
-    participant A2 as Acceptor 2
-    participant A3 as Acceptor 3 (down)
+    participant A2 as Acceptor 2 (A3 down)
     P->>A1: prepare(7)
     P->>A2: prepare(7)
     A1-->>P: promise(7, none)
-    A2-->>P: promise(7, none)
-    Note over P: majority (2 of 3), nothing accepted before: free to choose v
+    A2-->>P: promise(7, none) (majority -> choose v)
     P->>A1: accept(7, v)
     P->>A2: accept(7, v)
     A1-->>P: accepted
-    A2-->>P: accepted
-    Note over P: majority accepted, v is chosen
+    A2-->>P: accepted (majority -> v chosen)
 ```
 
 | Acceptor stores | Meaning |
@@ -200,11 +197,11 @@ What the paper reports about turning the algorithm into a system:
 
 ```mermaid
 flowchart TD
-    A[Paxos algorithm on paper] --> B[disk corruption]
-    A --> C[master leases for reads]
-    A --> D[membership changes]
-    A --> E[log snapshots]
-    B --> F[a real system, much larger than the algorithm]
+    A[Paxos on paper] --> B[disk<br/>loss]
+    A --> C[master<br/>leases]
+    A --> D[member<br/>changes]
+    A --> E[log<br/>snapshots]
+    B --> F[production system > algorithm]
     C --> F
     D --> F
     E --> F

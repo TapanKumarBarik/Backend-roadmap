@@ -165,16 +165,15 @@ $$\lambda_{\mathrm{internal}} = \lambda_{\mathrm{external}} \times N_{\mathrm{ca
 ```mermaid
 sequenceDiagram
     participant U as User (EU)
-    participant CDN as CDN edge
-    participant API as API (US-East)
-    participant DB as Primary DB
-    U->>CDN: GET static (local RTT ~20ms)
-    CDN-->>U: 200 cached
-    U->>API: POST create link (~80-100ms RTT)
-    API->>DB: INSERT
-    DB-->>API: OK
-    API-->>U: 201 + short URL
-    Note over U,DB: Worldwide users → multi-region reads + CDN · one region → 150ms+ RTT tax
+    participant Edge as CDN / API
+    participant DB as Primary DB (US-East)
+    U->>Edge: GET static (CDN ~20ms)
+    Edge-->>U: 200 cached
+    U->>Edge: POST create link (~90ms RTT)
+    Edge->>DB: INSERT
+    DB-->>Edge: OK
+    Edge-->>U: 201 + short URL
+    Note over U,DB: Global users: CDN + multi-region reads<br/>Single region: 150ms+ RTT tax
 ```
 
 Cold path (DNS + TLS + first request) costs multiple RTTs; persistent connections amortize that—but **cross-continent RTT never drops below physics**. Ask where users are before promising $<100\,\mathrm{ms}$ $p_{99}$.
@@ -220,12 +219,10 @@ servers = math.ceil(avg_rps / per_server)  # no peak, no N+2
 
 ```mermaid
 sequenceDiagram
-    participant M as Marketing push
-    participant LB as Load balancer
+    participant LB as Marketing / LB
     participant API as API (at 95% CPU)
-    participant Q as DB connection pool
-    M->>LB: 8× traffic in 60s
-    LB->>API: fan-out
+    participant Q as DB conn pool
+    LB->>API: 8x traffic in 60s
     API->>Q: exhaust pool
     Q-->>API: timeouts
     API-->>LB: 503 / 504

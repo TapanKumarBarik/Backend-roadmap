@@ -41,18 +41,18 @@ If you force all three through **one** general-purpose API Gateway, that gateway
 ## 2. Anatomy: Single Gateway vs Edge Gateway + BFFs
 
 ```mermaid
-flowchart LR
-    W["Web Browser"] -->|"Cookie Auth"| GW["Edge API Gateway (TLS, WAF, Rate Limit)"]
-    M["iOS / Android"] -->|"Bearer JWT"| GW
-    T["Smart TV"] -->|"Device Token"| GW
-    GW --> WBFF["Web BFF (Node/TS)"]
-    GW --> MBFF["Mobile BFF (Go/GraphQL)"]
-    GW --> TBFF["TV BFF (Go)"]
+flowchart TD
+    W["Web"] -->|"Cookie"| GW["Edge API Gateway"]
+    M["Mobile"] -->|"JWT"| GW
+    T["TV"] -->|"Token"| GW
+    GW --> WBFF["Web BFF"]
+    GW --> MBFF["Mobile BFF"]
+    GW --> TBFF["TV BFF"]
     WBFF -->|gRPC| C["Catalog Svc"]
     WBFF -->|gRPC| O["Orders Svc"]
     MBFF -->|gRPC| C
     MBFF -->|gRPC| O
-    MBFF -->|gRPC| R["Recommendations Svc"]
+    MBFF -->|gRPC| R["Recs Svc"]
     TBFF -->|gRPC| C
 ```
 
@@ -144,19 +144,17 @@ If `Recommendations` spikes to 500 ms, `mobile-bff` cancels it at 80 ms, returns
 sequenceDiagram
     participant M as Mobile App
     participant B as Mobile BFF
-    participant P as Profile Svc (Critical)
-    participant O as Orders Svc (Critical)
-    participant R as Recs Svc (Optional)
+    participant S as Downstream Svcs
+
     M->>B: GET /mobile/v1/home
     par Parallel Fan-Out
-        B->>P: GetProfile(timeout=150ms)
-        B->>O: GetActiveOrders(timeout=150ms)
-        B->>R: GetRecs(timeout=80ms)
+        B->>S: GetProfile (150ms)
+        B->>S: GetActiveOrders (150ms)
+        B->>S: GetRecs (80ms)
     end
-    P-->>B: 200 Profile (25ms)
-    O-->>B: 200 Orders (40ms)
-    Note over B,R: Recs exceeds 80ms -> cancelled!
-    B-->>M: 200 OK (Profile + Orders + recs:[], degraded:true)
+    S-->>B: 200 Profile + Orders (40ms)
+    Note over B,S: Recs > 80ms -> cancelled
+    B-->>M: 200 OK (degraded: true)
 ```
 
 | Question | Answer |
@@ -200,10 +198,10 @@ SoundCloud famously documented its move from a monolithic API to microservices a
 - **The Fix:** SoundCloud introduced dedicated BFFs owned by the Web, Mobile, and Embedded Player teams. Each BFF aggregated internal microservices into a single tailored payload per screen, cutting mobile startup requests and letting frontend teams ship independently.
 
 ```mermaid
-flowchart LR
-    Mob["Mobile App"] --> MBFF["Mobile BFF (1 request/screen)"]
-    Web["Web App"] --> WBFF["Web BFF (rich desktop DTO)"]
-    MBFF --> Core["Track, User, Stream Microservices"]
+flowchart TD
+    Mob["Mobile App"] --> MBFF["Mobile BFF (1 req/screen)"]
+    Web["Web App"] --> WBFF["Web BFF (rich DTO)"]
+    MBFF --> Core["Track, User, Stream Svcs"]
     WBFF --> Core
 ```
 

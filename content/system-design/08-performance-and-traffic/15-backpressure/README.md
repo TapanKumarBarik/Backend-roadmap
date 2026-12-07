@@ -41,7 +41,7 @@
 ```
 
 ```mermaid
-flowchart LR
+flowchart TD
     C["Client<br/>honors Retry-After"] --> G["Gateway<br/>429 rate limit"]
     G --> S["Service<br/>concurrency cap 503"]
     S --> Q["Bounded queue"]
@@ -138,16 +138,15 @@ When $\rho \ge 1$ without shedding, queue growth is unbounded ([Lesson 12](../12
 sequenceDiagram
     participant Client
     participant API
-    participant Q as Queue max=1000
-    participant Workers
+    participant QW as Queue (max=1000) + Workers
 
     Client->>API: POST /jobs
-    API->>Q: put_nowait
+    API->>QW: put_nowait
     alt queue full
         API-->>Client: 503 + Retry-After: 30
     else accepted
         API-->>Client: 202 Accepted
-        Q->>Workers: job
+        QW->>QW: Worker pulls & runs job
     end
 ```
 

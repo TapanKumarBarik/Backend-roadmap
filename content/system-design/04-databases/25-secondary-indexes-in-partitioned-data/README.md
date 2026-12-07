@@ -159,18 +159,15 @@ Every refresh queried `status=shipped` via **local** secondary indexes.
 
 ```mermaid
 sequenceDiagram
-  participant UI
-  participant Coord
-  participant P1
-  participant P50
+  participant Coord as "UI -> Coordinator"
+  participant P1 as "Partition 1"
+  participant P50 as "Partition 50"
 
-  UI->>Coord: shipped newest 20
-  par
+  par shipped newest 20
     Coord->>P1: local top 20
     Coord->>P50: local top 20
   end
-  Note over Coord: waits for slowest
-  Coord-->>UI: merge
+  Note over Coord: waits for slowest, then merges
 ```
 
 ### Root Cause Analysis

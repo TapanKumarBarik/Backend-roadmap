@@ -55,11 +55,11 @@ Suppose `50` concurrent goroutines in your API service call `https://payments.in
 
 ```mermaid
 flowchart TD
-    Req["50 Concurrent Goroutines Call payments.internal"] --> Pool{"Check Idle Pool for Host"}
-    Pool -->|"Default Go Transport (MaxIdleConnsPerHost = 2)"| Bad["Reuses 2 Sockets + Closes 48 After Each Batch"]
-    Bad --> Storm["48 New TCP+TLS Handshakes + 48 TIME_WAIT Sockets Every Burst!"]
-    Pool -->|"Tuned Transport (MaxIdleConnsPerHost = 100)"| Good["Reuses All 50 Warm Sockets (Zero Handshakes)"]
-    Good --> Clean["Near-Zero TIME_WAIT, 80% Lower CPU & Predictable p99"]
+    Req["50 Concurrent Goroutines"] --> Pool{"Check Idle Pool"}
+    Pool -->|"Default (MaxIdleConnsPerHost=2)"| Bad["Reuses 2, closes 48 each batch"]
+    Bad --> Storm["48 new TCP+TLS + 48 TIME_WAIT/burst!"]
+    Pool -->|"Tuned (MaxIdleConnsPerHost=100)"| Good["Reuses all 50 warm sockets"]
+    Good --> Clean["Near-zero TIME_WAIT, 80% less CPU"]
 ```
 
 *Figure 1. Why `MaxIdleConnsPerHost: 2` causes hidden connection churn even when pooling is technically enabled: excess sockets are closed on return and redialed on the next burst.*
@@ -81,18 +81,16 @@ For example: Client HTTP pool `IdleConnTimeout = 45 s` -> AWS ALB idle `60 s` ->
 ```mermaid
 sequenceDiagram
     participant LB as Load Balancer (Idle 60s)
-    participant OriginBad as Upstream Server (KeepAlive 5s)
-    participant OriginSafe as Hardened Server (KeepAlive 75s)
+    participant OriginBad as Server (KeepAlive 5s)
+    participant OriginSafe as Safe Server (KeepAlive 75s)
 
-    Note over LB,OriginBad: Race Condition when server_keepalive < lb_idle
-    Note over OriginBad: Idle timer hits 5.000s, closes socket and sends FIN
-    OriginBad--xLB: TCP FIN (in flight across VPC network)
-    LB->>OriginBad: At 5.000s LB assumes socket is open and writes GET /orders
-    OriginBad-->>LB: TCP RST (socket already closed!) -> Client gets 502 Bad Gateway!
+    Note over LB,OriginBad: Race: server_keepalive < lb_idle
+    OriginBad--xLB: Closes at 5.000s -> TCP FIN in flight
+    LB->>OriginBad: Writes GET /orders at 5.000s
+    OriginBad-->>LB: TCP RST -> 502 Bad Gateway!
 
-    Note over LB,OriginSafe: Safe Ordering when lb_idle (60s) < server_keepalive (75s)
-    Note over LB: At 60.000s LB retires socket from pool first, then sends FIN
-    LB->>OriginSafe: TCP FIN -> Origin replies FIN-ACK (Zero in-flight race!)
+    Note over LB,OriginSafe: Safe: lb_idle (60s) < server_keepalive (75s)
+    LB->>OriginSafe: LB retires & sends FIN first at 60s -> FIN-ACK
 ```
 
 *Figure 2. The keep-alive race: when the upstream closes first (`5 s`), in-flight requests from the load balancer hit a dead socket and receive `RST` (`502`). Keeping `server_keepalive > lb_idle` eliminates the race.*
@@ -304,18 +302,16 @@ $$P(\text{at least one cold dial}) = 1 - (1-p)^{N}$$
 ```mermaid
 sequenceDiagram
     participant ALB as AWS ALB (Idle 60s)
-    participant NodePod as Node.js API Pod (KeepAlive 5s)
-    participant HPA as K8s Autoscaler (12 to 96 pods)
-    participant Postgres as Primary DB (max_connections 500)
+    participant NodePod as Node API (KeepAlive 5s, HPA 12->96)
+    participant Postgres as Primary DB (max 500)
 
-    Note over ALB,NodePod: Phase 1 - Random 502s at low/medium traffic
-    NodePod--xALB: Server closes idle socket at 5.000s (FIN)
-    ALB->>NodePod: ALB writes POST /checkout onto same socket at 5.000s
-    NodePod-->>ALB: TCP RST -> ALB returns 502 Bad Gateway
-    Note over HPA,Postgres: Phase 2 - Retry traffic triggers HPA scale-out
-    HPA->>NodePod: Scales API from 12 to 96 pods (each opens 20 DB conns)
-    NodePod->>Postgres: 96 x 20 = 1,920 connection attempts!
-    Postgres-->>NodePod: FATAL sorry, too many clients already (Total Outage)
+    Note over ALB,NodePod: Phase 1 - Random 502s
+    NodePod--xALB: Closes idle socket at 5.000s (FIN)
+    ALB->>NodePod: Writes POST /checkout at 5.000s
+    NodePod-->>ALB: TCP RST -> ALB 502 Bad Gateway
+    Note over NodePod,Postgres: Phase 2 - Retries trigger HPA 12 -> 96 pods
+    NodePod->>Postgres: 96 x 20 = 1,920 DB connections!
+    Postgres-->>NodePod: FATAL too many clients (Total Outage)
 ```
 
 ### Root Cause Analysis

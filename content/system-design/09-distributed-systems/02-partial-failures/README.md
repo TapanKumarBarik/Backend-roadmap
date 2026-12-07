@@ -38,12 +38,12 @@ On one machine things usually work or crash completely. Across machines, a reque
 When a call gets no answer in time, the caller cannot know which of four things happened:
 
 ```mermaid
-flowchart LR
+flowchart TD
     C[caller] -->|no reply before deadline| Q{what happened?}
-    Q --> A[request lost on the way]
-    Q --> B[service crashed mid-work]
-    Q --> S[service is just slow]
-    Q --> R[work done, reply lost]
+    Q --> A[lost]
+    Q --> B[crashed]
+    Q --> S[slow]
+    Q --> R[reply lost]
 ```
 
 The last case is the dangerous one: if you retry a charge, you may charge twice. That is why retries need idempotency (lesson 20), and why lesson 01 ended on idempotency keys.
@@ -126,14 +126,11 @@ Layered retries multiply: if the client, the gateway and the service each retry 
 ## 7. Protocol Deep Dive: The Defences, in the Order to Apply Them
 
 ```mermaid
-flowchart LR
-    R[request] --> T[timeout: cap the wait]
-    T --> B[bulkhead: own pool per dependency]
-    B --> CB{circuit breaker open?}
-    CB -- yes --> F[fallback: cache or default]
+flowchart TD
+    R[request -> timeout + bulkhead] --> CB{breaker open?}
+    CB -- yes --> F[fallback: cache / default]
     CB -- no --> D[call dependency]
-    D -- slow or error --> RT[retry with backoff + jitter, within budget]
-    RT --> F
+    D -- error --> F2[retry w/ budget -> fallback]
 ```
 
 | Defence | What it does | When it helps |

@@ -165,13 +165,11 @@ Daily partitions for 10 years ≈ 3,650 children — planning/overhead pain. Pre
 ```mermaid
 sequenceDiagram
   participant App
-  participant Parent
-  participant Default
-  participant Nov as audit_log_2026_11 missing
+  participant Parent as "Parent (Nov partition missing)"
+  participant Default as "Default partition"
 
   App->>Parent: INSERT created_at=Nov 2
-  Note over Nov: not created
-  Parent->>Default: catch-all
+  Parent->>Default: routed to catch-all
   App->>Parent: SELECT last 7 days
   Parent->>Default: must scan giant default
 ```

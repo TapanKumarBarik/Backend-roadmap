@@ -31,14 +31,17 @@
 ## Visual Mental Models & Architecture
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph Abs["Absolute TTL"]
+        direction LR
         W1[write] --> E1[expires at T+60s]
     end
     subgraph Slide["Sliding TTL"]
-        W2[write] --> R2[read resets clock]
-        R2 --> E2[expires after idle 60s]
+        direction LR
+        W2[write] --> R2[read resets]
+        R2 --> E2[expires idle 60s]
     end
+    Abs ~~~ Slide
 ```
 
 *Figure 1. Sliding TTLs can keep hot stale data forever — pair with a max absolute lifetime.*

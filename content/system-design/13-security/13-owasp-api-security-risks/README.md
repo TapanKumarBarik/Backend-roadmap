@@ -37,12 +37,11 @@ A mobile app calls `GET /api/v1/rides/84920` to fetch the user's receipt. The ba
 ## 2. Anatomy: BOLA, Mass Assignment, and Excessive Data Exposure
 
 ```mermaid
-flowchart LR
-    C["Client (JWT: user=42)"] -->|"1. GET /orders/999 (other user)"| GW["API Gateway (JWT Valid!)"]
-    GW -->|"2. Missing owner check (BOLA)"| SVC["Order Service"]
-    SVC -->|"3. SELECT * (Excessive Exposure)"| DB["Orders DB"]
-    C -->|"4. PATCH /users/42 {role: admin}"| SVC
-    SVC -->|"5. ORM Auto-Bind (Mass Assignment)"| DB
+flowchart TD
+    C["Client (JWT: user=42)"] -->|"1. GET /orders/999"| GW["API Gateway (JWT Valid!)"]
+    GW -->|"2. No owner check (BOLA)"| SVC["Order Service"]
+    C -->|"3. PATCH /users/42 {role: admin}"| SVC
+    SVC -->|"4. SELECT * / ORM Auto-Bind"| DB["Orders DB"]
 ```
 
 Notice why the API Gateway did not stop any of these:
@@ -125,20 +124,12 @@ A normal user triggers `0–1` `403/404` responses per day on `/api/v1/documents
 sequenceDiagram
     participant C as Client
     participant GW as API Gateway
-    participant H as Handler (Input DTO)
-    participant P as Policy / AuthZ Layer
-    participant D as Database (Scoped Query)
+    participant H as Handler + AuthZ + DB
 
-    C->>GW: PATCH /api/v1/orders/550e... {"note":"fragile","status":"PAID"}
-    GW->>GW: Verify JWT, body <= 64KB, rate limit
-    GW->>H: Forward with X-Tenant-ID, X-User-ID
-    H->>H: Bind JSON to UpdateOrderInputDTO (only "note" · "status" ignored/rejected!)
-    H->>P: Authorize(user, "order:update", orderID)
-    P->>D: SELECT id, tenant_id, status FROM orders WHERE id=$1 AND tenant_id=$2
-    D-->>P: Row found (belongs to tenant)
-    P-->>H: Allowed
-    H->>D: UPDATE orders SET note=$1 WHERE id=$2 AND tenant_id=$3
-    H->>H: Map row to OrderPublicDTO (strips internal_cost, margin)
+    C->>GW: PATCH /orders/550e {"note":"fragile","status":"PAID"}
+    GW->>H: Verify JWT/rate-limit -> Forward + X-Tenant-ID
+    H->>H: Bind InputDTO (reject "status") & AuthZ check
+    H->>H: SELECT/UPDATE WHERE id=$1 AND tenant_id=$2
     H-->>C: 200 OK (OrderPublicDTO)
 ```
 
@@ -185,7 +176,7 @@ In 2021, security researchers uncovered two textbook **API1 + API3** failures in
 - **Parler API:** Sequential numeric post/user IDs combined with missing access checks and unstripped EXIF metadata allowed researchers to archive ~70 TB of public and "deleted" posts/videos before the platform could rate-limit them (**BOLA + API4 Unrestricted Resource Consumption**).
 
 ```mermaid
-flowchart LR
+flowchart TD
     S["Scraper (Sequential IDs 1..N)"] -->|"GET /api/v1/user/{id}"| A["API (No Owner/Privacy Check)"]
     A -->|"Returns full internal User struct"| S
     A -->|"No per-user 403/404 velocity cap"| S

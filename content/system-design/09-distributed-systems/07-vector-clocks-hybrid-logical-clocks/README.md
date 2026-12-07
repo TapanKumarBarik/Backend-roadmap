@@ -54,11 +54,11 @@ Compare two vectors $V_1$ and $V_2$, treating a missing entry as 0:
 
 ```mermaid
 flowchart TD
-    C0["cart: book<br/>{X:1}"] --> X["add on replica X<br/>headphones<br/>{X:2}"]
-    C0 --> Y["add on replica Y<br/>charger<br/>{X:1, Y:1}"]
-    X --> S{"neither dominates:<br/>concurrent, keep siblings"}
+    C0["cart: book {X:1}"] --> X["X adds headphones<br/>{X:2}"]
+    C0 --> Y["Y adds charger<br/>{X:1, Y:1}"]
+    X --> S{"concurrent<br/>keep siblings"}
     Y --> S
-    S --> M["merge by union<br/>book, headphones, charger<br/>{X:3, Y:1}"]
+    S --> M["union merge: 3 items<br/>{X:3, Y:1}"]
 ```
 
 > [!WARNING]
@@ -139,17 +139,13 @@ sequenceDiagram
     participant C as Client
     participant X as Coordinator X
     participant Y as Replica Y
-    C->>X: get(cart)
-    X-->>C: value + context {X:1}
-    C->>X: put(cart + charger, context {X:1})
-    X->>X: increment own entry, {X:2}
-    X->>Y: replicate with {X:2}
-    Note over C,Y: during a partition a second client writes via Y with {X:1,Y:1}
+    C->>X: get(cart) -> {X:1}
+    C->>X: put(charger, ctx {X:1})
+    X->>Y: replicate {X:2}
+    Note over C,Y: partition: another client writes Y {X:1,Y:1}
     C->>X: get(cart) after heal
-    X-->>C: two siblings, {X:2} and {X:1,Y:1}
-    C->>C: merge by union
-    C->>X: put(merged, context = both)
-    X->>X: new vector dominates both, {X:3,Y:1}
+    X-->>C: siblings {X:2}, {X:1,Y:1}
+    C->>X: put(merged, ctx = both) -> {X:3,Y:1}
 ```
 
 The client passes the **context** (the vector it read) back on write. That is how the store knows which versions the new write *supersedes* and which it did not see.
@@ -193,10 +189,10 @@ From the paper *Dynamo: Amazon's Highly Available Key-value Store* (SOSP 2007), 
 - **Keeping the clock small:** Dynamo stores a timestamp with each `(node, counter)` pair and, when the clock reaches a threshold (the paper says "say 10"), removes the oldest pair. The paper notes this can make descendant relationships inaccurate but that "this problem has not surfaced in production".
 
 ```mermaid
-flowchart LR
+flowchart TD
     A["{X:2} headphones"] --> S[siblings]
     B["{X:1,Y:1} charger"] --> S
-    S -->|client merges| M["{X:3,Y:1} all three items"]
+    S -->|client merges| M["{X:3,Y:1} all three"]
 ```
 
 **Lesson:** conflicts are rare but the cost of dropping an item is a lost sale, so Dynamo chose to *surface* concurrent versions and let business logic merge them. For HLCs the case study is CockroachDB: its docs describe an HLC as having "a physical component (always close to local wall time) and a logical component", and a node whose clock is out of sync with at least half the other nodes by 80% of the maximum allowed offset crashes itself, because beyond the bound single-key linearizability can be violated.

@@ -41,7 +41,7 @@
 ```
 
 ```mermaid
-flowchart LR
+flowchart TD
     R["Request"] --> A["Replica A"]
     R -->|"after p95 hedge"| B["Replica B"]
     A --> W["First wins"]
@@ -195,15 +195,12 @@ Propagate remaining deadline so late work stops ([timeouts lesson patterns](../.
 sequenceDiagram
     participant User
     participant Fan as Fan-out Service
-    participant B1 as Backend (OK)
-    participant B2 as Backend (GC 800ms)
+    participant B as Backends (1..60)
 
     User->>Fan: Search
-    Fan->>B1: Shard queries
-    Fan->>B2: Shard queries
-    Note over B2: Full GC pause
-    B1-->>Fan: Fast
-    B2-->>Fan: +800 ms
+    Fan->>B: Fan-out shard queries
+    Note over B: 59 fast · 1 hits 800ms GC pause
+    B-->>Fan: 59 fast + 1 (+800 ms)
     Fan-->>User: p99 1.2 s (waits for slowest)
 ```
 

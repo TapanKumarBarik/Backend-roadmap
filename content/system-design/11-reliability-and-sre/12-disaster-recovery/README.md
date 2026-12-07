@@ -39,21 +39,20 @@ AWS and the Well-Architected Framework classify DR into four strategies along a 
 
 ## 2. Anatomy: The Four DR Tiers Compared
 
+#### Backup & Restore vs Pilot Light
+
 ```mermaid
 flowchart LR
-    subgraph T1["1. Backup & Restore (Hours)"]
-        B1["S3 / Snapshots"] -. "Restore + Provision" .-> R1["New Stack"]
-    end
-    subgraph T2["2. Pilot Light (10-30m)"]
-        D2[("Live Replicated DB")] --> S2["Compute OFF (0 pods) -> Scale Up"]
-    end
-    subgraph T3["3. Warm Standby (Minutes)"]
-        D3[("Live Replicated DB")] --> S3["20% Live Compute -> Scale to 100%"]
-    end
-    subgraph T4["4. Active-Active (Seconds)"]
-        G["Global Router"] --> RegA["Region A (100% Live)"]
-        G --> RegB["Region B (100% Live)"]
-    end
+    B1["1. Backup & Restore: S3 Snapshots"] -. "Hours" .-> R1["New Stack"]
+    D2[("2. Pilot Light: Live DB")] -->|"10-30m"| S2["Scale Compute Up"]
+```
+
+#### Warm Standby vs Active-Active
+
+```mermaid
+flowchart LR
+    D3[("3. Warm Standby: Live DB")] -->|"Minutes"| S3["20% -> 100% Compute"]
+    G["4. Active-Active: Global Router"] -->|"Seconds"| Reg["Region A & B (100% Live)"]
 ```
 
 | Strategy | Typical RPO | Typical RTO | DR Compute Running | Cost Multiplier | Operational Complexity |
@@ -154,23 +153,17 @@ flowchart TB
 ```mermaid
 sequenceDiagram
     autonumber
-    participant U as Global Users
-    participant DNS as Route53 / GeoDNS
+    participant DNS as Users / GeoDNS
     participant P as Primary (us-east-1)
-    participant S as DR DB Replica (us-west-2)
-    participant DR as DR App Stack (us-west-2)
+    participant DR as DR Stack & DB (us-west-2)
 
-    P->>S: Continuous async WAL replication (RPO < 5s)
-    DNS->>P: Health check probe (/healthz)
-    P--xDNS: Timeout / 503 (Region outage)
-    Note over DNS,S: Health check fails 3 consecutive probes
-    DR->>S: Fence old primary & promote replica to Read/Write
-    S-->>DR: Promotion complete (new primary ready)
-    DNS->>DNS: Flip DNS / ARC weight (100% -> us-west-2)
-    U->>DNS: Resolve api.example.com
-    DNS-->>U: Return us-west-2 endpoint (low TTL 30s)
-    U->>DR: Route live traffic to DR App Stack
-    DR->>S: Read/Write queries succeed in us-west-2
+    P->>DR: Async WAL replication (RPO < 5s)
+    DNS->>P: Health probe (/healthz)
+    P--xDNS: Timeout / 503 (3x failed)
+    DR->>DR: Fence old primary & promote DB
+    DNS->>DNS: Flip DNS / ARC weight -> us-west-2
+    DNS->>DR: Route live traffic (TTL 30s)
+    DR-->>DNS: Read/Write queries succeed
 ```
 
 ---
@@ -205,11 +198,9 @@ sequenceDiagram
 **Incident (SEV-1):** During a major `us-east-1` regional control-plane outage, a fintech company triggered its Pilot Light DR plan in `us-west-2`. The DB replica promoted cleanly in 4 minutes—and then **0 application pods could start** for 3 hours.
 
 ```mermaid
-flowchart LR
-    DR["us-west-2 (DR Region)"] -->|"Pull Container Image"| ECR["ECR Registry (ONLY in us-east-1!)"]
-    DR -->|"Fetch DB Password"| SM["Secrets Manager (ONLY in us-east-1!)"]
-    DR -->|"Run Terraform"| TF["Terraform State S3 (ONLY in us-east-1!)"]
-    ECR & SM & TF -. "BLOCKED (us-east-1 DOWN)" .-> FAIL["DR Stack Stuck at 0 Pods for 3 Hours"]
+flowchart TD
+    DR["us-west-2 (DR Region)"] -->|"Pull Image / Secret / TF"| DEPS["ECR + Secrets Mgr + TF State (ONLY in us-east-1!)"]
+    DEPS -. "BLOCKED (us-east-1 DOWN)" .-> FAIL["DR Stuck at 0 Pods for 3h"]
 ```
 
 **Root Cause:**

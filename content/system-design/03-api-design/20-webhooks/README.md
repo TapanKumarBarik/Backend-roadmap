@@ -41,12 +41,11 @@ The post office (sender) does not wait at your porch during checkout. It logs th
 ### Sender: Outbox → Queue → Workers
 
 ```mermaid
-flowchart LR
+flowchart TD
     API["Payments API"] --> TX["One DB transaction"]
     TX --> Pay["payments row succeeded"]
     TX --> OB["outbox row payment.succeeded"]
-    OB --> Q["Queue relay"]
-    Q --> W["Delivery workers<br/>sign · POST · retry"]
+    OB --> W["Queue → Delivery workers<br/>sign · POST · retry"]
     W --> Cust["Customer endpoint"]
 ```
 
@@ -132,15 +131,12 @@ sequenceDiagram
     participant S as Sender worker
     participant R as Receiver
 
-    S->>S: signed = HMAC(secret, t + "." + raw)
-    S->>R: POST Webhook-Signature: t=…,v1=…
-    R->>R: recompute over raw bytes
+    S->>R: POST Webhook (t, v1=HMAC(secret, t+raw))
     alt bad sig or old t
         R-->>S: 400/401
-    else ok
-        R->>R: INSERT event_id UNIQUE
-        R-->>S: 200 (fast)
-        R->>R: enqueue async process
+    else valid sig
+        R->>R: INSERT event_id UNIQUE + enqueue
+        R-->>S: 200 OK (fast)
     end
 ```
 

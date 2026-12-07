@@ -35,7 +35,7 @@
 Your company runs twenty Python microservices: orders, users, payments, and more. Mobile apps and partners need to call them. Exposing twenty hostnames—each doing its own TLS, authentication, and rate limiting—means twenty certificate renewals, twenty auth bugs, and twenty public attack surfaces. Put **one front door** in front of them: an API gateway. Services stay private; clients learn one hostname.
 
 ```mermaid
-flowchart LR
+flowchart TD
     Clients["Clients / Partners"] --> GW["API Gateway<br/>TLS · Auth · Rate limit · Route"]
     GW --> Orders["orders"]
     GW --> Users["users"]
@@ -200,14 +200,14 @@ North-south traffic: client → public LB → gateway pods → internal LB / clu
 
 ```mermaid
 flowchart TB
-    DNS["DNS failover region A ↔ B"] --> LB["Zone-redundant Load Balancer"]
-    LB --> Z1["Gateway zone 1"]
-    LB --> Z2["Gateway zone 2"]
-    LB --> Z3["Gateway zone 3"]
-    Z1 --> Redis["Shared state: Redis counters"]
+    DNS["DNS failover A ↔ B"] --> LB["Zone-redundant LB"]
+    LB --> Z1["GW Zone 1"]
+    LB --> Z2["GW Zone 2"]
+    LB --> Z3["GW Zone 3"]
+    Z1 --> Redis["Redis counters"]
     Z2 --> Redis
     Z3 --> Redis
-    Z1 --> ILB["Internal LB / private services"]
+    Z1 --> ILB["Internal LB / services"]
     Z2 --> ILB
     Z3 --> ILB
 ```
@@ -262,7 +262,6 @@ sequenceDiagram
     participant App as Mobile App
     participant GW as God Gateway
     participant Pricing as Pricing (slow)
-    participant Orders as Orders
 
     App->>GW: POST /orders
     GW->>Pricing: sync validate total (10s timeout)

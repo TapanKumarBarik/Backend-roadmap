@@ -36,23 +36,15 @@ Naively resizing a primary database VM forces an abrupt instance reboot and minu
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Production Traffic
-    participant DNS as Connection Endpoint / Proxy
-    participant Primary as Old Primary (8 vCPU - Saturated)
-    participant Standby as Standby Replica (Upgraded: 32 vCPU)
+    participant Proxy as Traffic / Endpoint
+    participant Primary as Old Primary (8 vCPU)
+    participant Standby as Standby (32 vCPU)
 
-    Note over Primary,Standby: Step 1: Upgrade Standby first while Primary serves live traffic
-    Primary->>Standby: Async Streaming Replication (Catching up WAL)
-    
-    Note over Primary,Standby: Step 2: Controlled Switchover (Brief read-only pause: 1-3s)
-    DNS->>Primary: Drain connections & flush final WAL
-    Primary->>Standby: Confirm WAL LSN Parity (0 bytes lag)
-    
-    Note over DNS,Standby: Step 3: Promote Upgraded 32 vCPU Standby
-    DNS->>Standby: Switch Endpoint Routing to New 32 vCPU Primary
-    Client->>DNS: Incoming Writes -> Routed to 32 vCPU Primary (30% CPU!)
-    
-    Note over Primary: Step 4: Resize old 8 vCPU node to 32 vCPU & rejoin as Standby
+    Primary->>Standby: Async WAL replication (catch up)
+    Proxy->>Primary: Drain conns & flush final WAL
+    Primary->>Standby: Confirm 0-byte WAL LSN parity
+    Proxy->>Standby: Promote & route writes (30% CPU)
+    Note over Primary: Resize old node to 32 vCPU as standby
 ```
 
 ---
@@ -101,20 +93,15 @@ Convinced they simply needed more compute power, the infrastructure team schedul
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Buyers as 5,000 Concurrent Buyers
-    participant App as App Fleet
-    participant Core1 as CPU Core 1 (Holding Lock)
-    participant Cores2_64 as CPU Cores 2..64 (Idle!)
-    participant Row42 as DB Row: batch_id=42
+    participant App as App Fleet (5k Buyers)
+    participant Core1 as CPU Core 1 (Holds Lock)
+    participant Others as Cores 2..64 (Idle)
 
-    Buyers->>App: Concurrent Checkouts for Concert Batch #42
-    App->>Core1: Acquire Row Lock on batch_id=42 -> Tx Running...
-    App->>Cores2_64: 4,999 Other Threads Request Lock on batch_id=42!
-    
-    Note over Cores2_64,Row42: ROW LOCK CONTENTION!<br/>63 Extra Cores Sit 100% Idle Waiting on Serial Lock!
-    
-    Core1->>Row42: Commit Update (Tx #1 Done)
-    Note over App,Row42: Throughput Flatlined Despite 8x More Hardware!
+    App->>Core1: Lock batch_id=42 (Tx running)
+    App->>Others: 4,999 threads request same row
+    Note over Core1,Others: Row lock contention: 63 cores idle!
+    Core1->>Core1: Commit Tx #1
+    Note over App,Others: Throughput flatlined despite 8x CPU
 ```
 
 #### Root Cause Analysis

@@ -123,11 +123,10 @@ $N=40$ pods, deep readiness on shared DB. DB failover 15 s slow queries → all 
 
 ```mermaid
 sequenceDiagram
-    participant DB
-    participant Pods as 40 pods (deep /readyz)
-    participant LB
     participant Users
-    DB-->>Pods: 15s slow failover
+    participant LB
+    participant Pods as 40 pods (deep /readyz)
+    Note over Pods: DB 15s slow failover
     Pods-->>LB: all unready
     LB-->>Users: 503 (0 targets)
     Note over Users: 4 min pain after DB OK

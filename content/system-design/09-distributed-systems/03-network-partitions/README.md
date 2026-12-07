@@ -37,20 +37,16 @@ Two data centers run one database cluster. The link between them fails. Both sid
 ## 2. Anatomy: Both Sides Alive, Neither Can See the Other
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph DC1["Data center 1"]
-        A[node A]
-        B[node B]
+        U1[users] --- A[node A]
+        A --- B[node B]
     end
     subgraph DC2["Data center 2"]
-        C[node C]
-        D[node D]
+        U2[users] --- D[node D]
+        C[node C] --- D
     end
-    A --- B
-    C --- D
     A -. link down .- C
-    U1[users here] --- A
-    U2[users here] --- D
 ```
 
 Users on both sides are still connected, so both sides keep receiving requests. The only question is what each side is *allowed* to do with them.
@@ -136,12 +132,10 @@ sequenceDiagram
     participant C as C
     Note over A,C: network splits {A} from {B, C}
     B->>C: no heartbeat from A, start election
-    C-->>B: vote
-    Note over B,C: 2 of 3 = majority, B is the new leader
-    A->>A: cannot reach a majority
-    Note over A: CP: refuse writes. AP: keep accepting.
+    C-->>B: vote (2/3 majority -> B leads)
+    A->>A: no majority (CP: refuse, AP: accept)
     Note over A,C: link heals
-    A->>B: sees a higher term, steps down, catches up
+    A->>B: sees higher term, steps down
 ```
 
 1. Nodes A, B, C form a cluster; A leads. The network splits {A} from {B, C}.

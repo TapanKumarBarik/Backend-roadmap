@@ -37,13 +37,11 @@ A team launches a viral feature. Their Kubernetes HPA (Horizontal Pod Autoscaler
 ## 2. Anatomy: Utilization vs Saturation & Bottleneck Hierarchy
 
 ```mermaid
-flowchart LR
-    T["Peak Traffic (RPS)"] --> LB["Load Balancer (TLS, Connections)"]
-    LB --> APP["App Fleet (CPU, Memory, Pod IPs)"]
-    APP --> POOL["Connection Pool (max_connections)"]
-    POOL --> DB["Primary DB (IOPS, Locks, Replication Lag)"]
+flowchart TD
+    T["Peak Traffic (RPS) -> Load Balancer"] --> APP["App Fleet (CPU, Mem, Pod IPs)"]
+    APP --> POOL["Conn Pool -> Primary DB (IOPS, Locks)"]
     APP --> QUOTA["Cloud Quotas (vCPU, NAT, EIPs)"]
-    DB -. "First resource to hit 100%" .-> KNEE["Latency Knee & Cascading Failure"]
+    POOL -. "First to hit 100%" .-> KNEE["Latency Knee & Cascading Failure"]
 ```
 
 A system's effective capacity is bounded by whichever resource saturates first. Scaling the stateless app tier when the database or a cloud quota is the bottleneck only accelerates the crash.
@@ -145,18 +143,14 @@ Under-provisioning turns a single-zone failure into a multi-zone cascading colla
 
 ```mermaid
 sequenceDiagram
-    participant M as Metrics Store
-    participant F as Forecaster
+    participant M as Metrics / Forecaster
     participant L as Load Tester
-    participant Q as Cloud Quota API
-    participant P as Platform Team
-    M->>F: Export 90-day peak RPS & utilization
-    F->>F: Fit trend + seasonality (P95 envelope)
-    F->>L: Trigger weekly soak/load test at 1.5x peak
-    L-->>F: Report actual knee (RPS per core, DB IOPS)
-    F->>Q: Query current limits vs projected 90-day peak
-    Q-->>P: Alert if any resource < 25% headroom
-    P->>Q: Request quota bump / resize DB / pre-scale
+    participant P as Quota API / Platform
+    M->>M: Export 90-day peak RPS & fit P95 trend
+    M->>L: Trigger weekly soak/load test at 1.5x peak
+    L-->>M: Report actual knee (RPS/core, DB IOPS)
+    M->>P: Query limits vs projected 90-day peak
+    P->>P: Alert if headroom < 25% -> bump quota / resize
 ```
 
 | Question | Answer |
@@ -200,11 +194,9 @@ sequenceDiagram
 A fintech platform prepared for a major product launch by 3x-ing their Kubernetes worker node ASG max limit and upgrading RDS. Fifteen minutes into the launch, traffic hit 2.4x normal peak. The HPA tried to scale from 60 to 150 pods, but 40 new pods stayed stuck in `Pending` with `FailedCreatePodSandBox: failed to allocate for range 0: no IP addresses available in range set`.
 
 ```mermaid
-flowchart LR
-    SPIKE["2.4x Launch Traffic"] --> HPA["HPA Requests 150 Pods"]
-    HPA --> CNI["AWS VPC CNI Allocates Pod IPs"]
-    CNI --> FULL["/24 Subnet Exhausted (251/251 IPs)"]
-    FULL --> STUCK["40 Pods Stuck Pending"]
+flowchart TD
+    SPIKE["2.4x Traffic -> HPA Requests 150 Pods"] --> CNI["VPC CNI Exhausts /24 Subnet (251/251 IPs)"]
+    CNI --> STUCK["40 Pods Stuck Pending"]
     STUCK --> OVERLOAD["60 Old Pods Hit 130% Load -> Cascading 504s"]
 ```
 

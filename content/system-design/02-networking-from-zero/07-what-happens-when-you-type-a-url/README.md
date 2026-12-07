@@ -112,17 +112,14 @@ sequenceDiagram
     participant DNS as DNS Resolver (UDP 53)
     participant Server as Origin Server (TCP 443)
 
-    Browser->>DNS: Step 1 Query A record for backendroadmap.com
+    Browser->>DNS: 1. Query A backendroadmap.com
     DNS-->>Browser: 198.51.100.10 (RTT 1)
-    Browser->>Server: Step 2 TCP SYN to 198.51.100.10 port 443
-    Server-->>Browser: TCP SYN-ACK (RTT 2)
-    Browser->>Server: TCP ACK (Connection ESTABLISHED)
-    Browser->>Server: Step 3 TLS 1.3 ClientHello + KeyShare
-    Server-->>Browser: ServerHello + Certificate + Finished (RTT 3)
-    Browser->>Server: Step 4 TLS Finished + HTTP GET /system-design
-    Server-->>Browser: Step 5 HTTP 200 OK + HTML Payload (RTT 4)
-    Browser->>Server: Step 6 Reuse Same Socket for style.css and app.js
-    Server-->>Browser: Static Assets Returned
+    Browser->>Server: 2. TCP SYN -> SYN-ACK -> ACK (RTT 2)
+    Browser->>Server: 3. TLS 1.3 ClientHello + KeyShare
+    Server-->>Browser: ServerHello + Cert + Finished (RTT 3)
+    Browser->>Server: 4. TLS Finished + HTTP GET /system-design
+    Server-->>Browser: 5. HTTP 200 OK + HTML (RTT 4)
+    Browser->>Server: 6. Reuse socket for style.css & app.js
 ```
 
 ### Real Numbers: Count the Round Trips

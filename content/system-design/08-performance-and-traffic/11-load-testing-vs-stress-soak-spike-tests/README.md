@@ -137,14 +137,13 @@ $$
 sequenceDiagram
     participant Gen as Load Generator
     participant API
-    participant Cache
-    participant DB
+    participant Data as Cache / DB
 
     Note over Gen: Open model: fixed arrival rate
     Gen->>API: Realistic mix + think time
-    API->>Cache: hit rate should match prod
+    API->>Data: Cache check (prod hit rate)
     alt cache miss path exercised
-        API->>DB: Prod-sized data
+        API->>Data: Query DB (prod-sized data)
     end
     Note over API: Watch p99 + pool USE
 ```
@@ -193,16 +192,15 @@ class HappyPath(HttpUser):
 
 ```mermaid
 sequenceDiagram
-    participant Test as Happy-Path Test
+    participant Load as Traffic (Test vs Prod)
     participant Cache
     participant DB
-    participant Prod as Launch Traffic
 
-    Test->>Cache: 99% hits (tiny dataset)
-    Cache-->>Test: p99 60 ms @ 10k RPS
-    Prod->>Cache: 40% hits (real cardinality)
+    Load->>Cache: Test: 99% hits (tiny dataset)
+    Cache-->>Load: Test: p99 60 ms @ 10k RPS
+    Load->>Cache: Launch: 40% hits (real cardinality)
     Cache->>DB: Miss storm
-    DB-->>Prod: Meltdown ~3k RPS
+    DB-->>Load: Meltdown ~3k RPS
 ```
 
 **The Fix:** Replay sanitized production traffic; production-sized DBs; compare cache hit rates test vs prod.

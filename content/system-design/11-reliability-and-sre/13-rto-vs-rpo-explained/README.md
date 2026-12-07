@@ -37,13 +37,10 @@ At 02:14 UTC, a storage volume in `us-east-1` corrupts and the primary database 
 ## 2. Anatomy: The Disaster Recovery Timeline
 
 ```mermaid
-flowchart LR
-    T0["Last Durable Backup / Sync (02:10)"] -->|"RPA = 4 min (Data Lost)"| T1["Disaster Strikes (02:14)"]
-    T1 -->|"T_detect = 4 min"| T2["Alert & Triage (02:18)"]
-    T2 -->|"T_decide = 4 min"| T3["Declare Failover (02:22)"]
-    T3 -->|"T_restore = 20 min"| T4["Infra & DB Restored (02:42)"]
-    T4 -->|"T_verify + DNS = 7 min"| T5["Service Live (02:49)"]
-    T1 -.->|"RTA = 35 min (Total Downtime)"| T5
+flowchart TD
+    T0["Last Backup (02:10) -> Disaster (02:14, RPA=4m)"] -->|"Detect & Decide (8m)"| T2["Declare Failover (02:22)"]
+    T2 -->|"T_restore = 20m"| T3["Infra & DB Restored (02:42)"]
+    T3 -->|"T_verify + DNS = 7m"| T4["Live (02:49) | RTA = 35m"]
 ```
 
 Notice the asymmetry: **RPO** looks *backward* from $T_{\text{disaster}}$ to the last durable byte; **RTO** looks *forward* from $T_{\text{disaster}}$ to full service restoration. Many teams obsess over database restore speed ($T_{\text{restore}}$) while forgetting $T_{\text{detect}}$, $T_{\text{decide}}$ (human hesitation), and $T_{\text{verify}}$ (cache warming, DNS TTL propagation, queue draining).
@@ -136,23 +133,19 @@ What happens when a primary crashes during peak load and you have **async replic
 
 ```mermaid
 sequenceDiagram
-    participant C as Client
+    participant C as Client / Monitor
     participant P as Primary DB
     participant S as Standby DB
-    participant M as Monitor / Fencing
     C->>P: WRITE tx_101
-    alt Synchronous (RPO = 0)
-        P->>S: Replicate WAL tx_101
-        S-->>P: fsync ACK
+    alt Sync (RPO = 0)
+        P->>S: Replicate WAL -> fsync ACK
         P-->>C: Commit OK
-    else Asynchronous (RPO > 0)
-        P-->>C: Commit OK (buffered locally)
-        P--xS: WAL tx_101 in flight (LOST on crash!)
+    else Async (RPO > 0)
+        P-->>C: Commit OK (buffered)
+        P--xS: WAL tx_101 lost on crash!
     end
-    Note over P,M: Primary crashes at T_disaster
-    M->>P: Fence old primary (SToNITH / revoke lease)
-    M->>S: Promote Standby to Primary
-    S-->>C: Serve traffic (RTA = T_detect + T_fence + T_promote)
+    C->>P: On crash: Fence old primary (SToNITH)
+    C->>S: Promote Standby -> Serve (RTA)
 ```
 
 ### When NOT to Target RPO = 0 / RTO < 1 min
@@ -195,15 +188,13 @@ A fintech payments service advertised **RTO = 5 minutes, RPO = 1 minute** using 
 sequenceDiagram
     participant App as App Servers (Java)
     participant DNS as Route53 (TTL 60s)
-    participant Old as Old Primary (AZ-a)
-    participant New as Standby (AZ-b)
-    Note over Old: 02:14 Storage stalls (AZ-a)
-    DNS->>Old: Health check fails (02:17)
-    New->>New: Promoted to Primary (02:19)
-    DNS-->>App: Returns New IP (TTL 60s)
-    App->>App: JVM DNS cache = infinite! Keeps hitting Old IP
-    Note over App: 02:45 On-call restarts all App pods
-    App->>New: Connects to New Primary (03:01)
+    participant DB as Old (AZ-a) / New (AZ-b)
+    DNS->>DB: 02:14 AZ-a stalls -> HC fails (02:17)
+    DB->>DB: Standby AZ-b promoted (02:19)
+    DNS-->>App: Return New IP (TTL 60s)
+    App->>App: JVM DNS cache=infinite (hits Old IP)
+    Note over App: 02:45 On-call restarts App pods
+    App->>DB: Connects to New Primary (03:01)
 ```
 
 - **Root Cause:** Although the database promoted in 5 minutes, the Java application pods used the default JVM `networkaddress.cache.ttl` (which cached DNS indefinitely on older runtimes / misconfigured pools), and HikariCP held dead TCP sockets without `socketTimeout`. Additionally, an overnight analytics ETL had pushed async replication lag to **3 minutes 40 seconds** right before the crash.

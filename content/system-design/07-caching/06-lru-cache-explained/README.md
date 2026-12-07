@@ -35,12 +35,12 @@
 A cache has finite memory. Once it is full, every new entry forces a victim choice. A good policy throws away what you will not need soon; a bad one throws away hot data and sends traffic to the database. The most common answer, in interviews and in production, is LRU.
 
 ```mermaid
-flowchart LR
-    H["head = MRU"] --- D --- B --- A --- C --- T["tail = LRU"]
-    M["hash map key → node"] --> D
-    M --> B
-    M --> A
-    M --> C
+flowchart TD
+    M["hash map: key -> node"] --> D["D (head = MRU)"]
+    M --> B["B"]
+    M --> A["A"]
+    M --> C["C (tail = LRU)"]
+    D --- B --- A --- C
 ```
 
 *Figure 1. Map jumps to any node; list gives eviction order. Evict = remove tail + delete map entry.*

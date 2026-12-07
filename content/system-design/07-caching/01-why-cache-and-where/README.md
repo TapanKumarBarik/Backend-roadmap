@@ -35,18 +35,21 @@
 Your shop’s product page runs the same database query for the same product thousands of times a second on data that changes once a day. The database sits at 90% CPU, pages take half a second, and every new customer makes it worse. A cache remembers the answer: the first request pays full price; the next thousand get the stored copy in a fraction of a millisecond.
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph HIT["Cache hit (~0.5 ms)"]
+        direction LR
         A1[App] -->|GET product:42| C1[Cache]
         C1 -->|value| A1
-        DB1[(Database)] -. not touched .-> C1
+        DB1[(DB)] -. skipped .-> C1
     end
     subgraph MISS["Cache miss (~0.5 + 8 + 0.5 ms)"]
-        A2[App] -->|GET → miss| C2[Cache]
-        A2 -->|SELECT| DB2[(Database)]
+        direction LR
+        A2[App] -->|GET -> miss| C2[Cache]
+        A2 -->|SELECT| DB2[(DB)]
         DB2 -->|row| A2
         A2 -->|SET + TTL| C2
     end
+    HIT ~~~ MISS
 ```
 
 *Figure 1. A miss is slower than having no cache at all — you pay for the cache check plus the database round trip.*
@@ -213,21 +216,17 @@ A “99% hit ratio” still leaves almost 40% of 50-key pages paying at least on
 
 ```mermaid
 sequenceDiagram
-    participant C as Client
-    participant A as App
+    participant A as App (from Client)
     participant R as Redis
     participant D as Postgres
-    C->>A: GET /products/42
     A->>R: GET product:v1:42
     alt hit
         R-->>A: JSON (~0.5 ms)
-        A-->>C: 200
     else miss
         R-->>A: nil
-        A->>D: SELECT … WHERE id=42
+        A->>D: SELECT ... WHERE id=42
         D-->>A: row (~8 ms)
-        A->>R: SET … EX 600
-        A-->>C: 200 (~9 ms)
+        A->>R: SET ... EX 600
     end
 ```
 

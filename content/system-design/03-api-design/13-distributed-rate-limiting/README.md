@@ -29,7 +29,7 @@ Thirty gateway instances each allowing 1,000 req/min locally ⇒ a tenant can do
 ## 2. Component Breakdown, Anatomy & Observability Gap
 
 ```mermaid
-flowchart LR
+flowchart TD
     T[Tenant 42] --> LB[Load balancer]
     LB --> G1[GW1]
     LB --> G2[GW2]

@@ -33,7 +33,7 @@
 ### Why One Node Is Not Enough
 
 ```mermaid
-flowchart LR
+flowchart TD
     Need["400 GB hot data · 500k ops/s"] --> Limits["One box: 64 GB · ~100k ops/s"]
     Limits --> Shard["Shard across many nodes"]
     Shard --> Q["For key K, which node? Every client must agree."]

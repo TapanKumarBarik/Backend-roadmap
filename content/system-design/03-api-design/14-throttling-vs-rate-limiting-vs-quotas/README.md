@@ -29,18 +29,9 @@ People often say “throttling” for rate limiting—**say which you mean**.
 ## 2. Component Breakdown, Anatomy & Observability Gap
 
 ```mermaid
-flowchart TB
-    subgraph RL[Rate limiting]
-      A[Client over limit] --> B[429 now]
-    end
-    subgraph TH[Throttling]
-      C[Client over limit] --> D[Queue / delay]
-      D --> E[Completes later]
-    end
-    subgraph LS[Load shedding]
-      F[Server overloaded] --> G[Drop free/batch]
-      G --> H[Protect paid]
-    end
+flowchart TD
+    RL["Rate limiting: over limit → 429 now"] --> TH["Throttling: over limit → queue/delay"]
+    TH --> LS["Load shedding: overloaded → drop free, protect paid"]
 ```
 
 Gateway path: **(1) rate limit → (2) quota → (3) forward**. Redis `usage:t42:2026-11` for fast INCR; Kafka/stream → durable usage store → billing; reconcile Redis from store.
@@ -129,17 +120,13 @@ Isolate pools: e.g. 40 paid workers / 10 free workers so free can only saturate 
 sequenceDiagram
     participant C as Client
     participant GW as API gateway
-    participant Redis
-    participant Stream as Usage stream
-    participant Store as Durable usage
+    participant Back as Redis / Usage Store
 
     C->>GW: request
-    GW->>Redis: rate limit check
-    GW->>Redis: quota INCR + check
-    GW->>C: 429/402 or forward
-    GW->>Stream: usage event
-    Stream->>Store: durable append
-    Note over Redis,Store: periodic reconcile
+    GW->>Back: rate limit + quota INCR
+    GW-->>C: 429/402 or forward
+    GW->>Back: stream → durable append
+    Note over Back: periodic Redis ↔ store reconcile
 ```
 
 Rate limit vs quota:

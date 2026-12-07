@@ -37,13 +37,9 @@ A developer merges a PR. In a fragile setup, Jenkins builds a Docker image tagge
 ## 2. Anatomy: Build Once, Scan, Sign & Promote
 
 ```mermaid
-flowchart LR
-    GIT["Git Push / PR"] --> CI["CI: Lint + Unit + Build Once"]
-    CI --> SCAN["Security: SAST + SCA + Image Scan"]
-    SCAN --> SIGN["Sign Digest + SBOM (Cosign)"]
-    SIGN --> REG["Artifact Registry (Immutable Digest)"]
-    REG --> STG["Deploy Staging (Smoke + E2E)"]
-    STG --> PROD["Promote Same Digest to Prod (Canary)"]
+flowchart TD
+    GIT["Git Push -> CI (Lint, Test, SAST, Sign Digest)"] --> REG["Immutable Registry -> Staging (Smoke/E2E)"]
+    REG --> PROD["Promote Same Digest to Prod (Canary)"]
     PROD -. "SLO Breach" .-> RB["Instant Rollback to Previous Digest"]
 ```
 
@@ -135,16 +131,12 @@ Result: PR feedback drops to **6 min**, total merge-to-prod drops to **11 min**,
 
 ```mermaid
 sequenceDiagram
-    participant Dev as Developer
-    participant CI as CI Runner
-    participant Reg as Container Registry
+    participant CI as Dev -> CI / Registry
     participant Argo as GitOps Controller
     participant Prod as Prod Cluster
-    Dev->>CI: Push commit to main
-    CI->>CI: Test + SAST + Build (sha256:abc)
-    CI->>Reg: Push image + SBOM + Cosign signature
+    CI->>CI: Push main -> test, SAST, build (sha256:abc) + Cosign
     CI->>Argo: Open/merge PR updating prod digest to sha256:abc
-    Argo->>Reg: Verify Cosign signature & digest
+    Argo->>Argo: Verify Cosign signature & digest
     Argo->>Prod: Roll out sha256:abc
     Prod-->>Argo: Health / SLO check fails
     Argo->>Prod: Auto-revert to previous digest sha256:999
@@ -190,7 +182,7 @@ sequenceDiagram
 An e-commerce team used two separate CI workflows: `deploy-staging` and `deploy-prod`. Both ran `docker build` from `main` using `FROM node:20-alpine` and `npm install` (without `npm ci` + lockfile). Staging passed on Tuesday. On Wednesday morning, a transitive npm package published a breaking minor release. `deploy-prod` ran `docker build`, pulled the broken package, and shipped a 500-error bug to 100% of checkout traffic—even though staging had passed.
 
 ```mermaid
-flowchart LR
+flowchart TD
     TUE["Tuesday: Staging Builds (pkg@1.2.0)"] --> PASS["Staging E2E Passes"]
     WED["Wednesday: Upstream Publishes pkg@1.2.1 (Broken)"] --> PROD_B["Prod Rebuilds (Pulls pkg@1.2.1)"]
     PROD_B --> OUTAGE["Checkout 500s in Prod"]

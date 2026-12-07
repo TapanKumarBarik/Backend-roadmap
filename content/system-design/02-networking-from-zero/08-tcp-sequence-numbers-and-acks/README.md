@@ -129,18 +129,14 @@ sequenceDiagram
     participant Phone as Sender (Phone)
     participant Server as Receiver (Server)
 
-    Phone->>Server: seq=1 len=1000 (bytes 1 to 1000)
+    Phone->>Server: seq=1 len=1000
     Server-->>Phone: ACK 1001
-    Phone--xServer: seq=1001 len=1000 (Dropped by Busy Router)
-    Phone->>Server: seq=2001 len=1000 (Kept Aside Out-of-Order)
-    Server-->>Phone: ACK 1001 (Duplicate ACK 1)
-    Phone->>Server: seq=3001 len=1000 (Kept Aside Out-of-Order)
-    Server-->>Phone: ACK 1001 (Duplicate ACK 2)
-    Phone->>Server: seq=4001 len=1000 (Kept Aside Out-of-Order)
-    Server-->>Phone: ACK 1001 (Duplicate ACK 3)
-    Note over Phone: Three Dup ACKs Trigger Fast Retransmit
+    Phone--xServer: seq=1001 len=1000 (Dropped!)
+    Phone->>Server: seq=2001, 3001, 4001 (Out-of-order)
+    Server-->>Phone: ACK 1001 (3x Duplicate ACKs!)
+    Note over Phone: 3 Dup ACKs -> Fast Retransmit
     Phone->>Server: Resend seq=1001 len=1000
-    Server-->>Phone: ACK 5001 (Cumulative Confirmation 1 to 5000)
+    Server-->>Phone: ACK 5001 (Cumulative 1..5000)
 ```
 
 ### The Real Numbers, as a Table
@@ -304,17 +300,15 @@ An order service sent a `1,200-byte` `POST /charges` RPC over a single TCP segme
 sequenceDiagram
     participant Order as Order Worker
     participant Switch as Congested Switch
-    participant PayKernel as Payment Kernel
-    participant PayApp as Payment App
+    participant Pay as Payment Kernel + App
 
-    Order->>Switch: POST /charges seq=1 len=1200 (Single Tail Segment)
-    Switch--xPayKernel: Packet Dropped (Zero Subsequent Segments for DupACKs)
-    Note over Order: Waits Full 200 ms Minimum RTO
-    Order->>PayKernel: Retransmit seq=1 len=1200 at t=210 ms
-    PayKernel-->>Order: Kernel Sends TCP ACK 1201 (Buffered in Socket)
-    Note over Order: Client 250 ms HTTP Timeout Fires Before App Responds
-    Order->>PayKernel: Retries POST /charges on New Socket (No Idempotency Key)
-    PayKernel->>PayApp: Delivers Both Requests -> Duplicate Charge
+    Order->>Switch: POST /charges seq=1 (Tail)
+    Switch--xPay: Dropped (no DupACKs)
+    Order->>Pay: Retransmit at t=210 ms (after 200ms RTO)
+    Pay-->>Order: Kernel ACK 1201
+    Note over Order: 250 ms HTTP timeout fires!
+    Order->>Pay: Retry POST /charges (no Idempotency-Key)
+    Note over Pay: Both run -> Duplicate Charge!
 ```
 
 #### Root Cause Analysis

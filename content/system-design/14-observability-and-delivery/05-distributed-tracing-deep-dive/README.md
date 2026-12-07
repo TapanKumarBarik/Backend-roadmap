@@ -41,14 +41,12 @@ A user clicks "Checkout", and 4.2 seconds later receives a `504 Gateway Timeout`
 sequenceDiagram
     participant GW as API Gateway (Span A: 420ms)
     participant Auth as Auth Service (Span B: 18ms)
-    participant Ord as Order Service (Span C: 380ms)
-    participant DB as Postgres (Span D: 340ms)
-    GW->>Auth: HTTP GET /verify (traceparent: trace=T1, parent=A)
+    participant Ord as Order Service + DB
+    GW->>Auth: GET /verify (trace=T1, parent=A)
     Auth-->>GW: 200 OK (18ms)
-    GW->>Ord: POST /orders (traceparent: trace=T1, parent=A)
-    Ord->>DB: INSERT INTO orders (parent=C)
-    DB-->>Ord: OK (340ms)
-    Ord-->>GW: 201 Created (380ms)
+    GW->>Ord: POST /orders (trace=T1, parent=A)
+    Ord->>Ord: INSERT orders (Span D: 340ms)
+    Ord-->>GW: 201 Created (Span C: 380ms)
 ```
 
 | Sampling Strategy | Decision Point | Pros | Cons |
@@ -130,7 +128,7 @@ Your `OrderService` has a healthy `50 ms` average latency, but `p99` is `900 ms`
 ## 7. Mechanism Deep Dive: W3C `traceparent` & Two-Tier Tail Sampling
 
 ```mermaid
-flowchart LR
+flowchart TD
     Apps["Microservices (100% spans)"] -->|"OTLP gRPC"| T1["Tier 1: Load-Balancing Collectors"]
     T1 -->|"Consistent Hash(trace_id)"| T2A["Tier 2 Collector A (Tail Sampler)"]
     T1 -->|"Consistent Hash(trace_id)"| T2B["Tier 2 Collector B (Tail Sampler)"]
@@ -185,7 +183,7 @@ flowchart LR
 A ride-sharing platform rolled out OpenTelemetry tail sampling to catch `100%` of `5xx` payment failures. They deployed 6 OTel Collector pods behind a standard Kubernetes `ClusterIP` Service (round-robin TCP/gRPC). For 3 weeks, on-call noticed that error traces in Jaeger were missing their root API Gateway spans and half of their error spans.
 
 ```mermaid
-flowchart LR
+flowchart TD
     GW["API Gateway (Span A: OK)"] -->|"Round-Robin"| C1["Collector 1 (Drops Span A)"]
     Pay["Payment Service (Span B: 500 Error)"] -->|"Round-Robin"| C2["Collector 2 (Keeps Span B only)"]
     C1 -.->|"Incomplete Trace"| Loss["Root Context Lost"]

@@ -71,10 +71,10 @@ We now have pieces from earlier lessons—packets ([Lesson 02](../02-packets/REA
 
 ```mermaid
 flowchart TB
-    App["4. Application (HTTP / DNS): 'GET /shoes' (Data)"] --> Trans["3. Transport (TCP / UDP): + Ports & Seq (Segment)"]
-    Trans --> Net["2. Network (IPv4 / IPv6): + Src/Dst IPs (Packet)"]
-    Net --> Link["1. Link (Wi-Fi / Ethernet): + Next-Hop MAC + FCS Trailer (Frame)"]
-    Link --> Wire["Physical Wire / Radio Waves -> Arrives at Server -> Peel Layer-by-Layer Upward!"]
+    App["4. Application (HTTP/DNS)"] --> Trans["3. Transport (TCP/UDP)"]
+    Trans --> Net["2. Network (IPv4/IPv6)"]
+    Net --> Link["1. Link (Wi-Fi/Ethernet)"]
+    Link --> Wire["Physical Wire -> Peel Up"]
 ```
 
 On the sender, each layer wraps the layer above it (**encapsulation**):
@@ -172,15 +172,14 @@ Because layers have crisp boundaries, failures stay cleanly **isolated or cleanl
 sequenceDiagram
     autonumber
     actor Browser as "User Browser"
-    participant ALB as "Load Balancer (:443 TLS Terminated)"
-    participant Proxy as "Internal Envoy Sidecar (:8443 HTTPS)"
-    participant App as "Payment Container (:8080 Plain HTTP)"
+    participant ALB as "Load Balancer (:443 TLS)"
+    participant App as "Payment App (:8080 HTTP)"
 
-    Browser->>ALB: "HTTPS GET /checkout (TLS encrypted)"
-    Note over ALB: "ALB terminates TLS cleanly -> config mistakenly forwards as TLS HTTPS to container!"
-    ALB->>App: "Send binary TLS ClientHello bytes onto plain HTTP :8080!"
-    App--xALB: "HTTP Parser Crash -> 400 Bad Request / Immediate RST!"
-    ALB--xBrowser: "Return 502 Bad Gateway to shopper!"
+    Browser->>ALB: "HTTPS GET /checkout (TLS)"
+    Note over ALB: "Terminates TLS, but forwards as HTTPS!"
+    ALB->>App: "Binary TLS ClientHello on :8080 HTTP"
+    App--xALB: "Parser crash -> 400 / RST"
+    ALB--xBrowser: "502 Bad Gateway"
 ```
 
 1. Terraform wired the Load Balancer's backend target port to `:8080`, **while accidentally copying `protocol = "HTTPS"`** from a previous TLS-passthrough module.

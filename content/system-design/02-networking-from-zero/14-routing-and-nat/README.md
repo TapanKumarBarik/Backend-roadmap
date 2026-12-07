@@ -50,10 +50,10 @@ Suppose private pod `10.0.1.5` wants to send a TCP packet to `198.51.100.10:443`
 3. **Hop-by-Hop Forwarding:** At each router along the path, the router pops the Ethernet frame, checks the IP header, decrements the IP **TTL** (`64 -> 63 -> ...` so routing loops die instead of spinning forever), runs LPM on *its* routing table, ARPs the next hop's MAC, and builds a fresh Ethernet frame.
 
 ```mermaid
-flowchart LR
-    Pod["Pod 10.0.1.5 - Dst IP: 198.51.100.10, Dst MAC: Router1"] -->|"ARP resolves Next Hop 10.0.1.1"| R1["NAT Gateway / Router 1 (LPM: 0.0.0.0/0)"]
-    R1 -->|"Rewrites Src IP -> 203.0.113.5, Src Port -> 41002"| R2["ISP Core Router (Dst IP unchanged, fresh MAC, TTL-1)"]
-    R2 -->|"LPM: 198.51.100.0/24"| Dest["API Server 198.51.100.10:443"]
+flowchart TD
+    Pod["Pod 10.0.1.5 -> Dst 198.51.100.10"] -->|"ARP next-hop 10.0.1.1"| R1["NAT GW (LPM 0.0.0.0/0): Src -> 203.0.113.5:41002"]
+    R1 -->|"Fresh MAC, TTL-1"| R2["ISP Core Router (LPM 198.51.100.0/24)"]
+    R2 --> Dest["API Server 198.51.100.10:443"]
 ```
 
 *Figure 1. Hop-by-hop routing vs. NAT: Ethernet MAC addresses change on every physical hop (resolved via ARP), IP TTL decrements by `1` per router, and only the NAT Gateway mutates the source IP and port.*
@@ -66,19 +66,16 @@ flowchart LR
 
 ```mermaid
 sequenceDiagram
-    participant PodA as "Pod A (10.0.1.5:51000)"
-    participant PodB as "Pod B (10.0.1.6:51000)"
-    participant NAT as "NAT Gateway (conntrack on 203.0.113.5)"
-    participant API as "External API (198.51.100.10:443)"
+    participant Pods as "Pod A (10.0.1.5) & Pod B (10.0.1.6)"
+    participant NAT as "NAT GW (203.0.113.5)"
+    participant API as "External API (:443)"
 
-    PodA->>NAT: "SYN from 10.0.1.5:51000"
-    Note over NAT: "conntrack inserts: (10.0.1.5:51000) <-> (203.0.113.5:41001)"
-    NAT->>API: "SYN from 203.0.113.5:41001"
-    PodB->>NAT: "SYN from 10.0.1.6:51000 (same local port!)"
-    Note over NAT: "Collision avoided -> mapped to 203.0.113.5:41002"
-    NAT->>API: "SYN from 203.0.113.5:41002"
+    Pods->>NAT: "Pod A SYN (10.0.1.5:51000)"
+    NAT->>API: "SYN from 203.0.113.5:41001 (conntrack)"
+    Pods->>NAT: "Pod B SYN (10.0.1.6:51000 - same port!)"
+    NAT->>API: "SYN from 203.0.113.5:41002 (collision avoided)"
     API-->>NAT: "SYN-ACK to 203.0.113.5:41002"
-    NAT-->>PodB: "Reverse lookup translates dst -> 10.0.1.6:51000"
+    NAT-->>Pods: "Reverse lookup -> 10.0.1.6:51000"
 ```
 
 *Figure 2. How PAT resolves identical private ports: Pod A and Pod B both chose ephemeral port `51000`, so `conntrack` assigns distinct public mapped ports (`41001` vs. `41002`) and reverses the rewrite on return packets.*
@@ -127,14 +124,11 @@ A single outbound request from a private pod decomposes into **eight stages**; e
 | 8 | Return path | Reverse translation | `dst` restored from conntrack | **Asymmetry**, expired mapping |
 
 ```mermaid
-flowchart LR
-    App["App socket<br/>src 10.0.1.5:51000"] -->|"1. LPM: 0.0.0.0/0 via 10.0.1.1"| ARP["2. ARP: who has 10.0.1.1?<br/>MAC aa:bb:cc:00:00:01"]
-    ARP --> NAT["3. NAT GW (SNAT/PAT)<br/>src → 203.0.113.5:41001<br/>conntrack entry"]
-    NAT --> R1["4. ISP router<br/>TTL 63, new MAC"]
-    R1 --> R2["5. Backbone ...<br/>LPM each hop"]
-    R2 --> LB["6. Origin LB (DNAT)<br/>dst → 10.90.2.20:8443"]
-    LB --> Srv["7. Backend"]
-    Srv -.->|"8. reply: reverse conntrack lookup"| NAT
+flowchart TD
+    App["1-2. App (10.0.1.5) -> LPM + ARP 10.0.1.1"] --> NAT["3. NAT GW (SNAT): -> 203.0.113.5:41001"]
+    NAT --> R1["4-5. ISP & Backbone (TTL-1, LPM)"]
+    R1 --> LB["6-7. Origin LB (DNAT) -> Backend"]
+    LB -.->|"8. Reply: reverse conntrack"| NAT
 ```
 
 ### Header Mutation Cheat Table
@@ -323,17 +317,16 @@ Routing and NAT faults are *invisible to application metrics* until they are cat
 
 ```mermaid
 sequenceDiagram
-    participant Fleet as "400 Private Webhook Pods"
-    participant NAT1 as "Single NAT Gateway (55k Max Ports)"
-    participant FW2 as "Backup Stateful Firewall"
-    participant Bank as "Payment API (198.51.100.10:443)"
+    participant Fleet as "400 Webhook Pods"
+    participant NAT as "NAT1 (55k Ports) / Backup FW2"
+    participant Bank as "Payment API (:443)"
 
-    Fleet->>NAT1: "72,000 concurrent TLS requests (180/pod x 400 pods)"
-    Note over NAT1: "55,000/55,000 mapped ports consumed to 198.51.100.10:443"
-    NAT1--xFleet: "Drops SYN #55,001+ silently (SNAT port exhaustion)"
-    Note over Fleet,FW2: "Emergency split sends outbound SYN via NAT1, return SYN-ACK enters FW2"
-    Bank-->>FW2: "SYN-ACK arrives on FW2"
-    FW2--xBank: "DROPPED (no matching conntrack session on FW2)"
+    Fleet->>NAT: "72,000 concurrent TLS requests"
+    Note over NAT: "55,000/55,000 SNAT ports used on NAT1"
+    NAT--xFleet: "Drops SYN #55,001+ silently!"
+    Note over NAT: "Split route: SYN via NAT1, return via FW2"
+    Bank-->>NAT: "SYN-ACK arrives on Backup FW2"
+    NAT--xBank: "DROPPED (no conntrack entry on FW2)"
 ```
 
 *Figure 3. Compounding production failure: `400` pods behind one NAT IP hit the `55,000` SNAT port cap toward one destination IP, and an uncoordinated second path caused asymmetric stateful drops.*

@@ -33,32 +33,13 @@ When compute instances hold zero local session state, any incoming request can r
 
 ```mermaid
 flowchart TD
-    Clients["Global Client Requests"] --> LB["Layer 7 Load Balancer<br/>(Health Checks + Round Robin)"]
-    
-    subgraph Compute["Stateless App Fleet (Elastic HPA Auto-Scaling: 2 to 50 Pods)"]
-        Pod1["API Pod #1<br/>(Zero Local State)"]
-        Pod2["API Pod #2<br/>(Zero Local State)"]
-        PodN["API Pod #N<br/>(Auto-Added on Spike)"]
-    end
-
-    LB --> Pod1
-    LB --> Pod2
-    LB --> PodN
-
-    subgraph SharedState["Shared External State Stores"]
-        Redis[("Redis Session & Cache Cluster<br/>(Fast Shared Sessions)")]
-        S3[("Object Storage S3/Blob<br/>(User Media & Files)")]
-        PgBouncer["PgBouncer Connection Pooler"]
-        PrimaryDB[("Primary Database<br/>(Writes)")]
-        ReplicaDB[("Read Replicas<br/>(Horizontal Read Scaling)")]
-    end
-
-    Pod1 & Pod2 & PodN --> Redis
-    Pod1 & Pod2 & PodN --> S3
-    Pod1 & Pod2 & PodN --> PgBouncer
-    PgBouncer --> PrimaryDB
-    PgBouncer -. "Read-Only Queries" .-> ReplicaDB
-    PrimaryDB -->|"Async WAL Stream"| ReplicaDB
+    Clients["Global Clients"] --> LB["L7 Load Balancer"]
+    LB --> Pods["Stateless API Fleet (HPA: 2..50)"]
+    Pods --> Redis[("Redis Sessions & Cache")]
+    Pods --> S3[("S3 / Blob Storage")]
+    Pods --> PgBouncer["PgBouncer Pooler"]
+    PgBouncer -->|Writes| PrimaryDB[("Primary DB")]
+    PgBouncer -.->|Reads| ReplicaDB[("Read Replicas")]
 ```
 
 ---
@@ -108,19 +89,16 @@ Ahead of a major product launch, DevOps spun up **12 horizontal replicas** behin
 sequenceDiagram
     autonumber
     actor Shopper as Buyer
-    participant ALB as Round-Robin ALB
-    participant Pod3 as App Pod #3 (RAM Store)
-    participant Pod7 as App Pod #7 (RAM Store)
+    participant Pod3 as Pod #3 (via ALB)
+    participant Pod7 as Pod #7 (via ALB)
 
-    Shopper->>ALB: POST /login (Credentials)
-    ALB->>Pod3: Forward to Pod #3
-    Pod3->>Pod3: Saves Session ID 'sess_abc' in Local RAM!
-    Pod3-->>Shopper: 200 OK (Set-Cookie: sid=sess_abc)
+    Shopper->>Pod3: POST /login
+    Pod3->>Pod3: Save 'sess_abc' in local RAM
+    Pod3-->>Shopper: 200 OK (sid=sess_abc)
 
-    Shopper->>ALB: POST /cart (Cookie: sid=sess_abc)
-    ALB->>Pod7: Round-Robin routes to Pod #7!
-    Pod7->>Pod7: Lookup 'sess_abc' in Pod #7 RAM -> NOT FOUND!
-    Pod7-->>Shopper: 401 Unauthorized! (User Logged Out Mid-Checkout!)
+    Shopper->>Pod7: POST /cart (Round-Robin)
+    Pod7->>Pod7: Lookup 'sess_abc' -> NOT FOUND
+    Pod7-->>Shopper: 401 Unauthorized (Logged out!)
 ```
 
 #### Root Cause Analysis

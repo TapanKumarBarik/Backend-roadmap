@@ -36,18 +36,21 @@ In a legacy monolith-to-DB setup, teams put a static `API_KEY` or `DB_PASSWORD` 
 
 ## 2. Anatomy: Static Secrets vs SPIFFE/SPIRE + mTLS
 
+#### Legacy: Static API Keys (High Blast Radius)
+
 ```mermaid
-flowchart LR
-    subgraph Static["Legacy: Static API Keys (High Blast Radius)"]
-        S1["Service A"] -->|"Bearer sk_live_9981 (never rotates)"| S2["Service B"]
-        IP["IP Allowlist 10.0.0.0/16"] -.->|"Spoofed / Reused IP"| S2
-    end
-    subgraph ZeroTrust["Zero Trust: SPIFFE + mTLS"]
-        SA["SPIRE Agent (Node)"] -->|"1. Attest Pod UID + SA"| W1["Service A (Envoy / App)"]
-        SA -->|"2. Push X.509-SVID (TTL 1h) in RAM"| W1
-        W1 -->|"3. mTLS Handshake (SAN = spiffe://...)"| W2["Service B"]
-        W2 -->|"4. AuthZ: Allow if SAN == checkout"| W2
-    end
+flowchart TD
+    S1["Service A"] -->|"Bearer sk_live_9981 (never rotates)"| S2["Service B"]
+    IP["IP Allowlist 10.0.0.0/16"] -.->|"Spoofed / Reused IP"| S2
+```
+
+#### Zero Trust: SPIFFE + mTLS
+
+```mermaid
+flowchart TD
+    SA["SPIRE Agent (Node)"] -->|"1. Attest Pod + Push X.509-SVID (1h)"| W1["Service A (Envoy / App)"]
+    W1 -->|"2. mTLS Handshake (SAN = spiffe://...)"| W2["Service B"]
+    W2 -->|"3. AuthZ: Allow if SAN == checkout"| W2
 ```
 
 In the **SPIFFE/SPIRE** model, a privileged **SPIRE Agent** runs as a DaemonSet on every host. When `checkout-api` starts, it connects to the local Unix Domain Socket (`/run/spire/sockets/agent.sock`). The Agent inspects the caller's Linux kernel UID, cgroup, and Kubernetes Pod UID (workload attestation), confirms the node itself was attested by AWS/GCP/TPM (node attestation), and streams a fresh **X.509-SVID** over the socket.
@@ -144,20 +147,16 @@ If 10,000 pods restart at once, all 10,000 request SVIDs simultaneously. Without
 ```mermaid
 sequenceDiagram
     participant P as Service A (Pod)
-    participant A as SPIRE Agent (Node)
-    participant S as SPIRE Server (CA)
+    participant A as SPIRE Agent / CA
     participant B as Service B (Peer)
 
-    A->>S: Node Attestation (AWS IID / TPM)
-    S-->>A: Node SVID + Trust Bundle
-    P->>A: FetchX509SVID() over Unix Socket
-    A->>A: Kernel/K8s Workload Attestation (UID, Pod)
-    A-->>P: X.509-SVID (spiffe://.../sa/a, TTL 1h) + Bundle
+    P->>A: FetchX509SVID() (after UID/Pod attestation)
+    A-->>P: X.509-SVID (spiffe://.../sa/a, 1h) + Bundle
     P->>B: TLS 1.3 ClientHello
-    B-->>P: ServerHello + Server SVID + CertificateRequest
-    P-->>B: Client SVID + CertificateVerify (signed with privKey)
-    B->>B: Verify Chain against Trust Bundle + Check SAN URI
-    B-->>P: Encrypted Application Data (HTTP/2 / gRPC)
+    B-->>P: ServerHello + Server SVID + CertRequest
+    P-->>B: Client SVID + CertificateVerify
+    B->>B: Verify Bundle + SAN URI
+    B-->>P: Encrypted App Data (HTTP/2 / gRPC)
 ```
 
 | Question | Answer |
@@ -208,10 +207,10 @@ In large-scale Zero Trust meshes (Uber, Netflix, ByteDance, and Istio-based plat
   3. Enforced explicit SPIFFE ID allowlists (`spiffe://prod/ns/checkout/sa/api -> ledger:443`).
 
 ```mermaid
-flowchart LR
-    C["checkout-api (Envoy)"] -->|"mTLS 1.3 (SVID: .../sa/api)"| L["ledger-svc (Envoy)"]
-    SA1["SPIRE Agent"] -.->|"1h SVID in RAM"| C
-    SA2["SPIRE Agent"] -.->|"1h SVID in RAM"| L
+flowchart TD
+    SA1["SPIRE Agent"] -.->|"1h SVID in RAM"| C["checkout-api (Envoy)"]
+    SA2["SPIRE Agent"] -.->|"1h SVID in RAM"| L["ledger-svc (Envoy)"]
+    C -->|"mTLS 1.3 (SVID: .../sa/api)"| L
     L -->|"Verify SAN == .../sa/api"| App["Ledger App (:8080 localhost)"]
 ```
 

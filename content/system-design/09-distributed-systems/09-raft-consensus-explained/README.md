@@ -37,10 +37,10 @@ Kubernetes stores every pod, service and secret in etcd. If that data were lost 
 ## 2. Anatomy: One Log, Many Copies
 
 ```mermaid
-flowchart LR
-    C[client] -->|set x=1| L[node 1<br/>LEADER<br/>log: x=1, y=2, del x]
-    L -->|AppendEntries| F1[node 2<br/>follower<br/>log: x=1, y=2, del x]
-    L -->|AppendEntries| F2[node 3<br/>follower<br/>log: x=1, y=2, del x]
+flowchart TD
+    C[client] -->|set x=1| L[node 1: LEADER<br/>log: x=1, y=2, del x]
+    L -->|AppendEntries| F1[node 2: follower<br/>log: x=1, y=2, del x]
+    L -->|AppendEntries| F2[node 3: follower<br/>log: x=1, y=2, del x]
 ```
 
 Raft has one leader; everyone else is a follower. Time is divided into numbered **terms**, each with at most one leader. The leader sends regular heartbeats (empty `AppendEntries`). Raft splits the problem in three: **leader election**, **log replication** and **safety**.
@@ -135,16 +135,14 @@ Without the restriction, about 40% of failovers in this model would lose acknowl
 
 ```mermaid
 sequenceDiagram
-    participant F as Follower (timeout fires)
+    participant F as Follower (timeout)
     participant A as Node A
     participant B as Node B
-    Note over F: no heartbeat for 150-300 ms (random)
-    F->>F: become candidate, term 5, vote for self
-    F->>A: RequestVote(term 5, lastLogIndex, lastLogTerm)
-    F->>B: RequestVote(term 5, lastLogIndex, lastLogTerm)
-    A-->>F: granted (one vote per term, F's log up to date)
-    B-->>F: granted
-    Note over F: majority (3 of 3 here), becomes leader of term 5
+    F->>F: no heartbeat -> candidate, term 5
+    F->>A: RequestVote(term 5, logInfo)
+    F->>B: RequestVote(term 5, logInfo)
+    A-->>F: granted
+    B-->>F: granted (3/3 majority -> leader)
     F->>A: AppendEntries (heartbeat)
     F->>B: AppendEntries (heartbeat)
 ```
@@ -157,16 +155,14 @@ A node votes **at most once per term**, and only for a candidate whose log is at
 sequenceDiagram
     participant C as Client
     participant L as Leader
-    participant A as Follower A
-    participant B as Follower B
+    participant F as Followers (A, B)
     C->>L: PUT deployment
-    L->>L: append (term 3, index 17)
-    L->>A: AppendEntries
-    L->>B: AppendEntries
-    A-->>L: ok
-    Note over L: 2 of 3 stored: committed
+    L->>L: append (term 3, idx 17)
+    L->>F: AppendEntries to A & B
+    F-->>L: A acks (2 of 3 stored)
+    Note over L: majority reached -> committed
     L-->>C: success
-    L->>B: (later) commit index 17
+    L->>F: (later) commit idx 17 to B
 ```
 
 Once a majority has the entry the leader applies it, replies to the client and tells followers the new commit index.
@@ -221,7 +217,7 @@ Raft's paper, *In Search of an Understandable Consensus Algorithm* (Ongaro and O
 - **The safety argument:** the *Leader Completeness* property is proved in section 5.4.3 and rests on the election restriction your experiment B above isolates.
 
 ```mermaid
-flowchart LR
+flowchart TD
     E[election timeout too small] --> H[heartbeats arrive late]
     H --> X[followers start elections]
     X --> L[leader changes, writes stall]

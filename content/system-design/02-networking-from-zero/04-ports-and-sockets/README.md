@@ -91,23 +91,16 @@ How does **one** Nginx instance listening strictly on `:443` serve two tabs from
 ```mermaid
 sequenceDiagram
     autonumber
-    actor App as "Client App (Browser Tab)"
-    participant ClientOS as "Client OS Kernel"
-    participant ServerOS as "Server OS Kernel (198.51.100.10)"
-    participant ServerApp as "Server Process (Listening on :443)"
+    actor App as "Client (Browser + OS)"
+    participant ServerOS as "Server OS (198.51.100.10)"
+    participant ServerApp as "Server App (:443)"
 
-    Note over ServerApp,ServerOS: Step 1: Server binds and listens on TCP :443
-    ServerApp->>ServerOS: "bind(0.0.0.0:443) + listen()"
-    Note over App,ClientOS: Step 2: Client opens outbound socket
-    App->>ClientOS: "connect(198.51.100.10:443)"
-    ClientOS->>ClientOS: "Auto-assign ephemeral port 51234"
-    Note over ClientOS,ServerOS: Step 3: Send packet carrying src=51234, dst=443
-    ClientOS->>ServerOS: "Packet [src 203.0.113.7:51234 -> dst 198.51.100.10:443]"
-    ServerOS->>ServerApp: "Route via :443 listener to ServerApp"
-    Note over ServerApp,ClientOS: Step 4: Reply reverses src and dst ports!
-    ServerApp->>ServerOS: "Write HTTP response onto 4-tuple socket"
-    ServerOS->>ClientOS: "Packet [src 198.51.100.10:443 -> dst 203.0.113.7:51234]"
-    ClientOS->>App: "Lookup 4-tuple -> wake exact Browser Tab holding :51234!"
+    ServerApp->>ServerOS: "1. bind(0.0.0.0:443) + listen()"
+    Note over App: "2. connect(:443) -> ephemeral :51234"
+    App->>ServerOS: "3. [src :51234 -> dst :443]"
+    ServerOS->>ServerApp: "Route via :443 listener"
+    ServerApp->>ServerOS: "4. Write HTTP reply to 4-tuple"
+    ServerOS->>App: "[src :443 -> dst :51234] -> wake tab!"
 ```
 
 ---
@@ -206,17 +199,17 @@ Two classic port failures strike engineering teams repeatedly:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor API as "API Proxy Host (28,232 Linux Ephemeral Ports)"
+    actor API as "API Proxy (28,232 Ports)"
     participant Kernel as "Proxy OS TCP Stack"
-    participant Redis as "Single Redis Endpoint (10.20.1.50:6379)"
+    participant Redis as "Redis (10.20.1.50:6379)"
 
-    Note over API,Redis: Library bug opens & closes brand-new TCP connection PER request (500/sec)!
-    API->>Kernel: "Request #1 -> Pick ephemeral :32768 -> connect 10.20.1.50:6379"
+    Note over API,Redis: Bug opens & closes new TCP conn per request (500/s)
+    API->>Kernel: "Req #1 -> pick :32768 -> connect"
     Kernel->>Redis: "Fetch key + close()"
-    Kernel->>Kernel: "Port :32768 enters TIME_WAIT lock for 60 seconds!"
-    Note over Kernel: "500 new conn/sec x 60s = 30,000 ports locked > 28,232 cap!"
-    API->>Kernel: "Request #28,233 -> Need free ephemeral port!"
-    Kernel--xAPI: "EADDRNOTAVAIL (Cannot assign requested address!)"
+    Kernel->>Kernel: ":32768 locked in TIME_WAIT (60s)"
+    Note over Kernel: "500/s x 60s = 30,000 > 28,232 cap!"
+    API->>Kernel: "Req #28,233 -> need free port"
+    Kernel--xAPI: "EADDRNOTAVAIL (ports exhausted!)"
 ```
 
 1. An upgraded SDK wrapper opened a **fresh TCP connection per HTTP request** (`conn = connect(); get(); close()`) instead of reusing a persistent connection pool.

@@ -37,17 +37,13 @@ When you have 50 microservices written in Go, Python, Java, and Node.js, every t
 ## 2. Anatomy: Control Plane vs Data Plane (Sidecar & Ambient)
 
 ```mermaid
-flowchart TB
-    CP["Control Plane (istiod): CA, xDS Config, Policy"]
-    CP -. "Push mTLS Certs + Routing Rules" .-> P1
-    CP -. "Push mTLS Certs + Routing Rules" .-> P2
-    subgraph PodA["Pod A: Orders Service"]
-        A["App Container (:8080)"] -->|localhost| P1["Sidecar Proxy (Envoy)"]
-    end
-    subgraph PodB["Pod B: Payments Service"]
-        P2["Sidecar Proxy (Envoy)"] -->|localhost| B["App Container (:8080)"]
-    end
-    P1 -->|"mTLS + HTTP/2 + Telemetry"| P2
+flowchart TD
+    CP["Control Plane (istiod): CA, xDS"]
+    CP -.->|"mTLS Certs + Rules"| P1["Orders Sidecar (Envoy)"]
+    CP -.->|"mTLS Certs + Rules"| P2["Payments Sidecar (Envoy)"]
+    A["Orders App (:8080)"] -->|localhost| P1
+    P1 -->|"mTLS + HTTP/2"| P2
+    P2 -->|localhost| B["Payments App (:8080)"]
 ```
 
 In the classic **sidecar model**, `iptables` (or eBPF) transparently redirects all inbound and outbound TCP packets from Pod A's app container through its local Envoy sidecar. Envoy upgrades the connection to **mTLS**, applies L7 routing/retries, records latency histograms, and forwards to Pod B's sidecar, which terminates mTLS and delivers plaintext HTTP/gRPC over `localhost` to App B. (Newer **sidecarless / Ambient Mesh** modes use a per-node L4 `ztunnel` + optional L7 waypoint proxy to cut memory overhead.)
@@ -128,21 +124,16 @@ A cluster grows to 1,500 Kubernetes Services. By default, Istio pushes *every* s
 
 ```mermaid
 sequenceDiagram
-    participant A as Orders App
-    participant EA as Orders Sidecar (Envoy)
+    participant A as Orders (App + Envoy)
     participant CP as Control Plane (istiod)
-    participant EB as Payments Sidecar (Envoy)
-    participant B as Payments App
-    CP-->>EA: Push SPIFFE Cert + VirtualService (90% v1, 10% v2)
-    CP-->>EB: Push SPIFFE Cert + PeerAuthentication (STRICT)
-    A->>EA: HTTP POST /pay (plaintext localhost)
-    EA->>EB: mTLS Handshake (verify SPIFFE SANs)
-    EB-->>EA: Verified! Encrypted HTTP/2 tunnel
-    EA->>EB: Forward POST /pay (inject traceparent)
-    EB->>B: HTTP POST /pay (plaintext localhost)
-    B-->>EB: 200 OK
-    EB-->>EA: 200 OK (emit Prometheus metrics)
-    EA-->>A: 200 OK
+    participant B as Payments (Envoy + App)
+
+    CP-->>A: Push SPIFFE Cert + VirtualService
+    CP-->>B: Push SPIFFE Cert + STRICT mTLS
+    A->>B: mTLS Handshake (verify SPIFFE SANs)
+    B-->>A: Encrypted HTTP/2 tunnel
+    A->>B: POST /pay (traceparent)
+    B-->>A: 200 OK (emit metrics)
 ```
 
 | Question | Answer |

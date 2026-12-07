@@ -37,35 +37,11 @@ Consider a loan-underwriting service whose core rules—debt-to-income ratios, c
 ## 2. Anatomy: Concentric Rings & Crossing the Boundary
 
 ```mermaid
-flowchart LR
-    subgraph R4["Ring 4: Frameworks & Drivers"]
-        WEB["HTTP Router / Express / Gin"]
-        DB["Postgres / SQL Driver"]
-    end
-    subgraph R3["Ring 3: Interface Adapters"]
-        CTRL["Controller"]
-        PRES["Presenter"]
-        REPO["PgLoanRepository"]
-    end
-    subgraph R2["Ring 2: Use Cases"]
-        IN["InputPort / RequestModel"]
-        UC["ApproveLoanInteractor"]
-        OUT["OutputPort (Interface)"]
-        GW["LoanGateway (Interface)"]
-    end
-    subgraph R1["Ring 1: Entities"]
-        ENT["Loan Entity & Rules"]
-    end
-
-    WEB --> CTRL
-    CTRL --> IN
-    IN --> UC
-    UC --> ENT
-    UC --> GW
-    UC --> OUT
-    REPO -.->|"implements"| GW
-    PRES -.->|"implements"| OUT
-    REPO --> DB
+flowchart TD
+    WEB["HTTP (R4) -> Controller (R3)"] --> UC["InputPort + Interactor (R2)"]
+    UC --> ENT["Loan Entity (R1)"]
+    UC --> GW["Gateway / OutputPort (R2)"]
+    GW -.->|"impl"| REPO["Repo & Presenter (R3) -> DB (R4)"]
 ```
 
 **How runtime control crosses the boundary without violating the Dependency Rule:**  
@@ -156,24 +132,16 @@ An engineering team notices PRs adding a single field to `GET /profile` touch **
 
 ```mermaid
 sequenceDiagram
-    participant C as HTTP Client
-    participant Ctrl as LoanController (Ring 3)
-    participant UC as ApproveLoanInteractor (Ring 2)
-    participant Ent as LoanEntity (Ring 1)
-    participant GW as LoanGateway (Ring 2 Interface)
-    participant PG as PgLoanRepo (Ring 3)
+    participant Ctrl as Client / Controller (R3)
+    participant UC as UseCase + Entity (R1-2)
+    participant PG as PgLoanRepo (R3)
 
-    C->>Ctrl: POST /loans/42/approve
-    Ctrl->>UC: Execute(ApproveCmd{LoanID: "42"})
-    UC->>GW: FindByID("42")
-    GW->>PG: SELECT * FROM loans WHERE id='42'
+    Ctrl->>UC: POST /loans/42/approve -> Execute
+    UC->>PG: FindByID("42") -> SELECT
     PG-->>UC: LoanEntity
-    UC->>Ent: loan.Approve(now)
-    Note over Ent: Enforces invariants (DTI <= 0.43, status == Pending)
-    UC->>GW: Save(loan)
-    GW->>PG: UPDATE loans SET status='APPROVED'
-    UC-->>Ctrl: ApproveResult{Status: "APPROVED"}
-    Ctrl-->>C: 200 OK
+    UC->>UC: loan.Approve() (DTI <= 0.43)
+    UC->>PG: Save(loan) -> UPDATE status
+    UC-->>Ctrl: 200 OK (APPROVED)
 ```
 
 | Question | Answer |
@@ -219,14 +187,12 @@ sequenceDiagram
 **Context:** A B2B SaaS startup built a new `SettingsService` (storing user notification preferences and webhook URLs—12 simple CRUD endpoints) using strict textbook Clean Architecture: 4 Maven modules (`domain`, `application`, `adapters`, `frameworks`), separate `InputPort`/`OutputPort`/`Presenter` interfaces per endpoint, and MapStruct/reflection mappers.
 
 ```mermaid
-flowchart LR
+flowchart TD
     REQ["HTTP PUT /settings"] --> C["Controller + WebDTO"]
-    C --> IP["InputPort"]
-    IP --> UC["Interactor + ReqModel"]
-    UC --> ENT["SettingsEntity"]
-    UC --> GW["Gateway Interface"]
-    GW --> REPO["JpaRepo + JpaEntity"]
-    REPO --> DB[("Postgres")]
+    C --> IP["InputPort -> Interactor"]
+    IP --> ENT["SettingsEntity"]
+    IP --> GW["Gateway -> JpaRepo"]
+    GW --> DB[("Postgres")]
 ```
 
 - **Problem:** Adding a single boolean field (`email_digest_enabled`) required editing **14 files** across 4 Maven modules and writing 6 mapping tests. Feature velocity dropped by **65%**, and a misconfigured reflection mapper silently reset `webhook_secret` to `null` in production during a schema update.

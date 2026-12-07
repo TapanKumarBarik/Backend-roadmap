@@ -37,19 +37,19 @@ A team designs a new webhook-driven billing service: an API gateway receives Str
 ## 2. Anatomy: DFD + Trust Boundaries + STRIDE Matrix
 
 ```mermaid
-flowchart LR
-    U["External User (Untrusted)"] -->|"1. HTTPS POST /pay"| TB1
+flowchart TD
+    U["External User (Untrusted)"] -->|"1. HTTPS POST /pay"| GW
     subgraph TB1["Trust Boundary 1: Public Edge"]
         GW["API Gateway (Process)"]
     end
-    GW -->|"2. gRPC + JWT"| TB2
+    GW -->|"2. gRPC + JWT"| PAY
     subgraph TB2["Trust Boundary 2: Internal Mesh"]
         PAY["Payment Service (Process)"]
         DB[("Ledger DB (Data Store)")]
         AUD[("Audit Log (Data Store)")]
+        PAY -->|"3. SQL INSERT"| DB
+        PAY -->|"4. Append Event"| AUD
     end
-    PAY -->|"3. SQL INSERT"| DB
-    PAY -->|"4. Append Event"| AUD
 ```
 
 Every DFD has four element types, and each element type is vulnerable to a specific subset of STRIDE (known as **STRIDE-per-element**):
@@ -156,15 +156,14 @@ Consider a 3-step chain against a cloud backend:
 sequenceDiagram
     participant Eng as Feature Engineer
     participant Sec as Security Champion
-    participant DFD as DFD & Trust Boundaries
-    participant Back as Issue Tracker
-    Eng->>DFD: 1. Draw Entities, Processes, Stores, Flows
-    Eng->>DFD: 2. Mark Trust Boundaries
-    Sec->>DFD: 3. Walk each boundary crossing with STRIDE
-    DFD-->>Sec: 4. Surface Spoofing, Tampering, Repudiation, InfoLeak, DoS, EoP
-    Sec->>Eng: 5. Score Risk (Likelihood x Impact)
-    Eng->>Back: 6. File P0/P1 mitigations as blocking stories
-    Back-->>Eng: 7. Verify via unit/integration tests in CI
+    participant DFD as DFD & Issue Tracker
+
+    Eng->>DFD: 1. Draw DFD & mark Trust Boundaries
+    Sec->>DFD: 2. Walk crossings with STRIDE
+    DFD-->>Sec: 3. Surface S/T/R/I/D/E threats
+    Sec->>Eng: 4. Score Risk (Likelihood x Impact)
+    Eng->>DFD: 5. File P0/P1 mitigations as blockers
+    DFD-->>Eng: 6. Verify via CI tests
 ```
 
 | Question | Answer |
@@ -214,15 +213,15 @@ A well-documented cloud incident pattern (made famous by the 2019 Capital One br
 sequenceDiagram
     participant Att as Attacker
     participant WAF as Public API / Proxy
-    participant Meta as Cloud Metadata (169.254.169.254)
-    participant S3 as Customer Data Bucket
-    Att->>WAF: GET /fetch?url=http://169.254.169.254/latest/meta-data/iam/
-    Note over WAF: No egress allowlist (SSRF = Tampering/EoP)
-    WAF->>Meta: Forwarded HTTP GET (no token required in IMDSv1)
-    Meta-->>WAF: Temporary IAM Role Credentials (Info Disclosure)
-    WAF-->>Att: Returns credentials in response
-    Att->>S3: aws s3 sync using stolen IAM role (Elevation of Privilege)
-    S3-->>Att: 100M+ customer records exfiltrated
+    participant Cloud as Cloud IMDS & S3
+
+    Att->>WAF: GET /fetch?url=169.254.169.254/...
+    Note over WAF: No egress allowlist (SSRF)
+    WAF->>Cloud: Forwarded GET (IMDSv1, no token)
+    Cloud-->>WAF: Temporary IAM Role Creds
+    WAF-->>Att: Returns creds in response
+    Att->>Cloud: aws s3 sync with stolen IAM role
+    Cloud-->>Att: 100M+ customer records exfiltrated
 ```
 
 - **Root Cause:** Three STRIDE failures combined: (1) **Tampering/EoP** via unvalidated URL fetch (SSRF), (2) **Spoofing/Info Disclosure** because IMDSv1 trusted any local HTTP `GET` without a session token, and (3) **Elevation of Privilege** because the compute role had broad `s3:GetObject` permissions.

@@ -31,15 +31,18 @@
 ## Visual Mental Models & Architecture
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph CA["Cache-aside"]
+        direction LR
         A1[App] --> C1[Cache]
         A1 --> D1[(DB)]
     end
     subgraph RT["Read-through"]
+        direction LR
         A2[App] --> C2[Cache]
         C2 --> D2[(DB)]
     end
+    CA ~~~ RT
 ```
 
 *Figure 1. Same miss flow; ownership moves from every service into one loader.*

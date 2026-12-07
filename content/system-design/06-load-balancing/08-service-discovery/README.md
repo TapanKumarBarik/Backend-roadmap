@@ -51,11 +51,11 @@ Imagine a company badge system: when someone badges in, their desk phone number 
 In Kubernetes, the API server and its Endpoints / EndpointSlice objects play the registry role; only **Ready** pods are included.
 
 ```mermaid
-flowchart LR
-    Order["order service"] -->|"lookup payments"| Reg["Registry / DNS / Mesh control plane"]
+flowchart TD
+    Order["order service"] -->|"lookup payments"| Reg["Registry / DNS / Mesh"]
     Reg -->|"healthy instances"| Order
-    Order -->|"direct connect (client-side)"| P1["payments-a"]
-    Order -->|"or fixed VIP (server-side)"| LB["LB / kube-proxy VIP"]
+    Order -->|"direct (client)"| P1["payments-a"]
+    Order -->|"VIP (server)"| LB["LB / kube-proxy VIP"]
     LB --> P1
     LB --> P2["payments-b"]
 ```
@@ -175,19 +175,27 @@ Microservices with large fan-out feel discovery lag as **mysterious intermittent
 
 ### Client-Side vs Server-Side Sequence
 
+#### Client-side discovery
+
 ```mermaid
 sequenceDiagram
     participant C as Caller
     participant R as Registry
     participant P as payments pod
-    participant LB as Service VIP / LB
 
-    Note over C,P: Client-side discovery
     C->>R: GET /health/service/payments?passing=true
     R-->>C: [(ip1,8000), (ip2,8000)]
     C->>P: TCP+HTTP to chosen instance
+```
 
-    Note over C,LB: Server-side discovery
+#### Server-side discovery
+
+```mermaid
+sequenceDiagram
+    participant C as Caller
+    participant LB as Service VIP / LB
+    participant P as payments pod
+
     C->>LB: HTTP to payments.default.svc
     LB->>P: forward to ready endpoint
 ```
@@ -242,15 +250,14 @@ pool = create_pool(addrs[0])  # never re-resolves
 sequenceDiagram
     participant App
     participant DNS
-    participant OldIP as Old replica IP (recycled)
-    participant NewSvc as Unrelated service now on IP
+    participant IP as Recycled IP (10.0.4.88)
 
     App->>DNS: resolve db-replica (TTL 60s)
     DNS-->>App: 10.0.4.88
     Note over App: Pool holds 10.0.4.88 for 10 min
-    Note over OldIP,NewSvc: Replica replaced · IP reused
-    App->>OldIP: query via pooled connection
-    OldIP-->>App: wrong service / RST / garbage
+    Note over IP: Replica replaced · IP reused by other svc
+    App->>IP: query via pooled connection
+    IP-->>App: wrong service / RST / garbage
 ```
 
 **RCA:** Discovery freshness limited by the **slowest** cache (pool lifetime ≫ DNS TTL). IP reuse made failures look "random."

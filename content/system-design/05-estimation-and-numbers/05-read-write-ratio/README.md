@@ -40,7 +40,7 @@
 ## Component Anatomy & The Observability Gap
 
 ```mermaid
-flowchart LR
+flowchart TD
     Traffic["App Traffic Split"] --> Reads["Read Path (100k reads/s)"]
     Traffic --> Writes["Write Path (1k writes/s)"]
 
@@ -123,16 +123,15 @@ Celebrity $N=5\times 10^7$ breaks averages → hybrid fan-out.
 sequenceDiagram
     participant C as Client
     participant API
-    participant Redis
-    participant DB
+    participant S as Redis / DB
     C->>API: GET redirect
-    API->>Redis: GET short
+    API->>S: GET short (Redis)
     alt hit
-      Redis-->>API: URL
+      S-->>API: URL
     else miss
-      API->>DB: SELECT
-      DB-->>API: URL
-      API->>Redis: SET
+      API->>S: SELECT (DB)
+      S-->>API: URL
+      API->>S: SET (Redis)
     end
     API-->>C: 302
 ```

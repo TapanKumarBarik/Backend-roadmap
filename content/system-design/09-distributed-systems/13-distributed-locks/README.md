@@ -38,20 +38,30 @@ Only one worker should process the nightly payout job, so you add a lock in Redi
 
 A lock without an expiry is held forever if its owner crashes, so locks get a lease. But the holder can be paused by GC, a VM migration or a slow disk past its TTL, and it cannot detect that from inside: it might check "do I still hold the lock?" and then pause right after the check.
 
+#### 1. Lease expires during Worker 1's pause
+
 ```mermaid
 sequenceDiagram
     participant W1 as Worker 1
     participant R as Lock service
     participant W2 as Worker 2
-    participant DB as Payout table
     W1->>R: acquire (30 s lease)
     R-->>W1: granted
     Note over W1: GC pause 40 s
     R->>R: lease expires at 30 s
     W2->>R: acquire
     R-->>W2: granted
+```
+
+#### 2. Both workers pay out
+
+```mermaid
+sequenceDiagram
+    participant W1 as Worker 1
+    participant W2 as Worker 2
+    participant DB as Payout table
     W2->>DB: pays out
-    Note over W1: wakes up, still believes it holds the lock
+    Note over W1: wakes up, thinks it holds lock
     W1->>DB: pays out again
 ```
 
@@ -140,10 +150,10 @@ The lock existed in both runs. Only the token check at the resource stopped the 
 
 ```mermaid
 flowchart TD
-    A{need exactly-once effect?} -->|can be made idempotent| B[idempotency key: no lock needed]
-    A -->|no| C{double run only wastes work?}
-    C -->|yes| D[Redis SET NX PX is fine]
-    C -->|no, corrupts data| E[lock service with fencing token<br/>checked at the resource]
+    A{need exactly-once?} -->|idempotent| B[idempotency key: no lock]
+    A -->|no| C{double run only<br/>wastes work?}
+    C -->|yes| D[Redis SET NX PX]
+    C -->|no, corrupts| E[fenced lock at resource]
 ```
 
 **Safe single-node acquire and release** (the part everyone gets wrong):
@@ -200,11 +210,11 @@ In February 2016 Martin Kleppmann published *How to do distributed locking* and 
 - He rejects the conclusion that Redlock should not be used where mutual exclusion matters.
 
 ```mermaid
-flowchart LR
-    K["Kleppmann:<br/>timing assumptions + no fencing token"] --> V{your need}
-    A["antirez:<br/>monotonic clocks, check elapsed time"] --> V
-    V -->|efficiency| S[single Redis lock is fine]
-    V -->|correctness| F[fence at the resource, or use consensus]
+flowchart TD
+    K["Kleppmann: no fencing token"] --> V{your need}
+    A["antirez: monotonic clocks"] --> V
+    V -->|efficiency| S[single Redis lock]
+    V -->|correctness| F[fence at resource / consensus]
 ```
 
 **Lesson:** you do not have to pick a winner to be safe. Use Redis locks for efficiency; for correctness, put the guard where it cannot be bypassed (a fencing check in the database, a unique constraint, an idempotency key), and do not let the lock be the only line of defence.

@@ -37,20 +37,22 @@ A user registers with `password = "Summer2025!"`. If your database stores plaint
 
 ## 2. Anatomy: Fast Hash vs. Salted & Peppered Argon2id
 
+#### Broken: Fast Hash (SHA-256)
+
 ```mermaid
-flowchart LR
-    subgraph fast["Broken: Fast Hash (SHA-256)"]
-        P1["Password"] --> S1["SHA-256 (0.05 ns on GPU)"]
-        S1 --> D1["DB Digest"]
-        D1 -. "150 GH/s GPU cluster" .-> C1["Cracked in seconds"]
-    end
-    subgraph secure["Production: Pepper + Salt + Argon2id"]
-        P2["Password"] --> H1["HMAC-SHA256 (KMS Pepper)"]
-        K["KMS / HSM Pepper"] --> H1
-        R["CSPRNG Salt (16 bytes)"] --> A2["Argon2id (m=64 MiB, t=3, p=4)"]
-        H1 --> A2
-        A2 --> D2["DB: PHC String + KeyVersion"]
-    end
+flowchart TD
+    P1["Password"] --> S1["SHA-256 (0.05 ns)"] --> D1["DB Digest"] -. "150 GH/s GPU" .-> C1["Cracked in seconds"]
+```
+
+#### Production: Pepper + Salt + Argon2id
+
+```mermaid
+flowchart TD
+    P2["Password"] --> H1["HMAC-SHA256 (KMS Pepper)"]
+    K["KMS / HSM Pepper"] --> H1
+    R["CSPRNG Salt (16B)"] --> A2["Argon2id (m=64MiB, t=3, p=4)"]
+    H1 --> A2
+    A2 --> D2["DB: PHC String + KeyVersion"]
 ```
 
 When a user logs in, the application fetches the PHC string from the database, extracts the algorithm, version, cost parameters, and salt, optionally applies the versioned pepper from KMS/memory, runs Argon2id, and compares the resulting digest using a **constant-time comparison** (`subtle.ConstantTimeCompare` / `hmac.compare_digest`) to prevent timing side-channels.
@@ -140,22 +142,16 @@ When migrating from legacy `SHA-256` or `bcrypt` to `Argon2id`, you cannot conve
 ```mermaid
 sequenceDiagram
     participant U as User
-    participant A as Auth Service
-    participant K as KMS (Pepper)
+    participant A as Auth Service (+ KMS)
     participant D as Users DB
 
     U->>A: POST /login (email, password)
-    A->>A: Validate length <= 128 bytes
-    A->>A: Acquire KDF semaphore
-    A->>D: SELECT password_hash, pepper_v FROM users
+    A->>D: SELECT password_hash, pepper_v (with KDF semaphore)
     D-->>A: "$2b$10$..." (legacy bcrypt)
-    A->>A: Verify against legacy bcrypt
-    alt Password matches AND hash is legacy
-        A->>K: Fetch current pepper (v2)
-        A->>A: Compute Argon2id(HMAC(pepper_v2, password), new_salt)
-        A->>D: UPDATE users SET password_hash = "$argon2id$...", pepper_v = 2
+    A->>A: Verify legacy bcrypt
+    alt Password matches & legacy hash
+        A->>D: Argon2id(HMAC(pepper_v2, pw)) -> UPDATE hash
     end
-    A->>A: Release KDF semaphore
     A-->>U: 200 OK (Session / JWT)
 ```
 
@@ -203,13 +199,10 @@ In 2012, LinkedIn suffered a breach of 6.5 million (later revealed to be 117+ mi
 Conversely, a common modern production incident occurs when teams adopt **Argon2id** with aggressive parameters (`m=256 MiB, p=4`) inside a 512 MiB Kubernetes pod *without* a concurrency semaphore:
 
 ```mermaid
-flowchart LR
-    F["Credential Stuffing Spike (50 req/s)"] --> P["Auth Pod (512 MiB RAM limit)"]
-    P --> A1["Argon2id #1 (256 MiB)"]
-    P --> A2["Argon2id #2 (256 MiB)"]
-    P --> A3["Argon2id #3 (256 MiB)"]
-    A3 --> OOM["Kernel OOMKiller (Exit 137)"]
-    OOM --> R["CrashLoopBackOff -> Global Auth Outage"]
+flowchart TD
+    F["Stuffing Spike (50 req/s)"] --> P["Auth Pod (512 MiB RAM)"]
+    P --> A1["3x concurrent Argon2id (768 MiB)"]
+    A1 --> OOM["Kernel OOMKiller (Exit 137) -> CrashLoop"]
 ```
 
 **Root Cause:** Memory-hard KDFs trade attacker GPU parallelism for server RAM per request. Without admission control, a modest traffic spike multiplies memory usage linearly until the container hits its cgroup limit.  

@@ -39,20 +39,12 @@ In a microservices architecture with **Database per Service**, `OrderService` ow
 ## 2. Anatomy: Write Side, Event Store, and Cross-Service Projections
 
 ```mermaid
-flowchart LR
-    subgraph write["Write Side (Strong Consistency + Optimistic Locking)"]
-        Cmd["Command: PlaceOrder"] --> Agg["Order Aggregate"]
-        Agg -->|"Append (expectedVersion=4)"| ES[("Event Store / Outbox")]
-    end
-    subgraph bus["Event Transport"]
-        ES -->|"CDC / Relay"| K["Kafka Topic: order-events"]
-        Cust["Customer Service"] -->|"customer-events"| K
-    end
-    subgraph read["Read Side (Eventual Consistency)"]
-        K --> Proj["Projection Worker"]
-        Proj -->|"Upsert Denormalized Row"| RM[("Read DB: Postgres / Elasticsearch")]
-        Q["Query: GetOrderDashboard"] --> RM
-    end
+flowchart TD
+    Cmd["PlaceOrder -> Order Aggregate"] -->|"Event Store + CDC"| K["Kafka: order-events"]
+    Cust["Customer Svc"] -->|"customer-events"| K
+    K --> Proj["Projection Worker"]
+    Proj -->|"Upsert"| RM[("Read DB (Postgres/ES)")]
+    Q["Query: Dashboard"] --> RM
 ```
 
 Notice how the **Write Side** only validates business rules for a single aggregate (using optimistic concurrency: `WHERE aggregate_id = ? AND version = ?`). Meanwhile, the **Projection Worker** joins `order-events` and `customer-events` asynchronously into a single denormalized `order_dashboard` table so queries execute in **one index lookup ($<5\text{ ms}$)** with zero cross-service RPCs.
@@ -138,20 +130,16 @@ An e-commerce platform splits `Orders`, `Customers`, and `Payments` into three s
 
 ```mermaid
 sequenceDiagram
-    participant C1 as Command 1
-    participant C2 as Command 2
+    participant C as Commands (C1, C2)
     participant ES as Event Store (v=4)
-    participant P as Projection (last_seq=4)
+    participant P as Projection (seq=4)
 
-    C1->>ES: Append(OrderPaid, expectedVersion=4)
-    C2->>ES: Append(OrderCancelled, expectedVersion=4)
-    ES-->>C1: OK (newVersion=5)
-    ES-->>C2: Error: WrongExpectedVersion (actual=5)
-    Note over C2: Reload aggregate at v=5, reject OrderCancelled!
+    C->>ES: C1: Append(OrderPaid, exp=4)
+    C->>ES: C2: Append(OrderCancelled, exp=4)
+    ES-->>C: C1 OK (v=5) / C2 Err: WrongVersion
     ES->>P: Deliver (seq=5, OrderPaid)
-    P->>P: Check seq > last_seq (5 > 4) -> Apply & set last_seq=5
-    ES->>P: Redeliver (seq=5, OrderPaid)
-    P->>P: Check seq <= last_seq (5 <= 5) -> No-op Ack!
+    P->>P: seq > 4 -> Apply & set last_seq=5
+    ES->>P: Redeliver (seq=5) -> No-op Ack
 ```
 
 | Question | Answer |
@@ -203,10 +191,10 @@ sequenceDiagram
 2. Worse, the projection code called `MerchantService` synchronously via HTTP for every historical event during replay, DDoS-ing `MerchantService` with 15,000 RPS and causing a cascading outage.
 
 ```mermaid
-flowchart LR
+flowchart TD
     K["Kafka (40M Events)"] -->|"Replay"| P["Projection Worker"]
     P -->|"28-min Live Wipe!"| ES1["Live Index (Truncated)"]
-    P -.->|"15,000 RPS Synchronous Call!"| MS["Merchant Service (Down)"]
+    P -.->|"15k RPS Sync Call!"| MS["Merchant Svc (Down)"]
 ```
 
 **The Fix:**

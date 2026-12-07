@@ -35,18 +35,22 @@ Disk encryption (EBS/LUKS) only protects against physical drive theft—anyone w
 
 ## 2. Anatomy: Direct KMS vs Envelope Encryption
 
+#### Anti-Pattern: Direct KMS
+
 ```mermaid
 flowchart LR
-    subgraph Direct["Anti-Pattern: Direct KMS"]
-        App1["App"] -->|"Send 4KB max payload over WAN"| KMS1["KMS HSM"]
-        KMS1 -->|"Hits 4KB limit + KMS QPS quota"| App1
-    end
-    subgraph Env["Envelope Encryption (Encrypt Path)"]
-        App2["App"] -->|"1. GenerateDataKey(KEK_id)"| KMS2["KMS HSM"]
-        KMS2 -->|"2. PlaintextDEK + EncryptedDEK"| App2
-        App2 -->|"3. AES-256-GCM(Data, PlaintextDEK, AAD)"| Local["Local CPU (8 GB/s)"]
-        Local -->|"4. Store Ciphertext + EncryptedDEK; zero PlaintextDEK"| DB["DB / S3"]
-    end
+    App1["App"] -->|"4KB max over WAN"| KMS1["KMS HSM"]
+    KMS1 -->|"4KB limit + QPS quota"| App1
+```
+
+#### Envelope Encryption (Encrypt Path)
+
+```mermaid
+flowchart TD
+    App2["App"] -->|"1. GenerateDataKey(KEK_id)"| KMS2["KMS HSM"]
+    KMS2 -->|"2. PlaintextDEK + EncryptedDEK"| App2
+    App2 -->|"3. AES-256-GCM(Data, DEK, AAD)"| Local["Local CPU (8 GB/s)"]
+    Local -->|"4. Store Ciphertext + EncDEK; zero DEK"| DB["DB / S3"]
 ```
 
 On **Encrypt**:
@@ -143,28 +147,19 @@ Scheduling a KMS KEK for deletion permanently destroys all data wrapped by it af
 
 ```mermaid
 sequenceDiagram
-    participant App as App Service
-    participant Cache as Bounded DEK Cache
+    participant App as App + DEK Cache
     participant KMS as KMS / HSM
     participant DB as Storage (DB / S3)
 
-    Note over App,DB: Encrypt Path
     App->>KMS: GenerateDataKey(KEK_id)
     KMS-->>App: PlaintextDEK + EncryptedDEK
-    App->>App: AES-256-GCM Encrypt(data, PlaintextDEK, nonce, AAD)
-    App->>App: Zeroize PlaintextDEK in RAM
-    App->>DB: Save {ciphertext, nonce, tag, EncryptedDEK, KEK_id}
-
-    Note over App,DB: Decrypt Path
+    App->>DB: Save {AES-GCM(data, DEK), EncDEK}; zero DEK
     App->>DB: Read envelope record
-    DB-->>App: {ciphertext, nonce, tag, EncryptedDEK}
-    App->>Cache: Lookup(EncryptedDEK)
-    alt Cache Miss
-        App->>KMS: Decrypt(EncryptedDEK)
-        KMS-->>App: PlaintextDEK
-        App->>Cache: Store(EncryptedDEK -> PlaintextDEK, TTL=5m)
+    DB-->>App: {ciphertext, nonce, tag, EncDEK}
+    alt DEK Cache Miss
+        App->>KMS: Decrypt(EncryptedDEK) -> cache 5m
     end
-    App->>App: AES-256-GCM Decrypt & Verify(AAD, tag)
+    App->>App: AES-GCM Decrypt & verify AAD
 ```
 
 | Question | Answer |
@@ -215,7 +210,7 @@ In AWS S3 (`SSE-KMS`), DynamoDB, and RDS, envelope encryption is the backbone of
   3. Kept AAD binding (`tenant_id|card_id`) per record so cached DEKs never weakened cross-record isolation.
 
 ```mermaid
-flowchart LR
+flowchart TD
     Req["4,000 RPS Read/Write"] --> Cache["Local Bounded DEK Cache (TTL 5m, max 1000 uses)"]
     Cache -->|"99.9% Hit (0.01ms)"| AES["Local AES-256-GCM + AAD"]
     Cache -->|"0.1% Miss (4 RPS)"| KMS["AWS KMS (Within Quota)"]

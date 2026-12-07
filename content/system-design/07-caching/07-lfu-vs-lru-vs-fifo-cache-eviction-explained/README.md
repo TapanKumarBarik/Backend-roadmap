@@ -45,7 +45,7 @@ flowchart TB
 ### W-TinyLFU Admission
 
 ```mermaid
-flowchart LR
+flowchart TD
     New["new item"] --> Win["small LRU window ~1%"]
     Win --> Sketch{"est. freq > victim?"}
     Sketch -->|yes| Main["main: probation / protected"]
@@ -207,15 +207,14 @@ crawler never re-requests → pollution with zero reuse
 
 ```mermaid
 sequenceDiagram
-    participant Bot as Crawler
+    participant T as Crawler / Users
     participant R as Redis LRU
-    participant U as Users
     participant D as DB
-    Bot->>R: one-hit pages become MRU
+    T->>R: Crawler: one-hit pages become MRU
     R->>R: evict best-sellers
-    U->>R: miss
-    U->>D: load spike
-    Note over R: hit ratio 94% → 31%
+    T->>R: Users: miss
+    T->>D: Users: load spike
+    Note over R: hit ratio 94% -> 31%
 ```
 
 **Root Cause:** LRU treats one access as hot. Eviction policy (not capacity alone) decided who survived one-time traffic.

@@ -37,7 +37,7 @@ A team finishes a new checkout recommendation engine and merges it behind `enabl
 ## 2. Anatomy: Local SDK Evaluation & Streaming Control Plane
 
 ```mermaid
-flowchart LR
+flowchart TD
     UI["Flag Control Plane"] -- "SSE / Streaming Ruleset" --> SDK["In-App SDK (Local Rules Cache)"]
     REQ["Incoming Request (user_id, plan, region)"] --> APP["App Handler"]
     APP --> SDK
@@ -129,12 +129,10 @@ A product page calls `RecommendationsService` ($p_{99} = 40\text{ ms}$). During 
 
 ```mermaid
 sequenceDiagram
-    participant Admin as SRE / PM
-    participant CP as Flag Control Plane
+    participant CP as SRE / Flag Control Plane
     participant SDK as In-App Flag SDK
     participant Req as Request Handler
-    Admin->>CP: Toggle kill_switch = false
-    CP-->>SDK: Push delta over SSE (< 2s)
+    CP-->>SDK: Toggle kill_switch=false -> SSE delta (< 2s)
     SDK->>SDK: Atomic swap of in-memory ruleset
     Req->>SDK: Evaluate("kill_switch", userCtx)
     SDK-->>Req: Return false (0.02 ms, zero network I/O)
@@ -180,7 +178,7 @@ sequenceDiagram
 In 2012, Knight Capital deployed a new automated equity-routing system (`RLP`). During deployment, one of eight servers did not receive the new code, and the deployment reused an **old, retired feature flag** from 8 years earlier (`Power Peg`) that was still sitting in the codebase. When the flag was activated, the un-updated server executed the dead legacy test code—buying and selling millions of shares erratically and losing **$440 million in 45 minutes**, nearly bankrupting the firm.
 
 ```mermaid
-flowchart LR
+flowchart TD
     DEPLOY["Partial Deploy (7/8 Servers Updated)"] --> REUSE["Reused Retired 8-Year-Old Flag"]
     REUSE --> SERVER8["Server 8 Runs Dead Legacy Code"]
     SERVER8 --> LOSS["$440M Trading Loss in 45 Minutes"]

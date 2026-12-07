@@ -41,21 +41,25 @@ The **Inbox Pattern** closes this loop by making the consumer's database transac
 
 ## 2. Anatomy: Unsafe Consumer vs Atomic Inbox Pattern
 
+#### Unsafe Consumer (Double-Spend on Crash/Timeout)
+
 ```mermaid
-flowchart LR
-    subgraph unsafe["Unsafe Consumer (Double-Spend on Crash/Timeout)"]
-        B1[("Broker")] -->|"m-901"| C1["Consumer"]
-        C1 -->|"1. UPDATE balance += 50"| DB1[("Postgres")]
-        C1 -.->|"2. Crash before ACK!"| B1
-        B1 -->|"3. Redelivers m-901 -> balance += 50 AGAIN!"| C1
-    end
-    subgraph inbox["Inbox Pattern (Atomic Deduplication)"]
-        B2[("Broker")] -->|"m-901"| C2["Consumer"]
-        C2 -->|"1. BEGIN TX: INSERT inbox(m-901) ON CONFLICT DO NOTHING"| DB2[("Postgres (inbox + accounts)")]
-        DB2 -->|"2a. Inserted (rows=1): UPDATE balance += 50 -> COMMIT"| C2
-        DB2 -->|"2b. Conflict (rows=0): ROLLBACK / NO-OP"| C2
-        C2 -->|"3. ACK Broker"| B2
-    end
+flowchart TD
+    B1[("Broker")] -->|"m-901"| C1["Consumer"]
+    C1 -->|"1. UPDATE balance += 50"| DB1[("Postgres")]
+    C1 -.->|"2. Crash before ACK!"| B1
+    B1 -->|"3. Redeliver -> balance += 50 AGAIN!"| C1
+```
+
+#### Inbox Pattern (Atomic Deduplication)
+
+```mermaid
+flowchart TD
+    B2[("Broker")] -->|"m-901"| C2["Consumer"]
+    C2 -->|"1. TX: INSERT inbox(m-901) ON CONFLICT DO NOTHING"| DB2[("Postgres (inbox + accounts)")]
+    DB2 -->|"2a. rows=1: UPDATE balance += 50 -> COMMIT"| C2
+    DB2 -->|"2b. rows=0: ROLLBACK / NO-OP"| C2
+    C2 -->|"3. ACK Broker"| B2
 ```
 
 Notice the ordering: **DB `COMMIT` happens BEFORE Broker `ACK`**. If the consumer crashes *after* `COMMIT` and *before* `ACK`, the broker redelivers `m-901`, `INSERT INTO inbox` hits the `PRIMARY KEY` conflict (`rows_affected = 0`), and the consumer safely skips the update and sends `ACK`.
@@ -147,21 +151,12 @@ sequenceDiagram
     participant B as Broker
     participant C as Consumer Service
     participant DB as Postgres (inbox + state + outbox)
-
-    B->>C: Deliver Message (msg_id=m-901)
-    C->>DB: BEGIN TX
-    C->>DB: INSERT INTO inbox (message_id) VALUES ('m-901') ON CONFLICT DO NOTHING
-    alt Row inserted (first time)
-        DB-->>C: 1 row affected
-        C->>DB: UPDATE accounts SET balance = balance + 5000
-        C->>DB: INSERT INTO outbox (event='BalanceCredited')
-        C->>DB: COMMIT TX
-        C-->>B: ACK (or commit offset)
-    else Conflict (duplicate delivery)
-        DB-->>C: 0 rows affected
-        C->>DB: ROLLBACK TX
-        C-->>B: ACK (safely skip!)
-    end
+    B->>C: Deliver msg_id=m-901
+    C->>DB: BEGIN -> INSERT inbox(m-901) ON CONFLICT DO NOTHING
+    DB-->>C: 1 row (first time) OR 0 rows (duplicate)
+    C->>DB: First time: UPDATE accounts + INSERT outbox + COMMIT
+    Note over C,DB: Duplicate: ROLLBACK TX (safely skip!)
+    C-->>B: ACK (or commit offset)
 ```
 
 | Question | Answer |
@@ -208,9 +203,9 @@ A ride-sharing billing service consumed `TripCompleted` events from Kafka and cr
 During a peak Friday evening, a Kubernetes node crashed, triggering a Kafka consumer group rebalance while 400 messages were in-flight, and simultaneously a Redis primary failover dropped the last 2 seconds of keys. Two workers processed the same `TripCompleted` events concurrently—both passed `redis.exists(msg_id)` (not yet written!) and both executed `balance = balance + fare` in Postgres, double-crediting **1,420 drivers**.
 
 ```mermaid
-flowchart LR
-    K[("Kafka Rebalance")] -->|"Duplicate msg-77"| W1["Worker 1"]
-    K -->|"Duplicate msg-77"| W2["Worker 2"]
+flowchart TD
+    K[("Kafka Rebalance")] -->|"Dup msg-77"| W1["Worker 1"]
+    K -->|"Dup msg-77"| W2["Worker 2"]
     W1 -->|"1. Redis GET (miss)"| R[("Redis")]
     W2 -->|"1. Redis GET (miss)"| R
     W1 -->|"2. balance += $25"| PG[("Postgres (DOUBLE CREDITED!)")]

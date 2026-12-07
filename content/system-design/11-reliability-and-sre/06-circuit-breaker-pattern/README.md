@@ -127,21 +127,17 @@ The order in which you wrap middleware matters enormously:
 
 ```mermaid
 sequenceDiagram
-    participant R1 as Request 1
-    participant R2 as Request 2
-    participant CB as Circuit Breaker (Open -> Half-Open)
+    participant R as Requests (R1, R2)
+    participant CB as Circuit Breaker
     participant D as Downstream
     Note over CB: 30s cooldown expires
-    R1->>CB: Allow()?
-    CB-->>R1: Yes (Probe 1 of 3) [CAS state=HalfOpen]
-    R2->>CB: Allow()?
-    CB-->>R2: Yes (Probe 2 of 3)
-    Note over CB: Request 3..500 rejected fast (probe slots full)
-    R1->>D: Probe 1
-    R2->>D: Probe 2
-    D-->>R1: 200 OK
-    D-->>R2: 200 OK
-    CB->>CB: Probes succeeded -> Transition to Closed
+    R->>CB: R1 Allow()?
+    CB-->>R: Probe 1/3 (CAS HalfOpen)
+    R->>CB: R2 Allow()?
+    CB-->>R: Probe 2/3 (R3..500 rejected)
+    R->>D: Send Probe 1 & 2
+    D-->>R: 200 OK
+    CB->>CB: Probes OK -> Closed
 ```
 
 | Question | Answer |
@@ -186,10 +182,10 @@ sequenceDiagram
 A retail API wrapped its Inventory Service client in a circuit breaker (`threshold = 50%`, `min_requests = 20`) that counted *any* non-`200` HTTP status as a failure.
 
 ```mermaid
-flowchart LR
+flowchart TD
     B["Scraper Bot (invalid SKU IDs)"] -->|"30 req/s -> 404 Not Found"| API["Product API"]
     API --> CB["Circuit Breaker (counted 404 as failure!)"]
-    CB -. "Tripped OPEN for 60s" .-> OUT["All Real Users Get 'Out of Stock' Fallback"]
+    CB -. "Tripped OPEN for 60s" .-> OUT["Real Users Get 'Out of Stock' Fallback"]
 ```
 
 - **Root Cause:** A misconfigured scraper bot requested 50 nonexistent SKU IDs (`404 Not Found`). The breaker treated `404` as a downstream outage and tripped `Open`.

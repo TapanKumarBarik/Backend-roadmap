@@ -46,12 +46,8 @@ You don’t buy a chainsaw for every screw. Default screwdriver (Postgres); add 
 
 ```mermaid
 flowchart TB
-  Q["Access pattern?"] --> KV["Key lookup → Redis/Dynamo"]
-  Q --> Rel["Joins/txns → Postgres"]
-  Q --> Search["Relevance search → ES"]
-  Q --> WC["Append stream by key+time → Cassandra"]
-  Q --> Graph["Deep relationships → Neo4j"]
-  Q --> Obj["Large files → S3+CDN"]
+  Q["Access pattern?"] --> G1["Core: Joins/txns -> Postgres<br/>KV -> Redis/Dynamo | Search -> ES"]
+  Q --> G2["Specialized: Stream -> Cassandra<br/>Graph -> Neo4j | Files -> S3+CDN"]
 ```
 
 *Figure 1. Pattern → family (products are examples).*

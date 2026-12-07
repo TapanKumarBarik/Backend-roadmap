@@ -39,12 +39,12 @@ When a user clicks "Checkout" and waits 2.4 seconds, logs on 14 different pods o
 ## 2. Anatomy: `traceparent` Across HTTP and Kafka
 
 ```mermaid
-flowchart LR
-    GW["API Gateway\nSpan A (Root)"] -->|"HTTP traceparent: traceId=4bf9..., spanId=A, flags=01"| Ord["Order Service\nSpan B (parent=A)"]
-    Ord -->|"gRPC metadata: traceparent"| Inv["Inventory Service\nSpan C (parent=B)"]
-    Ord -->|"Kafka Header: traceparent (spanId=D)"| K["Kafka Topic: orders"]
-    K -->|"Extract traceparent"| Email["Email Consumer\nSpan E (parent=D)"]
-    K -->|"Extract traceparent"| Fraud["Fraud Consumer\nSpan F (parent=D)"]
+flowchart TD
+    GW["API Gateway (Span A)"] -->|"HTTP traceparent (A)"| Ord["Order Svc (Span B)"]
+    Ord -->|"gRPC traceparent"| Inv["Inventory Svc (Span C)"]
+    Ord -->|"Kafka traceparent (D)"| K["Kafka: orders"]
+    K -->|"Extract"| Email["Email Consumer (Span E)"]
+    K -->|"Extract"| Fraud["Fraud Consumer (Span F)"]
 ```
 
 In synchronous HTTP/gRPC calls, the caller injects `traceparent` into request headers and the callee creates a child span (`parent_span_id = caller_span_id`). Across **Kafka**, the producer injects its `PRODUCER` span context into the Kafka record's `headers` array before sending; each independent consumer (`Email`, `Fraud`) extracts that header and starts a `CONSUMER` child span, preserving the **exact end-to-end trace** even if the consumer runs 30 seconds later!
@@ -138,15 +138,14 @@ Users report 4-second delays on order confirmation emails.
 sequenceDiagram
     participant Edge as API Gateway
     participant Ord as Order Service
-    participant Coll as OTel Collector (Tail Sampler)
+    participant Coll as OTel Collector
 
-    Edge->>Edge: Start Root Span (traceId=4bf9..., spanId=1111, sampled=01)
-    Edge->>Ord: POST /orders\ntraceparent: 00-4bf9...-1111-01
-    Ord->>Ord: Extract traceparent -> Start Child Span (spanId=2222, parent=1111)
-    Ord-->>Edge: 500 Internal Server Error (error=true)
-    Edge-->>Coll: Async Batch Export (Span 1111)
-    Ord-->>Coll: Async Batch Export (Span 2222, error=true)
-    Coll->>Coll: Wait 15s -> Policy matches error=true -> Keep Full Trace!
+    Edge->>Ord: POST /orders (traceparent: 4bf9...-1111-01)
+    Ord->>Ord: Extract -> Child Span (2222, parent=1111)
+    Ord-->>Edge: 500 Internal Server Error
+    Edge-->>Coll: Async Export (Span 1111)
+    Ord-->>Coll: Async Export (Span 2222, error=true)
+    Coll->>Coll: Wait 15s -> Keep Full Error Trace
 ```
 
 **Anatomy of `traceparent`:**
@@ -201,9 +200,9 @@ sequenceDiagram
 2. During a traffic spike, `decision_wait: 60s` buffered 60 seconds of unsampled spans in RAM, exceeding the 2 GB pod memory limit.
 
 ```mermaid
-flowchart LR
-    Ord["Order Service"] -->|"Round-Robin (Broken!)"| C1["Collector 1 (Sees Root OK -> Drops)"]
-    Pay["Payment Service (500 Error)"] -->|"Round-Robin (Broken!)"| C4["Collector 4 (Sees Orphan Error)"]
+flowchart TD
+    Ord["Order Svc"] -->|"Round-Robin"| C1["Collector 1 (Drops Root OK)"]
+    Pay["Payment Svc (500)"] -->|"Round-Robin"| C4["Collector 4 (Orphan Error)"]
 ```
 
 **The Fix:**

@@ -34,15 +34,14 @@
 
 ```mermaid
 sequenceDiagram
-    participant R as Reader
-    participant W as Writer
+    participant RW as Reader / Writer
     participant C as Cache
     participant D as DB
-    R->>C: miss
-    R->>D: SELECT v1 (slow)
-    W->>D: UPDATE v2
-    W->>C: DEL
-    R->>C: SET v1 (no TTL = forever)
+    RW->>C: Reader: miss
+    RW->>D: Reader: SELECT v1 (slow)
+    RW->>D: Writer: UPDATE v2
+    RW->>C: Writer: DEL
+    RW->>C: Reader: SET v1 (no TTL = forever)
 ```
 
 *Figure 1. Stale set. TTL caps it; leases reject it.*
@@ -174,15 +173,14 @@ return 1
 
 ```mermaid
 sequenceDiagram
-    participant R as Reader
+    participant RW as Reader / Writer
     participant C as Cache + lease
     participant D as DB
-    participant W as Writer
-    R->>C: miss → lease t1
-    R->>D: SELECT v1
-    W->>D: UPDATE v2
-    W->>C: DEL → invalidate t1
-    R->>C: SET v1 with t1 → REJECTED
+    RW->>C: Reader: miss -> lease t1
+    RW->>D: Reader: SELECT v1
+    RW->>D: Writer: UPDATE v2
+    RW->>C: Writer: DEL -> invalidate t1
+    RW->>C: Reader: SET v1 with t1 -> REJECTED
     Note over C: next miss loads v2
 ```
 
@@ -229,16 +227,14 @@ Pattern only during bulk updates when replication lagged
 
 ```mermaid
 sequenceDiagram
-    participant W as Bulk job
-    participant P as Primary
-    participant Rep as Replica lag 2s
+    participant WR as Bulk job / Reader
+    participant DB as Primary & Replica (lag 2s)
     participant C as Cache
-    participant R as Reader
-    W->>P: UPDATE price
-    W->>C: DEL
-    R->>C: miss
-    R->>Rep: SELECT old price
-    R->>C: SET old for 1h
+    WR->>DB: Job: UPDATE price on Primary
+    WR->>C: Job: DEL key
+    WR->>C: Reader: GET -> miss
+    WR->>DB: Reader: SELECT Replica -> old price
+    WR->>C: Reader: SET old price for 1h
 ```
 
 **Root Cause:** Stale caches can come from stale *sources*. Replica lag on the miss path, not missing deletes.

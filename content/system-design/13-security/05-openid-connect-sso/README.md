@@ -41,18 +41,16 @@ OAuth 2.0 only tells an API what a client can access; it never standardized how 
 ```mermaid
 sequenceDiagram
     participant U as User / Browser
-    participant RP as Relying Party (Your App)
-    participant IdP as OpenID Provider (IdP)
+    participant RP as Relying Party
+    participant IdP as OpenID Provider
 
-    RP->>RP: Generate state, nonce, PKCE code_verifier
-    RP->>U: Redirect to IdP /authorize?scope=openid profile email&state=...&nonce=...&code_challenge=...
-    U->>IdP: Authenticate (Passkey / MFA / SSO Cookie)
-    IdP-->>U: 302 Redirect to /callback?code=AUTH_CODE&state=...
+    RP->>U: Redirect /authorize?scope=openid&state&nonce&PKCE
+    U->>IdP: Authenticate (Passkey / MFA / SSO)
+    IdP-->>U: 302 /callback?code=AUTH_CODE&state
     U->>RP: GET /callback (Verify state!)
-    RP->>IdP: POST /token (code, code_verifier, client_secret)
-    IdP-->>RP: 200 OK {id_token (JWT), access_token, refresh_token}
-    RP->>RP: Verify ID Token sig (JWKS), iss, aud==client_id, exp, nonce
-    RP->>RP: Lookup/Create user by (iss, sub) -> Issue local __Host-sid session
+    RP->>IdP: POST /token (code, verifier, secret)
+    IdP-->>RP: 200 OK {id_token, access_token}
+    Note over RP: Verify sig, iss, aud, exp, nonce -> Issue __Host-sid
 ```
 
 ### OIDC vs SAML 2.0 Comparison
@@ -137,21 +135,16 @@ A B2B SaaS platform onboards 500 enterprise tenants, each with their own Okta/En
 
 ```mermaid
 sequenceDiagram
-    participant Admin as IT Admin (Okta)
-    participant IdP as Identity Provider
+    participant IdP as IdP (Admin Offboards)
     participant RP1 as SaaS App 1
     participant RP2 as SaaS App 2
 
-    Admin->>IdP: Deactivate Alice (Offboarding)
-    par Back-Channel Logout
-        IdP->>RP1: POST /backchannel-logout (Signed logout_token JWT)
-        RP1->>RP1: Verify sig, iss, aud, events, NO nonce! -> DEL sessions(iss, sub)
-        RP1-->>IdP: 200 OK
-    and
-        IdP->>RP2: POST /backchannel-logout (Signed logout_token JWT)
-        RP2->>RP2: Verify sig, iss, aud, events -> DEL sessions(iss, sub)
-        RP2-->>IdP: 200 OK
-    end
+    IdP->>RP1: POST /backchannel-logout (logout_token)
+    RP1->>RP1: Verify JWT (no nonce!) -> DEL sessions
+    RP1-->>IdP: 200 OK
+    IdP->>RP2: POST /backchannel-logout (logout_token)
+    RP2->>RP2: Verify JWT (no nonce!) -> DEL sessions
+    RP2-->>IdP: 200 OK
 ```
 
 | Question | Answer |
@@ -198,14 +191,13 @@ A B2B SaaS app added "Sign in with Google" and "Sign in with Microsoft" alongsid
 ```mermaid
 sequenceDiagram
     participant Attacker
-    participant LaxIdP as Lax IdP (allows unverified email)
+    participant LaxIdP as Lax IdP (unverified email)
     participant SaaS as SaaS App (Links by email!)
-    participant Victim as alice@acme.com
 
-    Attacker->>LaxIdP: Registers account with unverified email "alice@acme.com"
+    Attacker->>LaxIdP: Registers unverified "alice@acme.com"
     Attacker->>SaaS: Clicks "Sign in with LaxIdP"
-    LaxIdP-->>SaaS: ID Token {sub: "evil_99", email: "alice@acme.com", email_verified: false}
-    Note over SaaS: Queries WHERE email = "alice@acme.com" -> Finds Victim's account!
+    LaxIdP-->>SaaS: ID Token {sub: "evil_99", email_verified: false}
+    Note over SaaS: WHERE email = "alice@acme.com" -> Finds Victim!
     SaaS-->>Attacker: Logs Attacker into Victim's workspace!
 ```
 

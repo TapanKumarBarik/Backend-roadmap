@@ -139,8 +139,7 @@ The naive register fails commutativity in 92% of trials: merging A into B gives 
 sequenceDiagram
     participant A as Replica A
     participant B as Replica B
-    A->>A: inc() -> {A:1}
-    B->>B: inc() -> {B:1}
+    Note over A,B: A inc() -> {A:1}; B inc() -> {B:1}
     A->>B: send state {A:1}
     B->>A: send state {B:1}
     A->>A: merge -> {A:1, B:1} = 2
@@ -198,8 +197,8 @@ Figma's engineering post *How Figma's multiplayer technology works* is a good re
 - **A stated consequence:** simultaneous edits to the same text value can end up as one client's full value rather than a merge of both.
 
 ```mermaid
-flowchart LR
-    C1[client 1] --> S[central server: defines the order]
+flowchart TD
+    C1[client 1] --> S[central server: defines order]
     C2[client 2] --> S
     S -->|last value per property wins| D[document]
 ```

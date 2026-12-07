@@ -35,7 +35,7 @@
 An attacker (or buggy mobile client) sends random product ids: `9800000`, `4172311`, `77`… None exist. Every request misses the cache, queries the database, finds nothing, and stores nothing. The cache never learns; the database takes every hit. That is **penetration**. Its cousin, the **avalanche**, is even worse: the cache that *was* protecting you fails all at once.
 
 ```mermaid
-flowchart LR
+flowchart TD
     Attacker["Attacker / buggy client"] --> Cache["Cache"]
     Cache -->|"miss every time"| DB["Database"]
     DB -->|"no rows"| Cache
@@ -48,13 +48,12 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    Req["Incoming request"] --> V["1. Validate id format at the edge"]
-    V --> R["2. Rate-limit per client / IP"]
-    R --> B["3. Bloom filter of valid ids"]
+    Req["Incoming request"] --> VR["1-2. Validate id + rate-limit"]
+    VR --> B["3. Bloom filter of valid ids"]
     B -->|"definitely not"| Reject["404 in microseconds"]
-    B -->|"possibly yes"| C["4. Cache lookup (+ null markers)"]
+    B -->|"possibly yes"| C["4. Cache (+ null markers)"]
     C -->|"hit"| Ok["Serve"]
-    C -->|"miss"| D["5. Database with limits / breakers"]
+    C -->|"miss"| D["5. DB (with limits / breakers)"]
 ```
 
 *Figure 2. Each layer is cheaper than the one behind it, so most bad traffic never reaches the database.*

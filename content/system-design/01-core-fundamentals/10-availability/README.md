@@ -113,19 +113,13 @@ The most effective architectural technique for raising availability is **shorten
 
 ```mermaid
 flowchart TD
-    Req["Checkout Request"] --> API["API Gateway<br/>(99.99% Multi-AZ)"]
-    
-    subgraph CriticalPath["Strict Critical Path (Series Chain)"]
-        API --> Auth["Auth Service<br/>(99.99% Parallel)"]
-        Auth --> Pay["Payment Ledger<br/>(99.99% Primary+Standby)"]
-    end
+    Req["Checkout Request"] --> API["API Gateway (99.99%)"]
+    API --> Auth["Auth Service (99.99%)"]
+    Auth --> Pay["Payment Ledger (99.99%)"]
+    Pay --> Success["200 OK: Order Confirmed"]
 
-    subgraph OptionalPath["Non-Critical Enrichment (Circuit Breaker Protected)"]
-        API -. "100ms Timeout + Circuit Breaker" .-> Recs["Recommendations Service<br/>(99.5% Failing!)"]
-        Recs -- "Open Circuit / Failure" --> Fallback["Return Empty / Cached Top-5 Fallback<br/>(Checkout Still Succeeds!)"]
-    end
-
-    Pay --> Success["200 OK: Order Confirmed!"]
+    API -.->|"100ms Timeout + CB"| Recs["Recommendations (99.5%)"]
+    Recs -->|"Open Circuit"| Fallback["Cached Fallback (Checkout OK!)"]
 ```
 
 ---
@@ -163,21 +157,13 @@ At 08:30 EST, an engineer updated a database connection pool timeout setting in 
 sequenceDiagram
     autonumber
     actor Dev as Ops Engineer
-    participant CD as Global CI/CD Pipeline
-    participant ZoneA as App Fleet (Zone A: 99.9%)
-    participant ZoneB as App Fleet (Zone B: 99.9%)
-    participant ZoneC as App Fleet (Zone C: 99.9%)
+    participant CD as Global CI/CD
+    participant Zones as Zones A, B, C (99.9% each)
 
     Dev->>CD: Commit bad config (pool_timeout: "none")
-    Note over CD: ERROR: Deployed to ALL zones at once!
-    par Global Simultaneous Rollout
-        CD->>ZoneA: Apply Config -> Process Crash!
-    and
-        CD->>ZoneB: Apply Config -> Process Crash!
-    and
-        CD->>ZoneC: Apply Config -> Process Crash!
-    end
-    Note over ZoneA,ZoneC: All 3 zones dead in 15 seconds! Correlated Failure destroyed parallel math!
+    Note over CD: Deployed to ALL 3 zones simultaneously!
+    CD->>Zones: Simultaneous push to A, B, C -> All Crash!
+    Note over Zones: All 3 zones dead in 15s (Correlated failure)
 ```
 
 #### The Fix & Architectural Hardening

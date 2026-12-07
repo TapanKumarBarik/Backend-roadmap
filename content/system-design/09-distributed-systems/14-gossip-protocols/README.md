@@ -210,11 +210,11 @@ Apache Cassandra's documentation describes gossip as the cluster's membership an
 (Older descriptions, including this course's PDF notes, say each node gossips with "up to three" peers per round; the current Cassandra documentation describes one random peer per round plus the unreachable-node and seed contacts above. The scaling argument is the same either way.)
 
 ```mermaid
-flowchart LR
+flowchart TD
     G[gossip every second] --> M[membership, tokens, schema]
     G --> H[heartbeat counters]
-    H --> P[phi accrual marks nodes down]
-    M --> R[Merkle repair compares data separately]
+    H --> P[phi accrual marks down]
+    M --> R[Merkle repair compares data]
 ```
 
 **Lesson:** gossip is the *control plane's* news service: small, constant-rate and eventually consistent. Correctness-critical decisions and bulk data travel on different paths.

@@ -36,15 +36,8 @@ A **job queue** table has 50 million rows, but only a few hundred are `pending` 
 
 ```mermaid
 flowchart TB
-    Q["Query shape"] --> A{"Filters on several columns?"}
-    A -- "yes: equality + range" --> C["Composite index<br/>equality columns first, range or sort last"]
-    A -- "no" --> B{"Only a small hot subset of rows?"}
-    B -- "yes" --> P["Partial index<br/>CREATE INDEX ... WHERE status = 'pending'"]
-    B -- "no" --> S["Single-column B-tree"]
-    C --> D{"Can the index answer the whole query?"}
-    D -- "yes" --> V["Add INCLUDE columns<br/>index-only scan"]
-    D -- "no" --> E["Index scan + heap fetch"]
-    X["Query uses lower email or date_trunc?"] --> EX["Expression index on that expression"]
+    Q["Query shape"] --> C["Multi-col filter/sort?<br/>Composite (eq, range/sort)<br/>+ INCLUDE -> index-only"]
+    Q --> PE["Small hot subset? -> Partial (WHERE pending)<br/>Computed? -> Expression index"]
 ```
 
 *Figure 1. Pick the index shape from the query shape.*
@@ -105,17 +98,14 @@ WHERE status = 'shipped' AND created_at > now() - interval '7 days';
 ```
 
 ```mermaid
-flowchart LR
-    subgraph G["Index status, created_at"]
-        direction TB
-        G1["pending ..."] --> G2["shipped Sep 02"] --> G3["shipped Oct 28"] --> G4["shipped Oct 29"] --> G5["shipped Nov 03"]
+flowchart TD
+    subgraph G["Good: (status, created_at)"]
+        G1["pending... -> shipped Sep..Nov -> 1 seek + 1 range"]
     end
-    subgraph B["Index created_at, status"]
-        direction TB
-        B1["Oct 29 pending"] --> B2["Oct 29 shipped"] --> B3["Oct 30 returned"] --> B4["Nov 01 shipped"] --> B5["Nov 02 pending"]
+    subgraph B["Bad: (created_at, status)"]
+        B1["Oct 29..Nov 01 mixed -> scans & discards other statuses"]
     end
-    G -. "jump to shipped + Oct 28, read one range" .-> R1["reads only matching rows"]
-    B -. "read every status in the date range, then filter" .-> R2["shipped rows interleaved with all the others"]
+    G ~~~ B
 ```
 
 *Figure 2. Equality column first turns the query into one seek plus one short range. Range column first means reading and discarding the other statuses.*
@@ -156,10 +146,10 @@ ORDER BY run_at LIMIT 10;
 Instead of 50 million entries it holds a few hundred: tiny, always in memory, cheap to maintain because finished jobs drop out of it.
 
 ```mermaid
-flowchart LR
-    J["jobs: 50,000,000 rows<br/>99.999% done or failed"] --> F["Full index on run_at<br/>50M entries, GBs<br/>every finished job still costs an entry"]
-    J --> PI["Partial index WHERE pending<br/>about 300 entries, a few KB<br/>finished jobs drop out"]
-    PI --> W["Workers poll: reads a handful of entries"]
+flowchart TD
+    J["jobs: 50M rows (99.999% done)"] --> F["Full index on run_at<br/>50M entries, GBs"]
+    J --> PI["Partial index WHERE pending<br/>~300 entries, few KB"]
+    PI --> W["Workers poll: reads handful of entries"]
 ```
 
 *Figure 3. The partial index stores only what workers actually poll for.*
@@ -263,20 +253,15 @@ $$263^{3} \approx 18.2\text{M keys} \quad \text{vs} \quad 204^{3} \approx 8.5\te
 
 ```mermaid
 sequenceDiagram
-    participant W as 40 worker pollers
-    participant PG as Postgres jobs table
-    participant IX as Full index (status, run_at)
+    participant W as 40 Pollers
+    participant PG as Postgres + Index
     participant VAC as Autovacuum
-    W->>PG: SELECT pending ORDER BY run_at LIMIT 10 (every second)
-    PG->>IX: scan entries (millions of dead and done neighbours)
-    IX-->>PG: many heap fetches, many dead tuples
-    PG-->>W: slow (seconds), pollers pile up
-    VAC-->>PG: cannot finish, index churn from every status update
-    Note over PG: CPU 90%, jobs delayed
-    Note over W,PG: Fix: partial index WHERE status = 'pending', plus SKIP LOCKED
-    W->>PG: claim 10 jobs (FOR UPDATE SKIP LOCKED)
-    PG->>IX: touch ~300-entry partial index (1-2 pages)
-    IX-->>W: ids in <1 ms
+    W->>PG: SELECT pending ORDER BY run_at LIMIT 10
+    PG-->>W: Scans millions of done/dead -> slow (sec)
+    VAC-->>PG: Blocked by index churn; CPU 90%
+    Note over W,PG: Fix: Partial index WHERE status='pending' + SKIP LOCKED
+    W->>PG: Claim 10 jobs (FOR UPDATE SKIP LOCKED)
+    PG-->>W: 1-2 pages (~300 entries) in <1 ms
 ```
 
 **Root cause:** One giant index serving a tiny hot subset; every status flip rewrote entries in the big index.

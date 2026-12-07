@@ -37,12 +37,12 @@ A B2B SaaS engineer ships a new reporting endpoint: `SELECT * FROM invoices WHER
 ## 2. Anatomy: Silo vs Bridge vs Pool (Postgres RLS)
 
 ```mermaid
-flowchart LR
+flowchart TD
     REQ["API Request (JWT: tenant_id=t_42)"] --> MW["Auth Middleware"]
-    MW -->|"1. BEGIN; SET LOCAL app.tenant_id = 't_42'"| PG[("Postgres Pool + RLS")]
+    MW -->|"1. SET LOCAL app.tenant_id = 't_42'"| PG[("Postgres Pool + RLS")]
     MW -->|"2. Key: t_42:invoice:99"| RD[("Redis Cache")]
     MW -->|"3. Filter: tenant_id = t_42"| OS[("Search Index")]
-    PG -->|"Policy: tenant_id = current_setting('app.tenant_id')"| ROW["Only t_42 rows visible"]
+    PG -->|"Policy: tenant_id = current_setting"| ROW["Only t_42 rows visible"]
 ```
 
 | Model | Isolation | Cost / Density | Migration Complexity | Best For |
@@ -135,15 +135,14 @@ Every 5 minutes, a synthetic monitor authenticates as `Tenant_Canary_A` and atte
 sequenceDiagram
     participant C as Client (Tenant 42)
     participant API as API Middleware
-    participant PGB as PgBouncer (Tx Pool)
-    participant PG as Postgres (app_user, RLS)
+    participant PG as PgBouncer + Postgres RLS
+
     C->>API: GET /invoices/99 (JWT: tid=42)
-    API->>PGB: BEGIN · SET LOCAL app.tenant_id = '42' · 
-    PGB->>PG: Forward on pooled conn
-    API->>PG: SELECT * FROM invoices WHERE id = 99 · 
+    API->>PG: BEGIN · SET LOCAL app.tenant_id='42'
+    API->>PG: SELECT * FROM invoices WHERE id=99
     Note over PG: RLS appends: AND tenant_id = '42'
     PG-->>API: 0 rows (if invoice 99 belongs to Tenant 7!)
-    API->>PGB: COMMIT · (app.tenant_id automatically cleared)
+    API->>PG: COMMIT (app.tenant_id cleared)
 ```
 
 | Question | Answer |
@@ -190,13 +189,12 @@ A fast-growing SaaS company enabled Postgres RLS and used `SET app.tenant_id = '
 sequenceDiagram
     participant A as Tenant A Request
     participant B as Tenant B Request
-    participant PGB as PgBouncer
-    participant PG as Postgres Conn #1
-    A->>PGB: SET app.tenant_id = 'A' (outside Tx)
-    PGB->>PG: Sets session var on Conn #1
+    participant PG as PgBouncer + Conn #1
+
+    A->>PG: SET app.tenant_id = 'A' (outside Tx)
     A->>PG: Query A's data -> returns A
-    Note over PGB,PG: Conn #1 returned to pool with app.tenant_id = 'A'!
-    B->>PGB: Query (forgot SET) -> assigned Conn #1
+    Note over PG: Conn #1 returned to pool with app.tenant_id='A'!
+    B->>PG: Query (forgot SET) -> gets Conn #1
     PG-->>B: Returns Tenant A's data to Tenant B!
 ```
 

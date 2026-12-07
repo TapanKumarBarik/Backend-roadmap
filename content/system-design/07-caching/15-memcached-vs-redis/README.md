@@ -35,17 +35,16 @@
 ```mermaid
 flowchart TB
     subgraph MC["Memcached"]
-      M1["get/set/delete/incr + TTL"]
-      M2["opaque values"]
+      M1["get/set/del/incr + TTL"]
+      M2["opaque values · slab"]
       M3["many worker threads"]
-      M4["slab allocator"]
-      M5["no persistence / no replication"]
+      M4["no persistence / repl"]
     end
     subgraph RD["Redis"]
-      R1["strings, hashes, lists, sets, zsets, streams"]
+      R1["strings, hashes, lists,<br/>zsets, streams"]
       R2["Lua, MULTI, pub/sub"]
       R3["one command thread"]
-      R4["RDB/AOF + Sentinel/Cluster"]
+      R4["RDB/AOF + Cluster"]
     end
 ```
 
@@ -187,18 +186,16 @@ flowchart TD
 
 ```mermaid
 sequenceDiagram
-    autonumber
     participant App as App Server
-    participant MC as Memcached (Slab 64KB)
-    participant Old as Memcached (Slab 4KB)
+    participant MC as Memcached (4KB & 64KB slabs)
     participant DB as Origin DB
 
     App->>MC: set("page:42", 60KB_html)
-    Note over Old: 30% RAM free, but locked in 4KB slab class
-    MC-->>MC: Evict recent 60KB item (few pages in 64KB class)
+    Note over MC: 30% RAM free, locked in 4KB slab
+    MC-->>MC: Evict recent 60KB item in 64KB slab
     App->>MC: get("page:42")
-    MC-->>App: MISS (hit ratio drops 92% -> 61%)
-    App->>DB: Fallback render query (surge load)
+    MC-->>App: MISS (hit ratio 92% -> 61%)
+    App->>DB: Fallback render query (surge)
     DB-->>App: 60KB HTML + re-populate
 ```
 

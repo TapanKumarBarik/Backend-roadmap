@@ -37,12 +37,11 @@ A team proudly reports 100% uptime because their Kubernetes liveness probe (`/he
 ## 2. Anatomy: From Raw Telemetry to SLA
 
 ```mermaid
-flowchart LR
-    T["Raw Telemetry (Logs, Metrics, Traces)"] --> F["Filter Valid Events (exclude /healthz, bots)"]
-    F --> SLI["SLI = Good Events / Valid Events"]
-    SLI --> SLO["Internal SLO (e.g. >= 99.9% / 28d)"]
-    SLO --> EB["Error Budget (0.1%) -> Engineering Decisions"]
-    SLO -. "Stricter buffer" .-> SLA["External SLA (e.g. >= 99.5% / month) -> Customer Credits"]
+flowchart TD
+    T["Raw Telemetry -> Filter Valid Events"] --> SLI["SLI = Good / Valid Events"]
+    SLI --> SLO["Internal SLO (>= 99.9% / 28d)"]
+    SLO --> EB["Error Budget (0.1%) -> Eng Decisions"]
+    SLO -. "Stricter buffer" .-> SLA["External SLA (>= 99.5% / mo) -> Credits"]
 ```
 
 Notice the strict hierarchy:
@@ -127,23 +126,16 @@ Suppose your checkout API has $p_{50} = 45\text{ ms}$, $p_{95} = 180\text{ ms}$,
 
 ```mermaid
 sequenceDiagram
-    participant U as User Client
-    participant LB as Edge Load Balancer
+    participant LB as Client / Edge LB
     participant App as API Server
-    participant Prom as Metrics / Prometheus
-    U->>LB: POST /checkout
-    LB->>App: Forward request
-    alt App healthy & fast (120 ms)
+    participant Prom as Prometheus
+    LB->>App: POST /checkout
+    alt Healthy & fast (120ms <= 300ms)
         App-->>LB: 200 OK
-        LB-->>U: 200 OK
-        LB->>Prom: inc(valid_requests), inc(good_requests)
-    else App slow (450 ms > 300 ms SLO)
-        App-->>LB: 200 OK
-        LB-->>U: 200 OK
-        LB->>Prom: inc(valid_requests) [NOT good!]
-    else App crashes / timeout
-        LB-->>U: 502 / 504
-        LB->>Prom: inc(valid_requests) [NOT good!]
+        LB->>Prom: inc(valid), inc(good)
+    else Slow (>300ms) or 502/504
+        App-->>LB: 200 (slow) / 502 / 504
+        LB->>Prom: inc(valid) [NOT good]
     end
 ```
 
@@ -185,7 +177,7 @@ sequenceDiagram
 An e-commerce API's internal dashboard showed **99.99% availability** all morning because its SLI was computed from Spring Boot actuator metrics inside the application pods. Meanwhile, customer support was flooded with complaints.
 
 ```mermaid
-flowchart LR
+flowchart TD
     U["Users"] --> LB["API Gateway (504 Gateway Timeout)"]
     LB -. "TCP SYN dropped (conntrack full)" .-> App["App Pods (Idle, reporting 100% OK)"]
 ```

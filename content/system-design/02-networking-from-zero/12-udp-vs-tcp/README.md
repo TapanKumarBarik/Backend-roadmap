@@ -77,18 +77,15 @@ Consider a single TCP connection multiplexing three independent API streams (`St
 ```mermaid
 sequenceDiagram
     participant Sender as "Sender"
-    participant Net as "Congested Router"
-    participant RecvTCP as "Receiver (TCP Kernel)"
-    participant RecvQUIC as "Receiver (QUIC over UDP)"
+    participant RecvTCP as "TCP Kernel"
+    participant RecvQUIC as "QUIC (UDP)"
 
-    Sender->>Net: "Pkt 1 (Stream A)"
-    Net->>RecvTCP: "Pkt 1 delivered to app"
-    Sender->>Net: "Pkt 2 (Stream A) - DROPPED"
-    Sender->>Net: "Pkt 3 (Stream B)"
-    Net->>RecvTCP: "Pkt 3 buffered in kernel (STALLED waiting for Pkt 2)"
-    Net->>RecvQUIC: "Pkt 3 delivered to Stream B immediately"
-    Note over RecvTCP: "Stream B freezes ~1-2 RTTs for Pkt 2 retransmit"
-    Note over RecvQUIC: "Stream B renders with zero stall while Stream A recovers"
+    Sender->>RecvTCP: "Pkt 1 (Stream A) -> delivered"
+    Sender--xRecvTCP: "Pkt 2 (Stream A) - DROPPED"
+    Sender->>RecvTCP: "Pkt 3 (Stream B) -> STALLED in kernel!"
+    Sender->>RecvQUIC: "Pkt 3 (Stream B) -> delivered immediately!"
+    Note over RecvTCP: "Stream B freezes ~1-2 RTTs for Pkt 2"
+    Note over RecvQUIC: "Stream B renders with zero stall"
 ```
 
 *Figure 2. Transport head-of-line blocking: TCP stalls healthy Stream B data inside the kernel receive buffer whenever an earlier Stream A segment drops; QUIC over UDP hands Stream B up immediately.*
@@ -318,18 +315,15 @@ Because UDP never complains, you must **instrument its silence**. Build three la
 ```mermaid
 sequenceDiagram
     participant App as "Mobile/VPN Client"
-    participant NAT as "Carrier CGNAT (30s UDP Timeout)"
-    participant FW as "Corp VPN Firewall"
+    participant Net as "CGNAT / VPN Firewall"
     participant Media as "Media Server"
 
-    App->>NAT: "Outbound UDP keepalive interval set to 120s"
-    Note over NAT: "30s silence -> NAT deletes UDP pinhole quietly"
-    Media->>NAT: "Resumed RTP audio packet"
-    NAT--xMedia: "Dropped (no matching pinhole)"
-
-    Media->>FW: "1,472-byte UDP media/handshake packet"
-    Note over FW: "VPN MTU is 1,400B -> fragmented into 1,380B + 112B"
-    FW--xApp: "Drops 2nd fragment (no UDP port header on fragment)"
+    App->>Net: "UDP keepalive every 120s"
+    Note over Net: "30s silence -> CGNAT drops pinhole"
+    Media--xApp: "Resumed RTP audio dropped!"
+    Media->>Net: "1,472B UDP packet (VPN MTU 1,400B)"
+    Note over Net: "Fragments: 1,380B + 112B"
+    Net--xApp: "Drops 2nd fragment (no UDP port header)"
 ```
 
 *Figure 3. Post-mortem timeline: oversized `1,472`-byte UDP datagrams triggered firewall fragment drops over a `1,400`-byte VPN tunnel, while `120`-second keepalives allowed `30`-second carrier NAT pinholes to expire.*

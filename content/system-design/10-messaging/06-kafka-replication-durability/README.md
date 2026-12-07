@@ -38,13 +38,13 @@ Disks fail, EC2 instances terminate, and kernels panic. If a partition lived on 
 ## 2. Anatomy: Leader, Followers, ISR, and High Watermark
 
 ```mermaid
-flowchart LR
-    P["Producer (acks=all)"] -->|"1. Write offset 101"| L["Leader (Broker 1) LEO=102, HW=100"]
-    L -->|"2. Fetch offset 101"| F1["Follower 1 (Broker 2, ISR) LEO=102"]
-    L -->|"2. Fetch offset 101"| F2["Follower 2 (Broker 3, LAGGING) LEO=95 (Dropped from ISR)"]
-    F1 -->|"3. Next Fetch(102) acks 101"| L
-    L -->|"4. Advance HW=101, Ack Producer"| P
-    L -->|"5. Consumer reads <= HW (101)"| C["Consumer"]
+flowchart TD
+    P["Producer (acks=all)"] -->|"1. Write offset 101"| L["Leader (B1)<br/>LEO=102, HW=100"]
+    L -->|"2. Fetch 101"| F1["Follower 1 (B2, ISR)<br/>LEO=102"]
+    L -->|"2. Fetch 101"| F2["Follower 2 (B3)<br/>LEO=95 (Dropped)"]
+    F1 -->|"3. Fetch(102) acks 101"| L
+    L -->|"4. HW=101, Ack"| P
+    L -->|"5. Read <= HW (101)"| C["Consumer"]
 ```
 
 **How ISR & High Watermark work together:**
@@ -139,15 +139,11 @@ sequenceDiagram
     participant L1 as Old Leader (Epoch 1)
     participant F1 as Follower (Epoch 1)
     participant Ctrl as Controller (KRaft)
-
-    L1->>L1: Writes offset 10 (LEO=11, HW=10)
-    Note over L1: L1 crashes before F1 fetches offset 10!
-    Ctrl->>F1: Elects F1 as New Leader (Epoch 2, HW=10)
-    F1->>F1: Writes new record at offset 10 (Epoch 2)
-    Note over L1: Old Leader L1 restarts
-    L1->>F1: OffsetsForLeaderEpoch(Epoch=1)
-    F1-->>L1: EndOffset for Epoch 1 is 10!
-    L1->>L1: Truncates uncommitted offset 10, fetches Epoch 2@10 from F1
+    L1->>L1: Write offset 10 (LEO=11, HW=10), crash!
+    Ctrl->>F1: Elect F1 Leader (Epoch 2, HW=10)
+    F1->>F1: Write new record at offset 10 (Epoch 2)
+    L1->>F1: Restart -> OffsetsForLeaderEpoch(Epoch=1)
+    F1-->>L1: EndOffset(Epoch 1) = 10 -> Truncate & fetch
 ```
 
 | Question | Answer |
@@ -192,13 +188,11 @@ A payments team configured `RF=3` and `min.insync.replicas=3` thinking "3 is saf
 
 ```mermaid
 sequenceDiagram
-    participant Ops as Automated Patching
-    participant B1 as Broker 1
+    participant P as Producer (acks=all)
     participant B2 as Broker 2 (Leader)
-    participant P as Payment Producer (acks=all)
-
-    Ops->>B1: Reboots Broker 1 for OS patch
-    Note over B2: ISR shrinks from [B1, B2, B3] to [B2, B3] (size=2)
+    participant B1 as Broker 1
+    Note over B1: Automated OS patch reboots Broker 1
+    Note over B2: ISR shrinks [B1,B2,B3] -> [B2,B3] (size=2)
     P->>B2: Produce(Payment#401, acks=all)
     B2--xP: NotEnoughReplicasException! (ISR 2 < min.isr 3)
     Note over P: All checkout payments fail for 12 minutes!

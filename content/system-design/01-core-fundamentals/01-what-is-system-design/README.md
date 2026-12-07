@@ -23,27 +23,28 @@
 
 System design interviews test engineering reasoning at two distinct zoom levels. Understanding which lens you are using prevents giving class-hierarchy answers in an infrastructure round or drawing load balancers in an object-oriented design round (see the [diagram below](#visual-diagram)).
 
+#### High-Level Design (Macro Architecture)
+
 ```mermaid
 flowchart TD
-    subgraph HLD["HLD Zoom Level: Macro Architecture (Services, Storage, Data Flow)"]
-        User[Client Browser / Mobile] -->|"HTTPS"| CDN[Edge CDN]
-        CDN -->|"Cache Miss"| LB[Layer 7 Load Balancer]
-        LB --> App1[Stateless App Server 1]
-        LB --> App2[Stateless App Server 2]
-        App1 --> Cache[(Shared Redis Cache)]
-        App2 --> Cache
-        App1 --> DB[(Primary PostgreSQL DB)]
-        App2 --> DB
-    end
+    User["Client Browser / Mobile"] -->|HTTPS| CDN["Edge CDN"]
+    CDN -->|Cache Miss| LB["L7 Load Balancer"]
+    LB --> App1["App Server 1"]
+    LB --> App2["App Server 2"]
+    App1 --> Cache[("Shared Redis")]
+    App2 --> Cache
+    App1 --> DB[("PostgreSQL DB")]
+    App2 --> DB
+```
 
-    subgraph LLD["LLD Zoom Level: Micro Architecture (Inside App Server 1)"]
-        Router["HTTP Route Handler<br/>follow(code)"] --> Service["LinkService<br/>(Domain & Expiry Rules)"]
-        Service --> RepoInterface["«interface»<br/>ILinkRepository"]
-        RepoInterface --> PostgresRepo["PostgresLinkRepository<br/>(SQL Persistence)"]
-        RepoInterface --> CacheDecorator["CachedLinkRepository<br/>(Decorator Pattern)"]
-    end
+#### Low-Level Design (Inside App Server 1)
 
-    App1 -. "Zoom In" .-> LLD
+```mermaid
+flowchart TD
+    Router["HTTP Route: follow(code)"] --> Service["LinkService<br/>(Domain & Expiry)"]
+    Service --> Repo["«interface»<br/>ILinkRepository"]
+    Repo --> PgRepo["PostgresLinkRepository"]
+    Repo --> CacheRepo["CachedLinkRepository"]
 ```
 
 ### Evolutionary Scaling Progression (Stages 0 to 4)
@@ -51,11 +52,11 @@ flowchart TD
 Every scalable architecture begins as a single process and grows sequentially only when measured bottlenecks force each transition.
 
 ```mermaid
-flowchart LR
-    S0["Stage 0: Single Process<br/>(In-Memory Dict)<br/>0 Network Hops"] -->|"Fails: Restart loses data;<br/>cannot scale out"| S1["Stage 1: External DB<br/>(SQLite / Postgres)<br/>Durable State"]
-    S1 -->|"Fails: Single app node<br/>is CPU bottleneck & SPOF"| S2["Stage 2: LB + Replicas<br/>(Stateless Fleet)<br/>High Availability"]
-    S2 -->|"Fails: DB overwhelmed<br/>by hot read queries"| S3["Stage 3: Shared Cache<br/>(Redis)<br/>Sub-ms Hot Reads"]
-    S3 -->|"Fails: Global users hit<br/>cross-continent latency"| S4["Stage 4: Global CDN<br/>(Edge Cache-Control)<br/>Edge Termination"]
+flowchart TD
+    S0["Stage 0: Single Process (RAM)"] --> S1["Stage 1: External DB (Durable)"]
+    S1 --> S2["Stage 2: LB + Stateless Fleet"]
+    S2 --> S3["Stage 3: Shared Redis Cache"]
+    S3 --> S4["Stage 4: Global Edge CDN"]
 ```
 
 ---
@@ -107,26 +108,18 @@ A growing link-shortening startup scaled from Stage 1 (single server + PostgreSQ
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Admin as Security Moderator
-    actor Victim as Innocent User
-    participant ALB as Load Balancer
-    participant R1 as App Replica 1 (Local Cache)
-    participant R2 as App Replica 2 (Local Cache)
-    participant DB as PostgreSQL Primary
+    actor User as Admin / Victim
+    participant R2 as Replica 2 + DB
+    participant R1 as Replica 1 (Local RAM)
 
-    Note over R1,R2: Both Replicas have cached code='bad99' in local RAM
+    Note over R2,R1: Both replicas cached code='bad99' locally
+    User->>R2: DELETE /links/bad99 (via ALB)
+    R2->>R2: Delete from DB & local cache
+    R2-->>User: 204 No Content
 
-    Admin->>ALB: DELETE /links/bad99
-    ALB->>R2: Forward DELETE to Replica 2
-    R2->>DB: DELETE FROM links WHERE code='bad99' (Success!)
-    R2->>R2: cache.pop('bad99')
-    R2-->>Admin: 204 No Content (Link Deleted!)
-
-    Victim->>ALB: GET /bad99
-    ALB->>R1: Round-Robin forwards GET to Replica 1
-    R1->>R1: Check local RAM cache -> HIT! (Never queries DB!)
-    R1-->>Victim: 302 Found -> Location: https://phishing-site.evil
-    Note over Victim,R1: Compromised! Replica 1 has split-brain stale memory!
+    User->>R1: GET /bad99 (via ALB)
+    R1->>R1: Local RAM cache HIT (skips DB)
+    R1-->>User: 302 -> phishing-site.evil (Split-brain!)
 ```
 
 #### Root Cause Analysis

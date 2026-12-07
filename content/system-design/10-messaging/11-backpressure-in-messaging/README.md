@@ -37,14 +37,14 @@ A Black Friday flash sale pushes `orders` ingress from 2,000 msg/s to 25,000 msg
 ## 2. Anatomy: End-to-End Backpressure Chain
 
 ```mermaid
-flowchart LR
-    P["Producer (Rate Limiter / Shed Low-Priority)"] -->|"Bounded Publish"| B["Broker (Kafka / SQS / RabbitMQ)"]
-    B -->|"Pull max.poll.records / prefetch=N"| C["Consumer Poll Loop"]
-    C -->|"Bounded Queue (cap=M)"| W["Worker Pool (bounded concurrency)"]
-    W -->|"Semaphore / Pool Limit"| DB["Downstream DB / API"]
+flowchart TD
+    P["Producer (Rate Limit)"] -->|"Bounded Publish"| B["Broker (Kafka / SQS)"]
+    B -->|"max.poll.records"| C["Consumer Poll"]
+    C -->|"Bounded Queue"| W["Worker Pool"]
+    W -->|"Pool Limit"| DB["Downstream DB"]
     DB -. "Slow / 429" .-> W
-    W -. "Queue Full -> pause() partition" .-> C
-    B -. "Lag > Threshold -> KEDA Scale (<= P)" .-> C
+    W -. "Full -> pause()" .-> C
+    B -. "Lag -> KEDA Scale" .-> C
 ```
 
 Every hop in the chain must apply **explicit backpressure**:
@@ -141,21 +141,14 @@ stateDiagram-v2
 
 ```mermaid
 sequenceDiagram
-    autonumber
     participant K as Kafka Broker
     participant P as Consumer Poll Loop
-    participant Q as Bounded Queue
-    participant W as Worker Pool
-
-    P->>K: poll() batch
-    K-->>P: 500 records
-    P->>Q: enqueue() -> depth hits 80% (High Watermark)
+    participant QW as Bounded Queue & Workers
+    P->>K: poll() batch -> 500 records
+    P->>QW: enqueue() -> depth hits 80% (HWM)
     P->>K: consumer.pause(partitions)
-    loop While paused
-        P->>K: poll() (0 records, keeps heartbeats alive)
-        W->>Q: drain & process items
-    end
-    Q-->>P: depth drops <= 50% (Low Watermark)
+    Note over K,QW: While paused: P sends poll() heartbeats; Workers drain queue
+    QW-->>P: depth drops <= 50% (LWM)
     P->>K: consumer.resume(partitions)
 ```
 
@@ -201,7 +194,7 @@ A retail platform configured Kubernetes HPA to scale their `order-enrichment` Ka
 - Lag spiked further, causing HPA to keep churning pods 17–50 (which sat idle on Kafka while still opening 20 idle/health-check DB connections each!) until Postgres crashed completely.
 
 ```mermaid
-flowchart LR
+flowchart TD
     L["Lag > 10k"] --> S["Scale to 30 Pods"]
     S -->|"30 x 20 = 600 DB Conns > 300 max"| DB["Postgres Exhausted"]
     DB -->|"Errors + Slow Queries"| T["Throughput Collapses"]

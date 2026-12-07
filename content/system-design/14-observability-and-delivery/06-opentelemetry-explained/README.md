@@ -37,15 +37,11 @@ Five years ago, migrating from Datadog to Honeycomb or Prometheus + Jaeger meant
 ## 2. Anatomy: SDK $\to$ Agent Collector $\to$ Gateway Collector $\to$ Backends
 
 ```mermaid
-flowchart LR
-    subgraph Pod["Application Pod"]
-        Code["App + OTel API/SDK"] -->|"OTLP gRPC :4317 (Local)"| Agent["OTel Collector Agent (DaemonSet)"]
-    end
-    Agent -->|"Batch + K8s Metadata + zstd"| GW["OTel Collector Gateway (Deployment)"]
-    GW -->|"Pipelines: memory_limiter -> batch"| P1["Prometheus / Mimir (remote_write)"]
-    GW -->|"OTLP"| P2["Grafana Tempo / Jaeger"]
-    GW -->|"OTLP / Loki"| P3["Loki / ClickHouse"]
-    GW -.->|"Dual-Ship Migration"| P4["Datadog / Honeycomb"]
+flowchart TD
+    Code["App + OTel SDK"] -->|"OTLP :4317"| Agent["OTel Agent (DaemonSet)"]
+    Agent -->|"Batch + K8s Meta"| GW["OTel Gateway"]
+    GW -->|"remote_write / OTLP"| P1["Mimir (Metrics) / Tempo (Traces) / Loki (Logs)"]
+    GW -.->|"Dual-Ship"| P4["Datadog / Honeycomb"]
 ```
 
 | Collector Component | Role | Common Plugins |
@@ -129,14 +125,11 @@ To migrate 80 microservices from Vendor A to Grafana Stack (Mimir + Tempo + Loki
 ## 7. Mechanism Deep Dive: Collector Pipeline Ordering & Dual-Export
 
 ```mermaid
-flowchart LR
-    R["Receiver (otlp :4317)"] --> P1["1. memory_limiter (First!)"]
-    P1 --> P2["2. k8sattributes (Enrich)"]
-    P2 --> P3["3. attributes / redaction (Scrub PII)"]
-    P3 --> P4["4. filter / tail_sampling (Drop noise)"]
-    P4 --> P5["5. batch (Last!)"]
-    P5 --> E1["Exporter: Tempo (OTLP)"]
-    P5 --> E2["Exporter: Mimir (Remote Write)"]
+flowchart TD
+    R["Receiver (otlp :4317)"] --> P1["1. memory_limiter + 2. k8sattributes"]
+    P1 --> P2["3. redaction + 4. tail_sampling + 5. batch"]
+    P2 --> E1["Exporter: Tempo (OTLP)"]
+    P2 --> E2["Exporter: Mimir (Remote Write)"]
 ```
 
 | Question | Answer |
@@ -151,23 +144,15 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     autonumber
-    participant C as Client
     participant A as Service A (OTel SDK)
     participant K as Kafka Broker
-    participant B as Service B (OTel SDK)
-    participant Col as OTel Collector
-    participant T as Tempo (Trace Backend)
+    participant B as Service B -> Collector
 
-    C->>A: HTTP POST /orders
-    Note over A: Start Span 1 (trace_id=4bf9..., span_id=00f0...)
-    A->>K: Produce OrderCreated + header traceparent: 00-4bf9-00f0-01
-    A-->>C: 202 Accepted
-    K->>B: Consume OrderCreated (with traceparent header)
-    Note over B: Extract traceparent -> Start Child Span 2 (parent=00f0...)
-    A-)Col: Async BatchSpanProcessor OTLP/gRPC :4317 (Span 1)
-    B-)Col: Async BatchSpanProcessor OTLP/gRPC :4317 (Span 2)
-    Col->>Col: memory_limiter -> redact PII -> batch
-    Col->>T: Export stitched distributed trace (Span 1 -> Span 2)
+    A->>K: Span 1 + OrderCreated (traceparent: 00-4bf9-00f0-01)
+    K->>B: Consume -> extract traceparent -> Child Span 2
+    A-)B: Async BatchSpanProcessor OTLP :4317 (Span 1)
+    B->>B: memory_limiter -> redact PII -> batch
+    B-->>B: Export stitched trace to Tempo (Span 1 -> Span 2)
 ```
 
 ---
@@ -202,7 +187,7 @@ sequenceDiagram
 A SaaS platform instrumented a Python FastAPI service with OpenTelemetry and accidentally left `SimpleSpanProcessor` enabled from a local dev tutorial, pointing directly to a remote SaaS OTLP endpoint. When the SaaS endpoint experienced a 3-second TLS/HTTP slowdown:
 
 ```mermaid
-flowchart LR
+flowchart TD
     Req["FastAPI Workers"] -->|"SimpleSpanProcessor (Sync)"| SaaS["Remote SaaS Endpoint (3s Latency)"]
     SaaS -->|"Blocks worker thread 3s"| Pool["All Uvicorn Workers Exhausted"]
     Pool -->|"Health checks fail"| Outage["100% API 503 Outage"]

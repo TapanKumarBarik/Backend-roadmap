@@ -35,12 +35,9 @@
 Alice sends Bob $100. The database must subtract 100 from Alice and add 100 to Bob. If the server crashes between the two statements, the money must not vanish and must not appear from thin air. A **transaction** groups both changes into one unit, and four guarantees—ACID—make that unit safe.
 
 ```mermaid
-flowchart LR
-    T["Transaction: transfer 100"] --> A["Atomicity: all or nothing, failure rolls back everything"]
-    T --> C["Consistency: valid to valid, constraints and invariants hold"]
-    T --> I["Isolation: no half-done work seen by others"]
-    T --> D["Durability: committed means kept, survives a crash"]
-    D --> W["Provided by the write-ahead log"]
+flowchart TD
+    T["Transaction: transfer $100"] --> AC["Atomicity (all/nothing)<br/>Consistency (rules hold)"]
+    T --> ID["Isolation (no partial reads)<br/>Durability (WAL survives crash)"]
 ```
 
 *Figure 1. The four ACID guarantees. Durability is the one the write-ahead log provides; atomicity and isolation come from the transaction machinery (versions, locks); consistency is shared between declared constraints and your code.*
@@ -49,16 +46,8 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    B["BEGIN"] --> U1["UPDATE alice: balance - 100"]
-    U1 --> Q1{"CHECK balance >= 0 passes?"}
-    Q1 -- "No: Alice has only 50" --> AB["Statement fails, whole transaction aborts, neither row changes"]
-    Q1 -- "Yes" --> U2["UPDATE bob: balance + 100"]
-    U2 --> X1{"Crash before COMMIT?"}
-    X1 -- "Yes" --> RB["Recovery rolls back both changes"]
-    X1 -- "No" --> CM["COMMIT: flush WAL with fsync, then acknowledge"]
-    CM --> X2{"Crash after COMMIT?"}
-    X2 -- "Yes" --> RD["Recovery replays WAL: both changes survive"]
-    X2 -- "No" --> OK["Both changes visible and permanent"]
+    Q1{"BEGIN: debit Alice 100<br/>CHECK >= 0?"} -- "No" --> AB["Abort: no change"]
+    Q1 -- "Yes" --> OK["Credit Bob 100 & COMMIT (WAL fsync)<br/>Crash pre-COMMIT = rollback; post-COMMIT = kept"]
 ```
 
 *Figure 2. A failed constraint or a crash before `COMMIT` leaves no trace; a crash after `COMMIT` loses nothing (with synchronous commit).*
@@ -112,18 +101,20 @@ If Alice has only $50, the first `UPDATE` violates the `CHECK`, the statement er
 Writing every changed data page to disk at commit would be slow: the pages are scattered across the disk (random writes). Instead the database keeps a **write-ahead log**—an append-only file of change records. The rule is in the name: **log first, data later.**
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph MEM["In memory"]
-        BP["Buffer pool: dirty data pages"]
-        WB["WAL buffer: change records"]
+        direction LR
+        WB["WAL buffer"]
+        BP["Buffer pool (dirty pages)"]
     end
     subgraph DISK["On disk"]
-        WF["WAL file: append-only, sequential"]
-        DF["Data files: tables and indexes"]
+        direction LR
+        WF["WAL file (sequential)"]
+        DF["Data files"]
     end
-    WB -- "step 1, on COMMIT: flush and fsync" --> WF
-    BP -- "step 2, later in the background: checkpoint writes pages" --> DF
-    WF -- "step 3, after a crash: replay the WAL" --> DF
+    WB -- "1. COMMIT: fsync" --> WF
+    BP -- "2. Checkpoint" --> DF
+    WF -. "3. Crash replay" .-> DF
 ```
 
 *Figure 3. The WAL turns many random page writes at commit into one sequential log flush. The data files catch up later. After a crash, recovery redoes committed changes that never reached the data files and discards uncommitted ones.*
@@ -289,21 +280,16 @@ During performance tuning for a flash sale, an engineer set `synchronous_commit 
 
 ```mermaid
 sequenceDiagram
-    participant C as Customer
     participant API as Checkout API
-    participant DB as Postgres async commit
+    participant DB as Postgres (async commit)
     participant PSP as Payment provider
-    C->>API: place order
-    API->>DB: BEGIN, INSERT order, COMMIT
-    DB-->>API: committed, WAL not yet fsynced
-    API->>PSP: capture payment
-    PSP-->>API: charged
-    API-->>C: order confirmed
-    Note over DB: power loss within 600 ms
-    DB->>DB: crash recovery replays only fsynced WAL
-    Note over DB: ~1,100 acknowledged orders missing
-    PSP-->>API: reconciliation shows charges without orders
-    API->>DB: rebuild orders from PSP and logs, refund the rest
+    API->>DB: INSERT order, COMMIT
+    DB-->>API: committed (WAL not fsynced)
+    API->>PSP: capture payment -> charged
+    Note over DB: Power loss within 600 ms
+    DB->>DB: Replay only fsynced WAL (~1,100 orders lost)
+    PSP-->>API: Charges exist without orders
+    API->>DB: Reconcile from PSP & logs; refund rest
 ```
 
 ### Root Cause & Fix

@@ -38,19 +38,25 @@ Instead, a well-designed system **degrades gracefully**: it sheds expensive pers
 
 ## 2. Anatomy: Degradation Ladder & Fallback Hierarchy
 
+#### L1 & L2 Cache Read Path
+
 ```mermaid
 flowchart TD
-    REQ["Incoming Request"] --> L1["L1 Local In-Memory Cache (0.1ms)"]
-    L1 -->|Hit| OK["200 OK (Fresh)"]
-    L1 -->|Miss| L2["L2 Redis Cluster (2ms, CB + Timeout)"]
+    REQ["Request"] --> L1["L1 Cache (0.1ms)"]
+    L1 -->|Hit| OK["200 OK"]
+    L1 -->|Miss| L2["L2 Redis (2ms)"]
     L2 -->|Hit| OK
-    L2 -->|"Down / Timeout"| STALE{"Stale L1/CDN Copy Exists?"}
-    STALE -->|Yes| DEG1["200 OK (Stale-if-Error, X-Degraded: true)"]
-    STALE -->|No| RL{"DB Shedding / Token Bucket OK?"}
-    RL -->|Allowed| DB["Primary DB (Protected)"]
-    RL -->|Shed| STATIC["Static Default / Empty Enrichments"]
-    DB --> OK
-    STATIC --> DEG2["200 OK (Reduced Fidelity)"]
+    L2 -->|Timeout| F["Fallback Path"]
+```
+
+#### Stale & DB Shedding Fallback Path
+
+```mermaid
+flowchart TD
+    F["L2 Miss/Timeout"] --> STALE["Stale L1/CDN?"]
+    STALE -->|Yes| DEG1["200 Stale-if-Error"]
+    STALE -->|No| RL["DB Shedding OK?"]
+    RL -->|"Yes: DB | Shed: Static"| OUT["200 OK (Fresh or Default)"]
 ```
 
 Notice the **fallback ladder**:
@@ -146,26 +152,17 @@ An API serves $\lambda = 50{,}000\text{ req/s}$ with Redis hit rate $h = 0.98$ (
 
 ```mermaid
 sequenceDiagram
-    participant C as Client
-    participant API as API Server (L1 Cache)
-    participant R as Redis Cluster (DOWN)
-    participant DB as Postgres (Protected, max 2.5k qps)
+    participant API as Client / API (L1)
+    participant R as Redis (DOWN)
+    participant DB as Postgres (2.5k qps)
 
-    C->>API: GET /product/42 (Priority: T0)
-    API->>R: GET product:42 (timeout 15ms)
-    R--xAPI: Connection Refused / Timeout
-    API->>API: Check L1 Stale Map for product:42
-    alt Stale entry found (age 4m)
-        API-->>C: 200 OK (L1 stale, X-Degraded: true)
-    else No L1 entry
-        API->>DB: Acquire DB fallback token
-        alt Token granted
-            DB-->>API: Row 42
-            API->>API: Store in L1 (with jittered TTL)
-            API-->>C: 200 OK (Fresh)
-        else Token exhausted (shedding)
-            API-->>C: 503 Service Unavailable (Retry-After: 5)
-        end
+    API->>R: GET product:42 (15ms)
+    R--xAPI: Timeout / Refused
+    alt Stale L1 found (4m)
+        API-->>API: 200 OK (X-Degraded: true)
+    else No L1: Acquire DB token
+        API->>DB: Query row 42 (or 503 if shed)
+        DB-->>API: Store L1 -> 200 OK
     end
 ```
 
@@ -208,11 +205,11 @@ sequenceDiagram
 **Incident (SEV-1):** During peak Black Friday traffic, an e-commerce platform's Redis cluster hit 100% memory and triggered an OOM failover. Because the product-catalog service had no L1 cache and fell straight back to Aurora PostgreSQL on any Redis error, Aurora CPU spiked from 22% to 100% in 15 seconds, locking out even `/checkout` writes.
 
 ```mermaid
-flowchart LR
-    T["80,000 req/s Traffic"] --> API["Catalog API (No L1, Unbounded DB Fallback)"]
+flowchart TD
+    T["80k req/s Traffic"] --> API["Catalog API (No L1, Unbounded DB Fallback)"]
     API -->|"Redis OOM Failover"| R["Redis Cluster (Unavailable)"]
-    API -->|"100% misses -> 80k qps"| DB["Aurora Postgres (Max 6k qps -> 100% CPU Lockup)"]
-    DB -->|"Connection Exhaustion"| CHK["Checkout Service (DOWN!)"]
+    API -->|"100% misses -> 80k qps"| DB["Aurora Postgres (Max 6k qps -> 100% CPU)"]
+    DB -->|"Conn Exhaustion"| CHK["Checkout Service (DOWN!)"]
 ```
 
 **Root Cause:**

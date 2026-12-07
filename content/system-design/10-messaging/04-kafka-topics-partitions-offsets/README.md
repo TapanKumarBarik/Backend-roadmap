@@ -37,15 +37,19 @@ A topic is not a single giant file on one machine—if it were, a single broker'
 
 ## 2. Anatomy: Partition Segments, Indexes, and Log Compaction
 
+#### Partition 0 on Disk (Append-Only Segments)
+
 ```mermaid
 flowchart LR
-    subgraph part["Partition 0 on Disk (Append-Only Segments)"]
-        S0["Segment 0 (Closed): Offsets 0..999"] --> S1["Segment 1 (Closed): Offsets 1000..1999"]
-        S1 --> S2["Active Segment (Open): Offsets 2000..2410"]
-    end
-    subgraph comp["Log Compaction (cleanup.policy=compact)"]
-        Before["Segment 0+1: k1:v1, k2:v1, k1:v2, k3:null"] -->|"Log Cleaner"| After["Compacted: k2:v1, k1:v2 (k3 Tombstone dropped after delete.retention.ms)"]
-    end
+    S0["Seg 0 (Closed)<br/>0..999"] --> S1["Seg 1 (Closed)<br/>1000..1999"]
+    S1 --> S2["Active Seg<br/>2000..2410"]
+```
+
+#### Log Compaction (`cleanup.policy=compact`)
+
+```mermaid
+flowchart LR
+    Before["Segments 0+1:<br/>k1:v1, k2:v1, k1:v2, k3:null"] -->|"Log Cleaner"| After["Compacted:<br/>k2:v1, k1:v2<br/>(k3 purged after retention)"]
 ```
 
 **Why segments matter:** Kafka never rewrites a live `.log` file in place. It appends to the **active segment** until `segment.bytes` (1 GB) or `segment.ms` (7 days) is reached, then rolls a new active segment. Retention (`delete`) and compaction (`compact`) operate *only* on closed segments:
@@ -137,18 +141,15 @@ Kafka's `.index` file is sparse (an entry every `index.interval.bytes = 4096` by
 ```mermaid
 sequenceDiagram
     participant C as Consumer
-    participant B as Broker (Partition 0)
-    participant Cleaner as Log Cleaner Thread
-
-    Note over B: Active Segment: [k1:v2@105, k2:null@106]
-    C->>B: OffsetForTimes(timestamp=yesterday)
-    B->>B: Binary search .timeindex -> physical offset 40
-    B-->>C: Offset 40
+    participant B as Broker (P0)
+    participant Cleaner as Log Cleaner
+    Note over B: Active: [k1:v2@105, k2:null@106]
+    C->>B: OffsetForTimes(yesterday)
+    B-->>C: Offset 40 (via .timeindex)
     C->>B: Fetch(offset=40)
-    B-->>C: Records 40..106 (includes k2:null tombstone)
-    Note over Cleaner: Segment closes · Cleaner runs
-    Cleaner->>Cleaner: Keeps latest k1:v2@105 · keeps k2:null until delete.retention.ms
-    Note over Cleaner: After 24h, k2:null tombstone is purged
+    B-->>C: Records 40..106 (incl. k2:null)
+    Cleaner->>Cleaner: Segment closes -> keep k1:v2@105
+    Note over Cleaner: k2:null purged after delete.retention.ms
 ```
 
 | Question | Answer |
@@ -192,10 +193,10 @@ sequenceDiagram
 A SaaS platform stored tenant feature flags in a compacted topic `tenant-flags` (`cleanup.policy=compact`). One day, a buggy microservice accidentally produced a batch of records with `key=null`.
 
 ```mermaid
-flowchart LR
-    Bug["Buggy Producer (key=null)"] --> Topic["tenant-flags (cleanup.policy=compact)"]
-    Topic -->|"Cleaner encounters null key"| Crash["Log Cleaner Thread Crashes!"]
-    Crash -->|"No compaction for 14 days"| Full["Broker Disk Hits 100% -> Cluster Read-Only"]
+flowchart TD
+    Bug["Buggy Producer (key=null)"] --> Topic["tenant-flags (compact)"]
+    Topic -->|"Cleaner hits null key"| Crash["Log Cleaner Thread Crashes!"]
+    Crash -->|"No compaction for 14 days"| Full["Disk 100% -> Cluster Read-Only"]
 ```
 
 - **Root Cause:** Although modern Kafka rejects null keys on compacted topics, an older broker version accepted them (or a topic was altered to `compact` after creation). When the Log Cleaner hit a record without a key, it threw an uncaught exception and terminated its background thread. With no alert on `LogCleaner` thread liveness, `tenant-flags` and `__consumer_offsets` stopped compacting for 14 days until disks filled to 100%.

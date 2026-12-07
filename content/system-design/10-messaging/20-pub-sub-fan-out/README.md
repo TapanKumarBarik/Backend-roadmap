@@ -36,21 +36,23 @@ When a user completes a purchase, **five** different systems care: Email sends a
 
 ## 2. Anatomy: Durable Fan-Out (SNS → SQS) vs. Ephemeral Pub/Sub (Redis)
 
+#### Durable Fan-Out (SNS -> SQS)
+
+```mermaid
+flowchart TD
+    P["Order Service"] -->|"1. Publish OrderPlaced"| T["SNS Topic / Exchange"]
+    T -->|"all"| Q1["SQS: email-q"] --> W1["Email Workers"]
+    T -->|"total > 500"| Q2["SQS: fraud-q"] --> W2["Fraud Workers"]
+    T -->|"region = EU"| Q3["SQS: eu-tax-q"] --> W3["EU Tax Workers"]
+```
+
+#### Ephemeral: Redis Pub/Sub (No Queue!)
+
 ```mermaid
 flowchart LR
-    P["Order Service"] -->|"1. Publish OrderPlaced"| T["SNS Topic / Exchange"]
-    T -->|"Filter: all"| Q1["SQS: email-q"]
-    T -->|"Filter: total > 500"| Q2["SQS: fraud-q"]
-    T -->|"Filter: region = EU"| Q3["SQS: eu-tax-q"]
-    Q1 --> W1["Email Workers"]
-    Q2 --> W2["Fraud Workers"]
-    Q3 --> W3["EU Tax Workers"]
-
-    subgraph ephemeral["Ephemeral: Redis Pub/Sub (No Queue!)"]
-        RPub["Chat API"] -->|"PUBLISH room:42"| R["Redis"]
-        R -.->|"Drop if offline!"| WS1["WS Node 1"]
-        R -.->|"Push if online"| WS2["WS Node 2"]
-    end
+    RPub["Chat API"] -->|"PUBLISH<br/>room:42"| R["Redis"]
+    R -.->|"Drop if offline!"| WS1["WS Node 1"]
+    R -.->|"Push if online"| WS2["WS Node 2"]
 ```
 
 | Pattern | Delivery Guarantee | Offline Subscriber Behavior | Best Use Case |
@@ -142,20 +144,13 @@ An engineer deploys an SNS filter policy `{"country": ["US", "CA"]}` on `eu-frau
 ```mermaid
 sequenceDiagram
     participant Pub as Order Service
-    participant SNS as SNS Topic (orders)
-    participant FP as Filter Evaluator
-    participant Q1 as SQS (billing-q)
-    participant Q2 as SQS (vip-q)
-    participant DLQ as Sub Delivery DLQ
-
-    Pub->>SNS: Publish(Body, Attrs={type:"OrderPlaced", tier:"VIP"})
-    SNS->>FP: Evaluate Billing Sub (no filter) -> MATCH
-    FP->>Q1: Deliver (RawMessageDelivery=true)
-    SNS->>FP: Evaluate VIP Sub (filter: tier=="VIP") -> MATCH
-    FP->>Q2: Deliver (RawMessageDelivery=true)
-    Note over SNS,Q2: What if Q2 policy denies SNS or Q2 deleted?
-    SNS--xQ2: 403 AccessDenied / NotFound
-    SNS->>DLQ: Route undeliverable msg to Subscription DLQ
+    participant SNS as SNS Topic + Filter
+    participant SQS as SQS (billing-q / vip-q / DLQ)
+    Pub->>SNS: Publish(Body, {type:"OrderPlaced", tier:"VIP"})
+    SNS->>SQS: Billing Sub (no filter) -> billing-q (Raw=true)
+    SNS->>SQS: VIP Sub (tier=="VIP") -> vip-q (Raw=true)
+    Note over SNS,SQS: If vip-q denies SNS or is deleted:
+    SNS--xSQS: 403 AccessDenied / NotFound -> Subscription DLQ
 ```
 
 Notice the two distinct DLQs in an SNS $\to$ SQS architecture:
@@ -206,13 +201,11 @@ A marketplace launched a new **Tax Compliance Service** subscribed to the produc
 sequenceDiagram
     participant Ord as Order Service
     participant SNS as SNS Topic
-    participant TaxQ as tax-compliance-q
-    participant Tax as Tax Service
-
-    Ord->>SNS: Publish JSON {event_type:"OrderCompleted"} (no MessageAttributes!)
+    participant Tax as tax-compliance-q / Tax Service
+    Ord->>SNS: Publish JSON {event_type:"OrderCompleted"}
     SNS->>SNS: Filter checks MessageAttributes -> NO MATCH!
-    Note over TaxQ: 11 days of 0 messages (silent data gap!)
-    Note over Ord,Tax: Fix 1: FilterPolicyScope=MessageBody -> Fix 2: RawMessageDelivery=true
+    Note over Tax: 11 days of 0 messages (silent data gap!)
+    Note over Ord,Tax: Fix 1: FilterPolicyScope=MessageBody<br/>Fix 2: RawMessageDelivery=true
 ```
 
 **Root Cause:** Missing `FilterPolicyScope: MessageBody`, missing `RawMessageDelivery: true`, and zero monitoring on `FilteredOut` / `Visible` counts.

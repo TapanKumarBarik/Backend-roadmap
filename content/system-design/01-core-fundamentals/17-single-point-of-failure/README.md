@@ -32,14 +32,13 @@ Even with dozens of stateless app containers behind load balancers, storing all 
 ### End-to-End Request-Path SPOF Audit Checklist Diagram
 
 ```mermaid
-flowchart LR
-    Client["Client"] --> DNS["1. Multi-Provider DNS<br/>(Remove DNS SPOF)"]
-    DNS --> Cert["2. Automated ACME / Managed TLS<br/>(Remove Expiry SPOF)"]
-    Cert --> LB["3. Redundant L7 Load Balancers<br/>(Multi-AZ / VRRP Floating IP)"]
-    LB --> App["4. Stateless App Fleet<br/>(Active-Active Across 3 AZs)"]
-    App --> Cache["5. Redis Cluster / Sentinel<br/>(Primary + Cross-AZ Replicas)"]
-    App --> DB["6. PostgreSQL Primary + Quorum Standby<br/>(Auto-Failover + Tested PITR Backups)"]
-    Ops["7. Automated CI/CD + Runbooks<br/>(Remove Single-Operator SPOF)"] -.-> App
+flowchart TD
+    Client["Client"] --> Edge["1. Multi-DNS + 2. Auto TLS"]
+    Edge --> LB["3. Redundant L7 Load Balancers"]
+    LB --> App["4. Stateless App Fleet (3 AZs)"]
+    Ops["7. Automated CI/CD + Runbooks"] -.-> App
+    App --> Cache["5. Redis Cluster / Sentinel"]
+    App --> DB["6. Primary + Quorum Standby DB"]
 ```
 
 ---
@@ -100,19 +99,17 @@ An engineering org proudly passed architecture reviews showcasing 18 stateless A
 sequenceDiagram
     autonumber
     actor Mobile as 400k Mobile Clients
-    participant Ingress as Cloud LB / K8s Ingress (Expired Cert!)
-    participant Fleet as 18 Multi-AZ App Pods (Healthy!)
-    participant Redis as Single Redis Instance (SPOF!)
+    participant Ingress as Ingress + 18 Healthy Pods
+    participant Redis as Single Redis (SPOF!)
 
-    Note over Mobile,Ingress: 00:00 UTC — Manual TLS Cert Expires Silently!
-    Mobile->>Ingress: TLS ClientHello -> API handshake
-    Ingress--xMobile: Alert: Certificate Expired! (All 18 Healthy Pods Unreachable!)
+    Note over Mobile,Ingress: 00:00 UTC: Manual TLS cert expires!
+    Mobile->>Ingress: TLS ClientHello
+    Ingress--xMobile: Cert Expired (All 18 pods unreachable!)
 
-    Note over Ingress: Ops replaces certificate manually at 00:42 UTC...
-    Mobile->>Ingress: 400k Apps Reconnect & Hit /auth/refresh Simultaneously
-    Ingress->>Fleet: Forward Burst
-    Fleet->>Redis: Load / Write Session Keys on Single Redis Node
-    Note over Redis: OOM Crash & Empty Restart -> 400k Users Logged Out At Once!
+    Note over Ingress: Ops replaces cert at 00:42 UTC
+    Mobile->>Ingress: 400k reconnect -> /auth/refresh
+    Ingress->>Redis: Load/write sessions on 1 node
+    Note over Redis: OOM crash -> 400k users logged out!
 ```
 
 #### Root Cause Analysis

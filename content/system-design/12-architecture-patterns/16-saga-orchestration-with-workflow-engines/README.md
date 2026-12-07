@@ -39,16 +39,14 @@ You can coordinate a saga via **choreography** (services react to each other's e
 ## 2. Anatomy: Choreography vs Workflow Engine Orchestration
 
 ```mermaid
-flowchart LR
-    subgraph orch["Orchestration with Workflow Engine (Temporal / Step Functions)"]
-        Client["Checkout API"] -->|"Start Saga"| WF["Workflow Engine (Durable History)"]
-        WF -->|"1. ReserveStock"| Inv["Inventory Service"]
-        WF -->|"2. ChargeCard"| Pay["Payment Service"]
-        WF -->|"3. CreateLabel"| Ship["Shipping Service"]
-        Ship -.->|"Fail: OutOfRegion"| WF
-        WF -.->|"Compensate 2: Refund"| Pay
-        WF -.->|"Compensate 1: Release"| Inv
-    end
+flowchart TD
+    Client["Checkout API"] -->|"Start Saga"| WF["Workflow Engine (Temporal)"]
+    WF -->|"1. Reserve"| Inv["Inventory Svc"]
+    WF -->|"2. Charge"| Pay["Payment Svc"]
+    WF -->|"3. Ship"| Ship["Shipping Svc"]
+    Ship -.->|"Fail"| WF
+    WF -.->|"Refund"| Pay
+    WF -.->|"Release"| Inv
 ```
 
 In **choreography**, `OrderService` emits `OrderCreated`, `InventoryService` emits `StockReserved`, `PaymentService` emits `PaymentFailed`, and `InventoryService` must know to listen for `PaymentFailed`. By 5+ services, nobody can read the control flow from a single place, and adding a step risks cyclic event loops.
@@ -148,25 +146,17 @@ What happens when a downstream dependency slows down from $100\text{ ms}$ to $5\
 
 ```mermaid
 sequenceDiagram
-    participant API as Checkout API
-    participant Eng as Workflow Engine
+    participant Eng as API / Workflow Engine
     participant W as Worker Process
-    participant Pay as Payment Service
+    participant Pay as Payment Svc
 
-    API->>Eng: StartWorkflow(OrderSaga, orderId=42)
-    Eng->>Eng: Persist WorkflowExecutionStarted
-    Eng->>W: Dispatch WorkflowTask
-    W-->>Eng: Schedule Activity: ReserveStock
-    Eng->>W: Dispatch ActivityTask(ReserveStock)
-    W->>Eng: ActivityCompleted(ReserveStock)
-    W-->>Eng: Schedule Activity: ChargeCard
-    Eng->>W: Dispatch ActivityTask(ChargeCard)
-    W->>Pay: POST /charge (Idempotency-Key: 42-charge)
-    Note over W: Worker crashes before reporting result!
-    Eng->>Eng: StartToCloseTimeout fires (10s)
-    Eng->>W: Retry ActivityTask(ChargeCard) on healthy worker
-    W->>Pay: POST /charge (Idempotency-Key: 42-charge)
-    Pay-->>W: 200 OK (cached idempotent response)
+    Eng->>W: Start(OrderSaga 42): ReserveStock -> Done
+    Eng->>W: Dispatch ChargeCard
+    W->>Pay: POST /charge (Key: 42-charge)
+    Note over W: Worker crashes!
+    Eng->>W: Timeout (10s) -> Retry on healthy worker
+    W->>Pay: POST /charge (Key: 42-charge)
+    Pay-->>W: 200 OK (cached idempotent)
     W->>Eng: ActivityCompleted(ChargeCard)
 ```
 

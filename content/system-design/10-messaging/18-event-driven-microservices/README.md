@@ -37,21 +37,25 @@ A startup splits its monolith into 12 microservices communicating via Kafka even
 
 ## 2. Anatomy: Choreography vs. Orchestration (and Event Spaghetti)
 
+#### Choreography: Loose Coupling, Implicit Flow
+
 ```mermaid
 flowchart LR
-    subgraph choreo["Choreography: Loose Coupling, Implicit Flow"]
-        O["Order"] -->|OrderPlaced| B1["Broker"]
-        B1 --> I["Inventory"]
-        I -->|StockReserved| B1
-        B1 --> P["Payment"]
-        P -->|PaymentCaptured| B1
-        B1 --> S["Shipping"]
-    end
-    subgraph orch["Orchestration: Explicit State Machine"]
-        WF["Checkout Orchestrator"] -->|1. ReserveStock| I2["Inventory"]
-        WF -->|2. CapturePay| P2["Payment"]
-        WF -->|3. CreateLabel| S2["Shipping"]
-    end
+    O["Order"] -->|OrderPlaced| B1["Broker"]
+    B1 --> I["Inventory"]
+    I -->|StockReserved| B1
+    B1 --> P["Payment"]
+    P -->|PaymentCaptured| B1
+    B1 --> S["Shipping"]
+```
+
+#### Orchestration: Explicit State Machine
+
+```mermaid
+flowchart LR
+    WF["Checkout<br/>Orchestrator"] -->|1. ReserveStock| I2["Inventory"]
+    WF -->|2. CapturePay| P2["Payment"]
+    WF -->|3. CreateLabel| S2["Shipping"]
 ```
 
 | Dimension | Choreography | Orchestration |
@@ -146,23 +150,31 @@ If $r \ge 1$ (e.g., a cyclic loop where `A -> B -> A`), $N_{\text{events}} \to \
 
 ## 7. Protocol / Mechanism Deep Dive: Trace Context & Causality Propagation
 
+#### 1. Producer Span Propagation (API -> Order -> Kafka)
+
 ```mermaid
 sequenceDiagram
     participant API as API Gateway
     participant Ord as Order Service
-    participant Broker as Kafka (orders)
-    participant Inv as Inventory Service
-    participant Collector as OpenTelemetry Collector
-
+    participant B as Kafka / OTel Collector
     API->>Ord: POST /orders [traceparent: 00-T1-S0-01]
     Ord->>Ord: Start Span S1 (parent S0)
-    Ord->>Broker: Publish OrderPlaced [headers: traceparent=00-T1-S1-01, causation=E0, hop=1]
+    Ord->>B: Publish OrderPlaced [traceparent=S1, hop=1]
     Ord-->>API: 202 Accepted
-    Ord->>Collector: Export Span S1
+    Ord->>B: Export Span S1 to OTel Collector
+```
+
+#### 2. Consumer Span Linking (Kafka -> Inventory -> Kafka)
+
+```mermaid
+sequenceDiagram
+    participant Broker as Kafka (orders)
+    participant Inv as Inventory Service
+    participant OTel as OTel Collector
     Broker->>Inv: Deliver OrderPlaced
     Inv->>Inv: Extract S1 -> Start Span S2 (LINK/CHILD)
-    Inv->>Broker: Publish StockReserved [headers: traceparent=00-T1-S2-01, causation=E1, hop=2]
-    Inv->>Collector: Export Span S2
+    Inv->>Broker: Publish StockReserved [traceparent=S2, hop=2]
+    Inv->>OTel: Export Span S2
 ```
 
 Notice the distinction in OpenTelemetry for messaging:

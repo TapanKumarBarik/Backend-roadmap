@@ -33,10 +33,10 @@
 ### Why L1 Exists
 
 ```mermaid
-flowchart LR
-    RPS["10k req/s × 50 lookups"] --> Load["500k Redis calls/s"]
-    Load --> Wait["50 × 1ms = 50ms waiting / request"]
-    Idea["Keep hottest keys in-process → µs"] --> Fix["Redis load collapses"]
+flowchart TD
+    RPS["10k req/s x 50 lookups"] --> Load["500k Redis calls/s"]
+    Load --> Wait["50 x 1ms = 50ms waiting / request"]
+    Idea["Keep hottest keys in-process -> us"] --> Fix["Redis load collapses"]
 ```
 
 *Figure 1. Cost is the number of lookups, not only the speed of one.*
@@ -57,26 +57,11 @@ flowchart TD
 ### Read Path
 
 ```mermaid
-sequenceDiagram
-    participant R as Request
-    participant L1 as L1
-    participant L2 as L2 Redis
-    participant DB as DB
-    R->>L1: lookup
-    alt hit
-        L1-->>R: return
-    else miss
-        R->>L2: lookup
-        alt hit
-            L2-->>L1: fill L1
-            L1-->>R: return
-        else miss
-            R->>DB: load
-            DB-->>L2: fill L2
-            L2-->>L1: fill L1
-            L1-->>R: return
-        end
-    end
+flowchart TD
+    L1{"Request -> L1?"} -->|"hit (~1 us)"| Ret["Return"]
+    L1 -->|"miss"| L2{"L2 Redis?"}
+    L2 -->|"hit (~1 ms)"| Fill1["Fill L1 -> Return"]
+    L2 -->|"miss"| DB["Load DB (5-50 ms) -> fill L2 & L1"]
 ```
 
 *Figure 3. Fill on the way back.*

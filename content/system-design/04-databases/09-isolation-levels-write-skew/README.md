@@ -36,20 +36,18 @@ Two doctors are on call tonight. The rule: **at least one must stay on call.** B
 
 ```mermaid
 sequenceDiagram
-    participant A as Txn A - Dr Alice
-    participant DB as Database snapshot isolation
-    participant B as Txn B - Dr Bob
+    participant A as Txn A (Dr Alice)
+    participant DB as DB (Snapshot)
+    participant B as Txn B (Dr Bob)
     A->>DB: SELECT count on call
-    DB-->>A: 2
+    DB-->>A: 2 (safe)
     B->>DB: SELECT count on call
-    DB-->>B: 2
-    Note over A: one other is on call, fine
-    Note over B: one other is on call, fine
+    DB-->>B: 2 (safe)
     A->>DB: UPDATE Alice on_call = false
     B->>DB: UPDATE Bob on_call = false
     A->>DB: COMMIT ok
     B->>DB: COMMIT ok
-    Note over DB: different rows, no write conflict, 0 doctors on call
+    Note over DB: Disjoint rows -> no conflict -> 0 on call!
 ```
 
 *Figure 1. Each transaction reads the same data, decides "safe," and writes a different row. No row is written twice, so snapshot isolation sees no conflict.*
@@ -278,22 +276,16 @@ The booking service did "check then insert" at the default **read committed** le
 
 ```mermaid
 sequenceDiagram
-    participant U1 as User 1
-    participant U2 as User 2
-    participant API as Booking API pods
-    participant DB as Postgres read committed
-    U1->>API: book Room 4 at 10:00
-    U2->>API: book Room 4 at 10:00
-    API->>DB: txn A: SELECT overlapping bookings
-    API->>DB: txn B: SELECT overlapping bookings
-    DB-->>API: A sees none
-    DB-->>API: B sees none
-    API->>DB: txn A: INSERT booking
-    API->>DB: txn B: INSERT booking
-    DB-->>API: both COMMIT, different rows, no conflict
-    API-->>U1: confirmed
-    API-->>U2: confirmed
-    Note over DB: 2 bookings for the same room and hour
+    participant U1 as Pod A (User 1)
+    participant DB as Postgres (Read Committed)
+    participant U2 as Pod B (User 2)
+    U1->>DB: SELECT overlapping (Room 4, 10:00)
+    U2->>DB: SELECT overlapping (Room 4, 10:00)
+    DB-->>U1: none
+    DB-->>U2: none
+    U1->>DB: INSERT booking 1 -> COMMIT
+    U2->>DB: INSERT booking 2 -> COMMIT
+    Note over DB: Disjoint new rows -> double-booked!
 ```
 
 ### Root Cause & Fix

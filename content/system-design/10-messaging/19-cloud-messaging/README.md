@@ -36,24 +36,24 @@ A team building a new AWS backend spins up a 3-broker self-managed Kafka cluster
 
 ## 2. Anatomy: The Three Cloud Messaging Families
 
+#### 1. Work Queue & 2. Cloud Pub/Sub
+
 ```mermaid
-flowchart TB
-    subgraph q["1. Work Queue (SQS / Service Bus)"]
-        P1["Producer"] --> Q1["Queue"]
-        Q1 -->|"Compete (ack = delete)"| W1["Worker 1"]
-        Q1 -->|"Compete (ack = delete)"| W2["Worker 2"]
-    end
-    subgraph ps["2. Cloud Pub/Sub (SNS / GCP Pub/Sub)"]
-        P2["Producer"] --> T1["Topic"]
-        T1 -->|"Filter: type=order"| S1["Sub A (SQS/Push)"]
-        T1 -->|"Filter: all"| S2["Sub B (Analytics)"]
-    end
-    subgraph st["3. Partitioned Stream (Kafka / Event Hubs / Kinesis)"]
-        P3["Producer"] -->|"Key Hash"| PT0["Partition 0 (Offset 0..N)"]
-        P3 -->|"Key Hash"| PT1["Partition 1 (Offset 0..M)"]
-        PT0 -->|"Offset 42 (Replayable)"| CG1["Consumer Group A"]
-        PT0 -->|"Offset 10 (Independent)"| CG2["Consumer Group B"]
-    end
+flowchart TD
+    P1["1. Work Queue Producer"] --> Q1["SQS / Service Bus"] -->|"Compete (ack=del)"| W1["Workers 1..N"]
+    P2["2. Pub/Sub Producer"] --> T1["SNS / GCP Pub/Sub"]
+    T1 -->|"type=order"| S1["Sub A (SQS)"]
+    T1 -->|"all"| S2["Sub B (Analytics)"]
+```
+
+#### 3. Partitioned Stream (Kafka / Event Hubs / Kinesis)
+
+```mermaid
+flowchart TD
+    P3["Producer"] -->|"Key Hash"| PT0["Partition 0 (Offset 0..N)"]
+    P3 -->|"Key Hash"| PT1["Partition 1 (Offset 0..M)"]
+    PT0 -->|"Offset 42 (Replay)"| CG1["Consumer Group A"]
+    PT0 -->|"Offset 10 (Independent)"| CG2["Consumer Group B"]
 ```
 
 ### Cloud Provider Comparison Matrix
@@ -157,21 +157,14 @@ A worker polls an SQS queue with `VisibilityTimeout = 30s` and `maxReceiveCount 
 ```mermaid
 sequenceDiagram
     participant W1 as Worker 1
-    participant SQS as AWS SQS
+    participant SQS as AWS SQS (+ DLQ)
     participant W2 as Worker 2
-    participant DLQ as Dead-Letter Queue
-
-    W1->>SQS: ReceiveMessage(WaitTimeSeconds=20)
-    SQS-->>W1: Msg A (ReceiptHandle=R1, VisibilityTimeout=30s)
-    Note over SQS: Msg A hidden for 30s
-    W1->>SQS: ChangeMessageVisibility(R1, +30s) [Heartbeat]
-    Note over W1: Crash before DeleteMessage!
-    Note over SQS: Lease expires at 60s -> Msg A visible again
-    W2->>SQS: ReceiveMessage()
-    SQS-->>W2: Msg A (ReceiveCount=2, ReceiptHandle=R2)
+    W1->>SQS: ReceiveMessage(Wait=20s) -> Msg A (R1, Vis=30s)
+    W1->>SQS: ChangeVisibility(R1, +30s) [Heartbeat]
+    Note over W1,SQS: W1 crashes! Lease expires at 60s
+    W2->>SQS: ReceiveMessage() -> Msg A (ReceiveCount=2, R2)
     W2->>W2: Process Msg A idempotently
-    W2->>SQS: DeleteMessage(R2)
-    Note over SQS,DLQ: If ReceiveCount > maxReceiveCount -> Move to DLQ
+    W2->>SQS: DeleteMessage(R2) (or > maxReceiveCount -> DLQ)
 ```
 
 | Question | SQS / Service Bus | Kafka / Event Hubs / Kinesis |
@@ -225,16 +218,14 @@ A SaaS team deployed 150 Kubernetes worker pods polling 12 AWS SQS queues using 
 ```mermaid
 sequenceDiagram
     participant Pod as 150 Worker Pods
-    participant SQS as SQS (Wait=0s, Vis=5s)
+    participant SQS as SQS (Vis=5s / DLQ=5)
     participant API as 3rd-Party API (Down)
-    participant DLQ as DLQ (maxReceive=5)
-
-    Pod->>SQS: Short Poll (empty) x 36,000/sec -> $$$
+    Pod->>SQS: Short Poll (Wait=0s) x 36,000/s -> $$$
     SQS-->>Pod: Job X
     Pod->>API: Call API (times out at 6s!)
     Note over SQS: Vis=5s expired BEFORE 6s timeout!
-    SQS-->>Pod: Redeliver Job X immediately x5 in 25s
-    SQS->>DLQ: Exile valid Job X to DLQ!
+    SQS-->>Pod: Redeliver Job X x5 in 25s
+    SQS->>SQS: Exile valid Job X to DLQ!
 ```
 
 **Root Cause:** `WaitTimeSeconds=0` (short polling) + `VisibilityTimeout` shorter than HTTP client timeout + no exponential backoff.

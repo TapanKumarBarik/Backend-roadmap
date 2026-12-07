@@ -51,12 +51,11 @@ Unlike an HTTP reverse proxy that inspects every request, an **authoritative DNS
 
 ```mermaid
 flowchart TD
-    Q["DNS Query: A api.shop.example"] --> H{"Health Check Gate"}
-    H -->|"Primary Healthy"| G{"Routing Policy?"}
-    H -->|"Primary Down (3 Failed Probes)"| F["Failover Pool: Return Backup IP (TTL 30s)"]
-    G -->|"GeoDNS / Latency"| L["Match Client Subnet / ECS Prefix to Nearest Region"]
-    L --> W["Weighted Pool: 95% v1 (198.51.100.10) vs 5% v2 (198.51.100.20)"]
-    G -->|"Weighted Only"| W
+    Q["Query: A api.shop.example"] --> H{"Health Check?"}
+    H -->|"Healthy"| G{"Policy?"}
+    H -->|"Down"| F["Failover: Backup IP (30s)"]
+    G -->|"GeoDNS / ECS"| W["Weighted: 95% v1 / 5% v2"]
+    G -->|"Weighted"| W
 ```
 
 *Figure 1. Inside an authoritative Global Server Load Balancer (GSLB): health checks filter out dead origins before GeoDNS, latency tables, or weighted canary probabilities pick the returned IP.*
@@ -80,19 +79,17 @@ Without **`ECS` (RFC 7871)**, if a Tokyo user sends queries to a centralized res
 sequenceDiagram
     participant U as Tokyo Mobile User
     participant VPN as Remote Resolver (Oregon)
-    participant Auth as GeoDNS Authoritative NS
+    participant Auth as GeoDNS Auth NS
 
-    Note over U,Auth: Case 1 - Without ECS (Wrong Continent!)
-    U->>VPN: Query A api.shop.example
-    VPN->>Auth: Query from Oregon IP 192.0.2.50 (no ECS)
-    Auth-->>VPN: Returns us-west-2 IP (160 ms RTT for user!)
-    VPN-->>U: User connects to Oregon
+    Note over U,Auth: Without ECS (Wrong Continent)
+    U->>VPN: Query api.shop.example
+    VPN->>Auth: From Oregon 192.0.2.50 (no ECS)
+    Auth-->>VPN: us-west-2 IP (160 ms RTT!) -> Oregon
 
-    Note over U,Auth: Case 2 - With ECS RFC 7871 (Accurate GeoDNS)
-    U->>VPN: Query A api.shop.example (User IP 203.0.113.42)
-    VPN->>Auth: Query with ECS 203.0.113.0/24 (Tokyo ISP prefix)
-    Auth-->>VPN: Scope /24 - Returns ap-northeast-1 IP (15 ms RTT!)
-    VPN-->>U: User connects to Tokyo
+    Note over U,Auth: With ECS RFC 7871
+    U->>VPN: Query (User IP 203.0.113.42)
+    VPN->>Auth: With ECS 203.0.113.0/24 (Tokyo)
+    Auth-->>VPN: ap-northeast-1 IP (15 ms!) -> Tokyo
 ```
 
 *Figure 2. How centralized recursive resolvers fool GeoDNS without `ECS`, and how RFC 7871 attaches the user's truncated `/24` prefix so the authoritative server returns the true local region.*
@@ -117,12 +114,12 @@ With **Unicast**, Tokyo gets `198.51.100.10` and Virginia gets `203.0.113.10`. W
 UDP protocols like DNS (`53`) and QUIC/HTTP3 (which use a Connection ID rather than just the 4-tuple) tolerate path shifts smoothly. **TCP does not.** If a BGP route flaps mid-download and packets for an active TCP stream suddenly land at Tokyo instead of Seoul, Tokyo has no socket state for that 4-tuple and immediately responds with a **`RST`**—killing long-lived WebSockets, gRPC streams, or database tunnels! Production CDNs solve this by keeping Anycast strictly at a stateless **edge termination tier** (or ECMP consistent-hashing L4 load balancers like Maglev) that forwards over private **unicast** tunnels to stateful origin backends.
 
 ```mermaid
-flowchart LR
-    U["User TCP Stream to Anycast VIP 192.0.2.1"] --> BGP{"Global BGP Internet Routers"}
-    BGP -->|"Normal Path (AS Hop = 2)"| P1["PoP A (Seoul) - Holds TCP Socket State"]
-    BGP -->|"BGP Route Flap Mid-Stream!"| P2["PoP B (Tokyo) - Zero State for 4-Tuple"]
-    P2 -->|"No Matching Socket -> Sends TCP RST!"| U
-    P1 -->|"Stateful Edge Termination -> Private Unicast Tunnel"| ORG["Origin Cluster (Unicast IP)"]
+flowchart TD
+    U["TCP Stream -> Anycast 192.0.2.1"] --> BGP{"BGP Routers"}
+    BGP -->|"Normal"| P1["PoP A (Seoul) - Holds State"]
+    BGP -->|"Route Flap!"| P2["PoP B (Tokyo) - No State"]
+    P2 -->|"TCP RST!"| U
+    P1 -->|"Unicast"| ORG["Origin Cluster"]
 ```
 
 *Figure 3. Anycast BGP path stability vs. a mid-stream BGP flap: if packets shift to a new PoP mid-flow, the new PoP has no TCP state for that connection and drops it with `RST`.*
@@ -276,20 +273,16 @@ A mis-steered Tokyo user pays roughly **`140 ms` extra per round trip**, and TLS
 
 ```mermaid
 sequenceDiagram
-    participant Worker as Java Billing Worker
-    participant JVM as JVM DNS Cache (TTL=-1)
+    participant Worker as Java Worker (JVM TTL=-1)
     participant Auth as Route 53 Failover
-    participant Dead as us-east Ingress (Dead)
-    participant West as us-west Ingress (Healthy)
+    participant Ingress as us-east (Dead) / us-west
 
-    Note over Worker,Dead: Normal traffic - JVM caches us-east IP permanently under legacy policy
     Worker->>Auth: Initial lookup (t = -4h)
-    Auth-->>JVM: 198.51.100.10 (TTL=30s)
-    Note over Dead: Fiber cut isolates us-east at 14:02 UTC
-    Auth->>Auth: 3 failed health probes (40s) -> Flips DNS to us-west (203.0.113.20)
-    Note over Worker,Dead: Even 20 min later, Worker never re-queries Route 53!
-    Worker->>Dead: Pooled TCP / cached IP 198.51.100.10 -> Connect Timeout!
-    Note over Worker: Manual rolling restart clears JVM cache -> Connects to us-west
+    Auth-->>Worker: 198.51.100.10 (us-east, cached forever!)
+    Note over Ingress: Fiber cut isolates us-east at 14:02 UTC
+    Auth->>Auth: 3 failed probes -> flips DNS to us-west
+    Note over Worker: 20m later, still never re-queries!
+    Worker->>Ingress: Calls cached us-east -> Timeout! (Restart fixes)
 ```
 
 ### Root Cause Analysis

@@ -38,17 +38,11 @@ Consider an e-commerce `Order` with `OrderLine` items and a business rule: *"An 
 ## 2. Anatomy: Aggregate Boundary & ID-Only References
 
 ```mermaid
-flowchart LR
-    subgraph agg1["Order Aggregate (Consistency Boundary)"]
-        OR["Order (Aggregate Root)"] --> OL1["OrderLine (Entity)"]
-        OR --> OL2["OrderLine (Entity)"]
-        OR --> M1["Money (Value Object)"]
-        OR --> AD["ShippingAddress (Value Object)"]
-    end
-    subgraph agg2["Customer Aggregate (Separate Boundary)"]
-        CU["Customer (Aggregate Root)"] --> EM["Email (Value Object)"]
-    end
-    OR -.->|"Reference by ID ONLY (customerId)"| CU
+flowchart TD
+    OR["Order (Root)"] --> OL1["OrderLine"]
+    OR --> VO["Money / Address (VO)"]
+    OR -.->|"customerId"| CU["Customer (Root)"]
+    CU --> EM["Email (VO)"]
 ```
 
 | Building Block | Identity? | Mutability | Equality | Can Hold Reference to |
@@ -130,19 +124,16 @@ An `Order` Aggregate has `status`, `items[]`, `totalMoney`, and `version = 3`.
 
 ```mermaid
 sequenceDiagram
-    participant C as Checkout Handler
-    participant O as Order Aggregate
-    participant DB as Database (Local Tx)
-    participant Bus as Outbox / Event Bus
-    participant I as Inventory Aggregate
+    participant C as Checkout
+    participant O as Order + Outbox DB
+    participant I as Inventory (Async)
 
     C->>O: order.Submit()
-    O->>O: Check invariants (items > 0, total <= limit)
-    O-->>C: Emit OrderSubmitted event
-    C->>DB: BEGIN TX -> Save Order (version+1) + Save Outbox -> COMMIT
-    Bus->>I: Deliver OrderSubmitted (async, eventual)
-    I->>I: inventory.Reserve(sku, qty)
-    I->>DB: Save Inventory (version+1)
+    O->>O: Check invariants & emit event
+    O->>O: TX: Save Order + Outbox
+    O-->>C: Committed
+    O->>I: OrderSubmitted (async)
+    I->>I: Reserve(sku, qty) & Save
 ```
 
 | Question | Answer |
@@ -189,10 +180,10 @@ sequenceDiagram
 A B2B marketplace modeled `Organization` as an Aggregate Root containing `List<User>`, `List<Invoice>`, and `List<AuditLog>`—serialized as a single JSON document/ORM graph loaded on every request.
 
 ```mermaid
-flowchart LR
-    R1["Admin adds User"] -->|"Loads 15,000 Invoices + Logs"| ORG["Organization God Aggregate (18 MB)"]
-    R2["Billing adds Invoice"] -->|"Loads same 18 MB graph"| ORG
-    ORG -->|"Optimistic Lock Collision!"| ERR["409 Conflict / Timeout Storm"]
+flowchart TD
+    R1["Admin adds User"] -->|"Loads 15k Invoices"| ORG["Organization God Aggregate (18 MB)"]
+    R2["Billing adds Invoice"] -->|"Loads 18 MB graph"| ORG
+    ORG -->|"Lock Collision"| ERR["409 Conflict / Timeout Storm"]
 ```
 
 - **What Happened (Root Cause):** As enterprise customers grew to 10,000+ invoices and 50,000+ audit logs, every user login or settings update hydrated an **18 MB Aggregate**, exhausting API memory and causing constant optimistic lock collisions whenever billing and user-admin actions overlapped.

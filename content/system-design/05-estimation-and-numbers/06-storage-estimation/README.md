@@ -40,18 +40,17 @@
 ## Component Anatomy & The Observability Gap
 
 ```mermaid
-flowchart LR
-    Inputs["Size x Objects/Day x Retention Days"] --> Raw["Raw Logical Data"]
-    Raw --> RF["x Replication (3x) or EC (1.5x)"]
-    RF --> Overhead["+ Metadata, Indexes & Thumbs (+20-100%)"]
+flowchart TD
+    Raw["Raw = Size x Count/Day x Days"] --> RF["x Replication (3x) or EC (1.5x)"]
+    RF --> Overhead["+ Metadata & Indexes (+20-100%)"]
     Overhead --> Growth["x Compound Growth (2^y vs Linear)"]
-    Growth --> Tiering["Hot SSD + Cold Archive Tiering"]
+    Growth --> Tiering["Hot SSD + Cold Archive"]
 
     classDef input fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
     classDef mult fill:#fef3c7,stroke:#d97706,color:#78350f
     classDef out fill:#dcfce7,stroke:#16a34a,color:#14532d
 
-    class Inputs,Raw input
+    class Raw input
     class RF,Overhead,Growth mult
     class Tiering out
 ```
@@ -115,13 +114,12 @@ For $g=2$, $Y=5$: $31 W_0$. Year 5 alone ≈ 52% of all data.
 ```mermaid
 sequenceDiagram
     participant App
-    participant Meta as Metadata DB
-    participant Obj as Object store
+    participant Store as Obj Store / Meta DB
     participant DR as Cross-region copy
-    App->>Obj: PUT photo
-    App->>Meta: INSERT row + indexes
-    Obj->>DR: async replicate
-    Note over App,DR: Estimate object bytes AND metadata path separately
+    App->>Store: PUT photo (Object store)
+    App->>Store: INSERT row + indexes (Meta DB)
+    Store->>DR: async replicate
+    Note over App,DR: Estimate object bytes AND metadata separately
 ```
 
 ---

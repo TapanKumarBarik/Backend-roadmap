@@ -37,15 +37,15 @@ An upstream service ships a malformed `OrderPlaced` payload with `"amount": "fre
 ## 2. Anatomy: Poison-Message Isolation & Redrive Lifecycle
 
 ```mermaid
-flowchart LR
-    P["Producer"] --> M["Main Queue / Topic"]
+flowchart TD
+    P["Producer"] --> M["Main Topic"]
     M --> C["Consumer"]
-    C -->|"Success"| ACK["Commit / Ack"]
-    C -->|"Transient Error (attempt < N)"| R["Retry Queue / Backoff"]
+    C -->|"OK"| ACK["Commit / Ack"]
+    C -->|"Transient<br/>(< N)"| R["Retry"]
     R --> M
-    C -->|"Permanent Error OR attempt >= N"| DLQ["Dead-Letter Queue (orders.dlq)"]
-    DLQ -->|"Alert + Inspect"| OP["Engineer / Fix Bug or Schema"]
-    OP -->|"Safe Redrive (reset retry count)"| M
+    C -->|"Permanent<br/>/ >= N"| DLQ["orders.dlq"]
+    DLQ -->|"Inspect"| OP["Fix Bug"]
+    OP -->|"Redrive"| M
 ```
 
 | Failure Classification | Action | Rationale |
@@ -135,18 +135,17 @@ With these headers, an engineer can immediately see *which* deploy broke *which*
 
 ```mermaid
 sequenceDiagram
-    participant C as Consumer
+    participant C as Consumer / Redrive
     participant M as Main Topic (orders)
-    participant D as DLQ Topic (orders.dlq)
-    participant R as Redrive Tool
+    participant D as DLQ (orders.dlq)
     C->>M: Poll offset 88120
-    C->>C: Deserialize / Validate -> FAILS (Permanent)
-    C->>D: Produce original key+value + x-dlq-* headers
-    D-->>C: Ack (durably written to DLQ)
-    C->>M: Commit offset 88121 (skip past poison msg)
-    Note over D,R: Later, after bug fix is deployed...
-    R->>D: Read DLQ messages (filtered by exception/time)
-    R->>M: Re-produce to Main Topic (rate-limited, with x-redrive-id)
+    C->>C: Validate -> FAILS (Permanent)
+    C->>D: Produce payload + x-dlq-* headers
+    D-->>C: Ack
+    C->>M: Commit 88121 (skip poison msg)
+    Note over C,D: Later, after bug fix is deployed...
+    C->>D: Redrive reads filtered DLQ msgs
+    C->>M: Re-produce to Main (rate-limited)
 ```
 
 | Question | Answer |
@@ -190,10 +189,10 @@ An e-commerce fulfillment service consumed `ShipmentRequested` from a 12-partiti
 - Over 4 hours, 11 of the 12 partitions hit at least one bad address and **froze completely**, backing up 420,000 legitimate shipments.
 
 ```mermaid
-flowchart LR
+flowchart TD
     M["11 of 12 Partitions"] -->|"Null byte in address"| C["Consumer"]
-    C -->|"Postgres 0x00 Error (treated as transient)"| C
-    C -. "Offset never committed -> 420k valid orders blocked!" .-> M
+    C -->|"Postgres 0x00 (treated as transient)"| C
+    C -. "Offset never committed -> 420k blocked!" .-> M
 ```
 
 - **Root Cause:** Treating a deterministic data-validation/DB-constraint error as a transient error with infinite retries and no DLQ.

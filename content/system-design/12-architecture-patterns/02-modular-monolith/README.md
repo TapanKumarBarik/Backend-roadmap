@@ -36,25 +36,27 @@ Consider two monoliths built by 15-person startups. Startup A puts all models in
 
 ## 2. Anatomy: Big Ball of Mud vs Modular Monolith
 
+#### Big Ball of Mud (Tangled)
+
 ```mermaid
-flowchart LR
-    subgraph mud["Big Ball of Mud (Tangled)"]
-        M1["Order Controller"] --> M2["User Repo"]
-        M1 --> M3["Inventory Table"]
-        M4["Billing Job"] --> M1
-        M4 --> M3
-        M2 --> M_DB[("Shared Coupled Tables")]
-        M3 --> M_DB
-    end
-    subgraph mod["Modular Monolith (Strict Boundaries)"]
-        G["HTTP / GraphQL Gateway"] --> O_API["Orders Public API"]
-        G --> B_API["Billing Public API"]
-        O_API --> O_INT["Orders Internal"]
-        B_API --> B_INT["Billing Internal"]
-        O_INT -.->|"In-Process Event: OrderPlaced"| B_API
-        O_INT --> O_SCH[("Schema: orders.*")]
-        B_INT --> B_SCH[("Schema: billing.*")]
-    end
+flowchart TD
+    M1["Order Controller"] --> M2["User Repo"]
+    M1 --> M3["Inventory Table"]
+    M4["Billing Job"] --> M1
+    M4 --> M3
+    M2 --> M_DB[("Coupled Tables")]
+    M3 --> M_DB
+```
+
+#### Modular Monolith (Strict Boundaries)
+
+```mermaid
+flowchart TD
+    G["Gateway"] --> O_MOD["Orders Module (API + Internal)"]
+    G --> B_MOD["Billing Module (API + Internal)"]
+    O_MOD -.->|"OrderPlaced"| B_MOD
+    O_MOD --> O_SCH[("orders.*")]
+    B_MOD --> B_SCH[("billing.*")]
 ```
 
 | Dimension | Big Ball of Mud | Modular Monolith | Microservices |
@@ -152,19 +154,18 @@ Without automated architectural fitness functions, every "quick hotfix" adds cro
 ```mermaid
 sequenceDiagram
     participant C as Orders Module
-    participant P as InventoryPort (Interface)
-    participant L as LocalInventoryAdapter
-    participant R as GrpcInventoryAdapter
+    participant P as InventoryPort
+    participant A as Adapter (Local / gRPC)
 
-    Note over C,L: Phase 1: Modular Monolith (In-Process)
+    Note over C,A: Phase 1: Modular Monolith
     C->>P: Reserve(orderId, items)
-    P->>L: Direct method call (50 ns)
-    L-->>C: Reserved / OutOfStock
+    P->>A: Local call (50 ns)
+    A-->>C: Reserved / OutOfStock
 
-    Note over C,R: Phase 2: Extracted Microservice (Zero change to Orders!)
+    Note over C,A: Phase 2: Extracted Service
     C->>P: Reserve(orderId, items)
-    P->>R: gRPC Call over network (4 ms)
-    R-->>C: Reserved / OutOfStock
+    P->>A: gRPC call (4 ms)
+    A-->>C: Reserved / OutOfStock
 ```
 
 | Question | Answer |
@@ -212,11 +213,11 @@ sequenceDiagram
 By 2017, Shopify's core Ruby on Rails monolith had grown to millions of lines of code with thousands of engineers committing daily. Merge conflicts, tangled dependencies, and 45-minute test runs threatened to halt velocity. Instead of shattering the app into 500 microservices (which would have destroyed checkout latency and operational simplicity), Shopify chose **modularization inside the monolith**.
 
 ```mermaid
-flowchart LR
-    Core["Shopify Core Monolith (2.8M+ LOC)"] --> C1["Component: Orders"]
-    Core --> C2["Component: Inventory"]
-    Core --> C3["Component: Billing"]
-    C1 -.->|"Packwerk Enforced Boundary"| C2
+flowchart TD
+    Core["Shopify Core Monolith (2.8M+ LOC)"] --> C1["Orders"]
+    Core --> C2["Inventory"]
+    Core --> C3["Billing"]
+    C1 -.->|"Packwerk Boundary"| C2
     C2 -.->|"Public API Only"| C3
 ```
 

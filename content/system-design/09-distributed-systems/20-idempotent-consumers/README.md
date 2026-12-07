@@ -48,13 +48,11 @@ sequenceDiagram
     participant C as Consumer
     participant DB as Database
     B->>C: message m-17 (amount 50)
-    C->>DB: BEGIN
-    C->>DB: INSERT msg_id m-17 (fails if already present)
-    C->>DB: UPDATE balance += 50 (only if the insert succeeded)
-    C->>DB: COMMIT
+    C->>DB: BEGIN -> INSERT msg_id m-17
+    C->>DB: UPDATE balance += 50 -> COMMIT
     C-->>B: ack
     B->>C: redelivery of m-17
-    C->>DB: INSERT msg_id m-17 (conflict, skip effect)
+    C->>DB: INSERT msg_id m-17 (conflict, skip)
     C-->>B: ack (no second effect)
 ```
 
@@ -131,15 +129,13 @@ sequenceDiagram
     participant C as Client
     participant S as Server
     participant K as Key store
-    C->>S: POST /charge, Idempotency-Key k1, {amount: 50}
+    C->>S: POST /charge, Key k1, {amount: 50}
     S->>K: claim k1 (in progress)
-    S->>S: charge the card
-    S->>K: save response under k1
+    S->>K: charge card & save response (k1)
     S-->>C: 200 {charge: ch_1}
-    Note over C: timeout on the reply, client retries
-    C->>S: POST /charge, Idempotency-Key k1, {amount: 50}
-    S->>K: k1 completed
-    S-->>C: 200 {charge: ch_1} (saved response, no second charge)
+    C->>S: timeout -> retry POST /charge (Key k1)
+    S->>K: k1 completed -> replay response
+    S-->>C: 200 {charge: ch_1} (no 2nd charge)
 ```
 
 | Case | Correct behaviour |
@@ -190,11 +186,11 @@ Stripe's API documentation is the clearest public specification of request-level
 - **Which methods:** all `POST` requests accept keys; do not send them on `GET` and `DELETE`, "because it has no effect. These requests are idempotent by definition."
 
 ```mermaid
-flowchart LR
+flowchart TD
     R[retry with same key] --> L{key seen?}
-    L -- completed, same params --> S[return saved response]
-    L -- different params --> E[error: misuse]
-    L -- new or pruned --> N[execute as a new request]
+    L -- same params --> S[return saved]
+    L -- diff params --> E[error: misuse]
+    L -- new / pruned --> N[run as new]
 ```
 
 **Lesson:** idempotency is an *API contract*: client generates the key, server persists key, payload fingerprint and response, and retries become safe, even for `500`s.

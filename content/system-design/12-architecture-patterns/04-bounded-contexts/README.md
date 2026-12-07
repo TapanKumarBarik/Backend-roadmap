@@ -38,23 +38,10 @@ In an e-commerce company, everyone says the word **"Product"**. To the **Catalog
 ## 2. Anatomy: Polysemy ("Order" Means Different Things) & Context Mapping
 
 ```mermaid
-flowchart LR
-    subgraph cat["Catalog Context"]
-        CP["CatalogProduct (title, images, price)"]
-    end
-    subgraph ord["Ordering Context"]
-        OP["Order (orderId, lines, total)"]
-    end
-    subgraph ful["Fulfillment Context"]
-        FP["Shipment (weight, binLocation, carrier)"]
-    end
-    subgraph leg["Legacy Mainframe ERP"]
-        ERP["SAP_ZORD_REC (80 cryptic fields)"]
-    end
-
-    cat -->|"Published Language (ProductCatalogEvents)"| ord
-    ord -->|"OrderPlaced Event"| ful
-    ord -->|"ACL (Translates clean Order <-> ERP)"| leg
+flowchart TD
+    cat["Catalog Context: CatalogProduct"] -->|"Published Language"| ord["Ordering Context: Order"]
+    ord -->|"OrderPlaced Event"| ful["Fulfillment Context: Shipment"]
+    ord -->|"ACL Translator"| leg["Legacy ERP: SAP_ZORD_REC"]
 ```
 
 | Context Relationship | Power Dynamic | Coupling Risk | When to Use |
@@ -141,15 +128,13 @@ Notice that **"Product"** exists in Catalog (title/price), Ordering (snapshot pr
 
 ```mermaid
 sequenceDiagram
-    participant Ord as Ordering Context (Clean)
-    participant ACL as PaymentACL (Translator)
-    participant Ext as Legacy/3rd-Party Gateway
+    participant Ord as Ordering (Clean)
+    participant ACL as PaymentACL
+    participant Ext as Legacy Gateway
 
-    Ord->>ACL: ChargeCustomer(orderId, Money(4999, "USD"))
-    ACL->>ACL: Translate Money -> legacy amount_str="49.99", curr_cd=840
-    ACL->>Ext: POST /soap/v1/tx (XML payload)
+    Ord->>ACL: Charge(orderId, Money(4999, "USD"))
+    ACL->>Ext: POST /soap/v1/tx (amount="49.99", curr=840)
     Ext-->>ACL: XML <RC>00</RC><TXID>99182</TXID>
-    ACL->>ACL: Map RC="00" -> PaymentApproved(txId="99182")
     ACL-->>Ord: Result.Ok(PaymentApproved)
 ```
 
@@ -196,9 +181,9 @@ sequenceDiagram
 A fintech company needed to replace a 10-year-old core banking monolith (`CoreBank`) whose schema used 4-letter column names (`ACCT_STAT_CD = '04'`, `TX_AMT` as signed strings) and suffered frequent lock contention.
 
 ```mermaid
-flowchart LR
+flowchart TD
     New["New Ledger Context (Clean DDD)"] -->|"Clean Domain Types"| ACL["CoreBank ACL"]
-    ACL -->|"Translates to ACCT_STAT_CD / Legacy RPC"| Legacy["Legacy CoreBank Monolith"]
+    ACL -->|"Legacy Codes / RPC"| Legacy["Legacy CoreBank Monolith"]
 ```
 
 - **What Happened (Root Cause):** An earlier attempt to build a new `Lending` service imported `CoreBank`'s raw DTOs directly. Within months, `Lending` was littered with `if acctStatCd == "04"` checks, and a minor `CoreBank` upgrade broke `Lending` in production.

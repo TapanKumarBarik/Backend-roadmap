@@ -27,8 +27,8 @@
 ## Core Definition & Taxonomic Comparison
 
 ```mermaid
-flowchart LR
-    C["Client<br/>(23k-70k req/s)"] -->|"Sync HTTP (solid)"| LB["Edge / LB"]
+flowchart TD
+    C["Client (23k-70k req/s)"] -->|"Sync HTTP (solid)"| LB["Edge / LB"]
     LB -->|"Sync gRPC"| API["API Service"]
     API -->|"Read 90% hit"| Cache[("Redis Cache")]
     API -->|"Read 10% miss"| DB[("Primary DB")]
@@ -99,11 +99,10 @@ Fan-out on write should appear as many arrows or a noted multiplier on the queue
 ## Protocol & Network Deep Dive
 
 ```mermaid
-flowchart LR
+flowchart TD
   U[Client] -->|70k msg/s| G[WS gateway x20]
-  G -->|70k/s| Q[(Kafka)]
-  Q -.async.-> W[Storage workers]
-  W --> DB[(Messages DB sharded)]
+  G -->|70k/s| Q[(Kafka -> Workers)]
+  Q -.async.-> DB[(Messages DB sharded)]
   G -->|reads 20k/s| C[(Redis)]
   C -->|10% miss| DB
 ```

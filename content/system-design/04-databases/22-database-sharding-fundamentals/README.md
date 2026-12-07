@@ -36,12 +36,14 @@
 2B rows, 40 TB, disks at write limit. Replicas don’t help writes—each applies every write. Time to shard.
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph Replicas
+      direction LR
       P[Primary] --> R1 & R2
     end
     subgraph Shards
-      S0[Shard0 1/4] --- S1[Shard1] --- S2 --- S3
+      direction LR
+      S0[S0 1/4] --- S1[S1] --- S2[S2] --- S3[S3]
     end
     Replicas -->|"writes don't scale"| Shards
 ```
@@ -139,11 +141,10 @@ Query without shard key → latency ≈ slowest of $N$ shards; load ×$N$.
 ## Protocol & Deep Dive: User-ID Sharding + Email Lookup
 
 ```mermaid
-flowchart LR
-    U["user_id=42"] --> H["hash(42) mod 4 = 2"]
-    H --> S2["Shard2: users,orders,addresses,settings"]
-    E["login by email"] --> L["lookup email→42"]
-    L --> H
+flowchart TD
+    U["user_id = 42"] --> H["hash(42) mod 4 = 2"]
+    E["login by email"] --> L["lookup email -> 42"] --> H
+    H --> S2["Shard2: users, orders, addresses, settings"]
 ```
 
 *Figure 3. Co-locate user data; secondary access via lookup—not scatter-gather.*

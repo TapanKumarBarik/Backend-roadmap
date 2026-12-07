@@ -35,7 +35,7 @@
 Failover is a fire drill. The plan on paper does not count; what counts is whether people, tools, and data behave at 3 a.m. Questions are always: how fast must we recover (**RTO**), how much data can we lose (**RPO**), and how much does the standby cost?
 
 ```mermaid
-flowchart TB
+flowchart LR
     subgraph AP["Active-Passive"]
       P["Primary serves 100%"] --> S["Standby hot/warm/cold"]
     end
@@ -150,15 +150,12 @@ $$\text{lost writes}_{\text{new primary}} \quad\text{if traffic flips back while
 
 ```mermaid
 sequenceDiagram
-    participant Monitor
-    participant Coord as Lease coordinator
     participant Old as Old primary
     participant New as Standby
-    participant Storage
+    participant Storage as Lease + Storage
 
-    Monitor->>Monitor: multi-location health fail
-    New->>Coord: acquire lease db-primary ttl=10
-    Coord-->>New: token=42
+    Note over New: multi-location health fail
+    New->>Storage: acquire lease db-primary → token=42
     New->>Storage: write with fencing_token=42
     Note over Old: still thinks it is primary
     Old->>Storage: write with token=41

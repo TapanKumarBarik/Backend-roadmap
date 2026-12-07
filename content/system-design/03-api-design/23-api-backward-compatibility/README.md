@@ -146,7 +146,7 @@ One rename ($b=1$ for that client) → works with probability 0. Prefer $b_i=0$ 
 ## Protocol & Network Deep Dive
 
 ```mermaid
-flowchart LR
+flowchart TD
     E1["Expand<br/>send total + total_amount"] --> E2["Migrate<br/>clients + deprecate"]
     E2 --> E3["Measure<br/>usage by version"]
     E3 --> E4["Contract<br/>remove total"]

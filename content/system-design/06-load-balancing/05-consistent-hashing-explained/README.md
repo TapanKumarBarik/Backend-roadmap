@@ -32,7 +32,7 @@
 3. Hash the key; walk clockwise to the first server point.
 
 ```mermaid
-flowchart LR
+flowchart TD
     Key[hash key] --> Pos[position on ring]
     Pos --> Walk[walk clockwise]
     Walk --> Owner[owning server]
@@ -112,13 +112,11 @@ Clients must agree on **membership + hash function**. Divergent node lists ⇒ d
 ```mermaid
 sequenceDiagram
     participant Client
-    participant Ring
-    participant New as New node
+    participant Ring as Ring (+5th node)
     participant DB
     Note over Ring: add 5th cache node
     Client->>Ring: get(key)
-    Ring->>New: ~20% of keys now here
-    New-->>Client: miss
+    Ring-->>Client: ~20% keys miss on new node
     Client->>DB: fetch + fill
     Note over DB: small bump, not stampede
 ```

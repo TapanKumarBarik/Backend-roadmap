@@ -144,14 +144,12 @@ Round-robin across $N$ replicas with different lag → monotonic anomalies ≈ c
 
 ```mermaid
 sequenceDiagram
-    participant App
-    participant Sess as Session
-    participant P as Primary
-    participant R as Replica
+    participant App as "App + Session"
+    participant P as "Primary"
+    participant R as "Replica"
     App->>P: "UPDATE profile"
-    P-->>App: "OK LSN 0/5A3F10"
-    App->>Sess: "store min_lsn"
-    App->>R: "replayed ≥ min_lsn?"
+    P-->>App: "OK LSN 0/5A3F10 (stored in session)"
+    App->>R: "replayed >= min_lsn?"
     alt yes
       R-->>App: "fresh read"
     else no

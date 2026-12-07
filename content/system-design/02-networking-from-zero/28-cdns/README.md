@@ -63,25 +63,18 @@ When you place an **Anycast Edge POP** `10 ms` away from the New York user:
 
 ```mermaid
 sequenceDiagram
-    participant UserNYC as User in New York
-    participant EdgePOP as Anycast Edge POP (NYC 10ms)
-    participant OriginTYO as Origin Server (Tokyo 140ms)
+    participant UserNYC as User (NYC)
+    participant EdgePOP as Edge POP (NYC 10ms)
+    participant OriginTYO as Origin (Tokyo 140ms)
 
-    Note over UserNYC,OriginTYO: Direct Cross-Ocean Connection (3 RTTs = 420 ms TTFB)
-    UserNYC->>OriginTYO: TCP SYN (140 ms RTT)
-    UserNYC->>OriginTYO: TLS 1.3 ClientHello (140 ms RTT)
-    UserNYC->>OriginTYO: HTTP GET /catalog (140 ms RTT -> 420 ms total!)
+    Note over UserNYC,OriginTYO: Direct Cross-Ocean (3 RTT = 420 ms)
+    UserNYC->>OriginTYO: TCP + TLS 1.3 (280ms) + GET (140ms -> 420ms)
 
-    Note over UserNYC,EdgePOP: Via CDN Edge POP (TLS at Edge + Warm Backbone Pool)
-    UserNYC->>EdgePOP: TCP SYN + TLS 1.3 Handshake (2 x 10 ms = 20 ms)
-    UserNYC->>EdgePOP: HTTP GET /catalog
-    alt Cache Hit at Edge POP
-        EdgePOP-->>UserNYC: 200 OK from Edge NVMe Cache (30 ms total!)
-    else Cache Miss or Dynamic Route
-        EdgePOP->>OriginTYO: Reuses Warm Persistent Socket (140 ms RTT, no handshake)
-        OriginTYO-->>EdgePOP: 200 OK
-        EdgePOP-->>UserNYC: 200 OK (~170 ms total vs 420 ms direct)
-    end
+    Note over UserNYC,EdgePOP: Via CDN Edge POP (TLS at Edge + Warm Pool)
+    UserNYC->>EdgePOP: TCP + TLS 1.3 + GET /catalog (30ms)
+    EdgePOP-->>UserNYC: Cache Hit: 200 OK from NVMe (30ms!)
+    EdgePOP->>OriginTYO: Cache Miss: Warm Socket (140ms, no handshake)
+    OriginTYO-->>EdgePOP: 200 OK -> User (~170ms vs 420ms)
 ```
 
 *Figure 1. Anycast Edge POP termination eliminates cross-ocean TCP and TLS handshakes immediately, cutting dynamic TTFB by `250+ ms` and serving cache hits in `~30 ms`.*
@@ -97,15 +90,12 @@ Every CDN stores responses indexed by a **Cache Key**—by default, `scheme + ho
    - **Request Coalescing (Collapsed Forwarding):** When `500` concurrent requests miss the same key in the same millisecond at the shield, the CDN holds `499` requests in memory, sends **exactly `1` upstream fetch** to your origin, and streams the single response back to all `500` callers. *(Caution: disable coalescing on uncacheable/personalized `Set-Cookie` or `no-store` responses, or disable on huge byte-range video streams where serialization hurts.)*
 
 ```mermaid
-flowchart LR
-    U1["Americas Users"] --> P1["Edge POPs (US / EU / APAC)"]
-    U2["Europe Users"] --> P1
-    U3["APAC Users"] --> P1
-    P1 -->|"Cache Hit (95% Traffic)"| EdgeServe["Served Locally (~10-20 ms)"]
-    P1 -->|"Regional Miss (5%)"| Coalesce["Origin Shield + Request Coalescing"]
-    Coalesce -->|"500 Concurrent Misses Collapsed to 1 Fetch"| Gate{"mTLS Authenticated Origin Pull?"}
-    Gate -->|"Verified CDN Client Cert"| Origin["Origin Cluster (Safe & Low Load)"]
-    Attacker["Direct IP Scraper (WAF Bypass)"] -.->|"Rejected at TLS Handshake"| Gate
+flowchart TD
+    P1["Users -> Edge POPs"] -->|"Hit (95%)"| EdgeServe["Local (~15ms)"]
+    P1 -->|"Miss (5%)"| Coalesce["Origin Shield (Coalesce)"]
+    Coalesce -->|"500->1"| Gate{"mTLS Pull?"}
+    Gate -->|"Valid"| Origin["Origin Cluster"]
+    Attacker["Direct IP Bot"] -.->|"TLS Reject"| Gate
 ```
 
 *Figure 2. Multi-tier CDN protection: Edge POPs absorb hits globally, Origin Shield + Request Coalescing collapse concurrent misses to `1` origin fetch, and mTLS locks down direct origin access.*
@@ -295,21 +285,17 @@ At `95%` hit ratio, an `40`-asset page still has an **`87%` chance of at least o
 
 ```mermaid
 sequenceDiagram
-    participant Shopper as Mobile Shoppers (utm/fbclid)
-    participant Scraper as Bot Scraping Raw Origin IP
-    participant EdgePOPs as 180 Global Edge POPs
-    participant Origin as Unprotected Origin Cluster
+    participant Clients as Shoppers & Raw-IP Bot
+    participant EdgePOPs as 180 Edge POPs
+    participant Origin as Unprotected Origin
 
-    Note over Shopper,Origin: Bug 1 - Tracking query params + Vary User-Agent fragment cache keys
-    Shopper->>EdgePOPs: GET /deals?fbclid=abc123 (User-Agent iPhone_16_2)
-    EdgePOPs->>Origin: Cache Miss (Hit ratio drops 98% to 4%)
-    Origin-->>EdgePOPs: 200 OK with Vary User-Agent
-    Note over EdgePOPs: Operators click Purge Everything without Origin Shield
-    EdgePOPs->>Origin: 180 POPs x 250 req/s = 45,000 req/s stampede!
-    Origin-->>EdgePOPs: 504 Gateway Timeout (No stale-if-error set!)
-    Note over Scraper,Origin: Bug 2 - Raw IP exposed in old DNS MX/A logs
-    Scraper->>Origin: Direct HTTPS POST /login (Host shop.example)
-    Origin-->>Scraper: 200 OK (CDN WAF and rate limit completely bypassed!)
+    Note over Clients,Origin: Bug 1 - utm/fbclid + Vary: User-Agent fragments cache
+    Clients->>EdgePOPs: GET /deals?fbclid=abc (iPhone_16_2)
+    EdgePOPs->>Origin: Cache Miss (Hit ratio 98% -> 4%)
+    EdgePOPs->>Origin: Purge Everything -> 45,000 req/s stampede!
+    Origin-->>EdgePOPs: 504 Timeout (no stale-if-error)
+    Note over Clients,Origin: Bug 2 - Raw IP exposed in old DNS logs
+    Clients->>Origin: Bot direct POST /login (WAF bypassed!)
 ```
 
 ### Root Cause Analysis

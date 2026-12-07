@@ -42,7 +42,7 @@
 ```
 
 ```mermaid
-flowchart LR
+flowchart TD
     R["Reproduce<br/>realistic load"] --> P["Profile<br/>widest frames"]
     P --> F["Fix<br/>biggest one"]
     F --> M["Measure<br/>again"]
@@ -148,13 +148,12 @@ sequenceDiagram
     participant Eng as Engineer
     participant Worker as Python Worker
     participant Spy as py-spy
-    participant Fix as Hotfix
 
     Eng->>Worker: Real traffic (not idle)
     Eng->>Spy: record --pid --duration 60
     Spy-->>Eng: profile.svg flame graph
     Note over Eng: Widest frame = json.dumps 40%
-    Eng->>Fix: Switch to orjson
+    Eng->>Worker: Hotfix: switch to orjson
     Eng->>Spy: Re-record
     Spy-->>Eng: Frame gone · p99 improved
 ```
@@ -205,16 +204,15 @@ def extract(text: str) -> list[str]:
 ```mermaid
 sequenceDiagram
     participant Team
-    participant Rewrite as DB Rewrite (2 weeks)
+    participant App as App Codebase
     participant Spy as py-spy
-    participant Regex as Precompiled Regex
 
-    Team->>Rewrite: Optimize DB layer
-    Note over Rewrite: CPU unchanged
+    Team->>App: Rewrite DB layer (2 weeks)
+    Note over App: CPU unchanged
     Team->>Spy: Profile under load
     Spy-->>Team: 35% in re.compile hot loop
-    Team->>Regex: Pattern compiled once
-    Note over Regex: CPU -33% in 10 minutes
+    Team->>App: Precompile regex once
+    Note over App: CPU -33% in 10 minutes
 ```
 
 **The Fix:** Precompile the regex; add continuous profiling; require flame graphs on perf PRs. Shelve the rewrite.

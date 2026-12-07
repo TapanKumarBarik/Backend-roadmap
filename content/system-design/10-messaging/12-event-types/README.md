@@ -36,24 +36,25 @@ When an order changes status, teams often argue about the message payload. One t
 
 ## 2. Anatomy: Thin Notification vs Fat ECST vs Command
 
+#### Command (Imperative, 1-to-1) vs Thin Notification (Callback Risk)
+
+#### Command (Imperative, 1-to-1) vs Thin Notification (Callback Risk)
+
+```mermaid
+flowchart TD
+    C1["Checkout"] -->|"Command: ReserveInventory"| Q1[("Queue")] --> I1["Inventory"]
+    O1["Order Service"] -->|"Thin: OrderPlaced (id=42)"| T1[("Topic")]
+    T1 --> EA["Email & Analytics"]
+    EA -.->|"Callback: GET /orders/42"| O1
+```
+
+#### Fat ECST (Autonomous Consumers)
+
 ```mermaid
 flowchart LR
-    subgraph cmd["Command (Imperative, 1-to-1)"]
-        C1["Checkout"] -->|"ReserveInventory"| Q1[("Queue")]
-        Q1 --> I1["Inventory Service"]
-    end
-    subgraph thin["Thin Event Notification (Callback Risk)"]
-        O1["Order Service"] -->|"OrderPlaced (id=42)"| T1[("Topic")]
-        T1 --> E1["Email"]
-        T1 --> A1["Analytics"]
-        E1 -.->|"GET /orders/42"| O1
-        A1 -.->|"GET /orders/42"| O1
-    end
-    subgraph fat["Fat ECST (Autonomous Consumers)"]
-        O2["Order Service"] -->|"OrderPlaced (id=42, total, items)"| T2[("Topic")]
-        T2 --> E2["Email (local cache)"]
-        T2 --> A2["Analytics (local DB)"]
-    end
+    O2["Order Service"] -->|"OrderPlaced<br/>(id=42, total, items)"| T2[("Topic")]
+    T2 --> E2["Email<br/>(local cache)"]
+    T2 --> A2["Analytics<br/>(local DB)"]
 ```
 
 In **Thin Notification**, the producer emits a tiny pointer. Every consumer must call back to the producer's API to hydrate the data. In **Fat ECST**, the producer embeds a snapshot of the relevant fields so consumers can update their own local read stores and never call the producer synchronously.
@@ -151,29 +152,33 @@ Notice the subtle trap with **Thin + Cache**: if consumers only fetch *new* enti
 
 ## 7. Protocol Deep Dive: Thin Callback vs Fat ECST vs Claim Check
 
+#### 1. Thin Notification vs 2. Fat ECST
+
 ```mermaid
 sequenceDiagram
     participant P as Producer
     participant B as Broker
-    participant S3 as Object Store
     participant C as Consumer
-
-    Note over P,C: 1. Thin Notification (Latest State, Coupling Risk)
-    P->>B: OrderPlaced {orderId: 42}
+    P->>B: 1. Thin: OrderPlaced {orderId: 42}
     B->>C: deliver {orderId: 42}
-    C->>P: GET /orders/42
-    P-->>C: 200 OK {full order}
-
-    Note over P,C: 2. Fat ECST (Point-in-Time Snapshot, Autonomous)
-    P->>B: OrderPlaced {orderId: 42, ver: 1, items: [...]}
+    C->>P: GET /orders/42 -> 200 OK {full order}
+    Note over P,C: 2. Fat ECST (Autonomous)
+    P->>B: OrderPlaced {id: 42, ver: 1, items: [...]}
     B->>C: deliver full payload
     C->>C: upsert if ver > local_ver
+```
 
-    Note over P,C: 3. Claim Check (Large Payloads > 256 KB)
-    P->>S3: PUT /blobs/inv-42.pdf
-    P->>B: InvoiceGenerated {id: 42, uri: "s3://.../inv-42.pdf"}
-    B->>C: deliver pointer
-    C->>S3: GET /blobs/inv-42.pdf
+#### 3. Claim Check (Large Payloads > 256 KB)
+
+```mermaid
+sequenceDiagram
+    participant P as Producer
+    participant S as Object Store / Broker
+    participant C as Consumer
+    P->>S: PUT /blobs/inv-42.pdf (S3)
+    P->>S: Publish {id: 42, uri: "s3://.../inv-42.pdf"}
+    S->>C: deliver pointer
+    C->>S: GET /blobs/inv-42.pdf (S3)
 ```
 
 | Question | Answer |
@@ -222,11 +227,11 @@ Sixteen downstream services (Search Indexer, Feed Ranker, Recommendations, Ad Ta
 During a routine privacy-policy migration, a batch script updated 2 million user records at 1,500 updates/sec. The Profile Service was hit with $1{,}500 \times 16 = 24{,}000\text{ req/s}$ of synchronous reads. Its PostgreSQL read replicas hit 100% CPU, p99 latency jumped from 8 ms to 4,200 ms, consumers timed out and retried with exponential backoff, and the entire platform suffered a 45-minute SEV-1 outage.
 
 ```mermaid
-flowchart LR
+flowchart TD
     B["Batch Migration (1.5k/s)"] --> P["Profile Service"]
     P -->|"Thin Event (1.5k/s)"| K[("Kafka")]
     K -->|"Fan-out x16"| C["16 Consumers"]
-    C -->|"24,000 GET/s Callback Storm"| DB[("Profile DB (100% CPU)")]
+    C -->|"24k GET/s Storm"| DB[("Profile DB (100% CPU)")]
 ```
 
 **Root Cause:** Thin notifications converted an asynchronous $1{,}500\text{ writes/s}$ stream into a synchronous $24{,}000\text{ reads/s}$ amplification storm.

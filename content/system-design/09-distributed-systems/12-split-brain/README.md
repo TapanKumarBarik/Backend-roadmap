@@ -38,17 +38,14 @@ Your database primary stops answering health checks. The failover system promote
 
 ```mermaid
 sequenceDiagram
-    participant M as Failover script
-    participant P as Old primary (zone 1)
-    participant R as Replica (zone 2)
-    participant A1 as App servers, zone 1
-    participant A2 as App servers, zone 2
-    Note over M,P: link to zone 1 fails
-    M->>P: health check (no answer x3)
-    M->>M: conclude P is dead
-    M->>R: promote to primary
-    A1->>P: writes continue (P is alive, only unreachable)
-    A2->>R: writes go to the new primary
+    participant A as App Servers
+    participant P as Old Primary (z1)
+    participant R as Monitor / Replica (z2)
+    Note over P,R: link to zone 1 fails
+    R->>P: health check (no answer x3)
+    R->>R: conclude P dead, promote self
+    A->>P: z1 apps keep writing to P
+    A->>R: z2 apps write to new primary R
     Note over P,R: two primaries, diverging data
 ```
 
@@ -139,12 +136,9 @@ Read it as three lessons. The naive rule produces split brain in **half** of all
 
 ```mermaid
 flowchart TD
-    A[primary stops answering] --> B{can a majority of voters<br/>agree it is gone?}
-    B -- no --> C[do not promote; wait]
-    B -- yes --> D[fence the old primary:<br/>revoke access / power off / token]
-    D --> E{fenced?}
-    E -- no --> C
-    E -- yes --> F[promote the replica]
+    A[primary silent] --> B{majority agrees<br/>and fenced?}
+    B -- no --> C[wait; do not promote]
+    B -- yes --> F[promote replica]
 ```
 
 Quorum decides who may be primary; fencing makes sure the loser is truly stopped, because **a decision is useless if the old primary has not noticed it**. The old primary must also *demote itself* when it loses its lease or its majority, which covers the case where fencing is slow.

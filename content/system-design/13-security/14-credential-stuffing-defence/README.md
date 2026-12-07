@@ -37,15 +37,15 @@ An attacker downloads a 2-billion-row combo list from an unrelated breach and re
 ## 2. Anatomy: Layered Credential Stuffing Defence
 
 ```mermaid
-flowchart LR
-    T["Incoming /login Traffic"] --> E["Edge WAF & Bot Layer (JA4 TLS + IP Reputation)"]
-    E -->|"Known Botnet / Bad ASN"| B1["Block / Challenge (Turnstile)"]
-    E -->|"Clean / Ambiguous"| R["Multi-Key Rate Limiter (IP + Email + Subnet)"]
-    R -->|"Over Budget"| B2["429 Retry-After (Exponential Backoff)"]
-    R -->|"Within Budget"| A["Auth Service (Argon2id + Risk Engine)"]
-    A -->|"Valid PW + New Device / Risk"| MFA["Step-Up MFA (WebAuthn / TOTP)"]
-    A -->|"Valid PW + Breached Combo"| RST["Force Password Reset"]
-    A -->|"Low Risk + MFA OK"| OK["200 OK (Session)"]
+flowchart TD
+    T["/login"] --> E["Edge WAF (JA4+IP)"]
+    E -->|"Bot"| B1["Turnstile"]
+    E -->|"Clean"| R["Limiter (IP+Email)"]
+    R -->|"Over"| B2["429"]
+    R -->|"OK"| A["Auth (Argon2id)"]
+    A -->|"Risk"| MFA["MFA"]
+    A -->|"Breach"| RST["Reset PW"]
+    A -->|"OK"| OK["200 OK"]
 ```
 
 Every layer filters a different class of attacker:
@@ -134,31 +134,14 @@ To prevent **timing enumeration**, when a user email is *not* found in the datab
 ```mermaid
 sequenceDiagram
     participant C as Client / Bot
-    participant RL as Redis Multi-Key Limiter
-    participant A as Auth Service
-    participant DB as Users DB
-    participant HIBP as Breached PW Check
+    participant RL as Redis Limiter
+    participant A as Auth Service (+ DB/HIBP)
 
     C->>RL: POST /login (email, pw)
-    RL->>RL: Check IP + Email + Subnet buckets
-    alt Over soft threshold
-        RL-->>C: 429 / Require Turnstile Token
-    else Allowed
-        RL->>A: Forward request
-        A->>DB: SELECT id, pw_hash, mfa_enabled FROM users WHERE email=$1
-        alt User not found
-            A->>A: Verify(pw, DUMMY_ARGON2_HASH) [equalizes latency!]
-            A-->>C: 401 Invalid email or password
-        else User found
-            A->>A: Verify(pw, user.pw_hash)
-            A->>HIBP: Check SHA-1 prefix (k-anonymity) asynchronously/on-hit
-            alt Password valid + Risk/MFA required
-                A-->>C: 200 {step_up: "webauthn_or_totp"}
-            else Password valid + Low risk
-                A-->>C: 200 {session_token}
-            end
-        end
-    end
+    RL->>RL: Check IP + Email + Subnet (429 if over)
+    RL->>A: Forward request
+    A->>A: Lookup user (or DUMMY_HASH) & verify Argon2id
+    A-->>C: 401 Invalid | 200 {step_up} | 200 {session}
 ```
 
 | Question | Answer |
@@ -201,7 +184,7 @@ sequenceDiagram
 A common production incident at consumer fintechs occurs when a credential stuffing wave hits `/login` using 30,000 residential proxies. Even when the auth team has **SMS OTP MFA** enabled, attackers intentionally replay valid leaked passwords to trigger tens of thousands of SMS OTPs to premium-rate numbers (**SMS pumping / toll fraud**), costing $40,000+ in a single night while degrading login latency.
 
 ```mermaid
-flowchart LR
+flowchart TD
     B["30k Residential Proxies"] -->|"Valid leaked passwords"| L["/login (Per-IP Limit Bypassed)"]
     L -->|"Triggers SMS OTP"| S["Twilio / SMS Provider"]
     S -->|"$$$ International Toll Fraud"| F["$40k Bill + Auth Latency Spike"]

@@ -31,20 +31,25 @@ When Twitter (~2012) processed ~4,600 new tweets/sec alongside ~300,000 timeline
 
 ### Hybrid Fan-Out Architecture (Push Normal Users, Pull Celebrities)
 
+#### Write Path: Hybrid Fan-Out
+
 ```mermaid
 flowchart TD
-    Post["Author Publishes Tweet"] --> Classify{"Follower Count ><br/>Celebrity Threshold (e.g. 10k)?"}
-    
-    Classify -- "Normal Author (~75 followers)" --> FanWrite["Async Queue: Fan-Out on Write"]
-    FanWrite --> RedisCache[("Push Tweet ID into<br/>Followers' Redis Timeline Lists")]
-    
-    Classify -- "Celebrity (10M+ followers)" --> SkipFan["Write Once Only:<br/>Append to Celebrity Timeline Store"]
-    
-    Reader["Follower Loads Home Feed<br/>(GET /timeline)"] --> ReadPush["Fetch Pre-Built Push Timeline<br/>(from Redis List)"]
-    Reader --> ReadCeleb["Pull & Merge Recent Posts<br/>from Followed Celebrities"]
+    Post["Author Publishes Tweet"] --> Classify{"Followers > 10k?"}
+    Classify -->|No: Normal| FanWrite["Async Fan-Out on Write"]
+    FanWrite --> RedisCache[("Push ID to Followers' Redis")]
+    Classify -->|Yes: Celebrity| SkipFan["Write Once to Celeb Store"]
+```
+
+#### Read Path: Timeline Merge
+
+```mermaid
+flowchart TD
+    Reader["GET /timeline"] --> ReadPush["Fetch Push List (Redis)"]
+    Reader --> ReadCeleb["Pull Celebrity Posts"]
     ReadPush --> Merge["K-Way Time-Ordered Merge"]
     ReadCeleb --> Merge
-    Merge --> Response["Return Unified Feed (< 25ms)"]
+    Merge --> Response["Unified Feed (< 25ms)"]
 ```
 
 ---
@@ -106,20 +111,18 @@ A social platform used a pure **Fan-Out on Write (Push)** model across every use
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Celeb as Celebrity (42M Followers)
-    actor Normal as Regular User (75 Followers)
-    participant API as Publishing Fleet (64 Replicas)
-    participant DB as PostgreSQL (Global Counter Lock!)
-    participant Workers as Shared Fan-Out Queue
+    actor Users as Celeb (42M) / Normal
+    participant API as Publishing API (64 Pods)
+    participant Backend as DB Lock + Shared Queue
 
-    Celeb->>API: POST /posts ("Tour dates live!")
-    API->>DB: UPDATE platform_stats SET total_posts = total_posts + 1 (Acquires Row Lock!)
-    API->>Workers: Enqueue 42,000,000 push tasks into shared queue
-    Note over Workers: Queue saturates (15-minute backlog!)
+    Users->>API: Celeb POST /posts
+    API->>Backend: UPDATE platform_stats (Row Lock!)
+    API->>Backend: Enqueue 42M push tasks
+    Note over Backend: Queue saturates (15m backlog)
 
-    Normal->>API: POST /posts ("Coffee time")
-    API->>DB: UPDATE platform_stats ... BLOCKED waiting on Row Lock contention!
-    API-->>Normal: 504 Gateway Timeout (Even after scaling app servers 4x!)
+    Users->>API: Normal POST /posts
+    API->>Backend: Blocked on global row lock!
+    API-->>Users: 504 Gateway Timeout
 ```
 
 #### Root Cause Analysis

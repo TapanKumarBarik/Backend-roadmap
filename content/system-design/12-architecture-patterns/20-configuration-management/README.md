@@ -39,12 +39,12 @@ A Black Friday traffic spike hits your checkout service. Your payment gateway st
 ## 2. Anatomy: Push/Stream vs Pull & Control/Data Plane Isolation
 
 ```mermaid
-flowchart LR
-    Eng["Engineer / GitOps"] -->|"1. PR + Schema Check"| CP["Config Control Plane\n(etcd / Consul / AppConfig)"]
-    CP -->|"2. Canary Rollout (1% -> 100%)"| CDN["Edge / Relay Tier\n(SSE / gRPC Stream or CDN)"]
-    CDN -->|"3a. Push Stream / Long-Poll"| P1["App Pod 1\n(Atomic Snapshot + LKG Disk Cache)"]
-    CDN -->|"3b. Push Stream / Long-Poll"| P2["App Pod 2\n(Atomic Snapshot + LKG Disk Cache)"]
-    CP -.->|"Outage! Pods keep serving LKG"| P1
+flowchart TD
+    Eng["Engineer / GitOps"] -->|"1. PR + Schema Check"| CP["Config Control Plane (etcd/Consul)"]
+    CP -->|"2. Canary (1% -> 100%)"| CDN["Edge / Relay (SSE/CDN)"]
+    CDN -->|"3a. Stream / Poll"| P1["App Pod 1 (LKG Cache)"]
+    CDN -->|"3b. Stream / Poll"| P2["App Pod 2 (LKG Cache)"]
+    CP -.->|"Outage! Serve LKG"| P1
 ```
 
 | Delivery Model | How It Works | Latency to Fleet | Scalability & Failure Mode |
@@ -131,20 +131,17 @@ During peak traffic, `PaymentGateway` $p_{99}$ jumps from 300 ms to 4,200 ms, ex
 
 ```mermaid
 sequenceDiagram
-    participant Pod as App Pod (In-Memory v41)
-    participant Disk as Local LKG Cache (/var/cache/cfg.json)
-    participant CP as Config Control Plane (v42)
+    participant Pod as App Pod (v41)
+    participant Disk as Local LKG Cache
+    participant CP as Control Plane (v42)
 
-    Note over Pod: Boot: CP unreachable -> Load v41 from Disk LKG!
-    Pod->>Disk: Read LKG Snapshot (v41)
-    Pod->>Pod: Atomic Swap ActiveConfig = v41
-
-    Note over Pod: Background Poll (Every 30s + jitter)
-    Pod->>CP: GET /config (If-None-Match: "v41")
-    CP-->>Pod: 200 OK (ETag: "v42", JSON payload)
-    Pod->>Pod: Validate Schema(v42)
-    Pod->>Disk: WriteTemp + Atomic Rename (v42)
-    Pod->>Pod: Atomic Pointer Swap ActiveConfig = v42
+    Note over Pod,Disk: Boot: CP down -> Load LKG v41
+    Pod->>Disk: Read LKG (v41) -> Atomic Swap
+    Note over Pod,CP: Background Poll (30s + jitter)
+    Pod->>CP: GET /config (If-None-Match: v41)
+    CP-->>Pod: 200 OK (ETag: v42, JSON)
+    Pod->>Disk: Validate(v42) & Write LKG
+    Pod->>Pod: Atomic Swap ActiveConfig = v42
 ```
 
 | Question | Answer |
@@ -195,7 +192,7 @@ sequenceDiagram
 3. Every edge worker thread pegged at 100% CPU evaluating the regex, dropping global traffic for 27 minutes.
 
 ```mermaid
-flowchart LR
+flowchart TD
     Op["Operator Push (Bad Regex)"] -->|"No Canary! 100% Global"| F["All Edge PoPs"]
     F -->|"100% CPU Backtracking"| Down["Global Outage (27 min)"]
 ```

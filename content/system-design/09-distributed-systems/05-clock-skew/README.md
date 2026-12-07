@@ -135,10 +135,9 @@ sequenceDiagram
     participant TT as TrueTime
     T->>TT: now()
     TT-->>T: [earliest, latest]
-    T->>T: choose commit timestamp s = latest
-    Note over T: commit wait: until TT.now().earliest > s
-    T->>T: release locks, acknowledge client
-    Note over T: any later transaction gets a larger timestamp
+    T->>T: commit ts s = latest
+    Note over T: wait until TT.now().earliest > s
+    T->>T: release locks, ack client
 ```
 
 The cost is roughly $2\varepsilon$ per commit: about 8 ms at $\varepsilon=4$ ms and 14 ms at 7 ms. The benefit is that timestamp order equals real-time order. Without such hardware, assume skew of at least several milliseconds and design so that correctness does **not** depend on it: order writes at one place (a leader, a database sequence, a log offset).

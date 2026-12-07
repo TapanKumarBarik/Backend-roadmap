@@ -36,16 +36,20 @@ In a traditional CRUD bank account, `UPDATE accounts SET balance = balance - 20 
 
 ## 2. Anatomy: CRUD State Mutation vs Event Sourcing
 
+#### CRUD (In-Place Mutation)
+
 ```mermaid
 flowchart LR
-    subgraph crud["CRUD (In-Place Mutation)"]
-        C1["Withdraw $20"] -->|"UPDATE balance = 80"| DB1[("Accounts Table (History Lost)")]
-    end
-    subgraph es["Event Sourcing (Append-Only Source of Truth)"]
-        C2["Withdraw $20"] -->|"Check expected_version = 1"| ES1[("Event Store: v1 Opened, v2 Withdrawn")]
-        ES1 -->|"Hydrate (Fold)"| AG["Aggregate State ($80)"]
-        ES1 -->|"Async Subscription"| PR["Projections (SQL / Search / Analytics)"]
-    end
+    C1["Withdraw $20"] -->|"UPDATE balance = 80"| DB1[("Accounts Table<br/>(History Lost)")]
+```
+
+#### Event Sourcing (Append-Only Source of Truth)
+
+```mermaid
+flowchart TD
+    C2["Withdraw $20"] -->|"expected_version = 1"| ES1[("Event Store: v1 Opened, v2 Withdrawn")]
+    ES1 -->|"Hydrate (Fold)"| AG["Aggregate State ($80)"]
+    ES1 -->|"Async Subscription"| PR["Projections (SQL / Search / Analytics)"]
 ```
 
 In Event Sourcing, writes only append to the stream after validating invariants against the hydrated aggregate. Reads **never** scan the Event Store for list queries (`SELECT * WHERE balance > 1000`); instead, projections materialize query-friendly views asynchronously.
@@ -148,22 +152,13 @@ An e-commerce marketplace uses a single `PlatformFeeAccount` aggregate for all 5
 sequenceDiagram
     participant C as Command Handler
     participant ES as Event Store
-    participant P as Projection Worker
-    participant RM as Read Model DB
-
-    C->>ES: Load latest snapshot (ver=500) + events (>500)
-    ES-->>C: Snapshot(v=500) + [e501, e502]
-    C->>C: Fold state in memory (current ver=502)
-    C->>C: Validate business rule (balance >= amount)
-    C->>ES: Append MoneyWithdrawn (expected_version=502)
-    alt Version matches (502)
-        ES-->>C: Committed (new ver=503)
-    else Concurrent writer committed 503 first
-        ES-->>C: ErrWrongExpectedVersion (retry)
-    end
-    P->>ES: Poll / Subscribe from checkpoint 502
-    ES-->>P: Deliver e503
-    P->>RM: Upsert read model + save checkpoint 503 (1 tx)
+    participant P as Projector & Read DB
+    C->>ES: Load snapshot (v=500) + events (>500)
+    ES-->>C: Snapshot(500) + [e501, e502]
+    C->>ES: Fold & append MoneyWithdrawn (expected_ver=502)
+    ES-->>C: Committed v=503 (or ErrWrongExpectedVersion)
+    ES->>P: Deliver e503 from checkpoint 502
+    P->>P: Upsert read model + checkpoint 503 (1 tx)
 ```
 
 | Question | Answer |
@@ -212,10 +207,10 @@ A SaaS billing team implemented Event Sourcing for `Subscription` aggregates. Tw
 When a new analytics column was added to `InvoiceProjection`, an engineer triggered a full projection rebuild from `position = 0`. Within 3 minutes, the Email Service received **180,000 duplicate invoice emails** for historical months, while simultaneously, the Event Store saturated its IOPS replaying 40,000-event streams for live writes.
 
 ```mermaid
-flowchart LR
-    R["Projection Rebuild (from pos=0)"] --> ES[("Event Store (IOPS 100%)")]
+flowchart TD
+    R["Projection Rebuild (pos=0)"] --> ES[("Event Store (IOPS 100%)")]
     ES -->|"180k historical InvoiceIssued"| P["InvoiceProjection"]
-    P -->|"Side effect not guarded"| EM["Email Service (180k duplicate emails!)"]
+    P -->|"Side effect not guarded"| EM["Email Service (180k dupes!)"]
 ```
 
 **Root Cause:** Mixing side effects into projection handlers without a replay guard / outbox separation, combined with unbounded stream hydration without snapshots.

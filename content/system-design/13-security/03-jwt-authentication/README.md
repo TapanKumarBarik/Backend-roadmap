@@ -38,11 +38,11 @@ In a 50-microservice architecture, calling Redis or an Auth service on every int
 ## 2. Anatomy: JWT Structure, JWKS Rotation & Verification
 
 ```mermaid
-flowchart LR
-    AS["Auth Server (Private Key kid=k2)"] -->|"1. Mint JWT (5-15m TTL)"| C["Client / API Gateway"]
-    AS -->|"2. Publish Public Keys (k1, k2)"| JWKS["/.well-known/jwks.json"]
-    C -->|"3. Authorization: Bearer hdr.pay.sig"| API["Microservice"]
-    JWKS -.->|"4. Cached Public Keys (5-15m)"| API
+flowchart TD
+    AS["Auth Server (Private Key kid=k2)"] -->|"1. Mint JWT (5-15m)"| C["Client / Gateway"]
+    AS -->|"2. Publish Public Keys"| JWKS["/.well-known/jwks.json"]
+    C -->|"3. Bearer hdr.pay.sig"| API["Microservice"]
+    JWKS -.->|"4. Cached Keys (5-15m)"| API
     API -->|"5. Local Verify: sig, alg, iss, aud, exp"| OK["200 OK (Principal)"]
 ```
 
@@ -134,19 +134,16 @@ An API platform serves $30{,}000\text{ req/s}$ across 12 services.
 
 ```mermaid
 sequenceDiagram
-    participant U as Legitimate Client
+    participant U as Legit Client
     participant A as Attacker (Stole RT1)
-    participant AS as Auth Server
-    participant DB as Refresh Token Store
+    participant AS as Auth Server + Store
 
-    U->>AS: POST /token (grant=refresh_token, RT1)
-    AS->>DB: Mark RT1 used, issue RT2 (same family_id)
+    U->>AS: POST /token (RT1)
+    AS->>AS: Mark RT1 used, issue RT2
     AS-->>U: Access Token 2 + RT2
-    Note over A: Attacker replays stolen RT1!
-    A->>AS: POST /token (grant=refresh_token, RT1)
-    AS->>DB: RT1 already marked USED -> Reuse Detected!
-    AS->>DB: Revoke ENTIRE token family (RT1, RT2, ...)
-    AS-->>A: 401 invalid_grant (Forced re-login for safety)
+    A->>AS: Replay stolen RT1
+    AS->>AS: Reuse detected -> Revoke family!
+    AS-->>A: 401 invalid_grant
 ```
 
 | Question | Answer |

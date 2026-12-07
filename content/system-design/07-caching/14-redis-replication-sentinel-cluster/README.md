@@ -50,11 +50,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    P["Primary ✕"] --> S1 & S2 & S3
-    S1 & S2 & S3 -->|"quorum agrees down"| Elect["One Sentinel runs failover"]
-    Elect --> Promote["Promote best replica"]
-    Promote --> Repoint["Other replicas follow new primary"]
-    Repoint --> Clients["Clients ask Sentinel for address"]
+    P["Primary X"] --> S["Sentinels S1..S3 (quorum down)"]
+    S --> Elect["One Sentinel runs failover"]
+    Elect --> Promote["Promote best replica + repoint others"]
+    Promote --> Clients["Clients ask Sentinel for address"]
 ```
 
 *Figure 2. Run ≥3 Sentinels on separate machines (odd number). Typical failover: seconds.*
@@ -62,10 +61,10 @@ flowchart TD
 ### Redis Cluster Slots
 
 ```mermaid
-flowchart LR
+flowchart TD
     Key["user:42"] --> CRC["CRC16 mod 16384"]
     CRC --> Slot["slot 7365"]
-    Slot --> P2["Primary 2 (slots 5461–10922)"]
+    Slot --> P2["Primary 2 (slots 5461-10922)"]
     P2 --> Rep["Replica 2"]
 ```
 
@@ -183,14 +182,13 @@ Managed services (ElastiCache, Azure Cache, Memorystore) run these topologies fo
 
 ```mermaid
 sequenceDiagram
-    participant AppA as Apps (see Sentinel)
-    participant AppB as Apps (still reach old primary)
+    participant Apps as AppA / AppB
     participant Old as Old primary
     participant New as Promoted replica
     Note over Old: Partition from Sentinels
-    AppA->>New: writes after failover
-    AppB->>Old: writes for ~40s
-    Note over Old,New: Heal → old becomes replica
+    Apps->>New: AppA: writes after failover
+    Apps->>Old: AppB: writes for ~40s
+    Note over Old,New: Heal -> old becomes replica
     Old-->>New: discard divergent writes
 ```
 

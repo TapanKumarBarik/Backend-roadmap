@@ -32,26 +32,19 @@
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Author as Editing User
-    actor Reader as Other Anonymous Readers
+    actor Users as Author / Reader
     participant Router as Smart Session Router
-    participant Primary as PostgreSQL Primary
-    participant Replica as Async Streaming Replica
+    participant DBs as Primary & Async Replica
 
-    Author->>Router: POST /profile (Save New Bio)
-    Router->>Primary: UPDATE profiles SET bio=...#59 · SELECT pg_current_wal_lsn()
-    Primary-->>Router: Committed at WAL LSN = '0/1A04F00'
-    Router-->>Author: 200 OK (Store LSN '0/1A04F00' in User Session/Cookie)
+    Users->>Router: Author POST /profile -> save LSN '0/1A04F00'
+    Router->>DBs: Write Primary -> LSN '0/1A04F00'
 
-    Author->>Router: Immediate Refresh: GET /profile
-    Router->>Replica: Check pg_last_wal_replay_lsn() >= '0/1A04F00'?
-    Replica-->>Router: FALSE (Currently at '0/1A04B10' — 400KB behind!)
-    Router->>Primary: Fallback strictly for Author -> Query Primary DB
-    Primary-->>Author: Returns Fresh New Bio!
+    Users->>Router: Author refreshes GET /profile
+    Router->>DBs: Replica LSN '0/1A04B10' < '0/1A04F00' (Lag!)
+    Router->>DBs: Fallback to Primary -> Fresh Bio!
+    Router-->>Users: 200 OK (Read-Your-Writes!)
 
-    Reader->>Router: GET /profile (No recent write LSN)
-    Router->>Replica: Serve directly from Async Replica
-    Replica-->>Reader: Ultra-fast scaled read (Zero Primary Load!)
+    Users->>Router: Reader GET /profile -> Async Replica (Fast!)
 ```
 
 ---
@@ -115,23 +108,17 @@ A growing consumer web app added 4 asynchronous PostgreSQL read replicas (`~350m
 sequenceDiagram
     autonumber
     actor User as New Signup User
-    participant LB as Load Balancer
-    participant Primary as Primary DB (WAL LSN 0/900)
-    participant Rep3 as Replica 3 (WAL LSN 0/700 — 350ms Behind!)
-    participant Rep1 as Replica 1 (WAL LSN 0/900 — Caught Up!)
+    participant Primary as Primary DB (via LB)
+    participant Replicas as Async Replicas (via LB)
 
-    User->>LB: POST /signup (Account Created)
-    LB->>Primary: INSERT INTO users ... (Committed at LSN 0/900)
-    Primary-->>User: 201 Created (Session Started!)
+    User->>Primary: POST /signup (LSN 0/900)
+    Primary-->>User: 201 Created
 
-    User->>LB: Immediate Redirect -> GET /api/me (20ms later)
-    LB->>Rep3: Round-Robin routes GET /api/me to Replica 3
-    Rep3-->>User: 404 User Not Found! (Violates Read-Your-Writes!)
+    User->>Replicas: GET /api/me (20ms later) -> Rep 3
+    Replicas-->>User: 404 Not Found (LSN 0/700, 350ms lag!)
 
-    Note over User: User clicks Refresh...
-    User->>LB: GET /api/me
-    LB->>Rep1: Round-Robin sends to caught-up Replica 1
-    Rep1-->>User: 200 OK (User exists! Confusing flicker!)
+    User->>Replicas: Refresh -> Rep 1 (LSN 0/900)
+    Replicas-->>User: 200 OK (Confusing flicker!)
 ```
 
 #### Root Cause Analysis

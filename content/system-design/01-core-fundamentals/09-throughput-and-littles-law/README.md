@@ -107,12 +107,9 @@ Once connection or worker pools are exhausted, new requests must wait in queues 
 
 ```mermaid
 flowchart TD
-    Normal["Normal Steady State<br/>Traffic λ = 2,000 RPS, Latency W = 50ms<br/>In-Flight L = 100 (Pool Cap = 150)"] --> Spike["DB Index Regression / Slow Query!<br/>Latency W jumps 50ms -> 200ms"]
-    
-    Spike --> Explosion["Little's Law Multiplier!<br/>Required Concurrency L = 2,000 * 0.2s = 400!"]
-    Explosion --> Exhausted["Pool Cap (150) Saturated 100%!<br/>Remaining 250 reqs pile into Queue!"]
-    Exhausted --> Timeout["Queue Wait adds +1,500ms latency!<br/>Clients Retry -> λ surges to 4,000 RPS!"]
-    Timeout --> Collapse["Total Metastable Failure!<br/>(Must shed load via 503 backpressure to break loop!)"]
+    Normal["Steady: λ=2k RPS, W=50ms, L=100"] --> Spike["Slow DB: W jumps 50ms -> 200ms"]
+    Spike --> Exhausted["L=400 > Pool(150): 250 reqs queued"]
+    Exhausted --> Collapse["Queue +1.5s -> 4k Retries -> Metastable Collapse"]
 ```
 
 ---
@@ -254,21 +251,15 @@ At 14:12 UTC, an automated PostgreSQL autovacuum lock stalled user metadata upda
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Clients as Upstream Clients (λ=4k -> 9k RPS)
-    participant Queue as Unbounded Memory Queue
-    participant Pool as Worker Pool (Cap = 160)
-    participant DB as Postgres DB (3s Lock Spike!)
+    actor Clients as Clients (4k->9k RPS)
+    participant Svc as Queue + Pool (Cap 160)
+    participant DB as Postgres (3s Lock)
 
-    Clients->>Queue: 4,000 RPS (Normal W=25ms -> L=100)
-    Note over DB: 3-second DB pause raises W to 150ms!
-    Note over Pool: Required L = 600 > 160 Cap! Pool Saturated!
-    
-    Queue->>Queue: Excess 440+ reqs/sec stack inside unbounded memory queue!
-    
-    Note over DB: DB Lock clears cleanly after 3 seconds!
-    Clients->>Queue: 1s Client Timeouts trigger Retries (λ jumps to 9,000 RPS!)
-    Queue->>Pool: Workers waste 100% capacity executing ALREADY-TIMED-OUT zombie requests!
-    Note over Clients,DB: Metastable Failure! System cannot self-heal without Backpressure Load Shedding!
+    Clients->>Svc: 4,000 RPS (W=25ms -> L=100)
+    Note over DB: 3s lock pushes W=150ms (L=600 > 160)
+    Svc->>Svc: Excess 440 reqs/s pile in unbounded queue
+    Clients->>Svc: Lock clears, but 1s timeouts trigger 9k RPS retries
+    Svc->>DB: Workers burn 100% CPU on zombie reqs!
 ```
 
 #### The Fix & Architectural Hardening

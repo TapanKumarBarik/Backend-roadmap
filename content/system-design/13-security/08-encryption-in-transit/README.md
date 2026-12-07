@@ -36,20 +36,19 @@
 
 ## 2. Anatomy: Edge Termination vs Re-Encryption vs Passthrough
 
+#### Edge Termination vs L7 Re-Encryption
+
 ```mermaid
 flowchart LR
-    subgraph Bad["1. Edge Termination Only (Plaintext VPC)"]
-        C1["Client"] -->|"TLS 1.3"| LB1["ALB"]
-        LB1 -->|"PLAINTEXT HTTP :80"| S1["Backend"]
-    end
-    subgraph Good["2. L7 Re-Encryption (Zero Trust VPC)"]
-        C2["Client"] -->|"TLS 1.3"| LB2["ALB / Envoy"]
-        LB2 -->|"Internal TLS 1.3"| S2["Backend"]
-    end
-    subgraph Pass["3. L4 TLS Passthrough"]
-        C3["Client"] -->|"Single End-to-End TLS 1.3"| LB3["L4 NLB"]
-        LB3 -->|"Raw Encrypted Bytes"| S3["Backend"]
-    end
+    C1["Client"] -->|"TLS 1.3"| LB1["ALB (Edge Only)"] -->|"PLAINTEXT :80"| S1["Backend"]
+    C2["Client"] -->|"TLS 1.3"| LB2["ALB / Envoy"] -->|"Internal TLS 1.3"| S2["Backend"]
+```
+
+#### L4 TLS Passthrough
+
+```mermaid
+flowchart TD
+    C3["Client"] -->|"End-to-End TLS 1.3"| LB3["L4 NLB"] -->|"Encrypted Bytes"| S3["Backend"]
 ```
 
 In **Edge Termination Only**, the load balancer decrypts traffic and sends plaintext HTTP to backend instances. Any misrouted traffic, debug tcpdump, or compromised sidecar on the path sees raw payloads and `Authorization` headers.
@@ -198,7 +197,7 @@ Historically, even large tech companies ran plaintext inside their datacenters u
 - **The Fix:** Encrypt at the **application transport layer (TLS 1.3 / ALTS)** from process to process, backed by AES-NI hardware acceleration and automated short-lived certs.
 
 ```mermaid
-flowchart LR
+flowchart TD
     AppA["Service A (Process)"] -->|"TLS 1.3 / ALTS (AES-GCM)"| NIC1["Host NIC"]
     NIC1 -->|"Encrypted VPC / Fiber"| NIC2["Host NIC"]
     NIC2 -->|"TLS 1.3 / ALTS"| AppB["Service B (Process)"]

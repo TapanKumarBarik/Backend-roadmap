@@ -39,11 +39,11 @@ There are three delivery guarantees, and only two of them are achievable without
 A sender transmits a message and waits for an acknowledgement. If none arrives, it has exactly three possibilities and cannot tell which one occurred:
 
 ```mermaid
-flowchart LR
+flowchart TD
     S[sender: no ack] --> Q{what happened?}
-    Q --> A[message lost: receiver never saw it]
-    Q --> B[receiver processed it, ack lost]
-    Q --> C[receiver is slow, ack still coming]
+    Q --> A[lost: never seen]
+    Q --> B[applied, ack lost]
+    Q --> C[slow, ack coming]
 ```
 
 - If the sender **does not retry**, case A loses the message: **at-most-once**.
@@ -137,16 +137,13 @@ This is the whole of Kafka's EOS idea for read-process-write: put the *output* a
 
 ```mermaid
 sequenceDiagram
-    participant C as Consumer-producer (e.g. Kafka Streams)
+    participant C as Consumer-producer
     participant K as Kafka
-    C->>K: poll records (offset 10..19)
+    C->>K: poll records (10..19)
     C->>C: process
-    C->>K: begin transaction
-    C->>K: produce output records
-    C->>K: send consumed offsets (20) to the transaction
-    C->>K: commit transaction
-    Note over K: output + offset commit atomically, or neither
-    Note over K: consumers with read_committed never see aborted output
+    C->>K: begin tx -> produce outputs
+    C->>K: send offsets (20) -> commit tx
+    Note over K: output + offset commit atomically;<br/>read_committed hides aborted output
 ```
 
 Straight from Kafka's design documentation, in three layers:
@@ -202,14 +199,18 @@ It defines the three guarantees ("at most once: messages may be lost but are nev
 - **Summary from the docs:** "Kafka supports exactly-once delivery in Kafka Streams... Exactly-once delivery for other destination systems generally requires cooperation with such systems... Otherwise, Kafka guarantees at-least-once delivery by default."
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph inside["inside Kafka"]
-        T[transactional read-process-write] --> E1[exactly-once]
+        T[tx read-process-write] --> E1[exactly-once]
     end
-    subgraph outside["to an external system"]
-        X[offset stored with output, or dedup by key] --> E2[exactly-once effect]
+    subgraph outside["to external system"]
+        X[offset w/ output, or dedup] --> E2[exactly-once effect]
     end
-    D[default] --> AL[at-least-once]
+    subgraph def["default"]
+        D[default] --> AL[at-least-once]
+    end
+    inside ~~~ outside
+    outside ~~~ def
 ```
 
 **Lesson:** the honest slogan is **"exactly-once processing within a transactional boundary, at-least-once everywhere else"**. The two experiments above (section 5B) are the same trade-off Kafka's docs describe.

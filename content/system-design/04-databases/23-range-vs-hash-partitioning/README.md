@@ -50,34 +50,35 @@ Both need partitions. Using the **same** scheme for both is a classic interview 
 ```mermaid
 flowchart TB
   subgraph Range["Range partitioning"]
-    R1["P1: A–F"] --> R2["P2: G–M"] --> R3["P3: N–S"] --> R4["P4: T–Z"]
+    direction LR
+    R1["P1: A–F"] --> R2["P2: G–M"] --> R3["P3–P4: N–Z"]
   end
   subgraph Hash["Hash partitioning"]
-    H0["hash(key) mod N"] --> P0["P0"] & P1["P1"] & P2["P2"] & P3["P3"]
+    direction LR
+    H0["hash(key) mod N"] --> P0["P0..P3"]
   end
   subgraph Compound["Compound: hash PK + sort SK"]
-    C1["hash(sensor_id) → node"] --> C2["rows ordered by ts inside partition"]
+    direction LR
+    C1["hash(sensor_id) -> node"] --> C2["sorted by ts inside"]
   end
+  Range ~~~ Hash ~~~ Compound
 ```
 
 *Figure 1. Range keeps neighbors together; hash scatters them; compound hashes the entity and sorts time within it.*
 
 ```mermaid
 sequenceDiagram
-  participant App
-  participant Router as Shard router
-  participant P2 as Partition G–M
-  participant All as All hash partitions
+  participant Router as "App -> Router"
+  participant P2 as "Partition G–M"
+  participant All as "All hash partitions"
 
-  Note over App,P2: Range scan "Gar…–Hal…"
-  App->>Router: range query
+  Note over Router,P2: Range scan "Gar…–Hal…"
   Router->>P2: only P2
-  P2-->>App: merged slice
+  P2-->>Router: merged slice
 
-  Note over App,All: Hash range "users 1001–1004"
-  App->>Router: range query
+  Note over Router,All: Hash range "users 1001–1004"
   Router->>All: scatter to every partition
-  All-->>App: gather + merge (p99 = slowest)
+  All-->>Router: gather + merge (p99 = slowest)
 ```
 
 *Figure 2. Range scans stay local; hash range queries pay full-cluster scatter-gather.*
@@ -232,14 +233,12 @@ New log lines are always “now,” so every write landed in Thursday’s (today
 
 ```mermaid
 sequenceDiagram
-  participant Ingest
-  participant Router
-  participant Hot as Region "today"
-  participant Cold as Regions Mon–Wed
+  participant Ingest as "Ingest -> Router"
+  participant Hot as "Region 'today'"
+  participant Cold as "Regions Mon–Wed"
 
   loop Every new log line
-    Ingest->>Router: put(ts=now)
-    Router->>Hot: 100% of writes
+    Ingest->>Hot: put(ts=now) -> 100% of writes
     Note over Cold: idle for writes
   end
   Hot-->>Ingest: queue full / timeouts

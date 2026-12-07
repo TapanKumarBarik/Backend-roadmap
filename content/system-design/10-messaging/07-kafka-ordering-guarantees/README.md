@@ -37,13 +37,13 @@ A payments service emits two events for order `ord-42`: first `OrderCreated`, th
 ## 2. Anatomy: How Ordering Breaks in Producer, Broker & Consumer
 
 ```mermaid
-flowchart LR
+flowchart TD
     P["Producer (key=ord-42)"] -->|"Batch 1 (seq=0): Created"| B1["In-Flight Slot 1"]
     P -->|"Batch 2 (seq=1): Cancelled"| B2["In-Flight Slot 2"]
-    B1 -->|"Transient timeout -> Retry"| R["Retry Queue"]
-    B2 -->|"Arrives first on wire"| K["Broker Partition 3"]
-    R -->|"Idempotence OFF: written after Batch 2!"| K
-    K -->|"Offset 0: Cancelled, Offset 1: Created"| C["Consumer (corrupted state)"]
+    B1 -->|"Timeout -> Retry"| R["Retry Queue"]
+    B2 -->|"Arrives first"| K["Broker Partition 3"]
+    R -->|"Idempotence OFF: after B2"| K
+    K -->|"0: Cancelled, 1: Created"| C["Consumer (corrupted)"]
 ```
 
 Ordering must hold across **four distinct stages**; breaking any one of them breaks end-to-end order:
@@ -133,18 +133,15 @@ An order service produces `OrderCreated` (Batch 1, `seq=0`) and 4 ms later `Orde
 ```mermaid
 sequenceDiagram
     participant P as Producer (PID=107)
-    participant B as Broker Leader (Partition 3)
-    Note over P,B: Initial state: Broker last_seq = -1
-    P->>B: Produce Batch 1 (seq=0, Created)
-    P->>B: Produce Batch 2 (seq=1, Cancelled)
-    Note over B: Batch 1 dropped on network · Batch 2 arrives first
-    B-->>P: Error: OutOfOrderSequence (expected seq=0, got 1)
-    P->>B: Retry Batch 1 (seq=0, Created)
-    B->>B: seq == -1 + 1 -> Append at offset 100, last_seq=0
-    B-->>P: Ack (offset 100)
-    P->>B: Retry Batch 2 (seq=1, Cancelled)
-    B->>B: seq == 0 + 1 -> Append at offset 101, last_seq=1
-    B-->>P: Ack (offset 101)
+    participant B as Broker Leader (P3)
+    Note over P,B: Initial: last_seq = -1
+    P->>B: Batch 1 (seq=0, dropped on wire)
+    P->>B: Batch 2 (seq=1, arrives first)
+    B-->>P: OutOfOrderSequence (expected 0, got 1)
+    P->>B: Retry Batch 1 (seq=0)
+    B-->>P: Ack (offset 100, last_seq=0)
+    P->>B: Retry Batch 2 (seq=1)
+    B-->>P: Ack (offset 101, last_seq=1)
 ```
 
 | Question | Answer |

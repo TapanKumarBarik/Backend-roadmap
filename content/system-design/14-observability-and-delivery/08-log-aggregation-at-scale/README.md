@@ -37,13 +37,11 @@ When you run 500 microservices across 200 Kubernetes nodes, SSH-ing into contain
 ## 2. Anatomy: Fluent Bit Pipeline — Loki vs ELK
 
 ```mermaid
-flowchart LR
-    APP["App Pods (stdout JSON)"] --> FB["Fluent Bit DaemonSet (15 MB RAM)"]
-    FB -->|"Backpressure Buffer"| K[("Kafka / Disk Ring Buffer")]
-    K -->|"Path A: Full-Text Index"| ES["Elasticsearch / OpenSearch (NVMe SSDs)"]
-    K -->|"Path B: Label Index Only"| LOKI["Grafana Loki (Ingester -> S3/GCS)"]
-    ES --> KIB["Kibana (Fast arbitrary grep)"]
-    LOKI --> GRAF["Grafana (LogQL + Trace Jump)"]
+flowchart TD
+    APP["App Pods (stdout JSON)"] --> FB["Fluent Bit (15 MB RAM)"]
+    FB -->|"Buffer"| K[("Kafka / Ring Buffer")]
+    K -->|"Full-Text"| ES["OpenSearch -> Kibana"]
+    K -->|"Labels Only"| LOKI["Loki -> Grafana"]
 ```
 
 Every node runs **Fluent Bit** as a DaemonSet, tailing `/var/log/containers/*.log`, parsing JSON, stripping PII, and shipping batches. At high volume, placing **Kafka** in front of the storage tier absorbs traffic spikes (e.g., an outage causing 20x error-log storms) without dropping logs or overwhelming Elasticsearch/Loki ingesters.
@@ -133,23 +131,16 @@ A payment service normally logs 200 lines/s at 500 bytes/line (100 KB/s). A bad 
 
 ```mermaid
 sequenceDiagram
-    participant App as "Application Container"
-    participant CRI as "Container Runtime (/var/log)"
-    participant FB as "Fluent Bit (Node Agent)"
-    participant K as "Kafka Buffer"
-    participant Store as "Loki / OpenSearch"
+    participant App as App / CRI (/var/log)
+    participant FB as Fluent Bit
+    participant K as Kafka -> Store
 
-    App->>CRI: Write JSON line to stdout (non-blocking)
-    CRI->>CRI: Rotate files at 10 MB x 5 files
-    FB->>CRI: Tail file & track inode offset
-    FB->>FB: Parse JSON + redact PII + multiline merge
-    FB->>K: Send compressed batch (1 MB or 2s)
-    alt Downstream Healthy
-        K->>Store: Consumer ingests batch
-    else Downstream Slow / Outage
-        K-->>FB: Backpressure / slow ack
-        FB->>FB: Spill to local disk buffer (capped at 2 GB)
-        FB->>FB: Drop DEBUG logs first if cap hit
+    FB->>App: Tail rotated JSON logs (10MB x 5)
+    FB->>K: Parse, redact PII & send batch (1MB/2s)
+    alt Healthy
+        K->>K: Ingest to Loki / OpenSearch
+    else Backpressure
+        K-->>FB: Slow ack -> 2GB disk (drop DEBUG)
     end
 ```
 
@@ -194,7 +185,7 @@ sequenceDiagram
 A team enabled `LOG_LEVEL=DEBUG` on a high-throughput recommendation service (15,000 RPS) to investigate a latency blip, then forgot to revert it. Within 20 minutes, log volume jumped from 150 GB/day to 18 TB/day.
 
 ```mermaid
-flowchart LR
+flowchart TD
     SVC["Rec Service (DEBUG=true, 18 TB/day)"] -->|"Saturates"| ES["OpenSearch Hot Nodes"]
     ES -->|"429 Bulk Rejections"| FB["Fluent Bit Buffers Fill"]
     FB -->|"Drops logs for ALL pods"| OTHER["Checkout & Auth Logs Lost!"]

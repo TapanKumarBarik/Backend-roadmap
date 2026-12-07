@@ -35,9 +35,9 @@
 10k servers × 1 metric/min = 14.4M rows/day ≈ 5.3B/year. Postgres indexes groan; deletes vacuum-storm.
 
 ```mermaid
-flowchart LR
-    W["append writes"] --> Hot["open chunk"]
-    Hot --> Older["compressed chunks"]
+flowchart TD
+    W["Append writes"] --> Hot["Open chunk"]
+    Hot --> Older["Compressed chunks"]
     Older --> Drop["DROP chunk = retention"]
 ```
 
@@ -46,9 +46,9 @@ flowchart LR
 ### Downsampling
 
 ```mermaid
-flowchart LR
-    Raw["1-min raw · 7 days"] --> Roll["continuous aggregate / recording rule"]
-    Roll --> Hourly["hourly min/avg/max · 1 year"]
+flowchart TD
+    Raw["1-min raw (7 days)"] --> Roll["Continuous aggregate / recording rule"]
+    Roll --> Hourly["Hourly min/avg/max (1 year)"]
 ```
 
 *Figure 2. ~60× fewer rows for history; keep min/max so spikes survive.*

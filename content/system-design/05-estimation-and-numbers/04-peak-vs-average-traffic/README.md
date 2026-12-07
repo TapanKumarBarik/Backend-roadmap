@@ -42,10 +42,10 @@
 ## Component Anatomy & The Observability Gap
 
 ```mermaid
-flowchart LR
+flowchart TD
     Avg["Average RPS"] --> Peak["Expected Peak (2-3x Avg)"]
     Peak --> Headroom["Add Headroom (+30-50%)"]
-    Headroom --> Cap["Provisioned Capacity (60-70% Busy)"]
+    Headroom --> Cap["Provisioned Cap (60-70% Busy)"]
 
     Spike["Flash Crowd (10-100x)"] --> CDN["CDN Edge Offload"]
     CDN --> Wait["Waiting Room & Rate Limit"]
@@ -126,18 +126,15 @@ Without shedding, a timeout storm multiplies load further.
 
 ```mermaid
 sequenceDiagram
-    participant Fans
-    participant CDN
-    participant WR as Waiting room
-    participant API
-    participant Q as Queue
-    participant W as Workers
-    Fans->>CDN: Event page (cached)
-    Fans->>WR: Enter line
-    WR->>API: Admit 5k/s
-    API->>Q: Reserve intent
-    Q->>W: Steady pace
-    Note over Fans,W: Pre-scaled at 9:30 · origin never sees full refresh storm
+    participant Fans as Fans / CDN
+    participant WR as Waiting room / API
+    participant QW as Queue → Workers
+    Fans->>Fans: Event page (CDN cached)
+    Fans->>WR: Enter waiting room
+    WR->>WR: Admit 5k/s to API
+    WR->>QW: Reserve intent
+    QW->>QW: Process at steady pace
+    Note over Fans,QW: Pre-scaled at 9:30 · origin shielded
 ```
 
 ---

@@ -35,14 +35,9 @@
 | Cookie | LB or app cookie | Precise per user; survives IP change | L7 only; expiry / Secure flags |
 
 ```mermaid
-flowchart TB
-    subgraph Bill[Cost of stickiness]
-      U[Uneven load] --> F[Fragile failover]
-      F --> D[Hard deploys]
-    end
-    subgraph Fix[Real fix]
-      S[Stateless app] --> R[Redis / DB / JWT]
-    end
+flowchart TD
+    U[Uneven load] --> F[Fragile failover] --> D[Hard deploys]
+    S[Stateless app] --> R[Redis / DB / JWT]
 ```
 
 > [!WARNING]

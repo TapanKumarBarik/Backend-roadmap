@@ -66,11 +66,11 @@ During TLS Flight 2, your server MUST send **`fullchain.pem`** = `[Leaf Cert, In
 
 ```mermaid
 flowchart TD
-    R["Root CA (In OS / Browser Trust Store - Offline Vault)"] -->|"Signs Intermediate"| I["Intermediate CA (Sent on Wire in fullchain.pem!)"]
-    I -->|"Signs Leaf Cert"| L["Leaf Cert: SAN=api.shop.example, SPKI=PubKey, NotAfter=90d"]
-    L -->|"Missing Intermediate on Wire?"| C{"Which TLS Client Connects?"}
-    C -->|"Desktop Chrome"| CH["Checks Cache or Fetches AIA URL -> Passes Silently!"]
-    C -->|"curl / Go / Python / iOS"| API["No AIA Chasing -> CRASHES: unknown authority!"]
+    R["Root CA (OS Store)"] --> I["Intermediate"]
+    I --> L["Leaf (SAN, 90d)"]
+    L -->|"No Interm?"| C{"Client?"}
+    C -->|"Chrome"| CH["AIA Fetch -> OK"]
+    C -->|"curl/Go"| API["No AIA -> Err!"]
 ```
 
 *Figure 1. The X.509 Chain of Trust and why omitting the Intermediate CA causes a deceptive split outage: desktop browsers work around missing intermediates via cache/`AIA`, while API clients fail hard.*
@@ -104,11 +104,11 @@ sequenceDiagram
     participant C as Service A (mTLS Client)
     participant S as Service B (mTLS Server)
 
-    C->>S: ClientHello (key_share X25519, SNI, ALPN)
-    S-->>C: ServerHello + [Encrypted: CertificateRequest, ServerCert, CertificateVerify, Finished]
-    Note over C: Verifies ServerCert chain + Server SAN against Trusted Root CA
-    C->>S: [Encrypted: ClientCert (EKU clientAuth), Client CertificateVerify, Finished + HTTP POST]
-    Note over S: Verifies ClientCert chain + SPIFFE SAN + Client Signature!
+    C->>S: ClientHello (X25519, SNI, ALPN)
+    S-->>C: ServerHello + [CertReq, ServerCert, Verify, Fin]
+    Note over C: Verifies ServerCert + SAN against Root CA
+    C->>S: [ClientCert, Verify, Fin + HTTP POST]
+    Note over S: Verifies ClientCert + SPIFFE SAN + Sig
     S-->>C: [Encrypted: 200 OK JSON]
 ```
 
@@ -266,21 +266,17 @@ Shipping only the leaf makes staging "green" while production APIs are `100%` da
 
 ```mermaid
 sequenceDiagram
-    participant Chrome as Engineer Desktop Chrome
-    participant GoAPI as Partner Go Webhook Client
-    participant Ingress as Nginx Ingress (Served Leaf cert.pem Only)
-    participant AIA as CA AIA HTTP Endpoint
+    participant Clients as Chrome & Go Webhook
+    participant Ingress as Nginx (Leaf cert.pem Only)
+    participant AIA as CA AIA Endpoint
 
-    Chrome->>Ingress: TLS ClientHello
-    Ingress-->>Chrome: Sends Leaf Cert ONLY (Missing Intermediate!)
-    Note over Chrome: Checks local cache or fetches Intermediate via AIA URL
-    Chrome->>AIA: GET http://r10.i.lencr.org/
-    AIA-->>Chrome: Returns Intermediate R10 Cert
-    Note over Chrome: Green padlock! Engineer marks deploy healthy!
-    GoAPI->>Ingress: TLS ClientHello
-    Ingress-->>GoAPI: Sends Leaf Cert ONLY (Missing Intermediate!)
-    Note over GoAPI: Does NOT perform AIA chasing -> Fails immediately!
-    GoAPI--xIngress: x509 certificate signed by unknown authority (100% Outage)
+    Clients->>Ingress: Chrome TLS ClientHello
+    Ingress-->>Clients: Leaf Cert ONLY (Missing Intermediate!)
+    Clients->>AIA: Chrome fetches Intermediate via AIA URL
+    AIA-->>Clients: Returns R10 -> Green padlock!
+    Clients->>Ingress: Go Webhook TLS ClientHello
+    Ingress-->>Clients: Leaf Cert ONLY (Missing Intermediate!)
+    Note over Clients: Go does NOT chase AIA -> 100% Outage!
 ```
 
 ### Root Cause Analysis

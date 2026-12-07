@@ -38,13 +38,9 @@ The finance team runs a 20-minute analytics query on production Postgres, scanni
 ### An UPDATE Creates a New Version
 
 ```mermaid
-flowchart LR
-    U["UPDATE orders SET status = shipped WHERE id = 42, run by txn 1050"] --> V1
-    U --> V2
-    subgraph T["Table pages: both versions sit in the table until VACUUM"]
-        V1["Version 1 old: id 42, status paid, xmin 1000, xmax 1050"]
-        V2["Version 2 new: id 42, status shipped, xmin 1050, xmax 0 live"]
-    end
+flowchart TD
+    U["UPDATE orders SET status='shipped'<br/>WHERE id=42 (txn 1050)"] --> V1["v1 (old): paid<br/>xmin 1000, xmax 1050"]
+    U --> V2["v2 (new): shipped<br/>xmin 1050, xmax 0 (live)"]
     V1 -. "replaced by" .-> V2
 ```
 
@@ -57,15 +53,13 @@ sequenceDiagram
     participant R as 20-min report
     participant DB as Postgres
     participant C as Customer
-    R->>DB: BEGIN, snapshot taken at 900
-    Note over R,DB: snapshot excludes everything not yet committed at 900
-    C->>DB: UPDATE order 42 at 905 by txn 1050, COMMIT
-    Note over DB: new version xmin 1050, old version xmax set to 1050
-    R->>DB: SELECT order 42 at 910
-    DB-->>R: old version, status paid, because 1050 is not in the snapshot
-    C->>DB: next request takes a fresh snapshot
-    DB-->>C: new version, status shipped
-    Note over R,C: nobody waited, the reader took no locks, the writer was not blocked
+    R->>DB: BEGIN (snapshot @900)
+    C->>DB: UPDATE order 42 @905 (txn 1050), COMMIT
+    Note over DB: v2 xmin=1050; v1 xmax=1050
+    R->>DB: SELECT order 42 @910
+    DB-->>R: v1 (paid) - 1050 not in snapshot
+    C->>DB: SELECT order 42 (fresh snapshot)
+    DB-->>C: v2 (shipped) - no locks, no blocking
 ```
 
 *Figure 2. The report's snapshot is from 900, so at 910 it still reads the old version of order 42. The customer, with a newer snapshot, sees the new one.*
@@ -132,17 +126,11 @@ Old row versions that no running transaction can see any more are garbage. They 
 
 ```mermaid
 flowchart TD
-    subgraph PAGES["Table pages"]
-        P["live, dead, live, dead, dead, live, dead, live, dead, live"]
-    end
-    H["Oldest open snapshot = the horizon"]
-    G["Grey dead versions: invisible to every snapshot, VACUUM can remove them"]
-    O["Orange dead versions: deleted after the oldest snapshot was taken, it may still need them"]
-    P --> G
-    P --> O
-    H --> O
-    G --> V["VACUUM / autovacuum reclaims space for new versions"]
-    O --> X["Blocked until the horizon advances: one 6-hour transaction blocks cleanup everywhere"]
+    P["Table pages: live & dead tuples"] --> G["Grey dead: invisible to all snapshots"]
+    P --> O["Orange dead: deleted after oldest snapshot"]
+    H["Oldest open snapshot (horizon)"] --> O
+    G --> V["VACUUM reclaims space"]
+    O --> X["Blocked until horizon advances"]
 ```
 
 *Figure 3. Grey dead versions are invisible to all snapshots and can go. Orange ones were deleted after the oldest open snapshot was taken, so that snapshot may still need them.*
@@ -279,24 +267,14 @@ On Friday at 18:10 an engineer connected to the production primary from a bastio
 
 ```mermaid
 sequenceDiagram
-    participant E as Engineer psql session
-    participant DB as Postgres primary
-    participant AV as Autovacuum
+    participant E as Idle psql / Ops
+    participant DB as Postgres + Autovacuum
     participant App as Checkout traffic
-    participant Ops as On-call Monday
-    E->>DB: BEGIN, SELECT to verify fix (Friday 18:10)
-    Note over E: laptop closed, session idle in transaction
-    loop all weekend
-        App->>DB: ~500 UPDATEs/s on orders, new versions every time
-        AV->>DB: vacuum orders
-        DB-->>AV: dead rows cannot be removed yet, horizon held by the idle session
-    end
-    Note over DB: ~113M dead versions, 40 GB bloat, p99 from 40 ms to 400 ms
-    Ops->>DB: SELECT from pg_stat_activity ORDER BY age of backend_xmin
-    DB-->>Ops: idle in transaction for 62 hours
-    Ops->>DB: pg_terminate_backend on that pid
-    AV->>DB: vacuum now removes dead versions, space reusable
-    Ops->>DB: pg_repack on the 3 worst tables to shrink files
+    E->>DB: BEGIN; SELECT ... (Fri 18:10, left idle)
+    App->>DB: ~500 UPDATEs/s for 63h (vacuum blocked!)
+    Note over DB: 113M dead rows, 40 GB bloat, p99 400 ms
+    E->>DB: pg_terminate_backend(pid)
+    DB-->>E: Vacuum reclaims space; pg_repack shrinks files
 ```
 
 ### Root Cause & Fix

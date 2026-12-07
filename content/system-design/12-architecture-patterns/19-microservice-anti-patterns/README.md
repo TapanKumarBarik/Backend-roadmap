@@ -37,16 +37,13 @@ A team splits a 100k-line monolith into 18 microservices to "move faster." Six m
 ## 2. Anatomy: True Microservices vs Distributed Monolith
 
 ```mermaid
-flowchart LR
-    subgraph dm["Distributed Monolith (Coupled Data + Lock-Step Sync)"]
-        A1["Order Service"] -->|"Sync HTTP"| B1["User Service"]
-        A1 -->|"Sync HTTP"| C1["Pricing Service"]
-        B1 -->|"Sync HTTP"| C1
-        C1 -.->|"Cyclic Call!"| A1
-        A1 --> DB[("Shared Postgres DB")]
-        B1 --> DB
-        C1 --> DB
-    end
+flowchart TD
+    A1["Order Svc"] -->|HTTP| B1["User Svc"]
+    B1 -->|HTTP| C1["Pricing Svc"]
+    C1 -.->|"Cyclic!"| A1
+    A1 --> DB[("Shared Postgres")]
+    B1 --> DB
+    C1 --> DB
 ```
 
 ```mermaid
@@ -164,23 +161,17 @@ stateDiagram-v2
 ```mermaid
 sequenceDiagram
     autonumber
-    participant C as Client
-    participant GW as API Gateway
-    participant O as Order Service
-    participant I as Inventory Service
-    participant P as Payment Service (Degraded)
+    participant GW as Client / API GW
+    participant OI as Order -> Inventory
+    participant P as Payment (Degraded)
 
-    C->>GW: POST /checkout (timeout 5s)
-    GW->>O: CreateOrder() (3 retries)
-    O->>I: ReserveStock() (3 retries)
-    I->>P: ChargeCard() (3 retries)
-    P--xI: 504 Timeout (DB lock)
-    Note over O,P: Each hop retries 3x -> 3 x 3 x 3 = 27x amplification!
-    I->>P: Retry #1, #2, #3
-    P--xI: Thread pool exhausted (503)
-    I--xO: Retry storm saturates Inventory workers
-    O--xGW: Cascading 503 failure across all services
-    GW--xC: Checkout completely down despite only Payment slowness
+    GW->>OI: POST /checkout -> Reserve (3x3 retries)
+    OI->>P: ChargeCard() (3 retries)
+    P--xOI: 504 Timeout (DB lock)
+    Note over OI,P: 3 x 3 x 3 = 27x retry amplification!
+    OI->>P: Retry #1, #2, #3
+    P--xOI: Pool exhausted (503)
+    OI--xGW: Cascading 503 outage
 ```
 
 ---
@@ -217,10 +208,10 @@ sequenceDiagram
 - A `NOT NULL` column added to `orders` broke `ReportingService` and `BillingService` in production because they queried `orders` directly.
 
 ```mermaid
-flowchart LR
+flowchart TD
     Ord["Order Service"] -->|"ALTER TABLE orders"| DB[("Shared Postgres")]
-    DB -.->|"Breaks direct SELECT *"| Rep["Reporting Service (Crash)"]
-    DB -.->|"Breaks direct SELECT *"| Bill["Billing Service (Crash)"]
+    DB -.->|"Breaks SELECT *"| Rep["Reporting Svc (Crash)"]
+    DB -.->|"Breaks SELECT *"| Bill["Billing Svc (Crash)"]
 ```
 
 **The Fix:**

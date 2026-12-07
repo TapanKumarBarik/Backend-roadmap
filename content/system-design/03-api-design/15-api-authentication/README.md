@@ -29,11 +29,13 @@
 ## 2. Component Breakdown, Anatomy & Observability Gap
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph JWT
+      direction TB
       A[Bearer eyJ...] --> B[Verify sig locally]
     end
     subgraph Opaque
+      direction TB
       C[Bearer 8f3a...] --> D[Lookup / introspect]
       D --> E[Revoke = delete row]
     end
@@ -119,13 +121,13 @@ JWT local verify keeps auth QPS ≈ 0 beyond JWKS cache refresh; opaque needs ca
 sequenceDiagram
     participant C as Client
     participant S as Server
-    Note over C: sig = HMAC-SHA256(secret, ts + "." + raw_body)
-    C->>S: POST + key id + ts + sig
-    S->>S: skew check + recompute + compare_digest
+
+    C->>S: POST + kid + ts + HMAC(ts + raw_body)
+    S->>S: skew check + compare_digest
     alt ok
       S-->>C: 200 process idempotently
     else fail
-      S-->>C: 401
+      S-->>C: 401 Unauthorized
     end
 ```
 

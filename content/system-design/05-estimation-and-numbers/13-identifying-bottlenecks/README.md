@@ -28,7 +28,7 @@
 ## Core Definition & Taxonomic Comparison
 
 ```mermaid
-flowchart LR
+flowchart TD
     In["Peak Traffic<br/>50k writes/s"] --> App["App Tier<br/>20k / 36k = 56%"]
     App --> Cache["Cache Memory<br/>90% util (watch)"]
     App --> Pool["DB Connections<br/>1800 / 500 = 360% BOTTLENECK"]

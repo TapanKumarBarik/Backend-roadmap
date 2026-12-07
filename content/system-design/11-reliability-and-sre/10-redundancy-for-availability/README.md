@@ -40,25 +40,14 @@ True high availability requires two things together: **sufficient capacity margi
 ## 2. Anatomy: Failure Domains & Multi-AZ Capacity Sizing
 
 ```mermaid
-flowchart TB
-    LB["Global / Regional Load Balancer"]
-    subgraph AZ1["AZ-A (Power + Network Domain 1)"]
-        A1["App Pod 1"]
-        A2["App Pod 2"]
-        DB1[("Primary DB")]
-    end
-    subgraph AZ2["AZ-B (Power + Network Domain 2)"]
-        B1["App Pod 3"]
-        B2["App Pod 4"]
-        DB2[("Sync Standby DB")]
-    end
-    subgraph AZ3["AZ-C (Power + Network Domain 3)"]
-        C1["App Pod 5"]
-        C2["App Pod 6"]
-        Q["Quorum Witness / Read Replica"]
-    end
-    LB --> A1 & A2 & B1 & B2 & C1 & C2
-    DB1 -->|"Sync Replication (<2ms)"| DB2
+flowchart TD
+    LB["Load Balancer"] --> A1["AZ-A: App Pods"]
+    LB --> B1["AZ-B: App Pods"]
+    LB --> C1["AZ-C: App Pods"]
+    A1 --> DB1[("AZ-A Primary DB")]
+    B1 --> DB2[("AZ-B Sync Standby")]
+    C1 --> Q["AZ-C Quorum / Read"]
+    DB1 -->|"Sync (<2ms)"| DB2
 ```
 
 Notice the **3-AZ pattern** for both stateless compute and stateful quorum:
@@ -157,20 +146,17 @@ Each pod handles `1,000 RPS` at safe 70% CPU utilization $\implies N_{\text{peak
 
 ```mermaid
 sequenceDiagram
-    participant C as Client in AZ-A
-    participant LB as Topology-Aware LB / Service
-    participant PA as Pod in AZ-A (Healthy)
-    participant PB as Pod in AZ-B (Healthy)
+    participant LB as Client / Topo LB
+    participant PA as Pod AZ-A
+    participant PB as Pod AZ-B
 
-    Note over C,PA: Normal State: Prefer same-AZ to save latency & $0.02/GB
-    C->>LB: Request
-    LB->>PA: Route locally (0.3ms, $0 cross-AZ fee)
-    PA-->>C: 200 OK
+    Note over LB,PA: Normal: prefer same-AZ ($0 cross-AZ)
+    LB->>PA: Route locally (0.3ms)
+    PA-->>LB: 200 OK
 
-    Note over PA: AZ-A Pods fail or AZ-A Evacuated (Zonal Shift)
-    C->>LB: Request
+    Note over PA: AZ-A fails or Zonal Shift
     LB->>PB: Spillover across AZ (1.5ms)
-    PB-->>C: 200 OK
+    PB-->>LB: 200 OK
 ```
 
 | Question | Answer |
@@ -211,18 +197,9 @@ sequenceDiagram
 **Incident (SEV-1):** A SaaS company proudly advertised a "Multi-AZ High-Availability" architecture across 3 AZs (`us-east-1a`, `1b`, `1c`). When `us-east-1a` suffered a 35-minute power and networking event, **every pod in `1b` and `1c` also lost outbound connectivity** to Stripe, Twilio, and OAuth providers—causing a 100% outage.
 
 ```mermaid
-flowchart LR
-    subgraph AZ1["AZ-A (FAILED)"]
-        NAT["Single NAT Gateway (SPOF!)"]
-    end
-    subgraph AZ2["AZ-B (Healthy)"]
-        P2["App Pods"]
-    end
-    subgraph AZ3["AZ-C (Healthy)"]
-        P3["App Pods"]
-    end
-    P2 -->|"Route 0.0.0.0/0"| NAT
-    P3 -->|"Route 0.0.0.0/0"| NAT
+flowchart TD
+    P2["AZ-B (Healthy): App Pods"] -->|"0.0.0.0/0"| NAT["AZ-A (FAILED): Single NAT GW (SPOF)"]
+    P3["AZ-C (Healthy): App Pods"] -->|"0.0.0.0/0"| NAT
     NAT -->|"Blocked"| EXT["Stripe / OAuth APIs"]
 ```
 

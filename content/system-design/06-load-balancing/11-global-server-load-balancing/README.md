@@ -45,7 +45,7 @@ A GSLB is an airline hub system: send each traveler to the nearest working airpo
 ```
 
 ```mermaid
-flowchart LR
+flowchart TD
     U["User Mumbai"] --> G["GSLB<br/>DNS / Anycast / Front Door"]
     G --> R1["ap-south-1 healthy"]
     G -.->|"unhealthy"| R2["us-east-1"]
@@ -160,26 +160,32 @@ Anycast / global HTTP proxy: $T_{\text{failover}} \sim$ seconds (probe interval 
 
 ## Protocol & Network Deep Dive
 
+#### DNS-based GSLB
+
 ```mermaid
 sequenceDiagram
     participant User
     participant Resolver
     participant GSLB
-    participant Edge
-    participant RegionA
-    participant RegionB
 
-    Note over User,GSLB: DNS path
     User->>Resolver: A? api.example.com
     Resolver->>GSLB: query
     GSLB-->>Resolver: RegionA VIP (latency/geo/health)
     Resolver-->>User: answer (cached for TTL)
+```
 
-    Note over User,RegionB: Anycast / Front Door path
+#### Anycast / Front Door
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Edge
+    participant Origins as RegionA / RegionB
+
     User->>Edge: TCP+TLS to anycast IP
-    Edge->>RegionA: forward to closest healthy origin
-    Note over RegionA: probes fail
-    Edge->>RegionB: shift within seconds
+    Edge->>Origins: forward to closest (RegionA)
+    Note over Origins: RegionA probes fail
+    Edge->>Origins: shift to RegionB in seconds
 ```
 
 Many products combine them: **anycast at the edge**, DNS for finer policy.

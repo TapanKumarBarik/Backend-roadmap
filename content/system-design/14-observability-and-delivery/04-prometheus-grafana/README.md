@@ -38,13 +38,13 @@ You have instrumented your Go, Node, and Python services with Counters and Histo
 ## 2. Anatomy: Scraping, Storage, Alerting & Visualization
 
 ```mermaid
-flowchart LR
-    K8s["Kubernetes API (Service Discovery)"] -.->|"Pod IP list"| Prom["Prometheus Server"]
-    Pods["App Pods (/metrics)"] -->|"HTTP GET every 15s"| Prom
-    Prom -->|"Evaluate Rules"| AM["Alertmanager (Group / Inhibit / Route)"]
-    AM -->|"1 Grouped Page"| PD["PagerDuty / Slack"]
-    Prom -->|"PromQL + Exemplars"| Graf["Grafana p99 Panels"]
-    Prom -->|"remote_write (HA / Long-Term)"| Mimir["Mimir / Thanos (Object Storage)"]
+flowchart TD
+    K8s["K8s Discovery"] -.->|"Pod IPs"| Prom["Prometheus"]
+    Pods["App Pods (/metrics)"] -->|"GET 15s"| Prom
+    Prom -->|"Rules"| AM["Alertmanager"]
+    AM -->|"1 Page"| PD["PagerDuty / Slack"]
+    Prom -->|"PromQL"| Graf["Grafana"]
+    Prom -->|"remote_write"| Mimir["Mimir / Thanos"]
 ```
 
 | Component | Responsibility | Single-Node Limit / HA Pattern |
@@ -136,15 +136,12 @@ For a 99.9% availability SLO (error budget = $0.1\% = 0.001$ over 30 days = 43.2
 ## 7. Mechanism Deep Dive: Alertmanager Routing, Grouping & Inhibition
 
 ```mermaid
-stateDiagram-v2
-    [*] --> Pending: Condition True (for < 3m)
-    Pending --> Inactive: Condition False before 3m
-    Pending --> Firing: Condition True >= 3m
-    Firing --> Grouped: Alertmanager groups by (cluster, service)
-    Grouped --> Inhibited: Suppress if ClusterDown=Firing
-    Grouped --> Notified: Send to PagerDuty / Slack
-    Notified --> Silenced: Manual maintenance silence
-    Notified --> Resolved: Condition False
+flowchart TD
+    Inact(["Inactive"]) -->|"True (< 3m)"| Pend["Pending"]
+    Pend -->|"False"| Inact
+    Pend -->|"True >= 3m"| Fire["Firing -> Alertmanager Group"]
+    Fire -->|"ClusterDown=Firing"| Inh["Inhibited (Suppressed)"]
+    Fire -->|"Route"| Notif["Notified (PagerDuty) -> Resolved"]
 ```
 
 | Question | Answer |
@@ -156,25 +153,33 @@ stateDiagram-v2
 
 **When not to use Prometheus:** Do not use Prometheus for **per-user billing**, **audit trails**, or **exact event counting** where losing a 15s scrape on crash is unacceptable. Prometheus is an eventually-consistent operational telemetry system, not an ACID ledger.
 
+#### Scrape & Dashboard Query Loop
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant App as App Pod (/metrics)
-    participant Prom as Prometheus Server
-    participant TSDB as TSDB (WAL + Blocks)
+    participant Prom as Prometheus (TSDB)
     participant Graf as Grafana
+
+    loop Every 15s (scrape_interval)
+        Prom->>App: GET /metrics (timeout 10s)
+        App-->>Prom: OpenMetrics counters & histograms
+        Prom->>Prom: Append samples to WAL & blocks
+    end
+    Graf->>Prom: PromQL query (rate + histogram_quantile)
+    Prom-->>Graf: Render p99 latency & error panels
+```
+
+#### Alert Evaluation & Notification
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Prom as Prometheus
     participant AM as Alertmanager
     participant PD as PagerDuty
 
-    loop Every 15s (scrape_interval)
-        Prom->>App: GET /metrics (scrape_timeout 10s)
-        App-->>Prom: OpenMetrics text (counters, histograms)
-        Prom->>TSDB: Append samples to WAL & memory chunks
-    end
-    Graf->>Prom: PromQL query (rate + histogram_quantile)
-    Prom->>TSDB: Scan time-series blocks
-    TSDB-->>Prom: Aggregated series
-    Prom-->>Graf: Render p99 latency & error panels
     Prom->>Prom: Evaluate alert rule (Pending -> Firing after 3m)
     Prom->>AM: POST /api/v2/alerts (Firing)
     AM->>AM: Group by (cluster, service) & check inhibition
@@ -213,7 +218,7 @@ sequenceDiagram
 During a network partition in `us-west-2`, a Kubernetes node group lost connectivity to the primary RDS database. Eight microservices immediately breached their 5xx and latency thresholds. Because Alertmanager was configured with `group_by: ['alertname', 'pod']` and lacked an inhibition rule for `DatabaseUnreachable`:
 
 ```mermaid
-flowchart LR
+flowchart TD
     DB["RDS Primary Unreachable"] --> Svc["8 Services x 50 Pods = 400 Firing Alerts"]
     Svc --> AM["Alertmanager (group_by: pod)"]
     AM -->|"400 separate pages in 60s"| PD["PagerDuty Rate-Limited"]

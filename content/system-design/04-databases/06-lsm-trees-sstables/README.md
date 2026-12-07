@@ -36,13 +36,10 @@ A million IoT sensors each send a reading every 10 seconds: **100,000 writes per
 
 ```mermaid
 flowchart TB
-    W["write: sensor 81, t, 21.4 C"] --> WAL["1. Commit log WAL<br/>DISK, sequential append"]
-    W --> MT["2. Memtable<br/>MEMORY, sorted skip list or tree<br/>fills to 64 MB"]
-    MT -- "flush when full" --> S3["SSTable 3, newest<br/>a to z sorted + small index"]
-    S3 --- S2["SSTable 2"]
-    S2 --- S1["SSTable 1, oldest"]
-    S1 -.-> N["Immutable files<br/>update = newer entry for the key<br/>delete = tombstone marker"]
-    WAL -. "segment dropped after its memtable is flushed" .-> S3
+    W["Write: sensor 81, 21.4 C"] --> WAL["1. Commit log (WAL)<br/>sequential append on disk"]
+    W --> MT["2. Memtable (RAM)<br/>sorted skip list (64 MB)"]
+    MT -- "flush when full" --> S3["SSTable 3 (newest) -> 2 -> 1 (oldest)<br/>immutable sorted files + tombstones"]
+    WAL -. "dropped after flush" .-> S3
 ```
 
 *Figure 1. Writes touch only the end of the log and memory. Flushing writes a whole sorted file in one sequential pass.*
@@ -50,13 +47,12 @@ flowchart TB
 ### The Read Path: Newest First, Bloom Filters Skip the Rest
 
 ```mermaid
-flowchart LR
-    G["GET sensor 8120261104"] --> M["Memtable: not here"]
-    M --> T3["SSTable 3<br/>bloom: definitely not, skip"]
-    T3 --> T2["SSTable 2<br/>bloom: maybe"]
-    T2 --> IDX["sparse index, one block read"]
-    IDX --> HIT["found: newest value wins"]
-    T2 -. "never reached" .-> T1["SSTable 1<br/>never checked"]
+flowchart TD
+    G["GET sensor_81"] --> M["Memtable: miss"]
+    M --> T3["SSTable 3 (Bloom: no, skip)"]
+    T3 --> T2["SSTable 2 (Bloom: maybe)"]
+    T2 --> IDX["Sparse index: 1 block read -> HIT"]
+    T2 -. "never reached" .-> T1["SSTable 1 (skipped)"]
 ```
 
 *Figure 2. Only one file is actually read from disk. Bloom filters and sparse indexes are small enough to stay in memory. Skipped files cost a memory check, not a disk read.*
@@ -111,11 +107,10 @@ Over time SSTables pile up, full of old versions and tombstones. Compaction merg
 | `a=7`, `c=TOMBSTONE`, `d=4` | `a=1`, `b=2`, `c=3` | `a=7`, `b=2`, `d=4` (old `a=1` dropped; `c` and its tombstone gone) |
 
 ```mermaid
-flowchart LR
-    N["Newer SSTable<br/>a=7  c=TOMBSTONE  d=4"] --> C["Compaction<br/>one sequential merge pass"]
-    O["Older SSTable<br/>a=1  b=2  c=3"] --> C
-    C --> R["Merged SSTable<br/>a=7  b=2  d=4"]
-    C -. "tombstone dropped only when no older file<br/>or lagging replica can still hold the key" .-> R
+flowchart TD
+    N["Newer SSTable: a=7, c=TOMBSTONE, d=4"] --> C["Compaction (sequential merge)"]
+    O["Older SSTable: a=1, b=2, c=3"] --> C
+    C -- "drop tombstone if no older copy" --> R["Merged SSTable: a=7, b=2, d=4"]
 ```
 
 *Figure 3. Inputs are already sorted, so merging is one sequential pass. A tombstone can only be dropped once no older copy of the key could still exist.*
@@ -214,18 +209,14 @@ $$2.7\times 10^{7} \times 10\ \text{bits} = 2.7\times10^{8}\ \text{bits} \approx
 ```mermaid
 sequenceDiagram
     participant Job as Cleanup job
-    participant C as Cassandra node
-    participant MT as Memtable / SSTables
+    participant C as Cassandra + SSTables
     participant App as API reads
-    Job->>C: DELETE x 40,000,000 (each writes a tombstone)
-    C->>MT: append tombstones (fast writes, disk grows)
+    Job->>C: DELETE 40M rows (writes tombstones)
     App->>C: SELECT events WHERE partition = p
-    C->>MT: merge SSTables, skip 100k+ tombstones per read
-    MT-->>App: TombstoneOverwhelmingException / 4 s latency
-    Note over C,MT: tombstones purgeable only after gc_grace_seconds (10 days) and compaction
-    Note over Job,C: Fix: TTL on write, TWCS, drop whole partitions · reduce gc_grace after repair
+    C-->>App: Scans 100k+ tombstones -> 4s / exception
+    Note over Job,C: Fix: Write-time TTL + TWCS (drop whole windows)
     Job->>C: INSERT ... USING TTL 7776000
-    C->>MT: expired SSTables dropped whole at window end
+    C-->>App: Expired SSTables dropped whole; 8 ms reads
 ```
 
 **Root cause:** Deletes in an LSM are writes; the "deleted" data and tombstones remain until compaction *and* `gc_grace_seconds` allow purging.

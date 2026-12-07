@@ -42,19 +42,15 @@ Before OAuth, if a budgeting app wanted to read your bank transactions, you had 
 sequenceDiagram
     participant U as User / Browser
     participant C as Client App
-    participant AS as Authorization Server
-    participant RS as Resource Server (API)
+    participant AS as Auth & Resource Server
 
-    Note over C: Generate code_verifier (random) & code_challenge = SHA256(verifier)
-    C->>U: Redirect to /authorize?response_type=code&code_challenge=...&state=...
-    U->>AS: Login + Consent ("Allow read:orders?")
-    AS-->>U: 302 Redirect to redirect_uri?code=AUTH_CODE&state=...
-    U->>C: Follow callback (verify state matches!)
-    C->>AS: POST /oauth/token (code=AUTH_CODE, code_verifier=..., client_secret?)
-    AS->>AS: Verify SHA256(code_verifier) == stored code_challenge
-    AS-->>C: 200 OK {access_token, refresh_token, scope}
-    C->>RS: GET /v1/orders (Authorization: Bearer access_token)
-    RS-->>C: 200 OK (Scoped data)
+    C->>U: Redirect /authorize?code_challenge=SHA256(v)&state
+    U->>AS: Login + Consent -> 302 /callback?code&state
+    U->>C: Callback (verify state matches!)
+    C->>AS: POST /oauth/token (code, code_verifier)
+    AS-->>C: 200 OK {access_token, refresh_token}
+    C->>AS: GET /v1/orders (Bearer access_token)
+    AS-->>C: 200 OK (Scoped data)
 ```
 
 ### OAuth 2.0 / 2.1 Grant Types Comparison
@@ -144,10 +140,10 @@ A mobile app connects to its backend via OAuth 2.0 Authorization Code + PKCE:
 ## 7. Protocol Deep Dive: Scopes vs Permissions & BFF Pattern
 
 ```mermaid
-flowchart LR
+flowchart TD
     SPA["Browser SPA"] -->|"HttpOnly Session Cookie"| BFF["Backend-for-Frontend (BFF)"]
-    BFF -->|"Confidential Client: code + client_secret + PKCE"| AS["Authorization Server"]
-    BFF -->|"Authorization: Bearer access_token"| RS["Resource Server (API)"]
+    BFF -->|"code + client_secret + PKCE"| AS["Authorization Server"]
+    BFF -->|"Bearer access_token"| RS["Resource Server (API)"]
 ```
 
 | Question | Answer |
@@ -193,17 +189,16 @@ An enterprise SaaS platform registered `https://*.acme.com/callback` as an allow
 
 ```mermaid
 sequenceDiagram
-    participant Attacker
-    participant Victim as Victim Browser
-    participant AS as Auth Server
-    participant OpenRedir as events.acme.com/go
+    participant A as Attacker
+    participant V as Victim Browser
+    participant S as Auth Server & OpenRedir
 
-    Attacker->>Victim: Sends link: /authorize?client_id=acme&redirect_uri=https://events.acme.com/go?url=https://evil.com
-    AS->>AS: Wildcard *.acme.com matches! User already logged in (SSO)
-    AS-->>Victim: 302 -> events.acme.com/go?url=https://evil.com&code=SECRET_CODE
-    Victim->>OpenRedir: Follows redirect
-    OpenRedir-->>Victim: 302 -> https://evil.com?code=SECRET_CODE
-    Attacker->>AS: Exchanges SECRET_CODE -> Full Account Access!
+    A->>V: Link /authorize?redirect_uri=events.acme.com/go?url=evil.com
+    S->>S: Wildcard *.acme.com matches! (User already SSO'd)
+    S-->>V: 302 -> events.acme.com/go?url=evil.com&code=SECRET
+    V->>S: Follows open redirect
+    S-->>V: 302 -> https://evil.com?code=SECRET
+    A->>S: Exchanges SECRET -> Account Access!
 ```
 
 - **Root Cause:** (1) Wildcard `redirect_uri` allowed any subdomain path, (2) PKCE was not enforced, and (3) an open redirector forwarded the `code` query parameter to `evil.com`.

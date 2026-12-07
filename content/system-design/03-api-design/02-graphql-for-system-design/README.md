@@ -179,17 +179,15 @@ query ProductPage {
 ```mermaid
 sequenceDiagram
     participant App as Mobile App
-    participant GQL as GraphQL BFF
-    participant DL as DataLoader
+    participant GQL as GraphQL BFF + DataLoader
     participant DB as Databases
 
     App->>GQL: POST /graphql ProductPage
     GQL->>GQL: validate depth/cost
     GQL->>DB: load product 7
-    GQL->>DL: load reviews(7), seller(31), related(7)
-    DL->>DB: WHERE product_id IN (...) / seller IN (...)
-    DB-->>DL: batched rows
-    DL-->>GQL: maps by id
+    GQL->>GQL: DataLoader batch keys
+    GQL->>DB: WHERE id IN (...)
+    DB-->>GQL: batched rows
     GQL-->>App: JSON matching query shape
 ```
 

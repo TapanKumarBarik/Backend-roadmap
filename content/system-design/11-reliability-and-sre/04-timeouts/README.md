@@ -35,20 +35,22 @@ Your checkout service handles 500 req/s with 200 worker threads and a 10-ms aver
 
 ## 2. Anatomy: Cascading Thread Exhaustion vs Deadline Propagation
 
+#### Without Timeouts (1 slow dependency pins all workers)
+
 ```mermaid
-flowchart LR
-    subgraph bad["No Timeout: 1 Slow Dependency Pins All Workers"]
-        direction LR
-        U1["500 req/s"] --> API1["API (200 Threads)"]
-        API1 -->|"No Timeout (Hangs 60s+)"| F1["Stalled Fraud Service"]
-        API1 -. "All 200 threads pinned in 0.4s!" .-> X["/login & /healthz FAIL"]
-    end
-    subgraph good["With Deadlines: Fail Fast & Propagate Remaining Budget"]
-        direction LR
-        U2["500 req/s"] -->|"Deadline: 1000ms"| API2["API (200 Threads)"]
-        API2 -->|"Remaining: 800ms"| F2["Fraud Service (Timeout 800ms)"]
-        F2 -. "Aborts at 800ms; thread freed" .-> FB["Fallback / 504"]
-    end
+flowchart TD
+    U1["500 req/s"] --> API1["API (200 Threads)"]
+    API1 -->|"Hangs 60s+"| F1["Stalled Fraud"]
+    API1 -. "All pinned in 0.4s" .-> X["/login FAIL"]
+```
+
+#### With Deadlines (fail fast and propagate remaining budget)
+
+```mermaid
+flowchart TD
+    U2["500 req/s"] -->|"1000ms"| API2["API (200 Threads)"]
+    API2 -->|"800ms left"| F2["Fraud (800ms)"]
+    F2 -. "Aborts; freed" .-> FB["Fallback / 504"]
 ```
 
 Notice two distinct mechanisms:
@@ -148,22 +150,17 @@ What happens when **Client Timeout < Server Timeout** without cancellation propa
 
 ```mermaid
 sequenceDiagram
-    participant C as Mobile Client
-    participant GW as API Gateway (Deadline: 2000ms)
+    participant GW as Client / GW (2000ms)
     participant Ord as Order Service
-    participant DB as Postgres (statement_timeout)
-    C->>GW: POST /order
-    GW->>Ord: POST /internal/order (X-Deadline: +1950ms)
-    Note over Ord: Local work takes 150ms -> 1800ms left
-    Ord->>DB: SET LOCAL statement_timeout = '1800ms' · INSERT...
+    participant DB as Postgres
+    GW->>Ord: POST /order (X-Deadline: +1950ms)
+    Ord->>DB: SET statement_timeout = 1800ms (-150ms work)
     alt DB responds in 40ms
         DB-->>Ord: OK
         Ord-->>GW: 200 OK
-        GW-->>C: 200 OK
     else DB stalls > 1800ms
-        DB--xOrd: ERROR: canceling statement due to statement timeout
+        DB--xOrd: Statement timeout error
         Ord-->>GW: 504 Gateway Timeout
-        GW-->>C: 504 Gateway Timeout
     end
 ```
 
@@ -205,9 +202,9 @@ sequenceDiagram
 A Go microservice handled user profile reads and optionally fetched avatar metadata from a third-party S3-backed proxy using `http.Get(url)` (which uses `http.DefaultClient` with **Timeout = 0 / infinite**).
 
 ```mermaid
-flowchart LR
-    T["Third-Party Avatar Proxy (Packet Blackhole)"]
+flowchart TD
     API["Profile Service (http.Get -> No Timeout)"]
+    T["Third-Party Avatar Proxy (Packet Blackhole)"]
     DB["Postgres Connection Pool (Max 100)"]
     API -->|"Goroutines leak forever"| T
     API -->|"Holds DB connections open"| DB

@@ -68,17 +68,15 @@ Suppose you open Flipkart on your phone, type `"running shoes"`, and tap Search:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Phone as "Client (Phone App)"
-    participant Net as "Network (Wi-Fi + ISP + Fiber)"
-    participant API as "Server (Flipkart Backend)"
+    actor Phone as "Client (Phone)"
+    participant Net as "Network (Wi-Fi + ISP)"
+    participant API as "Server (Backend)"
 
-    Note over Phone,API: Step 1-2: Ask & Travel
-    Phone->>Net: "Request: search running shoes"
-    Net->>API: "Carry bytes across hops (~25 ms one-way)"
-    Note over API: Step 3: Work (lookup index & stock)
-    API->>Net: "Response: top 40 matching products + image URLs"
-    Net->>Phone: "Deliver answer (~25 ms back)"
-    Note over Phone: Step 4-5: Answer & Show UI (1 RTT complete!)
+    Phone->>Net: "1-2. Request: search running shoes"
+    Net->>API: "Carry bytes (~25 ms one-way)"
+    Note over API: 3. Work: lookup index & stock
+    API->>Net: "4. Response: top 40 products + URLs"
+    Net->>Phone: "5. Deliver answer (~25 ms back, 1 RTT)"
 ```
 
 1. **Ask:** The phone builds a tiny message requesting products matching `"running shoes"`.
@@ -168,17 +166,17 @@ Think of **IRCTC Tatkal ticket booking at 10:00 AM**: millions of clients fire r
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Users as "100,000 Flash-Sale Clients"
-    participant API as "Gateway & App Servers"
-    participant DB as "Primary Inventory DB"
+    actor Users as "100k Flash-Sale Clients"
+    participant API as "Gateway & App"
+    participant DB as "Primary DB"
 
     Users->>API: "10:00:00 Surge (100k RPS)"
-    API->>DB: "Acquire row lock on discounted SKU"
+    API->>DB: "Acquire row lock on SKU"
     Note over DB: "3s lock contention stall!"
-    Note over Users: "Client timeout triggers at 2.0s (no response)"
-    Users->>API: "Immediate Fixed-Wait Retry x3 = 300k RPS!"
-    Note over API: "Server threads & DB connections exhaust instantly!"
-    Users->>API: "Retried POST /pay without Idempotency-Key -> double charges!"
+    Note over Users: "2.0s client timeout (no reply)"
+    Users->>API: "Immediate Retry x3 = 300k RPS!"
+    Note over API: "Threads & DB pool exhaust!"
+    Users->>API: "Retry POST /pay (no Idempotency-Key)"
 ```
 
 1. A brief lock contention delayed database queries to `3.2 seconds`, just above the client SDK's hardcoded `2.0 s` timeout.

@@ -53,12 +53,14 @@ $$
 > **The Observability Gap:** Gateway `429` counts show rejects; they do **not** show boundary double-burst *allows*. Measure **requests in rolling 1 s / 10 s** histograms per key, not only per-minute counters, or you will bless a fixed-window design that still melts origin.
 
 ```mermaid
-flowchart TB
+flowchart TD
     subgraph FW[Fixed window]
+      direction TB
       A[100 at 12:00:59] --> B[100 at 12:01:00]
       B --> C[200 in 2s allowed]
     end
     subgraph TB[Token bucket]
+      direction TB
       D[capacity 20] --> E[refill 100/min]
       E --> F[burst then pace]
     end

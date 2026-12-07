@@ -40,12 +40,10 @@ When checkout is down and the company is losing \$10,000/minute, 15 engineers pi
 ## 2. Anatomy: Incident Lifecycle & Command Structure
 
 ```mermaid
-flowchart LR
-    D["1. Detect & Declare (SEV-1..4)"] --> C["2. Assemble ICS (IC + Ops + Comms + Scribe)"]
-    C --> M["3. Mitigate Loop (15-min checkpoints -> Rollback/Failover)"]
+flowchart TD
+    D["1. Detect & Declare (SEV-1..4) -> 2. Assemble ICS"] --> M["3. Mitigate Loop (15m checkpoints -> Rollback)"]
     M -->|"SLIs Green"| R["4. Resolve & Update Status Page"]
-    R --> P["5. Blameless Postmortem (Within 48h)"]
-    P --> A["6. Track Action Items (P0/P1 SLOs)"]
+    R --> P["5. Blameless Postmortem (48h) -> 6. P0/P1 SLOs"]
 ```
 
 In a SEV-1, the **IC** opens a dedicated incident channel/bridge, assigns **Ops** (hands on keyboard), **Comms** (status page + exec Slack every 15–30 min), and **Scribe** (live timeline). Every 15 minutes, the IC runs a quick sync: *"What is our current hypothesis, what are we trying next, and if it doesn't work in 10 minutes, what is our rollback?"*
@@ -133,14 +131,12 @@ At $\$4{,}000/\text{min}$ revenue, cutting MTTR from $90\text{ min}$ to $15\text
 sequenceDiagram
     participant IC as "Incident Commander"
     participant Team as "Ops & Eng Team"
-    participant Doc as "Postmortem Doc"
-    participant Eng as "Eng Leadership Review"
+    participant Doc as "Postmortem -> Leadership"
 
     IC->>Doc: Export Scribe timeline + metrics graphs
-    Team->>Doc: Fill Summary, Root Causes (5 Whys), What Went Well/Poorly
-    Team->>Doc: Propose 1-3 P0/P1 Action Items (Owner + Due Date)
-    Team->>Eng: Review in weekly blameless incident review
-    Eng->>Team: Approve priority & track P0/P1 completion
+    Team->>Doc: Fill Summary, 5 Whys, What Went Well/Poorly
+    Team->>Doc: Propose 1-3 P0/P1 Actions (Owner + Due Date)
+    Doc->>Team: Weekly review: approve priority & track SLOs
 ```
 
 A great blameless postmortem has **6 concise sections**:
@@ -191,7 +187,7 @@ A great blameless postmortem has **6 concise sections**:
 During a major API outage, two senior engineers both acted as self-appointed leaders in the same Slack channel. One spent 40 minutes trying to hot-patch a regex in production while the other asked for database metrics. Nobody owned external comms, so the CEO and Support Lead pinged both engineers directly every 5 minutes. Total outage: **78 minutes**.
 
 ```mermaid
-flowchart LR
+flowchart TD
     OUT["API Outage"] -->|"No IC"| CHAOS["2 Engineers Debug Differently + Exec DMs"]
     CHAOS -->|"40m wasted"| LATE["Rollback Finally Run at T+65m"]
     OUT -->|"With ICS"| IC["1 IC: Rollback at T+10m + Comms Handles Execs"]

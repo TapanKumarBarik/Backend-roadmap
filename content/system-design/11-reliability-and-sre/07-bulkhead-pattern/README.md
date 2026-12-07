@@ -39,21 +39,22 @@ In a backend service, the shared "hull" is your finite pool of OS threads, gorou
 
 ## 2. Anatomy: Shared Pool vs. Partitioned Bulkheads
 
+#### Without Bulkhead (shared 200-worker pool)
+
 ```mermaid
 flowchart LR
-    subgraph shared["Without Bulkhead: Shared 200-Worker Pool"]
-        R1["Traffic: Checkout + Catalog + Recs"] --> P1["Shared Pool (200 workers)"]
-        P1 -->|"180 workers stuck"| REC1["Recommendations (30s stall)"]
-        P1 -->|"Starved (0 free)"| CHK1["Checkout (503 Queue Full)"]
-    end
-    subgraph isolated["With Bulkhead: Isolated Compartments"]
-        R2["Checkout Traffic"] --> P2["Checkout Pool (120 workers)"]
-        R3["Catalog Traffic"] --> P3["Catalog Pool (60 workers)"]
-        R4["Recs Traffic"] --> P4["Recs Pool (20 workers, cap hit -> fast fallback)"]
-        P2 --> CHK2["Checkout (Healthy, 25ms)"]
-        P3 --> CAT2["Catalog (Healthy, 15ms)"]
-        P4 -->|"Max 20 in-flight"| REC2["Recommendations (30s stall)"]
-    end
+    R1["All Traffic"] --> P1["Shared Pool (200)"]
+    P1 -->|"180 stuck"| REC1["Recs (30s stall)"]
+    P1 -->|"0 free"| CHK1["Checkout (503)"]
+```
+
+#### With Bulkhead (isolated compartments)
+
+```mermaid
+flowchart TD
+    R2["Checkout"] --> P2["Pool (120)"] --> CHK2["Healthy (25ms)"]
+    R3["Catalog"] --> P3["Pool (60)"] --> CAT2["Healthy (15ms)"]
+    R4["Recs"] --> P4["Pool (20, cap->fallback)"] --> REC2["Recs (30s stall)"]
 ```
 
 When Recommendations stalls in the isolated design, at most 20 workers are tied up. The 21st concurrent `/recommendations` call hits the bulkhead limit immediately (`0 ms` wait if queue = 0) and triggers a fallback (e.g., cached popular items), while Checkout and Catalog continue serving at 100% SLO.
@@ -154,20 +155,18 @@ The fourth row highlights the **utilization vs. isolation trade-off**: partition
 
 ```mermaid
 sequenceDiagram
-    participant C as Caller Request
-    participant B as Bulkhead (max=2, wait=10ms)
-    participant D as Downstream Service
-    participant F as Fallback Handler
+    participant C as Caller / Fallback
+    participant B as Bulkhead (max=2, 10ms)
+    participant D as Downstream
 
-    C->>B: Acquire permit (in-flight = 1)
-    B->>D: Forward call #1 (slow: 5s)
-    C->>B: Acquire permit (in-flight = 2)
-    B->>D: Forward call #2 (slow: 5s)
-    C->>B: Acquire permit (in-flight = 2, full!)
+    C->>B: Acquire #1 (in-flight=1)
+    B->>D: Forward #1 (5s stall)
+    C->>B: Acquire #2 (in-flight=2)
+    B->>D: Forward #2 (5s stall)
+    C->>B: Acquire #3 (full!)
     Note over B: Wait up to 10ms
-    B-->>C: BulkheadFullException (after 10ms)
-    C->>F: Invoke fallback (cached/degraded response)
-    F-->>C: 200 OK (degraded flag = true, 12ms total)
+    B-->>C: BulkheadFullException
+    C->>C: Return cached fallback (200 OK, 12ms)
 ```
 
 | Question | Answer |
@@ -211,18 +210,16 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant U as Users (Search & Checkout)
-    participant LB as Load Balancer
-    participant API as Monolith (Shared 250-Thread Pool)
-    participant Tax as 3rd-Party Tax API (12s stall)
+    participant LB as Users / LB
+    participant API as Monolith (250 Threads)
+    participant Tax as Tax API (12s stall)
 
-    U->>LB: GET /search & POST /checkout
-    LB->>API: Forward all requests
-    API->>Tax: Synchronous HTTP call (no bulkhead, 30s timeout)
-    Note over API: 250 threads block on Tax within 4 seconds
-    U->>LB: GET /search
-    LB->>API: Rejected (thread pool exhausted -> 503)
-    API-->>LB: /healthz times out -> LB marks all pods dead!
+    LB->>API: GET /search & POST /checkout
+    API->>Tax: Sync HTTP (no bulkhead, 30s)
+    Note over API: 250 threads block in 4s
+    LB->>API: GET /search
+    API-->>LB: 503 Pool exhausted
+    API-->>LB: /healthz times out -> Pods dead!
 ```
 
 **Root Cause:**

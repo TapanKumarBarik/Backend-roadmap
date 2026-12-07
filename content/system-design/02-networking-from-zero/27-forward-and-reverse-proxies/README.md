@@ -56,23 +56,31 @@ With **HTTPS**, the browser cannot let a standard proxy read URL paths or cookie
 
 *(Note: Enterprise security appliances that perform "TLS inspection" act as a deliberate Man-in-the-Middle by terminating the tunnel using a corporate Root CA pre-installed on managed employee laptops.)*
 
+#### 1. Forward Proxy (Client-Side HTTP CONNECT Tunnel)
+
 ```mermaid
 sequenceDiagram
     participant Browser as Corporate Laptop
-    participant FwdProxy as Forward Proxy (Egress 3128)
-    participant RevProxy as Reverse Proxy (ALB / Envoy 443)
-    participant OriginApp as Origin App Pod (8080)
+    participant FwdProxy as Forward Proxy (:3128)
+    participant RevProxy as Reverse Proxy (:443)
 
-    Note over Browser,FwdProxy: Outbound Client-Side Tunnel (HTTP CONNECT)
-    Browser->>FwdProxy: CONNECT api.vendor.com port 443
-    FwdProxy->>RevProxy: TCP SYN/SYN-ACK/ACK to api.vendor.com 443
+    Browser->>FwdProxy: CONNECT api.vendor.com:443
+    FwdProxy->>RevProxy: TCP SYN / SYN-ACK / ACK
     FwdProxy-->>Browser: 200 Connection Established
-    Browser->>RevProxy: End-to-End TLS 1.3 ClientHello (tunneled through FwdProxy)
-    RevProxy-->>Browser: ServerHello + Certificate + Finished
-    Note over RevProxy,OriginApp: Inbound Server-Side L7 Termination
+    Browser->>RevProxy: End-to-End TLS 1.3 (tunneled)
+```
+
+#### 2. Reverse Proxy (Server-Side L7 Termination)
+
+```mermaid
+sequenceDiagram
+    participant Browser as Corporate Laptop
+    participant RevProxy as Reverse Proxy (ALB / Envoy :443)
+    participant OriginApp as Origin App Pod (:8080)
+
     Browser->>RevProxy: Encrypted GET /v1/orders
-    Note over RevProxy: Decrypts TLS, runs WAF, strips hop-by-hop headers, appends XFF
-    RevProxy->>OriginApp: Plain HTTP/1.1 GET /v1/orders over pooled LAN socket
+    Note over RevProxy: Decrypts TLS, runs WAF, appends XFF
+    RevProxy->>OriginApp: Plain HTTP/1.1 GET /v1/orders (LAN pool)
     OriginApp-->>RevProxy: 200 OK JSON
     RevProxy-->>Browser: Encrypted 200 OK JSON
 ```
@@ -91,13 +99,12 @@ When traffic arrives at your infrastructure, a reverse proxy operates at one of 
   The proxy completes TCP and **terminates TLS 1.3** using your certificate and private key, parses every HTTP frame, enforces WAF signatures and token-bucket rate limits, rewrites headers, compresses bodies (`br`/`gzip`), and dispatches requests to backends over **warm, persistent connection pools** (often HTTP/1.1 or HTTP/2 over private VPC TLS or plaintext).
 
 ```mermaid
-flowchart LR
-    Client["Client (TLS 1.3 Request)"] --> Choice{"Proxy Layer?"}
-    Choice -->|"L4 Passthrough (NLB / HAProxy TCP)"| Peek["Peek IP + Port + Optional TLS SNI"]
-    Peek -->|"Forward Encrypted Bytes (PROXY Protocol v2)"| PodTLS["Backend Pod Terminates TLS / mTLS"]
-    Choice -->|"L7 Termination (ALB / Envoy / Nginx)"| Term["Decrypt TLS + Parse HTTP Headers & Path"]
-    Term --> Policy["WAF + Rate Limit + Canary Route + Header Sanitize"]
-    Policy -->|"Reused Upstream Pool (HTTP/1.1 or h2c/mTLS)"| PodHTTP["Backend App Pod (Port 8080)"]
+flowchart TD
+    Client["Client (TLS 1.3)"] --> Choice{"Proxy?"}
+    Choice -->|"L4 (NLB)"| Peek["Peek IP + SNI<br/>(PROXY v2)"]
+    Peek --> PodTLS["Backend<br/>Terminates TLS"]
+    Choice -->|"L7 (ALB/Envoy)"| Term["Decrypt TLS +<br/>WAF / Canary"]
+    Term --> PodHTTP["Backend :8080<br/>(Pooled)"]
 ```
 
 *Figure 2. Reverse proxy architectures: L4 passthrough preserves end-to-end encryption at minimal overhead, whereas L7 termination unlocks WAF, routing, compression, and upstream connection pooling.*
@@ -251,15 +258,13 @@ If passive ejection can remove up to $p$ of the pool, a correlated blip can take
 sequenceDiagram
     participant Attacker as Attacker (203.0.113.55)
     participant CDN as Edge CDN (198.51.100.2)
-    participant Gateway as Vulnerable API Gateway
-    participant AuthSvc as Backend Service
+    participant Gateway as API Gateway -> Backend
 
-    Attacker->>CDN: GET /login with XFF 10.0.0.99 and Connection X-Tenant-Verified
-    CDN->>Gateway: Appends 203.0.113.55 so XFF is 10.0.0.99, 203.0.113.55
-    Note over Gateway: Bug 1 reads leftmost XFF[0] = 10.0.0.99 (skips rate limit!)
-    Note over Gateway: Gateway sets X-Tenant-Verified true then runs naive hop-by-hop strip
-    Note over Gateway: Bug 2 deletes X-Tenant-Verified because Connection listed it!
-    Gateway->>AuthSvc: Forwards spoofed XFF and missing/tampered headers
+    Attacker->>CDN: GET /login (XFF 10.0.0.99, Connection: X-Tenant-Verified)
+    CDN->>Gateway: Appends 203.0.113.55 -> XFF: 10.0.0.99, 203.0.113.55
+    Note over Gateway: Bug 1: Reads XFF[0]=10.0.0.99 (skips rate limit!)
+    Note over Gateway: Bug 2: Sets X-Tenant-Verified, then hop-by-hop strips it!
+    Gateway-->>Attacker: Backend receives spoofed XFF & missing header!
 ```
 
 ### Root Cause Analysis

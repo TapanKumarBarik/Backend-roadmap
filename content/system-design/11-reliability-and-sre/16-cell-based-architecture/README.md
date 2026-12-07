@@ -37,19 +37,13 @@ In a traditional horizontally scaled microservice fleet, 100 stateless API pods 
 ## 2. Anatomy: Cell Router + Isolated Cells + Shuffle Sharding
 
 ```mermaid
-flowchart LR
-    C1["Tenant A Request"] --> R["Thin Cell Router (Static Lookup)"]
-    C2["Tenant B Request"] --> R
-    subgraph Cell1["Cell 1 (5% Blast Radius)"]
-        A1["App Pods"] --> D1[("DB 1")]
-        A1 --> Q1["Queue 1"]
-    end
-    subgraph Cell2["Cell 2 (5% Blast Radius)"]
-        A2["App Pods"] --> D2[("DB 2")]
-        A2 --> Q2["Queue 2"]
-    end
-    R -->|"Tenant A -> Cell 1"| A1
-    R -->|"Tenant B -> Cell 2"| A2
+flowchart TD
+    C1["Tenant A"] --> R["Thin Cell Router (Static)"]
+    C2["Tenant B"] --> R
+    R -->|"Cell 1 (5% Blast)"| A1["App 1"]
+    R -->|"Cell 2 (5% Blast)"| A2["App 2"]
+    A1 --> D1[("DB 1")] & Q1["Queue 1"]
+    A2 --> D2[("DB 2")] & Q2["Queue 2"]
 ```
 
 Notice the **Cell Router** must be as simple and statically stable as possible (e.g., an in-memory consistent-hash or static routing table)—if the router itself needs a complex database query on every request, it becomes a global single point of failure.
@@ -140,17 +134,14 @@ A SaaS messaging platform serves 100,000 workspaces:
 
 ```mermaid
 sequenceDiagram
-    participant U as Client (Tenant T42)
-    participant E as Edge / Cell Router
+    participant E as Client / Cell Router
+    participant W2 as Worker 5 (Crashed!)
     participant W1 as Worker 2 (Healthy)
-    participant W2 as Worker 5 (Crashed by Poison Pill!)
-    U->>E: POST /api/events (Tenant: T42)
-    Note over E: Hash(T42) -> Shuffle Shard {W2, W5}
-    E->>W2: Try Worker 5 (timeout 200ms)
+    Note over E: Hash(T42) -> Shard {W2, W5}
+    E->>W2: POST /events (timeout 200ms)
     W2--xE: 503 / Timeout
     E->>W1: Failover to Worker 2
-    W1-->>E: 200 OK
-    E-->>U: 200 OK (T42 unaffected by W5 crash!)
+    W1-->>E: 200 OK (T42 unaffected)
 ```
 
 ### When NOT to Use Cell-Based Architecture
@@ -189,10 +180,10 @@ sequenceDiagram
 AWS famously documented how **Route53** and **Hyperplane** use **shuffle sharding** to protect millions of customers from DDoS attacks and "query-of-death" bugs.
 
 ```mermaid
-flowchart LR
-    Bad["Toxic Tenant (Shard {W1, W2})"] -->|"Floods"| W1["Worker 1 (Overloaded)"]
-    Bad -->|"Floods"| W2["Worker 2 (Overloaded)"]
-    Good["Normal Tenant (Shard {W1, W4})"] -->|"W1 Fails -> Retries W4"| W4["Worker 4 (Healthy 100%)"]
+flowchart TD
+    Bad["Toxic {W1, W2}"] -->|"Floods"| W1["Worker 1"]
+    Bad -->|"Floods"| W2["Worker 2"]
+    Good["Normal {W1, W4}"] -->|"Retry W4"| W4["Worker 4 (OK)"]
 ```
 
 - **Problem:** In a standard 8-worker fleet split into 4 fixed 2-worker cells, a toxic tenant takes down 25% of all customers sharing its cell.

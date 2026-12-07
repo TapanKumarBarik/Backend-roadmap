@@ -122,25 +122,33 @@ The trend is the point, not the absolute numbers (real pause distributions diffe
 
 ## 7. Protocol Deep Dive: Lease Election With Fencing
 
+#### Phase 1: Leader A acquires lease, then pauses
+
 ```mermaid
 sequenceDiagram
     participant A as Leader A
     participant E as etcd
-    participant B as Candidate B
     participant S as Storage
-    A->>E: create /leader if absent (lease 15 s)
+    A->>E: create /leader (lease 15 s)
     E-->>A: ok, token 33
     A->>S: write (token 33)
     S-->>A: accepted
-    Note over A: GC pause, 20 s, no renewal
-    E->>E: lease expires, key deleted
-    B->>E: create /leader if absent
-    E-->>B: ok, token 34
+    Note over A,E: A pauses 20 s; lease expires
+```
+
+#### Phase 2: Candidate B takes over and fences stale A
+
+```mermaid
+sequenceDiagram
+    participant A as Leader A (stale)
+    participant B as Candidate B
+    participant S as Storage
+    Note over B: acquires /leader from etcd (token 34)
     B->>S: write (token 34)
     S-->>B: accepted
     Note over A: wakes up, still believes it leads
     A->>S: write (token 33)
-    S-->>A: rejected, 33 < 34
+    S-->>A: rejected (33 < 34)
 ```
 
 Timeline with a 15 s lease renewed every 5 s: A renews at $t=10$ (valid until 25), then freezes for 20 s. At $t=25$ the lease expires and B wins with token 34. At $t=30$ A wakes, believes it leads (its local check passed at $t=10$) and writes with token 33. Without the check at storage, A's write overwrites B's. With it, storage rejects it.
@@ -196,15 +204,13 @@ In *How to do distributed locking* (2016), Martin Kleppmann describes exactly th
 ```mermaid
 sequenceDiagram
     participant C1 as Client 1
-    participant L as Lock service
     participant C2 as Client 2
-    participant S as Storage
-    C1->>L: acquire (token 33)
-    Note over C1: long pause
-    L->>L: lease expires
-    C2->>L: acquire (token 34)
-    C2->>S: write (34), accepted
-    C1->>S: write (33), rejected
+    participant S as Lock & Storage
+    C1->>S: acquire lock (token 33)
+    Note over C1: long pause; lease expires
+    C2->>S: acquire lock (token 34)
+    C2->>S: write (token 34) -> accepted
+    C1->>S: write (token 33) -> rejected (33 < 34)
 ```
 
 **Lesson:** a lease gives you liveness (someone takes over); a fencing token gives you safety (the stale holder is harmless). You need both. Lesson 13 applies this to locks.

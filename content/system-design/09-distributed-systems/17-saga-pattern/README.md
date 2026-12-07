@@ -41,11 +41,11 @@ Lesson 15 explained *why* sagas exist: no transaction spans several databases. T
 Sagas work best when steps are ordered by how reversible they are:
 
 ```mermaid
-flowchart LR
-    A["1. create order PENDING<br/>compensatable"] --> B["2. reserve stock<br/>compensatable"]
-    B --> C["3. charge card<br/>PIVOT"]
-    C --> D["4. confirm order<br/>retriable"]
-    D --> E["5. send email<br/>retriable"]
+flowchart TD
+    A["1. create order PENDING (comp.)"] --> B["2. reserve stock (comp.)"]
+    B --> C["3. charge card (PIVOT)"]
+    C --> D["4. confirm order (retriable)"]
+    D --> E["5. send email (retriable)"]
     C -. fails .-> B2["release stock"] --> A2["cancel order"]
 ```
 
@@ -202,7 +202,7 @@ It lists when to use the pattern:
 And it adds a caution worth repeating in an interview: "The saga pattern is difficult to debug and its complexity increases with the number of microservices. The pattern requires a complex programming model that develops and designs compensating transactions for rolling back and undoing changes."
 
 ```mermaid
-flowchart LR
+flowchart TD
     S[Step Functions state machine] --> P[ProcessPayment]
     P -->|success| U[UpdateCustomerAccount]
     P -->|failure| C[Cancel Order]

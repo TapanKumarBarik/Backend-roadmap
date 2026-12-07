@@ -34,17 +34,11 @@ Almost every backend architecture debate navigates three recurring axes: Latency
 A mature trade-off isolates stale tolerance by domain criticality: accepting 60-second eventual consistency on high-traffic catalog reads while strictly bypassing caches on transactional money movements.
 
 ```mermaid
-flowchart TD
-    User["User Request"] --> Router{"Request Domain Path"}
-    
-    Router -->|"GET /products/101<br/>(High-Traffic Browse: Latency > Freshness)"| CacheCheck{"Redis Cache Hit?<br/>(60s TTL)"}
-    CacheCheck -- "Hit (98%)" --> FastResp["Return Cached Catalog Data<br/>(~1ms, ≤ 60s stale cost accepted)"]
-    CacheCheck -- "Miss (2%)" --> ReplicaDB[("Read Replica")]
-    ReplicaDB --> PopulateCache["Populate Redis TTL 60s"] --> FastResp
-
-    Router -->|"POST /checkout OR<br/>Recently Updated User (Read-Your-Writes)"| Bypass["Bypass Cache & Replicas<br/>(Consistency > Latency)"]
-    Bypass --> PrimaryDB[("Primary Database<br/>(Authoritative Exact Price & Balance)")]
-    PrimaryDB --> SafeResp["Return Exact Transactional Result<br/>(~15ms, zero stale price drift)"]
+flowchart LR
+    User["Req"] -->|"GET /products"| CacheCheck["Redis (60s)"]
+    CacheCheck -->|Hit| FastResp["~1ms"]
+    CacheCheck -->|Miss| ReplicaDB[("Replica")]
+    User -->|"POST /checkout"| PrimaryDB[("Primary (~15ms)")]
 ```
 
 ---
@@ -106,20 +100,17 @@ Because `get_product()` was shared across **both** the public browsing storefron
 sequenceDiagram
     autonumber
     actor Buyer as Flash Sale Buyer
-    participant Web as Storefront Browse UI
-    participant Checkout as Payment Service
-    participant Redis as Redis Cache (Stale!)
-    participant DB as PostgreSQL Primary (Price=$49)
+    participant Svc as Storefront & Checkout
+    participant Data as DB ($49) vs Redis ($199)
 
-    Note over DB: Admin drops laptop price from $199 to $49!
-    Buyer->>Web: View Laptop Page
-    Web->>DB: Reads Refreshed View -> Displays Price: $49!
-    
-    Buyer->>Checkout: Click "Pay Now" (Expects $49 Charge)
-    Checkout->>Redis: get_product("laptop_x") [Should NOT use Cache!]
-    Redis-->>Checkout: Cache Hit (Stale 30m TTL): Price = $199!
-    Checkout->>Buyer: Charges Credit Card $199!!
-    Note over Buyer,Checkout: Massive Pricing Violation & Support Outage!
+    Note over Data: Admin drops price $199 -> $49
+    Buyer->>Svc: View Laptop Page
+    Svc->>Data: Reads DB -> Displays $49!
+
+    Buyer->>Svc: Click "Pay Now" (expects $49)
+    Svc->>Data: Checkout reads stale Redis
+    Data-->>Svc: Stale 30m TTL: $199!
+    Svc-->>Buyer: Charges $199 (Price Mismatch!)
 ```
 
 #### Root Cause Analysis

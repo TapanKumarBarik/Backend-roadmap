@@ -37,14 +37,10 @@ A team locks down its runtime Kubernetes cluster with mTLS, NetworkPolicies, and
 ## 2. Anatomy: End-to-End Signed Build & Admission Pipeline
 
 ```mermaid
-flowchart LR
-    DEV["Developer (Signed Commit)"] -->|"1. PR + Lockfile"| CI["Isolated CI Runner (OIDC)"]
-    CI -->|"2. Build + Pin Digest"| REG[("OCI Registry (image@sha256)")]
-    CI -->|"3. Generate SBOM + Vuln Scan"| SBOM["Syft / Grype / Trivy"]
-    CI -->|"4. Keyless Sign + Provenance"| SIG["Sigstore (Fulcio + Rekor)"]
-    SIG -->|"5. Attach .sig & .att"| REG
-    REG -->|"6. Deploy Digest"| K8S["K8s Admission Controller (Kyverno)"]
-    K8S -->|"7. Verify cosign + SLSA"| POD["Production Pod"]
+flowchart TD
+    DEV["Dev (Signed Commit)"] -->|"1. PR + Lockfile"| CI["CI + Sigstore (OIDC, SBOM, cosign)"]
+    CI -->|"2. Push @sha256 + .sig/.att"| REG[("OCI Registry")]
+    REG -->|"3. K8s Admission (verify cosign + SLSA)"| POD["Prod Pod"]
 ```
 
 | Stage | Threat Mitigated | Concrete Control |
@@ -133,18 +129,16 @@ A critical RCE is disclosed in `libwebp` at 09:00 UTC:
 ```mermaid
 sequenceDiagram
     participant GH as GitHub Actions (OIDC)
-    participant Fulcio as Sigstore Fulcio CA
-    participant Rekor as Rekor Transparency Log
-    participant Reg as OCI Registry
-    participant K8s as K8s Admission Controller
-    GH->>Fulcio: 1. Send OIDC JWT + ephemeral public key
-    Fulcio-->>GH: 2. Issue 10-min X.509 cert (repo + workflow)
-    GH->>GH: 3. Sign image@sha256 with ephemeral private key
-    GH->>Rekor: 4. Upload signature + cert to append-only log
-    Rekor-->>GH: 5. Signed Inclusion Proof (SET)
-    GH->>Reg: 6. Push .sig & .att (SBOM/SLSA) alongside image
-    K8s->>Reg: 7. Fetch .sig + verify OIDC issuer/repo + Rekor proof
-    K8s-->>K8s: 8. Allow Pod if valid · Reject otherwise
+    participant Sig as Sigstore (Fulcio + Rekor)
+    participant Reg as OCI Registry & K8s
+
+    GH->>Sig: 1. Send OIDC JWT + ephemeral pubkey
+    Sig-->>GH: 2. Issue 10-min X.509 cert
+    GH->>GH: 3. Sign image@sha256 with privkey
+    GH->>Sig: 4. Upload sig + cert to Rekor log
+    Sig-->>GH: 5. Signed Inclusion Proof (SET)
+    GH->>Reg: 6. Push .sig & .att alongside image
+    Reg->>Reg: 7. K8s verifies OIDC + Rekor -> Allow/Reject
 ```
 
 | Question | Answer |
@@ -188,7 +182,7 @@ sequenceDiagram
 Both the 2020 SolarWinds Orion breach and the 2021 Codecov bash-uploader incident demonstrated the exact same structural gap: **the build environment was compromised and produced a malicious artifact that downstream consumers trusted without provenance verification.**
 
 ```mermaid
-flowchart LR
+flowchart TD
     SRC["Clean Git Repo"] -->|"Legitimate Code"| CI["Compromised Build Runner"]
     ATT["Attacker Injects Backdoor"] -->|"Modifies Binary / Env"| CI
     CI -->|"Publishes Tampered Artifact"| REG["Registry / Customers"]

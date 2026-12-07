@@ -52,20 +52,25 @@ Between the two halves the server is in **`CLOSE_WAIT`**: it got the goodbye and
 
 *Figure 2. The polite close: FIN and ACK in each direction. The server sits in CLOSE_WAIT until its app closes; the side that closed first waits in TIME_WAIT.*
 
+#### Active Closer States (Initiates FIN)
+
 ```mermaid
 stateDiagram-v2
-    [*] --> ESTABLISHED: Active and Passive sides open
-    state "Active Closer (Initiates FIN)" as Active {
-        ESTABLISHED --> FIN_WAIT_1: App calls close(), sends FIN
-        FIN_WAIT_1 --> FIN_WAIT_2: Receives peer ACK
-        FIN_WAIT_2 --> TIME_WAIT: Receives peer FIN, sends ACK
-        TIME_WAIT --> CLOSED: 60 s timer expires on Linux
-    }
-    state "Passive Closer (Receives FIN)" as Passive {
-        ESTABLISHED --> CLOSE_WAIT: Receives FIN, sends ACK
-        CLOSE_WAIT --> LAST_ACK: App finally calls close(), sends FIN
-        LAST_ACK --> CLOSED_P: Receives final ACK
-    }
+    [*] --> ESTABLISHED: Connection open
+    ESTABLISHED --> FIN_WAIT_1: App close(), send FIN
+    FIN_WAIT_1 --> FIN_WAIT_2: Receive peer ACK
+    FIN_WAIT_2 --> TIME_WAIT: Receive peer FIN, send ACK
+    TIME_WAIT --> CLOSED: 60s Linux timer expires
+```
+
+#### Passive Closer States (Receives FIN)
+
+```mermaid
+stateDiagram-v2
+    [*] --> ESTABLISHED: Connection open
+    ESTABLISHED --> CLOSE_WAIT: Receive FIN, send ACK
+    CLOSE_WAIT --> LAST_ACK: App close(), send FIN
+    LAST_ACK --> CLOSED: Receive final ACK
 ```
 
 ### `TIME_WAIT`: Why the Closer Waits
@@ -103,12 +108,11 @@ From [lesson 4](../04-ports-and-sockets/README.md): a connection is named by fou
 
 ```mermaid
 flowchart TD
-    A["Client Sends 1,000 req/s to 10.0.0.9:5432"] --> B{"Reusing Pooled Sockets?"}
-    B -->|No - New TCP connect and close per query| C["1,000 x 60s = 60,000 ports locked in TIME_WAIT"]
-    C --> D["Linux Ephemeral Range 32768-60999 (28,232 ports) Exhausted in ~28s"]
-    D --> E["EADDRNOTAVAIL: Cannot assign requested address"]
-    B -->|Yes - Connection Pool of 20 sockets| F["20 sockets stay ESTABLISHED across 1,000 req/s"]
-    F --> G["0 new TIME_WAIT locks per query - Healthy Latency"]
+    A["1,000 req/s to 10.0.0.9:5432"] --> B{"Pooled Sockets?"}
+    B -->|No: new connect + close| C["60k TIME_WAIT > 28,232 ports"]
+    C --> E["Exhausted in ~28s -> EADDRNOTAVAIL"]
+    B -->|Yes: 20-socket pool| F["20 sockets stay ESTABLISHED"]
+    F --> G["0 TIME_WAIT locks - healthy"]
 ```
 
 **The fixes, best first.** Reuse connections: open a few and send many requests over each, with keep-alive and connection pools ([lesson 29](../29-connection-pooling-and-keep-alive/README.md)). Widen the port range. Let Linux safely reuse ports in `TIME_WAIT` for new outgoing connections, with `tcp_tw_reuse`. Spread the calls over more server addresses.
@@ -300,17 +304,15 @@ Socket *state counts* are the most under-monitored production signal. A single t
 
 ```mermaid
 sequenceDiagram
-    participant C as Checkout Service (10.0.1.8)
-    participant F as Fraud-Scoring VIP (10.0.4.20:8443)
+    participant C as Checkout (10.0.1.8)
+    participant F as Fraud VIP (10.0.4.20:8443)
 
-    Note over C: Per-request handler creates new HTTP client (no pool)
-    C->>F: Req #1 on ephemeral port 32,768
+    Note over C: No pool (new client per req)
+    C->>F: Req #1 on :32768
     F-->>C: 200 OK
-    C->>F: FIN (Checkout closes socket first)
-    Note left of C: Port 32,768 locked in TIME_WAIT for 60 seconds
-    Note over C: 600 req/s x 60s = 36,000 ports needed against 28,232 available
-    C->>F: Req #28,233 calls connect()
-    Note left of C: Kernel returns EADDRNOTAVAIL immediately
+    C->>F: FIN (Checkout closes first)
+    Note over C: :32768 TIME_WAIT 60s (600/s x 60s = 36k > 28,232!)
+    C->>F: Req #28,233 -> EADDRNOTAVAIL!
 ```
 
 ### Root Cause Analysis

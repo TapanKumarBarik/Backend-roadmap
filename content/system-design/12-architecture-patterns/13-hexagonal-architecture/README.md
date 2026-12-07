@@ -37,30 +37,13 @@ In a classic 3-tier layered architecture (`Controller → Service → Repository
 ## 2. Anatomy: Traditional Layered vs Hexagonal (Ports & Adapters)
 
 ```mermaid
-flowchart LR
-    subgraph Driving["Driving Adapters (Left / Inbound)"]
-        HTTP["HTTP / REST Handler"]
-        KF["Kafka Consumer"]
-        TEST["Test Harness"]
-    end
-    subgraph Core["The Hexagon (Zero Infra Imports)"]
-        IP["Driving Port (UseCase Interface)"]
-        UC["Application Use Case & Domain"]
-        OP["Driven Port (Repo / Gateway Interface)"]
-        IP --> UC
-        UC --> OP
-    end
-    subgraph Driven["Driven Adapters (Right / Outbound)"]
-        PG["Postgres Adapter"]
-        MEM["In-Memory Fake"]
-        STR["Stripe Adapter"]
-    end
-    HTTP --> IP
-    KF --> IP
-    TEST --> IP
-    OP -.->|implements| PG
-    OP -.->|implements| MEM
-    OP -.->|implements| STR
+flowchart TD
+    HTTP["HTTP / Kafka / Tests"] --> IP["Driving Port"]
+    IP --> UC["Use Case & Domain"]
+    UC --> OP["Driven Port"]
+    OP -.->|impl| PG["Postgres Adapter"]
+    OP -.->|impl| MEM["In-Memory Fake"]
+    OP -.->|impl| STR["Stripe Adapter"]
 ```
 
 | Dimension | Classic 3-Tier Layered | Hexagonal (Ports & Adapters) |
@@ -144,23 +127,16 @@ A team writes `InMemoryOrderStore` for fast unit tests and `PostgresOrderStore` 
 
 ```mermaid
 sequenceDiagram
-    participant C as Client
-    participant HA as HttpAdapter (Driving)
-    participant P as OrderUseCase (Driving Port)
+    participant HA as Client / HttpAdapter
     participant UC as OrderService (Core)
-    participant OP as OrderStore (Driven Port)
-    participant PA as PostgresAdapter (Driven)
+    participant PA as OrderStore (Postgres)
 
-    C->>HA: POST /orders {"item":"sku-1","qty":2}
-    HA->>HA: Decode JSON -> PlaceOrderCmd
-    HA->>P: PlaceOrder(ctx, cmd)
-    P->>UC: Execute business rules & validate qty > 0
-    UC->>OP: Save(ctx, order)
-    OP->>PA: INSERT INTO orders ...
-    PA-->>OP: nil
-    OP-->>UC: nil
+    HA->>HA: POST /orders -> PlaceOrderCmd
+    HA->>UC: PlaceOrder(ctx, cmd)
+    UC->>UC: Validate rules (qty > 0)
+    UC->>PA: Save(ctx, order) -> INSERT
+    PA-->>UC: nil
     UC-->>HA: OrderCreated(id="ord-9")
-    HA-->>C: 201 Created {"id":"ord-9"}
 ```
 
 | Question | Answer |
@@ -206,10 +182,10 @@ sequenceDiagram
 **Context:** A logistics platform ran an `OrderFulfillment` service written in Go using Hexagonal Architecture. Inbound shipments arrived via an HTTP Driving Adapter, and outbound `ShipmentDispatched` events were published through an `EventPublisher` Driven Port backed by a `KafkaAdapter`.
 
 ```mermaid
-flowchart LR
+flowchart TD
     Core["OrderFulfillment Core"] --> Port["EventPublisher (Driven Port)"]
-    Port -.->|"Old Adapter (Removed)"| K["KafkaAdapter"]
-    Port -->|"New Adapter (48h)"| SQS["SqsAdapter"]
+    Port -.->|"Old (Removed)"| K["KafkaAdapter"]
+    Port -->|"New (48h)"| SQS["SqsAdapter"]
 ```
 
 - **Trigger:** Due to a cloud migration, the team had to decommission their self-managed Kafka cluster and move to AWS SQS/SNS within 1 week.

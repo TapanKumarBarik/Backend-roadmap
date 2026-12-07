@@ -48,23 +48,7 @@ erDiagram
     DEPARTMENTS ||--o{ USERS : employs
     USERS {
         bigint id PK
-        text email UK
-        text name
         bigint department_id FK
-        bigint manager_id FK
-    }
-    USER_ROLES {
-        bigint user_id PK_FK
-        bigint role_id PK_FK
-        timestamptz granted_at
-    }
-    ROLES {
-        bigint id PK
-        text name UK
-    }
-    DEPARTMENTS {
-        bigint id PK
-        text name
     }
 ```
 

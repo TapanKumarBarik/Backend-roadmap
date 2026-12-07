@@ -37,20 +37,24 @@ When an order is placed, the order service calls the email service, the analytic
 
 ## 2. Anatomy: Synchronous Chain vs Broker
 
+#### Synchronous: latencies add, failures chain
+
 ```mermaid
 flowchart LR
-    subgraph sync["Synchronous: latencies add, failures chain"]
-        O1[order service] --> E1[email 800 ms]
-        O1 --> A1[analytics 120 ms]
-        O1 --> I1[inventory 60 ms]
-    end
-    subgraph async["With a broker: publish once, return"]
-        O2[order service] -->|OrderPlaced| B[(broker)]
-        B --> E2[email]
-        B --> A2[analytics]
-        B --> I2[inventory]
-        B --> F[fraud, added later]
-    end
+    O1["Order Service"] --> E1["Email (800 ms)"]
+    O1 --> A1["Analytics (120 ms)"]
+    O1 --> I1["Inventory (60 ms)"]
+```
+
+#### With a broker: publish once, return
+
+```mermaid
+flowchart LR
+    O2["Order Service"] -->|OrderPlaced| B[("Broker")]
+    B --> E2["Email"]
+    B --> A2["Analytics"]
+    B --> I2["Inventory"]
+    B --> F["Fraud (added later)"]
 ```
 
 With messaging the order service publishes one message, `OrderPlaced`, to the broker and returns to the customer. The broker stores it durably and each interested service consumes it when ready. The producer does not know or care who the consumers are.
@@ -145,19 +149,15 @@ The queue turned a 61% failure rate into a **delay**: nothing was lost, and user
 
 ```mermaid
 sequenceDiagram
-    participant O as Order service
+    participant O as Order Service
     participant B as Broker
-    participant E as Email consumer
-    participant A as Analytics consumer
-    O->>O: save order (local transaction)
-    O->>B: publish OrderPlaced
-    B-->>O: ack (durably stored)
-    O-->>O: respond to the customer
-    B->>E: deliver OrderPlaced
-    E->>E: send email
-    E-->>B: ack
-    B->>A: deliver OrderPlaced (independently)
-    A-->>B: ack
+    participant C as Consumers (Email / Analytics)
+    O->>O: Save order (local tx)
+    O->>B: Publish OrderPlaced
+    B-->>O: Ack (durably stored)
+    O-->>O: Respond to customer
+    B->>C: Deliver to Email & Analytics
+    C-->>B: Independent acks
 ```
 
 | Question | Answer |
@@ -216,9 +216,9 @@ The Azure Architecture Center documents this as the *Queue-Based Load Leveling* 
 
 ```mermaid
 flowchart LR
-    T[tasks: variable rate] --> Q[(queue)]
-    Q --> S[service: steady rate]
-    Q -. average in > out .-> G[queue grows, latency grows]
+    T["Tasks<br/>(variable rate)"] --> Q[("Queue")]
+    Q --> S["Service<br/>(steady rate)"]
+    Q -. "avg in > out" .-> G["Queue & latency<br/>grow"]
 ```
 
 **Lesson:** the pattern's value is *smoothing*, and every caveat in the list is a place where the smoothing can fail: more arrivals than capacity, unbounded autoscaling, lost messages, duplicates, disorder.

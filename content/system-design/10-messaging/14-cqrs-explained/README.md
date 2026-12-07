@@ -36,21 +36,24 @@ In a standard CRUD service, one `Order` class and one normalized PostgreSQL sche
 
 ## 2. Anatomy: Monolithic CRUD vs Polyglot CQRS
 
+#### Standard CRUD (Shared Model & Indexes)
+
 ```mermaid
 flowchart LR
-    subgraph crud["Standard CRUD (Shared Model & Indexes)"]
-        U1["Client"] -->|"Writes & Complex Joins"| API1["Service"]
-        API1 --> DB1[("Single DB (Write contention + Read locks)")]
-    end
-    subgraph cqrs["Polyglot CQRS (Independent Scaling)"]
-        U2["Client"] -->|"Command (Write)"| CS["Command API"]
-        CS --> WDB[("Write DB: Postgres (3NF, ACID)")]
-        WDB -->|"Outbox / CDC"| B[("Broker / Stream")]
-        B --> P["Projector Worker"]
-        P --> RDB[("Read DB: Redis / Elasticsearch (Denormalized)")]
-        U2 -->|"Query (Read)"| QS["Query API"]
-        QS --> RDB
-    end
+    U1["Client"] -->|"Writes & Joins"| API1["Service"]
+    API1 --> DB1[("Single DB<br/>(Write + Read locks)")]
+```
+
+#### Polyglot CQRS (Independent Scaling)
+
+```mermaid
+flowchart TD
+    U2["Client"] -->|"Command"| CS["Command API"]
+    U2 -->|"Query"| QS["Query API"]
+    CS --> WDB[("Write DB")]
+    WDB -->|"Outbox / CDC"| BP["Broker / Projector"]
+    BP --> RDB[("Read DB")]
+    QS --> RDB
 ```
 
 Notice the two independent scaling axes: if Black Friday traffic is 50,000 reads/s and 500 writes/s, you scale the **Query API + Read DB** 50x while keeping the **Command API + Write DB** lean and heavily protected.
@@ -142,32 +145,31 @@ A seller updates an item price from `$50` to `$45` via `PATCH /items/88` (Comman
 
 ## 7. Protocol Deep Dive: Solving Read-Your-Own-Writes with Version Tokens
 
+#### 1. Write Path (Command -> Outbox)
+
 ```mermaid
 sequenceDiagram
     participant U as Client
     participant C as Command API
     participant W as Write DB (Postgres)
-    participant P as Outbox/CDC + Projector
-    participant R as Read DB (Elasticsearch)
-    participant Q as Query API
-
     U->>C: POST /orders (Create Order)
-    C->>W: INSERT order (version=1) + Outbox
-    W-->>C: Committed (version=1)
+    C->>W: INSERT order (ver=1) + Outbox
+    W-->>C: Committed (ver=1)
     C-->>U: 201 Created {orderId: 99, version: 1}
+```
 
+#### 2. Read Path (Version Token + Fallback)
+
+```mermaid
+sequenceDiagram
+    participant U as Client
+    participant Q as Query API
+    participant DB as Read DB (ES) / Write DB
     U->>Q: GET /orders/99?minVersion=1
-    Q->>R: Fetch order 99
-    alt R has version >= 1
-        R-->>Q: {orderId: 99, version: 1, ...}
-        Q-->>U: 200 OK (Fresh from Read DB)
-    else R still lagging (not found or version < 1)
-        Q->>W: Fallback read-by-ID (strong consistency)
-        W-->>Q: {orderId: 99, version: 1, ...}
-        Q-->>U: 200 OK (Fresh via fallback)
-    end
-    Note over W,R: Async sync finishes 150ms later
-    P->>R: Upsert order 99 (version=1)
+    Q->>DB: Fetch order 99 from Read DB
+    DB-->>Q: ver >= 1 -> 200 OK (or fallback to Write DB if lagging)
+    Q-->>U: 200 OK {orderId: 99, version: 1}
+    Note over DB: Async CDC projector upserts Read DB ~150ms later
 ```
 
 | Question | Answer |
@@ -218,11 +220,11 @@ Two issues compounded over 6 months:
 Sellers complained that paid orders were missing from their Seller Portal, even though customers had receipts. A reconciliation script revealed **0.4% of orders (12,400 orders)** existed in Postgres but were completely absent from Elasticsearch.
 
 ```mermaid
-flowchart LR
+flowchart TD
     API["Order API"] -->|"1. Commit"| PG[("Postgres (100% orders)")]
-    API -.->|"2. Direct Publish (drops on timeout)"| K[("Kafka")]
+    API -.->|"2. Direct Publish (drops)"| K[("Kafka")]
     K --> PR["Projector (swallows ES 429!)"]
-    PR --> ES[("Elasticsearch (99.6% orders - 12.4k missing!)")]
+    PR --> ES[("Elasticsearch (99.6% - 12.4k missing)")]
 ```
 
 **Root Cause:** Dual-write without an Outbox + non-blocking error swallowing in the projector.

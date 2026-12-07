@@ -75,14 +75,12 @@ You hand a parcel over at a post office counter. The clerk can say: accepted. Or
 
 ```mermaid
 flowchart TD
-    R["HTTP Response Received"] --> C{"Status Family?"}
-    C -->|2xx Success| S1["Parse Body or Read Location (201) / Done (204)"]
-    C -->|3xx Redirect| S2["Follow Location URL (Update Bookmark on 301)"]
-    C -->|401 Unauthorized| S3["Refresh Token / Re-authenticate Once"]
-    C -->|400, 403, 404, 409, 410| S4["Fail Fast - Do NOT Retry, Fix Client Request"]
-    C -->|429, 502, 503, 504| S5{"Idempotent or Has Idempotency-Key?"}
-    S5 -->|Yes| S6["Honour Retry-After + Exponential Backoff with Jitter"]
-    S5 -->|No| S7["Abort or Surface Transient Failure Safely"]
+    R["HTTP Response"] --> C{"Status?"}
+    C -->|"2xx/3xx"| S1["Parse /<br/>Redirect"]
+    C -->|"4xx"| S4["Fail Fast<br/>(401: refresh)"]
+    C -->|"429/5xx"| S5{"Idempotent?"}
+    S5 -->|"Yes"| S6["Retry-After<br/>+ Jitter"]
+    S5 -->|"No"| S7["Abort<br/>Safely"]
 ```
 
 ### HTTP Caching (`Cache-Control`, `ETag`, and `304`)
@@ -109,14 +107,11 @@ sequenceDiagram
     participant S as Origin / CDN
 
     B->>S: GET /app.html
-    S-->>B: 200 OK with Cache-Control max-age=60, ETag "v7" (20 KB)
-    Note over B: Within 60s -> Fresh hit (0 bytes, 0 round trips)
-    Note over B: After 60s -> Cached copy is stale, must revalidate
-    B->>S: GET /app.html with If-None-Match "v7"
-    S-->>B: 304 Not Modified with ETag "v7" (0 body bytes, 1 RTT)
-    Note over S: Deploy updates /app.html to version v8
-    B->>S: GET /app.html with If-None-Match "v7"
-    S-->>B: 200 OK with ETag "v8" (20 KB new HTML)
+    S-->>B: 200 OK (max-age=60, ETag "v7", 20 KB)
+    B->>S: >60s stale: GET /app.html (If-None-Match "v7")
+    S-->>B: 304 Not Modified (0B body, 1 RTT)
+    B->>S: GET /app.html (If-None-Match "v7") after v8 deploy
+    S-->>B: 200 OK (ETag "v8", 20 KB new HTML)
 ```
 
 ---
@@ -278,19 +273,16 @@ If a fraction $f$ of requests fail but are returned as `200`, the status-based S
 
 ```mermaid
 sequenceDiagram
-    participant UA as User A Browser
-    participant UB as User B Browser
+    participant Users as User A & User B
     participant CDN as Edge CDN PoP
     participant API as Origin API
 
-    UA->>CDN: GET /api/v1/account/summary with Bearer Token A
+    Users->>CDN: User A: GET /api/v1/account/summary (Token A)
     CDN->>API: Forward request
-    API-->>CDN: 200 OK (no Cache-Control header, no Vary Authorization)
-    Note over CDN: Default rule applies public max-age=300
-    CDN-->>UA: Returns User A JSON profile
-    Note over CDN: Edge caches User A profile under URL key alone
-    UB->>CDN: GET /api/v1/account/summary with Bearer Token B
-    CDN-->>UB: Cache Hit! Serves User A private JSON to User B
+    API-->>CDN: 200 OK (no Cache-Control, no Vary -> cached!)
+    CDN-->>Users: Returns User A JSON
+    Users->>CDN: User B: GET /api/v1/account/summary (Token B)
+    CDN-->>Users: Cache Hit! Leaks User A JSON to User B!
 ```
 
 ### Root Cause Analysis

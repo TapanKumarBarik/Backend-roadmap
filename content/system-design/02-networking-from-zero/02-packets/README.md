@@ -56,12 +56,11 @@ Think of **moving a sofa from Bengaluru to Pune**. It is too wide to fit through
 4. **Reassemble:** The receiving OS sorts incoming pieces by sequence number (covered deeply in [Lesson 08](../08-tcp-sequence-numbers-and-acks/README.md)), detects any missing gap, and delivers a clean, intact `3 MB` file to WhatsApp.
 
 ```mermaid
-flowchart LR
-    File["3 MB Photo (3,000,000 B)"] --> Cut["Slice into 2,055 Chunks (1,460 B Payload Max)"]
-    Cut --> Header["Add 40 B Header (20 B IP + 20 B TCP) = 1,500 B MTU"]
-    Header --> Wire["Travel Hop-by-Hop Across Shared Routers"]
-    Wire --> Recv["Sort by Sequence Number & Spot Gaps"]
-    Recv --> Out["Deliver Intact 3 MB Photo to App"]
+flowchart TD
+    File["3 MB Photo"] --> Cut["2,055 Chunks (1,460B)"]
+    Cut --> Header["+40B Header = 1,500B MTU"]
+    Header --> Wire["Hop-by-Hop Routers"]
+    Wire --> Recv["Sort by Seq -> 3 MB Photo"]
 ```
 
 ---
@@ -126,17 +125,15 @@ Because packets carry numbers, the receiver **holds packets `8` and `9` in its r
 sequenceDiagram
     autonumber
     actor App as "Client Pod (MTU 1,500 B)"
-    participant VPN as "VPN Tunnel Router (Effective MTU 1,400 B)"
-    participant FW as "Misconfigured Firewall (Drops ICMP)"
+    participant VPN as "VPN Router (MTU 1,400 B)"
     participant Origin as "Upload Backend"
 
-    App->>VPN: "POST /login (300 B packet) -> Fits cleanly!"
-    VPN->>Origin: "Delivered 200 OK!"
-    App->>VPN: "POST /upload chunk (1,500 B with Dont-Fragment bit set!)"
-    Note over VPN: "1,500 B + 80 B tunnel header > 1,500 B! Cannot pass#59 · emits ICMP Frag-Needed"
-    VPN--xFW: "ICMP Type 3 Code 4 (Please shrink to 1,420 B!)"
-    Note over FW: "Firewall blindly blocks ALL ICMP traffic!"
-    Note over App: "Client never shrinks packet#59 · retries exact 1,500 B forever until socket hangs!"
+    App->>VPN: "POST /login (300 B) -> Fits!"
+    VPN->>Origin: "Delivered 200 OK"
+    App->>VPN: "POST /upload (1,500 B, DF bit set)"
+    Note over VPN: "1,500 B + 80 B tunnel > 1,500 B!"
+    VPN--xApp: "ICMP Frag-Needed (dropped by FW!)"
+    Note over App: "Never shrinks packet; retries 1,500 B until hang!"
 ```
 
 1. Engineers added an encrypted tunnel wrapping outgoing `1,500-byte` packets with an extra `80-byte` tunnel header, pushing total size to `1,580 B` and shrinking inner **Path MTU** to `1,420 B`.

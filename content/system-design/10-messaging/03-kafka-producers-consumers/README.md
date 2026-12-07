@@ -37,22 +37,22 @@ Sending one Kafka message per network round-trip is slow (~1–5 ms per RPC = ~2
 
 ## 2. Anatomy: Producer Batching & Consumer Pull Pipeline
 
+#### 1. Kafka Producer (Async Batching) -> Broker
+
 ```mermaid
-flowchart LR
-    subgraph prod["Kafka Producer (Async Batching)"]
-        App["App Thread: send(key, val)"] --> Ser["Serializer + Partitioner (murmur2)"]
-        Ser --> Acc["RecordAccumulator (Per-Partition Batches)"]
-        Acc -->|"batch.size OR linger.ms"| Sender["Sender I/O Thread (Compress + Send)"]
-    end
-    subgraph broker["Kafka Broker"]
-        L["Partition Leader"] -->|replicate| F["ISR Followers"]
-        F -->|ack| L
-    end
-    subgraph cons["Kafka Consumer (Pull + Prefetch)"]
-        L -->|"FetchResponse (up to max.partition.fetch.bytes)"| Buf["Consumer Fetch Buffer"]
-        Buf -->|"poll() returns up to max.poll.records"| Worker["App Processing Loop"]
-    end
-    Sender -->|"ProduceRequest (acks=all)"| L
+flowchart TD
+    App["App: send(key, val)"] --> Ser["Serializer + Partitioner"]
+    Ser --> Acc["RecordAccumulator -> Sender Thread"]
+    Acc -->|"ProduceRequest (acks=all)"| L["Partition Leader"]
+    L <-->|"replicate / ack"| F["ISR Followers"]
+```
+
+#### 2. Kafka Broker -> Consumer (Pull + Prefetch)
+
+```mermaid
+flowchart TD
+    L["Partition Leader"] -->|"FetchResponse"| Buf["Fetch Buffer"]
+    Buf -->|"poll() up to max.poll.records"| Worker["App Processing Loop"]
 ```
 
 **How batching works:** Calling `producer.send()` does **not** immediately hit the network. It serializes the record, computes the target partition, and appends it to a per-partition buffer (`batch.size`, default 16 KB). A background `Sender` thread drains ready batches—either as soon as a batch hits `batch.size`, or after `linger.ms` elapses—compresses the batch, and sends it over TCP.
@@ -141,15 +141,13 @@ sequenceDiagram
     participant P as Producer (PID=42)
     participant B as Partition Leader
     participant F as ISR Follower
-
     P->>B: Produce(Batch seq=0)
     B->>F: Replicate(seq=0)
     F-->>B: ReplicateAck
-    Note over B,P: Network drops ProduceResponse!
-    P->>P: Retries Batch seq=0
-    P->>B: Produce(Batch seq=0) [Retry]
-    B->>B: Sees PID=42, lastSeq=0 -> Duplicate!
-    B-->>P: ProduceResponse (Success, no duplicate written)
+    Note over B,P: Network drops ProduceResponse
+    P->>B: Retry Produce(Batch seq=0)
+    B->>B: PID=42, lastSeq=0 -> Duplicate!
+    B-->>P: Success (no duplicate written)
 ```
 
 | Question | Answer |

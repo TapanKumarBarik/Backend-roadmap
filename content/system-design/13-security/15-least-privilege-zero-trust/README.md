@@ -36,18 +36,22 @@ In a traditional "castle-and-moat" network, once an attacker breaches a single p
 
 ## 2. Anatomy: Castle-and-Moat vs. Zero Trust Micro-Segmented Architecture
 
+#### Castle-and-Moat (Flat VPC)
+
 ```mermaid
-flowchart LR
-    subgraph legacy["Castle-and-Moat (Flat VPC)"]
-        P1["Frontend Pod (Compromised)"] -->|"Plain HTTP (No AuthZ)"| DB1["Payments DB"]
-        P1 -->|"SSH / Wildcard IAM"| S3A["All S3 Buckets"]
-    end
-    subgraph zt["Zero Trust + Least Privilege"]
-        P2["Frontend Pod (SPIFFE ID)"] -->|"mTLS + AuthZ Policy: DENIED"| DB2["Payments DB"]
-        P2 -->|"mTLS + Scoped Call"| API["Checkout Service"]
-        API -->|"Scoped IAM (Exact ARN)"| S3B["Invoices Bucket Only"]
-        E["Engineer"] -->|"JIT Approval (30m TTL)"| BG["Ephemeral Prod Role"]
-    end
+flowchart TD
+    P1["Frontend Pod (Compromised)"] -->|"Plain HTTP (No AuthZ)"| DB1["Payments DB"]
+    P1 -->|"SSH / Wildcard IAM"| S3A["All S3 Buckets"]
+```
+
+#### Zero Trust + Least Privilege
+
+```mermaid
+flowchart TD
+    P2["Frontend Pod (SPIFFE ID)"] -->|"mTLS + AuthZ: DENIED"| DB2["Payments DB"]
+    P2 -->|"mTLS + Scoped Call"| API["Checkout Service"]
+    API -->|"Scoped IAM (Exact ARN)"| S3B["Invoices Bucket Only"]
+    E["Engineer"] -->|"JIT Approval (30m TTL)"| BG["Ephemeral Prod Role"]
 ```
 
 In the Zero Trust architecture:
@@ -136,17 +140,13 @@ Modern Zero Trust eliminates static secrets for both **workloads** (via OIDC/IRS
 ```mermaid
 sequenceDiagram
     participant E as Engineer
-    participant JIT as JIT Broker (Teleport / Boundary)
-    participant IdP as Identity Provider (MFA + Ticket)
-    participant STS as Cloud STS / DB Proxy
+    participant JIT as JIT Broker (IdP + STS)
     participant DB as Prod Database
 
-    E->>JIT: Request read-only prod DB (Ticket: INC-402, 30m)
-    JIT->>IdP: Verify Hardware MFA + Peer Approval
-    IdP-->>JIT: Approved (TTL = 1800s)
-    JIT->>STS: Mint short-lived DB cert / STS role (read-only)
-    STS-->>E: Ephemeral credentials (expires 1800s)
-    E->>DB: Query via audited proxy (session recorded)
+    E->>JIT: Request read-only prod DB (INC-402, 30m)
+    JIT->>JIT: Verify Hardware MFA & peer approval
+    JIT-->>E: Ephemeral read-only cert (TTL 1800s)
+    E->>DB: Query via audited proxy (recorded)
     Note over E,DB: At t = 1800s, cert expires automatically
 ```
 
@@ -191,10 +191,10 @@ Consider a common supply-chain or SSRF compromise in a public-facing `image-resi
 
 With **Least Privilege + Zero Trust**:
 ```mermaid
-flowchart LR
-    A["Compromised image-resizer Pod"] -->|"1. Port 5432 to users-db"| NP["K8s NetworkPolicy: DROPPED"]
-    A -->|"2. S3 GetObject on billing-exports"| IAM["IRSA Role: AccessDenied (only thumbnails/*)"]
-    A -->|"3. Call Internal Admin API"| MESH["Istio mTLS Policy: 403 RBAC Denied"]
+flowchart TD
+    A["Compromised image-resizer Pod"] -->|"1. Port 5432"| NP["NetPol: DROP"]
+    A -->|"2. S3 billing"| IAM["IRSA: Denied"]
+    A -->|"3. Admin API"| MESH["mTLS: 403"]
 ```
 
 **Outcome:** Every lateral pivot fails immediately, and the `NetworkPolicy` + `IAM AccessDenied` alerts page the security team within 60 seconds, containing the incident to a single stateless pod.

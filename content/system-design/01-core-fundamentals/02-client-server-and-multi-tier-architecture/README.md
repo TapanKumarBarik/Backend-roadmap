@@ -32,40 +32,11 @@ In a hardened three-tier topology, the public internet terminates exclusively at
 *Figure 2. A typical three-tier web stack. Only the application tier can reach the database.*
 
 ```mermaid
-flowchart LR
-    subgraph Public["Public Zone (Untrusted Edge)"]
-        Browser["Client Browser / Mobile App"]
-    end
-
-    subgraph DMZ["Presentation & Ingress Tier (DMZ)"]
-        Proxy["NGINX / API Gateway<br/>(TLS Termination, Rate Limit, Static Files)"]
-    end
-
-    subgraph AppTier["Application Tier (Private Subnet - Stateless)"]
-        App1["Worker Node 1<br/>(Business Logic)"]
-        App2["Worker Node 2<br/>(Business Logic)"]
-        App3["Worker Node 3<br/>(Business Logic)"]
-    end
-
-    subgraph DataTier["Data Tier (Isolated Subnet - Stateful)"]
-        Cache[("Redis Cache<br/>(Hot Reads)")]
-        Pool["PgBouncer<br/>(Connection Pooler)"]
-        DB[("PostgreSQL Primary<br/>(Authoritative State)")]
-    end
-
-    Browser -->|"HTTPS (TLS 1.3)"| Proxy
-    Proxy -->|"HTTP / gRPC (0.5ms hop)"| App1
-    Proxy --> App2
-    Proxy --> App3
-    
-    App1 --> Cache
-    App2 --> Cache
-    App3 --> Cache
-    
-    App1 --> Pool
-    App2 --> Pool
-    App3 --> Pool
-    Pool --> DB
+flowchart TD
+    Browser["Client Browser / Mobile"] -->|HTTPS TLS 1.3| Proxy["NGINX / API Gateway (DMZ)"]
+    Proxy -->|HTTP / gRPC| Apps["Stateless App Tier (Workers 1..3)"]
+    Apps --> Cache[("Redis Cache")]
+    Apps --> DB[("PgBouncer -> PostgreSQL Primary")]
 ```
 
 ---
@@ -118,19 +89,18 @@ During a flash sale, an unindexed analytics query caused PostgreSQL CPU to hit 9
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Users as Flash Sale Traffic
-    participant HPA as Kubernetes Autoscaler
-    participant App as App Tier (12 -> 45 Pods)
-    participant DB as PostgreSQL (max_connections=500)
+    actor Traffic as Users & HPA
+    participant App as App Tier (12->45 Pods)
+    participant DB as PostgreSQL (max=500)
 
-    Users->>App: Heavy Checkout Traffic Burst
-    App->>DB: Unindexed Queries -> DB CPU hits 95% (Slow!)
-    Note over App,DB: Queries stall for 2 seconds!<br/>App Tier threads stack up!
+    Traffic->>App: Flash sale checkout burst
+    App->>DB: Unindexed queries -> CPU 95%
+    Note over App,DB: Queries stall 2s; threads pile up
 
-    HPA->>App: Detects Slow App Tier -> Autoscales 12 Pods to 45 Pods!
-    App->>DB: 45 Pods * 20 Connections = 900 Connection Attempts!
-    DB-->>App: FATAL: too many clients already (> 500 limit!)
-    Note over DB,Users: Total Database Lockout! Scaling the WRONG tier caused self-DDoS!
+    Traffic->>App: HPA autoscales 12 -> 45 pods
+    App->>DB: 45 pods x 20 conns = 900 attempts
+    DB-->>App: FATAL: too many clients (>500)
+    Note over App,DB: Scaling wrong tier caused self-DDoS
 ```
 
 #### Root Cause Analysis

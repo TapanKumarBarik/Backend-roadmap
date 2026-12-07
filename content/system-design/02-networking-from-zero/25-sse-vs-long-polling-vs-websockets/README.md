@@ -41,32 +41,37 @@ In [Lesson 24](../24-websockets/README.md) we built full-duplex WebSockets that 
 - **Server-Sent Events (`SSE`):** Tuning into a one-way live FM broadcast. You make **one** connection and listen smoothly as numbered announcements arrive (`id: 42`, `data: ...`). Drive under a tunnel and your radio automatically re-tunes and asks for `Last-Event-ID: 42`.
 - **WebSockets:** A full two-way phone call where both people interrupt anytime. Powerful, yet unnecessary overhead when only the broadcaster is speaking!
 
+#### 1. Short Polling vs Long Polling
+
 ```mermaid
 sequenceDiagram
     participant C as Browser Client
     participant S as Backend API
 
-    Note over C,S: 1. Short Polling (Fixed 2s Timer - Wasted Empty Requests)
-    C->>S: GET /updates
-    S-->>C: 200 OK [] (Empty!)
-    Note over C: Sleeps 2s...
-    C->>S: GET /updates
-    S-->>C: 200 OK [event 1]
+    Note over C,S: Short Polling (2s timer - wasted requests)
+    C->>S: GET /updates -> 200 OK [] (Empty!)
+    C->>S: GET /updates (2s later) -> [event 1]
 
-    Note over C,S: 2. Long Polling (Holds Request Open -> Must Re-Poll After Each Event)
-    C->>S: GET /updates?since=1 (Held open up to 30s)
-    Note over S: Event 2 happens at T+9s!
-    S-->>C: 200 OK [event 2]
-    C->>S: Immediately opens new GET /updates?since=2
+    Note over C,S: Long Polling (held open -> re-poll each event)
+    C->>S: GET /updates?since=1 (held up to 30s)
+    S-->>C: 200 OK [event 2] (at T+9s)
+    C->>S: Immediately opens GET /updates?since=2
+```
 
-    Note over C,S: 3. SSE (Single Stream + Automatic Resume via Last-Event-ID)
-    C->>S: GET /stream (Accept text/event-stream)
-    S-->>C: 200 OK (Content-Type text/event-stream)
-    S-->>C: id 41, event token, data hello
-    S-->>C: id 42, event token, data world
+#### 2. SSE with Automatic Last-Event-ID Resume
+
+```mermaid
+sequenceDiagram
+    participant C as Browser Client
+    participant S as Backend API
+
+    C->>S: GET /stream (Accept: text/event-stream)
+    S-->>C: 200 OK (text/event-stream)
+    S-->>C: id: 41, data: hello
+    S-->>C: id: 42, data: world
     Note over C,S: Network drops temporarily!
-    C->>S: Auto-Reconnect GET /stream with Last-Event-ID 42
-    S-->>C: Replays id 43 cleanly without missing events!
+    C->>S: Auto-reconnect (Last-Event-ID: 42)
+    S-->>C: Replays id: 43 cleanly (zero missed events)
 ```
 
 *Figure 1. Wire behavior compared across Short Polling, Long Polling, and Server-Sent Events (SSE), highlighting SSE's built-in `Last-Event-ID` gap-free resume.*
@@ -129,11 +134,10 @@ Why do OpenAI, Anthropic, and modern AI gateways stream `POST /v1/chat/completio
 
 ```mermaid
 flowchart TD
-    Q["Need Real-Time Server-to-Client Updates?"] --> D1{"High-Frequency Client-to-Server Binary/Messages Too?"}
-    D1 -->|"Yes - Chat, Multiplayer, Trading Orders"| WS["Use WebSockets (RFC 6455 / RFC 8441)"]
-    D1 -->|"No - Unidirectional Push, AI Tokens, Feeds"| D2{"HTTP/2+ Available & Proxy Allows Open Streams?"}
-    D2 -->|"Yes (99% Modern Apps)"| SSE["Use SSE (text/event-stream + Last-Event-ID + X-Accel-Buffering: no)"]
-    D2 -->|"No - Strict Legacy Firewall Strips Long Streams"| LP["Use Long Polling (With Jittered Timeouts)"]
+    D1{"Bidirectional Updates?"} -->|"Yes"| WS["WebSockets"]
+    D1 -->|"No"| D2{"Streams OK?"}
+    D2 -->|"Yes"| SSE["SSE (Events)"]
+    D2 -->|"No"| LP["Long Polling"]
 ```
 
 *Figure 2. Architecture decision flowchart: pick SSE over HTTP/2 for one-way streams and AI tokens, WebSockets for true full-duplex traffic, and jittered Long Polling only as a restrictive firewall fallback.*
@@ -241,17 +245,16 @@ Same $10$ s model completion: buffered response appears at $t=10$ s; SSE first t
 ```mermaid
 sequenceDiagram
     participant Browser as User Browser
-    participant Nginx as Ingress Nginx (proxy_buffering on + gzip)
-    participant LLM as AI SSE Origin API
+    participant Nginx as Ingress Nginx (buffering + gzip)
+    participant LLM as AI SSE Origin
 
     Browser->>Nginx: POST /v1/chat/stream
     Nginx->>LLM: Proxies request
-    Note over LLM: Streams token 1 at T+180ms, token 2 at T+220ms...
-    LLM-->>Nginx: Writes 24B SSE chunk + Flush()
-    Note over Nginx: Buffers tiny 24B chunks into 32 KB gzip/proxy buffer!
-    Note over Browser: User stares at blank spinner for 12 seconds!
-    LLM-->>Nginx: Stream reaches 32 KB / EOF at T+12s
-    Nginx-->>Browser: Dumps all 400 tokens simultaneously!
+    LLM-->>Nginx: Writes 24B SSE chunk + Flush() (T+180ms)
+    Note over Nginx: Buffers 24B chunks into 32 KB gzip buffer!
+    Note over Browser: Blank spinner for 12 seconds!
+    LLM-->>Nginx: Reaches 32 KB / EOF at T+12s
+    Nginx-->>Browser: Dumps all 400 tokens at once!
 ```
 
 ### Root Cause Analysis

@@ -38,13 +38,13 @@ At 02:14 UTC, checkout p99 latency jumps from 140 ms to 3,800 ms. Your monitorin
 ## 2. Anatomy: The Three Pillars & Cardinality Boundary
 
 ```mermaid
-flowchart LR
-    App["Instrumented Service"] -->|"Counters / Histograms (Low Cardinality)"| M["Metrics TSDB (Prometheus / Mimir)"]
-    App -->|"Spans + High-Card Tags (Sampled)"| T["Tracing Backend (Tempo / Jaeger)"]
-    App -->|"Structured JSON + trace_id"| L["Log Store (Loki / Elasticsearch)"]
+flowchart TD
+    App["Instrumented Service"] -->|"Counters / Histograms"| M["Metrics TSDB (Prometheus)"]
+    App -->|"Spans + Tags"| T["Tracing (Tempo / Jaeger)"]
+    App -->|"JSON Logs + trace_id"| L["Logs (Loki / ES)"]
     M -->|"1. Alert: p99 > 500ms"| OnCall["On-Call Engineer"]
-    OnCall -->|"2. Find slow hop"| T
-    T -->|"3. Pivot via trace_id"| L
+    OnCall -->|"2. Slow hop"| T
+    OnCall -->|"3. Pivot trace_id"| L
 ```
 
 The three pillars are not interchangeable; they sit at opposite points on the **cost vs. context** curve.
@@ -147,15 +147,13 @@ Telemetry systems fail in two ways: **cardinality explosions** that crash the ba
 sequenceDiagram
     participant C as Client
     participant S as Order Service
-    participant M as Metrics (Prometheus)
-    participant T as Traces (Tempo/Jaeger)
-    participant L as Logs (Loki/ELK)
+    participant Obs as Observability Stack
     C->>S: POST /orders (traceparent: 00-4bf9...-01)
-    S->>S: Process request (latency = 840ms, status = 500)
-    S->>M: Observe histogram + attach Exemplar (trace_id=4bf9...)
-    S->>T: Export Span (trace_id=4bf9..., tenant_id=ent_42)
-    S->>L: Emit JSON Log (trace_id=4bf9..., err="deadlock")
-    Note over M,L: Engineer clicks p99 spike -> jumps via trace_id -> reads exact error log
+    S->>S: Process (840ms, status=500)
+    S->>Obs: Prometheus: Histogram + Exemplar (trace_id=4bf9)
+    S->>Obs: Tempo: Span (trace_id=4bf9, tenant_id=ent_42)
+    S->>Obs: Loki: JSON Log (trace_id=4bf9, err="deadlock")
+    Note over S,Obs: p99 spike -> Exemplar trace_id -> exact error log
 ```
 
 | Question | Answer |
@@ -199,7 +197,7 @@ sequenceDiagram
 A fintech payments API deployed a custom HTTP metrics middleware that recorded `http_request_duration_seconds{path=req.URL.Path}`. Everything looked fine in staging. In production, a partner's misconfigured webhook client began sending `GET /v1/webhooks/verify?token=<random-uuid>` and hitting 404 routes like `/v1/orders/<order_uuid>/receipt`. Within 18 minutes:
 
 ```mermaid
-flowchart LR
+flowchart TD
     Bot["Partner Client (Random UUID Paths)"] --> API["API Pods"]
     API -->|"400k new series"| Prom["Prometheus TSDB"]
     Prom -->|"RAM 32GB -> OOMKill"| Crash["CrashLoopBackOff"]

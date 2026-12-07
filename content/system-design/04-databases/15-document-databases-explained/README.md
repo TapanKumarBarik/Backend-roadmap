@@ -35,11 +35,12 @@
 Shoes have sizes/colors; laptops have CPU/RAM; sofas have fabric. One relational table means ~100 sparse columns or an awkward EAV attributes table. Documents carry only the fields they need.
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph Rel["Relational pain"]
       T["Wide nullable table / EAV"]
     end
     subgraph Doc["Document fit"]
+      direction LR
       D1["shoe doc"]
       D2["laptop doc"]
       D3["sofa doc"]

@@ -33,17 +33,11 @@ Spread stateless and stateful replicas across independent Availability Zones (AZ
 
 ```mermaid
 flowchart TD
-    Req["Incoming Checkout Request"] --> Router{"Cell Router<br/>(Shard User into Cell #1..#10)"}
-    Router --> AppPool["Isolated Cell Stack<br/>(Catalog + Cart + Checkout Pools)"]
-
-    AppPool -->|"Search Read"| FastPool["Dedicated Search Thread Pool<br/>(Max 32 workers, Timeout 150ms)"]
-    AppPool -->|"Charge Card"| Bulkhead["Dedicated Payment Bulkhead Pool<br/>(Max 16 workers, Timeout 800ms)"]
-
-    Bulkhead --> CB{"Payment Circuit Breaker<br/>State?"}
-    CB -- "Closed (Healthy)" --> Gateway["External Payment API"]
-    Gateway -- "Success" --> Paid["200 OK Confirmed"]
-    Gateway -- "Timeout > 800ms or 5xx Burst" --> Trip["Increment Failure Window -> Open Circuit"]
-    CB -- "Open (Fail Fast!)" --> Fallback["Enqueue 'Payment Pending' Async Retry<br/>+ Protect Remaining Endpoints!"]
+    Router["Cell Router (1..10)"] -->|Search| FastPool["Search (32w, 150ms)"]
+    Router -->|Pay| Bulkhead["Pay Bulkhead (16w, 800ms)"]
+    Bulkhead --> CB["CB + Payment API"]
+    CB -->|Healthy| Paid["200 OK"]
+    CB -->|"Open / Fail"| Fallback["Async Retry Queue"]
 ```
 
 ---
@@ -101,23 +95,19 @@ An online ticketing service shared one global HTTP worker pool (`200 threads`) a
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Payer as 4% Checkout Buyers
-    actor Shopper as 96% Catalog Shoppers
-    participant K8s as K8s Liveness Probe
-    participant App as App Fleet (Shared 200-Thread Pool)
-    participant PayAPI as Degraded Payment Gateway (Hangs 90s!)
+    actor Callers as Buyers / Shoppers / K8s
+    participant App as App Fleet (200 Threads)
+    participant PayAPI as Payment API (Hangs 90s)
 
-    Payer->>App: POST /checkout
-    App->>PayAPI: HTTP POST (No Timeout, Shared Thread Pool!)
-    Note over App,PayAPI: Thread blocks indefinitely waiting on silent TCP socket!
+    Callers->>App: 4% POST /checkout (retries x3)
+    App->>PayAPI: HTTP POST (No timeout!)
+    Note over App,PayAPI: All 200 threads block on silent TCP!
 
-    Payer->>App: Retries x3 -> All 200 threads consumed!
-    Shopper->>App: GET /products
-    App--xShopper: Queued forever -> 504 Gateway Timeout!
+    Callers->>App: 96% GET /products
+    App--xCallers: 504 Timeout (Pool exhausted)
 
-    K8s->>App: GET /healthz
-    App--xK8s: Timed out waiting for a worker thread!
-    Note over K8s,App: K8s restarts healthy pods in an endless crash loop!
+    Callers->>App: K8s GET /healthz
+    App--xCallers: Liveness timeout -> Crash loop!
 ```
 
 #### Root Cause Analysis

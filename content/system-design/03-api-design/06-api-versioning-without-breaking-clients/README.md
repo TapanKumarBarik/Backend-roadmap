@@ -121,12 +121,10 @@ $$\text{test matrix} \propto K \cdot E \cdot C$$
 ```mermaid
 sequenceDiagram
     participant P as v1 Partner
-    participant GW as Gateway
-    participant A as v1 Adapter
+    participant A as Gateway + v1 Adapter
     participant Core as Payments Core
 
-    P->>GW: POST /v1/payments {"amount":12.50}
-    GW->>A: route /v1
+    P->>A: POST /v1/payments {"amount":12.50}
     A->>Core: {amount_cents:1250, currency:USD}
     Core-->>A: charged
     A-->>P: {"amount":12.50}

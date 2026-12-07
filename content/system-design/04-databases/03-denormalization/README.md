@@ -35,24 +35,9 @@
 Your social app renders a feed of 20 posts, each with a like count. The `likes` table has **2 billion rows**. Running `COUNT(*)` for every post on every feed load is far too slow, so you store the answer once and read it back.
 
 ```mermaid
-flowchart LR
-    subgraph N["NORMALIZED: compute on read"]
-        direction TB
-        P1["posts<br/>id, author_id, body"]
-        L1["likes<br/>2 billion rows<br/>post_id, user_id"]
-        Q1["SELECT COUNT star FROM likes<br/>WHERE post_id = ?<br/>for every post, every feed load"]
-        P1 --> Q1
-        L1 --> Q1
-    end
-    subgraph D["DENORMALIZED: store the answer"]
-        direction TB
-        P2["posts<br/>id, author_id, body,<br/>like_count = 1204"]
-        L2["likes<br/>still the source of truth"]
-        Q2["SELECT like_count FROM posts<br/>WHERE id = ?<br/>one indexed read per post"]
-        P2 --> Q2
-        L2 -. "reconcile nightly" .-> P2
-    end
-    N -- "measure first, then trade" --> D
+flowchart TD
+    N["NORMALIZED (compute on read)<br/>posts + likes (2B rows) -> COUNT(*) per post"] -- "measure first, then trade" --> D["DENORMALIZED (store answer)<br/>posts.like_count = 1204 -> 1 indexed read"]
+    L2["likes (source of truth)"] -. "reconcile nightly" .-> D
 ```
 
 *Figure 1. The `likes` table stays authoritative. The counter on `posts` is a cached answer the feed reads with one indexed lookup. The dotted edge is the safety net.*
@@ -60,15 +45,12 @@ flowchart LR
 ### Where Consistency Is Enforced
 
 ```mermaid
-flowchart TB
-    W["Write: user likes post 7"] --> TX["One transaction in the primary DB"]
-    TX --> A["INSERT INTO likes"]
-    TX --> B["UPDATE posts SET like_count = like_count + 1"]
-    TX --> C["COMMIT: both rows or neither"]
-    C --> EV["Outbox event: PostLiked"]
-    EV --> S["Search index copy: eventual, lags seconds"]
-    EV --> R["Redis counter: eventual, flush every few seconds"]
-    REC["Reconciliation job nightly"] -. "COUNT star from likes wins" .-> B
+flowchart TD
+    W["User likes post 7"] --> TX["Primary DB tx (atomic)<br/>INSERT likes + UPDATE like_count + 1"]
+    TX --> EV["Outbox: PostLiked"]
+    EV --> S["Search index (lags sec)"]
+    EV --> R["Redis counter (flushed)"]
+    REC["Nightly reconciliation"] -. "COUNT(*) wins" .-> TX
 ```
 
 *Figure 2. Same-database copies are updated in the same transaction. Copies in other systems follow via events and are allowed to lag.*
@@ -126,11 +108,11 @@ The database applies each `+1` under the row lock, so concurrent likes always ad
 Every update to one row needs that row's lock, so a viral post's counter serializes its writers. Each update also creates a **new row version** under MVCC, leaving a dead tuple behind for `VACUUM`.
 
 ```mermaid
-flowchart LR
-    V["Viral post<br/>5,000 likes per second"] --> RD["Redis INCR post:7:likes"]
-    RD -- "flush every 5 s" --> PG["posts.like_count<br/>1 UPDATE per 5 s"]
-    V --> LK["likes table<br/>still 1 INSERT per like"]
-    V -. "alternative" .-> SH["Sharded counter<br/>slot 0..15, add to random slot<br/>read = SUM of slots"]
+flowchart TD
+    V["Viral post: 5k likes/s"] --> RD["Redis INCR"]
+    RD -- "flush 5s" --> PG["posts.like_count"]
+    V --> LK["likes (1 INSERT/like)"]
+    V -. "alt" .-> SH["Sharded slots 0..15<br/>read = SUM(slots)"]
 ```
 
 *Figure 3. Two ways to tame a hot counter. Buffering accepts that the shown count lags by seconds, which nobody notices on a like button.*
@@ -241,20 +223,17 @@ Each slot is well below the single-row ceiling, and a read sums 16 small rows.
 
 ```mermaid
 sequenceDiagram
-    participant U as Users (8,000 likes/s)
-    participant API as API pods
-    participant DB as Postgres posts row 7
-    participant Pool as Connection pool
+    participant U as Users (8k/s)
+    participant API as API + Pool
+    participant DB as Postgres (row 7)
     U->>API: POST /posts/7/like
-    API->>DB: UPDATE like_count = like_count + 1
-    Note over DB: One row lock · ~1,000 updates/s max
-    DB-->>API: waits 50 ms, 500 ms, 5 s...
-    API->>Pool: connections held while waiting
-    Pool-->>API: pool exhausted
-    API-->>U: 5xx on feed and profile pages
-    Note over API,DB: Fix: Redis INCR + flush every 5 s, likes rows still inserted
-    API->>DB: INSERT likes (no counter touch)
-    API->>DB: every 5 s: like_count = like_count + 40000
+    API->>DB: UPDATE like_count + 1
+    Note over DB: Single row lock (~1k/s max)
+    DB-->>API: waits 50ms..5s (pool held)
+    API-->>U: 5xx (pool exhausted)
+    Note over API,DB: Fix: Redis INCR + flush every 5s
+    API->>DB: INSERT likes (no counter lock)
+    API->>DB: every 5s: like_count += 40000
 ```
 
 **Root cause:** Counter cache with no hot-row plan; the blast radius reached unrelated reads because they shared the exhausted pool.

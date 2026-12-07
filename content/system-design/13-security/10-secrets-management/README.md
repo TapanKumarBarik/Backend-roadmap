@@ -36,21 +36,25 @@ A **secret** is any credential that grants access to a system: database password
 
 ## 2. Anatomy: Static Secrets vs Dynamic Secrets (Vault)
 
+#### Legacy: Shared Static Password
+
 ```mermaid
-flowchart LR
-    subgraph Static["Legacy: Shared Static Password"]
-        Git["Git / .env / K8s Secret"] -->|"Same password"| P1["Pod 1"]
-        Git -->|"Same password"| P2["Pod 2"]
-        P1 --> DB1["Postgres (user: app_prod)"]
-        P2 --> DB1
-    end
-    subgraph Dynamic["Vault Dynamic Secrets + Lease"]
-        App["Pod 1 (K8s JWT / IAM)"] -->|"1. Auth (Secret Zero solved)"| V["HashiCorp Vault"]
-        V -->|"2. CREATE ROLE v_pod1_x9 WITH VALID UNTIL..."| DB2["Postgres"]
-        V -->|"3. Return {user, pass, lease_id, ttl=1h}"| App
-        App -->|"4. Connect with ephemeral creds"| DB2
-        App -.->|"5. Renew at 40m; or Vault revokes at 1h"| V
-    end
+flowchart TD
+    Git["Git / .env / K8s Secret"] -->|"Same password"| P1["Pod 1"]
+    Git -->|"Same password"| P2["Pod 2"]
+    P1 --> DB1["Postgres (user: app_prod)"]
+    P2 --> DB1
+```
+
+#### Vault Dynamic Secrets + Lease
+
+```mermaid
+flowchart TD
+    App["Pod 1 (K8s JWT / IAM)"] -->|"1. Auth"| V["HashiCorp Vault"]
+    V -->|"2. CREATE ROLE ... VALID UNTIL"| DB2["Postgres"]
+    V -->|"3. {user, pass, lease_id, ttl=1h}"| App
+    App -->|"4. Connect with ephemeral creds"| DB2
+    App -.->|"5. Renew at 40m; else revoke"| V
 ```
 
 In the **Dynamic Secrets** workflow:
@@ -148,20 +152,16 @@ If Vault restarts without **Auto-Unseal** (Cloud KMS / HSM), it comes up **seale
 ```mermaid
 sequenceDiagram
     participant Pod as App Pod
-    participant K8s as K8s TokenReview API
-    participant Vault as HashiCorp Vault
+    participant Vault as Vault (verifies K8s JWT)
     participant PG as PostgreSQL
 
-    Pod->>Vault: 1. Login(role="checkout", jwt=ServiceAccountJWT)
-    Vault->>K8s: 2. Verify ServiceAccount JWT
-    K8s-->>Vault: Valid (ns=prod, sa=checkout)
-    Vault-->>Pod: 3. Client Token (TTL 1h)
-    Pod->>Vault: 4. GET /v1/database/creds/checkout-rw
-    Vault->>PG: 5. CREATE ROLE "v-checkout-8a1f" ... VALID UNTIL t+1h
+    Pod->>Vault: 1. Login(role="checkout", SA JWT)
+    Vault-->>Pod: 2. Client Token (TTL 1h)
+    Pod->>Vault: 3. GET /database/creds/checkout-rw
+    Vault->>PG: 4. CREATE ROLE v-checkout VALID UNTIL t+1h
     PG-->>Vault: OK
-    Vault-->>Pod: 6. {user, pass, lease_id, lease_duration=3600}
-    Note over Pod: Renew loop at 2400s (2/3 TTL)
-    Pod->>Vault: 7. PUT /v1/sys/leases/renew (lease_id)
+    Vault-->>Pod: 5. {user, pass, lease_id, ttl=3600}
+    Pod->>Vault: 6. Renew lease at 2400s (2/3 TTL)
     Vault-->>Pod: Extended +3600s (until max_ttl)
 ```
 
@@ -213,10 +213,10 @@ A high-traffic e-commerce platform migrated PostgreSQL credentials to **HashiCor
   3. Added alerts on `vault_lease_renewal_failures > 0`.
 
 ```mermaid
-flowchart LR
-    VA["Vault Agent Sidecar (Renews at 2/3 TTL)"] -->|"Writes fresh creds to RAM tmpfs"| Vol["/vault/secrets/db (tmpfs)"]
-    App["App DB Pool (MaxConnLifetime=30m)"] -->|"BeforeConnect reads latest creds"| Vol
-    App -->|"Connects cleanly"| PG["PostgreSQL"]
+flowchart TD
+    VA["Vault Agent (2/3 TTL)"] -->|"Write to tmpfs"| Vol["/vault/secrets/db"]
+    App["App DB Pool"] -->|"BeforeConnect reads"| Vol
+    App -->|"Connects"| PG["PostgreSQL"]
 ```
 
 **Lesson:** Dynamic secrets are a *lifecycle*, not a one-time startup fetch. If you fetch a leased credential without a renewal loop and pool refresh hook, you have scheduled an outage for `t + TTL`.

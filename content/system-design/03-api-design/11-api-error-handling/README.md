@@ -45,7 +45,7 @@ Anti-patterns: `200` hiding failure, `500` with stack traces, plain-text “Some
 | 504 | Gateway Timeout | Upstream too slow |
 
 ```mermaid
-flowchart LR
+flowchart TD
     C[Client shows traceId] --> H[Central handler]
     H --> L[Server logs stack/SQL/host]
     H --> R[problem+json code+traceId]

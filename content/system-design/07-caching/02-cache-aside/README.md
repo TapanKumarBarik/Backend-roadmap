@@ -45,7 +45,6 @@ sequenceDiagram
         A->>D: SELECT
         D-->>A: row
         A->>C: SET key TTL
-        A-->>A: return row
     end
 ```
 
@@ -189,16 +188,15 @@ Centralise `save_listing()` or invalidate from CDC. Without jitter, keys warmed 
 
 ```mermaid
 sequenceDiagram
-    participant R as Reader
-    participant W as Writer
+    participant RW as Reader / Writer
     participant C as Cache
     participant D as DB
-    R->>C: GET → miss
-    R->>D: SELECT (slow) reads 10
-    W->>D: UPDATE → 12
-    W->>C: DEL (nothing)
-    R->>C: SET 10 (late)
-    Note over C: Stale 10 until TTL · double-delete or versions fix
+    RW->>C: Reader: GET -> miss
+    RW->>D: Reader: SELECT (slow) reads 10
+    RW->>D: Writer: UPDATE -> 12
+    RW->>C: Writer: DEL (nothing)
+    RW->>C: Reader: SET 10 (late)
+    Note over C: Stale 10 until TTL · double-delete fixes
 ```
 
 *Figure 3. The rare stale-write race. TTL bounds damage; delayed second delete removes most late write-backs.*
@@ -232,13 +230,12 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant Job as Bulk import
+    participant J as Job / Buyer
     participant D as Postgres
     participant C as Redis
-    participant U as Buyer
-    Job->>D: UPDATE prices (no DEL)
-    U->>C: GET → HIT old price
-    Note over U,C: Stale up to 6h · DB was correct
+    J->>D: Bulk import: UPDATE prices (no DEL)
+    J->>C: Buyer: GET -> HIT old price
+    Note over J,C: Stale up to 6h · DB was correct
 ```
 
 **Root Cause:** Cache-aside only works if *every* write path invalidates.

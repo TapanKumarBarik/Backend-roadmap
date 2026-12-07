@@ -178,25 +178,34 @@ During a partial outage, $27\times$ turns "10% of pods unhealthy" into "**270%**
 
 ## Protocol & Network Deep Dive
 
+#### Buffered request & idempotent retry
+
 ```mermaid
 sequenceDiagram
     participant Client
     participant Proxy
     participant Upstream
 
-    Client->>Proxy: TLS + HTTP POST /api/order
-    Note over Proxy: buffer body · rate limit · assign request id
-    Proxy->>Upstream: connect (≤2s) over keepalive
-    alt connect/503 and idempotent GET
-        Upstream-->>Proxy: 503
-        Note over Proxy: 1 retry · per-try timeout · budget check
-        Proxy->>Upstream: retry
-        Upstream-->>Proxy: 200
-    else streaming /stream/
-        Note over Proxy: buffering OFF
-        Upstream-->>Proxy: chunk…
-        Proxy-->>Client: chunk…
-    end
+    Client->>Proxy: TLS + POST /api/order
+    Note over Proxy: buffer · rate limit · req id
+    Proxy->>Upstream: connect (≤2s) keepalive
+    Upstream-->>Proxy: 503 (idempotent GET)
+    Proxy->>Upstream: 1 retry (budget check)
+    Upstream-->>Proxy: 200
+```
+
+#### Streaming response (buffering off)
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Proxy
+    participant Upstream
+
+    Client->>Proxy: GET /stream/
+    Note over Proxy: proxy_buffering off
+    Upstream-->>Proxy: chunk…
+    Proxy-->>Client: chunk…
 ```
 
 **Buffering** protects app workers from slow clients but must be off for SSE and LLM token streams. **Keepalive** pools reuse upstream TCP/TLS so every API call does not pay a fresh handshake.
@@ -250,12 +259,11 @@ sequenceDiagram
     participant C as Clients
     participant P as Proxy
     participant U as Upstream
-    participant D as Hung dependency
 
     C->>P: burst of requests
     P->>U: forward
-    U->>D: call (hangs)
-    Note over U: waits until proxy_read_timeout 60s
+    U->>U: call hung dependency
+    Note over U: waits proxy_read_timeout 60s
     P-->>C: 504
     C->>P: immediate retries (3× traffic)
     Note over P: workers + conns exhausted → cascade

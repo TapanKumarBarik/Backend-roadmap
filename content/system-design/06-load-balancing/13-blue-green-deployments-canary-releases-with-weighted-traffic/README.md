@@ -157,15 +157,13 @@ Risk compounds across **code + data + cache formats + sticky sessions**.
 
 ```mermaid
 sequenceDiagram
-    participant User
     participant LB
     participant V1
     participant V2
-    participant Metrics
 
     LB->>V1: 95%
     LB->>V2: 5%
-    Metrics->>Metrics: compare error/latency/business
+    Note over LB: compare error/latency/business
     alt healthy
         LB->>V2: raise weight 25→50→100
     else breach
@@ -208,12 +206,11 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant Migrate
     participant V1
     participant V2
     participant DB
 
-    Migrate->>DB: alter column in place
+    Note over DB: alter column in place
     Note over V1: 90% traffic
     V1->>DB: read old shape → FAIL
     V2->>DB: ok

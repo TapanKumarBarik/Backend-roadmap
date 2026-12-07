@@ -33,7 +33,7 @@
 ### Two Problems, One Header Set
 
 ```mermaid
-flowchart LR
+flowchart TD
     Browser["Browser private cache"] --> CDN["CDN shared edge"]
     CDN --> Origin["Origin servers"]
     Headers["Cache-Control · ETag · Vary"] -.-> Browser & CDN & Origin

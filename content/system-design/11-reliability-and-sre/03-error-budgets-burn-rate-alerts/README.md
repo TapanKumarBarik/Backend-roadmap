@@ -37,11 +37,11 @@ Without an error budget, Product wants to ship daily and SRE wants to freeze dep
 
 ```mermaid
 flowchart LR
-    SLO["SLO = 99.9% (28d)"] --> EB["Error Budget = 0.1%"]
-    EB -->|"Burn <= 1x (Safe)"| SHIP["Ship Features Normally"]
-    EB -->|"Burn = 14.4x (2% in 1h)"| PAGE["Page On-Call (SEV-1/2)"]
-    EB -->|"Burn = 6x (5% in 6h)"| TICKET["Page / Urgent Ticket"]
-    EB -->|"Budget = 0%"| FREEZE["Deploy Freeze (Reliability Sprints Only)"]
+    SLO["SLO 99.9%"] --> EB["Budget 0.1%"]
+    EB -->|"<=1x"| SHIP["Ship"]
+    EB -->|"14.4x (1h)"| PAGE["Page SEV-1"]
+    EB -->|"6x (6h)"| TICKET["Ticket"]
+    EB -->|"0%"| FREEZE["Freeze"]
 ```
 
 Why does a **single-window** alert fail?

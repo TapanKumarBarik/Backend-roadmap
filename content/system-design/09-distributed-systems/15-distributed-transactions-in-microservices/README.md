@@ -39,13 +39,14 @@ A customer places an order. You must create the order, charge the card and reser
 We want **atomicity** (all steps happen or none do, from the business point of view) and usually **isolation** (nobody sees half-done states). Across services you can get atomicity with coordination, or settle for steps that are *eventually* all done or all undone. Full isolation across services is rarely affordable.
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph Mono["Monolith: one database"]
         M[BEGIN ... COMMIT<br/>all or nothing]
     end
     subgraph Micro["Microservices: three databases"]
         O[(orders)] --- P[(payments)] --- I[(inventory)]
     end
+    Mono ~~~ Micro
 ```
 
 | Approach | Atomicity | Isolation | Coupling | Cost |
@@ -127,24 +128,30 @@ The outbox swaps *loss* for *duplicates*, and duplicates are cheap to neutralise
 
 ## 7. Protocol Deep Dive: Saga with Outbox
 
+#### 1. Forward flow (via outbox and event bus)
+
 ```mermaid
 sequenceDiagram
     participant O as Order service
-    participant Q as Event bus
     participant P as Payment service
     participant I as Inventory service
-    O->>O: tx: order PENDING + outbox OrderCreated
-    O->>Q: relay publishes OrderCreated
-    Q->>P: OrderCreated
+    O->>O: tx: PENDING + outbox OrderCreated
+    O->>P: relay via bus: OrderCreated
     P->>P: charge card (idempotency key)
-    P->>Q: PaymentCompleted
-    Q->>I: PaymentCompleted
-    I->>I: reserve stock, fails
-    I->>Q: ReservationFailed
-    Q->>P: ReservationFailed
+    P->>I: via bus: PaymentCompleted
+    I->>I: reserve stock -> fails
+```
+
+#### 2. Compensation flow on stock failure
+
+```mermaid
+sequenceDiagram
+    participant I as Inventory service
+    participant P as Payment service
+    participant O as Order service
+    I->>P: via bus: ReservationFailed
     P->>P: refund (compensation)
-    P->>Q: PaymentRefunded
-    Q->>O: PaymentRefunded
+    P->>O: via bus: PaymentRefunded
     O->>O: order CANCELLED
 ```
 
@@ -195,10 +202,10 @@ This is a design reference, not an incident report.
 - **The two coordination styles:** choreography and orchestration (above).
 
 ```mermaid
-flowchart LR
-    LLT["1987: long-lived transaction<br/>split into subtransactions"] --> SAGA["saga: local commits + compensations"]
-    SAGA --> MS["microservices: no cross-service transaction"]
-    MS --> OB["outbox makes each step's 'save and publish' reliable"]
+flowchart TD
+    LLT["1987: long-lived tx<br/>split into subtransactions"] --> SAGA["saga: local commits + compensations"]
+    SAGA --> MS["microservices: no cross-service tx"]
+    MS --> OB["outbox: reliable save and publish"]
 ```
 
 **Lesson:** the saga is old; what is new is applying it *across services*, where you also need the outbox (reliable publishing) and idempotent consumers (safe retries). Lessons 16 and 17 cover 2PC's blocking and the saga in detail.

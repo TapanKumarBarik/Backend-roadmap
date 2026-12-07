@@ -36,41 +36,27 @@ sequenceDiagram
     autonumber
     actor User as Mobile User
     participant BFF as API Gateway / BFF
-    participant SvcA as Profile Service (p50=5ms, p99=15ms)
-    participant SvcB as Pricing Engine (p50=12ms, p99=40ms)
-    participant SvcC as Recommendations (p50=18ms, p99=950ms!)
+    participant Svc as Downstream Services
 
-    User->>BFF: GET /product/9921 (Timeout Budget: 500ms)
-    
-    Note over BFF,SvcC: Even if 99% of calls finish fast, hitting 1 slow node in a fan-out degrades the entire page!
-    par Parallel Internal Fan-Out (Latency = MAX of all calls)
-        BFF->>SvcA: Fetch User Tier
-        SvcA-->>BFF: 200 OK (6ms)
+    User->>BFF: GET /product/9921 (500ms budget)
+    par Parallel Calls (Total = MAX)
+        BFF->>Svc: Profile (p99=15ms) -> 6ms
     and
-        BFF->>SvcB: Calculate Price
-        SvcB-->>BFF: 200 OK (14ms)
+        BFF->>Svc: Pricing (p99=40ms) -> 14ms
     and
-        BFF->>SvcC: Fetch Recs (1% GC Pause Tail Spike!)
-        SvcC-->>BFF: Slow Response... 950ms!
+        BFF->>Svc: Recs (1% GC pause) -> 950ms!
     end
-
-    Note over BFF,User: Overall Page Latency = 950ms (Exceeds 500ms budget!)
-    BFF-->>User: 504 Gateway Timeout OR Degraded Response Without Recs
+    BFF-->>User: 504 Timeout (950ms > 500ms budget)
 ```
 
 ### How Concrete Numbers Force Architectural Topology
 
 ```mermaid
-flowchart TD
-    NFR["Quantitative NFR Target"] --> HA["Availability ≥ 99.99%"]
-    NFR --> LAT["Latency p99 < 50ms Globally"]
-    NFR --> CON["Strong Financial Consistency"]
-    NFR --> DUR["Zero Data Loss (RPO = 0)"]
-
-    HA --> HA_Arch["Multi-AZ Replicas + Automated Failover + Health Probes"]
-    LAT --> LAT_Arch["Edge CDNs + Geo-Distributed Read Caches (Redis)"]
-    CON --> CON_Arch["Single Leader / Quorum Consensus (Raft) + Serializable TXs"]
-    DUR --> DUR_Arch["Synchronous Multi-AZ WAL Replication + Automated Backups"]
+flowchart LR
+    NFR["NFR"] --> HA["Availability >= 99.99%"] --> HA_Arch["Multi-AZ + Failover"]
+    NFR --> LAT["Latency p99 < 50ms"] --> LAT_Arch["CDN + Redis Cache"]
+    NFR --> CON["Strong Consistency"] --> CON_Arch["Single Leader / Raft"]
+    NFR --> DUR["Zero Data Loss"] --> DUR_Arch["Sync WAL + Backups"]
 ```
 
 ---

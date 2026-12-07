@@ -35,17 +35,21 @@ Your app runs on one server with one database. It is simple: one copy of the dat
 
 ## 2. Anatomy: From One Box to Many
 
+#### One machine
+
 ```mermaid
 flowchart LR
-    subgraph One["One machine"]
-        A1[app] --> D1[(database)]
-    end
-    subgraph Many["Distributed system"]
-        U[client] -->|network| N1[node 1]
-        N1 -->|network| N2[node 2]
-        N1 -->|network| N3[node 3]
-        N2 -.->|async copy| N3
-    end
+    A1[app] --> D1[(database)]
+```
+
+#### Distributed system
+
+```mermaid
+flowchart TD
+    U[client] -->|network| N1[node 1]
+    N1 -->|network| N2[node 2]
+    N1 -->|network| N3[node 3]
+    N2 -.->|async| N3
 ```
 
 On one machine, failure is all or nothing and there is one clock. Across machines the network sits between every pair of parts.
@@ -137,18 +141,17 @@ This is the single most important picture in the module. The client cannot tell 
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant S as Payment service
+    participant S as Payment
     participant DB as Ledger
 
-    C->>S: POST /charge {amount: 10.00}
+    C->>S: POST /charge (10.00)
     S->>DB: insert charge (10.00)
     DB-->>S: ok
-    S--xC: reply lost on the network
-    Note over C: timeout. Did it happen? Unknown.
-    C->>S: retry POST /charge {amount: 10.00}
-    S->>DB: insert charge (10.00) AGAIN
-    S-->>C: 200 OK
-    Note over DB: customer charged twice
+    S--xC: reply lost
+    Note over C: timeout — did it run?
+    C->>S: retry POST /charge
+    S->>DB: insert charge AGAIN
+    S-->>C: 200 OK (charged twice)
 ```
 
 The fix is to make the retry **safe**: the client sends a unique **idempotency key** with the first attempt and every retry, and the server stores the answer under that key.

@@ -90,18 +90,16 @@ That's the classic idea. Modern **TLS 1.3** uses a cousin called a **key exchang
 ```mermaid
 sequenceDiagram
     participant C as Browser Client
-    participant E as Café Wi-Fi Snooper
+    participant E as Wi-Fi Snooper
     participant S as HTTPS Server
 
-    Note over C: Generates ephemeral X25519 secret a, public A
-    C->>S: ClientHello with ephemeral public share A
-    Note over E: Sees A only - cannot derive shared secret
-    Note over S: Generates ephemeral secret b, public B
-    Note over S: Computes shared secret S_key from (b, A) and signs transcript with static private key
-    S-->>C: ServerHello (B) + Certificate + Signature
-    Note over C: Verifies cert + signature, computes identical S_key from (a, B)
-    C->>S: Encrypted HTTP GET /login (AES-256-GCM using S_key)
-    S-->>C: Encrypted 200 OK JSON (AES-256-GCM using S_key)
+    Note over C: Ephemeral X25519 (a, A)
+    C->>S: ClientHello (public share A; Snooper E sees A only)
+    Note over S: Ephemeral (b, B) -> S_key(b, A) + sign
+    S-->>C: ServerHello (B) + Cert + Signature
+    Note over C: Verifies cert + computes S_key(a, B)
+    C->>S: Encrypted GET /login (AES-256-GCM)
+    S-->>C: Encrypted 200 OK (AES-256-GCM)
 ```
 
 **The other way round: signatures.** The server can sign something with its private key, like a wax seal. Anyone with the public key can check the seal is real. That proves who sent it, and it's the base of certificates, in [lesson 22](../22-certificates-and-pki/README.md).
@@ -116,13 +114,11 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    Q["What Are You Trying to Do with Data?"] --> C1{"Need Original Data Back?"}
-    C1 -->|No - Verify Password| H["One-Way Salted Hash (Argon2id / bcrypt)"]
-    C1 -->|Yes - Transport Encoding Only| E["Base64 / Hex (Zero Secrecy!)"]
-    C1 -->|Yes - Secret Storage or Wire Privacy| C2{"Do Both Sides Already Share a Secret Key?"}
-    C2 -->|Yes - Bulk Speed| SYM["Symmetric AEAD (AES-256-GCM / ChaCha20-Poly1305)"]
-    C2 -->|No - Untrusted Wire or Identity Proof| ASYM["Asymmetric Key Exchange (X25519) + Signatures (Ed25519 / ECDSA / RSA)"]
-    ASYM --> SYM
+    C1{"Need Original Data?"} -->|"No"| H["Salted Hash<br/>(Argon2id)"]
+    C1 -->|"Encode"| E["Base64<br/>(No Secrecy)"]
+    C1 -->|"Privacy"| C2{"Shared Key?"}
+    C2 -->|"Yes"| SYM["Symmetric<br/>(AES-GCM)"]
+    C2 -->|"No"| ASYM["X25519 +<br/>Ed25519"]
 ```
 
 ---

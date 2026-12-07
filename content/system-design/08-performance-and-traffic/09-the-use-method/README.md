@@ -41,7 +41,7 @@
 ```
 
 ```mermaid
-flowchart LR
+flowchart TD
     R["Resource<br/>CPU · mem · disk · net · pools"] --> U["Utilization<br/>how busy"]
     R --> S["Saturation<br/>how much waits"]
     R --> E["Errors<br/>what fails"]
@@ -177,15 +177,14 @@ sequenceDiagram
     participant OnCall
     participant Host as Host Metrics
     participant Soft as Software Pools
-    participant Fix as Remediation
 
     OnCall->>Host: Errors first (dmesg, iface errs)
     OnCall->>Host: Saturation (runq, await, aqu-sz)
-    OnCall->>Host: Utilization (per-core, not average)
+    OnCall->>Host: Utilization (per-core, not avg)
     Note over Host: Hardware clean
     OnCall->>Soft: Pool in-use + waiters + timeouts
     Soft-->>OnCall: 100% pool util, 80 waiters
-    OnCall->>Fix: Fix slow query + alert on pool wait
+    Note over OnCall,Soft: Fix slow query + alert on pool wait
 ```
 
 ---
@@ -234,13 +233,11 @@ rows = conn.execute(SLOW_REPORT_SQL)  # seconds per hold
 sequenceDiagram
     participant Client
     participant API
-    participant Pool as DB Pool (40)
-    participant DB
+    participant Pool as DB Pool (40) / DB
 
     Client->>API: Checkout (latency rising)
-    API->>Pool: acquire()
-    Note over Pool: 40/40 in use, 80 waiters
-    Pool->>DB: Slow report query holds conn
+    API->>Pool: acquire() -> 40/40 in use, 80 waiters
+    Pool->>Pool: Slow report query holds conn
     Note over API: Workers blocked · CPU ~20%
     API-->>Client: Timeouts / 504
 ```

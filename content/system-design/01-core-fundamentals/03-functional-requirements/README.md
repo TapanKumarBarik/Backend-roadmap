@@ -33,29 +33,10 @@ Every functional requirement you accept translates directly into API routes, dat
 
 ```mermaid
 flowchart LR
-    subgraph FR["Core Functional Requirements (User Actions)"]
-        FR1["FR-1: Create Short Link<br/>(Optional Custom Alias)"]
-        FR2["FR-2: Follow Short Code<br/>(HTTP 302 Redirect)"]
-        FR3["FR-3: Set Link Expiration<br/>(TTL Timestamp)"]
-        FR4["FR-4 (Parked / Ext): Track Click Analytics"]
-    end
-
-    subgraph API["Concrete HTTP Contracts"]
-        EP1["POST /api/v1/links<br/>Returns: 201 / 409 / 400"]
-        EP2["GET /{code}<br/>Returns: 302 / 404 / 410"]
-    end
-
-    subgraph Infra["Forced Backend Components"]
-        DB[("Primary RDBMS / KV<br/>(Unique Index on alias)")]
-        Cache[("Redis Cache<br/>(Sub-ms redirect lookup)")]
-        Worker["Background Purger /<br/>Lazy Evaluation"]
-        Queue[("Kafka Event Stream<br/>(Decoupled non-blocking telemetry)")]
-    end
-
-    FR1 --> EP1 --> DB
-    FR2 --> EP2 --> Cache
-    FR3 --> EP2 --> Worker
-    FR4 -. "Optional async hook" .-> Queue
+    FR1["FR-1: Create Link"] --> EP1["POST /links"] --> DB[("Primary DB")]
+    FR2["FR-2: Redirect"] --> EP2["GET /{code}"] --> Cache[("Redis Cache")]
+    FR3["FR-3: Expiry"] --> EP2 --> Worker["Lazy Purger"]
+    FR4["FR-4: Analytics"] -.->|Async| Queue[("Kafka")]
 ```
 
 ---
@@ -117,20 +98,17 @@ Three days later, an influencer shared a link that generated 15,000 clicks per s
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Visitor as 15,000 Clicks / Sec
-    participant App as App Redirect Handler
-    participant Redis as Redis Cache (Healthy)
-    participant DB as PostgreSQL Primary (Saturated!)
+    actor Visitor as 15k Clicks/s
+    participant App as App + Redis Cache
+    participant DB as PostgreSQL (Saturated)
 
     Visitor->>App: GET /promo123
-    App->>Redis: GET promo123 -> Cache Hit! (0.5ms)
-    
-    Note over App,DB: Synchronous Analytics Feature Added Without Decoupling!
-    App->>DB: INSERT INTO click_analytics (...) [Wait for WAL Flush & Index Lock]
-    
-    Note over DB: 15,000 Inserts/Sec Exhaust IOPS!<br/>Threads block for 14 seconds!
-    DB-->>App: Timeout / Lock Wait Exception
-    App-->>Visitor: 504 Gateway Timeout (Core Redirect Product Broken!)
+    App->>App: Redis HIT (0.5ms)
+    Note over App,DB: Sync analytics write on hot path!
+    App->>DB: INSERT INTO click_analytics
+    Note over DB: 15k writes/s exhaust IOPS (14s stall)
+    DB-->>App: Timeout / Lock Wait
+    App-->>Visitor: 504 Gateway Timeout
 ```
 
 #### Root Cause Analysis

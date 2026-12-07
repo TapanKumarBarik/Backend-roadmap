@@ -54,13 +54,11 @@ A single HTTP call traverses **five distinct timeout stages**. Relying on a sing
 **The Default Infinite Timeout Trap:** Both Python's `requests.get(url)` (`timeout=None`!) and Go's bare `&http.Client{}` (`Timeout: 0`!) wait **forever** by default. One half-open TCP socket or hung upstream permanently pins a Gunicorn worker thread or goroutine + memory buffer until every pod runs out of workers!
 
 ```mermaid
-flowchart LR
-    Start["Outbound Call"] --> T1["1. DNS Resolve (0.5-2s)"]
-    T1 --> T2["2. TCP Connect (1-3s vs 127s OS SYN Retry!)"]
-    T2 --> T3["3. TLS 1.3 Handshake (2-3s)"]
-    T3 --> T4["4. ResponseHeader / TTFB (2-10s)"]
-    T4 --> T5["5. Body Read / Attempt Ceiling (5-15s)"]
-    Trap["Default requests.get() / bare http.Client{}"] -.->|"No Limit (Infinite Wait)"| Freeze["Worker Thread + Pool Exhaustion"]
+flowchart TD
+    Start["Outbound Call"] --> T1["1. DNS (0.5-2s) -> 2. TCP (1-3s vs 127s!)"]
+    T1 --> T3["3. TLS 1.3 (2-3s) -> 4. TTFB (2-10s)"]
+    T3 --> T5["5. Body Read / Ceiling (5-15s)"]
+    Trap["requests.get() / http.Client{}"] -.->|"No Limit"| Freeze["Pool Exhaustion"]
 ```
 
 *Figure 1. The five timeout stages of an HTTP call: short connect/TLS/TTFB timers isolate dead nodes in `1–3 s`, whereas default infinite library settings lock workers indefinitely.*
@@ -78,17 +76,14 @@ Instead, carry the **remaining deadline budget** across every hop (`context.With
 sequenceDiagram
     participant Client as Mobile App (2000ms SLA)
     participant SvcA as Service A (Orchestrator)
-    participant SvcB as Service B (Pricing)
-    participant SvcC as Service C (Inventory DB)
+    participant SvcBC as Service B -> C (Inventory DB)
 
-    Client->>SvcA: GET /checkout with remaining 2000ms
-    Note over SvcA: Local work takes 400ms (remaining = 1600ms - 25ms margin)
-    SvcA->>SvcB: GET /quote with remaining 1575ms
-    Note over SvcB: Cache miss + slow lock takes 1560ms!
-    Note over SvcB: Remaining before calling C = 15ms (< 30ms min viable)
-    SvcB-->>SvcA: Fails fast locally (504 / Deadline Exceeded) - Zero wasted call to C!
-    Note over SvcC: Inventory DB spared from zombie query after SLA expired
-    SvcA-->>Client: Returns clean degraded response or 504 within 2000ms
+    Client->>SvcA: GET /checkout (2000ms remaining)
+    Note over SvcA: Local work 400ms (1575ms left)
+    SvcA->>SvcBC: GET /quote (1575ms remaining)
+    Note over SvcBC: Lock takes 1560ms -> 15ms left (<30ms min)!
+    SvcBC-->>SvcA: Fail fast locally (504) - C spared zombie query!
+    SvcA-->>Client: Clean degraded response / 504 within 2000ms
 ```
 
 *Figure 2. End-to-end deadline propagation: shrinking budgets cancel work cleanly at `Service B` when insufficient time remains, shielding `Service C` and its database from zombie queries.*
@@ -288,19 +283,16 @@ Cap with retry budget $R_{\text{retries}} \le 0.10 \times R_{\text{requests}}$, 
 
 ```mermaid
 sequenceDiagram
-    participant Gateway as Edge API Gateway (5s timeout, 2 retries)
-    participant SvcA as Checkout API (requests.get infinite!)
-    participant SvcB as Inventory Service (2 retries)
-    participant InvDB as Inventory DB (Row Lock Contention)
+    participant Gateway as Edge GW (5s, 2 retries)
+    participant SvcA as Checkout (timeout=None)
+    participant SvcB as Inventory + DB (40s lock)
 
-    Note over InvDB: Brief 15s lock spike slows SQL queries to 40s
+    Note over SvcB: 15s lock spike slows SQL to 40s
     Gateway->>SvcA: POST /cart/preview (attempt 1)
-    SvcA->>SvcB: requests.get(/stock) with timeout=None (infinite!)
-    SvcB->>InvDB: SELECT FOR UPDATE (blocks 40s)
-    Note over Gateway: Gateway hits 5s timeout -> emits 504 -> retries 2x more!
-    Gateway->>SvcA: Retry 2 and Retry 3 (plus SvcB retries 2x = 9x load!)
-    Note over SvcA: All Gunicorn sync workers block forever on timeout=None!
-    SvcA-->>Gateway: 502 / 504 on ALL routes (even cached health/login endpoints!)
+    SvcA->>SvcB: requests.get(/stock) timeout=None -> blocks 40s!
+    Note over Gateway: 5s timeout -> 504 -> retries 2x!
+    Gateway->>SvcA: Retry 2 & 3 (+ SvcB 2x = 9x load!)
+    SvcA-->>Gateway: Workers block forever -> 502/504 on ALL routes!
 ```
 
 ### Root Cause Analysis

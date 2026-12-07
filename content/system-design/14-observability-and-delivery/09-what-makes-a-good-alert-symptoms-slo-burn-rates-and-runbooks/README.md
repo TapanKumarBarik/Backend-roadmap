@@ -38,14 +38,14 @@ In a naive monitoring setup, every team adds alerts for `CPU > 80%`, `Memory > 8
 ## 2. Anatomy: Multi-Window, Multi-Burn-Rate Alerting
 
 ```mermaid
-flowchart LR
-    M["SLI Metrics (Good / Total Requests)"] --> W1["Fast Burn: 1h AND 5m (B >= 14.4x)"]
-    M --> W2["Medium Burn: 6h AND 30m (B >= 6x)"]
-    M --> W3["Slow Burn: 3d AND 6h (B >= 1x)"]
-    W1 -->|"2% budget in 1h"| PAGE["PAGE On-Call (PagerDuty)"]
-    W2 -->|"5% budget in 6h"| PAGE
-    W3 -->|"10% budget in 3d"| TICKET["Create Ticket (Slack / Jira)"]
-    PAGE --> RB["Runbook URL + Dashboard"]
+flowchart TD
+    M["SLI Metrics"] --> W1["1h/5m (14.4x)"]
+    M --> W2["6h/30m (6x)"]
+    M --> W3["3d/6h (1x)"]
+    W1 -->|"2%/1h"| PAGE["PAGE On-Call"]
+    W2 -->|"5%/6h"| PAGE
+    W3 -->|"10%/3d"| TICKET["Ticket"]
+    PAGE --> RB["Runbook + Dashboard"]
 ```
 
 Why use **two windows** (`long` AND `short`, e.g., `1h` AND `5m`)?
@@ -166,23 +166,14 @@ Every paging alert payload MUST include **5 fields** so the on-call engineer nev
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Prom as Prometheus
-    participant AM as Alertmanager
+    participant Prom as Prometheus / Alertmanager
     participant PD as PagerDuty
-    participant Eng as On-Call Engineer
-    participant RB as Runbook & Grafana
+    participant Eng as On-Call -> Runbook
 
-    Prom->>Prom: Evaluate 1h AND 5m burn-rate > 14.4x
-    Note over Prom: Condition true for 2m -> Firing
-    Prom->>AM: Send Firing alert + runbook_url + dashboard_url
-    AM->>AM: Group & inhibit noisy downstream warnings
-    AM->>PD: Trigger SEV-2 page with impact summary
-    PD->>Eng: Page on-call engineer
-    Eng->>PD: Ack alert
-    Eng->>RB: Open dashboard & execute runbook rollback command
-    Note over Prom: Error rate drops -> 5m window < 14.4x
-    Prom->>AM: Send Resolved notification
-    AM->>PD: Auto-resolve PagerDuty incident
+    Prom->>Prom: Burn-rate > 14.4x (2m) -> group & inhibit
+    Prom->>PD: Firing alert + runbook_url + dashboard_url
+    PD->>Eng: Trigger SEV-2 page -> Ack & run rollback
+    Prom->>PD: 5m window < 14.4x -> Auto-resolve
 ```
 
 ---
@@ -217,7 +208,7 @@ sequenceDiagram
 A payment platform had 140 static threshold alerts across 30 microservices (`latency > 200ms`, `pod_cpu > 80%`, `db_conn > 70%`, `5xx > 5`). When a primary Postgres node failed over (taking 45 seconds), **92 separate PagerDuty pages** fired in 90 seconds.
 
 ```mermaid
-flowchart LR
+flowchart TD
     DB["Postgres Failover (45s)"] -->|"Causes 45s blip"| S["30 Microservices"]
     S -->|"Fires 92 static alerts"| PD["PagerDuty Storm"]
     PD -->|"Drowns out real signal"| ENG["On-call misses stuck consumer lag!"]

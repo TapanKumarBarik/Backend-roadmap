@@ -41,17 +41,16 @@ Replicas accept writes locally and copy them asynchronously; for a short window 
 
 ```mermaid
 sequenceDiagram
-    participant U as You
+    participant U as You / Friend
     participant A as Replica A (EU)
     participant B as Replica B (US)
-    participant F as Your friend
-    U->>A: like (count 99 -> 100)
+    U->>A: you: like (99 -> 100)
     A-->>U: 100
-    F->>B: read
-    B-->>F: 99 (stale)
-    A-->>B: replicate (about 200 ms later)
-    F->>B: read again
-    B-->>F: 100
+    U->>B: friend: read
+    B-->>U: 99 (stale)
+    A-->>B: replicate (~200 ms later)
+    U->>B: friend: read again
+    B-->>U: 100
 ```
 
 | Guarantee | What it promises | How to get it |
@@ -158,11 +157,11 @@ How to handle concurrent writes to the same key:
 
 ```mermaid
 flowchart TD
-    A[concurrent writes to one key] --> B{can they commute?}
-    B -- yes --> C[counter / set CRDT: merge automatically]
-    B -- no --> D{is losing one acceptable?}
-    D -- yes --> E[last-write-wins]
-    D -- no --> F[single leader per key, or ask the user]
+    A[concurrent writes] --> B{commute?}
+    B -- yes --> C[CRDT: auto-merge]
+    B -- no --> D{loss ok?}
+    D -- yes --> E[LWW]
+    D -- no --> F[single leader / ask user]
 ```
 
 **Consistency is a spectrum**, from eventual through session and causal to linearizable: faster and more available on one side, stronger and more coordinated on the other. **Pick per feature, not per company.**
@@ -215,10 +214,10 @@ flowchart TD
 **Probabilistically Bounded Staleness** (Bailis, Venkataraman, Franklin, Hellerstein and Stoica, VLDB 2012) asks the question this lesson's experiments ask: *how eventual is eventual?* It models Dynamo-style quorum stores and reports that they "frequently return consistent data within tens of milliseconds".
 
 ```mermaid
-flowchart LR
-    W[write acknowledged] --> R1{read with ConsistentRead?}
-    R1 -- true --> S[latest value, costs 2x, may fail in an outage]
-    R1 -- false --> E[probably fresh within ms, tail of staleness]
+flowchart TD
+    W[write acknowledged] --> R1{ConsistentRead?}
+    R1 -- true --> S[latest value, 2x cost, may fail in outage]
+    R1 -- false --> E[fresh within ms, tail of staleness]
 ```
 
 **Lesson:** the system tells you which mode you are in; your job is to choose it per read and design the experience around the stale case, because the tail never reaches zero.

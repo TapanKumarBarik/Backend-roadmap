@@ -147,21 +147,28 @@ That is the trade in one table: sloppy quorums buy write **availability** (100% 
 
 ## 7. Protocol Deep Dive: Coordinator, Repair and Hinted Handoff
 
+#### Sloppy quorum write with hint
+
 ```mermaid
 sequenceDiagram
     participant C as Coordinator
-    participant A as Replica A
-    participant B as Replica B
-    participant Cc as Replica C (down)
+    participant AB as Replicas A & B
     participant D as Stand-in D
-    C->>A: write v2
-    C->>B: write v2
+    Note over C,D: Replica C is down
+    C->>AB: write v2 (to A & B)
     C->>D: write v2 with hint "for C"
-    A-->>C: ack
-    B-->>C: ack
-    Note over C: W = 2 reached, return success
-    Note over Cc: recovers later
-    D->>Cc: hinted handoff, deliver v2
+    AB-->>C: acks (W = 2 reached)
+    Note over C: return success
+```
+
+#### Hinted handoff on recovery
+
+```mermaid
+sequenceDiagram
+    participant D as Stand-in D
+    participant Cc as Replica C
+    Note over Cc: Replica C recovers
+    D->>Cc: hinted handoff: deliver v2
     D->>D: delete hint
 ```
 

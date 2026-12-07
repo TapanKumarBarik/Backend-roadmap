@@ -37,21 +37,25 @@ A team splits a monolith into `OrdersService` and `BillingService`, but keeps bo
 
 ## 2. Anatomy: Shared DB Anti-Pattern vs Database per Service (with CQRS & API Composition)
 
+#### Shared Database Anti-Pattern
+
 ```mermaid
-flowchart LR
-    subgraph bad["Shared Database Anti-Pattern"]
-        S_ORD["Orders Service"] --> S_DB[("Shared Orders + Billing DB")]
-        S_BIL["Billing Service"] --> S_DB
-        S_REP["Reporting Service"] -->|"locks tables!"| S_DB
-    end
-    subgraph good["Database per Service (Private Storage + Event Sync)"]
-        G_ORD["Orders Service"] --> O_DB[("Orders Postgres")]
-        G_CAT["Catalog Service"] --> C_DB[("Catalog Mongo/Elastic")]
-        G_ORD -->|"OrderPlaced Event"| K[("Kafka / Broker")]
-        G_CAT -->|"PriceUpdated Event"| K
-        K --> G_CQRS["OrderHistory Read Service"]
-        G_CQRS --> Q_DB[("Denormalized Read DB")]
-    end
+flowchart TD
+    S_ORD["Orders Service"] --> S_DB[("Shared Orders + Billing DB")]
+    S_BIL["Billing Service"] --> S_DB
+    S_REP["Reporting Service"] -->|"locks tables!"| S_DB
+```
+
+#### Database per Service (Private Storage + Event Sync)
+
+```mermaid
+flowchart TD
+    G_ORD["Orders Svc"] --> O_DB[("Orders Postgres")]
+    G_CAT["Catalog Svc"] --> C_DB[("Catalog DB")]
+    G_ORD -->|"OrderPlaced"| K[("Kafka / Broker")]
+    G_CAT -->|"PriceUpdated"| K
+    K --> G_CQRS["OrderHistory Read Svc"]
+    G_CQRS --> Q_DB[("Read DB")]
 ```
 
 | Pattern | Consistency | Read Latency | Write Complexity | When to Use |
@@ -135,20 +139,15 @@ When `Orders` and `Shipping` become separate services with private databases:
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant O as Orders Service
-    participant ODB as Orders DB (Private)
-    participant Relay as Outbox Relay / CDC
-    participant B as Kafka Broker
-    participant H as OrderHistory Read Service
-    participant HDB as Read View DB (Private)
+    participant O as Orders Svc + DB
+    participant R as Outbox / Read Svc
 
     C->>O: POST /orders
-    O->>ODB: BEGIN TX -> INSERT orders + INSERT outbox(OrderPlaced) -> COMMIT
+    O->>O: TX: INSERT order + outbox -> COMMIT
     O-->>C: 201 Created (12 ms)
-    Relay->>ODB: Poll/CDC outbox table
-    Relay->>B: Publish OrderPlaced (event_id=evt-99)
-    B->>H: Deliver OrderPlaced
-    H->>HDB: Upsert view WHERE event_id not processed (Idempotent)
+    R->>O: CDC / Poll outbox table
+    R->>R: Publish OrderPlaced to Kafka
+    R->>R: Idempotent upsert into Read DB
 ```
 
 | Question | Answer |
@@ -194,11 +193,11 @@ sequenceDiagram
 A SaaS platform had 6 microservices sharing a single MySQL instance with cross-service `JOIN`s. During a routine deploy, the `Auth` team ran `ALTER TABLE users MODIFY COLUMN phone VARCHAR(32)` to support international extensions.
 
 ```mermaid
-flowchart LR
+flowchart TD
     Auth["Auth Deploy"] -->|"ALTER TABLE users (Metadata Lock)"| MySQL[("Shared MySQL")]
-    Billing["Billing Service"] -->|"JOIN users (blocked on lock)"| MySQL
-    Orders["Orders Service"] -->|"JOIN users (blocked on lock)"| MySQL
-    MySQL -->|"Connection Pool Exhausted across ALL 6 services"| Down["Site-Wide SEV-1 Outage"]
+    Billing["Billing Svc"] -->|"JOIN users (blocked)"| MySQL
+    Orders["Orders Svc"] -->|"JOIN users (blocked)"| MySQL
+    MySQL -->|"Pool Exhausted (6 services)"| Down["Site-Wide SEV-1 Outage"]
 ```
 
 - **What Happened (Root Cause):** The `ALTER TABLE` acquired a metadata lock on `users`. Because `Orders`, `Billing`, and `Notifications` all ran `JOIN users` queries directly against the shared DB, every thread pool in all 6 services piled up waiting on the lock, exhausting DB connections and causing a **42-minute site-wide outage**.

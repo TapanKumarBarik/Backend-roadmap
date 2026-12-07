@@ -188,11 +188,10 @@ Most new systems use **cloud or software**.
 
 ```mermaid
 sequenceDiagram
-    participant Maint as Host maintenance
+    participant Users
     participant LB as Single HAProxy
     participant Apps as 12 app servers
-    participant Users
-    Maint->>LB: reboot (no standby)
+    Note over LB: host reboot (no standby)
     Users--xLB: connection refused
     Note over Apps: all 12 healthy, unused
     LB-->>Users: back after 9 min

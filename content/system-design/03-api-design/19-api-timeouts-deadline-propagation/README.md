@@ -38,14 +38,12 @@ A user taps Search. The API gateway gives the whole request **2 seconds**. Behin
 sequenceDiagram
     participant User
     participant Search
-    participant Ranking
-    participant Features
+    participant Down as Ranking → Features
 
     User->>Search: budget 2s
-    Search->>Ranking: timeout 10s
-    Ranking->>Features: timeout 10s
+    Search->>Down: timeout 10s each hop
     Note over User: gives up at 2s
-    Note over Features: still working — wasted CPU
+    Note over Down: still working — wasted CPU
 ```
 
 ### Everyday Picture: A Train You Must Catch
@@ -159,16 +157,13 @@ Deadline propagation ensures the **sum** of work still respects the user budget 
 sequenceDiagram
     participant GW as Gateway
     participant Search
-    participant Ranking
-    participant PG as Postgres
+    participant Down as Ranking → Postgres
 
     Note over GW: T=0, deadline T+2.000s
-    GW->>GW: auth 50ms
-    GW->>Search: remaining ≈1.95s
-    Search->>Search: work 100ms
-    Search->>Ranking: remaining ≈1.80s (− margin)
-    Ranking->>PG: statement_timeout ≤ remaining
-    Note over Ranking: if remaining < 50ms → fail fast
+    GW->>Search: remaining ≈1.95s (50ms auth)
+    Search->>Down: remaining ≈1.80s (100ms work)
+    Down->>Down: statement_timeout ≤ remaining
+    Note over Down: if remaining < 50ms → fail fast
 ```
 
 *Figure: One deadline, many hops. Solid = time spent; each hop forwards remaining budget.*
@@ -208,15 +203,13 @@ Example gateway budget **2.0 s**:
 
 ```mermaid
 sequenceDiagram
-    participant Client
-    participant GW as Gateway
+    participant Edge as Client / Gateway
     participant Search
     participant PG as Postgres
 
-    Client->>GW: Search (2s budget)
-    GW->>Search: start
+    Edge->>Search: Search (2s budget)
     Search->>PG: heavy query (no statement_timeout)
-    Client--xGW: client / edge timeout at 2s
+    Edge--xEdge: client / edge timeout at 2s
     Note over PG: query still running for minutes
     PG-->>Search: finally returns (wasted)
 ```

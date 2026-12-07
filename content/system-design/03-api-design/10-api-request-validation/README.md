@@ -56,7 +56,7 @@ OK — only valid, permitted data arrives
 > **The Observability Gap:** Nginx `413` counts live in the **proxy** access log; Pydantic `422`s live in the **app**. If you only alert on app 5xx, a body-bomb attack that never reaches the process looks like “healthy traffic.” Correlate proxy `client_max_body_size` rejects with app `422` field-error rates and CPU during parse.
 
 ```mermaid
-flowchart LR
+flowchart TD
     C[Client] --> P[Proxy size/type]
     P -->|413/415| X1[Reject early]
     P --> S[Schema edge]

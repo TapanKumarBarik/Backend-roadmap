@@ -94,36 +94,44 @@ The mapping is simple. Layers 1 and 2 are the link layer. Layer 3 is the network
 
 *Figure 3. OSI is a map; the internet runs the four-layer TCP/IP model. Layers 5 to 7 are the application layer, 4 is transport, 3 is network, 1 and 2 are the link layer.*
 
+#### OSI 7-Layer to TCP/IP 4-Layer Mapping
+
 ```mermaid
 flowchart LR
-    subgraph OSI["OSI 7-Layer Reference"]
-        L7["L7 Application (HTTP, DNS)"]
-        L6["L6 Presentation (TLS, Encoding)"]
-        L5["L5 Session (Dialog State)"]
-        L4["L4 Transport (TCP, UDP)"]
-        L3["L3 Network (IP)"]
-        L2["L2 Data Link (Ethernet, Wi-Fi, MAC)"]
-        L1["L1 Physical (Cables, Fiber, Radio)"]
+    subgraph OSI["OSI 7-Layer"]
+        L7["L7 App / L6 Pres / L5 Sess"]
+        L4["L4 Transport"]
+        L3["L3 Network"]
+        L2["L2 Link / L1 Physical"]
     end
-    subgraph TCPIP["TCP/IP 4-Layer Internet Stack"]
-        T4["Application Layer"]
-        T3["Transport Layer"]
-        T2["Network Layer"]
-        T1["Link Layer"]
-    end
-    subgraph GEAR["Where Infrastructure Operates"]
-        G7["L7 Load Balancer or Ingress"]
-        G4["L4 Load Balancer or Firewall"]
-        G3["Router"]
-        G2["Switch"]
+    subgraph TCPIP["TCP/IP 4-Layer"]
+        T4["Application (HTTP, DNS, TLS)"]
+        T3["Transport (TCP, UDP)"]
+        T2["Network (IP)"]
+        T1["Link (Ethernet, Wi-Fi)"]
     end
     L7 --> T4
-    L6 --> T4
-    L5 --> T4
     L4 --> T3
     L3 --> T2
     L2 --> T1
-    L1 --> T1
+```
+
+#### Where Network Infrastructure Operates
+
+```mermaid
+flowchart LR
+    subgraph TCPIP["TCP/IP Layer"]
+        T4["Application"]
+        T3["Transport"]
+        T2["Network"]
+        T1["Link"]
+    end
+    subgraph GEAR["Infrastructure"]
+        G7["L7 Load Balancer / Ingress"]
+        G4["L4 Load Balancer / Firewall"]
+        G3["Router"]
+        G2["Switch"]
+    end
     T4 -.-> G7
     T3 -.-> G4
     T2 -.-> G3
@@ -276,21 +284,19 @@ A deployment rolled out a connection-pool bug to the checkout service. Every pod
 
 ```mermaid
 sequenceDiagram
-    participant LB as L4 Load Balancer
-    participant Pod as Deadlocked API Pod
-    participant DB as Postgres Pool
-    participant User as Mobile Client
+    participant User as "Mobile Client"
+    participant LB as "L4 Load Balancer"
+    participant Pod as "Deadlocked Pod"
 
     loop Every 5s L4 Health Probe
-        LB->>Pod: TCP SYN to Port 443
-        Pod-->>LB: TCP SYN-ACK (Kernel Socket Listening)
-        LB->>Pod: TCP ACK (Target Marked Healthy)
+        LB->>Pod: "TCP SYN :443"
+        Pod-->>LB: "TCP SYN-ACK (socket open)"
+        LB->>Pod: "TCP ACK (marked Healthy)"
     end
-    User->>LB: HTTPS POST /v1/checkout
-    LB->>Pod: Forward L4 TCP Stream
-    Pod->>DB: Wait for DB Connection
-    DB-->>Pod: Pool Acquire Timeout
-    Pod-->>User: HTTP 503 Service Unavailable
+    User->>LB: "HTTPS POST /v1/checkout"
+    LB->>Pod: "Forward L4 TCP stream"
+    Note over Pod: "Wait for Postgres pool -> Timeout"
+    Pod-->>User: "HTTP 503 Service Unavailable"
 ```
 
 #### Root Cause Analysis

@@ -35,20 +35,24 @@ Imagine a mobile app rendering a Product Detail screen. Without an API Gateway, 
 
 ## 2. Anatomy: Direct Client-to-Service vs API Gateway
 
+#### Without Gateway (Chatty, Exposed, Coupled)
+
 ```mermaid
-flowchart LR
-    subgraph direct["Without Gateway (Chatty, Exposed, Coupled)"]
-        M1["Mobile Client"] -->|TLS + Auth| S1["Catalog Svc"]
-        M1 -->|TLS + Auth| S2["Pricing Svc"]
-        M1 -->|TLS + Auth| S3["Reviews Svc"]
-    end
-    subgraph gw["With API Gateway (Single Hardened Edge)"]
-        M2["Mobile / Web Client"] -->|"1x TLS + JWT"| LB["L4 Load Balancer"]
-        LB --> GW["API Gateway Cluster (Stateless)"]
-        GW -->|"gRPC + Internal Token"| C2["Catalog Svc"]
-        GW -->|"gRPC + Internal Token"| P2["Pricing Svc"]
-        GW -->|"gRPC + Internal Token"| R2["Reviews Svc"]
-    end
+flowchart TD
+    M1["Mobile Client"] -->|TLS + Auth| S1["Catalog Svc"]
+    M1 -->|TLS + Auth| S2["Pricing Svc"]
+    M1 -->|TLS + Auth| S3["Reviews Svc"]
+```
+
+#### With API Gateway (Single Hardened Edge)
+
+```mermaid
+flowchart TD
+    M2["Mobile / Web Client"] -->|"1x TLS + JWT"| LB["L4 Load Balancer"]
+    LB --> GW["API Gateway Cluster"]
+    GW -->|"gRPC + Token"| C2["Catalog Svc"]
+    GW -->|"gRPC + Token"| P2["Pricing Svc"]
+    GW -->|"gRPC + Token"| R2["Reviews Svc"]
 ```
 
 The API Gateway acts as a **stateless horizontal cluster** behind an L4/L7 Load Balancer. It authenticates the external JWT, attaches an internal identity header (or signed mTLS/JWT assertion), enforces per-user rate limits via Redis, and forwards requests over persistent internal HTTP/2 or gRPC connections.
@@ -141,16 +145,13 @@ An API Gateway handles **20,000 RPS** with a Redis-backed rate limiter (1.2 ms $
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant GW as API Gateway (Envoy/Kong)
-    participant R as Redis (Rate Limit)
-    participant A as Auth (JWKS Cache)
+    participant GW as API Gateway
     participant U as Upstream (gRPC)
-    C->>GW: GET /v1/orders/42 (TLS + Bearer JWT)
-    GW->>A: Verify JWT signature (local JWKS cache)
-    A-->>GW: Valid (user_id=99, role=customer)
-    GW->>R: Check token bucket (user_id=99)
-    R-->>GW: Allowed (remaining=49)
-    GW->>U: Forward with X-User-Id: 99, traceparent
+
+    C->>GW: GET /v1/orders/42 (TLS + JWT)
+    GW->>GW: Verify JWT (local JWKS cache)
+    GW->>GW: Check Redis rate limit (allowed)
+    GW->>U: Forward (X-User-Id: 99, traceparent)
     U-->>GW: 200 OK (JSON/Protobuf)
     GW-->>C: 200 OK (strip internal headers)
 ```
@@ -197,11 +198,11 @@ Netflix pioneered the modern API Gateway with **Zuul** (handling tens of billion
 - **Per-Route Isolation:** Netflix enforced strict **Hystrix/Resilience4j** timeouts and concurrency limits per downstream route so a slow recommendation service never starved playback.
 
 ```mermaid
-flowchart LR
+flowchart TD
     C["Client Devices"] --> ELB["AWS ELB"]
-    ELB --> Z["Edge Gateway Cluster (Non-Blocking Netty/Envoy)"]
-    Z -->|"Route /play (500ms timeout)"| P["Playback Svc"]
-    Z -->|"Route /recs (150ms timeout + fallback)"| R["Recommendations Svc"]
+    ELB --> Z["Edge Gateway (Netty/Envoy)"]
+    Z -->|"/play (500ms timeout)"| P["Playback Svc"]
+    Z -->|"/recs (150ms + fallback)"| R["Recommendations Svc"]
 ```
 
 **Lesson:** An API Gateway's #1 job under partial failure is **blast-radius containment**—using non-blocking I/O, per-route timeouts, and fast fallbacks.

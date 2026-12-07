@@ -55,10 +55,8 @@ sequenceDiagram
 *Figure 1. Dual-write failure after commit.*
 
 ```mermaid
-flowchart LR
-  App --> PG["Postgres WAL"]
-  PG --> Deb["Debezium"]
-  Deb --> Kafka["topic key=product_id"]
+flowchart TD
+  App --> PG["Postgres WAL"] --> Deb["Debezium"] --> Kafka["topic key=product_id"]
   Kafka --> ES
   Kafka --> Redis
   Kafka --> WH["Warehouse"]
@@ -152,14 +150,12 @@ Even if both writes succeed, concurrent updates can apply in different orders on
 
 ```mermaid
 sequenceDiagram
-  participant PG
-  participant Deb as Debezium
+  participant PG as "Postgres + Debezium"
   participant Kafka
   participant ES
 
   Note over PG,ES: After CDC adoption
-  PG->>Deb: WAL stream
-  Deb->>Kafka: keyed events
+  PG->>Kafka: WAL stream -> keyed events
   Note over ES: down 1 hour
   Kafka->>Kafka: buffer 720k
   ES->>Kafka: resume offset

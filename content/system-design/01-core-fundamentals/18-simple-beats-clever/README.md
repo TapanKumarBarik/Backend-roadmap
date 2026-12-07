@@ -32,10 +32,10 @@ Cloud compute invoices represent only the visible tip of **Total Cost of Ownersh
 ### Seam-Driven Growth Path: Quantitative Complexity Triggers
 
 ```mermaid
-flowchart LR
-    V1["Phase 1: Modular Monolith + Multi-AZ Postgres<br/>(Handles 2,000 QPS cleanly via Repository Seam)"] -->|"Trigger: Read CPU > 70% OR<br/>p99 > SLO"| V2["Phase 2: Add Read Replica + Redis Decorator<br/>(Zero rewrite via IOrderRepository Seam!)"]
-    V2 -->|"Trigger: Async Job Backlog > 50k OR<br/>Replay Required"| V3["Phase 3: Extract Outbox Worker / Kafka<br/>(Behind IEventBus Interface)"]
-    V3 -->|"Trigger: Write IOPS / Storage Hits<br/>Single-Primary Hardware Ceiling"| V4["Phase 4: Application Sharding<br/>(Route by tenant_id / user_id Key)"]
+flowchart TD
+    V1["1. Monolith + Multi-AZ Postgres (2k QPS)"] -->|"CPU > 70% or p99 > SLO"| V2["2. Read Replica + Redis (via Seam)"]
+    V2 -->|"Backlog > 50k or replay"| V3["3. Outbox / Kafka (via IEventBus)"]
+    V3 -->|"Write IOPS / storage limit"| V4["4. App Sharding (by tenant_id)"]
 ```
 
 ---
@@ -103,19 +103,17 @@ Two senior engineers left a hyperscaler to build a B2B invoicing SaaS targeting 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor BetaUser as 40 RPS Beta Customer
-    participant Mesh as Istio Envoy Sidecars (60% Cluster RAM!)
-    participant OrderSvc as Order Microservice
-    participant Kafka as 3-Broker Kafka (Idle Overhead!)
-    participant BillSvc as Billing Microservice (OOM Crash Loop)
+    actor BetaUser as 40 RPS Customer
+    participant Order as Istio Mesh + OrderSvc
+    participant Async as Kafka + BillSvc (OOM)
 
-    BetaUser->>Mesh: POST /invoices/pay (40 RPS total system load!)
-    Mesh->>OrderSvc: mTLS Hop #1 -> Commit Payment Row
-    OrderSvc->>Kafka: Emit InvoicePaid Event
-    OrderSvc-->>BetaUser: 202 Accepted
+    BetaUser->>Order: POST /invoices/pay (40 RPS load)
+    Order->>Order: mTLS hop -> Commit Payment
+    Order->>Async: Emit InvoicePaid to Kafka
+    Order-->>BetaUser: 202 Accepted
 
-    Kafka->>Mesh: Attempt Delivery -> Envoy Memory Spike
-    Mesh--xBillSvc: BillSvc OOMKilled (Silent Saga Orphan: Paid but Never Invoiced!)
+    Async--xAsync: Envoy RAM spike -> BillSvc OOMKilled!
+    Note over BetaUser,Async: Paid but never invoiced (Saga orphan)
 ```
 
 #### Root Cause Analysis

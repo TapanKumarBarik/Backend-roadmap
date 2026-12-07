@@ -37,13 +37,11 @@ A B2B SaaS customer notices that 500 API keys were exported at 03:14 UTC. The en
 ## 2. Anatomy: Dual-Path Append-Only & Tamper-Evident Pipeline
 
 ```mermaid
-flowchart LR
-    API["API Service (Write Path)"] -->|"1. Local DB Tx + Outbox"| DB[("App DB + Outbox")]
-    DB -->|"2. Relay Publish"| K["Kafka Audit Topic"]
-    K -->|"3. Hash-Chain Worker"| W["Audit Verifier / Batcher"]
-    W -->|"4. PutObject (Object Lock)"| S3[("S3 WORM Bucket")]
-    W -->|"5. Index Metadata"| ES[("Search / SIEM")]
-    S3 -.->|"6. Periodic Anchor"| KMS["HSM / KMS Signature"]
+flowchart TD
+    API["API (DB Tx + Outbox)"] -->|"1. Relay"| K["Kafka Audit Topic"]
+    K -->|"2. Hash-Chain + KMS Sign"| W["Audit Batcher"]
+    W -->|"3. PutObject (Lock)"| S3[("S3 WORM")]
+    W -->|"4. Index"| ES[("Search / SIEM")]
 ```
 
 A production audit pipeline separates **capture**, **chaining**, **immutable archival**, and **querying**:
@@ -133,19 +131,15 @@ A subtle compounding failure: **Log Blindness via Flood**. If an attacker trigge
 
 ```mermaid
 sequenceDiagram
-    participant App as App Service + DB
-    participant Relay as Outbox Relay
-    participant Chain as Hash-Chain Writer
-    participant KMS as AWS KMS / HSM
+    participant App as App + Outbox Relay
+    participant Chain as Hash-Chain + KMS
     participant WORM as S3 Object Lock
-    App->>App: Tx: Update Balance + Insert Audit Outbox
-    Relay->>Chain: Stream AuditEvent(seq=1042)
-    Chain->>Chain: H_1042 = SHA256(H_1041 || canonical_json)
-    Note over Chain: Every 1000 events or 60s
-    Chain->>KMS: Sign(BatchRootHash, seq_range)
-    KMS-->>Chain: Signature
-    Chain->>WORM: PutObject(batch.ndjson.zst + manifest.sig)
-    WORM-->>Chain: 200 OK (RetainUntilDate = +7 yrs)
+
+    App->>App: Tx: Update Balance + Audit Outbox
+    App->>Chain: Stream AuditEvent(seq=1042)
+    Chain->>Chain: H_1042 = SHA256(H_1041 || json) & KMS Sign(Root)
+    Chain->>WORM: PutObject(batch.zst + manifest.sig)
+    WORM-->>Chain: 200 OK (RetainUntil = +7 yrs)
 ```
 
 | Question | Answer |
@@ -189,8 +183,8 @@ sequenceDiagram
 During a routine SOC 2 Type II audit, an enterprise SaaS company discovered a 14-hour gap in its admin-action audit trail from 4 months earlier.
 
 ```mermaid
-flowchart LR
-    A["Admin Service"] -->|"Fire-and-forget UDP/HTTP"| B["Log Collector"]
+flowchart TD
+    A["Admin Service"] -->|"Fire-and-forget HTTP"| B["Log Collector"]
     B -->|"Buffer Full (Dropped)"| X["Lost 14h of Events"]
     A -->|"Local DB Commit"| DB[("Postgres")]
 ```

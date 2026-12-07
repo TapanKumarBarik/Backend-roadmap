@@ -36,20 +36,22 @@ A database hiccups for 3 seconds, failing 20% of requests. Every client immediat
 
 ## 2. Anatomy: The 27x Multiplicative Amplification vs Retry Budget
 
+#### Cascading Retries (2 retries = 3 attempts at every hop)
+
 ```mermaid
-flowchart LR
-    subgraph storm["Cascading Retries: 2 Retries (3 Attempts) at Every Hop"]
-        direction LR
-        C["Client (1 req)"] -->|"3 attempts"| A["API Gateway"]
-        A -->|"3 x 3 = 9 attempts"| B["Order Service"]
-        B -->|"9 x 3 = 27 attempts"| D["Database / Payment"]
-    end
-    subgraph safe["Single-Layer Retry + Budget + Full Jitter"]
-        direction LR
-        C2["Client (1 req)"] -->|"Max 1 retry w/ Jitter"| A2["API Gateway"]
-        A2 -->|"1 attempt (no inner retry)"| B2["Order Service"]
-        B2 -->|"1 attempt"| D2["Database / Payment"]
-    end
+flowchart TD
+    C["Client (1)"] -->|"x3"| A["Gateway"]
+    A -->|"x3 = 9"| B["Order"]
+    B -->|"x3 = 27"| D["DB / Pay"]
+```
+
+#### Single-Layer Retry + Budget + Full Jitter
+
+```mermaid
+flowchart TD
+    C2["Client (1)"] -->|"Max 1 retry"| A2["Gateway"]
+    A2 -->|"1 attempt"| B2["Order"]
+    B2 -->|"1 attempt"| D2["DB / Pay"]
 ```
 
 Notice the difference:
@@ -141,22 +143,18 @@ Simulating 1,000 concurrent clients hammering a server capable of 200 req/s (Pyt
 
 ```mermaid
 sequenceDiagram
-    participant C as Client Caller
-    participant RB as Retry Budget (10% Token Bucket)
-    participant S as Downstream Service
-    C->>S: Attempt 1 (deposits +0.1 token on success)
-    alt Transient 503
-        S-->>C: 503 Service Unavailable
-        C->>RB: Request 1 retry token
-        alt Token available (>= 1.0)
-            RB-->>C: Granted (-1.0 token)
-            Note over C: Sleep FullJitter(min(cap, base * 2^k))
-            C->>S: Attempt 2
-            S-->>C: 200 OK
-        else Budget exhausted (< 1.0)
-            RB-->>C: Denied (fail fast!)
-            C-->>C: Return 503 immediately
-        end
+    participant C as Client
+    participant RB as Retry Budget (10%)
+    participant S as Downstream
+    C->>S: Attempt 1 (+0.1 token on OK)
+    S-->>C: 503 Unavailable
+    C->>RB: Request 1 retry token
+    alt Token >= 1.0
+        RB-->>C: Granted (-1.0); sleep FullJitter(2^k)
+        C->>S: Attempt 2
+        S-->>C: 200 OK
+    else Budget < 1.0
+        RB-->>C: Denied (fail fast)
     end
 ```
 
@@ -202,11 +200,10 @@ sequenceDiagram
 A ride-hailing platform's Pricing Service suffered a brief 8-second Redis failover. All 400 API Gateway pods had default gRPC retries (`maxAttempts: 4`), and the Pricing Service itself retried Redis `3` times.
 
 ```mermaid
-flowchart LR
-    U["Users (10k req/s)"] --> GW["API Gateway (x4 retries)"]
-    GW -->|"40k req/s"| PR["Pricing Service (x3 Redis retries)"]
-    PR -->|"120k req/s (12x!)"| RD["Recovered Redis (Capacity: 30k req/s)"]
-    RD -. "CPU 100% -> More Timeouts -> Permanent Loop" .-> LOOP["4-Hour Outage"]
+flowchart TD
+    GW["Users (10k/s) -> Gateway (x4)"] -->|"40k req/s"| PR["Pricing (x3 Redis)"]
+    PR -->|"120k req/s (12x!)"| RD["Recovered Redis (Cap: 30k/s)"]
+    RD -. "100% CPU -> Timeouts" .-> LOOP["4-Hour Outage Loop"]
 ```
 
 - **Root Cause:** $4 \times 3 = 12\times$ retry amplification kept Redis at 400% capacity long after the 8-second failover completed—a textbook **metastable failure**.

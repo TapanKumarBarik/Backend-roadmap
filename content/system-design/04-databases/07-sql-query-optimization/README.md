@@ -36,19 +36,9 @@ Your order-history page suddenly takes 8 seconds. Nobody deployed. The data grew
 
 ```mermaid
 flowchart TD
-    A["Symptom: slow endpoint or high DB CPU"] --> B["Find it: slow query log and pg_stat_statements"]
-    B --> C["Rank by TOTAL time = calls x mean"]
-    C --> D["EXPLAIN ANALYZE the top offender"]
-    D --> E{"estimated rows close to actual rows?"}
-    E -- "No, off by 10x or more" --> F["Fix statistics: ANALYZE, raise statistics target, extended stats"]
-    E -- "Yes" --> G{"Where does the time go?"}
-    G --> H["Big Seq Scan: add or fix index, check selectivity"]
-    G --> I["Wrong join or spilled sort: index the join key, raise work_mem, rewrite"]
-    G --> J["Same query x thousands: N+1, batch or eager-load"]
-    F --> K["Measure again with EXPLAIN ANALYZE and pg_stat_statements"]
-    H --> K
-    I --> K
-    J --> K
+    A["Slow query -> pg_stat_statements<br/>-> EXPLAIN ANALYZE top query"] --> E{"Est vs actual rows?"}
+    E -- "Off >=10x" --> F["ANALYZE / stats<br/>-> re-measure"]
+    E -- "Close" --> G["Fix Index / Join / N+1<br/>-> re-measure"]
 ```
 
 *Figure 1. The tuning loop: find, rank by total time, read the plan, fix the first bad step, measure again. Skipping "measure again" is how optimizations become folklore.*
@@ -56,11 +46,10 @@ flowchart TD
 ### How Each Table Is Read: Selectivity Decides the Scan
 
 ```mermaid
-flowchart LR
-    S0["0%: very few rows match"] --> IS["Index Scan: jump via the index"]
-    IS --> BS["Bitmap Heap Scan: collect locations, read pages in physical order"]
-    BS --> SS["Seq Scan: read the whole table"]
-    SS --> S100["100%: most rows match"]
+flowchart TD
+    S0["0%: very few rows match"] --> IS["Index Scan: jump via index"]
+    IS --> BS["Bitmap Heap Scan: physical page order"]
+    BS --> SS["Seq Scan: read whole table (100%)"]
 ```
 
 *Figure 2. The planner picks a scan from its estimate of the fraction of rows that match. `status = 'refunded'` (0.5%) loves an index; `status = 'completed'` (90%) is cheaper as one sequential pass. Boundaries are rough and shift with row width, caching, and physical correlation.*
@@ -152,13 +141,10 @@ sequenceDiagram
     Note over App,DB: Lazy loading: 1 + N queries
     App->>DB: SELECT * FROM orders LIMIT 20
     DB-->>App: 20 orders
-    App->>DB: SELECT * FROM order_items WHERE order_id = 1
-    App->>DB: SELECT * FROM order_items WHERE order_id = 2
-    Note over App,DB: ... 18 more, 21 round trips total
-    Note over App,DB: selectinload: 2 queries
-    App->>DB: SELECT * FROM orders LIMIT 20
-    App->>DB: SELECT * FROM order_items WHERE order_id IN (1..20)
-    DB-->>App: all items in one round trip
+    App->>DB: SELECT * FROM order_items WHERE order_id = 1..20 (20x)
+    Note over App,DB: selectinload: 2 queries total
+    App->>DB: SELECT orders LIMIT 20; SELECT items WHERE order_id IN (1..20)
+    DB-->>App: all items in 1 round trip
 ```
 
 *Figure 3. Lazy loading sends one query per parent. Eager loading sends one query for parents and one for all their children—the same 2 queries for 20 orders or 500.*
@@ -308,24 +294,17 @@ An ORM minor-version upgrade changed a relationship mapping from `lazy="selectin
 
 ```mermaid
 sequenceDiagram
-    participant U as Mobile app
     participant API as Orders API
-    participant DB as Postgres 2 vCPU
+    participant DB as Postgres (2 vCPU)
     participant Ops as On-call
-    U->>API: GET /orders?limit=100
     API->>DB: SELECT orders LIMIT 100
-    loop 100 times per request
-        API->>DB: SELECT items WHERE order_id = ?
-        DB-->>API: 2 ms each
+    loop 100x per request
+        API->>DB: SELECT items WHERE order_id = ? (2 ms)
     end
-    API-->>U: 200 OK after ~180 ms to 2.4 s under load
-    Note over DB: 800 queries/s, CPU at 90 percent
-    Ops->>DB: check slow query log
-    DB-->>Ops: empty, nothing above 500 ms
+    Note over DB: 800 q/s, 90% CPU; slow log empty (<500 ms)
     Ops->>DB: pg_stat_statements ORDER BY total_exec_time
-    DB-->>Ops: items lookup, 50,000 calls/min, top by total time
-    Ops->>API: ship selectinload and raiseload in tests
-    Note over DB: 2 queries per request, CPU at 18 percent
+    DB-->>Ops: items lookup: 50k calls/min
+    Ops->>API: Ship selectinload + raiseload (2 q/req -> 18% CPU)
 ```
 
 ### Root Cause & Fix

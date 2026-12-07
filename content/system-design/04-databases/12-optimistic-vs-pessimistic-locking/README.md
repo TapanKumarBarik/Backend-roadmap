@@ -57,12 +57,10 @@ sequenceDiagram
 ### Three Correct Patterns
 
 ```mermaid
-flowchart LR
-    Problem["Lost update on a hot row"] --> Pess["Pessimistic<br/>FOR UPDATE then write"]
-    Problem --> Opt["Optimistic<br/>version CAS + retry"]
-    Problem --> Atom["Atomic conditional UPDATE<br/>stock = stock − 1 WHERE stock > 0"]
-    Opt -->|"high contention"| Storm["Retry storm"]
-    Storm --> Off["Move off-row:<br/>Redis / buckets / queue"]
+flowchart TD
+    Problem["Lost update on hot row"] --> Pess["Pessimistic: FOR UPDATE<br/>or Atomic: stock = stock - 1"]
+    Problem --> Opt["Optimistic: version CAS"]
+    Opt -- "high contention" --> Storm["Retry storm -> Redis / queue"]
 ```
 
 *Figure 2. Correctness options. Under extreme contention, leave the row entirely.*
@@ -200,15 +198,12 @@ sequenceDiagram
     participant C as "Client editor"
     participant API as "API"
     participant DB as "Postgres"
-
     C->>API: "GET /docs/12"
     API->>DB: "SELECT … version"
     API-->>C: "200 ETag: 'v7'"
-    C->>API: "PUT If-Match: 'v7'"
-    API->>DB: "UPDATE … WHERE version = 7"
+    C->>API: "PUT If-Match: 'v7' -> UPDATE WHERE version = 7"
     alt "0 rows"
-        API-->>C: "412 Precondition Failed"
-        C->>API: "GET again, merge, retry"
+        API-->>C: "412 Precondition Failed -> retry"
     else "1 row"
         API-->>C: "200 ETag: 'v8'"
     end
@@ -260,17 +255,13 @@ _ = db.SetStock(ctx, sku, stock-1) // races
 ```mermaid
 sequenceDiagram
     participant PodA as "Checkout A"
-    participant PodB as "Checkout B"
     participant PG as "Postgres"
-    participant Pay as "Payments"
-
-    PodA->>PG: "SELECT stock → 1"
-    PodB->>PG: "SELECT stock → 1"
+    participant PodB as "Checkout B"
+    PodA->>PG: "SELECT stock -> 1"
+    PodB->>PG: "SELECT stock -> 1"
     PodA->>PG: "UPDATE stock = 0"
     PodB->>PG: "UPDATE stock = 0"
-    PodA->>Pay: "capture"
-    PodB->>Pay: "capture"
-    Note over Pay: "two captures, one pair"
+    Note over PodA,PodB: "Both pods capture payment -> oversold!"
 ```
 
 **Root Cause:** Application RMW without CAS/lock; success metric counted HTTP 200, not inventory invariant.
