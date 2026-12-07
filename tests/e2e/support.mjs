@@ -27,12 +27,13 @@ export function publicVideos() {
 }
 
 /**
- * A public video whose module has its text written and which has chapters: the page a test opens to see a video under the title.
- * `url` is the module's address, `id` the video's.
+ * A public lecture whose module has its text written, which has chapters, and whose PDF notes are in the build: the page a test opens to see a video under the title
+ * (with the link to its notes). A full-course video (an hour or more, with no notes PDF) is not one. `url` is the module's address, `id` the video's.
  */
 export function aVideoLesson() {
-  const video = publicVideos().videos.find((v) => v.file && v.chapters?.length >= 3 && !isPlaceholderText(fs.readFileSync(path.join(CONTENT_ROOT, v.file), 'utf8')));
-  if (!video) throw new Error('no public video with chapters belongs to a written module: the tests that open a video lesson have nothing to open');
+  const hasNotes = (v) => v.lesson && fs.existsSync(path.join(ROOT, 'dist', config.content.notes.folder, `${v.lesson}${config.content.notes.extension}`));
+  const video = publicVideos().videos.find((v) => v.file && v.chapters?.length >= 3 && hasNotes(v) && !isPlaceholderText(fs.readFileSync(path.join(CONTENT_ROOT, v.file), 'utf8')));
+  if (!video) throw new Error('no public lecture with chapters and notes belongs to a written module: the tests that open a video lesson have nothing to open');
   return { ...video, url: `/${video.file.replace(/README\.md$/, '')}` };
 }
 
@@ -91,4 +92,23 @@ export async function answerApiInProcess(context, { email = 'reader@example.com'
     });
   });
   return env;
+}
+
+// Any lesson that exists: openFixtureLesson uses its address (the page then shows the markdown a test gives it, not the lesson's own).
+export const FIXTURE_LESSON_URL = '/backend/05-caching-and-performance/02-cache-eviction-and-invalidation/';
+
+/**
+ * Opens a lesson page that shows `markdown`: the request for the lesson's README.md is answered with it. A test of how the page draws a diagram (its size, its
+ * steps, full screen) then does not depend on what any lesson says today, which changes whenever a lesson's diagram is edited.
+ */
+export async function openFixtureLesson(browser, markdown, { width = 1280, height = 900, email = null } = {}) {
+  const opened = await openPage(browser, FIXTURE_LESSON_URL, { width, height });
+  await answerApiInProcess(opened.context, { email });
+  await opened.context.route('**/README.md', (route) => route.fulfill({ status: 200, contentType: 'text/markdown; charset=utf-8', body: markdown }));
+  return opened;
+}
+
+/** A lesson's markdown with these diagrams in it, each in a fence of its own, with a line of text before and after. */
+export function lessonWith(...diagrams) {
+  return ['# A page for the tests', '', 'Some text before the first diagram.', '', ...diagrams.flatMap((d, i) => ['```mermaid', d, '```', '', `Text after diagram ${i + 1}.`, ''])].join('\n');
 }

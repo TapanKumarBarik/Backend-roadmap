@@ -18,7 +18,8 @@ import path from 'node:path';
 import { ROOT, CONTENT_ROOT, config, isPlaceholderText } from '../../scripts/lib/config.mjs';
 import { parseClock } from '../../webapp/src/lib/curriculum/videos.js';
 import { DIAGRAMS } from '../../webapp/src/config/diagrams.js';
-import { BASE, launchBrowser, openPage, publicVideos, aVideoLesson } from './support.mjs';
+import { BASE, launchBrowser, openPage, openFixtureLesson, lessonWith, publicVideos, aVideoLesson } from './support.mjs';
+import { FIGURE_WITH_LONG_NAME, FIGURES_WITH_SHORT_NAMES, NOTES_WITH_LINE_BREAKS } from './fixtures/diagrams.mjs';
 
 const LESSON = '/backend/03-authentication-and-authorization/01-sessions-and-cookies/';
 const NEXT_LESSON = '/backend/03-authentication-and-authorization/02-jwt-deep-dive/';
@@ -270,6 +271,7 @@ test('a diagram keeps its text readable, scrolls inside its own frame when it is
 
 // A stick figure's name is drawn under the figure and mermaid reserves no room for it, so a name that wraps ran into the note below it and the copy of the
 // figure at the bottom was cut off by the drawing's edge. The Google Web Accelerator lesson showed it; 112 figures in 93 lessons have names that long.
+// The diagrams are the test's own (fixtures/diagrams.mjs): it used three lessons', and broke when their diagrams were compacted.
 test('a stick figure whose name wraps is drawn as a box, so no name runs into what is below it or is cut off, and a short name keeps its figure', async () => {
   const measure = (page) => page.evaluate((slack) => [...document.querySelectorAll('#content .mermaid-diagram svg[aria-roledescription="sequence"]')].map((svg) => {
     const box = svg.viewBox.baseVal;
@@ -285,7 +287,7 @@ test('a stick figure whose name wraps is drawn as a box, so no name runs into wh
     };
   }), DIAGRAMS.labelSlackPx);
 
-  const long = await open('/backend/01-request-response-fundamentals/03-http-methods-and-semantics/', { width: 1280, height: 900 });
+  const long = await openFixtureLesson(browser, lessonWith(FIGURE_WITH_LONG_NAME), { width: 1280, height: 900 });
   await long.goto();
   await long.page.waitForFunction(() => document.querySelector('#content .mermaid-diagram svg[aria-roledescription="sequence"]') && !document.querySelector('#content .mermaid-diagram[style*="hidden"]'));
   const crawler = (await measure(long.page))[0];
@@ -295,7 +297,7 @@ test('a stick figure whose name wraps is drawn as a box, so no name runs into wh
   assert.deepEqual(crawler.outside, [], 'and nothing the diagram says is outside its drawing');
   await long.context.close();
 
-  const short = await open('/backend/01-request-response-fundamentals/10-routing-fundamentals/', { width: 1280, height: 900 });
+  const short = await openFixtureLesson(browser, lessonWith(FIGURES_WITH_SHORT_NAMES), { width: 1280, height: 900 });
   await short.goto();
   await short.page.waitForFunction(() => document.querySelector('#content .mermaid-diagram svg[aria-roledescription="sequence"]') && !document.querySelector('#content .mermaid-diagram[style*="hidden"]'));
   const routing = (await measure(short.page))[0];
@@ -306,7 +308,7 @@ test('a stick figure whose name wraps is drawn as a box, so no name runs into wh
 
   // A note whose text holds a line break is not wrapped by mermaid and was only as wide as its actor, so its lines ran out of the box and, over the
   // leftmost actor, out of the drawing ("Served INSTANTLY from local disk" lost its first letters). Every note now holds its own lines.
-  const caching = await open('/backend/01-request-response-fundamentals/06-http-caching/', { width: 1280, height: 900 });
+  const caching = await openFixtureLesson(browser, lessonWith(NOTES_WITH_LINE_BREAKS), { width: 1280, height: 900 });
   await caching.goto();
   await caching.page.waitForFunction(() => document.querySelector('#content .mermaid-diagram svg[aria-roledescription="sequence"]') && !document.querySelector('#content .mermaid-diagram[style*="hidden"]'));
   const notes = await caching.page.evaluate((slack) => [...document.querySelectorAll('#content .mermaid-diagram svg[aria-roledescription="sequence"]')].flatMap((svg) => [...svg.querySelectorAll('rect.note')].map((rect) => {
@@ -562,7 +564,7 @@ test('a module with a video carries it in its built page: structured data, a pla
   assert.equal(video.embedUrl, `https://www.youtube-nocookie.com/embed/${VIDEO_LESSON_ID}`);
   assert.equal(video.thumbnailUrl, `https://i.ytimg.com/vi/${VIDEO_LESSON_ID}/hqdefault.jpg`);
   assert.match(video.uploadDate, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
-  assert.match(video.duration, /^PT\d+M\d+S$/);
+  assert.match(video.duration, /^PT(?:\d+H)?\d+M\d+S$/, 'an ISO 8601 duration, hours included (a full course runs over an hour)');
   assert.ok(video.name && video.description);
   assert.match(html, new RegExp(`<meta property="og:image" content="${config.site.url}/${config.shareImage.dir}${VIDEO_LESSON.replace(/\/$/, '')}\\.png">`));
   assert.match(html, new RegExp(`<section aria-label="Video"><p><a href="https://www\\.youtube\\.com/watch\\?v=${VIDEO_LESSON_ID}">`));

@@ -1,17 +1,17 @@
 // A lesson diagram you can step through: wide on a wide screen, coloured step by step, and "Present" gives it the whole screen with the same bar.
-// Runs against the built site (npm run preview). The lesson used has a five-step sequence diagram.
+// Runs against the built site (npm run preview). The diagrams are the tests' own (fixtures/diagrams.mjs, served as a lesson page), not a lesson's: a lesson's diagram
+// changes whenever it is edited.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answerApiInProcess, launchBrowser, openPage } from './support.mjs';
+import { answerApiInProcess, launchBrowser, openPage, openFixtureLesson, lessonWith } from './support.mjs';
+import { FIVE_STEPS, WIDE_SEQUENCE } from './fixtures/diagrams.mjs';
 
-const LESSON = '/backend/17-kafka-and-streaming/06-operating-kafka-lag-sizing-and-reliability/';
 let browser;
 test.before(async () => { browser = await launchBrowser(); });
 test.after(async () => { await browser.close(); });
 
-async function open(width, height = 1100) {
-  const { context, page, goto, problems } = await openPage(browser, LESSON, { width, height });
-  await answerApiInProcess(context, { email: null });
+async function open(width, height = 1100, markdown = lessonWith(FIVE_STEPS)) {
+  const { context, page, goto, problems } = await openFixtureLesson(browser, markdown, { width, height });
   await goto();
   await page.locator('.mermaid-diagram').first().waitFor({ timeout: 30000 });
   await page.locator('.mermaid-diagram .diagram-tools__play').first().waitFor();
@@ -20,21 +20,21 @@ async function open(width, height = 1100) {
 const frame = (page) => page.locator('.mermaid-diagram').first();
 const widths = (page, nth = 0) => page.evaluate((n) => {
   const f = document.querySelectorAll('.mermaid-diagram')[n]; const svg = f.querySelector('svg');
-  return { frame: Math.round(f.getBoundingClientRect().width), svg: Math.round(svg.getBoundingClientRect().width), column: Math.round(document.querySelector('#content').getBoundingClientRect().width) };
+  return { frame: Math.round(f.getBoundingClientRect().width), svg: Math.round(svg.getBoundingClientRect().width), natural: Math.round(svg.viewBox.baseVal.width), column: Math.round(document.querySelector('#content').getBoundingClientRect().width) };
 }, nth);
 
 test('on a wide screen a wide diagram leaves the reading column and grows; on a laptop it stays in it', async () => {
-  const wide = await open(2742, 1500);
-  // the lesson's fourth diagram is 1270px wide on its own (its first is 861 x 1086: tall, so held to the window's height, see diagram-fit.e2e.mjs)
-  await wide.page.waitForFunction(() => document.querySelectorAll('.mermaid-diagram')[3] && document.querySelectorAll('.mermaid-diagram')[3].getBoundingClientRect().width > 1200, null, { timeout: 8000 });
-  const w = await widths(wide.page, 3);
+  // six participants side by side: about 1,250px wide on its own, and not so tall that the window's height decides its size (see diagram-fit.e2e.mjs)
+  const wide = await open(2742, 1500, lessonWith(WIDE_SEQUENCE));
+  await wide.page.waitForFunction(() => document.querySelector('.mermaid-diagram').getBoundingClientRect().width > 1200, null, { timeout: 8000 });
+  const w = await widths(wide.page);
   assert.ok(w.frame > w.column + 300, `frame ${w.frame} against column ${w.column}`);
   assert.ok(w.frame <= 1500, 'never wider than 1500px');
-  assert.ok(w.svg > 1270 * 1.1, `the drawing grew: ${w.svg}`);
+  assert.ok(w.svg > w.natural * 1.1, `the drawing grew: ${w.svg} from ${w.natural}`);
   assert.equal(await wide.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the page does not scroll sideways');
   await wide.context.close();
 
-  const laptop = await open(1440, 900);
+  const laptop = await open(1440, 900, lessonWith(WIDE_SEQUENCE));
   const l = await widths(laptop.page);
   assert.ok(Math.abs(l.frame - l.column) <= 1, `on a laptop the frame is the column: ${l.frame} against ${l.column}`);
   await laptop.context.close();

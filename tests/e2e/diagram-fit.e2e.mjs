@@ -1,49 +1,55 @@
-// A diagram fits the window: a flowchart is drawn no taller than the window leaves room for, so all of it is on screen; a diagram too tall for that (twelve messages
-// of a sequence diagram) keeps its step bar on the screen and the page follows the step; full screen shows the whole drawing. Runs against the built site (npm run preview).
+// A diagram fits the window: a flowchart is drawn no taller than the window leaves room for, so all of it is on screen; a diagram too tall for that (thirteen
+// messages of a sequence diagram) keeps its step bar on the screen and the page follows the step; full screen shows the whole drawing. Runs against the built site
+// (npm run preview). The diagrams are the tests' own (fixtures/diagrams.mjs, served as a lesson page), not a lesson's: a lesson's diagram changes whenever it is edited
+// (these tests used the Redis and WebSocket lessons, and broke when their diagrams were compacted to fit).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answerApiInProcess, launchBrowser, openPage } from './support.mjs';
+import { launchBrowser, openFixtureLesson, lessonWith } from './support.mjs';
+import { TALL_FLOWCHART, LONG_SEQUENCE } from './fixtures/diagrams.mjs';
+import { DIAGRAMS } from '../../webapp/src/config/diagrams.js';
 
-const REDIS = '/backend/05-caching-and-performance/02-cache-eviction-and-invalidation/'; // a 679 x 940 flowchart; it was drawn 1,409px tall
-const SOCKETS = '/backend/06-background-processing-and-realtime/07-websockets-and-server-sent-events/'; // a sequence diagram of twelve messages, 1,506px tall
 let browser;
 test.before(async () => { browser = await launchBrowser(); });
 test.after(async () => { await browser.close(); });
 
-async function open(url, width, height) {
-  const { context, page, goto, problems } = await openPage(browser, url, { width, height });
-  await answerApiInProcess(context, { email: null });
+async function open(markdown, width, height) {
+  const { context, page, goto, problems } = await openFixtureLesson(browser, markdown, { width, height });
   await goto();
   await page.locator('.mermaid-diagram svg').first().waitFor({ timeout: 30000 });
   await page.waitForFunction(() => !document.querySelector('#content code.language-mermaid'), null, { timeout: 30000 });
   await page.locator('.mermaid-diagram .diagram-tools__play').first().waitFor();
   return { context, page, problems };
 }
-const firstSize = (page) => page.evaluate(() => {
+const sizeOf = (page) => page.evaluate(() => {
   const svg = document.querySelector('.mermaid-diagram svg');
   const box = svg.viewBox.baseVal;
   const r = svg.getBoundingClientRect();
-  return { width: Math.round(r.width), height: Math.round(r.height), naturalWidth: Math.round(box.width), naturalHeight: Math.round(box.height) };
+  const fonts = [...svg.querySelectorAll('text, .nodeLabel')].map((t) => parseFloat(getComputedStyle(t).fontSize)).filter(Boolean);
+  return { width: Math.round(r.width), height: Math.round(r.height), naturalWidth: Math.round(box.width), naturalHeight: Math.round(box.height), smallest: Math.min(...fonts) };
 });
+// What config/diagrams.js gives a drawing: the window's height less `reserve`, never less than `minHeight`.
+const room = (windowHeight) => Math.max(DIAGRAMS.room.minHeight, windowHeight - DIAGRAMS.room.reserve);
 
 test('a flowchart is drawn no taller than the window leaves room for, and a bigger window gives it more', async () => {
-  const laptop = await open(REDIS, 1920, 1000);
-  const a = await firstSize(laptop.page);
-  // 1000 less the 300px reserved is 700; the text may not shrink below 12px (0.75 of its 16px), which is 705
-  assert.ok(a.height <= 710, `drawn ${a.width} x ${a.height} in a window 1000px high (it is ${a.naturalHeight} tall on its own)`);
+  const laptop = await open(lessonWith(TALL_FLOWCHART), 1920, 1000);
+  const a = await sizeOf(laptop.page);
+  assert.ok(a.naturalHeight > room(1000), `the diagram is taller on its own (${a.naturalHeight}px) than the room (${room(1000)}px), or this test shows nothing`);
+  // the room's height, unless its text would then be smaller than the minimum (a drawing may not shrink below that: it runs down the page instead)
+  const floor = a.naturalHeight * Math.min(1, DIAGRAMS.minTextPx / a.smallest);
+  assert.ok(a.height <= Math.max(room(1000), floor) + 6, `drawn ${a.width} x ${a.height} in a window 1000px high (room ${room(1000)}px, text floor ${Math.round(floor)}px)`);
   assert.ok(a.height < a.naturalHeight, 'and it is not larger than its own size, as it was (1.5 times)');
   assert.equal(await laptop.page.evaluate(() => document.querySelector('.mermaid-diagram').getBoundingClientRect().width <= document.querySelector('#content').getBoundingClientRect().width + 1), true, 'a narrow drawing stays in the reading column');
   await laptop.context.close();
 
-  const big = await open(REDIS, 3840, 2100);
-  const b = await firstSize(big.page);
-  assert.ok(b.height <= 2100 - 300 + 4, `still all on screen: ${b.height}`);
-  assert.ok(b.width > a.width * 1.8, `a bigger window gives it more room: ${a.width} then ${b.width}`);
+  const big = await open(lessonWith(TALL_FLOWCHART), 3840, 2100);
+  const b = await sizeOf(big.page);
+  assert.ok(b.height <= room(2100) + 4, `still all on screen: ${b.height}`);
+  assert.ok(b.width > a.width * 1.5, `a bigger window gives it more room: ${a.width} then ${b.width}`);
   await big.context.close();
 });
 
 test('stepping through a diagram taller than the window: the bar stays on the screen and the page follows the message', async () => {
-  const { context, page } = await open(SOCKETS, 1920, 1000);
+  const { context, page } = await open(lessonWith(LONG_SEQUENCE), 1920, 1000);
   const frame = page.locator('.mermaid-diagram').first();
   await page.evaluate(() => { const f = document.querySelector('.mermaid-diagram'); document.getElementById('main').scrollBy(0, f.getBoundingClientRect().top - 90); });
   await frame.locator('.diagram-tools__play').click();
@@ -70,7 +76,7 @@ test('stepping through a diagram taller than the window: the bar stays on the sc
 });
 
 test('full screen shows all of a flowchart, as large as the screen allows, with a step bar that leaves it room', async () => {
-  const { context, page } = await open(REDIS, 1920, 1000);
+  const { context, page } = await open(lessonWith(TALL_FLOWCHART), 1920, 1000);
   const frame = page.locator('.mermaid-diagram').first();
   await frame.locator('.diagram-tools__play').click();
   await frame.locator('.diagram-stepper__present').click();
@@ -88,7 +94,7 @@ test('full screen shows all of a flowchart, as large as the screen allows, with 
 });
 
 test('full screen on a diagram too tall for that keeps its text at 10px and scrolls to the step', async () => {
-  const { context, page } = await open(SOCKETS, 1920, 1000);
+  const { context, page } = await open(lessonWith(LONG_SEQUENCE), 1920, 1000);
   const frame = page.locator('.mermaid-diagram').first();
   await frame.locator('.diagram-tools__play').click();
   await frame.locator('.diagram-stepper__present').click();
@@ -102,6 +108,6 @@ test('full screen on a diagram too tall for that keeps its text at 10px and scro
     return { smallest: Math.min(...fonts) * zoom, tall: canvas.scrollHeight > canvas.clientHeight + 1 };
   });
   assert.ok(view.smallest >= 9.9, `its smallest text is ${view.smallest.toFixed(1)}px`);
-  assert.equal(view.tall, true, 'twelve messages do not fit one screen at that size, so it scrolls');
+  assert.equal(view.tall, true, 'thirteen messages do not fit one screen at that size, so it scrolls');
   await context.close();
 });
