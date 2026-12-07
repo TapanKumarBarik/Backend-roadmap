@@ -27,8 +27,19 @@ export const DIAGRAMS = {
   // figure's name at the bottom hangs 1.5px past the edge while its letters, descenders included, are fully drawn (looked at at 4x). The diagram
   // check (scripts/check/mermaid.mjs) and the browser test of figures hold diagrams to this.
   labelSlackPx: 2,
-  // A left-to-right flowchart that would not fit its box at minTextPx is drawn top to bottom when that is narrower.
+  // A flowchart is drawn in the direction that fills its room better (below): the author's, unless the other way (left to right for a top-to-bottom one, top to bottom
+  // for a left-to-right one) stops it scrolling sideways or fills the room at a scale `flipGain` times larger. It was only ever turned top to bottom, and only for width.
   flipWideFlowcharts: true,
+  flipGain: 1.2,
+  // The room a drawing is given on the page. Its height is the window's less `reserve` px (the header, the step bar under it, the bar with the full-screen
+  // button, the frame's padding), and never less than `minHeight`: the whole drawing is then on screen at once instead of running two screens down, which
+  // is what a drawing grown to 1.5 times its size did (a 940px chart came out 1,409px tall). It still never goes below minTextPx: a sequence diagram of twelve
+  // messages is 1,500px tall at its own size, and that one scrolls (its step bar stays on the screen, and the page follows the step). `grow` is how far a
+  // small drawing may be enlarged to use a wide screen.
+  room: { reserve: 300, minHeight: 340, grow: 1.5 },
+  // The full-screen view shows the whole drawing when its smallest text is at least this many px (the page keeps minTextPx); below that it keeps this size
+  // and the reader moves around it.
+  fullScreenMinTextPx: 10,
   // The full-screen view: each step multiplies the zoom by `step`, within `min` and `max` (1 is the diagram's own size).
   zoom: { step: 1.25, min: 0.2, max: 5 },
   // A highlighted region of a sequence diagram (rect rgb(...)) keeps the hue its author chose and takes this saturation and lightness
@@ -47,9 +58,10 @@ export const DIAGRAMS = {
   stepper: {
     colors: STEP_COLORS,
     autoPlayMs: 2400,
-    // Full screen ("Present") draws the diagram so its smallest text is this many px (the page's own text is 16.5), as long as the drawing still fits the width;
-    // when that is taller than the screen it scrolls to keep the step being shown in the middle. It never blows a drawing up past presentMaxZoom times its own size.
-    presentMinTextPx: 15,
+    // Full screen ("Present") shows the whole drawing, as large as the screen allows (never past presentMaxZoom times its own size) while its smallest text is at
+    // least presentMinTextPx. A drawing too tall for that is drawn at presentMinTextPx and scrolls to keep the step being shown in the middle. (It was 15, which
+    // cut a 940px chart off at 94% on a 1080p screen.)
+    presentMinTextPx: 10,
     presentMaxZoom: 2,
     labels: {
       start: 'Step through', startHint: 'Reveal this diagram one step at a time',

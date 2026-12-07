@@ -194,7 +194,22 @@ export function attachDiagramStepper(wrap, source, options = {}) {
     });
     rail.style.setProperty('--done', String(steps.length > 1 ? current / (steps.length - 1) : 0));
     applyStep(wrap, svg, actors, steps, current, true);
+    followOnPage();
     for (const cb of listeners) cb();
+  }
+
+  // A drawing taller than the window: scroll the page so the message being shown is between the top of the page and the bar (which stays on the screen), and do
+  // nothing when it already is. The full-screen view has its own (diagramViewer.js followStep).
+  function followOnPage() {
+    if (bar.closest('dialog') || bar.hidden) return;
+    const el = svg.querySelector('.is-step-active');
+    const main = document.getElementById('main');
+    if (!el || !main) return;
+    const top = main.getBoundingClientRect().top + 8;
+    const bottom = bar.getBoundingClientRect().top - 8;
+    const r = el.getBoundingClientRect();
+    if (bottom - top < 80 || (r.top >= top && r.bottom <= bottom)) return;
+    main.scrollBy({ top: r.top + r.height / 2 - (top + bottom) / 2, behavior: reducedMotion() ? 'auto' : 'smooth' });
   }
 
   function exitStepper() {

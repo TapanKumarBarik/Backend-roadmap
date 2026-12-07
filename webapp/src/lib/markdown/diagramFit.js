@@ -22,6 +22,49 @@ export function topDown(source) {
   return source.replace(FLOWCHART_DIRECTION, '$1TD');
 }
 
+const TOPDOWN_FLOWCHART = /^(\s*(?:%%[^\n]*\n\s*)*(?:flowchart|graph)\s+)(TD|TB)\b/;
+
+/** True for a flowchart drawn top to bottom (TD or TB): the kind that grows downward with every step of a chain. BT is left alone (it reverses the order). */
+export function isTopDown(source) {
+  return TOPDOWN_FLOWCHART.test(source);
+}
+
+/** The same flowchart drawn left to right. Only the direction on its first line changes; subgraphs keep their own. */
+export function leftToRight(source) {
+  return source.replace(TOPDOWN_FLOWCHART, '$1LR');
+}
+
+/** The flowchart drawn the other way: left to right if it is top to bottom, top to bottom if it is left to right. Null for a direction that is left alone (BT, a sequence diagram). */
+export function otherDirection(source) {
+  if (isSideways(source)) return topDown(source);
+  if (isTopDown(source)) return leftToRight(source);
+  return null;
+}
+
+/**
+ * How a drawing of `width` by `height` is drawn in a box of `boxWidth` by `boxHeight`: at the scale that fits the box, no larger than `grow` times its own size, and
+ * no smaller than `floor` (the scale at which its text is still readable). `sideways` is true when that leaves it wider than the box, so its frame scrolls
+ * sideways; one that is too tall just runs down the page, which a reader scrolls anyway.
+ */
+export function placeInBox({ width, height, boxWidth, boxHeight, floor = 0, grow = 1 }) {
+  if (!(width > 0) || !(height > 0) || !(boxWidth > 0) || !(boxHeight > 0)) return { scale: grow, sideways: false };
+  const scale = Math.max(Math.min(boxWidth / width, boxHeight / height, grow), Math.min(floor, grow));
+  return { scale, sideways: width * scale > boxWidth + 1 };
+}
+
+/**
+ * Whether a flowchart drawn one way (`first`, { width, height }) is better drawn the other (`other`). A drawing that does not scroll sideways beats one that does;
+ * otherwise the one drawn at the larger scale wins, if it is `gain` times larger. The author's direction stays unless the other is clearly better, so a drawing
+ * that fits either way is not turned.
+ */
+export function preferOtherDirection({ first, other, boxWidth, boxHeight, floor = 0, grow = 1, gain = 1.2 }) {
+  if (!other || !(other.width > 0) || !(other.height > 0) || !first) return false;
+  const here = placeInBox({ ...first, boxWidth, boxHeight, floor, grow });
+  const there = placeInBox({ ...other, boxWidth, boxHeight, floor, grow });
+  if (here.sideways !== there.sideways) return here.sideways;
+  return there.scale > here.scale * gain;
+}
+
 const SEQUENCE = /^\s*(?:%%[^\n]*\n\s*)*sequenceDiagram\b/;
 const ACTOR_LINE = /^(\s*(?:create\s+)?)actor(\s+)(\S+)([^\n]*)$/; // [^\n], not ".": a line of a file with Windows line endings ends in \r, which "." stops at
 
@@ -91,16 +134,6 @@ export function boxActors(source, names) {
 export function viewBoxSize(svgText) {
   const m = VIEWBOX.exec(svgText);
   return m ? { width: Number(m[1]), height: Number(m[2]) } : null;
-}
-
-/**
- * Whether to show the top-to-bottom drawing of a sideways flowchart instead of the author's: only when the author's would not fit the box
- * with readable text, and the other one is narrower (so it scrolls less, or not at all).
- */
-export function preferTopDown({ sidewaysWidth, topDownWidth, smallestFontPx, boxWidth, minTextPx }) {
-  if (!(topDownWidth > 0) || !(boxWidth > 0)) return false;
-  const needed = readableWidth(sidewaysWidth, smallestFontPx, minTextPx);
-  return needed > boxWidth && topDownWidth < sidewaysWidth;
 }
 
 /**

@@ -150,15 +150,15 @@ function build(overlays) {
 }
 
 /**
- * The view for stepping through a diagram: its text at least presentMinTextPx where the width allows, not shrunk to fit the height as "Fit" does, and
- * scrolled so the step being shown is in the middle. A tall sequence diagram on a laptop screen was otherwise drawn at 56% with 9px text.
+ * The view for stepping through a diagram: all of it, as large as the screen allows (up to presentMaxZoom times its own size), while its smallest text is at least
+ * presentMinTextPx. A drawing too tall for that is drawn at that size and scrolled so the step being shown is in the middle. (It used to keep its text at 15px, which
+ * cut a 940px flowchart off at 94% on a 1080p screen: the reader saw half of it and had to scroll to find the rest.)
  */
 function presentView(v) {
   const { viewWidth, viewHeight } = v.view();
   const fit = fitZoom({ naturalWidth: v.size.width, naturalHeight: v.size.height, viewWidth, viewHeight });
-  const widthFit = viewWidth / v.size.width;
-  const want = v.size.smallest > 0 ? DIAGRAMS.stepper.presentMinTextPx / v.size.smallest : 1;
-  const zoom = Math.min(Math.max(want, fit), Math.max(widthFit, fit), DIAGRAMS.stepper.presentMaxZoom);
+  const floor = v.size.smallest > 0 ? DIAGRAMS.stepper.presentMinTextPx / v.size.smallest : 0;
+  const zoom = fit >= floor ? Math.min(fit, DIAGRAMS.stepper.presentMaxZoom) : floor;
   setZoom(v, Math.min(DIAGRAMS.zoom.max, Math.max(DIAGRAMS.zoom.min, zoom)));
   followStep(v, false);
 }
@@ -257,7 +257,7 @@ export function openDiagram(frame, size, opener, overlays, options = {}) {
   if (stepper && stepper.isActive()) {
     presentView(v);
   } else {
-    setZoom(v, openingZoom({ naturalWidth: size.width, naturalHeight: size.height, smallestFontPx: size.smallest, minTextPx: DIAGRAMS.minTextPx, zoom: DIAGRAMS.zoom, ...v.view() }));
+    setZoom(v, openingZoom({ naturalWidth: size.width, naturalHeight: size.height, smallestFontPx: size.smallest, minTextPx: DIAGRAMS.fullScreenMinTextPx, zoom: DIAGRAMS.zoom, ...v.view() }));
     v.canvas.scrollLeft = 0;
     v.canvas.scrollTop = 0;
   }

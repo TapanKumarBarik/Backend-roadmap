@@ -16,6 +16,19 @@ svg.is-stepping .is-actor-on > rect, svg.is-stepping .is-actor-on > circle, svg.
 .diagram-tools__play { gap: 6px; }
 
 .diagram-stepper { --sc: #2563eb; padding: 14px 16px 12px; border-top: 3px solid var(--sc); background: var(--bg-raised); display: grid; gap: 12px; }
+/* On a wide screen the chips and the buttons share a row and the caption has the one under it (about 110px, not 170): the bar takes less of the drawing's room,
+   in the page and full screen. Under 900px they stack. */
+@media (min-width: 900px) {
+  .diagram-stepper { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "rail controls" "now now"; gap: 10px 20px; padding-block: 10px; align-items: center; }
+  .diagram-stepper__rail { grid-area: rail; }
+  .diagram-stepper__controls { grid-area: controls; justify-content: flex-end; }
+  .diagram-stepper__now { grid-area: now; }
+  .diagram-stepper__spacer { display: none; }
+  .diagram-stepper__caption { min-height: 0; }
+}
+/* On the page the bar stays at the bottom of the screen while its drawing is on it, so a drawing taller than the window can be stepped through without the
+   buttons scrolling away (the frame clips with overflow: clip, not hidden, which would make it the thing the bar sticks to). */
+.mermaid-diagram .diagram-stepper:not(.diagram-stepper--present) { position: sticky; bottom: 0; z-index: 3; box-shadow: 0 -10px 18px -14px color-mix(in srgb, var(--fg) 45%, transparent); }
 .diagram-stepper[hidden] { display: none; }
 .diagram-stepper__rail { display: flex; flex-wrap: wrap; gap: 8px; }
 .diagram-stepper__chip {

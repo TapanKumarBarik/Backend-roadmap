@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DIAGRAMS } from '../../config/diagrams.js';
 import {
-  readableWidth, isSideways, topDown, viewBoxSize, preferTopDown, parseColor, hueAndSaturation, regionTint, stepZoom, fitZoom, openingZoom,
+  readableWidth, isSideways, topDown, isTopDown, leftToRight, otherDirection, placeInBox, preferOtherDirection, viewBoxSize, parseColor, hueAndSaturation, regionTint, stepZoom, fitZoom, openingZoom,
   over, luminance, contrastRatio, inkFor, boxActors
 } from './diagramFit.js';
 
@@ -28,12 +28,39 @@ test('the size is read from the viewBox mermaid writes', () => {
   assert.equal(viewBoxSize('<svg width="10">'), null);
 });
 
-test('the top-to-bottom drawing is used only when the author\'s does not fit with readable text and the other is narrower', () => {
-  const base = { smallestFontPx: 16, boxWidth: 910, minTextPx: 12 };
-  assert.equal(preferTopDown({ ...base, sidewaysWidth: 1100, topDownWidth: 700 }), false); // 1100 x 0.75 = 825 fits
-  assert.equal(preferTopDown({ ...base, sidewaysWidth: 5028, topDownWidth: 600 }), true);
-  assert.equal(preferTopDown({ ...base, sidewaysWidth: 5028, topDownWidth: 6000 }), false); // the other way is wider still
-  assert.equal(preferTopDown({ ...base, sidewaysWidth: 5028, topDownWidth: 0 }), false);
+test('a top-to-bottom flowchart is recognised, and turned left to right on its first line only; BT and other diagrams are left alone', () => {
+  assert.ok(isTopDown('flowchart TD\n  A --> B'));
+  assert.ok(isTopDown('%% a comment\ngraph TB\n  A --> B'));
+  assert.ok(!isTopDown('flowchart LR\n  A --> B'));
+  assert.ok(!isTopDown('flowchart BT\n  A --> B'));
+  assert.ok(!isTopDown('sequenceDiagram\n  A->>B: TD'));
+  assert.equal(leftToRight('flowchart TD\n  subgraph S\n    direction TB\n    A --> B\n  end'), 'flowchart LR\n  subgraph S\n    direction TB\n    A --> B\n  end');
+  assert.equal(otherDirection('flowchart LR\n  A --> B'), 'flowchart TD\n  A --> B');
+  assert.equal(otherDirection('flowchart TD\n  A --> B'), 'flowchart LR\n  A --> B');
+  assert.equal(otherDirection('flowchart BT\n  A --> B'), null);
+  assert.equal(otherDirection('sequenceDiagram\n  A->>B: hi'), null);
+});
+
+test('a drawing is placed to fit its box, no larger than grow times its own size and no smaller than its text allows', () => {
+  const box = { boxWidth: 1130, boxHeight: 700, grow: 1.5 };
+  assert.deepEqual(placeInBox({ width: 679, height: 940, ...box }), { scale: 700 / 940, sideways: false }); // too tall: shrunk to the box's height
+  assert.deepEqual(placeInBox({ width: 400, height: 300, ...box }), { scale: 1.5, sideways: false }); // small: grown, not more
+  assert.deepEqual(placeInBox({ width: 465, height: 1506, ...box, floor: 1 }), { scale: 1, sideways: false }); // text cannot shrink: its own size, and it runs down the page
+  assert.equal(placeInBox({ width: 3000, height: 300, ...box, floor: 0.75 }).sideways, true); // wider than the box at readable size: it scrolls sideways
+  assert.deepEqual(placeInBox({ width: 0, height: 0, ...box }), { scale: 1.5, sideways: false });
+});
+
+test('a flowchart is turned only when the other way fills its room clearly better, or stops it scrolling sideways', () => {
+  const room = { boxWidth: 1130, boxHeight: 700, floor: 0.75, grow: 1.5, gain: 1.2 };
+  // the Redis list: 679 x 940 down (shrunk to 0.74); 1000 x 330 across fits at 1.13
+  assert.equal(preferOtherDirection({ first: { width: 679, height: 940 }, other: { width: 1000, height: 330 }, ...room }), true);
+  // the author's direction fits at its own size or larger; the other is only a little larger: it stays
+  assert.equal(preferOtherDirection({ first: { width: 600, height: 300 }, other: { width: 500, height: 280 }, ...room }), false);
+  // a sideways drawing that scrolls (5028 wide) against one that does not: turned, even if it is not larger
+  assert.equal(preferOtherDirection({ first: { width: 5028, height: 200 }, other: { width: 600, height: 4000 }, ...room }), true);
+  // the other way is wider still: it stays
+  assert.equal(preferOtherDirection({ first: { width: 5028, height: 200 }, other: { width: 6000, height: 300 }, ...room }), false);
+  assert.equal(preferOtherDirection({ first: { width: 5028, height: 200 }, other: null, ...room }), false);
 });
 
 test('colours are read from rgb(), rgba() and hex; anything else is left alone', () => {

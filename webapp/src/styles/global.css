@@ -428,7 +428,7 @@ li.node.planned > .row.sel .name { color: var(--fg-muted); }
    sideways when the drawing cannot shrink further without its text going below the minimum size (config/diagrams.js), and the bar under
    it opens the drawing full screen (lib/markdown/diagramViewer.js). Nothing here makes the page itself scroll sideways. */
 .mermaid-diagram {
-  margin: 20px 0; overflow: hidden;
+  margin: 20px 0; overflow: clip;
   background: var(--bg-sunken); border: 1px solid var(--border-subtle); border-radius: 0;
 }
 .mermaid-diagram .diagram-scroll { padding: 16px; overflow-x: auto; text-align: center; overscroll-behavior-x: contain; }
@@ -453,14 +453,19 @@ li.node.planned > .row.sel .name { color: var(--fg-muted); }
     var(--corner) bottom right / 5px 1.6px no-repeat, var(--corner) bottom right / 1.6px 5px no-repeat;
 }
 @media print { .diagram-tools, .diagram-stepper { display: none; } .mermaid-diagram .diagram-scroll { overflow: visible; } }
-/* On a wide screen a diagram leaves the reading column and takes the room the screen has (the column is 944px whatever the window): up to the width of the
-   main area less a margin, 1500px at most, and a drawing narrower than that grows to 1.5 times its own size, so its text is readable from further back.
-   --main-width is set by lib/markdown/mermaidDraw.js; without it, or on a screen with no room to spare, nothing changes. */
+/* How big a diagram is drawn (config/diagrams.js room; lib/markdown/mermaidDraw.js sets the variables). It is as wide as it is on its own, up to --fig-grow times
+   (1.5), so its text reads from further back on a wide screen; but never taller than the window leaves room for (the window's height less --fig-reserve, and
+   not less than --fig-min-h), so the whole drawing is on screen at once, not two screens of it. Its text still never goes below the minimum size: the inline
+   min-width that mermaidDraw.js sets wins over this width, and a drawing that cannot shrink further scrolls (the step bar then stays on the screen).
+   On a wide screen the frame leaves the reading column (the column is 944px whatever the window) for the room the drawing takes: up to the main area's width less a
+   margin, 1500px at most; a narrow drawing leaves the frame in the column. Without these variables, or on a screen with no room to spare, nothing changes. */
 #content .mermaid-diagram {
-  --fig-w: max(100%, min(calc(var(--main-width, 0px) - 96px), 1500px));
+  --fig-h: max(var(--fig-min-h, 340px), calc(100vh - var(--fig-reserve, 300px)));
+  --svg-w: min(calc(var(--natural, 100%) * var(--fig-grow, 1.5)), calc(var(--fig-h) * var(--ratio, 1)));
+  --fig-w: max(100%, min(calc(var(--main-width, 0px) - 96px), 1500px, calc(var(--svg-w) + 32px)));
   width: var(--fig-w); margin-left: calc((100% - var(--fig-w)) / 2);
 }
-#content .mermaid-diagram .diagram-scroll svg { width: min(100%, calc(var(--natural, 100%) * 1.5)); max-width: none !important; }
+#content .mermaid-diagram .diagram-scroll svg { width: min(100%, var(--svg-w)); max-width: none !important; }
 @media print { #content .mermaid-diagram { width: auto; margin-left: 0; } #content .mermaid-diagram .diagram-scroll svg { width: auto; max-width: 100% !important; } }
 
 /* The full-screen view (lib/markdown/diagramViewer.js): a native <dialog> in #overlays that fills the screen. */

@@ -12,7 +12,7 @@ import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { ROOT, CONTENT_ROOT, config, CURRICULA } from '../lib/config.mjs';
 import { DIAGRAMS } from '../../webapp/src/config/diagrams.js';
-import { isSideways, topDown, wrappedFigures, boxActors, fitNotesToText } from '../../webapp/src/lib/markdown/diagramFit.js';
+import { otherDirection, wrappedFigures, boxActors, fitNotesToText } from '../../webapp/src/lib/markdown/diagramFit.js';
 
 const args = process.argv.slice(2);
 const channel = args.includes('--channel') ? args[args.indexOf('--channel') + 1] : config.screenshots.browserChannel;
@@ -79,7 +79,7 @@ await page.setContent('<html><body></body></html>');
 await page.addScriptTag({ content: fs.readFileSync(MERMAID_BUNDLE, 'utf8') });
 
 // Same settings the app renders with (webapp/src/lib/markdown/mermaidRender.js): strict security, no auto-start, sequence messages wrapped
-// (config/diagrams.js). The app may also draw a sideways flowchart top to bottom when it is too wide for its box, so that drawing is checked too.
+// (config/diagrams.js). The app may also draw a flowchart the other way round (left to right, or top to bottom) when that fills its room better, so that drawing is checked too.
 // A sequence diagram is also measured the way the reader sees it. Mermaid draws a stick figure's name under the figure and reserves no room for it, so
 // the page draws a figure whose name wraps as a box (config/diagrams.js: boxWrappedActors, lib/markdown/diagramFit.js). Here a diagram that has such a
 // figure is drawn again with that change, and what is left is held to two rules: no figure's name wraps, and no text lies outside the drawing (a name
@@ -99,7 +99,7 @@ window.measureDrawing = (holder, widenNotes, padding) => {
 };`
 });
 const SEQUENCE = /^\s*(?:%%[^\n]*\n\s*)*sequenceDiagram\b/;
-const items = diagrams.map((d) => ({ source: d.source, turned: isSideways(d.source) ? topDown(d.source) : null, sequence: SEQUENCE.test(d.source) }));
+const items = diagrams.map((d) => ({ source: d.source, turned: otherDirection(d.source), sequence: SEQUENCE.test(d.source) }));
 const results = await page.evaluate(async ({ items, wrap, widen, padding }) => {
   const w = /** @type {any} */ (window);
   const mermaid = w.mermaid;
@@ -114,7 +114,7 @@ const results = await page.evaluate(async ({ items, wrap, widen, padding }) => {
       if (items[i].sequence) { holder.innerHTML = svg; drawing = w.measureDrawing(holder, widen, padding); holder.innerHTML = ''; }
       if (items[i].turned) {
         try { await mermaid.render(`check-${i}-down`, items[i].turned); }
-        catch (e) { out.push({ error: 'drawn top to bottom: ' + String((e && e.message) || e).split('\n').slice(0, 2).join(' ').slice(0, 180) }); continue; }
+        catch (e) { out.push({ error: 'drawn the other way round (left to right or top to bottom): ' + String((e && e.message) || e).split('\n').slice(0, 2).join(' ').slice(0, 180) }); continue; }
       }
       out.push({ error: null, drawing });
     } catch (e) { out.push({ error: String((e && e.message) || e).split('\n').slice(0, 2).join(' ').slice(0, 200) }); }

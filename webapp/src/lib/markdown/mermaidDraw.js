@@ -5,7 +5,7 @@
 // on screen, a label on a fill its author chose takes an ink that reads on it, and every diagram opens full screen with zoom
 // (lib/markdown/diagramViewer.js).
 import { DIAGRAMS } from '../../config/diagrams.js';
-import { readableWidth, isSideways, topDown, viewBoxSize, preferTopDown, regionTint, parseColor, over, inkFor, wrappedFigures, boxActors, fitNotesToText } from './diagramFit.js';
+import { readableWidth, otherDirection, placeInBox, preferOtherDirection, viewBoxSize, regionTint, parseColor, over, inkFor, wrappedFigures, boxActors, fitNotesToText } from './diagramFit.js';
 import { openDiagram } from './diagramViewer.js';
 import { attachDiagramStepper } from './diagramStepPlayer.js';
 import { colorizeDiagram, hex, lift, mix } from './diagramColor.js';
@@ -194,7 +194,10 @@ function fit(wrap) {
   sizeOf.set(wrap, size);
   const keep = readableWidth(size.width, size.smallest, DIAGRAMS.minTextPx);
   svg.style.minWidth = keep > 0 ? `${Math.ceil(keep)}px` : '';
-  svg.style.setProperty('--natural', `${Math.round(size.width)}px`); // styles/global.css grows a drawing to 1.5 times this in a wide frame
+  // styles/global.css sizes the drawing from these (on the frame, which the full-screen view does not move): up to --room's grow times its width, and no taller
+  // than the window leaves room for.
+  wrap.style.setProperty('--natural', `${Math.round(size.width)}px`);
+  wrap.style.setProperty('--ratio', size.height > 0 ? (size.width / size.height).toFixed(4) : '1');
   markWide(wrap);
 }
 
@@ -259,8 +262,7 @@ function makeFrame() {
   return wrap;
 }
 
-// Settle a freshly drawn diagram: a sideways flowchart that would not fit its box with readable text is drawn top to bottom when that is
-// narrower, then the drawing is fitted. Returns the source of what is shown, for redrawing it in another theme.
+// Settle a freshly drawn diagram: a flowchart is turned the other way when that fills its room better, then the drawing is fitted. Returns the source of what is shown, for redrawing it in another theme.
 async function settle(mermaid, wrap, source, svg) {
   let shown = source;
   // A stick figure whose name wrapped has no room for it (mermaid reserves none): its name runs into the note below and the copy at the
@@ -275,25 +277,35 @@ async function settle(mermaid, wrap, source, svg) {
       } catch { /* keep the figures */ }
     }
   }
-  if (DIAGRAMS.flipWideFlowcharts && isSideways(source)) {
+  // A flowchart is drawn in the direction that fills its room better: the author's, unless the other way (left to right for a top-to-bottom one, and the reverse)
+  // does not scroll sideways where the author's does, or fills the room at a clearly larger scale. A chain of boxes drawn top to bottom was a tall strip down the middle
+  // of a wide screen, and a long one drawn left to right was a wide strip that scrolled. The room is the window's height and the frame's widest width.
+  const turned = DIAGRAMS.flipWideFlowcharts ? otherDirection(source) : null;
+  if (turned) {
     const scroller = scrollerOf(wrap);
-    const sideways = viewBoxSize(svg);
-    const smallest = smallestFont(scroller.querySelector('svg'));
-    const box = innerWidth(scroller);
-    if (sideways && readableWidth(sideways.width, smallest, DIAGRAMS.minTextPx) > box) {
-      const down = topDown(source);
+    const first = viewBoxSize(svg);
+    const room = { ...roomFor(scroller), floor: readableWidth(1, smallestFont(scroller.querySelector('svg')), DIAGRAMS.minTextPx), grow: DIAGRAMS.room.grow };
+    const here = first && placeInBox({ ...first, ...room });
+    if (here && (here.sideways || here.scale < 1)) {
       try {
-        const other = await mermaid.render(nextId(), down);
-        const size = viewBoxSize(other.svg);
-        if (wrap.isConnected && size && preferTopDown({ sidewaysWidth: sideways.width, topDownWidth: size.width, smallestFontPx: smallest, boxWidth: box, minTextPx: DIAGRAMS.minTextPx })) {
+        const other = await mermaid.render(nextId(), turned);
+        if (wrap.isConnected && preferOtherDirection({ first, other: viewBoxSize(other.svg), ...room, gain: DIAGRAMS.flipGain })) {
           paint(wrap, other.svg);
-          shown = down;
+          shown = turned;
         }
       } catch { /* keep the author's direction */ }
     }
   }
   fit(wrap);
   return shown;
+}
+
+// The room a drawing has on the page: the widest its frame gets (the reading column, or the main area less a margin on a wide screen: styles/global.css) and
+// the window's height less what config/diagrams.js reserves.
+function roomFor(scroller) {
+  const main = document.getElementById('main');
+  const wide = main ? Math.min(main.clientWidth - 96, 1500) - 32 : 0;
+  return { boxWidth: Math.max(innerWidth(scroller), wide), boxHeight: Math.max(DIAGRAMS.room.minHeight, window.innerHeight - DIAGRAMS.room.reserve) };
 }
 
 // "Present" under a stepped diagram opens it full screen with its step bar, already stepping.
@@ -308,7 +320,11 @@ function watchMain() {
   const main = document.getElementById('main');
   if (!main) return;
   watchingMain = true;
-  const set = () => document.documentElement.style.setProperty('--main-width', `${main.clientWidth}px`);
+  const root = document.documentElement.style;
+  root.setProperty('--fig-reserve', `${DIAGRAMS.room.reserve}px`); // the window's height less this, the tallest a drawing is drawn (styles/global.css)
+  root.setProperty('--fig-min-h', `${DIAGRAMS.room.minHeight}px`);
+  root.setProperty('--fig-grow', String(DIAGRAMS.room.grow));
+  const set = () => root.setProperty('--main-width', `${main.clientWidth}px`);
   set();
   new ResizeObserver(set).observe(main);
 }
