@@ -22,24 +22,23 @@ In modern distributed microservices, a single user request fans out into dozens 
 └───────────────────────┴────────────────────────────────────────────────┘
 ```
 
+#### RED Method (Services / Software)
+
 ```mermaid
 flowchart TD
-    subgraph RED_Method ["RED Method (For Services / Software Components)"]
-        R["Rate\nRequests per second (RPS)"]
-        E["Errors\nFailed HTTP status codes per second (4xx, 5xx)"]
-        D["Duration\nLatency distribution (p50, p95, p99 percentiles)"]
-    end
-
-    subgraph USE_Method ["USE Method (For Hardware Resources: CPU, RAM, Disk, Network)"]
-        U["Utilization\n% time resource was busy (e.g. CPU 85%)"]
-        S["Saturation\nQueue depth / backlog waiting to run (e.g. runqueue > cores)"]
-        Err["Errors\nHardware / driver error counts (e.g. dropped packets, disk retries)"]
-    end
+    R["Rate: Requests/sec (RPS)"] --- E["Errors: Failed 4xx/5xx /sec"] --- D["Duration: p50, p95, p99 latency"]
 
     classDef red fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
-    classDef use fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
-
     class R,E,D red;
+```
+
+#### USE Method (Hardware Resources)
+
+```mermaid
+flowchart TD
+    U["Utilization: % time busy (CPU 85%)"] --- S["Saturation: Queue / backlog depth"] --- Err["Errors: Hardware / driver errors"]
+
+    classDef use fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
     class U,S,Err use;
 ```
 
@@ -76,16 +75,16 @@ An engineering team assumed: *"The database is too slow; we need to cache the re
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Backend Engineer
-    participant Profiler as PostgreSQL EXPLAIN ANALYZE
-    participant Disk as NVMe Storage
+    actor Dev as Engineer
+    participant PG as Postgres EXPLAIN
+    participant Disk as NVMe Disk
 
-    Note over Dev: Team spent 3 weeks building a Redis caching layer!<br/>Cache misses STILL take 6.8 seconds!
-    Dev->>Profiler: Runs EXPLAIN (ANALYZE, BUFFERS) on underlying query
-    Note over Profiler: QUERY PLAN:<br/>Seq Scan on invoices (cost=0.00..894212.00 rows=48102)<br/>Filter: (tenant_id = 'acme' AND status = 'UNPAID')<br/>Buffers: shared read=84,210 (Disk I/O 6,650ms!)
-    Note over Dev: EUREKA: The table had 22,000,000 rows and ZERO index on (tenant_id, status)!
-    Dev->>Disk: Executes: CREATE INDEX CONCURRENTLY idx_invoices ON invoices (tenant_id, status) · 
-    Note over Profiler: Query execution time drops from 6,800ms to 1.8ms!
+    Note over Dev: Redis misses still take 6.8s!
+    Dev->>PG: EXPLAIN (ANALYZE, BUFFERS)
+    Note over PG: Seq Scan on 22M rows (6,650ms I/O)
+    Note over Dev: Zero index on (tenant_id, status)!
+    Dev->>Disk: CREATE INDEX CONCURRENTLY
+    Note over PG: Query drops 6,800ms -> 1.8ms!
 ```
 
 ### The Root Cause

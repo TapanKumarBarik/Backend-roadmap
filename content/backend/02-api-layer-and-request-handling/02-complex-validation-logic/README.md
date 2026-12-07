@@ -18,24 +18,17 @@ Real-world production engineering requires enforcing constraints that span multi
 
 ```mermaid
 flowchart TD
-    Raw(["Incoming JSON Payload"]) --> FieldVal["1. Field-Level Validation (Parallel)\nValidate primitive types, formats, regexes"]
-    
-    FieldVal -- Syntax / Format Error --> Collector["Error Collector\n(Accumulates all errors)"]
-    FieldVal -- Field Types Passed --> ModelVal["2. Model-Level Cross-Field Validation\nCompare fields: end_date > start_date\nVerify: password == confirm_password"]
+    Raw(["JSON Payload"]) --> F["1. Field Check (Types)"]
+    F -->|OK| M["2. Cross-Field (end > start)"]
+    M -->|OK| C["3. Conditional (cc -> cvv)"]
+    C -->|OK| DTO["Verified DTO"]
+    F & M & C -->|Err| Resp["422 Problem Details"]
 
-    ModelVal -- Cross-Field Error --> Collector
-    ModelVal -- Relations Passed --> CondVal["3. Conditional & Discriminated Union Logic\nIf payment_method == 'cc' -> require cvv"]
-
-    CondVal -- Conditional Missing --> Collector
-    CondVal -- Complete Success --> CleanDTO["Clean, Verified Domain DTO\n(Safe for Service Layer)"]
-
-    Collector --> ErrorResp["Return 422 Unprocessable Entity\nRFC 9457 Problem Details Body with ALL Field Errors"]
-
-    style FieldVal fill:#fee2e2,stroke:#ef4444,stroke-width:2px
-    style ModelVal fill:#fef3c7,stroke:#f59e0b,stroke-width:2px
-    style CondVal fill:#e0e7ff,stroke:#6366f1,stroke-width:2px
-    style CleanDTO fill:#dcfce7,stroke:#22c55e,stroke-width:2px
-    style ErrorResp fill:#fce7f3,stroke:#ec4899,stroke-width:2px
+    style F fill:#fee2e2,stroke:#ef4444,stroke-width:2px
+    style M fill:#fef3c7,stroke:#f59e0b,stroke-width:2px
+    style C fill:#e0e7ff,stroke:#6366f1,stroke-width:2px
+    style DTO fill:#dcfce7,stroke:#22c55e,stroke-width:2px
+    style Resp fill:#fce7f3,stroke:#ec4899,stroke-width:2px
 ```
 
 ---
@@ -55,22 +48,17 @@ flowchart TD
 
 ```mermaid
 sequenceDiagram
-    actor Attacker as Threat Actor (Scripted Botnet)
-    participant API as Login API (/api/v1/login)
-    participant DB as User Database
+    actor Attacker
+    participant API as Login API
+    participant DB as User DB
 
-    Note over Attacker: Attacker has list of 100,000 corporate employee emails
-    Attacker->>API: POST /login {"email": "ceo@corp.com", "password": "DummyPassword1!"}
-    API->>DB: SELECT * FROM users WHERE email = 'ceo@corp.com' · 
-    Note over DB: Email exists! Password check fails.
-    API-->>Attacker: 401 Unauthorized: {"error": "Incorrect password for this account"}
-
-    Attacker->>API: POST /login {"email": "fake.user@corp.com", "password": "DummyPassword1!"}
-    API->>DB: SELECT * FROM users WHERE email = 'fake.user@corp.com' · 
-    Note over DB: Email does NOT exist!
-    API-->>Attacker: 404 Not Found: {"error": "No user account exists with this email"}
-
-    Note over Attacker: The API is an ENUMERATION ORACLE!<br/>Attacker identifies all valid corporate accounts and launches targeted credential stuffing!
+    Attacker->>API: POST /login (ceo@corp.com)
+    API->>DB: Lookup email -> Found
+    API-->>Attacker: 401 "Incorrect password"
+    Attacker->>API: POST /login (fake@corp.com)
+    API->>DB: Lookup email -> Not found
+    API-->>Attacker: 404 "No user exists"
+    Note over Attacker: Enumeration Oracle leaks valid emails!
 ```
 
 ### The Incident
@@ -102,18 +90,14 @@ Content-Type: application/problem+json
 
 ```mermaid
 sequenceDiagram
-    actor Attacker as Fraudulent Customer
-    participant API as Booking API (/api/reservations)
-    participant Billing as Loyalty Points Engine
-    participant DB as Reservation DB
+    actor Attacker
+    participant API as Booking API
+    participant DB as Bookings DB
 
-    Note over Attacker: Attacker submits reversed date range:
-    Attacker->>API: POST /reservations<br/>{"start_date": "2026-12-15", "end_date": "2026-12-10", "rate_per_day": 200}
-    Note over API: Endpoint validated dates are valid ISO strings, but NO cross-field check!
-    API->>Billing: Calculate duration: end_date - start_date = -5 days
-    Billing-->>API: Total Bill: -5 * 200 = -$1,000.00
-    API->>DB: INSERT INTO bookings (..., total_price) VALUES (..., -1000.00) · 
-    Note over DB: System refunds $1,000 credit to customer wallet for a negative stay!
+    Attacker->>API: POST /book (start Dec 15, end Dec 10)
+    Note over API: No cross-field date check!<br/>Duration: -5 days * $200 = -$1000
+    API->>DB: INSERT booking (total: -$1,000)
+    Note over DB: Refunds $1,000 credit to attacker!
 ```
 
 ### The Incident

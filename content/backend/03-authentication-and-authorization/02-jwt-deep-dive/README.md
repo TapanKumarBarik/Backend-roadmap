@@ -16,33 +16,38 @@ A JSON Web Token (RFC 7519) consists of three Base64URL-encoded strings separate
 └─────────────────────────┘   └─────────────────────────┘   └─────────────────────────┘
 ```
 
+#### 1a. Header & Signature Verification
+
 ```mermaid
 flowchart TD
-    %% step: RawToken → Parser
-    RawToken["Bearer Token: Header.Payload.Signature"] --> Parser["Split on '.' & Decode Header"]
-    
-    %% step: Parser → AlgCheck
-    Parser --> AlgCheck{"Algorithm Whitelisted?\n(e.g., MUST be RS256)"}
-    AlgCheck -- "No (e.g. alg='none' or 'HS256')" --> RejectAlg["401 Unauthorized: Disallowed Algorithm"]
-    
-    AlgCheck -- Yes --> CryptoVerify{"Verify Signature against\nPublic Key (RS256)"}
-    CryptoVerify -- Invalid Signature --> RejectSig["401 Unauthorized: Cryptographic Tampering"]
-    
-    CryptoVerify -- Valid --> TimeCheck{"Current Time within\nnbf < now < exp?"}
-    TimeCheck -- Expired --> RejectExp["401 Unauthorized: Token Expired"]
-    
-    TimeCheck -- Valid --> RevocationCheck{"Check jti / user_id\nin Redis Revocation List?"}
-    RevocationCheck -- Blacklisted --> RejectRevoked["401 Unauthorized: Token Revoked"]
-    
-    RevocationCheck -- Clean --> Authorize["Extract Claims (sub, roles, tenant) -> Context"]
+    Alg{"JWT alg == RS256?"} -- No --> R1["401 Bad Alg"]
+    Alg -- Yes --> Sig{"Valid RS256 Sig?"}
+    Sig -- No --> R2["401 Bad Sig"]
+    Sig -- Yes --> Next["To Claims Check"]
 
     classDef reject fill:#ef4444,stroke:#991b1b,stroke-width:2px,color:#fff;
     classDef success fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
     classDef check fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
-    
-    class RejectAlg,RejectSig,RejectExp,RejectRevoked reject;
-    class Authorize success;
-    class AlgCheck,CryptoVerify,TimeCheck,RevocationCheck check;
+    class R1,R2 reject;
+    class Next success;
+    class Alg,Sig check;
+```
+
+#### 1b. Claims & Revocation Checks
+
+```mermaid
+flowchart TD
+    Time{"nbf < now < exp?"} -- No --> R3["401 Expired"]
+    Time -- Yes --> Rev{"jti Revoked?"}
+    Rev -- Yes --> R4["401 Revoked"]
+    Rev -- No --> Ok["Inject Claims"]
+
+    classDef reject fill:#ef4444,stroke:#991b1b,stroke-width:2px,color:#fff;
+    classDef success fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    classDef check fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
+    class R3,R4 reject;
+    class Ok success;
+    class Time,Rev check;
 ```
 
 ---
@@ -74,16 +79,15 @@ An external security researcher inspected an open-source client library and craf
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Attacker as Malicious Actor
-    participant IdP as Auth Identity Provider
-    participant Svc as Downstream Microservice
+    actor Attacker
+    participant IdP as Auth IdP
+    participant Svc as Microservice
 
-    Note over Attacker,IdP: Attacker fetches IdP's Public RSA Key (Publicly Accessible)
-    Attacker->>Attacker: Create Header: {"alg": "HS256"}<br/>Payload: {"sub": "root", "role": "admin"}
-    Attacker->>Attacker: Sign token using HMAC-SHA256(rsa_public_key.pem)
-    Attacker->>Svc: GET /v1/admin/vault<br/>Authorization: Bearer <forged_token>
-    Note over Svc: Server calls jwt.verify(token, pubKey)<br/>Vulnerable library honors token's "alg": "HS256"<br/>Uses pubKey string as HMAC secret -> Signature Valid!
-    Svc-->>Attacker: 200 OK + Full Admin Privileges Granted!
+    Attacker->>IdP: Fetch Public RSA Key (JWKS)
+    Attacker->>Attacker: Forge Header {"alg":"HS256"}<br/>Sign with HMAC(rsa_pub.pem)
+    Attacker->>Svc: GET /admin/vault<br/>Bearer <forged_token>
+    Note over Svc: Honors token alg="HS256"<br/>Uses pubKey as HMAC secret!
+    Svc-->>Attacker: 200 OK (Admin Granted)
 ```
 
 ### The Root Cause

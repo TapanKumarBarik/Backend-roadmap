@@ -11,11 +11,9 @@ The SQL-92 standard defines isolation levels by which concurrency anomalies they
 
 ```mermaid
 flowchart TD
-    subgraph IsolationLevels ["SQL Transaction Isolation Hierarchy"]
-        L1["1. READ UNCOMMITTED\n(Allows Dirty Reads — Treated as Read Committed in Postgres)"] --> L2["2. READ COMMITTED (PostgreSQL Default)\n• Prevents Dirty Reads\n• Reads freshly committed snapshot on EVERY statement"]
-        L2 --> L3["3. REPEATABLE READ (Snapshot Isolation)\n• Prevents Non-Repeatable & Phantom Reads\n• Freezes snapshot at transaction start\n• Fails on concurrent update conflict"]
-        L3 --> L4["4. SERIALIZABLE (Serializable Snapshot Isolation - SSI)\n• Mathematically equivalent to sequential execution\n• Detects and aborts Write Skew cycles\n• Requires retry loop on 40001 serialization_failure"]
-    end
+    L1["1. READ UNCOMMITTED: Dirty reads"] --> L2["2. READ COMMITTED: Statement snapshot"]
+    L2 --> L3["3. REPEATABLE READ: Tx snapshot"]
+    L3 --> L4["4. SERIALIZABLE (SSI): Prevents write skew"]
 
     classDef basic fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
     classDef strong fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
@@ -63,24 +61,16 @@ The platform executed at the `REPEATABLE READ` isolation level. Doctors Alice an
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Alice as Dr. Alice (Tx 1)
-    actor Bob as Dr. Bob (Tx 2)
+    actor Alice as Dr. Alice (Tx1)
+    actor Bob as Dr. Bob (Tx2)
     participant DB as Postgres (REPEATABLE READ)
 
     Note over DB: On Call: [Alice, Bob] (Count = 2)
-    Alice->>DB: BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ#59 · 
-    Bob->>DB: BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ#59 · 
-    
-    Alice->>DB: SELECT COUNT(*) WHERE active = true#59 · -> Returns 2
-    Bob->>DB: SELECT COUNT(*) WHERE active = true#59 · -> Returns 2
-    Note over Alice,Bob: Invariant: Count >= 2. Both proceed to go off call!
-
-    Alice->>DB: UPDATE on_call SET active = false WHERE id = 'alice'#59 · 
-    Alice->>DB: COMMIT#59 · (Succeeds!)
-
-    Bob->>DB: UPDATE on_call SET active = false WHERE id = 'bob'#59 · 
-    Bob->>DB: COMMIT#59 · (Succeeds! Different row, so no conflict detected!)
-    Note over DB: DISASTER: Count = 0! Zero physicians on call! (Write Skew)
+    Alice->>DB: BEGIN & SELECT COUNT(*) -> 2
+    Bob->>DB: BEGIN & SELECT COUNT(*) -> 2
+    Alice->>DB: UPDATE active=false (alice) & COMMIT
+    Bob->>DB: UPDATE active=false (bob) & COMMIT
+    Note over DB: Count = 0! Disjoint rows -> Write Skew!
 ```
 
 ### The Root Cause

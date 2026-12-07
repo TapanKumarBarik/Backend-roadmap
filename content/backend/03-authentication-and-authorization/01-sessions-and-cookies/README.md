@@ -9,42 +9,37 @@
 
 A stateful session architecture pairs an opaque identifier on the client with a structured state record maintained in a centralized cache (such as Redis).
 
+#### 1a. Login & Session Creation
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Web Browser
+    actor Client as Browser
     participant API as API Server
-    participant Cache as Redis Session Store (TTL: 24h)
+    participant Cache as Redis
 
-    Note over Client,API: 1. Unauthenticated Login Request
-    %% step: Client → API: POST /v1/auth/login {"email", "password"}
-    Client->>API: POST /v1/auth/login {"email", "password"}
-    %% step: API → API: Verify Password Hash (Argon2id)
-    API->>API: Verify Password Hash (Argon2id)
-    %% step: API → API: Generate CSPRNG Session ID: "sess_8f2b...9a" (128-bit)
-    API->>API: Generate CSPRNG Session ID: "sess_8f2b...9a" (128-bit)
-    %% step: API → Cache: SETEX "sess_8f2b...9a" 86400 {"user_id": 42, "role": "admin"}
-    API->>Cache: SETEX "sess_8f2b...9a" 86400 {"user_id": 42, "role": "admin"}
-    %% step: API → Client: 200 OK<br/>Set-Cookie: session_id=sess_8f2b...9a#59 · HttpOnly#59 · Secure#59 · SameSite=Lax#59 · Path=/
-    API-->>Client: 200 OK<br/>Set-Cookie: session_id=sess_8f2b...9a#59 · HttpOnly#59 · Secure#59 · SameSite=Lax#59 · Path=/
-    
-    Note over Client,API: 2. Authenticated Interaction
-    %% step: Client → API: GET /v1/user/profile<br/>Cookie: session_id=sess_8f2b...9a
-    Client->>API: GET /v1/user/profile<br/>Cookie: session_id=sess_8f2b...9a
-    %% step: API → Cache: GET "sess_8f2b...9a"
-    API->>Cache: GET "sess_8f2b...9a"
-    %% step: Cache → API: {"user_id": 42, "role": "admin"}
-    Cache-->>API: {"user_id": 42, "role": "admin"}
-    %% step: API → Client: 200 OK {"id": 42, "name": "Jane Doe"}
-    API-->>Client: 200 OK {"id": 42, "name": "Jane Doe"}
+    Client->>API: POST /auth/login
+    API->>API: Argon2id + 128b ID
+    API->>Cache: SETEX sid 86400
+    API-->>Client: 200 OK + Cookie<br/>(HttpOnly, Secure)
+```
 
-    Note over Client,API: 3. Instant Revocation / Logout
-    %% step: Client → API: POST /v1/auth/logout
-    Client->>API: POST /v1/auth/logout
-    %% step: API → Cache: DEL "sess_8f2b...9a"
-    API->>Cache: DEL "sess_8f2b...9a"
-    %% step: API → Client: 200 OK<br/>Set-Cookie: session_id=#59 · Max-Age=0#59 · HttpOnly#59 · Secure
-    API-->>Client: 200 OK<br/>Set-Cookie: session_id=#59 · Max-Age=0#59 · HttpOnly#59 · Secure
+#### 1b. Authenticated Request & Logout
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client as Browser
+    participant API as API Server
+    participant Cache as Redis Store
+
+    Client->>API: GET /profile (Cookie: sid)
+    API->>Cache: GET sid
+    Cache-->>API: {uid: 42, role: admin}
+    API-->>Client: 200 OK {id: 42}
+    Client->>API: POST /auth/logout
+    API->>Cache: DEL sid
+    API-->>Client: 200 OK (Max-Age=0)
 ```
 
 ---
@@ -79,22 +74,17 @@ An attacker generated a guest session cookie, embedded it into a phishing link t
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Attacker as Malicious Adversary
-    actor Victim as Bank Customer
-    participant Server as Bank API
-    participant Store as Session Store
+    actor Attacker
+    actor Victim
+    participant Bank as Bank API & Store
 
-    Attacker->>Server: GET / (Obtains Guest Session: "sess_guest_999")
-    Attacker->>Victim: Phishing Link: "https://bank.com/?ref=..." (injects sess_guest_999)
-    Victim->>Server: POST /login with Cookie: sess_guest_999
-    Server->>Server: Validates Password OK!
-    Note over Server,Store: BUG: Server binds User 789 to sess_guest_999 WITHOUT ROTATING ID!
-    Server->>Store: SET sess_guest_999 = {user_id: 789}
-    Server-->>Victim: 200 OK (Still on sess_guest_999)
-    Note over Attacker,Server: Attacker already knows sess_guest_999!
-    Attacker->>Server: POST /transfer with Cookie: sess_guest_999
-    Server->>Store: GET sess_guest_999 -> Authenticated as User 789!
-    Server-->>Attacker: 200 OK (Wire Transfer Executed)
+    Attacker->>Bank: GET / (gets guest sid_999)
+    Attacker->>Victim: Phishing link (injects sid_999)
+    Victim->>Bank: POST /login (Cookie: sid_999)
+    Note over Bank: BUG: Binds uid=789 to sid_999<br/>without rotating ID!
+    Bank-->>Victim: 200 OK (still sid_999)
+    Attacker->>Bank: POST /transfer (Cookie: sid_999)
+    Bank-->>Attacker: 200 OK (Transfer executed)
 ```
 
 ### The Root Cause

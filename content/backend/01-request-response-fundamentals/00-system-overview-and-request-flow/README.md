@@ -38,71 +38,46 @@ Type `https://api.example.com/users` and press Enter. Here is the whole trip, in
 *One request, end to end. The shaded part is setup and transit: most of the wait is over before your handler starts.*
 
 ```mermaid
-flowchart LR
-    subgraph ClientPlane["Client & Network Transit"]
-        Browser["Browser / App (Initiator)"]
-        DNS["DNS Resolver (1.1.1.1 / 8.8.8.8)"]
-        Transit["Home NAT + ISP + Backbone Routers"]
-        %% step: Browser → DNS (Lookup A/AAAA Record)
-        Browser -->|1. Lookup A/AAAA Record| DNS
-        %% step: Browser → Transit (TCP SYN + TLS over Port 443)
-        Browser -->|2. TCP SYN + TLS over Port 443| Transit
-    end
-
-    subgraph CloudIngress["Cloud Region Edge & Proxy Tier"]
-        LB["Load Balancer / Anycast Edge"]
-        Proxy["Reverse Proxy (TLS Termination)"]
-        %% step: Transit → LB (Encrypted HTTPS Bytes)
-        Transit -->|3. Encrypted HTTPS Bytes| LB
-        %% step: LB → Proxy (Picks Healthy Backend)
-        LB -->|4. Picks Healthy Backend| Proxy
-    end
-
-    subgraph AppTier["Application & Data Plane"]
-        App["App Server (Go / Node / Python / .NET)"]
-        DB["Database / Cache (Server Role)"]
-        %% step: Proxy → App (Plain HTTP + X-Forwarded-For)
-        Proxy -->|5. Plain HTTP + X-Forwarded-For| App
-        %% step: App → DB (Backend Becomes Client to DB)
-        App -->|6. Backend Becomes Client to DB| DB
-    end
+flowchart TD
+    Browser["Browser / App"] -->|DNS + TCP/TLS| Edge["Edge / ALB"]
+    Edge -->|Reverse Proxy| App["App Server"]
+    App -->|Client Role| DB["DB / Cache"]
 ```
 
 The same journey, drawn with where the milliseconds actually go — notice how little of the total is your handler:
 
+#### Phase 1: DNS, TCP & TLS Setup
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Client (Browser / Mobile)
-    participant DNS as DNS Resolver (8.8.8.8)
-    participant Edge as Edge CDN / Anycast IP
-    participant ALB as Cloud Load Balancer (TLS Termination)
-    participant App as Backend Service (Go / Node / Python)
+    actor User as Client
+    participant DNS as DNS Resolver
+    participant Edge as Edge / ALB
+
+    User->>DNS: Resolve api.example.com
+    DNS-->>User: 93.184.216.34 (TTL 300s)
+    Note over User,Edge: TCP 3-Way Handshake (~40ms)
+    User->>Edge: SYN / ACK
+    Note over User,Edge: TLS 1.3 Handshake (~40ms)
+    User->>Edge: ClientHello + Key Share
+    Edge-->>User: ServerHello + Cert + Finished
+```
+
+#### Phase 2: Request Routing & Execution
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Edge as Edge / ALB
+    participant App as Backend Service
     participant DB as Database / Cache
 
-    User->>DNS: Step 1 & 2: Resolve api.example.com (A/AAAA)
-    DNS-->>User: Cached IP: 93.184.216.34 (TTL 300s)
-
-    Note over User,Edge: Step 3: TCP 3-Way Handshake (1 RTT ~40ms)
-    User->>Edge: SYN
-    Edge-->>User: SYN-ACK
-    User->>Edge: ACK
-
-    Note over User,Edge: Step 4: TLS 1.3 Handshake (1 RTT ~40ms)
-    User->>Edge: ClientHello + Key Share
-    Edge-->>User: ServerHello + Certificate + Finished
-
-    Note over User,App: Step 5-7: HTTP Request over Encrypted Tunnel
-    User->>Edge: GET /users (Headers: Host, Authorization)
-    Edge->>ALB: Routed via Cloud Backbone (~2ms)
-    ALB->>App: Forward plain HTTP + X-Forwarded-For (~1ms)
-
-    Note over App,DB: Step 8: Execution (~2-5ms)
-    App->>DB: Query User Record (Pool checkout)
+    Edge->>App: GET /users + X-Forwarded-For (~3ms)
+    Note over App,DB: Handler Execution (~2-5ms)
+    App->>DB: Query User Record
     DB-->>App: Rows returned
-    App-->>ALB: HTTP 200 OK + JSON Body
-    ALB-->>Edge: Streamed Response
-    Edge-->>User: Step 9: Rendered in Browser
+    App-->>Edge: HTTP 200 OK + JSON
 ```
 
 The reader who internalizes this list stops being surprised by latency ("why is my API 300ms even though my handler runs in 2ms?" — because steps 2-4 and 6 dominate) and stops being confused by "phantom" behavior ("the request never hit my logs" — it died at step 7's load balancer).
@@ -228,17 +203,16 @@ During a flash-sale traffic spike on an e-commerce platform, the API gateway fro
 sequenceDiagram
     autonumber
     participant Client as Checkout Client
-    participant ALB as Load Balancer (Idle Timeout 60s)
-    participant Backend as Backend Server (Keep-Alive 60s)
+    participant ALB as Load Balancer (60s)
+    participant Backend as Backend (60s)
 
-    Note over ALB,Backend: Pooled TCP socket sits idle for 59.9 seconds
+    Note over ALB,Backend: Socket idle for 59.9s
     Client->>ALB: POST /checkout
-    ALB->>Backend: Reuses pooled TCP socket at 59.9s
-    Note over Backend: Backend idle timer expires at 60.0s simultaneously
-    Backend-->>ALB: Sends TCP FIN to close idle connection
-    Note over ALB,Backend: HTTP POST packet and TCP FIN cross on the wire
-    Backend-->>ALB: Kernel receives data on closing socket, replies TCP RST
-    ALB-->>Client: Aborts request, returns 502 Bad Gateway
+    ALB->>Backend: Reuses socket at 59.9s
+    Backend-->>ALB: Sends TCP FIN (idle timeout 60.0s)
+    Note over ALB,Backend: POST & FIN cross on the wire
+    Backend-->>ALB: Kernel replies TCP RST
+    ALB-->>Client: Aborts request, 502 Bad Gateway
 ```
 
 ### Root Cause Analysis

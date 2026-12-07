@@ -9,27 +9,30 @@
 
 The fundamental difference between OLTP and OLAP lies in how data pages are serialized to non-volatile disk blocks:
 
+#### Row Storage (PostgreSQL OLTP) — Contiguous Rows
+
 ```mermaid
 flowchart TD
-    subgraph RowLayout ["Row Storage (PostgreSQL OLTP) — Contiguous Rows"]
-        R1["Disk Page 1: [Row 1: ID, Region, Amount, Date, Customer]"]
-        R2["Disk Page 2: [Row 2: ID, Region, Amount, Date, Customer]"]
-        R3["Disk Page 3: [Row 3: ID, Region, Amount, Date, Customer]"]
-        NoteRow["Query: SUM(Amount) must read ALL bytes for ALL columns across ALL pages! (High I/O overhead)"]
-    end
-
-    subgraph ColumnLayout ["Columnar Storage (ClickHouse/Parquet OLAP) — Contiguous Columns"]
-        C1["Disk Block 1: [Amounts: amt1, amt2, amt3, ... amt1000000] (Compressed)"]
-        C2["Disk Block 2: [Dates: date1, date2, date3, ... date1000000]"]
-        C3["Disk Block 3: [Regions: reg1, reg2, reg3, ... reg1000000]"]
-        NoteCol["Query: SUM(Amount) reads ONLY Disk Block 1!<br/>Skips ID, Region, Customer completely -> 95% less I/O!"]
-    end
+    R1["Page 1: [Row 1: ID, Region, Amt, Date, Cust]"]
+    R2["Page 2: [Row 2: ID, Region, Amt, Date, Cust]"]
+    NoteRow["SUM(Amt) reads ALL columns across ALL pages (High I/O)"]
+    R1 --- R2 --- NoteRow
 
     classDef row fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
-    classDef col fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    class R1,R2 row;
+```
 
-    class R1,R2,R3 row;
-    class C1,C2,C3 col;
+#### Columnar Storage (ClickHouse / Parquet OLAP) — Contiguous Columns
+
+```mermaid
+flowchart TD
+    C1["Block 1: [Amts: a1, a2, a3... a1M] (Compressed)"]
+    C2["Block 2: [Dates: d1, d2, d3... d1M]"]
+    NoteCol["SUM(Amt) reads ONLY Block 1 (95% less I/O)"]
+    C1 --- C2 --- NoteCol
+
+    classDef col fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    class C1,C2 col;
 ```
 
 ---
@@ -75,18 +78,17 @@ GROUP BY 1, 2;
 ```mermaid
 sequenceDiagram
     autonumber
-    actor BI as BI Analytics Tool
-    participant DB as Postgres Primary DB (OLTP)
-    actor App as Live Web Customers
+    actor BI as BI Tool
+    participant DB as Postgres Primary
+    actor App as Live Customers
 
-    BI->>DB: Run Heavy Multi-Join Aggregate across 48,000,000 Rows
-    Note over DB: Sequential Scan reads 82 GB from disk!<br/>Evicts all active B-Tree index pages from RAM!
-    loop 2,500 checkout requests per second
-        App->>DB: POST /v1/checkout (Needs buffer cache!)
-        Note over DB: Buffer cache miss! Forced to read from physical disk!<br/>IOPS limit completely saturated!
-        DB-->>App: 504 Gateway Timeout (Failure)
+    BI->>DB: Heavy JOIN + Aggregate (48M rows)
+    Note over DB: Reads 82 GB -> evicts RAM buffer pool!
+    loop 2,500 req/sec
+        App->>DB: POST /v1/checkout
+        Note over DB: Cache miss! Disk IOPS saturated!
+        DB-->>App: 504 Gateway Timeout
     end
-    Note over DB: Total customer checkout collapse for 35 minutes!
 ```
 
 ### The Root Cause

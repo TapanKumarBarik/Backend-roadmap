@@ -11,28 +11,14 @@ Opening a direct connection to PostgreSQL requires a full TCP handshake, TLS neg
 
 ```mermaid
 flowchart TD
-    subgraph AppFleet ["Application Layer (100 Microservice Pods)"]
-        Pod1["API Pod 1 (20 pool conns)"]
-        Pod2["API Pod 2 (20 pool conns)"]
-        PodN["API Pod 100 (20 pool conns)"]
-    end
-
-    subgraph Pooler ["Connection Pooler Layer (PgBouncer)"]
-        PB["PgBouncer (Transaction Pooling Mode)\n• Holds 2,000 client connections open\n• Multiplexes transactions to physical pool\n• Zero connection-setup latency"]
-    end
-
-    subgraph Database ["PostgreSQL Primary Server (16 vCPUs)"]
-        PhysicalPool["Strict Physical Pool (36 Backend Processes)\n• 1:1 match with hardware cores\n• Zero CPU context switching overhead\n• 100% cache hit ratio"]
-    end
-
-    Pod1 & Pod2 & PodN -->|2,000 Client Connections| PB
-    PB -->|36 Physical Backend Connections| PhysicalPool
+    Pods["100 API Microservice Pods\n(20 pool conns each)"] -->|"2,000 Client Conns"| PB["PgBouncer (Transaction Mode)\nMultiplexes client transactions"]
+    PB -->|"36 Physical Conns"| PhysicalPool["PostgreSQL Primary (16 vCPUs)\n1:1 core match, zero context thrash"]
 
     classDef app fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
     classDef pooler fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
     classDef db fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
 
-    class Pod1,Pod2,PodN app;
+    class Pods app;
     class PB pooler;
     class PhysicalPool db;
 ```
@@ -88,17 +74,15 @@ Each application container initialized its own connection pool with `max_connect
 ```mermaid
 sequenceDiagram
     autonumber
-    actor HPA as Kubernetes HPA Autoscaler
-    participant Pods as 450 Microservice Pods
-    participant DB as Postgres Primary (64GB RAM)
-    participant OOM as Linux Kernel OOM Killer
+    participant Pods as 450 API Pods
+    participant DB as Postgres (64GB)
+    participant OOM as Linux OOM Killer
 
-    HPA->>Pods: Scale up: 40 -> 450 Pods
-    Pods->>DB: Open 450 pods x 25 = 11,250 TCP DB Connections
-    Note over DB: Spawns 11,250 Linux Processes!<br/>RAM usage explodes: 11,250 x 10MB = 112 GB!<br/>Exceeds 64GB Hardware limit!
-    OOM->>DB: Kill process 'postmaster' (SIGKILL)
-    Note over DB: Primary Database Crashes!
-    Pods-->>HPA: 500 Connection Refused (Total System Blackout)
+    Note over Pods: K8s HPA scales 40 -> 450 pods
+    Pods->>DB: Open 11,250 TCP connections (450 x 25)
+    Note over DB: Forks 11,250 processes (~112GB RAM)<br/>Exceeds 64GB hardware limit!
+    OOM->>DB: SIGKILL 'postmaster'
+    DB-->>Pods: Connection Refused (40m Blackout)
 ```
 
 ### The Root Cause

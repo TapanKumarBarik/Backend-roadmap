@@ -18,26 +18,17 @@ Managing this request-scoped state is one of the most critical concurrency conce
 
 ```mermaid
 flowchart TD
-    Client(["Client HTTP Request\n(Timeout Deadline: 3.0s)"]) --> RootCtx["1. Root Request Context\n(Carries TraceID: 'req_8f12', TenantID: 'acme')"]
-    
-    RootCtx --> WithTimeout["2. context.WithTimeout(ctx, 3*time.Second)"]
-    
-    WithTimeout --> ServiceLayer["3. Domain Service Layer\n(Extracts User Identity & Permissions)"]
-    
-    ServiceLayer --> DBQuery["4. Database Driver\nSELECT * FROM orders WHERE ..."]
-    ServiceLayer --> ExternalRPC["5. Downstream Payment Gateway API\nPOST https://api.stripe.com/..."]
+    Client(["HTTP Request (3s Timeout)"]) --> Ctx["Root Context + WithTimeout(3s)\n(TraceID, TenantID)"]
+    Ctx --> Svc["Domain Service Layer"]
+    Svc --> DB["DB Query"]
+    Svc --> RPC["External RPC"]
+    Client -.->|Disconnect| Cancel["ctx.Done() Fires!"]
+    Cancel -.->|Abort| DB
+    Cancel -.->|Close| RPC
+    DB --> Rollback["Postgres Rolls Back & Frees Pool"]
 
-    Client -.->|Network Drop / Client Disconnect| CancelEvent["⚠️ Client Cancels Connection!"]
-    CancelEvent --> SigCancel["ctx.Done() Signal Fires Instantly!"]
-    
-    SigCancel -.->|Abort Query| DBQuery
-    SigCancel -.->|Close Socket| ExternalRPC
-    
-    DBQuery --> Rollback["Postgres aborts SQL execution;\nReleases row locks & returns connection to pool!"]
-
-    style RootCtx fill:#e0e7ff,stroke:#6366f1,stroke-width:2px
-    style WithTimeout fill:#fef3c7,stroke:#f59e0b,stroke-width:2px
-    style CancelEvent fill:#fee2e2,stroke:#ef4444,stroke-width:2px
+    style Ctx fill:#e0e7ff,stroke:#6366f1,stroke-width:2px
+    style Cancel fill:#fee2e2,stroke:#ef4444,stroke-width:2px
     style Rollback fill:#dcfce7,stroke:#22c55e,stroke-width:2px
 ```
 
@@ -60,23 +51,16 @@ flowchart TD
 
 ```mermaid
 sequenceDiagram
-    actor Alice as Customer Alice (Request A)
-    actor Bob as Admin Bob (Request B)
-    participant Server as Multi-Threaded Web App (Flawed Global State)
-    participant DB as Production Database
+    actor Users as Alice & Bob
+    participant Server as Server (Global CURRENT_USER)
+    participant DB as Postgres DB
 
-    Note over Server: FLAGGED ANTI-PATTERN: global CURRENT_USER!
-    Alice->>Server: 1. POST /api/checkout (Alice's Cookie)
-    Note over Server: Thread 1 sets global CURRENT_USER = 'Alice'
-    
-    Bob->>Server: 2. POST /api/profile (Bob's Cookie)
-    Note over Server: Thread 2 sets global CURRENT_USER = 'Bob' (Overwrites Alice!)
-    
-    Note over Server: Thread 1 wakes up to save Alice's order!
-    Server->>DB: INSERT INTO orders (user_id, amount) VALUES (CURRENT_USER, $500) · 
-    Note over DB: Order is inserted with user_id = 'Bob'!
-    Note over DB: Alice's credit card charged Bob's account!
-    Note over Alice,Bob: Severe Data Breach: User records corrupted across tenants!
+    Users->>Server: 1. Alice: POST /checkout
+    Note over Server: Thread 1 sets global = 'Alice'
+    Users->>Server: 2. Bob: POST /profile
+    Note over Server: Thread 2 overwrites global = 'Bob'!
+    Server->>DB: Thread 1: INSERT order (user = 'Bob')
+    Note over DB: Alice's card charged Bob's account!
 ```
 
 ### The Incident
@@ -103,19 +87,16 @@ Never use global state for request data. Always store request data within a **sc
 
 ```mermaid
 sequenceDiagram
-    actor Mobile as Mobile App Client
-    participant API as Backend Service (No Context Cancellation)
-    participant DB as Postgres Database
+    actor Mobile
+    participant API as Backend (No Ctx Cancel)
+    participant DB as Postgres DB
 
-    Mobile->>API: 1. GET /reports/analytics (Heavy 30-second query)
-    API->>DB: 2. SELECT * FROM events ... (db.Query without ctx)
-    Note over Mobile: User loses patience after 2 seconds and clicks Refresh!
-    Note over Mobile: Mobile cancels TCP socket!
-    Mobile->>API: 3. RETRY: GET /reports/analytics
-    API->>DB: 4. SELECT * FROM events ... (Second 30s query!)
-    Note over Mobile: User clicks Refresh 3 more times!
-    Note over DB: Postgres is now running 5 identical 30-second queries concurrently!
-    Note over DB: CPU hits 100% · Connection pool saturated · Postgres crashes!
+    Mobile->>API: 1. GET /analytics (30s query)
+    API->>DB: SELECT * FROM events (no ctx)
+    Note over Mobile: User cancels & retries 4x!
+    Mobile->>API: 2. Retry GET /analytics
+    API->>DB: Spawns 5 concurrent 30s queries
+    Note over DB: Pool saturated -> Postgres crashes!
 ```
 
 ### The Incident

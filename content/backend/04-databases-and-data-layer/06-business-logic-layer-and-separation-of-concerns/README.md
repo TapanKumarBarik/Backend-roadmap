@@ -11,27 +11,12 @@ In a production architecture, dependencies point strictly inward toward the doma
 
 ```mermaid
 flowchart TD
-    subgraph Presentation ["Presentation Layer (HTTP / Transport)"]
-        Handler["HTTP Handler / Controller\n• Parses DTOs\n• Maps Domain Errors to HTTP Status Codes\n• Manages HTTP Headers"]
-    end
-
-    subgraph Domain ["Domain Layer (Business Logic — Pure Core)"]
-        Service["Domain Service\n• Enforces Business Invariants\n• Coordinates Workflows\n• Raises Typed Domain Exceptions"]
-        RepoInterface["<<Interface>>\nOrderRepository\n• GetByID(id)\n• Save(order)"]
-        Entity["Domain Entity (Order)\n• Pure language struct/class\n• No ORM or DB dependencies"]
-    end
-
-    subgraph DataAccess ["Data Access Layer (Persistence)"]
-        RepoImpl["PostgreSQLOrderRepository\n• Implements OrderRepository\n• Executes SQL / SQLAlchemy / ORM\n• Maps ORM rows to Domain Entities"]
-        UoW["Unit of Work\n• Manages DB Transaction (Commit / Rollback)\n• Injects DB Sessions"]
-    end
-
-    Handler --> Service
-    Service --> Entity
-    Service --> RepoInterface
-    RepoImpl -.->|Implements| RepoInterface
-    RepoImpl --> UoW
-    UoW --> DB[(PostgreSQL Database)]
+    Handler["HTTP Handler\nDTOs & Status Codes"] --> Service["Domain Service\nBusiness Invariants"]
+    Service --> Entity["Domain Entity\nPure Struct (No ORM)"]
+    Service --> RepoInterface["OrderRepository\n<<Interface>>"]
+    RepoImpl["PgOrderRepository\nSQL / ORM Mapping"] -.->|Implements| RepoInterface
+    RepoImpl --> UoW["Unit of Work\nBegin / Commit"]
+    UoW --> DB[("PostgreSQL")]
 
     classDef pres fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
     classDef dom fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
@@ -73,23 +58,16 @@ However, because the ORM model remained attached to the active database session:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Customer Browser
-    participant H1 as Cancel Handler (Worker 1)
-    participant H2 as Pay Handler (Worker 2)
-    participant DB as Postgres Database
+    participant H1 as Cancel Handler
+    participant H2 as Pay Handler
+    participant DB as Postgres DB
 
-    User->>H1: POST /orders/42/cancel
-    H1->>DB: SELECT * FROM orders WHERE id = 42#59 · (Status: PENDING)
-    Note over H1: Sets order.status = 'CANCELLED' in memory<br/>Calls 3rd-party Payment Refund API (Takes 4.0s)...
-    
-    User->>H2: POST /orders/42/pay (Concurrent Tab)
-    H2->>DB: SELECT * FROM orders WHERE id = 42#59 · (Reads PENDING)
-    H2->>H2: Charges Credit Card $450 OK!
-    H2->>DB: UPDATE orders SET status = 'PAID'#59 · COMMIT#59 · 
-    
-    Note over H1: Refund API finishes after 4s!
-    H1->>DB: UPDATE orders SET status = 'CANCELLED'#59 · COMMIT#59 · 
-    Note over DB: DISASTER: $450 collected, but order overwritten to CANCELLED!
+    H1->>DB: SELECT order 42 (PENDING)
+    Note over H1: Sets CANCELLED; calls Refund API (4s)
+    H2->>DB: SELECT order 42 (PENDING)
+    H2->>DB: Charge $450 & UPDATE PAID
+    H1->>DB: UPDATE CANCELLED (after 4s)
+    Note over DB: $450 charged, order CANCELLED!
 ```
 
 ### The Root Cause

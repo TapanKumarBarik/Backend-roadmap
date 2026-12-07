@@ -9,30 +9,31 @@
 
 This capstone synthesizes every architectural pattern mastered across Track 4 into an enterprise transactional engine:
 
+#### Application & Pooling Layer (Steps 1–5)
+
 ```mermaid
 flowchart TD
-    Client["Client / API Gateway"] --> Pooler["1. Connection Pooler (PgBouncer)\n(Transaction Pooling Mode)"]
-    
-    subgraph AppService ["Application Layer (Domain & Clean Architecture)"]
-        Pooler --> Router["2. Handler / Controller"]
-        Router --> Service["3. Order Checkout Domain Service\n(Enforces Business Rules, Pure Logic)"]
-        Service --> UoW["4. Unit of Work (UoW)\n(Manages BEGIN, COMMIT, ROLLBACK)"]
-        UoW --> Repo["5. Scoped Repositories\n(OrderRepo, InventoryRepo)"]
-    end
-    
-    subgraph DataEngine ["PostgreSQL Storage Engine (Kernel Invariants)"]
-        Repo --> RLS["6. Row-Level Security (RLS)\nSET LOCAL app.current_tenant = :tenant_id"]
-        RLS --> LockMgr["7. Row Lock Manager\nSELECT ... FOR UPDATE (Deterministic ID Order)"]
-        LockMgr --> Storage["8. B-Tree Indexes & Table Heap Pages"]
-        Storage --> WAL["9. Write-Ahead Log (WAL) + fsync\n(Guarantees ACID Durability)"]
-    end
+    Client["1. Client -> PgBouncer Pool"] --> Router["2. HTTP Handler / Controller"]
+    Router --> Service["3. Order Checkout Service"]
+    Service --> UoW["4. Unit of Work (TX Boundary)"]
+    UoW --> Repo["5. Scoped Repositories"]
 
     classDef client fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
     classDef app fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
-    classDef db fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
 
-    class Client,Pooler client;
+    class Client client;
     class Router,Service,UoW,Repo app;
+```
+
+#### PostgreSQL Storage Engine (Steps 6–9)
+
+```mermaid
+flowchart TD
+    RLS["6. Row-Level Security (SET LOCAL tenant_id)"] --> LockMgr["7. Row Lock (FOR UPDATE, Sorted IDs)"]
+    LockMgr --> Storage["8. B-Tree Indexes & Heap Pages"]
+    Storage --> WAL["9. Write-Ahead Log (WAL + fsync)"]
+
+    classDef db fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
     class RLS,LockMgr,Storage,WAL db;
 ```
 
@@ -69,22 +70,17 @@ Under 80,000 concurrent requests:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User1 as Customer 1 (Tx 1)
-    actor User2 as Customer 2 (Tx 2)
-    participant Svc as Checkout Service
-    participant DB as Postgres Primary DB
+    participant Tx1 as Customer 1 (Tx1)
+    participant Tx2 as Customer 2 (Tx2)
+    participant DB as Postgres Primary
 
-    Note over DB: Physical Warehouse Stock: 1 Unit Remaining!
-    User1->>Svc: Buy Shoe (Qty: 1)
-    User2->>Svc: Buy Shoe (Qty: 1) (Concurrent)
-
-    Svc->>DB: Tx 1: SELECT stock WHERE id = 101 -> 1
-    Svc->>DB: Tx 2: SELECT stock WHERE id = 101 -> 1
-    Note over Svc: Both threads observe: 1 >= 1 -> Approved!
-    
-    Svc->>DB: Tx 1: UPDATE stock = 1 - 1 WHERE id = 101#59 · COMMIT#59 · 
-    Svc->>DB: Tx 2: UPDATE stock = 0 - 1 WHERE id = 101#59 · COMMIT#59 · 
-    Note over DB: DISASTER: Stock = -1! Two customers charged for 1 item! (Overselling)
+    Note over DB: Warehouse Stock (id=101): 1 Unit
+    Tx1->>DB: SELECT stock WHERE id=101 -> 1
+    Tx2->>DB: SELECT stock WHERE id=101 -> 1
+    Note over Tx1,Tx2: Both see stock >= 1 -> Approved!
+    Tx1->>DB: UPDATE stock = 0 & COMMIT
+    Tx2->>DB: UPDATE stock = -1 & COMMIT
+    Note over DB: Stock = -1! 2 charged for 1 item!
 ```
 
 ### The Root Cause

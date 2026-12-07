@@ -9,34 +9,38 @@
 
 Every caching architecture is defined by how reads and writes coordinate between the application, the cache, and the database:
 
+#### 1. Cache-Aside (Lazy Loading)
+
 ```mermaid
-flowchart TD
-    subgraph CacheAside ["1. Cache-Aside (Lazy Loading) — Standard Default"]
-        CA_App["Application"] -->|1. Check Cache| CA_Redis[("Cache")]
-        CA_App -->|2. On Miss: Read DB| CA_DB[("Database")]
-        CA_App -->|3. Populate Cache| CA_Redis
-        CA_App -->|Write: Commit DB -> Delete Key| CA_DB
-    end
-
-    subgraph WriteThrough ["2. Write-Through — Synchronous Consistency"]
-        WT_App["Application"] -->|Write Payload| WT_Cache[("Cache Provider")]
-        WT_Cache -->|Synchronous Write| WT_DB[("Database")]
-        WT_Cache -- Confirms both written --> WT_App
-    end
-
-    subgraph WriteBehind ["3. Write-Behind (Write-Back) — Async High Write Throughput"]
-        WB_App["Application"] -->|"Write Fast (<1ms)"| WB_Cache[("In-Memory Queue/Cache")]
-        WB_Cache -.->|Asynchronous Batch Worker| WB_DB[("Database")]
-        NoteWB["Risk: Unsynced writes lost if Cache node crashes!"]
-    end
+flowchart LR
+    CA_App["App"] -->|1. Check| CA_Redis[("Cache")]
+    CA_App -->|2. Miss: Read| CA_DB[("DB")]
+    CA_App -.->|3. Populate| CA_Redis
 
     classDef std fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
-    classDef sync fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
-    classDef async fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
-
     class CA_App,CA_Redis,CA_DB std;
+```
+
+#### 2. Write-Through (Synchronous)
+
+```mermaid
+flowchart LR
+    WT_App["App"] -->|Write| WT_Cache[("Cache")]
+    WT_Cache -->|Sync Write| WT_DB[("DB")]
+
+    classDef sync fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
     class WT_App,WT_Cache,WT_DB sync;
-    class WB_App,WB_Cache,WB_DB,NoteWB async;
+```
+
+#### 3. Write-Behind (Write-Back)
+
+```mermaid
+flowchart LR
+    WB_App["App"] -->|"Write (<1ms)"| WB_Cache[("Queue/Cache")]
+    WB_Cache -.->|"Async Batch\n(Risk: crash loses data)"| WB_DB[("DB")]
+
+    classDef async fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
+    class WB_App,WB_Cache,WB_DB async;
 ```
 
 ---
@@ -75,19 +79,17 @@ The database held the correct state (`"Available"`), while Redis was permanently
 ```mermaid
 sequenceDiagram
     autonumber
-    actor EvtA as Worker A (Status: "In a Meeting")
-    actor EvtB as Worker B (Status: "Available")
-    participant DB as Postgres Primary DB
+    participant W as Workers (A & B)
+    participant DB as Postgres DB
     participant Cache as Redis Cache
 
-    EvtA->>DB: 1. UPDATE status = 'In a Meeting' (T1)
-    EvtB->>DB: 2. UPDATE status = 'Available' (T2)
-    Note over DB: Database holds correct latest state: "Available"!
-
-    EvtB->>Cache: 3. SET user:42 = "Available" (T3)
-    Note over EvtA: Worker A delayed by network lag!
-    EvtA->>Cache: 4. SET user:42 = "In a Meeting" (T4)
-    Note over Cache: DISASTER: Cache permanently out-of-sync with DB!
+    W->>DB: A: UPDATE 'In Meeting' (T1)
+    W->>DB: B: UPDATE 'Available' (T2)
+    Note over DB: DB holds latest: "Available"
+    W->>Cache: B: SET user:42 = 'Available' (T3)
+    Note over W: Worker A delayed by network lag
+    W->>Cache: A: SET user:42 = 'In Meeting' (T4)
+    Note over Cache: Stale state! Out-of-sync with DB!
 ```
 
 ### The Root Cause

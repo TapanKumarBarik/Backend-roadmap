@@ -10,30 +10,19 @@
 B2B SaaS architectures trade off operational complexity against physical isolation:
 
 ```mermaid
-flowchart TD
-    subgraph SharedTable ["1. Shared Table (Discriminator Column) + RLS"]
-        ST["Table: orders\n(tenant_id, id, amount)\n• Lowest infrastructure cost\n• Enforced via Postgres RLS kernel\n• Highest scalability"]
-    end
-
-    subgraph SchemaPerTenant ["2. Schema-per-Tenant (Namespaces)"]
-        S1["Schema: tenant_a.orders"]
-        S2["Schema: tenant_b.orders"]
-        NoteSchema["• Strong namespace boundary\n• Migrations must run N times\n• Degrades past ~1,000 schemas"]
-    end
-
-    subgraph DatabasePerTenant ["3. Database-per-Tenant (Physical Isolation)"]
-        DB1[("Database: tenant_a_db")]
-        DB2[("Database: tenant_b_db")]
-        NoteDB["• Maximum security & zero noisy neighbors\n• Contractual compliance (HIPAA / FinTech)\n• Multiplies backup and pooling costs by N"]
-    end
+flowchart LR
+    Root{"Multi-Tenancy\nModel"}
+    Root --> Shared["1. Shared Table + RLS\n100k+ tenants, lowest cost"]
+    Root --> Schema["2. Schema-per-Tenant\nDegrades >1k schemas"]
+    Root --> DB["3. DB-per-Tenant\nHIPAA / FinTech whales"]
 
     classDef shared fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
     classDef schema fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
     classDef db fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
 
-    class ST shared;
-    class S1,S2,NoteSchema schema;
-    class DB1,DB2,NoteDB db;
+    class Shared shared;
+    class Schema schema;
+    class DB db;
 ```
 
 ---
@@ -66,16 +55,16 @@ The incident triggered mandatory HIPAA breach notifications, a \$3,500,000 regul
 ```mermaid
 sequenceDiagram
     autonumber
-    actor AdminA as Compliance Officer (Hospital A)
-    participant API as SaaS API Handler
-    participant DB as Shared PostgreSQL DB
+    actor AdminA as Hospital A Officer
+    participant API as SaaS API
+    participant DB as Shared Postgres
 
     AdminA->>API: GET /v1/incidents?status=OPEN
-    Note over API: Developer forgot "AND tenant_id = :tenant_id"!<br/>Query runs: SELECT * FROM incidents WHERE status = 'OPEN' · 
-    API->>DB: Executes unscoped query across shared table
-    DB-->>API: Returns rows belonging to Hospitals A, B, C, D...
-    API-->>AdminA: Displays 4,200 confidential malpractice records from competitor hospitals!
-    Note over AdminA: Catastrophic HIPAA Breach & Regulatory Investigation!
+    Note over API: Missing "AND tenant_id = :id"!
+    API->>DB: SELECT * FROM incidents WHERE status='OPEN'
+    DB-->>API: Returns rows for Hospitals A, B, C, D...
+    API-->>AdminA: Leaks 4,200 competitor records!
+    Note over AdminA: Catastrophic HIPAA Breach!
 ```
 
 ### The Root Cause

@@ -10,38 +10,38 @@
 Every authorization system implements a pure decision function:
 $$\text{Decision} = f(\text{Subject}, \text{Action}, \text{Resource}, \text{Environment}) \longrightarrow \{\text{ALLOW}, \text{DENY}\}$$
 
+#### 1a. Policy Decision Point (PDP) Models
+
 ```mermaid
 flowchart TD
-    %% step: Req → DecisionEngine
-    Req["Request: Subject, Action, Target Resource ID"] --> DecisionEngine{"Policy Decision Point (PDP)\nEvaluation"}
-    
-    subgraph Models ["Authorization Models"]
-        %% step: DecisionEngine → RBAC
-        DecisionEngine --> RBAC["RBAC:\nSubject Role in ['admin', 'manager']?"]
-        %% step: DecisionEngine → ABAC
-        DecisionEngine --> ABAC["ABAC:\nSubject.Dept == Resource.Dept AND Time < 18:00?"]
-        %% step: DecisionEngine → ReBAC
-        DecisionEngine --> ReBAC["ReBAC:\nSubject has relation 'owner' or 'editor' on doc?"]
-    end
+    Req["Subject, Action, Resource"] --> PDP{"PDP Evaluation"}
+    PDP --> RBAC["RBAC (Role)"]
+    PDP --> ABAC["ABAC (Attr)"]
+    PDP --> ReBAC["ReBAC (Graph)"]
 
-    subgraph ObjectCheck ["Enforcement at Data Boundary (BOLA Defense)"]
-        RBAC & ABAC & ReBAC --> DBQuery["Scoped DB Query:\nSELECT * FROM documents\nWHERE id = :id AND tenant_id = :tenant_id"]
-    end
+    classDef proc fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+    classDef check fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
+    class Req,RBAC,ABAC,ReBAC proc;
+    class PDP check;
+```
 
-    %% step: DBQuery → Found
-    DBQuery --> Found{"Record Found for Subject?"}
-    Found -- "No (Belongs to Other Tenant)" --> Err404["404 Not Found / 403 Forbidden\n(Zero Cross-Tenant Leakage)"]
-    Found -- Yes --> Success["200 OK: Execute Business Logic"]
+#### 1b. Data-Boundary BOLA Defense
+
+```mermaid
+flowchart TD
+    Policy["Policy Allowed"] --> DB["Scoped Query:\nWHERE id=:id AND tenant_id=:tid"]
+    DB --> Found{"Row Found?"}
+    Found -- No --> Err["404 / 403 Denied"]
+    Found -- Yes --> Ok["200 OK"]
 
     classDef proc fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
     classDef check fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
     classDef reject fill:#ef4444,stroke:#991b1b,stroke-width:2px,color:#fff;
     classDef success fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
-
-    class Req,DBQuery proc;
-    class DecisionEngine,Found check;
-    class Err404 reject;
-    class Success success;
+    class Policy,DB proc;
+    class Found check;
+    class Err reject;
+    class Ok success;
 ```
 
 ---
@@ -70,23 +70,20 @@ A patient noticed that their `record_id` was an auto-incrementing integer (`reco
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Attacker as Authenticated Patient (User 88)
-    participant API as Telehealth API Gateway
-    participant DB as Postgres Medical Records DB
+    actor Attacker as Patient 88
+    participant API as Telehealth API
+    participant DB as Postgres DB
 
-    Attacker->>API: GET /api/v1/patients/88/records/10492<br/>Authorization: Bearer <valid_jwt_user_88>
-    API->>API: Validates JWT OK! (Scope = "patient")
-    API->>DB: SELECT * FROM medical_records WHERE id = 10492 · 
-    DB-->>API: Returns Patient 88's Record
+    Attacker->>API: GET /records/10492 (JWT: 88)
+    API->>DB: SELECT * WHERE id = 10492
+    DB-->>API: Patient 88's Record
     API-->>Attacker: 200 OK
 
-    Note over Attacker: Attacker changes record_id to someone else's ID!
-    Attacker->>API: GET /api/v1/patients/88/records/10493<br/>Authorization: Bearer <valid_jwt_user_88>
-    API->>API: Validates JWT OK! (User is authenticated!)
-    Note over API,DB: CRITICAL VULNERABILITY: API never checked if record 10493 belongs to User 88!
-    API->>DB: SELECT * FROM medical_records WHERE id = 10493 · 
-    DB-->>API: Returns Patient 99's Confidential Record!
-    API-->>Attacker: 200 OK (Data Exfiltration of 412,000 Patients)
+    Note over Attacker,DB: BUG: No ownership check on ID!
+    Attacker->>API: GET /records/10493 (JWT: 88)
+    API->>DB: SELECT * WHERE id = 10493
+    DB-->>API: Patient 99's Record!
+    API-->>Attacker: 200 OK (412k leaked)
 ```
 
 ### The Root Cause

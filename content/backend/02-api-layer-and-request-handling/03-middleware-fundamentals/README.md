@@ -20,29 +20,17 @@ Copying these checks into 50 individual route handlers guarantees security drift
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Inbound Request
-    participant Recovery as 1. Panic Recovery (Outermost)
-    participant Trace as 2. Correlation ID & Logging
-    participant RateLimit as 3. Rate Limiter
-    participant Auth as 4. Authentication Check
-    participant Handler as 5. Core Route Handler (Core)
+    actor Client
+    participant MW as Middleware (1.Recovery -> 4.Auth)
+    participant Handler as 5. Route Handler
 
-    Note over Client,Recovery: INGRESS PHASE (Moving Inward)
-    Client->>Recovery: 1. Inbound Request
-    Recovery->>Trace: 2. Set Panic Trap -> Pass to Next
-    Trace->>RateLimit: 3. Generate X-Request-ID: req_9a82 -> Start Timer
-    RateLimit->>Auth: 4. Check Redis token bucket: Allowed
-    Auth->>Handler: 5. Verify Bearer JWT -> Inject User into Context
-    
-    Note over Handler: CORE PHASE (Business Execution)
-    Handler->>Handler: Execute SQL Query & Business Logic
-
-    Note over Handler,Client: EGRESS PHASE (Moving Outward in Reverse)
-    Handler-->>Auth: 6. Return 200 OK Body
-    Auth-->>RateLimit: 7. Pass Response
-    RateLimit-->>Trace: 8. Pass Response
-    Trace-->>Recovery: 9. Record Latency (14.2ms) -> Attach X-Request-ID header
-    Recovery-->>Client: 10. Flush Final Response to Network Wire
+    Note over Client,Handler: INGRESS (Inward)
+    Client->>MW: Request
+    MW->>MW: Recovery -> TraceID -> RateLimit -> Auth
+    MW->>Handler: Verified Context (Runs Logic)
+    Note over Client,Handler: EGRESS (Outward Reverse)
+    Handler-->>MW: 200 OK Body
+    MW-->>Client: Log Latency + X-Request-ID
 ```
 
 ---
@@ -84,21 +72,15 @@ Every middleware wraps `next()` and executes in two distinct chronological phase
 
 ```mermaid
 sequenceDiagram
-    participant Traffic as Inbound Traffic
-    participant Logging as 1. Logging Middleware
-    participant Auth as 2. Auth Middleware
-    participant Recovery as 3. Panic Recovery (WRONGLY PLACED INSIDE AUTH!)
-    participant Handler as 4. Handler Logic
+    actor Client
+    participant Outer as Logging & Auth
+    participant Inner as Recovery (Wrongly Inside)
 
-    Traffic->>Logging: 1. Request arrives
-    Logging->>Auth: 2. Pass request
-    Note over Auth: Attacker sends malformed authorization header
-    Note over Auth: Auth code accesses nil pointer without checking!
-    Note over Auth: FATAL PANIC: runtime error: invalid memory address or nil pointer dereference!
-    Note over Recovery: Recovery middleware is INSIDE Auth, so it NEVER ran!
-    Note over Logging: Logging middleware is terminated by panic before writing logs!
-    Note over Auth: Node / Go process crashes immediately! Container restarts (CrashLoopBackOff)!
-    Traffic-->>Traffic: 502 Bad Gateway / Connection Dropped (Zero logs available!)
+    Client->>Outer: Malformed Auth Header
+    Note over Outer: Auth dereferences nil pointer -> PANIC!
+    Note over Inner: Recovery never reached!
+    Note over Outer: Process crashes (CrashLoopBackOff)
+    Outer-->>Client: 502 Bad Gateway (Zero logs!)
 ```
 
 ### The Incident
@@ -130,18 +112,15 @@ router.Use(AuthMiddleware)     // 4. Any panic here is safely caught by #1
 
 ```mermaid
 sequenceDiagram
-    actor Client as Client App
-    participant Logger as Audit Logging Middleware
-    participant JSONParser as JSON Body Parser / Handler
+    actor Client
+    participant Logger as Audit Logger
+    participant Parser as JSON Handler
 
-    Client->>Logger: POST /api/orders (Body: {"item": "GPU", "price": 800})
-    Note over Logger: Middleware reads raw stream to log: r.Body.Read(buf)
-    Note over Logger: Stream pointer moves to END OF FILE (EOF)!
-    Logger->>JSONParser: Pass request to handler
-    Note over JSONParser: Handler attempts to parse JSON: json.NewDecoder(r.Body).Decode()
-    Note over JSONParser: Read error: EOF! Stream is already empty!
-    JSONParser-->>Client: 400 Bad Request: "Malformed JSON payload"
-    Note over Client: 100% of API write requests broke because logger drained the stream!
+    Client->>Logger: POST /orders ({"item":"GPU"})
+    Note over Logger: Reads r.Body -> hits EOF!
+    Logger->>Parser: Forwards drained stream
+    Note over Parser: Decode() reads EOF (empty)
+    Parser-->>Client: 400 "Malformed JSON"
 ```
 
 ### The Root Cause & The Fix

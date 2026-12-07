@@ -11,35 +11,19 @@ This capstone integrates every performance pattern mastered across Track 5 into 
 
 ```mermaid
 flowchart TD
-    Client["Client / k6 Load Tester"] --> ALB["1. Reverse Proxy / Ingress Load Balancer"]
-    
-    subgraph AppWorker ["Application Worker Tier (Multi-Core Cluster)"]
-        ALB --> Router["2. Fast Non-Blocking Router"]
-        Router --> L1_Memory{"3. In-Process L1 LRU Cache\n(< 100ns, TTL: 15s)"}
-        
-        L1_Memory -- L1 Hit (0.01ms) --> Respond["Fast 200 OK Response"]
-        
-        L1_Memory -- L1 Miss --> L2_Redis{"4. Distributed L2 Redis Cluster\n(< 1ms, Jittered TTL)"}
-        L2_Redis -- L2 Hit (1.2ms) --> PopulateL1["Populate L1"]
-        PopulateL1 --> Respond
-        
-        L2_Redis -- L2 Miss --> StampedeGuard{"5. Singleflight / Mutex Lock\n(Only ONE query hits DB!)"}
-    end
-
-    subgraph DataTier ["Data & Persistence Tier"]
-        StampedeGuard --> PgBouncer["6. PgBouncer Connection Pooler\n(Hardware Cores x 2 Sizing)"]
-        PgBouncer --> Postgres[("7. PostgreSQL Primary DB\n(Covering Indexes, Parallel Scans)")]
-        Postgres --> PopulateL2["Populate L2 Redis"]
-        PopulateL2 --> PopulateL1
-    end
+    L1["1. Req -> LB -> L1 LRU (<100ns)"] -- "Hit (0.01ms)" --> OK["200 OK Response"]
+    L1 -- "Miss" --> L2["2. L2 Redis (<1ms, Jittered TTL)"]
+    L2 -- "Hit (1.2ms)" --> OK
+    L2 -- "Miss" --> PG[("3. Singleflight -> PgBouncer -> Postgres\nPopulate L2 & L1")]
+    PG --> OK
 
     classDef fast fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
     classDef l2 fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
     classDef db fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
 
-    class Client,ALB,Router,Respond,PopulateL1 fast;
-    class L1_Memory,L2_Redis,PopulateL2 l2;
-    class StampedeGuard,PgBouncer,Postgres db;
+    class OK,L1 fast;
+    class L2 l2;
+    class PG db;
 ```
 
 ---
@@ -77,19 +61,16 @@ Within 45 seconds:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Shoppers as 100,000 Fans
-    participant Ingress as Load Balancer
+    participant Ingress as Fans & ALB
     participant Pod as Backend API Pod
-    participant DB as Postgres Database
+    participant DB as Postgres DB
 
-    Shoppers->>Ingress: 10,000 req/sec to /events/101/dashboard
-    Ingress->>Pod: Forward traffic
-    Note over Pod: Bug 1: bcrypt.compareSync freezes main thread for 300ms!<br/>Bug 2: Opens 41 sequential SQL queries per user!<br/>Bug 3: Zero connection pooling!
-    Pod->>DB: Spawns 10,000 raw DB connections!
-    Note over DB: All 1,200 connection slots exhausted! DB CPU 100%!
+    Ingress->>Pod: 10k req/s /events/101/dashboard
+    Note over Pod: Sync bcrypt (300ms) + 41 SQL + no pool
+    Pod->>DB: Spawns 10,000 raw connections!
+    Note over DB: 1,200 slots exhausted! CPU 100%!
     DB-->>Pod: Connection Refused!
-    Note over Ingress: Pods stop responding to health probes!
-    Ingress-->>Shoppers: 502 Bad Gateway / 504 Timeout (Total Outage)
+    Note over Ingress: Probes fail -> 502/504 (2.5h Outage)
 ```
 
 ### The Root Cause

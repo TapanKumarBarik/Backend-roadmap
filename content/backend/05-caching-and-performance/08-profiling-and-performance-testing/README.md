@@ -21,23 +21,25 @@ A Flame Graph visualizes call stacks across your entire application. The **width
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
-```mermaid
-flowchart TD
-    subgraph ProfilingMethod ["1. Profiling Spectrum"]
-        P1["Deterministic / Tracing Profiler\n(cProfile, Go runtime trace)\n• Exact call counts\n• High overhead (2-5x slowdown)\n• Use in Local Development"]
-        P2["Statistical / Sampling Profiler\n(pprof, py-spy, Linux perf)\n• Samples stack at 100Hz\n• < 2% overhead (Zero code change)\n• Safe for Live Production Systems"]
-    end
+#### Profiling Spectrum
 
-    subgraph LoadTestingMethod ["2. Load Testing Methodologies (k6)"]
-        L1["Smoke Test\n1-5 VUs (Verify script correctness)"] --> L2["Load Test\nSimulate peak expected traffic (e.g. 500 RPS)"]
-        L2 --> L3["Stress Test\nRamp up until system breaks (Find failure point)"]
-        L3 --> L4["Soak Test\nSustained moderate load for 4+ hours (Detect memory leaks)"]
-    end
+```mermaid
+flowchart LR
+    P1["Tracing Profiler\n(cProfile, Go trace)\nExact counts, 2-5x overhead\nLocal Dev only"] --- P2["Sampling Profiler\n(pprof, py-spy, perf)\n100Hz stack samples, <2% overhead\nSafe in Live Production"]
 
     classDef prof fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
-    classDef test fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
-
     class P1,P2 prof;
+```
+
+#### Load Testing Methodologies (k6)
+
+```mermaid
+flowchart TD
+    L1["1. Smoke Test: 1-5 VUs (Verify script)"] --> L2["2. Load Test: Peak traffic (e.g. 500 RPS)"]
+    L2 --> L3["3. Stress Test: Ramp until failure"]
+    L3 --> L4["4. Soak Test: 4+ hours (Memory leaks)"]
+
+    classDef test fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
     class L1,L2,L3,L4 test;
 ```
 
@@ -91,17 +93,16 @@ When opening the resulting SVG flame graph in a browser:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Performance Engineer
-    participant Profiler as py-spy Sampling Profiler
-    participant Code as Sanitizer Function
+    actor Dev as Engineer
+    participant Profiler as py-spy Profiler
+    participant Code as Sanitizer
 
-    Dev->>Profiler: py-spy record --pid 1042 (Live Production Container)
-    Profiler->>Profiler: Samples CPU call stacks at 100Hz for 60 seconds
-    Profiler-->>Dev: Outputs flame.svg
-    Note over Dev: Flame Graph reveals 84.6% CPU width on re.compile()!
-    Dev->>Code: Hoist regex compilation outside function (Module level static)
-    Note over Code: re.compile runs ONCE at startup instead of 5,000x per request!
-    Note over Dev: CPU utilization drops from 100% to 6%! Throughput jumps from 120 to 2,800 RPS!
+    Dev->>Profiler: py-spy record --pid 1042
+    Profiler->>Profiler: Sample stacks at 100Hz (60s)
+    Profiler-->>Dev: flame.svg (84.6% in re.compile!)
+    Dev->>Code: Hoist regex to module startup
+    Note over Code: Compiles ONCE instead of 5,000x/req
+    Note over Dev: CPU 100% -> 6%, RPS 120 -> 2,800!
 ```
 
 ### The Root Cause

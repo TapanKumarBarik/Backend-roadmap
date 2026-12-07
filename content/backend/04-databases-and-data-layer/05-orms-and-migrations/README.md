@@ -11,10 +11,10 @@ In high-availability backend engineering, an application cannot stop the world t
 
 ```mermaid
 flowchart TD
-    Phase1["Phase 1: Expand (Additive Migration)\n• Add new column/table as NULLABLE\n• Create index with CONCURRENTLY\n• Old app version still functions normally"] --> Phase2["Phase 2: Dual-Writing Application Deployment\n• Deploy App v2: Reads from old column\n• Writes simultaneously to BOTH old and new columns"]
-    Phase2 --> Phase3["Phase 3: Backfill Background Job\n• Background worker copies historical data\n• Batches of 5,000 rows (avoids long locks)"]
-    Phase3 --> Phase4["Phase 4: Switch Reads Deployment\n• Deploy App v3: Reads from NEW column\n• Validates data consistency in production"]
-    Phase4 --> Phase5["Phase 5: Contract (Cleanup Migration)\n• Stop writing to old column\n• Drop deprecated column/index safely"]
+    Phase1["1. Expand: Nullable col + CONCURRENTLY"] --> Phase2["2. Dual-Write: Read old, write both"]
+    Phase2 --> Phase3["3. Backfill: Copy in 5k-row batches"]
+    Phase3 --> Phase4["4. Switch Reads: Read new col"]
+    Phase4 --> Phase5["5. Contract: Drop old col"]
 
     classDef stage fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
     classDef final fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
@@ -57,18 +57,17 @@ As soon as CI/CD ran the migration against the primary database:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor CI as CI/CD Migration Runner
-    participant DB as Postgres Primary DB
-    actor Users as Active Customer API Traffic
+    actor CI as CI Migration
+    participant DB as Postgres Primary
+    actor Users as Live Traffic
 
-    CI->>DB: CREATE INDEX idx_payments_fraud ON payments (fraud_score) · 
-    Note over DB: Locks table with ACCESS EXCLUSIVE!<br/>Sorting 65,000,000 rows on disk (24 mins)...
-    loop 2,000 payment requests per second
+    CI->>DB: CREATE INDEX ON payments (fraud_score)
+    Note over DB: ACCESS EXCLUSIVE lock (24m sort of 65M rows)
+    loop 2,000 req/sec
         Users->>DB: INSERT INTO payments (...)
-        Note over DB: Requests BLOCKED in lock queue!
+        Note over DB: Blocked in lock queue!
     end
-    Note over DB: Connection pool (1,200 connections) 100% EXHAUSTED!
-    Note over Users: Gateway 504 Timeout: Complete Platform Outage!
+    Note over DB: 1,200 connections exhausted -> 504 Outage!
 ```
 
 ### The Root Cause

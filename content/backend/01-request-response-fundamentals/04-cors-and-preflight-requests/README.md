@@ -20,31 +20,32 @@ The fundamental mental unlock: **CORS is enforced by the browser, not your serve
 
 ## The Mental Model: Simple vs. Preflighted Requests
 
+#### Scenario A: Simple Request
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Browser as Browser Client (https://app.com)
-    participant Gateway as API Gateway (https://api.com)
+    participant Browser as Browser (app.com)
+    participant Gateway as API (api.com)
 
-    Note over Browser,Gateway: SCENARIO A: SIMPLE REQUEST (GET / Standard Form POST)
-    %% step: Browser → Gateway: GET /public-feed (Origin: https://app.com)
-    Browser->>Gateway: 1. GET /public-feed (Origin: https://app.com)
-    Note over Gateway: Server executes request & sends response
-    %% step: Gateway → Browser: 200 OK (Access-Control-Allow-Origin: https://app.com)
-    Gateway-->>Browser: 2. 200 OK (Access-Control-Allow-Origin: https://app.com)
-    Note over Browser: Browser verifies origin matches -> JavaScript reads payload
+    Browser->>Gateway: GET /public-feed (Origin: app.com)
+    Gateway-->>Browser: 200 OK (ACAO: https://app.com)
+    Note over Browser: Origin matches -> JS reads payload
+```
 
-    Note over Browser,Gateway: SCENARIO B: PREFLIGHTED REQUEST (JSON / PUT / Bearer Token)
-    %% step: Browser → Gateway: OPTIONS /orders (Origin, A-C-Request-Method: POST, A-C-Request-Headers: auth)
-    Browser->>Gateway: 3. OPTIONS /orders (Origin, A-C-Request-Method: POST, A-C-Request-Headers: auth)
-    Note over Gateway: Server validates permissions WITHOUT executing business logic
-    %% step: Gateway → Browser: 204 No Content (A-C-Allow-Origin, Allow-Methods, Allow-Headers, Max-Age: 86400)
-    Gateway-->>Browser: 4. 204 No Content (A-C-Allow-Origin, Allow-Methods, Allow-Headers, Max-Age: 86400)
-    Note over Browser: Preflight approved! Now browser transmits the actual payload
-    %% step: Browser → Gateway: POST /orders (Authorization: Bearer ..., Content-Type: application/json)
-    Browser->>Gateway: 5. POST /orders (Authorization: Bearer ..., Content-Type: application/json)
-    %% step: Gateway → Browser: 201 Created (Access-Control-Allow-Origin: https://app.com)
-    Gateway-->>Browser: 6. 201 Created (Access-Control-Allow-Origin: https://app.com)
+#### Scenario B: Preflighted Request
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Browser as Browser (app.com)
+    participant Gateway as API (api.com)
+
+    Browser->>Gateway: OPTIONS /orders (Req-Method: POST, Auth)
+    Gateway-->>Browser: 204 No Content (Allow-Origin/Methods/Headers)
+    Note over Browser: Preflight approved -> send real request
+    Browser->>Gateway: POST /orders (Bearer ..., JSON)
+    Gateway-->>Browser: 201 Created (ACAO: https://app.com)
 ```
 
 ---
@@ -86,17 +87,17 @@ Scheme  Hostname        Port
 
 ```mermaid
 sequenceDiagram
-    actor Attacker as Attacker Site (evil-site.com)
-    actor Victim as Authenticated Admin
-    participant Gateway as Internal API Gateway
+    autonumber
+    actor Victim as Admin (on evil-site.com)
+    participant Gateway as Internal API
     participant DB as Customer DB
 
-    Note over Victim: Admin visits evil-site.com in browser while signed into corporate VPN
-    Attacker->>Gateway: JS fetch('https://api.corp.internal/customer-data', credentials: 'include')
-    Note over Gateway: Gateway reads Origin: evil-site.com and blindly reflects it!
-    Gateway-->>Attacker: Access-Control-Allow-Origin: evil-site.com
-    Gateway-->>Attacker: Access-Control-Allow-Credentials: true
-    Note over Attacker: Browser allows evil-site.com script to steal full customer database!
+    Victim->>Gateway: fetch('/customer-data', credentials:'include')
+    Gateway->>DB: Query customer records
+    DB-->>Gateway: Sensitive rows
+    Note over Gateway: Blindly reflects Origin: evil-site.com!
+    Gateway-->>Victim: ACAO: evil-site.com + Allow-Credentials: true
+    Note over Victim: evil-site.com JS steals customer DB!
 ```
 
 ### The Incident

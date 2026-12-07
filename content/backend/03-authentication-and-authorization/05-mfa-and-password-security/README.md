@@ -11,36 +11,37 @@
 
 General-purpose hash functions like SHA-256 are engineered to run in microseconds on CPUs and ASICs. Memory-hard algorithms (Argon2id) force the hardware to allocate megabytes of high-speed RAM per attempt, neutralizing GPU cracking clusters.
 
+#### 1a. User Registration / Password Storage
+
 ```mermaid
 flowchart TD
-    subgraph Enrollment ["1. User Registration / Password Storage"]
-        RawPass["Plaintext Password (e.g., 'CorrectHorseBattery#42')"]
-        CSPRNG["CSPRNG 128-bit Salt:\nsalt = secrets.token_bytes(16)"]
-        
-        RawPass & CSPRNG --> Argon2Engine["Argon2id Engine\n(Memory: 64MB, Iterations: 3, Parallelism: 4)"]
-        %% step: Argon2Engine → EncodedHash
-        Argon2Engine --> EncodedHash["Formatted String:\n$argon2id$v=19$m=65536,t=3,p=4$<salt>$<hash>"]
-        %% step: EncodedHash → StoreDB
-        EncodedHash --> StoreDB[("Store in PostgreSQL:\nusers.password_hash")]
-    end
+    Raw["Plaintext Password"] --> Argon["Argon2id (64MB, t=3, p=4)"]
+    Salt["128-bit CSPRNG Salt"] --> Argon
+    Argon --> Fmt["$argon2id$...$salt$hash"]
+    Fmt --> DB[("PostgreSQL users.password_hash")]
 
-    subgraph Verification ["2. Login Password Verification"]
-        LoginPass["Submitted Password at Login"]
-        FetchHash[("Fetch Stored Encoded Hash\nfrom users.password_hash")]
-        LoginPass & FetchHash --> VerifyEngine{"Argon2id Verify\n(Compute hash using stored salt & parameters)"}
-        VerifyEngine -- Mismatch --> RejectAuth["401 Unauthorized: Invalid Credentials"]
-        VerifyEngine -- Match --> NextFactor["Proceed to Second Factor (TOTP)"]
-    end
+    classDef proc fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+    class Raw,Salt,Argon,Fmt proc;
+```
+
+#### 1b. Login Password Verification
+
+```mermaid
+flowchart TD
+    Login["Submitted Password"] --> Verify{"Argon2id Verify"}
+    Fetch[("Stored Encoded Hash")] --> Verify
+    Verify -- Mismatch --> Err["401 Invalid Creds"]
+    Verify -- Match --> Ok["Proceed to TOTP"]
 
     classDef proc fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
     classDef check fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
     classDef reject fill:#ef4444,stroke:#991b1b,stroke-width:2px,color:#fff;
     classDef success fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
 
-    class RawPass,CSPRNG,Argon2Engine,EncodedHash,LoginPass,FetchHash proc;
-    class VerifyEngine check;
-    class RejectAuth reject;
-    class NextFactor success;
+    class Login,Fetch proc;
+    class Verify check;
+    class Err reject;
+    class Ok success;
 ```
 
 ---
@@ -50,25 +51,16 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as User Mobile Device
-    participant Svc as Backend API
-    participant Cache as Replay Cache (Redis)
+    actor User
+    participant API as Backend API
+    participant Cache as Redis (Replay)
 
-    Note over User,Svc: 1. Both share secret seed 'JBSWY3DPEHPK3PXP' (Base32)<br/>Current Unix Time: T = floor(now() / 30)
-    User->>User: Compute HMAC-SHA1(Seed, T) -> Truncate to 6 digits: '482910'
-    User->>Svc: POST /v1/auth/mfa/verify {"totp_code": "482910"}
-    
-    Svc->>Svc: Compute expected code for T-1, T, and T+1 (Clock Skew Tolerance)
-    Note over Svc: Match found at current window T!
-    
-    Svc->>Cache: SETNX "used_totp:usr_42:482910" (TTL: 60s)
-    alt Code Already Used (Replay Attack)
-        Cache-->>Svc: Key already exists (Conflict)
-        Svc-->>User: 401 Unauthorized: One-time code already consumed!
-    else Code Is Fresh
-        Cache-->>Svc: Key set successfully (OK)
-        Svc-->>User: 200 OK: Full Authentication Granted
-    end
+    User->>User: TOTP(Seed, T) -> 482910
+    User->>API: POST /mfa/verify (482910)
+    API->>API: Check T-1, T, T+1
+    API->>Cache: SETNX used_totp:42:482910 (60s)
+    Cache-->>API: OK (401 if already used)
+    API-->>User: 200 OK (Authenticated)
 ```
 
 ---

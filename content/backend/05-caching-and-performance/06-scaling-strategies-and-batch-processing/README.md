@@ -9,30 +9,33 @@
 
 Offloading non-critical operations from the HTTP request cycle transforms high-latency endpoints into snappy, bounded operations:
 
+#### Synchronous HTTP Request Path (< 20ms)
+
 ```mermaid
 flowchart TD
-    subgraph SyncPath ["Synchronous HTTP Request Path (< 20ms)"]
-        Client["Client / User Agent"] -->|POST /v1/checkout| API["API Handler"]
-        API -->|1. Fast DB Insert: status='PENDING'| DB[("PostgreSQL")]
-        API -->|"2. Enqueue Job: {order_id, user_id}"| Queue[("Background Queue\n(Redis / SQS / RabbitMQ)")]
-        API -- 3. Immediate 202 Accepted --> Client
-    end
-
-    subgraph AsyncWorker ["Asynchronous Batch Processing Pipeline"]
-        Queue --> Worker["Worker Pool (Backpressure Guarded)"]
-        Worker --> Batcher["Chunk Buffer (Batches of 500 items)"]
-        Batcher --> Charge["Charge Payment Gateway"]
-        Batcher --> Email["Send Confirmation Email (SES)"]
-        Batcher --> Analytics["Push to Warehouse (ClickHouse)"]
-    end
+    Client["Client"] -->|POST /checkout| API["API Handler (202 Accepted)"]
+    API -->|1. Insert PENDING| DB[("PostgreSQL")]
+    API -->|2. Enqueue Job| Queue[("Queue (Redis/SQS)")]
 
     classDef sync fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    classDef store fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
+    class Client,API sync;
+    class DB,Queue store;
+```
+
+#### Asynchronous Batch Processing Pipeline
+
+```mermaid
+flowchart TD
+    Queue[("Queue")] --> Batcher["Worker Pool (Chunk 500)"]
+    Batcher --> Charge["Payment Gateway"]
+    Batcher --> Email["Email (SES)"]
+    Batcher --> Analytics["Warehouse (ClickHouse)"]
+
     classDef async fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
     classDef store fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
-
-    class Client,API,SyncPath sync;
-    class Worker,Batcher,Charge,Email,Analytics,AsyncWorker async;
-    class DB,Queue store;
+    class Batcher,Charge,Email,Analytics async;
+    class Queue store;
 ```
 
 ---

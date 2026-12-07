@@ -11,17 +11,10 @@ A production web application coordinates caching across three distinct physical 
 
 ```mermaid
 flowchart TD
-    Browser["Client Browser (L0 Cache)\nCache-Control: private, max-age=300\nETag / 304 Validation"] --> CDN["Edge CDN / Reverse Proxy (L1 Cache)\nCache-Control: public, s-maxage=3600\nOrigin Shielding"]
-    
-    CDN --> Gateway["API Gateway / App Cluster"]
-    
-    subgraph DataCache ["In-Memory Data Tier (Redis Cluster)"]
-        Gateway --> Redis["Redis Data Layer Cache\n• Query Result Hashes (HSET)\n• Leaderboards (ZSET)\n• Rate Limiters (Token Bucket)\n• Distributed Mutex Locks (SET NX EX)"]
-    end
-
-    subgraph RelationalDB ["Authoritative Persistence Tier"]
-        Redis -.->|On Cache Miss| Postgres[("PostgreSQL Primary + Read Replicas")]
-    end
+    Browser["L0: Browser (Cache-Control, ETag)"] --> CDN["L1: Edge CDN (s-maxage=3600)"]
+    CDN --> Gateway["API Gateway / App"]
+    Gateway --> Redis["Redis (HSET, ZSET, Locks)"]
+    Redis -.->|Miss| Postgres[("PostgreSQL + Replicas")]
 
     classDef client fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
     classDef edge fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
@@ -67,22 +60,17 @@ As a result:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Alice as User Alice (Logged In)
-    actor Stranger as Unrelated Stranger Bob
-    participant CDN as Edge CDN / Reverse Proxy
-    participant Origin as Steam Account Backend
+    actor Users as Users (Alice & Bob)
+    participant CDN as Edge CDN
+    participant Origin as Steam Origin
 
-    Alice->>CDN: GET /account/settings (Cookie: sid_alice)
+    Users->>CDN: Alice: GET /account (sid_alice)
     CDN->>Origin: Forward request
-    Note over Origin: Misconfigured header: Cache-Control: public, max-age=300!<br/>Contains Alice's email, address, and credit card!
-    Origin-->>CDN: 200 OK (Cached publicly by CDN edge!)
-    CDN-->>Alice: Renders Alice's settings
-    
-    Note over Stranger,CDN: Bob visits his account page 2 seconds later!
-    Stranger->>CDN: GET /account/settings (Cookie: sid_bob)
-    Note over CDN: CDN finds valid public cached response!<br/>Zero origin lookup!
-    CDN-->>Stranger: Serves ALICE's private account settings to Bob!
-    Note over Stranger: Catastrophic Privacy & Security Breach!
+    Origin-->>CDN: 200 OK (Cache-Control: public!)
+    CDN-->>Users: Alice's settings
+    Users->>CDN: Bob: GET /account (sid_bob)
+    Note over CDN: Public cache HIT! No origin call
+    CDN-->>Users: Leaks Alice's data to Bob!
 ```
 
 ### The Root Cause

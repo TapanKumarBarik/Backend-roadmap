@@ -9,41 +9,41 @@
 
 When a user submits credentials, verifying a password using Argon2id or bcrypt takes 200–400ms of intensive CPU execution. If an application exits early when an email is not found, response latency instantly reveals whether an account exists.
 
+#### 1a. Rate Limiting & Constant-Time Hash
+
 ```mermaid
 flowchart TD
-    %% step: Req → RateLimit
-    Req["POST /v1/auth/login { email, password }"] --> RateLimit{"Check Rate Limits\n(IP + Email Sliding Window)"}
-    RateLimit -- "Too Many Attempts" --> Err429["429 Too Many Requests\nRetry-After: 900"]
-    
-    RateLimit -- "Within Limits" --> LookupUser[("SELECT * FROM users\nWHERE email = :email")]
-    %% step: LookupUser → Exists
-    LookupUser --> Exists{"User Exists in DB?"}
-    
-    Exists -- Yes --> RealHash["Execute Argon2id Verify\n(Real password_hash, ~300ms)"]
-    Exists -- No --> DummyHash["Execute Argon2id Verify on DUMMY HASH\n(Simulates identical ~300ms CPU work!)"]
-    
-    %% step: RealHash → RealCheck
-    RealHash --> RealCheck{"Password Valid?"}
-    %% step: DummyHash → FailState
-    DummyHash --> FailState["Return Constant False (Zero Branching)"]
-    
-    RealCheck -- Yes --> GenSession["Generate Session / JWT Tokens -> 200 OK"]
-    RealCheck -- No --> AuditFail["Log Security Event: Failed Auth Attempt"]
-    %% step: FailState → AuditFail
-    FailState --> AuditFail
-    
-    %% step: AuditFail → Err401
-    AuditFail --> Err401["401 Unauthorized:\n'Invalid email or password' (Identical 300ms Latency)"]
+    Rate{"POST /login: Rate OK?"} -- No --> E429["429 Retry-After"]
+    Rate -- Yes --> Exists{"User in DB?"}
+    Exists -- Yes --> Real["Argon2id (Real, ~300ms)"]
+    Exists -- No --> Dummy["Argon2id (Dummy, ~300ms)"]
+
+    classDef proc fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+    classDef check fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
+    classDef reject fill:#ef4444,stroke:#991b1b,stroke-width:2px,color:#fff;
+    class Real,Dummy proc;
+    class Rate,Exists check;
+    class E429 reject;
+```
+
+#### 1b. Outcome & Uniform Response
+
+```mermaid
+flowchart TD
+    Real["Real Hash Result"] --> Match{"Password Valid?"}
+    Match -- Yes --> Ok["200 OK + Session/JWT"]
+    Match -- No --> Fail["Audit Failed Attempt"]
+    Dummy["Dummy Hash Result"] --> Fail
+    Fail --> E401["401 Invalid Creds (~300ms)"]
 
     classDef proc fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
     classDef check fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
     classDef reject fill:#ef4444,stroke:#991b1b,stroke-width:2px,color:#fff;
     classDef success fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
-
-    class Req,LookupUser,RealHash,DummyHash,GenSession,AuditFail proc;
-    class RateLimit,Exists,RealCheck check;
-    class Err429,Err401 reject;
-    class GenSession success;
+    class Real,Dummy,Fail proc;
+    class Match check;
+    class E401 reject;
+    class Ok success;
 ```
 
 ---
@@ -73,23 +73,18 @@ However, an external penetration tester scripted a statistical timing test:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Attacker as Threat Actor Script
-    participant API as Login Gateway
-    participant DB as Postgres Database
+    actor Attacker
+    participant API as Login API
+    participant DB as Postgres DB
 
-    Note over Attacker,API: Test 1: Non-existent email
-    Attacker->>API: POST /login { email: "fake_user@co.com", pass: "xyz" }
-    API->>DB: SELECT * WHERE email = 'fake_user@co.com' -> None
-    Note over API: Handler exits immediately without running bcrypt!
-    API-->>Attacker: 401 Unauthorized (Response time: 4ms)
+    Attacker->>API: POST /login (fake@co.com)
+    API->>DB: SELECT user -> None
+    API-->>Attacker: 401 (4ms - skips bcrypt)
 
-    Note over Attacker,API: Test 2: Valid employee email
-    Attacker->>API: POST /login { email: "ceo@co.com", pass: "xyz" }
-    API->>DB: SELECT * WHERE email = 'ceo@co.com' -> Found!
-    Note over API: Handler runs bcrypt.compare() -> Burns 340ms of CPU!
-    API-->>Attacker: 401 Unauthorized (Response time: 345ms)
-
-    Note over Attacker: Attacker measures 340ms delta -> Confirms ceo@co.com exists!
+    Attacker->>API: POST /login (ceo@co.com)
+    API->>DB: SELECT user -> Found!
+    API->>API: bcrypt.compare() (340ms)
+    API-->>Attacker: 401 (345ms -> email exists!)
 ```
 
 ### The Root Cause

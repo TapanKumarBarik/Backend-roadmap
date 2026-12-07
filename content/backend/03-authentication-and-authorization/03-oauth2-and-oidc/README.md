@@ -9,38 +9,34 @@
 
 The Authorization Code Grant with PKCE (RFC 7636) is the gold standard for web, single-page, and native applications. It prevents authorization code interception and injection attacks without requiring confidential client secrets in client environments.
 
+#### 1a. Authorization Code & PKCE Exchange
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Resource Owner (User)
-    participant Client as Client App (Web / Mobile)
-    participant Auth as Authorization Server (IdP)
-    participant API as Resource Server (API)
+    actor User
+    participant Client
+    participant Auth as Auth IdP
 
-    Note over Client: 1. Generate PKCE verifier & challenge<br/>verifier = CSPRNG(32 bytes)<br/>challenge = BASE64URL(SHA256(verifier))
-    %% step: Client → Auth: GET /authorize?response_type=code<br/>&client_id=my_client&redirect_uri=https://app.com/cb<br/>&scope=openid profile email&code_challenge=xyz&code_challenge_method=S256<br/>&state=csrf_token_abc
-    Client->>Auth: GET /authorize?response_type=code<br/>&client_id=my_client&redirect_uri=https://app.com/cb<br/>&scope=openid profile email&code_challenge=xyz&code_challenge_method=S256<br/>&state=csrf_token_abc
-    
-    %% step: Auth → User: Display Consent & Login Screen
-    Auth->>User: Display Consent & Login Screen
-    %% step: User → Auth: Authenticate & Grant Scopes
-    User->>Auth: Authenticate & Grant Scopes
-    %% step: Auth → Client: Redirect to /cb?code=AUTH_CODE_456&state=csrf_token_abc
-    Auth-->>Client: Redirect to /cb?code=AUTH_CODE_456&state=csrf_token_abc
-    
-    Note over Client: 2. Verify state matches session csrf_token_abc!
-    %% step: Client → Auth: POST /oauth/token<br/>grant_type=authorization_code&code=AUTH_CODE_456<br/>&redirect_uri=https://app.com/cb&code_verifier=verifier_secret
-    Client->>Auth: POST /oauth/token<br/>grant_type=authorization_code&code=AUTH_CODE_456<br/>&redirect_uri=https://app.com/cb&code_verifier=verifier_secret
-    
-    Note over Auth: 3. Verify SHA256(code_verifier) == code_challenge
-    %% step: Auth → Client: 200 OK { "access_token": "...", "id_token": "...", "expires_in": 3600 }
-    Auth-->>Client: 200 OK { "access_token": "...", "id_token": "...", "expires_in": 3600 }
-    
-    Note over Client: 4. Use Access Token at Resource Server
-    %% step: Client → API: GET /v1/userinfo<br/>Authorization: Bearer <access_token>
-    Client->>API: GET /v1/userinfo<br/>Authorization: Bearer <access_token>
-    %% step: API → Client: 200 OK { "sub": "usr_99", "email": "user@example.com" }
-    API-->>Client: 200 OK { "sub": "usr_99", "email": "user@example.com" }
+    Client->>Auth: GET /authorize (PKCE + state)
+    Auth->>User: Login & Consent
+    User->>Auth: Grant Scopes
+    Auth-->>Client: /cb?code=456&state=abc
+    Client->>Auth: POST /token (code + verifier)
+    Auth-->>Client: 200 OK {access, id_token}
+```
+
+#### 1b. Calling the Resource Server
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Client as Client App
+    participant API as Resource Server
+
+    Client->>API: GET /v1/userinfo<br/>Bearer <access_token>
+    API->>API: Validate JWT / Scopes
+    API-->>Client: 200 OK {sub, email}
 ```
 
 ---
@@ -85,18 +81,17 @@ When authenticated users visited the forum, their browsers automatically fired t
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Attacker as Malicious Actor
-    actor Victim as Legitimate User
-    participant App as Target App Server
-    participant Google as Google OAuth Server
+    actor Attacker
+    actor Victim
+    participant App as Target App & IdP
 
-    Attacker->>Google: Start OAuth Flow (Attacker's Account)
-    Google-->>Attacker: Callback redirect with code=ATTACKER_CODE
-    Note over Attacker: Attacker does NOT consume code!<br/>Embeds URL in forum: /oauth/callback?code=ATTACKER_CODE
-    Victim->>App: Visits forum -> Browser sends GET /oauth/callback?code=ATTACKER_CODE
-    Note over App: App has NO state check!<br/>Exchanges code with Google -> Gets Attacker Google ID!<br/>Binds Attacker Google ID to Victim's active session!
-    App-->>Victim: "Google Account Linked Successfully!"
-    Note over Attacker,App: Attacker now logs in using their own Google account<br/>and immediately enters Victim's account!
+    Attacker->>App: Start Google OAuth (Attacker)
+    App-->>Attacker: Callback ?code=ATK_CODE
+    Note over Attacker: Halts! Embeds callback URL<br/>in forum <img> tag
+    Victim->>App: Visits forum -> GET /cb?code=ATK_CODE
+    Note over App: No state check! Exchanges code,<br/>binds Attacker Google ID to Victim
+    App-->>Victim: "Google Linked!"
+    Note over Attacker,App: Attacker signs in with Google<br/>and enters Victim's account!
 ```
 
 ### The Root Cause

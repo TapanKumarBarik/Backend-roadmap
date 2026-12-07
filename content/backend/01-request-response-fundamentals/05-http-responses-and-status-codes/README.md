@@ -14,46 +14,34 @@ The HTTP status code is the server's three-digit executive summary of what happe
 
 ## The Mental Model: The Decision Flowchart
 
+#### Phase 1: Request Gatekeeping (4xx)
+
 ```mermaid
-flowchart TD
-    %% step: Start → Parse
-    Start(["Incoming Request"]) --> Parse{"Is Request Syntax Valid?"}
-    Parse -- No --> C400["400 Bad Request\n(Malformed JSON / Headers)"]
-    Parse -- Yes --> Auth{"Is Client Authenticated?"}
-
-    Auth -- No --> C401["401 Unauthorized\n(Missing / Expired Bearer Token)\n+ WWW-Authenticate"]
-    Auth -- Yes --> Perm{"Has Required Permissions?"}
-
-    Perm -- No --> C403["403 Forbidden\n(Authenticated, but Role Insufficient)"]
-    Perm -- Yes --> Exists{"Does Target Resource Exist?"}
-
-    Exists -- No --> C404["404 Not Found\n(Resource Does Not Exist)"]
-    Exists -- Yes --> Method{"Is Method Allowed on URI?"}
-
-    Method -- No --> C405["405 Method Not Allowed\n+ Allow: GET, POST"]
-    Method -- Yes --> Valid{"Payload Valid Semantically?"}
-
-    Valid -- No --> C422["422 Unprocessable Entity\n(Valid JSON, but price < 0)"]
-    Valid -- Yes --> Conflict{"Conflicts with Current State?"}
-
-    Conflict -- Yes --> C409["409 Conflict\n(Duplicate Email / Stale Version)"]
-    Conflict -- No --> Rate{"Exceeded Rate Limit?"}
-
-    Rate -- Yes --> C429["429 Too Many Requests\n+ Retry-After: 60"]
-    Rate -- No --> Execute{"Execute Server Logic"}
-
-    Execute -- Unhandled Exception --> C500["500 Internal Server Error\n(Bug / Panic / Crash)"]
-    Execute -- Upstream Dead --> C502["502 Bad Gateway\n(Proxy received garbage)"]
-    Execute -- Upstream Timeout --> C504["504 Gateway Timeout\n(Downstream service hung)"]
-    Execute -- Success (Created) --> C201["201 Created\n+ Location: /users/42"]
-    Execute -- Success (Empty Body) --> C204["204 No Content\n(DELETE / Empty PUT)"]
-    Execute -- Success (With Data) --> C200["200 OK\n(Standard Payload)"]
+flowchart LR
+    Start(["Request"]) --> Gate["Gatekeeper<br/>Checks"]
+    Gate -->|Bad Syntax| C400["400 Bad Request"]
+    Gate -->|No Auth / Perm| C401["401 / 403"]
+    Gate -->|No Route / Verb| C404["404 / 405"]
+    Gate -->|Invalid / Rate| C422["422 / 409 / 429"]
+    Gate -->|Passed| Next(["To Phase 2"])
 
     classDef errClient fill:#fee2e2,stroke:#ef4444,stroke-width:2px;
+    class C400,C401,C404,C422 errClient;
+```
+
+#### Phase 2: Handler Execution & Outcome (2xx / 5xx)
+
+```mermaid
+flowchart LR
+    Exec{"Execute Logic"} -->|Panic / Bug| C500["500 Internal Error"]
+    Exec -->|Bad Upstream| C502["502 Bad Gateway"]
+    Exec -->|Timeout| C504["504 Gateway Timeout"]
+    Exec -->|Created| C201["201 Created + Location"]
+    Exec -->|Empty| C204["204 No Content"]
+    Exec -->|Data| C200["200 OK"]
+
     classDef errServer fill:#fef3c7,stroke:#f59e0b,stroke-width:2px;
     classDef okSuccess fill:#dcfce7,stroke:#22c55e,stroke-width:2px;
-
-    class C400,C401,C403,C404,C405,C422,C409,C429 errClient;
     class C500,C502,C504 errServer;
     class C200,C201,C204 okSuccess;
 ```
@@ -95,23 +83,16 @@ Instead of inventing arbitrary error schemas like `{"err": "bad"}`, high-reliabi
 
 ```mermaid
 sequenceDiagram
-    actor Client as Mobile Client App
-    participant LB as AWS ALB / Ingress
-    participant Gateway as Circuit Breaker / Envoy
+    actor Client as Mobile Client
+    participant Gateway as ALB / Envoy
     participant App as Payment Service
-    participant DB as Postgres Database
 
-    Note over DB: Database runs out of connections (Deadlock)!
-    Client->>Gateway: POST /v1/checkout ($120.00)
+    Client->>Gateway: POST /v1/checkout ($120)
     Gateway->>App: Forward POST /v1/checkout
-    App->>DB: INSERT INTO payments ...
-    DB-->>App: Connection Refused / Out of Memory
-    Note over App: Developer catch-all block traps error and returns 200 OK!
-    App-->>Gateway: HTTP/1.1 200 OK {"success": false, "code": "DB_DOWN"}
-    Gateway-->>Client: HTTP/1.1 200 OK {"success": false, "code": "DB_DOWN"}
-    Note over Gateway: Circuit Breaker counts 200 OK as HEALTHY!
-    Note over Gateway: LB continues routing 10,000 req/s to broken nodes
-    Note over Gateway,App: SRE Alerting Dashboard shows 0% Error Rate while all payments fail!
+    Note over App: DB pool exhausted (Deadlock)!<br/>Catch-all traps error -> returns 200 OK
+    App-->>Gateway: 200 OK {"success": false, "code": "DB_DOWN"}
+    Gateway-->>Client: 200 OK {"success": false, "code": "DB_DOWN"}
+    Note over Gateway: Breaker sees 200 OK as HEALTHY;<br/>keeps routing traffic; 0% error alerts!
 ```
 
 ### The Incident
@@ -149,17 +130,14 @@ Content-Type: application/problem+json
 ```mermaid
 sequenceDiagram
     actor Browser as User Browser
-    participant API as Legacy API Gateway (Old Domain)
-    participant NewAPI as New API Gateway
+    participant API as Legacy API
+    participant NewAPI as New API
 
-    Browser->>API: 1. POST /api/submit-order (Body: {"item": "Book"})
-    Note over API: Gateway responds with HTTP 301 Moved Permanently
-    API-->>Browser: 301 Moved Permanently (Location: https://new-api.com/submit-order)
-    Note over Browser: 1. Browser caches 301 in PERMANENT disk cache!
-    Note over Browser: 2. Browser transforms POST into GET (Historical 301 bug)!
-    Browser->>NewAPI: GET https://new-api.com/submit-order (Empty Body!)
+    Browser->>API: 1. POST /submit-order ({"item": "Book"})
+    API-->>Browser: 301 Moved Permanently (Location: new-api.com)
+    Note over Browser: Caches 301 permanently & converts POST -> GET
+    Browser->>NewAPI: 2. GET /submit-order (Empty Body!)
     NewAPI-->>Browser: 405 Method Not Allowed
-    Note over Browser: Even after server config is reverted, users are PERMANENTLY broken!
 ```
 
 ### The Root Cause & The Fix

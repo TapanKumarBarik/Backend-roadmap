@@ -11,32 +11,18 @@ Stacking an in-process L1 cache in front of a shared L2 Redis cluster eliminates
 
 ```mermaid
 flowchart TD
-    Client["Client Request"] --> Worker["API Worker Pod (1 of 50)"]
-    
-    subgraph L1_Tier ["L1: In-Process Memory Cache (< 100ns)"]
-        Worker --> CheckL1{"Check Local L1 LRU\n(Process Heap RAM)"}
-    end
-
-    CheckL1 -- "L1 HIT (0.001ms)" --> ReturnFast["Return Cached Response"]
-    
-    subgraph L2_Tier ["L2: Distributed Redis Cluster (0.5 - 1.5ms)"]
-        CheckL1 -- "L1 MISS" --> CheckL2{"Check Shared L2\n(Redis Network Hop)"}
-        CheckL2 -- "L2 HIT (1.2ms)" --> PopulateL1["Store in Local L1 (TTL: 30s)"]
-        PopulateL1 --> ReturnFast
-    end
-
-    subgraph Storage_Tier ["Primary Database (15 - 50ms)"]
-        CheckL2 -- "L2 MISS" --> QueryDB[("PostgreSQL Database")]
-        QueryDB --> PopulateL2["Populate L2 Redis (TTL: 1h)"]
-        PopulateL2 --> PopulateL1
-    end
+    CheckL1["1. Client -> L1 LRU (<100ns)"] -- "HIT (0.001ms)" --> ReturnFast["Return Response"]
+    CheckL1 -- "MISS" --> CheckL2["2. L2 Redis (<1.5ms)"]
+    CheckL2 -- "HIT (1.2ms)" --> ReturnFast
+    CheckL2 -- "MISS" --> QueryDB[("3. Postgres (15-50ms)\nPopulate L2 (1h) & L1 (30s)")]
+    QueryDB --> ReturnFast
 
     classDef l1 fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
     classDef l2 fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
     classDef db fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
 
-    class CheckL1,ReturnFast,PopulateL1 l1;
-    class CheckL2,PopulateL2 l2;
+    class CheckL1,ReturnFast l1;
+    class CheckL2 l2;
     class QueryDB db;
 ```
 
@@ -49,25 +35,17 @@ When Pod A handles a write, Pod B's local in-memory L1 cache does not know the d
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Client
     participant PodA as API Pod A (Mutator)
-    participant DB as Postgres Database
-    participant Redis as Redis L2 & Pub/Sub Bus
+    participant Redis as Redis L2 & Pub/Sub
     participant PodB as API Pod B (Reader)
 
-    User->>PodA: 1. POST /v1/config/banner {"active": false}
-    PodA->>DB: 2. UPDATE banner SET active = false#59 · COMMIT#59 · 
-    PodA->>Redis: 3. DEL config:banner (L2 Invalidation)
-    PodA->>Redis: 4. PUBLISH "cache:invalidate" "config:banner"
-    
-    Note over PodA,PodB: Redis broadcasts invalidation event to all active pods!
-    Redis-->>PodB: Invalidation Message: "config:banner"
-    Note over PodB: Pod B purges "config:banner" from its local L1 RAM!
-    
-    User->>PodB: 5. GET /v1/config/banner
-    PodB->>PodB: Check L1 -> MISS (Purged!)
-    PodB->>Redis: Check L2 -> MISS (Deleted!)
-    PodB->>DB: Reads fresh false state from Postgres!
+    Note over PodA: POST /banner -> UPDATE Postgres
+    PodA->>Redis: DEL config:banner
+    PodA->>Redis: PUBLISH cache:invalidate
+    Redis-->>PodB: Push "config:banner"
+    Note over PodB: Purge L1 -> Next GET misses L1
+    PodB->>Redis: GET config:banner -> MISS
+    Note over PodB: Read fresh state from Postgres
 ```
 
 ---
@@ -89,20 +67,16 @@ However:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Admin as Engineering Lead
-    participant Web as Admin Console
-    participant DB as Postgres
+    participant Admin as Admin Console
     participant Redis as Redis L2
     participant Pod4 as API Pod 4 (Stale L1)
-    actor Customer as Shopper
 
-    Admin->>Web: Toggle Flag OFF: flags:new_checkout = false
-    Web->>DB: UPDATE flags SET enabled = false · 
-    Web->>Redis: DEL flags:new_checkout (L2 Invalidate OK)
-    Note over Web,Pod4: BUG: Pod 4 never notified! Stale L1 holds 'true' for 45 mins!
-    Customer->>Pod4: GET /v1/checkout
-    Pod4->>Pod4: Check L1 -> HIT: true! (Stale!)
-    Pod4-->>Customer: Renders Broken Checkout Flow!
+    Note over Admin: Flag OFF -> UPDATE Postgres
+    Admin->>Redis: DEL flags:new_checkout
+    Note over Admin,Pod4: BUG: Pod 4 not notified! L1 stays 'true'
+    Note over Pod4: Shopper GET /v1/checkout
+    Pod4->>Pod4: L1 HIT -> true (Stale!)
+    Note over Pod4: Renders broken checkout flow!
 ```
 
 ### The Root Cause

@@ -19,22 +19,12 @@ A single backend resource (such as `/v1/reports/monthly`) rarely serves only one
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Client App (Web / Mobile)
-    participant Gateway as API Gateway / Reverse Proxy
-    participant Origin as Backend Application
+    actor Client as Client
+    participant Origin as API Server
 
-    Note over Client,Gateway: 1. CLIENT PROPOSES PREFERENCES (Quality Values q)
-    %% step: Client → Gateway: GET /v1/analytics HTTP/1.1<br/>Accept: application/json, text/csv#59 · q=0.5<br/>Accept-Encoding: br, gzip#59 · q=0.8<br/>Accept-Language: fr-FR, en#59 · q=0.7
-    Client->>Gateway: GET /v1/analytics HTTP/1.1<br/>Accept: application/json, text/csv#59 · q=0.5<br/>Accept-Encoding: br, gzip#59 · q=0.8<br/>Accept-Language: fr-FR, en#59 · q=0.7
-
-    Note over Gateway,Origin: 2. NEGOTIATION & SERIALIZATION
-    %% step: Gateway → Origin: Forward request with client capabilities
-    Gateway->>Origin: Forward request with client capabilities
-    Note over Origin: Server evaluates best match:<br/>1. Format: application/json (Highest q)<br/>2. Language: fr-FR (Supported)<br/>3. Compression: br (Brotli selected)
-
-    Note over Origin,Client: 3. SERVER RESPONDS WITH CONCRETE ENCODING
-    %% step: Origin → Client: HTTP/1.1 200 OK<br/>Content-Type: application/json#59 · charset=utf-8<br/>Content-Encoding: br<br/>Content-Language: fr-FR<br/>Vary: Accept, Accept-Encoding, Accept-Language<br/>[Brotli Compressed JSON Payload: 14 KB (was 110 KB)]
-    Origin-->>Client: HTTP/1.1 200 OK<br/>Content-Type: application/json#59 · charset=utf-8<br/>Content-Encoding: br<br/>Content-Language: fr-FR<br/>Vary: Accept, Accept-Encoding, Accept-Language<br/>[Brotli Compressed JSON Payload: 14 KB (was 110 KB)]
+    Client->>Origin: GET /v1/analytics<br/>Accept: json, csv;q=0.5<br/>Enc: br, gzip | Lang: fr
+    Note over Origin: Picks JSON + fr + Brotli (br)
+    Origin-->>Client: 200 OK (Enc: br, Vary: Accept*)<br/>[Brotli JSON: 14 KB]
 ```
 
 ---
@@ -75,23 +65,17 @@ Accept: application/json;q=1.0, text/csv;q=0.8, */*;q=0.1
 
 ```mermaid
 sequenceDiagram
-    actor Attacker as Attacker on Coffee Shop Wi-Fi (Man-in-the-Middle)
-    actor Victim as Authenticated Banking Customer
-    participant Bank as Bank Portal (HTTPS + Gzip Enabled)
+    actor Attacker as Attacker (MITM)
+    actor Victim as Bank User
+    participant Bank as Bank (HTTPS+Gzip)
 
-    Note over Attacker: Attacker observes encrypted TLS traffic byte lengths
-    Attacker->>Victim: Injects script forcing bank request: /search?q=secret_token_a
-    Victim->>Bank: GET /search?q=secret_token_a (With Cookie: token=secret_token_99)
-    Note over Bank: HTML response reflects search parameter alongside actual CSRF token!
-    Bank-->>Victim: Encrypted HTTPS Response (Gzip Compressed)
-    Note over Attacker: Because 'secret_token_a' did not match 'secret_token_99',<br/>DEFLATE cannot deduplicate -> Encrypted payload is 1,248 bytes!
-
-    Attacker->>Victim: Injects script forcing bank request: /search?q=secret_token_9
-    Victim->>Bank: GET /search?q=secret_token_9 (With Cookie: token=secret_token_99)
-    Note over Bank: HTML reflects query -> DEFLATE deduplicates repeated text!
-    Bank-->>Victim: Encrypted HTTPS Response (Gzip Compressed)
-    Note over Attacker: Encrypted payload shrinks to 1,240 bytes!<br/>Attacker guesses character '9' was correct!
-    Note over Attacker: Repeats byte-by-byte until entire CSRF token is stolen!
+    Attacker->>Victim: Injects probe: /search?q=secret_a
+    Victim->>Bank: GET /search?q=secret_a (Cookie: secret_99)
+    Bank-->>Victim: Encrypted Gzip (1,248 bytes - no match)
+    Attacker->>Victim: Injects probe: /search?q=secret_9
+    Victim->>Bank: GET /search?q=secret_9 (Cookie: secret_99)
+    Bank-->>Victim: Encrypted Gzip (1,240 bytes - smaller!)
+    Note over Attacker: Payload shrank -> '9' is right! Repeats byte-by-byte
 ```
 
 ### The Incident
@@ -114,18 +98,16 @@ In 2013, security researchers demonstrated the **BREACH** (Browser Reconnaissanc
 
 ```mermaid
 sequenceDiagram
-    actor Users as 10,000 Concurrent Mobile Users
-    participant Edge as Edge Reverse Proxy (Nginx)
-    participant Origin as Asset Storage (S3 / Images)
+    actor Users as 10k Mobile Users
+    participant Edge as Nginx Proxy
+    participant Origin as S3 Storage
 
-    Note over Edge: Misconfiguration: gzip_types *#59 · (Compress ALL MIME types!)
-    Users->>Edge: GET /assets/banner_4k.jpg (4.2 MB JPEG)
+    Note over Edge: Misconfig: gzip_types * (compresses all!)
+    Users->>Edge: GET /banner_4k.jpg (4.2 MB JPEG)
     Edge->>Origin: Fetch raw JPEG
-    Origin-->>Edge: Returns 4.2 MB JPEG
-    Note over Edge: Nginx attempts to run Gzip compression on already compressed JPEG!
-    Note over Edge: CPU utilization skyrockets to 100%!
-    Note over Edge: 4.2 MB compressed into 4.21 MB (Actually LARGER due to headers!)
-    Edge-->>Users: 504 Gateway Timeout / Extreme Latency
+    Origin-->>Edge: 4.2 MB JPEG
+    Note over Edge: Gzips already-compressed JPEG -> CPU 100%, 4.21 MB!
+    Edge-->>Users: 504 Gateway Timeout
 ```
 
 ### The Incident

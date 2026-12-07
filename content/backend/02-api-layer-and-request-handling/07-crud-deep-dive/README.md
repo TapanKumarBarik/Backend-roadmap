@@ -17,17 +17,17 @@ CRUD (Create, Read, Update, Delete) forms the bedrock of modern backend developm
 
 ```mermaid
 flowchart TD
-    subgraph OFFSET["NAIVE OFFSET PAGINATION: OFFSET 100000 LIMIT 20"]
+    subgraph OFFSET["NAIVE OFFSET: OFFSET 100000 LIMIT 20"]
         direction TB
-        O1["Read Row 1... 100,000 from Disk"] --> O2["DISCARD all 100,000 rows! (Wasted Disk I/O & CPU)"]
-        O2 --> O3["Return Rows 100,001 to 100,020\nQuery Time: 3,200ms · Highly Volatile"]
+        O1["Read 100,000 rows"] --> O2["Discard 100,000 rows\n(Wasted I/O & CPU)"]
+        O2 --> O3["Return 20 rows\n3,200ms · Volatile"]
         style OFFSET fill:#fee2e2,stroke:#ef4444,stroke-width:2px
     end
 
-    subgraph KEYSET["KEYSET (CURSOR) PAGINATION: WHERE id > 'curs_9f8' LIMIT 20"]
+    subgraph KEYSET["KEYSET: WHERE id > 'curs_9f8' LIMIT 20"]
         direction TB
-        K1["B-Tree Index Seek Directly to 'curs_9f8'"] --> K2["Read NEXT 20 Rows\nZero discarded rows! (O(log N) seek)"]
-        K2 --> K3["Return 20 Rows + Next Cursor\nQuery Time: 1.2ms · Constant Time Regardless of Depth!"]
+        K1["B-Tree Index Seek\nto 'curs_9f8'"] --> K2["Read NEXT 20 rows\nZero discarded!"]
+        K2 --> K3["Return 20 + Cursor\n1.2ms · O(log N)"]
         style KEYSET fill:#dcfce7,stroke:#22c55e,stroke-width:2px
     end
 ```
@@ -51,19 +51,15 @@ flowchart TD
 
 ```mermaid
 sequenceDiagram
-    actor Scraper as Third-Party Scraper Bot
-    participant API as Public Catalog API
-    participant DB as Postgres Database
+    actor Scraper
+    participant API as Catalog API
+    participant DB as Postgres DB
 
-    Note over Scraper: Scraper iterates through product pages: page=1, page=2... page=25,000!
-    Scraper->>API: GET /products?limit=20&offset=500000
-    API->>DB: SELECT * FROM products ORDER BY created_at OFFSET 500000 LIMIT 20 · 
-    Note over DB: Postgres reads 500,020 index tuples from SSD storage!
-    Note over DB: Database buffer pool exhausts RAM · Disk I/O hits 100%!
-    Note over DB: Query executes for 18.4 seconds!
-    Note over DB: Subsequent customer checkouts hang waiting for database connection pool!
+    Scraper->>API: GET /products?offset=500000
+    API->>DB: SELECT ... OFFSET 500000 LIMIT 20
+    Note over DB: Reads 500,020 tuples from SSD!<br/>18.4s query · Pool exhausted!
     API-->>Scraper: 504 Gateway Timeout
-    Note over Scraper,DB: The entire e-commerce store went down because of a deep offset query!
+    Note over Scraper,DB: Store crashes from deep offset DoS!
 ```
 
 ### The Incident
@@ -92,23 +88,17 @@ Using a composite index `(created_at, id)`, the database jumps directly to the c
 
 ```mermaid
 sequenceDiagram
-    actor Mobile as Mobile App User (Browsing Feed)
-    participant API as Feed API (Offset Pagination)
+    actor Mobile
+    participant API as Feed API
     participant DB as Database
 
-    Mobile->>API: 1. GET /feed?limit=2&offset=0 (Page 1)
-    API->>DB: SELECT * FROM posts ORDER BY id DESC LIMIT 2 OFFSET 0 · 
-    DB-->>Mobile: Returns Posts [Post #100, Post #99]
-    Note over Mobile: User pauses on screen reading Post #100
-
-    Note over DB: Concurrent creators publish 2 brand new posts! [Post #102, Post #101]
-
-    Mobile->>API: 2. GET /feed?limit=2&offset=2 (Page 2)
-    API->>DB: SELECT * FROM posts ORDER BY id DESC LIMIT 2 OFFSET 2 · 
-    Note over DB: Table state: [#102, #101, #100, #99, #98, #97]
-    Note over DB: OFFSET 2 skips #102 and #101... and returns [#100, #99] AGAIN!
-    DB-->>Mobile: Returns Posts [Post #100, Post #99]
-    Note over Mobile: User sees duplicate posts! Post #98 and #97 are permanently missed!
+    Mobile->>API: 1. GET /feed?limit=2&offset=0
+    API->>DB: SELECT ... OFFSET 0 LIMIT 2
+    DB-->>Mobile: [Post #100, Post #99]
+    Note over DB: Concurrent insert: [#102, #101]
+    Mobile->>API: 2. GET /feed?limit=2&offset=2
+    API->>DB: OFFSET 2 skips #102, #101
+    DB-->>Mobile: [#100, #99] AGAIN! (#98, #97 missed)
 ```
 
 ### The Root Cause & The Fix

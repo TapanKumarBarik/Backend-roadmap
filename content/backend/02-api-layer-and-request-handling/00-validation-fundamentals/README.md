@@ -20,17 +20,17 @@ Validation is not an optional convenience feature—**it is your primary securit
 ## The Mental Model: The 3 Validation Tiers
 
 ```mermaid
-flowchart TD
-    Raw(["Inbound HTTP Request Body\n(Untrusted Wire Bytes)"]) --> T1{"Tier 1: Type Validation\nIs payload valid JSON & correct primitives?"}
-    
-    T1 -- No --> E400["400 Bad Request\n(Malformed JSON / Type Mismatch)"]
-    T1 -- Yes --> T2{"Tier 2: Syntactic Validation\nDo fields match schema formats (email, UUID, length)?"}
-    
-    T2 -- No --> E422A["422 Unprocessable Entity\n(Invalid Email / String Too Long)"]
-    T2 -- Yes --> T3{"Tier 3: Semantic Validation\nDo values satisfy real-world business constraints?"}
-    
-    T3 -- No --> E422B["422 Unprocessable Entity\n(DOB in future / end_date < start_date)"]
-    T3 -- Yes --> Safe["Sanitized & Validated DTO\n(Safe to pass to Database & Services)"]
+flowchart LR
+    subgraph Input["1. Type & Syntax"]
+        direction TB
+        Raw(["HTTP Body"]) --> T1["Tier 1: Type Check\n(Valid JSON -> 400)"]
+        T1 --> T2["Tier 2: Syntactic\n(Format/Email -> 422)"]
+    end
+    subgraph Business["2. Semantic & Output"]
+        direction TB
+        T3["Tier 3: Semantic\n(Business Rules -> 422)"] --> Safe["Validated DTO\n(Safe for DB)"]
+    end
+    Input --> Business
 
     style T1 fill:#fee2e2,stroke:#ef4444,stroke-width:2px
     style T2 fill:#fef3c7,stroke:#f59e0b,stroke-width:2px
@@ -71,22 +71,16 @@ When rejecting validation errors, never return vague messages like `"Validation 
 
 ```mermaid
 sequenceDiagram
-    actor Attacker as Malicious Shopper
-    participant API as Checkout API (/api/checkout)
-    participant Cart as Cart Calculation Service
-    participant DB as Postgres Ledger DB
+    actor Attacker
+    participant API as Checkout API
+    participant DB as Ledger DB
 
-    Note over Attacker: Attacker inspects web frontend (HTML has min="1" attribute)
-    Note over Attacker: Attacker opens terminal and bypasses browser via curl!
-    Attacker->>API: POST /api/checkout<br/>{"item_id": "laptop_pro", "quantity": -2, "price": 1000.00}
-    Note over API: Developer assumed quantity is always positive because of HTML form!
-    API->>Cart: Calculate total: 1000.00 * -2
-    Cart-->>API: Total Amount: -$2,000.00
-    API->>DB: UPDATE account_balance SET balance = balance - (-2000.00) · 
-    API->>DB: UPDATE inventory SET stock = stock - (-2) · 
-    Note over DB: Balance INCREASES by $2,000 · Stock INCREASES by 2!
-    API-->>Attacker: 200 OK: Checkout Completed!
-    Note over Attacker: Attacker stole $2,000 cash and corrupted inventory ledger!
+    Note over Attacker: Bypasses HTML min="1" via curl
+    Attacker->>API: POST /checkout (qty: -2, $1000)
+    Note over API: No server-side qty check: -$2,000
+    API->>DB: balance -= (-2000), stock -= (-2)
+    Note over DB: Balance +$2,000, Stock +2!
+    API-->>Attacker: 200 OK (Cash & stock stolen)
 ```
 
 ### The Incident
@@ -112,17 +106,14 @@ const CheckoutSchema = z.object({
 
 ```mermaid
 sequenceDiagram
-    actor Attacker as Botnet / Attacker
-    participant Proxy as Reverse Proxy (No Body Limit)
-    participant Backend as Node.js / Go Backend Pod
+    actor Attacker
+    participant Proxy as Reverse Proxy
+    participant Backend as Backend Pod
 
-    Note over Attacker: Attacker sends 100MB string into comment field!
-    Attacker->>Proxy: POST /api/comments (Body: 100 MB repeated string "A...")
-    Proxy->>Backend: Forwards 100 MB stream to backend pod
-    Note over Backend: JSON.parse() tries to parse 100 MB JSON string in RAM
-    Note over Backend: V8 heap memory exceeds 512 MB container limit!
-    Note over Backend: Fatal Error: JavaScript heap out of memory!
-    Note over Backend: Kubernetes kills container (OOMKilled, exit code 137)!
+    Attacker->>Proxy: POST /comments (100 MB "A...")
+    Proxy->>Backend: Forwards 100 MB stream
+    Note over Backend: JSON.parse() allocates >512 MB RAM
+    Note over Backend: OOMKilled (Exit 137)
     Backend-->>Attacker: 502 Bad Gateway
 ```
 

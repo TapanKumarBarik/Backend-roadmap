@@ -17,28 +17,16 @@ HTTP caching is the single most powerful scalability mechanism on the internet. 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Browser / Mobile App
-    participant Edge as Edge CDN / Proxy
-    participant App as Backend Origin Server
+    actor Client as Client
+    participant App as Origin Server
 
-    Note over Client,App: PHASE 1: INITIAL REQUEST (COLD CACHE)
-    %% step: Client → App: GET /api/v1/products/42
-    Client->>App: 1. GET /api/v1/products/42
-    Note over App: Computes payload & SHA-256 ETag fingerprint
-    %% step: App → Client: 200 OK [Body: 120 KB]<br/>Cache-Control: public, max-age=60<br/>ETag: "w/9f2a7b"
-    App-->>Client: 2. 200 OK [Body: 120 KB]<br/>Cache-Control: public, max-age=60<br/>ETag: "w/9f2a7b"
-
-    Note over Client,Edge: PHASE 2: FRESHNESS WINDOW (0 to 60 Seconds)
-    %% step: Client → Client: GET /api/v1/products/42 (Within 60s)
-    Client->>Client: 3. GET /api/v1/products/42 (Within 60s)
-    Note over Client: Served INSTANTLY from local disk/memory cache!<br/>0ms Latency · 0 Network Packets · Server untouched
-
-    Note over Client,App: PHASE 3: STALE REVALIDATION (After 60 Seconds)
-    %% step: Client → App: GET /api/v1/products/42<br/>If-None-Match: "w/9f2a7b"
-    Client->>App: 4. GET /api/v1/products/42<br/>If-None-Match: "w/9f2a7b"
-    Note over App: Server compares hash: "w/9f2a7b" matches current DB row!
-    %% step: App → Client: 304 Not Modified<br/>[0 Bytes Body · Payload re-used from local cache]
-    App-->>Client: 5. 304 Not Modified<br/>[0 Bytes Body · Payload re-used from local cache]
+    Note over Client,App: 1. Cold Cache
+    Client->>App: GET /products/42
+    App-->>Client: 200 OK (max-age=60, ETag: "w/9f2a7b")
+    Note over Client: 2. Fresh (0-60s): Local cache hit (0ms)
+    Note over Client,App: 3. Stale (>60s): Revalidate
+    Client->>App: GET /products/42 (If-None-Match: "w/9f2a7b")
+    App-->>Client: 304 Not Modified (0-byte body)
 ```
 
 ---
@@ -74,23 +62,17 @@ Example:       Cache-Control: public, s-maxage=3600, max-age=60, must-revalidate
 
 ```mermaid
 sequenceDiagram
-    actor Attacker as Random Gamer (User B)
-    actor Victim as Account Owner (User A)
-    participant CDN as Edge Caching Tier (Varnish / Fastly)
-    participant Origin as Steam Account Backend
+    actor Users as User A / User B
+    participant CDN as Edge Cache
+    participant Origin as Origin
 
-    Note over Victim: User A logs into store.steampowered.com/account/
-    Victim->>CDN: GET /account/ (Cookie: session_user_a)
+    Users->>CDN: User A: GET /account/ (session_a)
     CDN->>Origin: Forward GET /account/
-    Note over Origin: High server load! Config mistakenly marks dynamic HTML as public!
-    Origin-->>CDN: HTTP 200 OK [Cache-Control: public, max-age=300]<br/>Body: Account details for User A
-    CDN-->>Victim: Renders User A Profile
-
-    Note over Attacker: 3 seconds later, User B visits store.steampowered.com/account/
-    Attacker->>CDN: GET /account/ (Cookie: session_user_b)
-    Note over CDN: Cache HIT! Shared edge serves cached /account/ page!
-    CDN-->>Attacker: HTTP 200 OK [From Cache]<br/>Body: Shows User A's private email, billing address & credit card last-4!
-    Note over Attacker: User B can see User A's purchase history and private account details!
+    Origin-->>CDN: 200 OK (Cache-Control: public!)
+    CDN-->>Users: User A sees own profile
+    Users->>CDN: User B: GET /account/ (session_b)
+    Note over CDN: Cache HIT! Serves User A's HTML!
+    CDN-->>Users: User B sees User A's private data!
 ```
 
 ### The Incident
@@ -113,16 +95,15 @@ Expires: 0
 
 ```mermaid
 sequenceDiagram
-    participant Clients as 5,000 Concurrent Requests
-    participant Redis as Edge Cache (TTL = 60s)
-    participant DB as Postgres Database
+    participant Clients as 5,000 Requests
+    participant Redis as Edge Cache (TTL 60s)
+    participant DB as Postgres DB
 
-    Note over Redis: Clock strikes 00:01:00 -> Key 'homepage_deals' EXPIRES!
-    Clients->>Redis: 5,000 requests query 'homepage_deals' at exact same millisecond
-    Note over Redis: Cache MISS for all 5,000 incoming threads!
-    Redis->>DB: 5,000 concurrent heavy SQL queries hit database at once!
-    Note over DB: CPU spikes to 100% · Connection pool saturated · DB dies
-    DB-->>Clients: 504 Gateway Timeout / 500 Internal Server Error
+    Note over Redis: Key 'homepage_deals' expires at 00:01:00
+    Clients->>Redis: 5,000 concurrent requests (Cache MISS)
+    Redis->>DB: 5,000 heavy SQL queries hit DB at once!
+    Note over DB: CPU 100% · Pool saturated · DB crashes
+    DB-->>Clients: 504 Gateway Timeout / 500 Error
 ```
 
 ### The Solution: Probabilistic Early Expiration (XFetch) & Singleflight

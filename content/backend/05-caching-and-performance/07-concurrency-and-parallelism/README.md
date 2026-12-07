@@ -22,27 +22,29 @@ Understanding the mechanical distinction between interleaving I/O waits and simu
 └───────────────────────────────────┴────────────────────────────────────┘
 ```
 
-```mermaid
-flowchart TD
-    subgraph EventLoop ["Asynchronous Non-Blocking Event Loop (I/O-Bound)"]
-        Req1["Request 1: Awaiting DB... (Yields thread)"]
-        Req2["Request 2: Awaiting Redis... (Yields thread)"]
-        Req3["Request 3: Parsing JSON... (Executes fast)"]
-        Req1 & Req2 & Req3 --> SingleThread["Single Worker Thread (libuv / asyncio)\nHandles 20,000 concurrent sockets without OS thread overhead"]
-    end
+#### Asynchronous Non-Blocking Event Loop (I/O-Bound)
 
-    subgraph MultiCore ["Parallel Multiprocessing (CPU-Bound)"]
-        Task1["Image Resize Task"] --> Core1["CPU Core 1"]
-        Task2["Password Argon2id Hash"] --> Core2["CPU Core 2"]
-        Task3["Data Compression (Brotli)"] --> Core3["CPU Core 3"]
-        Task4["PDF Generation"] --> Core4["CPU Core 4"]
-    end
+```mermaid
+flowchart LR
+    Req1["Req 1: Awaiting DB"] --> Loop["Single Event Loop\n(libuv / asyncio)\n20k concurrent sockets"]
+    Req2["Req 2: Awaiting Redis"] --> Loop
+    Req3["Req 3: Parsing JSON"] --> Loop
 
     classDef io fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
-    classDef cpu fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    class Req1,Req2,Req3,Loop io;
+```
 
-    class Req1,Req2,Req3,SingleThread io;
-    class Task1,Task2,Task3,Task4,Core1,Core2,Core3,Core4 cpu;
+#### Parallel Multiprocessing (CPU-Bound)
+
+```mermaid
+flowchart LR
+    T1["Image Resize"] --> C1["Core 1"]
+    T2["Argon2id Hash"] --> C2["Core 2"]
+    T3["Brotli Compress"] --> C3["Core 3"]
+    T4["PDF Render"] --> C4["Core 4"]
+
+    classDef cpu fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    class T1,T2,T3,T4,C1,C2,C3,C4 cpu;
 ```
 
 ---
@@ -82,17 +84,16 @@ During a marketing event, 500 users attempted to log in within a 5-second window
 ```mermaid
 sequenceDiagram
     autonumber
-    actor UserA as User A (Login)
-    actor UserB as User B (Health Check)
-    participant EvLoop as Async Event Loop (Single Thread)
-    participant ALB as AWS Load Balancer
+    actor UserA as User (Login)
+    participant EvLoop as Event Loop (1 Thread)
+    participant ALB as Load Balancer
 
     UserA->>EvLoop: POST /login (bcrypt.compareSync)
-    Note over EvLoop: Synchronous CPU execution locks main thread for 350ms!<br/>Event loop completely FROZEN!
+    Note over EvLoop: CPU hash locks thread 350ms (FROZEN!)
     ALB->>EvLoop: GET /healthz (Timeout: 2s)
-    Note over EvLoop: Cannot process /healthz callback while computing hash!
-    ALB-->>ALB: Health Check FAILED (Timeout)!
-    ALB->>EvLoop: Terminate and restart container! (Crash Loop)
+    Note over EvLoop: Cannot respond while hashing!
+    ALB-->>ALB: Health Check FAILED!
+    ALB->>EvLoop: Kill & restart container (Crash Loop)
 ```
 
 ### The Root Cause

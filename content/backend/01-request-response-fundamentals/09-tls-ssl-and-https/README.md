@@ -21,31 +21,16 @@ In modern TLS 1.3, the cryptographic negotiation and key agreement occur in **a 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Client (Browser / API Client)
-    participant Server as Origin Server / Reverse Proxy
+    actor Client as Client
+    participant Server as Origin / Proxy
 
-    Note over Client,Server: 1. TCP 3-WAY HANDSHAKE (SYN -> SYN/ACK -> ACK) - 1 RTT
-    %% step: Client → Server: TCP SYN
-    Client->>Server: TCP SYN
-    %% step: Server → Client: TCP SYN/ACK
-    Server-->>Client: TCP SYN/ACK
-    %% step: Client → Server: TCP ACK
-    Client->>Server: TCP ACK
-
-    Note over Client,Server: 2. TLS 1.3 HANDSHAKE (1 RTT)
-    %% step: Client → Server: ClientHello<br/>+ Supported Ciphers (AES-GCM, ChaCha20)<br/>+ SNI: api.example.com<br/>+ ALPN: h2, http/1.1<br/>+ Client ECDHE Public Key Share
-    Client->>Server: ClientHello<br/>+ Supported Ciphers (AES-GCM, ChaCha20)<br/>+ SNI: api.example.com<br/>+ ALPN: h2, http/1.1<br/>+ Client ECDHE Public Key Share
-    
-    Note over Server: Server validates SNI, selects cipher suite,<br/>computes symmetric session key, signs handshake
-    %% step: Server → Client: ServerHello<br/>+ Server ECDHE Public Key Share<br/>+ Server X.509 Certificate Chain<br/>+ Handshake Finished Signature
-    Server-->>Client: ServerHello<br/>+ Server ECDHE Public Key Share<br/>+ Server X.509 Certificate Chain<br/>+ Handshake Finished Signature
-
-    Note over Client: Client verifies Certificate Chain against Trust Store,<br/>computes matching symmetric session key
-    Note over Client,Server: 3. ENCRYPTED APPLICATION DATA (HTTP OVER TLS)
-    %% step: Client → Server: Encrypted HTTP Request: GET /v1/orders
-    Client->>Server: Encrypted HTTP Request: GET /v1/orders
-    %% step: Server → Client: Encrypted HTTP Response: 200 OK [JSON Payload]
-    Server-->>Client: Encrypted HTTP Response: 200 OK [JSON Payload]
+    Client->>Server: TCP SYN / ACK (1 RTT)
+    Note over Client,Server: TLS 1.3 Handshake (1 RTT)
+    Client->>Server: ClientHello (Ciphers, SNI, ALPN, Key Share)
+    Server-->>Client: ServerHello (Key Share, X.509 Chain, Finished)
+    Note over Client: Verifies cert & computes session key
+    Client->>Server: Encrypted: GET /v1/orders
+    Server-->>Client: Encrypted: 200 OK [JSON]
 ```
 
 ---
@@ -88,20 +73,17 @@ Servers prove their identity by presenting a **Certificate Chain** terminating a
 
 ```mermaid
 sequenceDiagram
-    actor Browser as Desktop Chrome Browser
-    actor Mobile as Mobile App / cURL Client
-    participant Server as API Server (Misconfigured Nginx)
+    actor Browser as Chrome
+    actor Mobile as Mobile / cURL
+    participant Server as Nginx (Leaf Only)
 
-    Note over Server: Server configured with leaf cert only: cert.pem (Missing fullchain.pem!)
+    Note over Server: Configured with cert.pem (missing fullchain!)
     Browser->>Server: ClientHello
-    Server-->>Browser: Sends Leaf Cert only
-    Note over Browser: Chrome already has cached Intermediate R3 from browsing! Connection succeeds!
-
+    Server-->>Browser: Leaf Cert only
+    Note over Browser: Chrome has cached Intermediate R3 -> OK!
     Mobile->>Server: ClientHello
-    Server-->>Mobile: Sends Leaf Cert only
-    Note over Mobile: Mobile Trust Store does not have Intermediate R3!<br/>Cannot build chain up to Root CA!
-    Note over Mobile: SslHandshakeException: unable to verify the first certificate!
-    Note over Mobile: Entire mobile application breaks for all iOS and Android users!
+    Server-->>Mobile: Leaf Cert only
+    Note over Mobile: Missing R3 -> SslHandshakeException!<br/>All iOS/Android apps fail!
 ```
 
 ### The Incident
@@ -133,14 +115,12 @@ ssl_certificate_key /etc/letsencrypt/live/api.example.com/privkey.pem;
 
 ```mermaid
 sequenceDiagram
-    actor Worker as Celery / Go Background Worker
-    participant API as External Payment Gateway
+    actor Worker as Go / Celery Worker
+    participant API as Payment Gateway
 
-    Note over API: Clock strikes 00:00:00 UTC -> TLS Certificate EXPIRES!
+    Note over API: 00:00 UTC -> TLS Certificate EXPIRES!
     Worker->>API: POST /v1/payouts ($5,000)
-    Note over Worker: Go TLS client verifies NotAfter timestamp: EXPIRED!
-    Note over Worker: Connection aborted: x509: certificate has expired!
-    Note over Worker: Payouts queue backs up to 250,000 delayed transactions!
+    Note over Worker: NotAfter expired -> x509: cert expired!<br/>250,000 payouts stall in queue!
 ```
 
 ### The Root Cause & The Fix

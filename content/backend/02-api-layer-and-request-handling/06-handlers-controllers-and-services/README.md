@@ -19,26 +19,20 @@ This "Fat Controller" antipattern collapses under production scale:
 ## The Mental Model: The Clean Separation of Concerns
 
 ```mermaid
-flowchart TD
-    subgraph TRANSPORT["1. HTTP TRANSPORT LAYER (Framework-Aware)"]
+flowchart LR
+    subgraph Transport["1. Transport & Domain"]
         direction TB
-        ClientReq(["Inbound HTTP Request"]) --> Handler["Route Handler / Controller\n- Extracts URL params & JSON body\n- Validates DTOs\n- Maps Domain Errors to HTTP Status Codes"]
+        Req(["HTTP Request"]) --> Handler["HTTP Handler\n(DTO & Status)"]
+        Handler --> Service["Domain Service\n(Business Rules)"]
     end
-
-    subgraph DOMAIN["2. DOMAIN SERVICE LAYER (Pure Business Logic)"]
+    subgraph Data["2. Persistence"]
         direction TB
-        Handler -->|Calls with Domain DTO| Service["Domain Service\n- Enforces business invariants\n- Calculates pricing & balances\n- Raises Domain Exceptions (e.g. OutOfStockError)"]
+        Repo["Repository\n(SQL / Tx)"] --> DB[("Postgres")]
     end
+    Transport --> Data
 
-    subgraph DATA["3. REPOSITORY LAYER (Data Persistence)"]
-        direction TB
-        Service -->|Calls Interface Methods| Repo["Repository / Data Access\n- Encapsulates SQL / ORM / Redis\n- Manages Connection Pools & Transactions\n- Returns Domain Entities (Not raw SQL rows)"]
-        Repo --> DB[("PostgreSQL / MySQL")]
-    end
-
-    style TRANSPORT fill:#fee2e2,stroke:#ef4444,stroke-width:2px
-    style DOMAIN fill:#fef3c7,stroke:#f59e0b,stroke-width:2px
-    style DATA fill:#dcfce7,stroke:#22c55e,stroke-width:2px
+    style Transport fill:#fef3c7,stroke:#f59e0b,stroke-width:2px
+    style Data fill:#dcfce7,stroke:#22c55e,stroke-width:2px
 ```
 
 ---
@@ -57,21 +51,16 @@ flowchart TD
 
 ```mermaid
 sequenceDiagram
-    actor Attacker as Fraudulent Shopper
-    participant API as API Server (Fat Controller Pattern)
-    participant DB as Production DB
+    actor Attacker
+    participant API as Fat Controller API
+    participant DB as Postgres DB
 
-    Note over API: Endpoint 1: POST /web/checkout (Has promo validation logic in controller)
-    Note over API: Endpoint 2: POST /mobile/quick-buy (Developer copy-pasted controller code,<br/>but forgot the "max_uses_per_user = 1" check!)
-
-    Attacker->>API: 1. POST /mobile/quick-buy {"promo": "DISCOUNT_100"}
-    Note over API: Controller applies $100 off!
-    API->>DB: Save Order (Balance: $0.00)
-    
-    Attacker->>API: 2. POST /mobile/quick-buy {"promo": "DISCOUNT_100"} (Repeat 500x!)
-    Note over API: Copy-pasted controller code never verified single-use limit!
-    API->>DB: Save Order (Balance: $0.00)
-    Note over Attacker: Attacker extracted $50,000 in free electronics via duplicated controller code!
+    Note over API: /web/checkout has promo limit<br/>/mobile/quick-buy forgot limit!
+    Attacker->>API: 1. POST /mobile/quick-buy (DISCOUNT_100)
+    API->>DB: Save Order ($0.00)
+    Attacker->>API: 2. Repeat 500x!
+    API->>DB: Save 500 Free Orders ($0.00)
+    Note over Attacker: $50k stolen via duplicated logic!
 ```
 
 ### The Incident
@@ -93,15 +82,15 @@ order = order_service.place_order(user_id=user.id, items=items, promo_code=promo
 
 ```mermaid
 sequenceDiagram
-    participant Dev as Developer Pull Request
-    participant CI as CI/CD Test Runner (2,000 Controller Tests)
-    participant Postgres as Real Docker Postgres Database
+    actor Dev as Developer
+    participant CI as CI Runner (2k Tests)
+    participant DB as Docker Postgres
 
-    Note over CI: Because controllers execute raw SQL directly, every single unit test<br/>must boot a real Docker database, run migrations, and clean tables!
-    Dev->>CI: Git Push: 1-line typo fix in OrderService
-    Note over CI: Running 2,000 DB-heavy integration tests...
-    Note over CI: 45 minutes of database disk I/O and transaction locks!
-    CI-->>Dev: Tests Passed after 45 minutes! (Developer velocity halted)
+    Dev->>CI: Push 1-line typo fix
+    Note over CI: Controllers embed raw SQL;<br/>must boot real DB per test!
+    CI->>DB: Run 2,000 DB migrations & queries
+    Note over DB: 45 min of disk I/O & locks
+    CI-->>Dev: Passed after 45 min
 ```
 
 ### The Solution: Interface-Driven Repositories & Mocking

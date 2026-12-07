@@ -20,23 +20,21 @@ Conversely, APIs that invent their own RPC-style URL actions (`POST /getOrderByI
 ## The Mental Model: The Richardson Maturity Model
 
 ```mermaid
-flowchart TD
-    Level0["Level 0: The Swamp of POX (Plain Old XML/JSON)\nSingle URI (POST /api) · Action specified in body · HTTP treated purely as a dumb pipe"]
-    
-    Level1["Level 1: Resources\nUnique URIs per entity (/orders/42, /users/10) · Still uses POST for everything"]
-    
-    Level2["Level 2: HTTP Verbs & Status Codes\nStandard verbs (GET, POST, PUT, PATCH, DELETE) · Correct status codes (200, 201, 204, 404, 409)"]
-    
-    Level3["Level 3: Hypermedia Controls (HATEOAS)\nResponses include '_links' dynamically declaring permissible next actions & state transitions"]
+flowchart LR
+    subgraph Early["RPC / Basic"]
+        direction TB
+        L0["Level 0: POX\nSingle POST /api"] --> L1["Level 1: Resources\nUnique URIs, all POST"]
+    end
+    subgraph REST["RESTful"]
+        direction TB
+        L2["Level 2: HTTP Verbs\nGET/POST/PUT + Statuses"] --> L3["Level 3: HATEOAS\n_links hypermedia"]
+    end
+    Early --> REST
 
-    Level0 --> Level1
-    Level1 --> Level2
-    Level2 --> Level3
-
-    style Level0 fill:#fee2e2,stroke:#ef4444,stroke-width:2px
-    style Level1 fill:#fef3c7,stroke:#f59e0b,stroke-width:2px
-    style Level2 fill:#dcfce7,stroke:#22c55e,stroke-width:2px
-    style Level3 fill:#e0e7ff,stroke:#6366f1,stroke-width:2px
+    style L0 fill:#fee2e2,stroke:#ef4444,stroke-width:2px
+    style L1 fill:#fef3c7,stroke:#f59e0b,stroke-width:2px
+    style L2 fill:#dcfce7,stroke:#22c55e,stroke-width:2px
+    style L3 fill:#e0e7ff,stroke:#6366f1,stroke-width:2px
 ```
 
 ---
@@ -71,19 +69,15 @@ GET  /tasks/102               # Direct access to task 102 once ID is known
 
 ```mermaid
 sequenceDiagram
-    actor Traffic as 80,000 Requests / Sec
-    participant LB as AWS Application Load Balancer
-    participant Gateway as API Gateway
-    participant MasterDB as Single Primary Database (Write Node)
-    participant ReplicaDB as Read-Replica Pool (5 Nodes)
+    actor Traffic as 80k req/s
+    participant LB as Load Balancer
+    participant DB as Primary DB (5 Replicas Idle)
 
-    Note over Traffic: Architecture uses RPC Antipattern: EVERYTHING is POST!
-    Traffic->>LB: POST /getUserProfile, POST /listCatalog, POST /getCart
-    Note over LB: Load balancer cannot determine if POST is read or write!
-    Note over LB: All POST traffic must be routed to Master Primary DB!
-    LB->>MasterDB: 80,000 POST requests flood Master Database!
-    Note over ReplicaDB: 5 Read Replicas sit at 0% CPU utilization!
-    Note over MasterDB: Master CPU hits 100% · Replication lag explodes · Master dies!
+    Note over Traffic: Anti-pattern: EVERYTHING is POST!
+    Traffic->>LB: POST /getUser, /listCatalog, /getCart
+    Note over LB: Cannot tell if POST is read or write!
+    LB->>DB: Routes all 80k POSTs to Primary!
+    Note over DB: CPU 100% · Replicas 0% · Outage!
 ```
 
 ### The Incident

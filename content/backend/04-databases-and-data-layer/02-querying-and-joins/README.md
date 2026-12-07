@@ -9,20 +9,29 @@
 
 The database engine processes SQL clauses in a strict mathematical sequence that differs fundamentally from how the query is written:
 
+#### Phase 1: Source & Grouping (Steps 1–4)
+
 ```mermaid
 flowchart TD
-    Step1["1. FROM & JOIN\nIdentify source tables & apply ON conditions\n(Computes Cartesian product filtered by ON)"] --> Step2["2. WHERE\nFilter rows prior to aggregation\n(Aliases from SELECT not visible yet)"]
-    Step2 --> Step3["3. GROUP BY\nCollapse individual rows into summary buckets"]
-    Step3 --> Step4["4. HAVING\nFilter groups using aggregate functions (e.g. COUNT > 5)"]
-    Step4 --> Step5["5. SELECT & Window Functions\nEvaluate expressions, column projections, and aliases"]
-    Step5 --> Step6["6. DISTINCT\nEliminate duplicate row sets"]
-    Step6 --> Step7["7. ORDER BY\nSort resulting rows (SELECT aliases ARE visible here)"]
-    Step7 --> Step8["8. LIMIT / OFFSET\nSlice final pagination window"]
+    Step1["1. FROM / JOIN: Build row set"] --> Step2["2. WHERE: Filter rows"]
+    Step2 --> Step3["3. GROUP BY: Bucket rows"]
+    Step3 --> Step4["4. HAVING: Filter groups"]
+
+    classDef stage fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+    class Step1,Step2,Step3,Step4 stage;
+```
+
+#### Phase 2: Projection, Sorting & Slicing (Steps 5–8)
+
+```mermaid
+flowchart TD
+    Step5["5. SELECT: Project & window"] --> Step6["6. DISTINCT: Deduplicate"]
+    Step6 --> Step7["7. ORDER BY: Sort rows"]
+    Step7 --> Step8["8. LIMIT: Slice window"]
 
     classDef stage fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
     classDef final fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
-
-    class Step1,Step2,Step3,Step4,Step5,Step6,Step7 stage;
+    class Step5,Step6,Step7 stage;
     class Step8 final;
 ```
 

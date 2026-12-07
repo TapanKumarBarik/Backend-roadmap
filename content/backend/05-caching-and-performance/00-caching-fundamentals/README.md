@@ -26,27 +26,19 @@ Caching exists because hardware access latencies vary by orders of magnitude. Sh
 
 ```mermaid
 flowchart TD
-    Client["Client Request"] --> L1Cache{"1. In-Process L1 Cache\n(Local RAM, <100ns)"}
-    
-    L1Cache -- Hit (p99: 0.1ms) --> ReturnFast["Return Cached Response"]
-    L1Cache -- Miss --> L2Cache{"2. Distributed L2 Cache\n(Redis Cluster, <1ms)"}
-    
-    L2Cache -- Hit (p99: 1.2ms) --> PopulateL1["Populate L1 Cache"]
-    PopulateL1 --> ReturnFast
-    
-    L2Cache -- Miss --> SingleFlight{"3. Mutex / Singleflight Guard\n(Only ONE query touches DB)"}
-    SingleFlight --> DB[("Primary Database (PostgreSQL)\n(Disk I/O, 15-50ms)")]
-    
-    DB --> PopulateL2["Populate L2 Redis with Jittered TTL"]
-    PopulateL2 --> PopulateL1
+    L1["1. Client -> L1 Local RAM (<100ns)"] -- "Hit (0.1ms)" --> Fast["Return Response"]
+    L1 -- "Miss" --> L2["2. L2 Redis (<1ms)"]
+    L2 -- "Hit (1.2ms)" --> Fast
+    L2 -- "Miss" --> DB[("3. Singleflight -> PostgreSQL\nPopulate L2 (Jittered TTL) & L1")]
+    DB --> Fast
 
     classDef fast fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
     classDef dist fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
     classDef db fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
 
-    class ReturnFast fast;
-    class L1Cache,L2Cache,PopulateL1,PopulateL2 dist;
-    class DB,SingleFlight db;
+    class Fast fast;
+    class L1,L2 dist;
+    class DB db;
 ```
 
 ---
@@ -78,19 +70,17 @@ At exactly 00:00:00 UTC the following night:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Users as 25,000 Concurrent Mobile Users
-    participant API as API Server Fleet
+    participant API as API Fleet
     participant Cache as Redis Cluster
-    participant DB as Postgres Primary DB
+    participant DB as Postgres DB
 
-    Note over Cache: 4,000,000 keys set with exact EX 86400!<br/>At 00:00:00 UTC: All 4,000,000 keys expire SIMULTANEOUSLY!
-    Users->>API: 25,000 req/sec to GET /v1/home
-    API->>Cache: GET user:rec:101..125000 -> 100% CACHE MISS!
-    Note over API: Avalanche! Every worker thread falls back to PostgreSQL!
-    API->>DB: 25,000 Heavy Analytical Multi-Join SQL Queries!
-    Note over DB: CPU 100%! Disk IOPS Saturated! All 1,200 pool slots locked!
+    Note over Cache: 00:00:00 UTC: 4M keys (EX 86400) expire together!
+    Note over API: 25,000 req/s hit GET /v1/home
+    API->>Cache: GET user:rec:* (100% MISS)
+    API->>DB: 25,000 heavy SQL joins!
+    Note over DB: CPU 100%, 1,200 pool slots locked
     DB-->>API: 504 Gateway Timeout
-    API-->>Users: App Crash (Total Blackout)
+    Note over API: App Crash (50-min Blackout)
 ```
 
 ### The Root Cause

@@ -9,27 +9,31 @@
 
 Every transactional database guarantees four distinct properties to prevent data corruption under concurrent load or server crashes.
 
+#### ACID Transaction Engine (Single-Node Guarantee)
+
 ```mermaid
 flowchart TD
-    subgraph ACID ["ACID Transaction Engine (Single Engine Guarantee)"]
-        A["Atomicity\n(All-or-Nothing)\nWAL Undo Logging"]
-        C["Consistency\n(Valid State Invariants)\nConstraints, Foreign Keys, CHECKs"]
-        I["Isolation\n(Concurrent Independence)\nMVCC & Row Locks"]
-        D["Durability\n(Committed Data Survives)\nWrite-Ahead Log (WAL) + fsync()"]
-    end
+    A["Atomicity: All-or-Nothing (WAL Undo)"]
+    C["Consistency: Valid Invariants (FKs, CHECKs)"]
+    I["Isolation: Concurrency (MVCC & Locks)"]
+    D["Durability: Crash Survival (WAL + fsync)"]
 
-    subgraph CAP ["CAP Theorem (Distributed Multi-Node Guarantee)"]
-        P["Network Partition (P)\n(Network cables cut / packet drops)"]
-        P --> Choice{"Network Partition Inevitable:\nChoose ONE"}
-        Choice -- "Consistency (CP)" --> CP["CP (e.g., Spanner, CockroachDB, Raft)\n• Reject stale reads\n• Block until consensus confirmed\n• Decreased availability during partitions"]
-        Choice -- "Availability (AP)" --> AP["AP (e.g., Cassandra, DynamoDB)\n• Accept writes on local node\n• Return stale reads if necessary\n• Eventual consistency"]
-    end
+    A --- C --- I --- D
 
     classDef acid fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    class A,C,I,D acid;
+```
+
+#### CAP Theorem (Distributed Multi-Node Trade-off)
+
+```mermaid
+flowchart TD
+    P["Network Partition (P)\nPacket drops / split brain"] --> Choice{"Choose ONE\nduring Partition"}
+    Choice -- "Consistency (CP)" --> CP["CP (Spanner, Raft)\nReject stale reads;\nblock until consensus"]
+    Choice -- "Availability (AP)" --> AP["AP (Cassandra, Dynamo)\nAccept local writes;\neventual consistency"]
+
     classDef cap fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
     classDef check fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
-
-    class A,C,I,D acid;
     class CP,AP,P cap;
     class Choice check;
 ```
@@ -65,22 +69,17 @@ All 20 threads passed the application-level balance check and executed their upd
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Attacker Script
-    participant T1 as Worker Thread 1
-    participant T2 as Worker Thread 2
-    participant DB as PostgreSQL Database
+    participant T1 as Thread 1
+    participant T2 as Thread 2
+    participant DB as PostgreSQL
 
-    Note over DB: Starting Balance for User 42 = $100
-    User->>T1: POST /withdraw { amount: 100 }
-    User->>T2: POST /withdraw { amount: 100 } (Concurrent)
-
-    T1->>DB: SELECT balance FROM accounts WHERE id = 42#59 · -> $100
-    T2->>DB: SELECT balance FROM accounts WHERE id = 42#59 · -> $100
-    Note over T1,T2: Both threads verify: 100 >= 100 -> Check Passed!
-
-    T1->>DB: UPDATE accounts SET balance = 100 - 100 WHERE id = 42#59 · (Balance = $0)
-    T2->>DB: UPDATE accounts SET balance = 0 - 100 WHERE id = 42#59 · (Balance = -$100!)
-    Note over DB: User withdrew $200 from a $100 account!
+    Note over DB: User 42 Balance = $100
+    T1->>DB: SELECT balance WHERE id=42 -> $100
+    T2->>DB: SELECT balance WHERE id=42 -> $100
+    Note over T1,T2: Both pass check: 100 >= 100
+    T1->>DB: UPDATE balance = 100 - 100 ($0)
+    T2->>DB: UPDATE balance = 0 - 100 (-$100!)
+    Note over DB: Overdraft: $200 withdrawn from $100!
 ```
 
 ### The Root Cause

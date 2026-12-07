@@ -16,42 +16,15 @@ Module 06 established the foundational HTTP caching contract (`Cache-Control`, `
 
 ```mermaid
 flowchart TD
-    subgraph USERS["GLOBAL CLIENT TRAFFIC"]
-        U1["User in Tokyo"]
-        U2["User in London"]
-        U3["User in Sydney"]
-    end
+    U1["Tokyo User"] -->|Anycast| PoP1["Tokyo PoP (MISS)"]
+    U2["London User"] -->|Anycast| PoP2["London PoP (MISS)"]
+    U3["Sydney User"] -->|Anycast| PoP3["Sydney PoP (MISS)"]
 
-    subgraph EDGE_POPS["ANYCAST EDGE POINTS OF PRESENCE (PoPs)"]
-        PoP1["Tokyo Edge PoP\n(Cache Status: MISS)"]
-        PoP2["London Edge PoP\n(Cache Status: MISS)"]
-        PoP3["Sydney Edge PoP\n(Cache Status: MISS)"]
-    end
+    PoP1 -->|Miss| ShieldPoP["Virginia Origin Shield<br/>(Singleflight Deduplication)"]
+    PoP2 -->|Miss| ShieldPoP
+    PoP3 -->|Miss| ShieldPoP
 
-    subgraph SHIELD["ORIGIN SHIELD TIER (Consolidation)"]
-        ShieldPoP["Virginia Origin Shield PoP\n(Singleflight Request Deduplication)"]
-    end
-
-    subgraph ORIGIN["BACKEND ORIGIN INFRASTRUCTURE"]
-        App["Production Backend API & Postgres DB\n(Receives ONLY 1 single request!)"]
-    end
-
-    %% step: U1 → PoP1 (Anycast BGP)
-    U1 -->|Anycast BGP| PoP1
-    %% step: U2 → PoP2 (Anycast BGP)
-    U2 -->|Anycast BGP| PoP2
-    %% step: U3 → PoP3 (Anycast BGP)
-    U3 -->|Anycast BGP| PoP3
-
-    %% step: PoP1 → ShieldPoP (Forward Miss)
-    PoP1 -->|Forward Miss| ShieldPoP
-    %% step: PoP2 → ShieldPoP (Forward Miss)
-    PoP2 -->|Forward Miss| ShieldPoP
-    %% step: PoP3 → ShieldPoP (Forward Miss)
-    PoP3 -->|Forward Miss| ShieldPoP
-
-    %% step: ShieldPoP → App (1 Request to Origin)
-    ShieldPoP -->|1 Request to Origin| App
+    ShieldPoP -->|1 Request Only| App["Origin API + Postgres"]
 
     classDef users fill:#6366f1,stroke:#4338ca,stroke-width:2px,color:#fff;
     classDef edge fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
@@ -98,18 +71,16 @@ Every major CDN identifies its caching decision in standard response headers:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Users as 200,000 Global Readers
-    participant Edge as 280 Edge PoPs Worldwide (No Shield)
-    participant Origin as Backend Origin Server & DB
+    actor Users as 200k Readers
+    participant Edge as 280 Edge PoPs (No Shield)
+    participant Origin as Origin + DB
 
-    Note over Users,Edge: Breaking news published! Editor presses "Purge All Cache"
-    Users->>Edge: 200,000 readers hit the URL across Tokyo, London, Frankfurt, Sao Paulo...
-    Note over Edge: Cache is EMPTY in all 280 PoPs!
-    Edge->>Origin: 280 PoPs ALL forward independent MISS queries simultaneously!
-    Note over Origin: 280 heavy queries hit database at the exact same millisecond!
-    Note over Origin: Postgres connection pool maxes out · CPU hits 100%
-    Origin-->>Edge: 504 Gateway Timeout / 500 DB Deadlock!
-    Edge-->>Users: 504 Error Page across the entire planet!
+    Note over Users,Edge: Editor triggers "Purge All Cache"
+    Users->>Edge: 200k global requests (all 280 PoPs MISS)
+    Edge->>Origin: 280 concurrent MISS queries hit DB!
+    Note over Origin: Pool maxed out · CPU 100% -> Deadlock
+    Origin-->>Edge: 504 Gateway Timeout
+    Edge-->>Users: Global 504 outage
 ```
 
 ### The Incident
@@ -133,20 +104,16 @@ CDN-Cache-Control: max-age=3600, stale-while-revalidate=60, stale-if-error=86400
 ```mermaid
 sequenceDiagram
     autonumber
-    actor AdTraffic as Black Friday Paid Ads (Google / Meta)
-    participant Edge as CDN Edge (Raw Cache Key: Method + URL + Query)
-    participant Origin as Product Catalog Backend
+    actor AdTraffic as Paid Ads
+    participant Edge as CDN (Key: URL+Query)
+    participant Origin as Origin Backend
 
-    Note over AdTraffic: Ad clicks include unique tracking tokens: ?utm_source=meta&gclid=xyz123...
-    AdTraffic->>Edge: GET /products/shoes?utm_campaign=bf&gclid=tok_101
-    Note over Edge: Default Cache Key: /products/shoes?utm_campaign=bf&gclid=tok_101
-    Note over Edge: Cache MISS! (Never seen tok_101 before)
+    AdTraffic->>Edge: GET /shoes?utm_campaign=bf&gclid=tok_101
+    Note over Edge: Unique gclid -> Cache MISS!
     Edge->>Origin: Forward to origin
-
-    AdTraffic->>Edge: GET /products/shoes?utm_campaign=bf&gclid=tok_102
-    Note over Edge: Default Cache Key: ...&gclid=tok_102 -> Cache MISS!
-    Edge->>Origin: Forward to origin
-    Note over Origin: 98% of all Black Friday traffic bypassed cache, crushing origin!
+    AdTraffic->>Edge: GET /shoes?utm_campaign=bf&gclid=tok_102
+    Note over Edge: Unique gclid -> Cache MISS!
+    Edge->>Origin: Forward to origin (98% traffic bypasses cache!)
 ```
 
 ### The Root Cause & The Verified Fix

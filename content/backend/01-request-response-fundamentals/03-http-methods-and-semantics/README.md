@@ -15,32 +15,10 @@ The HTTP method is the verb of a web request. While the URL identifies *which* r
 ## The Mental Model: Safety vs. Idempotency
 
 ```mermaid
-flowchart TD
-    subgraph SAFE["SAFE METHODS (Read-Only)"]
-        direction TB
-        S1["GET / HEAD / OPTIONS"]
-        %% step: S1 → SR (Safe & Idempotent)
-        S1 -->|Safe & Idempotent| SR["Server state NEVER changes\nSafe for auto-retries, prefetching & aggressive caching"]
-    end
-
-    subgraph UNSAFE_IDEMPOTENT["UNSAFE BUT IDEMPOTENT (State Mutates, but Deterministic)"]
-        direction TB
-        UI1["PUT / DELETE"]
-        %% step: UI1 → UIR (Executing 1x == Executing 100x)
-        UI1 -->|Executing 1x == Executing 100x| UIR["PUT /users/42: State is identical whether sent once or 10 times\nDELETE /users/42: Target remains deleted"]
-    end
-
-    subgraph NON_IDEMPOTENT["NON-IDEMPOTENT (Side Effects Accumulate)"]
-        direction TB
-        NI1["POST / PATCH (Relative)"]
-        %% step: NI1 → NIR (Each execution adds side effects)
-        NI1 -->|Each execution adds side effects| NIR["POST /payments: Executing 3 times charges the user 3 times!\nRequires Idempotency-Key deduplication"]
-    end
-
-    %% step: SAFE → UNSAFE_IDEMPOTENT (Never Mutate)
-    SAFE -.->|Never Mutate| UNSAFE_IDEMPOTENT
-    %% step: UNSAFE_IDEMPOTENT → NON_IDEMPOTENT (Deduplicate Retries)
-    UNSAFE_IDEMPOTENT -.->|Deduplicate Retries| NON_IDEMPOTENT
+flowchart LR
+    S1["SAFE (Read-Only)<br/>GET / HEAD / OPTIONS"] --> SR["State never changes;<br/>safe for retries & cache"]
+    UI1["UNSAFE + IDEMPOTENT<br/>PUT / DELETE"] --> UIR["1x == 100x state;<br/>deterministic"]
+    NI1["NON-IDEMPOTENT<br/>POST / PATCH (delta)"] --> NIR["Side effects accumulate;<br/>needs Idempotency-Key"]
 ```
 
 ### The Safety & Idempotency Decision Matrix
@@ -87,20 +65,17 @@ PUT /users/42                           POST /users                             
 
 ```mermaid
 sequenceDiagram
-    actor Crawler as Google Web Accelerator / Browser Prefetcher
-    participant Gateway as Reverse Proxy / Cloudflare
-    participant App as Backend Web App
-    participant DB as Production Database
+    actor Crawler as Web Accelerator
+    participant App as Proxy + App
+    participant DB as Production DB
 
-    Note over Crawler: Crawler aggressively prefetches all <a> tags to speed up page loads
-    Crawler->>Gateway: GET /admin/delete-user?id=1092 HTTP/1.1
-    Gateway->>App: Forward GET /admin/delete-user?id=1092
-    Note over App: Developer implemented deletion on GET for convenience!
-    App->>DB: DELETE FROM users WHERE id = 1092 · 
+    Note over Crawler: Prefetches all <a> tags
+    Crawler->>App: GET /admin/delete-user?id=1092
+    Note over App: App mapped deletion to GET!
+    App->>DB: DELETE FROM users WHERE id = 1092
     DB-->>App: OK (Row Deleted)
-    App-->>Gateway: HTTP/1.1 200 OK (User Deleted)
-    Gateway-->>Crawler: HTTP/1.1 200 OK
-    Note over Crawler,DB: Disaster: Within 10 minutes, crawler wiped 15,000 active customer accounts!
+    App-->>Crawler: HTTP/1.1 200 OK
+    Note over Crawler,DB: 15,000 accounts wiped in 10 minutes
 ```
 
 ### The Incident
@@ -129,20 +104,18 @@ Because HTML links emit `GET` requests, the developers coded the backend route t
 
 ```mermaid
 sequenceDiagram
-    actor Mobile as Mobile App Client
-    participant API as Payment Gateway API
-    participant Ledger as Bank / Stripe / DB
+    actor Mobile as Mobile App
+    participant API as Payment API
+    participant Ledger as Bank / Ledger
 
-    Mobile->>API: 1. POST /v1/charges ($50.00)
-    API->>Ledger: 2. Debit card $50.00
-    Ledger-->>API: 3. Success (Transaction #9910)
-    Note over API,Mobile: Network drop! Cell tower handoff drops TCP connection
-    Note over Mobile: Client experiences socket timeout after 5000ms
-    Mobile->>API: 4. RETRY: POST /v1/charges ($50.00)
-    API->>Ledger: 5. Debit card $50.00 AGAIN!
-    Ledger-->>API: 6. Success (Transaction #9911)
-    API-->>Mobile: 201 Created (Transaction #9911)
-    Note over Mobile: Customer was billed $100 instead of $50!
+    Mobile->>API: 1. POST /v1/charges ($50)
+    API->>Ledger: 2. Debit $50
+    Ledger-->>API: 3. Success (#9910)
+    Note over Mobile,API: Network drop! Timeout after 5000ms
+    Mobile->>API: 4. RETRY: POST /v1/charges ($50)
+    API->>Ledger: 5. Debit $50 AGAIN!
+    Ledger-->>API: 6. Success (#9911)
+    API-->>Mobile: 201 Created (#9911)
 ```
 
 ### The Solution: The `Idempotency-Key` Pattern

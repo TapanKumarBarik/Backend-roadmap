@@ -19,19 +19,17 @@ That decision engine is **Routing**, and it is the backbone of every backend fra
 Production web routers compile declared endpoints into a **Prefix Tree (Radix Trie)**. Each node represents a path segment or dynamic parameter, allowing millisecond route resolution regardless of whether you have 10 routes or 10,000 routes:
 
 ```mermaid
-graph TD
-    Root["/ (Root Node)"]
-    
-    Root --> Users["users/"]
-    Root --> Health["health (GET -> HealthHandler)"]
-    Root --> Static["static/*filepath (GET -> FileServer)"]
+flowchart TD
+    Root["/"] --> Users["users/"]
+    Root --> Health["health<br/>(GET)"]
+    Root --> Static["static/*<br/>(GET)"]
 
-    Users --> UsersCollection["(GET -> ListUsers, POST -> CreateUser)"]
-    Users --> UsersMe["me (GET -> GetCurrentUserProfile)"]
+    Users --> UsersCol["GET / POST"]
+    Users --> UsersMe["me (GET)"]
     Users --> UsersParam["{id}"]
 
-    UsersParam --> UserDetail["(GET -> GetUser, PUT -> ReplaceUser, DELETE -> DeleteUser)"]
-    UsersParam --> UserOrders["/orders (GET -> ListUserOrders)"]
+    UsersParam --> UserDetail["GET/PUT/DEL"]
+    UsersParam --> UserOrders["/orders"]
 
     style UsersMe fill:#dcfce7,stroke:#16a34a,stroke-width:2px
     style UsersParam fill:#fef3c7,stroke:#d97706,stroke-width:2px
@@ -67,22 +65,15 @@ Scheme       Host       Port       Path             Query String     Fragment (D
 
 ```mermaid
 sequenceDiagram
-    actor Client as User Browser
-    participant Router as API Gateway Router (Order-Dependent)
-    participant HandlerId as GetUserById(id)
-    participant HandlerMe as GetCurrentUserProfile()
-    participant DB as Postgres Database
+    actor Client as Client
+    participant Router as Router (Order-Dependent)
+    participant Handler as GetUserById + DB
 
-    Note over Router: Developer declared routes in this order:<br/>1. GET /users/{id}<br/>2. GET /users/me
-
-    Client->>Router: GET /users/me (With Bearer Token)
-    Note over Router: Router tests Rule 1: /users/{id}<br/>Matches! Extracts id = "me"!
-    Router->>HandlerId: Invoke GetUserById(id="me")
-    HandlerId->>DB: SELECT * FROM users WHERE id = 'me' · 
-    Note over DB: PostgreSQL Error: invalid input syntax for type integer: "me"!
-    DB-->>HandlerId: Query Failed (DB Error)
-    HandlerId-->>Client: HTTP 500 Internal Server Error<br/>{"error": "Database error"}
-    Note over Client: User cannot view their profile! Handler /users/me is completely unreachable!
+    Note over Router: 1. GET /users/{id}<br/>2. GET /users/me (unreachable!)
+    Client->>Router: GET /users/me
+    Router->>Handler: Matches {id} -> GetUserById("me")
+    Note over Handler: SQL: WHERE id = 'me' -> invalid integer!
+    Handler-->>Client: 500 Internal Server Error
 ```
 
 ### The Incident
@@ -121,15 +112,14 @@ def get_user(user_id: int):
 
 ```mermaid
 sequenceDiagram
-    participant Traffic as 50,000 Req/Sec
-    participant Router as Regex Array Router (O(N) Complexity)
-    participant App as Handler Logic
+    participant Traffic as 50k Req/s
+    participant Router as Regex Router O(N)
+    participant App as Handler
 
-    Note over Router: Enterprise service loaded with 1,800 microservice regex routes!
+    Note over Router: 1,800 regex routes loaded
     Traffic->>Router: GET /v2/inventory/items/998
-    Note over Router: Router iterates regex list from index 0 to 1,799...<br/>Consumes 12ms of CPU time per request just matching URLs!
-    Note over Router: Server CPUs hit 100% saturation on URL regex parsing alone!
-    Router->>App: Finally executes handler (Handler took only 0.4ms!)
+    Note over Router: Scans 0..1,799 (12ms CPU!) -> 100% CPU
+    Router->>App: Runs handler (0.4ms)
 ```
 
 ### The Solution: Radix Trees vs. Regex Arrays

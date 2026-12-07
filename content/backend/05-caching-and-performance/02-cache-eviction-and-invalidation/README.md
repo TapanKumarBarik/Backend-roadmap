@@ -10,27 +10,17 @@
 A classic in-memory LRU (Least Recently Used) cache pairs a **Hash Map** ($O(1)$ key lookup) with a **Doubly-Linked List** ($O(1)$ node relocation):
 
 ```mermaid
-flowchart LR
-    subgraph LRUList ["LRU Doubly-Linked List (Capacity: 3 items)"]
-        Head["HEAD\n(Most Recently Used)"] --> NodeA["Node A\n(Key: 'usr:1')"]
-        NodeA <--> NodeB["Node B\n(Key: 'usr:2')"]
-        NodeB <--> NodeC["Node C\n(Key: 'usr:3')"]
-        NodeC --> Tail["TAIL\n(Least Recently Used)"]
-    end
-
-    subgraph EvictionAction ["When Cache is FULL & New Key 'usr:4' Arrives"]
-        EvictVictim["1. Evict TAIL Node C\n(usr:3 dropped to free memory)"]
-        InsertHead["2. Insert 'usr:4' at HEAD\n(Becomes newest MRU)"]
-    end
-
-    Tail -.-> EvictVictim
-    InsertHead -.-> Head
+flowchart TD
+    Insert["2. Insert 'usr:4' at HEAD"] -.-> A["HEAD (MRU): 'usr:1'"]
+    A <--> B["Node B: 'usr:2'"]
+    B <--> C["TAIL (LRU): 'usr:3'"]
+    C -.-> Evict["1. Evict TAIL ('usr:3')"]
 
     classDef lru fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
     classDef action fill:#ef4444,stroke:#991b1b,stroke-width:2px,color:#fff;
 
-    class Head,Tail,NodeA,NodeB,NodeC lru;
-    class EvictVictim,InsertHead action;
+    class A,B,C lru;
+    class Evict,Insert action;
 ```
 
 ---
@@ -73,19 +63,18 @@ Because the policy was set to **`allkeys-lru`**, Redis began evicting keys acros
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Shoppers as 150,000 Active Shoppers
-    participant App as Web Application
-    participant Redis as Shared Redis Cluster (allkeys-lru, 32GB)
+    actor Shoppers as Shoppers (150k)
+    participant App as Web App
+    participant Redis as Redis (allkeys-lru)
 
-    Note over Redis: Memory reaches 32 GB ceiling!<br/>Heavy product catalog JSON caching fills memory!
-    Redis->>Redis: maxmemory reached -> Trigger allkeys-lru eviction!
-    Note over Redis: Evicts 640,000 Session Keys (unaccessed for 4 mins)<br/>to store product catalog HTML!
-    loop Shoppers submit checkout
-        Shoppers->>App: POST /checkout (Cookie: session_xyz)
-        App->>Redis: GET session_xyz -> KEY MISSING (Evicted!)
-        App-->>Shoppers: 401 Unauthorized: Session Expired!
+    Note over Redis: 32 GB full from catalog JSON!
+    Redis->>Redis: Trigger allkeys-lru eviction
+    Note over Redis: Evicts 640k session keys!
+    loop Checkout requests
+        Shoppers->>App: POST /checkout (session_xyz)
+        App->>Redis: GET session_xyz -> MISS
+        App-->>Shoppers: 401 Unauthorized!
     end
-    Note over Shoppers: 400,000 shoppers ejected from checkout simultaneously!
 ```
 
 ### The Root Cause

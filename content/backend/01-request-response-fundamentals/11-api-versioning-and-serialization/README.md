@@ -15,37 +15,14 @@ An API is a binding contract between your backend services and downstream consum
 ## The Mental Model: Contract Evolution & DTO Serialization Pipeline
 
 ```mermaid
-flowchart LR
-    subgraph CLIENTS["API CONSUMERS"]
-        MobileApp["Legacy Mobile App (v1)"]
-        WebDashboard["Modern Web App (v2)"]
-    end
+flowchart TD
+    MobileApp["Legacy Mobile (v1)"] --> V1Router["/api/v1 Router<br/>(+ Deprecation)"]
+    WebDashboard["Modern Web (v2)"] --> V2Router["/api/v2 Router"]
 
-    subgraph ROUTER["API GATEWAY / ROUTER"]
-        V1Router["/api/v1 Router\n(Legacy Schema + Deprecation Header)"]
-        V2Router["/api/v2 Router\n(Modern Schema)"]
-    end
+    V1Router --> V1DTO["UserV1DTO<br/>name: 'Ada Lovelace'"]
+    V2Router --> V2DTO["UserV2DTO<br/>first_name, last_name"]
 
-    subgraph SERIALIZATION["DTO SERIALIZATION LAYER"]
-        V1DTO["UserV1DTO\nname: 'Ada Lovelace'"]
-        V2DTO["UserV2DTO\nfirst_name: 'Ada'\nlast_name: 'Lovelace'"]
-    end
-
-    subgraph DB["INTERNAL DATA LAYER"]
-        UserEntity[("User Database Model\nid, first, last, password_hash,\nmfa_secret, stripe_id")]
-    end
-
-    %% step: MobileApp → V1Router
-    MobileApp --> V1Router
-    %% step: WebDashboard → V2Router
-    WebDashboard --> V2Router
-
-    %% step: V1Router → V1DTO
-    V1Router --> V1DTO
-    %% step: V2Router → V2DTO
-    V2Router --> V2DTO
-
-    V1DTO <--> UserEntity
+    V1DTO <--> UserEntity[("User DB Model<br/>id, first, last, password_hash,<br/>mfa_secret, stripe_id")]
     V2DTO <--> UserEntity
 
     style V1DTO fill:#fef3c7,stroke:#d97706,stroke-width:2px
@@ -78,18 +55,15 @@ Link: <https://api.example.com/docs/migration-v2>; rel="deprecation"
 
 ```mermaid
 sequenceDiagram
-    actor User as 500,000 Mobile App Users
-    participant App as Mobile iOS App (Installed v1.2)
-    participant API as Backend Service (Unversioned)
+    actor User as 500k Users
+    participant App as iOS App (v1.2)
+    participant API as Unversioned API
 
-    Note over API: Backend developer executes schema migration:<br/>User address is made optional (allows NULL in database)
+    Note over API: DB migration: address allows NULL
     User->>App: Opens App
     App->>API: GET /api/user/profile
-    Note over API: Returns: {"name": "Ada", "address": null}
-    Note over App: Swift/Obj-C code expects String: user.address.uppercased()!
-    Note over App: Crash: NSInvalidArgumentException: nil object passed to nonnull parameter!
-    Note over User,App: Catastrophe: 500,000 apps crash immediately on launch!
-    Note over App: App store emergency review takes 48 hours to approve hotfix!
+    API-->>App: {"name": "Ada", "address": null}
+    Note over App: Swift expects String -> uppercased()!<br/>500k apps crash on launch (48h fix)
 ```
 
 ### The Incident
@@ -108,17 +82,16 @@ The backend team treated the change as a minor bugfix without realizing that **a
 
 ```mermaid
 sequenceDiagram
-    actor Attacker as Competitor / Malicious Actor
-    participant API as User Profile API
-    participant ORM as SQL Database ORM
+    actor Attacker as Attacker
+    participant API as User API
+    participant ORM as SQL ORM
 
     Attacker->>API: GET /api/v1/users/42
-    Note over API: Developer wrote: return db.Users.Find(42) (Dumps entire ORM object!)
-    API->>ORM: SELECT * FROM users WHERE id = 42 · 
-    ORM-->>API: Returns User Row
-    Note over API: json.Marshal() serializes EVERY struct field to HTTP response!
-    API-->>Attacker: 200 OK Body:<br/>{ "id": 42, "email": "alice@corp.com",<br/>  "password_hash": "$2b$12$e8f...",<br/>  "stripe_customer_id": "cus_98214",<br/>  "mfa_secret": "JBSWY3DPEHPK3PXP" }
-    Note over Attacker: Attacker steals complete MFA secret & password hashes for all users!
+    Note over API: db.Users.Find(42) (no DTO!)
+    API->>ORM: SELECT * FROM users WHERE id = 42
+    ORM-->>API: Full User Row
+    API-->>Attacker: 200 OK {id, email,<br/>pwd_hash, mfa_secret}
+    Note over Attacker: Steals MFA & password hashes!
 ```
 
 ### The Solution: Explicit DTOs (Data Transfer Objects)

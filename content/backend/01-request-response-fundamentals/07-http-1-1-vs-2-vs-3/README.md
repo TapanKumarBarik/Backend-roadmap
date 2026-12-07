@@ -17,50 +17,18 @@ What changes between versions is purely **how bytes are framed, multiplexed, and
 ## The Mental Model: Wire Transport Comparison
 
 ```mermaid
-flowchart TD
-    subgraph H1["HTTP/1.1: Serial Text on TCP"]
-        direction TB
-        H1Conn["1 TCP Connection"]
-        %% step: H1Conn → R1
-        H1Conn --> R1["Req 1: GET /index.html"]
-        %% step: R1 → S1
-        R1 --> S1["Wait for Resp 1..."]
-        %% step: S1 → R2
-        S1 --> R2["Req 2: GET /style.css (BLOCKED until Resp 1 finishes!)"]
-        style H1 fill:#fef2f2,stroke:#f87171,stroke-width:2px
-    end
-
-    subgraph H2["HTTP/2: Multiplexed Binary Streams on TCP"]
-        direction TB
-        H2Conn["1 TCP Connection"]
-        %% step: H2Conn → Mux
-        H2Conn --> Mux["Interleaved Binary Frames\nStream 1 (HTML) | Stream 3 (CSS) | Stream 5 (IMG)"]
-        %% step: Mux → Drop
-        Mux -.-> Drop["⚠️ Dropped TCP Packet!"]
-        %% step: Drop → Stall
-        Drop --> Stall["TCP HOL Blocking: ALL STREAMS STALLED until packet retransmits!"]
-        style H2 fill:#fffbeb,stroke:#fbbf24,stroke-width:2px
-    end
-
-    subgraph H3["HTTP/3: Independent Streams via QUIC on UDP"]
-        direction TB
-        H3Conn["QUIC Connection (UDP)"]
-        %% step: H3Conn → Q1
-        H3Conn --> Q1["Stream 1 (HTML): Lost Packet -> Stream 1 Retransmits Alone"]
-        %% step: H3Conn → Q2
-        H3Conn --> Q2["Stream 3 (CSS): Streams Uninterrupted! (0 Latency Penalty)"]
-        %% step: H3Conn → Q3
-        H3Conn --> Q3["Stream 5 (IMG): Streams Uninterrupted! (0 Latency Penalty)"]
-        style H3 fill:#f0fdf4,stroke:#4ade80,stroke-width:2px
-    end
+flowchart LR
+    H1["HTTP/1.1<br/>(TCP)"] --> H1B["Serial Req/Resp"] --> H1C["Req-Level HOL<br/>(Req 2 blocked)"]
+    H2["HTTP/2<br/>(TCP)"] --> H2B["Muxed Streams"] --> H2C["TCP HOL on Drop<br/>(All streams stall)"]
+    H3["HTTP/3<br/>(QUIC/UDP)"] --> H3B["Independent Streams"] --> H3C["No HOL Blocking<br/>(Stream 2 & 3 flow)"]
 
     classDef err fill:#ef4444,stroke:#b91c1c,stroke-width:2px,color:#fff;
     classDef warn fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
     classDef ok fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
 
-    class R2,Stall err;
-    class Drop warn;
-    class Q2,Q3 ok;
+    class H1C err;
+    class H2C warn;
+    class H3C ok;
 ```
 
 ---
@@ -105,18 +73,13 @@ In HTTP/1.1, the request line is plain text (`GET /users HTTP/1.1`). In binary H
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Mobile as Smartphone (Moving on 4G)
-    participant Edge as Edge CDN (HTTP/2 over TCP)
+    actor Mobile as Smartphone (4G)
+    participant Edge as Edge CDN (HTTP/2)
 
-    Note over Mobile,Edge: USER STREAMS VIDEO & FETCHES CHAT COMMENTS
-    Mobile->>Edge: Stream 1: Video Segment #12 (High bandwidth)
-    Mobile->>Edge: Stream 2: Chat Comments (Low latency JSON)
-    Mobile->>Edge: Stream 3: Like Heartbeat (Telemetry)
-
-    Note over Mobile,Edge: Car drives into tunnel: 2% Packet Loss occurs on Stream 1!
-    Note over Edge: TCP stack detects missing sequence packet for Stream 1
-    Note over Mobile: TCP in-order buffer holds back Stream 2 and Stream 3 data!
-    Note over Mobile: Chat interface completely freezes and spins, even though its packets arrived!
+    Mobile->>Edge: Stream 1: Video Segment #12
+    Mobile->>Edge: Stream 2: Chat Comments (JSON)
+    Mobile->>Edge: Stream 3: Telemetry Heartbeat
+    Note over Mobile,Edge: 2% Packet Loss on Stream 1!<br/>TCP holds back Stream 2 & 3 until Stream 1 retransmits;<br/>Chat UI freezes even though its packets arrived!
 ```
 
 ### The Incident
@@ -148,16 +111,14 @@ server {
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Dev as Engineering Team
-    participant User as 100,000 Active Users
-    participant Cache as User Browser Cache
+    participant Dev as Engineering
+    participant User as 100k Users
+    participant Cache as Browser Cache
 
-    Note over Dev: Under HTTP/1.1: "Bundle all JS into 1 mega file (vendor.js = 8MB)"
-    User->>Cache: First load: Downloads 8MB vendor.js (Takes 4 seconds)
-    Note over Dev: Dev fixes a 1-character typo in payment.js
-    Dev->>Dev: New build generates vendor.f78a.js
-    User->>Cache: Reload page: Hash changed! Entire 8MB bundle is invalidated!
-    User->>Cache: Re-downloads 8MB over mobile network again!
+    Note over Dev: HTTP/1.1: Bundle all JS into 8MB vendor.js
+    User->>Cache: First load: Downloads 8MB (4s)
+    Dev->>Dev: 1-char typo fix -> new hash vendor.f78a.js
+    User->>Cache: Hash changed! Re-downloads entire 8MB!
 ```
 
 ### The Shift from HTTP/1.1 to HTTP/2/3

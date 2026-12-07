@@ -9,27 +9,30 @@
 
 In production backend engineering, a request does not simply hit a database and return JSON. It traverses a strictly ordered onion architecture where each layer enforces a singular guarantee before handing control deeper into the stack.
 
+#### 1. Middleware Onion (Ingress -> Core)
+
 ```mermaid
 flowchart TD
-    Client["Client / Upstream Gateway"] --> MW1["1. Recovery & Panic Shield Middleware"]
-    MW1 --> MW2["2. Request ID & Distributed Tracing (X-Request-ID)"]
-    MW2 --> MW3["3. Rate Limiter & Token Bucket (Before Auth)"]
-    MW3 --> MW4["4. Authentication & RBAC Claim Verification"]
-    MW4 --> MW5["5. Context Deadline & Timeout Guard (3.0s Max)"]
-    
-    subgraph AppLayer ["Layered Application Boundary"]
-        MW5 --> Handler["HTTP Handler / Controller\n(DTO Parsing, Status Codes, RFC 9457)"]
-        Handler --> Service["Domain Service\n(Business Logic, Invariant Rules, Domain Errors)"]
-        Service --> Repo["Repository / Data Access\n(Keyset Pagination, DB Context Propagation)"]
-    end
-    
-    Repo --> DB[(Relational Storage / Database)]
-    
+    Client(["Client / Gateway"]) --> MW1["1. Recovery Shield"]
+    MW1 --> MW2["2. Request ID & Trace"]
+    MW2 --> MW3["3. Rate Limit (Pre-Auth)"]
+    MW3 --> MW4["4. Auth & RBAC"]
+    MW4 --> MW5["5. Context Timeout (3s)"]
+
     classDef mw fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
+    class MW1,MW2,MW3,MW4,MW5 mw;
+```
+
+#### 2. Layered Application Boundary
+
+```mermaid
+flowchart TD
+    Handler["HTTP Handler (DTO, RFC 9457)"] --> Service["Domain Service (Invariants)"]
+    Service --> Repo["Repository (Keyset, Ctx SQL)"]
+    Repo --> DB[("Relational Database")]
+
     classDef app fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
     classDef storage fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
-    
-    class MW1,MW2,MW3,MW4,MW5 mw;
     class Handler,Service,Repo app;
     class DB storage;
 ```
@@ -55,22 +58,16 @@ Within 4 minutes, the backend connection pool exhausted all 1,200 database conne
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Impatient Mobile Client
-    participant LB as API Gateway / Load Balancer
-    participant Svc as Backend API Instance
-    participant DB as Postgres Primary DB
+    actor User as Mobile Client
+    participant Svc as Gateway + API (No Ctx)
+    participant DB as Postgres Primary
 
-    User->>LB: POST /v1/orders (Tapp 1)
-    LB->>Svc: Forward Request (Timeout: 5s)
-    Svc->>DB: BEGIN Transaction + Row Locks (Heavy Query)
-    Note over User,LB: Client times out at 5.0s and terminates TCP connection
-    User--xLB: Client Disconnects
-    User->>LB: POST /v1/orders (Tapp 2)
-    LB->>Svc: Forward Request (New goroutine/thread)
-    Note over Svc,DB: Svc NEVER checked context cancellation!<br/>DB query continues executing for 38 seconds!
-    Svc->>DB: Heavy Query 1 finishes (Results discarded to nowhere)
-    Note over DB: All 1,200 connection pool slots locked by zombie queries!
-    LB-->>User: 504 Gateway Timeout (Complete System Outage)
+    User->>Svc: POST /v1/orders (Attempt 1)
+    Svc->>DB: BEGIN Tx + Row Locks (38s query)
+    User--xSvc: Client times out at 5s & disconnects
+    User->>Svc: POST /v1/orders (Retry)
+    Svc->>DB: Spawns 2nd 38s query (1st still running!)
+    Note over DB: 1,200 pool slots locked -> 504 Outage!
 ```
 
 ### The Root Cause

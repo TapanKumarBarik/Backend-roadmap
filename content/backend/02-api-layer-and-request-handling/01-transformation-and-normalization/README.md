@@ -18,18 +18,19 @@ Skipping normalization is the root cause of subtle, destructive data bugs:
 ## The Mental Model: The Ingestion & Transformation Pipeline
 
 ```mermaid
-flowchart TD
-    Raw(["Untrusted Input\n'  Ada@Example.COM  '"]) --> Step1["1. Type Coercion\nParse string '42' -> int 42"]
-    Step1 --> Step2["2. String Normalization\nTrim whitespace & lowercase: 'ada@example.com'"]
-    Step2 --> Step3["3. Unicode Canonicalization\nNormalize NFKC (Resolve homoglyphs & ligature variants)"]
-    Step3 --> Step4["4. Schema Validation\nVerify length, format, and bounds on normalized value"]
-    Step4 --> Step5["5. SQL Parameterized Storage\nSafely bind clean DTO to database queries"]
+flowchart LR
+    subgraph S1["1. Clean & Coerce"]
+        direction TB
+        Raw(["'  Ada@Example.COM  '"]) --> T1["Type Coercion & Trim\n+ NFKC Unicode Norm"]
+    end
+    subgraph S2["2. Validate & Store"]
+        direction TB
+        T2["Schema Validation\n(Length & Format)"] --> T3["Parameterized SQL\n(Safe DTO Storage)"]
+    end
+    S1 --> S2
 
-    style Step1 fill:#fee2e2,stroke:#ef4444,stroke-width:2px
-    style Step2 fill:#fef3c7,stroke:#f59e0b,stroke-width:2px
-    style Step3 fill:#e0e7ff,stroke:#6366f1,stroke-width:2px
-    style Step4 fill:#dcfce7,stroke:#22c55e,stroke-width:2px
-    style Step5 fill:#f3e8ff,stroke:#a855f7,stroke-width:2px
+    style S1 fill:#fef3c7,stroke:#f59e0b,stroke-width:2px
+    style S2 fill:#dcfce7,stroke:#22c55e,stroke-width:2px
 ```
 
 ---
@@ -51,26 +52,16 @@ flowchart TD
 
 ```mermaid
 sequenceDiagram
-    actor Mobile as Mobile User (iOS)
-    actor Desktop as Same User (Web Browser)
-    participant API as Auth API (Verbatim Storage)
-    participant DB as Postgres Users Table
+    actor User
+    participant API as Auth API
+    participant DB as Users DB
 
-    Note over Mobile: iOS autocorrect capitalizes first letter!
-    Mobile->>API: POST /signup (Email: "Sarah@example.com")
-    API->>DB: INSERT INTO users (email) VALUES ('Sarah@example.com') · 
-    DB-->>Mobile: Account Created (User ID: 101)
-
-    Note over Desktop: Months later, user signs in on desktop Chrome
-    Desktop->>API: POST /signup (Email: "sarah@example.com")
-    API->>DB: SELECT * FROM users WHERE email = 'sarah@example.com' · 
-    Note over DB: Standard SQL string equality compares exact bytes: NO MATCH!
-    API->>DB: INSERT INTO users (email) VALUES ('sarah@example.com') · 
-    Note over DB: Second duplicate account created! (User ID: 202)
-
-    Note over Desktop: User triggers password reset: updates User ID 202
-    Mobile->>API: Mobile app attempts login: fails because User ID 101 password never changed!
-    Note over Mobile: User locked out of purchase history and subscriptions!
+    User->>API: iOS: "Sarah@example.com"
+    API->>DB: INSERT "Sarah@..." (ID 101)
+    User->>API: Web: "sarah@example.com"
+    API->>DB: SELECT "sarah@..." -> 0 rows
+    API->>DB: INSERT "sarah@..." (ID 202)
+    Note over User,DB: Duplicate! Reset locks out iOS
 ```
 
 ### The Incident
@@ -95,16 +86,16 @@ CREATE UNIQUE INDEX idx_users_email_lower ON users (LOWER(email));
 
 ```mermaid
 sequenceDiagram
-    actor Attacker as Malicious Actor
-    participant API as API Server (No Unicode Normalization)
-    participant DB as User Database
+    actor Attacker
+    participant API as Auth API
+    participant DB as User DB
 
-    Note over Attacker: Attacker crafts email using Cyrillic small 'а' (U+0430)!<br/>Visually identical to Latin 'a' (U+0061)!
-    Attacker->>API: POST /register (Email: "\u0430dmin@company.com")
-    API->>DB: Check if email exists: "admin@company.com" (Latin)
-    Note over DB: No match! The bytes differ!
-    API->>DB: INSERT INTO users (email) VALUES ('\u0430dmin@company.com') · 
-    Note over Attacker: Attacker signs into internal portal as "admin@company.com"!<br/>Tricks employees into transferring funds via visual spoofing!
+    Note over Attacker: Uses Cyrillic 'а' (U+0430)
+    Attacker->>API: POST /register ("аdmin@co.com")
+    API->>DB: Lookup "admin@co.com" (Latin)
+    Note over DB: Bytes differ -> No match!
+    API->>DB: INSERT "аdmin@co.com"
+    Note over Attacker: Spoofs admin@co.com visually!
 ```
 
 ### The Solution: Unicode Normalization (NFKC)

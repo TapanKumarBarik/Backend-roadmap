@@ -16,18 +16,18 @@ Headers are the control plane of the web. While the request line specifies *what
 ## The Mental Model: 5 Functional Categories
 
 ```mermaid
-graph TD
-    H["HTTP Headers"] --> Gen["1. General Headers\n(Connection & Message Metadata)"]
-    H --> Req["2. Request Headers\n(Client Identity & Preferences)"]
-    H --> Res["3. Response Headers\n(Server Identity & Instructions)"]
-    H --> Rep["4. Representation Headers\n(Payload Type & Encoding)"]
-    H --> Sec["5. Security Headers\n(Browser Sandboxing & Hardening)"]
+flowchart LR
+    H["HTTP<br/>Headers"] --> Gen["General"]
+    H --> Req["Request"]
+    H --> Res["Response"]
+    H --> Rep["Representation"]
+    H --> Sec["Security"]
 
-    Gen --> GenEx["Date, Connection, Cache-Control"]
-    Req --> ReqEx["Host, Authorization, Accept, User-Agent"]
-    Res --> ResEx["Location, Set-Cookie, Server, Retry-After"]
-    Rep --> RepEx["Content-Type, Content-Length, Content-Encoding"]
-    Sec --> SecEx["HSTS, CSP, X-Frame-Options, X-Content-Type-Options"]
+    Gen --> GenEx["Date, Connection, Cache"]
+    Req --> ReqEx["Host, Auth, Accept, UA"]
+    Res --> ResEx["Location, Set-Cookie, Server"]
+    Rep --> RepEx["Content-Type, Length, Enc"]
+    Sec --> SecEx["HSTS, CSP, X-Frame-Options"]
 
     classDef root fill:#1e293b,stroke:#0f172a,stroke-width:2px,color:#fff;
     classDef gen fill:#6366f1,stroke:#4338ca,stroke-width:2px,color:#fff;

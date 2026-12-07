@@ -9,30 +9,35 @@
 
 In read-heavy architectures, writes route to the primary while read queries load-balance across replicas. The RYOW router pins the specific mutating user to the primary briefly to eliminate stale read anomalies.
 
+#### Write & Async Replication Flow
+
+```mermaid
+flowchart LR
+    W["Write (POST/PUT)"] --> Primary[("Postgres Primary")]
+    Primary -->|"Async WAL (~50ms)"| R1[("Replica 1")]
+    Primary -->|"Async WAL (~50ms)"| R2[("Replica 2")]
+
+    classDef primary fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    classDef replica fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+    class Primary primary;
+    class R1,R2 replica;
+```
+
+#### Read & RYOW Routing Flow
+
 ```mermaid
 flowchart TD
-    Client["Client Request"] --> Router{"Read / Write Router"}
-    
-    Router -- "Write (POST, PUT, DELETE)" --> Primary[("PostgreSQL Primary (Leader)\n• Accepts all writes\n• Emits WAL Stream")]
-    
-    Primary -->|"Async WAL Stream\n(Replication Lag: ~50ms)"| Replica1[("Read Replica 1")]
-    Primary -->|"Async WAL Stream"| Replica2[("Read Replica 2")]
-    
-    Router -- "Read (GET)" --> CheckPin{"User recently wrote?\n(Cookie/Header: last_write_ts < 5s)"}
-    
-    CheckPin -- "Yes (Pin to Primary)" --> Primary
-    CheckPin -- "No (Safe for Stale Read)" --> ReplicaPool{"Load Balancer\n(Round Robin)"}
-    
-    ReplicaPool --> Replica1
-    ReplicaPool --> Replica2
+    R["Read (GET)"] --> Check{"Wrote < 5s ago?"}
+    Check -- "Yes (RYOW)" --> P[("Primary")]
+    Check -- "No" --> LB["Replica LB"]
+    LB --> Replicas[("Replicas 1..N")]
 
     classDef primary fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
     classDef replica fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
     classDef check fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
-
-    class Primary primary;
-    class Replica1,Replica2 replica;
-    class Router,CheckPin,ReplicaPool check;
+    class P primary;
+    class Replicas replica;
+    class Check,LB check;
 ```
 
 ---
@@ -66,23 +71,17 @@ A user updated their account bio and avatar image:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as User Browser
-    participant API as API Server (Router)
-    participant Primary as PostgreSQL Primary
-    participant Replica as Read Replica (Lag: 1.4s)
+    participant API as API Router
+    participant Primary as Postgres Primary
+    participant Replica as Read Replica (1.4s lag)
 
-    User->>API: 1. POST /v1/profile {"bio": "Senior Backend Engineer"}
-    API->>Primary: UPDATE users SET bio = 'Senior Backend Engineer'
-    Primary-->>API: 200 OK (Committed to Primary WAL)
-    API-->>User: 200 OK (Redirecting to profile page...)
-    
-    User->>API: 2. GET /v1/profile (Immediately within 50ms)
-    Note over API: Router routes GET to read replica pool!
-    API->>Replica: SELECT bio FROM users WHERE id = 42 · 
-    Note over Replica: Replica WAL stream is 1,400ms BEHIND Primary!<br/>Replica still has old row: bio = "Junior Developer"!
-    Replica-->>API: bio = "Junior Developer"
-    API-->>User: 200 OK (Renders old stale bio!)
-    Note over User: User assumes application is broken!
+    Note over API: User submits POST /v1/profile
+    API->>Primary: UPDATE users SET bio = 'Senior Eng'
+    Primary-->>API: Committed to Primary WAL
+    Note over API: User redirects to GET /v1/profile
+    API->>Replica: SELECT bio FROM users WHERE id = 42
+    Note over Replica: WAL 1.4s behind; still has old bio!
+    Replica-->>API: bio = 'Junior Dev' (Stale!)
 ```
 
 ### The Root Cause

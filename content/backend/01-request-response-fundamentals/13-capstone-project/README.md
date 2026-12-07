@@ -17,34 +17,17 @@ In production engineering, you never encounter these concepts in isolation. A si
 
 ## The Architecture Blueprint
 
+#### Stage 1: Ingress, CORS & Routing
+
 ```mermaid
 flowchart TD
-    Client(["Client Request (curl / Browser)"]) --> TLS["1. TLS Termination & Protocol Negotiation\n(ALPN: h2, http/1.1)"]
-    %% step: TLS → Preflight
-    TLS --> Preflight{"2. Is Request an OPTIONS Preflight?"}
-    
-    Preflight -- Yes --> CORS["Emit CORS Headers:\nAccess-Control-Allow-Origin\nAccess-Control-Allow-Methods\nAccess-Control-Max-Age: 86400\n-> Return 204 No Content"]
-    Preflight -- No --> Router["3. Radix Router & Version Dispatch\n(/v1/products vs /v2/products)"]
-    
-    Router -- No Route Match --> C404["Return 404 Not Found\n(RFC 9457 Problem Details)"]
-    Router -- Method Not Allowed --> C405["Return 405 Method Not Allowed\n+ Allow: GET, POST"]
-    Router -- Matched Route --> Auth["4. Method & Security Validation"]
-
-    %% step: Auth → ETagCheck
-    Auth --> ETagCheck{"5. Conditional Request Check\n(If-None-Match == Current ETag?)"}
-    ETagCheck -- Match --> C304["Return 304 Not Modified\n(0 Body Bytes · Refresh Cache-Control)"]
-    ETagCheck -- No Match --> Serialize["6. DTO Serialization\n(Accept: application/json vs Protobuf)"]
-    
-    Serialize -- Unsupported Accept --> C406["Return 406 Not Acceptable"]
-    Serialize -- Serialized Body --> Compress{"7. Accept-Encoding: gzip?"}
-    
-    Compress -- Yes --> Gzip["Compress Payload with Gzip\n+ Content-Encoding: gzip"]
-    Compress -- No --> Raw["Raw Wire Body"]
-    
-    %% step: Gzip → Final
-    Gzip --> Final["8. Set Final Headers & Flush Wire:\nContent-Type, Content-Length\nCache-Control, Vary, Security Headers\n-> 200 OK"]
-    %% step: Raw → Final
-    Raw --> Final
+    Client(["Client"]) --> TLS["1. TLS + ALPN"]
+    TLS --> Preflight["2. OPTIONS?"]
+    Preflight -->|Yes| CORS["204 + CORS"]
+    Preflight -->|No| Router["3. Radix Router"]
+    Router -->|No Match| C404["404"]
+    Router -->|Bad Method| C405["405"]
+    Router -->|Matched| Stage2(["Stage 2"])
 
     classDef entry fill:#6366f1,stroke:#4338ca,stroke-width:2px,color:#fff;
     classDef decision fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
@@ -53,10 +36,32 @@ flowchart TD
     classDef proc fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
 
     class Client,TLS entry;
-    class Preflight,ETagCheck,Compress decision;
-    class C404,C405,C406 err;
-    class CORS,C304,Final ok;
-    class Router,Auth,Serialize,Gzip,Raw proc;
+    class Preflight decision;
+    class C404,C405 err;
+    class CORS,Stage2 ok;
+    class Router proc;
+```
+
+#### Stage 2: Validation, Serialization & Response
+
+```mermaid
+flowchart TD
+    ETagCheck["4-5. Auth & ETag Match?"] -->|Yes| C304["304 Not Modified"]
+    ETagCheck -->|No| Serialize["6. DTO Serialize"]
+    Serialize -->|Bad Accept| C406["406"]
+    Serialize -->|OK| Compress["7. Gzip?"]
+    Compress -->|Yes| Gzip["Gzip"] --> Final["8. 200 OK"]
+    Compress -->|No| Raw["Raw"] --> Final
+
+    classDef decision fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
+    classDef err fill:#ef4444,stroke:#b91c1c,stroke-width:2px,color:#fff;
+    classDef ok fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    classDef proc fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+
+    class ETagCheck,Compress decision;
+    class C406 err;
+    class C304,Final ok;
+    class Serialize,Gzip,Raw proc;
 ```
 
 ---
@@ -80,16 +85,13 @@ Your capstone project requires building a **Catalog & Inventory Service** withou
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Mobile Client App
-    participant Server as Custom Hand-Written HTTP Server
+    actor Client as Mobile Client
+    participant Server as Custom HTTP Server
 
-    Note over Client: Client executes GET /v1/products/1
     Client->>Server: GET /v1/products/1 HTTP/1.1
-    Note over Server: Server calculates length using string length instead of byte count!<br/>String has multi-byte Unicode emojis: "Rocket 🚀" (9 characters, but 12 bytes!)<br/>Server declares: Content-Length: 100
-    Note over Server: Server flushes actual payload (which is only 85 bytes long)
-    Server-->>Client: HTTP/1.1 200 OK [Content-Length: 100]<br/>Body: [Flushes 85 bytes and stops]
-    Note over Client: Client socket buffer received 85 bytes...<br/>Client WAITS for remaining 15 bytes forever!
-    Note over Client: Socket times out after 30 seconds -> 504 Gateway Timeout!
+    Note over Server: Uses string length (9 chars) vs UTF-8 bytes (12 bytes)!<br/>Declares Content-Length: 100, flushes 85 bytes
+    Server-->>Client: 200 OK [Content-Length: 100] + 85 bytes
+    Note over Client: Waits forever for missing 15 bytes -> 30s 504 Timeout!
 ```
 
 ### The Incident

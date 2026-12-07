@@ -26,50 +26,29 @@ When you know its exact wire anatomy, troubleshooting becomes trivial:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Client (cURL / Browser / App)
-    participant Transport as TCP Socket (Port 80/443)
-    participant Server as HTTP Server (Go / Node / Python)
+    actor Client as Client
+    participant Transport as TCP Socket
+    participant Server as HTTP Server
 
     Note over Client,Transport: Plain Text Stream (ASCII / UTF-8)
-    %% step: Client → Transport: Request Line: GET /users HTTP/1.1\r\n
-    Client->>Transport: 1. Request Line: GET /users HTTP/1.1\r\n
-    %% step: Client → Transport: Headers: Host: api.example.com\r\n
-    Client->>Transport: 2. Headers: Host: api.example.com\r\n
-    %% step: Client → Transport: Headers: Accept: application/json\r\n
-    Client->>Transport: 3. Headers: Accept: application/json\r\n
-    %% step: Client → Transport: Empty Line: \r\n (DELIMITER: Headers Done)
-    Client->>Transport: 4. Empty Line: \r\n (DELIMITER: Headers Done)
-
-    Note over Transport,Server: OS Kernel buffers & notifies runtime
-    %% step: Transport → Server: Kernel dispatches socket stream to App
-    Transport->>Server: Kernel dispatches socket stream to App
-
-    Note over Server: Server executes handler and writes response
-    %% step: Server → Transport: Status Line: HTTP/1.1 200 OK\r\n
-    Server->>Transport: 5. Status Line: HTTP/1.1 200 OK\r\n
-    %% step: Server → Transport: Headers: Content-Type: application/json\r\n
-    Server->>Transport: 6. Headers: Content-Type: application/json\r\n
-    %% step: Server → Transport: Headers: Content-Length: 27\r\n
-    Server->>Transport: 7. Headers: Content-Length: 27\r\n
-    %% step: Server → Transport: Empty Line: \r\n (DELIMITER: Body Starts)
-    Server->>Transport: 8. Empty Line: \r\n (DELIMITER: Body Starts)
-    %% step: Server → Transport: Body Bytes: {"status":"healthy"}
-    Server->>Transport: 9. Body Bytes: {"status":"healthy"}
-    %% step: Transport → Client: Delivered and parsed by Client
-    Transport-->>Client: Delivered and parsed by Client
+    Client->>Transport: Request Line: GET /users HTTP/1.1\r\n
+    Client->>Transport: Headers: Host, Accept + \r\n\r\n
+    Transport->>Server: Kernel dispatches stream to App
+    Note over Server: Executes handler & writes response
+    Server->>Transport: HTTP/1.1 200 OK + Headers + \r\n
+    Server->>Transport: Body: {"status":"healthy"}
+    Transport-->>Client: Delivered & parsed by Client
 ```
 
 When an HTTP/1.1 parser finishes reading the `\r\n\r\n` delimiter, it determines where the body ends using a strict RFC 9112 precedence tree:
 
 ```mermaid
-flowchart TD
-    Start["Headers End at CRLF-CRLF"] --> BothCheck{"Both Content-Length and Transfer-Encoding Present?"}
-    BothCheck -->|Yes| Reject["Reject 400 Bad Request (RFC 9112 Anti-Smuggling)"]
-    BothCheck -->|No| TECheck{"Has Transfer-Encoding chunked?"}
-    TECheck -->|Yes| Chunked["Read Hex Size Chunks Until 0-Byte Terminator"]
-    TECheck -->|No| CLCheck{"Has Content-Length N?"}
-    CLCheck -->|Yes| FixedBytes["Read Exact N Bytes (Not Characters!)"]
-    CLCheck -->|No| NoBody["0-Byte Request Body (or Read Until EOF on Response)"]
+flowchart LR
+    Start["Headers End<br/>(\r\n\r\n)"] --> Check["Framing<br/>Check"]
+    Check -->|CL & TE| Reject["400 Bad Request"]
+    Check -->|TE: chunked| Chunked["Read Hex Chunks"]
+    Check -->|CL: N| FixedBytes["Read N Bytes"]
+    Check -->|Neither| NoBody["0-Byte / EOF"]
 ```
 
 ### Anatomy of the Wire Format
@@ -181,36 +160,27 @@ Backend
 A financial dashboard running an Nginx reverse proxy fronting Python Gunicorn backend services discovered that non-admin users were intermittently receiving administrative settings payloads and seeing other users' session tokens.
 
 ```mermaid
-flowchart LR
-    Attacker["Attacker Client"]
-    LB["Front-End Proxy (Reads Content-Length)"]
-    Backend["Backend Service (Reads Transfer-Encoding)"]
-    Victim["Next User Request"]
-
-    Attacker -->|1. Sends POST with CL and TE plus smuggled GET admin| LB
-    LB -->|2. Forwards entire 13 bytes as single body| Backend
-    Backend -->|3. Stops at 0-chunk leaving GET admin buffered| Backend
-    Victim -->|4. Sends GET profile over shared socket| Backend
-    Backend -->|5. Executes smuggled GET admin with victim auth| Victim
+flowchart TD
+    Attacker["Attacker Client"] -->|1. POST with CL + TE + GET /admin| LB["Front-End Proxy (Reads CL)"]
+    LB -->|2. Forwards all bytes| Backend["Backend (Reads TE)"]
+    Backend -->|3. Stops at 0-chunk; GET /admin buffered| Backend
+    Victim["Next User"] -->|4. GET /profile on shared socket| Backend
+    Backend -->|5. Runs GET /admin with victim auth| Victim
 ```
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Attacker
-    participant Proxy as Front-End Proxy (Prioritizes Content-Length)
-    participant Backend as Backend Worker (Prioritizes Transfer-Encoding)
-    actor Victim as Next Legitimate User
+    actor Clients as Attacker / Victim
+    participant Proxy as Proxy (CL)
+    participant Backend as Backend (TE)
 
-    Attacker->>Proxy: POST / (CL: 42, TE: chunked) Body: 0\r\n\r\nGET /admin HTTP/1.1
-    Note over Proxy: Proxy reads 42 bytes via Content-Length and forwards intact
-    Proxy->>Backend: Persistent socket receives full 42 bytes
-    Note over Backend: Backend stops at 0\r\n\r\n chunk terminator
-    Note over Backend: Remaining "GET /admin HTTP/1.1" stays unread in socket buffer
-    Victim->>Proxy: GET /profile (Cookie: victim_session)
-    Proxy->>Backend: Reuses same persistent backend socket
-    Note over Backend: Appends victim headers onto buffered GET /admin!
-    Backend-->>Victim: Serves /admin payload or leaks victim headers
+    Clients->>Proxy: POST / (CL:42, TE:chunked) + GET /admin
+    Proxy->>Backend: Forwards 42 bytes via CL
+    Note over Backend: Stops at 0\r\n\r\n; GET /admin buffered
+    Clients->>Proxy: Victim: GET /profile (Cookie)
+    Proxy->>Backend: Reuses socket -> appends to GET /admin!
+    Backend-->>Clients: Leaks /admin or victim headers
 ```
 
 ### Root Cause Analysis: Desync Between Proxy and Backend

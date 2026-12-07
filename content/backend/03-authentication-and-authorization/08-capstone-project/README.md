@@ -9,41 +9,41 @@
 
 This capstone integrates every defense mastered in Track 3 into a single, cohesive security boundary:
 
+#### 1a. Stage 1: Ingress & Unified Authentication
+
 ```mermaid
 flowchart TD
-    Browser["Web Browser (Cookies)"] --> Ingress["Ingress / Load Balancer"]
-    APIClient["API / Mobile Client (Bearer JWT)"] --> Ingress
-    
-    Ingress --> RateLimiter["1. Sliding-Window Rate Limiter\n(Dual IP + Account Velocity)"]
-    RateLimiter --> AuthGate{"2. Identity Resolver\n(Cookie Session or Bearer JWT?)"}
-    
-    subgraph IdentityResolution ["Stage 1: Unified Authentication"]
-        AuthGate -- "Has sid Cookie" --> SessionValidator["Session Engine:\nVerify sid in Redis -> Resolve User"]
-        AuthGate -- "Has Bearer JWT" --> JWTValidator["JWT Engine:\nVerify RS256 Signature + Check JTI Denylist"]
-        AuthGate -- "Neither / Invalid" --> Anonymous["Unauthenticated Context"]
-    end
-    
-    SessionValidator & JWTValidator --> PrincipalBuilder["Construct Immutable Principal\n{ UserID, TenantID, Roles, Scopes }"]
-    
-    subgraph AccessControl ["Stage 2: Authorization & BOLA Defense"]
-        PrincipalBuilder --> PolicyEngine{"Role & Scope Check\n(RBAC / ABAC Policies)"}
-        PolicyEngine -- Insufficient Permissions --> Err403["403 Forbidden"]
-        PolicyEngine -- Authorized --> ScopedQuery["Data Layer Scoping:\nWHERE id = :id AND tenant_id = :tenant_id"]
-    end
-    
-    ScopedQuery --> BusinessHandler["Execute Business Logic"]
-    Anonymous --> PublicOnly{"Route Public?"}
-    PublicOnly -- No --> Err401["401 Unauthorized\nWWW-Authenticate: Bearer"]
-    PublicOnly -- Yes --> BusinessHandler
+    Gate{"Rate Limit -> Cookie/JWT?"}
+    Gate -- Cookie --> Sess["Verify sid in Redis"]
+    Gate -- JWT --> JWT["Verify RS256 + JTI"]
+    Gate -- None --> E401["401 (if private)"]
+    Sess & JWT --> Prin["Immutable Principal"]
+
+    classDef proc fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+    classDef check fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
+    classDef reject fill:#ef4444,stroke:#991b1b,stroke-width:2px,color:#fff;
+    class Sess,JWT,Prin proc;
+    class Gate check;
+    class E401 reject;
+```
+
+#### 1b. Stage 2: Authorization & BOLA Defense
+
+```mermaid
+flowchart TD
+    Prin["Immutable Principal"] --> Pol{"RBAC / ABAC Check"}
+    Pol -- Deny --> E403["403 Forbidden"]
+    Pol -- Allow --> Scoped["DB: WHERE id=:id AND tenant_id=:tid"]
+    Scoped --> Handler["Business Handler"]
 
     classDef proc fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
     classDef check fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
     classDef reject fill:#ef4444,stroke:#991b1b,stroke-width:2px,color:#fff;
     classDef success fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
-
-    class Browser,APIClient,Ingress,SessionValidator,JWTValidator,PrincipalBuilder,ScopedQuery,BusinessHandler proc;
-    class RateLimiter,AuthGate,PolicyEngine,PublicOnly check;
-    class Err403,Err401 reject;
+    class Prin,Scoped proc;
+    class Pol check;
+    class E403 reject;
+    class Handler success;
 ```
 
 ---
@@ -73,18 +73,15 @@ When the customer administrator pressed "Suspend User" in the admin dashboard:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Admin as Corporate Admin
-    actor Rogue as Fired Rogue Employee
-    participant Web as Web Dashboard Backend
-    participant Gateway as API Gateway (Stateless)
-    participant Redis as Central Revocation Cache
+    actor Admin
+    actor Rogue as Fired Employee
+    participant API as Web & API Gateway
 
-    Admin->>Web: POST /v1/users/42/suspend
-    Web->>Web: Deletes Cookie Sessions in DB OK!
-    Note over Web: BUG: Failed to broadcast JWT Revocation / Token Version Increment!
-    Rogue->>Gateway: GET /v1/contracts (Authorization: Bearer <30-day JWT>)
-    Gateway->>Gateway: Verify RS256 Signature (Valid!)<br/>Check Expiration (Valid for 14 more days!)
-    Gateway-->>Rogue: 200 OK + Confidential Contract PDF Data Dump!
+    Admin->>API: POST /users/42/suspend
+    Note over API: Deletes cookie sessions only!<br/>No JWT revocation broadcast
+    Rogue->>API: GET /contracts (30d JWT)
+    API->>API: RS256 & exp valid!
+    API-->>Rogue: 200 OK (Contracts Leaked)
 ```
 
 ### The Root Cause

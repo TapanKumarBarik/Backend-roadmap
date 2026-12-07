@@ -15,21 +15,23 @@ Module 03 established the execution mechanism of the middleware onion. This modu
 ## The Mental Model: Production Pipeline Order Flow
 
 ```mermaid
-flowchart TD
-    Inbound(["Inbound HTTP Request"]) --> L1["1. Recovery & Error Boundary\n(Catches all panics; returns RFC 9457 500)"]
-    L1 --> L2["2. Request ID & Tracing\n(Extracts or generates X-Request-ID)"]
-    L2 --> L3["3. Security Headers & CORS\n(Handles OPTIONS preflight; injects HSTS, nosniff)"]
-    L3 --> L4["4. Volumetric Rate Limiter\n(IP / Token Bucket check -> 429 Too Many Requests)"]
-    L4 --> L5["5. Structured Logging & Metrics\n(Logs method, path, status, and duration on egress)"]
-    L5 --> L6["6. Authentication & Context\n(Validates JWT -> Injects User into Request Context)"]
-    L6 --> L7["7. Response Compression\n(Brotli / Gzip encoding on egress)"]
-    L7 --> Handler(["Core Route Controller & Service Logic"])
+flowchart LR
+    subgraph Edge["1. Edge & Security"]
+        direction TB
+        L1["1. Recovery (500)"] --> L2["2. Request ID"]
+        L2 --> L3["3. CORS & Headers"]
+        L3 --> L4["4. Rate Limit (429)"]
+    end
+    subgraph App["2. App & Egress"]
+        direction TB
+        L5["5. Logging & Metrics"] --> L6["6. Auth & Context"]
+        L6 --> L7["7. Compression"]
+        L7 --> Handler(["Route Handler"])
+    end
+    Edge --> App
 
-    style L1 fill:#fee2e2,stroke:#ef4444,stroke-width:2px
-    style L3 fill:#fef3c7,stroke:#f59e0b,stroke-width:2px
-    style L4 fill:#fef3c7,stroke:#f59e0b,stroke-width:2px
-    style L6 fill:#e0e7ff,stroke:#6366f1,stroke-width:2px
-    style Handler fill:#dcfce7,stroke:#22c55e,stroke-width:2px
+    style Edge fill:#fef3c7,stroke:#f59e0b,stroke-width:2px
+    style App fill:#dcfce7,stroke:#22c55e,stroke-width:2px
 ```
 
 ---
@@ -51,23 +53,16 @@ flowchart TD
 
 ```mermaid
 sequenceDiagram
-    actor Attacker as Botnet (25,000 Requests / Sec)
-    participant Server as API Server (Misconfigured Pipeline)
-    participant Auth as 1. Authentication Middleware
-    participant Bcrypt as Bcrypt Password Hasher
-    participant RateLimiter as 2. Rate Limiter (WRONGLY PLACED INSIDE AUTH!)
-    participant DB as Postgres Database
+    actor Attacker as Botnet (25k req/s)
+    participant Auth as Auth + Bcrypt (No RateLimit)
+    participant DB as Postgres DB
 
-    Note over Server: Attacker floods /api/v1/login with fake passwords!
-    Attacker->>Server: POST /login {"email": "victim@corp.com", "password": "..."}
-    Server->>Auth: Ingress passes directly to Auth!
+    Attacker->>Auth: Flood POST /login
     Auth->>DB: Query user record
     DB-->>Auth: User Found
-    Auth->>Bcrypt: Verify password: bcrypt.CompareHashAndPassword()!
-    Note over Bcrypt: Bcrypt algorithm consumes 250ms of pure CPU time per hash!
-    Note over Bcrypt: 25,000 concurrent hashes exhaust all CPU cores! Server CPU hits 100%!
-    Note over RateLimiter: Rate Limiter is INSIDE Auth, so it NEVER ran!
-    Note over Server: Server crashes from CPU starvation! Legitimate users get 504 Gateway Timeout!
+    Note over Auth: bcrypt() burns 250ms CPU/req!
+    Note over Auth: RateLimit inside Auth never runs!
+    Auth-->>Attacker: 504 Timeout (CPU 100%)
 ```
 
 ### The Incident
@@ -100,19 +95,15 @@ router.Use(AuthMiddleware)        // 2. Only throttled, sanitized traffic reache
 
 ```mermaid
 sequenceDiagram
-    actor Browser as Single-Page Web App (SPA)
-    participant Edge as API Server
-    participant Auth as 1. Auth Middleware (WRONGLY PLACED OUTSIDE CORS!)
-    participant CORS as 2. CORS Middleware
+    actor Browser as SPA Browser
+    participant Auth as 1. Auth (Outside CORS)
+    participant CORS as 2. CORS (Unreached)
 
-    Note over Browser: Browser issues preflight: OPTIONS /api/v1/orders
-    Browser->>Edge: OPTIONS /api/v1/orders (No Authorization header!)
-    Edge->>Auth: Forward to Auth Middleware
-    Note over Auth: Inspects request: Missing 'Authorization: Bearer' header!
-    Auth-->>Browser: HTTP 401 Unauthorized: {"error": "Missing token"}
-    Note over Browser: Browser sees 401 on OPTIONS preflight!
-    Note over Browser: CORS Policy Error: Preflight response was not successful!
-    Note over Browser: Browser aborts the real POST request! Entire frontend breaks!
+    Browser->>Auth: OPTIONS /orders (No JWT)
+    Note over Auth: Missing Bearer token!
+    Auth-->>Browser: 401 Unauthorized
+    Note over CORS: CORS headers never added!
+    Note over Browser: Browser blocks real POST!
 ```
 
 ### The Root Cause & The Fix

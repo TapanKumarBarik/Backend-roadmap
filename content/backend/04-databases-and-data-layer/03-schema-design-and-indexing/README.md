@@ -9,25 +9,27 @@
 
 A B-Tree index maintains a self-balancing tree of sorted keys pointing directly to physical 8 KB table pages (heap blocks).
 
+#### Full Table Scan (Without Index) — O(N) IOPS
+
 ```mermaid
 flowchart TD
-    subgraph SequentialScan ["Full Table Scan (Without Index) — O(N) IOPS"]
-        Query1["SELECT * FROM orders WHERE customer_id = 42;"] --> ReadAll["Read ALL 10,000,000 Heap Pages from Disk (30+ GB I/O)"]
-        ReadAll --> FilterAll["Filter row by row in CPU RAM -> High Latency (8.5s)"]
-    end
-
-    subgraph BTreeLookup ["B-Tree Index Scan — O(log N) IOPS"]
-        Query2["SELECT * FROM orders WHERE customer_id = 42;"] --> Root["Root Node (In-Memory Page)"]
-        Root --> Internal["Internal Branch Page: customer_id 1..100"]
-        Internal --> Leaf["Leaf Page: Pointer to exact row (Block 402, Offset 14)"]
-        Leaf --> HeapFetch["Direct Heap Fetch: Read 1 Page (0.001s, <2ms)"]
-    end
+    Query1["WHERE customer_id = 42"] --> ReadAll["Read 10M Heap Pages (30+ GB I/O)"]
+    ReadAll --> FilterAll["Filter in RAM (8.5s Latency)"]
 
     classDef slow fill:#ef4444,stroke:#991b1b,stroke-width:2px,color:#fff;
-    classDef fast fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
-
     class ReadAll,FilterAll slow;
-    class Root,Internal,Leaf,HeapFetch fast;
+```
+
+#### B-Tree Index Scan — O(log N) IOPS
+
+```mermaid
+flowchart TD
+    Query2["WHERE customer_id = 42"] --> Root["Root -> Branch (In-Memory)"]
+    Root --> Leaf["Leaf Page (Block 402, Off 14)"]
+    Leaf --> HeapFetch["Direct Heap Fetch (1 Page, <2ms)"]
+
+    classDef fast fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    class Root,Leaf,HeapFetch fast;
 ```
 
 ---
@@ -76,16 +78,16 @@ During peak morning delivery scans, query latency skyrocketed from 15ms to 12.8 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Courier Device App
-    participant DB as PostgreSQL Engine
-    participant Disk as NVMe Storage
+    actor Client as Courier App
+    participant DB as PostgreSQL
+    participant Disk as NVMe Disk
 
-    Client->>DB: Query shipments WHERE updated_at >= '2026-11-01' AND tenant_id = 'tenant_fedex' AND status = 'IN_TRANSIT'
-    Note over DB: Index begins with RANGE column: (updated_at, tenant_id, status)!<br/>Because updated_at is a range (>=), B-Tree CANNOT use tenant_id or status!
-    DB->>Disk: Index Scan must inspect ALL 14,000,000 rows matching updated_at >= Nov 1!
-    DB->>Disk: Performs 14,000,000 Heap Fetches to check tenant_id & status manually!
-    Note over DB: Buffer Pool completely evicted by massive scan!
-    DB-->>Client: 504 Gateway Timeout (12.8s execution)
+    Client->>DB: WHERE updated_at >= Nov 1 AND tenant = X
+    Note over DB: Index (updated_at, tenant_id, status)<br/>stops at range column updated_at!
+    DB->>Disk: Scan all 14M rows >= Nov 1
+    DB->>Disk: 14M Heap Fetches to filter tenant
+    Note over DB: Buffer Pool evicted!
+    DB-->>Client: 504 Timeout (12.8s)
 ```
 
 ### The Root Cause

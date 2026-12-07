@@ -9,41 +9,34 @@
 
 Modern developer platforms (Stripe, GitHub, OpenAI) use structured, prefixed API keys. The prefix enables secret scanners (e.g. GitHub Secret Scanning) to detect leaked credentials immediately, while the hash prevents exposure if the database is dumped.
 
+#### 1a. Key Generation (Show Once)
+
 ```mermaid
 flowchart TD
-    subgraph Minting ["Key Generation (Show Once)"]
-        %% step: Gen → HashGen
-        Gen["Generate: prefix + '_' + CSPRNG(32 bytes)\nExample: sk_live_8f3a...c1"] --> HashGen["Compute SHA-256 Hash:\nhash = SHA256(raw_key)"]
-        %% step: HashGen → StoreDB
-        HashGen --> StoreDB[("Store in DB:\n{ id, key_hash, prefix, last4, scopes, tenant_id }")]
-        %% step: Gen → ShowUser
-        Gen --> ShowUser["Display Raw Key to User ONCE\n(Never logged, never recoverable)"]
-    end
-
-    subgraph Verification ["Request Authentication (Runtime)"]
-        %% step: Req → Extract
-        Req["Incoming Request: Authorization: Bearer sk_live_..."] --> Extract["Extract Key & Hash with SHA-256"]
-        %% step: Extract → DBLookup
-        Extract --> DBLookup[("Lookup DB by SHA-256 Hash\nor Key Prefix Pivot")]
-        %% step: DBLookup → Found
-        DBLookup --> Found{"Key Exists & Active?"}
-        Found -- No --> Err401["401 Unauthorized: Invalid API Key"]
-        Found -- Yes --> TimeComp{"Constant-Time Hash Comparison\nsubtle.ConstantTimeCompare()"}
-        TimeComp -- Mismatch --> Err401
-        TimeComp -- Match --> ScopeCheck{"Has Required Scope & Rate Limit?"}
-        ScopeCheck -- No --> Err403["403 Forbidden: Insufficient Key Scope"]
-        ScopeCheck -- Yes --> InjectContext["Inject Machine Identity -> Context"]
-    end
+    Gen["Gen: sk_live_ + CSPRNG(32B)"] --> Hash["SHA-256(raw_key)"]
+    Hash --> DB[("DB: {id, key_hash, prefix, scopes}")]
+    Gen --> Show["Show Raw Key ONCE"]
 
     classDef proc fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+    class Gen,Hash,Show proc;
+```
+
+#### 1b. Request Authentication (Runtime)
+
+```mermaid
+flowchart TD
+    Found{"SHA-256 Key Active?"} -- No --> E401["401 Invalid Key"]
+    Found -- Yes --> Scope{"Scope & Rate OK?"}
+    Scope -- No --> E403["403 Forbidden"]
+    Scope -- Yes --> Ok["Inject Identity"]
+
     classDef check fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
     classDef reject fill:#ef4444,stroke:#991b1b,stroke-width:2px,color:#fff;
     classDef success fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
 
-    class Gen,HashGen,ShowUser,Extract proc;
-    class Found,TimeComp,ScopeCheck check;
-    class Err401,Err403 reject;
-    class InjectContext success;
+    class Found,Scope check;
+    class E401,E403 reject;
+    class Ok success;
 ```
 
 ---
@@ -69,20 +62,18 @@ Within 9 minutes, automated threat crawlers scraped the repository, extracted 1,
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Attacker as Automated Git Scraper
-    participant DB as Postgres DB (Staging Dump)
-    participant API as AI Inference API Server
-    participant Cloud as Cloud GPU Provider
+    actor Attacker as Git Scraper
+    participant DB as Leaked DB
+    participant API as AI API & GPU
 
-    Note over DB: Table stores raw keys: "sk_live_xyz123"<br/>Accidentally committed to public GitHub repository!
-    Attacker->>DB: Scrapes 1,400 Plaintext API Keys in 9 minutes
-    loop 5,000 requests/sec across 1,400 keys
-        Attacker->>API: POST /v1/chat/completions (Authorization: Bearer sk_live_xyz123)
-        API->>DB: SELECT * WHERE api_key = 'sk_live_xyz123' -> Found!
-        API->>Cloud: Dispatch Multi-GPU LLM Inference Job
-        Cloud-->>API: Job Completed ($0.12 per call)
+    Note over DB: Raw keys committed to<br/>public GitHub repo
+    Attacker->>DB: Scrapes 1,400 keys in 9m
+    loop 5,000 req/s across 1,400 keys
+        Attacker->>API: POST /chat (Bearer sk_live_...)
+        API->>DB: Match raw api_key -> Valid!
+        API-->>Attacker: GPU Inference ($0.12/call)
     end
-    Note over Cloud: $186,000 GPU billing accrued before emergency shutdown!
+    Note over API: $186k GPU bill in 14h!
 ```
 
 ### The Root Cause

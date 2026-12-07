@@ -18,24 +18,20 @@ Hand-written documentation (wikis, Notion pages, Google Docs) drifts out of date
 
 ```mermaid
 flowchart TD
-    Contract["Single Source of Truth:\nOpenAPI 3.1 Specification\n(openapi.yaml / openapi.json)"]
-    
-    Contract --> Doc["1. Live Interactive Documentation\n- Swagger UI (/docs)\n- Redoc (/redoc)\n- Try-it-out HTTP console"]
-    
-    Contract --> SDK["2. Automated Client SDK Generation\n- TypeScript Axios Client\n- Swift iOS SDK\n- Go Client Library"]
-    
-    Contract --> Mock["3. Mock Servers (Prism / WireMock)\n- Frontend builds against fake server\n- 0-day integration before backend exists"]
-    
-    Contract --> Gateway["4. API Gateway Contract Validation\n- Cloudflare / Envoy / Kong\n- Drops invalid payloads before reaching code"]
-    
-    Contract --> CI["5. CI/CD Contract Testing (oasdiff)\n- Fails PR if breaking changes detected"]
+    Contract["OpenAPI 3.1 Spec (openapi.yaml)"] --> Dev
+    Contract --> Ops
+    subgraph Dev["Dev & Testing"]
+        direction TB
+        Doc["1. Docs (Swagger)"] ~~~ SDK["2. SDKs (TS / Go)"] ~~~ Mock["3. Mocks (Prism)"]
+    end
+    subgraph Ops["Runtime & CI"]
+        direction TB
+        GW["4. Gateway Check"] ~~~ CI["5. CI (oasdiff)"]
+    end
 
     style Contract fill:#e0e7ff,stroke:#6366f1,stroke-width:2px
-    style Doc fill:#dcfce7,stroke:#22c55e,stroke-width:2px
-    style SDK fill:#fef3c7,stroke:#f59e0b,stroke-width:2px
-    style Mock fill:#fee2e2,stroke:#ef4444,stroke-width:2px
-    style Gateway fill:#fce7f3,stroke:#ec4899,stroke-width:2px
-    style CI fill:#f3e8ff,stroke:#a855f7,stroke-width:2px
+    style Dev fill:#dcfce7,stroke:#22c55e,stroke-width:2px
+    style Ops fill:#fef3c7,stroke:#f59e0b,stroke-width:2px
 ```
 
 ---
@@ -103,19 +99,14 @@ security:
 
 ```mermaid
 sequenceDiagram
-    actor Cron as Enterprise Partner Billing Cron Job
-    participant API as Order Processing Backend
-    participant DB as Postgres Database
+    actor Cron as Partner Billing Cron
+    participant API as Order API
+    participant DB as Postgres DB
 
-    Note over API: Developer refactors code: renames JSON field from 'customer_id' to 'account_id'!
-    Note over API: Change deployed to production without updating OpenAPI spec or notifying clients!
-    
+    Note over API: Renamed 'customer_id' -> 'account_id'<br/>without updating OpenAPI spec!
     Cron->>API: GET /v1/orders/10294
-    API-->>Cron: HTTP 200 OK {"id": 10294, "account_id": "cust_882", "total": 450.00}
-    
-    Note over Cron: Partner Python SDK parses response: client.customer_id.upper()!
-    Note over Cron: FATAL CRASH: AttributeError: 'NoneType' object has no attribute 'upper'!
-    Note over Cron: Enterprise billing script crashes! $2,400,000 in monthly invoice processing halted!
+    API-->>Cron: 200 OK {"account_id": "cust_882"}
+    Note over Cron: SDK reads client.customer_id.upper()<br/>AttributeError! $2.4M billing halted!
 ```
 
 ### The Incident
@@ -138,20 +129,16 @@ If a developer renames a field, deletes an enum value, or alters a status code, 
 
 ```mermaid
 sequenceDiagram
-    participant Frontend as Mobile & Web Teams
-    participant Backend as Backend Engineering Team
-    participant Prism as Prism Mock Server (Spec-First)
+    participant FE as Frontend Team
+    participant BE as Backend Team
+    participant Prism as Prism Mock Server
 
-    Note over Frontend,Backend: TRADITIONAL CODE-FIRST WORKFLOW (Blocked!)
-    Backend->>Backend: Spends 3 weeks designing DB, tables, and controllers...
-    Frontend-->>Frontend: Frontend engineers sit idle or build throwaway mock data!
-
-    Note over Frontend,Backend: MODERN SPEC-FIRST WORKFLOW (Parallel Execution!)
-    Backend->>Frontend: Day 1: Teams align and merge 'openapi.yaml' spec!
-    Frontend->>Prism: Boot Prism mock server: prism mock openapi.yaml
-    Frontend->>Frontend: Builds 100% of UI & state logic against live mock endpoints!
-    Backend->>Backend: Implements DB and services against the exact same spec!
-    Note over Frontend,Backend: Day 14: Backend deploys to staging -> Frontend switches URL -> 0 Integration Bugs!
+    Note over FE,BE: Spec-First Parallel Workflow
+    BE->>FE: Day 1: Merge openapi.yaml
+    FE->>Prism: prism mock openapi.yaml
+    Note over FE: Builds 100% UI against live mock
+    Note over BE: Builds DB & API against same spec
+    Note over FE,BE: Day 14: Swap URL -> 0 integration bugs!
 ```
 
 ### The Solution: Contract-First Architecture

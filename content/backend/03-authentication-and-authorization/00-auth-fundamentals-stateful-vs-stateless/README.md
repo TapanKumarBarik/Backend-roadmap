@@ -9,48 +9,52 @@
 
 Every protected backend system enforces a strict two-stage security boundary. First, the transport credential is verified to resolve the caller's identity; second, that identity is evaluated against the target resource and operation.
 
+#### Stage 1: Authentication (AuthN)
+
 ```mermaid
-flowchart TD
-    %% step: Client → Request
-    Client["Client / User Agent"] --> Request["Incoming Request + Credential Header"]
-    
-    subgraph AuthN ["Stage 1: Authentication (AuthN) — Who are you?"]
-        %% step: Request → CheckCred
-        Request --> CheckCred{"Credential Valid & Verified?"}
-        CheckCred -- No --> Err401["HTTP 401 Unauthorized\nWWW-Authenticate: Bearer"]
-        CheckCred -- Yes --> ResolveUser["Resolve Subject / Principal (User, Role, Scopes)"]
-    end
-    
-    subgraph AuthZ ["Stage 2: Authorization (AuthZ) — Are you allowed?"]
-        %% step: ResolveUser → CheckPolicy
-        ResolveUser --> CheckPolicy{"Has Permission on Resource?"}
-        CheckPolicy -- No --> Err403["HTTP 403 Forbidden\nCaller identity verified, action denied"]
-        CheckPolicy -- Yes --> Handler["Invoke Downstream Business Handler"]
-    end
+flowchart LR
+    Req["Request + Cred"] --> CheckCred{"Valid Cred?"}
+    CheckCred -- No --> Err401["401 Unauthorized"]
+    CheckCred -- Yes --> Resolve["Resolve Principal"]
+
+    classDef reject fill:#ef4444,stroke:#991b1b,stroke-width:2px,color:#fff;
+    classDef proc fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+    class Err401 reject;
+    class Resolve proc;
+```
+
+#### Stage 2: Authorization (AuthZ)
+
+```mermaid
+flowchart LR
+    Resolve["Principal"] --> CheckPol{"Has Permission?"}
+    CheckPol -- No --> Err403["403 Forbidden"]
+    CheckPol -- Yes --> Handler["Business Handler"]
 
     classDef reject fill:#ef4444,stroke:#991b1b,stroke-width:2px,color:#fff;
     classDef success fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
     classDef proc fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
-    
-    class Err401,Err403 reject;
+    class Err403 reject;
     class Handler success;
-    class ResolveUser proc;
+    class Resolve proc;
 ```
 
 ### The Architectural Fork: Stateful Sessions vs Stateless Tokens
 
+#### Stateful Session Architecture
+
 ```mermaid
 flowchart LR
-    subgraph Stateful ["Stateful Session Architecture"]
-        Client1["Client"] -->|"Cookie: sid=s_98765"| API1["API Node"]
-        API1 -->|"Query Redis / DB"| SessionStore[("Central Session Store\n(Redis / DB)")]
-        SessionStore -->|"Hit / Revoked?"| API1
-    end
+    C1["Client"] -->|"Cookie: sid"| A1["API Node"]
+    A1 -->|"Lookup"| S1[("Redis / DB")]
+```
 
-    subgraph Stateless ["Stateless Token Architecture"]
-        Client2["Client"] -->|"Authorization: Bearer <jwt>"| API2["API Node"]
-        API2 -->|"Verify Signature (Secret/PubKey)"| Crypto["Local Crypto Verification\n(Zero Network / DB I/O)"]
-    end
+#### Stateless Token Architecture
+
+```mermaid
+flowchart LR
+    C2["Client"] -->|"Bearer <jwt>"| A2["API Node"]
+    A2 -->|"Verify Sig"| K2["Local Crypto\n(Zero DB I/O)"]
 ```
 
 ---
@@ -78,15 +82,15 @@ Despite account termination, the attacker used their active JWT to query interna
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Attacker as Rogue Ex-Employee
-    participant Gateway as Microservice Gateway
-    participant UserDB as Central PostgreSQL DB
+    actor Attacker as Ex-Employee
+    participant Gateway as API Gateway
+    participant DB as Postgres DB
 
-    Note over Attacker,UserDB: Employee terminated at 09:00 UTC#59 · DB account row set to ACTIVE=FALSE
-    Attacker->>Gateway: GET /v1/admin/export-users<br/>Authorization: Bearer <30-day JWT>
-    Gateway->>Gateway: Cryptographic Verification (HMAC-SHA256)
-    Note over Gateway: Signature is valid!<br/>exp timestamp is valid for 19 more days!<br/>Gateway NEVER checked PostgreSQL DB!
-    Gateway-->>Attacker: 200 OK + 2,400,000 Customer Records Dump
+    Note over Attacker,DB: 09:00 UTC: Terminated<br/>DB ACTIVE=FALSE
+    Attacker->>Gateway: GET /admin/export<br/>Bearer <30d JWT>
+    Gateway->>Gateway: Verify HMAC-SHA256
+    Note over Gateway: Sig & exp valid!<br/>Never checks DB
+    Gateway-->>Attacker: 200 OK (2.4M records)
 ```
 
 ### The Root Cause

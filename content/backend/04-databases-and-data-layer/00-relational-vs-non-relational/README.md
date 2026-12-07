@@ -9,26 +9,38 @@
 
 Selecting the correct storage paradigm depends on your query access patterns, data relationships, and consistency requirements:
 
+#### Relational vs Non-Relational Decision
+
 ```mermaid
-flowchart TD
-    DataReq["Storage & Query Requirement"] --> RelQ{"Requires Strict Foreign Keys,\nACID Transactions, & Joins?"}
-    
-    RelQ -- Yes --> Relational["Relational RDBMS (PostgreSQL, MySQL)\n• Schema-on-write\n• Strong ACID guarantees\n• Rich SQL joins"]
-    
-    RelQ -- No --> AccessPattern{"What is the Primary Access Pattern?"}
-    
-    AccessPattern -- "Key-Value / Cache\n(< 1ms latency)" --> KV["Key-Value (Redis, Memcached)\n• In-memory RAM\n• Sub-millisecond reads\n• Ephemeral sessions & rate limits"]
-    AccessPattern -- "Hierarchical / Unstructured\n(Polymorphic schema)" --> Doc["Document Store (MongoDB, Couchbase)\n• Schema-on-read\n• JSON/BSON embedded trees\n• High write flexibility"]
-    AccessPattern -- "High-Throughput Append\n(Logs, Metrics, IoT)" --> Column["Wide-Column / Time-Series (Cassandra, ClickHouse)\n• Distributed log-structured (LSM)\n• Linear write scalability\n• Partition-keyed queries"]
-    AccessPattern -- "Deep Connected Graph\n(Social, Fraud, Knowledge)" --> Graph["Graph Database (Neo4j, AWS Neptune)\n• Index-free adjacency\n• Multi-hop traversals\n• Relationship-first storage"]
+flowchart LR
+    DataReq["Storage Need"] --> RelQ{"Needs FKs &\nACID Joins?"}
+    RelQ -- Yes --> Relational["Relational RDBMS\n(PostgreSQL, MySQL)"]
+    RelQ -- No --> NoSQL["Non-Relational\n(See Below)"]
 
     classDef rdbms fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
     classDef nosql fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
     classDef check fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
 
     class Relational rdbms;
+    class NoSQL nosql;
+    class RelQ check;
+```
+
+#### Non-Relational Paradigm Selection
+
+```mermaid
+flowchart LR
+    Access{"Access Pattern?"}
+    Access -- "<1ms Cache" --> KV["Key-Value (Redis)"]
+    Access -- "Flexible JSON" --> Doc["Document (MongoDB)"]
+    Access -- "High Write / IoT" --> Column["Wide-Column (Cassandra)"]
+    Access -- "Deep Graph" --> Graph["Graph DB (Neo4j)"]
+
+    classDef nosql fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+    classDef check fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
+
     class KV,Doc,Column,Graph nosql;
-    class RelQ,AccessPattern check;
+    class Access check;
 ```
 
 ---
@@ -58,23 +70,19 @@ Because the document database lacked server-side foreign keys and efficient mult
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Shopper at Checkout
-    participant API as E-Commerce API Node
-    participant DocDB as Document Database (MongoDB)
+    actor User as Shopper
+    participant API as Checkout API
+    participant DocDB as MongoDB
 
-    User->>API: GET /v1/checkout/review (10 items in cart)
-    Note over API: Relational DB would execute 1 SQL query with 4 JOINs (~12ms).<br/>Document DB requires application-level join cascade!
-    API->>DocDB: 1. Fetch User Record
+    User->>API: GET /checkout/review (10 items)
+    API->>DocDB: Fetch User Record
     DocDB-->>API: User Data
-    loop For each of the 10 Cart Items
-        API->>DocDB: Fetch Product Metadata
-        API->>DocDB: Fetch Warehouse Inventory
-        API->>DocDB: Fetch Applied Discount Tier
-        API->>DocDB: Fetch Regional Tax Rules
+    loop For each of 10 Cart Items
+        API->>DocDB: Fetch Product + Inventory
+        API->>DocDB: Fetch Discount + Tax Rules
     end
-    Note over API,DocDB: 1 + (10 * 4) = 41 sequential network roundtrips!
-    Note over API: High concurrency triggers thread pool starvation & socket exhaustion!
-    API-->>User: 504 Gateway Timeout (Crash)
+    Note over API,DocDB: 41+ sequential roundtrips per request!
+    API-->>User: 504 Gateway Timeout (Pool Exhausted)
 ```
 
 ### The Root Cause
