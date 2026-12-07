@@ -58,11 +58,11 @@ They assumed the OWL reasoner would reject untitled papers and reject papers lin
 | **Best Used For** | ETL quality gates, API contracts, CI/CD checks | Integrating incomplete data, inferring new facts |
 
 ```mermaid
-flowchart LR
-    DATA["oa:paper_1 a :JournalArticle (no :title triple)"] --> OWA["OWL Reasoner (OWA)"]
+flowchart TD
+    DATA["oa:paper_1 a :JournalArticle<br/>(no :title triple)"] --> OWA["OWL Reasoner (OWA)"]
     DATA --> CWA["SHACL Validator (CWA)"]
-    OWA -->|"Missing = Unknown"| OK["Consistent (No Error!)"]
-    CWA -->|"Missing = Violation"| ERR["sh:Violation: minCount 1 failed!"]
+    OWA -->|"Missing = Unknown"| OK["Consistent<br/>(No Error!)"]
+    CWA -->|"Missing = Violation"| ERR["sh:Violation:<br/>minCount 1 failed!"]
 ```
 
 ---

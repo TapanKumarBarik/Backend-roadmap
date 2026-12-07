@@ -10,11 +10,11 @@ Congratulations! You have reached the **Capstone** of the **Ontologies & Knowled
 
 ```mermaid
 flowchart TD
-    M0["Modules 0-1: Setup, Graph Theory & Semantic Spectrum"] --> M23["Modules 2-3: Neo4j LPG & Cypher Querying"]
-    M0 --> M45["Modules 4-5: RDF, Turtle/JSON-LD & SPARQL"]
-    M45 --> M6["Module 6: RDFS, OWL 2, ODPs & SKOS"]
-    M6 --> M7["Module 7: OWA vs CWA, HermiT & pyshacl"]
-    M23 --> M8["Module 8: ETL, Entity Resolution, KGEs, GraphRAG & PROV-O"]
+    M0["Modules 0-1: Setup & Spectrum"] --> M23["Modules 2-3: Neo4j & Cypher"]
+    M0 --> M45["Modules 4-5: RDF & SPARQL"]
+    M45 --> M6["Module 6: RDFS, OWL 2 & SKOS"]
+    M6 --> M7["Module 7: OWA/CWA & pyshacl"]
+    M23 --> M8["Module 8: ETL, ER, KGEs, GraphRAG & PROV-O"]
     M7 --> M8
 ```
 
@@ -32,21 +32,18 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    participant SRC as "OpenAlex API / LLM Extractor"
-    participant ETL as "Python ETL + Blocking ER"
-    participant GATE as "pyshacl Validation Gate"
-    participant STORE as "Fuseki Named Graph + PROV-O"
-    participant DLQ as "dead_letter.ttl Quarantine"
+    participant ETL as "Source & ETL + ER"
+    participant GATE as "pyshacl Gate"
+    participant STORE as "Fuseki / DLQ"
 
-    SRC->>ETL: Raw JSONL / extracted triples
-    ETL->>ETL: Mint deterministic IRIs (oa:W1001)
-    ETL->>GATE: Validate batch against shapes/openalex-shapes.ttl
+    ETL->>ETL: Extract JSONL & mint IRIs (oa:W1001)
+    ETL->>GATE: Validate batch (openalex-shapes.ttl)
     alt conforms == True
-        GATE->>STORE: Load into Named Graph + stamp prov:Activity
+        GATE->>STORE: Load Named Graph + PROV-O
     else conforms == False
-        GATE->>DLQ: Quarantine invalid entities + SHACL report
+        GATE->>STORE: Route to dead_letter.ttl + report
     end
-    Note over STORE: Bad batch? Roll back via DROP GRAPH &lt · batch-iri&gt · 
+    Note over STORE: Rollback: DROP GRAPH <batch-iri>
 ```
 
 ---

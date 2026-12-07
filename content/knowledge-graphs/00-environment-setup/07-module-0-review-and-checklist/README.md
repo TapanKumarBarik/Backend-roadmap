@@ -23,12 +23,12 @@ Before diving into graph theory and Neo4j/RDF modeling, run through this synthes
 Every subsequent module builds on a dual-stack workspace (`LPG` via Neo4j + `RDF/OWL` via RDFLib, Protégé, and Fuseki) anchored by a single Python `3.12+` virtual environment and a local OpenAlex dataset slice:
 
 ```mermaid
-flowchart LR
-  ENV["Python 3.12+ .venv<br/>neo4j 6.x | rdflib 7.6.0<br/>pyshacl 0.40.2 | httpx"] -->|"Bolt :7687"| NEO["Neo4j 6.x<br/>LPG Store"]
-  ENV -->|"HTTP :3030"| FUS["Apache Jena Fuseki 6.3.0<br/>SPARQL Endpoint"]
-  ENV -->|"Reads/Writes .ttl"| TTL["ontologies/00-smoke-test.ttl<br/>data/openalex_slice.jsonl"]
-  PRO["Protégé 5.6.9 + HermiT"] -->|"Validates & Saves .ttl"| TTL
-  DOTENV[".env (gitignored)<br/>NEO4J_URI & NEO4J_PASSWORD"] -.->|"Injects Secrets"| ENV
+flowchart TD
+  DOTENV[".env (gitignored)<br/>NEO4J_URI & PASS"] -.->|"Secrets"| ENV
+  ENV["Python 3.12+ .venv<br/>neo4j | rdflib | pyshacl | httpx"] -->|"Bolt :7687"| NEO["Neo4j 6.x<br/>LPG Store"]
+  ENV -->|"HTTP :3030"| FUS["Fuseki 6.3.0<br/>SPARQL"]
+  ENV -->|"Reads/Writes"| TTL["00-smoke-test.ttl<br/>openalex_slice.jsonl"]
+  PRO["Protégé 5.6.9<br/>+ HermiT"] -->|"Saves .ttl"| TTL
 ```
 
 ---
@@ -48,16 +48,25 @@ flowchart LR
 
 When a health check fails in Module 0, follow this deterministic triage path rather than reinstalling packages blindly:
 
+#### Stage 1: Runtime & Neo4j Checks
+
 ```mermaid
 flowchart TD
-  START["Health Check Fails"] --> PY{"Python >= 3.12<br/>& .venv active?"}
+  START["Health Check Fails"] --> PY["1. Python >= 3.12 & .venv?"]
   PY -->|"No"| FIXPY["Activate .venv &<br/>pip install -r requirements.txt"]
-  PY -->|"Yes"| BOLT{"Neo4j Bolt :7687<br/>reachable?"}
-  BOLT -->|"No"| FIXBOLT["Check Docker/Aura status<br/>& verify .env URI/password"]
-  BOLT -->|"Yes"| FUS{"Fuseki :3030/kg/sparql<br/>returns 200?"}
-  FUS -->|"No"| FIXFUS["Start Fuseki server &<br/>create /kg dataset"]
-  FUS -->|"Yes"| DATA{"data/openalex_slice.jsonl<br/>exists & non-empty?"}
-  DATA -->|"No"| FIXDATA["Re-run OpenAlex fetch<br/>script from Lesson 0.6"]
+  PY -->|"Yes"| BOLT["2. Neo4j Bolt :7687 up?"]
+  BOLT -->|"No"| FIXBOLT["Check Docker/Aura &<br/>verify .env URI/password"]
+  BOLT -->|"Yes"| NEXT["Proceed to Stage 2"]
+```
+
+#### Stage 2: Fuseki & Dataset Checks
+
+```mermaid
+flowchart TD
+  NEXT["From Stage 1"] --> FUS["3. Fuseki :3030/kg/sparql 200?"]
+  FUS -->|"No"| FIXFUS["Start Fuseki &<br/>create /kg dataset"]
+  FUS -->|"Yes"| DATA["4. openalex_slice.jsonl ready?"]
+  DATA -->|"No"| FIXDATA["Re-run OpenAlex fetch<br/>from Lesson 0.6"]
   DATA -->|"Yes"| PASS["Environment Ready for Module 1"]
 ```
 

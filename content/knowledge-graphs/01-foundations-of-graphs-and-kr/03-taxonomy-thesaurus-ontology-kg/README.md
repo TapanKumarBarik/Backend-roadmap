@@ -56,11 +56,11 @@ In Knowledge Engineering, semantic models sit along a **Semantic Spectrum** of i
 ## Visual Diagram
 
 ```mermaid
-flowchart LR
-  CV["Controlled Vocabulary<br/>(Approved Terms)"] --> TX["Taxonomy<br/>(Parent / Child Tree)"]
-  TX --> TH["Thesaurus (SKOS)<br/>(+ Synonyms & Related)"]
-  TH --> ON["Ontology (OWL 2)<br/>(+ Axioms & Constraints)"]
-  ON --> KG["Knowledge Graph<br/>(Ontology + Real Instances)"]
+flowchart TD
+  CV["Controlled Vocabulary"] --> TX["Taxonomy (Parent / Child)"]
+  TX --> TH["Thesaurus / SKOS (+ Synonyms)"]
+  TH --> ON["Ontology / OWL 2 (+ Axioms)"]
+  ON --> KG["Knowledge Graph (Ontology + Data)"]
 ```
 
 *Caption: Moving left to right along the Semantic Spectrum increases semantic precision and machine reasoning power.*

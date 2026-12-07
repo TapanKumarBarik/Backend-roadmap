@@ -55,14 +55,18 @@ In this lesson, you will compare all three models concretely—and simulate in P
 
 ## Visual Diagram
 
+#### Relational (JOIN at Read Time)
+
 ```mermaid
 flowchart LR
-  subgraph Relational["Relational (JOIN at Read Time)"]
-    T1["authors"] -.->|"FK join"| T2["authorships"] -.->|"FK join"| T3["works"]
-  end
-  subgraph Graph["Graph (Direct Edge Pointer)"]
-    A["Author: Ada"] -->|"AUTHORED"| W["Work: Paper 1"]
-  end
+  T1["authors"] -.->|"FK join"| T2["authorships"] -.->|"FK join"| T3["works"]
+```
+
+#### Graph (Direct Edge Pointer)
+
+```mermaid
+flowchart LR
+  A["Author: Ada"] -->|"AUTHORED"| W["Work: Paper 1"]
 ```
 
 *Caption: Relational tables resolve connections via foreign-key joins at query time, whereas graph models store direct typed relationships.*

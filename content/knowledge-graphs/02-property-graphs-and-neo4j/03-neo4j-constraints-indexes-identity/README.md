@@ -48,7 +48,7 @@ In Neo4j, **indexes** find your *starting nodes* fast, and **constraints** prote
 ## Diagram: How Indexes + Adjacency Work Together
 
 ```mermaid
-flowchart LR
+flowchart TD
   Q["Query: Find 2025 Works by Author A1"] --> IDX["1. Range/Unique Index Lookup<br/>Find Author A1 in O(log N)"]
   IDX --> ADJ["2. Index-Free Adjacency<br/>Follow [:AUTHORED] pointers in O(1) per hop"]
   ADJ --> RES["Filter Work.publication_year = 2025"]

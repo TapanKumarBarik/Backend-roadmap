@@ -71,8 +71,8 @@ Think of the difference between a **printed phonebook** and the **World Wide Web
 ## Visual Diagram: From 1-Star PDF to 5-Star FAIR Linked Data
 
 ```mermaid
-flowchart LR
-  S1["1★ PDF"] --> S2["2★ Excel"] --> S3["3★ CSV/JSON"] --> S4["4★ RDF + IRIs"] --> S5["5★ Linked to Wikidata / ORCID / ROR"]
+flowchart TD
+  S1["1★ PDF"] --> S2["2★ Excel"] --> S3["3★ CSV / JSON"] --> S4["4★ RDF + IRIs"] --> S5["5★ Linked to Wikidata / ORCID / ROR"]
 ```
 
 ---

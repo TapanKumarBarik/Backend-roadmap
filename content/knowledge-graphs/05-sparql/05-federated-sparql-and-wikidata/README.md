@@ -61,8 +61,8 @@ Think of **`SERVICE <endpoint>`** like an **API-backed microservice join** insid
 ## Visual Diagram: Federated SPARQL Execution
 
 ```mermaid
-flowchart LR
-  LOC["Local Graph / Fuseki<br/>(oa:I1 owl:sameAs wd:Q49108)"] -->|"SERVICE <wikidata/sparql>"| WD["Live Wikidata Endpoint<br/>(wdt:P17 Country, wdt:P571 Founded)"]
+flowchart TD
+  LOC["Local Graph / Fuseki<br/>(oa:I1 owl:sameAs wd:Q49108)"] -->|"SERVICE &lt;wikidata/sparql&gt;"| WD["Live Wikidata Endpoint<br/>(wdt:P17 Country, wdt:P571 Founded)"]
   WD -->|"Joined Bindings"| RES["Enriched Local Result"]
 ```
 

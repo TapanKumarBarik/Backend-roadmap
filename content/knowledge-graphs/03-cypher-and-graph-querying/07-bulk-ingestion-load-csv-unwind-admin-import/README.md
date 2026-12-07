@@ -29,10 +29,10 @@ The production sweet spot is **`UNWIND $rows AS row` batching** (500–2,000 row
 | **`neo4j-admin database import`** | Fastest (millions/sec) | No (empty DB only) | **No** (offline local/self-hosted only) | Initial billion-edge bootstrap |
 
 ```mermaid
-flowchart LR
+flowchart TD
   JSONL["data/openalex_slice.jsonl"] -->|"Chunk 500-1,000 rows"| UNW["UNWIND $rows AS row"]
   UNW -->|"Idempotent"| MERGEW["MERGE (:Work)"]
-  MERGEW -->|"FOREACH authorships"| AUTH["MERGE (:Author)-[:HAS_AUTHORSHIP]->(:Authorship)-[:FOR_WORK]->(:Work)"]
+  MERGEW -->|"FOREACH authorships"| AUTH["MERGE (:Author)-[:HAS_AUTHORSHIP]-><br/>(:Authorship)-[:FOR_WORK]->(:Work)"]
 ```
 
 ---

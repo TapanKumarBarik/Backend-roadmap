@@ -64,7 +64,7 @@ Think of an **RDF Dataset** as a **multi-tab spreadsheet workbook** (or a **Git 
 ## Visual Diagram: RDF Dataset Partitioning
 
 ```mermaid
-flowchart TB
+flowchart LR
   DS["RDF Dataset"] --> DG["Default Graph<br/>(Merged View / Metadata)"]
   DS --> G1["Named Graph: graph/ontology<br/>(TBox Classes & Properties)"]
   DS --> G2["Named Graph: graph/openalex<br/>(Curated CC0 Facts)"]

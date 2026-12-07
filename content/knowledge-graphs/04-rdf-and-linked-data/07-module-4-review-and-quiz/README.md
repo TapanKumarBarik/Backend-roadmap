@@ -22,11 +22,17 @@ You have completed the RDF & Linked Data foundations! You can now model facts as
 
 ```mermaid
 flowchart LR
-  T["Triples & IRIs (4.1)"] --> NG["Named Graphs / TriG (4.2)"]
-  NG --> SER["Turtle / N-Triples / JSON-LD (4.3)"]
-  SER --> R12["RDF 1.2 Triple Terms (4.4)"]
-  R12 --> FAIR["5-Star Linked Data & FAIR (4.5)"]
-  FAIR --> VOC["schema, dcterms, foaf, skos, prov (4.6)"]
+  subgraph S1["Core Model"]
+    direction TB
+    T["4.1 Triples & IRIs"] --> NG["4.2 Named Graphs"]
+    NG --> SER["4.3 Turtle, NT, JSON-LD"]
+  end
+  subgraph S2["FAIR & Vocabs"]
+    direction TB
+    R12["4.4 RDF 1.2 Metadata"] --> FAIR["4.5 5-Star & FAIR"]
+    FAIR --> VOC["4.6 Core Vocabularies"]
+  end
+  S1 --> S2
 ```
 
 ---
@@ -35,15 +41,23 @@ flowchart LR
 
 Choosing the wrong RDF serialization creates unnecessary parser overhead or breaks Named Graph provenance. Use this decision gate:
 
+#### Quads: Preserving Named Graph IRIs
+
 ```mermaid
 flowchart TD
-  START["Need to serialize RDF?"] --> NG{"Must preserve<br/>Named Graph IRIs?"}
-  NG -->|"Yes"| HUMAN{"Human-readable or<br/>streaming bulk load?"}
+  NG["Preserve Named Graph IRIs?"] -->|"Yes"| HUMAN{"Human-readable or<br/>bulk streaming?"}
   HUMAN -->|"Human-readable"| TRIG["Use TriG (.trig)"]
   HUMAN -->|"Streaming"| NQ["Use N-Quads (.nq)"]
-  NG -->|"No"| API{"Serving JSON REST API<br/>or Web Frontend?"}
+  NG -->|"No"| TRIPLES["See Single-Graph<br/>Decision Below"]
+```
+
+#### Triples: Single-Graph Serialization
+
+```mermaid
+flowchart TD
+  API["JSON REST API or Web Frontend?"]
   API -->|"Yes"| JSONLD["Use JSON-LD (.jsonld)<br/>with explicit @context"]
-  API -->|"No"| STREAM{"Line-by-line streaming<br/>without prefix state?"}
+  API -->|"No"| STREAM["Line-by-line streaming<br/>without prefix state?"]
   STREAM -->|"Yes"| NT["Use N-Triples (.nt)"]
   STREAM -->|"No"| TTL["Use Turtle (.ttl)<br/>Default for Ontologies & Git"]
 ```

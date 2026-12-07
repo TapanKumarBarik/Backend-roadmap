@@ -74,10 +74,10 @@ That is why multiple `rdfs:domain` (or `rdfs:range`) declarations mean **`AND`**
 > **RDFS Is Not a Validation Gate:** Adding `rdfs:domain` or `rdfs:range` will **never** reject an untyped or mistyped triple. Instead, a reasoner adds *new* `rdf:type` triples. If you want to reject bad data, use **SHACL** (Module 7).
 
 ```mermaid
-flowchart LR
-  FACT["Explicit Fact:<br/>oa:X :leadAuthored oa:W1"] --> SUBP["rdfs:subPropertyOf -> oa:X :authored oa:W1"]
-  SUBP --> DOM["rdfs:domain :Author -> oa:X a :Author"]
-  SUBP --> RNG["rdfs:range :Work -> oa:W1 a :Work"]
+flowchart TD
+  FACT["Explicit Fact:<br/>oa:X :leadAuthored oa:W1"] -->|"rdfs:subPropertyOf"| SUBP["Inferred:<br/>oa:X :authored oa:W1"]
+  SUBP -->|"rdfs:domain :Author"| DOM["Inferred:<br/>oa:X a :Author"]
+  SUBP -->|"rdfs:range :Work"| RNG["Inferred:<br/>oa:W1 a :Work"]
 ```
 
 *Caption: One explicit triple triggers property-hierarchy, domain, and range entailments in RDFS.*

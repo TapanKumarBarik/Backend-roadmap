@@ -54,13 +54,13 @@ In this lesson, you will install **Protégé 5.6.9** (the standard open-source o
 ## Workflow Diagram
 
 ```mermaid
-flowchart LR
-  ED["Author Classes & Axioms<br/>in Protégé 5.6.9"] --> SAV["Save as Turtle (.ttl)<br/>ontologies/00-smoke-test.ttl"]
+flowchart TD
+  ED["Author Classes & Axioms<br/>Protégé 5.6.9"] --> SAV["Save Turtle (.ttl)<br/>00-smoke-test.ttl"]
   ED --> RSN["Start HermiT Reasoner"]
   RSN --> CHK{"Consistent?"}
-  CHK -->|"Yes"| INF["View Inferred Hierarchy<br/>& Individual Types"]
-  CHK -->|"No (Red Class)"| DBG["Click '?' Explanation<br/>Fix Contradiction"]
-  SAV --> PY["Parse & Count Triples<br/>in Python (rdflib 7.6.0)"]
+  CHK -->|"Yes"| INF["View Inferred<br/>Hierarchy & Types"]
+  CHK -->|"No (Red)"| DBG["Click '?' Explain<br/>Fix Contradiction"]
+  SAV --> PY["Parse & Count<br/>rdflib 7.6.0"]
 ```
 
 *Caption: The Protégé ontology authoring loop: define classes and axioms, run HermiT to verify consistency and compute inferences, and export clean Turtle for Python.*

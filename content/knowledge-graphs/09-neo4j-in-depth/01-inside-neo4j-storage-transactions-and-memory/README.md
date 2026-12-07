@@ -53,7 +53,7 @@ Neo4j stores the graph in separate files of **fixed-size records**. A record's p
 Every node's relationships form a **doubly linked list**. Walking `(a)-[:CITES]->(b)` means: read the node record of `a`, follow its first-relationship pointer, then follow `next` pointers while checking the type. Nothing is searched.
 
 ```mermaid
-flowchart LR
+flowchart TD
   N1["Node record: Work A"] --> R1["Rel record: CITES to B"]
   R1 --> R2["Rel record: CITES to C"]
   R2 --> R3["Rel record: HAS_TOPIC to T"]
@@ -91,10 +91,10 @@ Writes take **locks** on the nodes and relationships they change. Two transactio
 
 ```mermaid
 flowchart TB
-  RAM["Server RAM"] --> HEAP["JVM heap: query and transaction state"]
-  RAM --> PC["Page cache: graph store and indexes"]
-  RAM --> OS["OS and logs"]
-  PC --> DISK["Store files on SSD"]
+  RAM["Server RAM"] --> HEAP["JVM heap:<br/>query & tx state"]
+  RAM --> PC["Page cache:<br/>graph store & indexes"]
+  RAM --> OS["OS & logs"]
+  PC --> DISK["Store files<br/>on SSD"]
 ```
 
 *Caption: Give the page cache enough to hold the working graph. A huge heap steals from it and adds GC pauses.*

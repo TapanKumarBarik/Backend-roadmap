@@ -68,13 +68,13 @@ WCC labels every node with a `componentId`. Nodes with the same id can reach eac
 **Modularity** (from $-0.5$ to $1$) compares the fraction of edges inside communities with what a random graph would give. Roughly, above $0.3$ shows real structure, but **always check communities by reading some of them**.
 
 ```mermaid
-flowchart LR
-  P["Projection: UNDIRECTED"] --> WCC["WCC: is it one piece?"]
-  P --> PR["PageRank: influence"]
-  P --> LV["Leiden: communities"]
-  WCC --> W["write: componentId"]
-  PR --> W2["write: pagerank"]
-  LV --> W3["write: communityId"]
+flowchart TD
+  P["Projection:<br/>UNDIRECTED"] --> WCC["WCC:<br/>one piece?"]
+  P --> PR["PageRank:<br/>influence"]
+  P --> LV["Leiden:<br/>communities"]
+  WCC --> W["write:<br/>componentId"]
+  PR --> W2["write:<br/>pagerank"]
+  LV --> W3["write:<br/>communityId"]
 ```
 
 *Caption: Project once, run the three cheap diagnostics, and write each result as its own node property.*

@@ -10,12 +10,11 @@ Congratulations on completing **Module 6: Ontology Engineering**! You moved beyo
 
 ```mermaid
 flowchart TD
-    CQ["Competency Questions (6.5)"] --> RDFS["RDFS Backbone: subClassOf, domain, range (6.1)"]
-    RDFS --> OWL["OWL 2 Axioms: disjointWith, inverseOf, Symmetric, Functional (6.2)"]
-    OWL --> DEF["Defined Classes: equivalentClass + someValuesFrom / allValuesFrom (6.3)"]
-    DEF --> PROF["OWL 2 Profiles: EL / QL / RL Trade-offs (6.4)"]
-    OWL --> ODP["Design Patterns: N-ary :Authorship & Vocabulary Reuse (6.6)"]
-    CQ --> SKOS["SKOS Topic Taxonomy: ConceptScheme, broader, prefLabel (6.7)"]
+    CQ["Competency Questions (6.5)"] --> RDFS["RDFS (6.1): subClassOf, domain, range"]
+    RDFS --> OWL["OWL 2 (6.2): disjoint, inverse,<br/>Symmetric, Functional"]
+    OWL --> DEF["Defined Classes (6.3)<br/>& Profiles (6.4): EL/QL/RL"]
+    OWL --> ODP["ODPs (6.6)<br/>N-ary :Authorship"]
+    CQ --> SKOS["SKOS (6.7)<br/>ConceptScheme,<br/>broader"]
 ```
 
 ### Quick Reference Cheat Sheet
@@ -35,13 +34,12 @@ Use this decision tree whenever you introduce a new concept, class, or relations
 
 ```mermaid
 flowchart TD
-    NEW["New Domain Concept or Fact"] --> Q1{"Is it a subject tag or controlled vocabulary term?"}
-    Q1 -->|"Yes (e.g., Machine Learning)"| A1["Model as skos:Concept in skos:ConceptScheme"]
-    Q1 -->|"No (structural entity or relation)"| Q2{"Does the relation carry metadata like role, position, or date?"}
-    Q2 -->|"Yes (e.g., 2nd author at Stanford)"| A2["Use N-ary ODP node (:Authorship)"]
-    Q2 -->|"No"| Q3{"Should a reasoner auto-classify instances?"}
-    Q3 -->|"Yes (necessary & sufficient)"| A3["Use owl:equivalentClass + owl:someValuesFrom"]
-    Q3 -->|"No (primitive hierarchy)"| A4["Use rdfs:subClassOf + owl:AllDisjointClasses"]
+    Q1(["1. Subject tag / vocab?"]) -->|"Yes"| A1["skos:Concept in<br/>ConceptScheme"]
+    Q1 -->|"No"| Q2(["2. Carries role or date?"])
+    Q2 -->|"Yes"| A2["N-ary ODP<br/>(:Authorship)"]
+    Q2 -->|"No"| Q3(["3. Auto-classify?"])
+    Q3 -->|"Yes"| A3["owl:equivalentClass<br/>+ someValuesFrom"]
+    Q3 -->|"No"| A4["rdfs:subClassOf +<br/>AllDisjoint"]
 ```
 
 ---

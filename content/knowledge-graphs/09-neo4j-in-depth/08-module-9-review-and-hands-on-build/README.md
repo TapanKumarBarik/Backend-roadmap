@@ -41,15 +41,22 @@ Building a knowledge-graph service is like **opening a restaurant, not cooking o
 
 ## The Build: Five Stages, Five Checks
 
+#### Build and Analytics (Stages 1–3)
+
 ```mermaid
-flowchart LR
-  S1["1. Schema: constraints and indexes"] --> S2["2. Load: MERGE, batched"]
-  S2 --> S3["3. Analytics: GDS write"]
-  S3 --> S4["4. Serve: repository and PROFILE"]
-  S4 --> S5["5. Operate: health, backup, restore"]
+flowchart TD
+  S1["1. Schema:<br/>constraints & indexes"] --> S2["2. Load:<br/>MERGE, batched"]
+  S2 --> S3["3. Analytics:<br/>GDS write"]
   S1 -.-> C1["check: constraints exist"]
-  S2 -.-> C2["check: counts and idempotent rerun"]
-  S3 -.-> C3["check: modularity and converged"]
+  S2 -.-> C2["check: counts & idempotent"]
+  S3 -.-> C3["check: modularity & converged"]
+```
+
+#### Serve and Operate (Stages 4–5)
+
+```mermaid
+flowchart TD
+  S4["4. Serve: repo & PROFILE"] --> S5["5. Operate: health & backup"]
   S4 -.-> C4["check: index seek, low DbHits"]
   S5 -.-> C5["check: restore drill passes"]
 ```

@@ -140,12 +140,12 @@ TERMINATE TRANSACTIONS 'neo4j-transaction-123';
 ```
 
 ```mermaid
-flowchart LR
+flowchart TD
   APP["Application"] -->|"bolt+s, per-service user"| NEO["Neo4j container"]
   NEO --> VOL["Data volume"]
-  NEO -->|"dump or backup"| BK["Off-host backup storage"]
+  NEO -->|"dump / backup"| BK["Off-host backup"]
   BK -->|"monthly restore drill"| SCR["Scratch instance"]
-  NEO -->|"metrics and logs"| MON["Monitoring and alerts"]
+  NEO -->|"metrics & logs"| MON["Monitoring & alerts"]
 ```
 
 *Caption: A backup counts only after the restore drill proves it. Metrics tell you before users do.*

@@ -63,7 +63,7 @@ In this lesson, you will set up a running Neo4j instance (locally via Docker or 
 ## Architecture Diagram
 
 ```mermaid
-flowchart LR
+flowchart TD
   PY["Python 3.12+ (.venv)<br/>neo4j 6.x Driver"] -->|"Bolt / TLS (7687)<br/>Parameterized Cypher"| DB["Neo4j 5.x Engine"]
   DB --> LPG["Labeled Property Graph<br/>Nodes + Typed Relationships"]
   DB -.->|"Optional Plugins"| EXT["APOC Core & GDS"]

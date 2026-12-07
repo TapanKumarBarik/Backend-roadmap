@@ -49,8 +49,8 @@ A research-funding Knowledge Graph validated every `:Grant` with basic SHACL (`s
 `sh:sparql` embeds a SPARQL `SELECT` query inside a `sh:NodeShape`. For each focus node (`$this`), any row returned by the query is flagged as a **violation**:
 
 ```mermaid
-flowchart LR
-    NODE["Focus Node ($this: :Grant)"] --> SQ["sh:sparql SELECT $this WHERE { ... FILTER(?end < ?start) }"]
+flowchart TD
+    NODE["Focus Node ($this: :Grant)"] --> SQ["sh:sparql SELECT $this WHERE {<br/>... FILTER(?end < ?start) }"]
     SQ -->|"0 rows returned"| OK["Valid!"]
     SQ -->|"1+ rows returned"| ERR["sh:Violation!"]
 ```

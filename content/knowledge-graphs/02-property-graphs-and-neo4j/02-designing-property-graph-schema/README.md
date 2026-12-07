@@ -77,13 +77,13 @@ Think of designing a property graph schema like **laying out a transit map**:
 ## Guided Project v1 Schema Diagram (Track A: OpenAlex)
 
 ```mermaid
-flowchart LR
-  A["Author<br/>(openalex_id, name, orcid)"] -->|":AUTHORED<br/>{position}"| W["Work<br/>(openalex_id, title, year, is_oa, cited_by_count)"]
-  A -->|":AFFILIATED_WITH"| I["Institution<br/>(openalex_id, name, country_code, ror)"]
-  W -->|":CITES"| W2["Work"]
-  W -->|":PUBLISHED_IN"| S["Source<br/>(openalex_id, name, issn)"]
-  W -->|":HAS_TOPIC<br/>{score}"| T["Topic<br/>(openalex_id, name, level)"]
-  T -->|":BROADER_THAN"| T2["Topic"]
+flowchart TD
+  A["Author<br/>(id, name, orcid)"] -->|":AUTHORED {position}"| W["Work<br/>(id, title, year,<br/>is_oa, cited_by_count)"]
+  A -->|":AFFILIATED_WITH"| I["Institution<br/>(id, name,<br/>country, ror)"]
+  W -->|":CITES"| W
+  W -->|":PUBLISHED_IN"| S["Source<br/>(id, name, issn)"]
+  W -->|":HAS_TOPIC {score}"| T["Topic<br/>(id, name, level)"]
+  T -->|":BROADER_THAN"| T
 ```
 
 *Caption: The v1 OpenAlex Labeled Property Graph schema connecting Authors, Works, Institutions, Sources, and hierarchical Topics.*

@@ -76,12 +76,12 @@ SHOW DATABASES YIELD name, address, role, currentStatus WHERE name = 'openalex';
 
 ```mermaid
 flowchart TB
-  APP["Application with neo4j:// driver"] --> RT["Routing table"]
-  RT -->|"writes"| L["Primary 1: leader"]
-  L -->|"Raft: synchronous"| P2["Primary 2"]
-  L -->|"Raft: synchronous"| P3["Primary 3"]
-  L -.->|"async copy"| S1["Secondary 1"]
-  L -.->|"async copy"| S2["Secondary 2"]
+  APP["App (neo4j:// driver)"] --> RT["Routing table"]
+  RT -->|"writes"| L["Primary 1<br/>(leader)"]
+  L -->|"Raft sync"| P2["Primary<br/>2"]
+  L -->|"Raft sync"| P3["Primary<br/>3"]
+  L -.->|"async"| S1["Secondary<br/>1"]
+  L -.->|"async"| S2["Secondary<br/>2"]
   RT -->|"reads"| S1
   RT -->|"reads"| S2
 ```

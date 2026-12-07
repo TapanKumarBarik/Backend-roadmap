@@ -52,7 +52,7 @@ In a **Labeled Property Graph (LPG)** like Neo4j, relationships themselves can h
 ## Visual Diagram
 
 ```mermaid
-flowchart LR
+flowchart TD
   A["(:Author)<br/>openalex_id: 'A1'<br/>name: 'Ada Lovelace'"] -->|":AUTHORED<br/>position: 'first'<br/>year: 1843"| W["(:Work:OpenAccess)<br/>openalex_id: 'W1'<br/>title: 'Analytical Engine'"]
   W -->|":HAS_TOPIC<br/>score: 0.92"| T["(:Topic)<br/>name: 'Computing'"]
   A -->|":AFFILIATED_WITH"| I["(:Institution)<br/>name: 'Royal Society'"]

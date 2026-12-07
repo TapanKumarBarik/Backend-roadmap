@@ -48,16 +48,16 @@ OWL 2 cleanly splits the world into **Entities** and **Literals**, and forces yo
 | **`owl:AnnotationProperty`** | Metadata for humans/tools | `rdfs:label`, `rdfs:comment`, `owl:versionInfo` | Ignored by logical reasoners |
 
 ```mermaid
-flowchart LR
+flowchart TD
   subgraph ObjectProperties["ObjectProperty World (Entity -> Entity)"]
-    A["oa:ada (:Researcher)"] -->|":authored"| W["oa:W1 (:Work)"]
-    W -.->|":authoredBy (owl:inverseOf)"| A
-    A -->|":coauthoredWith (Symmetric)"| B["oa:charles (:Researcher)"]
+    A["oa:ada<br/>(:Researcher)"] -->|":authored"| W["oa:W1<br/>(:Work)"]
+    W -.->|":authoredBy<br/>(inverseOf)"| A
+    A -->|":coauthoredWith<br/>(Symmetric)"| B["oa:charles<br/>(:Researcher)"]
     B -.->|"Inferred"| A
   end
   subgraph DatatypeProperties["DatatypeProperty World (Entity -> Literal)"]
-    W -->|":hasDOI (Functional)"| D["'10.1000/xyz'^^xsd:string"]
-    W -->|":publicationYear (Functional)"| Y["2025^^xsd:integer"]
+    W -->|":hasDOI<br/>(Functional)"| D["'10.1000/xyz'^^xsd:string"]
+    W -->|":publicationYear<br/>(Functional)"| Y["2025^^xsd:integer"]
   end
 ```
 

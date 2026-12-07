@@ -66,7 +66,7 @@ Think of Cypher's **`WITH` clause** like a **Unix shell pipe (`|`)** between ass
 ## Visual Diagram: `WITH` Pipeline Scoping
 
 ```mermaid
-flowchart LR
+flowchart TD
   M["MATCH (a)-...->(w)<br/>OPTIONAL MATCH (w)->(t)"] --> W1["WITH a, count(DISTINCT w) AS works,<br/>collect(DISTINCT t.name) AS topics"]
   W1 --> F["WHERE works >= 2<br/>(Post-aggregation filter)"]
   F --> R["RETURN a.name, works, topics[0..5]"]

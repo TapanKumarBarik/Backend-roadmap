@@ -22,12 +22,10 @@ The three most practical ODPs for backend and KG engineers are:
 3. **Time-Indexed Situation:** Capturing facts that change over time (e.g., an affiliation valid from `2020` to `2024`).
 
 ```mermaid
-flowchart LR
-    A["oa:alice (:Researcher)"] <-- ":hasContributor / :contributor" --> C["oa:authorship_1 (:Authorship)"]
-    C -- ":forWork" --> W["oa:paperX (:Work)"]
-    C -- ":withAffiliation" --> I["oa:mit (:Institution)"]
-    C -- ":authorPosition" --> P["1 (xsd:integer)"]
-    C -- ":isCorresponding" --> B["true (xsd:boolean)"]
+flowchart TD
+    A["oa:alice (:Researcher)"] <-->|":hasContributor /<br/>:contributor"| C["oa:authorship_1 (:Authorship)<br/>:authorPosition 1 (xsd:integer)<br/>:isCorresponding true (xsd:boolean)"]
+    C -->|":forWork"| W["oa:paperX (:Work)"]
+    C -->|":withAffiliation"| I["oa:mit (:Institution)"]
 ```
 
 Look how clean that is:
@@ -132,11 +130,11 @@ An **Upper Ontology** (also called a *Foundational Ontology*) defines ultra-gene
 
 ```mermaid
 flowchart TD
-    BFO["BFO: Entity [Academic/Niche]"] --> CONT["Continuant (persists over time)"]
-    BFO --> OCC["Occurrent (unfolds in time)"]
-    CONT --> IND["Independent Continuant (:Researcher, :Institution)"]
-    CONT --> DEP["Specifically Dependent Continuant (:Role, :Authorship)"]
-    OCC --> PROC["Process (Publication Event, Grant Period)"]
+    BFO["BFO: Entity<br/>[Academic/Niche]"] --> CONT["Continuant<br/>(persists over time)"]
+    BFO --> OCC["Occurrent<br/>(unfolds in time)"]
+    CONT --> IND["Independent<br/>Continuant<br/>(:Researcher,<br/>:Institution)"]
+    CONT --> DEP["Dependent<br/>Continuant<br/>(:Role,<br/>:Authorship)"]
+    OCC --> PROC["Process<br/>(Publication Event,<br/>Grant Period)"]
 ```
 
 > [!TIP]

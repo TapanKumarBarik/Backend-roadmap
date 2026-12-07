@@ -9,12 +9,11 @@ Congratulations on completing **Module 7: Reasoning, Inference & Validation**! Y
 ## 1. Module 7 Synthesis
 
 ```mermaid
-flowchart LR
-    KG["RDF Graph (TBox + ABox)"] --> OWL["OWL Reasoner / Materializer (OWA, Non-UNA)"]
-    OWL -->|"Infers :FundedWork, :authoredBy, :coauthoredWith"| ENR["Enriched Knowledge Graph"]
+flowchart TD
+    OWL["RDF Graph (TBox + ABox)<br/>-> OWL Reasoner (OWA, Non-UNA)"] --> ENR["Enriched KG (:FundedWork, :authoredBy)"]
     ENR --> SHACL["pyshacl Validator (CWA, UNA)"]
-    SHACL -->|"conforms == True"| PROD["Production Fuseki / GraphRAG"]
-    SHACL -->|"conforms == False"| QUAR["Quarantine / CI Failure"]
+    SHACL -->|"Pass"| PROD["Production Fuseki / GraphRAG"]
+    SHACL -->|"Fail"| QUAR["Quarantine / CI Failure"]
 ```
 
 ### Quick Reference Cheat Sheet
@@ -29,17 +28,24 @@ flowchart LR
 
 ## 2. Reasoning & Validation Troubleshooting Flow
 
+#### OWL Reasoning & OWA Issues
 ```mermaid
 flowchart TD
-    ISSUE["Unexpected Reasoning or Validation Result"] --> Q1{"HermiT turns a class red under owl:Nothing?"}
-    Q1 -->|"Yes"| F1["Remove conflicting owl:disjointWith or bad rdfs:domain"]
-    Q1 -->|"No"| Q2{"Missing required field passes OWL without error?"}
-    Q2 -->|"Yes"| F2["Expected under OWA: enforce sh:minCount 1 in SHACL"]
-    Q2 -->|"No"| Q3{"pyshacl ignores subclass instances like :JournalArticle?"}
-    Q3 -->|"Yes"| F3["Pass ont_graph=onto and inference='rdfs' to validate()"]
-    Q3 -->|"No"| Q4{"sh:closed true rejects rdf:type triples?"}
-    Q4 -->|"Yes"| F4["Add sh:ignoredProperties ( rdf:type ) to NodeShape"]
-    Q4 -->|"No"| F5["Inspect SH.ValidationResult focusNode and resultMessage"]
+    ISSUE["Unexpected OWL Result"] --> Q1(["Class red under<br/>owl:Nothing?"])
+    Q1 -->|"Yes"| F1["Remove conflicting<br/>owl:disjointWith or<br/>bad rdfs:domain"]
+    Q1 -->|"No"| Q2(["Missing field passes OWL?"])
+    Q2 -->|"Yes"| F2["Expected under OWA:<br/>use sh:minCount 1"]
+    Q2 -->|"No"| NEXT["Check SHACL flow"]
+```
+
+#### SHACL & pyshacl Validation Issues
+```mermaid
+flowchart TD
+    ISSUE2["Unexpected SHACL Result"] --> Q3(["pyshacl ignores subclass?"])
+    Q3 -->|"Yes"| F3["Pass ont_graph=onto<br/>& inference='rdfs'"]
+    Q3 -->|"No"| Q4(["sh:closed rejects<br/>rdf:type?"])
+    Q4 -->|"Yes"| F4["Add sh:ignoredProperties<br/>( rdf:type )"]
+    Q4 -->|"No"| F5["Inspect<br/>SH.ValidationResult"]
 ```
 
 ---

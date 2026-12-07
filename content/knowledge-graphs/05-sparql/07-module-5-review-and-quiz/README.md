@@ -9,11 +9,11 @@ You can now query, transform (`CONSTRUCT`), traverse (`+`, `*`, `/`, `^`), aggre
 ## 1. Module 5 Synthesis: The SPARQL 1.1 Query Pipeline
 
 ```mermaid
-flowchart LR
+flowchart TD
   F["Forms (5.1): SELECT, CONSTRUCT, ASK"] --> OP["Shaping (5.2): OPTIONAL, FILTER, UNION, BIND"]
   OP --> PP["Paths (5.3): +, *, /, ^"]
   PP --> AG["Analytics (5.4): GROUP BY, HAVING, Subqueries"]
-  AG --> FED["Federation (5.5-5.6): SERVICE Wikidata & Tuning"]
+  AG --> FED["Federation (5.5-5.6): SERVICE & Tuning"]
 ```
 
 ### Quick Reference Cheat Sheet
@@ -29,17 +29,25 @@ flowchart LR
 
 When a SPARQL query returns `0` rows, drops expected rows, or times out in `rdflib` / Apache Jena Fuseki, follow this diagnostic tree:
 
+#### Diagnostic Flow: Missing or Dropped Rows
+
 ```mermaid
 flowchart TD
-  START["Query returns 0 rows, missing rows, or times out"] --> Q1{"Are PREFIX IRIs exact?"}
-  Q1 -->|"No (trailing / or # mismatch)"| F1["Fix PREFIX declarations to match data"]
-  Q1 -->|"Yes"| Q2{"Missing rows when using OPTIONAL?"}
-  Q2 -->|"Yes"| F2["Move FILTER inside OPTIONAL block or guard with BOUND()"]
-  Q2 -->|"No"| Q3{"Timeout on + or * property paths?"}
-  Q3 -->|"Yes"| F3["Anchor start node, add LIMIT, or bound path depth"]
-  Q3 -->|"No"| Q4{"Remote SERVICE endpoint failing?"}
-  Q4 -->|"Yes"| F4["Switch to SERVICE SILENT and bind local VALUES first"]
-  Q4 -->|"No"| F5["Run EXPLAIN / inspect join order and move selective triples first"]
+  START["0 rows or missing rows"] --> Q1["PREFIX IRIs exact?"]
+  Q1 -->|"No (/ or #)"| F1["Fix PREFIX<br/>declarations"]
+  Q1 -->|"Yes"| Q2["Missing rows<br/>with OPTIONAL?"]
+  Q2 -->|"Yes"| F2["Move FILTER inside<br/>OPTIONAL or BOUND()"]
+  Q2 -->|"No"| NEXT["Check timeouts &amp;<br/>federation below"]
+```
+
+#### Diagnostic Flow: Timeouts & Federation Errors
+
+```mermaid
+flowchart TD
+  Q3["Timeout on + or *?"] -->|"Yes"| F3["Anchor start, add LIMIT,<br/>or bound depth"]
+  Q3 -->|"No"| Q4["Remote SERVICE<br/>failing?"]
+  Q4 -->|"Yes"| F4["Use SERVICE SILENT &amp;<br/>bind VALUES first"]
+  Q4 -->|"No"| F5["Run EXPLAIN; put<br/>selective triples first"]
 ```
 
 ---

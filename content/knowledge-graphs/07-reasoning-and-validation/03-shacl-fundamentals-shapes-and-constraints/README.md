@@ -34,13 +34,13 @@ Your backend engineer says: *"No problem, we already have Pydantic and JSON Sche
   4. **Validation Report (`sh:ValidationResult`):** Either a green stamp (`conforms = True`) or a detailed ticket naming the **Focus Node**, **Path**, **Severity**, and **Message**.
 
 ```mermaid
-flowchart LR
-    DATA["RDF Data Graph"] -->|"1. sh:targetClass :Work"| FOCUS["Focus Node: oa:paper_1"]
-    FOCUS -->|"2. Check PropertyShape 1"| P1[":title (minCount 1, xsd:string, minLength 3)"]
-    FOCUS -->|"3. Check PropertyShape 2"| P2[":hasDOI (maxCount 1, regex '^10\\\\.')"]
-    FOCUS -->|"4. Check PropertyShape 3"| P3[":fundedBy (nodeKind sh:IRI, class :Grant)"]
+flowchart TD
+    DATA["RDF Data Graph"] -->|"sh:targetClass :Work"| FOCUS["Focus Node: oa:paper_1"]
+    FOCUS -->|"Shape 1"| P1[":title<br/>(minCount 1,<br/>xsd:string,<br/>minLength 3)"]
+    FOCUS -->|"Shape 2"| P2[":hasDOI<br/>(maxCount 1,<br/>regex '^10\\\\.')"]
+    FOCUS -->|"Shape 3"| P3[":fundedBy<br/>(sh:IRI,<br/>class :Grant)"]
     P1 & P2 & P3 -->|"Pass"| OK["conforms: True"]
-    P1 & P2 & P3 -->|"Fail"| RPT["sh:ValidationResult (Violation / Warning)"]
+    P1 & P2 & P3 -->|"Fail"| RPT["sh:ValidationResult<br/>(Violation / Warning)"]
 ```
 
 ---

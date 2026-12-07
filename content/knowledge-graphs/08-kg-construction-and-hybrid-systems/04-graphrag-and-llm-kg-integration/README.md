@@ -31,13 +31,13 @@ Imagine you deploy an AI research assistant powered by **Vector RAG** and **Pyda
 | **OWL 2 + SHACL (`pyshacl`)** | **Ledger-level semantics:** closed predicate allowlists (`sh:closed`), IRI class targets (`sh:class :Grant`), disjointness (`owl:disjointWith`), cross-field rules (`sh:sparql`) | Needs a deterministic validator step (milliseconds in Python!) |
 
 ```mermaid
-flowchart LR
-    Q["User Question"] --> RET["1. GraphRAG Retrieval (Vector Anchor + 2-Hop Cypher/SPARQL Subgraph)"]
-    RET --> LLM["2. Grounded LLM Answer (Cites Exact IRIs/DOIs)"]
-    TXT["Unstructured Paper Abstract"] --> EXT["LLM Agent + Pydantic (Door Check)"]
-    EXT --> SHACL["OWL + pyshacl Gate (Ledger Check)"]
+flowchart TD
+    Q["User Question"] --> RET["1. GraphRAG Retrieval<br/>(Vector + 2-Hop Subgraph)"]
+    RET --> LLM["2. Grounded LLM Answer<br/>(Cites IRIs/DOIs)"]
+    TXT["Paper Abstract"] --> EXT["LLM Agent + Pydantic<br/>(Door Check)"]
+    EXT --> SHACL["OWL + pyshacl Gate<br/>(Ledger Check)"]
     SHACL -->|"conforms == True"| KG["Production KG"]
-    SHACL -->|"conforms == False (Feed SHACL Error Back!)"| EXT
+    SHACL -->|"conforms == False<br/>(Feed Error Back)"| EXT
 ```
 
 ### Vector-Only RAG vs. GraphRAG (Read Side)

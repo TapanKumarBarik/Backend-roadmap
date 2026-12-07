@@ -14,15 +14,22 @@ In this lesson, you will learn the **Ontology 101** engineering workflow—start
 
 Rather than inventing classes at random, ontology engineers follow a structured iterative loop (popularized by Noy & McGuinness's *Ontology Development 101* and *Methontology*):
 
+#### Phase 1: Scope & Schema Definition (Steps 1–4)
+
 ```mermaid
-flowchart LR
+flowchart TD
     CQ["1. Define Scope & Competency Questions"] --> REUSE["2. Consider Reuse (Schema.org, FOAF, SKOS)"]
     REUSE --> TERMS["3. Enumerate Important Terms"]
     TERMS --> HIER["4. Define Class Hierarchy & Disjointness"]
-    HIER --> PROPS["5. Define Properties, Domain, Range & Characteristics"]
-    PROPS --> AXIOMS["6. Add Restrictions & Defined Classes"]
+```
+
+#### Phase 2: Properties, Axioms & Validation Loop (Steps 5–7)
+
+```mermaid
+flowchart TD
+    PROPS["5. Define Properties, Domain & Characteristics"] --> AXIOMS["6. Add Restrictions & Defined Classes"]
     AXIOMS --> TEST["7. Populate Individuals & Run Reasoner / SPARQL"]
-    TEST -->|Gap found| CQ
+    TEST -->|"Gap found -> refine Step 1"| PROPS
 ```
 
 ### What is a Competency Question (CQ)?

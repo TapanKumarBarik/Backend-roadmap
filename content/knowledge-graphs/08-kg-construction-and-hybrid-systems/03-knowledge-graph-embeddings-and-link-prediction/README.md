@@ -53,9 +53,9 @@ If you have seen `King - Man + Woman ≈ Queen` in NLP, **TransE** applies that 
 $$\mathbf{h} + \mathbf{r} \approx \mathbf{t}$$
 
 ```mermaid
-flowchart LR
+flowchart TD
     H["Vector h (oa:ada)"] -->|"+ Vector r (:authored)"| SUM["h + r"]
-    SUM -. "Small distance = High link probability!" .-> T["Vector t (oa:paper_1)"]
+    SUM -. "Small dist = High prob" .-> T["Vector t (oa:paper_1)"]
 ```
 
 ### Popular KGE Models Compared

@@ -21,7 +21,7 @@ You can now ingest, query, aggregate, traverse, and performance-tune a live Neo4
 ## Module 3 Synthesis
 
 ```mermaid
-flowchart LR
+flowchart TD
   R["Read: MATCH / OPTIONAL MATCH / WITH"] --> P["Paths: *1..4 & shortestPath"]
   P --> W["Write: MERGE + UNWIND Batches"]
   W --> T["Tune: EXPLAIN / PROFILE & APOC"]
@@ -36,12 +36,11 @@ When a Cypher query slows down or an ETL script stalls, follow this `PROFILE`-dr
 
 ```mermaid
 flowchart TD
-  RUN["Run PROFILE on Cypher Query"] --> SCAN{"Operator is<br/>NodeByLabelScan?"}
-  SCAN -->|"Yes"| IDX["Add UNIQUE Constraint or<br/>RANGE Index on lookup key"]
-  SCAN -->|"No"| ROWS{"DB Hits / Rows spike<br/>across OPTIONAL MATCH?"}
-  ROWS -->|"Yes"| SUB["Replace with COUNT { ... }<br/>or CALL { ... } subquery"]
-  ROWS -->|"No"| WRITE{"Bulk ingestion > 10s<br/>for 10k rows?"}
-  WRITE -->|"Yes"| BATCH["Batch with UNWIND $rows<br/>(200-1,000 rows per tx)"]
+  SCAN(["1. PROFILE: NodeByLabelScan?"]) -->|"Yes"| IDX["Add Constraint<br/>or Index"]
+  SCAN -->|"No"| ROWS(["2. OPTIONAL MATCH<br/>DbHits spike?"])
+  ROWS -->|"Yes"| SUB["Use COUNT {}<br/>or CALL {}"]
+  ROWS -->|"No"| WRITE(["3. Bulk ingest ><br/>10s / 10k rows?"])
+  WRITE -->|"Yes"| BATCH["Batch UNWIND<br/>(200-1k / tx)"]
   WRITE -->|"No"| OK["Query & ETL Tuned"]
 ```
 

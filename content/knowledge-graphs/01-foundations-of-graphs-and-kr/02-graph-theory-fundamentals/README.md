@@ -109,11 +109,11 @@ LIMIT 5;
 ## Visual Diagram
 
 ```mermaid
-flowchart LR
-  W1["Work 1<br/>(in-deg: 2, out-deg: 1)"] -->|"CITES"| W3["Work 3<br/>(in-deg: 1, out-deg: 0)"]
-  W2["Work 2<br/>(in-deg: 0, out-deg: 2)"] -->|"CITES"| W1
-  W2 -->|"CITES"| W3
-  W4["Work 4 (Isolated Component)"] -->|"CITES"| W1
+flowchart TD
+  W2["Work 2<br/>(in: 0, out: 2)"] -->|"CITES"| W1["Work 1<br/>(in: 2, out: 1)"]
+  W2 -->|"CITES"| W3["Work 3<br/>(in: 1, out: 0)"]
+  W4["Work 4<br/>(Isolated)"] -->|"CITES"| W1
+  W1 -->|"CITES"| W3
 ```
 
 *Caption: A directed citation graph showing in-degree (citations received) vs. out-degree (references made).*

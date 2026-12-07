@@ -50,8 +50,8 @@ That is the superpower of **OWL 2 Defined Classes (`owl:equivalentClass`)** and 
 ## Visual Diagram: Automatic Classification via `owl:equivalentClass`
 
 ```mermaid
-flowchart LR
-  W["oa:W1 a :Work<br/>oa:W1 :fundedBy oa:Grant99"] -->|"HermiT checks Defined Class"| DEF[":FundedWork ≡ :Work ⊓ (:fundedBy some :Grant)"]
+flowchart TD
+  W["oa:W1 a :Work<br/>oa:W1 :fundedBy oa:Grant99"] -->|"HermiT checks Defined Class"| DEF[":FundedWork ≡ :Work ⊓<br/>(:fundedBy some :Grant)"]
   DEF -->|"Inferred!"| INF["oa:W1 a :FundedWork"]
 ```
 

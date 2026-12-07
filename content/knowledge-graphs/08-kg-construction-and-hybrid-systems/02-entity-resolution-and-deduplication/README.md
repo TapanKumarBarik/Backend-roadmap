@@ -52,10 +52,10 @@ Imagine merging three regional library card catalogs into one national archive:
 Comparing every pair of $N$ researchers ($O(N^2)$) is impossible at scale (10 million authors = $10^{14}$ comparisons!). Production ER uses **Blocking -> Scoring -> Linking**:
 
 ```mermaid
-flowchart LR
-    RAW["Incoming Entities (OpenAlex + Crossref)"] --> BLK["1. Blocking (Group by ORCID / Last Name + Init)"]
-    BLK -->|"Only compare inside blocks"| CMP["2. Similarity Scoring (Exact ID + String/Affiliation Match)"]
-    CMP -->|"Score >= Threshold"| LNK["3. Canonicalize (Merge to Canonical IRI or skos:exactMatch)"]
+flowchart TD
+    RAW["Incoming Entities<br/>(OpenAlex + Crossref)"] --> BLK["1. Blocking<br/>(ORCID / Last Name + Init)"]
+    BLK -->|"Compare inside blocks"| CMP["2. Similarity Scoring<br/>(Exact ID + String/Affiliation)"]
+    CMP -->|"Score >= Threshold"| LNK["3. Canonicalize<br/>(Canonical IRI or skos:exactMatch)"]
     CMP -->|"Score < Threshold"| NEW["Mint Distinct Entity"]
 ```
 

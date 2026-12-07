@@ -54,10 +54,11 @@ flowchart TB
   subgraph TBox["TBox (Rules & Vocabulary)"]
     R["Researcher ⊑ Agent"]
     W["JournalArticle ⊑ Work"]
-    P["authored (Agent -> Work)"]
+    P["authored (Agent → Work)"]
   end
   subgraph ABox["ABox (Instance Facts)"]
-    A["oa:ada a Researcher"] -->|"authored"| P1["oa:paper_1 a JournalArticle"]
+    direction LR
+    A["oa:ada<br/>(Researcher)"] -->|"authored"| P1["oa:paper_1<br/>(JournalArticle)"]
   end
   TBox -.->|"Governs & Infers Types"| ABox
 ```

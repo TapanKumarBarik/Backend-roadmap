@@ -46,11 +46,11 @@ In this lesson, you will master Cypher's core read pipeline (`MATCH`, `WHERE`, `
 ## Visual Diagram: Cypher Read Pipeline
 
 ```mermaid
-flowchart LR
-  M["MATCH<br/>(Bind graph patterns)"] --> W["WHERE<br/>(Filter nodes & edges)"]
-  W --> O["ORDER BY<br/>(Sort deterministically)"]
-  O --> L["SKIP / LIMIT<br/>(Paginate window)"]
-  L --> R["RETURN<br/>(Project fields & aliases)"]
+flowchart TD
+  M["MATCH — Bind patterns"] --> W["WHERE — Filter rows"]
+  W --> O["ORDER BY — Sort results"]
+  O --> L["SKIP / LIMIT — Paginate"]
+  L --> R["RETURN — Project fields"]
 ```
 
 *Caption: Data flows left-to-right through Cypher's read pipeline from pattern binding to sorted, paginated projection.*

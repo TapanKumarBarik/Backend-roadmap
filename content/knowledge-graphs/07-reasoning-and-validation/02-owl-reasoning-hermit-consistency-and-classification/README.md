@@ -50,11 +50,11 @@ Under the hood, **HermiT** is a **hypertableau reasoner**. To test if a class $C
 ### The Three Jobs of an OWL Reasoner
 
 ```mermaid
-flowchart LR
-    ONT["TBox + ABox (openalex-ontology.ttl)"] --> R["OWL Reasoner (HermiT)"]
-    R --> C1["1. Consistency Check (Are any axioms violated?)"]
-    R --> C2["2. Classification (Which classes are unsatisfiable / subclasses?)"]
-    R --> C3["3. Realization (Which individuals belong to :FundedWork?)"]
+flowchart TD
+    ONT["TBox + ABox<br/>(openalex-ontology.ttl)"] --> R["OWL Reasoner (HermiT)"]
+    R --> C1["1. Consistency<br/>(Axioms violated?)"]
+    R --> C2["2. Classification<br/>(Unsatisfiable?)"]
+    R --> C3["3. Realization<br/>(:FundedWork?)"]
 ```
 
 1. **Consistency Checking:** Ensures the ABox (individuals) does not violate any TBox (schema) axioms—for example, an individual typed as both `:Work` and `:Agent` when those classes are `owl:disjointWith`.

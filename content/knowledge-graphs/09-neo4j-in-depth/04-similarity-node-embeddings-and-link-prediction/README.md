@@ -92,11 +92,11 @@ A **link prediction pipeline** learns which pairs of nodes are likely to be conn
 5. **Predict** scores for unconnected pairs.
 
 ```mermaid
-flowchart LR
-  G["Citation graph"] --> SPLIT["Hide 20 percent of CITES edges"]
+flowchart TD
+  G["Citation graph"] --> SPLIT["Hide 20% of CITES edges"]
   SPLIT --> EMB["FastRP on remaining graph"]
   EMB --> TRAIN["Train classifier"]
-  TRAIN --> EVAL["Score the hidden edges: AUCPR"]
+  TRAIN --> EVAL["Score hidden edges: AUCPR"]
   EVAL --> PRED["Predict missing citations"]
 ```
 

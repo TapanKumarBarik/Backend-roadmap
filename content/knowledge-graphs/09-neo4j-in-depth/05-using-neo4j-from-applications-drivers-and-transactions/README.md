@@ -85,17 +85,13 @@ On a cluster, a read on a *secondary* may not yet see a write you just made on t
 
 ```mermaid
 sequenceDiagram
-  participant App
-  participant Drv as Driver
+  participant D as App / Driver
   participant P as Primary
   participant S as Secondary
-  App->>Drv: execute_write
-  Drv->>P: write
-  P-->>Drv: commit and bookmark b1
-  App->>Drv: execute_read with b1
-  Drv->>S: read after b1
-  S-->>Drv: waits until b1 applied, then answers
-  Drv-->>App: includes the new write
+  D->>P: execute_write
+  P-->>D: commit + bookmark b1
+  D->>S: execute_read (bookmark b1)
+  S-->>D: waits for b1, returns new write
 ```
 
 *Caption: A bookmark makes a read on another server wait until it contains your earlier write.*

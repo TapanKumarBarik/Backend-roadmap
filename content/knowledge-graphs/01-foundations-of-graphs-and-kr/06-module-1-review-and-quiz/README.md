@@ -21,11 +21,11 @@ Before writing Cypher or OWL schemas in Modules 2–7, let's lock in the mental 
 ## Module 1 Synthesis Map
 
 ```mermaid
-flowchart LR
-  M1["Data Models (1.1)<br/>SQL vs Doc vs Graph"] --> M2["Graph Theory (1.2)<br/>Digraphs, Degree, Paths, DAGs"]
-  M2 --> M3["Semantic Spectrum (1.3)<br/>Vocab -> Taxonomy -> SKOS -> OWL -> KG"]
-  M3 --> M4["TBox vs ABox (1.4)<br/>Rules vs Instance Facts"]
-  M4 --> M5["Boundaries (1.5)<br/>When to Use a KG"]
+flowchart TD
+  M1["1.1 SQL vs Doc vs Graph"] --> M2["1.2 Digraphs & DAGs"]
+  M2 --> M3["1.3 SKOS → OWL → KG"]
+  M3 --> M4["1.4 TBox vs ABox"]
+  M4 --> M5["1.5 When to Use a KG"]
 ```
 
 ---
@@ -36,13 +36,13 @@ Before committing to a graph database or triple store, walk through this decisio
 
 ```mermaid
 flowchart TD
-  Q1{"Frequent 3+ hop traversals<br/>or recursive paths?"} -->|"No"| Q2{"Heterogeneous entities<br/>& evolving schema?"}
-  Q2 -->|"No"| SQL["Use PostgreSQL or<br/>Time-Series / Document Store"]
-  Q2 -->|"Yes"| KG["Knowledge Graph Justified"]
+  Q1(["3+ hops or recursion?"]) -->|"No"| Q2(["Mixed / evolving schema?"])
+  Q2 -->|"No"| SQL["PostgreSQL / Doc Store"]
+  Q2 -->|"Yes"| KG["Knowledge Graph"]
   Q1 -->|"Yes"| KG
-  KG --> Q3{"Need open-world OWL reasoning<br/>or global IRI federation?"}
-  Q3 -->|"Yes"| RDF["RDF / Triple Store + OWL/SHACL"]
-  Q3 -->|"No"| LPG["Labeled Property Graph (Neo4j)"]
+  KG --> Q3(["OWL or global IRIs?"])
+  Q3 -->|"Yes"| RDF["RDF + OWL / SHACL"]
+  Q3 -->|"No"| LPG["Property Graph (Neo4j)"]
 ```
 
 ---

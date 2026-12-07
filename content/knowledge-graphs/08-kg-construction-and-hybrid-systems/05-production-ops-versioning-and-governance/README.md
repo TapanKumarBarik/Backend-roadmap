@@ -47,10 +47,10 @@ Because there were no **Named Graphs** and no **`PROV-O`** timestamps, engineers
 ## 3. The Production KG Governance Stack
 
 ```mermaid
-flowchart LR
-    PR["Git Pull Request (Ontology / Shapes / ETL)"] --> CI1["1. Syntax & Label Audit (rdflib)"]
+flowchart TD
+    PR["Git PR (Ontology / Shapes / ETL)"] --> CI1["1. Syntax & Label Audit (rdflib)"]
     CI1 --> CI2["2. SHACL Contract Test (pyshacl)"]
-    CI2 -->|"Pass"| SWAP["3. Atomic Named-Graph Swap in Fuseki + PROV-O Metadata"]
+    CI2 -->|"Pass"| SWAP["3. Atomic Named-Graph Swap<br/>(Fuseki + PROV-O)"]
     CI2 -->|"Fail"| BLK["Block Merge"]
 ```
 

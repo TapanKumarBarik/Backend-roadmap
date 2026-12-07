@@ -16,12 +16,12 @@ Printing `results_text` to a terminal works for a 10-line toy example. In produc
 ## 2. The Production Validation Architecture
 
 ```mermaid
-flowchart LR
-    RAW["Incoming RDF Batch (ABox)"] --> PY["pyshacl.validate(data_graph, shacl_graph, ont_graph, inference='rdfs')"]
+flowchart TD
+    RAW["Incoming RDF Batch (ABox)"] --> PY["pyshacl.validate(<br/>data_graph, shacl_graph,<br/>ont_graph, inference='rdfs')"]
     PY -->|"conforms == True"| LOAD["Load into Fuseki / Prod KG"]
-    PY -->|"conforms == False"| PARSE["Parse results_graph (SH.ValidationResult)"]
-    PARSE -->|"Extract bad focusNodes"| SPLIT["Quarantine Bad Nodes -> dead_letter.ttl"]
+    PY -->|"conforms == False"| PARSE["Parse results_graph<br/>(SH.ValidationResult)"]
     PARSE -->|"Clean nodes"| LOAD
+    PARSE -->|"Bad focusNodes"| SPLIT["Quarantine Bad Nodes<br/>-> dead_letter.ttl"]
 ```
 
 ### Choosing the Right `inference` Mode in `pyshacl`

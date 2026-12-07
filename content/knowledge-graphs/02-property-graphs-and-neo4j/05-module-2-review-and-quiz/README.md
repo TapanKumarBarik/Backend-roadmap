@@ -20,15 +20,23 @@ You have now mastered Neo4j's **Labeled Property Graph** model from primitives (
 
 ## Finalized v1 OpenAlex Neo4j Schema
 
+#### Author, Authorship, Work & Institution
+
 ```mermaid
-flowchart LR
+flowchart TD
   A["Author<br/>UNIQUE openalex_id"] -->|":HAS_AUTHORSHIP"| AU["Authorship<br/>UNIQUE authorship_id<br/>{position, year}"]
   AU -->|":FOR_WORK"| W["Work<br/>UNIQUE openalex_id<br/>INDEX publication_year<br/>FULLTEXT title, abstract"]
   AU -->|":AT_INSTITUTION"| I["Institution<br/>UNIQUE openalex_id"]
-  W -->|":CITES"| W2["Work"]
+```
+
+#### Work Citations, Sources & Topic Hierarchy
+
+```mermaid
+flowchart TD
+  W["Work<br/>UNIQUE openalex_id"] -->|":CITES"| W
   W -->|":PUBLISHED_IN"| S["Source<br/>UNIQUE openalex_id"]
   W -->|":HAS_TOPIC {score}"| T["Topic<br/>UNIQUE openalex_id"]
-  T -->|":BROADER_THAN"| T2["Topic"]
+  T -->|":BROADER_THAN"| T
 ```
 
 ---
@@ -39,13 +47,12 @@ Use this decision tree whenever a new OpenAlex field or business requirement arr
 
 ```mermaid
 flowchart TD
-  NEW["New Domain Concept"] --> CARD{"Low cardinality flag<br/>(e.g., is_open_access, language)?"}
-  CARD -->|"Yes"| PROP["Keep as Node Property<br/>(Avoids Supernode!)"]
-  CARD -->|"No"| NARY{"Involves 3+ entities<br/>(e.g., Author + Work + Institution)?"}
-  NARY -->|"Yes"| REIFY["Reify Intermediate Node<br/>(:Authorship) with UNIQUE key"]
-  NARY -->|"No"| REL{"Connects 2 existing nodes<br/>with optional weight/score?"}
-  REL -->|"Yes"| EDGE["Model as Typed Relationship<br/>e.g. :HAS_TOPIC {score}"]
-  REL -->|"No"| NODE["Create Labeled Node +<br/>UNIQUE Constraint on openalex_id"]
+  CARD("Low-cardinality flag?") -->|"Yes"| PROP["Node Property<br/>(No Supernode)"]
+  CARD -->|"No"| NARY("Involves 3+ entities?")
+  NARY -->|"Yes"| REIFY["Reified Node<br/>(:Authorship)"]
+  NARY -->|"No"| REL("Connects 2 nodes?")
+  REL -->|"Yes"| EDGE["Typed Relationship<br/>(:HAS_TOPIC {score})"]
+  REL -->|"No"| NODE["Labeled Node<br/>(UNIQUE id)"]
 ```
 
 ---

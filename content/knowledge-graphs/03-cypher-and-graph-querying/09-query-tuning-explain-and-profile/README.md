@@ -62,9 +62,9 @@ Neo4j execution plans read **from the bottom/leaves upward to `ProduceResults`**
 3. **Blocking Operators (`Sort`, `EagerAggregation`, `Eager`):** Must consume all upstream rows before emitting any downstream row. Keep `LIMIT` close to `Sort` (`Top` operator) whenever possible.
 
 ```mermaid
-flowchart LR
+flowchart TD
   Q["Cypher Query"] --> EXP["1. EXPLAIN (No execution)"]
-  EXP -->|"Check for Scans / Cartesian / Eager"| FIX["Add Constraint / Index or Rewrite"]
+  EXP -->|"Scans / Cartesian / Eager"| FIX["Add Constraint / Index or Rewrite"]
   EXP -->|"Clean Plan"| PROF["2. PROFILE (Measures DbHits)"]
   PROF -->|"NodeUniqueIndexSeek"| FAST["Low DbHits & Fast Latency"]
 ```

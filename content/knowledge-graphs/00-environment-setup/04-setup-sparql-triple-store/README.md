@@ -44,10 +44,10 @@ You need a **Triple Store**—a dedicated database engineered to store, index, a
 ## Architecture Diagram
 
 ```mermaid
-flowchart LR
+flowchart TD
   PY["Python Script<br/>(httpx / SPARQLWrapper)"] -->|"HTTP POST (SPARQL 1.1)"| FUS["Apache Jena Fuseki 6.3.0<br/>http://localhost:3030/kg/sparql"]
-  FUS --> TDB["TDB2 Persistent Triple Store"]
   TTL["ontologies/00-smoke-test.ttl"] -->|"Upload via Web UI or HTTP"| FUS
+  FUS --> TDB["TDB2 Persistent Triple Store"]
 ```
 
 *Caption: Python queries Apache Jena Fuseki over HTTP using the standard SPARQL 1.1 protocol, backed by TDB2 disk storage.*

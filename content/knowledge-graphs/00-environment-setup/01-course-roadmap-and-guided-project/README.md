@@ -53,13 +53,21 @@ To make sure you never build toy "foo/bar" graphs, every module extends a real *
 
 ## Course Architecture & Track Map
 
+#### Dual-Track Foundations (Modules 0–8)
+
 ```mermaid
-flowchart LR
+flowchart TD
   M0["Mod 0-1: Setup & Foundations"] --> LPG["Mod 2-3: Neo4j & Cypher"]
   M0 --> RDF["Mod 4-7: RDF, SPARQL, OWL 2 & SHACL"]
   LPG --> M8["Mod 8: KG Construction, ETL, n10s & PROV-O"]
   RDF --> M8
-  M8 --> M9["Mod 9: Graph Data Science"]
+```
+
+#### Advanced Graph Engineering & Capstone (Modules 8–12)
+
+```mermaid
+flowchart TD
+  M8["Mod 8: Unified KG & Provenance"] --> M9["Mod 9: Graph Data Science"]
   M9 --> M10["Mod 10: LLMs & GraphRAG"]
   M10 --> M11["Mod 11: Production Engineering"]
   M11 --> M12["Mod 12: Capstone & Graduation"]

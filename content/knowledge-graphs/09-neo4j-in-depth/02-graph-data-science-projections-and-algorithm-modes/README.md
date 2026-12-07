@@ -96,10 +96,10 @@ Every algorithm comes in the same four modes:
 | **`write`** | Summary, and stores result **in the database** | Yes | Persist scores for your application to query |
 
 ```mermaid
-flowchart LR
+flowchart TD
   DB["Neo4j database"] -->|"gds.graph.project"| PROJ["In-memory projection"]
-  PROJ --> ALG["Algorithm: PageRank, Louvain, FastRP"]
-  ALG -->|"stream or stats"| CLIENT["Client sees results"]
+  PROJ --> ALG["Algorithm:<br/>PageRank, Louvain, FastRP"]
+  ALG -->|"stream / stats"| CLIENT["Client sees results"]
   ALG -->|"mutate"| PROJ
   ALG -->|"write"| DB
 ```

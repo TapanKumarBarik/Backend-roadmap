@@ -65,7 +65,7 @@ Meanwhile, **`EXISTS { ... }`** and **`COUNT { ... }`** are like **boolean/integ
 ## Visual Diagram: Correlated `CALL { ... }` Per-Row Scope
 
 ```mermaid
-flowchart LR
+flowchart TD
   OUT["Outer Rows: Topic t1, t2, t3"] -->|"1 row at a time"| SUB["CALL { WITH t ...<br/>ORDER BY local_cites DESC LIMIT 3 }"]
   SUB --> RES["Top 3 Works PER Topic"]
 ```

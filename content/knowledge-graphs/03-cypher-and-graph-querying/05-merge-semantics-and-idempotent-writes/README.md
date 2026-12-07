@@ -68,14 +68,19 @@ Think of `MERGE` like **checking into a hotel with a reservation**:
 
 ## Visual Diagram: Safe `MERGE` Order vs. Full-Pattern Trap
 
+#### Safe Pattern (Nodes First, Then Edge)
+
 ```mermaid
-flowchart LR
-  subgraph Safe["Safe Pattern (Nodes First, Then Edge)"]
-    S1["MERGE (a:Author {id})"] --> S2["MERGE (w:Work {id})"] --> S3["MERGE (a)-[:AUTHORED]->(w)"]
-  end
-  subgraph Trap["Trap (Full-Pattern MERGE)"]
-    T1["MERGE (a {id})-[:AUTHORED]->(w {id})"] -->|"Edge missing"| T2["Tries to create duplicate a & w!"]
-  end
+flowchart TD
+  S1["MERGE (a:Author {id})"] --> S2["MERGE (w:Work {id})"]
+  S2 --> S3["MERGE (a)-[:AUTHORED]->(w)"]
+```
+
+#### Trap (Full-Pattern MERGE)
+
+```mermaid
+flowchart TD
+  T1["MERGE (a {id})-[:AUTHORED]->(w {id})"] -->|"Edge missing"| T2["Tries to create duplicate a & w!"]
 ```
 
 *Caption: Merging endpoints individually before merging the relationship prevents duplicate-node creation and constraint errors.*

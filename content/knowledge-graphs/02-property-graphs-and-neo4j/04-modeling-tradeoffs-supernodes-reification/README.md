@@ -49,17 +49,21 @@ In this lesson, you will learn how to refactor schemas cleanly using **intermedi
 
 ## Diagram: Reifying `Authorship`
 
+#### Before (Loses Paper-Specific Affiliation)
+
 ```mermaid
 flowchart LR
-  subgraph Before["Before (Loses Paper-Specific Affiliation)"]
-    A1["Author"] -->|":AUTHORED"| W1["Work"]
-    A1 -->|":AFFILIATED_WITH"| I1["Institution"]
-  end
-  subgraph After["After (Exact Historical Context)"]
-    A2["Author"] -->|":HAS_AUTHORSHIP"| AU["Authorship<br/>{position: 'first', year: 2025}"]
-    AU -->|":FOR_WORK"| W2["Work"]
-    AU -->|":AT_INSTITUTION"| I2["Institution"]
-  end
+  A1["Author"] -->|":AUTHORED"| W1["Work"]
+  A1 -->|":AFFILIATED_WITH"| I1["Institution"]
+```
+
+#### After (Exact Historical Context)
+
+```mermaid
+flowchart TD
+  A2["Author"] -->|":HAS_AUTHORSHIP"| AU["Authorship<br/>{position: 'first', year: 2025}"]
+  AU -->|":FOR_WORK"| W2["Work"]
+  AU -->|":AT_INSTITUTION"| I2["Institution"]
 ```
 
 *Caption: Reifying `:Authorship` into an intermediate node connects Author, Work, and Institution in one atomic historical fact.*

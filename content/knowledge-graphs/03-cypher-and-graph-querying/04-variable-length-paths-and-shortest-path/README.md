@@ -61,7 +61,7 @@ Think of variable-length paths like **exploring a subway network**:
 ## Visual Diagram: Bounded Variable-Length Traversal
 
 ```mermaid
-flowchart LR
+flowchart TD
   W["Work"] -->|":HAS_TOPIC"| T0["Topic (0 hops)"]
   T0 -->|":BROADER_THAN (1 hop)"| T1["Subfield"]
   T1 -->|":BROADER_THAN (2 hops)"| T2["Field"]

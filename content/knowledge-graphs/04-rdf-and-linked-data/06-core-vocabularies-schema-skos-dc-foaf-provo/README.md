@@ -32,12 +32,12 @@ One of the golden rules of Knowledge Engineering is: **never invent a new predic
 ## Visual Diagram: Multi-Vocabulary OpenAlex Graph
 
 ```mermaid
-flowchart LR
-  W["oa:W1<br/>(schema:ScholarlyArticle)"] -->|"dcterms:title"| T["'GraphRAG Survey'@en"]
-  W -->|"dcterms:creator"| A["oa:A1 (foaf:Person)"]
-  W -->|"dcterms:subject"| TP["oa:T_KG (skos:Concept)"]
-  TP -->|"skos:broader"| TP2["oa:T_AI (skos:Concept)"]
-  W -->|"prov:wasDerivedFrom"| API["openalex:api_v1 (prov:Entity)"]
+flowchart TD
+  W["oa:W1<br/>(schema:ScholarlyArticle)"]
+  W -->|"dcterms:title / creator"| META["'GraphRAG Survey'@en<br/>oa:A1 (foaf:Person)"]
+  W -->|"prov:wasDerivedFrom"| API["openalex:api_v1<br/>(prov:Entity)"]
+  W -->|"dcterms:subject"| TP["oa:T_KG<br/>(skos:Concept)"]
+  TP -->|"skos:broader"| TP2["oa:T_AI<br/>(skos:Concept)"]
 ```
 
 *Caption: Reusing `schema:`, `dcterms:`, `foaf:`, `skos:`, and `prov:` makes one OpenAlex work instantly interoperable.*

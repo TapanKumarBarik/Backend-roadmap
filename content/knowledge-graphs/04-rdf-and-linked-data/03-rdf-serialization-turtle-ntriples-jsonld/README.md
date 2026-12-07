@@ -48,10 +48,11 @@ Think of the **RDF Triple Model** as **Unicode text** in memory, and serializati
 ## Visual Diagram: One Graph, Multiple Serializations
 
 ```mermaid
-flowchart LR
-  TTL["Turtle (.ttl)<br/>Human & Git Friendly"] <-->|"Parse / Serialize"| MEM["RDFLib Graph<br/>{(S, P, O)} Set"]
-  MEM <-->|"Line-by-Line Streaming"| NT["N-Triples (.nt)"]
-  MEM <-->|"Web APIs & schema.org"| JLD["JSON-LD (.jsonld)<br/>@context + @id + @type"]
+flowchart TD
+  MEM["RDFLib Graph<br/>{(S, P, O)} Set"]
+  MEM <-->|"Human & Git"| TTL["Turtle (.ttl)"]
+  MEM <-->|"Line Streaming"| NT["N-Triples (.nt)"]
+  MEM <-->|"Web & JSON APIs"| JLD["JSON-LD (.jsonld)<br/>@context, @id, @type"]
 ```
 
 *Caption: Every RDF serialization encodes the exact same underlying set of triples, allowing lossless round-trips via RDFLib.*

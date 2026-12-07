@@ -80,10 +80,10 @@ Avoid building a KG when:
 
 ```mermaid
 flowchart TD
-  Q1{"Do queries cross 2+ hops<br/>or integrate messy silos?"} -->|"No"| SQL["Use PostgreSQL / Document / Vector Search"]
-  Q1 -->|"Yes"| Q2{"Need formal reasoning<br/>or global web semantics?"}
-  Q2 -->|"Yes"| RDF["RDF / OWL / SHACL (+ Neo4j if needed)"]
-  Q2 -->|"No"| LPG["Property Graph (Neo4j / Cypher)"]
+  Q1(["2+ hops or messy silos?"]) -->|"No"| SQL["PostgreSQL / Doc /<br/>Vector Search"]
+  Q1 -->|"Yes"| Q2(["Formal reasoning or global IRIs?"])
+  Q2 -->|"Yes"| RDF["RDF / OWL / SHACL<br/>(+ Neo4j if needed)"]
+  Q2 -->|"No"| LPG["Property Graph<br/>(Neo4j / Cypher)"]
 ```
 
 *Caption: A practical decision tree for choosing between SQL/Search, Property Graphs, and RDF/OWL.*

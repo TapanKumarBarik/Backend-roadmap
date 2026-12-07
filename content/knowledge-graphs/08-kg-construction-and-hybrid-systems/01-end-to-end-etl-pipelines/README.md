@@ -20,13 +20,12 @@ When teams build their first Knowledge Graph loader, they usually write a 30-lin
 ## 2. The Production KG ETL Architecture
 
 ```mermaid
-flowchart LR
-    SRC["1. Extract: OpenAlex JSONL / Text"] --> NORM["2. Normalize: Reconstruct Abstracts & Clean DOIs"]
-    NORM --> TR["3. Transform: Deterministic IRIs -> RDF (rdflib 7.6.0)"]
-    TR --> VAL["4. Validate: pyshacl 0.40.2 + ont_graph (inference='rdfs')"]
-    VAL -->|"conforms == True"| LOAD1["5a. Load Fuseki (Named Graph + PROV-O)"]
-    VAL -->|"conforms == True"| LOAD2["5b. Load Neo4j (UNWIND + MERGE)"]
-    VAL -->|"conforms == False"| DLQ["Quarantine: data/dead_letter.ttl + Alert"]
+flowchart TD
+    SRC["1. Extract: OpenAlex JSONL"] --> NORM["2. Normalize: Abstracts & DOIs"]
+    NORM --> TR["3. Transform: Deterministic RDF"]
+    TR --> VAL["4. Validate: pyshacl + RDFS"]
+    VAL -->|"conforms == True"| LOAD["5. Load: Fuseki (PROV-O) & Neo4j"]
+    VAL -->|"conforms == False"| DLQ["Quarantine: dead_letter.ttl"]
 ```
 
 > [!TIP]

@@ -24,11 +24,9 @@ This is why the W3C created **SKOS (Simple Knowledge Organization System)**. In 
 ```mermaid
 flowchart TD
     CS["oa:OpenAlexTopicScheme (skos:ConceptScheme)"] -- "skos:hasTopConcept" --> CSCI["oa:domain_cs (Computer Science)"]
-    CSCI <-- "skos:narrower / skos:broader" --> AI["oa:field_ai (Artificial Intelligence)"]
-    AI <-- "skos:narrower / skos:broader" --> ML["oa:topic_ml (Machine Learning)"]
+    CSCI <-- "skos:narrower / broader" --> AI["oa:field_ai (Artificial Intelligence)"]
+    AI <-- "skos:narrower / broader" --> ML["oa:topic_ml (prefLabel: 'Machine Learning'@en, altLabel: 'ML'@en)"]
     AI -. "skos:related" .-> STAT["oa:topic_stats (Statistics)"]
-    ML --- L1["prefLabel: 'Machine Learning'@en"]
-    ML --- L2["altLabel: 'ML'@en"]
 ```
 
 ---

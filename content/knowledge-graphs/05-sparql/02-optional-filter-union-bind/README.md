@@ -48,11 +48,11 @@ Think of SPARQL graph patterns as **SQL joins + spreadsheet formulas**:
 ## Visual Diagram: The `OPTIONAL` + `FILTER` Scoping Trap
 
 ```mermaid
-flowchart LR
-  W["?w (Article)"] --> OPT["OPTIONAL { ?w schema:datePublished ?yr .<br/>FILTER(?yr >= 2024) }"]
-  OPT -->|"2025"| K1["Kept with ?yr = 2025"]
-  OPT -->|"No date"| K2["Kept with ?yr = unbound"]
-  W -.->|"TRAP: FILTER(?yr >= 2024) OUTSIDE OPTIONAL"| DROP["Unbound ?yr FAILS filter -> Row Dropped!"]
+flowchart TD
+  W["?w (Article)"] --> OPT["OPTIONAL {<br/>?w schema:datePublished ?yr .<br/>FILTER(?yr >= 2024)<br/>}"]
+  OPT -->|"2025"| K1["Kept: ?yr = 2025"]
+  OPT -->|"No date"| K2["Kept: ?yr = unbound"]
+  W -.->|"TRAP: FILTER outside OPTIONAL"| DROP["Unbound ?yr fails -> Dropped!"]
 ```
 
 *Caption: Put `FILTER`s on optional variables **inside** the `OPTIONAL { ... }` block (or guard with `!BOUND(?yr)`) so rows missing the optional triple aren't dropped.*
