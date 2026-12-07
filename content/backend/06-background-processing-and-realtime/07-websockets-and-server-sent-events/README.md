@@ -133,17 +133,15 @@ A fast-growing FinTech platform launched a live crypto trading terminal. Within 
 sequenceDiagram
     autonumber
     actor Mobile as Mobile
-    participant LB as ALB
     participant WS as WS Server
-    participant Kernel as Linux Kernel (65k FDs)
+    participant Kernel as Linux Kernel
 
-    Mobile->>WS: Upgrade to WebSocket (Accepted)
-    Note over WS: Socket stored in activeClients Set
-    Note over Mobile,LB: Cell drop — no TCP FIN (Dirty Disconnect)
-    Note over WS: No Ping/Pong -> socket stays ESTABLISHED!<br/>1,000s of ghost sockets leak daily...
-    WS->>Kernel: Request new socket
-    Kernel-->>WS: ERROR EMFILE: Too many open files!
-    Note over WS: Crash — all 65k connections dropped!
+    Mobile->>WS: Upgrade to WebSocket (200)
+    Note over Mobile,WS: Cell drop — no TCP FIN
+    Note over WS: No Ping/Pong: ghost sockets leak
+    WS->>Kernel: Request new FD (65k max)
+    Kernel-->>WS: EMFILE: Too many open files
+    Note over WS: Crash — 65k sockets dropped!
 ```
 
 #### The Root Cause
