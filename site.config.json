@@ -56,7 +56,8 @@
       "genai",
       "learn",
       "lld",
-      "knowledge-graphs"
+      "knowledge-graphs",
+      "sde-program"
     ],
     "placeholderMarker": "has not been written yet",
     "placeholderScanLines": 25,
@@ -485,6 +486,67 @@
             ]
           }
         ]
+      },
+      "sde-program": {
+        "label": "SDE Program: DSA, LLD, HLD and Data",
+        "short": "SDE program",
+        "blurb": "A day-by-day software engineering program: problem solving and DSA from basics to advanced, CS fundamentals, low-level and high-level design, and data engineering, with practice problems for every lecture.",
+        "groups": [
+          {
+            "label": "Start here",
+            "tracks": [
+              "01-introduction"
+            ]
+          },
+          {
+            "label": "Problem solving foundations",
+            "tracks": [
+              "02-problem-solving-foundations-1",
+              "03-problem-solving-foundations-2"
+            ]
+          },
+          {
+            "label": "Advanced DSA",
+            "tracks": [
+              "04-advanced-dsa-1",
+              "05-advanced-dsa-2",
+              "06-advanced-dsa-3",
+              "07-advanced-dsa-4"
+            ]
+          },
+          {
+            "label": "CS fundamentals",
+            "tracks": [
+              "08-cs-fundamentals"
+            ]
+          },
+          {
+            "label": "Low-level design",
+            "tracks": [
+              "09-lld-object-oriented-design",
+              "10-lld-practical-design"
+            ]
+          },
+          {
+            "label": "High-level design",
+            "tracks": [
+              "11-high-level-design"
+            ]
+          },
+          {
+            "label": "Data engineering",
+            "tracks": [
+              "12-data-engineering"
+            ]
+          },
+          {
+            "label": "Beyond code",
+            "tracks": [
+              "13-product-management",
+              "14-dsa-for-competitive-programming"
+            ]
+          }
+        ]
       }
     }
   },
@@ -572,7 +634,7 @@
     }
   },
   "budgets": {
-    "initialJsKb": 138,
+    "initialJsKb": 140,
     "initialCssKb": 27,
     "screensKb": {
       "StudioView": 240,

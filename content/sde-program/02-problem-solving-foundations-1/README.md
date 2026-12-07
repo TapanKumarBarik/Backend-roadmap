@@ -1,0 +1,27 @@
+# Track: Problem Solving Foundations 1
+
+Bits, time complexity, arrays, prefix sums, 2D matrices and basic maths: the toolkit every later topic uses.
+
+Track 02 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). Every lecture below has its page; the written notes, PDFs and practice problems are being added one lecture at a time, and each lecture is marked *Soon* until then.
+
+## Lectures
+
+| # | Lecture | Practice problems | Status |
+|---|---------|-------------------|--------|
+| 01 | [Introduction to Problem Solving](01-introduction-to-problem-solving/README.md) | 7 | *Soon* |
+| 02 | [Number Systems and Bit Manipulation](02-number-systems-and-bit-manipulation/README.md) | 3 | *Soon* |
+| 03 | [Bit Manipulation 2](03-bit-manipulation-2/README.md) | 3 | *Soon* |
+| 04 | [Time Complexity 1](04-time-complexity-1/README.md) | 16 | *Soon* |
+| 05 | [Time Complexity 2](05-time-complexity-2/README.md) | 12 | *Soon* |
+| 06 | [Arrays and Dynamic Arrays](06-arrays-and-dynamic-arrays/README.md) | 15 | *Soon* |
+| 07 | [Subarrays](07-subarrays/README.md) | 0 | *Soon* |
+| 08 | [Prefix Sums and Carry Forward 1](08-prefix-sums-and-carry-forward-1/README.md) | 8 | *Soon* |
+| 09 | [Prefix Sums and Carry Forward 2](09-prefix-sums-and-carry-forward-2/README.md) | 4 | *Soon* |
+| 10 | [2D Matrices](10-2d-matrices/README.md) | 12 | *Soon* |
+| 11 | [Problems on Arrays](11-problems-on-arrays/README.md) | 7 | *Soon* |
+| 12 | [Arrays and Maths](12-arrays-and-maths/README.md) | 9 | *Soon* |
+| 13 | [Basics of Maths 2](13-basics-of-maths-2/README.md) | 9 | *Soon* |
+
+Start here: [Introduction to Problem Solving](01-introduction-to-problem-solving/README.md)
+
+Back to the program: [SDE Program: DSA, LLD, HLD and Data](../README.md)

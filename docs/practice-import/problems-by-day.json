@@ -1,0 +1,5151 @@
+{
+ "_about": "Practice problems per lecture day of the SDE Program (titles, kind and level only). Used by scripts/dev/scaffold-sde-program.py.",
+ "days": {
+  "2": [
+   {
+    "name": "Design tiny URL",
+    "topic": "Creational Design Patterns",
+    "type": "Project",
+    "difficulty": "Medium"
+   }
+  ],
+  "5": [
+   {
+    "name": "Decision 4",
+    "topic": "Decision-trees",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Damage Detection",
+    "topic": "Probability",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Find SQRT?",
+    "topic": "Binary Search",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Smaller and Greater",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Elements which have at-least two greater elements",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "MINIMUM PICKS",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Pattern Printing -1",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   }
+  ],
+  "6": [
+   {
+    "name": "Number of 1 Bits",
+    "topic": "Bit Manipulation",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Single Number",
+    "topic": "Bit Manipulation",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Add Binary Strings",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "7": [
+   {
+    "name": "Smallest XOR",
+    "topic": "Bit Manipulation",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Reverse Bits",
+    "topic": "Bit Manipulation",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Single Number III",
+    "topic": "Bit Manipulation",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "8": [
+   {
+    "name": "AMORTIZED2",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Time-Complexity-1",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Time-Complexity-2",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Time-Complexity-3",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Time-Complexity-5",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Time-Complexity-6",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Identifying O(1) Complexity",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Identifying O(log n) Complexity",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Algorithm Complexity Classification",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Time-Complexity-12",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Time-Complexity-19",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Time-Complexity-22",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Time Complexity - 1.0",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Time Complexity - 3.0",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Quiz Find Time Complexity-1",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Time Complexity-2 - II",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   }
+  ],
+  "9": [
+   {
+    "name": "CHOOSE1",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "CHOOSE4",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "DSA-01",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "LOOP_CMPL2",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "NESTED_CMPL",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "LOOP_CMPL",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Adjacent Differences Array",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Array with consecutive elements",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Count Duplicates",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Even Odd Elements",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Lower Triangular Matrix",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Is It Identity Matrix?",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "10": [
+   {
+    "name": "FizzBuzz",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Time to equality",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Good Pair [Google, Facebook, Amazon, Apple]",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Rotation Game",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Multiplication of previous and next",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Primal Power",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Copy the Array",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "MAX - MIN",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Max Min",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Leaders in an array [Microsoft, Amazon, Adobe, Goldman Sachs]",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Max Sum Contiguous Subarray",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Multiple left rotations of the array",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Noble Integer",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Reverse the Array",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Subarray with least average [Amazon, Google]",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "12": [
+   {
+    "name": "Continuous Sum Query",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Sum of All Subarrays",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Closest MinMax [Microsoft, MathWorks]",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Special Subsequences \"AG\"",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Pattern Printing -2",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Pattern Printing -1",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Arithmetic Progression?",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Equilibrium index of an array [Google, Amazon, Walmart, Goldman Sachs]",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "13": [
+   {
+    "name": "Subarray with least average [Amazon, Google]",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Xor queries",
+    "topic": "Bit Manipulation",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Minimum Absolute Difference",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Special Index [Amazon, Facebook, Google, Microsoft]",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "14": [
+   {
+    "name": "Add the matrices",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Anti Diagonals [Facebook, Google, Amazon, Microsoft]",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Column Sum [AMCAT and CoCubes coding screens]",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Matrix Multiplication",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Matrix Subtraction",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Matrix Transpose [Wipro]",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Are Matrices Same ?",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Matrix Scalar Product",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Minor Diagonal Sum [Cloud Analogy]",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Row Sum [AMCAT and CoCubes coding screens]",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Row to Column Zero [Facebook, Google, Amazon, Microsoft]",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Main Diagonal Sum [Cloud Analogy]",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   }
+  ],
+  "15": [
+   {
+    "name": "Search in a row wise and column wise sorted matrix",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Length of longest consecutive ones [Facebook, MakeMyTrip, Amazon]",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Pattern Printing -1",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Pattern Printing -2",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Spiral Order Matrix II",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Row with maximum number of ones",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Rotate Matrix [Amazon, Microsoft, Google, Facebook]",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "16": [
+   {
+    "name": "Excel Column Number",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Repeat and Missing Number Array",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "A, B and Modulo",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Divisibility by 8",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Concatenate Three Numbers",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Find if two rectangles overlap",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Leap year? - III",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Least Common Multiple",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Mod String",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "17": [
+   {
+    "name": "Monkeys and Doors",
+    "topic": "Puzzles",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "100 People in a Circle",
+    "topic": "Puzzles",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Color of the last ball",
+    "topic": "Puzzles",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Color of the last ball II",
+    "topic": "Puzzles",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Spider's Web",
+    "topic": "Puzzles",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Ratio of Boys and Girls",
+    "topic": "Puzzles",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Majority Element",
+    "topic": "Greedy Algorithm",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "N/3 Repeat Number [Google, Microsoft, Amazon, Apple]",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Find nth Magic Number",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "18": [
+   {
+    "name": "Sort by Color",
+    "topic": "Two Pointers",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Noble Integer",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Arithmetic Progression?",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Largest Number",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Elements Removal",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "20": [
+   {
+    "name": "Common Elements",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "First Repeating element",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "K Occurrences",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Check Palindrome - II",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Largest Continuous Sequence Zero Sum",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Sub-array with 0 sum",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Shaggy and distances",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Colorful Number",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   }
+  ],
+  "21": [
+   {
+    "name": "Subarray with given sum",
+    "topic": "Two Pointers",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Is Dictionary?",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Diffk II",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Longest Consecutive Sequence",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Pairs With Given Xor",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Valid Sudoku",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Distinct Numbers in Window",
+    "topic": "Heaps",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "22": [
+   {
+    "name": "Reverse the String [Facebook, Apple, Uber, Amazon]",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Isalpha()",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Isalnum() [TCS, Wipro, Infosys, Cognizant]",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Tolower()",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Toupper()",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Simple Reverse [TCS, Wipro, Infosys, Cognizant]",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Amazing Subarrays [Expedia Group, Facebook, Dunzo]",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Change character",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "String operations [TCS, Wipro, Infosys, Cognizant]",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Count Occurrences [TCS, Wipro, Infosys, Cognizant]",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Longest Palindromic Substring [Google, Amazon, Adobe, Microsoft]",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Longest Common Prefix [Google, Amazon, Adobe, Oracle]",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "23": [
+   {
+    "name": "Find Fibonacci - I",
+    "topic": "Recursion",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Check Palindrome using Recursion",
+    "topic": "Recursion",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Sum of Digits!",
+    "topic": "Recursion",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Find Factorial!",
+    "topic": "Recursion",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Print reverse string",
+    "topic": "Recursion",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Simple Recursion",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Output -7",
+    "topic": "Programming",
+    "type": "Objective",
+    "difficulty": "Easy"
+   }
+  ],
+  "24": [
+   {
+    "name": "Implement Power Function",
+    "topic": "Binary Search",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Kth Symbol",
+    "topic": "Recursion",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Sum of Digits!",
+    "topic": "Recursion",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Is magic?",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Gray Code",
+    "topic": "Backtracking",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "25": [
+   {
+    "name": "Another sequence problem",
+    "topic": "Backtracking",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Tower of Hanoi",
+    "topic": "Recursion",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "26": [
+   {
+    "name": "Maximum Difference",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Optimal Partitioning",
+    "topic": "Greedy Algorithm",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Sum of All Subarrays",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "27": [
+   {
+    "name": "Sum the Difference",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Special Subsequences \"AG\"",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Find subsequence",
+    "topic": "Time Complexity",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Subsequence-Sum Problem",
+    "topic": "Recursion",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Little Ponny and 2-Subsequence",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Odd Even Subsequences",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "SUBARRAY OR",
+    "topic": "Bit Manipulation",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "28": [
+   {
+    "name": "Anagrams",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Replicating Substring",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Permutations of A in B",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Is Dictionary?",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Odds Removed",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   }
+  ],
+  "31": [
+   {
+    "name": "Linked-List",
+    "topic": "Linked Lists",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Design Linked list",
+    "topic": "Time Complexity",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Flatten Nested List Iterator",
+    "topic": "Linked Lists",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "32": [
+   {
+    "name": "Maximum Absolute Difference",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Rain Water Trapped",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Max Sum Contiguous Subarray",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Merge Intervals",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "First Missing Integer",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Add One To Number",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Max Non Negative SubArray",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "33": [
+   {
+    "name": "Flip",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Equilibrium index of an array [Google, Amazon, Walmart, Goldman Sachs]",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Continuous Sum Query",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Max Sum Contiguous Subarray",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Pick from both sides! [Uber, Microsoft, Google, Flipkart]",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "34": [
+   {
+    "name": "Sub-matrix Sum Queries",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Sum of all Submatrices",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Maximum Sum Square SubMatrix",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Max Distance",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Minimum Swaps [Intuit, Thoughtworks, EPAM Systems]",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Minimum Swaps 2",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Spiral Order Matrix II",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Search in a row wise and column wise sorted matrix",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "35": [
+   {
+    "name": "Count of divisors",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Rearrange Array",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "A, B and Modulo",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Implement Power Function",
+    "topic": "Binary Search",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Prime Modulo Inverse",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Pair Sum divisible by M",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Very Large Power",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "36": [
+   {
+    "name": "Greatest Common Divisor",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Delete one",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Pubg",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Enumerating GCD",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "GCD_CMPL",
+    "topic": "Time Complexity",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Largest Coprime Divisor",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Divisor game",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "All GCD Pair",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "37": [
+   {
+    "name": "Number Of Open Doors",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Aptitude 47",
+    "topic": "Puzzles",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Prime Addition",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Count of divisors",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Prime Sum",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Lucky Numbers",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Prime Subsequences",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Distinct Primes",
+    "topic": "Codersbit",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   }
+  ],
+  "38": [
+   {
+    "name": "Compute nCr % m",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Compute nCr % p",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Sorted Permutation Rank",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Sorted Permutation Rank with Repeats",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Hard"
+   }
+  ],
+  "39": [
+   {
+    "name": "Single Number II",
+    "topic": "Bit Manipulation",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Single Number",
+    "topic": "Bit Manipulation",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Interesting Array",
+    "topic": "Bit Manipulation",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Min XOR value",
+    "topic": "Bit Manipulation",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Different Bits Sum Pairwise",
+    "topic": "Bit Manipulation",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Number of 1 Bits",
+    "topic": "Bit Manipulation",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Add Binary Strings",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "40": [
+   {
+    "name": "Single Number III",
+    "topic": "Bit Manipulation",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Count Total Set Bits",
+    "topic": "Bit Manipulation",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Strange Equality",
+    "topic": "Bit Manipulation",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Divide Integers",
+    "topic": "Bit Manipulation",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Smallest XOR",
+    "topic": "Bit Manipulation",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Reverse Bits",
+    "topic": "Bit Manipulation",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "41": [
+   {
+    "name": "Implement Power Function",
+    "topic": "Binary Search",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Sum of Digits!",
+    "topic": "Recursion",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Is magic?",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Another sequence problem",
+    "topic": "Backtracking",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Sum of Digits!",
+    "topic": "Recursion",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Find Fibonacci - II",
+    "topic": "Recursion",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Find Factorial!",
+    "topic": "Recursion",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Print reverse string",
+    "topic": "Recursion",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "42": [
+   {
+    "name": "Tower of Hanoi",
+    "topic": "Recursion",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Gray Code",
+    "topic": "Backtracking",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Kth Symbol",
+    "topic": "Recursion",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "43": [
+   {
+    "name": "Wave Array",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Kth Smallest Element [Goldman Sachs, HSBC, Amazon, Google]",
+    "topic": "Sorting",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Array with consecutive elements",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Chocolate Distribution",
+    "topic": "Greedy Algorithm",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Merge Two Sorted Arrays",
+    "topic": "Two Pointers",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "MaxMod",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   }
+  ],
+  "44": [
+   {
+    "name": "Inversion count in an array",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Largest Number",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Unique Elements",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Reverse pairs",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "B Closest Points to Origin",
+    "topic": "Sorting",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "45": [
+   {
+    "name": "Sum the Difference",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "QuickSort",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Maximum Unsorted Subarray",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Maximum & Minimum Magic",
+    "topic": "Arrays",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "46": [
+   {
+    "name": "Sorted Insert Position",
+    "topic": "Python",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Search for a Range",
+    "topic": "Binary Search",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Single Element in Sorted Array",
+    "topic": "Binary Search",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Find a peak element",
+    "topic": "Binary Search",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Matrix Search",
+    "topic": "Binary Search",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "47": [
+   {
+    "name": "Square Root of Integer",
+    "topic": "Binary Search",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Rotated Sorted Array Search",
+    "topic": "Binary Search",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Special Integer",
+    "topic": "Binary Search",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Ath Magical Number",
+    "topic": "Binary Search",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "KthPrice",
+    "topic": "Binary Search",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Matrix Median",
+    "topic": "Binary Search",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Search in Bitonic Array!",
+    "topic": "Binary Search",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "48": [
+   {
+    "name": "Painter's Partition Problem",
+    "topic": "Binary Search",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Allocate Books",
+    "topic": "Binary Search",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Food Packets Distribution",
+    "topic": "Binary Search",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "49": [
+   {
+    "name": "Subarray with given sum",
+    "topic": "Two Pointers",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Pairs with Given Difference",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Container With Most Water",
+    "topic": "Two Pointers",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "3 Sum Zero",
+    "topic": "Two Pointers",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Pairs with given sum II",
+    "topic": "Two Pointers",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Count of pairs with the given sum",
+    "topic": "Two Pointers",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Array 3 Pointers",
+    "topic": "Two Pointers",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Minimize the absolute difference",
+    "topic": "Two Pointers",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Sort by Color",
+    "topic": "Two Pointers",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Closest pair from sorted arrays",
+    "topic": "Two Pointers",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "3Sum",
+    "topic": "Two Pointers",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Another Count Rectangles",
+    "topic": "Two Pointers",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "50": [
+   {
+    "name": "Longest Consecutive Sequence",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Shaggy and distances",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Sub-array with 0 sum",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Largest Continuous Sequence Zero Sum",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Distinct Numbers in Window",
+    "topic": "Heaps",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Sort Array in given Order",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Colorful Number",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Check Palindrome - II",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "51": [
+   {
+    "name": "Count Rectangles",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Count Right Triangles",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Points on same line",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Compare Sorted Subarrays",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Common Elements",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Replicating Substring",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "52": [
+   {
+    "name": "Smallest Prefix String",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Closest Palindrome",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Make String Palindrome",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "CountA",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Cyclic Permutations",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Period of a string",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "53": [
+   {
+    "name": "Boring substring",
+    "topic": "Strings",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Permutations of A in B",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Window String",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Longest Substring Without Repeat",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "55": [
+   {
+    "name": "Delete middle node of a Linked List",
+    "topic": "Linked Lists",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "K reverse linked list",
+    "topic": "Linked Lists",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Middle element of linked list",
+    "topic": "Linked Lists",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Reverse Link List II",
+    "topic": "Linked Lists",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Reverse Linked List",
+    "topic": "Linked Lists",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Remove Nth Node from List End",
+    "topic": "Linked Lists",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Remove Duplicates from Sorted List",
+    "topic": "Linked Lists",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Linked-List",
+    "topic": "Linked Lists",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "56": [
+   {
+    "name": "List Cycle",
+    "topic": "Linked Lists",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Remove Loop from Linked List",
+    "topic": "Linked Lists",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Reorder List",
+    "topic": "Linked Lists",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Sort List",
+    "topic": "Linked Lists",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Merge Two Sorted Lists",
+    "topic": "Linked Lists",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "57": [
+   {
+    "name": "Copy List",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Palindrome List",
+    "topic": "Linked Lists",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Add Two Numbers as Lists",
+    "topic": "Linked Lists",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Flatten a linked list",
+    "topic": "Linked Lists",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Swap List Nodes in pairs",
+    "topic": "Linked Lists",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "LRU Cache",
+    "topic": "Heaps",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Clone a Linked List",
+    "topic": "Linked Lists",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Merge K Sorted Lists",
+    "topic": "Heaps",
+    "type": "Code",
+    "difficulty": "Hard"
+   }
+  ],
+  "58": [
+   {
+    "name": "Min Stack",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Maximum Frequency stack",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Passing game",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Sort stack using another stack",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Balanced Paranthesis",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Double Character Trouble",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Simplify Directory Path",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "59": [
+   {
+    "name": "Evaluate Expression",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Nearest Smaller Element",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Largest Rectangle in Histogram",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "MAX and MIN",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Double Character Trouble",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Infix to Postfix",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Next Greater",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Maximum Rectangle",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "60": [
+   {
+    "name": "Perfect Numbers",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "N integers containing only 1,2&3",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Task Scheduling",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Reversing Elements Of Queue",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   }
+  ],
+  "61": [
+   {
+    "name": "Unique Letter",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Sum of min and max",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Parking Ice Cream Truck",
+    "topic": "Stacks And Queues",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "62": [
+   {
+    "name": "Nodes Count",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Nodes Sum",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Tree Height",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Nodes Max",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Postorder Traversal",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Inorder Traversal",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Preorder Traversal",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "63": [
+   {
+    "name": "Level Order",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Vertical Order traversal",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Left View of Binary tree",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Right View of Binary tree",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "ZigZag Level Order Traversal BT",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Reverse Level Order",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Sum binary tree or not",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Symmetric Binary Tree",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Balanced Binary Tree",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Binary Tree From Inorder And Preorder",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Binary Tree From Inorder And Postorder",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Invert the Binary Tree",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "64": [
+   {
+    "name": "Sorted Array To Balanced BST",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Valid Binary Search Tree",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Floor and Ceil in BST",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Check for BST with One Child",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Common Nodes in Two BST",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "BST nodes in a range",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "65": [
+   {
+    "name": "Recover Binary Search Tree",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Kth Smallest Element In BST",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Least Common Ancestor",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Distance between Nodes of BST",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "66": [
+   {
+    "name": "Node distance C in binary tree",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Diameter of binary tree",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Max Sum Path in Binary Tree",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Boundary Traversal Of Binary Tree",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "67": [
+   {
+    "name": "Deserialize Binary Tree",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Serialize Binary Tree",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Odd and Even Levels",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Equal Tree Partition",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Next Pointer Binary Tree",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Path Sum",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "68": [
+   {
+    "name": "Spelling Checker",
+    "topic": "Tries",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Auto Complete",
+    "topic": "Tries",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Shortest Unique Prefix",
+    "topic": "Tries",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Contact Finder",
+    "topic": "Tries",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Modified Search",
+    "topic": "Tries",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "70": [
+   {
+    "name": "Maximum XOR",
+    "topic": "Tries",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Maximum XOR Subarray",
+    "topic": "Tries",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Map Sum Pairs!",
+    "topic": "Tries",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Valid Phone Directory!",
+    "topic": "Tries",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "71": [
+   {
+    "name": "Magician and Chocolates",
+    "topic": "Heaps",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Connect ropes",
+    "topic": "Heaps",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Product of 3",
+    "topic": "Heaps",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Maximum array sum after B negations",
+    "topic": "Heaps",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "B Closest Points to Origin",
+    "topic": "Sorting",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Misha and Candies",
+    "topic": "Heaps",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "B-th Smallest Prime Fraction",
+    "topic": "Heaps",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Kth Smallest Element in a Sorted Matrix",
+    "topic": "Heaps",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "72": [
+   {
+    "name": "Running Median",
+    "topic": "Heaps",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "K Places Apart",
+    "topic": "Heaps",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Ath largest element",
+    "topic": "Heaps",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Minimum largest element",
+    "topic": "Heaps",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "N max pair combinations",
+    "topic": "Heaps",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Special Median",
+    "topic": "Heaps",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Merge K Sorted Lists",
+    "topic": "Heaps",
+    "type": "Code",
+    "difficulty": "Hard"
+   }
+  ],
+  "73": [
+   {
+    "name": "Distribute Candy",
+    "topic": "Greedy Algorithm",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Finish Maximum Jobs",
+    "topic": "Greedy Algorithm",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Flipkart's Challenge in Effective Inventory Management",
+    "topic": "Greedy Algorithm",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Assign Mice to Holes",
+    "topic": "Greedy Algorithm",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Seats",
+    "topic": "Greedy Algorithm",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Another Coin Problem",
+    "topic": "Greedy Algorithm",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "The ship company",
+    "topic": "Greedy Algorithm",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Binary Strings",
+    "topic": "Greedy Algorithm",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "74": [
+   {
+    "name": "Subset",
+    "topic": "Recursion",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Combination Sum II",
+    "topic": "Backtracking",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Combination Sum",
+    "topic": "Backtracking",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "SIXLETS",
+    "topic": "Backtracking",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Permutations",
+    "topic": "Recursion",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Number of Squareful Arrays",
+    "topic": "Backtracking",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Letter Phone",
+    "topic": "Backtracking",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "75": [
+   {
+    "name": "NQueens",
+    "topic": "Backtracking",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Sudoku",
+    "topic": "Backtracking",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Rat In a Maze",
+    "topic": "Backtracking",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Subsets II",
+    "topic": "Recursion",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "All Unique Permutations",
+    "topic": "Recursion",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "76": [
+   {
+    "name": "Dice throw",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Let's Party",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Stairs",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Fibonacci Number",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Minimum Number of Squares",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Max Sum Without Adjacent Elements",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Ways to Decode",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Ways to have fun",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "77": [
+   {
+    "name": "Dungeon Princess",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Unique Paths in a Grid",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Longest Increasing Subsequence",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Min Sum Path in Matrix",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Min Sum Path in Triangle",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Max Rectangle in Binary Matrix",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Minimum Falling Path Sum II",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Ways to Decode",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "78": [
+   {
+    "name": "Longest Common Subsequence",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Edit Distance",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Regular Expression Match",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Distinct Subsequences",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Repeating Subsequence",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "79": [
+   {
+    "name": "Unbounded Knapsack",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "0-1 Knapsack",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Buying Candies",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Tushar's Birthday Party",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Ways to send the signal",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "80": [
+   {
+    "name": "Cutting a Rod",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Coin Sum Infinite",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "0-1 Knapsack II",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Flip Array",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Intersecting Chords in a Circle",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "81": [
+   {
+    "name": "Longest Palindromic Subsequence",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Matrix Chain Multiplication",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Russian Doll Envelopes",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Interleaving Strings",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Palindrome Partitioning II",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "82": [
+   {
+    "name": "Path in Directed Graph",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "First Depth First Search",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Number of islands",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "83": [
+   {
+    "name": "Rotten Oranges",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Coloring a Cycle Graph",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Check Bipartite Graph",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Construct Roads",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Cycle in Undirected Graph",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Valid Path",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Distance of nearest cell",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "84": [
+   {
+    "name": "Topological Sort",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Possibility of Finishing",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Dijkstra",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Reversing Edges",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Clone Graph",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Cycle in Directed Graph",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "85": [
+   {
+    "name": "Batches",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Commutable Islands",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Construction Cost",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Damaged Roads",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Knight On Chess Board",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Edge in MST",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "86": [
+   {
+    "name": "Floyd Warshall Algorithm",
+    "topic": "Time Complexity",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Shortest Distance in a Maze",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Sheldon and Pair of Cities",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Largest Distance between nodes of a Tree",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Maximum Depth",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Make Circle",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "87": [
+   {
+    "name": "DBMS-1",
+    "topic": "Miscellaneous",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "DBMS-2",
+    "topic": "Miscellaneous",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "DBMS-3",
+    "topic": "Miscellaneous",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "DBMS-4",
+    "topic": "Miscellaneous",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "DBMS-5",
+    "topic": "Miscellaneous",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "DBMS-9",
+    "topic": "Miscellaneous",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "DBMS-10",
+    "topic": "Miscellaneous",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "DBMS-11",
+    "topic": "General",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "DBMS-12",
+    "topic": "General",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "DBMS-6",
+    "topic": "Miscellaneous",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "DBMS-7",
+    "topic": "Miscellaneous",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "DBMS-8",
+    "topic": "Miscellaneous",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "AETDBMS - 10",
+    "topic": "DBMS",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "AETDBMS - 11",
+    "topic": "DBMS",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "08/09 Database Management System 08",
+    "topic": "DBMS",
+    "type": "Objective",
+    "difficulty": "Easy"
+   }
+  ],
+  "88": [
+   {
+    "name": "DBMS-14",
+    "topic": "Miscellaneous",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "DBMS-15",
+    "topic": "Miscellaneous",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "DBMS-16",
+    "topic": "Miscellaneous",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "DBMS 01-II",
+    "topic": "Normalization",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "DBMS 05-II",
+    "topic": "Normalization",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "DB38",
+    "topic": "Normalization",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "In which normalization form",
+    "topic": "Miscellaneous",
+    "type": "Objective",
+    "difficulty": "Very Easy"
+   },
+   {
+    "name": "Normalization-2",
+    "topic": "Normalization",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Denormalization-2",
+    "topic": "Normalization",
+    "type": "Objective",
+    "difficulty": "Easy"
+   }
+  ],
+  "90": [
+   {
+    "name": "SQL_Question_3",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "SQL_Question_2",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "SQL_Question_1",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Employee Salary",
+    "topic": "Miscellaneous",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "UpGrad-Content-ML-Coding-04",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "UpGrad-Content-ML-Coding-08",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Actors and their Movies",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Short Films",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Movie Character",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Neutral Reviewers",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "The Classics",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Highly Paid",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Not Alone",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Here in India",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "SQL U3",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Special Test",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "The Short Straw",
+    "topic": "Miscellaneous",
+    "type": "SQL",
+    "difficulty": "Medium"
+   }
+  ],
+  "93": [
+   {
+    "name": "Indexing in DBMS-1",
+    "topic": "General",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Scaler Topics - B Tree-1",
+    "topic": "Miscellaneous",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Scaler Topics - B Tree-2",
+    "topic": "Miscellaneous",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Scaler Topics - B Tree-3",
+    "topic": "Miscellaneous",
+    "type": "Objective",
+    "difficulty": "Easy"
+   }
+  ],
+  "94": [
+   {
+    "name": "Fork Output",
+    "topic": "Miscellaneous",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "How many Processes (fork() function)",
+    "topic": "Miscellaneous",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "How many Child Processes (fork() function)",
+    "topic": "Miscellaneous",
+    "type": "Objective",
+    "difficulty": "Easy"
+   }
+  ],
+  "102": [
+   {
+    "name": "OOP 12",
+    "topic": "Encapsulation",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "OOP60",
+    "topic": "Abstraction",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Java Classes 712 c668",
+    "topic": "Classes",
+    "type": "Objective",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Inheritance 736 3177",
+    "topic": "Inheritance",
+    "type": "Objective",
+    "difficulty": "Easy"
+   }
+  ],
+  "146": [
+   {
+    "name": "Consistent Hashing",
+    "topic": "Hashing",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "147": [
+   {
+    "name": "LRU Cache",
+    "topic": "Heaps",
+    "type": "Code",
+    "difficulty": "Hard"
+   }
+  ],
+  "155": [
+   {
+    "name": "Typehead Search",
+    "topic": "Typehead Search",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Typehead Search Decay",
+    "topic": "Typehead Search",
+    "type": "Code",
+    "difficulty": "Very Hard"
+   },
+   {
+    "name": "1% Sampling",
+    "topic": "Typehead Search",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "156": [
+   {
+    "name": "Bloom Filter",
+    "topic": "Multi master",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "163": [
+   {
+    "name": "Rate Limiter",
+    "topic": "Rate Limiter",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "167": [
+   {
+    "name": "Data processing",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "6 V's of big data (Variety)",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "ETL Pipeline",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "6 V's of big data (Volume)",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   }
+  ],
+  "168": [
+   {
+    "name": "Weighted avg rating",
+    "topic": "SQL_Round",
+    "type": "SQL",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Department name",
+    "topic": "SQL_Subquery with IN",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Not working employee",
+    "topic": "SQL_IS NULL",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Accountant",
+    "topic": "SQL_Case When",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Seattle",
+    "topic": "SQL_Subquery with IN",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "New Salary",
+    "topic": "SQL_Inline Calculations",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Third highest revenue",
+    "topic": "SQL_Offset",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Movies (Not Boring)",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "OLAP",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "OLAP 2",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "OLTP",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Data Platform Architecture",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Distributed Systems",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   }
+  ],
+  "169": [
+   {
+    "name": "Movies released after 2014",
+    "topic": "SQL_AND operator",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Keywords",
+    "topic": "SQL_Wildcards",
+    "type": "SQL",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Horror genre",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Department name",
+    "topic": "SQL_Subquery with IN",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Employee 107",
+    "topic": "SQL_Subquery with (=)",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "No Job history",
+    "topic": "SQL_Subquery with NOT IN",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Department in US",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Joined first",
+    "topic": "SQL_Self Join",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Department (No emp)",
+    "topic": "SQL_Basic Left Join",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Human Resources",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Medium"
+   }
+  ],
+  "170": [
+   {
+    "name": "African Cities",
+    "topic": "SQL_Basic Inner Join",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Placements",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Ad-Free Sessions",
+    "topic": "SQL_Basic Left Join",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Bonus less than 1000",
+    "topic": "SQL_Basic Left Join",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Sales Person",
+    "topic": "SQL_Join & Subquery",
+    "type": "SQL",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Job like sales",
+    "topic": "SQL_Advance Inner Join",
+    "type": "SQL",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Europe",
+    "topic": "SQL_Advance Inner Join",
+    "type": "SQL",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Manager left",
+    "topic": "SQL_Self Join",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Product Sales",
+    "topic": "SQL_Basic Inner Join",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Replace the Employee ID",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Easy"
+   }
+  ],
+  "171": [
+   {
+    "name": "3rd highest",
+    "topic": "SQL_Basic Max without group by",
+    "type": "SQL",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "4 or More employees",
+    "topic": "SQL_Basic Count with group by & having",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Candidates Skills",
+    "topic": "SQL_Basic Count with group by & having",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Atleast 9000",
+    "topic": "SQL_Basic Min with group by & having",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Less salary",
+    "topic": "SQL_Join & Subquery",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Average Salary",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "No. of employees",
+    "topic": "SQL_Join & Aggregation",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Salary > 40%",
+    "topic": "SQL_Join & Aggregation",
+    "type": "SQL",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Department level",
+    "topic": "SQL_Basic Count with group by",
+    "type": "SQL",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Products Recommendation",
+    "topic": "SQL_Join & Aggregation",
+    "type": "SQL",
+    "difficulty": "Medium"
+   }
+  ],
+  "172": [
+   {
+    "name": "Department wise salary analysis",
+    "topic": "SQL_Dense Rank",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Same salaries",
+    "topic": "SQL_Dense Rank",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "5th highest",
+    "topic": "SQL_Dense Rank",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Winning streak",
+    "topic": "SQL_Rank",
+    "type": "SQL",
+    "difficulty": "Very Hard"
+   },
+   {
+    "name": "Salaries after taxes",
+    "topic": "SQL_Aggregated Window functions(only partition by)",
+    "type": "SQL",
+    "difficulty": "Medium"
+   }
+  ],
+  "173": [
+   {
+    "name": "28 years",
+    "topic": "SQL_Date_diff",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Day, Month, Year",
+    "topic": "SQL_Extract",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "25 yrs experience",
+    "topic": "SQL_Date_diff",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "FB comments",
+    "topic": "SQL_Date_sub",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Extract year",
+    "topic": "SQL_Extract",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Three months",
+    "topic": "SQL_Date_add",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Less than a year",
+    "topic": "SQL_Date_diff",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Six months",
+    "topic": "SQL_Date_sub",
+    "type": "SQL",
+    "difficulty": "Medium"
+   }
+  ],
+  "174": [
+   {
+    "name": "First day job",
+    "topic": "SQL_First Value",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "First job salary",
+    "topic": "SQL_First Value",
+    "type": "SQL",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Human traffic",
+    "topic": "SQL_Lead",
+    "type": "SQL",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Quartile",
+    "topic": "SQL_Ntile",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Net Salary",
+    "topic": "SQL_CTE",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Emp view",
+    "topic": "SQL_Views",
+    "type": "SQL",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Total Sales",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Manager details",
+    "topic": "SQL_Views",
+    "type": "SQL",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Rearranging Products",
+    "topic": "SQL_Union",
+    "type": "SQL",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Grand Slam",
+    "topic": "SQL Programming",
+    "type": "SQL",
+    "difficulty": "Hard"
+   }
+  ],
+  "177": [
+   {
+    "name": "Relationship in dm:",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Star schema in dm",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Fact table in dm",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "CSCD in dm",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Denormalization in dm",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Unique rows in schema in dm",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Surrogate key in dm",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Acc. Snapshot fact table",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Additive fact table",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Dis adv of denormalization",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   }
+  ],
+  "179": [
+   {
+    "name": "D/b data warehouse and database",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Hive query",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "If exists in hive query",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Metastore:",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Query execution in hive",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Hive compiler",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Creating new db in hive",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Skip header row",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Delete db as well as tables",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   }
+  ],
+  "180": [
+   {
+    "name": "Bucketing",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Bucketing to distribute data evenly",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Static partitioning",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Data loading using SP",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Partitioning in Hive",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Dynamic Partitioning to store large volume data",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   }
+  ],
+  "181": [
+   {
+    "name": "Storage format of data in hive",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Choose correct partition for query",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Which is true about bucketing",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Increase no of buckets",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Feature of redshift",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Improve query performance in redshift",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Distribution keys in redshift",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Fault tolerance in redshift",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Nodes in redshift",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   }
+  ],
+  "182": [
+   {
+    "name": "Data lake vs dwh",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "NoSQL limitation",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Data ingestion",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Catalog and searchable",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Data lake security",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "High quality data",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Challenges in data lake",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Data governance",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Migration of dwh and data lake",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Scalability in data lake",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   }
+  ],
+  "184": [
+   {
+    "name": "Large file stored in HDFS",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Size configuration in HDFS",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Not true about HDFS",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Model of Zookeeper",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Update location in HDFS",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Replication factor in HDFS",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Storage allocation in HDFS",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Data stored in NameNode",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Single RF in HDFS",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   }
+  ],
+  "185": [
+   {
+    "name": "Overload in node manager",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Node manager fails",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Node manager not reporting",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Active Resource Manager",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "High availability",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "FIFO scheduler",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Capacity scheduler",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Multiple node managers",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   }
+  ],
+  "186": [
+   {
+    "name": "Mappers",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Shuffling",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Reducer",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Map Reduce is slow",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Node fail while running map task",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "DBOutputFormat",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Capacity of cluster",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Output directory",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "RecordReader",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   }
+  ],
+  "187": [
+   {
+    "name": "RDD Action",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Nodes crashed during job running",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Best configuration",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   }
+  ],
+  "188": [
+   {
+    "name": "D/b cache and persist",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Spark accumulator variables",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Spark driver",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Cluster configurations",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Broadcast variable",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Combination of block data and transformers",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Pyspark code",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Spark code",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   }
+  ],
+  "189": [
+   {
+    "name": "Evaluation in spark",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Return dataframe in spark",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Find the error in spark code",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Complete this spark code",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Aggregate function in spark",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Read json into dataframe in spark",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Write the query in spark",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Identify the error in spark code",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Identify the error in spark code 2",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Operations in spark",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   }
+  ],
+  "190": [
+   {
+    "name": "Schedule task on custom dates using Airflow",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Delays in downstream tasks",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Temporarily change the schedule of cron job",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "State of task",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Scheduler interacts with web server and db",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Stop the stuck task",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Task stuck in running state",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Sensor to wait for task in Airflow",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   }
+  ],
+  "191": [
+   {
+    "name": "Maximum size of a message that Kafka can receive by default",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Window operation",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Data lost during processing",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Approach to prevent data loss",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Get message offset",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Messages not properly deserialized",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "SerDes in kafka",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Producer acknowledgements",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "High availability and fault tolerance",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Risk of using auto-commit",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   }
+  ],
+  "192": [
+   {
+    "name": "Role of the key",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Handling IoT events using kafka",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Store events permanently in kafka",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Equal distribution of messages in partitions",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Replicate partitions",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Upgrade kafka cluster",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Broker restarted",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Topic that does not exist",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Mirroring in kafka",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Stream tasks",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   }
+  ],
+  "193": [
+   {
+    "name": "Readstream in Spark Streaming",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Write to directory with same name as files",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Simplify the use of APIs in spark",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Access Sparksession",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Create sparkcontext",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Parquet file is not getting updated",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Influxdb API",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Conditions in influxdb",
+    "topic": "Big Data Techniques",
+    "type": "Objective",
+    "difficulty": "Medium"
+   }
+  ],
+  "207": [
+   {
+    "name": "Bridges in a graph",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Articulation Points",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Diameter of Bridge Tree",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Distance in Bridge Tree",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Bi-connected Xor",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Hard"
+   }
+  ],
+  "209": [
+   {
+    "name": "Cyclic Permutation Queries",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Builder problem",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "SpongeBob's Interview",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Gold Coins",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Very Hard"
+   },
+   {
+    "name": "Path Queries",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Sakura and Sasuke",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Hard"
+   }
+  ],
+  "210": [
+   {
+    "name": "Counting Grids - II",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Productive Array",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Block Counting",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Counting In Arrays",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "No To Palindromes",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Is It Sorted??",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "211": [
+   {
+    "name": "Non Zero Digits",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Find Magic Numbers!",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Playing among digits!",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Double Sum",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Palindromic Beauty",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Jesse and Maths!",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Hard"
+   }
+  ],
+  "212": [
+   {
+    "name": "Distance between cities",
+    "topic": "Graph Data Structure & Algorithms",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Coins and Travel",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Grand Fair and Roads",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Game on Tree",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Warehouse and City",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Special Triplets",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Power station and city",
+    "topic": "Dynamic Programming",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "213": [
+   {
+    "name": "Bits Please",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Binary Grids",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Sumonacci",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Good Strings",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Alice and Modulo",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Tetrahedron",
+    "topic": "Math",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "214": [
+   {
+    "name": "2,3,5 Game",
+    "topic": "Game Theory",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Coin Game",
+    "topic": "Game Theory",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Nim Game",
+    "topic": "Game Theory",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Poker Nim!",
+    "topic": "Game Theory",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Make Palindrome",
+    "topic": "Game Theory",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "The Prime Game",
+    "topic": "Game Theory",
+    "type": "Code",
+    "difficulty": "Easy"
+   },
+   {
+    "name": "Scaler Nim!",
+    "topic": "Game Theory",
+    "type": "Code",
+    "difficulty": "Easy"
+   }
+  ],
+  "215": [
+   {
+    "name": "Bob and Queries",
+    "topic": "Segment Trees",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Range Minimum Query",
+    "topic": "Segment Trees",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Count the primes",
+    "topic": "Segment Trees",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Segment Tree?",
+    "topic": "Segment Trees",
+    "type": "Code",
+    "difficulty": "Hard"
+   }
+  ],
+  "216": [
+   {
+    "name": "Binary updates",
+    "topic": "Segment Trees",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Max Sum Queries",
+    "topic": "Segment Trees",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "K-th smallest in a range",
+    "topic": "Segment Trees",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Power of 3",
+    "topic": "Segment Trees",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Special Sums",
+    "topic": "Segment Trees",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "217": [
+   {
+    "name": "Too Much Sorting",
+    "topic": "Segment Trees",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Flipping Sign",
+    "topic": "Segment Trees",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Queries Again?",
+    "topic": "Segment Trees",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Love for Fibonacci",
+    "topic": "Segment Trees",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "A Game of Queries",
+    "topic": "Segment Trees",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Queries on Vessels",
+    "topic": "Segment Trees",
+    "type": "Code",
+    "difficulty": "Medium"
+   }
+  ],
+  "218": [
+   {
+    "name": "Path and special Node",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Tree and Updates",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "0-1 node",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Cost Queries",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Medium"
+   },
+   {
+    "name": "Three Queries!",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Hard"
+   },
+   {
+    "name": "Sweet Cherry",
+    "topic": "Tree Data Structure",
+    "type": "Code",
+    "difficulty": "Hard"
+   }
+  ]
+ }
+}

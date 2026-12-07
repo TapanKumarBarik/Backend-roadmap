@@ -1,0 +1,25 @@
+# Track: Advanced DSA 4
+
+Dynamic programming from first principles to knapsacks, strings and matrix chains, then graphs from BFS to shortest paths and MSTs.
+
+Track 07 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). Every lecture below has its page; the written notes, PDFs and practice problems are being added one lecture at a time, and each lecture is marked *Soon* until then.
+
+## Lectures
+
+| # | Lecture | Practice problems | Status |
+|---|---------|-------------------|--------|
+| 01 | [Dynamic Programming 1](01-dynamic-programming-1/README.md) | 8 | *Soon* |
+| 02 | [Dynamic Programming 2](02-dynamic-programming-2/README.md) | 8 | *Soon* |
+| 03 | [Dynamic Programming 3](03-dynamic-programming-3/README.md) | 5 | *Soon* |
+| 04 | [Dynamic Programming 4](04-dynamic-programming-4/README.md) | 5 | *Soon* |
+| 05 | [Dynamic Programming 5](05-dynamic-programming-5/README.md) | 5 | *Soon* |
+| 06 | [Dynamic Programming 6](06-dynamic-programming-6/README.md) | 5 | *Soon* |
+| 07 | [Graphs 1](07-graphs-1/README.md) | 3 | *Soon* |
+| 08 | [Graphs 2](08-graphs-2/README.md) | 7 | *Soon* |
+| 09 | [Graphs 3](09-graphs-3/README.md) | 6 | *Soon* |
+| 10 | [Graphs 4](10-graphs-4/README.md) | 6 | *Soon* |
+| 11 | [Graphs 5](11-graphs-5/README.md) | 6 | *Soon* |
+
+Start here: [Dynamic Programming 1](01-dynamic-programming-1/README.md)
+
+Back to the program: [SDE Program: DSA, LLD, HLD and Data](../README.md)
