@@ -8,8 +8,9 @@ In this lesson, you will build intuition for the core mathematical vocabulary of
 
 ## Learning Objectives
 
-- Define directed, undirected, weighted, and multigraph structures.
-- Compute node degree, shortest paths, and connected components on sample data.
+- Define directed, undirected, weighted, unweighted, and multigraph structures.
+- Compute node degree (and check it with the handshake rule), shortest paths, and connected components on sample data.
+- Recognise trees, forests, bipartite graphs, and dense versus sparse graphs, and say which of them a knowledge graph usually is.
 
 ---
 
@@ -35,12 +36,51 @@ In this lesson, you will build intuition for the core mathematical vocabulary of
   - **Degree:** Total number of edges connected to a node.
   - **In-Degree ($\deg^-$):** Incoming edges pointing *to* a node (in OpenAlex, **citation count**!).
   - **Out-Degree ($\deg^+$):** Outgoing edges leaving a node (in OpenAlex, **reference list length**!).
+- **Degree in each kind of graph:**
+  - *Undirected:* the degree is the number of edges at the node. A **self-loop** (an edge from a node to itself) counts **twice**, because it touches the node at both ends.
+  - *Directed:* the degree is the in-degree plus the out-degree. In `A -> B -> C`, node `B` has in-degree 1 and out-degree 1, so its degree is 2.
+- **The handshake rule:** add up the degree of every node and you get exactly twice the number of edges, $\sum_{v} \deg(v) = 2|E|$, because every edge has two ends. In a directed graph the in-degrees add up to $|E|$ on their own, and so do the out-degrees. If your total comes out odd, you miscounted, which makes this a free check on any degree result.
+- **Hubs:** in a real graph most nodes have a handful of edges and a few have a huge number. A node with a huge degree is a **hub** (graph databases often call the troublesome ones *supernodes*, see [Lesson 2.4](../../02-property-graphs-and-neo4j/04-modeling-tradeoffs-supernodes-reification/README.md)). A traversal that passes through a hub has to look at all of its edges, so degree is one of the first things to check when a query is slow.
+- **In Cypher:** an inline `COUNT { ... }` (see [Lesson 3.6](../../03-cypher-and-graph-querying/06-subqueries-call-exists-count/README.md)) gives the in-degree of every work without multiplying rows:
+
+```cypher
+MATCH (w:Work)
+RETURN w.title AS work, COUNT { (w)<-[:CITES]-(:Work) } AS inDegree
+ORDER BY inDegree DESC
+LIMIT 5;
+```
 
 ### 3. Paths, Cycles, DAGs, and Connected Components
 - **Path:** A sequence of vertices $(v_0, v_1, \dots, v_k)$ where each consecutive pair is connected by an edge. **Path length** is $k$ (the number of edges).
 - **Cycle:** A path starting and ending at the same vertex ($v_0 = v_k$).
 - **DAG (Directed Acyclic Graph):** A directed graph with **no cycles** (e.g., ideal paper citation timelines or task dependency trees).
 - **Connected Component:** A maximal subgraph in which every pair of nodes is reachable from one another (ignoring edge direction = *weakly connected*; respecting direction = *strongly connected*).
+
+### 4. Weighted and Unweighted Graphs
+- **Unweighted graph:** an edge only says *"these two are related"*, and every edge counts the same. The cost of a path is its number of edges (hops), and a breadth-first search finds the path with the fewest hops.
+- **Weighted graph:** every edge also carries a number, a cost or a strength: kilometres, milliseconds, how many papers two authors wrote together. The cost of a path is the sum of the weights along it, and the path with the fewest edges is not always the cheapest, so you need an algorithm made for weights (Dijkstra's, in the Challenging exercise below, which needs weights that are not negative).
+- **In a graph database:** the weight is just a property on the relationship, for example `(:Author)-[:CO_AUTHORED {papers: 4}]->(:Author)`. An RDF triple has no slot for a number, so a weight is attached to the statement itself, for example with RDF-star ([Lesson 4.4](../../04-rdf-and-linked-data/04-rdf-12-and-rdf-star-metadata/README.md)).
+
+### 5. Connected, Disconnected, Dense, and Sparse Graphs
+- **Connected graph:** a path exists between every pair of nodes. A **disconnected** graph has at least two separate islands (components), like `W5` and `W6` in the script below.
+- **Density:** the share of the possible edges that actually exist. In a simple graph (no self-loops, no repeated edges) with $n$ nodes, an undirected graph can have at most $n(n-1)/2$ edges and a directed one $n(n-1)$, so:
+  - undirected: $D = \dfrac{2|E|}{n(n-1)}$
+  - directed: $D = \dfrac{|E|}{n(n-1)}$
+
+  A **complete graph** has every possible edge (density 1), and a graph with no edges has density 0.
+- **Sparse versus dense:** there is no official cut-off. A graph is *sparse* when it has far fewer edges than are possible (roughly, the edges grow in step with the nodes) and *dense* when the edges come close to the number possible. Graphs made of people, papers and the things they point at are usually sparse: your friends are a tiny share of everyone. A sparse graph is cheap to keep as a list of the edges that exist, where a table of every possible pair would be almost all empty.
+- **Density is not degree:** density describes the whole graph, while degree describes one node.
+
+### 6. Trees and Forests
+- **Tree:** a connected graph with **no cycles**. These facts are equivalent: exactly one path joins any two nodes, and a tree with $n$ nodes has exactly $n - 1$ edges (take any edge away and it falls into two pieces; add one between two nodes it already has and it makes a cycle).
+- **Forest:** a graph with no cycles that may be in several pieces, so each of its connected components is a tree.
+- **Rooted tree:** pick one node as the **root** and point every edge away from it: every node except the root now has in-degree exactly 1, one parent. Folders on a disk and an org chart where everyone has one manager are the usual examples.
+- **Tree versus DAG:** a tree gives every node one parent, a DAG lets a node have several. Many knowledge-graph hierarchies are DAGs, not trees. SKOS, the W3C standard for taxonomies ([Lesson 6.7](../../06-ontology-engineering/07-skos-taxonomies-and-concept-schemes/README.md)), says so in its Primer: *"a SKOS concept can be attached to several broader concepts at the same time"*, for example a dog under both *mammals* and *domesticated animals*.
+
+### 7. Bipartite Graphs
+- **Bipartite graph:** the nodes fall into two groups, and every edge joins a node in one group to a node in the other, never two in the same group. Authors and the works they wrote, students and the courses they take, users and the movies they rated.
+- **How to test it:** colour one group red and the other blue. If every node can be coloured so that each edge joins a red to a blue, the graph is bipartite. The same thing, said another way: it has **no cycle of odd length** (in a simple graph the smallest odd cycle is a triangle, which is why a triangle is not bipartite). A breadth-first search that colours each new node opposite to the one it came from does the check in linear time, and that is the `two_colour` function below.
+- **Why it matters in a knowledge graph:** the `(:Author)-[:AUTHORED]->(:Work)` graph is bipartite by construction. Folding it into one group, authors linked when they share a work, gives the co-authorship graph. That fold is called a **projection**, and projections of user-and-item graphs are one way to build "people who liked this also liked" recommendations.
 
 ---
 
@@ -52,6 +92,17 @@ In this lesson, you will build intuition for the core mathematical vocabulary of
 | **Directed (Digraph)** | Asymmetric (`u -> v`) | No | Citation network (`CITES`) |
 | **Weighted Graph** | Either | Optional | Co-authorship strength (`weight = 4`) |
 | **Directed Labeled Multigraph** | Asymmetric + Typed | Yes | **Neo4j & RDF** (`REVIEWED`, `AUTHORED`) |
+
+### More Types You Will Meet
+
+| Type | The test | Everyday example | In a knowledge graph |
+| :--- | :--- | :--- | :--- |
+| **Unweighted** | Every edge counts the same | "Follows" on a social network | Most relationships: `CITES`, `AUTHORED` |
+| **Connected / disconnected** | A path joins every pair / some pairs have none | Two research groups that never co-author | Run a components check on every new dataset |
+| **Tree** | Connected, no cycles, one parent each | Folders on a disk, an org chart | A strict taxonomy |
+| **DAG** | Directed, no cycles, several parents allowed | Task dependencies, citations through time | Taxonomies and class hierarchies that allow several parents |
+| **Bipartite** | Two groups, edges only between them | Authors and works | Any "who did what" link |
+| **Sparse / dense** | Few / many of the possible edges exist | Friends out of everyone | Almost always sparse |
 
 ---
 
@@ -66,6 +117,47 @@ flowchart LR
 ```
 
 *Caption: A directed citation graph showing in-degree (citations received) vs. out-degree (references made).*
+
+Three more shapes. First a **tree**: every node except the root has exactly one parent.
+
+```mermaid
+flowchart TD
+  Root["Root"] --> Left["Left"]
+  Root --> Right["Right"]
+  Left --> Leaf["Leaf"]
+```
+
+*Caption: Four nodes, three edges (n - 1), and one path between any two nodes.*
+
+Next a **bipartite** graph: every edge crosses from the authors to the works, and none joins two authors or two works.
+
+```mermaid
+flowchart LR
+  subgraph AUTH["Authors"]
+    Ada["Ada"]
+    Bo["Bo"]
+  end
+  subgraph WORKS["Works"]
+    W1["W1"]
+    W2["W2"]
+  end
+  Ada --- W1
+  Ada --- W2
+  Bo --- W2
+```
+
+*Caption: Two groups, and every edge goes between them. `W2` has two authors, which is how a projection later links `Ada` and `Bo`.*
+
+Last, an **odd cycle**, which is what stops a graph being bipartite.
+
+```mermaid
+flowchart LR
+  A["A"] --- B["B"]
+  B --- C["C"]
+  C --- A
+```
+
+*Caption: A triangle is a cycle of three edges. Give `A` one colour and `B` the other, and `C` touches both, so no two colours can work.*
 
 ---
 
@@ -154,6 +246,130 @@ Components: [{'W2', 'W1', 'W3', 'W4'}, {'W5', 'W6'}]
 
 ---
 
+## Hands-On Walkthrough: Recognise the Shape of a Graph
+
+The first script worked on citations, a directed graph. This one takes the other side of the data, **who wrote what**, and answers four questions about its shape: the degrees, the density, whether it is bipartite, and whether it is a tree. It also folds the authors and works into a co-authorship graph.
+
+**Pinned Versions:** `Python 3.12+`
+
+Create `src/m1_graph_shapes.py`:
+
+```python
+from collections import defaultdict, deque
+
+# AUTHORED edges, (author, work): authors on one side, works on the other.
+AUTHORED = [
+    ("Ada", "W1"),
+    ("Ada", "W2"),
+    ("Bo", "W2"),
+    ("Bo", "W3"),
+    ("Cy", "W3"),
+]
+
+
+def degrees(edges: list[tuple[str, str]]) -> dict[str, int]:
+    """Degree of every node of an undirected graph (a self-loop would add 2)."""
+    deg: dict[str, int] = defaultdict(int)
+    for u, v in edges:
+        deg[u] += 1
+        deg[v] += 1
+    return dict(deg)
+
+
+def density(n_nodes: int, n_edges: int, directed: bool = False) -> float:
+    """Edges present divided by edges possible, for a graph with no loops and no repeated edges."""
+    possible = n_nodes * (n_nodes - 1)
+    if not directed:
+        possible //= 2
+    return n_edges / possible if possible else 0.0
+
+
+def two_colour(edges: list[tuple[str, str]]) -> dict[str, int] | None:
+    """Give every node colour 0 or 1 so that no edge joins two nodes of one colour; None if that is impossible."""
+    adj: dict[str, set[str]] = defaultdict(set)
+    for u, v in edges:
+        adj[u].add(v)
+        adj[v].add(u)
+    colour: dict[str, int] = {}
+    for start in adj:
+        if start in colour:
+            continue
+        colour[start] = 0
+        q = deque([start])
+        while q:
+            u = q.popleft()
+            for v in adj[u]:
+                if v not in colour:
+                    colour[v] = 1 - colour[u]
+                    q.append(v)
+                elif colour[v] == colour[u]:
+                    return None  # an odd cycle
+    return colour
+
+
+def is_tree(edges: list[tuple[str, str]]) -> bool:
+    """A tree is connected and has exactly one edge fewer than it has nodes."""
+    nodes = {n for edge in edges for n in edge}
+    if not nodes or len(edges) != len(nodes) - 1:
+        return False
+    adj: dict[str, set[str]] = defaultdict(set)
+    for u, v in edges:
+        adj[u].add(v)
+        adj[v].add(u)
+    start = next(iter(nodes))
+    seen = {start}
+    q = deque([start])
+    while q:
+        for v in adj[q.popleft()]:
+            if v not in seen:
+                seen.add(v)
+                q.append(v)
+    return seen == nodes
+
+
+def co_authors(edges: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Fold the bipartite graph into a one-sided one: two authors are linked if they share a work."""
+    by_work: dict[str, list[str]] = defaultdict(list)
+    for author, work in edges:
+        by_work[work].append(author)
+    pairs = set()
+    for authors in by_work.values():
+        for i, a in enumerate(authors):
+            for b in authors[i + 1:]:
+                pairs.add(tuple(sorted((a, b))))
+    return sorted(pairs)
+
+
+if __name__ == "__main__":
+    deg = degrees(AUTHORED)
+    print("Degrees:", deg)
+    print("Sum of degrees:", sum(deg.values()), "= 2 x", len(AUTHORED), "edges")
+    print("Density:", round(density(len(deg), len(AUTHORED)), 3))
+    print("Bipartite:", two_colour(AUTHORED) is not None)
+    print("Tree:", is_tree(AUTHORED))
+    print("Co-authors:", co_authors(AUTHORED))
+    closed = AUTHORED + [("Cy", "W1")]
+    print("Cy also on W1 -> tree:", is_tree(closed), "| bipartite:", two_colour(closed) is not None)
+    triangle = [("A", "B"), ("B", "C"), ("C", "A")]
+    print("Triangle -> bipartite:", two_colour(triangle) is not None)
+```
+
+**Expected Output:**
+```text
+Degrees: {'Ada': 2, 'W1': 1, 'W2': 2, 'Bo': 2, 'W3': 2, 'Cy': 1}
+Sum of degrees: 10 = 2 x 5 edges
+Density: 0.333
+Bipartite: True
+Tree: True
+Co-authors: [('Ada', 'Bo'), ('Bo', 'Cy')]
+Cy also on W1 -> tree: False | bipartite: True
+Triangle -> bipartite: False
+```
+
+Read the last three lines together. Putting `Cy` on `W1` as well closes a loop of six edges, an even number, so the graph stays bipartite but is no longer a tree (six nodes, now six edges). **Bipartite and tree are separate questions:** every tree is bipartite, but a bipartite graph can have cycles. Only an *odd* cycle, like the triangle, breaks bipartiteness.
+
+---
+
 ## Common Mistakes
 
 1. **Mistake:** Omitting a `visited` set in BFS/DFS on a graph with cycles.
@@ -163,6 +379,15 @@ Components: [{'W2', 'W1', 'W3', 'W4'}, {'W5', 'W6'}]
    - **Fix:** Always read arrow direction explicitly (`(Paper)-[:CITES]->(CitedPaper)` means `in-degree` = citations received).
 3. **Mistake:** Assuming a real-world citation graph is always a strict DAG.
    - **Fix:** Simultaneous preprints or data errors can create 2-node citation cycles—always guard traversals!
+4. **Mistake:** Counting a self-loop once when adding up degrees.
+   - **What you will observe:** The handshake check `sum(degrees) == 2 * edges` comes up one short for every loop.
+   - **Fix:** A loop touches its node at both ends, so it adds 2 to that node's degree.
+5. **Mistake:** Treating a taxonomy as a tree when a concept has two parents.
+   - **What you will observe:** A walk down the hierarchy reaches the same concept by two routes, so a count of descendants is too high.
+   - **Fix:** Treat a hierarchy as a DAG (and keep a `visited` set) unless you have checked that every node has one parent.
+6. **Mistake:** Using the directed density formula on an undirected graph, or the reverse.
+   - **What you will observe:** The density comes out twice too small or twice too large (a complete graph does not score 1).
+   - **Fix:** Divide by $n(n-1)/2$ possible edges when edges have no direction and by $n(n-1)$ when they do.
 
 ---
 
@@ -246,6 +471,38 @@ def dijkstra(edges: list[tuple[str, str, int]], start: str, goal: str) -> int | 
 
 </details>
 
+### Easy: Density of the Citation Graph
+`EDGES` in the first script has six nodes and five edges. What is its density if the edges are directed, and what if they are not?
+
+<details>
+<summary>Show Solution</summary>
+
+```python
+n, e = 6, 5
+print(round(e / (n * (n - 1)), 3))      # directed: 5 possible out of 30
+print(round(e / (n * (n - 1) / 2), 3))  # undirected: 5 out of 15
+```
+
+This prints `0.167` and then `0.333`. Either way the graph is sparse: most of the possible edges are missing.
+
+</details>
+
+### Medium: Break the Bipartite Graph
+Add the edge `("Ada", "Bo")` (an author linked straight to another author) to `AUTHORED`. Is the graph still bipartite? Explain it with the odd-cycle rule, then confirm with `two_colour`.
+
+<details>
+<summary>Show Solution</summary>
+
+No. `Ada - W2 - Bo - Ada` is a cycle of three edges, an odd cycle, so no two-colouring can work: `Ada` and `Bo` are both next to `W2`, so they need the same colour, and the new edge joins them.
+
+```python
+print(two_colour(AUTHORED + [("Ada", "Bo")]))
+```
+
+This prints `None`, the function's answer for "cannot be coloured".
+
+</details>
+
 ---
 
 ## Quiz
@@ -275,6 +532,31 @@ def dijkstra(edges: list[tuple[str, str, int]], start: str, goal: str) -> int | 
    - B) No path connecting them
    - C) Equal in-degree
    - D) A self-loop
+6. An undirected graph with no self-loops has 5 edges. What do the degrees of all its nodes add up to?
+   - A) 5
+   - B) 10
+   - C) 25
+   - D) It depends on the graph
+7. A connected graph with 8 nodes and no cycles has how many edges?
+   - A) 6
+   - B) 7
+   - C) 8
+   - D) 9
+8. Which of these is **not** bipartite?
+   - A) Authors linked only to the works they wrote
+   - B) A square: `A-B`, `B-C`, `C-D`, `D-A`
+   - C) A triangle: `A-B`, `B-C`, `C-A`
+   - D) A path: `A-B`, `B-C`, `C-D`
+9. A directed graph has 4 nodes and 6 edges (no loops, no repeated edges). What is its density?
+   - A) 0.25
+   - B) 0.5
+   - C) 0.75
+   - D) 1
+10. Why can a SKOS hierarchy not be assumed to be a tree?
+    - A) SKOS forbids hierarchies
+    - B) A concept may have several broader concepts
+    - C) SKOS hierarchies always contain cycles
+    - D) SKOS concepts have no direction
 
 <details>
 <summary>Show Answer Key</summary>
@@ -284,6 +566,11 @@ def dijkstra(edges: list[tuple[str, str, int]], start: str, goal: str) -> int | 
 3. **B** — Directed Acyclic Graph.
 4. **B** — Tracking visited nodes/paths prevents revisiting cycles forever.
 5. **B** — Separate components have no connecting path.
+6. **B** — Every edge has two ends, so the degrees add up to twice the edges: 2 × 5 = 10.
+7. **B** — A tree on $n$ nodes has $n - 1$ edges: 8 − 1 = 7.
+8. **C** — A triangle is a cycle of odd length. The square is an even cycle and a path has no cycle, and authors-and-works is bipartite by construction.
+9. **B** — A directed graph on 4 nodes can have 4 × 3 = 12 edges, and 6 / 12 = 0.5. (Read as undirected, the same 6 edges would be a complete graph, density 1: always check which formula you are using.)
+10. **B** — The SKOS Primer says a concept can be attached to several broader concepts at the same time, so the hierarchy is a DAG, not necessarily a tree.
 
 </details>
 
@@ -291,6 +578,7 @@ def dijkstra(edges: list[tuple[str, str, int]], start: str, goal: str) -> int | 
 
 ## Guided Project Update
 - **Added:** `src/m1_graph_theory.py` computing in/out-degree, BFS shortest paths, and connected components.
+- **Added:** `src/m1_graph_shapes.py` computing degrees, density, a bipartite check, a tree check, and the co-authorship projection.
 
 ---
 
@@ -300,6 +588,9 @@ def dijkstra(edges: list[tuple[str, str, int]], start: str, goal: str) -> int | 
 3. **Paths** measure reachability; **cycles** require `visited` guards during traversal.
 4. **DAGs** prohibit cycles and model clean dependency/taxonomy hierarchies.
 5. **Connected components** reveal isolated islands in your dataset.
+6. A node's **degree** is the number of edges at it, and the degrees of a whole graph add up to twice the number of edges (the handshake rule), a quick check on any result.
+7. A graph is **weighted** or **unweighted**, **connected** or **disconnected**, **dense** or **sparse**, and the graphs you meet in practice are usually sparse.
+8. A **tree** gives each node one parent, a **DAG** allows several, and a **bipartite** graph links two groups (an odd cycle breaks it); folding a bipartite graph into one group gives a projection such as co-authorship.
 
 ---
 
@@ -311,6 +602,14 @@ def dijkstra(edges: list[tuple[str, str, int]], start: str, goal: str) -> int | 
 - **In-Degree / Out-Degree:** The count of incoming vs. outgoing edges on a directed node.
 - **DAG (Directed Acyclic Graph):** A directed graph with zero cycles.
 - **Connected Component:** A maximal subgraph where every node is reachable from every other node.
+- **Degree:** The number of edges at a node; a self-loop counts twice.
+- **Handshake Rule:** The degrees of all nodes add up to twice the number of edges.
+- **Hub (Supernode):** A node with a very large degree.
+- **Weighted / Unweighted Graph:** Edges carry a number (a cost or strength) / every edge counts the same.
+- **Density:** Edges present divided by edges possible, between 0 and 1.
+- **Tree:** A connected graph with no cycles; $n$ nodes, $n - 1$ edges. A **forest** is a graph with no cycles that may be in several pieces.
+- **Bipartite Graph:** A graph whose nodes split into two groups with every edge going between the groups; equivalently, one with no odd cycle.
+- **Projection:** The one-group graph made from a bipartite one by linking nodes that share a neighbour (authors who share a work).
 
 ---
 
@@ -322,3 +621,5 @@ In [Lesson 1.3: The Semantic Spectrum](../03-taxonomy-thesaurus-ontology-kg/READ
 ## Further Reading
 - *Introduction to Graph Theory* — Richard J. Trudeau
 - [Neo4j Cypher Manual: Patterns & Paths](https://neo4j.com/docs/cypher-manual/current/) — Neo4j Official Documentation
+- [The SKOS Simple Knowledge Organization System Primer](https://www.w3.org/TR/skos-primer/) — W3C (section 2.3.1: a concept with several broader concepts)
+- [Handshaking lemma](https://en.wikipedia.org/wiki/Handshaking_lemma), [Bipartite graph](https://en.wikipedia.org/wiki/Bipartite_graph), [Tree (graph theory)](https://en.wikipedia.org/wiki/Tree_(graph_theory)), and [Dense graph](https://en.wikipedia.org/wiki/Dense_graph) — Wikipedia
