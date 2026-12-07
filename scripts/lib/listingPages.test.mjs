@@ -29,7 +29,8 @@ test("today's drill has an address that opens, and is kept out of search results
   const drill = build().find((p) => p.url === '/practice/drill/');
   assert.ok(drill, 'the drill has a page');
   assert.equal(drill.noindex, true);
-  const screens = new Set(['/practice/drill/', '/practice/level/', '/practice/mock/', '/practice/review/']); // screens to use, not pages to be found
+  // screens to use, not pages to be found: every one the Practice page can open (PracticeView's SCREENS) needs an address, or a reload of it is a 404
+  const screens = new Set(['drill', 'level', 'mock', 'review', 'whiteboard', 'design-mock', 'tradeoff'].map((s) => `/practice/${s}/`));
   assert.ok(build().filter((p) => !screens.has(p.url)).every((p) => !p.noindex), 'every other page is indexed');
   assert.ok([...screens].every((url) => build().find((p) => p.url === url).noindex), 'and each of those is kept out');
 });

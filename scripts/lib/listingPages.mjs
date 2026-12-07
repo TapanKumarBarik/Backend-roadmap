@@ -272,9 +272,10 @@ function practicePages({ practice, titles, urlOf, site, siteName, full, home }) 
     ld: { '@context': 'https://schema.org', '@graph': [crumbList(site, [home, practiceCrumb, { title: LISTING_COPY.drillTitle, url: drillUrl }])] }
   });
 
-  // The level check, a mock interview and the review are screens to use, not pages to be found: like the drill, each has an address so that opening it
-  // directly works, and says so to search engines.
-  for (const tool of ['level', 'mock', 'review']) {
+  // The level check, a mock interview, the review, the stress test, the design mock and the trade-off game are screens to use, not pages to be found: like
+  // the drill, each has an address so that opening it directly (a reload, a shared link) works, and says so to search engines. A screen the app can open
+  // without one here is a 404 on the host the moment someone reloads it.
+  for (const tool of ['level', 'mock', 'review', 'whiteboard', 'design-mock', 'tradeoff']) {
     const url = pageUrl(PRACTICE_ROUTE, tool);
     out.push({
       url,

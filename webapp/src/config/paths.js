@@ -69,11 +69,14 @@ export const LISTING_COPY = {
   planDescription: (plan) => `${plan.description} ${plan.days.length} days, ${plan.days.reduce((n, d) => n + d.items.length, 0)} things to do, each day with its lessons, problems and quizzes.`,
   planDays: 'The days',
   planRun: 'Open this page with JavaScript on to follow the plan: what you finish is ticked off from your progress.',
-  toolsTitle: { level: 'Find your level', mock: 'Mock interview', review: 'Review' },
+  toolsTitle: { level: 'Find your level', mock: 'Mock interview', review: 'Review', whiteboard: 'System design stress test', 'design-mock': 'Design mock interview', tradeoff: 'Pick the right tool' },
   toolsLead: {
     level: 'A five-minute test across backend, DevOps, Python and GenAI that says where to start.',
     mock: 'A timed mock interview with questions and coding problems for a track, no hints, and a scorecard at the end.',
-    review: 'The problems you solved and the questions you missed, back after a day, three, seven, fourteen and thirty days.'
+    review: 'The problems you solved and the questions you missed, back after a day, three, seven, fourteen and thirty days.',
+    whiteboard: 'Draw a design, then watch it run: peak traffic, a 3× launch, a dead cache or database. Scored out of 100.',
+    'design-mock': '45-minute LLD & System Design prompts with a diagram board and rubric.',
+    tradeoff: 'Daily 3-round rapid-fire architecture trade-off game.'
   },
   quizzes: 'Quizzes',
   exercises: 'Exercises',
