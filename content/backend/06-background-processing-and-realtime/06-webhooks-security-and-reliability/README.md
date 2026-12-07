@@ -16,29 +16,23 @@ A production receiver validates both cryptographic authenticity (via HMAC-SHA256
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Attacker as Malicious Adversary
-    participant Sender as Third-Party Sender (Stripe/GitHub)
-    participant Receiver as Webhook Ingestion API
-    participant Store as Idempotent Event Store
-    participant Worker as Background Worker Pool
+    actor Attacker
+    participant Sender as Sender (Stripe)
+    participant Receiver as Ingestion API
+    participant Store as Event Store
 
-    Note over Sender,Receiver: 1. Legitimate Secure Delivery
-    Sender->>Sender: Compute HMAC(secret, "t=" + timestamp + "." + raw_body)
-    Sender->>Receiver: POST /api/v1/webhooks (Headers: Stripe-Signature: t=1794229200, v1=hex_hash)
+    Note over Sender,Receiver: 1. Legitimate Delivery
+    Sender->>Receiver: POST /webhooks (t=..., v1=...)
     
     rect rgb(240, 248, 255)
-        Note over Receiver: Verify Timestamp: |now - t| <= 300s (PASS)<br/>Recompute HMAC over exact raw bytes<br/>Constant-time compare expected vs provided (PASS)
-        Receiver->>Store: INSERT INTO processed_events (event_id) ON CONFLICT DO NOTHING
-        Receiver-->>Sender: 200 OK (Acknowledged in 12ms!)
-        Receiver->>Worker: Enqueue background processing task
+        Note over Receiver: |now - t| <= 300s & HMAC PASS
+        Receiver->>Store: INSERT event_id (idempotent)
+        Receiver-->>Sender: 200 OK (12ms) & enqueue worker
     end
 
-    Note over Attacker,Receiver: 2. Forgery & Replay Attack Vectors
-    Attacker->>Receiver: POST /api/v1/webhooks (Forged fake payment_succeeded)
-    Note over Receiver: HMAC comparison fails -> 401 Unauthorized (Rejected!)
-    
-    Attacker->>Receiver: POST /api/v1/webhooks (Replays legitimate request from 2 hours ago)
-    Note over Receiver: Timestamp |now - t| = 7200s > 300s -> 400 Bad Request (Rejected!)
+    Note over Attacker,Receiver: 2. Attack Vectors
+    Attacker->>Receiver: Forged payload -> 401 (bad HMAC)
+    Attacker->>Receiver: Replayed (2h old) -> 400 (expired)
 ```
 
 ### The "Ack-Fast, Process-Later" Architecture
@@ -46,30 +40,24 @@ sequenceDiagram
 Never execute heavy business logic, PDF generation, or third-party API calls inside the inbound webhook HTTP handler. Acknowledge within milliseconds to prevent sender timeouts and retry cascades:
 
 ```mermaid
-flowchart TD
-    subgraph WebhookIngestionTier ["1. Public Ingestion Endpoint (< 25ms)"]
-        POST["POST /webhooks/stripe"] --> RAW["Extract Raw Request Bytes"]
-        RAW --> SIG{"Verify HMAC Signature<br/>& Timestamp Freshness"}
-        SIG -- "Invalid" --> REJ["Return 401 / 400 (Abort)"]
-        SIG -- "Valid" --> DEDUP{"Check Event ID in DB<br/>(processed_events)"}
-        DEDUP -- "Already Exists" --> ACK_EARLY["Return 200 OK (Skip duplicate)"]
-        DEDUP -- "New Event" --> SAVE["Insert event row (status: PENDING)"]
-        SAVE --> ENQUEUE["Enqueue background job"]
-        ENQUEUE --> ACK["Return 200 OK to Sender"]
+flowchart LR
+    subgraph WebhookIngestionTier ["1. Ingestion (< 25ms)"]
+        POST["POST /webhooks"] --> SIG{"HMAC &<br/>New ID?"}
+        SIG -- "Bad" --> REJ["401/400"]
+        SIG -- "Dup" --> ACK_EARLY["200 (Skip)"]
+        SIG -- "OK" --> SAVE["Save &<br/>200 OK"]
     end
 
-    subgraph AsyncWorkerTier ["2. Decoupled Compute Tier"]
-        ENQUEUE -.-> WORKER["Background Worker Pool"]
-        WORKER --> BIZ["Execute Business Logic<br/>(Fulfill order, send notifications)"]
-        BIZ --> DONE["Mark event (status: COMPLETED)"]
+    subgraph AsyncWorkerTier ["2. Async Worker"]
+        SAVE -.-> WORKER["Worker:<br/>Fulfill Order"]
     end
 
     classDef ing fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
     classDef worker fill:#e8f5e9,stroke:#388e3c,stroke-width:2px;
     classDef err fill:#ffebee,stroke:#c62828,stroke-width:2px;
 
-    class POST,RAW,SIG,DEDUP,SAVE,ENQUEUE,ACK,ACK_EARLY ing;
-    class WORKER,BIZ,DONE worker;
+    class POST,SIG,SAVE,ACK_EARLY ing;
+    class WORKER worker;
     class REJ err;
 ```
 

@@ -13,30 +13,31 @@ In single-node prototypes, broadcasting updates between components is straightfo
 
 A task queue balances work among workers (1-to-1), while a pub/sub channel broadcasts each event to every listener (1-to-many):
 
-```mermaid
-flowchart TD
-    subgraph Pattern1 ["1. Task Queue (Competing Consumers: 1-to-1)"]
-        PROD1["Producer (Order Checkout)"] --> Q1[("Durable Queue (Redis/RabbitMQ)")]
-        Q1 -->|"Item 1"| W1["Worker 1"]
-        Q1 -->|"Item 2"| W2["Worker 2"]
-        Q1 -->|"Item 3"| W3["Worker 3"]
-        Note1["Work-sharing: Each task is processed by EXACTLY ONE worker"]
-    end
+#### 1. Task Queue (Competing Consumers: 1-to-1)
 
-    subgraph Pattern2 ["2. Pub/Sub Architecture (Fan-Out: 1-to-Many)"]
-        PUB1["Publisher (Order Placed)"] --> CH1{{"Channel: events:orders"}}
-        CH1 -->|"Copy 1"| SUB1["Analytics Service"]
-        CH1 -->|"Copy 2"| SUB2["Email Dispatcher"]
-        CH1 -->|"Copy 3"| SUB3["Fraud Detection Engine"]
-        CH1 -->|"Copy 4"| SUB4["WebSocket Gateway"]
-        Note2["Broadcast: EVERY active subscriber receives their own copy"]
-    end
+```mermaid
+flowchart LR
+    PROD1["Producer<br/>(Order Checkout)"] --> Q1[("Durable Queue<br/>(Redis / RabbitMQ)")]
+    Q1 -->|"Item 1"| W1["Worker 1"]
+    Q1 -->|"Item 2"| W2["Worker 2"]
+    Q1 -->|"Item 3"| W3["Worker 3"]
 
     classDef q fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
-    classDef ps fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
+    class PROD1,Q1,W1,W2,W3 q;
+```
 
-    class PROD1,Q1,W1,W2,W3,Note1 q;
-    class PUB1,CH1,SUB1,SUB2,SUB3,SUB4,Note2 ps;
+#### 2. Pub/Sub Architecture (Fan-Out: 1-to-Many)
+
+```mermaid
+flowchart LR
+    PUB1["Publisher<br/>(Order Placed)"] --> CH1{{"Channel:<br/>events:orders"}}
+    CH1 -->|"Copy 1"| SUB1["Analytics Service"]
+    CH1 -->|"Copy 2"| SUB2["Email Dispatcher"]
+    CH1 -->|"Copy 3"| SUB3["Fraud Detection"]
+    CH1 -->|"Copy 4"| SUB4["WebSocket Gateway"]
+
+    classDef ps fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
+    class PUB1,CH1,SUB1,SUB2,SUB3,SUB4 ps;
 ```
 
 ### Multi-Node WebSocket Cluster with Redis Pub/Sub Backplane
@@ -46,22 +47,17 @@ Bridging the multi-process gap: Redis acts as a high-speed shared bus so that an
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Alice as Alice (Client on Pod 1)
-    participant Pod1 as WebSocket Pod 1
-    participant Redis as Redis Pub/Sub (Channel: chat:general)
-    participant Pod2 as WebSocket Pod 2
-    actor Bob as Bob (Client on Pod 2)
+    actor Alice as Alice (Pod 1)
+    participant Pod1 as WS Pod 1
+    participant Redis as Redis Pub/Sub
+    participant Pod2 as WS Pod 2 (Bob)
 
-    Alice->>Pod1: Send WebSocket Frame: "Hello everyone!"
-    Note over Pod1: Broadcast locally to Alice's room members on Pod 1
-    Pod1->>Redis: PUBLISH chat:general '{"user":"Alice","msg":"Hello everyone!"}'
-    Note over Redis: Fan-out to all active subscribed pods (Instantaneous)
-    par Cross-Pod Delivery
-        Redis-->>Pod1: Forward published frame
-        Redis-->>Pod2: Forward published frame
-    end
-    Note over Pod2: Pod 2 receives frame from Redis
-    Pod2->>Bob: Push WebSocket Frame: "Alice: Hello everyone!"
+    Alice->>Pod1: Send WS Frame: "Hello!"
+    Pod1->>Redis: PUBLISH chat:general "Hello!"
+    Note over Redis: Instant fan-out to subscribed pods
+    Redis-->>Pod1: Forward frame
+    Redis-->>Pod2: Forward frame
+    Pod2->>Pod2: Push frame to Bob's socket
 ```
 
 ---
@@ -100,21 +96,16 @@ A FinTech startup built their stock trading engine using Redis Pub/Sub. When a t
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Trader as Retail Traders
+    actor Trader as Trader
     participant API as Ingestion API
-    participant Redis as Redis Pub/Sub (Channel: trade_orders)
-    participant K8s as Kubernetes Control Plane
-    participant Workers as Worker Pods (Replica: 4)
+    participant Redis as Redis Pub/Sub
+    participant Workers as Workers (4 Pods)
 
-    Trader->>API: POST /v1/trades/buy (Apple AAPL 100 shares)
-    K8s->>Workers: SIGTERM to Pod 1, 2, 3, 4 (Rolling Container Upgrade)
-    Note over Workers: Worker pods terminate#59 · unsubscribe from Redis!
-    Note over Redis: Active subscribers on channel trade_orders = 0!
-    API->>Redis: PUBLISH trade_orders '{"trade_id": 9012, "symbol": "AAPL"}'
-    Note over Redis: Subscribers = 0 -> Message DROPPED IMMEDIATELY!
-    Redis-->>API: (integer) 0 (Ignored by API!)
-    API-->>Trader: 200 OK {"status": "submitted"}
-    Note over Trader,API: 4,200 trade messages vanish into thin air without a trace!
+    Trader->>API: POST /v1/trades/buy (AAPL)
+    Note over Workers,Redis: K8s SIGTERM (Rolling Update) -> 0 subscribers
+    API->>Redis: PUBLISH trade_orders (trade_id: 9012)
+    Redis-->>API: (integer) 0 (Message dropped!)
+    API-->>Trader: 200 OK (4,200 trades lost silently)
 ```
 
 #### The Root Cause

@@ -13,33 +13,41 @@ Reaching a user when your application is closed and their phone is locked requir
 
 Your backend communicates exclusively with platform gateway APIs; Apple and Google manage the last-mile delivery to physical devices:
 
+#### 1. Token Registration & Push Dispatch
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Mobile Device
-    participant API as Backend Ingestion API
-    participant DB as Postgres (Device Tokens)
-    participant Worker as Background Push Worker
-    participant Gateway as Push Gateway (APNs / FCM)
+    actor User as Device
+    participant Backend as API / Push Worker
+    participant DB as Postgres DB
+    participant Gateway as APNs / FCM
 
-    User->>API: POST /api/v1/devices (Register device_token)
-    API->>DB: UPSERT INTO device_tokens (user_id, token, updated_at)
-    
-    Note over API,Worker: Event Occurs: Friend Sent a Message
-    Worker->>DB: SELECT token FROM device_tokens WHERE user_id = 42
-    Worker->>Gateway: POST /v1/projects/.../messages:send (Token: "fcm_tok_901")
-    
-    alt Case A: Success (200 OK)
-        Gateway-->>Worker: 200 OK {"name": "projects/.../messages/0:1042"}
-        Gateway->>User: Wake OS & render notification banner
-    else Case B: Permanent Token Death (404 / 410)
-        Gateway-->>Worker: 404 UNREGISTERED / 410 Unregistered
-        Note over Worker: Token dead (App uninstalled)! Do NOT retry!
-        Worker->>DB: DELETE FROM device_tokens WHERE token = "fcm_tok_901"
-    else Case C: Transient Gateway Throttling (429 / 5xx)
-        Gateway-->>Worker: 429 RESOURCE_EXHAUSTED
-        Note over Worker: Retry with exponential backoff & jitter!
-    end
+    User->>Backend: POST /api/v1/devices (device_token)
+    Backend->>DB: UPSERT device_tokens
+    Backend->>DB: SELECT token WHERE user_id = 42
+    Backend->>Gateway: POST messages:send (fcm_tok_901)
+    Gateway-->>Backend: 200 OK (Queued)
+    Gateway->>User: Wake OS & render notification
+```
+
+#### 2. Gateway Error Handling (Permanent vs. Transient)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Worker as Push Worker
+    participant Gateway as APNs / FCM
+    participant DB as Postgres DB
+
+    Note over Worker,DB: Case A: Permanent Token Death (404 / 410)
+    Worker->>Gateway: POST messages:send (dead_token)
+    Gateway-->>Worker: 404 UNREGISTERED / 410 Unregistered
+    Worker->>DB: DELETE FROM device_tokens (Do NOT retry!)
+    Note over Worker,DB: Case B: Transient Throttling (429 / 5xx)
+    Worker->>Gateway: POST messages:send (valid_token)
+    Gateway-->>Worker: 429 RESOURCE_EXHAUSTED
+    Note over Worker: Retry with exponential backoff & jitter
 ```
 
 ### Multi-Device Fan-Out & Token Pruning Architecture
@@ -47,28 +55,24 @@ sequenceDiagram
 A single user may own multiple devices (an iPhone, an iPad, and an Android tablet). The push architecture must fan out per-device and react to individual token status independently:
 
 ```mermaid
-flowchart TD
-    subgraph EventTrigger ["1. Event Trigger"]
-        EVT["Event: New Chat Message"] --> DISPATCH["Push Notification Dispatcher"]
+flowchart LR
+    subgraph DataTier ["1. Tokens"]
+        DISPATCH["Dispatcher<br/>(user=1042)"]
+        DISPATCH --> T1["Token A<br/>(iPhone)"]
+        DISPATCH --> T2["Token B<br/>(Android)"]
+        DISPATCH --> T3["Token C<br/>(iPad)"]
     end
 
-    subgraph DataTier ["2. Multi-Device Resolution"]
-        DISPATCH --> DB[("device_tokens table<br/>(user_id = 1042)")]
-        DB --> T1["Token A (iPhone - Active)"]
-        DB --> T2["Token B (Android - Uninstalled)"]
-        DB --> T3["Token C (iPad - Active)"]
-    end
-
-    subgraph FanOutTier ["3. Gateway Dispatches"]
-        T1 --> G_APN["APNs HTTP/2 Gateway"]
-        T2 --> G_FCM["FCM HTTP v1 Gateway"]
+    subgraph FanOutTier ["2. Gateways"]
+        T1 --> G_APN["APNs<br/>HTTP/2"]
+        T2 --> G_FCM["FCM<br/>HTTP v1"]
         T3 --> G_APN
     end
 
-    subgraph Outcomes ["4. Result Handling"]
-        G_APN -- "200 Success" --> S1["Delivered to iOS queue"]
-        G_FCM -- "404 UNREGISTERED" --> PURGE["Deactivate Token B in DB"]
-        G_APN -- "429 Rate Limited" --> RETRY["Re-queue Token C with backoff"]
+    subgraph Outcomes ["3. Outcomes"]
+        G_APN -- "200 OK" --> S1["Delivered"]
+        G_FCM -- "404" --> PURGE["Delete<br/>Token B"]
+        G_APN -- "429" --> RETRY["Retry<br/>Backoff"]
     end
 
     classDef ev fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
@@ -77,8 +81,8 @@ flowchart TD
     classDef oc fill:#e8f5e9,stroke:#388e3c,stroke-width:2px;
     classDef err fill:#ffebee,stroke:#c62828,stroke-width:2px;
 
-    class EVT,DISPATCH ev;
-    class DB,T1,T2,T3 dt;
+    class DISPATCH ev;
+    class T1,T2,T3 dt;
     class G_APN,G_FCM gt;
     class S1,RETRY oc;
     class PURGE err;
@@ -122,20 +126,16 @@ A fast-growing fitness application operated for 3 years without implementing tok
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Worker as Push Notification Worker
-    participant DB as Postgres (Tokens: 2.4 Million)
-    participant APNs as Apple APNs Gateway
+    participant Worker as Push Worker
+    participant DB as Postgres (2.4M Tokens)
+    participant APNs as Apple APNs
 
-    Worker->>DB: Fetch pending push tokens for campaign
-    Note over Worker: 800,000 tokens belong to uninstalled apps!
-    Worker->>APNs: POST /3/device/{dead_token_1}
+    Worker->>DB: Fetch pending tokens (800k uninstalled)
+    Worker->>APNs: POST /3/device/{dead_token}
     APNs-->>Worker: HTTP 410 Unregistered
-    Note over Worker: Fatal Flaw: Worker treats 410 as generic failure and retries!
-    Worker->>APNs: RETRY 1: POST /3/device/{dead_token_1}
-    APNs-->>Worker: HTTP 410 Unregistered
-    Note over APNs: Automated DDoS/Abuse detection triggers!
-    APNs-->>Worker: HTTP 403 / TCP Connection Reset (Certificate Blacklisted!)
-    Note over Worker: Entire company's production push pipeline frozen!
+    Note over Worker: Flaw: Retries 410 instead of deleting token!
+    Worker->>APNs: RETRY POST /3/device/{dead_token} (x5)
+    APNs-->>Worker: HTTP 403 / Reset (Cert Blacklisted!)
 ```
 
 #### The Root Cause

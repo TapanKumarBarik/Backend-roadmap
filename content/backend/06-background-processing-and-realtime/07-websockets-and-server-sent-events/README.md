@@ -13,31 +13,37 @@ Standard HTTP follows a strict request-response lifecycle: the client initiates,
 
 Understanding transport layer behavior is essential for choosing the right real-time primitive:
 
+#### Short Polling vs. Server-Sent Events (SSE)
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Client as Client Browser
-    participant Server as Backend API Gateway
+    participant Server as API Gateway
 
-    Note over Client,Server: 1. Short Polling (High Overhead, High Latency)
-    Client->>Server: GET /api/v1/updates (TCP SYN + TLS Handshake)
-    Server-->>Client: 200 OK {"data": null} (Connection closes)
-    Client->>Server: GET /api/v1/updates (New TCP SYN + TLS)
-    Server-->>Client: 200 OK {"data": "Item 1"} (Connection closes)
+    Note over Client,Server: 1. Short Polling (Repeated Handshakes)
+    Client->>Server: GET /api/v1/updates
+    Server-->>Client: 200 OK {"data": null} (Close)
 
-    Note over Client,Server: 2. Server-Sent Events (SSE: Persistent Unidirectional HTTP Stream)
-    Client->>Server: GET /api/v1/live-feed (Accept: text/event-stream)
-    Server-->>Client: 200 OK (Connection held open indefinitely)
-    Server->>Client: data: {"price": 102.50}\n\n (Server pushes freely)
-    Server->>Client: data: {"price": 102.75}\n\n (Server pushes freely)
-    Note over Client: Native browser EventSource automatically reconnects on drop
+    Note over Client,Server: 2. SSE (Persistent Unidirectional Stream)
+    Client->>Server: GET /live-feed (Accept: text/event-stream)
+    Server-->>Client: 200 OK (Held open)
+    Server->>Client: data: {"price": 102.50}\n\n
+```
 
-    Note over Client,Server: 3. WebSockets (Persistent Full-Duplex Bidirectional Channel)
-    Client->>Server: GET /ws (Upgrade: websocket, Sec-WebSocket-Key: ...)
-    Server-->>Client: 101 Switching Protocols (Connection upgraded to WebSocket)
-    par Bidirectional Frame Transmission
-        Server->>Client: Binary/Text Frame (Event Push)
-        Client->>Server: Binary/Text Frame (Client Action)
+#### WebSocket Handshake & Full-Duplex Frames
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client as Client Browser
+    participant Server as API Gateway
+
+    Client->>Server: GET /ws (Upgrade: websocket, Sec-WebSocket-Key)
+    Server-->>Client: 101 Switching Protocols
+    par Bidirectional Frames
+        Server->>Client: Binary/Text Frame (Push)
+        Client->>Server: Binary/Text Frame (Action)
     end
 ```
 
@@ -47,21 +53,19 @@ Unclean client disconnections (airplane mode, network drops, sleeping devices) l
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Connecting: HTTP GET Upgrade Request
-    Connecting --> Open: 101 Switching Protocols Handshake
+    [*] --> Connecting: HTTP GET Upgrade
+    Connecting --> Open: 101 Switching Protocols
     
     state Open {
-        [*] --> ActiveMessaging
-        ActiveMessaging --> HeartbeatPing: Timer tick (every 30s)
-        HeartbeatPing --> ActiveMessaging: Client responds with PONG
-        HeartbeatPing --> ZombieDetected: Pong timeout (> 5s)
+        direction LR
+        [*] --> Active
+        Active --> Ping: 30s tick
+        Ping --> Active: PONG
+        Ping --> Zombie: Timeout > 5s
     }
 
-    ActiveMessaging --> Closing: Clean Close Frame (Code 1000)
-    ZombieDetected --> Terminated: Force Socket RST / Close
-    Closing --> Terminated: TCP FIN / ACK
-    Terminated --> CleanedUp: finally: Evict from ConnectionManager
-    CleanedUp --> [*]
+    Open --> Terminated: Close (1000) / Zombie RST
+    Terminated --> [*]: Evict from ConnectionManager
 ```
 
 ---
@@ -128,21 +132,18 @@ A fast-growing FinTech platform launched a live crypto trading terminal. Within 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Mobile as Mobile App Trader
-    participant LB as AWS Application Load Balancer
-    participant WS as Node.js WebSocket Server (Active Sockets: 65,000)
-    participant Kernel as Linux OS Kernel (File Descriptor Limit: 65,535)
+    actor Mobile as Mobile
+    participant LB as ALB
+    participant WS as WS Server
+    participant Kernel as Linux Kernel (65k FDs)
 
     Mobile->>WS: Upgrade to WebSocket (Accepted)
-    Note over WS: Socket stored in activeClients Set (Ref Count: 1)
-    Note over Mobile: Mobile user enters subway#59 · cell tower drops signal abruptly!
-    Note over Mobile,LB: No TCP FIN packet transmitted (Dirty Disconnection)
-    Note over WS: Server does NOT run Ping/Pong keepalive!
-    Note over WS: Socket remains in ESTABLISHED state indefinitely!
-    Note over WS: 1,000s of users disconnect daily without FIN...
-    WS->>Kernel: Request new socket for incoming trader
+    Note over WS: Socket stored in activeClients Set
+    Note over Mobile,LB: Cell drop — no TCP FIN (Dirty Disconnect)
+    Note over WS: No Ping/Pong -> socket stays ESTABLISHED!<br/>1,000s of ghost sockets leak daily...
+    WS->>Kernel: Request new socket
     Kernel-->>WS: ERROR EMFILE: Too many open files!
-    Note over WS: Process crashes#59 · all 65,000 connections severed instantaneously!
+    Note over WS: Crash — all 65k connections dropped!
 ```
 
 #### The Root Cause

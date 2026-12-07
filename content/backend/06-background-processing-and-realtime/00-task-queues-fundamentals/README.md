@@ -13,39 +13,40 @@ Every millisecond your API spends inside a request handler executing slow, non-c
 
 Synchronous APIs couple client latency directly to third-party availability. Asynchronous task queues decouple the ingestion endpoint from execution through a durable intermediary message broker.
 
+#### Anti-Pattern: Synchronous Blocking Execution
+
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor Client as Web Client
-    participant API as API Server (Producer)
-    participant DB as Primary Database
-    participant Broker as Message Broker (Redis/RabbitMQ)
-    participant Worker as Background Worker Pool
-    participant Downstream as Third-Party Service (SMTP/Stripe)
+    actor Client
+    participant API
+    participant DB
+    participant SMTP
 
-    Note over Client,Downstream: Anti-Pattern: Synchronous Blocking Execution
     Client->>API: POST /api/v1/register
-    API->>DB: INSERT user row (15ms)
-    API->>Downstream: Send Welcome Email (SMTP TLS handshake: 1200ms)
-    Note over API: Worker thread locked for 1215ms!
-    Downstream-->>API: 250 OK
-    API-->>Client: 201 Created (Total Latency: 1220ms)
+    API->>DB: INSERT user (15ms)
+    API->>SMTP: Send Welcome Email (1200ms)
+    Note over API: Thread blocked 1215ms
+    SMTP-->>API: 250 OK
+    API-->>Client: 201 Created (1220ms)
+```
 
-    Note over Client,Downstream: Production Pattern: Asynchronous Task Queue
+#### Production Pattern: Asynchronous Task Queue
+
+```mermaid
+sequenceDiagram
+    actor Client
+    participant API
+    participant Broker
+    participant Worker
+
     Client->>API: POST /api/v1/register
-    API->>DB: INSERT user row (15ms)
-    API->>Broker: LPUSH / publish task payload (user_id: 1042) (2ms)
-    API-->>Client: 202 Accepted {"status":"queued","task_id":"tsk_901"} (Total: 18ms)
-    
-    rect rgb(240, 248, 255)
-        Note over Broker,Downstream: Independent Asynchronous Processing
-        Worker->>Broker: BRPOP / fetch next message
-        Broker-->>Worker: Task {"task":"send_welcome_email","user_id":1042}
-        Worker->>DB: SELECT email, name FROM users WHERE id = 1042
-        Worker->>Downstream: Send Welcome Email (SMTP TLS: 1200ms)
-        Downstream-->>Worker: 250 OK
-        Worker->>Broker: ACK task completion / write result state
-    end
+    API->>API: INSERT user into DB (15ms)
+    API->>Broker: LPUSH task (2ms)
+    API-->>Client: 202 Accepted (18ms)
+    Worker->>Broker: BRPOP next task
+    Broker-->>Worker: send_welcome_email(1042)
+    Worker->>Worker: Query DB & Send SMTP (1200ms)
+    Worker->>Broker: ACK task
 ```
 
 ### The Four Pillars of Task Queue Architecture
@@ -54,54 +55,46 @@ Task queues divide responsibility across four decoupled architectural layers:
 
 ```mermaid
 flowchart TD
-    subgraph Ingestion ["1. Producers (HTTP API Tier)"]
-        P1["API Server 1"]
-        P2["API Server 2"]
-        P3["Cron / Scheduler"]
+    subgraph Ingestion ["1. Producers"]
+        direction LR
+        P1["API Servers"]
+        P2["Cron Scheduler"]
     end
 
-    subgraph Buffering ["2. Message Broker (Durable Buffer)"]
-        B1[("Redis List / Stream<br/>RabbitMQ Exchange")]
-        Q_HIGH["priority: high queue"]
-        Q_DEF["priority: default queue"]
-        Q_DLQ["dead-letter queue (DLQ)"]
-        B1 --> Q_HIGH
-        B1 --> Q_DEF
-        B1 --> Q_DLQ
+    subgraph Buffering ["2. Broker (Redis / RabbitMQ)"]
+        direction LR
+        Q_HIGH["high queue"]
+        Q_DEF["default queue"]
     end
 
-    subgraph Execution ["3. Worker Pool (Compute Tier)"]
-        W1["Worker Node 1<br/>(Process / Goroutine)"]
-        W2["Worker Node 2<br/>(Process / Goroutine)"]
-        W3["Worker Node 3<br/>(Process / Goroutine)"]
+    subgraph Execution ["3. Workers"]
+        direction LR
+        W1["Worker 1"]
+        W2["Worker 2"]
     end
 
-    subgraph Storage ["4. State & Results (Optional)"]
-        R1[("Result Backend<br/>(Redis Key-Value / PostgreSQL)")]
+    subgraph Storage ["4. Results & DLQ"]
+        direction LR
+        Q_DLQ["DLQ"]
+        R1["Result Backend"]
     end
 
-    P1 -- "Enqueue task payload" --> B1
-    P2 -- "Enqueue task payload" --> B1
-    P3 -- "Enqueue periodic job" --> B1
-
+    P1 --> Q_HIGH & Q_DEF
+    P2 --> Q_DEF
     Q_HIGH --> W1
     Q_DEF --> W2
-    Q_DEF --> W3
-    W1 -- "Permanent failure" --> Q_DLQ
-
-    W1 -. "Store status / return value" .-> R1
-    W2 -. "Store status / return value" .-> R1
-    W3 -. "Store status / return value" .-> R1
+    W1 --> Q_DLQ
+    W1 & W2 -.-> R1
 
     classDef ing fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
     classDef buf fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
     classDef exe fill:#e8f5e9,stroke:#388e3c,stroke-width:2px;
     classDef sto fill:#ede7f6,stroke:#512da8,stroke-width:2px;
 
-    class P1,P2,P3 ing;
-    class B1,Q_HIGH,Q_DEF,Q_DLQ buf;
-    class W1,W2,W3 exe;
-    class R1 sto;
+    class P1,P2 ing;
+    class Q_HIGH,Q_DEF buf;
+    class W1,W2 exe;
+    class Q_DLQ,R1 sto;
 ```
 
 ---
@@ -151,20 +144,17 @@ During a major Black Friday product launch, an e-commerce platform experienced a
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor User as 10,000 Concurrent Users
-    participant ALB as Application Load Balancer
-    participant API as Python API Workers (Max Concurrency: 200)
-    participant SMTP as External Transactional SMTP Provider
+    actor Users as 10k Users
+    participant ALB
+    participant API as API (Max 200)
+    participant SMTP
 
-    User->>ALB: POST /api/register
-    ALB->>API: Forward requests
-    Note over API: 200 worker threads accept 200 signups
-    API->>SMTP: Connect & send welcome email
-    Note over SMTP: SMTP provider rate-limits, sockets hang for 30s!
-    Note over API: All 200 threads blocked in TLS handshake socket read
-    User->>ALB: POST /api/checkout & GET /api/products
-    ALB-->>User: 504 Gateway Timeout (All worker threads saturated!)
+    Users->>ALB: POST /api/register
+    ALB->>API: Forward 200 signups
+    API->>SMTP: Connect & send email
+    Note over API,SMTP: SMTP hangs 30s; all 200 API threads blocked!
+    Users->>ALB: POST /api/checkout
+    ALB-->>Users: 504 Gateway Timeout
 ```
 
 #### The Root Cause

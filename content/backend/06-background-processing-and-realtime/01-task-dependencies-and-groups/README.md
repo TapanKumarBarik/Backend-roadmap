@@ -13,41 +13,41 @@ Real-world background workflows rarely consist of a solitary, independent task. 
 
 Background task engines provide three foundational primitives to orchestrate complex execution graphs without blocking worker threads:
 
+#### 1. Chain (Sequential Pipe: `f(g(x))`)
+
 ```mermaid
-flowchart TD
-    subgraph ChainPattern ["1. Chain (Sequential Pipe: f(g(x)))"]
-        C1["Task A: Charge Card"] -->|"order_id, auth_token"| C2["Task B: Reserve Stock"]
-        C2 -->|"tracking_ref"| C3["Task C: Print Label"]
-        Note1["Fail-fast: If Task B fails, Task C never executes"]
-    end
-
-    subgraph GroupPattern ["2. Group (Fan-Out Parallel)"]
-        G0["Source Image"]
-        G0 -.-> G1["Worker 1: 64x64"]
-        G0 -.-> G2["Worker 2: 256x256"]
-        G0 -.-> G3["Worker 3: 1024x1024"]
-        Note2["High concurrency: Tasks execute independently across pool"]
-    end
-
-    subgraph ChordPattern ["3. Chord (Fan-Out + Barrier Synchronization)"]
-        CH_IN["Order Items [Item 1, Item 2, Item 3]"]
-        CH_IN --> CH1["Fetch Item 1 Stock"]
-        CH_IN --> CH2["Fetch Item 2 Stock"]
-        CH_IN --> CH3["Fetch Item 3 Stock"]
-        
-        CH1 --> BARRIER{{"Barrier Synchronization<br/>(Wait for all tasks)"}}
-        CH2 --> BARRIER
-        CH3 --> BARRIER
-        
-        BARRIER -->|"List of stock checks [true, true, true]"| CH_BODY["Final Callback:<br/>Aggregate & Finalize Order"]
-    end
+flowchart LR
+    C1["Task A:<br/>Charge Card"] -->|"order_id"| C2["Task B:<br/>Reserve Stock"]
+    C2 -->|"tracking_ref"| C3["Task C:<br/>Print Label"]
 
     classDef chain fill:#e3f2fd,stroke:#1565c0,stroke-width:2px;
-    classDef group fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px;
-    classDef chord fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
+    class C1,C2,C3 chain;
+```
 
-    class C1,C2,C3,Note1 chain;
-    class G0,G1,G2,G3,Note2 group;
+#### 2. Group (Fan-Out Parallel)
+
+```mermaid
+flowchart LR
+    G0["Source Image"] -.-> G1["Worker 1: 64x64"]
+    G0 -.-> G2["Worker 2: 256x256"]
+    G0 -.-> G3["Worker 3: 1024x1024"]
+
+    classDef group fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px;
+    class G0,G1,G2,G3 group;
+```
+
+#### 3. Chord (Fan-Out + Barrier Synchronization)
+
+```mermaid
+flowchart LR
+    CH_IN["Order Items<br/>[1, 2, 3]"] --> CH1["Check Item 1"]
+    CH_IN --> CH2["Check Item 2"]
+    CH_IN --> CH3["Check Item 3"]
+
+    CH1 & CH2 & CH3 --> BARRIER{{"Barrier Sync<br/>(Wait All)"}}
+    BARRIER -->|"[true, true, true]"| CH_BODY["Callback:<br/>Finalize Order"]
+
+    classDef chord fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
     class CH_IN,CH1,CH2,CH3,BARRIER,CH_BODY chord;
 ```
 
@@ -57,38 +57,20 @@ An industrial workflow combining Chains, Groups, and Chords into a cohesive orch
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor Client as Checkout API
-    participant Broker as Task Broker (Redis)
-    participant W_Pay as Payment Worker
-    participant W_Inv as Inventory Workers (x3)
-    participant W_Ship as Shipping Worker
-    participant W_Notif as Notification Worker
+    actor API
+    participant Broker
+    participant Workers
+    participant Notif
 
-    Client->>Broker: Enqueue Order Workflow DAG (Order #8042)
-    Note over Broker: Step 1: Sequential Chain Link
-    Broker->>W_Pay: Execute charge_card(order_id)
-    W_Pay-->>Broker: Success: auth_code: "AUTH_891"
-    
-    Note over Broker: Step 2: Chord Header (Parallel Fan-Out)
-    par Check Inventory Item A
-        Broker->>W_Inv: reserve_inventory(item_A)
-        W_Inv-->>Broker: reserved
-    and Check Inventory Item B
-        Broker->>W_Inv: reserve_inventory(item_B)
-        W_Inv-->>Broker: reserved
-    and Check Inventory Item C
-        Broker->>W_Inv: reserve_inventory(item_C)
-        W_Inv-->>Broker: reserved
-    end
-
-    Note over Broker: Step 3: Chord Callback (Barrier Trigger)
-    Broker->>W_Ship: generate_shipping_manifest(order_id, [reservations])
-    W_Ship-->>Broker: Success: tracking_no: "TRK_9921"
-
-    Note over Broker: Step 4: Final Chain Link
-    Broker->>W_Notif: send_order_confirmation(order_id, tracking_no)
-    W_Notif-->>Broker: Success: email_sent
+    API->>Broker: Enqueue Order #8042 DAG
+    Broker->>Workers: 1. charge_card()
+    Workers-->>Broker: AUTH_891
+    Broker->>Workers: 2. reserve(item_A..C) [Parallel]
+    Workers-->>Broker: reserved
+    Broker->>Workers: 3. generate_manifest()
+    Workers-->>Broker: TRK_9921
+    Broker->>Notif: 4. send_confirmation()
+    Notif-->>Broker: sent
 ```
 
 ---
@@ -121,20 +103,16 @@ An online ticketing platform launched sales for a high-demand festival. Thirty m
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor API as Web Ingestion API
-    participant W1 as Worker 1 (Charge Task)
-    participant W2 as Worker 2 (Reserve Task)
-    participant W3 as Worker 3 (Ticket PDF Task)
+    actor API
+    participant W1 as W1 (Charge)
+    participant W2 as W2 (Reserve)
+    participant W3 as W3 (Ticket)
 
-    API->>W1: charge_card.delay(order_id)
-    Note over W1: charge_card succeeds ($250 charged)
-    W1->>W2: reserve_seat.delay(order_id) [Nested Invocation]
-    Note over W2: Worker 2 OOM crashes during DB write!
-    Note over W1: Worker 1 already finished and ACKed!
-    Note over API,W3: reserve_seat message lost or unacknowledged.
-    Note over W3: generate_ticket.delay() never gets invoked.
-    Note over API: Order stranded: User charged, seat locked, no ticket generated!
+    API->>W1: charge_card(order_id)
+    Note over W1: Charged $250 & ACKed
+    W1->>W2: reserve_seat(order_id)
+    Note over W2: OOM crash! Message lost
+    Note over API,W3: W3 never called; user charged, no ticket!
 ```
 
 #### The Root Cause

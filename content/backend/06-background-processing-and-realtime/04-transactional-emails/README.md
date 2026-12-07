@@ -16,28 +16,21 @@ Receiving mail servers (Gmail, Outlook, Yahoo) enforce multi-tier cryptographic 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as API Worker (Producer)
-    participant Provider as Transactional Mail Provider (Postmark/SES)
-    participant DNS as Public DNS (Domain Records)
-    participant Receiver as Receiving MTA (e.g., Google MX)
-    participant Inbox as Recipient Inbox
+    participant App as API
+    participant Provider as Mail Provider
+    participant DNS as Public DNS
+    participant Receiver as Receiving MX
 
-    App->>Provider: POST /v1/email/send (JSON payload + Primitive IDs)
-    Note over Provider: Generate RFC 5322 MIME Multipart Message<br/>Sign message with Private DKIM Key
-    Provider->>Receiver: SMTP STARTTLS & Handshake (HELO mail.sender.com)
-    
+    App->>Provider: POST /v1/email/send
+    Note over Provider: Build MIME & DKIM sign
+    Provider->>Receiver: SMTP STARTTLS (HELO)
+
     rect rgb(240, 248, 255)
-        Note over Receiver,DNS: Deliverability & Trust Verification
-        Receiver->>DNS: Query SPF TXT record for sender.com
-        DNS-->>Receiver: v=spf1 include:sendprovider.com ~all (PASS)
-        Receiver->>DNS: Query DKIM Public Key (selector._domainkey.sender.com)
-        DNS-->>Receiver: Public RSA/Ed25519 Key
-        Note over Receiver: Verify cryptographic signature on email body & headers (PASS)
-        Receiver->>DNS: Query DMARC policy (_dmarc.sender.com)
-        DNS-->>Receiver: v=DMARC1#59 · p=reject#59 · rua=mailto:dmarc@sender.com (ALIGNED)
+        Receiver->>DNS: Query SPF & DKIM & DMARC
+        DNS-->>Receiver: SPF PASS · DKIM Key · DMARC reject
     end
 
-    Receiver->>Inbox: Deliver directly to Primary Inbox
+    Note over Receiver: Verify DKIM signature (PASS)<br/>Deliver to Primary Inbox
 ```
 
 ### Asynchronous Multi-Part Email Worker Architecture
@@ -45,32 +38,26 @@ sequenceDiagram
 The web application delegates email dispatch to a background worker, ensuring instantaneous HTTP response times while the worker manages templating, MIME formatting, and idempotency:
 
 ```mermaid
-flowchart TD
+flowchart LR
     subgraph Ingestion ["HTTP Web Layer"]
-        REQ["POST /api/v1/orders/checkout"] --> API["FastAPI / Express Handler"]
-        API -->|"1. INSERT order row"| DB[("PostgreSQL")]
-        API -->|"2. Enqueue email:send task"| BROKER[("Redis Queue")]
-        API -->|"3. 201 Created (15ms)"| CLIENT["End User Browser"]
+        API["POST /checkout"] -->|"Save"| DB[("PostgreSQL")]
+        API -->|"201"| CLIENT["Browser"]
+        API --> BROKER[("Redis")]
     end
 
     subgraph BackgroundWorker ["Worker Compute Tier"]
-        BROKER --> W["Email Worker Process"]
-        W -->|"Check Idempotency Ledger"| DEDUP{"Already sent for order_id?"}
-        DEDUP -- "Yes (Redelivery)" --> SKIP["ACK & Skip Task"]
-        DEDUP -- "No" --> FETCH["Fetch order & user data"]
-        FETCH --> RENDER["Render Jinja2/Go template<br/>(Autoescaped HTML + Plain Text)"]
-        RENDER --> MIME["Assemble multipart/alternative MIME"]
-        MIME --> DISPATCH["Dispatch to SMTP / Provider API"]
-        DISPATCH -->|"Mark sent in DB"| LEDGER[("email_deliveries table")]
+        BROKER --> W{"Worker:<br/>Sent?"}
+        W -- "Yes" --> SKIP["Skip"]
+        W -- "No" --> RENDER["Render, Send<br/>& Log"]
     end
 
     classDef ing fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
     classDef work fill:#e8f5e9,stroke:#388e3c,stroke-width:2px;
     classDef stor fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
 
-    class REQ,API,CLIENT ing;
-    class W,DEDUP,SKIP,FETCH,RENDER,MIME,DISPATCH work;
-    class DB,BROKER,LEDGER stor;
+    class API,CLIENT ing;
+    class W,SKIP,RENDER work;
+    class DB,BROKER stor;
 ```
 
 ---
@@ -108,20 +95,17 @@ A fast-growing SaaS provider onboarded an enterprise customer whose company name
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Attacker as Malicious User
-    participant App as Checkout Handler
-    participant Worker as Background Email Worker
-    participant SMTP as SMTP Gateway
-    participant Gmail as Recipient Mail Server (Gmail)
+    actor Attacker
+    participant App as Checkout
+    participant Worker as Email Worker
+    participant Gmail as Gmail MX
 
-    Attacker->>App: Register Company: Acme <script>...
+    Attacker->>App: Register: Acme <script>...
     App->>Worker: Enqueue receipt email
-    Note over Worker: Template rendered without autoescaping!<br/>Raw string interpolation injected into HTML
-    Worker->>SMTP: Send invoice email with unescaped HTML
-    SMTP->>Gmail: Inbound TLS SMTP
-    Note over Gmail: Anti-abuse scanners detect malicious script tags & header anomalies
-    Gmail-->>Gmail: Flag sender domain as PHISHING / MALICIOUS!
-    Note over Gmail: Domain reputation dropped to zero#59 · all user receipts sent to SPAM!
+    Note over Worker: Rendered without autoescaping!
+    Worker->>Gmail: Send unescaped HTML via SMTP
+    Gmail-->>Gmail: Detect <script> -> Flag PHISHING
+    Note over Gmail: Reputation = 0; all receipts -> SPAM!
 ```
 
 #### The Root Cause

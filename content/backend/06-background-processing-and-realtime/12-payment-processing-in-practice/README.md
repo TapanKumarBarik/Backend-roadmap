@@ -13,37 +13,41 @@ Payment processing represents the most unforgiving domain in backend engineering
 
 Payment flows span synchronous client requests, gateway authorizations, and asynchronous webhook confirmations:
 
+#### Part A: Outbound Idempotent Checkout
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Customer as Customer Browser
-    participant API as Checkout Backend
-    participant DB as Postgres Ledger
-    participant Gateway as Payment Gateway (Stripe)
-    participant Worker as Fulfillment Worker
+    actor C as Customer
+    participant API as Checkout API
+    participant DB as Postgres
+    participant GW as Stripe
 
-    Customer->>API: POST /checkout (cart_id: "c_890")
-    Note over API: Derive deterministic key: idem_order_c_890_v1<br/>Authoritative pricing: Calculate $49.00 server-side!
-    API->>Gateway: POST /v1/payment_intents (Idempotency-Key: idem_order_c_890_v1)
-    
-    alt Network Dropout on Gateway Response
-        Note over API,Gateway: Gateway captures $49.00, but TCP ACK drops!
-        API->>Gateway: RETRY: POST /v1/payment_intents (Idempotency-Key: idem_order_c_890_v1)
-        Note over Gateway: Gateway recognizes key! Returns original charge without double-billing!
+    C->>API: POST /checkout (cart_id: "c_890")
+    API->>GW: POST /v1/payment_intents<br/>(Key: idem_order_c_890_v1, $49)
+    alt Network Timeout on Response
+        API->>GW: RETRY POST /v1/payment_intents<br/>(Same Key: returns original charge)
     end
+    GW-->>API: 200 OK (pi_1042, requires_capture)
+    API->>DB: INSERT payment_ledger (PENDING)
+    API-->>C: 200 OK (Payment Initialized)
+```
 
-    Gateway-->>API: 200 OK {"id": "pi_1042", "status": "requires_capture"}
-    API->>DB: INSERT INTO payment_ledger (id, status, amount) VALUES ("pi_1042", "PENDING", 4900)
-    API-->>Customer: 200 OK (Payment Initialized)
+#### Part B: Inbound Settlement Webhook
 
-    rect rgb(240, 248, 255)
-        Note over Gateway,Worker: Asynchronous Settlement Webhook Hand-off
-        Gateway->>API: POST /webhooks/stripe (payment_intent.succeeded)
-        Note over API: Verify HMAC signature over raw bytes & timestamp
-        API->>DB: INSERT INTO payment_ledger (id, status, amount) VALUES ("pi_1042", "SUCCEEDED", 4900)
-        API-->>Gateway: 200 OK (Fast ACK)
-        API->>Worker: Enqueue fulfill_order(order_id)
-    end
+```mermaid
+sequenceDiagram
+    autonumber
+    participant GW as Stripe
+    participant API as Webhook API
+    participant DB as Postgres
+    participant W as Worker
+
+    GW->>API: POST /webhooks/stripe<br/>(payment.succeeded)
+    Note over API: Verify HMAC & timestamp
+    API->>DB: INSERT payment_ledger<br/>(pi_1042, SUCCEEDED)
+    API-->>GW: 200 OK (Fast ACK)
+    API->>W: Enqueue fulfill_order()
 ```
 
 ### The Append-Only Financial Ledger State Machine
@@ -52,18 +56,12 @@ Never overwrite a single mutable `status` column in place. Model payment transit
 
 ```mermaid
 stateDiagram-v2
-    [*] --> IntentCreated: User initiates checkout
-    IntentCreated --> Authorized: Bank holds customer funds
-    Authorized --> Captured: Merchant captures authorized funds
-    Authorized --> Voided: Authorization expires / cancelled
-    Captured --> Refunded: Full / Partial customer refund
-    Captured --> Disputed: Customer files bank chargeback
-    
-    note right of IntentCreated
-        Every transition is an INSERT into 
-        payment_ledger. Storing events as an 
-        append-only log guarantees complete auditability.
-    end note
+    [*] --> IntentCreated: Checkout
+    IntentCreated --> Authorized: Hold funds
+    Authorized --> Captured: Capture
+    Authorized --> Voided: Expired / Cancelled
+    Captured --> Refunded: Refund
+    Captured --> Disputed: Chargeback
 ```
 
 ---
@@ -102,19 +100,15 @@ A subscription SaaS platform integrated Stripe billing. When a customer card was
 sequenceDiagram
     autonumber
     participant Stripe as Stripe Gateway
-    participant API as Webhook Ingestion API
-    participant DB as Users Table (Single Status Column)
+    participant API as Webhook API
+    participant DB as Users Table
 
-    Note over Stripe: 10:00 AM: Attempt 1 fails (Card expired)
-    Stripe->>API: Webhook: payment_failed (Delayed in transit by network proxy!)
-    
-    Note over Stripe: 10:02 AM: User updates card#59 · Attempt 2 succeeds!
-    Stripe->>API: Webhook: payment_succeeded (Delivered in 200ms)
-    API->>DB: UPDATE users SET status = 'active' WHERE id = 101 (Success!)
-    
-    Note over Stripe,API: 10:45 AM: Delayed Attempt 1 Webhook finally arrives!
-    API->>DB: UPDATE users SET status = 'failed' WHERE id = 101
-    Note over DB: FATAL BUG: Stale failed event overwrites newer active status! Customer locked out!
+    Stripe->>API: 10:00 AM: payment_failed<br/>(Delayed 45m in transit)
+    Stripe->>API: 10:02 AM: payment_succeeded<br/>(Card updated, delivered in 200ms)
+    API->>DB: UPDATE users SET status='active'<br/>WHERE id=101
+    Note over API,DB: 10:45 AM: Delayed payment_failed arrives
+    API->>DB: UPDATE users SET status='failed'<br/>WHERE id=101
+    Note over DB: BUG: Stale failed event overwrites<br/>newer active status!
 ```
 
 #### The Root Cause

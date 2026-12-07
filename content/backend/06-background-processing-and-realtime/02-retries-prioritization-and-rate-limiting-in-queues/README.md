@@ -13,27 +13,33 @@ Background workers interact with real-world infrastructure that experiences late
 
 When a downstream database or payment gateway suffers a 2-second blip, unjittered retries synchronize thousands of workers, slamming the dependency on the exact same second:
 
+#### Anti-Pattern: Fixed-Interval Retry Storm
+
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor Workers as 500 Background Workers
-    participant Gateway as Payment Gateway (Struggling Dependency)
+    actor Workers as 500 Workers
+    participant Gateway as Payment Gateway
 
-    Note over Workers,Gateway: Anti-Pattern: Immediate / Fixed Interval Retry Storm
-    Workers->>Gateway: POST /v1/charges (500 simultaneous requests)
-    Gateway-->>Workers: 503 Service Unavailable / Timeout
-    Note over Workers: All 500 workers wait exactly 1000ms...
-    Workers->>Gateway: RETRY 1 (500 simultaneous requests slam gateway!)
-    Gateway-->>Workers: 503 Service Unavailable (Crash!)
-    Note over Workers: All 500 workers wait exactly 1000ms...
-    Workers->>Gateway: RETRY 2 (500 requests slam again - Total Outage!)
+    Workers->>Gateway: POST /v1/charges (500 reqs)
+    Gateway-->>Workers: 503 Unavailable
+    Note over Workers: All 500 wait exactly 1000ms
+    Workers->>Gateway: RETRY 1 (500 reqs slam!)
+    Gateway-->>Workers: 503 Unavailable
+    Workers->>Gateway: RETRY 2 (500 reqs - Outage!)
+```
 
-    Note over Workers,Gateway: Production Pattern: Decorrelated Jittered Exponential Backoff
-    Workers->>Gateway: POST /v1/charges (500 requests)
-    Gateway-->>Workers: 503 Service Unavailable
-    Note over Workers: Backoff = Base * 2^attempt + Random Jitter<br/>Worker 1 waits 820ms, Worker 2 waits 1410ms, Worker 3 waits 2100ms...
-    Workers->>Gateway: Retries spread evenly over time (Smooth curve)
-    Gateway-->>Workers: 200 OK (Recovers successfully without thundering herd)
+#### Production Pattern: Jittered Exponential Backoff
+
+```mermaid
+sequenceDiagram
+    actor Workers as 500 Workers
+    participant Gateway as Payment Gateway
+
+    Workers->>Gateway: POST /v1/charges (500 reqs)
+    Gateway-->>Workers: 503 Unavailable
+    Note over Workers: Backoff = Base * 2^attempt + Jitter<br/>(820ms, 1410ms, 2100ms...)
+    Workers->>Gateway: Spread retries (Smooth curve)
+    Gateway-->>Workers: 200 OK (Recovers cleanly)
 ```
 
 ### Multi-Priority Queue Draining Architecture
@@ -41,39 +47,15 @@ sequenceDiagram
 Avoid mixing latency-critical transactions (e.g., checkout card charges) with high-volume, latency-tolerant batch work (e.g., promotional newsletters). Route them to dedicated queues with weighted worker allocation:
 
 ```mermaid
-flowchart TD
-    subgraph Producers ["Task Producers"]
-        P_Pay["Checkout Service"]
-        P_Sys["Password Reset"]
-        P_Bulk["Marketing Service"]
-    end
+flowchart LR
+    P_Pay["Checkout"] & P_Sys["Auth"] -->|P1| Q_HIGH["critical (< 500ms)"]
+    P_Def["API"] -->|P2| Q_DEF["default (< 10s)"]
+    P_Bulk["Marketing"] -->|P3| Q_LOW["bulk (< 2h)"]
 
-    subgraph BrokerQueues ["Multi-Priority Message Queues"]
-        Q_HIGH[("Queue: critical / high<br/>SLA: < 500ms latency")]
-        Q_DEF[("Queue: default<br/>SLA: < 10s latency")]
-        Q_LOW[("Queue: bulk / low<br/>SLA: < 2h latency")]
-        Q_DLQ[("Dead-Letter Queue (DLQ)<br/>Exhausted retries")]
-    end
-
-    subgraph Workers ["Worker Pool Allocation"]
-        W_DEDICATED["Critical Workers<br/>(Only consumes high)"]
-        W_SHARED_1["General Worker 1<br/>(Weighted high > default > low)"]
-        W_SHARED_2["General Worker 2<br/>(Weighted high > default > low)"]
-        W_BATCH["Batch Worker<br/>(Consumes low queue)"]
-    end
-
-    P_Pay -->|Priority 1| Q_HIGH
-    P_Sys -->|Priority 1| Q_HIGH
-    P_Bulk -->|Priority 3| Q_LOW
-
-    Q_HIGH --> W_DEDICATED
-    Q_HIGH --> W_SHARED_1
-    Q_DEF --> W_SHARED_1
-    Q_DEF --> W_SHARED_2
-    Q_LOW --> W_BATCH
-
-    W_SHARED_1 -. "Max retries exceeded" .-> Q_DLQ
-    W_SHARED_2 -. "Max retries exceeded" .-> Q_DLQ
+    Q_HIGH --> W_DEDICATED["Critical Worker"] & W_SHARED["General Worker"]
+    Q_DEF --> W_SHARED
+    Q_LOW --> W_BATCH["Batch Worker"]
+    W_SHARED -.->|"Max retries"| Q_DLQ["DLQ"]
 
     classDef high fill:#ffebee,stroke:#c62828,stroke-width:2px;
     classDef def fill:#fff3e0,stroke:#ef6c00,stroke-width:2px;
@@ -81,7 +63,7 @@ flowchart TD
     classDef dlq fill:#ede7f6,stroke:#4527a0,stroke-width:2px;
 
     class Q_HIGH,W_DEDICATED high;
-    class Q_DEF,W_SHARED_1,W_SHARED_2 def;
+    class Q_DEF,W_SHARED def;
     class Q_LOW,W_BATCH low;
     class Q_DLQ dlq;
 ```
@@ -119,20 +101,16 @@ At 09:15 AM on a Monday, an e-commerce subscription engine triggered renewal bil
 
 ```mermaid
 sequenceDiagram
-    autonumber
     participant Worker as Billing Worker
-    participant DB as Postgres Orders
-    participant Stripe as Stripe Gateway
+    participant DB as Postgres
+    participant Stripe
 
     Worker->>DB: Read subscription $50 due
     Worker->>Stripe: POST /v1/charges (No Idempotency-Key)
-    Note over Stripe: Stripe charges card successfully ($50), but TCP ACK drops!
-    Note over Worker: Read timeout after 10s!
-    Note over Worker: Anti-pattern: Non-idempotent immediate retry!
-    Worker->>Stripe: RETRY 1: POST /v1/charges (No Idempotency-Key)
-    Note over Stripe: Stripe treats as brand new charge! Charges $50 again!
-    Worker->>Stripe: RETRY 2: POST /v1/charges (No Idempotency-Key)
-    Note over Stripe: Charges $50 again ($150 total for 1 invoice!)
+    Note over Worker,Stripe: Stripe charges $50, TCP ACK drops -> 10s timeout
+    Worker->>Stripe: RETRY 1 (No Idempotency-Key)
+    Worker->>Stripe: RETRY 2 (No Idempotency-Key)
+    Note over Stripe: Charged $150 total for 1 invoice!
 ```
 
 #### The Root Cause

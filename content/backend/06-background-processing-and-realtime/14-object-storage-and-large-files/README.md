@@ -13,36 +13,41 @@ Handling large binary files—4K videos, massive CSV exports, disk images, and h
 
 Proxying uploads wastes server memory and pins threads; Presigned URLs remove your API completely from the heavy data transfer path:
 
+#### Anti-Pattern: Proxying Multi-GB Blobs Through API
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Client Browser
-    participant API as Web API Server
-    participant DB as Postgres (Metadata)
-    participant S3 as S3 / MinIO Object Storage
-    participant Worker as Background Video Worker
+    actor Client
+    participant API as Web API
+    participant S3 as S3 Storage
 
-    Note over Client,S3: Anti-Pattern: Proxying Multi-GB Blobs Through API
-    Client->>API: POST /upload (2GB Video File via multipart/form-data)
-    Note over API: API thread pinned for 45s!<br/>RAM spikes by 2GB! Risk of OOM crash!
-    API->>S3: Upload 2GB stream to S3
+    Client->>API: POST /upload (2GB Video)
+    Note over API: Thread pinned 45s!<br/>RAM +2GB (OOM risk)
+    API->>S3: Upload 2GB stream
     S3-->>API: 200 OK
     API-->>Client: 201 Created
+```
 
-    Note over Client,S3: Production Pattern: Direct-to-Storage Presigned URL
-    Client->>API: POST /api/v1/uploads/presign {"filename": "clip.mp4", "size": 2147483648}
-    Note over API: Authenticate user & generate signed S3 PUT URL (Duration: 5ms)
-    API-->>Client: 200 OK {"upload_url": "https://s3.amazonaws.com/bucket/clip.mp4?X-Amz-Signature=...", "key": "raw/clip.mp4"}
-    
-    rect rgb(240, 248, 255)
-        Note over Client,S3: Client uploads 2GB directly to S3 (API does 0 work!)
-        Client->>S3: PUT https://s3.amazonaws.com/... (Direct 2GB streaming upload)
-        S3-->>Client: 200 OK
-    end
+#### Production Pattern: Direct-to-Storage Presigned URL
 
-    Client->>API: POST /api/v1/uploads/complete {"key": "raw/clip.mp4"}
-    API->>DB: INSERT INTO media_files (key, status) VALUES ("raw/clip.mp4", "UPLOADED")
-    API->>Worker: Enqueue transcode_video(key="raw/clip.mp4")
+```mermaid
+%%{init: {'sequence': {'actorMargin': 25, 'width': 110}}}%%
+sequenceDiagram
+    autonumber
+    actor Client
+    participant API as Web API
+    participant DB as Postgres
+    participant S3 as S3 Storage
+    participant Worker
+
+    Client->>API: POST /uploads/presign (clip.mp4, 2GB)
+    API-->>Client: 200 OK (signed PUT URL, key)
+    Client->>S3: PUT signed URL (Direct 2GB upload)
+    S3-->>Client: 200 OK
+    Client->>API: POST /uploads/complete (raw/clip.mp4)
+    API->>DB: INSERT media_files (UPLOADED)
+    API->>Worker: Enqueue transcode_video(key)
     API-->>Client: 202 Accepted
 ```
 
@@ -51,35 +56,26 @@ sequenceDiagram
 For files exceeding 100MB, S3 Multipart Upload splits the file into parallel, independently retryable parts:
 
 ```mermaid
-flowchart TD
-    subgraph ClientTier ["1. Client-Side Chunking"]
-        SRC["2 GB Master File"] --> P1["Part 1: 500 MB"]
-        SRC --> P2["Part 2: 500 MB"]
-        SRC --> P3["Part 3: 500 MB"]
-        SRC --> P4["Part 4: 500 MB"]
+flowchart LR
+    subgraph ClientTier ["1. Client Chunking"]
+        SRC["2 GB File"] --> P1["Part 1: 500MB"]
+        SRC --> P2["Part 2: 500MB"]
+        SRC --> P3["Part 3: 500MB"]
+        SRC --> P4["Part 4: 500MB"]
     end
 
-    subgraph UploadTier ["2. Parallel Uploading (Presigned Part URLs)"]
-        P1 -->|"PUT (PartNumber=1)"| S3_1["S3 Part Storage"]
-        P2 -->|"PUT (PartNumber=2)"| S3_2["S3 Part Storage"]
-        P3 -->|"PUT (PartNumber=3)"| S3_3["S3 Part Storage"]
-        P4 -->|"PUT (PartNumber=4)"| S3_4["S3 Part Storage"]
-    end
-
-    subgraph AssemblyTier ["3. Atomic Assembly"]
-        S3_1 --> COMPLETE{{"CompleteMultipartUpload<br/>(Pass Part ETags)"}}
-        S3_2 --> COMPLETE
-        S3_3 --> COMPLETE
-        S3_4 --> COMPLETE
-        COMPLETE --> OBJ[("Single Assembled S3 Object<br/>key: 'videos/2026/master.mp4'")]
+    subgraph AssemblyTier ["2. Parallel PUT & Assembly"]
+        P1 -->|"PUT Part 1"| COMPLETE{{"CompleteMultipart<br/>(Pass ETags)"}}
+        P2 -->|"PUT Part 2"| COMPLETE
+        P3 -->|"PUT Part 3"| COMPLETE
+        P4 -->|"PUT Part 4"| COMPLETE
+        COMPLETE --> OBJ[("S3 Object<br/>master.mp4")]
     end
 
     classDef cl fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
-    classDef up fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
     classDef as fill:#e8f5e9,stroke:#388e3c,stroke-width:2px;
 
     class SRC,P1,P2,P3,P4 cl;
-    class S3_1,S3_2,S3_3,S3_4 up;
     class COMPLETE,OBJ as;
 ```
 
@@ -124,21 +120,21 @@ async def upload_video(file: UploadFile = File(...)):
 During a creator tournament, 6 creators simultaneously started uploading 4GB raw `.mov` recordings. Within 8 seconds, each of the web containers saw its memory allocation spike from 300MB to 2.2GB. The Linux OS kernel triggered an immediate OOM-killer sweep, terminating all Python processes. The AWS Application Load Balancer marked all 12 target instances unhealthy and returned `502 Bad Gateway` across the entire platform, severing 40,000 active viewer streams.
 
 ```mermaid
+%%{init: {'sequence': {'actorMargin': 25, 'width': 110}}}%%
 sequenceDiagram
     autonumber
-    actor Creator as 6 Video Creators
-    participant ALB as Application Load Balancer
-    participant API as FastAPI Containers (RAM: 2GB each)
-    participant Kernel as Linux OOM Killer
-    participant Viewers as 40,000 Active Viewers
+    actor Creator as 6 Creators
+    participant ALB
+    participant API as FastAPI (2GB RAM)
+    participant Kernel as OOM Killer
+    participant Viewers as 40k Viewers
 
-    Creator->>ALB: POST /upload (6 concurrent 4GB video uploads)
-    ALB->>API: Distribute uploads across containers
-    Note over API: await file.read() allocates 4GB in RAM buffer!
-    Note over API: Memory usage explodes: 2.2GB / 2.0GB Limit!
-    API->>Kernel: Request additional memory allocation
-    Kernel-->>API: SIGKILL (Out-Of-Memory Process Termination!)
-    ALB-->>Viewers: 502 Bad Gateway (All containers dead!)
+    Creator->>ALB: POST /upload (6x 4GB videos)
+    ALB->>API: Route uploads to containers
+    Note over API: file.read() buffers 4GB in RAM!<br/>Usage: 2.2GB / 2.0GB limit
+    API->>Kernel: Request more memory
+    Kernel-->>API: SIGKILL (OOM Termination!)
+    ALB-->>Viewers: 502 Bad Gateway (Outage!)
 ```
 
 #### The Root Cause

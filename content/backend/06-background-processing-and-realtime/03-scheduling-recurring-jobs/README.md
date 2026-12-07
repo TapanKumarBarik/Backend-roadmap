@@ -15,27 +15,18 @@ Replicating schedulers across multiple pods without distributed mutual exclusion
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant S1 as Scheduler Replica 1
-    participant S2 as Scheduler Replica 2
-    participant Redis as Redis (Distributed Lock)
-    participant Broker as Message Broker (Queue)
-    participant Worker as Worker Pool
+    participant S1
+    participant S2
+    participant Redis
+    participant Queue
 
-    Note over S1,S2: Cron Tick: 02:00:00 UTC (Nightly Database Backup)
-    
-    par S1 attempts execution
-        S1->>Redis: SET lock:cron:backup:2026-11-09 NX EX 3600
-        Redis-->>S1: OK (Lock Acquired)
-        S1->>Broker: Enqueue Task "backup_database"
-    and S2 attempts execution
-        S2->>Redis: SET lock:cron:backup:2026-11-09 NX EX 3600
-        Redis-->>S2: nil (Lock Refused: Key Already Exists)
-        Note over S2: Skip execution safely#59 · log "Lock held by peer"
-    end
-
-    Broker->>Worker: Dispatch single task "backup_database"
-    Worker-->>Worker: Run backup safely once
+    Note over S1,S2: Cron Tick 02:00 UTC
+    S1->>Redis: SET lock:cron NX EX 3600
+    Redis-->>S1: OK (Acquired)
+    S1->>Queue: Enqueue backup_db
+    S2->>Redis: SET lock:cron NX EX 3600
+    Redis-->>S2: nil (Held by peer; skip)
+    Queue->>Queue: Worker runs backup once
 ```
 
 ### Decoupled Distributed Scheduler Architecture
@@ -43,30 +34,29 @@ sequenceDiagram
 The scheduler is a lightweight orchestrator that dispatches task references into the shared broker, where workers consume them with standard retry and observability semantics:
 
 ```mermaid
-flowchart TD
-    subgraph SchedulingLayer ["Scheduler Layer (The WHEN)"]
+flowchart LR
+    subgraph SchedulingLayer ["Scheduler (WHEN)"]
         direction TB
-        BEAT1["Scheduler Instance 1<br/>(Leader / Active)"]
-        BEAT2["Scheduler Instance 2<br/>(Standby / Failover)"]
-        LOCK[("Distributed Mutex<br/>Redis / Etcd Lease")]
-        BEAT1 -.->|"Holds Lease"| LOCK
-        BEAT2 -.->|"Watches Lease"| LOCK
+        BEAT1["Scheduler 1 (Leader)"]
+        BEAT2["Scheduler 2 (Standby)"]
+        LOCK[("Redis / Etcd Lease")]
+        BEAT1 -.->|"Holds"| LOCK
+        BEAT2 -.->|"Watches"| LOCK
     end
 
-    subgraph BrokerLayer ["Buffering Layer"]
-        Q_CRON[("Queue: periodic_tasks<br/>RabbitMQ / Redis")]
+    subgraph BrokerLayer ["Broker"]
+        Q_CRON[("periodic_tasks")]
     end
 
-    subgraph ComputeLayer ["Worker Pool (The HOW)"]
-        W1["Worker 1 (Database Backup)"]
-        W2["Worker 2 (Session Cleanup)"]
-        W3["Worker 3 (Weekly Digest)"]
+    subgraph ComputeLayer ["Workers (HOW)"]
+        direction TB
+        W1["W1: DB Backup"]
+        W2["W2: Session Cleanup"]
+        W3["W3: Weekly Digest"]
     end
 
-    BEAT1 -->|"Enqueue job on cron tick"| Q_CRON
-    Q_CRON --> W1
-    Q_CRON --> W2
-    Q_CRON --> W3
+    BEAT1 -->|"Enqueue"| Q_CRON
+    Q_CRON --> W1 & W2 & W3
 
     classDef sched fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
     classDef buff fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
@@ -122,25 +112,18 @@ To ensure zero downtime during a Kubernetes cluster upgrade, a FinTech team upda
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant K8s as K8s Cluster
-    participant Pod1 as celery-beat-pod-1
-    participant Pod2 as celery-beat-pod-2
-    participant Queue as Redis Broker
-    participant Worker as Billing Workers
-    participant Stripe as Stripe API
+    participant Pods as beat-pod-1 & 2
+    participant Queue as Redis
+    participant Worker as Workers (A & B)
+    participant Stripe
 
-    Note over K8s: Replicas set to 2 for High Availability
-    Note over Pod1,Pod2: Midnight 00:00:00 UTC Trigger: monthly_billing_job
-    Pod1->>Queue: Enqueue monthly_billing_job (Payload: {})
-    Pod2->>Queue: Enqueue monthly_billing_job (Payload: {})
-    Queue->>Worker: Worker A claims Job 1
-    Queue->>Worker: Worker B claims Job 2
-    par Concurrent Charge Execution
-        Worker->>Stripe: Charge Invoice INV_901 ($500)
-        Worker->>Stripe: Charge Invoice INV_901 ($500)
+    Pods->>Queue: Enqueue monthly_billing x2 (00:00 UTC)
+    Queue->>Worker: Worker A & B claim duplicate jobs
+    par Duplicate Charges
+        Worker->>Stripe: Charge INV_901 ($500)
+        Worker->>Stripe: Charge INV_901 ($500)
     end
-    Note over Stripe: Without distributed locking or idempotency keys, duplicate charges succeed!
+    Note over Stripe: No lock or idempotency key -> double charge!
 ```
 
 #### The Root Cause

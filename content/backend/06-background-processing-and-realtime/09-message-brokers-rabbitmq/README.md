@@ -13,54 +13,71 @@ While in-memory tools like Redis provide fast primitives (`LPUSH`/`BRPOP`), ente
 
 Producers publish messages with a `routing_key` to an exchange; the exchange evaluates its bindings to deposit messages into matching queues:
 
+#### 1. Producer-to-Exchange-to-Queue Routing
+
 ```mermaid
-flowchart TD
-    subgraph Producers ["Publishing Tier"]
-        P1["Order Service"]
-        P2["Billing Service"]
+flowchart LR
+    subgraph Producers ["Producers"]
+        P1["Order<br/>Service"]
+        P2["Billing<br/>Service"]
     end
 
-    subgraph Exchanges ["AMQP Exchanges"]
-        EX_DIRECT{{"Direct Exchange<br/>(Exact Key Match)"}}
-        EX_TOPIC{{"Topic Exchange<br/>(Wildcard Patterns)"}}
-        EX_FANOUT{{"Fanout Exchange<br/>(Broadcast All)"}}
+    subgraph Exchanges ["Exchanges"]
+        EX_TOPIC{{"Topic<br/>(Wildcards)"}}
+        EX_DIRECT{{"Direct<br/>(Exact)"}}
+        EX_FANOUT{{"Fanout<br/>(Broadcast)"}}
     end
 
     subgraph Queues ["Durable Queues"]
-        Q_PAY[("Queue: payment.process<br/>Binding: payment.charge")]
-        Q_EU[("Queue: orders.eu<br/>Binding: orders.eu.#")]
-        Q_ALL_ORDERS[("Queue: orders.audit<br/>Binding: orders.#")]
-        Q_CACHE[("Queue: cache.invalidate<br/>Bound to Fanout")]
-        Q_DLX[("Queue: dead_letters<br/>Traps Poison Pills")]
+        Q_EU[("orders.eu")]
+        Q_ALL_ORDERS[("orders.audit")]
+        Q_PAY[("payment.process")]
+        Q_CACHE[("cache.invalidate")]
     end
 
-    subgraph Workers ["Consumer Tier"]
-        W1["Payment Worker"]
-        W2["EU Compliance Worker"]
-        W3["Audit Logger"]
-    end
+    P1 -->|"orders.eu.buy"| EX_TOPIC
+    P2 -->|"pay.charge"| EX_DIRECT
 
-    P1 -->|"routing_key: orders.eu.checkout"| EX_TOPIC
-    P2 -->|"routing_key: payment.charge"| EX_DIRECT
-
-    EX_DIRECT -->|"payment.charge"| Q_PAY
     EX_TOPIC -->|"orders.eu.#"| Q_EU
     EX_TOPIC -->|"orders.#"| Q_ALL_ORDERS
+    EX_DIRECT -->|"pay.charge"| Q_PAY
     EX_FANOUT --> Q_CACHE
-
-    Q_PAY --> W1
-    Q_EU --> W2
-    Q_ALL_ORDERS --> W3
-    Q_PAY -. "basic_nack(requeue=false)" .-> Q_DLX
 
     classDef prod fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
     classDef ex fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
     classDef q fill:#e8f5e9,stroke:#388e3c,stroke-width:2px;
-    classDef dlx fill:#ffebee,stroke:#c62828,stroke-width:2px;
 
     class P1,P2 prod;
     class EX_DIRECT,EX_TOPIC,EX_FANOUT ex;
     class Q_PAY,Q_EU,Q_ALL_ORDERS,Q_CACHE q;
+```
+
+#### 2. Queue-to-Consumer & Dead-Letter Routing
+
+```mermaid
+flowchart LR
+    subgraph Queues ["Durable Queues"]
+        Q_EU[("orders.eu")]
+        Q_ALL_ORDERS[("orders.audit")]
+        Q_PAY[("payment.process")]
+    end
+
+    subgraph Workers ["Consumers & DLX"]
+        W2["EU Worker"]
+        W3["Audit Logger"]
+        W1["Payment Worker"]
+        Q_DLX[("dead_letters (DLX)")]
+    end
+
+    Q_EU --> W2
+    Q_ALL_ORDERS --> W3
+    Q_PAY --> W1
+    Q_PAY -. "basic_nack(requeue=false)" .-> Q_DLX
+
+    classDef q fill:#e8f5e9,stroke:#388e3c,stroke-width:2px;
+    classDef dlx fill:#ffebee,stroke:#c62828,stroke-width:2px;
+
+    class Q_PAY,Q_EU,Q_ALL_ORDERS q;
     class Q_DLX dlx;
 ```
 
@@ -71,25 +88,17 @@ Manual acknowledgments ensure that an unhandled worker crash does not cause mess
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Queue as RabbitMQ Durable Queue
+    participant Queue as Durable Queue
     participant Worker as Worker Process
-    participant DB as Postgres Database
-    participant DLX as Dead-Letter Exchange (DLX)
+    participant DB as Postgres DB
+    participant DLX as Dead-Letter (DLX)
 
-    Note over Queue,Worker: 1. Successful Processing Cycle
-    Queue->>Worker: basic_deliver (DeliveryTag: 101, Payload: Order #890)
-    Note over Worker: Unacknowledged state in RabbitMQ (Prefetch slot occupied)
+    Queue->>Worker: basic_deliver (Tag: 101, Order #890)
     Worker->>DB: INSERT order row (Success)
-    Worker->>Queue: basic_ack(DeliveryTag=101)
-    Note over Queue: Message permanently deleted from disk
-
-    Note over Queue,Worker: 2. Poison Pill / Terminal Error Handling
-    Queue->>Worker: basic_deliver (DeliveryTag: 102, Payload: Corrupted JSON)
-    Note over Worker: Deserialization Error: Unrecoverable syntax error!
-    Worker->>Queue: basic_nack(DeliveryTag=102, requeue=false)
-    Note over Queue: requeue=false triggers Dead-Letter routing!
-    Queue->>DLX: Route message to DLX exchange
-    DLX->>Queue: Store in dead_letters queue for SRE triage
+    Worker->>Queue: basic_ack(Tag=101) -> Deleted from disk
+    Queue->>Worker: basic_deliver (Tag: 102, Corrupted JSON)
+    Worker->>Queue: basic_nack(Tag=102, requeue=false)
+    Queue->>DLX: Route poison pill to dead_letters queue
 ```
 
 ---

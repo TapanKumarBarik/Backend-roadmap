@@ -13,31 +13,28 @@ Traditional message brokers (like RabbitMQ or Redis) operate on destructive cons
 
 In traditional queues, reading destroys data. In Kafka, consuming is simply advancing an independent read pointer (offset) across an immutable append-only disk log:
 
-```mermaid
-flowchart TD
-    subgraph TraditionalBroker ["1. Destructive Queue (RabbitMQ / Redis)"]
-        Q["[Msg 1] [Msg 2] [Msg 3]"] -->|"Worker consumes Msg 1"| Q_AFTER["[Msg 2] [Msg 3]"]
-        Note1["Data deleted upon ACK; impossible to replay or share across new services"]
-    end
+#### 1. Destructive Queue (RabbitMQ / Redis)
 
-    subgraph KafkaLog ["2. Append-Only Commit Log (Kafka Topic Partition)"]
-        LOG["[Offset 0] [Offset 1] [Offset 2] [Offset 3] [Offset 4] [Offset 5]"]
-        
-        C_BILL["Billing Service<br/>(Committed Offset: 4)"]
-        C_ML["ML Fraud Engine<br/>(Committed Offset: 5)"]
-        C_AUDIT["Audit Service (Replaying)<br/>(Reset Offset: 0)"]
-        
-        LOG -.->|"Reads at offset 4"| C_BILL
-        LOG -.->|"Reads at offset 5"| C_ML
-        LOG -.->|"Re-reads from offset 0"| C_AUDIT
-        Note2["Log remains immutable on disk. Consumers advance independently at their own pace."]
-    end
+```mermaid
+flowchart LR
+    Q["Queue:<br/>[Msg 1] [Msg 2] [Msg 3]"] -->|"Worker ACKs Msg 1"| Q_AFTER["After ACK:<br/>[Msg 2] [Msg 3]"]
+    Q_AFTER -.-> Note1["Deleted on ACK;<br/>cannot replay"]
 
     classDef q fill:#ffebee,stroke:#c62828,stroke-width:2px;
-    classDef k fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
-
     class Q,Q_AFTER,Note1 q;
-    class LOG,C_BILL,C_ML,C_AUDIT,Note2 k;
+```
+
+#### 2. Append-Only Commit Log (Kafka Topic Partition)
+
+```mermaid
+flowchart LR
+    LOG["Topic Partition Log:<br/>[0] [1] [2] [3] [4] [5]"]
+    LOG -.->|"Reads offset 4"| C_BILL["Billing Service<br/>(Committed: 4)"]
+    LOG -.->|"Reads offset 5"| C_ML["ML Fraud Engine<br/>(Committed: 5)"]
+    LOG -.->|"Reset to 0"| C_AUDIT["Audit Service<br/>(Replaying)"]
+
+    classDef k fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
+    class LOG,C_BILL,C_ML,C_AUDIT k;
 ```
 
 ### Partition Hashing & Consumer Group Parallelism
@@ -114,19 +111,16 @@ An on-demand logistics platform ingested driver GPS location pings and package s
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Kafka as Kafka Broker (Partition 0)
-    participant Worker as Logistics Worker (auto.commit=true)
-    participant DB as Postgres Database
+    participant Kafka as Kafka (Partition 0)
+    participant Worker as Worker (auto.commit=true)
+    participant DB as Postgres DB
 
-    Kafka->>Worker: Fetch Batch: Records 1,000 to 1,500
-    Note over Worker: Background thread ticks at 5000ms...
-    Worker->>Kafka: AUTO-COMMIT Offset: 1,500 (Committed!)
-    Note over Worker: Processing record 1,042...
-    Worker->>DB: DB Pool Exhaustion! Panic / Process Crash!
-    Note over Worker: Process dies! Records 1,043 to 1,500 NEVER written to DB!
-    Note over Kafka: Kubernetes restarts worker pod...
-    Worker->>Kafka: Resume reading from committed offset: 1,500
-    Note over Kafka,DB: Records 1,043 to 1,499 are skipped FOREVER! Silent Data Loss!
+    Kafka->>Worker: Fetch Batch (Offsets 1,000 - 1,500)
+    Note over Worker: Background timer (5000ms) ticks
+    Worker->>Kafka: AUTO-COMMIT Offset: 1,500
+    Worker->>DB: Write 1,042 -> DB Pool Exhaustion! Crash!
+    Note over Worker,Kafka: Pod restarts; 1,043 - 1,500 never written
+    Worker->>Kafka: Resume from Offset 1,500 (Data Lost!)
 ```
 
 #### The Root Cause

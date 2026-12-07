@@ -13,121 +13,100 @@ In modern distributed systems, features do not exist in isolation. Real-world pl
 
 The platform integrates six distinct distributed engineering subsystems into a unified, fault-tolerant workflow:
 
+#### Part A: Ingestion, Direct-to-S3 Upload & Async Compute
+
 ```mermaid
+%%{init: {'flowchart': {'rankSpacing': 28, 'nodeSpacing': 25}}}%%
 flowchart TD
-    subgraph ClientTier ["1. User & Third-Party Clients"]
-        WEB["Browser / Web Client"]
-        PARTNER["Partner Webhook Ingestion API"]
-        MAIL_INBOX["User Email Inbox"]
-    end
+    WEB["Browser Client"]
+    API["API Gateway"]
+    S3[("S3 / MinIO")]
+    DB[("Postgres")]
+    BROKER[("Redis Queue")]
+    WK["Workers:<br/>Validate / Transcode / Thumbs"]
 
-    subgraph IngestionGateway ["2. API Gateway & Ingestion (< 20ms)"]
-        API["FastAPI / Express Gateway"]
-        DB[("PostgreSQL<br/>- media_jobs<br/>- webhook_outbox<br/>- email_ledger")]
-    end
-
-    subgraph StorageTier ["3. Cloud Object Storage"]
-        S3[("S3 / MinIO Vault<br/>- raw/<br/>- processed/")]
-    end
-
-    subgraph AsyncPipeline ["4. Distributed Compute Tier"]
-        BROKER[("Redis / RabbitMQ Queue")]
-        W1["Worker 1: Validate & Probe"]
-        W2["Worker 2: Transcode / Optimize"]
-        W3["Worker 3: Thumbnail Extraction"]
-        W1 --> W2 --> W3
-    end
-
-    subgraph RealTimeTelemetry ["5. Real-Time Telemetry Tier"]
-        REDIS_BUS{{"Redis Pub/Sub Backplane<br/>channel: 'jobs:progress'"}}
-        SSE_STREAM["SSE Connection Streamer"]
-    end
-
-    subgraph NotificationTier ["6. Outbound Delivery Tier"]
-        OUTBOX_RELAY["Transactional Outbox Relay"]
-        WH_WORKER["Webhook Dispatcher (HMAC-SHA256)"]
-        MAIL_WORKER["Transactional Email Worker"]
-    end
-
-    WEB -->|"1. Request Presigned URL"| API
-    API -->|"2. Return signed PUT URL"| WEB
-    WEB -->|"3. Direct 2GB streaming upload"| S3
-    WEB -->|"4. POST /uploads/complete"| API
-    API -->|"5. Insert Job (PENDING)"| DB
-    API -->|"6. Enqueue task chain"| BROKER
-
-    BROKER --> W1
-    W1 -.->|"Progress: 25%"| REDIS_BUS
-    W2 -.->|"Progress: 65%"| REDIS_BUS
-    W3 -.->|"Progress: 100%"| REDIS_BUS
-    REDIS_BUS --> SSE_STREAM
-    SSE_STREAM -->|"Push live progress"| WEB
-
-    W3 -->|"Write processed output"| S3
-    W3 -->|"Mark SUCCEEDED & write outbox"| DB
-
-    DB -.->|"Read uncommitted events"| OUTBOX_RELAY
-    OUTBOX_RELAY --> WH_WORKER
-    OUTBOX_RELAY --> MAIL_WORKER
-    WH_WORKER -->|"POST signed webhook"| PARTNER
-    MAIL_WORKER -->|"Send download email"| MAIL_INBOX
+    WEB -->|"1. Presign & 3. Complete"| API
+    WEB -->|"2. Direct PUT"| S3
+    API -->|"4. Insert Job"| DB
+    API -->|"5. Enqueue"| BROKER
+    BROKER --> WK
+    WK -->|"Write output"| S3
+    WK -->|"SUCCEEDED + Outbox"| DB
 
     classDef cl fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
     classDef gw fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
     classDef st fill:#ede7f6,stroke:#512da8,stroke-width:2px;
     classDef wk fill:#e8f5e9,stroke:#388e3c,stroke-width:2px;
-    classDef dl fill:#ffebee,stroke:#c62828,stroke-width:2px;
 
-    class WEB,PARTNER,MAIL_INBOX cl;
+    class WEB cl;
     class API,DB gw;
     class S3 st;
-    class BROKER,W1,W2,W3 wk;
-    class REDIS_BUS,SSE_STREAM gw;
-    class OUTBOX_RELAY,WH_WORKER,MAIL_WORKER dl;
+    class BROKER,WK wk;
+```
+
+#### Part B: Live Telemetry & Outbound Delivery
+
+```mermaid
+flowchart LR
+    WK["Workers<br/>(W1..W3)"] -.->|"Progress %"| BUS{{"Redis<br/>Pub/Sub"}}
+    BUS --> SSE["SSE<br/>Streamer"] -->|"Live events"| WEB["Browser<br/>Client"]
+
+    DB[("Postgres<br/>Outbox")] -.->|"Poll events"| RELAY["Outbox<br/>Relay"]
+    RELAY --> WH["Webhook<br/>(HMAC)"] --> PARTNER["Partner<br/>API"]
+    RELAY --> MAIL["Email<br/>Worker"] --> INBOX["User<br/>Inbox"]
+
+    classDef cl fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
+    classDef gw fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
+    classDef wk fill:#e8f5e9,stroke:#388e3c,stroke-width:2px;
+    classDef dl fill:#ffebee,stroke:#c62828,stroke-width:2px;
+
+    class WEB,PARTNER,INBOX cl;
+    class BUS,SSE,DB gw;
+    class WK wk;
+    class RELAY,WH,MAIL dl;
 ```
 
 ### Complete Media Job Execution Sequence
 
 From presigned direct-to-S3 upload to real-time client streaming and verified partner webhook delivery:
 
+#### Part A: Presigned Upload & Job Enqueueing
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Client Browser
-    participant API as API Server
-    participant S3 as S3 Object Storage
-    participant DB as Postgres DB
-    participant Queue as Redis Queue
-    participant Worker as Transcoding Worker
-    participant Bus as Redis Pub/Sub
-    participant Partner as Partner Webhook Endpoint
+    actor User
+    participant API
+    participant S3
+    participant DB as DB & Queue
 
-    User->>API: POST /api/v1/media/presign {"filename":"sample.mov"}
-    API-->>User: 200 OK {"upload_url":"https://s3...","key":"raw/abc.mov"}
-    
-    User->>S3: PUT https://s3... (Direct 2GB Upload)
-    S3-->>User: 200 OK (ETag: "9a2b...")
+    User->>API: POST /media/presign (sample.mov)
+    API-->>User: 200 OK (upload_url, raw/abc.mov)
+    User->>S3: PUT upload_url (Direct 2GB)
+    S3-->>User: 200 OK (ETag)
+    User->>API: POST /media/complete (raw/abc.mov)
+    API->>DB: INSERT job (QUEUED) & Enqueue chain
+    API-->>User: 202 Accepted (job_1042)
+```
 
-    User->>API: POST /api/v1/media/complete {"key":"raw/abc.mov"}
-    API->>DB: INSERT INTO jobs (key, status) VALUES ("raw/abc.mov", "QUEUED")
-    API->>Queue: Enqueue TaskChain("raw/abc.mov")
-    API-->>User: 202 Accepted {"job_id":"job_1042"}
+#### Part B: Worker Execution, SSE Progress & Outbox Webhook
 
-    User->>API: GET /api/v1/media/job_1042/stream (Open SSE)
-    API-->>User: 200 OK (text/event-stream)
+```mermaid
+%%{init: {'sequence': {'actorMargin': 25, 'width': 110, 'messageMargin': 25}}}%%
+sequenceDiagram
+    autonumber
+    actor User
+    participant API as API & Pub/Sub
+    participant Worker
+    participant S3DB as S3 & Postgres
+    participant Partner
 
-    Queue->>Worker: Execute TaskChain(job_id: "job_1042")
-    Worker->>Bus: PUBLISH jobs:progress {"job_id":"1042", "progress": 25}
-    Bus-->>API: Relay progress frame
-    API-->>User: data: {"status":"PROCESSING", "percent": 25}
-
-    Worker->>S3: Read raw/abc.mov, Transcode, Write processed/abc.mp4
-    Worker->>DB: BEGIN TX: Update job SUCCEEDED + Insert Outbox Webhook Event: COMMIT TX
-    Worker->>Bus: PUBLISH jobs:progress {"job_id":"1042", "progress": 100}
-    API-->>User: data: {"status":"COMPLETED", "percent": 100}
-
-    Worker->>Partner: POST /webhook (Stripe-Style HMAC Signed: t=..., v1=...)
-    Partner-->>Worker: 200 OK (Acknowledged)
+    User->>API: GET /media/job_1042/stream (SSE)
+    Worker->>S3DB: Transcode to S3 + TX(SUCCEEDED + Outbox)
+    Worker->>API: PUBLISH progress (25% -> 100%)
+    API-->>User: data: {"percent": 25..100}
+    Worker->>Partner: POST /webhook (HMAC t=..., v1=...)
+    Partner-->>Worker: 200 OK
 ```
 
 ---
@@ -181,19 +160,16 @@ A fast-growing media platform designed an initial version of their video convert
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as 25 Concurrent Users
-    participant API as Web Application Server (CPU: 100%, RAM: Saturated)
-    participant Disk as Local Server Filesystem
-    participant Kernel as Linux OS Kernel
+    actor User as 25 Users
+    participant API as Web Server
+    participant Disk as Local Disk
+    participant Kernel as OS Kernel
 
-    User->>API: POST /api/upload (500MB Video each)
-    Note over API: 25 threads accept 12.5GB of incoming network I/O
-    API->>Disk: Write files to /tmp
-    Note over API: API invokes subprocess: ffmpeg -i /tmp/input.mov...
-    Note over API: 25 concurrent ffmpeg threads claim 100% CPU!
-    Note over API: All incoming HTTP health checks fail!
-    Kernel-->>API: SIGKILL (Out-Of-Memory / Resource Starvation)
-    Note over User,API: Total service outage! 0 videos processed!
+    User->>API: POST /api/upload (500MB each)
+    API->>Disk: Write 12.5GB to /tmp
+    Note over API: 25 ffmpeg processes pin CPU 100%!<br/>Health checks fail!
+    Kernel-->>API: SIGKILL (OOM / Starvation)
+    API-->>User: Outage (0 videos processed)
 ```
 
 #### The Root Cause

@@ -14,38 +14,28 @@ Scheduling a single background task with a cron timer (Module 03) works well for
 A resilient data orchestration pipeline coordinates parallel extractions, independent transformations, and synchronized joins before loading:
 
 ```mermaid
-flowchart TD
-    subgraph ExtractTier ["1. Extract Tier (Parallel Fan-Out)"]
-        E_ORD["Extract Orders<br/>(PostgreSQL)"]
-        E_USR["Extract Users<br/>(MongoDB)"]
-        E_PAY["Extract Gateway Charges<br/>(Stripe REST API)"]
+flowchart LR
+    subgraph ExtractTier ["1. Extract"]
+        E_ORD["Orders<br/>(Postgres)"]
+        E_USR["Users<br/>(MongoDB)"]
+        E_PAY["Charges<br/>(Stripe)"]
     end
 
-    subgraph TransformTier ["2. Transform Tier (Isolated Schema Validation)"]
-        T_ORD["Clean & Normalize Orders"]
-        T_USR["Mask PII & Format Users"]
-        T_PAY["Currency Normalization (USD)"]
+    subgraph TransformTier ["2. Transform"]
+        T_ORD["Normalize<br/>Orders"]
+        T_USR["Mask PII<br/>Users"]
+        T_PAY["Normalize<br/>USD"]
     end
 
-    subgraph JoinTier ["3. Fan-In Barrier & Aggregation"]
-        BARRIER{{"Fan-In Synchronization Barrier<br/>(Requires All 3 Branches)"}}
-        AGG["Join Dimensions & Aggregate<br/>Daily Revenue Fact Table"]
+    subgraph JoinLoadTier ["3. Fan-In & Load"]
+        BARRIER{{"Fan-In Barrier<br/>& Join"}}
+        LOAD[("Warehouse<br/>MERGE/OVERWRITE")]
     end
 
-    subgraph LoadTier ["4. Idempotent Warehouse Load"]
-        LOAD[("Load BigQuery / Snowflake<br/>MERGE / OVERWRITE Partition")]
-    end
-
-    E_ORD --> T_ORD
-    E_USR --> T_USR
-    E_PAY --> T_PAY
-
-    T_ORD --> BARRIER
-    T_USR --> BARRIER
-    T_PAY --> BARRIER
-
-    BARRIER --> AGG
-    AGG --> LOAD
+    E_ORD --> T_ORD --> BARRIER
+    E_USR --> T_USR --> BARRIER
+    E_PAY --> T_PAY --> BARRIER
+    BARRIER --> LOAD
 
     classDef ext fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
     classDef tr fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
@@ -54,7 +44,7 @@ flowchart TD
 
     class E_ORD,E_USR,E_PAY ext;
     class T_ORD,T_USR,T_PAY tr;
-    class BARRIER,AGG bar;
+    class BARRIER bar;
     class LOAD ld;
 ```
 
@@ -65,26 +55,21 @@ A dedicated orchestrator prevents cascading data corruption by immediately cance
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Orchestrator as DAG Orchestrator (Prefect/Airflow)
-    participant E1 as Extract Orders Task
-    participant E2 as Extract Stripe Task
-    participant T as Join & Calculate Revenue Task
-    participant DWH as Data Warehouse
+    participant Orch as Orchestrator
+    participant E1 as Orders Task
+    participant E2 as Stripe Task
+    participant T as Revenue Task
 
-    Note over Orchestrator: Schedule Trigger: 02:00:00 UTC (Partition: 2026-11-09)
-    par Parallel Extraction
-        Orchestrator->>E1: Run extract_orders()
-        E1-->>Orchestrator: Success (10,000 order rows)
-    and Stripe Extraction Fails
-        Orchestrator->>E2: Run extract_stripe()
-        Note over E2: Stripe API returns 504 Gateway Timeout!
-        E2-->>Orchestrator: Task FAILED after 3 retries!
+    par Parallel Extraction (02:00 UTC)
+        Orch->>E1: extract_orders()
+        E1-->>Orch: OK (10k rows)
+    and Stripe Fails
+        Orch->>E2: extract_stripe()
+        E2-->>Orch: FAILED (504, 3 retries)
     end
 
-    Note over Orchestrator: Upstream Dependency E2 Failed!
-    Note over Orchestrator: CRITICAL ACTION: Abort downstream task Join & Calculate Revenue!
-    Orchestrator->>T: Mark CANCELLED (Never executed!)
-    Note over DWH: Data Warehouse remains uncorrupted. SRE alerted to transient outage.
+    Note over Orch,T: Upstream E2 failed: abort downstream!
+    Orch->>T: Mark CANCELLED (DWH stays clean)
 ```
 
 ---
@@ -126,25 +111,22 @@ python3 join_and_load.py
 On a Sunday night, the Stripe API experienced a 20-minute maintenance window. `extract_stripe.py` printed a connection error and crashed with exit code 1. Because the bash script omitted `set -e`, it happily proceeded to execute `join_and_load.py`. The loading script joined Shopify orders with an empty Stripe dataset, treating the missing payment confirmations as uncollected cash. For the next 6 weeks, revenue rollups underreported gross operating revenue by $4.5 million. The executive team suspended hiring and initiated cost cuts based on the corrupted financial report before a financial auditor discovered the missing Stripe records.
 
 ```mermaid
+%%{init: {'sequence': {'actorMargin': 25, 'width': 110}}}%%
 sequenceDiagram
     autonumber
-    participant Cron as OS Crontab (EC2)
-    participant S_Shop as Shopify Extract Script
-    participant S_Stripe as Stripe Extract Script
-    participant S_Join as Warehouse Load Script
-    participant DWH as Snowflake Financial Database
+    participant Cron
+    participant Shop as Shopify
+    participant Stripe
+    participant Join as Loader
+    participant DWH
 
-    Cron->>S_Shop: Execute python3 extract_shopify.py
-    S_Shop-->>Cron: Exit Code 0 (Success)
-    
-    Cron->>S_Stripe: Execute python3 extract_stripe.py
-    Note over S_Stripe: Stripe API 504 Timeout! Script crashes with Exit Code 1!
-    S_Stripe-->>Cron: Exit Code 1 (Failed!)
-    
-    Note over Cron: Bash script has no error gating! Executes next command anyway!
-    Cron->>S_Join: Execute python3 join_and_load.py
-    S_Join->>DWH: INSERT INTO revenue_fact (Loads half-baked records with $0 payment values!)
-    Note over DWH: Financial reports corrupted silently! $4.5M in revenue missing from reports!
+    Cron->>Shop: extract_shopify.py
+    Shop-->>Cron: Exit 0 (OK)
+    Cron->>Stripe: extract_stripe.py
+    Stripe-->>Cron: Exit 1 (504!)
+    Cron->>Join: join_and_load.py (No error gate!)
+    Join->>DWH: INSERT revenue_fact ($0!)
+    Note over DWH: $4.5M missing silently!
 ```
 
 #### The Root Cause

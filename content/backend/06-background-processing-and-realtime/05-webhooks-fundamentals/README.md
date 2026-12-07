@@ -18,20 +18,16 @@ sequenceDiagram
     autonumber
     actor Consumer as Consumer Server
     participant Producer as Producer API
-    participant Worker as Background Webhook Worker
+    participant Worker as Webhook Worker
 
-    Note over Consumer,Producer: Inefficient Polling (Pull Model)
-    Consumer->>Producer: GET /v1/orders/801/status (T=0s)
+    Note over Consumer,Producer: 1. Polling (Pull): Wasted Checks & Latency
+    Consumer->>Producer: GET /orders/801/status (T=0s)
     Producer-->>Consumer: 200 OK {"status": "processing"}
-    Consumer->>Producer: GET /v1/orders/801/status (T=5s)
-    Producer-->>Consumer: 200 OK {"status": "processing"}
-    Consumer->>Producer: GET /v1/orders/801/status (T=10s)
-    Producer-->>Consumer: 200 OK {"status": "completed"} (10-second latency!)
+    Consumer->>Producer: GET /orders/801/status (T=10s)
+    Producer-->>Consumer: 200 OK {"status": "completed"} (10s delay)
 
-    Note over Consumer,Worker: Reactive Webhook (Push Model)
-    Producer->>Worker: Event Committed: order.completed (T=2.1s)
-    Worker->>Consumer: POST https://consumer.com/webhooks (T=2.2s)
-    Note over Worker,Consumer: Event payload delivered instantly within 100ms!
+    Producer->>Worker: 2. Push: order.completed (T=2.1s)
+    Worker->>Consumer: POST /webhooks (T=2.2s, 100ms)
     Consumer-->>Worker: 200 OK
 ```
 
@@ -40,35 +36,31 @@ sequenceDiagram
 Delivering webhooks requires bulletproof decoupling. If your database writes the order, but the server crashes before enqueueing the webhook, the event is permanently lost. The **Transactional Outbox Pattern** ensures zero event loss:
 
 ```mermaid
-flowchart TD
-    subgraph CoreService ["1. Core Transaction (Relational DB)"]
-        REQ["POST /checkout"] --> API["API Handler"]
-        API --> TX["BEGIN TRANSACTION"]
-        TX -->|"Write State"| T1[("orders table")]
-        TX -->|"Write Event"| T2[("webhook_outbox table")]
-        T2 --> CM["COMMIT TRANSACTION"]
+flowchart LR
+    subgraph CoreService ["1. Core TX"]
+        API["POST /checkout<br/>TX: orders +<br/>webhook_outbox"]
     end
 
-    subgraph OutboxRelay ["2. Event Dispatch Tier"]
-        RELAY["Outbox Poller / Debezium CDC"]
-        CM -.->|"Read Unsent Events"| RELAY
-        RELAY --> BROKER[("Redis / RabbitMQ Queue")]
+    subgraph OutboxRelay ["2. Dispatch"]
+        RELAY[("Outbox Poller<br/>& Queue")]
     end
 
-    subgraph FanOutWorkers ["3. Delivery Compute Tier"]
-        BROKER --> W1["Webhook Worker Pod 1"]
-        BROKER --> W2["Webhook Worker Pod 2"]
-        W1 -->|"POST (Timeout: 3s)"| C1["Consumer Endpoint A"]
-        W2 -->|"POST (Timeout: 3s)"| C2["Consumer Endpoint B"]
-        W1 -. "500 Error / Timeout" .-> RETRY["Exponential Backoff Queue"]
+    subgraph FanOutWorkers ["3. Delivery Tier"]
+        W1["Worker 1"] -->|"3s"| C1["Consumer A"]
+        W2["Worker 2"] -->|"3s"| C2["Consumer B"]
+        W1 -. "500" .-> RETRY["Retry"]
     end
+
+    API -.-> RELAY
+    RELAY --> W1
+    RELAY --> W2
 
     classDef core fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
     classDef relay fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
     classDef worker fill:#e8f5e9,stroke:#388e3c,stroke-width:2px;
 
-    class REQ,API,TX,T1,T2,CM core;
-    class RELAY,BROKER relay;
+    class API core;
+    class RELAY relay;
     class W1,W2,C1,C2,RETRY worker;
 ```
 
@@ -127,18 +119,16 @@ An API platform serving 2,500 e-commerce storefronts allowed merchants to config
 sequenceDiagram
     autonumber
     actor Customer as Shoppers
-    participant API as Storefront API Pods (Max Concurrency: 100)
-    participant DB as Postgres Orders
-    participant Hook as Bad Merchant Webhook (192.168.1.50:8000)
+    participant API as API Pods (Max: 100)
+    participant DB as Postgres
+    participant Hook as Bad Webhook (192.168.1.50)
 
     Customer->>API: POST /v1/checkout
-    API->>DB: INSERT order row (10ms)
-    Note over API: Anti-Pattern: Synchronous inline webhook dispatch!
-    API->>Hook: POST http://192.168.1.50:8000/webhook
-    Note over Hook: Host unreachable! Socket hangs waiting for TCP SYN ACK (60s)!
-    Note over API: Worker thread pinned waiting on network socket read!
-    Customer->>API: Additional checkout requests arrive
-    Note over API: All 100 threads frozen on dead webhook! Entire API goes down!
+    API->>DB: INSERT order (10ms)
+    API->>Hook: POST http://192.168.1.50:8000/webhook (sync!)
+    Note over API,Hook: Host unreachable — socket hangs 60s!<br/>Worker thread pinned waiting on TCP SYN ACK
+    Customer->>API: More checkout requests arrive
+    Note over API: All 100 threads frozen -> API crashes (504)!
 ```
 
 #### The Root Cause
