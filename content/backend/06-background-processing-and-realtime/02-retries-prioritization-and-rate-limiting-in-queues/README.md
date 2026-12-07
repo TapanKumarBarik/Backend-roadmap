@@ -47,7 +47,7 @@ sequenceDiagram
 Avoid mixing latency-critical transactions (e.g., checkout card charges) with high-volume, latency-tolerant batch work (e.g., promotional newsletters). Route them to dedicated queues with weighted worker allocation:
 
 ```mermaid
-flowchart LR
+flowchart TD
     P_Pay["Checkout"] & P_Sys["Auth"] -->|P1| Q_HIGH["critical (< 500ms)"]
     P_Def["API"] -->|P2| Q_DEF["default (< 10s)"]
     P_Bulk["Marketing"] -->|P3| Q_LOW["bulk (< 2h)"]

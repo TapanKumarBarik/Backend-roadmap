@@ -17,16 +17,14 @@ Replicating schedulers across multiple pods without distributed mutual exclusion
 sequenceDiagram
     participant S1
     participant S2
-    participant Redis
-    participant Queue
+    participant Redis as Redis & Queue
 
     Note over S1,S2: Cron Tick 02:00 UTC
     S1->>Redis: SET lock:cron NX EX 3600
     Redis-->>S1: OK (Acquired)
-    S1->>Queue: Enqueue backup_db
+    S1->>Redis: Enqueue backup_db -> Worker runs once
     S2->>Redis: SET lock:cron NX EX 3600
     Redis-->>S2: nil (Held by peer; skip)
-    Queue->>Queue: Worker runs backup once
 ```
 
 ### Decoupled Distributed Scheduler Architecture
@@ -34,29 +32,11 @@ sequenceDiagram
 The scheduler is a lightweight orchestrator that dispatches task references into the shared broker, where workers consume them with standard retry and observability semantics:
 
 ```mermaid
-flowchart LR
-    subgraph SchedulingLayer ["Scheduler (WHEN)"]
-        direction TB
-        BEAT1["Scheduler 1 (Leader)"]
-        BEAT2["Scheduler 2 (Standby)"]
-        LOCK[("Redis / Etcd Lease")]
-        BEAT1 -.->|"Holds"| LOCK
-        BEAT2 -.->|"Watches"| LOCK
-    end
-
-    subgraph BrokerLayer ["Broker"]
-        Q_CRON[("periodic_tasks")]
-    end
-
-    subgraph ComputeLayer ["Workers (HOW)"]
-        direction TB
-        W1["W1: DB Backup"]
-        W2["W2: Session Cleanup"]
-        W3["W3: Weekly Digest"]
-    end
-
-    BEAT1 -->|"Enqueue"| Q_CRON
-    Q_CRON --> W1 & W2 & W3
+flowchart TD
+    BEAT1["Scheduler 1 (Leader)"] -.->|"Holds"| LOCK[("Redis / Etcd Lease")]
+    BEAT2["Scheduler 2 (Standby)"] -.->|"Watches"| LOCK
+    BEAT1 -->|"Enqueue"| Q_CRON[("Broker: periodic_tasks")]
+    Q_CRON --> W1["W1: DB Backup"] & W2["W2: Cleanup"] & W3["W3: Digest"]
 
     classDef sched fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
     classDef buff fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
@@ -113,12 +93,10 @@ To ensure zero downtime during a Kubernetes cluster upgrade, a FinTech team upda
 ```mermaid
 sequenceDiagram
     participant Pods as beat-pod-1 & 2
-    participant Queue as Redis
-    participant Worker as Workers (A & B)
+    participant Worker as Redis -> Workers (A & B)
     participant Stripe
 
-    Pods->>Queue: Enqueue monthly_billing x2 (00:00 UTC)
-    Queue->>Worker: Worker A & B claim duplicate jobs
+    Pods->>Worker: Enqueue monthly_billing x2 (00:00 UTC)
     par Duplicate Charges
         Worker->>Stripe: Charge INV_901 ($500)
         Worker->>Stripe: Charge INV_901 ($500)

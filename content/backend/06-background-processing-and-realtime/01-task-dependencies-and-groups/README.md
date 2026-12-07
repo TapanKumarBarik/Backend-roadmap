@@ -17,8 +17,7 @@ Background task engines provide three foundational primitives to orchestrate com
 
 ```mermaid
 flowchart LR
-    C1["Task A:<br/>Charge Card"] -->|"order_id"| C2["Task B:<br/>Reserve Stock"]
-    C2 -->|"tracking_ref"| C3["Task C:<br/>Print Label"]
+    C1["A: Charge Card"] --> C2["B: Reserve Stock"] --> C3["C: Print Label"]
 
     classDef chain fill:#e3f2fd,stroke:#1565c0,stroke-width:2px;
     class C1,C2,C3 chain;
@@ -39,13 +38,10 @@ flowchart LR
 #### 3. Chord (Fan-Out + Barrier Synchronization)
 
 ```mermaid
-flowchart LR
-    CH_IN["Order Items<br/>[1, 2, 3]"] --> CH1["Check Item 1"]
-    CH_IN --> CH2["Check Item 2"]
-    CH_IN --> CH3["Check Item 3"]
-
-    CH1 & CH2 & CH3 --> BARRIER{{"Barrier Sync<br/>(Wait All)"}}
-    BARRIER -->|"[true, true, true]"| CH_BODY["Callback:<br/>Finalize Order"]
+flowchart TD
+    CH_IN["Order Items [1, 2, 3]"] --> CH1["Item 1"] & CH2["Item 2"] & CH3["Item 3"]
+    CH1 & CH2 & CH3 --> BARRIER{{"Barrier Sync (Wait All)"}}
+    BARRIER -->|"[true, true, true]"| CH_BODY["Callback: Finalize Order"]
 
     classDef chord fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
     class CH_IN,CH1,CH2,CH3,BARRIER,CH_BODY chord;
@@ -60,7 +56,6 @@ sequenceDiagram
     actor API
     participant Broker
     participant Workers
-    participant Notif
 
     API->>Broker: Enqueue Order #8042 DAG
     Broker->>Workers: 1. charge_card()
@@ -69,8 +64,8 @@ sequenceDiagram
     Workers-->>Broker: reserved
     Broker->>Workers: 3. generate_manifest()
     Workers-->>Broker: TRK_9921
-    Broker->>Notif: 4. send_confirmation()
-    Notif-->>Broker: sent
+    Broker->>Workers: 4. send_confirmation()
+    Workers-->>Broker: sent
 ```
 
 ---
@@ -103,16 +98,14 @@ An online ticketing platform launched sales for a high-demand festival. Thirty m
 
 ```mermaid
 sequenceDiagram
-    actor API
     participant W1 as W1 (Charge)
     participant W2 as W2 (Reserve)
     participant W3 as W3 (Ticket)
 
-    API->>W1: charge_card(order_id)
-    Note over W1: Charged $250 & ACKed
+    Note over W1: API triggers charge_card -> $250 ACKed
     W1->>W2: reserve_seat(order_id)
     Note over W2: OOM crash! Message lost
-    Note over API,W3: W3 never called; user charged, no ticket!
+    Note over W1,W3: W3 never called; user charged, no ticket!
 ```
 
 #### The Root Cause

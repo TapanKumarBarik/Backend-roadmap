@@ -19,11 +19,10 @@ Synchronous APIs couple client latency directly to third-party availability. Asy
 sequenceDiagram
     actor Client
     participant API
-    participant DB
     participant SMTP
 
     Client->>API: POST /api/v1/register
-    API->>DB: INSERT user (15ms)
+    API->>API: INSERT user into DB (15ms)
     API->>SMTP: Send Welcome Email (1200ms)
     Note over API: Thread blocked 1215ms
     SMTP-->>API: 250 OK
@@ -34,15 +33,13 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    actor Client
     participant API
     participant Broker
     participant Worker
 
-    Client->>API: POST /api/v1/register
-    API->>API: INSERT user into DB (15ms)
+    Note over API: POST /register -> DB insert (15ms)
     API->>Broker: LPUSH task (2ms)
-    API-->>Client: 202 Accepted (18ms)
+    Note over API: Returns 202 Accepted (18ms)
     Worker->>Broker: BRPOP next task
     Broker-->>Worker: send_welcome_email(1042)
     Worker->>Worker: Query DB & Send SMTP (1200ms)
@@ -145,16 +142,14 @@ During a major Black Friday product launch, an e-commerce platform experienced a
 ```mermaid
 sequenceDiagram
     actor Users as 10k Users
-    participant ALB
-    participant API as API (Max 200)
+    participant API as API (ALB -> 200 threads)
     participant SMTP
 
-    Users->>ALB: POST /api/register
-    ALB->>API: Forward 200 signups
+    Users->>API: POST /api/register
     API->>SMTP: Connect & send email
     Note over API,SMTP: SMTP hangs 30s; all 200 API threads blocked!
-    Users->>ALB: POST /api/checkout
-    ALB-->>Users: 504 Gateway Timeout
+    Users->>API: POST /api/checkout
+    API-->>Users: 504 Gateway Timeout
 ```
 
 #### The Root Cause
