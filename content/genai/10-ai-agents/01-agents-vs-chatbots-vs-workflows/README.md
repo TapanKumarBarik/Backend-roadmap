@@ -26,16 +26,26 @@ When a team swaps a deterministic billing or document-processing pipeline for an
 
 Drawing from Anthropic's *"Building Effective Agents"* engineering framework, backend LLM systems form a strict **Agency Spectrum** based on **who controls execution branching**:
 
+**Step 1: Compile-Time Predictability Gate**
+
 ```mermaid
 flowchart TD
-    Q1{"Can you predict the execution steps at compile time?"}
-    Q1 -->|"Yes: Single pass needed"| T0["Tier 0-1: Chatbot or Augmented LLM"]
-    Q1 -->|"Yes: Fixed multi-step DAG"| Q2{"What topology fits the problem?"}
-    Q2 -->|"Sequential validation gates"| W1["Workflow: Prompt Chaining"]
-    Q2 -->|"Distinct intent buckets"| W2["Workflow: Semantic Router"]
-    Q2 -->|"Independent chunks or voting"| W3["Workflow: Parallel Fan-Out"]
-    Q2 -->|"Generate and critique loop"| W4["Workflow: Evaluator-Optimizer"]
-    Q1 -->|"No: Next step depends on unknown live observations"| T3["Tier 3: Bounded Autonomous Agent"]
+    Q1{"Predictable steps<br/>at compile time?"}
+    Q1 -->|"Yes: 1 pass"| T0["Tier 0-1:<br/>Chatbot / Aug LLM"]
+    Q1 -->|"Yes: Fixed DAG"| T2["Tier 2:<br/>Workflow (Step 2)"]
+    Q1 -->|"No: Dynamic obs"| T3["Tier 3:<br/>Bounded Agent"]
+```
+
+**Step 2: Deterministic Workflow Topologies**
+
+```mermaid
+flowchart TD
+    W0["Tier 2: Code-Controlled DAG"] --> G1["Linear / Iterative"]
+    W0 --> G2["Branching / Parallel"]
+    G1 --> W1["Prompt Chaining<br/>(Validation Gates)"]
+    W1 --> W4["Evaluator-Optimizer<br/>(Critique Loop)"]
+    G2 --> W2["Semantic Router<br/>(Intent Buckets)"]
+    W2 --> W3["Parallel Fan-Out<br/>(Chunks / Voting)"]
 ```
 
 ### Understanding Each Tier Mechanically
@@ -111,16 +121,14 @@ Seeking "full autonomy", the team replaced the Router + Workflows with a single 
 sequenceDiagram
     autonumber
     actor Customer as Support User
-    participant Router as Deprecated Fast Router (Replaced)
-    participant Agent as Monolithic 10-Tool Agent
-    participant Billing as Billing and Admin Tools
+    participant Agent as 10-Tool Agent
+    participant Billing as Billing & Admin Tools
 
     Customer->>Agent: "Invoice INV-441 shows null tax line"
-    Note over Agent: Previously handled by deterministic invoice workflow
     Agent->>Billing: lookup_user -> list_invoices -> get_invoice
     Billing-->>Agent: tax_amount: null (upstream sync lag)
-    Note over Agent: No static edge constraint so LLM explores shared 10-tool catalog
-    Agent->>Billing: issue_goodwill_credit(amount=50, reason="tax discrepancy")
+    Note over Agent: LLM explores shared 10-tool catalog
+    Agent->>Billing: issue_goodwill_credit(amount=50)
     Billing-->>Agent: Credit applied ($50 unauthorized)
     Agent-->>Customer: "Applied $50 goodwill credit" (SEV-1)
 ```

@@ -25,19 +25,23 @@ Understanding **Normal Edges**, **Conditional Edges (`path_map`)**, the **`Comma
 
 ### Architectural Mental Model: Static Edges vs. Atomic `Command` vs. Dynamic `Send`
 
+**Step 1: Entry Triage & Atomic `Command` Routing**
+
 ```mermaid
-flowchart LR
-    Start(("START")) -->|"add_edge"| Triage["Triage Node (Command Return)"]
+flowchart TD
+    Start(("START")) -->|"add_edge"| Triage["Triage Node<br/>(Command Return)"]
     Triage -->|"Command goto=fast_faq"| FAQ["FAQ Responder"]
     Triage -->|"Command goto=planner"| Plan["Task Splitter"]
-    Plan -->|"add_conditional_edges (Send Fan-Out)"| W1["Worker 1 (Isolated Payload)"]
-    Plan -->|"add_conditional_edges (Send Fan-Out)"| W2["Worker 2 (Isolated Payload)"]
-    Plan -->|"add_conditional_edges (Send Fan-Out)"| WN["Worker N (Isolated Payload)"]
-    W1 -->|"Delta -> Associative Reducer"| Gather["Aggregator Join"]
-    W2 -->|"Delta -> Associative Reducer"| Gather
-    WN -->|"Delta -> Associative Reducer"| Gather
     FAQ -->|"add_edge"| End(("END"))
-    Gather -->|"add_edge"| End
+```
+
+**Step 2: Dynamic `Send` Fan-Out & Reducer Join**
+
+```mermaid
+flowchart LR
+    Plan["Splitter"] -->|"Send"| W1["Worker 1"] -->|"Reducer"| Gather["Join -> END"]
+    Plan -->|"Send"| W2["Worker 2"] -->|"Reducer"| Gather
+    Plan -->|"Send"| WN["Worker N"] -->|"Reducer"| Gather
 ```
 
 ### Primitive 1: Normal Edges (`add_edge`) & Multi-Source Fan-In Joins
@@ -118,6 +122,21 @@ An automated engineering PR-review graph routed incoming pull requests through a
 1. **Unbounded `Send` Fan-Out:** Most PRs touched `3–8` files, so the graph worked smoothly in staging. When a platform engineer renamed a shared interface touching `87` files, `fan_out_files` returned `87` simultaneous `Send` objects with **no `max_concurrency` limit**. All `87` workers hit the LLM provider in `< 200 ms`, saturating the team's `60,000 TPM` burst quota, causing `51` `429` retry storms that exceeded the `60s` webhook SLA.
 2. **Unmapped Router Crash:** On `10%` of PRs where the classifier ran, the prompt instructed *"Return billing, docs, or security_review"*. Whenever the LLM emitted `"security_review "` (trailing space) or `"security"`, `llm_route_fn` returned that raw string directly without `path_map` normalization—raising an unhandled runtime node-lookup failure.
 
+**Step 1: Unmapped Router Crash (10% of PRs)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Dev as Developer PR Webhook
+    participant Graph as LangGraph PR Reviewer
+
+    Dev->>Graph: Open PR for classification
+    Graph->>Graph: Classifier emits "security_review "
+    Note over Graph: No path_map -> 10% crash on unmapped route
+```
+
+**Step 2: Unbounded 87-Way `Send` Triggers 429 Storm**
+
 ```mermaid
 sequenceDiagram
     autonumber
@@ -126,12 +145,9 @@ sequenceDiagram
     participant LLM as LLM Gateway (TPM Cap)
 
     Dev->>Graph: Open 87-file refactor PR
-    Graph->>Graph: Classifier returns "security_review " (unmapped whitespace)
-    Note over Graph: 10% of PRs crash immediately with unmapped route error
-    Graph->>Graph: fan_out returns 87 Send("review_file") tasks simultaneously
-    Graph->>LLM: Dispatch 87 concurrent completions (0 max_concurrency cap)
-    LLM-->>Graph: 51x HTTP 429 Too Many Requests (TPM burst exhausted)
-    Graph-->>Dev: 504 Gateway Timeout after retry backoff spiral
+    Graph->>LLM: Dispatch 87 Send tasks (no max_concurrency)
+    LLM-->>Graph: 51x HTTP 429 Too Many Requests
+    Graph-->>Dev: 504 Gateway Timeout after retry spiral
 ```
 
 ### Root Cause Analysis

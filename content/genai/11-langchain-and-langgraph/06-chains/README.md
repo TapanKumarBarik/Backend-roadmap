@@ -21,19 +21,27 @@ Unfortunately, two widespread anti-patterns plague production chain codebases. F
 
 Modern LangChain decomposes opaque v0.1 `Chain` subclasses (now isolated in `langchain-classic`) into transparent, streamable LCEL `Runnable` DAGs where every step is inspectable, independently testable, and observable.
 
+**Step 1: Input Routing & Stuff vs. Map-Reduce**
+
 ```mermaid
 flowchart TD
     Q["User Input Dict {input}"] --> Route["Classifier / Length Gate"]
-    Route -->|"RunnableBranch: short_qa"| Ret["Retriever (top_k docs)"]
-    Ret --> Stuff["create_stuff_documents_chain (Single Pass)"]
-    Route -->|"RunnableBranch: long_doc"| Map["Map Stage (abatch max_concurrency=6)"]
-    Map -->|"Exceeds Reduce Budget?"| Collapse["Recursive Collapse Stage"]
-    Collapse --> Reduce["Reduce Synthesis Stage"]
-    Map -->|"Within Reduce Budget"| Reduce
-    Stuff --> Prune["Stage Projection (Drop Raw Blobs)"]
-    Reduce --> Prune
+    Route -->|"short_qa"| Ret["Retriever (top_k docs)"]
+    Ret --> Stuff["Stuff Documents Chain"]
+    Route -->|"long_doc"| Map["Map Stage (abatch max_conc=6)"]
+    Map -->|"> Reduce Budget"| Collapse["Recursive Collapse"]
+    Collapse --> Reduce["Reduce Synthesis"]
+    Map -->|"<= Budget"| Reduce
+```
+
+**Step 2: State Projection & LangGraph Escalation**
+
+```mermaid
+flowchart TD
+    Stuff["Stuff Chain Output"] --> Prune["Stage Projection<br/>(Drop Raw Blobs)"]
+    Reduce["Reduce Synthesis Output"] --> Prune
     Prune --> Out["Final Response + Cited IDs"]
-    Prune -.->|"Need Cycles / Checkpoints / HITL?"| LG["Upgrade to LangGraph (Modules 11-16)"]
+    Prune -.->|"Cycles / Checkpoints / HITL"| LG["Upgrade to LangGraph"]
 ```
 
 ### Legacy v0.1 Anti-Patterns & Exact Modern Replacements
@@ -115,26 +123,35 @@ When customers uploaded `80`-page M&A data-room PDFs:
 1. **Sequential `Refine` Gateway Timeout:** `120` sequential LLM calls at `~1.8 s` each required `216 seconds` (`3.6 minutes`)—breaching the `60 s` reverse-proxy timeout. The frontend SDK automatically retried timed-out requests `3` times, queueing triple duplicate sequential runs on backend workers!
 2. **State-Dict Bloat + Unbounded Map Collapse Crash:** Switching large jobs to the new Map-Reduce branch fired all `120` chunks concurrently (`max_concurrency=None`), triggering `429` limits while `RunnablePassthrough.assign()` retained raw `1.8 KB` OCR text plus `1536`-dim float embeddings inside every intermediate trace dict (`~1.8 GB` RAM across queued tasks -> `OOMKilled`). Worse, the `120` map summaries totaled `36,000` tokens and crashed the `16K`-context reduce model with `400 ContextWindowExceededError` because there was no collapse pass.
 
+**Step 1: Route A — Sequential Refine Breaches 60s Timeout**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Legal Web Client (60s timeout)
-    participant API as Contract Summarizer Worker
-    participant State as LCEL Passthrough State
+    actor Client as Web Client (60s timeout)
+    participant API as Summarizer Worker
     participant LLM as Upstream LLM API
 
     Client->>API: Upload 80-page PDF (120 chunks)
-    alt Route A: Legacy Refine Chain
-        loop 120 sequential steps (216s total)
-            API->>LLM: Send running summary + chunk k
-        end
-        Client-->>API: Disconnects at 60s -> Client auto-retries 3x!
-    else Route B: Unbounded Map-Reduce
-        API->>State: Retain all 120 raw chunks + 1536-d embeddings
-        API->>LLM: Fire 120 concurrent Map calls (max_concurrency=None)
-        LLM-->>API: 429 Quota Exhausted + 36K-tok Reduce overflows 16K ctx
-        API-->>Client: Worker OOMKilled (1.8GB RAM spike) -> SEV-1
+    loop 120 sequential steps (216s total)
+        API->>LLM: Running summary + chunk k
     end
+    Client-->>API: Disconnects at 60s -> auto-retries 3x
+```
+
+**Step 2: Route B — Unbounded Map-Reduce Causes OOM & 429**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant API as Summarizer Worker
+    participant State as LCEL Passthrough State
+    participant LLM as Upstream LLM API
+
+    API->>State: Retain 120 raw chunks + 1536-d vectors
+    API->>LLM: Fire 120 Map calls (max_concurrency=None)
+    LLM-->>API: 429 Quota + 36K Reduce overflows 16K ctx
+    API-->>API: Worker OOMKilled (1.8GB RAM spike)
 ```
 
 ### Root Cause Analysis

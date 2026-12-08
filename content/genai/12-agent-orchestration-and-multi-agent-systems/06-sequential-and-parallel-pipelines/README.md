@@ -21,30 +21,26 @@ Following Anthropic's *Building Effective Agents* taxonomy, **deterministic work
 
 Production multi-agent pipelines combine two structural primitives inside a directed acyclic graph (DAG): **contract-gated sequential chains** and **policy-governed scatter-gather barriers**.
 
+**Step 1: Contract-Gated Sequential Extraction**
+
 ```mermaid
-flowchart LR
+flowchart TD
     In["Raw Document Input"] --> S1["Stage 1: Extractor LLM"]
     S1 --> G1{"Schema + Math Gate"}
     G1 -->|"Valid JSON + Invariants"| FanOut["Parallel Fan-Out Barrier"]
     G1 -->|"Invalid (<= 2 Repairs)"| S1
+```
 
-    subgraph ParallelChecks["Concurrent Sectioning Evaluators (m = 4)"]
-        B1["PII Auditor"]
-        B2["Sanctions Check"]
-        B3["GDPR Compliance"]
-        B4["Clause Risk Scorer"]
-    end
+**Step 2: Parallel Sectioning & Join Barrier**
 
-    FanOut --> B1
-    FanOut --> B2
-    FanOut --> B3
-    FanOut --> B4
-
-    B1 --> Join["Join Barrier (Quorum / Hedged / Fallback)"]
-    B2 --> Join
-    B3 --> Join
-    B4 --> Join
-    Join --> Final["Stage 3: Deterministic Aggregator"]
+```mermaid
+flowchart TD
+    FanOut["Parallel Fan-Out (m = 4)"] --> B1["PII"]
+    FanOut --> B2["Sanctions"]
+    FanOut --> B3["GDPR"]
+    FanOut --> B4["Clause Risk"]
+    B1 & B2 & B3 & B4 --> Join["Join Barrier (Quorum / Hedged)"]
+    Join --> Final["Stage 3: Aggregator"]
 ```
 
 ### Sequential Contract Validation Gates (`Stage k -> Gate -> Stage k+1`)
@@ -117,21 +113,33 @@ A legal-tech team replaced a `5`-step serial contract-analysis chain with a `12`
 
 During the `09:00` enterprise upload spike, `asyncio.gather()` waited unconditionally for all `12` branches with no per-branch timeout (`fail_fast` implicit on exception, infinite hang on slow stream) and no hedged retries. Mathematically, `1 - 0.99^12 = 11.4%` of all `12`-way requests hit at least one `28s` decode straggler, snapping the `30s` ingress load balancer. Automated frontend retries immediately tripled concurrency against the saturated model provider, worsening queue wait times across all tenants.
 
+**Step 1: 12-Way Fan-Out & Fast Completions**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Contract Portal
-    participant GW as Pipeline Coordinator
-    participant Fast as Branches 1..11 (Fast)
-    participant Slow as Branch 12 (Decode Stall)
+    actor Client as Portal
+    participant GW as Coordinator
+    participant Fast as Branches 1..11
 
     Client->>GW: POST /analyze-contract (12-way gather)
-    GW->>Fast: Dispatch 11 parallel evaluator calls
-    GW->>Slow: Dispatch Branch 12 evaluator call
-    Fast-->>GW: 11 branches return within 1.1s - 1.9s
-    Note over GW: Wait-all barrier blocks for Branch 12 (no deadline/quorum)
-    Note over Slow: Stalled in provider queue (28s decode tail)
-    GW-->>Client: Ingress Load Balancer 504 Timeout at 30s (SEV-2)
+    GW->>Fast: Dispatch 11 parallel evaluators
+    Fast-->>GW: 11 branches return in 1.1s - 1.9s
+    Note over GW: Wait-all barrier blocks for Branch 12
+```
+
+**Step 2: Decode Tail Stall & Gateway 504**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant GW as Coordinator
+    participant Slow as Branch 12
+    actor Client as Portal
+
+    GW->>Slow: Dispatch Branch 12 evaluator
+    Note over Slow: Stalled in provider queue (28s tail)
+    GW-->>Client: Ingress 504 Timeout at 30s (SEV-2)
 ```
 
 ### Root Cause Analysis

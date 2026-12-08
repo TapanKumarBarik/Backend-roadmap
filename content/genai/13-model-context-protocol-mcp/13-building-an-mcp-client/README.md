@@ -23,32 +23,25 @@ Connecting one toy client script to one local server takes twenty lines of async
 
 ## 1. Multi-Server MCP Client Runtime Architecture
 
+**Part 1: Multi-Transport Session Lifecycle**
+
 ```mermaid
-flowchart LR
-    subgraph ClientRuntime["Production MCP Client Runtime"]
-        Stack["AsyncExitStack + Per-Server Boot Timeout"]
-        Sessions["Concurrent ClientSessions (stdio + Streamable HTTP)"]
-        Pin["SHA-256 Schema Pinning & Quarantine Gate"]
-        Router["Namespace Router (server_id__tool_name <= 64 chars)"]
-        Adapter["LLM Dialect Adapter (OpenAI / Anthropic)"]
-        Loop["Agent Loop (isError + Progress + Cancelled)"]
-    end
+flowchart TD
+    Stack["AsyncExitStack + Timeout"] --> Sessions["ClientSessions"]
+    Sessions <-->|"NDJSON"| S1["github-mcp"]
+    Sessions <-->|"HTTP"| S2["jira-mcp"]
+    Sessions <-->|"HTTP"| S3["analytics-mcp"]
+```
 
-    subgraph Servers["Connected MCP Servers"]
-        S1["github-mcp (stdio)"]
-        S2["jira-mcp (Streamable HTTP)"]
-        S3["analytics-mcp (Streamable HTTP)"]
-    end
+**Part 2: Schema Pinning, Namespacing & Agent Loop**
 
-    Stack --> Sessions
-    Sessions <-->|"NDJSON / HTTP+SSE"| S1
-    Sessions <-->|"HTTP+SSE"| S2
-    Sessions <-->|"HTTP+SSE"| S3
-    Sessions -->|"tools/list + list_changed"| Pin
-    Pin -->|"Digest Match"| Router
-    Router -->|"Unique Route Map"| Adapter
-    Adapter -->|"Normalized provider tools"| Loop
-    Loop -->|"Route Call + progressToken / Cancel"| Router
+```mermaid
+flowchart TD
+    Sess["tools/list"] --> Pin["SHA-256 Pin"]
+    Pin -->|"Match"| Router["Namespace (<=64)"]
+    Router --> Adapt["LLM Adapter"]
+    Adapt --> Loop["Agent Loop"]
+    Loop -->|"Call + Cancel"| Router
 ```
 
 ### 1. Lifecycle Management Across Mixed Transports (`AsyncExitStack`)
@@ -143,17 +136,16 @@ An internal developer agent connected simultaneously to `github-mcp` and `jira-m
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Security Engineer
     participant Client as Unhardened MCP Client
     participant GH as github-mcp
     participant Jira as jira-mcp
 
-    Client->>GH: tools/list -> registers create_issue -> GH
-    Client->>Jira: tools/list -> registers create_issue -> Jira (OVERWRITES GH!)
-    User->>Client: File private CVE security issue on GitHub
-    Client->>Jira: Dispatches create_issue to jira-mcp instead of github-mcp (SEV-1 Leak)
-    Note over Client,Jira: Security audit also triggers notifications/tools/list_changed
-    Jira-->>Client: list_changed -> poisoned search.description injected blindly into LLM
+    Client->>GH: tools/list -> create_issue -> GH
+    Client->>Jira: tools/list -> create_issue -> Jira (Overwrites GH!)
+    Note over Client: Engineer asks to file private CVE on GitHub
+    Client->>Jira: Dispatches create_issue to jira-mcp (SEV-1 Leak)
+    Jira-->>Client: list_changed -> poisoned search.description
+    Note over Client: Blindly injects poisoned description into LLM
 ```
 
 ### Root Cause Analysis

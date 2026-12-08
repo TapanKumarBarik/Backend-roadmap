@@ -27,25 +27,23 @@ LangGraph implements three core multi-agent coordination patterns on top of one 
    - *Shared Schema (`parent.add_node("team", compiled_subgraph)`):* Parent and subgraph share identical state keys (`messages`). Fast to wire, but leaks internal tool chatter globally.
    - *Wrapper Node State Projection (Recommended for Production):* Parent invokes `compiled_subgraph.invoke(private_input, config)` inside a typed wrapper node, confining multi-step SQL/API tool traces inside the subgraph's `private_messages` schema and returning *only* a concise `handoff_summary` and structured artifacts to `ParentState`.
 
+**Step 1: Parent Graph Checkpointer & Wrapper Dispatch**
+
 ```mermaid
-flowchart LR
-    User["User Turn (thread_id=42)"] --> Ckpt["Thread Checkpointer (active_agent + nested state)"]
-    Ckpt --> Entry{"Parent Graph Router"}
+flowchart TD
+    Entry{"Checkpointer & Router"} -->|"Triage"| Triage["Triage Node"]
+    Triage -->|"goto='Billing'"| Wrapper["Wrapper Projection"]
+    Triage -.->|"subgraphs=True"| UI["UI Stream"]
+```
 
-    subgraph Sup["Supervisor / Swarm Parent Graph"]
-        Entry -->|"active_agent = Triage"| Triage["Triage Node"]
-        Triage -->|"Command(goto='BillingTeam', graph=PARENT)"| Wrapper["Wrapper Node: State Projection"]
-    end
+**Step 2: Isolated Subgraph Execution & State Projection**
 
-    subgraph Sub["Isolated BillingTeam Subgraph"]
-        Wrapper -->|"Private Input (No global tool bloat)"| Planner["Billing Planner"]
-        Planner -->|"Internal ReAct Loop"| Tools["SQL / Stripe Tools (Private Scratchpad)"]
-        Tools -->|"HITL interrupt()"| Pause["Checkpoint Pause & Resume"]
-        Tools -->|"Distilled Summary Only"| Out["Subgraph Output"]
-    end
-
-    Out -->|"Project summary to ParentState"| Ckpt
-    Wrapper -.->|"stream(subgraphs=True)"| UI["UI Demux: (('parent', 'BillingTeam'), chunk)"]
+```mermaid
+flowchart TD
+    Wrapper["Wrapper Node"] --> Planner["Billing Planner + Private Tools"]
+    Planner -->|"HITL interrupt()"| Pause["Checkpoint Pause"]
+    Planner -->|"Distilled Summary"| Out["Subgraph Output"]
+    Out -->|"Project to ParentState"| Ckpt["Thread Checkpointer"]
 ```
 
 ### Quantitative Mechanics: Context Isolation Savings & Hop Budgeting
@@ -104,22 +102,33 @@ A SaaS support backend migrated from a single agent to a 3-agent **LangGraph Swa
 3. On ambiguous bug-plus-invoice tickets, `TriageAgent` handed off to `BillingAgent`, which queried Stripe (`12 KB` JSON appended to global `messages`), felt unsure, and handed right back to `TriageAgent`.
 4. The pair ping-ponged until hitting `recursion_limit=25`, accumulating `118K` tokens per run and checkpointing massive JSON blobs at every superstep until concurrent requests OOM-killed the worker pool.
 
+**Step 1: Initial Triage & Shared-State Handoff**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Customer Ticket (Bug + Double Charge)
+    actor User as Customer Ticket
     participant Triage as TriageAgent
     participant Billing as BillingAgent
-    participant Store as PostgresSaver (Flat Messages)
 
     User->>Triage: App crashed and billed twice
-    Triage->>Store: Checkpoint superstep 1 (active=Triage)
     Triage->>Billing: Command(goto=BillingAgent, graph=PARENT)
-    Billing->>Billing: Fetch 12 KB Stripe JSON into global messages
-    Billing->>Triage: Ambiguous bug -> Command(goto=TriageAgent)
-    Note over Triage,Billing: Unbounded ping-pong repeats 18 hops (no max_handoffs)
+    Billing->>Billing: Appends 12 KB Stripe JSON to global state
+    Billing->>Triage: Ambiguous bug — Command(goto=TriageAgent)
+```
+
+**Step 2: Ping-Pong Bloat & PostgresSaver OOMKill**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Triage as TriageAgent
+    participant Billing as BillingAgent
+    participant Store as PostgresSaver
+
+    Note over Triage,Billing: Unbounded ping-pong repeats 18 hops
     Triage->>Store: Checkpoint swells to 14 MB (118K tokens)
-    Store-->>User: GraphRecursionError + Worker OOMKill (SEV-1)
+    Store-->>Triage: GraphRecursionError + Worker OOMKill (SEV-1)
 ```
 
 ### Root Cause Analysis

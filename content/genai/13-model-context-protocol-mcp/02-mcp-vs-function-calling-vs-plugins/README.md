@@ -33,14 +33,22 @@ Every modern AI system sits across distinct, composable layers rather than a sin
 
 Watch how MCP and LLM Function Calling collaborate inside one Host turn:
 
+**Phase 1: Schema Discovery & Strict Normalization**
+
 ```mermaid
 flowchart TD
-    Host["1. Host Process Startup / Session Sync"] -->|"MCP: tools/list over stdio or Streamable HTTP"| Srv["MCP Servers (GitHub + Confluence + Postgres)"]
-    Srv -->|"Raw MCP Tool Definitions (inputSchema)"| Adapt["2. Host Schema Adapter: Namespace + Normalize strict=true"]
-    Adapt -->|"Provider tools array (github__search, confluence__search)"| LLM["3. LLM Inference API (Function Calling / tool_use)"]
-    LLM -->|"Returns tool_calls: name=confluence__search, args=..."| Demux["4. Host Tool Dispatcher (Demultiplex server + tool)"]
-    Demux -->|"MCP: tools/call name=search, clean args"| Srv
-    Srv -->|"CallToolResult (content array, isError)"| HostMsg["5. Host Appends role=tool Observation"]
+    Host["1. Host Startup / Sync"] -->|"MCP: tools/list"| Srv["MCP Servers (GitHub + Confluence + PG)"]
+    Srv -->|"Raw inputSchema"| Adapt["2. Host Adapter: Namespace + strict=true"]
+    Adapt -->|"github__search, confluence__search"| LLM["3. LLM Inference API"]
+```
+
+**Phase 2: Tool Dispatch & Observation Loop**
+
+```mermaid
+flowchart TD
+    LLM["3. LLM Returns tool_calls"] -->|"confluence__search, args"| Demux["4. Host Dispatcher (Demux server + tool)"]
+    Demux -->|"MCP: tools/call name=search"| Srv["Confluence MCP Server"]
+    Srv -->|"CallToolResult (content, isError)"| HostMsg["5. Host Appends role=tool"]
     HostMsg -->|"Next Inference Turn"| LLM
 ```
 
@@ -92,17 +100,16 @@ Two production bugs triggered simultaneously:
 ```mermaid
 sequenceDiagram
     autonumber
-    participant GH as GitHub MCP Server
-    participant CF as Confluence MCP Server
-    participant Host as Host Agent (No Schema Adapter)
+    participant Srv as GitHub & Confluence Servers
+    participant Host as Host Agent (No Adapter)
     participant LLM as OpenAI API (strict=true)
 
-    GH-->>Host: tools/list -> search(query)
-    CF-->>Host: tools/list -> search(query, optional space)
-    Note over Host: Flat map overwrites confluence.search with github.search
-    Host->>LLM: Forward unnormalized tools[] with strict=true
-    LLM-->>Host: HTTP 400 Invalid schema (missing required key + additionalProperties=false)
-    Note over Host: On non-strict fallback, Confluence search silently hits GitHub (SEV-2)
+    Srv-->>Host: GitHub tools/list -> search(query)
+    Srv-->>Host: Confluence tools/list -> search(query, opt space)
+    Note over Host: Flat map overwrites confluence.search
+    Host->>LLM: Forward unnormalized tools[] (strict=true)
+    LLM-->>Host: HTTP 400 Invalid schema (missing required)
+    Note over Host: Non-strict fallback misroutes Confluence to GitHub (SEV-2)
 ```
 
 ### Root Cause Analysis

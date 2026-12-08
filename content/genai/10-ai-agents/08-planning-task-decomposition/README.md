@@ -24,14 +24,21 @@ Conversely, undisciplined decomposition creates its own outages: LLM planners ca
 
 Production task decomposition transforms an ambiguous natural-language request into an executable, bounded wavefront schedule via four deterministic stages:
 
+**Step 1: LLM Decomposition & Kahn Acyclic Validation**
+
 ```mermaid
-flowchart LR
-    Goal["Multi-Constraint User Goal"] --> Decomposer["Decomposer LLM (Strict Task DAG JSON)"]
-    Decomposer --> Validator{"Static Graph Gate: Kahn Cycle Check, IDs, max_tasks?"}
-    Validator -->|"Cycle / Dangling ID"| Repair["Reject & Repair Plan (Max 1 Retry)"]
-    Validator -->|"Valid DAG"| Wave1["Wave 1 Parallel Fan-Out: fetch_q3, fetch_q4, fetch_inv"]
-    Wave1 --> Join["Barrier Join + Output Binding"]
-    Join --> Wave2["Wave 2 Dependent Task: reconcile_spend"]
+flowchart TD
+    Decomposer["Goal -> Decomposer LLM<br/>(Task DAG JSON)"] --> Validator{"Kahn Gate:<br/>Cycles, IDs, max?"}
+    Validator -->|"Cycle / Dangling"| Repair["Reject & Repair<br/>(Max 1 Retry)"]
+    Validator -->|"Valid DAG"| Step2["To Step 2:<br/>Wavefront Schedule"]
+```
+
+**Step 2: Wavefront Parallel Scheduling & Synthesis**
+
+```mermaid
+flowchart TD
+    Wave1["Wave 1 Fan-Out: fetch_q3, fetch_q4, fetch_inv"] --> Join["Barrier Join + Output Binding"]
+    Join --> Wave2["Wave 2 Dependent: reconcile_spend"]
     Wave2 --> Wave3["Wave 3 Synthesis: draft_cfo_brief"]
 ```
 
@@ -93,19 +100,16 @@ Two defects collided in production:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Engineering Lead
-    participant Planner as Uncapped Decomposer LLM
-    participant Scheduler as Naive while-pending Scheduler
+    participant Planner as Uncapped Decomposer
+    participant Scheduler as Naive Scheduler
     participant Pool as Async Worker Pool
 
-    User->>Planner: Analyze bidirectional schema impact Service A and B
-    Planner-->>Scheduler: Emit 14 tasks with cycle step_4 <-> step_7 (no Kahn validation!)
-    Scheduler->>Pool: Run independent tasks step_1..step_3
+    Planner-->>Scheduler: 14 tasks with cycle step_4 <-> step_7
+    Scheduler->>Pool: Run independent step_1..step_3
     Pool-->>Scheduler: step_1..step_3 complete
-    loop Deadlock: step_4 waits on step_7 and step_7 waits on step_4
-        Scheduler->>Scheduler: Check ready tasks -> empty! Sleep 200ms
+    loop Deadlock (SEV-2): step_4 <-> step_7 wait forever
+        Scheduler->>Scheduler: Ready tasks empty -> Sleep 200ms
     end
-    Note over Pool: Worker slots remain pinned forever -> SEV-2 service saturation
 ```
 
 ### Root Cause Analysis

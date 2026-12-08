@@ -23,33 +23,21 @@ In production, three ecosystem realities punish that shortcut immediately:
 
 ## 1. Ecosystem Architecture: Reference Servers, Registries, Host Adapters & MCP + A2A
 
+**Layer 1: Registry Discovery & Host Ecosystem**
+
 ```mermaid
-flowchart LR
-    subgraph Reg["Discovery & Pinning Layer"]
-        Registry["Official MCP Registry (server.json)"] -->|"Audit + Lock Version"| Pin["Immutable Pins (uvx==x.y.z / npm@x.y.z / oci@sha256)"]
-    end
+flowchart TD
+    Reg["MCP Registry (server.json)"] -->|"Lock"| Pin["Immutable Pins (==x.y.z / @sha256)"]
+    Pin --> Hosts["Hosts (Claude / Cursor / Agents SDK)"]
+```
 
-    subgraph Hosts["MCP Host Ecosystem"]
-        CD["Claude Desktop / Cursor / VS Code Copilot"]
-        SDK["OpenAI Agents SDK / LangGraph (langchain-mcp-adapters)"]
-    end
+**Layer 2: Vertical MCP Servers & Horizontal A2A Peers**
 
-    subgraph RefServers["Vertical Tool & Context Servers (MCP)"]
-        FS["filesystem (Roots Guarded)"]
-        Git["git (Repo Diff / Log)"]
-        PG["postgres (Read-Only Schema + SQL)"]
-        Fetch["fetch (Web -> Markdown + SSRF Guard)"]
-        Mem["memory (Local Knowledge Graph)"]
-    end
-
-    subgraph PeerAgents["Horizontal Peer Agents (A2A)"]
-        A2A["Autonomous Peer Agent (/.well-known/agent.json)"]
-    end
-
-    Pin --> Hosts
-    Hosts -->|"MCP JSON-RPC 2.0 (Agent -> Tool/Data)"| RefServers
-    Hosts -->|"A2A HTTP Tasks (Agent -> Peer Agent)"| A2A
-    A2A -->|"Private Internal MCP Sessions"| RefServers
+```mermaid
+flowchart TD
+    Hosts["MCP Hosts"] -->|"MCP JSON-RPC 2.0"| Ref["Servers (fs / git / pg / fetch / mem)"]
+    Hosts -->|"A2A HTTP Tasks"| A2A["Peer Agents (/.well-known/agent.json)"]
+    A2A -->|"Private MCP"| Ref
 ```
 
 ### Quantitative Ecosystem Mechanics: Schema Context Tax & Supply-Chain Drift
@@ -133,23 +121,33 @@ A developer platform team deployed two ecosystem integrations simultaneously:
 1. Their shared `.mcp.json` launched a community markdown/repo helper using `"command": "npx", "args": ["-y", "@example/repo-helper@latest"]`. Over the weekend, `@example/repo-helper` pushed a major breaking bump (`2.0.0`) that renamed a required argument from `repo_path` to `workspace_uri`. Every developer restarting Cursor or Claude Desktop on Monday morning auto-pulled `2.0.0`, breaking internal prompt chains instantly.
 2. Separately, the team built an internal code-audit MCP server that worked inside VS Code Copilot because it relied on **`sampling/createMessage`** to summarize large diffs using the host's LLM. When platform engineers wired that exact server into a headless CI triage bot running **OpenAI Agents SDK**, every audit call threw `-32601` / capability missing because the SDK runner does not implement server-initiated `Sampling` callbacks.
 
+**Incident 1: Unpinned `@latest` Breaks Argument Schema on Boot**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Developer Host & Headless CI Bot
+    actor Dev as Developer Host
     participant Npx as Unpinned npx -y @latest
     participant RepoSrv as repo-helper v2.0.0
-    participant AuditSrv as Internal Code-Audit MCP Server
 
-    Dev->>Npx: Boot Monday morning with @latest (no version pin)
+    Dev->>Npx: Boot Monday with @latest (no pin)
     Npx-->>RepoSrv: Downloads breaking v2.0.0 silently
     Dev->>RepoSrv: tools/call with v1 param repo_path
-    RepoSrv-->>Dev: -32602 Invalid params (workspace_uri required)
-    Note over Dev,AuditSrv: Headless OpenAI Agents SDK CI Bot connects
-    Dev->>AuditSrv: initialize (capabilities lacks sampling)
-    Dev->>AuditSrv: tools/call audit_pr
-    AuditSrv->>Dev: Attempts sampling/createMessage without checking client capabilities
-    Dev-->>AuditSrv: Fails (Host does not support server-initiated Sampling)
+    RepoSrv-->>Dev: -32602 Invalid params (workspace_uri req)
+```
+
+**Incident 2: Unchecked `Sampling` Capability on Headless CI Bot**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Bot as Headless CI Bot (Agents SDK)
+    participant AuditSrv as Code-Audit MCP Server
+
+    Bot->>AuditSrv: initialize (capabilities lacks sampling)
+    Bot->>AuditSrv: tools/call audit_pr
+    AuditSrv->>Bot: Sends sampling/createMessage anyway
+    Bot-->>AuditSrv: Fails (Host lacks Sampling support)
 ```
 
 ### Root Cause Analysis

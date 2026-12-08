@@ -54,18 +54,30 @@ Total wall-clock latency across $k$ turns depends on uncached prefill (`TTFT`), 
 
 $$L_{\text{agent}} = \sum_{t=0}^{k-1} \left( L_{\text{TTFT}}(I_t^{\text{uncached}}) + \frac{O_{\text{act}, t}}{R_{\text{tok/s}}} + \max_{j \in \text{batch}_t} L_{\text{tool}, j} \right)$$
 
-```mermaid
-flowchart LR
-    Req["Incoming Request + Tenant ID"] --> Quota{"1. Tenant Dollar / Token Quota Gate"}
-    Quota -->|"Exhausted"| Reject["HTTP 429 Budget Exceeded ($0 Burn)"]
-    Quota -->|"Allowed"| Router["2. Model Tier Router (Fast vs Frontier)"]
+**Step 1: Quota Gate & Tier Routing**
 
-    Router --> Prefix["3. Cache-Pinned Static Prefix + Dynamic Tail Context"]
-    Prefix --> LLM["4. Streaming Inference Call (TTFT + Cache Telemetry)"]
-    LLM -->|"Parallel Tool Calls"| Exec["5. Concurrent Tool Batch (max L_j)"]
-    Exec --> Comp["6. Observation Payload Compressor (Cap T_obs)"]
-    Comp -->|"Update Ledger & TurnGroup"| Quota
-    LLM -->|"Final Answer Stream"| Out["7. Progressive Stream to Caller"]
+```mermaid
+flowchart TD
+    Req["Request + Tenant ID"] --> Quota{"1. Quota OK?"}
+    Quota -->|"Exhausted"| Reject["HTTP 429 ($0 Burn)"]
+    Quota -->|"Allowed"| Router["2. Tier Router -> 3. Prefix"]
+```
+
+**Step 2: Streaming Inference & Tool Dispatch**
+
+```mermaid
+flowchart TD
+    LLM["4. Streaming Inference (TTFT + Cache)"]
+    LLM -->|"Final Answer"| Out["7. Stream to Caller"]
+    LLM -->|"Tool Calls"| Step3["To Step 3: Tool Batch"]
+```
+
+**Step 3: Concurrent Tool Batch & Observation Compression**
+
+```mermaid
+flowchart TD
+    Exec["5. Concurrent Tool Batch (max L_j)"] --> Comp["6. Observation Compressor (Cap T_obs)"]
+    Comp -->|"Update Ledger & TurnGroup"| Next["Loop to Step 1 Quota Check"]
 ```
 
 ---
@@ -102,21 +114,18 @@ An internal Revenue Ops analytics agent answered Slack data questions by generat
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Slack as Weekend Traffic Spike
     participant Agent as Analytics Agent
-    participant Builder as Prompt Builder (ts at line 2)
-    participant Cache as Provider KV Prompt Cache
+    participant Cache as Provider KV Cache
     participant SQL as Uncapped Warehouse Tool
 
-    Slack->>Agent: Analyze Q3 regional churn anomalies
-    loop 7 retries per task with uncached 45k-token JSON dumps
-        Agent->>Builder: Assemble prompt with new UTC timestamp at offset 0
-        Builder->>Cache: Prefill request (prefix hash misses 100%)
-        Cache-->>Agent: Full 1.0x input billing + slow uncached TTFT
-        Agent->>SQL: run_sql_analytics (no row or byte cap)
-        SQL-->>Agent: Returns 45000-token raw JSON table into history
+    Note over Agent: Slack spike: ts at offset 0 busts prefix every turn
+    loop 7 retries per task with 45k-token JSON dumps
+        Agent->>Cache: Prefill with unique UTC ts (0% cache hit)
+        Cache-->>Agent: Full 1.0x input billing + slow TTFT
+        Agent->>SQL: run_sql_analytics (no row/byte cap)
+        SQL-->>Agent: Returns 45,000-token raw JSON into history
     end
-    Note over Slack,SQL: 89% KV cache hit collapsed to 0% -> $31500 burned in 38h (18.6s p95)
+    Note over Agent,SQL: 89% cache hit -> 0% ($31,500 burned in 38h, 18.6s p95)
 ```
 
 ### Root Cause Analysis

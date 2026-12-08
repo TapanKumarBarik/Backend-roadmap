@@ -32,19 +32,24 @@ Not all tool calls carry equal risk. Categorize every registered tool determinis
 | **`ReversibleWrite`** | Local, bounded, easily rolled-back mutation or low-value threshold | `create_draft_pr`, `add_internal_note`, `stage_refund_lt_50` | **Auto-execute + async audit trail** (or optional post-hoc notification) |
 | **`IrreversibleExternal`** | Destructive, financial, privilege-changing, or external-facing side effect | `issue_wire_refund`, `send_external_email`, `drop_table`, `grant_iam_admin` | **Mandatory pre-execution `INTERRUPT`** via durable async checkpoint |
 
+**Step 1: RBAC & Blast-Radius Checkpoint Gate**
+
 ```mermaid
-flowchart LR
-    Dispatch["Tool Call Interceptor"] --> RBAC{"RBAC Scope Intersection (Agent & Requester)"}
-    RBAC -->|"Unauthorized"| Deny["Fail Closed: Scope Denied"]
-    RBAC -->|"Authorized"| Blast{"Blast-Radius Classifier"}
-    Blast -->|"ReadOnly / ReversibleWrite"| ExecNow["Execute Tool -> Return Observation"]
-    Blast -->|"IrreversibleExternal"| Persist["Persist Checkpoint (thread_id, checkpoint_id, args_sha256, expires_at)"]
-    Persist --> Release["Emit Slack/UI Card + Release Worker Thread"]
-    Release --> Decision{"Async Resume Event"}
-    Decision -->|"SLA Expired"| Timeout["TIMED_OUT_DENIED (Fail Closed)"]
-    Decision -->|"APPROVE"| CAS["Atomic CAS + Verify Digest + Idempotency Key -> Execute"]
-    Decision -->|"EDIT Args"| SchemaCheck["Validate Edited Args + Recompute Digest -> Execute"]
-    Decision -->|"REJECT + Reason"| ToolFeedback["Inject Synthetic tool Result for tool_call_id -> Re-enter Agent"]
+flowchart TD
+    RBAC{"RBAC Scope<br/>Intersection?"}
+    RBAC -->|"Unauthorized"| Deny["Fail Closed: Denied"]
+    RBAC -->|"Authorized"| Blast{"Blast-Radius?"}
+    Blast -->|"Read / Reversible"| ExecNow["Execute -> Return Obs"]
+    Blast -->|"Irreversible"| Persist["Persist Checkpoint<br/>-> Release Worker"]
+```
+
+**Step 2: Async Resume Decision & Execution**
+
+```mermaid
+flowchart TD
+    Decision{"Async Resume Event"}
+    Decision -->|"APPROVE / EDIT"| Exec["CAS + Digest + Schema<br/>-> Execute"]
+    Decision -->|"REJECT / EXPIRED"| Halt["Synthetic tool Result<br/>or TIMED_OUT_DENIED"]
 ```
 
 ### Quantitative Worker Occupancy Math: Little's Law
@@ -126,17 +131,15 @@ A fintech dispute-resolution agent implemented human approval for Stripe refunds
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Reviewer as Support Lead (Slack)
-    participant API as Blocking FastAPI Handler
-    participant DB as Postgres Pool (100 conns)
-    participant Stripe as Payment API
+    actor Reviewer as Support Lead
+    participant API as Blocking FastAPI
+    participant Backend as Postgres & Stripe
 
-    Note over API,DB: 180 threads hold HTTP workers and DB connections open awaiting humans
-    API->>DB: Hold transaction open + await Slack event (Pool saturated 100/100 -> 503 outage)
+    Note over API,Backend: 180 threads hold DB conns open -> 503 outage
     Reviewer->>API: Click 1 POST /hitl/approve (Slack lag 3s)
     Reviewer->>API: Click 2 POST /hitl/approve (duplicate click)
-    API->>DB: Both workers read status=PENDING before either updates
-    API->>Stripe: Parallel Refund($4200) without idempotency_key -> Double Payout (SEV-1)
+    API->>Backend: Both workers read status=PENDING (TOCTOU)
+    API->>Backend: Parallel Refund($4200) w/o idempotency_key (SEV-1)
 ```
 
 ### Root Cause Analysis

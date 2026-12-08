@@ -27,21 +27,23 @@ Learning both **offline batch (`LLM`)** and **online daemon (`vllm serve`)** mod
 
 vLLM offers two distinct execution patterns powered by the exact same continuous-batching + PagedAttention core engine:
 
-```mermaid
-flowchart LR
-    subgraph Offline["Offline Batch Mode (Python Script)"]
-        BatchIn["List of 10,000 Prompts"] -->|"LLM() + SamplingParams"| EngOff["EngineCore (Continuous + Paged KV)"]
-        EngOff -->|"Zero HTTP Overhead"| BatchOut["Completed Batch Results"]
-    end
+**Pattern A: Offline Batch Mode (`LLM()` Script)**
 
-    subgraph Online["Online Production Daemon (vllm serve)"]
-        Client["API Client / Gateway"] -->|"POST /v1/chat/completions"| FastAPI["OpenAI FastAPI Server"]
-        K8s["K8s Probes + Prometheus"] -->|"GET /health and /metrics"| FastAPI
-        FastAPI -->|"ZMQ IPC Socket"| EngOn["Async EngineCore Scheduler"]
-        EngOn -->|"TP=N NCCL Ring (/dev/shm)"| GPUs["GPU Pool + Paged KV Arena"]
-        GPUs -->|"Incremental Token Deltas"| FastAPI
-        FastAPI -->|"SSE Stream + usage"| Client
-    end
+```mermaid
+flowchart TD
+    BatchIn["10,000 Prompts"] -->|"LLM() + SamplingParams"| EngOff["EngineCore (Continuous + Paged KV)"]
+    EngOff -->|"Zero HTTP Overhead"| BatchOut["Completed Batch Results"]
+```
+
+**Pattern B: Online Production Daemon (`vllm serve`)**
+
+```mermaid
+flowchart TD
+    Client["API Client / Gateway"] -->|"POST /v1/chat/completions"| FastAPI["OpenAI FastAPI Server"]
+    K8s["K8s Probes / Prometheus"] -->|"GET /health, /metrics"| FastAPI
+    FastAPI -->|"ZMQ IPC"| EngOn["Async EngineCore"]
+    EngOn -->|"TP=N NCCL (/dev/shm)"| GPUs["GPU Pool + Paged KV"]
+    GPUs -->|"SSE Token Deltas"| Client
 ```
 
 ### Pattern A: Offline Batch Inference (`LLM` + `SamplingParams`)
@@ -163,19 +165,15 @@ A backend engineer deployed `vllm/vllm-openai` serving `Llama-3.1-8B-Instruct` o
 sequenceDiagram
     autonumber
     participant K8s as Kubelet Controller
-    participant Pod as vLLM Pod (TP=2, L40S)
-    participant Shm as /dev/shm Volume
-    participant Eng as vLLM Engine Startup
+    participant Pod as vLLM Pod (/dev/shm=64M)
+    participant Eng as Engine Startup
 
     K8s->>Pod: Launch container (default 64 MiB /dev/shm)
-    Pod->>Eng: Load Llama-3.1-8B (max_position_embeddings=131072)
-    Eng->>Shm: Init NCCL TP=2 shared ring buffer
-    Shm-->>Eng: Exceeds 64 MiB -> SIGBUS / NCCL hang (Fault #1)
-    Note over Pod,Eng: Fixed /dev/shm=16Gi -> next tested on 24 GiB L4 without --max-model-len
-    Eng-->>Pod: Fatal Error: 131,072 > 42,106 max KV tokens (Fault #2)
-    Note over Pod,Eng: Added --max-model-len 16384 -> starts 72s CUDA Graph capture
-    K8s->>Pod: Liveness GET /health at t=15s, 20s, 25s
-    Pod-->>K8s: Connection refused (still capturing CUDA Graphs)
+    Pod->>Eng: Init NCCL TP=2 ring -> SIGBUS hang (Fault #1)
+    Note over Pod,Eng: Fixed /dev/shm=16Gi -> L4 lacks --max-model-len
+    Eng-->>Pod: 131,072 > 42,106 KV tokens -> Exit (Fault #2)
+    Note over Pod,Eng: Added --max-model-len 16384 -> 72s CUDA Graph
+    K8s->>Pod: Liveness /health fails at t=15..25s
     K8s->>Pod: SIGTERM CrashLoopBackOff at t=30s (Fault #3)
 ```
 

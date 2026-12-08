@@ -23,17 +23,23 @@ Regardless of domain, **you must author `ADR.md` (justifying KV precision, TP/PP
 
 ### Target Production Multi-Replica vLLM Serving Architecture
 
+**Part A: L7 Prefix-Aware Routing, Circuit Breakers & Backpressure**
+
+```mermaid
+flowchart LR
+    Router["1. L7 Prefix Router (HRW)"] -->|"All > KV/Queue Cap"| Shed["2. HTTP 429 Shed"]
+    Router -->|"3x 5xx/Timeout"| Breaker["3. Circuit Breaker"]
+    Router -->|"Primary Healthy"| Pool["4. vLLM V1 Pool (APC)"]
+```
+
+**Part B: Preflight Guard, Telemetry & KEDA Autoscaling**
+
 ```mermaid
 flowchart TD
-    Clients["OpenAI Streaming Clients (SSE) + Poisson Harness"] -->|"POST /v1/chat/completions"| Router["1. L7 Prefix-Aware Router (HRW Hash + Load Bound)"]
-    Router -->|"All Replicas > KV/Queue Cap"| Shed["2. Return HTTP 429 + Retry-After Backpressure"]
-    Router -->|"Primary Healthy and Under Bound"| Pool["3. vLLM V1 Replica Pool (NVMe Weights + APC + FP8 KV)"]
-
-    Pool -->|"Chunked Prefill + Continuous Batching"| Preflight["4. CI Preflight Guard (util 0.88-0.92, TP intra-node, max-model-len)"]
-    Pool -->|"Scrape /metrics (10s)"| Prom["5. Prometheus + Grafana Alerts (waiting, kv_perc, preemptions)"]
-    Prom -->|"PromQL + 300s Downscale Cooldown"| KEDA["6. KEDA Scaler (Scale-Out at waiting>=4 or kv>=0.72)"]
-    KEDA -->|"Warm Buffer + NVMe Pre-Staged Boot"| Pool
-    Router -->|"3 Consecutive 5xx/Timeouts"| Breaker["7. Circuit Breaker OPEN -> Spill to Healthy Sibling"]
+    Pool["vLLM V1 Pool"] -->|"CI Gate"| Preflight["5. Preflight (util<=0.92)"]
+    Pool -->|"Scrape /metrics"| Prom["6. Prometheus Alerts"]
+    Prom -->|"300s Cooldown"| KEDA["7. KEDA Scaler (NVMe Boot)"]
+    KEDA --> Pool
 ```
 
 ---
@@ -94,24 +100,32 @@ Execute this **simultaneous 5-fault SEV-1 drill** (against a live GPU cluster or
 4. **Fault 4 (GPU-SM Scale-In Spiral + Cold Weight Pull):** Simulate a `14 -> 38 -> 14 req/s` diurnal surge where `DCGM_FI_DEV_GPU_UTIL` stays at `34%–44%`. Verify `v1.0.0` SM-HPA shrinks replicas and drops `5,000+` requests, while `v2.0.0` KEDA (`waiting` + `kv_perc`, NVMe cache, `300 s` cooldown) scales out proactively.
 5. **Fault 5 (Replica Crash + Fleet Saturation Backpressure):** Kill `1` replica mid-stream (`502/timeout`) while pushing cluster KV occupancy above `0.92`. Verify `v2.0.0` trips the dead pod's circuit breaker within `3` failures, routes healthy traffic cleanly, and emits `HTTP 429` with `Retry-After` rather than letting `vllm:num_preemptions_total` spiral.
 
+**Baseline Drill: `v1.0.0` Naive Serving Fails All 5 Faults**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Drill as 5-Fault Serving Drill
+    actor Drill as 5-Fault Drill
     participant V1 as Naive Baseline v1.0.0
-    participant V2 as Hardened Plane v2.0.0
-    participant Guard as Preflight, Router, Breaker & KEDA
-    participant Replicas as vLLM V1 Replica Pool
 
-    Drill->>V1: Inject 0.98 OOM, 20K Prefill, Stall, Zipf Burst & Pod Crash
-    V1-->>Drill: Fails: startup OOM, 360ms ITL freeze, 66% APC, SM scale-in & 504s
-    Drill->>V2: Identical 5-Fault Suite
-    V2->>Guard: Run KV/TP Preflight & Chunked Prefill Check
-    Guard-->>V2: Rejects util>0.93 pre-deploy and caps ITL via chunked prefill
-    V2->>Guard: Route Zipf Burst via Bounded HRW + Circuit Breaker
-    Guard->>Replicas: Pin warm APC prefixes, trip dead pod breaker, shed 429 at kv>=0.92
-    V2->>Guard: Evaluate KEDA waiting/kv_perc + Open-Loop Goodput Sweep
-    Guard-->>Drill: Zero preemptions at knee, >=90% APC hit & accurate p95/p99 Goodput
+    Drill->>V1: Inject 0.98 OOM, 20K Prefill, Stall, Zipf & Crash
+    V1-->>Drill: Fails: OOM, 360ms ITL, 66% APC, SM scale-in, 504
+```
+
+**Hardened Drill: `v2.0.0` Passes All 5 Faults**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Drill as 5-Fault Drill
+    participant Guard as Preflight + Router + KEDA
+    participant Pool as vLLM V1 Replica Pool
+
+    Drill->>Guard: Run KV/TP Preflight & Chunked Prefill
+    Guard-->>Drill: Rejects util>0.93, caps ITL <= 80ms
+    Drill->>Guard: Inject Zipf Burst + Pod Crash + Surge
+    Guard->>Pool: HRW APC (>=90%), trip breaker, shed 429
+    Guard-->>Drill: 0 preemptions, accurate Goodput & KEDA scale
 ```
 
 ---

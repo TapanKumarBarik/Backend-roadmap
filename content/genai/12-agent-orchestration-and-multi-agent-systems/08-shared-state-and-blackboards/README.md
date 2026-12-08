@@ -25,38 +25,28 @@ Originally formalized for speech understanding in Hearsay-II (Erman et al., 1980
 2. **Independent Knowledge Sources (Specialist Agents):** Stateless workers that subscribe to relevant blackboard trigger conditions, read *only* their authorized field slice, invoke tools/LLMs, and propose typed state mutations.
 3. **The Control Shell (Scheduler & Guard):** Evaluates blackboard precondition events, enforces read/write **Slice ACLs**, serializes conflicting mutations via **Optimistic Concurrency (`version_id` CAS)**, and merges additive fields via **monotonic reducers**.
 
+**Step 1: Scoped Read Projection (Least-Privilege Slice ACL)**
+
 ```mermaid
 flowchart LR
-    subgraph Agents["Knowledge Sources (Isolated Agents)"]
-        A1["CodingAgent (Write: diff)"]
-        A2["SecurityAgent (Write: signoff, findings)"]
-        A3["BillingAgent (Write: refund_status)"]
-    end
+    A1["CodingAgent"] -->|"Read"| ACL["Slice<br/>Projector"]
+    A2["SecurityAgent"] -->|"Read"| ACL
+    A3["BillingAgent"] -->|"Read"| ACL
+    ACL --> S1["Core: spec, diff"]
+    ACL --> S2["Audit: findings"]
+    ACL --> S3["Restricted: token"]
+```
 
-    subgraph Shell["Control Shell & Guard Layer"]
-        ACL["Least-Privilege Slice Projector"]
-        CAS["Optimistic CAS Gate (version_id)"]
-        CRDT["Monotonic G-Set Reducer"]
-    end
+**Step 2: Concurrent Write Gates (CAS & CRDT Reducers)**
 
-    subgraph BB["Versioned Shared Blackboard (v=14)"]
-        S1["Core Slice: spec, diff, tests"]
-        S2["Audit Slice: findings G-Set, signoff"]
-        S3["Restricted Slice: payment_token, refund_status"]
-    end
-
-    A1 -->|"Read scoped slice"| ACL
-    A2 -->|"Read scoped slice"| ACL
-    A3 -->|"Read scoped slice"| ACL
-    ACL --> S1
-    ACL --> S2
-    ACL --> S3
-    A1 -->|"Propose diff (expected_v=14)"| CAS
-    A3 -->|"Propose refund_status (expected_v=14)"| CAS
-    A2 -->|"Add finding"| CRDT
-    CAS -->|"409 Conflict if v != 14"| A3
-    CAS -->|"Commit v=15"| S1
-    CRDT -->|"Order-free set union"| S2
+```mermaid
+flowchart TD
+    A1["CodingAgent"] -->|"diff (v=14)"| CAS["Optimistic CAS Gate"]
+    A3["BillingAgent"] -->|"refund (v=14)"| CAS
+    CAS -->|"Commit v=15"| S1["Core Slice"]
+    CAS -->|"409 Conflict"| A3
+    A2["SecurityAgent"] -->|"Add finding"| CRDT["Monotonic G-Set"]
+    CRDT -->|"Set union"| S2["Audit Slice"]
 ```
 
 ### Quantitative Mechanics: $O(N^2)$ Mesh Chatter vs. $O(N)$ Blackboard & CAS Contention
@@ -117,22 +107,33 @@ A fintech support platform orchestrated three parallel agents—`FraudDetectorAg
 3. At `t = 500 ms`, `PolicyLookupAgent` finished checking the 30-day purchase window and blindly wrote its modified initial snapshot (`{"fraud_flag": false, "policy_ok": true, ...}`), **silently erasing** `fraud_flag = true`.
 4. Seconds later, `SupportWriterAgent` read the entire unscoped JSON blob—including `payment_token`—into its third-party LLM prompt to draft the approval message, logging sensitive billing tokens inside prompt observability traces.
 
+**Step 1: Concurrent Read & Silent Lost Update**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Fraud as FraudDetectorAgent
-    participant Policy as PolicyLookupAgent
-    participant Store as Unscoped Redis Dict (No CAS/ACL)
-    participant Writer as SupportWriterAgent
+    participant Fraud as FraudDetector
+    participant Policy as PolicyLookup
+    participant Store as Unscoped Redis
 
-    Fraud->>Store: GET ticket:T-904 (fraud=false, policy=false, token=tok_live)
-    Policy->>Store: GET ticket:T-904 (fraud=false, policy=false, token=tok_live)
-    Fraud->>Store: SET full blob (fraud=true, policy=false)
-    Note over Store: Fraud flag saved temporarily
+    Fraud->>Store: GET ticket:T-904 (fraud=false)
+    Policy->>Store: GET ticket:T-904 (fraud=false)
+    Fraud->>Store: SET full blob (fraud=true)
     Policy->>Store: SET stale blob (fraud=false, policy=true)
     Note over Store: Silent Lost Update erases fraud=true
-    Writer->>Store: GET ticket:T-904 (reads raw payment_token + fraud=false)
-    Writer-->>Store: Auto-approves $4,200 refund + leaks PII to LLM logs (SEV-1)
+```
+
+**Step 2: Unscoped Read Leaks PII & Approves Fraud**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Store as Unscoped Redis
+    participant Writer as SupportWriter
+
+    Writer->>Store: GET ticket:T-904 (raw payment_token + fraud=false)
+    Writer-->>Writer: Auto-approves $4,200 refund
+    Note over Writer: Leaks payment_token to LLM logs (SEV-1)
 ```
 
 ### Root Cause Analysis

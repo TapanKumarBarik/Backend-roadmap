@@ -21,17 +21,24 @@ In a centralized hub-and-spoke supervisor, *every* user message pays an orchestr
 
 In both the OpenAI Agents SDK and LangGraph Swarm, a multi-agent swarm operates as a **decentralized state machine** keyed by `active_agent`:
 
-```mermaid
-flowchart LR
-    User["User Input Turn"] -->|"Routes Directly to active_agent"| Active{"active_agent State"}
-    Active -->|"Default: Triage"| Triage["Triage Agent"]
-    Active -->|"Sticky Pinning"| Billing["Billing Agent"]
-    Active -->|"Sticky Pinning"| Fraud["Fraud Review Agent"]
+**Step 1: Sticky `active_agent` Routing**
 
-    Triage -->|"transfer_to_billing + Filter"| Billing
-    Billing -->|"transfer_to_fraud + HandoffBrief"| Fraud
-    Fraud -->|"Normal Reply (Stays Pinned)"| UserOut["Response to User"]
-    Fraud -->|"ABAB Cycle Guard Triggered"| Escalate["HumanEscalation Node"]
+```mermaid
+flowchart TD
+    User["User Input Turn"] -->|"Routes to active_agent"| Active{"active_agent State"}
+    Active -->|"Default"| Triage["Triage Agent"]
+    Active -->|"Sticky Pin"| Billing["Billing Agent"]
+    Active -->|"Sticky Pin"| Fraud["Fraud Review Agent"]
+```
+
+**Step 2: Peer Handoffs & ABAB Cycle Guard**
+
+```mermaid
+flowchart TD
+    Triage["Triage Agent"] -->|"transfer_to_billing + Filter"| Billing["Billing Agent"]
+    Billing -->|"transfer_to_fraud + Brief"| Fraud["Fraud Review Agent"]
+    Fraud -->|"Normal Reply (Pinned)"| UserOut["Response to User"]
+    Fraud -->|"ABAB Cycle Tripped"| Escalate["HumanEscalation Node"]
 ```
 
 ### How `transfer_to_<agent>()` Works on the Wire
@@ -102,22 +109,34 @@ A fintech support platform deployed a 3-agent Swarm (`TriageAgent`, `BillingAgen
 
 During a payment-processor outage, a customer asked: *"Why was my \$4,200 card renewal declined and refunded twice?"* `TriageAgent` routed to `BillingAgent`. Seeing a `FRAUD_HOLD` API flag alongside a refund dispute, `BillingAgent` called `transfer_to_fraud_review()`. Because the input filter stripped the transfer reason, `FraudReviewAgent` saw only `"refunded twice"` and followed its system prompt (*"Refund disputes belong to Billing"*), calling `transfer_to_billing()`. The two specialists bounced `47` consecutive handoffs in `38` seconds until the HTTP gateway snapped with `504`.
 
+**Step 1: Initial Triage & Context Strip**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor User as VIP Customer
     participant Triage as Triage Agent
     participant Billing as Billing Agent
-    participant Fraud as Fraud Review Agent
 
-    User->>Triage: Why was my 4200 USD renewal declined and refunded twice
+    User->>Triage: Why was 4200 USD renewal refunded twice
     Triage->>Billing: transfer_to_billing (active_agent = Billing)
-    Note over Billing: Sees FRAUD_HOLD flag -> invokes transfer_to_fraud_review
-    loop 47 Consecutive Handoffs in 38s (Reason Stripped!)
+    Note over Billing: Sees FRAUD_HOLD flag — invokes handoff
+```
+
+**Step 2: Infinite Handoff Ping-Pong & 504 Timeout**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Billing as Billing Agent
+    participant Fraud as Fraud Agent
+
+    Note over Billing,Fraud: Input filter stripped transfer reason
+    loop 47 Consecutive Handoffs in 38s
         Billing->>Fraud: transfer_to_fraud_review()
-        Fraud-->>Billing: Sees refund keyword -> transfer_to_billing()
+        Fraud-->>Billing: Sees refund keyword — transfer_to_billing()
     end
-    Note over Fraud: Hits HTTP Gateway 30s/38s Timeout -> 504 Error (SEV-2)
+    Note over Fraud: Hits 38s Gateway Timeout — 504 Error (SEV-2)
 ```
 
 ### Root Cause Analysis

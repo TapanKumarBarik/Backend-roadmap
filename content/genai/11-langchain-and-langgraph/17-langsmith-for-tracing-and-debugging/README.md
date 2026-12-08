@@ -26,20 +26,24 @@ Mastering `RunTree` hierarchies, context propagation, in-process anonymizers, sa
 
 LangSmith models every request as a **Trace** (identified by `trace_id`) containing a rooted tree of **Runs** (`RunTree` nodes), ordered chronologically via `(trace_id, parent_run_id, dotted_order)` and typed by semantic role (`chain`, `llm`, `retriever`, `tool`, `prompt`, `parser`):
 
+**Step 1: PII Scrubbing & Context-Propagated `RunTree`**
+
 ```mermaid
 flowchart TD
     Req["HTTP Request (tenant_id, prompt_sha, thread_id)"] --> Scrubber["In-Process PII / Secret Anonymizer"]
-    Scrubber --> Root["Root RunTree Span (run_type=chain, trace_id=tr-01)"]
+    Scrubber --> Root["Root RunTree Span (trace_id=tr-01)"]
+    Root -->|"ContextVar"| Ret["Child Span (retriever)"]
+    Root -->|"copy_context()"| Pool["ThreadPool / Parallel Send"]
+    Pool --> ToolA["Child (lookup_sql)"]
+    Pool --> LLM["Child (gen_ai.usage)"]
+```
 
-    Root -->|"Propagate ContextVar / Headers"| Ret["Child Span (run_type=retriever)"]
-    Root -->|"Propagate via copy_context()"| Pool["ThreadPool / Parallel Send Workers"]
-    Pool --> ToolA["Child Span (run_type=tool: lookup_sql)"]
-    Pool --> LLM["Child Span (run_type=llm: gen_ai.usage)"]
+**Step 2: Stratified Tail Sampling & Eval Dataset Flywheel**
 
-    Root --> Sampler{"Stratified Sampler (5% Ok / 100% Error-Tail)"}
-    Sampler -->|"Sampled or Failed"| Export["Async Batch Export / OTel OTLP"]
-    Export -->|"Promote Failure Run"| Dataset["Versioned Eval Dataset"]
-    Dataset --> CI["Offline CI Regression Evaluators"]
+```mermaid
+flowchart TD
+    Sampler{"Sampler (5% Ok / 100% Err)"} --> Export["Async Export -> Eval Dataset"]
+    Export --> CI["Offline CI Regression Evaluators"]
 ```
 
 ### Zero-Code Env Tracing vs. `@traceable` vs. Explicit `RunTree` & OpenTelemetry
@@ -112,20 +116,32 @@ A fintech lending assistant enabled `LANGSMITH_TRACING=true` across production K
 2. **Unredacted Payloads (`hide_inputs` Omitted):** Customer KYC payloads containing emails, SSNs, and upstream `Bearer eyJ...` tokens flowed verbatim into serialized `RunTree` inputs.
 3. **`100%` Raw Sampling (`40 KB` Chunks):** Every healthy `200 OK` request uploaded full `40 KB` retrieved PDF passages at `100%` volume.
 
+**Step 1: Unredacted PII & Missing `copy_context()`**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Customer as Borrower App
+    actor Cust as Borrower App
     participant Graph as LangGraph Orchestrator
-    participant Pool as ThreadPoolExecutor (4 Workers)
-    participant LS as LangSmith SaaS Collector
+    participant Pool as ThreadPool (4 Workers)
 
-    Customer->>Graph: Loan question + SSN + Bearer token
+    Cust->>Graph: Loan question + SSN + Bearer token
     Note over Graph: LANGSMITH_TRACING=true, no anonymizer, p=1.0
-    Graph->>Pool: pool.submit(worker_fn) WITHOUT copy_context()
-    Pool->>LS: 4 ORPHANED root traces with raw SSN + Bearer JWT!
-    Graph->>LS: Uploads unredacted 40KB chunks at 100% volume ($19,500 overage)
-    Note over Graph,LS: Hardened Fix: copy_context() + in-process regex scrubber + 5% head / 100% error tail
+    Graph->>Pool: pool.submit() WITHOUT copy_context()
+```
+
+**Step 2: Orphaned Traces & 100% Raw Export Overrun**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Graph as LangGraph Orchestrator
+    participant Pool as ThreadPool (4 Workers)
+    participant LS as LangSmith Collector
+
+    Pool->>LS: 4 ORPHANED root traces with raw SSN + JWT
+    Graph->>LS: Unredacted 40KB chunks at 100% ($19,500)
+    Note over Graph,LS: Fix: copy_context() + scrubber + 5% head / 100% error
 ```
 
 ### Root Cause Analysis

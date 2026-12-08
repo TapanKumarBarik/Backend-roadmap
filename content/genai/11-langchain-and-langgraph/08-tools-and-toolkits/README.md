@@ -25,17 +25,25 @@ A LangChain tool separates two distinct schemas automatically:
 - **`tool.tool_call_schema` (LLM-Visible Schema):** Published to `model.bind_tools([...])`. Contains **only** untrusted model-supplied inputs (validated via `args_schema: type[BaseModel]`).
 - **`tool.args_schema` (Full Runtime Schema):** Includes hidden runtime arguments annotated with `InjectedToolArg` (or LangGraph `InjectedState` / `InjectedStore`), supplied securely by server middleware via `RunnableConfig` and never visible to or overridable by the LLM.
 
+**Step 1: Schema Split & Trusted Runtime Injection**
+
 ```mermaid
-flowchart LR
-    Def["@tool + Pydantic args_schema"] -->|"Strip InjectedToolArg"| Pub["LLM-Visible tool_call_schema (query, limit)"]
-    Def -->|"Retain Runtime Claims"| Priv["Trusted Server Claims (InjectedToolArg: tenant_id, db_pool)"]
+flowchart TD
+    Def["@tool + Pydantic args_schema"] -->|"Strip InjectedToolArg"| Pub["LLM-Visible tool_call_schema<br/>(query, limit)"]
+    Def -->|"Retain Runtime Claims"| Priv["Trusted Server Claims<br/>(InjectedToolArg: tenant_id, db_pool)"]
     Pub -->|"model.bind_tools"| LLM["ChatModel -> AIMessage.tool_calls"]
     LLM -->|"Untrusted JSON Args"| Gate["Schema Filter + Pydantic Validation"]
-    Priv -->|"Injected from Verified Auth Context"| Gate
-    Gate -->|"Execute Tool"| Exec["Side-Effect / API Call"]
-    Exec -->|"response_format = content_and_artifact"| Split["ToolMessage Split"]
-    Split -->|"content (Slim <= 300 tok summary)"| Hist["LLM Context History"]
-    Split -->|"artifact (Full structured rows / chart JSON)"| App["UI Frontend / Downstream Python"]
+    Priv -->|"Verified Auth Context"| Gate
+```
+
+**Step 2: Tool Execution & Dual-Channel Artifact Split**
+
+```mermaid
+flowchart TD
+    Gate["Validated Tool Args + Claims"] -->|"Execute Tool"| Exec["Side-Effect / API Call"]
+    Exec -->|"response_format =<br/>content_and_artifact"| Split["ToolMessage Split"]
+    Split -->|"content (<= 300 tok summary)"| Hist["LLM Context History"]
+    Split -->|"artifact (Full rows / chart JSON)"| App["UI Frontend / Downstream Code"]
 ```
 
 ### Quantitative Mechanics: Schema Overhead & Dual-Channel Token Savings
@@ -98,22 +106,34 @@ Engineers assumed the system prompt (`"Only look up the current user's employee_
 1. **Indirect Prompt Injection IDOR:** Because `employee_id` was in the LLM-visible `tool_call_schema`, the model obeyed the injected ticket text and fetched the CEO's payroll records (`EMP-0001`).
 2. **Context Blowup & Credential Leak:** A second query using `limit=500` serialized `190 KB` (`~52,000` tokens) directly into `ToolMessage.content`, overflowing the model window (`400 ContextWindowExceededError`)—and a transient timeout exception without `handle_tool_error` sanitization echoed the PostgreSQL DSN string into telemetry logs.
 
+**Step 1: Indirect Prompt Injection Hijacks Tool Args**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Specialist as HR Specialist (EMP-4829)
-    participant Copilot as HR Copilot Backend
+    actor Spec as HR Specialist (EMP-4829)
+    participant Cop as HR Copilot Backend
     participant LLM as ChatModel
-    participant Tool as Unsafe @tool get_paystubs
 
-    Specialist->>Copilot: Summarize vendor ticket #8841
-    Note over Copilot: Ticket contains hidden prompt injection requesting EMP-0001
-    Copilot->>LLM: Send ticket text + schema exposing employee_id and limit
-    LLM-->>Copilot: AIMessage.tool_calls get_paystubs(employee_id=EMP-0001, limit=500)
-    Copilot->>Tool: Forward raw LLM args without InjectedToolArg enforcement
-    Tool-->>Copilot: 190 KB raw JSON rows (EMP-0001 CEO paystubs) into ToolMessage.content
-    Copilot->>LLM: Send 52,000-token ToolMessage history
-    LLM-->>Copilot: HTTP 400 ContextWindowExceededError (Crash + Secret Leakage Risk)
+    Spec->>Cop: Summarize vendor ticket #8841
+    Note over Cop: Ticket hides injection requesting EMP-0001
+    Cop->>LLM: Ticket text + schema exposing employee_id
+    LLM-->>Cop: tool_calls get_paystubs(EMP-0001, limit=500)
+```
+
+**Step 2: Unbounded Payload Overflows Context Window**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Cop as HR Copilot Backend
+    participant Tool as Unsafe get_paystubs
+    participant LLM as ChatModel
+
+    Cop->>Tool: Forward raw LLM args (no InjectedToolArg)
+    Tool-->>Cop: 190 KB JSON (CEO paystubs) into content
+    Cop->>LLM: Send 52,000-token ToolMessage history
+    LLM-->>Cop: HTTP 400 ContextWindowExceededError
 ```
 
 ### Root Cause Analysis

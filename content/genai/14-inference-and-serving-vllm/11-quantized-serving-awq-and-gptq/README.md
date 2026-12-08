@@ -23,15 +23,20 @@ Yet quantization carries two traps that catch teams off guard in production:
 
 Quantizing weights vs. activations shifts completely different parts of the GPU Roofline curve ([Module 01](../01-inference-vs-training-workloads/README.md)):
 
-```mermaid
-flowchart LR
-    Workload{"Check Bottleneck Regime"} -->|"Small-Batch Decode (B up to 32, HBM BW-Bound)"| W4["W4A16: AWQ / GPTQ + Marlin"]
-    W4 -->|"0.52 bytes/param vs 2.0"| HBM["~3.8x Less HBM Weight Traffic + 70B on 1x H100"]
-    HBM -->|"Fused Register Dequant -> FP16 MMA"| FastDec["~2x-3.5x Faster Decode & Half the GPUs"]
+**Regime 1: Small-Batch Decode (`W4A16`: AWQ / GPTQ + Marlin)**
 
-    Workload -->|"Prefill or High-Batch (B >= 128, Compute-Bound)"| W8["FP8 / INT8 W8A8 (SmoothQuant / FP8 Tensor Cores)"]
-    W8 -->|"1.0 byte/param + 2x Hardware TFLOPs"| TCore["1979 TFLOP/s FP8 Tensor Cores (H100)"]
-    TCore -->|"Avoids FP16 Dequant Bottleneck"| FastBatch["2x Higher Compute Roof Throughput"]
+```mermaid
+flowchart TD
+    W4["W4A16: AWQ / GPTQ + Marlin (B <= 32)"] -->|"0.52 bytes/param vs 2.0"| HBM["~3.8x Less HBM Traffic (70B on 1x H100)"]
+    HBM -->|"Register Dequant -> FP16 MMA"| FastDec["~2x-3.5x Faster Decode & Half the GPUs"]
+```
+
+**Regime 2: Prefill & High-Batch Compute (`FP8` / `INT8 W8A8`)**
+
+```mermaid
+flowchart TD
+    W8["FP8 / INT8 W8A8 (B >= 128, Compute-Bound)"] -->|"1.0 byte/param + 2x TFLOPs"| TCore["1979 TFLOP/s FP8 Tensor Cores (H100)"]
+    TCore -->|"No FP16 Dequant Bottleneck"| FastBatch["2x Higher Compute Roof Throughput"]
 ```
 
 ### Exact Bytes-per-Parameter & Group-Size (`g=128`) Overhead
@@ -94,17 +99,15 @@ Within hours, agent pipelines emitting nested JSON schemas (`{"tool": "sql_query
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Calib as Community Quantizer (WikiText-2 Prose Only)
-    participant CI as Incomplete CI Gate (PPL Check Only)
-    participant Prod as Production 1x H100 (W4A16 GPTQ-g32)
-    actor Agent as Customer Agentic JSON Pipeline
+    participant Calib as Quantizer (WikiText-2)
+    participant CI as CI Gate (PPL Only)
+    participant Prod as 1x H100 Agent API
 
-    Calib->>Calib: Fit H^-1 and g=32 scales strictly on English prose
-    Note over Calib: Syntax/bracket outlier channels unseen in prose get crushed
-    Calib->>CI: Submit checkpoint -> WikiText-2 PPL delta = +0.08 (PASS)
-    CI->>Prod: Deploy to production agent cluster
-    Agent->>Prod: Request nested JSON tool call with SQL & UUID arguments
-    Prod-->>Agent: Quantization error corrupts rare syntax tokens -> 14.2% schema failures
+    Calib->>Calib: Fit H^-1 & g=32 scales on English prose
+    Note over Calib: Bracket/JSON outlier channels get crushed
+    Calib->>CI: WikiText-2 PPL delta = +0.08 (PASS)
+    CI->>Prod: Deploy W4A16 GPTQ-g32 to agent cluster
+    Prod-->>Prod: Nested JSON tool calls fail 14.2% (SEV-2)
 ```
 
 ### Root Cause Analysis

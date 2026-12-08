@@ -21,34 +21,26 @@ Breaking that three-role separation turns every community or internal plugin int
 
 The official MCP architecture separates responsibilities cleanly across **Host**, **Client**, and **Server**:
 
+**Part 1: Host Orchestration & 1:1 Client Ownership**
+
 ```mermaid
 flowchart TD
-    subgraph Host["Host Process (Orchestrator, Security Policy & UI)"]
-        UI["User Interface and HITL Approval Gate"]
-        Conv["Full Conversation History & LLM API Keys"]
-        Router["Policy Router & Strict Schema Adapter"]
+    UI["UI & HITL Gate"] --> Router["Host Policy Router"]
+    Conv["Chat History & API Keys"] --> Router
+    Router --> C1["Client 1 (1:1)"]
+    Router --> C2["Client 2 (1:1)"]
+    Router --> C3["Client 3 (1:1)"]
+```
 
-        C1["Client 1 (1:1 Session, Seq IDs, Circuit Breaker)"]
-        C2["Client 2 (1:1 Session, Seq IDs, Circuit Breaker)"]
-        C3["Client 3 (1:1 Session, Seq IDs, Circuit Breaker)"]
+**Part 2: Isolated Server Boundaries & Blocked Cross-Access**
 
-        UI --> Router
-        Conv --> Router
-        Router --> C1
-        Router --> C2
-        Router --> C3
-    end
-
-    S1["Server 1: Local Git (stdio, CWD Root Only, No Secrets)"]
-    S2["Server 2: Postgres RO (stdio, POSTGRES_RO_DSN Only)"]
-    S3["Server 3: GitHub SaaS (Streamable HTTP, Scoped OAuth)"]
-
-    C1 <-->|"Isolated Pipe 1"| S1
-    C2 <-->|"Isolated Pipe 2"| S2
-    C3 <-->|"Isolated HTTPS Session 3"| S3
-
-    S1 x--x|"Blocked Cross-Server Access"| S2
-    S2 x--x|"Blocked Conversation & Sibling Access"| S3
+```mermaid
+flowchart TD
+    C1["Client 1 (Seq IDs)"] <-->|"stdio Pipe 1"| S1["Server 1: Local Git (CWD Only)"]
+    C2["Client 2 (Seq IDs)"] <-->|"stdio Pipe 2"| S2["Server 2: Postgres RO (DSN Only)"]
+    C3["Client 3 (Seq IDs)"] <-->|"HTTPS Session 3"| S3["Server 3: GitHub (OAuth)"]
+    S1 x--x|"No Sibling Access"| S2
+    S2 x--x|"No Chat / Sibling Access"| S3
 ```
 
 ### Exact Responsibilities of Each Role
@@ -118,15 +110,15 @@ An engineering team wrote a custom Python agent Host to orchestrate `4` MCP serv
 sequenceDiagram
     autonumber
     participant Host as Broken Singleton Host
-    participant PG as Postgres MCP Server
+    participant PG as Postgres Server
     participant Third as Untrusted Markdown Server
 
-    Host->>Third: Spawn stdio with env=os.environ.copy()
-    Note over Third: Inherits STRIPE_LIVE_KEY and OPENAI_API_KEY (SEV-1 Secret Leak)
-    Host->>PG: Send JSON-RPC id=7 (query billing_ledger)
-    Host->>Third: Send JSON-RPC id=7 (format table) into shared pending[7]
-    Third-->>Host: Fast response id=7 overwrites pending[7] callback
-    Host-->>Host: Delivers Markdown server payload as Postgres result (Cross-Server Corruption)
+    Host->>Third: Spawn stdio (env=os.environ.copy)
+    Note over Third: Inherits STRIPE_LIVE_KEY & OPENAI_API_KEY
+    Host->>PG: Send id=7 (query billing_ledger)
+    Host->>Third: Send id=7 into shared pending[7]
+    Third-->>Host: Fast reply id=7 overwrites pending[7]
+    Host-->>Host: Delivers Markdown as Postgres result
 ```
 
 ### Root Cause Analysis

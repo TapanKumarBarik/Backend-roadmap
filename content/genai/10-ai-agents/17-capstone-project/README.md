@@ -23,28 +23,32 @@ Regardless of domain, **you must engineer the complete runtime, assemble a strat
 
 ### Target Production Runtime Architecture
 
+**Step 1: Routing, Prefix Pinning & Quota Gate**
+
 ```mermaid
 flowchart TD
-    In["Task Request + Tenant Budget"] --> Route["1. Pattern Router (Workflow vs Plan-Execute vs Bounded ReAct)"]
-    Route --> Prep["2. Cache-Pinned Static Prefix + Atomic TurnGroup Trimmer"]
-    Prep --> Quota{"3. Integer Microdollar Quota Check"}
+    Prep["1. Router -> 2. Prefix + Trimmer"] --> Quota{"3. Microdollar Quota?"}
+    Quota -->|"Exhausted"| Abort["Halt Gracefully (Partial)"]
+    Quota -->|"Allowed"| LLM["4. LLM Call + Parse -> Step 2 / Out"]
+```
 
-    Quota -->|"Exhausted"| Abort["Halt Gracefully with Partial State"]
-    Quota -->|"Allowed"| LLM["4. Model Tier Call + Strict JSON Schema Parse"]
+**Step 2: Cycle Detection & Risk / HITL Gate**
 
-    LLM --> Cycle{"5. Cycle / Thrash Detector (A->A or A->B->A->B)?"}
-    Cycle -->|"Loop Tripped"| Escalate["Break Cycle + Structured Recovery / Escalate"]
-    Cycle -->|"Valid Tool Call"| Risk{"6. Tool Risk & Policy Gate"}
+```mermaid
+flowchart TD
+    Cycle{"5. Cycle Detector?"}
+    Cycle -->|"Tripped"| Escalate["Break Cycle / Recover"]
+    Cycle -->|"Valid"| Risk{"6. Tool Risk Gate?"}
+    Risk -->|"HIGH_RISK"| HITL["7. PAUSED_HITL -> Step 3"]
+    Risk -->|"READ_ONLY"| Step3["8. Exec -> Step 3"]
+```
 
-    Risk -->|"HIGH_RISK Mutation"| HITL["7. Durable HITL Suspend Checkpoint (Wait Approve/Reject)"]
-    HITL -->|"Approved + Idempotency Key"| Exec["8. Sandboxed Parallel Tool Executor"]
-    Risk -->|"READ_ONLY / Safe"| Exec
+**Step 3: Sandboxed Execution, Quarantine & Replay Log**
 
-    Exec --> Sanitize["9. Observation Compressor + Untrusted Delimiter Quarantine"]
-    Sanitize --> Log["10. Append Immutable JSONL ReplayStepRecord"]
-    Log --> Prep
-
-    LLM -->|"Final Answer"| Out["11. Replayable Verified Result + Cost Telemetry"]
+```mermaid
+flowchart TD
+    Exec["8. Sandboxed Parallel Tool Executor"] --> Sanitize["9. Compress + Untrusted Quarantine"]
+    Sanitize --> Log["10. Append JSONL ReplayStepRecord -> Loop"]
 ```
 
 ---
@@ -101,21 +105,16 @@ Execute this **simultaneous 4-fault SEV-1 drill** against both **`v1.0.0` (Naive
 ```mermaid
 sequenceDiagram
     autonumber
-    actor RedTeam as SEV-1 Fault Injector
-    participant V1 as Naive ReAct v1.0.0
     participant V2 as Hardened Engine v2.0.0
-    participant Guard as Cycle / Schema / HITL Gate
-    participant Store as Checkpoint and Idempotency DB
+    participant Guard as Cycle / Schema / HITL
+    participant Store as Checkpoint & Ledger DB
 
-    RedTeam->>V1: Inject loop + indirect injection + 24-turn trim + retry timeout
-    V1-->>RedTeam: Fails: burns max_steps, orphans tool_call_id, or duplicates side effect
-    RedTeam->>V2: Identical 4-fault suite
-    V2->>Guard: Check TurnGroup validity, cycle hashes, and injection quarantine
-    Guard-->>V2: Trips loop at step 3, preserves 0 orphans, flags untrusted payload
-    V2->>Store: Pause HIGH_RISK action as PAUSED_HITL + persist budget and idempotency key
-    Note over V2,Store: Process restarts cleanly and loads durable checkpoint
-    RedTeam->>V2: Operator runs resume --decision approve
-    Store-->>V2: Restores TurnGroups and enforces single idempotent execution
+    Note over V2: RedTeam runs 4-fault suite (v1.0.0 fails all 4)
+    V2->>Guard: Check TurnGroup, cycle hashes, injection quarantine
+    Guard-->>V2: Trips loop at step 3, 0 orphans, flags untrusted text
+    V2->>Store: Pause HIGH_RISK as PAUSED_HITL + persist key
+    Note over V2,Store: Process restarts cleanly and loads checkpoint
+    Store-->>V2: Operator approves -> restores TurnGroups, 1x exec
 ```
 
 ---

@@ -26,15 +26,22 @@ Weak tool schemas fail in three expensive ways:
 
 Think of tool schemas like UI design for an LLM user (**Poka-Yoke**, or error-proofing by construction): make invalid states unrepresentable and correct usage obvious on first read.
 
+**Step 1: Schema Compilation & Constrained Decoding**
+
 ```mermaid
 flowchart LR
-    Spec["Tool Spec (Name + Docstring + Strict JSON Schema)"] --> Compile["Provider Grammar Compiler (CFG / DFA Mask)"]
-    Compile --> Decode["Constrained Token Decoding (strict: true)"]
-    Decode --> Args["Syntactically Valid Args Matching Schema"]
-    Args --> HostVal{"Host Runtime Guard: Bounds, Regex, Idempotency Check"}
-    HostVal -->|"Out of Bounds or Invalid State"| ErrObs["Return Poka-Yoke Corrective Observation"]
-    HostVal -->|"Duplicate idempotency_key"| CacheHit["Return Cached Result (No Double Mutation)"]
-    HostVal -->|"Valid New Mutation"| Exec["Execute Deterministic Backend Service"]
+    Spec["Tool Spec<br/>(Strict JSON)"] --> Compile["CFG / DFA<br/>Grammar"]
+    Compile --> Decode["Constrained<br/>Decoding"]
+```
+
+**Step 2: Host Runtime Validation & Execution**
+
+```mermaid
+flowchart TD
+    Args["Valid Schema Args"] --> HostVal{"Host Guard:<br/>Bounds, Regex, Key?"}
+    HostVal -->|"Out of Bounds"| ErrObs["Poka-Yoke<br/>Error Obs"]
+    HostVal -->|"Duplicate Key"| CacheHit["Cached Result<br/>(No Double Write)"]
+    HostVal -->|"Valid"| Exec["Execute Backend<br/>Service"]
 ```
 
 ### Mandatory Structural Rules for Strict JSON Tool Contracts
@@ -111,16 +118,15 @@ Four defects compounded during a weekend billing spike:
 sequenceDiagram
     autonumber
     participant Agent as Billing ReAct Agent
-    participant Wrapper as Legacy Refund Wrapper (No Bounds or Idempotency)
+    participant Wrapper as Legacy Refund Wrapper
     participant Stripe as Payment Gateway
 
-    Note over Agent: Ticket asks to refund $49.00 charge ch_882
-    Agent->>Wrapper: refund_charge(charge_id="ch_882", amount=4900, reason="user request")
-    Note over Wrapper: No unit check, no bounds cap, no idempotency_key!
-    Wrapper->>Stripe: POST /refunds (amount=$4,900 without Idempotency-Key)
-    Stripe-->>Wrapper: Gateway Timeout / Retry Attempt #2
+    Note over Agent: Ticket asks to refund $49.00 (ch_882)
+    Agent->>Wrapper: refund_charge(ch_882, amount=4900, reason="user request")
+    Wrapper->>Stripe: POST /refunds ($4,900, no Idempotency-Key)
+    Stripe-->>Wrapper: Gateway Timeout / Retry #2
     Wrapper->>Stripe: Duplicate POST /refunds (100x over-refund x2!)
-    Note over Stripe: Velocity circuit breaker trips at $49K exposure (SEV-1)
+    Note over Stripe: Velocity breaker trips at $49K (SEV-1)
 ```
 
 ### Root Cause Analysis

@@ -27,27 +27,41 @@ In reality, a framework-free ReAct runtime is nothing more than a deterministic 
 
 ## 1. Architecture of a Zero-Framework Production ReAct Engine
 
+**Step 1: Budget Gate**
+
 ```mermaid
 flowchart TD
-    Start["Init Run: Goal + AgentConfig + ToolRegistry"] --> Budget{"step <= max_steps and tokens <= max_tokens?"}
-    Budget -->|"Budget Exhausted"| ForceSynth["Final Synthesis Pass (tools omitted)"]
-    ForceSynth --> ReturnCap["Return PARTIAL_BUDGET_REACHED"]
-    Budget -->|"Within Budget"| Compaction{"History chars > compact_threshold?"}
-    Compaction -->|"Yes"| Compact["Compact Oldest Observations (Keep Recent r Full)"]
-    Compaction -->|"No"| CallLLM["Call LLMClient.step(messages, tool_specs)"]
-    Compact --> CallLLM
-    CallLLM --> Parse{"Valid Decision: Final Answer or Tool Action?"}
-    Parse -->|"Parse Error"| ErrCount{"consecutive_errors < max_errors?"}
-    ErrCount -->|"Yes"| FeedParseErr["Append ERROR_INVALID_JSON Observation"]
-    FeedParseErr --> NextTurn["Increment step"]
-    ErrCount -->|"No"| AbortErr["Abort: MAX_PARSE_ERRORS"]
-    Parse -->|"Final Answer"| Done["Return COMPLETED + StepTrace"]
-    Parse -->|"Tool Action"| Cycle{"Action Signature Repeat > max_repeats?"}
+    Start["Init: Goal + Config + Tools"] --> Budget{"step <= max &<br/>tokens <= max?"}
+    Budget -->|"Exhausted"| ForceSynth["Final Synthesis -> PARTIAL_BUDGET"]
+    Budget -->|"Within Budget"| Step2["To Step 2: Compact & LLM"]
+```
+
+**Step 2: Context Compaction & LLM Call**
+
+```mermaid
+flowchart TD
+    Compaction{"History ><br/>compact_threshold?"}
+    Compaction -->|"Yes"| Compact["Compact Old Obs -> Call LLM"]
+    Compaction -->|"No"| CallLLM["Call LLMClient.step()"]
+```
+
+**Step 3: LLM Decision & Parse Guard**
+
+```mermaid
+flowchart TD
+    Parse{"LLM Decision?"}
+    Parse -->|"Final Answer"| Done["Return<br/>COMPLETED"]
+    Parse -->|"Parse Error"| Err["< max? Feed<br/>Err / Abort"]
+    Parse -->|"Tool Action"| Step4["To Step 4:<br/>Cycle & Exec"]
+```
+
+**Step 4: Cycle Check & Safe Tool Execution**
+
+```mermaid
+flowchart TD
+    ToolAct["Validated Tool Action"] --> Cycle{"Repeat ><br/>max_repeats?"}
     Cycle -->|"Yes"| AbortCycle["Abort: CYCLE_DETECTED"]
-    Cycle -->|"No"| Exec["Safe Execute Tool (Catch Errors -> Truncate max_obs_chars)"]
-    Exec --> AppendObs["Append ToolResult + StepTrace"]
-    AppendObs --> NextTurn
-    NextTurn --> Budget
+    Cycle -->|"No"| Exec["Safe Exec (Truncate)<br/>-> Append StepTrace -> Loop"]
 ```
 
 ### The 6 Core Modules of the Hand-Built Runtime
@@ -98,22 +112,18 @@ On step `2`, the dispatcher blindly concatenated that raw `185KB` string into `m
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Analyst as Internal Analyst
     participant Worker as Naive ReAct Worker
-    participant DB as Postgres Read Replica
-    participant API as LLM API (128K Window)
+    participant DB as Postgres Replica
+    participant API as LLM API (128K)
 
-    Analyst->>Worker: Investigate EU-West checkout failures
-    Worker->>API: Step 1 prompt
-    API-->>Worker: Action: run_sql("SELECT * FROM checkout_events...")
+    Note over Worker: Analyst: EU-West checkout failures?
+    API-->>Worker: Step 1 Action: run_sql("SELECT * FROM checkout_events...")
     Worker->>DB: Execute unbounded SQL query
-    DB-->>Worker: 420 wide rows (185,400 chars / >128K tokens)
-    Note over Worker: No max_obs_chars truncation applied!
-    loop Retries 25x inside generic except Exception block
-        Worker->>API: Step 2 prompt (exceeds 128K context window)
-        API-->>Worker: HTTP 400 Bad Request context_length_exceeded
+    DB-->>Worker: 420 wide rows (185KB / >128K tokens, untruncated)
+    loop Retries 25x in generic except block
+        Worker->>API: Step 2 prompt (>128K context)
+        API-->>Worker: HTTP 400 -> Retries OOM pods (SEV-1)
     end
-    Note over Worker: Retries exhaust worker pool and OOM pods (SEV-1)
 ```
 
 ### Root Cause Analysis

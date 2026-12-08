@@ -25,17 +25,24 @@ When engineers misuse LangChain's template layer, three production bugs strike r
 
 `ChatPromptTemplate` acts as a pure, stateless compiler mapping a validated `dict[str, Any]` into an ordered `ChatPromptValue` (convertible via `.to_messages()` into `[SystemMessage, ..., HumanMessage]` or `.to_string()` for inspection).
 
+**Step 1: Template Variable & Placeholder Binding**
+
 ```mermaid
 flowchart LR
-    In["Runtime Dict {policy_v, history, user_query}"] --> Bind["Check input_variables and partial_variables"]
-    Bind --> Static["Static System Prefix (Bound via .partial() for KV Cache)"]
-    Bind --> Hist["MessagesPlaceholder (variable_name='history', optional, n_messages)"]
-    Bind --> Dyn["Trailing HumanMessage (Single-Pass {user_query} Substitution)"]
+    In["Dict {policy_v,<br/>history, query}"] --> Bind["Bind Vars"]
+    Bind --> Static["Static System (.partial())"]
+    Bind --> Hist["MessagesPlaceholder"]
+    Bind --> Dyn["HumanMessage ({query})"]
+```
 
-    Static --> Out["ChatPromptValue (.to_messages())"]
-    Hist -->|"Splices typed BaseMessage list safely"| Out
-    Dyn --> Out
-    Out --> Model["BaseChatModel (System -> History -> Human)"]
+**Step 2: Single-Pass Compilation to `BaseChatModel`**
+
+```mermaid
+flowchart LR
+    Static["Static System"] --> Out["ChatPromptValue"]
+    Hist["History List"] -->|"Splices"| Out
+    Dyn["Human Query"] --> Out
+    Out --> Model["BaseChatModel"]
 ```
 
 ### `PromptTemplate` vs. `ChatPromptTemplate` vs. `MessagesPlaceholder`
@@ -106,20 +113,32 @@ A billing-operations team built a self-serve triage pipeline with `ChatPromptTem
 2. **Insecure Workaround (`jinja2`):** Rather than escaping JSON braces or using `.partial()`, a contractor switched `template_format="jinja2"` and exposed template previewing in an internal admin tool where tenant managers could test custom prompt strings—allowing an internal red-team probe to evaluate `{{ 7*7 }}` and inspect Python object attributes via Jinja2 expressions.
 3. **Unpinned Hub Mutation:** Finally, production workers initialized prompts on startup via `hub.pull("billing/refund-triage")` without a commit hash (`:latest`). When an analyst saved an experimental prompt relaxing refund limits in the UI, the next pod auto-scale pulled the untested prompt straight into production—approving **\$28,500** in out-of-policy refunds before rollback.
 
+**Step 1: Unreviewed Prompt Saved to Unpinned Hub**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Analyst as Prompt Editor
-    participant Hub as Prompt Hub (:latest unpinned)
+    participant Hub as Prompt Hub (:latest)
     participant Pod as Autoscale Worker Pod
+
+    Note over Pod: Earlier sprint hit KeyError & unsafe jinja2
+    Analyst->>Hub: Save experimental prompt (no CI eval gate)
+    Note over Pod: Kubernetes HPA scales up new pod
+```
+
+**Step 2: Autoscale Pod Pulls `:latest` & Invokes LLM**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Pod as Autoscale Worker Pod
+    participant Hub as Prompt Hub (:latest)
     participant LLM as BaseChatModel
 
-    Note over Pod: Earlier sprint hit KeyError on raw JSON and unsafe jinja2 preview
-    Analyst->>Hub: Save experimental refund prompt (no CI eval gate)
-    Note over Pod: Kubernetes HPA scales up new worker pod
-    Pod->>Hub: pull("billing/refund-triage") without commit SHA
-    Hub-->>Pod: Returns untested experimental template as :latest
-    Pod->>LLM: Invoke unreviewed prompt on live refund requests
+    Pod->>Hub: pull("billing/refund-triage") without SHA
+    Hub-->>Pod: Returns untested :latest template
+    Pod->>LLM: Invoke unreviewed prompt on live refunds
     LLM-->>Pod: Approves $28,500 out-of-policy refunds (SEV-2)
 ```
 

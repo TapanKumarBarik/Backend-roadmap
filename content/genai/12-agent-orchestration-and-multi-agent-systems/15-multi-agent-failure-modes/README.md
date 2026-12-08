@@ -40,16 +40,23 @@ To replace ad-hoc debugging with systematic failure engineering, Cemri et al. an
 
 ### Compounding Failure Propagation Across Hops
 
-```mermaid
-flowchart LR
-    FC1["FC1: Design Flaws (FM-1.1 to FM-1.5)"] -->|"Unbounded Hops & Shared State"| Hop1["Agent Hop 1 (Distortion eps)"]
-    Hop1 -->|"FC2: Prose Withholding (FM-2.4) + Drift (FM-2.3)"| Hop2["Agent Hop 2 (Compounding P_drift)"]
-    Hop2 -->|"Race Overwrite (CAS Missing) or Tainted Tool Input"| Hop3["Agent Hop 3 (Contagion)"]
-    Hop3 -->|"FC3: Sycophantic Peer Approval (FM-3.2 / FM-3.3)"| Out["Production Incident (Silent Bad Commit or Quota Storm)"]
+**Step 1: Early-Hop Drift & Cycle Containment**
 
-    Guard1["Defense: Immutable TaskEnvelope + ABAB/Token Cap"] -.->|"Contains FC1"| Hop1
-    Guard2["Defense: CAS Blackboard (expected_version) + Taint Tag"] -.->|"Contains FC2"| Hop3
-    Guard3["Defense: Blind Deterministic Verifier"] -.->|"Contains FC3"| Out
+```mermaid
+flowchart TD
+    FC1["FC1: Unbounded Hops & State"] --> Hop1["Hop 1 (Distortion eps)"]
+    Hop1 -->|"FC2: Prose Withholding"| Hop2["Hop 2 (Compounding Drift)"]
+    Guard1["Defense: TaskEnvelope + ABAB Cap"] -.->|"Contains FC1"| Hop1
+```
+
+**Step 2: Contagion, Sycophancy & Verifier Defense**
+
+```mermaid
+flowchart TD
+    Hop2["Hop 2 (Drift)"] -->|"Missing CAS / Taint"| Hop3["Hop 3 (Contagion)"]
+    Hop3 -->|"FC3: Sycophancy"| Out["Incident (Bad Commit / Quota Storm)"]
+    Guard2["Defense: CAS + Taint Tag"] -.->|"Contains FC2"| Hop3
+    Guard3["Defense: Blind Verifier"] -.->|"Contains FC3"| Out
 ```
 
 ### Quantitative Mechanics: Telephone-Game Drift, Tree Explosion & Races
@@ -101,25 +108,34 @@ Four failure modes chained together in under two minutes:
 3. **Sycophantic Peer Approval (`FM-3.2`):** `SQLAuthor` drafted the destructive script; `PeerReviewer` saw `SQLAuthor`'s confident justification (`"Verified safe cleanup!"`) and approved without running a dry-run AST/SQL parser check.
 4. **Handoff & Fan-Out Storm (`FM-1.3`, `FM-1.5`):** When Postgres IAM rejected the drop statement, `Planner` and `SQLAuthor` ping-ponged `14` times, each retry spawning `3` diagnostic sub-workers (`40+` calls per failure) until OpenAI/Anthropic `429` quotas saturated the entire production cluster.
 
+**Step 1: Constraint Loss & Taint Contagion**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Eng as Platform Engineer
     participant Plan as PlannerAgent
-    participant Web as DocsScraper (Untrusted)
-    participant Board as Untyped Mutable Blackboard
+    participant Web as DocsScraper
+    participant Board as Mutable Blackboard
+
+    Plan->>Board: Writes prose (drops DO NOT alter prod)
+    Web->>Board: Overwrites with poisoned GitHub text (Tainted!)
+    Note over Board: SQLAuthor reads tainted text and drafts DROP TABLE
+```
+
+**Step 2: Sycophantic Approval & Fan-Out Storm**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Plan as PlannerAgent
     participant Rev as Sycophantic Reviewer
     participant DB as Prod DB IAM
 
-    Eng->>Plan: Diagnose lag (DO NOT alter prod)
-    Plan->>Board: Writes prose summary (drops constraint FM-2.4)
-    Web->>Board: Overwrites findings with poisoned external text (Tainted!)
-    Board-->>Rev: SQLAuthor drafts DROP script + confident note
-    Rev-->>Plan: Approves "LGTM!" without AST/SQL verification (FM-3.2)
-    Plan->>DB: Executes destructive SQL -> IAM DENY
-    loop Unbounded Fan-Out & Ping-Pong (FM-1.3 / FM-1.5)
-        Plan->>Rev: Re-plan & spawn 3x diagnostic sub-workers
-        Rev-->>Plan: Loops until 429 API quota exhaustion ($19.4k burn)
+    Rev-->>Plan: Approves "LGTM!" without AST check (FM-3.2)
+    Plan->>DB: Executes DROP SQL -> IAM DENY
+    loop Unbounded Fan-Out & Ping-Pong
+        Plan->>Rev: Re-plan + spawn 3x diagnostic workers
+        Rev-->>Plan: Loops until 429 quota exhaustion ($19.4k)
     end
 ```
 

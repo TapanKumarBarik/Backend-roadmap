@@ -23,13 +23,20 @@ Pinning down the exact per-token KV cache equation and solving for maximum safe 
 
 During autoregressive inference (Module 03), every transformer layer caches two tensors for every token already processed (prompt + generated output): a **Key ($K$)** vector and a **Value ($V$)** vector across each key-value attention head.
 
+**Step 1: Carve Out Usable KV Pool**
+
 ```mermaid
-flowchart LR
+flowchart TD
     VRAM["Total GPU Pool (N_TP x VRAM_gpu)"] -->|"Scale by u (0.90)"| Usable["Usable Budget (VRAM x u)"]
-    Usable -->|"Subtract Fixed Weights"| SubW["Minus M_weights (Params + Scales)"]
-    SubW -->|"Subtract Scratchpad"| SubAct["Minus M_act (Activations + CUDAGraphs)"]
-    SubAct --> KVPool["Remaining KV Cache Pool (Bytes)"]
-    KVPool -->|"Divide by B_tok"| MaxTok["Total Token Capacity"]
+    Usable -->|"Minus M_weights"| SubW["Minus Weights & Scales"]
+    SubW -->|"Minus M_act"| KVPool["Remaining KV Cache Pool (Bytes)"]
+```
+
+**Step 2: Derive Max Safe Concurrency (`B_max`)**
+
+```mermaid
+flowchart TD
+    KVPool["Remaining KV Pool (Bytes)"] -->|"Divide by B_tok"| MaxTok["Total Token Capacity"]
     MaxTok -->|"Divide by L_avg"| BMax["Max Safe Concurrency B_max"]
 ```
 
@@ -123,19 +130,15 @@ Ten minutes after shifting production traffic (`45` concurrent RAG users averagi
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Users as 45 Production RAG Users
-    participant GW as API Gateway
-    participant Eng as vLLM TP=2 BF16 (8.5 GiB KV Pool)
+    actor Users as 45 RAG Users
+    participant Eng as vLLM TP=2 (8.5 GiB KV)
     participant HBM as 2x 80 GiB H100 HBM
 
-    Note over Eng,HBM: 131.5 GiB weights + 4.0 GiB act leave only 8.5 GiB (27,852 tokens)
-    Users->>GW: 45 concurrent 4K-token RAG requests
-    GW->>Eng: Admit first 6 sequences (24,576 tokens)
-    Eng->>HBM: Allocate 88% of KV pool
-    GW->>Eng: Admit request #7 (requires 4,096 tokens)
-    Eng->>HBM: KV hits 100% -> Preempt victim sequence #6
-    Eng-->>GW: Re-prefill churn spikes TTFT p99 to 24.8s
-    GW-->>Users: Upstream timeout -> HTTP 503 storm (SEV-1)
+    Note over Eng,HBM: 135.5 GiB weights+act leave 8.5 GiB (27,852 tok)
+    Users->>Eng: 45 concurrent 4K-token RAG requests
+    Eng->>HBM: Admit 6 seqs (24,576 tok = 88% KV pool)
+    Eng->>HBM: Request #7 hits 100% -> Preempt victim #6
+    Eng-->>Users: Re-prefill churn -> TTFT 24.8s, HTTP 503
 ```
 
 ### Root Cause Analysis

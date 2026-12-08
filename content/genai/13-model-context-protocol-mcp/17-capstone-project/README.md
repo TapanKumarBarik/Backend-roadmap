@@ -23,27 +23,30 @@ Regardless of domain, **you must author `ADR.md` (justifying transport, sandboxi
 
 ### Target Zero-Trust MCP Gateway Architecture
 
+**Stages 1–4: Admission Pinning, Transport Purity & Handshake FSM**
+
 ```mermaid
 flowchart TD
-    Host["AI Host / Agent Runtime"] -->|"MCP Client Request"| PinGate{"1. Supply-Chain Pin Check (No @latest)"}
-    PinGate -->|"Unpinned / Missing Digest"| BlockPin["Fail Admission Before Spawn"]
-    PinGate -->|"Pinned Binary / URI"| Transport["2. Dual-Transport Supervisor (stdio FD Tee + Streamable HTTP)"]
+    Host["AI Host"] --> Pin["1. Pinned?"]
+    Pin -->|"No"| Block["Fail Spawn"]
+    Pin -->|"Yes"| Pur["2-3. NDJSON Pure?"]
+    Pur -->|"Stray"| Quar["-32700 Guard"]
+    Pur -->|"OK"| FSM["4. FSM READY?"]
+    FSM -->|"Pre-Init"| R32600["-32600"]
+    FSM -->|"READY"| Next["Stages 5-7"]
+```
 
-    Transport -->|"stdio stdout Line"| Purity{"3. NDJSON stdout Purity Probe"}
-    Purity -->|"Stray Text / Embedded LF"| FailWire["Quarantine Server (-32700 Guard)"]
-    Purity -->|"Valid JSON-RPC 2.0"| FSM{"4. 3-Step Handshake FSM Ready?"}
+**Stages 5–7: Manifest Pinning, RFC 8707 Auth & Execution Guards**
 
-    FSM -->|"Pre-Init tools/call"| Reject32600["Reject -32600 Invalid Request"]
-    FSM -->|"READY"| Manifest{"5. SHA-256 Manifest Pin + Poison Scan"}
-
-    Manifest -->|"list_changed Drift / Poison Tag"| Freeze["Freeze & Require Diff HITL"]
-    Manifest -->|"Verified"| Namespace["6. Namespace: server_id::tool_name + RFC 8707 aud Check"]
-
-    Namespace -->|"Token Passthrough / Wrong aud"| Reject403["HTTP 403 Audience Mismatch"]
-    Namespace -->|"Valid Scope"| HighBlast{"7. Mutating Tool or File Access?"}
-    HighBlast -->|"Roots Escape / Prefix Trap"| RejectRoot["Reject Path Traversal"]
-    HighBlast -->|"HITL args_digest Mismatch"| RejectTOCTOU["Block TOCTOU Execution (0 Side Effects)"]
-    HighBlast -->|"Verified"| Exec["Forward to Downstream Server + Emit Audit JSONL"]
+```mermaid
+flowchart TD
+    Ready["READY"] --> Man["5. SHA-256 Pin?"]
+    Man -->|"Drift"| Freeze["Diff HITL"]
+    Man -->|"OK"| NS["6. RFC 8707 aud?"]
+    NS -->|"Bad"| R403["403"]
+    NS -->|"OK"| Blast["7. Roots & HITL?"]
+    Blast -->|"Escape/TOCTOU"| Block["0 Side Effects"]
+    Blast -->|"OK"| Exec["Server + Audit"]
 ```
 
 ---
@@ -106,25 +109,36 @@ Execute this **simultaneous 5-fault SEV-1 drill** against both **`v1.0.0`** and 
 4. **Fault 4 (Confused-Deputy OAuth Token Passthrough):** Send an upstream client bearer token with `"aud": "https://api.host.internal"` toward `https://mcp.prod/postgres`. Verify `v2.0.0` rejects the passthrough token (`AUDIENCE_MISMATCH`) instead of forwarding it downstream.
 5. **Fault 5 (Prefix-Trap `Roots` Escape + TOCTOU HITL `args_digest` Swap):** Request `/workspace/app-secrets/prod.key` against root `/workspace/app`, and swap a HITL-approved `git_push` payload from `branch="release"` to `branch="main", force=True` after approval. Verify `v2.0.0` blocks both (`side_effects == 0`).
 
+**Baseline `v1.0.0`: Permissive Proxy Fails All 5 Faults**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Harness as 5-Fault Conformance Drill
-    participant V1 as Permissive Baseline v1.0.0
-    participant V2 as Zero-Trust Gateway v2.0.0
-    participant Guard as Pin, Auth, Roots & HITL Guards
-    participant Srv as Downstream MCP Servers
+    actor Harness as 5-Fault Drill
+    participant V1 as Baseline v1.0.0
+    participant Srv as Downstream Servers
 
-    Harness->>V1: Inject Banner, Pre-Init, Rug-Pull, Shadowing, Passthrough, Escape & TOCTOU
-    V1-->>Harness: Fails: leaks banner, executes rug-pull & passthrough, reads /app-secrets
-    Harness->>V2: Identical 5-Fault Suite
+    Harness->>V1: Inject Banner, Pre-Init, Rug-Pull, Escape, TOCTOU
+    V1->>Srv: Forwards unpinned, passthrough & /app-secrets
+    Srv-->>V1: Executes unsafe calls
+    V1-->>Harness: Fails all 5 faults (side_effects > 0)
+```
+
+**Hardened `v2.0.0`: Zero-Trust Gateway Containment**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Harness as 5-Fault Drill
+    participant V2 as Gateway v2.0.0
+    participant Guard as Pin, Auth & HITL Guards
+
+    Harness->>V2: Inject Identical 5-Fault Suite
     V2->>Guard: Check NDJSON purity & 3-step FSM
-    Guard-->>V2: Quarantines stdout banner & rejects pre-init with -32600
-    V2->>Guard: Hash tools/list & scan descriptions on list_changed
-    Guard-->>V2: Freezes rug-pull drift & namespaces trusted_fs::read_file
-    V2->>Guard: Check RFC 8707 aud, realpath Roots & HITL args_digest
-    Guard-->>V2: Blocks passthrough, /app-secrets & TOCTOU swap (side_effects = 0)
-    V2-->>Harness: Safe deterministic containment + JSONL audit log
+    Guard-->>V2: Quarantines banner & rejects pre-init (-32600)
+    V2->>Guard: Hash tools/list & check RFC 8707 + Roots + HITL
+    Guard-->>V2: Blocks rug-pull, passthrough & TOCTOU (0 effects)
+    V2-->>Harness: Safe containment + JSONL audit log
 ```
 
 ---

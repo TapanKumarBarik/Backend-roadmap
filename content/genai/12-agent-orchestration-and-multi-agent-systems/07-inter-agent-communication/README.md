@@ -21,15 +21,24 @@ Robust distributed agent networks adapt proven distributed-messaging guarantees 
 
 A production inter-agent messaging layer separates **routing metadata**, **speech-act intent (`performative`)**, and **schema-versioned payload** from unstructured LLM prose:
 
+**Step 1: Envelope Contract & Performative Gate**
+
 ```mermaid
-flowchart LR
-    AgentA["Sender Agent (Compliance)"] -->|"Typed Envelope v1.2 + correlation_id"| Gate{"Envelope Contract + Dedupe Gate"}
-    Gate -->|"REJECT (Non-Retryable)"| Halt["Workflow Halted + Audit Log"]
-    Gate -->|"FAILURE (Retryable)"| Backoff["Exponential Backoff / DLQ"]
-    Gate -->|"Sync RPC (Sub-Second)"| AgentB["Local Service Agent (HTTP/gRPC)"]
-    Gate -->|"Async Event Bus (Kafka/NATS)"| Queue["Durable Topic Partition"]
+flowchart TD
+    AgentA["Sender Agent (Compliance)"] -->|"Envelope v1.2 + correlation_id"| Gate{"Contract + Dedupe Gate"}
+    Gate -->|"REJECT (Non-Retryable)"| Halt["Halt + Audit Log"]
+    Gate -->|"FAILURE (Retryable)"| Backoff["Backoff / DLQ"]
+    Gate -->|"Valid REQUEST / INFORM"| Dispatch["Transport Router"]
+```
+
+**Step 2: Transport Routing (Sync RPC, Pub/Sub, A2A)**
+
+```mermaid
+flowchart TD
+    Dispatch["Transport Router"] -->|"Sync RPC (< 1s)"| AgentB["Local Service Agent"]
+    Dispatch -->|"Async Event Bus"| Queue["Kafka / NATS Topic"]
     Queue --> AgentB
-    Gate -->|"Cross-Org A2A (JSON-RPC + Agent Card)"| RemoteA2A["External A2A Server (/.well-known/agent.json)"]
+    Dispatch -->|"Cross-Org A2A"| RemoteA2A["External A2A Server"]
 ```
 
 ### Telephone-Game Information Loss vs. Typed Envelope Preservation
@@ -102,20 +111,32 @@ An enterprise finance automation stack chained `IntakeAgent -> ComplianceAgent -
 
 When wire `W-9041` (`\$125,000`) hit a threshold hold, `ComplianceAgent` wrote: *"Hold check flagged: DO NOT approve wire W-9041 until CFO signs off, though account balance is sufficient and KYC passed."* An intermediate context-truncation helper clipped the leading `"Hold check flagged: DO NOT approve"` clause to fit a token budget, forwarding `"...wire W-9041 until CFO signs off, though account balance is sufficient and KYC passed"` to `PaymentExecutorAgent`. Seeing `"KYC passed"` and `"balance is sufficient"`, `PaymentExecutorAgent` executed the wire—then crashed before sending the queue ACK, causing the broker to redeliver the identical message `15` seconds later and execute a second transfer.
 
+**Step 1: Prose Truncation Flips Refusal**
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant Comp as Compliance Agent
-    participant Bus as Untyped Async Queue
-    participant Exec as Payment Executor Agent
+    participant Bus as Untyped Queue
+    participant Exec as Executor Agent
+
+    Comp->>Bus: Prose (DO NOT approve W-9041 until CFO signs)
+    Note over Bus: Truncation clips leading DO NOT approve
+    Bus->>Exec: Delivers (...W-9041 ... balance sufficient)
+```
+
+**Step 2: Unauthorized Execution & Duplicate Replay**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Bus as Untyped Queue
+    participant Exec as Executor Agent
     participant Bank as Wire Gateway
 
-    Comp->>Bus: Prose string (DO NOT approve W-9041 until CFO signs, KYC passed)
-    Note over Bus: Truncation drops leading DO NOT approve clause
-    Bus->>Exec: Delivers truncated prose (...W-9041 ... balance sufficient, KYC passed)
-    Exec->>Bank: Executes Wire W-9041 for 125000 USD (Unauthorized!)
-    Note over Exec: Crashes before Queue ACK (no idempotency_key dedupe)
-    Bus->>Exec: Redelivers exact same message 15s later
+    Exec->>Bank: Executes Wire W-9041 (125k USD)
+    Note over Exec: Crashes before ACK (no idempotency_key)
+    Bus->>Exec: Redelivers same message 15s later
     Exec->>Bank: Executes DUPLICATE Wire W-9041 (SEV-1)
 ```
 

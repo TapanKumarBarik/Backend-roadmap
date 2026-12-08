@@ -23,36 +23,23 @@ The popular **"USB-C for AI"** metaphor holds up only when unpacked into real pr
 
 In software engineering, MCP directly follows the architectural blueprint of Microsoft's **Language Server Protocol (LSP)**. Before LSP, every code editor (Vim, Emacs, Eclipse, VS Code) wrote custom autocomplete and diagnostics logic for every compiler (Python, Go, Rust, TypeScript). LSP placed a single JSON-RPC 2.0 wire boundary between editors and language servers with an explicit startup capability handshake. MCP applies that exact pattern to **AI Hosts** and **External Context/Tool Servers**:
 
+**Layer 1: AI Host & Inner Data Layer**
+
 ```mermaid
-flowchart LR
-    subgraph Host["AI Host Application (Claude Desktop / Cursor / Custom Agent)"]
-        UI["User Interface and Approval Gate"]
-        LLM["LLM Inference Loop"]
-        Client["MCP Client (1:1 Session Manager)"]
-        UI --> LLM
-        LLM <--> Client
-        UI -->|"User-Controlled Prompts / Consent"| Client
-    end
+flowchart TD
+    UI["UI & HITL Gate"] --> LLM["LLM Loop"]
+    LLM <--> Client["MCP Client (1:1)"]
+    UI -->|"Consent"| Client
+    Client <--> Data["JSON-RPC 2.0 (Tools / Resources / Sampling)"]
+```
 
-    subgraph DataLayer["Inner Data Layer (JSON-RPC 2.0 + Capability Negotiation)"]
-        Req["Requests / Responses / Notifications"]
-        SPrim["Server Primitives: Tools / Resources / Prompts"]
-        CPrim["Client Primitives: Sampling / Roots"]
-    end
+**Layer 2: Outer Transport & MCP Server**
 
-    subgraph TransportLayer["Outer Transport Layer"]
-        Stdio["Local stdio (NDJSON Subprocess Pipes)"]
-        HTTP["Remote Streamable HTTP (POST + Optional SSE + Mcp-Session-Id)"]
-    end
-
-    subgraph Server["MCP Server (Git / Postgres / Sentry / Internal API)"]
-        Exec["Isolated Tool, Resource, and Template Runtime"]
-    end
-
-    Client <--> DataLayer
-    DataLayer <--> Stdio
-    DataLayer <--> HTTP
-    Stdio <--> Server
+```mermaid
+flowchart TD
+    Data["JSON-RPC 2.0"] <--> Stdio["stdio (NDJSON)"]
+    Data <--> HTTP["Streamable HTTP (POST+SSE)"]
+    Stdio <--> Server["MCP Server Runtime"]
     HTTP <--> Server
 ```
 
@@ -142,16 +129,14 @@ sequenceDiagram
     autonumber
     actor SRE as On-Call SRE
     participant Host as Incident Copilot Host
-    participant Glue as Vendor-A Proprietary Adapter
-    participant VendorB as Failover LLM Provider B
-    participant DB as Postgres & Datadog APIs
+    participant Glue as Vendor-A Adapter
 
-    SRE->>Host: Triage checkout latency spike (Vendor A throttled)
-    Host->>VendorB: Route inference to failover Provider B
-    Host->>Glue: Load 11 tool definitions and context files
-    Glue-->>Host: ImportError and SchemaMismatch (bound to Vendor-A Thread objects)
-    Note over Host,Glue: 11 connectors unusable across failover model and Cursor IDE
-    Host-->>SRE: Copilot degraded - manual SQL and Datadog lookup required (SEV-2)
+    SRE->>Host: Triage latency (Vendor A throttled)
+    Note over Host: Failover inference to Provider B
+    Host->>Glue: Load 11 tool definitions & context
+    Glue-->>Host: ImportError / SchemaMismatch
+    Note over Host,Glue: 11 connectors unusable on Provider B & Cursor
+    Host-->>SRE: Degraded — manual lookup (SEV-2)
 ```
 
 ### Root Cause Analysis

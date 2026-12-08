@@ -21,27 +21,30 @@ Six months later, that same company runs **five** AI hosts (`Claude Desktop`, `C
 
 Inserting a universal wire boundary (JSON-RPC 2.0 over `stdio` / `Streamable HTTP`) transforms an entangled bipartite graph into a star topology around one canonical specification:
 
+**Before: Bespoke $M \times N$ Glue (3 Hosts $\times$ 4 Sources = 12 Entangled Connectors)**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Bespoke M x N Glue (3 Hosts x 4 Sources = 12 Entangled Connectors)"]
-        H1["Host 1 (Cursor TS)"] -->|"Custom Adapter 1-A"| S1["GitHub API"]
-        H1 -->|"Custom Adapter 1-B"| S2["Jira REST"]
-        H2["Host 2 (Slack Bot Py)"] -->|"Custom Adapter 2-A"| S1
-        H2 -->|"Custom Adapter 2-C"| S3["Postgres"]
-        H3["Host 3 (Web Agent Go)"] -->|"Custom Adapter 3-B"| S2
-        H3 -->|"Custom Adapter 3-D"| S4["Sentry"]
-        H1 -.->|"6 more bespoke edges"| S4
-    end
+    H1["Host 1 (Cursor TS)"] -->|"Custom 1-A"| S1["GitHub API"]
+    H1 -->|"Custom 1-B"| S2["Jira REST"]
+    H2["Host 2 (Slack Py)"] -->|"Custom 2-A"| S1
+    H2 -->|"Custom 2-C"| S3["Postgres"]
+    H3["Host 3 (Web Go)"] -->|"Custom 3-B"| S2
+    H3 -->|"Custom 3-D"| S4["Sentry"]
+    H1 -.->|"6 more edges"| S4
+```
 
-    subgraph After["Standardized M + N MCP Boundary (3 Clients + 4 Servers = 7 Implementations)"]
-        MH1["Host 1 + MCP Client"] <-->|"MCP Wire Spec"| Bus(("JSON-RPC 2.0 Standard"))
-        MH2["Host 2 + MCP Client"] <-->|"MCP Wire Spec"| Bus
-        MH3["Host 3 + MCP Client"] <-->|"MCP Wire Spec"| Bus
-        Bus <-->|"1 Shared Contract"| MS1["GitHub MCP Server"]
-        Bus <-->|"1 Shared Contract"| MS2["Jira MCP Server"]
-        Bus <-->|"1 Shared Contract"| MS3["Postgres MCP Server"]
-        Bus <-->|"1 Shared Contract"| MS4["Sentry MCP Server"]
-    end
+**After: Standardized $M + N$ MCP Boundary (3 Clients + 4 Servers = 7 Implementations)**
+
+```mermaid
+flowchart LR
+    MH1["Host 1 + Client"] <-->|"MCP"| Bus(("JSON-RPC 2.0"))
+    MH2["Host 2 + Client"] <-->|"MCP"| Bus
+    MH3["Host 3 + Client"] <-->|"MCP"| Bus
+    Bus <-->|"Contract"| MS1["GitHub Server"]
+    Bus <-->|"Contract"| MS2["Jira Server"]
+    Bus <-->|"Contract"| MS3["Postgres Server"]
+    Bus <-->|"Contract"| MS4["Sentry Server"]
 ```
 
 ### Quantitative Scaling & Break-Even Economics
@@ -111,19 +114,18 @@ An engineering organization maintained `4` internal AI hosts (`Slack Incident Bo
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Jira as Upstream Jira API (Cursor Migration)
-    participant PyHost as Python & Go Hosts (3 Patched)
-    participant TSHost as TypeScript IDE Glue (1 Missed)
-    actor Org as 280 Developers & Ops Bots
+    actor Org as 280 Devs & Ops Bots
+    participant TSHost as TS IDE Glue (1 Missed)
+    participant Jira as Upstream Jira API
 
-    Jira-->>PyHost: Returns nextPageToken (3 hosts patched cleanly)
-    Org->>TSHost: Trigger sprint ticket lookup across IDE laptops
-    TSHost->>Jira: GET /search?startAt=0 (legacy glue missed patch)
-    Jira-->>TSHost: Echoes page 1 without advancing startAt
-    loop Infinite Pagination Loop (280 Laptops)
-        TSHost->>Jira: Tight retry startAt=50, 100, 150... (14,200 req/min)
+    Note over Jira: 3 patched hosts (Py/Go/Slack) use nextPageToken
+    Org->>TSHost: Sprint ticket lookup on laptops
+    TSHost->>Jira: GET /search?startAt=0 (legacy glue)
+    Jira-->>TSHost: Echoes page 1 without advancing
+    loop Infinite Loop (280 Laptops)
+        TSHost->>Jira: Retry startAt=50, 100... (14.2k req/min)
     end
-    Jira-->>Org: HTTP 429 Tenant-Wide Rate Limit Lockout (SEV-1)
+    Jira-->>Org: HTTP 429 Tenant Lockout (SEV-1)
 ```
 
 ### Root Cause Analysis

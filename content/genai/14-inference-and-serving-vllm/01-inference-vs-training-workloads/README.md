@@ -44,16 +44,22 @@ $$\text{AI}_{\text{ridge}} = \frac{P_{\text{peak}}}{\text{BW}_{\text{HBM}}}$$
 | **NVIDIA H100 80GB SXM5** | `989 TFLOP/s` | `3.350 TB/s` | `295.2 FLOPs/Byte` | `~0.34%` (`3.4 TF/s` achieved) |
 | **NVIDIA L40S 48GB PCIe** | `362 TFLOP/s` | `0.864 TB/s` | `419.0 FLOPs/Byte` | `~0.24%` (`0.86 TF/s` achieved) |
 
+**Step 1: Compute-Bound Regime (Training & Large Prefill)**
+
 ```mermaid
 flowchart TD
-    Op["Matrix Multiplication [B, K] x [K, N]"] --> Check{"Check Arithmetic Intensity (AI = B for FP16)"}
-    Check -->|"Training / Large Prefill (B >= 1,024 tokens)"| HighAI["AI >> Ridge Point (295 FLOPs/Byte on H100 SXM5)"]
-    HighAI --> Compute["COMPUTE-BOUND: Tensor Cores Saturated (~50-85% MFU)"]
-    Compute --> TrainLever["Levers: More TFLOPs, FP8 Tensor Cores, Kernel Fusion"]
+    Op1["MatMul [B, K] x [K, N] (B >= 1,024)"] --> HighAI["AI >> Ridge Point (295 F/B on H100)"]
+    HighAI --> Compute["COMPUTE-BOUND (~50-85% MFU)"]
+    Compute --> TrainLever["Levers: More TFLOPs, FP8, Kernel Fusion"]
+```
 
-    Check -->|"Single-Stream Decode (B = 1 token)"| LowAI["AI ~ 1 FLOP/Byte (0.34% Compute Utilization)"]
-    LowAI --> MemWall["MEMORY-BANDWIDTH BOUND: Stalled Reading HBM Weights"]
-    MemWall --> InfLever["Levers: Higher HBM BW, Continuous Batching (B up), Quantization (Bytes down)"]
+**Step 2: Memory-Bandwidth-Bound Regime (Single-Stream Decode)**
+
+```mermaid
+flowchart TD
+    Op2["MatMul [B, K] x [K, N] (B = 1)"] --> LowAI["AI ~ 1 FLOP/Byte (0.34% Compute)"]
+    LowAI --> MemWall["HBM BANDWIDTH-BOUND (Weight Reads)"]
+    MemWall --> InfLever["Levers: HBM BW, Batching (B up), Quantization"]
 ```
 
 ### GEMM vs. GEMV Derivation: Why `B=1` Decode Hits `AI ≈ 1 FLOP/Byte`
@@ -121,17 +127,16 @@ When they deployed `Llama-3-70B` BF16 (`TP=2`, serving `B=1–4` voice calls per
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Caller as Voice Agent Stream (B=2)
+    actor Caller as Voice Stream (B=2)
     participant Router as Inference Router
-    participant H100PCIe as 2x H100 PCIe (756 TF/s, 2.0 TB/s)
-    participant Profiler as Nsight Roofline Trace
+    participant GPU as 2x H100 PCIe (2.0 TB/s)
 
-    Note over H100PCIe: 140 GB BF16 weights split TP=2 (70 GB/GPU)
-    Caller->>Router: Audio transcript ready -> request next turn
-    Router->>H100PCIe: Decode step (B=2 -> AI = 2 FLOPs/Byte)
-    H100PCIe->>Profiler: Reads 70 GB/GPU at 2.0 TB/s -> 35.0 ms HBM wall
-    Note over Profiler: Tensor Cores idle 99.1% of step (Ridge = 378 F/B)
-    H100PCIe-->>Caller: Emits token every 34.8 ms (Misses 25 ms voice SLA)
+    Note over GPU: 140 GB BF16 split TP=2 (70 GB/GPU)
+    Caller->>Router: Audio transcript ready
+    Router->>GPU: Decode step (B=2 -> AI = 2 F/B)
+    Note over GPU: Reads 70 GB/GPU at 2.0 TB/s = 35 ms
+    Note over GPU: Tensor Cores idle 99.1% (Ridge 378 F/B)
+    GPU-->>Caller: Token every 34.8 ms (Misses 25 ms SLA)
 ```
 
 ### Root Cause Analysis

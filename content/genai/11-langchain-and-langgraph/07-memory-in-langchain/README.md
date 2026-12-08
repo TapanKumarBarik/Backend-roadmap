@@ -28,16 +28,31 @@ LangChain v0.1 memory classes (`ConversationBufferMemory`, `ConversationBufferWi
 
 Modern LangChain separates **stateless execution** from **external state hydration** using `RunnableWithMessageHistory` + `BaseChatMessageHistory` (for linear chat LCEL chains) and **LangGraph persistence checkpointers** (`thread_id`) for multi-step stateful graphs.
 
+**Step 1: Hydrate & Trim History Before Execution**
+
+**Step 1a: Load Prior Turns from External Store**
+
+```mermaid
+flowchart TD
+    Req["HTTP Request (tenant_id, session_id)"] --> Wrap["RunnableWithMessageHistory"]
+    Wrap -->|"ConfigurableFieldSpec"| Store["External Store (Redis / Postgres)"]
+```
+
+**Step 1b: Atomic Trim & Stateless Chain Execution**
+
+```mermaid
+flowchart TD
+    Store["External Store"] -->|"Prior Turns"| Trim["trim_messages (System + Tool Pairs)"]
+    Trim -->|"MessagesPlaceholder"| Chain["Stateless LCEL Chain"]
+```
+
+**Step 2: Atomic Turn Commit & LangGraph Upgrade Path**
+
 ```mermaid
 flowchart LR
-    Req["HTTP Request (tenant_id, session_id, input)"] --> Wrap["RunnableWithMessageHistory"]
-    Wrap -->|"ConfigurableFieldSpec: tenant_id + session_id"| Store["External BaseChatMessageHistory (Redis / Postgres)"]
-    Store -->|"Load Prior Turns"| Trim["Atomic trim_messages (Preserve System + Tool Pairs)"]
-    Trim -->|"Inject MessagesPlaceholder"| Chain["Stateless LCEL Chain (Prompt to Model)"]
-    Chain -->|"AIMessage Response"| Persist["Append Turn Pair (Human + AI) Atomically"]
-    Persist --> Store
-    Chain --> Resp["Stream / Return Response to Client"]
-    Wrap -.->|"Upgrade Path: Cyclic / Multi-Step Agents"| LG["LangGraph Checkpointer (thread_id)"]
+    Chain["Stateless Chain"] --> Resp["Stream Response"]
+    Chain -->|"AI"| Persist["Append"] --> Store["Store"]
+    Chain -.->|"Cycles"| LG["LangGraph"]
 ```
 
 ### How `RunnableWithMessageHistory` Works Mechanically
@@ -107,25 +122,36 @@ Two catastrophic failures collided on launch day:
 1. **Cross-Tenant Collision:** Tenant A and Tenant B both opened new chats and received sequential ID `"chat-1042"`. Both read and wrote to the identical Redis key `message_store:chat-1042`, exposing Tenant A's tax ID and overdue ledger amounts inside Tenant B's answers.
 2. **Orphaned `tool_call_id` 400 Loop:** Whenever an assistant invoked two lookup tools in one turn (`HumanMessage`, `AIMessage(tool_calls=[c1, c2])`, `ToolMessage(c1)`, `ToolMessage(c2)`, `AIMessage`), subsequent turns pushed the list length so `msgs[-6:]` started right on `ToolMessage(c2)`, cutting off `AIMessage(tool_calls=[c1, c2])`. OpenAI rejected the payload with `400: messages with role 'tool' must be a response to a preceeding message with 'tool_calls'`, permanently locking that session until cleared.
 
+**Step 1: Cross-Tenant Redis Key Collision**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor TenantA as Tenant A (chat-1042)
-    actor TenantB as Tenant B (chat-1042)
-    participant API as FastAPI + RunnableWithMessageHistory
+    participant API as FastAPI + History Wrapper
     participant Redis as RedisChatMessageHistory
-    participant LLM as ChatModel API
 
     TenantA->>API: Ask tax balance (session_id=chat-1042)
     API->>Redis: LRANGE message_store:chat-1042
-    API->>LLM: Execute lookup_tax tool and reply
+    API->>API: Execute lookup_tax tool and reply
     API->>Redis: RPUSH Tenant A Human + AI + Tool turns
+```
+
+**Step 2: Tenant B Leaks Data & Hits Orphan Tool 400**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor TenantB as Tenant B (chat-1042)
+    participant API as FastAPI + Redis
+    participant LLM as ChatModel API
+
     TenantB->>API: Ask billing status (session_id=chat-1042)
-    API->>Redis: LRANGE message_store:chat-1042 (LEAKS Tenant A turns)
-    Note over API: Naive list slice msgs[-6:] cuts AIMessage(tool_calls) away from ToolMessage(c2)
+    Note over API: Redis returns Tenant A turns (PII Leak!)
+    Note over API: Slice msgs[-6:] orphans ToolMessage(c2)
     API->>LLM: Send [System, ToolMessage(c2), AI, Human]
-    LLM-->>API: HTTP 400 Bad Request orphaned tool_call_id=c2
-    API-->>TenantB: 500 Error (Session permanently bricked)
+    LLM-->>API: HTTP 400 orphaned tool_call_id=c2
+    API-->>TenantB: 500 Error (Session bricked)
 ```
 
 ### Root Cause Analysis

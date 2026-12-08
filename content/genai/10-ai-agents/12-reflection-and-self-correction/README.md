@@ -48,21 +48,30 @@ $$p_{W \to R} > \frac{\text{Acc}_0}{1 - \text{Acc}_0} \cdot p_{R \to W}$$
 
 When initial accuracy is high ($\text{Acc}_0 = 0.80$), the ratio $\frac{0.80}{0.20} = 4.0$. Even a seemingly modest `14%` false-flip rate ($p_{R \to W} = 0.14$) requires the blind critic to rescue **more than `56%` of hard failures** ($p_{W \to R} > 0.56$) just to break even! With a deterministic external oracle, $p_{R \to W} = 0$ because passing candidates **never enter the refinement branch**.
 
+**Anti-Pattern: Intrinsic Blind Critique**
+
 ```mermaid
 flowchart LR
-    subgraph Broken["Anti-Pattern: Intrinsic Blind Critique"]
-        D1["LLM Draft (Acc0 = 80%)"] --> C1["LLM Self-Critique (No Oracle)"]
-        C1 -->|"p_R->W = 14% Flips Right to Wrong"| Bad["Degraded Output (Acc1 = 74%)"]
-    end
+    D1["LLM Draft<br/>(Acc0=80%)"] --> C1["Self-Critique<br/>(No Oracle)"]
+    C1 -->|"14% R->W"| Bad["Degraded<br/>(Acc1=74%)"]
+```
 
-    subgraph Grounded["Production Pattern: Oracle-Gated CRITIC + Reflexion"]
-        D2["Generator Output"] --> Oracle{"External Oracle Gate (AST / Pytest / Schema / SQL EXPLAIN)"}
-        Oracle -->|"PASS (p_R->W = 0)"| Commit["Commit Verified Artifact"]
-        Oracle -->|"FAIL + stderr / line_no"| StopCheck{"Budget & Stagnation Check (K < K_max and err_hash != prev)"}
-        StopCheck -->|"Oscillating / Budget Exhausted"| Escalate["Fail Closed / Escalate"]
-        StopCheck -->|"Actionable Signal"| Reflex["Reflexion Episodic Buffer (Append Error Insight)"]
-        Reflex --> D2
-    end
+**Step 1: Oracle-Gated Verification**
+
+```mermaid
+flowchart TD
+    D2["Generator Output"] --> Oracle{"External Oracle<br/>(AST / Pytest / EXPLAIN)"}
+    Oracle -->|"PASS (p_R->W=0)"| Commit["Commit Verified Artifact"]
+    Oracle -->|"FAIL + stderr"| Step2["To Step 2: Reflexion"]
+```
+
+**Step 2: Stagnation Check & Reflexion Loop**
+
+```mermaid
+flowchart TD
+    Fail["Oracle FAIL + stderr / line_no"] --> StopCheck{"K < K_max & err_hash != prev?"}
+    StopCheck -->|"Oscillating / Budget Out"| Escalate["Fail Closed / Escalate"]
+    StopCheck -->|"Actionable Signal"| Reflex["Reflexion Episodic Buffer -> Retry"]
 ```
 
 ---
@@ -126,18 +135,16 @@ On clean analytical queries (`84%` baseline accuracy), the unconditional critic 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Analyst as BI Analyst
     participant Agent as SQL & Chart Agent
-    participant Critic as Unconditional LLM Critic
-    participant Sandbox as Python Chart Sandbox
+    participant Critic as Blind LLM Critic
+    participant Sandbox as Python Sandbox
 
-    Analyst->>Agent: Compare Q3 churn across inactive and active cohorts
-    Agent-->>Critic: Emits valid LEFT JOIN + COALESCE SQL (Acc0 = 84%)
-    Critic->>Critic: Blind prompt assumes bug exists -> rewrites to INNER JOIN
-    Critic-->>Analyst: Drops inactive cohorts silently (Accuracy drops to 73%)
-    Note over Agent,Sandbox: Chart phase hits missing package ModuleNotFoundError
-    Agent->>Sandbox: Executes script referencing missing seaborn package (Attempt 1..10)
-    Sandbox-->>Agent: Identical ModuleNotFoundError repeated 10x (45K tokens wasted)
+    Note over Agent: Analyst: Compare Q3 churn across cohorts
+    Agent-->>Critic: Valid LEFT JOIN + COALESCE SQL (Acc0=84%)
+    Critic->>Critic: Blind prompt rewrites to INNER JOIN
+    Note over Critic: Drops inactive cohorts silently (Acc=73%)
+    Agent->>Sandbox: Run chart script using missing seaborn (10x)
+    Sandbox-->>Agent: Identical ModuleNotFoundError x10 (45K tokens)
 ```
 
 ### Root Cause Analysis

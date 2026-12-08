@@ -57,24 +57,27 @@ A stateful MCP session traverses three strictly ordered phases across **four sta
 
 During `READY`, both peers exchange capabilities **strictly within the intersection** negotiated in `InitializeResult` and `initialize.params.capabilities`. MCP defines **no JSON-RPC `shutdown` method**: Phase 3 occurs at the transport layer (`stdin EOF -> SIGTERM -> SIGKILL` for `stdio`; `DELETE /mcp` or TCP close for Streamable HTTP).
 
+**Phase 1: Handshake & Version Negotiation (`UNINITIALIZED` $\rightarrow$ `INITIALIZING`)**
+
 ```mermaid
 flowchart TD
-    S0["UNINITIALIZED"] -->|"Client sends ping"| S0
-    S0 -->|"Client sends tools/list or tools/call"| Reject0["Reject -32600 Pre-Init Violation"]
-    S0 -->|"Client sends initialize"| VerCheck{"Server Supports Client protocolVersion?"}
+    S0["UNINITIALIZED"] -->|"tools/*"| Rej0["-32600 Pre-Init"]
+    S0 -->|"initialize"| Ver["Supported Ver?"]
+    Ver -->|"Yes"| S1["INITIALIZING"]
+    Ver -->|"Fallback?"| Cli["Client OK?"]
+    Cli -->|"No"| S3["CLOSED"]
+    Cli -->|"Yes"| S1
+```
 
-    VerCheck -->|"Yes (Echo Exact Version)"| S1["INITIALIZING (Emit InitializeResult)"]
-    VerCheck -->|"No (Propose Latest Supported)"| ClientVerCheck{"Client Accepts Fallback & Policy Allows?"}
-    ClientVerCheck -->|"No (Incompatible / Downgrade Blocked)"| S3["CLOSED (Client Aborts Transport Immediately)"]
-    ClientVerCheck -->|"Yes"| S1
+**Phase 2: Operation & Shutdown (`INITIALIZING` $\rightarrow$ `READY` $\rightarrow$ `CLOSED`)**
 
-    S1 -->|"Premature Request (Non-ping)"| Reject1["Reject -32600 Awaiting initialized"]
-    S1 -->|"Client sends notifications/initialized"| S2["READY (Operation Phase Active)"]
-
-    S2 -->|"Duplicate initialize"| Reject2["Reject -32600 Already Initialized"]
-    S2 -->|"Unnegotiated Capability Call"| RejectCap["Reject -32601 Capability Not Negotiated"]
-    S2 -->|"Valid Negotiated RPC"| S2
-    S2 -->|"stdin EOF / DELETE /mcp / Disconnect"| S3
+```mermaid
+flowchart LR
+    S1["INITIALIZING"] -->|"Non-ping"| Rej1["-32600"]
+    S1 -->|"initialized"| S2["READY"]
+    S2 -->|"Dup init"| Rej2["-32600"]
+    S2 -->|"Unneg RPC"| RejCap["-32601"]
+    S2 -->|"EOF / DELETE"| S3["CLOSED"]
 ```
 
 ### Capability Negotiation & Untrusted `instructions` Hardening
@@ -133,23 +136,32 @@ An AI orchestration service upgraded its TypeScript MCP host to consume structur
 1. **Async Tick Race Condition:** The host fired `send("initialize")` and immediately ran `Promise.all([send("tools/list"), send("resources/list")])` without awaiting `InitializeResult` or transmitting `notifications/initialized` first. Servers with strict FSM guards rejected `tools/list` with `-32600`, while loose custom servers returned empty `tools: []` before finishing async plugin registration!
 2. **Silent Version Downgrade:** A legacy internal server only supported `2024-11-05` and faithfully returned `protocolVersion: "2024-11-05"` inside `InitializeResult`. The host ignored the returned `protocolVersion` completely—continuing as if `"2025-06-18"` had been negotiated! Downstream JSON schema validators crashed whenever `structuredContent` was absent.
 
+**Bug 1: Racing Operational RPCs Before Handshake Completes**
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant Host as Buggy Host (No FSM Gate)
     participant StrictSrv as Strict MCP Server
+
+    Host->>StrictSrv: id=1 initialize (2025-06-18)
+    Host->>StrictSrv: id=2 tools/list (before initialized!)
+    StrictSrv-->>Host: id=2 Error -32600 (Pre-init violation)
+    StrictSrv-->>Host: id=1 InitializeResult
+```
+
+**Bug 2: Ignoring Fallback `protocolVersion` in `InitializeResult`**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Host as Buggy Host (No Version Check)
     participant LegacySrv as Legacy 2024-11-05 Server
 
-    Note over Host,StrictSrv: Bug 1: Racing operational RPCs before handshake completes
-    Host->>StrictSrv: id=1 initialize (protocolVersion="2025-06-18")
-    Host->>StrictSrv: id=2 tools/list (Sent BEFORE InitializeResult & initialized!)
-    StrictSrv-->>Host: id=2 Error -32600 (Pre-init violation!)
-    StrictSrv-->>Host: id=1 InitializeResult
-    Note over Host,LegacySrv: Bug 2: Ignoring fallback protocolVersion in InitializeResult
-    Host->>LegacySrv: id=1 initialize (protocolVersion="2025-06-18")
-    LegacySrv-->>Host: id=1 InitializeResult (protocolVersion="2024-11-05")
-    Note over Host: Host fails to check version -> assumes 2025-06-18 features exist!
-    Host->>LegacySrv: Expects structuredContent -> Downstream parser crashes
+    Host->>LegacySrv: id=1 initialize (2025-06-18)
+    LegacySrv-->>Host: id=1 InitializeResult (2024-11-05)
+    Note over Host: Ignores version -> assumes 2025-06-18 features
+    Host->>LegacySrv: Expects structuredContent -> Parser crashes
 ```
 
 ### Root Cause Analysis

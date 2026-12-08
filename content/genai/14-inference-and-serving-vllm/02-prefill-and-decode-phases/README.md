@@ -21,15 +21,23 @@ On an unchunked scheduler, all `31` streaming users abruptly freeze mid-word for
 
 Every autoregressive generation splits into two sequential phases separated by the emission of the **very first output token**.
 
+**Phase 1: Prefill (Compute-Bound Prompt Processing -> Sets `TTFT`)**
+
 ```mermaid
-flowchart LR
-    Req["Incoming Prompt (L_p tokens)"] --> Prefill["Phase 1: PREFILL (Batched GEMM over L_p tokens)"]
+flowchart TD
+    Req["Incoming Prompt (L_p tokens)"] --> Prefill["Parallel GEMM over L_p tokens"]
     Prefill -->|"Compute-Bound Tensor Cores"| KVInit["Populate Initial KV Cache (L_p entries)"]
-    KVInit -->|"Emits Token #1 -> Sets TTFT"| DecodeGate{"Token == EOS or max_tokens?"}
-    DecodeGate -->|"No"| Decode["Phase 2: DECODE STEP (GEMV for 1 token/seq)"]
-    Decode -->|"HBM Bandwidth-Bound: Read Weights + Full KV"| KVAppend["Append 1 K/V Entry -> Sets TPOT/ITL"]
-    KVAppend --> DecodeGate
-    DecodeGate -->|"Yes"| Done["Stream Complete -> Release KV Blocks"]
+    KVInit -->|"Emits Token #1"| TTFT["Sets TTFT -> Enters Decode Loop"]
+```
+
+**Phase 2: Decode Loop (HBM Bandwidth-Bound -> Sets `TPOT` / `ITL`)**
+
+```mermaid
+flowchart TD
+    Gate{"Token == EOS or max_tokens?"} -->|"No"| Decode["Decode Step (GEMV for 1 tok/seq)"]
+    Decode -->|"Read Weights + Full KV"| Append["Append 1 K/V Entry -> Sets TPOT/ITL"]
+    Append --> Gate
+    Gate -->|"Yes"| Done["Stream Complete -> Release KV Blocks"]
 ```
 
 ### Phase 1: Prefill (Parallel Prompt Processing -> Dictates `TTFT`)
@@ -96,17 +104,15 @@ Whenever an enterprise analyst queried a `28,000`-token contract bundle, the ser
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Voice as 30 Active Voice Streams
-    actor RAG as Enterprise RAG Query (28K tok)
-    participant Sched as Unchunked Serving Scheduler
+    actor Voice as 30 Voice Streams
+    participant Sched as Unchunked Scheduler
     participant GPU as 4x H100 Tensor Cores
 
-    Voice->>Sched: Streaming decode steps (ITL = 36 ms healthy)
-    RAG->>Sched: Submit 28,000-token contract prompt
-    Note over Sched,GPU: Scheduler runs entire 28K prefill atomically
-    Sched->>GPU: Compute-bound 28K GEMM (blocks decode for 1,850 ms)
-    Note over Voice: Voice clients wait 1,850 ms (> 1,000 ms timeout) -> drop calls
-    GPU-->>Sched: Prefill finishes -> Token #1 ready (too late for dropped streams)
+    Voice->>Sched: Decode steps (ITL = 36 ms healthy)
+    Note over Sched: Enterprise RAG submits 28K-tok prompt
+    Sched->>GPU: Atomic 28K GEMM (blocks decode 1,850 ms)
+    Note over Voice: Clients wait 1,850 ms (> 1s timeout) -> drop
+    GPU-->>Sched: Token #1 ready (too late for dropped calls)
 ```
 
 ### Root Cause Analysis

@@ -21,19 +21,32 @@ In production backend systems, mis-matched frameworks destroy velocity and unit 
 
 Before scoring frameworks, pass every proposed AI backend workload through a sequential complexity gate: only move right/down when an explicit capability cannot be satisfied cleanly at the simpler rung.
 
+**Step 1: Complexity & Context Gate (Workflow vs. Single Agent)**
+
 ```mermaid
-flowchart TD
-    Start["New AI Backend Workload"] --> Q1{"Are all steps and branches known ahead of time?"}
-    Q1 -->|"Yes"| Det["Deterministic Code Workflow / DAG (Zero Agent Loop)"]
-    Q1 -->|"No: Dynamic Tool Loop Needed"| Q2{"Can one model with <= 12 scoped tools fit context?"}
-    Q2 -->|"Yes"| Single["Single Agent + Bounded Tool Loop"]
-    Q2 -->|"No: Context Bloat or Role/Permission Isolation"| Q3{"Need durable crash resume or multi-hour HITL pauses?"}
-    Q3 -->|"Yes"| LG["Custom StateGraph (LangGraph Checkpointer + Interrupts)"]
-    Q3 -->|"No: Short-Lived Session"| Q4{"Primary stack is .NET / JVM / Enterprise Polyglot?"}
-    Q4 -->|"Yes"| SK["Semantic Kernel / AutoGen Polyglot Runtime"]
-    Q4 -->|"No: Python or TypeScript"| Q5{"Need rapid role-play Flows or lightweight Handoffs?"}
-    Q5 -->|"Role Crews + Event Router"| Crew["CrewAI Flows + Bounded Micro-Crews"]
-    Q5 -->|"Thin Handoffs + Guardrails"| OAI["OpenAI Agents SDK"]
+flowchart LR
+    Q1{"Steps<br/>known?"} -->|"Yes"| Det["Deterministic<br/>DAG"]
+    Q1 -->|"No"| Q2{"<=12 tools<br/>fit?"}
+    Q2 -->|"Yes"| Single["Single<br/>Agent"]
+    Q2 -->|"No"| Q3["Step 2"]
+```
+
+**Step 2a: Durability & Enterprise Stack Gate**
+
+```mermaid
+flowchart LR
+    Q3{"HITL /<br/>resume?"} -->|"Yes"| LG["LangGraph"]
+    Q3 -->|"No"| Q4{".NET /<br/>JVM?"}
+    Q4 -->|"Yes"| SK["Semantic Kernel"]
+    Q4 -->|"No"| Next["Python / TS (Step 2b)"]
+```
+
+**Step 2b: Python / TypeScript Pattern Selection**
+
+```mermaid
+flowchart LR
+    Q5{"Role Crews or<br/>Handoffs?"} -->|"Crews"| Crew["CrewAI Flows"]
+    Q5 -->|"Handoffs"| OAI["OpenAI Agents SDK"]
 ```
 
 ### The 7 Production Evaluation Axes
@@ -91,26 +104,37 @@ A legal-tech team automated incoming NDA compliance reviews consisting of four p
 
 Every NDA triggered `9–16` round-trip LLM messages per document: agents thanked one another, paraphrased raw JSON in prose, and the `Manager` repeatedly asked `RedlineLawyer` to "double-check formatting" (`\alpha_{\text{orch}} = 1.45`). Worse, when an agent failed JSON formatting slightly, the group debated how to fix it instead of running a `0.5 ms` deterministic Pydantic validator!
 
+**Step 1: Old 4-Agent Group Chat Overkill (SEV-2)**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor API as Compliance Queue
-    participant Group as 4-Agent Group Chat (Old)
-    participant DAG as Deterministic Workflow (New)
+    participant Group as 4-Agent Group Chat
     participant LLM as Frontier LLM
 
-    API->>Group: Submit NDA Document (4 fixed steps)
-    loop 9 to 16 Unbounded Agent Messages (alpha=1.45)
+    API->>Group: Submit NDA (4 fixed steps)
+    loop 9 to 16 Unbounded Messages (alpha=1.45)
         Group->>LLM: Manager + Extractor + Policy + Lawyer chatter
-        LLM-->>Group: Verbose prose critiques + repeated context
+        LLM-->>Group: Verbose critiques + repeated context
     end
-    Group-->>API: p99=29.4s | 14% timeouts | +$62k/mo spend (SEV-2)
+    Group-->>API: p99=29.4s, 14% timeouts, +$62k/mo (SEV-2)
+```
+
+**Step 2: New Deterministic Workflow**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor API as Compliance Queue
+    participant DAG as Deterministic DAG
+    participant LLM as Frontier LLM
 
     API->>DAG: Identical NDA Document
     DAG->>LLM: Step 1 Structured JSON Extract (1 call)
-    Note over DAG: Step 2 Deterministic Python Rule Engine (1ms, $0)
-    DAG->>LLM: Step 3+4 Single Redline & Summary Call (only if flagged)
-    DAG-->>API: p99=2.8s | 0% timeouts | 74% cost reduction
+    Note over DAG: Step 2 Python Rule Engine (1ms, $0)
+    DAG->>LLM: Step 3+4 Redline & Summary (if flagged)
+    DAG-->>API: p99=2.8s, 0% timeouts, 74% cost drop
 ```
 
 ### Root Cause Analysis

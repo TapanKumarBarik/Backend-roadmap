@@ -21,30 +21,25 @@ If you force every static document, log tail, or database schema behind a **Tool
 
 MCP defines **Resources** as **application-controlled** read-only data entities exposed by a server and identified by RFC 3986 URIs (such as `file:///workspace/README.md`, `postgres://prod/public/orders/schema`, or `logs://payments/2026-11-11`). Unlike Tools (selected by the LLM), the **Client/Host** decides when and how to fetch a Resource—whether via a human clicking an attachment dropdown, deterministic RAG prefetching, or explicit `ctx.read_resource()` calls.
 
+**Step 1: Resource Discovery & Authenticated Read**
+
 ```mermaid
-flowchart LR
-    subgraph Host["MCP Client / Host Application"]
-        UI["UI Picker / RAG Prefetcher"]
-        Cache["Client Resource Cache + Debounce"]
-    end
+flowchart TD
+    UI["Host UI / RAG"] -->|"1. Discover"| List["resources/list & templates"]
+    UI -->|"2. resources/read"| Router["RFC 6570 + Canonicalizer"]
+    Router -->|"realpath"| ACL["Tenant ACL & Root Gate"]
+    ACL -->|"OK"| Store["Files / DB / Store"]
+    Store -->|"text or blob"| UI
+```
 
-    subgraph Server["MCP Server (Resource Provider)"]
-        List["resources/list & resources/templates/list"]
-        Router["RFC 6570 Matcher + Canonicalizer"]
-        ACL["Tenant ACL & Root Containment Gate"]
-        Store["Files / DB / Object Store"]
-        SubMgr["Subscription Registry"]
-    end
+**Step 2: Resource Subscriptions & Coalesced Pull**
 
-    UI -->|"1. Discover Static & Parameterized URIs"| List
-    UI -->|"2. resources/read (uri)"| Router
-    Router -->|"Decode + realpath"| ACL
-    ACL -->|"Authorized"| Store
-    Store -->|"UTF-8 text OR Base64 blob + mimeType"| UI
-    UI -->|"3. resources/subscribe (uri)"| SubMgr
-    Store -->|"4. Underlying Change Event"| SubMgr
-    SubMgr -->|"5. notifications/resources/updated (uri only)"| Cache
-    Cache -->|"6. Coalesced Pull: resources/read"| Router
+```mermaid
+flowchart TD
+    UI["Host UI"] -->|"1. resources/subscribe (uri)"| SubMgr["Server Subscription Registry"]
+    Store["Underlying Store Change"] -->|"2. Change Event"| SubMgr
+    SubMgr -->|"3. notifications/resources/updated"| Cache["Client Cache + Debounce"]
+    Cache -->|"4. Coalesced Pull: resources/read"| Store
 ```
 
 ### Server Capability Negotiation & Core RPC Methods (`2025-06-18`)
@@ -153,18 +148,16 @@ Three compounding bugs hit production on day one:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Attacker as Misconfigured Prompt / Caller
     participant Host as IDE MCP Host
-    participant Server as ops-context-mcp Server
-    participant Proxy as File Loader (2nd URL Decode)
+    participant Server as ops-context-mcp
+    participant Proxy as File Loader (2nd Decode)
 
-    Attacker->>Host: Attach ops://tenants/acme/configs/%252e%252e%252fbeta%252fprod.env
-    Host->>Server: resources/read (uri)
-    Note over Server: 1st unquote yields %2e%2e%2fbeta%2fprod.env -> naive check passes
-    Server->>Proxy: Load path without realpath or caller tenant ACL
-    Note over Proxy: 2nd unquote resolves ../beta/prod.env on disk
+    Host->>Server: resources/read (.../%252e%252e%252fbeta%252fprod.env)
+    Note over Server: 1st unquote leaves %2e%2e%2f -> passes
+    Server->>Proxy: Load path without realpath or ACL
+    Note over Proxy: 2nd unquote resolves ../beta/prod.env
     Proxy-->>Server: Secret env bytes from tenant beta
-    Server-->>Host: 200 OK JSON-RPC text payload (SEV-1 Leak)
+    Server-->>Host: 200 OK JSON-RPC payload (SEV-1 Leak)
 ```
 
 ### Root Cause Analysis

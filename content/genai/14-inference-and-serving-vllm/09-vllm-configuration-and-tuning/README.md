@@ -21,15 +21,22 @@ Understanding vLLM's exact memory partitioning, step-budget scheduler (across bo
 
 In vLLM's **V1 engine architecture**, the HTTP/OpenAI API frontend runs in an isolated process communicating over ZeroMQ (`ZMQ`) with a streamlined GPU **EngineCore** scheduler loop. The V1 scheduler unifies prefill and decode into a single **token-budgeted step**, enables **Chunked Prefill** and **Automatic Prefix Caching (APC)** efficiently by default, and eliminates Python scheduling overhead via persistent batch tensors and CUDA Graph / `torch.compile` execution.
 
+**Step 1: Token-Budget Step Scheduling**
+
 ```mermaid
-flowchart LR
-    API["Async OpenAI Frontend (ZMQ Socket)"] -->|"Tokenized Requests"| Sched["Unified Step Scheduler (Token Budget)"]
-    Sched -->|"1. Protect Active Decode Streams"| Dec["Decode Tokens (B_dec up to max-num-seqs)"]
-    Sched -->|"2. Fill Remaining Step Budget"| Pre["Chunked Prefill Slice (up to max-num-batched-tokens)"]
-    Dec --> Exec["GPU Worker: CUDA Graphs / torch.compile"]
-    Pre --> Exec
-    Exec -->|"Allocate / Hash 16-tok Pages"| KVPool["Paged KV Pool (gpu-memory-utilization)"]
-    KVPool -->|"Pool Full? Evict & Re-queue"| Preempt["vllm:num_preemptions_total ++"]
+flowchart TD
+    API["Async OpenAI Frontend (ZMQ)"] -->|"Tokenized Requests"| Sched["Unified Step Scheduler"]
+    Sched -->|"1. Protect Decode"| Dec["Decode Tokens (up to max-num-seqs)"]
+    Sched -->|"2. Fill Remaining Budget"| Pre["Chunked Prefill (up to max-num-batched-tokens)"]
+```
+
+**Step 2: Execution, Paged KV & Preemption**
+
+```mermaid
+flowchart TD
+    Batch["Decode + Prefill Tokens"] --> Exec["GPU Worker (CUDA Graphs / torch.compile)"]
+    Exec -->|"16-tok Pages"| KVPool["Paged KV Pool (gpu-memory-utilization)"]
+    KVPool -->|"Pool Full? Evict"| Preempt["vllm:num_preemptions_total ++"]
 ```
 
 ### Knob 1: VRAM Partitioning (`--gpu-memory-utilization`, `--kv-cache-dtype`, `--max-num-seqs`)
@@ -106,19 +113,16 @@ To "give vLLM more KV cache," an on-call engineer pushed `--gpu-memory-utilizati
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Ops as Deploy Pipeline
-    participant Pod as New vLLM Pod (TP=4, util=0.98)
-    participant GPU as 4x H100 80 GiB VRAM
-    participant OldPod as Surviving Old Pod (Unchunked)
-    participant Prom as Prometheus Alerting
+    participant Ops as Deploy & Alerts
+    participant NewPod as New Pod (util=0.98)
+    participant OldPod as Old Pod (Unchunked)
 
-    Ops->>Pod: Roll out gpu-memory-utilization=0.98 and max-num-seqs=512
-    Pod->>GPU: Load 32.6 GiB weights + reserve 45.8 GiB KV/act pool (78.4 GiB)
-    Pod->>GPU: Initialize NCCL rings + capture CUDA Graphs (+4.4 GiB)
-    GPU-->>Pod: Resident 82.8 GiB > 80.0 GiB -> CUDA OutOfMemoryError
-    Pod-->>Ops: CrashLoopBackOff (zero new capacity joins pool)
-    OldPod->>OldPod: Receives overflow 20K RAG prompt without chunked prefill
-    OldPod-->>Prom: p99 ITL freezes at 360 ms and num_preemptions_total spikes
+    Ops->>NewPod: Roll out util=0.98 and max-num-seqs=512
+    Note over NewPod: 78.4 GiB pool + 4.4 GiB NCCL/Graphs > 80 GiB
+    NewPod-->>Ops: CUDA OOM -> CrashLoopBackOff (0 new capacity)
+    Ops->>OldPod: Overflow 20K RAG prompts hit old pods
+    Note over OldPod: Unchunked prefill + KV saturation
+    OldPod-->>Ops: p99 ITL freezes at 360 ms + preemption storm
 ```
 
 ### Root Cause Analysis

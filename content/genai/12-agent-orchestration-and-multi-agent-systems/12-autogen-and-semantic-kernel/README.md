@@ -41,17 +41,22 @@ While AutoGen grew out of Microsoft Research in Python, **Microsoft Semantic Ker
 - **`ChatCompletionAgent` & `AgentGroupChat`:** Wraps specialized instructions and `Kernel` plugins behind unified `SelectionStrategy` (`SequentialSelectionStrategy`, `KernelFunctionSelectionStrategy`) and `TerminationStrategy` (`MaximumIterationCount`, `KernelFunctionTerminationStrategy`) abstractions.
 - **Microsoft Agent Framework Convergence:** Microsoft unified AutoGen's flexible actor/conversational multi-agent orchestration with Semantic Kernel's enterprise session management, middleware, .NET/Python parity, and explicit graph-based workflows (`GroupChatOrchestration` and deterministic workflow graphs) so teams no longer have to choose between research flexibility and enterprise SDK rigor.
 
+**Step 1: Team Scheduling & Anti-Starvation Selection**
+
 ```mermaid
 flowchart LR
-    Task["User Task / Event"] --> Team{"Team Scheduler"}
-    Team -->|"RoundRobin / Selector / SK Strategy"| Guard["Anti-Starvation Fairness Check"]
-    Guard -->|"Selected Speaker"| Agent["Active Agent (ChatCompletionAgent / AssistantAgent)"]
-    Agent -->|"Tool / Plugin Calls"| Env["Scoped Tools (MCP / KernelPlugin)"]
-    Env --> Agent
-    Agent -->|"Delta Message + Usage"| Term{"Composite Termination (OR / AND)"}
-    Term -->|"Exact Marker + Allowed Source"| Done["Return Final Artifact"]
-    Term -->|"MaxMessage OR TokenCap OR Timeout"| SafeStop["Bounded Abort / Escalate"]
-    Term -->|"Continue (None)"| Team
+    Team{"Scheduler +<br/>Anti-Starve"} -->|"Speaker"| Agent["Active<br/>Agent"]
+    Agent <-->|"Tools"| Env["Scoped<br/>Tools"]
+```
+
+**Step 2: Composite Termination Conditions**
+
+```mermaid
+flowchart LR
+    Agent["Active Agent"] -->|"Delta"| Term{"Composite<br/>Term"}
+    Term -->|"Marker"| Done["Final"]
+    Term -->|"Cap"| SafeStop["Abort"]
+    Term -->|"Next"| Team["Scheduler"]
 ```
 
 ### Quantitative Mechanics: GroupChat Token Growth & Selector Overhead
@@ -90,22 +95,35 @@ An internal developer-platform team deployed an AutoGen v0.4 `SelectorGroupChat`
 1. **Bug 1 (Substring Termination Match):** On turn 1, `Coder` submitted a string-formatted SQL patch. On turn 2, `Linter` spotted an edge case and wrote: `"Do NOT APPROVE yet—check parameterized query binding first."` Because `TextMentionTermination("APPROVE")` performs a raw case-sensitive substring scan across *any* participant's output, it matched `"APPROVE"` inside `"Do NOT APPROVE"`, exiting immediately and marking the PR review complete!
 2. **Bug 2 (Speaker-Selection Starvation):** After engineers hotfixed the stop token to `"FINAL_VERDICT_PASS"`, an LLM `SelectorGroupChat` manager got locked into a rapid `Coder <-> Linter` nitpick cycle over formatting for `20` consecutive turns (`Coder=10, Linter=10, SecurityAuditor=0`), hitting `MaxMessageTermination(20)` without ever scheduling `SecurityAuditor`.
 
+**Step 1: Substring Termination False Positive (Bug 1)**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Sel as SelectorGroupChat Manager
-    participant Coder as Coder Agent
+    participant Sel as Selector Manager
     participant Linter as Linter Agent
-    participant Sec as SecurityAuditor (Starved)
-    participant Guard as Naive TextMentionTermination
+    participant Guard as TextMentionTermination
 
-    Sel->>Coder: Turn 1: Draft SQL patch
-    Coder-->>Guard: String-formatted query submitted
-    Sel->>Linter: Turn 2: Pick next speaker
+    Sel->>Linter: Turn 2: Review Coder SQL patch
     Linter-->>Guard: Do NOT APPROVE yet, verify SQL binding
-    Note over Guard: Substring APPROVE triggers immediate false stop (Bug 1)
-    Note over Sel,Sec: Post-hotfix: Sel bounces Coder <-> Linter 20 turns while Sec gets 0 turns (Bug 2)
-    Guard-->>Sel: MaxMessageTermination(20) aborts without SecurityAuditor review (SEV-1)
+    Note over Guard: Substring APPROVE triggers false stop (SEV-1)
+```
+
+**Step 2: Speaker-Selection Starvation (Bug 2)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Sel as Selector Manager
+    participant Coder as Coder Agent
+    participant Sec as SecurityAuditor
+
+    Note over Sel,Sec: Post-hotfix: Sel bounces Coder <-> Linter 20 turns
+    loop 20 turns (Coder=10, Linter=10, Sec=0)
+        Sel->>Coder: Formatting nitpick turn
+        Coder-->>Sel: Minor style update
+    end
+    Note over Sec: SecurityAuditor gets 0 turns before MaxMessage(20)
 ```
 
 ### Root Cause Analysis

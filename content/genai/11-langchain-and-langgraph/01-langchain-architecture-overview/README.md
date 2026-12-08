@@ -21,34 +21,23 @@ Beginning in **`v0.1`**, hardened across **`v0.2` / `v0.3`** (full Pydantic v2 a
 
 Think of the modern LangChain stack as concentric dependency rings: **`langchain-core`** defines the stable inner **Ports** (interfaces and the `Runnable` execution protocol), **`langchain-<provider>`** partner packages implement verified **Adapters**, **`langgraph`** executes stateful cyclic workflows atop those Runnables, and **`langsmith`** observes callback events out-of-band.
 
+**Step 1: Hexagonal Core & Outer Adapters**
+
+```mermaid
+flowchart LR
+    Partner["langchain-openai /<br/>anthropic / qdrant"] -->|"Implements ports"| LCore["langchain-core<br/>(Runnable, BaseChatModel,<br/>BaseMessage)"]
+    Comm["langchain-community"] -.->|"Avoid in domain"| LCore
+    Split["langchain-text-splitters"] -.->|"Edge only"| LCore
+    Domain["Your Domain Services<br/>(langchain-core only)"] -->|"Interfaces only"| LCore
+```
+
+**Step 2: Orchestration & Out-of-Band Telemetry**
+
 ```mermaid
 flowchart TD
-    subgraph Edge["Composition Root and Outer Adapters"]
-        Partner["langchain-openai / langchain-anthropic / langchain-qdrant"]
-        Comm["langchain-community (Unstable Community Integrations)"]
-        Split["langchain-text-splitters"]
-    end
-
-    subgraph Orchestration["Orchestration and Runtime"]
-        LC["langchain (High-Level Chains and Helpers)"]
-        LG["langgraph (Stateful Graphs, Cycles, Checkpointing)"]
-    end
-
-    subgraph Core["Hexagonal Domain Boundary"]
-        LCore["langchain-core (Runnable, BaseChatModel, BaseMessage, Callbacks)"]
-        Domain["Your Domain Services (Depends ONLY on langchain-core)"]
-    end
-
-    subgraph Obs["Out-of-Band Telemetry"]
-        LS["langsmith (Async Callback Trace Ingestion)"]
-    end
-
-    Domain -->|"Imports interfaces only"| LCore
-    Partner -->|"Implements ports"| LCore
-    LC -->|"Composes"| LCore
-    LG -->|"Runs Runnables in nodes"| LCore
-    Comm -.->|"Avoid in domain"| LCore
-    LCore -.->|"Non-blocking async spans"| LS
+    LC["langchain<br/>(High-Level Chains)"] -->|"Composes"| LCore["langchain-core"]
+    LG["langgraph<br/>(Stateful Graphs & Checkpoints)"] -->|"Runs Runnables in nodes"| LCore
+    LCore -.->|"Non-blocking async spans"| LS["langsmith<br/>(Async Callback Ingestion)"]
 ```
 
 ### The `Runnable` Protocol: Universal Execution Contract
@@ -123,23 +112,37 @@ A developer added a document Q&A endpoint to an existing FastAPI microservice. C
 1. **Dependency Bloat & Coupling:** Pulling `langchain_community` inside `services/` dragged `42` transitive packages into the production container and triggered `3` security scanner CVEs from unused legacy connectors.
 2. **Event-Loop Freeze Under Streaming:** During canary testing, every `150`-token answer fired `on_llm_new_token` `150` times synchronously on the FastAPI Uvicorn thread, executing `150` blocking `requests.post` calls (`~25 ms` each) and freezing concurrent async coroutines on the worker pod.
 
+**Step 1: Request Enters Event Loop & Fires Sync Callback**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor User as Client Browser
-    participant API as FastAPI Service (Domain coupled to community)
+    participant API as FastAPI Service
     participant CB as Sync AuditCallbackHandler
-    participant LogAPI as Compliance HTTP Endpoint
 
     User->>API: POST /qa/stream
-    API->>API: Invoke ChatOpenAI.astream() on event loop
-    loop Every streamed token (150 times)
+    API->>API: ChatOpenAI.astream() on event loop
+    loop Every streamed token (150x)
         API->>CB: on_llm_new_token(token)
-        CB->>LogAPI: Synchronous requests.post (blocks event loop ~25ms)
+    end
+```
+
+**Step 2: Blocking HTTP Log Call Stalls Concurrent Users**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant API as FastAPI Service
+    participant CB as Sync AuditCallbackHandler
+    participant LogAPI as Compliance Endpoint
+
+    loop 150 tokens per answer
+        CB->>LogAPI: Sync requests.post (~25ms block)
         LogAPI-->>CB: 200 OK
     end
-    Note over API,User: Total added stall = 150 x 25ms = 3,750ms across concurrent users
-    API-->>User: Delayed final SSE tokens (p99 = 4.8s)
+    Note over API,LogAPI: Total stall = 150 x 25ms = 3,750ms across users
+    API-->>API: Delayed SSE tokens (p99 = 4.8s)
 ```
 
 ### Root Cause Analysis

@@ -21,14 +21,22 @@ In quick prototypes, engineers glue prompts, vector retrievers, LLM calls, and p
 
 Every core LangChain primitive (`ChatPromptTemplate`, `BaseChatModel`, `Retriever`, `OutputParser`, `RunnableLambda`) implements `Runnable[Input, Output]`. Chaining them with `|` (Python `__or__` / `__ror__`) or `.pipe()` (TypeScript) constructs an executable DAG (`RunnableSequence` and `RunnableParallel`) whose stages propagate configuration, cancellation, streaming generators, and trace IDs automatically.
 
+**Step 1: Parallel Retrieval & Context Assignment**
+
 ```mermaid
-flowchart LR
+flowchart TD
     In["Input Dict {question}"] --> Par["RunnableParallel (Fan-Out)"]
     Par -->|"max_concurrency=8"| Ret["Retriever (docs)"]
     Par -->|"Passthrough"| Pass["question"]
-    Ret --> Assign["RunnablePassthrough.assign (add context)"]
+    Ret --> Assign["RunnablePassthrough.assign<br/>(add context)"]
     Pass --> Assign
-    Assign --> Prompt["ChatPromptTemplate"]
+```
+
+**Step 2: Prompt, Model Resilience & Output Parsing**
+
+```mermaid
+flowchart TD
+    Assign["Enriched Dict {question, context}"] --> Prompt["ChatPromptTemplate"]
     Prompt --> Model["Model.with_retry().with_fallbacks()"]
     Model --> Parser["OutputParser / Strict Schema"]
     Parser --> Out["invoke / batch / stream / astream_events"]
@@ -108,22 +116,32 @@ A customer-experience engineering team launched a unified LCEL support router ru
 1. **Blocking HTTP Call Inside an `async def` `RunnableLambda`:** Inside `RunnableParallel({"crm": RunnableLambda(fetch_crm_async), "kb": retriever})`, an engineer wrote `async def fetch_crm_async(state): return requests.get(CRM_URL, timeout=2.0).json()`. Because `fetch_crm_async` was declared `async def`, LCEL ran it directly on the main asyncio loop. When the CRM endpoint slowed to `650 ms`, `22` concurrent chat requests serialized into `22 * 650 ms = 14.3 s`—freezing *all* SSE token streaming across the worker!
 2. **Unbounded `abatch()` + Jitterless `.with_retry()`:** Simultaneously, the cron worker called `chain.abatch(tickets)` with default `max_concurrency=None` across `180` tickets, using `.with_retry(stop_after_attempt=4, wait_exponential_jitter=False)`. All `180` requests fired in the same `20 ms` burst, exceeding the `100` RPM org cap and slamming the API in synchronized retry waves that starved live user chat requests of rate-limit tokens.
 
+**Step 1: Unbounded Batch Burst Triggers 429 Cascade**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Users as Live Chat Users (22 concurrent)
-    actor Cron as Bulk Tagging Cron (180 tickets)
-    participant AsyncLoop as FastAPI Asyncio Event Loop
-    participant CRM as Slow CRM API (650ms)
-    participant LLM as Primary LLM API (100 RPM Cap)
+    actor Cron as Bulk Cron (180 tickets)
+    participant LLM as Primary LLM (100 RPM Cap)
 
-    Cron->>LLM: chain.abatch(180) with max_concurrency=None
-    LLM-->>Cron: HTTP 429 Rate Limit Exceeded (all waves synchronized)
+    Cron->>LLM: chain.abatch(180) max_concurrency=None
+    LLM-->>Cron: HTTP 429 Rate Limit (synchronized waves)
     Note over Cron: Retry without jitter re-fires burst together
-    Users->>AsyncLoop: 22 concurrent astream() requests
-    AsyncLoop->>CRM: async def RunnableLambda calls blocking requests.get()
-    Note over AsyncLoop: Main event loop frozen 650ms per request = 14.3s stall
-    AsyncLoop-->>Users: SSE TTFT 14.2s -> 504 Gateway Timeout
+```
+
+**Step 2: Blocking Sync I/O Freezes FastAPI Event Loop**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Users as Live Users (22 concurrent)
+    participant EventLoop as FastAPI Event Loop
+    participant CRM as Slow CRM API (650ms)
+
+    Users->>EventLoop: 22 concurrent astream() requests
+    EventLoop->>CRM: async def calls blocking requests.get()
+    Note over EventLoop: Event loop frozen 650ms x 22 = 14.3s stall
+    EventLoop-->>Users: SSE TTFT 14.2s -> 504 Gateway Timeout
 ```
 
 ### Root Cause Analysis

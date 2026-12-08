@@ -25,16 +25,32 @@ LangChain's `BaseChatModel` and `BaseMessage` abstractions normalize these wire 
 
 Every call to a `BaseChatModel` compiles a typed sequence of `BaseMessage` objects through a provider serializer, enforces transport/concurrency limits, and normalizes the provider's payload back into an `AIMessage` (or stream of `AIMessageChunk` deltas).
 
+**Step 1: Message Algebra Validation & Provider Dispatch**
+
+```mermaid
+flowchart TD
+    Msgs["Sequence of BaseMessage<br/>(System, Human, AI tool_calls, Tool)"] --> Val["Message Algebra Check<br/>(Adjacency + ID Pairing)"]
+    Val -->|"Orphan ToolMessage"| Err["HTTP 400 Fail-Fast<br/>(Do NOT Fallback)"]
+    Val -->|"Valid"| Model["BaseChatModel<br/>(.invoke / .stream / .batch)"]
+    Model -->|"Provider Adapter"| Wire["OpenAI / Anthropic / Gemini Wire"]
+```
+
+**Step 2: Response Normalization & Fallback Routing**
+
+**Step 2a: Streaming Deltas & Structured Output Gate**
+
+```mermaid
+flowchart TD
+    Wire["Provider Wire Payload"] -->|"Stream"| Chunks["AIMessageChunk Deltas (Merge via +)"]
+    Wire -->|"Single / Batch"| AI["Normalized AIMessage"]
+    AI -->|"Optional Gate"| SO[".with_structured_output(include_raw=True)"]
+```
+
+**Step 2b: Transient Error Fallback Routing**
+
 ```mermaid
 flowchart LR
-    Msgs["Sequence of BaseMessage (System, Human, AI with tool_calls, Tool with tool_call_id)"] --> Val["Message Algebra Check (Adjacency + ID Pairing)"]
-    Val -->|"Valid"| Model["BaseChatModel (.invoke / .stream / .batch)"]
-    Val -->|"Orphan ToolMessage"| Err["HTTP 400 Fail-Fast (Do NOT Fallback)"]
-    Model -->|"Provider Adapter"| Wire["OpenAI / Anthropic / Gemini Wire Payload"]
-    Wire -->|"Stream"| Chunks["AIMessageChunk Deltas (Merge via +)"]
-    Wire -->|"Single / Batch"| AI["Normalized AIMessage (content, tool_calls, usage_metadata)"]
-    AI -->|"Optional Gate"| SO[".with_structured_output(Schema, include_raw=True)"]
-    Wire -->|"429 / 503 Timeout"| FB[".with_fallbacks(BackupModel)"]
+    Wire["Provider Wire"] -->|"429 / 503"| FB[".with_fallbacks(BackupModel)"]
 ```
 
 ### Canonical Message Role Algebra & Types (`langchain_core.messages`)
@@ -147,17 +163,16 @@ An order-refund assistant built with `ChatOpenAI` + `.bind_tools(...)` + `.with_
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Support Worker (history[-6:])
+    participant App as Support Worker
     participant Pri as Primary ChatOpenAI
     participant FB as Fallback ChatAnthropic
 
-    Note over App: Naive slice cuts AIMessage(tool_calls) leaving orphan ToolMessage(c2, c3)
+    Note over App: Slice history[-6:] drops AIMessage, leaving orphan ToolMessage
     App->>Pri: Invoke with broken message array
-    Pri-->>App: HTTP 400 Invalid tool_call_id sequence
-    Note over App: .with_fallbacks() catches broad Exception (including 400!)
-    App->>FB: Replay identical broken message array to Anthropic
+    Pri-->>App: HTTP 400 Invalid tool_call_id
+    Note over App: .with_fallbacks() catches broad Exception
+    App->>FB: Replay identical broken array
     FB-->>App: HTTP 400 unexpected tool_use_id
-    App-->>App: User session permanently bricked until thread reset
 ```
 
 ### Root Cause Analysis

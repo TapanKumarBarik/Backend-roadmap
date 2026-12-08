@@ -31,27 +31,20 @@ Production agents operate on **two distinct short-term state planes** that are r
 
 Once an agent finishes a step and executes a tool or emits a final answer, keeping verbatim `<scratchpad>` prose inside future turns wastes precious context budget and anchors the model on superseded hypotheses. **Commit the decision and the authoritative tool observation to working memory; strip or externalize the ephemeral scratchpad.**
 
+**Step 1: Three-Zone Context Layout (KV-Cache Anchor to Raw Tail)**
+
 ```mermaid
-flowchart LR
-    subgraph ZoneA["Zone A: Immutable Pinned Prefix (KV-Cache Anchor)"]
-        Sys["System Prompt + Safety Constraints (B_sys)"]
-        Tools["Static Ordered Tool Schemas (B_tools)"]
-    end
+flowchart TD
+    ZoneA["Zone A: Immutable Prefix<br/>(System + Static Tools)"] --> ZoneB["Zone B: Compacted Epoch<br/>(Digest + Stale Obs)"]
+    ZoneB --> ZoneC["Zone C: Active Tail<br/>(Turns + Ephemeral Scratchpad)"]
+```
 
-    subgraph ZoneB["Zone B: Compacted Epoch History"]
-        Digest["Rolling Epoch Digest (Stripped Scratchpads)"]
-        StaleObs["Compacted Stale Tool Payloads (Summary + Ref ID)"]
-    end
+**Step 2: Epoch Compaction & Atomic Eviction**
 
-    subgraph ZoneC["Zone C: Active Atomic Tail (Raw Verbatim)"]
-        Turn1["Atomic Unit: User Turn"]
-        Turn2["Atomic Unit: Assistant tool_calls + All Matching tool Results"]
-        Scratch["Step-Local Ephemeral Scratchpad (Stripped After Step Commit)"]
-    end
-
-    ZoneA --> ZoneB --> ZoneC
-    ZoneC -->|"Overflow >= tau_compact"| CompactGate["Epoch Compaction & Atomic Eviction"]
-    CompactGate -->|"Preserves Zone A Byte-for-Byte"| ZoneB
+```mermaid
+flowchart TD
+    ZoneC["Zone C Overflow >= tau_compact"] --> CompactGate["Epoch Compaction & Atomic Eviction"]
+    CompactGate -->|"Preserves Zone A Byte-for-Byte"| ZoneB["Append Digest & Ref IDs to Zone B"]
 ```
 
 ### Quantitative Mechanics: Token Budget & Prefix Cost Math
@@ -142,15 +135,13 @@ sequenceDiagram
     participant Trimmer as Naive Window / Hotfix
     participant API as Model Provider API
 
-    Note over AgentLoop,Trimmer: Step 8 emits 1 assistant message plus 3 tool responses
-    AgentLoop->>Trimmer: Trim messages[-8:] before next completion
-    Trimmer-->>AgentLoop: Drops assistant parent and leaves orphaned tool tc_5 at idx 1
-    AgentLoop->>API: POST /chat/completions with orphaned role=tool
-    API-->>AgentLoop: HTTP 400 Invalid tool_call_id sequence
-    AgentLoop->>API: Naive retry loop fires 5x per failed thread (rate-limit storm)
-    Note over Trimmer,API: Emergency hotfix mutates system prompt summary every turn
-    Trimmer->>API: POST with dynamically rewritten index 0 prefix
-    API-->>Trimmer: HTTP 200 OK but cached_tokens=0 (4.2x cost spike)
+    AgentLoop->>Trimmer: Trim messages[-8:] (1 asst + 3 tool msgs)
+    Trimmer-->>AgentLoop: Drops assistant parent, orphans tc_5 at idx 1
+    AgentLoop->>API: POST with orphaned role=tool
+    API-->>AgentLoop: HTTP 400 Invalid tool_call_id (retried 5x!)
+    Note over Trimmer,API: Hotfix mutates system prompt summary every turn
+    Trimmer->>API: POST with rewritten index 0 prefix
+    API-->>Trimmer: HTTP 200 OK but cached_tokens=0 (4.2x cost)
 ```
 
 ### Root Cause Analysis

@@ -41,24 +41,38 @@ Every message exchanged between an MCP Client and MCP Server is UTF-8 encoded JS
 4. **Batching Evolution (`2025-03-26` vs. `2025-06-18+`):**
    - Generic JSON-RPC 2.0 permits JSON array batching (`[{...}, {...}]`). MCP briefly permitted batching in `2025-03-26`, then **removed JSON-RPC batching in `2025-06-18`** to simplify stream correlation, per-request HTTP SSE framing, and bidirectional server requests. Compliant `2025-06-18+` peers reject top-level JSON arrays with `-32600 Invalid Request`.
 
+**Step 1: Wire Parse & Envelope Validation**
+
 ```mermaid
-flowchart LR
-    Wire["Incoming UTF-8 Wire Message"] --> Parse{"Valid UTF-8 JSON?"}
-    Parse -->|"No"| E32700["Emit -32700 Parse Error (id: null)"]
-    Parse -->|"Yes"| Shape{"JSON Object & jsonrpc == 2.0?"}
-    Shape -->|"No (or Batch Array on 2025-06-18+)"| E32600["Emit -32600 Invalid Request"]
-    Shape -->|"Yes"| HasId{"Has id field?"}
+flowchart TD
+    Wire["UTF-8 Msg"] --> Parse["Valid JSON?"]
+    Parse -->|"No"| E32700["-32700 Parse Error"]
+    Parse -->|"Yes"| Shape["Object + 2.0?"]
+    Shape -->|"No / Array"| E32600["-32600 Invalid Req"]
+    Shape -->|"Yes"| Step2["To Step 2: Dispatch"]
+```
 
-    HasId -->|"No (Notification)"| Notif["Dispatch Notification Handler -> ZERO Reply Permitted"]
-    HasId -->|"Yes"| HasResultErr{"Has result or error?"}
+**Step 2: Notification, Response & Request Dispatch**
 
-    HasResultErr -->|"Yes (Response)"| Correlate["Lookup Pending Future by (type, id) -> Resolve & Evict"]
-    HasResultErr -->|"No (Request)"| ValidId{"id is non-null int or str?"}
-    ValidId -->|"No (null / bool / float)"| E32600
-    ValidId -->|"Yes"| MethodCheck{"Known Method & Valid Params?"}
-    MethodCheck -->|"Unknown Method"| E32601["Emit -32601 Method Not Found"]
-    MethodCheck -->|"Bad Params"| E32602["Emit -32602 Invalid Params"]
-    MethodCheck -->|"Valid"| Exec["Register In-Flight Token -> Execute -> Emit Single Response"]
+```mermaid
+flowchart TD
+    Msg["Valid Envelope"] --> HasId{"Has id?"}
+    HasId -->|"No"| Notif["Notification (0 Reply)"]
+    HasId -->|"Yes"| Kind{"result/error?"}
+    Kind -->|"Yes"| Corr["Resolve Future"]
+    Kind -->|"No"| Step3["To Step 3: Execute"]
+```
+
+**Step 3: Request ID, Method & Execution**
+
+```mermaid
+flowchart TD
+    Req["Request"] --> ValidId["Valid id?"]
+    ValidId -->|"No"| E32600["-32600 Invalid Req"]
+    ValidId -->|"Yes"| MC["Method & Params?"]
+    MC -->|"Unk"| E32601["-32601"]
+    MC -->|"Bad"| E32602["-32602"]
+    MC -->|"OK"| Exec["Run -> 1 Reply"]
 ```
 
 ### Standard JSON-RPC 2.0 Error Code Space
@@ -137,24 +151,36 @@ A fintech engineering team built an internal Node/Python MCP proxy pooling long-
 2. **Error Loop on Malformed Notification:** When an upstream client aborted a call and accidentally sent a buggy `notifications/cancelled` missing `requestId`, the server replied with a JSON-RPC `-32602` error envelope containing `"id": null`. The client proxy attempted to correlate `"id": null`, crashed its parser loop, and triggered aggressive reconnect storms.
 3. **Unthrottled Progress Loop:** A `400,000`-row Snowflake export loop called `emit_progress()` on *every single row*, generating `400,000` JSON-RPC `notifications/progress` frames in `6 seconds`—exhausting the socket write buffer and starving all `ping` and cancellation frames behind the queue.
 
+**Failure 1: Worker ID Reset & Coercion Collision**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor TenantA as Client Worker A (Restarted)
-    actor TenantB as Client Worker B (Active)
-    participant Proxy as Multiplexed MCP Proxy
-    participant Server as Analytics MCP Server
+    actor Workers as Workers A & B
+    participant Proxy as Multiplexed Proxy
+    participant Server as Analytics Server
 
-    TenantB->>Proxy: tools/call id="3" (Customer B Ledger)
+    Workers->>Proxy: Worker B tools/call id="3" (B Ledger)
     Proxy->>Server: Forward id="3"
-    Note over TenantA: Worker A restarts with nextId=1..3
-    TenantA->>Proxy: tools/call id=3 (Customer A Balance)
-    Proxy->>Server: Forward id=3 (coerced key "3" overwrites B!)
-    Server-->>Proxy: Response id="3" (Customer B Ledger)
-    Proxy-->>TenantA: Correlates coerced "3" -> Delivers B Ledger to Tenant A (SEV-1!)
+    Note over Workers: Worker A restarts with nextId=1..3
+    Workers->>Proxy: Worker A tools/call id=3 (A Balance)
+    Proxy->>Server: Forward id=3 (key "3" overwrites B)
+    Server-->>Proxy: Response id="3" (B Ledger)
+    Proxy-->>Workers: Delivers B Ledger to Tenant A (SEV-1)
+```
+
+**Failure 2: Progress Flood & Illegal Notification Error**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Proxy as Multiplexed Proxy
+    participant Server as Analytics Server
+
     Note over Server: 400k unthrottled notifications/progress flood queue
-    TenantB->>Proxy: notifications/cancelled (missing requestId)
-    Server-->>Proxy: Illegal error reply id=null to notification -> Proxy parser crash
+    Proxy->>Server: notifications/cancelled (missing requestId)
+    Server-->>Proxy: Illegal error id=null to notification
+    Note over Proxy: Proxy parser crashes & enters reconnect storm
 ```
 
 ### Root Cause Analysis

@@ -23,18 +23,25 @@ Left unhardened, naive Supervisors suffer three crippling production failures: (
 
 In a production Supervisor graph, every worker runs inside its own **isolated private scratchpad**, communicates back to the Supervisor via compact **distilled deltas**, and obeys strict deterministic routing and cycle guards:
 
+**Step 1: Schema-Enforced Routing & Fast-Path Forwarding**
+
+```mermaid
+flowchart LR
+    User["Request"] --> Sup["Stateful<br/>Supervisor"]
+    Sup -->|"billing"| W1["Billing Worker"]
+    Sup -->|"compliance"| W2["Compliance"]
+    Sup -->|"forward"| Fast["Direct Output"]
+    Sup -->|"FINISH"| Final["Final Answer"]
+```
+
+**Step 2: Scoped HandoffDeltas & Cycle Guards**
+
 ```mermaid
 flowchart TD
-    User["User Request"] --> Sup["Stateful Supervisor (Control Router + Ledger)"]
-    Sup -->|"Command(goto='billing', brief)"| W1["Worker A: Billing (Isolated Scratchpad)"]
-    Sup -->|"Command(goto='compliance', brief)"| W2["Worker B: Compliance (Isolated Scratchpad)"]
-    Sup -->|"forward_message(from='billing')"| FastOut["Direct Verified Output (Zero Rewrite)"]
-    Sup -->|"Command(goto='FINISH')"| Final["Supervisor Final Answer"]
-
-    W1 -->|"HandoffDelta (<=300 tok, NOT raw tool JSON)"| Guard["Cycle & No-Progress Guard (pair_cap + state_hash)"]
-    W2 -->|"HandoffDelta (<=300 tok, NOT raw tool JSON)"| Guard
-    Guard -->|"Allowed"| Sup
-    Guard -->|"Cycle or No-Progress Tripped"| Fallback["Deterministic Escalation / Partial Resolution"]
+    W1["Worker A (Scratchpad)"] -->|"HandoffDelta (<=300 tok)"| Guard["Cycle & No-Progress Guard"]
+    W2["Worker B (Scratchpad)"] -->|"HandoffDelta (<=300 tok)"| Guard
+    Guard -->|"Allowed"| Sup["Stateful Supervisor"]
+    Guard -->|"Cycle Tripped"| Fallback["Escalation / Partial Result"]
 ```
 
 ### Four Core Engineering Mechanisms
@@ -90,26 +97,37 @@ Two independent defects hit production simultaneously on cross-border EU VAT upg
 1. **Ping-Pong & Context Explosion (`MAST Step Repetition`):** When a customer lacked a legacy `vat_exempt_code` in PostgreSQL, `LedgerAgent` dumped `9,800` tokens of raw table rows and reported `"VAT status missing"`. The Supervisor routed to `TaxAgent` (`"Determine VAT rule"`), which needed the billing timestamp from `LedgerAgent` and routed back. Without a pair-transition cap or state-progress hash, the Supervisor ping-ponged `TaxAgent <-> LedgerAgent` across all `25` allowed steps—growing context past `120k` tokens per ticket before aborting.
 2. **Supervisor Paraphrase Drift:** On *successful* calculations where `LedgerAgent` computed an exact `"4.125% prorated credit (\$1,482.37)"`, the Supervisor rewrote it for tone into `"an approximate 4.1% credit of \$1,482"`, violating financial disclosure precision and triggering automated audit alerts!
 
+**Step 1: Raw SQL Bloat & Missing Field**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Cust as Enterprise Billing Query
-    participant Sup as Unhardened Supervisor
-    participant Ledger as LedgerAgent (Shared Thread)
-    participant Tax as TaxAgent (Shared Thread)
+    actor Cust as Billing Query
+    participant Sup as Supervisor
+    participant Ledger as LedgerAgent
 
-    Note over Sup,Tax: Full raw SQL logs shared in messages array and Supervisor rewrites answers
-    Cust->>Sup: Compute prorated VAT credit for EU mid-cycle upgrade
-    Sup->>Ledger: Fetch invoice ledger and VAT fields
-    Ledger-->>Sup: Appends 9.8k raw SQL JSON (vat_exempt_code is null)
-    loop Repeats 12 times until recursion_limit=25 without cycle guard
+    Note over Sup,Ledger: Raw SQL logs shared in messages array
+    Cust->>Sup: Compute EU mid-cycle VAT credit
+    Sup->>Ledger: Fetch invoice ledger & VAT fields
+    Ledger-->>Sup: 9.8k raw JSON (vat_exempt_code null)
+```
+
+**Step 2: Ping-Pong Loop & Paraphrase Drift**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Sup as Supervisor
+    participant Tax as TaxAgent
+    participant Ledger as LedgerAgent
+
+    loop 12x until recursion_limit=25
         Sup->>Tax: Determine VAT exemption rule
-        Tax-->>Sup: Need ledger upgrade timestamp to confirm
+        Tax-->>Sup: Need ledger upgrade timestamp
         Sup->>Ledger: Re-verify VAT timestamp
-        Ledger-->>Sup: Appends same 9.8k raw rows with vat_exempt_code null
+        Ledger-->>Sup: Repeats 9.8k raw rows (null VAT)
     end
-    Note over Sup: Other happy-path quotes hit paraphrase drift - 4.125% rewritten as approx 4.1%
-    Sup-->>Cust: Times out at step 25 or emits rounded financial quote (SEV-1)
+    Note over Sup: Happy paths hit drift — 4.125% -> ~4.1% (SEV-1)
 ```
 
 ### Root Cause Analysis

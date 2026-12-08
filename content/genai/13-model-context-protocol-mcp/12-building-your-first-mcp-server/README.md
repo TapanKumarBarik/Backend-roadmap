@@ -23,32 +23,22 @@ The official Python SDK (`mcp`) provides both **`FastMCP`** (fast, type-hint-dri
 
 ## 1. Python MCP SDK Architecture: `FastMCP` vs. `lowlevel.Server`
 
+**Layer 1: Developer Decorators & SDK Core**
+
 ```mermaid
-flowchart LR
-    subgraph App["Developer Server Code"]
-        Dec["@mcp.tool / @mcp.resource / @mcp.prompt"]
-        Lifespan["@asynccontextmanager app_lifespan (DB + HTTP Pools)"]
-        Ctx["Context Injection (ctx.info, report_progress, read_resource)"]
-    end
+flowchart TD
+    Dec["@mcp.tool / resource / prompt"] --> Fast["FastMCP (Pydantic)"]
+    Life["app_lifespan + Context"] --> Fast
+    Fast -->|"Delegates"| Low["lowlevel.Server"]
+```
 
-    subgraph SDK["Official Python mcp SDK"]
-        Fast["FastMCP (Inspect Signatures + Pydantic Schema)"]
-        Low["mcp.server.lowlevel.Server (Manual Protocol Routing)"]
-        SessMgr["StreamableHTTPSessionManager / Stdio Loop"]
-    end
+**Layer 2: Session Manager & Transport Wiring**
 
-    subgraph Wire["Transports & Guardrails"]
-        Stdio["stdio (fd=1 JSON-RPC ONLY, Logs -> fd=2 stderr)"]
-        HTTP["Streamable HTTP (FastAPI/Starlette + lifespan)"]
-    end
-
-    Dec --> Fast
-    Lifespan -->|"yield SharedState"| Fast
-    Ctx --> Fast
-    Fast -->|"Delegates Internally"| Low
-    Low --> SessMgr
-    SessMgr --> Stdio
-    SessMgr --> HTTP
+```mermaid
+flowchart TD
+    Low["lowlevel.Server"] --> Sess["SessionManager / Stdio"]
+    Sess --> Stdio["stdio (fd=1 JSON, fd=2 Logs)"]
+    Sess --> HTTP["Streamable HTTP (FastAPI)"]
 ```
 
 ### `FastMCP` Decorator Mechanics (`mcp.server.fastmcp`)
@@ -143,18 +133,15 @@ An engineering team migrated an internal SQL/HTTP MCP server from local `stdio` 
 sequenceDiagram
     autonumber
     actor Client as Remote MCP Client
-    participant FastAPI as FastAPI Host (No Lifespan Wired)
-    participant McpApp as mcp.streamable_http_app()
+    participant FastAPI as FastAPI + McpApp
     participant Tool as fetch_order Tool
 
     Client->>FastAPI: POST /mcp (initialize)
-    FastAPI->>McpApp: Forward ASGI HTTP request
-    Note over McpApp: SessionManager task group never started!
-    McpApp-->>Client: 500 RuntimeError Task group is not initialized
-    Note over FastAPI,Tool: After lifespan patch under 180 req/s load...
-    Client->>Tool: Repeated tools/call
-    Tool->>Tool: Creates new httpx.AsyncClient per call -> 10,800 TIME_WAIT sockets
-    Tool-->>Client: isError true Cannot assign requested address (SEV-2)
+    Note over FastAPI: SessionManager task group never started
+    FastAPI-->>Client: 500 RuntimeError (Task group not init)
+    Note over Client,Tool: After lifespan patch under 180 req/s load
+    Client->>Tool: Repeated tools/call (new httpx per call)
+    Tool-->>Client: 10,800 TIME_WAIT -> Cannot assign addr (SEV-2)
 ```
 
 ### Root Cause Analysis

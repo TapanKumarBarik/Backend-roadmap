@@ -26,20 +26,34 @@ Senior AI engineers evaluate frameworks as **cost-vs-leverage architectural boun
 
 LLM engineering frameworks sit on a complexity spectrum bounded by **workflow topology** (linear request-response vs. cyclic stateful graphs) and **operational requirements** (single-provider speed vs. multi-provider portability and durable checkpoints).
 
-```mermaid
-flowchart TD
-    Req["Incoming LLM Workload"] --> Q1{"Needs cycles, crash recovery, or multi-hour HITL pause?"}
-    Q1 -->|"Yes"| LG["LangGraph (Explicit Checkpointed State Graph)"]
-    Q1 -->|"No"| Q2{"More than 2 hops, multi-provider swap, or unified tracing?"}
-    Q2 -->|"No"| SDK["Thin Owned SDK Wrapper (openai / anthropic + stdlib)"]
-    Q2 -->|"Yes"| LC["langchain-core (Runnable Pipeline + Partner Package)"]
+**Step 1: Framework Selection Decision Tree**
 
-    LG --> Tax["Watch Abstraction Taxes"]
-    LC --> Tax
-    Tax --> T1["Stack-Trace Proxy Indirection"]
-    Tax --> T2["Multi-Layer Retry Amplification"]
+**Step 1a: Workload Routing to LangGraph vs. Thin SDK / `langchain-core`**
+
+```mermaid
+flowchart LR
+    Req["LLM Workload"] --> Q1{"Cycles / Crash<br/>/ HITL?"}
+    Q1 -->|"Yes"| LG["LangGraph"]
+    Q1 -->|"No"| Q2{"> 2 hops /<br/>Tracing?"}
+```
+
+**Step 1b: Single-Hop SDK vs. `langchain-core` Runnable Pipeline**
+
+```mermaid
+flowchart LR
+    Q2{"> 2 hops, provider swap,<br/>or tracing?"} -->|"No"| SDK["Thin SDK Wrapper"]
+    Q2 -->|"Yes"| LC["langchain-core"]
+```
+
+**Step 2: Abstraction Taxes to Watch**
+
+```mermaid
+flowchart LR
+    FW["LangGraph /<br/>langchain-core"] --> Tax["Taxes"]
+    Tax --> T1["Stack-Trace Indirection"]
+    Tax --> T2["Retry Amplification"]
     Tax --> T3["Implicit Prompt Mutation"]
-    Tax --> T4["Dependency Churn & Bloat"]
+    Tax --> T4["Dependency Bloat"]
 ```
 
 ### What Frameworks Actually Buy You (Legitimate Engineering Value)
@@ -119,24 +133,38 @@ A SaaS operations team built an automated support ticket router using a legacy L
 2. **Minor Framework Upgrade Mutation:** During a Friday dependency update, a legacy high-level QA wrapper subtly altered two whitespace/wording lines in its internal built-in system prompt prefix before concatenating the company's `1,800`-token classification rubric.
 3. **Cascade:** At 02:00 UTC Saturday, a brief `12`-second upstream `429 Rate Limit` event tripped worker timeouts. Instead of `3` clean retries per job, each failing ticket triggered up to $3 \times 4 \times 3 = 36$ upstream LLM calls, locking worker concurrency behind exponential backoffs and saturating TPM limits for `42` minutes. Simultaneously, the hidden prefix edit invalidated byte-exact prompt caching on every request for `48` hours, adding **\$14,200** in uncached prefill charges.
 
+**Step 1: Inner SDK & Framework Retry Amplification (12 Calls)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant FW as Legacy Chain (with_retry=3)
+    participant SDK as OpenAI SDK (max_retries=2)
+    participant LLM as Upstream Provider API
+
+    Note over FW,SDK: Minor upgrade changed prompt prefix — 92% KV cache busted
+    FW->>SDK: Invoke chain (FW attempt 1 of 4)
+    SDK->>LLM: POST /chat/completions (uncached)
+    LLM-->>SDK: 429 Rate Limit Exceeded
+    Note over SDK: SDK retries 2 more times (3 total)
+    SDK-->>FW: RateLimitError after 3 calls
+    Note over FW: FW retries 3 more times (3 x 4 = 12 calls)
+```
+
+**Step 2: Outer SQS Redelivery Multiplier (36 Calls Total)**
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant SQS as SQS Worker (maxReceive=3)
-    participant FW as Legacy Chain (.with_retry=3)
-    participant SDK as OpenAI SDK (max_retries=2)
+    participant FW as Legacy Chain
     participant LLM as Upstream Provider API
 
-    Note over FW,SDK: Hidden prompt prefix changed by minor upgrade, busting 92% KV cache
     SQS->>FW: Deliver ticket job #1 (attempt 1 of 3)
-    FW->>SDK: Invoke chain (FW attempt 1 of 4)
-    SDK->>LLM: POST /chat/completions (uncached prefix)
-    LLM-->>SDK: 429 Rate Limit Exceeded
-    Note over SDK: SDK sleeps and retries 2 more times (3 total)
-    SDK-->>FW: RateLimitError propagated after 3 calls
-    Note over FW: FW sleeps and retries 3 more times (3 x 4 = 12 calls)
+    FW->>LLM: Emits 12 amplified calls
     FW-->>SQS: Worker timeout after 12 calls
-    SQS->>FW: Redeliver job #2 and #3 (12 x 3 = 36 total calls)
+    SQS->>FW: Redeliver job #2 and #3
+    Note over SQS,LLM: Total = 12 x 3 = 36 calls per failed ticket
 ```
 
 ### Root Cause Analysis

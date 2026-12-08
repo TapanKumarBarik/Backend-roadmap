@@ -23,21 +23,29 @@ In older LangGraph versions, engineers configured static breakpoints at compile 
 
 Modern LangGraph replaces static breakpoints with the dynamic **`interrupt(value)`** function and **`Command(resume=...)`** primitive:
 
+**Step 1a: Prepare & Interrupt Gate**
+
 ```mermaid
-flowchart TD
-    Req["HTTP POST /runs (thread_id)"] --> Prep["1. Prepare Node (Read-Only Analysis / Draft Args)"]
-    Prep --> Gate["2. Approval Gate Node (interrupt at Top of Node)"]
-    Gate -->|"First Pass: Raises GraphInterrupt"| Save["3. Checkpointer Persists Snapshot + Interrupt Payload"]
-    Save -->|"Worker Released (0 Active RAM)"| HTTP202["HTTP 202 PAUSED + Review UI"]
+flowchart LR
+    Req["POST /runs<br/>(thread_id)"] --> Prep["1. Prepare Node<br/>(Read-Only)"] --> Gate["2. Gate Node<br/>(interrupt Line 1)"]
+```
 
-    HTTP202 -->|"Human Action or SLA Cron"| Resume["4. HTTP POST /resume: Command(resume=decision)"]
-    Resume --> Reenter["5. Re-Run Approval Gate Node From Line 1"]
-    Reenter -->|"interrupt() Consumes Resume Queue"| Route{"6. Validate Decision + Expected State Version"}
+**Step 1b: Persist Snapshot & Release Worker (0 RAM)**
 
-    Route -->|"approve"| Exec["7a. Idempotent Execute Node"]
-    Route -->|"edit + Valid Schema"| ExecEdit["7b. Execute Edited Args + Audit Diff"]
-    Route -->|"reject"| Replan["7c. Command(goto=replan) With Rejection Note"]
-    Route -->|"timeout_expired / Stale Version"| Abort["7d. Fail-Closed Escalation"]
+```mermaid
+flowchart LR
+    Gate["2. Gate Node"] --> Save["3. Checkpointer<br/>Saves Snapshot"] --> HTTP202["HTTP 202 PAUSED<br/>(0 Active RAM)"]
+```
+
+**Step 2: Resume, Replay & Post-Interrupt Validation**
+
+```mermaid
+flowchart LR
+    Resume["4-5. POST /resume<br/>Re-Run Gate"] --> Route{"6. Validate"}
+    Route -->|"approve"| Exec["7a. Execute"]
+    Route -->|"edit"| ExecEdit["7b. Edit Exec"]
+    Route -->|"reject"| Replan["7c. Replan"]
+    Route -->|"timeout"| Abort["7d. Abort"]
 ```
 
 ### Line-by-Line Replay Semantics: Why Pre-`interrupt()` Writes Execute Twice
@@ -112,25 +120,33 @@ Right below those calls sat `decision = interrupt({"invoice_id": invoice_id, "am
 
 When the controller clicked **Approve** in the web portal, the API worker invoked `graph.invoke(Command(resume="approve"), config)`. LangGraph loaded the checkpoint and restarted `disburse_invoice_node` from line 1—generating a **brand-new `uuid4()`**, firing a second `\$74,000` wire call and a second Slack notification before `interrupt()` returned `"approve"`.
 
+**Step 1: Pass 1 Dispatches Wire #1 Before `interrupt()`**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant API as Stateless API Worker
+    participant Node as disburse_invoice_node
+    participant Bank as Wire Payment API
+
+    API->>Node: Initial invoke (thread_id=inv-7400)
+    Node->>Bank: 1st POST /wires (fresh uuid4) -> $74,000 sent
+    Node->>Node: Hits interrupt(payload) -> GraphInterrupt
+    API-->>API: Saves checkpoint & returns HTTP 202
+```
+
+**Step 2: Resume Replays Node From Line 1 — Duplicate Wire #2**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Finance as Finance Controller
-    participant API as Stateless API Worker
-    participant Node as Single disburse_invoice_node
+    participant Node as disburse_invoice_node
     participant Bank as Wire Payment API
-    participant DB as PostgresSaver
 
-    API->>Node: Initial invoke (thread_id=inv-7400)
-    Node->>Bank: 1st POST /wires (fresh uuid4) -> $74,000 sent!
-    Node->>Node: Hits interrupt(payload) -> raises GraphInterrupt
-    Node->>DB: Saves checkpoint before node output commits
-    API-->>Finance: HTTP 202 Waiting Approval
-
-    Finance->>API: Clicks Approve -> Command(resume=approve)
-    API->>DB: Loads thread_id=inv-7400
-    API->>Node: Restarts disburse_invoice_node FROM LINE 1
-    Node->>Bank: 2nd POST /wires (new uuid4) -> $74,000 DUPLICATE (SEV-1)!
+    Finance->>Node: Clicks Approve -> Command(resume=approve)
+    Note over Node: Worker loads checkpoint & restarts FROM LINE 1
+    Node->>Bank: 2nd POST /wires (new uuid4) -> $74,000 DUPLICATE
     Node->>Node: interrupt() returns approve
 ```
 

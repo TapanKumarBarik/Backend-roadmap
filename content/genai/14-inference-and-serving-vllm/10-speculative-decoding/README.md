@@ -21,14 +21,22 @@ Yet if you naively ask a smaller `1B` model to guess tokens directly, answer qua
 
 Standard decoding executes a skinny `[B, K] x [K, N]` GEMV (`AI ~ B FLOPs/Byte`, vs. H100 ridge point `295 FLOPs/Byte`). Because `B = 1..32` sits well left of the ridge point, verifying $\gamma = 5$ speculative tokens alongside the current token (`6` tokens per sequence) costs almost identical HBM transfer time (`~11–14 ms`) as generating `1` token!
 
+**Step 1: Speculative Drafting & Parallel Target Verification**
+
 ```mermaid
-flowchart LR
+flowchart TD
     Ctx["Current Prefix x_1..t"] --> Draft["Fast Drafter (Draft Model / N-gram / EAGLE-3)"]
-    Draft -->|"Propose gamma tokens + q_1..gamma"| Target["Target LLM Single Parallel Verify Pass (gamma + 1 positions)"]
-    Target -->|"Emit true logits p_1..gamma+1"| Gate{"Rejection Check: u below p_i / q_i?"}
-    Gate -->|"Accept"| Keep["Keep Draft Token x_i, Advance i+1"]
-    Keep -->|"All gamma accepted?"| Bonus["Sample Bonus Token from p_gamma+1"]
-    Gate -->|"Reject at step k"| Resample["Sample Corrected Token from norm(max(0, p_k - q_k))"]
+    Draft -->|"Propose gamma tokens + q_1..gamma"| Target["Target LLM Single Verify Pass (gamma + 1 pos)"]
+    Target -->|"Emit true logits p_1..gamma+1"| Gate["Enter Rejection Check"]
+```
+
+**Step 2: Lossless Rejection Sampling & KV Sync**
+
+```mermaid
+flowchart TD
+    Gate{"u < p_i / q_i?"} -->|"Accept"| Keep["Keep x_i, Advance i+1"]
+    Keep -->|"All gamma accepted"| Bonus["Sample Bonus from p_gamma+1"]
+    Gate -->|"Reject at k"| Resample["Sample from norm(max(0, p_k - q_k))"]
     Bonus --> Rollback["Sync KV Cache to Accepted Length tau"]
     Resample --> Rollback
 ```
@@ -106,20 +114,16 @@ When Monday morning US/EU traffic overlapped (`B=140` concurrent requests per re
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Users as 140 Concurrent IDE Users
-    participant Sched as vLLM Speculative Scheduler
-    participant Draft as Llama-3.2-1B Draft (5 steps)
-    participant Target as Llama-3.1-70B Verify (4x H100)
+    participant Sched as vLLM Scheduler (B=140)
+    participant Draft as Llama-3.2-1B Draft
+    participant Target as Llama-3.1-70B Verify
 
-    Note over Sched: B=140 active streams with gamma=5
-    Users->>Sched: Submit 140 concurrent streaming decode steps
-    Sched->>Draft: Run 5 autoregressive draft passes for B=140
-    Draft-->>Sched: Return 700 candidate tokens (9.5 ms spent)
-    Sched->>Target: Verify 140 * (5 + 1) = 840 tokens in one step
-    Note over Target: 840 tokens >> H100 Ridge Point (295 tokens)
-    Target-->>Sched: Compute-bound verify takes 54 ms (vs 13 ms unspeculated)
-    Note over Sched: Effective time 63.5 ms / 3.2 accepted = 19.8 ms/tok vs 13 ms baseline
-    Sched-->>Users: p99 ITL degrades 1.5x–3.1x while burning 5.5x FLOPs
+    Sched->>Draft: Run 5 draft passes for B=140 streams
+    Draft-->>Sched: 700 candidate tokens (9.5 ms spent)
+    Sched->>Target: Verify 140 * 6 = 840 tokens in 1 step
+    Note over Target: 840 tok >> H100 Ridge (295) -> Compute-bound
+    Target-->>Sched: Verify takes 54 ms (vs 13 ms unspeculated)
+    Note over Sched: 63.5 ms / 3.2 tok = 19.8 ms/tok (3.1x worse ITL)
 ```
 
 ### Root Cause Analysis

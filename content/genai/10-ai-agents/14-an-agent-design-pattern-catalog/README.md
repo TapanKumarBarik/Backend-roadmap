@@ -30,28 +30,32 @@ Every production agentic architecture resolves a trade-off between **control-flo
 7. **ReAct (`arXiv:2210.03629`):** Interleaved `Thought -> Action -> Observation` closed loop where the next tool depends strictly on the previous external environment observation and the step count cannot be predicted statically.
 8. **Code-Execution Agent / CodeAct (`arXiv:2402.01030`):** Instead of emitting $N$ separate JSON tool calls to filter records, loop over pagination cursors, and compute aggregates, the LLM emits executable sandboxed code (Python/TypeScript/SQL) that composes tools, loops, and branches inside a single turn.
 
+**Step 1: Predictability & Pattern Router**
+
 ```mermaid
 flowchart TD
-    In["Incoming Task Request"] --> Q1{"Control Path Known Ahead of Time?"}
-    Q1 -->|"Yes: Fixed Steps"| WF["Deterministic Workflow Hybrid (Code DAG + Schema Gates)"]
-    Q1 -->|"Yes: Multiple Intents"| Router["1. Fast Router / Triage Classifier"]
+    Q1{"Control Path Known?"}
+    Q1 -->|"Yes: Fixed Steps"| WF["Deterministic Workflow Hybrid"]
+    Q1 -->|"Yes: Multi-Intent"| Router["1. Fast Router -> Step 2"]
+```
 
-    Router -->|"Independent Sub-Tasks"| FanOut["2. Parallel Fan-Out / Map-Reduce"]
-    Router -->|"Complex Multi-Stage Goal"| Plan["3. Plan-and-Execute (DAG + Replan Cap)"]
-    Router -->|"Domain Specialist Needed"| Swarm["4. Swarm / Scoped Handoff"]
-    Router -->|"Open-Ended Environment"| Q2{"Data Loops or Dynamic Filtering?"}
+**Step 2: Structured vs. Open-Ended Dispatch**
 
-    Q2 -->|"Yes: Compute / Filter N Items"| CodeAct["5. CodeAct (Sandboxed Code Execution)"]
-    Q2 -->|"No: Exploratory API Probes"| ReAct["6. Bounded ReAct Loop (Step & Dollar Cap)"]
+```mermaid
+flowchart TD
+    Router["Router Dispatch"] -->|"Structured"| S1["2. Fan-Out / 3. Plan<br/>/ 4. Swarm"]
+    Router -->|"Open-Ended"| Q2{"Data Loops / Filtering?"}
+    Q2 -->|"Yes"| CodeAct["5. CodeAct (Sandboxed)"]
+    Q2 -->|"No"| ReAct["6. Bounded ReAct Loop"]
+```
 
-    FanOut --> EvalGate{"Quality / Test Gate Needed?"}
-    Plan --> EvalGate
-    CodeAct --> EvalGate
-    ReAct --> EvalGate
+**Step 3: Quality Gate & Evaluator-Optimizer Exit**
 
-    EvalGate -->|"Yes: R <= R_max"| EvalOpt["7. Evaluator-Optimizer / Reflexion Loop"]
+```mermaid
+flowchart TD
+    EvalGate{"Quality / Test Gate Needed?<br/>(FanOut / Plan / CodeAct / ReAct)"}
+    EvalGate -->|"Yes: R <= R_max"| EvalOpt["7. Evaluator-Optimizer / Reflexion"]
     EvalGate -->|"No: Deterministic Valid"| Out["Verified Final Output"]
-    EvalOpt --> Out
 ```
 
 ### Quantitative Mechanics: Latency, Token Cost, and Error Compounding
@@ -118,19 +122,18 @@ During month-end load, ReAct behavior degraded catastrophically:
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Batch as Month-End Queue (8000 Invoices)
-    participant ReAct as Unconstrained ReAct Loop (18 Tools)
+    participant ReAct as Unconstrained ReAct (18 Tools)
     participant LLM as Frontier LLM
-    participant ERP as Tax and PO Tools
+    participant ERP as Tax & PO Tools
 
-    Batch->>ReAct: Dispatch invoice with 12 line items
-    loop Average 11.4 autonomous turns per invoice
+    Note over ReAct: Queue dispatches 8,000 invoices (12 items each)
+    loop Avg 11.4 autonomous turns per invoice
         ReAct->>LLM: Full history + 18 schemas + OCR text
-        LLM-->>ReAct: One JSON tool call (calc_tax line i or re-fetch PO)
+        LLM-->>ReAct: 1 JSON tool call (calc_tax or re-fetch PO)
         ReAct->>ERP: Sequential tool call
-        ERP-->>ReAct: Raw JSON observation appended to history
+        ERP-->>ReAct: Raw JSON obs appended to history
     end
-    Note over Batch,ERP: 91200 LLM calls took 19h and burned $42000 (6.2% hit max_steps)
+    Note over ReAct,ERP: 91,200 calls took 19h, burned $42,000 (6.2% hit cap)
 ```
 
 ### Root Cause Analysis

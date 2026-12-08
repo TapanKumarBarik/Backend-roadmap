@@ -21,18 +21,21 @@ Enabling the **KV Cache** eliminates every redundant projection instantaneously,
 
 In a causal decoder-only Transformer, position $i$ can attend only to positions $j \le i$ because future positions $j > i$ are masked with $-\infty$ prior to Softmax ([Track 02, Module 07](../../02-transformer-architecture/07-attention-masks-and-causal-masking/README.md)). Consequently, appending new token $x_t$ at step $t$ **never alters** hidden states, Keys, or Values at any earlier position $1 \dots t-1$.
 
-```mermaid
-flowchart LR
-    subgraph Stateless["Without KV Cache (Stateless Recompute)"]
-        SIn["Prefix [x_1 .. x_t]"] -->|"Project ALL t tokens"| SQKV["Compute Q_1..t, K_1..t, V_1..t"]
-        SQKV -->|"O(t^2) Full Self-Attention"| SOut["Extract last vector o_t -> O(N^2) Projections"]
-    end
+**Without KV Cache (Stateless Recompute: $O(N^2)$ Projections)**
 
-    subgraph Cached["With KV Cache (Incremental Autoregressive Step)"]
-        CIn["New Token x_t ONLY"] -->|"Project 1 token"| CQKV["Compute q_t, k_t, v_t"]
-        CQKV -->|"Append (B, n_kv, 1, d_head)"| Pool["KV Cache Tensor [K_1..t, V_1..t]"]
-        Pool -->|"Attend q_t against K_1..t, V_1..t"| COut["Output o_t -> O(N) Projections"]
-    end
+```mermaid
+flowchart TD
+    SIn["Prefix [x_1 .. x_t]"] -->|"Project ALL t tokens"| SQKV["Compute Q_1..t, K_1..t, V_1..t"]
+    SQKV -->|"O(t^2) Self-Attention"| SOut["Extract o_t -> O(N^2) Projections"]
+```
+
+**With KV Cache (Incremental Autoregressive Step: $O(N)$ Projections)**
+
+```mermaid
+flowchart TD
+    CIn["New Token x_t ONLY"] -->|"Project 1 token"| CQKV["Compute q_t, k_t, v_t"]
+    CQKV -->|"Append (B, n_kv, 1, d_head)"| Pool["KV Cache [K_1..t, V_1..t]"]
+    Pool -->|"Attend q_t over K_1..t, V_1..t"| COut["Output o_t -> O(N) Projections"]
 ```
 
 ### Exact Equations & Complexity Reduction
@@ -110,15 +113,14 @@ Two subtle KV-cache bugs struck the same AI platform within one week:
 sequenceDiagram
     autonumber
     participant Agent as Agent Orchestrator
-    participant Hasher as vLLM APC Block Hasher (Block=16 tok)
+    participant Hasher as APC Hasher (Block=16)
     participant GPU as H100 Prefill Engine
 
-    Note over Agent: Broken template injects dynamic timestamp at index 0
-    Agent->>Hasher: Turn 2 prompt [Timestamp_T2 + 6,500-tok System/Tools + Turn 1]
-    Hasher->>Hasher: Compute Block 0 hash H(ROOT || Timestamp_T2...)
-    Note over Hasher: Hash mismatch at Block 0 breaks chain for Blocks 1..406!
-    Hasher->>GPU: Prefix hit = 0 tokens -> Re-prefill all 6,500+ tokens every turn
-    Note over Agent,GPU: Fix moves Timestamp_T2 to SUFFIX -> Blocks 0..405 match (92% hit!)
+    Agent->>Hasher: Turn 2 [Timestamp_T2 + 6,500-tok Prefix]
+    Hasher->>Hasher: Hash Block 0 H(ROOT || Timestamp_T2)
+    Note over Hasher: Block 0 mismatch breaks chain 1..406
+    Hasher->>GPU: 0 prefix hits -> re-prefill all 6,500+ tok
+    Note over Agent,GPU: Fix moves Timestamp to SUFFIX -> 92% hit
 ```
 
 ### Root Cause Analysis

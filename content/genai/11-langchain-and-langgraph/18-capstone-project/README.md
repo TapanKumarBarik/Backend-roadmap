@@ -23,27 +23,45 @@ Regardless of domain, **you must engineer the complete `v1.0.0` vs. `v2.0.0` sys
 
 ### Target Production Runtime Architecture
 
+**Step 1a: Telemetry, `BaseStore` & Triage Router**
+
+```mermaid
+flowchart LR
+    In["HTTP Request<br/>(thread_id)"] --> Telemetry["1. Root Span +<br/>PII Scrubber"] --> Store["2. Load Runbooks<br/>(BaseStore)"]
+```
+
+**Step 1b: Triage Fan-Out & Bounded Hypothesis Loop**
+
 ```mermaid
 flowchart TD
-    In["HTTP Request (thread_id, tenant_id, prompt_sha)"] --> Telemetry["1. Root LangSmith RunTree / OTel Span + PII Scrubber"]
-    Telemetry --> Store["2. Load Cross-Thread Runbooks (BaseStore)"]
-    Store --> Route{"3. Triage Router (Fast Path vs Fan-Out)"}
+    Store["2. BaseStore"] --> Route{"3. Triage Router"}
+    Route -->|"Parallel"| FanOut["4. Send() Workers (copy_context / put_writes)"]
+    Route -->|"Single Source"| Cycle["5. Bounded Hypothesis Loop (RemainingSteps)"]
+    FanOut --> Cycle
+```
 
-    Route -->|"Parallel Diagnostics"| FanOut["4. Send() Map-Reduce Workers (copy_context / pending_writes)"]
-    FanOut --> Cycle["5. Bounded Hypothesis Loop (RemainingSteps + Bounded Reducer)"]
-    Route -->|"Single Source"| Cycle
+**Step 1c: Read-Only Prep & Durable HITL Pause**
 
-    Cycle -->|"Needs Human Sign-Off"| Prep["6. Read-Only Prep Node (Compute Idempotency Key + Version)"]
-    Prep --> Gate["7. Approval Gate Node (interrupt at Line 1, Zero Side Effects)"]
-    Gate -->|"HTTP 202 PAUSED"| Wait["Checkpointer (PostgresSaver / SQLite) Releases Worker"]
+```mermaid
+flowchart LR
+    Cycle["5. Loop"] -->|"Sign-Off"| Prep["6. Read-Only Prep<br/>(Idempotency Key)"] --> Gate["7. Gate<br/>(interrupt Line 1)"]
+```
 
-    Wait -->|"Command(resume=approve / edit / reject / timeout)"| Resolve{"8. Post-Interrupt Validation + Drift Check"}
-    Resolve -->|"approve or valid edit"| Exec["9. Idempotent Mutation Executor (side_effects == 1)"]
-    Resolve -->|"reject"| Cycle
-    Resolve -->|"timeout / stale version"| Abort["10. Fail-Closed Escalation"]
+**Step 2a: Checkpointer Wait & Post-Interrupt Validation**
 
-    Exec --> Export["11. Tail-Sampled Scrubbed Trace -> Eval Dataset"]
-    Abort --> Export
+```mermaid
+flowchart TD
+    Gate["7. Gate (202 PAUSED)"] --> Wait["Checkpointer Releases Worker"]
+    Wait -->|"Command(resume)"| Resolve{"8. Post-Interrupt Validation + Drift Check"}
+```
+
+**Step 2b: Post-Interrupt Execution & Eval Export**
+
+```mermaid
+flowchart LR
+    Resolve{"8. Validate"} -->|"approve/edit"| Exec["9. Executor"] --> Export["11. Trace"]
+    Resolve -->|"reject"| Replan["Replan"]
+    Resolve -->|"timeout"| Abort["10. Abort"] --> Export
 ```
 
 ---
@@ -104,23 +122,33 @@ Execute this **simultaneous 4-fault SEV-1 drill** against both **`v1.0.0`** and 
 3. **Fault C (Stale Resource Drift & Invalid Human Edit):** First submit an out-of-bounds edit (`replicas = 99` when cap is `12`); assert schema rejection without mutating infra. Then increment the underlying resource version (`v4 -> v5`) while paused and submit `approve`; assert `v2.0.0` aborts fail-closed (`ABORT_STALE_DRIFT`).
 4. **Fault D (Secret Injection Across Parallel `Send` Workers):** Embed `Bearer eyJabc.123` and `sk-prod-99887766` inside synthetic pod logs fetched inside parallel `Send` threads. Verify exported traces show **`1` unified `trace_id`** (zero orphaned worker traces) and **`0` leaked raw secret strings**.
 
+**Step 1: Baseline `v1.0.0` Failure vs. `v2.0.0` `put_writes` Recovery**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Drill as SEV-1 Fault Harness
-    participant V1 as Baseline v1.0.0
     participant V2 as Hardened LangGraph v2.0.0
     participant DB as PostgresSaver + BaseStore
+
+    Note over Drill: Baseline v1.0.0 loses RAM, duplicates call, orphans spans, leaks sk-
+    Drill->>V2: Run 4-fault suite (thread_id=inc-701)
+    V2->>DB: Commit logs & metrics via put_writes before crash
+    Note over V2,DB: New worker reloads checkpoint + pending_writes
+```
+
+**Step 2: Hardened `v2.0.0` HITL Gate, Drift Guard & Scrubbed Trace**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Drill as SEV-1 Fault Harness
+    participant V2 as Hardened LangGraph v2.0.0
     participant Gate as Split HITL Gate + Scrubber
 
-    Drill->>V1: Inject fan-out crash + resume replay + PII in logs
-    V1-->>Drill: Fails: loses RAM state, duplicates call, orphans spans, leaks sk- token
-    Drill->>V2: Identical 4-fault suite (thread_id=inc-701)
-    V2->>DB: Commit logs & metrics via put_writes before deploy_diff crash
-    Note over V2,DB: Worker restarts on clean process and reloads ckpt + pending_writes
-    V2->>Gate: Enters split approval_gate_node -> interrupt() (0 mutations)
-    Drill->>V2: Operator resumes with Command(resume=approve) + stale/edit tests
-    Gate-->>V2: Enforces schema, checks version, runs downstream executor once
+    V2->>Gate: Enters approval_gate_node -> interrupt() (0 mutations)
+    Drill->>V2: Command(resume=approve) + stale/edit tests
+    Gate-->>V2: Validates schema & version, executes once
     V2-->>Drill: Exports 1 unified trace_id with 0 raw secrets
 ```
 

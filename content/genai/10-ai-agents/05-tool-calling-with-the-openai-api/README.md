@@ -21,18 +21,23 @@ The OpenAI API replaces text scraping with a native, token-level **tool-calling 
 
 Unlike chat text generation, OpenAI tool calling separates **intent emission** (the model requesting one or more functions) from **observation ingestion** (your backend returning results keyed by `tool_call_id`).
 
+**Step 1: Inference & Tool Call Emission**
+
 ```mermaid
-flowchart LR
-    Req["Request: messages[] + tools[] + tool_choice"] --> Model["OpenAI Inference (Constrained CFG when strict: true)"]
+flowchart TD
+    Req["Request: messages[] + tools[] + tool_choice"] --> Model["OpenAI Inference (CFG if strict: true)"]
     Model --> Check{"finish_reason?"}
     Check -->|"stop"| Done["Final Assistant Text Response"]
-    Check -->|"tool_calls"| FanOut["Parse tool_calls[]: id + function.name + arguments"]
-    FanOut --> AppendAsst["Append Exact Assistant Msg (preserve tool_calls[])"]
-    AppendAsst --> Exec["Backend Executes Handlers (Parallel or Sequential)"]
-    Exec --> AppendTool["Append 1 role=tool Msg per tool_call_id"]
-    AppendTool --> Parity{"1:1 tool_call_id Parity?"}
-    Parity -->|"Yes"| Req
-    Parity -->|"No (Orphaned ID)"| Err400["HTTP 400 Invalid Parameter Rejection"]
+    Check -->|"tool_calls"| FanOut["Parse tool_calls[]: id, name, args"]
+```
+
+**Step 2: Execution & Ledger Parity Check**
+
+```mermaid
+flowchart TD
+    Exec["Append Assistant Msg<br/>-> Exec Handlers -> Append role=tool"] --> Parity{"1:1 tool_call_id<br/>Parity?"}
+    Parity -->|"Yes"| NextReq["Send Next Request"]
+    Parity -->|"No (Orphaned ID)"| Err400["HTTP 400 Invalid Param"]
 ```
 
 ### Wire Anatomy: Chat Completions (`tools[]`, `tool_choice`, `parallel_tool_calls`)
@@ -115,18 +120,16 @@ When an order-lookup turn triggered `3` parallel tool calls (`call_ord`, `call_s
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Support User
-    participant Backend as Naive Session Trimmer
-    participant Redis as Chat History Store
-    participant OpenAI as Chat Completions API
+    participant Backend as Naive Trimmer
+    participant Redis as History Store
+    participant OpenAI as Chat Completions
 
-    User->>Backend: Ask follow-up about refund status
-    Backend->>Redis: Load last 10 raw messages via history[-10:]
-    Redis-->>Backend: Sliced mid-pair! First msg is role=tool (call_ship) without parent assistant
-    Backend->>OpenAI: POST /v1/chat/completions (orphaned tool_call_id)
-    OpenAI-->>Backend: HTTP 400 messages with role tool must follow assistant tool_calls
-    Note over Backend: Next user retry appends another user msg and hits exact same slice!
-    Backend-->>User: 502 Generic Error (Session permanently bricked)
+    Note over Backend: User asks follow-up on refund status
+    Backend->>Redis: Load history[-10:]
+    Redis-->>Backend: Sliced mid-pair! Starts with role=tool (call_ship)
+    Backend->>OpenAI: POST /chat/completions (orphaned tool_call_id)
+    OpenAI-->>Backend: HTTP 400 tool must follow assistant tool_calls
+    Note over Backend: Retries hit exact same slice -> 502 (Session bricked)
 ```
 
 ### Root Cause Analysis

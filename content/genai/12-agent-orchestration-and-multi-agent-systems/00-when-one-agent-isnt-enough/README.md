@@ -23,27 +23,27 @@ Similarly, Anthropic's engineering guidance (*Building Effective Agents*) advise
 
 Before introducing a second LLM loop, diagnose *why* your single agent is failing. Most apparent "reasoning failures" inside single agents turn out to be **tool-schema clutter** or **missing deterministic workflow structure** rather than an inherent inability of one context window to solve the problem.
 
+**Step 1: Diagnose Single-Agent Bottlenecks First**
+
 ```mermaid
 flowchart TD
-    Start["Single ReAct Agent Loop Underperforming"] --> Q1{"Are tools > 20 to 30 or overlapping schemas?"}
-    Q1 -->|Yes| FixACI["First Consolidate Tools and Fix ACI Schemas"]
-    FixACI --> ReEval{"Did single-agent eval cross target SLA?"}
-    ReEval -->|Yes| KeepSingle["Keep Single Agent + Deterministic Workflow"]
-    ReEval -->|No| TriggerCheck["Check 4 Legitimate Multi-Agent Triggers"]
-    Q1 -->|No| TriggerCheck
+    Q1["Tools > 25 or overlapping?"] -->|Yes| Fix["Consolidate Tools & Fix ACI"]
+    Fix --> ReEval{"Meets SLA?"}
+    ReEval -->|Yes| Keep["Keep Single Agent"]
+    ReEval -->|No| Next["Check 4 Triggers"]
+    Q1 -->|No| Next
+```
 
-    TriggerCheck --> T1["T1: Partitioned Tool Bloat (>25 distinct domains)"]
-    TriggerCheck --> T2["T2: Conflicting Personas or Regulatory Policies"]
-    TriggerCheck --> T3["T3: Severe Context Pollution (>25k noisy tool tokens)"]
-    TriggerCheck --> T4["T4: Security Blast-Radius / Credential Isolation"]
+**Step 2: Evaluate the 4 Legitimate Multi-Agent Triggers**
 
-    T1 --> Gate{"At least 1 structural trigger verified?"}
-    T2 --> Gate
-    T3 --> Gate
-    T4 --> Gate
-
-    Gate -->|No| KeepSingle
-    Gate -->|Yes| Split["Introduce Scoped Subagent Boundary (Minimal Hops)"]
+```mermaid
+flowchart LR
+    T1["T1: >25 Domains"] --> Gate{"Any<br/>verified?"}
+    T2["T2: Policy Conflict"] --> Gate
+    T3["T3: >25k Noise"] --> Gate
+    T4["T4: Security Split"] --> Gate
+    Gate -->|No| Keep["Keep Single"]
+    Gate -->|Yes| Split["Add Subagent"]
 ```
 
 ### The 4 Structural Triggers That Justify Multi-Agent Decomposition
@@ -111,28 +111,39 @@ To "avoid losing context," every agent received the **entire shared message hist
 1. **Inter-Agent Misalignment (`Information Withholding` & `Role Ambiguity`):** `BillingChecker` retrieved raw `40`-line Stripe JSON payloads but summarized `"Customer upgraded mid-cycle"` without quoting the prorated invoice timestamp. `PolicyReviewer` refused approval and asked `BillingChecker` to re-verify.
 2. **Unbounded Ping-Pong & Context Amplification:** Because `Router` had no pair-transition cap and no strict handoff schema, `PolicyReviewer`, `BillingChecker`, and `KnowledgeResearcher` bounced vague clarification messages back and forth an average of **`18` hops** per disputed ticket—re-prefilling `340,000` input tokens per ticket (`\$1.04`/ticket, `47s` p95 latency) before hitting step timeouts and returning raw apology fallbacks.
 
+**Step 1: Initial Triage & Context Bloat**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Enterprise Ticket
-    participant Router as Central Router Agent
-    participant Bill as BillingChecker (Full History)
-    participant Policy as PolicyReviewer (Full History)
+    actor User as Ticket
+    participant Router as Router Agent
+    participant Bill as BillingChecker
 
-    Note over Router,Policy: All 5 agents share 30 tools and append full raw tool JSON to history
-    User->>Router: Request prorated refund on annual upgrade
+    Note over Router,Bill: All agents share 30 tools and full raw history
+    User->>Router: Request prorated refund on upgrade
     Router->>Bill: Check invoice and subscription status
     Bill-->>Router: Appends 11k raw Stripe JSON + vague note
+```
+
+**Step 2: Unbounded Ping-Pong & Timeout**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Router as Router Agent
+    participant Bill as BillingChecker
+    participant Policy as PolicyReviewer
+
     Router->>Policy: Verify 14-day refund eligibility
-    Policy-->>Router: Missing exact upgrade timestamp - verify again
-    loop Bounces 6 to 9 times without schema contract or cycle cap
+    Policy-->>Router: Missing upgrade timestamp — re-verify
+    loop Bounces 6 to 9 times (no cycle cap)
         Router->>Bill: Re-fetch upgrade timestamp
-        Bill-->>Router: Repeats partial summary into shared transcript
+        Bill-->>Router: Repeats partial summary
         Router->>Policy: Re-evaluate eligibility
-        Policy-->>Router: Still ambiguous - clarify plan tier
+        Policy-->>Router: Still ambiguous — clarify tier
     end
-    Note over Router: Hits 47s timeout and 340k tokens ($1.04/ticket) -> SEV-1 billing alert
-    Router-->>User: Escalates unresolved ticket (SLA breached)
+    Note over Router: Hits 47s timeout & 340k tokens (SEV-1)
 ```
 
 ### Root Cause Analysis

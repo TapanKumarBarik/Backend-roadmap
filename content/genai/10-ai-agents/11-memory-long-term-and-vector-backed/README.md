@@ -33,32 +33,29 @@ Two foundational frameworks define how production agents organize memory beyond 
    - **Procedural Memory:** Executable skills, formatting rules, and learned behavioral policies (e.g., `"Always run terraform plan before apply"`). Highest security risk if poisoned.
 2. **The MemGPT / Letta Tiered Paging Model (*MemGPT: Towards LLMs as Operating Systems*, Packer et al., `arXiv:2310.08560`):** Models the LLM context window as fast, scarce **OS physical RAM (`Main Context / Core Memory`)** backed by slower, unbounded **disk storage (`Archival & Recall Memory`)**. Rather than passively stuffing vectors on every turn, the agent explicitly invokes memory-management tools (`core_memory_replace`, `archival_memory_insert`, `archival_memory_search`) to page critical facts in and out of RAM.
 
+**Step 1: Tiered Memory Architecture & MemGPT Paging**
+
 ```mermaid
 flowchart LR
-    subgraph WorkingRAM["Active Context Window (OS RAM / Core Memory)"]
-        Sys["Pinned System + Core Memory Blocks"]
-        Msg["Active Turn History"]
-    end
+    WorkingRAM["Active RAM<br/>(Sys + Core + Turns)"] <-->|"MemGPT Paging +<br/>Composite Search"| LongTermDisk["Long-Term Disk<br/>(Episodic / Semantic /<br/>Procedural)"]
+```
 
-    subgraph WriteGate["Write-Path Consolidation & Trust Gate"]
-        Extract["Candidate Memory Extractor"]
-        Trust{"Source Trust Tier Check"}
-        NS1["Pre-Filter Namespace: (tenant_id, user_id)"]
-        Classify{"Conflict Classifier: ADD / UPDATE / DELETE / NOOP"}
-    end
+**Step 2: Write-Path Trust Gate & Namespace Filter**
 
-    subgraph LongTermDisk["Long-Term Tiers (Disk / Vector + KV Store)"]
-        Episodic["Episodic Store (Timestamped Events)"]
-        Semantic["Semantic Store (Versioned Facts + Tombstones)"]
-        Procedural["Procedural Store (Signed Skills + Policies)"]
-    end
+```mermaid
+flowchart TD
+    Extract["Candidate Extractor"] --> Trust{"Source Trust Tier?"}
+    Trust -->|"Untrusted Tool + Procedural"| Quarantine["Reject / Quarantine Log"]
+    Trust -->|"Verified"| NS1["Namespace:<br/>(tenant_id, user_id) -> Step 3"]
+```
 
-    Msg --> Extract --> Trust
-    Trust -->|"Untrusted Tool Output + Procedural"| Quarantine["Reject / Quarantine Log"]
-    Trust -->|"Verified / Allowed"| NS1 --> Classify
-    Classify -->|"ADD / UPDATE / DELETE"| LongTermDisk
+**Step 3: Conflict Consolidation**
+
+```mermaid
+flowchart TD
+    Classify{"ADD / UPDATE /<br/>DELETE / NOOP?"}
+    Classify -->|"Mutate"| Disk["Upsert Long-Term Tier"]
     Classify -->|"NOOP"| Skip["Skip Redundant Upsert"]
-    WorkingRAM <-->|"MemGPT Paging + Composite Search (sim + recency + imp)"| LongTermDisk
 ```
 
 ---

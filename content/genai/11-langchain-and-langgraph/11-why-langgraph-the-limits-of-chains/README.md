@@ -27,24 +27,35 @@ Under the hood, LangGraph compiles your workflow into a **Pregel** graph engine 
 2. **Execute (Isolated Parallel Snapshot):** Every active node in superstep $t$ runs concurrently against the **immutable committed state snapshot** from the end of superstep $t - 1$. Concurrent nodes cannot corrupt each other's reads mid-step.
 3. **Update (Barrier Merge & Checkpoint):** At the superstep barrier, all partial state deltas emitted by active nodes are combined atomically through channel **reducers**, persisted as an immutable **checkpoint** row (if a checkpointer is attached), and streamed as incremental events before superstep $t + 1$ begins.
 
+**Step 1: Static LCEL Chain / Opaque `AgentExecutor` Limit**
+
+```mermaid
+flowchart TD
+    In1["User Request"] --> S1["Step 1: Research"]
+    S1 --> S2["Step 2: Draft"]
+    S2 -->|"RunnableBranch (DAG Only)"| S3["Step 3: Verify"]
+    S3 -.->|"No Back-Edge / Crash = Restart Step 1"| In1
+```
+
+**Step 2: LangGraph Pregel BSP State Machine**
+
+**Step 2: LangGraph Pregel BSP Superstep & Checkpoint**
+
+```mermaid
+flowchart TD
+    Snap["Superstep t Snapshot"] --> Plan["Active Nodes Execute Concurrently"]
+    Plan -->|"Emit Partial Deltas"| Barrier["Synchronization Barrier + Reducers"]
+    Barrier --> Ckpt["Persist Checkpoint Snapshot"]
+```
+
+**Step 3: Superstep Routing (Cycle, HITL, or END)**
+
 ```mermaid
 flowchart LR
-    subgraph ChainWall["Static LCEL Chain or Opaque AgentExecutor"]
-        In1["User Request"] --> S1["Step 1: Research"]
-        S1 --> S2["Step 2: Draft"]
-        S2 -->|"RunnableBranch (DAG Only)"| S3["Step 3: Verify"]
-        S3 -.->|"No Back-Edge / Crash = Restart Step 1"| In1
-    end
-
-    subgraph PregelBSP["LangGraph Pregel BSP State Machine"]
-        Snap["Superstep t Snapshot"] --> Plan["Active Nodes Execute Concurrently"]
-        Plan -->|"Emit Partial Deltas"| Barrier["Synchronization Barrier + Reducers"]
-        Barrier --> Ckpt["Persist Checkpoint Snapshot"]
-        Ckpt -->|"Conditional / Cycle Edge"| Decision{"Continue, Interrupt, or END?"}
-        Decision -->|"Next Superstep t+1"| Snap
-        Decision -->|"HITL Wait"| Pause["Suspend to DB (0 RAM Pinned)"]
-        Decision -->|"Complete"| Done["Terminal State"]
-    end
+    Ckpt["Checkpoint"] -->|"Cycle / Edge"| Decision{"Next?"}
+    Decision -->|"t+1"| Snap["Superstep t+1"]
+    Decision -->|"HITL"| Pause["Suspend DB (0 RAM)"]
+    Decision -->|"Done"| Done["END"]
 ```
 
 ### The 5 Exact Walls Where Linear Chains and `AgentExecutor` Break
@@ -112,22 +123,35 @@ During afternoon traffic, `312` workflows were parked mid-coroutine waiting for 
 2. Upstream webhook monitors observed `502` / connection-reset failures and triggered automatic exponential-backoff retries.
 3. Because the stateless chain had no record that steps 1–2 had already succeeded, all `312` workflows restarted from Step 1, re-running paid credit-bureau lookups and multi-turn LLM evaluations (`312 * \$14 = \$4,368` immediate burst, compounding across `9x` retry cascades during pod thrashing to **\$42,000**). Worse, `18` requests whose Step 4 refund HTTP calls had fired right before `SIGTERM` without durable checkpointing got retried without idempotent state markers.
 
+**Step 1: Rolling Deploy `SIGTERM` Wipes 312 In-RAM Loops**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant GW as Webhook Retry Gateway
+    participant Pod as Stateless AgentExecutor Pod
+    participant API as Paid Fraud + LLM APIs
+
+    GW->>Pod: POST /refund-copilot (312 tasks)
+    Pod->>API: Execute Steps 1-2 (Fraud + LLM)
+    API-->>Pod: Results in RAM only ($14/run)
+    Note over Pod: Coroutine blocks 4h waiting for Slack
+    Pod--xPod: SIGTERM wipes all 312 in-RAM loops
+```
+
+**Step 2: Gateway Retries & Late Slack Click Hit Cold Pods**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Analyst as Finance Analyst (Slack)
-    participant RetryGW as Webhook Retry Gateway
-    participant Pod as Stateless AgentExecutor Pod
-    participant PaidAPI as Paid Fraud + LLM APIs
+    participant GW as Webhook Retry Gateway
+    participant Pod as New Stateless Pod
 
-    RetryGW->>Pod: POST /refund-copilot (312 concurrent tasks)
-    Pod->>PaidAPI: Execute Steps 1-2 (Fraud + LLM analysis)
-    PaidAPI-->>Pod: Results committed in RAM only ($14/run)
-    Note over Pod: Coroutine blocks in RAM waiting 4h for Slack approval
-    Pod--xPod: Rolling deploy sends SIGTERM -> 312 loops wiped
-    RetryGW->>Pod: Auto-retry 502s onto new Pods
-    Pod->>PaidAPI: Re-executes Steps 1-2 from scratch (no checkpoint)
-    Analyst->>Pod: Late Slack click hits new Pod with 0 state -> Timeout / Duplicate
+    GW->>Pod: Auto-retry 502s onto new Pods
+    Note over Pod: No checkpoint -> re-runs Paid Steps 1-2 ($42K)
+    Analyst->>Pod: Late Slack click hits Pod with 0 state
+    Pod-->>Analyst: Timeout / Duplicate payout risk
 ```
 
 ### Root Cause Analysis

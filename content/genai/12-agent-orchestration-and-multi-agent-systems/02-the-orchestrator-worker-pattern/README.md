@@ -24,17 +24,25 @@ As highlighted in Anthropic's *Building Effective Agents* and LangGraph's `Send`
 
 The Orchestrator-Worker lifecycle separates **planning**, **isolated parallel execution**, and **reconciliation** into distinct architectural boundaries:
 
+**Step 1: Dynamic Planning & Plan Validation**
+
 ```mermaid
-flowchart LR
-    Req["User Request + Domain Context"] --> Orch["Frontier Orchestrator (Structured Plan Output)"]
-    Orch --> Guard["Plan Validator (max_workers <= 8, Schema Check)"]
-    Guard -->|"Scoped TaskBrief #1"| W1["Worker 1 (Ephemeral, Domain Tools A)"]
-    Guard -->|"Scoped TaskBrief #2"| W2["Worker 2 (Ephemeral, Domain Tools B)"]
-    Guard -->|"Scoped TaskBrief #N"| WN["Worker N (Ephemeral, Domain Tools C)"]
-    W1 -->|"Bounded Semaphore + Deadline"| Coll["Quorum & Straggler Collector"]
-    W2 -->|"Bounded Semaphore + Deadline"| Coll
-    WN -->|"Bounded Semaphore + Deadline"| Coll
-    Coll -->|"Artifacts + Explicit Degraded List"| Synth["Synthesizer Node"]
+flowchart TD
+    Req["User Request"] --> Orch["Orchestrator (JSON Plan)"]
+    Orch --> Guard["Plan Validator (max <= 8)"]
+    Guard -->|"Brief 1"| W1["Worker 1"]
+    Guard -->|"Brief 2"| W2["Worker 2"]
+    Guard -->|"Brief N"| WN["Worker N"]
+```
+
+**Step 2: Bounded Execution, Quorum & Synthesis**
+
+```mermaid
+flowchart TD
+    W1["Worker 1"] -->|"Semaphore + Deadline"| Coll["Quorum & Straggler Collector"]
+    W2["Worker 2"] -->|"Semaphore + Deadline"| Coll
+    WN["Worker N"] -->|"Semaphore + Deadline"| Coll
+    Coll -->|"Artifacts + Degraded List"| Synth["Synthesizer Node"]
     Synth --> Out["Final Grounded Output"]
 ```
 
@@ -98,25 +106,36 @@ During standard `3–6` file feature PRs, the bot completed in `4.1s` and engine
 2. **TPM Saturation & Retry Amplification:** Launching `142` multi-turn workers concurrently instantly exceeded the organization's `2M` Tokens-Per-Minute (`TPM`) cap. Upstream APIs returned `429 Too Many Requests` to `94%` of calls.
 3. **Thundering Herd Self-DoS:** Because the retry helper lacked jitter and shared concurrency limits, all `134` failed workers hammered the API simultaneously every `1.0s`, starving *other* customer-facing chatbots sharing the API key until global request timeouts killed the job after burning `4.1M` retry tokens.
 
+**Step 1: Unclamped Plan Fan-Out**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Monorepo PR (142 Files)
-    participant Orch as Unclamped Orchestrator
-    participant Pool as Unbounded Worker Pool (gather)
-    participant LLM as Shared Org LLM Gateway
+    actor Dev as PR (142 Files)
+    participant Orch as Orchestrator
+    participant Pool as Worker Pool
 
-    Note over Orch,LLM: No max_workers cap and no concurrency semaphore
-    Dev->>Orch: Submit 142-file protobuf + lockfile PR diff
+    Note over Orch,Pool: No max_workers cap or semaphore
+    Dev->>Orch: Submit 142-file PR diff
     Orch-->>Pool: Emits 142 parallel TaskBriefs
-    Pool->>LLM: Fires 142 simultaneous worker requests
-    LLM-->>Pool: Returns 429 TPM Quota Exceeded (134 calls fail)
-    loop Tight unjittered retry storm across 134 workers
-        Pool->>LLM: Immediate retry burst saturates org TPM bucket
-        LLM-->>Pool: Cascading 429s drop unrelated prod traffic (SEV-2)
+```
+
+**Step 2: TPM Saturation & Retry Storm**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Pool as Worker Pool
+    participant LLM as Org LLM Gateway
+    actor Dev as PR (142 Files)
+
+    Pool->>LLM: Fires 142 simultaneous requests
+    LLM-->>Pool: 429 TPM Quota Exceeded (134 fail)
+    loop Tight unjittered retry storm
+        Pool->>LLM: Immediate retry burst
+        LLM-->>Pool: Cascading 429s (SEV-2)
     end
-    Note over Pool: Request hits 45s timeout after wasting 4.1M retry tokens
-    Pool-->>Dev: 504 Gateway Timeout (zero findings returned)
+    Pool-->>Dev: 504 Timeout (4.1M tokens wasted)
 ```
 
 ### Root Cause Analysis

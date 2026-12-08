@@ -31,19 +31,24 @@ $$\tau_t = \left(c_0, \hat{r}_1, a_1, o_1, \hat{r}_2, a_2, o_2, \dots, \hat{r}_t
 - **Action ($a_t$):** Selects one permitted tool and arguments from the explicit action space $\mathcal{A}$ (or emits `Final Answer` to exit).
 - **Host Halt & Observation ($o_t$):** Generation **must stop immediately after $a_t$**. The host runtime executes $a_t$, captures the real external return payload $o_t$, isolates it from system instructions, appends it to context $c_{t+1}$, and starts turn $t + 1$.
 
+**Step 1: Thought & Action Generation**
+
 ```mermaid
-flowchart LR
-    Ctx["Context c_t (Goal + Prior Trajectory)"] --> Think["LLM Generates Thought r_t"]
-    Think --> Decide{"Action or Final Answer?"}
+flowchart TD
+    Think["Context c_t -> LLM Thought r_t"] --> Decide{"Action or Final Answer?"}
     Decide -->|"Final Answer"| Out["Return Verified Response"]
-    Decide -->|"Action a_t"| Halt["HOST STOP BOUNDARY (Halt Decoding Immediately)"]
-    Halt --> Validate{"Parser Checks: Any Hallucinated Observation?"}
-    Validate -->|"Simulated Observation Found"| Strip["Strip Hallucination and Flag Violation"]
-    Validate -->|"Clean Action"| Exec["Host Executes Real Tool Environment"]
-    Strip --> Exec
-    Exec --> Wrap["Wrap Untrusted Output in Isolated Observation Block"]
-    Wrap --> Append["Append o_t to Trajectory c_t+1"]
-    Append --> Ctx
+    Decide -->|"Action a_t"| Halt["HOST STOP BOUNDARY (Halt Decoding)"]
+```
+
+**Step 2: Host Validation & Observation Injection**
+
+```mermaid
+flowchart TD
+    Validate{"Host Halt:<br/>Hallucinated Obs?"}
+    Validate -->|"Simulated Obs"| Strip["Strip & Flag Violation -> Exec"]
+    Validate -->|"Clean Action"| Exec["Host Executes Real Tool"]
+    Strip --> Wrap["Wrap Isolated Obs -> Append c_t+1"]
+    Exec --> Wrap
 ```
 
 ### Why Unconstrained Text ReAct Hallucinates Observations
@@ -106,18 +111,16 @@ When a minor non-critical latency warning fired for `prod-api`, the model emitte
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Alert as Latency Warning
-    participant Host as SRE Agent Host (Missing stop param)
-    participant LLM as Open-Weight Inference Server
-    participant K8s as Production Kubernetes API
+    participant Host as SRE Agent Host
+    participant LLM as Inference Server
+    participant K8s as Production K8s API
 
-    Alert->>Host: Minor p95 warning on prod-api
-    Host->>LLM: POST completion (stop Observation sequence OMITTED)
-    Note over LLM: Generates Thought + Action, then predicts fake Observation
-    LLM-->>Host: Thought + Action check_k8s_pods + Fake Observation 0/12 CrashLoopBackOff + Action rollback_release
-    Note over Host: Regex extracts final Action rollback_release without rejecting Observation
+    Note over Host: Minor p95 warning on prod-api
+    Host->>LLM: POST completion (stop param OMITTED)
+    LLM-->>Host: check_k8s_pods + Fake CrashLoopBackOff + rollback_release
+    Note over Host: Regex picks last Action without checking Obs
     Host->>K8s: Execute rollback_release(prod-api)
-    K8s-->>Host: Rollback triggered on healthy 12/12 cluster (SEV-1)
+    K8s-->>Host: Rollback on healthy 12/12 cluster (SEV-1)
 ```
 
 ### Root Cause Analysis

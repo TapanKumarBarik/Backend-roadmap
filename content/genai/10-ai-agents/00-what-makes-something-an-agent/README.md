@@ -29,17 +29,30 @@ An **Augmented LLM** becomes an **Agent** only when control shifts from a single
 
 $$\text{Think: } (\hat{r}_t, a_t) = \pi_\theta(S_t) \quad \longrightarrow \quad \text{Act: } o_t = \mathcal{E}(a_t) \quad \longrightarrow \quad \text{Sense: } S_{t+1} = \text{Update}(S_t, \hat{r}_t, a_t, o_t)$$
 
+**Step 1: Policy Think & Decision**
+
+```mermaid
+flowchart TD
+    Think["Goal S_0 -> Policy LLM pi(S_t)"] --> Branch{"Tool Action?"}
+    Branch -->|"No (Final Answer)"| Done["Return Grounded Output"]
+    Branch -->|"Yes (Action a_t)"| Step2["To Step 2: Host Guards"]
+```
+
+**Step 2: Host Guardrails**
+
+```mermaid
+flowchart TD
+    Guard{"Host Guards:<br/>Budget, ACL, Cycle"}
+    Guard -->|"Tripped"| Abort["Abort Safely & Escalate"]
+    Guard -->|"Allowed"| Step3["To Step 3: Act & Sense"]
+```
+
+**Step 3: Act, Sense & State Update**
+
 ```mermaid
 flowchart LR
-    Goal["User Goal and Initial State S_0"] --> Think["Think: Policy LLM pi(S_t)"]
-    Think --> Branch{"Emit Final Answer or Tool Action?"}
-    Branch -->|"Final Answer"| Done["Return Grounded Output"]
-    Branch -->|"Tool Action a_t"| Guard{"Host Guards: Budget, ACL, Cycle Check"}
-    Guard -->|"Budget or Cycle Tripped"| Abort["Abort Safely and Escalate"]
-    Guard -->|"Allowed"| Act["Act: Execute Tool in Environment E(a_t)"]
-    Act --> Sense["Sense: Capture Real Observation o_t"]
-    Sense --> State["Update State S_t+1"]
-    State --> Think
+    Act["Act:<br/>Execute E(a_t)"] --> Sense["Sense:<br/>Capture o_t"]
+    Sense --> State["Update State<br/>S_t+1 -> Loop"]
 ```
 
 Notice the strict architectural division of labor:
@@ -114,22 +127,19 @@ Over Saturday night, a transient `2`-minute DNS blip triggered `41` concurrent a
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Webhook as Alert Webhook
-    participant Runtime as Unguarded Loop (No max_steps)
+    participant Runtime as Unguarded Loop
     participant LLM as Policy LLM
-    participant Env as Cached Alert API and Jira
+    participant Env as Cached Alert API / Jira
 
-    Webhook->>Runtime: 503 Alert for auth-svc
-    loop Repeats 48+ times per alert
-        Runtime->>LLM: Send growing history S_t (up to 80K tokens)
+    loop 503 Alert repeats 48+ times
+        Runtime->>LLM: Send history S_t (up to 80K tokens)
         LLM-->>Runtime: Action: read_alert_summary("auth-svc")
         Runtime->>Env: GET /alerts/cached (5-min stale TTL)
         Env-->>Runtime: Observation: 503 spike still active
-        Runtime->>LLM: Append stale observation (no cycle check)
-        LLM-->>Runtime: Action: restart_pod + create_followup_ticket
-        Runtime->>Env: Mutate cluster and open duplicate ticket
+        LLM-->>Runtime: restart_pod + create_followup_ticket
+        Runtime->>Env: Mutate cluster & open duplicate ticket
     end
-    Note over Runtime,Env: 41 alerts x 48+ turns = $54,200 spend and 1,900 duplicate tickets
+    Note over Runtime,Env: 41 alerts x 48+ turns = $54,200 spend, 1,900 dupes
 ```
 
 ### Root Cause Analysis

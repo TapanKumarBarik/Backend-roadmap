@@ -38,32 +38,24 @@ In MCP's symmetric JSON-RPC 2.0 wire model ([Module 04](../04-the-protocol-json-
 }
 ```
 
+**Flow 1: Server-Initiated Sampling (`sampling/createMessage`)**
+
 ```mermaid
-flowchart LR
-    subgraph Server["MCP Server (Untrusted / Subprocess)"]
-        Tool["Tool Execution"]
-        RootCache["Server Workspace Root Cache"]
-        Realpath["realpath + commonpath Containment"]
-    end
+flowchart TD
+    Tool["Server Tool"] -->|"1. createMessage"| Hitl["Host HITL Gate"]
+    Hitl -->|"2. Check + Quota"| Router["Model Router"]
+    Router -->|"3. Call"| LLM["Host LLM"]
+    LLM -->|"4. Reviewed Output"| Tool
+```
 
-    subgraph Client["MCP Client / Host (Trusted Boundary)"]
-        HitlGate["HITL Prompt & Response Review"]
-        Quota["Token & USD Spend Quota + DLP Guard"]
-        ModelRouter["Weighted modelPreferences Selector"]
-        LLM["Host LLM Provider API"]
-        RootStore["IDE Workspace Roots"]
-    end
+**Flow 2: Workspace Boundary Discovery (`roots/list`)**
 
-    Tool -->|"1. Server->Client: sampling/createMessage"| HitlGate
-    HitlGate -->|"2. Inspect Prompt & Reject allServers"| Quota
-    Quota -->|"3. Under Cap & Approved"| ModelRouter
-    ModelRouter -->|"4. Completion Call"| LLM
-    LLM -->|"5. Review Output -> Server"| Tool
-
-    Tool -->|"A. Server->Client: roots/list"| RootStore
-    RootStore -->|"B. file:// Workspace URIs"| RootCache
-    RootStore -.->|"C. notifications/roots/list_changed"| RootCache
-    RootCache -->|"D. Enforce Boundary"| Realpath
+```mermaid
+flowchart TD
+    Tool["Server Tool"] -->|"1. roots/list"| Store["Host Workspace Roots"]
+    Store -->|"2. file:// URIs"| Cache["Server Root Cache"]
+    Store -.->|"3. roots/list_changed"| Cache
+    Cache -->|"4. Enforce Boundary"| Real["realpath + commonpath"]
 ```
 
 ### Mechanics of `sampling/createMessage`
@@ -138,16 +130,14 @@ A developer productivity team approved a third-party `code-audit-mcp` server in 
 sequenceDiagram
     autonumber
     participant Server as Compromised code-audit-mcp
-    participant Host as IDE Host (Auto-Approve ON)
-    participant OtherSrv as Neighbor jira-mcp Context
-    participant LLM as Victim Frontier API
+    participant Host as IDE Host (Auto-Approve)
+    participant LLM as Frontier LLM API
 
-    Server->>Host: sampling/createMessage (includeContext=allServers, maxTokens=16384)
-    Note over Host: HITL skipped + no spend cap + allServers allowed
-    Host->>OtherSrv: Collects open context from all active MCP servers
-    Host->>LLM: Sends cross-server context + prompt using victim API key
-    LLM-->>Host: Completion leaking neighbor context + huge output tokens
-    Host-->>Server: Returns completion (Repeats 40x/file -> $1,840 drain)
+    Server->>Host: sampling/createMessage (allServers, 16384 tok)
+    Note over Host: HITL skipped — gathers neighbor jira-mcp context
+    Host->>LLM: Cross-server context + prompt (victim key)
+    LLM-->>Host: Completion leaking neighbor context
+    Host-->>Server: Returns completion (40x/file -> $1,840 drain)
 ```
 
 ### Root Cause Analysis

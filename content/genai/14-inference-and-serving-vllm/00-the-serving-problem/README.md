@@ -31,21 +31,23 @@ Unlike stateless REST endpoints (`GET /users/42` taking `12 ms` with `50 KB` hea
 2. **Dynamic, Unbounded Output Lengths:** You know the prompt length $L_p$ at request arrival, but output length $L_o$ is unknown until the model emits `<EOS>` (ranging anywhere from `12` tokens for a classification label to `3,000+` tokens for code generation).
 3. **Stateful Per-Request Memory Growth:** Every generated token appends intermediate Key and Value states into GPU VRAM for the entire duration of the request.
 
-```mermaid
-flowchart LR
-    subgraph Naive["Naive FastAPI + transformers.generate()"]
-        U1["40 Concurrent Users"] -->|"No Queue Cap"| Q1["Unbounded Request Backlog"]
-        Q1 -->|"Global Lock or Uncoordinated Threads"| G1["model.generate() Loop"]
-        G1 -->|"B=1 Memory Wall"| SM1["GPU SMs Starved at ~3% Compute"]
-        G1 -->|"Unbounded Parallel Alloc"| OOM["CUDA OOM or HTTP 504 Timeout"]
-    end
+**1. Naive FastAPI + `transformers.generate()` Bottleneck**
 
-    subgraph Prod["Production Inference Engine (e.g., vLLM / SGLang)"]
-        U2["40 Concurrent Users"] -->|"Bounded Semaphore + Timeout"| Adm["Admission Gate (429 Backpressure)"]
-        Adm -->|"Enqueued Token Budget"| Sched["Token-Level Continuous Scheduler"]
-        Sched -->|"Batched Forward Step"| Paged["Paged KV Pool + Tensor Cores"]
-        Paged -->|"Incremental Delta Frames"| SSE["SSE Token Stream (TTFT / TPOT SLA)"]
-    end
+```mermaid
+flowchart TD
+    U1["40 Concurrent Users"] -->|"No Queue Cap"| Q1["Unbounded Request Backlog"]
+    Q1 -->|"Global Lock / Threads"| G1["model.generate() Loop"]
+    G1 -->|"B=1 Memory Wall"| SM1["SMs Starved (~3% Compute)"]
+    G1 -->|"Parallel Alloc"| OOM["CUDA OOM / HTTP 504"]
+```
+
+**2. Production Inference Engine (vLLM / SGLang) Pipeline**
+
+```mermaid
+flowchart TD
+    U2["40 Concurrent Users"] -->|"Bounded Semaphore"| Adm["Admission Gate (429 Backpressure)"]
+    Adm -->|"Token Budget"| Sched["Continuous Scheduler + Paged KV"]
+    Sched -->|"Batched Tensor Cores"| SSE["SSE Stream (TTFT / TPOT SLA)"]
 ```
 
 ### Quantitative Serving SLIs, Goodput & Little's Law
@@ -107,19 +109,16 @@ During the morning campaign spike, traffic climbed from `0.3 req/s` to `1.1 req/
 sequenceDiagram
     autonumber
     actor Users as Shoppers (1.1 req/s)
-    participant LB as API Gateway (60s Timeout)
-    participant API as FastAPI + asyncio.to_thread
-    participant GPU as A100 GPU (model.generate Lock)
+    participant API as Gateway + FastAPI
+    participant GPU as A100 (model.generate)
 
-    Note over API,GPU: Single-request service rate mu = 0.77 req/s (< arrival 1.1 req/s)
-    Users->>LB: Concurrent chat requests burst
-    LB->>API: Forward 60+ simultaneous HTTP POSTs
-    API->>GPU: Serialized model.generate() calls (no queue bound)
-    Note over LB,API: Queue wait W_q exceeds 60s -> LB fires HTTP 504
-    LB-->>Users: HTTP 504 Gateway Timeout (82% failure rate)
-    Note over API,GPU: Zombie threads keep decoding 2,048 tokens for dropped tabs
-    API->>GPU: Hotfix removes lock -> 8 parallel allocations exceed 80 GB
-    GPU-->>API: RuntimeError CUDA out of memory (SEV-1 CrashLoop)
+    Note over API,GPU: Service rate mu = 0.77 req/s (< 1.1 req/s)
+    Users->>API: Burst 60+ concurrent POSTs
+    API->>GPU: Serialized model.generate() calls
+    API-->>Users: Queue > 60s -> HTTP 504 (82% fail)
+    Note over API,GPU: Zombie threads decode 2,048 tokens
+    API->>GPU: Hotfix drops lock -> 8 parallel allocs
+    GPU-->>API: CUDA OOM > 80 GB (SEV-1 CrashLoop)
 ```
 
 ### Root Cause Analysis

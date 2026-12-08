@@ -21,22 +21,26 @@ Even worse is how naive backends handle tool failures. Raising an unhandled Pyth
 
 Every tool invocation transitions across a strict trust boundary—moving from probabilistic token output into deterministic server execution and back into bounded text observations:
 
+**Step 1: Allowlist & Semantic Validation**
+
 ```mermaid
-flowchart LR
-    Intent["LLM tool_calls[] Intent"] --> Allow{"Tool in Allowlist + ACL?"}
-    Allow -->|"No"| ErrPerm["Structured AUTHZ / NOT_FOUND JSON"]
-    Allow -->|"Yes"| Validate["Runtime Schema + Semantic Validator + AuthZ Context Injection"]
-    Validate -->|"Invalid Args"| ErrSem["Structured VALIDATION_ERROR + hint"]
-    Validate -->|"Valid"| CB{"Circuit Breaker CLOSED / HALF_OPEN?"}
-    CB -->|"OPEN"| ErrCB["Fast-Fail CIRCUIT_OPEN JSON"]
-    CB -->|"Allowed"| Policy["Timeout + Idempotency Policy (Retry GET only)"]
-    Policy -->|"Upstream Error / Timeout"| Classify["Classify Transient vs Ambiguous"]
-    Policy -->|"Success"| Bound["Byte-Bounded Truncation + Metadata Footer"]
-    Bound --> RoleTool["role: tool Observation back to LLM"]
-    ErrPerm --> RoleTool
-    ErrSem --> RoleTool
-    ErrCB --> RoleTool
-    Classify --> RoleTool
+flowchart TD
+    Intent["LLM tool_calls[]"] --> Allow{"In Allowlist<br/>+ ACL?"}
+    Allow -->|"No"| ErrPerm["AUTHZ / NOT_FOUND<br/>-> role: tool"]
+    Allow -->|"Yes"| Validate["Schema + Semantic<br/>+ AuthZ Context"]
+    Validate -->|"Invalid"| ErrSem["VALIDATION_ERROR<br/>-> role: tool"]
+    Validate -->|"Valid"| Step2["To Step 2:<br/>Circuit & Exec"]
+```
+
+**Step 2: Circuit Breaker, Policy & Observation Envelope**
+
+```mermaid
+flowchart TD
+    CB{"Circuit Breaker<br/>CLOSED / HALF_OPEN?"}
+    CB -->|"OPEN"| ErrCB["CIRCUIT_OPEN<br/>-> role: tool"]
+    CB -->|"Allowed"| Policy["Timeout +<br/>Idempotency Policy"]
+    Policy -->|"Error"| Classify["Classify Transient<br/>-> role: tool"]
+    Policy -->|"Success"| Bound["Truncate + Footer<br/>-> role: tool Obs"]
 ```
 
 ### Core Execution Guardrails
@@ -107,20 +111,17 @@ During a database I/O slowdown, a high-volume enterprise customer asked the agen
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Agent as Agent Loop
     participant Exec as Naive @retry Executor
-    participant Gateway as Billing API Gateway
+    participant Gateway as Billing Gateway
     participant Ledger as Payment DB
 
-    Agent->>Exec: tool_call issue_credit(inv_402, 500)
     Exec->>Gateway: Attempt 1 POST /credits (no Idempotency-Key)
     Gateway->>Ledger: Slow write commits at 31s
     Gateway-->>Exec: HTTP 504 Timeout at 30s
-    Note over Exec: Blind retry decorator retries non-idempotent POST
-    Exec->>Gateway: Attempt 2 POST /credits
-    Gateway->>Ledger: Commits second $500 credit!
-    Exec->>Gateway: Attempt 3 POST /credits
-    Gateway->>Ledger: Commits third $500 credit!
+    loop Blind @retry fires 2 more POSTs
+        Exec->>Gateway: Retry POST /credits
+        Gateway->>Ledger: Commits duplicate $500 credit!
+    end
     Note over Ledger: Account credited $1,500 instead of $500 (SEV-1)
 ```
 

@@ -31,27 +31,36 @@ To balance test speed against transport fidelity, partition verification across 
 3. **Layer 3 — Interactive & Scripted MCP Inspector (`@modelcontextprotocol/inspector`):** Launch the reference debugging client against live `stdio` or `Streamable HTTP` endpoints via Web UI (`npx @modelcontextprotocol/inspector ...`), terminal TUI (`--tui`), or scriptable CI CLI (`--cli --method tools/list`) to inspect schemas, resources, notifications, and round-trip latency interactively.
 4. **Layer 4 — Non-Corrupting `stdio` Tee & CI Conformance Fuzz Harness:** Wrap the real compiled binary or Python entrypoint in a transparent **wire-capture tee proxy** that forwards `stdin`/`stdout` bytes verbatim while duplicating every JSON-RPC frame to a JSONL audit file (or `stderr`), then run automated adversarial conformance probes (pre-init rejection, `-32602` invalid params, hung cancellation deadline, malformed `stdout` framing check).
 
+**Layer 1: Pure Unit Tests**
+
 ```mermaid
-flowchart LR
-    subgraph L1["Layer 1: Pure Unit Tests"]
-        Biz["Domain Handler (Zero JSON-RPC)"] -->|"Fake Repo (< 1 ms)"| Assert1["Assert Business Rules & isError"]
-    end
+flowchart TD
+    Biz["Domain Handler"] -->|"Fake (<1ms)"| Assert1["Assert Rules & isError"]
+```
 
-    subgraph L2["Layer 2: Paired Memory Streams"]
-        ClientMem["MCP ClientSession"] <-->|"In-Memory Pipe / Queue"| ServerMem["MCP Server Dispatcher"]
-        ServerMem --> Assert2["Verify Handshake, -32602 & Cancel"]
-    end
+**Layer 2: Paired Memory Streams**
 
-    subgraph L3["Layer 3: MCP Inspector"]
-        Insp["Inspector (Web / --cli / --tui)"] <-->|"127.0.0.1 Auth Proxy"| Live["Live stdio or Streamable HTTP"]
-    end
+```mermaid
+flowchart TD
+    ClientMem["ClientSession"] <-->|"Memory Pipe"| ServerMem["Server Dispatcher"]
+    ServerMem --> Assert2["Verify FSM & Cancel"]
+```
 
-    subgraph L4["Layer 4: Subprocess Tee & CI Fuzzer"]
-        Fuzz["CI Conformance Fuzzer"] -->|"stdin Probe"| Tee["Non-Corrupting Wire Tee"]
-        Tee <-->|"Exact Byte Forward"| Child["Real Server Subprocess"]
-        Tee -->|"Duplicate NDJSON + Offset"| Trace["wire_trace.jsonl / stderr"]
-        Child -->|"stdout Purity Check"| Gate["Fail Build on Stray Bytes"]
-    end
+**Layer 3: MCP Inspector**
+
+```mermaid
+flowchart TD
+    Insp["Inspector (Web/--cli)"] <-->|"127.0.0.1"| Live["Live stdio / HTTP"]
+```
+
+**Layer 4: Subprocess Wire Tee & CI Fuzzer**
+
+```mermaid
+flowchart TD
+    Fuzz["CI Fuzzer"] -->|"Probe"| Tee["Wire Tee"]
+    Tee <-->|"Bytes"| Child["Server Subprocess"]
+    Tee -->|"NDJSON"| Trace["wire_trace.jsonl"]
+    Child -->|"Purity"| Gate["Fail on Stray Bytes"]
 ```
 
 ### Quantitative Mechanics: Suite Feedback Speed & Pipe Capture Bounds
@@ -109,24 +118,34 @@ Two bugs combined silently:
 1. A transitive DB telemetry library initialized at import time emitted a single informational line (`[telemetry] pool_min=2 pool_max=10\n`) directly to C-level `stdout` (`fd=1`), poisoning the very first NDJSON frame before `initialize`.
 2. The `run_query` MCP tool ran `cursor.execute(sql)` synchronously inside the main JSON-RPC dispatch loop, blocking the stdin reader so `notifications/cancelled` was never processed until the query finished `15` minutes later.
 
+**Failure 1: Stray `fd=1` Startup Banner Poisons NDJSON Framing**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Dev as Developer IDE Host
-    participant Tee as CI Wire Tee Probe (Missing in v1.4.0)
-    participant Server as Postgres MCP Server (stdio)
+    participant Server as Postgres Server (stdio)
+
+    Dev->>Server: Spawn subprocess + send initialize (id=1)
+    Note over Server: Transitive library writes banner to fd=1 stdout
+    Server-->>Dev: "[telemetry] pool_min=2..." + {"jsonrpc":"2.0",...}
+    Note over Dev: -32700 Parse error on line 1 -> Terminates server
+```
+
+**Failure 2: Blocking `cursor.execute()` Ignores `notifications/cancelled`**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Dev as Developer IDE Host
+    participant Server as Postgres Server (stdio)
     participant DB as PostgreSQL Primary
 
-    Dev->>Server: Spawn subprocess and send initialize (id=1)
-    Note over Server: Transitive library writes banner to fd=1 stdout on import
-    Server-->>Dev: "[telemetry] pool_min=2..." + {"jsonrpc":"2.0","id":1,...}
-    Dev-->>Dev: -32700 Parse error on line 1 -> Terminate server immediately
-    Note over Dev,DB: Secondary staging failure during slow query
     Dev->>Server: tools/call run_query (id=9)
-    Server->>DB: Synchronous blocking cursor.execute(long_sql)
-    Dev->>Server: notifications/cancelled (requestId=9) after 3s timeout
-    Note over Server: Main reader loop blocked inside execute() -> ignores cancel for 15 min
-    DB-->>Server: Completes at t=900s -> emits orphan response id=9
+    Server->>DB: Blocking cursor.execute(long_sql)
+    Dev->>Server: notifications/cancelled (id=9) after 3s
+    Note over Server: Main loop blocked -> ignores cancel for 15m
+    DB-->>Server: Completes at t=900s -> orphan reply id=9
 ```
 
 ### Root Cause Analysis

@@ -21,15 +21,21 @@ Because every modern engine exposes an OpenAI-compatible HTTP surface, your arch
 
 All datacenter engines implement continuous iteration-level batching and paged KV caches ([Modules 06–07](../06-continuous-batching/README.md)), yet their schedulers, prefix structures, compilation models, and constrained-decoding pipelines diverge sharply:
 
+**1. High-Throughput Datacenter Engines (vLLM, SGLang, TensorRT-LLM)**
+
 ```mermaid
 flowchart LR
-    Req["OpenAI-Compatible Gateway (/v1/chat/completions)"] --> Select{"Workload & Infra Profile"}
+    Select1{"Datacenter Profile"} -->|"Multi-Model / Day-0"| VLLM["vLLM V1: ZMQ + Block-16 APC"]
+    Select1 -->|"Agents & JSON"| SGL["SGLang: RadixAttn + FSM"]
+    Select1 -->|"Static H100 TCO"| TRT["TensorRT-LLM: C++ Plan"]
+```
 
-    Select -->|"Multi-Model SaaS / Fast Releases"| VLLM["vLLM V1: ZMQ EngineCore + Block-16 APC + Wide Hardware"]
-    Select -->|"Agentic Loops & Strict JSON"| SGL["SGLang: RadixAttention Tree + Compressed FSM Jump-Forward"]
-    Select -->|"Peak NVIDIA H100/B200 Static TCO"| TRT["TensorRT-LLM: Ahead-of-Time C++ Plan + Inflight Batching"]
-    Select -->|"Legacy HF Maintenance Stacks"| TGI["HF TGI: Rust Router + PyTorch Shards (Maintenance Mode)"]
-    Select -->|"Laptop / Air-Gapped Edge (B <= 4)"| OLL["Ollama / llama.cpp: GGUF CPU+GPU Unified Offload"]
+**2. Maintenance & Local Edge Engines (HF TGI, Ollama / `llama.cpp`)**
+
+```mermaid
+flowchart TD
+    Select2{"Legacy or Edge Profile"} -->|"Legacy HF Stacks"| TGI["HF TGI: Rust Router + Shards (Maintenance)"]
+    Select2 -->|"Laptop / Edge (B <= 4)"| OLL["Ollama / llama.cpp: GGUF CPU+GPU Offload"]
 ```
 
 ### 1. vLLM (V1 Engine — Apache-2.0)
@@ -95,18 +101,15 @@ When launch traffic pushed concurrent users from `3` to `64`, latency did not sc
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Users as 64 Concurrent Launch Users
-    participant API as FastAPI Gateway (30s Timeout)
-    participant Ollama as Ollama Server (NUM_PARALLEL=4)
+    actor Users as 64 Launch Users
+    participant Ollama as Ollama (NUM_PARALLEL=4)
     participant GPU as 1x A100 80 GiB
 
-    Users->>API: Burst of 64 concurrent JSON extraction requests
-    API->>Ollama: Forward all 64 requests simultaneously
-    Ollama->>GPU: Execute Wave 1 (Slots 1-4 only), queue requests 5-64
-    Note over Ollama: Requests 5-64 wait through 15 sequential waves (~2.8s/wave)
-    GPU-->>Ollama: Complete Wave 1..10 (elapsed > 30s)
-    Ollama-->>API: Wave 11..16 still queued -> 46s total latency
-    API-->>Users: HTTP 504 Gateway Timeout (68% failure rate)
+    Users->>Ollama: Burst 64 concurrent JSON requests
+    Ollama->>GPU: Run Wave 1 (Slots 1-4), queue 5-64
+    Note over Ollama: Requests 5-64 wait 15 waves (~2.8s/wave)
+    GPU-->>Ollama: Wave 1..10 finish (> 30s elapsed)
+    Ollama-->>Users: HTTP 504 Timeout (68% fail, 46s tail)
 ```
 
 ### Root Cause Analysis

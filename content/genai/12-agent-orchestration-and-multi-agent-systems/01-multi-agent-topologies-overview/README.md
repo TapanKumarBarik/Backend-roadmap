@@ -21,29 +21,22 @@ Teams routinely treat all multi-agent architectures as interchangeable—wiring 
 
 Multi-agent topologies sit along a strict spectrum of **routing freedom**—from deterministic code-driven DAGs (`0` LLM routing calls) to centrally planned fan-out, iterative hub-and-spoke supervision, and decentralized peer handoffs:
 
+**Step 1: Deterministic DAGs to Central Orchestration**
+
 ```mermaid
 flowchart LR
-    subgraph Deterministic["Static Code-Routed DAGs (Zero LLM Routing)"]
-        Seq["Sequential Pipeline (A -> B -> C)"]
-        Par["Parallel Scatter-Gather (Fan-Out -> Merge)"]
-        Ref["Reflection / Debate Ring (Gen <-> Critic)"]
-    end
+    Seq["Sequential (A->B->C)"] -->|"Dynamic<br/>subtasks"| Orch["Orchestrator-Worker"]
+    Par["Parallel Scatter-Gather"] -->|"Unknown<br/>subtasks"| Orch
+    Ref["Reflection Ring"]
+```
 
-    subgraph Centralized["Centralized Dynamic Control"]
-        Orch["Orchestrator-Worker (Plan -> Parallel Workers -> Synth)"]
-        Sup["Dynamic Supervisor (Hub <-> Scoped Specialists)"]
-        Hier["Hierarchical Tree (Top Sup -> Team Sups -> Workers)"]
-    end
+**Step 2: Scaling Central Supervision & Peer Handoffs**
 
-    subgraph Decentralized["Decentralized Peer Control"]
-        Swarm["Swarm / Handoff Mesh (Agent <-> Peer Tools)"]
-    end
-
-    Seq -->|"Need dynamic subtasks"| Orch
-    Par -->|"Subtasks unknown upfront"| Orch
-    Orch -->|"Need iterative multi-turn state"| Sup
-    Sup -->|"Fan-out > 5 to 6 teams"| Hier
-    Sup -->|"Need direct zero-hub handoffs"| Swarm
+```mermaid
+flowchart TD
+    Orch["Orchestrator-Worker"] -->|"Iterative state"| Sup["Dynamic Supervisor (Hub)"]
+    Sup -->|"Fan-out > 5 teams"| Hier["Hierarchical Tree (Team Leads)"]
+    Sup -->|"Direct zero-hub handoffs"| Swarm["Decentralized Swarm Mesh"]
 ```
 
 ### Control Plane vs. Data Plane Separation
@@ -116,23 +109,37 @@ When foreign corporate filings contained non-ASCII characters or missing registr
 2. **Peer Ping-Pong Loop:** On other edge cases, `KYC_Verifier` handed back to `Doc_OCR` (`"re-read passport line 2"`), which handed back to `KYC_Verifier` `7` times (`14` hops), inflating onboarding cost `6.8x` before timing out.
 3. **Audit Non-Determinism:** Regulators required deterministic proof that every merchant passed `Sanctions_Screener` prior to `Risk_Scorer`. The swarm graph offered zero structural guarantee.
 
+**Step 1: Ambiguous Extraction & Peer Ping-Pong**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor App as Merchant Application
-    participant OCR as Doc_OCR Agent
-    participant KYC as KYC_Verifier Agent
-    participant Risk as Risk_Scorer Agent
-    participant Sanc as Sanctions_Screener (Bypassed)
+    actor App as Merchant App
+    participant OCR as Doc_OCR
+    participant KYC as KYC_Verifier
 
-    Note over OCR,Sanc: Unrestricted Swarm Mesh (12 possible edges, no barrier DAG)
-    App->>OCR: Submit non-ASCII foreign incorporation PDF
-    OCR->>KYC: Handoff extracted fields with uncertain ID note
-    KYC->>OCR: Loop back - please re-extract registration suffix
-    OCR->>KYC: Re-emits same uncertain fields (6x repeated bounces)
-    KYC->>Risk: Directly hands off to Risk_Scorer (skips Sanctions_Screener)
-    Note over Sanc: Never invoked for 4.7% of edge-case applications (SEV-1)
-    Risk-->>App: Approves preliminary score without sanctions barrier
+    Note over App,KYC: Unrestricted Swarm Mesh (no barrier DAG)
+    App->>OCR: Submit non-ASCII foreign PDF
+    OCR->>KYC: Handoff fields with uncertain ID
+    loop 6x peer bounces
+        KYC->>OCR: Re-extract registration suffix
+        OCR-->>KYC: Re-emits uncertain fields
+    end
+```
+
+**Step 2: Skipped Sanctions Barrier**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant KYC as KYC_Verifier
+    participant Sanc as Sanctions_Screener
+    participant Risk as Risk_Scorer
+
+    Note over KYC,Risk: No deterministic gate before Risk_Scorer
+    KYC->>Risk: Direct handoff (skips Sanctions)
+    Note over Sanc: Never invoked on 4.7% of edge cases
+    Risk-->>KYC: Approves preliminary score (SEV-1)
 ```
 
 ### Root Cause Analysis

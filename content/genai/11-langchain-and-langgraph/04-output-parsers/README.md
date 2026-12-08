@@ -21,14 +21,22 @@ Worse, engineers often try to patch brittle prompt-based parsers using two traps
 
 LangChain separates output extraction into two eras: **post-hoc text parsers** (`langchain_core.output_parsers`) that instruct the model via text and parse `AIMessage.content`, and **provider-enforced structured outputs** (`.with_structured_output()`) that constrain token generation at the API or logit-masking layer.
 
+**Step 1: Post-Hoc Text & Repair Parsers (Tiers 1–2)**
+
 ```mermaid
-flowchart LR
+flowchart TD
     Raw["Raw LLM Text Output"] --> T1["Tier 1: StrOutputParser / Regex / CSV"]
-    PromptInst["Prompt + Format Instructions"] --> T2["Tier 2: JsonOutputParser / PydanticOutputParser"]
-    T2 -->|"On ValidationError"| Fix["Bounded OutputFixingParser (max 1 retry)"]
+    PromptInst["Prompt + Format Instructions"] --> T2["Tier 2: JsonOutputParser /<br/>PydanticOutputParser"]
+    T2 -->|"On ValidationError"| Fix["Bounded OutputFixingParser<br/>(max 1 retry)"]
     Fix -->|"Retry Exhausted"| DLQ["Structured Error / DLQ"]
-    ToolBind["Tool Schema Binding"] --> T3["Tier 3: with_structured_output (function_calling)"]
-    FSM["Provider Grammar / FSM Logit Mask"] --> T4["Tier 4: with_structured_output (json_schema, strict=True)"]
+```
+
+**Step 2: Provider-Enforced Structured Outputs (Tiers 3–4)**
+
+```mermaid
+flowchart TD
+    ToolBind["Tool Schema Binding"] --> T3["Tier 3: with_structured_output<br/>(function_calling)"]
+    FSM["Provider Grammar /<br/>FSM Logit Mask"] --> T4["Tier 4: with_structured_output<br/>(json_schema, strict=True)"]
     T4 --> AppCheck["Application Semantic & Refusal Guard"]
 ```
 
@@ -100,25 +108,36 @@ Two failures compounded under morning batch traffic (`85,000` invoices):
 1. **Streaming Partial-JSON Commit Bug:** To lower perceived latency, the webhook handler subscribed to `.astream()` from `JsonOutputParser` and executed an idempotent Postgres `UPSERT` whenever `chunk.get("invoice_id")` was non-empty. Because `parse_partial_json()` closes braces early, chunk `#1` emitted `{"invoice_id": "INV-9041"}` before `tax_cents` or `total_cents` arrived, writing `total_cents = 0` defaults that bypassed downstream approval checks when workers timed out mid-stream.
 2. **Unbounded `OutputFixingParser` Cascade:** The older open-weights model frequently returned `"USD "` (trailing space) or `"CAD"` for Canadian invoices, failing `Literal["USD", "EUR", "GBP"]`. Every failure triggered `OutputFixingParser` up to `5` times, each time resending the `6,200`-token raw OCR invoice plus full schema instructions and traceback—inflating spend `4.2x` (\$38,400 in 36 hours) and saturating worker queues.
 
+**Step 1: Partial-JSON Stream Corrupts Ledger**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Batch as Morning Batch Queue
-    participant Worker as Streaming Extraction Worker
-    participant Parser as JsonOutputParser and Fixing Loop
-    participant LLM as Legacy Open-Weights Endpoint
+    participant Worker as Extraction Worker
+    participant Parser as JsonOutputParser
     participant DB as Postgres Ledger
 
-    Batch->>Worker: Submit 85K OCR Invoices (6.2K tok each)
-    Worker->>LLM: Prompt + Pydantic format_instructions
-    LLM-->>Parser: Stream chunk 1 {"invoice_id": "INV-9041", ...
-    Parser-->>Worker: parse_partial_json yields incomplete dict (no total_cents)
-    Worker->>DB: UPSERT total_cents=0 before EOF (Corrupted Ledger)
-    LLM-->>Parser: Final JSON with currency="CAD" (ValidationError)
-    loop max_retries=5 without backoff or bound
+    Note over Worker: 85K OCR invoices (6.2K tok each)
+    Worker->>Parser: Stream chunk 1 {"invoice_id": "INV-9041"...
+    Parser-->>Worker: parse_partial_json yields incomplete dict
+    Worker->>DB: UPSERT total_cents=0 before EOF (Corrupted)
+```
+
+**Step 2: Enum Mismatch Triggers Unbounded Repair Loop**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Worker as Extraction Worker
+    participant Parser as OutputFixingParser
+    participant LLM as Open-Weights LLM
+
+    LLM-->>Parser: Final JSON currency="CAD" (ValidationError)
+    loop max_retries=5 without bound
         Parser->>LLM: Re-send 6.2K OCR + schema + error trace
         LLM-->>Parser: Repeats currency="CAD" -> 4.2x cost overrun
     end
+    Parser-->>Worker: Fails after 5 wasted repair calls
 ```
 
 ### Root Cause Analysis

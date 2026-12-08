@@ -21,22 +21,31 @@ In a real multi-pod Kubernetes deployment, that stateless or RAM-bound setup bre
 
 LangGraph compiles every `StateGraph` into a **Pregel-inspired bulk-synchronous parallel runtime**. Execution advances in discrete **supersteps**: at the start of superstep $t$, active nodes read immutable channel values from the previous snapshot, execute concurrently, emit channel updates via `writes`, and commit a brand-new checkpoint snapshot at the superstep barrier before superstep $t+1$ begins.
 
-```mermaid
-flowchart LR
-    subgraph Thread["Thread Checkpoint Scope (BaseCheckpointSaver)"]
-        Cfg["Config: (thread_id, checkpoint_ns, checkpoint_id)"] --> Load["get_tuple() Load Snapshot t-1"]
-        Load --> Superstep["Superstep t: Parallel Active Nodes"]
-        Superstep -->|"Partial Task OK"| Pending["put_writes() Intermediate Task Writes"]
-        Superstep -->|"Step Crash / Retry"| Resume["Resume Step t Using Pending Writes"]
-        Resume --> Superstep
-        Pending --> Barrier["put() Commit Immutable Snapshot t"]
-        Barrier --> History["get_state_history() / update_state() Fork DAG"]
-    end
+**Step 1a: Load & Execute Superstep $t$ (`BaseCheckpointSaver`)**
 
-    subgraph CrossThread["Cross-Thread Long-Term Scope (BaseStore)"]
-        NS["Namespace: (org, user_id, preferences)"] --> Store["PostgresStore / InMemoryStore"]
-        Superstep <-->|"Read/Write User Facts"| Store
-    end
+```mermaid
+flowchart TD
+    Cfg["Config: (thread_id, checkpoint_ns, checkpoint_id)"] --> Load["get_tuple() Load Snapshot t-1"]
+    Load --> Superstep["Superstep t: Parallel Active Nodes"]
+    Superstep -->|"Partial Task OK"| Pending["put_writes() Intermediate Writes"]
+    Superstep -->|"Step Crash / Retry"| Resume["Resume Step t via Pending Writes"]
+    Resume --> Superstep
+```
+
+**Step 1b: Barrier Commit & Time-Travel Fork**
+
+```mermaid
+flowchart TD
+    Pending["put_writes() Intermediate Writes"] --> Barrier["put() Commit Immutable Snapshot t"]
+    Barrier --> History["get_state_history() / update_state() Fork DAG"]
+```
+
+**Step 2: Cross-Thread Long-Term Scope (`BaseStore`)**
+
+```mermaid
+flowchart TD
+    NS["Namespace: (org, user_id, preferences)"] --> Store["PostgresStore / InMemoryStore"]
+    Superstep["Active Superstep t"] <-->|"Read / Write User Facts"| Store
 ```
 
 ### The `BaseCheckpointSaver` Coordinate & Storage Contract
@@ -134,23 +143,33 @@ An internal developer-platform team migrated a 12-node incident-triage LangGraph
 2. **Pool Misconfiguration & Missing `LANGGRAPH_STRICT_MSGPACK`:** A manually constructed `psycopg` connection pool lacked `autocommit=True` and `row_factory=dict_row`, causing `.setup()` migrations to stall and connection recycling to drop dirty transactions under load.
 3. **Zero TTL Cleanup & Non-Idempotent Webhook Node:** Checkpoints accumulated indefinitely (`2.8 TB` in 36 hours via PostgreSQL TOAST table bloat), saturating disk IOPS. When checkpoint commits exceeded readiness probe timeouts (`2s`), Kubernetes evicted pods mid-superstep. Upon restart on healthy pods, an un-keyed `post_slack_alert` node crashed *after* hitting Slack's webhook API and *before* `put_writes` committed—causing the resumed worker to re-fire duplicate alerts.
 
+**Step 1: TOAST Bloat & Pod 1 Eviction Before `put_writes`**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Pod1 as K8s Worker Pod 1
+    participant PG as PostgresSaver (TOAST)
+    participant Slack as Slack Webhook
+
+    Pod1->>PG: Write 600KB x 15 blobs (WAL stall 1.9s)
+    Pod1->>Slack: POST alert (no idempotency key, pre-commit)
+    Note over Pod1,PG: K8s readiness probe times out -> SIGKILL Pod 1
+    Note over Pod1: put_writes for Slack node never reached Postgres
+```
+
+**Step 2: Pod 2 Resumes & Re-Fires Duplicate Slack Alert**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor User as On-Call Engineer
-    participant Pod1 as K8s Graph Worker Pod 1
-    participant PG as PostgresSaver (TOAST Saturated)
-    participant Slack as External Slack Webhook
-    participant Pod2 as K8s Graph Worker Pod 2
+    participant Pod2 as K8s Worker Pod 2
+    participant Slack as Slack Webhook
 
-    User->>Pod1: Trigger incident triage (thread_id=inc-884)
-    Pod1->>PG: Write 600KB x 15 superstep blobs (WAL + TOAST stall 1.9s)
-    Pod1->>Slack: POST alert (no idempotency key, pre-commit)
-    Note over Pod1,PG: K8s readiness probe times out and SIGKILL evicts Pod 1
-    Note over Pod1: put_writes for Slack node never reached Postgres
     User->>Pod2: Retry / resume thread_id=inc-884
-    Pod2->>PG: get_tuple() loads prior superstep snapshot
-    Pod2->>Slack: Re-runs unrecorded Slack node -> Duplicate Alert (SEV-1)
+    Note over Pod2: get_tuple() loads prior superstep snapshot
+    Pod2->>Slack: Re-runs unrecorded Slack node -> Duplicate Alert
 ```
 
 ### Root Cause Analysis

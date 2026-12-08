@@ -23,38 +23,24 @@ In Module 06, **Continuous Batching** solved compute-step straggler bubbles—bu
 
 ## 1. Virtual Memory Paging on GPU HBM & Copy-on-Write Mechanics
 
+**Step 1: Logical Blocks & Per-Sequence Block Tables**
+
 ```mermaid
 flowchart LR
-    subgraph SeqA["Sequence A (20 Tokens -> 2 Logical Blocks)"]
-        LA0["Logical 0 (Tok 0..15)"]
-        LA1["Logical 1 (Tok 16..19)"]
-    end
+    LA0["Seq A: Tok 0..15"] --> TA["Table A: 0->P4, 1->P11"]
+    LA1["Seq A: Tok 16..19"] --> TA
+    LB0["Seq B: Tok 0..15"] --> TB["Table B: 0->P4, 1->P7"]
+    LB1["Seq B: Tok 16..18"] --> TB
+```
 
-    subgraph SeqB["Sequence B (Forked Prefix + Tok 16..18)"]
-        LB0["Logical 0 (Tok 0..15)"]
-        LB1["Logical 1 (Tok 16..18)"]
-    end
+**Step 2: Physical GPU KV Arena (Zero-Copy CoW Sharing)**
 
-    subgraph Tables["Logical-to-Physical Block Tables"]
-        TA["Table A: 0->P4, 1->P11"]
-        TB["Table B: 0->P4, 1->P7"]
-    end
-
-    subgraph GPU["Physical GPU KV Arena (Non-Contiguous Pool)"]
-        P4["Physical Block 4 (ref=2 Shared Prefix)"]
-        P7["Physical Block 7 (ref=1 Seq B CoW Tail)"]
-        P11["Physical Block 11 (ref=1 Seq A Tail)"]
-        P9["Physical Block 9 (Free Pool)"]
-    end
-
-    LA0 --> TA
-    LA1 --> TA
-    LB0 --> TB
-    LB1 --> TB
-    TA -->|"Pointer 0"| P4
-    TB -->|"Pointer 0 (Zero-Copy!)"| P4
-    TA -->|"Pointer 1"| P11
-    TB -->|"Pointer 1 (CoW Split)"| P7
+```mermaid
+flowchart LR
+    TA["Table A: 0->P4, 1->P11"] -->|"Ptr 0"| P4["P4 (ref=2 Shared)"]
+    TB["Table B: 0->P4, 1->P7"] -->|"Ptr 0 (Zero-Copy)"| P4
+    TA -->|"Ptr 1"| P11["P11 (ref=1 Seq A)"]
+    TB -->|"Ptr 1 (CoW Split)"| P7["P7 (ref=1 Seq B)"]
 ```
 
 ### The Exact OS Virtual Memory Mapping
@@ -140,21 +126,33 @@ Two memory bugs hit simultaneously:
 
 With `150.5 GiB` total KV capacity on `4x H100`, max safe concurrency plunged from **`~65` requests** (with CoW + `block_size=16`) down to **`~14` requests**, starving morning developer bursts!
 
+**Before: Legacy Non-CoW Engine (`block=256`, SEV-2)**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Devs as 30 Engineers (4K Prompt, n=8)
-    participant Legacy as Legacy Non-CoW Engine (block=256)
-    participant Paged as vLLM PagedAttention (block=16, CoW)
-    participant HBM as 4x H100 KV Pool (150.5 GiB)
+    actor Devs as 15 Devs (4K, n=8)
+    participant Legacy as Legacy Engine (block=256)
+    participant HBM as 4x H100 (150.5 GiB)
 
-    Note over Legacy,HBM: Legacy clones 4K prompt 8x = 10.0 GiB per request
-    Devs->>Legacy: 15 parallel n=8 code prompts arrive
-    Legacy->>HBM: Demands 150.0+ GiB immediately -> Preemption storm (SEV-2)
-    Note over Paged,HBM: PagedAttention shares 256 prompt blocks (ref=8, 1.25 GiB once)
-    Devs->>Paged: 30 parallel n=8 code prompts arrive
-    Paged->>HBM: Allocates 37.5 GiB shared prompts + CoW tail blocks (~44 GiB total)
-    Paged-->>Devs: Serves all 30 users at 29% KV pool with zero preemptions
+    Note over Legacy: Clones 4K prompt 8x = 10.0 GiB/req
+    Devs->>Legacy: 15 parallel n=8 prompts arrive
+    Legacy->>HBM: Demands 150.0+ GiB -> Preemption storm
+```
+
+**After: vLLM PagedAttention (`block=16`, CoW Sharing)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Devs as 30 Devs (4K, n=8)
+    participant Paged as vLLM PagedAttn (block=16)
+    participant HBM as 4x H100 (150.5 GiB)
+
+    Note over Paged: Shares 256 prompt blocks (1.25 GiB once)
+    Devs->>Paged: 30 parallel n=8 prompts arrive
+    Paged->>HBM: Allocates 44 GiB total (29% KV pool)
+    Paged-->>Devs: Serves all 30 with zero preemptions
 ```
 
 ### Root Cause Analysis

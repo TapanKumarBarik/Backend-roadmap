@@ -46,31 +46,40 @@ Streamable HTTP consolidates all client-server traffic onto **one endpoint** (co
 4. **Resumable Streams (`id:` & `Last-Event-ID`):**
    - Servers assign globally unique event IDs (`id: ev-1042\nevent: message\ndata: {...}\n\n`) on SSE streams. If TCP drops mid-stream, the client reconnects via `GET /mcp` with `Last-Event-ID: ev-1042` to replay missed events scoped **strictly to that session/stream** (never cross-session!).
 
+**Step 1: Security Gates (`Origin` + OAuth 2.1 `aud`)**
+
 ```mermaid
 flowchart TD
-    Req["Incoming HTTP Request to /mcp"] --> OriginGate{"Origin & Host Valid?"}
-    OriginGate -->|"No (DNS Rebinding)"| R403["403 Forbidden"]
-    OriginGate -->|"Yes"| AuthGate{"OAuth 2.1 Bearer + aud Valid?"}
-    AuthGate -->|"No / Expired"| R401["401 + WWW-Authenticate RFC 9728"]
-    AuthGate -->|"Yes"| Method{"HTTP Method?"}
+    Req["HTTP /mcp"] --> Orig["Origin Valid?"]
+    Orig -->|"No"| R403["403 Forbidden"]
+    Orig -->|"Yes"| Auth["OAuth + aud?"]
+    Auth -->|"No"| R401["401 RFC 9728"]
+    Auth -->|"Yes"| Method["Dispatch Method"]
+```
 
-    Method -->|"POST"| BodyKind{"JSON-RPC Message Type?"}
-    BodyKind -->|"Notification / Response"| R202["202 Accepted"]
-    BodyKind -->|"initialize Request"| InitSess["Assign Mcp-Session-Id (Optional) -> 200 JSON"]
-    BodyKind -->|"Operational Request"| SessCheck{"Session & Protocol Version Valid?"}
-    SessCheck -->|"Missing Header"| R400["400 Bad Request"]
-    SessCheck -->|"Expired / Unknown"| R404["404 Not Found (Client Must Re-Init)"]
-    SessCheck -->|"Valid"| StreamDecision{"Needs Progress / Server Push?"}
-    StreamDecision -->|"No (Fast / Stateless)"| RJson["200 application/json"]
-    StreamDecision -->|"Yes"| RSse["200 text/event-stream (Request-Scoped SSE + id:)"]
+**Step 2: `POST /mcp` Message & Stream Routing**
 
-    Method -->|"GET"| SupportGet{"Server Supports Unsolicited Push?"}
-    SupportGet -->|"No (Stateless)"| R405["405 Method Not Allowed"]
-    SupportGet -->|"Yes"| Resume{"Has Last-Event-ID?"}
-    Resume -->|"Yes"| Replay["Replay Missed Session Events -> Keep Open"]
-    Resume -->|"No"| PushOpen["Open Async Push SSE Stream"]
+```mermaid
+flowchart TD
+    Post["POST /mcp"] --> Kind{"Msg Type?"}
+    Kind -->|"Notif/Reply"| R202["202 Accepted"]
+    Kind -->|"initialize"| Init["Session -> 200"]
+    Kind -->|"RPC Call"| Sess{"Session OK?"}
+    Sess -->|"No"| R400["400 / 404"]
+    Sess -->|"Fast"| RJson["200 JSON"]
+    Sess -->|"Push"| RSse["200 SSE"]
+```
 
-    Method -->|"DELETE"| TearDown["Evict Session & Cancel Workers -> 204 No Content"]
+**Step 3: `GET /mcp` SSE Streams & `DELETE /mcp` Teardown**
+
+```mermaid
+flowchart TD
+    Get["GET /mcp"] --> Push{"Push?"}
+    Push -->|"No"| R405["405"]
+    Push -->|"Yes"| Res{"Last-Event-ID?"}
+    Res -->|"Yes"| Rep["Replay -> Open"]
+    Res -->|"No"| Open["Open SSE"]
+    Del["DELETE /mcp"] --> Tear["Evict -> 204"]
 ```
 
 ### Critical HTTP Security Defenses: DNS Rebinding & OAuth 2.1
@@ -131,26 +140,32 @@ A developer-tools team migrated a local `stdio` MCP server to HTTP for browser I
 1. **Unprotected Local Bind (`0.0.0.0:3001`):** On developer laptops, the server listened on `0.0.0.0:3001` with **no `Origin` check** and no auth token. During a red-team exercise, visiting a crafted webpage triggered a DNS rebinding sequence flipping `rebind.attacker.test` from the attacker's IP (`TTL=0`) to `127.0.0.1`, invoking `POST http://rebind.attacker.test:3001/mcp` (`tools/call`) directly from the browser!
 2. **Round-Robin Load Balancing With In-Memory `Mcp-Session-Id`:** In cloud staging, Kubernetes scaled the deployment from `1` pod to `4` pods behind an AWS ALB using round-robin routing. Pod A handled `initialize` and issued `Mcp-Session-Id: sess-991`. Half a second later, the client's `notifications/initialized` and `tools/list` hit Pod B—which had no `sess-991` in memory and immediately returned `404 Not Found`! The client automatically ran `initialize` again (landing on Pod C), creating an infinite reconnect amplification loop.
 
+**Part 1: Localhost DNS Rebinding (`0.0.0.0:3001`, No Origin Check)**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Browser as Attacker Page (rebind.test)
-    participant LocalMCP as Local MCP (0.0.0.0:3001 No Origin Check)
+    participant LocalMCP as Local MCP (0.0.0.0:3001)
+
+    Note over Browser,LocalMCP: DNS flips rebind.test -> 127.0.0.1
+    Browser->>LocalMCP: POST /mcp Origin: rebind.test (tools/call)
+    LocalMCP-->>Browser: 200 OK Executes local tool (SEV-1 RCE)
+```
+
+**Part 2: Stateful In-Memory Sessions Behind Round-Robin ALB**
+
+```mermaid
+sequenceDiagram
+    autonumber
     participant Client as Cloud MCP Client
-    participant ALB as Round-Robin ALB
     participant PodA as Pod A (Session Map)
     participant PodB as Pod B (Empty Map)
 
-    Note over Browser,LocalMCP: Part 1: DNS Rebinding flips rebind.test -> 127.0.0.1
-    Browser->>LocalMCP: POST /mcp Origin: http://rebind.test (tools/call)
-    LocalMCP-->>Browser: 200 OK Executes local tool! (SEV-1 RCE Risk)
-    Note over Client,PodB: Part 2: Stateful In-Memory Sessions Behind Round-Robin ALB
-    Client->>ALB: POST /mcp initialize
-    ALB->>PodA: Routes to Pod A
+    Client->>PodA: POST /mcp initialize (via ALB)
     PodA-->>Client: 200 OK Mcp-Session-Id=sess-991
-    Client->>ALB: POST /mcp tools/list (Mcp-Session-Id=sess-991)
-    ALB->>PodB: Round-robins to Pod B!
-    PodB-->>Client: 404 Not Found (Unknown Session) -> Client Re-Init Loop!
+    Client->>PodB: POST /mcp tools/list (ALB round-robin)
+    PodB-->>Client: 404 Not Found -> Re-Init Loop
 ```
 
 ### Root Cause Analysis

@@ -26,15 +26,29 @@ Yet shipping `vectorstore.as_retriever()` with default settings (`search_type="s
 
 Because `BaseRetriever` inherits `Runnable[str, list[Document]]`, every retriever automatically supports `.invoke()`, `.ainvoke()`, `.batch(config={"max_concurrency": N})`, and `.astream_events()` trace spans.
 
+**Step 1a: History Rewrite & Ensemble Fan-Out**
+
 ```mermaid
-flowchart LR
-    In["Query + chat_history"] --> Hist["create_history_aware_retriever (Bypass on Turn 1)"]
+flowchart TD
+    In["Query + chat_history"] --> Hist["create_history_aware_retriever (Bypass Turn 1)"]
     Hist -->|"Standalone Query"| Ens["EnsembleRetriever (Weighted RRF Fan-Out)"]
-    Ens -->|"search_kwargs filter tenant and status"| Dense["VectorStoreRetriever (MMR fetch_k=20, k=8)"]
-    Ens -->|"Exact Token Match"| Sparse["BM25Retriever (k=8)"]
+```
+
+**Step 1b: Dense + Sparse Hybrid RRF Fusion**
+
+```mermaid
+flowchart TD
+    Ens["EnsembleRetriever"] -->|"Filter tenant + status"| Dense["VectorStoreRetriever (MMR)"]
+    Ens -->|"Exact Token"| Sparse["BM25Retriever (k=8)"]
     Dense --> RRF["Reciprocal Rank Fusion (c=60)"]
     Sparse --> RRF
-    RRF -->|"Top-12 Candidate Pool"| Comp["ContextualCompressionRetriever (Cross-Encoder Top-4 + Cutoff)"]
+```
+
+**Step 2: Cross-Encoder Compression & Final Ranking**
+
+```mermaid
+flowchart TD
+    RRF["RRF Top-12 Candidate Pool"] --> Comp["ContextualCompressionRetriever<br/>(Cross-Encoder Top-4 + Cutoff)"]
     Comp --> Out["Ranked Documents to Chain / Agent"]
 ```
 
@@ -104,16 +118,14 @@ Two production failures hit immediately:
 sequenceDiagram
     autonumber
     actor Analyst as Finance Analyst
-    participant Chain as Naive RAG Chain
-    participant VectorDB as Shared Vector Index
-    participant Filter as Python Post-Filter
+    participant Chain as Naive RAG + Post-Filter
+    participant VDB as Shared Vector Index
 
-    Analyst->>Chain: What is our SOC2 retention period (dept=finance)
-    Chain->>VectorDB: similarity_search(k=4) with NO metadata pre-filter
-    VectorDB-->>Chain: Returns 3 Engineering docs + 1 Finance DRAFT doc
-    Chain->>Filter: Keep only dept == finance and status == PUBLISHED
-    Filter-->>Chain: Empty document list (0 valid documents left)
-    Chain-->>Analyst: States no SOC2 retention policy exists (False Negative SEV-2)
+    Analyst->>Chain: SOC2 retention period? (dept=finance)
+    Chain->>VDB: similarity_search(k=4) NO pre-filter
+    VDB-->>Chain: 3 Eng docs + 1 Finance DRAFT doc
+    Chain->>Chain: Post-filter dept=finance & PUBLISHED -> []
+    Chain-->>Analyst: Claims no SOC2 policy exists (SEV-2)
 ```
 
 ### Root Cause Analysis

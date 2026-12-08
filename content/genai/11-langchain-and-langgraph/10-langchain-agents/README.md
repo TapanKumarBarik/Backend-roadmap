@@ -28,18 +28,23 @@ Modern LangChain agents evolved across three clear generations:
 2. **Generation 2 (`create_tool_calling_agent` + `AgentExecutor` — Legacy-Compat):** Uses `model.bind_tools(tools)` + `MessagesPlaceholder("agent_scratchpad")` so providers return structured `AIMessage.tool_calls` JSON payloads—still executed inside an opaque ephemeral `AgentExecutor` loop (`max_iterations`, `max_execution_time`, `early_stopping_method`).
 3. **Generation 3 (`langgraph.prebuilt.create_react_agent` — Modern Standard):** Compiles the identical tool-calling loop into an explicit, durable **LangGraph `StateGraph`** (`agent` node $\leftrightarrow$ `tools` `ToolNode` via `tools_condition`) with built-in checkpointing (`thread_id`), streaming per-node telemetry, and `interrupt_before` human approval gates.
 
+**Step 1: Legacy AgentExecutor (Ephemeral Loop)**
+
 ```mermaid
 flowchart TD
-    Start["User Input + MessagesState"] --> Choice{"Runtime Architecture"}
-    Choice -->|"Legacy Compat (Stateless, Single-Turn)"| AE["AgentExecutor Loop"]
-    AE -->|"create_tool_calling_agent"| AELoop["Opaque while Loop (max_iterations, max_execution_time)"]
-    AELoop -->|"Ephemeral Scratchpad"| AEDone["AgentFinish (Lost on Pod Crash)"]
-    Choice -->|"Modern Standard (LangGraph)"| LG["create_react_agent StateGraph"]
-    LG --> NodeAgent["Node: agent (model.bind_tools)"]
-    NodeAgent -->|"Conditional Edge: tools_condition"| Gate{"Has tool_calls and Within Budget?"}
-    Gate -->|"Yes"| NodeTools["Node: ToolNode (Optional interrupt_before HITL)"]
-    NodeTools -->|"Append ToolMessages + Checkpoint"| NodeAgent
-    Gate -->|"No / Final Answer / Limit Hit"| EndNode["END (Persisted Thread State)"]
+    Start["User Input + MessagesState"] --> AE["AgentExecutor Loop<br/>(create_tool_calling_agent)"]
+    AE --> AELoop["Opaque while Loop<br/>(max_iterations, max_execution_time)"]
+    AELoop -->|"Ephemeral Scratchpad"| AEDone["AgentFinish<br/>(Lost on Pod Crash)"]
+```
+
+**Step 2: Modern LangGraph `create_react_agent` (Durable StateGraph)**
+
+```mermaid
+flowchart TD
+    NodeAgent["create_react_agent: agent (bind_tools)"] -->|"tools_condition"| Gate{"tool_calls & Budget?"}
+    Gate -->|"Yes"| NodeTools["ToolNode (Optional interrupt_before)"]
+    NodeTools -->|"ToolMessages + Checkpoint"| NodeAgent
+    Gate -->|"No / Limit Hit"| EndNode["END (Persisted Thread State)"]
 ```
 
 ### Quantitative Mechanics: Runaway Cost Amplification & Sequential Step Reliability
@@ -95,25 +100,37 @@ When an SRE ran `/triage check 500 spikes on checkout-api`, two compounding fail
 1. **Text-Scratchpad Regex Thrashing:** On step `1`, the LLM formatted `Action Input` inside triple markdown backticks (```` ```json ... ``` ````). The legacy regex parser threw `OutputParserException`, and `handle_parsing_errors=True` silently fed `"Could not parse LLM output"` back to the model—wasting `6` turns just wrestling text formatting.
 2. **Oscillating 47-Step Error Loop + Webhook Storm:** Once the tool finally parsed, Prometheus returned `422: parse error: unexpected label 'service'`. The agent guessed slightly altered label names (`service`, `svc`, `app`, then looped back to `service` repeatedly!) for all `47` remaining iterations. Because total wall time hit `68 seconds`, Slack's `3-second`/`30-second` webhook timed out and automatically retried the exact same event—multiplying the runaway loop across `3` concurrent pods.
 
+**Step 1: Text-Scratchpad Regex Thrashing (6 Wasted Turns)**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor SRE as On-Call SRE (Slack)
-    participant Bot as Legacy AgentExecutor (max_iter=50)
+    participant Bot as Legacy AgentExecutor
     participant LLM as ChatModel (Text Scratchpad)
-    participant Prom as Prometheus API
 
     SRE->>Bot: /triage check 500 spikes on checkout-api
     Bot->>LLM: Prompt with ZeroShotAgent text rules
-    LLM-->>Bot: Wraps Action Input in markdown json code fence
-    Note over Bot: Regex fails -> OutputParserException retried 6 times
+    LLM-->>Bot: Wraps Action Input in markdown fence
+    Note over Bot: Regex fails -> OutputParserException retried 6x
+```
+
+**Step 2: Oscillating 41-Step PromQL Loop & Slack Timeout**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Bot as Legacy AgentExecutor
+    participant LLM as ChatModel
+    participant Prom as Prometheus API
+
     Bot->>Prom: promql_query(label=service)
     Prom-->>Bot: HTTP 422 unexpected label service
-    loop Oscillates 41 more iterations without duplicate-call breaker
-        Bot->>LLM: Send growing 766K cumulative token history
-        LLM-->>Bot: Retries failed PromQL variations endlessly
+    loop 41 iterations (no duplicate-call breaker)
+        Bot->>LLM: Growing 766K cumulative token history
+        LLM-->>Bot: Retries failed PromQL variations
     end
-    Note over SRE: Slack webhook times out at 30s and fires duplicate retries
+    Note over Bot: Slack 30s timeout triggers duplicate retries
 ```
 
 ### Root Cause Analysis

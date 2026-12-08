@@ -25,29 +25,23 @@ In MCP `stdio` transport, the **Client/Host spawns the Server** as a subprocess 
 2. **`stdout` (Server $\rightarrow$ Client):** Server writes UTF-8 JSON-RPC messages, each terminated by a single newline `\n`. **Messages MUST NOT contain embedded literal `\r` or `\n` characters**—any newlines inside tool text MUST be JSON-escaped as `\\n` (`json.dumps(..., separators=(",", ":"))`, never `indent=2`).
 3. **`stderr` (Server $\rightarrow$ Client, Optional Diagnostics):** Server writes structured logs, tracebacks, and startup notices strictly to `stderr`. **Host MUST continuously drain `stderr`** into a bounded ring buffer or logger—never leave `stderr` connected to an unread `PIPE`.
 
+**Part 1: Host Process Supervision & Environment Scrubbing**
+
 ```mermaid
-flowchart LR
-    subgraph Host["MCP Host Process"]
-        Client["JSON-RPC Client Codec"]
-        StderrDrain["Async stderr Ring-Buffer Drainer"]
-        EnvGuard["Env Allowlist Scrubber"]
-        Reaper["Lifecycle Reaper (EOF -> SIGTERM -> SIGKILL)"]
-    end
+flowchart TD
+    Env["Env Allowlist"] -->|"PATH + Token"| Child["MCP Child Group"]
+    Reaper["Lifecycle Reaper"] -->|"EOF/TERM/KILL"| Child
+    Child -->|"fd=2 Logs"| Drain["Async stderr Drainer"]
+```
 
-    subgraph Child["MCP Server Subprocess Group"]
-        StdinLoop["stdin Reader (Split on LF 0x0A)"]
-        Handlers["Tool / Resource Handlers"]
-        StdoutLock["Isolated fd=1 NDJSON Writer"]
-        StderrLog["Logger -> fd=2 (stderr)"]
-    end
+**Part 2: Isolated `fd=1` NDJSON Wire Channel**
 
-    EnvGuard -->|"Only PATH, LANG, Scoped Token"| Child
-    Client -->|"Compact JSON + LF"| StdinLoop
-    Handlers --> StdoutLock
-    StdoutLock -->|"Compact JSON + LF (ZERO prints)"| Client
-    Handlers --> StderrLog
-    StderrLog -->|"Unstructured/JSON Logs"| StderrDrain
-    Reaper -->|"1. Close stdin 2. SIGTERM 3. SIGKILL"| Child
+```mermaid
+flowchart TD
+    Client["Host Codec"] -->|"JSON + LF"| Stdin["stdin Reader"]
+    Stdin --> Handlers["Tool Handlers"]
+    Handlers --> Stdout["fd=1 NDJSON (0 prints)"]
+    Stdout -->|"JSON + LF"| Client
 ```
 
 ### Guarding `stdout` Against Accidental Library Pollution
@@ -123,20 +117,16 @@ An engineering platform team rolled out a TypeScript IDE coding assistant spawni
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Developer IDE
-    participant Host as Host Supervisor (No stderr drain)
-    participant Npx as Child: npx wrapper
-    participant Node as Grandchild: postgres-mcp
+    participant Host as Host (No stderr drain)
+    participant Npx as npx Wrapper
+    participant Node as postgres-mcp Child
 
-    Host->>Npx: Spawn with FULL os.environ (AWS keys leaked) + stderr=PIPE
+    Host->>Npx: Spawn (FULL os.environ + stderr=PIPE)
     Npx->>Node: Fork MCP worker in same process
     Host->>Node: stdin: initialize + tools/call (id=2)
-    Node-->>Host: stdout: [pg-pool] connected! (Corrupts NDJSON -> -32700)
-    Note over Node: DEBUG logs fill 64 KiB stderr OS pipe buffer
-    Node->>Host: stderr: write(4096 bytes) -> OS BLOCKS Node forever!
-    User->>Host: Cancel / Close Tab
-    Host->>Npx: kill() outer PID only (leaves Node alive!)
-    Note over Node: Orphaned Node worker pinned indefinitely with AWS secrets
+    Node-->>Host: stdout: [pg-pool] connected (-32700)
+    Note over Node: 64 KiB stderr pipe fills -> OS blocks Node
+    Host->>Npx: Tab closed -> kill() outer PID (Node orphaned!)
 ```
 
 ### Root Cause Analysis

@@ -27,16 +27,24 @@ Rigorous LLM benchmarking separates **streaming latency phases** (`TTFT`, `ITL`,
 
 Unlike stateless REST APIs returning one atomic JSON payload, LLM inference streams tokens via **Server-Sent Events (`SSE`)**. Client-perceived responsiveness depends on two orthogonal GPU bottlenecks ([Module 02](../02-prefill-and-decode-phases/README.md)): compute-bound **prefill** (`TTFT`) and memory-bandwidth-bound **decode** (`ITL`/`TPOT`).
 
+**Step 1: Open-Loop Poisson Arrival & Streaming Measurement**
+
 ```mermaid
-flowchart LR
-    Clock["Open-Loop Poisson Clock (t_sched independent of server)"] -->|"Exp(lambda) inter-arrival"| Client["Async SSE Client (No Wait Gate)"]
-    Client -->|"Unique Salted Prompt (realistic APC overlap)"| Server["vLLM EngineCore (Continuous Batching + Chunked Prefill)"]
-    Server -->|"Chunk 1: first token at t_1"| TTFT["TTFT = t_1 - t_sched (Queue + Prefill)"]
-    Server -->|"Chunks 2..N: t_k - t_k-1"| ITL["ITL_k = t_k - t_k-1 (Per-Token Jitter)"]
-    TTFT --> Gate{"Goodput SLO Gate (TTFT <= tau_TTFT AND p99 ITL <= tau_ITL)"}
-    ITL --> Gate
+flowchart TD
+    Clock["Open-Loop Poisson Clock (t_sched)"] -->|"Exp(lambda)"| Client["Async SSE Client (No Wait Gate)"]
+    Client -->|"Unique Salted Prompt"| Server["vLLM EngineCore (Continuous + Chunked)"]
+    Server -->|"Chunk 1 at t_1"| TTFT["TTFT = t_1 - t_sched"]
+    Server -->|"Chunks 2..N"| ITL["ITL_k = t_k - t_k-1"]
+```
+
+**Step 2: Goodput SLO Gate Evaluation**
+
+```mermaid
+flowchart TD
+    TTFT["TTFT <= tau_TTFT"] --> Gate{"Goodput SLO Gate"}
+    ITL["p99 ITL <= tau_ITL"] --> Gate
     Gate -->|"Both Pass"| Good["Counted in Goodput (Useful RPS)"]
-    Gate -->|"Either Fails"| RawOnly["Counted ONLY in Raw Throughput (SLA Violation)"]
+    Gate -->|"Either Fails"| RawOnly["Raw Throughput ONLY (SLA Violation)"]
 ```
 
 ### Quantitative Mechanics: Streaming Metrics & Goodput Equations
@@ -116,23 +124,31 @@ Staging reported **`38.4 req/s`**, **`p95 TTFT = 380 ms`**, and **`p95 TPOT = 28
 
 Forty minutes after general availability, traffic hit just **`18 req/s`** per replica—well below `38.4 req/s`. Yet Prometheus showed `vllm:num_requests_waiting` spiking past `45`, `vllm:kv_cache_usage_perc` hitting `0.97`, and customer gateways logging `504` timeouts after `10 seconds`.
 
+**Staging Illusion: Closed-Loop + 100% APC Hit**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Bench as Closed-Loop Script (C=32, 1 Prompt)
-    participant ProdTraffic as Live Poisson Users (18 req/s, Unique RAG)
-    participant vLLM as vLLM Replica (TP=4, APC On)
-    participant Gateway as Enterprise API Gateway
+    participant Bench as Closed-Loop Script (C=32)
+    participant vLLM as vLLM Replica (APC On)
 
-    Note over Bench,vLLM: Staging Illusion: 100% APC Hit + Closed-Loop Backoff
-    Bench->>vLLM: Send 32 identical 2400-tok prompts
-    vLLM-->>Bench: APC skips 98% prefill (p95 TTFT=380ms, 38.4 req/s)
-    Note over ProdTraffic,vLLM: Production Reality: Unique RAG Docs + Unstoppable Arrivals
-    ProdTraffic->>Gateway: Open-loop Poisson burst (22 req/s, 20% prefix overlap)
-    Gateway->>vLLM: Forward full uncached 2400-tok prefills
-    vLLM->>vLLM: Prefill saturates compute and stalls 1.9s
-    ProdTraffic->>Gateway: 40 more requests arrive mid-stall (no backoff)
-    Gateway-->>ProdTraffic: Queue backlog explodes -> p95 TTFT 11.4s -> 504 Timeout (SEV-1)
+    Bench->>vLLM: Send 32 identical 2,400-tok prompts
+    vLLM-->>Bench: APC skips 98% prefill (380ms TTFT, 38.4 rps)
+```
+
+**Production Reality: Open-Loop Poisson + Unique RAG**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Prod as Live Poisson (22 req/s)
+    participant GW as API Gateway
+    participant vLLM as vLLM Replica (TP=4)
+
+    Prod->>GW: Open-loop unique RAG prompts (20% APC)
+    GW->>vLLM: Full 2,400-tok prefills stall 1.9s
+    Note over Prod,GW: 40 new requests arrive mid-stall (no backoff)
+    GW-->>Prod: Queue explodes -> p95 TTFT 11.4s, HTTP 504
 ```
 
 ### Root Cause Analysis

@@ -27,15 +27,22 @@ Understanding these exact mechanical wastes explains why static batching breaks 
 
 Static (request-level) batching adapts classical deep-learning minibatching (`ResNet-50` or `BERT` classification) to autoregressive generation. Because all sequences in a PyTorch batch share a single dense rectangular tensor `[B, L_max]`, the runtime enforces three rigid constraints: **padded inputs**, **lockstep execution until the final `<EOS>`**, and **contiguous KV pre-allocation**.
 
+**Phase 1: Batch Formation & Contiguous Pre-Allocation**
+
 ```mermaid
-flowchart LR
-    Q["Incoming Queue (Variable L_p, Unknown L_o)"] -->|"Wait up to max_queue_delay"| Pad["Left-Pad All Prompts to max(L_p)"]
-    Pad -->|"Reserve Contiguous max_model_len Slab"| Alloc["62-80% HBM Locked in Empty/Fragmented KV"]
+flowchart TD
+    Q["Incoming Queue (Variable L_p, Unknown L_o)"] -->|"Wait max_queue_delay"| Pad["Left-Pad All Prompts to max(L_p)"]
+    Pad -->|"Reserve max_model_len Slab"| Alloc["62-80% HBM Locked in Empty KV"]
     Alloc --> Prefill["Batched Prefill (Wastes FLOPs on PAD)"]
-    Prefill --> Loop{"Any Slot Not EOS?"}
-    Loop -->|"Yes (Even if 7/8 Finished)"| Step["Run Full Batch Decode Step (Idle Bubbles)"]
+```
+
+**Phase 2: Lockstep Decode & Straggler Bubble**
+
+```mermaid
+flowchart TD
+    Loop{"Any Slot Not EOS?"} -->|"Yes (Even if 7/8 Done)"| Step["Full Batch Decode Step (Idle Bubbles)"]
     Step --> Loop
-    Loop -->|"All Slots Done"| Return["Return All B Responses Together -> Admit Next Batch"]
+    Loop -->|"All Slots Done"| Return["Return All B Responses -> Next Batch"]
 ```
 
 ### The 4 Exact Sources of Waste
@@ -102,22 +109,15 @@ As soon as the `7` fast users finished at token `48`, all `7` slots sat frozen i
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Fast as 7 Fast Users (12-64 tok)
-    actor Straggler as User #8 (1,536-tok Checklist)
-    participant Batcher as Static Triton Batcher (B=8)
-    participant GPU as A100 Tensor Cores & HBM
+    actor Users as 7 Fast + 1 Straggler
+    participant Batcher as Static Batcher (B=8)
+    participant GPU as A100 Tensor Cores
 
-    Fast->>Batcher: 7 short support queries arrive
-    Straggler->>Batcher: 1 complex log-triage query arrives
-    Batcher->>GPU: Left-pad all 8 to 1,024 + reserve 8x 4,096 KV slabs
-    Note over GPU: 82% of allocated HBM locked in unreached KV slots
-    GPU->>Batcher: Steps 1..64 complete all 7 short answers
-    Note over Batcher,GPU: 7 answers trapped in memory while waiting on User #8
-    loop Steps 65..1536 (41.7s pure straggler bubble)
-        GPU->>GPU: Computes 7 dummy slots + 1 active slot (12.5% useful work)
-    end
-    Batcher-->>Fast: Finally returns all 8 responses after 43.0s
-    Note over Fast,Batcher: Queued users suffered 38s TTFT waiting for batch release (SEV-2)
+    Users->>Batcher: 7 short queries + 1 complex 1,536-tok query
+    Batcher->>GPU: Left-pad to 1,024 + reserve 8x 4K KV slabs
+    GPU-->>Batcher: Steps 1..64 finish 7 short answers (trapped)
+    Note over GPU: Steps 65..1536: 7 dummy + 1 active (12.5% util)
+    Batcher-->>Users: Release all 8 after 43.0s (38s queue TTFT)
 ```
 
 ### Root Cause Analysis

@@ -21,29 +21,26 @@ A single flat supervisor works reliably when coordinating `3` to `5` domain spec
 
 In production orchestration frameworks such as **LangGraph** (`StateGraph` composition) and hierarchical **AutoGen** workflows (`arXiv:2308.08155`), each team is compiled as an independent graph node invoked by a parent meta-graph.
 
+**Step 1: Meta-Supervisor & Boundary Wrapper Delegation**
+
 ```mermaid
-flowchart TD
-    Meta["Top-Level Meta-Supervisor (Root Budget + Trace Root)"] -->|"SubTask + Quota Slice"| TeamA["Research Team Wrapper Node"]
-    Meta -->|"SubTask + Quota Slice"| TeamB["Analysis Team Wrapper Node"]
+flowchart LR
+    Meta["Meta-Supervisor<br/>(Root Budget)"] -->|"Quota"| TeamA["Research<br/>Wrapper"]
+    Meta -->|"Quota"| TeamB["Analysis<br/>Wrapper"]
+    TeamA -->|"Summary"| Meta
+    TeamB -->|"Summary"| Meta
+```
 
-    subgraph ResearchTeam["Private Research Team Subgraph"]
-        RSup["Research Team Supervisor"] -->|"Private MessagesState"| W1["SEC Filing Worker"]
-        RSup -->|"Private MessagesState"| W2["Market News Worker"]
-        W1 -->|"Raw Scrapes Stay Local"| RSup
-        W2 -->|"Raw Scrapes Stay Local"| RSup
-    end
+**Step 2: Private Team Subgraphs (Local Scratchpads)**
 
-    subgraph AnalysisTeam["Private Analysis Team Subgraph"]
-        ASup["Analysis Team Supervisor"] -->|"Private MessagesState"| W3["Valuation Calculator"]
-        ASup -->|"Private MessagesState"| W4["Risk Compliance Auditor"]
-        W3 -->|"Intermediate Tables Stay Local"| ASup
-        W4 -->|"Intermediate Tables Stay Local"| ASup
-    end
-
-    TeamA --> RSup
-    TeamB --> ASup
-    RSup -->|"Bounded TeamSummaryOutput"| Meta
-    ASup -->|"Bounded TeamSummaryOutput"| Meta
+```mermaid
+flowchart LR
+    RSup["Research Sup"] --> W1["SEC Worker"]
+    RSup --> W2["News Worker"]
+    W1 & W2 -->|"Local"| RSup
+    ASup["Analysis Sup"] --> W3["Valuation"]
+    ASup --> W4["Risk Audit"]
+    W3 & W4 -->|"Local"| ASup
 ```
 
 ### State Isolation: Shared-Key Subgraphs vs. Wrapper Contracts
@@ -119,23 +116,35 @@ An institutional equity-research platform shipped a 3-tier hierarchical agent te
 
 When a batch job processed quarterly filings over the weekend, an `SEC_10K_Worker` repeatedly queried poorly formatted XBRL tables (`42 KB` raw JSON per call) across `7` local retries. Because the `SEC_Filing_Team` subgraph wrote directly to the parent's `messages` list, all `14` giant `AIMessage` + `ToolMessage` turns (`~194K` tokens) surfaced directly to the `Meta-Supervisor`, which then forwarded that entire `194K`-token transcript into `News_Team` and `Memo_Writer_Team`—multiplying prompt prefill cost across every single downstream agent step.
 
+**Step 1: Shared-Key Leakage Inside SEC Subgraph**
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant Root as Meta-Supervisor
-    participant SECSup as SEC Filing Supervisor
-    participant Worker as SEC 10K Scraper
-    participant NewsSup as News Team Supervisor
+    participant SECSup as SEC Supervisor
+    participant Worker as 10K Scraper
 
-    Root->>SECSup: Analyze Q4 10-K (shared MessagesState and no token cap)
-    loop 7 Retries with 42KB Raw XBRL Tables
+    Root->>SECSup: Analyze Q4 10-K (shared MessagesState)
+    loop 7 Retries with 42KB Raw XBRL
         SECSup->>Worker: Fetch segment revenue table
-        Worker-->>SECSup: Append 42KB raw ToolMessage to shared messages
+        Worker-->>SECSup: Append 42KB raw ToolMessage
     end
-    SECSup-->>Root: Exits leaving 194K tokens inside shared MessagesState
-    Note over Root: Root context now saturated with SEC internal scrapings
-    Root->>NewsSup: Run market sentiment check (forwards entire 194K state)
-    NewsSup-->>Root: 429 Rate Limit and Context Overflow Failure (SEV-1)
+    SECSup-->>Root: Exits leaving 194K tokens in state
+```
+
+**Step 2: Context Avalanche Across Sibling Teams**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SECSup as SEC Supervisor
+    participant Root as Meta-Supervisor
+    participant NewsSup as News Supervisor
+
+    Note over Root: Root context saturated with 194K SEC scrapes
+    Root->>NewsSup: Run sentiment check (forwards 194K state)
+    NewsSup-->>Root: 429 Rate Limit & Context Overflow (SEV-1)
 ```
 
 ### Root Cause Analysis

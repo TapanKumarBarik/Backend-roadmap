@@ -21,21 +21,24 @@ The classic ReAct loop ([Module 02](../02-the-react-loop/README.md)) mixes high-
 
 Modern production Plan-and-Execute (evolving from **Plan-and-Solve** in Wang et al., `arXiv:2305.04091`, and structured BabyAGI / LangGraph stateful workflows) replaces an open-ended task queue with a bounded three-tier state machine:
 
+**Step 1: Frontier Planning & Step Dispatch**
+
 ```mermaid
 flowchart TD
-    Goal["User Goal"] --> Planner["Tier-1 Frontier Planner: Emit Plan [Step_1 .. Step_n]"]
-    Planner --> State["Init PlanState: completed={}, remaining=Plan, replans=0"]
-    State --> Empty{"remaining empty?"}
-    Empty -->|"Yes"| Synth["Final Frontier Synthesis from Compact Receipts"]
-    Empty -->|"No"| Exec["Tier-2 Fast Executor: Pop Next Step (Scoped Context Only)"]
-    Exec --> Gate{"Step Outcome?"}
-    Gate -->|"Nominal Success"| Commit["Commit Immutable Receipt in completed[step_id]"]
-    Commit --> Empty
-    Gate -->|"Failed / Assumption Invalidated"| Cap{"replans < max_replans?"}
-    Cap -->|"No"| Fallback["Graceful Synthesis of Partial Receipts + Blockers"]
-    Cap -->|"Yes"| Replanner["Conditional Tier-1 Replanner: Patch Tail Only"]
-    Replanner --> UpdateTail["Preserve completed{} and Replace remaining[]"]
-    UpdateTail --> Empty
+    State["Goal -> Tier-1 Planner -> PlanState"] --> Empty{"remaining empty?"}
+    Empty -->|"Yes"| Synth["Final Synthesis from Receipts"]
+    Empty -->|"No"| Exec["Tier-2 Executor: Pop Next Step"]
+```
+
+**Step 2: Execution Gate & Conditional Replanner**
+
+```mermaid
+flowchart TD
+    Gate{"Step Outcome?"}
+    Gate -->|"Success"| Commit["Commit Receipt -> Loop"]
+    Gate -->|"Failed / Invalid"| Cap{"replans < max?"}
+    Cap -->|"No"| Fallback["Partial Synthesis"]
+    Cap -->|"Yes"| Replanner["Tier-1 Replanner:<br/>Patch Tail Only"]
 ```
 
 ### Origins & Key Architectural Invariants
@@ -92,21 +95,16 @@ During an outage where `Step_3` (`inspect_k8s_logs`) failed on a deleted namespa
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Alert as SRE Trigger
-    participant Orch as Buggy P&E Orchestrator
-    participant Replanner as Uncapped Frontier Replanner
-    participant JiraSlack as Jira and Slack Tools
-    participant K8s as Kubernetes API
+    participant Orch as Buggy Orchestrator
+    participant Replanner as Uncapped Replanner
+    participant Tools as Jira, Slack & K8s
 
-    Alert->>Orch: Investigate payments-v1 pod OOM
-    Orch->>JiraSlack: Step_1 create_jira + Step_2 page_slack (Committed!)
-    Orch->>K8s: Step_3 get_logs(namespace=payments-v1)
-    K8s-->>Orch: 404 Namespace payments-v1 not found
-    loop Repeats 11x with no max_replans cap or completed-receipt guard
+    Orch->>Tools: Step_1 jira + Step_2 slack + Step_3 get_logs(payments-v1)
+    Tools-->>Orch: 404 Namespace payments-v1 not found
+    loop Repeats 11x (no max_replans or completed guard)
         Orch->>Replanner: Step_3 failed -> generate new plan
-        Replanner-->>Orch: Emits full new plan starting again at Step_1 create_jira!
-        Orch->>JiraSlack: Re-runs Step_1 and Step_2 (Duplicate Jira + Slack spam!)
-        Orch->>K8s: Step_3 fails 404 again
+        Replanner-->>Orch: Emits full plan starting at Step_1 create_jira!
+        Orch->>Tools: Re-runs Step_1/2 (Spam!) + Step_3 (404)
     end
 ```
 

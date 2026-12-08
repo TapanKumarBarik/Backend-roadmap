@@ -24,16 +24,22 @@ Scaling a multi-replica LLM fleet demands **LLM-native signals** at both the L7 
 
 A production vLLM serving plane pairs a **KV-Prefix & Queue-Aware L7 Gateway** (such as `vllm-project/production-stack` router or an Envoy/Go/Rust semantic proxy) with a **Prometheus + KEDA** control loop and **pre-staged model weights** on GPU worker nodes.
 
+**Step 1: L7 Prefix-Aware Routing & Bounded Load**
+
 ```mermaid
-flowchart LR
-    Client["OpenAI API Clients (Streaming SSE)"] --> GW["L7 Prefix-Aware Router (Consistent Hash + Queue Guard)"]
-    GW -->|"Check Circuit Breaker + Load Bound"| Ring{"Primary Replica Healthy and Under KV/Queue Cap?"}
-    Ring -->|"Yes (APC Warm Hit)"| R1["vLLM Replica 1 (Local NVMe Weights + Warm APC)"]
-    Ring -->|"No (Overload or Open Breaker)"| R2["Least-Loaded Healthy Replica 2..N"]
-    R1 -->|"Scrape /metrics (10s)"| Prom["Prometheus (waiting, kv_cache_usage_perc, preemptions)"]
-    R2 -->|"Scrape /metrics (10s)"| Prom
-    Prom -->|"PromQL Trigger + 300s Downscale Window"| KEDA["KEDA / HPA Controller"]
-    KEDA -->|"Scale Out Before Saturation"| Pool["Warm Pool + NVMe Cached GPU Node"]
+flowchart TD
+    GW["L7 Prefix Router (Hash + Queue Guard)"] --> Ring{"Primary < KV/Queue Cap?"}
+    Ring -->|"Yes (Warm APC)"| R1["Replica 1 (NVMe + APC)"]
+    Ring -->|"No (Overload)"| R2["Least-Loaded Replica 2..N"]
+```
+
+**Step 2: Prometheus Telemetry & KEDA Autoscaling**
+
+```mermaid
+flowchart TD
+    Replicas["vLLM Replicas 1..N"] -->|"Scrape /metrics (10s)"| Prom["Prometheus (waiting, kv_perc, preemptions)"]
+    Prom -->|"PromQL + 300s Cooldown"| KEDA["KEDA / HPA Controller"]
+    KEDA -->|"Scale Out"| Pool["Warm Pool + NVMe Cached Node"]
 ```
 
 ### Why CPU% and GPU SM Utilization Fail Catastrophically
@@ -116,18 +122,15 @@ At `09:00 UTC`, automated enterprise cron agents burst `38 req/s`. The `4` remai
 sequenceDiagram
     autonumber
     participant HPA as GPU-SM HPA (Target 70%)
-    participant Fleet as vLLM Fleet (Decode Memory-BW Bound)
-    participant Burst as 09:00 UTC Agent Burst (38 req/s)
+    participant Fleet as vLLM Fleet (Decode BW-Bound)
     participant Hub as Remote HF Weight Repo
 
-    Note over HPA,Fleet: Decode sits at 36% SM util even under steady traffic
-    HPA->>Fleet: Scale IN 10 -> 4 pods (wipes 60% of warm APC caches)
-    Burst->>Fleet: Send 38 req/s multi-turn RAG prompts
-    Fleet-->>HPA: kv_cache_usage=0.99, waiting=210, yet SM_util=44%
-    HPA->>HPA: 44% < 70% target -> Refuses to scale OUT
-    Note over Fleet: On-call manually scales to 14 pods
-    Fleet->>Hub: 10 cold pods pull 140 GB weights simultaneously
-    Hub-->>Fleet: Egress throttling stalls pod readiness for 7.5 min (SEV-1)
+    Note over HPA,Fleet: Decode sits at 36% SM util -> HPA scales 10 -> 4 pods
+    Fleet-->>HPA: 09:00 burst (38 rps) hits kv=0.99, waiting=210
+    Note over HPA: SM_util=44% < 70% -> HPA refuses to scale out
+    HPA->>Fleet: On-call manually scales to 14 pods
+    Fleet->>Hub: 10 cold pods pull 140 GB weights at once
+    Hub-->>Fleet: Egress throttle stalls boot 7.5 min (SEV-1)
 ```
 
 ### Root Cause Analysis

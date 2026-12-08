@@ -23,20 +23,23 @@ Engineers coming from imperative Python routinely write `state["logs"].append("s
 
 In LangGraph, a `StateGraph` defines a collection of typed **state channels** alongside optional **input/output schema projections**. Every node executes against a read-only snapshot of the graph's channels plus runtime `RunnableConfig`, and emits only **partial delta dictionaries** to the superstep synchronization barrier:
 
+**Step 1: Input Projection & Parallel Node Execution**
+
 ```mermaid
 flowchart LR
-    In["Caller Payload (InputState: query, user_id)"] -->|"Validates & Enters"| Overall["Internal OverallState (Input + Private Channels)"]
-    Cfg["RunnableConfig (thread_id, db_pool, api_key)"] -.->|"Runtime Injection (Never Checkpointed)"| NodeA
-    Cfg -.->|"Runtime Injection (Never Checkpointed)"| NodeB
+    In["InputState"] -->|"Validates"| Overall["OverallState"]
+    Overall -->|"Snapshot"| NodeA["Node A"]
+    Overall -->|"Snapshot"| NodeB["Node B"]
+    Cfg["RunnableConfig"] -.->|"Injected"| NodeA
+    Cfg -.->|"Injected"| NodeB
+```
 
-    Overall -->|"Immutable Superstep Snapshot"| NodeA["Pure Node A (reads State + Config)"]
-    Overall -->|"Immutable Superstep Snapshot"| NodeB["Pure Node B (reads State + Config)"]
+**Step 2: Barrier Reducers & Output Projection**
 
-    NodeA -->|"Partial Delta: citations + messages"| Barrier{"Channel Reducers at Barrier"}
-    NodeB -->|"Partial Delta: citations + step_count"| Barrier
-
-    Barrier -->|"add_messages / Associative Dedupe / LWW"| Overall
-    Overall -->|"Projects Public Keys Only"| Out["OutputState (answer, citations)"]
+```mermaid
+flowchart TD
+    NodeA["Node A (Delta)"] --> Barrier{"Channel Reducers<br/>(add_messages / LWW)<br/>-> OutputState"}
+    NodeB["Node B (Delta)"] --> Barrier
 ```
 
 ### Choosing a State Schema: `TypedDict` vs. Pydantic v2 `BaseModel` vs. `dataclass`
@@ -120,22 +123,33 @@ A support-triage team defined an agent state with `trace_logs: Annotated[list[st
 1. **Full-State Return Inside a `10`-Hop Retry Loop:** Inside `validate_ticket_node`, a developer wrote `logs = list(state["trace_logs"]); logs.append(f"raw_payload={raw_ticket}"); return {**state, "trace_logs": logs}` instead of returning a partial delta. Every step through the validation loop doubled `trace_logs` ($2^t - 1$ growth). When a complex ticket looped `11` times across nested retries, `trace_logs` swelled to `2,047` copies of raw ticket payloads (`~140 MB` per thread), causing Postgres checkpointer serialization and worker pods to `OOMKill` at `2 GB` RAM.
 2. **Missing `output_schema` Boundary:** Because `StateGraph(TriageState)` omitted `output_schema=PublicTriageResponse`, `graph.invoke(...)` returned the entire `OverallState` dictionary directly to FastAPI's JSON responder—exposing `trace_logs` and raw internal PII-masking diagnostics to external partner webhooks.
 
+**Step 1: Full-State Return Causes $2^t$ State Explosion**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant API as FastAPI + StateGraph
+    participant Node as validate_ticket_node
+    participant Red as operator.add Channel
+
+    loop 11 Retry Supersteps
+        API->>Node: Snapshot (trace_logs length 2^t - 1)
+        Node->>Red: Return {**state, trace_logs: state.trace_logs + [raw]}
+        Red-->>API: Doubles trace_logs (up to 2047 copies)
+    end
+```
+
+**Step 2: OOM Crash & Unprojected PII Leak to Partner**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Partner as Partner Webhook
-    participant API as FastAPI + StateGraph (No output_schema)
-    participant Node as validate_ticket_node (Returns full state)
-    participant Reducer as operator.add Channel
+    participant API as FastAPI (No output_schema)
 
     Partner->>API: POST /triage (complex multi-retry ticket)
-    loop 11 Retry Supersteps
-        API->>Node: Pass snapshot (trace_logs length 2^t - 1)
-        Node->>Reducer: Return {**state, trace_logs: state.trace_logs + [raw]}
-        Reducer-->>API: Doubles trace_logs exponentially (up to 2047 copies)
-    end
-    Note over API: Heavy multi-MB state causes pod OOMKilled under concurrent load
-    API-->>Partner: 200 OK leaks unprojected trace_logs with internal PII debug strings
+    Note over API: Multi-MB state triggers Pod OOMKilled under load
+    API-->>Partner: 200 OK leaks unprojected trace_logs + PII debug
 ```
 
 ### Root Cause Analysis

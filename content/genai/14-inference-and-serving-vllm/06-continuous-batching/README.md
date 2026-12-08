@@ -25,20 +25,23 @@ However, running continuous batching safely in production introduces two critica
 
 ## 1. Iteration-Level Scheduling, Selective Batching & Preemption Mechanics
 
+**Step 1: Admission, Token Budgeting & Preemption**
+
 ```mermaid
 flowchart TD
-    Wait["Waiting Queue (New Prompts + Preempted Seqs)"] -->|"Check KV Blocks and max_num_seqs"| Admit{"Free KV + Step Budget?"}
-    Running["Running Decode Set (1 Token Each)"] -->|"Claim 1 Token/Seq First"| Budget["Compute Step Token Budget <= max_num_batched_tokens"]
-    Admit -->|"Yes"| Chunk["Slice Prefill Chunk into Remaining Token Budget"]
-    Admit -->|"KV Exhausted!"| Preempt["Preempt LIFO Victim (Recompute or CPU Swap)"]
+    Wait["Waiting Queue (New + Preempted)"] -->|"Check KV + max_num_seqs"| Admit{"Free KV + Budget?"}
+    Admit -->|"Yes"| Chunk["Slice Prefill Chunk into Remaining Budget"]
+    Admit -->|"KV Exhausted"| Preempt["Preempt LIFO Victim (Recompute / Swap)"]
     Preempt --> Wait
-    Chunk --> Pack["Selective Ragged Tensor (total_tokens x d_model, Zero Padding)"]
-    Running --> Pack
-    Pack --> Fwd["1 Forward Pass: Fused Linear GEMM + Per-Seq Attention"]
-    Fwd --> Sample["Sample Next Token per Active Sequence"]
-    Sample --> CheckDone{"EOS or max_tokens?"}
-    CheckDone -->|"Yes"| Eject["Stream Final Chunk and Free KV Immediately"]
-    CheckDone -->|"No"| Running
+```
+
+**Step 2: Selective Ragged Execution & Immediate Eviction**
+
+```mermaid
+flowchart TD
+    Fwd["Ragged Forward Pass (Decode + Prefill Chunk)"] --> Done{"EOS or max_tokens?"}
+    Done -->|"Yes"| Eject["Stream Final Token & Free KV"]
+    Done -->|"No"| Keep["Keep in Running Decode Set"]
 ```
 
 ### Iteration-Level Scheduling vs. Request-Level Lockstep
@@ -117,20 +120,16 @@ With `--preemption-mode swap`, the engine desperately began copying `1.5 GiB` vi
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Burst as 180 Burst Requests
-    participant Sched as Scheduler (max_num_seqs=256, swap)
-    participant GPU as GPU HBM (100% Full)
-    participant CPU as Host RAM (--swap-space=8G)
+    participant Sched as Scheduler (max_seqs=256)
+    participant GPU as GPU HBM (KV Pool)
+    participant CPU as Host RAM (swap=8G)
 
-    Burst->>Sched: Admits 115 requests while prompts are short
-    loop Decode Steps Grow Contexts
-        Sched->>GPU: Allocate KV blocks for 115 active streams
-    end
-    Note over GPU: KV reaches 100% capacity mid-generation
-    Sched->>GPU: Preempt R115 -> DMA copy 1.5 GiB across PCIe
-    GPU->>CPU: Swap Out stalls PCIe bus (ITL spikes to 1.8s)
-    Note over Sched,CPU: Swapping R115 back in forces R114 to swap out (Thrashing)
-    CPU-->>Sched: Host cgroup memory limit exceeded -> Linux OOMKill (SEV-1)
+    Sched->>GPU: Admit 115 short-prompt burst requests
+    Note over GPU: Decode grows contexts -> 100% KV full
+    Sched->>GPU: Preempt R115 -> DMA 1.5 GiB over PCIe
+    GPU->>CPU: Swap Out stalls PCIe (ITL spikes 1.8s)
+    Note over Sched,CPU: Swap In R115 forces R114 out (Thrashing)
+    CPU-->>Sched: Host cgroup OOMKill (SEV-1)
 ```
 
 ### Root Cause Analysis

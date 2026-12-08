@@ -29,15 +29,22 @@ CrewAI splits multi-agent orchestration across two distinct abstraction layers:
    - **Event-Driven Deterministic Backbone:** Normal Python methods decorated with `@start()`, `@listen(upstream_or_route)` (supporting `or_` / `and_` joins), and `@router(prev_step)` returning exact string branch keys (`"publish"`, `"revise"`, `"escalate"`).
    - **Typed Pydantic `self.state`:** Shared structured state validated across step transitions—executing conditional branching in `< 1 ms` with zero LLM routing calls—while launching bounded `Sequential` Micro-Crews *only* where open-ended reasoning is genuinely required.
 
+**Step 1: Flow Ingestion & Bounded Micro-Crew Execution**
+
+```mermaid
+flowchart TD
+    Start["Request -> @start() ingest"] --> CrewA["Bounded Micro-Crew (sequential)"]
+    CrewA -->|"output_pydantic=DraftSchema"| Gate{"@router() quality_gate"}
+```
+
+**Step 2: Deterministic `@router()` Branching & Escalation**
+
 ```mermaid
 flowchart LR
-    Req["Incoming Request"] --> Start["Flow @start() ingest_brief (Pydantic BriefState)"]
-    Start --> CrewA["Bounded Micro-Crew (Process.sequential, allow_delegation=False)"]
-    CrewA -->|"Task output_pydantic=DraftSchema"| Gate{"Flow @router() quality_gate"}
-    Gate -->|"score >= 0.80 -> 'publish'"| Pub["Flow @listen('publish') Persist & Return"]
-    Gate -->|"score < 0.80 and attempts < 2 -> 'revise'"| Revise["Flow @listen('revise') Targeted Revision"]
-    Revise --> CrewA
-    Gate -->|"attempts >= 2 -> 'escalate'"| HITL["Flow @listen('escalate') Human Queue"]
+    Gate{"@router()<br/>gate"} -->|"score>=0.8"| Pub["publish"]
+    Gate -->|"score<0.8"| Revise["revise"]
+    Revise --> CrewA["Micro-Crew"]
+    Gate -->|"attempts>=2"| HITL["escalate"]
 ```
 
 ### Honest Engineering Critique: Hidden Prompts & The `backstory` Token Tax
@@ -85,20 +92,33 @@ A B2B marketing-ops team deployed a 5-agent `Process.hierarchical` Crew behind a
 2. When a sparse feature note arrived without benchmark numbers, `ManagerAgent` delegated research to `AnalystAgent`, who delegated copy polishing to `CopywriterAgent`, who asked `FactCheckerAgent` for missing benchmarks, who delegated back to `AnalystAgent`.
 3. `19` nested delegation and coworker-question turns executed across `48` seconds—consuming `94,000` cumulative tokens—while the upstream load balancer severed the HTTP connection at `30 s` with `504 Gateway Timeout`.
 
+**Step 1: Hierarchical Delegation Kickoff**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor API as FastAPI Endpoint (30s SLA)
-    participant Mgr as ManagerAgent (hierarchical)
-    participant Copy as Copywriter (allow_delegation=True)
-    participant Fact as FactChecker (allow_delegation=True)
+    actor API as FastAPI (30s SLA)
+    participant Mgr as ManagerAgent
+    participant Copy as Copywriter
 
     API->>Mgr: kickoff(sparse_release_notes)
-    Mgr->>Copy: Delegate draft email
-    Copy->>Fact: Ask coworker for missing benchmark
-    Fact->>Copy: Delegate back (insufficient metrics)
-    Note over Mgr,Fact: 19 nested delegation hops burn 94,000 tokens over 48s
-    API-->>API: ALB 504 Gateway Timeout at 30.0s (SEV-2)
+    Mgr->>Copy: Delegate draft email (allow_delegation=True)
+```
+
+**Step 2: Recursive Coworker Ping-Pong & 504 Timeout**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Copy as Copywriter
+    participant Fact as FactChecker
+    actor API as FastAPI (30s SLA)
+
+    loop 19 nested delegation hops (48s, 94k tokens)
+        Copy->>Fact: Ask coworker for missing benchmark
+        Fact->>Copy: Delegate back (insufficient metrics)
+    end
+    Note over API: ALB 504 Gateway Timeout at 30.0s (SEV-2)
 ```
 
 ### Root Cause Analysis

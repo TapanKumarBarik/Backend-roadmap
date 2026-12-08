@@ -21,18 +21,30 @@ Without strict loop engineering, however, cycles turn minor tool glitches into *
 
 ### Architectural Mental Model: ReAct Loops, Critique-Revise Cycles & 3-Layer Defense
 
+**Step 1a: ReAct Tool Loop**
+
 ```mermaid
-flowchart LR
-    Start(("START")) --> Agent["Agent or Generator Node (Checks RemainingSteps)"]
-    Agent -->|"Layer 1: hop < max_hops and No Oscillation"| Guard{"Exit or Continue?"}
-    Guard -->|"tool_calls present (ReAct)"| Tools["ToolNode (Structured Error Feedback)"]
-    Tools -->|"Superstep Barrier + State Commit"| Agent
-    Guard -->|"Draft Needs Review (Reflection)"| Critic["Critic Node (Scores + Stagnation Check)"]
-    Critic -->|"score < target and delta >= eps"| Revise["Revise Node"]
-    Revise -->|"Superstep Barrier + State Commit"| Critic
-    Guard -->|"RemainingSteps <= 2 or Cap/Oscillation"| Fallback["Graceful Fallback Synthesis"]
-    Critic -->|"score >= target or Stagnation"| Done(("END"))
-    Guard -->|"No tool_calls (Solved)"| Done
+flowchart TD
+    Agent["START -> Agent (RemainingSteps)"] -->|"hop < max_hops"| Guard{"tool_calls?"}
+    Guard -->|"Yes"| Tools["ToolNode (Error Feedback)"]
+    Tools -->|"Barrier Commit"| Agent
+```
+
+**Step 1b: Reflection Critique-Revise Cycle**
+
+```mermaid
+flowchart TD
+    Critic["Critic Node (Stagnation Check)"] -->|"delta >= eps"| Revise["Revise Node"]
+    Revise -->|"Barrier Commit"| Critic
+```
+
+**Step 2: 3-Layer Termination & Graceful Fallback**
+
+```mermaid
+flowchart TD
+    Guard{"Exit or Continue?"} -->|"RemainingSteps <= 2<br/>or Oscillation"| Fallback["Graceful Fallback<br/>Synthesis"]
+    Guard -->|"No tool_calls (Solved)"| Done(("END"))
+    Critic["Critic Node"] -->|"score >= target<br/>or Stagnation"| Done
     Fallback --> Done
 ```
 
@@ -113,23 +125,34 @@ Friday evening, an upstream ETL team renamed `invoices_v1` to `invoices_v2`. Whe
 2. The SQL tool caught the Postgres exception and returned `"ERROR: relation invoices_v1 does not exist"`—without listing available tables or enforcing an oscillation breaker.
 3. Because the prompt emphasized *"Keep trying SQL queries until you retrieve invoice totals"*, the LLM repeatedly invoked the **exact same `SELECT * FROM invoices_v1` call** `99` times in a row (`198` supersteps per query) across `1,400` queries before hitting `recursion_limit=200` and crashing with `500 Internal Server Error`. Every hop appended another `~900`-token `AIMessage + ToolMessage` pair, pushing total input consumption past **`25 billion` tokens** (`\$68,000`)!
 
+**Step 1: 99 Identical Failing SQL Retries (198 Supersteps)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Graph as ReAct Graph (limit=200)
+    participant LLM as Reasoning Model
+    participant PG as Postgres Replica
+
+    loop 99 Identical Retries (198 Supersteps)
+        Graph->>LLM: Growing history (S0 + h*900 tok)
+        LLM-->>Graph: tool_call run_sql(invoices_v1)
+        Graph->>PG: SELECT * FROM invoices_v1
+        PG-->>Graph: ERROR relation invoices_v1 missing
+    end
+```
+
+**Step 2: Budget Exhaustion & HTTP 500 Crash**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor User as Analytics User
-    participant Graph as ReAct Graph (recursion_limit=200)
-    participant LLM as Reasoning Model
-    participant PG as Postgres Replica
+    participant Graph as ReAct Graph (limit=200)
 
     User->>Graph: Show Q3 invoice totals
-    loop 99 Identical Retries (198 Supersteps)
-        Graph->>LLM: Send growing history (S0 + h*900 tok)
-        LLM-->>Graph: tool_call run_sql(invoices_v1)
-        Graph->>PG: SELECT * FROM invoices_v1
-        PG-->>Graph: ERROR relation invoices_v1 does not exist
-        Note over Graph: No oscillation hash check and RemainingSteps ignored
-    end
-    Graph--xUser: Raises GraphRecursionError -> HTTP 500 ($46/req wasted)
+    Note over Graph: No oscillation hash check & RemainingSteps ignored
+    Graph--xUser: Raises GraphRecursionError -> HTTP 500 ($46/req)
 ```
 
 ### Root Cause Analysis

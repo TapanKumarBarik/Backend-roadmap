@@ -21,18 +21,31 @@ Worse still, setting only `max_steps=15` gives teams false comfort. One step wit
 
 A production agent loop checks hard budgets *before* every LLM inference call, inspects proposed actions *before* executing tools, and transitions deterministically into synthesis when any exit condition triggers:
 
+**Step 1: Pre-Step Budget Gate**
+
 ```mermaid
 flowchart TD
-    Start["Agent Run Start (Reserve Synthesis Margin)"] --> PreCheck{"Pre-Step Budget Check: steps, tokens, USD, wall_clock?"}
-    PreCheck -->|"Exhausted"| Synth["Force Synthesis: tool_choice=none + Summarize Verified State"]
-    PreCheck -->|"Within Budget"| LLM["Call LLM Inference"]
-    LLM --> StopCheck{"finish_reason == stop?"}
-    StopCheck -->|"Yes"| Success["Return Verified Final Answer"]
-    StopCheck -->|"tool_calls"| CycleCheck{"Canonical Hash Cycle or Empty Stall?"}
-    CycleCheck -->|"Tripped (Repeat / A-B-A-B / Stall)"| Synth
-    CycleCheck -->|"Novel Action"| Exec["Execute Sandboxed Tools (Module 06)"]
-    Exec --> Update["Update Step, Token, USD Cost, Elapsed Time, Evidence Delta"]
-    Update --> PreCheck
+    PreCheck{"Pre-Step Budget OK?<br/>(steps, tokens, USD, clock)"}
+    PreCheck -->|"Exhausted"| Synth["Force Synthesis<br/>(tool_choice=none)"]
+    PreCheck -->|"OK"| LLM["Call LLM Inference -> Step 2"]
+```
+
+**Step 2: Stop-Reason Gate**
+
+```mermaid
+flowchart TD
+    StopCheck{"finish_reason<br/>== stop?"}
+    StopCheck -->|"Yes"| Success["Return Final Answer"]
+    StopCheck -->|"tool_calls"| Step3["To Step 3: Cycle & Exec"]
+```
+
+**Step 3: Cycle Guard & Sandboxed Execution**
+
+```mermaid
+flowchart TD
+    CycleCheck{"Hash Cycle or<br/>Empty Stall?"}
+    CycleCheck -->|"Tripped"| Synth["Force Synthesis<br/>(tool_choice=none)"]
+    CycleCheck -->|"Novel Action"| Exec["Execute Sandboxed Tools<br/>-> Update Budgets & Delta"]
 ```
 
 ### Why Single-Axis Caps Fail: The Five Orthogonal Loop Guards
@@ -97,20 +110,18 @@ Because `max_steps` was `50` and there was neither a canonical `(tool_name, args
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Worker as Batch Agent (max_steps=50 only)
+    actor Worker as Batch Agent (max_steps=50)
     participant CRM as CRM API (Broken Pagination)
     participant LLM as Frontier LLM
 
-    Worker->>CRM: fetch_crm_contacts(cursor=page_1)
-    CRM-->>Worker: 50 contacts + next_cursor=page_2
-    loop Spins 47x without canonical cycle check or USD cap
-        Worker->>LLM: Full growing history (O(N^2) tokens)
-        LLM-->>Worker: tool_call fetch_crm_contacts(cursor=page_2)
+    loop Spins 47x on page_2 (no cycle/USD check)
+        Worker->>LLM: Growing history (O(N^2) tokens)
+        LLM-->>Worker: fetch_crm_contacts(cursor=page_2)
         Worker->>CRM: GET /contacts?cursor=page_2
-        CRM-->>Worker: Same 50 contacts + next_cursor=page_2
+        CRM-->>Worker: Same 50 rows + next_cursor=page_2
     end
-    Worker->>LLM: Prompt exceeds 128K context window
-    LLM-->>Worker: HTTP 400 ContextLengthExceededError (Crash + $19,400 burned)
+    Worker->>LLM: Prompt exceeds 128K window
+    LLM-->>Worker: HTTP 400 Crash ($19,400 burned)
 ```
 
 ### Root Cause Analysis
