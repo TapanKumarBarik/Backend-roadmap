@@ -50,6 +50,8 @@ Object.assign(BLOCKS, {
 });
 
 export const BLOCK_TYPES = AUTHORED.map(([key, label]) => ({ key, label }));
+/** Every block's heading and style class, by its marker ("pitfall" -> { label: 'Pitfall', cls: 'pitfall' }): the PDFs of the SDE Program print the same names. */
+export const BLOCK_SPECS = BLOCKS;
 
 const OPENER = /^>[ \t]*\[!([A-Za-z]+)\][ \t]*(.*)$/;
 // Deliberately column-zero only, and the closing marker must match the

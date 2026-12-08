@@ -2,6 +2,9 @@
 
 **Track 01: Introduction · Lecture 2 of 182 · Day 2** · Prerequisites: [lecture 1](../01-dare-to-dream-how-this-program-works/README.md); no design experience needed
 
+> [!TIP]
+> **PDF:** [Download these notes](/notes/sde-program/01-introduction/02-high-level-design-the-basics.pdf) (15 pages, code in Python and JavaScript) to read offline or print.
+
 ## Roadmap
 
 High-level design (HLD) is the "draw the system" part of engineering, and the system design round of an interview. The full treatment comes much later, in [track 11](../../11-high-level-design/README.md) (lectures 129 to 146). This lecture is the first look: the parts most systems are built from, how one request moves through them, what an interviewer listens for, and one complete walkthrough of a classic question, the URL shortener, which is also this lecture's practice problem.
@@ -125,6 +128,8 @@ Out of scope for now: user accounts, link previews, spam filtering. Say so out l
 
 ### 2. Estimate
 
+````carousel
+
 ```python
 # Back-of-the-envelope numbers for a URL shortener: 100 million new links a day, 10 billion redirects a day.
 SECONDS_PER_DAY = 24 * 60 * 60
@@ -154,6 +159,41 @@ read:write ratio 100:1
 links after 5 years: 182,500,000,000
 storage after 5 years: about 91 TB
 ```
+
+<!-- slide -->
+
+```javascript
+// Back-of-the-envelope numbers for a URL shortener: 100 million new links a day, 10 billion redirects a day.
+const SECONDS_PER_DAY = 24 * 60 * 60;
+
+const newLinksPerDay = 100_000_000;
+const redirectsPerDay = 10_000_000_000;
+const peakFactor = 3;     // assume the busiest hour runs at 3x the daily average
+const years = 5;
+const bytesPerLink = 500; // the long URL (about 100 to 400 characters), the code, dates, the owner
+
+const writesPerSec = newLinksPerDay / SECONDS_PER_DAY;
+const readsPerSec = redirectsPerDay / SECONDS_PER_DAY;
+const linksTotal = newLinksPerDay * 365 * years;
+const storageTb = (linksTotal * bytesPerLink) / 1e12;
+const n = (x) => x.toLocaleString('en-US', { maximumFractionDigits: 0 }); // 1157.4 -> "1,157"
+
+console.log(`writes: ${n(writesPerSec)}/s on average, ${n(writesPerSec * peakFactor)}/s at peak`);
+console.log(`reads:  ${n(readsPerSec)}/s on average, ${n(readsPerSec * peakFactor)}/s at peak`);
+console.log(`read:write ratio ${Math.floor(redirectsPerDay / newLinksPerDay)}:1`);
+console.log(`links after ${years} years: ${n(linksTotal)}`);
+console.log(`storage after ${years} years: about ${n(storageTb)} TB`);
+```
+
+```text
+writes: 1,157/s on average, 3,472/s at peak
+reads:  115,741/s on average, 347,222/s at peak
+read:write ratio 100:1
+links after 5 years: 182,500,000,000
+storage after 5 years: about 91 TB
+```
+
+````
 
 What the numbers tell you, which is the point of estimating:
 
@@ -189,6 +229,8 @@ Every read is "find the record with this code": a key-value lookup, which almost
 
 How long must a code be? With the 62 characters `0-9`, `a-z` and `A-Z`, a code of length *n* has 62<sup>n</sup> possible values:
 
+````carousel
+
 ```python
 # Short codes: how many characters, and why random codes collide.
 import math
@@ -217,10 +259,44 @@ random 7-character codes: a repeat is more likely than not after 2,209,524 links
 which at 100M links a day is 32 minutes
 ```
 
+<!-- slide -->
+
+```javascript
+// Short codes: how many characters, and why random codes collide.
+const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'; // 62 digits
+const linksIn5Years = 100_000_000 * 365 * 5;
+const fmt = (x, digits = 0) => x.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+for (const length of [6, 7, 8]) {
+  const space = ALPHABET.length ** length;
+  const years = space / (100_000_000 * 365);
+  const enough = space > linksIn5Years ? 'enough' : 'runs out';
+  console.log(`${length} characters: ${fmt(space)} codes, ${fmt(years, 1)} years at 100M a day (${enough} for 5 years)`);
+}
+
+// Random 7-character codes: after how many links is a repeat more likely than not? (the birthday problem)
+const space7 = ALPHABET.length ** 7;
+const half = Math.sqrt(2 * space7 * Math.log(2));
+console.log(`random 7-character codes: a repeat is more likely than not after ${fmt(half)} links,`);
+console.log(`which at 100M links a day is ${Math.round(half / (100_000_000 / 1440))} minutes`);
+```
+
+```text
+6 characters: 56,800,235,584 codes, 1.6 years at 100M a day (runs out for 5 years)
+7 characters: 3,521,614,606,208 codes, 96.5 years at 100M a day (enough for 5 years)
+8 characters: 218,340,105,584,896 codes, 5,981.9 years at 100M a day (enough for 5 years)
+random 7-character codes: a repeat is more likely than not after 2,209,524 links,
+which at 100M links a day is 32 minutes
+```
+
+````
+
 Seven characters is enough for almost a century. But *how* you pick the code matters as much as its length:
 
 - **Random code, or a hash of the URL cut to 7 characters.** Simple, but two links will get the same code much sooner than intuition says: by the birthday problem, a repeat is more likely than not after about 2.2 million links, which this service makes in about half an hour. Every new code must then be checked against the database and retried on a clash, and the checks get more frequent as the table fills.
 - **A counter, written in base 62.** Give each new link the next number from a counter and write it with the 62 characters. Two links can never get the same code, and there is nothing to check. The catch: the counter must not be a single point of failure. The usual fix is to hand each application server a *range* of numbers (server 1 gets the next million, server 2 the million after) so that no request waits on the counter. A second catch: consecutive codes are guessable, which matters if links should be hard to enumerate.
+
+````carousel
 
 ```python
 # A counter gives every new link a unique number; base 62 writes that number with 0-9, a-z and A-Z.
@@ -258,6 +334,46 @@ for n in (0, 61, 62, 125, 1_000_000, 3_521_614_606_207):
         1,000,000 -> 4c92
 3,521,614,606,207 -> ZZZZZZZ
 ```
+
+<!-- slide -->
+
+```javascript
+// A counter gives every new link a unique number; base 62 writes that number with 0-9, a-z and A-Z.
+const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+function encode(n) {
+  if (n === 0) return ALPHABET[0];
+  const digits = [];
+  while (n > 0) {
+    digits.push(ALPHABET[n % 62]);
+    n = Math.floor(n / 62);
+  }
+  return digits.reverse().join('');
+}
+
+function decode(code) {
+  let n = 0;
+  for (const ch of code) n = n * 62 + ALPHABET.indexOf(ch);
+  return n;
+}
+
+for (const n of [0, 61, 62, 125, 1_000_000, 3_521_614_606_207]) {
+  const code = encode(n);
+  if (decode(code) !== n) throw new Error(`${code} does not decode to ${n}`);
+  console.log(`${n.toLocaleString('en-US').padStart(17)} -> ${code}`);
+}
+```
+
+```text
+                0 -> 0
+               61 -> Z
+               62 -> 10
+              125 -> 21
+        1,000,000 -> 4c92
+3,521,614,606,207 -> ZZZZZZZ
+```
+
+````
 
 The largest 7-character code, `ZZZZZZZ`, is the number 62<sup>7</sup> − 1: the same count the first program printed.
 
@@ -375,7 +491,7 @@ This lecture's practice problem. Design it yourself before you read the rubric, 
 
 ## Project: a shortener in one file
 
-Build the core of the service in Python, in memory, with no web framework:
+Build the core of the service in Python or JavaScript, in memory, with no web framework:
 
 1. A `Shortener` class with `shorten(url, alias=None, ttl=None)` and `resolve(code)`.
 2. Codes from a counter, written in base 62 with the code above.

@@ -2,6 +2,9 @@
 
 **Track 01: Introduction · Lecture 1 of 182 · Day 1** · Prerequisites: none
 
+> [!TIP]
+> **PDF:** [Download these notes](/notes/sde-program/01-introduction/01-dare-to-dream-how-this-program-works.pdf) (13 pages, code in Python and JavaScript) to read offline or print.
+
 ## Roadmap
 
 This is the first lecture of the SDE Program: 14 tracks and 182 lectures that take you from your first loop over an array to designing systems for millions of users. Before any code, this lecture answers three questions: how the program is laid out, how to study it so that it sticks, and what the interviews you are preparing for actually look like.
@@ -94,6 +97,8 @@ For this program that means: **solving beats reading solutions, coming back on a
 
 Run this to see how long the program takes at a few paces, and when a problem you solve today comes back. Change the numbers to your own.
 
+````carousel
+
 ```python
 from datetime import date, timedelta
 
@@ -126,6 +131,49 @@ solved on Mon 04 Jan
   review after 14 days: Mon 18 Jan
   review after 30 days: Wed 03 Feb
 ```
+
+<!-- slide -->
+
+```javascript
+const LECTURES = 182;                   // the lectures in the program
+const REVIEW_AFTER = [1, 3, 7, 14, 30]; // days, the gaps the Practice Center's review queue uses
+
+// 1. How long the program takes at your pace
+for (const perWeek of [3, 5, 6]) {
+  const weeks = Math.ceil(LECTURES / perWeek);
+  console.log(`${perWeek} lectures a week: ${weeks} weeks (about ${Math.round((weeks * 7) / 30.4)} months)`);
+}
+
+// 2. When a problem you solve today comes back for review
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const show = (d) => `${DAYS[d.getUTCDay()]} ${String(d.getUTCDate()).padStart(2, '0')} ${MONTHS[d.getUTCMonth()]}`;
+
+const solved = new Date(Date.UTC(2027, 0, 4)); // months count from 0, so 0 is January
+console.log();
+console.log(`solved on ${show(solved)}`);
+for (const gap of REVIEW_AFTER) {
+  const due = new Date(solved);
+  due.setUTCDate(due.getUTCDate() + gap);
+  const days = gap === 1 ? 'day ' : 'days';
+  console.log(`  review after ${String(gap).padStart(2)} ${days}: ${show(due)}`);
+}
+```
+
+```text
+3 lectures a week: 61 weeks (about 14 months)
+5 lectures a week: 37 weeks (about 9 months)
+6 lectures a week: 31 weeks (about 7 months)
+
+solved on Mon 04 Jan
+  review after  1 day : Tue 05 Jan
+  review after  3 days: Thu 07 Jan
+  review after  7 days: Mon 11 Jan
+  review after 14 days: Mon 18 Jan
+  review after 30 days: Wed 03 Feb
+```
+
+````
 
 Five lectures a week is about nine months, and that is before reviews and mock interviews. Pick a pace you can keep in a bad week, not one you can keep in a good one.
 

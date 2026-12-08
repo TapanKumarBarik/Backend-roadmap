@@ -555,6 +555,18 @@
     "languages": ["python", "py"],
     "modules": "__future__ abc argparse array ast base64 binascii bisect calendar cmath collections colorsys contextlib copy csv dataclasses datetime decimal difflib enum fractions functools gc gzip hashlib heapq hmac html inspect io itertools json keyword logging math numbers operator os pathlib pprint queue random re secrets shlex statistics string struct sys textwrap time timeit traceback types typing unicodedata unittest urllib uuid warnings weakref zlib"
   },
+  "sdeProgram": {
+    "_about": "The SDE Program's lectures (content/sde-program). languages: every code example of a written lecture is a carousel with one slide per language, in this order (the first is the one a reader sees first), each slide its code and the ```text output it prints. fence is the code block's language, label the tab's name, ext and run how scripts/dev/run-sde-examples.mjs runs it ({file} is a temporary file holding the code). To add a language: add it here, then npm run check:sde lists every example still missing it. pdf: where each written lecture's PDF goes (scripts/build/build-sde-pdfs.mjs) and the version of its layout (raise it to rebuild every PDF).",
+    "languages": [
+      { "id": "python", "fence": "python", "label": "Python", "ext": ".py", "run": ["python", "{file}"] },
+      { "id": "javascript", "fence": "javascript", "label": "JavaScript", "ext": ".js", "run": ["node", "{file}"] }
+    ],
+    "pdf": {
+      "folder": "notes/sde-program",
+      "manifest": "notes/sde-program/manifest.json",
+      "layoutVersion": 1
+    }
+  },
   "progressKeys": {
     "_about": "How a piece of practice is saved in a reader's progress, next to the modules: a coding problem solved is `<code><slug>`, a daily drill finished is `<drill><day>`, a quiz passed is `<quiz><slug>`, a mock interview finished is `<mock><track>/<time>`, a study plan finished is `<plan><id>`, a focus session finished is `<focus><time>`. They are stored in readers' progress (browser and server), so they never change.",
     "code": "practice/code/",

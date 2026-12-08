@@ -7,6 +7,7 @@ import path from 'node:path';
 import { ROOT, CONTENT_ROOT, isPlaceholderText } from './config.mjs';
 import { CODE_TOPICS, CODE_SHELVES } from '../../webapp/src/config/code.js';
 import { iconKeyFor, iconUse, iconSprite } from './problemMapIcons.mjs';
+import { loadPdfManifest, manifestPath } from './sdeProgram.mjs';
 
 const DOCS = path.join(ROOT, 'docs', 'practice-import');
 export const PROBLEM_MAP_FILE = path.join(DOCS, 'problem-map.json');
@@ -39,8 +40,11 @@ export function loadCodeSlugs(file = PRACTICE_CONTENT_FILE) {
   return new Set(Object.entries(code || {}).filter(([, p]) => !(p.topic || '').startsWith('lld-')).map(([slug]) => slug));
 }
 
-/** The program: what each day sets, the tracks and lectures, and the folder name of each lecture's page (the sorted folders of content/sde-program/<track>/). */
-export function loadProgram({ byDayFile = BY_DAY_FILE, blueprintFile = BLUEPRINT_FILE, sdeRoot = path.join(CONTENT_ROOT, SDE_DIR) } = {}) {
+/**
+ * The program: what each day sets, the tracks and lectures, the folder name of each lecture's page (the sorted folders of content/sde-program/<track>/), which lectures are
+ * written, and the PDF of each written one (from the manifest npm run sde:pdfs keeps).
+ */
+export function loadProgram({ byDayFile = BY_DAY_FILE, blueprintFile = BLUEPRINT_FILE, sdeRoot = path.join(CONTENT_ROOT, SDE_DIR), pdfManifestFile = manifestPath() } = {}) {
   const byDay = readJson(byDayFile, { days: {} }).days || {};
   const blueprint = readJson(blueprintFile, { tracks: [] });
   const lectureDirs = {};
@@ -54,7 +58,9 @@ export function loadProgram({ byDayFile = BY_DAY_FILE, blueprintFile = BLUEPRINT
       if (fs.existsSync(file) && !isPlaceholderText(fs.readFileSync(file, 'utf8'))) written.add(`${t.dir}/${lecture}`);
     }
   }
-  return { byDay, blueprint, lectureDirs, written };
+  const pdfs = {};
+  for (const [key, entry] of Object.entries(loadPdfManifest(pdfManifestFile).lectures || {})) pdfs[key] = { href: `/${entry.file}`, pages: entry.pages };
+  return { byDay, blueprint, lectureDirs, written, pdfs };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------------- the model
@@ -71,7 +77,7 @@ export function splitName(raw) {
  * days, in the order the days set them. `unresolved` is every day's problem the map has no entry for, `unscheduled` every problem of the map no day sets. A problem that comes
  * back on a later day is listed again there.
  */
-export function buildProgram(map, { byDay, blueprint, lectureDirs = {}, written = new Set() }) {
+export function buildProgram(map, { byDay, blueprint, lectureDirs = {}, written = new Set(), pdfs = {} }) {
   const byTitle = new Map(map.problems.map((p) => [normTitle(p.title), p]));
   const seen = new Set();
   const unresolved = [];
@@ -91,7 +97,9 @@ export function buildProgram(map, { byDay, blueprint, lectureDirs = {}, written 
       }
       number += 1;
       const dir = (lectureDirs[t.dir] || [])[i] || null;
-      return { number, title: mod.title, days: mod.days || [], cover: (mod.cover || []).filter(isText), dir, written: Boolean(dir && written.has(`${t.dir}/${dir}`)), problems };
+      const key = dir && `${t.dir}/${dir}`;
+      const isWritten = Boolean(key && written.has(key));
+      return { number, title: mod.title, days: mod.days || [], cover: (mod.cover || []).filter(isText), dir, written: isWritten, pdf: (isWritten && pdfs[key]) || null, problems };
     })
   }));
   return { tracks, unresolved, unscheduled: map.problems.filter((p) => !seen.has(p.slug)) };
@@ -234,8 +242,11 @@ function detailHtml(lecture, track, total, prev, next) {
   const page = href ? `<a href="${href}">Open the lecture page</a>` : '';
   const where = [typeof lecture.number === 'number' ? `Lecture ${lecture.number} of ${total}` : 'Not scheduled yet', track.title, dayText(lecture.days)].filter(Boolean).join(' · ');
   const covers = lecture.cover.length ? `<h3>${lecture.written ? 'What it covers' : 'What it will cover'}</h3><ul>${lecture.cover.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : '';
+  const pdf = lecture.pdf
+    ? ` <a class="pm-pdf" href="${esc(lecture.pdf.href)}" type="application/pdf" target="_blank" rel="noopener noreferrer">Download the PDF</a> <span class="pm-pdf-size">${esc(plural(lecture.pdf.pages, 'page'))}</span>`
+    : '';
   const notes = lecture.written && href
-    ? `<article class="tool-card pm-notes pm-notes--ready"><p class="pm-soon"><span class="pm-chip pm-chip--ready">Ready</span> The notes for this lecture</p>${covers}<p class="pm-notes-foot"><a class="pm-read" href="${href}">Read the notes</a> with their diagrams, code you can run, exercises with answers and a quiz.</p></article>`
+    ? `<article class="tool-card pm-notes pm-notes--ready"><p class="pm-soon"><span class="pm-chip pm-chip--ready">Ready</span> The notes for this lecture</p>${covers}<p class="pm-notes-foot"><a class="pm-read" href="${href}">Read the notes</a>${pdf}</p><p class="pm-notes-what">Diagrams, code in Python and JavaScript (the Python runs in the page), exercises with answers and a quiz.</p></article>`
     : `<article class="tool-card pm-notes"><p class="pm-soon"><span class="pm-chip pm-chip--soon">Coming soon</span> The notes for this lecture</p>${covers}<p class="pm-notes-foot">The full notes, with diagrams and a PDF to download, are being written.${page ? ` ${page}.` : ''}</p></article>`;
   const none = lecture.written
     ? '<p class="pm-none">This lecture sets no practice problems. Its notes have exercises with answers, and point to problems on the site to try.</p>'

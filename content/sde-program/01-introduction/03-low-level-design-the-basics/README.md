@@ -1,6 +1,9 @@
 # Low-Level Design: The Basics
 
-**Track 01: Introduction · Lecture 3 of 182 · Days 3 and 4** · Prerequisites: [lecture 2](../02-high-level-design-the-basics/README.md); Python classes (new to them? read [Classes, objects and OOP building blocks](../../../lld/01-classes-objects-and-oop-building-blocks/README.md) first)
+**Track 01: Introduction · Lecture 3 of 182 · Days 3 and 4** · Prerequisites: [lecture 2](../02-high-level-design-the-basics/README.md); classes in Python or JavaScript (new to them? read [Classes, objects and OOP building blocks](../../../lld/01-classes-objects-and-oop-building-blocks/README.md) first)
+
+> [!TIP]
+> **PDF:** [Download these notes](/notes/sde-program/01-introduction/03-low-level-design-the-basics.pdf) (18 pages, code in Python and JavaScript) to read offline or print.
 
 ## Roadmap
 
@@ -27,6 +30,8 @@ Four words carry most of it:
 | **Interface** | A promise of what something can do, without saying how. Other code depends on the promise, not on the class behind it | "A discount can say how much it takes off a cart" |
 
 Python has no `interface` keyword. The usual way to write one is an abstract base class from the standard library's [`abc`](https://docs.python.org/3/library/abc.html) module: a class with methods marked `@abstractmethod`, which cannot be made into an object until a subclass fills those methods in.
+
+JavaScript has no `interface` keyword either. The JavaScript version of the code below uses a base class whose constructor refuses to build the base itself ([`new.target`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/new.target) tells it which class was asked for) and whose method throws until a subclass replaces it. TypeScript adds a real `interface` that is checked before the code runs.
 
 > [!model] A wall socket is an interface. The kettle does not know whether the power comes from coal, wind or a battery, and the power station does not know whether you plugged in a kettle or a laptop. Both sides depend on the shape of the socket, so either side can be swapped without touching the other.
 
@@ -120,6 +125,8 @@ How to read the lines:
 | Hollow triangle | **Inheritance** (here, implementing an interface) | `PercentOff` *is a* `Discount`: it can stand wherever a discount is expected |
 
 ## The design in code
+
+````carousel
 
 ```python
 # A shopping cart whose discounts are pluggable: the cart only knows the Discount interface.
@@ -226,14 +233,138 @@ subtotal: Rs 1649.50
 total:    Rs 1034.55
 ```
 
+<!-- slide -->
+
+```javascript
+// A shopping cart whose discounts are pluggable: the cart only knows the Discount interface.
+class Product {
+  constructor(sku, name, price) {
+    this.sku = sku;
+    this.name = name;
+    this.price = price; // in paise (1 rupee = 100 paise): whole numbers, so totals never drift
+    Object.freeze(this);
+  }
+}
+
+class CartLine {
+  constructor(product, quantity) {
+    this.product = product;
+    this.quantity = quantity;
+  }
+
+  subtotal() {
+    return this.product.price * this.quantity;
+  }
+}
+
+/** Anything that can take money off a cart. The cart only knows this interface. */
+class Discount {
+  constructor() {
+    if (new.target === Discount) throw new TypeError('Discount is an interface: make a subclass');
+  }
+
+  /** How much to take off, in paise. */
+  amount(cart) {
+    throw new Error(`${this.constructor.name} must say how much it takes off ${cart}`);
+  }
+}
+
+class PercentOff extends Discount {
+  constructor(percent, minimum = 0) {
+    super();
+    this.percent = percent;
+    this.minimum = minimum;
+  }
+
+  amount(cart) {
+    const subtotal = cart.subtotal();
+    return subtotal >= this.minimum ? Math.floor((subtotal * this.percent) / 100) : 0;
+  }
+}
+
+class BuyXGetYFree extends Discount {
+  constructor(sku, buy, free) {
+    super();
+    this.sku = sku;
+    this.buy = buy;
+    this.free = free;
+  }
+
+  amount(cart) {
+    const line = cart.line(this.sku);
+    if (!line) return 0;
+    const groups = Math.floor(line.quantity / (this.buy + this.free));
+    return groups * this.free * line.product.price;
+  }
+}
+
+class Cart {
+  #lines = new Map(); // private: only the cart's own methods can touch it
+  #discounts = [];
+
+  add(product, quantity = 1) {
+    if (quantity <= 0) throw new RangeError('quantity must be positive');
+    const line = this.#lines.get(product.sku);
+    if (line) line.quantity += quantity;
+    else this.#lines.set(product.sku, new CartLine(product, quantity));
+  }
+
+  remove(sku) {
+    this.#lines.delete(sku);
+  }
+
+  line(sku) {
+    return this.#lines.get(sku);
+  }
+
+  apply(discount) {
+    this.#discounts.push(discount);
+  }
+
+  subtotal() {
+    let sum = 0;
+    for (const line of this.#lines.values()) sum += line.subtotal();
+    return sum;
+  }
+
+  total() {
+    const off = this.#discounts.reduce((sum, d) => sum + d.amount(this), 0);
+    return Math.max(0, this.subtotal() - off);
+  }
+}
+
+const rupees = (paise) => `Rs ${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, '0')}`;
+
+const coffee = new Product('CF-01', 'Coffee beans 250 g', 45000);
+const mug = new Product('MG-02', 'Mug', 29950);
+
+const cart = new Cart();
+cart.add(coffee, 3);
+cart.add(mug);
+console.log('subtotal:', rupees(cart.subtotal()));
+
+cart.apply(new BuyXGetYFree('CF-01', 2, 1));
+cart.apply(new PercentOff(10, 100000));
+console.log('total:   ', rupees(cart.total()));
+```
+
+```text
+subtotal: Rs 1649.50
+total:    Rs 1034.55
+```
+
+````
+
 Three coffee packs at Rs 450 and a mug at Rs 299.50 make Rs 1,649.50. Buy 2, get 1 free takes off one pack (Rs 450), and 10% of the subtotal takes off Rs 164.95. Things worth noticing:
 
 - **Each class has one job.** A `Product` knows its price; a `CartLine` knows its own subtotal; the `Cart` adds lines up; each discount knows its own rule.
 - **The cart never asks what kind of discount it holds.** It calls `amount` on each one, and each answers in its own way. That is **polymorphism**, and it is why a new kind of offer will not touch `Cart`.
-- **The fields are private by convention** (the leading underscore). Other code adds and removes through methods, so the cart can check its rules (`quantity` must be positive) in one place. That is **encapsulation**.
+- **The fields are private.** In Python that is a convention (the leading underscore); in JavaScript a [`#` field](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Classes/Private_properties) is truly private, and code outside the class cannot even read it. Other code adds and removes through methods, so the cart can check its rules (`quantity` must be positive) in one place. That is **encapsulation**.
 - **A design question is hiding in `total()`**: both discounts are worked out on the full subtotal. Should the 10% apply before or after the free coffee? That is a business rule, not a coding one. In an interview, notice it and ask.
 
 ### Why money is in paise
+
+````carousel
 
 ```python
 print(0.1 + 0.2)
@@ -247,11 +378,29 @@ False
 True
 ```
 
-Floating-point numbers cannot hold most decimal fractions exactly ([the Python tutorial explains why](https://docs.python.org/3/tutorial/floatingpoint.html)). Keep money as whole numbers of the smallest unit (paise, cents), or use the [`decimal`](https://docs.python.org/3/library/decimal.html) module. Interviewers notice this one.
+<!-- slide -->
+
+```javascript
+console.log(0.1 + 0.2);
+console.log(0.1 + 0.2 === 0.3);
+console.log(10 + 20 === 30); // the same sum in paise
+```
+
+```text
+0.30000000000000004
+false
+true
+```
+
+````
+
+Floating-point numbers cannot hold most decimal fractions exactly ([the Python tutorial explains why](https://docs.python.org/3/tutorial/floatingpoint.html)). Keep money as whole numbers of the smallest unit (paise, cents), or use the [`decimal`](https://docs.python.org/3/library/decimal.html) module. JavaScript's [`Number`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number) is the same kind of 64-bit float, so the same rule holds there. Interviewers notice this one.
 
 ### The version that does not scale
 
 This is the design most people write first:
+
+````carousel
 
 ```python
 # The first version many people write: the cart knows every kind of discount.
@@ -272,6 +421,29 @@ print(cart_total(164950, [("percent", 10), ("flat", 20000)]))
 ```text
 128455
 ```
+
+<!-- slide -->
+
+```javascript
+// The first version many people write: the cart knows every kind of discount.
+function cartTotal(subtotal, discounts) {
+  let total = subtotal;
+  for (const [kind, value] of discounts) {
+    if (kind === 'percent') total -= Math.floor((subtotal * value) / 100);
+    else if (kind === 'flat') total -= value;
+    // every new kind of offer means another else if, here, inside the cart
+  }
+  return Math.max(0, total);
+}
+
+console.log(cartTotal(164950, [['percent', 10], ['flat', 20000]]));
+```
+
+```text
+128455
+```
+
+````
 
 It works (Rs 1,284.55), and for two rules it is shorter. But requirement 5 says new offers keep coming, and each one means editing this function, the one every checkout runs through, and testing all the old rules again. The interface version turns "edit the cart" into "add a class". That idea has a name, the **open/closed principle**: code should be open to extension (new discounts) but closed to modification (the cart stays as it is).
 
@@ -335,6 +507,8 @@ Marketing wants **Rs 200 off orders of Rs 1,500 or more**. Add it to the cart de
 
 None. Add one class:
 
+````carousel
+
 ```python
 from abc import ABC, abstractmethod
 
@@ -376,6 +550,53 @@ for subtotal in (100000, 164950, 150000):
 150000 -> 20000
 ```
 
+<!-- slide -->
+
+```javascript
+class Discount { // the interface from the cart program
+  amount(cart) {
+    throw new Error(`${this.constructor.name} must say how much it takes off ${cart}`);
+  }
+}
+
+class FlatOff extends Discount {
+  constructor(off, minimum = 0) {
+    super();
+    this.off = off;
+    this.minimum = minimum;
+  }
+
+  amount(cart) {
+    const subtotal = cart.subtotal();
+    if (subtotal < this.minimum) return 0;
+    return Math.min(this.off, subtotal); // never more than the cart is worth
+  }
+}
+
+class FakeCart { // just enough of a cart to try the rule on its own
+  constructor(subtotal) {
+    this.value = subtotal;
+  }
+
+  subtotal() {
+    return this.value;
+  }
+}
+
+const rule = new FlatOff(20000, 150000); // Rs 200 off orders of Rs 1500 or more
+for (const subtotal of [100000, 164950, 150000]) {
+  console.log(subtotal, '->', rule.amount(new FakeCart(subtotal)));
+}
+```
+
+```text
+100000 -> 0
+164950 -> 20000
+150000 -> 20000
+```
+
+````
+
 Two more things this answer shows. The boundary case (exactly Rs 1,500) was decided and tested, not left to chance. And because `FlatOff` only needs something with a `subtotal()` method, it can be tried with a tiny fake cart: a design built on interfaces is also easier to test.
 
 </details>
@@ -415,7 +636,7 @@ Take the cart program and make it yours:
 
 1. Add `FlatOff` from exercise 3 and a fourth offer of your own (a coupon code that works once per shopper).
 2. Decide the stacking rule: do percentage offers apply before or after item offers? Make the order a choice the business can change without editing `Cart` (hint: who should own the list of discounts and their order?).
-3. Write tests with the standard library's `unittest`: an empty cart, a quantity of zero, a discount bigger than the order, the exact boundary of each minimum.
+3. Write tests with the built-in test tool (Python's `unittest`, or Node's [`node:test`](https://nodejs.org/api/test.html)): an empty cart, a quantity of zero, a discount bigger than the order, the exact boundary of each minimum.
 4. Draw the final class diagram, and compare it with the first one. What did each requirement add?
 
 Then try the same ideas on the judge: [Checkout with Pluggable Discounts](/practice/code/lld-checkout-discounts/) is this lecture's cart, with tests.
@@ -481,7 +702,7 @@ Then try the same ideas on the judge: [Checkout with Pluggable Discounts](/pract
 - **Low-level design (LLD):** the classes inside one component, what each is responsible for, and how they depend on each other.
 - **Class:** a kind of thing a program knows about, with its data and what it can do. **Object:** one particular thing of that kind.
 - **Responsibility:** the one job a class does, and the data it owns to do it.
-- **Interface:** a promise of what something can do, without saying how; in Python usually an abstract base class.
+- **Interface:** a promise of what something can do, without saying how; in Python usually an abstract base class, in JavaScript a base class whose methods throw until a subclass replaces them, in TypeScript an `interface`.
 - **Encapsulation:** keeping a class's data behind its methods, so its rules are checked in one place.
 - **Polymorphism:** calling the same method on different kinds of object, each answering in its own way.
 - **Composition:** a whole that owns its parts; the parts do not outlive it.
@@ -517,6 +738,7 @@ For the conversation itself, the [Design mock interview](/practice/design-mock/)
 - [abc: Abstract Base Classes](https://docs.python.org/3/library/abc.html) - the Python standard library module for writing interfaces; a class with abstract methods cannot be made into an object until they are filled in.
 - [dataclasses](https://docs.python.org/3/library/dataclasses.html) - the decorator behind `Product` and `CartLine`, including `frozen=True`.
 - [Floating-Point Arithmetic: Issues and Limitations](https://docs.python.org/3/tutorial/floatingpoint.html) and [decimal](https://docs.python.org/3/library/decimal.html) - why `0.1 + 0.2` is not `0.3`, and the exact alternative.
+- [Private class fields](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Classes/Private_properties) and [new.target](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/new.target) (MDN) - the two JavaScript features the JavaScript version of the cart uses for privacy and for the discount interface.
 - [The Single Responsibility Principle](https://blog.cleancoder.com/uncle-bob/2014/05/08/SingleReponsibilityPrinciple.html) - Robert C. Martin on what "one reason to change" means: the reasons are people.
 - [Open-closed principle](https://en.wikipedia.org/wiki/Open%E2%80%93closed_principle) and [Composition over inheritance](https://en.wikipedia.org/wiki/Composition_over_inheritance) - the two ideas behind the discount interface, with their history.
 - [UML as Sketch](https://martinfowler.com/bliki/UmlAsSketch.html) - Martin Fowler on using UML to communicate, which is how an interview uses it.
