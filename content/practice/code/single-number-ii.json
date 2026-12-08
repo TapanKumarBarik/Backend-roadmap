@@ -1,0 +1,42 @@
+{
+  "title": "Single Number II",
+  "topic": "math-and-bits",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/03-bit-manipulation-2/README.md",
+  "description": "Every value appears three times except one: rebuild it by counting each bit position mod 3, negatives included.",
+  "related": [
+    {
+      "slug": "single-number",
+      "why": "The version with pairs, where XOR alone cancels them."
+    },
+    {
+      "slug": "single-number-iii",
+      "why": "Pairs again, but two values without a partner."
+    },
+    {
+      "slug": "number-of-1-bits",
+      "why": "Reading the bits of a number one position at a time."
+    }
+  ],
+  "statement": "Write `single_number_ii(nums)`. Every value in `nums` appears **exactly three times**, except one value that appears **once**. Return that value.\n\n- Values are 32-bit signed integers: from `-2**31` to `2**31 - 1`. The single value can be negative.\n- `nums` can hold 30,000 values.\n\n**Examples**\n\n```python\nsingle_number_ii([5, 3, 5, 5])               # 3\nsingle_number_ii([2, 2, 3, 2])               # 3\nsingle_number_ii([-2, 7, 7, -2, 7, -2, -9])  # -9\n```\n\nA dictionary of counts solves it with O(n) extra memory. The classic interview version asks for O(1) extra memory: XOR does not work here (three copies do not cancel), so look at one bit position at a time.",
+  "starter": "def single_number_ii(nums):\n    \"\"\"The value that appears once; the others appear three times.\"\"\"\n    ...\n",
+  "tests": [
+    "assert single_number_ii([5, 3, 5, 5]) == 3",
+    "assert single_number_ii([2, 2, 3, 2]) == 3",
+    "assert single_number_ii([-2, 7, 7, -2, 7, -2, -9]) == -9, \"the single value can be negative\"",
+    "assert single_number_ii([7]) == 7",
+    "assert single_number_ii([0, 1, 0, 1, 0, 1, 99]) == 99",
+    "assert single_number_ii([-1, -1, -1, -2]) == -2",
+    "assert single_number_ii([2**31 - 1] * 3 + [-2**31]) == -2**31, \"the smallest 32-bit value\"",
+    "assert single_number_ii([-2**31] * 3 + [2**31 - 1]) == 2**31 - 1, \"the largest 32-bit value\"",
+    "many = sorted([(k * 2654435761) % 2**32 - 2**31 for k in range(1, 10_000)] * 3 + [-123456789])",
+    "assert single_number_ii(many) == -123456789, \"wrong for 30,000 values\""
+  ],
+  "hints": [
+    "Pick one bit position and count how many values have a 1 there. Each value that appears three times adds 0 or 3 to that count.",
+    "So the count **mod 3** is exactly the single value's bit at that position. Do it for all 32 positions and set those bits in the answer: `result |= 1 << bit`.",
+    "Python's integers have no fixed width, so the 32 bits you rebuilt read as a positive number. If bit 31 is set the value is negative: subtract `2**32`. (`(x >> bit) & 1` already gives the right bits for negative `x`.)"
+  ],
+  "solution": "def single_number_ii(nums):\n    result = 0\n    for bit in range(32):\n        count = sum((x >> bit) & 1 for x in nums)\n        if count % 3:                        # the single value has this bit\n            result |= 1 << bit\n    if result >= 2**31:                      # bit 31 is the sign bit\n        result -= 2**32\n    return result\n",
+  "explanation": "**The idea.** Bit positions are independent. At each of the 32 positions, the values that appear three times contribute a multiple of 3 to the count of 1s, so `count % 3` is the single value's bit. Rebuild the value bit by bit.\n\n**Negative numbers.** In two's complement, bit 31 has weight `-2**31`. Python's `(x >> bit) & 1` gives the two's complement bits of a negative `x`, but the rebuilt `result` has no sign, so a set bit 31 must be converted: subtract `2**32`. (In JavaScript, `|` works on 32-bit signed numbers, so the result is already negative.)\n\n**Complexity.** 32 passes: O(32 · n) = O(n) time, O(1) extra space.\n\n**The two-mask version.** Track `ones` and `twos`, the bits seen once and twice (mod 3): `ones = (ones ^ x) & ~twos` then `twos = (twos ^ x) & ~ones` for each `x`, and return `ones`. One pass, but derive it from the counting idea before trusting it.\n\n**Mistakes to avoid.** XOR of everything (three copies leave one behind). Forgetting the sign conversion. Looping over 31 bits. Using `count % 3 == 2`."
+}

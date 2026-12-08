@@ -1,0 +1,43 @@
+{
+  "title": "Reverse Bits",
+  "topic": "math-and-bits",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/03-bit-manipulation-2/README.md",
+  "description": "Reverse the 32 bits of an unsigned integer, keeping the leading zeros that become trailing ones.",
+  "related": [
+    {
+      "slug": "number-of-1-bits",
+      "why": "The same loop over the bits of a 32-bit number, counting instead of moving them."
+    },
+    {
+      "slug": "bit-toolkit",
+      "why": "Reading the last bit and building a number bit by bit."
+    },
+    {
+      "slug": "convert-to-base",
+      "why": "Writing a number digit by digit, the decimal cousin of this loop."
+    }
+  ],
+  "statement": "Write `reverse_bits(n)`. `n` is a 32-bit unsigned integer (`0 <= n < 2**32`). Write it as exactly 32 bits, leading zeros included, reverse their order, and return the number those bits make.\n\n**Examples**\n\n```python\nreverse_bits(1)            # 2147483648\nreverse_bits(6)            # 1610612736\nreverse_bits(43261596)     # 964176192\nreverse_bits(4294967293)   # 3221225471\n```\n\n`1` is thirty-one 0s and a 1; reversed, the 1 comes first, which is `2**31`. In the third example, `00000010100101000001111010011100` becomes `00111001011110000010100101000000`.\n\n`int(format(n, \"032b\")[::-1], 2)` does it with strings. Do it with `&`, `|`, `<<` and `>>`, as you would in a language where the string route is slow or not allowed.",
+  "starter": "def reverse_bits(n):\n    \"\"\"n's 32 bits in reverse order, as a number.\"\"\"\n    ...\n",
+  "tests": [
+    "assert reverse_bits(1) == 2147483648",
+    "assert reverse_bits(6) == 1610612736",
+    "assert reverse_bits(43261596) == 964176192",
+    "assert reverse_bits(4294967293) == 3221225471",
+    "assert reverse_bits(0) == 0",
+    "assert reverse_bits(2**32 - 1) == 2**32 - 1",
+    "assert reverse_bits(2**31) == 1",
+    "assert reverse_bits(0b1011) == 3489660928, \"leading zeros become trailing zeros: always reverse all 32 bits\"",
+    "values = [(k * 2654435761) % 2**32 for k in range(5000)]",
+    "assert [reverse_bits(v) for v in values] == [int(format(v, \"032b\")[::-1], 2) for v in values], \"wrong for some 32-bit values\"",
+    "assert all(reverse_bits(reverse_bits(v)) == v for v in values[:500]), \"reversing twice gives back n\""
+  ],
+  "hints": [
+    "`n & 1` is the last bit of `n`. It should become the **first** (highest) bit of the answer.",
+    "Build the answer by pushing bits onto its right end: `result = (result << 1) | (n & 1)`, then `n >>= 1`. The first bit you push ends up furthest left.",
+    "Run exactly 32 rounds, not \"until `n` is 0\". The zeros at the top of `n` still have to be pushed, or the answer comes out shifted right."
+  ],
+  "solution": "def reverse_bits(n):\n    result = 0\n    for _ in range(32):\n        result = (result << 1) | (n & 1)   # make room, add n's last bit\n        n >>= 1\n    return result\n",
+  "explanation": "**The idea.** Take bits off the right of `n` and push them onto the right of `result`, like moving a stack of plates to a new stack: the first plate moved ends up at the bottom. After 32 rounds, `n`'s bit 0 is `result`'s bit 31 and so on.\n\n**Complexity.** 32 rounds: O(1).\n\n**If it is called millions of times**, precompute the reversal of all 256 bytes once; then a 32-bit reversal is four table lookups, with the bytes put back in the opposite order. There is also a branch-free version that swaps halves, then quarters, and so on, with masks (five steps).\n\n**In JavaScript** the result can have bit 31 set, which reads as negative: end with `result >>> 0`, and shift `n` with `>>>`.\n\n**Mistakes to avoid.** Looping `while n` (leading zeros are lost). 31 rounds instead of 32. Building with `result | (n & 1) << 1`, which puts the bit in the wrong place."
+}

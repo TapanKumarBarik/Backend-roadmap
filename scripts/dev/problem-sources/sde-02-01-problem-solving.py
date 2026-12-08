@@ -28,7 +28,7 @@ In the first, only 2 qualifies. In the second, the two 1s have nothing smaller a
 
 `nums` can hold 200,000 items, so checking every item against every other one is too slow. Aim for O(n).''',
     starter=r'''def smaller_and_greater(nums):
-    """Return how many items have a strictly smaller and a strictly greater item in nums."""
+    """How many items have both a smaller and a greater item."""
     ...''',
     tests=r'''assert smaller_and_greater([1, 2, 3]) == 1
 assert smaller_and_greater([3, 1, 4, 1, 5, 9, 2, 6]) == 5
@@ -84,7 +84,7 @@ at_least_two_greater([10, -3])          # []
 
 `nums` can hold 200,000 values. Counting, for each value, how many are greater is O(n²) and too slow; aim for O(n).''',
     starter=r'''def at_least_two_greater(nums):
-    """Return the values of nums (distinct integers) that have at least two greater values, in their original order."""
+    """The values with at least two greater values, in their order."""
     ...''',
     tests=r'''assert at_least_two_greater([1, 2, 3, 4, 5]) == [1, 2, 3]
 assert at_least_two_greater([5, 1, 4, 2, 3]) == [1, 2, 3]
@@ -140,7 +140,7 @@ minimum_picks([-2, 3])               # -5   (-2 - 3)
 
 `nums` can hold 200,000 numbers: one pass is enough.''',
     starter=r'''def minimum_picks(nums):
-    """Return the largest even number in nums minus the smallest odd number in nums."""
+    """The largest even number minus the smallest odd number."""
     ...''',
     tests=r'''assert minimum_picks([0, 2, 9, 3, 7, 4]) == 1
 assert minimum_picks([-4, -7, 10, -1]) == 17
@@ -199,7 +199,7 @@ for row in number_triangle(4):
 # 1 2 3 4
 ```''',
     starter=r'''def number_triangle(n):
-    """Return the rows of a number triangle: row i holds 1 to i, separated by single spaces."""
+    """The rows of a number triangle: row i holds 1 to i."""
     ...''',
     tests=r'''assert number_triangle(4) == ["1", "1 2", "1 2 3", "1 2 3 4"]
 assert number_triangle(1) == ["1"]
@@ -253,7 +253,7 @@ The factors of 12 are 1, 2, 3, 4, 6 and 12; of 36, the nine numbers 1, 2, 3, 4, 
 
 Trying every number from 1 to `n` is up to 10¹² steps, far too slow. Aim for about √n steps: a million for the largest `n`.''',
     starter=r'''def count_factors(n):
-    """Return how many positive integers divide n exactly (1 <= n <= 10**12)."""
+    """How many positive integers divide n (1 <= n <= 10**12)."""
     ...''',
     tests=r'''assert count_factors(1) == 1
 assert count_factors(12) == 6

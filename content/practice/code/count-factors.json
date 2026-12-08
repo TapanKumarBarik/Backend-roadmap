@@ -15,7 +15,7 @@
     }
   ],
   "statement": "Write `count_factors(n)`. Return how many positive integers divide `n` exactly (its **factors**, or divisors).\n\n- `1 ≤ n ≤ 10¹²`.\n\n**Examples**\n\n```python\ncount_factors(1)      # 1\ncount_factors(12)     # 6\ncount_factors(36)     # 9\ncount_factors(97)     # 2\n```\n\nThe factors of 12 are 1, 2, 3, 4, 6 and 12; of 36, the nine numbers 1, 2, 3, 4, 6, 9, 12, 18 and 36; 97 is prime, so just 1 and 97.\n\nTrying every number from 1 to `n` is up to 10¹² steps, far too slow. Aim for about √n steps: a million for the largest `n`.",
-  "starter": "def count_factors(n):\n    \"\"\"Return how many positive integers divide n exactly (1 <= n <= 10**12).\"\"\"\n    ...\n",
+  "starter": "def count_factors(n):\n    \"\"\"How many positive integers divide n (1 <= n <= 10**12).\"\"\"\n    ...\n",
   "tests": [
     "assert count_factors(1) == 1",
     "assert count_factors(12) == 6",

@@ -18175,7 +18175,7 @@
     }
    ],
    "statement": "Write `add_binary(a, b)`. `a` and `b` are binary numbers written as strings of `0`s and `1`s. Return their sum, also as a binary string.\n\n- Each string has 1 to 10,000 digits and no leading zeros, except the number zero itself, which is `\"0\"`.\n- The answer must have no leading zeros either.\n\n**Examples**\n\n```python\nadd_binary(\"11\", \"1\")        # \"100\"    (3 + 1)\nadd_binary(\"1010\", \"1011\")   # \"10101\"  (10 + 11)\nadd_binary(\"0\", \"0\")         # \"0\"\n```\n\nPython could turn both strings into numbers with `int(a, 2)` and back with `bin`, because its integers have no size limit. In most languages a 10,000-digit number does not fit in any integer type, so add the strings the way you add on paper: right to left, one column at a time.",
-   "starter": "def add_binary(a, b):\n    \"\"\"Return the sum of the binary strings a and b, as a binary string.\"\"\"\n    ...\n",
+   "starter": "def add_binary(a, b):\n    \"\"\"The sum of the binary strings a and b, as a binary string.\"\"\"\n    ...\n",
    "tests": [
     "assert add_binary(\"11\", \"1\") == \"100\"",
     "assert add_binary(\"1010\", \"1011\") == \"10101\"",
@@ -18284,7 +18284,7 @@
     }
    ],
    "statement": "Write `at_least_two_greater(nums)`. The values in `nums` are **distinct** integers (no value appears twice). Return a list of the values that have **at least two values greater than them** in `nums`, in the **order they appear** in `nums`.\n\n- A list with fewer than three values has no such value: return `[]`.\n- Values may be negative.\n\n**Examples**\n\n```python\nat_least_two_greater([1, 2, 3, 4, 5])   # [1, 2, 3]\nat_least_two_greater([5, 1, 4, 2, 3])   # [1, 2, 3]\nat_least_two_greater([7, 9, 8])         # [7]\nat_least_two_greater([10, -3])          # []\n```\n\n`nums` can hold 200,000 values. Counting, for each value, how many are greater is O(n²) and too slow; aim for O(n).",
-   "starter": "def at_least_two_greater(nums):\n    \"\"\"Return the values of nums (distinct integers) that have at least two greater values, in their original order.\"\"\"\n    ...\n",
+   "starter": "def at_least_two_greater(nums):\n    \"\"\"The values with at least two greater values, in their order.\"\"\"\n    ...\n",
    "tests": [
     "assert at_least_two_greater([1, 2, 3, 4, 5]) == [1, 2, 3]",
     "assert at_least_two_greater([5, 1, 4, 2, 3]) == [1, 2, 3]",
@@ -19585,7 +19585,7 @@
     }
    ],
    "statement": "Write `to_base(n, base)`. Return the whole number `n` written in `base`, as a string.\n\n- `base` is from 2 to 16. Digits above 9 are the uppercase letters `A` to `F` (A = 10, ..., F = 15).\n- `n` can be any integer, up to 10¹⁸ in size. A negative number is a `-` followed by the digits of its absolute value.\n- No leading zeros; zero itself is `\"0\"`.\n\n**Examples**\n\n```python\nto_base(493, 8)      # \"755\"\nto_base(13, 2)       # \"1101\"\nto_base(255, 16)     # \"FF\"\nto_base(2024, 16)    # \"7E8\"\nto_base(0, 7)        # \"0\"\nto_base(-10, 2)      # \"-1010\"\n```\n\nThe first is the file mode from the lecture's story. Python's `bin`, `oct`, `hex` and `format` cover only bases 2, 8 and 16, so this one you write yourself.",
-   "starter": "def to_base(n, base):\n    \"\"\"Return the integer n written in base (2 to 16), uppercase digits, '-' for negatives.\"\"\"\n    ...\n",
+   "starter": "def to_base(n, base):\n    \"\"\"n in base (2 to 16): uppercase digits, '-' for negatives.\"\"\"\n    ...\n",
    "tests": [
     "assert to_base(493, 8) == \"755\"",
     "assert to_base(13, 2) == \"1101\"",
@@ -19827,7 +19827,7 @@
     }
    ],
    "statement": "Write `count_factors(n)`. Return how many positive integers divide `n` exactly (its **factors**, or divisors).\n\n- `1 ≤ n ≤ 10¹²`.\n\n**Examples**\n\n```python\ncount_factors(1)      # 1\ncount_factors(12)     # 6\ncount_factors(36)     # 9\ncount_factors(97)     # 2\n```\n\nThe factors of 12 are 1, 2, 3, 4, 6 and 12; of 36, the nine numbers 1, 2, 3, 4, 6, 9, 12, 18 and 36; 97 is prime, so just 1 and 97.\n\nTrying every number from 1 to `n` is up to 10¹² steps, far too slow. Aim for about √n steps: a million for the largest `n`.",
-   "starter": "def count_factors(n):\n    \"\"\"Return how many positive integers divide n exactly (1 <= n <= 10**12).\"\"\"\n    ...\n",
+   "starter": "def count_factors(n):\n    \"\"\"How many positive integers divide n (1 <= n <= 10**12).\"\"\"\n    ...\n",
    "tests": [
     "assert count_factors(1) == 1",
     "assert count_factors(12) == 6",
@@ -30977,7 +30977,7 @@
     }
    ],
    "statement": "Write `minimum_picks(nums)`. Return the **largest even number** in `nums` minus the **smallest odd number** in `nums`.\n\n- `nums` holds at least one even and at least one odd number.\n- Values may be negative. Zero is even; `-7` is odd.\n\n**Examples**\n\n```python\nminimum_picks([0, 2, 9, 3, 7, 4])    # 1    (4 - 3)\nminimum_picks([-4, -7, 10, -1])      # 17   (10 - (-7))\nminimum_picks([-2, 3])               # -5   (-2 - 3)\n```\n\n`nums` can hold 200,000 numbers: one pass is enough.",
-   "starter": "def minimum_picks(nums):\n    \"\"\"Return the largest even number in nums minus the smallest odd number in nums.\"\"\"\n    ...\n",
+   "starter": "def minimum_picks(nums):\n    \"\"\"The largest even number minus the smallest odd number.\"\"\"\n    ...\n",
    "tests": [
     "assert minimum_picks([0, 2, 9, 3, 7, 4]) == 1",
     "assert minimum_picks([-4, -7, 10, -1]) == 17",
@@ -31432,7 +31432,7 @@
     }
    ],
    "statement": "Write `number_triangle(n)`. Return the rows of a number triangle as a **list of strings**: row `i` (for `i` from 1 to `n`) holds the numbers `1` to `i`, separated by **single spaces**, with no space at either end.\n\n- `n` is between `0` and `300`. `number_triangle(0)` is `[]`.\n\n**Example**\n\n```python\nnumber_triangle(4)     # [\"1\", \"1 2\", \"1 2 3\", \"1 2 3 4\"]\n\nfor row in number_triangle(4):\n    print(row)\n# 1\n# 1 2\n# 1 2 3\n# 1 2 3 4\n```",
-   "starter": "def number_triangle(n):\n    \"\"\"Return the rows of a number triangle: row i holds 1 to i, separated by single spaces.\"\"\"\n    ...\n",
+   "starter": "def number_triangle(n):\n    \"\"\"The rows of a number triangle: row i holds 1 to i.\"\"\"\n    ...\n",
    "tests": [
     "assert number_triangle(4) == [\"1\", \"1 2\", \"1 2 3\", \"1 2 3 4\"]",
     "assert number_triangle(1) == [\"1\"]",
@@ -33092,6 +33092,51 @@
    "solution": "import math\n\n\ndef psi(expected, actual, floor=0.0001):\n    if len(expected) != len(actual):\n        raise ValueError(\"the histograms need the same buckets\")\n    expected_total, actual_total = sum(expected), sum(actual)\n    if expected_total == 0 or actual_total == 0:\n        raise ValueError(\"a histogram with no counts cannot be compared\")\n    total = 0.0\n    for e_count, a_count in zip(expected, actual):\n        e = max(e_count / expected_total, floor)\n        a = max(a_count / actual_total, floor)\n        total += (a - e) * math.log(a / e)\n    return total\n",
    "explanation": "**The idea.** Each bucket contributes `(a - e) * ln(a / e)`. Both factors have the same sign (if the bucket grew, `a - e` and `ln(a / e)` are both positive; if it shrank, both are negative), so every term is zero or positive, and the sum is zero only when the distributions are identical. It is a symmetric version of the KL divergence.\n\n**Reading it.** A common rule of thumb in credit-risk and ML monitoring: below 0.1 is stable, 0.1 to 0.25 is a moderate shift worth a look, above 0.25 is a significant shift (retrain, or find out what changed upstream). The buckets usually come from the *training* data's quantiles, so each starts with about the same share.\n\n**Why the floor.** A bucket that was empty at training time but has data now would divide by zero; replacing a zero with a tiny share keeps the score finite but large, which is the right signal: \"something appeared that the model never saw\".\n\n**Complexity.** O(buckets).\n\n**Usual mistakes.** Using counts instead of proportions; dividing by zero or taking `log(0)` on an empty bucket; subtracting in the wrong order (the formula is symmetric in sign, but `ln(e / a)` with `(a - e)` would be negative).\n\n**Follow-up.** PSI looks at one feature at a time and at its marginal distribution only; the Kolmogorov-Smirnov test, and monitoring the model's *output* distribution and its live accuracy, catch other kinds of drift."
   },
+  "power-of-two": {
+   "title": "Power of Two",
+   "topic": "math-and-bits",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/03-bit-manipulation-2/README.md",
+   "description": "Decide whether an integer is a power of two in one line, with n & (n - 1), without forgetting 0.",
+   "related": [
+    {
+     "slug": "number-of-1-bits",
+     "why": "A power of two is exactly the numbers with one 1 bit."
+    },
+    {
+     "slug": "bit-toolkit",
+     "why": "The single-bit masks that every power of two is."
+    },
+    {
+     "slug": "fast-power",
+     "why": "Powers the other way round: raising to a big power by walking the bits of the exponent."
+    }
+   ],
+   "statement": "Write `is_power_of_two(n)`. Return `True` if `n` is a power of two (1, 2, 4, 8, 16, ...) and `False` otherwise.\n\n- `n` can be any integer: zero, negative, or as large as `2**100`.\n- Return a real `True` or `False`.\n\n**Examples**\n\n```python\nis_power_of_two(16)    # True\nis_power_of_two(1)     # True     (2**0)\nis_power_of_two(6)     # False\nis_power_of_two(0)     # False\nis_power_of_two(-8)    # False\n```\n\nA loop that keeps dividing by 2 works. Do it in one line instead, with `&`.",
+   "starter": "def is_power_of_two(n):\n    \"\"\"True if n is 1, 2, 4, 8, ..., else False.\"\"\"\n    ...\n",
+   "tests": [
+    "assert is_power_of_two(16) is True",
+    "assert is_power_of_two(1) is True",
+    "assert is_power_of_two(6) is False",
+    "assert is_power_of_two(0) is False, \"0 has no 1 bits at all: it is not a power of two\"",
+    "assert is_power_of_two(-8) is False, \"negative numbers are not powers of two\"",
+    "assert is_power_of_two(2) is True",
+    "assert is_power_of_two(3) is False",
+    "assert is_power_of_two(2**31) is True",
+    "assert is_power_of_two(2**100) is True",
+    "assert is_power_of_two(2**100 + 1) is False",
+    "assert is_power_of_two(-(2**40)) is False",
+    "assert sum(is_power_of_two(n) for n in range(-1024, 1025)) == 11, \"exactly 11 powers of two from -1024 to 1024: 1, 2, 4, ..., 1024\"",
+    "assert all(is_power_of_two(2**k) for k in range(200))"
+   ],
+   "hints": [
+    "In binary, a power of two has exactly one 1 bit: `1`, `10`, `100`, `1000`, ...",
+    "`n & (n - 1)` clears the lowest 1 bit of `n`. If that leaves 0, `n` had at most one 1 bit.",
+    "\"At most one\" includes 0, which has none. Add `n > 0`, which also rules out negative numbers: `n > 0 and (n & (n - 1)) == 0`."
+   ],
+   "solution": "def is_power_of_two(n):\n    return n > 0 and (n & (n - 1)) == 0   # exactly one 1 bit\n",
+   "explanation": "**The idea.** A power of two has exactly one 1 bit. `n - 1` flips that bit and every bit below it, so `n & (n - 1)` is 0 exactly when `n` had at most one 1 bit. `n > 0` removes the \"none\" case (0) and all negative numbers.\n\n**Complexity.** O(1) for numbers that fit a machine word; Python's big integers make it O(number of digits), still one line.\n\n**Other ways.** Divide by 2 while even and check you reach 1 (O(log n)). Count the 1 bits and compare with 1. `n & -n == n` for positive `n` (the lowest 1 bit is the only one).\n\n**Mistakes to avoid.** Forgetting `n > 0`, so 0 passes. In JavaScript, C or Java, writing `n & (n - 1) == 0` without brackets: there `==` binds tighter than `&`. Testing \"even\" (`n % 2 == 0`) instead: 6 is even and not a power of two."
+  },
   "precision-recall-f1": {
    "title": "Precision, Recall and F1",
    "topic": "ml-from-scratch",
@@ -34347,6 +34392,49 @@
    ],
    "solution": "SELECT p.category, ROUND(SUM(i.quantity * i.unit_price), 2) AS revenue\nFROM order_items AS i\nJOIN orders AS o ON o.id = i.order_id\nJOIN products AS p ON p.id = i.product_id\nWHERE o.status IN ('paid', 'shipped')\nGROUP BY p.category\nORDER BY revenue DESC, p.category;\n",
    "explanation": "**The idea.** The money is in `order_items`; the status is in `orders` and the category in `products`, so join all three. Filter the orders with `WHERE` (before grouping), then `GROUP BY category` and sum the line totals.\n\n**`WHERE` against `HAVING`.** `WHERE` removes rows *before* they are grouped; `HAVING` filters the *groups* after (for example \"categories with more than 100 in revenue\"). A condition on a single row's column, such as the status, belongs in `WHERE`.\n\n**Usual mistakes.** Summing `unit_price` without the quantity; filtering the status after grouping; rounding each line instead of the total; joining through the wrong key."
+  },
+  "reverse-bits": {
+   "title": "Reverse Bits",
+   "topic": "math-and-bits",
+   "difficulty": "intermediate",
+   "module": "sde-program/02-problem-solving-foundations-1/03-bit-manipulation-2/README.md",
+   "description": "Reverse the 32 bits of an unsigned integer, keeping the leading zeros that become trailing ones.",
+   "related": [
+    {
+     "slug": "number-of-1-bits",
+     "why": "The same loop over the bits of a 32-bit number, counting instead of moving them."
+    },
+    {
+     "slug": "bit-toolkit",
+     "why": "Reading the last bit and building a number bit by bit."
+    },
+    {
+     "slug": "convert-to-base",
+     "why": "Writing a number digit by digit, the decimal cousin of this loop."
+    }
+   ],
+   "statement": "Write `reverse_bits(n)`. `n` is a 32-bit unsigned integer (`0 <= n < 2**32`). Write it as exactly 32 bits, leading zeros included, reverse their order, and return the number those bits make.\n\n**Examples**\n\n```python\nreverse_bits(1)            # 2147483648\nreverse_bits(6)            # 1610612736\nreverse_bits(43261596)     # 964176192\nreverse_bits(4294967293)   # 3221225471\n```\n\n`1` is thirty-one 0s and a 1; reversed, the 1 comes first, which is `2**31`. In the third example, `00000010100101000001111010011100` becomes `00111001011110000010100101000000`.\n\n`int(format(n, \"032b\")[::-1], 2)` does it with strings. Do it with `&`, `|`, `<<` and `>>`, as you would in a language where the string route is slow or not allowed.",
+   "starter": "def reverse_bits(n):\n    \"\"\"n's 32 bits in reverse order, as a number.\"\"\"\n    ...\n",
+   "tests": [
+    "assert reverse_bits(1) == 2147483648",
+    "assert reverse_bits(6) == 1610612736",
+    "assert reverse_bits(43261596) == 964176192",
+    "assert reverse_bits(4294967293) == 3221225471",
+    "assert reverse_bits(0) == 0",
+    "assert reverse_bits(2**32 - 1) == 2**32 - 1",
+    "assert reverse_bits(2**31) == 1",
+    "assert reverse_bits(0b1011) == 3489660928, \"leading zeros become trailing zeros: always reverse all 32 bits\"",
+    "values = [(k * 2654435761) % 2**32 for k in range(5000)]",
+    "assert [reverse_bits(v) for v in values] == [int(format(v, \"032b\")[::-1], 2) for v in values], \"wrong for some 32-bit values\"",
+    "assert all(reverse_bits(reverse_bits(v)) == v for v in values[:500]), \"reversing twice gives back n\""
+   ],
+   "hints": [
+    "`n & 1` is the last bit of `n`. It should become the **first** (highest) bit of the answer.",
+    "Build the answer by pushing bits onto its right end: `result = (result << 1) | (n & 1)`, then `n >>= 1`. The first bit you push ends up furthest left.",
+    "Run exactly 32 rounds, not \"until `n` is 0\". The zeros at the top of `n` still have to be pushed, or the answer comes out shifted right."
+   ],
+   "solution": "def reverse_bits(n):\n    result = 0\n    for _ in range(32):\n        result = (result << 1) | (n & 1)   # make room, add n's last bit\n        n >>= 1\n    return result\n",
+   "explanation": "**The idea.** Take bits off the right of `n` and push them onto the right of `result`, like moving a stack of plates to a new stack: the first plate moved ends up at the bottom. After 32 rounds, `n`'s bit 0 is `result`'s bit 31 and so on.\n\n**Complexity.** 32 rounds: O(1).\n\n**If it is called millions of times**, precompute the reversal of all 256 bytes once; then a 32-bit reversal is four table lookups, with the bytes put back in the opposite order. There is also a branch-free version that swaps halves, then quarters, and so on, with masks (five steps).\n\n**In JavaScript** the result can have bit 31 set, which reads as negative: end with `result >>> 0`, and shift `n` with `>>>`.\n\n**Mistakes to avoid.** Looping `while n` (leading zeros are lost). 31 rounds instead of 32. Building with `result | (n & 1) << 1`, which puts the bit in the wrong place."
   },
   "reverse-linked-list": {
    "title": "Reverse a Linked List",
@@ -36700,6 +36788,89 @@
    "solution": "def single_number(nums):\n    result = 0\n    for x in nums:\n        result ^= x       # a ^ a == 0 and 0 ^ b == b, so every pair cancels itself out, wherever the copies are\n    return result\n",
    "explanation": "**The idea.** XOR (`^`) combines two numbers bit by bit: a bit of the result is 1 where the two inputs differ. Three properties do all the work: `a ^ a == 0` (a number cancels itself), `a ^ 0 == a` (zero changes nothing), and the order does not matter. So if you XOR every item together, each pair cancels to 0, wherever its two copies sit, and what remains is the single value.\n\n**Complexity.** One pass: O(n) time and O(1) extra space. Counting with a dictionary (`collections.Counter`) is also O(n) time but needs O(n) space; sorting and looking for the item that does not match its neighbour is O(n log n).\n\n**Other ways.** With a set of the distinct values, `2 * sum(set(nums)) - sum(nums)` is the single value too: the doubled sum of the distinct values counts the single one twice, and the plain sum counts it once.\n\n**Mistakes to avoid.** Comparing neighbours in a sorted list and forgetting the case where the single value is the largest (it has no neighbour to differ from). Treating `0` specially: `0` can be the single value, and XOR returns it correctly.\n\n**Follow-up.** What if every value appears three times except one? XOR no longer cancels; count each bit position modulo 3 instead."
   },
+  "single-number-ii": {
+   "title": "Single Number II",
+   "topic": "math-and-bits",
+   "difficulty": "intermediate",
+   "module": "sde-program/02-problem-solving-foundations-1/03-bit-manipulation-2/README.md",
+   "description": "Every value appears three times except one: rebuild it by counting each bit position mod 3, negatives included.",
+   "related": [
+    {
+     "slug": "single-number",
+     "why": "The version with pairs, where XOR alone cancels them."
+    },
+    {
+     "slug": "single-number-iii",
+     "why": "Pairs again, but two values without a partner."
+    },
+    {
+     "slug": "number-of-1-bits",
+     "why": "Reading the bits of a number one position at a time."
+    }
+   ],
+   "statement": "Write `single_number_ii(nums)`. Every value in `nums` appears **exactly three times**, except one value that appears **once**. Return that value.\n\n- Values are 32-bit signed integers: from `-2**31` to `2**31 - 1`. The single value can be negative.\n- `nums` can hold 30,000 values.\n\n**Examples**\n\n```python\nsingle_number_ii([5, 3, 5, 5])               # 3\nsingle_number_ii([2, 2, 3, 2])               # 3\nsingle_number_ii([-2, 7, 7, -2, 7, -2, -9])  # -9\n```\n\nA dictionary of counts solves it with O(n) extra memory. The classic interview version asks for O(1) extra memory: XOR does not work here (three copies do not cancel), so look at one bit position at a time.",
+   "starter": "def single_number_ii(nums):\n    \"\"\"The value that appears once; the others appear three times.\"\"\"\n    ...\n",
+   "tests": [
+    "assert single_number_ii([5, 3, 5, 5]) == 3",
+    "assert single_number_ii([2, 2, 3, 2]) == 3",
+    "assert single_number_ii([-2, 7, 7, -2, 7, -2, -9]) == -9, \"the single value can be negative\"",
+    "assert single_number_ii([7]) == 7",
+    "assert single_number_ii([0, 1, 0, 1, 0, 1, 99]) == 99",
+    "assert single_number_ii([-1, -1, -1, -2]) == -2",
+    "assert single_number_ii([2**31 - 1] * 3 + [-2**31]) == -2**31, \"the smallest 32-bit value\"",
+    "assert single_number_ii([-2**31] * 3 + [2**31 - 1]) == 2**31 - 1, \"the largest 32-bit value\"",
+    "many = sorted([(k * 2654435761) % 2**32 - 2**31 for k in range(1, 10_000)] * 3 + [-123456789])",
+    "assert single_number_ii(many) == -123456789, \"wrong for 30,000 values\""
+   ],
+   "hints": [
+    "Pick one bit position and count how many values have a 1 there. Each value that appears three times adds 0 or 3 to that count.",
+    "So the count **mod 3** is exactly the single value's bit at that position. Do it for all 32 positions and set those bits in the answer: `result |= 1 << bit`.",
+    "Python's integers have no fixed width, so the 32 bits you rebuilt read as a positive number. If bit 31 is set the value is negative: subtract `2**32`. (`(x >> bit) & 1` already gives the right bits for negative `x`.)"
+   ],
+   "solution": "def single_number_ii(nums):\n    result = 0\n    for bit in range(32):\n        count = sum((x >> bit) & 1 for x in nums)\n        if count % 3:                        # the single value has this bit\n            result |= 1 << bit\n    if result >= 2**31:                      # bit 31 is the sign bit\n        result -= 2**32\n    return result\n",
+   "explanation": "**The idea.** Bit positions are independent. At each of the 32 positions, the values that appear three times contribute a multiple of 3 to the count of 1s, so `count % 3` is the single value's bit. Rebuild the value bit by bit.\n\n**Negative numbers.** In two's complement, bit 31 has weight `-2**31`. Python's `(x >> bit) & 1` gives the two's complement bits of a negative `x`, but the rebuilt `result` has no sign, so a set bit 31 must be converted: subtract `2**32`. (In JavaScript, `|` works on 32-bit signed numbers, so the result is already negative.)\n\n**Complexity.** 32 passes: O(32 · n) = O(n) time, O(1) extra space.\n\n**The two-mask version.** Track `ones` and `twos`, the bits seen once and twice (mod 3): `ones = (ones ^ x) & ~twos` then `twos = (twos ^ x) & ~ones` for each `x`, and return `ones`. One pass, but derive it from the counting idea before trusting it.\n\n**Mistakes to avoid.** XOR of everything (three copies leave one behind). Forgetting the sign conversion. Looping over 31 bits. Using `count % 3 == 2`."
+  },
+  "single-number-iii": {
+   "title": "Single Number III",
+   "topic": "math-and-bits",
+   "difficulty": "intermediate",
+   "module": "sde-program/02-problem-solving-foundations-1/03-bit-manipulation-2/README.md",
+   "description": "Two values appear once and every other value twice: XOR everything, split by a differing bit, and find both.",
+   "related": [
+    {
+     "slug": "single-number",
+     "why": "The one-unknown version this reduces to after the split."
+    },
+    {
+     "slug": "single-number-ii",
+     "why": "Triples instead of pairs, solved by counting each bit position."
+    },
+    {
+     "slug": "missing-number",
+     "why": "Another value found by XOR cancelling everything else."
+    }
+   ],
+   "statement": "Write `single_number_iii(nums)`. Exactly **two** values in `nums` appear **once**; every other value appears **exactly twice**. Return the two single values as a list, **smaller first**.\n\n- Values are integers from `-2**31` to `2**31 - 1`, negatives included.\n- `nums` can hold 200,000 values.\n\n**Examples**\n\n```python\nsingle_number_iii([1, 2, 1, 3, 2, 5])   # [3, 5]\nsingle_number_iii([4, -1, 4, 7])        # [-1, 7]\nsingle_number_iii([0, 1])               # [0, 1]\n```\n\nA set or dictionary solves it with O(n) extra memory. Aim for O(n) time and O(1) extra memory: two passes and a few variables.",
+   "starter": "def single_number_iii(nums):\n    \"\"\"The two values that appear once, smaller first.\"\"\"\n    ...\n",
+   "tests": [
+    "assert single_number_iii([1, 2, 1, 3, 2, 5]) == [3, 5]",
+    "assert single_number_iii([4, -1, 4, 7]) == [-1, 7]",
+    "assert single_number_iii([0, 1]) == [0, 1], \"smaller first\"",
+    "assert single_number_iii([1, 0]) == [0, 1]",
+    "assert single_number_iii([-5, -3]) == [-5, -3]",
+    "assert single_number_iii([2**31 - 1, 5, -2**31, 5]) == [-2**31, 2**31 - 1]",
+    "assert single_number_iii([8, 9, 8, 6, 9, 2]) == [2, 6], \"the two singles may share their lowest bits\"",
+    "pairs = [(k * 2654435761) % 2**31 for k in range(1, 100_000)]",
+    "assert single_number_iii(pairs + [-7, -2**31 + 5] + pairs[::-1]) == [-2**31 + 5, -7], \"wrong for 200,000 values\""
+   ],
+   "hints": [
+    "XOR everything. The pairs cancel, and you are left with `a ^ b`: not the answer, but not useless either.",
+    "`a` and `b` are different, so `a ^ b` has at least one 1 bit, and at that position one of them has a 1 and the other a 0. `x & -x` gives the lowest 1 bit of `x`.",
+    "Split all the values by that bit. `a` and `b` go to different sides, and both copies of every pair go to the same side. XOR one side to get `a`; then `b = (a ^ b) ^ a`. Return them sorted."
+   ],
+   "solution": "def single_number_iii(nums):\n    both = 0\n    for x in nums:\n        both ^= x                  # the pairs cancel: both is a ^ b\n    low = both & -both             # one bit where a and b differ\n    a = 0\n    for x in nums:\n        if x & low:                # only the values with that bit set\n            a ^= x\n    return sorted([a, both ^ a])\n",
+   "explanation": "**The idea.** One unknown is the plain XOR trick; two unknowns need a split.\n\n1. XOR of everything is `a ^ b`, because the pairs cancel.\n2. `a != b`, so `a ^ b` has a 1 bit; there `a` and `b` differ. `both & -both` isolates the lowest such bit.\n3. Values with that bit set form one group, the rest the other. `a` and `b` are in different groups, and equal values (pairs) are always in the same group.\n4. XOR of one group is one single value; the other is `both ^ a`.\n\n**Negative values.** `both & -both` works whatever the sign: in two's complement it keeps exactly the lowest 1 bit.\n\n**Complexity.** Two passes: O(n) time, O(1) extra space (the sorted list of two is constant).\n\n**Mistakes to avoid.** Assuming they differ in bit 0 (`both & 1` can be 0). Returning them unsorted. Using OR instead of XOR to combine."
+  },
   "singleflight-request-coalescer": {
    "title": "SingleFlight Request Coalescer",
    "topic": "backend-coding",
@@ -36853,7 +37024,7 @@
     }
    ],
    "statement": "Write `smaller_and_greater(nums)`. Return how many items `x` of the list `nums` have **at least one item strictly smaller** than `x` and **at least one item strictly greater** than `x` somewhere in the list.\n\n- Count every position: if a qualifying value appears three times, it counts three times.\n- The values are integers; they may be negative and may repeat. An empty list gives `0`.\n\n**Examples**\n\n```python\nsmaller_and_greater([1, 2, 3])                  # 1\nsmaller_and_greater([3, 1, 4, 1, 5, 9, 2, 6])   # 5\nsmaller_and_greater([5, 5, 5])                  # 0\nsmaller_and_greater([])                         # 0\n```\n\nIn the first, only 2 qualifies. In the second, the two 1s have nothing smaller and 9 has nothing greater; the other five qualify. In the third, nothing is strictly smaller or greater than 5.\n\n`nums` can hold 200,000 items, so checking every item against every other one is too slow. Aim for O(n).",
-   "starter": "def smaller_and_greater(nums):\n    \"\"\"Return how many items have a strictly smaller and a strictly greater item in nums.\"\"\"\n    ...\n",
+   "starter": "def smaller_and_greater(nums):\n    \"\"\"How many items have both a smaller and a greater item.\"\"\"\n    ...\n",
    "tests": [
     "assert smaller_and_greater([1, 2, 3]) == 1",
     "assert smaller_and_greater([3, 1, 4, 1, 5, 9, 2, 6]) == 5",
@@ -36875,6 +37046,51 @@
    ],
    "solution": "def smaller_and_greater(nums):\n    if not nums:\n        return 0\n    low, high = min(nums), max(nums)          # found once, not once per item\n    return sum(1 for x in nums if low < x < high)\n",
    "explanation": "**The idea.** The brute force asks, for every item, \"is there anything smaller? anything greater?\", and scans the list each time: O(n²). But the answers never change: an item has something smaller unless it *is* the minimum, and something greater unless it *is* the maximum. So find the minimum and the maximum once and count the items strictly between them.\n\n**Complexity.** Two passes for `min` and `max` and one to count: O(n) time, O(1) extra space.\n\n**Mistakes to avoid.** Using `<=` instead of `<` (an item equal to the minimum has nothing *strictly* smaller). Removing only one copy of the minimum and the maximum: every copy is excluded. Calling `min` on an empty list. Returning `len(nums) - 2`, which is wrong whenever the minimum or maximum repeats, or all values are equal.\n\n**Check it.** A stress test against the brute force on short random lists of small numbers finds every one of those mistakes in seconds; the lecture shows how."
+  },
+  "smallest-xor": {
+   "title": "Smallest XOR",
+   "topic": "math-and-bits",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/03-bit-manipulation-2/README.md",
+   "description": "Build the X with exactly b set bits that makes a XOR X as small as possible, greedily from the highest bit.",
+   "related": [
+    {
+     "slug": "bit-toolkit",
+     "why": "Setting and reading single bits, the moves this greedy is made of."
+    },
+    {
+     "slug": "number-of-1-bits",
+     "why": "Counting the 1 bits that X must have exactly b of."
+    },
+    {
+     "slug": "power-of-two",
+     "why": "Another short bit problem from the same lecture."
+    }
+   ],
+   "statement": "Write `smallest_xor(a, b)`. Return the number `X` that has **exactly `b` bits set to 1** and makes `a ^ X` as **small** as possible. Exactly one `X` does.\n\n- `0 <= a < 2**30` and `0 <= b <= 30`.\n\n**Examples**\n\n```python\nsmallest_xor(15, 2)    # 12   (a ^ X = 3)\nsmallest_xor(13, 1)    # 8    (a ^ X = 5)\nsmallest_xor(4, 3)     # 7    (a ^ X = 3)\nsmallest_xor(0, 3)     # 7    (a ^ X = 7)\n```\n\nIn the first, `a` = `1111` and `X` = `1100` cancels its two highest 1s. In the third, `a` = `0100` has only one 1 bit, so `X` = `0111` covers it and has to place two more 1s somewhere.",
+   "starter": "def smallest_xor(a, b):\n    \"\"\"The X with exactly b one-bits that makes a ^ X smallest.\"\"\"\n    ...\n",
+   "tests": [
+    "assert smallest_xor(15, 2) == 12",
+    "assert smallest_xor(13, 1) == 8, \"cancel the highest 1 of a first\"",
+    "assert smallest_xor(4, 3) == 7, \"extra 1s go in the lowest free positions\"",
+    "assert smallest_xor(0, 3) == 7",
+    "assert smallest_xor(10, 3) == 11",
+    "assert smallest_xor(22, 4) == 23",
+    "assert smallest_xor(5, 0) == 0",
+    "assert smallest_xor(0, 0) == 0",
+    "assert smallest_xor(2**30 - 1, 30) == 2**30 - 1",
+    "assert smallest_xor(2**29, 30) == 2**30 - 1",
+    "def _brute(a, b):\n    best = None\n    for x in range(1 << 7):\n        if bin(x).count(\"1\") == b and (best is None or a ^ x < a ^ best):\n            best = x\n    return best",
+    "assert all(smallest_xor(a, b) == _brute(a, b) for a in range(32) for b in range(6)), \"wrong for some small a and b (checked against trying every X)\"",
+    "assert all(bin(smallest_xor((k * 2654435761) % 2**30, k % 31)).count(\"1\") == k % 31 for k in range(3000)), \"X must have exactly b 1 bits\""
+   ],
+   "hints": [
+    "A bit is worth more than all the bits below it together (8 > 4 + 2 + 1). So to make `a ^ X` small, get the **highest** bits right first.",
+    "Where `a` has a 1 and `X` also has a 1, `a ^ X` has a 0. Spend `X`'s 1s on `a`'s 1s, going from the highest bit down, until you run out.",
+    "If `b` is larger than the number of 1s in `a`, the extra 1s must make new 1s in `a ^ X`. Put them where they cost least: the lowest positions where `X` still has a 0, going up from bit 0."
+   ],
+   "solution": "def smallest_xor(a, b):\n    x = 0\n    for bit in range(31, -1, -1):          # cancel a's highest 1s first\n        if b and (a >> bit) & 1:\n            x |= 1 << bit\n            b -= 1\n    for bit in range(32):                  # 1s left: the lowest free bits\n        if b and ((x >> bit) & 1) == 0:\n            x |= 1 << bit\n            b -= 1\n    return x\n",
+   "explanation": "**The idea.** Greedy from the top. Bit k is worth 2ᵏ, more than bits 0 to k - 1 together (2ᵏ - 1), so any choice that clears a higher 1 of `a ^ X` beats every saving below it. That gives two passes:\n\n1. From bit 31 down, wherever `a` has a 1, give `X` a 1 too (it becomes a 0 in `a ^ X`), until `X` has `b` ones.\n2. If ones are left, `a ^ X` must gain new 1s; place them in the lowest positions where `X` is still 0.\n\n**Complexity.** Two passes over 32 bits: O(1).\n\n**Why it is unique.** The smallest `a ^ X` is one number `m`, and then `X = a ^ m`.\n\n**Mistakes to avoid.** Covering `a`'s **lowest** 1s first (13 and 1 would give `X` = 1 and `a ^ X` = 12, not 5). Filling the extra 1s from the top. Returning `a ^ X` instead of `X`."
   },
   "smooth-weighted-round-robin": {
    "title": "Smooth Weighted Round-Robin",

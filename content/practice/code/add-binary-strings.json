@@ -19,7 +19,7 @@
     }
   ],
   "statement": "Write `add_binary(a, b)`. `a` and `b` are binary numbers written as strings of `0`s and `1`s. Return their sum, also as a binary string.\n\n- Each string has 1 to 10,000 digits and no leading zeros, except the number zero itself, which is `\"0\"`.\n- The answer must have no leading zeros either.\n\n**Examples**\n\n```python\nadd_binary(\"11\", \"1\")        # \"100\"    (3 + 1)\nadd_binary(\"1010\", \"1011\")   # \"10101\"  (10 + 11)\nadd_binary(\"0\", \"0\")         # \"0\"\n```\n\nPython could turn both strings into numbers with `int(a, 2)` and back with `bin`, because its integers have no size limit. In most languages a 10,000-digit number does not fit in any integer type, so add the strings the way you add on paper: right to left, one column at a time.",
-  "starter": "def add_binary(a, b):\n    \"\"\"Return the sum of the binary strings a and b, as a binary string.\"\"\"\n    ...\n",
+  "starter": "def add_binary(a, b):\n    \"\"\"The sum of the binary strings a and b, as a binary string.\"\"\"\n    ...\n",
   "tests": [
     "assert add_binary(\"11\", \"1\") == \"100\"",
     "assert add_binary(\"1010\", \"1011\") == \"10101\"",

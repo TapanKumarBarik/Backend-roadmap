@@ -15,7 +15,7 @@
     }
   ],
   "statement": "Write `smaller_and_greater(nums)`. Return how many items `x` of the list `nums` have **at least one item strictly smaller** than `x` and **at least one item strictly greater** than `x` somewhere in the list.\n\n- Count every position: if a qualifying value appears three times, it counts three times.\n- The values are integers; they may be negative and may repeat. An empty list gives `0`.\n\n**Examples**\n\n```python\nsmaller_and_greater([1, 2, 3])                  # 1\nsmaller_and_greater([3, 1, 4, 1, 5, 9, 2, 6])   # 5\nsmaller_and_greater([5, 5, 5])                  # 0\nsmaller_and_greater([])                         # 0\n```\n\nIn the first, only 2 qualifies. In the second, the two 1s have nothing smaller and 9 has nothing greater; the other five qualify. In the third, nothing is strictly smaller or greater than 5.\n\n`nums` can hold 200,000 items, so checking every item against every other one is too slow. Aim for O(n).",
-  "starter": "def smaller_and_greater(nums):\n    \"\"\"Return how many items have a strictly smaller and a strictly greater item in nums.\"\"\"\n    ...\n",
+  "starter": "def smaller_and_greater(nums):\n    \"\"\"How many items have both a smaller and a greater item.\"\"\"\n    ...\n",
   "tests": [
     "assert smaller_and_greater([1, 2, 3]) == 1",
     "assert smaller_and_greater([3, 1, 4, 1, 5, 9, 2, 6]) == 5",

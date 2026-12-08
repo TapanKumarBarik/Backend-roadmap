@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 721,
-    "exists": 39
+    "todo": 717,
+    "exists": 43
   },
   "problems": [
     {
@@ -7524,8 +7524,8 @@
       "companies": [],
       "description": "Reverse the bits of a 32-bit unsigned integer.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "reverse-bits",
+      "status": "exists"
     },
     {
       "slug": "scaler-nim",
@@ -7563,8 +7563,8 @@
       "companies": [],
       "description": "Every element appears three times except one; find the element that appears once using bit counting in O(1) extra space.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "single-number-ii",
+      "status": "exists"
     },
     {
       "slug": "single-number-iii",
@@ -7576,8 +7576,8 @@
       "companies": [],
       "description": "Exactly two elements appear once and all others twice; find both unique elements using XOR and a differing bit.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "single-number-iii",
+      "status": "exists"
     },
     {
       "slug": "smallest-xor",
@@ -7589,8 +7589,8 @@
       "companies": [],
       "description": "Given A and B, find the smallest X with exactly B set bits that minimises A XOR X.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "smallest-xor",
+      "status": "exists"
     },
     {
       "slug": "sorted-permutation-rank",

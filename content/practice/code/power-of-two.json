@@ -1,0 +1,45 @@
+{
+  "title": "Power of Two",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/03-bit-manipulation-2/README.md",
+  "description": "Decide whether an integer is a power of two in one line, with n & (n - 1), without forgetting 0.",
+  "related": [
+    {
+      "slug": "number-of-1-bits",
+      "why": "A power of two is exactly the numbers with one 1 bit."
+    },
+    {
+      "slug": "bit-toolkit",
+      "why": "The single-bit masks that every power of two is."
+    },
+    {
+      "slug": "fast-power",
+      "why": "Powers the other way round: raising to a big power by walking the bits of the exponent."
+    }
+  ],
+  "statement": "Write `is_power_of_two(n)`. Return `True` if `n` is a power of two (1, 2, 4, 8, 16, ...) and `False` otherwise.\n\n- `n` can be any integer: zero, negative, or as large as `2**100`.\n- Return a real `True` or `False`.\n\n**Examples**\n\n```python\nis_power_of_two(16)    # True\nis_power_of_two(1)     # True     (2**0)\nis_power_of_two(6)     # False\nis_power_of_two(0)     # False\nis_power_of_two(-8)    # False\n```\n\nA loop that keeps dividing by 2 works. Do it in one line instead, with `&`.",
+  "starter": "def is_power_of_two(n):\n    \"\"\"True if n is 1, 2, 4, 8, ..., else False.\"\"\"\n    ...\n",
+  "tests": [
+    "assert is_power_of_two(16) is True",
+    "assert is_power_of_two(1) is True",
+    "assert is_power_of_two(6) is False",
+    "assert is_power_of_two(0) is False, \"0 has no 1 bits at all: it is not a power of two\"",
+    "assert is_power_of_two(-8) is False, \"negative numbers are not powers of two\"",
+    "assert is_power_of_two(2) is True",
+    "assert is_power_of_two(3) is False",
+    "assert is_power_of_two(2**31) is True",
+    "assert is_power_of_two(2**100) is True",
+    "assert is_power_of_two(2**100 + 1) is False",
+    "assert is_power_of_two(-(2**40)) is False",
+    "assert sum(is_power_of_two(n) for n in range(-1024, 1025)) == 11, \"exactly 11 powers of two from -1024 to 1024: 1, 2, 4, ..., 1024\"",
+    "assert all(is_power_of_two(2**k) for k in range(200))"
+  ],
+  "hints": [
+    "In binary, a power of two has exactly one 1 bit: `1`, `10`, `100`, `1000`, ...",
+    "`n & (n - 1)` clears the lowest 1 bit of `n`. If that leaves 0, `n` had at most one 1 bit.",
+    "\"At most one\" includes 0, which has none. Add `n > 0`, which also rules out negative numbers: `n > 0 and (n & (n - 1)) == 0`."
+  ],
+  "solution": "def is_power_of_two(n):\n    return n > 0 and (n & (n - 1)) == 0   # exactly one 1 bit\n",
+  "explanation": "**The idea.** A power of two has exactly one 1 bit. `n - 1` flips that bit and every bit below it, so `n & (n - 1)` is 0 exactly when `n` had at most one 1 bit. `n > 0` removes the \"none\" case (0) and all negative numbers.\n\n**Complexity.** O(1) for numbers that fit a machine word; Python's big integers make it O(number of digits), still one line.\n\n**Other ways.** Divide by 2 while even and check you reach 1 (O(log n)). Count the 1 bits and compare with 1. `n & -n == n` for positive `n` (the lowest 1 bit is the only one).\n\n**Mistakes to avoid.** Forgetting `n > 0`, so 0 passes. In JavaScript, C or Java, writing `n & (n - 1) == 0` without brackets: there `==` binds tighter than `&`. Testing \"even\" (`n % 2 == 0`) instead: 6 is even and not a power of two."
+}

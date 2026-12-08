@@ -19,7 +19,7 @@
     }
   ],
   "statement": "Write `to_base(n, base)`. Return the whole number `n` written in `base`, as a string.\n\n- `base` is from 2 to 16. Digits above 9 are the uppercase letters `A` to `F` (A = 10, ..., F = 15).\n- `n` can be any integer, up to 10¹⁸ in size. A negative number is a `-` followed by the digits of its absolute value.\n- No leading zeros; zero itself is `\"0\"`.\n\n**Examples**\n\n```python\nto_base(493, 8)      # \"755\"\nto_base(13, 2)       # \"1101\"\nto_base(255, 16)     # \"FF\"\nto_base(2024, 16)    # \"7E8\"\nto_base(0, 7)        # \"0\"\nto_base(-10, 2)      # \"-1010\"\n```\n\nThe first is the file mode from the lecture's story. Python's `bin`, `oct`, `hex` and `format` cover only bases 2, 8 and 16, so this one you write yourself.",
-  "starter": "def to_base(n, base):\n    \"\"\"Return the integer n written in base (2 to 16), uppercase digits, '-' for negatives.\"\"\"\n    ...\n",
+  "starter": "def to_base(n, base):\n    \"\"\"n in base (2 to 16): uppercase digits, '-' for negatives.\"\"\"\n    ...\n",
   "tests": [
     "assert to_base(493, 8) == \"755\"",
     "assert to_base(13, 2) == \"1101\"",

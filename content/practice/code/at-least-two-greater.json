@@ -15,7 +15,7 @@
     }
   ],
   "statement": "Write `at_least_two_greater(nums)`. The values in `nums` are **distinct** integers (no value appears twice). Return a list of the values that have **at least two values greater than them** in `nums`, in the **order they appear** in `nums`.\n\n- A list with fewer than three values has no such value: return `[]`.\n- Values may be negative.\n\n**Examples**\n\n```python\nat_least_two_greater([1, 2, 3, 4, 5])   # [1, 2, 3]\nat_least_two_greater([5, 1, 4, 2, 3])   # [1, 2, 3]\nat_least_two_greater([7, 9, 8])         # [7]\nat_least_two_greater([10, -3])          # []\n```\n\n`nums` can hold 200,000 values. Counting, for each value, how many are greater is O(n²) and too slow; aim for O(n).",
-  "starter": "def at_least_two_greater(nums):\n    \"\"\"Return the values of nums (distinct integers) that have at least two greater values, in their original order.\"\"\"\n    ...\n",
+  "starter": "def at_least_two_greater(nums):\n    \"\"\"The values with at least two greater values, in their order.\"\"\"\n    ...\n",
   "tests": [
     "assert at_least_two_greater([1, 2, 3, 4, 5]) == [1, 2, 3]",
     "assert at_least_two_greater([5, 1, 4, 2, 3]) == [1, 2, 3]",

@@ -1,0 +1,45 @@
+{
+  "title": "Smallest XOR",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/03-bit-manipulation-2/README.md",
+  "description": "Build the X with exactly b set bits that makes a XOR X as small as possible, greedily from the highest bit.",
+  "related": [
+    {
+      "slug": "bit-toolkit",
+      "why": "Setting and reading single bits, the moves this greedy is made of."
+    },
+    {
+      "slug": "number-of-1-bits",
+      "why": "Counting the 1 bits that X must have exactly b of."
+    },
+    {
+      "slug": "power-of-two",
+      "why": "Another short bit problem from the same lecture."
+    }
+  ],
+  "statement": "Write `smallest_xor(a, b)`. Return the number `X` that has **exactly `b` bits set to 1** and makes `a ^ X` as **small** as possible. Exactly one `X` does.\n\n- `0 <= a < 2**30` and `0 <= b <= 30`.\n\n**Examples**\n\n```python\nsmallest_xor(15, 2)    # 12   (a ^ X = 3)\nsmallest_xor(13, 1)    # 8    (a ^ X = 5)\nsmallest_xor(4, 3)     # 7    (a ^ X = 3)\nsmallest_xor(0, 3)     # 7    (a ^ X = 7)\n```\n\nIn the first, `a` = `1111` and `X` = `1100` cancels its two highest 1s. In the third, `a` = `0100` has only one 1 bit, so `X` = `0111` covers it and has to place two more 1s somewhere.",
+  "starter": "def smallest_xor(a, b):\n    \"\"\"The X with exactly b one-bits that makes a ^ X smallest.\"\"\"\n    ...\n",
+  "tests": [
+    "assert smallest_xor(15, 2) == 12",
+    "assert smallest_xor(13, 1) == 8, \"cancel the highest 1 of a first\"",
+    "assert smallest_xor(4, 3) == 7, \"extra 1s go in the lowest free positions\"",
+    "assert smallest_xor(0, 3) == 7",
+    "assert smallest_xor(10, 3) == 11",
+    "assert smallest_xor(22, 4) == 23",
+    "assert smallest_xor(5, 0) == 0",
+    "assert smallest_xor(0, 0) == 0",
+    "assert smallest_xor(2**30 - 1, 30) == 2**30 - 1",
+    "assert smallest_xor(2**29, 30) == 2**30 - 1",
+    "def _brute(a, b):\n    best = None\n    for x in range(1 << 7):\n        if bin(x).count(\"1\") == b and (best is None or a ^ x < a ^ best):\n            best = x\n    return best",
+    "assert all(smallest_xor(a, b) == _brute(a, b) for a in range(32) for b in range(6)), \"wrong for some small a and b (checked against trying every X)\"",
+    "assert all(bin(smallest_xor((k * 2654435761) % 2**30, k % 31)).count(\"1\") == k % 31 for k in range(3000)), \"X must have exactly b 1 bits\""
+  ],
+  "hints": [
+    "A bit is worth more than all the bits below it together (8 > 4 + 2 + 1). So to make `a ^ X` small, get the **highest** bits right first.",
+    "Where `a` has a 1 and `X` also has a 1, `a ^ X` has a 0. Spend `X`'s 1s on `a`'s 1s, going from the highest bit down, until you run out.",
+    "If `b` is larger than the number of 1s in `a`, the extra 1s must make new 1s in `a ^ X`. Put them where they cost least: the lowest positions where `X` still has a 0, going up from bit 0."
+  ],
+  "solution": "def smallest_xor(a, b):\n    x = 0\n    for bit in range(31, -1, -1):          # cancel a's highest 1s first\n        if b and (a >> bit) & 1:\n            x |= 1 << bit\n            b -= 1\n    for bit in range(32):                  # 1s left: the lowest free bits\n        if b and ((x >> bit) & 1) == 0:\n            x |= 1 << bit\n            b -= 1\n    return x\n",
+  "explanation": "**The idea.** Greedy from the top. Bit k is worth 2ᵏ, more than bits 0 to k - 1 together (2ᵏ - 1), so any choice that clears a higher 1 of `a ^ X` beats every saving below it. That gives two passes:\n\n1. From bit 31 down, wherever `a` has a 1, give `X` a 1 too (it becomes a 0 in `a ^ X`), until `X` has `b` ones.\n2. If ones are left, `a ^ X` must gain new 1s; place them in the lowest positions where `X` is still 0.\n\n**Complexity.** Two passes over 32 bits: O(1).\n\n**Why it is unique.** The smallest `a ^ X` is one number `m`, and then `X = a ^ m`.\n\n**Mistakes to avoid.** Covering `a`'s **lowest** 1s first (13 and 1 would give `X` = 1 and `a ^ X` = 12, not 5). Filling the extra 1s from the top. Returning `a ^ X` instead of `X`."
+}

@@ -17,7 +17,7 @@
 
 | Problem | Kind | Level | |
 |---|---|---|---|
-| Single Number II | Code | Medium | *Soon* |
+| Single Number II | Code | Medium | [Solve it now](/practice/code/single-number-ii/) |
 | Single Number | Code | Easy | [Solve it now](/practice/code/single-number/) |
 | Interesting Array | Code | Easy | *Soon* |
 | Min XOR value | Code | Medium | *Soon* |

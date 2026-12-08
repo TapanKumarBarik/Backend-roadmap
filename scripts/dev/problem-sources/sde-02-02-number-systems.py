@@ -83,7 +83,7 @@ add_binary("0", "0")         # "0"
 
 Python could turn both strings into numbers with `int(a, 2)` and back with `bin`, because its integers have no size limit. In most languages a 10,000-digit number does not fit in any integer type, so add the strings the way you add on paper: right to left, one column at a time.''',
     starter=r'''def add_binary(a, b):
-    """Return the sum of the binary strings a and b, as a binary string."""
+    """The sum of the binary strings a and b, as a binary string."""
     ...''',
     tests=r'''assert add_binary("11", "1") == "100"
 assert add_binary("1010", "1011") == "10101"
@@ -153,7 +153,7 @@ to_base(-10, 2)      # "-1010"
 
 The first is the file mode from the lecture's story. Python's `bin`, `oct`, `hex` and `format` cover only bases 2, 8 and 16, so this one you write yourself.''',
     starter=r'''def to_base(n, base):
-    """Return the integer n written in base (2 to 16), uppercase digits, '-' for negatives."""
+    """n in base (2 to 16): uppercase digits, '-' for negatives."""
     ...''',
     tests=r'''assert to_base(493, 8) == "755"
 assert to_base(13, 2) == "1101"

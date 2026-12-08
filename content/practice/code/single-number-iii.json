@@ -1,0 +1,41 @@
+{
+  "title": "Single Number III",
+  "topic": "math-and-bits",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/03-bit-manipulation-2/README.md",
+  "description": "Two values appear once and every other value twice: XOR everything, split by a differing bit, and find both.",
+  "related": [
+    {
+      "slug": "single-number",
+      "why": "The one-unknown version this reduces to after the split."
+    },
+    {
+      "slug": "single-number-ii",
+      "why": "Triples instead of pairs, solved by counting each bit position."
+    },
+    {
+      "slug": "missing-number",
+      "why": "Another value found by XOR cancelling everything else."
+    }
+  ],
+  "statement": "Write `single_number_iii(nums)`. Exactly **two** values in `nums` appear **once**; every other value appears **exactly twice**. Return the two single values as a list, **smaller first**.\n\n- Values are integers from `-2**31` to `2**31 - 1`, negatives included.\n- `nums` can hold 200,000 values.\n\n**Examples**\n\n```python\nsingle_number_iii([1, 2, 1, 3, 2, 5])   # [3, 5]\nsingle_number_iii([4, -1, 4, 7])        # [-1, 7]\nsingle_number_iii([0, 1])               # [0, 1]\n```\n\nA set or dictionary solves it with O(n) extra memory. Aim for O(n) time and O(1) extra memory: two passes and a few variables.",
+  "starter": "def single_number_iii(nums):\n    \"\"\"The two values that appear once, smaller first.\"\"\"\n    ...\n",
+  "tests": [
+    "assert single_number_iii([1, 2, 1, 3, 2, 5]) == [3, 5]",
+    "assert single_number_iii([4, -1, 4, 7]) == [-1, 7]",
+    "assert single_number_iii([0, 1]) == [0, 1], \"smaller first\"",
+    "assert single_number_iii([1, 0]) == [0, 1]",
+    "assert single_number_iii([-5, -3]) == [-5, -3]",
+    "assert single_number_iii([2**31 - 1, 5, -2**31, 5]) == [-2**31, 2**31 - 1]",
+    "assert single_number_iii([8, 9, 8, 6, 9, 2]) == [2, 6], \"the two singles may share their lowest bits\"",
+    "pairs = [(k * 2654435761) % 2**31 for k in range(1, 100_000)]",
+    "assert single_number_iii(pairs + [-7, -2**31 + 5] + pairs[::-1]) == [-2**31 + 5, -7], \"wrong for 200,000 values\""
+  ],
+  "hints": [
+    "XOR everything. The pairs cancel, and you are left with `a ^ b`: not the answer, but not useless either.",
+    "`a` and `b` are different, so `a ^ b` has at least one 1 bit, and at that position one of them has a 1 and the other a 0. `x & -x` gives the lowest 1 bit of `x`.",
+    "Split all the values by that bit. `a` and `b` go to different sides, and both copies of every pair go to the same side. XOR one side to get `a`; then `b = (a ^ b) ^ a`. Return them sorted."
+  ],
+  "solution": "def single_number_iii(nums):\n    both = 0\n    for x in nums:\n        both ^= x                  # the pairs cancel: both is a ^ b\n    low = both & -both             # one bit where a and b differ\n    a = 0\n    for x in nums:\n        if x & low:                # only the values with that bit set\n            a ^= x\n    return sorted([a, both ^ a])\n",
+  "explanation": "**The idea.** One unknown is the plain XOR trick; two unknowns need a split.\n\n1. XOR of everything is `a ^ b`, because the pairs cancel.\n2. `a != b`, so `a ^ b` has a 1 bit; there `a` and `b` differ. `both & -both` isolates the lowest such bit.\n3. Values with that bit set form one group, the rest the other. `a` and `b` are in different groups, and equal values (pairs) are always in the same group.\n4. XOR of one group is one single value; the other is `both ^ a`.\n\n**Negative values.** `both & -both` works whatever the sign: in two's complement it keeps exactly the lowest 1 bit.\n\n**Complexity.** Two passes: O(n) time, O(1) extra space (the sorted list of two is constant).\n\n**Mistakes to avoid.** Assuming they differ in bit 0 (`both & 1` can be 0). Returning them unsorted. Using OR instead of XOR to combine."
+}

@@ -11,7 +11,7 @@
     }
   ],
   "statement": "Write `number_triangle(n)`. Return the rows of a number triangle as a **list of strings**: row `i` (for `i` from 1 to `n`) holds the numbers `1` to `i`, separated by **single spaces**, with no space at either end.\n\n- `n` is between `0` and `300`. `number_triangle(0)` is `[]`.\n\n**Example**\n\n```python\nnumber_triangle(4)     # [\"1\", \"1 2\", \"1 2 3\", \"1 2 3 4\"]\n\nfor row in number_triangle(4):\n    print(row)\n# 1\n# 1 2\n# 1 2 3\n# 1 2 3 4\n```",
-  "starter": "def number_triangle(n):\n    \"\"\"Return the rows of a number triangle: row i holds 1 to i, separated by single spaces.\"\"\"\n    ...\n",
+  "starter": "def number_triangle(n):\n    \"\"\"The rows of a number triangle: row i holds 1 to i.\"\"\"\n    ...\n",
   "tests": [
     "assert number_triangle(4) == [\"1\", \"1 2\", \"1 2 3\", \"1 2 3 4\"]",
     "assert number_triangle(1) == [\"1\"]",

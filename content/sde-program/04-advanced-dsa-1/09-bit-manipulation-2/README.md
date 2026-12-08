@@ -17,12 +17,12 @@
 
 | Problem | Kind | Level | |
 |---|---|---|---|
-| Single Number III | Code | Medium | *Soon* |
+| Single Number III | Code | Medium | [Solve it now](/practice/code/single-number-iii/) |
 | Count Total Set Bits | Code | Medium | *Soon* |
 | Strange Equality | Code | Medium | *Soon* |
 | Divide Integers | Code | Easy | *Soon* |
-| Smallest XOR | Code | Easy | *Soon* |
-| Reverse Bits | Code | Medium | *Soon* |
+| Smallest XOR | Code | Easy | [Solve it now](/practice/code/smallest-xor/) |
+| Reverse Bits | Code | Medium | [Solve it now](/practice/code/reverse-bits/) |
 
 ---
 

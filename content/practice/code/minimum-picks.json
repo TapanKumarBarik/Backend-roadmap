@@ -11,7 +11,7 @@
     }
   ],
   "statement": "Write `minimum_picks(nums)`. Return the **largest even number** in `nums` minus the **smallest odd number** in `nums`.\n\n- `nums` holds at least one even and at least one odd number.\n- Values may be negative. Zero is even; `-7` is odd.\n\n**Examples**\n\n```python\nminimum_picks([0, 2, 9, 3, 7, 4])    # 1    (4 - 3)\nminimum_picks([-4, -7, 10, -1])      # 17   (10 - (-7))\nminimum_picks([-2, 3])               # -5   (-2 - 3)\n```\n\n`nums` can hold 200,000 numbers: one pass is enough.",
-  "starter": "def minimum_picks(nums):\n    \"\"\"Return the largest even number in nums minus the smallest odd number in nums.\"\"\"\n    ...\n",
+  "starter": "def minimum_picks(nums):\n    \"\"\"The largest even number minus the smallest odd number.\"\"\"\n    ...\n",
   "tests": [
     "assert minimum_picks([0, 2, 9, 3, 7, 4]) == 1",
     "assert minimum_picks([-4, -7, 10, -1]) == 17",
