@@ -9,14 +9,16 @@ import { cx } from '../../lib/cx.js';
 
 // Under today's drill and problem: where the reader is on their study plan, and three ways to get ready: the review of what was missed, a five-minute check of
 // where to start, and a timed mock interview. Each says what it has for the reader right now (what is due, when the level was last checked, the best mock).
-function Tool({ glyph, title, lead, note, label, onOpen, strong }) {
-  return (
-    <button type="button" className={cx('tl-card', strong && 'is-due')} onClick={onOpen}>
+function Tool({ glyph, title, lead, note, label, onOpen, strong, href }) {
+  const inside = (
+    <>
       <span className="tl-card__icon" aria-hidden="true"><Glyph name={glyph} /></span>
       <span className="tl-card__text"><strong>{title}</strong><span>{lead}</span>{note && <small>{note}</small>}</span>
       <span className="tl-card__go">{label}</span>
-    </button>
+    </>
   );
+  // a card that opens a page of its own (not a screen of this one) is a link
+  return href ? <a className="tl-card" href={href}>{inside}</a> : <button type="button" className={cx('tl-card', strong && 'is-due')} onClick={onOpen}>{inside}</button>;
 }
 
 export default function PracticeTools({ statusMap, onOpen, onMark }) {
@@ -52,6 +54,7 @@ export default function PracticeTools({ statusMap, onOpen, onMark }) {
         <Tool glyph="nodes" title="Design mock interview" lead="45-minute LLD & System Design prompts with a diagram board and rubric." label="Start design mock" onOpen={() => onOpen('design-mock')} />
         <Tool glyph="layers" title="System design stress test" lead="Draw a design, then watch it run: peak traffic, a 3× launch, a dead cache or database. Scored out of 100." label="Stress my design" onOpen={() => onOpen('whiteboard')} />
         <Tool glyph="spark" title="Pick the right tool" lead="Daily 3-round rapid-fire architecture trade-off game." note={tradeoffDone ? 'Completed today' : null} label={tradeoffDone ? 'Review today' : "Play today's 3 rounds"} onOpen={() => onOpen('tradeoff')} />
+        <Tool glyph="map" title="Practice problem map" lead="Every problem, in the order of the program: what you can solve today, and what is coming." label="Open the map" href="/practice/problem-map/" />
       </div>
     </section>
   );

@@ -9,6 +9,7 @@
 }
 .tl-card:hover, .tl-plan:hover { border-color: var(--fg-subtle); }
 .tl-card.is-due { border-color: var(--signal); background: var(--signal-bg); }
+a.tl-card { text-decoration: none; }
 .tl-plan { border-color: var(--reward-line); background: var(--reward-bg); }
 .tl-card__icon { flex: none; width: 36px; height: 36px; border-radius: var(--r-md); display: grid; place-items: center; background: var(--signal-bg); color: var(--signal); }
 .tl-plan .tl-card__icon { background: var(--reward); color: var(--on-reward); }

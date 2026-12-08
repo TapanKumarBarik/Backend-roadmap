@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Practice Problem Map · %SITE_NAME%</title>
+<meta name="description" content="Every practice problem the site is to have, by topic and difficulty: coding problems, SQL and quiz questions, with the ones you can already solve in the browser one click away.">
+<link rel="canonical" href="%SITE_URL%/practice/problem-map/">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta name="theme-color" content="#111111">
+<meta property="og:site_name" content="%SITE_NAME%">
+<meta property="og:type" content="website">
+<meta property="og:url" content="%SITE_URL%/practice/problem-map/">
+<meta property="og:title" content="Practice problem map">
+<meta property="og:description" content="Every practice problem the site is to have, by topic and difficulty, and which of them you can solve in the browser today.">
+<meta property="og:image" content="%SITE_SOCIAL_IMAGE%">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="%SITE_SOCIAL_IMAGE%">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"Practice problem map","url":"%SITE_URL%/practice/problem-map/","description":"Every practice problem the site is to have, by topic and difficulty, and which of them can be solved in the browser today.","isAccessibleForFree":true,"inLanguage":"en","isPartOf":{"@type":"WebSite","name":"%SITE_NAME%","url":"%SITE_URL%/"}}</script>
+</head>
+<body class="tool problem-map-page">
+<header class="tool-top">
+  <a class="tool-brand" href="/">%SITE_NAME%</a>
+  <nav aria-label="Related">
+    <a class="tool-back" href="/">&larr; Back to the site</a>
+    <a href="/practice/">Practice</a>
+    <a href="/sde-program/">SDE program</a>
+    <a href="/about/">About</a>
+  </nav>
+</header>
+
+<main class="tool-main">
+  <h1>Practice problem map</h1>
+  <p class="tool-lead">Every problem the Practice Center is to have, by topic. The ones marked <strong>On the site</strong> open in the Practice Center, where you write and run your code in the page. The rest are being written: the map shows what is coming, so you can plan your practice around it.</p>
+
+  <article class="tool-card pm-intro">
+    <h2>How to use it</h2>
+    <ul>
+      <li>Pick a topic and a difficulty, then work through the problems that are on the site.</li>
+      <li>A <strong>coding problem</strong> is solved by writing a function that passes tests. A <strong>quiz question</strong> has one right answer. A <strong>design exercise</strong> is drawn and reviewed.</li>
+      <li>Want one written sooner? <a href="/contact/">Tell me which</a>.</li>
+    </ul>
+    <p><a class="tool-btn tool-btn--primary" href="/practice/">Open the Practice Center</a></p>
+  </article>
+
+    %BLOCK_PROBLEM_MAP%
+</main>
+
+<script type="module" src="/src/tools/plain.js"></script>
+<script type="module" src="/src/tools/problemMap.js"></script>
+</body>
+</html>

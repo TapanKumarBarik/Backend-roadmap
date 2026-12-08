@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { loadCorrections, correctionsHtml } from '../scripts/lib/corrections.mjs';
 import { bioHtml } from '../scripts/lib/aboutPage.mjs';
 import { loadStudyPacks, studyPacksHtml } from '../scripts/lib/studyPacks.mjs';
+import { loadProblemMap, loadProgram, buildProgram, problemMapHtml } from '../scripts/lib/problemMap.mjs';
 
 const repoRoot = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist');
@@ -73,13 +74,15 @@ function siteHead() {
 }
 
 // The pages that are built from data: /corrections/ carries the log (content/corrections.json), /about/ the developer's own words about themselves
-// (site.config.json -> developer.bio and developer.photo, when they are set) and /study-packs/ the downloads (content/study-packs.json, the PDFs in webapp/public/notes).
+// (site.config.json -> developer.bio and developer.photo, when they are set), /study-packs/ the downloads (content/study-packs.json, the PDFs in webapp/public/notes) and
+// /practice/problem-map/ the problem map, in the order of the SDE program (docs/practice-import/: problem-map.json, problems-by-day.json, sde-program-blueprint.json).
 // Each is a %BLOCK_*% placeholder in the page's HTML replaced with HTML that has no raw percent sign in it, so Vite's own %ENV% replacement has nothing to find.
 function trustBlocks() {
   const blocks = () => ({
     BLOCK_CORRECTIONS: correctionsHtml(loadCorrections()),
     BLOCK_ABOUT_BIO: bioHtml(siteConfig.developer),
-    BLOCK_STUDY_PACKS: studyPacksHtml(loadStudyPacks())
+    BLOCK_STUDY_PACKS: studyPacksHtml(loadStudyPacks()),
+    BLOCK_PROBLEM_MAP: (() => { const map = loadProblemMap(); return problemMapHtml(map, buildProgram(map, loadProgram())); })()
   });
   return {
     name: 'trust-blocks',

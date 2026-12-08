@@ -906,6 +906,11 @@
       "id": "study-packs",
       "url": "/study-packs/",
       "entry": "study-packs/index.html"
+    },
+    {
+      "id": "problem-map",
+      "url": "/practice/problem-map/",
+      "entry": "practice/problem-map/index.html"
     }
   ],
   "tools": [
