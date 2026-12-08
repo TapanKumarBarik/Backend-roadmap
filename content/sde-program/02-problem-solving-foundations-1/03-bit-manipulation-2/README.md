@@ -813,6 +813,8 @@ In JavaScript, a bitset of 64 members needs `BigInt` (or two 32-bit numbers), be
 
 </details>
 
+For more practice, take the full quiz set [Bit tricks and XOR problems](/practice/quiz/bit-tricks-and-xor-problems/) (16 questions, each with an explanation).
+
 ## Glossary
 
 - **Lowest set bit:** the rightmost 1 bit of a number. `n & -n` isolates it; `n & (n - 1)` clears it.

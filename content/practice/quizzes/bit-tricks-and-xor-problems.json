@@ -1,0 +1,213 @@
+{
+  "title": "Bit tricks and XOR problems",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/03-bit-manipulation-2/README.md",
+  "description": "The lowest-bit tricks, Kernighan's count, subsets as masks, bit reversal, Single Number II and III, and greedy choices from the highest bit.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is 72 & 71?",
+      "options": [
+        { "id": "a", "text": "64" },
+        { "id": "b", "text": "72" },
+        { "id": "c", "text": "8" },
+        { "id": "d", "text": "0" }
+      ],
+      "answer": ["a"],
+      "explanation": "72 = 1001000 and 71 = 1000111. n & (n - 1) clears the lowest 1 bit of n, worth 8 here, leaving 1000000 = 64."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is 72 & -72?",
+      "options": [
+        { "id": "a", "text": "8" },
+        { "id": "b", "text": "64" },
+        { "id": "c", "text": "72" },
+        { "id": "d", "text": "1" }
+      ],
+      "answer": ["a"],
+      "explanation": "n & -n keeps only the lowest 1 bit. 72 = 1001000, and its lowest 1 is worth 8. It works because -n is ~n + 1: the +1 carries through the flipped low zeros and stops exactly at that bit."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Kernighan's loop repeats n = n & (n - 1) until n is 0. How many rounds does it take for n = 1023?",
+      "options": [
+        { "id": "a", "text": "1" },
+        { "id": "b", "text": "10" },
+        { "id": "c", "text": "11" },
+        { "id": "d", "text": "1023" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each round clears one 1 bit, so the loop runs once per 1 bit. 1023 = 1111111111 has ten of them. For 1024 = 10000000000 it would run once."
+    },
+    {
+      "id": "q4",
+      "type": "multiple",
+      "text": "For which of these values is (n & (n - 1)) == 0 true? Choose all that apply.",
+      "options": [
+        { "id": "a", "text": "0" },
+        { "id": "b", "text": "1" },
+        { "id": "c", "text": "64" },
+        { "id": "d", "text": "96" }
+      ],
+      "answer": ["a", "b", "c"],
+      "explanation": "The expression is 0 when n has at most one 1 bit. 1 and 64 have exactly one (they are powers of two), but 0 has none and passes too, which is why a power-of-two test needs n > 0 as well. 96 = 1100000 has two 1 bits."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Counting the 1 bits of every number with ones[i] = ones[i >> 1] + (i & 1), what is ones[13]?",
+      "options": [
+        { "id": "a", "text": "3" },
+        { "id": "b", "text": "2" },
+        { "id": "c", "text": "4" },
+        { "id": "d", "text": "13" }
+      ],
+      "answer": ["a"],
+      "explanation": "13 = 1101. 13 >> 1 = 6 = 110, which has 2 ones, and 13 & 1 = 1, so ones[13] = 2 + 1 = 3. Each answer reuses a smaller one, so all counts up to n take O(n) together."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The items are [a, b, c, d], with a as item 0. Which subset does the mask 10 stand for?",
+      "options": [
+        { "id": "a", "text": "{b, d}" },
+        { "id": "b", "text": "{a, c}" },
+        { "id": "c", "text": "{a, b}" },
+        { "id": "d", "text": "{c, d}" }
+      ],
+      "answer": ["a"],
+      "explanation": "10 = 1010: bits 1 and 3 are set, so items 1 and 3, which are b and d. Bit i of the mask says whether item i is in the subset."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How many subsets does a set of 20 items have?",
+      "options": [
+        { "id": "a", "text": "400" },
+        { "id": "b", "text": "1,048,576" },
+        { "id": "c", "text": "20! (about 2.4 x 10^18)" },
+        { "id": "d", "text": "524,288" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each item is in or out, so 2^20 = 1,048,576 subsets, one per mask from 0 to 2^20 - 1. That is why masks are practical up to about 20 items. 20! counts orderings, and 524,288 is 2^19."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why must a 32-bit bit reversal run all 32 rounds, even if n becomes 0 sooner?",
+      "options": [
+        { "id": "a", "text": "n's leading zeros must become the result's trailing zeros; stopping early leaves the result shifted too little" },
+        { "id": "b", "text": "To avoid an overflow" },
+        { "id": "c", "text": "Because n & 1 does not work on 0" },
+        { "id": "d", "text": "It does not need to: stopping at 0 gives the same answer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each round shifts the result left by one before adding the next bit. If n = 1 and you stop after one round, the result is 1, but the true reversal puts that 1 at bit 31. The zeros still have to be shifted in."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Single Number II on [5, 3, 5, 5]: every value appears three times except one. Counting bit 0 across all the numbers, what is the count, and the count mod 3?",
+      "options": [
+        { "id": "a", "text": "4, so 1 mod 3: the single value has bit 0 set" },
+        { "id": "b", "text": "3, so 0 mod 3: the single value has bit 0 clear" },
+        { "id": "c", "text": "1, so 1 mod 3" },
+        { "id": "d", "text": "4, so 0 mod 3" }
+      ],
+      "answer": ["a"],
+      "explanation": "5 = 101 and 3 = 011 both have bit 0 set, so all four numbers count: 4, and 4 mod 3 = 1. The three 5s add 3 to every bit they have, which mod 3 is 0, so what is left is the single value's bits. Bit 1 gives 1 (only 3 has it), bit 2 gives 3 mod 3 = 0: the answer is 011 = 3."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "XOR alone solves 'every value appears three times except one'.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "XOR cancels pairs: a ^ a ^ a = a, so a value that appears three times survives and mixes with the answer. Counting each bit position mod 3, or a two-variable state machine, is needed instead."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Single Number III: two values appear once, the rest twice, and the XOR of everything is 6 (110). Which bit can you split the numbers on so that the two single values land in different groups?",
+      "options": [
+        { "id": "a", "text": "Any bit that is 1 in 6, such as its lowest, 6 & -6 = 2" },
+        { "id": "b", "text": "Bit 0, always" },
+        { "id": "c", "text": "Bit 3" },
+        { "id": "d", "text": "Any bit at all" }
+      ],
+      "answer": ["a"],
+      "explanation": "6 is a ^ b, so a 1 bit in it is a position where a and b differ. Splitting on it sends them to different groups, while each pair stays together and cancels. Bit 0 of 6 is 0, so a and b agree there, and bit 3 is 0 as well."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "a = 12 (1100) and b = 3. Find X with exactly 3 set bits that makes a ^ X as small as possible.",
+      "options": [
+        { "id": "a", "text": "X = 13 (1101), so a ^ X = 1" },
+        { "id": "b", "text": "X = 14 (1110), so a ^ X = 2" },
+        { "id": "c", "text": "X = 7 (0111), so a ^ X = 11" },
+        { "id": "d", "text": "X = 12 (1100), so a ^ X = 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cancel a's 1 bits from the top first: X takes bits 3 and 2 (1100), using two of its three 1s. The third goes in the lowest position still free, bit 0, which costs the least: X = 1101 and a ^ X = 0001 = 1. X = 12 has only two set bits, so it breaks the rule."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is a greedy choice from the highest bit down correct when minimising or maximising a XOR?",
+      "options": [
+        { "id": "a", "text": "Bit k is worth more than all the lower bits together, because 2^k > 2^k - 1" },
+        { "id": "b", "text": "XOR does not depend on order" },
+        { "id": "c", "text": "The lower bits are always 0" },
+        { "id": "d", "text": "The numbers are all positive" }
+      ],
+      "answer": ["a"],
+      "explanation": "The lower bits add up to at most 2^k - 1, so no choice below bit k can make up for a worse choice at bit k. Deciding the highest bit first, and never changing it, is therefore safe. The same argument powers the 'maximum XOR of two numbers' trie solution."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "For every odd number n, n & -n is 1.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "An odd number has bit 0 set, so its lowest 1 bit is bit 0, worth 1, and n & -n keeps only that bit."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A RAID 5 stripe holds data blocks 6, 11 and 9, and a parity block, their XOR, which is 4. The disk holding 11 dies. How is the lost block rebuilt?",
+      "options": [
+        { "id": "a", "text": "XOR the surviving blocks: 6 ^ 9 ^ 4 = 11" },
+        { "id": "b", "text": "Subtract the survivors from the parity: 4 - 6 - 9" },
+        { "id": "c", "text": "It cannot be rebuilt without a backup" },
+        { "id": "d", "text": "AND the surviving blocks: 6 & 9 & 4" }
+      ],
+      "answer": ["a"],
+      "explanation": "The parity is 6 ^ 11 ^ 9. XOR it with the surviving data blocks and each survivor appears twice and cancels, leaving 11. One parity block can rebuild any one lost block; two lost blocks need RAID 6's extra parity."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A JavaScript bitwise result comes out negative because bit 31 is set. How do you read it as an unsigned 32-bit number?",
+      "options": [
+        { "id": "a", "text": "x >>> 0" },
+        { "id": "b", "text": "x >> 0" },
+        { "id": "c", "text": "Math.abs(x)" },
+        { "id": "d", "text": "~~x" }
+      ],
+      "answer": ["a"],
+      "explanation": "The unsigned right shift by 0 changes no bits but returns them as an unsigned 32-bit value, so 1 << 31 >>> 0 is 2,147,483,648. x >> 0 and ~~x keep the value signed, and Math.abs gives a different number altogether."
+    }
+  ]
+}

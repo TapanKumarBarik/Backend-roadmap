@@ -667,6 +667,8 @@ Then add a stress test: for every n from 1 to 2,000, compare your factor list wi
 
 </details>
 
+For more practice, take the full quiz set [Problem solving: constraints, brute force and the square root](/practice/quiz/problem-solving-and-constraints/) (16 questions, each with an explanation).
+
 ## Glossary
 
 - **Constraint:** a limit the statement puts on the input (its size, the range of its values). It sets the budget for your solution.

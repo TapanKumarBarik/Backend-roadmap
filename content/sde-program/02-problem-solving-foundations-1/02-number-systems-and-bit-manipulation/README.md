@@ -879,6 +879,8 @@ Finally, show Kabir's bug: compute `to_symbolic` of 755 read as decimal (write i
 
 </details>
 
+For more practice, take the full quiz set [Number systems and bitwise operators](/practice/quiz/number-systems-and-bitwise-operators/) (16 questions, each with an explanation).
+
 ## Glossary
 
 - **Bit:** a binary digit, 0 or 1. **Byte:** 8 bits, 256 values.

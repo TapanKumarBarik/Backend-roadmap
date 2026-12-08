@@ -1775,6 +1775,433 @@
     }
    ]
   },
+  "bit-tricks-and-xor-problems": {
+   "title": "Bit tricks and XOR problems",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/02-problem-solving-foundations-1/03-bit-manipulation-2/README.md",
+   "description": "The lowest-bit tricks, Kernighan's count, subsets as masks, bit reversal, Single Number II and III, and greedy choices from the highest bit.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is 72 & 71?",
+     "options": [
+      {
+       "id": "a",
+       "text": "64"
+      },
+      {
+       "id": "b",
+       "text": "72"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      },
+      {
+       "id": "d",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "72 = 1001000 and 71 = 1000111. n & (n - 1) clears the lowest 1 bit of n, worth 8 here, leaving 1000000 = 64."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is 72 & -72?",
+     "options": [
+      {
+       "id": "a",
+       "text": "8"
+      },
+      {
+       "id": "b",
+       "text": "64"
+      },
+      {
+       "id": "c",
+       "text": "72"
+      },
+      {
+       "id": "d",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "n & -n keeps only the lowest 1 bit. 72 = 1001000, and its lowest 1 is worth 8. It works because -n is ~n + 1: the +1 carries through the flipped low zeros and stops exactly at that bit."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Kernighan's loop repeats n = n & (n - 1) until n is 0. How many rounds does it take for n = 1023?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "10"
+      },
+      {
+       "id": "c",
+       "text": "11"
+      },
+      {
+       "id": "d",
+       "text": "1023"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Each round clears one 1 bit, so the loop runs once per 1 bit. 1023 = 1111111111 has ten of them. For 1024 = 10000000000 it would run once."
+    },
+    {
+     "id": "q4",
+     "type": "multiple",
+     "text": "For which of these values is (n & (n - 1)) == 0 true? Choose all that apply.",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "64"
+      },
+      {
+       "id": "d",
+       "text": "96"
+      }
+     ],
+     "answer": [
+      "a",
+      "b",
+      "c"
+     ],
+     "explanation": "The expression is 0 when n has at most one 1 bit. 1 and 64 have exactly one (they are powers of two), but 0 has none and passes too, which is why a power-of-two test needs n > 0 as well. 96 = 1100000 has two 1 bits."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Counting the 1 bits of every number with ones[i] = ones[i >> 1] + (i & 1), what is ones[13]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "13"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "13 = 1101. 13 >> 1 = 6 = 110, which has 2 ones, and 13 & 1 = 1, so ones[13] = 2 + 1 = 3. Each answer reuses a smaller one, so all counts up to n take O(n) together."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "The items are [a, b, c, d], with a as item 0. Which subset does the mask 10 stand for?",
+     "options": [
+      {
+       "id": "a",
+       "text": "{b, d}"
+      },
+      {
+       "id": "b",
+       "text": "{a, c}"
+      },
+      {
+       "id": "c",
+       "text": "{a, b}"
+      },
+      {
+       "id": "d",
+       "text": "{c, d}"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "10 = 1010: bits 1 and 3 are set, so items 1 and 3, which are b and d. Bit i of the mask says whether item i is in the subset."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How many subsets does a set of 20 items have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "400"
+      },
+      {
+       "id": "b",
+       "text": "1,048,576"
+      },
+      {
+       "id": "c",
+       "text": "20! (about 2.4 x 10^18)"
+      },
+      {
+       "id": "d",
+       "text": "524,288"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Each item is in or out, so 2^20 = 1,048,576 subsets, one per mask from 0 to 2^20 - 1. That is why masks are practical up to about 20 items. 20! counts orderings, and 524,288 is 2^19."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why must a 32-bit bit reversal run all 32 rounds, even if n becomes 0 sooner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "n's leading zeros must become the result's trailing zeros; stopping early leaves the result shifted too little"
+      },
+      {
+       "id": "b",
+       "text": "To avoid an overflow"
+      },
+      {
+       "id": "c",
+       "text": "Because n & 1 does not work on 0"
+      },
+      {
+       "id": "d",
+       "text": "It does not need to: stopping at 0 gives the same answer"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each round shifts the result left by one before adding the next bit. If n = 1 and you stop after one round, the result is 1, but the true reversal puts that 1 at bit 31. The zeros still have to be shifted in."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Single Number II on [5, 3, 5, 5]: every value appears three times except one. Counting bit 0 across all the numbers, what is the count, and the count mod 3?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4, so 1 mod 3: the single value has bit 0 set"
+      },
+      {
+       "id": "b",
+       "text": "3, so 0 mod 3: the single value has bit 0 clear"
+      },
+      {
+       "id": "c",
+       "text": "1, so 1 mod 3"
+      },
+      {
+       "id": "d",
+       "text": "4, so 0 mod 3"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "5 = 101 and 3 = 011 both have bit 0 set, so all four numbers count: 4, and 4 mod 3 = 1. The three 5s add 3 to every bit they have, which mod 3 is 0, so what is left is the single value's bits. Bit 1 gives 1 (only 3 has it), bit 2 gives 3 mod 3 = 0: the answer is 011 = 3."
+    },
+    {
+     "id": "q10",
+     "type": "truefalse",
+     "text": "XOR alone solves 'every value appears three times except one'.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "XOR cancels pairs: a ^ a ^ a = a, so a value that appears three times survives and mixes with the answer. Counting each bit position mod 3, or a two-variable state machine, is needed instead."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Single Number III: two values appear once, the rest twice, and the XOR of everything is 6 (110). Which bit can you split the numbers on so that the two single values land in different groups?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Any bit that is 1 in 6, such as its lowest, 6 & -6 = 2"
+      },
+      {
+       "id": "b",
+       "text": "Bit 0, always"
+      },
+      {
+       "id": "c",
+       "text": "Bit 3"
+      },
+      {
+       "id": "d",
+       "text": "Any bit at all"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "6 is a ^ b, so a 1 bit in it is a position where a and b differ. Splitting on it sends them to different groups, while each pair stays together and cancels. Bit 0 of 6 is 0, so a and b agree there, and bit 3 is 0 as well."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "a = 12 (1100) and b = 3. Find X with exactly 3 set bits that makes a ^ X as small as possible.",
+     "options": [
+      {
+       "id": "a",
+       "text": "X = 13 (1101), so a ^ X = 1"
+      },
+      {
+       "id": "b",
+       "text": "X = 14 (1110), so a ^ X = 2"
+      },
+      {
+       "id": "c",
+       "text": "X = 7 (0111), so a ^ X = 11"
+      },
+      {
+       "id": "d",
+       "text": "X = 12 (1100), so a ^ X = 0"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Cancel a's 1 bits from the top first: X takes bits 3 and 2 (1100), using two of its three 1s. The third goes in the lowest position still free, bit 0, which costs the least: X = 1101 and a ^ X = 0001 = 1. X = 12 has only two set bits, so it breaks the rule."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why is a greedy choice from the highest bit down correct when minimising or maximising a XOR?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Bit k is worth more than all the lower bits together, because 2^k > 2^k - 1"
+      },
+      {
+       "id": "b",
+       "text": "XOR does not depend on order"
+      },
+      {
+       "id": "c",
+       "text": "The lower bits are always 0"
+      },
+      {
+       "id": "d",
+       "text": "The numbers are all positive"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The lower bits add up to at most 2^k - 1, so no choice below bit k can make up for a worse choice at bit k. Deciding the highest bit first, and never changing it, is therefore safe. The same argument powers the 'maximum XOR of two numbers' trie solution."
+    },
+    {
+     "id": "q14",
+     "type": "truefalse",
+     "text": "For every odd number n, n & -n is 1.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "An odd number has bit 0 set, so its lowest 1 bit is bit 0, worth 1, and n & -n keeps only that bit."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "A RAID 5 stripe holds data blocks 6, 11 and 9, and a parity block, their XOR, which is 4. The disk holding 11 dies. How is the lost block rebuilt?",
+     "options": [
+      {
+       "id": "a",
+       "text": "XOR the surviving blocks: 6 ^ 9 ^ 4 = 11"
+      },
+      {
+       "id": "b",
+       "text": "Subtract the survivors from the parity: 4 - 6 - 9"
+      },
+      {
+       "id": "c",
+       "text": "It cannot be rebuilt without a backup"
+      },
+      {
+       "id": "d",
+       "text": "AND the surviving blocks: 6 & 9 & 4"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The parity is 6 ^ 11 ^ 9. XOR it with the surviving data blocks and each survivor appears twice and cancels, leaving 11. One parity block can rebuild any one lost block; two lost blocks need RAID 6's extra parity."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "A JavaScript bitwise result comes out negative because bit 31 is set. How do you read it as an unsigned 32-bit number?",
+     "options": [
+      {
+       "id": "a",
+       "text": "x >>> 0"
+      },
+      {
+       "id": "b",
+       "text": "x >> 0"
+      },
+      {
+       "id": "c",
+       "text": "Math.abs(x)"
+      },
+      {
+       "id": "d",
+       "text": "~~x"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The unsigned right shift by 0 changes no bits but returns them as an unsigned 32-bit value, so 1 << 31 >>> 0 is 2,147,483,648. x >> 0 and ~~x keep the value signed, and Math.abs gives a different number altogether."
+    }
+   ]
+  },
   "caching-strategies-and-eviction": {
    "title": "Caching strategies and eviction",
    "topic": "caching",
@@ -9438,6 +9865,433 @@
     }
    ]
   },
+  "number-systems-and-bitwise-operators": {
+   "title": "Number systems and bitwise operators",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/02-number-systems-and-bit-manipulation/README.md",
+   "description": "Convert between binary, decimal and hexadecimal, use AND, OR, XOR, NOT and shifts, read and change single bits with masks, and know how negative numbers are stored.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is 45 in binary?",
+     "options": [
+      {
+       "id": "a",
+       "text": "101101"
+      },
+      {
+       "id": "b",
+       "text": "110101"
+      },
+      {
+       "id": "c",
+       "text": "101011"
+      },
+      {
+       "id": "d",
+       "text": "100101"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "45 = 32 + 8 + 4 + 1, so bits 5, 3, 2 and 0 are set: 101101. The others are 53, 43 and 37."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is 0x2A in decimal?",
+     "options": [
+      {
+       "id": "a",
+       "text": "42"
+      },
+      {
+       "id": "b",
+       "text": "26"
+      },
+      {
+       "id": "c",
+       "text": "210"
+      },
+      {
+       "id": "d",
+       "text": "34"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each hexadecimal digit is worth 16 times the one to its right. 2 x 16 + A, and A is 10, so 32 + 10 = 42. In binary that is 0010 1010: each hex digit is exactly four bits."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Converting 13 to binary by repeated division by 2 gives the remainders 1, 0, 1, 1, in that order. What is 13 in binary?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1011"
+      },
+      {
+       "id": "b",
+       "text": "1101"
+      },
+      {
+       "id": "c",
+       "text": "0111"
+      },
+      {
+       "id": "d",
+       "text": "1110"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The first remainder is the lowest bit, so the remainders are read from last to first: 1101 = 8 + 4 + 1 = 13. Reading them in the order they came out gives 1011, which is 11: the most common slip with this method."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "With 'double and add', you read the digits of 1011 from the left, doubling the running value and adding each digit. What is the running value after each digit?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1, 2, 5, 11"
+      },
+      {
+       "id": "b",
+       "text": "1, 3, 7, 15"
+      },
+      {
+       "id": "c",
+       "text": "1, 0, 1, 1"
+      },
+      {
+       "id": "d",
+       "text": "8, 0, 2, 1"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Start at 0. Digit 1: 0 x 2 + 1 = 1. Digit 0: 1 x 2 + 0 = 2. Digit 1: 2 x 2 + 1 = 5. Digit 1: 5 x 2 + 1 = 11. So 1011 is 11. The same loop reads a number in any base: multiply by the base instead of 2."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is 12 | 10 (bitwise OR)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "8"
+      },
+      {
+       "id": "b",
+       "text": "14"
+      },
+      {
+       "id": "c",
+       "text": "6"
+      },
+      {
+       "id": "d",
+       "text": "22"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "12 = 1100 and 10 = 1010. OR keeps a bit that is 1 in either: 1110 = 14. 8 is the AND (1000), 6 is the XOR (0110) and 22 is the sum."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is 12 ^ 10 (bitwise XOR)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "14"
+      },
+      {
+       "id": "c",
+       "text": "2"
+      },
+      {
+       "id": "d",
+       "text": "144"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "XOR keeps the bits where the two numbers differ: 1100 ^ 1010 = 0110 = 6. In Python and JavaScript ^ is XOR, not a power; 12 to the power 10 would be written 12 ** 10."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Which expression sets bit 2 of x to 1 and leaves every other bit as it was?",
+     "options": [
+      {
+       "id": "a",
+       "text": "x | (1 << 2)"
+      },
+      {
+       "id": "b",
+       "text": "x & (1 << 2)"
+      },
+      {
+       "id": "c",
+       "text": "x ^ (1 << 2)"
+      },
+      {
+       "id": "d",
+       "text": "x & ~(1 << 2)"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "OR with a mask turns on the mask's bit and leaves the rest alone. AND with the mask tests the bit, XOR toggles it (a 1 would become 0), and AND with the inverted mask clears it."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which expression clears bit 2 of x (makes it 0) and leaves every other bit as it was?",
+     "options": [
+      {
+       "id": "a",
+       "text": "x & ~(1 << 2)"
+      },
+      {
+       "id": "b",
+       "text": "x | ~(1 << 2)"
+      },
+      {
+       "id": "c",
+       "text": "x ^ (1 << 2)"
+      },
+      {
+       "id": "d",
+       "text": "x >> 2"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "~(1 << 2) has every bit set except bit 2. ANDing with it keeps all of x's other bits and forces bit 2 to 0. XOR would set the bit if it was 0, and a shift moves every bit."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is 5 << 3?",
+     "options": [
+      {
+       "id": "a",
+       "text": "40"
+      },
+      {
+       "id": "b",
+       "text": "15"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      },
+      {
+       "id": "d",
+       "text": "125"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Shifting left by k multiplies by 2^k: 5 x 8 = 40. In binary, 101 becomes 101000. In JavaScript this only holds while the result fits in 32 signed bits."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is -9 >> 1 in Python (and in JavaScript)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "-4"
+      },
+      {
+       "id": "b",
+       "text": "-5"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "A very large positive number"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "An arithmetic right shift copies the sign bit, so it divides by 2 and rounds down: -9 / 2 = -4.5, rounded down to -5. Rounding towards zero would give -4. The huge positive number is what JavaScript's unsigned shift, -9 >>> 1, gives."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In 8-bit two's complement, how is -1 stored?",
+     "options": [
+      {
+       "id": "a",
+       "text": "11111111"
+      },
+      {
+       "id": "b",
+       "text": "10000001"
+      },
+      {
+       "id": "c",
+       "text": "11111110"
+      },
+      {
+       "id": "d",
+       "text": "00000001"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Flip the bits of 1 (00000001 becomes 11111110) and add 1: 11111111. A quick check: adding 1 to it overflows to 00000000, which is right for -1 + 1. 10000001 is the 'sign and size' idea that computers do not use, and 11111110 is -2."
+    },
+    {
+     "id": "q12",
+     "type": "truefalse",
+     "text": "In two's complement, -x is the same as ~x + 1.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "~x flips every bit, and x + ~x is all 1s, which is -1. So ~x = -x - 1, and ~x + 1 = -x. This is also why ~7 is -8."
+    },
+    {
+     "id": "q13",
+     "type": "truefalse",
+     "text": "In JavaScript, the bitwise operators work on 64-bit integers.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "JavaScript converts both sides to 32-bit signed integers before &, |, ^, ~, << and >>, and >>> gives an unsigned 32-bit result. Bits above 31 are lost. For wider values use BigInt (5n & 3n). Python's integers have no fixed width at all."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is the XOR of all the values in [7, 3, 5, 3, 7]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "7"
+      },
+      {
+       "id": "d",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "x ^ x is 0, and XOR does not care about order, so the two 7s and the two 3s cancel and 5 is left. That is the Single Number trick: one pass, no extra memory."
+    },
+    {
+     "id": "q15",
+     "type": "multiple",
+     "text": "Which of these are true for XOR? Choose all that apply.",
+     "options": [
+      {
+       "id": "a",
+       "text": "a ^ a == 0"
+      },
+      {
+       "id": "b",
+       "text": "a ^ 0 == a"
+      },
+      {
+       "id": "c",
+       "text": "a ^ b ^ c == c ^ a ^ b"
+      },
+      {
+       "id": "d",
+       "text": "a ^ a ^ a == 0"
+      }
+     ],
+     "answer": [
+      "a",
+      "b",
+      "c"
+     ],
+     "explanation": "A value cancels itself, 0 changes nothing, and the order of XORs does not matter. But a ^ a ^ a is (a ^ a) ^ a = 0 ^ a = a: XOR cancels pairs, not triples, which is why 'every value three times except one' needs a different trick."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "How many bits does the number 1,000 need in binary?",
+     "options": [
+      {
+       "id": "a",
+       "text": "9"
+      },
+      {
+       "id": "b",
+       "text": "10"
+      },
+      {
+       "id": "c",
+       "text": "11"
+      },
+      {
+       "id": "d",
+       "text": "1,000"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "512 = 2^9 <= 1,000 < 1,024 = 2^10, so the highest set bit is bit 9 and the number needs 10 bits (1111101000). In general n needs floor(log2 n) + 1 bits; Python's n.bit_length() gives it directly."
+    }
+   ]
+  },
   "numpy-arrays-and-broadcasting": {
    "title": "NumPy arrays, shapes and broadcasting",
    "topic": "ml",
@@ -10588,6 +11442,433 @@
       "c"
      ],
      "explanation": "Missing Not at Random (MNAR) means the missingness mechanism is linked to the value that is missing. Simple mean or median imputation on MNAR features severely biases the data distribution; domain modeling or adding a missingness indicator column is required."
+    }
+   ]
+  },
+  "problem-solving-and-constraints": {
+   "title": "Problem solving: constraints, brute force and the square root",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/01-introduction-to-problem-solving/README.md",
+   "description": "Read a problem for its constraints, start from a correct brute force, test it against a fast version, and count factors and primes up to the square root.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "You open a new problem. What should you pin down before writing any code?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The input, the output, the constraints and the edge cases"
+      },
+      {
+       "id": "b",
+       "text": "The fastest algorithm you know for a problem that looks similar"
+      },
+      {
+       "id": "c",
+       "text": "Good names for the variables"
+      },
+      {
+       "id": "d",
+       "text": "Nothing: run the examples first and see what fails"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The input and output say what to build, the constraints say how fast it must be, and the edge cases say where it will break. Jumping to a remembered algorithm often solves a slightly different problem, and running examples first skips the thinking that tells you which approach can pass."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "The constraints say n <= 20. What does that suggest?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Trying every subset is affordable: 2^20 is about a million"
+      },
+      {
+       "id": "b",
+       "text": "Only an O(n) solution will pass"
+      },
+      {
+       "id": "c",
+       "text": "The problem needs binary search"
+      },
+      {
+       "id": "d",
+       "text": "The solution must avoid loops entirely"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Setters choose small limits on purpose. 2^20 is 1,048,576, which fits easily in a second, so a limit of about 20 often means 'try every subset' is the intended approach. With n <= 20 almost anything polynomial is fast; the limit is a hint, not a demand for O(n)."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "n can be as large as 10^12 and you must count the factors of n. Which loop fits in about a second?",
+     "options": [
+      {
+       "id": "a",
+       "text": "i from 1 to n, testing n % i == 0"
+      },
+      {
+       "id": "b",
+       "text": "i from 1 while i * i <= n, counting each factor pair"
+      },
+      {
+       "id": "c",
+       "text": "every pair (i, j) with i * j == n"
+      },
+      {
+       "id": "d",
+       "text": "every subset of the digits of n"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Factors come in pairs i and n / i, and the smaller one of each pair is at most the square root. Stopping at sqrt(10^12) = 10^6 means a million steps. A loop to n is 10^12 steps, which takes hours, and the pair loop is worse still."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Counting factors up to the square root, you find that i divides n. How many factors have you just found?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One: i"
+      },
+      {
+       "id": "b",
+       "text": "Two, i and n / i, unless i * i == n, when they are the same number"
+      },
+      {
+       "id": "c",
+       "text": "Always two"
+      },
+      {
+       "id": "d",
+       "text": "n / i of them"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Each i up to the square root has a partner n / i above it. When i * i == n the partner is i itself, so it must be counted once; counting it twice is the classic bug that makes 36 seem to have 10 factors."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How many factors does 36 have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "8"
+      },
+      {
+       "id": "b",
+       "text": "9"
+      },
+      {
+       "id": "c",
+       "text": "10"
+      },
+      {
+       "id": "d",
+       "text": "12"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "1, 2, 3, 4, 6, 9, 12, 18 and 36. The pairs are 1 x 36, 2 x 18, 3 x 12, 4 x 9 and 6 x 6, and the last pair is one number, not two. That is why a perfect square always has an odd number of factors."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Testing whether a number close to 10^12 is prime by trial division up to its square root takes at most about how many divisions?",
+     "options": [
+      {
+       "id": "a",
+       "text": "10^12"
+      },
+      {
+       "id": "b",
+       "text": "10^6"
+      },
+      {
+       "id": "c",
+       "text": "1,000"
+      },
+      {
+       "id": "d",
+       "text": "12"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "If n has a factor other than 1 and itself, it has one no bigger than its square root, so the loop can stop at sqrt(n), about 10^6. It may stop much earlier, at the first factor it finds; a prime makes it run the whole way."
+    },
+    {
+     "id": "q7",
+     "type": "truefalse",
+     "text": "1 is a prime number.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "A prime has exactly two factors, 1 and itself. 1 has only one factor. A prime test should return false for everything below 2 before it starts dividing."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why write a brute-force solution first, even when you can see it will be too slow?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is simple enough to trust, so it gives a correct answer to test a faster solution against"
+      },
+      {
+       "id": "b",
+       "text": "Judges give partial marks for slow code"
+      },
+      {
+       "id": "c",
+       "text": "Brute force is always fast enough in Python"
+      },
+      {
+       "id": "d",
+       "text": "It means you do not have to read the constraints"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A brute force follows the problem statement directly, so it is easy to get right. It shows where the wasted work is, and it becomes the reference for a stress test of the fast version. In an interview it also shows you understood the problem before optimising."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is a stress test?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Running a slow, trusted solution and a fast one on many small random inputs and comparing their answers"
+      },
+      {
+       "id": "b",
+       "text": "Running the fast solution once on the largest input to time it"
+      },
+      {
+       "id": "c",
+       "text": "Sending many requests to a server at once"
+      },
+      {
+       "id": "d",
+       "text": "Testing only the edge cases listed in the statement"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Random small inputs reach cases you would never think to write down, and the brute force says what the right answer is. The first input where the two disagree is a small, concrete bug report. Timing on a large input is a different check: it tests speed, not correctness."
+    },
+    {
+     "id": "q10",
+     "type": "multiple",
+     "text": "Which inputs are good edge cases for 'return the largest number in a non-empty list'? Choose all that apply.",
+     "options": [
+      {
+       "id": "a",
+       "text": "A list with one number"
+      },
+      {
+       "id": "b",
+       "text": "A list where every number is negative"
+      },
+      {
+       "id": "c",
+       "text": "A list where every number is the same"
+      },
+      {
+       "id": "d",
+       "text": "A list of exactly ten numbers"
+      }
+     ],
+     "answer": [
+      "a",
+      "b",
+      "c"
+     ],
+     "explanation": "One number tests the smallest legal input; all negatives catch a maximum that starts at 0; all equal values catch code that assumes a strict 'bigger than'. A list of ten numbers is just an ordinary input: nothing about ten is special."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "A maximum function starts with best = 0 and keeps the larger value as it scans. Which input does it get wrong?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[3, 7, 2]"
+      },
+      {
+       "id": "b",
+       "text": "[-4, -9, -1]"
+      },
+      {
+       "id": "c",
+       "text": "[0, 0]"
+      },
+      {
+       "id": "d",
+       "text": "[5]"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Every value is below 0, so best never changes and the function returns 0, a number that is not even in the list. Start from the first value instead, or use the language's max (Math.max in JavaScript)."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "'Smaller and Greater': count the values that have something smaller AND something greater in the list. The brute force scans the whole list for every value. What removes the wasted work?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Find the minimum and the maximum once, then count the values strictly between them"
+      },
+      {
+       "id": "b",
+       "text": "Compare each value only with its two neighbours"
+      },
+      {
+       "id": "c",
+       "text": "Remove the duplicates first"
+      },
+      {
+       "id": "d",
+       "text": "Stop the inner scan at the first smaller value"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A value has something smaller unless it is the minimum, and something greater unless it is the maximum. Those two facts never change, so compute them once: O(n) instead of O(n^2). Neighbours say nothing about the rest of the list, and removing duplicates would change the count."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "A number triangle has 1 number in row 1, 2 in row 2, and i in row i. How many numbers are there in 1,000 rows?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1,000"
+      },
+      {
+       "id": "b",
+       "text": "500,500"
+      },
+      {
+       "id": "c",
+       "text": "1,000,000"
+      },
+      {
+       "id": "d",
+       "text": "999,000"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "1 + 2 + ... + n = n(n + 1) / 2, and for n = 1,000 that is 500,500. Pair the rows from the two ends (1 + 1,000, 2 + 999, ...) to see why: 500 pairs of 1,001. It is about n^2 / 2, so a loop inside a loop that grows is still 'n^2 work'."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "All the examples pass, but a hidden test fails with Time Limit Exceeded. The constraints allow n up to 10^12 and your loop runs n times. What should you do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Find an approach with far fewer steps, such as a loop up to the square root"
+      },
+      {
+       "id": "b",
+       "text": "Submit again: hidden tests are random"
+      },
+      {
+       "id": "c",
+       "text": "Add print statements to see where it is slow"
+      },
+      {
+       "id": "d",
+       "text": "Rewrite the same loop in a faster language"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "10^12 steps take hours in any language, so no amount of tuning or a faster language saves an O(n) loop here. The constraint is telling you the intended complexity: something like O(sqrt(n)) or O(log n)."
+    },
+    {
+     "id": "q15",
+     "type": "truefalse",
+     "text": "A JavaScript Number holds every whole number up to 10^18 exactly.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "A Number is a 64-bit float, exact for whole numbers only up to 2^53 - 1, about 9 x 10^15. Beyond that, neighbouring whole numbers share one value. Use BigInt for bigger values; Python's integers are exact at any size."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Which numbers does Python's range(1, k) produce?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1 to k"
+      },
+      {
+       "id": "b",
+       "text": "1 to k - 1"
+      },
+      {
+       "id": "c",
+       "text": "0 to k"
+      },
+      {
+       "id": "d",
+       "text": "0 to k - 1"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The start is included and the end is not, so range(1, k) stops at k - 1. To include k, write range(1, k + 1). Off-by-one errors at the ends of a range are among the most common bugs; say aloud which end is included and test the boundary."
     }
    ]
   },

@@ -1,0 +1,213 @@
+{
+  "title": "Problem solving: constraints, brute force and the square root",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/01-introduction-to-problem-solving/README.md",
+  "description": "Read a problem for its constraints, start from a correct brute force, test it against a fast version, and count factors and primes up to the square root.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "You open a new problem. What should you pin down before writing any code?",
+      "options": [
+        { "id": "a", "text": "The input, the output, the constraints and the edge cases" },
+        { "id": "b", "text": "The fastest algorithm you know for a problem that looks similar" },
+        { "id": "c", "text": "Good names for the variables" },
+        { "id": "d", "text": "Nothing: run the examples first and see what fails" }
+      ],
+      "answer": ["a"],
+      "explanation": "The input and output say what to build, the constraints say how fast it must be, and the edge cases say where it will break. Jumping to a remembered algorithm often solves a slightly different problem, and running examples first skips the thinking that tells you which approach can pass."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The constraints say n <= 20. What does that suggest?",
+      "options": [
+        { "id": "a", "text": "Trying every subset is affordable: 2^20 is about a million" },
+        { "id": "b", "text": "Only an O(n) solution will pass" },
+        { "id": "c", "text": "The problem needs binary search" },
+        { "id": "d", "text": "The solution must avoid loops entirely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setters choose small limits on purpose. 2^20 is 1,048,576, which fits easily in a second, so a limit of about 20 often means 'try every subset' is the intended approach. With n <= 20 almost anything polynomial is fast; the limit is a hint, not a demand for O(n)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "n can be as large as 10^12 and you must count the factors of n. Which loop fits in about a second?",
+      "options": [
+        { "id": "a", "text": "i from 1 to n, testing n % i == 0" },
+        { "id": "b", "text": "i from 1 while i * i <= n, counting each factor pair" },
+        { "id": "c", "text": "every pair (i, j) with i * j == n" },
+        { "id": "d", "text": "every subset of the digits of n" }
+      ],
+      "answer": ["b"],
+      "explanation": "Factors come in pairs i and n / i, and the smaller one of each pair is at most the square root. Stopping at sqrt(10^12) = 10^6 means a million steps. A loop to n is 10^12 steps, which takes hours, and the pair loop is worse still."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Counting factors up to the square root, you find that i divides n. How many factors have you just found?",
+      "options": [
+        { "id": "a", "text": "One: i" },
+        { "id": "b", "text": "Two, i and n / i, unless i * i == n, when they are the same number" },
+        { "id": "c", "text": "Always two" },
+        { "id": "d", "text": "n / i of them" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each i up to the square root has a partner n / i above it. When i * i == n the partner is i itself, so it must be counted once; counting it twice is the classic bug that makes 36 seem to have 10 factors."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How many factors does 36 have?",
+      "options": [
+        { "id": "a", "text": "8" },
+        { "id": "b", "text": "9" },
+        { "id": "c", "text": "10" },
+        { "id": "d", "text": "12" }
+      ],
+      "answer": ["b"],
+      "explanation": "1, 2, 3, 4, 6, 9, 12, 18 and 36. The pairs are 1 x 36, 2 x 18, 3 x 12, 4 x 9 and 6 x 6, and the last pair is one number, not two. That is why a perfect square always has an odd number of factors."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Testing whether a number close to 10^12 is prime by trial division up to its square root takes at most about how many divisions?",
+      "options": [
+        { "id": "a", "text": "10^12" },
+        { "id": "b", "text": "10^6" },
+        { "id": "c", "text": "1,000" },
+        { "id": "d", "text": "12" }
+      ],
+      "answer": ["b"],
+      "explanation": "If n has a factor other than 1 and itself, it has one no bigger than its square root, so the loop can stop at sqrt(n), about 10^6. It may stop much earlier, at the first factor it finds; a prime makes it run the whole way."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "1 is a prime number.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A prime has exactly two factors, 1 and itself. 1 has only one factor. A prime test should return false for everything below 2 before it starts dividing."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why write a brute-force solution first, even when you can see it will be too slow?",
+      "options": [
+        { "id": "a", "text": "It is simple enough to trust, so it gives a correct answer to test a faster solution against" },
+        { "id": "b", "text": "Judges give partial marks for slow code" },
+        { "id": "c", "text": "Brute force is always fast enough in Python" },
+        { "id": "d", "text": "It means you do not have to read the constraints" }
+      ],
+      "answer": ["a"],
+      "explanation": "A brute force follows the problem statement directly, so it is easy to get right. It shows where the wasted work is, and it becomes the reference for a stress test of the fast version. In an interview it also shows you understood the problem before optimising."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a stress test?",
+      "options": [
+        { "id": "a", "text": "Running a slow, trusted solution and a fast one on many small random inputs and comparing their answers" },
+        { "id": "b", "text": "Running the fast solution once on the largest input to time it" },
+        { "id": "c", "text": "Sending many requests to a server at once" },
+        { "id": "d", "text": "Testing only the edge cases listed in the statement" }
+      ],
+      "answer": ["a"],
+      "explanation": "Random small inputs reach cases you would never think to write down, and the brute force says what the right answer is. The first input where the two disagree is a small, concrete bug report. Timing on a large input is a different check: it tests speed, not correctness."
+    },
+    {
+      "id": "q10",
+      "type": "multiple",
+      "text": "Which inputs are good edge cases for 'return the largest number in a non-empty list'? Choose all that apply.",
+      "options": [
+        { "id": "a", "text": "A list with one number" },
+        { "id": "b", "text": "A list where every number is negative" },
+        { "id": "c", "text": "A list where every number is the same" },
+        { "id": "d", "text": "A list of exactly ten numbers" }
+      ],
+      "answer": ["a", "b", "c"],
+      "explanation": "One number tests the smallest legal input; all negatives catch a maximum that starts at 0; all equal values catch code that assumes a strict 'bigger than'. A list of ten numbers is just an ordinary input: nothing about ten is special."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A maximum function starts with best = 0 and keeps the larger value as it scans. Which input does it get wrong?",
+      "options": [
+        { "id": "a", "text": "[3, 7, 2]" },
+        { "id": "b", "text": "[-4, -9, -1]" },
+        { "id": "c", "text": "[0, 0]" },
+        { "id": "d", "text": "[5]" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every value is below 0, so best never changes and the function returns 0, a number that is not even in the list. Start from the first value instead, or use the language's max (Math.max in JavaScript)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "'Smaller and Greater': count the values that have something smaller AND something greater in the list. The brute force scans the whole list for every value. What removes the wasted work?",
+      "options": [
+        { "id": "a", "text": "Find the minimum and the maximum once, then count the values strictly between them" },
+        { "id": "b", "text": "Compare each value only with its two neighbours" },
+        { "id": "c", "text": "Remove the duplicates first" },
+        { "id": "d", "text": "Stop the inner scan at the first smaller value" }
+      ],
+      "answer": ["a"],
+      "explanation": "A value has something smaller unless it is the minimum, and something greater unless it is the maximum. Those two facts never change, so compute them once: O(n) instead of O(n^2). Neighbours say nothing about the rest of the list, and removing duplicates would change the count."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A number triangle has 1 number in row 1, 2 in row 2, and i in row i. How many numbers are there in 1,000 rows?",
+      "options": [
+        { "id": "a", "text": "1,000" },
+        { "id": "b", "text": "500,500" },
+        { "id": "c", "text": "1,000,000" },
+        { "id": "d", "text": "999,000" }
+      ],
+      "answer": ["b"],
+      "explanation": "1 + 2 + ... + n = n(n + 1) / 2, and for n = 1,000 that is 500,500. Pair the rows from the two ends (1 + 1,000, 2 + 999, ...) to see why: 500 pairs of 1,001. It is about n^2 / 2, so a loop inside a loop that grows is still 'n^2 work'."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "All the examples pass, but a hidden test fails with Time Limit Exceeded. The constraints allow n up to 10^12 and your loop runs n times. What should you do?",
+      "options": [
+        { "id": "a", "text": "Find an approach with far fewer steps, such as a loop up to the square root" },
+        { "id": "b", "text": "Submit again: hidden tests are random" },
+        { "id": "c", "text": "Add print statements to see where it is slow" },
+        { "id": "d", "text": "Rewrite the same loop in a faster language" }
+      ],
+      "answer": ["a"],
+      "explanation": "10^12 steps take hours in any language, so no amount of tuning or a faster language saves an O(n) loop here. The constraint is telling you the intended complexity: something like O(sqrt(n)) or O(log n)."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A JavaScript Number holds every whole number up to 10^18 exactly.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A Number is a 64-bit float, exact for whole numbers only up to 2^53 - 1, about 9 x 10^15. Beyond that, neighbouring whole numbers share one value. Use BigInt for bigger values; Python's integers are exact at any size."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which numbers does Python's range(1, k) produce?",
+      "options": [
+        { "id": "a", "text": "1 to k" },
+        { "id": "b", "text": "1 to k - 1" },
+        { "id": "c", "text": "0 to k" },
+        { "id": "d", "text": "0 to k - 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "The start is included and the end is not, so range(1, k) stops at k - 1. To include k, write range(1, k + 1). Off-by-one errors at the ends of a range are among the most common bugs; say aloud which end is included and test the boundary."
+    }
+  ]
+}
