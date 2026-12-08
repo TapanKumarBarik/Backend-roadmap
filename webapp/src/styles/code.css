@@ -42,11 +42,32 @@
 #root #empty.cp-screen, .cp-screen { max-width: 1280px; }
 .cp-head { margin: var(--space-2) 0 var(--space-6); }
 #root .cp-head h2 { margin: 0 0 var(--space-3); }
+/* A problem's family colour (config/codePage.js, familyOf): the page sets it from its own topic, each related card from its own. It marks only what
+   says "which kind of problem": the kicker, the rule under the head, the file's tab, the lesson card's icon and a card's top edge. Every value is text
+   at 4.5:1 or more on paper and on a card in its theme; the topic's name is always written beside it. Amber stays for what the reader has earned. */
+.cp-screen, .cp-rel { --fam: var(--fg); --fam-fg: var(--bg); }
+[data-family="algorithms"] { --fam: #1d4ed8; --fam-fg: #fff; }
+[data-family="design"]     { --fam: #0e7490; --fam-fg: #fff; }
+[data-family="backend"]    { --fam: #b4237a; --fam-fg: #fff; }
+[data-family="data"]       { --fam: #2f7d32; --fam-fg: #fff; }
+[data-family="ml"]         { --fam: #c2490c; --fam-fg: #fff; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] [data-family="algorithms"] { --fam: #9a9cff; --fam-fg: #0e1116; }
+  html[data-theme="auto"] [data-family="design"]     { --fam: #5cc8e6; --fam-fg: #0e1116; }
+  html[data-theme="auto"] [data-family="backend"]    { --fam: #f08cc8; --fam-fg: #0e1116; }
+  html[data-theme="auto"] [data-family="data"]       { --fam: #7fd48a; --fam-fg: #0e1116; }
+  html[data-theme="auto"] [data-family="ml"]         { --fam: #ffa066; --fam-fg: #0e1116; }
+}
+html[data-theme="dark"] [data-family="algorithms"] { --fam: #9a9cff; --fam-fg: #0e1116; }
+html[data-theme="dark"] [data-family="design"]     { --fam: #5cc8e6; --fam-fg: #0e1116; }
+html[data-theme="dark"] [data-family="backend"]    { --fam: #f08cc8; --fam-fg: #0e1116; }
+html[data-theme="dark"] [data-family="data"]       { --fam: #7fd48a; --fam-fg: #0e1116; }
+html[data-theme="dark"] [data-family="ml"]         { --fam: #ffa066; --fam-fg: #0e1116; }
 /* The head of a problem: what it is (kicker), its name, then how hard, in what, how many tests, and how far the reader got. A heavy rule closes it, as on
    the problem map's lecture pages. */
-.cp-head { padding-bottom: var(--space-4); border-bottom: 2px solid var(--fg); }
+.cp-head { padding-bottom: var(--space-4); border-bottom: 3px solid var(--fam); }
 /* #root and the head's class: a bare class loses to "#empty p", which gives every paragraph a 26px bottom margin. */
-#root .cp-head .cp-kicker { margin: 0 0 var(--space-2); font-size: var(--text-2xs); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--fg-muted); }
+#root .cp-head .cp-kicker { margin: 0 0 var(--space-2); font-size: var(--text-2xs); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--fam); }
 #root .cp-head .cp-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: 0; font-size: var(--text-sm); color: var(--fg-muted); }
 .cp-meta__tag { padding: 0 8px; border: 1px solid var(--border-strong); font: 600 var(--text-2xs) / 1.8 var(--mono); color: var(--fg); }
 /* Difficulty: one, two or three bars filled. The palette is ink only, so the bars carry the level; the word says it too. */
@@ -58,7 +79,7 @@
 .cp-level__bars i:nth-child(3) { height: 12px; }
 .cp-level__bars i.is-on { background: var(--fg); }
 .cp-state { display: inline-flex; align-items: center; gap: 4px; font-weight: var(--weight-semibold); color: var(--fg-muted); }
-.cp-state.is-done { color: var(--done); }
+.cp-state.is-done { color: var(--reward-ink); }
 .cp-state svg { width: 14px; height: 14px; }
 .cp { display: grid; gap: var(--space-6); grid-template-columns: minmax(0, 1fr); align-items: start; }
 @media (min-width: 1020px) { .cp { grid-template-columns: minmax(300px, 5fr) minmax(0, 7fr); } }
@@ -85,9 +106,9 @@
   display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--border); background: var(--bg-raised);
   color: var(--fg); text-decoration: none; transition: border-color .15s, box-shadow .15s, transform .15s;
 }
-#root .cp-learn:hover { border-color: var(--fg); box-shadow: 3px 3px 0 var(--fg); transform: translate(-1px, -1px); }
+#root .cp-learn:hover { border-color: var(--fam); box-shadow: 3px 3px 0 var(--fam); transform: translate(-1px, -1px); }
 #root .cp-learn:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
-.cp-learn__icon { flex: none; width: 36px; height: 36px; display: grid; place-items: center; background: var(--fg); color: var(--bg); }
+.cp-learn__icon { flex: none; width: 36px; height: 36px; display: grid; place-items: center; background: var(--fam); color: var(--fam-fg); }
 .cp-learn__icon svg { width: 16px; height: 16px; }
 .cp-learn__text { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .cp-learn__k { font-size: var(--text-2xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--fg-muted); }
@@ -120,10 +141,10 @@
 .cp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: 50px; padding: 0 var(--space-3) 0 0; background: var(--bg-sunken); border-bottom: 1px solid var(--border-strong); }
 .cp-file {
   align-self: stretch; display: inline-flex; align-items: center; gap: 8px; padding: 0 var(--space-4); background: var(--bg-raised);
-  border-right: 1px solid var(--border-strong); box-shadow: inset 0 3px 0 var(--fg); margin-bottom: -1px;
+  border-right: 1px solid var(--border-strong); box-shadow: inset 0 3px 0 var(--fam); margin-bottom: -1px;
   font: 600 var(--text-xs) / 1 var(--mono); color: var(--fg);
 }
-.cp-file__mark { width: 8px; height: 8px; background: var(--fg); }
+.cp-file__mark { width: 8px; height: 8px; background: var(--fam); }
 .cp-bar__keys { padding: 1px 6px; border: 1px solid var(--border-strong); border-bottom-width: 2px; background: var(--bg-raised); font: 500 var(--text-2xs) / 1.5 var(--mono); color: var(--fg-muted); }
 @media (pointer: coarse) { .cp-bar__keys { display: none; } }
 .cp-bar__space { flex: 1; }
@@ -197,14 +218,15 @@
 @media (max-width: 720px) { .cp-related__head { grid-template-columns: minmax(0, 1fr); } .cp-topic { min-width: 0; } }
 .cp-topic__label { font-weight: var(--weight-semibold); white-space: nowrap; }
 .cp-topic .cp-meter { min-width: 100px; }
+.cp-topic .cp-meter span { background: var(--reward); } /* solved problems: what the reader has earned */
 .cp-topic__count { color: var(--fg-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cp-related__grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .cp-related__grid li { display: flex; min-width: 0; }
 #root .cp-rel {
-  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); border: 1px solid var(--border); background: var(--bg-raised);
-  color: var(--fg); text-decoration: none; transition: border-color .15s, box-shadow .15s, transform .15s;
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); border: 1px solid var(--border); border-top: 3px solid var(--fam);
+  background: var(--bg-raised); color: var(--fg); text-decoration: none; transition: border-color .15s, box-shadow .15s, transform .15s;
 }
-#root .cp-rel:hover { border-color: var(--fg); box-shadow: 4px 4px 0 var(--fg); transform: translate(-2px, -2px); }
+#root .cp-rel:hover { border-color: var(--fam); box-shadow: 4px 4px 0 var(--fam); transform: translate(-2px, -2px); }
 #root .cp-rel:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 #root .cp-rel.is-done { background: var(--bg); }
 .cp-rel__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-xs); }
@@ -212,6 +234,8 @@
 .cp-rel__why { flex: 1; font-size: var(--text-sm); line-height: var(--leading-snug); color: var(--fg); }
 .cp-rel__why.is-plain { color: var(--fg-muted); }
 .cp-rel__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--border-subtle); font-size: var(--text-xs); color: var(--fg-subtle); }
+.cp-rel__topic { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.cp-rel__dot { flex: none; width: 7px; height: 7px; background: var(--fam); }
 .cp-rel__foot svg { flex: none; width: 14px; height: 14px; color: var(--fg); transition: transform .15s; }
 #root .cp-rel:hover .cp-rel__foot svg { transform: translateX(3px); }
 @media (prefers-reduced-motion: reduce) {

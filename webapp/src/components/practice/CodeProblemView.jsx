@@ -12,7 +12,7 @@ import { relatedProblems } from '../../lib/practice/related.js';
 import { isCase } from '../../lib/practice/validate.js';
 import { DIFFICULTY } from '../../config/practice.js';
 import { CODE, CODE_TOPICS, DISCUSS, RUNNER, SQL, SQL_CODE, SQL_RUNNER } from '../../config/code.js';
-import { CODE_PAGE } from '../../config/codePage.js';
+import { CODE_PAGE, familyOf } from '../../config/codePage.js';
 import { COMMENT_MAX_CHARS, problemCommentPath } from '../../lib/blog/limits.js';
 import { sharedCode } from '../../lib/commentText.js';
 import { LOAD_WHAT } from '../../config/messages.js';
@@ -76,7 +76,7 @@ function RelatedProblems({ items, topic, progress, onOpenItem }) {
       <ul className="cp-related__grid">
         {items.map((p) => (
           <li key={p.slug}>
-            <a className={`cp-rel${p.status === 'done' ? ' is-done' : ''}`} href={`/practice/code/${p.slug}/`} onClick={inApp(() => onOpenItem(`code/${p.slug}`))}>
+            <a className={`cp-rel${p.status === 'done' ? ' is-done' : ''}`} data-family={familyOf(p.topic)} href={`/practice/code/${p.slug}/`} onClick={inApp(() => onOpenItem(`code/${p.slug}`))}>
               <span className="cp-rel__top">
                 <Level difficulty={p.difficulty} />
                 {p.status === 'done' && <span className="cp-state is-done"><TickIcon aria-hidden="true" /> {CODE.solved}</span>}
@@ -85,7 +85,7 @@ function RelatedProblems({ items, topic, progress, onOpenItem }) {
               <strong className="cp-rel__title">{p.title}</strong>
               <span className={p.why ? 'cp-rel__why' : 'cp-rel__why is-plain'}>{p.why || p.description}</span>
               <span className="cp-rel__foot">
-                <span>{topicLabel(p.topic)} · {CODE_PAGE.languages[p.language] || 'Python'}</span>
+                <span className="cp-rel__topic"><span className="cp-rel__dot" aria-hidden="true" />{topicLabel(p.topic)} · {CODE_PAGE.languages[p.language] || 'Python'}</span>
                 <ArrowRightIcon aria-hidden="true" />
               </span>
             </a>
@@ -283,7 +283,7 @@ export default function CodeProblemView({ slug, onBack, onOpenFile, onOpenItem, 
   const status = solved ? 'done' : statusMap[key] === 'wip' ? 'wip' : 'todo';
 
   return (
-    <div id="empty" className="pr-screen cp-screen">
+    <div id="empty" className="pr-screen cp-screen" data-family={problem ? familyOf(problem.topic) : undefined}>
       <button type="button" className="back-link" onClick={onBack}>{mock ? CODE.backToInterview : CODE.back}</button>
       {error && <LoadError error={error} what={LOAD_WHAT.practice} onRetry={reload} />}
       {!problem && !error && <Loading />}
