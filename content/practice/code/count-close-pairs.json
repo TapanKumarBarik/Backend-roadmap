@@ -1,0 +1,48 @@
+{
+  "title": "Count Close Pairs",
+  "topic": "two-pointers-and-sliding-window",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/04-time-complexity-1/README.md",
+  "description": "An online-assessment problem: in a sorted list of up to 100,000 numbers, count the pairs at most k apart. Every pair is too slow; two pointers make it O(n).",
+  "related": [
+    {
+      "slug": "minimum-size-subarray-sum",
+      "why": "A sliding window: two pointers that only move forward, O(n) in total."
+    },
+    {
+      "slug": "three-sum",
+      "why": "Two pointers on a sorted list, inside one more loop."
+    },
+    {
+      "slug": "container-with-most-water",
+      "why": "Two pointers moving towards each other, each step ruling a whole set of pairs out."
+    },
+    {
+      "slug": "contains-duplicate",
+      "why": "Another check that is O(n²) done pair by pair and O(n) done right."
+    }
+  ],
+  "statement": "Write `count_close_pairs(nums, k)`. `nums` is sorted from smallest to largest. Return how many pairs of positions `i < j` have `nums[j] - nums[i] <= k`.\n\n- `1 <= len(nums) <= 10**5`\n- `-10**9 <= nums[i] <= 10**9`, sorted, and values can repeat\n- `0 <= k <= 2 * 10**9`\n\n**Examples**\n\n```python\ncount_close_pairs([1, 3, 5], 2)         # 2\ncount_close_pairs([1, 1, 2, 4, 7], 3)   # 7\ncount_close_pairs([5, 5, 5], 0)         # 3\ncount_close_pairs([10], 4)              # 0\n```\n\nIn the second example the pairs are (1, 1), (1, 2) twice, (1, 4) twice, (2, 4) and (4, 7).\n\nChecking every pair is right, and it is how you should start. But with 10⁵ numbers that is about 5 × 10⁹ pairs, and the tests include lists that long: a run that takes too long is stopped, as an online assessment would. Make it O(n) (or O(n log n)).",
+  "starter": "def count_close_pairs(nums, k):\n    \"\"\"Pairs i < j of a sorted list with nums[j] - nums[i] <= k.\"\"\"\n    ...\n",
+  "tests": [
+    "assert count_close_pairs([1, 3, 5], 2) == 2, \"a difference of exactly k counts\"",
+    "assert count_close_pairs([1, 1, 2, 4, 7], 3) == 7",
+    "assert count_close_pairs([5, 5, 5], 0) == 3, \"equal values are 0 apart\"",
+    "assert count_close_pairs([10], 4) == 0, \"one number makes no pairs\"",
+    "assert count_close_pairs([-5, -2, 0, 0, 3, 9], 3) == 6, \"negative numbers\"",
+    "assert count_close_pairs([1, 100], 98) == 0",
+    "assert count_close_pairs([1, 100], 99) == 1",
+    "import random\nrng = random.Random(7)\nfor _ in range(300):\n    nums = sorted(rng.randint(-30, 30) for _ in range(rng.randint(1, 25)))\n    k = rng.randint(0, 20)\n    want = sum(1 for i in range(len(nums)) for j in range(i + 1, len(nums)) if nums[j] - nums[i] <= k)\n    assert count_close_pairs(nums, k) == want, f\"nums = {nums}, k = {k}: expected {want}\"",
+    "assert count_close_pairs(list(range(0, 3 * 10**5, 3)), 10) == 299994, \"10**5 numbers: checking every pair is too slow\"",
+    "assert count_close_pairs([5] * 10**5, 0) == 4999950000, \"10**5 equal numbers: every pair counts\"",
+    "assert count_close_pairs(list(range(10**5)), 10**5) == 4999950000",
+    "assert count_close_pairs([x * x for x in range(10**5)], 1000) == 1781"
+  ],
+  "hints": [
+    "Start with the brute force: two loops over `i < j`. It is correct; now count its steps for 10⁵ numbers.",
+    "Fix the right end `j`. Because the list is sorted, the positions `i` that are close enough to `j` form one block that ends at `j - 1`. If you know where that block starts, `j` adds `j - start` pairs.",
+    "When `j` moves right, `nums[j]` only grows, so the start of its block can only move right too. Keep it in a variable `i` and move it forward while `nums[j] - nums[i] > k`. It is never reset, so it moves at most n times in total: O(n)."
+  ],
+  "solution": "def count_close_pairs(nums, k):\n    count = 0\n    i = 0                                # the first position close to j\n    for j in range(len(nums)):\n        while nums[j] - nums[i] > k:     # too far apart: move i on\n            i += 1\n        count += j - i                   # nums[i..j-1] are all close\n    return count\n",
+  "explanation": "**The idea.** For each right end `j`, the left ends `i` that work are the positions whose value is at least `nums[j] - k`. The list is sorted, so they form one block, from some position up to `j - 1`, and `j` adds the size of that block. As `j` moves right, `nums[j]` grows, so the block's start can only move right too. Keep it in `i`, and move `i` forward while `nums[j] - nums[i] > k`.\n\n**Why it is O(n), with a loop inside a loop.** `i` is never reset, and it never passes `j`. So across the whole run it moves at most n times: the inner `while` does at most n rounds **in total**, not n rounds per `j`. Add the n rounds of the outer loop: O(n). Counting the inner work over the whole run instead of per round is the lecture's main warning about nested loops.\n\n**Complexity.** O(n) time, O(1) extra space. Checking every pair is O(n²): about 5 × 10⁹ steps for 10⁵ numbers.\n\n**Other ways.** For each `j`, find the block's start with a binary search (`bisect.bisect_left(nums, nums[j] - k)`): O(n log n), also fast enough.\n\n**Mistakes to avoid.** Moving `i` while the difference is `>= k`, which drops the pairs exactly `k` apart. Adding `j - i + 1`, which counts `j` paired with itself. Resetting `i` to 0 for every `j`: still correct, and O(n²) again."
+}

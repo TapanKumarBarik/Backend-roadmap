@@ -1,0 +1,51 @@
+{
+  "title": "Find the First Bad Build",
+  "topic": "binary-search-and-sorting",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/04-time-complexity-1/README.md",
+  "description": "An online-assessment problem: builds 1 to n, every build after the first bad one is bad too. Find it with at most 64 checks, even for 10^18 builds.",
+  "related": [
+    {
+      "slug": "binary-search",
+      "why": "The same halving, looking for a value in a sorted list."
+    },
+    {
+      "slug": "integer-square-root",
+      "why": "Another search for the first number where a yes/no question turns to yes."
+    },
+    {
+      "slug": "find-first-and-last-position",
+      "why": "Two halving searches: the first and the last position of a value."
+    },
+    {
+      "slug": "fix-infinite-binary-search",
+      "why": "What goes wrong when lo and hi are updated the wrong way."
+    }
+  ],
+  "statement": "Your team's builds are numbered 1 to `n`. At some build a bug slipped in, and every build from that one on is bad. You are given `is_bad(k)`, which runs the test suite on build `k` and returns `True` if the build is bad.\n\nWrite `first_bad_build(n, is_bad)` that returns the number of the first bad build.\n\n- `1 <= n <= 10**18`\n- Build `n` is always bad, so there is an answer.\n- The test suite is slow: you may call `is_bad` **at most 64 times** per search, and only with `1 <= k <= n`. The tests count your calls and stop your code on call 65.\n\n**Examples**\n\n```python\nfirst_bad_build(5, lambda k: k >= 4)    # 4\nfirst_bad_build(1, lambda k: True)      # 1\nfirst_bad_build(10**18, lambda k: k >= 3)\n# 3\n```\n\nChecking the builds one by one needs up to 10¹⁸ calls. This is how online assessments test complexity: the limit is part of the problem. How many times can you halve 10¹⁸?",
+  "starter": "def first_bad_build(n, is_bad):\n    \"\"\"The smallest k in 1..n with is_bad(k) True.\"\"\"\n    ...\n",
+  "tests": [
+    {
+      "name": "set-up: a checker that counts calls",
+      "code": "def make_checker(n, first):\n    calls = []\n    def is_bad(k):\n        if not 1 <= k <= n:\n            raise ValueError(f\"is_bad({k}) was called, but the builds are 1 to {n}\")\n        calls.append(k)\n        if len(calls) > 64:\n            raise RuntimeError(f\"is_bad was called more than 64 times (n = {n})\")\n        return k >= first\n    return is_bad, calls"
+    },
+    "is_bad, calls = make_checker(5, 4)\nassert first_bad_build(5, is_bad) == 4",
+    "is_bad, calls = make_checker(1, 1)\nassert first_bad_build(1, is_bad) == 1, \"one build, and it is bad\"",
+    "is_bad, calls = make_checker(2, 1)\nassert first_bad_build(2, is_bad) == 1, \"every build is bad\"",
+    "is_bad, calls = make_checker(2, 2)\nassert first_bad_build(2, is_bad) == 2, \"only the last build is bad\"",
+    "for n in range(1, 41):\n    for first in range(1, n + 1):\n        is_bad, calls = make_checker(n, first)\n        got = first_bad_build(n, is_bad)\n        assert got == first, f\"n = {n}, first bad = {first}: got {got}\"",
+    "is_bad, calls = make_checker(10**18, 3)\nassert first_bad_build(10**18, is_bad) == 3, \"10**18 builds, the third is the first bad one\"",
+    "is_bad, calls = make_checker(10**18, 10**18)\nassert first_bad_build(10**18, is_bad) == 10**18, \"only the very last build is bad\"",
+    "is_bad, calls = make_checker(10**18, 1)\nassert first_bad_build(10**18, is_bad) == 1",
+    "is_bad, calls = make_checker(10**18, 123456789012345678)\nassert first_bad_build(10**18, is_bad) == 123456789012345678",
+    "is_bad, calls = make_checker(10**18, 2**59 + 1)\nassert first_bad_build(10**18, is_bad) == 2**59 + 1\nassert len(calls) <= 64",
+    "is_bad, calls = make_checker(999_999_999_999_999_999, 500_000_000_000_000_000)\nassert first_bad_build(999_999_999_999_999_999, is_bad) == 500_000_000_000_000_000"
+  ],
+  "hints": [
+    "Check build `n // 2`. If it is bad, the first bad build is at or before it. If it is good, the first bad build is after it. Either way, half the builds are ruled out with one call.",
+    "Keep a range `lo..hi` that always contains the answer: start with `1..n`. Look at `mid = (lo + hi) // 2`. Bad: `hi = mid` (mid may be the answer). Good: `lo = mid + 1`.",
+    "Stop when `lo == hi`: that build is the answer. Each round halves the range, so 10¹⁸ builds take about log₂ 10¹⁸ ≈ 60 rounds, under the limit of 64."
+  ],
+  "solution": "def first_bad_build(n, is_bad):\n    lo, hi = 1, n                   # the answer is always in lo..hi\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if is_bad(mid):\n            hi = mid                # mid may be the first bad build\n        else:\n            lo = mid + 1            # the first bad build is after mid\n    return lo\n",
+  "explanation": "**The idea.** The builds look like good, good, ..., good, bad, bad, ..., bad: once a build is bad, every later one is. So one check in the middle rules out half of them: if build `mid` is bad, the first bad build is at `mid` or before it; if it is good, the first bad build is after it. Keep a range `lo..hi` that always contains the answer and halve it until one build is left. This is **binary search**, on the answers instead of on a list.\n\n**Why 64 is enough.** Each call halves the range. Starting from 10¹⁸ builds, the range is down to one after ⌈log₂ 10¹⁸⌉ = 60 calls. Checking build by build would need up to 10¹⁸ calls: this is the difference between O(log n) and O(n) that the lecture is about.\n\n**Complexity.** O(log n) calls to `is_bad` and O(1) extra space.\n\n**Mistakes to avoid.** `hi = mid - 1` when `mid` is bad: that can skip the answer, because `mid` itself may be the first bad build. `lo = mid` when `mid` is good: when `lo` and `hi` are next to each other, `mid` is `lo` again and the loop never ends. `while lo <= hi` with `hi = mid`: the same endless loop once `lo == hi`. Starting at `lo = 0`, which calls `is_bad(0)`, a build that does not exist. (`git bisect` does this same search over commits, which is why it finds a bad commit among 1,000 in about 10 tests.)"
+}

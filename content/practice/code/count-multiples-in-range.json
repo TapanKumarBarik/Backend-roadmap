@@ -1,0 +1,45 @@
+{
+  "title": "Count Multiples in a Range",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/04-time-complexity-1/README.md",
+  "description": "Count the multiples of k between a and b with two divisions, no loop, for ranges up to 10^18.",
+  "related": [
+    {
+      "slug": "range-sum",
+      "why": "Another O(1) formula for a range far too big to walk through."
+    },
+    {
+      "slug": "count-factors",
+      "why": "Counting divisors instead of multiples, in O(√n) instead of O(n)."
+    },
+    {
+      "slug": "count-primes",
+      "why": "Crossing out multiples, many at a time: the sieve of Eratosthenes."
+    }
+  ],
+  "statement": "Write `count_multiples(a, b, k)`. Return how many whole numbers `x` with `a <= x <= b` are divisible by `k`.\n\n- `0 <= a <= b <= 10**18`\n- `1 <= k <= 10**18`\n- 0 is divisible by every `k`.\n\n**Examples**\n\n```python\ncount_multiples(1, 10, 3)    # 3   (3, 6, 9)\ncount_multiples(6, 12, 3)    # 3   (6, 9, 12)\ncount_multiples(0, 10, 5)    # 3   (0, 5, 10)\ncount_multiples(7, 8, 10)    # 0\n```\n\nA loop over the range is O(b - a), up to 10¹⁸ steps: the tests include such ranges, and a run that takes too long is stopped. Answer in O(1).",
+  "starter": "def count_multiples(a, b, k):\n    \"\"\"How many x with a <= x <= b are divisible by k.\"\"\"\n    ...\n",
+  "tests": [
+    "assert count_multiples(1, 10, 3) == 3",
+    "assert count_multiples(6, 12, 3) == 3, \"both ends are multiples: count them both\"",
+    "assert count_multiples(0, 10, 5) == 3, \"0 is a multiple of every k\"",
+    "assert count_multiples(7, 8, 10) == 0",
+    "assert count_multiples(5, 5, 5) == 1",
+    "assert count_multiples(0, 0, 1) == 1",
+    "assert count_multiples(1, 1, 2) == 0",
+    "assert all(count_multiples(a, b, k) == sum(1 for x in range(a, b + 1) if x % k == 0) for a in range(25) for b in range(a, 25) for k in range(1, 8)), \"every small range from 0 to 24, k from 1 to 7\"",
+    "assert count_multiples(1, 10**18, 7) == 142857142857142857, \"a range of 10**18 numbers needs a formula\"",
+    "assert count_multiples(0, 10**18, 10**18) == 2, \"0 and 10**18 itself\"",
+    "assert count_multiples(10**18 - 5, 10**18, 3) == 2",
+    "assert count_multiples(123456789, 10**18, 97) == 10309278349242713",
+    "assert count_multiples(10**17, 10**18, 10**9 + 7) == 899999994"
+  ],
+  "hints": [
+    "Start simpler: how many multiples of `k` are there from 1 to `b`? Every `k`-th number is one, so `b // k`.",
+    "Multiples in `a..b` = multiples in `1..b` minus multiples in `1..a-1`.",
+    "That is `b // k - (a - 1) // k`. When `a` is 0, `(a - 1) // k` is `-1 // k`, which Python rounds down to -1, so 0 is counted. Check that case."
+  ],
+  "solution": "def count_multiples(a, b, k):\n    # multiples up to b, minus the multiples below a\n    return b // k - (a - 1) // k\n",
+  "explanation": "**The idea.** From 1 to `b` there are `b // k` multiples of `k`: every `k`-th number. To count only those from `a` on, subtract the ones before `a`, which is the same count up to `a - 1`: `b // k - (a - 1) // k`.\n\n**The case a = 0.** 0 is a multiple of everything and must be counted. `(0 - 1) // k` is `-1 // k`, and Python's `//` rounds **down**, so it is -1, and the formula gives `b // k + 1`: right. In JavaScript, Java or C, integer division rounds towards zero, so `-1 / k` is 0 and the same formula misses the 0: handle `a == 0` on its own there, or use `b / k - (a + k - 1) / k + 1`.\n\n**Complexity.** O(1): two divisions, however big the range. A loop is O(b - a).\n\n**Mistakes to avoid.** Subtracting `a // k` instead of `(a - 1) // k`, which forgets `a` itself when it is a multiple. Using `/` and `int()`: floats lose the last digits of numbers near 10¹⁸. Checking every number in the range: correct, and far too slow."
+}

@@ -1,0 +1,45 @@
+{
+  "title": "Sum of a Range",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/04-time-complexity-1/README.md",
+  "description": "Add up every whole number from a to b with one formula, because b can be 10^18 and a loop would never finish.",
+  "related": [
+    {
+      "slug": "count-multiples-in-range",
+      "why": "Another question about a huge range, answered in O(1) with a formula instead of a loop."
+    },
+    {
+      "slug": "number-triangle-pattern",
+      "why": "The triangle whose size is 1 + 2 + ... + n, the sum this formula gives at once."
+    },
+    {
+      "slug": "count-factors",
+      "why": "Another loop you can shrink by thinking first: up to the square root instead of up to n."
+    }
+  ],
+  "statement": "Write `range_sum(a, b)`. Return `a + (a + 1) + ... + b`: the sum of every whole number from `a` to `b`, both included.\n\n- `-10**18 <= a <= b <= 10**18`\n- Return an exact integer, not a float.\n\n**Examples**\n\n```python\nrange_sum(1, 100)     # 5050\nrange_sum(3, 7)       # 25    (3+4+5+6+7)\nrange_sum(5, 5)       # 5\nrange_sum(-3, 3)      # 0\nrange_sum(-10, -1)    # -55\n```\n\nA loop gives the right answer for small ranges. But `b - a` can be 2 × 10¹⁸, and a loop that long would run for years: the tests include such ranges, and a run that takes too long is stopped. Find an O(1) formula.",
+  "starter": "def range_sum(a, b):\n    \"\"\"The sum a + (a + 1) + ... + b, both ends included.\"\"\"\n    ...\n",
+  "tests": [
+    "assert range_sum(1, 100) == 5050",
+    "assert range_sum(3, 7) == 25",
+    "assert range_sum(5, 5) == 5, \"a range of one number\"",
+    "assert range_sum(-3, 3) == 0, \"the negatives cancel the positives\"",
+    "assert range_sum(-10, -1) == -55",
+    "assert range_sum(0, 0) == 0",
+    "assert range_sum(-5, 10) == 40",
+    "assert all(range_sum(a, b) == sum(range(a, b + 1)) for a in range(-20, 21) for b in range(a, 21)), \"every small range from -20 to 20\"",
+    "assert type(range_sum(2, 9)) is int, \"return an exact int: divide with //, not /\"",
+    "assert range_sum(1, 10**18) == 500000000000000000500000000000000000, \"b = 10**18 needs a formula; a float loses the last digits\"",
+    "assert range_sum(-10**18, 10**18) == 0",
+    "assert range_sum(10**18 - 1, 10**18) == 1999999999999999999",
+    "assert range_sum(123456789, 987654321123) == 487730521396171515784260"
+  ],
+  "hints": [
+    "Write the numbers forwards and backwards and add them in pairs: `a + b`, `(a + 1) + (b - 1)`, ... Every pair has the same sum.",
+    "There are `b - a + 1` numbers, so there are `(b - a + 1) / 2` pairs, each worth `a + b`.",
+    "The sum is `(a + b) * (b - a + 1) // 2`. The product is always even, so `//` is exact. Do not use `/`: a float keeps only about 16 digits."
+  ],
+  "solution": "def range_sum(a, b):\n    count = b - a + 1                 # how many numbers are added\n    return (a + b) * count // 2       # the product is always even\n",
+  "explanation": "**The idea.** Pair the numbers from the two ends: `a + b`, `(a + 1) + (b - 1)`, `(a + 2) + (b - 2)`, ... Every pair adds up to `a + b`, and with `count = b - a + 1` numbers there are `count / 2` pairs. So the sum is `(a + b) * count / 2`. (This is Gauss's trick from lecture 4, starting at `a` instead of 1.)\n\n**Why `//` is exact.** `a + b` and `b - a` are both even or both odd, so `a + b` and `b - a + 1` are never both odd: their product is always even. Integer division by 2 loses nothing, also for negative numbers.\n\n**Complexity.** O(1): three arithmetic operations, whatever the range. A loop is O(b - a), which for a range of 10¹⁸ numbers is far beyond any time limit. (Python's integers can be any size, so strictly the cost grows with the number of digits, but that is a few dozen digits here.)\n\n**Mistakes to avoid.** Dividing with `/`: the answer for `range_sum(1, 10**18)` has 36 digits, and a float keeps about 16, so the last digits come out wrong. Dividing before multiplying (`(a + b) // 2 * count`) loses half a pair when `a + b` is odd. Counting `b - a` numbers instead of `b - a + 1`."
+}

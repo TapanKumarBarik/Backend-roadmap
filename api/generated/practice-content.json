@@ -1077,6 +1077,430 @@
     }
    ]
   },
+  "big-o-and-counting-loops": {
+   "title": "Big-O and counting loops",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/04-time-complexity-1/README.md",
+   "description": "Simplify step counts, tell O, Omega and Theta apart, and count the rounds of halving, nested, dependent and two-pointer loops.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "A program does exactly 5n^3 + 2n^2 log n + 1000n steps. What is its Big-O?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(5n^3)"
+      },
+      {
+       "id": "b",
+       "text": "O(n^3)"
+      },
+      {
+       "id": "c",
+       "text": "O(n^3 + n^2 log n)"
+      },
+      {
+       "id": "d",
+       "text": "O(1000n), because 1000 is the biggest constant"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Keep the term that grows fastest and drop its constant: n^3 outgrows n^2 log n and n. O(5n^3) and O(n^3 + n^2 log n) describe the same growth but are not simplified. The size of a constant never decides which term wins; the power of n does."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "How many rounds does this loop run, as a Big-O? i = n; while i > 1: i = i // 2",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(1)"
+      },
+      {
+       "id": "b",
+       "text": "O(log n)"
+      },
+      {
+       "id": "c",
+       "text": "O(n / 2)"
+      },
+      {
+       "id": "d",
+       "text": "O(n)"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Each round halves i, and you can halve n only about log2(n) times before reaching 1: 10 times for a thousand, 20 for a million, 30 for a billion. O(n / 2) would be a loop that steps through half the values one by one, which is still O(n)."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Which of these operations on a Python list (or JavaScript array) of n items takes O(1) time?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Reading the item at position i, as a[i]"
+      },
+      {
+       "id": "b",
+       "text": "Finding the largest item"
+      },
+      {
+       "id": "c",
+       "text": "Checking whether a value is in the list"
+      },
+      {
+       "id": "d",
+       "text": "Sorting the list"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A list keeps its items side by side in memory, so the address of item i is computed directly: one step, whatever n is. Finding the largest item and checking membership must look at every item in the worst case (O(n)), and sorting is O(n log n)."
+    },
+    {
+     "id": "q4",
+     "type": "multiple",
+     "text": "Which of these loops run O(log n) rounds? Choose all that apply.",
+     "options": [
+      {
+       "id": "a",
+       "text": "while n > 0: n = n // 10 (removing one decimal digit each round)"
+      },
+      {
+       "id": "b",
+       "text": "A binary search in a sorted list of n items"
+      },
+      {
+       "id": "c",
+       "text": "for i in range(0, n, 2) (every second number)"
+      },
+      {
+       "id": "d",
+       "text": "i = 1; while i * i <= n: i += 1"
+      }
+     ],
+     "answer": [
+      "a",
+      "b"
+     ],
+     "explanation": "Dividing by 10 each round runs once per decimal digit, about log10(n) times, and the base of a log does not matter in Big-O. Binary search halves its range each round. A step of 2 still visits n / 2 values: O(n). The i * i <= n loop stops at the square root: O(sqrt(n)), which grows much faster than log n (1,000 rounds against 20 for a million)."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "For each of n orders, a program loops over all m warehouses. What is its time complexity?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(n + m)"
+      },
+      {
+       "id": "b",
+       "text": "O(n * m)"
+      },
+      {
+       "id": "c",
+       "text": "O(n^2)"
+      },
+      {
+       "id": "d",
+       "text": "O(max(n, m))"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The loops are nested and the inner one does not depend on the outer one, so multiply: n * m. Calling it O(n^2) throws information away: with a million orders and ten warehouses, n * m is ten million, not a million million. O(n + m) would be two loops one after the other."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is the time complexity of: for i in range(n): for j in range(i): count += 1",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(n), because the inner loop is shorter than n"
+      },
+      {
+       "id": "b",
+       "text": "O(n log n)"
+      },
+      {
+       "id": "c",
+       "text": "O(n^2)"
+      },
+      {
+       "id": "d",
+       "text": "O(2^n)"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The inner loop runs 0, 1, 2, ..., n - 1 times. Added up, that is n(n - 1) / 2, about n^2 / 2 rounds, and dropping the constant gives O(n^2). The inner loop being shorter on average halves the work; it does not change how the work grows."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is the time complexity of: for i in range(n): j = 1; while j < n: j = j * 2",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(n)"
+      },
+      {
+       "id": "b",
+       "text": "O(n log n)"
+      },
+      {
+       "id": "c",
+       "text": "O(n^2)"
+      },
+      {
+       "id": "d",
+       "text": "O(log n)"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The inner loop doubles j from 1 until it reaches n: about log2(n) rounds. It runs once for each of the n rounds of the outer loop, and the two are independent, so multiply: n * log n."
+    },
+    {
+     "id": "q8",
+     "type": "truefalse",
+     "text": "If f(n) = O(n^2), then it is also true that f(n) = O(n^3).",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Big-O is an upper bound: f grows no faster than the function inside it. Anything that grows no faster than n^2 grows no faster than n^3 either. The statement is true but loose; when you describe an algorithm, give the tightest bound you can."
+    },
+    {
+     "id": "q9",
+     "type": "truefalse",
+     "text": "Big-O means the worst case, and Big-Omega means the best case.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "They answer different questions. Best, worst and average case pick the input; O, Omega and Theta bound the work for that input from above, from below, or both. The worst case of linear search is Theta(n), so it is both O(n) and Omega(n), and its best case is Theta(1)."
+    },
+    {
+     "id": "q10",
+     "type": "truefalse",
+     "text": "O(log2 n) and O(log10 n) are the same complexity class.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "log10(n) is log2(n) divided by log2(10), about 3.32. Logs of different bases differ only by a constant factor, and Big-O drops constant factors, which is why people simply write O(log n)."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "To prove that 5n + 20 = O(n) from the definition, you need a constant c and a starting point n0 with 5n + 20 <= c * n for every n >= n0. Which pair works?",
+     "options": [
+      {
+       "id": "a",
+       "text": "c = 5, n0 = 1"
+      },
+      {
+       "id": "b",
+       "text": "c = 6, n0 = 20"
+      },
+      {
+       "id": "c",
+       "text": "c = 1, n0 = 100"
+      },
+      {
+       "id": "d",
+       "text": "c = 6, n0 = 1"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "5n + 20 <= 6n exactly when n >= 20, so c = 6 and n0 = 20 work. With c = 5 the inequality never holds (5n + 20 is always more than 5n), with c = 1 it never holds either, and with c = 6 it fails for every n below 20, so n0 = 1 is too early."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "A step counter shows 19.9 million steps at n = 1,000,000 and 41.9 million steps at n = 2,000,000. Which growth fits best?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(log n)"
+      },
+      {
+       "id": "b",
+       "text": "O(n)"
+      },
+      {
+       "id": "c",
+       "text": "O(n log n)"
+      },
+      {
+       "id": "d",
+       "text": "O(n^2)"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Doubling n multiplied the steps by about 2.1: a little more than double, the mark of n log n. The numbers match it exactly: 1,000,000 * log2(1,000,000) is about 19.9 million, and 2,000,000 * log2(2,000,000) is about 41.9 million. O(n) would give exactly double, O(n^2) four times, and O(log n) only one step more."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "A sorted list is scanned with j from left to right. Inside, a while loop moves a second index i forward (never back) while nums[j] - nums[i] > k. What is the total time complexity?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(n), because i moves at most n times in the whole run"
+      },
+      {
+       "id": "b",
+       "text": "O(n log n), because the inner loop shrinks each time"
+      },
+      {
+       "id": "c",
+       "text": "O(n^2), because there is a loop inside a loop"
+      },
+      {
+       "id": "d",
+       "text": "O(k * n), because i can move up to k places for each j"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Count the inner loop's work over the whole run, not per round: i starts at 0, only moves forward and never passes the end, so the while loop does at most n rounds in total. With the n rounds of the outer loop that is O(n). This is the two-pointer pattern, and the reason a loop inside a loop is not automatically O(n^2)."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "You append n items, one at a time, to a Python list (or JavaScript array). Now and then the list runs out of room, allocates a bigger block (about 1.1 to 2 times the size) and copies every item across. What is the total cost of the n appends?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(n^2), because a copy costs O(n) and copies keep happening"
+      },
+      {
+       "id": "b",
+       "text": "O(n) in total, so O(1) per append on average"
+      },
+      {
+       "id": "c",
+       "text": "O(n log n), because the list grows log n times"
+      },
+      {
+       "id": "d",
+       "text": "O(log n), because most appends are free"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Because the size grows by a factor each time, the copies get rarer as the list grows, and their sizes form a geometric series whose sum is a constant times n. All n appends together cost O(n), which is O(1) per append on average. This way of counting the total over many operations is amortised analysis, the subject of the next lecture."
+    },
+    {
+     "id": "q15",
+     "type": "multiple",
+     "text": "Which of these take O(n) time on a Python list of n items? Choose all that apply.",
+     "options": [
+      {
+       "id": "a",
+       "text": "x in lst"
+      },
+      {
+       "id": "b",
+       "text": "lst.append(x)"
+      },
+      {
+       "id": "c",
+       "text": "lst.insert(0, x)"
+      },
+      {
+       "id": "d",
+       "text": "lst[1:], a slice of everything but the first item"
+      },
+      {
+       "id": "e",
+       "text": "len(lst)"
+      }
+     ],
+     "answer": [
+      "a",
+      "c",
+      "d"
+     ],
+     "explanation": "x in lst compares items one by one, insert(0, x) moves every item along by one, and a slice copies the items it keeps: all O(n), and all easy to put inside a loop by accident, which makes the loop O(n^2). append adds at the end (O(1), amortised) and len reads a stored count (O(1))."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "The input can have n = 100,000 items and the time limit is one second. Which approach is most likely to be too slow?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(n)"
+      },
+      {
+       "id": "b",
+       "text": "O(n log n)"
+      },
+      {
+       "id": "c",
+       "text": "O(n * sqrt(n))"
+      },
+      {
+       "id": "d",
+       "text": "O(n^2)"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "n^2 is 10^10 steps, far beyond the 10^7 to 10^8 simple steps a second that most languages manage. n log n is about 1.7 million and n * sqrt(n) about 32 million, both fine (the second with some care in a slow language), and O(n) is 100,000."
+    }
+   ]
+  },
   "big-o-and-data-structures": {
    "title": "Big-O and data structures",
    "topic": "algorithms",
@@ -19810,6 +20234,54 @@
    "solution": "SELECT feature, COUNT(*) AS calls, ROUND(SUM(cost_usd), 4) AS cost\nFROM llm_calls\nGROUP BY feature\nORDER BY cost DESC, feature;\n",
    "explanation": "**The idea.** `GROUP BY feature` makes one row per feature and the aggregates (`COUNT(*)`, `SUM`) are computed over each group. This is the first question anyone asks of LLM telemetry: *where is the money going?*\n\n**Worth knowing.** Failed calls are in the table with a cost of 0, so they add to `calls` but not to `cost`; if you wanted cost per *successful* call you would divide by `COUNT(*) FILTER (WHERE status = 'ok')` (or a `SUM(CASE ...)`).\n\n**Usual mistakes.** Selecting a column that is neither grouped nor aggregated (SQLite lets you, other databases refuse, and the value it shows is arbitrary); rounding each row instead of the total."
   },
+  "count-close-pairs": {
+   "title": "Count Close Pairs",
+   "topic": "two-pointers-and-sliding-window",
+   "difficulty": "intermediate",
+   "module": "sde-program/02-problem-solving-foundations-1/04-time-complexity-1/README.md",
+   "description": "An online-assessment problem: in a sorted list of up to 100,000 numbers, count the pairs at most k apart. Every pair is too slow; two pointers make it O(n).",
+   "related": [
+    {
+     "slug": "minimum-size-subarray-sum",
+     "why": "A sliding window: two pointers that only move forward, O(n) in total."
+    },
+    {
+     "slug": "three-sum",
+     "why": "Two pointers on a sorted list, inside one more loop."
+    },
+    {
+     "slug": "container-with-most-water",
+     "why": "Two pointers moving towards each other, each step ruling a whole set of pairs out."
+    },
+    {
+     "slug": "contains-duplicate",
+     "why": "Another check that is O(n²) done pair by pair and O(n) done right."
+    }
+   ],
+   "statement": "Write `count_close_pairs(nums, k)`. `nums` is sorted from smallest to largest. Return how many pairs of positions `i < j` have `nums[j] - nums[i] <= k`.\n\n- `1 <= len(nums) <= 10**5`\n- `-10**9 <= nums[i] <= 10**9`, sorted, and values can repeat\n- `0 <= k <= 2 * 10**9`\n\n**Examples**\n\n```python\ncount_close_pairs([1, 3, 5], 2)         # 2\ncount_close_pairs([1, 1, 2, 4, 7], 3)   # 7\ncount_close_pairs([5, 5, 5], 0)         # 3\ncount_close_pairs([10], 4)              # 0\n```\n\nIn the second example the pairs are (1, 1), (1, 2) twice, (1, 4) twice, (2, 4) and (4, 7).\n\nChecking every pair is right, and it is how you should start. But with 10⁵ numbers that is about 5 × 10⁹ pairs, and the tests include lists that long: a run that takes too long is stopped, as an online assessment would. Make it O(n) (or O(n log n)).",
+   "starter": "def count_close_pairs(nums, k):\n    \"\"\"Pairs i < j of a sorted list with nums[j] - nums[i] <= k.\"\"\"\n    ...\n",
+   "tests": [
+    "assert count_close_pairs([1, 3, 5], 2) == 2, \"a difference of exactly k counts\"",
+    "assert count_close_pairs([1, 1, 2, 4, 7], 3) == 7",
+    "assert count_close_pairs([5, 5, 5], 0) == 3, \"equal values are 0 apart\"",
+    "assert count_close_pairs([10], 4) == 0, \"one number makes no pairs\"",
+    "assert count_close_pairs([-5, -2, 0, 0, 3, 9], 3) == 6, \"negative numbers\"",
+    "assert count_close_pairs([1, 100], 98) == 0",
+    "assert count_close_pairs([1, 100], 99) == 1",
+    "import random\nrng = random.Random(7)\nfor _ in range(300):\n    nums = sorted(rng.randint(-30, 30) for _ in range(rng.randint(1, 25)))\n    k = rng.randint(0, 20)\n    want = sum(1 for i in range(len(nums)) for j in range(i + 1, len(nums)) if nums[j] - nums[i] <= k)\n    assert count_close_pairs(nums, k) == want, f\"nums = {nums}, k = {k}: expected {want}\"",
+    "assert count_close_pairs(list(range(0, 3 * 10**5, 3)), 10) == 299994, \"10**5 numbers: checking every pair is too slow\"",
+    "assert count_close_pairs([5] * 10**5, 0) == 4999950000, \"10**5 equal numbers: every pair counts\"",
+    "assert count_close_pairs(list(range(10**5)), 10**5) == 4999950000",
+    "assert count_close_pairs([x * x for x in range(10**5)], 1000) == 1781"
+   ],
+   "hints": [
+    "Start with the brute force: two loops over `i < j`. It is correct; now count its steps for 10⁵ numbers.",
+    "Fix the right end `j`. Because the list is sorted, the positions `i` that are close enough to `j` form one block that ends at `j - 1`. If you know where that block starts, `j` adds `j - start` pairs.",
+    "When `j` moves right, `nums[j]` only grows, so the start of its block can only move right too. Keep it in a variable `i` and move it forward while `nums[j] - nums[i] > k`. It is never reset, so it moves at most n times in total: O(n)."
+   ],
+   "solution": "def count_close_pairs(nums, k):\n    count = 0\n    i = 0                                # the first position close to j\n    for j in range(len(nums)):\n        while nums[j] - nums[i] > k:     # too far apart: move i on\n            i += 1\n        count += j - i                   # nums[i..j-1] are all close\n    return count\n",
+   "explanation": "**The idea.** For each right end `j`, the left ends `i` that work are the positions whose value is at least `nums[j] - k`. The list is sorted, so they form one block, from some position up to `j - 1`, and `j` adds the size of that block. As `j` moves right, `nums[j]` grows, so the block's start can only move right too. Keep it in `i`, and move `i` forward while `nums[j] - nums[i] > k`.\n\n**Why it is O(n), with a loop inside a loop.** `i` is never reset, and it never passes `j`. So across the whole run it moves at most n times: the inner `while` does at most n rounds **in total**, not n rounds per `j`. Add the n rounds of the outer loop: O(n). Counting the inner work over the whole run instead of per round is the lecture's main warning about nested loops.\n\n**Complexity.** O(n) time, O(1) extra space. Checking every pair is O(n²): about 5 × 10⁹ steps for 10⁵ numbers.\n\n**Other ways.** For each `j`, find the block's start with a binary search (`bisect.bisect_left(nums, nums[j] - k)`): O(n log n), also fast enough.\n\n**Mistakes to avoid.** Moving `i` while the difference is `>= k`, which drops the pairs exactly `k` apart. Adding `j - i + 1`, which counts `j` paired with itself. Resetting `i` to 0 for every `j`: still correct, and O(n²) again."
+  },
   "count-factors": {
    "title": "Count the Factors",
    "topic": "math-and-bits",
@@ -19879,6 +20351,51 @@
     "During `estimate()`, return `min(self.table[row][self._hash(row, item)] for row in range(self.depth))`."
    ],
    "explanation": "**Why Count-Min Sketch?** Unlike HyperLogLog (which only counts distinct items), Count-Min Sketch estimates individual item frequencies. Because hash collisions can only add to counters, taking the minimum over $d$ rows suppresses false positives with error bounded by $\\epsilon = e / w$ and confidence $1 - \\delta = 1 - e^{-d}$."
+  },
+  "count-multiples-in-range": {
+   "title": "Count Multiples in a Range",
+   "topic": "math-and-bits",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/04-time-complexity-1/README.md",
+   "description": "Count the multiples of k between a and b with two divisions, no loop, for ranges up to 10^18.",
+   "related": [
+    {
+     "slug": "range-sum",
+     "why": "Another O(1) formula for a range far too big to walk through."
+    },
+    {
+     "slug": "count-factors",
+     "why": "Counting divisors instead of multiples, in O(√n) instead of O(n)."
+    },
+    {
+     "slug": "count-primes",
+     "why": "Crossing out multiples, many at a time: the sieve of Eratosthenes."
+    }
+   ],
+   "statement": "Write `count_multiples(a, b, k)`. Return how many whole numbers `x` with `a <= x <= b` are divisible by `k`.\n\n- `0 <= a <= b <= 10**18`\n- `1 <= k <= 10**18`\n- 0 is divisible by every `k`.\n\n**Examples**\n\n```python\ncount_multiples(1, 10, 3)    # 3   (3, 6, 9)\ncount_multiples(6, 12, 3)    # 3   (6, 9, 12)\ncount_multiples(0, 10, 5)    # 3   (0, 5, 10)\ncount_multiples(7, 8, 10)    # 0\n```\n\nA loop over the range is O(b - a), up to 10¹⁸ steps: the tests include such ranges, and a run that takes too long is stopped. Answer in O(1).",
+   "starter": "def count_multiples(a, b, k):\n    \"\"\"How many x with a <= x <= b are divisible by k.\"\"\"\n    ...\n",
+   "tests": [
+    "assert count_multiples(1, 10, 3) == 3",
+    "assert count_multiples(6, 12, 3) == 3, \"both ends are multiples: count them both\"",
+    "assert count_multiples(0, 10, 5) == 3, \"0 is a multiple of every k\"",
+    "assert count_multiples(7, 8, 10) == 0",
+    "assert count_multiples(5, 5, 5) == 1",
+    "assert count_multiples(0, 0, 1) == 1",
+    "assert count_multiples(1, 1, 2) == 0",
+    "assert all(count_multiples(a, b, k) == sum(1 for x in range(a, b + 1) if x % k == 0) for a in range(25) for b in range(a, 25) for k in range(1, 8)), \"every small range from 0 to 24, k from 1 to 7\"",
+    "assert count_multiples(1, 10**18, 7) == 142857142857142857, \"a range of 10**18 numbers needs a formula\"",
+    "assert count_multiples(0, 10**18, 10**18) == 2, \"0 and 10**18 itself\"",
+    "assert count_multiples(10**18 - 5, 10**18, 3) == 2",
+    "assert count_multiples(123456789, 10**18, 97) == 10309278349242713",
+    "assert count_multiples(10**17, 10**18, 10**9 + 7) == 899999994"
+   ],
+   "hints": [
+    "Start simpler: how many multiples of `k` are there from 1 to `b`? Every `k`-th number is one, so `b // k`.",
+    "Multiples in `a..b` = multiples in `1..b` minus multiples in `1..a-1`.",
+    "That is `b // k - (a - 1) // k`. When `a` is 0, `(a - 1) // k` is `-1 // k`, which Python rounds down to -1, so 0 is counted. Check that case."
+   ],
+   "solution": "def count_multiples(a, b, k):\n    # multiples up to b, minus the multiples below a\n    return b // k - (a - 1) // k\n",
+   "explanation": "**The idea.** From 1 to `b` there are `b // k` multiples of `k`: every `k`-th number. To count only those from `a` on, subtract the ones before `a`, which is the same count up to `a - 1`: `b // k - (a - 1) // k`.\n\n**The case a = 0.** 0 is a multiple of everything and must be counted. `(0 - 1) // k` is `-1 // k`, and Python's `//` rounds **down**, so it is -1, and the formula gives `b // k + 1`: right. In JavaScript, Java or C, integer division rounds towards zero, so `-1 / k` is 0 and the same formula misses the 0: handle `a == 0` on its own there, or use `b / k - (a + k - 1) / k + 1`.\n\n**Complexity.** O(1): two divisions, however big the range. A loop is O(b - a).\n\n**Mistakes to avoid.** Subtracting `a // k` instead of `(a - 1) // k`, which forgets `a` itself when it is a multiple. Using `/` and `int()`: floats lose the last digits of numbers near 10¹⁸. Checking every number in the range: correct, and far too slow."
   },
   "count-primes": {
    "title": "Count Primes",
@@ -22535,6 +23052,57 @@
    ],
    "solution": "def find_min(nums):\n    lo, hi = 0, len(nums) - 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if nums[mid] > nums[hi]:\n            lo = mid + 1          # the drop (the minimum) is to the right of mid\n        else:\n            hi = mid              # mid itself may be the minimum, so keep it\n    return nums[lo]\n",
    "explanation": "**The idea.** In a rotated sorted list the minimum is the \"drop\": the one element that is smaller than the element before it (or the first element, if the list was not rotated). Compare the middle with the **last** element. If `nums[mid] > nums[hi]`, the drop lies to the right of `mid`, so the minimum is in `mid + 1..hi`. Otherwise `mid..hi` is in order, so the minimum is at `mid` or to its left. Each step discards half the range.\n\n**Why `hi`, not `lo`.** The right end is a reliable reference: comparing `mid` with `hi` tells you which side the drop is on in every case, including a list that was not rotated at all. Comparing with `lo` is ambiguous when the whole list is in order.\n\n**Mind the bounds.** When `nums[mid] <= nums[hi]`, `mid` itself may be the minimum, so keep it: `hi = mid`, not `mid - 1`, and loop while `lo < hi`. The loop ends with `lo == hi` on the minimum.\n\n**Complexity.** O(log n) time, O(1) space.\n\n**Follow-up.** With duplicates, `nums[mid] == nums[hi]` tells you nothing about the side. Shrinking `hi` by one is safe, and the worst case becomes O(n)."
+  },
+  "first-bad-build": {
+   "title": "Find the First Bad Build",
+   "topic": "binary-search-and-sorting",
+   "difficulty": "intermediate",
+   "module": "sde-program/02-problem-solving-foundations-1/04-time-complexity-1/README.md",
+   "description": "An online-assessment problem: builds 1 to n, every build after the first bad one is bad too. Find it with at most 64 checks, even for 10^18 builds.",
+   "related": [
+    {
+     "slug": "binary-search",
+     "why": "The same halving, looking for a value in a sorted list."
+    },
+    {
+     "slug": "integer-square-root",
+     "why": "Another search for the first number where a yes/no question turns to yes."
+    },
+    {
+     "slug": "find-first-and-last-position",
+     "why": "Two halving searches: the first and the last position of a value."
+    },
+    {
+     "slug": "fix-infinite-binary-search",
+     "why": "What goes wrong when lo and hi are updated the wrong way."
+    }
+   ],
+   "statement": "Your team's builds are numbered 1 to `n`. At some build a bug slipped in, and every build from that one on is bad. You are given `is_bad(k)`, which runs the test suite on build `k` and returns `True` if the build is bad.\n\nWrite `first_bad_build(n, is_bad)` that returns the number of the first bad build.\n\n- `1 <= n <= 10**18`\n- Build `n` is always bad, so there is an answer.\n- The test suite is slow: you may call `is_bad` **at most 64 times** per search, and only with `1 <= k <= n`. The tests count your calls and stop your code on call 65.\n\n**Examples**\n\n```python\nfirst_bad_build(5, lambda k: k >= 4)    # 4\nfirst_bad_build(1, lambda k: True)      # 1\nfirst_bad_build(10**18, lambda k: k >= 3)\n# 3\n```\n\nChecking the builds one by one needs up to 10¹⁸ calls. This is how online assessments test complexity: the limit is part of the problem. How many times can you halve 10¹⁸?",
+   "starter": "def first_bad_build(n, is_bad):\n    \"\"\"The smallest k in 1..n with is_bad(k) True.\"\"\"\n    ...\n",
+   "tests": [
+    {
+     "name": "set-up: a checker that counts calls",
+     "code": "def make_checker(n, first):\n    calls = []\n    def is_bad(k):\n        if not 1 <= k <= n:\n            raise ValueError(f\"is_bad({k}) was called, but the builds are 1 to {n}\")\n        calls.append(k)\n        if len(calls) > 64:\n            raise RuntimeError(f\"is_bad was called more than 64 times (n = {n})\")\n        return k >= first\n    return is_bad, calls"
+    },
+    "is_bad, calls = make_checker(5, 4)\nassert first_bad_build(5, is_bad) == 4",
+    "is_bad, calls = make_checker(1, 1)\nassert first_bad_build(1, is_bad) == 1, \"one build, and it is bad\"",
+    "is_bad, calls = make_checker(2, 1)\nassert first_bad_build(2, is_bad) == 1, \"every build is bad\"",
+    "is_bad, calls = make_checker(2, 2)\nassert first_bad_build(2, is_bad) == 2, \"only the last build is bad\"",
+    "for n in range(1, 41):\n    for first in range(1, n + 1):\n        is_bad, calls = make_checker(n, first)\n        got = first_bad_build(n, is_bad)\n        assert got == first, f\"n = {n}, first bad = {first}: got {got}\"",
+    "is_bad, calls = make_checker(10**18, 3)\nassert first_bad_build(10**18, is_bad) == 3, \"10**18 builds, the third is the first bad one\"",
+    "is_bad, calls = make_checker(10**18, 10**18)\nassert first_bad_build(10**18, is_bad) == 10**18, \"only the very last build is bad\"",
+    "is_bad, calls = make_checker(10**18, 1)\nassert first_bad_build(10**18, is_bad) == 1",
+    "is_bad, calls = make_checker(10**18, 123456789012345678)\nassert first_bad_build(10**18, is_bad) == 123456789012345678",
+    "is_bad, calls = make_checker(10**18, 2**59 + 1)\nassert first_bad_build(10**18, is_bad) == 2**59 + 1\nassert len(calls) <= 64",
+    "is_bad, calls = make_checker(999_999_999_999_999_999, 500_000_000_000_000_000)\nassert first_bad_build(999_999_999_999_999_999, is_bad) == 500_000_000_000_000_000"
+   ],
+   "hints": [
+    "Check build `n // 2`. If it is bad, the first bad build is at or before it. If it is good, the first bad build is after it. Either way, half the builds are ruled out with one call.",
+    "Keep a range `lo..hi` that always contains the answer: start with `1..n`. Look at `mid = (lo + hi) // 2`. Bad: `hi = mid` (mid may be the answer). Good: `lo = mid + 1`.",
+    "Stop when `lo == hi`: that build is the answer. Each round halves the range, so 10¹⁸ builds take about log₂ 10¹⁸ ≈ 60 rounds, under the limit of 64."
+   ],
+   "solution": "def first_bad_build(n, is_bad):\n    lo, hi = 1, n                   # the answer is always in lo..hi\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if is_bad(mid):\n            hi = mid                # mid may be the first bad build\n        else:\n            lo = mid + 1            # the first bad build is after mid\n    return lo\n",
+   "explanation": "**The idea.** The builds look like good, good, ..., good, bad, bad, ..., bad: once a build is bad, every later one is. So one check in the middle rules out half of them: if build `mid` is bad, the first bad build is at `mid` or before it; if it is good, the first bad build is after it. Keep a range `lo..hi` that always contains the answer and halve it until one build is left. This is **binary search**, on the answers instead of on a list.\n\n**Why 64 is enough.** Each call halves the range. Starting from 10¹⁸ builds, the range is down to one after ⌈log₂ 10¹⁸⌉ = 60 calls. Checking build by build would need up to 10¹⁸ calls: this is the difference between O(log n) and O(n) that the lecture is about.\n\n**Complexity.** O(log n) calls to `is_bad` and O(1) extra space.\n\n**Mistakes to avoid.** `hi = mid - 1` when `mid` is bad: that can skip the answer, because `mid` itself may be the first bad build. `lo = mid` when `mid` is good: when `lo` and `hi` are next to each other, `mid` is `lo` again and the loop never ends. `while lo <= hi` with `hi = mid`: the same endless loop once `lo == hi`. Starting at `lo = 0`, which calls `is_bad(0)`, a build that does not exist. (`git bisect` does this same search over commits, which is why it finds a bad commit among 1,000 in about 10 tests.)"
   },
   "first-missing-positive": {
    "title": "First Missing Positive",
@@ -33867,6 +34435,51 @@
    ],
    "solution": "class QueueWithTwoStacks:\n    def __init__(self):\n        self._inbox = []      # new items are pushed here\n        self._outbox = []     # items waiting to leave, with the front of the queue on top\n\n    def push(self, x):\n        self._inbox.append(x)\n\n    def pop(self):\n        self._refill_outbox()\n        return self._outbox.pop()\n\n    def peek(self):\n        self._refill_outbox()\n        return self._outbox[-1]\n\n    def empty(self):\n        return not self._inbox and not self._outbox\n\n    def _refill_outbox(self):\n        if not self._outbox:                      # only when it is empty, or newer items would jump the queue\n            while self._inbox:\n                self._outbox.append(self._inbox.pop())    # pouring one stack into another reverses it\n",
    "explanation": "**The idea.** A stack reverses the order of what you put in, and two reversals restore it. New items are pushed onto an *inbox* stack. Items leave from an *outbox* stack. When the outbox is empty and you need the front item, pour the whole inbox into the outbox: the oldest item, which was at the bottom of the inbox, ends up on top.\n\n**The rule that keeps the order right.** Move items only when the outbox is *empty*. If you pour while the outbox still holds older items, the newer ones land on top of them and come out too early. `empty()` has to look at both stacks, because after a `pop` everything that is left may be in the outbox alone.\n\n**Why amortised O(1).** One `pop` may move many items, but each item is moved from the inbox to the outbox at most once in its life. So n operations cost O(n) in total, even though a single operation can cost O(n). Moving every item back and forth on each operation would make the last tests take minutes.\n\n**In practice.** `collections.deque` is a real queue with O(1) operations at both ends; use it outside of exercises like this one. The two-stack queue is still worth knowing: it comes up in interviews, and it is how queues are built in languages where lists are immutable stacks."
+  },
+  "range-sum": {
+   "title": "Sum of a Range",
+   "topic": "math-and-bits",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/04-time-complexity-1/README.md",
+   "description": "Add up every whole number from a to b with one formula, because b can be 10^18 and a loop would never finish.",
+   "related": [
+    {
+     "slug": "count-multiples-in-range",
+     "why": "Another question about a huge range, answered in O(1) with a formula instead of a loop."
+    },
+    {
+     "slug": "number-triangle-pattern",
+     "why": "The triangle whose size is 1 + 2 + ... + n, the sum this formula gives at once."
+    },
+    {
+     "slug": "count-factors",
+     "why": "Another loop you can shrink by thinking first: up to the square root instead of up to n."
+    }
+   ],
+   "statement": "Write `range_sum(a, b)`. Return `a + (a + 1) + ... + b`: the sum of every whole number from `a` to `b`, both included.\n\n- `-10**18 <= a <= b <= 10**18`\n- Return an exact integer, not a float.\n\n**Examples**\n\n```python\nrange_sum(1, 100)     # 5050\nrange_sum(3, 7)       # 25    (3+4+5+6+7)\nrange_sum(5, 5)       # 5\nrange_sum(-3, 3)      # 0\nrange_sum(-10, -1)    # -55\n```\n\nA loop gives the right answer for small ranges. But `b - a` can be 2 × 10¹⁸, and a loop that long would run for years: the tests include such ranges, and a run that takes too long is stopped. Find an O(1) formula.",
+   "starter": "def range_sum(a, b):\n    \"\"\"The sum a + (a + 1) + ... + b, both ends included.\"\"\"\n    ...\n",
+   "tests": [
+    "assert range_sum(1, 100) == 5050",
+    "assert range_sum(3, 7) == 25",
+    "assert range_sum(5, 5) == 5, \"a range of one number\"",
+    "assert range_sum(-3, 3) == 0, \"the negatives cancel the positives\"",
+    "assert range_sum(-10, -1) == -55",
+    "assert range_sum(0, 0) == 0",
+    "assert range_sum(-5, 10) == 40",
+    "assert all(range_sum(a, b) == sum(range(a, b + 1)) for a in range(-20, 21) for b in range(a, 21)), \"every small range from -20 to 20\"",
+    "assert type(range_sum(2, 9)) is int, \"return an exact int: divide with //, not /\"",
+    "assert range_sum(1, 10**18) == 500000000000000000500000000000000000, \"b = 10**18 needs a formula; a float loses the last digits\"",
+    "assert range_sum(-10**18, 10**18) == 0",
+    "assert range_sum(10**18 - 1, 10**18) == 1999999999999999999",
+    "assert range_sum(123456789, 987654321123) == 487730521396171515784260"
+   ],
+   "hints": [
+    "Write the numbers forwards and backwards and add them in pairs: `a + b`, `(a + 1) + (b - 1)`, ... Every pair has the same sum.",
+    "There are `b - a + 1` numbers, so there are `(b - a + 1) / 2` pairs, each worth `a + b`.",
+    "The sum is `(a + b) * (b - a + 1) // 2`. The product is always even, so `//` is exact. Do not use `/`: a float keeps only about 16 digits."
+   ],
+   "solution": "def range_sum(a, b):\n    count = b - a + 1                 # how many numbers are added\n    return (a + b) * count // 2       # the product is always even\n",
+   "explanation": "**The idea.** Pair the numbers from the two ends: `a + b`, `(a + 1) + (b - 1)`, `(a + 2) + (b - 2)`, ... Every pair adds up to `a + b`, and with `count = b - a + 1` numbers there are `count / 2` pairs. So the sum is `(a + b) * count / 2`. (This is Gauss's trick from lecture 4, starting at `a` instead of 1.)\n\n**Why `//` is exact.** `a + b` and `b - a` are both even or both odd, so `a + b` and `b - a + 1` are never both odd: their product is always even. Integer division by 2 loses nothing, also for negative numbers.\n\n**Complexity.** O(1): three arithmetic operations, whatever the range. A loop is O(b - a), which for a range of 10¹⁸ numbers is far beyond any time limit. (Python's integers can be any size, so strictly the cost grows with the number of digits, but that is a few dozen digits here.)\n\n**Mistakes to avoid.** Dividing with `/`: the answer for `range_sum(1, 10**18)` has 36 digits, and a float keeps about 16, so the last digits come out wrong. Dividing before multiplying (`(a + b) // 2 * count`) loses half a pair when `a + b` is odd. Counting `b - a` numbers instead of `b - a + 1`."
   },
   "rank-salaries-in-department": {
    "title": "Rank Salaries Within a Department",

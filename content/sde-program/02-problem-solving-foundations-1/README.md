@@ -2,7 +2,7 @@
 
 Bits, time complexity, arrays, prefix sums, 2D matrices and basic maths: the toolkit every later topic uses.
 
-Track 02 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). 3 of the 13 lectures below are written (**Ready**); the others are being added one lecture at a time and are marked *Soon* until then.
+Track 02 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). 4 of the 13 lectures below are written (**Ready**); the others are being added one lecture at a time and are marked *Soon* until then.
 
 ## Lectures
 
@@ -11,7 +11,7 @@ Track 02 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). 3 of the 13
 | 01 | [Introduction to Problem Solving](01-introduction-to-problem-solving/README.md) | 7 | **Ready** |
 | 02 | [Number Systems and Bit Manipulation](02-number-systems-and-bit-manipulation/README.md) | 3 | **Ready** |
 | 03 | [Bit Manipulation 2](03-bit-manipulation-2/README.md) | 3 | **Ready** |
-| 04 | [Time Complexity 1](04-time-complexity-1/README.md) | 16 | *Soon* |
+| 04 | [Time Complexity 1](04-time-complexity-1/README.md) | 16 | **Ready** |
 | 05 | [Time Complexity 2](05-time-complexity-2/README.md) | 12 | *Soon* |
 | 06 | [Arrays and Dynamic Arrays](06-arrays-and-dynamic-arrays/README.md) | 15 | *Soon* |
 | 07 | [Subarrays](07-subarrays/README.md) | 0 | *Soon* |
