@@ -36,3 +36,7 @@ __pycache__/
 # Local scratch and patch files
 _work_files_ignore/
 
+
+# Scratch folders that appeared in the repository root before: a Windows cache folder created by a stray path (%SystemDrive%), PDF extraction output.
+/%SystemDrive%/
+/.tmp-pdf-extract/
