@@ -1,0 +1,43 @@
+{
+  "title": "Number of 1 Bits",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/02-number-systems-and-bit-manipulation/README.md",
+  "description": "Count the 1 bits of a 32-bit unsigned integer with & and >>, one bit at a time.",
+  "related": [
+    {
+      "slug": "counting-bits",
+      "why": "The same count for every number from 0 to n, reusing the answers you already have."
+    },
+    {
+      "slug": "bit-toolkit",
+      "why": "Reading one bit at a time with a mask, the building block of this loop."
+    },
+    {
+      "slug": "single-number",
+      "why": "Another problem that is one short loop once you think in bits."
+    }
+  ],
+  "statement": "Write `count_ones(n)`. `n` is a whole number from `0` to `2**32 - 1` (a 32-bit unsigned integer). Return how many of its bits are `1`.\n\nThis count has several names: the **population count**, the **popcount** or the **Hamming weight**.\n\n**Examples**\n\n```python\ncount_ones(11)            # 3     (11 is 1011)\ncount_ones(128)           # 1     (10000000)\ncount_ones(0)             # 0\ncount_ones(4294967295)    # 32    (2**32 - 1)\n```\n\n`bin(n).count(\"1\")` and, from Python 3.10, `n.bit_count()` would do it in one line. Write it with `&` and `>>` instead, the way an interviewer asks for it and the way you would in a language without those helpers.",
+  "starter": "def count_ones(n):\n    \"\"\"Return how many bits of n (0 <= n < 2**32) are 1.\"\"\"\n    ...\n",
+  "tests": [
+    "assert count_ones(11) == 3",
+    "assert count_ones(128) == 1",
+    "assert count_ones(0) == 0",
+    "assert count_ones(1) == 1",
+    "assert count_ones(4294967295) == 32",
+    "assert count_ones(2**31) == 1, \"the top bit of 32 counts too\"",
+    "assert count_ones(0b10110100) == 4",
+    "assert count_ones(255) == 8",
+    "assert all(count_ones(n) == bin(n).count(\"1\") for n in range(4096))",
+    "values = [(k * 2654435761) % 2**32 for k in range(20_000)]",
+    "assert [count_ones(v) for v in values] == [bin(v).count(\"1\") for v in values], \"wrong for some large 32-bit values\""
+  ],
+  "hints": [
+    "`n & 1` is the last bit of `n`: 1 if it is set, 0 if not.",
+    "After you look at the last bit, throw it away with `n >>= 1`, so the next bit becomes the last. Stop when `n` is 0.",
+    "Add `n & 1` to a counter on every step. The loop runs once per bit, at most 32 times. Make sure the condition is `while n`, not `while n > 1`, or the top bit is never counted."
+  ],
+  "solution": "def count_ones(n):\n    count = 0\n    while n:\n        count += n & 1     # is the last bit 1?\n        n >>= 1            # drop it; the next bit becomes the last\n    return count\n",
+  "explanation": "**The idea.** `n & 1` reads the last bit; `n >>= 1` removes it. Repeat until nothing is left, adding up the bits you read.\n\n**Complexity.** One step per bit of `n`: at most 32 for a 32-bit number, so O(1) for a fixed width, or O(log n) in general.\n\n**Faster.** `n &= n - 1` clears the **lowest 1 bit** in one step (subtracting 1 turns that 1 into 0 and every 0 below it into 1). Counting how many times you can do that before `n` is 0 takes one step per **1 bit**, not per bit. The next lecture explains why it works.\n\n**In JavaScript** the same loop needs `n >>>= 1`, not `n >>= 1`: bitwise operators there work on 32-bit signed integers, so `2**31` reads as negative, `>>` keeps copying its sign bit in, and the loop never ends.\n\n**Mistakes to avoid.** `while n > 1` (the top bit is never counted). Shifting by more than 1. Counting the length of the binary string instead of its 1s."
+}

@@ -1,0 +1,45 @@
+{
+  "title": "Add Binary Strings",
+  "topic": "strings-and-parsing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/02-number-systems-and-bit-manipulation/README.md",
+  "description": "Add two binary numbers given as strings of up to 10,000 digits, column by column with a carry.",
+  "related": [
+    {
+      "slug": "add-two-numbers",
+      "why": "The same column-by-column addition with a carry, on linked lists of decimal digits."
+    },
+    {
+      "slug": "convert-to-base",
+      "why": "Writing a number in base 2 (or any base) in the first place."
+    },
+    {
+      "slug": "string-to-integer",
+      "why": "Reading digits from a string one at a time, with the edge cases that come with it."
+    }
+  ],
+  "statement": "Write `add_binary(a, b)`. `a` and `b` are binary numbers written as strings of `0`s and `1`s. Return their sum, also as a binary string.\n\n- Each string has 1 to 10,000 digits and no leading zeros, except the number zero itself, which is `\"0\"`.\n- The answer must have no leading zeros either.\n\n**Examples**\n\n```python\nadd_binary(\"11\", \"1\")        # \"100\"    (3 + 1)\nadd_binary(\"1010\", \"1011\")   # \"10101\"  (10 + 11)\nadd_binary(\"0\", \"0\")         # \"0\"\n```\n\nPython could turn both strings into numbers with `int(a, 2)` and back with `bin`, because its integers have no size limit. In most languages a 10,000-digit number does not fit in any integer type, so add the strings the way you add on paper: right to left, one column at a time.",
+  "starter": "def add_binary(a, b):\n    \"\"\"Return the sum of the binary strings a and b, as a binary string.\"\"\"\n    ...\n",
+  "tests": [
+    "assert add_binary(\"11\", \"1\") == \"100\"",
+    "assert add_binary(\"1010\", \"1011\") == \"10101\"",
+    "assert add_binary(\"0\", \"0\") == \"0\"",
+    "assert add_binary(\"1\", \"0\") == \"1\"",
+    "assert add_binary(\"0\", \"1\") == \"1\"",
+    "assert add_binary(\"1\", \"1\") == \"10\", \"do not forget the last carry\"",
+    "assert add_binary(\"1111\", \"1\") == \"10000\"",
+    "assert add_binary(\"1\", \"111\") == \"1000\", \"the shorter string can be either one\"",
+    "assert add_binary(\"100\", \"110010\") == \"110110\"",
+    "ones = \"1\" * 10_000",
+    "assert add_binary(ones, \"1\") == \"1\" + \"0\" * 10_000, \"a carry that runs through 10,000 digits\"",
+    "pattern = \"10\" * 5_000",
+    "assert add_binary(pattern, pattern) == pattern + \"0\", \"adding a number to itself doubles it: one 0 more on the right\""
+  ],
+  "hints": [
+    "Start from the **last** character of each string, as in long addition, and keep a `carry` (0 or 1).",
+    "In each column, `total = carry + digit of a + digit of b` (a string that has run out adds 0). Write `total % 2` and carry `total // 2`.",
+    "Keep going while either string has digits **or the carry is 1**, or `\"1\" + \"1\"` gives `\"0\"`. You collect the digits backwards, so reverse them at the end."
+  ],
+  "solution": "def add_binary(a, b):\n    i, j = len(a) - 1, len(b) - 1\n    carry = 0\n    out = []\n    while i >= 0 or j >= 0 or carry:\n        total = carry\n        if i >= 0:\n            total += int(a[i])\n            i -= 1\n        if j >= 0:\n            total += int(b[j])\n            j -= 1\n        out.append(str(total % 2))   # the digit that stays in this column\n        carry = total // 2           # the digit that moves left\n    return \"\".join(reversed(out))\n",
+  "explanation": "**The idea.** Long addition in base 2. Walk both strings from the right with one index each. A column's total is at most 1 + 1 + 1 = 3, so write `total % 2` and carry `total // 2`. A string that runs out simply stops adding.\n\n**Complexity.** O(max(len(a), len(b))) time; the output list is the only extra space.\n\n**Why not `bin(int(a, 2) + int(b, 2))[2:]`?** In Python it works and is fast. But it hides the algorithm the question is testing, and in a language with fixed-width integers the conversion overflows long before 10,000 digits.\n\n**Mistakes to avoid.** Stopping when both strings run out while a carry is still 1. Forgetting to reverse the digits. Padding the shorter string with zeros on the **right** instead of the left. Writing the carry into the column and carrying the digit (swapping `%` and `//`)."
+}

@@ -22,8 +22,8 @@
 | Interesting Array | Code | Easy | *Soon* |
 | Min XOR value | Code | Medium | *Soon* |
 | Different Bits Sum Pairwise | Code | Medium | *Soon* |
-| Number of 1 Bits | Code | Easy | *Soon* |
-| Add Binary Strings | Code | Easy | *Soon* |
+| Number of 1 Bits | Code | Easy | [Solve it now](/practice/code/number-of-1-bits/) |
+| Add Binary Strings | Code | Easy | [Solve it now](/practice/code/add-binary-strings/) |
 
 ---
 

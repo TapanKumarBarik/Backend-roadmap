@@ -1,0 +1,47 @@
+{
+  "title": "Bit Toolkit: Get, Set, Clear and Toggle",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/02-number-systems-and-bit-manipulation/README.md",
+  "description": "Write the four one-line bit operations every bit trick is built from: get, set, clear and toggle bit i.",
+  "related": [
+    {
+      "slug": "number-of-1-bits",
+      "why": "Reading every bit of a number, one after another."
+    },
+    {
+      "slug": "single-number",
+      "why": "XOR, the operator behind toggle, finding the one value without a partner."
+    },
+    {
+      "slug": "subsets",
+      "why": "Each subset of n items is an n-bit mask: bit i says whether item i is in."
+    }
+  ],
+  "statement": "Write four functions. In each, `x` is a whole number from `0` to `2**64 - 1`, and `i` is a bit position from `0` (the rightmost bit, worth 1) to `63`.\n\n| Function | Returns |\n|---|---|\n| `get_bit(x, i)` | `1` if bit `i` of `x` is set, else `0` |\n| `set_bit(x, i)` | `x` with bit `i` made 1 |\n| `clear_bit(x, i)` | `x` with bit `i` made 0 |\n| `toggle_bit(x, i)` | `x` with bit `i` flipped |\n\nEvery other bit stays as it was, and setting a bit that is already set (or clearing one that is already clear) changes nothing.\n\n**Examples**, with `x = 0b1010` (10):\n\n```python\nget_bit(0b1010, 3)       # 1\nget_bit(0b1010, 2)       # 0\nset_bit(0b1010, 0)       # 0b1011    (11)\nclear_bit(0b1010, 3)     # 0b0010    (2)\ntoggle_bit(0b1010, 1)    # 0b1000    (8)\n```\n\n`get_bit` returns `0` or `1`, never the value of the bit (`8` for bit 3). Each one is a single line with `&`, `|`, `^`, `~`, `<<` or `>>`.",
+  "starter": "def get_bit(x, i):\n    \"\"\"1 if bit i of x is set, else 0.\"\"\"\n    ...\n\n\ndef set_bit(x, i):\n    \"\"\"x with bit i made 1.\"\"\"\n    ...\n\n\ndef clear_bit(x, i):\n    \"\"\"x with bit i made 0.\"\"\"\n    ...\n\n\ndef toggle_bit(x, i):\n    \"\"\"x with bit i flipped.\"\"\"\n    ...\n",
+  "tests": [
+    "assert get_bit(0b1010, 1) == 1",
+    "assert get_bit(0b1010, 2) == 0",
+    "assert get_bit(0b1010, 3) == 1, \"return 1, not the value of the bit (8)\"",
+    "assert get_bit(0b1010, 0) == 0",
+    "assert set_bit(0b1010, 0) == 0b1011",
+    "assert set_bit(0b1010, 1) == 0b1010, \"setting a bit that is already 1 changes nothing\"",
+    "assert clear_bit(0b1010, 3) == 0b0010",
+    "assert clear_bit(0b1010, 0) == 0b1010, \"clearing a bit that is already 0 changes nothing\"",
+    "assert toggle_bit(0b1010, 2) == 0b1110",
+    "assert toggle_bit(0b1010, 1) == 0b1000",
+    "assert set_bit(0, 63) == 2**63",
+    "assert clear_bit(2**64 - 1, 63) == 2**63 - 1",
+    "assert get_bit(2**63, 63) == 1 and get_bit(2**63, 62) == 0",
+    "assert all(toggle_bit(toggle_bit(x, i), i) == x for x in (0, 5, 2**40 + 3) for i in range(64)), \"toggling twice gives back x\"",
+    "assert all(get_bit(set_bit(x, i), i) == 1 and get_bit(clear_bit(x, i), i) == 0 for x in (0, 2**64 - 1, 0xF0F0) for i in range(64))"
+  ],
+  "hints": [
+    "`1 << i` is a number with a single 1, at position `i`. It is the **mask** for bit `i`.",
+    "OR with the mask makes the bit 1, XOR with it flips the bit, and AND with `~mask` (all 1s except bit `i`) makes it 0. The other bits are untouched in all three.",
+    "For `get_bit`, `x & (1 << i)` is either 0 or `2**i`, not 0 or 1. Shift the bit down to position 0 first, then keep only it: `(x >> i) & 1`."
+  ],
+  "solution": "def get_bit(x, i):\n    return (x >> i) & 1          # move bit i to the end, keep only it\n\n\ndef set_bit(x, i):\n    return x | (1 << i)          # OR with 1 makes it 1\n\n\ndef clear_bit(x, i):\n    return x & ~(1 << i)         # AND with 0 makes it 0\n\n\ndef toggle_bit(x, i):\n    return x ^ (1 << i)          # XOR with 1 flips it\n",
+  "explanation": "**The idea.** Build the mask `1 << i`, then pick the operator whose rule does the job on one column and leaves the others alone:\n\n- `x | mask`: OR with 1 is 1, OR with 0 changes nothing.\n- `x & ~mask`: `~mask` has a 0 only at bit `i`; AND with 0 is 0, AND with 1 changes nothing.\n- `x ^ mask`: XOR with 1 flips, XOR with 0 changes nothing.\n- `(x >> i) & 1`: slide bit `i` down to position 0, then keep only that bit.\n\n**Complexity.** O(1) each.\n\n**Where you will use them.** Permission and feature flags (`mode | WRITE`, `mode & ~WRITE`), bit masks as sets (the next lecture's subsets), and almost every bit trick, which is one of these four applied in a loop.\n\n**Mistakes to avoid.** Returning `x & (1 << i)` from `get_bit` (8 instead of 1). Using `^` to set or clear (it flips a bit that was already right). `x & (1 << i)` to clear (that keeps only bit `i` and clears everything else). Writing `~1 << i` (which shifts `~1`) instead of `~(1 << i)`."
+}

@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 723,
-    "exists": 37
+    "todo": 721,
+    "exists": 39
   },
   "problems": [
     {
@@ -7381,8 +7381,8 @@
       "companies": [],
       "description": "Count the number of set bits (1s) in the binary representation of an unsigned integer.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "number-of-1-bits",
+      "status": "exists"
     },
     {
       "slug": "number-of-open-doors",
@@ -9539,8 +9539,8 @@
       "companies": [],
       "description": "Add two binary numbers given as strings and return their sum as a binary string.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "add-binary-strings",
+      "status": "exists"
     },
     {
       "slug": "amazing-subarrays",
