@@ -36,6 +36,8 @@ A payments startup needs to launch an API, a webhook processor, and a back-offic
 
 ## 2. Anatomy: The Shared Responsibility Stack
 
+**Infrastructure & Platform (IaaS vs PaaS)**
+
 ```mermaid
 flowchart LR
     subgraph IaaS["IaaS (EC2 / GCE)"]
@@ -46,6 +48,12 @@ flowchart LR
         P1["You: App + Data + Config"]
         P2["Cloud: Runtime + OS + Hypervisor + Physical"]
     end
+```
+
+**Serverless & Managed (FaaS vs SaaS)**
+
+```mermaid
+flowchart LR
     subgraph FaaS["FaaS (Lambda / Cloud Functions)"]
         F1["You: Function Code + Event Triggers"]
         F2["Cloud: Scaling + Runtime + OS + Hypervisor + Physical"]
@@ -146,26 +154,32 @@ How service model choices fail under real-world pressure:
 
 ## 7. Mechanism Deep Dive: Request Lifecycle Across Models
 
+**Step 1: IaaS / PaaS Warm Path (Always-On)**
+
 ```mermaid
 sequenceDiagram
     participant C as Client
     participant LB as Load Balancer / API GW
     participant P as PaaS / IaaS Warm Worker
-    participant F as FaaS Control Plane
-    participant W as FaaS Sandbox
 
-    Note over C,P: IaaS / PaaS (Always-On)
     C->>LB: HTTPS Request
     LB->>P: Forward to warm process
     P->>P: Execute using existing DB pool
     P-->>C: 200 OK (10-30 ms)
+```
 
-    Note over C,W: FaaS (Cold Start Path)
-    C->>LB: HTTPS Request
-    LB->>F: Invoke Function
-    F->>W: Allocate microVM + load image + run init()
+**Step 2: FaaS Cold Start Path**
+
+```mermaid
+sequenceDiagram
+    participant C as Client / API GW
+    participant F as FaaS Control Plane
+    participant W as FaaS Sandbox
+
+    C->>F: HTTPS Request / Invoke Function
+    F->>W: Allocate microVM + load image + init()
     W->>W: Execute handler + open new DB conn
-    W-->>C: 200 OK (250-2,000 ms on cold start)
+    W-->>C: 200 OK (250-2,000 ms cold start)
 ```
 
 | Question | Answer |
@@ -211,16 +225,18 @@ A well-documented industry pattern (exemplified by Amazon Prime Video's 2023 arc
 - **The fix:** Consolidating the distributed serverless steps into a single-process **containerized service (ECS/EC2)** kept intermediate frame buffers in local memory instead of serializing across S3 and step transitions.
 - **The result:** **~90% infrastructure cost reduction** and higher throughput without changing business logic.
 
+**Before: High-Frequency FaaS Pipeline (High Overhead)**
+
+```mermaid
+flowchart TD
+    S1["Step Function"] --> L1["Lambda 1"] --> S3A["S3 Temp"] --> L2["Lambda 2"]
+```
+
+**After: Consolidated Container Service (90% Lower Cost)**
+
 ```mermaid
 flowchart LR
-    subgraph Before["High-Frequency FaaS Pipeline (High Overhead)"]
-        S1["Step Function"] --> L1["Lambda 1"]
-        L1 --> S3A["S3 Temp"]
-        S3A --> L2["Lambda 2"]
-    end
-    subgraph After["Consolidated Container Service (90% Lower Cost)"]
-        C1["ECS / EC2 Container"] --> M1["In-Memory Pipeline"]
-    end
+    C1["ECS / EC2 Container"] --> M1["In-Memory Pipeline"]
 ```
 
 **Lesson:** FaaS shines for coarse-grained, bursty events. When a tight loop runs millions of times per hour with heavy intermediate state, moving left to CaaS/IaaS removes serialization and per-transition taxes.

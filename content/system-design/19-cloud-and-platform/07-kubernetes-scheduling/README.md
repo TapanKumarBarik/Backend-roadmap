@@ -37,15 +37,22 @@ A payments API pod is running fine on a 16-vCPU, 64 GiB node until 09:00 UTC whe
 
 ## 2. Anatomy: Scheduling Pipeline, Cgroups & Eviction
 
+**Step 1: kube-scheduler Pipeline (Filtering, Scoring & Binding)**
+
 ```mermaid
-flowchart LR
+flowchart TD
     P["Pending Pod (Requests and Limits)"] --> F["1. Filtering (Predicates): Fit CPU/Mem, Taints, Affinity"]
     F --> S["2. Scoring (Priorities): LeastAllocated, TopologySpread"]
     S --> B["3. Binding: Pod assigned to Node"]
-    B --> K["kubelet creates cgroups"]
-    K --> CPU["CPU: cfs_quota_us (Throttles on Limit)"]
-    K --> MEM["Memory: memory.max (OOMKilled 137 on Limit)"]
-    K --> EV["Node Pressure Eviction: BestEffort -> Burstable -> Guaranteed"]
+```
+
+**Step 2: kubelet Cgroups & Node Pressure Eviction**
+
+```mermaid
+flowchart LR
+    K["kubelet creates cgroups"] --> CPU["CPU: cfs_quota_us<br/>(Throttles on Limit)"]
+    K --> MEM["Memory: memory.max<br/>(OOMKilled 137 on Limit)"]
+    K --> EV["Node Pressure Eviction:<br/>BestEffort -> Burstable -> Guaranteed"]
 ```
 
 The `kube-scheduler` never looks at *actual* real-time CPU or memory usage on a node; it only sums the **requests** of pods already bound to that node. Once scheduled, the Linux kernel enforces **limits** via cgroups v1/v2.
@@ -136,13 +143,13 @@ What happens when you overcommit memory (`request < limit`) across a 10-node clu
 
 ## 7. Protocol Deep Dive: Pod Eviction vs Voluntary Drain
 
+**Step 1: Eviction API & PDB Check**
+
 ```mermaid
 sequenceDiagram
     participant Op as Cluster Upgrade / Drain
     participant API as kube-apiserver
     participant PDB as PDB Controller
-    participant K as kubelet
-    participant App as App Pod
 
     Op->>API: POST /eviction (Pod A)
     API->>PDB: Check disruptionsAllowed > 0?
@@ -150,12 +157,22 @@ sequenceDiagram
         PDB-->>API: 429 Too Many Requests
         API-->>Op: Retry later (Pod A stays up)
     else disruptionsAllowed >= 1
-        PDB->>PDB: Decrement disruptionsAllowed
-        API->>K: Terminate Pod A
-        K->>App: SIGTERM (preStop hook runs)
-        Note over App: Drain in-flight requests (< 30s)
-        App-->>K: Exit 0 (or SIGKILL after 30s)
+        PDB-->>API: Decrement & approve eviction
     end
+```
+
+**Step 2: Graceful Termination on Node**
+
+```mermaid
+sequenceDiagram
+    participant API as kube-apiserver
+    participant K as kubelet
+    participant App as App Pod
+
+    API->>K: Terminate Pod A
+    K->>App: SIGTERM (preStop hook runs)
+    Note over App: Drain in-flight requests (< 30s)
+    App-->>K: Exit 0 (or SIGKILL after 30s)
 ```
 
 | Question | Answer |
@@ -199,15 +216,25 @@ sequenceDiagram
 
 During a routine EKS node-group AMI upgrade, 40% of nodes failed to drain for 3 hours, while remaining nodes suffered cascading `OOMKilled` restarts on the checkout service.
 
+**Step 1: PDB Deadlock Blocks Node Drain**
+
 ```mermaid
 sequenceDiagram
     participant Upgrade as EKS Node Upgrade
     participant PDB as Auth PDB (minAvailable: 2, replicas: 2)
-    participant Node as Healthy Nodes
-    participant Checkout as Checkout Pod (Burstable 1Gi/4Gi)
 
     Upgrade->>PDB: Evict Auth Pod
     PDB-->>Upgrade: 429 Blocked (0 disruptions allowed)
+```
+
+**Step 2: Batch Reschedule Triggers OOM Storm**
+
+```mermaid
+sequenceDiagram
+    participant Upgrade as EKS Node Upgrade
+    participant Node as Healthy Nodes
+    participant Checkout as Checkout Pod (Burstable 1Gi/4Gi)
+
     Upgrade->>Node: Other batch pods reschedule here
     Node->>Checkout: Memory pressure triggers eviction
     Checkout-->>Node: OOMKilled (Exit 137) -> CrashLoopBackOff

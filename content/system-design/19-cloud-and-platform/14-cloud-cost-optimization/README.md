@@ -36,18 +36,22 @@ A startup provisions 40 `c6i.4xlarge` (16 vCPU, 32 GB RAM) VMs at launch to be "
 
 ## 2. Anatomy: The Three-Layer Compute & Storage Optimization Stack
 
+**Part A: Compute Mix (Rate + Usage Optimization)**
+
 ```mermaid
 flowchart LR
-    subgraph compute["Compute Mix (Rate + Usage Optimization)"]
-        Base["Steady Baseline (24/7 Floor)"] -->|1-yr / 3-yr Savings Plan| R1["40-65% Discount"]
-        Peak["Predictable Daytime Peak"] -->|Autoscale + On-Demand| R2["Pay Only When Active"]
-        Batch["Fault-Tolerant Batch / Stateless"] -->|Spot + Instance Diversification| R3["60-90% Discount"]
-    end
-    subgraph storage["Storage Lifecycle Tiers"]
-        S1["Hot (0-30d): S3 Standard"] --> S2["Warm (30-90d): Standard-IA"]
-        S2 --> S3["Cold (90-365d): Glacier Instant"]
-        S3 --> S4["Archive (365d+): Deep Archive / Expire"]
-    end
+    Base["Steady Baseline (24/7)"] -->|"1-yr / 3-yr<br/>Savings Plan"| R1["40-65% Discount"]
+    Peak["Predictable Daytime Peak"] -->|"Autoscale +<br/>On-Demand"| R2["Pay Only When Active"]
+    Batch["Fault-Tolerant Batch"] -->|"Spot +<br/>Diversification"| R3["60-90% Discount"]
+```
+
+**Part B: Storage Lifecycle Tiers**
+
+```mermaid
+flowchart TD
+    S1["Hot (0-30d): S3 Standard"] --> S2["Warm (30-90d): Standard-IA"]
+    S2 --> S3["Cold (90-365d): Glacier Instant"]
+    S3 --> S4["Archive (365d+): Deep Archive / Expire"]
 ```
 
 A well-architected fleet never runs 100% On-Demand and never runs 100% Spot. It uses a **portfolio strategy**:
@@ -143,15 +147,12 @@ $$(5{,}000 \times 0.023) + (10{,}000 \times 0.0125) + (45{,}000 \times 0.004) = 
 sequenceDiagram
     participant Cloud as "Cloud Control Plane"
     participant Agent as "Node Termination Handler"
-    participant K8s as "Kubernetes API / Worker"
-    participant LB as "Load Balancer / Queue"
+    participant K8s as "K8s API & Load Balancer"
 
-    Cloud->>Agent: 2-minute Interruption Notice (Metadata / EventBridge)
-    Agent->>K8s: Cordon node (no new pods/tasks scheduled)
-    Agent->>LB: Deregister from Target Group / Stop pulling queue
+    Cloud->>Agent: 2-min Interruption Notice (Metadata)
+    Agent->>K8s: Cordon node & deregister from LB
     Agent->>K8s: Send SIGTERM to pods (graceful drain)
-    K8s->>K8s: Checkpoint batch progress / finish in-flight HTTP
-    Note over Cloud,K8s: 120 seconds elapse
+    Note over K8s: Checkpoint batch / finish in-flight HTTP (120s)
     Cloud->>Agent: Terminate Spot Instance
 ```
 
@@ -190,7 +191,7 @@ sequenceDiagram
 **Incident:** A data engineering team enabled an S3 Lifecycle rule to transition 400 million JSON telemetry objects from S3 Standard to S3 Glacier Flexible Retrieval after 7 days, expecting to cut their $9,000/month storage bill by 80%. Instead, the next month's AWS bill spiked by **$42,000**.
 
 ```mermaid
-flowchart LR
+flowchart TD
     A["400M Tiny JSON Files (Avg 2 KB = 800 GB)"] -->|Lifecycle Transition| B["Glacier Transition Fee ($0.03 per 1,000 req)"]
     B --> C["400,000 * $0.03 = $12,000 One-Time"]
     A -->|Metadata Overhead| D["40 KB Glacier Metadata + 128 KB Min Billable"]

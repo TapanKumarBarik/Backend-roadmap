@@ -37,15 +37,23 @@ An engineer creates an S3 bucket and an RDS security group rule manually in the 
 
 ## 2. Anatomy: The Terraform Reconciliation & DAG Pipeline
 
+**Step 1: Planning & Policy Review**
+
 ```mermaid
-flowchart LR
-    HCL["Desired State (HCL + Modules)"] --> PLAN["terraform plan"]
-    STATE["Remote State (S3/GCS + Lock)"] --> PLAN
-    CLOUD["Live Cloud APIs (Refresh)"] --> PLAN
-    PLAN -->|"Execution Plan (DAG)"| REVIEW["PR Review + Policy Check (OPA/Checkov)"]
-    REVIEW -->|"Approved"| APPLY["terraform apply (Acquires Lock)"]
-    APPLY -->|"Parallel API Calls"| CLOUD
-    APPLY -->|"Writes New State + Releases Lock"| STATE
+flowchart TD
+    HCL["Desired State<br/>(HCL + Modules)"] --> PLAN["terraform plan"]
+    STATE["Remote State<br/>(S3/GCS + Lock)"] --> PLAN
+    CLOUD["Live Cloud APIs<br/>(Refresh)"] --> PLAN
+    PLAN -->|"Execution Plan (DAG)"| REVIEW["PR Review + Policy (OPA/Checkov)"]
+```
+
+**Step 2: Locking, Apply & State Update**
+
+```mermaid
+flowchart TD
+    REVIEW["Approved PR"] --> APPLY["terraform apply (Acquires Lock)"]
+    APPLY -->|"Parallel API Calls"| CLOUD["Live Cloud APIs"]
+    APPLY -->|"Writes New State + Releases Lock"| STATE["Remote State (S3/GCS + Lock)"]
 ```
 
 Terraform builds a **Directed Acyclic Graph (DAG)** of resource dependencies so independent resources (e.g., 3 subnets) are created in parallel while dependent resources (e.g., RDS instance waiting on subnet group) run in strict topological order.
@@ -122,24 +130,32 @@ Terraform state is **plaintext JSON**—even if a variable is marked `sensitive 
 
 ## 7. Protocol Deep Dive: `plan` / `apply` & Drift Detection
 
+**Step 1: `terraform plan` & Drift Refresh**
+
 ```mermaid
 sequenceDiagram
-    participant Dev as Engineer / PR
-    participant CI as CI Runner (Atlantis / GitHub Actions)
-    participant Lock as State Lock (S3 / DynamoDB)
-    participant S3 as Remote State
+    participant CI as CI Runner (Atlantis / GHA)
+    participant S3 as State & Lock (S3 / DDB)
     participant Cloud as Cloud Provider API
 
-    Dev->>CI: Open PR with HCL change
-    CI->>Lock: Acquire read/plan lock
-    CI->>S3: Fetch terraform.tfstate
+    Note over CI: Engineer opens PR with HCL change
+    CI->>S3: Acquire read lock & fetch tfstate
     CI->>Cloud: Refresh live attributes (Read-only)
-    CI-->>Dev: Post exact plan diff (+/-/~) on PR
-    Dev->>CI: Merge PR (Approve)
-    CI->>Lock: Acquire exclusive write lock
+    Note over CI: Post exact plan diff (+/-/~) on PR
+```
+
+**Step 2: `terraform apply` & State Commit**
+
+```mermaid
+sequenceDiagram
+    participant CI as CI Runner (Atlantis / GHA)
+    participant S3 as State & Lock (S3 / DDB)
+    participant Cloud as Cloud Provider API
+
+    Note over CI: PR approved & merged
+    CI->>S3: Acquire exclusive write lock
     CI->>Cloud: Execute DAG mutations
-    CI->>S3: Write updated terraform.tfstate
-    CI->>Lock: Release lock
+    CI->>S3: Write updated tfstate & release lock
 ```
 
 | Question | Answer |
@@ -183,11 +199,10 @@ sequenceDiagram
 An engineer refactored a Terraform module by renaming an `aws_db_subnet_group` resource and moving it into a child module. In the PR comment, the `terraform plan` output was 400 lines long and buried `-/+ aws_db_instance.primary must be replaced` at line 320.
 
 ```mermaid
-flowchart LR
+flowchart TD
     REF["Module Refactor (No moved{} block)"] --> PLAN["Plan: -/+ destroy & recreate RDS"]
-    PLAN -->|"Reviewer skims 400-line plan"| APPLY["CI runs terraform apply"]
-    APPLY -->|"No prevent_destroy = true"| DEL["Terraform calls DeleteDBInstance"]
-    DEL --> OUT["SEV-1: Production DB deleted (4h PITR restore)"]
+    PLAN -->|"400-line plan skimmed"| APPLY["CI runs terraform apply (No prevent_destroy)"]
+    APPLY --> DEL["DeleteDBInstance -> SEV-1 (4h PITR restore)"]
 ```
 
 - **Root Cause:** (1) No `moved {}` block was used during refactoring, (2) `lifecycle { prevent_destroy = true }` was missing on `aws_db_instance`, and (3) no OPA policy blocked `delete` actions on stateful resources in CI.

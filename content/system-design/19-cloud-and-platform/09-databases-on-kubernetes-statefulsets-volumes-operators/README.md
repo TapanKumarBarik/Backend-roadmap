@@ -36,17 +36,27 @@ A team deploys Postgres using a standard Kubernetes `Deployment` with an `emptyD
 
 ## 2. Anatomy: StatefulSet + Headless Service + Operator
 
+**Step 1: Operator Control & StatefulSet Pod-to-Volume Binding**
+
 ```mermaid
-flowchart LR
+flowchart TD
+    OP["DB Operator (CRDs + Controller)"] -->|"Promotes & updates labels"| SS["StatefulSet (pg-0, pg-1, pg-2)"]
+    SS --> P0["pg-0<br/>(Primary)"]
+    SS --> P1["pg-1<br/>(Sync Replica)"]
+    SS --> P2["pg-2<br/>(Async Replica)"]
+    P0 --- V0["PVC-0<br/>(EBS gp3 AZ-a)"]
+    P1 --- V1["PVC-1<br/>(EBS gp3 AZ-b)"]
+    P2 --- V2["PVC-2<br/>(EBS gp3 AZ-c)"]
+```
+
+**Step 2: Client Read/Write Routing & WAL Archiving**
+
+```mermaid
+flowchart TD
     APP["App Pod"] -->|"Writes -> Primary DNS"| RW["pg-rw Service"]
     APP -->|"Reads -> Replica DNS"| RO["pg-ro Service"]
-    OP["DB Operator (CRDs + Controller)"] -->|"Promotes & updates labels"| SS["StatefulSet (pg-0, pg-1, pg-2)"]
-    SS --> P0["pg-0 (Primary)"]
-    SS --> P1["pg-1 (Sync Replica)"]
-    SS --> P2["pg-2 (Async Replica)"]
-    P0 --- V0["PVC-0 (EBS gp3 AZ-a)"]
-    P1 --- V1["PVC-1 (EBS gp3 AZ-b)"]
-    P2 --- V2["PVC-2 (EBS gp3 AZ-c)"]
+    RW --> P0["pg-0 (Primary)"]
+    RO --> P1["pg-1 / pg-2 (Replicas)"]
     P0 -.->|"WAL Archive"| S3["Object Storage (S3/GCS)"]
 ```
 
@@ -129,17 +139,27 @@ A StatefulSet has a 100 GiB PVC with `allowVolumeExpansion: true`, but nobody co
 
 ## 7. Protocol Deep Dive: Operator Failover vs Raw StatefulSet
 
+**Step 1: Failure Detection & Primary Fencing**
+
 ```mermaid
 sequenceDiagram
     participant K as K8s API / Lease
     participant OP as DB Operator
     participant P0 as pg-0 (Primary, Node A)
+
+    Note over P0: Node A crashes (kubelet heartbeat lost)
+    OP->>K: Check Lease expiration (10s)
+    OP->>P0: Health check fails + Fence pg-0
+```
+
+**Step 2: Replica Promotion & Service Cutover**
+
+```mermaid
+sequenceDiagram
+    participant OP as DB Operator
     participant P1 as pg-1 (Replica, Node B)
     participant SVC as pg-rw Service
 
-    Note over P0: Node A crashes (kubelet heartbeat lost)
-    OP->>P0: Health check fails + Lease expires (10s)
-    OP->>P0: Fence pg-0 (revoke write / isolate)
     OP->>P1: Promote pg-1 to Primary (pg_ctl promote)
     OP->>SVC: Update selector label (pg-1 role=primary)
     SVC-->>P1: Traffic routes to pg-1 (RTO ~17s)
@@ -186,15 +206,14 @@ A team ran a single-instance PostgreSQL StatefulSet (`replicas: 1`) on EKS with 
 
 ```mermaid
 sequenceDiagram
-    participant N1 as Node 1 (Hung)
     participant API as K8s Control Plane
     participant N2 as Node 2 (Healthy)
     participant EBS as EBS Volume (RWO)
 
-    Note over N1: Kernel hang (5 min node-monitor-grace-period)
+    Note over API: Node 1 kernel hang (5m node-monitor-grace-period)
     API->>N2: Schedule replacement pg-0
     N2->>EBS: Attach EBS volume
-    EBS-->>N2: FailedAttachVolume (Multi-Attach error: still attached to Node 1)
+    EBS-->>N2: FailedAttachVolume (still attached to Node 1)
     Note over N2: pg-0 stuck in ContainerCreating for 12 minutes
 ```
 

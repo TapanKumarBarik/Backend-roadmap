@@ -35,19 +35,27 @@ A user in Tokyo opens an e-commerce site whose origin runs in `us-east-1` (Virgi
 
 ## 2. Anatomy: Origin-Only vs Edge-Terminated vs Hairpin Anti-Pattern
 
+**1. Origin-Only (High TTFB)**
+
 ```mermaid
-flowchart LR
-    subgraph origin["1. Origin-Only (High TTFB)"]
-        U1["User (Tokyo)"] -->|"180 ms RTT"| O1["Origin API + DB (us-east-1)"]
-    end
-    subgraph edge_good["2. Edge-Terminated (Local State)"]
-        U2["User (Tokyo)"] -->|"8 ms RTT"| P2["Edge PoP (Tokyo)"]
-        P2 -->|"Local Edge KV (1 ms)"| KV2[("Replicated KV")]
-    end
-    subgraph hairpin["3. Hairpin Anti-Pattern (Worse than Origin-Only)"]
-        U3["User (Tokyo)"] -->|"8 ms"| P3["Edge PoP"]
-        P3 -->|"3x sequential 180 ms calls"| DB3[("Primary DB (us-east-1)")]
-    end
+flowchart TD
+    U1["User (Tokyo)"] -->|"180 ms RTT"| O1["Origin API + DB (us-east-1)"]
+```
+
+**2. Edge-Terminated (Local State)**
+
+```mermaid
+flowchart TD
+    U2["User (Tokyo)"] -->|"8 ms RTT"| P2["Edge PoP (Tokyo)"]
+    P2 -->|"Local Edge KV (1 ms)"| KV2[("Replicated KV")]
+```
+
+**3. Hairpin Anti-Pattern (Worse than Origin-Only)**
+
+```mermaid
+flowchart TD
+    U3["User (Tokyo)"] -->|"8 ms"| P3["Edge PoP"]
+    P3 -->|"3x sequential 180 ms calls"| DB3[("Primary DB (us-east-1)")]
 ```
 
 In architecture (2), the Tokyo PoP verifies the JWT locally (Ed25519/RS256 public key cached in memory), reads the user's geo/experiment config from replicated Edge KV, and serves a personalised response in ~12 ms. In architecture (3), a developer moves a GraphQL or REST handler to the edge, but it makes three sequential queries to a primary PostgreSQL instance in `us-east-1`: $8 + 3 \times 180 = 548\text{ ms}$—slower than keeping the API co-located with the database!
@@ -138,29 +146,45 @@ Consider a global product launch with 100,000 req/s distributed across 200 PoPs,
 
 ## 7. Protocol / Mechanism Deep Dive: Anycast Routing & Edge Request Lifecycle
 
+**Step 1: Anycast BGP Routing & Edge Authentication**
+
 ```mermaid
 sequenceDiagram
     participant U as User (London)
     participant B as Anycast BGP
     participant P as Edge PoP (LHR)
-    participant KV as Edge KV (Local)
-    participant S as Origin Shield (eu-west-1)
-    participant O as Origin API + DB
 
     U->>B: DNS + TCP SYN to 198.51.100.1
     B->>P: Route to nearest healthy PoP (6 ms)
     U->>P: TLS 1.3 + HTTP/3 Request
     P->>P: Verify JWT signature (Ed25519, 0.2 ms)
+```
+
+**Step 2: Local Edge KV Lookup & Cache Hit (85%)**
+
+```mermaid
+sequenceDiagram
+    participant U as User (London)
+    participant P as Edge PoP (LHR)
+    participant KV as Edge KV (Local)
+
     P->>KV: Read experiment bucket (1 ms)
-    alt Cache / Edge-Compute Hit (85%)
-        P-->>U: 200 OK (streamed personalised HTML, 12 ms total)
-    else Cache Miss (15%)
-        P->>S: Coalesced request via Origin Shield
-        S->>O: Single backend fetch (15 ms)
-        O-->>S: Response + Cache-Control / Surrogate-Key
-        S-->>P: Fill cache & stream to user
-        P-->>U: 200 OK (45 ms total)
-    end
+    Note over P,KV: Cache / Edge-Compute Hit (85%)
+    P-->>U: 200 OK (streamed personalised HTML, 12 ms total)
+```
+
+**Step 3: Cache Miss & Origin Shield Coalescing (15%)**
+
+```mermaid
+sequenceDiagram
+    participant P as Edge PoP (LHR)
+    participant S as Origin Shield (eu-west-1)
+    participant O as Origin API + DB
+
+    P->>S: Coalesced request via Origin Shield
+    S->>O: Single backend fetch (15 ms)
+    O-->>S: Response + Cache-Control / Surrogate-Key
+    S-->>P: Fill cache & stream to user (45 ms total)
 ```
 
 | Question | Answer |
@@ -206,12 +230,20 @@ sequenceDiagram
 
 A fintech platform migrated its GraphQL BFF (Backend-for-Frontend) from `us-east-1` ECS containers to Edge Workers to "make APAC users faster." Within 10 minutes of rollout, APAC $p_{99}$ latency jumped from **320 ms to 2,400 ms**, and origin RDS CPU hit 98%.
 
+**1. Sequential Origin Hairpin Calls (Auth & Profile)**
+
 ```mermaid
-flowchart LR
+flowchart TD
     U["APAC User"] -->|"12 ms"| EW["Edge Worker (Singapore)"]
     EW -->|"1. Auth check (210 ms)"| O1["Origin Auth (us-east-1)"]
     EW -->|"2. Profile fetch (210 ms)"| O2["Origin Profile (us-east-1)"]
-    EW -->|"3. Balances fetch (210 ms)"| O3["Origin Ledger (us-east-1)"]
+```
+
+**2. Ledger Fetch & Origin DB Pool Exhaustion**
+
+```mermaid
+flowchart TD
+    EW["Edge Worker (Singapore)"] -->|"3. Balances fetch (210 ms)"| O3["Origin Ledger (us-east-1)"]
     EW -->|"New TLS per Worker"| RDS[("Origin DB Pool Exhausted")]
 ```
 

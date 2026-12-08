@@ -37,12 +37,20 @@ A team deploys a microservice that calls `http://payments.prod.svc.cluster.local
 
 ## 2. Anatomy: Packet Flow from Internet to Pod
 
+**Step 1: Ingress Traffic Path (Client to App Pod)**
+
 ```mermaid
-flowchart LR
+flowchart TD
     U["Client"] -->|"HTTPS :443"| LB["Cloud L4/L7 LoadBalancer"]
     LB -->|"TLS Termination + L7 Route"| ING["Ingress / Gateway Controller (Envoy/NGINX)"]
     ING -->|"Reads EndpointSlice (bypasses kube-proxy)"| POD1["App Pod A (10.244.1.12:8080)"]
-    POD1 -->|"Calls payments.prod.svc"| DNS["CoreDNS (10.96.0.10:53)"]
+```
+
+**Step 2: East-West Service Discovery & NetworkPolicy**
+
+```mermaid
+flowchart TD
+    POD1["App Pod A (10.244.1.12:8080)"] -->|"Calls payments.prod.svc"| DNS["CoreDNS (10.96.0.10:53)"]
     POD1 -->|"L3/L4 Policy Check (CNI/eBPF)"| NP["NetworkPolicy Enforcement"]
     NP -->|"Direct Pod-to-Pod via CNI"| POD2["Payments Pod (10.244.2.45:8080)"]
 ```
@@ -122,22 +130,30 @@ On older Linux kernels, parallel `A` and `AAAA` queries sharing a single UDP soc
 
 ## 7. Protocol Deep Dive: `kube-proxy` (iptables) vs eBPF Service Routing
 
+**Step 1: Legacy `kube-proxy` (`iptables`) Path**
+
 ```mermaid
 sequenceDiagram
     participant P as Client Pod
     participant KP as iptables (O(N) chain)
-    participant EBPF as Cilium eBPF (O(1) hash map)
     participant B as Backend Pod
 
-    Note over P,KP: Legacy kube-proxy path
     P->>KP: Packet to ClusterIP 10.96.42.10
-    KP->>KP: Traverse N rules -> random probability match
+    KP->>KP: Traverse N rules -> random match
     KP->>B: DNAT + conntrack entry
+```
 
-    Note over P,EBPF: eBPF socket-level LB path
+**Step 2: eBPF Socket-Level LB Path**
+
+```mermaid
+sequenceDiagram
+    participant P as Client Pod
+    participant EBPF as Cilium eBPF (O(1) map)
+    participant B as Backend Pod
+
     P->>EBPF: connect(10.96.42.10) syscall
-    EBPF->>EBPF: O(1) BPF map lookup -> pick Pod IP
-    EBPF->>B: Direct connect to Pod IP (zero NAT per packet)
+    EBPF->>EBPF: O(1) BPF map lookup -> Pod IP
+    EBPF->>B: Direct connect (zero NAT per packet)
 ```
 
 | Question | Answer |

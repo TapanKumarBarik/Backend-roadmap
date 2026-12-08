@@ -36,25 +36,28 @@ A team deploys its Postgres primary in `us-east-1a` and its app servers in `us-e
 
 ## 2. Anatomy: Edge, Region, and Multi-AZ Topology
 
+**Step 1: Global Edge to Regional Load Balancer**
+
 ```mermaid
-flowchart LR
+flowchart TD
     U["Global Users"] -->|"5-20 ms RTT"| E["Edge PoPs (TLS + Cache + WAF)"]
     E -->|"30-80 ms Backbone"| ALB["Regional Load Balancer"]
-    subgraph R1["Region: us-east-1"]
-        subgraph AZ1["AZ-a (Independent Power/Fiber)"]
-            A1["App Node 1"]
-            DB1[("DB Primary")]
-        end
-        subgraph AZ2["AZ-b (1-2 ms RTT)"]
-            A2["App Node 2"]
-            DB2[("DB Sync Standby")]
-        end
-        A1 -->|"Local AZ (Free)"| DB1
-        A2 -->|"Cross-AZ ($0.01/GB)"| DB1
-        DB1 -->|"Sync Replication"| DB2
+```
+
+**Step 2: Multi-AZ Topology & Cross-Region DR**
+
+```mermaid
+flowchart TD
+    ALB["Regional Load Balancer"] --> A1["App Node 1"]
+    ALB --> A2["App Node 2"]
+    subgraph AZ1["AZ-a (Independent Power/Fiber)"]
+        A1 -->|"Local AZ (Free)"| DB1[("DB Primary")]
     end
-    ALB --> A1
-    ALB --> A2
+    subgraph AZ2["AZ-b (1-2 ms RTT)"]
+        A2 -->|"Cross-AZ ($0.01/GB)"| DB1
+        DB2[("DB Sync Standby")]
+    end
+    DB1 -->|"Sync Replication"| DB2
     DB1 -.->|"Async Replication (40-150 ms)"| R2[("Region: us-west-2 DR")]
 ```
 
@@ -138,18 +141,29 @@ A user in Tokyo hits an origin in `us-east-1` (Virginia):
 
 ## 7. Mechanism Deep Dive: Multi-AZ Failover vs Multi-Region Failover
 
+**Step 1: Sync Replication & Failover Promotion**
+
+```mermaid
+sequenceDiagram
+    participant P as DB Primary (AZ-a)
+    participant S as DB Standby (AZ-b)
+    participant DNS as Internal DNS / VIP
+
+    P->>S: Sync WAL Replication (<2 ms)
+    Note over P: AZ-a Power Failure!
+    S->>S: Quorum detects heartbeat loss (15-30 s)
+    S->>S: Promote Standby to Primary
+    S->>DNS: Update CNAME / VIP (TTL 5-30 s)
+```
+
+**Step 2: Client Reconnection & Write Resumption**
+
 ```mermaid
 sequenceDiagram
     participant App as App Tier (AZ-a & AZ-b)
     participant DNS as Internal DNS / VIP
-    participant P as DB Primary (AZ-a)
-    participant S as DB Standby (AZ-b)
+    participant S as New Primary (AZ-b)
 
-    P->>S: Sync WAL Replication (<2 ms)
-    Note over P: AZ-a Power Failure!
-    S->>S: Quorum / Witness detects heartbeat loss (15-30 s)
-    S->>S: Promote Standby to Primary
-    S->>DNS: Update CNAME / VIP (TTL 5-30 s)
     App->>DNS: Re-resolve & reconnect with backoff
     App->>S: Resume writes (RPO = 0, RTO ~ 45 s)
 ```
@@ -197,7 +211,7 @@ Major cloud outages (such as the December 2021 AWS `us-east-1` network/control-p
 - **Multi-Region lesson:** Ensure your global control plane (DNS health checks, CI/CD runners, incident tooling) does not have a hidden hard dependency on a single primary region.
 
 ```mermaid
-flowchart LR
+flowchart TD
     F["AZ-a Fails"] --> B1["Bad: Call Control Plane to Launch New VMs in AZ-b"]
     F --> G1["Good (Static Stability): AZ-b Already Has Headroom for 100% Load"]
     B1 --> X["Fails if Control Plane is Degraded"]

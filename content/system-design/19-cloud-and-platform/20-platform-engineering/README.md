@@ -35,18 +35,22 @@ At 15 engineers, everyone knows how to write a Dockerfile, a Terraform module, a
 
 ## 2. Anatomy: Ticket-Ops vs Internal Developer Platform
 
+**1. Ticket-Ops Anti-Pattern (Linear Bottleneck)**
+
 ```mermaid
-flowchart LR
-    subgraph ticket["1. Ticket-Ops Anti-Pattern (Linear Bottleneck)"]
-        D1["Dev Squad"] -->|"Jira Ticket (5-15 days)"| OPS["Central Ops Team"]
-        OPS -->|"Manual Terraform/K8s"| INF1["Cloud Infra"]
-    end
-    subgraph idp["2. Self-Service IDP (Paved Road)"]
-        D2["Dev Squad"] -->|"1. Pick Golden Path"| PORTAL["Developer Portal (Backstage)"]
-        PORTAL -->|"2. Trigger Orchestrator"| ORCH["Platform Orchestrator / GitOps"]
-        ORCH -->|"3. Provision via IaC"| INFRA["K8s + DB + IAM + Dashboards"]
-        ORCH -->|"4. Register Metadata"| CAT["Service Catalog & Scorecard"]
-    end
+flowchart TD
+    D1["Dev Squad"] -->|"Jira Ticket (5-15 days)"| OPS["Central Ops Team"]
+    OPS -->|"Manual Terraform/K8s"| INF1["Cloud Infra"]
+```
+
+**2. Self-Service IDP (Paved Road)**
+
+```mermaid
+flowchart TD
+    D2["Dev Squad"] -->|"1. Pick Golden Path"| PORTAL["Developer Portal (Backstage)"]
+    PORTAL -->|"2. Trigger Orchestrator"| ORCH["Platform Orchestrator / GitOps"]
+    ORCH -->|"3. Provision via IaC"| INFRA["K8s + DB + IAM + Dashboards"]
+    ORCH -->|"4. Register Metadata"| CAT["Service Catalog & Scorecard"]
 ```
 
 In the Ticket-Ops model, platform throughput scales linearly with Ops headcount—doubling product engineers doubles the queue wait time. In the IDP model, the platform team builds **automation and templates once**, and 300 developers provision compliant services in minutes via GitOps and declarative resource claims (e.g., Crossplane/Terraform modules).
@@ -128,21 +132,40 @@ A fintech scales from 40 to 180 engineers. Before the IDP, onboarding a new Go m
 
 ## 7. Protocol / Mechanism Deep Dive: Golden Path Provisioning Flow
 
+**Step 1: Golden Path Scaffolding & Repo Setup**
+
 ```mermaid
 sequenceDiagram
     participant Dev as Developer
     participant UI as Developer Portal
     participant Git as GitOps Repo
-    participant CI as CI Pipeline
-    participant CP as Control Plane (Crossplane/ArgoCD)
-    participant Cloud as Cloud Provider
 
     Dev->>UI: Select "Go Service + Postgres" template
     UI->>Git: Open PR / scaffold repo + app.yaml
     Dev->>Git: Merge business logic commit
+```
+
+**Step 2: CI Build, SAST & Manifest Update**
+
+```mermaid
+sequenceDiagram
+    participant Git as GitOps Repo
+    participant CI as CI Pipeline
+    participant CP as Control Plane (Crossplane/ArgoCD)
+
     Git->>CI: Build container, run SAST, sign SBOM
     CI->>Git: Update image tag in env/staging manifest
     CP->>Git: Detect manifest drift (GitOps sync)
+```
+
+**Step 3: Cloud Provisioning & Portal Feedback**
+
+```mermaid
+sequenceDiagram
+    participant CP as Control Plane (Crossplane/ArgoCD)
+    participant Cloud as Cloud Provider
+    participant UI as Developer Portal
+
     CP->>Cloud: Provision RDS claim + IAM OIDC + K8s Deployment
     Cloud-->>UI: Report healthy + live URL + SLO dashboard link
 ```
@@ -187,11 +210,19 @@ sequenceDiagram
 
 A 200-person SaaS company spent 9 months building a custom YAML-to-Terraform wrapper CLI that completely hid AWS and Kubernetes from developers. When a squad needed a custom SQS dead-letter redrive policy and a slightly larger pod memory limit, the wrapper didn't expose those fields.
 
+**Step 1: Abstraction Gap & Ticket Bottleneck**
+
 ```mermaid
-flowchart LR
+flowchart TD
     DEV["Product Squad"] -->|"Needs custom SQS DLQ"| WRAP["Rigid IDP Wrapper"]
     WRAP -->|"Field not exposed -> Blocked"| TKT["Opens Ticket to Platform Team"]
-    TKT -->|"3-week backlog"| PLAT["Platform Team"]
+```
+
+**Step 2: Manual Workaround & Config Drift**
+
+```mermaid
+flowchart TD
+    TKT["Opens Ticket to Platform Team"] -->|"3-week backlog"| PLAT["Platform Team"]
     PLAT -->|"Forks wrapper / manual AWS click"| DRIFT["Config Drift + Frustrated Devs"]
 ```
 

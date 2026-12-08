@@ -35,18 +35,24 @@ Two teams design the same video-and-AI analytics platform. Team A puts microserv
 
 ## 2. Anatomy: Cost Multipliers in Distributed Systems
 
+**Step 1: Edge Caching & Origin Routing**
+
 ```mermaid
-flowchart LR
+flowchart TD
     User["Users (500 TB/mo)"] --> CDN["CDN Edge (95% Cache Hit, $0.008/GB)"]
-    CDN -->|5% Cache Miss = 25 TB| Origin["Origin Region (us-east-1)"]
-    subgraph azA["Availability Zone A (Same-AZ Free/Low-Cost)"]
-        API_A["API Pod"] -->|0.00/GB Same-AZ| Cache_A["Redis Replica"]
-        API_A -->|0.00/GB Same-AZ| Router["Model Router"]
-        Router -->|80% Simple| SmallGPU["Small Model (L4 / T4)"]
-        Router -->|20% Complex| LargeGPU["Large Model (H100 + Continuous Batch)"]
-    end
-    Origin --> API_A
-    API_A -.->|"Avoid: Cross-AZ Chatty Calls ($0.02/GB)"| OtherAZ["Availability Zone B"]
+    CDN -->|"5% Cache Miss = 25 TB"| Origin["Origin Region (us-east-1)"]
+    Origin --> API_A["API Pod (AZ-A)"]
+```
+
+**Step 2: Same-AZ Caching & Model Cascading**
+
+```mermaid
+flowchart TD
+    API_A["API Pod (AZ-A)"] -->|"$0.00/GB"| Cache_A["Redis Replica<br/>(Same-AZ)"]
+    API_A -->|"$0.00/GB"| Router["Model Router<br/>(Same-AZ)"]
+    API_A -.->|"Avoid: $0.02/GB"| OtherAZ["Other AZ<br/>(Zone B)"]
+    Router -->|"80% Simple"| SmallGPU["Small GPU<br/>(L4 / T4)"]
+    Router -->|"20% Complex"| LargeGPU["Large GPU<br/>(H100 + Batch)"]
 ```
 
 In cloud networks (AWS, GCP, Azure), **same-AZ private IP traffic is free**, while **cross-AZ traffic costs ~$0.01/GB outbound + $0.01/GB inbound = $0.02/GB** (and **cross-region costs $0.02–$0.09/GB**). In a chatty microservice mesh or Kafka cluster with replication factor 3 across 3 AZs, every 1 MB payload can trigger 3–6 MB of cross-AZ transfer.
@@ -141,28 +147,38 @@ $$(0.75 \times 50{,}000 \times 0.20) + (0.25 \times 50{,}000 \times 2.00) = 7{,}
 
 ## 7. Protocol / Mechanism Deep Dive: Topology-Aware Routing & Model Cascading
 
+**Step 1: Semantic Cache Lookup (Same-AZ)**
+
 ```mermaid
 sequenceDiagram
     participant Client as "Client (AZ-A)"
     participant GW as "API Gateway (AZ-A)"
-    participant Cache as "Redis / Semantic Cache (AZ-A)"
+    participant Cache as "Semantic Cache (AZ-A)"
+
+    Client->>GW: POST /v1/chat (Prompt)
+    GW->>Cache: Check same-AZ cache ($0.00 transfer)
+    alt Cache Hit (15-25%)
+        Cache-->>GW: Return cached response (< 10 ms, $0 GPU)
+    else Cache Miss
+        GW-->>GW: Forward to Complexity Classifier
+    end
+```
+
+**Step 2: Complexity Classification & Model Cascading**
+
+```mermaid
+sequenceDiagram
     participant Router as "Complexity Classifier"
     participant Small as "8B Quantized GPU (vLLM)"
     participant Large as "70B+ Frontier GPU"
 
-    Client->>GW: POST /v1/chat (Prompt)
-    GW->>Cache: Check same-AZ semantic cache ($0.00 transfer)
-    alt Cache Hit (15-25% of queries)
-        Cache-->>GW: Return cached response (< 10 ms, $0 GPU)
-    else Cache Miss
-        GW->>Router: Score prompt complexity
-        alt Simple / FAQ (75%)
-            Router->>Small: Continuous batch inference ($0.20/1M tok)
-            Small-->>GW: Response
-        else Complex Reasoning (25%)
-            Router->>Large: Frontier inference ($2.00/1M tok)
-            Large-->>GW: Response
-        end
+    Note over Router: Score prompt complexity on cache miss
+    alt Simple / FAQ (75%)
+        Router->>Small: Continuous batch inference ($0.20/1M tok)
+        Small-->>Router: Return fast response
+    else Complex Reasoning (25%)
+        Router->>Large: Frontier inference ($2.00/1M tok)
+        Large-->>Router: Return deep response
     end
 ```
 
@@ -201,11 +217,11 @@ sequenceDiagram
 **Incident:** A fintech platform migrated to a 3-AZ Kubernetes cluster with Istio service mesh and a self-managed Kafka cluster. Compute costs were $32,000/month as expected, but the monthly AWS Data Transfer bill unexpectedly hit **$85,000/month**—more than 2.5x the entire compute fleet.
 
 ```mermaid
-flowchart LR
-    P["Producers (AZ-A/B/C)"] -->|Cross-AZ Produce| K1["Kafka Leader (Random AZ)"]
-    K1 -->|RF=3 Cross-AZ Sync| K2["Followers (Other 2 AZs)"]
-    K1 -->|Cross-AZ Consume| C["Consumers (Random AZ)"]
-    C -->|Uncompressed JSON + Istio| S["Downstream Services"]
+flowchart TD
+    P["Producers (AZ-A/B/C)"] -->|"Cross-AZ Produce"| K1["Kafka Leader (Random AZ)"]
+    K1 -->|"RF=3 Cross-AZ Sync"| K2["Followers (Other 2 AZs)"]
+    K1 -->|"Cross-AZ Consume"| C["Consumers (Random AZ)"]
+    C -->|"Uncompressed JSON + Istio"| S["Downstream Services"]
 ```
 
 **Root Cause:**

@@ -36,24 +36,32 @@ An engineer in the Checkout service renames `order_total_cents` to `gross_amount
 
 ## 2. Anatomy: Automated Metadata & Lineage Architecture
 
+**Step 1: Producers & Stream Ingestion**
+
+```mermaid
+flowchart TD
+    OLTP["Postgres (OLTP)"] -->|Schema Registry| K["Kafka (orders.cdc)"]
+    K --> Spark["Spark / Flink Job"]
+    Spark --> Raw["Warehouse Raw"]
+```
+
+**Step 2: Warehouse Transforms & Downstream Consumers**
+
+```mermaid
+flowchart TD
+    Raw["Warehouse Raw"] --> DBT["dbt Models (SQL AST)"]
+    DBT --> BI["Executive BI Dashboards"]
+    DBT --> ML["ML Feature Store"]
+```
+
+**Step 3: Automated Metadata & OpenLineage Ingestion**
+
 ```mermaid
 flowchart LR
-    subgraph sources["Producers & Contracts"]
-        OLTP["Postgres (OLTP)"] -->|Schema Registry| K["Kafka (orders.cdc)"]
-    end
-    subgraph transforms["Transforms (Emit OpenLineage)"]
-        K --> Spark["Spark / Flink Job"]
-        Spark --> Raw["Warehouse Raw"]
-        Raw --> DBT["dbt Models (SQL AST)"]
-    end
-    subgraph consumers["Downstream Consumers"]
-        DBT --> BI["Executive BI Dashboards"]
-        DBT --> ML["ML Feature Store"]
-    end
-    OLTP -.->|Metadata| Cat["Data Catalog & Lineage Graph"]
-    K -.->|Metadata| Cat
-    Spark -.->|OpenLineage Events| Cat
-    DBT -.->|manifest.json| Cat
+    OLTP["Postgres (OLTP)"] -.->|Metadata| Cat["Data Catalog & Lineage"]
+    K["Kafka (orders.cdc)"] -.->|Metadata| Cat
+    Spark["Spark / Flink Job"] -.->|OpenLineage| Cat
+    DBT["dbt Models (SQL AST)"] -.->|manifest.json| Cat
 ```
 
 Modern governance relies on **passive, automated metadata extraction** rather than manual documentation:
@@ -135,20 +143,29 @@ A developer opens a PR removing `discount_code` from `checkout.order_created` Pr
 
 ## 7. Protocol / Mechanism Deep Dive: OpenLineage Event Lifecycle & Data Contracts
 
+**Step 1: CI Schema Contract & Blast-Radius Gate**
+
 ```mermaid
 sequenceDiagram
     participant Dev as "Producer Team PR"
     participant CI as "CI Contract Gate"
     participant Cat as "Data Catalog (Lineage DAG)"
-    participant Job as "Spark / dbt Runtime"
 
     Dev->>CI: Open PR (Modify schema column)
     CI->>Cat: Query downstream R+(column)
-    Cat-->>CI: Found 2 Tier-1 consumers (Owner: team-bi, team-ml)
-    CI-->>Dev: Block merge (Require backward-compat or owner approval)
-    Note over Job,Cat: At Runtime (Successful Pipeline Run)
+    Cat-->>CI: Found 2 Tier-1 consumers (team-bi, team-ml)
+    CI-->>Dev: Block merge (Require compat or approval)
+```
+
+**Step 2: Runtime OpenLineage Emission**
+
+```mermaid
+sequenceDiagram
+    participant Job as "Spark / dbt Runtime"
+    participant Cat as "Data Catalog (Lineage DAG)"
+
     Job->>Cat: Emit OpenLineage START (inputs, outputs)
-    Job->>Cat: Emit OpenLineage COMPLETE (row_count, column_lineage, latency)
+    Job->>Cat: Emit OpenLineage COMPLETE (rows, col_lineage, latency)
 ```
 
 ### When NOT to Over-Engineer Governance
@@ -185,7 +202,7 @@ sequenceDiagram
 **Incident:** A payments microservice updated an internal JSON field `fee_amount` from integer cents (`150`) to decimal dollars (`1.50`) to match a new partner API. Because the Kafka topic used schemaless JSON, no error was raised. The change flowed through 4 Spark jobs into the Finance Snowflake warehouse, corrupting 11 days of merchant payout reports and requiring a $180,000 manual accounting reconciliation.
 
 ```mermaid
-flowchart LR
+flowchart TD
     A["Payments Service (JSON: 150 -> 1.50)"] --> B["Schemaless Kafka Topic (No Registry)"]
     B --> C["4 Spark Jobs (Cast to FLOAT silently)"]
     C --> D["Finance Payout Table (100x Under-Reported)"]

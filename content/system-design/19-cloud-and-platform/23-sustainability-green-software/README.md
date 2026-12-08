@@ -36,18 +36,22 @@ Every kilowatt-hour (kWh) of electricity drawn by a data center carries a **grid
 
 ## 2. Anatomy: Carbon-Unaware vs Carbon-Aware Scheduler
 
+**1. Carbon-Unaware (Fixed Time & Region)**
+
 ```mermaid
-flowchart LR
-    subgraph unaware["1. Carbon-Unaware (Fixed Time & Region)"]
-        CRON1["Fixed 19:00 UTC Cron"] -->|"Fossil Peak (550 g/kWh)"| DC1["Single Region (us-east-1)"]
-        DC1 -->|"15% Avg CPU Utilisation"| WASTE["High Energy + High Embodied Carbon"]
-    end
-    subgraph aware["2. Carbon-Aware (Temporal + Spatial Shifting)"]
-        JOB["Deferrable Job (SLA: 12h)"] --> CS["Carbon-Aware Scheduler"]
-        GRID["Grid Intensity API (WattTime / ElectricityMaps)"] -->|"24h Forecast"| CS
-        CS -->|"Wait for Clean Window (140 g/kWh)"| R1["Cleanest Eligible Region (eu-north-1)"]
-        R1 -->|"Bin-Packed High Utilisation (70%)"| GREEN["Low Operational + Embodied Carbon"]
-    end
+flowchart TD
+    CRON1["Fixed 19:00 UTC Cron"] -->|"Fossil Peak (550 g/kWh)"| DC1["Single Region (us-east-1)"]
+    DC1 -->|"15% Avg CPU Utilisation"| WASTE["High Energy + High Embodied Carbon"]
+```
+
+**2. Carbon-Aware (Temporal + Spatial Shifting)**
+
+```mermaid
+flowchart TD
+    JOB["Deferrable Job (SLA: 12h)"] --> CS["Carbon-Aware Scheduler"]
+    GRID["Grid Intensity API (WattTime / ElectricityMaps)"] -->|"24h Forecast"| CS
+    CS -->|"Wait for Clean Window (140 g/kWh)"| R1["Cleanest Eligible Region (eu-north-1)"]
+    R1 -->|"Bin-Packed High Utilisation (70%)"| GREEN["Low Operational + Embodied Carbon"]
 ```
 
 In architecture (2), a batch job arrives with a **deadline SLA** (e.g., "complete within 12 hours") and **data-residency constraints** (e.g., `EU-only`). The scheduler queries the **marginal carbon intensity forecast** across eligible regions, picks the `(region, start_window)` pair that minimises $\text{SCI}$ without violating egress or deadline bounds, and runs on high-utilisation, bin-packed nodes.
@@ -135,22 +139,32 @@ During a high-carbon grid peak ($I > 500\text{ g/kWh}$), a streaming platform sw
 
 ## 7. Protocol / Mechanism Deep Dive: Carbon-Aware Scheduling Loop
 
+**Step 1: Job Submission & Grid Intensity Forecast**
+
 ```mermaid
 sequenceDiagram
     participant P as Producer / CI
     participant S as Carbon-Aware Scheduler
-    participant API as Grid Carbon API (ElectricityMaps/WattTime)
-    participant K as Compute Cluster (Karpenter/K8s)
+    participant API as Grid Carbon API
 
-    P->>S: Submit BatchJob (cpu=16, dur=1h, deadline=+10h, regions=[eu-north-1, eu-west-1])
+    P->>S: Submit BatchJob (cpu=16, dur=1h, deadline=+10h)
     S->>API: GET /forecast?regions=eu-north-1,eu-west-1&horizon=10h
     API-->>S: Hourly marginal intensity forecast (gCO2eq/kWh)
     S->>S: Pick min(SCI) window before (deadline - dur) with jitter
+```
+
+**Step 2: Clean-Window Dispatch or Delayed Trigger**
+
+```mermaid
+sequenceDiagram
+    participant S as Carbon-Aware Scheduler
+    participant K as Compute Cluster (Karpenter/K8s)
+
     alt Cleanest window is NOW
         S->>K: Dispatch immediately on bin-packed ARM/Spot node
     else Cleanest window is in +4h
         S->>S: Enqueue delayed trigger for t + 4h
-        Note over S: Safety fallback: if deadline - dur reached, run regardless of intensity
+        Note over S: Safety fallback: if deadline - dur reached, run regardless
     end
 ```
 
@@ -196,7 +210,7 @@ sequenceDiagram
 A media platform ran 4,000 nightly model-retraining and video-transcoding jobs at a fixed `02:00 UTC` cron in `us-east-1` (Virginia), where evening/night fossil generation kept grid intensity around 420–480 $\text{gCO}_2\text{eq/kWh}$, and dedicated GPU nodes sat idle 14 hours/day.
 
 ```mermaid
-flowchart LR
+flowchart TD
     OLD["Fixed 02:00 UTC Cron in us-east-1 (450 g/kWh)"] -->|"Migrate to Carbon-Aware Scheduler"| NEW["Flexible Window (14h SLA)"]
     NEW -->|"Temporal Shift to Solar Noon + Spatial to ca-central-1"| CLEAN["25-110 g/kWh + Spot GPU Scale-to-Zero"]
 ```

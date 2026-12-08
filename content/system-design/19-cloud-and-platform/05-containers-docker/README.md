@@ -37,20 +37,24 @@ A team containerizes a Go API using `FROM golang:1.23` and ships a **1.1 GB imag
 
 ## 2. Anatomy: Virtual Machines vs Containers & Multi-Stage Layers
 
+**Virtual Machine (Hardware Isolation)**
+
 ```mermaid
-flowchart LR
-    subgraph VM["Virtual Machine (Hardware Isolation)"]
-        V1["App A + Libs"] --> GK1["Guest OS Kernel"]
-        V2["App B + Libs"] --> GK2["Guest OS Kernel"]
-        GK1 --> HYP["Hypervisor (KVM/Nitro)"]
-        GK2 --> HYP
-        HYP --> HW1["Host Hardware"]
-    end
-    subgraph CNT["Containers (Kernel Isolation)"]
-        C1["App A + Libs (Namespaces + cgroups)"] --> HK["Shared Host Linux Kernel"]
-        C2["App B + Libs (Namespaces + cgroups)"] --> HK
-        HK --> HW2["Host OS + Hardware"]
-    end
+flowchart TD
+    V1["App A + Libs"] --> GK1["Guest OS Kernel"]
+    V2["App B + Libs"] --> GK2["Guest OS Kernel"]
+    GK1 --> HYP["Hypervisor (KVM/Nitro)"]
+    GK2 --> HYP
+    HYP --> HW1["Host Hardware"]
+```
+
+**Containers (Kernel Isolation)**
+
+```mermaid
+flowchart TD
+    C1["App A + Libs<br/>(Namespaces + cgroups)"] --> HK["Shared Host Linux Kernel"]
+    C2["App B + Libs<br/>(Namespaces + cgroups)"] --> HK
+    HK --> HW2["Host OS + Hardware"]
 ```
 
 | Dimension | Virtual Machine (VM) | Container (Docker / containerd) | MicroVM (Firecracker / Kata) |
@@ -127,19 +131,29 @@ A Python service Dockerfile has `COPY . .` on line 3, followed by `RUN pip insta
 
 ## 7. Mechanism Deep Dive: OverlayFS & Multi-Stage Build Pipeline
 
+**Step 1: Multi-Stage Build & Registry Push**
+
 ```mermaid
 sequenceDiagram
-    participant Dev as Dockerfile (Multi-Stage)
     participant B as Stage 1: Builder (golang:1.23)
     participant F as Stage 2: Runtime (distroless)
     participant Reg as Container Registry (OCI)
+
+    B->>B: COPY go.mod -> go mod download (Cached!)
+    B->>B: COPY . -> CGO_ENABLED=0 go build -o /app
+    B->>F: COPY --from=builder /app /app (Drops compiler)
+    F->>Reg: Push 18 MB image (sha256 digest)
+```
+
+**Step 2: Node Pull, OverlayFS Mount & Execution**
+
+```mermaid
+sequenceDiagram
+    participant Reg as Container Registry (OCI)
     participant Node as Host Kernel (OverlayFS + cgroups)
 
-    Dev->>B: COPY go.mod -> go mod download (Cached!)
-    Dev->>B: COPY . -> CGO_ENABLED=0 go build -o /app
-    B->>F: COPY --from=builder /app /app (Drops compiler & source!)
-    F->>Reg: Push 18 MB image (sha256 digest)
-    Reg->>Node: Pull layers once · mount read-only lowerdir + writable upperdir
+    Reg->>Node: Pull layers once
+    Node->>Node: Mount read-only lowerdir + writable upperdir
     Node->>Node: Start PID 1 in isolated namespaces + cgroups
 ```
 
@@ -186,10 +200,10 @@ A SaaS company pushed an "internal" container image to a partner registry. Six m
 - **The result:** Image size dropped from **940 MB to 135 MB**, zero secrets in layers, and zero-downtime rolling deploys.
 
 ```mermaid
-flowchart LR
-    L1["Layer 1: COPY . . (includes .env!)"] --> L2["Layer 2: RUN rm .env (only hides it!)"]
-    L2 --> Risk["Secret still extractable from Layer 1 tar"]
-    Fix["Fix: .dockerignore + Multi-Stage + Non-Root + Exec CMD"] --> Safe["135 MB, 0 Secrets, Clean SIGTERM"]
+flowchart TD
+    L1["Layer 1: COPY . .<br/>(includes .env!)"] --> L2["Layer 2: RUN rm .env<br/>(only hides it!)"]
+    L2 --> Risk["Secret still extractable<br/>from Layer 1 tar"]
+    Fix["Fix: .dockerignore + Multi-Stage<br/>+ Non-Root + Exec CMD"] --> Safe["135 MB, 0 Secrets,<br/>Clean SIGTERM"]
 ```
 
 ---

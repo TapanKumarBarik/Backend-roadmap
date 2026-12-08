@@ -37,18 +37,25 @@ A developer deploys a container as a bare `Pod` with a hardcoded IP. When the no
 
 ## 2. Anatomy: Request Path & Object Hierarchy
 
+**Step 1: External Ingress to Service VIP**
+
 ```mermaid
-flowchart LR
+flowchart TD
     U["External Client (HTTPS)"] --> LB["Cloud Load Balancer (L4/L7)"]
     LB --> ING["Ingress Controller (TLS + Path Routing)"]
     ING -->|"Host: api.example.com /orders"| SVC["Service: orders-svc (ClusterIP 10.96.4.10)"]
-    subgraph DEP["Deployment: orders-api (manages ReplicaSet)"]
-        P1["Pod 1 (10.244.1.12) Ready"]
-        P2["Pod 2 (10.244.2.19) Ready"]
-        P3["Pod 3 (10.244.3.08) NotReady (Excluded)"]
+```
+
+**Step 2: Service EndpointSlice to Ready Pods**
+
+```mermaid
+flowchart TD
+    SVC["Service: orders-svc<br/>(ClusterIP 10.96.4.10)"] -. "Ready" .-> P1["Pod 1 (10.244.1.12)<br/>Ready"]
+    SVC -. "Ready" .-> P2["Pod 2 (10.244.2.19)<br/>Ready"]
+    subgraph DEP["Deployment: orders-api"]
+        direction TB
+        P1 --> P2 --> P3["Pod 3 (10.244.3.08)<br/>NotReady (Excluded)"]
     end
-    SVC -. "EndpointSlice routes only to Ready" .-> P1
-    SVC -.-> P2
 ```
 
 | Service Type | Reachability | How It Works | Use Case |
@@ -121,24 +128,31 @@ During every deploy, Ingress logs a 3-second burst of `502 Bad Gateway` errors. 
 
 ## 7. Mechanism Deep Dive: Zero-Downtime Pod Termination Sequence
 
+**Step 1: Async Control Plane — Endpoint Removal**
+
 ```mermaid
 sequenceDiagram
     participant K8s as API Server / Controller
     participant EP as EndpointSlice & Ingress
+
+    K8s->>EP: Remove Pod IP from Service Endpoints
+    EP->>EP: Update kube-proxy / Ingress upstreams (1-3 s)
+```
+
+**Step 2: Async Pod Shutdown — preStop & SIGTERM Drain**
+
+```mermaid
+sequenceDiagram
+    participant K8s as API Server
     participant KL as Kubelet (Node)
     participant App as App Container (PID 1)
 
     K8s->>KL: Mark Pod Terminating
-    par Async Control Plane
-        K8s->>EP: Remove Pod IP from Service Endpoints
-        EP->>EP: Update kube-proxy / Ingress upstreams (1-3 s)
-    and Async Pod Shutdown
-        KL->>App: Run preStop hook (sleep 5s)
-        Note over App: Still serves in-flight & stray requests!
-        KL->>App: Send SIGTERM
-        App->>App: Stop accepting new conns, drain active (5-15 s)
-        App-->>KL: Exit 0 (Clean!)
-    end
+    KL->>App: Run preStop hook (sleep 5s)
+    Note over App: Still serves in-flight & stray requests!
+    KL->>App: Send SIGTERM
+    App->>App: Stop new conns, drain active (5-15 s)
+    App-->>KL: Exit 0 (Clean!)
 ```
 
 | Question | Answer |

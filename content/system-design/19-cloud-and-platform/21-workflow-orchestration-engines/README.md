@@ -35,19 +35,23 @@ Consider a 4-step order fulfillment flow: (1) Reserve inventory, (2) Charge cred
 
 ## 2. Anatomy: Hand-Rolled State Machine vs Durable Execution
 
+**1. Hand-Rolled Saga (State-Machine Spaghetti)**
+
 ```mermaid
-flowchart LR
-    subgraph manual["1. Hand-Rolled Saga (State-Machine Spaghetti)"]
-        API1["API"] --> DB1[("orders status table")]
-        CRON["Polling Cron"] -->|"Select stuck rows"| DB1
-        CRON --> Q1["SQS Queue"] --> W1["Worker"] --> DB1
-    end
-    subgraph temporal["2. Durable Execution (Temporal)"]
-        C2["Client"] -->|"StartWorkflow"| TS["Temporal Server (History + Task Queues)"]
-        TS <-->|"Poll Workflow / Activity Tasks"| WK["Stateless Workers"]
-        TS -->|"Append Events"| HIST[("Event History Store")]
-        WK -->|"Side Effects (Idempotent)"| EXT["Payment / Inventory APIs"]
-    end
+flowchart TD
+    API1["API"] --> DB1[("orders status table")]
+    CRON["Polling Cron"] -->|"Select stuck rows"| DB1
+    CRON --> Q1["SQS Queue"] --> W1["Worker"] --> DB1
+```
+
+**2. Durable Execution (Temporal)**
+
+```mermaid
+flowchart TD
+    C2["Client"] -->|"StartWorkflow"| TS["Temporal Server (History + Task Queues)"]
+    TS <-->|"Poll Workflow / Activity Tasks"| WK["Stateless Workers"]
+    TS -->|"Append Events"| HIST[("Event History Store")]
+    WK -->|"Side Effects (Idempotent)"| EXT["Payment / Inventory APIs"]
 ```
 
 In Temporal, workers are **stateless** and pull tasks over gRPC long-polling from **Task Queues**. If a worker crashes mid-workflow, another worker pulls the next Workflow Task, fetches the Event History, replays the workflow code up to the exact line where it left off (skipping already-completed activities by returning their recorded results), and continues seamlessly.
@@ -130,13 +134,13 @@ An `OrderSaga` runs: `ReserveStock` -> `ChargeCard` -> `AwaitWarehouseSignal(48h
 
 ## 7. Protocol / Mechanism Deep Dive: Deterministic Replay & Saga Compensation
 
+**Step 1: Start Workflow & First Activity (`ReserveStock`)**
+
 ```mermaid
 sequenceDiagram
     participant C as Client
     participant T as Temporal Server
     participant W1 as Worker 1 (Crashes)
-    participant W2 as Worker 2 (Healthy)
-    participant Pay as Payment API
 
     C->>T: StartWorkflow(OrderSaga, order-42)
     T->>W1: WorkflowTask (History: [Started])
@@ -144,17 +148,37 @@ sequenceDiagram
     T->>W1: ActivityTask(ReserveStock)
     W1-->>T: ActivityCompleted(res-99)
     T->>W1: WorkflowTask (History: [..., Completed(res-99)])
+```
+
+**Step 2: Second Activity (`ChargeCard`) & Worker 1 Crash**
+
+```mermaid
+sequenceDiagram
+    participant T as Temporal Server
+    participant W1 as Worker 1 (Crashes)
+    participant Pay as Payment API
+
     W1-->>T: Command: ScheduleActivity(ChargeCard)
     T->>W1: ActivityTask(ChargeCard)
     W1->>Pay: POST /charge (idempotency_key=order-42)
     Pay-->>W1: 200 OK
     Note over W1: Worker 1 crashes before reporting completion!
     T->>T: StartToCloseTimeout expires -> Retry Activity
+```
+
+**Step 3: Idempotent Retry & Deterministic Replay on Worker 2**
+
+```mermaid
+sequenceDiagram
+    participant T as Temporal Server
+    participant W2 as Worker 2 (Healthy)
+    participant Pay as Payment API
+
     T->>W2: ActivityTask(ChargeCard)
     W2->>Pay: POST /charge (idempotency_key=order-42)
     Pay-->>W2: 200 OK (idempotent deduplicated!)
     W2-->>T: ActivityCompleted(tx-777)
-    T->>W2: WorkflowTask (W2 replays ReserveStock from history, resumes at ChargeCard done)
+    T->>W2: WorkflowTask (Replay ReserveStock, resume at ChargeCard done)
 ```
 
 | Question | Answer |
@@ -199,11 +223,19 @@ sequenceDiagram
 
 A travel-booking platform ran 40,000 in-flight `BookingWorkflow` instances sleeping for 24–72 hours before hotel check-in. An engineer added a new `SendReminderEmail` activity *before* the `AwaitCheckInSignal` step and deployed directly to the shared task queue.
 
+**Step 1: Unpatched Deploy Triggers Replay**
+
 ```mermaid
-flowchart LR
+flowchart TD
     DEPLOY["Deploy v2 (reordered activity)"] --> WK["Workers Restart"]
     WK --> REPLAY["Replay 40,000 Sleeping Workflows"]
-    REPLAY -->|"History expects Timer/Signal, Code schedules Email"| ERR["NonDeterministicError"]
+```
+
+**Step 2: Non-Determinism & Infinite Retry Storm**
+
+```mermaid
+flowchart TD
+    REPLAY["Replay 40,000 Sleeping Workflows"] -->|"History expects Timer/Signal"| ERR["NonDeterministicError"]
     ERR -->|"Infinite WorkflowTask Retry"| CPU["100% Worker CPU + Stuck Bookings"]
 ```
 

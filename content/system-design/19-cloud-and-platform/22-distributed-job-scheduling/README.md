@@ -35,18 +35,22 @@ A single Linux `crontab` on one EC2 instance works until that instance reboots a
 
 ## 2. Anatomy: Single-Leader Polling vs Partitioned Delay Queue
 
+**1. Leader-Elected Cron (Low-Volume Control Plane)**
+
 ```mermaid
-flowchart LR
-    subgraph leader_model["1. Leader-Elected Cron (Low-Volume Control Plane)"]
-        N1["Node A (Leader, Lease=42)"] -->|"Triggers"| DB1[("Job Registry")]
-        N2["Node B (Standby)"] -.->|"Watches Lease"| ETCD[("etcd / ZooKeeper")]
-        N1 -->|"Enqueue Task + Token=42"| Q1["Worker Queue"]
-    end
-    subgraph delay_model["2. Partitioned Delay Queue (Millions of Delayed Jobs)"]
-        API["Producers"] -->|"Hash(job_id) % P"| SHARDS["Sharded Delay Stores (Redis ZSET / Time-Bucketed DB)"]
-        SHARDS -->|"Poll due jobs <= now"| DISP["Dispatchers"]
-        DISP -->|"At-least-once"| WK["Stateless Worker Pool"]
-    end
+flowchart TD
+    N1["Node A (Leader, Lease=42)"] -->|"Triggers"| DB1[("Job Registry")]
+    N2["Node B (Standby)"] -.->|"Watches Lease"| ETCD[("etcd / ZooKeeper")]
+    N1 -->|"Enqueue Task + Token=42"| Q1["Worker Queue"]
+```
+
+**2. Partitioned Delay Queue (Millions of Delayed Jobs)**
+
+```mermaid
+flowchart TD
+    API["Producers"] -->|"Hash(job_id) % P"| SHARDS["Sharded Delay Stores (Redis ZSET / Time-Bucketed DB)"]
+    SHARDS -->|"Poll due jobs <= now"| DISP["Dispatchers"]
+    DISP -->|"At-least-once"| WK["Stateless Worker Pool"]
 ```
 
 Two distinct patterns exist in production:
@@ -131,17 +135,28 @@ A SaaS app runs 5,000 delayed webhook deliveries/sec using 8 time-bucketed Postg
 
 ## 7. Protocol / Mechanism Deep Dive: Fencing Tokens & Visibility Timeouts
 
+**Step 1: Lease Acquisition & GC Pause Expiry**
+
 ```mermaid
 sequenceDiagram
     participant L1 as Old Leader (Node A)
     participant E as etcd / Lock Service
     participant L2 as New Leader (Node B)
-    participant DB as Job Ledger DB
 
     L1->>E: Acquire Lease -> Granted (fencing_token = 41, TTL = 10s)
     Note over L1: Node A hits 15s GC Pause!
     Note over E: Lease 41 expires at t=10s
     L2->>E: Acquire Lease -> Granted (fencing_token = 42, TTL = 10s)
+```
+
+**Step 2: Fencing Token Validation in Job Ledger DB**
+
+```mermaid
+sequenceDiagram
+    participant L1 as Old Leader (Node A)
+    participant DB as Job Ledger DB
+    participant L2 as New Leader (Node B)
+
     L2->>DB: Insert/Update JobRun (token=42, key=billing-2026-11-25)
     DB-->>L2: 200 OK (last_token updated to 42)
     Note over L1: Node A wakes up at t=15s, still thinks it is leader!
@@ -191,7 +206,7 @@ sequenceDiagram
 A B2B SaaS platform ran a monthly invoicing cron on 3 scheduler nodes using a 10-second Redis lock without fencing tokens. On a high-traffic morning, a 14-second JVM stop-the-world GC pause hit Node 1 right after it acquired the lock.
 
 ```mermaid
-flowchart LR
+flowchart TD
     N1["Node 1 (Acquires Lock, enters 14s GC)"] -->|"t=10s Lock Expires"| N2["Node 2 (Acquires Lock)"]
     N2 -->|"t=11s Enqueues 12,000 Invoices"| Q["Billing Workers"]
     N1 -->|"t=14s Wakes up, enqueues 12,000 Invoices"| Q

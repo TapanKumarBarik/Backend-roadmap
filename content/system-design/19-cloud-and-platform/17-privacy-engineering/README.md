@@ -36,15 +36,29 @@ A checkout service logs the full HTTP request body on `500` errors—accidentall
 
 ## 2. Anatomy: PII Isolation Vault, Redaction Gateway & Crypto-Shredding
 
+**Step 1: Ingress Redaction & PII Vault Tokenization**
+
 ```mermaid
-flowchart LR
+flowchart TD
     Client["User Request"] --> GW["API Gateway / Redaction Proxy"]
-    GW -->|Tokenize / Store Raw PII| Vault["PII Vault (Per-User DEK via KMS)"]
-    Vault -->|Opaque Token + user_id| App["Order / Core Microservices"]
-    App -->|No Raw PII| Logs["Structured Logs (Redacted)"]
-    App -->|Check Consent + Pseudonymized ID| Analytics["Kafka -> Warehouse (No Raw PII)"]
-    UserDel["GDPR Erasure Request"] -->|1. Delete Per-User DEK| Vault
-    UserDel -->|2. Emit Tombstone| Analytics
+    GW -->|"Tokenize / Store Raw PII"| Vault["PII Vault (Per-User DEK via KMS)"]
+    Vault -->|"Opaque Token + user_id"| App["Order / Core Microservices"]
+```
+
+**Step 2: Redacted Observability & Pseudonymized Analytics**
+
+```mermaid
+flowchart TD
+    App["Order / Core Microservices"] -->|"No Raw PII"| Logs["Structured Logs (Redacted)"]
+    App -->|"Consent + Pseudonymized ID"| Analytics["Kafka -> Warehouse (No Raw PII)"]
+```
+
+**Step 3: GDPR Erasure & Crypto-Shredding**
+
+```mermaid
+flowchart TD
+    UserDel["GDPR Erasure Request"] -->|"1. Delete Per-User DEK"| Vault["PII Vault (Per-User DEK via KMS)"]
+    UserDel -->|"2. Emit Tombstone"| Analytics["Kafka -> Warehouse (No Raw PII)"]
 ```
 
 By placing a **PII Vault** at the boundary:
@@ -130,24 +144,33 @@ A notification pipeline processes 5,000 events/s. Every event carries `user_id` 
 
 ## 7. Protocol / Mechanism Deep Dive: Envelope Encryption & Crypto-Shredding
 
+**Step 1: Write Path — Envelope Encryption & DEK Wrapping**
+
 ```mermaid
 sequenceDiagram
     participant App as "Core Service"
     participant Vault as "PII Vault"
     participant KMS as "Cloud KMS (KEK)"
-    participant Store as "Encrypted PII Store / Backup"
 
-    Note over App,Store: Write Path (Envelope Encryption)
     App->>Vault: Store PII (user_123, email, phone)
     Vault->>KMS: Generate/Fetch User DEK (wrapped by KEK)
     Vault->>Vault: Encrypt PII locally with User DEK (AES-256-GCM)
-    Vault->>Store: Save {user_123, ciphertext} + wrapped DEK
+```
 
+**Step 2: Encrypted Persistence & Crypto-Shredding Erasure**
+
+```mermaid
+sequenceDiagram
+    participant App as "Core Service"
+    participant Vault as "PII Vault"
+    participant Store as "Encrypted PII Store / Backup"
+
+    Vault->>Store: Save {user_123, ciphertext} + wrapped DEK
     Note over App,Store: Erasure Path (Crypto-Shredding)
     App->>Vault: Erase user_123 (GDPR Art. 17)
     Vault->>Vault: Permanently delete user_123's DEK
     Vault->>Store: Delete live ciphertext row
-    Note over Store: Old immutable backups still hold ciphertext, but DEK is gone forever!
+    Note over Store: Old immutable backups hold ciphertext, DEK is gone forever!
 ```
 
 ### When NOT to Crypto-Shred / Delete Immediately
@@ -184,7 +207,7 @@ sequenceDiagram
 **Incident:** A fintech startup discovered during a SOC 2 audit that (1) their Python/Node services logged full exception payloads (including customer SSNs and bank account numbers) into CloudWatch and third-party error trackers whenever a downstream bank API timed out, and (2) three previously deleted GDPR users had reappeared in staging and analytics after a database snapshot restore.
 
 ```mermaid
-flowchart LR
+flowchart TD
     A["Bank API Timeout"] --> B["Unhandled Exception Logged Full Payload"]
     B --> C["PII Smeared Across CloudWatch + Error Tracker + S3"]
     D["DB Snapshot Restore"] --> E["Deleted Users Resurrected in Prod/Staging"]

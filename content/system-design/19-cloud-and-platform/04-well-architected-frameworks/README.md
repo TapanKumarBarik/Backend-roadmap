@@ -37,15 +37,23 @@ A team spends four months building a new billing service. It passes unit tests a
 
 ## 2. Anatomy: The Six Pillars & Their Trade-Off Tension
 
+**Pillars 1, 3 & 5: Operations, Reliability & Cost**
+
 ```mermaid
-flowchart LR
-    W["Pre-Launch Architecture"] --> OE["1. Operational Excellence (IaC, Runbooks)"]
-    W --> SEC["2. Security (Least Privilege, KMS)"]
-    W --> REL["3. Reliability (Multi-AZ, PITR, Chaos)"]
-    W --> PERF["4. Performance (Caching, Right-Sizing)"]
-    W --> COST["5. Cost Optimization (FinOps, Commitments)"]
-    W --> SUST["6. Sustainability (Graviton, Lifecycle)"]
+flowchart TD
+    W1["Pre-Launch Architecture"] --> OE["1. Operational Excellence<br/>(IaC, Runbooks)"]
+    W1 --> REL["3. Reliability<br/>(Multi-AZ, PITR, Chaos)"]
+    W1 --> COST["5. Cost Optimization<br/>(FinOps, Commitments)"]
     REL -. "Tension: Over-provisioning vs Spend" .- COST
+```
+
+**Pillars 2, 4 & 6: Security, Performance & Sustainability**
+
+```mermaid
+flowchart TD
+    W2["Pre-Launch Architecture"] --> SEC["2. Security<br/>(Least Privilege, KMS)"]
+    W2 --> PERF["4. Performance<br/>(Caching, Right-Sizing)"]
+    W2 --> SUST["6. Sustainability<br/>(Graviton, Lifecycle)"]
     SEC -. "Tension: Strict Controls vs Latency" .- PERF
 ```
 
@@ -126,15 +134,25 @@ Two weeks before launch, a team runs a 25-check Well-Architected PRR:
 
 ## 7. Mechanism Deep Dive: The Pre-Launch Review Workflow
 
+**Step 1: Automated Policy-as-Code Checks in CI**
+
 ```mermaid
 sequenceDiagram
     participant Team as Service Team
     participant CI as Policy-as-Code (CI)
-    participant PRR as Well-Architected Reviewer
-    participant Prod as Production Gate
 
     Team->>CI: Open PR with Terraform + Service Spec
     CI-->>Team: Automated checks (no 0.0.0.0/0, KMS, tags)
+```
+
+**Step 2: Architecture Review, GameDay & Production Sign-Off**
+
+```mermaid
+sequenceDiagram
+    participant Team as Service Team
+    participant PRR as Well-Architected Reviewer
+    participant Prod as Production Gate
+
     Team->>PRR: T-14d Architecture & Runbook Review
     PRR->>Team: Identify HRIs (blockers) & MRIs (backlog)
     Team->>PRR: Execute GameDay (failover + backup restore)
@@ -184,10 +202,10 @@ Before a major retail peak event, a platform team ran a Well-Architected Review 
 - **The result:** During a 6x Black Friday traffic surge and a brief downstream cache blip, the circuit breaker shed non-critical reads cleanly and the checkout path stayed at **99.98% availability**.
 
 ```mermaid
-flowchart LR
-    R["PRR Caught 3 Risks"] --> F1["Bounded Retries + Jitter"]
-    R --> F2["HPA maxReplicas <= DB Pool"]
-    R --> F3["Subnet /25 -> /22"]
+flowchart TD
+    R["PRR Caught 3 Risks"] --> F1["Bounded Retries<br/>+ Jitter"]
+    R --> F2["HPA maxReplicas<br/><= DB Pool"]
+    R --> F3["Subnet<br/>/25 -> /22"]
     F1 --> OK["6x Peak Survived at 99.98% Avail"]
     F2 --> OK
     F3 --> OK

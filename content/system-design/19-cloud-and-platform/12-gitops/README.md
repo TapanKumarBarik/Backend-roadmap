@@ -36,16 +36,20 @@ A startup runs `kubectl apply -f k8s/` directly from GitHub Actions. Every CI ru
 
 ## 2. Anatomy: Push-Based CI vs Pull-Based GitOps
 
+**Option A: Push-Based CI (High Risk)**
+
 ```mermaid
-flowchart LR
-    subgraph push["Push-Based CI (High Risk)"]
-        CI1["CI Runner (holds cluster-admin token)"] -->|"kubectl apply (Inbound to VPC)"| K1["K8s API Server"]
-    end
-    subgraph pull["Pull-Based GitOps (Zero Inbound Creds)"]
-        DEV["Developer"] -->|"PR + Merge"| GIT["Config Git Repo (Helm / Kustomize)"]
-        ARGO["Argo CD / Flux Agent (Inside Cluster)"] -->|"Pulls (Read-Only SSH/HTTPS)"| GIT
-        ARGO -->|"Reconciles Locally"| K2["K8s API Server"]
-    end
+flowchart TD
+    CI1["CI Runner (holds cluster-admin token)"] -->|"kubectl apply (Inbound to VPC)"| K1["K8s API Server"]
+```
+
+**Option B: Pull-Based GitOps (Zero Inbound Creds)**
+
+```mermaid
+flowchart TD
+    DEV["Developer"] -->|"PR + Merge"| GIT["Config Git Repo (Helm / Kustomize)"]
+    ARGO["Argo CD / Flux Agent (Inside Cluster)"] -->|"Pulls (Read-Only SSH/HTTPS)"| GIT
+    ARGO -->|"Reconciles Locally"| K2["K8s API Server"]
 ```
 
 | Dimension | Push-Based CI (`kubectl apply` in CI) | Pull-Based GitOps (Argo CD / Flux) |
@@ -121,19 +125,28 @@ A developer pushes a broken `env` var to the Config repo. Argo CD syncs the Depl
 
 ## 7. Protocol Deep Dive: CI + GitOps Promotion Flow
 
+**Step 1: App CI Build & Config Repo PR**
+
 ```mermaid
 sequenceDiagram
     participant Dev as Developer
     participant AppCI as App Repo CI
-    participant Reg as Container Registry
+    participant Reg as Registry & Config Repo
+
+    Dev->>AppCI: Merge code to main
+    AppCI->>Reg: Build & push immutable image (sha-9a3f1)
+    AppCI->>Reg: Open PR / commit tag to dev overlay
+    Note over Reg: Staging -> Prod promoted via PR approval
+```
+
+**Step 2: In-Cluster GitOps Reconciliation**
+
+```mermaid
+sequenceDiagram
     participant Cfg as Config Repo (Git)
     participant Argo as Argo CD / Flux (In-Cluster)
     participant K8s as K8s API
 
-    Dev->>AppCI: Merge code to main
-    AppCI->>Reg: Build & push immutable image (tag: sha-9a3f1)
-    AppCI->>Cfg: Open PR / commit tag sha-9a3f1 to dev overlay
-    Note over Cfg: Staging -> Prod promoted via PR approval
     Cfg-->>Argo: Webhook: new commit on main
     Argo->>Cfg: Pull manifests & render Helm/Kustomize
     Argo->>K8s: Diff & Apply (Sync + Health check)
@@ -181,14 +194,13 @@ A platform engineer refactored a Kustomize directory structure in the Config rep
 
 ```mermaid
 sequenceDiagram
-    participant Eng as Engineer
     participant Git as Config Repo
     participant Argo as Argo CD (prune: true)
     participant K8s as Prod Cluster
 
-    Eng->>Git: Refactor ApplicationSet path (payments-prod omitted)
+    Note over Git: Engineer refactors ApplicationSet (payments-prod omitted)
     Argo->>Git: Pulls new commit
-    Argo->>K8s: Prunes missing Application -> deletes payments-prod resources!
+    Argo->>K8s: Prunes missing Application -> deletes payments-prod!
     Note over K8s: SEV-1: Deployments, Services, Ingresses deleted in 15s
 ```
 

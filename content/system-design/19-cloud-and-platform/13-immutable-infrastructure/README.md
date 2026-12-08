@@ -36,21 +36,31 @@ In a mutable infrastructure setup, an engineer launches a VM, installs packages 
 
 ## 2. Anatomy: Mutable In-Place Patching vs Immutable Replace Pipeline
 
+**Option A: Mutable In-Place (Drift & Snowflakes)**
+
 ```mermaid
-flowchart LR
-    subgraph mutable["Mutable In-Place (Drift & Snowflakes)"]
-        M1["Base VM"] --> M2["SSH / Ansible Run 1"]
-        M2 --> M3["Manual Hotfix (web-03 only)"]
-        M3 --> M4["Unpinned apt upgrade"]
-        M4 --> M5["Drifted Fleet (Unreproducible)"]
-    end
-    subgraph immutable["Immutable Pipeline (Bake Once, Deploy Many)"]
-        I1["Git Commit (App + Packer + CIS)"] --> I2["Image Builder (Packer / BuildKit)"]
-        I2 --> I3["Vulnerability Scan & Sign (Cosign + SBOM)"]
-        I3 --> I4["Versioned Registry (AMI / OCI Digest)"]
-        I4 --> I5["Blue-Green / Canary Replacement"]
-        I5 --> I6["Terminate Old Instances"]
-    end
+flowchart TD
+    M1["Base VM"] --> M2["SSH / Ansible Run 1"]
+    M2 --> M3["Manual Hotfix (web-03 only)"]
+    M3 --> M4["Unpinned apt upgrade"]
+    M4 --> M5["Drifted Fleet (Unreproducible)"]
+```
+
+**Option B (Step 1): Immutable Pipeline — Bake & Sign**
+
+```mermaid
+flowchart TD
+    I1["Git Commit (App + Packer + CIS)"] --> I2["Image Builder (Packer / BuildKit)"]
+    I2 --> I3["Vulnerability Scan & Sign (Cosign + SBOM)"]
+    I3 --> I4["Versioned Registry (AMI / OCI Digest)"]
+```
+
+**Option B (Step 2): Immutable Pipeline — Deploy & Retire**
+
+```mermaid
+flowchart TD
+    I4["Versioned Registry (AMI / OCI Digest)"] --> I5["Blue-Green / Canary Replacement"]
+    I5 --> I6["Terminate Old Instances"]
 ```
 
 In an immutable pipeline, **build time** and **boot time** are strictly separated. Heavy work—compiling binaries, installing OS packages, applying CIS security hardening, and running vulnerability scans—happens once inside the CI image builder. At runtime, instances boot directly into a ready state, pull only environment-specific secrets/config (via IAM role or KMS), and pass health checks.
@@ -145,20 +155,29 @@ What happens when an immutable pipeline lacks guardrails?
 
 ## 7. Protocol / Mechanism Deep Dive: Blue-Green vs Canary Image Replacement
 
+**Step 1: Bake, Provision & Readiness**
+
 ```mermaid
 sequenceDiagram
-    participant CI as "CI / Packer Pipeline"
-    participant Reg as "Artifact Registry"
+    participant CI as "CI / Artifact Registry"
+    participant Ctrl as "Deploy Controller"
+    participant Green as "New Fleet (v2 Digest)"
+
+    CI->>Ctrl: Push signed image v2 (@sha256:...)
+    Ctrl->>Green: Provision v2 instances from @sha256
+    Green->>Ctrl: Pass readiness & smoke probes
+```
+
+**Step 2: Canary Cutover & Old Fleet Retirement**
+
+```mermaid
+sequenceDiagram
     participant Ctrl as "Deploy Controller"
     participant LB as "Load Balancer"
     participant Blue as "Old Fleet (v1 Digest)"
-    participant Green as "New Fleet (v2 Digest)"
 
-    CI->>Reg: Push signed image v2 (@sha256:...)
-    Ctrl->>Green: Provision v2 instances from @sha256
-    Green->>Ctrl: Pass readiness & smoke probes
     Ctrl->>LB: Shift 10% traffic to Green (Canary)
-    Note over LB,Green: Monitor p99 latency & 5xx for 5 min
+    Note over LB: Monitor p99 latency & 5xx for 5 min
     Ctrl->>LB: Shift 100% traffic to Green
     Ctrl->>Blue: Drain active connections (30s grace)
     Ctrl->>Blue: Terminate v1 instances
@@ -208,15 +227,14 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     participant ASG as "Auto Scaling Group"
-    participant Old as "20 Old Nodes (Manually Patched)"
-    participant New as "40 New Nodes (From Stale Base AMI)"
+    participant New as "40 New Nodes (Stale AMI)"
     participant Pip as "External PyPI / Apt Mirror"
 
     ASG->>New: Launch 40 new instances
     New->>Pip: Run user-data (pip install + apt upgrade)
-    Pip--xNew: 429 Rate Limited / New Breaking Dependency
+    Pip--xNew: 429 Rate Limited / Breaking Dependency
     New--xASG: Health check fails -> Terminate & Relaunch
-    Old->>Old: 100% CPU -> Cascading 504 Timeouts
+    Note over ASG: 20 Old Nodes hit 100% CPU -> Cascading 504s
 ```
 
 **Root Cause:** Three months earlier, an engineer had SSH'd into the 20 running nodes to pin a Python dependency and add a kernel `sysctl` parameter. The `user-data` boot script on the base AMI was never updated, and it also ran an unpinned `pip install` at boot time that broke when an upstream package released an incompatible version.

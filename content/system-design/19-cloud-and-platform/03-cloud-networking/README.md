@@ -37,28 +37,22 @@ A team launches a web app and its Postgres database in the same VPC. To "make it
 
 ## 2. Anatomy: Public/Private Subnets, Security Groups & PrivateLink
 
+**Step 1: Public & Private Ingress / Data Path**
+
 ```mermaid
-flowchart LR
-    U["Internet Users"] --> IGW["Internet Gateway"]
-    subgraph VPC["VPC (10.0.0.0/16)"]
-        subgraph Pub["Public Subnets (AZ-a, AZ-b)"]
-            ALB["ALB (SG: 443 from 0.0.0.0/0)"]
-            NAT["NAT Gateway"]
-        end
-        subgraph PrivApp["Private App Subnets (AZ-a, AZ-b)"]
-            APP["App Tier (SG: 8080 from SG-ALB)"]
-        end
-        subgraph PrivDB["Private Data Subnets (AZ-a, AZ-b)"]
-            DB[("Postgres (SG: 5432 from SG-App)")]
-        end
-        VPCE["Private Endpoint / Gateway"]
-        IGW --> ALB
-        ALB --> APP
-        APP --> DB
-        APP -->|"Stripe API"| NAT
-        NAT --> IGW
-        APP -->|"S3 / PaaS (No NAT Fee)"| VPCE
-    end
+flowchart TD
+    U["Internet Users"] -->|"HTTPS"| ALB["Public Subnets (IGW + ALB, 443)"]
+    ALB --> APP["Private App Subnets (SG-ALB:8080)"]
+    APP --> DB[("Private Data Subnets (SG-App:5432)")]
+```
+
+**Step 2: Private Egress — NAT Gateway vs Private Endpoint**
+
+```mermaid
+flowchart TD
+    APP["App Tier (Private Subnets, 10.0.0.0/16)"] -->|"Stripe API"| NAT["NAT Gateway (Public Subnet)"]
+    NAT --> IGW["Internet Gateway"]
+    APP -->|"S3 / PaaS (No NAT Fee)"| VPCE["Private Endpoint / Gateway"]
     VPCE -->|"Cloud Backbone"| S3[("Object Storage / PaaS")]
 ```
 
@@ -144,20 +138,30 @@ A single NAT Gateway IP has ~55,000–64,000 ephemeral ports per destination IP:
 
 ## 7. Mechanism Deep Dive: PrivateLink vs VPC Peering vs Transit Gateway
 
+**Step 1: Private DNS Resolution & Local ENI Connection**
+
 ```mermaid
 sequenceDiagram
     participant App as App Pod (10.0.10.42)
     participant DNS as Private Hosted Zone
     participant ENI as PrivateLink ENI (10.0.10.99)
-    participant NLB as Provider NLB (Other VPC)
-    participant Svc as Managed PaaS / SaaS
 
     App->>DNS: Resolve api.paas.internal
     DNS-->>App: 10.0.10.99 (Local VPC Private IP!)
     App->>ENI: TCP 443 -> 10.0.10.99
-    ENI->>NLB: Encapsulated over Cloud Backbone (No CIDR overlap issues!)
+```
+
+**Step 2: Backbone Encapsulation to Provider Service**
+
+```mermaid
+sequenceDiagram
+    participant ENI as PrivateLink ENI
+    participant NLB as Provider NLB (Other VPC)
+    participant Svc as Managed PaaS / SaaS
+
+    ENI->>NLB: Encapsulated over Cloud Backbone (No CIDR overlap)
     NLB->>Svc: Forward request
-    Svc-->>App: Response over private link
+    Svc-->>ENI: Response over private link
 ```
 
 | Question | Answer |
@@ -203,10 +207,10 @@ A fast-growing container platform ran 80 microservices in private subnets across
 - **The result:** NAT Gateway traffic dropped by 92% overnight, cutting networking spend by **~$14,500/month** while keeping all traffic on the private AWS backbone.
 
 ```mermaid
-flowchart LR
+flowchart TD
     P["Private App Subnets"] -->|"Before: $0.045/GB"| NAT["NAT Gateway"] -->|"Public IP"| S3A["S3 / ECR"]
-    P -->|"After: $0.00/GB"| GW["S3 Gateway Endpoint"] -->|"Backbone"| S3B["S3"]
-    P -->|"After: $0.01/GB"| IF["ECR Interface Endpoint"] -->|"Backbone"| ECR["ECR"]
+    P -->|"After: $0.00/GB"| GW["S3 Gateway<br/>Endpoint"] -->|"Backbone"| S3B["S3"]
+    P -->|"After: $0.01/GB"| IF["ECR Interface<br/>Endpoint"] -->|"Backbone"| ECR["ECR"]
 ```
 
 ---

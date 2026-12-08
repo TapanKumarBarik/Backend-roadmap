@@ -35,21 +35,25 @@ An e-commerce service updates an order status in PostgreSQL and then calls Elast
 
 ## 2. Anatomy: Dual Writes vs Log-Based CDC + Reconciliation
 
+**Pattern A: Dual Writes (Silent Divergence & Race Conditions)**
+
 ```mermaid
-flowchart LR
-    subgraph bad["Dual Writes (Silent Divergence & Race Conditions)"]
-        App1["App Service"] -->|1. Commit| DB1["Postgres"]
-        App1 -.->|2. Fails / Reorders| ES1["Elasticsearch"]
-        App1 -.->|3. Crashes| K1["Kafka"]
-    end
-    subgraph good["Single-Commit + CDC + Reconciliation"]
-        App2["App Service"] -->|1. Single ACID Commit| DB2["Postgres + WAL"]
-        DB2 -->|"2. Tail WAL (Debezium)"| CDC["CDC Stream (Kafka)"]
-        CDC -->|3. Idempotent Upsert| ES2["Elasticsearch"]
-        CDC -->|3. Idempotent Upsert| DW["Warehouse / Cache"]
-        Recon["Reconciliation Job"] -.->|4. Periodic Diff & Repair| DB2
-        Recon -.->|Repair Missing/Stale| ES2
-    end
+flowchart TD
+    App1["App Service"] -->|"1. Commit"| DB1["Postgres"]
+    App1 -.->|"2. Fails / Reorders"| ES1["Elasticsearch"]
+    App1 -.->|"3. Crashes"| K1["Kafka"]
+```
+
+**Pattern B: Single-Commit + CDC + Reconciliation**
+
+```mermaid
+flowchart TD
+    App2["App Service"] -->|"1. Single ACID Commit"| DB2["Postgres + WAL"]
+    DB2 -->|"2. Tail WAL (Debezium)"| CDC["CDC Stream (Kafka)"]
+    CDC -->|"3. Idempotent Upsert"| ES2["Elasticsearch"]
+    CDC -->|"3. Idempotent Upsert"| DW["Warehouse / Cache"]
+    Recon["Reconciliation Job"] -.->|"4. Periodic Diff"| DB2
+    Recon -.->|"Repair Missing/Stale"| ES2
 ```
 
 Even without crashes, **concurrent dual writes cause permanent silent corruption** via **interleaved execution**:
@@ -136,23 +140,31 @@ An order service processes 1,000 writes/s. It writes to Postgres (`orders` table
 
 ## 7. Protocol / Mechanism Deep Dive: Outbox + CDC + Monotonic Version Guard
 
+**Step 1: Single ACID Commit & WAL Capture**
+
 ```mermaid
 sequenceDiagram
     participant Client as "Client"
     participant API as "Order Service"
     participant PG as "Postgres Primary (WAL)"
-    participant Deb as "Debezium CDC"
+
+    Client->>API: POST /orders/123 (Pay)
+    API->>PG: BEGIN, UPDATE status='PAID' ver=5, COMMIT
+    API-->>Client: 200 OK (Committed)
+```
+
+**Step 2: CDC Streaming & Monotonic Version Guard**
+
+```mermaid
+sequenceDiagram
+    participant Deb as "Debezium CDC (WAL)"
     participant K as "Kafka (orders.cdc)"
     participant ES as "Elasticsearch Sink"
 
-    Client->>API: POST /orders/123 (Pay)
-    API->>PG: BEGIN · UPDATE orders SET status='PAID', ver=5 · COMMIT · 
-    API-->>Client: 200 OK (Committed)
-    PG->>Deb: Stream WAL record (ver=5)
-    Deb->>K: Publish event (key=123, ver=5)
+    Deb->>K: Stream WAL & publish (key=123, ver=5)
     K->>ES: Deliver event (ver=5)
     ES->>ES: Upsert doc 123 (external_version=5)
-    Note over K,ES: If ver=4 is redelivered later, ES rejects 409 -> Ack & Skip!
+    Note over K,ES: If ver=4 redelivered later, ES rejects 409 -> Ack & Skip!
 ```
 
 ### When NOT to Use CDC
@@ -191,12 +203,11 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant Dev as "Schema Migration"
     participant DB as "Primary DB (WAL Slot)"
     participant Deb as "Debezium Connector"
     participant Disk as "Primary NVMe Disk"
 
-    Dev->>DB: ALTER TABLE subscriptions (Incompatible type)
+    Note over DB: Schema migration: ALTER TABLE subscriptions
     DB->>Deb: Stream new WAL event
     Deb--xDeb: Crash on Avro serialization error
     Note over DB,Disk: Replication slot stays active, WAL cannot be recycled
