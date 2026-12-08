@@ -1,0 +1,41 @@
+{
+  "title": "Pattern Printing: Right-Aligned Triangle",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1/README.md",
+  "description": "Build the rows of a star triangle that leans on the right edge, with nested counts of spaces and stars.",
+  "related": [
+    {
+      "slug": "number-triangle-pattern",
+      "why": "The first pattern of the series: a left-aligned triangle of numbers."
+    },
+    {
+      "slug": "pascals-triangle",
+      "why": "Another triangle built row by row."
+    }
+  ],
+  "statement": "Write `right_triangle(n)`. Return the rows of a triangle of stars that leans on the **right** edge, as a list of strings: row `i` (for `i` from 1 to `n`) is `n - i` spaces followed by `i` stars.\n\n- `0 <= n <= 300`. `right_triangle(0)` is `[]`.\n- Every row has exactly `n` characters: spaces on the left, no spaces on the right.\n\n**Example**\n\n```python\nright_triangle(4)\n# [\"   *\", \"  **\", \" ***\", \"****\"]\n\nfor row in right_triangle(4):\n    print(row)\n#    *\n#   **\n#  ***\n# ****\n```",
+  "starter": "def right_triangle(n):\n    \"\"\"Rows of a right-aligned star triangle, as strings.\"\"\"\n    ...\n",
+  "tests": [
+    "assert right_triangle(4) == [\"   *\", \"  **\", \" ***\", \"****\"]",
+    "assert right_triangle(1) == [\"*\"]",
+    "assert right_triangle(0) == [], \"no rows\"",
+    "assert right_triangle(2) == [\" *\", \"**\"]",
+    "rows = right_triangle(5)",
+    "assert len(rows) == 5, \"one string per row\"",
+    "assert all(len(r) == 5 for r in rows), \"every row is n characters wide\"",
+    "assert [r.count(\"*\") for r in rows] == [1, 2, 3, 4, 5], \"row i has i stars\"",
+    "assert all(r == r.rstrip() for r in rows), \"no spaces on the right\"",
+    "assert rows[0] == \"    *\" and rows[-1] == \"*****\"",
+    "big = right_triangle(300)",
+    "assert len(big) == 300 and big[0] == \" \" * 299 + \"*\" and big[-1] == \"*\" * 300",
+    "assert big[149] == \" \" * 150 + \"*\" * 150"
+  ],
+  "hints": [
+    "Each row is built from two counts: how many spaces, then how many stars. Write them down for n = 4 and look at the pattern.",
+    "Row i (counting from 1) has `n - i` spaces and `i` stars, so every row is n characters long.",
+    "`\" \" * (n - i) + \"*\" * i` builds row i in Python. Loop i from 1 to n and append each row."
+  ],
+  "solution": "def right_triangle(n):\n    rows = []\n    for i in range(1, n + 1):        # row i has i stars\n        rows.append(\" \" * (n - i) + \"*\" * i)\n    return rows\n",
+  "explanation": "**The idea.** Pattern problems are about finding the formula for each row. Here row i has i stars and is padded on the left to the full width n, so it holds `n - i` spaces and then `i` stars. One loop over the rows, with string repetition for each part, builds the triangle; nested loops that add one character at a time do the same thing more slowly.\n\n**Complexity.** The output has n² characters in total, so building it is O(n²) time and space: the size of the answer.\n\n**Where it is used.** Right-aligning text is what every table, invoice and terminal report does with numbers: pad on the left to a fixed width. Python's `str.rjust` and JavaScript's `padStart` do exactly this.\n\n**Mistakes to avoid.** Leaving out the spaces (a left-aligned triangle). Off-by-one counts, such as `n - i + 1` spaces, which make every row one character too wide. Building the rows upside down, from n stars to 1."
+}

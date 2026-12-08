@@ -1,0 +1,46 @@
+{
+  "title": "Continuous Sum Query",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1/README.md",
+  "description": "Apply up to 100,000 \"add coins to every stall from first to last\" gifts with a difference array, then return the final amounts.",
+  "related": [
+    {
+      "slug": "adjacent-differences-array",
+      "why": "The difference array itself: differences between neighbours."
+    },
+    {
+      "slug": "range-sum-queries",
+      "why": "The other direction: many questions about a fixed array."
+    },
+    {
+      "slug": "equilibrium-index",
+      "why": "Another problem solved by one pass with a running sum."
+    }
+  ],
+  "statement": "A market has `n` stalls in a row, numbered **1** to `n`, each starting with 0 coins. Each sponsor gives the same number of coins to every stall from `first` to `last`, both included.\n\nWrite `final_amounts(n, gifts)`. Each gift is a list `[first, last, coins]`. Return a list of `n` numbers: the coins of stall 1, stall 2, ..., stall `n` after all the gifts.\n\n- `1 <= n <= 10**5` and `0 <= len(gifts) <= 10**5`.\n- `1 <= first <= last <= n` (stall numbers start at **1**), and `0 <= coins <= 10**9`.\n- The large tests have 100,000 gifts that each reach almost every stall: adding coins stall by stall is about 10¹⁰ steps.\n\n**Examples**\n\n```python\nfinal_amounts(6, [[2, 4, 5], [1, 3, 10],\n                  [4, 6, 1]])\n# [10, 15, 15, 6, 1, 1]\nfinal_amounts(3, [])    # [0, 0, 0]\n```\n\nIn the first example, stall 2 gets 5 from the first gift and 10 from the second.",
+  "starter": "def final_amounts(n, gifts):\n    \"\"\"Coins of stalls 1..n after every [first, last, coins] gift.\"\"\"\n    ...\n",
+  "tests": [
+    "assert final_amounts(6, [[2, 4, 5], [1, 3, 10], [4, 6, 1]]) == [10, 15, 15, 6, 1, 1]",
+    "assert final_amounts(3, []) == [0, 0, 0], \"no gifts\"",
+    "assert final_amounts(1, [[1, 1, 7]]) == [7]",
+    "assert final_amounts(4, [[1, 4, 2]]) == [2, 2, 2, 2], \"a gift to every stall\"",
+    "assert final_amounts(4, [[4, 4, 9]]) == [0, 0, 0, 9], \"the last stall alone: stall numbers start at 1\"",
+    "assert final_amounts(4, [[1, 1, 9]]) == [9, 0, 0, 0], \"the first stall alone\"",
+    "assert final_amounts(5, [[2, 3, 1], [2, 3, 1], [3, 5, 4]]) == [0, 2, 6, 4, 4], \"gifts add up\"",
+    "assert final_amounts(3, [[1, 3, 0]]) == [0, 0, 0]",
+    "assert final_amounts(2, [[1, 2, 10**9], [1, 2, 10**9]]) == [2 * 10**9, 2 * 10**9]",
+    "gifts = [[2, 4, 5], [1, 3, 10]]\nfinal_amounts(6, gifts)",
+    "assert gifts == [[2, 4, 5], [1, 3, 10]]",
+    "n = 10**5\nbig = [[1 + k % 10, n - k % 10, 1] for k in range(n)]\nwant = [10**4 * (min(i - 1, n - i, 9) + 1) for i in range(1, n + 1)]",
+    "assert final_amounts(n, big) == want, \"100,000 wide gifts: O(1) per gift, then one pass\"",
+    "assert final_amounts(n, [[1, n, 10**9]] * n) == [10**14] * n"
+  ],
+  "hints": [
+    "Adding the coins stall by stall costs up to n steps per gift. Record each gift in O(1) instead, and build the amounts once at the end.",
+    "Use a difference array `diff` of n + 1 zeros. A gift adds `coins` at the position where it starts and subtracts it just after the position where it ends. Watch the 1-based stall numbers: stall `first` is index `first - 1`.",
+    "After all gifts, walk `diff` once with a running sum: the running sum at index i is the amount of stall i + 1. O(n + number of gifts) time."
+  ],
+  "solution": "def final_amounts(n, gifts):\n    diff = [0] * (n + 1)             # one extra slot for last == n\n    for first, last, coins in gifts:\n        diff[first - 1] += coins     # stall `first` is index first - 1\n        diff[last] -= coins          # stops after stall `last`\n    out, running = [], 0\n    for i in range(n):\n        running += diff[i]           # prefix sum of diff = amount\n        out.append(running)\n    return out\n",
+  "explanation": "**The idea.** A **difference array** turns each range update into two point updates. Add `coins` where the range starts and subtract it just after it ends. The prefix sums of the difference array then carry each `+coins` forward from the first stall of its range, and the matching `-coins` cancels it after the last stall. Stall numbers start at 1, so stall `first` is index `first - 1`, and \"just after stall `last`\" is index `last`; the extra slot at index n absorbs gifts that reach the last stall.\n\n**Complexity.** O(1) per gift plus one O(n) pass: O(n + g) time and O(n) space. Adding each gift stall by stall is O(n × g), about 10¹⁰ steps for the large tests.\n\n**Where it is used.** Booking and capacity counts (+1 when something starts, -1 when it ends), applying many discounts or adjustments to ranges of items, and the \"range update, read once\" step of many larger algorithms.\n\n**Mistakes to avoid.** Using the 1-based stall numbers as 0-based indexes, which shifts every gift one stall to the right. Subtracting at `last - 1` instead of `last`, which ends each gift one stall early. A difference array of only n slots, which fails when `last == n`."
+}

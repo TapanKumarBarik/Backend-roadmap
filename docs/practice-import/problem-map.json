@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 696,
-    "exists": 64
+    "todo": 690,
+    "exists": 70
   },
   "problems": [
     {
@@ -123,8 +123,8 @@
       "companies": [],
       "description": "Check whether the elements of the array can be rearranged to form an arithmetic progression.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "arithmetic-progression",
+      "status": "exists"
     },
     {
       "slug": "array-with-consecutive-elements",
@@ -165,8 +165,8 @@
       ],
       "description": "Find the length of the smallest subarray that contains both the minimum and the maximum element of the array.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "closest-minmax",
+      "status": "exists"
     },
     {
       "slug": "colorful-number",
@@ -245,8 +245,8 @@
       "companies": [],
       "description": "Apply range updates (add a value to a range of positions) and return the final array, using a difference array.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "continuous-sum-query",
+      "status": "exists"
     },
     {
       "slug": "copy-list",
@@ -380,8 +380,8 @@
       ],
       "description": "Find the first index where the sum of elements on its left equals the sum on its right.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "equilibrium-index",
+      "status": "exists"
     },
     {
       "slug": "even-odd-elements",
@@ -1046,8 +1046,8 @@
       "companies": [],
       "description": "Print a second star/number pattern (for example a right-aligned or inverted triangle) for a given N using nested loops.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "right-aligned-triangle-pattern",
+      "status": "exists"
     },
     {
       "slug": "permutations-of-a-in-b",
@@ -1328,8 +1328,8 @@
       "companies": [],
       "description": "Count the subsequences \"AG\" in a string, i.e. pairs i < j where S[i] = 'A' and S[j] = 'G'.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "special-subsequences-ag",
+      "status": "exists"
     },
     {
       "slug": "spiral-order-matrix-ii",

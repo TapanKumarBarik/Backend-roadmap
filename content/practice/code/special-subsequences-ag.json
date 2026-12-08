@@ -1,0 +1,47 @@
+{
+  "title": "Special Subsequences \"AG\"",
+  "topic": "strings-and-parsing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1/README.md",
+  "description": "Count the pairs of an \"A\" followed later by a \"G\" in a string of 100,000 letters, by carrying the number of A's seen so far.",
+  "related": [
+    {
+      "slug": "is-subsequence",
+      "why": "Subsequences keep order but allow gaps, like \"A ... G\" here."
+    },
+    {
+      "slug": "closest-minmax",
+      "why": "Another carry-forward problem: carry the last place each value was seen."
+    },
+    {
+      "slug": "good-pair",
+      "why": "Counting pairs without trying all of them."
+    }
+  ],
+  "statement": "Write `count_ag(s)`. Return how many pairs of positions `i < j` have `s[i] == \"A\"` and `s[j] == \"G\"`: the number of times \"AG\" appears as a **subsequence** (letters in order, gaps allowed).\n\n- `1 <= len(s) <= 10**5`, and `s` holds uppercase letters only.\n- Return the exact count. It can reach 2.5 × 10⁹, more than a 32-bit integer holds.\n- The large tests have 100,000 letters: trying every pair is about 5 × 10⁹ steps.\n\n**Examples**\n\n```python\ncount_ag(\"AGXGA\")    # 2\ncount_ag(\"AAGG\")     # 4\ncount_ag(\"GGAA\")     # 0\n```\n\nIn `\"AGXGA\"`, the first A pairs with both G's; the last A has no G after it.",
+  "starter": "def count_ag(s):\n    \"\"\"Number of pairs i < j with s[i] == \"A\" and s[j] == \"G\".\"\"\"\n    ...\n",
+  "tests": [
+    "assert count_ag(\"AGXGA\") == 2, \"the last A has no G after it\"",
+    "assert count_ag(\"AAGG\") == 4, \"each A with each G\"",
+    "assert count_ag(\"GGAA\") == 0, \"a G must come after the A\"",
+    "assert count_ag(\"AG\") == 1",
+    "assert count_ag(\"GA\") == 0",
+    "assert count_ag(\"A\") == 0",
+    "assert count_ag(\"XYZ\") == 0",
+    "assert count_ag(\"AAGGAG\") == 7, \"3 + 3 + 1\"",
+    "assert count_ag(\"XAGBAGG\") == 5, \"3 + 2\"",
+    "assert count_ag(\"GAXAGAG\") == 5",
+    "n = 10**5",
+    "assert count_ag(\"A\" * (n // 2) + \"G\" * (n // 2)) == 2_500_000_000, \"the largest count: more than 2**31\"",
+    "assert count_ag(\"G\" * (n // 2) + \"A\" * (n // 2)) == 0",
+    "assert count_ag(\"AG\" * (n // 2)) == (n // 2) * (n // 2 + 1) // 2, \"50,000 A's, each followed by fewer G's\"",
+    "assert count_ag(\"AXG\" * 33333 + \"A\") == 33333 * 33334 // 2"
+  ],
+  "hints": [
+    "Look at it from each G: how many pairs end at this G? Exactly as many as there are A's before it.",
+    "Walk the string once and **carry** the number of A's seen so far.",
+    "At an A, add 1 to the count of A's. At a G, add the count of A's to the answer. Other letters change nothing. O(n) time, O(1) extra space."
+  ],
+  "solution": "def count_ag(s):\n    a_seen = 0                       # A's before the current position\n    pairs = 0\n    for ch in s:\n        if ch == \"A\":\n            a_seen += 1\n        elif ch == \"G\":\n            pairs += a_seen          # this G pairs with every earlier A\n    return pairs\n",
+  "explanation": "**The idea.** Count the pairs by their second letter. A G at position j ends one pair for every A before it, so the answer is the sum, over all G's, of the number of A's to their left. Carrying that number forward as you walk makes each step O(1). (Equivalently, walk from the right carrying the number of G's still to come, and add it at every A.)\n\n**Complexity.** One pass: O(n) time, O(1) extra space. Two loops over all pairs are O(n²), about 5 × 10⁹ steps for 100,000 letters.\n\n**Where it is used.** Counting ordered pairs: how many times a \"view\" event comes before a \"buy\" event, how many inversions of one kind a sequence has, how many (earlier, later) pairs satisfy a condition. With more letters (\"ABC\" as a subsequence) you carry one count per prefix of the pattern.\n\n**Mistakes to avoid.** Counting the G's before each A instead (the wrong order). Adding 1 at each G instead of the number of A's. In Java or C++, an `int` counter overflows for the largest input, and many versions of this problem ask for the count modulo 10⁹ + 7 for that reason."
+}

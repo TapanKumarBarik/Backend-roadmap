@@ -19,7 +19,7 @@
 |---|---|---|---|
 | Sort by Color | Code | Medium | *Soon* |
 | Noble Integer | Code | Easy | [Solve it now](/practice/code/noble-integer/) |
-| Arithmetic Progression? | Code | Very Easy | *Soon* |
+| Arithmetic Progression? | Code | Very Easy | [Solve it now](/practice/code/arithmetic-progression/) |
 | Largest Number | Code | Easy | *Soon* |
 | Elements Removal | Code | Easy | *Soon* |
 

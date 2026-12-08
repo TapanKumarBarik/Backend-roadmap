@@ -11872,6 +11872,434 @@
     }
    ]
   },
+  "prefix-sums-and-carry-forward": {
+   "title": "Prefix sums, difference arrays and carry forward",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1/README.md",
+   "description": "Prefix sum arrays and range queries, the off-by-one traps, prefix counts and XOR, the equilibrium index, carrying counts and positions forward, and difference arrays for range updates.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "For a = [4, -2, 7, 1], the prefix array with a leading 0 is P = [0, 4, 2, 9, 10]. What is the sum of a[1..2]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5"
+      },
+      {
+       "id": "b",
+       "text": "7"
+      },
+      {
+       "id": "c",
+       "text": "9"
+      },
+      {
+       "id": "d",
+       "text": "3"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "sum(a[l..r]) = P[r + 1] - P[l] = P[3] - P[1] = 9 - 4 = 5, which is -2 + 7."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why give the prefix array n + 1 slots, with P[0] = 0?",
+     "options": [
+      {
+       "id": "a",
+       "text": "So a range that starts at index 0 needs no special case: its sum is P[r + 1] - P[0]"
+      },
+      {
+       "id": "b",
+       "text": "To store the total twice, as a check"
+      },
+      {
+       "id": "c",
+       "text": "Because Python lists start at index 1"
+      },
+      {
+       "id": "d",
+       "text": "To make building the array O(1)"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "P[k] is the sum of the first k items, and P[0] is the sum of none. With it, one formula, P[r + 1] - P[l], works for every range, including those starting at 0. Building is still one O(n) pass."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "P has the leading 0, but a solution answers each range with P[r] - P[l]. What does it actually compute?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The sum of a[l..r]"
+      },
+      {
+       "id": "b",
+       "text": "The sum of a[l..r - 1]"
+      },
+      {
+       "id": "c",
+       "text": "The sum of a[l + 1..r]"
+      },
+      {
+       "id": "d",
+       "text": "The sum of a[l - 1..r]"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "P[r] covers the first r items, a[0] to a[r - 1], so the difference misses a[r]. It still passes any test whose range ends at a value of 0, which is why such bugs survive weak tests."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Another convention defines pre[i] = a[0] + ... + a[i], with no leading 0. What is the sum of a[l..r]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "pre[r] - pre[l]"
+      },
+      {
+       "id": "b",
+       "text": "pre[r + 1] - pre[l]"
+      },
+      {
+       "id": "c",
+       "text": "pre[r] - pre[l - 1], and just pre[r] when l = 0"
+      },
+      {
+       "id": "d",
+       "text": "pre[r - 1] - pre[l]"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "pre[r] includes a[r], and pre[l - 1] holds everything before a[l]. When l = 0 there is nothing before, and pre[-1] would wrap round to the last item in Python, so that case needs its own branch. This is the special case the leading 0 removes."
+    },
+    {
+     "id": "q5",
+     "type": "multiple",
+     "text": "After O(n) preparation with one prefix array, which of these can be answered for any range l..r in O(1)? Select all that apply.",
+     "options": [
+      {
+       "id": "a",
+       "text": "How many negative values are in a[l..r]"
+      },
+      {
+       "id": "b",
+       "text": "The XOR of a[l..r]"
+      },
+      {
+       "id": "c",
+       "text": "The smallest value in a[l..r]"
+      },
+      {
+       "id": "d",
+       "text": "The sum of the squares of a[l..r]"
+      }
+     ],
+     "answer": [
+      "a",
+      "b",
+      "d"
+     ],
+     "explanation": "Counts are prefix sums of a 0/1 flag, XOR undoes itself (X[r + 1] ^ X[l]), and squares are just another value to add up. A minimum cannot be undone: the minimum of the first r + 1 items says nothing about a range that starts later."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "An array of 100,000 values gets 100,000 range-sum questions, answered with a prefix array. About how many operations is that?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2 x 10^5"
+      },
+      {
+       "id": "b",
+       "text": "10^10"
+      },
+      {
+       "id": "c",
+       "text": "10^5 x 17, a logarithm per query"
+      },
+      {
+       "id": "d",
+       "text": "10^15"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "10^5 additions to build P, then one subtraction per question: O(n + Q). Adding up each range instead is O(n x Q), up to 10^10."
+    },
+    {
+     "id": "q7",
+     "type": "truefalse",
+     "text": "If values of the array change between questions, the prefix array keeps answering each question in O(1) with no extra work.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Changing a[k] changes every P[j] with j > k, so the array must be rebuilt, O(n) per change. Arrays that change and are queried need a Fenwick tree or a segment tree, which do both in O(log n)."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is the equilibrium index of [5, 2, 3, 0, 4, 6]: the index whose left and right sums are equal?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "-1: there is none"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The total is 20. At index 3, the left side is 5 + 2 + 3 = 10 and the right side is 4 + 6 = 10. The value at the index itself, 0 here, belongs to neither side."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Walking an array with left = the sum of the values before index i and total = the sum of all values, what is the sum of the values after i?",
+     "options": [
+      {
+       "id": "a",
+       "text": "total - left"
+      },
+      {
+       "id": "b",
+       "text": "total - left - a[i]"
+      },
+      {
+       "id": "c",
+       "text": "total - a[i]"
+      },
+      {
+       "id": "d",
+       "text": "left - a[i]"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Everything is either before i, at i, or after i. Take away the left side and a[i] and what remains is the right side. That is why an equilibrium index needs one pass and O(1) extra space."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "How many pairs i < j with s[i] = \"A\" and s[j] = \"G\" does \"GAAGAGG\" have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "7"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      },
+      {
+       "id": "d",
+       "text": "9"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Carry the A's seen so far: the G at 3 adds 2, the G at 5 adds 3, the G at 6 adds 3, and the first G adds 0. Total 2 + 3 + 3 = 8."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "To count the same \"A then G\" pairs by walking from the right end of the string, what do you carry?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The number of A's seen so far"
+      },
+      {
+       "id": "b",
+       "text": "The number of G's seen so far, which are all to the right of the current letter"
+      },
+      {
+       "id": "c",
+       "text": "The index of the last A"
+      },
+      {
+       "id": "d",
+       "text": "Nothing: it only works from the left"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "From the right, every G seen so far comes after the current position, so at each A add the number of G's carried. It gives the same total, a handy cross-check."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "To find the shortest subarray containing both the minimum and the maximum value in one pass, what do you carry forward?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The index where each was last seen"
+      },
+      {
+       "id": "b",
+       "text": "The index where each was first seen"
+      },
+      {
+       "id": "c",
+       "text": "How many times each has appeared"
+      },
+      {
+       "id": "d",
+       "text": "The running sum"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "For the current position, the nearest partner on the left is the most recent copy of the other extreme; older copies are further away. So carry the last index of each and check abs(last_min - last_max) + 1 at every step."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Six zeros receive two updates: add 2 to a[0..3] and add 1 to a[2..5]. What is the final array?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[2, 2, 3, 3, 1, 1]"
+      },
+      {
+       "id": "b",
+       "text": "[2, 2, 2, 2, 1, 1]"
+      },
+      {
+       "id": "c",
+       "text": "[2, 2, 3, 3, 3, 1]"
+      },
+      {
+       "id": "d",
+       "text": "[2, 4, 3, 3, 1, 1]"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The difference array is D = [2, 0, 1, 0, -2, 0, -1]: +2 at 0, -2 at 4, +1 at 2, -1 at 6. Its prefix sums are 2, 2, 3, 3, 1, 1. Indexes 2 and 3 get both updates."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which statement about prefix sums and difference arrays is true?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The prefix sums of the difference array give back the original array"
+      },
+      {
+       "id": "b",
+       "text": "A difference array needs O(n) work for every range update"
+      },
+      {
+       "id": "c",
+       "text": "Prefix sums only work for arrays of positive numbers"
+      },
+      {
+       "id": "d",
+       "text": "A difference array answers range-sum questions in O(1)"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The two operations undo each other: D[i] = a[i] - a[i - 1], and adding the D's up from the start rebuilds a[i]. A range update is two O(1) changes to D. Negative numbers are fine. Answering range sums is the job of the prefix array, not of D."
+    },
+    {
+     "id": "q15",
+     "type": "multiple",
+     "text": "U range additions are applied to an array of n items, which is read once at the end. Which statements are true? Select all that apply.",
+     "options": [
+      {
+       "id": "a",
+       "text": "With a difference array the total cost is O(U + n)"
+      },
+      {
+       "id": "b",
+       "text": "Adding v to every item of each range costs O(U x n) in the worst case"
+      },
+      {
+       "id": "c",
+       "text": "The difference array is faster on every input, even one small update on a tiny array"
+      },
+      {
+       "id": "d",
+       "text": "With a difference array the current values can be read for free between updates"
+      }
+     ],
+     "answer": [
+      "a",
+      "b"
+     ],
+     "explanation": "Each update is O(1) and one prefix pass at the end is O(n). The direct way can touch n items per update. The difference array pays its O(n) pass whatever the input, so one small update can be cheaper the direct way, and reading a value between updates needs a prefix sum of D, O(n) each time, unless a Fenwick tree is used."
+    },
+    {
+     "id": "q16",
+     "type": "truefalse",
+     "text": "For a string of 50,000 A's followed by 50,000 G's, the number of \"A then G\" pairs fits in a signed 32-bit integer.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Every A pairs with every G: 50,000 x 50,000 = 2,500,000,000, more than 2,147,483,647, the largest signed 32-bit value. Python integers grow as needed; in Java or C++ use a 64-bit type, or the answer modulo 10^9 + 7 that such problems often ask for."
+    }
+   ]
+  },
   "problem-solving-and-constraints": {
    "title": "Problem solving: constraints, brute force and the square root",
    "topic": "algorithms",
@@ -21345,6 +21773,55 @@
    "solution": "def all_subarrays(nums):\n    n = len(nums)\n    out = []\n    for i in range(n):               # start\n        for j in range(i, n):        # end, from the start onwards\n            out.append(nums[i:j + 1])\n    return out\n",
    "explanation": "**The idea.** Every non-empty subarray is a pair (start i, end j) with i ≤ j. Two loops, the outer one over i and the inner one over j starting at i, produce the pairs in the required order, and a slice turns each pair into a new list.\n\n**Complexity.** There are n(n + 1) / 2 pairs, and copying the subarray for a pair costs its length, so building the whole answer is O(n³) time and O(n³) space: about n³ / 6 items. That is the size of the output, so no method can do better while returning every subarray. It is also why real problems never ask you to list them for large n: they ask for a total, a best or a count, which the contribution technique or Kadane's algorithm reaches without the list.\n\n**Where it is used.** Listing is the brute force you write first, to check a clever solution on small inputs: the slow, obviously correct version that a fast solution must agree with.\n\n**Mistakes to avoid.** Starting `j` at 0, which produces empty slices and repeats. Stopping `j` at n - 2, which misses every subarray that ends at the last item. Appending `nums` itself for the whole-list subarray, so that changing it changes the input."
   },
+  "arithmetic-progression": {
+   "title": "Arithmetic Progression?",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1/README.md",
+   "description": "Decide whether a list of numbers can be reordered so that neighbours always differ by the same step.",
+   "related": [
+    {
+     "slug": "adjacent-differences-array",
+     "why": "The differences between neighbours, which must all be equal here."
+    },
+    {
+     "slug": "contains-duplicate",
+     "why": "Another question answered after sorting, or with a set."
+    },
+    {
+     "slug": "longest-consecutive-sequence",
+     "why": "Runs of step 1, found without sorting."
+    }
+   ],
+   "statement": "Write `can_make_progression(nums)`. Return `True` if the values of `nums` can be **reordered** into an arithmetic progression, where every value differs from the one before it by the same step; otherwise return `False`.\n\n- `1 <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- One or two values always form a progression. The step may be 0 or negative.\n- Do not change `nums`.\n\n**Examples**\n\n```python\ncan_make_progression([3, 5, 1])    # True\ncan_make_progression([1, 2, 4])    # False\ncan_make_progression([7, 7, 7])    # True\n```\n\n`[3, 5, 1]` can be reordered as 1, 3, 5, with step 2.",
+   "starter": "def can_make_progression(nums):\n    \"\"\"Can the values be reordered with a constant step?\"\"\"\n    ...\n",
+   "tests": [
+    "assert can_make_progression([3, 5, 1]) is True, \"1, 3, 5\"",
+    "assert can_make_progression([1, 2, 4]) is False",
+    "assert can_make_progression([7, 7, 7]) is True, \"step 0\"",
+    "assert can_make_progression([4]) is True, \"one value\"",
+    "assert can_make_progression([9, -3]) is True, \"two values always work\"",
+    "assert can_make_progression([5, 3, 1]) is True, \"a decreasing order works too\"",
+    "assert can_make_progression([1, 3, 4]) is False, \"steps 2 and 1\"",
+    "assert can_make_progression([1, 3, 3, 5]) is False, \"steps 2, 0, 2\"",
+    "assert can_make_progression([0, 0, 1]) is False",
+    "assert can_make_progression([10**9, -(10**9), 0]) is True",
+    "assert can_make_progression([2, 4, 6, 8, 11]) is False, \"the last step differs\"",
+    "nums = [3, 5, 1]\ncan_make_progression(nums)",
+    "assert nums == [3, 5, 1], \"do not sort nums in place\"",
+    "n = 10**5\nshuffled = [((i * 7919) % n) * 3 - 10**8 for i in range(n)]",
+    "assert can_make_progression(shuffled) is True, \"100,000 values, step 3, in a shuffled order\"",
+    "broken = shuffled[:]\nbroken[n // 2] += 1",
+    "assert can_make_progression(broken) is False"
+   ],
+   "hints": [
+    "If the values form a progression at all, they do so in **sorted** order (or its reverse).",
+    "Sort a copy of the list (`sorted(nums)` makes a new one), then the step must be `s[1] - s[0]`.",
+    "Check that every neighbouring pair of the sorted copy differs by that step. O(n log n) time for the sort."
+   ],
+   "solution": "def can_make_progression(nums):\n    s = sorted(nums)                 # a new list: nums stays as it is\n    if len(s) < 3:\n        return True\n    step = s[1] - s[0]\n    for i in range(2, len(s)):\n        if s[i] - s[i - 1] != step:\n            return False\n    return True\n",
+   "explanation": "**The idea.** An arithmetic progression is always sorted (increasing for a positive step, decreasing for a negative one, constant for 0). So if any order works, the sorted order works, and then the step is fixed by the first two values. Sort a copy and check that every neighbouring difference equals that step: these are the adjacent differences of the sorted list, which must all be equal.\n\n**Complexity.** O(n log n) for the sort and O(n) for the check, with O(n) extra space for the sorted copy. An O(n) method also exists: the step must be (max - min) / (n - 1), and then every value min + k × step must appear exactly once, which a set can check.\n\n**Where it is used.** Checking that timestamps, IDs or sample points are evenly spaced, for example before treating a series of measurements as regular.\n\n**Mistakes to avoid.** Checking the differences without sorting first. Sorting `nums` in place, which changes the caller's list. Stopping the check one pair early."
+  },
   "array-with-consecutive-elements": {
    "title": "Array with Consecutive Elements",
    "topic": "arrays-and-hashing",
@@ -22375,6 +22852,56 @@
    "solution": "from collections import deque\n\n\nclass Node:\n    def __init__(self, val=0, neighbors=None):\n        self.val = val\n        self.neighbors = neighbors if neighbors is not None else []\n\n\ndef clone_graph(node):\n    if node is None:\n        return None\n    copies = {node: Node(node.val)}          # original node -> its copy; also tells us what we have already seen\n    queue = deque([node])\n    while queue:\n        current = queue.popleft()\n        for neighbor in current.neighbors:\n            if neighbor not in copies:\n                copies[neighbor] = Node(neighbor.val)\n                queue.append(neighbor)\n            copies[current].neighbors.append(copies[neighbor])\n    return copies[node]\n",
    "explanation": "**The idea.** Copying a node means copying its neighbors, which means copying their neighbors, and in a graph that leads back to where you started. You need two things at once: a way to know that a node has already been copied (otherwise a cycle never ends and a node with two paths to it is copied twice), and a way to find its copy (to point the new neighbors at it). One dictionary from original node to copy does both.\n\n**The procedure.** Create the copy of the start node, then walk the graph (breadth first here, depth first works too). For each node you take, look at every neighbor: if it has no copy yet, create one and queue the neighbor; either way, append the neighbor's copy to the current copy's `neighbors`. Because the graph is undirected, each edge is added once from each end, so both directions appear.\n\n**Mistakes.** `Node(node.val, node.neighbors)` is a shallow copy: the new node points at the original neighbors. Creating the copy only after the recursive call returns never terminates on a cycle. Marking nodes as visited on the original changes the input.\n\n**Complexity.** O(V + E) time and O(V) space. Follow-up: the same idea copies a directed graph, or a linked list whose nodes also have a `random` pointer to any other node."
   },
+  "closest-minmax": {
+   "title": "Closest MinMax",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1/README.md",
+   "description": "Find the shortest subarray that contains both the minimum and the maximum value, by carrying the last place each was seen.",
+   "related": [
+    {
+     "slug": "max-and-min",
+     "why": "Finding the minimum and the maximum in the first place."
+    },
+    {
+     "slug": "special-subsequences-ag",
+     "why": "Another carry-forward problem: carry what you have seen so far."
+    },
+    {
+     "slug": "minimum-size-subarray-sum",
+     "why": "Another shortest subarray, with a sum condition."
+    }
+   ],
+   "statement": "Write `closest_min_max(nums)`. Return the length of the **shortest subarray** (contiguous piece) of `nums` that contains at least one copy of the **smallest** value of `nums` and at least one copy of the **largest** value.\n\n- `1 <= len(nums) <= 2 * 10**5`, and each value is between `-10**9` and `10**9`.\n- If every value is the same, the smallest and the largest are equal and one value is enough: the answer is 1.\n- The large tests have 200,000 values with many copies of both: pairing every minimum with every maximum is too slow.\n\n**Examples**\n\n```python\nclosest_min_max([6, 1, 4, 7, 5])     # 3\nclosest_min_max([5, 1, 4, 5, 9, 1])  # 2\nclosest_min_max([3, 3, 3])           # 1\n```\n\nIn the first example the shortest piece is `[1, 4, 7]`. In the second, `[9, 1]` beats `[1, 4, 5, 9]`.",
+   "starter": "def closest_min_max(nums):\n    \"\"\"Length of the shortest subarray holding the min and the max.\"\"\"\n    ...\n",
+   "tests": [
+    "assert closest_min_max([6, 1, 4, 7, 5]) == 3, \"[1, 4, 7]\"",
+    "assert closest_min_max([5, 1, 4, 5, 9, 1]) == 2, \"[9, 1]: the maximum can come before the minimum\"",
+    "assert closest_min_max([3, 3, 3]) == 1, \"minimum and maximum are the same value\"",
+    "assert closest_min_max([8]) == 1",
+    "assert closest_min_max([2, 8]) == 2",
+    "assert closest_min_max([8, 2]) == 2",
+    "assert closest_min_max([1, 5, 5, 5, 9]) == 5, \"the whole list\"",
+    "assert closest_min_max([9, 0, 0, 0, 0, 9]) == 2",
+    "assert closest_min_max([1, 9, 1, 3, 3, 3, 3, 9]) == 2",
+    "assert closest_min_max([4, 1, 2, 3, 4, 2, 1]) == 2, \"[4, 1] at the start\"",
+    "assert closest_min_max([-5, 0, -5, 10**9]) == 2",
+    "nums = [6, 1, 4, 7, 5]\nclosest_min_max(nums)",
+    "assert nums == [6, 1, 4, 7, 5]",
+    "n = 2 * 10**5",
+    "assert closest_min_max([1] * (n // 2) + [9] * (n // 2)) == 2, \"100,000 minimums then 100,000 maximums\"",
+    "assert closest_min_max([1] + [5] * (n - 2) + [9]) == n",
+    "wave = [(i * 7919) % 1000 for i in range(n)]",
+    "assert closest_min_max(wave) == 322, \"200,000 values, 200 copies of each extreme\""
+   ],
+   "hints": [
+    "Find the smallest and the largest value first. Then the answer is the shortest distance between a position holding the minimum and a position holding the maximum, plus 1.",
+    "Walk the list once and **carry** the index where you last saw the minimum and the index where you last saw the maximum.",
+    "Whenever both have been seen, `abs(last_min - last_max) + 1` is a candidate; keep the smallest. Use two separate `if`s, not `if`/`elif`, so that a value that is both the minimum and the maximum updates both. O(n) time, O(1) extra space."
+   ],
+   "solution": "def closest_min_max(nums):\n    lo, hi = min(nums), max(nums)\n    last_lo = last_hi = -1           # where each was seen most recently\n    best = len(nums)\n    for i, x in enumerate(nums):\n        if x == lo:\n            last_lo = i\n        if x == hi:                  # not elif: lo == hi is possible\n            last_hi = i\n        if last_lo != -1 and last_hi != -1:\n            best = min(best, abs(last_lo - last_hi) + 1)\n    return best\n",
+   "explanation": "**The idea.** The best subarray starts at one extreme and ends at the other, so the answer is the smallest distance between a minimum and a maximum, plus 1. Walking from the left, the best partner for the current position is the **most recent** copy of the other extreme: an older copy is further away. So carry the last index of each and check a candidate at every step. That is the carry-forward technique: what you need to know about the past fits in two numbers.\n\n**Complexity.** One pass for the minimum and maximum, one for the walk: O(n) time, O(1) extra space. Pairing every minimum with every maximum is O(n²) when both appear many times: 10¹⁰ pairs for the large tests.\n\n**Where it is used.** \"Shortest window containing both\" questions: the closest pair of two event types in a log, the shortest stretch of a route that passes both the lowest and the highest point, the nearest pair of two words in a document.\n\n**Mistakes to avoid.** `elif` for the maximum check, which never records the maximum when every value is equal. Forgetting the `+ 1` (a length, not a distance). Checking a candidate only when the minimum is found, which misses a maximum that comes after the last minimum. Dropping `abs`, so a maximum seen before the minimum gives a negative length."
+  },
   "coin-change": {
    "title": "Coin Change",
    "topic": "dynamic-programming",
@@ -22692,6 +23219,52 @@
    ],
    "solution": "def pack_context(chunks, budget):\n    if budget <= 0:\n        return []\n    order = sorted(range(len(chunks)), key=lambda i: (-chunks[i][\"score\"], i))\n    left = budget\n    taken = []\n    for i in order:\n        if chunks[i][\"tokens\"] <= left:\n            taken.append(chunks[i][\"id\"])\n            left -= chunks[i][\"tokens\"]\n    return taken\n",
    "explanation": "**The idea.** Rank the chunks by relevance and spend the budget from the top. When one does not fit, *skip* it and try the next: stopping at the first chunk that does not fit would waste the space that smaller chunks could use (the first test).\n\n**What this is, and what it is not.** It is a greedy method, not an optimal one. Choosing the set of chunks with the highest total score under a token limit is the knapsack problem; greedy by score does not always find the best set, but it keeps the most relevant chunks first, which is what you want, and it is fast and predictable. Production systems add more rules: a maximum per source so one document does not crowd out the others, deduplication of near-identical chunks, and putting the best chunks at the start and end of the prompt, because models attend to those more than to the middle.\n\n**Budget in tokens, not characters.** The budget must be counted in the same tokens the model uses, and must leave room for the system prompt, the question and the answer the model will write.\n\n**Complexity.** O(n log n).\n\n**Usual mistakes.** Breaking out of the loop at the first chunk that does not fit; sorting the input list in place; keeping the original order instead of the score order in the result; off-by-one at exactly the budget."
+  },
+  "continuous-sum-query": {
+   "title": "Continuous Sum Query",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1/README.md",
+   "description": "Apply up to 100,000 \"add coins to every stall from first to last\" gifts with a difference array, then return the final amounts.",
+   "related": [
+    {
+     "slug": "adjacent-differences-array",
+     "why": "The difference array itself: differences between neighbours."
+    },
+    {
+     "slug": "range-sum-queries",
+     "why": "The other direction: many questions about a fixed array."
+    },
+    {
+     "slug": "equilibrium-index",
+     "why": "Another problem solved by one pass with a running sum."
+    }
+   ],
+   "statement": "A market has `n` stalls in a row, numbered **1** to `n`, each starting with 0 coins. Each sponsor gives the same number of coins to every stall from `first` to `last`, both included.\n\nWrite `final_amounts(n, gifts)`. Each gift is a list `[first, last, coins]`. Return a list of `n` numbers: the coins of stall 1, stall 2, ..., stall `n` after all the gifts.\n\n- `1 <= n <= 10**5` and `0 <= len(gifts) <= 10**5`.\n- `1 <= first <= last <= n` (stall numbers start at **1**), and `0 <= coins <= 10**9`.\n- The large tests have 100,000 gifts that each reach almost every stall: adding coins stall by stall is about 10¹⁰ steps.\n\n**Examples**\n\n```python\nfinal_amounts(6, [[2, 4, 5], [1, 3, 10],\n                  [4, 6, 1]])\n# [10, 15, 15, 6, 1, 1]\nfinal_amounts(3, [])    # [0, 0, 0]\n```\n\nIn the first example, stall 2 gets 5 from the first gift and 10 from the second.",
+   "starter": "def final_amounts(n, gifts):\n    \"\"\"Coins of stalls 1..n after every [first, last, coins] gift.\"\"\"\n    ...\n",
+   "tests": [
+    "assert final_amounts(6, [[2, 4, 5], [1, 3, 10], [4, 6, 1]]) == [10, 15, 15, 6, 1, 1]",
+    "assert final_amounts(3, []) == [0, 0, 0], \"no gifts\"",
+    "assert final_amounts(1, [[1, 1, 7]]) == [7]",
+    "assert final_amounts(4, [[1, 4, 2]]) == [2, 2, 2, 2], \"a gift to every stall\"",
+    "assert final_amounts(4, [[4, 4, 9]]) == [0, 0, 0, 9], \"the last stall alone: stall numbers start at 1\"",
+    "assert final_amounts(4, [[1, 1, 9]]) == [9, 0, 0, 0], \"the first stall alone\"",
+    "assert final_amounts(5, [[2, 3, 1], [2, 3, 1], [3, 5, 4]]) == [0, 2, 6, 4, 4], \"gifts add up\"",
+    "assert final_amounts(3, [[1, 3, 0]]) == [0, 0, 0]",
+    "assert final_amounts(2, [[1, 2, 10**9], [1, 2, 10**9]]) == [2 * 10**9, 2 * 10**9]",
+    "gifts = [[2, 4, 5], [1, 3, 10]]\nfinal_amounts(6, gifts)",
+    "assert gifts == [[2, 4, 5], [1, 3, 10]]",
+    "n = 10**5\nbig = [[1 + k % 10, n - k % 10, 1] for k in range(n)]\nwant = [10**4 * (min(i - 1, n - i, 9) + 1) for i in range(1, n + 1)]",
+    "assert final_amounts(n, big) == want, \"100,000 wide gifts: O(1) per gift, then one pass\"",
+    "assert final_amounts(n, [[1, n, 10**9]] * n) == [10**14] * n"
+   ],
+   "hints": [
+    "Adding the coins stall by stall costs up to n steps per gift. Record each gift in O(1) instead, and build the amounts once at the end.",
+    "Use a difference array `diff` of n + 1 zeros. A gift adds `coins` at the position where it starts and subtracts it just after the position where it ends. Watch the 1-based stall numbers: stall `first` is index `first - 1`.",
+    "After all gifts, walk `diff` once with a running sum: the running sum at index i is the amount of stall i + 1. O(n + number of gifts) time."
+   ],
+   "solution": "def final_amounts(n, gifts):\n    diff = [0] * (n + 1)             # one extra slot for last == n\n    for first, last, coins in gifts:\n        diff[first - 1] += coins     # stall `first` is index first - 1\n        diff[last] -= coins          # stops after stall `last`\n    out, running = [], 0\n    for i in range(n):\n        running += diff[i]           # prefix sum of diff = amount\n        out.append(running)\n    return out\n",
+   "explanation": "**The idea.** A **difference array** turns each range update into two point updates. Add `coins` where the range starts and subtract it just after it ends. The prefix sums of the difference array then carry each `+coins` forward from the first stall of its range, and the matching `-coins` cancels it after the last stall. Stall numbers start at 1, so stall `first` is index `first - 1`, and \"just after stall `last`\" is index `last`; the extra slot at index n absorbs gifts that reach the last stall.\n\n**Complexity.** O(1) per gift plus one O(n) pass: O(n + g) time and O(n) space. Adding each gift stall by stall is O(n × g), about 10¹⁰ steps for the large tests.\n\n**Where it is used.** Booking and capacity counts (+1 when something starts, -1 when it ends), applying many discounts or adjustments to ranges of items, and the \"range update, read once\" step of many larger algorithms.\n\n**Mistakes to avoid.** Using the 1-based stall numbers as 0-based indexes, which shifts every gift one stall to the right. Subtracting at `last - 1` instead of `last`, which ends each gift one stall early. A difference array of only n slots, which fails when `last == n`."
   },
   "convert-to-base": {
    "title": "Convert to Base",
@@ -25417,6 +25990,58 @@
    ],
    "solution": "SELECT e.name AS employee, m.name AS manager\nFROM employees AS e\nLEFT JOIN employees AS m ON m.id = e.manager_id\nORDER BY e.name;\n",
    "explanation": "**The idea.** The manager is another row of the same table, found through `manager_id`. Join the table to **itself**, under two different aliases (`e` for the employee, `m` for the manager), and match `m.id = e.manager_id`. The join must be a `LEFT JOIN`, or the head of the company, whose `manager_id` is `NULL`, would disappear.\n\n**Why aliases are needed.** Without `AS e` and `AS m` the two copies of `employees` would have the same name and every column reference would be ambiguous.\n\n**Follow-up.** Chains of managers (who is the boss of my boss) need a *recursive* CTE: see the org chart problems."
+  },
+  "equilibrium-index": {
+   "title": "Equilibrium Index of an Array",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1/README.md",
+   "description": "Find the first index whose left side and right side have equal sums, in one pass with a running left sum.",
+   "related": [
+    {
+     "slug": "range-sum-queries",
+     "why": "The prefix sums behind \"sum of the left side\" and \"sum of the right side\"."
+    },
+    {
+     "slug": "product-of-array-except-self",
+     "why": "Everything left of i and everything right of i, with products."
+    },
+    {
+     "slug": "continuous-sum-query",
+     "why": "Another one-pass trick with running sums."
+    }
+   ],
+   "statement": "Write `equilibrium_index(nums)`. Return the **first** index `i` where the sum of the values to the left of `i` equals the sum of the values to the right of `i`. `nums[i]` itself is on neither side. If there is no such index, return `-1`.\n\n- `0 <= len(nums) <= 2 * 10**5`, and each value is between `-10**9` and `10**9`.\n- The left side of index 0 is empty (its sum is 0), and so is the right side of the last index.\n- The large tests have 200,000 values: adding up both sides again for every index is too slow.\n\n**Examples**\n\n```python\nequilibrium_index([3, 1, 5, 2, 2])    # 2\nequilibrium_index([1, 2, 3])          # -1\nequilibrium_index([7, 3, -3])         # 0\nequilibrium_index([5])                # 0\n```\n\nIn the first example, 3 + 1 = 4 on the left of index 2 and 2 + 2 = 4 on its right.",
+   "starter": "def equilibrium_index(nums):\n    \"\"\"First index with equal left and right sums, or -1.\"\"\"\n    ...\n",
+   "tests": [
+    "assert equilibrium_index([3, 1, 5, 2, 2]) == 2, \"3 + 1 = 2 + 2\"",
+    "assert equilibrium_index([1, 2, 3]) == -1, \"no index balances\"",
+    "assert equilibrium_index([7, 3, -3]) == 0, \"index 0: the left side is empty, the right side 3 + -3 = 0\"",
+    "assert equilibrium_index([5]) == 0, \"both sides empty\"",
+    "assert equilibrium_index([]) == -1, \"no indexes at all\"",
+    "assert equilibrium_index([2, -2, 7]) == 2, \"the last index: the right side is empty\"",
+    "assert equilibrium_index([1, -1, 1, -1, 1]) == 0, \"several answers: the first one\"",
+    "assert equilibrium_index([2, 3, -1, 8, 4]) == 3",
+    "assert equilibrium_index([0, 0, 0]) == 0",
+    "assert equilibrium_index([1, 7, 3, 6, 5, 6]) == 3",
+    "assert equilibrium_index([4, 1]) == -1",
+    "assert equilibrium_index([10**9, 5, 10**9]) == 1, \"10**9 on each side of index 1\"",
+    "assert equilibrium_index([10**9, -(10**9), 10**9]) == 0, \"index 0: the right side adds up to 0\"",
+    "nums = [3, 1, 5, 2, 2]\nequilibrium_index(nums)",
+    "assert nums == [3, 1, 5, 2, 2]",
+    "n = 2 * 10**5",
+    "assert equilibrium_index([1] * (n - 1)) == (n - 2) // 2, \"199,999 ones: the middle index\"",
+    "late = [1, -1] * ((n - 2) // 2) + [5, 0]",
+    "assert equilibrium_index(late) == n - 2, \"the only answer is near the end: one pass, not a pass per index\"",
+    "assert equilibrium_index(list(range(1, n + 1))) == -1, \"200,000 values with no answer\""
+   ],
+   "hints": [
+    "The right side of `i` is everything except the left side and `nums[i]`: right = total - left - nums[i].",
+    "Compute the total once. Then walk the list carrying `left`, the sum of the values before `i`; add `nums[i]` to it only after checking index `i`.",
+    "Return the first `i` where `left == total - left - nums[i]`, and -1 after the loop. O(n) time, O(1) extra space."
+   ],
+   "solution": "def equilibrium_index(nums):\n    total = sum(nums)\n    left = 0                         # sum of the values before index i\n    for i, x in enumerate(nums):\n        if left == total - left - x: # the right side is what is left over\n            return i\n        left += x\n    return -1\n",
+   "explanation": "**The idea.** The two sides of index i add up to everything except `nums[i]`, so the right side is `total - left - nums[i]`. Compute the total once, then walk the list carrying the left sum: the first index where the two sides match is the answer. Add `nums[i]` to the left sum only after checking i, since `nums[i]` belongs to neither side.\n\n**Complexity.** Two passes (one for the total, one for the walk): O(n) time and O(1) extra space. A prefix array would also work (left = P[i], right = P[n] - P[i + 1]) but uses O(n) space. Adding up both sides again for each index is O(n²): about 4 × 10¹⁰ steps for the large tests.\n\n**Where it is used.** Finding a balance point: splitting work, weight or traffic into two equal halves around one item, or the \"pivot index\" question in interviews.\n\n**Mistakes to avoid.** Adding `nums[i]` to `left` before the check, which puts it on the left side. Forgetting to subtract `nums[i]` from the right side. Returning the last answer instead of the first. Returning 0 instead of -1 when no index balances, which is also a valid index."
   },
   "error-rate-by-model": {
    "title": "Error Rate by Model",
@@ -37980,6 +38605,60 @@
    "solution": "def range_sum(a, b):\n    count = b - a + 1                 # how many numbers are added\n    return (a + b) * count // 2       # the product is always even\n",
    "explanation": "**The idea.** Pair the numbers from the two ends: `a + b`, `(a + 1) + (b - 1)`, `(a + 2) + (b - 2)`, ... Every pair adds up to `a + b`, and with `count = b - a + 1` numbers there are `count / 2` pairs. So the sum is `(a + b) * count / 2`. (This is Gauss's trick from lecture 4, starting at `a` instead of 1.)\n\n**Why `//` is exact.** `a + b` and `b - a` are both even or both odd, so `a + b` and `b - a + 1` are never both odd: their product is always even. Integer division by 2 loses nothing, also for negative numbers.\n\n**Complexity.** O(1): three arithmetic operations, whatever the range. A loop is O(b - a), which for a range of 10¹⁸ numbers is far beyond any time limit. (Python's integers can be any size, so strictly the cost grows with the number of digits, but that is a few dozen digits here.)\n\n**Mistakes to avoid.** Dividing with `/`: the answer for `range_sum(1, 10**18)` has 36 digits, and a float keeps about 16, so the last digits come out wrong. Dividing before multiplying (`(a + b) // 2 * count`) loses half a pair when `a + b` is odd. Counting `b - a` numbers instead of `b - a + 1`."
   },
+  "range-sum-queries": {
+   "title": "Range Sum Queries",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1/README.md",
+   "description": "Answer 200,000 range-sum queries over 200,000 values, each in O(1) after one pass that builds a prefix sum array (online assessment).",
+   "related": [
+    {
+     "slug": "range-sum",
+     "why": "A range of consecutive whole numbers, summed with a formula."
+    },
+    {
+     "slug": "equilibrium-index",
+     "why": "Left and right sums of every index, from one running total."
+    },
+    {
+     "slug": "continuous-sum-query",
+     "why": "The reverse problem: many range updates, read once."
+    },
+    {
+     "slug": "subarray-sum-equals-k",
+     "why": "Prefix sums with a hash map, to count ranges with a given sum."
+    },
+    {
+     "slug": "even-sum-subarrays",
+     "why": "The previous lecture's online-assessment problem."
+    }
+   ],
+   "statement": "Write `range_sums(nums, queries)`. Each query is a pair `[l, r]`; its answer is `nums[l] + nums[l + 1] + ... + nums[r]` (both ends included, indexes from 0). Return the answers as a list, in the order of the queries.\n\n- `1 <= len(nums) <= 2 * 10**5`, and each value is between `-10**9` and `10**9`.\n- `1 <= len(queries) <= 2 * 10**5`, and `0 <= l <= r < len(nums)` for every query.\n- An online-assessment problem: the large tests have 200,000 values and 200,000 queries that cover almost the whole list. Adding up each range is about 4 × 10¹⁰ steps.\n\n**Examples**\n\n```python\nrange_sums([3, -1, 4, 1, 5],\n           [[0, 4], [1, 3], [2, 2]])\n# [12, 4, 4]\nrange_sums([7], [[0, 0]])    # [7]\n```",
+   "starter": "def range_sums(nums, queries):\n    \"\"\"Sum of nums[l..r] for each [l, r] in queries.\"\"\"\n    ...\n",
+   "tests": [
+    "assert range_sums([3, -1, 4, 1, 5], [[0, 4], [1, 3], [2, 2]]) == [12, 4, 4]",
+    "assert range_sums([7], [[0, 0]]) == [7]",
+    "assert range_sums([1, 2, 3, 4], [[0, 0], [3, 3], [0, 3]]) == [1, 4, 10], \"first item, last item, everything\"",
+    "assert range_sums([1, 2, 3, 4], [[2, 3], [0, 1], [1, 2]]) == [7, 3, 5], \"answers in the order of the queries\"",
+    "assert range_sums([5, -5, 5, -5], [[0, 1], [1, 3], [0, 2]]) == [0, -5, 5]",
+    "assert range_sums([6, -2, 3, 0, 5], [[2, 4], [1, 3]]) == [8, 1], \"a range ending at a 0, and one that does not\"",
+    "assert range_sums([10**9] * 3, [[0, 2]]) == [3 * 10**9]",
+    "assert range_sums([4, 4], [[0, 1], [0, 1]]) == [8, 8], \"the same query twice\"",
+    "nums = [3, -1, 4]\nqs = [[0, 2]]\nrange_sums(nums, qs)",
+    "assert nums == [3, -1, 4] and qs == [[0, 2]]",
+    "n = 2 * 10**5\nones = [1] * n\nwide = [[k % 100, n - 1 - (k * 7) % 100] for k in range(n)]",
+    "assert range_sums(ones, wide) == [r - l + 1 for l, r in wide], \"200,000 wide queries: O(1) each\"",
+    "vals = [(i * 7919) % 2001 - 1000 for i in range(n)]\npp = [0]\nfor x in vals:\n    pp.append(pp[-1] + x)\nqs2 = [[(k * 31) % 1000, n - 1 - (k * 17) % 1000] for k in range(n)]",
+    "assert range_sums(vals, qs2) == [pp[r + 1] - pp[l] for l, r in qs2], \"negative and positive values\""
+   ],
+   "hints": [
+    "Adding up each range is O(n) per query. Do one pass of work **before** the queries instead.",
+    "Build a prefix array `P` with `P[0] = 0` and `P[k + 1] = P[k] + nums[k]`: `P[k]` is the sum of the first k values.",
+    "The sum of `nums[l..r]` is the first r + 1 values minus the first l values: `P[r + 1] - P[l]`. O(n + q) time in total."
+   ],
+   "solution": "def range_sums(nums, queries):\n    P = [0]                          # P[k] = sum of the first k values\n    for x in nums:\n        P.append(P[-1] + x)\n    return [P[r + 1] - P[l] for l, r in queries]\n",
+   "explanation": "**The idea.** Build a **prefix sum array** once: `P[0] = 0` and `P[k + 1] = P[k] + nums[k]`, so `P[k]` is the sum of the first k values. The range `nums[l..r]` is the first r + 1 values with the first l values taken away, so its sum is `P[r + 1] - P[l]`: one subtraction, whatever the length of the range. The leading 0 is what makes a range starting at index 0 need no special case.\n\n**Complexity.** O(n) to build and O(1) per query: O(n + q) time and O(n) extra space. Adding up each range is O(n × q), about 4 × 10¹⁰ steps for the large tests.\n\n**Where it is used.** Any repeated \"total between two points\" question on data that does not change: sales between two dates, errors between two timestamps, distance between two points of a route. Monitoring counters and SQL running totals (`SUM() OVER`) are prefix sums. If the data changes between queries, a Fenwick tree or a segment tree is needed instead.\n\n**Mistakes to avoid.** `P[r] - P[l]`, which misses `nums[r]` (it passes any test whose range ends at a 0). `P[r + 1] - P[l + 1]`, which misses `nums[l]`. A prefix array without the leading 0, used with the formula meant for one with it. Recomputing the sum with `sum(nums[l:r + 1])`, which is the slow method in disguise."
+  },
   "rank-salaries-in-department": {
    "title": "Rank Salaries Within a Department",
    "topic": "sql-subqueries-windows",
@@ -38678,6 +39357,47 @@
    ],
    "solution": "def reverse_in_place(nums):\n    lo, hi = 0, len(nums) - 1\n    while lo < hi:                       # stop when they meet\n        nums[lo], nums[hi] = nums[hi], nums[lo]\n        lo += 1\n        hi -= 1\n",
    "explanation": "**The idea.** The first item and the last item swap places, then the second and the second-to-last, and so on inwards. Two indexes, `lo` from the start and `hi` from the end, do exactly that. When they meet (odd length) or cross (even length), every item is in its reversed position.\n\n**Complexity.** n / 2 swaps: O(n) time. Only two indexes are created, so the extra space is O(1). That is the point of \"in place\".\n\n**Where it is used.** Reversing a part of a list (pass `lo` and `hi` as parameters) is the building block of rotating in place with three reversals, of the \"next permutation\" algorithm, and of reversing the words in a sentence. Python's `list.reverse()` and JavaScript's `Array.prototype.reverse()` are this loop, written in C.\n\n**Mistakes to avoid.** Writing `nums = nums[::-1]`: it builds a new list and rebinds the local name, so the caller sees no change. Looping `i` over the **whole** list and swapping `nums[i]` with `nums[n - 1 - i]`: every pair is swapped twice, which puts the list back as it was. Returning the list as well as changing it, which invites callers to think they got a copy."
+  },
+  "right-aligned-triangle-pattern": {
+   "title": "Pattern Printing: Right-Aligned Triangle",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1/README.md",
+   "description": "Build the rows of a star triangle that leans on the right edge, with nested counts of spaces and stars.",
+   "related": [
+    {
+     "slug": "number-triangle-pattern",
+     "why": "The first pattern of the series: a left-aligned triangle of numbers."
+    },
+    {
+     "slug": "pascals-triangle",
+     "why": "Another triangle built row by row."
+    }
+   ],
+   "statement": "Write `right_triangle(n)`. Return the rows of a triangle of stars that leans on the **right** edge, as a list of strings: row `i` (for `i` from 1 to `n`) is `n - i` spaces followed by `i` stars.\n\n- `0 <= n <= 300`. `right_triangle(0)` is `[]`.\n- Every row has exactly `n` characters: spaces on the left, no spaces on the right.\n\n**Example**\n\n```python\nright_triangle(4)\n# [\"   *\", \"  **\", \" ***\", \"****\"]\n\nfor row in right_triangle(4):\n    print(row)\n#    *\n#   **\n#  ***\n# ****\n```",
+   "starter": "def right_triangle(n):\n    \"\"\"Rows of a right-aligned star triangle, as strings.\"\"\"\n    ...\n",
+   "tests": [
+    "assert right_triangle(4) == [\"   *\", \"  **\", \" ***\", \"****\"]",
+    "assert right_triangle(1) == [\"*\"]",
+    "assert right_triangle(0) == [], \"no rows\"",
+    "assert right_triangle(2) == [\" *\", \"**\"]",
+    "rows = right_triangle(5)",
+    "assert len(rows) == 5, \"one string per row\"",
+    "assert all(len(r) == 5 for r in rows), \"every row is n characters wide\"",
+    "assert [r.count(\"*\") for r in rows] == [1, 2, 3, 4, 5], \"row i has i stars\"",
+    "assert all(r == r.rstrip() for r in rows), \"no spaces on the right\"",
+    "assert rows[0] == \"    *\" and rows[-1] == \"*****\"",
+    "big = right_triangle(300)",
+    "assert len(big) == 300 and big[0] == \" \" * 299 + \"*\" and big[-1] == \"*\" * 300",
+    "assert big[149] == \" \" * 150 + \"*\" * 150"
+   ],
+   "hints": [
+    "Each row is built from two counts: how many spaces, then how many stars. Write them down for n = 4 and look at the pattern.",
+    "Row i (counting from 1) has `n - i` spaces and `i` stars, so every row is n characters long.",
+    "`\" \" * (n - i) + \"*\" * i` builds row i in Python. Loop i from 1 to n and append each row."
+   ],
+   "solution": "def right_triangle(n):\n    rows = []\n    for i in range(1, n + 1):        # row i has i stars\n        rows.append(\" \" * (n - i) + \"*\" * i)\n    return rows\n",
+   "explanation": "**The idea.** Pattern problems are about finding the formula for each row. Here row i has i stars and is padded on the left to the full width n, so it holds `n - i` spaces and then `i` stars. One loop over the rows, with string repetition for each part, builds the triangle; nested loops that add one character at a time do the same thing more slowly.\n\n**Complexity.** The output has n² characters in total, so building it is O(n²) time and space: the size of the answer.\n\n**Where it is used.** Right-aligning text is what every table, invoice and terminal report does with numbers: pad on the left to a fixed width. Python's `str.rjust` and JavaScript's `padStart` do exactly this.\n\n**Mistakes to avoid.** Leaving out the spaces (a left-aligned triangle). Off-by-one counts, such as `n - i + 1` spaces, which make every row one character too wide. Building the rows upside down, from n stars to 1."
   },
   "roc-auc": {
    "title": "ROC AUC",
@@ -41522,6 +42242,53 @@
    ],
    "solution": "def sort_colors(nums):\n    # nums[:low] are 0s, nums[low:i] are 1s, nums[i:high + 1] have not been looked at, nums[high + 1:] are 2s\n    low, i, high = 0, 0, len(nums) - 1\n    while i <= high:\n        if nums[i] == 0:\n            nums[low], nums[i] = nums[i], nums[low]\n            low += 1\n            i += 1\n        elif nums[i] == 2:\n            nums[i], nums[high] = nums[high], nums[i]\n            high -= 1                          # the value swapped in from the right is still unchecked, so i stays\n        else:\n            i += 1\n",
    "explanation": "**The idea (the Dutch national flag).** Split the list into four regions and keep shrinking the unknown one: `nums[:low]` is all 0s, `nums[low:i]` is all 1s, `nums[i:high + 1]` has not been looked at yet, and `nums[high + 1:]` is all 2s. Look at `nums[i]`:\n\n- a `0` belongs at the front: swap it with `nums[low]`, then move `low` and `i` on;\n- a `2` belongs at the back: swap it with `nums[high]` and move `high` down;\n- a `1` is already where it should be: move `i` on.\n\n**The detail that matters.** After a `2` is swapped to the back, the value that arrives at `i` has not been checked, so `i` stays put. After a `0` is swapped forward, the value that arrives at `i` came from the 1s region, so it is safe to move on.\n\n**Complexity.** O(n) time in a single pass and O(1) space. Counting how many of each there are and then overwriting the list is also O(n), but takes two passes.\n\n**Follow-up.** This three-way partition is the heart of quicksort on data with many equal keys."
+  },
+  "special-subsequences-ag": {
+   "title": "Special Subsequences \"AG\"",
+   "topic": "strings-and-parsing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1/README.md",
+   "description": "Count the pairs of an \"A\" followed later by a \"G\" in a string of 100,000 letters, by carrying the number of A's seen so far.",
+   "related": [
+    {
+     "slug": "is-subsequence",
+     "why": "Subsequences keep order but allow gaps, like \"A ... G\" here."
+    },
+    {
+     "slug": "closest-minmax",
+     "why": "Another carry-forward problem: carry the last place each value was seen."
+    },
+    {
+     "slug": "good-pair",
+     "why": "Counting pairs without trying all of them."
+    }
+   ],
+   "statement": "Write `count_ag(s)`. Return how many pairs of positions `i < j` have `s[i] == \"A\"` and `s[j] == \"G\"`: the number of times \"AG\" appears as a **subsequence** (letters in order, gaps allowed).\n\n- `1 <= len(s) <= 10**5`, and `s` holds uppercase letters only.\n- Return the exact count. It can reach 2.5 × 10⁹, more than a 32-bit integer holds.\n- The large tests have 100,000 letters: trying every pair is about 5 × 10⁹ steps.\n\n**Examples**\n\n```python\ncount_ag(\"AGXGA\")    # 2\ncount_ag(\"AAGG\")     # 4\ncount_ag(\"GGAA\")     # 0\n```\n\nIn `\"AGXGA\"`, the first A pairs with both G's; the last A has no G after it.",
+   "starter": "def count_ag(s):\n    \"\"\"Number of pairs i < j with s[i] == \"A\" and s[j] == \"G\".\"\"\"\n    ...\n",
+   "tests": [
+    "assert count_ag(\"AGXGA\") == 2, \"the last A has no G after it\"",
+    "assert count_ag(\"AAGG\") == 4, \"each A with each G\"",
+    "assert count_ag(\"GGAA\") == 0, \"a G must come after the A\"",
+    "assert count_ag(\"AG\") == 1",
+    "assert count_ag(\"GA\") == 0",
+    "assert count_ag(\"A\") == 0",
+    "assert count_ag(\"XYZ\") == 0",
+    "assert count_ag(\"AAGGAG\") == 7, \"3 + 3 + 1\"",
+    "assert count_ag(\"XAGBAGG\") == 5, \"3 + 2\"",
+    "assert count_ag(\"GAXAGAG\") == 5",
+    "n = 10**5",
+    "assert count_ag(\"A\" * (n // 2) + \"G\" * (n // 2)) == 2_500_000_000, \"the largest count: more than 2**31\"",
+    "assert count_ag(\"G\" * (n // 2) + \"A\" * (n // 2)) == 0",
+    "assert count_ag(\"AG\" * (n // 2)) == (n // 2) * (n // 2 + 1) // 2, \"50,000 A's, each followed by fewer G's\"",
+    "assert count_ag(\"AXG\" * 33333 + \"A\") == 33333 * 33334 // 2"
+   ],
+   "hints": [
+    "Look at it from each G: how many pairs end at this G? Exactly as many as there are A's before it.",
+    "Walk the string once and **carry** the number of A's seen so far.",
+    "At an A, add 1 to the count of A's. At a G, add the count of A's to the answer. Other letters change nothing. O(n) time, O(1) extra space."
+   ],
+   "solution": "def count_ag(s):\n    a_seen = 0                       # A's before the current position\n    pairs = 0\n    for ch in s:\n        if ch == \"A\":\n            a_seen += 1\n        elif ch == \"G\":\n            pairs += a_seen          # this G pairs with every earlier A\n    return pairs\n",
+   "explanation": "**The idea.** Count the pairs by their second letter. A G at position j ends one pair for every A before it, so the answer is the sum, over all G's, of the number of A's to their left. Carrying that number forward as you walk makes each step O(1). (Equivalently, walk from the right carrying the number of G's still to come, and add it at every A.)\n\n**Complexity.** One pass: O(n) time, O(1) extra space. Two loops over all pairs are O(n²), about 5 × 10⁹ steps for 100,000 letters.\n\n**Where it is used.** Counting ordered pairs: how many times a \"view\" event comes before a \"buy\" event, how many inversions of one kind a sequence has, how many (earlier, later) pairs satisfy a condition. With more letters (\"ABC\" as a subsequence) you carry one count per prefix of the pattern.\n\n**Mistakes to avoid.** Counting the G's before each A instead (the wrong order). Adding 1 at each G instead of the number of A's. In Java or C++, an `int` counter overflows for the largest input, and many versions of this problem ask for the count modulo 10⁹ + 7 for that reason."
   },
   "spiral-matrix": {
    "title": "Spiral Matrix",

@@ -1,0 +1,52 @@
+{
+  "title": "Equilibrium Index of an Array",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1/README.md",
+  "description": "Find the first index whose left side and right side have equal sums, in one pass with a running left sum.",
+  "related": [
+    {
+      "slug": "range-sum-queries",
+      "why": "The prefix sums behind \"sum of the left side\" and \"sum of the right side\"."
+    },
+    {
+      "slug": "product-of-array-except-self",
+      "why": "Everything left of i and everything right of i, with products."
+    },
+    {
+      "slug": "continuous-sum-query",
+      "why": "Another one-pass trick with running sums."
+    }
+  ],
+  "statement": "Write `equilibrium_index(nums)`. Return the **first** index `i` where the sum of the values to the left of `i` equals the sum of the values to the right of `i`. `nums[i]` itself is on neither side. If there is no such index, return `-1`.\n\n- `0 <= len(nums) <= 2 * 10**5`, and each value is between `-10**9` and `10**9`.\n- The left side of index 0 is empty (its sum is 0), and so is the right side of the last index.\n- The large tests have 200,000 values: adding up both sides again for every index is too slow.\n\n**Examples**\n\n```python\nequilibrium_index([3, 1, 5, 2, 2])    # 2\nequilibrium_index([1, 2, 3])          # -1\nequilibrium_index([7, 3, -3])         # 0\nequilibrium_index([5])                # 0\n```\n\nIn the first example, 3 + 1 = 4 on the left of index 2 and 2 + 2 = 4 on its right.",
+  "starter": "def equilibrium_index(nums):\n    \"\"\"First index with equal left and right sums, or -1.\"\"\"\n    ...\n",
+  "tests": [
+    "assert equilibrium_index([3, 1, 5, 2, 2]) == 2, \"3 + 1 = 2 + 2\"",
+    "assert equilibrium_index([1, 2, 3]) == -1, \"no index balances\"",
+    "assert equilibrium_index([7, 3, -3]) == 0, \"index 0: the left side is empty, the right side 3 + -3 = 0\"",
+    "assert equilibrium_index([5]) == 0, \"both sides empty\"",
+    "assert equilibrium_index([]) == -1, \"no indexes at all\"",
+    "assert equilibrium_index([2, -2, 7]) == 2, \"the last index: the right side is empty\"",
+    "assert equilibrium_index([1, -1, 1, -1, 1]) == 0, \"several answers: the first one\"",
+    "assert equilibrium_index([2, 3, -1, 8, 4]) == 3",
+    "assert equilibrium_index([0, 0, 0]) == 0",
+    "assert equilibrium_index([1, 7, 3, 6, 5, 6]) == 3",
+    "assert equilibrium_index([4, 1]) == -1",
+    "assert equilibrium_index([10**9, 5, 10**9]) == 1, \"10**9 on each side of index 1\"",
+    "assert equilibrium_index([10**9, -(10**9), 10**9]) == 0, \"index 0: the right side adds up to 0\"",
+    "nums = [3, 1, 5, 2, 2]\nequilibrium_index(nums)",
+    "assert nums == [3, 1, 5, 2, 2]",
+    "n = 2 * 10**5",
+    "assert equilibrium_index([1] * (n - 1)) == (n - 2) // 2, \"199,999 ones: the middle index\"",
+    "late = [1, -1] * ((n - 2) // 2) + [5, 0]",
+    "assert equilibrium_index(late) == n - 2, \"the only answer is near the end: one pass, not a pass per index\"",
+    "assert equilibrium_index(list(range(1, n + 1))) == -1, \"200,000 values with no answer\""
+  ],
+  "hints": [
+    "The right side of `i` is everything except the left side and `nums[i]`: right = total - left - nums[i].",
+    "Compute the total once. Then walk the list carrying `left`, the sum of the values before `i`; add `nums[i]` to it only after checking index `i`.",
+    "Return the first `i` where `left == total - left - nums[i]`, and -1 after the loop. O(n) time, O(1) extra space."
+  ],
+  "solution": "def equilibrium_index(nums):\n    total = sum(nums)\n    left = 0                         # sum of the values before index i\n    for i, x in enumerate(nums):\n        if left == total - left - x: # the right side is what is left over\n            return i\n        left += x\n    return -1\n",
+  "explanation": "**The idea.** The two sides of index i add up to everything except `nums[i]`, so the right side is `total - left - nums[i]`. Compute the total once, then walk the list carrying the left sum: the first index where the two sides match is the answer. Add `nums[i]` to the left sum only after checking i, since `nums[i]` belongs to neither side.\n\n**Complexity.** Two passes (one for the total, one for the walk): O(n) time and O(1) extra space. A prefix array would also work (left = P[i], right = P[n] - P[i + 1]) but uses O(n) space. Adding up both sides again for each index is O(n²): about 4 × 10¹⁰ steps for the large tests.\n\n**Where it is used.** Finding a balance point: splitting work, weight or traffic into two equal halves around one item, or the \"pivot index\" question in interviews.\n\n**Mistakes to avoid.** Adding `nums[i]` to `left` before the check, which puts it on the left side. Forgetting to subtract `nums[i]` from the right side. Returning the last answer instead of the first. Returning 0 instead of -1 when no index balances, which is also a valid index."
+}

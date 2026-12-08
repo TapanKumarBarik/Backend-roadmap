@@ -1,0 +1,213 @@
+{
+  "title": "Prefix sums, difference arrays and carry forward",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1/README.md",
+  "description": "Prefix sum arrays and range queries, the off-by-one traps, prefix counts and XOR, the equilibrium index, carrying counts and positions forward, and difference arrays for range updates.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "For a = [4, -2, 7, 1], the prefix array with a leading 0 is P = [0, 4, 2, 9, 10]. What is the sum of a[1..2]?",
+      "options": [
+        { "id": "a", "text": "5" },
+        { "id": "b", "text": "7" },
+        { "id": "c", "text": "9" },
+        { "id": "d", "text": "3" }
+      ],
+      "answer": ["a"],
+      "explanation": "sum(a[l..r]) = P[r + 1] - P[l] = P[3] - P[1] = 9 - 4 = 5, which is -2 + 7."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why give the prefix array n + 1 slots, with P[0] = 0?",
+      "options": [
+        { "id": "a", "text": "So a range that starts at index 0 needs no special case: its sum is P[r + 1] - P[0]" },
+        { "id": "b", "text": "To store the total twice, as a check" },
+        { "id": "c", "text": "Because Python lists start at index 1" },
+        { "id": "d", "text": "To make building the array O(1)" }
+      ],
+      "answer": ["a"],
+      "explanation": "P[k] is the sum of the first k items, and P[0] is the sum of none. With it, one formula, P[r + 1] - P[l], works for every range, including those starting at 0. Building is still one O(n) pass."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "P has the leading 0, but a solution answers each range with P[r] - P[l]. What does it actually compute?",
+      "options": [
+        { "id": "a", "text": "The sum of a[l..r]" },
+        { "id": "b", "text": "The sum of a[l..r - 1]" },
+        { "id": "c", "text": "The sum of a[l + 1..r]" },
+        { "id": "d", "text": "The sum of a[l - 1..r]" }
+      ],
+      "answer": ["b"],
+      "explanation": "P[r] covers the first r items, a[0] to a[r - 1], so the difference misses a[r]. It still passes any test whose range ends at a value of 0, which is why such bugs survive weak tests."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Another convention defines pre[i] = a[0] + ... + a[i], with no leading 0. What is the sum of a[l..r]?",
+      "options": [
+        { "id": "a", "text": "pre[r] - pre[l]" },
+        { "id": "b", "text": "pre[r + 1] - pre[l]" },
+        { "id": "c", "text": "pre[r] - pre[l - 1], and just pre[r] when l = 0" },
+        { "id": "d", "text": "pre[r - 1] - pre[l]" }
+      ],
+      "answer": ["c"],
+      "explanation": "pre[r] includes a[r], and pre[l - 1] holds everything before a[l]. When l = 0 there is nothing before, and pre[-1] would wrap round to the last item in Python, so that case needs its own branch. This is the special case the leading 0 removes."
+    },
+    {
+      "id": "q5",
+      "type": "multiple",
+      "text": "After O(n) preparation with one prefix array, which of these can be answered for any range l..r in O(1)? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "How many negative values are in a[l..r]" },
+        { "id": "b", "text": "The XOR of a[l..r]" },
+        { "id": "c", "text": "The smallest value in a[l..r]" },
+        { "id": "d", "text": "The sum of the squares of a[l..r]" }
+      ],
+      "answer": ["a", "b", "d"],
+      "explanation": "Counts are prefix sums of a 0/1 flag, XOR undoes itself (X[r + 1] ^ X[l]), and squares are just another value to add up. A minimum cannot be undone: the minimum of the first r + 1 items says nothing about a range that starts later."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "An array of 100,000 values gets 100,000 range-sum questions, answered with a prefix array. About how many operations is that?",
+      "options": [
+        { "id": "a", "text": "2 x 10^5" },
+        { "id": "b", "text": "10^10" },
+        { "id": "c", "text": "10^5 x 17, a logarithm per query" },
+        { "id": "d", "text": "10^15" }
+      ],
+      "answer": ["a"],
+      "explanation": "10^5 additions to build P, then one subtraction per question: O(n + Q). Adding up each range instead is O(n x Q), up to 10^10."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "If values of the array change between questions, the prefix array keeps answering each question in O(1) with no extra work.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Changing a[k] changes every P[j] with j > k, so the array must be rebuilt, O(n) per change. Arrays that change and are queried need a Fenwick tree or a segment tree, which do both in O(log n)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the equilibrium index of [5, 2, 3, 0, 4, 6]: the index whose left and right sums are equal?",
+      "options": [
+        { "id": "a", "text": "2" },
+        { "id": "b", "text": "3" },
+        { "id": "c", "text": "4" },
+        { "id": "d", "text": "-1: there is none" }
+      ],
+      "answer": ["b"],
+      "explanation": "The total is 20. At index 3, the left side is 5 + 2 + 3 = 10 and the right side is 4 + 6 = 10. The value at the index itself, 0 here, belongs to neither side."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Walking an array with left = the sum of the values before index i and total = the sum of all values, what is the sum of the values after i?",
+      "options": [
+        { "id": "a", "text": "total - left" },
+        { "id": "b", "text": "total - left - a[i]" },
+        { "id": "c", "text": "total - a[i]" },
+        { "id": "d", "text": "left - a[i]" }
+      ],
+      "answer": ["b"],
+      "explanation": "Everything is either before i, at i, or after i. Take away the left side and a[i] and what remains is the right side. That is why an equilibrium index needs one pass and O(1) extra space."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How many pairs i < j with s[i] = \"A\" and s[j] = \"G\" does \"GAAGAGG\" have?",
+      "options": [
+        { "id": "a", "text": "6" },
+        { "id": "b", "text": "7" },
+        { "id": "c", "text": "8" },
+        { "id": "d", "text": "9" }
+      ],
+      "answer": ["c"],
+      "explanation": "Carry the A's seen so far: the G at 3 adds 2, the G at 5 adds 3, the G at 6 adds 3, and the first G adds 0. Total 2 + 3 + 3 = 8."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "To count the same \"A then G\" pairs by walking from the right end of the string, what do you carry?",
+      "options": [
+        { "id": "a", "text": "The number of A's seen so far" },
+        { "id": "b", "text": "The number of G's seen so far, which are all to the right of the current letter" },
+        { "id": "c", "text": "The index of the last A" },
+        { "id": "d", "text": "Nothing: it only works from the left" }
+      ],
+      "answer": ["b"],
+      "explanation": "From the right, every G seen so far comes after the current position, so at each A add the number of G's carried. It gives the same total, a handy cross-check."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "To find the shortest subarray containing both the minimum and the maximum value in one pass, what do you carry forward?",
+      "options": [
+        { "id": "a", "text": "The index where each was last seen" },
+        { "id": "b", "text": "The index where each was first seen" },
+        { "id": "c", "text": "How many times each has appeared" },
+        { "id": "d", "text": "The running sum" }
+      ],
+      "answer": ["a"],
+      "explanation": "For the current position, the nearest partner on the left is the most recent copy of the other extreme; older copies are further away. So carry the last index of each and check abs(last_min - last_max) + 1 at every step."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Six zeros receive two updates: add 2 to a[0..3] and add 1 to a[2..5]. What is the final array?",
+      "options": [
+        { "id": "a", "text": "[2, 2, 3, 3, 1, 1]" },
+        { "id": "b", "text": "[2, 2, 2, 2, 1, 1]" },
+        { "id": "c", "text": "[2, 2, 3, 3, 3, 1]" },
+        { "id": "d", "text": "[2, 4, 3, 3, 1, 1]" }
+      ],
+      "answer": ["a"],
+      "explanation": "The difference array is D = [2, 0, 1, 0, -2, 0, -1]: +2 at 0, -2 at 4, +1 at 2, -1 at 6. Its prefix sums are 2, 2, 3, 3, 1, 1. Indexes 2 and 3 get both updates."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which statement about prefix sums and difference arrays is true?",
+      "options": [
+        { "id": "a", "text": "The prefix sums of the difference array give back the original array" },
+        { "id": "b", "text": "A difference array needs O(n) work for every range update" },
+        { "id": "c", "text": "Prefix sums only work for arrays of positive numbers" },
+        { "id": "d", "text": "A difference array answers range-sum questions in O(1)" }
+      ],
+      "answer": ["a"],
+      "explanation": "The two operations undo each other: D[i] = a[i] - a[i - 1], and adding the D's up from the start rebuilds a[i]. A range update is two O(1) changes to D. Negative numbers are fine. Answering range sums is the job of the prefix array, not of D."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "U range additions are applied to an array of n items, which is read once at the end. Which statements are true? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "With a difference array the total cost is O(U + n)" },
+        { "id": "b", "text": "Adding v to every item of each range costs O(U x n) in the worst case" },
+        { "id": "c", "text": "The difference array is faster on every input, even one small update on a tiny array" },
+        { "id": "d", "text": "With a difference array the current values can be read for free between updates" }
+      ],
+      "answer": ["a", "b"],
+      "explanation": "Each update is O(1) and one prefix pass at the end is O(n). The direct way can touch n items per update. The difference array pays its O(n) pass whatever the input, so one small update can be cheaper the direct way, and reading a value between updates needs a prefix sum of D, O(n) each time, unless a Fenwick tree is used."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "For a string of 50,000 A's followed by 50,000 G's, the number of \"A then G\" pairs fits in a signed 32-bit integer.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Every A pairs with every G: 50,000 x 50,000 = 2,500,000,000, more than 2,147,483,647, the largest signed 32-bit value. Python integers grow as needed; in Java or C++ use a 64-bit type, or the answer modulo 10^9 + 7 that such problems often ask for."
+    }
+  ]
+}

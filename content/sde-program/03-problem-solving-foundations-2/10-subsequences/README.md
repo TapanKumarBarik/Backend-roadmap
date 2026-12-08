@@ -18,7 +18,7 @@
 | Problem | Kind | Level | |
 |---|---|---|---|
 | Sum the Difference | Code | Medium | *Soon* |
-| Special Subsequences "AG" | Code | Easy | *Soon* |
+| Special Subsequences "AG" | Code | Easy | [Solve it now](/practice/code/special-subsequences-ag/) |
 | Find subsequence | Code | Medium | *Soon* |
 | Subsequence-Sum Problem | Code | Medium | *Soon* |
 | Little Ponny and 2-Subsequence | Code | Easy | *Soon* |

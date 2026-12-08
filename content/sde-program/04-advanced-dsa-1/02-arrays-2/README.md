@@ -18,8 +18,8 @@
 | Problem | Kind | Level | |
 |---|---|---|---|
 | Flip | Code | Easy | *Soon* |
-| Equilibrium index of an array | Code | Medium | *Soon* |
-| Continuous Sum Query | Code | Easy | *Soon* |
+| Equilibrium index of an array | Code | Medium | [Solve it now](/practice/code/equilibrium-index/) |
+| Continuous Sum Query | Code | Easy | [Solve it now](/practice/code/continuous-sum-query/) |
 | Max Sum Contiguous Subarray | Code | Easy | [Solve it now](/practice/code/max-sum-contiguous-subarray/) |
 | Pick from both sides! | Code | Easy | *Soon* |
 

@@ -1,0 +1,54 @@
+{
+  "title": "Range Sum Queries",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1/README.md",
+  "description": "Answer 200,000 range-sum queries over 200,000 values, each in O(1) after one pass that builds a prefix sum array (online assessment).",
+  "related": [
+    {
+      "slug": "range-sum",
+      "why": "A range of consecutive whole numbers, summed with a formula."
+    },
+    {
+      "slug": "equilibrium-index",
+      "why": "Left and right sums of every index, from one running total."
+    },
+    {
+      "slug": "continuous-sum-query",
+      "why": "The reverse problem: many range updates, read once."
+    },
+    {
+      "slug": "subarray-sum-equals-k",
+      "why": "Prefix sums with a hash map, to count ranges with a given sum."
+    },
+    {
+      "slug": "even-sum-subarrays",
+      "why": "The previous lecture's online-assessment problem."
+    }
+  ],
+  "statement": "Write `range_sums(nums, queries)`. Each query is a pair `[l, r]`; its answer is `nums[l] + nums[l + 1] + ... + nums[r]` (both ends included, indexes from 0). Return the answers as a list, in the order of the queries.\n\n- `1 <= len(nums) <= 2 * 10**5`, and each value is between `-10**9` and `10**9`.\n- `1 <= len(queries) <= 2 * 10**5`, and `0 <= l <= r < len(nums)` for every query.\n- An online-assessment problem: the large tests have 200,000 values and 200,000 queries that cover almost the whole list. Adding up each range is about 4 × 10¹⁰ steps.\n\n**Examples**\n\n```python\nrange_sums([3, -1, 4, 1, 5],\n           [[0, 4], [1, 3], [2, 2]])\n# [12, 4, 4]\nrange_sums([7], [[0, 0]])    # [7]\n```",
+  "starter": "def range_sums(nums, queries):\n    \"\"\"Sum of nums[l..r] for each [l, r] in queries.\"\"\"\n    ...\n",
+  "tests": [
+    "assert range_sums([3, -1, 4, 1, 5], [[0, 4], [1, 3], [2, 2]]) == [12, 4, 4]",
+    "assert range_sums([7], [[0, 0]]) == [7]",
+    "assert range_sums([1, 2, 3, 4], [[0, 0], [3, 3], [0, 3]]) == [1, 4, 10], \"first item, last item, everything\"",
+    "assert range_sums([1, 2, 3, 4], [[2, 3], [0, 1], [1, 2]]) == [7, 3, 5], \"answers in the order of the queries\"",
+    "assert range_sums([5, -5, 5, -5], [[0, 1], [1, 3], [0, 2]]) == [0, -5, 5]",
+    "assert range_sums([6, -2, 3, 0, 5], [[2, 4], [1, 3]]) == [8, 1], \"a range ending at a 0, and one that does not\"",
+    "assert range_sums([10**9] * 3, [[0, 2]]) == [3 * 10**9]",
+    "assert range_sums([4, 4], [[0, 1], [0, 1]]) == [8, 8], \"the same query twice\"",
+    "nums = [3, -1, 4]\nqs = [[0, 2]]\nrange_sums(nums, qs)",
+    "assert nums == [3, -1, 4] and qs == [[0, 2]]",
+    "n = 2 * 10**5\nones = [1] * n\nwide = [[k % 100, n - 1 - (k * 7) % 100] for k in range(n)]",
+    "assert range_sums(ones, wide) == [r - l + 1 for l, r in wide], \"200,000 wide queries: O(1) each\"",
+    "vals = [(i * 7919) % 2001 - 1000 for i in range(n)]\npp = [0]\nfor x in vals:\n    pp.append(pp[-1] + x)\nqs2 = [[(k * 31) % 1000, n - 1 - (k * 17) % 1000] for k in range(n)]",
+    "assert range_sums(vals, qs2) == [pp[r + 1] - pp[l] for l, r in qs2], \"negative and positive values\""
+  ],
+  "hints": [
+    "Adding up each range is O(n) per query. Do one pass of work **before** the queries instead.",
+    "Build a prefix array `P` with `P[0] = 0` and `P[k + 1] = P[k] + nums[k]`: `P[k]` is the sum of the first k values.",
+    "The sum of `nums[l..r]` is the first r + 1 values minus the first l values: `P[r + 1] - P[l]`. O(n + q) time in total."
+  ],
+  "solution": "def range_sums(nums, queries):\n    P = [0]                          # P[k] = sum of the first k values\n    for x in nums:\n        P.append(P[-1] + x)\n    return [P[r + 1] - P[l] for l, r in queries]\n",
+  "explanation": "**The idea.** Build a **prefix sum array** once: `P[0] = 0` and `P[k + 1] = P[k] + nums[k]`, so `P[k]` is the sum of the first k values. The range `nums[l..r]` is the first r + 1 values with the first l values taken away, so its sum is `P[r + 1] - P[l]`: one subtraction, whatever the length of the range. The leading 0 is what makes a range starting at index 0 need no special case.\n\n**Complexity.** O(n) to build and O(1) per query: O(n + q) time and O(n) extra space. Adding up each range is O(n × q), about 4 × 10¹⁰ steps for the large tests.\n\n**Where it is used.** Any repeated \"total between two points\" question on data that does not change: sales between two dates, errors between two timestamps, distance between two points of a route. Monitoring counters and SQL running totals (`SUM() OVER`) are prefix sums. If the data changes between queries, a Fenwick tree or a segment tree is needed instead.\n\n**Mistakes to avoid.** `P[r] - P[l]`, which misses `nums[r]` (it passes any test whose range ends at a 0). `P[r + 1] - P[l + 1]`, which misses `nums[l]`. A prefix array without the leading 0, used with the formula meant for one with it. Recomputing the sum with `sum(nums[l:r + 1])`, which is the slow method in disguise."
+}

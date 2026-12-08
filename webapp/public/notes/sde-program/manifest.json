@@ -54,6 +54,12 @@
       "source": "2c5f913a2662aa53",
       "pages": 11,
       "bytes": 718328
+    },
+    "02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1": {
+      "file": "notes/sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1.pdf",
+      "source": "c74d2f25fdfe7b58",
+      "pages": 8,
+      "bytes": 619460
     }
   }
 }
