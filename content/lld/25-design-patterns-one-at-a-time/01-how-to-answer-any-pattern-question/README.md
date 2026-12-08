@@ -46,30 +46,54 @@ Whenever an interviewer asks you about *any* design pattern, follow this structu
 
 The 23 Gang of Four (GoF) patterns fall into three distinct functional categories based on their primary architectural objective:
 
+**1a. Creational: Instance & Family Creation**
+
 ```mermaid
-flowchart TD
-    GoF["GoF Design Patterns (23 Total)"]
+flowchart LR
+    Creational["Creational"] --> C1["Singleton: Single global instance"]
+    Creational --> C2["Factory Method: Defer creation to subclasses"]
+    Creational --> C3["Abstract Factory: Families of related products"]
+```
 
-    GoF --> Creational["1. Creational Patterns\n(Object Creation Mechanisms)"]
-    GoF --> Structural["2. Structural Patterns\n(Class & Object Composition)"]
-    GoF --> Behavioral["3. Behavioral Patterns\n(Communication & Responsibilities)"]
+**1b. Creational: Step-by-Step & Cloning**
 
-    Creational --> C1["Singleton: Single global instance"]
-    Creational --> C2["Factory Method: Defer instantiation to subclasses"]
-    Creational --> C3["Abstract Factory: Create families of related products"]
-    Creational --> C4["Builder: Step-by-step complex object construction"]
+```mermaid
+flowchart LR
+    Creational["Creational"] --> C4["Builder: Step-by-step complex construction"]
     Creational --> C5["Prototype: Clone existing instances"]
+```
 
-    Structural --> S1["Adapter: Bridge incompatible interfaces"]
+**2a. Structural: Interfaces & Responsibilities**
+
+```mermaid
+flowchart LR
+    Structural["Structural"] --> S1["Adapter: Bridge incompatible interfaces"]
     Structural --> S2["Decorator: Attach responsibilities dynamically"]
     Structural --> S3["Facade: Simple interface to complex subsystem"]
-    Structural --> S4["Composite: Treat tree hierarchies uniformly"]
-    Structural --> S5["Proxy: Control access, lazy load, or cache"]
+```
 
-    Behavioral --> B1["Strategy: Interchangeable algorithms"]
-    Behavioral --> B2["Observer: Publish/subscribe state notifications"]
-    Behavioral --> B3["Command: Encapsulate requests as objects (undo/queue)"]
-    Behavioral --> B4["State: Alter behavior when internal state changes"]
+**2b. Structural: Trees & Access Control**
+
+```mermaid
+flowchart LR
+    Structural["Structural"] --> S4["Composite: Treat tree hierarchies uniformly"]
+    Structural --> S5["Proxy: Control access, lazy load, or cache"]
+```
+
+**3a. Behavioral: Algorithms & Events**
+
+```mermaid
+flowchart LR
+    Behavioral["Behavioral"] --> B1["Strategy: Interchangeable algorithms"]
+    Behavioral --> B2["Observer: Publish/subscribe notifications"]
+    Behavioral --> B3["Command: Encapsulate requests (undo/queue)"]
+```
+
+**3b. Behavioral: State & Pipelines**
+
+```mermaid
+flowchart LR
+    Behavioral["Behavioral"] --> B4["State: Alter behavior on internal state change"]
     Behavioral --> B5["Chain of Resp: Pipeline of handlers / middleware"]
 ```
 

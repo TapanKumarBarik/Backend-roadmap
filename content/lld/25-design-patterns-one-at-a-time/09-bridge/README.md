@@ -64,22 +64,25 @@ Think of a **universal remote control and TVs** (or **shapes and paintbrushes**)
 
 ### Visual Problem -> Solution Diagram
 
+**Before: M x N Subclass Explosion**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Before: M x N Subclass Explosion"]
-        S0["Shape"] --> RC["RedCircle"]
-        S0 --> BC["BlueCircle"]
-        S0 --> RS["RedSquare"]
-        S0 --> BS["BlueSquare"]
-    end
+    S0["Shape"] --> RC["RedCircle"]
+    S0 --> BC["BlueCircle"]
+    S0 --> RS["RedSquare"]
+    S0 --> BS["BlueSquare"]
+```
 
-    subgraph After["After: M + N Bridge Composition"]
-        Shape["Shape\n(holds color: IColor)"] --> Circle["Circle"]
-        Shape --> Square["Square"]
-        Shape -->|"delegates fill()"| Color["IColor"]
-        Color --> Red["Red"]
-        Color --> Blue["Blue"]
-    end
+**After: M + N Bridge Composition**
+
+```mermaid
+flowchart LR
+    Shape["Shape\n(holds color: IColor)"] --> Circle["Circle"]
+    Shape --> Square["Square"]
+    Shape -->|"delegates fill()"| Color["IColor"]
+    Color --> Red["Red"]
+    Color --> Blue["Blue"]
 ```
 
 ### Applicability & Pattern Relations
@@ -95,39 +98,32 @@ flowchart LR
 
 The diagram below contrasts the naive subclassing approach (which leads to a combinatorial explosion) with the decoupled Bridge architecture.
 
+**Anti-Pattern: Combinatorial Class Explosion (M x N Inheritance)**
+
+```mermaid
+flowchart LR
+    BaseShape["Shape"] --> RC["RasterCircle"]
+    BaseShape --> VC["VectorCircle"]
+    BaseShape --> RR["RasterRectangle"]
+    BaseShape --> VR["VectorRectangle"]
+```
+
+**Bridge Pattern: Abstraction Hierarchy (Domain Logic)**
+
 ```mermaid
 flowchart TD
-    subgraph AntiPattern["Combinatorial Class Explosion: M x N Inheritance"]
-        BaseShape["Shape"]
-        RC["RasterCircle"]
-        VC["VectorCircle"]
-        RR["RasterRectangle"]
-        VR["VectorRectangle"]
-        BaseShape --> RC
-        BaseShape --> VC
-        BaseShape --> RR
-        BaseShape --> VR
-    end
+    Shape["<<abstract>> Shape\n- _renderer: IRenderer\n+ Draw(): string\n+ Resize(factor)"] --> Circle["Circle\n- Radius: double"]
+    Shape --> Rectangle["Rectangle\n- Width: double\n- Height: double"]
+    Shape -->|"The Bridge"| IRenderer["<<interface>> IRenderer"]
+```
 
-    subgraph BridgeSolution["Bridge Pattern: (M + N) Composition"]
-        subgraph AbstractionHierarchy["Abstraction Hierarchy (Domain Logic)"]
-            Shape["<<abstract>>\nShape\n- _renderer: IRenderer\n+ Draw(): string\n+ Resize(factor)"]
-            Circle["Circle\n- Radius: double"]
-            Rectangle["Rectangle\n- Width: double\n- Height: double"]
-            Shape --> Circle
-            Shape --> Rectangle
-        end
+**Bridge Pattern: Implementor Hierarchy (Platform Engine)**
 
-        subgraph ImplementorHierarchy["Implementor Hierarchy (Platform Engine)"]
-            IRenderer["<<interface>>\nIRenderer\n+ RenderCircle(r)\n+ RenderRectangle(w, h)"]
-            Vector["VectorRenderer\n(SVG / Bezier)"]
-            Raster["RasterRenderer\n(Pixel Grid)"]
-            Vector -.->|implements| IRenderer
-            Raster -.->|implements| IRenderer
-        end
-
-        Shape -->|"The Bridge"| IRenderer
-    end
+```mermaid
+flowchart TD
+    IRenderer["<<interface>> IRenderer\n+ RenderCircle(r)\n+ RenderRectangle(w, h)"]
+    Vector["VectorRenderer\n(SVG / Bezier)"] -.->|implements| IRenderer
+    Raster["RasterRenderer\n(Pixel Grid)"] -.->|implements| IRenderer
 ```
 
 ### Class Explosion Comparison Matrix

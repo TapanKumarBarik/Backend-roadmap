@@ -61,18 +61,21 @@ Think of a **military army command hierarchy**. A General issues a single order:
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Brittle Type-Checking Loops**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Before: Brittle Type-Checking Loops"]
-        Calc["CalculateTotal()"] -->|"if isinstance(x, Box): recurse\nelif isinstance(x, Product): add"| Mess["Fragile Nested Loops"]
-    end
+    Calc["CalculateTotal()"] -->|"if Box: recurse\nelif Product: add"| Mess["Fragile Nested Loops"]
+```
 
-    subgraph After["After: Uniform Composite Tree"]
-        Client["Client"] -->|"GetPrice()"| Item["IOrderItem"]
-        Item --> Prod["Product (Leaf)\nreturns price"]
-        Item --> Box["Box (Composite)\nsums children.GetPrice()"]
-        Box -->|"contains 0..*"| Item
-    end
+**After: Uniform Composite Tree**
+
+```mermaid
+flowchart TD
+    Client["Client"] -->|"GetPrice()"| Item["IOrderItem"]
+    Item --> Prod["Product (Leaf)\nreturns price"]
+    Item --> Box["Box (Composite)\nsums children.GetPrice()"]
+    Box -->|"contains 0..*"| Item
 ```
 
 ### Applicability & Pattern Relations
@@ -91,31 +94,36 @@ A Composite tree consists of:
 - **Leaf:** Basic building blocks that contain no children (e.g., `FileItem`).
 - **Composite:** Complex containers that store child components and delegate work to them recursively (e.g., `DirectoryItem`).
 
+**Composite Structure (Component, Leaf, Composite)**
+
 ```mermaid
 flowchart TD
-    Client["Client Code"] -->|operates uniformly on| Component["<<interface>>\nFileSystemItem\n+ Name: string\n+ GetSizeInBytes(): long\n+ Display(indent: string)"]
+    Client["Client Code"] -->|operates uniformly on| Component["<<interface>> FileSystemItem\n+ Name: string\n+ GetSizeInBytes(): long\n+ Display(indent: string)"]
 
-    Component -.->|implements| Leaf["FileItem (Leaf)\n- _size: long\n+ GetSizeInBytes() -> returns _size\n+ Display() -> prints file details"]
-    Component -.->|implements| CompositeNode["DirectoryItem (Composite)\n- _children: List<FileSystemItem>\n+ Add(item): DirectoryItem\n+ Remove(item): DirectoryItem\n+ GetSizeInBytes() -> sum of child sizes\n+ Display() -> prints dir and recurses"]
+    Component -.->|implements| Leaf["FileItem (Leaf)\n- _size: long\n+ GetSizeInBytes() -> _size\n+ Display() -> prints file"]
+    Component -.->|implements| CompositeNode["DirectoryItem (Composite)\n- _children: List<FileSystemItem>\n+ Add(item) / Remove(item)\n+ GetSizeInBytes() -> sum children\n+ Display() -> dir + recurse"]
 
     CompositeNode -->|aggregates 0..*| Component
+```
 
-    subgraph RuntimeTree["Runtime Part-Whole Tree Example"]
-        Root["+ Dir: project_root (2600 B)"]
-        Src["+ Dir: src (2000 B)"]
-        Docs["+ Dir: docs (450 B)"]
-        F1["- File: main.py (1200 B)"]
-        F2["- File: utils.py (800 B)"]
-        F3["- File: README.md (450 B)"]
-        F4["- File: LICENSE (150 B)"]
+**Runtime Part-Whole Tree Example**
 
-        Root --> Src
-        Root --> Docs
-        Root --> F4
-        Src --> F1
-        Src --> F2
-        Docs --> F3
-    end
+```mermaid
+flowchart LR
+    Root["+ Dir: project_root\n(2600 B)"]
+    Src["+ Dir: src\n(2000 B)"]
+    Docs["+ Dir: docs\n(450 B)"]
+    F1["- File: main.py\n(1200 B)"]
+    F2["- File: utils.py\n(800 B)"]
+    F3["- File: README.md\n(450 B)"]
+    F4["- File: LICENSE\n(150 B)"]
+
+    Root --> Src
+    Root --> Docs
+    Root --> F4
+    Src --> F1
+    Src --> F2
+    Docs --> F3
 ```
 
 ### Component Roles in the Hierarchy

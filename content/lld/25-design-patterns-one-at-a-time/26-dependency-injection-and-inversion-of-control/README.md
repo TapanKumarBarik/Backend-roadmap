@@ -62,25 +62,26 @@ Think of **standardized electrical wall outlets and household appliances**. A to
 
 ### Visual Problem -> Solution Diagram
 
-```mermaid
-flowchart LR
-    subgraph Before["Before (Hardcoded new Chains)"]
-        direction TB
-        OS1["OrderService"] -->|"new SqlOrderRepo()"| SQL1["SqlOrderRepo"]
-        OS1 -->|"new StripeGateway()"| ST1["StripeGateway"]
-        ST1 -->|"new HttpClient()"| NET["Live Stripe API\n(Impossible to Unit Test)"]
-    end
+**Before: Hardcoded `new` Chains**
 
-    subgraph After["After (Dependency Injection)"]
-        direction TB
-        Root["Composition Root\n(Main / DI Container)"] -->|"wires"| OS2["OrderService"]
-        Root -->|"injects"| RepoImpl["SqlOrderRepo or FakeRepo"]
-        Root -->|"injects"| PayImpl["StripeGateway or MockPay"]
-        OS2 -.->|"depends on"| IRepo["IOrderRepository"]
-        OS2 -.->|"depends on"| IPay["IPaymentGateway"]
-        RepoImpl -.->|"implements"| IRepo
-        PayImpl -.->|"implements"| IPay
-    end
+```mermaid
+flowchart TD
+    OS1["OrderService"] -->|"new SqlOrderRepo()"| SQL1["SqlOrderRepo"]
+    OS1 -->|"new StripeGateway()"| ST1["StripeGateway"]
+    ST1 -->|"new HttpClient()"| NET["Live Stripe API\n(Impossible to Unit Test)"]
+```
+
+**After: Dependency Injection**
+
+```mermaid
+flowchart TD
+    Root["Composition Root\n(Main / DI Container)"] -->|"wires"| OS2["OrderService"]
+    Root -->|"injects"| RepoImpl["SqlOrderRepo\nor FakeRepo"]
+    Root -->|"injects"| PayImpl["StripeGateway\nor MockPay"]
+    OS2 -.->|"depends on"| IRepo["IOrderRepository"]
+    OS2 -.->|"depends on"| IPay["IPaymentGateway"]
+    RepoImpl -.->|"implements"| IRepo
+    PayImpl -.->|"implements"| IPay
 ```
 
 ### Applicability & Pattern Relations
@@ -101,47 +102,42 @@ flowchart LR
 
 Understanding how IoC, DIP, DI, and DI Containers relate prevents confusing concepts during architectural evaluations:
 
+**Part 1: Architectural Foundation (IoC & DIP)**
+
 ```mermaid
 flowchart TD
-    subgraph IoC["1. Inversion of Control (Architectural Philosophy)"]
-        IoCDesc["Control flow is inverted: Framework calls application code.\nExamples: Web frameworks, Event loops, Template Method, DI."]
-    end
-
-    subgraph DIP["2. Dependency Inversion Principle (SOLID Guideline)"]
-        DIPDesc["Architectural rule: High-level policy must not depend on low-level detail.\nBoth must depend on stable abstractions."]
-    end
-
-    subgraph DI["3. Dependency Injection (Design Pattern)"]
-        DIDesc["Structural pattern: Pass collaborating dependencies via constructor.\nNo 'new' inside business classes; no container coupling."]
-    end
-
-    subgraph Container["4. DI Container (Infrastructure Tool)"]
-        ContDesc["Utility library: Automates recursive reflection, graph assembly,\nand lifetime management (Transient, Scoped, Singleton)."]
-    end
-
+    IoC["1. Inversion of Control (Philosophy)\nFramework calls app code (Web, Events, Template Method, DI)"]
+    DIP["2. Dependency Inversion Principle (SOLID)\nHigh- & low-level modules depend on stable abstractions"]
     IoC --> DIP
-    DIP --> DI
+```
+
+**Part 2: Pattern & Tooling (DI & DI Container)**
+
+```mermaid
+flowchart TD
+    DI["3. Dependency Injection (Pattern)\nPass collaborators via constructor; no 'new' in business logic"]
+    Container["4. DI Container (Tooling)\nAutomates graph assembly & lifetimes (Transient, Scoped, Singleton)"]
     DI --> Container
 ```
 
 ### Constructor Injection vs. Service Locator vs. Direct Instantiation
 
+**Anti-Pattern: Direct Instantiation & Service Locator**
+
 ```mermaid
-flowchart LR
-    subgraph DirectInstantiation["Anti-Pattern: Direct Instantiation"]
-        A1["OrderService"] -->|"calls new"| B1["StripeGateway (Concrete)"]
-    end
+flowchart TD
+    A1["OrderService (Direct)"] -->|"calls new"| B1["StripeGateway (Concrete)"]
+    A2["OrderService (Locator)"] -->|"queries at runtime"| LOC["Locator / Container"]
+    LOC -->|"resolves"| B2["IPaymentGateway"]
+```
 
-    subgraph ServiceLocator["Anti-Pattern: Service Locator"]
-        A2["OrderService"] -->|"queries at runtime"| LOC["Locator / Container"]
-        LOC -->|"resolves"| B2["IPaymentGateway"]
-    end
+**Best Practice: Constructor Injection**
 
-    subgraph ConstructorDI["Best Practice: Constructor Injection"]
-        COMP["Composition Root (Main/Startup)"] -->|"injects"| B3["StripeGateway"]
-        COMP -->|"passes into constructor"| A3["OrderService"]
-        A3 -.->|"depends only on"| B3Contract["IPaymentGateway (Contract)"]
-    end
+```mermaid
+flowchart TD
+    COMP["Composition Root (Main / Startup)"] -->|"injects"| B3["StripeGateway"]
+    COMP -->|"passes into constructor"| A3["OrderService"]
+    A3 -.->|"depends only on"| B3Contract["IPaymentGateway (Contract)"]
 ```
 
 ### Comparison Matrix: DI Mechanics

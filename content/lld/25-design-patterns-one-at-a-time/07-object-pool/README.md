@@ -54,19 +54,22 @@ Think of a **university library checkout desk** for rare reference books (or a b
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Naive Per-Request Creation**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Before: Naive Per-Request Creation"]
-        R1["HTTP Request 1"] -->|"TCP + TLS + Auth (45ms)"| DB1["New DB Connection"]
-        R2["HTTP Request 2"] -->|"TCP + TLS + Auth (45ms)"| DB2["New DB Connection"]
-        R3["HTTP Request N"] -->|"Exceeds max_connections"| Crash["DB Exhausted / 503 Error"]
-    end
+    R1["HTTP Request 1"] -->|"TCP + TLS + Auth (45ms)"| DB1["New DB Connection"]
+    R2["HTTP Request 2"] -->|"TCP + TLS + Auth (45ms)"| DB2["New DB Connection"]
+    R3["HTTP Request N"] -->|"Exceeds max_connections"| Crash["DB Exhausted / 503 Error"]
+```
 
-    subgraph After["After: Bounded Object Pool"]
-        Req["HTTP Request"] -->|"1. Lease (0.05ms)"| Pool["Connection Pool (Pre-warmed)"]
-        Pool -->|"2. Sanitized Conn"| Work["Execute Query (2ms)"]
-        Work -->|"3. Reset() & Return"| Pool
-    end
+**After: Bounded Object Pool**
+
+```mermaid
+flowchart TD
+    Req["HTTP Request"] -->|"1. Lease (0.05ms)"| Pool["Connection Pool\n(Pre-warmed)"]
+    Pool -->|"2. Sanitized Conn"| Work["Execute Query (2ms)"]
+    Work -->|"3. Reset() & Return"| Pool
 ```
 
 ### Applicability & Pattern Relations
@@ -82,39 +85,24 @@ flowchart LR
 
 An Object Pool acts as a reservoir of scarce resources. To prevent resource starvation and state contamination, the acquisition and release lifecycle must follow a strict RAII (Resource Acquisition Is Initialization) flow.
 
+**Phase 1: Lease & Wait (Acquisition)**
+
 ```mermaid
 flowchart TD
-    Client["Client Request"]
-    Pool["Object Pool\n(Bounded Queue / Stack)"]
+    Client["Client Request"] --> Acquire{"Acquire Object"}
+    Acquire -- "Available" --> Active["Pop & Use (RAII)"]
+    Acquire -- "Empty" --> WaitTimeout["Wait (e.g., 2000ms)"]
+    WaitTimeout -- "Acquired" --> Active
+    WaitTimeout -- "Timeout" --> Fail["Throw Timeout / PoolExhausted"]
+```
 
-    subgraph Acquisition["1. Lease Phase"]
-        Acquire{"Acquire Object\nfrom Pool"}
-        Available["Pop available instance\nfrom queue"]
-        Exhausted{"Queue Empty?"}
-        WaitTimeout["Block with Timeout\n(e.g., 2000ms)"]
-        Fail["Throw TimeoutException /\nPoolExhaustedError"]
-    end
+**Phase 2: Work & RAII Sanitization (Release)**
 
-    subgraph Usage["2. Work Phase"]
-        Active["Client performs work\nvia IDisposable / Context Manager"]
-    end
-
-    subgraph Sanitization["3. Release Phase (RAII Guard)"]
-        Release["Dispose / __exit__ invoked"]
-        Reset["Execute Mandatory Reset()\n- Abort open transactions\n- Wipe tenant & user tokens\n- Clear buffers & flags"]
-        Enqueue["Return clean instance\nto Pool Queue"]
-    end
-
-    Client --> Acquire
-    Acquire -- "Instance available" --> Available --> Active
-    Acquire -- "No instance available" --> Exhausted
-    Exhausted -- "Wait configured" --> WaitTimeout
-    WaitTimeout -- "Acquired in time" --> Active
-    WaitTimeout -- "Timeout exceeded" --> Fail
-    Active --> Release
-    Release --> Reset
-    Reset --> Enqueue
-    Enqueue --> Pool
+```mermaid
+flowchart TD
+    Active["Active Work\nCompleted"] --> Release["Dispose / __exit__\ninvoked"]
+    Release --> Reset["Mandatory Reset():\n- Abort open tx\n- Wipe tenant/user tokens\n- Clear buffers & flags"]
+    Reset --> Enqueue["Return clean instance\nto Pool Queue"]
 ```
 
 ### Pool Exhaustion Strategies

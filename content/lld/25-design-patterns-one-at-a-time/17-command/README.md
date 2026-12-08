@@ -45,21 +45,23 @@ Think of a **restaurant order slip**. You (the **Client**) do not walk into the 
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Direct UI-to-Receiver Coupling**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Before (Direct UI-to-Receiver Coupling)"]
-        Btn1["Toolbar Save Button"] -->|Direct call| Doc1["TextDocument.save()"]
-        Btn2["Menu Save Item"] -->|Duplicate logic| Doc1
-        Key1["Ctrl+S Shortcut"] -->|Direct call| Doc1
-        Note1["No undo stack, no queue, no audit log"]
-    end
+    Btn1["Toolbar Save"] -->|Direct call| Doc1["TextDocument.save()\n(No undo/queue/audit)"]
+    Btn2["Menu Save"] -->|Duplicate logic| Doc1
+    Key1["Ctrl+S"] -->|Direct call| Doc1
+```
 
-    subgraph After["After (Command Pattern)"]
-        UI["Toolbar / Menu / Shortcut"] -->|Creates| Cmd["SaveCommand (execute + undo)"]
-        UI -->|Submits| Inv["EditorInvoker (Undo/Redo Stacks)"]
-        Cmd -.->|Executes on| Doc2["TextDocument (Receiver)"]
-        Inv -->|Invokes| Cmd
-    end
+**After: Command Pattern**
+
+```mermaid
+flowchart TD
+    UI["Toolbar / Menu / Key"] -->|Creates| Cmd["SaveCommand (execute + undo)"]
+    UI -->|Submits| Inv["EditorInvoker (Undo/Redo)"]
+    Inv -->|Invokes| Cmd
+    Cmd -.->|Executes on| Doc2["TextDocument (Receiver)"]
 ```
 
 ### Applicability & Pattern Relations
@@ -84,37 +86,23 @@ The Command pattern cleanly separates four distinct responsibilities:
 3. **Command Contract:** Defines `Execute()` and `Undo()`.
 4. **Receiver:** Performs the actual business logic or state modification.
 
+**Client, Invoker & Command Contract**
+
 ```mermaid
 flowchart TD
-    subgraph ClientScope["Client / UI / Controller"]
-        Client["Client / User Action"]
-    end
+    Client["Client / User Action"] -->|1. Creates commands & submits to| Invoker["EditorInvoker\n- _undoStack, _redoStack\n+ ExecuteCommand(cmd)\n+ Undo() / Redo()"]
+    Invoker -->|"2. Calls Execute & pushes to Undo"| Command["<<interface>>\nICommand\n+ Execute()\n+ Undo()"]
+```
 
-    subgraph InvokerScope["Invoker & History"]
-        Invoker["EditorInvoker\n- _undoStack: Stack<ICommand>\n- _redoStack: Stack<ICommand>\n+ ExecuteCommand(cmd)\n+ Undo(): bool\n+ Redo(): bool"]
-    end
+**Concrete Commands & Receiver**
 
-    subgraph CommandAbstraction["Command Contract"]
-        Command["<<interface>>\nICommand\n+ Execute()\n+ Undo()"]
-    end
-
-    subgraph ConcreteCommands["Concrete Command Objects"]
-        InsertCmd["InsertTextCommand\n- _doc: TextDocument\n- _position: int\n- _text: string\n+ Execute()\n+ Undo()"]
-        DeleteCmd["DeleteTextCommand\n- _doc: TextDocument\n- _position: int\n- _deletedText: string\n+ Execute()\n+ Undo()"]
-    end
-
-    subgraph ReceiverScope["Receiver (Domain Model)"]
-        Receiver["TextDocument\n- _text: string\n+ Insert(pos, str)\n+ Delete(pos, len): string"]
-    end
-
-    Client -->|1. Creates with Receiver| InsertCmd
-    Client -->|1. Creates with Receiver| DeleteCmd
-    Client -->|2. Submits to| Invoker
-    Invoker -->|"3. Calls Execute and pushes to Undo stack"| Command
-    InsertCmd -.->|Implements| Command
-    DeleteCmd -.->|Implements| Command
-    InsertCmd -->|4. Mutates state| Receiver
-    DeleteCmd -->|4. Mutates state| Receiver
+```mermaid
+flowchart LR
+    Command["<<interface>>\nICommand"]
+    InsertCmd["InsertTextCommand\n- _doc, _pos, _text\n+ Execute() / Undo()"] -.->|Implements| Command
+    DeleteCmd["DeleteTextCommand\n- _doc, _pos, _deleted\n+ Execute() / Undo()"] -.->|Implements| Command
+    InsertCmd -->|Mutates state| Receiver["TextDocument (Receiver)\n+ Insert(pos, str)\n+ Delete(pos, len)"]
+    DeleteCmd -->|Mutates state| Receiver
 ```
 
 ### Taxonomic Comparison: Command vs. Strategy vs. Memento

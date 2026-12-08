@@ -53,21 +53,24 @@ Think of **tech support escalation tiers** when you call your internet provider.
 
 ### Visual Problem -> Solution Diagram
 
-```mermaid
-flowchart LR
-    subgraph Before["Before (Monolithic handleRequest)"]
-        Req1["HTTP Request"] --> Mono["handleRequest(): Auth + RateLimit + Sanitize + Log + Route"]
-        Mono --> Chaos["Tightly coupled, hard to reorder or short-circuit"]
-    end
+**Before: Monolithic handleRequest**
 
-    subgraph After["After (Middleware Chain)"]
-        Req2["HTTP Request"] --> H1["Logging Middleware"]
-        H1 -->|"next()"| H2["RateLimit Middleware"]
-        H2 -->|"next()"| H3["Auth Middleware"]
-        H3 -->|"next()"| H4["Endpoint Controller"]
-        H2 -.->|"429 Too Many Requests"| Stop["Short-Circuit Response"]
-        H3 -.->|"401 Unauthorized"| Stop
-    end
+```mermaid
+flowchart TD
+    Req1["HTTP Request"] --> Mono["handleRequest(): Auth + RateLimit + Sanitize + Log + Route"]
+    Mono --> Chaos["Tightly coupled, hard to reorder or short-circuit"]
+```
+
+**After: Middleware Chain**
+
+```mermaid
+flowchart TD
+    Req2["HTTP Request"] --> H1["Logging Middleware"]
+    H1 -->|"next()"| H2["RateLimit Middleware"]
+    H2 -->|"next()"| H3["Auth Middleware"]
+    H3 -->|"next()"| H4["Endpoint Controller"]
+    H2 -.->|"429"| Stop["Short-Circuit Response"]
+    H3 -.->|"401"| Stop
 ```
 
 ### Applicability & Pattern Relations
@@ -91,60 +94,61 @@ flowchart LR
 
 Modern middleware uses a nested "Russian Doll" architecture. When an HTTP request enters the pipeline, it traverses inward through every middleware until it reaches the routing endpoint. The response then travels backward through each layer in reverse order.
 
+**Inward Execution (Pre-Processing)**
+
 ```mermaid
-flowchart LR
-    subgraph RequestPipeline["Inward Execution (Pre-Processing)"]
-        Req["HTTP Request"] --> LogIn["1. Logging (Start Timer)"]
-        LogIn -->|"await next()"| RateIn["2. Rate Limiting (Token Check)"]
-        RateIn -->|"await next()"| AuthIn["3. Authentication (Token Verify)"]
-        AuthIn -->|"await next()"| End["4. Endpoint Handler (Controller/Action)"]
-    end
+flowchart TD
+    Req["HTTP Request"] --> LogIn["1. Logging (Start Timer)"]
+    LogIn -->|"next()"| RateIn["2. Rate Limiting (Token Check)"]
+    RateIn -->|"next()"| AuthIn["3. Auth (Token Verify)"]
+    AuthIn -->|"next()"| End["4. Endpoint Handler"]
+```
 
-    subgraph ResponsePipeline["Outward Execution (Post-Processing)"]
-        End -->|"Return 200 OK"| AuthOut["Auth Post-Logic"]
-        AuthOut --> RateOut["Rate Limit Headers"]
-        RateOut --> LogOut["Log Duration & Status"]
-        LogOut --> Res["HTTP Response to Client"]
-    end
+**Outward Execution & Short-Circuiting**
 
-    subgraph ShortCircuit["Short-Circuiting Scenario"]
-        AuthFail["Auth Failed (401)"] -.->|"Bypasses Endpoint"| Res401["Return 401 to Client"]
-    end
-
-    AuthIn -.->|"Invalid Token"| AuthFail
+```mermaid
+flowchart TD
+    End["Endpoint Handler"] -->|"200 OK"| AuthOut["Auth Post-Logic"]
+    AuthOut --> RateOut["Rate Limit Headers"]
+    RateOut --> LogOut["Log Duration & Status"]
+    LogOut --> Res["HTTP Response to Client"]
+    AuthFail["Auth Failed (401)"] -.->|"Bypasses Endpoint"| Res401["Return 401 to Client"]
 ```
 
 ### The Anatomy of Short-Circuiting
 
 A handler short-circuits by **omitting the call to `next()`**:
 
+**Scenario A: Normal Execution (200 OK)**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Client
-    participant Logging as Logging Middleware
-    participant RateLimiter as Rate Limiter Middleware
-    participant Auth as Auth Middleware
+    participant Chain as Middleware Chain
     participant Endpoint as Target Endpoint
 
-    Note over Client, Endpoint: Scenario A: Normal Execution (200 OK)
-    Client->>Logging: GET /api/orders (Valid Token)
-    Logging->>RateLimiter: await next(context)
-    RateLimiter->>Auth: await next(context)
-    Auth->>Endpoint: await next(context)
-    Endpoint-->>Auth: 200 OK + Payload
-    Auth-->>RateLimiter: Resume post-logic
-    RateLimiter-->>Logging: Resume post-logic (Calculate latency)
-    Logging-->>Client: 200 OK
+    Client->>Chain: GET /api/orders (Valid Token)
+    Chain->>Endpoint: Logging -> RateLimit -> Auth -> next()
+    Endpoint-->>Chain: 200 OK + Payload
+    Note over Chain: Unwind post-logic & log latency
+    Chain-->>Client: 200 OK
+```
 
-    Note over Client, Endpoint: Scenario B: Short-Circuit at Auth (401 Unauthorized)
-    Client->>Logging: GET /api/orders (No Token)
-    Logging->>RateLimiter: await next(context)
-    RateLimiter->>Auth: await next(context)
-    Note over Auth: Token missing! Set status 401 and DO NOT call next()
-    Auth-->>RateLimiter: Immediate return (Short-circuit)
-    RateLimiter-->>Logging: Resume post-logic
-    Logging-->>Client: 401 Unauthorized
+**Scenario B: Short-Circuit at Auth (401 Unauthorized)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client
+    participant Outer as Logging & RateLimiter
+    participant Auth as Auth Middleware
+
+    Client->>Outer: GET /api/orders (No Token)
+    Outer->>Auth: await next(context)
+    Note over Auth: Token missing — set 401 and omit next()
+    Auth-->>Outer: Immediate return (Short-circuit)
+    Outer-->>Client: 401 Unauthorized
 ```
 
 ---

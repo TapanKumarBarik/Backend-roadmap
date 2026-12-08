@@ -44,19 +44,22 @@ Think of a **magazine or newsletter subscription**. Instead of walking to the ne
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Wasteful Polling or Hardcoded Spam**
+
+```mermaid
+flowchart TD
+    C1["Customer 1"] -->|"Polls every 5s"| Store1["Store"]
+    C2["Customer 2"] -->|"Polls every 5s"| Store1
+    Store1 -->|"Hardcoded spam"| C3["Uninterested Buyer"]
+```
+
+**After: Event-Driven Push Subscription**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Before: Wasteful Polling or Hardcoded Spam"]
-        C1["Customer 1"] -->|"Polls every 5s"| Store1["Store"]
-        C2["Customer 2"] -->|"Polls every 5s"| Store1
-        Store1 -->|"Or hardcoded spam to all"| C3["Uninterested Buyer"]
-    end
-
-    subgraph After["After: Event-Driven Push Subscription"]
-        Store2["Store (Subject)"] -->|"Pushes event on restock"| Sub1["EmailSubscriber"]
-        Store2 -->|"Pushes event on restock"| Sub2["AuditSubscriber"]
-        Store2 -.->|"Unsubscribed (no notification)"| Sub3["Former Subscriber"]
-    end
+    Store2["Store (Subject)"] -->|"Pushes event"| Sub1["EmailSubscriber"]
+    Store2 -->|"Pushes event"| Sub2["AuditSubscriber"]
+    Store2 -.->|"Unsubscribed"| Sub3["Former Subscriber"]
 ```
 
 ### Applicability & Pattern Relations
@@ -78,26 +81,23 @@ flowchart LR
 
 In the Observer pattern, the **Subject** maintains a list of observer callbacks or interface references. Observers register at runtime via `Subscribe()` and can deregister at any time.
 
+**Broadcast Notification Flow**
+
+```mermaid
+flowchart LR
+    Subject["OrderSubject\n- _subscribers\n+ Subscribe(handler)\n+ PlaceOrder(id, cust, amt)\n- Notify(orderEvent)"]
+    Subject -->|1. Broadcasts| Email["EmailNotifier\n+ OnOrderPlaced(event)"]
+    Subject -->|1. Broadcasts| Audit["AuditLogger\n+ OnOrderPlaced(event)"]
+    Subject -->|1. Broadcasts| Inventory["InventoryService\n+ OnOrderPlaced(event)"]
+```
+
+**Subscription Lifecycle & Memory Safety**
+
 ```mermaid
 flowchart TD
-    subgraph Publisher["Subject / Publisher"]
-        Subject["OrderSubject\n- _subscribers: List<Action<OrderEvent>>\n+ Subscribe(handler): IDisposable\n+ PlaceOrder(orderId, customer, amount)\n- Notify(orderEvent)"]
-    end
-
-    subgraph Observers["Registered Observers"]
-        Email["EmailNotifier\n+ OnOrderPlaced(event)"]
-        Audit["AuditLogger\n+ OnOrderPlaced(event)"]
-        Inventory["InventoryService\n+ OnOrderPlaced(event)"]
-    end
-
-    subgraph MemoryManagement["Lifecycle & Memory Safety"]
-        Token["SubscriptionToken / Disposable\n+ Dispose() -> unhooks subscriber"]
-    end
-
-    Subject -->|1. Broadcasts event synchronously| Email
-    Subject -->|1. Broadcasts event synchronously| Audit
-    Subject -->|1. Broadcasts event synchronously| Inventory
-    Token -.->|Removes reference from| Subject
+    Observer["Subscriber"] -->|"Subscribe(handler)"| Subject["OrderSubject"]
+    Subject -->|"Returns"| Token["SubscriptionToken / Disposable\n+ Dispose()"]
+    Token -.->|"Unhooks reference from"| Subject
 ```
 
 ### Taxonomic Comparison: Observer vs. Mediator vs. Pub/Sub Broker

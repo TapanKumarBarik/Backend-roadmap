@@ -45,19 +45,22 @@ A country's **Government** is a classic real-world Singleton. Regardless of how 
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Uncontrolled Instantiation & Global Chaos**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Before: Uncontrolled Instantiation & Global Chaos"]
-        S1["OrderService"] -->|"new Config()"| C1["Config Instance 1"]
-        S2["BillingService"] -->|"new Config()"| C2["Config Instance 2"]
-        S3["InventoryService"] -->|"mutates"| G["Mutable Global Var"]
-    end
+    S1["OrderService"] -->|"new Config()"| C1["Config Instance 1"]
+    S2["BillingService"] -->|"new Config()"| C2["Config Instance 2"]
+    S3["InventoryService"] -->|"mutates"| G["Mutable Global Var"]
+```
 
-    subgraph After["After: Single Controlled Instance"]
-        A1["OrderService"] -->|"GetInstance() / DI"| Single["Single Shared Instance\n(Private Constructor)"]
-        A2["BillingService"] -->|"GetInstance() / DI"| Single
-        A3["InventoryService"] -->|"GetInstance() / DI"| Single
-    end
+**After: Single Controlled Instance**
+
+```mermaid
+flowchart LR
+    A1["OrderService"] -->|"GetInstance() / DI"| Single["Single Shared Instance\n(Private Constructor)"]
+    A2["BillingService"] -->|"GetInstance() / DI"| Single
+    A3["InventoryService"] -->|"GetInstance() / DI"| Single
 ```
 
 ### Applicability & Pattern Relations
@@ -73,28 +76,32 @@ flowchart LR
 
 The critical distinction in modern engineering is **how** single-instance lifetime is enforced:
 
+**Classic GoF Singleton (Antipattern)**
+
 ```mermaid
 flowchart TD
-    subgraph AntiPattern["Classic GoF Singleton (Antipattern)"]
-        ConsumerA["OrderService"] -->|"Direct Static Call\nSingleton.Instance"| GlobalInst["Global Singleton Instance\n(Private ctor, Static State)"]
-        ConsumerB["PaymentService"] -->|"Direct Static Call\nSingleton.Instance"| GlobalInst
-        ConsumerA -.->|"Hidden Dependency\n(Not in constructor)"| GlobalInst
-        ConsumerB -.->|"Hidden Dependency\n(Not in constructor)"| GlobalInst
-    end
+    ConsumerA["OrderService"] -->|"Singleton.Instance"| GlobalInst["Global Singleton Instance\n(Private ctor, Static State)"]
+    ConsumerB["PaymentService"] -->|"Singleton.Instance"| GlobalInst
+    ConsumerA -.->|"Hidden Dependency"| GlobalInst
+    ConsumerB -.->|"Hidden Dependency"| GlobalInst
+```
 
-    subgraph ModernPattern["DI-Managed Singleton Lifetime (Best Practice)"]
-        Container["DI Container\n(IServiceCollection / Container)"]
-        Interface["Contract:\nIConfigurationCache"]
-        RealImpl["ConfigurationCache\n(Public ctor, Normal Class)"]
-        MockImpl["Mock<IConfigurationCache>\n(Test Double)"]
-        
-        Container -->|"Manages 1 Instance per App"| RealImpl
-        RealImpl -.->|implements| Interface
-        MockImpl -.->|implements| Interface
+**DI-Managed Singleton Lifetime (Production Wiring)**
 
-        ServiceA["OrderService(IConfigurationCache)"] -->|Injected via ctor| Interface
-        TestRunner["Parallel Unit Test"] -->|Injects Mock| MockImpl
-    end
+```mermaid
+flowchart TD
+    Container["DI Container\n(IServiceCollection)"] -->|"1 Instance/App"| RealImpl["ConfigurationCache\n(Public ctor)"]
+    RealImpl -.->|implements| Interface["IConfigurationCache"]
+    ServiceA["OrderService\n(ctor injected)"] -->|uses| Interface
+```
+
+**DI-Managed Singleton Lifetime (Unit Test Isolation)**
+
+```mermaid
+flowchart TD
+    TestRunner["Parallel Unit Test"] -->|injects| MockImpl["Mock<IConfigurationCache>\n(Test Double)"]
+    MockImpl -.->|implements| Interface["IConfigurationCache"]
+    ServiceA["OrderService\n(ctor injected)"] -->|uses| Interface
 ```
 
 ### Architectural Comparison: GoF Singleton vs. Static Class vs. DI Singleton

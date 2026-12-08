@@ -49,21 +49,24 @@ Think of **getting to the airport**. Your goal ("travel from home to Terminal 2"
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Bloated Conditional Monolith**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Before: Bloated Conditional Monolith"]
-        Nav1["Navigator.buildRoute()"] --> Branch{"if car / elif walk / elif transit"}
-        Branch --> Car1["Car Logic"]
-        Branch --> Walk1["Walk Logic"]
-        Branch --> Transit1["Transit Logic"]
-    end
+    Nav1["Navigator"] --> Branch{"if car / walk / transit"}
+    Branch --> Car1["Car Logic"]
+    Branch --> Walk1["Walk Logic"]
+    Branch --> Transit1["Transit Logic"]
+```
 
-    subgraph After["After: Pluggable Strategy Interface"]
-        Nav2["Navigator (Context)"] -->|"Delegates"| Strat["RouteStrategy Interface"]
-        Car2["CarStrategy"] -.->|"Implements"| Strat
-        Walk2["WalkStrategy"] -.->|"Implements"| Strat
-        Transit2["TransitStrategy"] -.->|"Implements"| Strat
-    end
+**After: Pluggable Strategy Interface**
+
+```mermaid
+flowchart LR
+    Nav2["Navigator (Context)"] -->|"Delegates"| Strat["RouteStrategy Interface"]
+    Car2["CarStrategy"] -.->|"Implements"| Strat
+    Walk2["WalkStrategy"] -.->|"Implements"| Strat
+    Transit2["TransitStrategy"] -.->|"Implements"| Strat
 ```
 
 ### Applicability & Pattern Relations
@@ -82,33 +85,23 @@ flowchart LR
 
 In the Strategy pattern, the **Context** maintains a reference to a generic **Strategy Contract**. At runtime, concrete implementations are injected into the context. The context remains completely agnostic to whether the payment is processed via credit card, PayPal, crypto, or a courtesy coupon voucher.
 
+**Context & Strategy Contract**
+
 ```mermaid
 flowchart TD
-    subgraph ClientLayer["Client & Dependency Injection"]
-        Client["Client / Controller"]
-    end
+    Client["Client / Controller"] -->|"Configures & Injects"| Checkout["CheckoutContext\n- _strategy: IPaymentStrategy\n+ SetStrategy(strategy)\n+ CompletePurchase(orderId, amount)"]
+    Checkout -->|Delegates to| Strategy["<<interface>>\nIPaymentStrategy\n+ Pay(amount): PaymentResult"]
+```
 
-    subgraph ContextLayer["Context"]
-        Checkout["CheckoutContext\n- _strategy: IPaymentStrategy\n+ SetStrategy(strategy)\n+ CompletePurchase(orderId, amount)"]
-    end
+**Concrete Payment Strategies**
 
-    subgraph StrategyAbstraction["Strategy Contract"]
-        Strategy["<<interface>>\nIPaymentStrategy\n+ Pay(amount): PaymentResult"]
-    end
-
-    subgraph ConcreteStrategies["Concrete Implementations"]
-        CC["CreditCardStrategy\n- _cardNumber\n- _cvv\n+ Pay(amount)"]
-        PP["PayPalStrategy\n- _email\n+ Pay(amount)"]
-        Crypto["CryptoStrategy\n- _walletAddress\n+ Pay(amount)"]
-        FuncStrat["Functional Strategy\nFunc<decimal, PaymentResult>\nCallable[[float], PaymentResult]"]
-    end
-
-    Client -->|"Configures and Injects"| Checkout
-    Checkout -->|Delegates to| Strategy
-    CC -.->|Implements| Strategy
-    PP -.->|Implements| Strategy
-    Crypto -.->|Implements| Strategy
-    FuncStrat -.->|Implements| Strategy
+```mermaid
+flowchart LR
+    Strategy["<<interface>>\nIPaymentStrategy"]
+    CC["CreditCardStrategy\n- _cardNumber, _cvv\n+ Pay(amount)"] -.->|Implements| Strategy
+    PP["PayPalStrategy\n- _email\n+ Pay(amount)"] -.->|Implements| Strategy
+    Crypto["CryptoStrategy\n- _walletAddress\n+ Pay(amount)"] -.->|Implements| Strategy
+    FuncStrat["Functional Strategy\nFunc / Callable\n+ Pay(amount)"] -.->|Implements| Strategy
 ```
 
 ### Taxonomic Comparison: Strategy vs. Other Behavioral Patterns

@@ -53,16 +53,19 @@ Think of a **power plug travel adapter**. When you fly from Europe to the United
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Incompatible Interfaces**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Before: Incompatible Interfaces"]
-        App1["Trading App\n(Produces XML)"] -.->|"Format Mismatch Error!"| Lib1["3rd-Party Analytics\n(Expects JSON only)"]
-    end
+    App1["Trading App\n(Produces XML)"] -.->|"Format Mismatch Error!"| Lib1["3rd-Party Analytics\n(Expects JSON only)"]
+```
 
-    subgraph After["After: Adapter Layer"]
-        App2["Trading App\n(Calls IAnalytics.Analyze)"] -->|"XML Payload"| Adp["XmlToJsonAdapter\n(Converts XML -> JSON)"]
-        Adp -->|"JSON Payload"| Lib2["3rd-Party Analytics\n(Processes JSON)"]
-    end
+**After: Adapter Layer**
+
+```mermaid
+flowchart TD
+    App2["Trading App\n(Calls IAnalytics.Analyze)"] -->|"XML"| Adp["XmlToJsonAdapter\n(XML -> JSON)"]
+    Adp -->|"JSON"| Lib2["3rd-Party Analytics\n(Processes JSON)"]
 ```
 
 ### Applicability & Pattern Relations
@@ -79,23 +82,10 @@ flowchart LR
 In the Adapter pattern, the **Client** depends strictly on a domain-owned abstraction (the **Target Interface**). The **Adapter** implements this interface by wrapping an instance of the third-party or legacy class (the **Adaptee**) and translating method calls, parameters, and exceptions.
 
 ```mermaid
-flowchart LR
-    subgraph CoreDomain["Core Business Domain"]
-        Client["OrderCheckoutService"]
-        TargetInterface["<<interface>>\nIPaymentProcessor\n+ ProcessPayment(orderId, amount, currency)"]
-    end
-
-    subgraph AdapterLayer["Anti-Corruption Adapter Layer"]
-        Adapter["StripePaymentAdapter\n- _stripeClient: StripeSdkClient\n+ ProcessPayment(...)"]
-    end
-
-    subgraph ExternalVendor["Third-Party Vendor SDK (Incompatible)"]
-        Adaptee["StripeSdkClient\n+ MakeCharge(chargePayload: Dict)\n  expects: amount_in_cents, iso_currency\n  throws: RuntimeError / StripeException"]
-    end
-
-    Client -->|calls| TargetInterface
-    Adapter -.->|implements| TargetInterface
-    Adapter -->|wraps & translates calls to| Adaptee
+flowchart TD
+    Client["OrderCheckout\nService"] -->|calls| TargetInterface["<<interface>>\nIPaymentProcessor\n+ ProcessPayment(\norderId, amount, currency)"]
+    Adapter["StripePayment\nAdapter\n- _stripeClient\n+ ProcessPayment(...)"] -.->|implements| TargetInterface
+    Adapter -->|wraps & translates| Adaptee["StripeSdkClient\n+ MakeCharge(payload: Dict)\nexpects: amount_in_cents,\niso_currency\nthrows: StripeException"]
 ```
 
 ### Object Adapter vs. Class Adapter

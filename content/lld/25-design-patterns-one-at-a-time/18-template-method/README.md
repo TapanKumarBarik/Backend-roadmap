@@ -45,23 +45,23 @@ Think of a **standardized house blueprint** used by a construction company. Ever
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Duplicated Pipeline Boilerplate**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Before (Duplicated Pipeline Boilerplate)"]
-        PDF["PdfMiner: open + parsePDF + analyze + close"]
-        CSV["CsvMiner: open + parseCSV + analyze + close"]
-        DOC["DocxMiner: open + parseDOCX + analyze + close"]
-    end
+    Prob["Duplicated Pipeline"] --> PDF["PdfMiner: open + parsePDF + analyze + close"]
+    Prob --> CSV["CsvMiner: open + parseCSV + analyze + close"]
+    Prob --> DOC["DocxMiner: open + parseDOCX + analyze + close"]
+```
 
-    subgraph After["After (Template Method)"]
-        Base["DataMiner Base: process() calls open -> parse() -> analyze -> close"]
-        Sub1["PdfMiner: overrides parse() only"]
-        Sub2["CsvMiner: overrides parse() only"]
-        Sub3["DocxMiner: overrides parse() only"]
-        Base -->|Calls subclass step| Sub1
-        Base -->|Calls subclass step| Sub2
-        Base -->|Calls subclass step| Sub3
-    end
+**After: Template Method**
+
+```mermaid
+flowchart LR
+    Base["DataMiner Base\nprocess(): open -> parse -> analyze -> close"]
+    Base -->|Calls parse| Sub1["PdfMiner: overrides parse()"]
+    Base -->|Calls parse| Sub2["CsvMiner: overrides parse()"]
+    Base -->|Calls parse| Sub3["DocxMiner: overrides parse()"]
 ```
 
 ### Applicability & Pattern Relations
@@ -82,33 +82,30 @@ flowchart LR
 
 In the Template Method pattern, control is inverted: the base class method drives the algorithm, calling downward into primitive steps and hooks implemented by derived classes.
 
+**Template Method Skeleton: Part 1 (Read & Parse)**
+
 ```mermaid
 flowchart TD
-    subgraph BaseClass["Abstract Base: DataIngestionPipeline"]
-        TM["Process(filePath)\n[Sealed / Final Template Method]\n- Dictates Algorithm Flow"]
-        Step1["Step 1: ReadFile(filePath)\n[Concrete Private Invariant]"]
-        Step2["Step 2: Parse(rawContent)\n[Protected Abstract Primitive]"]
-        Step3["Step 3: Validate(records)\n[Protected Abstract Primitive]"]
-        Step4["Step 4: Persist(validRecords)\n[Concrete Private Invariant]"]
-        Step5["Step 5: OnSuccess(count)\n[Virtual Hook - Optional Override]"]
-        
-        TM --> Step1
-        Step1 --> Step2
-        Step2 --> Step3
-        Step3 --> Step4
-        Step4 --> Step5
-    end
+    TM["Process(filePath) [Final Template]"] --> Step1["1. ReadFile(filePath) [Invariant]"]
+    Step1 --> Step2["2. Parse(raw) [Abstract Primitive]"]
+```
 
-    subgraph DerivedClasses["Concrete Subclasses"]
-        CSV["CsvIngestionPipeline\n+ Parse(rawContent): CSV rows\n+ Validate(records): SKU check\n+ OnSuccess(count): CloudWatch metric"]
-        JSON["JsonIngestionPipeline\n+ Parse(rawContent): JSON tree\n+ Validate(records): Schema check"]
-    end
+**Template Method Skeleton: Part 2 (Validate, Persist & Hook)**
 
-    Step2 -.->|Dispatches downward to| CSV
-    Step2 -.->|Dispatches downward to| JSON
-    Step3 -.->|Dispatches downward to| CSV
-    Step3 -.->|Dispatches downward to| JSON
-    Step5 -.->|Optional hook override| CSV
+```mermaid
+flowchart TD
+    Step2["2. Parse(raw)"] --> Step3["3. Validate(records) [Abstract Primitive]"]
+    Step3 --> Step4["4. Persist(valid) [Invariant]"]
+    Step4 --> Step5["5. OnSuccess(count) [Virtual Hook]"]
+```
+
+**Concrete Subclass Overrides**
+
+```mermaid
+flowchart TD
+    Base["DataIngestionPipeline\nParse() / Validate() / OnSuccess()"]
+    Base -.->|Overrides Parse, Validate, OnSuccess| CSV["CsvIngestionPipeline\nCSV rows, SKU check, CloudWatch"]
+    Base -.->|Overrides Parse, Validate| JSON["JsonIngestionPipeline\nJSON tree, Schema check"]
 ```
 
 ### Taxonomic Comparison: Template Method vs. Strategy vs. Factory Method

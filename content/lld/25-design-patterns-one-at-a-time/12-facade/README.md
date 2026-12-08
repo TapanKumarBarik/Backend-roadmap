@@ -61,27 +61,30 @@ Think of calling a **hotel concierge** or **phone order desk**. When you want di
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Client Coupled to Subsystem**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Before: Client Coupled to Subsystem"]
-        C1["Web Controller"] --> S1["VideoFile"]
-        C1 --> S2["CodecFactory"]
-        C1 --> S3["BitrateReader"]
-        C1 --> S4["AudioMixer"]
-        C2["Mobile API"] --> S1
-        C2 --> S2
-        C2 --> S3
-        C2 --> S4
-    end
+    C1["Web Controller"] --> S1["VideoFile"]
+    C1 --> S2["CodecFactory"]
+    C1 --> S3["BitrateReader"]
+    C1 --> S4["AudioMixer"]
+    C2["Mobile API"] --> S1
+    C2 --> S2
+    C2 --> S3
+    C2 --> S4
+```
 
-    subgraph After["After: Facade Simplifies Entry Point"]
-        C3["Web Controller"] --> F["VideoConverterFacade"]
-        C4["Mobile API"] --> F
-        F --> S5["VideoFile"]
-        F --> S6["CodecFactory"]
-        F --> S7["BitrateReader"]
-        F --> S8["AudioMixer"]
-    end
+**After: Facade Simplifies Entry Point**
+
+```mermaid
+flowchart LR
+    C3["Web Controller"] --> F["VideoConverterFacade"]
+    C4["Mobile API"] --> F
+    F --> S5["VideoFile"]
+    F --> S6["CodecFactory"]
+    F --> S7["BitrateReader"]
+    F --> S8["AudioMixer"]
 ```
 
 ### Applicability & Pattern Relations
@@ -102,34 +105,24 @@ flowchart LR
 
 A Facade presents a streamlined doorway. Crucially, the underlying subsystem classes remain accessible for advanced workflows that require custom configuration.
 
+**Client Entry Points (Simple vs. Advanced)**
+
 ```mermaid
-flowchart TD
-    subgraph Clients["Consumers"]
-        WebCtrl["Web Checkout Controller"]
-        MobileApi["Mobile API Gateway"]
-        AdminTool["Custom Warehouse Console\n(Advanced Power Caller)"]
-    end
+flowchart LR
+    WebCtrl["Web Controller"] -->|"1-call checkout"| Facade["OrderProcessingFacade\n+PlaceOrder(details)"]
+    MobileApi["Mobile API"] -->|"1-call checkout"| Facade
+    AdminTool["Warehouse Console\n(Power Caller)"] -.->|"Direct manifest"| Shipping["ShippingService\n+GenerateLabel()"]
+```
 
-    subgraph FacadeLayer["Facade Abstraction"]
-        Facade["OrderProcessingFacade\n+PlaceOrder(details): OrderReceipt"]
-    end
+**Facade Subsystem Orchestration**
 
-    subgraph Subsystems["Complex Subsystem Ecosystem"]
-        Inventory["InventoryService\n+CheckAndReserve()"]
-        Payment["PaymentGateway\n+ProcessPayment()"]
-        Shipping["ShippingService\n+GenerateLabel()"]
-        Notification["NotificationService\n+SendConfirmation()"]
-    end
-
-    WebCtrl -->|Simple 1-call checkout| Facade
-    MobileApi -->|Simple 1-call checkout| Facade
-
-    Facade -->|1. Reserve| Inventory
-    Facade -->|2. Charge| Payment
-    Facade -->|3. Label| Shipping
-    Facade -->|4. Email| Notification
-
-    AdminTool -.->|Direct access for specialized manifest reprint| Shipping
+```mermaid
+flowchart LR
+    Facade["OrderProcessingFacade\n+PlaceOrder(details): OrderReceipt"]
+    Facade -->|"1. Reserve"| Inventory["InventoryService\n+CheckAndReserve()"]
+    Facade -->|"2. Charge"| Payment["PaymentGateway\n+ProcessPayment()"]
+    Facade -->|"3. Label"| Shipping["ShippingService\n+GenerateLabel()"]
+    Facade -->|"4. Email"| Notification["NotificationService\n+SendConfirmation()"]
 ```
 
 ### Decision Matrix: Facade vs. Adapter vs. Mediator vs. Proxy

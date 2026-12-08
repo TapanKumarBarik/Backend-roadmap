@@ -45,21 +45,24 @@ A **Logistics Company's Dispatch Office**. The head office runs the exact same d
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Hardcoded `new` & Sprawling Conditionals**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Before: Hardcoded 'new' & Sprawling Conditionals"]
-        App["OrderProcessor"] -->|"if road -> new Truck()"| Truck1["Truck"]
-        App -->|"if sea -> new Ship()"| Ship1["Ship"]
-        App -->|"Edit on every new type"| Plane1["Plane"]
-    end
+    App["OrderProcessor"] -->|"if road -> new Truck()"| Truck1["Truck"]
+    App -->|"if sea -> new Ship()"| Ship1["Ship"]
+    App -->|"Edit on every new type"| Plane1["Plane"]
+```
 
-    subgraph After["After: Factory Method Decouples Workflow from Type"]
-        Base["Logistics\n+ planDelivery()\n# createTransport(): Transport"]
-        Road["RoadLogistics\n# createTransport()"] -->|"creates"| Truck2["Truck"]
-        Sea["SeaLogistics\n# createTransport()"] -->|"creates"| Ship2["Ship"]
-        Road -->|inherits| Base
-        Sea -->|inherits| Base
-    end
+**After: Factory Method Decouples Workflow from Type**
+
+```mermaid
+flowchart LR
+    Base["Logistics\n+ planDelivery()\n# createTransport(): Transport"]
+    Road["RoadLogistics\n# createTransport()"] -->|inherits| Base
+    Sea["SeaLogistics\n# createTransport()"] -->|inherits| Base
+    Road -->|"creates"| Truck2["Truck"]
+    Sea -->|"creates"| Ship2["Ship"]
 ```
 
 ### Applicability & Pattern Relations
@@ -75,35 +78,34 @@ flowchart LR
 
 Understanding the structural differences between these three approaches is essential for technical interviews:
 
+**1. Simple Factory (Idiom / Conditional)**
+
 ```mermaid
 flowchart TD
-    subgraph SimpleFactory["1. Simple Factory (Idiom / Conditional)"]
-        SFClient["Client"] --> SF["SimpleNotificationFactory\n+ Create(type: string): INotification"]
-        SF -->|"switch(type)"| P1["EmailNotification"]
-        SF -->|"switch(type)"| P2["SmsNotification"]
-        note1["Violates OCP:\nMust edit factory to add Slack"]
-    end
+    SFClient["Client"] --> SF["SimpleNotificationFactory\n+ Create(type: string): INotification"]
+    SF -->|"switch(type)"| P1["EmailNotification"]
+    SF -->|"switch(type)"| P2["SmsNotification"]
+    note1["Violates OCP:\nMust edit factory to add Slack"]
+```
 
-    subgraph FactoryMethod["2. Factory Method (Formal GoF Pattern)"]
-        Creator["abstract NotificationManager\n+ Send(msg: string)\n# CreateNotification(): INotification"]
-        EmailCreator["EmailNotificationManager\n# CreateNotification() -> EmailNotification"]
-        SmsCreator["SmsNotificationManager\n# CreateNotification() -> SmsNotification"]
-        
-        EmailCreator -->|inherits| Creator
-        SmsCreator -->|inherits| Creator
+**2. Factory Method (Formal GoF Pattern — Satisfies OCP)**
 
-        EmailCreator -->|"instantiates"| P1b["EmailNotification"]
-        SmsCreator -->|"instantiates"| P2b["SmsNotification"]
-        note2["Satisfies OCP:\nAdd Slack by subclassing Creator"]
-    end
+```mermaid
+flowchart LR
+    Creator["abstract\nNotificationManager\n+ Send(msg)\n# CreateNotification()"]
+    EmailCreator["EmailNotification\nManager\n# CreateNotification()"] -->|inherits| Creator
+    SmsCreator["SmsNotification\nManager\n# CreateNotification()"] -->|inherits| Creator
+    EmailCreator -->|"creates"| P1b["Email\nNotification"]
+    SmsCreator -->|"creates"| P2b["Sms\nNotification"]
+```
 
-    subgraph RegistryFactory["3. Modern Registry Factory (DI / Functional)"]
-        Reg["Factory Registry\nDictionary<string, Func<INotification>>"]
-        RegClient["Client"] -->|"Resolve('sms')"| Reg
-        P1c["EmailNotification"] -.->|"Registers delegate"| Reg
-        P2c["SmsNotification"] -.->|"Registers delegate"| Reg
-        note3["Extensible at runtime without class explosion"]
-    end
+**3. Modern Registry Factory (DI / Functional — Extensible at Runtime)**
+
+```mermaid
+flowchart TD
+    RegClient["Client"] -->|"Resolve('sms')"| Reg["Factory Registry\nDict<string, Func<INotification>>"]
+    P1c["EmailNotification"] -.->|"Registers"| Reg
+    P2c["SmsNotification"] -.->|"Registers"| Reg
 ```
 
 ### Architectural Comparison

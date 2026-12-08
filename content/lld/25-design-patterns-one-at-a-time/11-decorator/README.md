@@ -80,20 +80,23 @@ Think of **wearing layered winter clothes**. When you are cold, you put on a **s
 
 ### Visual Problem -> Solution Diagram
 
+**Before: 2^N Subclass Explosion**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Before: 2^N Subclass Explosion"]
-        N0["Notifier"] --> E["EmailNotifier"]
-        N0 --> ES["EmailAndSMSNotifier"]
-        N0 --> ESS["EmailAndSMSAndSlackNotifier"]
-        N0 --> All["... (2^N combinations)"]
-    end
+    N0["Notifier"] --> E["EmailNotifier"]
+    N0 --> ES["EmailAndSMSNotifier"]
+    N0 --> ESS["EmailAndSMSAndSlackNotifier"]
+    N0 --> All["... (2^N combinations)"]
+```
 
-    subgraph After["After: Stackable Decorator Wrappers"]
-        C["Client"] -->|"Send()"| Slack["SlackDecorator"]
-        Slack -->|"wraps"| SMS["SMSDecorator"]
-        SMS -->|"wraps"| Email["EmailNotifier (Core)"]
-    end
+**After: Stackable Decorator Wrappers**
+
+```mermaid
+flowchart TD
+    C["Client"] -->|"Send()"| Slack["SlackDecorator"]
+    Slack -->|"wraps"| SMS["SMSDecorator"]
+    SMS -->|"wraps"| Email["EmailNotifier (Core)"]
 ```
 
 ### Applicability & Pattern Relations
@@ -111,49 +114,83 @@ flowchart LR
 
 In the GoF Decorator pattern, wrappers nest like Russian nesting dolls (matryoshka). The client treats the outermost wrapper identically to the innermost core component because every layer conforms to the shared interface `INotifier`.
 
+**Step 1: Outer Wrappers (Logging & Rate Limiting)**
+
 ```mermaid
-flowchart LR
-    Client["Client Code"] -->|"1. calls Send()"| Log["LoggingDecorator\n(Implements INotifier)"]
-    Log -->|"2. logs and delegates"| Rate["RateLimitingDecorator\n(Implements INotifier)"]
-    Rate -->|"3. checks quota and delegates"| Enc["EncryptionDecorator\n(Implements INotifier)"]
-    Enc -->|"4. encrypts payload and delegates"| Core["EmailNotifier\n(Core Concrete Component)"]
-    Core -->|"5. dispatches network call"| Core
+flowchart TD
+    Client["Client Code"] -->|"1. Send()"| Log["LoggingDecorator (INotifier)"]
+    Log -->|"2. logs & delegates"| Rate["RateLimitingDecorator (INotifier)"]
+    Rate -->|"3. checks quota & delegates"| Next["Inner INotifier"]
+```
+
+**Step 2: Inner Encryption & Core Dispatch**
+
+```mermaid
+flowchart TD
+    Rate["RateLimitingDecorator"] -->|"4. delegates"| Enc["EncryptionDecorator (INotifier)"]
+    Enc -->|"5. encrypts & delegates"| Core["EmailNotifier (Core)"]
+    Core -->|"6. dispatches network call"| Net["SMTP / Network"]
 ```
 
 ### Class Diagram: GoF Structural Topology
+
+**Core Component & Abstract Decorator**
 
 ```mermaid
 classDiagram
     class INotifier {
         <<interface>>
-        +Send(recipient: string, message: string) string
+        +Send(to, msg) string
     }
     class EmailNotifier {
-        +Send(recipient: string, message: string) string
+        +Send(to, msg) string
     }
     class NotifierDecorator {
         <<abstract>>
         #_inner: INotifier
-        +NotifierDecorator(inner: INotifier)
-        +Send(recipient: string, message: string) string
-    }
-    class LoggingDecorator {
-        +Send(recipient: string, message: string) string
-    }
-    class EncryptionDecorator {
-        +Send(recipient: string, message: string) string
-    }
-    class RateLimitingDecorator {
-        -_counts: Dictionary
-        -_maxAllowed: int
-        +Send(recipient: string, message: string) string
+        +Send(to, msg) string
     }
 
     INotifier <|.. EmailNotifier : implements
     INotifier <|.. NotifierDecorator : implements
-    NotifierDecorator o-- INotifier : wraps via aggregation
+    NotifierDecorator o-- INotifier : wraps
+```
+
+**Concrete Decorators (Logging & Encryption)**
+
+```mermaid
+classDiagram
+    class NotifierDecorator {
+        <<abstract>>
+        #_inner: INotifier
+        +Send(to, msg) string
+    }
+    class LoggingDecorator {
+        +Send(to, msg) string
+    }
+    class EncryptionDecorator {
+        +Send(to, msg) string
+    }
+
     NotifierDecorator <|-- LoggingDecorator : extends
     NotifierDecorator <|-- EncryptionDecorator : extends
+```
+
+**Concrete Decorators (Rate Limiting)**
+
+```mermaid
+classDiagram
+    class NotifierDecorator {
+        <<abstract>>
+        #_inner: INotifier
+        +Send(to, msg) string
+    }
+    class RateLimitingDecorator {
+        -_counts: Dictionary
+        -_maxAllowed: int
+        +Send(to, msg) string
+    }
+
     NotifierDecorator <|-- RateLimitingDecorator : extends
 ```
 

@@ -62,26 +62,27 @@ Think of an **Air Traffic Control (ATC) Tower**:
 
 ### Visual Problem -> Solution Diagram
 
-```mermaid
-flowchart LR
-    subgraph Before["Before: N*(N-1) Chaotic Peer-to-Peer Wiring"]
-        direction TB
-        W1["CountryDropdown"] <--> W2["TaxLabel"]
-        W1 <--> W3["ShippingCheckbox"]
-        W2 <--> W3
-        W2 <--> W4["SubmitButton"]
-        W3 <--> W4
-        W1 <--> W4
-    end
+**Before: N*(N-1) Chaotic Peer-to-Peer Wiring**
 
-    subgraph After["After: O(N) Hub-and-Spoke Mediator"]
-        direction TB
-        M["CheckoutMediator (ATC Tower)"]
-        A1["CountryDropdown"] -->|"Notify: CountryChanged"| M
-        A2["ShippingCheckbox"] -->|"Notify: Toggled"| M
-        M -->|"UpdateRate"| A3["TaxLabel"]
-        M -->|"SetEnabled"| A4["SubmitButton"]
-    end
+```mermaid
+flowchart TD
+    W1["CountryDropdown"] <--> W2["TaxLabel"]
+    W1 <--> W3["ShippingCheckbox"]
+    W2 <--> W3
+    W2 <--> W4["SubmitButton"]
+    W3 <--> W4
+    W1 <--> W4
+```
+
+**After: O(N) Hub-and-Spoke Mediator**
+
+```mermaid
+flowchart TD
+    M["CheckoutMediator (ATC Tower)"]
+    A1["CountryDropdown"] -->|"Notify: CountryChanged"| M
+    A2["ShippingCheckbox"] -->|"Notify: Toggled"| M
+    M -->|"UpdateRate"| A3["TaxLabel"]
+    M -->|"SetEnabled"| A4["SubmitButton"]
 ```
 
 ### Applicability & Pattern Relations
@@ -102,30 +103,35 @@ flowchart LR
 
 ### Mesh Coupling vs. Star Topology
 
+**Tightly Coupled Mesh: O(N^2) Dependencies**
+
 ```mermaid
 flowchart TD
-    subgraph Mesh["Tightly Coupled Mesh: O(N^2) Dependencies"]
-        A1["OrderController"] <--> B1["PaymentService"]
-        A1 <--> C1["InventoryService"]
-        A1 <--> D1["NotificationService"]
-        B1 <--> C1
-        B1 <--> D1
-        C1 <--> D1
-    end
+    A1["OrderController"] <--> B1["PaymentService"]
+    A1 <--> C1["InventoryService"]
+    A1 <--> D1["NotificationService"]
+    B1 <--> C1
+    B1 <--> D1
+    C1 <--> D1
+```
 
-    subgraph Star["Mediator Star Topology: O(N) Dependencies"]
-        M["Central Mediator (IMediator)"]
-        A2["OrderController"] -->|Send Command| M
-        M -->|Dispatch| B2["CreateOrderCommandHandler"]
-        B2 -->|Publish Event| M
-        M -->|Notify| C2["EmailHandler"]
-        M -->|Notify| D2["InventoryHandler"]
-    end
+**Mediator Star Topology: O(N) Dependencies**
+
+```mermaid
+flowchart TD
+    M["Central Mediator\n(IMediator)"]
+    A2["OrderController"] -->|Send Command| M
+    M -->|Dispatch| B2["CreateOrder\nCommandHandler"]
+    B2 -->|Publish Event| M
+    M -->|Notify| C2["Email\nHandler"]
+    M -->|Notify| D2["Inventory\nHandler"]
 ```
 
 ### The In-Process CQRS Dispatch Pipeline
 
 When an API controller issues a command, the Mediator routes it through cross-cutting pipeline behaviors before reaching the domain handler, and subsequently fans out domain events:
+
+**Step 1: API Request & Pipeline Dispatch**
 
 ```mermaid
 sequenceDiagram
@@ -133,25 +139,44 @@ sequenceDiagram
     actor Client
     participant Controller as OrderController
     participant Mediator as IMediator
-    participant Pipeline as Pipeline Behaviors (Validation & Logging)
-    participant Handler as CreateOrderCommandHandler
-    participant Email as EmailNotificationHandler
-    participant Inventory as InventoryReservationHandler
 
     Client->>Controller: POST /api/orders
     Controller->>Mediator: Send(CreateOrderCommand)
+    Note over Mediator: Invokes Pipeline Behaviors (Validation & Logging)
+    Mediator-->>Controller: OrderResult
+    Controller-->>Client: 200 OK + OrderResult
+```
+
+**Step 2: Pipeline Validation & Command Handler**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Mediator as IMediator
+    participant Pipeline as Pipeline Behaviors
+    participant Handler as CreateOrderCommandHandler
+
     Mediator->>Pipeline: InvokeAsync()
     Note over Pipeline: Validates command & logs telemetry
     Pipeline->>Handler: HandleAsync(CreateOrderCommand)
     Handler-->>Pipeline: OrderResult (Success)
     Pipeline-->>Mediator: OrderResult
-    Handler->>Mediator: Publish(OrderCreatedEvent)
+```
+
+**Step 3: Domain Event Fan-Out**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Mediator as IMediator
+    participant Email as EmailNotificationHandler
+    participant Inventory as InventoryReservationHandler
+
+    Note over Mediator: Handler publishes OrderCreatedEvent
     par Fan-Out Domain Events
         Mediator->>Email: HandleAsync(OrderCreatedEvent)
         Mediator->>Inventory: HandleAsync(OrderCreatedEvent)
     end
-    Mediator-->>Controller: OrderResult
-    Controller-->>Client: 200 OK + OrderResult
 ```
 
 ---

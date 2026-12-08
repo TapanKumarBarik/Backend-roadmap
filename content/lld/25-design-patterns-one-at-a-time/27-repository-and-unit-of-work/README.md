@@ -60,22 +60,23 @@ Think of a **warehouse librarian paired with an atomic shipping manifest**. Inst
 
 ### Visual Problem -> Solution Diagram
 
-```mermaid
-flowchart LR
-    subgraph Before["Before (Scattered SQL & Partial Commits)"]
-        direction TB
-        Ctrl["TransferController"] -->|"SQL + COMMIT"| DB1["Accounts Table\n(Debited!)"]
-        Ctrl -->|"SQL + COMMIT"| DB2["Ledger Table\n(Crashes Halfway!)"]
-        DB1 --- Corrupted["Partial State:\nMoney Lost or Unaudited"]
-    end
+**Before: Scattered SQL & Partial Commits**
 
-    subgraph After["After (Repository + Unit of Work)"]
-        direction TB
-        Svc["BankingService"] -->|"1. Mutates via"| RepoA["IAccountRepository"]
-        Svc -->|"2. Logs via"| RepoB["IAuditLogRepository"]
-        Svc -->|"3. Single Commit()"| UoW["IUnitOfWork\n(Tracks All Changes)"]
-        UoW -->|"One Atomic Transaction"| DB3["Database\n(All Succeed or All Rollback)"]
-    end
+```mermaid
+flowchart TD
+    Ctrl["TransferController"] -->|"SQL + COMMIT"| DB1["Accounts Table (Debited!)"]
+    Ctrl -->|"SQL + COMMIT"| DB2["Ledger Table (Crashes Halfway!)"]
+    DB1 --- Corrupted["Partial State: Money Lost or Unaudited"]
+```
+
+**After: Repository + Unit of Work**
+
+```mermaid
+flowchart TD
+    Svc["BankingService"] -->|"1. Mutates via"| RepoA["IAccount\nRepository"]
+    Svc -->|"2. Logs via"| RepoB["IAuditLog\nRepository"]
+    Svc -->|"3. Single Commit()"| UoW["IUnitOfWork\n(Tracks Changes)"]
+    UoW -->|"One Atomic Transaction"| DB3["Database\n(All Succeed or Rollback)"]
 ```
 
 ### Applicability & Pattern Relations
@@ -96,33 +97,27 @@ flowchart LR
 
 The relationship between the Domain Layer, Repositories, Unit of Work, and Underlying Persistence:
 
+**Step 1: Domain Service & Unit of Work Boundary**
+
 ```mermaid
 flowchart TD
-    subgraph Client["Application / Domain Service"]
-        Service["BankingService\nTransfer(fromId, toId, amount)"]
-    end
-
-    subgraph UoW["Unit of Work Boundary (Atomic Transaction)"]
-        UnitOfWork["IUnitOfWork\n+ Commit()\n+ Rollback()"]
-        
-        subgraph Repos["Domain Repositories (In-Memory Collection Illusion)"]
-            AccountRepo["IAccountRepository\n+ GetById(id)\n+ Update(account)"]
-            AuditRepo["IAuditLogRepository\n+ Log(message)"]
-        end
-        
-        UnitOfWork --> AccountRepo
-        UnitOfWork --> AuditRepo
-    end
-
-    subgraph Persistence["Storage Layer (ORM / Database)"]
-        DB[(Relational DB / Session / DbContext)]
-    end
+    Service["BankingService\nTransfer(fromId, toId, amount)"]
+    UnitOfWork["IUnitOfWork\n+ Commit() / + Rollback()"]
+    AccountRepo["IAccountRepository\n+ GetById(id) / + Update(account)"]
+    AuditRepo["IAuditLogRepository\n+ Log(message)"]
 
     Service -->|"1. Reads & mutates domain models"| UnitOfWork
-    AccountRepo -.->|"Tracks loaded entities"| DB
-    AuditRepo -.->|"Buffers audit records"| DB
-    Service -->|"2. Atomic Commit"| UnitOfWork
-    UnitOfWork -->|"Single Flush / SaveChanges()"| DB
+    UnitOfWork --> AccountRepo
+    UnitOfWork --> AuditRepo
+```
+
+**Step 2: Persistence & Atomic Flush**
+
+```mermaid
+flowchart TD
+    AccountRepo["IAccount\nRepository"] -.->|"Tracks loaded entities"| DB[(Relational DB / DbContext)]
+    AuditRepo["IAuditLog\nRepository"] -.->|"Buffers audit records"| DB
+    UnitOfWork["IUnitOfWork"] -->|"Single Flush /\nSaveChanges()"| DB
 ```
 
 ### Generic Repository vs. Domain Repository vs. Direct ORM

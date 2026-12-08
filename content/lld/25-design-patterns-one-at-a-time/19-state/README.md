@@ -73,25 +73,28 @@ Think of the **physical buttons on your smartphone**. When the screen is **Unloc
 
 ### Visual Problem -> Solution Diagram
 
-```mermaid
-flowchart LR
-    subgraph Before["Before (Switch Statement Sprawl)"]
-        Ctx1["Document / VendingMachine"] --> Sw1["switch(state) in pay()"]
-        Ctx1 --> Sw2["switch(state) in ship()"]
-        Ctx1 --> Sw3["switch(state) in cancel()"]
-        Sw1 --> Pain["Adding 1 state breaks 6 methods"]
-        Sw2 --> Pain
-        Sw3 --> Pain
-    end
+**Before: Switch Statement Sprawl**
 
-    subgraph After["After (State Pattern)"]
-        Ctx2["Order Context"] -->|Delegates to| StateIface["OrderState Interface"]
-        StateIface --> S1["NewOrderState"]
-        StateIface --> S2["PaidOrderState"]
-        StateIface --> S3["ShippedOrderState"]
-        S1 -->|"pay() transitions to"| S2
-        S2 -->|"ship() transitions to"| S3
-    end
+```mermaid
+flowchart TD
+    Ctx1["Order / Machine"] --> Sw1["pay() switch"]
+    Ctx1 --> Sw2["ship() switch"]
+    Ctx1 --> Sw3["cancel() switch"]
+    Sw1 --> Pain["1 new state breaks all"]
+    Sw2 --> Pain
+    Sw3 --> Pain
+```
+
+**After: State Pattern**
+
+```mermaid
+flowchart TD
+    Ctx2["Order Context"] -->|Delegates to| StateIface["OrderState Interface"]
+    StateIface --> S1["NewOrderState"]
+    StateIface --> S2["PaidOrderState"]
+    StateIface --> S3["ShippedOrderState"]
+    S1 -->|"pay()"| S2
+    S2 -->|"ship()"| S3
 ```
 
 ### Applicability & Pattern Relations
@@ -115,40 +118,27 @@ flowchart LR
 
 In the State pattern, the `Order` context holds a reference to an `OrderState`. When a client calls `order.Ship()`, the context delegates to `_state.Ship(this)`.
 
+**Context & State Hierarchy**
+
+```mermaid
+flowchart LR
+    Order["Order (_state)"] --> BaseState["OrderState"]
+    BaseState -.-> NewState["NewOrderState"]
+    BaseState -.-> PaidState["PaidOrderState"]
+    BaseState -.-> ShippedState["ShippedOrderState"]
+    BaseState -.-> CancelledState["CancelledOrderState"]
+```
+
+**Order State Transitions & Invalid Guards**
+
 ```mermaid
 flowchart TD
-    subgraph Context["Context: Order"]
-        StateRef["Current State: _state"]
-        PayOp["Pay(amount)"] -->|delegates to| StateRef
-        ShipOp["Ship(tracking)"] -->|delegates to| StateRef
-        CancelOp["Cancel(reason)"] -->|delegates to| StateRef
-    end
-
-    subgraph StateHierarchy["State Hierarchy: OrderState"]
-        BaseState["OrderState (Abstract Interface)"]
-        NewState["NewOrderState"]
-        PaidState["PaidOrderState"]
-        ShippedState["ShippedOrderState"]
-        CancelledState["CancelledOrderState"]
-
-        BaseState -.->|implements| NewState
-        BaseState -.->|implements| PaidState
-        BaseState -.->|implements| ShippedState
-        BaseState -.->|implements| CancelledState
-    end
-
-    StateRef -.->|references| BaseState
-
-    NewState -->|"Pay() valid"| PaidState
-    NewState -->|"Cancel() valid"| CancelledState
-    NewState x--x|"Ship() INVALID (Throws)"| ShippedState
-
-    PaidState -->|"Ship() valid"| ShippedState
-    PaidState -->|"Cancel() valid (Refund)"| CancelledState
-    PaidState x--x|"Pay() INVALID (Throws)"| PaidState
-
-    ShippedState x--x|"Cancel() INVALID (Throws)"| CancelledState
-    CancelledState x--x|"All Operations INVALID (Terminal)"| CancelledState
+    NewState["NewOrderState"] -->|"Pay()"| PaidState["PaidOrderState"]
+    NewState -->|"Cancel()"| CancelledState["CancelledOrderState (Terminal)"]
+    NewState x--x|"Ship() Throws"| ShippedState["ShippedOrderState"]
+    PaidState -->|"Ship()"| ShippedState
+    PaidState -->|"Cancel() Refund"| CancelledState
+    ShippedState x--x|"Cancel() Throws"| CancelledState
 ```
 
 ### Transition Matrix for E-Commerce Order

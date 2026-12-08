@@ -59,21 +59,22 @@ Two classic plagues haunt growing codebases:
 
 ### Visual Problem -> Solution Diagram
 
-```mermaid
-flowchart LR
-    subgraph Before["Before (Null Checks & Duplicated Predicates)"]
-        direction TB
-        Mgr1["CampaignManager"] -->|"if (notifier != null)"| NPE["Fragile Branching\n& NPE Risk"]
-        Mgr1 -->|"Copy-Pasted if/else Filters"| RepoBloat["Repository Method Explosion\nGetActiveGold(), GetVipOrActive()"]
-    end
+**Before: Null Checks & Duplicated Predicates**
 
-    subgraph After["After (Null Object + Specification)"]
-        direction TB
-        Mgr2["CampaignManager\n(Zero null Checks)"] -->|"evaluates"| Spec["AndSpecification\n(Active AND Gold)"]
-        Mgr2 -->|"calls Notify() directly"| Notif["INotificationGateway"]
-        Notif --- Real["EmailNotificationGateway"]
-        Notif --- NullObj["NullNotificationGateway\n(Safe No-Op)"]
-    end
+```mermaid
+flowchart TD
+    Mgr1["CampaignManager"] -->|"if (notifier != null)"| NPE["Fragile Branching & NPE Risk"]
+    Mgr1 -->|"Copy-Pasted if/else Filters"| RepoBloat["Repository Method Explosion\nGetActiveGold(), GetVipOrActive()"]
+```
+
+**After: Null Object + Specification**
+
+```mermaid
+flowchart TD
+    Mgr2["CampaignManager\n(Zero null Checks)"] -->|"evaluates"| Spec["AndSpecification\n(Active AND Gold)"]
+    Mgr2 -->|"calls Notify() directly"| Notif["INotificationGateway"]
+    Notif --- Real["EmailNotification\nGateway"]
+    Notif --- NullObj["NullNotificationGateway\n(Safe No-Op)"]
 ```
 
 ### Applicability & Pattern Relations
@@ -95,36 +96,31 @@ flowchart LR
 
 In this architecture, business rules are composed dynamically using boolean logic combinators (`And`, `Or`, `Not`). When actions fire, the orchestrator invokes collaborators without any defensive `null` branching because inactive collaborators are represented by safe Null Objects.
 
+**Part 1: Composable Specification Tree**
+
 ```mermaid
 flowchart TD
-    subgraph SpecComposition["Specification Pattern: Composable Domain Rules"]
-        VIPOffer["OrSpecification (Combinator)"]
-        ActiveAndGold["AndSpecification (Combinator)"]
-        Active["ActiveCustomerSpec\n+IsSatisfiedBy(c): c.IsActive"]
-        Gold["GoldTierSpec\n+IsSatisfiedBy(c): c.Tier == 'Gold'"]
-        Spender["HighSpenderSpec\n+IsSatisfiedBy(c): c.TotalSpent >= $1000"]
-
-        VIPOffer --> ActiveAndGold
-        VIPOffer --> Spender
-        ActiveAndGold --> Active
-        ActiveAndGold --> Gold
-    end
-
-    subgraph OrchestratorLayer["Application Service / CampaignManager"]
-        Manager["CampaignManager\n+RunCampaign(customers, spec, promo)"]
-    end
-
-    subgraph NullObjectHierarchy["Null Object Pattern: Polymorphic Execution"]
-        INotifier["interface INotificationGateway\n+Notify(customer, message)"]
-        EmailSink["EmailNotificationGateway\n(Sends real emails)"]
-        NullSink["NullNotificationGateway\n(Safe non-op default; drops message)"]
-
-        EmailSink -.->|implements| INotifier
-        NullSink -.->|implements| INotifier
-    end
+    Manager["CampaignManager\n+RunCampaign(customers, spec, promo)"]
+    VIPOffer["OrSpecification (Combinator)"]
+    ActiveAndGold["AndSpecification (Combinator)"]
+    Active["ActiveCustomerSpec\n+IsSatisfiedBy(c):\nc.IsActive"]
+    Gold["GoldTierSpec\n+IsSatisfiedBy(c):\nc.Tier == 'Gold'"]
+    Spender["HighSpenderSpec\n+IsSatisfiedBy(c):\nc.TotalSpent >= $1000"]
 
     Manager -->|Evaluates candidate with| VIPOffer
-    Manager -->|Dispatches notification via| INotifier
+    VIPOffer --> ActiveAndGold
+    VIPOffer --> Spender
+    ActiveAndGold --> Active
+    ActiveAndGold --> Gold
+```
+
+**Part 2: Polymorphic Null Object Execution**
+
+```mermaid
+flowchart TD
+    Manager["CampaignManager"] -->|Dispatches via| INotifier["interface INotificationGateway\n+Notify(customer, message)"]
+    EmailSink["EmailNotification\nGateway\n(Sends real emails)"] -.->|implements| INotifier
+    NullSink["NullNotification\nGateway\n(Safe no-op)"] -.->|implements| INotifier
 ```
 
 ### Decision Matrix: Null Handling & Query Encapsulation

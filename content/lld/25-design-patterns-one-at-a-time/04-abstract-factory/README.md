@@ -47,20 +47,23 @@ A **Furniture Showroom Brand Lineup** (e.g., an IKEA Modern collection vs. an An
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Mismatched Families & Conditional Coupling**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Before: Mismatched Families & Conditional Coupling"]
-        Client1["RoomAssembler"] -->|"new ModernChair()"| MC["ModernChair"]
-        Client1 -->|"new VictorianSofa()"| VS["VictorianSofa (Mismatch!)"]
-    end
+    Client1["RoomAssembler"] -->|"new ModernChair()"| MC["ModernChair"]
+    Client1 -->|"new VictorianSofa()"| VS["VictorianSofa (Mismatch!)"]
+```
 
-    subgraph After["After: Abstract Factory Guarantees Family Consistency"]
-        Client2["RoomAssembler"] -->|"uses"| IFac["FurnitureFactory"]
-        ModFac["ModernFactory"] -.->|implements| IFac
-        VicFac["VictorianFactory"] -.->|implements| IFac
-        ModFac -->|"creates"| MC2["ModernChair + ModernSofa"]
-        VicFac -->|"creates"| VS2["VictorianChair + VictorianSofa"]
-    end
+**After: Abstract Factory Guarantees Family Consistency**
+
+```mermaid
+flowchart LR
+    Client2["RoomAssembler"] -->|"uses"| IFac["FurnitureFactory"]
+    ModFac["ModernFactory"] -.->|implements| IFac
+    VicFac["VictorianFactory"] -.->|implements| IFac
+    ModFac -->|"creates"| MC2["ModernChair + ModernSofa"]
+    VicFac -->|"creates"| VS2["VictorianChair + VictorianSofa"]
 ```
 
 ### Applicability & Pattern Relations
@@ -76,46 +79,35 @@ flowchart LR
 
 An Abstract Factory groups multiple related Factory Methods into a single cohesive interface:
 
+**1. Consumer & Abstract Contracts**
+
+```mermaid
+flowchart LR
+    SyncService["CloudBackupService\n(Depends ONLY on Abstractions)"] --> IFactory["ICloudResourceFactory\n+ CreateBlobStorage()\n+ CreateMessageQueue()"]
+    SyncService --> IStorage["IBlobStorage\n+ Upload(name, data)"]
+    SyncService --> IQueue["IMessageQueue\n+ Enqueue(payload)"]
+```
+
+**2. Family 1: AWS Concrete Family**
+
 ```mermaid
 flowchart TD
-    subgraph Client["Consumer Layer"]
-        SyncService["CloudBackupService\n(Depends ONLY on Abstractions)"]
-    end
+    AwsFactory["AwsResource\nFactory"] -.->|implements| IFactory["ICloudResource\nFactory"]
+    AwsFactory -->|creates| S3["S3Blob\nStorage"]
+    AwsFactory -->|creates| SQS["SqsMessage\nQueue"]
+    S3 -.->|implements| IStorage["IBlobStorage"]
+    SQS -.->|implements| IQueue["IMessageQueue"]
+```
 
-    subgraph AbstractFactory["Abstract Factory Interface"]
-        IFactory["ICloudResourceFactory\n+ CreateBlobStorage(): IBlobStorage\n+ CreateMessageQueue(): IMessageQueue"]
-    end
+**3. Family 2: Azure Concrete Family**
 
-    subgraph ProductFamilies["Abstract Product Contracts"]
-        IStorage["IBlobStorage\n+ Upload(name, data)"]
-        IQueue["IMessageQueue\n+ Enqueue(payload)"]
-    end
-
-    subgraph AwsFamily["Family 1: AWS Concrete Family"]
-        AwsFactory["AwsResourceFactory"]
-        S3["S3BlobStorage"]
-        SQS["SqsMessageQueue"]
-        AwsFactory -->|"creates"| S3
-        AwsFactory -->|"creates"| SQS
-        S3 -.->|implements| IStorage
-        SQS -.->|implements| IQueue
-    end
-
-    subgraph AzureFamily["Family 2: Azure Concrete Family"]
-        AzureFactory["AzureResourceFactory"]
-        AzBlob["AzureBlobStorage"]
-        AzBus["AzureServiceBusQueue"]
-        AzureFactory -->|"creates"| AzBlob
-        AzureFactory -->|"creates"| AzBus
-        AzBlob -.->|implements| IStorage
-        AzBus -.->|implements| IQueue
-    end
-
-    SyncService --> IFactory
-    SyncService --> IStorage
-    SyncService --> IQueue
-    AwsFactory -.->|implements| IFactory
-    AzureFactory -.->|implements| IFactory
+```mermaid
+flowchart TD
+    AzureFactory["AzureResource\nFactory"] -.->|implements| IFactory["ICloudResource\nFactory"]
+    AzureFactory -->|creates| AzBlob["AzureBlob\nStorage"]
+    AzureFactory -->|creates| AzBus["AzureServiceBus\nQueue"]
+    AzBlob -.->|implements| IStorage["IBlobStorage"]
+    AzBus -.->|implements| IQueue["IMessageQueue"]
 ```
 
 ### Architectural Comparison: Factory Method vs. Abstract Factory

@@ -51,28 +51,32 @@ In senior system design and architecture interviews, interviewers frequently ask
 
 ### The ASP.NET Core Request Lifecycle as GoF Patterns
 
+**Phase 1: Host Construction (Builder & IoC)**
+
 ```mermaid
 flowchart TD
-    subgraph HostInit["Host Construction"]
-        WAB["WebApplicationBuilder\n(Builder Pattern)"]
-        IoC["IServiceCollection / IServiceProvider\n(IoC Container / DI Pattern)"]
-        WAB -->|"registers into"| IoC
-        WAB -->|"Build() produces"| App["WebApplication Host"]
-    end
+    WAB["WebApplicationBuilder\n(Builder Pattern)"]
+    IoC["IServiceCollection / IServiceProvider\n(IoC Container / DI Pattern)"]
+    WAB -->|"registers into"| IoC
+    WAB -->|"Build() produces"| App["WebApplication Host"]
+```
 
-    subgraph Pipeline["HTTP Request Processing Pipeline (Chain of Responsibility)"]
-        Req["HTTP Request"] --> Mid1["LoggingMiddleware\n(Chain of Responsibility Handler)"]
-        Mid1 --> Mid2["AuthenticationMiddleware\n(Chain of Responsibility Handler)"]
-        Mid2 --> Mid3["RoutingMiddleware\n(Chain of Responsibility Handler)"]
-    end
+**Phase 2: HTTP Request Processing Pipeline (Chain of Responsibility)**
 
-    subgraph ControllerExec["Action Execution (Decorator & Factory)"]
-        Mid3 --> Filter["ActionFilter\n(Decorator Pattern)"]
-        Filter --> Factory["ControllerActivator\n(Abstract Factory via DI)"]
-        Factory --> Action["Controller Action Method"]
-    end
+```mermaid
+flowchart TD
+    Req["HTTP Request"] --> Mid1["LoggingMiddleware\n(Chain of Responsibility)"]
+    Mid1 --> Mid2["AuthenticationMiddleware\n(Chain of Responsibility)"]
+    Mid2 --> Mid3["RoutingMiddleware\n(Chain of Responsibility)"]
+```
 
-    App --> Pipeline
+**Phase 3: Action Execution (Decorator & Factory)**
+
+```mermaid
+flowchart TD
+    Filter["ActionFilter\n(Decorator Pattern)"]
+    Filter --> Factory["ControllerActivator\n(Abstract Factory via DI)"]
+    Factory --> Action["Controller Action Method"]
 ```
 
 ### The Master Framework Pattern Matrix

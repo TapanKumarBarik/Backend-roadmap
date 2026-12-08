@@ -26,13 +26,22 @@
 - **Framework-spotting:** "Where is Chain of Responsibility in ASP.NET Core?"
 - **Critique:** "Is Singleton an anti-pattern?"
 
+**Creational & Structural Symptoms**
+
 ```mermaid
 flowchart TD
   Q["Interview symptom"] --> C{"What hurts?"}
-  C -->|"Creating objects is awkward"| Cr["Creational\nFactory · Builder · Singleton · Prototype · Pool"]
-  C -->|"Pieces don't fit / too many pieces"| St["Structural\nAdapter · Facade · Decorator · Proxy · Composite · Bridge · Flyweight"]
-  C -->|"Objects must collaborate / vary behaviour"| Be["Behavioral\nStrategy · Observer · Command · State · Template · Chain · Iterator · Mediator · Memento · Visitor"]
-  C -->|"Wiring & data access"| Ar["Architectural helpers\nDI · Repository · Unit of Work · Null Object · Specification"]
+  C -->|"Object creation"| Cr["Creational\nFactory · Builder · Singleton\nPrototype · Pool"]
+  C -->|"Fitting pieces"| St["Structural\nAdapter · Facade · Decorator\nProxy · Composite · Bridge · Flyweight"]
+```
+
+**Behavioral & Architectural Symptoms**
+
+```mermaid
+flowchart TD
+  Q["Interview symptom"] --> C{"What hurts?"}
+  C -->|"Collaboration"| Be["Behavioral\nStrategy · Observer · Command · State\nTemplate · Chain · Iterator\nMediator · Memento · Visitor"]
+  C -->|"Wiring & data"| Ar["Architectural helpers\nDI · Repository · Unit of Work\nNull Object · Specification"]
 ```
 
 ---

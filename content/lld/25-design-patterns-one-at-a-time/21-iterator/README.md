@@ -65,22 +65,24 @@ Think of **visiting Rome with a Tour Guide**:
 
 ### Visual Problem -> Solution Diagram
 
-```mermaid
-flowchart LR
-    subgraph Before["Before: Caller Coupled to Internals"]
-        direction TB
-        C1["Caller A"] -->|"reads node.Left / node.Right"| Tree1["Tree / Graph Internals"]
-        C2["Caller B"] -->|"reads _buckets and cursor"| Tree1
-        Note1["Changing storage breaks all callers"]
-    end
+**Before: Caller Coupled to Internals**
 
-    subgraph After["After: Iterator Decouples Traversal"]
-        direction TB
-        C3["Caller A"] -->|"MoveNext / Current"| It1["DFS Iterator (Cursor A)"]
-        C4["Caller B"] -->|"MoveNext / Current"| It2["BFS Iterator (Cursor B)"]
-        It1 -.->|"traverses"| Tree2["Aggregate Collection"]
-        It2 -.->|"traverses"| Tree2
-    end
+```mermaid
+flowchart TD
+    C1["Caller A"] -->|"reads node.Left / node.Right"| Tree1["Tree / Graph Internals"]
+    C2["Caller B"] -->|"reads _buckets and cursor"| Tree1
+    Note1["Changing storage breaks all callers"]
+    Tree1 -.-> Note1
+```
+
+**After: Iterator Decouples Traversal**
+
+```mermaid
+flowchart TD
+    C3["Caller A"] -->|"MoveNext / Current"| It1["DFS Iterator (Cursor A)"]
+    C4["Caller B"] -->|"MoveNext / Current"| It2["BFS Iterator (Cursor B)"]
+    It1 -.->|"traverses"| Tree2["Aggregate Collection"]
+    It2 -.->|"traverses"| Tree2
 ```
 
 ### Applicability & Pattern Relations
@@ -104,16 +106,16 @@ When you write a generator or `yield return` method, the compiler rewrites your 
 
 ```mermaid
 flowchart TD
-    State0["State 0: Unstarted (Before first MoveNext() / next())"]
-    State1["State 1: Yielded First Element (Suspended at yield 1)"]
-    State2["State 2: Yielded Second Element (Suspended at yield 2)"]
-    StateEOF["State -1: Exhausted / Closed (StopIteration / returns false)"]
+    State0["State 0: Unstarted (Before first MoveNext)"]
+    State1["State 1: Yielded 1st Element"]
+    State2["State 2: Yielded 2nd Element"]
+    StateEOF["State -1: Exhausted / Closed (StopIteration)"]
 
-    State0 -->|"MoveNext() invoked"| State1
-    State1 -->|"Caller consumes Current; MoveNext() invoked"| State2
-    State2 -->|"Caller consumes Current; MoveNext() invoked"| StateEOF
-    State1 -.->|"Exception or early break (Dispose / close)"| StateEOF
-    State2 -.->|"Exception or early break (Dispose / close)"| StateEOF
+    State0 -->|"MoveNext()"| State1
+    State1 -->|"Consume Current, MoveNext()"| State2
+    State2 -->|"Consume Current, MoveNext()"| StateEOF
+    State1 -.->|"Exception / Dispose()"| StateEOF
+    State2 -.->|"Exception / Dispose()"| StateEOF
 ```
 
 ### Multiple Independent Iterators on One Aggregate
@@ -121,25 +123,10 @@ flowchart TD
 The primary design benefit of the Iterator pattern is that traversal state is decoupled from aggregate state. Two iterators can walk the same collection at completely different speeds:
 
 ```mermaid
-flowchart LR
-    subgraph Aggregate["Aggregate Container: Data Items"]
-        I0["Item 0: Metric A"]
-        I1["Item 1: Metric B"]
-        I2["Item 2: Metric C"]
-        I3["Item 3: Metric D"]
-        I0 --> I1 --> I2 --> I3
-    end
-
-    subgraph IteratorA["Iterator 1 (Cursor = Index 2)"]
-        CurA["Current: Metric C"]
-    end
-
-    subgraph IteratorB["Iterator 2 (Cursor = Index 0)"]
-        CurB["Current: Metric A"]
-    end
-
-    CurA -.->|points to| I2
-    CurB -.->|points to| I0
+flowchart TD
+    I0["Item 0: Metric A"] --> I1["Item 1: Metric B"] --> I2["Item 2: Metric C"] --> I3["Item 3: Metric D"]
+    CurB["Iterator 2 (Index 0)\nCurrent: Metric A"] -.->|"points to"| I0
+    CurA["Iterator 1 (Index 2)\nCurrent: Metric C"] -.->|"points to"| I2
 ```
 
 ---

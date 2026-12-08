@@ -50,18 +50,21 @@ Imagine you have a complex `ReportTemplate` or `GameEnemy` object whose initiali
 
 ### Visual Problem -> Solution Diagram
 
+**Before: External Copy Fails on Private State & Coupling**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Before: External Copy Fails on Private State & Coupling"]
-        Client1["Client"] -->|"reads public fields"| Orig1["ConcreteShape\n- public x, y\n- private cache"]
-        Client1 -->|"Blocked from private cache!"| Copy1["new ConcreteShape()"]
-    end
+    Client1["Client"] -->|"reads public fields"| Orig1["ConcreteShape\n- public x, y\n- private cache"]
+    Client1 -->|"Blocked from private cache!"| Copy1["new ConcreteShape()"]
+```
 
-    subgraph After["After: Object Clones Its Own Full State"]
-        Client2["Client"] -->|"prototype.clone()"| Proto["IShapePrototype\n+ clone()"]
-        Conc["ConcreteShape"] -.->|implements| Proto
-        Conc -->|"copies public + private fields"| Clone["Independent Clone"]
-    end
+**After: Object Clones Its Own Full State**
+
+```mermaid
+flowchart LR
+    Client2["Client"] -->|"prototype.clone()"| Proto["IShapePrototype\n+ clone()"]
+    Conc["ConcreteShape"] -.->|implements| Proto
+    Conc -->|"copies public + private fields"| Clone["Independent Clone"]
 ```
 
 ### Applicability & Pattern Relations
@@ -77,29 +80,37 @@ flowchart LR
 
 Understanding the Prototype pattern requires visualizing how memory references behave on the managed heap during shallow versus deep copy operations.
 
+**1. Original Prototype in Memory**
+
 ```mermaid
-flowchart TD
-    subgraph Original["Original Prototype in Memory"]
-        OrigRoot["ServerProfile\nName: 'web-tier'\nCpu: 4"]
-        OrigTags["List: ['production', 'linux']"]
-        OrigNet["NetworkSettings\nSubnet: '10.0.1.0/24'\nIsPublic: false"]
-        OrigRoot --> OrigTags
-        OrigRoot --> OrigNet
-    end
+flowchart LR
+    OrigRoot["ServerProfile\nName: 'web-tier'\nCpu: 4"]
+    OrigTags["List: ['production', 'linux']"]
+    OrigNet["NetworkSettings\nSubnet: '10.0.1.0/24'\nIsPublic: false"]
+    OrigRoot --> OrigTags
+    OrigRoot --> OrigNet
+```
 
-    subgraph Shallow["Shallow Clone (Pointer Aliasing Hazard)"]
-        ShallowRoot["ServerProfile (New Instance)\nName: 'web-tier-shallow'\nCpu: 4"]
-        ShallowRoot -.->|"Shared Reference!"| OrigTags
-        ShallowRoot -.->|"Shared Reference!"| OrigNet
-    end
+**2. Shallow Clone (Pointer Aliasing Hazard)**
 
-    subgraph Deep["Deep Clone (Fully Isolated Graph)"]
-        DeepRoot["ServerProfile (New Instance)\nName: 'web-tier-deep'\nCpu: 4"]
-        DeepTags["List: ['production', 'linux']\n(New Memory Allocation)"]
-        DeepNet["NetworkSettings\nSubnet: '10.0.1.0/24'\n(New Memory Allocation)"]
-        DeepRoot --> DeepTags
-        DeepRoot --> DeepNet
-    end
+```mermaid
+flowchart LR
+    ShallowRoot["ServerProfile\n(New Instance)\nName: 'web-tier-shallow'\nCpu: 4"]
+    OrigTags["Original Tags List"]
+    OrigNet["Original NetworkSettings"]
+    ShallowRoot -.->|"Shared Ref!"| OrigTags
+    ShallowRoot -.->|"Shared Ref!"| OrigNet
+```
+
+**3. Deep Clone (Fully Isolated Graph)**
+
+```mermaid
+flowchart LR
+    DeepRoot["ServerProfile (New Instance)\nName: 'web-tier-deep'\nCpu: 4"]
+    DeepTags["List: ['production', 'linux']\n(New Memory Allocation)"]
+    DeepNet["NetworkSettings\nSubnet: '10.0.1.0/24'\n(New Memory Allocation)"]
+    DeepRoot --> DeepTags
+    DeepRoot --> DeepNet
 ```
 
 ### Cloning Mechanisms Comparison

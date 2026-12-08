@@ -49,16 +49,19 @@ Think of a **credit card** as a proxy for **cash in your bank vault**. Both impl
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Direct Uncontrolled Access**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Before: Direct Uncontrolled Access"]
-        Client1["Client"] -->|"Eager load, no auth, no cache"| Real1["RealDatabase / HeavyVideo"]
-    end
+    Client1["Client"] -->|"Eager load, no auth, no cache"| Real1["RealDatabase / HeavyVideo"]
+```
 
-    subgraph After["After: Proxy Controls Access & Lifecycle"]
-        Client2["Client"] -->|"Same interface"| Proxy["ServiceProxy (Auth + Cache + Lazy Init)"]
-        Proxy -->|"Only if authorized & cache miss"| Real2["RealDatabase / HeavyVideo"]
-    end
+**After: Proxy Controls Access & Lifecycle**
+
+```mermaid
+flowchart TD
+    Client2["Client"] -->|"Same interface"| Proxy["ServiceProxy\n(Auth + Cache + Lazy Init)"]
+    Proxy -->|"Only if authorized & cache miss"| Real2["RealDatabase / HeavyVideo"]
 ```
 
 ### Applicability & Pattern Relations
@@ -79,24 +82,34 @@ flowchart LR
 
 A single Proxy can combine multiple protective responsibilities before touching the expensive, heavy subject.
 
+**Step 1: Protection Proxy (Auth Check)**
+
 ```mermaid
 flowchart TD
-    Client["Client Code"] -->|"1. GetDocument(docId, userRole)"| Proxy["DocumentServiceProxy\n(Implements IDocumentService)"]
+    Client["Client"] -->|"GetDocument(id, role)"| Proxy["DocumentServiceProxy"]
+    Proxy --> AuthCheck{"ADMIN or MANAGER?"}
+    AuthCheck -- No --> Deny["Access Denied (Zero I/O)"]
+    AuthCheck -- Yes --> Next["Step 2: Cache Check"]
+```
 
-    Proxy --> AuthCheck{"Step 1: Protection Proxy\nIs userRole in ADMIN, MANAGER?"}
-    AuthCheck -- No --> Deny["Return Access Denied\n(Short-circuit: Zero disk/DB I/O)"]
-    AuthCheck -- Yes --> CacheCheck{"Step 2: Caching Proxy\nIs docId in memory cache?"}
+**Step 2: Caching Proxy (Cache Lookup)**
 
+```mermaid
+flowchart TD
+    CacheCheck{"Is docId in memory cache?"}
     CacheCheck -- Yes --> ReturnCache["Return Cached Document\n(Zero disk/DB I/O)"]
-    CacheCheck -- No --> VirtualCheck{"Step 3: Virtual Proxy\nIs _realService initialized?"}
+    CacheCheck -- No --> Next["Proceed to Step 3: Virtual Proxy"]
+```
 
-    VirtualCheck -- No --> InitReal["Instantiate RealDocumentService\n(Allocate connection pool / load resources)"]
-    VirtualCheck -- Yes --> Delegate["Forward call to RealDocumentService"]
+**Step 3: Virtual Proxy (Lazy Init & Dispatch)**
+
+```mermaid
+flowchart TD
+    VirtualCheck{"Is _realService initialized?"}
+    VirtualCheck -- No --> InitReal["Init RealDocumentService"]
+    VirtualCheck -- Yes --> Delegate["RealDocumentService.GetDocument()"]
     InitReal --> Delegate
-
-    Delegate --> DiskRead["RealDocumentService.GetDocument()\n(Executes expensive disk/network I/O)"]
-    DiskRead --> StoreCache["Store in Cache"]
-    StoreCache --> ReturnPayload["Return Document to Client"]
+    Delegate --> StoreCache["Store in Cache & Return"]
 ```
 
 ### Taxonomy: The 5 Primary Kinds of Proxies

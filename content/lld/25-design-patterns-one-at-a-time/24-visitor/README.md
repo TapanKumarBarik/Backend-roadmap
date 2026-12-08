@@ -75,22 +75,25 @@ Think of a **Traveling Insurance Agent**:
 
 ### Visual Problem -> Solution Diagram
 
-```mermaid
-flowchart LR
-    subgraph Before["Before: Node Classes Polluted with Operations"]
-        direction TB
-        N1["Bank Node (ToXml, ToJson, CalcTax, ExportCsv)"]
-        N2["Factory Node (ToXml, ToJson, CalcTax, ExportCsv)"]
-        Note1["Every new report forces edits to every node"]
-    end
+**Before: Node Classes Polluted with Operations**
 
-    subgraph After["After: Stable Nodes + Extensible Visitors"]
-        direction TB
-        B["Bank (Accept)"] -->|"VisitBank(this)"| V1["XmlExportVisitor"]
-        F["Factory (Accept)"] -->|"VisitFactory(this)"| V1
-        B -->|"VisitBank(this)"| V2["TaxAuditVisitor"]
-        F -->|"VisitFactory(this)"| V2
-    end
+```mermaid
+flowchart TD
+    N1["Bank Node (ToXml, ToJson, CalcTax, ExportCsv)"]
+    N2["Factory Node (ToXml, ToJson, CalcTax, ExportCsv)"]
+    Note1["Every new report forces edits to every node"]
+    N1 -.-> Note1
+    N2 -.-> Note1
+```
+
+**After: Stable Nodes + Extensible Visitors**
+
+```mermaid
+flowchart TD
+    B["Bank (Accept)"] -->|"VisitBank(this)"| V1["XmlExportVisitor"]
+    F["Factory (Accept)"] -->|"VisitFactory(this)"| V1
+    B -->|"VisitBank(this)"| V2["TaxAuditVisitor"]
+    F -->|"VisitFactory(this)"| V2
 ```
 
 ### Applicability & Pattern Relations
@@ -130,32 +133,30 @@ sequenceDiagram
 
 ### Class Structure: Element Hierarchy vs. Visitor Hierarchy
 
+**Stable Element Hierarchy**
+
 ```mermaid
 flowchart TD
-    subgraph Elements["Stable Element Hierarchy"]
-        IExpr["interface IExpression\n+Accept(visitor: IExpressionVisitor)"]
-        Lit["class Literal\n+Value: int\n+Accept(visitor)"]
-        Add["class Addition\n+Left: IExpression\n+Right: IExpression\n+Accept(visitor)"]
-        Mul["class Multiplication\n+Left: IExpression\n+Right: IExpression\n+Accept(visitor)"]
-    end
-
-    subgraph Visitors["Extensible Operation Hierarchy"]
-        IVisitor["interface IExpressionVisitor\n+Visit(Literal)\n+Visit(Addition)\n+Visit(Multiplication)"]
-        Eval["class ExpressionEvaluator\n+Result: int\n+Visit(Literal)\n+Visit(Addition)\n+Visit(Multiplication)"]
-        Print["class ExpressionPrinter\n+Text: string\n+Visit(Literal)\n+Visit(Addition)\n+Visit(Multiplication)"]
-    end
+    IExpr["interface IExpression\n+Accept(v: IExpressionVisitor)"]
+    Lit["Literal\n+Value: int\n+Accept(v)"]
+    Add["Addition\n+Left, Right\n+Accept(v)"]
+    Mul["Multiplication\n+Left, Right\n+Accept(v)"]
 
     Lit -.->|implements| IExpr
     Add -.->|implements| IExpr
     Mul -.->|implements| IExpr
+```
+
+**Extensible Visitor Hierarchy**
+
+```mermaid
+flowchart TD
+    IVisitor["interface IExpressionVisitor\n+Visit(Lit, Add, Mul)"]
+    Eval["ExpressionEvaluator\n+Result: int\n+Visit(Lit, Add, Mul)"]
+    Print["ExpressionPrinter\n+Text: string\n+Visit(Lit, Add, Mul)"]
 
     Eval -.->|implements| IVisitor
     Print -.->|implements| IVisitor
-
-    IExpr -->|Accepts| IVisitor
-    IVisitor -->|Visits concrete| Lit
-    IVisitor -->|Visits concrete| Add
-    IVisitor -->|Visits concrete| Mul
 ```
 
 ---

@@ -48,21 +48,24 @@ A **Car Assembly Director & Two Specialized Builders**. A `Director` knows the e
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Subclass Explosion & 12-Param Constructor**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Before: Subclass Explosion & 12-Param Constructor"]
-        H["House(12 params...)"] --> HG["HouseWithGarage"]
-        H --> HP["HouseWithPool"]
-        H --> HS["HouseWithStatues"]
-    end
+    H["House(12 params...)"] --> HG["HouseWithGarage"]
+    H --> HP["HouseWithPool"]
+    H --> HS["HouseWithStatues"]
+```
 
-    subgraph After["After: Director + Builders Produce Different Representations"]
-        Dir["Director\n(constructSportsCar)"] -->|"calls steps"| BI["Builder Interface"]
-        CB["CarBuilder"] -.->|implements| BI
-        MB["CarManualBuilder"] -.->|implements| BI
-        CB -->|"getProduct()"| Car["Car (Drivable Object)"]
-        MB -->|"getProduct()"| Manual["Manual (Documentation)"]
-    end
+**After: Director + Builders Produce Different Representations**
+
+```mermaid
+flowchart LR
+    Dir["Director\n(constructSportsCar)"] -->|"calls steps"| BI["Builder Interface"]
+    CB["CarBuilder"] -.->|implements| BI
+    MB["CarManualBuilder"] -.->|implements| BI
+    CB -->|"getProduct()"| Car["Car (Drivable Object)"]
+    MB -->|"getProduct()"| Manual["Manual (Documentation)"]
 ```
 
 ### Same Steps, Two Representations (Python Example)
@@ -168,31 +171,23 @@ manual = manual_builder.get_product()
 
 A Fluent Builder separates the step-by-step gathering of configuration options from the instantiation of the final product. The product itself has a private or internal constructor, ensuring it can only be obtained through the Builder's validated pipeline.
 
+**Step 1: Fluent Assembly Phase (Mutable Builder)**
+
 ```mermaid
 flowchart TD
-    Client["Client Code"]
-    
-    subgraph BuilderLifecycle["HttpRequestBuilder (Mutable Assembly Phase)"]
-        Init["new HttpRequestBuilder()"]
-        M1["WithMethod('POST')"]
-        M2["WithUrl('https://api.example.com')"]
-        M3["WithHeader('Authorization', 'Bearer ...')"]
-        M4["WithBody('{ json }')"]
-        Validate{"Build() Validation Guard:\nURL present?\nPOST has body?\nTimeout > 0?"}
-    end
+    Init["Client: new HttpRequestBuilder()"] --> M1["WithMethod('POST')"]
+    M1 --> M2["WithUrl('https://api.example.com')"]
+    M2 --> M3["WithHeader('Authorization', 'Bearer ...')"]
+    M3 --> M4["WithBody('{ json }')"]
+```
 
-    subgraph ProductState["Final Product (Immutable Domain Object)"]
-        Product["HttpRequest\n- Method: string (get-only)\n- Url: string (get-only)\n- Headers: IReadOnlyDictionary\n- Body: string? (get-only)\n- TimeoutSeconds: int (get-only)"]
-    end
+**Step 2: Validation Guard & Immutable Product**
 
-    Client --> Init
-    Init --> M1
-    M1 --> M2
-    M2 --> M3
-    M3 --> M4
-    M4 --> Validate
-    Validate -- "Valid" --> Product
-    Validate -- "Invalid" --> Throw["Throw InvalidOperationException / ValueError"]
+```mermaid
+flowchart TD
+    M4["Configured Builder"] --> Validate{"Build() Guard:\nURL present?\nPOST has body?\nTimeout > 0?"}
+    Validate -- "Valid" --> Product["HttpRequest (Immutable)\n- Method, Url (get-only)\n- Headers: IReadOnlyDictionary\n- Body, TimeoutSeconds"]
+    Validate -- "Invalid" --> Throw["Throw InvalidOperationException\n/ ValueError"]
 ```
 
 ### Factory vs. Builder vs. Prototype

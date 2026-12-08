@@ -45,29 +45,38 @@ When asked: *"What is the difference between Decorator and Proxy? They both impl
 
 ### Triad 1: The Wrapper Family (Decorator vs. Proxy vs. Adapter vs. Facade)
 
+**Decorator: Add Responsibilities**
+
 ```mermaid
 flowchart TD
-    subgraph DecoratorPattern["Decorator: Add Responsibilities"]
-        C1["Client"] --> D1["Decorator (implements IService)"]
-        D1 -->|"delegates & enriches"| S1["RealService (implements IService)"]
-    end
+    C1["Client"] --> D1["Decorator (implements IService)"]
+    D1 -->|"delegates & enriches"| S1["RealService (implements IService)"]
+```
 
-    subgraph ProxyPattern["Proxy: Control Access & Lifecycle"]
-        C2["Client"] --> P2["Proxy (implements IService)"]
-        P2 -->|"controls access / lazy loads"| S2["RealService (implements IService)"]
-    end
+**Proxy: Control Access & Lifecycle**
 
-    subgraph AdapterPattern["Adapter: Bridge Incompatible Interfaces"]
-        C3["Client"] -->|"expects ITarget"| A3["Adapter (implements ITarget)"]
-        A3 -->|"translates to"| S3["LegacyAdaptee (different interface)"]
-    end
+```mermaid
+flowchart TD
+    C2["Client"] --> P2["Proxy (implements IService)"]
+    P2 -->|"controls access / lazy loads"| S2["RealService (implements IService)"]
+```
 
-    subgraph FacadePattern["Facade: Simplify Subsystem"]
-        C4["Client"] --> F4["Facade (Unified Simple API)"]
-        F4 --> SubA["Subsystem Component A"]
-        F4 --> SubB["Subsystem Component B"]
-        F4 --> SubC["Subsystem Component C"]
-    end
+**Adapter: Bridge Incompatible Interfaces**
+
+```mermaid
+flowchart TD
+    C3["Client"] -->|"expects ITarget"| A3["Adapter (implements ITarget)"]
+    A3 -->|"translates to"| S3["LegacyAdaptee"]
+```
+
+**Facade: Simplify Subsystem**
+
+```mermaid
+flowchart TD
+    C4["Client"] --> F4["Facade (Unified Simple API)"]
+    F4 --> SubA["Subsystem A"]
+    F4 --> SubB["Subsystem B"]
+    F4 --> SubC["Subsystem C"]
 ```
 
 | Dimension | Decorator | Proxy | Adapter | Facade |
@@ -81,18 +90,21 @@ flowchart TD
 
 ### Comparison 2: Dynamic Behavioral Variation (Strategy vs. State vs. Template Method)
 
-```mermaid
-flowchart LR
-    subgraph StrategyFlow["Strategy: External Choice"]
-        ClientS["Client"] -->|"injects chosen algorithm"| CtxS["Context"]
-        CtxS -->|"delegates to"| SAlgo["Strategy A or Strategy B"]
-    end
+**Strategy: External Choice**
 
-    subgraph StateFlow["State: Internal State Machine"]
-        CtxSt["Context"] -->|"delegates action to"| StA["DraftState"]
-        StA -->|"transitions Context to"| StB["PaidState"]
-        StB -->|"transitions Context to"| StC["ShippedState"]
-    end
+```mermaid
+flowchart TD
+    ClientS["Client"] -->|"injects algorithm"| CtxS["Context"]
+    CtxS -->|"delegates to"| SAlgo["Strategy A or B"]
+```
+
+**State: Internal State Machine**
+
+```mermaid
+flowchart TD
+    CtxSt["Context"] -->|"delegates"| StA["DraftState"]
+    StA -->|"transitions"| StB["PaidState"]
+    StB -->|"transitions"| StC["ShippedState"]
 ```
 
 | Dimension | Strategy | State | Template Method |
@@ -106,21 +118,24 @@ flowchart LR
 
 ### Comparison 3: Decoupling Communication (Observer vs. Mediator)
 
+**Observer: 1-to-Many Broadcast**
+
 ```mermaid
 flowchart TD
-    subgraph ObserverTopology["Observer: 1-to-Many Broadcast"]
-        Subject["Subject / Publisher"]
-        Subject -->|"notify()"| Obs1["Observer A"]
-        Subject -->|"notify()"| Obs2["Observer B"]
-        Subject -->|"notify()"| Obs3["Observer C"]
-    end
+    Subject["Subject / Publisher"]
+    Subject -->|"notify()"| Obs1["Observer A"]
+    Subject -->|"notify()"| Obs2["Observer B"]
+    Subject -->|"notify()"| Obs3["Observer C"]
+```
 
-    subgraph MediatorTopology["Mediator: Many-to-Many Hub"]
-        M["Central Mediator"]
-        Col1["Colleague A"] <-->|"communicates through"| M
-        Col2["Colleague B"] <-->|"communicates through"| M
-        Col3["Colleague C"] <-->|"communicates through"| M
-    end
+**Mediator: Many-to-Many Hub**
+
+```mermaid
+flowchart TD
+    M["Central Mediator"]
+    Col1["Colleague A"] <-->|"via hub"| M
+    Col2["Colleague B"] <-->|"via hub"| M
+    Col3["Colleague C"] <-->|"via hub"| M
 ```
 
 | Dimension | Observer | Mediator |

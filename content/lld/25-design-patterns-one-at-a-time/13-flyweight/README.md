@@ -72,19 +72,22 @@ Think of **real trees in a forest** (or **letters printed in a book**). Every oa
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Duplicate Heavyweight State**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Before: Duplicate Heavyweight State"]
-        BT1["Tree 1 (x:10, y:20 + 20MB Mesh/Texture)"]
-        BT2["Tree 2 (x:15, y:30 + 20MB Mesh/Texture)"]
-        BT3["Tree 3 (x:40, y:50 + 20MB Mesh/Texture)"]
-    end
+    Forest["Forest Scene"] --> BT1["Tree 1 (x:10, y:20 + 20MB Mesh)"]
+    Forest --> BT2["Tree 2 (x:15, y:30 + 20MB Mesh)"]
+    Forest --> BT3["Tree 3 (x:40, y:50 + 20MB Mesh)"]
+```
 
-    subgraph After["After: Shared Intrinsic Flyweights"]
-        AT1["TreeContext 1 (x:10, y:20)"] --> FW["Shared OakType Flyweight (20MB)"]
-        AT2["TreeContext 2 (x:15, y:30)"] --> FW
-        AT3["TreeContext 3 (x:40, y:50)"] --> FW
-    end
+**After: Shared Intrinsic Flyweights**
+
+```mermaid
+flowchart LR
+    AT1["TreeContext 1 (x:10, y:20)"] --> FW["Shared OakType\nFlyweight (20MB)"]
+    AT2["TreeContext 2 (x:15, y:30)"] --> FW
+    AT3["TreeContext 3 (x:40, y:50)"] --> FW
 ```
 
 ### Applicability & Pattern Relations
@@ -105,35 +108,25 @@ flowchart LR
 
 Flyweights are created and managed by a centralized factory. Client contexts hold coordinates and a reference pointer to the shared flyweight.
 
+**Step 1: Factory Deduplicates Intrinsic State**
+
 ```mermaid
-flowchart TD
-    subgraph ClientContexts["Extrinsic State (1,000,000 Lightweight Objects)"]
-        Tree1["Tree #1\nx: 12, y: 45, height: 14m\nref: OakType"]
-        Tree2["Tree #2\nx: 18, y: 90, height: 11m\nref: OakType"]
-        Tree3["Tree #3\nx: 50, y: 22, height: 24m\nref: PineType"]
-        Tree4["Tree #4\nx: 55, y: 31, height: 19m\nref: PineType"]
-        Tree5["Tree #5\nx: 99, y: 14, height: 8m\nref: BirchType"]
-    end
+flowchart LR
+    Factory["TreeFactory\n+GetTreeType(name, color, tex)"]
+    Factory -->|Pools| Oak["TreeType: Oak\n20MB, oak_bark.png, Emerald"]
+    Factory -->|Pools| Pine["TreeType: Pine\n18MB, pine.png, DarkGreen"]
+    Factory -->|Pools| Birch["TreeType: Birch\n15MB, birch.png, Gold"]
+```
 
-    subgraph FactoryLayer["Flyweight Factory (Deduplication Store)"]
-        Factory["TreeFactory\n+GetTreeType(name, color, texture)"]
-    end
+**Step 2: Extrinsic Contexts Reference Shared Flyweights**
 
-    subgraph SharedFlyweights["Intrinsic State (Only 3 Heavyweight Instances in RAM)"]
-        Oak["TreeType: Oak\nMesh: 20MB polygon data\nTexture: oak_bark_4k.png\nColor: Emerald"]
-        Pine["TreeType: Pine\nMesh: 18MB polygon data\nTexture: pine_needles_4k.png\nColor: DarkGreen"]
-        Birch["TreeType: Birch\nMesh: 15MB polygon data\nTexture: birch_bark_4k.png\nColor: GoldenYellow"]
-    end
-
-    Tree1 -.->|References| Oak
-    Tree2 -.->|References| Oak
-    Tree3 -.->|References| Pine
-    Tree4 -.->|References| Pine
-    Tree5 -.->|References| Birch
-
-    Factory -->|Creates & Pools| Oak
-    Factory -->|Creates & Pools| Pine
-    Factory -->|Creates & Pools| Birch
+```mermaid
+flowchart LR
+    Tree1["Tree #1 (x:12, y:45, h:14m)"] -.->|References| Oak["TreeType: Oak\n(Shared 20MB)"]
+    Tree2["Tree #2 (x:18, y:90, h:11m)"] -.->|References| Oak
+    Tree3["Tree #3 (x:50, y:22, h:24m)"] -.->|References| Pine["TreeType: Pine\n(Shared 18MB)"]
+    Tree4["Tree #4 (x:55, y:31, h:19m)"] -.->|References| Pine
+    Tree5["Tree #5 (x:99, y:14, h:8m)"] -.->|References| Birch["TreeType: Birch\n(Shared 15MB)"]
 ```
 
 ### Decision Matrix: Flyweight vs. Object Pool vs. Singleton vs. Prototype vs. Value Object

@@ -64,22 +64,24 @@ Think of a **Video Game Checkpoint Save File**:
 
 ### Visual Problem -> Solution Diagram
 
-```mermaid
-flowchart LR
-    subgraph Before["Before: HistoryManager Reads Private Fields"]
-        direction TB
-        H1["HistoryManager"] -->|"GetText / GetCursor / GetStyles"| E1["TextEditor (Exposed Internals)"]
-        H1 -->|"SetText / SetCursor / SetStyles"| E1
-        Note1["Refactoring TextEditor breaks HistoryManager"]
-    end
+**Before: HistoryManager Reads Private Fields**
 
-    subgraph After["After: Opaque Memento Snapshot"]
-        direction TB
-        H2["HistoryManager (Caretaker)"] -->|"1. Save()"| E2["TextEditor (Originator)"]
-        E2 -->|"2. Creates"| M["Opaque IMemento"]
-        H2 -->|"3. Stores in Undo Stack"| M
-        H2 -->|"4. Restore(memento)"| E2
-    end
+```mermaid
+flowchart TD
+    H1["HistoryManager"] -->|"GetText / GetCursor / GetStyles"| E1["TextEditor (Exposed Internals)"]
+    H1 -->|"SetText / SetCursor / SetStyles"| E1
+    Note1["Refactoring TextEditor breaks HistoryManager"]
+    E1 -.-> Note1
+```
+
+**After: Opaque Memento Snapshot**
+
+```mermaid
+flowchart TD
+    H2["HistoryManager (Caretaker)"] -->|"1. Save()"| E2["TextEditor (Originator)"]
+    E2 -->|"2. Creates"| M["Opaque IMemento"]
+    H2 -->|"3. Stores in Undo Stack"| M
+    H2 -->|"4. Restore(memento)"| E2
 ```
 
 ### Applicability & Pattern Relations
@@ -101,31 +103,36 @@ flowchart LR
 
 The Caretaker requests a snapshot from the Originator and pushes it onto an undo stack. When undo is triggered, the Caretaker pops the opaque memento and passes it back to the Originator. The Caretaker never examines the payload.
 
+**Step 1: Capturing an Opaque Snapshot**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor User as User / Client
-    participant Caretaker as HistoryManager (Caretaker)
-    participant Originator as TextEditor (Originator)
-    participant Memento as EditorMemento (Snapshot)
+    participant Caretaker as HistoryManager
+    participant Originator as TextEditor
 
     User->>Originator: Write("Hello")
     User->>Caretaker: Backup("Wrote Hello")
     Caretaker->>Originator: Save("Wrote Hello")
-    Originator->>Memento: Create(content, cursor, description)
+    Note over Originator: Creates EditorMemento(content, cursor)
     Originator-->>Caretaker: Return opaque IMemento
-    Note over Caretaker: Pushes IMemento onto Undo Stack.<br/>Does NOT read internal state!
+    Note over Caretaker: Pushes IMemento to Undo Stack, never reads state
+```
 
-    User->>Originator: Write(" World")
-    User->>Caretaker: Backup("Wrote World")
-    Caretaker->>Originator: Save("Wrote World")
-    Originator->>Memento: Create(content, cursor, description)
-    Originator-->>Caretaker: Return opaque IMemento
+**Step 2: Restoring State on Undo**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as User / Client
+    participant Caretaker as HistoryManager
+    participant Originator as TextEditor
 
     User->>Caretaker: Undo()
     Note over Caretaker: Pops latest IMemento from Undo Stack
     Caretaker->>Originator: Restore(memento)
-    Note over Originator: Unpacks content and cursor from memento
+    Note over Originator: Unpacks content and cursor from EditorMemento
     Originator-->>User: State Restored to "Hello"
 ```
 

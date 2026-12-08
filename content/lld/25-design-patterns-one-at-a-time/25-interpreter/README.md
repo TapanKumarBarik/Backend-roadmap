@@ -56,25 +56,26 @@ Think of **sheet music** or a **mathematical expression tree** (`(3 + 5) * 2`). 
 
 ### Visual Problem -> Solution Diagram
 
-```mermaid
-flowchart LR
-    subgraph Before["Before (Fragile String-Splitting & Regex)"]
-        direction TB
-        RawRule["Raw Rule String\n'(country == US AND age > 21) OR vip'"] --> Regex["Nested Regex & string.split()"]
-        Regex --> Bugs["Precedence Bugs, Escaping Hell\n& Unmaintainable if/elif Chains"]
-    end
+**Before: Fragile String-Splitting & Regex**
 
-    subgraph After["After (Interpreter AST)"]
-        direction TB
-        Ctx["Context\n(country='US', age=25, vip=False)"]
-        OrNode["OrExpression"] --> AndNode["AndExpression"]
-        OrNode --> VipLeaf["EqualsExpression\n(is_vip == True)"]
-        AndNode --> CountryLeaf["EqualsExpression\n(country == 'US')"]
-        AndNode --> AgeLeaf["GreaterThanExpression\n(age > 21)"]
-        CountryLeaf -.->|"reads"| Ctx
-        AgeLeaf -.->|"reads"| Ctx
-        VipLeaf -.->|"reads"| Ctx
-    end
+```mermaid
+flowchart TD
+    RawRule["Raw Rule String\n'(country == US AND age > 21) OR vip'"] --> Regex["Nested Regex & string.split()"]
+    Regex --> Bugs["Precedence Bugs, Escaping Hell\n& Unmaintainable if/elif Chains"]
+```
+
+**After: Interpreter AST**
+
+```mermaid
+flowchart TD
+    Ctx["Context\n(country='US', age=25, vip=False)"]
+    OrNode["OrExpression"] --> AndNode["AndExpression"]
+    OrNode --> VipLeaf["EqualsExpression\n(is_vip == True)"]
+    AndNode --> CountryLeaf["Equals\nExpression\n(country == 'US')"]
+    AndNode --> AgeLeaf["GreaterThan\nExpression\n(age > 21)"]
+    CountryLeaf -.->|"reads"| Ctx
+    AgeLeaf -.->|"reads"| Ctx
+    VipLeaf -.->|"reads"| Ctx
 ```
 
 ### Applicability & Pattern Relations
@@ -97,28 +98,30 @@ flowchart LR
 
 In the Interpreter pattern, grammar rules form a composite tree. Leaf nodes are **Terminal Expressions** (variables, constants, direct comparisons). Branch nodes are **Non-Terminal Expressions** (logical operators like `AND`, `OR`, `NOT`). The shared `Context` provides runtime variable state.
 
+**Step 1: Non-Terminal & Terminal AST Nodes**
+
 ```mermaid
 flowchart TD
-    subgraph NonTerminalLayer["Non-Terminal Expressions (Combinators)"]
-        Root["OrExpression\n+Interpret(Context): bool"]
-        AndNode["AndExpression\n+Interpret(Context): bool"]
-    end
+    Root["OrExpression\n+Interpret(Context): bool"]
+    AndNode["AndExpression\n+Interpret(Context): bool"]
+    EqCountry["EqualsExpression\nvar: 'country'\nexpected: 'US'"]
+    GtAge["GreaterThanExpression\nvar: 'age'\nthreshold: 21"]
+    EqVip["EqualsExpression\nvar: 'is_vip'\nexpected: True"]
 
-    subgraph TerminalLayer["Terminal Expressions (Grammar Leaves)"]
-        EqCountry["EqualsExpression\nvariable: 'country'\nexpected: 'US'"]
-        GtAge["GreaterThanExpression\nvariable: 'age'\nthreshold: 21"]
-        EqVip["EqualsExpression\nvariable: 'is_vip'\nexpected: True"]
-    end
+    Root -->|Left| AndNode
+    Root -->|Right| EqVip
+    AndNode -->|Left| EqCountry
+    AndNode -->|Right| GtAge
+```
 
-    subgraph RuntimeState["Evaluation Context"]
-        Ctx["Context (Dictionary)\n'country' = 'US'\n'age' = 25\n'is_vip' = False"]
-    end
+**Step 2: Terminal Evaluation Against Context**
 
-    Root -->|Left Branch| AndNode
-    Root -->|Right Branch| EqVip
-
-    AndNode -->|Left Branch| EqCountry
-    AndNode -->|Right Branch| GtAge
+```mermaid
+flowchart TD
+    EqCountry["Equals\nExpression\n('country' == 'US')"]
+    GtAge["GreaterThan\nExpression\n('age' > 21)"]
+    EqVip["Equals\nExpression\n('is_vip' == True)"]
+    Ctx["Context (Dictionary)\n'country'='US', 'age'=25, 'is_vip'=False"]
 
     EqCountry -.->|Queries| Ctx
     GtAge -.->|Queries| Ctx
