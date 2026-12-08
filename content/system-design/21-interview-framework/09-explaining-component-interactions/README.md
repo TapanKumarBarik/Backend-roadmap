@@ -37,12 +37,12 @@ A candidate finishes drawing 9 boxes on the whiteboard and says: *"So yeah, requ
 
 ```mermaid
 flowchart LR
-    S["Start: User Action"] --> W["1. Write Path (Sync Critical + Async Tail)"]
-    S --> R["2. Read Path (Cache Hit vs Cache Miss)"]
-    S --> F["3. Failure Path (Timeout / Retry / Fallback)"]
-    W --> V["Verify: Durability + No Dual Writes"]
-    R --> V2["Verify: Consistency + Stampede Guard"]
-    F --> V3["Verify: Bounded Latency + Graceful Degradation"]
+    S["Start:<br/>User Action"] --> W["1. Write Path<br/>Sync + Async"]
+    S --> R["2. Read Path<br/>Hit vs Miss"]
+    S --> F["3. Failure Path<br/>Timeout / Retry"]
+    W --> V["Verify: Durability<br/>+ No Dual Writes"]
+    R --> V2["Verify: Consistency<br/>+ Stampede Guard"]
+    F --> V3["Verify: Latency<br/>+ Degradation"]
 ```
 
 When narrating any component interaction, hit these 5 checkpoints at each hop:
@@ -126,29 +126,35 @@ A user posts a comment (`POST /v1/comments`) and immediately reloads the page (`
 
 ## 7. Protocol Deep Dive: Deadline Propagation & Singleflight Read Path
 
+**Step 1: Deadline Propagation & Cache Hit**
+
 ```mermaid
 sequenceDiagram
-    participant C as Client (Timeout 500ms)
-    participant G as Gateway (Deadline T+500ms)
+    participant G as Gateway (T+500ms)
+    participant S as Feed Service
+    participant R as Redis Cache
+
+    Note over G: Client GET /v1/feed (Trace-Id: abc)
+    G->>S: gRPC GetFeed (grpc-timeout: 480ms)
+    S->>R: GET feed:u123
+    R-->>S: Cached JSON (1 ms)
+    S-->>G: 200 OK (X-Trace-Id: abc)
+```
+
+**Step 2: Cache Miss & Singleflight Coalescing**
+
+```mermaid
+sequenceDiagram
     participant S as Feed Service
     participant R as Redis Cache
     participant DB as Read Replica
 
-    C->>G: GET /v1/feed (Trace-Id: abc)
-    G->>S: gRPC GetFeed (grpc-timeout: 480ms)
-    S->>R: GET feed:u123
-    alt Cache Hit
-        R-->>S: Cached JSON (1 ms)
-        S-->>G: 200 OK
-    else Cache Miss (Coalesced via Singleflight)
-        R-->>S: nil
-        Note over S: 50 concurrent misses share 1 DB flight
-        S->>DB: SELECT ... (context deadline remaining)
-        DB-->>S: Rows (18 ms)
-        S->>R: SET feed:u123 EX 60 (async/best-effort)
-        S-->>G: 200 OK
-    end
-    G-->>C: 200 OK (X-Trace-Id: abc)
+    S->>R: GET feed:u123 (nil)
+    Note over S: 50 concurrent misses share 1 DB flight
+    S->>DB: SELECT ... (context deadline remaining)
+    DB-->>S: Rows (18 ms)
+    S->>R: SET feed:u123 EX 60 (async/best-effort)
+    Note over S: Return 200 OK to Gateway
 ```
 
 | Question | Answer |
@@ -190,11 +196,11 @@ sequenceDiagram
 At a large cloud SaaS provider, an internal authentication service experienced a brief $200\text{ ms}$ GC pause. The API Gateway retried `3` times, the Billing Service retried `3` times, and the User Service retried `3` times—with **no jitter and no deadline propagation**.
 
 ```mermaid
-flowchart LR
-    C["1x Client Traffic"] -->|"3x Retries"| GW["API Gateway"]
-    GW -->|"3x Retries"| Ord["Order Service"]
-    Ord -->|"3x Retries"| Auth["Auth Service (27x Load!)"]
-    Auth -->|"CPU 100% / OOM"| Outage["45-Minute Cascading Outage"]
+flowchart TD
+    C["1x Client Traffic"] --> GW["API Gateway (3x Retries)"]
+    GW --> Ord["Order Service (3x Retries)"]
+    Ord --> Auth["Auth Service (27x Load!)"]
+    Auth --> Outage["45-Min Outage (CPU 100% / OOM)"]
 ```
 
 - **Root Cause:** Multiplicative $(1+r)^k$ retry amplification ($3^3 = 27\times$ traffic) turned a $200\text{ ms}$ blip into a 45-minute total outage because the Auth Service stayed saturated even after GC recovered.

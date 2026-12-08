@@ -36,15 +36,23 @@ Both Senior (L5) and Staff (L6+) interviews often start with the *exact same pro
 
 ## 2. Anatomy: Senior vs Staff Altitude on the Same Prompt
 
+**Senior (L5) Focus**
+
 ```mermaid
-flowchart LR
-    P["Prompt: Design a Notification Platform"] --> L5["Senior (L5) Focus"]
-    P --> L6["Staff (L6) Focus"]
-    L5 --> L5A["API + Kafka + Workers + APNs/FCM"]
-    L5 --> L5B["Retries, DLQ, Idempotency, Rate Limits"]
-    L6 --> L6A["Tenant Isolation + Priority Tiers + Cost/TCO"]
-    L6 --> L6B["Self-Serve Onboarding + Schema Contracts"]
-    L6 --> L6C["Zero-Downtime Migration from Legacy Cron"]
+flowchart TD
+    P1["Prompt: Design a Notification Platform"] --> L5["Senior (L5) Focus"]
+    L5 --> L5A["API + Kafka + Workers<br/>+ APNs/FCM"]
+    L5 --> L5B["Retries, DLQ, Idempotency,<br/>Rate Limits"]
+```
+
+**Staff (L6) Focus (Includes L5 + Platform Layer)**
+
+```mermaid
+flowchart TD
+    P2["Prompt: Design a Notification Platform"] --> L6["Staff (L6) Focus"]
+    L6 --> L6A["Tenant Isolation<br/>+ Priority Tiers<br/>+ Cost/TCO"]
+    L6 --> L6B["Self-Serve<br/>Onboarding +<br/>Schema Contracts"]
+    L6 --> L6C["Zero-Downtime<br/>Migration from<br/>Legacy Cron"]
 ```
 
 Notice how **L6 includes L5** (you still need Kafka, DLQ, idempotency, and rate limits), but elevates the conversation to **platform economics, multi-tenancy, and migration**.
@@ -129,14 +137,21 @@ A Staff candidate asked to replace a legacy billing monolith doesn't say *"We'll
 
 ## 7. Mechanism Deep Dive: The Strangler-Fig Migration State Machine
 
+**Phase 1: Shadow & Dual-Write**
+
 ```mermaid
-stateDiagram-v2
-    [*] --> LegacyOnly
-    LegacyOnly --> ShadowMode: "Deploy new service + async comparator"
-    ShadowMode --> DualWrite: "Comparator diff < 0.001%"
-    DualWrite --> CanaryCutover: "Backfill complete + parity verified"
-    CanaryCutover --> NewPrimary: "100% traffic clean for 14 days"
-    CanaryCutover --> DualWrite: "Rollback on SLO burn"
+flowchart TD
+    A["LegacyOnly"] -->|"Deploy new svc + comparator"| B["ShadowMode"]
+    B -->|"Comparator diff < 0.001%"| C["DualWrite"]
+```
+
+**Phase 2: Canary & Cutover**
+
+```mermaid
+flowchart TD
+    C2["DualWrite (Backfill + Parity OK)"] --> D["CanaryCutover"]
+    D -->|"100% clean 14d"| E["NewPrimary"]
+    D -.->|"Rollback on SLO burn"| C2
 ```
 
 | Question | Answer |

@@ -37,11 +37,11 @@ Two candidates can draw the exact same architecture and receive opposite scores.
 ## 2. Anatomy: The Signpost $\rightarrow$ Explain $\rightarrow$ Check-in Loop
 
 ```mermaid
-flowchart LR
-    S["1. Signpost (5s): Announce phase/topic"] --> B["2. BLUF (10s): State decision first"]
-    B --> M["3. Mechanism (45s): Trace flow + math"]
-    M --> T["4. Trade-off (20s): Name cost + trigger"]
-    T --> C["5. Check-in (5s): Align with interviewer"]
+flowchart TD
+    S["1. Signpost (5s): Announce topic"] --> B["2. BLUF (10s): State decision"]
+    B --> M["3. Mechanism (45s): Flow + math"]
+    M --> T["4. Trade-off (20s): Cost + trigger"]
+    T --> C["5. Check-in (5s): Align"]
     C -- "Pivot" --> S
 ```
 

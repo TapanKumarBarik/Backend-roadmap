@@ -36,11 +36,11 @@ A candidate designing Twitter spends 12 minutes writing `GET /users/{id}`, `POST
 ## 2. Anatomy: The 5-Minute API Contract Flow
 
 ```mermaid
-flowchart LR
-    R["1. Core Use Cases (2-3 endpoints)"] --> P["2. Protocol Choice (REST / gRPC / WS)"]
-    P --> S["3. Request & Response Shape (key fields only)"]
-    S --> G["4. Production Guardrails (Auth, Cursor, Idempotency, Rate Limit)"]
-    G --> M["5. Link to QPS & Bandwidth Math"]
+flowchart TD
+    R["1. Core Use Cases (2-3 APIs)"] --> P["2. Protocol (REST / gRPC / WS)"]
+    P --> S["3. Request & Response Shape"]
+    S --> G["4. Guardrails (Auth, Cursor, Limit)"]
+    G --> M["5. Link to QPS & Bandwidth"]
 ```
 
 Notice how each step feeds the next architecture decision:
@@ -129,24 +129,31 @@ Similarly, **unbounded list endpoints** (`GET /v1/orders` with no `limit` cap) c
 
 ## 7. Protocol & Mechanism Deep Dive: Idempotent `POST` + Cursor Pagination
 
+**Step 1: Initial Request & Idempotency Lock**
+
 ```mermaid
 sequenceDiagram
-    participant C as Client
-    participant G as API Gateway
+    participant C as Client / Gateway
     participant S as Order Service
-    participant R as Idempotency Store (Redis)
-    participant D as Database
+    participant R as Redis & DB
 
-    C->>G: POST /v1/orders (Idempotency-Key: k1)
-    G->>S: Forward request
+    C->>S: POST /v1/orders (Idempotency-Key: k1)
     S->>R: SETNX lock:k1 (TTL 30s)
     R-->>S: Acquired (new key)
-    S->>D: Insert order + commit
-    S->>R: SET result:k1 = 201 + body (TTL 24h)
+    S->>R: Insert order in DB & SET result:k1 (24h)
     S-->>C: 201 Created
-    Note over C,G: Network drops! Client retries with k1
-    C->>G: POST /v1/orders (Idempotency-Key: k1)
-    G->>S: Forward retry
+```
+
+**Step 2: Network Retry Deduplication**
+
+```mermaid
+sequenceDiagram
+    participant C as Client / Gateway
+    participant S as Order Service
+    participant R as Idempotency Store
+
+    Note over C,S: Network drops, client retries with k1
+    C->>S: POST /v1/orders (Idempotency-Key: k1)
     S->>R: GET result:k1
     R-->>S: Hit! Cached 201 + body
     S-->>C: 201 Created (no duplicate order)
@@ -192,11 +199,11 @@ sequenceDiagram
 At a mid-sized e-commerce platform, `GET /v1/merchant/orders` initially used `OFFSET` pagination with an optional `limit` parameter that defaulted to `50`—but had **no server-side maximum cap**. A newly onboarded enterprise merchant integrated a nightly sync script that passed `?limit=100000` to "avoid paging."
 
 ```mermaid
-flowchart LR
+flowchart TD
     M["Merchant Sync (?limit=100000)"] --> API["API Pods (2 GB heap)"]
     API --> DB["Primary DB (100k row join)"]
     DB -->|"85 MB result set"| API
-    API -->|"JSON Marshal OOM"| Crash["Pod OOMKilled -> Traffic shifts -> Cascade"]
+    API -->|"JSON Marshal OOM"| Crash["Pod OOMKilled -> Cascade"]
 ```
 
 - **Root Cause:** Missing server-side `max_limit` validation and unbounded JSON serialization in memory. Every retry by the merchant's cron job OOMKilled another API pod in a rolling cascade.

@@ -36,15 +36,20 @@ When an interviewer opens with *"Design a chat application like Slack"*, there a
 
 ## 2. Anatomy: The 4-Bucket Question Funnel
 
+**Step 1: Scope & Scale (Buckets 1–2)**
+
 ```mermaid
 flowchart LR
-    B1["1. Users and Flows (Who and What)"] --> B2["2. Scale and Traffic Shape (How Much)"]
-    B2 --> B3["3. Latency and Consistency (How Fast and Fresh)"]
-    B3 --> B4["4. Durability, Retention and Edge Cases (How Safe)"]
-    B1 -. "Fixes APIs" .-> Out["Locked Spec (min 5)"]
-    B2 -. "Fixes Sharding and Cache" .-> Out
-    B3 -. "Fixes Sync vs Async + Quorum" .-> Out
-    B4 -. "Fixes Storage Tier + Outbox" .-> Out
+    B1["1. Users & Flows<br/>(Who & What)"] -. "Fixes APIs" .-> Out["Locked Spec (min 5)"]
+    B2["2. Scale & Shape<br/>(How Much)"] -. "Fixes Sharding & Cache" .-> Out
+```
+
+**Step 2: Guarantees & Durability (Buckets 3–4)**
+
+```mermaid
+flowchart LR
+    B3["3. Latency & Consistency"] -. "Sync/Async + Quorum" .-> Out["Locked Spec (min 5)"]
+    B4["4. Durability & Retention"] -. "Storage + Outbox" .-> Out
 ```
 
 | Bucket | Core Questions to Ask | Architectural Decision It Unlocks |
@@ -183,10 +188,10 @@ sequenceDiagram
 A candidate was asked *"Design an online ticket booking system like Ticketmaster."*
 
 ```mermaid
-flowchart LR
-    A["Candidate skipped consistency question"] --> B["Designed DynamoDB eventual consistency + Redis cache"]
-    B --> C["Minute 28: Interviewer asks about double-booking the same seat"]
-    C --> D["Candidate forced to rip out NoSQL and retrofit distributed locks / Postgres"]
+flowchart TD
+    A["Skipped consistency question"] --> B["Designed DynamoDB eventual + Redis cache"]
+    B --> C["Min 28: Interviewer asks about double-booking"]
+    C --> D["Forced to rip out NoSQL for locks / Postgres"]
     D --> E["Ran out of time -> No-Hire"]
 ```
 

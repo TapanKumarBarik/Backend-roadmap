@@ -46,18 +46,26 @@ flowchart LR
 
 Once Layer 1 works end-to-end, layer in scale components *only* as your capacity numbers demand them:
 
+**Write Path (Sync ACID + Async Outbox)**
+
 ```mermaid
-flowchart LR
-    C["Client"] -->|"HTTPS"| Edge["CDN + API Gateway (Rate Limit)"]
-    Edge -->|"Write (POST)"| WS["Write Service"]
-    Edge -->|"Read (GET)"| RS["Read Service"]
+flowchart TD
+    C["Client"] -->|"HTTPS POST"| Edge["CDN + API Gateway"]
+    Edge --> WS["Write Service"]
     WS -->|"Sync ACID"| DB[("Primary DB")]
-    WS -->|"Outbox -> Kafka"| Q["Message Broker"]
-    Q --> W["Async Workers (Fan-out / Search)"]
-    W --> Cache[("Redis Cache")]
-    RS -->|"Cache Hit 95%"| Cache
+    WS -->|"Outbox -> Kafka"| Q["Broker -> Async Workers"]
+    Q --> Cache[("Redis Cache")]
+```
+
+**Read Path (Cache-Aside + Read Replicas)**
+
+```mermaid
+flowchart TD
+    C["Client"] -->|"HTTPS GET"| Edge["CDN + API Gateway"]
+    Edge --> RS["Read Service"]
+    RS -->|"Cache Hit 95%"| Cache[("Redis Cache")]
     RS -->|"Cache Miss"| Rep[("Read Replicas")]
-    DB -.->|"WAL Replication"| Rep
+    DB[("Primary DB")] -.->|"WAL Replication"| Rep
 ```
 
 | Layer | When to Add It | What You Say Aloud |
@@ -135,21 +143,31 @@ A candidate draws `Client -> API Gateway -> Upload Service -> S3` for 100 MB vid
 
 ## 7. Mechanism Deep Dive: Control Plane vs Data Plane Separation
 
+**Step 1: Control Plane — Issue Pre-Signed Upload URL**
+
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant API as Control Plane (API Service)
+    participant API as Control Plane (API)
     participant DB as Metadata DB
-    participant S3 as Data Plane (Object Store)
 
     C->>API: POST /v1/videos/init (filename, size)
     API->>DB: Insert video row (status=PENDING)
     API-->>C: 201 {video_id, presigned_s3_url}
+```
+
+**Step 2: Data Plane — Direct Upload & Completion**
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S3 as Data Plane (S3)
+    participant API as Control Plane & DB
+
     Note over C,S3: Heavy bytes bypass API servers completely
     C->>S3: PUT presigned_s3_url (100 MB video)
     S3-->>C: 200 OK
-    S3->>API: Event notification (ObjectCreated)
-    API->>DB: Update status=UPLOADED + enqueue transcode
+    S3->>API: Event (ObjectCreated) -> status=UPLOADED
 ```
 
 | Question | Answer |
@@ -190,18 +208,22 @@ sequenceDiagram
 
 At a fast-growing fintech startup, the initial architecture diagram was a single API tier talking to one giant PostgreSQL cluster, with background cron jobs polling the same database every second for fraud checks, PDF statement generation, and webhook delivery. At $5\times$ growth, heavy analytical/PDF queries exhausted the DB's connection pool and IOPS, taking down live checkout payments.
 
+**Before: Contended Shared DB**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Before: Contended Shared DB"]
-        Pay1["Checkout"] --> DB1[("Single Postgres")]
-        PDF1["PDF Cron"] --> DB1
-        Fraud1["Fraud Batch"] --> DB1
-    end
-    subgraph After["After: Isolated Read/Write & Async Boundaries"]
-        Pay2["Checkout"] --> DB2[("Primary OLTP DB")]
-        DB2 -->|"Outbox -> Kafka"| Async["PDF & Fraud Workers"]
-        Async --> Rep[("Read Replica / Warehouse")]
-    end
+    Pay1["Checkout"] --> DB1[("Single Postgres")]
+    PDF1["PDF Cron"] --> DB1
+    Fraud1["Fraud Batch"] --> DB1
+```
+
+**After: Isolated Read/Write & Async Boundaries**
+
+```mermaid
+flowchart TD
+    Pay2["Checkout"] --> DB2[("Primary OLTP DB")]
+    DB2 -->|"Outbox -> Kafka"| Async["PDF & Fraud Workers"]
+    Async --> Rep[("Read Replica / Warehouse")]
 ```
 
 - **Root Cause:** No architectural boundary between latency-sensitive OLTP writes (checkout) and heavy batch/async workloads (PDFs, fraud scans).

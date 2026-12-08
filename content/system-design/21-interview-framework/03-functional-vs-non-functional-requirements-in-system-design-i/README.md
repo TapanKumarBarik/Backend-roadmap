@@ -40,12 +40,20 @@ A single PostgreSQL instance on a laptop satisfies 100% of the FRs. Only the NFR
 
 ## 2. Anatomy: How FRs and NFRs Drive Different Layers
 
+**Functional Requirements (What the System Does)**
+
 ```mermaid
 flowchart LR
-    FR["Functional Requirements (What)"] --> API["APIs and Contracts (REST, gRPC, WS)"]
+    FR["Functional Requirements (What)"] --> API["APIs & Contracts (REST, gRPC, WS)"]
     FR --> Schema["Domain Data Model (Entities, Relations)"]
-    NFR["Non-Functional Requirements (How Well)"] --> Perf["Latency p99 and QPS (Cache, CDN, Sharding)"]
-    NFR --> Rel["Availability and Durability (Multi-AZ, WAL, Quorum)"]
+```
+
+**Non-Functional Requirements (How Well It Performs)**
+
+```mermaid
+flowchart LR
+    NFR["Non-Functional Requirements (How Well)"] --> Perf["Latency p99 & QPS (Cache, CDN, Sharding)"]
+    NFR --> Rel["Availability & Durability (Multi-AZ, WAL, Quorum)"]
     NFR --> Cons["Consistency Model (ACID vs Eventual, Outbox)"]
 ```
 
@@ -145,22 +153,31 @@ A 10x jump in availability from `99.9%` (3 nines) to `99.99%` (4 nines) cuts all
 
 ## 7. Protocol Deep Dive: Mapping FRs + NFRs to Architecture
 
+**Step 1: Synchronous Write Path (`POST /orders`)**
+
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant G as API Gateway (Availability NFR)
-    participant R as Redis Cache (Latency p99 < 20ms)
-    participant D as Primary DB (Consistency + RPO=0)
-    participant Q as Kafka Outbox (Decoupled Analytics)
+    participant G as API Gateway (Avail NFR)
+    participant D as Primary DB (ACID + RPO=0)
 
     C->>G: POST /orders (FR - Idempotency-Key)
-    G->>D: BEGIN + INSERT order + outbox (NFR - ACID + RPO=0)
+    G->>D: BEGIN + INSERT order + outbox
     D-->>G: COMMIT OK
     G-->>C: 201 Created (< 150ms)
-    D->>Q: Relay publishes OrderCreated (NFR - Eventual Analytics)
-    C->>G: GET /orders/123 (FR)
-    G->>R: Lookup order:123 (NFR - p99 < 20ms)
-    R-->>G: Cache Hit -> 200 OK
+```
+
+**Step 2: Async Outbox Relay & Fast Read Path (`GET /orders/123`)**
+
+```mermaid
+sequenceDiagram
+    participant C as Client / Gateway
+    participant R as Redis Cache (p99 < 20ms)
+    participant Q as Kafka Outbox (Eventual)
+
+    Note over Q: DB Relay publishes OrderCreated asynchronously
+    C->>R: GET /orders/123 -> Lookup order:123
+    R-->>C: Cache Hit -> 200 OK
 ```
 
 | Question | Answer |
@@ -203,11 +220,11 @@ sequenceDiagram
 A backend team built a checkout service with a `99.99%` availability SLO (`4.32 min/month` downtime). To ship a new loyalty feature quickly, they added a synchronous HTTP call to the **Rewards Service** (`99.5%` availability) inside `POST /checkout`.
 
 ```mermaid
-flowchart LR
+flowchart TD
     U["Customer"] --> CO["Checkout Service (99.99%)"]
     CO --> PAY["Payment DB (99.99%)"]
     CO -- "Sync HTTP (200ms timeout)" --> REW["Rewards Service (99.5%)"]
-    REW -. "Outage cascades" .-> FAIL["Checkout Availability drops to 99.48%"]
+    REW -. "Outage cascades" .-> FAIL["Checkout drops to 99.48%"]
 ```
 
 - **Root Cause:** Even though Rewards was a non-critical FR (*"award 10 points"*), calling it synchronously coupled Checkout's availability NFR to Rewards' `99.5%` availability ($0.9999 \times 0.9999 \times 0.995 = 99.48\%$, or **3.7 hours/month** of checkout downtime).

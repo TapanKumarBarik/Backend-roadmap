@@ -36,16 +36,24 @@ Many candidates spend 8 minutes multiplying $3.7 \times 86{,}400$ and counting e
 
 ## 2. Anatomy: The 4-Metric Estimation Pipeline
 
+**Step 1: Derive Core Scale Metrics**
+
+```mermaid
+flowchart TD
+    In["DAU, Actions, Size"] --> Q["1. Avg & Peak QPS"]
+    In --> S["2. Daily & 5-Yr Storage"]
+    Q --> R["3. Cache RAM (80/20)"]
+    Q --> B["4. Bandwidth (Gbps)"]
+```
+
+**Step 2: Map Metrics to Architecture Decisions**
+
 ```mermaid
 flowchart LR
-    In["Inputs: DAU, Actions/User, Payload Size"] --> Q["1. Avg and Peak QPS"]
-    In --> S["2. Daily and 5-Year Storage"]
-    Q --> R["3. Cache RAM (80/20 Hot Set)"]
-    Q --> B["4. Peak Bandwidth (Gbps)"]
-    Q -. "Drives Sharding and Replicas" .-> Arch["Architecture Decisions"]
-    S -. "Drives DB Tiering and S3" .-> Arch
-    R -. "Drives Redis Cluster Size" .-> Arch
-    B -. "Drives CDN and NIC Sizing" .-> Arch
+    Q["Peak QPS"] -. "Sharding & Replicas" .-> Arch["Architecture"]
+    S["5-Yr Storage"] -. "DB Tiering & S3" .-> Arch
+    R["Cache RAM"] -. "Redis Cluster" .-> Arch
+    B["Bandwidth"] -. "CDN & NIC Sizing" .-> Arch
 ```
 
 | Estimation Output | Formula Shortcut | Architectural Threshold |
@@ -153,11 +161,9 @@ The **Bytes vs Bits ($8\times$)** mistake is the most common real-world capacity
 sequenceDiagram
     participant C as Candidate
     participant I as Interviewer
-    C->>I: "Let's spend 90s on scale to size our DB, cache, and network."
-    C->>C: Step 1 - Convert daily volume / 10^5 -> Avg QPS, x5 -> Peak QPS
-    C->>C: Step 2 - Writes/day x Bytes x 2000 -> 5-Yr Storage (x3 repl)
-    C->>C: Step 3 - Peak QPS x Payload x 8 -> Peak Egress Gbps
-    C->>I: "Conclusion: 25k read QPS + 100 Gbps egress means Redis + CDN, and 250 write QPS means a single Postgres primary works. Agree?"
+    C->>I: "Let's spend 90s sizing DB, cache, and network."
+    Note over C: 1. Daily vol / 10^5 -> Avg QPS, x5 -> Peak QPS<br/>2. Writes/day x Bytes x 2000 -> 5-Yr Storage (x3)<br/>3. Peak QPS x Payload x 8 -> Peak Egress Gbps
+    C->>I: "25k rQPS + 100 Gbps -> Redis+CDN, 250 wQPS -> 1 DB. Agree?"
     I-->>C: "Clean math. Let's jump into APIs and HLD."
 ```
 
@@ -200,11 +206,11 @@ sequenceDiagram
 A team launching a new product-catalog API estimated their Redis working set during design review as **"3.2 GB"** and provisioned a single `cache.r6g.large` (13 GB RAM).
 
 ```mermaid
-flowchart LR
-    E["Design Review: 10M items x 320B = 3.2 GB"] --> M["Missed: 2x Redis key/metadata overhead + 2x replication + 30% headroom"]
+flowchart TD
+    E["10M items x 320B = 3.2 GB"] --> M["Missed: 2x overhead + 2x repl + 30% headroom"]
     M --> P["Actual RAM needed: ~14 GB"]
-    P --> O["Launch Day: Redis hits maxmemory -> OOM / Eviction Storm"]
-    O --> D["Cache hit rate drops 98% -> 35%; Origin DB CPU hits 100%"]
+    P --> O["Launch: Redis maxmemory -> OOM / Eviction"]
+    O --> D["Hit rate 98% -> 35%, Origin DB CPU 100%"]
 ```
 
 - **Root Cause:** They multiplied `10M items * 320 bytes = 3.2 GB`, forgetting Redis per-key hash table & `redisObject` overhead (~64–96 bytes/key = +1 GB), serialization expansion, read-replica/failover buffer, and the **25% headroom rule** (`maxmemory` < 75% to leave room for `fork()` copy-on-write during RDB snapshots).

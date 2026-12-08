@@ -36,7 +36,7 @@ After finishing a clean high-level diagram, a candidate sits back and waits for 
 ## 2. Anatomy: The 10x Bottleneck Hunting Loop
 
 ```mermaid
-flowchart LR
+flowchart TD
     M["1. Multiply QPS & Data by 10x"] --> S["2. Check 4 Resources: CPU / RAM / IOPS / NIC"]
     S --> K["3. Check Skew & Fan-out (Hot Keys / Celebrity)"]
     K --> P["4. Pick Top 1-2 Bottlenecks"]
@@ -128,28 +128,35 @@ An e-commerce site sells $10{,}000$ concert tickets (`sku_id = 99`) at $5{,}000\
 
 ## 7. Mechanism Deep Dive: Hybrid Fan-Out (Solving Celebrity Write Amplification)
 
+**Step 1: Write Path — Async Fan-Out vs Celebrity Outbox**
+
 ```mermaid
 sequenceDiagram
-    participant U as Author
     participant S as Post Service
-    participant Q as Kafka
     participant W as Fan-out Worker
     participant R as Redis Timelines
-    participant Reader as Follower
 
-    U->>S: POST /v1/posts
-    S->>Q: Publish PostCreated
-    Q->>W: Consume event
-    alt Normal Author (< 10k followers)
-        W->>R: LPUSH timeline:{follower_id} post_id
-    else Celebrity Author (>= 10k followers)
-        Note over W: Skip fan-out! Write only to celebrity's own outbox list
-        W->>R: LPUSH celebrity_posts:{author_id} post_id
-    end
+    Note over S: Author POST /v1/posts -> Kafka PostCreated
+    S->>W: Consume PostCreated event
+    Note over W: Normal Author (< 10k followers)
+    W->>R: LPUSH timeline:{follower_id} post_id
+    Note over W: Celebrity (>= 10k) — skip fan-out
+    W->>R: LPUSH celebrity_posts:{author_id} post_id
+```
+
+**Step 2: Read Path — Hybrid Merge**
+
+```mermaid
+sequenceDiagram
+    participant Reader as Follower
+    participant S as Post Service
+    participant R as Redis Timelines
+
     Reader->>S: GET /v1/feed
     S->>R: LRANGE timeline:{reader_id} 0 20
     S->>R: MGET celebrity_posts:{followed_celebs}
-    Note over S: Merge-sort in memory (k-way merge) -> return top 20
+    Note over S: Merge-sort in memory (k-way merge) -> top 20
+    S-->>Reader: 200 OK (merged feed)
 ```
 
 | Question | Answer |
@@ -190,12 +197,19 @@ sequenceDiagram
 
 During a major live sports broadcast, a sports-betting app's API pods autoscaled cleanly from 40 to 400 pods—yet the entire app went down with `504 Gateway Timeout`. Every user was polling `GET /v1/odds/match_8812` at $180{,}000\text{ QPS}$. Because Redis Cluster routes by key hash, `match_8812` lived on **1 single Redis shard** (1 CPU core), which capped out at $\sim 90{,}000\text{ ops/s}$ and dropped connections.
 
+**Before: Hot-Key Meltdown**
+
 ```mermaid
-flowchart LR
-    Pods["400 Autoscaled App Pods (180k QPS)"] -->|"All hit 1 key: match_8812"| S3["Redis Shard 3 (100% CPU -> Timeout!)"]
-    S1["Redis Shard 1 (5% CPU)"]
-    S2["Redis Shard 2 (5% CPU)"]
-    Fix["Add 2-second L1 In-Process Cache on Pods"] -->|"99% absorbed locally"| Healthy["Shard 3 drops to <1k QPS"]
+flowchart TD
+    Pods["400 Autoscaled App Pods (180k QPS)"] -->|"All hit match_8812"| S3["Redis Shard 3 (100% CPU -> Timeout!)"]
+    S1["Redis Shard 1 (5% CPU)"] --- S2["Redis Shard 2 (5% CPU)"]
+```
+
+**After: 2-Second L1 Cache**
+
+```mermaid
+flowchart TD
+    Fix["Add 2s L1 In-Process Cache on Pods"] -->|"99% absorbed locally"| Healthy["Shard 3 drops to <1k QPS"]
 ```
 
 - **Root Cause:** Hot-key skew on a single-threaded Redis shard; autoscaling app pods only increased connection pressure on that single shard.

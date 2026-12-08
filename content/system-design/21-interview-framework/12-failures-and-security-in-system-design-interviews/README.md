@@ -37,16 +37,24 @@ In a 45-minute interview, you do not have time for a full threat model or chaos-
 
 ## 2. Anatomy: The Two-Pass Sweep (Failure + Security)
 
+**Pass 1: Failure Sweep (2 min)**
+
 ```mermaid
-flowchart LR
-    D["Completed Architecture Diagram"] --> F["Pass 1: Failure Sweep (2 min)"]
-    F --> F1["SPOFs & Failover"]
-    F --> F2["Timeouts, Jittered Retries, Circuit Breakers"]
-    F --> F3["Degradation & Backpressure"]
-    D --> S["Pass 2: Security Sweep (2 min)"]
-    S --> S1["Edge: Rate Limit + AuthN"]
-    S --> S2["Service: AuthZ (IDOR) + Input Validation"]
-    S --> S3["Data: TLS, Encryption, Secrets, PII"]
+flowchart TD
+    D1["Completed Architecture"] --> F["Pass 1: Failure Sweep"]
+    F --> F1["SPOFs &<br/>Failover"]
+    F --> F2["Timeouts, Jittered<br/>Retries, Breakers"]
+    F --> F3["Degradation &<br/>Backpressure"]
+```
+
+**Pass 2: Security Sweep (2 min)**
+
+```mermaid
+flowchart TD
+    D2["Completed Architecture"] --> S["Pass 2: Security Sweep"]
+    S --> S1["Edge: Rate Limit<br/>& AuthN"]
+    S --> S2["Service: AuthZ<br/>(IDOR) & Input"]
+    S --> S3["Data: TLS, KMS,<br/>Secrets & PII"]
 ```
 
 Walk your diagram **left-to-right** (Edge $\rightarrow$ Compute $\rightarrow$ Data) twice: once for **availability/failures**, once for **security/abuse**.
@@ -200,15 +208,15 @@ A classic production SEV-1 pattern (documented in the AWS Builders' Library *"Ti
 
 ```mermaid
 sequenceDiagram
-    participant C as Client
     participant S1 as Service A
     participant S2 as Service B
     participant DB as Database
+
     Note over DB: Brief 15s slowdown
-    C->>S1: 1 req
+    Note over S1: Client sends 1 req
     S1->>S2: 4 attempts (1 + 3 retries)
     S2->>DB: 16 attempts (4 x 4)
-    Note over DB: 16x-64x amplification causes metastable outage
+    Note over DB: 16x-64x amplification causes outage
 ```
 
 **Lesson:** Retries are a load multiplier. Always pair them with jitter, budgets, and circuit breakers.

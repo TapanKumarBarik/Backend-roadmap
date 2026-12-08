@@ -38,7 +38,7 @@ When an interviewer asks *"Why DynamoDB instead of PostgreSQL?"* or *"Why push i
 ## 2. Anatomy: The 4-Step Trade-off Loop
 
 ```mermaid
-flowchart LR
+flowchart TD
     A["1. State Options (2-3 viable)"] --> B["2. Score on 3-4 Axes"]
     B --> C["3. Commit + Quantify Cost"]
     C --> D["4. Name Switching Trigger"]
@@ -202,11 +202,11 @@ Twitter's home timeline is the canonical industry example of a trade-off that ev
 - **Phase 3 (Hybrid Switching Trigger):** Users below the follower threshold ($F \le F_{\text{threshold}}$) use fan-out-on-write; celebrity accounts ($F > F_{\text{threshold}}$) are excluded from push and merged at read time from a small per-celebrity cache.
 
 ```mermaid
-flowchart LR
+flowchart TD
     T["New Tweet"] --> C{"Followers > 10k?"}
-    C -- "No (99.9% users)" --> Push["Fan-out-on-Write to Redis Lists"]
-    C -- "Yes (Celebrities)" --> Celeb["Write to Celebrity Tweet Cache"]
-    Read["Timeline Read"] --> Merge["Merge User Redis List + Followed Celeb Caches"]
+    C -- "No (99.9%)" --> Push["Fan-out-on-Write<br/>to Redis Lists"]
+    C -- "Yes (Celebs)" --> Celeb["Write to Celebrity<br/>Tweet Cache"]
+    Read["Timeline Read"] --> Merge["Merge User Redis List +<br/>Followed Celeb Caches"]
     Push --> Merge
     Celeb --> Merge
 ```

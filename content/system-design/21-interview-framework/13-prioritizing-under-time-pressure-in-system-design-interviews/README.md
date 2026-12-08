@@ -37,12 +37,19 @@ A 45-minute system design interview is actually ~38 minutes of design after intr
 
 ## 2. Anatomy: The 45-Minute Time Budget
 
+**First Half: Baseline (0–22 min)**
+
 ```mermaid
-flowchart LR
+flowchart TD
     P1["0-5m: Scope & NFRs"] --> P2["5-10m: API + Capacity Math"]
     P2 --> P3["10-22m: End-to-End HLD"]
-    P3 --> P4["22-38m: 2 Deep Dives (Bottlenecks)"]
-    P4 --> P5["38-43m: Failures & Trade-offs"]
+```
+
+**Second Half: Senior/Staff Signal (22–45 min)**
+
+```mermaid
+flowchart TD
+    P4["22-38m: 2 Deep Dives (Bottlenecks)"] --> P5["38-43m: Failures & Trade-offs"]
     P5 --> P6["43-45m: Wrap-up & Q&A"]
 ```
 
@@ -130,12 +137,11 @@ The compounding effect: **every 1 minute wasted in Phase 1–2 steals 1 minute f
 sequenceDiagram
     participant C as Candidate
     participant I as Interviewer
-    Note over C: Clock hits Minute 22, still on secondary APIs
-    C->>C: Notice checkpoint missed (no DB/scaling yet)
-    C->>I: "In the interest of time, I'll treat Auth & Analytics as standard services."
-    C->>I: "Our two biggest risks are write throughput and hot-key skew. Which should we dive into first?"
+    Note over C: Min 22, still on APIs (no DB/scaling yet)
+    C->>I: "I'll treat Auth & Analytics as standard services."
+    C->>I: "Top risks: write throughput & hot-key skew. Which first?"
     I->>C: "Let's look at hot-key skew."
-    Note over C: Recovered 8 minutes and aligned with interviewer's rubric
+    Note over C: Recovered 8 min + aligned with rubric
 ```
 
 | Question | Answer |

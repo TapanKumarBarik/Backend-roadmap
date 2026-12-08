@@ -36,11 +36,11 @@ In an interview for a chat system like WhatsApp, a candidate immediately writes 
 ## 2. Anatomy: From Access Patterns to Storage & Schema
 
 ```mermaid
-flowchart LR
-    A["1. List Core Access Patterns (QPS + Latency)"] --> B["2. Check Consistency & Transactions"]
-    B --> C["3. Pick Storage Engine (SQL / KV / Wide-Column / S3)"]
-    C --> D["4. Define Partition Key + Sort Key"]
-    D --> E["5. Check Hot-Key Skew & Secondary Indexes"]
+flowchart TD
+    A["1. Core Access Patterns (QPS + Latency)"] --> B["2. Consistency & Transactions"]
+    B --> C["3. Storage Engine (SQL / KV / Wide-Column / S3)"]
+    C --> D["4. Partition Key + Sort Key"]
+    D --> E["5. Hot-Key Skew & Secondary Indexes"]
 ```
 
 Use this decision matrix to justify your database choice in 30 seconds:
@@ -179,11 +179,19 @@ sequenceDiagram
 
 In its early years, Discord stored billions of messages in MongoDB, then migrated to Cassandra partitioned by `(channel_id, bucket)` where `bucket` was a 10-day time window and `message_id` (Snowflake) was the clustering key. Even with 10-day buckets, massive public channels generated **millions of messages per bucket**, creating hot partitions that triggered multi-second garbage-collection pauses and cascading read timeouts.
 
+**Before: Hot Partition & GC Cascade**
+
+```mermaid
+flowchart TD
+    U["Massive Channel"] -->|"Hot 10-day bucket"| C["Cassandra (GC Stalls)"]
+    C -->|"Retries"| Cascade["Cluster Read Timeouts"]
+```
+
+**After: ScyllaDB & Request Coalescing**
+
 ```mermaid
 flowchart LR
-    U["Massive Public Channel"] -->|"Hot Partition (10-day bucket)"| C["Cassandra Node (GC Stalls)"]
-    C -->|"Coordinator Retries"| Cascade["Read Timeouts Across Cluster"]
-    Fix["Migrate to ScyllaDB + Consistent Hash Routing + Request Coalescing"] --> Stable["p99 drops from seconds to <15 ms"]
+    Fix["ScyllaDB + Consistent Hash + Coalescing"] --> Stable["p99 drops to <15 ms"]
 ```
 
 - **Root Cause:** Read/write hot spots on large partitions combined with JVM GC pauses and uncoalesced concurrent reads for the exact same channel history.

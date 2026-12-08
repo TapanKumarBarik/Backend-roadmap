@@ -37,12 +37,12 @@ When an interviewer says *"Design Amazon.com"*, Amazon has user accounts, produc
 ## 2. Anatomy: The Scope Slicing Funnel (Huge Prompt -> Vertical Slice)
 
 ```mermaid
-flowchart LR
-    H["Huge Prompt (e.g. Design YouTube)"] --> L["List 6-8 Major Subsystems"]
-    L --> F["Filter by Core Differentiator + Hardest NFRs"]
-    F --> S["In-Scope MVP (2-3 Flows: Upload, Transcode, Stream)"]
-    F --> O["Out-of-Scope Black Boxes (Ads, Comments, ML Recs, Billing)"]
-    S --> A["Interviewer Sign-Off at Minute 4"]
+flowchart TD
+    H["Huge Prompt (Design YouTube)"] --> L["List 6-8 Subsystems"]
+    L --> F["Filter by Differentiator & NFRs"]
+    F --> S["In-Scope: Upload, Transcode, Stream"]
+    F --> O["Out-of-Scope: Ads, Comments, Billing"]
+    S --> A["Interviewer Sign-Off (Min 4)"]
 ```
 
 | Huge Prompt | Total Product Surface | High-Signal 45-Min Vertical Slice | Explicitly Out of Scope |
@@ -119,19 +119,27 @@ With $T_{\text{avail}} = 32\text{ min}$ and $t_{\text{min}} = 10\text{ min}$:
 
 ## 7. Protocol Deep Dive: Negotiating Scope with the Interviewer
 
+**Path A: Interviewer Agrees on Proposed Scope**
+
 ```mermaid
 sequenceDiagram
     participant C as Candidate
     participant I as Interviewer
-    C->>I: "Huge prompt! I see subsystems A, B, C, D, E."
-    C->>I: "For 45 min, I propose scoping to A and B (hardest scale/consistency), treating C, D, E as black boxes. Sound good?"
-    alt Interviewer Agrees
-        I-->>C: "Yes, A and B are the core."
-        C->>C: Lock A and B, write Out-of-Scope list, start Phase 2
-    else Interviewer Redirects
-        I-->>C: "Actually, let's include C (Search) and skip A (Upload)."
-        C->>C: Pivot immediately to B and C without friction
-    end
+    C->>I: "I see subsystems A, B, C, D, E."
+    C->>I: "Scope to A & B, black-box C, D, E?"
+    I-->>C: "Yes, A and B are the core."
+    C->>C: Lock A & B, list Out-of-Scope, start Phase 2
+```
+
+**Path B: Interviewer Redirects Scope**
+
+```mermaid
+sequenceDiagram
+    participant C as Candidate
+    participant I as Interviewer
+    C->>I: "Scope to A & B, black-box C, D, E?"
+    I-->>C: "Include C (Search) and skip A (Upload)."
+    C->>C: Pivot immediately to B & C without friction
 ```
 
 | Situation | Exact Phrase to Use |
@@ -172,13 +180,13 @@ sequenceDiagram
 A strong mid-level engineer was asked *"Design an e-commerce platform like Amazon."*
 
 ```mermaid
-flowchart LR
-    P["Prompt: Design Amazon"] --> B["Candidate drew 12 services in Phase 2"]
+flowchart TD
+    P["Prompt: Design Amazon"] --> B["Drew 12 services in Phase 2"]
     B --> S1["Auth + User + Catalog + Search + Reviews"]
-    B --> S2["Cart + Checkout + Payment + Inventory + Shipping + Recs"]
-    S1 --> E["Minute 31: Still explaining service boundaries"]
+    B --> S2["Cart + Checkout + Payment + Inventory + Shipping"]
+    S1 --> E["Min 31: Still explaining service boundaries"]
     S2 --> E
-    E --> X["Zero time for Inventory Locking / Overselling -> No-Hire"]
+    E --> X["Zero time for Inventory Locking -> No-Hire"]
 ```
 
 - **Root Cause:** The candidate never sliced the prompt. By trying to honor every part of "Amazon", they spent 31 minutes drawing 12 microservices and never reached the actual hard problem: **preventing overselling of limited-stock items during flash sales** (optimistic concurrency vs pessimistic row locks vs Redis Lua reservations).

@@ -37,13 +37,10 @@ When an interviewer says *"Design Twitter"* or *"Design a URL shortener"*, the p
 ## 2. Anatomy: The 45-Minute Execution Timeline
 
 ```mermaid
-flowchart LR
-    P1["Phase 1: Clarify and Scope (0-5 min)"] --> P2["Phase 2: API, Data Model and HLD (5-17 min)"]
-    P2 --> P3["Phase 3: Deep Dive and Trade-offs (17-37 min)"]
-    P3 --> P4["Phase 4: Bottlenecks and Wrap-up (37-45 min)"]
-    P1 -. "Lock SLOs + QPS" .-> P2
-    P2 -. "Pick 2-3 core components" .-> P3
-    P3 -. "SPOF, tail latency, scaling" .-> P4
+flowchart TD
+    P1["Phase 1: Clarify & Scope (0-5 min)"] -->|"Lock SLOs + QPS"| P2["Phase 2: API, Data Model & HLD (5-17 min)"]
+    P2 -->|"Pick 2-3 core components"| P3["Phase 3: Deep Dive & Trade-offs (17-37 min)"]
+    P3 -->|"SPOF, tail latency, scaling"| P4["Phase 4: Bottlenecks & Wrap-up (37-45 min)"]
 ```
 
 In a standard 45-minute loop, 3–5 minutes are consumed by introductions at the start and candidate Q&A at the end, leaving **40–45 minutes of active design time**.
@@ -147,19 +144,30 @@ A 7-minute overrun in Phase 1 (doing exact byte-by-byte capacity math for every 
 
 A great system design interview is a **collaborative design review**, not a monologue. Use explicit **checkpoints** between phases to align with your interviewer.
 
+**Part 1: Alignment & High-Level Design (0–17 min)**
+
 ```mermaid
 sequenceDiagram
     participant C as Candidate
     participant I as Interviewer
     C->>I: Clarify functional scope + NFRs (min 0-5)
-    I-->>C: Confirms 100k QPS, p99 < 50ms, eventual consistency OK
-    C->>I: Checkpoint 1 - "Does this scope and scale look right?"
+    I-->>C: Confirms 100k QPS, p99 < 50ms, eventual OK
+    C->>I: Checkpoint 1 - "Does scope & scale look right?"
     C->>I: Draw APIs, Schema, and HLD happy path (min 5-17)
-    C->>I: Checkpoint 2 - "Which area should we deep dive first?"
-    I-->>C: "Let's look at write hotspots and replication lag."
-    C->>I: Deep dive with math, failure modes, trade-offs (min 17-37)
-    C->>I: Checkpoint 3 - "With 8 min left, let's check SPOFs and metrics."
-    C->>I: Bottlenecks, backpressure, observability wrap-up (min 37-45)
+    C->>I: Checkpoint 2 - "Which area to deep dive first?"
+    I-->>C: "Let's check write hotspots & replication lag."
+```
+
+**Part 2: Deep Dive & Wrap-up (17–45 min)**
+
+```mermaid
+sequenceDiagram
+    participant C as Candidate
+    participant I as Interviewer
+    C->>I: Deep dive with math, failures, trade-offs (min 17-37)
+    I-->>C: Probes shard key & split-brain handling
+    C->>I: Checkpoint 3 - "8 min left: check SPOFs & metrics"
+    C->>I: Bottlenecks, backpressure, observability (min 37-45)
 ```
 
 | Checkpoint Question | Purpose |
@@ -202,9 +210,9 @@ sequenceDiagram
 At a major tech company's calibration committee, a senior candidate (7 years of experience) was asked *"Design a ride-hailing backend like Uber."*
 
 ```mermaid
-flowchart LR
-    P["Prompt: Design Uber"] --> C["Candidate drew 14 microservices in 28 min"]
-    C --> M["Auth, Billing, Surge ML, Maps, Chat, Driver, Rider..."]
+flowchart TD
+    P["Prompt: Design Uber"] --> C["Drew 14 microservices in 28 min"]
+    C --> M["Auth, Billing, Surge ML, Maps, Chat, Driver..."]
     M --> F["Only 9 min left for Geospatial Indexing"]
     F --> R["Result: Down-leveled to L4 (Insufficient Depth)"]
 ```
