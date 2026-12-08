@@ -49,27 +49,45 @@ export function rewriteLinks(root, filePath, fileSet, dirIndex) {
   root.querySelectorAll('a[href]').forEach((a) => {
     const href = a.getAttribute('href');
     if (!href || a.classList.contains('anchor')) return;
-    if (ABSOLUTE_URL_RE.test(href) || href.startsWith('mailto:')) {
+    const link = lessonLink(href, baseDir, fileSet, dirIndex);
+    if (!link) return;
+    if (link.href !== href) a.setAttribute('href', link.href);
+    if (link.newTab) {
       a.target = '_blank';
-      a.rel = 'noopener';
-      return;
+      a.rel = link.rel;
     }
-    if (href.startsWith('#')) return;
-
-    const [raw, hash] = href.split('#');
-    const resolved = resolvePath(baseDir, raw);
-    const clean = resolved.replace(/\/$/, '');
-    let target = null;
-    if (resolved.toLowerCase().endsWith('.md') && fileSet.has(resolved)) target = resolved;
-    else if (dirIndex[clean]) target = dirIndex[clean];
-
-    if (target) {
-      a.setAttribute('href', routeUrl(target, hash || null));
+    if (link.path) {
       a.dataset.internalLink = 'true';
-      a.dataset.path = target;
-      if (hash) a.dataset.heading = hash;
-    } else {
-      a.setAttribute('href', '/' + resolved + (hash ? '#' + hash : ''));
+      a.dataset.path = link.path;
+      if (link.heading) a.dataset.heading = link.heading;
     }
   });
+}
+
+/**
+ * Where one lesson link goes, without touching the DOM (so it can be tested):
+ *   - another site or mailto: a new tab;
+ *   - a lesson (.md file or a folder with a README): an in-app route, with `path` for ArticleView's
+ *     click handler;
+ *   - anything else on this site: a plain address. A link that starts with "/" is already one
+ *     (/notes/x.pdf, /tools/lld-studio/); before 2026-12-08 it was glued onto the lesson's own
+ *     folder and led to a 404. A PDF opens in a new tab, like every other PDF link on the site.
+ * Returns null for a link to a heading on the same page (left as it is).
+ *
+ * @returns {{ href: string, newTab?: boolean, rel?: string, path?: string, heading?: string } | null}
+ */
+export function lessonLink(href, baseDir, fileSet, dirIndex) {
+  if (ABSOLUTE_URL_RE.test(href) || href.startsWith('mailto:')) return { href, newTab: true, rel: 'noopener' };
+  if (href.startsWith('#')) return null;
+
+  const [raw, hash] = href.split('#');
+  const resolved = raw.startsWith('/') ? raw.replace(/^\/+/, '') : resolvePath(baseDir, raw);
+  const clean = resolved.replace(/\/$/, '');
+  let target = null;
+  if (resolved.toLowerCase().endsWith('.md') && fileSet.has(resolved)) target = resolved;
+  else if (dirIndex[clean]) target = dirIndex[clean];
+
+  if (target) return { href: routeUrl(target, hash || null), path: target, heading: hash || undefined };
+  const plain = { href: '/' + resolved + (hash ? '#' + hash : '') };
+  return /\.pdf$/i.test(resolved.split('?')[0]) ? { ...plain, newTab: true, rel: 'noopener noreferrer' } : plain;
 }

@@ -154,6 +154,9 @@
    that no component styles falls back to the browser's own monospace (Consolas, Menlo, DejaVu Sans Mono). kbd keeps
    its own sans rule in global.css. */
 pre, code, samp { font-family: var(--mono); }
+/* Code shows what you type: JetBrains Mono joins "<=", ">=", "!=", "->" into one sign (≤, ≥, ≠, →) unless told not to, and a
+   learner who copies the ≤ they see gets a SyntaxError. Off in code and in the editors (a textarea over a <pre>). */
+pre, code, samp, textarea { font-variant-ligatures: none; }
 html[data-theme="auto"] { color-scheme: light; }
 @media (prefers-color-scheme: dark) {
   html[data-theme="auto"] {
