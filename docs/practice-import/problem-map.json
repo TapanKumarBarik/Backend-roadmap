@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 727,
-    "exists": 33
+    "todo": 723,
+    "exists": 37
   },
   "problems": [
     {
@@ -362,8 +362,8 @@
       "companies": [],
       "description": "Given an array of distinct integers, return all elements that have at least two elements greater than themselves.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "at-least-two-greater",
+      "status": "exists"
     },
     {
       "slug": "equilibrium-index-of-an-array",
@@ -853,8 +853,8 @@
       "companies": [],
       "description": "From an array, find the difference between the maximum even element and the minimum odd element.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "minimum-picks",
+      "status": "exists"
     },
     {
       "slug": "minimum-swaps",
@@ -1033,8 +1033,8 @@
       "companies": [],
       "description": "Print a star/number pattern (for example a right-angled triangle) for a given N using nested loops.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "number-triangle-pattern",
+      "status": "exists"
     },
     {
       "slug": "pattern-printing-2",
@@ -1284,8 +1284,8 @@
       "companies": [],
       "description": "Given an array, count the elements that have at least one element strictly smaller and at least one element strictly greater than them.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "smaller-and-greater",
+      "status": "exists"
     },
     {
       "slug": "sort-array-in-given-order",

@@ -1,0 +1,40 @@
+{
+  "title": "Count the Factors",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/01-introduction-to-problem-solving/README.md",
+  "description": "Count the divisors of a number up to 10^12 in about √n steps, using factor pairs.",
+  "related": [
+    {
+      "slug": "is-prime",
+      "why": "The same square-root loop, stopping at the first factor instead of counting them all."
+    },
+    {
+      "slug": "count-primes",
+      "why": "When you need every prime below n at once: the sieve of Eratosthenes."
+    }
+  ],
+  "statement": "Write `count_factors(n)`. Return how many positive integers divide `n` exactly (its **factors**, or divisors).\n\n- `1 ≤ n ≤ 10¹²`.\n\n**Examples**\n\n```python\ncount_factors(1)      # 1\ncount_factors(12)     # 6\ncount_factors(36)     # 9\ncount_factors(97)     # 2\n```\n\nThe factors of 12 are 1, 2, 3, 4, 6 and 12; of 36, the nine numbers 1, 2, 3, 4, 6, 9, 12, 18 and 36; 97 is prime, so just 1 and 97.\n\nTrying every number from 1 to `n` is up to 10¹² steps, far too slow. Aim for about √n steps: a million for the largest `n`.",
+  "starter": "def count_factors(n):\n    \"\"\"Return how many positive integers divide n exactly (1 <= n <= 10**12).\"\"\"\n    ...\n",
+  "tests": [
+    "assert count_factors(1) == 1",
+    "assert count_factors(12) == 6",
+    "assert count_factors(36) == 9",
+    "assert count_factors(97) == 2",
+    "assert count_factors(2) == 2",
+    "assert count_factors(49) == 3",
+    "assert count_factors(100) == 9",
+    "assert count_factors(2**20) == 21",
+    "assert count_factors(720_720) == 240",
+    "assert count_factors(10**10) == 121",
+    "assert count_factors(999_999_999_989) == 2, \"wrong or too slow for a prime near 10**12\"",
+    "assert count_factors(963_761_198_400) == 6720, \"wrong or too slow for a number with many factors\""
+  ],
+  "hints": [
+    "If `i` divides `n`, what other number must also divide `n`?",
+    "Factors come in pairs `i` and `n // i`, and the smaller of each pair is at most √n. Loop `i` while `i * i <= n` and count two factors for every `i` that divides `n`.",
+    "When `n` is a perfect square, the middle pair is one number twice (6 × 6 = 36): count it once. Keep the loop test as `i * i <= n`, in whole numbers."
+  ],
+  "solution": "def count_factors(n):\n    count = 0\n    i = 1\n    while i * i <= n:                    # the smaller factor of every pair is at most sqrt(n)\n        if n % i == 0:\n            count += 1 if i * i == n else 2   # i and n // i, or one number when they are equal\n        i += 1\n    return count\n",
+  "explanation": "**The idea.** If `i` divides `n`, so does `n // i`: factors come in pairs whose product is `n`. In each pair the smaller number is at most √n (if both were bigger, their product would be bigger than `n`). So trying `i` up to √n finds the smaller member of every pair, and the larger one comes free. Count 2 per pair, and 1 for the middle of a perfect square.\n\n**Complexity.** About √n steps: 10⁶ for n = 10¹², against 10¹² for the loop over every number.\n\n**Other ways.** Break `n` into primes, n = p₁^a₁ × p₂^a₂ × ..., and the number of factors is (a₁ + 1)(a₂ + 1)...; for 720,720 = 2⁴ × 3² × 5 × 7 × 11 × 13 that is 5 × 3 × 2 × 2 × 2 × 2 = 240. Finding the primes also takes about √n steps, but it is the method to know when you need the count for many numbers.\n\n**Mistakes to avoid.** Counting the root of a perfect square twice. Stopping one short with `range(1, int(n ** 0.5))`. Looping to `n // 2` (still O(n))."
+}

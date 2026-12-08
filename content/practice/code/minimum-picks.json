@@ -1,0 +1,35 @@
+{
+  "title": "Minimum Picks",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/01-introduction-to-problem-solving/README.md",
+  "description": "Subtract the smallest odd number from the largest even number of a list, in one pass, negatives included.",
+  "related": [
+    {
+      "slug": "smaller-and-greater",
+      "why": "The same running minimum and maximum, over the whole list."
+    }
+  ],
+  "statement": "Write `minimum_picks(nums)`. Return the **largest even number** in `nums` minus the **smallest odd number** in `nums`.\n\n- `nums` holds at least one even and at least one odd number.\n- Values may be negative. Zero is even; `-7` is odd.\n\n**Examples**\n\n```python\nminimum_picks([0, 2, 9, 3, 7, 4])    # 1    (4 - 3)\nminimum_picks([-4, -7, 10, -1])      # 17   (10 - (-7))\nminimum_picks([-2, 3])               # -5   (-2 - 3)\n```\n\n`nums` can hold 200,000 numbers: one pass is enough.",
+  "starter": "def minimum_picks(nums):\n    \"\"\"Return the largest even number in nums minus the smallest odd number in nums.\"\"\"\n    ...\n",
+  "tests": [
+    "assert minimum_picks([0, 2, 9, 3, 7, 4]) == 1",
+    "assert minimum_picks([-4, -7, 10, -1]) == 17",
+    "assert minimum_picks([-2, 3]) == -5",
+    "assert minimum_picks([5, 6]) == 1",
+    "assert minimum_picks([1, 1, 2]) == 1",
+    "assert minimum_picks([-10, 3, -8, 11]) == -11",
+    "assert minimum_picks([7, 5, 9, 0]) == -5",
+    "assert minimum_picks([-3, -9, -4, -6]) == 5",
+    "assert minimum_picks([10**9, -(10**9) + 1]) == 2 * 10**9 - 1",
+    "wide = list(range(-100_000, 100_000))",
+    "assert minimum_picks(wide) == 199_997, \"wrong or too slow for 200,000 numbers\""
+  ],
+  "hints": [
+    "Keep two running values as you walk the list: the largest even so far and the smallest odd so far.",
+    "Do not start them at `0`: if every even number is negative, a largest even of `0` is wrong. Start at `None` (nothing seen yet) or at minus and plus infinity.",
+    "Test evenness with `x % 2 == 0`. In Python `-7 % 2` is `1`, so `x % 2 == 1` happens to work for odds, but in JavaScript and Java it is `-1`: \"not even\" is the safe test everywhere."
+  ],
+  "solution": "def minimum_picks(nums):\n    largest_even = None\n    smallest_odd = None\n    for x in nums:\n        if x % 2 == 0:\n            if largest_even is None or x > largest_even:\n                largest_even = x\n        elif smallest_odd is None or x < smallest_odd:\n            smallest_odd = x\n    return largest_even - smallest_odd\n",
+  "explanation": "**The idea.** One pass with two running values: the largest even number seen so far and the smallest odd one. Each item updates at most one of them.\n\n**Complexity.** O(n) time, O(1) space.\n\n**Other ways.** `max(x for x in nums if x % 2 == 0) - min(x for x in nums if x % 2)`: two passes, still O(n), and short.\n\n**Mistakes to avoid.** Starting the running values at `0` (wrong when all evens are negative or all odds are positive). Testing oddness with `x % 2 == 1` in a language where the remainder of a negative number is negative. Mixing up which one is subtracted: it is largest even **minus** smallest odd, and the answer can be negative."
+}

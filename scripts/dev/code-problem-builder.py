@@ -57,14 +57,17 @@ def split_tests(source):
     return tests
 
 
-def P(slug, title, topic, difficulty, description, statement, starter, tests, solution, explanation, hints=(), module=None):
+def P(slug, title, topic, difficulty, description, statement, starter, tests, solution, explanation, hints=(), module=None, related=None):
+    """related: the problems to suggest under this one, as slugs or {'slug', 'why'} (1 to 6; RELATED_RULES in webapp/src/lib/practice/validate.js)."""
     if isinstance(tests, str):
         tests = split_tests(tests)
     problem = {'title': title, 'topic': topic, 'difficulty': difficulty}
     if module:
         problem['module'] = module
+    problem['description'] = description.strip()
+    if related:
+        problem['related'] = list(related)
     problem.update({
-        'description': description.strip(),
         'statement': statement.strip('\n'),
         'starter': starter.strip('\n') + '\n',
         'tests': tests,

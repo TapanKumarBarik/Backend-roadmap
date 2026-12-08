@@ -272,6 +272,9 @@ figure.diagram { padding: 12px 12px 8px; border: 1px solid #ece6da; border-radiu
 figure.diagram svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
 figure.diagram figcaption { margin-top: 8px; font-size: 8pt; color: #475569; }
 figure.diagram .sub { font-size: 10.5px; color: #64748b; font-weight: 400; }
+/* A :::dark node: Mermaid gives the node its class name, but its classDef colour does not reach the <b> title of a "Title|small print" label. */
+figure.diagram .node.dark .nodeLabel, figure.diagram .node.dark b { color: #ffffff; }
+figure.diagram .node.dark .sub { color: #cbd5e1; }
 figure.pseudo { padding: 0; border-radius: 8px; background: #1e293b; overflow: hidden; break-inside: avoid; }
 figure.pseudo figcaption { padding: 6px 12px 0; font-size: 7pt; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #94a3b8; }
 figure.pseudo pre { margin: 0; padding: 6px 12px 10px; font: 400 8.2pt/1.55 "JetBrains Mono", Consolas, monospace; color: #e2e8f0; white-space: pre-wrap; }

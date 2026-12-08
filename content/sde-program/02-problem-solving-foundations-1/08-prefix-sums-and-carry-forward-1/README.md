@@ -22,7 +22,7 @@
 | Closest MinMax | Code | Medium | *Soon* |
 | Special Subsequences "AG" | Code | Easy | *Soon* |
 | Pattern Printing -2 | Code | Very Easy | *Soon* |
-| Pattern Printing -1 | Code | Very Easy | *Soon* |
+| Pattern Printing -1 | Code | Very Easy | [Solve it now](/practice/code/number-triangle-pattern/) |
 | Arithmetic Progression? | Code | Very Easy | *Soon* |
 | Equilibrium index of an array | Code | Medium | *Soon* |
 

@@ -1,0 +1,40 @@
+{
+  "title": "At Least Two Greater",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/01-introduction-to-problem-solving/README.md",
+  "description": "Return the values that have at least two greater values in the list, in their original order, in one pass.",
+  "related": [
+    {
+      "slug": "smaller-and-greater",
+      "why": "The warm-up: which values are neither the minimum nor the maximum."
+    },
+    {
+      "slug": "kth-largest-element",
+      "why": "The general question behind this one: the k-th largest value, for any k, with a heap."
+    }
+  ],
+  "statement": "Write `at_least_two_greater(nums)`. The values in `nums` are **distinct** integers (no value appears twice). Return a list of the values that have **at least two values greater than them** in `nums`, in the **order they appear** in `nums`.\n\n- A list with fewer than three values has no such value: return `[]`.\n- Values may be negative.\n\n**Examples**\n\n```python\nat_least_two_greater([1, 2, 3, 4, 5])   # [1, 2, 3]\nat_least_two_greater([5, 1, 4, 2, 3])   # [1, 2, 3]\nat_least_two_greater([7, 9, 8])         # [7]\nat_least_two_greater([10, -3])          # []\n```\n\n`nums` can hold 200,000 values. Counting, for each value, how many are greater is O(n²) and too slow; aim for O(n).",
+  "starter": "def at_least_two_greater(nums):\n    \"\"\"Return the values of nums (distinct integers) that have at least two greater values, in their original order.\"\"\"\n    ...\n",
+  "tests": [
+    "assert at_least_two_greater([1, 2, 3, 4, 5]) == [1, 2, 3]",
+    "assert at_least_two_greater([5, 1, 4, 2, 3]) == [1, 2, 3]",
+    "assert at_least_two_greater([7, 9, 8]) == [7]",
+    "assert at_least_two_greater([10, -3]) == []",
+    "assert at_least_two_greater([]) == []",
+    "assert at_least_two_greater([4]) == []",
+    "assert at_least_two_greater([9, 8, 1]) == [1]",
+    "assert at_least_two_greater([2, 10, 3, 9]) == [2, 3]",
+    "assert at_least_two_greater([-1, -8, -3, -5]) == [-8, -5]",
+    "assert at_least_two_greater([3, 1, 2]) == [1]",
+    "falling = list(range(200_000, 0, -1))",
+    "assert at_least_two_greater(falling) == list(range(199_998, 0, -1)), \"wrong or too slow for 200,000 values\""
+  ],
+  "hints": [
+    "Which values do *not* have two greater values? There are only two of them, whatever the list.",
+    "The largest value has nothing above it and the second largest has one. Every other value has at least those two above it. Find the two largest in one pass.",
+    "Keep `first` and `second`. When a value beats `first`, the old `first` becomes `second` **before** you overwrite it; when it only beats `second`, replace `second`. Start both below every possible value, for example at `float(\"-inf\")`."
+  ],
+  "solution": "def at_least_two_greater(nums):\n    first = second = float(\"-inf\")             # the largest and second largest so far\n    for x in nums:\n        if x > first:\n            first, second = x, first           # the old largest becomes the second largest\n        elif x > second:\n            second = x\n    return [x for x in nums if x != first and x != second]\n",
+  "explanation": "**The idea.** Flip the question. Instead of counting greater values for every item (O(n²)), ask which items fail: only the largest value (nothing above it) and the second largest (one above it). Everything else has those two above it. Find both in one pass and keep everything else, in order.\n\n**Complexity.** Two passes: O(n) time. The answer list is the only extra space.\n\n**Other ways.** `top = sorted(nums)[-2:]` then filter: O(n log n), simple and fine at this size. `heapq.nlargest(2, nums)` is O(n) too.\n\n**Mistakes to avoid.** Updating `first` before saving it into `second` (the old largest is lost). Starting `first` and `second` at `0`, which breaks on a list of negative numbers. Returning the values sorted instead of in their original order."
+}

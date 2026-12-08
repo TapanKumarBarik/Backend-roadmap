@@ -1,0 +1,34 @@
+{
+  "title": "Pattern Printing: Number Triangle",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/01-introduction-to-problem-solving/README.md",
+  "description": "Build a number triangle row by row with nested loops, and see why its work grows like n squared.",
+  "related": [
+    {
+      "slug": "pascals-triangle",
+      "why": "Another triangle built row by row, where each row is computed from the one above."
+    }
+  ],
+  "statement": "Write `number_triangle(n)`. Return the rows of a number triangle as a **list of strings**: row `i` (for `i` from 1 to `n`) holds the numbers `1` to `i`, separated by **single spaces**, with no space at either end.\n\n- `n` is between `0` and `300`. `number_triangle(0)` is `[]`.\n\n**Example**\n\n```python\nnumber_triangle(4)     # [\"1\", \"1 2\", \"1 2 3\", \"1 2 3 4\"]\n\nfor row in number_triangle(4):\n    print(row)\n# 1\n# 1 2\n# 1 2 3\n# 1 2 3 4\n```",
+  "starter": "def number_triangle(n):\n    \"\"\"Return the rows of a number triangle: row i holds 1 to i, separated by single spaces.\"\"\"\n    ...\n",
+  "tests": [
+    "assert number_triangle(4) == [\"1\", \"1 2\", \"1 2 3\", \"1 2 3 4\"]",
+    "assert number_triangle(1) == [\"1\"]",
+    "assert number_triangle(0) == []",
+    "assert number_triangle(2) == [\"1\", \"1 2\"]",
+    "assert number_triangle(12)[9] == \"1 2 3 4 5 6 7 8 9 10\"",
+    "assert number_triangle(12)[-1] == \"1 2 3 4 5 6 7 8 9 10 11 12\"",
+    "assert all(row == row.strip() and \"  \" not in row for row in number_triangle(30)), \"single spaces, none at either end\"",
+    "big = number_triangle(300)",
+    "assert len(big) == 300",
+    "assert sum(len(row.split()) for row in big) == 300 * 301 // 2"
+  ],
+  "hints": [
+    "One loop for the rows, from 1 to `n`, and inside it one for the numbers of that row, from 1 to the row's number.",
+    "Build each row as a list of strings and join it with `\" \".join(...)`: that puts exactly one space between numbers and none at the ends.",
+    "Python's `range(1, i)` stops at `i - 1`: the row should end at `i`, so use `range(1, i + 1)`."
+  ],
+  "solution": "def number_triangle(n):\n    rows = []\n    for i in range(1, n + 1):                                   # n rows\n        rows.append(\" \".join(str(j) for j in range(1, i + 1)))  # row i holds 1 to i\n    return rows\n",
+  "explanation": "**The idea.** Two nested loops: the outer one picks the row, the inner one writes the numbers of that row. Joining with a single space avoids trailing spaces.\n\n**Complexity.** Row `i` has `i` numbers, so the whole triangle has 1 + 2 + ... + n = n(n + 1)/2 numbers: O(n²). Here that is also the size of the answer, so no solution can do better: you cannot write n²/2 numbers in fewer steps.\n\n**Mistakes to avoid.** An inner range that stops one short (`range(1, i)`). Building rows with `+= str(j) + \" \"`, which leaves a trailing space. Printing inside the function instead of returning the rows.\n\n**Follow-up.** Right-align it (pad each row on the left), or print a pyramid: same loops, different padding."
+}

@@ -1,0 +1,40 @@
+{
+  "title": "Smaller and Greater",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/01-introduction-to-problem-solving/README.md",
+  "description": "Count the values that have both a smaller and a greater value somewhere in the list, in one pass.",
+  "related": [
+    {
+      "slug": "at-least-two-greater",
+      "why": "The same move one step further: only the two largest values lack two greater ones."
+    },
+    {
+      "slug": "minimum-picks",
+      "why": "Another single pass that keeps a running minimum and maximum, this time of the odds and the evens."
+    }
+  ],
+  "statement": "Write `smaller_and_greater(nums)`. Return how many items `x` of the list `nums` have **at least one item strictly smaller** than `x` and **at least one item strictly greater** than `x` somewhere in the list.\n\n- Count every position: if a qualifying value appears three times, it counts three times.\n- The values are integers; they may be negative and may repeat. An empty list gives `0`.\n\n**Examples**\n\n```python\nsmaller_and_greater([1, 2, 3])                  # 1\nsmaller_and_greater([3, 1, 4, 1, 5, 9, 2, 6])   # 5\nsmaller_and_greater([5, 5, 5])                  # 0\nsmaller_and_greater([])                         # 0\n```\n\nIn the first, only 2 qualifies. In the second, the two 1s have nothing smaller and 9 has nothing greater; the other five qualify. In the third, nothing is strictly smaller or greater than 5.\n\n`nums` can hold 200,000 items, so checking every item against every other one is too slow. Aim for O(n).",
+  "starter": "def smaller_and_greater(nums):\n    \"\"\"Return how many items have a strictly smaller and a strictly greater item in nums.\"\"\"\n    ...\n",
+  "tests": [
+    "assert smaller_and_greater([1, 2, 3]) == 1",
+    "assert smaller_and_greater([3, 1, 4, 1, 5, 9, 2, 6]) == 5",
+    "assert smaller_and_greater([5, 5, 5]) == 0",
+    "assert smaller_and_greater([]) == 0",
+    "assert smaller_and_greater([7]) == 0",
+    "assert smaller_and_greater([1, 2]) == 0",
+    "assert smaller_and_greater([2, 2, 3, 1, 1, 3]) == 2",
+    "assert smaller_and_greater([-5, -1, -3]) == 1",
+    "assert smaller_and_greater([0, -2, 0, 4, 0]) == 3",
+    "rising = list(range(200_000))\nheavy_ends = [0] * 1000 + list(range(1, 100_000)) + [100_000] * 1000",
+    "assert smaller_and_greater(rising) == 199_998, \"wrong or too slow for 200,000 items\"",
+    "assert smaller_and_greater(heavy_ends) == 99_999, \"every copy of the minimum and of the maximum is left out\""
+  ],
+  "hints": [
+    "When does an item have something strictly smaller than it in the list? Think about the smallest value of all.",
+    "Only the minimum has nothing smaller, and only the maximum has nothing greater. Find the two once, before you count.",
+    "Count the items strictly between the minimum and the maximum. If all values are equal, nothing is between them. And `min([])` raises an error, so answer an empty list first."
+  ],
+  "solution": "def smaller_and_greater(nums):\n    if not nums:\n        return 0\n    low, high = min(nums), max(nums)          # found once, not once per item\n    return sum(1 for x in nums if low < x < high)\n",
+  "explanation": "**The idea.** The brute force asks, for every item, \"is there anything smaller? anything greater?\", and scans the list each time: O(n²). But the answers never change: an item has something smaller unless it *is* the minimum, and something greater unless it *is* the maximum. So find the minimum and the maximum once and count the items strictly between them.\n\n**Complexity.** Two passes for `min` and `max` and one to count: O(n) time, O(1) extra space.\n\n**Mistakes to avoid.** Using `<=` instead of `<` (an item equal to the minimum has nothing *strictly* smaller). Removing only one copy of the minimum and the maximum: every copy is excluded. Calling `min` on an empty list. Returning `len(nums) - 2`, which is wrong whenever the minimum or maximum repeats, or all values are equal.\n\n**Check it.** A stress test against the brute force on short random lists of small numbers finds every one of those mistakes in seconds; the lecture shows how."
+}

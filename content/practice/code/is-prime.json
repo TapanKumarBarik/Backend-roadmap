@@ -1,0 +1,47 @@
+{
+  "title": "Is It Prime?",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/01-introduction-to-problem-solving/README.md",
+  "description": "Test whether a number up to 10^12 is prime by trial division up to its square root, stopping at the first factor.",
+  "related": [
+    {
+      "slug": "count-factors",
+      "why": "The same square-root loop, counting every factor pair instead of stopping at the first."
+    },
+    {
+      "slug": "count-primes",
+      "why": "Every prime below n at once: crossing out multiples beats testing numbers one by one."
+    },
+    {
+      "slug": "integer-square-root",
+      "why": "The square root this loop stops at, found exactly, then with binary search."
+    }
+  ],
+  "statement": "Write `is_prime(n)`. Return `True` if `n` is a **prime**, a whole number greater than 1 whose only factors are 1 and itself, and `False` otherwise.\n\n- `n` is an integer with `-1000 ≤ n ≤ 10¹²`. Zero, one and negative numbers are not prime.\n\n**Examples**\n\n```python\nis_prime(2)      # True\nis_prime(1)      # False\nis_prime(91)     # False  (7 × 13)\nis_prime(97)     # True\n```\n\nThe largest `n` needs about √n = 10⁶ tries at most; trying every number up to `n` is far too slow.",
+  "starter": "def is_prime(n):\n    \"\"\"Return True if n is prime (-1000 <= n <= 10**12).\"\"\"\n    ...\n",
+  "tests": [
+    "assert is_prime(2) is True",
+    "assert is_prime(1) is False",
+    "assert is_prime(91) is False",
+    "assert is_prime(97) is True",
+    "assert is_prime(0) is False",
+    "assert is_prime(-7) is False",
+    "assert is_prime(3) is True",
+    "assert is_prime(4) is False",
+    "assert is_prime(9) is False",
+    "assert is_prime(121) is False",
+    "assert is_prime(7919) is True",
+    "assert [n for n in range(100) if is_prime(n)] == [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97]",
+    "assert is_prime(2**31 - 1) is True",
+    "assert is_prime(999_999_999_989) is True, \"wrong or too slow for the largest prime below 10**12\"",
+    "assert is_prime(999_962_000_357) is False, \"999,983 x 999,979: its smallest factor is near the square root\""
+  ],
+  "hints": [
+    "Handle the small cases first: everything below 2 is not prime, and 2 is.",
+    "You do not need every factor, only one between 2 and √n. Try candidates while `i * i <= n` and return `False` at the first one that divides `n`.",
+    "After checking 2, try only odd candidates: half the work. Return a real `True` or `False`, not a number."
+  ],
+  "solution": "def is_prime(n):\n    if n < 2:\n        return False          # 0, 1 and negative numbers\n    if n < 4:\n        return True           # 2 and 3\n    if n % 2 == 0:\n        return False          # even and not 2\n    i = 3\n    while i * i <= n:         # a composite n has a factor no bigger than sqrt(n)\n        if n % i == 0:\n            return False\n        i += 2                # odd candidates only\n    return True\n",
+  "explanation": "**The idea.** Trial division: look for a factor between 2 and √n, and stop at the first one. It is enough to go up to √n because if n = a × b with both a and b bigger than √n, the product would be bigger than n; so a composite number always has a factor no bigger than its square root.\n\n**Complexity.** About √n / 2 tries with odd candidates only: 5 × 10⁵ for the largest primes here. For numbers with hundreds of digits (as in cryptography), trial division is hopeless and probabilistic tests such as Miller-Rabin are used instead.\n\n**A further trick.** Every prime above 3 is one more or one less than a multiple of 6 (the other four remainders are divisible by 2 or 3), so trying only `6k - 1` and `6k + 1` cuts the work to a third.\n\n**Mistakes to avoid.** Calling 1 prime, or forgetting 2. Stopping at the first odd number that is *not* a factor. A float square root bound that misses the last candidate: keep `i * i <= n`. The last test, the product of two primes near a million, catches solutions that only try small primes."
+}

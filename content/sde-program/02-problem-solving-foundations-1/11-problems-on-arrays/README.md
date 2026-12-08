@@ -19,7 +19,7 @@
 |---|---|---|---|
 | Search in a row wise and column wise sorted matrix | Code | Medium | *Soon* |
 | Length of longest consecutive ones | Code | Medium | *Soon* |
-| Pattern Printing -1 | Code | Very Easy | *Soon* |
+| Pattern Printing -1 | Code | Very Easy | [Solve it now](/practice/code/number-triangle-pattern/) |
 | Pattern Printing -2 | Code | Very Easy | *Soon* |
 | Spiral Order Matrix II | Code | Easy | *Soon* |
 | Row with maximum number of ones | Code | Very Easy | *Soon* |

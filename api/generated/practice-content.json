@@ -18222,6 +18222,46 @@
    "solution": "def run_agent(llm, tools, question, max_steps=5):\n    messages = [{\"role\": \"user\", \"content\": question}]\n    steps = 0\n    while steps < max_steps:\n        reply = llm(list(messages))                 # the model gets a copy, so it cannot change our record\n        steps += 1\n        if \"final\" in reply:\n            messages.append({\"role\": \"assistant\", \"content\": reply[\"final\"]})\n            return {\"answer\": reply[\"final\"], \"steps\": steps, \"messages\": messages}\n\n        name, args = reply[\"tool\"], reply.get(\"args\", {})\n        messages.append({\"role\": \"assistant\", \"tool\": name, \"args\": args})\n        if name not in tools:\n            content = f\"error: unknown tool {name}\"\n        else:\n            try:\n                content = str(tools[name](**args))\n            except Exception as error:               # tell the model what went wrong; it may be able to fix its call\n                content = f\"error: {type(error).__name__}: {error}\"\n        messages.append({\"role\": \"tool\", \"name\": name, \"content\": content})\n    return {\"answer\": None, \"steps\": steps, \"messages\": messages}\n",
    "explanation": "**The idea.** The agent is nothing more than a `while` loop around the model: ask, act, observe, repeat. Everything an \"agent framework\" adds (planning, memory, many tools) is built on this loop, so it is worth being able to write it from scratch.\n\n**Two things make it safe to run.** *A step limit*: models sometimes loop forever, calling the same tool over and over, and every step costs tokens and time; the cap guarantees the loop ends and that the caller finds out (`answer` is `None`). *Errors become observations*: a model that asks for a tool that does not exist, or passes bad arguments, should be told so in the conversation, because it can often correct itself on the next step. Raising an exception would crash the whole run instead.\n\n**What a real loop adds.** Validating the model's reply (it may return neither a tool nor an answer); a limit on total tokens or cost, not only steps; detecting repeated identical calls; timeouts on tools; permission checks before a tool with side effects runs; and logging every step, because the trace is how you debug an agent.\n\n**Complexity.** One model call per step: the loop's cost is `max_steps` times the model's.\n\n**Usual mistakes.** Passing the live message list to the model (it can see, and mutate, what the loop appends later); letting a tool exception escape; an off-by-one that allows `max_steps + 1` calls; not appending the assistant's tool request, so the conversation the model sees has results with no request."
   },
+  "at-least-two-greater": {
+   "title": "At Least Two Greater",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/01-introduction-to-problem-solving/README.md",
+   "description": "Return the values that have at least two greater values in the list, in their original order, in one pass.",
+   "related": [
+    {
+     "slug": "smaller-and-greater",
+     "why": "The warm-up: which values are neither the minimum nor the maximum."
+    },
+    {
+     "slug": "kth-largest-element",
+     "why": "The general question behind this one: the k-th largest value, for any k, with a heap."
+    }
+   ],
+   "statement": "Write `at_least_two_greater(nums)`. The values in `nums` are **distinct** integers (no value appears twice). Return a list of the values that have **at least two values greater than them** in `nums`, in the **order they appear** in `nums`.\n\n- A list with fewer than three values has no such value: return `[]`.\n- Values may be negative.\n\n**Examples**\n\n```python\nat_least_two_greater([1, 2, 3, 4, 5])   # [1, 2, 3]\nat_least_two_greater([5, 1, 4, 2, 3])   # [1, 2, 3]\nat_least_two_greater([7, 9, 8])         # [7]\nat_least_two_greater([10, -3])          # []\n```\n\n`nums` can hold 200,000 values. Counting, for each value, how many are greater is O(n²) and too slow; aim for O(n).",
+   "starter": "def at_least_two_greater(nums):\n    \"\"\"Return the values of nums (distinct integers) that have at least two greater values, in their original order.\"\"\"\n    ...\n",
+   "tests": [
+    "assert at_least_two_greater([1, 2, 3, 4, 5]) == [1, 2, 3]",
+    "assert at_least_two_greater([5, 1, 4, 2, 3]) == [1, 2, 3]",
+    "assert at_least_two_greater([7, 9, 8]) == [7]",
+    "assert at_least_two_greater([10, -3]) == []",
+    "assert at_least_two_greater([]) == []",
+    "assert at_least_two_greater([4]) == []",
+    "assert at_least_two_greater([9, 8, 1]) == [1]",
+    "assert at_least_two_greater([2, 10, 3, 9]) == [2, 3]",
+    "assert at_least_two_greater([-1, -8, -3, -5]) == [-8, -5]",
+    "assert at_least_two_greater([3, 1, 2]) == [1]",
+    "falling = list(range(200_000, 0, -1))",
+    "assert at_least_two_greater(falling) == list(range(199_998, 0, -1)), \"wrong or too slow for 200,000 values\""
+   ],
+   "hints": [
+    "Which values do *not* have two greater values? There are only two of them, whatever the list.",
+    "The largest value has nothing above it and the second largest has one. Every other value has at least those two above it. Find the two largest in one pass.",
+    "Keep `first` and `second`. When a value beats `first`, the old `first` becomes `second` **before** you overwrite it; when it only beats `second`, replace `second`. Start both below every possible value, for example at `float(\"-inf\")`."
+   ],
+   "solution": "def at_least_two_greater(nums):\n    first = second = float(\"-inf\")             # the largest and second largest so far\n    for x in nums:\n        if x > first:\n            first, second = x, first           # the old largest becomes the second largest\n        elif x > second:\n            second = x\n    return [x for x in nums if x != first and x != second]\n",
+   "explanation": "**The idea.** Flip the question. Instead of counting greater values for every item (O(n²)), ask which items fail: only the largest value (nothing above it) and the second largest (one above it). Everything else has those two above it. Find both in one pass and keep everything else, in order.\n\n**Complexity.** Two passes: O(n) time. The answer list is the only extra space.\n\n**Other ways.** `top = sorted(nums)[-2:]` then filter: O(n log n), simple and fine at this size. `heapq.nlargest(2, nums)` is O(n) too.\n\n**Mistakes to avoid.** Updating `first` before saving it into `second` (the old largest is lost). Starting `first` and `second` at `0`, which breaks on a list of negative numbers. Returning the values sorted instead of in their original order."
+  },
   "average-order-value-by-country": {
    "title": "Average Order Value by Country",
    "topic": "sql-joins-aggregates",
@@ -19632,6 +19672,46 @@
    ],
    "solution": "SELECT feature, COUNT(*) AS calls, ROUND(SUM(cost_usd), 4) AS cost\nFROM llm_calls\nGROUP BY feature\nORDER BY cost DESC, feature;\n",
    "explanation": "**The idea.** `GROUP BY feature` makes one row per feature and the aggregates (`COUNT(*)`, `SUM`) are computed over each group. This is the first question anyone asks of LLM telemetry: *where is the money going?*\n\n**Worth knowing.** Failed calls are in the table with a cost of 0, so they add to `calls` but not to `cost`; if you wanted cost per *successful* call you would divide by `COUNT(*) FILTER (WHERE status = 'ok')` (or a `SUM(CASE ...)`).\n\n**Usual mistakes.** Selecting a column that is neither grouped nor aggregated (SQLite lets you, other databases refuse, and the value it shows is arbitrary); rounding each row instead of the total."
+  },
+  "count-factors": {
+   "title": "Count the Factors",
+   "topic": "math-and-bits",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/01-introduction-to-problem-solving/README.md",
+   "description": "Count the divisors of a number up to 10^12 in about √n steps, using factor pairs.",
+   "related": [
+    {
+     "slug": "is-prime",
+     "why": "The same square-root loop, stopping at the first factor instead of counting them all."
+    },
+    {
+     "slug": "count-primes",
+     "why": "When you need every prime below n at once: the sieve of Eratosthenes."
+    }
+   ],
+   "statement": "Write `count_factors(n)`. Return how many positive integers divide `n` exactly (its **factors**, or divisors).\n\n- `1 ≤ n ≤ 10¹²`.\n\n**Examples**\n\n```python\ncount_factors(1)      # 1\ncount_factors(12)     # 6\ncount_factors(36)     # 9\ncount_factors(97)     # 2\n```\n\nThe factors of 12 are 1, 2, 3, 4, 6 and 12; of 36, the nine numbers 1, 2, 3, 4, 6, 9, 12, 18 and 36; 97 is prime, so just 1 and 97.\n\nTrying every number from 1 to `n` is up to 10¹² steps, far too slow. Aim for about √n steps: a million for the largest `n`.",
+   "starter": "def count_factors(n):\n    \"\"\"Return how many positive integers divide n exactly (1 <= n <= 10**12).\"\"\"\n    ...\n",
+   "tests": [
+    "assert count_factors(1) == 1",
+    "assert count_factors(12) == 6",
+    "assert count_factors(36) == 9",
+    "assert count_factors(97) == 2",
+    "assert count_factors(2) == 2",
+    "assert count_factors(49) == 3",
+    "assert count_factors(100) == 9",
+    "assert count_factors(2**20) == 21",
+    "assert count_factors(720_720) == 240",
+    "assert count_factors(10**10) == 121",
+    "assert count_factors(999_999_999_989) == 2, \"wrong or too slow for a prime near 10**12\"",
+    "assert count_factors(963_761_198_400) == 6720, \"wrong or too slow for a number with many factors\""
+   ],
+   "hints": [
+    "If `i` divides `n`, what other number must also divide `n`?",
+    "Factors come in pairs `i` and `n // i`, and the smaller of each pair is at most √n. Loop `i` while `i * i <= n` and count two factors for every `i` that divides `n`.",
+    "When `n` is a perfect square, the middle pair is one number twice (6 × 6 = 36): count it once. Keep the loop test as `i * i <= n`, in whole numbers."
+   ],
+   "solution": "def count_factors(n):\n    count = 0\n    i = 1\n    while i * i <= n:                    # the smaller factor of every pair is at most sqrt(n)\n        if n % i == 0:\n            count += 1 if i * i == n else 2   # i and n // i, or one number when they are equal\n        i += 1\n    return count\n",
+   "explanation": "**The idea.** If `i` divides `n`, so does `n // i`: factors come in pairs whose product is `n`. In each pair the smaller number is at most √n (if both were bigger, their product would be bigger than `n`). So trying `i` up to √n finds the smaller member of every pair, and the larger one comes free. Count 2 per pair, and 1 for the middle of a perfect square.\n\n**Complexity.** About √n steps: 10⁶ for n = 10¹², against 10¹² for the loop over every number.\n\n**Other ways.** Break `n` into primes, n = p₁^a₁ × p₂^a₂ × ..., and the number of factors is (a₁ + 1)(a₂ + 1)...; for 720,720 = 2⁴ × 3² × 5 × 7 × 11 × 13 that is 5 × 3 × 2 × 2 × 2 × 2 = 240. Finding the primes also takes about √n steps, but it is the method to know when you need the count for many numbers.\n\n**Mistakes to avoid.** Counting the root of a perfect square twice. Stopping one short with `range(1, int(n ** 0.5))`. Looping to `n // 2` (still O(n))."
   },
   "count-min-sketch": {
    "title": "Count-Min Sketch Frequency Estimator",
@@ -23375,6 +23455,53 @@
    ],
    "solution": "from collections import deque\n\n\ndef is_bipartite(graph):\n    side = [None] * len(graph)               # None = not met yet, otherwise 0 or 1\n    for start in range(len(graph)):          # every separate piece of the graph needs its own search\n        if side[start] is not None:\n            continue\n        side[start] = 0\n        queue = deque([start])\n        while queue:\n            node = queue.popleft()\n            for neighbor in graph[node]:\n                if side[neighbor] is None:\n                    side[neighbor] = 1 - side[node]      # a neighbor must be in the other group\n                    queue.append(neighbor)\n                elif side[neighbor] == side[node]:       # two connected nodes forced into the same group\n                    return False\n    return True\n",
    "explanation": "**The idea.** Splitting the nodes into two groups with every edge between the groups is the same as painting them with two colors so that no edge joins two nodes of the same color. Once one node of a connected piece has a color, all its neighbors are forced to the other color, and so on outward. So search the graph (breadth first here, depth first works too), painting each new node the opposite color of the node you reached it from. If you ever look at a neighbor that is already painted the same color as the current node, the answer is `False`.\n\n**Odd cycles.** A graph is bipartite exactly when it has no cycle of odd length: going around an odd cycle forces the same color on two neighbors. That is also why a triangle fails and a square works.\n\n**Separate pieces.** One search only reaches the nodes connected to its start. Start a new search from every node that is still unpainted, or a bad piece that is not connected to node 0 goes unnoticed. Lonely nodes need nothing.\n\n**Complexity.** O(V + E) time and O(V) space. Follow-up: return the two groups, not just the yes/no. The same coloring decides \"can these people be split into two teams if some pairs dislike each other?\"."
+  },
+  "is-prime": {
+   "title": "Is It Prime?",
+   "topic": "math-and-bits",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/01-introduction-to-problem-solving/README.md",
+   "description": "Test whether a number up to 10^12 is prime by trial division up to its square root, stopping at the first factor.",
+   "related": [
+    {
+     "slug": "count-factors",
+     "why": "The same square-root loop, counting every factor pair instead of stopping at the first."
+    },
+    {
+     "slug": "count-primes",
+     "why": "Every prime below n at once: crossing out multiples beats testing numbers one by one."
+    },
+    {
+     "slug": "integer-square-root",
+     "why": "The square root this loop stops at, found exactly, then with binary search."
+    }
+   ],
+   "statement": "Write `is_prime(n)`. Return `True` if `n` is a **prime**, a whole number greater than 1 whose only factors are 1 and itself, and `False` otherwise.\n\n- `n` is an integer with `-1000 ≤ n ≤ 10¹²`. Zero, one and negative numbers are not prime.\n\n**Examples**\n\n```python\nis_prime(2)      # True\nis_prime(1)      # False\nis_prime(91)     # False  (7 × 13)\nis_prime(97)     # True\n```\n\nThe largest `n` needs about √n = 10⁶ tries at most; trying every number up to `n` is far too slow.",
+   "starter": "def is_prime(n):\n    \"\"\"Return True if n is prime (-1000 <= n <= 10**12).\"\"\"\n    ...\n",
+   "tests": [
+    "assert is_prime(2) is True",
+    "assert is_prime(1) is False",
+    "assert is_prime(91) is False",
+    "assert is_prime(97) is True",
+    "assert is_prime(0) is False",
+    "assert is_prime(-7) is False",
+    "assert is_prime(3) is True",
+    "assert is_prime(4) is False",
+    "assert is_prime(9) is False",
+    "assert is_prime(121) is False",
+    "assert is_prime(7919) is True",
+    "assert [n for n in range(100) if is_prime(n)] == [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97]",
+    "assert is_prime(2**31 - 1) is True",
+    "assert is_prime(999_999_999_989) is True, \"wrong or too slow for the largest prime below 10**12\"",
+    "assert is_prime(999_962_000_357) is False, \"999,983 x 999,979: its smallest factor is near the square root\""
+   ],
+   "hints": [
+    "Handle the small cases first: everything below 2 is not prime, and 2 is.",
+    "You do not need every factor, only one between 2 and √n. Try candidates while `i * i <= n` and return `False` at the first one that divides `n`.",
+    "After checking 2, try only odd candidates: half the work. Return a real `True` or `False`, not a number."
+   ],
+   "solution": "def is_prime(n):\n    if n < 2:\n        return False          # 0, 1 and negative numbers\n    if n < 4:\n        return True           # 2 and 3\n    if n % 2 == 0:\n        return False          # even and not 2\n    i = 3\n    while i * i <= n:         # a composite n has a factor no bigger than sqrt(n)\n        if n % i == 0:\n            return False\n        i += 2                # odd candidates only\n    return True\n",
+   "explanation": "**The idea.** Trial division: look for a factor between 2 and √n, and stop at the first one. It is enough to go up to √n because if n = a × b with both a and b bigger than √n, the product would be bigger than n; so a composite number always has a factor no bigger than its square root.\n\n**Complexity.** About √n / 2 tries with odd candidates only: 5 × 10⁵ for the largest primes here. For numbers with hundreds of digits (as in cryptography), trial division is hopeless and probabilistic tests such as Miller-Rabin are used instead.\n\n**A further trick.** Every prime above 3 is one more or one less than a multiple of 6 (the other four remainders are divisible by 2 or 3), so trying only `6k - 1` and `6k + 1` cuts the work to a third.\n\n**Mistakes to avoid.** Calling 1 prime, or forgetting 2. Stopping at the first odd number that is *not* a factor. A float square root bound that misses the last candidate: keep `i * i <= n`. The last test, the product of two primes near a million, catches solutions that only try small primes."
   },
   "is-subsequence": {
    "title": "Is Subsequence",
@@ -30700,6 +30827,41 @@
    "solution": "class MinStack:\n    def __init__(self):\n        self._items = []   # (value, smallest value in the stack up to and including it)\n\n    def push(self, x):\n        smallest = x if not self._items else min(x, self._items[-1][1])\n        self._items.append((x, smallest))\n\n    def pop(self):\n        return self._items.pop()[0]\n\n    def top(self):\n        return self._items[-1][0]\n\n    def get_min(self):\n        return self._items[-1][1]\n",
    "explanation": "**The idea.** Scanning for the minimum is O(n). Instead, store the answer next to each element: when you push `x`, also record the smallest value in the stack *at that moment*. The minimum of the whole stack is then always the one recorded on the top element, and popping simply discards it, which restores the previous minimum automatically.\n\n**Two ways to store it.** A tuple `(value, minimum_so_far)` per element, as here, or a second stack that only gets a value pushed when it is `<=` the current minimum. The second uses less memory when the minimum rarely changes; note the `<=` (not `<`), or duplicates of the minimum break it.\n\n**Complexity.** Every operation is O(1). Space is O(n)."
   },
+  "minimum-picks": {
+   "title": "Minimum Picks",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/01-introduction-to-problem-solving/README.md",
+   "description": "Subtract the smallest odd number from the largest even number of a list, in one pass, negatives included.",
+   "related": [
+    {
+     "slug": "smaller-and-greater",
+     "why": "The same running minimum and maximum, over the whole list."
+    }
+   ],
+   "statement": "Write `minimum_picks(nums)`. Return the **largest even number** in `nums` minus the **smallest odd number** in `nums`.\n\n- `nums` holds at least one even and at least one odd number.\n- Values may be negative. Zero is even; `-7` is odd.\n\n**Examples**\n\n```python\nminimum_picks([0, 2, 9, 3, 7, 4])    # 1    (4 - 3)\nminimum_picks([-4, -7, 10, -1])      # 17   (10 - (-7))\nminimum_picks([-2, 3])               # -5   (-2 - 3)\n```\n\n`nums` can hold 200,000 numbers: one pass is enough.",
+   "starter": "def minimum_picks(nums):\n    \"\"\"Return the largest even number in nums minus the smallest odd number in nums.\"\"\"\n    ...\n",
+   "tests": [
+    "assert minimum_picks([0, 2, 9, 3, 7, 4]) == 1",
+    "assert minimum_picks([-4, -7, 10, -1]) == 17",
+    "assert minimum_picks([-2, 3]) == -5",
+    "assert minimum_picks([5, 6]) == 1",
+    "assert minimum_picks([1, 1, 2]) == 1",
+    "assert minimum_picks([-10, 3, -8, 11]) == -11",
+    "assert minimum_picks([7, 5, 9, 0]) == -5",
+    "assert minimum_picks([-3, -9, -4, -6]) == 5",
+    "assert minimum_picks([10**9, -(10**9) + 1]) == 2 * 10**9 - 1",
+    "wide = list(range(-100_000, 100_000))",
+    "assert minimum_picks(wide) == 199_997, \"wrong or too slow for 200,000 numbers\""
+   ],
+   "hints": [
+    "Keep two running values as you walk the list: the largest even so far and the smallest odd so far.",
+    "Do not start them at `0`: if every even number is negative, a largest even of `0` is wrong. Start at `None` (nothing seen yet) or at minus and plus infinity.",
+    "Test evenness with `x % 2 == 0`. In Python `-7 % 2` is `1`, so `x % 2 == 1` happens to work for odds, but in JavaScript and Java it is `-1`: \"not even\" is the safe test everywhere."
+   ],
+   "solution": "def minimum_picks(nums):\n    largest_even = None\n    smallest_odd = None\n    for x in nums:\n        if x % 2 == 0:\n            if largest_even is None or x > largest_even:\n                largest_even = x\n        elif smallest_odd is None or x < smallest_odd:\n            smallest_odd = x\n    return largest_even - smallest_odd\n",
+   "explanation": "**The idea.** One pass with two running values: the largest even number seen so far and the smallest odd one. Each item updates at most one of them.\n\n**Complexity.** O(n) time, O(1) space.\n\n**Other ways.** `max(x for x in nums if x % 2 == 0) - min(x for x in nums if x % 2)`: two passes, still O(n), and short.\n\n**Mistakes to avoid.** Starting the running values at `0` (wrong when all evens are negative or all odds are positive). Testing oddness with `x % 2 == 1` in a language where the remainder of a negative number is negative. Mixing up which one is subtracted: it is largest even **minus** smallest odd, and the answer can be negative."
+  },
   "minimum-size-subarray-sum": {
    "title": "Minimum Size Subarray Sum",
    "topic": "two-pointers-and-sliding-window",
@@ -31076,6 +31238,40 @@
    ],
    "solution": "def num_islands(grid):\n    rows = len(grid)\n    cols = len(grid[0]) if rows else 0\n    seen = set()\n    islands = 0\n    for r in range(rows):\n        for c in range(cols):\n            if grid[r][c] == 1 and (r, c) not in seen:\n                islands += 1                   # land that no earlier island reached: a new island\n                seen.add((r, c))\n                stack = [(r, c)]\n                while stack:                   # visit all the land connected to it\n                    row, col = stack.pop()\n                    for nr, nc in ((row + 1, col), (row - 1, col), (row, col + 1), (row, col - 1)):\n                        if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 1 and (nr, nc) not in seen:\n                            seen.add((nr, nc))\n                            stack.append((nr, nc))\n    return islands\n",
    "explanation": "**The idea.** Scan the grid. Each time you meet a land cell that no earlier island has reached, you have found a new island: count it, then **flood** it, visiting every land cell connected to this one so that none of them is counted again.\n\n**Flooding.** Keep a stack (or a queue) of cells still to visit. Take a cell, look at its four neighbours, and for each one that is inside the grid, is land and has not been seen, mark it as seen and add it. Marking a cell when you add it, not when you take it out, stops it from entering the stack twice.\n\n**Python details.** Check the bounds yourself: a neighbour index of `-1` does not raise an error in Python, it wraps around to the other edge of the grid, and would silently join islands that are not connected. A stack also avoids the recursion limit on a big island, though plain recursion is fine for the grids in these tests.\n\n**Complexity.** O(rows × cols) time and space: each cell is looked at a constant number of times. If you may modify the grid, overwriting visited land with `0` replaces the `seen` set.\n\n**Follow-up.** Return the size of the biggest island, or let diagonal neighbours connect."
+  },
+  "number-triangle-pattern": {
+   "title": "Pattern Printing: Number Triangle",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/01-introduction-to-problem-solving/README.md",
+   "description": "Build a number triangle row by row with nested loops, and see why its work grows like n squared.",
+   "related": [
+    {
+     "slug": "pascals-triangle",
+     "why": "Another triangle built row by row, where each row is computed from the one above."
+    }
+   ],
+   "statement": "Write `number_triangle(n)`. Return the rows of a number triangle as a **list of strings**: row `i` (for `i` from 1 to `n`) holds the numbers `1` to `i`, separated by **single spaces**, with no space at either end.\n\n- `n` is between `0` and `300`. `number_triangle(0)` is `[]`.\n\n**Example**\n\n```python\nnumber_triangle(4)     # [\"1\", \"1 2\", \"1 2 3\", \"1 2 3 4\"]\n\nfor row in number_triangle(4):\n    print(row)\n# 1\n# 1 2\n# 1 2 3\n# 1 2 3 4\n```",
+   "starter": "def number_triangle(n):\n    \"\"\"Return the rows of a number triangle: row i holds 1 to i, separated by single spaces.\"\"\"\n    ...\n",
+   "tests": [
+    "assert number_triangle(4) == [\"1\", \"1 2\", \"1 2 3\", \"1 2 3 4\"]",
+    "assert number_triangle(1) == [\"1\"]",
+    "assert number_triangle(0) == []",
+    "assert number_triangle(2) == [\"1\", \"1 2\"]",
+    "assert number_triangle(12)[9] == \"1 2 3 4 5 6 7 8 9 10\"",
+    "assert number_triangle(12)[-1] == \"1 2 3 4 5 6 7 8 9 10 11 12\"",
+    "assert all(row == row.strip() and \"  \" not in row for row in number_triangle(30)), \"single spaces, none at either end\"",
+    "big = number_triangle(300)",
+    "assert len(big) == 300",
+    "assert sum(len(row.split()) for row in big) == 300 * 301 // 2"
+   ],
+   "hints": [
+    "One loop for the rows, from 1 to `n`, and inside it one for the numbers of that row, from 1 to the row's number.",
+    "Build each row as a list of strings and join it with `\" \".join(...)`: that puts exactly one space between numbers and none at the ends.",
+    "Python's `range(1, i)` stops at `i - 1`: the row should end at `i`, so use `range(1, i + 1)`."
+   ],
+   "solution": "def number_triangle(n):\n    rows = []\n    for i in range(1, n + 1):                                   # n rows\n        rows.append(\" \".join(str(j) for j in range(1, i + 1)))  # row i holds 1 to i\n    return rows\n",
+   "explanation": "**The idea.** Two nested loops: the outer one picks the row, the inner one writes the numbers of that row. Joining with a single space avoids trailing spaces.\n\n**Complexity.** Row `i` has `i` numbers, so the whole triangle has 1 + 2 + ... + n = n(n + 1)/2 numbers: O(n²). Here that is also the size of the answer, so no solution can do better: you cannot write n²/2 numbers in fewer steps.\n\n**Mistakes to avoid.** An inner range that stops one short (`range(1, i)`). Building rows with `+= str(j) + \" \"`, which leaves a trailing space. Printing inside the function instead of returning the rows.\n\n**Follow-up.** Right-align it (pad each row on the left), or print a pyramid: same loops, different padding."
   },
   "observer-event-bus": {
    "title": "Publish-Subscribe Event Bus",
@@ -36459,6 +36655,46 @@
    ],
    "solution": "import time\nfrom collections import defaultdict, deque\n\n\nclass SlidingWindowRateLimiter:\n    def __init__(self, limit, window, clock=time.monotonic):\n        self._limit = limit\n        self._window = window\n        self._clock = clock\n        self._requests = defaultdict(deque)     # key -> times of its allowed requests, oldest first\n\n    def allow(self, key):\n        now = self._clock()\n        recent = self._requests[key]\n        while recent and recent[0] <= now - self._window:   # these have left the window\n            recent.popleft()\n        if len(recent) >= self._limit:\n            return False\n        recent.append(now)                      # only allowed requests are recorded\n        return True\n",
    "explanation": "**The idea.** For each key keep the times of its recent *allowed* requests, oldest first. On every request first drop the times that have left the window (`t <= now - window`), then compare how many are left with `limit`. Times only grow, so the old ones are always at the front, and a `deque` drops them in O(1) each. Every time is added once and dropped once, so a request costs O(1) on average and a key holds at most `limit` times.\n\n**Why a log, not a counter.** A fixed-window counter (\"reset every 10 seconds\") is O(1) but lets a client send `limit` requests just before the boundary and `limit` just after: twice the limit within a moment. The log is exact because the window really slides.\n\n**Usual mistakes.** Recording refused requests (a client that keeps retrying never gets back in); `<` instead of `<=` at the boundary; never dropping old times (memory grows, and counting them gets slower with every request).\n\n**Follow-up.** This dict keeps a deque for every key forever; a real service also evicts idle keys, or stores each log with a TTL (for example a Redis sorted set with `EXPIRE`). The \"sliding window counter\" trades exactness for O(1) memory by weighting two fixed windows."
+  },
+  "smaller-and-greater": {
+   "title": "Smaller and Greater",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/01-introduction-to-problem-solving/README.md",
+   "description": "Count the values that have both a smaller and a greater value somewhere in the list, in one pass.",
+   "related": [
+    {
+     "slug": "at-least-two-greater",
+     "why": "The same move one step further: only the two largest values lack two greater ones."
+    },
+    {
+     "slug": "minimum-picks",
+     "why": "Another single pass that keeps a running minimum and maximum, this time of the odds and the evens."
+    }
+   ],
+   "statement": "Write `smaller_and_greater(nums)`. Return how many items `x` of the list `nums` have **at least one item strictly smaller** than `x` and **at least one item strictly greater** than `x` somewhere in the list.\n\n- Count every position: if a qualifying value appears three times, it counts three times.\n- The values are integers; they may be negative and may repeat. An empty list gives `0`.\n\n**Examples**\n\n```python\nsmaller_and_greater([1, 2, 3])                  # 1\nsmaller_and_greater([3, 1, 4, 1, 5, 9, 2, 6])   # 5\nsmaller_and_greater([5, 5, 5])                  # 0\nsmaller_and_greater([])                         # 0\n```\n\nIn the first, only 2 qualifies. In the second, the two 1s have nothing smaller and 9 has nothing greater; the other five qualify. In the third, nothing is strictly smaller or greater than 5.\n\n`nums` can hold 200,000 items, so checking every item against every other one is too slow. Aim for O(n).",
+   "starter": "def smaller_and_greater(nums):\n    \"\"\"Return how many items have a strictly smaller and a strictly greater item in nums.\"\"\"\n    ...\n",
+   "tests": [
+    "assert smaller_and_greater([1, 2, 3]) == 1",
+    "assert smaller_and_greater([3, 1, 4, 1, 5, 9, 2, 6]) == 5",
+    "assert smaller_and_greater([5, 5, 5]) == 0",
+    "assert smaller_and_greater([]) == 0",
+    "assert smaller_and_greater([7]) == 0",
+    "assert smaller_and_greater([1, 2]) == 0",
+    "assert smaller_and_greater([2, 2, 3, 1, 1, 3]) == 2",
+    "assert smaller_and_greater([-5, -1, -3]) == 1",
+    "assert smaller_and_greater([0, -2, 0, 4, 0]) == 3",
+    "rising = list(range(200_000))\nheavy_ends = [0] * 1000 + list(range(1, 100_000)) + [100_000] * 1000",
+    "assert smaller_and_greater(rising) == 199_998, \"wrong or too slow for 200,000 items\"",
+    "assert smaller_and_greater(heavy_ends) == 99_999, \"every copy of the minimum and of the maximum is left out\""
+   ],
+   "hints": [
+    "When does an item have something strictly smaller than it in the list? Think about the smallest value of all.",
+    "Only the minimum has nothing smaller, and only the maximum has nothing greater. Find the two once, before you count.",
+    "Count the items strictly between the minimum and the maximum. If all values are equal, nothing is between them. And `min([])` raises an error, so answer an empty list first."
+   ],
+   "solution": "def smaller_and_greater(nums):\n    if not nums:\n        return 0\n    low, high = min(nums), max(nums)          # found once, not once per item\n    return sum(1 for x in nums if low < x < high)\n",
+   "explanation": "**The idea.** The brute force asks, for every item, \"is there anything smaller? anything greater?\", and scans the list each time: O(n²). But the answers never change: an item has something smaller unless it *is* the minimum, and something greater unless it *is* the maximum. So find the minimum and the maximum once and count the items strictly between them.\n\n**Complexity.** Two passes for `min` and `max` and one to count: O(n) time, O(1) extra space.\n\n**Mistakes to avoid.** Using `<=` instead of `<` (an item equal to the minimum has nothing *strictly* smaller). Removing only one copy of the minimum and the maximum: every copy is excluded. Calling `min` on an empty list. Returning `len(nums) - 2`, which is wrong whenever the minimum or maximum repeats, or all values are equal.\n\n**Check it.** A stress test against the brute force on short random lists of small numbers finds every one of those mistakes in seconds; the lecture shows how."
   },
   "smooth-weighted-round-robin": {
    "title": "Smooth Weighted Round-Robin",
