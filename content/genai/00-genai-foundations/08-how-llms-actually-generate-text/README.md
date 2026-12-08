@@ -14,29 +14,24 @@ The forward pass of an LLM ends by producing a vector of unnormalized raw scores
 
 Transforming those raw numbers into an emitted token requires a multi-stage **Decoding Pipeline**:
 
+**Step 1: Forward Pass & Logit Conditioning**
+
 ```mermaid
 flowchart TD
-    subgraph ForwardPass["1. Transformer Forward Pass"]
-        Context["Input Context Tokens"] --> Model["Decoder Blocks"]
-        Model --> RawLogits["Raw Output Logits<br/>z = [8.2, 4.1, 1.2, -0.4, -3.1, ...]"]
-    end
+    Context["Input Context Tokens"] --> Model["Decoder Blocks"]
+    Model --> RawLogits["Raw Output Logits z = [8.2, 4.1, 1.2, ...]"]
+    RawLogits --> TempScale["Temperature Scaling: z_scaled = z / T"]
+    TempScale --> RepPen["Repetition / Frequency Penalty"]
+```
 
-    subgraph DecodingStage["2. Decoding & Sampling Engine"]
-        RawLogits --> TempScale["Temperature Scaling:<br/>z_scaled = z / T"]
-        TempScale --> RepPen["Repetition / Frequency Penalty Check"]
-        RepPen --> FilterGate{"Sampling Strategy Gate"}
+**Step 2: Candidate Filtering & Token Selection**
 
-        FilterGate -->|"Greedy Search (T=0)"| ArgMax["Argmax (Pick Top Token Directly)"]
-        FilterGate -->|Top-K Truncation| TopK["Keep Top K Tokens (e.g., K=40)"]
-        FilterGate -->|Top-P Nucleus| TopP["Dynamic Cumulative Probability Pool (Σ p >= 0.90)"]
-
-        TopK & TopP --> Softmax["Softmax Probability Distribution"]
-        Softmax --> Multinomial["Multinomial Sampling"]
-    end
-
-    Multinomial --> NextToken["Sampled Token: ' database'"]
-    ArgMax --> NextToken
-    NextToken -.->|Append & Loop| Context
+```mermaid
+flowchart TD
+    PenLogits["Penalized Logits"] --> Gate{"Sampling Gate"}
+    Gate -->|"Greedy (T=0)"| ArgMax["Argmax (Top Token)"]
+    Gate -->|"Top-K / Top-P"| Filter["Filter Pool -> Softmax -> Sample"]
+    ArgMax & Filter --> Next["Sampled Token -> Append & Loop"]
 ```
 
 ---
@@ -85,19 +80,15 @@ ROOT CAUSE: A backend AI SQL generator used greedy decoding with no repetition p
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as Analytics Dashboard
-    participant API as AI Query Generator
-    participant LLM as Self-Hosted Llama-3 (Greedy T=0)
-    participant OOM as Linux Kernel OOMKiller
+    participant API as AI Query API
+    participant LLM as Llama-3 (Greedy T=0)
+    participant OOM as Kernel OOMKiller
 
-    Client->>API: "Generate a query to fetch top 10 users by spend"
-    API->>LLM: Prompt with parameters: `temperature=0.0, max_tokens=8192`
-    LLM->>LLM: Emits: "SELECT user_id, spend FROM orders"
-    LLM->>LLM: Emits: " UNION ALL SELECT user_id, spend FROM orders"
-    Note over LLM: Greedy loop sets in: " UNION ALL" becomes the top probability token!<br/>Model repeats the clause endlessly.
-    LLM-->>API: Streams 8,192 identical " UNION ALL" clauses (4MB SQL string)
-    Note over API: In-memory string buffer expands across 50 parallel requests.<br/>Process memory exceeds 8GB cgroup limit.
-    OOM->>API: Process SIGKILL (Exit code 137). API gateway down!
+    API->>LLM: Prompt (temperature=0.0, max_tokens=8192)
+    LLM->>LLM: Repeats " UNION ALL SELECT..." 8,192 times
+    LLM-->>API: Streams 4MB SQL string across 50 requests
+    Note over API: Memory exceeds 8GB cgroup limit
+    OOM->>API: SIGKILL (Exit 137) — API gateway down
 ```
 
 ### The Post-Mortem

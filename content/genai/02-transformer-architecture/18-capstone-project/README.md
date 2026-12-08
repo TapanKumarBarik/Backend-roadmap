@@ -16,29 +16,19 @@
 
 The Capstone laboratory tasks you with building a baseline transformer and systematically executing **controlled architectural ablations** to empirically confirm the mathematical invariants derived across this track:
 
+**Step 1: Controlled Architectural Ablations**
+
 ```mermaid
 flowchart TD
-    baseline["Baseline Mini-Transformer (MHA + RoPE + SwiGLU + Pre-LN Residuals)"]
-    
-    subgraph Ablations ["Controlled Architectural Ablations (Break One Component)"]
-        ab1["Ablation 1: Strip Positional Encoding<br/>Expected: Bag-of-words insensitivity; word order scrambled."]
-        ab2["Ablation 2: Remove Residual Connections<br/>Expected: Gradient vanishes exponentially at depth; loss fails to descend."]
-        ab3["Ablation 3: Remove Causal Mask<br/>Expected: Model cheats by looking ahead; train loss ~0, inference produces infinite loops."]
-        ab4["Ablation 4: Strip Layer Normalization<br/>Expected: Unbounded activation growth; FP16/BF16 overflow into NaN."]
-    end
-    
-    baseline --> ab1
-    baseline --> ab2
-    baseline --> ab3
-    baseline --> ab4
-    
-    subgraph EmpiricalProof ["Empirical Diagnostics & Telemetry"]
-        diag1["Loss Curve Tracking: Train Loss vs Step (Compare with ln(V))"]
-        diag2["Gradient Norm Monitoring: ||g|| across layers 0 to L-1"]
-        diag3["Generation Coherence Test: Qualitative evaluation of generated samples"]
-    end
-    
-    ab1 & ab2 & ab3 & ab4 --> diag1 & diag2 & diag3
+    base["Baseline Mini-Transformer (MHA + RoPE + SwiGLU + Pre-LN)"] --> ab1["1. Strip Pos Enc (bag-of-words) | 2. No Residuals (vanishing grad)"]
+    ab1 --> ab3["3. No Causal Mask (cheating) | 4. No LayerNorm (NaN overflow)"]
+```
+
+**Step 2: Empirical Diagnostics & Telemetry**
+
+```mermaid
+flowchart TD
+    ab["Ablated Models 1–4"] --> d1["Loss Curve vs ln(V) | Grad Norm ||g|| | Generation Coherence"]
 ```
 
 ---
@@ -67,19 +57,15 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Team as ML Platform Team
     participant Cluster as 1,024x GPU Cluster
-    participant Layer1 as Layer 1 Input
-    participant Layer60 as Layer 60 Output
-    participant Optim as Distributed Optimizer
+    participant L60 as Layer 60 (No FFN Norm)
+    participant Optim as Optimizer
 
-    Team->>Cluster: Launch Pretraining (Ablated FFN RMSNorm to save 8% latency)
-    Note over Cluster: Step 0 to 5,000: Model appears to train normally.<br/>Activations slowly drift outward.
-    Cluster->>Layer60: Step 45,000 (Context expands to 16k tokens)
-    Note over Layer60: Unnormalized FFN variance reaches 420.0!<br/>Logits scale beyond FP8 dynamic range.
-    Layer60->>Optim: Gradients overflow: Loss = NaN
-    Optim-->>Cluster: Weight tensors filled with NaNs across all 1,024 GPUs
-    Cluster-->>Team: ALERT: Run Terminated with Unrecoverable Checkpoint Corruption
+    Note over Cluster: Steps 0–5k: Trains normally (FFN RMSNorm ablated)
+    Cluster->>L60: Step 45,000 (16k context)
+    Note over L60: Unnormalized FFN variance hits 420.0 (exceeds FP8 range)
+    L60->>Optim: Gradients overflow -> Loss = NaN
+    Optim-->>Cluster: Corrupt weights across 1,024 GPUs — run terminated
 ```
 
 ### The Architectural Hardening & Fix

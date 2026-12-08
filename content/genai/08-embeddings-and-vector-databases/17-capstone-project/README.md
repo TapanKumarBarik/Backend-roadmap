@@ -17,93 +17,70 @@ This Capstone Project synthesizes all skills acquired across Track 08 into a sin
 
 ### The Unified Retrieval Platform Architecture
 
+**Step 1: Ingress, Auth & Dual Retrieval**
+
 ```mermaid
 flowchart TD
-    subgraph ClientLayer["Client & Ingress Layer"]
-        UserApp["Enterprise Web App / Agent"] -->|gRPC / HTTPS| Gateway["Retrieval API Gateway"]
-        Gateway --> Auth["Tenant Context & Auth Interceptor<br/>(Extracts & Validates tenant_id)"]
-    end
+    GW["Web App -> Gateway + Auth -> Coordinator"] --> Cache{"Redis Cache"}
+    Cache -->|Hit| Fast["Return (< 1ms)"]
+    Cache -->|Miss| Dual["Dense (HNSW) + Sparse (BM25)<br/>-> Top-50 Dense & Sparse"]
+```
 
-    subgraph Orchestration["Query & Ingestion Coordinator"]
-        Auth --> Coordinator["Retrieval Coordinator"]
-        Coordinator --> Cache{"Redis Query & Embedding Cache"}
-        Cache -->|Cache Hit| ReturnFast["Return Cached Top-K (< 1ms)"]
-    end
+**Step 2: Fusion, Filtering & Reranking**
 
-    subgraph DualRetrieval["Dual Retrieval Pipeline (Parallel Execution)"]
-        Coordinator -->|Dense Path| Embedder["Embedding Service (Batch / Async)"]
-        Embedder --> VectorDB["Vector Index (HNSW / Qdrant / pgvector)<br/>(Tenant Shard Key / Namespace)"]
-        VectorDB --> DenseTopK["Top-50 Dense Candidates"]
-
-        Coordinator -->|Sparse Path| Tokenizer["Stemmer & BM25 Tokenizer"]
-        Tokenizer --> BM25Index["Inverted Lexical Index (Tantivy / Lucene)"]
-        BM25Index --> SparseTopK["Top-50 Lexical Candidates"]
-    end
-
-    subgraph FusionLayer["Fusion, Filtering & Hardening"]
-        DenseTopK --> RRF["Reciprocal Rank Fusion (RRF, k=60)"]
-        SparseTopK --> RRF
-        RRF --> PredicateFilter["Strict Metadata & Access Filter<br/>(department == 'legal' AND lifecycle == 'active')"]
-        PredicateFilter --> ReRanker["Cross-Encoder Reranker (Top-15)"]
-        ReRanker --> FinalResult["Production Top-5 Citations"]
-    end
-
-    FinalResult --> Gateway
+```mermaid
+flowchart TD
+    DTop["Top-50 Dense"] --> RRF["RRF Fusion (k=60)"]
+    STop["Top-50 Sparse"] --> RRF
+    RRF --> Filter["Metadata & ACL Filter"]
+    Filter --> Rerank["Cross-Encoder Reranker (Top-15)"]
+    Rerank --> Final["Top-5 Citations"]
 ```
 
 ### Complete Ingestion and Indexing Sequence
+
+**Step 1: Chunking & Embedding Cache Lookup**
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant Client as Ingestion Client
-    participant GW as API Gateway (Auth)
-    participant Chunker as Semantic Chunker
+    participant GW as Gateway & Chunker
     participant Cache as Embedding Cache
+
+    Client->>GW: POST /v1/documents (tenant_id, doc)
+    Note over GW: Validate tenant_id, split into 12 chunks
+    loop Each Chunk
+        GW->>Cache: Lookup SHA256(chunk_text)
+        Cache-->>GW: Vector (hit or embed + store)
+    end
+```
+
+**Step 2: Parallel Dense & Sparse Indexing**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant GW as API Gateway
     participant Dense as Vector Engine
     participant Sparse as BM25 Engine
 
-    Client->>GW: POST /v1/documents (tenant_id="acme_corp", doc="...")
-    GW->>GW: Assert non-empty tenant_id (Enforce Invariant)
-    GW->>Chunker: Split document into semantic chunks (Overlap=15%)
-    Chunker-->>GW: Returns 12 document chunks + metadata
-    
-    loop For Each Chunk
-        GW->>Cache: Lookup SHA256(chunk_text)
-        alt Cache Hit
-            Cache-->>GW: Return precomputed embedding vector
-        else Cache Miss
-            GW->>GW: Compute embedding via model API
-            GW->>Cache: Store embedding in cache
-        end
-    end
-
     par Parallel Index Ingestion
-        GW->>Dense: Upsert vectors into tenant namespace "acme_corp"
-        GW->>Sparse: Append tokens to tenant inverted postings list
+        GW->>Dense: Upsert vectors into tenant namespace
+        GW->>Sparse: Append tokens to tenant postings list
     end
-
-    Dense-->>GW: Acknowledge vector index write
-    Sparse-->>GW: Acknowledge lexical index write
-    GW-->>Client: HTTP 201 Created (12 chunks indexed transactionally)
+    Dense-->>GW: Vector write ACK
+    Sparse-->>GW: Lexical write ACK
 ```
 
 ### Multi-Tenant Security & Namespace Isolation Model
 
 ```mermaid
-stateDiagram-v2
-    direction LR
-    state "Incoming Search Query" as ISQ
-    state "Tenant Extraction" as TE
-    state "Namespace Enforcement" as NE
-    state "Isolated Index Scan" as IIS
-    state "Response Scrubbing" as RS
-
-    ISQ --> TE: Extract JWT Claims
-    TE --> NE: Validate tenant_id != ""
-    NE --> IIS: Restrict scan to tenant shard
-    IIS --> RS: Strip internal IDs & format response
-    RS --> [*]
+flowchart TD
+    ISQ["Incoming Search Query"] --> TE["Tenant Extraction (JWT)"]
+    TE --> NE["Namespace Enforcement (tenant_id != '')"]
+    NE --> IIS["Isolated Tenant Shard Scan"]
+    IIS --> RS["Response Scrubbing"]
 ```
 
 ---
@@ -152,19 +129,15 @@ Within 8 minutes, the PostgreSQL connection pool exhausted all 500 connections. 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Ingest as Bulk Ingestion Workers (64 threads)
-    participant PG as PostgreSQL (Shared Table)
-    participant App as Active Customers (All Tenants)
-    participant Pool as HikariCP Connection Pool
+    participant Ingest as Bulk Ingest (64 threads)
+    participant PG as Postgres (Shared Table)
+    participant App as Customer Queries & Pool
 
-    Ingest->>PG: Batch INSERT 5,000 chunks/sec into knowledge_chunks
-    Note over PG: Heavy write locks acquired on shared HNSW index pages
-    App->>Pool: Acquire connection for tenant query
-    Pool->>PG: SELECT ... ORDER BY embedding <=> $1 LIMIT 10
-    Note over PG: Read query blocked behind page write locks!
-    Note over Pool: 500 connections exhausted waiting for locks
-    Pool-->>App: Connection acquisition timeout! (HTTP 504)
-    Note over App: Complete outage for all 350 enterprise tenants
+    Ingest->>PG: Batch INSERT 5,000 chunks/sec
+    Note over PG: Heavy write locks on shared HNSW pages
+    App->>PG: SELECT ... ORDER BY embedding <=> $1
+    Note over PG: Reads blocked behind write locks!<br/>500 pool connections exhausted
+    PG-->>App: HTTP 504 Timeout (All 350 tenants down)
 ```
 
 #### Root Cause

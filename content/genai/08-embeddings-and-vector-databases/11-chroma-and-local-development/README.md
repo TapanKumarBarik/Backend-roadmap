@@ -17,94 +17,70 @@ Chroma is an open-source, embedded vector database designed to minimize operatio
 
 ### Chroma Architecture: In-Process vs. Client-Server Modes
 
+**Mode A: Embedded PersistentClient**
+
 ```mermaid
 flowchart TD
-    subgraph App_Process["Application Process (Python / Node.js)"]
-        App["App Business Logic"]
-        
-        subgraph Mode_A["Mode A: Embedded PersistentClient"]
-            Chroma_Lib["Chroma Core Engine"]
-            SQLite_Embed["SQLite Engine (WAL Mode)"]
-            HNSW_Embed["HNSWlib (C++ Native Graph)"]
-        end
-    end
+    App["App Business Logic"] -->|In-Process Calls| Chroma["Chroma Core Engine"]
+    Chroma --> SQLite["SQLite (WAL Mode)"]
+    Chroma --> HNSW["HNSWlib (C++ Graph)"]
+    SQLite -->|Local Disk| DB[("chroma.sqlite3")]
+    HNSW -->|Local Disk| Bins[("index_*.bin")]
+```
 
-    subgraph Mode_B["Mode B: Client-Server Architecture"]
-        Chroma_Client["Chroma HttpClient"]
-        subgraph Docker_Server["Chroma Docker / Cloud Daemon (:8000)"]
-            FastAPI["FastAPI / Rust Gateway"]
-            SQLite_Server["SQLite / Postgres Metadata"]
-            HNSW_Server["HNSWlib Index Segments"]
-        end
-    end
+**Mode B: Client-Server Architecture**
 
-    App -->|In-Process Python Calls| Chroma_Lib
-    Chroma_Lib --> SQLite_Embed
-    Chroma_Lib --> HNSW_Embed
-    
-    SQLite_Embed -->|Local Disk| DB_File[("chroma.sqlite3")]
-    HNSW_Embed -->|Local Disk| Bin_Files[("UUID / index_*.bin")]
-
-    App -->|"HTTP / REST (gRPC)"| Chroma_Client
-    Chroma_Client --> FastAPI
-    FastAPI --> SQLite_Server
-    FastAPI --> HNSW_Server
+```mermaid
+flowchart TD
+    App["App Business Logic"] -->|"HTTP / REST"| Client["Chroma HttpClient"]
+    Client --> FastAPI["FastAPI / Rust Gateway (:8000)"]
+    FastAPI --> SQLite["SQLite / Postgres Metadata"]
+    FastAPI --> HNSW["HNSWlib Index Segments"]
 ```
 
 ### Document Ingestion and Query Pipeline
 
+**Step 1: Ingestion & Indexing Flow**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as Application Code
+    participant Client as App & Collection
     participant EF as Embedding Function
-    participant Collection as Chroma Collection Manager
-    participant SQLite as SQLite Storage (Metadata)
-    participant HNSW as HNSWlib Index Segment
+    participant Store as SQLite & HNSW
 
-    rect rgb(240, 248, 255)
-    note over Client, HNSW: Ingestion & Indexing Flow
-    Client->>Collection: add(ids, documents, metadatas)
-    Collection->>EF: Embed texts into Float32 vectors
-    EF-->>Collection: Returns vectors (N x D)
-    Collection->>SQLite: Insert document text, metadata JSON, and vector IDs (WAL)
-    Collection->>HNSW: Add vectors to HNSW graph
-    HNSW-->>Collection: Nodes connected & index updated
-    Collection-->>Client: Success confirmation
-    end
+    Client->>EF: Embed documents into Float32 vectors
+    EF-->>Client: Return vectors (N x D)
+    Client->>Store: Insert text + metadata (SQLite WAL)
+    Client->>Store: Connect vectors in HNSW graph
+    Store-->>Client: Index updated
+```
 
-    rect rgb(245, 255, 245)
-    note over Client, HNSW: Query Evaluation Flow
-    Client->>Collection: query(query_texts, n_results=5, where={"category": "tech"})
-    Collection->>EF: Embed query text -> q_vector
-    Collection->>SQLite: Fetch allowed ID mask where category == 'tech'
-    SQLite-->>Collection: Allowed ID bitset
-    Collection->>HNSW: kNN Graph Traversal restricted to allowed IDs
-    HNSW-->>Collection: Top-5 nearest neighbors + distances
-    Collection->>SQLite: Hydrate full document strings and metadata
-    SQLite-->>Collection: Completed records
-    Collection-->>Client: Return QueryResult (ids, distances, metadatas, documents)
-    end
+**Step 2: Query Evaluation Flow**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Client as App & Embedder
+    participant SQLite as SQLite Metadata
+    participant HNSW as HNSWlib Segment
+
+    Client->>SQLite: Fetch allowed ID mask (category=='tech')
+    SQLite-->>Client: Allowed ID bitset
+    Client->>HNSW: kNN traversal restricted to allowed IDs
+    HNSW-->>Client: Top-5 neighbor IDs + distances
+    Client->>SQLite: Hydrate full docs & metadata
+    SQLite-->>Client: Completed QueryResult
 ```
 
 ### Collection Lifecycle and Segment Compaction
 
 ```mermaid
-stateDiagram-v2
-    [*] --> Initialized: PersistentClient(path)
-    Initialized --> Created: get_or_create_collection(name, metadata)
-    Created --> Active: add() / upsert()
-    
-    Active --> Memory_Buffer: Writes buffered in WAL
-    Memory_Buffer --> Disk_Synced: checkpoint() / flush to SQLite & HNSW bins
-    
-    Active --> Queried: query(query_embeddings, n_results)
-    Active --> Deleted: delete(ids, where)
-    Deleted --> Compacting: Vacuum / Segment cleanup
-    Compacting --> Active
-    
-    Active --> Dropped: delete_collection(name)
-    Dropped --> [*]
+flowchart TD
+    Init["PersistentClient(path)"] --> Created["get_or_create_collection()"]
+    Created --> Active["Active: add() / query()"]
+    Active --> WAL["WAL Buffer"] -->|checkpoint| Synced["Disk (SQLite & HNSW)"]
+    Active -->|delete| Compact["Compacting (Vacuum)"] --> Active
 ```
 
 ---
@@ -170,22 +146,16 @@ Because `chromadb.Client()` defaults to an ephemeral in-memory database, task 1 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Orchestrator as Celery Orchestrator
-    participant WorkerA as Worker A (Ingest Task)
-    participant WorkerB as Worker B (Eval Task)
-    participant Disk as Local File System
+    participant Orch as Celery Orchestrator
+    participant WorkerA as Worker A (Ingest)
+    participant WorkerB as Worker B (Eval)
 
-    Orchestrator->>WorkerA: Run ingest_corpus(model_A)
-    Note over WorkerA: client = chromadb.Client() (In-Memory!)
-    WorkerA->>WorkerA: Embeds 150,000 docs into RAM
-    WorkerA-->>Orchestrator: Ingestion Task Done (Process terminates)
-    Note over WorkerA: All 150,000 vectors wiped from RAM!
-
-    Orchestrator->>WorkerB: Run evaluate_queries(model_A)
-    Note over WorkerB: client = chromadb.Client() (New In-Memory!)
-    WorkerB->>WorkerB: Queries collection 'eval_model_A'
-    WorkerB-->>WorkerB: Returns 0 results! (Collection empty)
-    WorkerB-->>Orchestrator: Reports completed benchmark with bogus metrics
+    Orch->>WorkerA: Run ingest_corpus(model_A)
+    Note over WorkerA: chromadb.Client() (In-Memory!)<br/>Embeds 150k docs, then process exits
+    WorkerA-->>Orch: Done (All 150k vectors wiped!)
+    Orch->>WorkerB: Run evaluate_queries(model_A)
+    Note over WorkerB: chromadb.Client() (New empty DB!)
+    WorkerB-->>Orch: 0 results -> logs bogus fallback metrics
 ```
 
 #### Root Cause

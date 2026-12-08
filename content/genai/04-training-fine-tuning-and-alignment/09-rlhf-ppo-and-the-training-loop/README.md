@@ -43,25 +43,27 @@ training run.
 
 ### Visual Mental Model: The Four-Model PPO-RLHF Training Loop
 
+**Step 1: Rollout, Reward & KL Penalty**
+
 ```mermaid
 flowchart TD
-    Prompts["Prompt Batch x"] --> Actor["Active Policy pi_theta (Trainable)"]
-    Actor -->|1. Rollout generation y| Responses["Generated Response Tokens y"]
+    Prompts["Prompt Batch x"] --> Actor["Active Policy pi_theta"]
+    Actor -->|1. Rollout y| Responses["Generated Tokens y"]
+    Responses --> RM["Frozen Reward R (Mod 08)"]
+    Responses --> Ref["Frozen Ref pi_ref"]
+    RM --> Pen["r_total = R - beta * KL"]
+    Ref --> Pen
+```
 
-    Responses --> RM["Reward Model R (Frozen, Module 08)"]
-    Responses --> Ref["Reference Policy pi_ref (Frozen SFT Checkpoint)"]
-    Responses --> Critic["Critic / Value Model V_phi (Trainable)"]
+**Step 2: Advantage Estimation & Clipped PPO Update**
 
-    RM -->|2. Terminal scalar score| Pen["Penalized Reward r_total = R - beta * KL(pi_theta || pi_ref)"]
-    Ref -->|Per-token log-prob anchor| Pen
-    Actor -->|Per-token log-probs| Pen
-
-    Pen --> Adv["3. Advantage A_t = r_total - V_phi baseline"]
-    Critic -->|Value baseline| Adv
-
-    Adv --> Clipped["4. Clipped Surrogate Loss min(ratio * A, clip(ratio, 1-eps, 1+eps) * A)"]
-    Clipped -->|Backprop policy gradient| Actor
-    Adv -->|MSE value loss| Critic
+```mermaid
+flowchart TD
+    Pen2["Penalized Reward r_total"] --> Adv["3. Advantage A_t = r_total - V_phi"]
+    Critic["Trainable Critic V_phi"] -->|Value baseline| Adv
+    Adv --> Clipped["4. Clipped Surrogate min(ratio*A, clip*A)"]
+    Clipped -->|Policy gradient| Actor2["Updated Actor pi_theta"]
+    Adv -->|MSE value loss| Critic2["Updated Critic V_phi"]
 ```
 
 ### Where PPO fits: the full loop, honestly diagrammed
@@ -296,22 +298,17 @@ A distributed training team launched a 13B RLHF-PPO fine-tune using a newly refa
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Config as PPO Launcher YAML
-    participant ActorPolicy as Trainable Actor Policy
-    participant RefPolicy as Reference Policy Pointer
-    participant RM as Frozen Reward Model
-    participant Eval as Held-Out Perplexity Monitor
+    participant Policy as Config + Actor Policy
+    participant RefRM as Ref Pointer + Frozen RM
+    participant Eval as Perplexity Monitor
 
-    Config->>ActorPolicy: Initialize with unrecognized kl_penalty_coef key
-    Note over RefPolicy: beta defaults to 0.0 and ref_model aliases actor weights
+    Note over Policy: Unrecognized kl_penalty_coef key, beta = 0.0
     loop 1400 PPO Steps
-        ActorPolicy->>RM: Generate progressively distorted high-reward boilerplate
-        RM-->>ActorPolicy: Reward climbs from 1.2 to 8.9
-        RefPolicy-->>ActorPolicy: Computes KL = 0.0 (no drift penalty applied)
+        Policy->>RefRM: Generate distorted high-reward boilerplate
+        RefRM-->>Policy: Reward climbs 1.2 to 8.9, KL = 0.0
     end
-    ActorPolicy->>Eval: Evaluate step-1400 checkpoint on MMLU and MT-Bench
-    Eval-->>Config: ALERT SEV-1 - Coherence collapsed while training reward peaked
-    Note over Config: Freeze explicit ref_model and enforce target_kl early-stop circuit breaker
+    Policy->>Eval: Evaluate step-1400 checkpoint on MMLU
+    Eval-->>Policy: ALERT SEV-1 - Coherence collapsed at peak reward
 ```
 
 ### Root Cause Analysis

@@ -39,34 +39,25 @@ one does.
 
 ### Visual Mental Model: Bradley-Terry Reward Modeling Pipeline
 
+**Step 1: Preference Pair & Shared Reward Model**
+
 ```mermaid
-flowchart LR
-    subgraph Pair["Preference Comparison Triple"]
-        P["Prompt x"]
-        W["Chosen Response y_w"]
-        L["Rejected Response y_l"]
-    end
+flowchart TD
+    P["Prompt x"] --> B1["Shared Backbone + Pooling"]
+    W["Chosen Response y_w"] --> B1
+    L["Rejected Response y_l"] --> B1
+    B1 --> H1["Linear(hidden_size, 1) Scalar Head"]
+```
 
-    subgraph RM["Shared Reward Model (Backbone + Linear Head)"]
-        B1["Encoder / Causal Backbone + Pooling"]
-        H1["Linear(hidden_size, 1) Scalar Head"]
-    end
+**Step 2: Bradley-Terry Ranking Loss**
 
-    subgraph Loss["Bradley-Terry Objective"]
-        RW["Scalar r_chosen"]
-        RL["Scalar r_rejected"]
-        BT["Loss = -log(sigmoid(r_chosen - r_rejected))"]
-    end
-
-    P --> B1
-    W --> B1
-    L --> B1
-    B1 --> H1
-    H1 -->|Chosen forward pass| RW
-    H1 -->|Rejected forward pass| RL
-    RW --> BT
+```mermaid
+flowchart TD
+    H2["Scalar Head Output"] -->|Chosen pass| RW["Scalar r_chosen"]
+    H2 -->|Rejected pass| RL["Scalar r_rejected"]
+    RW --> BT["Loss = -log(sigmoid(r_chosen - r_rejected))"]
     RL --> BT
-    BT -->|Backprop margin expansion| RM
+    BT -->|Backprop margin expansion| RM["Updated Reward Model"]
 ```
 
 ### From SFT's single-target loss to a preference-ranking signal
@@ -320,18 +311,16 @@ A product ML team trained a 7B pairwise reward model on 65,000 human preference 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Rater as Human Annotators
+    actor Rater as Human Raters
     participant RM as 7B Reward Model
-    participant Policy as Downstream RL Policy
-    participant Billing as Inference Telemetry
+    participant Policy as RL Policy + Serving
 
-    Rater->>RM: Prefer longer answers in 68 percent of close ties
-    Note over RM: Learns spurious shortcut where length correlates with scalar reward
-    Policy->>RM: Generate candidate rollouts with padded bullet caveats
-    RM-->>Policy: Assigns +4.2 higher scalar reward to verbose 680-token reply
-    Policy->>Billing: Serves 4.8x longer answers to production users
-    Billing-->>Rater: ALERT SEV-2 - Inference GPU spend +240 percent and p95 latency breach
-    Note over RM: Retrain RM on length-balanced pairs and evaluate adversarial brevity tests
+    Rater->>RM: Prefer longer answers in 68% of close ties
+    Note over RM: Learns shortcut linking length to scalar reward
+    Policy->>RM: Generate rollouts with padded bullet caveats
+    RM-->>Policy: +4.2 higher reward for verbose 680-token reply
+    Policy->>Rater: Serves 4.8x longer answers in prod
+    Note over Policy: ALERT SEV-2 - GPU spend +240%, p95 latency breach
 ```
 
 ### Root Cause Analysis

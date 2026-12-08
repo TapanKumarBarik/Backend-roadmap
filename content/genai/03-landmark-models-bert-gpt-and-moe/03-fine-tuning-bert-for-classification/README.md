@@ -21,16 +21,22 @@ This module actually **runs** that adaptation: loading a pretrained `bert-base-u
 
 ### Attaching One Small Classification Head & Updating Weights
 
-```mermaid
-flowchart LR
-    Input["Input Sequence: CLS + Tokens + SEP"] --> Body["Pretrained BERT-base Body (109,482,240 params)"]
-    Body --> Pool["pooler_output vector (shape B x 768)"]
-    Pool --> Drop["Dropout Layer (Disabled in eval mode)"]
-    Drop --> Head["New Linear Head: classifier.weight + classifier.bias (1,538 params)"]
-    Head --> Loss["CrossEntropyLoss against Labels"]
+**Step 1: Forward Pass Through the Classification Head**
 
-    Loss -.->|"Full Fine-Tuning: updates all 109,483,778 params (lr 5e-5)"| Body
-    Loss -.->|"Frozen-Body Probing: updates ONLY 1,538 head params"| Head
+```mermaid
+flowchart TD
+    Input["Input: CLS + Tokens + SEP"] --> Body["BERT-base Body (109.48M params)"]
+    Body --> Pool["pooler_output (B x 768) + Dropout"]
+    Pool --> Head["Linear Head (1,538 params)"]
+    Head --> Loss["CrossEntropyLoss vs Labels"]
+```
+
+**Step 2: Backward Update Regimes (Full vs. Frozen-Body)**
+
+```mermaid
+flowchart TD
+    Loss["CrossEntropyLoss"] -->|"Full Fine-Tuning (lr 5e-5)"| All["Update All 109,483,778 Params<br/>(Body + Head)"]
+    Loss -->|"Frozen-Body Probing"| HeadOnly["Update ONLY 1,538 Head Params<br/>(Body Frozen)"]
 ```
 
 ### What Fine-Tuning Actually Adds: One Small Layer on Top of Everything Pretrained
@@ -148,20 +154,17 @@ Two compounding errors disrupted a production `bert-base-uncased` abuse-classifi
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Moderation API Client
-    participant Serving as Python BERT Inference Worker
-    participant Model as BertForSequenceClassification
-    participant Ops as Shadow Eval & Ops
+    actor Client as API Client
+    participant Serving as Python Worker
+    participant Model as BERT Classifier
 
-    Note over Serving: Worker loads model without calling model.eval()
-    Client->>Serving: POST /classify with identical review text (Call 1)
-    Serving->>Model: Forward pass with dropout active (training=True)
+    Note over Serving: model.eval() omitted at startup
+    Client->>Serving: POST /classify (Call 1)
+    Serving->>Model: Forward (training=True, dropout on)
     Model-->>Serving: Logits [0.42, 0.58] -> Label 1
-    Client->>Serving: POST /classify with identical review text (Call 2)
-    Serving->>Model: Forward pass with different random dropout mask
-    Model-->>Serving: Logits [0.55, 0.45] -> Label 0
-    Ops->>Serving: Detects flipping labels and class-collapse rollback alert
-    Note over Serving: Fix enforces model.eval() plus lr bounds [2e-5, 5e-5]
+    Client->>Serving: POST /classify (Call 2, same text)
+    Serving->>Model: Forward (new dropout mask) -> Label 0
+    Note over Serving,Model: Fix: model.eval() + lr in [2e-5, 5e-5]
 ```
 
 ### Root Cause Analysis

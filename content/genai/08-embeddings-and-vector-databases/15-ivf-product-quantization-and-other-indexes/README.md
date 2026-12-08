@@ -23,18 +23,10 @@ Two primary techniques solve this:
 
 ```mermaid
 flowchart TD
-    subgraph Space["High-Dimensional Vector Space (Divided into Inverted Lists)"]
-        C1(("Centroid 1")) --- V1["Vectors in Cell 1"]
-        C2(("Centroid 2")) --- V2["Vectors in Cell 2"]
-        C3(("Centroid 3")) --- V3["Vectors in Cell 3"]
-        C4(("Centroid 4")) --- V4["Vectors in Cell 4"]
-    end
-
-    Query["Incoming Query Vector (q)"] --> CentroidSearch["Find Nearest Centroids (nlist)"]
-    CentroidSearch -->|nprobe = 2| C2
-    CentroidSearch -->|nprobe = 2| C3
-    C2 --> ScanList2["Scan Inverted List for Cell 2"]
-    C3 --> ScanList3["Scan Inverted List for Cell 3"]
+    Query["Query (q)"] --> Search["Nearest Centroids (nlist)"]
+    Search -->|nprobe=2| C2(("C2")) --> L2["Scan List 2"]
+    Search -->|nprobe=2| C3(("C3")) --> L3["Scan List 3"]
+    C1(("C1")) --- L1["Unprobed Cell 1"]
 ```
 
 ### Product Quantization (PQ) Vector Decomposition
@@ -42,33 +34,10 @@ flowchart TD
 Product Quantization divides a high-dimensional vector of dimension $D$ into $M$ smaller sub-vectors of dimension $D^* = D / M$. Each sub-vector is assigned to the nearest centroid from a pre-trained codebook of $K=256$ centroids (fitting exactly into a 1-byte `uint8` index):
 
 ```mermaid
-flowchart LR
-    subgraph RawVector["Original Float32 Vector (D=768, 3072 Bytes)"]
-        direction LR
-        S1["Sub-vec 1 (8 dims)"]
-        S2["Sub-vec 2 (8 dims)"]
-        S3["..."]
-        S96["Sub-vec 96 (8 dims)"]
-    end
-
-    subgraph Codebooks["M=96 Pre-Trained Codebooks (256 Centroids Each)"]
-        direction TB
-        CB1["Codebook 1 (256 x 8 floats)"]
-        CB2["Codebook 2 (256 x 8 floats)"]
-        CB96["Codebook 96 (256 x 8 floats)"]
-    end
-
-    subgraph CompressedCode["PQ Bytecode (96 Bytes! 32x Compression)"]
-        direction LR
-        B1["Byte 1: Centroid ID (0-255)"]
-        B2["Byte 2: Centroid ID (0-255)"]
-        B3["..."]
-        B96["Byte 96: Centroid ID (0-255)"]
-    end
-
-    S1 --> CB1 --> B1
-    S2 --> CB2 --> B2
-    S96 --> CB96 --> B96
+flowchart TD
+    S1["Sub-vec 1<br/>(8 dims)"] --> CB1["Codebook 1<br/>(256x8)"] --> B1["Byte 1"]
+    S2["Sub-vec 2<br/>(8 dims)"] --> CB2["Codebook 2<br/>(256x8)"] --> B2["Byte 2"]
+    S96["Sub-vec 96<br/>(8 dims)"] --> CB96["Codebook 96<br/>(256x8)"] --> B96["Byte 96"]
 ```
 
 ### Asymmetric Distance Computation (ADC) via Lookup Tables
@@ -78,19 +47,17 @@ In **Asymmetric Distance Computation (ADC)**, the query vector remains uncompres
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Q as Query (Float32 Vector)
-    participant LUT as Look-Up Table (M x 256 Floats)
-    participant Corpus as Compressed Vectors (96 Bytes Each)
-    participant TopK as Top-K Candidate Heap
+    participant Q as Query (Float32)
+    participant LUT as LUT (M x 256 Floats)
+    participant Corpus as PQ Corpus & Heap
 
-    Q->>LUT: Precompute distance from query sub-vectors to all 256 centroids
-    Note over LUT: Creates fast M x 256 matrix in L1 CPU Cache
-    loop For Every Document in Candidate Inverted List
-        Corpus->>LUT: Lookup distance for each sub-vector byte code
-        Note over Corpus, LUT: Distance = Sum of M table lookups (SIMD parallelized!)
-        LUT-->>TopK: Stream aggregate distance score
+    Q->>LUT: Precompute query sub-vec to centroid distances
+    Note over LUT: M x 256 matrix fits in L1 CPU Cache
+    loop Each Doc in Candidate List
+        Corpus->>LUT: Lookup distance per bytecode (SIMD sum)
+        LUT-->>Corpus: Stream score into Top-K heap
     end
-    TopK-->>Q: Returns Top-K Approximate Hits
+    Corpus-->>Q: Return Top-K Approximate Hits
 ```
 
 ---
@@ -140,20 +107,17 @@ During Black Friday, concurrent search volume climbed to 350 QPS. Suddenly, CPU 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as Search Proxy
-    participant Worker as Query Thread Worker
-    participant Heap as Process Heap Memory
-    participant LUT as Distance Lookup Table
+    participant Client as Search Proxy (350 QPS)
+    participant Worker as Query Worker
+    participant Mem as Heap & LUT (98KB)
 
-    Client->>Worker: Search(q, top_k=10) (High Concurrency: 350 QPS)
-    loop For Every Incoming Query
-        Worker->>Heap: Allocate unaligned float buffer for LUT (96 x 256 x 4 bytes = 98KB)
-        Worker->>Worker: Compute 24,576 distance values from query to centroids
-        Worker->>LUT: Write table to dynamically allocated heap memory
-        Note over Worker, LUT: Cache line eviction! LUT evicts CPU L1/L2 cache
-        Worker->>Worker: Scan 500,000 candidate PQ bytecodes via heap table
+    Client->>Worker: Search(q, top_k=10)
+    loop Every Incoming Query
+        Worker->>Mem: Heap-allocate unaligned LUT (96x256x4B)
+        Note over Mem: 98KB evicts 32KB L1 CPU cache!
+        Worker->>Mem: Scan 500k PQ bytecodes via heap LUT
     end
-    Worker-->>Client: Delayed response returned (p99 = 38ms)
+    Worker-->>Client: Delayed response (p99 = 38ms)
 ```
 
 #### Root Cause

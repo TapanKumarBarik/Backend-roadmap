@@ -21,20 +21,14 @@ In production GPU runtimes, executing three separate matrix multiplications ($X 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Input as Input Sequence X [N x d_model]
-    participant Fused as Fused Linear Layer W_QKV [d_model x 3d_model]
-    participant Slicer as Tensor Memory Slicer
-    participant Attention as Scaled Dot-Product Engine (Q * K^T)
-    participant Aggregate as Value Aggregation (Weights * V)
+    participant In as Input X [N x d]
+    participant Fused as Fused W_QKV
+    participant Attn as Attention (Q,K,V)
 
-    Input->>Fused: Single Batched GEMM: X @ W_QKV
-    Note over Fused: Executes 1 large GPU Tensor Core kernel<br/>(one larger GEMM instead of three: fewer kernel launches, and X is read once)
-    Fused->>Slicer: Emits raw tensor [N x 3d_model]
-    Slicer->>Attention: Slices Q [N x d_k] and K [N x d_k]
-    Attention->>Attention: Computes pairwise matching scores S = Q @ K^T / sqrt(d_k)
-    Attention->>Aggregate: Normalized routing weights P = Softmax(S)
-    Slicer->>Aggregate: Slices V [N x d_v]
-    Aggregate-->>Input: Emits contextualized output matrix Y = P @ V
+    In->>Fused: Single Batched GEMM: X @ W_QKV
+    Note over Fused: 1 Tensor Core kernel (reads X once) -> [N x 3d]
+    Fused->>Attn: Slices Q, K, V -> P = Softmax(Q @ K^T / sqrt(d_k))
+    Attn-->>In: Emits Y = P @ V
 ```
 
 ---
@@ -59,24 +53,18 @@ In practice the vectors in a layer have similar lengths, so a token's score agai
 
 With separate projections the scores are $S = (X W_Q)(X W_K)^T = X \, (W_Q W_K^T) \, X^T$. The matrix $W_Q W_K^T$ is generally **not symmetric**, so $S$ is not symmetric either, and $S_{i, i} = \mathbf{x}_i (W_Q W_K^T) \mathbf{x}_i^T$ is no longer a squared length. A token can score another token higher than itself, and token $i$ can attend to token $j$ without token $j$ attending back. (Tying $W_Q = W_K = W$ gives $S = (XW)(XW)^T$: symmetric again, with the same diagonal story in the projected space.)
 
+**Step 1: Tied Projections (`Q = K = X` or `W_Q = W_K`)**
+
 ```mermaid
 flowchart TD
-    subgraph Tied["Q = K = X (or W_Q = W_K)"]
-        D1["Scores are symmetric: S[i][j] = S[j][i]"]
-        D2["Diagonal: x_i · x_i = ||x_i||^2"]
-        D3["Off-diagonal: x_i · x_j <= ||x_i|| * ||x_j||"]
-        D1 --> D5["Token i cannot look at token j more than j looks at i"]
-        D2 --> D4["Self-score tends to win its row,<br/>and always does when all vectors have the same length"]
-        D3 --> D4
-    end
+    D1["Scores symmetric: S[i][j] = S[j][i]<br/>Diagonal: x_i · x_i = ||x_i||^2"] --> D4["Token i cannot score j more than j scores i<br/>Self-score tends to win its row"]
+```
 
-    subgraph Separate["Separate projections: Q = X W_Q, K = X W_K"]
-        P1["Q_i = x_i W_Q  (what token i looks for)"]
-        P2["K_j = x_j W_K  (what token j offers)"]
-        P1 & P2 --> P3["Scores need not be symmetric,<br/>and the diagonal is not a squared length"]
-        P3 --> P4["Q_i · K_j can exceed Q_i · K_i"]
-        P4 --> P5["A verb can attend to its subject<br/>without the subject attending back"]
-    end
+**Step 2: Separate Projections (`Q = X W_Q, K = X W_K`)**
+
+```mermaid
+flowchart TD
+    P1["Q_i = x_i W_Q (what i seeks) & K_j = x_j W_K (what j offers)"] --> P3["Scores asymmetric — Q_i · K_j can exceed Q_i · K_i<br/>Verb can attend to subject without subject attending back"]
 ```
 
 ---

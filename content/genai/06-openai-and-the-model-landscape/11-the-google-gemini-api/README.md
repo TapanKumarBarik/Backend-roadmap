@@ -16,31 +16,37 @@
 
 Modern multi-cloud AI architectures must normalize three structurally divergent wire protocols:
 
+**1. OpenAI Chat Completions**
+
 ```mermaid
 flowchart TD
-    subgraph OpenAIProtocol ["1. OpenAI Chat Completions"]
-        url1["POST https://api.openai.com/v1/chat/completions"]
-        auth1["Header: Authorization: Bearer $OPENAI_API_KEY"]
-        body1["Body: { model: 'gpt-4o', messages: [ { role, content: str | parts } ] }"]
-        res1["Response: { choices: [ { message: { role, content }, finish_reason } ] }"]
-        url1 --- auth1 --- body1 --- res1
-    end
+    url1["POST https://api.openai.com/v1/chat/completions"]
+    auth1["Header: Authorization: Bearer $OPENAI_API_KEY"]
+    body1["Body: { model: 'gpt-4o', messages: [{role, content}] }"]
+    res1["Response: { choices: [{message, finish_reason}] }"]
+    url1 --> auth1 --> body1 --> res1
+```
 
-    subgraph AnthropicProtocol ["2. Anthropic Messages API"]
-        url2["POST https://api.anthropic.com/v1/messages"]
-        auth2["Headers: x-api-key: $KEY, anthropic-version: 2023-06-01 (REQUIRED)"]
-        body2["Body: { model, max_tokens: INT, system: '...', messages: [ { role, content: blocks[] } ] }"]
-        res2["Response: { content: blocks[], stop_reason: 'end_turn' }"]
-        url2 --- auth2 --- body2 --- res2
-    end
+**2. Anthropic Messages API**
 
-    subgraph GeminiProtocol ["3. Google Gemini API"]
-        url3["POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"]
-        auth3["Header: x-goog-api-key: $GEMINI_API_KEY"]
-        body3["Body: { contents: [ { role: 'user'|'model', parts: [{ text | inlineData }] } ], systemInstruction }"]
-        res3["Response: { candidates: [ { content: { parts }, finishReason } ], promptFeedback }"]
-        url3 --- auth3 --- body3 --- res3
-    end
+```mermaid
+flowchart TD
+    url2["POST https://api.anthropic.com/v1/messages"]
+    auth2["Headers: x-api-key, anthropic-version (REQUIRED)"]
+    body2["Body: { model, max_tokens, system, messages: [blocks] }"]
+    res2["Response: { content: blocks[], stop_reason: 'end_turn' }"]
+    url2 --> auth2 --> body2 --> res2
+```
+
+**3. Google Gemini API**
+
+```mermaid
+flowchart TD
+    url3["POST .../v1beta/models/{model}:generateContent"]
+    auth3["Header: x-goog-api-key: $GEMINI_API_KEY"]
+    body3["Body: { contents: [{role, parts}], systemInstruction }"]
+    res3["Response: { candidates: [{content, finishReason}], promptFeedback }"]
+    url3 --> auth3 --> body3 --> res3
 ```
 
 ### The Gemini Part-Based Message Anatomy
@@ -95,17 +101,16 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Queue as SQS Resume Queue
-    participant Worker as Parser Worker Pod
-    participant Gemini as Gemini API (:generateContent)
+    participant Queue as SQS Queue
+    participant Worker as Worker
+    participant Gemini as Gemini API
 
-    Queue->>Worker: Ingest Candidate Resume #8812 (Ex-Military Defense Contractor)
-    Worker->>Gemini: POST /models/gemini-1.5-flash:generateContent
-    Note over Gemini: Safety filter flags 'weapons systems' terminology.<br/>Blocks response generation!
-    Gemini-->>Worker: HTTP 200 OK<br/>{ "promptFeedback": { "blockReason": "SAFETY" } }  // NO candidates array!
-    Worker->>Worker: text = data["candidates"][0]["content"]... -> CRASH: IndexError!
-    Worker-->>Queue: Process exits (SIGABRT)
-    Note over Queue: 350 military veteran resumes deadlocked as poison pills.
+    Queue->>Worker: Resume #8812
+    Worker->>Gemini: POST :generateContent
+    Note over Gemini: Safety filter blocks output
+    Gemini-->>Worker: HTTP 200 (NO candidates)
+    Worker->>Worker: candidates[0] -> IndexError!
+    Worker-->>Queue: Exit (350 deadlocked)
 ```
 
 ### The Architectural Hardening & Fix

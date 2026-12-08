@@ -31,33 +31,24 @@ Real fine-tuning projects need a task with a clear right answer to measure again
 
 Six such pairs are used for training; a **seventh, held-out** note (`"yellow rain boots, size 8, \$27.50, in stock"`) is never shown during training and is used solely to check whether the model generalizes the *pattern*, rather than memorizing the six training strings verbatim.
 
+**Step 1: Label Masking & Frozen Base + LoRA Adapters**
+
 ```mermaid
-flowchart LR
-    subgraph InputPrep["1. Sequence & Label Masking"]
-        Pair["Prompt + Target Pair"]
-        Mask["Prompt Labels = -100 / Target Labels = Token IDs"]
-        Pair --> Mask
-    end
+flowchart TD
+    Pair["Prompt + Target Pair"] --> Mask["Prompt Labels = -100 / Target = Token IDs"]
+    Mask --> Base["gpt2 Base (124.4M params, Frozen)"]
+    Mask --> Adapter["LoRA c_attn Adapters (r=8, 0.24% trainable)"]
+    Base --> Sum["Forward Logits"]
+    Adapter --> Sum
+```
 
-    subgraph LoRAModel["2. Frozen Base + Low-Rank Adapters"]
-        Base["gpt2 Base Weights (124.4M params, Frozen requires_grad=False)"]
-        Adapter["LoRA c_attn Adapters (r=8, 294,912 trainable = 0.24%)"]
-        Base --> Sum["Forward Logits"]
-        Adapter --> Sum
-    end
+**Step 2: Target-Only Loss, AdamW & Deterministic Eval**
 
-    subgraph OptimEval["3. Target-Only Loss & Held-Out Check"]
-        Loss["Cross-Entropy Loss (on Target Tokens Only)"]
-        Adam["AdamW Update (LoRA A & B Only)"]
-        Eval["Held-Out Prompt + model.eval() + do_sample=False"]
-        Loss --> Adam
-        Adam --> Adapter
-        Sum --> Eval
-    end
-
-    Mask --> Base
-    Mask --> Adapter
-    Sum --> Loss
+```mermaid
+flowchart TD
+    Sum2["Forward Logits"] --> Loss["Cross-Entropy Loss (Target Tokens Only)"]
+    Loss --> Adam["AdamW Update (LoRA A & B Only)"]
+    Sum2 --> Eval["Held-Out Prompt + model.eval() + do_sample=False"]
 ```
 
 ---
@@ -238,19 +229,16 @@ An ML engineering team fine-tuned a LoRA adapter to convert messy customer suppo
 
 ```mermaid
 sequenceDiagram
+    autonumber
     participant Collator as Data Collator
     participant Trainer as LoRA Training Loop
-    participant Eval as Pre-Deploy Check
-    participant Prod as Production API
+    participant EvalProd as Eval + Prod API
 
-    Note over Collator: Bug 1 - Prompt tokens left unmasked
-    Collator->>Trainer: Feeds labels identical to input_ids
-    Trainer->>Trainer: Spends 80% gradient capacity echoing prompt boilerplate
-    Note over Eval: Bug 2 - Forgot model.eval() and do_sample=False
-    Eval->>Trainer: Runs stochastic sampling with dropout active
-    Trainer-->>Eval: Masks schema drift via lucky samples
-    Prod->>Trainer: Runs greedy decoding on unseen ticket lengths
-    Trainer-->>Prod: Truncates or hallucinates fields (38% parser failure)
+    Note over Collator: Bug 1 - Prompt tokens unmasked (labels == input_ids)
+    Collator->>Trainer: 80% gradient spent echoing prompt boilerplate
+    Note over EvalProd: Bug 2 - Forgot model.eval() & do_sample=False
+    EvalProd->>Trainer: Stochastic eval masks schema drift
+    EvalProd->>Trainer: Prod greedy decode hits 38% parser failure
 ```
 
 ### Root Cause Analysis

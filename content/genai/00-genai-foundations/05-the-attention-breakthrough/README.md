@@ -14,29 +14,20 @@ In early sequence-to-sequence models (Sutskever et al., 2014), the **Encoder** p
 
 This created the notorious **Information Bottleneck**: as sentence length grew past 20 words, translation and summarization quality collapsed because 512 numbers cannot store the syntax, entities, and relationships of an entire paragraph.
 
+**Step 1: Classical Seq2Seq (The Information Bottleneck)**
+
 ```mermaid
 flowchart TD
-    subgraph Bottleneck["Classical Seq2Seq (The Information Bottleneck)"]
-        E1["x_1 ('The')"] --> H1["h_1"]
-        E2["x_2 ('patient')"] --> H2["h_2"]
-        E3["x_3 ('has')"] --> H3["h_3"]
-        E4["x_4 ('diabetes')"] --> H4["h_4 (Final)"]
+    E["x_1..x_4 ('The patient has diabetes')"] --> H["Encoder: h_1 -> h_2 -> h_3 -> h_4"]
+    H -->|"Single Compressed Vector (Lossy)"| Dec["Decoder: Step 1 -> Step 2"]
+```
 
-        H1 --> H2 --> H3 --> H4
-        H4 -->|"Single Compressed Vector (Loss of fine detail!)"| Dec1["Decoder Step 1"]
-        Dec1 --> Dec2["Decoder Step 2"]
-    end
+**Step 2: Bahdanau Attention (Direct Cross-Attention)**
 
-    subgraph AttentionApproach["Bahdanau Attention (Direct Cross-Attention)"]
-        AE1["x_1"] --> AH1["h_1"]
-        AE2["x_2"] --> AH2["h_2"]
-        AE3["x_3"] --> AH3["h_3"]
-        AE4["x_4"] --> AH4["h_4"]
-
-        AH1 & AH2 & AH3 & AH4 --> SoftmaxScore{"Dynamic Attention Weights<br/>α_1, α_2, α_3, α_4"}
-        SoftmaxScore --> DynamicContext["Dynamic Context Vector:<br/>c_t = Σ (α_i * h_i)"]
-        DynamicContext --> ADec["Decoder (Attends directly to all source tokens!)"]
-    end
+```mermaid
+flowchart TD
+    AE["Hidden States: h_1..h_4"] --> SoftmaxScore{"Attention Weights α_1..α_4 -> c_t = Σ (α_i * h_i)"}
+    SoftmaxScore --> ADec["Decoder (Attends directly to all source tokens)"]
 ```
 
 ---
@@ -76,10 +67,9 @@ The mathematical core of modern attention is best understood through the lens of
 ## 3. Mathematical Formulation of Attention
 
 ```mermaid
-flowchart LR
-    Step1["1. Alignment Score<br/>e_i = Q · K_i^T"] -->
-    Step2["2. Softmax Normalization<br/>α_i = exp(e_i) / Σ exp(e_j)"] -->
-    Step3["3. Weighted Sum<br/>Context = Σ (α_i · V_i)"]
+flowchart TD
+    Step1["1. Alignment Score: e_i = Q · K_i^T"] --> Step2["2. Softmax Normalization: α_i = exp(e_i) / Σ exp(e_j)"]
+    Step2 --> Step3["3. Weighted Sum: Context = Σ (α_i · V_i)"]
 ```
 
 ### The Three Steps:
@@ -109,18 +99,15 @@ ROOT CAUSE: A legacy Seq2Seq model without attention compressed 60-word doctor n
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Clinic as Hospital Billing API
-    participant Ingress as Claim Processing Gateway
-    participant OldModel as Seq2Seq Encoder-Decoder (No Attention)
-    participant Reg as State Insurance Regulators
+    participant C as Hospital API
+    participant G as Claim Gateway
+    participant M as Seq2Seq (No Attn)
 
-    Clinic->>Ingress: POST /claim "Patient underwent routine checkup... confirmed diagnosis: acute cardiac ischemia (ICD-I24.9)"
-    Note over Ingress: Sentence length = 48 words.<br/>Diagnosis code is at the very end of the sentence.
-    Ingress->>OldModel: Compress into 256-dim hidden state
-    Note over OldModel: Vanishing memory: early text ("routine checkup")<br/>dominates the vector.<br/>The critical ICD cardiac code at word 48 is washed out!
-    OldModel-->>Ingress: Extracted Diagnosis: "Routine Checkup (Non-Critical)"
-    Ingress-->>Clinic: Claim Denied: "Emergency cardiac procedure not justified by diagnosis."
-    Reg->>Ingress: Audits 5,000 denied claims: 2,100 wrongful rejections found!
+    C->>G: POST /claim (48-word note, ICD-I24.9 at end)
+    G->>M: Compress into 256-dim hidden state
+    Note over M: Early text ("routine checkup") dominates<br/>Critical ICD cardiac code at word 48 washes out
+    M-->>G: Diagnosis: "Routine Checkup (Non-Critical)"
+    G-->>C: Claim Denied (2,100 wrongful denials found in audit)
 ```
 
 ### The Post-Mortem

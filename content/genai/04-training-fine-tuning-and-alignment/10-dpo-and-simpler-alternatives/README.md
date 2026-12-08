@@ -22,21 +22,23 @@ Modules 08–09 built the classic RLHF pipeline in full, piece by piece: train a
 
 In standard RLHF, preference alignment requires training an intermediate scalar reward model and sampling on-policy rollouts inside a four-model PPO loop (Policy, Reference, Reward, Critic). DPO proves that the policy itself implicitly defines the exact reward function when paired with a frozen reference policy, collapsing the pipeline into a single supervised forward/backward pass over static preference pairs.
 
-```mermaid
-flowchart LR
-    subgraph RLHF["RLHF Pipeline (Modules 08-09)"]
-        P1["Preference Pairs (x, y_w, y_l)"] --> RM["Train Reward Model"]
-        RM -->|"Scalar reward r(x,y)"| PPO["PPO Loop: Rollouts + Critic + KL Penalty"]
-        SFT1["SFT Checkpoint"] -->|"Frozen Ref + Active Policy"| PPO
-        PPO --> Pol1["Aligned Policy"]
-    end
+**Pipeline A: RLHF (Modules 08–09)**
 
-    subgraph DPO["DPO Pipeline (This Module)"]
-        P2["Preference Pairs (x, y_w, y_l)"] --> Loss["Closed-Form DPO Loss (Binary Cross-Entropy)"]
-        SFT2["SFT Checkpoint"] -->|"Frozen Reference logp_ref"| Loss
-        PolInit["Active Policy"] -->|"Trainable logp_pi"| Loss
-        Loss -->|"Backprop directly to policy"| Pol2["Aligned Policy"]
-    end
+```mermaid
+flowchart TD
+    P1["Preference Pairs (x, y_w, y_l)"] --> RM["Train Reward Model"]
+    RM -->|"Scalar reward r(x,y)"| PPO["PPO Loop: Rollouts + Critic + KL Penalty"]
+    SFT1["SFT Checkpoint"] -->|"Frozen Ref + Active Policy"| PPO
+    PPO --> Pol1["Aligned Policy"]
+```
+
+**Pipeline B: DPO (This Module)**
+
+```mermaid
+flowchart TD
+    P2["Pairs (x, y_w, y_l) + SFT Ref (logp_ref)"] --> Loss["Closed-Form DPO Loss (BCE)"]
+    PolInit["Active Policy (logp_pi)"] --> Loss
+    Loss -->|"Backprop directly"| Pol2["Aligned Policy"]
 ```
 
 ### The two pipelines, side by side
@@ -228,19 +230,17 @@ An AI platform team migrated their customer-support model from PPO to DPO on 120
 
 ```mermaid
 sequenceDiagram
-    participant Data as Preference Dataset
-    participant Trainer as Custom DPO Trainer
+    autonumber
+    participant Trainer as Data + DPO Trainer
     participant Policy as Active LoRA Policy
     participant Prod as Serving Cluster
 
-    Data->>Trainer: Feeds 120k pairs (chosen 310 tok, rejected 95 tok)
-    Note over Trainer: Bug 1 - Forgot disable_adapter() on reference pass
-    Trainer->>Policy: Compute policy logp_pi AND reference logp_ref
-    Policy-->>Trainer: logp_pi equals logp_ref so margin collapses to 0.0
-    Note over Trainer: Hotfix adds frozen ref_model but uses beta=0.03 and raw token sum
-    Trainer->>Policy: Optimizes unnormalized log-prob sum on length-skewed pairs
-    Policy->>Prod: Deploy v2.4 checkpoint
-    Prod-->>Prod: Output length triples to 430 tokens and P99 hits 3.9s
+    Note over Trainer: 120k skewed pairs (310 vs 95 tok)
+    Trainer->>Policy: Compute logp_pi & logp_ref (no disable_adapter)
+    Policy-->>Trainer: logp_pi == logp_ref so margin = 0.0
+    Note over Trainer: Hotfix uses beta=0.03 & unnormalized sum
+    Trainer->>Policy: Optimize raw sum on length-skewed pairs
+    Policy->>Prod: Deploy v2.4 (length triples to 430 tok, P99 3.9s)
 ```
 
 ### Root Cause Analysis

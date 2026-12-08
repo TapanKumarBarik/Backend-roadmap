@@ -20,21 +20,26 @@ There is no dataset provided, no solution given, and no fixed expected outcome â
 
 ### End-to-End Capstone Execution Architecture
 
+**Step 1: Disjoint Split & Three Experimental Arms**
+
 ```mermaid
 flowchart TD
-    Data["Task Dataset (40-200+ Labeled Examples)"] -->|"Deduplicate & Split First"| Train["Train Split + Few-Shot Exemplars"]
-    Data -->|"Strict Disjoint Holdout"| Test["Identical Held-Out Evaluation Set"]
+    Data["Dataset (40-200+ Ex)"] -->|"Split First"| Train["Train + Exemplars"]
+    Data -->|"Holdout"| Test["Held-Out Test Set"]
+    Train --> ArmA["Arm A:<br/>BERT Fine-Tune"]
+    Train --> ArmB["Arm B:<br/>GPT-2 ICL"]
+    Train --> ArmC["Arm C:<br/>MoE Layer"]
+```
 
-    Train --> ArmA["Arm A: Encoder Fine-Tuning (BERT / DistilBERT)"]
-    Train --> ArmB["Arm B: Decoder In-Context Learning (GPT-2 + Exact Pinned Prompt)"]
-    Train --> ArmC["Arm C: Custom MoE Layer Extension (From-Scratch Sparse FFN)"]
+**Step 2: Unified Evaluation & Honest Model Card**
 
-    ArmA -->|"Gradient updates -> loss curve"| Eval["Unified Held-Out Accuracy / F1 Evaluator"]
-    ArmB -->|"SHA-256 Frozen Weights Check"| Eval
-    ArmC -->|"count_params + Aux Loss Before/After"| MoEReport["Total vs Active Params + Expert Load Histogram"]
-
-    Test --> Eval
-    Eval --> Card["Honest Model Card (YAML + Bias Probe + Real Results)"]
+```mermaid
+flowchart TD
+    ArmA["Arm A<br/>(Grad)"] --> Eval["Unified Held-Out<br/>Acc / F1"]
+    ArmB["Arm B<br/>(Frozen)"] --> Eval
+    Test["Held-Out<br/>Set"] --> Eval
+    ArmC["Arm C<br/>(Aux Loss)"] --> MoEReport["Params +<br/>Load Hist"]
+    Eval --> Card["Honest Model Card"]
     MoEReport --> Card
 ```
 
@@ -121,18 +126,16 @@ During an internal support-triage evaluation modeled on this exact capstone comp
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Data as 120 Raw Tickets
-    participant Aug as Paraphrase Augmentation
-    participant Split as Random Split (Leakage)
+    participant Prep as Aug + Random Split
     participant Enc as Fine-Tuned Encoder
-    participant Prod as Live Production Traffic
+    participant Prod as Live Traffic
 
-    Data->>Aug: Expands to 360 paraphrased rows
-    Aug->>Split: Splits AFTER augmentation (Duplicates cross boundary)
-    Split->>Enc: Encoder memorizes patterns -> 94% inflated test score
-    Enc->>Prod: Deployed to live tickets without bias/failure probe
-    Prod-->>Enc: Real accuracy collapses to 61% on genuinely unseen tickets
-    Note over Data,Prod: Fix deduplicates first, pins prompt order, and enforces empirical card probes
+    Prep->>Prep: Paraphrase 120->360 rows, then split
+    Note over Prep: Duplicates cross train/test boundary
+    Prep->>Enc: Memorizes patterns -> 94% inflated F1
+    Enc->>Prod: Deploy without bias/failure probe
+    Prod-->>Enc: Real accuracy collapses to 61%
+    Note over Prep,Prod: Fix: split first, pin prompt, probe bias
 ```
 
 #### Root Cause Analysis

@@ -157,16 +157,15 @@ To match competitor marketing claims of "100B+ flagship scale," product leadersh
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Exec as Executive Spec (120B Parameter Target)
-    participant Planner as Cluster Budget Planner (C = 2.0e23 FLOPs)
-    participant RunA as Run A (120B Params, 277B Tokens)
-    participant RunB as Run B (40.8B Params, 816B Tokens)
+    participant Planner as Exec + Budget Planner
+    participant RunA as Run A (120B, 277B Tok)
+    participant RunB as Run B (40.8B, 816B Tok)
 
-    Exec->>Planner: Demands >=100B parameters within fixed H100 budget
-    Planner->>RunA: Allocates N=120B leaving D=277B tokens (D/N = 2.3)
-    Planner->>RunB: Allocates Chinchilla split N=40.8B and D=816B (D/N = 20.0)
-    RunA-->>Planner: Exhausts cluster hours heavily undertrained
-    RunB-->>Planner: Reaches lower loss AND cuts inference VRAM by 3x
+    Note over Planner: Fixed C = 2.0e23 FLOPs, demand >= 100B
+    Planner->>RunA: Allocate N=120B, D=277B (D/N = 2.3)
+    Planner->>RunB: Allocate Chinchilla N=40.8B, D=816B (D/N = 20)
+    RunA-->>Planner: Exhausts hours heavily undertrained
+    RunB-->>Planner: Lower loss AND 3x less inference VRAM
 ```
 
 ### Root Cause Analysis

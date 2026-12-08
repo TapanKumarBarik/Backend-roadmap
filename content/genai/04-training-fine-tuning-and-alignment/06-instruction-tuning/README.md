@@ -41,32 +41,20 @@ from both.
 
 ### Visual Mental Model: Multi-Task Data Strategy + Chat Template Framing
 
+**Step 1: Multi-Task Mixture & Chat Template**
+
 ```mermaid
-flowchart LR
-    subgraph Mixture["Multi-Task Instruction Mixture"]
-        T1["Summarization Pairs"]
-        T2["Translation Pairs"]
-        T3["Extraction and Classification"]
-        T4["Structured List Generation"]
-    end
+flowchart TD
+    Mix["Tasks: Summarization, Translation, Extraction, Lists"] --> Fmt["Chat Template (system / user / assistant)"]
+    Fmt --> Mask["Mask System + User with -100 (Module 05)"]
+```
 
-    subgraph Template["Deterministic Chat Template Renderer"]
-        Fmt["Role Markers (system / user / assistant)"]
-        Mask["Mask System + User with -100 (Module 05 SFT)"]
-    end
+**Step 2: SFT Outcome (Base to Instruct)**
 
-    subgraph Outcome["Resulting Model Capability"]
-        Base["Base Model (Statistical Continuation)"]
-        Inst["Instruction-Tuned Model (Follows Intent and Format)"]
-    end
-
-    T1 --> Fmt
-    T2 --> Fmt
-    T3 --> Fmt
-    T4 --> Fmt
-    Fmt --> Mask
-    Base -->|SFT over diverse mixture| Mask
-    Mask --> Inst
+```mermaid
+flowchart TD
+    Base["Base Model (Statistical Continuation)"] --> SFT["SFT Over Masked Mixture"]
+    SFT --> Inst["Instruction-Tuned Model (Follows Intent & Format)"]
 ```
 
 ### SFT is the mechanism; instruction tuning is a specific data strategy applied to it
@@ -282,19 +270,16 @@ A backend platform team upgraded their self-hosted vLLM inference cluster from a
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Product Client
-    participant Gateway as Go Inference Gateway
-    participant vLLM as Qwen-2.5-Instruct vLLM Worker
-    participant Parser as Output JSON Validator
+    participant Gateway as Client + Go Gateway
+    participant vLLM as Qwen-2.5 vLLM Worker
+    participant Parser as JSON Validator
 
-    Client->>Gateway: POST /chat (messages array)
-    Note over Gateway: Hardcoded legacy [INST] string builder instead of apply_chat_template
-    Gateway->>vLLM: Send raw string missing im_start assistant token
-    vLLM->>vLLM: Treats [INST] as plain text and continues generating fake User turns
-    vLLM-->>Gateway: 2048 tokens hitting max_tokens without EOS stop
+    Note over Gateway: Uses legacy [INST] string instead of chat template
+    Gateway->>vLLM: Send raw string missing assistant token
+    vLLM-->>Gateway: 2048 tokens hitting max_tokens without EOS
     Gateway->>Parser: Validate structured response
-    Parser-->>Client: ALERT SEV-1 - Schema parse failure and 12x p99 latency spike
-    Note over Gateway: Fix by delegating formatting to OpenAI /v1/chat/completions tokenizer template
+    Parser-->>Gateway: ALERT SEV-1 - Schema failure, 12x p99 latency
+    Gateway->>Gateway: Fix via /v1/chat/completions template
 ```
 
 ### Root Cause Analysis

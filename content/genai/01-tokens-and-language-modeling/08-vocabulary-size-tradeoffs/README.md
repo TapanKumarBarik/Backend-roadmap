@@ -14,25 +14,8 @@ Designing a foundation model requires balancing two competing hardware bottlenec
 
 ```mermaid
 flowchart TD
-    subgraph SmallVocab["Small Vocabulary (|V| = 16,000)"]
-        SV1["Pros: Tiny embedding table (<100MB VRAM)"]
-        SV2["Cons: Long token sequences (5x)"]
-        SV3["Hardware Trap: Quadratic Attention O(N^2) GPU Saturation"]
-    end
-
-    subgraph OptimalVocab["Optimal Balance (|V| = 64,000 - 128,000)"]
-        OV1["Dense compression for code & non-Latin scripts"]
-        OV2["Embedding table consumes < 4% of 8B+ models"]
-        OV3["Inference Softmax executes in < 0.2ms"]
-    end
-
-    subgraph MassiveVocab["Bloated Vocabulary (|V| = 500,000)"]
-        MV1["Pros: Short sequence length (Fast per-word compression)"]
-        MV2["Cons: Embedding tables consume gigabytes of VRAM"]
-        MV3["Hardware Trap: Softmax memory bandwidth bottleneck & undertrained tail tokens"]
-    end
-
-    SmallVocab <---> OptimalVocab <---> MassiveVocab
+    S["1. Small Vocab (|V|=16k)<br/>Tiny table (<100MB), 5x seq len -> O(N^2) GPU saturation"] <--> O["2. Optimal (|V|=64k–128k)<br/>Dense compression, <4% of 8B params, <0.2ms Softmax"]
+    O <--> M["3. Bloated (|V|=500k)<br/>Short seq, GBs of VRAM -> Softmax bottleneck & undertrained tail"]
 ```
 
 ---
@@ -85,17 +68,13 @@ ROOT CAUSE: A team trained an in-house 2-Billion parameter edge model using an o
 sequenceDiagram
     autonumber
     participant Dev as Mobile AI Team
-    participant Engine as Edge Runtime (Apple Metal / ONNX)
-    participant iOS as iOS Operating System Jetsam Watchdog
-    participant User as Mobile Users
+    participant Eng as Edge Runtime
+    participant iOS as iOS Jetsam
 
-    Dev->>Engine: Packages 2B parameter model for on-device iPhone inference
-    Note over Dev: Used 256k vocabulary with d_model=3072.<br/>Embedding table = 256k * 3072 * 2 bytes = 1.57 GB!<br/>Output projection table = 1.57 GB!<br/>Vocab tables consume 3.14 GB out of 4 GB model weight!
-    Note over Dev: Actual transformer reasoning layers were starved down to only 12 layers!
-    Engine->>iOS: Attempts to allocate model in unified mobile memory
-    iOS->>iOS: Process memory exceeds 2.1 GB threshold
-    iOS-->>Engine: OS Jetsam Kill (EXC_RESOURCE: Memory Limit Exceeded)
-    User->>User: App crashes immediately on launch!
+    Dev->>Eng: Package 2B model with 256k vocab (d=3072)
+    Note over Dev: Embed + unembed = 3.14 GB out of 4 GB<br/>Reasoning layers starved to 12 layers
+    Eng->>iOS: Allocate model in unified mobile RAM
+    iOS-->>Eng: Exceeds 2.1 GB — OS Jetsam Kill on launch
 ```
 
 ### The Post-Mortem

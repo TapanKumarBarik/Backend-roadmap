@@ -24,18 +24,18 @@ After this module, you will be able to:
 
 ```mermaid
 flowchart LR
-    FP32["FP32 binary32: 1 Sign + 8 Exp + 23 Mantissa (32 bits)"] -->|"Round-to-nearest-even top 16 bits"| BF16["BF16: 1 Sign + 8 Exp + 7 Mantissa (Range ~ 3.4e38, Eps 7.8e-3)"]
-    FP32 -->|"IEEE re-encoding to 16 bits"| FP16["FP16 binary16: 1 Sign + 5 Exp + 10 Mantissa (Max 65,504, Eps 9.8e-4)"]
+    FP32["FP32 binary32:<br/>1S + 8E + 23M<br/>(32 bits)"] -->|"Round top 16 bits"| BF16["BF16: 1S + 8E + 7M<br/>(Max ~3.4e38, Eps 7.8e-3)"]
+    FP32 -->|"IEEE re-encode"| FP16["FP16: 1S + 5E + 10M<br/>(Max 65,504, Eps 9.8e-4)"]
 ```
 
 Every numerical failure in 16-bit neural-network workloads routes cleanly to one of three boundaries:
 
 ```mermaid
-flowchart TD
-    Op["16-Bit Arithmetic Operation"] --> Check{"Which threshold is crossed?"}
-    Check -->|"Magnitude > 65,504 in FP16"| Over["Overflow to inf -> inf - inf yields NaN"]
-    Check -->|"Magnitude < 6.0e-8 in FP16"| Under["Underflow flushes small gradients to 0.0"]
-    Check -->|"Addend < local spacing / 2"| Absorb["Mantissa Absorption: x + delta == x stalls updates"]
+flowchart LR
+    Op["16-Bit<br/>Op"] --> Check{"Threshold<br/>crossed?"}
+    Check -->|"Mag > 65,504<br/>(FP16)"| Over["Overflow -> inf<br/>(inf - inf = NaN)"]
+    Check -->|"Mag < 6.0e-8<br/>(FP16)"| Under["Underflow flushes<br/>grads to 0.0"]
+    Check -->|"Addend <<br/>spacing / 2"| Absorb["Absorption:<br/>x + delta == x"]
 ```
 
 ### Bit Layouts, Range, and Binade Spacing (ASCII Reference)
@@ -156,18 +156,16 @@ In production, adversarial/long RAG inputs drove down-projection inputs in two s
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Production RAG Client
-    participant Helm as Container Helm Entrypoint
-    participant Model as 7B Transformer Layers (FP16)
-    participant Softmax as Logits and Sampling Head
+    participant Client as RAG Client / Helm
+    participant Model as 7B Model (FP16)
+    participant Softmax as Logits & Sampling
 
-    Helm->>Model: Overrides config.json bfloat16 with --dtype float16
-    Client->>Model: Sends 6K-token dense technical prompt
-    Model->>Model: Intermediate SwiGLU activation reaches 71,200
-    Note over Model: 71,200 exceeds FP16 max 65,504 and overflows to +inf
-    Model->>Softmax: Propagates +inf through residual stream into logits
-    Softmax->>Softmax: Computes exp(inf) / sum(exp) yielding NaN
-    Softmax-->>Client: Emits corrupted empty or degenerate token stream
+    Client->>Model: Overrides bf16 with --dtype float16 + 6K prompt
+    Model->>Model: SwiGLU activation hits 71,200 (> 65,504)
+    Note over Model: 71,200 overflows FP16 max -> +inf
+    Model->>Softmax: Propagates +inf into logits
+    Softmax->>Softmax: exp(inf) / sum(exp) -> NaN
+    Softmax-->>Client: Corrupted empty / degenerate tokens
 ```
 
 #### Root Cause Analysis

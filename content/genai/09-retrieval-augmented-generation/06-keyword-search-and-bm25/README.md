@@ -23,23 +23,20 @@ Dense bi-encoders compress an entire paragraph into a single 768- or 1536-dimens
 
 Unlike dense ANN graphs that traverse high-dimensional neighborhoods, a lexical search engine maps every normalized token $t$ to a sorted **posting list** of `(doc_id, tf, [positions])` tuples plus document frequency $\text{df}(t)$. At query time, modern engines (Lucene, Tantivy, Elasticsearch, OpenSearch) skip vast stretches of low-scoring postings using **Block-Max WAND (`BMW`)**:
 
+**Step 1: Code-Safe Tokenization & Posting Lists**
+
 ```mermaid
-flowchart LR
-    Raw["Query: ERR_502_GATEWAY in SKU-9940-X2"] --> Tok["Code-Safe Analyzer (Preserve Full ID + Split Parts)"]
-    Tok --> Terms["Query Terms + Precomputed RSJ IDF(t)"]
+flowchart TD
+    Raw["Query: ERR_502 in SKU-9940"] --> Tok["Code-Safe Analyzer"]
+    Tok --> Lists["Posting Lists:<br/>err_502 (df=4), sku-9940 (df=2), 502 (df=18k)"]
+```
 
-    subgraph InvIdx["Inverted Index (Dictionary + Posting Lists)"]
-        P1["Posting List: err_502_gateway (df=4)"]
-        P2["Posting List: sku-9940-x2 (df=2)"]
-        P3["Posting List: 502 (df=18400)"]
-    end
+**Step 2: Block-Max WAND & ACL Pre-Filter**
 
-    Terms --> InvIdx
-    P1 --> BMW["Block-Max WAND Cursor + Top-K Min-Heap"]
-    P2 --> BMW
-    P3 -->|"Skip Blocks Below Heap Threshold"| BMW
-    ACL["Pre-Filter Bitset (tenant_id, role_ids)"] --> BMW
-    BMW --> Ranked["Exact ACL-Safe Top-K BM25 Candidates"]
+```mermaid
+flowchart TD
+    Lists["High-IDF Lists (err_502, sku)<br/>+ Low-IDF (502, skip blocks)"] --> BMW["Block-Max WAND + Min-Heap"]
+    ACL["ACL Bitset"] --> BMW --> Ranked["ACL-Safe Top-K BM25"]
 ```
 
 Notice how **IDF ordering** and **Block-Max upper bounds** eliminate wasted work: if a document only contains the common term `"502"` (`df = 18,400`, low IDF) and its block upper bound cannot beat the current $k$-th best score in the min-heap, the engine skips entire 128-document blocks in $O(1)$ without decoding term frequencies!
@@ -133,16 +130,14 @@ Instead of surfacing the exact 800-word remediation guide titled `SKU-9940-X2 TL
 sequenceDiagram
     autonumber
     actor SRE as On-Call Engineer
-    participant Copilot as Incident Copilot API
-    participant ES as Lexical Index (BM25 + Standard Analyzer)
+    participant Copilot as Incident Copilot
+    participant ES as Lexical Index (BM25)
 
-    SRE->>Copilot: Query ERR_TLS_HANDSHAKE_409 on SKU-9940-X2
-    Copilot->>ES: Analyze query with standard + english stemmer
-    Note over ES: Splits into err, tl, handshak, 409, sku, 9940, x2 (drops full IDs)
-    ES->>ES: Score with default k1=1.2 and b=0.75
-    Note over ES: 40-word stub gets 1.85x length boost over 800-word runbook
-    ES-->>Copilot: Top hits = Port 9940 TCP stub + SKU-1100-X2 notice
-    Copilot-->>SRE: Recommends wrong node restart during active P0 outage
+    SRE->>Copilot: ERR_TLS_HANDSHAKE_409 on SKU-9940-X2
+    Copilot->>ES: Standard + English stemmer
+    Note over ES: Splits & stems to err, tl, 409, sku, 9940, x2<br/>40-word stub gets 1.85x length boost (b=0.75)
+    ES-->>Copilot: Port 9940 TCP stub + SKU-1100-X2 notice
+    Copilot-->>SRE: Recommends wrong node restart (SEV-2)
 ```
 
 ### Root Cause Analysis

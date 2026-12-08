@@ -21,27 +21,30 @@ After this module, you will be able to:
 - Identify which operations stay in FP32 under `torch.autocast` and why.
 - Write a bug-free PyTorch `autocast` training step for both FP16 (with `GradScaler` and `unscale_` before clipping) and BF16.
 
+**Step 1: Forward & Scaled Backward Pass**
+
 ```mermaid
 flowchart TD
-    Master["FP32 Master Weights + FP32 Adam m, v"] -->|"Cast to 16-bit"| Work["16-bit Working Weights"]
-    Work --> Fwd["Autocast Forward: GEMMs in 16-bit, Softmax/Norms/Loss in FP32"]
-    Fwd --> Scale["Multiply FP32 Loss by Scale S (FP16 only)"]
-    Scale --> Bwd["Backward Pass: 16-bit Gradients Lifted Above Underflow Floor"]
-    Bwd --> Unscale["Divide Gradients by S in FP32 (scaler.unscale_)"]
-    Unscale --> Check{"Any inf or NaN in Gradients?"}
-    Check -->|"Yes: Overflow"| Skip["Skip optimizer.step() and Halve S"]
-    Check -->|"No: Finite"| Clip["clip_grad_norm_ and Update FP32 Master Weights"]
-    Skip --> NextStep["Next Training Step (Grow S after 2000 clean steps)"]
-    Clip --> NextStep
+    Master["FP32 Master + Adam m, v -> Cast to 16-bit Weights"] --> Fwd["Autocast Forward: GEMMs 16-bit, Norms/Loss FP32"]
+    Fwd --> Scale["Multiply FP32 Loss by S (FP16) -> Backward 16-bit Grads"]
+```
+
+**Step 2: Unscale, Overflow Check, and Master Update**
+
+```mermaid
+flowchart TD
+    Unscale["Unscale Grads by S in FP32 (scaler.unscale_)"] --> Check{"Any inf or NaN?"}
+    Check -->|"Yes: Overflow"| Skip["Skip step(), Halve S -> Next Step"]
+    Check -->|"No: Finite"| Clip["clip_grad_norm_ & Update FP32 Master -> Grow S (2000 clean)"]
 ```
 
 Precision and range are separate numerical budgets solved by orthogonal mechanisms:
 
 ```mermaid
 flowchart LR
-    PProb["Precision Budget Failure: Weight Updates < Spacing / 2 Stall"] -->|"Solved by"| PFix["FP32 Master Copy + FP32 Accumulators (Needed for FP16 and BF16)"]
-    RProb["Range Budget Failure: Tiny Gradients < 6e-8 Flush to Zero"] -->|"Solved by"| RFix1["Dynamic Loss Scaling S (Required for FP16)"]
-    RProb -->|"Or avoided by"| RFix2["8-Bit Exponent Format (BF16)"]
+    PProb["Precision Failure:<br/>Updates < Spacing/2"] -->|"Solved by"| PFix["FP32 Master +<br/>FP32 Accumulators"]
+    RProb["Range Failure:<br/>Grads < 6e-8 -> 0"] -->|"Solved by"| RFix1["Dynamic Loss<br/>Scaling S (FP16)"]
+    RProb -->|"Or avoided"| RFix2["8-Bit Exponent<br/>(BF16)"]
 ```
 
 ### FP16 Training Loop & Gradient Range Positioning (ASCII Reference)
@@ -174,22 +177,34 @@ Once the learning rate decayed slightly around step 4,000, the doubly shrunk upd
 
 #### The Failure Sequence Diagram
 
+**Part 1: Missing FP32 Master Copy & Scaled Backward**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Loader as Model Initialization
-    participant Autocast as Forward Pass (autocast fp16)
-    participant Scaler as GradScaler (S = 65536)
-    participant Clip as clip_grad_norm_(max=1.0)
+    participant Loader as Model Init
+    participant Autocast as Forward (fp16)
+    participant Scaler as GradScaler (S=65536)
+
+    Loader->>Loader: model.half() drops FP32 master copy
+    Autocast->>Scaler: FP32 loss * S=65536
+    Scaler-->>Autocast: Backward yields 65536x FP16 grads
+```
+
+**Part 2: Clipping Before Unscale Causes Silent Stall**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Scaler as GradScaler (S=65536)
+    participant Clip as clip_grad_norm_(1.0)
     participant Adam as AdamW Optimizer
 
-    Loader->>Loader: Calls model.half() removing FP32 master copy
-    Autocast->>Scaler: Computes FP32 loss and multiplies by S=65536
-    Scaler->>Clip: Backward produces FP16 gradients scaled by 65536x
-    Note over Clip: Bug: scaler.unscale_() was omitted before clipping
-    Clip->>Adam: Clips scaled norm to 1.0 (real unscaled norm becomes ~1.5e-5)
-    Scaler->>Adam: Unscales in step() leaving tiny updates < FP16 spacing/2
-    Adam-->>Loader: Updates round back to identical FP16 weights (Silent Stall)
+    Note over Clip: Bug: scaler.unscale_() omitted
+    Scaler->>Clip: Sends 65536x scaled grads
+    Clip->>Adam: Clips scaled norm to 1.0 (real ~1.5e-5)
+    Scaler->>Adam: Unscales in step() -> updates < spacing/2
+    Adam-->>Scaler: Rounds to identical weights (Silent Stall)
 ```
 
 #### Root Cause Analysis

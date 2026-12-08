@@ -22,27 +22,23 @@ Enterprise truth lives inside the hardest files on Earth: two-column IEEE specs,
 
 Instead of forcing one expensive VLM call onto every clean digital page—or trusting a fast CPU parser on a scanned table—production systems route **page by page** using fast geometric telemetry (`extracted_chars`, `broken_cmap_ratio`, `image_area_ratio`, `table_complexity`).
 
+**Step 1: Per-Page Triage Routing**
+
 ```mermaid
 flowchart TD
-    PDF["Incoming PDF File"] --> Split["Split & Inspect Page i Geometry"]
-    Split --> Check{"chars >= 80 AND broken_cmap <= 0.15 AND img_area <= 0.70?"}
+    PDF["PDF Page i"] --> Check{"chars>=80, cmap<=0.15,<br/>img<=0.70?"}
+    Check -->|Digital| T1["Tier 1: XY-Cut (~15ms)<br/>or Tier 3 VLM if complex"]
+    Check -->|Scanned| T2["Tier 2: OCR (~450ms)<br/>or Tier 3 VLM (~2.2s)"]
+```
 
-    Check -->|"Yes: Digital Vector Page"| Complex{"Dense merged tables or charts present?"}
-    Check -->|"No: Scanned or Broken CMap"| ScanComplex{"Complex multi-span tables or diagrams?"}
+**Step 2: Table Serialization & Canonical IR**
 
-    Complex -->|"No"| Tier1["Tier 1: Native Spatial Parser (XY-Cut + Vector Grid, ~15 ms/pg)"]
-    Complex -->|"Yes"| Tier3["Tier 3: VLM Page-to-HTML/MD (~2,200 ms/pg)"]
-
-    ScanComplex -->|"No"| Tier2["Tier 2: Layout Model + OCR Engine (~450 ms/pg)"]
-    ScanComplex -->|"Yes"| Tier3
-
-    Tier1 --> TableCheck{"Contains Table?"}
-    Tier2 --> TableCheck
-    Tier3 --> TableCheck
-
-    TableCheck -->|"Yes"| Serialize["Bind Caption + Footnotes -> Dual-Index: Row-Facts + Parent HTML/MD"]
-    TableCheck -->|"No"| IR["Emit Clean IR Block with section_path & page_num"]
-    Serialize --> IR
+```mermaid
+flowchart TD
+    Tiers["Extracted Page (Tier 1/2/3)"] --> Table{"Contains Table?"}
+    Table -->|Yes| Ser["Caption + Dual-Index<br/>(Row-Facts + Parent HTML/MD)"]
+    Table -->|No| IR["Clean IR Block (section_path, page)"]
+    Ser --> IR
 ```
 
 ### Why Raw PDFs Scramble Reading Order: Glyph Streams & XY-Cut Reconstruction
@@ -118,17 +114,13 @@ During clinical red-team QA before GA launch, physicians uncovered two severe de
 ```mermaid
 sequenceDiagram
     autonumber
-    actor QA as Clinical QA Reviewer
-    participant PDFs as 12K Clinical PDFs (2-Col + Scans)
-    participant NaivePDF as Default Stream pdftotext
-    participant Index as Vector Store
-    participant Bot as Clinical Copilot
+    actor QA as Clinical QA
+    participant PDF as Default pdftotext
+    participant Index as Store & Bot
 
-    PDFs->>NaivePDF: 2-Column Dosing Page + 1,800 Scanned Appendices
-    NaivePDF->>Index: Emits interleaved Ped/Adult line + logs 0-char scans as SUCCESS
-    QA->>Bot: What is max pediatric dose and contraindications
-    Index-->>Bot: Returns scrambled 50mg/500mg line and zero scanned safety chunks
-    Bot-->>QA: Ambiguous 500 mg mention & missing contraindication (SEV-1 Gate Block)
+    PDF->>Index: Interleave 2-col lines + 0-char scans
+    QA->>Index: Max pediatric dose?
+    Index-->>QA: Scrambled 50mg/500mg, 0 scans (SEV-1)
 ```
 
 ### Root Cause Analysis

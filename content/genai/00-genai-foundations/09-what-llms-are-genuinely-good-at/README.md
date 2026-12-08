@@ -12,23 +12,18 @@
 
 A production backend architecture must cleanly partition responsibilities between **Probabilistic Language Engines** and **Deterministic Execution Engines**:
 
+**Step 1: The Green Zone — LLM Superpowers**
+
 ```mermaid
 flowchart TD
-    subgraph SweetSpot["The Green Zone: LLM Superpowers"]
-        Z1["1. Unstructured to Structured Data<br/>Messy PDF / Email / HTML -> Typed JSON Schema"]
-        Z2["2. Semantic Synthesis & Condensation<br/>Multi-page transcript -> Executive Summary"]
-        Z3["3. NL to Domain-Specific Languages (DSL)<br/>Natural Language -> SQL / PromQL / Regex"]
-        Z4["4. Polyglot Disambiguation & Fuzzy Routing<br/>Slang, Typos & Multilingual Intent Detection"]
-    end
+    Z1["1. Unstructured -> JSON Schema<br/>2. Semantic Synthesis & Summary<br/>3. NL to SQL / PromQL / Regex<br/>4. Polyglot Fuzzy Routing"] --> OK["High ROI Architecture"]
+```
 
-    subgraph RedZone["The Red Zone: LLM Anti-Patterns (USE CLASSICAL CODE)"]
-        R1["1. Deterministic Math & Financial Accounting<br/>Calculating tax, compounding interest, discounts"]
-        R2["2. High-Throughput Low-Latency Gateways<br/>Filtering 50,000 QPS webhooks at <5ms latency"]
-        R3["3. Direct Fact Retrieval Without RAG<br/>Querying customer account balances from weights"]
-    end
+**Step 2: The Red Zone — Use Classical Code**
 
-    SweetSpot --> ProductionReady["✅ High ROI Architecture"]
-    RedZone --> CatastrophicOutage["❌ Production Failure & Cost Explosion"]
+```mermaid
+flowchart TD
+    R1["1. Deterministic Math & Tax<br/>2. 50k QPS <5ms Gateways<br/>3. Fact Retrieval Without RAG"] --> FAIL["Production Failure & Cost Explosion"]
 ```
 
 ---
@@ -59,19 +54,14 @@ ROOT CAUSE: A fintech backend prompted an LLM to "Calculate the total discounted
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Vendor as Enterprise Vendor
-    participant Portal as Invoice Processing Portal
-    participant LLM as GPT-4 (Arithmetic Task)
-    participant ERP as SAP Financial Ledger
-    participant Audit as Corporate Tax Auditor
+    participant P as Invoice Portal
+    participant L as GPT-4 (Arithmetic)
+    participant E as SAP Ledger & Audit
 
-    Vendor->>Portal: Uploads PDF Invoice: 140 line items (Total ~$12M)
-    Note over Portal: Developer prompt: "Extract all items, apply 15% enterprise discount, add 8.25% sales tax, and return total."
-    Portal->>LLM: Dispatches full text
-    Note over LLM: LLM hallucinates an arithmetic rounding step on line 94!<br/>Predicts: Total = $12,410,210.00<br/>Actual True Sum = $12,408,190.00
-    Portal->>ERP: Writes $12,410,210.00 into accounts payable
-    Audit->>ERP: Reconciles bank transfer against line-item sum
-    Note over Audit: $2,020 balance discrepancy detected!<br/>Financial books frozen. Regulators issue P1 audit notice.
+    P->>L: 140-item PDF: "Apply 15% discount + 8.25% tax, return total"
+    Note over L: Hallucinates rounding on line 94<br/>Returns $12,410,210 (true sum: $12,408,190)
+    P->>E: Writes $12,410,210 to accounts payable
+    Note over E: Auditor finds $2,020 discrepancy<br/>Books frozen — P1 audit notice
 ```
 
 ### The Post-Mortem

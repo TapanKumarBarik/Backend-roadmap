@@ -22,11 +22,19 @@ There is no dataset provided, no solution given, and no fixed expected outcome �
 
 ## 1. Visual Mental Models: Five-Stage Capstone Execution & Audit Pipeline
 
+**Stages 1–3: Base, LoRA SFT & DPO Alignment**
+
 ```mermaid
-flowchart LR
-    S1["Stage 1: Base Model & Narrow Task + Train/Held-Out Split"] --> S2["Stage 2: LoRA SFT (peft + -100 Masking + Loss Curve)"]
-    S2 --> S3["Stage 3: DPO Alignment (Chosen vs Rejected Margin Check)"]
-    S3 --> S4["Stage 4: Dynamic INT8 Quantization & Byte Audit"]
+flowchart TD
+    S1["Stage 1: Base Model & Train/Held-Out Split"] --> S2["Stage 2: LoRA SFT (-100 Masking + Loss)"]
+    S2 --> S3["Stage 3: DPO Alignment (Margin Check)"]
+```
+
+**Stages 4–5: INT8 Quantization & Model Card**
+
+```mermaid
+flowchart TD
+    S3B["Aligned Checkpoint"] --> S4["Stage 4: Dynamic INT8 Quantization & Byte Audit"]
     S4 --> S5["Stage 5: Empirical Model Card (Include Non-Results)"]
 ```
 
@@ -96,17 +104,16 @@ An engineer completed an SFT + DPO + INT8 pipeline resembling this capstone on `
 
 ```mermaid
 sequenceDiagram
-    participant Script as Quantize & DPO Script
-    participant Audit as Missing Stage Gate
-    participant Container as 512MB Inference Pod
-    participant Monitor as Kubernetes Watchdog
+    autonumber
+    participant Script as Quantize + DPO Script
+    participant Audit as Stage Gate + 512MB Pod
+    participant Monitor as K8s Watchdog
 
-    Script->>Script: Runs quantize_dynamic with nn.Linear on Conv1D model
-    Note over Script: Zero Conv1D layers quantized and DPO log-probs unchecked
-    Script->>Audit: Skips serialized byte check and DPO margin check
-    Audit-->>Container: Ships ~1.4GB artifact into tight memory limit pod
-    Container->>Monitor: OOMKills on model load and fails canary alignment checks
-    Monitor-->>Script: Blocks promotion and triggers empirical audit fix
+    Script->>Script: Runs quantize_dynamic(nn.Linear) on Conv1D model
+    Note over Script: Zero Conv1D layers quantized, DPO log-probs unchecked
+    Script->>Audit: Ships ~1.4GB artifact skipping byte & margin checks
+    Audit->>Monitor: OOMKills on load, fails canary alignment checks
+    Monitor-->>Script: Blocks promotion, triggers empirical audit fix
 ```
 
 ### Root Cause Analysis

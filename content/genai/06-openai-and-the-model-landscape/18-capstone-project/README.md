@@ -17,83 +17,54 @@ When microservices call model providers directly, architectural decay inevitably
 
 A **Production Multi-Provider AI Gateway** centralizes vendor abstraction, request normalization, budget reservation, fault-tolerant routing, and local compliance under a unified interface.
 
+**1. Domain Clients & Gateway Core Pipeline**
+
 ```mermaid
 flowchart TD
-    subgraph Clients["Domain Clients & Microservices"]
-        C1["Support Ticket Triager (JSON Schema)"]
-        C2["Customer Chatbot (SSE Streaming)"]
-        C3["ERP Automation (Function Calling)"]
-        C4["Semantic Search (Embeddings)"]
-    end
+    C["Clients: Triager | Chat | ERP | Search"] --> Ingress["1. Unified Ingress"]
+    Ingress --> Route["2. Routing Engine"]
+    Route --> Budget["3. Atomic Spend Gate"]
+    Budget --> Res["4. Circuit Breaker & Fallback"]
+```
 
-    subgraph Gateway["Production AI Gateway Core (Zero Vendor Leaks)"]
-        direction TB
-        Ingress["1. Unified Ingress & Validation"]
-        RouteSelect["2. Routing Engine (Cost, Latency, Privacy, Tier)"]
-        BudgetLock["3. Atomic Spend Gate (Pre-Auth Worst-Case Reservation)"]
-        Resilience["4. Resilience Pipeline (Circuit Breaker & Fallback Chain)"]
-        Adapters["5. Protocol Adapters (OpenAI / Claude / Gemini / Local GGUF)"]
-        Telemetry["6. Telemetry & Ledger (Token Accounting, Audit Logs)"]
+**2. Protocol Adapters & Execution Endpoints**
 
-        Ingress --> RouteSelect
-        RouteSelect --> BudgetLock
-        BudgetLock --> Resilience
-        Resilience --> Adapters
-        Adapters --> Telemetry
-    end
-
-    subgraph Providers["Model Execution Endpoints"]
-        P1[("OpenAI API<br/>gpt-4o / o1")]
-        P2[("Anthropic API<br/>claude-3-5-sonnet")]
-        P3[("Google Gemini API<br/>gemini-1.5-pro")]
-        P4[("Local Edge / Open-Weight<br/>llama.cpp / vLLM (Air-Gapped)")]
-    end
-
-    C1 & C2 & C3 & C4 --> Ingress
-    Adapters -.->|"HTTPS Bearer / SSE"| P1
-    Adapters -.->|"HTTPS x-api-key"| P2
-    Adapters -.->|"HTTPS x-goog-api-key"| P3
-    Adapters -.->|"HTTP Unix Socket / Loopback"| P4
+```mermaid
+flowchart LR
+    Adapters["5. Protocol Adapters<br/>& 6. Telemetry Ledger"]
+    Adapters -->|"Bearer / SSE"| P1["OpenAI (gpt-4o / o1)"]
+    Adapters -->|"x-api-key"| P2["Anthropic (Claude 3.5)"]
+    Adapters -->|"x-goog-api-key"| P3["Gemini 1.5 Pro"]
+    Adapters -->|"Loopback"| P4["Local llama.cpp / vLLM"]
 ```
 
 ### Gateway Lifecycle State Machine
 
 Every outbound prompt must transit a strict, deterministic sequence of phases to ensure budget caps and circuit breakers are never bypassed.
 
+**Phase 1: Ingress, Privacy Routing & Budget Gate**
+
 ```mermaid
-stateDiagram-v2
-    [*] --> IngressValidation: Receive Normalized Request
-    IngressValidation --> RouteDetermination: Valid Payload & Schema
-    IngressValidation --> Rejected: Invalid Request (400)
+flowchart TD
+    Priv["Ingress: Valid & PII?"] -->|Invalid 400| Rej(["Rejected"])
+    Priv -->|PII| Local["Local Route"]
+    Priv -->|Public| Cost["Cost Route"]
+    Local & Cost --> Spend{"Cap OK?"}
+    Spend -->|No| Cap(["402/429"])
+    Spend -->|Yes| P2["Phase 2"]
+```
 
-    RouteDetermination --> PrivacyCheck: Tagged Sensitive?
-    PrivacyCheck --> LocalRouteOnly: Sensitive = true
-    PrivacyCheck --> CostOptimizedRoute: Sensitive = false
+**Phase 2: Circuit Breaker, Adapter & Ledger**
 
-    LocalRouteOnly --> SpendReservation
-    CostOptimizedRoute --> SpendReservation
-
-    SpendReservation --> CircuitCheck: Reservation Granted
-    SpendReservation --> BudgetExceeded: Cap Exhausted (402/429)
-
-    CircuitCheck --> ExecuteAdapter: Circuit Closed (Healthy)
-    CircuitCheck --> TriggerFallback: Circuit Open (Tripped)
-
-    ExecuteAdapter --> StreamOrSettle: HTTP 200 OK
-    ExecuteAdapter --> ClassifyError: HTTP 429/500/503
-
-    ClassifyError --> TriggerFallback: Retryable / Fallback Capable
-    ClassifyError --> AbortRequest: Non-Retryable (Auth / Policy)
-
-    TriggerFallback --> CircuitCheck: Next Route in Cascade
-    TriggerFallback --> FailedExhausted: Cascade Depleted (503)
-
-    StreamOrSettle --> SettleLedger: Compute Actual Token Cost
-    SettleLedger --> [*]: Return Normalized Response
-    BudgetExceeded --> [*]
-    Rejected --> [*]
-    FailedExhausted --> [*]
-    AbortRequest --> [*]
+```mermaid
+flowchart TD
+    CB{"Circuit Closed?"} -->|Open| FB["Trigger Fallback"]
+    CB -->|Closed| Exec["Execute Adapter"]
+    Exec -->|200 OK| Settle["Settle Ledger"] --> Done(["Return Response"])
+    Exec -->|429/500/503| FB
+    Exec -->|Auth/Policy| Abort(["AbortRequest"])
+    FB -->|Next Route| CB
+    FB -->|Depleted| Fail(["503 FailedExhausted"])
 ```
 
 ---
@@ -126,31 +97,36 @@ The gateway's internal HTTP client was configured with exponential backoff retri
 - OpenAI immediately throttled the IP, triggering a second fallback to Gemini.
 - Cloud spend spiked by \$28,400 in 18 minutes, and all provider tokens for the enterprise account were completely depleted.
 
+**Stage 1: SDK x Gateway Retry Multiplication (9x Load)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant GW as Gateway Router
+    participant SDK as Anthropic SDK
+    participant Anth as Anthropic API
+
+    GW->>SDK: Route Primary (Claude 3.5)
+    SDK->>Anth: POST /v1/messages
+    Anth-->>SDK: 429 Rate Limit
+    Note over SDK,Anth: SDK retries 2x internally -> 429
+    SDK-->>GW: Bubble up 429 Error
+    Note over GW: Gateway retries 3x -> 3x3 = 9 requests!
+```
+
+**Stage 2: Cascaded Fallback Thundering Herd**
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant App as Domain Client
     participant GW as Gateway Router
-    participant SDK as Nested Provider Client
-    participant Anthropic as Anthropic API (Throttling)
-    participant OpenAI as OpenAI API (Secondary)
+    participant OpenAI as OpenAI (Secondary)
 
-    App->>GW: POST /v1/chat (Prompt)
-    GW->>SDK: Route Primary (Claude 3.5)
-    SDK->>Anthropic: HTTP POST /v1/messages
-    Anthropic-->>SDK: 429 Rate Limit (Spend Cap)
-    Note over SDK,Anthropic: SDK Internal Retry #1, #2
-    SDK->>Anthropic: Retry Attempt
-    Anthropic-->>SDK: 429 Rate Limit
-    SDK-->>GW: Bubble up 429 Error
-    Note over GW: Gateway Retry #1, #2, #3 Triggered
-    GW->>SDK: Internal Gateway Retry
-    SDK->>Anthropic: Duplicate Outbound Request
-    Anthropic-->>SDK: 429 Rate Limit
     GW->>OpenAI: Cascaded Fallback (GPT-4o)
-    Note over GW,OpenAI: Thundering Herd from all concurrent workers!
+    Note over GW,OpenAI: Thundering herd from all concurrent workers!
     OpenAI-->>GW: 429 Insufficient Quota
-    GW-->>App: 503 Outage (Total Spend Multiplied 18x)
+    GW-->>App: 503 Outage (Total spend multiplied 18x!)
 ```
 
 **Root Cause**:

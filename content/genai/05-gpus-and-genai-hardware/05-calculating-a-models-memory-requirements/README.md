@@ -21,34 +21,32 @@ After this module, you will be able to:
 - Estimate activation memory and state what activation checkpointing trades for it.
 - Run a memory calculator against any model card's config and articulate where real hardware diverges from the estimate.
 
+**Inference Memory Pools**
+
 ```mermaid
-flowchart TD
-    Cfg["Model config.json (L, d, a, g, f, V)"] --> Params["Parameter Count P"]
-    Params --> Inference["Inference Workload Pool"]
-    Params --> Training["Training Workload Pool"]
+flowchart LR
+    Cfg["config.json<br/>(L, d, a, g, f, V)"] --> Params["Params P"]
+    Params --> WInf["Weights:<br/>P x bytes"]
+    Params --> KVInf["KV Cache:<br/>2*L*g*d_h*s*B*b"]
+    Params --> OvInf["Overhead:<br/>~20% of Weights"]
+```
 
-    Inference --> WInf["Weights: P x bytes"]
-    Inference --> KVInf["KV Cache: 2 x L x g x d_h x s x B x b"]
-    Inference --> OvInf["Overhead: 20% of Weights"]
+**Training Memory Pools**
 
-    Training --> States["Model States: 16 bytes x Trainable P"]
-    Training --> Acts["Activations: L x s x b x h x (34 + 5 x a x s / h)"]
-    States --> SBreakdown["2B Working + 2B Grad + 4B Master + 8B Adam m,v"]
+```mermaid
+flowchart LR
+    Params2["Trainable<br/>Params P"] --> States["Model States:<br/>16 B x P"]
+    Params2 --> Acts["Activations:<br/>L*s*b*h*(34 + 5*a*s/h)"]
+    States --> SBreakdown["2B Work + 2B Grad +<br/>4B Master + 8B Adam"]
 ```
 
 Grouped-Query Attention (GQA) and Multi-Query Attention (MQA) decouple query head count (`a`) from key/value head count (`g`), shrinking the KV cache by a factor of `a / g`:
 
 ```mermaid
 flowchart LR
-    subgraph MHA["Multi-Head Attention (g = a)"]
-        Q1["Q1..Q8"] --> K1["K1..K8 and V1..V8 (8 KV Units)"]
-    end
-    subgraph GQA["Grouped-Query Attention (g = 2)"]
-        Q2["Q1..Q4 and Q5..Q8"] --> K2["KV1 and KV2 (2 KV Units, 4x Smaller)"]
-    end
-    subgraph MQA["Multi-Query Attention (g = 1)"]
-        Q3["All Q1..Q8"] --> K3["Shared Single KV (1 KV Unit, 8x Smaller)"]
-    end
+    Q1["MHA (g = a):<br/>Q1..Q8"] --> K1["K1..K8 & V1..V8<br/>(8 KV Units)"]
+    Q2["GQA (g = 2):<br/>Q1..Q4, Q5..Q8"] --> K2["KV1 & KV2<br/>(2 Units, 4x Smaller)"]
+    Q3["MQA (g = 1):<br/>All Q1..Q8"] --> K3["Shared Single KV<br/>(1 Unit, 8x Smaller)"]
 ```
 
 ### Formula & Layout Reference (ASCII Diagrams)
@@ -222,21 +220,32 @@ The platform team wrote a quick sizing spreadsheet before launching two workload
 
 #### The Failure Sequence Diagram
 
+**Part 1: GQA vs. MHA Misconfiguration**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Planner as Capacity Planner
-    participant Cfg as Hugging Face config.json
-    participant Serve as Llama-3-70B Inference Pool
-    participant Train as 8x H100 Training Job
+    participant Planner as Capacity Planner
+    participant Cfg as config.json
+    participant Serve as 70B Inference Pool
 
-    Planner->>Cfg: Reads num_hidden_layers=80, hidden_size=8192
-    Note over Planner: Ignores num_key_value_heads=8 and ignores 16 B/param Adam rule
-    Planner->>Serve: Reserves 2,560 KiB/token (8x inflated MHA estimate)
-    Serve-->>Planner: Throttles concurrency to 12.5% capacity (HTTP 429 Surge)
-    Planner->>Train: Launches full Adam fine-tune on 8x80GB (640 GiB total)
-    Train->>Train: Loads 131.4 GiB FP16 weights, completes forward and backward
-    Train-->>Planner: Crash at step 1 optimizer.step() needing 1,051.3 GiB model states
+    Planner->>Cfg: Reads layers=80, hidden=8192
+    Note over Planner: Ignores num_key_value_heads=8
+    Planner->>Serve: Reserves 2,560 KiB/tok (8x MHA)
+    Serve-->>Planner: Throttles to 12.5% -> HTTP 429
+```
+
+**Part 2: 16 B/Param Adam OOM**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Planner as Capacity Planner
+    participant Train as 8x H100 (640 GiB)
+
+    Planner->>Train: Launches full Adam fine-tune
+    Train->>Train: Loads 131.4 GiB FP16 weights + fwd/bwd
+    Train-->>Planner: Crash at step 1 (needs 1,051.3 GiB)
 ```
 
 #### Root Cause Analysis

@@ -21,33 +21,32 @@ When bare self-attention processes Sentence 1 and Sentence 2, it evaluates the e
 
 Because dot-product attention computes matching scores strictly based on content, the resulting contextual embedding for `"man"` in Sentence 1 is **mathematically identical** to the contextual embedding for `"man"` in Sentence 2:
 
+**Step 1: Bare Attention (No Position) — Zero Order Awareness**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    rect rgb(30, 20, 20)
-    note right of In1: BARE ATTENTION (No Position): Zero Order Awareness
-    participant In1 as ["dog", "bites", "man"]
-    participant In2 as ["man", "bites", "dog"]
-    participant Attn as Bare Attention Engine (Q @ K^T @ V)
-    participant Out as Contextualized Vector for "man"
+    participant In as Input Orderings
+    participant Attn as Bare Attention
+    participant Out as Vector for "man"
 
-    In1->>Attn: Query = "man", Keys = {"dog", "bites", "man"}
-    Attn->>Out: Emits Vector h_man_1
-    In2->>Attn: Query = "man", Keys = {"dog", "bites", "man"}
-    Attn->>Out: Emits Vector h_man_2
-    Note over Out: h_man_1 == h_man_2 (100% Numerically Identical!)<br/>Model is completely blind to grammatical role!
-    end
+    In->>Attn: ["dog", "bites", "man"]
+    Attn-->>Out: h_man_1
+    In->>Attn: ["man", "bites", "dog"]
+    Attn-->>Out: h_man_2 (100% identical to h_man_1!)
+```
 
-    rect rgb(20, 30, 20)
-    note right of In1: WITH POSITIONAL ENCODING: Symmetry Broken
-    participant P1 as Input + Positional Encodings
-    participant PAttn as Context-Aware Attention Layer
-    participant POut as Contextualized Vector for "man"
+**Step 2: With Positional Encoding — Symmetry Broken**
 
-    P1->>PAttn: "man" carries Pos 2 vs "man" carries Pos 0
-    PAttn->>POut: Emits distinct vectors: h_object vs h_subject
-    Note over POut: Cosine Similarity: 0.42 (Semantically Distinct!)
-    end
+```mermaid
+sequenceDiagram
+    autonumber
+    participant P1 as Input + Pos Enc
+    participant PAttn as Context Attention
+    participant POut as Vector for "man"
+
+    P1->>PAttn: "man" at Pos 2 vs "man" at Pos 0
+    PAttn-->>POut: Distinct h_object vs h_subject (Cosine Sim: 0.42)
 ```
 
 ---
@@ -56,18 +55,8 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    Pos["Positional Encoding Approaches"]
-
-    Pos --> Abs["1. Absolute Positional Encodings<br/>(Injects coordinate index i directly into input vector)"]
-    Abs --> Abs1["Learned Absolute (GPT-2, BERT)<br/>Embedding table E_pos in R^{L_max x d}"]
-    Abs --> Abs2["Sinusoidal Absolute (Vaswani 2017)<br/>Fixed sine/cosine waves across frequencies"]
-
-    Pos --> Rel["2. Relative Positional Biases<br/>(Injects distance |i - j| into attention scores)"]
-    Rel --> Rel1["T5 Relative Bias<br/>Learned scalar added to QK^T matrix"]
-    Rel --> Rel2["ALiBi (Press et al., 2021)<br/>Linear distance penalty m * |i - j|"]
-
-    Pos --> Rotary["3. Rotary Position Embeddings (RoPE)<br/>(Multiplicative complex rotation in QK plane)"]
-    Rotary --> RoPE1["Llama-3, Qwen-2.5, DeepSeek-V3, Mistral<br/>Rotates vectors by angle theta proportional to position"]
+    Abs["1. Absolute (GPT-2, BERT, Vaswani 2017)<br/>Learned table E_pos or fixed Sinusoidal waves"] --> Rel["2. Relative Biases (T5, ALiBi)<br/>Learned bucket or linear penalty m*|i-j| on QK^T"]
+    Rel --> Rotary["3. Rotary — RoPE (Llama-3, Qwen-2.5, DeepSeek)<br/>Complex rotation in QK plane by angle m*theta"]
 ```
 
 ### Comparative Architecture Matrix
@@ -139,19 +128,14 @@ The system classified the ticket as an urgent `CANCELLATION_AND_REFUND` request 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Enterprise Policyholder
-    participant Ticket as Inbound Support Desk
-    participant AI as Broken Intent Classifier (No Positional Encoding)
-    participant Core as Core Insurance Policy Engine
+    participant Desk as Support Desk
+    participant AI as Broken Classifier
+    participant Core as Policy Engine
 
-    Client->>Ticket: "Cancel refund request and maintain policy coverage."
-    Ticket->>AI: Classify user intent
-    Note over AI: Permutation Equivariant Attention:<br/>Order is discarded! Treats prompt as unordered set:<br/>{'cancel', 'refund', 'policy', 'maintain'}
-    AI->>AI: Matches identical vector for "Cancel policy and refund"!
-    AI-->>Core: Emits Intent: INTENT_CANCEL_POLICY (Confidence: 0.998)
-    Core->>Core: Terminates active corporate policy #99281!
-    Core->>Client: Emits $1,800,000 automated wire refund!
-    Note over Client: Client contacts legal team: "Why was our coverage cancelled?!"
+    Desk->>AI: "Cancel refund request, maintain coverage."
+    Note over AI: Order discarded — unordered set<br/>Matches "Cancel policy and refund"
+    AI-->>Core: INTENT_CANCEL_POLICY (0.998)
+    Core-->>Desk: Cancels #99281 & wires $1.8M refund
 ```
 
 #### The Fix & Architectural Hardening

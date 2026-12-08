@@ -19,39 +19,26 @@ When thousands of concurrent worker threads hit a provider rate limit, retrying 
 ```mermaid
 sequenceDiagram
     autonumber
-    box rgb(30, 41, 59) Resonant Shockwave (Naive Retries without Jitter)
     participant W1 as Worker 1
-    participant W2 as Worker 2
-    participant W3 as Worker 3
-    participant API as OpenAI Rate Limiter (RPM Limit = 100)
-    end
+    participant W2 as Worker 2..N
+    participant API as OpenAI Limiter
 
-    W1->>API: POST /v1/chat/completions (Limit breached!)
-    W2->>API: POST /v1/chat/completions
-    W3->>API: POST /v1/chat/completions
+    W1->>API: POST /chat/completions
+    W2->>API: Concurrent POSTs (Limit=100 RPM)
     API-->>W1: HTTP 429 (Retry-After: 2)
     API-->>W2: HTTP 429 (Retry-After: 2)
-    API-->>W3: HTTP 429 (Retry-After: 2)
-
-    Note over W1,W3: All workers sleep for EXACTLY 2.000 seconds.<br/>Zero desynchronization!
-    W1->>API: Retry at t = 2.00s (Synchronized Spike!)
+    Note over W1,W2: All workers sleep EXACTLY 2.000s (no jitter)
+    W1->>API: Retry at t = 2.00s (Synchronized spike!)
     W2->>API: Retry at t = 2.00s
-    W3->>API: Retry at t = 2.00s
     API-->>W1: HTTP 429 (Throttled again!)
-    API-->>W2: HTTP 429
-    API-->>W3: HTTP 429
 ```
 
 ```mermaid
 flowchart TD
-    subgraph JitterFormula ["Full Jitter Exponential Backoff Formula"]
-        base["Base Wait = min(max_backoff, base_backoff × 2^attempt)"]
-        sleep["Actual Sleep Time = UniformRandom(0, Base Wait) + Retry-After"]
-    end
-    
-    base --> sleep
-    noteJitter["Spreads 1,000 retries smoothly across time window.<br/>Completely eliminates thundering herd resonance!"]
-    JitterFormula -.-> noteJitter
+    base["Wait = min(max, base x 2^n)"]
+    sleep["Sleep = Rand(0, Wait) + RetryAfter"]
+    noteJitter["Eliminates thundering herd resonance"]
+    base --> sleep -.-> noteJitter
 ```
 
 ---
@@ -82,21 +69,16 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    participant K8s as 200 Ingestion Pods
-    participant Gateway as OpenAI Ingress Gateway
-    participant Bucket as Token Bucket Engine
+    participant K8s as 200 Pods
+    participant Gateway as OpenAI Gateway
+    participant Bucket as Token Bucket
 
-    K8s->>Gateway: 200 concurrent batch requests (350k tokens)
-    Gateway->>Bucket: Query Token Bucket
-    Bucket-->>Gateway: Capacity Exceeded: Reject!
-    Gateway-->>K8s: HTTP 429 Too Many Requests (Retry-After: 5s)
-    
-    Note over K8s: All 200 pods sleep for exactly 5.0 seconds.<br/>Zero random jitter!
-    
-    K8s->>Gateway: Exactly t + 5.000s: 200 Pods Slam Gateway Concurrently!
-    Gateway->>Bucket: Token Bucket instantaneously drained to 0!
-    Gateway-->>K8s: HTTP 429 Too Many Requests (Retry-After: 5s)
-    Note over K8s: Cycle repeats for 4 hours until manual shutdown.
+    K8s->>Gateway: 200 concurrent requests (350k tokens)
+    Gateway->>Bucket: Query Token Bucket -> Exceeded!
+    Gateway-->>K8s: HTTP 429 (Retry-After: 5s)
+    Note over K8s: All 200 pods sleep exactly 5.0s (0 jitter)
+    K8s->>Gateway: At t + 5.000s: 200 Pods slam Gateway!
+    Gateway-->>K8s: HTTP 429 (Cycle repeats for 4 hours)
 ```
 
 ### The Architectural Hardening & Fix

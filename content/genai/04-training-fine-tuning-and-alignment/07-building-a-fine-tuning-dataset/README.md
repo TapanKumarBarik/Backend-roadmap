@@ -35,34 +35,23 @@ the amount the masked-out prompt tokens contribute.
 
 ### Visual Mental Model: Multi-Turn Masking & Causal Label Shift
 
+**Step 1: Tokenized Multi-Turn Sequence**
+
 ```mermaid
 flowchart TD
-    subgraph Sequence["Tokenized Multi-Turn Example"]
-        T1["System + User Turn 1 (labels = -100)"]
-        T2["Assistant Turn 1 (labels = token_ids)"]
-        T3["User Turn 2 (labels = -100)"]
-        T4["Assistant Turn 2 + EOS (labels = token_ids)"]
-    end
+    T1["System + User Turn 1 (labels = -100)"] --> T2["Assistant Turn 1 (labels = token_ids)"]
+    T2 --> T3["User Turn 2 (labels = -100)"]
+    T3 --> T4["Assistant Turn 2 + EOS (labels = token_ids)"]
+```
 
-    subgraph Shift["Causal LM Alignment (Module 02 / 07)"]
-        Logits["shift_logits = logits up to N-1"]
-        Labels["shift_labels = labels from 1 to N"]
-    end
+**Step 2: Causal Shift & CrossEntropyLoss (`ignore_index = -100`)**
 
-    subgraph Loss["PyTorch CrossEntropyLoss (ignore_index = -100)"]
-        Skip["Positions with -100 contribute 0 loss and 0 gradient"]
-        Active["Only unmasked Assistant positions averaged in mean loss"]
-    end
-
-    T1 --> Labels
-    T2 --> Labels
-    T3 --> Labels
-    T4 --> Labels
-    Sequence --> Logits
-    Logits --> Skip
-    Labels --> Skip
-    Logits --> Active
-    Labels --> Active
+```mermaid
+flowchart TD
+    Logits["shift_logits = logits[0..N-1]"] --> Loss["CrossEntropyLoss (ignore_index = -100)"]
+    Labels["shift_labels = labels[1..N]"] --> Loss
+    Loss --> Skip["Positions with -100: 0 loss and 0 gradient"]
+    Loss --> Active["Unmasked Assistant tokens: averaged in mean loss"]
 ```
 
 ### Prompt/response formatting: what the model actually sees
@@ -278,19 +267,17 @@ An ML data team built a 120,000-row multi-turn Python coding dataset. Their prep
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Script as Dataset Prep Script
+    participant Script as Dataset Prep
     participant BPE as BPE Tokenizer
-    participant Trainer as GPU SFT Trainer
-    participant Eval as HumanEval Benchmark
+    participant TrainEval as SFT Trainer + Eval
 
-    Script->>BPE: Tokenize prompt alone ending in Response colon
+    Script->>BPE: Tokenize prompt alone ending in colon
     BPE-->>Script: Returns n_prompt tokens
     Script->>BPE: Tokenize prompt + response together
-    Note over BPE: Merges trailing whitespace or newline with first response token
-    Script->>Trainer: Masks labels up to n_prompt and leaves later user turns unmasked
-    Trainer-->>Eval: Finishes 3 epochs with low loss
-    Eval-->>Script: ALERT SEV-2 - Model drops first code indentation and echoes User turns
-    Note over Script: Patch to turn-level tokenization with special token span masking
+    Note over BPE: Merges trailing space with first response token
+    Script->>TrainEval: Mask [:n_prompt], leave later user turns active
+    TrainEval-->>Script: ALERT SEV-2 - Drops indent, echoes User turns
+    Note over Script: Fix with turn-level special token span masking
 ```
 
 ### Root Cause Analysis

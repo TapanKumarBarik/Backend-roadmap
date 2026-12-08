@@ -12,29 +12,20 @@
 
 Understanding *why* LLMs fail stops backend engineers from deploying fragile architectures. The five inherent failure modes of foundation models are:
 
+**Step 1: Knowledge & Context Limits**
+
 ```mermaid
-mindmap
-  root((Structural LLM Limits))
-    1. Hallucination Confabulation
-      Intrinsic Contradicts Prompt Context
-      Extrinsic Contradicts Real-World Facts
-      Fluent Fabrications
-    2. Knowledge Cutoffs
-      Frozen Weights
-      Zero Real-Time Awareness
-      Requires RAG or Web Search
-    3. Lost in the Middle
-      U-Shaped Retrieval Curve
-      High Recall at Start and End
-      Blind Spots in Middle 60%
-    4. Sycophancy
-      Echoing User Bias
-      Validating False Premises
-      Polite Inversion of Truth
-    5. Pseudo-Reasoning
-      Token-by-Token Approximation
-      Failure on Combinatorial Constraints
-      Stochastic Logic Gaps
+flowchart TD
+    R1["1. Hallucination: Intrinsic & Extrinsic fabrications"] --> R2["2. Knowledge Cutoffs: Frozen weights — needs RAG"]
+    R2 --> R3["3. Lost in the Middle: U-shaped recall blind spot"]
+```
+
+**Step 2: Behavioral & Reasoning Limits**
+
+```mermaid
+flowchart TD
+    R4["4. Sycophancy"] --> R4a["Echoes user bias & validates false premises"]
+    R5["5. Pseudo-Reasoning"] --> R5a["Token-by-token approximation — fails combinatorial constraints"]
 ```
 
 ---
@@ -82,20 +73,18 @@ ROOT CAUSE: Lawyers submitted a legal brief drafted by an LLM without verifying 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Lawyer as Junior Associate Attorney
-    participant LLM as Legal Research Chatbot (Direct LLM)
-    participant Court as US Federal District Court
-    participant Judge as Federal Judge
+    participant L as Attorney
+    participant M as Direct LLM
+    participant J as Federal Judge
 
-    Lawyer->>LLM: "Find appellate court precedents where an airline bankruptcy tolled the statute of limitations."
-    Note over LLM: LLM lacks access to LexisNexis / Westlaw.<br/>Its weights recall the *style* of federal case law.<br/>Synthesizes: "Varghese v. China Southern Airlines Co., 925 F.3d 1339 (11th Cir. 2019)"
-    LLM-->>Lawyer: Emits 6 beautifully structured case citations with fake quotes.
-    Note over Lawyer: Lawyer assumes citations are genuine.<br/>Files federal brief citing the non-existent cases.
-    Court->>Judge: Opposing counsel cannot find the cases in federal databases.
-    Judge->>Lawyer: "Produce the full text of Varghese v. China Southern Airlines."
-    Lawyer->>LLM: "Is Varghese a real case?"
-    LLM-->>Lawyer: "Yes, it is a real case published in the Federal Reporter." (Sycophantic hallucination!)
-    Judge->>Lawyer: Issues formal judicial sanctions for bad faith and fraudulent submissions.
+    L->>M: "Find precedents for airline bankruptcy tolling"
+    Note over M: No LexisNexis access — recalls style only<br/>Invents "Varghese v. China Southern Airlines"
+    M-->>L: Emits 6 fake citations with fabricated quotes
+    L->>J: Files federal brief citing fake cases
+    J->>L: "Produce full text of Varghese"
+    L->>M: "Is Varghese a real case?"
+    M-->>L: "Yes, published in Federal Reporter" (sycophancy)
+    J->>L: Issues formal judicial sanctions
 ```
 
 ### The Post-Mortem

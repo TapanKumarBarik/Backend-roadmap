@@ -31,12 +31,20 @@ $$L(N) \approx \left(\frac{N_c}{N}\right)^{\alpha_N}, \qquad L(D) \approx \left(
 
 The specific values Kaplan et al. reported: $\alpha_N \approx 0.076$, $\alpha_D \approx 0.095$, $\alpha_C \approx 0.050$ (exact figures from their Table 1 sweep). The *practically* important claim is not any single exponent — it's that these relationships are **smooth and predictable across many orders of magnitude**: plotting $\log(\text{loss})$ against $\log(N)$ with data and compute held ample gives a straight line, not a noisy scatter, over a range from small models up to (at the time) GPT-3-scale. That smoothness is what makes small-scale experiments a legitimate way to forecast large-scale outcomes.
 
+**Step 1: Pilot Sweeps & Power-Law Fit**
+
 ```mermaid
-flowchart LR
-    Pilot["Small Pilot Runs (Multiple N across orders of magnitude)"] --> InitGate["Check Step-0 Loss Floor (Near ln of vocab size)"]
-    InitGate --> LogLog["Plot log(Loss) vs log(N, D, or C) (Straight line in power-law regime)"]
-    LogLog --> Forecast["Extrapolate Target Run Loss Before Cluster Spend"]
-    Forecast --> Bottleneck["Audit Bottlenecks (Avoid data repetition and memorization regime)"]
+flowchart TD
+    Pilot["Small Pilot Runs (Multiple N)"] --> InitGate["Check Step-0 Loss Floor (Near ln V)"]
+    InitGate --> LogLog["Plot log(Loss) vs log(N, D, or C)"]
+```
+
+**Step 2: Loss Forecasting & Bottleneck Audit**
+
+```mermaid
+flowchart TD
+    LogLog2["Power-Law Line"] --> Forecast["Extrapolate Target Run Loss"]
+    Forecast --> Bottleneck["Audit Bottlenecks (Avoid repetition)"]
 ```
 
 ```text
@@ -191,17 +199,15 @@ To forecast the target loss of an upcoming 13B-parameter domain model, an ML tea
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Pilots as Pilot Sweeps (125M, 350M, 1.3B)
-    participant Corpus as Repeated 4-Epoch Dataset
-    participant Fit as Log-Log Forecasting Script
+    participant Pilots as Pilots + 4-Epoch Corpus
+    participant Fit as Log-Log Forecaster
     participant Flagship as Production 13B Run
 
-    Pilots->>Corpus: Trains 3 sizes on multi-epoch repeated text
-    Note over Pilots: Larger pilots memorize recurring documents
-    Pilots-->>Fit: Emits artificially steep slope pseudo-alpha 0.21
-    Fit-->>Flagship: Forecasts target loss 1.65 and approves cluster spend
-    Flagship->>Corpus: Trains 13B checkpoint past unique data horizon
-    Corpus-->>Flagship: Validation loss hits floor at 2.18 and stops improving
+    Note over Pilots: Larger pilots memorize recurring docs
+    Pilots-->>Fit: Emit steep pseudo-alpha 0.21
+    Fit-->>Flagship: Forecast loss 1.65 and approve spend
+    Flagship->>Pilots: Train 13B past unique data horizon
+    Pilots-->>Flagship: Val loss stalls at 2.18 floor
 ```
 
 ### Root Cause Analysis

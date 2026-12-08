@@ -34,15 +34,22 @@ Two bundles with identical wording but different `temperature`, `seed`, `model_p
 
 ### GitOps + Immutable Registry + Blue/Green Traffic Architecture
 
+**Step 1: GitOps CI & Immutable SHA-256 Registry**
+
 ```mermaid
-flowchart LR
-    Git["Git Repository (Prompt YAML + Schemas + SemVer)"] -->|"Pull Request"| CI["CI Pipeline: Schema Lint + Variable Check + Eval Gate"]
-    CI -->|"Pass: Build Immutable Bundle"| Reg["Content-Addressed Prompt Registry (SHA-256 Blobs)"]
-    Reg -->|"Pointer: prod-blue -> v2.1.0"| Blue["Production Fleet Blue (95% Traffic)"]
-    Reg -->|"Pointer: prod-green -> v2.2.0"| Green["Canary Fleet Green (5% Traffic)"]
-    Blue & Green --> Cache["App SDK L1 Memory Cache + Disk Fallback"]
-    Cache -->|"Inference + Trace Tags (semver, sha256)"| Obs["OpenTelemetry Traces & Cost/Error Alerts"]
-    Obs -->|"Parse Error > 0.5%?"| Revert["Instant Atomic Pointer Rollback to Blue"]
+flowchart TD
+    Git["Git Repo (Prompt YAML + SemVer)"] -->|PR| CI["CI: Schema Lint + Var Check + Eval"]
+    CI -->|Pass| Reg["Content-Addressed Registry (SHA-256)"]
+```
+
+**Step 2: Blue/Green Canary & Atomic Rollback**
+
+```mermaid
+flowchart TD
+    Reg["SHA-256 Registry"] -->|prod-blue v2.1.0| Blue["Fleet Blue (95%)"]
+    Reg -->|prod-green v2.2.0| Green["Canary Green (5%)"]
+    Blue & Green --> Cache["SDK L1 Cache + OTel Alerts"]
+    Cache -->|"Parse Err > 0.5%"| Revert["Atomic Rollback to Blue"]
 ```
 
 ### GitOps vs. Decoupled Runtime Prompt Registries
@@ -96,21 +103,16 @@ During a late-afternoon quality review, an operator opened the admin UI and edit
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Operator as Product Operator
-    participant AdminUI as Mutable Prompt Admin UI
-    participant DB as Prompt Database Row
-    participant API as Checkout Fraud Service
-    participant LLM as Inference Model
+    participant Op as Operator / UI
+    participant DB as Prompt DB
+    participant API as Checkout + LLM
 
-    Operator->>AdminUI: Edits live fraud_triage prompt to add prose greeting
-    AdminUI->>DB: UPDATE prompts SET body = new_text WHERE tag = latest
-    Note over DB: Overwrites previous working prompt in place with no backup SHA
+    Op->>DB: UPDATE prompts SET body=new WHERE tag=latest
+    Note over DB: Overwrites working prompt in place (no backup SHA!)
     API->>DB: Polls latest prompt (60s TTL expires)
-    DB-->>API: Returns unvalidated prose plus JSON instruction
-    API->>LLM: Sends updated prompt for live checkout request
-    LLM-->>API: Returns conversational sentence before JSON object
-    API-->>API: json.loads crashes across 100% of pods (HTTP 500)
-    Note over Operator,API: Fixed with immutable SHA-256 bundles, SemVer guards, and blue-green aliases
+    DB-->>API: Returns unvalidated prose + JSON rule
+    API->>API: LLM emits prose -> json.loads crashes (100% 500s!)
+    Note over Op,API: Fix: Immutable SHA-256 bundles + blue-green aliases
 ```
 
 ### Root Cause Analysis

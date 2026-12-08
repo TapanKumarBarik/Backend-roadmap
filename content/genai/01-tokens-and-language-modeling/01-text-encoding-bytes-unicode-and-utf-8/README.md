@@ -75,16 +75,14 @@ ROOT CAUSE: A backend sanitization middleware truncated incoming feedback string
 sequenceDiagram
     autonumber
     participant App as Mobile App
-    participant GW as API Gateway (Node.js)
-    participant DB as PostgreSQL (UTF-8 Enforced)
+    participant GW as API Gateway
+    participant DB as PostgreSQL (UTF-8)
 
-    App->>GW: POST /feedback "Great experience! Here are my notes: ... 🚀🚀"
-    Note over GW: Text length is 258 bytes.<br/>Developer code: `text.slice(0, 255)` (Raw byte cut!)
-    Note over GW: Byte 254 = 0xF0 (Start of 4-byte emoji 🚀).<br/>Byte 255 = 0x9F.<br/>Cut slices off bytes 3 and 4 (0x9A, 0x80)!
-    GW->>DB: INSERT INTO feedback VALUES ('... \xF0\x9F')
-    DB-->>GW: ERROR: 22021: invalid byte sequence for encoding "UTF8": 0xf0 0x9f
-    GW-->>App: HTTP 500 Internal Server Error
-    Note over App: Mobile app enters crash loop attempting to resubmit unsaved ticket.
+    App->>GW: POST /feedback "... 🚀🚀" (258 bytes)
+    Note over GW: text.slice(0, 255) cuts 4-byte emoji in half
+    GW->>DB: INSERT '... \xF0\x9F'
+    DB-->>GW: ERROR 22021: invalid UTF8 byte sequence
+    GW-->>App: 500 Internal Server Error (crash loop)
 ```
 
 ### The Post-Mortem

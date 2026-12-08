@@ -16,26 +16,21 @@
 
 In multimodal requests, `content` transitions from a simple string to an ordered array of polymorphic content objects:
 
+**Step 1: Multimodal Content Parts**
+
 ```mermaid
 flowchart TD
-    subgraph MessageArray ["messages: [ { role: 'user', content: [...] } ]"]
-        part1["Part 1: { type: 'text', text: 'Describe the defect in this circuit board:' }"]
-        part2["Part 2: { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,...', detail: 'high' } }"]
-        part3["Part 3: { type: 'input_audio', input_audio: { data: '...', format: 'wav' } }"]
-    end
-    
-    subgraph TokenizerEngine ["Provider Multimodal Tokenization"]
-        textTok["Text Tokenizer (BPE): ~10 tokens"]
-        patchTok["Vision Encoder (ViT): Resizes to 1024x1024 -> 1,024 patches -> 1,229 tokens!"]
-        audioTok["Audio Spectrogram Encoder: 12.5 tokens per second"]
-    end
-    
-    part1 --> textTok
-    part2 --> patchTok
-    part3 --> audioTok
-    
-    total["Combined Context Window Allocation: 1,350 Input Tokens"]
-    textTok & patchTok & audioTok --> total
+    p1["Text: { type: 'text' } -> BPE (~10 tok)"]
+    p2["Image: { type: 'image_url' } -> ViT (1,229 tok)"]
+    p3["Audio: { type: 'input_audio' } -> 12.5 tok/s"]
+    p1 --> p2 --> p3
+```
+
+**Step 2: Combined Context Allocation**
+
+```mermaid
+flowchart LR
+    in1["Text + ViT + Audio"] --> total["Combined Input: 1,350 Tokens"]
 ```
 
 ### The Vision Patch & Tiling Mechanics
@@ -43,13 +38,10 @@ flowchart TD
 When images are submitted at `detail: "high"`, the provider scales the shortest side to 768px, caps the longest side at 2,048px, and cuts the resulting canvas into $512 \times 512$ pixel tiles:
 
 ```mermaid
-flowchart LR
-    raw["Original Image (e.g. 2048 x 1024)"]
-    fit["Scale to Fit 2048x2048 & Shortest Side = 768px"]
-    tiles["Partition into 512x512 Tiles (e.g. 4 Tiles)"]
-    tokens["Token Bill = Base Tokens (85) + (Tiles × 170) = 765 Tokens"]
-    
-    raw --> fit --> tiles --> tokens
+flowchart TD
+    raw["Original Image (2048 x 1024)"] --> fit["Scale to fit 2048x2048 & shortest side = 768px"]
+    fit --> tiles["Cut into 512x512 Tiles (e.g. 4 Tiles)"]
+    tiles --> tokens["Bill = 85 Base + (Tiles x 170) = 765 Tokens"]
 ```
 
 ---
@@ -76,17 +68,15 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Mobile Phone App
+    participant App as Mobile App
     participant Gateway as API Gateway
-    participant API as OpenAI Vision API
+    participant API as OpenAI Vision
 
-    App->>App: User captures 48MP photo (8064x6048, 14 MB)
-    App->>Gateway: POST /upload (Base64 string = 18.6 MB)
-    Gateway->>API: POST /v1/chat/completions (Image base64)
-    Note over API: Gateway buffer threshold breached.<br/>Payload exceeds max HTTP body size!
-    API-->>Gateway: HTTP 413 Payload Too Large (or 429 TPM Limit Exceeded)
-    Gateway-->>App: HTTP 502 Bad Gateway
-    App-->>App: Crash: Out of Memory rendering error dialog
+    App->>Gateway: POST /upload (48MP photo, 18.6 MB Base64)
+    Gateway->>API: POST /chat/completions (Base64 image)
+    Note over API: Exceeds max HTTP body size (20 MB)<br/>or exhausts TPM limit!
+    API-->>Gateway: HTTP 413 Payload Too Large / 429 TPM
+    Gateway-->>App: HTTP 502 Bad Gateway (Client OOM crash)
 ```
 
 ### The Architectural Hardening & Fix

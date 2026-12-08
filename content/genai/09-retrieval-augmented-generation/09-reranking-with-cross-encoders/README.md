@@ -24,14 +24,11 @@ Meanwhile, **Reciprocal Rank Fusion (RRF)** (`Module 07`) merges lexical and den
 Production search separates **candidate generation** (sub-linear ANN + inverted-index sweep over $10^6\text{--}10^8$ chunks) from **fine-grained semantic scoring** (deep Transformer cross-attention over $N = 50\text{--}100$ surviving candidates):
 
 ```mermaid
-flowchart LR
-    Q["User Query (L_q tokens)"] --> S1["Stage 1: Hybrid Bi-Encoder + BM25 + RRF"]
-    Idx["Corpus Index (10M+ Chunks)"] --> S1
-    S1 -->|"Top-N Candidates (N = 50 to 100, <25 ms)"| Guard{"Token Length & Deadline Guard"}
-    Guard -->|"Batched CLS + q + SEP + d pairs"| S2["Stage 2: Cross-Encoder Reranker"]
-    S2 -->|"Calibrate Logits p = sigmoid(z)"| Cut{"Filter p >= tau_min & Keep Top-k"}
-    Cut -->|"Top-k Precision Context (k = 5 to 8)"| Ctx["Context Assembly (Module 10)"]
-    Guard -->|"Timeout Circuit Breaker"| Fallback["Graceful Fallback: Top-k RRF Order"]
+flowchart TD
+    Q["Query + Corpus (10M+)"] --> S1["Stage 1: Hybrid + RRF -> Top-N"]
+    S1 --> Guard{"Guard & Rerank"}
+    Guard -->|"Batched CLS+q+d"| S2["Stage 2: Cross-Encoder -> Top-k"]
+    Guard -->|Timeout| Fallback["Fallback: Top-k RRF"]
 ```
 
 ### Bi-Encoder vs. Late Interaction (ColBERT) vs. Cross-Encoder
@@ -46,22 +43,10 @@ $$S_{\text{ColBERT}}(q, d) = \sum_{i=1}^{|q|} \max_{j=1}^{|d|} \bigl(E_{q,i} \cd
 
 ```mermaid
 flowchart TD
-    subgraph Bi["Bi-Encoder (Single Vector)"]
-        BQ["Query Encoder"] --> BV["1x d Vector"]
-        BD["Doc Encoder (Offline)"] --> DV["1x d Vector"]
-        BV --> Dot["Cosine / Dot Product"]
-        DV --> Dot
-    end
-
-    subgraph Late["ColBERT (Late Interaction)"]
-        LQ["Query Tokens E_q"] --> MaxSim["Sum over i of max_j(E_q,i . E_d,j)"]
-        LD["Precomputed Doc Tokens E_d"] --> MaxSim
-    end
-
-    subgraph Cross["Cross-Encoder (Full Interaction)"]
-        Concat["Concat: CLS + Query + SEP + Doc + SEP"] --> Layers["All-to-All Attention Across N Candidates"]
-        Layers --> Logit["CLS Head -> Relevance Logit z"]
-    end
+    Bi["1. Bi-Encoder: Separate Query & Doc Vecs -> Dot Product"]
+    Late["2. ColBERT: Token Vecs E_q, E_d -> Sum max_j(E_q,i . E_d,j)"]
+    Cross["3. Cross-Encoder: CLS+q+SEP+d -> All-to-All Attention -> Logit z"]
+    Bi --> Late --> Cross
 ```
 
 ### Complexity, Memory & Latency-Recall Pareto Scaling
@@ -134,16 +119,14 @@ sequenceDiagram
     autonumber
     actor User as Support Engineer
     participant API as RAG Orchestrator
-    participant Stage1 as Hybrid Retriever
-    participant Rerank as Unbatched Cross-Encoder (max 512 tok)
+    participant Rerank as Unbatched Reranker (512 tok)
 
-    User->>API: Query on Enterprise Renewal Exceptions
-    API->>Stage1: Fetch top_n = 500 chunks (950 tokens each)
-    Stage1-->>API: 500 candidate chunks returned in 18 ms
-    API->>Rerank: Loop 500 pairs sequentially with no timeout
-    Note over Rerank: Tokenizer silently truncates tokens 513..950 where exception clause lives
-    Rerank-->>API: Returns after 8.4s (valid chunk scored 0.04 and dropped)
-    API-->>User: 504 Gateway Timeout / Missing Renewal Clause
+    User->>API: Enterprise Renewal Exceptions?
+    Note over API: Stage 1 fetches 500 chunks (950 tok each)
+    API->>Rerank: Loop 500 pairs sequentially (no timeout)
+    Note over Rerank: Truncates tokens 513..950!<br/>Exception clause invisible -> 8.4s latency
+    Rerank-->>API: Valid chunk scored 0.04 & dropped
+    API-->>User: 504 Timeout / Missing Renewal Clause
 ```
 
 ### Root Cause Analysis

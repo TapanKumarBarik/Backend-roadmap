@@ -57,26 +57,22 @@ An operation is **compute-bound** when arithmetic limits speed, and **memory-bou
 > **Warehouse vs. Desk Mental Model**  
 > HBM is a huge warehouse across town: high capacity, slow round trips. On-chip SRAM is the desk right in front of you: tiny, but near-instant. Standard attention trucks the entire $N \times N$ pile of paper back and forth to the warehouse twice. FlashAttention processes one desk-sized tile stack at a time and never writes $S$ or $P$ to the warehouse at all.
 
-```mermaid
-flowchart LR
-    subgraph Std["Standard Attention (Unfused 3+ Kernels, 2 N x N HBM Round Trips)"]
-        direction TB
-        HBM1["HBM: Q, K, V"] -->|Read Q, K| K1["Kernel 1: S = QK^T / sqrt(d)"]
-        K1 -->|Write S N x N| HBM_S["HBM: S (N x N)"]
-        HBM_S -->|Read S| K2["Kernel 2: P = softmax(S)"]
-        K2 -->|Write P N x N| HBM_P["HBM: P (N x N)"]
-        HBM_P -->|Read P, V| K3["Kernel 3: O = P V"]
-        K3 -->|Write O| HBM_O1["HBM: Output O"]
-    end
+**Standard Attention (Unfused 3+ Kernels, 2 N x N HBM Round Trips)**
 
-    subgraph Flash["FlashAttention (Single Fused IO-Aware Kernel)"]
-        direction TB
-        HBM2["HBM: Q, K, V (and running O, l, m)"] -->|Load Bc x d tiles once| SRAM_KV["On-Chip SRAM: K_j, V_j"]
-        HBM2 -->|Load Br x d tile| SRAM_Q["On-Chip SRAM: Q_i, O_i, m_i, l_i"]
-        SRAM_KV --> Fused["Fused Compute: Tile S_ij, Online Softmax, Accumulate O_i"]
-        SRAM_Q --> Fused
-        Fused -->|Write updated O_i, l_i, m_i| HBM2
-    end
+```mermaid
+flowchart TD
+    HBM1["HBM: Q, K, V"] --> K1["Kernel 1: S = QK^T/sqrt(d) -> Write S (N x N) to HBM"]
+    K1 --> K2["Kernel 2: P = softmax(S) -> Write P (N x N) to HBM"]
+    K2 --> K3["Kernel 3: O = P*V -> Write O to HBM"]
+```
+
+**FlashAttention (Single Fused IO-Aware Kernel)**
+
+```mermaid
+flowchart TD
+    HBM2["HBM: Q, K, V, running O, l, m"] -->|"Load tiles"| SRAM["On-Chip SRAM: K_j, V_j & Q_i, O_i, m_i, l_i"]
+    SRAM --> Fused["Fused Tile S_ij, Online Softmax, Acc O_i"]
+    Fused -->|"Write O_i, l_i, m_i"| HBM2
 ```
 
 ### IO-Awareness: Counting Bytes Moved
@@ -508,22 +504,32 @@ An inference platform upgraded its 8B serving cluster to support 32,768-token co
 
 At $N = 32{,}768$ across 32 attention heads (`batch=4`), materializing $S$ and $P$ in HBM demanded $4 \times 32 \times 32768^2 \times 2\text{ bytes} \times 2 \approx 512\,\text{GiB}$, instantly triggering `CUDA out of memory` across the fleet. During the emergency mitigation, an engineer hotfixed a custom tiled Triton kernel to handle document boundaries, but iterated over key/value blocks without guarding rows where every key in the first tile was masked (`-inf`). Those queries produced `m_new = -inf` and `exp(-inf - (-inf)) = NaN`, corrupting downstream token sampling.
 
+**Part 1: Silent SDPA Fallback to Unfused Math**
+
 ```mermaid
 sequenceDiagram
-    participant API as Inference Gateway
-    participant SDPA as PyTorch SDPA Dispatcher
-    participant Math as Unfused Math Backend
-    participant Custom as Emergency Tiled Kernel
+    participant API as Inference API
+    participant SDPA as SDPA Dispatcher
+    participant Math as Math Backend
 
-    API->>SDPA: Forward pass (N=32768, dense 4D float attn_mask)
-    Note over SDPA: Dense float mask unsupported by FlashAttention backend
-    SDPA->>Math: Silently falls back to unfused math implementation
-    Math->>Math: Attempts to allocate N x N S and P matrices in HBM (hundreds of GiB)
-    Math-->>API: CUDA OutOfMemoryError Pod crash loop
-    Note over API: Hotfix deploys custom tiled kernel without -inf row guard
-    API->>Custom: Left-padded sequence encounters fully-masked K/V tile
-    Custom->>Custom: Computes exp(-inf - (-inf)) yielding NaN in row accumulator
-    Custom-->>API: Emits NaN logits corrupting client completions
+    API->>SDPA: Forward (N=32768, 4D float mask)
+    Note over SDPA: Dense float mask blocks FlashAttention
+    SDPA->>Math: Falls back to unfused MATH
+    Math->>Math: Allocates N x N S and P in HBM
+    Math-->>API: CUDA OutOfMemoryError CrashLoop
+```
+
+**Part 2: Unprotected Online-Softmax NaN**
+
+```mermaid
+sequenceDiagram
+    participant API as Inference API
+    participant Custom as Tiled Triton Kernel
+
+    Note over API: Hotfix deploys kernel without -inf guard
+    API->>Custom: Left-padded seq hits fully-masked tile
+    Custom->>Custom: exp(-inf - (-inf)) = NaN in accumulator
+    Custom-->>API: Emits NaN logits -> corrupted output
 ```
 
 ### Root Cause Analysis

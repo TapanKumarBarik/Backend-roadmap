@@ -16,51 +16,58 @@
 
 While both providers operate over JSON/HTTP, their structural message topology, header contracts, and tool interaction patterns diverge fundamentally:
 
+**Step 1: Initial Request & Tool Use Proposal**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    box rgb(30, 41, 59) Anthropic Messages API (/v1/messages)
     participant Client as Backend Service
-    participant Claude as Anthropic API Gateway
+    participant Claude as Anthropic API
     participant Tool as Local Function
-    end
 
-    Client->>Claude: POST /v1/messages<br/>x-api-key: sk-ant-...<br/>anthropic-version: 2023-06-01 (MANDATORY)<br/>{ model: "claude-3-5-sonnet-20241022", max_tokens: 1024, system: "...", messages: [...] }
-    
-    Claude-->>Client: HTTP 200 OK<br/>stop_reason: "tool_use"<br/>content: [ { type: "tool_use", id: "toolu_01", name: "get_weather", input: { city: "SF" } } ]
-    Note over Client: Notice: 'input' is already parsed as a JSON Object!<br/>No manual json.loads required.
-    
-    Client->>Tool: Execute: get_weather("SF")
-    Tool-->>Client: Returns: { temp: 65, unit: "F" }
+    Client->>Claude: POST /v1/messages (x-api-key, anthropic-version)
+    Claude-->>Client: stop_reason="tool_use" (id="toolu_01", input={city:"SF"})
+    Note over Client: 'input' is pre-parsed JSON — no json.loads needed
+    Client->>Tool: Execute get_weather("SF")
+    Tool-->>Client: { temp: 65, unit: "F" }
+```
 
-    Client->>Claude: POST /v1/messages (Follow-up Turn)<br/>messages=[<br/>  ...,<br/>  { role: "assistant", content: [ { type: "tool_use", id: "toolu_01", ... } ] },<br/>  { role: "user", content: [ { type: "tool_result", tool_use_id: "toolu_01", content: "{...}" } ] }<br/>]
-    Note over Claude: Notice: Tool output is sent inside a 'user' message!<br/>Anthropic has NO 'tool' message role.
-    
-    Claude-->>Client: HTTP 200 OK (stop_reason: "end_turn", content: [{ type: "text", text: "It is 65°F..." }])
+**Step 2: User-Role Tool Result & Final Turn**
+
+**Step 2: User-Role Tool Result & Final Turn**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Client as Backend
+    participant Claude as Anthropic API
+
+    Client->>Claude: POST /v1/messages<br/>role="user", tool_result (toolu_01)
+    Note over Claude: No 'tool' role —<br/>results go in 'user' turn!
+    Claude-->>Client: stop_reason="end_turn"
 ```
 
 ### Content Block Stream Architecture
 
 In Claude, all inputs and outputs are composed of polymorphic **Content Blocks**:
 
+**Assistant Response: `content[]` Blocks**
+
 ```mermaid
 flowchart TD
-    subgraph MessageBlocks ["Anthropic Message Object"]
-        direction TB
-        subgraph AssistantOut ["Assistant Response: content[]"]
-            think["Thinking Block: { type: 'thinking', thinking: '...' }"]
-            text["Text Block: { type: 'text', text: 'Here is the data:' }"]
-            toolUse["Tool Use Block: { type: 'tool_use', id: 'toolu_1', name: 'search', input: {...} }"]
-        end
-        
-        subgraph UserIn ["User Reply: content[]"]
-            toolRes["Tool Result Block: { type: 'tool_result', tool_use_id: 'toolu_1', content: '...' }"]
-            userText["Text Block: { type: 'text', text: 'Also summarize this.' }"]
-        end
-    end
-    
+    think["Thinking: { type: 'thinking', thinking: '...' }"]
+    text["Text: { type: 'text', text: 'Here is the data:' }"]
+    toolUse["Tool Use: { type: 'tool_use', id: 'toolu_1', input: {...} }"]
     think --> text --> toolUse
-    toolUse -.->|Handled by client| toolRes --> userText
+```
+
+**User Reply: `content[]` Blocks**
+
+```mermaid
+flowchart TD
+    toolRes["Tool Result: { type: 'tool_result', tool_use_id: 'toolu_1' }"]
+    userText["Text: { type: 'text', text: 'Also summarize this.' }"]
+    toolRes --> userText
 ```
 
 ---
@@ -100,16 +107,15 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Multi-Model Router
+    participant App as Model Router
     participant Proxy as Edge Router
-    participant Claude as Anthropic API (/v1/messages)
+    participant Claude as Anthropic API
 
-    App->>Proxy: Forward request to Claude provider
-    Proxy->>Claude: POST /v1/messages (OpenAI Payload Format)<br/>messages: [{role: "system", content: "You are a support bot"}]
-    Note over Claude: 1. anthropic-version header missing!<br/>2. max_tokens field missing!<br/>3. role: 'system' inside messages array!
-    Claude-->>Proxy: HTTP 400 Bad Request (invalid_request_error)
-    Proxy-->>App: Exception: Claude provider unavailable
-    Note over App: 100% of customer tickets stall in retry queue.
+    App->>Proxy: Forward request to Claude
+    Proxy->>Claude: POST /v1/messages (OpenAI format)
+    Note over Claude: Missing anthropic-version & max_tokens,<br/>invalid role: 'system' in messages[]
+    Claude-->>Proxy: HTTP 400 (invalid_request_error)
+    Proxy-->>App: Claude unavailable (tickets stall)
 ```
 
 ### The Architectural Hardening & Fix

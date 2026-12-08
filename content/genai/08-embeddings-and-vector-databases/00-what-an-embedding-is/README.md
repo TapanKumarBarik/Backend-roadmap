@@ -19,36 +19,32 @@ $$\mathbf{v}_{\text{cat}} \cdot \mathbf{v}_{\text{dog}} = 0, \quad \mathbf{v}_{\
 
 Under one-hot encoding, semantic overlap is mathematically zero. Dense vector embeddings solve this fundamental limitation by projecting discrete entities into a continuous, low-dimensional latent manifold ($\mathbb{R}^d$, where typically $d \in [256, 3072]$).
 
+**Step 1: Sparse Discrete Space vs. Distributional Projection**
+
 ```mermaid
 flowchart TD
-    subgraph Sparse["1. Sparse Discrete World (Orthogonal & High-Dimensional)"]
-        W1["'cat' -> [1, 0, 0, 0, ... 0] in R^50000"]
-        W2["'dog' -> [0, 1, 0, 0, ... 0] in R^50000"]
-        W3["'car' -> [0, 0, 1, 0, ... 0] in R^50000"]
-        Dot1["W1 . W2 = 0.0 (No generalization)"]
-        Dot2["W1 . W3 = 0.0 (Identical orthogonal distance)"]
-        W1 & W2 --> Dot1
-        W1 & W3 --> Dot2
-    end
+    W1["'cat' -> [1, 0, 0, ...] in R^50k"] --> Dot1["W1 . W2 = 0.0 (Orthogonal)"]
+    W2["'dog' -> [0, 1, 0, ...] in R^50k"] --> Dot1
+    Dot1 --> Corpus["Co-occurrence: 'cat purred'"]
+    Corpus --> PPMI["PPMI: log(P(w,c)/(P(w)P(c)))"]
+    PPMI --> SVD["Low-Rank SVD / Neural Proj"]
+```
 
-    subgraph Compression["2. Distributional Projection (PPMI & Matrix Factorization / Neural Bi-Encoder)"]
-        Corpus["Token Co-occurrence Contexts: 'the cat purred', 'the dog barked'"]
-        PPMI["PPMI Matrix: log(P(w, c) / (P(w)*P(c)))"]
-        SVD["Low-Rank Truncated SVD / Neural Projection"]
-        Corpus --> PPMI --> SVD
-    end
+**Step 2: Continuous Latent Manifold (Dense Geometry)**
 
-    subgraph Dense["3. Continuous Latent Manifold (Dense Low-Dimensional Geometry)"]
-        D1["v('cat') = [0.42, -0.81, 0.15, ... 0.33] in R^d"]
-        D2["v('dog') = [0.45, -0.79, 0.18, ... 0.31] in R^d"]
-        D3["v('car') = [-0.62, 0.12, 0.94, ... -0.05] in R^d"]
-        Cos1["cos(v_cat, v_dog) = 0.94 (Semantic cluster)"]
-        Cos2["cos(v_cat, v_car) = 0.12 (Orthogonal / distinct domain)"]
+```mermaid
+flowchart TD
+    SVD["Projected Coordinates in R^d"]
+    subgraph Dense["3. Continuous Latent Manifold"]
+        D1["v('cat') = [0.42, -0.81, 0.15, ...]"]
+        D2["v('dog') = [0.45, -0.79, 0.18, ...]"]
+        D3["v('car') = [-0.62, 0.12, 0.94, ...]"]
+        Cos1["cos(cat, dog) = 0.94<br/>(Semantic cluster)"]
+        Cos2["cos(cat, car) = 0.12<br/>(Distinct domain)"]
         D1 & D2 --> Cos1
         D1 & D3 --> Cos2
     end
-
-    Sparse --> Compression --> Dense
+    SVD --> Dense
 ```
 
 ### From Co-Occurrence to Latent Geometry
@@ -58,20 +54,16 @@ According to Harris's Distributional Hypothesis, words that occur in similar con
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Raw as Corpus Text Stream
-    participant Count as Co-occurrence Counter (Window W)
-    participant Stat as PPMI Matrix Processor
-    participant SVD as Truncated SVD Factorizer
-    participant Index as Dense Vector Table
+    participant Raw as Corpus Stream
+    participant Stat as PPMI Processor
+    participant SVD as SVD & Vector Table
 
-    Raw->>Count: Token stream: [w_1, w_2, ..., w_T]
-    Note over Count: Accumulate co-occurrence C(w, c) within window W
-    Count->>Stat: Raw Co-occurrence Matrix C in R^{V x V}
-    Note over Stat: Compute PPMI = max(0, log( P(w,c) / (P(w)*P(c)) ))
-    Stat->>SVD: Sparse non-negative PPMI matrix P
-    Note over SVD: Factorize P ~= U_k * Sigma_k * V_k^T
-    SVD->>Index: Dense Embedding Matrix E = U_k * sqrt(Sigma_k) in R^{V x k}
-    Index-->>Raw: Semantic Cosine Queries Enabled
+    Raw->>Stat: Token stream [w_1 .. w_T]
+    Note over Stat: Count C(w, c) in window W
+    Note over Stat: PPMI = max(0, log(P(w,c)/(P(w)P(c))))
+    Stat->>SVD: Sparse non-negative matrix P
+    Note over SVD: P ~= U_k * Sigma_k * V_k^T
+    SVD-->>Raw: Dense E = U_k * sqrt(Sigma_k) in R^{V x k}
 ```
 
 ---
@@ -107,19 +99,17 @@ Huge vector magnitudes completely dominated the ranking score, causing massive, 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Ingest as Document Ingestion Worker
-    participant Model as Dense Embedding Model
-    participant DB as Vector DB (pgvector / hnsw)
-    participant Search as Search API Service
+    participant Ingest as Ingestion Worker
+    participant Model as Embedding Model
+    participant DB as Vector DB (pgvector)
 
-    Ingest->>Model: Batch encode legal documents
-    Model-->>Ingest: Return raw unnormalized embeddings (||v|| = 1.2 to 15.0)
-    Note over Ingest: Fails to apply L2 normalization (v / ||v||)
-    Ingest->>DB: INSERT INTO docs (embedding) VALUES (raw_v)
-    Search->>DB: SELECT * ORDER BY embedding <#> query_v LIMIT 10
-    Note over DB: Inner Product computes ||query|| * ||doc|| * cos(theta)
-    DB-->>Search: Return massive documents with large ||doc|| despite low cos(theta)
-    Search-->>Ingest: P1 Outage: Search quality collapse
+    Ingest->>Model: Batch encode legal docs
+    Model-->>Ingest: Raw unnormalized vectors (||v|| = 1.2..15.0)
+    Note over Ingest: Skips L2 normalization (v / ||v||)
+    Ingest->>DB: INSERT raw vectors into HNSW
+    Ingest->>DB: Query with inner product (<#>)
+    Note over DB: Computes ||q|| * ||d|| * cos(theta)
+    DB-->>Ingest: Large ||doc|| outranks true cos(theta)
 ```
 
 **The Fix & Architectural Hardening**:

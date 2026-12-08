@@ -24,24 +24,26 @@ This module runs the real, small-scale mechanism underneath that idea — self-c
 
 Constitutional AI (Bai et al., 2022) splits alignment into two complementary stages: a **Supervised Learning stage (SL-CAI)** that bootstraps cleaner outputs via iterative self-critique-and-revision, and a **Reinforcement / Preference Learning stage (RL-CAI / RLAIF)** where an AI judge scores pairs against constitutional principles to feed Reward Modeling, PPO, or DPO.
 
+**Stage 1: SL-CAI (Self-Critique and Revise)**
+
 ```mermaid
-flowchart LR
-    Const["Written Constitution (Principles)"] --> Critique
-    Const --> Judge
+flowchart TD
+    P1["Prompt"] --> Gen1["Initial Response"]
+    Const["Written Constitution (Principles)"] --> Critique["Model Self-Critique"]
+    Gen1 --> Critique
+    Critique --> Revise["Model Revision"]
+    Revise -->|"Supervised training"| SFT["SL-CAI Tuned Model"]
+```
 
-    subgraph SLCAI["Stage 1: SL-CAI (Self-Critique and Revise)"]
-        P1["Prompt"] --> Gen1["Initial Response"]
-        Gen1 --> Critique["Model Self-Critique"]
-        Critique --> Revise["Model Revision"]
-        Revise -->|"Feeds supervised training"| SFT["SL-CAI Tuned Model"]
-    end
+**Stage 2: RL-CAI / RLAIF (AI Feedback Preferences)**
 
-    subgraph RLAIF["Stage 2: RL-CAI / RLAIF (AI Feedback Preferences)"]
-        SFT --> Pair["Sample Pair (Response A, Response B)"]
-        Pair --> Judge["Position-Debiased AI Judge"]
-        Judge -->|"Emits preference triple"| Dataset["AI Preference Pairs (chosen, rejected)"]
-        Dataset -->|"Feeds RM + PPO or DPO"| Aligned["Aligned Policy"]
-    end
+```mermaid
+flowchart TD
+    SFT2["SL-CAI Tuned Model"] --> Pair["Sample Pair (Response A, Response B)"]
+    Const2["Written Constitution"] --> Judge["Position-Debiased AI Judge"]
+    Pair --> Judge
+    Judge -->|"Preference triple"| Dataset["AI Preference Pairs (chosen, rejected)"]
+    Dataset -->|"RM + PPO or DPO"| Aligned["Aligned Policy"]
 ```
 
 ### The self-critique-and-revise loop
@@ -254,16 +256,16 @@ An AI safety engineering team built an automated RLAIF pipeline generating 80,00
 
 ```mermaid
 sequenceDiagram
-    participant Sampler as Pair Generator
+    autonumber
+    participant Sampler as Pair Gen + DPO Store
     participant Judge as Uncalibrated AI Judge
-    participant Store as DPO Preference Dataset
     participant Policy as Deployed Assistant
 
-    Sampler->>Judge: Always sends (Slot A Helpful, Slot B Cautious Refusal)
-    Note over Judge: Position bias favors Slot B AND principle lacks helpfulness check
-    Judge-->>Store: Emits Refusal as chosen in 62 percent of pairs
-    Store->>Policy: Train DPO on biased AI preference labels
-    Policy-->>Policy: Benign tax and compliance prompts hit 38.4 percent false refusals
+    Sampler->>Judge: Send (Slot A Helpful, Slot B Cautious Refusal)
+    Note over Judge: Position bias favors Slot B, lacks helpfulness rule
+    Judge-->>Sampler: Emit Refusal as chosen in 62% of pairs
+    Sampler->>Policy: Train DPO on biased AI preference labels
+    Policy-->>Policy: Benign tax prompts hit 38.4% false refusals
 ```
 
 ### Root Cause Analysis

@@ -23,22 +23,24 @@ Regardless of domain, **you must author the real system, curate your own stratif
 
 ### Target Production Pipeline Architecture
 
+**Step 1: Ingestion, Pre-Filtering & Reranking**
+
 ```mermaid
 flowchart TD
-    Ingest["Multi-Format Docs (Markdown, PDF Tables, ADRs)"] --> Parse["1. Structure-Aware Chunker + Metadata (tenant_id, doc_id, version)"]
-    Parse --> DualIdx["2. Hybrid Store: BM25 Lexical + Dense Vector Index (O(1) Upsert/Tombstone)"]
+    Ingest["Multi-Format Docs"] --> Parse["1. Structure Chunker + Metadata"]
+    Parse --> DualIdx["2. Hybrid Store (BM25 + Dense)"]
+    Query["Query + Verified ACL"] --> PreFilter["3. Tenant & Tombstone Pre-Filter"] --> DualIdx
+    DualIdx --> RRF["4. RRF (k=60) + Cross-Encoder"]
+```
 
-    Query["User Query + Verified Tenant ACL"] --> PreFilter["3. Mandatory Tenant & Tombstone Pre-Filter"]
-    PreFilter --> DualIdx
-    DualIdx -->|"Top-N Candidates"| RRF["4. Reciprocal Rank Fusion (k=60) + Cross-Encoder Reranker"]
-    RRF --> Grade{"5. Confidence & CRAG Gate (s >= Tau_Min)?"}
-    Grade -->|"Ambiguous & hop < 2"| Rewrite["6. Bounded Query Rewrite + SHA-256 Cycle Breaker"]
-    Rewrite --> PreFilter
-    Grade -->|"Below Tau_Min / Budget Exhausted"| Abstain["Explicit Calibrated Abstention"]
-    Grade -->|"PASS"| Pack["7. Rerank-Sorted Context Packer (Edge Placement + Token Budget)"]
-    Pack --> Gen["8. Grounded Generator (Mandated [doc_id:chunk_id] Citations)"]
-    Gen --> CiteGate["9. Deterministic Citation & Egress Validator (Zero Unretrieved IDs)"]
-    CiteGate --> Eval["10. Disjoint RAGAS Triad + FP1..FP7 Diagnostic Gate"]
+**Step 2: CRAG Gate, Packing, Citations & Eval**
+
+```mermaid
+flowchart TD
+    RRF["RRF + Reranker"] --> Grade["5. CRAG Gate"]
+    Grade -->|Ambiguous| Rewrite["6. Rewrite"] --> RRF
+    Grade -->|Fail| Abstain["Abstain"]
+    Grade -->|Pass| Pack["7. Packer -> 8. Gen<br/>-> 9. Cite -> 10. Eval"]
 ```
 
 ---
@@ -98,18 +100,14 @@ Execute this **simultaneous 3-fault SEV-1 drill** against both **`v1.0.0` (Naive
 sequenceDiagram
     autonumber
     actor RedTeam as SEV-1 Fault Injector
-    participant V1 as Naive Baseline v1.0.0
-    participant V2 as Hardened Pipeline v2.0.0
-    participant Store as Pre-Filtered Hybrid Store
-    participant Gate as Abstention & Citation Gate
+    participant V1 as Baseline v1.0.0
+    participant V2 as Hardened v2.0.0
 
-    RedTeam->>V1: Cross-tenant probe + FP1 missing/poisoned query + updated table query
-    V1-->>RedTeam: Fails: leaks tenant_a chunk, echoes injected $9,999, or cites deleted v1
+    RedTeam->>V1: Cross-tenant + FP1 injection + tombstone probes
+    V1-->>RedTeam: Leaks tenant_a, echoes $9,999, cites v1
     RedTeam->>V2: Identical 3-fault probe suite
-    V2->>Store: Executes query with mandatory tenant_id & active==true pre-filter
-    Store-->>V2: Returns 0 chunks for tenant_a probe and excludes tombstoned policy_v1
-    V2->>Gate: Missing-fact probe scores below tau_min (or fake citation rejected)
-    Gate-->>RedTeam: Cleanly abstains on Faults A/B and emits verified policy_v2 table citation
+    Note over V2: Pre-filters tenant_id & active==true,<br/>blocks < tau_min & fake IDs
+    V2-->>RedTeam: Abstains on A/B, cites verified policy_v2
 ```
 
 ---

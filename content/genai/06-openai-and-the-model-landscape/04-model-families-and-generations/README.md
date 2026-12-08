@@ -16,45 +16,57 @@
 
 Model catalogs evolve continuously. Deploying unpinned aliases delegates your application's behavioral stability to third-party release schedules:
 
+**Week 1: Floating Alias Matches Parser**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Production Service
-    participant API as OpenAI /v1/chat/completions
-    participant Log as CI/CD Telemetry & Parser
+    participant App as Prod Service
+    participant API as OpenAI API
+    participant Log as Parser / Logs
 
-    Note over App,API: Week 1: Floating Alias 'gpt-4o' points to Snapshot 2024-08-06
-    App->>API: POST model="gpt-4o" (Extract JSON invoice)
-    API-->>App: Emits: '{"invoice_id": 101, "total": 45.00}'
-    App->>Log: Parsed cleanly with Regex. 100% success.
+    Note over App,API: 'gpt-4o' points to Snapshot 2024-08-06
+    App->>API: POST model="gpt-4o" (Extract JSON)
+    API-->>App: '{"invoice_id": 101, "total": 45.00}'
+    App->>Log: Parsed cleanly with Regex (100% ok)
+```
 
-    Note over API: Tuesday Night: Provider silently repoints 'gpt-4o' to Snapshot 2024-11-20!<br/>New snapshot is more conversational and wraps JSON in markdown blocks.
-    
-    Note over App,API: Week 2: Same request, zero code changes on your side!
-    App->>API: POST model="gpt-4o" (Extract JSON invoice)
-    API-->>App: Emits: '```json\n{"invoice_id": 101, "total": 45.00}\n```'
-    App->>Log: CRASH: JSON parser fails on markdown backticks!
-    Note over Log: Production outage across 5,000 active customer requests.
+**Week 2: Silent Snapshot Drift**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as Prod Service
+    participant API as OpenAI API
+    participant Log as Parser / Logs
+
+    Note over API: Provider repoints 'gpt-4o' to 2024-11-20<br/>New snapshot wraps JSON in markdown
+    App->>API: POST model="gpt-4o" (Zero code changes)
+    API-->>App: Markdown fenced JSON block
+    App->>Log: CRASH — parser fails on backticks!
 ```
 
 ### The Multi-Axis Model Selection Decision Tree
 
 Select models based on objective operational constraints (cost, latency, context length, reasoning depth) rather than vendor branding:
 
+**Step 1: Reasoning & Context Window Gate**
+
 ```mermaid
 flowchart TD
-    start["Task Classification & Architecture Choice"]
-    
-    qReason{"Requires Multi-Step Deep Reasoning,<br/>Math, or Complex Code Synthesis?"}
-    start --> qReason
-    
-    qReason -->|Yes| reasoning["Reasoning Tier (o1, o3-mini)<br/>Higher TTFT, Token Cost, Chain-of-Thought"]
-    qReason -->|No| qContext{"Requires Ultra-Long Context Window<br/>(> 128k Tokens)?"}
-    
-    qContext -->|Yes| longCtx["High-Context Tier (Gemini 1.5 Pro: 2M tokens,<br/>GPT-4o: 128k tokens)"]
-    qContext -->|No| qSLA{"Latency SLA < 500ms or High Volume<br/>Cost Sensitive (< $0.50/M tokens)?"}
-    
-    qSLA -->|Yes| fastTier["Efficient / Distilled Tier<br/>(GPT-4o-mini, Claude 3.5 Haiku, Gemini 1.5 Flash)"]
+    qReason{"Multi-step reasoning?"}
+    qReason -->|Yes| reasoning["Reasoning (o1, o3-mini)"]
+    qReason -->|No| qContext{"Context > 128k?"}
+    qContext -->|Yes| longCtx["Long-Ctx (Gemini Pro)"]
+    qContext -->|No| nextStep["Step 2: SLA"]
+```
+
+**Step 2: Latency & Cost SLA Routing**
+
+```mermaid
+flowchart TD
+    qSLA{"Latency < 500ms or<br/>Cost < $0.50/M tokens?"}
+    qSLA -->|Yes| fastTier["Efficient / Distilled Tier<br/>(GPT-4o-mini, Claude 3.5 Haiku, Gemini Flash)"]
     qSLA -->|No| flagTier["Frontier Flagship Tier<br/>(GPT-4o, Claude 3.5 Sonnet)"]
 ```
 
@@ -84,18 +96,16 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Gateway as Claims Intake Service
-    participant Model as OpenAI Service (gpt-4o Alias)
-    participant Parser as Claims Deserializer
-    participant DB as Claims Database
+    participant Gateway as Intake + Parser
+    participant Model as OpenAI (gpt-4o)
+    participant DB as Claims DB
 
-    Gateway->>Model: POST /v1/chat/completions (model="gpt-4o")
-    Note over Model: Provider updated default alias to new model checkpoint.<br/>Output now includes 'Sure, here is your summary:' prefix.
-    Model-->>Gateway: HTTP 200 OK (Unpinned behavior change)
-    Gateway->>Parser: Validate Schema
-    Parser-->>Gateway: ERROR: Unexpected greeting token at index 0
+    Gateway->>Model: POST /chat/completions (model="gpt-4o")
+    Note over Model: Alias updated to new checkpoint,<br/>adds 'Sure, here is your summary:' prefix
+    Model-->>Gateway: HTTP 200 OK (unpinned change)
+    Note over Gateway: Schema validation fails —<br/>unexpected greeting at index 0
     Gateway-->>DB: Reject Claim #89921
-    Note over DB: 4,200 claims rejected in 40 minutes!
+    Note over DB: 4,200 claims rejected in 40 mins!
 ```
 
 ### The Architectural Hardening & Fix

@@ -16,39 +16,22 @@
 
 Every transformer block guarantees strict dimensional symmetry. Regardless of internal head projections, intermediate FFN expansion, or causal masking, the output dimensions identically match the input:
 
+**Step 1: Sublayer 1 — Pre-LN Multi-Head Self-Attention**
+
 ```mermaid
 flowchart TD
-    in["Input Tensor X: [Batch, SeqLen, d_model]"]
-    
-    subgraph AttentionSublayer ["Sublayer 1: Pre-LN Multi-Head Self-Attention"]
-        ln1["RMSNorm / LayerNorm 1: [B, S, d_model]"]
-        mha["Multi-Head Attention (Split into H heads: [B, H, S, d_head])"]
-        mask["Causal Attention Mask: [S, S]"]
-        proj["Output Projection W_O: [B, S, d_model]"]
-        add1["Residual Add 1: X + MHA(Norm(X))"]
-        
-        ln1 --> mha
-        mask --> mha
-        mha --> proj --> add1
-    end
-    
-    in --> ln1
-    in ----> add1
-    
-    subgraph FFNSublayer ["Sublayer 2: Pre-LN Feed-Forward Network"]
-        ln2["RMSNorm / LayerNorm 2: [B, S, d_model]"]
-        ffn["Gated MLP / SwiGLU (Expand to d_ff: [B, S, d_ff])"]
-        down["Down Projection W_down: [B, S, d_model]"]
-        add2["Residual Add 2: X_mid + FFN(Norm(X_mid))"]
-        
-        ln2 --> ffn --> down --> add2
-    end
-    
-    add1 --> ln2
-    add1 ----> add2
-    
-    out["Output Tensor Y: [Batch, SeqLen, d_model]"]
-    add2 --> out
+    in["Input X: [B, S, d_model]"] --> ln1["RMSNorm -> MHA (H heads + Causal Mask) -> W_O"]
+    in --> add1["Residual Add 1: X_mid = X + MHA(Norm(X))"]
+    ln1 --> add1
+```
+
+**Step 2: Sublayer 2 — Pre-LN Feed-Forward Network**
+
+```mermaid
+flowchart TD
+    add1["X_mid: [B, S, d_model]"] --> ln2["RMSNorm -> SwiGLU (d_ff) -> W_down"]
+    add1 --> add2["Residual Add 2: Y = X_mid + FFN(Norm(X_mid))"]
+    ln2 --> add2
 ```
 
 ### Serial vs. Parallel Sublayer Topologies
@@ -88,20 +71,15 @@ In parallel configurations, a single fused normalization kernel feeds both atten
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Copilot API
-    participant Engine as PyTorch Serving Daemon
+    participant Eng as PyTorch Daemon
     participant Block as TransformerBlock
-    participant MHA as Custom MultiHeadAttention
+    participant MHA as Custom MHA
 
-    App->>Engine: POST /complete (def calculate_tax...)
-    Engine->>Block: Forward(Tokens [1, 32, 4096])
+    Eng->>Block: Forward(Tokens [1, 32, 4096])
     Block->>MHA: Forward(Norm(X))
-    Note over MHA: Head transpose omitted!<br/>x.view(1, 32, 4096) interleaves Head 0 Token 1 with Head 1 Token 0.<br/>Tensor shape is [1, 32, 4096] but memory strides are corrupt!
-    MHA-->>Block: Corrupted Attention Context
-    Block->>Block: Residual Addition & FFN
-    Note over Block: FFN processes scrambled channel permutations.
-    Block-->>Engine: Logits emit nonsense tokens
-    Engine-->>App: "def calculate_tax(tax, tax, return return tax)"
+    Note over MHA: Omitted transpose — x.view(1, 32, 4096)<br/>Interleaves Head 0 Tok 1 with Head 1 Tok 0
+    MHA-->>Block: Scrambled context -> FFN processes bad channels
+    Block-->>Eng: "def calculate_tax(tax, tax, return return tax)"
 ```
 
 ### The Architectural Hardening & Fix

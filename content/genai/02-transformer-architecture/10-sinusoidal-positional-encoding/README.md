@@ -21,46 +21,20 @@ PE(pos, 2i)   = sin(pos / 10000^(2i / d_model))
 PE(pos, 2i+1) = cos(pos / 10000^(2i / d_model))
 ```
 
+**Step 1: Harmonic Frequency Bands & 2D Pairs**
+
 ```mermaid
 flowchart TD
-    subgraph PositionalEncoding ["Sinusoidal Positional Encoding (d_model=512)"]
-        pos["Token Position Index: pos ∈ [0, max_seq_len]"]
-        
-        subgraph Frequencies ["Harmonic Frequency Bands (ω_i = 10000^(-2i/d))"]
-            f0["i = 0: High Frequency (λ = 2π ≈ 6.28 tokens)"]
-            f1["i = 1: Med-High Frequency (λ ≈ 6.5 tokens)"]
-            fMid["i = 128: Mid Frequency (λ ≈ 628 tokens)"]
-            fMax["i = 255: Ultra-Low Frequency (λ = 20000π ≈ 62,831 tokens)"]
-        end
-        
-        pos --> f0
-        pos --> f1
-        pos --> fMid
-        pos --> fMax
-        
-        subgraph Pairs ["Orthogonal Orthogonal 2D Projections"]
-            p0["[sin(pos·ω_0), cos(pos·ω_0)] -> Dims (0, 1)"]
-            p1["[sin(pos·ω_1), cos(pos·ω_1)] -> Dims (2, 3)"]
-            pMid["[sin(pos·ω_128), cos(pos·ω_128)] -> Dims (256, 257)"]
-            pMax["[sin(pos·ω_255), cos(pos·ω_255)] -> Dims (510, 511)"]
-        end
-        
-        f0 --> p0
-        f1 --> p1
-        fMid --> pMid
-        fMax --> pMax
-        
-        comb["Concatenate: PE(pos) ∈ R^(d_model)"]
-        p0 --> comb
-        p1 --> comb
-        pMid --> comb
-        pMax --> comb
-    end
-    
-    emb["Token Semantic Embedding X_tok ∈ R^(d_model)"]
-    final["Transformer Input X = X_tok + PE(pos)"]
-    
-    emb --> final
+    pos["Position Index pos in [0, max_seq_len]"] --> Freqs["Harmonic Bands ω_i = 10000^(-2i/d)<br/>i=0 (λ=6.28) .. i=128 (λ=628) .. i=255 (λ=62,831)"]
+    Freqs --> Pairs["2D Pairs: [sin(pos·ω_i), cos(pos·ω_i)] -> Dims (2i, 2i+1)"]
+```
+
+**Step 2: Concatenation & Input Injection**
+
+```mermaid
+flowchart TD
+    Pairs["2D Sinusoidal Pairs"] --> comb["Concatenate: PE(pos) in R^(d_model)"]
+    emb["Token Embedding X_tok in R^(d_model)"] --> final["Transformer Input: X = X_tok + PE(pos)"]
     comb --> final
 ```
 
@@ -98,19 +72,16 @@ Because the rotation matrix depends exclusively on the relative delta $k$ and fr
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as API Client
-    participant Gateway as Inference Engine
-    participant Kernel as PE Generator Kernel
-    participant Model as Transformer Encoder
+    participant GW as Inference Engine
+    participant Kernel as PE Kernel
+    participant Model as Transformer
 
-    Client->>Gateway: POST /v1/translate (Length = 512 tokens)
-    Gateway->>Kernel: GenerateSinusoidalPE(len=512, d=1024)
-    Note over Kernel: Faulty kernel uses compressed exponent.<br/>High dimensions cycle every 4 tokens instead of 62,831!
-    Kernel-->>Gateway: Output Positional Matrix PE [512, 1024]
-    Gateway->>Model: Forward(Tokens + Aliased_PE)
-    Note over Model: Position 4 looks identical to Position 0 in dims 200-1024.<br/>Attention keys collide#59 · causal coherence destroyed.
-    Model-->>Gateway: Corrupted Translated Text ("the the the...")
-    Gateway-->>Client: HTTP 200 OK (Garbled Response)
+    GW->>Kernel: GenerateSinusoidalPE(len=512, d=1024)
+    Note over Kernel: Inverted exponent — high dims cycle every 4 tokens!
+    Kernel-->>GW: Aliased PE [512, 1024]
+    GW->>Model: Forward(Tokens + Aliased_PE)
+    Note over Model: Pos 4 collides with Pos 0 in dims 200–1024
+    Model-->>GW: Corrupted output ("the the the...")
 ```
 
 ### The Architectural Hardening & Fix

@@ -25,6 +25,7 @@ Chars: 17  │ Bytes: 49  │ Tokens: 21 │ Chars/Token: 0.81  (Negative Compre
 ```
 
 ```mermaid
+%%{init: {"xyChart": {"width": 620, "height": 420}}}%%
 xychart-beta
     title "Chars-per-Token Compression Efficiency by Language (cl100k_base)"
     x-axis ["English", "Spanish", "Arabic", "Japanese", "Hindi", "Chinese"]
@@ -36,23 +37,31 @@ xychart-beta
 
 When an LLM streams tokens via Server-Sent Events (SSE), a single multi-byte character (e.g., a 3-byte Hindi character) is frequently emitted across two or three separate token IDs. Naively decoding individual token IDs in isolation yields the invalid Unicode replacement character (`U+FFFD` ``):
 
+**Step 1: Broken Single-Token Decoder (Mojibake)**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Engine as LLM Inference Engine (vLLM)
-    participant Pipe as Broken Single-Token Decoder
-    participant Safe as Hardened Incremental Decoder
-    participant Client as Web Client UI
+    participant Eng as vLLM Engine
+    participant Pipe as Broken Decoder
+    participant UI as Client UI
 
-    Engine->>Pipe: Emit Token ID 14210 (Bytes: 0xE0, 0xA4) [Incomplete UTF-8]
-    Pipe->>Pipe: utf8.Decode([0xE0, 0xA4]) -> Fails!
-    Pipe-->>Client: Emits "" (Corrupted Mojibake!)
-    
-    Engine->>Safe: Emit Token ID 14210 (Bytes: 0xE0, 0xA4)
-    Safe->>Safe: Buffers partial bytes (incomplete rune)
-    Engine->>Safe: Emit Token ID 104 (Bytes: 0xAE) [Completes 3-byte sequence]
-    Safe->>Safe: Assembles 0xE0 0xA4 0xAE -> Valid Rune 'म'
-    Safe-->>Client: Emits "म" (Clean Text Stream)
+    Eng->>Pipe: Token 14210 (Bytes 0xE0, 0xA4 — incomplete UTF-8)
+    Pipe-->>UI: utf8.Decode fails -> emits "" (Mojibake)
+```
+
+**Step 2: Hardened Incremental Decoder**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Eng as vLLM Engine
+    participant Safe as Incremental Decoder
+    participant UI as Client UI
+
+    Eng->>Safe: Token 14210 (0xE0, 0xA4) -> buffered
+    Eng->>Safe: Token 104 (0xAE) -> completes 3-byte rune 'म'
+    Safe-->>UI: Emits "म" (clean text stream)
 ```
 
 ---
@@ -62,12 +71,9 @@ sequenceDiagram
 **Fertility Rate** is defined as the average number of tokens required to represent a single semantic concept or word relative to standard English. A high fertility rate directly inflates latency, context window consumption, and financial billing.
 
 ```mermaid
-flowchart LR
-    subgraph Fertility_Impact["The Tri-Fold Impact of Token Inflation"]
-        T1["Financial Cost Tax<br/>(3x - 5x higher API invoice for same task)"]
-        T2["Context Window Shrinkage<br/>(128k context effectively shrinks to 32k)"]
-        T3["Generation Latency Tax<br/>(More autoregressive decode steps = 3x slower TTFT/TPS)"]
-    end
+flowchart TD
+    T1["1. Financial Cost Tax: 3x–5x higher API invoice"] --> T2["2. Context Shrinkage: 128k effectively shrinks to 32k"]
+    T2 --> T3["3. Latency Tax: More decode steps = 3x slower TTFT/TPS"]
 ```
 
 ### Comparative Cross-Language Tokenizer Fertility Grid
@@ -116,21 +122,14 @@ The downstream TTS neural vocoder did not have pronunciation phonemes for the li
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Japanese Speaker
-    participant App as Mobile App
-    participant GW as Translation Streaming Gateway
-    participant LLM as Llama-3-70B Cluster
-    participant TTS as Neural Text-to-Speech Engine
+    participant GW as Translation Gateway
+    participant LLM as Llama-3-70B
+    participant TTS as Neural TTS
 
-    User->>App: "Hello, where is the train station?"
-    App->>GW: POST /stream-translation (target: ja)
-    GW->>LLM: Stream translation
-    LLM-->>GW: Token ID 10928 (Partial byte for '駅' [station])
-    GW->>GW: tokenizer.decode([10928]) -> Produces ""
-    GW->>TTS: feedChunk("")
-    TTS->>TTS: Phoneme lookup failed for U+FFFD!
-    TTS-->>GW: 500 Internal Vocoder Crash
-    GW-->>App: Audio stream truncated. User hears loud screeching static.
+    GW->>LLM: Stream Japanese translation
+    LLM-->>GW: Token 10928 (partial UTF-8 byte for '駅')
+    GW->>TTS: tokenizer.decode([10928]) -> feedChunk("")
+    TTS-->>GW: Phoneme lookup failed for U+FFFD -> 500 Vocoder Crash
 ```
 
 #### The Fix & Architectural Hardening

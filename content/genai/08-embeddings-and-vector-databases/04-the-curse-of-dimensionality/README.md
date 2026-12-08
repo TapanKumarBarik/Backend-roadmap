@@ -20,24 +20,26 @@ In high-dimensional embedding spaces ($\mathbb{R}^{768}$ to $\mathbb{R}^{3072}$)
 2. **Hyper-Volume Emptying**: The volume of a hypersphere inscribed in a hypercube approaches zero ($V_{\text{sphere}} / V_{\text{cube}} \approx 2.5 \times 10^{-8}$ at $d=20$). Points do not cluster near the center; they lie almost exclusively on the thin outer boundary shell.
 3. **Hubness Emergence**: Spatial asymmetries cause a tiny fraction of data points (geometric centroids or "hubs") to become the nearest neighbors of almost every query, while large proportions of valid documents ("anti-hubs") are rendered statistically invisible.
 
+**Step 1: Ambient High-Dimensional Space ($d = 1536$)**
+
 ```mermaid
 flowchart TD
-    subgraph Ambient["Ambient Space (d = 1536)"]
-        direction TB
-        Hypersphere["99.999% of Volume Concentrated in Outer 1% Shell"]
-        Concentration["Distance Concentration: d_max / d_min -> 1.0"]
-        Hubs["Hubness Emergence: Centroid Points Dominate Top-K"]
-    end
+    H["Ambient Space (d=1536):<br/>99.999% Volume in Outer 1% Shell"]
+    C["Distance Concentration:<br/>d_max / d_min -> 1.0"]
+    B["Hubness:<br/>Centroids Dominate Top-K"]
+    T["Catastrophic Search Degradation"]
+    H --> C --> B --> T
+```
 
-    subgraph Manifold["The Intrinsic Rescuing Manifold (k ~ 8..32)"]
-        direction TB
-        Curve["Subspace Manifold: Data occupies low-dimensional curved surface"]
-        Separation["Local Distances Reflect Semantic Topology, Not Random Noise"]
-        MRL["Matryoshka / PCA Compression: 80% RAM Reduction with 0% Recall Loss"]
-    end
+**Step 2: Intrinsic Rescuing Manifold ($k \sim 8..32$)**
 
-    Ambient -->|"Governs Unstructured Noise"| Trap["Catastrophic Search Degradation"]
-    Manifold -->|"Governs True Semantic Embeddings"| Solution["High-Fidelity ANN Nearest Neighbor Search"]
+```mermaid
+flowchart TD
+    C["Intrinsic Manifold (k ~ 8..32):<br/>Low-dim curved surface"]
+    S["Local distances reflect<br/>semantic topology"]
+    M["MRL / PCA: 80% RAM cut,<br/>0% recall loss"]
+    Sol["High-Fidelity ANN Search"]
+    C --> S --> M --> Sol
 ```
 
 ### The Mechanism of Hubness and Anti-Hubs
@@ -47,18 +49,16 @@ Points located slightly closer to the global centroid of a document cluster accu
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Q as Incoming User Queries (q_1 .. q_1000)
-    participant VDB as Vector Database Index
-    participant Hub as "Hub Document" (Near Cluster Centroid)
-    participant AntiHub as "Anti-Hub Document" (True Domain Match)
+    participant Q as User Queries
+    participant VDB as Vector DB Index
+    participant Hub as Hub Doc (Centroid)
 
-    Note over Hub: Document contains generic enterprise boilerplate<br/>(e.g., "Company Policy & Terms of Service")
-    Q->>VDB: Query 1: "How to configure S3 export?"
-    VDB-->>Q: Top-1: Hub Document (cos = 0.72)
-    Q->>VDB: Query 2: "Reset multi-factor authentication"
-    VDB-->>Q: Top-1: Hub Document (cos = 0.71)
-    Note over AntiHub: Specific S3 guide (True Match) ranked at Position #48
-    Note over VDB: Hub document wins across 68% of unrelated queries!
+    Note over Hub: Generic boilerplate ("Terms of Service")
+    Q->>VDB: Query 1: "Configure S3 export?"
+    VDB-->>Q: Top-1: Hub Doc (cos = 0.72)
+    Q->>VDB: Query 2: "Reset MFA?"
+    VDB-->>Q: Top-1: Hub Doc (cos = 0.71)
+    Note over VDB: True S3 guide (Anti-Hub) pushed to Rank #48<br/>Hub wins 68% of unrelated queries
 ```
 
 ---
@@ -89,18 +89,15 @@ Analysis of the vector database search logs revealed that **two specific legal c
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as User Support Query
-    participant Search as RAG Retrieval Service
-    participant Index as HNSW Vector Index (1536-dim)
-    participant LLM as Generative Assistant
+    participant Client as Support Query & RAG
+    participant Index as HNSW Index (1536-dim)
+    participant LLM as Generative LLM
 
-    Client->>Search: "How to rotate API keys?"
-    Search->>Index: Cosine Top-5 Query
-    Note over Index: Centroid Hub Chunk ("Terms of Service"): cos = 0.682
-    Note over Index: Specific API Guide: cos = 0.678 (Pushed to Rank #9)
-    Index-->>Search: Return Top-5 containing Legal Terms Chunk
-    Search->>LLM: Prompt containing Legal Terms Chunk
-    LLM-->>Client: "Under Section 14, API keys are subject to terms..." (Irrelevant Answer)
+    Client->>Index: Cosine Top-5 ("Rotate API keys?")
+    Note over Index: Hub ("Terms of Service"): cos = 0.682<br/>API Guide: cos = 0.678 (Rank #9)
+    Index-->>Client: Top-5 includes Legal Terms Chunk
+    Client->>LLM: Prompt with Legal Terms Chunk
+    LLM-->>Client: Irrelevant answer citing Section 14
 ```
 
 **Root Cause**:

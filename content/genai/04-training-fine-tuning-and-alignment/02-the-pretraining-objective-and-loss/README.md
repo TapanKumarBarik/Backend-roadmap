@@ -21,12 +21,19 @@ Module 00 named "pretraining" as Stage 1 and Module 01 covered what data goes in
 
 Given a sequence of tokens, a causal (autoregressive) language model is trained to predict each token from only the tokens that came *before* it — never the tokens after. This is "causal" in the same sense Track 02 covered for attention masking: position $i$'s prediction is a function of positions `0..i` only.
 
+**Step 1: Shifted Context & Causal Masking**
+
 ```mermaid
-flowchart LR
+flowchart TD
     IN["Input Sequence (Length T: The, quick, brown, fox, jumps)"] --> CTX["Shifted Context Positions 0..T-2 (The, quick, brown, fox)"]
-    CTX --> MASK["Causal Transformer Stack (Lower-Triangular Attention Mask)"]
-    MASK --> LOGITS["Vocabulary Logits at Every Position (T-1 x 50,257)"]
-    LOGITS --> LOSS["Cross-Entropy Loss vs Shifted Targets 1..T-1 (quick, brown, fox, jumps)"]
+    CTX --> MASK["Causal Transformer Stack (Lower-Triangular Mask)"]
+```
+
+**Step 2: Vocabulary Logits, Loss & Perplexity**
+
+```mermaid
+flowchart TD
+    LOGITS["Vocabulary Logits at Every Position (T-1 x 50,257)"] --> LOSS["Cross-Entropy Loss vs Targets 1..T-1 (quick, brown, fox, jumps)"]
     LOSS --> PPL["Perplexity = exp(Mean Cross-Entropy Loss)"]
 ```
 
@@ -180,16 +187,15 @@ An engineering team implemented a custom packed-sequence attention kernel to max
 sequenceDiagram
     autonumber
     participant Loader as Sequence Packer
-    participant Attn as Custom Causal Attention Block
-    participant Loss as Cross-Entropy Loss Head
-    participant Dash as Training Telemetry
+    participant Model as Causal Attn + Loss
+    participant Dash as Telemetry
 
-    Loader->>Attn: Passes packed input_ids with inverted boolean mask
-    Note over Attn: Mask allows position i to read token i+1 directly
-    Attn->>Loss: Emits near-zero-entropy logits copied from future position
-    Loss-->>Dash: Reports loss 0.04 and perplexity 1.04
-    Note over Dash: Engineers celebrate early convergence until autoregressive eval runs
-    Dash->>Attn: Autoregressive generation has no future token and outputs gibberish
+    Loader->>Model: Pass input_ids with inverted mask
+    Note over Model: Mask leaks token i+1 to position i
+    Model-->>Dash: Report loss 0.04 and PPL 1.04
+    Note over Dash: Celebrated until autoregressive eval runs
+    Dash->>Model: Autoregressive gen has no future token
+    Model-->>Dash: Outputs gibberish
 ```
 
 ### Root Cause Analysis

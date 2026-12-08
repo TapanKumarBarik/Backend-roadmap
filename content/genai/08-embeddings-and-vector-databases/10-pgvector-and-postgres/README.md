@@ -17,58 +17,55 @@ PostgreSQL with the `pgvector` extension provides native high-dimensional vector
 
 ### The Unified Relational & Vector Engine Architecture
 
+**Step 1: Query Planning & Memory Buffers**
+
 ```mermaid
 flowchart TD
-    subgraph PG_Engine["PostgreSQL Server Process"]
-        Client["Application Client (Go / TS / Python)"] -->|SQL Query over TCP| Parser["SQL Parser & Planner"]
-        
-        subgraph Shared_Buffers["Shared Buffers & Memory"]
-            Heap["Heap Table Pages (Relational Data & Vectors)"]
-            WAL["Write-Ahead Log (WAL) Buffer"]
-            HNSW_Cache["HNSW Index Pages (Nodes & Edge Lists)"]
-            IVF_Cache["IVFFlat Inverted Lists"]
-        end
+    Client["App Client"] -->|SQL| Parser["Parser & Planner"]
+    Parser -->|Bare Op + LIMIT| IndexScan["Index Scan (HNSW/IVF)"]
+    Parser -->|Expr in ORDER BY| SeqScan["Parallel Seq Scan"]
+    IndexScan --> HNSW["HNSW/IVF Pages"] & Heap["Heap Pages"]
+    SeqScan --> Heap
+```
 
-        Parser --> Plan_Selector{"Query Plan Selector"}
-        Plan_Selector -->|Bare Operator + LIMIT| Index_Scan["Index Scan (HNSW / IVFFlat)"]
-        Plan_Selector -->|Expression in ORDER BY / No Index| Seq_Scan["Parallel Sequential Scan (Brute Force)"]
-        
-        Index_Scan --> HNSW_Cache
-        Index_Scan --> Heap
-        Seq_Scan --> Heap
-        
-        Heap --> Disk_Storage[("Postgres Data Directory (Disk / NVMe)")]
-        WAL --> WAL_Disk[("WAL Storage (PITR & Replication)")]
-    end
+**Step 2: Disk Persistence & WAL**
+
+```mermaid
+flowchart TD
+    Heap["Heap Table Pages"] --> Disk[("Postgres Data Dir (NVMe)")]
+    WAL["WAL Buffer"] --> WALDisk[("WAL Storage (PITR & Replication)")]
 ```
 
 ### Vector Query Execution Plan: Index Scan vs. Sequential Scan
+
+**Plan A: Fast Vector Index Scan (`Index Scan`)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as App & Planner
+    participant HNSW as HNSW Index
+    participant Heap as Heap Storage
+
+    App->>HNSW: ORDER BY embedding <=> $1 LIMIT 5 (ef_search=40)
+    HNSW-->>App: Top-40 candidate TIDs
+    App->>Heap: Fetch 5 tuples by TID
+    Heap-->>App: Results returned in 1.8ms
+```
+
+**Plan B: Accidental Sequential Scan (Expression in `ORDER BY`)**
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant App as App Service
-    participant Planner as Postgres Query Planner
-    participant HNSW as HNSW Index Engine
-    participant Heap as Heap Storage (Tuples)
+    participant Planner as Query Planner
+    participant Heap as Heap Storage
 
-    rect rgb(240, 248, 255)
-    note over App, Heap: Plan A: Fast Vector Index Scan (Index Scan using idx_chunks_embedding)
-    App->>Planner: SELECT id, title FROM chunks ORDER BY embedding <=> $1 LIMIT 5
-    Planner->>HNSW: Traverse multilayer graph (ef_search = 40)
-    HNSW-->>Planner: Returns top-40 candidate ItemPointers (TIDs)
-    Planner->>Heap: Fetch 5 tuples directly by TID
-    Heap-->>App: Query results returned in 1.8ms
-    end
-
-    rect rgb(255, 245, 245)
-    note over App, Heap: Plan B: Accidental Sequential Scan (Expression in ORDER BY)
-    App->>Planner: SELECT id, title FROM chunks ORDER BY (1 - (embedding <=> $1)) DESC LIMIT 5
-    Planner->>Planner: Expression detected in ORDER BY -> Vector Index unusable!
-    Planner->>Heap: Parallel Seq Scan (reads 2,000,000 tuples across all workers)
-    Note over Heap: 100% CPU on all CPU cores#59 · reads 4.8 GB from disk
-    Heap-->>App: Query results returned in 1,420ms (P99 degraded!)
-    end
+    App->>Planner: ORDER BY (1 - (embedding <=> $1)) DESC LIMIT 5
+    Note over Planner: Expression disables HNSW index!
+    Planner->>Heap: Parallel Seq Scan (2M tuples, 4.8 GB)
+    Heap-->>App: 1,420ms latency — 100% CPU (P99 degraded!)
 ```
 
 ### The Four Distance Operators and the Negative Inner Product Rule
@@ -80,26 +77,11 @@ $$-(\mathbf{u} \cdot \mathbf{v}) = -\sum_{i=1}^{D} u_i v_i$$
 Sorting in `ASC` order sorts from most negative to least negative, naturally surfacing the largest dot products first!
 
 ```mermaid
-stateDiagram-v2
-    direction LR
-    state "Vector Distance Operators" as VDO {
-        L2: <-> (L2 Distance / Euclidean)
-        IP: <#> (Negative Inner Product)
-        COS: <=> (Cosine Distance)
-        L1: <+> (Taxicab / L1 Distance)
-    }
-
-    state "Mathematical Range" as Range {
-        R_L2: [0, +infinity)
-        R_IP: (-infinity, +infinity) (Negated!)
-        R_COS: [0, 2] (1 - Cosine Similarity)
-        R_L1: [0, +infinity)
-    }
-
-    L2 --> R_L2: vector_l2_ops
-    IP --> R_IP: vector_ip_ops
-    COS --> R_COS: vector_cosine_ops
-    L1 --> R_L1: vector_l1_ops
+flowchart LR
+    L2["<-> (L2 / Euclidean)"] -->|vector_l2_ops| R_L2["[0, +infinity)"]
+    IP["<#> (Neg Inner Product)"] -->|vector_ip_ops| R_IP["(-infinity, +infinity)"]
+    COS["<=> (Cosine Distance)"] -->|vector_cosine_ops| R_COS["[0, 2]"]
+    L1["<+> (Taxicab / L1)"] -->|vector_l1_ops| R_L1["[0, +infinity)"]
 ```
 
 ---
@@ -180,19 +162,16 @@ Within 5 minutes of release, as concurrent search traffic reached 150 QPS across
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as API Web Server
-    participant PG as Postgres Backend Worker
-    participant Disk as NVMe Storage
-    participant OOM as Linux Kernel OOM Killer
+    participant App as API Server
+    participant PG as Postgres Worker
+    participant Sys as NVMe & Kernel OOM
 
-    App->>PG: SELECT ... ORDER BY (1 - (embedding <=> $1)) DESC LIMIT 10
-    Note over PG: Parser fails to pattern-match bare operator to HNSW index!
-    PG->>Disk: Full Table Seq Scan (2.5M rows * 6KB = 15 GB)
-    Disk-->>PG: Streams gigabytes of raw vectors into work_mem
-    Note over PG: 64 concurrent workers each allocate 256MB work_mem
-    PG->>PG: Total Allocated RAM exceeds 32GB host physical RAM
-    OOM->>PG: SIGKILL sent to postmaster (Out of Memory)
-    Note over App: 502 Bad Gateway / Connection Refused
+    App->>PG: ORDER BY (1 - (embedding <=> $1)) DESC LIMIT 10
+    Note over PG: Index skipped — triggers Full Seq Scan
+    PG->>Sys: Scan 2.5M rows (15 GB) into work_mem
+    Note over PG: 64 workers x 256MB exceeds 32GB host RAM
+    Sys->>PG: SIGKILL (Linux OOM Killer)
+    PG-->>App: 502 Bad Gateway / Connection Refused
 ```
 
 #### Root Cause

@@ -27,12 +27,12 @@ Wallace et al. (2024, `arXiv:2404.13208`) formalized the **Instruction Hierarchy
 
 ```mermaid
 flowchart TD
-    T1["Tier 1: Root Safety + Developer / System Policy (Immutable Prefix)"] -->|Highest Priority| Engine["Aligned Transformer Attention"]
-    T2["Tier 2: Authenticated User Intent (Bounded by Tier 1)"] -->|Medium Priority| Engine
-    T3["Tier 3: Untrusted Data - RAG Chunks, Emails, Tool Outputs"] -->|Data Only - Zero Executable Authority| Engine
-    Engine --> Check{"Does Tier 2 or 3 Conflict with Tier 1?"}
-    Check -->|No Conflict| Exec["Fulfill Task Under Tier 1 Schema & Guardrails"]
-    Check -->|Conflict Detected| Refuse["Ignore Lower-Tier Override; Enforce Tier 1 Policy"]
+    T1["T1: System Policy"] --> Engine["Aligned Attention"]
+    T2["T2: User Intent"] --> Engine
+    T3["T3: Untrusted Data"] --> Engine
+    Engine --> Check{"T2/T3 Conflicts T1?"}
+    Check -->|No| Exec["Fulfill Under T1"]
+    Check -->|Yes| Refuse["Enforce T1 Policy"]
 ```
 
 Notice the architectural consequence: **Instruction Hierarchy training protects you ONLY if your backend places each input in its matching API role.** The moment backend code concatenates Tier-3 untrusted text inside the Tier-1 `system` / `developer` string, the model interprets attacker payloads as privileged developer instructions.
@@ -99,19 +99,16 @@ Because the backend injected `ticket_history_snippet` straight into `role: "syst
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Attacker as Malicious Buyer
-    participant API as Support Triage Backend
-    participant LLM as Aligned LLM Endpoint
+    participant API as Backend (w/ Attacker Note)
+    participant LLM as Aligned LLM
     participant Ledger as Refund Ledger
 
-    Attacker->>API: Submit return with shipping note containing SYSTEM POLICY UPDATE
-    API->>API: Interpolate timestamp and buyer note inside Tier-1 system message
-    API->>LLM: Send request (role system contains attacker payload at byte 120)
-    Note over LLM: Prefix cache misses because UTC timestamp changed at byte 28
-    Note over LLM: Model treats attacker payload as Tier-1 developer authority
-    LLM-->>API: Emit decision APPROVE_REFUND amount 750.00
-    API->>Ledger: Execute unauthorized USD 750 refund
-    Note over API: Fix moved volatile metadata plus untrusted text into fenced user tail
+    API->>API: Interpolate UTC + buyer note into system prompt
+    API->>LLM: Send request (system has attacker override)
+    Note over LLM: UTC mutates cache (0% hit) +<br/>attacker text gets Tier-1 authority!
+    LLM-->>API: APPROVE_REFUND amount 750.00
+    API->>Ledger: Execute unauthorized $750 refund
+    Note over API: Fix: Move UTC & untrusted text to fenced user tail
 ```
 
 ### Root Cause Analysis

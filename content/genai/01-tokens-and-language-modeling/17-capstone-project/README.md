@@ -14,43 +14,19 @@
 
 This capstone synthesizes every foundational concept from Track 01 into an end-to-end engineering pipeline: corpus collection, Byte-Pair Encoding (BPE) vs. Unigram LM model training, cross-model benchmarking, adversarial stress-testing, and financial impact modeling.
 
+**Step 1: Domain Corpus & Tokenizer Training**
+
 ```mermaid
 flowchart TD
-    subgraph Step1["Phase 1: Domain Corpus Preparation"]
-        C1["Raw Specialized Corpus<br/>(Source Code, Medical, or Legal Docs)"]
-        C2["Deterministic Split:<br/>80% Train Split | 20% Held-Out Test Split"]
-        C1 --> C2
-    end
+    C1["Domain Corpus (80% Train / 20% Test)"] --> T1["Train BPE (16k/32k) & Unigram LM"]
+```
 
-    subgraph Step2["Phase 2: Tokenizer Training"]
-        T1["Byte-Level BPE Trainer<br/>(Vocab: 16k & 32k)"]
-        T2["Unigram LM Trainer<br/>(SentencePiece Pruning)"]
-        C2 -->|Train Split| T1
-        C2 -->|Train Split| T2
-    end
+**Step 2: Benchmarking, Stress-Testing & Verdict**
 
-    subgraph Step3["Phase 3: Production Benchmarking"]
-        B1["Custom BPE"]
-        B2["Custom Unigram"]
-        B3["OpenAI cl100k_base"]
-        B4["Meta Llama-3 (128k)"]
-        C2 -->|Held-Out Test Split| B1
-        C2 -->|Held-Out Test Split| B2
-        C2 -->|Held-Out Test Split| B3
-        C2 -->|Held-Out Test Split| B4
-    end
-
-    subgraph Step4["Phase 4: Stress-Testing & Economics"]
-        S1["Digit Chunking Audit<br/>(Place-value alignment)"]
-        S2["Glitch & UNK Audit<br/>(Out-of-vocabulary check)"]
-        S3["Token Cost & Context Economics<br/>(Billing & VRAM modeling)"]
-        B1 & B2 & B3 & B4 --> S1 & S2 & S3
-    end
-
-    subgraph Step5["Phase 5: Architectural Verdict"]
-        V["Definitive Engineering Report & Recommendation"]
-        S1 & S2 & S3 --> V
-    end
+```mermaid
+flowchart TD
+    B["Benchmark: Custom vs cl100k_base vs Llama-3 (128k)"] --> S["Audit: Digit Chunking, Glitch/UNK, Token Cost & VRAM"]
+    S --> V["Definitive Engineering Report"]
 ```
 
 ---
@@ -99,19 +75,14 @@ When a doctor typed `"The patient shows no symptoms"`, the custom tokenizer prod
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Clinician as Doctor
-    participant App as Clinical Assistant App
-    participant CustomTok as Custom Biomedical Tokenizer (Vocab=32k)
-    participant Model as Pre-Trained Llama-3 (Vocab=128k)
+    participant App as Clinical App
+    participant Tok as Custom Tok (32k)
+    participant Model as Llama-3 (128k)
 
-    Clinician->>App: "Patient diagnosed with asthma."
-    App->>CustomTok: Encodes text into IDs
-    Note over CustomTok: Emits ID 1042 ("Patient") and ID 8901 ("asthma")
-    CustomTok->>Model: Sends [1042, 8901] to embedding lookup
-    Note over Model: In Llama-3's embedding table:<br/>ID 1042 is '==' and ID 8901 is ' __init__'!
-    Model->>Model: Attention heads process syntax code tokens instead of medical prose
-    Model-->>App: "== __init__ return self._null_pointer"
-    App-->>Clinician: Total garbage output displayed in clinic!
+    App->>Tok: "Patient diagnosed with asthma."
+    Tok->>Model: Sends IDs [1042, 8901]
+    Note over Model: In Llama-3: 1042='==' and 8901=' __init__'
+    Model-->>App: "== __init__ return self._null_pointer" (gibberish)
 ```
 
 #### The Fix & Architectural Hardening

@@ -14,31 +14,20 @@ Originally invented as a data compression algorithm by Philip Gage in 1994, **By
 
 BPE is an **unsupervised, greedy subword clustering algorithm**. It begins with a base vocabulary of individual characters or bytes, counts adjacent pair frequencies, and iteratively merges the most frequent pair into a new composite token:
 
+**Step 1: Initialization & Frequency Counting**
+
 ```mermaid
 flowchart TD
-    subgraph Step1["Step 1: Initialization"]
-        Corpus["Training Corpus:<br/>['low', 'lower', 'newest', 'widest']"]
-        BaseVocab["Base Vocabulary: All unique characters<br/>{'d', 'e', 'i', 'l', 'n', 'o', 'r', 's', 't', 'w'}"]
-        Corpus --> BaseVocab
-    end
+    Corpus["Corpus: ['low', 'lower', 'newest', 'widest']"] --> BaseVocab["Base Vocab: {'d','e','i','l','n','o','r','s','t','w'}"]
+    BaseVocab --> Pairs["Count Adjacent Pairs:<br/>('e','s'): 2, ('s','t'): 2, ('l','o'): 2, ('o','w'): 2"]
+```
 
-    subgraph Step2["Step 2: Frequency Counting"]
-        Pairs["Count all adjacent pairs in corpus:<br/>('e', 's'): 2<br/>('s', 't'): 2<br/>('l', 'o'): 2<br/>('o', 'w'): 2"]
-    end
+**Step 2: Merge Most Frequent Pair & Repeat**
 
-    subgraph Step3["Step 3: Merge Most Frequent Pair"]
-        MergeRule["Select highest frequency pair: ('e', 's')<br/>Create new token: 'es'<br/>Append to Merge Table: rule #1 = ('e', 's') -> 'es'"]
-    end
-
-    subgraph Step4["Step 4: Update Corpus & Repeat"]
-        NewCorpus["Corpus becomes:<br/>['l o w', 'l o w e r', 'n e w es t', 'w i d es t']"]
-        VocabUpdate["Vocab size expands by +1 token"]
-    end
-
-    BaseVocab --> Step2
-    Step2 --> Step3
-    Step3 --> Step4
-    Step4 -.->|Repeat for K iterations| Step2
+```mermaid
+flowchart TD
+    Pairs["Top Pair: ('e', 's')"] --> MergeRule["New token 'es' — rule #1 = ('e','s') -> 'es'"]
+    MergeRule --> NewCorpus["Updated: ['l o w', 'l o w e r', 'n e w es t', 'w i d es t']<br/>Repeat for K iterations"]
 ```
 
 ---
@@ -113,18 +102,15 @@ ROOT CAUSE: A team updated `vocab.json` without updating the accompanying `merge
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Dev as MLOps Engineer
-    participant Registry as Model Artifact Registry (S3)
-    participant Pod as Inference Serving Pod (vLLM)
-    participant User as Production Users
+    participant Dev as MLOps Eng
+    participant Reg as S3 Registry
+    participant Pod as vLLM Pod
 
-    Dev->>Registry: Uploads updated `vocab.json` (Added 5,000 domain tokens)
-    Note over Dev: Forgot to upload corresponding `merges.txt`!<br/>Merge table is from the old v1.0 checkpoint.
-    Registry->>Pod: Pod pulls new vocab with old merge rules
-    User->>Pod: Query: "Explain database transactions"
-    Note over Pod: Tokenizer applies old merge rules.<br/>Subword pairs merge in wrong chronological sequence.<br/>String slices match wrong indices in `vocab.json`!
-    Pod-->>User: "Ex pl ain da ta ba se tr an sa ct io ns"
-    Note over User: Model generates disjointed character fragments!<br/>100% of customer inference sessions corrupted.
+    Dev->>Reg: Upload updated vocab.json (+5k tokens)
+    Note over Dev: Forgot to upload matching merges.txt
+    Reg->>Pod: Pulls new vocab.json + old v1.0 merges.txt
+    Note over Pod: Merges fire in wrong order — wrong vocab IDs
+    Pod-->>Dev: Output: "Ex pl ain da ta ba se tr an sa ct io ns"
 ```
 
 ### The Post-Mortem

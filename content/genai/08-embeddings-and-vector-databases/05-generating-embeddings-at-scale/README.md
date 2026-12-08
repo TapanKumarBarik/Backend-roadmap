@@ -15,49 +15,25 @@
 
 Ingesting millions of documents into a vector database is a distributed systems challenge governed by API rate limits (TPM/RPM), hardware utilization, and failure isolation. A naive iterative loop will fail on rate limits, choke on poison pills, and needlessly re-embed unchanged data, resulting in exorbitant cloud bills.
 
+**Step 1: Preprocessing, Deduplication & Batch Planning**
+
 ```mermaid
 flowchart TD
-    subgraph IngestionSource["1. Document Source & Preprocessing"]
-        Raw["Raw Corpus Stream (Millions of Docs)"]
-        Sanitize["Local Sanitizer: Strip NUL, Trim, Filter Empty"]
-        Tokenizer["Token Counter & Truncation Boundary"]
-        Raw --> Sanitize --> Tokenizer
-    end
+    Raw["1. Raw Corpus -> Strip NUL -> Tokenize"]
+    Hash["2. SHA-256 Cache Check"]
+    Raw --> Hash
+    Hash -->|Hit| Skip["Skip (Zero Cost)"]
+    Hash -->|Miss| Sort["3. Sort by Length & Dynamic Batch"]
+```
 
-    subgraph ContentDedupe["2. Content-Addressed Cache & Deduplication"]
-        Hasher["SHA-256 Key: (Model + NormalizedText + TargetDim)"]
-        CacheCheck{"Exists in Durable Store?"}
-        Tokenizer --> Hasher --> CacheCheck
-        CacheCheck --"Yes (Hit)"--> Skip["Skip Embedding (Zero Token Cost)"]
-        CacheCheck --"No (Miss)"--> Todo["Add to Work Queue"]
-    end
+**Step 2: Resilient Worker Pipeline & Atomic Checkpointing**
 
-    subgraph BatchPlanner["3. Token-Aware Dynamic Batch Planner"]
-        Sort["Sort Work Queue by Token Length (Minimize Padding Waste)"]
-        Bucket["Group into Batches (Cap: Max Items AND Max Tokens)"]
-        Todo --> Sort --> Bucket
-    end
-
-    subgraph WorkerPool["4. Resilient Worker Pipeline"]
-        direction TB
-        Limiter["Token Bucket Rate Limiter (RPM & TPM Governor)"]
-        API["Model Provider / Local Inference Server"]
-        Retry["Exponential Backoff + Full Jitter (429/503)"]
-        Bisect["Poison Pill Bisection: Halve Batch on 400 Bad Input"]
-
-        Bucket --> Limiter
-        Limiter --> API
-        API -.->|"Rate Limit (429) / 5xx"| Retry
-        API -.->|"Invalid Input (400)"| Bisect
-        Retry --> Limiter
-        Bisect --> Limiter
-    end
-
-    subgraph Storage["5. Atomic Checkpointing"]
-        Tx["Transactional Batch Commit to Vector Store"]
-        API --> Tx
-        Bisect --"Isolated Bad Doc"--> PoisonTable["Log to Quarantined Failures Table"]
-    end
+```mermaid
+flowchart TD
+    Bucket["Token Batches"] --> Limiter["Token Bucket<br/>(RPM & TPM)"] --> API["Embedding API"]
+    API -->|200 OK| Tx["Atomic Commit"]
+    API -.->|429 / 5xx| Retry["Backoff + Jitter"] -.-> Limiter
+    API -.->|400| Bisect["Bisect &<br/>Quarantine"]
 ```
 
 ### Recursive Bisection for Poison-Pill Isolation
@@ -67,24 +43,17 @@ When a single corrupt document (e.g., an unescaped control character or malforme
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Worker as Pipeline Ingestion Worker
-    participant Provider as Model Embedding API
-    participant Quarantine as Quarantine Failures DB
-    participant VectorDB as Vector Database Store
+    participant Worker as Ingestion Worker
+    participant Provider as Embedding API
+    participant Store as Vector & Quarantine DB
 
-    Worker->>Provider: Send Batch of 64 Documents [D_1 .. D_64]
-    Provider-->>Worker: HTTP 400 Bad Request ("Invalid token at index 42")
-    Note over Worker: Trigger Recursive Bisection
-    Worker->>Provider: Send Left Half [D_1 .. D_32]
-    Provider-->>Worker: HTTP 200 OK (32 Vectors Returned)
-    Worker->>VectorDB: Commit 32 Valid Vectors
-    Worker->>Provider: Send Right Half [D_33 .. D_64]
-    Provider-->>Worker: HTTP 400 Bad Request
-    Note over Worker: Recurse on Right Half until Batch Size = 1
-    Worker->>Provider: Send Single Document D_42
-    Provider-->>Worker: HTTP 400 Bad Request
-    Worker->>Quarantine: INSERT INTO failures (id, error) VALUES (D_42, 'Invalid token')
-    Note over Worker: 63 of 64 documents successfully indexed without job failure!
+    Worker->>Provider: Batch [D_1 .. D_64]
+    Provider-->>Worker: HTTP 400 (Invalid token at 42)
+    Worker->>Provider: Left Half [D_1 .. D_32]
+    Provider-->>Worker: HTTP 200 OK -> Commit 32 vectors
+    Worker->>Provider: Right Half -> Single D_42
+    Provider-->>Worker: HTTP 400 on D_42
+    Worker->>Store: Quarantine D_42 (63/64 indexed)
 ```
 
 ---
@@ -121,20 +90,16 @@ Because the script had no checkpointing or caching, Airflow restarted the script
 sequenceDiagram
     autonumber
     participant Airflow as Airflow Orchestrator
-    participant Script as Naive Ingestion Script
-    participant API as OpenAI Embeddings API
-    participant DB as Postgres Vector DB
+    participant Script as Naive Script
+    participant API as OpenAI API
 
-    Airflow->>Script: Run embedding ingest job
-    Script->>API: Stream 3,840,000 documents ($3,840 spent)
-    Script->>API: Send Batch containing doc #3,841,202 (NUL byte)
+    Airflow->>Script: Run ingest job (no checkpoint)
+    Script->>API: Stream 3.84M docs ($3,840)
+    Script->>API: Batch with doc #3,841,202 (NUL)
     API-->>Script: HTTP 400 Bad Request
-    Script-->>Airflow: Process crashed with uncaught error!
-    Note over DB: No atomic transaction committed#59 · 0 vectors saved
-    Note over Airflow: Automatic Task Retry #1 Triggered (Restarts from Doc 1)
-    Airflow->>Script: Re-run entire job from scratch
-    Script->>API: Stream 3,840,000 documents AGAIN ($3,840 wasted)
-    Note over Script,API: Repeated 10 times until credit limit reached!
+    Script-->>Airflow: Crash — 0 vectors saved
+    Airflow->>Script: Retry #1 from Doc 1 ($3,840 wasted)
+    Note over Script,API: Repeated 10x until credit limit hit
 ```
 
 **Root Cause**:

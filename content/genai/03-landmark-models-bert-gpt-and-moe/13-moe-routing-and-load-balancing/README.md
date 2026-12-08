@@ -18,23 +18,26 @@ This module verifies the actual fix the field converged on — the Switch Transf
 
 ### Rich-Get-Richer Collapse vs. Regulated Routing
 
+**Unregularized Argmax Loop (Collapse Risk)**
+
 ```mermaid
 flowchart TD
-    subgraph Unregularized["Unregularized Argmax Loop (Collapse Risk)"]
-        U1["Random Init Skew: Expert 3 Slightly Favored"] --> U2["Expert 3 Receives More Tokens"]
-        U2 --> U3["Expert 3 Gets More Gradient Updates"]
-        U3 --> U4["Expert 3 Improves Faster on Task Loss"]
-        U4 -->|"Router reinforces preference"| U2
-        U1 --> U5["Unused Experts Receive Zero Gradients"]
-    end
+    U1["Init Skew: E3 Favored"] --> U2["E3 Gets More Tokens"]
+    U2 --> U3["E3 Gets More Gradients"]
+    U3 --> U4["E3 Improves Faster"]
+    U4 -->|"Reinforces preference"| U2
+    U1 --> U5["Unused Experts:<br/>Zero Gradients"]
+```
 
-    subgraph Regulated["Switch Auxiliary Loss + Capacity Factor"]
-        R1["Router Logits -> Softmax Probabilities P_i"] --> R2["Discrete Selection argmax -> Fraction f_i (Detached)"]
-        R1 --> R3["Aux Loss: N * sum(f_i * P_i)"]
-        R2 --> R3
-        R3 -->|"Penalizes high P_i where f_i is high"| R1
-        R2 --> R4["Per-Expert Capacity Cap (Overflow Dropped or Rerouted)"]
-    end
+**Switch Auxiliary Loss + Capacity Factor**
+
+```mermaid
+flowchart TD
+    R1["Router Logits -> Softmax P_i"] --> R2["argmax -> Fraction f_i (Detached)"]
+    R1 --> R3["Aux Loss: N * sum(f_i * P_i)"]
+    R2 --> R3
+    R3 -->|"Penalizes high P_i when f_i high"| R1
+    R2 --> R4["Per-Expert Capacity Cap<br/>(Drop / Reroute Overflow)"]
 ```
 
 ### The problem, restated precisely: why an untrained router self-reinforces imbalance
@@ -122,15 +125,13 @@ Starting from `[3, 17, 18, 26]` — the same genuinely imbalanced router from ab
 ### `f` is detached from the graph on purpose — and why `P` still carries gradient
 
 ```mermaid
-flowchart LR
-    X["Input Tokens X"] --> W["Router Linear Layer W_r"]
-    W -->|"Logits z"| SM["Softmax -> gate_probs"]
-    SM -->|"Mean over tokens"| P["P_i (Differentiable Proxy)"]
-    SM -->|"argmax (Non-smooth)"| Counts["bincount -> f_i"]
-    Counts -->|"stop-gradient .detach()"| Detach["Constant Weight f_i"]
+flowchart TD
+    X["Tokens X"] --> W["Router W_r -> Softmax"]
+    W -->|"Mean"| P["P_i (Diff)"]
+    W -->|"argmax + detach"| Detach["Constant f_i"]
     P --> Loss["L_aux = N * sum(f_i * P_i)"]
     Detach --> Loss
-    Loss -.->|"Backward gradient flows ONLY through P_i"| W
+    Loss -.->|"Grad via P_i only"| W
 ```
 
 The code above explicitly calls `.detach()` on `f`. `f` comes from `argmax`, which has no meaningful gradient (it's a discrete, non-smooth selection) — treating it as a constant is standard practice, mirrored directly in the Switch Transformer paper's own formulation. `P`, the softmax probability, **is** differentiable, so gradients flow through it back into the router's weights. The loss's real mechanism: it rewards *lowering* the average router-probability `P_i` specifically for experts *already* receiving a disproportionate fraction `f_i` of tokens — pushing the router's own confidence away from already-overloaded experts.
@@ -185,19 +186,16 @@ During a 64-GPU distributed training run (8 experts distributed across 8 expert-
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Batch as Global Token Batch (8,192 Tokens)
-    participant Router as Unregularized Router (alpha = 0.0)
-    participant Rank2 as GPU Rank 2 (Expert 2)
-    participant Peers as GPU Ranks 0, 1, 3-7 (Experts 0, 1, 3-7)
-    participant NCCL as NCCL All-to-All Barrier
+    participant Router as Router (alpha=0)
+    participant Rank2 as GPU 2 (Expert 2)
+    participant Peers as Ranks 0,1,3-7 + NCCL
 
-    Batch->>Router: Forward pass computes logits without aux loss
-    Router->>Rank2: Dispatches 6,062 tokens (74% of batch)
-    Router->>Peers: Dispatches remaining 2,130 tokens across 7 ranks
-    Peers->>NCCL: Complete FFN in 2ms and wait at barrier
+    Router->>Rank2: Dispatch 6,062 tokens (74% of batch)
+    Router->>Peers: Dispatch 2,130 tokens across 7 ranks
+    Peers->>Peers: Finish FFN in 2ms, stall at All-to-All
     Rank2->>Rank2: Activation buffer exceeds 80GB HBM
-    Rank2-->>NCCL: Fatal CUDA out of memory crash
-    Note over Batch,NCCL: Recovery restores alpha = 0.01 and capacity_factor = 1.25
+    Rank2-->>Peers: Fatal CUDA OOM crash
+    Note over Router,Peers: Fix: alpha=0.01 + capacity_factor=1.25
 ```
 
 #### Root Cause Analysis

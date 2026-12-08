@@ -18,36 +18,32 @@ The progression from discrete tokens to production sentence embeddings spans thr
 2. **Contextual Token Embeddings (BERT / RoBERTa)**: Multi-head self-attention computes dynamic hidden states $\mathbf{h}_t \in \mathbb{R}^d$ for each token position $t$, factoring in the entire sequence context.
 3. **Contrastive Sentence Bi-Encoders (Sentence-BERT / E5 / BGE)**: Siamese twin encoders trained via contrastive margin/InfoNCE loss to produce a single pooled vector $\mathbf{u} \in \mathbb{R}^d$ optimized specifically for cosine similarity search.
 
+**Step 1: Static Lookup (Word2Vec / GloVe)**
+
 ```mermaid
 flowchart TD
-    subgraph Phase1["Phase 1: Static Lookup (Word2Vec / GloVe)"]
-        T1["'bank' (Finance)"] --> L1["Lookup Table W[bank]"]
-        T2["'bank' (River)"] --> L1
-        L1 --> VStatic["Single Compromise Vector in R^d<br/>(Ambiguity Baked In)"]
-    end
+    T1["'bank' (Finance)"] --> L1["Lookup W[bank]"]
+    T2["'bank' (River)"] --> L1
+    L1 --> VStatic["Single Compromise Vector<br/>(Ambiguity Baked In)"]
+```
 
-    subgraph Phase2["Phase 2: Contextual Transformers (BERT / RoBERTa)"]
-        S1["'opened account at the bank'"] --> BERT1["Bidirectional Self-Attention"]
-        S2["'sat on the river bank'"] --> BERT2["Bidirectional Self-Attention"]
-        BERT1 --> H1["h_bank (Finance Context)"]
-        BERT2 --> H2["h_bank (River Context)"]
-        Note1["High dimensional token states, but raw pooling yields anisotropic collapse"]
-    end
+**Step 2: Contextual Transformers (BERT)**
 
-    subgraph Phase3["Phase 3: Contrastive Bi-Encoders (SBERT / BGE / text-embedding-3)"]
-        Query["Query: 'How to fund a startup?'"] --> EncQ["Encoder E_q"]
-        DocPos["Positive: 'Venture capital seed rounds'"] --> EncD["Encoder E_d"]
-        DocNeg["Negative: 'River bank water currents'"] --> EncD
+```mermaid
+flowchart TD
+    S1["'account at the bank'"] --> BERT1["Self-Attention"] --> H1["h_bank (Finance)"]
+    S2["'on the river bank'"] --> BERT2["Self-Attention"] --> H2["h_bank (River)"]
+```
 
-        EncQ --> VQ["Vector u in R^d"]
-        EncD --> VPos["Vector v+ in R^d"]
-        EncD --> VNeg["Vector v- in R^d"]
+**Step 2: Contrastive Sentence Bi-Encoders (SBERT / BGE)**
 
-        VQ & VPos --> Loss["InfoNCE Contrastive Loss<br/>cos(u, v+) -> 1.0<br/>cos(u, v-) -> 0.0"]
-        VQ & VNeg --> Loss
-    end
+```mermaid
+flowchart TD
+    Query["Query:<br/>'Fund startup?'"] --> EncQ["E_q"] --> VQ["u"]
+    DocPos["Pos:<br/>'VC rounds'"] --> EncD1["E_d"] --> VPos["v+"]
+    DocNeg["Neg:<br/>'River bank'"] --> EncD2["E_d"] --> VNeg["v-"]
 
-    Phase1 --> Phase2 --> Phase3
+    VQ & VPos & VNeg --> Loss["InfoNCE Loss<br/>cos(u,v+)->1, cos(u,v-)->0"]
 ```
 
 ### Bi-Encoder (Dense Retrieval) vs Cross-Encoder (Reranker)
@@ -58,20 +54,15 @@ A fundamental architectural distinction in backend search systems is the computa
 sequenceDiagram
     autonumber
     participant Client as Search Gateway
-    participant BiEnc as Bi-Encoder (Offline Pre-computed)
-    participant VDB as Vector DB (HNSW Index)
-    participant CrossEnc as Cross-Encoder (Heavy Reranker)
+    participant BiVDB as Bi-Encoder + HNSW DB
+    participant Cross as Cross-Encoder Reranker
 
-    Note over BiEnc,VDB: Ingestion Phase (Offline, O(N))
-    BiEnc->>VDB: Pre-calculate & Store 10,000,000 document vectors
-
-    Note over Client,CrossEnc: Query Phase (Online, Latency Critical)
-    Client->>BiEnc: Encode Query (Single forward pass: ~5ms)
-    BiEnc->>VDB: Top-100 ANN Cosine Search (HNSW: ~3ms)
-    VDB-->>Client: 100 Candidate Documents
-    Client->>CrossEnc: Feed 100 (Query, Candidate) pairs into full Attention
-    Note over CrossEnc: Full Token-to-Token Cross-Attention over (Q + D)
-    CrossEnc-->>Client: Re-scored & Top-10 Sorted Matches (~25ms)
+    Note over BiVDB: Offline O(N) - Pre-store 10M doc vectors
+    Client->>BiVDB: Encode query (~5ms) + Top-100 ANN (~3ms)
+    BiVDB-->>Client: 100 Candidate Documents
+    Client->>Cross: Score 100 (Query, Doc) pairs
+    Note over Cross: Full token-to-token cross-attention
+    Cross-->>Client: Top-10 sorted matches (~25ms)
 ```
 
 ---
@@ -105,20 +96,16 @@ The dense bi-encoder assigned this a cosine similarity score of **0.964**, ranki
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Reg as Regulatory Officer
-    participant App as Compliance AI Gateway
-    participant BiEnc as Generic Sentence Bi-Encoder
-    participant VDB as Vector Index
-    participant Model as LLM Response Generator
+    participant App as Compliance Gateway
+    participant VDB as Bi-Encoder + Vector DB
+    participant LLM as LLM Generator
 
-    Reg->>App: "Can employees trade without pre-clearance?"
-    App->>BiEnc: Encode query vector
-    BiEnc->>VDB: Cosine similarity search
-    Note over VDB: Document A: "Trade WITH pre-clearance" (cos=0.964)
-    Note over VDB: Document B: "Strictly PROHIBITED without pre-clearance" (cos=0.812)
-    VDB-->>App: Top result: Document A (Fatal Semantic Flaw)
-    App->>Model: Synthesize answer using Document A
-    Model-->>Reg: "Yes, employees are permitted to trade..." (Hallucination & Audit Breach)
+    App->>VDB: Query: "Trade without pre-clearance?"
+    Note over VDB: Doc A: "WITH pre-clearance" (cos=0.964)
+    Note over VDB: Doc B: "PROHIBITED without" (cos=0.812)
+    VDB-->>App: Top-1: Doc A (Negation blindness)
+    App->>LLM: Synthesize answer from Doc A
+    LLM-->>App: "Yes, permitted..." (Audit Breach)
 ```
 
 **Root Cause**:

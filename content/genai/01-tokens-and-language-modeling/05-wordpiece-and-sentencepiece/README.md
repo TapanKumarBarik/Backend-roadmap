@@ -14,23 +14,8 @@ The deep learning industry has consolidated around three major subword tokenizat
 
 ```mermaid
 flowchart TD
-    subgraph BPE_Family["1. Byte-Pair Encoding (BPE / BBPE)"]
-        B_Merge["Merge Criterion: Pair Frequency Count"]
-        B_Marker["Leading Space fused into token: ' word'"]
-        B_Models["Models: GPT-2, GPT-4, Llama 3, Claude"]
-    end
-
-    subgraph WordPiece_Family["2. WordPiece (Google)"]
-        W_Merge["Merge Criterion: Likelihood / Mutual Information"]
-        W_Marker["Prefix Marker for continuations: '##ing'"]
-        W_Models["Models: BERT, DistilBERT, Electra"]
-    end
-
-    subgraph SentencePiece_Family["3. SentencePiece (Google)"]
-        S_Merge["Sub-algorithms: BPE or Unigram LM"]
-        S_Marker["Meta-symbol for whitespace: ' ' (U+2581)"]
-        S_Models["Models: T5, LLaMA 1/2, Gemma, Mistral"]
-    end
+    BPE["1. BPE / BBPE: Pair Frequency Count<br/>Leading space fused (' word') — GPT-4, Llama 3, Claude"] --> WP["2. WordPiece: Likelihood / Mutual Information<br/>Continuation prefix ('##ing') — BERT, DistilBERT"]
+    WP --> SP["3. SentencePiece: BPE or Unigram LM<br/>Whitespace meta-symbol (' ') — T5, LLaMA 1/2, Gemma"]
 ```
 
 ---
@@ -82,18 +67,14 @@ ROOT CAUSE: A multilingual customer service platform deployed LLaMA 1 with an En
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Cust as Japanese Customer
-    participant GW as E-Commerce API Gateway
-    participant Llama1 as LLaMA 1 (32k Vocab)
-    participant Llama3 as LLaMA 3 (128k Vocab)
+    participant GW as API Gateway
+    participant L1 as LLaMA 1 (32k Vocab)
+    participant L3 as LLaMA 3 (128k Vocab)
 
-    Cust->>GW: Submits 50-word product complaint in Japanese
-    GW->>Llama1: Tokenize with LLaMA 1 SentencePiece
-    Note over Llama1: 32k vocabulary lacks Japanese kanji subwords.<br/>Falls back to splitting characters into 3 UTF-8 bytes!<br/>50 Japanese words explode into 240 tokens (4.8x expansion).
-    Note over Llama1: Autoregressive decoding takes 4.5 seconds.<br/>Inference token costs 4x higher than English query.
-    Note over GW: Later upgraded to LLaMA 3 (128k Vocab):
-    GW->>Llama3: Tokenize with LLaMA 3 Expanded Vocab
-    Note over Llama3: Contains dedicated Chinese/Japanese subwords.<br/>Same query encodes into only 58 tokens (1.1x expansion)!<br/>Latency drops to 780ms.
+    GW->>L1: Tokenize 50-word Japanese complaint
+    Note over L1: No kanji subwords — 3 UTF-8 bytes/char<br/>50 words -> 240 tokens (4.5s, 4x cost)
+    GW->>L3: Upgrade to LLaMA 3 128k vocab
+    Note over L3: Dedicated CJK subwords<br/>50 words -> 58 tokens (780ms latency)
 ```
 
 ### The Post-Mortem

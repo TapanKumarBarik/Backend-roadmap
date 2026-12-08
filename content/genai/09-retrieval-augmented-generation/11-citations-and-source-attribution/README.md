@@ -27,18 +27,25 @@ Production RAG systems solve this by treating attribution as a **two-phase proto
 
 Never pass raw UUIDs (`doc_994f1a28...`) or production document codes into the prompt—LLMs mangle long hex strings and hallucinate familiar prefixes. Instead, assign sequential short opaque keys (`C1`, `C2`, ..., `Ck`) during context assembly (`Module 10`), enforce structured or native span output, and verify every claim server-side:
 
+**Step 1: ID Existence & Span Quote Verification**
+
 ```mermaid
-flowchart LR
-    Ctx["Assembled Context (C1..Ck -> doc_id, page, text)"] --> Gen["Generator: Structured Claims or Native Citations"]
-    Gen --> Gate1{"1. ID Existence Check: cid in C1..Ck?"}
-    Gate1 -->|Missing ID| Strip1["Strip Claim / Log Dangling Violation"]
-    Gate1 -->|Valid ID| Gate2{"2. Span Quote & Offset Alignment"}
-    Gate2 -->|Mismatch| Strip2["Reject Unverified Quote"]
-    Gate2 -->|Aligned Offset| Gate3{"3. Numeric, Date & Negation Parity"}
-    Gate3 -->|Contradiction| Strip3["Flag Misattribution"]
-    Gate3 -->|Verified| Check{"Verified Claim Ratio >= Threshold?"}
-    Check -->|Yes| Out["Render Answer + Clickable Deep Links"]
-    Check -->|No| Abstain["Safe Abstention: Insufficient Verified Evidence"]
+flowchart TD
+    Gen["Context (C1..Ck) -> Generator Claims"] --> Gate1["1. cid in C1..Ck?"]
+    Gate1 -->|No| Strip1["Strip Dangling"]
+    Gate1 -->|Yes| Gate2["2. Span Quote Match?"]
+    Gate2 -->|No| Strip2["Reject Quote"]
+    Gate2 -->|Yes| Gate3["-> Parity Check"]
+```
+
+**Step 2: Numeric Parity & Threshold Gate**
+
+```mermaid
+flowchart TD
+    Gate3["3. Numeric / Negation Parity?"] -->|Fail| Strip3["Flag Misattribution"]
+    Gate3 -->|Pass| Check["Verified Ratio >= Threshold?"]
+    Check -->|Yes| Out["Render Answer + Deep Links"]
+    Check -->|No| Abstain["Safe Abstention"]
 ```
 
 ### Quote-Then-Claim vs. Native Provider Citations vs. Post-Hoc RARR
@@ -109,17 +116,15 @@ Within 72 hours, two compliance bugs hit an enterprise renewal review:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Counsel as Customer Legal Counsel
-    participant UI as Compliance Web UI
+    actor Counsel as Legal Counsel
     participant API as Contract RAG API
-    participant LLM as Generator with Few-Shot DOC-409
+    participant LLM as LLM (Few-Shot DOC-409)
 
-    Counsel->>API: Ask termination fee terms for 2026 MSA
-    API->>LLM: Sends C1=DOC-204 (14 days, USD 0) + few-shot example containing DOC-409
-    LLM-->>API: Outputs 30-day USD 50,000 fee citing [DOC-204] and [DOC-409]
-    Note over API: No post-generation ID check or numeric span verifier exists
-    API-->>UI: Streams raw text and regex renders broken DOC-409 badge
-    UI-->>Counsel: Displays fabricated DOC-409 and misattributed 50,000 penalty
+    Counsel->>API: Termination fee terms for 2026 MSA?
+    API->>LLM: C1=DOC-204 (14d, $0) + few-shot DOC-409
+    LLM-->>API: 30-day $50,000 fee citing [DOC-204] & [DOC-409]
+    Note over API: No ID check or numeric verifier — regex links DOC-409
+    API-->>Counsel: Broken DOC-409 badge + wrong $50k penalty
 ```
 
 ### Root Cause Analysis

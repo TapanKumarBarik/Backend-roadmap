@@ -19,27 +19,18 @@ $$\mathbf{v}_{\text{cat}} \cdot \mathbf{v}_{\text{dog}} = 0$$
 
 An algorithm reading one-hot vectors has no mathematical way to know that a "cat" and a "dog" are both four-legged household pets, while an "airplane" is a mechanical vehicle.
 
+**Step 1: Sparse One-Hot Encoding (100k Dimensions)**
+
 ```mermaid
 flowchart TD
-    subgraph OneHot["Sparse One-Hot Encoding (100k Dimensions)"]
-        OH1["cat:  [1, 0, 0, 0, ... 0]"]
-        OH2["dog:  [0, 1, 0, 0, ... 0]"]
-        OH3["car:  [0, 0, 1, 0, ... 0]"]
-        OH_Dot["Dot Product = 0<br/>Every word is equidistant and orthogonal.<br/>Zero semantic relationship."]
-        OH1 --- OH_Dot
-        OH2 --- OH_Dot
-        OH3 --- OH_Dot
-    end
+    OH["cat: [1,0,0,...] | dog: [0,1,0,...] | car: [0,0,1,...]"] --> OH_Dot["Dot Product = 0<br/>Equidistant & orthogonal — zero semantic link"]
+```
 
-    subgraph DenseVector["Dense Continuous Embeddings (300 Dimensions)"]
-        D1["cat:  [0.82, -0.41, 0.12, ... 0.65]"]
-        D2["dog:  [0.79, -0.45, 0.10, ... 0.61]"]
-        D3["car:  [-0.12, 0.88, -0.54, ... 0.05]"]
-        D_Dot["Cosine Sim(cat, dog) = 0.94 (Close!)<br/>Cosine Sim(cat, car) = 0.11 (Distant)<br/>Distance reflects real-world meaning!"]
-        D1 --- D_Dot
-        D2 --- D_Dot
-        D3 --- D_Dot
-    end
+**Step 2: Dense Continuous Embeddings (300 Dimensions)**
+
+```mermaid
+flowchart TD
+    DV["cat: [0.82,-0.41,...] | dog: [0.79,-0.45,...] | car: [-0.12,0.88,...]"] --> D_Dot["Cosine(cat, dog) = 0.94 (Close)<br/>Cosine(cat, car) = 0.11 (Distant)"]
 ```
 
 ### The Distributional Hypothesis
@@ -54,17 +45,20 @@ Words that appear in similar linguistic contexts (e.g., surrounding words like *
 
 In 2013, Tomas Mikolov et al. at Google published Word2Vec, introducing two complementary neural architectures for learning dense word representations efficiently:
 
-```mermaid
-flowchart LR
-    subgraph CBOW["Continuous Bag of Words (CBOW)"]
-        C_In["Context Words:<br/>['the', 'cat', 'on', 'the']"] --> C_Hidden["Projection Layer<br/>(Average Vectors)"]
-        C_Hidden --> C_Out["Predict Target Word:<br/>'sat'"]
-    end
+**Step 1: Continuous Bag of Words (CBOW)**
 
-    subgraph SkipGram["Skip-Gram Architecture"]
-        S_In["Target Word:<br/>'sat'"] --> S_Hidden["Projection Layer"]
-        S_Hidden --> S_Out["Predict Context Window:<br/>['the', 'cat', 'on', 'the']"]
-    end
+```mermaid
+flowchart TD
+    C_In["Context: ['the', 'cat', 'on', 'the']"] --> C_Hidden["Projection Layer (Average Vectors)"]
+    C_Hidden --> C_Out["Predict Target: 'sat'"]
+```
+
+**Step 2: Skip-Gram Architecture**
+
+```mermaid
+flowchart TD
+    S_In["Target Word: 'sat'"] --> S_Hidden["Projection Layer"]
+    S_Hidden --> S_Out["Predict Context: ['the', 'cat', 'on', 'the']"]
 ```
 
 | Dimension | Continuous Bag-of-Words (CBOW) | Continuous Skip-Gram |
@@ -116,19 +110,16 @@ ROOT CAUSE: Search engine used raw dot product instead of cosine similarity on u
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Lawyer as Legal Investigator
-    participant Search as Enterprise Search API
-    participant VecDB as Vector Database
-    participant DocA as 500-Page Megamerger Contract (High Vector Norm)
-    participant DocB as 1-Page Smoking Gun Email (Low Vector Norm)
+    participant L as Investigator
+    participant S as Search API
+    participant V as Vector DB
 
-    Lawyer->>Search: Query: "secret offshore payments"
-    Search->>VecDB: Query with Raw Dot Product: A · B
-    Note over VecDB: Raw Dot Product = ||A|| * ||B|| * cos(θ)<br/>Doc A vector norm = 48.2 (500 pages of text)<br/>Doc B vector norm = 1.1 (1 short email)
-    VecDB-->>Search: Top match: Doc A (Dot Product = 28.5)
-    Note over VecDB: Doc B had 99% semantic alignment (cos θ = 0.99),<br/>but dot product was only 1.08!
-    Search-->>Lawyer: Returns 500 irrelevant mega-contracts.
-    Note over Lawyer: The incriminating 1-page email is buried on page 84.<br/>Regulators discover it independently 3 weeks later.
+    L->>S: Query: "secret offshore payments"
+    S->>V: Query using Raw Dot Product (A · B)
+    Note over V: A · B = ||A|| * ||B|| * cos(θ)<br/>500-page Doc A norm = 48.2<br/>1-page Email B norm = 1.1
+    V-->>S: Top match: Doc A (score = 28.5)
+    Note over V: Email B had cos(θ) = 0.99<br/>but raw dot product was only 1.08
+    S-->>L: Returns 500 irrelevant mega-contracts
 ```
 
 ### The Post-Mortem

@@ -32,23 +32,20 @@ Every later decision in this track (which GPU, how much VRAM, whether a model fi
 - **Latency**: how long one task takes from start to finish. Opening a file, handling one web request, or running a `for` loop where each step needs the previous step's answer.
 - **Throughput**: how many tasks finish per second, regardless of how long each individual task takes.
 
-```mermaid
-flowchart LR
-    subgraph CPU["CPU: Latency-Optimized Silicon"]
-        direction TB
-        C_Ctrl["Large Caches + Branch Prediction + Out-of-Order Control"]
-        C_Cores["A Few Dozen Fast Cores (High Single-Thread Speed)"]
-        C_Jobs["Ideal Work: HTTP Routing, Tokenization, RAG, Serial Loops"]
-        C_Ctrl --> C_Cores --> C_Jobs
-    end
+**CPU: Latency-Optimized Silicon**
 
-    subgraph GPU["GPU: Throughput-Optimized Silicon"]
-        direction TB
-        G_Ctrl["Minimal Control Logic + Small Per-SM Caches"]
-        G_Cores["Thousands of Simple ALU/Tensor Lanes + High-Bandwidth HBM"]
-        G_Jobs["Ideal Work: Transformer QKV Projections, Attention, FFN Matmuls"]
-        G_Ctrl --> G_Cores --> G_Jobs
-    end
+```mermaid
+flowchart TD
+    C_Ctrl["Large Caches + Branch Prediction + OoO"] --> C_Cores["Few Dozen Fast Cores (High Single-Thread)"]
+    C_Cores --> C_Jobs["HTTP Routing, RAG, Tokenization, Serial"]
+```
+
+**GPU: Throughput-Optimized Silicon**
+
+```mermaid
+flowchart TD
+    G_Ctrl["Minimal Control + Small SM Caches"] --> G_Cores["Thousands of ALU/Tensor Lanes + High-BW HBM"]
+    G_Cores --> G_Jobs["QKV Projections, Attention, FFN Matmuls"]
 ```
 
 > [!NOTE]
@@ -66,25 +63,23 @@ Each of the $M \times N$ output cells is its own dot product. No cell needs anot
 
 Contrast that with a recurrence such as $h = \tanh(1.5 h + 0.1)$ repeated 1,000 times: step 1,000 strictly needs step 999's answer. That dependency chain is why older sequence models (RNNs, [Track 00, Module 04](../../00-genai-foundations/04-rnns-lstms-and-the-sequence-problem/README.md)) were awkward to accelerate, and why the original transformer paper notes that attention is "much faster and more space-efficient in practice, since it can be implemented using highly optimized matrix multiplication code."
 
+**Sequential Recurrence (Step t Waits on Step t-1)**
+
 ```mermaid
 flowchart TD
-    subgraph RNN["Sequential Recurrence (Step t Waits on Step t-1)"]
-        H0["h_0"] --> H1["h_1 = tanh(1.5*h_0 + 0.1)"]
-        H1 --> H2["h_2 = tanh(1.5*h_1 + 0.1)"]
-        H2 --> HN["h_999 (Cannot Parallelize Across Workers)"]
-    end
+    H0["h_0"] --> H1["h_1 = tanh(1.5*h_0 + 0.1)"]
+    H1 --> H2["h_2 = tanh(1.5*h_1 + 0.1)"]
+    H2 --> HN["h_999 (Serial Only)"]
+```
 
-    subgraph Matmul["Parallel Tiled Matmul (C = A @ B)"]
-        Inputs["Shared Read-Only Inputs: Matrix A and Matrix B"]
-        T0["Tile (0,0) Worker"]
-        T1["Tile (0,1) Worker"]
-        T2["Tile (1,0) Worker"]
-        T3["Tile (1,1) Worker"]
-        Inputs --> T0
-        Inputs --> T1
-        Inputs --> T2
-        Inputs --> T3
-    end
+**Parallel Tiled Matmul (C = A @ B)**
+
+```mermaid
+flowchart LR
+    Inputs["Shared Read-Only<br/>Inputs: Matrix A & B"] --> T0["Tile (0,0) Worker"]
+    Inputs --> T1["Tile (0,1) Worker"]
+    Inputs --> T2["Tile (1,0) Worker"]
+    Inputs --> T3["Tile (1,1) Worker"]
 ```
 
 ### Original Silicon & Parallelism Diagrams
@@ -198,19 +193,16 @@ To save roughly `\$2.50/hr` per node on cloud compute, a platform team deployed 
 
 ```mermaid
 sequenceDiagram
-    participant Client as Ingestion Pipeline
-    participant Ingress as API Load Balancer
-    participant FastAPI as CPU Pod (8 Workers x 32 OpenBLAS Threads)
+    participant Ingress as Ingress / Client
+    participant FastAPI as FastAPI (8x32 BLAS)
     participant CPU as 32 vCPU Cores
 
-    Client->>Ingress: Burst of 120 concurrent 512-token chunks
-    Ingress->>FastAPI: Forward chunk embeddings
-    Note over FastAPI: Each chunk needs 2 * 1.5B * 512 = 1.54 TFLOPs
-    FastAPI->>CPU: 8 workers spawn 256 competing BLAS threads
-    CPU-->>FastAPI: Massive context-switching + ~500 GFLOP/s cap (>3s per request)
-    Ingress->>FastAPI: Kubernetes HTTP /healthz liveness probe
-    FastAPI-->>Ingress: Probe times out (event loop starved) -> Pod killed
-    Ingress-->>Client: 504 Gateway Timeout cascade
+    Ingress->>FastAPI: Burst of 120 x 512-token chunks
+    Note over FastAPI: 2 * 1.5B * 512 = 1.54 TFLOPs/chunk
+    FastAPI->>CPU: 8 workers spawn 256 BLAS threads
+    CPU-->>FastAPI: Context-switch thrash (~500 GFLOP/s cap)
+    Ingress->>FastAPI: /healthz liveness probe
+    FastAPI-->>Ingress: Event loop starved -> Pod killed (504)
 ```
 
 ### Root Cause Analysis

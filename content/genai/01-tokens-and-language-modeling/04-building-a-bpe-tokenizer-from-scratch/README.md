@@ -12,29 +12,21 @@
 
 To understand how modern tokenizers (like OpenAI's `tiktoken` or HuggingFace's `tokenizers`) operate under the hood, we engineer a **Byte-Level Byte-Pair Encoding (BBPE)** tokenizer from first principles.
 
+**Step 1: Regex Pre-Tokenization & Byte Mapping**
+
 ```mermaid
 flowchart TD
-    subgraph PreTokenization["1. Regex Pre-Tokenization"]
-        InputText["Raw Input Text String"] --> RegexSplit["Regex Splitter (GPT-4 Pattern)<br/>Partitions into isolated word chunks"]
-        RegexSplit --> Chunks["Chunk 1: 'Hello'<br/>Chunk 2: ' world'<br/>Chunk 3: '!'"]
-    end
+    InputText["Raw Text"] --> RegexSplit["Regex Splitter (GPT-4 Pattern) -> ['Hello', ' world', '!']"]
+    RegexSplit --> RawBytes["UTF-8 Bytes: [72,101,108,108,111], [32,119,...], [33]"]
+```
 
-    subgraph ByteConversion["2. Raw Byte Mapping"]
-        Chunks --> RawBytes["Convert Chunks to UTF-8 Bytes:<br/>[72, 101, 108, 108, 111], [32, 119, ...], [33]"]
-    end
+**Step 2: Iterative Merge & Atomic Decoding**
 
-    subgraph MergeEngine["3. Iterative Merge Execution"]
-        RawBytes --> RankCheck{"Is adjacent pair in Merge Table?"}
-        RankCheck -->|Yes: Find pair with Lowest Rank| MergePair["Merge (A, B) -> New Token ID<br/>e.g., (108, 108) -> 256 ('ll')"]
-        MergePair --> RankCheck
-        RankCheck -->|No more valid merges| FinalTokens["Final Integer Token IDs"]
-    end
-
-    subgraph Decoding["4. Atomic Decoding Pipeline"]
-        FinalTokens --> ByteConcat["Lookup Byte Slices & Concatenate<br/>b'Hello' + b' world' + b'!'"]
-        ByteConcat --> Utf8Decode["Atomic UTF-8 Decode (errors='replace')"]
-        Utf8Decode --> Reconstructed["Original Text String Restored"]
-    end
+```mermaid
+flowchart TD
+    RawBytes["UTF-8 Byte List"] --> RankCheck{"Adjacent pair in Merge Table?"}
+    RankCheck -->|Yes: Lowest Rank| MergePair["Merge (108, 108) -> 256 ('ll')"] --> RankCheck
+    RankCheck -->|No| FinalTokens["Token IDs -> Concat Bytes -> UTF-8 Decode"]
 ```
 
 ---
@@ -73,18 +65,14 @@ ROOT CAUSE: A custom in-house BPE merge loop failed to advance the index pointer
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as User Client
-    participant GW as API Gateway (Custom BPE)
-    participant CPU as Node CPU (100% Saturation)
-    participant Watchdog as Kubelet Liveness Probe
+    participant Client as Client
+    participant GW as API Gateway
+    participant Probe as Kubelet Probe
 
-    Client->>GW: POST /v1/chat/completions with payload: "Error: 0x000000"
-    Note over GW: Payload contains identical repeating bytes: `[48, 120, 48, 48, 48, 48, 48, 48]`
-    GW->>GW: BPE engine executes merge: (48, 48) -> 280
-    Note over GW: Buggy code: `while i < len(tokens):`<br/>When replacing pair, pointer `i` was not advanced by +2.<br/>Engine loops on the same index infinitely!
-    GW->>CPU: Thread locks in 100% busy-spin loop
-    CPU-->>Watchdog: Gateway fails health check
-    Watchdog->>GW: Kills pod with SIGKILL. Cascading restart fails 40 pods.
+    Client->>GW: POST payload: "Error: 0x000000"
+    Note over GW: Merge (48, 48) -> 280, pointer i not advanced<br/>Infinite busy-spin loop at 100% CPU
+    GW-->>Probe: Health check times out
+    Probe->>GW: SIGKILL — cascading restart fails 40 pods
 ```
 
 ### The Post-Mortem

@@ -21,33 +21,39 @@ That's not an oversight — it's the fact this module explains. Look at what's a
 
 ### The Three Transformer Families Compared
 
+**1. Encoder-Only (BERT, RoBERTa)**
+
 ```mermaid
-flowchart LR
-    subgraph EncOnly["Encoder-Only (BERT, RoBERTa)"]
-        E1["Bidirectional Attention"] --> E2["Masked-Token Fill-In Pretraining"]
-        E2 --> E3["Fixed Embeddings & Classification (Cannot Generate Left-to-Right)"]
-    end
+flowchart TD
+    E1["Bidirectional Attention"] --> E2["Masked-Token Fill-In"]
+    E2 --> E3["Fixed Embeddings & Classification<br/>(Cannot Generate Left-to-Right)"]
+```
 
-    subgraph DecOnly["Decoder-Only (GPT, Llama, Mistral)"]
-        D1["Causal Left-to-Right Attention"] --> D2["Next-Token Prediction Objective"]
-        D2 --> D3["Single Stack: Prompting + Full-Pass KV-Caching"]
-    end
+**2. Decoder-Only (GPT, Llama, Mistral)**
 
-    subgraph EncDec["Encoder-Decoder (T5, BART)"]
-        S1["Bidirectional Encoder Stack (Runs Once)"] --> S2["Cross-Attention Bridge"]
-        S2 --> S3["Causal Decoder Stack (KV-Cache Covers Decoder Only)"]
-    end
+```mermaid
+flowchart TD
+    D1["Causal Left-to-Right Attention"] --> D2["Next-Token Prediction"]
+    D2 --> D3["Single Stack: Prompting +<br/>Full-Pass KV-Caching"]
+```
+
+**3. Encoder-Decoder (T5, BART)**
+
+```mermaid
+flowchart TD
+    S1["Bidirectional Encoder (Once)"] --> S2["Cross-Attention Bridge"]
+    S2 --> S3["Causal Decoder<br/>(KV-Cache Decoder Only)"]
 ```
 
 ### Why KV-Cache Speedup Grows With Output Length
 
 ```mermaid
 flowchart TD
-    Prompt["Prompt Tokens 1..P"] --> CacheDecision{"use_cache Enabled?"}
-    CacheDecision -->|False: Uncached Step t| Recompute["Recomputes K and V for ALL Tokens 1..P+t Every Step"]
-    Recompute --> QuadWork["Cumulative Work Scales Quadratically O(N^2)"]
-    CacheDecision -->|True: Cached Step t| Reuse["Computes K and V ONLY for New Token t + Reads Cached K/V"]
-    Reuse --> LinWork["Cumulative Work Scales Linearly O(N) - Ratio Widens With Length"]
+    Prompt["Prompt 1..P"] --> CacheDecision{"use_cache?"}
+    CacheDecision -->|"False"| Recompute["Recompute K, V for 1..P+t"]
+    Recompute --> QuadWork["Quadratic O(N^2)"]
+    CacheDecision -->|"True"| Reuse["Compute K, V for t + Read Cache"]
+    Reuse --> LinWork["Linear O(N)"]
 ```
 
 ---
@@ -178,21 +184,16 @@ Worse, a legacy fallback route intended only for extractive keyword tagging poin
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Support Agent Client
-    participant GW as Inference Router
-    participant Dec as Decoder Cluster (use_cache=False)
-    participant BERT as Legacy BERT Endpoint (MaskedLM)
+    participant GW as Router
+    participant Dec as Decoder (no cache)
+    participant BERT as Legacy BERT
 
-    User->>GW: Requests 500-token ticket resolution summary
-    GW->>Dec: Forwards prompt to decoder worker
-    loop Every Decode Step t=1..500
-        Dec->>Dec: Recomputes K/V projections for ALL 1..t tokens
-    end
-    Note over Dec: Cumulative attention cost scales quadratically O(N^2)
-    Dec-->>GW: Request times out at 18.4s - circuit breaker opens
-    GW->>BERT: Routes to legacy fallback worker
-    BERT->>BERT: Runs iterative [MASK] argmax loop
-    BERT-->>User: Returns degenerate text "...and now and now and now"
+    GW->>Dec: Forward 500-token prompt
+    Dec->>Dec: Steps 1..500 recompute K/V for all 1..t
+    Note over Dec: Quadratic O(N^2) cost -> 18.4s timeout
+    Dec-->>GW: Circuit breaker opens
+    GW->>BERT: Fallback to MaskedLM worker
+    BERT-->>GW: Emits "...and now and now and now"
 ```
 
 #### Root Cause Analysis

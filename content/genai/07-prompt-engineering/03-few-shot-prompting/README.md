@@ -33,16 +33,20 @@ Meanwhile, Min et al. (2022, `arXiv:2202.12837`) proved that replacing ground-tr
 2. **The Input Text Distribution:** Domain register (e.g., wire-transfer memos vs casual support chats).
 3. **Boundary Calibration (via Hard Contrast Pairs):** Where subtle enterprise rules divide class `A` from class `B`.
 
+**Step 1: Exemplar Selection & KV Cache Impact**
+
 ```mermaid
-flowchart LR
-    Pool["Curated Exemplar Bank (Balanced Hard Boundaries)"] --> Strategy{"Selection Architecture"}
-    Strategy -->|Default: Static Canonical Pack| Static["Zone 1 Immutable Prefix (Interleaved Class Order)"]
-    Strategy -->|High Variance Edge Cases| Hybrid["Zone 1 Static Policy -> Zone 2 kNN Retrieved Shots"]
-    Static --> CacheHit["90%+ KV Prefix Cache Hit (Amortized Cost)"]
-    Hybrid --> PartialCache["Policy Cached; Exemplars Uncached Prefill"]
-    CacheHit --> Induction["Induction Heads Align Format and Label Space"]
-    PartialCache --> Induction
-    Induction --> Query["Zone 3 Live User Query -> Calibrated Output"]
+flowchart TD
+    Pool["Balanced Exemplar Bank"] --> Strategy{"Selection Architecture"}
+    Strategy -->|Default| Static["Zone 1 Static Pack -> 90%+ Cache Hit"]
+    Strategy -->|Edge Cases| Hybrid["Zone 1 Policy + Zone 2 kNN -> Partial Cache"]
+```
+
+**Step 2: Induction Heads & Output Calibration**
+
+```mermaid
+flowchart TD
+    Cache["Cached / Prefilled Shots"] --> Ind["Induction Heads Align Format & Labels"] --> Query["Zone 3 Query -> Calibrated Output"]
 ```
 
 ### Exemplar Ordering Sensitivity & Recency Decay
@@ -106,18 +110,16 @@ Two bugs struck simultaneously:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Wire as Incoming Wire Memo
-    participant Service as Categorization Service
-    participant VecDB as Embedding + Vector Index
+    participant Service as Triage Service
+    participant VecDB as Vector Index
     participant LLM as Inference Gateway
 
-    Wire->>Service: Memo "Biweekly disbursement - J. Miller"
-    Service->>VecDB: Retrieve top-6 nearest historical shots
-    VecDB-->>Service: Returns 5 Personal shots and 1 Payroll shot (5:1 skew)
-    Service->>LLM: Inject dynamic shots at token 0 before 1100-token static policy
-    Note over LLM: Prefix cache MISS on 1670 tokens plus 5:1 majority-label bias
-    LLM-->>Service: Predicts "Personal" with 0.89 confidence and bills 100 percent uncached
-    Note over Service,LLM: Fix restored static balanced Zone 1 contrast pack plus Zone 2 hybrid option
+    Service->>VecDB: Retrieve top-6 nearest shots for wire memo
+    VecDB-->>Service: Returns 5 Personal + 1 Payroll (5:1 skew)
+    Service->>LLM: Inject dynamic shots at token 0 before policy
+    Note over LLM: Cache MISS on 1,670 tok + 5:1 majority bias
+    LLM-->>Service: Predicts "Personal" (0.89), 100% uncached
+    Note over Service,LLM: Fix: Static balanced Zone 1 pack + Zone 2 hybrid
 ```
 
 ### Root Cause Analysis

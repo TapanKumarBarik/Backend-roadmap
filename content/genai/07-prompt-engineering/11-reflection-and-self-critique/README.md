@@ -56,18 +56,26 @@ Early exit ensures easy inputs (`~75%–85%` of traffic) pay only `1.0x` inferen
 
 ### Bounded Oracle-Grounded Reflexion Architecture
 
+**Step 1: Generation, Cycle Check & Oracle Gate**
+
 ```mermaid
 flowchart TD
-    Input["Task Input + Ground-Truth Constraints"] --> Gen["Actor LLM: Generate Candidate (k = 1)"]
-    Gen --> CycleCheck{"Normalized Output Seen Before?"}
-    CycleCheck -->|"Yes: Oscillation"| Fallback["Abort Loop: Emit Best Valid / Escalate"]
-    CycleCheck -->|"No"| Oracle["Deterministic External Oracle (Schema, AST, SQL EXPLAIN, Tests)"]
-    Oracle -->|"Pass: Score = 1.0"| Emit["Accept & Emit Candidate Immediately (p_break = 0)"]
-    Oracle -->|"Fail: Structured Error Diagnostics"| Budget{"k < max_iters AND tokens < budget?"}
-    Budget -->|"No"| Fallback
-    Budget -->|"Yes"| Reflect["Self-Reflection Step: Distill Concrete Lesson into Sliding Episodic Memory"]
-    Reflect --> Revise["Actor LLM: Revise Using Candidate + Oracle Errors + Episodic Memory"]
-    Revise --> CycleCheck
+    Input["Task + Constraints"] --> Gen["Actor LLM (k=1)"]
+    Gen --> Cycle["Check: Seen Before?"]
+    Cycle -->|Yes| Fallback["Abort: Emit Best"]
+    Cycle -->|No| Oracle["External Oracle Pass?"]
+    Oracle -->|Pass| Emit["Emit (p_break=0)"]
+    Oracle -->|Fail| Step2["Step 2: Reflect"]
+```
+
+**Step 2: Budget Check & Episodic Reflection**
+
+```mermaid
+flowchart TD
+    Budget{"k < max & tok < cap?"}
+    Budget -->|No| Fallback["Abort: Emit Best"]
+    Budget -->|Yes| Reflect["Distill Lesson to Memory"]
+    Reflect --> Revise["Revise w/ Errors + Memory"] --> CycleCheck["To Cycle Check"]
 ```
 
 ---
@@ -101,21 +109,17 @@ On `82%` of normal queries, the initial pass already generated valid executable 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Analyst as Business Analyst
     participant API as BI Copilot API
-    participant DraftLLM as Generator Prompt
-    participant CriticLLM as Blind Critique Prompt
-    participant PG as PostgreSQL Read Replica
+    participant LLM as Draft + Critic LLM
+    participant PG as PostgreSQL
 
-    Analyst->>API: Monthly ARR grouped by tenant tier
-    API->>DraftLLM: Generate PostgreSQL query
-    DraftLLM-->>API: Valid SQL using tenant_id
-    API->>CriticLLM: Mandatory blind review without schema oracle
-    CriticLLM-->>API: Hallucinates tenant_uuid bug and rewrites query
+    API->>LLM: Generate SQL for ARR by tenant tier
+    LLM-->>API: Valid SQL using tenant_id
+    API->>LLM: Mandatory blind critique (no schema oracle)
+    LLM-->>API: Hallucinates tenant_uuid & rewrites SQL
     API->>PG: Execute revised SQL
-    PG-->>API: ERROR column tenant_uuid does not exist
-    API-->>Analyst: Returns HTTP 422 after burning 3x LLM latency and tokens
-    Note over API,PG: Fixed with EXPLAIN oracle gate, early exit on pass, and monotonic cache
+    PG-->>API: ERROR: column tenant_uuid does not exist
+    Note over API,PG: HTTP 422 after 3x cost — Fix: EXPLAIN oracle + early exit
 ```
 
 ### Root Cause Analysis

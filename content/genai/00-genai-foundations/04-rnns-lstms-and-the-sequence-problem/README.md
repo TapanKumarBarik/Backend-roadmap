@@ -30,21 +30,10 @@ flowchart LR
 When training an RNN, we "unroll" the recurrence graph across the sequence length $T$:
 
 ```mermaid
-flowchart LR
-    x1["x_1 ('The')"] --> Cell1["h_1"]
-    x2["x_2 ('server')"] --> Cell2["h_2"]
-    x3["x_3 ('timed')"] --> Cell3["h_3"]
-    x4["x_4 ('out')"] --> Cell4["h_4"]
-
-    h0["h_0 (zeros)"] --> Cell1
-    Cell1 -->|Temporal Link| Cell2
-    Cell2 -->|Temporal Link| Cell3
-    Cell3 -->|Temporal Link| Cell4
-
-    Cell1 --> y1["y_1"]
-    Cell2 --> y2["y_2"]
-    Cell3 --> y3["y_3"]
-    Cell4 --> y4["y_4"]
+flowchart TD
+    C1["x_1 ('The') -> h_1 -> y_1"] --> C2["x_2 ('server') -> h_2 -> y_2"]
+    C2 --> C3["x_3 ('timed') -> h_3 -> y_3"]
+    C3 --> C4["x_4 ('out') -> h_4 -> y_4"]
 ```
 
 ---
@@ -74,36 +63,20 @@ In 1997, Sepp Hochreiter and Jürgen Schmidhuber invented the **Long Short-Term 
 
 Instead of passing the hidden state through a lossy $\tanh$ multiplication at every step, LSTMs introduce an isolated **Cell State ($C_t$)**—an "information superhighway" updated primarily through **additive linear operations**.
 
+**Step 1: Gate Computations**
+
+```mermaid
+flowchart LR
+    PrevH["[h_t-1, x_t]"] --> Gates["Forget: f_t = σ(...)<br/>Input: i_t = σ(...)<br/>Cand: C~_t = tanh(...)<br/>Output: o_t = σ(...)"]
+```
+
+**Step 2: Cell State Update & Hidden State Output**
+
 ```mermaid
 flowchart TD
-    subgraph LSTMCell["Inside the LSTM Cell"]
-        PrevC["Previous Cell State: C_t-1"]
-        PrevH["Previous Hidden State: h_t-1"]
-        InputX["Input Token: x_t"]
-
-        Forget["Forget Gate: f_t<br/>σ(W_f · [h_t-1, x_t])"]
-        InputGate["Input Gate: i_t<br/>σ(W_i · [h_t-1, x_t])"]
-        Candidate["Candidate: C~_t<br/>tanh(W_c · [h_t-1, x_t])"]
-        OutputGate["Output Gate: o_t<br/>σ(W_o · [h_t-1, x_t])"]
-
-        Multiply1(("⊙"))
-        Add1(("+"))
-        Multiply2(("⊙"))
-
-        PrevC --> Multiply1
-        Forget --> Multiply1
-        Multiply1 --> Add1
-
-        InputGate --> Multiply2
-        Candidate --> Multiply2
-        Multiply2 --> Add1
-
-        Add1 --> NewC["New Cell State: C_t"]
-        NewC --> TanhCore["tanh(C_t)"]
-        TanhCore --> FinalMult(("⊙"))
-        OutputGate --> FinalMult
-        FinalMult --> NewH["New Hidden State: h_t"]
-    end
+    PrevC["C_t-1 ⊙ f_t"] --> Add(("＋"))
+    InC["i_t ⊙ C~_t"] --> Add
+    Add --> NewC["C_t"] --> Tanh["tanh(C_t) ⊙ o_t"] --> NewH["h_t"]
 ```
 
 ### The Three Gates of an LSTM
@@ -130,17 +103,16 @@ ROOT CAUSE: Attempting to train a 4-layer bidirectional LSTM on 1,000-token lega
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Team as ML Engineering Team
-    participant Cluster as 64x NVIDIA V100 GPU Cluster
-    participant Model as Deep Bi-LSTM Translation Model
-    participant Exec as VP of Product
+    participant T as ML Team
+    participant C as 64x V100 Cluster
+    participant M as Deep Bi-LSTM
 
-    Team->>Cluster: Launches 3-week training run on 2M legal contracts
-    Note over Cluster: Sequence length = 1,000 tokens.<br/>Each time step strictly waits for the preceding token.<br/>GPU CUDA cores sit idle 92% of the time!
-    Note over Model: Training throughput stalls at 45 tokens/second per GPU.<br/>After 2 weeks of training, loss plateaus.
-    Team->>Model: Evaluates translation on 500-word contract
-    Note over Model: Paragraph 1 subject: "The Licensor (Vendor XYZ)".<br/>Paragraph 3 verb translated as: "The Licensee (Client ABC)".<br/>Model forgot the subject due to context truncation!
-    Exec->>Team: "Why did we spend $120k for a model that cannot remember who the contract is between?"
+    T->>C: Launch 3-week run on 2M contracts
+    Note over C: Seq len = 1,000 tokens — sequential wait<br/>CUDA cores sit idle 92% of the time
+    Note over M: Throughput stalls at 45 tok/s per GPU<br/>Loss plateaus after 2 weeks
+    T->>M: Evaluate 500-word contract translation
+    Note over M: Forgets subject from Paragraph 1 by Paragraph 3
+    M-->>T: Swaps Licensor and Licensee roles
 ```
 
 ### The Post-Mortem

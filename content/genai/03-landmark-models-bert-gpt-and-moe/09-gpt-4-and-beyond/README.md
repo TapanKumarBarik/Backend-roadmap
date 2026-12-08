@@ -23,24 +23,27 @@ What's genuinely new here is not a downloadable model to probe, it's a **documen
 
 A vision-language transformer does not run a separate "image-mode" neural network. Instead, it converts fixed-size spatial image patches into vectors residing in the **exact same embedding space ($d_{\text{model}}$)** as discrete text tokens, concatenating both into one mixed sequence processed by the same causal transformer stack:
 
+**Step 1: Text & Vision Input Streams**
+
 ```mermaid
-flowchart LR
-    subgraph TextPath["Text Input Stream (Track 02 Module 02)"]
-        T1["Text Tokens: the cat sat"] --> T2["Discrete Token IDs (10, 200, 5)"]
-        T2 --> T3["Embedding Table Lookup (nn.Embedding)"]
-        T3 --> T4["Text Vectors: Shape (1, 3, d_model)"]
-    end
+flowchart TD
+    T1["Text: the cat sat"] --> T2["Token IDs (10, 200, 5)"]
+    T2 --> T3["nn.Embedding Lookup"]
+    T3 --> T4["Text Vectors (1, 3, d_model)"]
 
-    subgraph VisionPath["Vision Input Stream (General VLM Pattern)"]
-        I1["Image Pixels: Shape (1, 1, 8, 8)"] --> I2["Unfold into 4x4 Patches (4 Patches x 16)"]
-        I2 --> I3["Learned Patch Projection (nn.Linear 16 to d_model)"]
-        I3 --> I4["Patch Vectors: Shape (1, 4, d_model)"]
-    end
+    I1["Image (1, 1, 8, 8)"] --> I2["4x4 Patches (4 x 16)"]
+    I2 --> I3["Linear Proj (16 -> d_model)"]
+    I3 --> I4["Patch Vectors (1, 4, d_model)"]
+```
 
-    T4 --> Cat["Concatenate Along Sequence Dim (dim=1)"]
-    I4 --> Cat
-    Cat --> Mixed["Mixed Token Sequence: Shape (1, 7, d_model)"]
-    Mixed --> Stack["Single Causal Transformer Stack (Self-Attention + FFN)"]
+**Step 2: Mixed Sequence & Single Causal Stack**
+
+```mermaid
+flowchart TD
+    T4["Text Vectors (1, 3, d_model)"] --> Cat["Concatenate (dim=1)"]
+    I4["Patch Vectors (1, 4, d_model)"] --> Cat
+    Cat --> Mixed["Mixed Sequence (1, 7, d_model)"]
+    Mixed --> Stack["Single Causal Transformer Stack<br/>(Self-Attention + FFN)"]
 ```
 
 ### Frontier Disclosure Shift & Post-GPT-4 Industry Trajectory
@@ -49,12 +52,10 @@ As frontier models moved from research papers to commercial API endpoints, publi
 
 ```mermaid
 flowchart TD
-    G13["GPT-1 (2018), GPT-2 (2019), GPT-3 (2020): Full Architecture Disclosed"] -->|Commercial API Transition| G4["GPT-4 Technical Report (2023): Architecture & Size Explicitly Withheld"]
-    G4 --> Confirmed["Confirmed Public Facts: Multimodal Vision Input + Context Window Growth"]
-    G4 --> Unconfirmed["Unconfirmed Leaks: Any Specific Parameter Count or Layer Count"]
-    Confirmed --> Trend1["Trend 1: Mixture of Experts (Modules 12-14)"]
-    Confirmed --> Trend2["Trend 2: Reasoning Post-Training (Track 04)"]
-    Confirmed --> Trend3["Trend 3: Multimodal-Native Training (Track 16)"]
+    G13["GPT-1/2/3 (2018-2020):<br/>Full Architecture Disclosed"] -->|"API Shift"| G4["GPT-4 Report (2023):<br/>Size & Arch Withheld"]
+    G4 --> Confirmed["Confirmed: Vision + Long Context"]
+    G4 --> Unconfirmed["Unconfirmed: Param/Layer Counts"]
+    Confirmed --> Trends["Trends: MoE (12-14) +<br/>Reasoning (04) + Multimodal (16)"]
 ```
 
 ---
@@ -211,20 +212,16 @@ Once enabled, high-resolution document screenshots generated thousands of image 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Enterprise Client
-    participant GW as API Gateway (128K Limit Enabled)
-    participant Patch as Vision Patch Tokenizer
-    participant Queue as Shared GPU Prefill Queue
-    participant Worker as Transformer Inference Cluster
+    actor User as Client
+    participant GW as Gateway + Patcher
+    participant Worker as GPU Prefill Cluster
 
-    User->>GW: Sends 4K screenshots plus 60-page report
-    GW->>Patch: Unfolds images into fixed 14x14 patches
-    Patch-->>GW: Emits 18,400 image tokens + 82,000 text tokens
-    GW->>Queue: Enqueues 100,400-token mixed sequence
-    Note over Queue: Prefill compute scales quadratically N^2
-    Queue->>Worker: Runs single 2,400x prefill job locking HBM bandwidth
-    User->>GW: Concurrent 300-token chat requests arrive
-    GW-->>User: HTTP 504 Gateway Timeout after 38s waiting behind prefill
+    User->>GW: 4K screenshots + 60-page report
+    GW->>GW: Unfold 14x14 -> 18.4K img + 82K text tok
+    GW->>Worker: Enqueue 100.4K-token mixed prefill
+    Note over Worker: Prefill compute scales quadratically (N^2)
+    User->>GW: Concurrent 300-token chat requests
+    GW-->>User: HTTP 504 Timeout after 38s behind prefill
 ```
 
 #### Root Cause Analysis

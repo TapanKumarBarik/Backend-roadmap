@@ -31,22 +31,23 @@ $$P(a \mid x) = \sum_{r_i} P(r_i, a \mid x) \approx \frac{1}{N} \sum_{i=1}^{N} \
 
 where `extract` isolates the terminal answer from each reasoning trace and `canon` normalizes surface formatting into a deterministic equivalence class before tallying votes.
 
+**Step 1: Shared Prefix & Stochastic Fan-Out**
+
 ```mermaid
-flowchart LR
-    Query["Input Prompt + CoT Exemplars"] --> Prefix["Shared KV Prefix Cache"]
-    Prefix --> FanOut["Parallel Stochastic Fan-Out (T = 0.6 to 0.7)"]
-    FanOut --> P1["Path 1: Trace A -> $1,250.00"]
-    FanOut --> P2["Path 2: Trace B -> 1250 USD"]
-    FanOut --> P3["Path 3: Trace C -> 980"]
-    FanOut --> PN["Path N: Early-Stop Check"]
-    P1 --> Canon["Deterministic Answer Canonicalizer"]
-    P2 --> Canon
-    P3 --> Canon
-    PN --> Canon
-    Canon --> Tally{"Margin >= Delta or N_max Reached?"}
-    Tally -->|Early Clinch| Return["Return Winning Answer (1250.00)"]
-    Tally -->|Tie or Narrow Lead| Continue["Sample Next Micro-Batch"]
-    Continue --> Canon
+flowchart TD
+    Query["Input + CoT Exemplars"] --> Prefix["Shared KV Prefix Cache"]
+    Prefix --> FanOut["Parallel Fan-Out (T = 0.6–0.7)"]
+    FanOut --> P1["Path 1: $1,250.00"] & P2["Path 2: 1250 USD"] & P3["Path 3: 980"]
+```
+
+**Step 2: Canonicalization & Adaptive Early-Stop Vote**
+
+```mermaid
+flowchart TD
+    Paths["Sampled Traces"] --> Canon["Deterministic Canonicalizer"]
+    Canon --> Tally{"Margin >= Delta or N_max?"}
+    Tally -->|Early Clinch| Return["Return Winner (1250.00)"]
+    Tally -->|Tie / Narrow| Continue["Sample Next Micro-Batch"] --> Canon
 ```
 
 ### Binomial Amplification vs. Majority-Error Inversion
@@ -111,20 +112,16 @@ Within 36 hours, automated payouts started under-crediting valid invoices (`\$0.
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Worker as Invoice Worker
-    participant Voter as Naive Sequential N=15 Loop
-    participant LLM as LLM Gateway (T=1.4)
-    participant Tally as Raw String Counter
+    participant Voter as Worker + N=15 Loop
+    participant LLM as LLM (T=1.4)
+    participant Tally as Raw Counter
 
-    Worker->>Voter: Process Invoice #88412 (timeout 5s)
-    loop 15 Sequential Iterations
-        Voter->>LLM: Generate CoT trace at temperature 1.4
-        LLM-->>Voter: High-entropy noisy trace (p_single drops to 0.42)
+    loop 15 Sequential Iterations (Hits 18.4s -> Retries!)
+        Voter->>LLM: Generate CoT at temperature 1.4
+        LLM-->>Voter: Noisy trace (p_single drops to 0.42)
     end
-    Note over Voter,LLM: Total wall time hits 18.4s triggering upstream gateway retries
-    Voter->>Tally: Vote on raw strings ["$1,250.00", "1250", "1250 USD", "0", "0"]
-    Tally-->>Worker: Returns "0" (2 identical wrong strings beat split valid answers)
-    Note over Worker: Silent under-crediting plus 15x uncached input token spend
+    Voter->>Tally: Vote raw ["$1,250", "1250", "1250 USD", "0", "0"]
+    Tally-->>Voter: Returns "0" (2 wrong beat split valid!)
 ```
 
 ### Root Cause Analysis

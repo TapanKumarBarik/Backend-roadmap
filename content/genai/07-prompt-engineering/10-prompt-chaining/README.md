@@ -34,21 +34,24 @@ Deterministic **Validation Gates** between stages break this decay in two ways:
 1. **Replace LLM Hops with Code:** Deterministic arithmetic, date comparisons, currency conversion, and SQL formatting belong in Python/Go/TS (`p = 1.00`, `\$0` token cost), shrinking $k_{\text{LLM}}$ from `6` down to `2–3`.
 2. **Gate + Bounded Stage Retry:** If a schema/semantic gate detects failure with probability $d_i$ and performs up to $1$ targeted local retry at stage $i$ (without re-running stages $1 \dots i-1$), effective per-stage reliability rises to $p_i' = p_i + (1 - p_i) d_i p_i$ (e.g., lifting $0.90 \to 0.9765$ at $d_i = 0.85$), keeping a `3`-stage gated chain above `93.1%`.
 
+**Step 1: Schema-Gated Extraction & Code Stage**
+
 ```mermaid
-flowchart LR
-    Input["Raw Document / Request"] --> S1["Stage 1: Fast Mini Model Extract (Strict JSON)"]
-    S1 --> G1{"Gate 1: Schema + Bounds Valid?"}
-    G1 -->|Fail| R1["Bounded Stage-1 Retry (Max 1)"]
-    R1 --> G1
-    G1 -->|Pass| C1["Checkpoint S1 Artifact + Prune State"]
-    C1 --> S2["Stage 2: Deterministic Code Math / DB Lookup ($0)"]
-    S2 --> FanOut["Parallel Stage 3 Branches (Map-Reduce)"]
-    FanOut --> B1["Branch A: Risk Summary"]
-    FanOut --> B2["Branch B: Compliance Check"]
-    B1 --> G2{"Gate 2: Cumulative Budget and Deadline OK?"}
-    B2 --> G2
-    G2 -->|Pass| Final["Stage 4: Frontier Model Final Synthesis"]
-    G2 -->|Exceeded| Abort["Fail Closed / Partial Checkpoint Return"]
+flowchart TD
+    Input["Raw Request"] --> S1["Stage 1: Mini Extract (JSON)"]
+    S1 --> G1["Gate 1: Schema Valid?"]
+    G1 -->|Fail| R1["1x Retry"] --> G1
+    G1 -->|Pass| S2["Stage 2: Prune + Code Math ($0)"]
+```
+
+**Step 2: Parallel Map-Reduce & Budget Gate**
+
+```mermaid
+flowchart TD
+    FanOut["Stage 3: Map-Reduce"] --> B1["Risk"] & B2["Compliance"]
+    B1 & B2 --> G2["Gate 2: Budget & Deadline OK?"]
+    G2 -->|Pass| Final["Stage 4: Frontier Synthesis"]
+    G2 -->|Exceeded| Abort["Fail Closed / Checkpoint"]
 ```
 
 ### Preventing $O(k^2)$ Context Amplification & Latency Stacking

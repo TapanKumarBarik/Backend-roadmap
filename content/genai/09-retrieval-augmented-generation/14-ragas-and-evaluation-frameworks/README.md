@@ -27,17 +27,24 @@ Automated evaluation frameworks—pioneered by **RAGAS** (`arXiv:2309.15217`), *
 
 Every RAG evaluation tuple consists of up to four signals: the user query $q$, retrieved context passages $c(q) = [c_1, \dots, c_K]$, generated response $a(q)$, and an optional ground-truth reference answer $r(q)$.
 
+**Step 1: RAGAS Signal Pairs**
+
 ```mermaid
-flowchart LR
-    Query["User Query q"] -->|"Context Precision / Relevance"| Context["Retrieved Context c(q)"]
-    Context -->|"Faithfulness / Groundedness"| Answer["Generated Answer a(q)"]
-    Query -->|"Answer Relevancy"| Answer
-    Ref["Ground-Truth Reference r(q)"] -->|"Context Recall"| Context
-    Context --> Gate{"Cost-Bounded CI Eval Gate"}
-    Answer --> Gate
-    Gate -->|"Retriever Failed"| FixRet["Tune Chunker, Hybrid RRF, or Reranker"]
-    Gate -->|"Generator Failed"| FixGen["Harden Grounding Prompt or Citation Checks"]
-    Gate -->|"All Metrics >= Threshold"| Ship["Promote Pipeline Release"]
+flowchart TD
+    Query["User Query q"] -->|Context Precision| Context["Retrieved Context c(q)"]
+    Ref["Ground-Truth r(q)"] -->|Context Recall| Context
+    Context -->|Faithfulness| Answer["Generated Answer a(q)"]
+    Query -->|Answer Relevancy| Answer
+```
+
+**Step 2: Cost-Bounded CI Release Gate**
+
+```mermaid
+flowchart TD
+    Sig["RAGAS Metrics"] --> Gate{"CI Gate"}
+    Gate -->|Retriever Fail| FixRet["Tune Chunker /<br/>RRF / Reranker"]
+    Gate -->|Generator Fail| FixGen["Harden Prompt /<br/>Citations"]
+    Gate -->|Pass| Ship["Promote Release"]
 ```
 
 ### Formal RAGAS Metric Mathematics (`arXiv:2309.15217`)
@@ -128,19 +135,14 @@ During a chunker refactor that accidentally dropped markdown table rows during P
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Backend Engineer
-    participant CI as GitHub Actions PR Gate
-    participant Ragas as Unbatched Judge Runner (400q x K=20)
-    participant Prod as Live Docs Assistant
-    participant Billing as FinOps Alerting
+    actor Dev as Engineer
+    participant CI as GitHub Actions & Ragas
+    participant Prod as Live Docs Bot
 
-    Dev->>CI: Opens PR refactoring PDF table chunker (drops rows)
-    CI->>Ragas: Runs 9,600 uncached frontier LLM judge calls per push
-    Note over Ragas: Only Faithfulness >= 0.85 gated (Context Recall omitted)
-    Ragas-->>CI: Reports Faithfulness=0.94 (chunks sparse, claims faithful)
-    CI-->>Dev: Marks PR GREEN and merges to production
-    Prod-->>Dev: Users report missing pricing numbers (Context Recall=0.51)
-    Ragas-->>Billing: 555 CI runs x $33.12/run = $18,381 burn in 11 days
+    Dev->>CI: PR drops PDF table rows
+    CI->>CI: 9,600 uncached judge calls/push<br/>(Only Faithfulness >= 0.85 gated!)
+    CI-->>Dev: Faithfulness=0.94 -> GREEN, merges
+    Prod-->>Dev: Missing pricing numbers (Context Recall=0.51)<br/>555 runs = $18,381 burn in 11 days
 ```
 
 ### Root Cause Analysis

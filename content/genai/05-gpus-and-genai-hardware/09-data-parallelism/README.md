@@ -33,22 +33,23 @@ Take $W$ GPUs ("workers" or "ranks"). Each rank starts with identical model para
 3. **All-Reduce gradients:** An **all-reduce** sums the $W$ local gradient buffers and divides by $W$, leaving every GPU with the identical averaged gradient.
 4. **Identical optimizer step:** Same starting weights + same averaged gradient + same optimizer = identical updated weights. Replicas never drift apart without ever exchanging weight tensors directly (Step 1 below measures `0.00e+00` divergence after 100 steps).
 
+**Step 1: Local Forward & Backward on Shards**
+
 ```mermaid
 flowchart LR
-    Batch["Global Batch (B samples)"] -->|Split into W shards| W0["Rank 0: Shard 0 -> Grad g0"]
-    Batch -->|Split into W shards| W1["Rank 1: Shard 1 -> Grad g1"]
-    Batch -->|Split into W shards| W2["Rank 2: Shard 2 -> Grad g2"]
-    Batch -->|Split into W shards| W3["Rank 3: Shard 3 -> Grad g3"]
+    Batch["Global Batch<br/>(B samples)"] -->|"Split into W shards"| W0["Rank 0: Shard 0 -> g0"]
+    Batch -->|"Split into W shards"| W1["Rank 1: Shard 1 -> g1"]
+    Batch -->|"Split into W shards"| W2["Rank 2: Shard 2 -> g2"]
+    Batch -->|"Split into W shards"| W3["Rank 3: Shard 3 -> g3"]
+```
 
-    W0 -->|Bucketed Ring All-Reduce| AR["All-Reduce Average: (g0 + g1 + g2 + g3) / 4"]
-    W1 -->|Bucketed Ring All-Reduce| AR
-    W2 -->|Bucketed Ring All-Reduce| AR
-    W3 -->|Bucketed Ring All-Reduce| AR
+**Step 2: Ring All-Reduce & Identical Optimizer Step**
 
-    AR -->|Identical avg grad| S0["Rank 0: Optimizer Step (w_new)"]
-    AR -->|Identical avg grad| S1["Rank 1: Optimizer Step (w_new)"]
-    AR -->|Identical avg grad| S2["Rank 2: Optimizer Step (w_new)"]
-    AR -->|Identical avg grad| S3["Rank 3: Optimizer Step (w_new)"]
+```mermaid
+flowchart TD
+    G["Local Grads g0..g3"] -->|"Bucketed Ring All-Reduce"| AR["Avg Grad: (g0+g1+g2+g3)/4"]
+    AR -->|"Identical grad"| S01["Ranks 0 & 1: Optimizer Step (w_new)"]
+    AR -->|"Identical grad"| S23["Ranks 2 & 3: Optimizer Step (w_new)"]
 ```
 
 ### Why Averaging Shard Gradients Reproduces Full-Batch Training
@@ -463,21 +464,17 @@ As a result, every single micro-batch fired a full $2.6\text{ GB}$ gradient all-
 
 ```mermaid
 sequenceDiagram
-    participant Loader as DistributedSampler (No set_epoch)
-    participant Rank0 as Node 0 Rank 0 (micro-batch=4)
-    participant Rank63 as Node 7 Rank 63 (micro-batch=4)
-    participant Fabric as 100 GbE Inter-Node Ring
+    participant Loader as Sampler (No set_epoch)
+    participant Ranks as Ranks 0..63 (mb=4)
+    participant Fabric as 100 GbE Ring
 
-    Note over Loader: Forgot sampler.set_epoch(epoch) causing identical shuffle every epoch
     loop 4 Micro-Batches Without no_sync()
-        Loader->>Rank0: Sends identical batch permutation every epoch
-        Rank0->>Rank0: Compute 15ms forward and backward
-        Rank63->>Rank63: Compute 15ms forward and backward
-        Rank0->>Fabric: Triggers full 2.6 GB Ring All-Reduce on every micro-batch
-        Rank63->>Fabric: Stalls waiting 364ms on slow 100 GbE network
-        Fabric-->>Rank0: Returns averaged gradient after 24x compute latency
+        Loader->>Ranks: Same shuffle every epoch (no set_epoch)
+        Ranks->>Ranks: 15ms fwd/bwd compute
+        Ranks->>Fabric: 2.6 GB Ring All-Reduce per mb
+        Fabric-->>Ranks: 364ms wait (24x compute, <5% util)
     end
-    Note over Rank0: Last batch ragged across workers biasing epoch-end update
+    Note over Ranks: Ragged last batch (no drop_last=True)
 ```
 
 ### Root Cause Analysis

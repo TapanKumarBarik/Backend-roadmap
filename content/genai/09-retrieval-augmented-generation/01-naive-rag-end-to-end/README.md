@@ -24,21 +24,23 @@ As categorized in Gao et al. (*Retrieval-Augmented Generation for Large Language
 1. **Offline Indexing Stage:** Raw files are converted into flat strings, chopped by fixed character or token count with a sliding window overlap, embedded with a bi-encoder model $E_{\text{doc}}(\cdot)$, and appended to a dense vector store.
 2. **Online Serving Stage:** An incoming user query $x$ is embedded into vector $q = E_{\text{query}}(x)$, compared via approximate nearest neighbors (HNSW/IVF cosine or dot-product) to retrieve the exact top-$k$ chunks $[c_1, \dots, c_k]$, concatenated linearly into a prompt template, and decoded by the LLM.
 
-```mermaid
-flowchart LR
-    subgraph Offline["Offline Naive Indexing"]
-        Doc["Raw Docs (PDF/HTML/MD)"] -->|"F1: Blind Fixed Split"| Chunks["Fixed Chunks (512 tok)"]
-        Chunks -->|"Bi-Encoder E(c)"| Vec["Dense Vector Store"]
-        Doc -.->|"F5: Append-Only Drift"| Vec
-    end
+**Stage 1: Offline Naive Indexing**
 
-    subgraph Online["Online Naive Query Path"]
-        Q["User Query x"] -->|"Bi-Encoder E(q)"| ANN["Single Dense Top-k Cosine Search"]
-        Vec --> ANN
-        ANN -->|"F2: Exact SKU Blindness"| TopK["Unfiltered Raw Top-k Chunks"]
-        TopK -->|"F3: No Cutoff tau_min / Rerank"| Prompt["Raw Prompt Concatenation"]
-        Prompt -->|"F4: Parametric Override"| LLM["Generator LLM -> Unverified Answer"]
-    end
+```mermaid
+flowchart TD
+    Doc["Raw Docs (PDF/HTML/MD)"] -->|"F1: Blind Fixed Split"| Chunks["Fixed Chunks (512 tok)"]
+    Chunks -->|"Bi-Encoder E(c)"| Vec["Dense Vector Store"]
+    Doc -.->|"F5: Append-Only Drift"| Vec
+```
+
+**Stage 2: Online Naive Query Path**
+
+```mermaid
+flowchart TD
+    Q["User Query x"] -->|"E(q)"| ANN["Single Dense Top-k Search"]
+    ANN -->|"F2: SKU Blindness"| TopK["Unfiltered Raw Top-k"]
+    TopK -->|"F3: No tau_min / Rerank"| Prompt["Raw Prompt Concat"]
+    Prompt -->|"F4: Parametric Override"| LLM["LLM -> Unverified Answer"]
 ```
 
 ### Quantitative Mechanics: Redundancy, Memory, and End-to-End Latency
@@ -109,17 +111,14 @@ When an enterprise customer asked *"What is the early cancellation fee for Enter
 sequenceDiagram
     autonumber
     actor Customer as Enterprise Buyer
-    participant API as Naive Billing Copilot
-    participant VectorDB as Unfiltered Cosine Index
+    participant API as Naive Copilot & VDB
     participant LLM as Generator LLM
 
-    Note over VectorDB: Chunks split at 300 chars and DRAFT docs never deleted
-    Customer->>API: What is early cancellation fee for SKU-ENT-2026
-    API->>VectorDB: Embed query -> top_k=4 cosine (no ACL/status filter)
-    VectorDB-->>API: #1 SKU-ENT#c0 (fee truncated), #2 SKU-PRO (0% fee), #3 DRAFT (0% penalty)
-    Note over API: Orphaned chunk SKU-ENT#c1 with 25% fee missed top_k=4
-    API->>LLM: Flat string concatenation without strict chunk_id grounding
-    LLM-->>Customer: States SKU-ENT-2026 has 0% cancellation penalty (SEV-1)
+    Note over API: Chunks split at 300 chars, DRAFTs not deleted
+    Customer->>API: Early cancellation fee for SKU-ENT-2026?
+    Note over API: top_k=4 returns #1 SKU-ENT#c0 (fee cut),<br/>#2 SKU-PRO (0% fee), #3 DRAFT (0% penalty)
+    API->>LLM: Flat string concat (SKU-ENT#c1 25% fee missed)
+    LLM-->>Customer: "SKU-ENT-2026 has 0% penalty" (SEV-1)
 ```
 
 ### Root Cause Analysis

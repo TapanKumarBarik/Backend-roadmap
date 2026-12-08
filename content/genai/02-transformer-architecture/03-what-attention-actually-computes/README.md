@@ -18,26 +18,30 @@ $$f(P X) = P f(X)$$
 
 In pure self-attention (without positional embeddings), attention scores are computed purely via content dot products ($Q K^T$). Because the dot product $\mathbf{q}_i \cdot \mathbf{k}_j$ depends solely on the vector contents of token $i$ and token $j$, changing their array index does not change their mutual affinity:
 
+**Trial 1: Natural Order `["The", "cat", "sat"]`**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    rect rgb(20, 30, 20)
-    note right of In1: Trial 1: Natural Order ["The", "cat", "sat"]
-    participant In1 as Input Matrix X: [x0, x1, x2]
-    participant Attn1 as Self-Attention Layer
-    participant Out1 as Output Matrix Y: [y0, y1, y2]
-    In1->>Attn1: Ingests X in standard order
-    Attn1->>Out1: Emits contextualized embeddings [y0, y1, y2]
-    end
+    participant In1 as Input X [x0, x1, x2]
+    participant Attn1 as Self-Attention
+    participant Out1 as Output Y [y0, y1, y2]
 
-    rect rgb(30, 20, 20)
-    note right of In2: Trial 2: Permuted Order ["sat", "The", "cat"] (P = [2, 0, 1])
-    participant In2 as Permuted Matrix PX: [x2, x0, x1]
-    participant Attn2 as Self-Attention Layer
-    participant Out2 as Permuted Output PY: [y2, y0, y1]
+    In1->>Attn1: Ingests X in standard order
+    Attn1->>Out1: Emits contextual embeddings [y0, y1, y2]
+```
+
+**Trial 2: Permuted Order `["sat", "The", "cat"]` (P = [2, 0, 1])**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant In2 as Permuted PX [x2, x0, x1]
+    participant Attn2 as Self-Attention
+    participant Out2 as Output PY [y2, y0, y1]
+
     In2->>Attn2: Ingests PX (shuffled rows)
-    Attn2->>Out2: Emits PY (Identically shuffled output rows!)
-    end
+    Attn2->>Out2: Emits PY (identically shuffled rows!)
 ```
 
 Because row 2 of $PY$ is numerically identical to row 0 of $Y$, pure self-attention treats `"Alice paid Bob"` and `"Bob paid Alice"` as mathematically indistinguishable sets of interacting tokens.
@@ -48,26 +52,8 @@ Because row 2 of $PY$ is numerically identical to row 0 of $Y$, pure self-attent
 
 ```mermaid
 flowchart TD
-    subgraph RNN["Recurrent Neural Network (RNN / LSTM)"]
-        R1["Strict Sequential Order Baked-in"]
-        R2["Hidden state accumulates temporally: h_t = f(h_{t-1}, x_t)"]
-        R3["Permuting input changes fundamental calculation"]
-        R1 --> R2 --> R3
-    end
-
-    subgraph Bare_Attn["Pure Self-Attention (No Positional Encoding)"]
-        A1["Permutation Equivariant Set Operator"]
-        A2["Every token attends to all tokens based purely on content"]
-        A3["Zero concept of 'before', 'after', or 'distance'"]
-        A1 --> A2 --> A3
-    end
-
-    subgraph Transformer["Full Transformer Architecture"]
-        T1["Self-Attention + Positional Encoding (RoPE / Sinusoidal)"]
-        T2["Positional signal breaks permutation symmetry"]
-        T3["Achieves order awareness while retaining O(1) path length"]
-        T1 --> T2 --> T3
-    end
+    RNN["1. RNN / LSTM: Sequential Order Baked-In<br/>h_t = f(h_{t-1}, x_t) — permuting changes output"] --> Bare["2. Pure Self-Attention: Permutation Equivariant<br/>Content dot products only — blind to 'before'/'after'"]
+    Bare --> Trans["3. Full Transformer: Self-Attention + Positional Encoding<br/>Breaks symmetry while retaining O(1) path length"]
 ```
 
 ### Architectural Symmetry Matrix
@@ -153,17 +139,14 @@ produced **identical internal attention weights** between `"Bob"`, `"Alice"`, an
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Fraudster as Attacker (Alice)
-    participant API as Dispute Ingestion Gateway
-    participant Model as Broken Model (No Positional Encoding)
-    participant Core as Core Banking Ledger
+    participant API as Dispute API
+    participant Model as Broken Model
+    participant Core as Banking Ledger
 
-    Fraudster->>API: "Alice transferred $5,000 to Bob. Reverse this unauthorized transaction."
-    API->>Model: Forward pass over token sequence
-    Note over Model: Permutation Equivariant Attention:<br/>Attention score(Alice, transferred) == Attention score(Bob, transferred)<br/>Model has ZERO knowledge of word order!
-    Model-->>API: Classifies: "Valid Dispute - Authorized by Accountholder"
-    API->>Core: Dispatches wire chargeback of $5,000 to Alice!
-    Note over Core: Alice executes 68 fraudulent chargebacks!
+    API->>Model: "Alice transferred $5k to Bob. Reverse this."
+    Note over Model: score(Alice, xfer) == score(Bob, xfer)<br/>Zero knowledge of word order
+    Model-->>API: Classifies: "Valid Dispute"
+    API->>Core: Wires $5k chargeback to Alice (68 frauds)
 ```
 
 #### The Fix & Architectural Hardening

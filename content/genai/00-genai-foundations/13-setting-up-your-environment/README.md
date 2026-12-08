@@ -12,31 +12,21 @@
 
 A professional AI development environment should support two parallel workflows: **Local Open-Weights** (free, offline, private testing) and **Cloud Frontier APIs** (high-intelligence evaluation):
 
+**Step 1: Local Workstation & Open-Weights Track**
+
 ```mermaid
 flowchart TD
-    subgraph DevEnvironment["Local Workstation Environment"]
-        Code["Your Application Code<br/>(Python / TypeScript / Go)"]
-        EnvFile[".env File<br/>(Ignored by .gitignore!)"]
-        Gate["Unified AI Client / Gateway Layer"]
+    Code["App Code (Python / TS / Go)"] --> Gate["Unified AI Client / Gateway"]
+    Env[".env File (Gitignored)"] --> Gate
+    Gate -->|"http://localhost:11434/v1"| Ollama["Ollama (:11434): Llama 3 8B, Mistral 7B"]
+    Ollama --> LocalGPU["Local GPU / Apple Metal / CPU"]
+```
 
-        Code --> Gate
-        EnvFile --> Gate
-    end
+**Step 2: Cloud Frontier Providers Track**
 
-    subgraph LocalTrack["Track A: Local Open-Weights (Offline & Zero Cost)"]
-        Ollama["Ollama Engine (:11434)<br/>- Llama 3 8B<br/>- Mistral 7B<br/>- Nomic Embed Text"]
-        LocalGPU["Local GPU / Apple Metal / CPU"]
-        Ollama --> LocalGPU
-    end
-
-    subgraph CloudTrack["Track B: Cloud Frontier Providers"]
-        OpenAI["OpenAI API (GPT-4o / GPT-4o-mini)"]
-        Anthropic["Anthropic API (Claude 3.5 Sonnet)"]
-        Gemini["Google Gemini API (Gemini 1.5 Pro)"]
-    end
-
-    Gate -->|Base URL: http://localhost:11434/v1| Ollama
-    Gate -->|HTTPS Bearer Token| CloudTrack
+```mermaid
+flowchart TD
+    Gate["Unified AI Client / Gateway"] -->|"HTTPS Bearer Token"| Cloud["Cloud Frontier APIs:<br/>OpenAI (GPT-4o) / Anthropic (Claude 3.5) / Gemini (1.5 Pro)"]
 ```
 
 ---
@@ -68,19 +58,15 @@ ROOT CAUSE: A developer pushed a test script with a hardcoded `OPENAI_API_KEY` s
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Dev as Backend Engineer (Dave)
-    participant GH as GitHub Public Repository
-    participant Bot as Dark Web Scraper Bot
-    participant OpenAI as OpenAI API Gateway
-    participant CFO as VP of Finance
+    participant D as Engineer (Dave)
+    participant B as Scraper Bot
+    participant O as OpenAI API
 
-    Dev->>GH: `git commit -m "quick test" && git push origin main`
-    Note over Dev: Commit contains: `api_key = "sk-proj-984..."` in test.py
-    GH->>Bot: Public commit pushed#59 · bot webhook scrapes commit in 3.8 seconds!
-    Bot->>OpenAI: Launches 50 parallel proxy servers using Dave's key
-    Note over OpenAI: Bot floods high-throughput completions for LLM spam generation.<br/>Spends maximum tier limit ($10,000/hour).
-    OpenAI->>CFO: Pager fires: Account credit threshold breached ($50,000).
-    OpenAI->>Dev: Account suspended for suspicious activity. All production apps halted!
+    D->>B: Pushes hardcoded sk-proj-984... to public GitHub
+    Note over B: Bot scrapes commit in 3.8 seconds
+    B->>O: Floods 50 proxy servers with Dave's key
+    Note over O: Burns $10,000/hr max tier ($62.4k in 6 hrs)
+    O-->>D: Credit threshold breached — account suspended
 ```
 
 ### The Post-Mortem

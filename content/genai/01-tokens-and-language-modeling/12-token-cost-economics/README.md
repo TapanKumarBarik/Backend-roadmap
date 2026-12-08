@@ -27,21 +27,17 @@ The fundamental driver of price asymmetry is GPU hardware physics:
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Application Gateway
-    participant Cache as Provider KV Cache Store
-    participant GPU as GPU Cluster (Prefill & Decode)
+    participant App as App Gateway
+    participant Cache as KV Cache Store
+    participant GPU as GPU Cluster
 
-    App->>Cache: Evaluate Prompt Prefix (e.g., 4,000 tokens)
-    alt Cache Hit (Exact Prefix Match)
-        Cache-->>GPU: Reuse existing KV tensors ($0.15 - $0.30 / 1M tokens)
+    App->>Cache: Evaluate 4k-token prefix
+    alt Cache Hit (Exact Prefix)
+        Cache-->>GPU: Reuse KV tensors ($0.15–$0.30 / 1M)
     else Cache Miss
-        GPU->>GPU: Compute full parallel Prefill GEMM ($3.00 / 1M tokens)
-        GPU->>Cache: Persist KV activation blocks (Cache Write)
+        GPU->>Cache: Full Prefill GEMM ($3.00 / 1M) + Cache Write
     end
-    loop Autoregressive Decoding Loop
-        GPU->>GPU: Sequential memory-bandwidth-bound steps ($15.00 / 1M tokens)
-    end
-    GPU-->>App: Stream completion payload
+    GPU-->>App: Sequential Decode ($15.00 / 1M) -> Stream output
 ```
 
 ---
@@ -50,23 +46,20 @@ sequenceDiagram
 
 Prompt caching achieves up to 90% cost reduction by reusing pre-computed KV-cache activation states across consecutive API requests. However, modern attention caches enforce an **exact prefix match**:
 
+**Step 1: Optimal Prompt Layout (Cache HIT)**
+
 ```mermaid
 flowchart TD
-    subgraph Optimal_Caching["Optimal Prompt Layout (Cache HIT)"]
-        O1["[1. Stable System Prompt (2,500 Tokens)]"]
-        O2["[2. Fixed Few-Shot Examples (1,500 Tokens)]"]
-        O3["[3. Reused RAG Document (8,000 Tokens)]"]
-        O4["[4. Dynamic User Query (150 Tokens)]"]
-        O1 --> O2 --> O3 --> O4
-    end
+    O1["1. Stable System Prompt (2,500 Tokens)"] --> O2["2. Fixed Few-Shot Examples (1,500 Tokens)"]
+    O2 --> O3["3. Reused RAG Doc (8k) -> 4. Dynamic Query (150)"]
+```
 
-    subgraph Broken_Caching["Broken Prompt Layout (Cache MISS - 100% Reprocessed)"]
-        B1["[1. Dynamic Timestamp / Session ID (20 Tokens)]"]
-        B2["[2. Stable System Prompt (2,500 Tokens)]"]
-        B3["[3. Fixed Few-Shot Examples (1,500 Tokens)]"]
-        B4["[4. Reused RAG Document (8,000 Tokens)]"]
-        B1 --> B2 --> B3 --> B4
-    end
+**Step 2: Broken Prompt Layout (Cache MISS)**
+
+```mermaid
+flowchart TD
+    B1["1. Dynamic Timestamp / Session ID (20 Tokens)"] --> B2["2. Stable System Prompt (2,500 Tokens)"]
+    B2 --> B3["3. Fixed Few-Shot (1,500) -> 4. RAG Doc (8k) [Reprocessed!]"]
 ```
 
 > [!WARNING]
@@ -113,19 +106,14 @@ Because `crypto.randomUUID()` and the timestamp changed on every single request,
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as SaaS Frontend
     participant GW as API Gateway
-    participant Provider as Anthropic API Cluster
-    participant FinOps as Corporate Billing Account
+    participant P as Anthropic Cluster
+    participant F as Billing Account
 
-    Client->>GW: Ingest patient record query
-    GW->>GW: Injects "RequestID=<UUID> Timestamp=<ISO>" at index 0
-    GW->>Provider: POST /v1/messages (14,250 tokens)
-    Provider->>Provider: Check Prefix Hash: MISMATCH on token 1!
-    Note over Provider: Cache Hit = 0 tokens. Cache Miss = 14,250 tokens.
-    Provider-->>GW: Return response
-    Provider->>FinOps: Invoice billed at $3.00/1M instead of $0.30/1M ($48,300 total)
-    FinOps-->>GW: Budget alert triggers at month-end!
+    GW->>P: POST /v1/messages ("RequestID=UUID Timestamp=ISO..." + 14k doc)
+    Note over P: Prefix hash MISMATCH on token 1 (0 cached, 14,250 miss)
+    P-->>GW: Return response
+    P->>F: Billed at $3.00/1M instead of $0.30/1M ($48,300 total)
 ```
 
 #### The Fix & Architectural Hardening

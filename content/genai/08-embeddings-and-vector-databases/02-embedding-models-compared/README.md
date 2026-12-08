@@ -15,32 +15,21 @@
 
 Selecting an embedding model is an architectural trade-off between semantic retrieval quality, latency budgets, vector RAM footprints, and operational lock-in.
 
+**Step 1: Model Origin & Prefix Handling**
+
 ```mermaid
 flowchart TD
-    subgraph Sourcing["Model Origin & Deployment Class"]
-        Proprietary["Proprietary Hosted APIs<br/>(OpenAI, Voyage AI, Cohere, Google)"]
-        OpenWeight["Open-Weight Self-Hosted<br/>(BGE, E5, Nomic, MiniLM, GTE)"]
-    end
+    Proprietary["Hosted APIs<br/>(OpenAI, Voyage, Cohere)"] --> Asym["Asymmetric<br/>('query:' / 'passage:')"]
+    OpenWeight["Self-Hosted<br/>(BGE, E5, Nomic, MiniLM)"] --> Sym["Symmetric<br/>(Raw unadorned text)"]
+```
 
-    subgraph Dimensions["Vector Capacity & Storage Geometry"]
-        FullDim["Native Full Dimension (d = 1024..3072)<br/>High Fidelity, High RAM ($4d$ bytes/vec)"]
-        MRL["Matryoshka Representation Learning (MRL)<br/>Truncation to d' = 256..512 + L2 Renormalize"]
-    end
+**Step 2: Storage Geometry & Vector Indexing**
 
-    subgraph Encoding["Inference & Prefix Handling"]
-        Asym["Asymmetric Mode<br/>Query: 'query: ...'<br/>Doc: 'passage: ...'"]
-        Sym["Symmetric Mode<br/>Raw text unadorned"]
-    end
-
-    subgraph Downstream["Vector Database Indexing"]
-        HNSW["HNSW Graph Index (RAM Bound)"]
-        IVF["IVF-PQ Quantized Index"]
-    end
-
-    Proprietary & OpenWeight --> Encoding
-    Encoding --> Dimensions
-    FullDim --> HNSW
-    MRL --> HNSW & IVF
+```mermaid
+flowchart TD
+    FullDim["Full Dim (1024..3072)<br/>4d bytes/vec"] --> HNSW["HNSW Graph (RAM Bound)"]
+    MRL["MRL Truncation (256..512)<br/>+ L2 Renormalize"] --> HNSW
+    MRL --> IVF["IVF-PQ Quantized Index"]
 ```
 
 ### Matryoshka Representation Learning (MRL) Architecture
@@ -50,19 +39,15 @@ Traditional embedding models spread semantic variance uniformly across all $d$ d
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Input as Raw Text Input
-    participant Model as MRL-Trained Transformer Encoder
-    participant Trunc as Truncation Pipeline
-    participant L2 as L2 Renormalization Barrier
+    participant Input as Text & MRL Encoder
+    participant Trunc as Truncation + L2 Norm
     participant DB as Vector Database
 
-    Input->>Model: Encode text batch
-    Model-->>Trunc: Output full vector V in R^1536
-    Note over Trunc: Slice prefix: v_m = V[0 : 256]
-    Trunc->>L2: Pass unnormalized slice v_m
-    Note over L2: Compute unit norm: v_hat = v_m / ||v_m||_2
-    L2->>DB: Store 256-dim unit vector (83% RAM reduction)
-    Note over DB: Cosine similarity and HNSW inner product preserved!
+    Input->>Trunc: Full vector V in R^1536
+    Note over Trunc: Slice prefix v_m = V[0 : 256]
+    Note over Trunc: Renormalize v_hat = v_m / ||v_m||_2
+    Trunc->>DB: Store 256-dim unit vector (83% less RAM)
+    Note over DB: Cosine & HNSW inner product preserved
 ```
 
 ---
@@ -96,20 +81,17 @@ Immediately after deployment, search recall dropped from 92% to 11%. Queries for
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Ingest as Product Ingest Pipeline
-    participant API as OpenAI Embeddings API
-    participant Slicer as Naive Array Slicer
+    participant Ingest as Ingest + Naive Slicer
+    participant API as OpenAI API
     participant DB as PgVector HNSW Index
-    participant Search as User Query Engine
 
-    Ingest->>API: POST /v1/embeddings (text-embedding-3-small)
-    API-->>Ingest: Returns 1536-dim unit vector (||v|| = 1.0)
-    Ingest->>Slicer: Raw slice: v[0:256]
-    Note over Slicer: Sliced vector has uncalibrated norm: ||v_slice|| = 0.38 to 0.74
-    Slicer->>DB: INSERT INTO products (vec) VALUES (v_slice)
-    Note over DB: Index assumes unit vectors#59 · HNSW cosine metric distorted!
-    Search->>DB: Query with normalized 256-dim vector
-    DB-->>Search: Corrupted distance calculation: Rank-1 candidate is random noise!
+    Ingest->>API: POST /v1/embeddings (1536-dim)
+    API-->>Ingest: Unit vector (||v|| = 1.0)
+    Note over Ingest: Raw slice v[0:256] without renorm<br/>(||v_slice|| = 0.38 to 0.74)
+    Ingest->>DB: INSERT v_slice into HNSW
+    Note over DB: Index assumes unit vectors — metric distorted
+    Ingest->>DB: Query with normalized 256-dim vector
+    DB-->>Ingest: Corrupted distance — Rank-1 is random noise
 ```
 
 **Root Cause**:

@@ -13,26 +13,9 @@
 Every language model faces a fundamental architectural trade-off between **Vocabulary Dimension ($|\mathcal{V}|$)** and **Sequence Length ($N$)**:
 
 ```mermaid
-flowchart LR
-    subgraph WordLevel["1. Whole-Word Tokenization"]
-        W_Vocab["Vocab Size: 500,000+ words"]
-        W_Seq["Sequence Length: Short (1x)"]
-        W_Fail["Major Flaw: OOV (<UNK>) & Massive Embedding Tables"]
-    end
-
-    subgraph SubwordLevel["2. Subword Tokenization (BPE / WordPiece)"]
-        S_Vocab["Vocab Size: 32,000 - 128,000 (Optimal)"]
-        S_Seq["Sequence Length: Balanced (1.3x)"]
-        S_Win["The Golden Mean: Zero OOV, High Compression, Bounded VRAM"]
-    end
-
-    subgraph CharLevel["3. Character / Byte-Level Tokenization"]
-        C_Vocab["Vocab Size: 256 bytes (Tiny)"]
-        C_Seq["Sequence Length: Huge (5x)"]
-        C_Fail["Major Flaw: Quadratic Attention O(N^2) GPU Meltdown"]
-    end
-
-    WordLevel <---> SubwordLevel <---> CharLevel
+flowchart TD
+    W["1. Whole-Word: 500k+ vocab, 1x len<br/>Flaw: OOV (&lt;UNK&gt;) & huge embedding tables"] <--> S["2. Subword (BPE / WordPiece): 32k–128k vocab, 1.3x len<br/>Golden Mean: Zero OOV, high compression, bounded VRAM"]
+    S <--> C["3. Character / Byte: 256 vocab, 5x len<br/>Flaw: Quadratic Attention O(N^2) GPU meltdown"]
 ```
 
 ---
@@ -86,17 +69,14 @@ ROOT CAUSE: A research team switched an enterprise document LLM to pure byte-lev
 sequenceDiagram
     autonumber
     participant Dev as ML Team
-    participant Cluster as 64x A100 (80GB) GPU Cluster
-    participant Engine as PyTorch Distributed Trainer
+    participant Cluster as 64x A100 (80GB)
+    participant Engine as PyTorch Trainer
 
-    Dev->>Cluster: Submits training job using Byte-Level Tokenizer (Vocab=256)
-    Note over Dev: "Byte-level means zero OOV and tiny embedding tables!"
-    Dev->>Cluster: Inputs 8,000-word financial reports
-    Note over Cluster: Subwords would be ~10,000 tokens.<br/>Bytes expand to 48,000 tokens!
-    Cluster->>Engine: Allocates Self-Attention Matrix: (48,000)^2 across 32 heads
-    Note over Engine: Attention tensor requires 147 GB VRAM per single layer!<br/>A100 maximum physical memory is 80 GB.
-    Cluster-->>Dev: CUDA Out of Memory (OOM) error across all 64 nodes
-    Note over Dev: Cluster crashes 12 times over 3 days before identifying quadratic scaling root cause.
+    Dev->>Cluster: Train with Byte-Level Tokenizer (Vocab=256)
+    Dev->>Cluster: Feed 8,000-word reports -> 48,000 tokens
+    Cluster->>Engine: Allocate (48,000)^2 attention across 32 heads
+    Note over Engine: Needs 147 GB VRAM/layer (A100 max is 80 GB)
+    Cluster-->>Dev: CUDA Out of Memory across all 64 nodes
 ```
 
 ### The Post-Mortem

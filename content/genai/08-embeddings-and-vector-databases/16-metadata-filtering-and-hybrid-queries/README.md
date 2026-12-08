@@ -19,33 +19,23 @@ Pure dense vector search excels at understanding conceptual intent ("how do I re
 
 ### The Dual-Engine Hybrid Retrieval Architecture
 
+**Step 1: Parallel Semantic & Lexical Retrieval**
+
 ```mermaid
 flowchart TD
-    UserQuery["User Query: 'error code ERR_502 in billing service'"] --> Ingress["Search Gateway / Query Router"]
-    
-    subgraph Path_A["Path A: Semantic Retrieval"]
-        Embedder["Embedding Model (Dense Vector)"]
-        Vector_ANN["Vector Index (HNSW / Qdrant / pgvector)"]
-        Dense_Results["Top-50 Dense Candidates (Ranked by Cosine Similarity)"]
-        Embedder --> Vector_ANN --> Dense_Results
-    end
+    Ingress["Search Gateway"] -->|Vector| Embed["Embedding Model"] --> VDB["Vector Index (HNSW)"] --> DTop["Top-50 Dense"]
+    Ingress -->|Tokens| Tok["BM25 Tokenizer"] --> Inv["Inverted Index (Lucene)"] --> STop["Top-50 Sparse"]
+```
 
-    subgraph Path_B["Path B: Lexical Retrieval"]
-        Tokenizer["Stemmer & Tokenizer (BM25)"]
-        Inverted_Index["Inverted Index (Lucene / Tantivy / Elasticsearch)"]
-        Sparse_Results["Top-50 Sparse Candidates (Ranked by BM25 Score)"]
-        Tokenizer --> Inverted_Index --> Sparse_Results
-    end
+**Step 2: RRF Fusion, Filtering & Reranking**
 
-    Ingress -->|Generate Vector| Embedder
-    Ingress -->|Raw Tokens| Tokenizer
-
-    Dense_Results --> RRF_Engine["Fusion Engine: Reciprocal Rank Fusion (RRF)"]
-    Sparse_Results --> RRF_Engine
-
-    RRF_Engine --> Filter["Metadata Filter Mask (tenant_id = 'org_42')"]
-    Filter --> ReRanker["Cross-Encoder / Colbert Re-ranker (Optional Top-20)"]
-    ReRanker --> FinalHits["Final Top-10 Production Search Hits"]
+```mermaid
+flowchart TD
+    DTop["Top-50 Dense"] --> RRF["Reciprocal Rank Fusion (RRF)"]
+    STop["Top-50 Sparse"] --> RRF
+    RRF --> Filter["Metadata Filter (tenant_id='org_42')"]
+    Filter --> Rerank["Cross-Encoder Reranker (Top-20)"]
+    Rerank --> Final["Final Top-10 Hits"]
 ```
 
 ### Reciprocal Rank Fusion (RRF) Mathematics
@@ -62,21 +52,14 @@ Where:
 ```mermaid
 sequenceDiagram
     autonumber
-    participant D as Dense Search (ANN)
-    participant S as Sparse Search (BM25)
-    participant F as RRF Fusion Coordinator
-    participant Out as Merged Ranked List
+    participant D as Dense (ANN)
+    participant S as Sparse (BM25)
+    participant F as RRF Coordinator (k=60)
 
-    D-->>F: Doc A (Rank 1), Doc B (Rank 2), Doc C (Rank 3)
-    S-->>F: Doc C (Rank 1), Doc A (Rank 2), Doc D (Rank 3)
-
-    Note over F: Calculate RRF (k=60):
-    Note over F: Doc A: 1/(60+1) + 1/(60+2) = 0.01639 + 0.01612 = 0.03251
-    Note over F: Doc C: 1/(60+3) + 1/(60+1) = 0.01587 + 0.01639 = 0.03226
-    Note over F: Doc B: 1/(60+2) + 0        = 0.01612
-    Note over F: Doc D: 0        + 1/(60+3) = 0.01587
-
-    F->>Out: 1st: Doc A (0.03251), 2nd: Doc C (0.03226), 3rd: Doc B, 4th: Doc D
+    D-->>F: Doc A (#1), Doc B (#2), Doc C (#3)
+    S-->>F: Doc C (#1), Doc A (#2), Doc D (#3)
+    Note over F: Doc A: 1/61 + 1/62 = 0.03251<br/>Doc C: 1/63 + 1/61 = 0.03226<br/>Doc B: 1/62 = 0.01612, Doc D: 1/63 = 0.01587
+    F-->>D: 1st: A, 2nd: C, 3rd: B, 4th: D
 ```
 
 ---
@@ -125,17 +108,15 @@ The system embedded the query and performed cosine similarity retrieval against 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant User as Enterprise Customer
-    participant Gateway as Search API
-    participant Dense as Pure Dense Vector Engine
-    participant Docs as Knowledge Store
+    participant User as Customer
+    participant GW as Search API
+    participant Dense as Pure Dense Engine
 
-    User->>Gateway: Query: "Where is invoice INV-2024-99812?"
-    Gateway->>Dense: Search(vector(query), top_k=5)
-    Dense->>Dense: Embeds query -> sub-tokens lose exact code identity
-    Dense-->>Gateway: Top-5: "General Invoicing Policy", "Payment Terms", etc.
-    Gateway-->>User: Renders 5 generic help articles (Target invoice missing!)
-    Note over User: Customer files urgent support escalation ticket
+    User->>GW: "Where is invoice INV-2024-99812?"
+    GW->>Dense: Search(vector(query), top_k=5)
+    Note over Dense: Sub-tokens lose exact ID identity<br/>Ranks target invoice at #480!
+    Dense-->>GW: Top-5: Generic billing FAQs
+    GW-->>User: Target invoice missing (Escalation!)
 ```
 
 #### Root Cause

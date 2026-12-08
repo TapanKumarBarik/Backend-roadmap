@@ -19,98 +19,93 @@ A vector database is not merely an algorithm for finding nearest neighbors in hi
 
 The modern vector storage ecosystem divides into five distinct deployment archetypes:
 
+**Local & Embedded Archetypes**
+
 ```mermaid
 flowchart TD
-    subgraph Arch1["1. In-Process Libraries"]
-        FAISS["FAISS / HNSWlib"]
-        P1["Inside App Memory Space<br/>Row-ID -> Vector Only<br/>Zero Network Overhead"]
-    end
+    App["Client App"] -->|FFI / Memory| Arch1["1. In-Process: FAISS / HNSWlib<br/>App Memory, Zero Network"]
+    App -->|Local File| Arch2["2. Embedded: Chroma / LanceDB<br/>File-backed, Metadata APIs"]
+```
 
-    subgraph Arch2["2. Embedded / Local-First Stores"]
-        LANCE["Chroma / LanceDB / Milvus Lite"]
-        P2["Embedded Engine<br/>File-backed Storage<br/>Collection & Metadata APIs"]
-    end
+**Server, Dedicated & Cloud Archetypes**
 
-    subgraph Arch3["3. General DB Extensions"]
-        PG["PostgreSQL (pgvector) / Redis / OpenSearch"]
-        P3["Vectors Alongside Relational Data<br/>ACID Transactions & Joins<br/>Operational Familiarity"]
-    end
-
-    subgraph Arch4["4. Dedicated Purpose-Built Engines"]
-        QDRANT["Qdrant / Weaviate / Milvus"]
-        P4["Independent Clustered Daemons<br/>Filter-Aware Graph Traversal<br/>Custom Memory Architecture"]
-    end
-
-    subgraph Arch5["5. Fully Managed Cloud Vector DBs"]
-        PINECONE["Pinecone / Cloud Services"]
-        P5["Serverless / Pay-per-read API<br/>Zero Infrastructure Maintenance<br/>Eventual Consistency Trade-offs"]
-    end
-
-    App["Client Application Core"] -->|Direct FFI / Memory| Arch1
-    App -->|Local File Path| Arch2
-    App -->|SQL / Redis Protocol| Arch3
-    App -->|gRPC / REST| Arch4
-    App -->|Managed HTTPS API| Arch5
+```mermaid
+flowchart LR
+    App["Client App"] -->|SQL/Redis| Arch3["3. pgvector / Redis (ACID)"]
+    App -->|gRPC/REST| Arch4["4. Qdrant / Weaviate (Graph)"]
+    App -->|HTTPS| Arch5["5. Pinecone (Managed Cloud)"]
 ```
 
 ### Query Execution Pathways: Pre-Filter, Filter-During-Search, and Post-Filter
 
 The central engineering challenge in vector databases is metadata filtering. Searching for the nearest vectors that also satisfy a metadata constraint (`tenant_id = 'org_42' AND category = 'finance'`) can be executed through three fundamentally different execution models:
 
+**Model A: Post-Filtering (Vulnerable to $k$-Starvation)**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Application Client
-    participant Engine as Vector Query Engine
-    participant Meta as Metadata Index (B-Tree/Bitmap)
-    participant ANN as Vector Index (HNSW Graph)
+    participant App as App & Engine
+    participant ANN as Vector Index (HNSW)
+    participant Meta as Metadata Index
 
-    rect rgb(240, 248, 255)
-    note over App, ANN: Model A: Post-Filtering (Vulnerable to k-Starvation)
-    App->>Engine: Search(q, k=10, where={"org": "org_42"})
-    Engine->>ANN: Find Top-N Global Candidates (e.g., N=100)
-    ANN-->>Engine: Returns 100 closest vectors globally
-    Engine->>Meta: Filter 100 vectors where org == 'org_42'
-    Meta-->>Engine: Only 2 vectors match! (Starvation: returns k=2 instead of 10)
-    Engine-->>App: Incomplete Top-k Result (Recall degraded)
-    end
+    App->>ANN: Global Top-N (N=100)
+    ANN-->>App: 100 closest vectors globally
+    App->>Meta: Filter 100 where org == 'org_42'
+    Meta-->>App: Only 2 match (k=2 instead of 10!)
+```
 
-    rect rgb(255, 245, 245)
-    note over App, ANN: Model B: Pre-Filtering with Exact Fallback
-    App->>Engine: Search(q, k=10, where={"org": "org_42"})
-    Engine->>Meta: Find all row IDs where org == 'org_42'
-    Meta-->>Engine: Returns matching ID set (e.g., 85 documents)
-    Engine->>ANN: Brute-Force Exact Scan restricted to 85 IDs
-    ANN-->>Engine: True Top-10 within matching subset
-    Engine-->>App: High Recall, but high latency when matching set is huge
-    end
+**Model B: Pre-Filtering with Exact Fallback**
 
-    rect rgb(245, 255, 245)
-    note over App, ANN: Model C: Filter-During-Search (Filterable HNSW)
-    App->>Engine: Search(q, k=10, where={"org": "org_42"})
-    Engine->>ANN: Graph Traversal with Predicate Mask (Filterable HNSW)
-    ANN->>Meta: Check node predicate during graph hop
-    ANN-->>Engine: Guaranteed k=10 valid neighbors via graph exploration
-    Engine-->>App: Optimal latency and perfect top-k yield
-    end
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as App & Engine
+    participant Meta as Metadata Index
+    participant ANN as Vector Index
+
+    App->>Meta: Find all IDs where org == 'org_42'
+    Meta-->>App: Matching ID set (85 docs)
+    App->>ANN: Exact scan restricted to 85 IDs
+    ANN-->>App: True Top-10 (high latency if set is huge)
+```
+
+**Model C: Filter-During-Search (Filterable HNSW)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as App & Engine
+    participant ANN as Filterable HNSW
+    participant Meta as Metadata Index
+
+    App->>ANN: Graph traversal with predicate mask
+    ANN->>Meta: Check node predicate during hop
+    ANN-->>App: Guaranteed k=10 valid neighbors
 ```
 
 ### Vector Record Lifecycle and Tombstoning
 
+**Step 1: Ingestion to Live Queryable State**
+
 ```mermaid
 stateDiagram-v2
-    [*] --> Ingested: Vector + Metadata Received
-    Ingested --> WAL_Logged: Write-Ahead Log Appended
-    WAL_Logged --> Memory_Buffer: Stored in Vector Buffer
-    Memory_Buffer --> Index_Built: Added to HNSW / IVF Graph
+    [*] --> Ingested: Vector + Metadata
+    Ingested --> WAL_Logged: Append to WAL
+    WAL_Logged --> Memory_Buffer: Buffer Vector
+    Memory_Buffer --> Index_Built: Add to HNSW/IVF
     Index_Built --> Live_Queryable: Searchable by kNN
-    
-    Live_Queryable --> Tombstoned: Delete Request (Row marked dead)
-    Live_Queryable --> Updated: Upsert Request (Old marked dead, new appended)
+```
+
+**Step 2: Deletion, Upsert & Compaction**
+
+```mermaid
+stateDiagram-v2
+    Live_Queryable --> Tombstoned: Delete Request
+    Live_Queryable --> Updated: Upsert (mark old dead)
     Updated --> Tombstoned
-    
-    Tombstoned --> Compacted: Vacuum / Graph Cleanup
-    Compacted --> [*]: Physical Space Reclaimed
+    Tombstoned --> Compacted: Vacuum / Cleanup
+    Compacted --> [*]: Space Reclaimed
 ```
 
 ---
@@ -183,19 +178,15 @@ sequenceDiagram
     autonumber
     participant App as Search Gateway
     participant PG as Postgres (pgvector 0.7)
-    participant HNSW as HNSW Index Graph
-    participant Table as Heap Table (Tuple Visibility)
+    participant HNSW as HNSW & Heap Table
 
-    App->>PG: SELECT ... WHERE org_id = 'org_99' ORDER BY embedding <=> $1 LIMIT 10
-    PG->>HNSW: Scan HNSW index with default hnsw.ef_search = 40
-    HNSW-->>PG: Returns 40 globally nearest neighbor tuples
-    PG->>Table: Inspect 40 heap tuples for WHERE condition
-    Table-->>PG: 39 tuples belong to other orgs#59 · 1 matches org_99
-    Note over PG: 40 candidates exhausted! Only 1 surviving match.
+    App->>PG: SELECT ... WHERE org_id='org_99' LIMIT 10
+    PG->>HNSW: Scan HNSW (ef_search=40) + inspect heap
+    HNSW-->>PG: 39 belong to other orgs, 1 matches org_99
     PG-->>App: Returns 1 hit (Expected 10!)
-    Note over App: Client receives 1 result#59 · retries 3x due to retry policy
+    Note over App: Client retries 3x on low hit count
     App->>PG: Retry Query x 3
-    Note over PG: Active connection pool exhausted (CPU @ 100%)
+    Note over PG: Connection pool exhausted (CPU @ 100%)
 ```
 
 #### Root Cause

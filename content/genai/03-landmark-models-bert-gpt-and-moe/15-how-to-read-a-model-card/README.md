@@ -18,14 +18,22 @@ This module makes explicit, as its own skill, what the rest of the track has bee
 
 ### Model Card Engineering Due-Diligence Pipeline
 
+**Step 1: License & Disaggregated Evaluation Gate**
+
 ```mermaid
 flowchart TD
-    Card["Hugging Face README.md (Model Card)"] --> YAML["1. Parse YAML Metadata (license, datasets, model-index)"]
-    YAML -->|"Missing or MAU-restricted?"| LegalGate["Legal Review Gate (Default: Most Restrictive)"]
-    YAML -->|"Permissive (e.g. apache-2.0)"| EvalCheck["2. Disaggregate Evaluation Metrics"]
-    EvalCheck -->|"Check min/max spread vs mean"| RiskFlag["Flag Task Variance & Benchmark Contamination Risk"]
-    RiskFlag --> BiasProbe["3. Run Direct Behavioral Probe (5-line Inference Test)"]
-    BiasProbe -->|"Documented or undocumented bias confirmed"| Mitigate["Ship With Product Guardrails or Fine-Tune Remediation"]
+    Card["HF README.md (Model Card)"] --> YAML["1. Parse YAML Metadata<br/>(license, datasets, model-index)"]
+    YAML -->|"Missing / MAU-restricted"| LegalGate["Legal Review Gate<br/>(Default: Most Restrictive)"]
+    YAML -->|"Permissive (apache-2.0)"| EvalCheck["2. Disaggregate Eval Metrics"]
+    EvalCheck -->|"Check min/max spread"| RiskFlag["Flag Task Variance &<br/>Contamination Risk"]
+```
+
+**Step 2: Direct Behavioral Probe & Mitigation**
+
+```mermaid
+flowchart TD
+    RiskFlag["Flagged Variance / Risks"] --> BiasProbe["3. Run Direct Behavioral Probe<br/>(5-line Inference Test)"]
+    BiasProbe -->|"Bias confirmed"| Mitigate["Ship With Guardrails or<br/>Fine-Tune Remediation"]
 ```
 
 ### What a model card is, and where the term comes from
@@ -165,16 +173,15 @@ A backend team integrated a community fine-tuned text classifier whose Hugging F
 sequenceDiagram
     autonumber
     participant Eng as Backend Team
-    participant DerivCard as Derivative Fine-Tuned Card
-    participant BaseCard as Base Checkpoint Card (BERT)
-    participant Audit as AI Governance & Legal Audit
+    participant Card as Derivative Card
+    participant Audit as AI Gov & Legal
 
-    Eng->>DerivCard: Reads F1 = 87.2% (No bias or license warning present)
-    Eng->>Eng: Ships classifier without checking base lineage or running probes
-    Audit->>DerivCard: Probes gender-swapped test inputs -> 22% disparity
-    Audit->>BaseCard: Traces base checkpoint -> Finds explicit bias inheritance warning
-    Audit-->>Eng: SEV-2 Escalation and Rollback Order
-    Note over Eng,Audit: Fix requires YAML license gate + counterfactual bias probe CI
+    Eng->>Card: Reads F1 = 87.2% (no bias/license note)
+    Eng->>Eng: Ships without lineage check or probes
+    Audit->>Card: Probes gender-swapped inputs -> 22% gap
+    Audit->>Audit: Traces base BERT card bias warning
+    Audit-->>Eng: SEV-2 Escalation and Rollback
+    Note over Eng,Audit: Fix: YAML license gate + bias probe CI
 ```
 
 #### Root Cause Analysis

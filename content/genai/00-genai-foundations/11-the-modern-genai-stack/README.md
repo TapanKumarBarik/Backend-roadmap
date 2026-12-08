@@ -12,34 +12,22 @@
 
 Every production generative AI system converges on a standard 8-tier architectural blueprint. Understanding where each layer sits prevents architectural confusion:
 
+**Step 1: Application, Orchestration & Observability (Layers 3–7)**
+
 ```mermaid
 flowchart TD
-    subgraph ObservabilityLayer["Layer 7: Observability, Evals & Guardrails (Wraps Everything)"]
-        Obs["Langfuse / Phoenix / OpenTelemetry Tracing / Ragas / NeMo Guardrails"]
-    end
+    Obs["Layer 7: Observability, Evals & Guardrails<br/>(Langfuse / Phoenix / OTel / Ragas / NeMo)"] -.-> L6["Layer 6: Orchestration (LangGraph / Temporal)"]
+    L6 --> L5["Layer 5: Agents & Tools (ReAct / MCP)<br/>-> Layer 4: RAG (PgVector / Qdrant + Rerank)"]
+    L5 --> L3["Layer 3: Prompting & Schemas (Pydantic / Zod)"]
+```
 
-    subgraph AppTiers["Application & Orchestration Layers"]
-        L6["Layer 6: Orchestration & State Graphs<br/>(LangGraph / Temporal Workflows / Human-in-the-loop)"]
-        L5["Layer 5: Agents & Tool Execution<br/>(ReAct Loops / Function Calling / MCP Protocol)"]
-        L4["Layer 4: Retrieval & Grounding (RAG)<br/>(Hybrid Search: PgVector / Qdrant + Cohere Reranker)"]
-        L3["Layer 3: Prompting & Schema Contracts<br/>(Pydantic / Zod / Structured JSON Outputs)"]
-    end
+**Step 2: Model Gateway & Serving Infrastructure (Layers 0–2)**
 
-    subgraph InfrastructureTiers["Model Gateway & Serving Layers"]
-        L2["Layer 2: AI Gateway & Routing<br/>(LiteLLM / Portkey / Semantic Cache / Fallback Providers)"]
-        L1["Layer 1: Foundation Models<br/>(Claude 3.5 Sonnet / GPT-4o / Llama 3 70B)"]
-        L0["Layer 0: Inference Serving Runtimes<br/>(vLLM / TensorRT-LLM / Continuous PagedAttention)"]
-    end
-
-    L6 --> L5
-    L5 --> L4
-    L4 --> L3
-    L3 --> L2
-    L2 --> L1
-    L1 --> L0
-
-    ObservabilityLayer -.->|Monitors Traces, Latency & Costs| AppTiers
-    ObservabilityLayer -.->|Monitors Traces, Latency & Costs| InfrastructureTiers
+```mermaid
+flowchart TD
+    L3Out["From Layer 3 (Structured Prompts)"] --> L2["Layer 2: AI Gateway (LiteLLM / Portkey / Semantic Cache)"]
+    L2 --> L1["Layer 1: Foundation Models (Claude 3.5 / GPT-4o / Llama 3)"]
+    L1 --> L0["Layer 0: Inference Runtimes (vLLM / TensorRT-LLM)"]
 ```
 
 ---
@@ -48,19 +36,20 @@ flowchart TD
 
 Before adding architectural complexity, follow this disciplined decision hierarchy:
 
+**Step 1: Prompting, RAG & Tool Calling (Tiers 1–3)**
+
 ```mermaid
 flowchart TD
-    Q1{"Can a single prompt + few-shot examples solve it?"} -->|Yes| P1["Tier 1: Single Structured Prompt<br/>(1 API Call, 200ms, $0.001)"]
-    Q1 -->|No: Model lacks internal company knowledge| Q2{"Is factual external data required?"}
-    
-    Q2 -->|Yes| P2["Tier 2: Retrieval-Augmented Generation (RAG)<br/>(Vector DB lookup + Grounded Prompt)"]
-    Q2 -->|No: Model must take real-world actions| Q3{"Does it need to query an API or DB?"}
+    Q1{"Single prompt enough?"} -->|Yes| P1["Tier 1: Single Prompt (200ms, $0.001)"]
+    Q1 -->|No| P2["Tier 2: RAG (External Data) / Tier 3: Tools (API/DB) / Tiers 4–5"]
+```
 
-    Q3 -->|Yes| P3["Tier 3: Function / Tool Calling<br/>(Model returns JSON arguments; backend executes)"]
-    Q3 -->|No: Requires multi-step branching logic| Q4{"Does it need a multi-step workflow?"}
+**Step 2: State Machines & Multi-Agent Swarms (Tiers 4–5)**
 
-    Q4 -->|Yes| P4["Tier 4: Deterministic State Machine (LangGraph)<br/>(Explicit nodes, loops, and human-in-the-loop gates)"]
-    Q4 -->|No| P5["Tier 5: Autonomous Multi-Agent Swarm<br/>(LAST RESORT: Only for open-ended exploration)"]
+```mermaid
+flowchart TD
+    Q4{"Needs multi-step branching logic?"} -->|Yes| P4["Tier 4: Deterministic State Machine (LangGraph)<br/>Explicit nodes, loops & human-in-the-loop gates"]
+    Q4 -->|No| P5["Tier 5: Autonomous Multi-Agent Swarm<br/>LAST RESORT: Open-ended exploration only"]
 ```
 
 | Escalation Tier | Latency | Typical Cost per Run | Determinism | Failure Probability |
@@ -87,25 +76,15 @@ ROOT CAUSE: A team deployed a 7-agent autonomous conversational swarm for basic 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant User as Customer
-    participant Ingress as Chat Gateway
-    participant Orchestrator as Swarm Supervisor
-    participant Agent1 as Researcher Agent
-    participant Agent2 as Tone Checker Agent
-    participant Agent3 as Fact Verifier Agent
+    participant U as Customer
+    participant O as Swarm Supervisor
+    participant A as Agents (3 Roles)
 
-    User->>Ingress: "What is your refund policy for digital downloads?"
-    Ingress->>Orchestrator: Dispatches to 7-Agent Swarm
-    Orchestrator->>Agent1: Drafts answer
-    Agent1-->>Orchestrator: "Refunds allowed within 14 days."
-    Orchestrator->>Agent2: "Critique tone of Researcher."
-    Agent2-->>Orchestrator: "Too blunt. Rewrite with empathy."
-    Orchestrator->>Agent1: "Rewrite with more empathy."
-    Agent1-->>Orchestrator: "We deeply apologize, but refunds are permitted within 14 days."
-    Orchestrator->>Agent3: "Verify facts."
-    Agent3-->>Orchestrator: "Tone changed policy nuance. Researcher must rewrite."
-    Note over Orchestrator,Agent3: Autonomous agents ping-pong 85 times!<br/>Each customer query burns 420 LLM calls ($2.80 per question).<br/>OpenAI rate limit tokens hit 429 Too Many Requests.
-    Ingress-->>User: HTTP 504 Gateway Timeout (After 90 seconds)
+    U->>O: "What is your refund policy?"
+    O->>A: Researcher drafts: "14 days." -> Tone Checker: "Too blunt"
+    O->>A: Researcher rewrites -> Fact Verifier: "Nuance changed"
+    Note over O,A: Ping-pong 85 times (420 calls, $2.80/query)<br/>Rate limits hit 429 Too Many Requests
+    O-->>U: 504 Gateway Timeout (90s)
 ```
 
 ### The Post-Mortem

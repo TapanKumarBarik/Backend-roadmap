@@ -16,29 +16,25 @@
 
 LLM JSON generation has evolved across three distinct technological generations:
 
+**Tier 1: Prompted JSON (Unconstrained, ~85% Reliable)**
+
 ```mermaid
 flowchart TD
-    subgraph Tier1 ["Tier 1: Prompted JSON (Unconstrained)"]
-        p1["Prompt: 'Respond only in JSON'"] --> llm1["Unconstrained Next-Token Decoding"]
-        llm1 --> out1["Output: Often includes markdown '```json', hallucinated keys, or syntax errors"]
-        note1["Reliability: ~85% (Fails unpredictably in production)"]
-        p1 -.-> note1
-    end
+    p1["Prompt: 'Respond in JSON'"] --> llm1["Unconstrained Decoding"] --> out1["Markdown fences or syntax errors"]
+```
 
-    subgraph Tier2 ["Tier 2: JSON Mode (Syntactic Validity Only)"]
-        p2["response_format: { type: 'json_object' }"] --> llm2["Syntactic JSON Enforcer"]
-        llm2 --> out2["Output: Valid JSON, but ANY shape or schema!"]
-        note2["Reliability: Valid syntax, zero schema guarantees"]
-        p2 -.-> note2
-    end
+**Tier 2: JSON Mode (Syntactic Validity Only)**
 
-    subgraph Tier3 ["Tier 3: Structured Outputs (Constrained Grammar Decoding)"]
-        p3["response_format: { type: 'json_schema', strict: true }"] --> dfa["Deterministic Finite Automaton (CFG Grammar Mask)"]
-        dfa --> llm3["Logit Mask: Non-compliant tokens masked to -∞"]
-        llm3 --> out3["Output: 100% Guaranteed Schema Adherence"]
-        note3["Reliability: Deterministic grammar enforcement"]
-        dfa -.-> note3
-    end
+```mermaid
+flowchart TD
+    p2["type: 'json_object'"] --> llm2["Syntactic Enforcer"] --> out2["Valid JSON, arbitrary schema"]
+```
+
+**Tier 3: Structured Outputs (Constrained Grammar)**
+
+```mermaid
+flowchart LR
+    p3["type: 'json_schema'<br/>strict: true"] --> dfa["CFG Grammar<br/>Logit Mask (-inf)"] --> out3["100% Schema<br/>Adherence"]
 ```
 
 ### Grammar-Constrained Logit Masking Mechanics
@@ -48,16 +44,16 @@ During autoregressive generation with `strict: true`, the inference engine conve
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Engine as LLM Generation Loop
-    participant Masker as Grammar Constraint Engine (CFG/DFA)
-    participant Vocab as Softmax Logits Distribution
+    participant Engine as LLM Loop
+    participant Masker as CFG Masker
+    participant Vocab as Softmax Logits
 
-    Note over Engine: Current Prefix: '{"user_id": 104, "status": "'
-    Note over Masker: Schema rule: status MUST be one of ["ACTIVE", "SUSPENDED"]
-    Engine->>Masker: Query permissible next tokens for state
-    Masker->>Vocab: Apply Logit Mask:<br/>Only tokens matching 'ACTIVE' or 'SUSPENDED' retain valid scores.<br/>All other 128,000 vocabulary tokens set to -inf!
-    Vocab-->>Engine: Softmax sample guarantees token is either 'ACTIVE' or 'SUSPENDED'
-    Note over Engine: Model is physically incapable of emitting an unapproved enum!
+    Note over Engine: Prefix: '{"user_id": 104, "status": "'
+    Note over Masker: Rule: status in ["ACTIVE", "SUSPENDED"]
+    Engine->>Masker: Query valid tokens for state
+    Masker->>Vocab: Mask non-matching 128k tokens to -inf
+    Vocab-->>Engine: Sample 'ACTIVE' or 'SUSPENDED' only
+    Note over Engine: Model cannot emit invalid enum!
 ```
 
 ---
@@ -88,18 +84,16 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Queue as Kafka Transaction Queue
-    participant Worker as Payment Reconciliation Pod
-    participant API as OpenAI API (strict=false)
-    participant DB as Postgres Ledger
+    participant Queue as Kafka Queue
+    participant Worker as Payment Worker
+    participant API as OpenAI (strict=false)
 
     Queue->>Worker: Ingest Transaction #9921
-    Worker->>API: POST /chat/completions (response_format=json_schema, strict: false)
-    Note over API: Model omits 'merchant_category_code' and invents 'category_name'.<br/>Because strict: false, the API permits output!
-    API-->>Worker: HTTP 200 OK<br/>'{"tx_id": 9921, "category_name": "Retail"}'
-    Worker->>Worker: Parse JSON -> tx.merchant_category_code is NULL!
-    Worker->>Worker: tx.getMerchantCategoryCode().toUpperCase() -> CRASH: NullPointerException
-    Worker-->>Queue: Process terminated (Pod crash loop)
+    Worker->>API: POST (json_schema, strict: false)
+    Note over API: Omits merchant_category_code,<br/>invents category_name (permitted!)
+    API-->>Worker: '{"tx_id": 9921, "category_name": "Retail"}'
+    Worker->>Worker: getMerchantCategoryCode() -> NullPointerException
+    Worker-->>Queue: Pod crash loop
 ```
 
 ### The Architectural Hardening & Fix

@@ -21,29 +21,32 @@ This module verifies Llama's actual architectural deltas from GPT-2 (module 07) 
 
 ### Architectural Shift: GPT-2 (2019) vs. Llama-Architecture (2023+)
 
-```mermaid
-flowchart LR
-    subgraph GPT2Block["GPT-2 Block (Module 07)"]
-        G1["Learned Absolute Pos Embeddings (n_positions=1024)"] --> G2["LayerNorm (Subtracts Mean + Variance Rescale)"]
-        G2 --> G3["Multi-Head Attention (n_head=12, 1:1 K/V)"]
-        G3 --> G4["gelu_new Activation + Linear Bias Enabled"]
-    end
+**GPT-2 Block (Module 07)**
 
-    subgraph LlamaBlock["Llama-Architecture Block (TinyLlama-1.1B Config)"]
-        L1["Rotary Position Embeddings (RoPE, rope_theta=10000.0)"] --> L2["RMSNorm (Skips Mean Subtraction, Rescales RMS Only)"]
-        L2 --> L3["Grouped-Query Attention (32 Q Heads Share 4 KV Heads)"]
-        L3 --> L4["silu / SwiGLU Gating + No Linear Biases (False)"]
-    end
+```mermaid
+flowchart TD
+    G1["Learned Absolute Pos<br/>(n_positions=1024)"] --> G2["LayerNorm<br/>(Mean Sub + Var Rescale)"]
+    G2 --> G3["Multi-Head Attention<br/>(12 Heads, 1:1 K/V)"]
+    G3 --> G4["gelu_new + Linear Bias"]
+```
+
+**Llama-Architecture Block (TinyLlama-1.1B Config)**
+
+```mermaid
+flowchart TD
+    L1["Rotary Pos Embeddings<br/>(RoPE, theta=10000.0)"] --> L2["RMSNorm<br/>(Rescales RMS Only)"]
+    L2 --> L3["Grouped-Query Attention<br/>(32 Q Share 4 KV Heads)"]
+    L3 --> L4["silu / SwiGLU + No Bias"]
 ```
 
 ### "Open Source" vs. "Open-Weight" Commercial License Gate
 
 ```mermaid
 flowchart TD
-    Access["Download Weights (Llama 2 / Llama 3)"] --> LegalCheck{"Product MAU Above 700 Million?"}
-    LegalCheck -->|Below 700M MAU| Permitted["Commercial Use Permitted Under Meta License Terms"]
-    LegalCheck -->|Greater Than 700M MAU| Restricted["Must Request Separate License From Meta (Sole Discretion)"]
-    OSICheck["OSI Open Source (MIT / Apache-2.0)"] --> NoGate["No MAU Threshold + Training Data/Recipe Typically Open"]
+    Access["Download Weights<br/>(Llama 2 / Llama 3)"] --> LegalCheck{"Product MAU > 700M?"}
+    LegalCheck -->|"Below 700M"| Permitted["Commercial Use Permitted<br/>Under Meta License"]
+    LegalCheck -->|"Above 700M"| Restricted["Request Separate License<br/>From Meta (Sole Discretion)"]
+    OSICheck["OSI Open Source<br/>(MIT / Apache-2.0)"] --> NoGate["No MAU Threshold +<br/>Data/Recipe Open"]
 ```
 
 ---
@@ -194,16 +197,14 @@ Simultaneously, the product team marked the model "open source" in internal comp
 sequenceDiagram
     autonumber
     participant Eng as Inference Team
-    participant Kernel as Custom Norm Kernel
-    participant Model as Llama-Arch Checkpoint (32 Layers)
-    participant Legal as Product Legal Gate
+    participant Model as Kernel + Llama (32L)
+    participant Legal as Legal Gate
 
-    Eng->>Kernel: Ships norm kernel with (x - mean) subtraction left enabled
-    Kernel->>Model: Feeds mean-centered vectors across 32 residual blocks
-    Model-->>Eng: Outputs drift silently - JSON parse failure jumps 18%
-    Eng->>Legal: Submits deployment ticket labeled Open Source MIT-like
-    Legal->>Legal: Audits Meta Llama 2 License text for MAU clause
-    Legal-->>Eng: BLOCKED - Product exceeds 700M MAU without separate Meta license
+    Eng->>Model: Ship norm kernel with (x - mean) enabled
+    Model-->>Eng: Outputs drift - JSON parse fails +18%
+    Eng->>Legal: Submit deploy ticket labeled Open Source
+    Legal->>Legal: Audit Meta Llama 2 License MAU clause
+    Legal-->>Eng: BLOCKED - >700M MAU needs Meta license
 ```
 
 #### Root Cause Analysis

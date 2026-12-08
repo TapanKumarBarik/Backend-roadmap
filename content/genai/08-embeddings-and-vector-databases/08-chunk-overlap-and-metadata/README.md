@@ -19,37 +19,23 @@ In production retrieval systems, two silent failure modes degrade vector quality
 
 **Sliding Window Overlap** and **Structured Metadata Records** resolve these failures by replicating boundary context and attaching cryptographic provenance to every vector.
 
+**Step 1: Sliding Window Chunker ($S=100, O=25$)**
+
 ```mermaid
 flowchart TD
-    subgraph RawDoc["Raw Document: Length W Tokens"]
-        D["Multi-Section Technical Guide"]
-    end
+    D["Raw Document (W Tokens)"] --> C1["Chunk 1: [0 .. 100]"]
+    C1 -->|"Stride D = 75, Overlap O = 25"| C2["Chunk 2: [75 .. 175]"]
+    C2 -->|"Stride D = 75, Overlap O = 25"| C3["Chunk 3: [150 .. 250]"]
+```
 
-    subgraph Splitter["Sliding Window Chunker with Overlap O"]
-        direction TB
-        C1["Chunk 1: Tokens [0 .. S]<br/>Window Size S = 100, Overlap O = 25"]
-        C2["Chunk 2: Tokens [75 .. 175]<br/>Stride D = S - O = 75"]
-        C3["Chunk 3: Tokens [150 .. 250]<br/>Replicates Boundary Tokens"]
-        D --> C1 & C2 & C3
-    end
+**Step 2: Rich Chunk Metadata Record & Vector Storage**
 
-    subgraph RecordSchema["Rich Chunk Metadata Record"]
-        direction TB
-        IDs["Identities: chunk_id (Stable SHA-256), doc_id, source_uri"]
-        Hierarchy["Context: heading_path ('Docs > API > Auth')"]
-        Spans["Offsets: start_char, end_char, chunk_index"]
-        Security["Governance: acl ('role:engineer', 'tenant:acme')"]
-        Lineage["Model Integrity: embed_model, content_hash, embed_key"]
-    end
-
-    subgraph Storage["Vector Database & Checkpoint Engine"]
-        VDB["Indexed Vectors (Embed with Prepended Context Header)"]
-        Dedup["Deduplication & Merge Filter"]
-    end
-
-    C1 & C2 & C3 --> RecordSchema
-    RecordSchema --> VDB
-    VDB --> Dedup
+```mermaid
+flowchart TD
+    IDs["IDs: chunk_id, doc_id, source_uri"] --> Hierarchy["Context: heading_path ('Docs > API')"]
+    Hierarchy --> Spans["Offsets: start_char, end_char"]
+    Spans --> Security["Governance: acl ('tenant:acme')"]
+    Security --> VDB["Vector DB -> Dedup Filter"]
 ```
 
 ### The Mathematics of Overlap and Index Inflation
@@ -68,17 +54,14 @@ Let $S$ be chunk size in tokens, and $O$ be the overlap tokens between consecuti
 sequenceDiagram
     autonumber
     participant Client as Search Query
-    participant Ret as Vector Retriever
-    participant Merge as Duplicate Passage Merging Layer
+    participant Ret as Retriever & Merger
     participant LLM as Generative Model
 
-    Client->>Ret: Query: "What committee approved the reactor?"
-    Ret->>Ret: Cosine Top-5 Retrieval
-    Note over Ret: Chunk 1 (Tokens 50..150): cos = 0.89<br/>Chunk 2 (Tokens 100..200): cos = 0.87 (60% duplicate text!)
-    Ret->>Merge: Pass 5 raw overlapping chunks
-    Note over Merge: Merge overlapping ranges from same doc_id into continuous passage [50..200]
-    Merge-->>LLM: Pass Deduplicated, Non-Redundant Passages
-    LLM-->>Client: Clean, non-redundant synthesis without hallucination
+    Client->>Ret: "What committee approved the reactor?"
+    Note over Ret: Cosine Top-5 returns Chunk 1 [50..150]<br/>and Chunk 2 [100..200] (60% overlap!)
+    Note over Ret: Merge overlapping ranges -> [50..200]
+    Ret->>LLM: Pass deduplicated continuous passage
+    LLM-->>Client: Clean synthesis without redundancy
 ```
 
 ---
@@ -120,17 +103,16 @@ The user confirmed the exact existence of the confidential merger negotiations a
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Attacker as Tenant B User (Malicious)
+    participant Attacker as Tenant B User
     participant App as Application API
-    participant VDB as Vector Database (No Pre-filter)
+    participant VDB as Vector DB (No Pre-filter)
 
-    Attacker->>App: Query: "Acme Corp confidential merger terms"
-    App->>VDB: ANN Top-10 Vector Search (Global Index)
-    VDB-->>App: Returns 10 Chunks belonging to Tenant A (cos = 0.94)
-    Note over App: Post-Filtering in Memory: Tenant B != Tenant A!
-    App->>App: Discard all 10 chunks (Result Starvation)
-    App-->>Attacker: "0 results found (10 confidential matches blocked)"
-    Note over Attacker: Information Oracle Leaked: Confirms Merger Document Exists!
+    Attacker->>App: "Acme Corp confidential merger terms"
+    App->>VDB: ANN Top-10 Search (Global Index)
+    VDB-->>App: 10 Chunks from Tenant A (cos=0.94)
+    Note over App: Post-Filter: Tenant B != Tenant A, discard all 10
+    App-->>Attacker: "0 results (10 matches blocked)"
+    Note over Attacker: Side-channel leak confirms merger doc exists!
 ```
 
 **Root Cause**:

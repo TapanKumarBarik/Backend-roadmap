@@ -28,13 +28,10 @@ Passing raw `reranked[:5]` strings joined by `"\n\n"` straight into an LLM promp
 Context assembly is a deterministic, CPU-bound orchestration stage sitting between Stage-2 reranking (`Module 09`) and LLM invocation:
 
 ```mermaid
-flowchart LR
-    R["Stage-2 Reranked Chunks"] --> Dedup["1. Shingle / Span Deduplication"]
-    Dedup --> MMR["2. MMR Diversity Selection (lambda)"]
-    MMR --> Parent["3. Small-to-Big Parent Expansion + Token Budget"]
-    Parent --> Order["4. U-Curve Bookend Ordering (1, 3, ..., 4, 2)"]
-    Order --> Sanitize["5. Escape XML/Tag Delimiters"]
-    Sanitize --> Prompt["6. Prefix-Pinned Envelope: Static System -> Context -> Query"]
+flowchart TD
+    R["Stage-2 Reranked Chunks"] --> A["1. Shingle Dedup -> 2. MMR Diversity"]
+    A --> B["3. Parent Expansion -> 4. Bookend (1,3..4,2)"]
+    B --> C["5. Escape XML -> 6. Prefix-Pinned Envelope"]
 ```
 
 ### Strict Token Budget Accounting
@@ -128,17 +125,15 @@ Two defects blew up in production simultaneously:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Attacker as External Ticket Submitter
-    participant Index as Support Ticket Vector Index
-    participant Asm as Vulnerable Context Assembler
+    actor Attacker as External Submitter
+    participant Asm as Vulnerable Assembler
     participant LLM as Frontier Generator
 
-    Attacker->>Index: Files ticket containing closing tag breakout payload
-    Note over Asm: Prepends dynamic UTC timestamp at byte 0 of system prompt
-    Asm->>Index: Retrieves top-k support chunks including attacker ticket
-    Asm->>LLM: Sends unescaped XML context after dynamic timestamp prefix
-    Note over LLM: Prefix cache misses (0% hit rate) and model follows injected override tag
-    LLM-->>Asm: Emits internal runbook secrets inside customer triage draft
+    Attacker->>Asm: Ticket with closing tag breakout payload
+    Note over Asm: Prepends dynamic UTC timestamp at byte 0,<br/>sends unescaped XML context
+    Asm->>LLM: Prompt with unescaped breakout tag
+    Note over LLM: 0% prefix cache hit — follows injected override!
+    LLM-->>Asm: Emits internal runbook secrets in draft
 ```
 
 ### Root Cause Analysis

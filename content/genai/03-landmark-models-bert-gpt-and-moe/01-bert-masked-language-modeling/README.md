@@ -25,23 +25,26 @@ Causal language modeling (predict the next token from only what came before) str
 
 **Masked language modeling solves this paradox:** instead of predicting the next token, BERT hides a random `15%` subset of input tokens (replacing most with `[MASK]`, [Track 01, Module 09](../../01-tokens-and-language-modeling/09-special-tokens/README.md)) and predicts *those corrupted positions* using unrestricted bidirectional context. There is no "future" hidden by an attention mask, because the target token has been physically replaced inside the input sequence itself.
 
+**Why Bidirectional + Next-Token Prediction Fails**
+
 ```mermaid
 flowchart TD
-    subgraph Cheat["Broken Idea: Bidirectional Attention + Next-Token Prediction"]
-        C1["Input Sequence Visible Everywhere"] --> C2["Token t sees Token t+1 via Unmasked Attention"]
-        C2 --> C3["Trivial Identity Leak: Loss hits 0 without Language Understanding"]
-    end
+    C1["Input Sequence Visible Everywhere"] --> C2["Token t sees Token t+1<br/>via Unmasked Attention"]
+    C2 --> C3["Trivial Identity Leak:<br/>Loss hits 0 without Understanding"]
+```
 
-    subgraph MLM["BERT Solution: Input Corruption + Bidirectional Attention"]
-        M1["Original Tokens: The capital of France is paris ."] --> M2["Select 15 percent of Tokens"]
-        M2 -->|80 percent of selected| R1["Replace with MASK token"]
-        M2 -->|10 percent of selected| R2["Replace with Random Vocab Token"]
-        M2 -->|10 percent of selected| R3["Keep Original Token Unchanged"]
-        R1 --> M3["Unmasked Bidirectional Transformer Stack"]
-        R2 --> M3
-        R3 --> M3
-        M3 --> M4["Predict Original Token ONLY at Selected 15 percent Positions"]
-    end
+**BERT Solution: 80/10/10 Input Corruption + Bidirectional Attention**
+
+```mermaid
+flowchart TD
+    M1["The capital of France is paris ."] --> M2["Select 15% of Tokens"]
+    M2 -->|"80%"| R1["MASK Token"]
+    M2 -->|"10%"| R2["Random Token"]
+    M2 -->|"10%"| R3["Keep Original"]
+    R1 --> M3["Unmasked Bidirectional Stack"]
+    R2 --> M3
+    R3 --> M3
+    M3 --> M4["Predict Original at Selected 15% Only"]
 ```
 
 ### Verified: Real BERT Correctly Fills In a Masked Token Using Context
@@ -81,10 +84,10 @@ tours       9.72
 This check directly separates genuine bidirectional understanding from models restricted solely to words *before* the blank (as a causal GPT-style model is):
 
 ```mermaid
-flowchart LR
-    Prefix["Identical Left Structure: He verb ... the MASK token and"] --> Split{"Right-Side Context Branch"}
-    Split -->|"watched the fish swim in the water"| WaterPred["Top Logits: pool, water, lake"]
-    Split -->|"withdrew some cash from the teller"| BankPred["Top Logits: bank, lobby, office"]
+flowchart TD
+    Prefix["Identical Left Structure:<br/>He verb ... the MASK and"] --> Split{"Right-Side Context"}
+    Split -->|"watched the fish swim in water"| WaterPred["Top Logits:<br/>pool, water, lake"]
+    Split -->|"withdrew cash from the teller"| BankPred["Top Logits:<br/>bank, lobby, office"]
 ```
 
 ```python
@@ -155,20 +158,18 @@ To ship an in-house search autocomplete widget without deploying a new decoder m
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Search Client
+    actor User as Client
     participant API as Autocomplete API
-    participant BERT as BertForMaskedLM Service
-    participant Monitor as Telemetry & Alerts
+    participant BERT as BertForMaskedLM
 
-    User->>API: Query prefix "best coffee grinder for"
-    API->>BERT: Append 6 trailing MASK tokens and run pass 1
-    Note over BERT: Right-side context is 100 percent MASK placeholders
-    loop 6 Full Bidirectional Encoder Passes
-        BERT-->>API: Emits repetitive filler tokens without KV reuse
+    User->>API: Query "best coffee grinder for"
+    API->>BERT: Append 6 MASK tokens (pass 1)
+    Note over BERT: Right context is 100% MASK
+    loop 6 Bidirectional Passes
+        BERT-->>API: Emits filler without KV reuse
     end
-    API-->>User: Returns degraded suggestion at 4.3x latency
-    Monitor->>API: Fires CTR drop and GPU saturation alert
-    Note over API: Rolled back to prefix trie plus distilled causal decoder
+    API-->>User: Degraded result at 4.3x latency
+    Note over API,BERT: Rolled back to trie + causal decoder
 ```
 
 ### Root Cause Analysis

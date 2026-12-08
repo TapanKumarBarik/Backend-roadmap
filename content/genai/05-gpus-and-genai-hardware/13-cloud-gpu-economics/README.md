@@ -22,19 +22,22 @@
 
 **Why it matters.** A cloud GPU bills while allocated, not while producing tokens. Most of the gap between a cheap and an expensive deployment of the exact same model comes from idle time and batch concurrency, not hourly hardware rates.
 
+**Step 1: Where Paid GPU Hours Go**
+
 ```mermaid
 flowchart LR
-    Hour["One Paid GPU Hour"] --> Busy["Busy Generating Tokens (Earns Output)"]
-    Hour --> Idle["Idle: Zero Traffic or Warm Replica (Still Billed)"]
-    Hour --> Startup["Cold Start and Spot Restarts (Billed, Zero Output)"]
+    Hour["One Paid<br/>GPU Hour"] --> Busy["Busy: Generating<br/>Tokens (Earns Output)"]
+    Hour --> Idle["Idle: Zero Traffic /<br/>Warm Replica (Billed)"]
+    Hour --> Startup["Startup: Cold Start /<br/>Spot Restarts (Billed)"]
+```
 
-    Busy --> Denom1["Throughput x Batch Effect (Quantization and Paged KV)"]
-    Idle --> Denom2["Utilization Busy Fraction (Scale to Zero or Share)"]
-    Startup --> Denom3["Spot Useful Fraction f (Checkpoints and Local Weights)"]
+**Step 2: Useful-Token Denominator & Cost Formula**
 
-    Denom1 --> Formula["Cost per 1M Tokens = Hourly Price / (tok/s x 3600 x busy x f) x 1e6"]
-    Denom2 --> Formula
-    Denom3 --> Formula
+```mermaid
+flowchart LR
+    Denom1["Throughput x Batch<br/>(Quant & Paged KV)"] --> Formula["Cost / 1M Tokens =<br/>Hourly Price /<br/>(tok/s x 3600 x busy x f) x 1e6"]
+    Denom2["Busy Fraction<br/>(Scale-to-Zero / Share)"] --> Formula
+    Denom3["Spot Useful f<br/>(Checkpoints & Local)"] --> Formula
 ```
 
 ### The Core Bridge Formula
@@ -129,26 +132,35 @@ With a 24-hour checkpoint interval, every single preemption wiped out 100% of pr
 
 #### The Failure Sequence Diagram
 
+**Part 1: Preemption Loop Without Checkpoints**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Job as Training Orchestrator
-    participant Spot as Spot GPU Node Pool (us-central1)
-    participant S3 as External Object Bucket (us-east-1)
-    participant Disk as Detached Block Storage Volumes
-    participant FinOps as Cloud Billing Alerting
+    participant Job as Orchestrator
+    participant Spot as 8x Spot Pool (T=24h)
+    participant S3 as Remote Bucket
 
-    Job->>Spot: Provision 8x Spot GPUs (checkpoint interval T = 24h)
-    loop Repeated Every ~4.5 Hours All Weekend
-        Spot->>S3: Pull 140 GB base model across cross-cloud egress link
-        Note over Spot: Spends 5+ min billed idle pulling weights
-        Spot->>Spot: Trains steps 1 to 1,800 (never reaches T = 24h checkpoint)
-        Spot-->>Job: GCP Preemption notice (0-30s shutdown window)
-        Note over Spot: Unsaved training progress discarded and VM killed
-        Job->>Spot: Auto-restarts job from step 0 on fresh Spot VM
+    Job->>Spot: Provision 8x Spot GPUs (T=24h ckpt)
+    loop Every ~4.5 Hours
+        Spot->>S3: Pull 140 GB model over egress (5+ min idle)
+        Spot->>Spot: Train steps 1..1800 (< 24h ckpt)
+        Spot-->>Job: Preemption -> progress lost, restart step 0
     end
-    Note over Disk: Old VMs leave 12 TB detached EBS/PD disks billing 24/7
-    FinOps-->>Job: SEV-1 Alert - USD 6,400 spent with zero checkpoints saved
+```
+
+**Part 2: Orphaned Disks & FinOps Alert**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Spot as Terminated Spot VMs
+    participant Disk as Detached Block Disks
+    participant FinOps as Billing Alerting
+
+    Note over Spot: Repeated restarts leave VMs killed
+    Spot->>Disk: Leaves 12 TB detached EBS/PD billing 24/7
+    FinOps-->>Disk: SEV-1 Alert: USD 6,400 spent, 0 ckpts saved
 ```
 
 #### Root Cause Analysis

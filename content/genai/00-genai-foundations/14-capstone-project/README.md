@@ -14,30 +14,21 @@ The Capstone Project for GenAI Foundations is an engineering artifact that prece
 
 Before allocating engineering resources or subscribing to expensive GPU clusters, an AI Engineer must rigorously evaluate whether the proposed use case is mathematically, operationally, and economically viable.
 
+**Step 1: Problem Baseline & Atomic Task Decomposition**
+
 ```mermaid
 flowchart TD
-    subgraph Intake["1. Problem Definition & Human Baseline"]
-        Problem["Business Problem & User Friction"] --> HumanCost["Quantify Manual Human Cost<br/>(Hours/week * Hourly rate)"]
-    end
+    Problem["Business Problem & Manual Cost (hrs/wk * rate)"] --> Decomp["Atomic Task Decomposition"]
+    Decomp --> Tasks["A: Extraction (JSON) | B: Grounded RAG | C: Math (Code)"]
+```
 
-    subgraph Decomposition["2. Atomic Task Decomposition"]
-        HumanCost --> Decomp["Split Workflow into Discrete Steps"]
-        Decomp --> T1["Task A: Extraction (JSON Schema)"]
-        Decomp --> T2["Task B: Grounded Retrieval (RAG)"]
-        Decomp --> T3["Task C: Deterministic Math (Classical Code)"]
-    end
+**Step 2: Mechanical Verification & Economics**
 
-    subgraph Validation["3. Mechanical Verification Strategy"]
-        T1 & T2 & T3 --> VerifyGate{"Can output be mechanically verified?"}
-        VerifyGate -->|Yes: Schema / Unit Test| Feasible["High Feasibility (Automate with Evals)"]
-        VerifyGate -->|No: Subjective Prose| HighRisk["High Risk (Requires Human-in-the-Loop)"]
-    end
-
-    subgraph Economics["4. Economics & Operational Guardrails"]
-        Feasible --> CostModel["Token Economics & Latency Sizing (FLOPs / QPS)"]
-        CostModel --> SafetyPlan["Prompt Injection & Data Privacy Defense"]
-        SafetyPlan --> GoNoGo{"Final Go / No-Go Decision Gate"}
-    end
+```mermaid
+flowchart TD
+    Tasks["Tasks A, B, C"] --> Gate{"Mechanically verifiable?"}
+    Gate -->|Yes| Feasible["High Feasibility (Automate + Cost/Latency Sizing)"]
+    Gate -->|No| HighRisk["High Risk (Human-in-the-Loop + Safety Gate)"]
 ```
 
 ---
@@ -71,20 +62,16 @@ ROOT CAUSE: A healthcare SaaS startup attempted to build an end-to-end autonomou
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Exec as Healthcare SaaS Executives
-    participant Team as ML Development Team
-    participant LLM as Unbounded GPT-4 Endpoint
-    participant MD as Medical Doctor Beta Testers
+    participant T as ML Team
+    participant L as Unbounded GPT-4
+    participant M as Beta Physicians
 
-    Exec->>Team: "Build an AI that reads doctor notes and automatically prescribes medication."
-    Note over Team: Team skips task decomposition.<br/>Builds single prompt with no schema validation.
-    Team->>LLM: "Read patient note: {note}. Output prescription dosage."
-    Note over Team: 6 months of frontend and backend integration built around this single prompt.<br/>$600k invested in cloud compute and salaries.
-    Team->>MD: Beta deployment to 50 hospital physicians
-    MD->>Team: Test Case: Pediatric patient with penicillin allergy
-    Note over LLM: LLM hallucinates an adult dosage of amoxicillin (8% failure rate)!
-    MD->>Exec: "This system is a lethal malpractice liability. Shut it down immediately."
-    Exec->>Team: Project immediately terminated. Entire development team restructured.
+    T->>L: "Read patient note, output prescription dosage"
+    Note over T: 6 months & $600k built around 1 prompt (no schema)
+    T->>M: Beta deploy to 50 physicians
+    M->>T: Pediatric patient with penicillin allergy
+    Note over L: Hallucinates adult amoxicillin dosage (8% failure)
+    M-->>T: "Lethal malpractice liability — shut down now"
 ```
 
 ### The Post-Mortem

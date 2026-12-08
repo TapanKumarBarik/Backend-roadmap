@@ -22,28 +22,24 @@ Module 12 verified that LoRA trains a tiny fraction of a model's parameters — 
 
 In QLoRA, memory storage precision and compute precision are **decoupled**: the frozen weight matrix rests in GPU VRAM as 4-bit NF4 indices alongside double-quantized FP8 block scales, is briefly unpacked to BF16 inside SRAM registers for each layer's matrix multiply, and is immediately discarded afterward so full-precision base weights never materialize simultaneously across the model.
 
+**Part 1: 4-bit NF4 Storage & On-The-Fly Dequantization**
+
 ```mermaid
-flowchart LR
-    subgraph Storage["GPU VRAM Storage (Frozen 4-bit NF4 Base)"]
-        NF4["Packed NF4 Weights (4 bits/param)"]
-        DQ["Double-Quantized Scales (FP8 blk 64, FP32 blk 256)"]
-        NF4 --> Deq
-        DQ --> Deq
-    end
+flowchart TD
+    NF4["Packed NF4 Weights (4 bits/param)"] --> Deq["Dequantize-on-the-Fly to BF16"]
+    DQ["Double-Quantized Scales (FP8 blk 64, FP32 blk 256)"] --> Deq
+    Deq --> BaseGEMM["Base Matmul (W_BF16 * x), then discard W_BF16"]
+    X["Input x (BF16)"] --> BaseGEMM
+```
 
-    subgraph Compute["On-The-Fly Compute (BF16 Tensor Cores)"]
-        X["Input Activation x (BF16)"] --> BaseGEMM["Base Matmul (Dequantized W_BF16 * x)"]
-        Deq["Dequantize-on-the-Fly to BF16"] --> BaseGEMM
-        BaseGEMM -->|"Discard W_BF16 immediately"| Sum["Sum (+)"]
-        X --> LoraPath["Trainable LoRA A and B (BF16)"]
-        LoraPath --> Sum
-    end
+**Part 2: LoRA Path & Paged Optimizer**
 
-    subgraph Optim["Paged Optimizer (Unified Memory)"]
-        LoraPath <-->|"AdamW 8-bit state pages to CPU on spikes"| Paged["CUDA Unified Memory Paged AdamW"]
-    end
-
-    Sum --> Out["Output y (BF16)"]
+```mermaid
+flowchart TD
+    X2["Input x (BF16)"] --> LoraPath["Trainable LoRA A & B (BF16)"]
+    BaseOut["Base Matmul Output"] --> Sum["Sum (+) -> Output y (BF16)"]
+    LoraPath --> Sum
+    LoraPath <-->|"AdamW 8-bit state pages to CPU"| Paged["CUDA Unified Memory Paged AdamW"]
 ```
 
 ### The combination: a quantized frozen base + full-precision trainable adapters
@@ -240,17 +236,15 @@ An infrastructure engineer configured QLoRA to fine-tune a large custom transfor
 
 ```mermaid
 sequenceDiagram
+    autonumber
     participant Config as BitsAndBytesConfig
-    participant Model as 70B Base Model
-    participant Kernel as Dequantize-on-the-Fly GEMM
+    participant Model as 70B + Dequant GEMM
     participant GPU as 48GB GPU VRAM
 
-    Config->>Model: Run 1 quantizes nn.Linear only (misses custom projections)
-    Model->>GPU: 35 percent heavy weights stay BF16 causing CUDA OOM
-    Note over Config: Run 2 fixes layers but defaults compute_dtype to float16
-    Kernel->>Kernel: Dequantizes NF4 to FP16 and hits exponent overflow NaN
-    Note over Config: Fix enforces nf4 + double_quant + bfloat16 + paged_adamw_8bit
-    Config->>GPU: Steady 36.1 GB base + paged spikes completes cleanly
+    Config->>Model: Run 1 quantizes nn.Linear only
+    Model->>GPU: 35% weights stay BF16 -> CUDA OOM
+    Note over Config: Run 2 uses fp16 compute -> NaN overflow
+    Config->>GPU: Fix (nf4 + double_quant + bf16 + paged_adamw) -> 36.1GB OK
 ```
 
 ### Root Cause Analysis

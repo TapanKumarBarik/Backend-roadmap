@@ -16,52 +16,67 @@
 
 Every LLM provider API follows the standard client-server request-response exchange. The server maintains no conversational state between requests; every historical turn must be re-transmitted on each invocation:
 
+**Step 1: Edge Gateway & Auth Validation**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as Backend Service (Client)
-    participant Gateway as OpenAI Edge Gateway (Cloudflare / Envoy)
-    participant Auth as Auth & Rate Limit Engine
-    participant LLM as Model Inference Cluster (vLLM / Triton)
+    participant Client as Backend Service
+    participant Gateway as Edge Gateway
+    participant Auth as Auth & Rate Limit
 
-    Client->>Gateway: POST /v1/chat/completions<br/>Authorization: Bearer sk-proj-...<br/>X-Client-Request-Id: client-uuid-1234
-    Note over Gateway: Ingests payload & attaches telemetry
-    Gateway->>Auth: Validate API Key, Organization & Spend Quota
+    Client->>Gateway: POST /v1/chat/completions
+    Gateway->>Auth: Validate key, org & quota
     alt Invalid Key or Quota Exhausted
-        Auth-->>Gateway: 401 Unauthorized / 429 Insufficient Quota
-        Gateway-->>Client: HTTP 401/429 JSON Error + x-request-id
-    else Auth Success & Rate Limits OK
-        Auth-->>Gateway: OK (Tier 4, RPM=10,000, TPM=1,000,000)
-        Gateway->>LLM: Forward Tokenized Prompt & Sampling Params
-        Note over LLM: Autoregressive decoding generates tokens...<br/>finish_reason: "stop", usage: {prompt: 45, completion: 22}
-        LLM-->>Gateway: Completion Result + Token Metrics
-        Gateway-->>Client: HTTP 200 OK<br/>x-request-id: req_01j8x...<br/>openai-processing-ms: 412<br/>{"choices": [{"message": {"content": "..."}}], "usage": {...}}
+        Auth-->>Gateway: 401 / 429 Quota
+        Gateway-->>Client: HTTP 401/429 + x-request-id
+    else Auth & Limits OK
+        Auth-->>Gateway: OK (Tier 4, 10k RPM)
     end
+```
+
+**Step 2: Inference Execution & Response**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Client as Backend Service
+    participant Gateway as Edge Gateway
+    participant LLM as Inference Cluster
+
+    Gateway->>LLM: Forward tokenized prompt & params
+    Note over LLM: Autoregressive decoding<br/>finish_reason: "stop", usage: {45, 22}
+    LLM-->>Gateway: Completion result + token metrics
+    Gateway-->>Client: HTTP 200 OK (x-request-id, choices, usage)
 ```
 
 ### The Request Anatomy & Header Architecture
 
+**Request Anatomy (Headers & Payload)**
+
 ```mermaid
 flowchart TD
-    subgraph RequestStructure ["POST https://api.openai.com/v1/chat/completions"]
-        auth["Header: Authorization: Bearer $OPENAI_API_KEY"]
-        ct["Header: Content-Type: application/json"]
-        org["Header (Opt): OpenAI-Organization: org-xyz"]
-        proj["Header (Opt): OpenAI-Project: proj-abc"]
-        cReqId["Header (Opt): X-Client-Request-Id: uuid-v4"]
-        
-        body["JSON Payload: { model, messages, temperature, max_tokens }"]
+    subgraph Req ["POST /v1/chat/completions"]
+        direction TB
+        auth["Authorization: Bearer $KEY"]
+        ct["Content-Type + Opt Headers"]
+        body["JSON: { model, messages, temp }"]
+        auth --> ct --> body
     end
-    
-    subgraph ResponseStructure ["HTTP 200 Response Payload"]
-        headId["Header: x-request-id (Crucial for Debugging)"]
-        procMs["Header: openai-processing-ms"]
-        rlRem["Headers: x-ratelimit-remaining-requests/tokens"]
-        
-        resBody["JSON Body: { id, model, choices: [ { message, finish_reason } ], usage }"]
+```
+
+**Response Anatomy (Headers & Body)**
+
+```mermaid
+flowchart TD
+    subgraph Res ["HTTP 200 Response Payload"]
+        direction TB
+        headId["x-request-id (Debug ID)"]
+        procMs["openai-processing-ms"]
+        rlRem["x-ratelimit-remaining-*"]
+        resBody["JSON: { id, choices, usage }"]
+        headId --> procMs --> rlRem --> resBody
     end
-    
-    RequestStructure --> ResponseStructure
 ```
 
 ---
@@ -92,24 +107,34 @@ When integrating against remote model providers, triage errors based on **HTTP S
 - **Detection Time:** 18 minutes after an automated Git guardian webhook flagged a committed API key in a feature branch.
 - **Root Cause:** A developer testing locally committed `.env` containing a live `sk-proj-...` master key. The key was scraped within minutes by public GitHub scanners and consumed \$12,000 in unauthorized API credits before being revoked. Upon key revocation, the emergency hotfix restarted all 48 backend pods simultaneously; each pod aggressively queried AWS Secrets Manager at startup without caching, triggering Secrets Manager rate limiting (429) and leaving the entire cluster in a `CrashLoopBackOff` state.
 
+**Phase 1: Key Exposure & Immediate Revocation**
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant Dev as Feature Branch
-    participant Git as GitHub Repository
-    participant Scanner as Public Key Scanner
-    participant SecOps as Security Operations
-    participant K8s as Production Cluster
+    participant Git as GitHub Repo
+    participant Sec as Scanner / SecOps
+
+    Dev->>Git: git push (accidental .env with sk-proj-...)
+    Sec->>Git: Scrapes key in 45s -> Spams GPU endpoints
+    Note over Sec: Guardian webhook alerts SecOps.<br/>Key revoked immediately in OpenAI Dashboard.
+```
+
+**Phase 2: Cold-Start Thundering Herd (429 Cascade)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SecOps as Security Ops
+    participant K8s as K8s Cluster (48 Pods)
     participant SM as AWS Secrets Manager
 
-    Dev->>Git: git push (Includes accidental .env with sk-proj-...)
-    Scanner->>Git: Scrapes key within 45 seconds -> Spams GPU endpoints
-    SecOps->>SecOps: Detects breach -> Immediately revokes key in OpenAI Dashboard
     SecOps->>K8s: Trigger rolling restart with new secret ARN
-    Note over K8s: All 48 pods launch at once.<br/>Every pod requests secret simultaneously without local caching!
+    Note over K8s: All 48 pods launch simultaneously<br/>with zero local secret caching
     K8s->>SM: Batch 48x GetSecretValue requests
-    SM-->>K8s: HTTP 429 Too Many Requests (Rate limit exceeded)
-    K8s-->>SecOps: 48/48 Pods in CrashLoopBackOff! Production 100% Down.
+    SM-->>K8s: HTTP 429 Too Many Requests
+    K8s-->>SecOps: 48/48 Pods in CrashLoopBackOff
 ```
 
 ### The Architectural Hardening & Fix

@@ -18,31 +18,8 @@ A transformer block alternates strictly between two orthogonal operations: **Tok
 
 ```mermaid
 flowchart TD
-    subgraph AttentionStage ["Stage 1: Multi-Head Attention (Token Mixing)"]
-        tok1["Token 1 (pos 0)"]
-        tok2["Token 2 (pos 1)"]
-        tok3["Token 3 (pos 2)"]
-        
-        mha["Self-Attention Mechanism (W_Q, W_K, W_V)"]
-        
-        tok1 & tok2 & tok3 --> mha
-        mha --> out1["Contextualized Token 1"]
-        mha --> out2["Contextualized Token 2"]
-        mha --> out3["Contextualized Token 3"]
-    end
-    
-    subgraph FFNStage ["Stage 2: Position-Wise FFN (Channel Mixing & Factual Memory)"]
-        ffn1["FFN Instance (Shared Weights W_1, W_2)"]
-        ffn2["FFN Instance (Shared Weights W_1, W_2)"]
-        ffn3["FFN Instance (Shared Weights W_1, W_2)"]
-        
-        out1 --> ffn1 --> res1["Output Feature 1"]
-        out2 --> ffn2 --> res2["Output Feature 2"]
-        out3 --> ffn3 --> res3["Output Feature 3"]
-    end
-    
-    note["Zero Cross-Token Communication in FFN!<br/>Permuting tokens permutes FFN outputs identically."]
-    FFNStage -.-> note
+    MHA["Stage 1: Multi-Head Attention (Token Mixing)<br/>Tokens 1..3 attend across sequence -> Contextualized outputs"] --> FFN["Stage 2: Position-Wise FFN (Channel Mixing & Memory)<br/>Shared weights W_1, W_2 applied per-token independently"]
+    FFN --> Note["Zero cross-token communication in FFN"]
 ```
 
 ### The Modern SwiGLU Gated Feed-Forward Pipeline
@@ -54,22 +31,10 @@ FFN_SwiGLU(x) = ( Swish(x · W_gate) ⊙ (x · W_up) ) · W_down
 ```
 
 ```mermaid
-flowchart LR
-    x["Input Activation x ∈ R^(d_model)"]
-    
-    subgraph GatedMLP ["SwiGLU Gating Engine"]
-        wGate["W_gate: (d_model → d_ff)"]
-        wUp["W_up: (d_model → d_ff)"]
-        
-        swish["Swish/SiLU: σ(z) = z / (1 + e^(-z))"]
-        mult["Element-wise Multiplication ⊙"]
-        
-        wDown["W_down: (d_ff → d_model)"]
-    end
-    
-    x --> wGate --> swish
-    x --> wUp
-    swish & wUp --> mult --> wDown --> out["Output Activation y ∈ R^(d_model)"]
+flowchart TD
+    x["Input x in R^(d_model)"] --> Gate["W_gate -> Swish/SiLU: z/(1+e^-z)"]
+    x --> Up["W_up (d_model -> d_ff)"]
+    Gate & Up --> Mult["Element-wise Multiply ⊙"] --> Down["W_down (d_ff -> d_model) -> Output y"]
 ```
 
 ---
@@ -100,20 +65,15 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as API Gateway
-    participant Engine as vLLM Inference Worker
-    participant MHA as Attention Layer
-    participant FFN as SwiGLU FFN Layer
-    participant CUDA as GPU Memory Manager
+    participant Eng as vLLM Worker
+    participant FFN as SwiGLU FFN
+    participant CUDA as GPU Allocator
 
-    Client->>Engine: Batch Inference (Batch=16, SeqLen=4096)
-    Engine->>MHA: Forward(X) [16, 4096, 8192]
-    MHA-->>FFN: Output [16, 4096, 8192] (1.07 GB)
+    Eng->>FFN: Batch=16, Seq=4096, d_model=8192 (1.07 GB)
     FFN->>CUDA: Alloc(W_gate * X) -> [16, 4096, 28672] (3.76 GB)
     FFN->>CUDA: Alloc(W_up * X) -> [16, 4096, 28672] (3.76 GB)
-    CUDA-->>FFN: ERROR: CUDA out of memory (Tried to allocate 3.76 GB)
-    FFN-->>Engine: Worker Process Terminated (SIGKILL)
-    Engine-->>Client: HTTP 502 Bad Gateway
+    CUDA-->>FFN: CUDA out of memory (across 80 layers)
+    FFN-->>Eng: SIGKILL -> 502 Bad Gateway
 ```
 
 ### The Architectural Hardening & Fix

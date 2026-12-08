@@ -16,24 +16,26 @@
 
 A resilient edge deployment employs a **Hybrid Router** that dynamically balances privacy, offline capability, device battery, and thermal throttling against cloud elasticity:
 
+**Step 1: Privacy & Connectivity Gate**
+
 ```mermaid
 flowchart TD
-    req["Inbound User Request"] --> privCheck{"Does Query Contain Strict PII<br/>or Offline Network Requirement?"}
-    
-    privCheck -->|Yes: Must stay on device| localRun["Force Local Execution (llama.cpp / CoreML)"]
-    privCheck -->|No| netCheck{"Is Device Connected to WiFi / 5G?"}
-    
-    netCheck -->|No: Offline| localRun
-    netCheck -->|Yes: Online| thermCheck{"Is Device Thermally Throttled<br/>or Battery < 20%?"}
-    
-    thermCheck -->|Yes: Conserve Device Hardware| cloudRun["Offload to Cloud API (OpenAI / Claude / Gemini)"]
-    thermCheck -->|No: Device Cool & Charged| compCheck{"Does Task Fit Local Model Capacity<br/>(Context < 2k, Simple Classification)?"}
-    
-    compCheck -->|Yes| localRun
-    compCheck -->|No: Deep Reasoning / Long Doc| cloudRun
-    
-    localRun --> emit["Render Completion to User"]
-    cloudRun --> emit
+    priv{"PII or Offline?"}
+    priv -->|Yes| local1["Force Local"]
+    priv -->|No| net{"WiFi / 5G?"}
+    net -->|No| local1
+    net -->|Yes| step2["Step 2: Hardware"]
+```
+
+**Step 2: Thermal, Battery & Complexity Gate**
+
+```mermaid
+flowchart TD
+    therm{"Throttled or<br/>Battery < 20%?"}
+    therm -->|Yes| cloud["Offload to Cloud"]
+    therm -->|No| comp{"Fits Local<br/>(Ctx < 2k)?"}
+    comp -->|Yes| local2["Run Locally"]
+    comp -->|No| cloud
 ```
 
 ### The On-Device Execution Pipeline & Memory Hierarchy
@@ -41,23 +43,10 @@ flowchart TD
 Edge runtimes (like `llama.cpp` and Apple MLX) bypass operating system paging layers using direct zero-copy memory mapping:
 
 ```mermaid
-flowchart LR
-    subgraph Storage ["Flash NVMe / eMMC Storage"]
-        gguf["Model File: model-q4_k_m.gguf (2.2 GB)"]
-    end
-    
-    subgraph UnifiedRAM ["Unified System Memory / LPDDR5 (Unified GPU + CPU)"]
-        mmap["Zero-Copy mmap Pointer (Zero RAM duplication)"]
-        kv["Active Dynamic KV Cache: ~350 MB"]
-        scratch["Inference Scratch Buffer: ~120 MB"]
-    end
-    
-    subgraph ComputeEngine ["Apple Silicon Neural Engine / Qualcomm NPU / Metal"]
-        simd["Hardware Matrix Cores (NEON / AMX / Metal)"]
-    end
-    
-    gguf --> mmap --> simd
-    kv & scratch --> simd
+flowchart TD
+    gguf["Flash NVMe: model-q4_k_m.gguf (2.2 GB)"] --> mmap["Unified RAM: Zero-copy mmap Pointer"]
+    kv["KV Cache (~350 MB) + Scratch (~120 MB)"] --> simd["Apple Neural Engine / Qualcomm NPU / Metal"]
+    mmap --> simd
 ```
 
 ---
@@ -86,20 +75,16 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     autonumber
-    participant User as iPhone User
-    participant App as Voice Memo iOS App
-    participant Metal as Metal GPU Allocator
-    participant Jetsam as iOS Kernel Jetsam Daemon
+    participant App as iOS Voice App
+    participant Metal as Metal GPU
+    participant Jetsam as iOS Jetsam
 
-    User->>App: Tap "Summarize 10-minute Voice Memo"
-    App->>Metal: Alloc(Model Weights: 3B in FP16 = 6.2 GB)
-    Note over Metal: App resident memory footprint hits 3.4 GB...
-    Jetsam->>App: MEMORY PRESSURE WARNING (High Level)
-    Note over App: App continues allocating KV cache memory buffers.
-    App->>Metal: Alloc(KV Cache = 600 MB)
-    Note over Jetsam: App breaches hard 3.5 GB per-process entitlement ceiling!
-    Jetsam-->>App: KERNEL TERMINATION: SIGKILL (Jetsam Event)
-    Note over User: App disappears to Home Screen instantly with zero crash report!
+    App->>Metal: Alloc 3B FP16 weights (6.2 GB)
+    Note over Metal: Resident footprint hits 3.4 GB
+    Jetsam->>App: MEMORY PRESSURE WARNING
+    App->>Metal: Alloc KV Cache (+600 MB)
+    Note over Jetsam: Breaches 3.5 GB per-process ceiling!
+    Jetsam-->>App: SIGKILL (App vanishes with 0 crash log)
 ```
 
 ### The Architectural Hardening & Fix

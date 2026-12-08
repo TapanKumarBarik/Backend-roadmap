@@ -16,28 +16,36 @@
 
 A Model Cascade combines the cost-efficiency and low latency of Small Language Models with the reasoning depth of Frontier Flagship models:
 
+**Scenario 1: Simple Query (SLM Resolves Directly)**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as End User
-    participant Router as Model Cascade Gateway
-    participant SLM as Local Small Model (e.g. LLaMA-3.2-3B)
-    participant Frontier as Frontier Flagship (e.g. GPT-4o / Claude 3.5)
+    participant User as End User
+    participant Router as Cascade Router
+    participant SLM as Local SLM (3B)
 
-    User->>Router: Query: "Where is my order #1042?"
-    Router->>SLM: Forward to SLM (Low Latency, Low Cost)
-    Note over SLM: Decodes tokens with logprobs.<br/>Computes mean token confidence score: P = 0.94.
-    SLM-->>Router: Answer: "Order #1042 is out for delivery." (Confidence: 0.94 >= Threshold 0.85)
-    Router-->>User: Emits Answer (Latency: 120ms, Cost: $0.0001)
+    User->>Router: "Where is my order #1042?"
+    Router->>SLM: Forward to SLM (low latency/cost)
+    Note over SLM: Mean token confidence P = 0.94 >= 0.85
+    SLM-->>Router: "Order #1042 is out for delivery."
+    Router-->>User: Emit answer (120ms, $0.0001)
+```
 
-    User->>Router: Complex Query: "Compare tax liability between LLC and S-Corp under Section 179..."
-    Router->>SLM: Forward to SLM
-    Note over SLM: Model hesitates across ambiguous legal tokens.<br/>Confidence drops: P = 0.42 < Threshold 0.85.
-    SLM-->>Router: Low Confidence Detected (0.42)
-    Note over Router: ESCALATION TRIGGERED: Forward to Frontier Model!
-    Router->>Frontier: Forward Query to GPT-4o
-    Frontier-->>Router: Detailed multi-step tax synthesis
-    Router-->>User: Emits Verified Solution (High Accuracy Preserved)
+**Scenario 2: Complex Query (Escalates to Frontier Model)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Router as Cascade Router
+    participant SLM as Local SLM (3B)
+    participant Frontier as Frontier (GPT-4o)
+
+    Router->>SLM: "Compare LLC vs S-Corp under Sec 179"
+    Note over SLM: Confidence drops: P = 0.42 < 0.85
+    SLM-->>Router: Low confidence (0.42) — Escalate!
+    Router->>Frontier: Forward query to GPT-4o
+    Frontier-->>Router: Multi-step tax synthesis (High accuracy)
 ```
 
 ### Memory Bandwidth Bottleneck & Decode Speed Ceilings
@@ -47,20 +55,12 @@ In autoregressive generation, memory bandwidth—not compute FLOPS—governs tok
 $$\text{Tokens per Second} = \frac{\text{Memory Bandwidth (GB/s)}}{\text{Model Parameters} \times \text{Bytes per Parameter}}$$
 
 ```mermaid
-flowchart LR
-    subgraph Hardware ["Hardware: Apple M3 Max (300 GB/s) or NVIDIA A10G (600 GB/s)"]
-        bw["Memory Bandwidth Limit: 300 GB/s"]
-    end
-    
-    subgraph Speeds ["Achievable Decode Throughput (FP16 = 2 Bytes/param)"]
-        m70b["70B Model: 140 GB read per token -> ~2.1 tokens/sec (Laggy!)"]
-        m8b["8B Model: 16 GB read per token -> ~18.7 tokens/sec (Interactive)"]
-        m3b["3B Model: 6 GB read per token -> ~50.0 tokens/sec (Real-Time Voice Ready!)"]
-    end
-    
-    bw --> m70b
-    bw --> m8b
-    bw --> m3b
+flowchart TD
+    bw["Bandwidth: 300 GB/s (M3 Max), FP16 = 2 B/param"]
+    m70b["70B: 140 GB/tok -> ~2.1 tok/s (Laggy)"]
+    m8b["8B: 16 GB/tok -> ~18.7 tok/s (Interactive)"]
+    m3b["3B: 6 GB/tok -> ~50.0 tok/s (Real-time)"]
+    bw --> m70b --> m8b --> m3b
 ```
 
 ---
@@ -85,24 +85,34 @@ flowchart LR
 - **Detection Time:** 2 days after deploying a fine-tuned 3B parameter model to replace an expensive 70B model.
 - **Root Cause:** The team evaluated the 3B model against a general 1,000-question customer service benchmark. The 3B model scored an impressive **91.2% overall accuracy** (compared to 93.5% for the 70B model), leading management to authorize the swap to save \$40k/month in GPU rental. However, the evaluation suite failed to slice by scenario category. On the critical **"Contested International Return Policy"** slice (which involves 4 interdependent conditional rules), the 3B model's accuracy collapsed from **96.0% down to 24.0%**. The small model failed to track multiple negation constraints, defaulting to issuing refunds on invalid claims.
 
+**Phase 1: Flawed Aggregate Evaluation**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Dev as Engineering Team
-    participant Eval as Generic Eval Suite
-    participant Prod as Production Traffic
-    participant Bot as 3B Model Deployment
-    participant Ledger as Company Bank Account
+    participant Dev as Eng Team
+    participant Eval as Generic Eval
+    participant Prod as Production
 
-    Dev->>Eval: Benchmark 3B vs 70B on 1,000 generic tickets
-    Eval-->>Dev: Overall Accuracy: 91.2% (Passes > 90% threshold!)
-    Dev->>Prod: Promote 3B Model to 100% Production
-    
-    Prod->>Bot: Complex Claim: "Item opened, international shipping, past 30 days"
-    Note over Bot: 3B model lacks capacity for 4-step logic derivation.<br/>Ignores past 30-day negation!
-    Bot-->>Prod: "Refund Approved: $450 credit issued."
+    Dev->>Eval: Benchmark 3B vs 70B on 1,000 tickets
+    Eval-->>Dev: Overall accuracy: 91.2% (Passes 90% gate)
+    Dev->>Prod: Promote 3B model to 100% traffic
+```
+
+**Phase 2: Production Logic Collapse**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Prod as Prod Traffic
+    participant Bot as 3B Model
+    participant Ledger as Bank Ledger
+
+    Prod->>Bot: "Opened, international, past 30 days"
+    Note over Bot: 3B lacks capacity for 4-step negation,<br/>ignores past 30-day rule!
+    Bot-->>Prod: "Refund Approved: $450"
     Prod->>Ledger: Execute $450 wire transfer
-    Note over Ledger: 310 fraudulent refunds approved in 48 hours ($140,000 lost)!
+    Note over Ledger: 310 invalid refunds in 48h ($140k lost!)
 ```
 
 ### The Architectural Hardening & Fix

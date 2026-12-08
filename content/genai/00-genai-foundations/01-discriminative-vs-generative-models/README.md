@@ -15,21 +15,20 @@ The fundamental divide in machine learning lies in the probability distribution 
 - **Discriminative Models ($P(Y \mid X)$)**: Model the **conditional probability** of a target label $Y$ given an observed input $X$. They learn the mathematical **decision boundary** separating classes without learning what the underlying data looks like.
 - **Generative Models ($P(X, Y)$ or $P(X)$)**: Model the **joint probability distribution** of the features and labels, or the **data distribution** of the inputs themselves. They learn how the data was generated so they can sample new plausible instances from that distribution.
 
+**Step 1: Discriminative Approach — $P(Y \mid X)$**
+
 ```mermaid
 flowchart TD
-    subgraph DiscriminativeApproach["Discriminative Approach: P(Y | X)"]
-        D_Input["Input: Customer Review Text"]
-        D_Boundary["Learns Decision Boundary<br/>(Hyperplane slicing positive vs negative)"]
-        D_Output["Output: Label (Positive: 94%, Negative: 6%)"]
-        D_Input --> D_Boundary --> D_Output
-    end
+    D_Input["Input: Customer Review Text"] --> D_Boundary["Learns Decision Boundary<br/>(Hyperplane slicing positive vs negative)"]
+    D_Boundary --> D_Output["Output: Label (Positive: 94%, Negative: 6%)"]
+```
 
-    subgraph GenerativeApproach["Generative Approach: P(X)"]
-        G_Prompt["Input: 'Write a positive product review'"]
-        G_Distribution["Learns High-Dimensional Data Distribution<br/>(Vocabulary co-occurrences, grammar, tone)"]
-        G_Output["Output: Newly Synthesized Review Text<br/>'This keyboard has exceptional tactile feedback...'"]
-        G_Prompt --> G_Distribution --> G_Output
-    end
+**Step 2: Generative Approach — $P(X)$**
+
+```mermaid
+flowchart TD
+    G_Prompt["Input: 'Write a positive product review'"] --> G_Distribution["Learns High-Dimensional Data Distribution<br/>(Vocabulary, grammar, tone)"]
+    G_Distribution --> G_Output["Output: Synthesized Review Text<br/>'This keyboard has exceptional tactile feedback...'"]
 ```
 
 ### The Feature Space: Slicing vs. Modeling
@@ -76,19 +75,16 @@ ROOT CAUSE: A team replaced a fine-tuned DistilBERT classifier with GPT-4 API ca
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as Support Ticket Ingress (100k/day)
-    participant Gateway as API Gateway
-    participant OldModel as DistilBERT (25ms, $0.0001/call)
-    participant NewModel as GPT-4o (1200ms, $0.015/call)
-    participant Finance as CFO / Cloud Billing
+    participant GW as API Gateway
+    participant Old as DistilBERT (25ms)
+    participant New as GPT-4o (1200ms)
 
-    Note over Gateway: Old Architecture: DistilBERT classifies into:<br/>[Billing, Technical, Bug, Sales]
-    Gateway->>OldModel: Classifies in 25ms ($10/day total)
-    Note over Gateway: "Modernization" project replaces classifier with LLM:
-    Gateway->>NewModel: POST /v1/chat/completions (Full ticket in prompt)
-    Note over NewModel: Latency jumps from 25ms to 1,400ms.<br/>Upstream webhook queues fill up#59 · timeouts occur.
-    Finance->>Gateway: Billing Alert: OpenAI monthly spend reaches $28,000!
-    Note over Gateway: Engineering rolls back to DistilBERT in 30 minutes.
+    Note over GW: Old: DistilBERT routes 4 classes
+    GW->>Old: Classify ticket ($0.0001/call, $10/day)
+    Note over GW: Replaced classifier with LLM
+    GW->>New: POST /v1/chat/completions ($0.015/call)
+    Note over New: Latency jumps 25ms to 1,400ms<br/>Webhook queues fill, timeouts spike to 22%
+    Note over GW: Billing hits $28k/mo — rolled back in 30m
 ```
 
 ### The Post-Mortem

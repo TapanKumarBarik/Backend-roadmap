@@ -18,20 +18,23 @@ Module 00 previewed causal language modeling ("predict the NEXT token, using onl
 
 ## 1. Architectural Mental Models & Verified Mechanics
 
+**Training: Single Parallel Forward Pass**
+
 ```mermaid
 flowchart TD
-    subgraph Train["Training: Single Parallel Forward Pass"]
-        Seq["Full Sequence X_0..X_N-1"] -->|Look up wte + wpe| Emb["Input Embeddings (N x 768)"]
-        Emb -->|12 Decoder Blocks with Causal Mask| Hidden["Hidden States H_0..H_N-1"]
-        Hidden -->|Tied Unembedding wte^T| LogitsAll["Logits (N x 50257)"]
-        LogitsAll -->|Cross-Entropy vs Shifted Targets X_1..X_N| Loss["Parallel Loss Over Every Token"]
-    end
+    Seq["Sequence X_0..X_N-1"] -->|"wte + wpe"| Emb["Embeddings (N x 768)"]
+    Emb -->|"12 Causal Blocks"| Hidden["Hidden H_0..H_N-1"]
+    Hidden -->|"Tied wte^T"| LogitsAll["Logits (N x 50257)"]
+    LogitsAll -->|"vs X_1..X_N"| Loss["Parallel Loss"]
+```
 
-    subgraph Infer["Generation: Autoregressive Loop (Step t)"]
-        Prompt["Prompt Tokens 0..t"] -->|Forward Pass + Causal Mask| LastLogit["Final Position Logits (1 x 50257)"]
-        LastLogit -->|argmax or sample| NextTok["Next Token y_t+1"]
-        NextTok -->|Append to Right End| Prompt
-    end
+**Generation: Autoregressive Loop (Step t)**
+
+```mermaid
+flowchart TD
+    Prompt["Prompt Tokens 0..t"] -->|"Forward + Causal Mask"| LastLogit["Final Position Logits (1 x 50257)"]
+    LastLogit -->|"argmax or sample"| NextTok["Next Token y_t+1"]
+    NextTok -->|"Append to Right End"| Prompt
 ```
 
 ### Verified: manual greedy decoding, one token at a time, using only past context
@@ -208,27 +211,34 @@ Both are built from the same transformer block (track 02 modules 04-15); everyth
 
 An internal code-autocomplete service moved from single-request execution (`batch_size=1`) to micro-batched inference (`batch_size=8`) using Hugging Face's `GPT2LMHeadModel`. Engineers set `tok.pad_token = tok.eos_token` to allow batching variable-length prompts, leaving `tok.padding_side` at its default `"right"`. During manual generation, the loop sliced `logits[:, -1, :]` to predict the next token. For the longest prompt in a batch, position `-1` was the real final token; for the 7 shorter prompts, position `-1` was an `<|endoftext|>` padding token sitting at the right edge! Even worse, without `attention_mask` masking out right-padded tokens, causal attention let real tokens or subsequent steps condition across pad tokens.
 
+**Incident Path: Right-Padding Misaligns Final Token**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Batch as Dynamic Batcher
-    participant Tok as GPT2Tokenizer (padding_side=right)
+    participant Batch as Batcher
+    participant Tok as Tokenizer (right pad)
     participant Model as GPT2LMHeadModel
-    participant Slicer as Logits Slicer
 
-    Note over Batch,Slicer: Incident Path: Right-Padding Misaligns Final Token Position
-    Batch->>Tok: Batch Row A (len 12) + Row B (len 5)
-    Tok-->>Model: Row B padded at indices 5..11 with EOS token
-    Model-->>Slicer: Returns logits (2, 12, 50257)
-    Slicer->>Slicer: Reads logits[:, -1, :] for next token
-    Note over Slicer: Row B index -1 is a PAD token instead of token 4
-    Slicer-->>Batch: Emits corrupted continuation for Row B
+    Batch->>Tok: Row A (len 12) + Row B (len 5)
+    Tok-->>Model: Row B padded at 5..11 with EOS
+    Model-->>Batch: Reads logits[:, -1, :] for next token
+    Note over Batch,Model: Row B index -1 is PAD instead of token 4
+```
 
-    Note over Batch,Slicer: Hardened Path: Left-Padding + Attention Mask
-    Batch->>Tok: Set padding_side = left with explicit attention_mask
-    Tok-->>Model: Row B padded at indices 0..6, real tokens end at index 11
-    Model-->>Slicer: Reads logits[:, -1, :] aligned for every row
-    Slicer-->>Batch: Identical greedy predictions vs batch_size=1
+**Hardened Path: Left-Padding + Attention Mask**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Batch as Batcher
+    participant Tok as Tokenizer (left pad)
+    participant Model as GPT2LMHeadModel
+
+    Batch->>Tok: padding_side=left + attention_mask
+    Tok-->>Model: Row B padded 0..6, real tokens end at 11
+    Model-->>Batch: logits[:, -1, :] aligned for all rows
+    Note over Batch,Model: Greedy predictions match batch_size=1
 ```
 
 ### Root Cause Analysis

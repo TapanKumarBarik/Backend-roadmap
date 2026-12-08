@@ -20,18 +20,21 @@ One honesty note up front: GPT-1 itself is not published on Hugging Face under a
 
 ## 1. Architectural Mental Models & Verified Evolution
 
-```mermaid
-flowchart LR
-    subgraph GPT1["GPT-1 Paradigm (2018, 117M, BooksCorpus)"]
-        P1["Phase 1: Causal LM Pretraining (512 ctx, 12L x 768d)"] -->|Transfer weights| P2["Phase 2: Supervised Fine-Tuning (Task Head)"]
-    end
+**GPT-1 Paradigm (2018, 117M, BooksCorpus)**
 
-    subgraph GPT2["GPT-2 Scaling Family (2019, WebText, 1024 ctx)"]
-        S["gpt2 (12L, 768d, 124.4M)"] --> M["gpt2-medium (24L, 1024d, 354.8M)"]
-        M --> L["gpt2-large (36L, 1280d, ~774M)"]
-        L --> XL["gpt2-xl (48L, 1600d, ~1.5B)"]
-        XL -->|Skip Phase 2| ZS["Zero-Shot Natural Language Prompting"]
-    end
+```mermaid
+flowchart TD
+    P1["Phase 1: Causal LM Pretraining<br/>(512 ctx, 12L x 768d)"] -->|"Transfer weights"| P2["Phase 2: Supervised Fine-Tuning<br/>(Task Head)"]
+```
+
+**GPT-2 Scaling Family (2019, WebText, 1024 ctx)**
+
+```mermaid
+flowchart TD
+    S["gpt2 (12L, 768d, 124.4M)"] --> M["gpt2-medium (24L, 1024d, 354.8M)"]
+    M --> L["gpt2-large (36L, 1280d, ~774M)"]
+    L --> XL["gpt2-xl (48L, 1600d, ~1.5B)"]
+    XL -->|"Skip Phase 2"| ZS["Zero-Shot Natural Language Prompting"]
 ```
 
 ### GPT-1 (2018): the two-phase paradigm, from the paper
@@ -210,24 +213,34 @@ The architectural and perplexity numbers above explain *how* GPT-2 is bigger tha
 
 An engineer updated the model environment variable from `MODEL_ID=gpt2` to `MODEL_ID=gpt2-xl` during a routine release hoping to gain lower perplexity on technical text completions. The Kubernetes deployment spec provisioned **4 GiB RAM** per inference container—plenty for `gpt2` (~500 MB FP32 weights) or `gpt2-medium` (~1.42 GB FP32 weights). However, `gpt2-xl` scales to 48 layers and `n_embd=1600` (~1.5B parameters), consuming **~6.0 GB in FP32** before counting PyTorch tensor deserialization scratch memory or KV-cache buffers. Every newly scheduled pod exceeded its cgroup limit mid-`from_pretrained()` load and entered `CrashLoopBackOff`.
 
+**Incident Path: Unsized FP32 Weight Load for `gpt2-xl`**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Deploy as Kubernetes Rollout (4 GiB Limit)
-    participant Pod as Inference Worker
+    participant Deploy as K8s (4 GiB Limit)
+    participant Pod as Worker Pod
     participant HF as Model Registry
 
-    Note over Deploy,HF: Incident Path: Unsized FP32 Weight Load for gpt2-xl
-    Deploy->>Pod: Start container with MODEL_ID=gpt2-xl
-    Pod->>HF: AutoModelForCausalLM.from_pretrained("gpt2-xl")
+    Deploy->>Pod: Start with MODEL_ID=gpt2-xl
+    Pod->>HF: from_pretrained("gpt2-xl")
     HF-->>Pod: Streams ~1.5B FP32 weights (~6.0 GB)
-    Pod--xDeploy: Exceeds 4 GiB cgroup limit -> OOMKilled (Exit 137)
+    Pod--xDeploy: Exceeds 4 GiB -> OOMKilled (137)
+```
 
-    Note over Deploy,HF: Hardened Path: Config Preflight + FP16 Budget Check
-    Deploy->>Pod: Start container with preflight AutoConfig check
+**Hardened Path: Config Preflight + FP16 Budget Check**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Deploy as K8s Rollout
+    participant Pod as Worker Pod
+    participant HF as Model Registry
+
+    Deploy->>Pod: Start with AutoConfig preflight
     Pod->>HF: Fetch config.json only (< 4 KB)
-    Pod->>Pod: Compute exact params & FP16 RAM budget
-    Pod->>HF: Load gpt2-medium in float16 (~710 MB) -> Ready
+    Pod->>Pod: Compute exact FP16 RAM budget
+    Pod->>HF: Load gpt2-medium FP16 (~710 MB) -> Ready
 ```
 
 ### Root Cause Analysis

@@ -27,23 +27,26 @@ Real users rarely write queries that look like the passages inside your knowledg
 
 A production query pipeline inspects the request *first* via zero-cost regexes and conversation metadata before deciding whether to burn LLM latency on rewriting:
 
+**Step 1: Complexity Routing & Contextualization**
+
 ```mermaid
 flowchart TD
-    In["Incoming Query q + Conversation History H"] --> Route{"Query Complexity Router"}
+    In["Query q + History H"] --> Route{"Complexity Router"}
+    Route -->|"History+Pronouns"| Context["SLM Rewrite<br/>(<=300ms)"]
+    Route -->|"ID / <=2 Words"| Direct["Direct Hybrid<br/>(0ms Tax)"]
+    Route -->|"Vague/Symptom"| Expand["Expand Strategy"]
+    Context --> Direct
+```
 
-    Route -->|"Has History H and Pronouns/Ellipsis"| Context["Contextual Standalone Rewrite (SLM, timeout <= 300ms)"]
-    Route -->|"Exact ID, UUID, SKU, Quoted, or <= 2 Words"| Direct["Bypass Rewrite: Direct Hybrid Search (0ms LLM Tax)"]
-    Route -->|"Symptom / Vague Conceptual Question"| Expand{"Expansion Strategy"}
+**Step 2: Expansion & Anchored RRF**
 
-    Context -->|"Self-Contained Query q_tilde"| Direct
-
-    Expand -->|"High Lexical Gap / Multi-Facet"| Multi["Multi-Query + Step-Back (N <= 3 Sub-Queries)"]
-    Expand -->|"Deep Prose Asymmetry (No OOD IDs)"| HyDE["HyDE: Generate M Hypothetical Passages -> Average Dense Vecs"]
-
-    Multi -->|"Parallel Hybrid Fan-Out"| AnchorRRF["Anchored RRF (Original Query w_orig > N_exp)"]
-    HyDE -->|"Dense Vector Only + Orig BM25"| AnchorRRF
-    Direct -->|"Fallback on Rewrite Timeout"| Out["Top-K Candidates for Reranking (Module 09)"]
-    AnchorRRF --> Out
+```mermaid
+flowchart TD
+    Expand["Expansion Strategy"] -->|Lexical Gap| Multi["Multi-Query + Step-Back (<= 3)"]
+    Expand -->|Prose Asymmetry| HyDE["HyDE: Avg M Hypothetical Vecs"]
+    Multi -->|"Parallel Fan-Out"| RRF["Anchored RRF (w_orig > N_exp)"]
+    HyDE -->|"Dense Only + Orig BM25"| RRF
+    RRF --> Out["Top-K Candidates for Reranking"]
 ```
 
 ### Pattern 1: Conversational Standalone Rewriting (Contextualization)
@@ -133,16 +136,12 @@ sequenceDiagram
     autonumber
     actor Dev as Internal Engineer
     participant API as Developer RAG API
-    participant LLM70B as Unconditional 70B Rewriter
-    participant Hybrid as Vector DB + BM25 Cluster
+    participant Backend as 70B Rewriter & Hybrid DB
 
-    Dev->>API: Query Project Cobalt CLI v2 flag deprecations
-    API->>LLM70B: Generate HyDE essay + 5 query expansions (unconditional)
-    Note over LLM70B: Burns 2.4s and hallucinates COBOL compiler & Cobalt mining text
-    LLM70B-->>API: Hallucinated essay + 5 off-topic queries
-    API->>Hybrid: 6x parallel fan-out including HyDE essay sent to BM25
-    Note over Hybrid: Connection pool saturates (4.8s P95) and COBOL docs bury Project Cobalt
-    Hybrid-->>API: Irrelevant COBOL & Azure storage hits
+    Dev->>API: Project Cobalt CLI v2 flag deprecations
+    API->>Backend: Unconditional 70B HyDE + 5x rewrites
+    Note over Backend: Burns 2.4s, hallucinates COBOL flags,<br/>sends HyDE text to BM25 (6x fan-out, 4.8s P95)
+    Backend-->>API: Irrelevant COBOL & Azure hits
     API-->>Dev: SEV-2 Latency Spike + Wrong Answer
 ```
 

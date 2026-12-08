@@ -15,83 +15,71 @@
 
 As vector datasets expand past single-machine memory limits ($N > 10{,}000{,}000$) or query concurrency exceeds hundreds of QPS with complex filtering SLAs, dedicated vector engines replace in-process libraries and relational database extensions. The three dominant standalone engines represent distinct design philosophies:
 
+**Pinecone & Weaviate Architectures**
+
 ```mermaid
 flowchart TD
-    subgraph Pinecone["Pinecone (Serverless Cloud Architecture)"]
-        P_GW["Global Cloud API Gateway (HTTPS/gRPC)"]
-        P_Log["Distributed Write-Ahead Log (Kafka/Blob)"]
-        P_Index["Stateless Index Workers (Separated Storage & Compute)"]
-        P_Obj[("Cloud Object Storage (S3/GCS)")]
-        P_GW --> P_Log --> P_Index <--> P_Obj
-    end
+    P_GW["Pinecone Gateway"] --> P_Log["Kafka WAL"] --> P_Idx["Stateless Index Workers"] <--> P_Obj[("S3/GCS")]
+```
 
-    subgraph Weaviate["Weaviate (Modular Cloud-Native Architecture)"]
-        W_GW["GraphQL / REST / gRPC Ingress"]
-        W_Core["Weaviate Core (Go Engine)"]
-        W_Mods["Vectorizer Modules (Text2Vec, Multi2Vec, NER)"]
-        W_LSM["LSM-Tree Vector & Inverted Index Store"]
-        W_GW --> W_Core <--> W_Mods
-        W_Core <--> W_LSM
-    end
+**Weaviate Architecture**
 
-    subgraph Qdrant["Qdrant (High-Performance Engine in Rust)"]
-        Q_API["gRPC / REST Gateway (Raft Consensus)"]
-        Q_Segments["Segmented Storage Engine (WAL + Memmap)"]
-        Q_HNSW["Filterable HNSW Graph (Payload Aware)"]
-        Q_Payload["Payload Index (B-Tree, Geo, Full-Text)"]
-        Q_API --> Q_Segments
-        Q_Segments --> Q_HNSW
-        Q_Segments --> Q_Payload
-    end
+```mermaid
+flowchart TD
+    W_GW["Weaviate GraphQL/gRPC"] --> W_Core["Weaviate Core (Go)"]
+    W_Core <--> W_Mods["Vectorizer Modules"]
+    W_Core <--> W_LSM["LSM Vector + Inverted Index"]
+```
+
+**Qdrant Architecture (Rust Engine)**
+
+```mermaid
+flowchart TD
+    Q_API["Qdrant gRPC/REST (Raft)"] --> Q_Seg["Segmented Storage (WAL + Memmap)"]
+    Q_Seg --> Q_HNSW["Filterable HNSW Graph"]
+    Q_Seg --> Q_Pay["Payload Index (B-Tree, Geo)"]
 ```
 
 ### Ingestion and Query Execution Paths Compared
 
+**Qdrant & Weaviate Query Execution**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Client Application
-    participant Qdrant as Qdrant (Rust Engine)
-    participant Weaviate as Weaviate (Go Engine)
-    participant Pinecone as Pinecone (Cloud Serverless)
+    participant App as Client App
+    participant Qdrant as Qdrant (Rust)
+    participant Weaviate as Weaviate (Go)
 
-    rect rgb(240, 248, 255)
-    note over App, Qdrant: Qdrant: Filterable HNSW Traversal
     App->>Qdrant: Search(q, filter={tenant_id: "t1"})
-    Qdrant->>Qdrant: Evaluates payload index during graph hop
+    Note over Qdrant: Evaluates payload index during graph hop
     Qdrant-->>App: Direct filtered kNN hits (P99 < 3ms)
-    end
 
-    rect rgb(255, 245, 245)
-    note over App, Weaviate: Weaviate: Inverted Allow-List + HNSW / BM25 Hybrid
-    App->>Weaviate: HybridQuery(q, query="billing", alpha=0.75)
-    Weaviate->>Weaviate: Runs BM25 inverted index + HNSW vector index
-    Weaviate->>Weaviate: Reciprocal Rank Fusion (RRF)
+    App->>Weaviate: HybridQuery(q, "billing", alpha=0.75)
+    Note over Weaviate: Runs BM25 + HNSW, then RRF fusion
     Weaviate-->>App: Fused semantic + lexical hits
-    end
+```
 
-    rect rgb(245, 255, 245)
-    note over App, Pinecone: Pinecone: Serverless Namespace Isolation
+**Pinecone Serverless Query Execution**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as Client App
+    participant Pinecone as Pinecone Serverless
+
     App->>Pinecone: Query(q, top_k=10, namespace="t1")
-    Pinecone->>Pinecone: Routes query strictly to tenant partition shard
-    Pinecone-->>App: Isolated results without cross-tenant interference
-    end
+    Note over Pinecone: Routes strictly to tenant partition shard
+    Pinecone-->>App: Isolated results (no cross-tenant interference)
 ```
 
 ### Multi-Tenancy Architecture Patterns
 
 ```mermaid
-stateDiagram-v2
-    direction LR
-    state "Multi-Tenant Isolation Models" as Models {
-        state "Pinecone: Namespaces" as Pinecone_NS
-        state "Weaviate: Multi-Tenancy Collections" as Weaviate_MT
-        state "Qdrant: Tenant Payload Sharding" as Qdrant_Shards
-    }
-
-    Pinecone_NS: Logical partition within single index<br/>Zero overhead per tenant<br/>Isolated candidate searches
-    Weaviate_MT: Per-tenant isolated shard files<br/>Dynamic tenant offloading to S3<br/>Hot / Cold tenant states
-    Qdrant_Shards: Tenant-id in payload + shard key<br/>Co-located tenant data on cluster nodes<br/>Optimized memory usage
+flowchart TD
+    M["Multi-Tenant Isolation"] --> P["Pinecone:<br/>Namespaces"]
+    M --> W["Weaviate:<br/>Isolated Shards"]
+    M --> Q["Qdrant:<br/>Payload Sharding"]
 ```
 
 ---
@@ -158,17 +146,16 @@ Because earlier bulk-loading scripts had erroneously ingested 35,000 legacy reco
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as Web Client (Hospital A)
-    participant Gateway as Refactored API Gateway
-    participant Pinecone as Pinecone Cloud Index
+    participant Client as Client (Hospital A)
+    participant GW as API Gateway
+    participant Pinecone as Pinecone Index
 
-    Client->>Gateway: POST /search (Missing X-Hospital-ID header)
-    Note over Gateway: Header missing! Defaults namespace to ""
-    Gateway->>Pinecone: query(vector=q, namespace="")
+    Client->>GW: POST /search (Missing X-Hospital-ID)
+    Note over GW: Defaults namespace to ""
+    GW->>Pinecone: query(vector=q, namespace="")
     Note over Pinecone: Searches Default Root Namespace!
-    Pinecone-->>Gateway: Returns 5 chunks belonging to Hospital B!
-    Gateway-->>Client: Renders confidential medical records of Hospital B
-    Note over Client: Security incident reported by external hospital admin
+    Pinecone-->>GW: Returns 5 chunks from Hospital B
+    GW-->>Client: Leaks confidential Hospital B records
 ```
 
 #### Root Cause

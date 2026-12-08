@@ -22,22 +22,24 @@ Modules 08–11 covered *what* to optimize a model toward after pretraining — 
 
 During training, input activations flow in parallel through the frozen base matrix $W_0$ and the low-rank bottleneck $A \rightarrow B$ scaled by $\frac{\alpha}{r}$, with gradients updating **only** $A$ and $B$. Because both paths are purely linear operations, at inference time you can fold the adapter back into a single matrix $W' = W_0 + \frac{\alpha}{r} B A$ for **zero extra latency**, or keep adapters hot-swappable per tenant request.
 
-```mermaid
-flowchart LR
-    subgraph Train["Training Mode (Frozen Base + Trainable Low-Rank Bypass)"]
-        X1["Input x"] --> W["Frozen Base Weight W_0 (requires_grad = False)"]
-        X1 --> A["Trainable Down-Proj A (r x d_in)"]
-        A --> B["Trainable Up-Proj B (d_out x r, zero-init)"]
-        B -->|"Scale by alpha / r"| Add["Sum (+)"]
-        W --> Add
-        Add --> Y1["Output h"]
-    end
+**Mode 1: Training Mode (Frozen Base + Trainable Low-Rank Bypass)**
 
-    subgraph Serve["Merged Inference Mode (Zero Latency Overhead)"]
-        WMerge["Merged Weight W' = W_0 + (alpha/r) * B @ A"]
-        X2["Input x"] --> WMerge
-        WMerge --> Y2["Identical Output h (No Adapter Hop)"]
-    end
+```mermaid
+flowchart TD
+    X1["Input x"] --> W["Frozen Base W_0 (requires_grad = False)"]
+    X1 --> A["Trainable Down-Proj A (r x d_in)"]
+    A --> B["Trainable Up-Proj B (d_out x r, zero-init)"]
+    B -->|"Scale by alpha / r"| Add["Sum (+)"]
+    W --> Add
+    Add --> Y1["Output h"]
+```
+
+**Mode 2: Merged Inference Mode (Zero Latency Overhead)**
+
+```mermaid
+flowchart TD
+    X2["Input x"] --> WMerge["Merged Weight W' = W_0 + (alpha/r) * B @ A"]
+    WMerge --> Y2["Identical Output h (No Adapter Hop)"]
 ```
 
 ### The idea: freeze the big matrix, train a small detour next to it
@@ -260,17 +262,16 @@ A backend platform team fine-tuned an enterprise tool-calling LoRA adapter (`r=3
 
 ```mermaid
 sequenceDiagram
-    participant Train as PEFT Training Job
-    participant Export as Adapter Artifacts (r=32 alpha=64)
-    participant Loader as Custom Inference Wrapper
+    autonumber
+    participant Train as PEFT Train + Artifacts
+    participant Loader as Inference Wrapper
     participant Client as Tool-Calling API
 
-    Train->>Export: Saves adapter_model.safetensors and adapter_config.json
-    Export->>Loader: Loads unmerged A and B matrices dynamically
-    Note over Loader: Bug 1 runs unmerged kernels AND Bug 2 hardcodes scaling=1.0 instead of 2.0
-    Client->>Loader: Sends structured JSON tool request
-    Loader-->>Client: 118ms P99 token latency AND 14 percent malformed JSON schemas
-    Note over Loader: Fix calls merge_and_unload() and asserts max_abs_diff < 1e-4
+    Train->>Loader: Save & load unmerged A, B (r=32, alpha=64)
+    Note over Loader: Bug 1 unmerged kernels, Bug 2 scaling=1.0 not 2.0
+    Client->>Loader: Send structured JSON tool request
+    Loader-->>Client: 118ms P99 latency, 14% malformed JSON schemas
+    Note over Loader: Fix via merge_and_unload() + max_abs_diff < 1e-4
 ```
 
 ### Root Cause Analysis

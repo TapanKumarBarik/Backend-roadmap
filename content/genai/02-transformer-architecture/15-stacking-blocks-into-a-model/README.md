@@ -16,36 +16,21 @@
 
 Stacking transforms atomic blocks into an end-to-end foundation model: discrete input IDs are mapped to dense vector space, passed through $L$ identical but independently-weighted blocks, normalized, and projected to next-token probability distributions:
 
+**Step 1: Input Embedding & Stacked Backbone**
+
 ```mermaid
 flowchart TD
-    tokens["Input Token IDs: [Batch, SeqLen] (e.g. [101, 2054, 2003])"]
-    
-    subgraph InputStage ["Input Embedding & Positional Signal"]
-        tokEmb["Token Embedding Lookup W_tok: [Vocab, d_model]"]
-        posEmb["Positional Embedding / RoPE Injection"]
-        addIn["Sum: X_0 = Embed(Tokens) + Pos"]
-    end
-    
-    tokens --> tokEmb --> addIn
-    tokens --> posEmb --> addIn
-    
-    subgraph Backbone ["Stacked Transformer Backbone (L Layers)"]
-        b0["Transformer Block 0 (W_Q, W_K, W_V, W_O, W_ffn)_0"]
-        b1["Transformer Block 1 (W_Q, W_K, W_V, W_O, W_ffn)_1"]
-        bDots["... (Blocks 2 through L-2) ..."]
-        bLast["Transformer Block L-1 (W_Q, W_K, W_V, W_O, W_ffn)_(L-1)"]
-        
-        addIn --> b0 --> b1 --> bDots --> bLast
-    end
-    
-    subgraph OutputStage ["Output Projection & Loss"]
-        finalNorm["Final RMSNorm / LayerNorm: [B, S, d_model]"]
-        lmHead["Language Model Head W_head: [d_model, Vocab] (Weight Tied)"]
-        logits["Logits: [Batch, SeqLen, Vocab]"]
-        softmax["Softmax Probabilities: P(w_(t+1) | w_(1..t))"]
-    end
-    
-    bLast --> finalNorm --> lmHead --> logits --> softmax
+    tokens["Input Token IDs: [B, S]"] --> addIn["X_0 = Embed(Tokens) + Pos / RoPE"]
+    addIn --> b0["Block 0 -> Block 1 -> ... -> Block L-1"]
+```
+
+**Step 2: Final Norm & Language Model Head**
+
+```mermaid
+flowchart TD
+    bLast["Backbone Output [B, S, d_model]"] --> finalNorm["Final RMSNorm / LayerNorm"]
+    finalNorm --> lmHead["LM Head W_head: [d_model, Vocab] (Weight Tied)"]
+    lmHead --> softmax["Logits [B, S, V] -> Softmax P(w_t+1 | w_1..t)"]
 ```
 
 ### The $\ln(V)$ Initialization Sanity Law
@@ -82,19 +67,15 @@ If $V = 32,000$, $\ln(32000) \approx 10.37$. If initial loss measures $25.4$, ou
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Trainer as Distributed Pretraining Runner
-    participant Model as StackedTransformerLM
-    participant Emb as PyTorch nn.Embedding
+    participant Tr as Pretraining Runner
+    participant Mod as StackedTransformerLM
     participant Loss as CrossEntropyLoss
 
-    Trainer->>Model: Initialize Weights (Step 0)
-    Note over Emb: Default initialization uses standard normal N(0, 1).<br/>Embedding vectors have Euclidean norm ||x|| = sqrt(4096) ≈ 64.0!
-    Trainer->>Model: Forward(Batch [32, 2048])
-    Model->>Loss: Output Logits [32, 2048, 32000]
-    Loss-->>Trainer: Initial Loss = 18.42 (Expected ln(32000) = 10.37!)
-    Trainer->>Model: Backward Pass
-    Note over Model: Gradient norm explodes to 14,200.<br/>AdamW moments overflow in FP16.
-    Model-->>Trainer: Step 42: Loss is NaN!
+    Note over Mod: nn.Embedding defaults to N(0, 1) -> norm ||x|| ≈ 64.0
+    Tr->>Mod: Forward(Batch [32, 2048])
+    Mod->>Loss: Logits [32, 2048, 32000]
+    Loss-->>Tr: Initial Loss = 18.42 (Expected ln(32000) = 10.37)
+    Note over Mod: Backward grad norm explodes to 14,200 -> Step 42: NaN!
 ```
 
 ### The Architectural Hardening & Fix

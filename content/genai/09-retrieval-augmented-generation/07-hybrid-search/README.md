@@ -25,27 +25,22 @@ Neither retriever alone maximizes Recall@$K$. **Hybrid search** runs both modali
 
 In production, hybrid search executes dense ANN and sparse BM25 **concurrently** with strict per-leg deadlines and identical security predicates pushed into *both* engines prior to fusion:
 
+**Step 1: Parallel Pre-Filtered Retrieval Legs**
+
 ```mermaid
-flowchart LR
-    Query["User Query + Verified Tenant ACL"] --> FanOut{"Parallel Fan-Out (Shared SLA Deadline)"}
+flowchart TD
+    Query["Query + Verified Tenant ACL"] --> FanOut{"Parallel Fan-Out (Shared SLA)"}
+    FanOut --> Embed["Dense: E_q(q) -> HNSW (Top-60, >= tau_min)"]
+    FanOut --> Tok["Sparse: Code-Safe Tok -> BM25 (Top-60)"]
+```
 
-    subgraph DensePath["Dense Leg (Bi-Encoder + HNSW)"]
-        Embed["Query Embedding E_q(q)"] --> VDB["Pre-Filtered Vector Search (Top-60, floor >= tau_min)"]
-        VDB --> DList["Ranked Dense List + Raw Max Cosine"]
-    end
+**Step 2: Graceful Fusion & Rerank Gate**
 
-    subgraph SparsePath["Sparse Leg (Code-Safe BM25)"]
-        Tok["Code-Safe Tokenizer"] --> BM25["Pre-Filtered Inverted Index (Top-60)"]
-        BM25 --> SList["Ranked BM25 List + Raw Max BM25"]
-    end
-
-    FanOut --> Embed
-    FanOut --> Tok
-
-    DList -->|"Graceful Fallback if Timed Out"| Fusion["Reciprocal Rank Fusion (k=60) + Raw Confidence Metadata"]
-    SList -->|"Graceful Fallback if Timed Out"| Fusion
-
-    Fusion --> TopN["Top-40 Fused Candidates -> Cross-Encoder / Context Gate"]
+```mermaid
+flowchart TD
+    DList["Dense List + Max Cosine"] -->|Timeout fallback| Fusion["RRF (k=60) + Confidence Metadata"]
+    SList["BM25 List + Max BM25"] -->|Timeout fallback| Fusion
+    Fusion --> TopN["Top-40 Fused -> Cross-Encoder Gate"]
 ```
 
 Notice two critical architectural invariants in this diagram:
@@ -119,22 +114,15 @@ Immediately after rollout, customers searching for exact SKUs (`"USB-C-992-PRO"`
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Customer as Support User
-    participant API as Hybrid Search Service
-    participant Dense as HNSW Vector Engine (top-10)
-    participant Sparse as Elasticsearch BM25 (top-10)
+    actor Customer as User
+    participant API as Hybrid API
+    participant Engines as HNSW & BM25
 
     Customer->>API: Search ERR_E42_CRC
-    par Parallel Retrieval
-        API->>Dense: Query embedding
-        Dense-->>API: 10 generic guides with cosine [0.21..0.24]
-    and
-        API->>Sparse: Code-safe BM25 query
-        Sparse-->>API: Exact manual (18.4) + 1 generic note (2.1)
-    end
-    API->>API: Per-query Min-Max stretches cosine 0.24 -> 1.00
-    Note over API: junk_1 = 0.65*1.00 = 0.65 beats exact manual (0.35*1.00 = 0.35)
-    API-->>Customer: Returns unrelated install guide at Rank #1
+    API->>Engines: Parallel HNSW + BM25 (top-10)
+    Engines-->>API: Dense [0.21..0.24], Sparse 18.4
+    Note over API: Min-Max stretches 0.24 -> 1.00<br/>junk_1 (0.65) beats manual (0.35)!
+    API-->>Customer: Unrelated guide at Rank #1
 ```
 
 ### Root Cause Analysis

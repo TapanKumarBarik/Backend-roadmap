@@ -28,22 +28,40 @@ This module turns "I need $N$ GB and $M$ GB/s" into "which card, and am I allowe
 
 **Why it matters.** A wrong choice fails in one of two ways: it cannot run the workload (not enough VRAM, no fast link between cards), or it runs and you learn later you were not permitted to run it there. Both are cheaper to catch on paper than on an invoice.
 
+**Gate 1: Capacity Fit**
+
 ```mermaid
 flowchart TD
-    Start["Workload, Model and Precision Chosen (Modules 05-07)"] --> G1["Gate 1: Capacity - Weights + KV + 10 pct Overhead <= Usable VRAM?"]
-    G1 -->|"Fits on 1 GPU"| G2["Gate 2: Bandwidth - BW / Weight Bytes >= Target tok/s?"]
-    G1 -->|"Needs N GPUs (Modules 09-11)"| Split{"Parallelism Strategy"}
-    Split -->|"Tensor Parallelism"| NVCheck["Gate 4: Interconnect - NVLink Required (Hard Filter)"]
-    Split -->|"Pipeline or Layer Split"| PCIeCheck["Gate 4: Interconnect - PCIe Acceptable with Latency Penalty"]
-    NVCheck --> G2
-    PCIeCheck --> G2
-    G2 -->|"Fails Target Decode Ceiling"| Reject["Reject Candidate with Binding Gate"]
-    G2 -->|"Meets Ceiling Estimate"| G3["Gate 3: Precision - Native FP8 / BF16 / FP4 Tensor Core Support?"]
-    G3 --> G5["Gate 5: Operations - Card ECC, Watts x N, PSU, Airflow, SXM vs PCIe"]
-    G5 -->|"SXM Needs Server Baseboard or Passive Needs Airflow"| Reject
-    G5 -->|"Passes Thermal, Power and Reliability"| G6["Gate 6: Terms - GeForce Driver Clause 2.8 Check for Datacenter Hosting"]
-    G6 -->|"Consumer Card in Datacenter"| Reject
-    G6 -->|"Shortlist Survivors"| Price["Price Survivors in Module 13: Cost per Useful Token"]
+    Start["Workload & Precision (Modules 05-07)"] --> G1{"Gate 1: Weights + KV + 10% <= Usable VRAM?"}
+    G1 -->|"Yes (1 GPU)"| G2["Proceed to Gate 2"]
+    G1 -->|"Needs N GPUs"| G4["Proceed to Gate 4"]
+```
+
+**Gate 4: Interconnect Strategy**
+
+```mermaid
+flowchart TD
+    Split{"Parallelism?"} -->|"Tensor Parallel"| NV["Gate 4: NVLink Required (Hard Filter)"] --> G2["Proceed to Gate 2"]
+    Split -->|"Pipeline / Layer"| PCIe["Gate 4: PCIe OK (Latency Penalty)"] --> G2
+```
+
+**Gate 2: Bandwidth Ceiling**
+
+```mermaid
+flowchart LR
+    G2["Gate 2: BW / Weight Bytes<br/>>= Target tok/s?"] -->|"Fails"| Rej1["Reject<br/>(Binding Gate)"]
+    G2 -->|"Passes"| Next["Proceed to Gate 3"]
+```
+
+**Gates 3, 5, & 6: Precision, Operations, and Terms**
+
+```mermaid
+flowchart TD
+    G3["Gate 3: Native FP8 / BF16 / FP4 Tensor Cores?"] --> G5["Gate 5: ECC, Watts x N, PSU, Airflow, SXM vs PCIe"]
+    G5 -->|"Thermal / Power Fail"| Rej2["Reject Candidate"]
+    G5 -->|"Passes"| G6["Gate 6: GeForce Clause 2.8 Check (Datacenter)"]
+    G6 -->|"Consumer in DC"| Rej2
+    G6 -->|"Survivors"| Price["Price Survivors in Module 13: Cost / Useful Token"]
 ```
 
 ### Gate 1: Capacity, and Why the Datasheet Number Is Not Your Budget
@@ -162,27 +180,37 @@ When production traffic arrived with tensor parallelism (`TP=8`) across the PCIe
 
 #### The Failure Sequence Diagram
 
+**Part 1: PCIe All-Reduce Bottleneck (Gate 4)**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Enterprise RAG API Client
-    participant LB as Inference Router
-    participant Host as Colocation Node (8x RTX 4090 PCIe Gen4)
-    participant Switch as PCIe Root Complex and NUMA Bus
-    participant Legal as Compliance and Security Review
+    participant LB as API Router
+    participant Host as 8x RTX 4090 Node
+    participant Switch as PCIe / NUMA Bus
 
-    Client->>LB: POST /v1/completions (70B FP16, concurrent batch)
-    LB->>Host: Dispatch decode step with TP=8 sharding
-    loop 80 Transformer Layers per Token
-        Host->>Host: Local GEMM slice (compute finishes in microseconds)
-        Host->>Switch: NCCL AllReduce across 8 PCIe cards (no NVLink)
-        Switch-->>Host: PCIe switch contention and NUMA hop stalls token step
+    LB->>Host: POST /v1/completions (70B FP16, TP=8)
+    loop 80 Layers per Token
+        Host->>Host: Local GEMM slice (microseconds)
+        Host->>Switch: NCCL AllReduce over PCIe (no NVLink)
+        Switch-->>Host: Switch contention + NUMA hop stalls
     end
-    Host-->>LB: Decode latency spikes to 180+ ms per token (SLA breach)
-    Note over Host: Sustained 8x450W load exceeds rack airflow and PSU margin
-    Host->>Host: Card 3 thermal throttles then PSU trips over-current
-    Legal->>Host: Audits NVIDIA GeForce EULA Clauses 2.7 and 2.8(ii)
-    Legal-->>LB: Deployment freeze ordered - migrate to H100 NVL or H200 SXM
+    Host-->>LB: Decode spikes to 180+ ms/tok (SLA breach)
+```
+
+**Part 2: Thermal/PSU Trip & EULA Freeze (Gates 5 & 6)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant LB as API Router
+    participant Host as 8x RTX 4090 Node
+    participant Legal as Compliance Review
+
+    Note over Host: 8x450W load exceeds airflow & PSU margin
+    Host->>Host: Card 3 throttles -> PSU trips over-current
+    Legal->>Host: Audits GeForce EULA 2.7 & 2.8(ii)
+    Legal-->>LB: Freeze ordered -> migrate to H100/H200
 ```
 
 #### Root Cause Analysis

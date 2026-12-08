@@ -16,34 +16,25 @@
 
 The `/v1/embeddings` endpoint converts raw text inputs into high-dimensional unit vectors ($\|v\|_2 = 1.0$). Modern third-generation models support Matryoshka Representation Learning (MRL), allowing downstream systems to truncate dimensions while preserving semantic clustering:
 
+**Step 1: Batch Chunking & API Request**
+
 ```mermaid
 flowchart TD
-    subgraph Ingestion ["Batch Input Processing (Max 2,048 texts, Max 300k tokens)"]
-        texts["Corpus Texts: ['Text 0', 'Text 1', ..., 'Text N']"]
-        chunker["Batch Chunker: Ensure < 8,192 tokens/doc & < 300k total tokens"]
-        texts --> chunker
-    end
+    texts["Corpus: ['Text 0', 'Text 1', ..., 'Text N']"]
+    chunker["Batch Chunker (< 8,192 tok/doc, < 300k total)"]
+    req["POST /v1/embeddings<br/>model='text-embedding-3-large'<br/>dimensions=512, encoding_format='base64'"]
+    texts --> chunker --> req
+```
 
-    subgraph APIRequest ["POST /v1/embeddings"]
-        req["Payload: { model: 'text-embedding-3-large', input: [...], dimensions: 512, encoding_format: 'base64' }"]
-        chunker --> req
-    end
+**Step 2: Matryoshka Truncation & Base64 Storage**
 
-    subgraph MRL ["Matryoshka Truncation & Normalization"]
-        mrl3072["Raw Model Space: 3,072 Dimensions (Unit Norm = 1.0)"]
-        trunc["Truncate to First 512 Dimensions"]
-        norm["L2 Re-normalization: v_norm = v[:512] / ||v[:512]||"]
-        
-        req --> mrl3072 --> trunc --> norm
-    end
-
-    subgraph Storage ["Binary Base64 Deserialization & Storage"]
-        b64["Base64 Encoded Float32 String (2,048 bytes per 512-dim vector)"]
-        unpack["Unpack to IEEE 754 Little-Endian Float32 Array"]
-        vdb["Vector Database: Cosine Similarity = Dot Product"]
-        
-        norm --> b64 --> unpack --> vdb
-    end
+```mermaid
+flowchart TD
+    mrl3072["Raw Space: 3,072 dims (Unit Norm = 1.0)"]
+    trunc["Truncate to first 512 dims -> L2 re-normalize"]
+    b64["Base64 Float32 (2,048 bytes/vec) -> Unpack"]
+    vdb["Vector DB: Cosine Similarity = Dot Product"]
+    mrl3072 --> trunc --> b64 --> vdb
 ```
 
 ### Response Index Alignment Guard
@@ -88,18 +79,16 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Indexer as ETL Batch Indexer
-    participant API as OpenAI Embeddings API
-    participant CPU as Worker Node CPU
+    participant Indexer as ETL Indexer
+    participant API as Embeddings API
+    participant CPU as Worker CPU
 
-    Indexer->>API: POST /v1/embeddings (2000 documents, encoding_format="float")
-    API-->>Indexer: HTTP 200 OK (65 Megabyte JSON Payload!)
-    Indexer->>CPU: json.loads(65 MB Text)
-    Note over CPU: CPU pegged at 100% for 4.2 seconds parsing decimal strings.<br/>Memory allocation spikes by 300 MB.
-    
-    Indexer->>API: POST /v1/embeddings (Batch with long articles: 320k tokens)
-    API-->>Indexer: HTTP 400 Bad Request: Request tokens exceed 300,000 limit!
-    Note over Indexer: Exponential backoff retries the exact same oversized batch.<br/>ETL pipeline stalls for 7 hours.
+    Indexer->>API: POST (2000 docs, format="float")
+    API-->>Indexer: HTTP 200 (65 MB JSON!)
+    Indexer->>CPU: json.loads(65 MB) -> 100% CPU for 4.2s
+    Indexer->>API: POST (Long docs: 320k tokens)
+    API-->>Indexer: HTTP 400: Exceeds 300k limit
+    Note over Indexer: Retries same batch — stalls 7h
 ```
 
 ### The Architectural Hardening & Fix

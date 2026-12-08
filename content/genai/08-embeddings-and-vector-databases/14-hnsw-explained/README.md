@@ -19,32 +19,35 @@ Hierarchical Navigable Small World (**HNSW**) is the gold-standard algorithm pow
 
 An HNSW structure consists of several layers of nested graphs. Upper layers contain sparse long-range "expressway" links for rapid coarse-grained routing across the vector space. Lower layers contain dense, short-range links for fine-grained nearest neighbor convergence.
 
+**Upper Expressways (Layer 2 & Layer 1)**
+
 ```mermaid
 flowchart TD
-    subgraph Layer2["Layer 2: Sparse Highway (Few Nodes, Long Links)"]
-        L2_EP(("Entry Point (EP)")) --> L2_B(("Node B"))
+    subgraph Layer2["Layer 2: Sparse Highway"]
+        L2_EP(("EP")) --> L2_B(("Node B"))
     end
 
-    subgraph Layer1["Layer 1: Regional Roads (Moderate Nodes)"]
-        L1_EP(("Node EP")) --> L1_A(("Node A"))
-        L1_EP --> L1_B(("Node B"))
-        L1_B --> L1_C(("Node C"))
-        L1_A --> L1_D(("Node D"))
+    subgraph Layer1["Layer 1: Regional Roads"]
+        L1_EP(("EP")) --> L1_A(("A"))
+        L1_EP --> L1_B(("B"))
+        L1_B --> L1_C(("C"))
+        L1_A --> L1_D(("D"))
     end
 
-    subgraph Layer0["Layer 0: Local Streets (All N Nodes, Short Links)"]
-        L0_EP(("Node EP")) --> L0_1(("Node 1"))
-        L0_1 --> L0_2(("Node 2"))
-        L0_2 --> L0_3(("Node 3 (Target kNN)"))
-        L0_A(("Node A")) --> L0_4(("Node 4"))
-        L0_B(("Node B")) --> L0_5(("Node 5"))
-        L0_C(("Node C")) --> L0_6(("Node 6"))
-    end
+    L2_EP -.->|Down| L1_EP
+    L2_B -.->|Down| L1_B
+```
 
-    L2_EP -.->|Pointer Down| L1_EP
-    L1_EP -.->|Pointer Down| L0_EP
-    L2_B -.->|Pointer Down| L1_B
-    L1_B -.->|Pointer Down| L0_B
+**Dense Base Layer (Layer 0: Local Streets)**
+
+```mermaid
+flowchart TD
+    subgraph Layer0["Layer 0: Local Streets (All N Nodes)"]
+        L0_EP(("EP")) --> L0_1(("1")) --> L0_2(("2")) --> L0_3(("3: Target kNN"))
+        L0_A(("A")) --> L0_4(("4"))
+        L0_B(("B")) --> L0_5(("5"))
+        L0_C(("C")) --> L0_6(("6"))
+    end
 ```
 
 ### Multi-Layer Greedy Search Traversal
@@ -54,53 +57,42 @@ During a query, the engine starts at the top-layer Entry Point (EP) and performs
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as Query Request
-    participant L2 as Layer 2 (Top Sparse Layer)
-    participant L1 as Layer 1 (Mid Layer)
-    participant L0 as Layer 0 (Dense Base Layer)
-    participant Queue as Dynamic Candidate Priority Queue (ef)
+    participant Client as Query
+    participant Upper as Layers 2 & 1
+    participant Base as Layer 0 + Queue (ef)
 
-    Client->>L2: Search(q, k=5, ef=40)
-    L2->>L2: Start at Entry Point (EP). Greedy hop to closest neighbor B
-    L2->>L1: Drop down to Layer 1 at Node B
-    L1->>L1: Greedy hop from B -> C (closest in Layer 1)
-    L1->>L0: Drop down to Layer 0 at Node C
-    L0->>Queue: Initialize candidate queue with Node C
-    loop Explore Layer 0 Graph (up to ef_search iterations)
-        Queue->>L0: Pop closest candidate#59 · inspect its M_0 neighbors
-        L0->>Queue: Push unvisited neighbors closer than furthest in queue
+    Client->>Upper: Search(q, k=5, ef=40)
+    Note over Upper: Greedy hop EP -> B (L2) -> C (L1)
+    Upper->>Base: Drop down to Layer 0 at Node C
+    loop Up to ef_search iterations
+        Note over Base: Pop closest, inspect M_0 neighbors,<br/>push closer unvisited nodes
     end
-    Queue-->>Client: Return top-k closest elements from priority queue
+    Base-->>Client: Return top-k closest from queue
 ```
 
 ### Edge Selection Heuristic: Preserving Clustering Diversity
 
 When connecting a newly inserted node to its $M$ nearest neighbors, naive selection simply picks the $M$ closest nodes. However, in high-dimensional space, this causes edge clustering (all edges pointing into the same dense cluster). HNSW employs a **heuristic edge selection rule** that enforces angular diversity:
 
-```mermaid
-flowchart LR
-    NewNode(("New Node X"))
-    
-    subgraph Naive["Naive Selection: Clustered Edges"]
-        direction TB
-        N1(("N1"))
-        N2(("N2"))
-        N3(("N3"))
-        NewNode -->|Closest| N1
-        NewNode -->|Closest| N2
-        NewNode -->|Closest| N3
-        N1 -.->|Redundant!| N2
-    end
+**Naive Selection (Clustered Edges)**
 
-    subgraph Heuristic["HNSW Heuristic: Diverse Edges"]
-        direction TB
-        H1(("H1 (Closest)"))
-        H2(("H2 (Farther, but diverse direction)"))
-        H3(("H3 (Different sector)"))
-        NewNode ===>|Primary Edge| H1
-        NewNode ===>|"Kept: dist(X, H2) < dist(H1, H2)"| H2
-        NewNode ===>|Kept: Covers different quadrant| H3
-    end
+```mermaid
+flowchart TD
+    NewNode(("New Node X"))
+    NewNode -->|Closest| N1(("N1"))
+    NewNode -->|Closest| N2(("N2"))
+    NewNode -->|Closest| N3(("N3"))
+    N1 -.->|Redundant| N2
+```
+
+**HNSW Heuristic (Diverse Edges)**
+
+```mermaid
+flowchart TD
+    NewNode(("New Node X"))
+    NewNode ===>|Primary| H1(("H1: Closest"))
+    NewNode ===>|"dist(X,H2) < dist(H1,H2)"| H2(("H2: Diverse Dir"))
+    NewNode ===>|"Other quadrant"| H3(("H3: Other Sector"))
 ```
 
 ---
@@ -164,20 +156,13 @@ The database instance had 128 GB of RAM. Two hours into the build, index creatio
 sequenceDiagram
     autonumber
     participant Admin as Migration Script
-    participant PG as Postgres Engine
-    participant HNSW as HNSW Builder
-    participant OOM as Linux Kernel OOM
+    participant PG as Postgres + HNSW
+    participant OOM as Kernel OOM
 
-    Admin->>PG: CREATE INDEX ... WITH (m=64, ef_construction=2000)
-    Note over PG: Spawns parallel maintenance workers
-    loop Insert Every Vector Tuple into Graph
-        HNSW->>HNSW: Priority queue size = 2000 per worker
-        Note over HNSW: O(ef * log N) distance computations per node
-        HNSW->>HNSW: Distance evaluations scale to 12 billion operations!
-        Note over HNSW: Worker memory buffers exceed maintenance_work_mem
-    end
-    OOM->>PG: Host physical memory exhausted -> SIGKILL
-    Note over Admin: Migration aborted#59 · database down
+    Admin->>PG: CREATE INDEX (m=64, ef_construction=2000)
+    Note over PG: 12B+ ops exceed maintenance_work_mem
+    OOM->>PG: Host RAM exhausted -> SIGKILL
+    PG-->>Admin: Migration aborted (DB down)
 ```
 
 #### Root Cause

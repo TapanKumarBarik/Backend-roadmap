@@ -22,14 +22,14 @@ Module 00 established a two-phase paradigm — pretrain, then adapt — and name
 
 ```mermaid
 flowchart TD
-    Pre["Pretrained Causal / Masked Model (Frozen Base Weights)"]
-    Pre -->|Route 1: Gradient Descent| FT["Fine-Tuning (Module 03)"]
-    Pre -->|Route 2: Instruction Only| ZS["Zero-Shot Prompting"]
-    Pre -->|Route 3: Demos in Prompt| ICL["In-Context Learning (This Module)"]
+    Pre["Pretrained Model<br/>(Frozen Base Weights)"]
+    Pre -->|"Grad Descent"| FT["Fine-Tuning (03)"]
+    Pre -->|"Instruction"| ZS["Zero-Shot"]
+    Pre -->|"K Demos"| ICL["In-Context Learning"]
 
-    FT -->|Mutates weights permanently| FTOut["New Checkpoint Saved to Disk (Zero Prompt Overhead)"]
-    ZS -->|Single forward pass, weights unchanged| ZSOut["Lower Reliability on Unseen Output Formats"]
-    ICL -->|Causal self-attention conditions on K examples| ICLOut["Shifted Logits in Activations Only (Zero Weight Mutation)"]
+    FT --> FTOut["Saved Weights<br/>(0 Prompt Cost)"]
+    ZS --> ZSOut["Lower Format<br/>Reliability"]
+    ICL --> ICLOut["Shifted Logits<br/>(0 Weight Update)"]
 ```
 
 ```text
@@ -211,25 +211,33 @@ The paper's central experimental result, run at GPT-3's actual scale rather than
 
 A support-triage team replaced a fine-tuned BERT ticket classifier with dynamic few-shot prompting ("since ICL needs no training"). To cover 12 ticket categories, the prompt builder prepended 36 dynamic examples (~1,800 tokens) before the customer's incoming ticket across 4 million daily requests. Two failures occurred simultaneously: (1) on the primary hosted LLM endpoint, re-sending 1,800 demonstration tokens per call increased input token spend by 18x (`+\$14,200`/day); (2) when rate limits triggered failover to a self-hosted `1024`-token local causal model (`n_ctx=1024`), right-side truncation silently chopped off the incoming customer query after the 1,024th token, leaving the model to generate random new examples instead of classifying the user's ticket.
 
+**Incident Path: 1,800-Token Prefix Exceeds `n_ctx` and Budget**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Router as Support Triage API
-    participant Builder as Unbounded Few-Shot Builder
-    participant Local as Local Causal Fallback (n_ctx 1024)
-    participant FinOps as Hosted API Billing
+    participant Router as Triage API
+    participant Builder as Few-Shot Builder
+    participant Local as Local Model (1024 ctx)
 
-    Note over Router,FinOps: Incident Path: 1,800-Token Few-Shot Prefix Exceeds n_ctx and Budget
-    Router->>Builder: Classify customer ticket (180 tokens)
-    Builder->>FinOps: Send 36 shots + ticket (1,980 tokens x 4M calls/day)
-    FinOps-->>Router: +USD 14,200/day token overrun + 429 rate limits
-    Router->>Local: Failover with same 1,980-token prompt
-    Note over Local: Truncates input past token 1024 -> drops customer ticket!
-    Local-->>Router: Hallucinates classification from stale example
+    Router->>Builder: Classify ticket (180 tokens)
+    Builder->>Router: 36 shots + ticket (1,980 tok x 4M/day)
+    Note over Router: +USD 14,200/day overrun + 429 rate limits
+    Router->>Local: Failover with 1,980-token prompt
+    Note over Local: Truncates past 1024 -> drops ticket!
+    Local-->>Router: Hallucinates from stale example
+```
 
-    Note over Router,FinOps: Hardened Path: Token-Budgeted 4-Shot + Fine-Tuned Classifier
-    Router->>Builder: Reserve user query + output headroom first
-    Builder-->>Router: Fits 4 nearest examples within strict token budget
+**Hardened Path: Token-Budgeted 4-Shot + Fine-Tuned Classifier**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Router as Triage API
+    participant Builder as Budgeted Builder
+
+    Router->>Builder: Reserve query + output headroom first
+    Builder-->>Router: Fits 4 nearest examples in n_ctx budget
 ```
 
 ### Root Cause Analysis

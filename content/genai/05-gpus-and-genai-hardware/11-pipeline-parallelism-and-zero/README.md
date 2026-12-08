@@ -78,20 +78,21 @@ In plain Data Parallelism with mixed-precision Adam and $\Psi$ parameters, every
 - **ZeRO-2 ($P_{\text{os+g}}$):** Also shards **gradients**. Instead of an all-reduce, ranks execute a **reduce-scatter** so each keeps only gradients for its owned shard and drops the rest. Still $2\Psi$ communication!
 - **ZeRO-3 ($P_{\text{os+g+p}}$) & PyTorch FSDP:** Shards **parameters** as well. Before each layer runs forward or backward, an **all-gather** temporarily reconstructs that layer's weights, computes, and frees them; backward gradients are **reduce-scattered**. Per-GPU state shrinks cleanly by $1/N_d$ with no floor, at a $1.5\times$ communication cost ($3\Psi$).
 
+**ZeRO-3 / PyTorch FSDP Layer Execution Cycle (1/N_d Shard per Rank)**
+
+```mermaid
+flowchart TD
+    S["Sharded Weights (1/N_d in VRAM)"] -->|"Fwd: All-Gather"| FG["Full Weights (Temp) -> Fwd -> Discard"]
+    FG -->|"Bwd: All-Gather Again"| BG["Full Weights (Temp) -> Bwd + Free"]
+    BG -->|"Reduce-Scatter Grads"| RS["Keep 1/N_d Grad Shard -> Local AdamW"]
+```
+
+**Production 3D Parallelism Cluster Layout**
+
 ```mermaid
 flowchart LR
-    subgraph Cycle["ZeRO-3 / PyTorch FSDP Layer Execution Cycle (Per Rank Holds 1/N_d Shard)"]
-        S["Sharded Layer Weights (1/N_d in VRAM)"] -->|Forward: All-Gather| FG["Full Layer Weights (Temporary)"]
-        FG -->|Forward Compute| FC["Layer Activations -> Discard Full Weights"]
-        FC -->|Backward: All-Gather Again| BG["Full Layer Weights (Temporary)"]
-        BG -->|Backward Compute + Free Weights| RS["Reduce-Scatter Gradients -> Keep 1/N_d Grad Shard"]
-        RS -->|Optimizer Step| Opt["Local AdamW Updates 1/N_d Master Weights & States"]
-    end
-
-    subgraph Hybrid3D["Production 3D Parallelism Cluster Layout"]
-        TP["Tensor Parallel (TP=8): Inside NVSwitch Server"] --- PP["Pipeline Parallel (PP): Point-to-Point Across Nodes"]
-        PP --- DP["Data Parallel / ZeRO-1/2 (DP): Across Replicas"]
-    end
+    TP["TP=8: Inside<br/>NVSwitch Server"] --- PP["PP: Point-to-Point<br/>Across Nodes"]
+    PP --- DP["DP / ZeRO-1/2:<br/>Across Replicas"]
 ```
 
 ```text
@@ -505,20 +506,29 @@ An infrastructure team attempted to launch a 70B parameter training run across 6
 
 While debugging FSDP, they fell back to a 3D setup with `TP=1, PP=8, DP=8` using 1F1B pipelining and `m = 8` micro-batches. Engineers assumed switching from GPipe to 1F1B would cut the pipeline bubble, only to watch GPU utilization sit near $53\%$—matching $(p-1)/(m+p-1) = 7/15 = 46.7\%$ idle bubble.
 
+**Part 1: FSDP2 Root-Only Wrapping OOM**
+
 ```mermaid
 sequenceDiagram
-    participant Script as Training Launcher (64x 80GB A100)
-    participant FSDP as FSDP2 Root-Only Wrapper
+    participant Script as Launcher (64x A100)
+    participant FSDP as FSDP2 Root Wrapper
     participant CUDA as GPU VRAM (80 GB)
-    participant Pipe as Fallback 1F1B Pipeline (p=8, m=8)
 
-    Script->>FSDP: Calls fully_shard(model) without wrapping model.layers
-    FSDP->>CUDA: All-Gathers entire 70B BF16 weights (140 GB) at layer 0
+    Script->>FSDP: fully_shard(model) skips model.layers
+    FSDP->>CUDA: All-Gathers all 70B BF16 (140 GB) at layer 0
     CUDA-->>Script: CUDA OutOfMemoryError at step 0
-    Note over Script: Falls back to Pipeline Parallel p=8, m=8 with 1F1B
+```
+
+**Part 2: Fallback 1F1B Pipeline Bubble**
+
+```mermaid
+sequenceDiagram
+    participant Script as Launcher
+    participant Pipe as 1F1B Pipeline (p=8, m=8)
+
     Script->>Pipe: Expects 1F1B to shrink bubble vs GPipe
-    Pipe->>Pipe: Caps held activations at p=8 but still incurs 7/15 = 46.7% idle bubble
-    Pipe-->>Script: Cluster runs at 53.3% efficiency until m is scaled to 64
+    Pipe->>Pipe: Caps activations at p=8, bubble = 7/15 (46.7%)
+    Pipe-->>Script: 53.3% efficiency until m scales to 64
 ```
 
 ### Root Cause Analysis

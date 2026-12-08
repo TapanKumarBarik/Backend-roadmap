@@ -20,23 +20,26 @@ Module 02 verified `bert-base-uncased`'s `pooler_output` — a single 768-dimens
 
 ### Two ways to compare two texts
 
-```mermaid
-flowchart LR
-    subgraph BiEncoder["Bi-Encoder (Independent Siamese Encoding)"]
-        TA["Text A (Query)"] -->|Forward pass at query time| EncQ["Shared Encoder (MiniLM-L6-v2)"]
-        EncQ --> VA["Vector A (384-d)"]
-        TB["Text B (Corpus Doc)"] -->|Encoded ONCE offline| EncD["Shared Encoder (Same Checkpoint)"]
-        EncD --> Cache["Cached Vector B (384-d)"]
-        VA --> Cos["Cosine Similarity (Dot Product)"]
-        Cache --> Cos
-    end
+**Option A: Bi-Encoder (Independent Siamese Encoding)**
 
-    subgraph CrossEncoder["Cross-Encoder (Joint Pair Attention)"]
-        PA["Text A (Query)"] --> Pair["Joint Input: CLS A SEP B SEP"]
-        PB["Text B (Candidate)"] --> Pair
-        Pair -->|Full forward pass per pair| Joint["Single Joint Model (TinyBERT-L4)"]
-        Joint --> Score["Direct Similarity Score (No Cached Vector)"]
-    end
+```mermaid
+flowchart TD
+    TA["Text A (Query)"] -->|"Query-time forward pass"| EncQ["Shared Encoder (MiniLM-L6-v2)"]
+    EncQ --> VA["Vector A (384-d)"]
+    TB["Text B (Corpus Doc)"] -->|"Encoded ONCE offline"| EncD["Shared Encoder (Same Checkpoint)"]
+    EncD --> Cache["Cached Vector B (384-d)"]
+    VA --> Cos["Cosine Similarity (Dot Product)"]
+    Cache --> Cos
+```
+
+**Option B: Cross-Encoder (Joint Pair Attention)**
+
+```mermaid
+flowchart TD
+    PA["Text A (Query)"] --> Pair["Joint Input: CLS A SEP B SEP"]
+    PB["Text B (Candidate)"] --> Pair
+    Pair -->|"Full forward pass per pair"| Joint["Single Joint Model (TinyBERT-L4)"]
+    Joint --> Score["Direct Similarity Score<br/>(No Cached Vector)"]
 ```
 
 A bi-encoder is exactly what module 02 verified `[CLS]`/`pooler_output` producing for a *single* text: one fixed-size vector per input, independent of anything it will later be compared against. A cross-encoder is what module 02's sentence-pair tokenization produced — `[CLS] text A [SEP] text B [SEP]`, one joint sequence, `token_type_ids` marking segments — fed through the model *together*, exactly the same input shape module 02 built for BERT's Next Sentence Prediction objective. `sentence-transformers` is the standard library for the bi-encoder side; `AutoModelForSequenceClassification` on a concatenated pair (or `sentence_transformers.CrossEncoder`, a thin wrapper around the same idea) is the cross-encoder side.
@@ -209,28 +212,35 @@ This is why bi-encoders (`sentence-transformers`) are the standard choice for la
 
 A customer-support platform launched semantic search across 500,000 knowledge-base articles. Motivated by higher offline NDCG benchmarks, the ML team wired `cross-encoder/stsb-TinyBERT-L4` directly into the live search endpoint, pre-filtering only by SQL tenant/product category (averaging 25,000 articles per query). In local staging with 50 mock articles, latency averaged ~180 ms. In production, evaluating 25,000 `[query, article]` pairs at ~3.5 ms per pair required **~87.5 seconds per search request**. Requests backed up behind the API gateway, triggering client retries, GPU VRAM saturation, and `504 Gateway Timeout` errors across all tenants.
 
+**Incident Path: Unbounded Cross-Encoder Retrieval**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Support Agent
-    participant API as Search API Gateway
-    participant CE as Cross-Encoder Pool (TinyBERT-L4)
-    participant Vec as Bi-Encoder + HNSW Index
+    actor User as Agent
+    participant API as Search API
+    participant CE as Cross-Encoder
 
-    Note over API,CE: Incident Path: Unbounded Cross-Encoder Retrieval
-    User->>API: GET /v1/kb/search?q=billing+error
-    API->>CE: Score 25,000 pairs (query, article)
-    Note over CE: 25,000 joint forward passes at ~3.5 ms each = 87.5 s
-    CE--xAPI: 504 Gateway Timeout (30 s SLA exceeded)
+    User->>API: GET /v1/kb/search?q=billing
+    API->>CE: Score 25,000 (query, article) pairs
+    Note over CE: 25,000 passes x 3.5 ms = 87.5 s
+    CE--xAPI: 504 Timeout (30 s SLA exceeded)
     API-->>User: HTTP 504 Service Unavailable
+```
 
-    Note over API,Vec: Hardened Path: Two-Stage Retrieve-then-Rerank
-    User->>API: GET /v1/kb/search?q=billing+error
-    API->>Vec: Encode query once (15 ms) + ANN top-50 dot products (4 ms)
+**Hardened Path: Two-Stage Retrieve-then-Rerank**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant API as Search API
+    participant Vec as Bi-Encoder + HNSW
+    participant CE as Cross-Encoder
+
+    API->>Vec: Encode query (15 ms) + ANN top-50 (4 ms)
     Vec-->>API: Top-50 candidate article IDs
     API->>CE: Re-rank ONLY 50 pairs (~160 ms)
-    CE-->>API: Sorted top-10 results
-    API-->>User: HTTP 200 OK (Total latency ~185 ms)
+    CE-->>API: Sorted top-10 (total ~185 ms)
 ```
 
 ### Root Cause Analysis

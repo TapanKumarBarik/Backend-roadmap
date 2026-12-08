@@ -79,12 +79,12 @@ A Transformer MLP computes $Z = \text{GeLU}(X A) B$ with $A \in \mathbb{R}^{h \t
 3. **Single All-Reduce:** One `all_reduce` sums $Z = \sum_i Z_i$.
 
 ```mermaid
-flowchart LR
-    X["Input X (tokens x h)"] -->|Conjugate op f: Identity fwd / AllReduce bwd| G0["GPU 0: Col-Parallel A1 (h x 2h) -> Local GeLU -> Row-Parallel B1 (2h x h)"]
-    X -->|Conjugate op f: Identity fwd / AllReduce bwd| G1["GPU 1: Col-Parallel A2 (h x 2h) -> Local GeLU -> Row-Parallel B2 (2h x h)"]
-    G0 -->|Partial Z0| AR["Conjugate op g: Single All-Reduce Sum fwd / Identity bwd"]
-    G1 -->|Partial Z1| AR
-    AR --> Out["Complete Output Z = Z0 + Z1 (tokens x h)"]
+flowchart TD
+    X["Input X (tokens x h)"] -->|"f: Id fwd / AllReduce bwd"| G0["GPU 0: Col A1 (h x 2h)<br/>-> GeLU -> Row B1 (2h x h)"]
+    X -->|"f: Id fwd / AllReduce bwd"| G1["GPU 1: Col A2 (h x 2h)<br/>-> GeLU -> Row B2 (2h x h)"]
+    G0 -->|"Partial Z0"| AR["g: All-Reduce Sum fwd / Id bwd"]
+    G1 -->|"Partial Z1"| AR
+    AR --> Out["Output Z = Z0 + Z1 (tokens x h)"]
 ```
 
 ```text
@@ -429,20 +429,17 @@ Simultaneously, validation loss exploded because a newly refactored `RowParallel
 
 ```mermaid
 sequenceDiagram
-    participant Config as Cluster Launcher (TP=16 across 2 nodes)
-    participant Node0 as Node 0 GPUs 0-7 (NVLink)
-    participant NIC as Inter-Node 200 GbE NIC
-    participant Node1 as Node 1 GPUs 8-15 (NVLink)
+    participant Node0 as Node 0 (GPUs 0-7)
+    participant NIC as 200 GbE NIC
+    participant Node1 as Node 1 (GPUs 8-15)
 
-    Note over Config: Misconfigured TP=16 spans slower inter-node link
-    loop 80 Layers x 4 Collectives per Step
-        Node0->>Node0: Computes Col-Parallel + Row-Parallel with bias added locally
-        Node1->>Node1: Computes Col-Parallel + Row-Parallel with bias added locally
-        Node0->>NIC: Blocks waiting on cross-node All-Reduce of activation tensor
-        Node1->>NIC: Sends partial sum including duplicate 1x bias
-        NIC-->>Node0: Returns Z_sum + 16*bias after 4.5x compute latency
+    loop 80 Layers x 4 Collectives/Step (TP=16)
+        Node0->>Node0: Col + Row linear adds bias locally
+        Node1->>Node1: Col + Row linear adds bias locally
+        Node0->>NIC: Blocks on cross-node All-Reduce
+        Node1->>NIC: Sends partial + duplicate bias
+        NIC-->>Node0: Z_sum + 16*bias (4.5x lat, 11% MFU)
     end
-    Note over Node0: Eval loss diverges due to 16x bias error and 11% MFU
 ```
 
 ### Root Cause Analysis

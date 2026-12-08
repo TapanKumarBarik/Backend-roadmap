@@ -76,15 +76,22 @@ This is the **exact same correct output** Module 14's fine-tuned model produced 
                                                                   every call
 ```
 
+**Step 1: Knowledge Freshness Check (RAG)**
+
 ```mermaid
 flowchart TD
-    Start["New LLM Task Requirement"] --> Q1{"Needs fresh facts or citable sources?"}
-    Q1 -->|Yes| RAG["Add RAG Retrieval Layer (Track 09)"]
-    Q1 -->|No| Q2{"Needs strict format, tone, or complex skill?"}
-    RAG --> Q2
-    Q2 -->|Demonstrable in 5 or fewer examples and low QPS| Prompt["Prompting / Few-Shot Baseline (Zero Weight Updates)"]
-    Q2 -->|Needs 50+ edge cases or high QPS token savings| FT["Fine-Tune via PEFT / LoRA (Bake Into Weights)"]
-    RAG -.->|Combine at runtime| FT
+    Start["New Task"] --> Q1{"Fresh facts?"}
+    Q1 -->|Yes| RAG["Add RAG (Track 09), then Step 2"]
+    Q1 -->|No| Next["Go to Step 2"]
+```
+
+**Step 2: Format, Tone & Scale Check (Prompting vs Fine-Tuning)**
+
+```mermaid
+flowchart TD
+    Q2{"Strict format or skill?"} -->|<= 5 examples| Prompt["Prompting (Zero Updates)"]
+    Q2 -->|50+ cases / high QPS| FT["PEFT / LoRA Fine-Tune"]
+    RAG2["Optional RAG"] -.->|Combine| FT
 ```
 
 Prompting and RAG leave model weights untouched at inference time; fine-tuning changes what the model *is* ahead of time. Production architectures routinely combine all three: **RAG** for dynamic facts, **fine-tuning/PEFT** for deterministic output format/style, and **prompting** for per-call instructions.
@@ -144,20 +151,17 @@ Two product teams misapplied LLM adaptation patterns on the same e-commerce plat
 
 ```mermaid
 sequenceDiagram
+    autonumber
     participant Shopper as Shopper Query
-    participant TeamA as Fine-Tuned Catalog Bot
-    participant TeamB as 180-Shot Prompt Bot
-    participant Hybrid as Hybrid RAG + LoRA Format Bot
+    participant Legacy as FT Bot / 180-Shot Bot
+    participant Hybrid as RAG + LoRA Format Bot
 
-    Shopper->>TeamA: Asks live price for SKU-402
-    TeamA-->>Shopper: Hallucinates stale weight-memorized price with no citation
-    Shopper->>TeamB: Sends note formatting call
-    Note over TeamB: Prepends 4,200 boilerplate few-shot tokens every call
-    TeamB-->>Shopper: Correct format at 6x token cost and slow TTFT
-    Note over Hybrid: Production Fix - RAG for facts plus LoRA for format
-    Shopper->>Hybrid: Asks SKU-402 price in strict record format
-    Hybrid->>Hybrid: Fetches live DB price chunk and runs LoRA formatter
-    Hybrid-->>Shopper: Emits current price with SKU citation and minimal prompt tokens
+    Shopper->>Legacy: Ask live price for SKU-402
+    Legacy-->>Shopper: FT hallucinates stale price, 180-shot pays 6x cost
+    Note over Hybrid: Production Fix - RAG for facts + LoRA for format
+    Shopper->>Hybrid: Ask SKU-402 price in strict record format
+    Hybrid->>Hybrid: Fetch live DB chunk + run LoRA formatter
+    Hybrid-->>Shopper: Current price with SKU citation, minimal tokens
 ```
 
 ### Root Cause Analysis

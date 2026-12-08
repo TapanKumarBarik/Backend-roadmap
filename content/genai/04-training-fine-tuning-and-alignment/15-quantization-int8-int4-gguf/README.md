@@ -32,23 +32,20 @@ Module 13 used quantization narrowly — as one half of a fine-tuning technique 
 
 Both use the same underlying numeric trick (fewer bits per weight); they differ in *when* it happens and *why*. This module's quantization happens after training is fully complete, and its only goal is deployment efficiency — smaller files, less memory, and (hopefully, though not guaranteed, as this module's own measurement shows) faster inference.
 
+**Step 1: Post-Training Quantization**
+
+```mermaid
+flowchart TD
+    Train["Trained FP32/BF16 Checkpoint"] --> PTQ["Post-Training Quantization (No Further Training)"]
+```
+
+**Step 2: Three Deployment Ecosystems**
+
 ```mermaid
 flowchart LR
-    subgraph Lifecycle["Quantization Lifecycle Paths"]
-        Train["Trained FP32/BF16 Checkpoint"]
-        PTQ["Post-Training Quantization (No Further Training)"]
-        Train --> PTQ
-    end
-
-    subgraph Backends["Three Deployment Ecosystems"]
-        INT8["PyTorch Dynamic INT8 (fbgemm / onednn on CPU)"]
-        INT4["bitsandbytes INT4 / NF4 (Requires CUDA GPU Kernels)"]
-        GGUF["GGUF Q2..Q8 Presets e.g. Q4_K_M (llama.cpp CPU & Apple Silicon)"]
-    end
-
-    PTQ -->|quantize_dynamic nn.Linear| INT8
-    PTQ -->|4-bit blockwise NF4| INT4
-    PTQ -->|convert_hf_to_gguf| GGUF
+    PTQ2["PTQ Output"] -->|quantize_dynamic nn.Linear| INT8["PyTorch Dynamic INT8 (CPU)"]
+    PTQ2 -->|4-bit blockwise NF4| INT4["bitsandbytes INT4 / NF4 (CUDA GPU)"]
+    PTQ2 -->|convert_hf_to_gguf| GGUF["GGUF Q2..Q8 e.g. Q4_K_M (llama.cpp)"]
 ```
 
 ---
@@ -172,17 +169,16 @@ An engineer benchmarked `torch.quantization.quantize_dynamic(model, {nn.Linear},
 
 ```mermaid
 sequenceDiagram
-    participant Dev as Dev Laptop Test
-    participant Gate as CI Release Check
+    autonumber
+    participant DevGate as Dev Test + CI Gate
     participant Prod as Production CPU Pod
     participant Alert as Latency Monitor
 
-    Dev->>Gate: Benchmarks 15-token string (1.19x speedup) and 48% smaller file
-    Note over Gate: Only checks file size reduction and short-prompt latency
-    Gate-->>Prod: Promotes INT8 artifact to production pods
-    Prod->>Prod: Quantizes activations dynamically per request on 80-token inputs
-    Prod->>Alert: Dynamic quantization overhead exceeds matmul savings (0.92x slowdown)
-    Alert-->>Prod: Fires SEV-2 P99 breach and triggers FP32 rollback
+    Note over DevGate: Benchmarks 15-tok (1.19x faster) & 48% smaller file
+    DevGate-->>Prod: Promotes INT8 artifact to production pods
+    Prod->>Prod: Quantizes activations dynamically on 80-tok inputs
+    Prod->>Alert: Quant overhead > matmul savings (0.92x slowdown)
+    Alert-->>Prod: Fires SEV-2 P99 breach, triggers FP32 rollback
 ```
 
 ### Root Cause Analysis

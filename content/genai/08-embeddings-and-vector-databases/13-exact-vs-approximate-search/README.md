@@ -19,77 +19,57 @@ Finding the closest vectors to a query in high-dimensional space requires naviga
 
 ```mermaid
 flowchart TD
-    subgraph Triangle["The Fundamental Vector Search Trade-Off"]
-        Recall["Search Accuracy / Recall@K<br/>(100% Ground Truth)"]
-        Latency["Query Latency / Throughput<br/>(Sub-millisecond QPS)"]
-        Memory["Index Memory & Build Cost<br/>(RAM Footprint & Update Overhead)"]
-        
-        Recall <---> Latency
-        Latency <---> Memory
-        Memory <---> Recall
-    end
-
-    Exact["Exact Brute-Force (Flat Scan)"] -.->|Maximizes| Recall
-    Exact -.->|Degrades at Scale| Latency
-    
-    HNSW["Graph Index (HNSW)"] -.->|Maximizes| Latency
-    HNSW -.->|High Overhead| Memory
-
-    IVF["Clustered Index (IVF)"] -.->|Balanced| Memory
-    IVF -.->|Trades Off| Recall
+    Recall["Recall@K"] <---> Latency["Latency / QPS"]
+    Latency <---> Memory["Index RAM"]
+    Memory <---> Recall
+    Exact["Exact Flat"] -.-> Recall
+    HNSW["HNSW"] -.-> Latency
+    IVF["IVF"] -.-> Memory
 ```
 
 ### Execution Pathways: Exact Matrix Multiply vs. Approximate Graph Traversal
 
+**Exact kNN: Complete Scan via SIMD Dot Product**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as Application Query
-    participant ExactEngine as Exact Brute-Force Engine
-    participant ANNEngine as ANN Graph Engine (HNSW)
-    participant Memory as Raw Vector Buffer (N x D)
+    participant Client as App Query
+    participant Exact as Exact Engine
+    participant Mem as Vector Buffer (N x D)
 
-    rect rgb(240, 248, 255)
-    note over Client, ExactEngine: Exact kNN: Complete Scan via SIMD Dot Product
-    Client->>ExactEngine: Query(q, k=10)
-    ExactEngine->>Memory: Stream ALL N vectors through AVX-512 / BLAS (N x D operations)
-    Memory-->>ExactEngine: Complete distance array [d_0, d_1, ..., d_N-1]
-    ExactEngine->>ExactEngine: Quickselect / Argpartition for top-10
-    ExactEngine-->>Client: Exact Ground Truth (Recall = 1.0, Latency = O(N*D))
-    end
+    Client->>Exact: Query(q, k=10)
+    Exact->>Mem: Stream ALL N vectors via AVX-512
+    Mem-->>Exact: Complete distance array [d_0 .. d_{N-1}]
+    Note over Exact: Quickselect top-10 (Recall=1.0, O(N*D))
+    Exact-->>Client: Exact Ground Truth
+```
 
-    rect rgb(245, 255, 245)
-    note over Client, ANNEngine: ANN: Heuristic Navigable Graph Traversal
-    Client->>ANNEngine: Query(q, k=10, ef=40)
-    ANNEngine->>ANNEngine: Enter graph at top layer entry point
-    ANNEngine->>ANNEngine: Greedy routing to local minima across layers
-    ANNEngine->>Memory: Evaluate distances ONLY for visited graph neighbors (~ef * log N)
-    ANNEngine-->>Client: Approximate Nearest Neighbors (Recall ~ 0.98, Latency = O(log N))
-    end
+**ANN: Heuristic Navigable Graph Traversal**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Client as App Query
+    participant ANN as ANN Graph (HNSW)
+    participant Mem as Vector Buffer
+
+    Client->>ANN: Query(q, k=10, ef=40)
+    Note over ANN: Greedy routing from top-layer entry point
+    ANN->>Mem: Evaluate visited neighbors (~ef * log N)
+    Mem-->>ANN: Candidate distances
+    ANN-->>Client: Approximate Top-10 (Recall~0.98, O(log N))
 ```
 
 ### Empirical Evaluation: Computing Recall@K against Exact Ground Truth
 
 ```mermaid
-stateDiagram-v2
-    direction LR
-    state "Evaluation Corpus" as EC {
-        V_Corpus: Base Vectors (N x D)
-        Q_Eval: Test Query Set (M queries)
-    }
-
-    state "Dual Execution" as DE {
-        Exact_Run: Exact Search (Ground Truth)<br/>G = Top-K True IDs
-        ANN_Run: Candidate ANN Search<br/>A = Top-K Predicted IDs
-    }
-
-    state "Recall Calculation" as RC {
-        Set_Intersection: Intersect: |A ∩ G|
-        Recall_Formula: Recall@K = |A ∩ G| / K
-    }
-
-    EC --> DE
-    DE --> RC
+flowchart TD
+    V["Base Vectors (N x D) + Test Queries (M)"]
+    V --> Exact["Exact Search: Ground Truth G"]
+    V --> ANN["ANN Search: Predicted A"]
+    Exact & ANN --> Intersect["Intersect |A ∩ G|"]
+    Intersect --> Formula["Recall@K = |A ∩ G| / K"]
 ```
 
 ---
@@ -155,17 +135,15 @@ Queries returned in an ultra-fast 0.6ms with zero errors. However, because $D=51
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Recommendation Service
-    participant IVF as FAISS IVF Index (nlist=4096)
-    participant User as Store Shopper
+    participant App as Rec Service
+    participant IVF as FAISS IVF (nlist=4096)
+    participant User as Shopper
 
     App->>IVF: Search(q, k=10, nprobe=1)
-    IVF->>IVF: Identifies single closest centroid C_42
-    IVF->>IVF: Scans only items inside Cell 42
-    Note over IVF: True closest products are in Cell 43 & 44!
-    IVF-->>App: Returns suboptimal products (Recall@10 = 34%!)
-    App-->>User: Renders irrelevant recommendations
-    Note over User: Shopper abandons page (CTR plummets 28%)
+    Note over IVF: Scans only single closest Cell 42<br/>True matches are in Cell 43 & 44!
+    IVF-->>App: Suboptimal items (Recall@10 = 34%)
+    App-->>User: Irrelevant recommendations
+    Note over User: Shopper abandons page (CTR drops 28%)
 ```
 
 #### Root Cause

@@ -16,53 +16,57 @@
 
 Standard autoregressive models emit visible tokens immediately starting at token index 0. Reasoning models (such as OpenAI o1, o3-mini) execute an internal chain-of-thought search prior to generating visible tokens:
 
+**Standard Autoregressive Model (e.g. GPT-4o)**
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant Client as Backend Service
-    participant API as OpenAI Inference Cluster
-    participant CoT as Internal Chain-of-Thought Engine
-    participant Head as LM Generation Head
+    participant API as OpenAI Cluster
+    participant Head as LM Gen Head
 
-    Note over Client,Head: Standard Model (e.g. GPT-4o)
-    Client->>API: POST /v1/chat/completions (Prompt = 100 tokens)
-    API->>Head: Forward pass -> Begins emitting visible tokens
-    Head-->>Client: Visible token 1 emitted at TTFT = 250ms!
-    Note over Client: Output tokens = 150. Billed = 100 in + 150 out.
+    Client->>API: POST /chat/completions (100 tokens)
+    API->>Head: Forward pass -> Emit visible tokens
+    Head-->>Client: Token 1 emitted at TTFT = 250ms
+    Note over Client: Output = 150 tokens, Billed = 250 total
+```
 
-    Note over Client,Head: Reasoning Model (e.g. o1, o3-mini)
-    Client->>API: POST /v1/chat/completions (model="o3-mini", reasoning_effort="high")
-    API->>CoT: Initialize Internal Deliberation & Search
-    Note over CoT: Generates 2,400 hidden reasoning tokens...<br/>Evaluates hypotheses, tests edge cases, backtracks.<br/>TTFT = 4,200ms! (Client receives no tokens during this time).
-    CoT->>Head: Hand off synthesized solution to generation head
-    Head-->>Client: Emits concise visible solution: "The proof requires..." (120 tokens)
-    Note over Client: Billed Output = 2,400 (Hidden) + 120 (Visible) = 2,520 tokens!
+**Reasoning Model (e.g. o1, o3-mini)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Client as Backend Service
+    participant CoT as Internal CoT Engine
+    participant Head as LM Gen Head
+
+    Client->>CoT: POST (model="o3-mini", effort="high")
+    Note over CoT: Generates 2,400 hidden reasoning tokens<br/>TTFT = 4,200ms (0 tokens sent to client)
+    CoT->>Head: Hand off synthesized solution
+    Head-->>Client: Visible solution (120 tokens)
+    Note over Client: Billed Output = 2,400 + 120 = 2,520 tokens
 ```
 
 ### The Test-Time Compute Trade-Off Space
 
 Test-time compute can be scaled **sequentially** (longer internal reasoning chains) or **in parallel** (sampling $N$ distinct candidates followed by verification or majority voting):
 
+**1. Sequential Test-Time Search (o1, o3)**
+
+```mermaid
+flowchart LR
+    p1["Prompt"] --> cot["Hidden CoT<br/>(Dynamic Depth)"] --> ans1["Verified Output"]
+    p1 -.-> noteSeq["Linear latency,<br/>high output tokens"]
+```
+
+**2. Parallel Best-of-N / Self-Consistency**
+
 ```mermaid
 flowchart TD
-    subgraph SequentialCompute ["1. Sequential Test-Time Search (o1, o3)"]
-        p1["Prompt Input"] --> cot["Hidden Reasoning Chain (Dynamic Depth)"]
-        cot --> ans1["Final Verified Output"]
-        noteSeq["Latency: Linear with thinking depth<br/>Cost: Single request, high output token count"]
-        p1 -.-> noteSeq
-    end
-
-    subgraph ParallelCompute ["2. Parallel Best-of-N / Self-Consistency"]
-        p2["Prompt Input"]
-        p2 --> s1["Sample 1 (Temp=0.7)"]
-        p2 --> s2["Sample 2 (Temp=0.7)"]
-        p2 --> s3["Sample N (Temp=0.7)"]
-        
-        ver["Outcome Verifier / Process Reward Model (PRM) / Majority Vote"]
-        s1 & s2 & s3 --> ver --> ans2["Highest Ranked Consensus Answer"]
-        notePar["Latency: Concurrent sample time + verifier<br/>Cost: N × token consumption"]
-        ver -.-> notePar
-    end
+    p2["Prompt Input"] --> s1["Sample 1 (T=0.7)"] & s2["Sample 2 (T=0.7)"] & s3["Sample N (T=0.7)"]
+    s1 & s2 & s3 --> ver["Verifier / PRM / Majority Vote"]
+    ver --> ans2["Consensus Answer"]
+    ver -.-> notePar["Cost: N x token consumption"]
 ```
 
 ---
@@ -95,17 +99,16 @@ Reasoning models enforce strict behavioral constraints on `/v1/chat/completions`
 ```mermaid
 sequenceDiagram
     autonumber
-    participant GitHub as GitHub Webhook
-    participant Bot as PR Review Worker
-    participant API as OpenAI o1-mini Endpoint
-    participant PR as GitHub Pull Request
+    participant GH as GitHub / PR
+    participant Bot as Review Worker
+    participant API as OpenAI o1-mini
 
-    GitHub->>Bot: PR Opened: 400-line diff
-    Bot->>API: POST /v1/chat/completions (model="o1-mini", max_completion_tokens=1000)
-    Note over API: o1-mini deliberates...<br/>Consumes 1,000 reasoning tokens parsing dataflow.<br/>Hits token limit 1000!
-    API-->>Bot: HTTP 200 OK<br/>choices[0].message.content: ""<br/>finish_reason: "length"<br/>usage.completion_tokens_details.reasoning_tokens: 1000
-    Bot->>PR: Post Comment: "" (Blank comment)
-    Note over Bot: Billed 1,000 output tokens ($0.012 per PR) for pure empty air!
+    GH->>Bot: PR Opened: 400-line diff
+    Bot->>API: POST (o1-mini, max_completion_tokens=1000)
+    Note over API: Consumes 1,000 reasoning tokens,<br/>hits limit before emitting visible text!
+    API-->>Bot: HTTP 200 (content="", finish_reason="length")
+    Bot->>GH: Post Comment: "" (Blank comment)
+    Note over Bot: Billed 1,000 tokens ($0.012/PR) for empty output!
 ```
 
 ### The Architectural Hardening & Fix

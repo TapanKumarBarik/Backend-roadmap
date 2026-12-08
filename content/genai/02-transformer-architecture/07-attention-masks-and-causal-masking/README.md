@@ -22,18 +22,14 @@ $$M_{i, j} = \begin{cases} 0 & \text{if } j \le i \text{ (allowed past/current t
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Raw as Scaled Scores S' [4 x 4]
-    participant Mask as Additive Mask M [4 x 4]
-    participant Sum as Masked Scores (S' + M) [4 x 4]
-    participant Soft as Softmax Layer (dim=-1)
-    participant Weights as Causal Attention Matrix P [4 x 4]
+    participant Raw as Scores S' & Mask M
+    participant Sum as Masked (S' + M)
+    participant Soft as Softmax -> Matrix P
 
-    Raw->>Sum: Ingests real dot-product scores (e.g., values in [-3.0, +4.0])
-    Mask->>Sum: Adds 0 on lower triangle, -inf on upper triangle
-    Note over Sum: Upper triangle values become strictly -inf!<br/>e.g. S'[0, 1] + (-inf) = -inf
-    Sum->>Soft: Evaluates exp(S' + M)
-    Note over Soft: exp(-inf) = 0.0000000000<br/>All future positions are zeroed out completely!
-    Soft-->>Weights: Emits lower-triangular probability matrix P
+    Raw->>Sum: Add 0 on lower triangle, -inf on upper triangle
+    Note over Sum: Upper triangle becomes strictly -inf
+    Sum->>Soft: exp(-inf) = 0.0 (future positions zeroed)
+    Soft-->>Raw: Lower-triangular probability matrix P [4 x 4]
 ```
 
 ---
@@ -42,23 +38,18 @@ sequenceDiagram
 
 A catastrophic but common implementation error is attempting to mask scores by setting them to `0` instead of `-inf`:
 
+**Step 1: The Multiplicative / Zeroing Bug (FATAL)**
+
 ```mermaid
 flowchart TD
-    subgraph Zeroing_Trap["The Multiplicative / Zeroing Bug (FATAL)"]
-        Z1["Masked Score = 0.0"]
-        Z2["exp(0.0) = 1.0"]
-        Z3["Competes directly with unmasked scores!"]
-        Z1 --> Z2 --> Z3
-        Z3 --> Z4["Result: Token 0 leaks 7.7% attention to future tokens!"]
-    end
+    Z1["Masked Score = 0.0 -> exp(0.0) = 1.0"] --> Z4["Competes with unmasked scores: Token 0 leaks 7.7%+ to future!"]
+```
 
-    subgraph Correct_Mask["The Additive -inf Mask (CORRECT)"]
-        C1["Masked Score = -inf"]
-        C2["exp(-inf) = 0.0"]
-        C3["Contributes zero mass to numerator and denominator"]
-        C1 --> C2 --> C3
-        C3 --> C4["Result: Token 0 has 100% mass on itself, 0.00% on future."]
-    end
+**Step 2: The Additive `-inf` Mask (CORRECT)**
+
+```mermaid
+flowchart TD
+    C1["Masked Score = -inf -> exp(-inf) = 0.0"] --> C4["Zero mass contributed: Token 0 has 0.00% leakage to future"]
 ```
 
 ### Empirical Demonstration on 4x4 Attention Scores
@@ -79,13 +70,10 @@ Because $\exp(0) = 1.0$, setting forbidden tokens to zero gives them a higher pr
 ## 3. Taxonomy of Transformer Attention Masks
 
 ```mermaid
-flowchart LR
-    subgraph Masks["Attention Mask Taxonomies"]
-        M1["1. Causal Mask<br/>(Lower Triangular)<br/>Prevents future leakage in decoders"]
-        M2["2. Padding Mask<br/>(Boolean Key Mask)<br/>Ignores [PAD] tokens in batch"]
-        M3["3. Prefix / Bidirectional Mask<br/>(Full attention on prompt,<br/>causal on generation)"]
-        M4["4. Sliding Window Mask<br/>(Band Matrix)<br/>Restricts attention to local window W"]
-    end
+flowchart TD
+    M1["1. Causal Mask (Lower Triangular): Prevents future leakage in decoders"] --> M2["2. Padding Mask (Boolean Key): Ignores [PAD] tokens in batch"]
+    M2 --> M3["3. Prefix / Bidirectional: Full attention on prompt, causal on generation"]
+    M3 --> M4["4. Sliding Window (Band Matrix): Restricts attention to local window W"]
 ```
 
 ### Comparative Attention Mask Grid
@@ -135,20 +123,15 @@ During real inference generation, future tokens do not yet exist in the KV cache
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Team as Foundation Model Team
-    participant Cluster as 128x A100 Training Cluster
-    participant Loss as Cross-Entropy Loss Monitor
-    participant Inference as Production Inference Gateway
+    participant Team as Model Team
+    participant Cluster as 128x A100 Cluster
+    participant Inf as Prod Inference
 
-    Team->>Cluster: Pre-train 13B Model (Multiplicative Mask: scores * mask)
-    loop 200 Billion Tokens
-        Cluster->>Cluster: Softmax([..., 0.0, 0.0]) -> Future tokens get 12% probability!
-        Cluster->>Loss: Loss drops to 0.45! (Model cheats by copying future tokens)
-    end
-    Team->>Inference: Deploy checkpoint to production
-    Note over Inference: In live inference, future tokens DO NOT EXIST!<br/>Cheat code is removed.
-    Inference-->>Team: Generation fails completely: "is is is is is..." (Perplexity > 10,000)
-    Team-->>Team: Root Cause: Multiplicative mask leaked future. Model must be scrapped!
+    Team->>Cluster: Pre-train 13B with scores * mask (0s, not -inf)
+    Note over Cluster: Future tokens get 12% attn -> loss drops to 0.45
+    Team->>Inf: Deploy checkpoint to production
+    Note over Inf: Future tokens do not exist at inference!
+    Inf-->>Team: Emits "is is is is..." (PPL > 10,000) — scrap model
 ```
 
 #### The Fix & Architectural Hardening

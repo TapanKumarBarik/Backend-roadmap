@@ -16,32 +16,22 @@
 
 Without residual skip connections, backpropagation repeatedly multiplies gradients by layer Jacobian matrices. Over 30 to 80 layers, if Jacobian eigenvalues are $< 1$, the gradient collapses exponentially to zero ($10^{-8}$ magnitude drop); if $> 1$, it explodes into numerical overflow (`NaN`).
 
+**Step 1: Pre-LN Residual Topology (Modern Standard)**
+
 ```mermaid
 flowchart TD
-    subgraph PreLN ["Pre-LN Residual Topology (Modern Standard: LLaMA, Mistral, GPT-4)"]
-        xPre["Input Activation x_l"]
-        idPre["Identity Residual Superhighway (Gradient Flows Directly)"]
-        
-        normPre["LayerNorm / RMSNorm"]
-        subPre["Sublayer (MHA or FFN)"]
-        addPre["Addition: x_(l+1) = x_l + Sublayer(Norm(x_l))"]
-        
-        xPre --> idPre
-        xPre --> normPre --> subPre
-        idPre & subPre --> addPre
-    end
-    
-    subgraph PostLN ["Post-LN Residual Topology (Original 2017 Transformer)"]
-        xPost["Input Activation x_l"]
-        subPost["Sublayer (MHA or FFN)"]
-        addPost["Addition: x_l + Sublayer(x_l)"]
-        normPost["LayerNorm: x_(l+1) = Norm(x_l + Sublayer(x_l))"]
-        
-        xPost --> addPost
-        xPost --> subPost --> addPost --> normPost
-        notePost["Normalization sits directly on the residual path!<br/>Requires delicate LR warmup to prevent early divergence."]
-        normPost -.-> notePost
-    end
+    xPre["Input x_l"] --> normPre["LayerNorm / RMSNorm -> Sublayer (MHA/FFN)"]
+    xPre --> addPre["x_(l+1) = x_l + Sublayer(Norm(x_l))<br/>Direct Identity Gradient Superhighway"]
+    normPre --> addPre
+```
+
+**Step 2: Post-LN Residual Topology (Original 2017)**
+
+```mermaid
+flowchart TD
+    xPost["Input x_l"] --> subPost["Sublayer(x_l)"] --> addPost["x_l + Sublayer(x_l)"]
+    xPost --> addPost
+    addPost --> normPost["Norm(x_l + Sublayer(x_l))<br/>Norm sits on residual path — needs delicate warmup"]
 ```
 
 ### LayerNorm vs. RMSNorm Computational Formulation
@@ -80,22 +70,14 @@ $$\text{RMSNorm}(x) = \frac{x}{\text{RMS}(x)} \odot \gamma, \quad \text{RMS}(x) 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Scheduler as Cluster Job Scheduler
     participant GPUs as 512x H100 Nodes
-    participant Layer1 as Layer 1 (Input)
-    participant Layer48 as Layer 48 (Output Head)
-    participant Optimizer as AdamW Optimizer
+    participant L48 as Layer 48 (Post-LN)
+    participant Opti as AdamW Optimizer
 
-    Scheduler->>GPUs: Step 14,200 (Warmup completes, Peak LR = 3e-4)
-    GPUs->>Layer48: Forward Pass with Post-LN
-    Note over Layer48: Unscaled output variance accumulates.<br/>LayerNorm denominator approaches zero.
-    Layer48->>Layer48: Compute Loss & Backward Pass
-    Note over Layer48: Gradient at output layer explodes: ||g|| > 1e4!
-    Layer48->>Layer1: Backpropagate through 48 Post-LN blocks
-    Note over Layer1: Early layer gradients vanish (ratio 1e-7 vs Layer 48).
-    Layer48->>Optimizer: Gradient Update with AdamW
-    Optimizer-->>GPUs: Weight updates contain NaN / Inf
-    GPUs-->>Scheduler: TERMINATE: Loss is NaN
+    GPUs->>L48: Step 14,200 (Peak LR = 3e-4)
+    Note over L48: Unscaled variance accumulates -> ||g|| > 1e4<br/>Early layer gradients vanish (1e-7 ratio)
+    L48->>Opti: Update with exploded gradients
+    Opti-->>GPUs: Weight updates contain NaN/Inf -> Loss = NaN
 ```
 
 ### The Architectural Hardening & Fix

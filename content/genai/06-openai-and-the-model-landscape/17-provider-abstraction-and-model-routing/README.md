@@ -16,35 +16,23 @@
 
 A production AI gateway decouples upstream applications from vendor-specific REST schemas, executing automated failover and dynamic cost-aware routing:
 
+**Step 1: Unified Router & Circuit Breakers**
+
 ```mermaid
-flowchart TD
-    app["Application Service (Calls Unified Interface)"]
-    
-    subgraph Gateway ["Unified Model Gateway & Router"]
-        router["Dynamic Route Selector (Policy: Primary -> Fallback)"]
-        cb1["Circuit Breaker: OpenAI"]
-        cb2["Circuit Breaker: Anthropic"]
-        cb3["Circuit Breaker: Google Gemini"]
-        
-        adOpenAI["OpenAI Adapter (Maps to /chat/completions)"]
-        adClaude["Claude Adapter (Maps to /messages)"]
-        adGemini["Gemini Adapter (Maps to :generateContent)"]
-    end
-    
-    app --> router
-    router --> cb1 --> adOpenAI
-    router -.->|On 503 / 429 Quota| cb2 --> adClaude
-    router -.->|On Claude Outage| cb3 --> adGemini
-    
-    subgraph Providers ["Upstream Cloud Providers"]
-        p1["OpenAI Cloud (GPT-4o, o3-mini)"]
-        p2["Anthropic Cloud (Claude 3.5 Sonnet)"]
-        p3["Google Cloud (Gemini 1.5 Pro/Flash)"]
-    end
-    
-    adOpenAI --> p1
-    adClaude --> p2
-    adGemini --> p3
+flowchart LR
+    app["App Service"] --> router["Route Selector"]
+    router --> cb1["CB: OpenAI"]
+    router -.->|"503/429"| cb2["CB: Anthropic"]
+    router -.->|"Outage"| cb3["CB: Gemini"]
+```
+
+**Step 2: Protocol Adapters & Upstream Clouds**
+
+```mermaid
+flowchart LR
+    cb1["CB: OpenAI"] --> ad1["OpenAI Adapter"] --> p1["OpenAI (GPT-4o)"]
+    cb2["CB: Claude"] --> ad2["Claude Adapter"] --> p2["Anthropic (Sonnet)"]
+    cb3["CB: Gemini"] --> ad3["Gemini Adapter"] --> p3["Google (Gemini 1.5)"]
 ```
 
 ### The Circuit Breaker State Machine
@@ -86,24 +74,33 @@ stateDiagram-v2
 - **Detection Time:** 12 minutes after an upstream OpenAI partial outage triggered automated failover to Claude.
 - **Root Cause:** A customer requested: *"Cancel my order #9914"*. The system called OpenAI, which proposed a tool call: `tool_calls: [{id: "call_abc123", name: "cancel_order", ...}]`. The backend executed `cancel_order(9914)` successfully. When submitting the tool output back to the model, OpenAI threw a 503 Overloaded error. The gateway router caught the 503 and failed over to Anthropic Claude, forwarding the accumulated message history. However, the adapter blindly passed OpenAI's `role: "tool"` message format. Anthropic rejected the request with `HTTP 400 Bad Request: role 'tool' is not supported; tool results must be sent as 'tool_result' content blocks in a 'user' turn with matching 'tool_use' blocks`. Because the preceding assistant turn did not contain a Claude `tool_use` block, the session became permanently unrecoverable.
 
+**Turn 1: OpenAI Tool Call & 503 Outage**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Customer Support Gateway
-    participant OpenAI as OpenAI Endpoint (Failing)
-    participant Claude as Claude Endpoint (Fallback)
+    participant App as Support Gateway
+    participant OpenAI as OpenAI (Failing)
 
     App->>OpenAI: Turn 1: "Cancel order 9914"
-    OpenAI-->>App: tool_call: cancel_order (id: "call_abc123")
-    App->>App: Executes cancel_order locally -> Success
-    App->>OpenAI: Turn 2: tool_response (id: "call_abc123")
-    OpenAI-->>App: HTTP 503 Service Unavailable (Outage!)
-    
-    Note over App: Router triggers automated failover to Claude!<br/>Forwards raw conversation history.
-    App->>Claude: POST /v1/messages (Passes OpenAI tool history format)
-    Note over Claude: Fatal schema violation!<br/>1. role 'tool' is invalid.<br/>2. No preceding 'tool_use' block found for 'call_abc123'.
-    Claude-->>App: HTTP 400 Bad Request: invalid_request_error
-    App-->>App: Session Deadlocked!
+    OpenAI-->>App: tool_call: cancel_order (id: call_abc123)
+    Note over App: Executes cancel_order(9914) locally -> Success
+    App->>OpenAI: Turn 2: tool_response (id: call_abc123)
+    OpenAI-->>App: HTTP 503 Service Unavailable!
+```
+
+**Turn 2: Unconverted Failover to Claude (HTTP 400)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as Support Gateway
+    participant Claude as Claude (Fallback)
+
+    Note over App: Router fails over to Claude,<br/>forwarding raw OpenAI tool history
+    App->>Claude: POST /v1/messages (role: "tool")
+    Note over Claude: 1. role 'tool' invalid<br/>2. No matching 'tool_use' block
+    Claude-->>App: HTTP 400 (Session Deadlocked!)
 ```
 
 ### The Architectural Hardening & Fix

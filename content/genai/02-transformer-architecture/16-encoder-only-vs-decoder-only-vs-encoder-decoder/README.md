@@ -18,32 +18,8 @@ All transformer families share identical underlying dot-product attention mathem
 
 ```mermaid
 flowchart TD
-    subgraph EncOnly ["1. Encoder-Only (BERT, RoBERTa)"]
-        encIn["Input: [B, S_enc]"]
-        encSelf["Bidirectional Self-Attention<br/>(Full S × S Attention Matrix)"]
-        encOut["Contextualized Representations: [B, S_enc, d_model]"]
-        encIn --> encSelf --> encOut
-    end
-
-    subgraph DecOnly ["2. Decoder-Only (GPT-4, LLaMA, Mistral)"]
-        decIn["Input / Prefix: [B, S_dec]"]
-        decSelf["Causal Self-Attention<br/>(Lower-Triangular Mask: j ≤ i)"]
-        decOut["Autoregressive Next-Token Logits: [B, S_dec, Vocab]"]
-        decIn --> decSelf --> decOut
-    end
-
-    subgraph EncDec ["3. Encoder-Decoder (T5, BART, Whisper)"]
-        edEncIn["Source Text / Audio: [B, S_src]"]
-        edEncSelf["Encoder: Bidirectional Self-Attention"]
-        edDecIn["Target Prefix: [B, S_tgt]"]
-        edDecSelf["Decoder: Causal Self-Attention"]
-        edCross["Cross-Attention:<br/>Q from Decoder [S_tgt]<br/>K, V from Encoder [S_src]"]
-        edOut["Output Generation: [B, S_tgt, Vocab]"]
-        
-        edEncIn --> edEncSelf
-        edDecIn --> edDecSelf --> edCross
-        edEncSelf -->|Keys & Values| edCross --> edOut
-    end
+    E["1. Encoder-Only (BERT, RoBERTa)<br/>[B, S_enc] -> Bidirectional Self-Attn -> [B, S_enc, d_model]"] --> D["2. Decoder-Only (GPT-4, LLaMA, Mistral)<br/>[B, S_dec] -> Causal Self-Attn (j <= i) -> [B, S_dec, Vocab]"]
+    D --> ED["3. Encoder-Decoder (T5, BART, Whisper)<br/>Encoder (Bidirectional) -> K,V to Decoder Cross-Attn -> [B, S_tgt, Vocab]"]
 ```
 
 ### The Cross-Attention Invariant
@@ -85,18 +61,15 @@ The output length of cross-attention is strictly determined by the **Query seque
 sequenceDiagram
     autonumber
     participant Search as Search Gateway
-    participant BERT as Encoder-Only Service (110M Params)
-    participant LLM as Decoder-Only Service (7B Params)
-    participant VectorDB as Vector Database
+    participant BERT as BERT (110M Enc)
+    participant LLM as Causal LLM (7B Dec)
 
-    Search->>BERT: Benchmark: Embed Document (Length = 512)
-    Note over BERT: Bidirectional attention processes all 512 tokens in 1 parallel pass.<br/>Latency: 8ms, Memory: 220 MB.
-    BERT-->>Search: Semantic Vector [768] (8ms)
-    
-    Search->>LLM: Benchmark: Embed Document via Causal LLM (7B)
-    Note over LLM: Causal mask restricts attention: Token 0 sees only Token 0!<br/>Requires massive 7B weight bandwidth to achieve comparable embedding quality.<br/>Latency: 280ms, Memory: 14 GB.
-    LLM-->>Search: Semantic Vector [4096] (280ms)
-    Note over Search: 35x higher latency, 63x higher VRAM footprint!
+    Search->>BERT: Embed Document (Len=512)
+    Note over BERT: 1 parallel bidirectional pass (8ms, 220 MB)
+    BERT-->>Search: Vector [768] (8ms)
+    Search->>LLM: Embed Document via Causal LLM (7B)
+    Note over LLM: Causal mask blocks future context -> 35x slower (280ms, 14 GB)
+    LLM-->>Search: Vector [4096] (280ms)
 ```
 
 ### The Architectural Hardening & Fix

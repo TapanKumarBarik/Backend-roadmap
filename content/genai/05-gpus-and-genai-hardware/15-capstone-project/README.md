@@ -16,16 +16,23 @@
 
 This capstone ties the entire pipeline together end to end on an open-weights model you select, yielding a concise, decision-first hardware sizing report. There is no single dataset, solution, or right answer: two strong reports for the identical model may recommend different hardware because their serving concurrency or utilization curves differ. What makes a report production-grade is traceability, named rejection gates, and sensitivity transparency.
 
+**Stages 1–4: Model Sizing, Memory, and Parallelism**
+
 ```mermaid
-flowchart LR
-    S1["1. Model Fact Sheet (Sourced and Dated)"] --> S2["2. Two Workloads (Serve and Adapt)"]
-    S2 --> S3["3. Memory Tables (Inference and Fine-Tuning, Modules 05-08)"]
-    S3 --> S4["4. Precision and Parallelism (Modules 06, 07, 09-11)"]
-    S4 --> S5["5. Hardware Gates (Module 12 Shortlist and Rejections)"]
-    S5 --> S6["6. Cost Model (Module 13 On-Demand, Spot and Buy)"]
-    S6 --> S8["8. Decision-First Sizing Report (Caveats and Flips)"]
-    S8 -->|"Validate Weakest Estimate"| S7["7. Empirical Check (Local Measurement or Published Benchmark)"]
-    S7 -->|"Reconcile Gap and Update Register"| S1
+flowchart TD
+    S1["1. Model Fact Sheet (Sourced & Dated)"] --> S2["2. Two Workloads (Serve & Adapt)"]
+    S2 --> S3["3. Memory Tables (Modules 05-08)"]
+    S3 --> S4["4. Precision & Parallelism (Modules 06, 07, 09-11)"]
+```
+
+**Stages 5–8: Hardware, Cost, Report, and Empirical Validation**
+
+```mermaid
+flowchart TD
+    S5["5. Hardware Gates (Module 12 Shortlist & Rejections)"] --> S6["6. Cost Model (Module 13 On-Demand, Spot, Buy)"]
+    S6 --> S8["8. Decision-First Sizing Report (Caveats & Flips)"]
+    S8 -->|"Validate Weakest Estimate"| S7["7. Empirical Check (Local / Published Benchmark)"]
+    S7 -->|"Reconcile Gap & Update Register"| S5
 ```
 
 Every single figure flowing through stages 1–8 must carry one explicit provenance tag: `[sourced]`, `[measured]`, `[estimated]`, or `[assumed]`.
@@ -75,23 +82,32 @@ During staging smoke tests (`batch = 1`), memory usage stayed near 41 GB and pas
 
 #### The Failure Sequence Diagram
 
+**Part 1: Batch=32 KV Cache OOM**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Users as Launch Traffic (32 Concurrent 8K Docs)
     participant Router as API Gateway
-    participant GPU as Single 80 GB GPU Replica (70B INT4)
-    participant Alloc as CUDA / vLLM KV Cache Manager
-    participant OnCall as SRE and ML Platform On-Call
+    participant GPU as 80 GB GPU (70B INT4)
+    participant Alloc as vLLM KV Allocator
 
-    Note over GPU: Sizing memo tagged only 35.0 GB weights and skipped batch KV math
-    Users->>Router: 32 concurrent 8,192-token summarization requests
-    Router->>GPU: Admits batch=32 into continuous scheduler
-    GPU->>Alloc: Reserve KV blocks for 32 x 8,192 tokens (85.90 GB)
-    Alloc-->>GPU: Weights (35 GB) + KV (85.9 GB) + Overhead > 79 GB usable VRAM
-    GPU-->>Router: CrashLoopBackOff (torch.OutOfMemoryError)
-    OnCall->>OnCall: Inspects sizing memo - discovers missing assumption register
-    OnCall-->>Router: Emergency cap to max_batch=8 on 80 GB or migrate to 2x NVLink GPUs
+    Note over GPU: Memo sized 35 GB weights, skipped batch KV
+    Router->>GPU: Admits 32 x 8,192-tok requests (batch=32)
+    GPU->>Alloc: Reserve KV blocks for 32 x 8K (85.9 GB)
+    Alloc-->>GPU: 35 GB + 85.9 GB + overhead > 79 GB VRAM
+    GPU-->>Router: CrashLoopBackOff (OutOfMemoryError)
+```
+
+**Part 2: Post-Incident Mitigation**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant OnCall as SRE / ML On-Call
+    participant Router as API Gateway
+
+    OnCall->>OnCall: Audits memo -> missing assumption register
+    OnCall-->>Router: Cap max_batch=8 on 80 GB or use 2x NVLink
 ```
 
 #### Root Cause Analysis

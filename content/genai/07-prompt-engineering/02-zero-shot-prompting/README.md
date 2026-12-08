@@ -28,18 +28,21 @@ Yet in production routing and classification pipelines, naive zero-shot promptin
 
 When $k = 0$, the model receives no local demonstration pairs to anchor label boundaries. Instead, generation depends on the joint shift between the **task specification prior** and the **raw unigram language model prior** at position $N + 1$.
 
+**Step 1: Offline Null Calibration & Live Logprobs**
+
 ```mermaid
-flowchart LR
-    Prompt["Zero-Shot Task Contract (k = 0)"] --> NullRun["Offline Calibration Pass: Content-Free Input (N/A)"]
-    Prompt --> LiveRun["Live Inference Pass: Real Query Input x"]
-    NullRun --> Prior["Baseline Prior Vector p_cf(y) = P(y | N/A)"]
-    LiveRun --> Raw["Raw Logprobs P(y | x) Over Verbalizer Tokens"]
-    Raw --> Split["Aggregate Surface Variants per Canonical Class"]
-    Split --> Cal["Divide by Prior: s_cal(y|x) = P(y|x) / p_cf(y)"]
-    Prior --> Cal
-    Cal --> Gate{"Margin >= Threshold Tau?"}
-    Gate -->|Yes| Emit["Emit Calibrated Label"]
-    Gate -->|No| Abstain["Abstain or Route to Human/CoT Tier"]
+flowchart TD
+    Prompt["Zero-Shot Prompt (k = 0)"] --> NullRun["Offline Pass: Null Input (N/A)"] --> Prior["Baseline Prior p_cf(y) = P(y | N/A)"]
+    Prompt --> LiveRun["Live Pass: Query x"] --> Raw["Raw Logprobs P(y | x)"] --> Split["Sum Surface Variants"]
+```
+
+**Step 2: Prior Division & Abstention Gate**
+
+```mermaid
+flowchart TD
+    Cal["s_cal(y|x) = P(y|x) / p_cf(y)"] --> Gate{"Margin >= Tau?"}
+    Gate -->|Yes| Emit["Emit Label"]
+    Gate -->|No| Abstain["Abstain / Escalate"]
 ```
 
 ### Mathematical Formulation of Contextual Calibration (Zhao et al., 2021)
@@ -109,17 +112,15 @@ During live production traffic, borderline fraud alerts (`"My card was charged 3
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Ticket as Fraud Alert Ticket
-    participant Router as Zero-Shot Triage API
-    participant LLM as LLM Endpoint (T=0)
-    participant Queue as Priority Ticket Queues
+    participant Router as Triage Router
+    participant LLM as LLM (T=0)
+    participant Queue as Ticket Queue
 
-    Ticket->>Router: Submit ambiguous 3x unknown-device charge
-    Router->>LLM: Send zero-shot prompt with mixed 1-token and 3-token labels
-    Note over LLM: Baseline prior P(Normal|N/A)=0.64 dominates raw logits
-    LLM-->>Router: Raw argmax selects "Normal" (0.34 vs Fraud 0.31)
-    Router->>Queue: Routes urgent fraud ticket to 48-hour Normal backlog
-    Note over Router,Queue: Fix switched to 1-token codes plus cached null-prompt calibration
+    Router->>LLM: Zero-shot prompt (mixed 1-tok & 3-tok labels)
+    Note over LLM: Prior P(Normal|N/A)=0.64 dominates raw logits
+    LLM-->>Router: Argmax picks "Normal" (0.34 vs Fraud 0.31)
+    Router->>Queue: Routes urgent fraud to 48h Normal backlog
+    Note over Router,Queue: Fix: 1-token codes + cached null-prompt calibration
 ```
 
 ### Root Cause Analysis

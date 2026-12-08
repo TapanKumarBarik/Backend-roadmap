@@ -16,27 +16,36 @@
 
 Because the `/v1/chat/completions` API is strictly stateless, conversational memory requires an append-and-resend loop. Prompt token consumption scales quadratically ($O(N^2)$) across a conversation:
 
+**Turn 1: Initial Prompt & Session Persistence**
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant User as End User
-    participant App as Backend Service (State Holder)
-    participant DB as Postgres / Redis Session Store
-    participant API as OpenAI /v1/chat/completions
+    participant App as App + Session DB
+    participant API as OpenAI API
 
     User->>App: Turn 1: "My order ID is 4492."
-    App->>DB: Append user turn -> [Sys, User_1] (40 tokens)
+    Note over App: Append to DB: [Sys, User_1] (40 tokens)
     App->>API: POST messages=[Sys, User_1]
-    API-->>App: Assistant_1: "Got it. How can I help?" (15 tokens)
-    App->>DB: Append assistant turn -> [Sys, User_1, As_1] (55 tokens)
+    API-->>App: As_1: "Got it. How can I help?" (15 tokens)
+    Note over App: Save [Sys, User_1, As_1] (55 tokens)
     App-->>User: "Got it. How can I help?"
+```
+
+**Turn 2: Full History Re-Transmission**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant User as End User
+    participant App as App + Session DB
+    participant API as OpenAI API
 
     User->>App: Turn 2: "Where is it right now?"
-    App->>DB: Fetch & Append -> [Sys, User_1, As_1, User_2] (70 tokens)
-    Note over App: Client MUST re-send all prior turns!<br/>Otherwise the model has zero idea what "it" refers to.
+    Note over App: Fetch & append: [Sys, User_1, As_1, User_2]<br/>Must re-send all prior turns (70 tokens)
     App->>API: POST messages=[Sys, User_1, As_1, User_2]
-    API-->>App: Assistant_2: "Order 4492 is out for delivery." (20 tokens)
-    App->>DB: Append assistant turn -> Total history = 90 tokens
+    API-->>App: As_2: "Out for delivery." (20 tokens)
     App-->>User: "Order 4492 is out for delivery."
 ```
 
@@ -45,15 +54,14 @@ sequenceDiagram
 When dialogue history approaches the context limit ($N_{\text{max}}$), the client must trim older turns to prevent `400 Bad Request: context_length_exceeded`:
 
 ```mermaid
-flowchart LR
-    subgraph ContextBudget ["Context Window Allocation (e.g. 128k Tokens)"]
-        dev["Developer/System Prompt (IMMUTABLE, Reserved: ~1,500 tokens)"]
-        hist["Sliding Message History Window (Trim Oldest User/Assistant Turns)"]
-        gen["Max Completion Output Budget (e.g. max_completion_tokens=4,096)"]
-        safe["Safety Buffer (~500 tokens)"]
+flowchart TD
+    subgraph ContextBudget ["Context Window (128k Tokens)"]
+        direction TB
+        dev["1. System Prompt (~1.5k tok)"]
+        hist["2. Sliding History (Trim oldest)"]
+        gen["3. Output + Buffer (~4.6k tok)"]
+        dev --> hist --> gen
     end
-    
-    dev --- hist --- gen --- safe
 ```
 
 ---
@@ -96,18 +104,17 @@ Parameters governing the `/v1/chat/completions` engine categorized by operationa
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Queue as Kafka Invoice Queue
-    participant Worker as Billing Worker Pod
-    participant API as OpenAI API (/chat/completions)
-    participant ERP as Enterprise ERP System
+    participant Queue as Kafka Queue
+    participant Worker as Billing Worker
+    participant API as OpenAI API
 
     Queue->>Worker: Consume Invoice Task #8812
-    Worker->>API: POST /v1/chat/completions (max_tokens=500)
-    Note over API: Generation hits token 500 mid-structure.<br/>Emits finish_reason: "length".
-    API-->>Worker: HTTP 200 OK<br/>content: '{"id": 8812, "items": [{"price": 100.0, "tax":'<br/>finish_reason: "length"
-    Worker->>Worker: json.loads(content) -> CRASH: JSONDecodeError!
+    Worker->>API: POST /chat/completions (max_tokens=500)
+    Note over API: Hits token 500 mid-JSON,<br/>emits finish_reason: "length"
+    API-->>Worker: HTTP 200 (truncated JSON, length)
+    Worker->>Worker: json.loads() -> JSONDecodeError!
     Worker-->>Queue: Process exits (SIGABRT)
-    Note over Queue: Invoice #8812 becomes a poison pill.<br/>Queue deadlocks · all billing halts!
+    Note over Queue: Invoice #8812 becomes poison pill,<br/>queue deadlocks & billing halts
 ```
 
 ### The Architectural Hardening & Fix

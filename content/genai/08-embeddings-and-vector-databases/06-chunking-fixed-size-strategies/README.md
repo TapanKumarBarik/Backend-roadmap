@@ -15,34 +15,22 @@
 
 When building Retrieval-Augmented Generation (RAG) systems, raw source documents (PDFs, Confluence articles, database exports) are almost always too long to embed directly. Documents must be partitioned into discrete semantic units termed **chunks**.
 
+**Step 1: Fundamental Constraints of Long Documents**
+
 ```mermaid
 flowchart TD
-    subgraph Raw["Raw Ingestion Document (Length = 5,000 tokens)"]
-        D["Multi-Page Technical Architecture Specification"]
-    end
+    D["Raw Document (5,000 tokens)"] --> C1["1. Model Limit (512 tok): truncates"]
+    C1 --> C2["2. Granularity: 5k-tok vec dilutes facts"]
+    C2 --> C3["3. LLM Budget: attention decay"]
+```
 
-    subgraph FailureModes["The Three Fundamental Constraints"]
-        C1["1. Embedding Model Max Sequence Limit (e.g. 512 tokens)<br/>Text beyond limit is silently truncated and dropped"]
-        C2["2. Vector Representation Granularity (1 Vector = 1 Concept)<br/>A 5,000-token vector dilutes fine-grained facts into noise"]
-        C3["3. Downstream LLM Prompt Budget & 'Lost in the Middle'<br/>Large chunks waste input tokens and trigger attention decay"]
-    end
+**Step 2: Fixed-Size Chunking Engines & Vector Store**
 
-    subgraph Splitter["Fixed-Size Chunking Engines"]
-        direction TB
-        Char["Character Splitting (len = 1000)<br/>Splits words: 'incid[CUT]ent'"]
-        Word["Whitespace Word Splitting (words = 200)<br/>Breaks on non-space scripts (CJK)"]
-        Token["Subword Token Splitting (tokens = 256)<br/>Production Standard (Aligns with Model & Pricing)"]
-    end
-
-    subgraph Vectors["Vector Database Store"]
-        V1["Chunk 1: [0..256 tokens] -> Vector 1"]
-        V2["Chunk 2: [256..512 tokens] -> Vector 2"]
-        V3["Chunk 3: [512..768 tokens] -> Vector 3"]
-    end
-
-    D --> FailureModes
-    FailureModes --> Splitter
-    Token --> Vectors
+```mermaid
+flowchart TD
+    Char["Char Split (1000)<br/>Cuts words"]
+    Word["Word Split (200)<br/>Breaks on CJK"]
+    Token["Token Split (256)<br/>Prod Standard"] --> V1["Chunk 1 [0..256]<br/>-> Vec 1"] --> V2["Chunk 2 [256..512]<br/>-> Vec 2"]
 ```
 
 ### The Mathematics of Boundary Severance
@@ -54,18 +42,14 @@ $$P_{\text{cut}} \approx \min\left(1.0, \frac{L}{W}\right)$$
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Doc as Raw Document Stream
-    participant Split as Fixed Window Splitter (W = 64 tokens)
-    participant C1 as Chunk 1 (Tokens 0..63)
-    participant C2 as Chunk 2 (Tokens 64..127)
-    participant Ret as RAG Retrieval Engine
+    participant Doc as Doc & Splitter (W=64)
+    participant Chunks as Chunk 1 & 2
+    participant Ret as RAG Retrieval
 
-    Doc->>Split: "To rotate your key, create a new key [CUT] and immediately revoke the old key."
-    Note over Split: Answer length L = 16 tokens, Window W = 64 tokens. Cut lands at token 10!
-    Split->>C1: "To rotate your key, create a new key"
-    Split->>C2: "and immediately revoke the old key."
-    Ret->>C1: Query: "How do I rotate my API key?"
-    Ret-->>Doc: Retrieved Chunk 1 only! (Step 2 "revoke old key" is lost!)
+    Doc->>Chunks: "Create new key [CUT] revoke old."
+    Note over Chunks: Cut at token 10 (L=16, W=64)<br/>C1: "...new key" / C2: "...revoke old"
+    Ret->>Chunks: Query: "Rotate API key?"
+    Chunks-->>Ret: Chunk 1 only (Step 2 lost!)
 ```
 
 ---
@@ -98,19 +82,16 @@ Over 2,400 deprecated, unrotated API keys remained active in production systems,
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Dev as Software Developer
+    participant Dev as Developer
     participant RAG as DevOps Assistant
-    participant VDB as Vector Index (Fixed 128-Token Chunks)
-    participant IAM as Cloud IAM Console
+    participant VDB as Vector Index (128-tok)
 
-    Dev->>RAG: "How do I rotate my database access key?"
-    RAG->>VDB: Retrieve Top-1 Nearest Neighbor Chunk
-    Note over VDB: Chunk 42 contains Steps 1 & 2 (cos = 0.88)
-    Note over VDB: Chunk 43 contains Step 3 (Delete old key) (cos = 0.41)
+    Dev->>RAG: "How to rotate DB access key?"
+    RAG->>VDB: Top-1 Nearest Neighbor
+    Note over VDB: Chunk 42: Steps 1 & 2 (cos=0.88)<br/>Chunk 43: Step 3 Delete old key (cos=0.41)
     VDB-->>RAG: Return Chunk 42 only
-    RAG-->>Dev: "1. Generate new key, 2. Update Kubernetes secrets."
-    Dev->>IAM: Generates new key#59 · leaves old key active!
-    Note over IAM: 2,400 Zombie Keys accumulate in production!
+    RAG-->>Dev: "1. New key, 2. Update K8s secrets."
+    Note over Dev: Leaves old key active — 2,400 Zombie Keys!
 ```
 
 **Root Cause**:

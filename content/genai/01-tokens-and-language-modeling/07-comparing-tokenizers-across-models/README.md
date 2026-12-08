@@ -13,14 +13,9 @@
 Over the past decade, tokenizer vocabularies have evolved from small, English-only character tables to massive, multilingual, code-optimized byte registries:
 
 ```mermaid
-timeline
-    title The Expansion of Foundation Model Vocabularies
-    2018 : BERT WordPiece (30,522 tokens) : English-only, ## subword continuation
-    2019 : GPT-2 Byte-Level BPE (50,257 tokens) : 256-byte fallback, space-prefixed tokens
-    2023 : LLaMA 1 & 2 SentencePiece (32,000 tokens) : English-centric, severe multilingual token inflation
-    2023 : GPT-4 cl100k_base (100,277 tokens) : Dedicated code indentation tokens, enhanced multilingual support
-    2024 : LLaMA 3 tiktoken (128,256 tokens) : Transitioned to Byte-Level BPE, 15% better code compression
-    2024 : GPT-4o o200k_base (200,000 tokens) : Slashes non-Latin token costs by 40-50%
+flowchart TD
+    Y18["2018: BERT WordPiece (30.5k) -> 2019: GPT-2 BBPE (50.2k)"] --> Y23["2023: LLaMA 1/2 (32k) -> GPT-4 cl100k_base (100.2k)"]
+    Y23 --> Y24["2024: LLaMA 3 (128.2k) -> GPT-4o o200k_base (200k)"]
 ```
 
 ---
@@ -78,18 +73,14 @@ ROOT CAUSE: A team switched their automated code review pipeline from GPT-4 (`cl
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Dev as Developer Pull Request
-    participant Bot as Automated AI Code Reviewer
-    participant OldModel as GPT-4 (cl100k_base)
-    participant NewModel as LLaMA 2 70B (32k SentencePiece)
-    participant Budget as FinOps Cloud Budget
+    participant Bot as PR Review Bot
+    participant GPT4 as GPT-4 (cl100k)
+    participant L2 as LLaMA 2 (32k)
 
-    Dev->>Bot: PR #402: 800 lines of heavily indented Python code
-    Note over Bot: Benchmarked on GPT-4:<br/>Code tokenized into 4,200 tokens ($0.042/review).<br/>Fits easily in 8k context window.
-    Bot->>NewModel: Dispatches same PR to LLaMA 2
-    Note over NewModel: 32k tokenizer lacks indentation tokens!<br/>Every 4-space indent burns 4 tokens.<br/>Same PR explodes to 14,800 tokens (3.5x token inflation)!
-    Note over NewModel: Exceeds 8k context window limit.<br/>Review fails with 400 ContextLengthExceeded.<br/>Bot retries in chunks, burning 4x inference tokens.
-    Budget->>Bot: Pager fires: Monthly budget exhausted in 4 days!
+    Bot->>GPT4: PR #402 (800 lines indented Python)
+    GPT4-->>Bot: 4,200 tokens ($0.042, fits 8k window)
+    Bot->>L2: Switch same PR to LLaMA 2
+    Note over L2: No indent tokens — 14,800 tokens (3.5x)<br/>Exceeds 8k limit — chunked retries burn 4x cost
 ```
 
 ### The Post-Mortem

@@ -24,19 +24,25 @@ Teams that carry naive ingestion into production hit three predictable disasters
 
 Production ingestion separates **change detection** from **embedding compute** and **index visibility** using a persistent **Document State Catalog** (typically PostgreSQL) paired with the vector index.
 
+**Step 1: Change Detection & Hashing Gate**
+
 ```mermaid
-flowchart LR
-    Src["Sources (S3, Notion, DB WAL)"] -->|"CDC Event or Cursor Poll"| Gate{"SHA-256 Content Hash Gate"}
-    Gate -->|"Hash Unchanged & ACL Same"| Skip["Skip Zero Embed Cost"]
-    Gate -->|"ACL-Only Changed"| MetaPatch["Patch Vector Metadata Only"]
-    Gate -->|"Content New or Modified"| Parse["Parse & Structural Chunk"]
-    Parse -->|"Corrupt Payload"| DLQ["Dead-Letter Queue (Stage + Trace)"]
-    Parse -->|"Valid Chunks"| Pack["Dynamic Batch Packer + TPM Bucket"]
-    Pack -->|"HTTP 429 Backoff"| Pack
-    Pack -->|"Embeddings Ready"| Stage1["1. Upsert Chunks Tagged version=v_new"]
-    Stage1 --> Stage2["2. Atomic Catalog Flip active_ver=v_new"]
-    Stage2 --> Stage3["3. Tombstone Sweep version != v_new"]
-    Src -->|"Delete Event"| Stage3
+flowchart TD
+    Src["Sources"] -->|CDC| Gate{"SHA-256 Gate"}
+    Gate -->|Same| Skip["Skip ($0)"]
+    Gate -->|ACL| Meta["Patch Meta"]
+    Gate -->|New/Mod| Parse["Parse & Chunk<br/>(Corrupt -> DLQ)"]
+    Parse --> Pack["Batch + TPM Bucket"]
+```
+
+**Step 2: Atomic Version Swap & Tombstone Sweep**
+
+```mermaid
+flowchart TD
+    Pack["Embeddings Ready"] --> S1["1. Upsert Chunks (version=v_new)"]
+    S1 --> S2["2. Atomic Catalog Flip (active_ver=v_new)"]
+    S2 --> S3["3. Tombstone Sweep (version != v_new)"]
+    Del["Delete Event"] --> S3
 ```
 
 ### Content-Addressable Hashing: Two-Tier SHA-256 Strategy
@@ -114,17 +120,15 @@ Two events collided at `03:14 UTC`:
 sequenceDiagram
     autonumber
     participant Cron as Nightly Ingest Cron
-    participant VectorDB as Production Vector Table
-    participant EmbedAPI as Shared Org Embedding API
-    participant LiveSearch as Live Customer Search
+    participant DB as Production Vector DB
+    participant API as Shared Embedding API
 
-    Cron->>VectorDB: TRUNCATE TABLE rag_chunks (100% wiped at 02:00 UTC)
-    Cron->>EmbedAPI: Unthrottled 8-thread blast of 90M unchanged tokens
-    EmbedAPI-->>Cron: HTTP 429 RateLimitError storm across org quota
-    LiveSearch->>EmbedAPI: Embed live customer query
-    EmbedAPI-->>LiveSearch: HTTP 429 Quota Starvation (User Search Outage)
-    Note over Cron: Worker hits malformed binary file -> No DLQ -> Job Crashes at 60%
-    Cron->>VectorDB: Retry #1 TRUNCATE again and re-embed from zero (USD 6,400 burned)
+    Cron->>DB: TRUNCATE TABLE rag_chunks (100% wiped)
+    Cron->>API: Unthrottled 8-thread blast (90M tokens)
+    API-->>Cron: HTTP 429 RateLimitError storm
+    Note over API: Live search queries also hit HTTP 429!
+    Note over Cron: Malformed binary -> No DLQ -> Crash at 60%
+    Cron->>DB: Retry #1 TRUNCATE & re-embed ($6,400 burned)
 ```
 
 ### Root Cause Analysis

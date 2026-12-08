@@ -27,18 +27,21 @@ Classic surface metrics (`ROUGE-L`, `BLEU`, token `F1`) are blind to all three f
 
 Evaluate generation by decoupling the **RAG Triad** alongside an explicit **Reference & Negative Probe Suite**:
 
+**Step 1: Four Evaluation Axes**
+
 ```mermaid
-flowchart LR
-    In["Query + Assembled Context + Ground-Truth Ref + Unanswerable Probes"] --> Gen["RAG Generator Output"]
-    Gen --> F["1. Faithfulness (Context <-> Answer): Atomic Claim NLI"]
-    Gen --> R["2. Answer Relevance (Query <-> Answer): Intent Resolution"]
-    Gen --> C["3. Answer Correctness (Answer <-> Reference): Factual F1"]
-    Gen --> A["4. Abstention Accuracy: Unanswerable TAR vs Answerable FRR"]
-    F --> Cal{"Judge Calibration Check (Cohen kappa >= 0.80 & Position Swap)"}
-    R --> Cal
-    C --> Cal
-    A --> Cal
-    Cal --> Gate{"Multi-Axis CI Release Gate"}
+flowchart TD
+    In["Query + Context + Ref + Neg"] --> Gen["RAG Generator"]
+    Gen --> F["1. Faithfulness (NLI) / 2. Relevance"]
+    Gen --> C["3. Correctness (F1) / 4. Abstention"]
+```
+
+**Step 2: Judge Calibration & CI Gate**
+
+```mermaid
+flowchart TD
+    F["4 Metric Axes"] --> Cal["Judge Calibration (kappa >= 0.80 & Swap)"]
+    Cal --> Gate["Multi-Axis CI Release Gate"]
 ```
 
 ### Exact Quantitative Definitions
@@ -112,16 +115,14 @@ Because *"I do not have enough information"* contains zero unsupported factual a
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Prompt as Aggressive Refusal Prompt v2
-    participant Eval as Single-Metric CI (Faithfulness Only)
-    participant Prod as Live Customer Support Bot
-    actor User as Enterprise Customer
+    participant Eval as Faithfulness-Only CI
+    participant Bot as Support Bot
+    actor User as Customer
 
-    Prompt->>Eval: Runs eval on 200 answerable queries (0 unanswerable negatives)
-    Note over Eval: Bot refuses 38% of queries because refusals emit zero false facts
-    Eval-->>Eval: Faithfulness jumps from 0.81 to 0.96 -> APPROVES DEPLOY
-    User->>Prod: Asks answerable SLA pricing question present in C1
-    Prod-->>User: Replies I do not have enough information (38% FRR)
+    Note over Eval: Prompt v2 refuses 38% of queries<br/>(0 unanswerable negatives in eval set)
+    Eval-->>Eval: Faithfulness jumps to 0.96 -> APPROVES
+    User->>Bot: Answerable SLA pricing question (in C1)
+    Bot-->>User: "I do not have enough info" (38% FRR!)
 ```
 
 ### Root Cause Analysis

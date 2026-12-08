@@ -21,32 +21,32 @@ This module makes that concrete: it builds a tiny MoE layer from scratch, counts
 
 ### Dense FFN vs. Sparse Top-1 Mixture-of-Experts Block
 
-```mermaid
-flowchart LR
-    subgraph DenseBlock["Dense Transformer Layer (BERT, GPT-2, Llama)"]
-        DA["Self-Attention (Cross-Token Mixing)"] --> DF["Single Dense FFN (280 Params Active for Every Token)"]
-        DF --> DO["Token Output"]
-    end
+**Dense Transformer Layer (BERT, GPT-2, Llama)**
 
-    subgraph MoEBlock["Sparse MoE Transformer Layer (Top-1 Routing)"]
-        MA["Self-Attention (Cross-Token Mixing)"] --> MR["Router Linear Gate (Scores Experts 0..3)"]
-        MR -->|Top-1 Picks E2| ME2["Expert 2 (280 Active Params)"]
-        MR -.->|Skipped| ME0["Expert 0 (Idle)"]
-        MR -.->|Skipped| ME1["Expert 1 (Idle)"]
-        MR -.->|Skipped| ME3["Expert 3 (Idle)"]
-        ME2 --> MO["Token Output (1156 Total Params, Same Per-Token Compute)"]
-    end
+```mermaid
+flowchart TD
+    DA["Self-Attention<br/>(Cross-Token Mixing)"] --> DF["Single Dense FFN<br/>(280 Active Params/Token)"]
+    DF --> DO["Token Output"]
+```
+
+**Sparse MoE Transformer Layer (Top-1 Routing)**
+
+```mermaid
+flowchart TD
+    MA["Self-Attention"] --> MR["Router Gate (Scores E0..E3)"]
+    MR -->|"Top-1: E2"| ME2["Expert 2 (280 Active)"]
+    MR -.->|"Skipped"| Idle["Experts 0, 1, 3 (Idle)"]
+    ME2 --> MO["Output (1,156 Total Params,<br/>Same Per-Token Compute)"]
 ```
 
 ### Observed Untrained Router Load Imbalance (6 Tokens, 4 Experts)
 
 ```mermaid
 flowchart TD
-    Batch["6 Input Tokens (Seed 0)"] --> Gate["Untrained Linear Router argmax"]
-    Gate -->|1 Token| E1["Expert 1 (Light Load)"]
-    Gate -->|5 Tokens| E2["Expert 2 (Overloaded Bottleneck)"]
-    Gate -.->|0 Tokens| E0["Expert 0 (Starved - Zero Gradient)"]
-    Gate -.->|0 Tokens| E3["Expert 3 (Starved - Zero Gradient)"]
+    Batch["6 Tokens (Seed 0)"] --> Gate["Untrained Router argmax"]
+    Gate -->|"1 Tok"| E1["E1 (Light)"]
+    Gate -->|"5 Tok"| E2["E2 (Overloaded)"]
+    Gate -.->|"0 Tok"| E03["E0 & E3 (Starved)"]
 ```
 
 ---
@@ -183,19 +183,16 @@ After scaling up to a 4-GPU expert-parallel node (one expert per GPU), the team 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Deploy as Kubernetes Rollout
-    participant Pod as Single-GPU Node (Dense-Sized VRAM)
-    participant EP as 4-GPU Expert-Parallel Node
-    participant Router as MoE Router Gate
+    participant Deploy as K8s Rollout
+    participant Node as Single/EP Node
     participant GPU2 as GPU 2 (Hot Expert 2)
 
-    Deploy->>Pod: Loads 4-expert MoE weights (4.13x FFN footprint)
-    Pod-->>Deploy: CUDA OOMKilled - total weights exceed active-param VRAM budget
-    Deploy->>EP: Reprovisions across 4 GPUs (Experts 0..3 distributed)
-    EP->>Router: Dispatches homogeneous SQL prompt batch
-    Router->>GPU2: Routes 82 percent of tokens to Expert 2
-    Note over EP: Experts 0 and 3 sit starved while GPU 2 queues deeply
-    GPU2-->>Deploy: p99 batch latency spikes 6.4x due to straggler expert skew
+    Deploy->>Node: Load 4-expert MoE on 1 GPU (4.13x FFN)
+    Node-->>Deploy: CUDA OOMKilled (exceeds VRAM)
+    Deploy->>Node: Reprovision on 4-GPU EP node
+    Node->>GPU2: SQL batch routes 82% of tokens to E2
+    Note over Node,GPU2: Experts 0 & 3 idle while GPU 2 queues
+    GPU2-->>Deploy: p99 latency spikes 6.4x (straggler skew)
 ```
 
 #### Root Cause Analysis

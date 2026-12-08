@@ -24,14 +24,10 @@ At the same time, naive retrieval evaluation creates equally dangerous blind spo
 Evaluate Stage-1 candidate generation (`N = 50`) and Stage-2 reranking (`k = 5`) on the same frozen corpus snapshot so every regression isolates cleanly to either indexing/retrieval or reranking:
 
 ```mermaid
-flowchart LR
-    Logs["Production Query Logs + SME Annotations + Hard Negatives"] --> Golden["Golden Dataset (Query, Graded qrels 0..3, Slice Tag)"]
-    Golden --> Stage1["Stage-1 Harness: Hybrid Bi-Encoder + BM25 (Top-50)"]
-    Stage1 -->|"Measure Recall@50 (Recall Ceiling)"| M1["Stage-1 Metric Report"]
-    Stage1 --> Stage2["Stage-2 Harness: Cross-Encoder Reranker (Top-5)"]
-    Stage2 -->|"Measure HitRate@5, Precision@5, MRR@5, NDCG@5"| M2["Stage-2 Metric Report"]
-    M1 --> Gate{"Stratified Slice CI Gate (Pass / Block)"}
-    M2 --> Gate
+flowchart TD
+    Golden["Logs + SME -> Golden Set"] --> Stage1["Stage-1: Hybrid (Top-50) -> Recall@50"]
+    Stage1 --> Stage2["Stage-2: Reranker (Top-5) -> MRR, NDCG@5"]
+    Stage2 --> Gate{"Stratified Slice CI Gate"}
 ```
 
 ### Formal Retrieval Evaluation Metrics
@@ -110,16 +106,15 @@ On that synthetic dataset, the dense-only retriever scored `Recall@5 = 0.98` and
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Synth as LLM Synthetic Query Generator
-    participant Eval as CI Retrieval Gate
-    participant Prod as Live Production Search
-    actor User as Enterprise Support User
+    participant Synth as LLM Synthetic Gen
+    participant Eval as CI Gate
+    participant Prod as Live Search
 
-    Synth->>Eval: Generates 500 questions paraphrasing exact chunk prose
-    Eval-->>Eval: Dense-only retriever scores Recall@5 = 0.98 (PASS)
-    Note over Eval,Prod: Zero exact_sku or hard-negative slices exist in synthetic dataset
-    User->>Prod: Queries terse error code ERR_TLS_ALPN_412
-    Prod-->>User: Returns generic TLS overview (Recall@5 collapses to 0.41)
+    Synth->>Eval: 500 questions paraphrasing chunk prose
+    Note over Eval: Zero exact_sku or hard-negative slices
+    Eval-->>Eval: Dense-only scores Recall@5 = 0.98 (PASS)
+    Prod->>Prod: Real user queries ERR_TLS_ALPN_412
+    Note over Prod: Returns generic TLS overview (Recall@5 = 0.41!)
 ```
 
 ### Root Cause Analysis

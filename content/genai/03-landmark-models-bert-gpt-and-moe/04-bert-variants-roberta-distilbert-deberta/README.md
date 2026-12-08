@@ -21,11 +21,11 @@
 
 ```mermaid
 flowchart TD
-    Base["BERT-base: 12 Layers, 109.5M Params, WordPiece 30522, MLM + NSP"]
+    Base["BERT-base: 12L, 109.5M<br/>WordPiece 30522, MLM+NSP"]
 
-    Base -->|"Axis 1: Model Compression (Distillation)"| Distil["DistilBERT: 6 Layers, 66.4M Params (-39.4 percent), 2.02x Faster"]
-    Base -->|"Axis 2: Pretraining Recipe + Tokenizer"| Rob["RoBERTa: Drop NSP, Dynamic Masking, Byte-Level BPE 50265"]
-    Base -->|"Axis 3: Attention Redesign"| Deb["DeBERTa: Disentangled Content + Relative Position Vectors"]
+    Base -->|"Distill"| Distil["DistilBERT<br/>6L, 66.4M<br/>2.02x Faster"]
+    Base -->|"Recipe"| Rob["RoBERTa<br/>No NSP<br/>BPE 50265"]
+    Base -->|"Attn"| Deb["DeBERTa<br/>Disentangled<br/>Pos + Content"]
 ```
 
 ### DistilBERT: Fewer Layers, Verified Parameter and Speed Savings
@@ -96,16 +96,19 @@ print(AutoConfig.from_pretrained("roberta-base").vocab_size)
 
 Unlike RoBERTa (same transformer equations, updated training recipe and tokenizer) and DistilBERT (same architecture, half as many layers trained via distillation), **DeBERTa** introduces a genuine **architectural modification** to self-attention:
 
-```mermaid
-flowchart LR
-    subgraph BERT["Standard BERT Attention (Single Combined Vector)"]
-        B_In["h_i = Content_i + Pos_i"] --> B_Score["Single Dot Product: h_i dot h_j"]
-    end
+**Standard BERT Attention (Single Combined Vector)**
 
-    subgraph DeBERTa["DeBERTa Disentangled Attention (Separate Content & Relative Position)"]
-        D_C["Content Vectors: C_i, C_j"] --> D_Sum["Attention Score = C2C + C2P + P2C"]
-        D_P["Relative Position Vector: P_i_given_j"] --> D_Sum
-    end
+```mermaid
+flowchart TD
+    B_In["h_i = Content_i + Pos_i"] --> B_Score["Single Dot Product: h_i dot h_j"]
+```
+
+**DeBERTa Disentangled Attention (Separate Content & Relative Position)**
+
+```mermaid
+flowchart TD
+    D_C["Content Vectors: C_i, C_j"] --> D_Sum["Attention Score = C2C + C2P + P2C"]
+    D_P["Relative Position: P_i_given_j"] --> D_Sum
 ```
 
 Each token is represented by **two separate vectors**—a content vector $H_i$ and a relative position vector $P_{i|j}$—and attention scores between token $i$ and token $j$ are computed using disentangled cross-terms rather than folding both into one combined vector beforehand:
@@ -153,18 +156,16 @@ A platform team maintained an upstream Go tokenizer microservice that pre-tokeni
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Compliance Gateway
-    participant Cache as WordPiece Redis Cache (BERT 30522)
-    participant Worker as GPU Worker (roberta-base 50265)
-    participant Canary as Canary Metrics Monitor
+    actor Client as Gateway
+    participant Cache as Redis (BERT 30522)
+    participant Worker as GPU (RoBERTa 50265)
 
-    Client->>Cache: Fetch pre-tokenized input_ids for text
-    Cache-->>Client: Returns BERT WordPiece IDs (CLS=101, SEP=102)
-    Client->>Worker: Inference request with BERT token IDs
-    Note over Worker: ID 101 is below 50265 so embedding lookup succeeds silently on wrong tokens
-    Worker-->>Client: Returns random-quality logits (50.2 percent accuracy)
-    Canary->>Client: Fires SEV-1 F1 drop alert within 12 minutes
-    Note over Worker: Fix couples tokenizer + weights hash and checks model signature
+    Client->>Cache: Fetch pre-tokenized input_ids
+    Cache-->>Client: BERT WordPiece IDs (CLS=101)
+    Client->>Worker: Infer with BERT token IDs
+    Note over Worker: 101 < 50265 so lookup succeeds on wrong token
+    Worker-->>Client: Random logits (50.2% accuracy)
+    Note over Client,Worker: Fix: bind tokenizer hash + check kwargs
 ```
 
 ### Root Cause Analysis

@@ -23,20 +23,25 @@ If a chunk was dropped during token-budget truncation (`FP3`), or buried at rank
 
 To avoid double-counting or misattributing downstream errors to the LLM, evaluate every failed trace strictly left-to-right across four pipeline checkpoints (`Corpus` $\to$ `Retriever Top-K` $\to$ `Assembled Context` $\to$ `Generator Output`). The first violated invariant assigns the **primary root-cause code**:
 
+**Step 1: Corpus & Retrieval Checkpoints (FP1–FP3)**
+
 ```mermaid
 flowchart TD
-    Fail["Failed RAG Query Trace"] --> Q1{"FP1: Does answer exist in indexed corpus?"}
-    Q1 -->|"No"| FP1["FP1: Missing Content (Corpus Gap / Abstention Failure)"]
-    Q1 -->|"Yes"| Q2{"FP2: Is gold chunk inside retrieved top-K candidates?"}
-    Q2 -->|"No"| FP2["FP2: Missed Top Ranked (Hybrid / Rerank / Chunking Fix)"]
-    Q2 -->|"Yes"| Q3{"FP3: Did gold chunk survive into final prompt window?"}
-    Q3 -->|"No"| FP3["FP3: Not in Context (Truncation / Consolidation Bug)"]
-    Q3 -->|"Yes"| Q4{"FP4: Did LLM extract the answer without hallucinating?"}
-    Q4 -->|"No"| FP4["FP4: Not Extracted (Distractor Noise / Lost-in-the-Middle)"]
-    Q4 -->|"Yes"| Q5{"FP5 / FP6 / FP7: Format, Specificity, Completeness Valid?"}
-    Q5 -->|"Broken Schema / Syntax"| FP5["FP5: Wrong Format (Structured Decoding + Validator)"]
-    Q5 -->|"Too Vague or Too Narrow"| FP6["FP6: Incorrect Specificity (Granularity / Few-Shot Fix)"]
-    Q5 -->|"Missing Multi-Part Clauses"| FP7["FP7: Incomplete (Parent Expansion / Sub-Query Fix)"]
+    Fail["Failed Trace"] --> Q1["FP1: In corpus?"]
+    Q1 -->|No| FP1["FP1: Missing Content"]
+    Q1 -->|Yes| Q2["FP2: In top-K?"]
+    Q2 -->|No| FP2["FP2: Missed Rank"]
+    Q2 -->|Yes| Q3["-> Check Prompt (FP3)"]
+```
+
+**Step 2: Generation & Output Checkpoints (FP4–FP7)**
+
+```mermaid
+flowchart TD
+    Q3["FP3: In final prompt?"] -->|No| FP3["FP3: Truncation /<br/>Eviction"]
+    Q3 -->|Yes| Q4["FP4: Extracted cleanly?"]
+    Q4 -->|No| FP4["FP4: Noise /<br/>Mid-Decay"]
+    Q4 -->|Yes| FP5["FP5 Format / FP6 Spec /<br/>FP7 Incomplete"]
 ```
 
 ### Detailed Failure Mechanics & Engineering Signals
@@ -95,17 +100,15 @@ When a staff engineer finally instrumented a stage-by-stage `FP1`–`FP7` trace 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Eng as Engineer (3-Week Prompt Sprint)
-    participant Ret as Hybrid Retriever (Top-10)
-    participant Pack as Naive Context Packer (2048-Tok FIFO Cap)
-    participant LLM as Expensive Flagship LLM
+    actor Eng as Engineer
+    participant Pack as Ret + FIFO Packer
+    participant LLM as Flagship LLM
 
-    Eng->>Ret: Queries "Tier-3 SEPA overage fees"
-    Ret-->>Pack: Returns [intro_chunk(1300t), glossary(900t), gold_table_row4(450t)]
-    Note over Pack: Concatenates in doc-ID order & hard-truncates at 2048 tokens -> drops gold_table_row4!
-    Pack->>LLM: Sends intro + glossary only (FP3 silent eviction)
-    LLM-->>Eng: Emits partial/wrong fee -> Engineer blames LLM & upgrades model (3x cost)
-    Note over Eng,Pack: Stage attribution audit catches FP3 in 15 minutes
+    Eng->>Pack: "Tier-3 SEPA overage fees"
+    Note over Pack: [intro(1300t), glossary(900t), gold(450t)]<br/>2048t FIFO cap drops gold_table_row4!
+    Pack->>LLM: Intro + glossary only (FP3)
+    LLM-->>Eng: Wrong fee -> Team upgrades LLM 3x
+    Note over Eng,Pack: Stage audit catches FP3 in 15 min
 ```
 
 ### Root Cause Analysis

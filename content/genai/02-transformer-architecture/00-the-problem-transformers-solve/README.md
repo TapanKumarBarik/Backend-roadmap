@@ -18,36 +18,30 @@ $$h_t = f(h_{t-1}, x_t)$$
 
 This sequential dependency prohibits parallelization during training and prompt prefill.
 
+**Step 1: Recurrent Bottleneck — O(N) Sequential Steps, Path Length = N-1**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    rect rgb(30, 20, 20)
-    note right of RNN: Recurrent Bottleneck: O(N) Sequential Steps, Path Length = N-1
-    participant T0 as Token 0 ("The")
-    participant T1 as Token 1 ("clinical")
-    participant T2 as Token 2 ("patient")
-    participant TN as Token N ("allergic")
-    participant RNN as Recurrent Hidden State Chain
+    participant T as Tokens (0..N)
+    participant RNN as Hidden State Chain
 
-    T0->>RNN: Forward Step 0 -> h_0
-    RNN->>RNN: Wait for h_0...
-    T1->>RNN: Forward Step 1 (h_0 + x_1) -> h_1
-    RNN->>RNN: Wait for h_1...
-    T2->>RNN: Forward Step 2 (h_1 + x_2) -> h_2
-    RNN-->>TN: ... N intermediate hops ... -> h_N
-    end
+    T->>RNN: Step 0 -> h_0 (Wait for h_0)
+    T->>RNN: Step 1 (h_0 + x_1) -> h_1 (Wait for h_1)
+    T-->>RNN: ... N intermediate hops ... -> h_N
+```
 
-    rect rgb(20, 30, 20)
-    note right of Attn: Transformer Self-Attention: O(1) Sequential Steps, Path Length = 1
-    participant In as Full Sequence Matrix X [N x d]
-    participant QKV as Parallel Projection (Q, K, V)
-    participant Matmul as Tensor Cores (Q * K^T)
-    participant Out as Contextual Embeddings [N x d]
+**Step 2: Transformer Self-Attention — O(1) Sequential Steps, Path Length = 1**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant In as Sequence X [N x d]
+    participant QKV as Q, K, V & Q*K^T
+    participant Out as Output [N x d]
 
     In->>QKV: Broadcast all N tokens simultaneously
-    QKV->>Matmul: Compute N x N pairwise attention matrix in single GPU kernel
-    Matmul->>Out: Emits all contextual states concurrently in O(1) sequential steps
-    end
+    QKV->>Out: Single GPU kernel -> all states in O(1) steps
 ```
 
 ---
@@ -56,28 +50,26 @@ sequenceDiagram
 
 The fundamental theoretical metric distinguishing sequence models is the **Maximum Path Length** between any two positions:
 
+**Step 1: Recurrent Network — Path Length = N - 1**
+
+```mermaid
+flowchart LR
+    R0["x_0"] --> R1["x_1"] --> R2["x_2"] --> R3["x_3"] --> RN["x_N-1"]
+    style R0 fill:#4a1515,stroke:#e74c3c
+    style RN fill:#4a1515,stroke:#e74c3c
+```
+
+**Step 2: Transformer Self-Attention — Path Length = 1**
+
 ```mermaid
 flowchart TD
-    subgraph RNN_Graph["Recurrent Network: Path Length = N - 1"]
-        R0["x_0"] --> R1["x_1"]
-        R1 --> R2["x_2"]
-        R2 --> R3["x_3"]
-        R3 --> RN["x_N-1"]
-        style R0 fill:#4a1515,stroke:#e74c3c
-        style RN fill:#4a1515,stroke:#e74c3c
-    end
-
-    subgraph Attn_Graph["Transformer Self-Attention: Path Length = 1"]
-        A0["x_0"] <--> A1["x_1"]
-        A0 <--> A2["x_2"]
-        A0 <--> A3["x_3"]
-        A0 <--> AN["x_N-1"]
-        A1 <--> A2
-        A1 <--> A3
-        A2 <--> AN
-        style A0 fill:#154a15,stroke:#2ecc71
-        style AN fill:#154a15,stroke:#2ecc71
-    end
+    A0["x_0"] <--> A1["x_1"]
+    A0 <--> A2["x_2"]
+    A0 <--> AN["x_N-1"]
+    A1 <--> A2
+    A2 <--> AN
+    style A0 fill:#154a15,stroke:#2ecc71
+    style AN fill:#154a15,stroke:#2ecc71
 ```
 
 In an RNN, information from token $0$ must survive $N-1$ successive non-linear matrix multiplications to reach token $N-1$. During backpropagation, the gradient $\frac{\partial L}{\partial h_0}$ is computed via the chain rule:
@@ -128,28 +120,33 @@ Because the bi-LSTM had an effective gradient propagation horizon of $\approx 15
 
 #### The Failure Sequence Diagram
 
+**Step 1: Legacy bi-LSTM Failure (14,200-Step Decay)**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor EHR as Hospital EHR System
-    participant Ingest as Document Ingestion
-    participant LSTM as Legacy bi-LSTM Service
-    participant Trans as Replacement Transformer (BioBERT)
-    participant Pharm as Pharmacy Dispensing Core
+    participant Ingest as Ingestion (15k tok)
+    participant LSTM as Legacy bi-LSTM
+    participant Pharm as Pharmacy Core
 
-    EHR->>Ingest: Ingests 15,000-token Longitudinal Note
-    Note over Ingest: Token 0: "Severe Penicillin Allergy"<br/>Token 14,200: "Prescribe Amoxicillin"
-    Ingest->>LSTM: Process via sequential recurrence
-    loop 14,200 Sequential Steps
-        LSTM->>LSTM: h_t = tanh(W * h_{t-1} + U * x_t)
-        Note over LSTM: Gradient signal attenuates exponentially.<br/>Effective memory decays past token 150!
-    end
-    LSTM-->>Pharm: 0 Flags. "No contraindications detected." (FALSE NEGATIVE)
+    Note over Ingest: Tok 0: "Penicillin Allergy" — Tok 14,200: "Amoxicillin"
+    Ingest->>LSTM: Process 14,200 sequential steps
+    Note over LSTM: Gradient decays past ~150 tokens
+    LSTM-->>Pharm: 0 Flags ("No contraindications" — False Negative)
+```
 
-    Note over Pharm: RETROSPECTIVE FIX: Deploy Transformer
-    Ingest->>Trans: Ingests note via FlashAttention
-    Trans->>Trans: Direct dot-product: Token 14,200 attends directly to Token 0!
-    Trans-->>Pharm: CRITICAL ALERT: Severe Penicillin Contraindication Detected!
+**Step 2: Transformer Fix (Direct Path Length = 1)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Ingest as Ingestion (15k tok)
+    participant Trans as BioBERT (FlashAttn)
+    participant Pharm as Pharmacy Core
+
+    Ingest->>Trans: Process full sequence in parallel
+    Note over Trans: Token 14,200 attends directly to Token 0
+    Trans-->>Pharm: CRITICAL ALERT: Penicillin Contraindication!
 ```
 
 #### The Fix & Architectural Hardening

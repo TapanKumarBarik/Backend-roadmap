@@ -20,44 +20,19 @@ RoPE (Su et al., 2021) treats consecutive 2D slices of a query or key vector as 
 [q'_0, q'_1] = [q_0 cos(m·ω) - q_1 sin(m·ω),  q_0 sin(m·ω) + q_1 cos(m·ω)]
 ```
 
+**Step 1: Pairwise 2D Orthogonal Rotations**
+
 ```mermaid
 flowchart TD
-    subgraph HeadSplitting ["Query / Key Vector (d_head = 64 or 128)"]
-        q["Query Vector q at Position m ∈ R^(d_head)"]
-        k["Key Vector k at Position n ∈ R^(d_head)"]
-    end
-    
-    subgraph RoPESubspaces ["Pairwise 2D Orthogonal Rotations"]
-        p0["Pair 0: (q_0, q_1) rotated by m·θ_0"]
-        p1["Pair 1: (q_2, q_3) rotated by m·θ_1"]
-        pLast["Pair D/2-1: (q_d-2, q_d-1) rotated by m·θ_(d/2-1)"]
-        
-        kp0["Pair 0: (k_0, k_1) rotated by n·θ_0"]
-        kp1["Pair 1: (k_2, k_3) rotated by n·θ_1"]
-        kpLast["Pair D/2-1: (k_d-2, k_d-1) rotated by n·θ_(d/2-1)"]
-    end
-    
-    q --> p0
-    q --> p1
-    q --> pLast
-    
-    k --> kp0
-    k --> kp1
-    k --> kpLast
-    
-    subgraph AttentionDotProduct ["Attention Score Dot Product"]
-        dot0["Dot Product: (R_m q)_0 · (R_n k)_0 = f(m - n, θ_0)"]
-        dot1["Dot Product: (R_m q)_1 · (R_n k)_1 = f(m - n, θ_1)"]
-        dotLast["Dot Product: (R_m q)_(d/2-1) · (R_n k)_(d/2-1) = f(m - n, θ_(d/2-1))"]
-        
-        sumScore["Sum Across Subspaces: S_(m, n) = q^T R_(n - m) k"]
-    end
-    
-    p0 & kp0 --> dot0
-    p1 & kp1 --> dot1
-    pLast & kpLast --> dotLast
-    
-    dot0 & dot1 & dotLast --> sumScore
+    q["Query q at pos m & Key k at pos n (d_head = 64 or 128)"] --> Rot["Rotate each 2D pair (2i, 2i+1):<br/>q_i by m·θ_i and k_i by n·θ_i"]
+```
+
+**Step 2: Relative Attention Score Dot Product**
+
+```mermaid
+flowchart TD
+    Rot["Rotated Pairs (R_m q)_i & (R_n k)_i"] --> Dot["Pairwise Dot: (R_m q)_i · (R_n k)_i = f(m - n, θ_i)"]
+    Dot --> Sum["Sum Across Subspaces: S_(m,n) = q^T R_(n-m) k"]
 ```
 
 ### The Relative Distance Invariance Theorem
@@ -95,19 +70,15 @@ The dot product between query token at index $m$ and key token at index $n$ is m
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as RAG Query Service
-    participant vLLM as Inference Worker (vLLM)
-    participant Kernel as RoPE CUDA Kernel
-    participant Model as Llama-2-7B Layers
+    participant vLLM as vLLM Worker
+    participant Kernel as RoPE Kernel
+    participant Model as Llama-2-7B
 
-    App->>vLLM: POST /v1/completions (Prompt length = 12,000 tokens)
     vLLM->>Kernel: ApplyRoPE(Q, K, pos=12000, base=10000)
-    Note over Kernel: High positions exceed training horizon (4096).<br/>Angles exceed 3x training domain.<br/>Attention dot products become chaotic random noise.
-    Kernel-->>Model: Rotated Q, K tensors
-    Model->>Model: Compute Softmax(Q K^T / sqrt(d))
-    Note over Model: Attention entropy skyrockets.<br/>Model generates repetitive gibberish tokens.
-    Model-->>vLLM: Loss / Perplexity Exploded (> 1400)
-    vLLM-->>App: "the the the the the..."
+    Note over Kernel: Pos > 4096 training horizon -> chaotic angles
+    Kernel-->>Model: Rotated Q, K -> Softmax(Q K^T / sqrt(d))
+    Note over Model: Attention entropy spikes (PPL > 1400)
+    Model-->>vLLM: "the the the the..."
 ```
 
 ### The Architectural Hardening & Fix

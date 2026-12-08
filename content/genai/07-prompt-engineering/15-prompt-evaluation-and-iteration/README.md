@@ -61,18 +61,25 @@ Because Baseline Prompt A and Candidate Prompt B execute on the **exact same $n$
 
 ### End-to-End Prompt Iteration & CI Regression Gate Architecture
 
+**Step 1: Golden Dataset & Paired Harness**
+
 ```mermaid
 flowchart TD
-    Logs["Production Traces + Edge Cases + Incident Bugs"] --> Split["Stratified Golden Dataset (Dev / Held-Out / Regression Slices)"]
-    Split -->|"Dev Split Error Taxonomy"| Iterate["Refine Prompt Bundle (Module 14 SHA-256 Artifact)"]
-    Iterate -->|"Run Paired Harness"| Eval["Evaluate Baseline A vs Candidate B on Held-Out + Regression"]
-    Eval --> Tier1["Tier 1: Deterministic Schema, Regex, Egress & Cost Checks"]
-    Tier1 -->|"100% Contract Valid?"| Tier23["Tier 2/3: Exact Labels + Position-Swapped Calibrated Judge"]
-    Tier1 -->|"Contract Failure"| Block["CI Gate Blocked: Inspect Error Slice Taxonomy"]
-    Tier23 --> Stats["Compute McNemar p-value, Paired Bootstrap CI & Per-Slice Deltas"]
-    Stats --> Gate{"p < 0.05 AND zero slice drop > 2% AND cost <= budget?"}
-    Gate -->|"No"| Block
-    Gate -->|"Yes"| Promote["Promote Candidate Bundle to Canary Pointer (Module 14)"]
+    Logs["Prod Traces + Bugs"] --> Split["Stratified Dataset (Dev / Held-Out / Reg)"]
+    Split -->|"Dev Error Taxonomy"| Iterate["Refine Bundle (SHA-256)"]
+    Iterate --> Eval["Paired Eval: Baseline A vs Candidate B"]
+```
+
+**Step 2: Tiered Checks & Statistical Gate**
+
+```mermaid
+flowchart TD
+    Eval["Paired Harness"] --> T1["Tier 1: Schema, Egress, Cost"]
+    T1 -->|Fail| Block["CI Blocked: Inspect Slice"]
+    T1 -->|Pass| T23["Tier 2/3: Labels + Judge"]
+    T23 --> Gate["p < 0.05 & Drop <= 2%?"]
+    Gate -->|No| Block
+    Gate -->|Yes| Promote["Promote to Canary"]
 ```
 
 ---
@@ -106,19 +113,15 @@ Four days later, a compliance audit discovered that Spanish refund replies had s
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Author as Prompt Engineer
-    participant Harness as Aggregate-Only Eval Script
-    participant Judge as Uncalibrated Verbosity-Biased Judge
-    participant Prod as Live Support Fleet (100% Traffic)
-    actor Audit as Compliance Reviewer
+    participant Harness as Author / Harness
+    participant Judge as Uncalibrated Judge
+    participant Prod as Prod + Audit
 
-    Author->>Harness: Evaluates compressed v3.1 vs v3.0 across 50 mixed tickets
-    Harness->>Judge: Requests single-pass helpfulness grade without slice tags
-    Judge-->>Harness: Rewards shorter v3.1 replies -> reports +4% aggregate win
-    Author->>Prod: Promotes v3.1 globally skipping slice breakdown and McNemar check
-    Prod-->>Audit: Emits 1,180 Spanish tickets missing statutory refund disclosure
-    Audit->>Author: Flags SEV-2 compliance breach after 4 days
-    Note over Author,Prod: Fixed with mandatory slice gates, Tier-1 regex checks, and canary rollout
+    Harness->>Judge: Grade compressed v3.1 vs v3.0 (50 mixed tickets)
+    Judge-->>Harness: Rewards shorter v3.1 -> +4% aggregate win
+    Harness->>Prod: Promotes v3.1 globally (skips slice & McNemar)
+    Prod-->>Harness: 1,180 Spanish tickets drop statutory notice (SEV-2)
+    Note over Harness,Prod: Fix: Mandatory slice gates, Tier-1 regex, canary rollout
 ```
 
 ### Root Cause Analysis

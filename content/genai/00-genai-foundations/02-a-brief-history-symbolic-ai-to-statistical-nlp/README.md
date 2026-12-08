@@ -13,30 +13,26 @@
 The evolution of machine-processed language spans three fundamental paradigms:
 
 ```mermaid
-flowchart LR
-    Era1["1. Symbolic AI (1950s-1980s)<br/>- Hand-crafted logic rules<br/>- Expert systems & parse trees<br/>- Deterministic & brittle"] -->
-    Era2["2. Statistical NLP (1990s-2000s)<br/>- N-gram probability tables<br/>- TF-IDF & Naive Bayes<br/>- Suffers from Curse of Dimensionality"] -->
-    Era3["3. Neural NLP & Transformers (2010s-Present)<br/>- Continuous dense embeddings<br/>- Self-Attention mechanisms<br/>- Billion-parameter foundation models"]
+flowchart TD
+    Era1["1. Symbolic AI (1950s–1980s)<br/>Hand-crafted rules, parse trees, deterministic & brittle"] --> Era2["2. Statistical NLP (1990s–2000s)<br/>N-gram tables, TF-IDF, Naive Bayes — Curse of Dimensionality"]
+    Era2 --> Era3["3. Neural NLP & Transformers (2010s–Present)<br/>Dense embeddings, Self-Attention, foundation models"]
 ```
 
 ### The Three Paradigms Compared
 
+**Step 1: Symbolic & Statistical Approaches**
+
 ```mermaid
-graph TD
-    subgraph Symbolic["Symbolic Approach: Handcrafted Grammar"]
-        Sentence1["'The cat sat on the mat'"] --> Parser["Grammar Rules:<br/>NounPhrase + VerbPhrase"]
-        Parser --> Fail1["Fails on slang, typos, idioms"]
-    end
+flowchart TD
+    S1["Symbolic: 'The cat sat on the mat'<br/>Grammar: NounPhrase + VerbPhrase -> Fails on slang/typos"] --> S2["Statistical: Count N-Grams P('mat' | 'on the')<br/>Sparse 100k x 100k matrix -> Zero prob for unseen phrases"]
+```
 
-    subgraph Statistical["Statistical Approach: Discrete Frequencies"]
-        Sentence2["Count N-Grams:<br/>P('mat' | 'on the')"] --> Matrix["Sparse Word Matrix<br/>(Size: 100k x 100k)"]
-        Matrix --> Fail2["Curse of Dimensionality<br/>Zero probability for unseen phrases"]
-    end
+**Step 2: Neural Approach**
 
-    subgraph Neural["Neural Approach: Dense Vector Manifolds"]
-        Sentence3["Project tokens to 4096-dim space"] --> Transformer["Attention Layer:<br/>Soft semantic weights"]
-        Transformer --> Success["Generalizes to unseen concepts & synonyms"]
-    end
+```mermaid
+flowchart TD
+    S3["Neural: Project tokens to 4096-dim space"] --> T3["Attention Layer: Soft semantic weights"]
+    T3 --> OK3["Generalizes to unseen concepts & synonyms"]
 ```
 
 ---
@@ -67,18 +63,16 @@ ROOT CAUSE: Attempting to build an enterprise natural language customer routing 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Cust as Customer
-    participant Bot as Support Bot (12,000 RegEx Rules)
-    participant Eng as Maintenance Team
-    participant LiveAgent as Human Call Center
+    participant C as Customer
+    participant B as Bot (12k RegEx)
+    participant E as Eng Team
 
-    Cust->>Bot: "Hey, can I cancel my subscription without paying the early fee?"
-    Note over Bot: Evaluates 12,000 regex rules in sequence.<br/>Matches rule 841: "(?i).*cancel.*subscription.*"<br/>Routes to: RETENTION_TEAM
-    Cust->>Bot: "I tried to cancel yesterday but got an error."
-    Note over Bot: Matches rule 841 again because "cancel" is present!<br/>Routes to RETENTION instead of TECHNICAL_SUPPORT.
-    Eng->>Bot: Adds negative lookahead to rule 841: "(?!.*error).*cancel.*"
-    Note over Eng: New lookahead breaks 450 previously working routing cases.<br/>Engineers spend 40 hours per week resolving regex conflicts.
-    Note over Cust: Frustrated customers flood human call center.<br/>Queue wait times exceed 3 hours.
+    C->>B: "Cancel without early fee?"
+    Note over B: Matches rule 841 -> RETENTION_TEAM
+    C->>B: "Tried to cancel, got an error"
+    Note over B: Matches rule 841 again -> wrong team
+    E->>B: Add negative lookahead to rule 841
+    Note over E: Breaks 450 cases — 40 hrs/wk fixing conflicts
 ```
 
 ### The Post-Mortem

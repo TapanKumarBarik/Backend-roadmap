@@ -32,19 +32,25 @@ $$P(y_t = v \mid y_{<t}, x) = \frac{\exp\!\left((z_{t,v} + m_{t,v}) / T\right)}{
 
 Tokens that would emit conversational preambles (`"Sure"`), markdown fences (`` "```json" ``), unknown keys, or unescaped quotes receive $m_{t,v} = -\infty \implies P(y_t = v) = 0$.
 
+**Step 1: Grammar Compile & Logit Masking**
+
 ```mermaid
-flowchart LR
-    Schema["Strict JSON Schema (additionalProperties: false)"] --> Cache{"Grammar Cache Hit?"}
-    Cache -->|Miss| Compile["Compile CFG / FSM Token Mask (Cold-Start Cost)"]
-    Cache -->|Hit| Step["Autoregressive Decoding Step t"]
-    Compile --> Step
-    Step --> Mask["Apply Grammar Mask m_tv (-inf to invalid tokens)"]
-    Mask --> Softmax["Softmax Sample Valid JSON Token"]
-    Softmax --> Finish{"finish_reason == length?"}
-    Finish -->|Yes| Abort["Reject Truncated JSON Before Parse"]
-    Finish -->|No| Parse["Deserialize + Semantic Validator (Cross-Field Rules)"]
-    Parse -->|Valid| Return["Return Typed Domain Struct"]
-    Parse -->|Semantic Fail| Repair["Bounded Semantic Repair (Max 1-2 Retries)"]
+flowchart TD
+    Schema["Strict JSON Schema"] --> Cache["Grammar Cached?"]
+    Cache -->|No| Compile["Compile CFG Mask"] --> Step["Decode Step t"]
+    Cache -->|Yes| Step
+    Step --> Mask["Mask Invalid (-inf) & Sample"]
+```
+
+**Step 2: Truncation Guard & Semantic Repair**
+
+```mermaid
+flowchart TD
+    Finish["Check finish_reason == length?"]
+    Finish -->|Yes| Abort["Reject Truncated JSON"]
+    Finish -->|No| Parse{"Semantic Check?"}
+    Parse -->|Valid| Return["Return Typed Struct"]
+    Parse -->|Fail| Repair["Bounded Repair (1-2x)"]
 ```
 
 ### Retry-Repair Cost Amplification vs. Grammar Enforcement
@@ -115,18 +121,15 @@ Within 18 hours, senior adjusters spotted massive false approvals on multi-claus
 ```mermaid
 sequenceDiagram
     autonumber
-    actor ClaimWorker as Claims Worker
-    participant Parser as Naive 5x Retry Wrapper
-    participant LLM as LLM (strict: true, max_tokens=256)
+    participant Parser as 5x Retry Wrapper
+    participant LLM as LLM (max_tokens=256)
 
-    ClaimWorker->>Parser: Evaluate complex multi-clause claim #C-9041
-    loop Up to 5 Identical Retries on Any Exception
+    loop Up to 5 Identical Retries on Exception
         Parser->>LLM: Generate {"claim_id", "decision", "rationale"}
-        Note over LLM: Model commits to "APPROVE" at token 9 before reading exclusion logic
-        LLM-->>Parser: finish_reason="length" (rationale truncated mid-string)
-        Parser->>Parser: json.loads() throws JSONDecodeError
+        LLM-->>Parser: Commits "APPROVE" early, finish_reason="length"
+        Parser->>Parser: json.loads() -> JSONDecodeError
     end
-    Note over ClaimWorker,LLM: 5x wasted token spend triggers 429 rate-limit cascade and 63% accuracy
+    Note over Parser,LLM: 5x spend triggers 429 cascade & 63% accuracy
 ```
 
 ### Root Cause Analysis

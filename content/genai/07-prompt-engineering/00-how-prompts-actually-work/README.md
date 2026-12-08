@@ -28,17 +28,21 @@ Understanding what happens mechanically from JSON message array to KV tensor cac
 
 When your backend sends a `messages` array (`system`/`developer`, `user`, `assistant`) to an LLM API, the inference gateway does **not** keep those roles in separate memory slots. Before entering the transformer, a Jinja-style **chat template** serializes the entire conversation into one contiguous 1D token sequence wrapped in special control tokens (such as `<|im_start|>`, `<|im_end|>`, or `<|start_header_id|>`).
 
+**Step 1: Serialization & KV Prefix Lookup**
+
 ```mermaid
-flowchart LR
-    Msg["JSON Messages Array (system, user, assistant)"] --> Tmpl["Chat Template Serialization (Special Role Tokens)"]
-    Tmpl --> Tok["BPE Tokenizer (Flat Token IDs x_1..x_N)"]
-    Tok --> Cache{"Prefix KV Block Hash Match?"}
-    Cache -->|Hit on Prefix Blocks| Reuse["Load Cached K and V Tensors"]
-    Cache -->|Miss or Volatile Prefix| Prefill["Prefill Forward Pass (Compute K, V Over Full Prefix)"]
-    Reuse --> Tail["Compute K, V Only on Uncached Suffix"]
-    Prefill --> Logits["Output Logits at Position N"]
-    Tail --> Logits
-    Logits --> Decode["Autoregressive Decode Loop (Append 1 Token per Step)"]
+flowchart TD
+    Msg["Messages -> Chat Template -> BPE Tokens"] --> Cache{"KV Hash Match?"}
+    Cache -->|Hit| Reuse["Load Cached K, V"]
+    Cache -->|Miss| Prefill["Full Prefill Pass"]
+```
+
+**Step 2: Suffix Prefill & Autoregressive Decode**
+
+```mermaid
+flowchart TD
+    Reuse["Cached K, V"] --> Tail["Compute Tail K, V"] --> Logits["Logits at N"]
+    Prefill["Full Prefill K, V"] --> Logits --> Decode["Autoregressive Decode (1 tok/step)"]
 ```
 
 Once serialized into $x_{1:N}$, the model computes a single **prefill** forward pass across all $L$ transformer blocks, storing Key and Value matrices $K^{(l)}, V^{(l)} \in \mathbb{R}^{N \times n_{\text{kv}} \cdot d_{\text{head}}}$ for every layer $l \in \{1, \dots, L\}$. During the **decode** phase, generating each response token $x_{N+t}$ conditions sequentially on the entire preceding prefix:
@@ -65,11 +69,9 @@ Serving engines split the tokenized prompt into fixed-size KV blocks (for exampl
 
 ```mermaid
 flowchart TD
-    Req["Incoming Request Assembly"] --> Static["Zone 1: Immutable Prefix (System Role, Tools, Static Docs)"]
-    Static --> Dynamic["Zone 2: Semi-Static Context (Session History / Retrieved RAG)"]
-    Dynamic --> Tail["Zone 3: Volatile Metadata (UTC Timestamp, Trace ID, User Query)"]
-    Static -->|Hash Identical Across Requests| Hit["KV Cache Hit (Up to 90% Input Cost Reduction)"]
-    Tail -->|Hash Differs Every Request| Miss["Prefill Only Volatile Tail (Minimal TTFT Penalty)"]
+    Static["Zone 1: Immutable Prefix (System, Tools)"] -->|Same Hash| Hit["KV Cache Hit (90% Cost Cut)"]
+    Static --> Dynamic["Zone 2: Session / RAG"]
+    Dynamic --> Tail["Zone 3: Volatile Tail (Timestamp, Query)"] -->|New Hash| Miss["Prefill Tail Only"]
 ```
 
 Because block hashes are strictly chained from token `0`, **a 1-token mutation at position `3` invalidates every block from position `3` to `N`**.
@@ -142,19 +144,15 @@ Because `Trace ID` and `Current UTC Timestamp` mutated on every single API call 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Support Agent
-    participant Builder as PromptBuilder Service
-    participant Gateway as Inference Gateway
-    participant KVCache as Prefix KV Block Store
-    participant GPU as Prefill Compute Engine
+    participant Builder as PromptBuilder
+    participant GW as Gateway + KVCache
+    participant GPU as Prefill GPU
 
-    User->>Builder: Submit ticket query
-    Builder->>Gateway: Send system prompt starting with live UTC timestamp and trace UUID
-    Gateway->>KVCache: Lookup chained SHA-256 hash of token block 0
-    KVCache-->>Gateway: Cache MISS at block 0 due to mutated timestamp and UUID
-    Gateway->>GPU: Recompute full 8,500-token prefill K and V tensors
-    GPU-->>Gateway: TTFT spikes to 1,490ms and bills 100 percent uncached input tokens
-    Note over Builder,GPU: Fix moved volatile timestamp and trace UUID into tail user message suffix
+    Builder->>GW: System prompt starting with live UTC + Trace UUID
+    GW->>GW: Lookup SHA-256 hash of block 0 -> MISS!
+    GW->>GPU: Recompute full 8,500-token prefill K, V
+    GPU-->>GW: TTFT spikes to 1,490ms (100% uncached bill)
+    Note over Builder,GPU: Fix: Move volatile timestamp & UUID to tail user suffix
 ```
 
 ### Root Cause Analysis

@@ -37,17 +37,10 @@ $$\text{Attention}(Q, K, V) = \text{softmax}\left(\frac{Q K^T}{\sqrt{d_k}}\right
 The $Q K^T$ matrix has dimensions $(N \times N)$. Doubling sequence length $N$ quadruples the total scalar floating-point operations (FLOPs) required for attention:
 
 ```mermaid
-flowchart LR
-    subgraph Attention_Scaling["FLOPs Growth (QK^T Matrix Size)"]
-        A1["1,000 Tokens<br/>1M Attention Ops<br/>(1.0x Baseline)"]
-        A2["4,000 Tokens<br/>16M Attention Ops<br/>(16.0x Baseline)"]
-        A3["32,000 Tokens<br/>1,024M Attention Ops<br/>(1,024x Baseline)"]
-        A4["128,000 Tokens<br/>16,384M Attention Ops<br/>(16,384x Baseline)"]
-        
-        A1 -->|4x length| A2
-        A2 -->|8x length| A3
-        A3 -->|4x length| A4
-    end
+flowchart TD
+    A1["1k Tokens: 1M Ops (1x)"] --> A2["4k Tokens: 16M Ops (16x)"]
+    A2 --> A3["32k Tokens: 1,024M Ops (1,024x)"]
+    A3 --> A4["128k Tokens: 16,384M Ops (16,384x)"]
 ```
 
 A 128x increase in sequence length (from 1k to 128k tokens) requires **16,384x more attention operations**, necessitating hardware acceleration techniques such as FlashAttention and chunked prefill.
@@ -61,19 +54,15 @@ During autoregressive generation, previously computed Key ($K$) and Value ($V$) 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as Application API
-    participant Engine as vLLM / TensorRT-LLM
-    participant HBM as GPU VRAM (HBM3)
-    participant Core as Tensor Cores
+    participant C as Client API
+    participant E as vLLM Engine
+    participant H as GPU HBM3
 
-    Client->>Engine: Send 32,000 token prompt
-    Engine->>Core: Prefill Phase (Parallel QK^T matrix computation)
-    Core->>HBM: Write K and V tensors to KV-Cache (16.8 GB allocated)
-    loop Autoregressive Decoding Loop (Token by Token)
-        Core->>HBM: Read all past 32,000+ K, V vectors
-        Core->>Core: Compute attention for 1 new query token
-        Core->>HBM: Append new single token K, V vector to cache
-        Engine-->>Client: Stream generated token
+    C->>E: Send 32k token prompt
+    E->>H: Prefill QK^T -> Write K, V cache (16.8 GB)
+    loop Token-by-Token Decode
+        E->>H: Read 32k+ K, V -> Append 1 new K, V
+        E-->>C: Stream generated token
     end
 ```
 
@@ -98,15 +87,8 @@ Modern architectures utilize **Grouped-Query Attention (GQA)** or **Multi-Query 
 
 ```mermaid
 flowchart TD
-    subgraph MHA["Standard Multi-Head Attention (MHA)"]
-        Q1["32 Query Heads"] <--> K1["32 Key/Value Heads"]
-    end
-    subgraph GQA["Grouped-Query Attention (GQA - e.g., Llama 3)"]
-        Q2["32 Query Heads"] <--> K2["8 Key/Value Heads (4:1 Ratio)"]
-    end
-    subgraph MQA["Multi-Query Attention (MQA)"]
-        Q3["32 Query Heads"] <--> K3["1 Key/Value Head (32:1 Ratio)"]
-    end
+    MHA["MHA (Legacy): 32 Query Heads <-> 32 KV Heads (1:1)"] --> GQA["GQA (Llama 3): 32 Query Heads <-> 8 KV Heads (4:1)"]
+    GQA --> MQA["MQA: 32 Query Heads <-> 1 KV Head (32:1)"]
 ```
 
 ### Production Model KV-Cache Sizing (per Single Stream at FP16)
@@ -128,6 +110,7 @@ flowchart TD
 Empirical research (Liu et al., 2023) proves that transformer attention is **not uniformly distributed across long contexts**. Accuracy forms a characteristic U-shaped curve:
 
 ```mermaid
+%%{init: {"xyChart": {"width": 620, "height": 420}}}%%
 xychart-beta
     title "Retrieval Accuracy vs. Token Position in Long Context"
     x-axis ["Start (0-10%)", "Early (10-30%)", "Middle (30-70%)", "Late (70-90%)", "End (90-100%)"]
@@ -166,20 +149,15 @@ Across the cluster's available KV-cache pool (~450 GB), VRAM was completely exha
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Users as 40 Concurrent Analysts
-    participant Proxy as API Gateway
-    participant vLLM as vLLM Cluster (8x H100 TP=8)
-    participant HBM as GPU VRAM Pool (450 GB Free)
+    participant U as 40 Analysts
+    participant V as vLLM (8x H100)
+    participant H as HBM Pool (450 GB)
 
-    Users->>Proxy: 40 requests x 85k token 10-K Filings
-    Proxy->>vLLM: Dispatches all 40 requests concurrently
-    vLLM->>HBM: Allocates PagedAttention blocks for prefill
-    Note over HBM: Memory consumption explodes: 100GB... 300GB... 450GB!
-    HBM-->>vLLM: CUDA_ERROR_OUT_OF_MEMORY (Allocator failure)
-    vLLM->>vLLM: Enters aggressive preemption & token swapping to CPU RAM
-    Note over vLLM: PCIe bus saturated (PCIe bottleneck). Request latency > 90s
-    vLLM-->>Proxy: 500 Internal Server Error (Worker process terminated)
-    Proxy-->>Users: Total System Outage
+    U->>V: 40 concurrent 85k-token 10-K filings
+    V->>H: Allocate PagedAttention blocks (needs 560 GB)
+    H-->>V: CUDA_ERROR_OUT_OF_MEMORY at 450 GB
+    Note over V: Thrashing CPU swap -> PCIe saturated (>90s)
+    V-->>U: 500 Internal Server Error — total outage
 ```
 
 #### The Fix & Architectural Hardening

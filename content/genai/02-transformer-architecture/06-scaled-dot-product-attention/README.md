@@ -18,30 +18,32 @@ $$\text{Var}(\mathbf{q} \cdot \mathbf{k}) = d_k \implies \sigma = \sqrt{d_k}$$
 
 For a standard head dimension $d_k = 128$, the standard deviation is $\sqrt{128} \approx 11.31$. Raw dot-product values frequently land at $+25$ or $-25$.
 
+**Step 1: Un-Scaled Attention (Gradient Collapse)**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Core as Tensor Cores (Raw Q * K^T)
-    participant Scaler as Scaling Operator (/ sqrt(d_k))
+    participant Core as Tensor Cores (Q * K^T)
     participant Soft as Softmax Layer
-    participant Grad as Backward Gradient Flow (dL/dq)
+    participant Grad as Backward Flow (dL/dq)
 
-    rect rgb(30, 20, 20)
-    note right of Core: UN-SCALED ATTENTION: Catastrophic Gradient Collapse
-    Core->>Soft: Raw scores with large variance: [+24.2, -18.4, 2.1]
-    Soft->>Soft: Softmax saturates: [0.99999999, 0.00000000, 0.00000001]
-    Note over Soft: Sits in flat saturation plateau!<br/>Derivative P_i * (delta_{ij} - P_j) = 0.00000000
-    Soft-->>Grad: Gradient magnitude: ~1.04e-10 (GRADIENT DEATH!)
-    end
+    Core->>Soft: Raw scores [+24.2, -18.4, 2.1]
+    Note over Soft: Saturates to [0.99999999, 0.0, 0.0]<br/>Flat plateau -> derivative ~ 0
+    Soft-->>Grad: Gradient ~ 1.04e-10 (GRADIENT DEATH)
+```
 
-    rect rgb(20, 30, 20)
-    note right of Scaler: SCALED ATTENTION: Stable Unit Variance
-    Core->>Scaler: Raw scores: [+24.2, -18.4, 2.1]
-    Scaler->>Soft: Scaled scores (/ 11.31): [+2.14, -1.62, 0.18]
-    Soft->>Soft: Healthy distribution: [0.85, 0.02, 0.13]
-    Note over Soft: Active linear slope region!<br/>Non-zero derivative allows healthy backprop
-    Soft-->>Grad: Gradient magnitude: ~0.180 (ACTIVE LEARNING)
-    end
+**Step 2: Scaled Attention (Unit Variance)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Scaler as Scale (/ sqrt(d_k))
+    participant Soft as Softmax Layer
+    participant Grad as Backward Flow (dL/dq)
+
+    Scaler->>Soft: Scaled (/ 11.31): [+2.14, -1.62, 0.18]
+    Note over Soft: Healthy distribution: [0.85, 0.02, 0.13]<br/>Active slope -> healthy backprop
+    Soft-->>Grad: Gradient ~ 0.180 (ACTIVE LEARNING)
 ```
 
 ---
@@ -121,20 +123,14 @@ The backward gradient passing into $W_Q$ and $W_K$ was $\approx 10^{-11}$. The A
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Team as Foundation Model Team
-    participant Cluster as 64x H100 GPU Cluster
-    participant Kernel as Custom FP8 Attention Kernel
-    participant Loss as Training Loss Monitor
+    participant Cluster as 64x H100 Cluster
+    participant Kernel as FP8 Attn Kernel
+    participant Loss as Loss Monitor
 
-    Team->>Cluster: Launch Pre-training Run (d_k = 128, 50B tokens)
-    Cluster->>Kernel: Ingests batches into attention forward pass
-    Kernel->>Kernel: Omits sm_scale (1 / sqrt(128) = 0.0884)
-    Note over Kernel: Scores hit +28.4! Softmax saturates into hard 1.0 / 0.0
-    Kernel-->>Cluster: Backward pass: dL/dS = P * (dL/dY - sum(dL/dY * P)) = 0.00000000001
-    Note over Cluster: Gradients underflow in FP16/FP8 registers to literal ZERO!
-    Cluster->>Loss: Emits Training Loss at Step 10: 10.42
-    Cluster->>Loss: Emits Training Loss at Step 100,000: 10.41 (FLATLINE!)
-    Team-->>Cluster: ABORT: $94,000 cloud budget consumed with zero convergence.
+    Cluster->>Kernel: Launch pre-training (d_k=128, omits sm_scale)
+    Note over Kernel: Scores hit +28.4 -> Softmax saturates 1.0/0.0<br/>Gradients underflow to literal ZERO
+    Kernel-->>Loss: Step 10 loss: 10.42 -> Step 100k: 10.41 (flatline)
+    Cluster-->>Loss: Abort — $94k consumed with 0 convergence
 ```
 
 #### The Fix & Architectural Hardening

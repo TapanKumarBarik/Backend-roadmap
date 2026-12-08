@@ -15,28 +15,26 @@
 
 Every similarity search operation in a vector database maps high-dimensional points to a scalar distance or affinity score. The choice of distance metric determines the geometric topology of the search space:
 
+**Step 1: Geometric Distance Metric Engines**
+
 ```mermaid
 flowchart TD
-    subgraph Vectors["High-Dimensional Vectors (u, v in R^d)"]
-        V1["u = [u_1, u_2, ... u_d]"]
-        V2["v = [v_1, v_2, ... v_d]"]
-    end
+    V["Vectors u, v in R^d"]
+    V --> Dot["Dot (u.v)<br/>Dir & Mag"]
+    V --> Cos["Cosine<br/>Angle only"]
+    V --> L2["L2 Norm<br/>Chord dist"]
+```
 
-    subgraph Metrics["Geometric Distance Metric Engines"]
-        Dot["Dot / Inner Product (u . v)<br/>Sensitive to direction AND magnitude"]
-        Cos["Cosine Similarity (u . v / ||u|| ||v||)<br/>Angle only, completely magnitude-invariant"]
-        L2["Euclidean / L2 Distance (||u - v||_2)<br/>Geometric chord distance between endpoints"]
-        L1["Manhattan / L1 Distance (sum |u_i - v_i|)<br/>Taxicab grid coordinate distance"]
-    end
+**Step 2: The Unit Sphere Optimization ($\|u\| = \|v\| = 1.0$)**
 
-    subgraph Optimization["The Unit Sphere Optimization (||u|| = ||v|| = 1.0)"]
-        Identity["Identity Equivalence:<br/>||u - v||_2^2 = 2 - 2(u . v)<br/>cos(theta) = u . v"]
-        FastIP["Fastest Execution Path:<br/>Vector DB Inner Product (AVX-512 / BLAS GEMM)"]
-    end
+```mermaid
+flowchart TD
+    Cos["Cosine Similarity (u . v / ||u||||v||)"]
+    L2["Euclidean L2 Distance (||u - v||_2)"]
+    Identity["Unit Sphere Equivalence:<br/>||u - v||_2^2 = 2 - 2(u . v)<br/>cos(theta) = u . v"]
+    FastIP["Fastest Execution Path:<br/>Inner Product (AVX-512 / BLAS GEMM)"]
 
-    Vectors --> Dot & Cos & L2 & L1
-    Cos & L2 --> Identity
-    Identity --> FastIP
+    Cos & L2 --> Identity --> FastIP
 ```
 
 ### Geometric Interpretation: Chord vs Arc vs Projection
@@ -46,22 +44,18 @@ The geometric differences between metrics become immediately apparent when exami
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Query Client
-    participant Norm as Normalization Stage
-    participant Engine as SIMD Math Kernel (AVX2 / NEON)
-    participant DB as Vector Index (HNSW / Flat)
+    participant App as Query Client & Norm
+    participant Engine as SIMD Kernel (AVX2)
+    participant DB as Vector Index
 
-    Note over App: Query vector q, candidate vector d
-    App->>Norm: Pass raw vectors
-    alt If Vectors are Pre-Normalized (||v|| = 1.0)
-        Norm->>Engine: Fast Inner Product: sum(q_i * d_i)
-        Note over Engine: Cosine, L2, and Dot Product rank IDENTICALLY
-    else If Vectors Have Variable Length
-        Norm->>Engine: Full Cosine: sum(q_i * d_i) / (||q|| * ||d||)
-        Note over Engine: Magnitude discarded#59 · angle preserved
+    alt Pre-Normalized (||v|| = 1.0)
+        App->>Engine: Fast Inner Product: sum(q_i * d_i)
+        Note over Engine: Cosine, L2, Dot rank identically
+    else Variable Length
+        App->>Engine: Full Cosine: (q . d) / (||q|| * ||d||)
     end
-    Engine->>DB: Scan or traverse HNSW graph using chosen operator
-    DB-->>App: Sorted Nearest Neighbor IDs
+    Engine->>DB: Traverse HNSW graph
+    DB-->>App: Sorted Nearest Neighbors
 ```
 
 ---

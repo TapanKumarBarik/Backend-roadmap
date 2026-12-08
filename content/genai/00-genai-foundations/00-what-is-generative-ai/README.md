@@ -16,32 +16,21 @@ Generative AI introduces **probabilistic sequence synthesis**. Given a sequence 
 
 $$P(w_{t} \mid w_1, w_2, \dots, w_{t-1})$$
 
+**Step 1: Input & Transformer Core**
+
 ```mermaid
 flowchart TD
-    subgraph Prompt["Input Context Window"]
-        Text["'The capital of France is'"]
-    end
+    Text["Input: 'The capital of France is'"] --> Embed["Token Embeddings + Positional Encoding"]
+    Embed --> Layers["Stacked Transformer Decoder Blocks (70B+ Params)"]
+    Layers --> Logits["Unnormalized Output Scores (Logits across 100k vocab)"]
+```
 
-    subgraph TransformerCore["Deep Neural Network (Weights & Attention)"]
-        Embed["Token Embeddings + Positional Encoding"]
-        Layers["Stacked Transformer Decoder Blocks (70B+ Parameters)"]
-        Logits["Unnormalized Output Scores (Logits across 100k vocabulary)"]
-    end
+**Step 2: Probabilistic Token Selection & Loop**
 
-    subgraph Selection["Probabilistic Token Selection"]
-        Softmax["Softmax Layer (Converts Logits to Probabilities)"]
-        Sample{"Sampling Strategy<br/>(Temperature / Top-p / Greedy)"}
-        NextToken["Selected Token: ' Paris' (p = 0.88)"]
-    end
-
-    Text --> Embed
-    Embed --> Layers
-    Layers --> Logits
-    Logits --> Softmax
-    Softmax --> Sample
-    Sample --> NextToken
-
-    NextToken -.->|Append to Context & Repeat Loop| Text
+```mermaid
+flowchart TD
+    Logits["Logits (100k vocab)"] --> Softmax["Softmax -> Sampling (Temp / Top-p / Greedy)"]
+    Softmax --> NextToken["' Paris' (p=0.88) -> Append & Repeat"]
 ```
 
 ### The Autoregressive Loop: Token-by-Token Generation
@@ -51,21 +40,17 @@ The model does **not** generate sentences or paragraphs in a single step. It run
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Engine as Generation Engine
-    participant Model as Transformer LLM
-    participant Output as Final Stream
+    participant E as Engine
+    participant M as Transformer LLM
+    participant O as Output
 
-    Engine->>Model: Forward Pass: ["The", " capital", " of", " France", " is"]
-    Model-->>Engine: Predicts next token: " Paris" (p=0.88)
-    Engine->>Output: Emit " Paris"
-    
-    Engine->>Model: Forward Pass: ["The", " capital", " of", " France", " is", " Paris"]
-    Model-->>Engine: Predicts next token: "." (p=0.94)
-    Engine->>Output: Emit "."
-
-    Engine->>Model: Forward Pass: [..., " Paris", "."]
-    Model-->>Engine: Predicts next token: "<|end_of_text|>"
-    Note over Engine: Stop token detected. Generation halts.
+    E->>M: ["The", " capital", " of", " France", " is"]
+    M-->>E: " Paris" (p=0.88)
+    E->>O: Emit " Paris"
+    E->>M: [..., " is", " Paris"]
+    M-->>E: "." (p=0.94) -> Emit "."
+    E->>M: [..., " Paris", "."]
+    M-->>E: "<|end_of_text|>" (halt)
 ```
 
 ---
@@ -105,23 +90,34 @@ ROOT CAUSE: A backend engineer asked an LLM to generate an Stripe integration sc
 
 ### Incident Timeline
 
+**Step 1: Generation & Mocked CI**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Dev as Junior Backend Engineer
+    participant Dev as Backend Engineer
     participant LLM as ChatGPT / Claude
-    participant CI as CI Pipeline (Unit Tests Mocked)
-    participant Prod as Payment Gateway
-    participant Stripe as Stripe Production API
+    participant CI as CI Pipeline
 
-    Dev->>LLM: "Write Python code to charge a card and auto-convert currency."
-    LLM-->>Dev: Generates clean, PEP8-compliant code with parameter: `auto_settle_currency="USD"`
-    Note over Dev: Code looks beautiful, well-commented, and logical.<br/>Developer creates unit test with mock Stripe client.
-    Dev->>CI: PR merged. Mocks pass 100%.
-    CI->>Prod: Deploys to production pods.
-    Prod->>Stripe: POST /v1/charges {amount: 5000, auto_settle_currency: "USD"}
-    Stripe-->>Prod: HTTP 400 Bad Request: "Received unknown parameter: auto_settle_currency"
-    Note over Prod: 14,000 payment requests fail across 45 minutes.
+    Dev->>LLM: "Charge card + auto-convert currency"
+    LLM-->>Dev: Code with auto_settle_currency="USD"
+    Note over Dev: Code looks clean — unit test mocks Stripe
+    Dev->>CI: PR merged (mocks pass 100%)
+```
+
+**Step 2: Production Outage**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant CI as CI Pipeline
+    participant Prod as Payment Gateway
+    participant Stripe as Stripe API
+
+    CI->>Prod: Deploy to production pods
+    Prod->>Stripe: POST /v1/charges (auto_settle_currency: "USD")
+    Stripe-->>Prod: 400 Bad Request: unknown parameter
+    Note over Prod: 14,000 requests fail across 45 min
 ```
 
 ### The Post-Mortem

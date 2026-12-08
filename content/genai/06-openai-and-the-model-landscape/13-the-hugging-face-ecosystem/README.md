@@ -20,10 +20,9 @@ SafeTensors completely eliminates pickle execution risks by strictly separating 
 flowchart TD
     subgraph SafeTensorsFormat ["SafeTensors File Anatomy (.safetensors)"]
         direction TB
-        len["Bytes 0..7: 8-Byte Little-Endian Unsigned Integer (Header Length N)"]
-        header["Bytes 8..8+N: UTF-8 JSON Metadata Header<br/>{ '__metadata__': {...}, 'tensor_name': { 'dtype': 'F16', 'shape': [4096, 4096], 'data_offsets': [start, end] } }"]
-        tensors["Bytes 8+N..EOF: Contiguous Raw Tensor Byte Buffer (Memory-Mapped via mmap)"]
-        
+        len["Bytes 0..7: 8-Byte Little-Endian Header Length N"]
+        header["Bytes 8..8+N: UTF-8 JSON Metadata<br/>{ tensor: { dtype: F16, shape, data_offsets } }"]
+        tensors["Bytes 8+N..EOF: Raw Tensor Byte Buffer (mmap)"]
         len --> header --> tensors
     end
 ```
@@ -34,18 +33,12 @@ Hugging Face caches downloads in `~/.cache/huggingface/hub/` using content-addre
 
 ```mermaid
 flowchart TD
-    subgraph CacheDir ["Local Cache: ~/.cache/huggingface/hub/models--org--name/"]
-        blobs["blobs/<br/>(Content-addressed raw binary data files)"]
-        refs["refs/<br/>(Contains latest commit SHAs for main, tags)"]
-        
-        subgraph Snapshots ["snapshots/<commit_hash>/"]
-            snapA["config.json -> Symlink to blobs/1a2b..."]
-            snapB["model.safetensors -> Symlink to blobs/9z8y..."]
-        end
+    subgraph CacheDir ["~/.cache/huggingface/hub/"]
+        blobs["blobs/ (Binary files)"]
+        refs["refs/ (Commit SHAs)"]
+        snap["snapshots/<sha>/ (Symlinks to blobs)"]
     end
-    
-    blobs -.-> snapA
-    blobs -.-> snapB
+    blobs -.-> snap
 ```
 
 ---
@@ -73,19 +66,16 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    participant K8s as Kubernetes Deployment
-    participant Pod as New Worker Pod
-    participant Hub as Hugging Face Hub (main branch)
-    participant Cluster as Running Production Pods
+    participant K8s as K8s + Cluster
+    participant Pod as New Pod
+    participant Hub as HF Hub (main)
 
     K8s->>Pod: Launch Pod 61 (Rolling Update)
-    Pod->>Hub: GET BAAI/bge-large-en-v1.5 (revision="main")
-    Note over Hub: Upstream maintainer pushed commit 9f8a... 10 minutes ago!<br/>Updated tokenizer special token defaults.
-    Hub-->>Pod: Downloads new revision 9f8a...
-    Pod->>Cluster: Ingests documents with new token layout
-    Cluster-->>Pod: CRASH: Dimension mismatch (Vector length 1024 vs 1025)!
-    Pod-->>K8s: Container Exit Code 1 (CrashLoopBackOff)
-    Note over K8s: Rolling deployment freezes#59 · 50% cluster down.
+    Pod->>Hub: GET bge-large-en-v1.5 (revision="main")
+    Note over Hub: Commit 9f8a changed tokenizer defaults
+    Hub-->>Pod: Downloads new revision 9f8a
+    Pod->>K8s: Ingest docs -> Dimension mismatch (1024 vs 1025)!
+    Note over K8s: Pod CrashLoopBackOff — 50% cluster down
 ```
 
 ### The Architectural Hardening & Fix

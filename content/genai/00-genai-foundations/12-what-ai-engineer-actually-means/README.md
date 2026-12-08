@@ -13,30 +13,9 @@
 The rise of foundation models created a distinct engineering role sitting directly between traditional Machine Learning and Backend Systems:
 
 ```mermaid
-flowchart LR
-    subgraph MLE["Machine Learning Engineer (MLE)"]
-        M1["Trains & fine-tunes weights"]
-        M2["Loss functions & backprop"]
-        M3["PyTorch / CUDA / DeepSpeed"]
-        M4["Pre-training infrastructure"]
-    end
-
-    subgraph AIE["AI Engineer (AIE)"]
-        A1["Consumes foundation models"]
-        A2["RAG & Vector Retrieval"]
-        A3["Evaluation Harnesses (Evals)"]
-        A4["Latency, Cost & Guardrails"]
-    end
-
-    subgraph SWE["Backend Engineer (SWE)"]
-        S1["Relational DBs & Caching"]
-        S2["HTTP APIs & Microservices"]
-        S3["Kubernetes & CI/CD Pipelines"]
-        S4["High Concurrency & SRE"]
-    end
-
-    MLE <-->|Weight Checkpoints & LoRAs| AIE
-    AIE <-->|APIs, Gateways & Data Stores| SWE
+flowchart TD
+    MLE["MLE: Trains weights, loss, PyTorch/CUDA"] <-->|"Weights & LoRAs"| AIE["AIE: Foundation models, RAG, Evals, guardrails"]
+    AIE <-->|"APIs & Data Stores"| SWE["SWE: DBs, HTTP APIs, K8s/CI-CD, SRE"]
 ```
 
 ---
@@ -55,33 +34,20 @@ flowchart LR
 
 ## 3. The Six Core Competencies of an AI Engineer
 
+**Step 1: Quality, Grounding & Contracts (Competencies 1–3)**
+
 ```mermaid
-mindmap
-  root((AI Engineer Core))
-    1. Evaluation-Driven Development
-      Golden Benchmark Datasets
-      LLM-as-a-Judge Automation
-      Regression Testing
-    2. Retrieval & Grounding RAG
-      Chunking Strategies
-      Hybrid Dense & Sparse Search
-      Reranking Models
-    3. Structured Outputs & Contracts
-      JSON Schema Enforcement
-      Pydantic / Zod Validators
-      Deterministic Tool Call Parsing
-    4. Guardrails & Security
-      Prompt Injection Defense
-      PII Data Masking
-      Content Moderation Filters
-    5. Cost & Latency Optimization
-      Semantic Caching
-      Model Cascades & Routing
-      Streaming Token UX
-    6. Context Window Engineering
-      System Prompt Architecture
-      Few-Shot Demonstration Selection
-      Context Compaction
+flowchart TD
+    C1["1. Eval-Driven Dev: Golden datasets, LLM-as-Judge"] --> C2["2. Retrieval & RAG: Chunking, hybrid search, reranking"]
+    C2 --> C3["3. Structured Outputs: JSON Schema, Pydantic/Zod"]
+```
+
+**Step 2: Security, Economics & Context (Competencies 4–6)**
+
+```mermaid
+flowchart TD
+    C4["4. Guardrails & Security: Injection defense, PII masking"] --> C5["5. Cost & Latency: Semantic caching, cascades, streaming"]
+    C5 --> C6["6. Context Engineering: System prompts, few-shot, compaction"]
 ```
 
 ---
@@ -100,22 +66,16 @@ ROOT CAUSE: A team shipped a prototype built with unconstrained prompts without 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Dev as Prototype Builder
-    participant User as Enterprise Trial Customers
-    participant App as Customer AI Co-Pilot
-    participant Exec as Investor Board
+    participant D as Prototype Dev
+    participant A as AI Co-Pilot
+    participant U as Trial Users
 
-    Dev->>App: Deploys 500-word system prompt with zero automated tests
-    Note over Dev: "It worked on the 5 examples I tested in Playground!"
-    User->>App: 10,000 real customer documents ingested
-    User->>App: "Summarize this NDA and highlight liability clauses."
-    App-->>User: Emits a 2-sentence generic summary#59 · completely misses liability cap!
-    Dev->>App: Tweaks system prompt: "You MUST highlight liability clauses in all caps!"
-    Note over Dev: Pushes prompt directly to production without running regressions.
-    User->>App: "What is the expiration date of this lease?"
-    App-->>User: "EXPIRATION DATE: JUNE 2028. WARNING: LIABILITY CLAUSES NOT FOUND!"
-    Note over User: The prompt fix broke non-liability documents!<br/>Customers cancel enterprise pilots in droves.
-    Exec->>Dev: "Why do our prompt improvements cause regressions everywhere?"
+    D->>A: Deploy 500-word prompt with 0 tests
+    U->>A: "Summarize NDA & highlight liability"
+    A-->>U: Generic summary — misses liability cap
+    D->>A: Tweak: "ALWAYS highlight liability in ALL CAPS"
+    U->>A: "When does this lease expire?"
+    A-->>U: "EXPIRES JUNE 2028. WARNING: NO LIABILITY!"
 ```
 
 ### The Post-Mortem

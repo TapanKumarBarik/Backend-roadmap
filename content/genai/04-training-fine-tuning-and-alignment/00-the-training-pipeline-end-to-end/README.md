@@ -23,15 +23,22 @@ The honest answer is a pipeline with several distinct stages, each solving a dif
 
 A large language model as most people use it today (a chat assistant answering questions) is the product of several distinct training stages stacked on top of each other, not one training run:
 
+**Stages 0–2: Initialization, Pretraining, and SFT**
+
 ```mermaid
 flowchart TD
-    S0["Stage 0: Random Initialization (Untrained weights, no language ability)"] --> S1["Stage 1: Pretraining (Next-token prediction on internet-scale text, Modules 01-04)"]
-    S1 --> BM["Artifact: Base / Foundation Model (Fluent, knowledgeable, completes text, ignores instructions)"]
-    BM --> S2["Stage 2: Supervised Fine-Tuning / SFT (Train on curated instruction-response pairs, Modules 05-07)"]
-    S2 --> IM["Artifact: Instruct / Chat Model (Follows instructions, bounded by SFT data style)"]
-    IM --> S3["Stage 3: Preference Alignment / RLHF or DPO (Optimize against human or AI preferences, Modules 08-11)"]
-    S3 --> AM["Artifact: Aligned Model (Prefers helpful, honest, harmless responses)"]
-    AM --> S4["Stage 4 Optional: PEFT and Quantization (LoRA/QLoRA Modules 12-14, INT8/INT4/GGUF Module 15)"]
+    S0["Stage 0: Random Init"] --> S1["Stage 1: Pretraining (Modules 01-04)"]
+    S1 --> BM["Base Model (Fluent, ignores instructions)"]
+    BM --> S2["Stage 2: SFT (Modules 05-07)"]
+```
+
+**Stages 3–4: Preference Alignment and Adaptation**
+
+```mermaid
+flowchart TD
+    IM["Instruct Model (Follows instructions)"] --> S3["Stage 3: RLHF / DPO Alignment (Modules 08-11)"]
+    S3 --> AM["Aligned Model (Helpful, honest, harmless)"]
+    AM --> S4["Stage 4 Optional: PEFT & Quantization (Modules 12-15)"]
 ```
 
 Every arrow is a real, separate training run with its own objective, its own data format, and its own failure modes — this track dedicates at least one module to each stage. Nothing about the pipeline is optional in practice if the goal is a usable assistant: a raw pretrained base model, run through none of stages 2–3, behaves exactly as the verified experiment below demonstrates.
@@ -134,18 +141,15 @@ During a routine model upgrade from a 7B checkpoint to an 8B checkpoint, an infr
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Support Customer
-    participant API as Inference Gateway
-    participant Model as Serving Engine (Base Checkpoint)
-    participant Gate as Model Registry Policy
+    actor User as Support User
+    participant API as Gateway & Registry
+    participant Model as Serving (Base)
 
-    API->>Model: Sends instruction prompt for order refund
-    Note over Model: Checkpoint is Stage 1 Base Model (no SFT or Alignment)
-    Model->>Model: Predicts statistically likely next document text
-    Model-->>API: Emits repetitive boilerplate plus fabricated Customer turn
-    API-->>User: Customer sees nonsensical loop and fake dialogue
-    Note over Gate: Remediation - Enforce Stage 3 manifest and behavioral gate
-    Gate->>API: Reject base checkpoints lacking chat_template and eval pass
+    API->>Model: Send refund instruction prompt
+    Note over Model: Stage 1 Base Model (no SFT/Alignment)
+    Model-->>API: Emit boilerplate + fake Customer turn
+    API-->>User: Nonsensical loop and fake dialogue
+    API->>API: Fix - Reject checkpoints lacking chat_template
 ```
 
 ### Root Cause Analysis

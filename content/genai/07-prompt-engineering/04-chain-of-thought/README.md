@@ -36,14 +36,11 @@ Because each step $z_t$ materializes explicit intermediate state (`tier = PRO`, 
 
 ```mermaid
 flowchart TD
-    Req["Incoming Task + Latency SLO"] --> Router{"Task Depth & Model Class?"}
-    Router -->|1-Hop Lookup or Low Latency SLO| Direct["Direct Mode: No CoT (Immediate JSON Output)"]
-    Router -->|Multi-Hop on Standard Chat Model| StructCoT["Structured Scratchpad CoT (reasoning + answer XML)"]
-    Router -->|Complex Logic on Native Reasoning Model| Native["Native Reasoning Mode: Crisp Spec + reasoning_effort Cap"]
-    StructCoT --> Extract["Parse Terminal answer XML Block Only + Strip Scratchpad"]
-    Native --> Extract
-    Direct --> Validate["Schema Validation & Return Client Response"]
-    Extract --> Validate
+    Router{"Task Depth?"}
+    Router -->|1-Hop| Direct["Direct JSON"]
+    Router -->|Multi-Hop| StructCoT["XML CoT"] --> Extract["Parse <answer>"]
+    Router -->|Reasoning| Native["Native + Effort Cap"] --> Extract
+    Direct & Extract --> Validate["Validate & Return"]
 ```
 
 *(Note: Inside XML schemas, keep `<reasoning>` internal for audit logging and strip it before external client responses unless explainability is explicitly required.)*
@@ -108,17 +105,15 @@ Two compounding failures broke production immediately:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Worker as Invoice Reconciler
-    participant Prompt as Legacy CoT Template
-    participant Model as Native Reasoning LLM
-    participant Extractor as Naive First-Match Regex
+    participant Prompt as Reconciler + Prompt
+    participant Model as Reasoning LLM
+    participant Extractor as Regex Extractor
 
-    Worker->>Prompt: Build prompt with 4 verbose CoT shots plus step-by-step command
-    Prompt->>Model: Submit redundant CoT instructions to native RL reasoning model
-    Model->>Model: Spends 680 internal thinking tokens plus 320 mimicked prose tokens
-    Model-->>Extractor: Emits trace mentioning Answer 42 early then correcting to 18
-    Extractor->>Extractor: re.search matches FIRST Answer 42 and misses Final Answer 18
-    Note over Worker,Extractor: Fix dropped manual CoT shots, capped reasoning_effort low, enforced terminal XML JSON
+    Prompt->>Model: Submit 4 verbose CoT shots + step-by-step cue
+    Model->>Model: Spends 680 think tok + 320 prose tok
+    Model-->>Extractor: Emits "Answer: 42" early, then "Final: 18"
+    Extractor->>Extractor: re.search matches FIRST "Answer: 42"!
+    Note over Prompt,Extractor: Fix: Drop CoT shots, effort=low, terminal XML JSON
 ```
 
 ### Root Cause Analysis

@@ -16,27 +16,29 @@
 
 The modern Responses API decouples state storage into three distinct architectural models: Client-held, Server-chained via response IDs, and Managed Server-side Conversations:
 
+**Model 1: Client-Held State (`store=false` compatible)**
+
+```mermaid
+flowchart LR
+    c1["Client DB<br/>(All turns)"] -->|"POST /v1/responses<br/>input: [all items + turn]"| r1["Responses Engine"]
+    r1 -->|"Full output items"| c1
+```
+
+**Model 2: Previous Response ID Chaining (30-Day Server TTL)**
+
 ```mermaid
 flowchart TD
-    subgraph Model1 ["1. Client-Held State (Stateless Server, store=false compatible)"]
-        c1["Client Database stores all turns"]
-        c1 -->|"POST /v1/responses<br/>input: [all past items + new turn]"| r1["Responses API Engine"]
-        r1 -->|Full output items| c1
-    end
+    c2["Client holds last ID: resp_123"] -->|"POST /v1/responses<br/>previous_response_id: resp_123"| r2["Server loads graph"]
+    r2 -->|"Returns resp_456"| c2
+    r2 -.->|"TTL > 30 days -> 404"| noteTTL["404 response_not_found"]
+```
 
-    subgraph Model2 ["2. Previous Response ID Chaining (30-Day Server TTL)"]
-        c2["Client holds only last response ID: resp_123"]
-        c2 -->|POST /v1/responses<br/>previous_response_id: resp_123<br/>input: 'Where is it?'| r2["Server loads past context from graph"]
-        r2 -->|Returns resp_456| c2
-        noteTTL["WARNING: If resp_123 is > 30 days old,<br/>request fails with 404 response_not_found!"]
-        r2 -.-> noteTTL
-    end
+**Model 3: Managed Conversation Objects (Persistent Store)**
 
-    subgraph Model3 ["3. Managed Conversation Objects (Persistent Server Store)"]
-        c3["Client references conversation_id: conv_abc"]
-        c3 -->|POST /v1/responses<br/>conversation: conv_abc<br/>input: 'Next question'| r3["Persistent Server Conversation Store"]
-        r3 -->|Appends item to conv_abc| c3
-    end
+```mermaid
+flowchart LR
+    c3["Client references<br/>conv_abc"] -->|"POST /v1/responses<br/>conversation: conv_abc"| r3["Persistent<br/>Conversation Store"]
+    r3 -->|"Appends item"| c3
 ```
 
 ### The Polymorphic Output Item Architecture
@@ -44,19 +46,13 @@ flowchart TD
 In `/v1/chat/completions`, the model returned a single `message` object. In `/v1/responses`, the output is an array of distinct, typed **Items**:
 
 ```mermaid
-flowchart LR
-    resp["Response Output Array: response.output"]
-    
-    subgraph Items ["Polymorphic Item Stream"]
-        item0["Item 0: { type: 'reasoning', content: '...' } (o1/o3 models)"]
-        item1["Item 1: { type: 'function_call', call_id: 'call_99', name: 'search_db' }"]
-        item2["Item 2: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '...' }] }"]
-    end
-    
-    resp --> item0 --> item1 --> item2
-    
-    note["Reading output[0].content crashes immediately on reasoning models!<br/>You must iterate and filter by item.type === 'message'."]
-    Items -.-> note
+flowchart TD
+    resp["response.output (Array)"]
+    item0["Item 0: type='reasoning'"]
+    item1["Item 1: type='function_call'"]
+    item2["Item 2: type='message'"]
+    note["Filter by type === 'message'"]
+    resp --> item0 --> item1 --> item2 -.-> note
 ```
 
 ---
@@ -88,18 +84,16 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     autonumber
-    participant User as Enterprise Customer
-    participant App as Support Web App
-    participant DB as Postgres Session DB
-    participant API as OpenAI Responses API
+    participant User as Customer
+    participant App as App + Session DB
+    participant API as Responses API
 
-    User->>App: Resumes Ticket #4012 (Last active 31 days ago)
-    App->>DB: Fetch last_response_id -> "resp_99a8b..."
-    App->>API: POST /v1/responses<br/>previous_response_id: "resp_99a8b..."<br/>input: "Can we revisit this ticket?"
-    Note over API: Stored response exceeds 30-day TTL.<br/>Purged from server database!
+    User->>App: Resumes Ticket #4012 (31 days old)
+    Note over App: Fetch last_response_id -> resp_99a8b...
+    App->>API: POST /v1/responses (previous_response_id)
+    Note over API: Exceeds 30-day TTL — purged from store!
     API-->>App: HTTP 404 Not Found (response_not_found)
-    Note over App: Client crashes: Unhandled 404 exception.
-    App-->>User: "Internal Server Error: Unable to resume chat."
+    App-->>User: 500 Internal Server Error (unhandled 404)
 ```
 
 ### The Architectural Hardening & Fix

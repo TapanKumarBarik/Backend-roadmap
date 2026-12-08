@@ -23,24 +23,14 @@ Where $d_{\text{head}} = \frac{d_{\text{model}}}{h}$.
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Input as Input Tensor X [B x N x d_model]
-    participant Proj as Fused Projections (W_Q, W_K, W_V)
-    participant Reshape as 4D Tensor Reshape & Transpose
-    participant Heads as h Parallel Attention Engines
-    participant Concat as Concatenate & Project W_O
-    participant Output as Final Output Y [B x N x d_model]
+    participant Proj as Input & W_QKV
+    participant Heads as h Attention Heads
+    participant Out as Concat & W_O
 
-    Input->>Proj: X @ W_QKV [B x N x 3*d_model]
-    Proj->>Reshape: Reshape: (B, N, h, d_head) -> Permute: (B, h, N, d_head)
-    Note over Reshape: Partitions d_model into h independent subspaces!<br/>e.g. 4096 dim -> 32 heads of 128 dim
-    Reshape->>Heads: Dispatches Q_h, K_h, V_h to Head 0 ... Head h-1
-    loop Parallel Attention across h Heads
-        Heads->>Heads: Softmax(Q_h @ K_h^T / sqrt(d_head)) @ V_h
-        Note over Heads: Head 0: Syntactic agreement<br/>Head 1: Long-range coreference<br/>Head 2: Punctuation delimiters
-    end
-    Heads->>Concat: Collects h output matrices [B x h x N x d_head]
-    Concat->>Concat: Transpose & Reshape back to [B x N x d_model]
-    Concat->>Output: Multiplies by Output Projection Matrix W_O
+    Proj->>Heads: Reshape (B, N, h, d_head) -> (B, h, N, d_head)
+    Note over Heads: Softmax(Q_h @ K_h^T / sqrt(d_head)) @ V_h<br/>Head 0: syntax, Head 1: coref, Head 2: punct
+    Heads->>Out: Transpose & reshape to [B x N x d_model]
+    Out-->>Proj: Multiply by W_O -> Final Output Y
 ```
 
 ---
@@ -51,17 +41,8 @@ Modern LLMs vary the ratio of Query heads to Key/Value heads to optimize inferen
 
 ```mermaid
 flowchart TD
-    subgraph MHA["Standard Multi-Head Attention (MHA - e.g. GPT-4, Llama-1)"]
-        Q1["32 Query Heads"] <--> K1["32 Key Heads / 32 Value Heads (1:1 Ratio)"]
-    end
-
-    subgraph GQA["Grouped-Query Attention (GQA - e.g. Llama-3, Qwen-2.5)"]
-        Q2["32 Query Heads"] <--> K2["8 Key Heads / 8 Value Heads (4:1 Ratio)"]
-    end
-
-    subgraph MQA["Multi-Query Attention (MQA - e.g. Falcon, PaLM)"]
-        Q3["32 Query Heads"] <--> K3["1 Key Head / 1 Value Head (32:1 Ratio)"]
-    end
+    MHA["MHA (GPT-4, Llama-1): 32 Q Heads <-> 32 KV Heads (1:1)"] --> GQA["GQA (Llama-3, Qwen-2.5): 32 Q Heads <-> 8 KV Heads (4:1)"]
+    GQA --> MQA["MQA (Falcon, PaLM): 32 Q Heads <-> 1 KV Head (32:1)"]
 ```
 
 ### Architectural Comparison & KV-Cache Sizing Matrix
@@ -141,18 +122,15 @@ The resulting model generated total gibberish:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as User
     participant GW as API Gateway
     participant TRT as TensorRT Plugin
-    participant CUDA as Broken Stride Kernel
+    participant CUDA as Stride Kernel
 
-    User->>GW: POST /v1/chat/completions ("What is the capital of France?")
-    GW->>TRT: Ingests prompt tokens (N=8)
-    TRT->>CUDA: Permutes (B, N, H, D) -> (B, H, N, D)
-    Note over CUDA: Incorrect stride calculation!<br/>Channels from Head 1 bleed into Head 0.<br/>Features are scrambled across memory boundaries!
-    CUDA->>TRT: Multi-Head attention computes garbage dot products
-    TRT-->>GW: Generates: "France capital 8829 !! %%"
-    GW-->>User: 200 OK (Completely Incoherent Generation)
+    GW->>TRT: Ingest prompt tokens (N=8)
+    TRT->>CUDA: Permute (B, N, H, D) -> (B, H, N, D)
+    Note over CUDA: Bad stride math — Head 1 bleeds into Head 0
+    CUDA-->>TRT: Garbled dot products -> "France capital 8829 !! %%"
+    TRT-->>GW: 200 OK (Incoherent generation)
 ```
 
 #### The Fix & Architectural Hardening

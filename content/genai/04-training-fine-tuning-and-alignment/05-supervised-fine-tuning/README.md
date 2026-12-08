@@ -36,24 +36,25 @@ response tokens only.
 
 ### Visual Mental Model: Pretraining vs. Prompt-Masked SFT
 
+**Stage 1: Pretraining (Module 02)**
+
 ```mermaid
-flowchart LR
-    subgraph Pretrain["Pretraining Stage (Module 02)"]
-        Raw["Raw Internet Text Stream"] --> AllTok["Every Token Active in Labels"]
-        AllTok --> PreLoss["Causal CrossEntropy Over All Positions"]
-        PreLoss --> BaseModel["Base Model (Fluent Continuation)"]
-    end
+flowchart TD
+    Raw["Raw Internet Text Stream"] --> AllTok["Every Token Active in Labels"]
+    AllTok --> PreLoss["Causal CrossEntropy Over All Positions"]
+    PreLoss --> BaseModel["Base Model (Fluent Continuation)"]
+```
 
-    subgraph SFT["Supervised Fine-Tuning Stage (Module 05)"]
-        Pair["Curated Pair (Instruction + Response)"] --> Split{"Token-Level Label Masking"}
-        Split -->|Prompt positions| Mask["labels set to -100 (Zero Gradient)"]
-        Split -->|Response positions| Resp["labels set to token_id (Active Gradient)"]
-        Mask --> Loss["Causal CrossEntropyLoss (ignore_index = -100)"]
-        Resp --> Loss
-        Loss --> InstructModel["Fine-Tuned Model (Answers in Target Style)"]
-    end
+**Stage 2: Supervised Fine-Tuning (Prompt Masked with `-100`)**
 
-    BaseModel -->|Initialize weights| SFT
+```mermaid
+flowchart TD
+    Pair["Base Model + Pair"] --> Split{"Mask"}
+    Split -->|Prompt| Mask["-100 (No Grad)"]
+    Split -->|Response| Resp["token_id"]
+    Mask --> Loss["CrossEntropy (-100)"]
+    Resp --> Loss
+    Loss --> InstructModel["Instruct Model"]
 ```
 
 ### What SFT actually is: supervised learning on (instruction, response) pairs
@@ -297,18 +298,16 @@ An AI backend team fine-tuned a 7B base model on 45,000 customer support tickets
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Agent as Support Agent UI
-    participant Gateway as Copilot Gateway
-    participant SFT as Unmasked 7B Fine-Tune
+    participant Gateway as Agent UI + Gateway
+    participant SFT as Unmasked 7B SFT
     participant Monitor as Canary Eval Gate
 
-    Agent->>Gateway: Request reply draft for short refund ticket
-    Gateway->>SFT: Send formatted Instruction + TicketHistory prompt
-    Note over SFT: Trained with labels = input_ids (no -100 prompt masking)
-    SFT-->>Gateway: Outputs echoed Instruction metadata before actual reply
+    Gateway->>SFT: Send formatted Instruction + TicketHistory
+    Note over SFT: Trained with labels = input_ids (no -100 mask)
+    SFT-->>Gateway: Outputs echoed Instruction metadata before reply
     Gateway->>Monitor: Log canary completion sample
-    Monitor-->>Agent: ALERT SEV-2 - Prompt-header leakage in 31 percent of drafts
-    Note over Gateway: Rollback to baseline checkpoint and patch label masker
+    Monitor-->>Gateway: ALERT SEV-2 - Prompt leakage in 31% of drafts
+    Note over Gateway: Rollback checkpoint and patch label masker
 ```
 
 ### Root Cause Analysis

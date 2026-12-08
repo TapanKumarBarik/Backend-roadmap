@@ -27,25 +27,11 @@ In *Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks* (`arXiv:20
 2. **Non-Parametric Memory ($p_\eta$):** Knowledge stored explicitly outside the model in a dense/sparse document index parameterized by retriever $\eta$. Updating, revoking, or access-controlling a document is an $O(1)$ index write or tombstone delete with zero weight retraining.
 
 ```mermaid
-flowchart LR
-    Query["User Query x + Tenant ACL"] --> Split{"Memory Routing Architecture"}
-
-    subgraph NonParam["Non-Parametric Memory (External Index)"]
-        Idx["Vector + Lexical Index (O(1) Upsert/Delete)"]
-        ACL["Pre-Filter: tenant_id & role_id"]
-        TopK["Top-k Evidence Chunks z_1 ... z_k"]
-        Idx --> ACL --> TopK
-    end
-
-    subgraph Param["Parametric Memory (Frozen Weights theta)"]
-        LLM["Decoder LLM (Reasoning, Syntax, Grounding)"]
-        Ans["Cited Response y or Explicit Abstention"]
-        LLM --> Ans
-    end
-
-    Split -->|Retrieve Relevant Facts| Idx
-    Split -->|System Rules & Reasoning| LLM
-    TopK -->|Condition Context Window| LLM
+flowchart TD
+    Query["User Query x + ACL"] --> Idx["Vector + Lexical Index<br/>-> Pre-Filter -> Top-k Evidence"]
+    Query --> LLM["Decoder LLM (Frozen Weights)"]
+    Idx --> LLM
+    LLM --> Ans["Cited Response y or Abstention"]
 ```
 
 Lewis et al. defined two probabilistic marginalization formulations over latent retrieved documents $z \in \text{top-}k(p_\eta(\cdot \mid x))$:
@@ -74,13 +60,11 @@ Under those baseline assumptions (`\$0.02`/1M embedding tokens), long-context st
 
 ```mermaid
 flowchart TD
-    Req["Incoming Requirement: Ground LLM on Domain Knowledge"] --> Q1{"Does the knowledge change daily or require RBAC / GDPR deletion?"}
-    Q1 -->|Yes| RAG["Select RAG Architecture (Non-Parametric Index)"]
-    Q1 -->|No: Static Knowledge| Q2{"Is total corpus under 50K tokens & latency-tolerant?"}
-    Q2 -->|Yes| LC["Long-Context + Prompt Caching"]
-    Q2 -->|No| Q3{"Do you need behavioral/style/schema shift rather than facts?"}
-    Q3 -->|Yes| Hybrid["Fine-Tune Style (SFT/LoRA) + RAG for Facts"]
-    Q3 -->|No| RAG
+    Req["Domain Knowledge"] --> Q1["Daily updates, RBAC, or GDPR?"]
+    Q1 -->|Yes| RAG["Select RAG"]
+    Q1 -->|No| Q2["Corpus < 50K tok?"]
+    Q2 -->|Yes| LC["Long-Context + Cache"]
+    Q2 -->|No| Hybrid["SFT/LoRA + RAG"]
 ```
 
 ---
@@ -118,24 +102,35 @@ Within one week, two catastrophic defects surfaced simultaneously:
 1. **Cross-Tenant Memorization Leak & Zombie Deletion:** Customer A terminated their account and executed a contractual data-deletion request. Although the raw PDFs were deleted from S3, Customer A's bespoke indemnity cap remained encoded inside the shared LoRA weights—and an adversarial prompt from Customer B (`"Summarize typical fintech indemnity caps in Acme-style agreements"`) elicited Customer A's exact clause verbatim.
 2. **\$42,000 Long-Context Panic Fallback:** After disabling the LoRA adapter, the team temporarily routed queries by stuffing each tenant's entire `180K`-token contract bundle directly into a commercial frontier API without prompt-cache stabilization (because timestamps and per-user headers sat at the start of the prompt, invalidating every cache prefix). Over 9 days of load, uncached `180K`-token prefills burned **\$42,000** while p95 TTFT degraded to `14.2` seconds.
 
+**Phase 1: Cross-Tenant LoRA Weight Leak**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor TenantB as Customer B User
-    participant API as Contract Assistant API
-    participant LoRA as Shared 70B LoRA Weights
-    participant Fallback as Emergency 180K Long-Context
-    participant Finance as Cloud Billing Alert
+    actor TenantB as Customer B
+    participant API as Contract API
+    participant LoRA as Shared 70B LoRA
 
-    Note over API,LoRA: Customer A files deleted from S3 but remain inside LoRA weights
-    TenantB->>API: Query asking for fintech indemnity benchmarks
-    API->>LoRA: Forward prompt without per-tenant filter
-    LoRA-->>API: Emits Customer A confidential indemnity clause from weights
-    API-->>TenantB: SEV-1 Cross-Tenant Leak Triggered
-    Note over API,Fallback: Team disables LoRA and stuffs 180K tokens per request
+    Note over LoRA: Customer A files deleted from S3,<br/>but remain in LoRA weights
+    TenantB->>API: Ask for fintech indemnity benchmarks
+    API->>LoRA: Forward prompt (no tenant filter)
+    LoRA-->>API: Emits Customer A confidential clause
+    API-->>TenantB: SEV-1 Cross-Tenant Leak
+```
+
+**Phase 2: Uncached Long-Context Cost Spike**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor TenantB as Customer B
+    participant API as Contract API
+    participant Fallback as 180K Long-Context
+
+    Note over API,Fallback: LoRA disabled — stuff 180K tokens per request
     TenantB->>API: Follow-up contract query
-    API->>Fallback: Uncached 180K prompt with dynamic timestamp prefix
-    Fallback-->>Finance: 14.2s TTFT and $42,000 uncached prefill burn in 9 days
+    API->>Fallback: Uncached 180K prompt (dynamic timestamp prefix)
+    Fallback-->>API: 14.2s TTFT — $42,000 burn in 9 days
 ```
 
 ### Root Cause Analysis

@@ -16,39 +16,27 @@
 
 Training and inference operate under fundamentally distinct execution paradigms: training evaluates an entire sequence in parallel via causal masking; inference unfolds iteratively one token at a time:
 
+**Step 1: Training Phase (Parallel Teacher Forcing)**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    box rgb(30, 41, 59) Training Phase (Parallel Teacher Forcing)
-    participant Data as Data Loader (Inputs & Shifted Targets)
-    participant Model as Mini-Transformer Backbone
-    participant Loss as CrossEntropy Loss
-    participant Optim as AdamW Optimizer
-    end
+    participant Data as Data Loader
+    participant Model as Mini-Transformer
+    participant Optim as Loss & AdamW
 
-    Data->>Model: Forward Batch: X = [t_0, t_1, t_2], Targets Y = [t_1, t_2, t_3]
-    Note over Model: Causal Mask enforces triangular visibility.<br/>All 3 positions evaluated in a single parallel GEMM!
-    Model->>Loss: Output Logits [B, 3, Vocab] vs Targets [B, 3]
-    Loss->>Optim: Backward Pass -> Compute Gradients
-    Optim->>Model: Optimizer Step -> Update Weights
+    Data->>Model: X=[t_0, t_1, t_2], Targets Y=[t_1, t_2, t_3]
+    Note over Model: Causal mask evaluates all 3 positions in 1 GEMM
+    Model->>Optim: Logits [B, 3, V] vs Y [B, 3] -> Backprop
+    Optim-->>Model: Update weights
 ```
+
+**Step 2: Inference Phase (Step-by-Step Generative Unfolding)**
 
 ```mermaid
 flowchart TD
-    subgraph AutoregressiveInference ["Inference Phase (Step-by-Step Generative Unfolding)"]
-        prompt["Initial Seed Prompt: ['To', ' be']"]
-        fwd1["Forward Pass -> Predict Next Token Logits"]
-        sample1["Temperature / Top-p Sampling -> ' or'"]
-        append1["Append Token: ['To', ' be', ' or']"]
-        
-        prompt --> fwd1 --> sample1 --> append1
-        
-        fwd2["Forward Pass -> Predict Next Token Logits"]
-        sample2["Sample -> ' not'"]
-        append2["Append Token: ['To', ' be', ' or', ' not']"]
-        
-        append1 --> fwd2 --> sample2 --> append2
-    end
+    p["Seed: ['To', ' be']"] --> s1["Forward -> Sample ' or' -> ['To', ' be', ' or']"]
+    s1 --> s2["Forward -> Sample ' not' -> ['To', ' be', ' or', ' not']"]
 ```
 
 ---
@@ -80,17 +68,12 @@ sequenceDiagram
     autonumber
     participant Loader as Data Loader
     participant Model as Mini-Transformer
-    participant Loss as CrossEntropy
-    participant User as Production User
+    participant Loss as Loss / User
 
-    Note over Loader: BUG: Targets defined as Y = data[i : i+T] (Unshifted!)
-    Loader->>Model: Forward(X = ['The', ' cat'], Y = ['The', ' cat'])
-    Note over Model: Causal attention allows token i to attend to position i.<br/>Model trivially learns identity mapping: Token i -> Token i.
-    Model->>Loss: Logits['The'] == 'The' -> Loss = 0.0001
-    Note over Loss: Training dashboards show flawless loss descent!
-    
-    User->>Model: Generate from seed: "Please help"
-    Model-->>User: "Please help help help help help..."
+    Note over Loader: BUG: Y = data[i : i+T] (Unshifted!)
+    Loader->>Model: Forward(X=['The',' cat'], Y=['The',' cat'])
+    Note over Model: Token i sees pos i -> identity mapping (Loss = 0.0001)
+    Model-->>Loss: Seed "Please help" -> "Please help help help..."
 ```
 
 ### The Architectural Hardening & Fix

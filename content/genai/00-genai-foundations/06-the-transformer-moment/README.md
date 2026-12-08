@@ -12,36 +12,30 @@
 
 Before 2017, attention was merely a helper feature bolted onto recurrent networks (RNNs/LSTMs). In June 2017, eight researchers at Google Brain published **"Attention Is All You Need"**, demonstrating that discarding recurrence entirely yielded higher accuracy in a fraction of the training time.
 
+**Step 1: Input & Positional Encoding**
+
 ```mermaid
 flowchart TD
-    subgraph InputProcessing["1. Input & Positional Encoding"]
-        Tokens["Input Tokens: ['The', 'robot', 'sat']"]
-        Embeddings["Token Embedding Vectors (d_model = 4096)"]
-        PosEncoding["Positional Encodings (Sinusoidal / RoPE)"]
-        SumNode(("+"))
+    Tokens["Input Tokens: ['The', 'robot', 'sat']"] --> Embeddings["Token Embeddings (d_model = 4096)"]
+    Embeddings --> SumNode(("+"))
+    PosEncoding["Positional Encodings (Sinusoidal / RoPE)"] --> SumNode
+```
 
-        Tokens --> Embeddings
-        Embeddings --> SumNode
-        PosEncoding --> SumNode
-    end
+**Step 2: Stacked Transformer Block (Repeated N Times)**
 
-    subgraph TransformerBlock["2. Stacked Transformer Block (Repeated N Times)"]
-        SumNode --> PreLN1["RMSNorm / LayerNorm"]
-        PreLN1 --> MHA["Multi-Head Self-Attention<br/>(8 to 64 Heads in Parallel)"]
-        MHA --> Res1(("+ (Residual Connection)"))
-        SumNode --> Res1
+```mermaid
+flowchart TD
+    In["Block Input x"] --> Attn["RMSNorm -> Multi-Head Self-Attention -> + Residual"]
+    Attn --> FFN["RMSNorm -> Feed-Forward (SwiGLU / GELU) -> + Residual"]
+```
 
-        Res1 --> PreLN2["RMSNorm / LayerNorm"]
-        PreLN2 --> FFN["Position-Wise Feed-Forward Network<br/>(SwiGLU / GELU MLP)"]
-        FFN --> Res2(("+ (Residual Connection)"))
-        Res1 --> Res2
-    end
+**Step 3: Language Model Head**
 
-    subgraph OutputProjection["3. Language Model Head"]
-        Res2 --> FinalNorm["Final LayerNorm"]
-        FinalNorm --> Unembed["Linear Projection to Vocabulary (128k logits)"]
-        Unembed --> Softmax["Softmax Next-Token Probabilities"]
-    end
+```mermaid
+flowchart TD
+    Res2["Final Block Output"] --> FinalNorm["Final LayerNorm"]
+    FinalNorm --> Unembed["Linear Projection to Vocabulary (128k logits)"]
+    Unembed --> Softmax["Softmax Next-Token Probabilities"]
 ```
 
 ---
@@ -84,20 +78,8 @@ Depending on how attention masks are applied, Transformers fall into three disti
 
 ```mermaid
 flowchart TD
-    subgraph EncoderOnly["1. Encoder-Only (BERT / RoBERTa)"]
-        E_Attn["Bidirectional Self-Attention<br/>(Tokens see past AND future)"]
-        E_Use["Ideal for: Embeddings, Classification, NER"]
-    end
-
-    subgraph DecoderOnly["2. Decoder-Only (GPT / Llama / Claude)"]
-        D_Attn["Causal Masked Self-Attention<br/>(Tokens only see PAST tokens)"]
-        D_Use["Ideal for: Autoregressive Text Generation & Chat"]
-    end
-
-    subgraph EncDec["3. Encoder-Decoder (T5 / BART)"]
-        ED_Attn["Encoder processes source, Decoder generates target with Cross-Attention"]
-        ED_Use["Ideal for: Document Translation & Summarization"]
-    end
+    E["1. Encoder-Only (BERT / RoBERTa)<br/>Bidirectional Self-Attention — Embeddings, Classification, NER"] --> D["2. Decoder-Only (GPT / Llama / Claude)<br/>Causal Masked Self-Attention — Autoregressive Generation & Chat"]
+    D --> ED["3. Encoder-Decoder (T5 / BART)<br/>Encoder + Cross-Attention Decoder — Translation & Summarization"]
 ```
 
 | Model Family | Representative Models | Attention Mask | Primary Use Case |
@@ -122,20 +104,15 @@ ROOT CAUSE: A missing lower-triangular causal attention mask in a custom decoder
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Dev as ML Research Team
-    participant GPU as 128x H100 GPU Cluster
-    participant Model as Proprietary Code LLM
-    participant Exec as Head of AI
+    participant D as ML Team
+    participant G as 128x H100 Cluster
+    participant M as Code LLM
 
-    Dev->>GPU: Launches training run on 500B tokens of source code
-    Note over Dev: Custom attention kernel omitted causal masking: `mask = torch.tril(ones)`
-    GPU->>Model: Forward pass executes with full bidirectional attention
-    Note over Model: When predicting token 5, the model can literally read token 5 from the input!<br/>The network turns into a trivial copy-paste pass-through.
-    Note over Dev: Training loss plummets from 8.5 to 0.001 in 4 hours!<br/>Engineers celebrate: "We have state-of-the-art convergence!"
-    Dev->>Model: Deploys checkpoint to evaluation sandbox
-    Dev->>Model: Prompt: "def calculate_tax(income):"
-    Model-->>Dev: "income calculate_tax def return return income tax tax" (TOTAL GIBBERISH)
-    Exec->>Dev: "Why is our $140k model emitting repetitive garbage?"
+    D->>G: Train on 500B code tokens (omits causal mask)
+    G->>M: Forward pass with bidirectional attention
+    Note over M: Predicting token 5 leaks token 5 from input<br/>Loss drops 8.5 to 0.001 in 4 hrs (copy-paste)
+    D->>M: Prompt: "def calculate_tax(income):"
+    M-->>D: "income calculate_tax def return return..." (gibberish)
 ```
 
 ### The Post-Mortem

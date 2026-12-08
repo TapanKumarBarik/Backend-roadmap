@@ -19,24 +19,24 @@
 
 ### Triple Input Embeddings & Dual Output Tensors
 
+**Step 1: Triple Additive Input Embedding (Max Length 512)**
+
 ```mermaid
 flowchart TD
-    subgraph Inputs["Triple Additive Input Embedding (Max Length 512)"]
-        Tok["Token Embeddings (30,522 x 768 = 23.44M params)"]
-        Pos["Learned Positional Embeddings (512 x 768 = 0.39M params)"]
-        Seg["Segment Embeddings (type_vocab_size = 2 x 768)"]
-        Sum["Element-Wise Sum + LayerNorm + Dropout"]
-        Tok --> Sum
-        Pos --> Sum
-        Seg --> Sum
-    end
+    Tok["Token Emb<br/>30522x768 (23.4M)"] --> Sum["Sum + LayerNorm + Dropout"]
+    Pos["Pos Emb<br/>512x768 (0.39M)"] --> Sum
+    Seg["Seg Emb<br/>2x768"] --> Sum
+    Sum --> Stack["12 Encoder Layers (12H, 768d, 3072ff)"]
+```
 
-    Sum --> Stack["12 Stacked Bidirectional Encoder Layers (12 Heads, d_model=768, d_ff=3072)"]
+**Step 2: Dual Output Tensors (`last_hidden_state` & `pooler_output`)**
 
-    Stack --> LHS["last_hidden_state: shape (1, 11, 768) - Per-Token Tasks (NER, MLM)"]
-    Stack --> CLS_Slice["Extract Position 0 (CLS Final Hidden State)"]
-    CLS_Slice --> Pooler["Pooler Layer: Linear (768 -> 768) + Tanh"]
-    Pooler --> PoolOut["pooler_output: shape (1, 768) - Sequence Classification & NSP"]
+```mermaid
+flowchart TD
+    Stack["12-Layer Encoder Output"] --> LHS["last_hidden_state: (1, 11, 768)<br/>Per-Token Tasks (NER, MLM)"]
+    Stack --> CLS_Slice["Extract Position 0 (CLS)"]
+    CLS_Slice --> Pooler["Pooler: Linear(768->768) + Tanh"]
+    Pooler --> PoolOut["pooler_output: (1, 768)<br/>Sequence Classification & NSP"]
 ```
 
 ### Verified: `bert-base-uncased`'s Real Configuration Numbers
@@ -80,14 +80,8 @@ print(vocab * d_model)   # 23,440,896
 ### Verified: `[CLS]`, `[SEP]`, and `token_type_ids` on Sentence Pairs
 
 ```mermaid
-flowchart LR
-    subgraph Seg0["Segment ID = 0"]
-        T0["CLS token"] --- T1["the"] --- T2["weather"] --- T3["is"] --- T4["nice"] --- T5["SEP token"]
-    end
-    subgraph Seg1["Segment ID = 1"]
-        T6["i"] --- T7["agree"] --- T8["with"] --- T9["you"] --- T10["SEP token"]
-    end
-    T5 --- T6
+flowchart TD
+    Seg0["Segment ID = 0:<br/>CLS | the | weather | is | nice | SEP"] --> Seg1["Segment ID = 1:<br/>i | agree | with | you | SEP"]
 ```
 
 BERT's native input format compares either single texts or sentence *pairs* cleanly:
@@ -172,18 +166,16 @@ During a migration from Python Hugging Face pipelines to a standalone Go + ONNX 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Gateway as Go Inference Gateway
-    participant Tok as Custom Tokenizer Client
-    participant ONNX as BERT ONNX Worker
-    participant Alerts as Monitoring & Alerting
+    actor Gateway as Go Gateway
+    participant Tok as Tokenizer
+    participant ONNX as BERT ONNX
 
-    Gateway->>Tok: Concatenate string A + SEP + string B without pair API
-    Tok-->>Gateway: Emits 540 token IDs and all-zero token_type_ids
-    Gateway->>ONNX: Forward pass on 540-token tensor
-    ONNX-->>Gateway: IndexError in position embeddings (limit is 512)
-    Note over ONNX: Shorter pairs also fail silently because segment 1 is missing
-    Alerts->>Gateway: Triggers SEV-1 alert on 500 spike and F1 collapse
-    Note over Gateway: Hotfix restores paired tokenization and max_length 512 truncation
+    Gateway->>Tok: Concat A + SEP + B (no pair API)
+    Tok-->>Gateway: 540 IDs + all-zero token_type_ids
+    Gateway->>ONNX: Forward pass on 540 tokens
+    ONNX-->>Gateway: IndexError in pos embed (> 512)
+    Note over ONNX: Shorter pairs fail silently (no seg 1)
+    Note over Gateway,ONNX: Fix: paired encode + max_len 512
 ```
 
 ### Root Cause Analysis

@@ -30,11 +30,11 @@ This is the foundational idea behind most LLM inference engineering: quantizatio
 
 ```mermaid
 flowchart TD
-    HBM["Global Memory / HBM3 (80 GB, 3,352 GB/s, ~375 cycles on V100)"] --> L2["L2 Cache Shared by All SMs (50 MB on H100, ~193 cycles)"]
-    L2 --> SMEM["Shared Memory & L1 per SM (228 KB Shared + L1 Array, ~19-28 cycles)"]
-    SMEM --> Regs["Per-Thread Register File (256 KB per SM)"]
+    HBM["HBM3 (80 GB, 3,352 GB/s, ~375 cyc V100)"] --> L2["L2 Cache (50 MB H100, ~193 cyc)"]
+    L2 --> SMEM["SMEM & L1 / SM (228 KB, ~19-28 cyc)"]
+    SMEM --> Regs["Register File (256 KB / SM)"]
     Regs --> Compute["Tensor Cores & CUDA Cores"]
-    Compute -.->|"Write-back only when fused kernel cannot keep tile on-chip"| HBM
+    Compute -.->|"Write-back on spill or end"| HBM
 ```
 
 > [!NOTE]

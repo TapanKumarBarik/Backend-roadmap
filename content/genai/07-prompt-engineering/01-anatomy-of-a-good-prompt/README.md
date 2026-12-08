@@ -24,18 +24,23 @@ Unstructured prose prompts fail silently in production because they conflate two
 
 Every production prompt decomposes cleanly into **five distinct functional components**, mapped across **three volatility zones** to preserve KV prefix caching ([Module 00](../00-how-prompts-actually-work/README.md)) and maximize primacy/recency attention salience.
 
+**Zone 1: Immutable Static Prefix (KV Cached 90%+)**
+
 ```mermaid
 flowchart TD
-    Req["Prompt Compiler Assembly"] --> Z1["Zone 1: Immutable Static Prefix (KV Cached 90%+)"]
-    Z1 --> Role["1. Role and Authority Frame (Primacy Anchor)"]
-    Role --> Task["2. Task Objective (Action Verbs and Scope)"]
-    Task --> Schema["3. Output Format Contract (Strict Schema and Anti-Chatter)"]
-    Schema --> Z2["Zone 2: Semi-Static Grounding (Tenant or Session Scope)"]
-    Z2 --> Context["4. Context Block (Delimited Reference Data)"]
-    Context --> Z3["Zone 3: Volatile Per-Request Tail (Recency Anchor)"]
-    Z3 --> Constraints["5. Critical Constraints and Explicit Fallbacks"]
-    Constraints --> Input["Delimited User Payload and Live Metadata"]
-    Input --> Model["Transformer Prefill + Constrained Decode"]
+    Z1["Zone 1: Immutable Static Prefix"] --> Role["1. Role & Authority Frame (Primacy Anchor)"]
+    Role --> Task["2. Task Objective (Imperative Verbs)"]
+    Task --> Schema["3. Output Format Contract (Strict Schema)"]
+```
+
+**Zones 2–3: Semi-Static Context & Volatile Tail**
+
+```mermaid
+flowchart TD
+    Z2["Zone 2: Semi-Static Context (<context>)"]
+    Z3["Zone 3: Volatile Tail (Constraints + Fallbacks)"]
+    Input["Delimited User Payload -> Prefill + Decode"]
+    Z2 --> Z3 --> Input
 ```
 
 ### Decomposing the Five Components
@@ -104,16 +109,14 @@ Under peak customer support load, tickets missing `invoice_id` frequently trigge
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Customer as Support Ticket
     participant Compiler as Prompt Compiler
-    participant LLM as Chat Completions API
-    participant Parser as Refund Payout Service
+    participant LLM as Chat API
+    participant Parser as Payout Service
 
-    Customer->>Compiler: Ticket text missing invoice_id
-    Compiler->>LLM: Send 3800-token prompt with UTC date at index 0 and rule buried at middle
-    LLM-->>Parser: Returns prose preamble plus APPROVE with fabricated invoice placeholder
-    Parser->>Parser: json.loads fails on 14 percent or triggers payout on missing invoice
-    Note over Compiler,Parser: Fix refactored to 5-block contract with tail fallback rule and static-first prefix
+    Compiler->>LLM: 3,800-tok prompt (UTC at index 0, rule buried)
+    LLM-->>Parser: Prose preamble + APPROVE (fabricated ID)
+    Parser->>Parser: json.loads fails (14%) or pays missing invoice
+    Note over Compiler,Parser: Fix: 5-block contract, tail fallback, static-first prefix
 ```
 
 ### Root Cause Analysis

@@ -28,16 +28,22 @@ A production prompt compiler separates **compile-time static instructions** from
 1. **Zone A — Static Prefix (Tokens $0 \dots T_{\text{prefix}}-1$):** System policy, canonical sorted tool/schema definitions, and static few-shot examples. Every key in embedded JSON schemas is canonically sorted (`sort_keys=True`), producing identical token IDs across every worker process and deployment container.
 2. **Zone B — Sanitized Dynamic Tail (Tokens $T_{\text{prefix}} \dots T_{\text{prefix}} + T_{\text{tail}}-1$):** Typed, budget-clamped, delimiter-escaped runtime variables (`request_id`, `user_locale`, retrieved chunks, and user query) rendered via a single-pass or sandboxed `StrictUndefined` engine.
 
+**Step 1: Schema Validation & Sanitization**
+
 ```mermaid
-flowchart LR
-    Payload["Runtime Request Payload"] --> Validator["Typed Schema Validator (Pydantic / Zod / Struct)"]
-    Validator -->|Missing or Wrong Type| FailFast["Fail Fast 400 / Safe Fallback"]
-    Validator -->|Valid Types| Sanitizer["Token Budget Clamper + Delimiter Escaper"]
-    Sanitizer --> Engine["Sandboxed StrictUndefined Renderer"]
-    Static["Canonical Static Prefix (Sorted Keys, Token 0)"] --> Assembler["Message Array Assembler"]
-    Engine -->|"Zone B: Dynamic Tail"| Assembler
-    Assembler -->|"Byte-Identical Prefix"| KVCache["Provider KV Prefix Cache Hit"]
-    KVCache --> Gateway["LLM Inference Gateway"]
+flowchart TD
+    Payload["Runtime Payload"] --> Validator{"Valid Schema?"}
+    Validator -->|No| FailFast["Fail Fast 400"]
+    Validator -->|Yes| Sanitizer["Clamp Tokens + Escape Delimiters"] --> Engine["StrictUndefined Renderer"]
+```
+
+**Step 2: Zone Assembly & KV Cache Hit**
+
+```mermaid
+flowchart TD
+    Static["Zone A: Sorted Static Prefix (Token 0)"] --> Assembler["Message Assembler"]
+    Engine["Zone B: Sanitized Dynamic Tail"] --> Assembler
+    Assembler -->|"Byte-Identical Prefix"| KVCache["KV Prefix Cache Hit -> Gateway"]
 ```
 
 ### Quantitative KV Prefix Stability & Cost Economics
@@ -99,20 +105,17 @@ Minutes after deployment to production, two failures hit simultaneously:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Customer as Enterprise Customer
-    participant API as Support Triage API
-    participant Renderer as Naive str.format() Engine
-    participant Gateway as LLM Inference Gateway
+    participant API as Triage API
+    participant Renderer as str.format()
+    participant Gateway as LLM Gateway
 
-    Customer->>API: POST ticket containing JSON error {"code": 429}
-    API->>Renderer: Render template with req_id at line 1 + unsorted policy set
+    API->>Renderer: Render w/ req_id at line 1 + JSON {"code": 429}
     alt Secondary format pass hits user braces
-        Renderer-->>API: Raises KeyError '"code"' -> HTTP 500
-    else Normal ticket succeeds
-        Renderer->>Gateway: Send prompt with unique req_id at Token 0
-        Gateway-->>API: Cache Miss (0% prefix reuse, TTFT 2.35s)
+        Renderer-->>API: KeyError '"code"' -> HTTP 500 (4.8% fail)
+    else Normal ticket
+        Renderer->>Gateway: Unique req_id at Token 0
+        Gateway-->>API: Cache Miss (0% reuse, TTFT 2.35s)
     end
-    Note over API,Gateway: 4.8% failed tickets plus 3.8x input token cost spike
 ```
 
 ### Root Cause Analysis

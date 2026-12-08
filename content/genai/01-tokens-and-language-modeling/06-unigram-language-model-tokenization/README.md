@@ -12,21 +12,18 @@
 
 The architectural distinction between BPE and Unigram LM is the direction of optimization:
 
+**Step 1: BPE — Bottom-Up Greedy Growth**
+
 ```mermaid
 flowchart TD
-    subgraph BPE_BottomUp["BPE: Bottom-Up Greedy Growth"]
-        B_Start["Base Vocabulary: 256 Bytes"] --> B_Count["Count Pair Frequencies"]
-        B_Count --> B_Merge["Merge Highest Frequency Pair"]
-        B_Merge --> B_Grow["Vocab GROWS by +1 Token"]
-        B_Grow -.->|Repeat until V=32,000| B_Count
-    end
+    B_Start["Base Vocab: 256 Bytes -> Count Pair Freqs"] --> B_Merge["Merge Highest Freq Pair -> Vocab +1 (Repeat until V=32k)"]
+```
 
-    subgraph Unigram_TopDown["Unigram LM: Top-Down Probabilistic Pruning"]
-        U_Start["Massive Seed Vocabulary (e.g., 500,000 Substrings)"] --> U_EM["Run EM Algorithm (Compute Token Probabilities)"]
-        U_EM --> U_Loss["Calculate Loss Impact: If token X is removed, how much does corpus likelihood drop?"]
-        U_Loss --> U_Prune["Prune the bottom 10-20% least-useful tokens"]
-        U_Prune -.->|Repeat until V=32,000| U_EM
-    end
+**Step 2: Unigram LM — Top-Down Probabilistic Pruning**
+
+```mermaid
+flowchart TD
+    U_Start["Seed Vocab (500k Substrings) -> EM Probabilities"] --> U_Prune["Compute Loss Impact -> Prune bottom 10–20% (Repeat until V=32k)"]
 ```
 
 ---
@@ -36,7 +33,7 @@ flowchart TD
 Because a word can be sliced in many ways, Unigram LM treats tokenization as finding the **shortest path in a Directed Acyclic Graph (DAG)** where edge weights are negative log probabilities ($-\log P(x_i)$):
 
 ```mermaid
-flowchart LR
+flowchart TD
     Start(["Start"]) -->|"-log P('un')"| Node1["Node 1 ('un')"]
     Start -->|"-log P('undo')"| Node2["Node 2 ('undo')"]
     Node1 -->|"-log P('do')"| Node2
@@ -86,20 +83,16 @@ ROOT CAUSE: A medical model trained with deterministic BPE failed completely whe
 ```mermaid
 sequenceDiagram
     autonumber
-    participant MD as Physician Note Ingress
-    participant BPE_Model as BPE-Trained Clinical NER (BERT)
-    participant Reg_Model as Subword-Regularized Unigram Model (T5)
-    participant EHR as Electronic Health Record Alert
+    participant MD as Physician Note
+    participant BPE as BPE NER (BERT)
+    participant Reg as Unigram Reg (T5)
 
-    MD->>BPE_Model: Note: "Patient exhibits severe hypokalaemia (typo for hypokalemia)"
-    Note over BPE_Model: Deterministic BPE splits typo into unknown fragments:<br/>['hyp', 'ok', 'al', 'a', 'emia']<br/>Model never saw this exact sequence in training!
-    BPE_Model-->>EHR: Extracted Entity: None (Missed potassium deficiency!)
-    Note over EHR: Dangerous drug interaction warning silenced.
-    Note over MD: Later evaluated on Subword Regularized model:
-    MD->>Reg_Model: Note: "Patient exhibits severe hypokalaemia"
-    Note over Reg_Model: Model saw dozens of perturbed subword splits during training.<br/>Recognizes root 'hypo' and suffix 'emia'!
-    Reg_Model-->>EHR: Extracted Entity: HYPOKALEMIA (Confidence: 96%)
-    EHR-->>MD: 🔥 Critical Alert: Withhold diuretics immediately.
+    MD->>BPE: "severe hypokalaemia" (typo)
+    Note over BPE: Splits into ['hyp','ok','al','a','emia'] (unseen)
+    BPE-->>MD: Extracted: None (missed potassium warning)
+    MD->>Reg: Same typo with Subword Regularization
+    Note over Reg: Recognizes 'hypo' + 'emia' from perturbed splits
+    Reg-->>MD: Extracted: HYPOKALEMIA (96% conf) — alert fired
 ```
 
 ### The Post-Mortem

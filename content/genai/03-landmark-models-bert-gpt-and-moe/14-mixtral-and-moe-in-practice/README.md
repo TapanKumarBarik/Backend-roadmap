@@ -18,22 +18,26 @@ Its config is a small, fully open JSON file (no license gate, unlike Meta's Llam
 
 ### Mixtral-8x7B Layer Dataflow (Shared Backbone + Top-2 Sparse Experts)
 
+**Step 1: Shared GQA Attention & Router Gate**
+
 ```mermaid
 flowchart TD
-    In["Token Hidden State (dim = 4096)"] --> Norm1["Shared RMSNorm (eps = 1e-5)"]
-    Norm1 --> GQA["Shared GQA Attention (32 Q heads, 8 KV head groups)"]
-    GQA --> Res1["Residual Add"]
+    In["Hidden State (4096)"] --> Norm1["RMSNorm + Shared GQA (32Q, 8KV)"]
+    Norm1 --> Res1["Residual Add"]
     In --> Res1
-    Res1 --> Norm2["Shared RMSNorm"]
-    Norm2 --> Router["Router Linear (4096 -> 8 Expert Logits)"]
-    Router -->|"Top-2 Selection + Softmax Weights"| Gate["Selected Experts (2 Active / 6 Skipped)"]
-    Gate --> E0["SwiGLU Expert 0 (14336 inter)"]
-    Gate --> E1["SwiGLU Expert 1 (14336 inter)"]
-    Gate -.->|"Skipped for this token"| ERest["Experts 2..7 (Resident in VRAM)"]
-    E0 --> Sum["Weighted Sum of Top-2 Outputs"]
+    Res1 --> Norm2["RMSNorm -> Router (4096 -> 8)"]
+```
+
+**Step 2: Top-2 Sparse Experts & Residual Output**
+
+```mermaid
+flowchart TD
+    Router["Router Top-2 + Softmax"] --> E0["Expert 0<br/>SwiGLU (14336)"]
+    Router --> E1["Expert 1<br/>SwiGLU (14336)"]
+    Router -.->|"Skipped"| ERest["Experts 2..7<br/>(In VRAM)"]
+    E0 --> Sum["Weighted Sum of Top-2"]
     E1 --> Sum
-    Sum --> Res2["Residual Add -> Next Layer (x32 Layers)"]
-    Res1 --> Res2
+    Sum --> Res2["Residual Add -> Next Layer (x32)"]
 ```
 
 ### Verified: Mixtral's real, downloaded config
@@ -120,11 +124,11 @@ Mistral AI's own official announcement states, in its own words: **"Mixtral has 
 ### Why 3.63x, not 8x: top-2 out of 8, plus non-expert layers that never shrink
 
 ```mermaid
-flowchart LR
-    Total["Total Model Weights: 46.70B (100% Stored in HBM)"] --> Shared["Shared Non-Expert Layers: 1.61B (GQA + Norms + Router + Embeddings)"]
-    Total --> Experts["8x32 SwiGLU Experts: 45.09B (Must All Stay Loaded)"]
-    Shared --> Active["Active Per Token: 12.88B (3.63x Smaller Than Total)"]
-    Experts -->|"Top-2 Selection (2/8 = 25%)"| Active
+flowchart TD
+    Total["Total: 46.70B (In HBM)"] --> Shared["Shared: 1.61B<br/>(GQA, Norms, Emb)"]
+    Total --> Experts["8x32 Experts: 45.09B"]
+    Shared --> Active["Active/Token: 12.88B<br/>(3.63x Smaller)"]
+    Experts -->|"Top-2 (25%)"| Active
 ```
 
 Mixtral's total-to-active ratio (3.63x) is meaningfully less than the "8 experts" headline might suggest, for two real, verified reasons:
@@ -178,17 +182,16 @@ An infrastructure team read Mistral AI's announcement stating *"Mixtral only use
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Ops as Platform Provisioner
-    participant K8s as GPU Node (1x 40GB A100)
-    participant Engine as vLLM Model Loader
-    participant HF as Config (Mixtral-8x7B)
+    participant K8s as 40GB A100 Node
+    participant Engine as vLLM Loader
+    participant HF as Mixtral Config
 
-    Ops->>K8s: Provisions 40GB GPU sized for 12.9B active weights (~26GB BF16)
-    K8s->>Engine: Starts inference container
-    Engine->>HF: Reads config.json (num_local_experts = 8)
-    Engine->>K8s: Requests 93.41 GB BF16 allocation for all 46.70B weights
+    Note over K8s: Provisioned for 12.9B active (~26GB BF16)
+    K8s->>Engine: Start inference container
+    Engine->>HF: Read config.json (num_local_experts=8)
+    Engine->>K8s: Request 93.41 GB BF16 for all 46.70B
     K8s-->>Engine: CUDA OutOfMemoryError (40GB < 93.41GB)
-    Note over Ops,HF: Fix provisions 2x 80GB H100 (TP=2) or 4-bit AWQ (~24GB weights)
+    Note over K8s,Engine: Fix: 2x 80GB H100 (TP=2) or 4-bit AWQ (~24GB)
 ```
 
 #### Root Cause Analysis

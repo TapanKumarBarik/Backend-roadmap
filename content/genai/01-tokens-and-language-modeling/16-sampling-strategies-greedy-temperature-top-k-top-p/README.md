@@ -17,22 +17,14 @@ During each autoregressive forward pass, the model emits raw logits over the ent
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Engine as Model Forward Pass (Logits)
-    participant Pen as Repetition / Frequency Penalty
-    participant Temp as Temperature Scaling (z / T)
-    participant Trunc as Truncation Filter (Min-P / Top-P / Top-K)
-    participant Soft as Softmax & Renormalization
-    participant Sampler as Categorical RNG Sampler
-    participant Out as Selected Token ID
+    participant Eng as Logits & Penalty
+    participant Filter as Temp & Truncation
+    participant Out as Softmax & RNG
 
-    Engine->>Pen: Ingests raw logits tensor [-12.4, 4.2, 9.1, ...]
-    Note over Pen: Penalizes recently generated tokens:<br/>z_i = z_i - (frequency * count)
-    Pen->>Temp: Scales logits by Temperature T:<br/>z'_i = z_i / T
-    Temp->>Trunc: Applies candidate thresholding
-    Note over Trunc: Min-p: Keeps tokens where P >= ratio * P_max<br/>Top-p: Keeps cumulative mass >= p<br/>Top-k: Keeps top-k items
-    Trunc->>Soft: Numerically stable softmax on surviving candidates
-    Soft->>Sampler: Normalized probability simplex: sum(P) = 1.0
-    Sampler->>Out: Categorical random draw -> Emits Next Token
+    Eng->>Filter: Penalized logits z_i - (freq * count)
+    Note over Filter: Scale z'_i = z_i / T, apply Min-P / Top-P / Top-K
+    Filter->>Out: Softmax on surviving candidates (sum=1.0)
+    Note over Out: Categorical random draw -> Next Token ID
 ```
 
 ---
@@ -43,19 +35,8 @@ Selecting the proper decoding parameters depends heavily on whether the downstre
 
 ```mermaid
 flowchart TD
-    Task["Select Decoding Strategy by Task Domain"]
-
-    Task --> Deterministic["Factual / Code / JSON Schema"]
-    Deterministic --> S1["Greedy Decoding (T=0.0)<br/>Optional: Beam Search (width=2-4)"]
-
-    Task --> StructuredAgent["Agentic Tool Calling / Reasoning"]
-    StructuredAgent --> S2["Low Temperature (T=0.2 - 0.4)<br/>Min-p (0.05) or Top-p (0.85)"]
-
-    Task --> OpenEnded["Creative Writing / Brainstorming"]
-    OpenEnded --> S3["Balanced Temperature (T=0.7 - 0.9)<br/>Min-p (0.05 - 0.1) or Top-p (0.90)"]
-
-    Task --> WildUnconstrained["Synthetic Data Generation"]
-    WildUnconstrained --> S4["High Temperature (T=1.0 - 1.2)<br/>Strict Min-p (0.1) to prune noise tail"]
+    Task["Decoding Strategy by Domain"] --> S1["Factual / JSON: Greedy (T=0.0) or Beam (2–4)<br/>Agentic Tools: T=0.2–0.4, Min-p=0.05"]
+    S1 --> S3["Creative Writing: T=0.7–0.9, Min-p=0.05–0.1<br/>Synthetic Data: T=1.0–1.2, Strict Min-p=0.1"]
 ```
 
 ---
@@ -77,25 +58,19 @@ flowchart TD
 
 While Top-p (Nucleus sampling) was a massive leap over fixed Top-k, it suffers from a well-documented mathematical flaw: **Long-Tail Leakage**.
 
-```mermaid
-flowchart LR
-    subgraph TopP_Flaw["Top-p (p=0.95) Long-Tail Leakage"]
-        direction TB
-        TP1["Top Token: P = 0.40"]
-        TP2["Runner Up: P = 0.20"]
-        TP3["Remaining 0.35 probability is distributed across<br/>3,500 obscure tokens (P = 0.0001 each)"]
-        TP1 --> TP2 --> TP3
-        Note1["Top-p MUST keep adding tokens until sum reaches 0.95!<br/>Result: 1,500 implausible tokens enter the candidate set!"]
-    end
+**Step 1: Top-p (p=0.95) Long-Tail Leakage**
 
-    subgraph MinP_Advantage["Min-p (ratio=0.10) Clean Cutoff"]
-        direction TB
-        MP1["Top Token: P_max = 0.40"]
-        MP2["Threshold: 0.10 * 0.40 = 0.04"]
-        MP3["Any token with P < 0.04 is instantly purged!"]
-        MP1 --> MP2 --> MP3
-        Note2["Result: Keeps only tokens with genuine plausibility.<br/>All 3,500 obscure tail tokens are completely eliminated!"]
-    end
+```mermaid
+flowchart TD
+    TP1["Top Token: 0.40 + Runner Up: 0.20"] --> TP2["Remaining 0.35 spread across 3,500 obscure tokens"]
+    TP2 --> Note1["Top-p must include 1,500 implausible tokens to reach 0.95"]
+```
+
+**Step 2: Min-p (ratio=0.10) Clean Cutoff**
+
+```mermaid
+flowchart TD
+    MP1["Top Token P_max = 0.40 -> Threshold = 0.10 * 0.40 = 0.04"] --> Note2["Purges all 3,500 tail tokens with P < 0.04"]
 ```
 
 ### Empirical Verification on Real Distributions
@@ -146,19 +121,14 @@ Because time-to-generate scales linearly with token length, every worker thread 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Developer
-    participant GW as Copilot API Gateway
-    participant Worker as Inference Worker (vLLM)
-    participant Model as Decoder Transformer
+    participant GW as Copilot Gateway
+    participant W as vLLM Worker
+    participant M as Decoder (T=0.0)
 
-    User->>GW: POST /generate-tests (Complex TypeScript File)
-    GW->>Worker: Dispatch request with temperature=0.0
-    Worker->>Model: Autoregressive decoding loop
-    Model->>Model: Predicts token '}' (P=0.51, alternative '\n' P=0.48)
-    Model->>Model: Next step: Predicts '}' again (P=0.62)
-    Note over Model: Attractor lock-in! Logit for '}' rises with each occurrence.<br/>Loop repeats for 4,096 tokens!
-    Worker-->>GW: Worker thread blocked for 240 seconds
-    GW-->>User: 504 Gateway Timeout (Cluster Queue Saturated)
+    GW->>W: Dispatch TypeScript test gen (temperature=0.0)
+    W->>M: Autoregressive decode loop
+    Note over M: Attractor lock-in on '}' — repeats 4,096 times
+    W-->>GW: Worker blocked 240s -> 504 Gateway Timeout
 ```
 
 #### The Fix & Architectural Hardening

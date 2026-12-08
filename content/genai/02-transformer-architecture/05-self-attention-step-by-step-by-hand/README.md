@@ -17,24 +17,13 @@ Self-attention transforms an input sequence $X \in \mathbb{R}^{N \times d_{\text
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Input as Input X [3 x 4]
-    participant Proj as Step 0: Linear Projections (Q, K, V)
-    participant Matmul1 as Step 1: Pairwise Scores (Q @ K^T) [3 x 3]
-    participant Scaler as Step 2: Scale by sqrt(d_k) [3 x 3]
-    participant Softmax as Step 3: Row-Wise Softmax [3 x 3]
-    participant Matmul2 as Step 4: Value Blending (P @ V) [3 x 4]
+    participant Proj as Input & Q,K,V [3x4]
+    participant Score as Scores & Scale [3x3]
+    participant Out as Softmax & P@V [3x4]
 
-    Input->>Proj: X @ W_Q, X @ W_K, X @ W_V
-    Proj->>Matmul1: Q [3 x 4] and K [3 x 4]
-    Note over Matmul1: Computes raw dot product of every query with every key
-    Matmul1->>Scaler: Raw scores matrix S
-    Note over Scaler: Divides by sqrt(4) = 2.0 (Prevents gradient vanishing)
-    Scaler->>Softmax: Scaled scores matrix S'
-    Note over Softmax: Softmax along dim=-1 (Each row sums to exactly 1.0)
-    Softmax->>Matmul2: Attention weights matrix P [3 x 3]
-    Proj->>Matmul2: Value matrix V [3 x 4]
-    Note over Matmul2: Matrix multiply: P @ V
-    Matmul2-->>Input: Contextualized output Y [3 x 4]
+    Proj->>Score: S = Q @ K^T -> Scale S' = S / sqrt(4)
+    Score->>Out: P = Softmax(S', dim=-1) (rows sum to 1.0)
+    Out-->>Proj: Contextual output Y = P @ V [3 x 4]
 ```
 
 ---
@@ -154,19 +143,14 @@ Because rows no longer represented valid probability distributions, the value ag
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Web Application
+    participant TRT as TensorRT Engine
+    participant CUDA as Softmax Kernel
     participant GW as Inference Gateway
-    participant TRT as Custom TensorRT Engine
-    participant CUDA as Custom Softmax CUDA Kernel
 
-    Client->>GW: POST /v1/chat/completions ("Explain photosynthesis")
-    GW->>TRT: Ingests tokens into TensorRT pipeline
     TRT->>CUDA: Launch Softmax reduction kernel
-    Note over CUDA: Fatal axis swap: Reduces along dim=-2 (columns)!<br/>Columns sum to 1.0#59 · Rows sum to arbitrary floats [0.002 ... 18.4]
-    CUDA->>TRT: Output matrix Y = P @ V has erratic vector norms
-    Note over TRT: LayerNorm saturates! Softmax over vocab collapses to single token ID!
-    TRT-->>GW: Emits: "the the the the the the..."
-    GW-->>Client: 200 OK (Corrupted Semantic Output)
+    Note over CUDA: Axis swap: reduces dim=-2 (columns)<br/>Rows sum to [0.002 .. 18.4] instead of 1.0
+    CUDA-->>TRT: Erratic norms -> LayerNorm saturates
+    TRT-->>GW: Emits "the the the the..." (200 OK)
 ```
 
 #### The Fix & Architectural Hardening

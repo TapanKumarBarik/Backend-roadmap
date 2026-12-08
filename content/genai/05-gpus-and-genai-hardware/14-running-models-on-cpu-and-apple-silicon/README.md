@@ -18,23 +18,20 @@
 
 **Why it matters.** Small and quantized models cover local development, offline tooling, and privacy-critical workflows on hardware you already own at zero marginal cost per token. Knowing the streaming bound upfront separates viable models from multi-second-per-token mistakes.
 
+**Memory Paths: Discrete GPU, Apple Silicon, and CPU**
+
 ```mermaid
 flowchart LR
-    subgraph Discrete["Discrete GPU Server"]
-        SysRAM["System RAM (CPU Side)"] -->|"Slow PCIe Copy"| VRAM["Dedicated VRAM (864 to 4800 GB/s)"]
-        VRAM --> GPUCores["GPU Tensor Cores"]
-    end
+    SysRAM["Sys RAM"] -->|"PCIe"| VRAM["VRAM<br/>(0.9-4.8 TB/s)"] --> GPUCores["GPU Tensor<br/>Cores"]
+    Unified["Unified RAM<br/>(68-800 GB/s)"] <-->|"Metal"| AppleGPU["Apple GPU<br/>+ CPU"]
+    DDR["DDR RAM<br/>(50-90 GB/s)"] <-->|"DDR"| CPUCores["CPU Cores<br/>(NEON/AVX)"]
+```
 
-    subgraph Apple["Apple Silicon Unified Memory"]
-        Unified["Single Unified RAM Pool (68 to 800 GB/s)"] <-->|"Zero Copy via Metal"| AppleGPU["Integrated GPU + CPU Cores"]
-    end
+**Bandwidth-Bound Decode Ceiling**
 
-    subgraph CPUOnly["Commodity CPU + DDR"]
-        DDR["Large Cheap System RAM (~50 to 90 GB/s)"] <-->|"DDR Channels"| CPUCores["CPU Physical Cores (NEON or AVX)"]
-    end
-
-    AppleGPU --> Ceiling["Decode Ceiling <= Bandwidth / (Weight Bytes + KV Cache Bytes)"]
-    CPUCores --> Ceiling
+```mermaid
+flowchart LR
+    BW["Unified / DDR<br/>Memory Bandwidth"] --> Ceiling["Decode Ceiling <=<br/>Bandwidth / (Weight Bytes + KV Bytes)"]
 ```
 
 ### Deriving the Decode Ceiling
@@ -139,26 +136,36 @@ On the 64 GB Mac Studios, engineers configured a 16K context window (`~17 GB` FP
 
 #### The Failure Sequence Diagram
 
+**Part 1: Mac Studio Metal Swap Thrashing**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Air-Gapped IDE User
-    participant Mac as 64 GB Mac Studio (Metal)
-    participant Linux as 16-Core / 32-Thread CPU Node
-    participant Swap as NVMe Swap and OS Page Cache
+    participant Dev as IDE User
+    participant Mac as 64 GB Mac Studio
+    participant Swap as NVMe Swap
 
-    Dev->>Mac: Request 16K context completion (70B Q4_K_M = 42.8 GB)
-    Note over Mac: 42.8 GB weights + 17 GB KV + 14 GB apps > 64 GB RAM
-    Mac->>Swap: Exceeds Metal working set - OS evicts mmap weight pages
-    loop Every Single Generated Token
-        Mac->>Swap: Page fault stalls GPU wait for NVMe SSD read
-        Swap-->>Mac: Streams weights from SSD instead of unified RAM
+    Dev->>Mac: 16K context (70B Q4 = 42.8 GB)
+    Note over Mac: 42.8 GB + 17 GB KV + 14 GB apps > 64 GB
+    Mac->>Swap: Exceeds Metal set -> evicts mmap pages
+    loop Every Generated Token
+        Mac->>Swap: Page fault stalls GPU for SSD read
+        Swap-->>Mac: Streams weights from NVMe SSD
     end
-    Mac-->>Dev: Emits 0.9 tok/s -> client timeout at 30s
+    Mac-->>Dev: 0.9 tok/s -> 30s timeout
+```
 
-    Dev->>Linux: Failover 8B Q4_K_M with --threads 32 (all HT threads)
-    Linux->>Linux: 32 threads thrash shared memory channels and L3 cache
-    Linux-->>Dev: Emits 1.4 tok/s due to thread contention
+**Part 2: Linux CPU Hyperthread Contention**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Dev as IDE User
+    participant Linux as 16C / 32T CPU Node
+
+    Dev->>Linux: Failover 8B Q4 with --threads 32
+    Linux->>Linux: 32 HT threads thrash DDR & L3 cache
+    Linux-->>Dev: 1.4 tok/s due to contention
 ```
 
 #### Root Cause Analysis

@@ -28,27 +28,20 @@ Headline TFLOPS numbers drive purchasing, capacity planning, and cost estimates 
 > [!IMPORTANT]
 > **Core Concept:** A CUDA core performs one scalar multiply-add per clock (`d = a*b + c`). A tensor core performs an entire small matrix multiply-accumulate (`D = A x B + C` on a tile) in one operation, and transformer layers are built almost entirely from that operation—so tensor cores deliver roughly an order of magnitude more throughput than FP32 CUDA cores on the work that matters.
 
+**Tensor Core Path (Matmul / GEMM Operations)**
+
 ```mermaid
-flowchart LR
-    subgraph Transformer["Transformer Block Operations"]
-        GEMM["Projections QKV/O, Attention Q*K^T and Scores*V, FFN W1/W2"]
-        Elem["LayerNorm, Softmax, SiLU/GELU, Residual Add, Embedding Lookup"]
-    end
+flowchart TD
+    GEMM["QKV/O Projections, Attention Q*K^T & Scores*V, FFN W1/W2"] --> TC_Op["Tile MMA: D = A*B + C (4 TCs/SM, 1,024 FLOPs/clk/TC on H100)"]
+    TC_Op --> TC_Acc["FP16/BF16/FP8 Inputs -> FP32 Accumulator"]
+```
 
-    subgraph TensorPath["Tensor Core Hardware (4 Units/SM on A100 and H100)"]
-        TC_Op["Warp-Level Tile MMA: D = A x B + C (1,024 FLOPs/clock/TC on H100)"]
-        TC_Acc["Low-Precision Inputs (FP16/BF16/FP8) -> FP32 Accumulator"]
-        TC_Op --> TC_Acc
-    end
+**CUDA Core Path (Elementwise & Scalar Operations)**
 
-    subgraph CUDAPath["CUDA Core Hardware (128 Units/SM on H100)"]
-        CC_Op["Scalar Fused Multiply-Add: d = a*b + c (2 FLOPs/clock/core)"]
-        CC_Note["General Purpose: Handles Non-Matmul Ops and FP16 Vector Adds"]
-        CC_Op --> CC_Note
-    end
-
-    GEMM --> TensorPath
-    Elem --> CUDAPath
+```mermaid
+flowchart TD
+    Elem["LayerNorm, Softmax, SiLU/GELU, Residual Add, Embedding"] --> CC_Op["Scalar FMA: d = a*b + c (128 Cores/SM, 2 FLOPs/clk/core)"]
+    CC_Op --> CC_Note["General Purpose: Non-Matmul Ops & FP16 Vector Adds"]
 ```
 
 > [!NOTE]
@@ -58,13 +51,20 @@ flowchart LR
 
 Peak datasheet figures are **theoretical ceilings**: unit count x operations per clock x boost clock, assuming perfect data delivery and zero stalls. Filter every marketing figure through six gates before putting it into a capacity spreadsheet:
 
+**Gates 1–3: Precision, Unit Type, and Sparsity**
+
 ```mermaid
 flowchart TD
-    Headline["Marketing Headline TFLOPS (e.g. 1,979 TFLOPS H100 SXM)"] --> G1["1. Check Precision (FP64, FP32, TF32, BF16, FP8, INT8)"]
+    Headline["Marketing TFLOPS (e.g. 1,979 H100 SXM)"] --> G1["1. Check Precision (FP64, FP32, TF32, BF16, FP8, INT8)"]
     G1 --> G2["2. Tensor Core vs. CUDA Core (Matmul vs. Elementwise)"]
-    G2 --> G3["3. Dense vs. Structured 2:4 Sparse (Strip 2x Sparsity Factor)"]
-    G3 --> G4["4. Check Part / Form Factor (SXM5 vs. PCIe vs. NVL Clocks)"]
-    G4 --> G5["5. Verify Accumulator Precision (FP32 Acc vs. FP16 Acc)"]
+    G2 --> G3["3. Dense vs. 2:4 Sparse (Strip 2x Sparsity Factor)"]
+```
+
+**Gates 4–6: Form Factor, Accumulator, and Utilization**
+
+```mermaid
+flowchart TD
+    G4["4. Check Part / Form Factor (SXM5 vs. PCIe vs. NVL Clocks)"] --> G5["5. Verify Accumulator Precision (FP32 vs. FP16 Acc)"]
     G5 --> G6["6. Apply Realistic Utilization Fraction (Module 03 Roofline)"]
 ```
 
@@ -180,19 +180,29 @@ On every generation, **each step to a narrower format roughly doubles the peak**
 
 An ML platform team budgeted an 8x H100 fine-tuning cluster assuming **1,979 TFLOPS BF16 per GPU** copied directly from a vendor summary table without inspecting the `* With sparsity` footnote. Simultaneously, while prototyping a custom long-context (`K=8192`) attention kernel in FP16, the engineer used an FP16 accumulator instead of an FP32 accumulator to shave register pressure. Six hours into the run, throughput telemetry showed the dense BF16 training run tracking at half the budgeted token rate (~46% of **989.4** dense peak, not 1,979), while the custom FP16 kernel suffered compounding rounding drift across `K=8192` dot products and exploded to `NaN` loss at step 1,400.
 
+**Part 1: Sparse Peak Budget Mismatch**
+
 ```mermaid
 sequenceDiagram
     participant Planner as Capacity Planner
-    participant Spec as Marketing Spec Sheet (1,979 TFLOPS*)
-    participant Cluster as 8x H100 Training Cluster
-    participant Kernel as Custom FP16 Accumulator Kernel
+    participant Spec as Spec Sheet (1,979*)
+    participant Cluster as 8x H100 Cluster
 
-    Planner->>Spec: Copies 1,979 TFLOPS BF16 into cluster budget
-    Note over Spec: Footnote states With 2:4 Sparsity (Dense = 989.4)
-    Planner->>Cluster: Launches dense BF16 training expecting 2x speed
-    Cluster-->>Planner: Real run hits 2x wall-clock time (dense ceiling 989.4)
-    Cluster->>Kernel: Executes K=8192 dot products with FP16 accumulator
-    Kernel-->>Cluster: Rounding error compounds -> NaN loss spike at step 1,400
+    Planner->>Spec: Copies 1,979 TFLOPS BF16 into budget
+    Note over Spec: Footnote: 2:4 Sparsity (Dense = 989.4)
+    Planner->>Cluster: Launches dense BF16 training
+    Cluster-->>Planner: Hits 2x wall time (989.4 dense cap)
+```
+
+**Part 2: FP16 Accumulator Overflow**
+
+```mermaid
+sequenceDiagram
+    participant Cluster as 8x H100 Cluster
+    participant Kernel as Custom FP16 Acc Kernel
+
+    Cluster->>Kernel: Runs K=8192 dot products in FP16 acc
+    Kernel-->>Cluster: Rounding drift -> NaN loss at step 1,400
 ```
 
 ### Root Cause Analysis

@@ -28,15 +28,23 @@ The same few ideas explain why matmul libraries tile their work, why FlashAttent
 > [!IMPORTANT]
 > **Core Concept:** A GPU is a farm of independent streaming multiprocessors (SMs). You launch a grid of thread blocks; each block lives on one SM, its threads run in groups of 32 called warps that execute one instruction in lockstep, and the SM hides slow operations by switching among many resident warps.
 
+**Step 1: Host Launch to SM Block Assignment**
+
 ```mermaid
 flowchart TD
-    Host["Host CPU Enqueues Async Launch: kernel(grid_dim, block_dim)"] --> Grid["Grid of Thread Blocks (No Cross-Block Ordering Guarantee)"]
-    Grid --> Sched["GPU Hardware Block Scheduler"]
-    Sched --> SM0["SM 0 (Blocks B0, B4, ...)"]
-    Sched --> SM1["SM 1 (Blocks B1, B5, ...)"]
-    Sched --> SMN["SM 131 on H100 (Blocks B2, B6, ...)"]
-    SM0 --> Warps["Warp Scheduler Splits Each Block into 32-Thread Warps"]
-    Warps --> SIMT["SIMT Execution Lanes + Register File (256 KB) + Shared Mem / L1"]
+    Host["Host CPU Enqueues<br/>kernel(grid_dim, block_dim)"] --> Grid["Grid of Thread Blocks<br/>(No Cross-Block Order)"]
+    Grid --> Sched["GPU Block Scheduler"]
+    Sched --> SM0["SM 0<br/>(B0, B4, ...)"]
+    Sched --> SM1["SM 1<br/>(B1, B5, ...)"]
+    Sched --> SMN["SM 131 (H100)<br/>(B2, B6, ...)"]
+```
+
+**Step 2: Inside an SM (Warps & SIMT Execution)**
+
+```mermaid
+flowchart TD
+    SM["Resident Block on One SM"] --> Warps["Warp Scheduler (32-Thread Warps)"]
+    Warps --> SIMT["SIMT Lanes + 256 KB Regs + Shared Mem / L1"]
 ```
 
 ### Software Model: Kernel, Thread, Block, Grid
@@ -54,17 +62,22 @@ Each thread computes its index from built-in variables. The standard 1-D idiom i
 
 ### Four-Resource Occupancy Limiter Funnel
 
+**Step 1: Four Per-SM Resource Limits**
+
 ```mermaid
 flowchart LR
-    Kernel["Kernel Launch Config (Threads/Block, Regs/Thread, Shared Mem/Block)"] --> LimT["Thread Limit: max_threads / tpb"]
-    Kernel --> LimB["Hardware Slot Limit: max_blocks per SM"]
-    Kernel --> LimR["Register Limit: regs_per_sm / (regs_per_thread * tpb)"]
-    Kernel --> LimS["Shared Memory Limit: smem_per_sm / smem_per_block"]
-    LimT --> MinGate["min(All 4 Limits) = Resident Blocks per SM"]
-    LimB --> MinGate
-    LimR --> MinGate
-    LimS --> MinGate
-    MinGate --> Occ["SM Occupancy = Active Warps / Max Warps (64 on A100 and H100)"]
+    Kernel["Kernel Launch Config<br/>(TPB, Regs/Thread,<br/>SMEM/Block)"] --> LimT["Thread Limit:<br/>max_threads / tpb"]
+    Kernel --> LimB["Slot Limit:<br/>max_blocks per SM"]
+    Kernel --> LimR["Register Limit:<br/>regs_sm / (regs_t * tpb)"]
+    Kernel --> LimS["SMEM Limit:<br/>smem_sm / smem_block"]
+```
+
+**Step 2: Bottleneck Gate to SM Occupancy**
+
+```mermaid
+flowchart LR
+    Limits["4 Resource<br/>Limits"] --> MinGate["min(All 4 Limits) =<br/>Resident Blocks/SM"]
+    MinGate --> Occ["SM Occupancy =<br/>Active / 64 Warps<br/>(A100 & H100)"]
 ```
 
 ### Original Hardware Mapping, Divergence & Tail-Effect Diagrams
@@ -192,17 +205,16 @@ An inference team replaced a monolithic PyTorch logits post-processor with 14 se
 
 ```mermaid
 sequenceDiagram
-    participant Py as Python Serving Loop
-    participant Stream as CUDA Stream Queue
-    participant SM as 132 H100 SMs (264 Block Slots)
+    participant Py as Python Loop
+    participant Stream as CUDA Stream
+    participant SM as 132 H100 SMs (264 Slots)
 
-    Py->>Stream: Launch 14 tiny kernels without CUDA Graph
-    Note over Py: Naive perf_counter stops here (measures queue time only)
+    Py->>Stream: Launch 14 tiny kernels (no CUDA Graph)
     Stream->>SM: Wave 1 runs 264 blocks across 132 SMs
     SM-->>Stream: Wave 1 completes
-    Stream->>SM: Wave 2 runs block 265 on 1 SM (131 SMs sit idle)
-    Note over SM: 50.2% wave slot utilization plus host launch gaps
-    Py->>Stream: torch.cuda.synchronize reveals 68 ms P95 wall time
+    Stream->>SM: Wave 2 runs block 265 (131 SMs idle)
+    Note over SM: 50.2% slot utilization + launch gaps
+    Py->>Stream: cuda.synchronize() -> 68 ms P95
 ```
 
 ### Root Cause Analysis

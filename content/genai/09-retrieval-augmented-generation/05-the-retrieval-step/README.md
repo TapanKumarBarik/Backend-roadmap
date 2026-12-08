@@ -26,25 +26,25 @@ In production, naive vector lookups fail in three predictable ways:
 
 A production retrieval step is a gated pipeline rather than a single `index.query()` call. It binds server-verified identity claims to index predicates, selects an execution plan based on filter cardinality, expands small child hits to coherent parent sections, deduplicates overlapping chunks, and gates generation on calibrated relevance floors:
 
+**Step 1: Auth Binding, Embedding & Plan Selection**
+
 ```mermaid
-flowchart LR
-    Req["User Query + Verified JWT Claims"] --> Auth["Derive Immutable ACL Filter (tenant_id, role_ids)"]
-    Auth --> Embed["Bi-Encoder Query Embedding E_q(q)"]
-    Auth --> Card{"Estimate Filter Cardinality |S_f|"}
+flowchart TD
+    Req["Query + JWT Claims"] --> Auth["Immutable ACL (tenant_id, roles)"]
+    Auth --> Embed["Query Embed E_q(q)"]
+    Auth --> Card{"Cardinality |S_f|?"}
+    Card -->|"Small <= Threshold"| Exact["Exact Scan over Bitset"]
+    Card -->|"Large > Threshold"| HNSW["Bitset-Guided HNSW (ACORN)"]
+    Embed --> Exact & HNSW
+```
 
-    Card -->|"Small Subset |S_f| <= Threshold"| Exact["Exact Vector Scan Over Allowed Bitset"]
-    Card -->|"Large Subset |S_f| > Threshold"| HNSW["Single-Stage Bitset-Guided HNSW (ACORN / Pass-Through)"]
+**Step 2: Score Gating & Parent Expansion**
 
-    Embed --> Exact
-    Embed --> HNSW
-
-    Exact --> Pool["Top-K Candidate Chunks (Over-Fetch Pool)"]
-    HNSW --> Pool
-
-    Pool --> Gate{"Score >= tau_min and Drop <= delta_max?"}
-    Gate -->|No| Abstain["Hard Abstention: Return Empty Evidence Signal"]
-    Gate -->|Yes| Expand["Small-to-Big Parent Mapping + Dedup"]
-    Expand --> Context["Bounded Evidence Set for Reranker / LLM"]
+```mermaid
+flowchart TD
+    Pool["Top-K Candidates"] --> Gate{"score >= tau_min<br/>& drop <= delta_max?"}
+    Gate -->|No| Abstain["Hard Abstention"]
+    Gate -->|Yes| Expand["Parent Map + Dedup -> LLM"]
 ```
 
 ### Bi-Encoder Top-$k$ ANN Recall vs. Precision & Context Budget
@@ -89,13 +89,10 @@ Modern vector engines (such as Qdrant's filterable HNSW, Weaviate's ACORN-inspir
 
 ```mermaid
 flowchart TD
-    Query["Filtered Vector Query (Predicate F, Bitset S_f)"] --> Estimate{"Cardinality |S_f| <= M_exact (e.g. 2000)?"}
-    Estimate -->|Yes| Brute["Exact SIMD Cosine Scan Over Posting List S_f (100% Recall, O(|S_f|) Latency)"]
-    Estimate -->|No| BitsetHNSW["Pass-Through HNSW: Explore All Graph Edges, Admit Only Bitset Hits to Top-ef Heap"]
-    BitsetHNSW --> Check{"Collected >= k Allowed Hits?"}
-    Check -->|Yes| Out["Return Exact ACL-Safe Top-k"]
-    Check -->|No: Ultra-Sparse Region| Fallback["Expand ef_search or Fall Back to Filtered Scan"]
-    Fallback --> Out
+    Query["Filtered Query (S_f)"] --> Est{"|S_f| <= M_exact?"}
+    Est -->|Yes| Brute["Exact SIMD Scan (100% Recall)"]
+    Est -->|No| HNSW["Pass-Through HNSW -> Fallback if < k"]
+    Brute & HNSW --> Out["ACL-Safe Top-k"]
 ```
 
 - **When $|S_f|$ is small** (e.g., $\le 1{,}000\text{–}5{,}000$ chunks for a niche tenant or user folder), scanning raw vectors via SIMD over the inverted metadata posting list takes `< 2 ms` and guarantees **100% exact recall** with zero graph traversal overhead.
@@ -150,27 +147,35 @@ Two incidents unfolded back-to-back:
 1. **Silent $p \times k$ Starvation:** Enterprise Tenant Alpha owned `42%` of the index (`p = 0.42`, averaging `8.4` hits per query—so staging tests passed!). Meanwhile, SMB Tenant Beta owned `3,600` chunks (`p = 0.003`). With `k = 20`, Tenant Beta averaged $0.003 \times 20 = 0.06$ survivors (`94.2%` of queries returned `0` chunks!). Because the orchestrator did not hard-abstain on empty context, the LLM smoothly fabricated generic US labor laws instead of Tenant Beta's California-specific handbook.
 2. **Panicked `top_k=500` & Trust-Boundary Bug:** An engineer tried to "fix" starvation by cranking `top_k=500` and passing `workspace_id` via an HTTP query parameter while caching raw top-500 hits in Redis keyed only by `hash(query)`. When Tenant Gamma queried a similar phrase, a missing cache-key tenant prefix combined with a client-overridable header caused Tenant Alpha's executive severance policy to enter the prompt, which the LLM dutifully summarized—creating an immediate **SEV-1** disclosure.
 
+**Phase 1: Post-Filter Starvation ($p=0.003, k=20$)**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor UserB as SMB Tenant Beta User
+    actor UserB as Tenant Beta User
+    participant API as RAG Gateway
+    participant VDB as Shared HNSW Index
+
+    UserB->>API: Ask parental leave policy
+    API->>VDB: Global ANN top_k=20 (no ACL)
+    VDB-->>API: 20 chunks (0 Tenant Beta!)
+    Note over API: Post-filter drops all 20 -> context=[]
+    API-->>UserB: LLM confabulates generic policy
+```
+
+**Phase 2: Unpartitioned Cache Key Leak**
+
+```mermaid
+sequenceDiagram
+    autonumber
     actor UserG as Tenant Gamma User
     participant API as RAG Gateway
     participant Cache as Shared Redis Cache
-    participant VDB as Shared HNSW Index
 
-    Note over API,VDB: Phase 1 - Post-filter starvation (p=0.003, k=20)
-    UserB->>API: Ask about parental leave policy
-    API->>VDB: Global ANN search top_k=20 (no ACL predicate)
-    VDB-->>API: 20 chunks (19 Tenant Alpha, 0 Tenant Beta)
-    API->>API: Post-filter drops all 20 chunks -> context=[]
-    API-->>UserB: LLM confabulates generic policy from weights
-
-    Note over API,VDB: Phase 2 - Hotfix top_k=500 + unpartitioned cache key
     UserG->>API: Query executive severance terms
-    API->>Cache: Lookup cache_key=sha256(query) (missing tenant_id)
-    Cache-->>API: Cache HIT returns Tenant Alpha top-500 chunk bundle
-    API-->>UserG: SEV-1 Cross-Tenant Severance Policy Leak
+    API->>Cache: Lookup sha256(query) (no tenant_id!)
+    Cache-->>API: HIT returns Tenant Alpha top-500 bundle
+    API-->>UserG: SEV-1 Cross-Tenant Severance Leak
 ```
 
 ### Root Cause Analysis

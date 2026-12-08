@@ -32,15 +32,20 @@ $$\max_{\pi} \sum_{i=1}^{D} w(i) \cdot r_{\pi(i)}$$
 
 Rank #1 sits at the start of `<documents>`, Rank #2 sits at the very end immediately adjacent to the user's question, Rank #3 sits second-from-start, Rank #4 second-from-end, and low-signal background chunks sink harmlessly into the middle trough.
 
+**Step 1: Bookend Reorder & Nonce Escaping**
+
 ```mermaid
-flowchart LR
-    Docs["Reranked Docs (1..N Descending Relevance)"] --> Bookend["Bookend Edge-Heavy Reorder (1, 3, ..., 4, 2)"]
-    Untrusted["Untrusted User / RAG Text"] --> Escape["Escape &lt; &gt; + Strip Nonce Collisions"]
-    Escape --> Nonce["Wrap in Per-Request Nonce Tag (doc_8f9a2c11)"]
-    Bookend --> Nonce
-    Static["Zone 1: Static System Policy (Token 0, KV Cached)"] --> Prompt["Assembled Context Layout"]
-    Nonce -->|"Zone 2: High-Edge / Low-Middle Docs"| Prompt
-    Query["Zone 3: Immediate User Query + Grounding Reminder (Tail)"] --> Prompt
+flowchart TD
+    Docs["Reranked Docs (1..N)"] --> Bookend["Bookend Reorder (1, 3, ..., 4, 2)"]
+    Untrusted["Untrusted Text"] --> Escape["Escape < > + Strip Nonce"]
+    Bookend & Escape --> Nonce["Wrap in Nonce Tag (doc_8f9a2c11)"]
+```
+
+**Step 2: Zone Assembly & U-Curve Attention**
+
+```mermaid
+flowchart TD
+    Static["Z1: Policy"] & Nonce["Z2: Edge Docs"] & Query["Z3: Query"] --> Prompt["Assembled Context"]
     Prompt --> Model["Transformer U-Curve Attention"]
 ```
 
@@ -97,16 +102,15 @@ Two defects hit production simultaneously:
 sequenceDiagram
     autonumber
     actor Counsel as Legal Reviewer
-    participant RAG as Contract RAG Pipeline
-    participant LLM as Long-Context LLM (25 Chunks)
+    participant RAG as Contract RAG
+    participant LLM as LLM (25 Chunks)
 
-    Counsel->>RAG: Query termination penalties across 40-page MSA
-    RAG->>RAG: Put Query at top, dump 25 chronological chunks with "---"
-    Note over RAG: Gold penalty clause sits at Chunk 13 (center of U-curve trough)
-    Note over RAG: Appendix Chunk 22 contains literal "---" plus override directive
+    Counsel->>RAG: Query penalties across 40-page MSA
+    RAG->>RAG: Put Query at top, dump 25 chunks with "---"
+    Note over RAG: Gold clause in Chunk 13 (middle trough),<br/>Chunk 22 has literal "---" + override note
     RAG->>LLM: Send flat unescaped prompt
-    LLM-->>Counsel: Misses Chunk 13 penalty and echoes Chunk 22 override note
-    Note over Counsel: Silent recall collapse (64%) plus delimiter breakout failure
+    LLM-->>Counsel: Misses Chunk 13, echoes Chunk 22 override!
+    Note over Counsel: Recall drops to 64% + delimiter breakout
 ```
 
 ### Root Cause Analysis

@@ -23,25 +23,14 @@ $$P(w_i) = \frac{\exp(z_i)}{\sum_{j=1}^{|V|} \exp(z_j)}$$
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Trans as Final Transformer Layer
-    participant Head as Unembedding Projection (W_u)
-    participant Logits as Raw Logits Tensor (V=128k)
-    participant Kernel as Stable Softmax Operator
-    participant Prob as Probability Simplex P(w)
-    participant Monitor as Entropy & Confidence Gate
+    participant Head as Unembedding (W_u)
+    participant Kernel as Stable Softmax
+    participant Mon as Entropy Gate
 
-    Trans->>Head: Hidden State Vector h_t [d_model=4096]
-    Head->>Logits: Matrix Multiply: h_t * W_u
-    Note over Logits: Emits 128,000 raw unbounded floats<br/>e.g. [-14.2, 8.4, 18.9, ..., 2.1]
-    Logits->>Kernel: Ingests logits into GPU SRAM
-    Note over Kernel: Stable Log-Sum-Exp Trick:<br/>z' = z - max(z) (Prevents FP16 Overflow!)
-    Kernel->>Prob: Exponentiate and normalize: exp(z') / sum(exp(z'))
-    Prob->>Monitor: Compute Shannon Entropy H(P) = -sum(P * log2(P))
-    alt Low Entropy (H < 0.5 bits)
-        Monitor-->>Trans: Confident State: Proceed with Autoregressive Step
-    else High Entropy (H > 3.5 bits)
-        Monitor-->>Trans: Uncertain State: Flag for Quality Audit / Branch Search
-    end
+    Head->>Kernel: Logits [-14.2, 8.4, 18.9, ...] (V=128k)
+    Note over Kernel: Log-Sum-Exp trick: z' = z - max(z)
+    Kernel->>Mon: Probabilities exp(z') / sum(exp(z'))
+    Note over Mon: H(P) < 0.5 bits -> Confident<br/>H(P) > 3.5 bits -> Flag for audit
 ```
 
 ---
@@ -52,20 +41,19 @@ In standard IEEE-754 floating-point arithmetic, single-precision (FP32) overflow
 
 Evaluating naive $\exp(z_i)$ on large logits immediately yields $+\infty$. Dividing $\frac{\infty}{\infty}$ generates IEEE **`NaN` (Not a Number)**, causing the entire KV-cache and downstream generation loop to emit corrupted garbage.
 
+**Step 1: Naive Softmax (Crash Vector)**
+
 ```mermaid
 flowchart TD
-    subgraph Naive_Failure["Naive Softmax (Crash Vector)"]
-        N1["Logits: [1000.0, 1001.0, 999.0]"] --> N2["exp(1000.0) -> Overflow to +inf"]
-        N2 --> N3["Sum of Exps -> +inf"]
-        N3 --> N4["Divide: +inf / +inf -> [NaN, NaN, NaN] (CORRUPTION)"]
-    end
+    N1["Logits: [1000.0, 1001.0, 999.0]"] --> N2["exp(1000.0) -> +inf (Overflow)"]
+    N2 --> N4["+inf / +inf -> [NaN, NaN, NaN] (Corruption)"]
+```
 
-    subgraph Stable_Implementation["Numerically Stable Softmax (Max-Shift)"]
-        S1["Logits: [1000.0, 1001.0, 999.0]"] --> S2["Find Max: max(z) = 1001.0"]
-        S2 --> S3["Shift Logits: z' = z - 1001.0 -> [-1.0, 0.0, -2.0]"]
-        S3 --> S4["exp(z') -> [0.3678, 1.0000, 0.1353] (Safe Range: 0 to 1)"]
-        S4 --> S5["Normalize -> [0.2447, 0.6652, 0.0900] (SUM = 1.0)"]
-    end
+**Step 2: Numerically Stable Softmax (Max-Shift)**
+
+```mermaid
+flowchart TD
+    S1["Logits: [1000, 1001, 999] -> Shift: z - 1001 = [-1, 0, -2]"] --> S4["exp(z') = [0.3678, 1.0, 0.1353] -> [0.245, 0.665, 0.090]"]
 ```
 
 ### Mathematical Proof of Invariance
@@ -82,12 +70,9 @@ Because the maximum shifted value is $z_{\max} - z_{\max} = 0$, every exponentia
 Examining the top-1 probability alone is misleading; a model choosing between two highly viable synonyms ($P_1 = 0.49, P_2 = 0.48$) is in a very different epistemic state than a model choosing across 50 equally vague options ($P_i \approx 0.02$).
 
 ```mermaid
-flowchart LR
-    subgraph Distributions["Distribution Topologies"]
-        D1["Sharp Distribution<br/>P = [0.98, 0.01, 0.01]<br/>Entropy: 0.16 bits<br/>Perplexity: 1.12<br/>(High Certainty)"]
-        D2["Bimodal Distribution<br/>P = [0.49, 0.49, 0.02]<br/>Entropy: 1.15 bits<br/>Perplexity: 2.22<br/>(Binary Decision)"]
-        D3["Diffuse Flat Distribution<br/>P = [0.01 x 100]<br/>Entropy: 6.64 bits<br/>Perplexity: 100.0<br/>(Total Confusion)"]
-    end
+flowchart TD
+    D1["Sharp: P = [0.98, 0.01, 0.01] | H = 0.16 bits, PPL = 1.12 (Certain)"] --> D2["Bimodal: P = [0.49, 0.49, 0.02] | H = 1.15 bits, PPL = 2.22 (Binary)"]
+    D2 --> D3["Flat: P = [0.01 x 100] | H = 6.64 bits, PPL = 100.0 (Confused)"]
 ```
 
 ### Metric Definitions
@@ -144,21 +129,14 @@ In FP16, $\exp(24.5) \approx 4.3 \times 10^{10}$, completely blowing past the FP
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Enterprise User
     participant GW as API Gateway
-    participant Kernel as Custom CUDA Decode Kernel
-    participant HBM as GPU Register / SRAM
-    participant Stream as Token Output Stream
+    participant K as CUDA Kernel (FP16)
+    participant Out as Token Stream
 
-    Client->>GW: POST /v1/completions (Legal Contract Prompt)
-    GW->>Kernel: Ingests hidden state vector
-    Kernel->>HBM: Logit projection emits peak value: +24.5
-    Kernel->>Kernel: Evaluates hexp(24.5) in FP16 precision
-    Note over Kernel: FP16 ceiling is 65,504! Value saturates to +inf
-    Kernel->>Kernel: Normalization division (+inf / +inf)
-    Note over Kernel: Emits IEEE NaN across all 128,000 probability slots!
-    Kernel-->>Stream: Returns NaN token index
-    Stream-->>Client: Returns empty/corrupted response: "NaN NaN NaN"
+    GW->>K: Legal contract hidden state -> peak logit +24.5
+    Note over K: hexp(24.5) > 65,504 (FP16 max) -> +inf
+    K->>K: Division (+inf / +inf) emits NaN across 128k slots
+    K-->>Out: Returns NaN index -> "NaN NaN NaN"
 ```
 
 #### The Fix & Architectural Hardening

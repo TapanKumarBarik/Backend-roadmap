@@ -16,15 +16,8 @@ Every attention head, feed-forward layer, and unembedding projection in a transf
 
 ```mermaid
 flowchart TD
-    subgraph Triad["The Linear Algebra Triad in Deep Learning"]
-        D["1. Dot Product (a · b)<br/>Measures directional alignment & magnitude scaling<br/>Formula: Σ (a_i * b_i)"]
-        C["2. Cosine Similarity<br/>Pure angular orientation (magnitude-invariant)<br/>Formula: (a · b) / (||a|| * ||b||)"]
-        M["3. General Matrix Multiply (GEMM: A @ B)<br/>Massive parallel array of dot products<br/>Formula: C[i, j] = Row_i(A) · Col_j(B)"]
-    end
-
-    D -->|Used for| Attn["Attention Scores (Q · K^T)"]
-    C -->|Used for| VecSearch["Embedding Vector Search (Cosine Reranking)"]
-    M -->|Used for| Layers["Linear Transformations (Feed-Forward & Projections)"]
+    D["1. Dot Product: Σ (a_i * b_i) -> Attention Scores (Q · K^T)"] --> C["2. Cosine Similarity: (a·b)/(||a|| ||b||) -> Vector Search Reranking"]
+    C --> M["3. GEMM (A @ B): C[i,j] = Row_i(A) · Col_j(B) -> Linear Projections"]
 ```
 
 ---
@@ -42,22 +35,16 @@ $$\mathbf{a} \cdot \mathbf{b} = \|\mathbf{a}\| \|\mathbf{b}\| \cos(\theta)$$
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Query as Query Vector (q)
-    actor Key as Key Vector (k)
-    participant Calc as Dot Product Engine
-    participant Soft as Softmax Attention Weight
+    participant Vec as Query q & Key k
+    participant Calc as Dot Product
+    participant Soft as Softmax Weight
 
-    Query->>Calc: q = [0.8, 0.6] (Length = 1.0)
-    Key->>Calc: k = [0.8, 0.6] (Parallel: theta = 0 deg)
-    Calc->>Soft: q · k = (0.8*0.8 + 0.6*0.6) = 1.00 (Maximal Attention)
-
-    Query->>Calc: q = [0.8, 0.6]
-    Key->>Calc: k = [-0.6, 0.8] (Orthogonal: theta = 90 deg)
-    Calc->>Soft: q · k = (0.8*-0.6 + 0.6*0.8) = 0.00 (Zero Attention)
-
-    Query->>Calc: q = [0.8, 0.6]
-    Key->>Calc: k = [-0.8, -0.6] (Opposing: theta = 180 deg)
-    Calc->>Soft: q · k = -1.00 (Negative / Suppressed Attention)
+    Vec->>Calc: q=[0.8, 0.6], k=[0.8, 0.6] (Parallel, 0 deg)
+    Calc->>Soft: q · k = 1.00 (Maximal Attention)
+    Vec->>Calc: q=[0.8, 0.6], k=[-0.6, 0.8] (Orthogonal, 90 deg)
+    Calc->>Soft: q · k = 0.00 (Zero Attention)
+    Vec->>Calc: q=[0.8, 0.6], k=[-0.8, -0.6] (Opposing, 180 deg)
+    Calc->>Soft: q · k = -1.00 (Suppressed Attention)
 ```
 
 ---
@@ -80,30 +67,9 @@ A matrix multiplication $C = A B$, where $A \in \mathbb{R}^{m \times k}$ and $B 
 $$C_{i, j} = \sum_{x=1}^k A_{i, x} B_{x, j}$$
 
 ```mermaid
-flowchart LR
-    subgraph Matrix_A["Matrix A (Tokens)"]
-        R0["Row 0: Token 0 Vector"]
-        R1["Row 1: Token 1 Vector"]
-        R2["Row 2: Token 2 Vector"]
-    end
-
-    subgraph Matrix_B["Matrix B (Projection Weights)"]
-        C0["Col 0: Feature 0"]
-        C1["Col 1: Feature 1"]
-        C2["Col 2: Feature 2"]
-    end
-
-    subgraph Matrix_C["Matrix C (Output Embeddings)"]
-        O00["C[0,0] = Row 0 · Col 0"]
-        O01["C[0,1] = Row 0 · Col 1"]
-        O10["C[1,0] = Row 1 · Col 0"]
-        O11["C[1,1] = Row 1 · Col 1"]
-    end
-
-    R0 & C0 --> O00
-    R0 & C1 --> O01
-    R1 & C0 --> O10
-    R1 & C1 --> O11
+flowchart TD
+    A["Matrix A (Tokens): Row 0, Row 1, Row 2"] --> C["Matrix C (Output):<br/>C[0,0] = Row 0 · Col 0 | C[0,1] = Row 0 · Col 1<br/>C[1,0] = Row 1 · Col 0 | C[1,1] = Row 1 · Col 1"]
+    B["Matrix B (Weights): Col 0, Col 1, Col 2"] --> C
 ```
 
 ---
@@ -145,17 +111,14 @@ When traffic spiked to 2,000 queries/second, CPU utilization pegged at 100%, and
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Shopper as Mobile Shopper
     participant GW as API Gateway
-    participant Rerank as CPU Reranker Service
-    participant RAM as Host DRAM & L1 Cache
+    participant Rerank as CPU Reranker
+    participant RAM as DRAM & L1 Cache
 
-    Shopper->>GW: GET /search?q=running+shoes
     GW->>Rerank: POST /rerank (50 items x 768 dims)
-    Rerank->>RAM: Naive triple loop: Non-contiguous column reads
-    Note over RAM: L1 Cache Miss Rate: 84%!<br/>CPU cores stall waiting for DRAM bus
-    Rerank-->>Rerank: 5,400ms compute time for 50 items (300x slower than BLAS)
-    GW-->>Shopper: 504 Gateway Timeout (Connection Severed)
+    Rerank->>RAM: Naive triple loop (non-contiguous column reads)
+    Note over RAM: L1 Cache Miss Rate: 84% — CPU stalls on DRAM
+    Rerank-->>GW: 5,400ms compute (300x slower) -> 504 Timeout
 ```
 
 #### The Fix & Architectural Hardening

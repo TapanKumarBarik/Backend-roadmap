@@ -23,19 +23,21 @@ Before either architecture makes sense, this module verifies the single foundati
 
 A supervised dataset requires a human (or an expensive annotation pipeline) to attach the correct answer to every single example. Self-supervised pretraining sidesteps that bottleneck completely: the "label" for predicting a word is simply the *next word that is already present* in the raw text—something every sentence ever written already contains for free.
 
-```mermaid
-flowchart LR
-    subgraph Sup["Supervised Learning (Label-Bottlenecked)"]
-        S_Raw["Raw Text: I loved this movie"] --> S_Human["Human Annotator / Labeling Pipeline"]
-        S_Human -->|Expensive, ~1 label per example| S_Pair["Pair: text -> POSITIVE"]
-    end
+**Option A: Supervised Learning (Label-Bottlenecked)**
 
-    subgraph SelfSup["Self-Supervised Pretraining (Scale-Unconstrained)"]
-        U_Raw["Raw Text: the cat sat on the mat"] --> U_Split["Automatic Structural Shift / Masking"]
-        U_Split -->|Zero human cost, ~1 label per token| U_Pair["5 Free Pairs from 1 Sentence"]
-        U_Pair --> Phase1["Phase 1: Pretrained Foundation Model"]
-        Phase1 -->|Cheap Phase 2 Adaptation| Phase2["Fine-Tuning or Prompting"]
-    end
+```mermaid
+flowchart TD
+    S_Raw["Raw Text: I loved this movie"] --> S_Human["Human Annotator / Labeling"]
+    S_Human -->|"Expensive: ~1 label per example"| S_Pair["Pair: text -> POSITIVE"]
+```
+
+**Option B: Self-Supervised Pretraining (Scale-Unconstrained)**
+
+```mermaid
+flowchart TD
+    U_Raw["Raw Text: the cat sat on the mat"] --> U_Split["Automatic Shift / Masking"]
+    U_Split -->|"~1 label/token"| U_Pair["5 Free Pairs -> Phase 1 Foundation"]
+    U_Pair -->|"Cheap Adaptation"| Phase2["Phase 2: Fine-Tuning or Prompting"]
 ```
 
 ### Verified: One Sentence, Five Free Training Examples, Zero Human Labels
@@ -87,18 +89,24 @@ print(out.loss.item())
 
 ### The Two-Phase Paradigm & Two Pretraining Objectives
 
+**Phase 1: Self-Supervised Pretraining Objectives**
+
 ```mermaid
 flowchart TD
-    Corpus["Massive Unlabeled Web & Book Corpus"] --> SplitObj{"Choose Pretraining Objective"}
-    SplitObj -->|Bidirectional Encoder: Module 01| MLM["Masked LM: the cat MASK on the mat -> sat"]
-    SplitObj -->|Causal Decoder: Module 06| CLM["Causal LM: the cat sat on the -> mat"]
-
-    MLM --> P1["Phase 1: Expensive Pretraining (Run Once)"]
+    Corpus["Unlabeled Corpus"] --> SplitObj{"Objective"}
+    SplitObj -->|"Bidirectional"| MLM["Masked LM: cat MASK on mat -> sat"]
+    SplitObj -->|"Causal"| CLM["Causal LM: cat sat on the -> mat"]
+    MLM --> P1["Phase 1: Pretraining (Once)"]
     CLM --> P1
+```
 
-    P1 --> Repr["General-Purpose Language Representations"]
-    Repr --> FT["Phase 2A: Supervised Fine-Tuning (Module 03)"]
-    Repr --> Prompt["Phase 2B: Prompting / In-Context (Zero Weight Updates)"]
+**Phase 2: Downstream Adaptation Paths**
+
+```mermaid
+flowchart TD
+    P1["Phase 1: Pretrained Weights"] --> Repr["General-Purpose Representations"]
+    Repr --> FT["Phase 2A: Supervised Fine-Tuning<br/>(Module 03)"]
+    Repr --> Prompt["Phase 2B: Prompting / In-Context<br/>(Zero Weight Updates)"]
 ```
 
 This two-phase split explains *why* a single pretrained model (BERT, GPT, or their modern descendants) can be reused across thousands of downstream tasks:
@@ -147,18 +155,16 @@ A support-automation team misinterpreted "self-supervised pretraining needs zero
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Team as ML Engineering Team
-    participant Trainer as Custom PyTorch Pretrainer
-    participant Model as Unshifted Decoder Wrapper
-    participant Router as Production Ticket Router
+    actor Team as ML Team
+    participant Model as Unshifted Decoder
+    participant Router as Ticket Router
 
-    Team->>Trainer: Launch continued pretraining on 40M unlabeled chats
-    Trainer->>Model: Pass labels equals input_ids without 1-position shift
-    Model-->>Trainer: Position t predicts token t directly (loss collapses to 0.01)
-    Note over Team: Team misreads 0.01 loss as perfect domain mastery
-    Team->>Router: Deploy model with zero-shot prompt heuristic for sarcasm
-    Router-->>Team: Misses 34 percent of sarcastic churn tickets in audit
-    Note over Team: Root cause confirmed and switched to shifted baseline plus 1,500 labeled pairs
+    Team->>Model: Pretrain 40M chats (labels=input_ids, no shift)
+    Model-->>Team: Token t predicts t (loss collapses to 0.01)
+    Note over Team: Misreads 0.01 loss as domain mastery
+    Team->>Router: Deploy with zero-shot sarcasm prompt
+    Router-->>Team: Misses 34% of sarcastic tickets in audit
+    Note over Team,Model: Fix: shifted loss baseline + 1,500 labeled pairs
 ```
 
 ### Root Cause Analysis

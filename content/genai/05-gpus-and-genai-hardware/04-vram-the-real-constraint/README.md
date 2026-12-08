@@ -20,33 +20,45 @@ After this module, you will be able to:
 - Read an out-of-memory (OOM) error as a forensic clue about *which* memory category ran out.
 - Pick an optimization lever (precision, batch, context, checkpointing, offload, parallelism) and state what it costs.
 
+**Fixed Model Footprint (Weights, Gradients, Optimizer States)**
+
 ```mermaid
 flowchart LR
-    Pool["GPU VRAM Fixed Pool (24 GB to 94 GB)"] --> Fixed["Fixed Model Footprint"]
-    Pool --> Variable["Variable Workload Footprint"]
-    Pool --> Overhead["Runtime and Allocator Pool"]
+    Pool["GPU VRAM Pool<br/>(24–94 GB)"] --> Fixed["Fixed Model<br/>Footprint"]
+    Fixed --> W["1. Weights<br/>(Inference & Training)"]
+    Fixed --> G["2. Gradients<br/>(Training Only)"]
+    Fixed --> O["3. Optimizer States<br/>(Training Only)"]
+```
 
-    Fixed --> W["1. Weights (Inference and Training)"]
-    Fixed --> G["2. Gradients (Training Only)"]
-    Fixed --> O["3. Optimizer States (Training Only)"]
+**Variable Workload & Runtime Overhead**
 
-    Variable --> A["4. Activations (Scale with Batch x Seq x Layers)"]
-    Variable --> K["5. KV Cache (Inference Growth per Token)"]
-
-    Overhead --> C["6. CUDA Context, Workspaces, Fragmentation"]
+```mermaid
+flowchart LR
+    Pool2["VRAM Pool<br/>(24–94 GB)"] --> Variable["Variable<br/>Footprint"]
+    Pool2 --> Overhead["Runtime<br/>Overhead"]
+    Variable --> A["4. Activations<br/>(Batch x Seq x L)"]
+    Variable --> K["5. KV Cache<br/>(Per Token)"]
+    Overhead --> C["6. CUDA Context,<br/>Frag."]
 ```
 
 When an out-of-memory crash occurs, the phase where the process died pinpoints the exact pool that overflowed:
 
+**OOM Forensics: Load, Forward, and Backward**
+
 ```mermaid
-flowchart TD
-    OOM["torch.cuda.OutOfMemoryError"] --> Phase{"Where in the lifecycle did it fail?"}
-    Phase -->|"Model load"| Load["Weights too large (Quantize or shard across GPUs)"]
-    Phase -->|"First forward or long prompt"| Fwd["Activations or prompt KV cache (Reduce batch or FlashAttention)"]
-    Phase -->|"Inside backward pass"| Bwd["Gradients plus retained activations (Activation checkpointing)"]
-    Phase -->|"First optimizer.step()"| Opt["Lazy Adam m and v tensors (Use LoRA or ZeRO sharding)"]
-    Phase -->|"Serving under load"| Srv["KV cache growth across users (Cap concurrency or quantize KV)"]
-    Phase -->|"Hours later in loop"| Leak["Fragmentation or tensor leak (Use expandable_segments)"]
+flowchart LR
+    Phase1{"Where did<br/>OOM occur?"} -->|"Model load"| Load["Weights too large<br/>(Quantize or shard)"]
+    Phase1 -->|"First fwd /<br/>long prompt"| Fwd["Activations or prompt KV<br/>(Lower batch / FlashAttn)"]
+    Phase1 -->|"Backward pass"| Bwd["Gradients + activations<br/>(Act. checkpointing)"]
+```
+
+**OOM Forensics: Optimizer, Serving, and Long-Run**
+
+```mermaid
+flowchart LR
+    Phase2{"Where did<br/>OOM occur?"} -->|"First step()"| Opt["Lazy Adam m & v<br/>(LoRA or ZeRO)"]
+    Phase2 -->|"Serving load"| Srv["KV cache growth<br/>(Cap conc. / quantize KV)"]
+    Phase2 -->|"Hours later"| Leak["Fragmentation / leak<br/>(expandable_segments)"]
 ```
 
 ### Capacity Ledger Across Workloads (ASCII Reference)
@@ -174,25 +186,34 @@ During afternoon traffic, enterprise users uploaded long 4K–6K token documents
 
 #### The Failure Sequence Diagram
 
+**Step 1: Fixed Baseline & Prefill Slabs**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Users as Enterprise Users
-    participant Sched as Inference Batch Scheduler
-    participant Alloc as PyTorch CUDA Caching Allocator
-    participant VRAM as A100 40GB VRAM Pool
+    participant Sched as Batch Scheduler
+    participant Alloc as CUDA Allocator
+    participant VRAM as A100 40GB VRAM
 
-    Users->>Sched: Burst of 8 concurrent 6K-token document prompts
-    Sched->>Alloc: Allocate variable-shape prefill activations
-    Alloc->>VRAM: Reserve contiguous 2 GiB and 1 GiB slabs
-    Note over VRAM: 24.2 GiB Weights plus 2.6 GiB CUDA Context already fixed
-    Users->>Sched: Autoregressive decoding grows KV cache per token
-    loop Variable Request Arrivals and Completions
-        Sched->>Alloc: Request 512 MiB KV cache expansion block
-        Alloc->>VRAM: Fragmented cached slivers cannot satisfy contiguous 512 MiB request
+    Note over VRAM: 24.2 GiB Weights + 2.6 GiB CUDA Context fixed
+    Sched->>Alloc: Burst of 8 x 6K-token prefill prompts
+    Alloc->>VRAM: Reserve contiguous 2 GiB & 1 GiB slabs
+```
+
+**Step 2: Fragmentation OOM Under KV Growth**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Sched as Batch Scheduler
+    participant Alloc as CUDA Allocator
+    participant VRAM as A100 40GB VRAM
+
+    loop Decode Arrivals & Completions
+        Sched->>Alloc: Request 512 MiB KV expansion block
+        Alloc->>VRAM: Cached slivers cannot fit 512 MiB contiguous
     end
-    Alloc-->>Sched: Raises torch.cuda.OutOfMemoryError despite 3.1 GiB unused inside segments
-    Sched-->>Users: HTTP 503 Pod CrashLoopBackOff across 8 replicas
+    Alloc-->>Sched: OutOfMemoryError (3.1 GiB trapped) -> HTTP 503
 ```
 
 #### Root Cause Analysis

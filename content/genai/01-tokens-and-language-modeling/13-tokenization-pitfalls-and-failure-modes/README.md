@@ -17,15 +17,13 @@ When software engineers interact with language models, they assume the model per
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Human Prompt
-    participant Tok as BPE Tokenizer (cl100k_base)
-    participant Model as Transformer Attention Core
+    actor User as User Prompt
+    participant Tok as BPE Tokenizer
+    participant Model as Transformer
 
     User->>Tok: "How many 'r's are in strawberry?"
-    Note over Tok: Splits into subwords: ['str', 'aw', 'berry']
-    Tok->>Model: Tensor of IDs: [10022, 1982, 33108]
-    Note over Model: Attention processes 3 opaque vector points.<br/>The character 'r' has no distinct spatial address!
-    Model->>Model: Attempts to guess spelling from secondary training correlations
+    Note over Tok: Splits into ['str', 'aw', 'berry']
+    Tok->>Model: Tensor [10022, 1982, 33108] (no 'r' address)
     Model-->>User: "There are 2 'r's in strawberry." (Hallucination)
 ```
 
@@ -37,17 +35,9 @@ Because characters are merged into larger subwords, character-level primitives c
 
 ```mermaid
 flowchart TD
-    subgraph Pitfalls["Tokenization Failure Taxonomies"]
-        P1["Character Blindness<br/>(Subwords conceal individual letters)"]
-        P2["Digit Chunking Chaos<br/>(Numbers split unpredictably, breaking place value)"]
-        P3["Whitespace & Case Drift<br/>('word' vs ' word' vs 'Word' are distinct entities)"]
-        P4["Glitch Tokens<br/>(Tokens in vocab with uninitialized/near-zero embeddings)"]
-    end
-
-    P1 --> S1["Fails letter counting, anagrams, reversed strings"]
-    P2 --> S2["Fails multi-digit math, decimal alignment, ledger accounting"]
-    P3 --> S3["Prompt cache busting, formatting degradation, API flakiness"]
-    P4 --> S4["Repetition loops, hallucinations, refusal triggers ('SolidGoldMagikarp')"]
+    P1["1. Character Blindness -> Fails letter counting & anagrams"] --> P2["2. Digit Chunking Chaos -> Fails multi-digit math & ledgers"]
+    P2 --> P3["3. Whitespace & Case Drift -> Cache busting & API flakiness"]
+    P3 --> P4["4. Glitch Tokens -> Loops & refusals ('SolidGoldMagikarp')"]
 ```
 
 ---
@@ -114,19 +104,14 @@ Because of the inconsistent digit chunking, the model failed to align place valu
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Customer as Commercial Borrower
-    participant API as Ingestion Gateway
-    participant Tok as BPE Tokenizer
-    participant Agent as Financial LLM Agent
-    participant Core as Core Banking Ledger
+    participant API as Ingestion API
+    participant Agent as Financial LLM
+    participant Core as Banking Ledger
 
-    Customer->>API: Submits Loan Amortization Schedule ($1,000,000.00)
-    API->>Tok: Naive raw string serialization
-    Tok->>Agent: Token chunks: ['100', '000', '0'] (Misaligned place values)
-    Agent->>Agent: Internal addition/carry algorithm fails over chunk boundary
-    Agent-->>Core: Authorizes payment of $100,000.00 (Shortfall of $900,000)
-    Core->>Core: Executes wire transfer with $900,000 delinquency
-    Note over Core: Lending partner triggers penalty interest rate!
+    API->>Agent: Serialize $1000000.00 -> ['100', '000', '0']
+    Note over Agent: Place-value alignment fails across chunk boundary
+    Agent-->>Core: Authorizes $100,000.00 ($900,000 shortfall!)
+    Core-->>API: Executes delinquent wire — penalty interest triggered
 ```
 
 #### The Fix & Architectural Hardening

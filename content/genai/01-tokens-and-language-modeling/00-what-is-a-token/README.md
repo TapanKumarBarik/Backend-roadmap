@@ -12,16 +12,20 @@
 
 Before text enters a transformer, the **Tokenizer** breaks strings into subword chunks and maps each chunk to a unique integer index:
 
+**Step 1: Text to Token IDs**
+
 ```mermaid
 flowchart TD
-    RawText["Raw Text String:<br/>'Tokenization is essential'"] --> TokenizerEngine["BPE Tokenizer (e.g., cl100k_base)"]
-    
-    TokenizerEngine --> Chunks["Subword String Tokens:<br/>['Token', 'ization', ' is', ' essential']"]
-    
-    Chunks --> TokenIDs["Integer Token IDs:<br/>[12904, 2065, 374, 8821]"]
-    
-    TokenIDs --> EmbeddingLookup["Embedding Weight Matrix (Vocab Size x d_model)<br/>Row 12904 ──► Vector [0.21, -0.84, ...]<br/>Row 2065  ──► Vector [0.05, 0.91, ...]"]
-    
+    RawText["Raw Text: 'Tokenization is essential'"] --> TokenizerEngine["BPE Tokenizer (cl100k_base)"]
+    TokenizerEngine --> Chunks["Chunks: ['Token', 'ization', ' is', ' essential']"]
+    Chunks --> TokenIDs["Token IDs: [12904, 2065, 374, 8821]"]
+```
+
+**Step 2: Embedding Lookup & Transformer Core**
+
+```mermaid
+flowchart TD
+    TokenIDs["Token IDs: [12904, 2065, 374, 8821]"] --> EmbeddingLookup["Embedding Matrix (Vocab x d_model)<br/>Row 12904 -> [0.21, -0.84, ...]"]
     EmbeddingLookup --> TransformerCore["Transformer Attention Blocks"]
 ```
 
@@ -85,19 +89,15 @@ ROOT CAUSE: A frontend UI update appended an invisible trailing space (`\n `) to
 ```mermaid
 sequenceDiagram
     autonumber
-    participant UI as Web Dashboard
-    participant API as AI Backend Service
-    participant Cache as Anthropic / OpenAI Prompt Cache
-    participant LLM as Claude 3.5 Sonnet ($3.00/1M tokens)
+    participant UI as Web UI
+    participant API as Backend API
+    participant Cache as Prompt Cache / LLM
 
-    Note over Cache: Stored Cached Prefix (12,000 tokens):<br/>"System: You are an enterprise analytics co-pilot..."
-    UI->>API: User clicks "Run Query" (v1.2.0 UI release)
-    Note over UI: Template string bug introduced: `${systemPrompt} \n` (Trailing space!)
-    API->>Cache: Sends prompt with trailing space
-    Note over Cache: Tokenizer evaluates suffix:<br/>Original: ["...", "co-pilot", "\n"]<br/>New Bug: ["...", "co-pilot", " \n"] (Split into ID 220 + 198)<br/>TOKEN ID MISMATCH AT BYTE 12,001!
-    Cache-->>API: ❌ CACHE MISS (0% Cached)
-    API->>LLM: Ingests full 12,000 tokens at full price ($0.036 per call)
-    Note over API: 1,250,000 queries run overnight.<br/>Daily cost jumps from $400 to $45,000!
+    Note over Cache: Cached prefix (12k tokens): "...co-pilot\n"
+    UI->>API: v1.2.0 bug appends trailing space: "...co-pilot \n"
+    API->>Cache: Send prompt with trailing space
+    Note over Cache: Token IDs mismatch at byte 12,001 — CACHE MISS
+    Cache-->>API: Bills full 12k tokens ($0.036/call, $45k/day)
 ```
 
 ### The Post-Mortem

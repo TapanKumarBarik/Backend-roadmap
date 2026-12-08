@@ -15,32 +15,21 @@
 
 Fixed-size chunking treats documents as homogenous streams of characters or tokens, inevitably severing sentences, code blocks, and logical sections. **Structural, Semantic, and Code-Aware Chunking** aligns partition boundaries with the natural semantic topology of the content.
 
+**Step 1: Structural & Semantic Partitioning**
+
 ```mermaid
 flowchart TD
-    subgraph Input["Input Document Types"]
-        MD["Markdown Technical Handbook"]
-        Code["Python / Go Source Code"]
-        Prose["Unstructured Prose / Flat Transcript"]
-    end
+    MD["Markdown"] --> AST_MD["1. Heading Split<br/>+ Breadcrumbs"]
+    Code["Py / Go"] --> AST_Code["2. AST Split<br/>Funcs & Classes"]
+    Prose["Prose"] --> RecSem["3. Recursive /<br/>Cosine Valleys"]
+```
 
-    subgraph Strategies["Structural & Semantic Partition Engines"]
-        direction TB
-        AST_MD["1. Markdown Structural Splitter<br/>Splits on Headings (#, ##, ###)<br/>Injects Breadcrumbs: 'Docs > Auth > Keys'"]
-        AST_Code["2. AST Code Splitter<br/>Parses functions, classes, decorators<br/>Never severs control blocks"]
-        Recursive["3. Recursive Character Splitter<br/>Hierarchical Ladder: Paragraphs -> Lines -> Sentences"]
-        Semantic["4. Semantic Embedding Splitter<br/>Sliding Window Cosine Distance Valleys"]
-    end
+**Step 2: Downstream Retrieval Strategies**
 
-    subgraph Output["Downstream Retrieval Strategies"]
-        ParentChild["Parent-Child (Small-to-Big) Store<br/>Index: 64-token Child Vectors<br/>Retrieve: 512-token Parent Section"]
-        Direct["Direct Context Chunks with Breadcrumbs"]
-    end
-
-    MD --> AST_MD
-    Code --> AST_Code
-    Prose --> Recursive & Semantic
-    AST_MD & AST_Code --> Direct
-    Recursive & Semantic --> ParentChild
+```mermaid
+flowchart TD
+    AST["Markdown / AST Chunks"] --> Direct["Direct Context Chunks<br/>with Breadcrumbs"]
+    RecSem["Recursive / Semantic Chunks"] --> ParentChild["Parent-Child (Small-to-Big)<br/>Index: 64-tok Child Vectors<br/>Retrieve: 512-tok Parent Section"]
 ```
 
 ### Parent-Child (Small-to-Big) Architecture
@@ -54,18 +43,16 @@ A major dilemma in chunk design is the tension between **vector precision** and 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as Search Query ("How long are logs kept?")
-    participant VDB as Vector Database (Small Child Chunks)
-    participant RelStore as Relational Document Store (Parent Sections)
-    participant LLM as Generative Assistant
+    participant Client as Query & LLM
+    participant VDB as Vector DB (Child Chunks)
+    participant RelStore as Parent Doc Store
 
-    Note over VDB: Child Chunk C_42 (60 tokens):<br/>"Audit logs are retained for 90 days before deletion."
-    Client->>VDB: Query Vector Search (Top-1 Match)
-    VDB-->>Client: Return Child C_42 (Metadata: parent_id = "sec-storage-01")
-    Client->>RelStore: SELECT parent_text FROM sections WHERE id = "sec-storage-01"
-    RelStore-->>Client: Return Full Parent Section (450 tokens of Storage Policy)
-    Client->>LLM: Pass Parent Section as Context
-    LLM-->>Client: Complete, contextual answer synthesized!
+    Note over VDB: Child C_42 (60 tok): "Logs kept 90 days"
+    Client->>VDB: Vector Search (Top-1)
+    VDB-->>Client: Child C_42 (parent_id="sec-storage-01")
+    Client->>RelStore: Fetch parent_text WHERE id="sec-storage-01"
+    RelStore-->>Client: Full Parent Section (450 tokens)
+    Note over Client: LLM synthesizes complete contextual answer
 ```
 
 ---
@@ -111,19 +98,15 @@ When a junior SRE asked the DevOps assistant: `"How do I resolve a slow disk iss
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Ingest as Markdown Ingestion Worker
-    participant Split as Naive Regex Splitter (^#)
+    participant Split as Naive Regex Splitter
     participant VDB as Vector Index
-    participant SRE as On-Call SRE
-    participant Assistant as DevOps Assistant
+    participant SRE as On-Call SRE & Assistant
 
-    Ingest->>Split: Ingest Runbook containing fenced bash block
-    Note over Split: Naive regex matches '# Danger: Unmount' inside code block!
-    Split->>VDB: Indexes severed snippet as standalone high-priority heading
-    SRE->>Assistant: "Disk running slow on storage node"
-    Assistant->>VDB: Search for disk troubleshooting
-    VDB-->>Assistant: Returns severed 'umount -f' chunk (cos = 0.89)
-    Assistant-->>SRE: "Execute: umount -f /mnt/stale-storage" (Outage Triggered)
+    Note over Split: Regex ^# matches '# Danger: Unmount'<br/>inside fenced bash block!
+    Split->>VDB: Index severed snippet as H1 heading
+    SRE->>VDB: "Disk running slow on node"
+    VDB-->>SRE: Severed 'umount -f' chunk (cos=0.89)
+    Note over SRE: Executes 'umount -f /mnt/stale-storage' (Outage!)
 ```
 
 **Root Cause**:

@@ -26,22 +26,24 @@ However, jumping blindly to **GraphRAG** or **unbounded Agentic RAG** introduces
 
 Rather than forcing every query through the heaviest pipeline, route queries by complexity and enforce deterministic exit bounds:
 
+**Step 1: Adaptive Query Routing**
+
 ```mermaid
 flowchart TD
-    Q["Incoming Query + Tenant ACL"] --> Router{"Adaptive Query Router"}
-    Router -->|"Single-Hop Fact"| Flat["Flat Hybrid BM25 + Dense + Cross-Encoder"]
-    Router -->|"Multi-Hop Entity Bridge"| LocalG["Tenant-Scoped GraphRAG Local Traversal"]
-    Router -->|"Corpus-Wide Summary (QFS)"| GlobalG["Tenant-Scoped GraphRAG Map-Reduce Communities"]
+    Q["Query + ACL"] --> Router{"Adaptive Router"}
+    Router -->|Single-Hop| Flat["Flat Hybrid +<br/>Reranker"]
+    Router -->|Multi-Hop| LocalG["GraphRAG<br/>Local"]
+    Router -->|Summary| GlobalG["GraphRAG<br/>Map-Reduce"]
+```
 
-    Flat --> Grader{"CRAG Retrieval Confidence Grader"}
-    Grader -->|"Score >= Tau_High (CORRECT)"| Decomp["Decompose-Then-Recompose + Generate"]
-    Grader -->|"Ambiguous Band"| Fallback["Strip Internal + Bounded Fallback Search"]
-    Grader -->|"Score < Tau_Low (INCORRECT)"| HopCheck{"Hop < max_hops AND Unseen Query Hash?"}
-    HopCheck -->|"Yes"| Rewrite["Rewrite / Sub-Query Decomposition"]
-    Rewrite --> Flat
-    HopCheck -->|"No (Budget / Cycle)"| Abstain["Explicit Abstention + Diagnostic Log"]
-    LocalG --> Decomp
-    GlobalG --> Reduce["Reduce Partial Community Answers -> Grounded Synthesis"]
+**Step 2: CRAG Grader & Bounded Retry**
+
+```mermaid
+flowchart TD
+    Flat["Flat Hybrid"] --> Grader{"CRAG Grade"}
+    Grader -->|CORRECT| Decomp["Decompose + Gen"]
+    Grader -->|AMBIGUOUS| Fallback["Strip + Fallback"]
+    Grader -->|INCORRECT| Hop["hop < max ?<br/>Rewrite : Abstain"]
 ```
 
 ### 1. Microsoft GraphRAG (`arXiv:2404.16130`, Edge et al., 2024)
@@ -128,25 +130,36 @@ A platform team replaced their fast hybrid RAG system with an experimental "Next
 1. **Unbounded Agentic Rewrite Spin:** Whenever retrieval confidence scored `< 0.50`, an agentic CRAG node prompted an LLM to *"rewrite the query and try again"* with no `max_hops` cap or query-hash deduplication. When a user asked about an unindexed internal codename (`"Project Phantom SLA"`), the LLM alternated endlessly between `"Project Phantom SLA"` and `"Phantom SLA policy"` across **27 iterations**, consuming `148,000` tokens before Nginx terminated the request at `60s` with HTTP `504`.
 2. **Cross-Tenant Leiden Community Leak:** The team built one unified enterprise GraphRAG index across Confluence, Jira, and HR SharePoint folders, relying on chunk-level ACL checks *only* on final `TextUnits`. Because **Global Search** synthesized pre-computed Leiden community summaries rather than raw `TextUnits`, an executive community report summarizing *"Q3 Organization Restructuring"* aggregated HR attrition notes alongside public engineering roadmaps—exposing confidential layoff projections to non-HR engineers.
 
+**Failure 1: Unbounded CRAG Rewrite Spin**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Engineering User
-    participant Agent as Unbounded Agentic CRAG Loop
-    participant Retriever as Vector + Global Graph Index
-    participant LLM as Generator / Summarizer
+    actor User as Engineer
+    participant Agent as Unbounded CRAG Loop
+    participant Ret as Vector + Graph Index
 
-    User->>Agent: Query 1: "Project Phantom SLA" (Missing from corpus)
-    loop Repeats 27 times until 60s Nginx 504 timeout
-        Agent->>Retriever: Retrieve top-5 chunks -> score 0.14 (INCORRECT)
-        Agent->>LLM: Rewrite query -> oscillates between 2 identical strings
+    User->>Agent: "Project Phantom SLA" (missing)
+    loop 27 times until 60s timeout
+        Agent->>Ret: Retrieve -> score 0.14 (INCORRECT)
+        Note over Agent: Rewrites oscillate between 2 strings
     end
-    Agent-->>User: HTTP 504 Gateway Timeout (148K tokens burned)
+    Agent-->>User: HTTP 504 (148K tokens burned)
+```
 
-    User->>Agent: Query 2: "Summarize Q3 engineering org priorities"
-    Agent->>Retriever: Routes to Shared Global Community Report Level 1
-    Note over Retriever: Leiden community report merged public Eng + private HR docs
-    Retriever-->>User: SEV-1 Leak: exposes private HR attrition notes in global summary
+**Failure 2: Cross-Tenant Leiden Community Leak**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Engineer
+    participant Agent as GraphRAG Agent
+    participant Graph as Global Community Report
+
+    User->>Agent: "Summarize Q3 org priorities"
+    Agent->>Graph: Query Shared Community Level 1
+    Note over Graph: Leiden report merged Eng + private HR docs
+    Graph-->>User: SEV-1 Leak: exposes HR attrition notes
 ```
 
 ### Root Cause Analysis

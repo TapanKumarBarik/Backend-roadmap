@@ -22,19 +22,11 @@ Parsing quality sets the **hard mathematical ceiling** on downstream retrieval p
 Instead of writing ad-hoc string regexes per connector, production ingestion routes raw payloads through a **Magic-Byte / MIME Sniffer** into format-specific structural parsers, normalizes Unicode, scans for hidden injection channels, and emits a unified **Canonical Intermediate Representation (IR)** composed of typed `ParsedBlock` records.
 
 ```mermaid
-flowchart LR
-    Raw["Raw Payload (HTML / MD / DOCX / JSON)"] --> Sniff{"Magic-Byte & MIME Sniffer"}
-    Sniff -->|"text/html"| HTML["DOM Parser (Strip nav/footer/hidden + Heading Tree)"]
-    Sniff -->|"text/markdown"| MD["Fence-Aware AST Parser (Frontmatter -> Metadata)"]
-    Sniff -->|"application/vnd...docx"| DOCX["OOXML word/document.xml (Exclude w:del + Styles)"]
-    Sniff -->|"application/json"| JSON["Recursive Key-Path Flattener"]
-
-    HTML --> Norm["Unicode NFKC + Zero-Width Cf Scanner"]
-    MD --> Norm
-    DOCX --> Norm
-    JSON --> Norm
-
-    Norm --> IR["Canonical IR: ParsedBlock (section_path, block_type, text, meta)"]
+flowchart TD
+    Raw["Raw Payload"] --> Sniff{"MIME Sniffer"}
+    Sniff -->|HTML/MD| Web["HTML DOM /<br/>MD Fence AST"]
+    Sniff -->|DOCX/JSON| Doc["OOXML XML /<br/>JSON Flattener"]
+    Web & Doc --> Norm["Unicode NFKC + Cf Scanner -> IR"]
 ```
 
 ### Format-Specific Structural Extraction Mechanics
@@ -98,17 +90,14 @@ Two silent parsing failures ruined retrieval within days:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Counsel as Legal & Sales User
-    participant Wiki as Confluence HTML + DOCX Templates
-    participant NaiveParser as Regex + XML itertext() Loader
-    participant Index as Vector Index
-    participant LLM as Copilot Generator
+    actor Counsel as Legal
+    participant Parser as Naive Loader
+    participant Index as Index & LLM
 
-    Wiki->>NaiveParser: HTML page with nav sidebar + DOCX with w:del and w:ins
-    NaiveParser->>Index: Indexes nav menu links on 1,400 pages + merges w:del and w:ins
-    Counsel->>Index: Query MSA liability cap and GDPR retention
-    Index-->>LLM: Returns unrelated lunch page (nav GDPR link) + corrupted liability sentence
-    LLM-->>Counsel: Quotes contradictory USD 50,000 and uncapped liability terms (SEV-2)
+    Note over Parser: HTML nav + DOCX w:del/w:ins
+    Parser->>Index: Index nav + merge deleted/new
+    Counsel->>Index: Query MSA cap & GDPR
+    Index-->>Counsel: Lunch page + "$50k & uncapped"
 ```
 
 ### Root Cause Analysis

@@ -12,35 +12,30 @@
 
 Modern large language models are not built in a single training step. They undergo a three-stage manufacturing process that turns raw unstructured web text into aligned conversational software:
 
+**Step 1: Pre-Training (99% of Compute & Cost)**
+
 ```mermaid
 flowchart TD
-    subgraph Stage1["1. Pre-Training (99% of Compute & Cost)"]
-        RawData["Trillions of Web Pages, Books & Code<br/>(15+ Trillion Tokens)"]
-        BaseCluster["Cluster of 10,000+ H100 GPUs<br/>(Months of Unsupervised Next-Token Prediction)"]
-        BaseModel["Raw Base Foundation Model<br/>(e.g., Llama-3-70B-Base / GPT-3)<br/>*State: Master of Document Autocomplete*"]
+    RawData["Web Pages, Books & Code (15T+ Tokens)"] --> BaseCluster["10,000+ H100 GPUs (Next-Token Prediction)"]
+    BaseCluster --> BaseModel["Raw Base Model (e.g., Llama-3-70B-Base)<br/>Master of Document Autocomplete"]
+```
 
-        RawData --> BaseCluster --> BaseModel
-    end
+**Step 2: Supervised Fine-Tuning (SFT)**
 
-    subgraph Stage2["2. Supervised Fine-Tuning (SFT)"]
-        InstructData["High-Quality (Prompt, Response) Demonstrations<br/>(10,000 to 100,000 curated conversations)"]
-        SFTTrain["Instruction Tuning Backpropagation"]
-        InstructModel["Instruct / Chat Model<br/>(e.g., Llama-3-70B-Instruct)<br/>*State: Knows how to act as an Assistant*"]
+```mermaid
+flowchart TD
+    BaseModel["Raw Base Model"] --> SFTTrain["Instruction Tuning Backpropagation"]
+    InstructData["10k–100k (Prompt, Response) Demos"] --> SFTTrain
+    SFTTrain --> InstructModel["Instruct / Chat Model<br/>Knows how to act as an Assistant"]
+```
 
-        BaseModel --> SFTTrain
-        InstructData --> SFTTrain
-        SFTTrain --> InstructModel
-    end
+**Step 3: Alignment & Preference Optimization (RLHF / DPO)**
 
-    subgraph Stage3["3. Alignment & Preference Optimization (RLHF / DPO)"]
-        HumanFeedback["Human / AI Preference Pairs<br/>(Chosen vs Rejected Responses)"]
-        DPO["Direct Preference Optimization / PPO Reward Model"]
-        AlignedModel["Production Aligned Foundation Model<br/>*State: Helpful, Harmless, and Factually Grounded*"]
-
-        InstructModel --> DPO
-        HumanFeedback --> DPO
-        DPO --> AlignedModel
-    end
+```mermaid
+flowchart TD
+    InstructModel["Instruct / Chat Model"] --> DPO["DPO / PPO Reward Optimization"]
+    HumanFeedback["Preference Pairs (Chosen vs Rejected)"] --> DPO
+    DPO --> AlignedModel["Production Aligned Model<br/>Helpful, Harmless, Factually Grounded"]
 ```
 
 ---
@@ -75,14 +70,9 @@ Training an 8B model on 15 trillion tokens (like Llama 3) costs more compute dur
 ## 3. The Emergence Timeline: From GPT-1 to ChatGPT
 
 ```mermaid
-timeline
-    title The Trajectory of the Scaling Era
-    2018 : GPT-1 (117M params) : The Pre-train + Fine-tune paradigm proves viable on BookCorpus
-    2019 : GPT-2 (1.5B params) : Zero-shot transfer emerges; OpenAI fears release due to fluent fake news
-    2020 : GPT-3 (175B params) : In-Context Learning (Few-Shot Prompting) emerges spontaneously without weight updates
-    2022 : InstructGPT / Chinchilla : RLHF alignment replaces raw prompt completion; compute-optimal scaling formalizes
-    2022 : ChatGPT (Nov 30) : GPT-3.5 + RLHF wrapped in a simple Web UI reaches 100M users in 2 months
-    2023 : GPT-4 : Multimodal Mixture-of-Experts (MoE) model passes bar exam and medical licensing tests
+flowchart TD
+    Y18["2018: GPT-1 (117M) -> 2019: GPT-2 (1.5B, Zero-shot)"] --> Y20["2020: GPT-3 (175B, Few-shot) -> 2022: InstructGPT / Chinchilla"]
+    Y20 --> Y22b["Nov 2022: ChatGPT (100M users) -> 2023: GPT-4 (Multimodal MoE)"]
 ```
 
 ---
@@ -101,20 +91,15 @@ ROOT CAUSE: A backend team deployed a raw base model (Llama-3-8B-Base) instead o
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Cust as End Customer
-    participant App as Customer Support Chatbot
-    participant BaseLLM as Llama-3-8B-Base (Raw Pre-Trained)
-    participant Lead as VP of Customer Experience
+    participant C as Customer
+    participant A as Support App
+    participant B as Llama-3-8B-Base
 
-    Cust->>App: "How do I return a damaged item?"
-    App->>BaseLLM: Input prompt: "User: How do I return a damaged item?\nAssistant:"
-    Note over BaseLLM: Base model does NOT know it is an assistant!<br/>It thinks it is completing an internet FAQ document.
-    BaseLLM-->>App: "2. How do I change my shipping address?\n3. What is your policy on international orders?\n4. Contact us at help@store.com"
-    App-->>Cust: Emits the raw list of questions!
-    Cust->>App: "Are you listening to me? I want to return my item!"
-    BaseLLM-->>App: "Customer was furious. The manager stepped in and apologized. The end of Chapter 4."
-    Note over Cust: Customer posts screenshot to Reddit/Twitter.<br/>Goes viral with 40,000 retweets.
-    Lead->>App: Emergency kill switch activated.
+    C->>A: "How do I return a damaged item?"
+    A->>B: "User: How do I return...\nAssistant:"
+    Note over B: Thinks it is completing a web FAQ document
+    B-->>A: "2. Change shipping? 3. Intl policy? 4. Email help@..."
+    A-->>C: Emits raw FAQ list (goes viral — kill switch hit)
 ```
 
 ### The Post-Mortem

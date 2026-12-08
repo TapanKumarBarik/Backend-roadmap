@@ -17,19 +17,14 @@ When a tokenizer emits integer token IDs (e.g., `[1042, 891, 33]`), the transfor
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Tok as Tokenizer Output [Token IDs]
-    participant Table as Input Embedding Matrix E [|V| x d_model]
-    participant Core as Transformer Attention & MLP Blocks
-    participant Tied as Output Unembedding Head E^T [d_model x |V|]
-    participant Logits as Output Logits Vector [|V|]
+    participant Table as Input Matrix E
+    participant Core as Transformer Layers
+    participant Tied as Output Head E^T
 
-    Tok->>Table: Token ID = 3
-    Note over Table: Direct Memory Gather:<br/>Extracts Row 3: [0.12, 1.24, -0.45, ...]
-    Table->>Core: Ingests continuous vector x_0 in R^{d_model}
-    Core->>Core: N layers of Self-Attention and MLPs
-    Core->>Tied: Final hidden state h_N in R^{d_model}
-    Note over Tied: WEIGHT TYING:<br/>Multiplies h_N @ E^T (Reuses input matrix transposed!)
-    Tied->>Logits: Emits unnormalized logits vector z in R^{|V|}
+    Note over Table: Token ID = 3 -> Gather Row 3
+    Table->>Core: Vector x_0 in R^{d_model} (N layers)
+    Core->>Tied: Final state h_N in R^{d_model}
+    Note over Tied: Weight Tying: h_N @ E^T -> Logits z in R^{|V|}
 ```
 
 ---
@@ -45,21 +40,18 @@ When computing the matrix product $\mathbf{1}_k E$:
 
 $$\mathbf{y} = \mathbf{1}_k E = \sum_{j=1}^{|V|} (\mathbf{1}_k)_j E_{j, :} = 0 \cdot E_{0, :} + \dots + 1 \cdot E_{k, :} + \dots + 0 \cdot E_{|V|-1, :} = E_{k, :}$$
 
-```mermaid
-flowchart LR
-    subgraph Conceptual_Math["Mathematical Formulation"]
-        O["One-Hot Vector 1_k<br/>[0, 0, 1, 0, 0]"]
-        M["Embedding Matrix E<br/>[|V| x d_model]"]
-        O -->|Dense Matrix Multiply| Res1["Vector e_k in R^{d_model}"]
-        M --> Res1
-    end
+**Step 1: Mathematical Formulation (One-Hot Matmul)**
 
-    subgraph Production_Hardware["Physical GPU Execution"]
-        ID["Integer Token ID: 2"]
-        TBL["Contiguous DRAM/HBM Buffer"]
-        ID -->|"Pointer Offset: id * d_model * sizeof(fp16)"| Res2["Vector e_k in R^{d_model}"]
-        TBL --> Res2
-    end
+```mermaid
+flowchart TD
+    O["One-Hot Vector 1_k [0, 0, 1, 0, 0] @ Matrix E [|V| x d_model]"] --> Res1["Vector e_k in R^{d_model}"]
+```
+
+**Step 2: Physical GPU Execution (O(1) Pointer Gather)**
+
+```mermaid
+flowchart TD
+    ID["Token ID: 2 + Contiguous DRAM/HBM Buffer"] -->|"Pointer Offset: id * d_model * sizeof(fp16)"| Res2["Vector e_k in R^{d_model}"]
 ```
 
 The mathematical result is identical. However, materializing a one-hot vector of dimension $|V| = 128,000$ and executing a general matrix multiply would waste billions of FLOPs on multiplying zeros. Production runtimes (PyTorch `nn.Embedding`, CUDA kernels) implement an $\mathcal{O}(1)$ direct pointer offset gather:
@@ -117,21 +109,15 @@ During gradient accumulation on batch step 450, memory allocated for activation 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor ML as Training Pipeline
-    participant DeepSpeed as DeepSpeed ZeRO-3 Engine
-    participant GPU as 8x A100 VRAM (80GB each)
-    participant Kernel as Backward Pass Optimizer
+    participant DS as DeepSpeed ZeRO-3
+    participant GPU as 8x A100 (80GB)
+    participant Opti as Backward Optimizer
 
-    ML->>DeepSpeed: Launch Llama-3-70B with tie_word_embeddings=false
-    DeepSpeed->>GPU: Allocates embed_tokens (2.1GB) + lm_head (2.1GB)
-    Note over GPU: Total static weights: 140 GB<br/>Free VRAM per GPU: ~62 GB
-    loop Training Step 450
-        DeepSpeed->>Kernel: Compute Backprop through un-tied lm_head
-        Kernel->>GPU: Allocate Adam Optimizer States (fp32 master + m + v = 16 bytes/param)
-        Note over GPU: lm_head adds extra 16.8 GB of optimizer tensors!<br/>VRAM climbs: 72GB... 78GB... 80.2GB!
-        GPU-->>Kernel: CUDA_ERROR_OUT_OF_MEMORY
-    end
-    DeepSpeed-->>ML: Fatal Worker Termination (Process Killed)
+    DS->>GPU: Allocate embed_tokens (2.1GB) + untied lm_head (2.1GB)
+    Note over GPU: Static weights: 140 GB — ~62 GB free/GPU
+    DS->>Opti: Step 450: Backprop through untied lm_head
+    Opti->>GPU: Allocate Adam states (16 bytes/param = +16.8 GB)
+    GPU-->>DS: 72GB -> 78GB -> 80.2GB -> CUDA OOM Kill
 ```
 
 #### The Fix & Architectural Hardening

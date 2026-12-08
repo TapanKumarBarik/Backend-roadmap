@@ -16,35 +16,40 @@
 
 Autoregressive models decode tokens sequentially. Without streaming, the client waits idly for the entire generation to finish before receiving a single byte. Streaming delivers tokens incrementally over an open HTTP connection:
 
+**Mode 1: Buffered Delivery (`stream=false`)**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as End User
-    participant Client as Frontend / Client
-    participant Proxy as Edge Reverse Proxy (Nginx)
-    participant API as OpenAI Streaming API (SSE)
+    participant User as End User
+    participant Client as Client App
+    participant API as OpenAI API
 
-    Note over User,API: 1. Buffered Mode (stream=false)
     User->>Client: "Write a 500-word essay"
     Client->>API: POST /v1/chat/completions (stream=false)
-    Note over API: Model generates 500 tokens over 6.5 seconds...<br/>Client UI shows a spinning loader with zero progress.
-    API-->>Client: HTTP 200 OK (Full 500-word payload, Latency = 6,500ms)
-    Client-->>User: Renders full text all at once.
+    Note over API: Generates 500 tokens over 6.5s<br/>UI shows spinner with zero progress
+    API-->>Client: HTTP 200 OK (full payload, 6,500ms)
+    Client-->>User: Renders full text at once
+```
 
-    Note over User,API: 2. Streaming Mode (stream=true, text/event-stream)
-    User->>Client: "Write a 500-word essay"
-    Client->>Proxy: POST /v1/chat/completions (stream=true)
-    Proxy->>API: POST /v1/chat/completions (stream=true)
-    API-->>Proxy: HTTP 200 OK (Content-Type: text/event-stream)
-    Proxy-->>Client: Headers Dispatched (TTFT ≈ 280ms!)
-    
+**Mode 2: Streaming Delivery (`stream=true`, `text/event-stream`)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Client as Client App
+    participant Proxy as Edge Proxy
+    participant API as OpenAI SSE
+
+    Client->>Proxy: POST /chat/completions (stream=true)
+    Proxy->>API: Forward streaming request
+    API-->>Proxy: HTTP 200 (text/event-stream)
+    Proxy-->>Client: Headers dispatched (TTFT ~280ms)
     loop Incremental Token Stream
-        API-->>Proxy: data: {"choices": [{"delta": {"content": "The"}}]}\n\n
+        API-->>Proxy: data: {"delta": {"content": "The"}}
         Proxy-->>Client: SSE Event -> Render "The"
-        API-->>Proxy: data: {"choices": [{"delta": {"content": " history"}}]}\n\n
-        Proxy-->>Client: SSE Event -> Render " history"
     end
-    API-->>Client: data: [DONE]\n\n
+    API-->>Client: data: [DONE]
 ```
 
 ### The SSE Wire Parser State Machine
@@ -52,20 +57,11 @@ sequenceDiagram
 Server-Sent Events (WHATWG HTML standard) are delimited strictly by **double newlines** (`\n\n`), not TCP packet boundaries. A single TCP packet may contain multiple events, or an event may be split across packets:
 
 ```mermaid
-stateDiagram-v2
-    [*] --> ReadLine
-    ReadLine --> AccumulateData : Starts with 'data: '
-    ReadLine --> ParseEventName : Starts with 'event: '
-    ReadLine --> IgnoreComment : Starts with ': ' (Keep-alive)
-    ReadLine --> CheckDone : Line is 'data: [DONE]'
-    ReadLine --> DispatchEvent : Empty Line ('\n')
-    
-    AccumulateData --> ReadLine
-    ParseEventName --> ReadLine
-    IgnoreComment --> ReadLine
-    CheckDone --> TerminateStream : Close Connection Cleanly
-    DispatchEvent --> EmitToken : Dispatch JSON payload
-    EmitToken --> ReadLine
+flowchart TD
+    Start(["Start Stream"]) --> Read["Read Line"]
+    Read -->|": comment / event:"| Read
+    Read -->|"data: json / \\n"| Emit["Accumulate or Emit"] --> Read
+    Read -->|"data: [DONE]"| Done(["Terminate Stream"])
 ```
 
 ---
@@ -98,19 +94,17 @@ OpenAI services support two distinct SSE wire formats depending on the endpoint:
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Browser as User Browser
-    participant Nginx as Ingress Proxy (Default Config)
-    participant OpenAI as OpenAI SSE Stream
+    participant Browser as Browser
+    participant Nginx as Ingress Proxy
+    participant OpenAI as OpenAI SSE
 
     Browser->>Nginx: POST /chat (stream=true)
     Nginx->>OpenAI: Forward Request
-    OpenAI-->>Nginx: Chunk 1: "Hello" (20 bytes)
-    Note over Nginx: proxy_buffering is ON!<br/>Chunk is retained in 4KB memory buffer.
-    OpenAI-->>Nginx: Chunk 2..50 (Tokens accumulating...)
-    Note over Nginx: Buffer reaches 4,096 bytes after 7.8 seconds!
-    Nginx-->>Browser: Flush 4KB Batch (UI unfreezes abruptly)
+    OpenAI-->>Nginx: Chunk 1..50 (held in 4KB buffer)
+    Note over Nginx: Buffer hits 4KB after 7.8s!
+    Nginx-->>Browser: Flush 4KB batch (UI unfreezes)
     OpenAI-->>Nginx: data: [DONE]
-    Nginx-->>Browser: Flush remainder & close
+    Nginx-->>Browser: Close stream
 ```
 
 ### The Architectural Hardening & Fix

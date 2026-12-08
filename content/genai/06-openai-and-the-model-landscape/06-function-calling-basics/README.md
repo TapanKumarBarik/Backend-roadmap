@@ -16,27 +16,35 @@
 
 Function calling enables models to interact with databases, internal microservices, and external APIs via an iterative conversational loop:
 
+**Step 1: Tool Proposal & Local Execution**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as Agent Host
+    participant API as OpenAI Model
+    participant Tool as Internal DB/API
+
+    App->>API: POST messages=[User], tools=[get_order_status]
+    API-->>App: finish_reason="tool_calls" (call_abc, 8821)
+    Note over App: Validate args w/ Pydantic & check permissions
+    App->>Tool: Execute get_order_status(8821)
+    Tool-->>App: {status: "Shipped", carrier: "FedEx"}
+```
+
+**Step 2: Tool Result Submission & Final Synthesis**
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant User as End User
-    participant App as Backend Agent Host
-    participant API as OpenAI Model (/chat/completions)
-    participant Tool as Internal Database / API
+    participant App as Agent Host
+    participant API as OpenAI Model
 
-    User->>App: "What is the status of Order #8821?"
-    App->>API: POST messages=[User], tools=[get_order_status]
-    Note over API: Model recognizes query matches get_order_status schema.<br/>Emits tool call proposal.
-    API-->>App: HTTP 200 OK<br/>finish_reason: "tool_calls"<br/>tool_calls: [{id: "call_abc", name: "get_order_status", args: '{"order_id": 8821}'}]
-    
-    App->>App: Step 1: Parse & validate args with Pydantic/Zod<br/>Step 2: Verify user permissions
-    App->>Tool: Execute: get_order_status(8821)
-    Tool-->>App: Returns: { status: "Shipped", carrier: "FedEx", eta: "Tomorrow" }
-    
-    App->>API: POST messages=[User, Assistant(tool_calls), Tool(call_abc, status)]
-    Note over API: Model ingests tool output and synthesizes natural response.
-    API-->>App: HTTP 200 OK<br/>finish_reason: "stop"<br/>content: "Order #8821 has shipped via FedEx and will arrive tomorrow."
-    App-->>User: "Order #8821 has shipped via FedEx and will arrive tomorrow."
+    App->>API: POST [User, Assistant(calls), Tool(call_abc)]
+    Note over API: Synthesizes natural language response
+    API-->>App: finish_reason="stop" ("Shipped via FedEx")
+    App-->>User: "Order #8821 shipped via FedEx."
 ```
 
 ### The Multi-Turn Agentic Recursion Guard
@@ -45,18 +53,10 @@ Models may emit multiple sequential tool calls before terminating. To prevent ru
 
 ```mermaid
 flowchart TD
-    start["Inbound User Request"] --> loopInit["Initialize: iteration = 0, max_iterations = 5"]
-    loopInit --> callModel["POST /v1/chat/completions with Tools"]
-    
-    callModel --> checkFinish{"finish_reason?"}
-    checkFinish -->|"stop"| emitUser["Return Text Response to User"]
-    checkFinish -->|"tool_calls"| checkLimit{"iteration < max_iterations?"}
-    
-    checkLimit -->|No: Limit Exceeded| errorAbort["Abort Loop: Raise MaxIterationsExceededError<br/>Alert ops & return graceful fallback"]
-    checkLimit -->|Yes| execTool["Execute Local Tool Functions in Parallel"]
-    
-    execTool --> appendHistory["Append: Assistant(tool_calls) + Tool(outputs)"]
-    appendHistory --> incIter["iteration += 1"] --> callModel
+    callApi["POST /chat (iter=0, max=5)"] -->|stop| out["Return Text"]
+    callApi -->|tool_calls| lim{"iter < max?"}
+    lim -->|No| abort["Abort Loop"]
+    lim -->|Yes| callApi
 ```
 
 ---
@@ -87,21 +87,16 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as Backend Service (No Loop Guard)
-    participant Model as GPT-4o Model
-    participant DB as Knowledge Base Search
+    participant Client as Backend (No Guard)
+    participant Model as GPT-4o
+    participant DB as KB Search
 
     Client->>Model: "Find warranty for Model X"
-    Model-->>Client: tool_call: search_docs("Model X warranty")
+    Model-->>Client: search_docs("Model X warranty")
     Client->>DB: search_docs("Model X warranty")
-    DB-->>Client: Returns [] (0 results)
+    DB-->>Client: [] (0 results)
     Client->>Model: tool_result: []
-    Note over Model: Hallucinates that altering keyword will work.<br/>Proposes another search.
-    Model-->>Client: tool_call: search_docs("Model X replacement policy")
-    Client->>DB: search_docs("Model X replacement policy")
-    DB-->>Client: Returns []
-    Client->>Model: tool_result: []
-    Note over Client,Model: Loop repeats 1,420 times uninterrupted!<br/>Billed $320 across 4 minutes.
+    Note over Client,Model: Tweaks query & loops 1,420 times ($320 in 4m!)
 ```
 
 ### The Architectural Hardening & Fix

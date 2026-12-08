@@ -21,13 +21,21 @@ Module 00 showed pretraining turning random weights into a fluent (if not yet in
 
 At the scale modern LLMs are pretrained (hundreds of billions to trillions of tokens), almost none of it is hand-curated. The dominant real source is **Common Crawl** — a nonprofit that has been crawling and archiving a large fraction of the public web since 2008, publishing petabytes of raw HTML dumps for free. Common Crawl itself is not filtered for quality or deduplicated; it's the raw material. Real pretraining pipelines (CCNet, used to build data for RoBERTa and LLaMA; the pipelines behind GPT-3's and PaLM's training sets; RefinedWeb; FineWeb) each run their own version of the same core stages:
 
+**Phase 1: Extraction & Exact Deduplication**
+
 ```mermaid
 flowchart TD
-    CC["Raw Common Crawl Dump (Petabytes: HTML, boilerplate, spam, all languages)"] --> EXT["Text Extraction and Language Filter (Strip HTML/JS/CSS, fastText classifier)"]
-    EXT --> EX["Pass 1: Exact Deduplication (Hash set / SHA-256 on byte-identical text)"]
-    EX --> ND["Pass 2: Near-Duplicate Detection (Word shingles + MinHash / LSH at scale)"]
-    ND --> QF["Pass 3: Quality Heuristic Filtering (Length, alpha ratio, repetition, ML classifiers)"]
-    QF --> OUT["Clean Training Corpus (Fed to Stage 1 Pretraining, Module 00)"]
+    CC["Raw Common Crawl Dump (Petabytes: HTML, spam)"] --> EXT["Text Extraction & Language Filter (Strip HTML/JS, fastText)"]
+    EXT --> EX["Pass 1: Exact Deduplication (SHA-256 hash set)"]
+```
+
+**Phase 2: Near-Duplicate & Quality Filtering**
+
+```mermaid
+flowchart TD
+    EX2["Exact-Deduped Text"] --> ND["Pass 2: Near-Duplicate Detection (Shingles + MinHash / LSH)"]
+    ND --> QF["Pass 3: Quality Heuristic Filtering (Length, alpha ratio, repetition)"]
+    QF --> OUT["Clean Training Corpus (Stage 1 Pretraining, Module 00)"]
 ```
 
 This module verifies the deduplication and quality-filtering passes on a synthetic toy corpus small enough to read every line of, in three separate passes so each technique's real effect is visible in isolation (`14` raw lines $\rightarrow$ `12` after exact dedup $\rightarrow$ `11` after near-dup $\rightarrow$ `7` clean lines).
@@ -242,18 +250,16 @@ An ML platform team ingested 12 consecutive monthly Common Crawl snapshots to bu
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Crawl as Monthly Common Crawl Snapshots
-    participant Exact as Exact SHA-256 Filter
-    participant Train as Stage 1 Training Cluster
+    participant Ingest as Crawl + SHA-256 Filter
+    participant Train as Stage 1 Cluster
     participant Eval as Memorization Probe
 
-    Crawl->>Exact: Feeds 12 monthly snapshots with updated crawl date banners
-    Exact-->>Train: Drops only 8% exact matches and forwards 42% near-duplicate mirrors
+    Ingest->>Train: Drop 8% exact matches, pass 42% near-dups
     loop 500B Token Pretraining
-        Train->>Train: Encounters identical product and legal disclaimers hundreds of times
+        Train->>Train: See identical legal disclaimers repeatedly
     end
-    Train->>Eval: Evaluates generation diversity and regurgitation rate
-    Eval-->>Train: CRITICAL - Model emits verbatim scraped templates and wastes 42% of FLOPs
+    Train->>Eval: Evaluate generation diversity & regurgitation
+    Eval-->>Train: CRITICAL - Verbatim templates, 42% FLOPs wasted
 ```
 
 ### Root Cause Analysis
