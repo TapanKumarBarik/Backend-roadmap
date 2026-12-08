@@ -177,7 +177,7 @@ $$R_k \boldsymbol{\phi}_k = \boldsymbol{\rho}_k \implies \boldsymbol{\phi}_k = R
 
 The PACF at lag $k$ is the scalar element $\phi_{k,k}$. Using Cramer's Rule:
 
-$$\phi_{k,k} = \frac{\det(R_k^* Xiong)}{\det(R_k)}$$
+$$\phi_{k,k} = \frac{\det(R_k^*)}{\det(R_k)}$$
 
 where $R_k^*$ is the matrix $R_k$ with its $k$-th column replaced by the vector $\boldsymbol{\rho}_k$.
 

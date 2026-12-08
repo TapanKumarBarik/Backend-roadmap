@@ -68,6 +68,19 @@ function stashMathOutsideCode(md, store) {
       disp = [];
       continue;
     }
+    // "$$\begin{bmatrix}" ... "\end{bmatrix}$$": display math whose "$$" share its first and last lines. Left to Markdown, its lines are text: a
+    // line that is only "=" turns the lines above it into a heading, and a "\\" row break loses a backslash. It ends at the first line ending in "$$",
+    // before any blank line.
+    const open = /^\s*\$\$(?!\$)(.*)$/.exec(line);
+    if (open && open[1].trim() && !open[1].includes('$$')) {
+      let end = i + 1;
+      while (end < lines.length && lines[end].trim() && !/\$\$\s*$/.test(lines[end])) end++;
+      if (end < lines.length && lines[end].trim()) {
+        out.push(push([open[1], ...lines.slice(i + 1, end), lines[end].replace(/\$\$\s*$/, '')].join('\n'), true));
+        i = end;
+        continue;
+      }
+    }
     out.push(line.replace(CODE_SPAN, (m, code) => (code ? m : replaceInline(m))));
   }
 

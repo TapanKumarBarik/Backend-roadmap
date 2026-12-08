@@ -52,6 +52,35 @@ test('inline and display LaTeX math keep underscores intact without <em> manglin
   assert.match(html, /\\sum_\{l=1\}/);
 });
 
+test('display math whose "$$" share its first and last lines is one formula: a lone "=" line is not a heading, "\\\\" keeps both backslashes', () => {
+  const md = [
+    'The Yule-Walker equations:',
+    '',
+    '$$\\begin{bmatrix}',
+    '1 & \\rho_1 \\\\',
+    '\\rho_1 & 1',
+    '\\end{bmatrix}',
+    '=',
+    '\\begin{bmatrix}',
+    '\\rho_1 \\\\',
+    '\\rho_2',
+    '\\end{bmatrix}$$',
+    '',
+    'After it, $x_1$ and *text*.'
+  ].join('\n');
+  const html = renderMarkdownDoc(md);
+  assert.doesNotMatch(html, /<h1/);
+  const tex = [...html.matchAll(/data-math="([^"]*)" data-math-display="true"/g)].map((m) => m[1]);
+  assert.equal(tex.length, 1, 'one display formula');
+  assert.match(tex[0], /^\\begin\{bmatrix\}\n1 &amp; \\rho_1 \\\\\n/);
+  assert.match(tex[0], /\n=\n/);
+  assert.match(tex[0], /\\rho_2\n\\end\{bmatrix\}$/);
+  assert.match(html, /class="math-inline"/);
+  assert.match(html, /<em>text<\/em>/, 'the Markdown after the formula is still Markdown');
+  // a "$$" line that is never closed before a blank line is left alone
+  assert.doesNotMatch(renderMarkdownDoc('$$a + b\n\nmore'), /data-math-display/);
+});
+
 test('literal currency amounts and inline code variables are not treated as math', () => {
   const md = 'Scaling costs $1,000 to $500 per month, or `$HOME` / `$N` in bash, plus \\$99 flat.';
   const html = renderMarkdownDoc(md);
