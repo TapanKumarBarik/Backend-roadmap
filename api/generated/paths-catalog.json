@@ -638,7 +638,7 @@
   "id": "low-level-design",
   "title": "Low-level design",
   "topic": "Code design",
-  "minutes": 2001,
+  "minutes": 2006,
   "files": [
    "lld/00-programming-basics-python-and-csharp/README.md",
    "lld/01-classes-objects-and-oop-building-blocks/README.md",
@@ -808,7 +808,7 @@
   "id": "lld-interview-sprint",
   "title": "LLD Interview Sprint",
   "topic": "Code design",
-  "minutes": 1227,
+  "minutes": 1232,
   "files": [
    "lld/24-oop-interview-questions/01-the-four-pillars-answered-well/README.md",
    "lld/24-oop-interview-questions/02-classes-objects-constructors-and-lifetime/README.md",
