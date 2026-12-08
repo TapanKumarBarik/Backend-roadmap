@@ -1,0 +1,48 @@
+{
+  "title": "Longest Increasing Subarray",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/07-subarrays/README.md",
+  "description": "Find the length of the longest strictly increasing run, carrying the run length from one index to the next.",
+  "related": [
+    {
+      "slug": "longest-increasing-subsequence",
+      "why": "The subsequence version: gaps allowed, and much harder."
+    },
+    {
+      "slug": "max-sum-contiguous-subarray",
+      "why": "Another best subarray found by carrying one value per index."
+    },
+    {
+      "slug": "even-sum-subarrays",
+      "why": "Counting subarrays grouped by where they end."
+    }
+  ],
+  "statement": "Write `longest_increasing_run(nums)`. Return the length of the longest **subarray** (contiguous) in which every value is **strictly greater** than the one before it.\n\n- `0 <= len(nums) <= 10**5`. An empty list has no run: return 0.\n- A single value is an increasing run of length 1.\n- The large tests have 100,000 values: extending a run from every start is too slow.\n\n**Examples**\n\n```python\nlongest_increasing_run([1, 3, 5, 4, 7])   # 3\nlongest_increasing_run([2, 2, 2])         # 1\nlongest_increasing_run([5, 4, 3])         # 1\nlongest_increasing_run([])                # 0\n```\n\nIn the first example, the run is [1, 3, 5]. A **subsequence** such as [1, 3, 4, 7] does not count: it skips the 5.",
+  "starter": "def longest_increasing_run(nums):\n    \"\"\"Length of the longest strictly increasing subarray.\"\"\"\n    ...\n",
+  "tests": [
+    "assert longest_increasing_run([1, 3, 5, 4, 7]) == 3",
+    "assert longest_increasing_run([2, 2, 2]) == 1, \"equal values do not increase\"",
+    "assert longest_increasing_run([5, 4, 3]) == 1, \"each value alone is a run of 1\"",
+    "assert longest_increasing_run([]) == 0, \"no values, no run\"",
+    "assert longest_increasing_run([7]) == 1",
+    "assert longest_increasing_run([1, 2, 3, 4]) == 4, \"the run can end at the last value\"",
+    "assert longest_increasing_run([3, 1, 2, 3, 0, 1]) == 3",
+    "assert longest_increasing_run([1, 3, 2, 4, 3, 5]) == 2, \"a subsequence of length 4 exists, but runs are contiguous\"",
+    "assert longest_increasing_run([-5, -3, -1, -2]) == 3",
+    "assert longest_increasing_run([1, 2, 2, 3, 4]) == 3, \"the 2, 2 breaks the run\"",
+    "nums = [2, 1, 3]",
+    "assert longest_increasing_run(nums) == 2 and nums == [2, 1, 3]",
+    "assert longest_increasing_run(list(range(10**5))) == 10**5, \"100,000 values in one run: one pass\"",
+    "assert longest_increasing_run(list(range(10**5, 0, -1))) == 1",
+    "saw = [i % 1000 for i in range(10**5)]",
+    "assert longest_increasing_run(saw) == 1000"
+  ],
+  "hints": [
+    "Group the runs by where they **end**. The longest increasing run ending at index i is easy to get from the one ending at i - 1.",
+    "If `nums[i] > nums[i - 1]`, the run ending at i is one longer than the run ending at i - 1; otherwise a new run of length 1 starts at i.",
+    "Carry the current run length in one variable and keep the best seen. Update the best at every index, so a run that reaches the end of the list is counted. One pass: O(n) time, O(1) extra space."
+  ],
+  "solution": "def longest_increasing_run(nums):\n    if not nums:\n        return 0\n    best = run = 1                   # run = length ending at index i\n    for i in range(1, len(nums)):\n        run = run + 1 if nums[i] > nums[i - 1] else 1\n        best = max(best, run)\n    return best\n",
+  "explanation": "**The idea.** Group the runs by their last index. The longest increasing run ending at i either extends the one ending at i - 1 (when `nums[i] > nums[i - 1]`) or is just `nums[i]` on its own. So one number, the current run length, carries everything you need from one index to the next, and the answer is the largest value it reaches.\n\n**Complexity.** One pass, O(n) time, O(1) extra space. Extending a run from every start is O(n²) on an increasing list: 5 × 10⁹ steps for the large test.\n\n**Where it is used.** \"Longest streak\" questions: the longest stretch of days with rising sales, consecutive successful deploys, an unbroken chain of increasing version numbers. Contrast it with the longest increasing **subsequence**, where gaps are allowed and the best answer needs dynamic programming or binary search: the same words, a very different problem.\n\n**Mistakes to avoid.** Using `>=`, which lets equal values continue a run. Resetting the run to 0 instead of 1. Updating `best` only when a run breaks, which misses a run that lasts to the end of the list. Comparing with the first value of the run instead of the one just before."
+}

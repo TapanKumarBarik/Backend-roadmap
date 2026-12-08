@@ -1,0 +1,51 @@
+{
+  "title": "Even Sum Subarrays",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/07-subarrays/README.md",
+  "description": "Count the subarrays with an even sum among 2 × 10^10 candidates, by carrying even and odd counts from each index to the next (online assessment).",
+  "related": [
+    {
+      "slug": "longest-increasing-subarray",
+      "why": "The same \"group by where it ends\" idea, carrying one length."
+    },
+    {
+      "slug": "subarray-sum-equals-k",
+      "why": "Counting subarrays with a given sum, with prefix sums and a hash map."
+    },
+    {
+      "slug": "sum-of-all-subarrays",
+      "why": "Another question about all subarrays answered without listing them."
+    },
+    {
+      "slug": "rotate-and-query",
+      "why": "The previous lecture's online-assessment problem: big input, one pass."
+    }
+  ],
+  "statement": "Write `count_even_sum_subarrays(nums)`. Return how many non-empty subarrays (contiguous pieces) of `nums` have an **even** sum.\n\n- `1 <= len(nums) <= 2 * 10**5`, and each value is between `-10**9` and `10**9`.\n- An online-assessment problem: the large tests have 200,000 values, about 2 × 10¹⁰ subarrays. Checking them one by one runs out of time.\n\n**Examples**\n\n```python\ncount_even_sum_subarrays([1, 2, 3])    # 2\ncount_even_sum_subarrays([2, 4])       # 3\ncount_even_sum_subarrays([1, 1])       # 1\ncount_even_sum_subarrays([-3, 5, 2])   # 3\n```\n\nFor `[1, 2, 3]` the sums are 1, 3, 6, 2, 5 and 3: two of them, 6 and 2, are even.",
+  "starter": "def count_even_sum_subarrays(nums):\n    \"\"\"How many non-empty subarrays have an even sum.\"\"\"\n    ...\n",
+  "tests": [
+    "assert count_even_sum_subarrays([1, 2, 3]) == 2, \"[1, 2, 3] and [2]\"",
+    "assert count_even_sum_subarrays([2, 4]) == 3, \"all even: every subarray\"",
+    "assert count_even_sum_subarrays([1, 1]) == 1, \"only [1, 1]\"",
+    "assert count_even_sum_subarrays([-3, 5, 2]) == 3, \"negative odd values are odd too\"",
+    "assert count_even_sum_subarrays([7]) == 0",
+    "assert count_even_sum_subarrays([0]) == 1, \"0 is even\"",
+    "assert count_even_sum_subarrays([1, 2, 1, 2]) == 4",
+    "assert count_even_sum_subarrays([-2, -4, -6]) == 6",
+    "nums = [1, 2, 3]\ncount_even_sum_subarrays(nums)",
+    "assert nums == [1, 2, 3]",
+    "n = 2 * 10**5",
+    "assert count_even_sum_subarrays([2] * n) == n * (n + 1) // 2, \"200,000 even values: 20,000,100,000 subarrays\"",
+    "assert count_even_sum_subarrays([-(10**9) + 1] * n) == 10**10, \"all odd: the even-length subarrays\"",
+    "mixed = [(i * 7919) % 1001 - 500 for i in range(n)]\neven_prefixes, odd_prefixes, s = 1, 0, 0\nfor x in mixed:\n    s += x\n    if s % 2 == 0:\n        even_prefixes += 1\n    else:\n        odd_prefixes += 1\nwant = even_prefixes * (even_prefixes - 1) // 2 + odd_prefixes * (odd_prefixes - 1) // 2",
+    "assert count_even_sum_subarrays(mixed) == want, \"200,000 mixed values in one pass\""
+  ],
+  "hints": [
+    "Group the subarrays by where they **end**. For index i, keep two numbers: how many subarrays ending at i have an even sum, and how many an odd sum.",
+    "Moving from i - 1 to i, every subarray ending at i - 1 is extended by `nums[i]`, and there is one new subarray, `[nums[i]]` alone. An even `nums[i]` keeps each sum's parity; an odd one flips it.",
+    "If `nums[i]` is even: `even, odd = even + 1, odd`. If it is odd: `even, odd = odd, even + 1`. Add `even` to the answer at every index. One pass: O(n) time, O(1) extra space."
+  ],
+  "solution": "def count_even_sum_subarrays(nums):\n    even = odd = 0                   # subarrays ending here, by parity\n    total = 0\n    for x in nums:\n        if x % 2 == 0:               # parity unchanged, plus [x] (even)\n            even, odd = even + 1, odd\n        else:                        # parity flips, plus [x] (odd)\n            even, odd = odd, even + 1\n        total += even\n    return total\n",
+  "explanation": "**The idea.** Group the subarrays by their last index and carry two counts: how many of the subarrays ending at the previous index have an even sum and how many have an odd sum. The subarrays ending at i are those, each extended by `nums[i]`, plus `[nums[i]]` alone. Adding an even value keeps every parity; adding an odd value flips every parity. So the two counts update in O(1), and the answer is the sum of the even counts over all indexes.\n\n**Complexity.** One pass: O(n) time, O(1) extra space. Checking every subarray, even with a running sum, is O(n²): about 2 × 10¹⁰ steps for the large tests. Another O(n) route counts **prefix sums** by parity: a subarray's sum is even exactly when the prefix sums at its two ends have the same parity, so the answer is C(e, 2) + C(o, 2) for e even and o odd prefixes, including the empty prefix. That is the next lecture's tool.\n\n**Where it is used.** Counting ranges with a property that composes simply (parity, sign, a remainder) is common in analytics and in competitive programming; the \"carry counts by end index\" pattern also counts subarrays with a sum divisible by k, using k counts instead of two.\n\n**Mistakes to avoid.** Forgetting the new one-item subarray at each step (the + 1). Swapping the counts when `nums[i]` is even. In JavaScript, Java or C++, testing oddness with `x % 2 == 1`: for negative odd numbers the remainder is -1 there, so -3 would count as even; test `x % 2 != 0` instead (Python's `%` already gives 1)."
+}

@@ -1,0 +1,46 @@
+{
+  "title": "XOR of All Subarray XORs",
+  "topic": "math-and-bits",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/07-subarrays/README.md",
+  "description": "Combine the XORs of every subarray by asking whether each value appears an odd or an even number of times.",
+  "related": [
+    {
+      "slug": "sum-of-all-subarrays",
+      "why": "The same contribution count, with addition instead of XOR."
+    },
+    {
+      "slug": "single-number",
+      "why": "x ^ x = 0: values that appear an even number of times cancel out."
+    },
+    {
+      "slug": "all-subarrays",
+      "why": "The subarrays themselves, listed one by one."
+    }
+  ],
+  "statement": "For every non-empty subarray of `nums`, compute the XOR of its values. Write `xor_of_subarray_xors(nums)`: return the XOR of all those results.\n\n- `1 <= len(nums) <= 10**5`, and each value is between `0` and `10**9`.\n- The large tests have 100,000 values: there are about 5 × 10⁹ subarrays.\n\n**Examples**\n\n```python\nxor_of_subarray_xors([1, 2, 3])      # 2\nxor_of_subarray_xors([4, 5, 7, 5])   # 0\nxor_of_subarray_xors([9])            # 9\n```\n\nFor `[1, 2, 3]` the subarray XORs are 1, 3, 0, 2, 1 and 3, and 1 ^ 3 ^ 0 ^ 2 ^ 1 ^ 3 = 2.",
+  "starter": "def xor_of_subarray_xors(nums):\n    \"\"\"XOR of the XOR of every non-empty subarray.\"\"\"\n    ...\n",
+  "tests": [
+    "assert xor_of_subarray_xors([1, 2, 3]) == 2",
+    "assert xor_of_subarray_xors([4, 5, 7, 5]) == 0, \"an even length: every value appears an even number of times\"",
+    "assert xor_of_subarray_xors([9]) == 9",
+    "assert xor_of_subarray_xors([8, 8]) == 0",
+    "assert xor_of_subarray_xors([1, 2, 3, 4, 5]) == 7, \"odd length: the values at even positions, 1 ^ 3 ^ 5\"",
+    "assert xor_of_subarray_xors([6, 0, 6]) == 0, \"6 ^ 6 cancels\"",
+    "assert xor_of_subarray_xors([5, 9, 12]) == 5 ^ 12",
+    "assert xor_of_subarray_xors([2, 2, 2, 2, 2, 2]) == 0",
+    "nums = [1, 2, 3]\nxor_of_subarray_xors(nums)",
+    "assert nums == [1, 2, 3]",
+    "odd = [(i * 7919 + 13) % (10**9 + 1) for i in range(10**5 - 1)]\nwant = 0\nfor i in range(0, len(odd), 2):\n    want ^= odd[i]",
+    "assert xor_of_subarray_xors(odd) == want, \"99,999 values: decide each value by the parity of its count\"",
+    "even = [(i * 104729) % 10**9 for i in range(10**5)]",
+    "assert xor_of_subarray_xors(even) == 0"
+  ],
+  "hints": [
+    "XOR is like addition where pairs cancel: x ^ x = 0. So in the final answer, a value appearing an even number of times disappears, and one appearing an odd number of times survives once.",
+    "Value `nums[i]` appears in (i + 1) × (n - i) subarrays, as in the sum version. Only its parity matters.",
+    "XOR together the values whose count (i + 1) × (n - i) is odd. (Looking closer: (i + 1) + (n - i) = n + 1, so when n is even one factor is always even and the answer is 0; when n is odd the count is odd exactly at the even indexes.)"
+  ],
+  "solution": "def xor_of_subarray_xors(nums):\n    n = len(nums)\n    result = 0\n    for i, x in enumerate(nums):\n        if (i + 1) * (n - i) % 2 == 1:   # in an odd number of subarrays\n            result ^= x\n    return result\n",
+  "explanation": "**The idea.** The contribution technique again, with XOR. Value `nums[i]` is in (i + 1)(n - i) subarrays, so it is XORed into the answer that many times. Because x ^ x = 0, an even count cancels completely and an odd count leaves x once. So the answer is the XOR of the values whose count is odd.\n\n**A shortcut.** The two factors add up to n + 1. If n is even, n + 1 is odd, so one factor is even and every count is even: the answer is always 0. If n is odd, both factors are odd exactly when i is even: the answer is the XOR of the values at even indexes.\n\n**Complexity.** One pass, O(n) time, O(1) extra space; the brute force over all subarrays is O(n²) with a running XOR, too slow for 10⁵ values.\n\n**Where it is used.** Parity arguments like this one appear in checksums (a single parity bit detects any odd number of flipped bits), in RAID parity across disks, and in many interview puzzles where XOR cancels pairs.\n\n**Mistakes to avoid.** XORing the values at even indexes even when n is even: then the answer must be 0. Using the count `i * (n - i)`, which is off by one. Adding the values instead of XORing them."
+}

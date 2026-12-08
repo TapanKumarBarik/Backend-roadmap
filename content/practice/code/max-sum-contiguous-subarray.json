@@ -1,0 +1,56 @@
+{
+  "title": "Max Sum Contiguous Subarray",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/07-subarrays/README.md",
+  "description": "Find the largest sum of any non-empty contiguous subarray in one pass with Kadane's algorithm, including when every value is negative.",
+  "related": [
+    {
+      "slug": "best-time-to-buy-and-sell-stock",
+      "why": "Kadane on the daily price changes, in disguise."
+    },
+    {
+      "slug": "longest-increasing-subarray",
+      "why": "Another best subarray found by carrying one value per index."
+    },
+    {
+      "slug": "sum-of-all-subarrays",
+      "why": "A total over all subarrays instead of the best one."
+    },
+    {
+      "slug": "minimum-size-subarray-sum",
+      "why": "A best subarray under a sum condition, with two pointers."
+    }
+  ],
+  "statement": "Write `max_subarray_sum(nums)`. Return the largest sum of any **non-empty** subarray (contiguous piece) of `nums`.\n\n- `1 <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- The subarray must contain at least one value, so if every value is negative the answer is negative.\n- The large tests have 100,000 values: trying every subarray is too slow.\n\n**Examples**\n\n```python\nmax_subarray_sum([-2, 1, -3, 4, -1, 2, 1, -5, 4])\n# 6, from [4, -1, 2, 1]\nmax_subarray_sum([-3, -1, -2])    # -1\nmax_subarray_sum([5, -1, 5])      # 9\n```",
+  "starter": "def max_subarray_sum(nums):\n    \"\"\"Largest sum of a non-empty contiguous subarray.\"\"\"\n    ...\n",
+  "tests": [
+    "assert max_subarray_sum([-2, 1, -3, 4, -1, 2, 1, -5, 4]) == 6, \"[4, -1, 2, 1]\"",
+    "assert max_subarray_sum([-3, -1, -2]) == -1, \"all negative: the best is one value, not the empty subarray\"",
+    "assert max_subarray_sum([5, -1, 5]) == 9, \"a small dip is worth crossing\"",
+    "assert max_subarray_sum([5, -6, 5]) == 5, \"a big dip is not\"",
+    "assert max_subarray_sum([7]) == 7",
+    "assert max_subarray_sum([-7]) == -7",
+    "assert max_subarray_sum([1, 2, 3]) == 6, \"all positive: the whole list\"",
+    "assert max_subarray_sum([0, 0, 0]) == 0",
+    "assert max_subarray_sum([-1, 0, -2]) == 0",
+    "assert max_subarray_sum([2, -3, 4, -1, 2, -6, 3]) == 5, \"[4, -1, 2]\"",
+    "assert max_subarray_sum([-5, 10**9, -1, 10**9]) == 2 * 10**9 - 1",
+    "nums = [3, -2, 3]",
+    "assert max_subarray_sum(nums) == 4 and nums == [3, -2, 3]",
+    "n = 10**5",
+    "assert max_subarray_sum([-(10**9)] * n) == -(10**9)",
+    "assert max_subarray_sum([1] * n) == n",
+    "wave = [(i * 7919) % 2001 - 1000 for i in range(n)]\nbest = here = wave[0]\nfor x in wave[1:]:\n    here = max(x, here + x)\n    best = max(best, here)",
+    "assert max_subarray_sum(wave) == best, \"100,000 mixed values in one pass\"",
+    "dip = [10**9] * 1000 + [-1] * 98000 + [10**9] * 1000",
+    "assert max_subarray_sum(dip) == 2 * 10**12 - 98000, \"worth crossing a long shallow dip\""
+  ],
+  "hints": [
+    "Group the subarrays by where they end. What is the best sum of a subarray that ends exactly at index i?",
+    "It is either `nums[i]` alone, or `nums[i]` added to the best sum ending at i - 1. The second is better exactly when that previous best is positive.",
+    "Keep `here` (best sum ending here) and `best` (best anywhere), both starting at `nums[0]`, not 0, because the subarray must be non-empty. One pass: O(n) time, O(1) extra space."
+  ],
+  "solution": "def max_subarray_sum(nums):\n    here = best = nums[0]            # non-empty: start from a real value\n    for x in nums[1:]:\n        here = x if here < 0 else here + x\n        best = max(best, here)\n    return best\n",
+  "explanation": "**The idea.** This is **Kadane's algorithm**. Let `here` be the best sum of a subarray ending exactly at the current index. A subarray ending at i is either `nums[i]` alone or extends a subarray ending at i - 1, and the best way to extend is from the best one ending at i - 1. So `here` becomes `nums[i]` if the previous `here` is negative (a negative past only lowers the sum), and `here + nums[i]` otherwise. Every subarray ends somewhere, so the best of all `here` values is the answer.\n\n**Complexity.** One pass: O(n) time, O(1) extra space. Trying every subarray with a running sum is O(n²), 5 × 10⁹ steps for the large tests; adding each one up from scratch is O(n³).\n\n**Where it is used.** The best (or, with the comparisons flipped, the worst) stretch of a time series: price changes, profit and loss, scores along a DNA sequence. Run on the column sums of every pair of rows, it finds the best rectangle in a grid in O(n³).\n\n**Mistakes to avoid.** Starting `here` or `best` at 0: for an all-negative list that returns 0, the sum of the empty subarray, which is not allowed here. Writing `here = max(0, here + x)`: the same mistake in another form. Updating `best` before `here`, which is always one step behind."
+}

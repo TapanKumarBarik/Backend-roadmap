@@ -19,7 +19,7 @@
 |---|---|---|---|
 | Maximum Difference | Code | Easy | *Soon* |
 | Optimal Partitioning | Code | Easy | *Soon* |
-| Sum of All Subarrays | Code | Easy | *Soon* |
+| Sum of All Subarrays | Code | Easy | [Solve it now](/practice/code/sum-of-all-subarrays/) |
 
 ---
 

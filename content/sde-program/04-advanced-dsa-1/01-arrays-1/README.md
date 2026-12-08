@@ -19,7 +19,7 @@
 |---|---|---|---|
 | Maximum Absolute Difference | Code | Medium | *Soon* |
 | Rain Water Trapped | Code | Medium | *Soon* |
-| Max Sum Contiguous Subarray | Code | Easy | *Soon* |
+| Max Sum Contiguous Subarray | Code | Easy | [Solve it now](/practice/code/max-sum-contiguous-subarray/) |
 | Merge Intervals | Code | Medium | [Solve it now](/practice/code/merge-intervals/) |
 | First Missing Integer | Code | Medium | *Soon* |
 | Add One To Number | Code | Easy | *Soon* |

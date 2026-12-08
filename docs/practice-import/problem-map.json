@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 698,
-    "exists": 62
+    "todo": 696,
+    "exists": 64
   },
   "problems": [
     {
@@ -736,8 +736,8 @@
       "companies": [],
       "description": "Find the maximum sum of any contiguous non-empty subarray (Kadane's algorithm).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "max-sum-contiguous-subarray",
+      "status": "exists"
     },
     {
       "slug": "maximum-minimum-magic",
@@ -1396,8 +1396,8 @@
       "companies": [],
       "description": "Return the sum of all subarray sums of the array using each element's contribution count.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "sum-of-all-subarrays",
+      "status": "exists"
     },
     {
       "slug": "sum-the-difference",

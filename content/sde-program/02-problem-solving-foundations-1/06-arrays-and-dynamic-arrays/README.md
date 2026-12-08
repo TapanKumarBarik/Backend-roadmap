@@ -1135,11 +1135,11 @@ The problem map sets these for this lecture's day:
 | MAX - MIN | Code | Beginner | [Solve it now](/practice/code/max-and-min/) (as Max and Min) |
 | Max Min | Code | Beginner | [Solve it now](/practice/code/max-and-min/) (as Max and Min) |
 | Leaders in an Array | Code | Beginner | [Solve it now](/practice/code/leaders-in-an-array/) |
-| Max Sum Contiguous Subarray | Code | Intermediate | With the next lecture, [Subarrays](../07-subarrays/README.md) |
+| Max Sum Contiguous Subarray | Code | Intermediate | [Solve it now](/practice/code/max-sum-contiguous-subarray/) (the next lecture, [Subarrays](../07-subarrays/README.md), teaches the method) |
 | Multiple Left Rotations | Code | Beginner | [Solve it now](/practice/code/multiple-left-rotations-of-the-array/) |
 | Noble Integer | Code | Intermediate | [Solve it now](/practice/code/noble-integer/) |
 | Reverse the Array | Code | Beginner | [Solve it now](/practice/code/reverse-the-array/) |
-| Subarray with Least Average | Code | Intermediate | With the prefix sum lectures, [Prefix Sums and Carry Forward 1](../08-prefix-sums-and-carry-forward-1/README.md) |
+| Subarray with Least Average | Code | Intermediate | With the prefix sum lectures, [Prefix Sums and Carry Forward 2](../09-prefix-sums-and-carry-forward-2/README.md) |
 
 And one more for the rest of the lecture:
 

@@ -1,0 +1,49 @@
+{
+  "title": "Sum of All Subarrays",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/07-subarrays/README.md",
+  "description": "Add up the sums of every subarray in one pass, by counting how many subarrays contain each value.",
+  "related": [
+    {
+      "slug": "xor-of-all-subarrays",
+      "why": "The same counting, with XOR instead of addition: only the parity of the count matters."
+    },
+    {
+      "slug": "all-subarrays",
+      "why": "The subarrays this total is over, listed one by one."
+    },
+    {
+      "slug": "range-sum",
+      "why": "Another sum over many terms turned into one formula."
+    },
+    {
+      "slug": "subarray-sum-equals-k",
+      "why": "Counting the subarrays with one particular sum, using prefix sums."
+    }
+  ],
+  "statement": "Write `sum_of_all_subarrays(nums)`. For every non-empty subarray (contiguous piece) of `nums`, take its sum; return the total of all those sums.\n\n- `1 <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- There are about 5 × 10⁹ subarrays for the largest input: you cannot visit them one by one.\n- Return the exact total (Python integers do not overflow).\n\n**Examples**\n\n```python\nsum_of_all_subarrays([1, 2, 3])   # 20\nsum_of_all_subarrays([2, 5, 1])   # 29\nsum_of_all_subarrays([-1, -2])    # -6\n```\n\nFor `[1, 2, 3]`: 1 + 3 + 6 + 2 + 5 + 3 = 20.",
+  "starter": "def sum_of_all_subarrays(nums):\n    \"\"\"Total of the sums of every non-empty subarray.\"\"\"\n    ...\n",
+  "tests": [
+    "assert sum_of_all_subarrays([1, 2, 3]) == 20, \"1 + 3 + 6 + 2 + 5 + 3\"",
+    "assert sum_of_all_subarrays([2, 5, 1]) == 29",
+    "assert sum_of_all_subarrays([-1, -2]) == -6, \"-1 + -3 + -2\"",
+    "assert sum_of_all_subarrays([7]) == 7",
+    "assert sum_of_all_subarrays([5, -5]) == 0, \"5 + 0 + -5\"",
+    "assert sum_of_all_subarrays([3, 1, 4, 1, 5]) == 92",
+    "assert sum_of_all_subarrays([10**9] * 3) == 10 * 10**9, \"counts 3, 4, 3\"",
+    "nums = [1, 2, 3]\nsum_of_all_subarrays(nums)",
+    "assert nums == [1, 2, 3]",
+    "n = 10**5",
+    "assert sum_of_all_subarrays([1] * n) == n * (n + 1) * (n + 2) // 6, \"100,000 values: count contributions, do not list subarrays\"",
+    "wave = [(i * 7919) % 2001 - 1000 for i in range(n)]\npp = [0]\nfor x in wave:\n    pp.append(pp[-1] + x)\nwant = sum((2 * j - n) * pp[j] for j in range(n + 1))",
+    "assert sum_of_all_subarrays(wave) == want, \"negative and positive values, n = 100,000\""
+  ],
+  "hints": [
+    "Do not visit the subarrays. Ask instead: how many subarrays contain `nums[i]`? Each of them adds `nums[i]` once to the total.",
+    "A subarray contains index i when it starts at one of 0, 1, ..., i (that is i + 1 choices) and ends at one of i, i + 1, ..., n - 1 (n - i choices).",
+    "So the total is the sum over i of `nums[i] * (i + 1) * (n - i)`. One pass: O(n) time, O(1) extra space."
+  ],
+  "solution": "def sum_of_all_subarrays(nums):\n    n = len(nums)\n    total = 0\n    for i, x in enumerate(nums):\n        total += x * (i + 1) * (n - i)   # x is in (i + 1)(n - i) of them\n    return total\n",
+  "explanation": "**The idea.** This is the **contribution technique**. Instead of adding up each subarray, count how many subarrays each value appears in. Value `nums[i]` is in every subarray that starts at or before i and ends at or after i: (i + 1) starts times (n - i) ends. Each of those subarrays adds `nums[i]` once, so it contributes `nums[i] × (i + 1) × (n - i)` to the total.\n\n**Complexity.** One pass: O(n) time, O(1) extra space. Visiting the subarrays with a running sum is O(n²), about 5 × 10⁹ additions for n = 10⁵, far too slow. The total can reach about 1.7 × 10²³: fine for Python's integers, but in Java or C++ it overflows 64 bits, so such problems usually ask for the answer modulo 10⁹ + 7.\n\n**Where it is used.** Any \"total over all ranges\" question: how often each day appears across all date-range reports, the expected sum of a random range, the average over all windows. The same counting with a parity check answers the XOR version.\n\n**Mistakes to avoid.** Off-by-one counts: `i * (n - i)` or `(i + 1) * (n - i - 1)` each miss a start or an end. Listing the subarrays with slices (O(n³)). Forgetting that negative values contribute negatively, by filtering them out."
+}

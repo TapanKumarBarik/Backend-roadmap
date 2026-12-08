@@ -16055,6 +16055,433 @@
     }
    ]
   },
+  "subarrays-and-contribution": {
+   "title": "Subarrays and the contribution technique",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/02-problem-solving-foundations-1/07-subarrays/README.md",
+   "description": "Subarrays, subsequences and subsets and how many there are, listing subarrays and what it costs, the contribution technique, grouping subarrays by their end index, and Kadane's algorithm.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "An array has 10 items. How many of its subarrays have exactly 4 items?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "6"
+      },
+      {
+       "id": "c",
+       "text": "7"
+      },
+      {
+       "id": "d",
+       "text": "10"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A subarray of length k is fixed by its start, and the start can be 0, 1, ..., n - k: that is n - k + 1 = 10 - 4 + 1 = 7 choices. The last one starts at index 6 and ends at index 9."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which of these is a subarray of [5, 1, 4, 2, 8]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[5, 4]"
+      },
+      {
+       "id": "b",
+       "text": "[4, 2, 8]"
+      },
+      {
+       "id": "c",
+       "text": "[2, 4]"
+      },
+      {
+       "id": "d",
+       "text": "[1, 2]"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "[4, 2, 8] is contiguous: indexes 2 to 4. [5, 4] and [1, 2] keep the order but skip items, so they are subsequences, not subarrays. [2, 4] has the wrong order, so it is neither."
+    },
+    {
+     "id": "q3",
+     "type": "multiple",
+     "text": "Which statements are true? Select all that apply.",
+     "options": [
+      {
+       "id": "a",
+       "text": "Every subarray is also a subsequence"
+      },
+      {
+       "id": "b",
+       "text": "Every subsequence is also a subarray"
+      },
+      {
+       "id": "c",
+       "text": "A list of 30 items has over a billion subsequences"
+      },
+      {
+       "id": "d",
+       "text": "A subset keeps the items in their original order"
+      }
+     ],
+     "answer": [
+      "a",
+      "c"
+     ],
+     "explanation": "A subarray keeps the order and simply has no gaps, so it is a subsequence too; a subsequence may skip items, so it need not be a subarray. 2 to the power 30 is 1,073,741,824, over a billion. A subset has no order at all: {1, 3} and {3, 1} are the same subset."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Using contributions, what is the sum of all subarray sums of [3, 1, 2]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "12"
+      },
+      {
+       "id": "b",
+       "text": "17"
+      },
+      {
+       "id": "c",
+       "text": "19"
+      },
+      {
+       "id": "d",
+       "text": "21"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "a[i] is in (i + 1)(n - i) subarrays: 3 is in 1 x 3 = 3, 1 is in 2 x 2 = 4, 2 is in 3 x 1 = 3. Total: 3 x 3 + 1 x 4 + 2 x 3 = 9 + 4 + 6 = 19. Listing them agrees: 3 + 4 + 6 + 1 + 3 + 2 = 19."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "In an array of 7 items, which index is contained in the most subarrays, and in how many?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Index 0, in 7 subarrays"
+      },
+      {
+       "id": "b",
+       "text": "Index 3, in 16 subarrays"
+      },
+      {
+       "id": "c",
+       "text": "Index 3, in 28 subarrays"
+      },
+      {
+       "id": "d",
+       "text": "Every index is in 28 subarrays"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Index i is in (i + 1)(n - i) subarrays: 7, 12, 15, 16, 15, 12, 7 for i = 0 to 6. The middle index has the most choices of start and end. 28 is the number of all subarrays, 7 x 8 / 2."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "An array has 10 items. How many of its subarrays contain both index 3 and index 6?",
+     "options": [
+      {
+       "id": "a",
+       "text": "12"
+      },
+      {
+       "id": "b",
+       "text": "16"
+      },
+      {
+       "id": "c",
+       "text": "24"
+      },
+      {
+       "id": "d",
+       "text": "28"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The start must be at most 3 (0, 1, 2 or 3: 4 choices) and the end at least 6 (6, 7, 8 or 9: 4 choices). Any start goes with any end, so 4 x 4 = 16. In general (i + 1)(n - j) for i <= j."
+    },
+    {
+     "id": "q7",
+     "type": "truefalse",
+     "text": "The sum of all subarray sums of an array can be computed in O(n) time without listing a single subarray.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Each item adds its value once for every subarray that contains it, and that count is (i + 1)(n - i). One pass over the items, adding a[i] x (i + 1)(n - i), gives the total: the contribution technique."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "The array has an even number of items. What is the XOR of the XORs of all its subarrays?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The XOR of all the items"
+      },
+      {
+       "id": "b",
+       "text": "0, whatever the values are"
+      },
+      {
+       "id": "c",
+       "text": "The XOR of the items at even indexes"
+      },
+      {
+       "id": "d",
+       "text": "It depends on the values"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "a[i] survives only if it is in an odd number of subarrays, since x ^ x = 0. The two factors of (i + 1)(n - i) add up to n + 1, which is odd when n is even, so one factor is even and the count is even for every i. Every item cancels out."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is the XOR of the XORs of all subarrays of [1, 2, 3, 4, 5]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "7"
+      },
+      {
+       "id": "d",
+       "text": "15"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "With n = 5 odd, (i + 1)(5 - i) is odd only when both factors are odd, which happens at the even indexes 0, 2 and 4. So the answer is 1 ^ 3 ^ 5 = 7. The XOR of all five items, 1, is the trap."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Kadane's algorithm runs on [3, -4, 2, 5, -1]. What is the best sum, and which subarray gives it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6, from [2, 5, -1]"
+      },
+      {
+       "id": "b",
+       "text": "7, from [2, 5]"
+      },
+      {
+       "id": "c",
+       "text": "10, from [3, 2, 5]"
+      },
+      {
+       "id": "d",
+       "text": "5, from the whole array"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "here goes 3, -1 (extend: 3 was positive), 2 (start fresh: -1 was negative), 7, 6; best ends at 7, from indexes 2 to 3. [3, 2, 5] skips the -4, so it is not a subarray."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In Kadane's algorithm, when does the run start fresh at a[i] instead of extending the previous one?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When a[i] is negative"
+      },
+      {
+       "id": "b",
+       "text": "When the best sum ending at i - 1 is negative"
+      },
+      {
+       "id": "c",
+       "text": "When a[i] is larger than the best sum so far"
+      },
+      {
+       "id": "d",
+       "text": "When a[i] is smaller than the item before it"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The best subarray ending at i is either a[i] alone or a[i] added to the best subarray ending at i - 1. Adding a negative past only lowers the sum, so start fresh exactly when it is negative. A negative a[i] is still worth extending through: in [4, -1, 2] the best is all three."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How many subarrays of [2, 3, -1, 4, 5, 6] contain only positive values?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5"
+      },
+      {
+       "id": "b",
+       "text": "6"
+      },
+      {
+       "id": "c",
+       "text": "9"
+      },
+      {
+       "id": "d",
+       "text": "21"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Group by the end index and carry the length of the positive run ending there: 1, 2, 0, 1, 2, 3. Each run length L means L good subarrays end at that index, so 1 + 2 + 0 + 1 + 2 + 3 = 9. 21 is the count of all subarrays."
+    },
+    {
+     "id": "q13",
+     "type": "multiple",
+     "text": "A subarray problem allows n up to 100,000. Which approaches finish in about a second? Select all that apply.",
+     "options": [
+      {
+       "id": "a",
+       "text": "The contribution technique, one pass"
+      },
+      {
+       "id": "b",
+       "text": "Two loops over start and end with a running sum"
+      },
+      {
+       "id": "c",
+       "text": "Kadane's algorithm"
+      },
+      {
+       "id": "d",
+       "text": "Three loops that add up every subarray from scratch"
+      }
+     ],
+     "answer": [
+      "a",
+      "c"
+     ],
+     "explanation": "One pass is about 100,000 steps. Two loops visit n(n + 1)/2, about 5 x 10^9 subarrays, far over the 10^8 or so steps a second; three loops are worse still, about n^3/6."
+    },
+    {
+     "id": "q14",
+     "type": "truefalse",
+     "text": "Starting both here and best at 0 in Kadane's algorithm gives the right answer for every array when the subarray must be non-empty.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "For an all-negative array such as [-3, -1, -2], best never rises above its starting 0, which is the sum of the empty subarray. The right answer is -1. Start both from a[0] when the subarray must be non-empty."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "To check whether b is a subsequence of a, the two-index method matches each item of b with which item of a?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The earliest equal item after the previous match"
+      },
+      {
+       "id": "b",
+       "text": "The latest equal item in a"
+      },
+      {
+       "id": "c",
+       "text": "Any equal item, in any order"
+      },
+      {
+       "id": "d",
+       "text": "The item at the same index"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Taking the earliest possible match leaves as much of a as possible for the rest of b, so being greedy never loses a match the slow way would find. One pass over a, O(n + m)."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Values go up to 10^9 and n up to 100,000. How large can the sum of all subarray sums get, and what does a JavaScript solution need?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 10^14: plain numbers are exact"
+      },
+      {
+       "id": "b",
+       "text": "About 10^23: BigInt, or the answer taken modulo a number"
+      },
+      {
+       "id": "c",
+       "text": "About 10^18: 32-bit integers are enough"
+      },
+      {
+       "id": "d",
+       "text": "About 10^9: no special care"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The counts (i + 1)(n - i) add up to n(n + 1)(n + 2)/6, about 1.7 x 10^14, and each is multiplied by values up to 10^9: about 1.7 x 10^23. JavaScript numbers are exact only up to 2^53, about 9 x 10^15, so use BigInt or a modulus such as 10^9 + 7."
+    }
+   ]
+  },
   "system-design-availability-latency-and-spof": {
    "title": "Availability, latency, throughput and single points of failure",
    "topic": "system-design",
@@ -20872,6 +21299,52 @@
    "solution": "def run_agent(llm, tools, question, max_steps=5):\n    messages = [{\"role\": \"user\", \"content\": question}]\n    steps = 0\n    while steps < max_steps:\n        reply = llm(list(messages))                 # the model gets a copy, so it cannot change our record\n        steps += 1\n        if \"final\" in reply:\n            messages.append({\"role\": \"assistant\", \"content\": reply[\"final\"]})\n            return {\"answer\": reply[\"final\"], \"steps\": steps, \"messages\": messages}\n\n        name, args = reply[\"tool\"], reply.get(\"args\", {})\n        messages.append({\"role\": \"assistant\", \"tool\": name, \"args\": args})\n        if name not in tools:\n            content = f\"error: unknown tool {name}\"\n        else:\n            try:\n                content = str(tools[name](**args))\n            except Exception as error:               # tell the model what went wrong; it may be able to fix its call\n                content = f\"error: {type(error).__name__}: {error}\"\n        messages.append({\"role\": \"tool\", \"name\": name, \"content\": content})\n    return {\"answer\": None, \"steps\": steps, \"messages\": messages}\n",
    "explanation": "**The idea.** The agent is nothing more than a `while` loop around the model: ask, act, observe, repeat. Everything an \"agent framework\" adds (planning, memory, many tools) is built on this loop, so it is worth being able to write it from scratch.\n\n**Two things make it safe to run.** *A step limit*: models sometimes loop forever, calling the same tool over and over, and every step costs tokens and time; the cap guarantees the loop ends and that the caller finds out (`answer` is `None`). *Errors become observations*: a model that asks for a tool that does not exist, or passes bad arguments, should be told so in the conversation, because it can often correct itself on the next step. Raising an exception would crash the whole run instead.\n\n**What a real loop adds.** Validating the model's reply (it may return neither a tool nor an answer); a limit on total tokens or cost, not only steps; detecting repeated identical calls; timeouts on tools; permission checks before a tool with side effects runs; and logging every step, because the trace is how you debug an agent.\n\n**Complexity.** One model call per step: the loop's cost is `max_steps` times the model's.\n\n**Usual mistakes.** Passing the live message list to the model (it can see, and mutate, what the loop appends later); letting a tool exception escape; an off-by-one that allows `max_steps + 1` calls; not appending the assistant's tool request, so the conversation the model sees has results with no request."
   },
+  "all-subarrays": {
+   "title": "All Subarrays",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/07-subarrays/README.md",
+   "description": "List every non-empty subarray of a list, ordered by start and then by end, each as a new list.",
+   "related": [
+    {
+     "slug": "subsets",
+     "why": "The same kind of listing for subsets: 2^n of them instead of n(n + 1)/2."
+    },
+    {
+     "slug": "sum-of-all-subarrays",
+     "why": "A total over all these subarrays, without listing any of them."
+    },
+    {
+     "slug": "is-subsequence",
+     "why": "Subarrays are contiguous; subsequences allow gaps."
+    }
+   ],
+   "statement": "Write `all_subarrays(nums)`. Return every **non-empty subarray** (contiguous piece) of `nums`, as a list of lists, in this order: by start index, and for the same start, by end index.\n\n- `0 <= len(nums) <= 100`.\n- Each subarray must be a new list: changing one must not change `nums`.\n\n**Examples**\n\n```python\nall_subarrays([1, 2, 3])\n# [[1], [1, 2], [1, 2, 3],\n#  [2], [2, 3], [3]]\nall_subarrays([7])    # [[7]]\nall_subarrays([])     # []\n```\n\nA list of n items has n(n + 1) / 2 non-empty subarrays: 6 for n = 3.",
+   "starter": "def all_subarrays(nums):\n    \"\"\"Every non-empty subarray, by start then by end.\"\"\"\n    ...\n",
+   "tests": [
+    "assert all_subarrays([1, 2, 3]) == [[1], [1, 2], [1, 2, 3], [2], [2, 3], [3]], \"by start, then by end\"",
+    "assert all_subarrays([7]) == [[7]]",
+    "assert all_subarrays([]) == [], \"an empty list has no non-empty subarrays\"",
+    "assert all_subarrays([5, 5]) == [[5], [5, 5], [5]], \"equal values at different positions are different subarrays\"",
+    "assert all_subarrays([1, 2, 3, 4])[3] == [1, 2, 3, 4] and all_subarrays([1, 2, 3, 4])[4] == [2]",
+    "assert [] not in all_subarrays([1, 2]), \"no empty subarray\"",
+    "nums = [4, 8, 1]\nout = all_subarrays(nums)",
+    "assert len(out) == 6",
+    "out[2].append(99)",
+    "assert nums == [4, 8, 1], \"the whole-list subarray must be a copy, not nums itself\"",
+    "out2 = all_subarrays(list(range(100)))",
+    "assert len(out2) == 100 * 101 // 2, \"n(n + 1) / 2 subarrays\"",
+    "assert out2[0] == [0] and out2[99] == list(range(100)) and out2[100] == [1] and out2[-1] == [99]",
+    "assert all(s == list(range(s[0], s[0] + len(s))) for s in out2), \"every subarray is contiguous\""
+   ],
+   "hints": [
+    "A subarray is fixed by a start index `i` and an end index `j` with `i <= j`.",
+    "Use two loops: `i` from 0 to n - 1, and inside it `j` from `i` to n - 1. That visits the pairs in exactly the required order.",
+    "For each pair, append `nums[i:j + 1]`. A slice is a new list, so changing it never changes `nums`. The answer holds about n³ / 6 items in total, the size of the output itself."
+   ],
+   "solution": "def all_subarrays(nums):\n    n = len(nums)\n    out = []\n    for i in range(n):               # start\n        for j in range(i, n):        # end, from the start onwards\n            out.append(nums[i:j + 1])\n    return out\n",
+   "explanation": "**The idea.** Every non-empty subarray is a pair (start i, end j) with i ≤ j. Two loops, the outer one over i and the inner one over j starting at i, produce the pairs in the required order, and a slice turns each pair into a new list.\n\n**Complexity.** There are n(n + 1) / 2 pairs, and copying the subarray for a pair costs its length, so building the whole answer is O(n³) time and O(n³) space: about n³ / 6 items. That is the size of the output, so no method can do better while returning every subarray. It is also why real problems never ask you to list them for large n: they ask for a total, a best or a count, which the contribution technique or Kadane's algorithm reaches without the list.\n\n**Where it is used.** Listing is the brute force you write first, to check a clever solution on small inputs: the slow, obviously correct version that a fast solution must agree with.\n\n**Mistakes to avoid.** Starting `j` at 0, which produces empty slices and repeats. Stopping `j` at n - 2, which misses every subarray that ends at the last item. Appending `nums` itself for the whole-list subarray, so that changing it changes the input."
+  },
   "array-with-consecutive-elements": {
    "title": "Array with Consecutive Elements",
    "topic": "arrays-and-hashing",
@@ -25061,6 +25534,57 @@
    ],
    "solution": "def min_removals(nums):\n    evens = sum(1 for x in nums if x % 2 == 0)\n    odds = len(nums) - evens\n    return min(evens, odds)         # remove the smaller group\n",
    "explanation": "**The idea.** After the removals, either every even value is gone or every odd value is gone. Removing the smaller group is fewer removals, so the answer is `min(evens, odds)`.\n\n**Complexity.** O(n) time, one pass. O(1) extra space: two counters. Nothing needs to be built: you never have to produce the list that is left.\n\n**The negative-number trap.** Python's `%` follows the sign of the divisor, so `-3 % 2` is 1 and `x % 2 == 1` finds odd negatives. In JavaScript, Java and C, `%` follows the sign of the dividend: `-3 % 2` is -1, and `x % 2 === 1` quietly counts -3 as even. Test for even with `x % 2 === 0`, or for odd with `(x & 1) === 1`, which works for negatives in every language with two's complement.\n\n**Mistakes to avoid.** Returning the larger count (that is how many you keep). Treating 0 as neither even nor odd."
+  },
+  "even-sum-subarrays": {
+   "title": "Even Sum Subarrays",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/02-problem-solving-foundations-1/07-subarrays/README.md",
+   "description": "Count the subarrays with an even sum among 2 × 10^10 candidates, by carrying even and odd counts from each index to the next (online assessment).",
+   "related": [
+    {
+     "slug": "longest-increasing-subarray",
+     "why": "The same \"group by where it ends\" idea, carrying one length."
+    },
+    {
+     "slug": "subarray-sum-equals-k",
+     "why": "Counting subarrays with a given sum, with prefix sums and a hash map."
+    },
+    {
+     "slug": "sum-of-all-subarrays",
+     "why": "Another question about all subarrays answered without listing them."
+    },
+    {
+     "slug": "rotate-and-query",
+     "why": "The previous lecture's online-assessment problem: big input, one pass."
+    }
+   ],
+   "statement": "Write `count_even_sum_subarrays(nums)`. Return how many non-empty subarrays (contiguous pieces) of `nums` have an **even** sum.\n\n- `1 <= len(nums) <= 2 * 10**5`, and each value is between `-10**9` and `10**9`.\n- An online-assessment problem: the large tests have 200,000 values, about 2 × 10¹⁰ subarrays. Checking them one by one runs out of time.\n\n**Examples**\n\n```python\ncount_even_sum_subarrays([1, 2, 3])    # 2\ncount_even_sum_subarrays([2, 4])       # 3\ncount_even_sum_subarrays([1, 1])       # 1\ncount_even_sum_subarrays([-3, 5, 2])   # 3\n```\n\nFor `[1, 2, 3]` the sums are 1, 3, 6, 2, 5 and 3: two of them, 6 and 2, are even.",
+   "starter": "def count_even_sum_subarrays(nums):\n    \"\"\"How many non-empty subarrays have an even sum.\"\"\"\n    ...\n",
+   "tests": [
+    "assert count_even_sum_subarrays([1, 2, 3]) == 2, \"[1, 2, 3] and [2]\"",
+    "assert count_even_sum_subarrays([2, 4]) == 3, \"all even: every subarray\"",
+    "assert count_even_sum_subarrays([1, 1]) == 1, \"only [1, 1]\"",
+    "assert count_even_sum_subarrays([-3, 5, 2]) == 3, \"negative odd values are odd too\"",
+    "assert count_even_sum_subarrays([7]) == 0",
+    "assert count_even_sum_subarrays([0]) == 1, \"0 is even\"",
+    "assert count_even_sum_subarrays([1, 2, 1, 2]) == 4",
+    "assert count_even_sum_subarrays([-2, -4, -6]) == 6",
+    "nums = [1, 2, 3]\ncount_even_sum_subarrays(nums)",
+    "assert nums == [1, 2, 3]",
+    "n = 2 * 10**5",
+    "assert count_even_sum_subarrays([2] * n) == n * (n + 1) // 2, \"200,000 even values: 20,000,100,000 subarrays\"",
+    "assert count_even_sum_subarrays([-(10**9) + 1] * n) == 10**10, \"all odd: the even-length subarrays\"",
+    "mixed = [(i * 7919) % 1001 - 500 for i in range(n)]\neven_prefixes, odd_prefixes, s = 1, 0, 0\nfor x in mixed:\n    s += x\n    if s % 2 == 0:\n        even_prefixes += 1\n    else:\n        odd_prefixes += 1\nwant = even_prefixes * (even_prefixes - 1) // 2 + odd_prefixes * (odd_prefixes - 1) // 2",
+    "assert count_even_sum_subarrays(mixed) == want, \"200,000 mixed values in one pass\""
+   ],
+   "hints": [
+    "Group the subarrays by where they **end**. For index i, keep two numbers: how many subarrays ending at i have an even sum, and how many an odd sum.",
+    "Moving from i - 1 to i, every subarray ending at i - 1 is extended by `nums[i]`, and there is one new subarray, `[nums[i]]` alone. An even `nums[i]` keeps each sum's parity; an odd one flips it.",
+    "If `nums[i]` is even: `even, odd = even + 1, odd`. If it is odd: `even, odd = odd, even + 1`. Add `even` to the answer at every index. One pass: O(n) time, O(1) extra space."
+   ],
+   "solution": "def count_even_sum_subarrays(nums):\n    even = odd = 0                   # subarrays ending here, by parity\n    total = 0\n    for x in nums:\n        if x % 2 == 0:               # parity unchanged, plus [x] (even)\n            even, odd = even + 1, odd\n        else:                        # parity flips, plus [x] (odd)\n            even, odd = odd, even + 1\n        total += even\n    return total\n",
+   "explanation": "**The idea.** Group the subarrays by their last index and carry two counts: how many of the subarrays ending at the previous index have an even sum and how many have an odd sum. The subarrays ending at i are those, each extended by `nums[i]`, plus `[nums[i]]` alone. Adding an even value keeps every parity; adding an odd value flips every parity. So the two counts update in O(1), and the answer is the sum of the even counts over all indexes.\n\n**Complexity.** One pass: O(n) time, O(1) extra space. Checking every subarray, even with a running sum, is O(n²): about 2 × 10¹⁰ steps for the large tests. Another O(n) route counts **prefix sums** by parity: a subarray's sum is even exactly when the prefix sums at its two ends have the same parity, so the answer is C(e, 2) + C(o, 2) for e even and o odd prefixes, including the empty prefix. That is the next lecture's tool.\n\n**Where it is used.** Counting ranges with a property that composes simply (parity, sign, a remainder) is common in analytics and in competitive programming; the \"carry counts by end index\" pattern also counts subarrays with a sum divisible by k, using k counts instead of two.\n\n**Mistakes to avoid.** Forgetting the new one-item subarray at each step (the + 1). Swapping the counts when `nums[i]` is even. In JavaScript, Java or C++, testing oddness with `x % 2 == 1`: for negative odd numbers the remainder is -1 there, so -3 would count as even; test `x % 2 != 0` instead (Python's `%` already gives 1)."
   },
   "event-bus": {
    "title": "Event Bus",
@@ -33426,6 +33950,54 @@
    "solution": "def longest_consecutive(nums):\n    values = set(nums)\n    best = 0\n    for x in values:\n        if x - 1 not in values:              # x is the first number of a run\n            length = 1\n            while x + length in values:\n                length += 1\n            best = max(best, length)\n    return best\n",
    "explanation": "**The idea.** Sorting would find the runs in O(n log n). For O(n), put the numbers in a set so that \"is `x + 1` there?\" costs O(1), and count each run exactly once: start only from a number that begins a run (its predecessor `x - 1` is *not* in the set) and walk upwards while the next number is present.\n\n**Why it is O(n).** The inner `while` loop runs only for run starts, and runs never overlap, so over the whole loop every number is stepped over at most once. Without the `x - 1` check every number would start its own count, and one run of length L would be walked L times: O(n²) for a single long run, which is exactly what the large test uses.\n\n**Complexity.** O(n) time and O(n) space for the set. Looping over the set instead of `nums` also skips repeated numbers for free.\n\n**Follow-up.** What if numbers arrive one at a time and you must report the longest run after each one? Keep a dictionary from the end points of each run to its length and merge runs as a new number joins them."
   },
+  "longest-increasing-subarray": {
+   "title": "Longest Increasing Subarray",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/07-subarrays/README.md",
+   "description": "Find the length of the longest strictly increasing run, carrying the run length from one index to the next.",
+   "related": [
+    {
+     "slug": "longest-increasing-subsequence",
+     "why": "The subsequence version: gaps allowed, and much harder."
+    },
+    {
+     "slug": "max-sum-contiguous-subarray",
+     "why": "Another best subarray found by carrying one value per index."
+    },
+    {
+     "slug": "even-sum-subarrays",
+     "why": "Counting subarrays grouped by where they end."
+    }
+   ],
+   "statement": "Write `longest_increasing_run(nums)`. Return the length of the longest **subarray** (contiguous) in which every value is **strictly greater** than the one before it.\n\n- `0 <= len(nums) <= 10**5`. An empty list has no run: return 0.\n- A single value is an increasing run of length 1.\n- The large tests have 100,000 values: extending a run from every start is too slow.\n\n**Examples**\n\n```python\nlongest_increasing_run([1, 3, 5, 4, 7])   # 3\nlongest_increasing_run([2, 2, 2])         # 1\nlongest_increasing_run([5, 4, 3])         # 1\nlongest_increasing_run([])                # 0\n```\n\nIn the first example, the run is [1, 3, 5]. A **subsequence** such as [1, 3, 4, 7] does not count: it skips the 5.",
+   "starter": "def longest_increasing_run(nums):\n    \"\"\"Length of the longest strictly increasing subarray.\"\"\"\n    ...\n",
+   "tests": [
+    "assert longest_increasing_run([1, 3, 5, 4, 7]) == 3",
+    "assert longest_increasing_run([2, 2, 2]) == 1, \"equal values do not increase\"",
+    "assert longest_increasing_run([5, 4, 3]) == 1, \"each value alone is a run of 1\"",
+    "assert longest_increasing_run([]) == 0, \"no values, no run\"",
+    "assert longest_increasing_run([7]) == 1",
+    "assert longest_increasing_run([1, 2, 3, 4]) == 4, \"the run can end at the last value\"",
+    "assert longest_increasing_run([3, 1, 2, 3, 0, 1]) == 3",
+    "assert longest_increasing_run([1, 3, 2, 4, 3, 5]) == 2, \"a subsequence of length 4 exists, but runs are contiguous\"",
+    "assert longest_increasing_run([-5, -3, -1, -2]) == 3",
+    "assert longest_increasing_run([1, 2, 2, 3, 4]) == 3, \"the 2, 2 breaks the run\"",
+    "nums = [2, 1, 3]",
+    "assert longest_increasing_run(nums) == 2 and nums == [2, 1, 3]",
+    "assert longest_increasing_run(list(range(10**5))) == 10**5, \"100,000 values in one run: one pass\"",
+    "assert longest_increasing_run(list(range(10**5, 0, -1))) == 1",
+    "saw = [i % 1000 for i in range(10**5)]",
+    "assert longest_increasing_run(saw) == 1000"
+   ],
+   "hints": [
+    "Group the runs by where they **end**. The longest increasing run ending at index i is easy to get from the one ending at i - 1.",
+    "If `nums[i] > nums[i - 1]`, the run ending at i is one longer than the run ending at i - 1; otherwise a new run of length 1 starts at i.",
+    "Carry the current run length in one variable and keep the best seen. Update the best at every index, so a run that reaches the end of the list is counted. One pass: O(n) time, O(1) extra space."
+   ],
+   "solution": "def longest_increasing_run(nums):\n    if not nums:\n        return 0\n    best = run = 1                   # run = length ending at index i\n    for i in range(1, len(nums)):\n        run = run + 1 if nums[i] > nums[i - 1] else 1\n        best = max(best, run)\n    return best\n",
+   "explanation": "**The idea.** Group the runs by their last index. The longest increasing run ending at i either extends the one ending at i - 1 (when `nums[i] > nums[i - 1]`) or is just `nums[i]` on its own. So one number, the current run length, carries everything you need from one index to the next, and the answer is the largest value it reaches.\n\n**Complexity.** One pass, O(n) time, O(1) extra space. Extending a run from every start is O(n²) on an increasing list: 5 × 10⁹ steps for the large test.\n\n**Where it is used.** \"Longest streak\" questions: the longest stretch of days with rising sales, consecutive successful deploys, an unbroken chain of increasing version numbers. Contrast it with the longest increasing **subsequence**, where gaps are allowed and the best answer needs dynamic programming or binary search: the same words, a very different problem.\n\n**Mistakes to avoid.** Using `>=`, which lets equal values continue a run. Resetting the run to 0 instead of 1. Updating `best` only when a run breaks, which misses a run that lasts to the end of the list. Comparing with the first value of the run instead of the one just before."
+  },
   "longest-increasing-subsequence": {
    "title": "Longest Increasing Subsequence",
    "topic": "dynamic-programming",
@@ -33833,6 +34405,62 @@
    ],
    "solution": "def max_and_min(nums):\n    largest = smallest = nums[0]       # a real value, never 0\n    for x in nums[1:]:\n        if x > largest:\n            largest = x\n        elif x < smallest:\n            smallest = x\n    return largest, smallest\n",
    "explanation": "**The idea.** Carry two running answers through one pass. Both start at `nums[0]`, a value that really is in the list, so they are correct from the first step, whatever the signs. Each later value can raise `largest` or lower `smallest`; it cannot do both unless it equals the first value, so `elif` is safe.\n\n**Complexity.** One pass: O(n) time, O(1) extra space (the slice `nums[1:]` copies the list, which you can avoid by looping over indexes from 1). Python's `max(nums), min(nums)` is two passes and also O(n). Comparing the values in pairs, the smaller of each pair against `smallest` and the larger against `largest`, needs about 3n/2 comparisons instead of 2n: a classic interview follow-up.\n\n**Where it is used.** Range checks on sensor readings, the spread (max - min) of response times in a monitoring window, normalising values to 0..1 with (x - min) / (max - min) in data preparation, and the axis limits of every chart.\n\n**Mistakes to avoid.** Starting `largest = 0` or `smallest = 0`. Sorting the caller's list to read its ends, which changes their data. Using `float('inf')` and forgetting the empty-list case in your own code (here the list is never empty)."
+  },
+  "max-sum-contiguous-subarray": {
+   "title": "Max Sum Contiguous Subarray",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/02-problem-solving-foundations-1/07-subarrays/README.md",
+   "description": "Find the largest sum of any non-empty contiguous subarray in one pass with Kadane's algorithm, including when every value is negative.",
+   "related": [
+    {
+     "slug": "best-time-to-buy-and-sell-stock",
+     "why": "Kadane on the daily price changes, in disguise."
+    },
+    {
+     "slug": "longest-increasing-subarray",
+     "why": "Another best subarray found by carrying one value per index."
+    },
+    {
+     "slug": "sum-of-all-subarrays",
+     "why": "A total over all subarrays instead of the best one."
+    },
+    {
+     "slug": "minimum-size-subarray-sum",
+     "why": "A best subarray under a sum condition, with two pointers."
+    }
+   ],
+   "statement": "Write `max_subarray_sum(nums)`. Return the largest sum of any **non-empty** subarray (contiguous piece) of `nums`.\n\n- `1 <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- The subarray must contain at least one value, so if every value is negative the answer is negative.\n- The large tests have 100,000 values: trying every subarray is too slow.\n\n**Examples**\n\n```python\nmax_subarray_sum([-2, 1, -3, 4, -1, 2, 1, -5, 4])\n# 6, from [4, -1, 2, 1]\nmax_subarray_sum([-3, -1, -2])    # -1\nmax_subarray_sum([5, -1, 5])      # 9\n```",
+   "starter": "def max_subarray_sum(nums):\n    \"\"\"Largest sum of a non-empty contiguous subarray.\"\"\"\n    ...\n",
+   "tests": [
+    "assert max_subarray_sum([-2, 1, -3, 4, -1, 2, 1, -5, 4]) == 6, \"[4, -1, 2, 1]\"",
+    "assert max_subarray_sum([-3, -1, -2]) == -1, \"all negative: the best is one value, not the empty subarray\"",
+    "assert max_subarray_sum([5, -1, 5]) == 9, \"a small dip is worth crossing\"",
+    "assert max_subarray_sum([5, -6, 5]) == 5, \"a big dip is not\"",
+    "assert max_subarray_sum([7]) == 7",
+    "assert max_subarray_sum([-7]) == -7",
+    "assert max_subarray_sum([1, 2, 3]) == 6, \"all positive: the whole list\"",
+    "assert max_subarray_sum([0, 0, 0]) == 0",
+    "assert max_subarray_sum([-1, 0, -2]) == 0",
+    "assert max_subarray_sum([2, -3, 4, -1, 2, -6, 3]) == 5, \"[4, -1, 2]\"",
+    "assert max_subarray_sum([-5, 10**9, -1, 10**9]) == 2 * 10**9 - 1",
+    "nums = [3, -2, 3]",
+    "assert max_subarray_sum(nums) == 4 and nums == [3, -2, 3]",
+    "n = 10**5",
+    "assert max_subarray_sum([-(10**9)] * n) == -(10**9)",
+    "assert max_subarray_sum([1] * n) == n",
+    "wave = [(i * 7919) % 2001 - 1000 for i in range(n)]\nbest = here = wave[0]\nfor x in wave[1:]:\n    here = max(x, here + x)\n    best = max(best, here)",
+    "assert max_subarray_sum(wave) == best, \"100,000 mixed values in one pass\"",
+    "dip = [10**9] * 1000 + [-1] * 98000 + [10**9] * 1000",
+    "assert max_subarray_sum(dip) == 2 * 10**12 - 98000, \"worth crossing a long shallow dip\""
+   ],
+   "hints": [
+    "Group the subarrays by where they end. What is the best sum of a subarray that ends exactly at index i?",
+    "It is either `nums[i]` alone, or `nums[i]` added to the best sum ending at i - 1. The second is better exactly when that previous best is positive.",
+    "Keep `here` (best sum ending here) and `best` (best anywhere), both starting at `nums[0]`, not 0, because the subarray must be non-empty. One pass: O(n) time, O(1) extra space."
+   ],
+   "solution": "def max_subarray_sum(nums):\n    here = best = nums[0]            # non-empty: start from a real value\n    for x in nums[1:]:\n        here = x if here < 0 else here + x\n        best = max(best, here)\n    return best\n",
+   "explanation": "**The idea.** This is **Kadane's algorithm**. Let `here` be the best sum of a subarray ending exactly at the current index. A subarray ending at i is either `nums[i]` alone or extends a subarray ending at i - 1, and the best way to extend is from the best one ending at i - 1. So `here` becomes `nums[i]` if the previous `here` is negative (a negative past only lowers the sum), and `here + nums[i]` otherwise. Every subarray ends somewhere, so the best of all `here` values is the answer.\n\n**Complexity.** One pass: O(n) time, O(1) extra space. Trying every subarray with a running sum is O(n²), 5 × 10⁹ steps for the large tests; adding each one up from scratch is O(n³).\n\n**Where it is used.** The best (or, with the comparisons flipped, the worst) stretch of a time series: price changes, profit and loss, scores along a DNA sequence. Run on the column sums of every pair of rows, it finds the best rectangle in a grid in O(n³).\n\n**Mistakes to avoid.** Starting `here` or `best` at 0: for an all-negative list that returns 0, the sum of the empty subarray, which is not allowed here. Writing `here = max(0, here + x)`: the same mistake in another form. Updating `best` before `here`, which is always one step behind."
   },
   "maximum-depth-of-binary-tree": {
    "title": "Maximum Depth of a Binary Tree",
@@ -41075,6 +41703,55 @@
    "solution": "def subsets(nums):\n    result = []\n    chosen = []\n\n    def build(start):\n        result.append(chosen[:])               # whatever is chosen so far is a subset (store a copy: chosen keeps changing)\n        for i in range(start, len(nums)):\n            chosen.append(nums[i])             # choose\n            build(i + 1)                       # explore every subset that extends it\n            chosen.pop()                       # un-choose, so the next branch starts clean\n\n    build(0)\n    return result\n",
    "explanation": "**The idea.** Build each subset by deciding, one number at a time, whether to include it. Backtracking has three steps: **choose** a number (add it to `chosen`), **explore** (recurse to extend it), **un-choose** (remove it again so the next branch starts from the same state). Every partial `chosen` list is already a subset, so record it on the way in, not only at the end.\n\n**No repeats, any order.** Only numbers *after* the last chosen index may be added (`range(start, ...)`), so `[1, 2]` is built once and `[2, 1]` never.\n\n**Copy before you store.** `result.append(chosen)` would store the same list object every time; when backtracking empties it, every entry turns into `[]`. Store `chosen[:]`.\n\n**Complexity.** There are 2^n subsets and copying each costs up to n, so O(n · 2^n) time and space. The size of the output is the lower bound.\n\n**Another way.** Start from `[[]]` and, for each number, add a copy of every subset so far with that number appended. No recursion needed.\n\n**Follow-up.** If the input may contain duplicates, sort it first and skip a number equal to the one before it at the same level."
   },
+  "sum-of-all-subarrays": {
+   "title": "Sum of All Subarrays",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/07-subarrays/README.md",
+   "description": "Add up the sums of every subarray in one pass, by counting how many subarrays contain each value.",
+   "related": [
+    {
+     "slug": "xor-of-all-subarrays",
+     "why": "The same counting, with XOR instead of addition: only the parity of the count matters."
+    },
+    {
+     "slug": "all-subarrays",
+     "why": "The subarrays this total is over, listed one by one."
+    },
+    {
+     "slug": "range-sum",
+     "why": "Another sum over many terms turned into one formula."
+    },
+    {
+     "slug": "subarray-sum-equals-k",
+     "why": "Counting the subarrays with one particular sum, using prefix sums."
+    }
+   ],
+   "statement": "Write `sum_of_all_subarrays(nums)`. For every non-empty subarray (contiguous piece) of `nums`, take its sum; return the total of all those sums.\n\n- `1 <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- There are about 5 × 10⁹ subarrays for the largest input: you cannot visit them one by one.\n- Return the exact total (Python integers do not overflow).\n\n**Examples**\n\n```python\nsum_of_all_subarrays([1, 2, 3])   # 20\nsum_of_all_subarrays([2, 5, 1])   # 29\nsum_of_all_subarrays([-1, -2])    # -6\n```\n\nFor `[1, 2, 3]`: 1 + 3 + 6 + 2 + 5 + 3 = 20.",
+   "starter": "def sum_of_all_subarrays(nums):\n    \"\"\"Total of the sums of every non-empty subarray.\"\"\"\n    ...\n",
+   "tests": [
+    "assert sum_of_all_subarrays([1, 2, 3]) == 20, \"1 + 3 + 6 + 2 + 5 + 3\"",
+    "assert sum_of_all_subarrays([2, 5, 1]) == 29",
+    "assert sum_of_all_subarrays([-1, -2]) == -6, \"-1 + -3 + -2\"",
+    "assert sum_of_all_subarrays([7]) == 7",
+    "assert sum_of_all_subarrays([5, -5]) == 0, \"5 + 0 + -5\"",
+    "assert sum_of_all_subarrays([3, 1, 4, 1, 5]) == 92",
+    "assert sum_of_all_subarrays([10**9] * 3) == 10 * 10**9, \"counts 3, 4, 3\"",
+    "nums = [1, 2, 3]\nsum_of_all_subarrays(nums)",
+    "assert nums == [1, 2, 3]",
+    "n = 10**5",
+    "assert sum_of_all_subarrays([1] * n) == n * (n + 1) * (n + 2) // 6, \"100,000 values: count contributions, do not list subarrays\"",
+    "wave = [(i * 7919) % 2001 - 1000 for i in range(n)]\npp = [0]\nfor x in wave:\n    pp.append(pp[-1] + x)\nwant = sum((2 * j - n) * pp[j] for j in range(n + 1))",
+    "assert sum_of_all_subarrays(wave) == want, \"negative and positive values, n = 100,000\""
+   ],
+   "hints": [
+    "Do not visit the subarrays. Ask instead: how many subarrays contain `nums[i]`? Each of them adds `nums[i]` once to the total.",
+    "A subarray contains index i when it starts at one of 0, 1, ..., i (that is i + 1 choices) and ends at one of i, i + 1, ..., n - 1 (n - i choices).",
+    "So the total is the sum over i of `nums[i] * (i + 1) * (n - i)`. One pass: O(n) time, O(1) extra space."
+   ],
+   "solution": "def sum_of_all_subarrays(nums):\n    n = len(nums)\n    total = 0\n    for i, x in enumerate(nums):\n        total += x * (i + 1) * (n - i)   # x is in (i + 1)(n - i) of them\n    return total\n",
+   "explanation": "**The idea.** This is the **contribution technique**. Instead of adding up each subarray, count how many subarrays each value appears in. Value `nums[i]` is in every subarray that starts at or before i and ends at or after i: (i + 1) starts times (n - i) ends. Each of those subarrays adds `nums[i]` once, so it contributes `nums[i] × (i + 1) × (n - i)` to the total.\n\n**Complexity.** One pass: O(n) time, O(1) extra space. Visiting the subarrays with a running sum is O(n²), about 5 × 10⁹ additions for n = 10⁵, far too slow. The total can reach about 1.7 × 10²³: fine for Python's integers, but in Java or C++ it overflows 64 bits, so such problems usually ask for the answer modulo 10⁹ + 7.\n\n**Where it is used.** Any \"total over all ranges\" question: how often each day appears across all date-range reports, the expected sum of a random range, the average over all windows. The same counting with a parity check answers the XOR version.\n\n**Mistakes to avoid.** Off-by-one counts: `i * (n - i)` or `(i + 1) * (n - i - 1)` each miss a start or an end. Listing the subarrays with slices (O(n³)). Forgetting that negative values contribute negatively, by filtering them out."
+  },
   "swim-gossip": {
    "title": "SWIM Gossip Protocol and Failure Detector",
    "topic": "distributed-systems",
@@ -42786,6 +43463,52 @@
    ],
    "solution": "import time\n\nclass WriteBehindCache:\n    def __init__(self, storage, batch_size=10, flush_interval=5.0, clock=time.monotonic):\n        self._storage = storage\n        self._batch_size = batch_size\n        self._flush_interval = flush_interval\n        self._clock = clock\n        self._cache = {}\n        self._dirty = set()\n        self._last_flush = self._clock()\n\n    def put(self, key, value):\n        self._cache[key] = value\n        self._dirty.add(key)\n        if len(self._dirty) >= self._batch_size:\n            self.flush()\n\n    def get(self, key):\n        if key in self._cache:\n            return self._cache[key]\n        val = None\n        if hasattr(self._storage, 'get'):\n            val = self._storage.get(key)\n        elif isinstance(self._storage, dict):\n            val = self._storage.get(key)\n        if val is not None:\n            self._cache[key] = val\n        return val\n\n    def flush(self):\n        if not self._dirty:\n            return 0\n        items = {k: self._cache[k] for k in self._dirty}\n        if hasattr(self._storage, 'batch_write'):\n            self._storage.batch_write(items)\n        elif isinstance(self._storage, dict):\n            self._storage.update(items)\n        count = len(self._dirty)\n        self._dirty.clear()\n        self._last_flush = self._clock()\n        return count\n\n    def tick(self, now=None):\n        current = self._clock() if now is None else now\n        if (current - self._last_flush) >= self._flush_interval and self._dirty:\n            return self.flush()\n        return 0\n\n    def dirty_count(self):\n        return len(self._dirty)\n",
    "explanation": "**The pattern.** Write-Behind (or Write-Back) is a caching pattern where write operations are acknowledged immediately upon updating an in-memory cache. The writes are buffered and committed asynchronously to the persistent store in batched bulk operations.\n\n**Key benefits.**\n1. **Ultra-low latency:** Write requests do not wait for disk or network round trips.\n2. **Write coalescing:** High-frequency updates to the same row or key (e.g., an incrementing counter or stock ticker) are merged into a single database write during the flush window.\n3. **Throughput smoothing:** Bursty spikes of writes are absorbed in memory and converted into smooth, sequential batch operations.\n\n**Trade-offs & Considerations.** The primary risk of write-behind caching is data loss if the cache node crashes before dirty keys are flushed. Production systems mitigate this with write-ahead logs (WAL), redundant in-memory replication, or Redis persistent AOF logs.\n\n**Complexity.** O(1) time for `put()` and `get()`, O(B) for `flush()` where B is the number of dirty keys flushed, and O(N) memory."
+  },
+  "xor-of-all-subarrays": {
+   "title": "XOR of All Subarray XORs",
+   "topic": "math-and-bits",
+   "difficulty": "intermediate",
+   "module": "sde-program/02-problem-solving-foundations-1/07-subarrays/README.md",
+   "description": "Combine the XORs of every subarray by asking whether each value appears an odd or an even number of times.",
+   "related": [
+    {
+     "slug": "sum-of-all-subarrays",
+     "why": "The same contribution count, with addition instead of XOR."
+    },
+    {
+     "slug": "single-number",
+     "why": "x ^ x = 0: values that appear an even number of times cancel out."
+    },
+    {
+     "slug": "all-subarrays",
+     "why": "The subarrays themselves, listed one by one."
+    }
+   ],
+   "statement": "For every non-empty subarray of `nums`, compute the XOR of its values. Write `xor_of_subarray_xors(nums)`: return the XOR of all those results.\n\n- `1 <= len(nums) <= 10**5`, and each value is between `0` and `10**9`.\n- The large tests have 100,000 values: there are about 5 × 10⁹ subarrays.\n\n**Examples**\n\n```python\nxor_of_subarray_xors([1, 2, 3])      # 2\nxor_of_subarray_xors([4, 5, 7, 5])   # 0\nxor_of_subarray_xors([9])            # 9\n```\n\nFor `[1, 2, 3]` the subarray XORs are 1, 3, 0, 2, 1 and 3, and 1 ^ 3 ^ 0 ^ 2 ^ 1 ^ 3 = 2.",
+   "starter": "def xor_of_subarray_xors(nums):\n    \"\"\"XOR of the XOR of every non-empty subarray.\"\"\"\n    ...\n",
+   "tests": [
+    "assert xor_of_subarray_xors([1, 2, 3]) == 2",
+    "assert xor_of_subarray_xors([4, 5, 7, 5]) == 0, \"an even length: every value appears an even number of times\"",
+    "assert xor_of_subarray_xors([9]) == 9",
+    "assert xor_of_subarray_xors([8, 8]) == 0",
+    "assert xor_of_subarray_xors([1, 2, 3, 4, 5]) == 7, \"odd length: the values at even positions, 1 ^ 3 ^ 5\"",
+    "assert xor_of_subarray_xors([6, 0, 6]) == 0, \"6 ^ 6 cancels\"",
+    "assert xor_of_subarray_xors([5, 9, 12]) == 5 ^ 12",
+    "assert xor_of_subarray_xors([2, 2, 2, 2, 2, 2]) == 0",
+    "nums = [1, 2, 3]\nxor_of_subarray_xors(nums)",
+    "assert nums == [1, 2, 3]",
+    "odd = [(i * 7919 + 13) % (10**9 + 1) for i in range(10**5 - 1)]\nwant = 0\nfor i in range(0, len(odd), 2):\n    want ^= odd[i]",
+    "assert xor_of_subarray_xors(odd) == want, \"99,999 values: decide each value by the parity of its count\"",
+    "even = [(i * 104729) % 10**9 for i in range(10**5)]",
+    "assert xor_of_subarray_xors(even) == 0"
+   ],
+   "hints": [
+    "XOR is like addition where pairs cancel: x ^ x = 0. So in the final answer, a value appearing an even number of times disappears, and one appearing an odd number of times survives once.",
+    "Value `nums[i]` appears in (i + 1) × (n - i) subarrays, as in the sum version. Only its parity matters.",
+    "XOR together the values whose count (i + 1) × (n - i) is odd. (Looking closer: (i + 1) + (n - i) = n + 1, so when n is even one factor is always even and the answer is 0; when n is odd the count is odd exactly at the even indexes.)"
+   ],
+   "solution": "def xor_of_subarray_xors(nums):\n    n = len(nums)\n    result = 0\n    for i, x in enumerate(nums):\n        if (i + 1) * (n - i) % 2 == 1:   # in an odd number of subarrays\n            result ^= x\n    return result\n",
+   "explanation": "**The idea.** The contribution technique again, with XOR. Value `nums[i]` is in (i + 1)(n - i) subarrays, so it is XORed into the answer that many times. Because x ^ x = 0, an even count cancels completely and an odd count leaves x once. So the answer is the XOR of the values whose count is odd.\n\n**A shortcut.** The two factors add up to n + 1. If n is even, n + 1 is odd, so one factor is even and every count is even: the answer is always 0. If n is odd, both factors are odd exactly when i is even: the answer is the XOR of the values at even indexes.\n\n**Complexity.** One pass, O(n) time, O(1) extra space; the brute force over all subarrays is O(n²) with a running XOR, too slow for 10⁵ values.\n\n**Where it is used.** Parity arguments like this one appear in checksums (a single parity bit detects any odd number of flipped bits), in RAID parity across disks, and in many interview puzzles where XOR cancels pairs.\n\n**Mistakes to avoid.** XORing the values at even indexes even when n is even: then the answer must be 0. Using the count `i * (n - i)`, which is off by one. Adding the values instead of XORing them."
   },
   "zero-one-knapsack": {
    "title": "0/1 Knapsack",

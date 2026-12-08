@@ -1,0 +1,213 @@
+{
+  "title": "Subarrays and the contribution technique",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/07-subarrays/README.md",
+  "description": "Subarrays, subsequences and subsets and how many there are, listing subarrays and what it costs, the contribution technique, grouping subarrays by their end index, and Kadane's algorithm.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "An array has 10 items. How many of its subarrays have exactly 4 items?",
+      "options": [
+        { "id": "a", "text": "4" },
+        { "id": "b", "text": "6" },
+        { "id": "c", "text": "7" },
+        { "id": "d", "text": "10" }
+      ],
+      "answer": ["c"],
+      "explanation": "A subarray of length k is fixed by its start, and the start can be 0, 1, ..., n - k: that is n - k + 1 = 10 - 4 + 1 = 7 choices. The last one starts at index 6 and ends at index 9."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which of these is a subarray of [5, 1, 4, 2, 8]?",
+      "options": [
+        { "id": "a", "text": "[5, 4]" },
+        { "id": "b", "text": "[4, 2, 8]" },
+        { "id": "c", "text": "[2, 4]" },
+        { "id": "d", "text": "[1, 2]" }
+      ],
+      "answer": ["b"],
+      "explanation": "[4, 2, 8] is contiguous: indexes 2 to 4. [5, 4] and [1, 2] keep the order but skip items, so they are subsequences, not subarrays. [2, 4] has the wrong order, so it is neither."
+    },
+    {
+      "id": "q3",
+      "type": "multiple",
+      "text": "Which statements are true? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "Every subarray is also a subsequence" },
+        { "id": "b", "text": "Every subsequence is also a subarray" },
+        { "id": "c", "text": "A list of 30 items has over a billion subsequences" },
+        { "id": "d", "text": "A subset keeps the items in their original order" }
+      ],
+      "answer": ["a", "c"],
+      "explanation": "A subarray keeps the order and simply has no gaps, so it is a subsequence too; a subsequence may skip items, so it need not be a subarray. 2 to the power 30 is 1,073,741,824, over a billion. A subset has no order at all: {1, 3} and {3, 1} are the same subset."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Using contributions, what is the sum of all subarray sums of [3, 1, 2]?",
+      "options": [
+        { "id": "a", "text": "12" },
+        { "id": "b", "text": "17" },
+        { "id": "c", "text": "19" },
+        { "id": "d", "text": "21" }
+      ],
+      "answer": ["c"],
+      "explanation": "a[i] is in (i + 1)(n - i) subarrays: 3 is in 1 x 3 = 3, 1 is in 2 x 2 = 4, 2 is in 3 x 1 = 3. Total: 3 x 3 + 1 x 4 + 2 x 3 = 9 + 4 + 6 = 19. Listing them agrees: 3 + 4 + 6 + 1 + 3 + 2 = 19."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In an array of 7 items, which index is contained in the most subarrays, and in how many?",
+      "options": [
+        { "id": "a", "text": "Index 0, in 7 subarrays" },
+        { "id": "b", "text": "Index 3, in 16 subarrays" },
+        { "id": "c", "text": "Index 3, in 28 subarrays" },
+        { "id": "d", "text": "Every index is in 28 subarrays" }
+      ],
+      "answer": ["b"],
+      "explanation": "Index i is in (i + 1)(n - i) subarrays: 7, 12, 15, 16, 15, 12, 7 for i = 0 to 6. The middle index has the most choices of start and end. 28 is the number of all subarrays, 7 x 8 / 2."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "An array has 10 items. How many of its subarrays contain both index 3 and index 6?",
+      "options": [
+        { "id": "a", "text": "12" },
+        { "id": "b", "text": "16" },
+        { "id": "c", "text": "24" },
+        { "id": "d", "text": "28" }
+      ],
+      "answer": ["b"],
+      "explanation": "The start must be at most 3 (0, 1, 2 or 3: 4 choices) and the end at least 6 (6, 7, 8 or 9: 4 choices). Any start goes with any end, so 4 x 4 = 16. In general (i + 1)(n - j) for i <= j."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "The sum of all subarray sums of an array can be computed in O(n) time without listing a single subarray.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Each item adds its value once for every subarray that contains it, and that count is (i + 1)(n - i). One pass over the items, adding a[i] x (i + 1)(n - i), gives the total: the contribution technique."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The array has an even number of items. What is the XOR of the XORs of all its subarrays?",
+      "options": [
+        { "id": "a", "text": "The XOR of all the items" },
+        { "id": "b", "text": "0, whatever the values are" },
+        { "id": "c", "text": "The XOR of the items at even indexes" },
+        { "id": "d", "text": "It depends on the values" }
+      ],
+      "answer": ["b"],
+      "explanation": "a[i] survives only if it is in an odd number of subarrays, since x ^ x = 0. The two factors of (i + 1)(n - i) add up to n + 1, which is odd when n is even, so one factor is even and the count is even for every i. Every item cancels out."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the XOR of the XORs of all subarrays of [1, 2, 3, 4, 5]?",
+      "options": [
+        { "id": "a", "text": "0" },
+        { "id": "b", "text": "1" },
+        { "id": "c", "text": "7" },
+        { "id": "d", "text": "15" }
+      ],
+      "answer": ["c"],
+      "explanation": "With n = 5 odd, (i + 1)(5 - i) is odd only when both factors are odd, which happens at the even indexes 0, 2 and 4. So the answer is 1 ^ 3 ^ 5 = 7. The XOR of all five items, 1, is the trap."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Kadane's algorithm runs on [3, -4, 2, 5, -1]. What is the best sum, and which subarray gives it?",
+      "options": [
+        { "id": "a", "text": "6, from [2, 5, -1]" },
+        { "id": "b", "text": "7, from [2, 5]" },
+        { "id": "c", "text": "10, from [3, 2, 5]" },
+        { "id": "d", "text": "5, from the whole array" }
+      ],
+      "answer": ["b"],
+      "explanation": "here goes 3, -1 (extend: 3 was positive), 2 (start fresh: -1 was negative), 7, 6; best ends at 7, from indexes 2 to 3. [3, 2, 5] skips the -4, so it is not a subarray."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Kadane's algorithm, when does the run start fresh at a[i] instead of extending the previous one?",
+      "options": [
+        { "id": "a", "text": "When a[i] is negative" },
+        { "id": "b", "text": "When the best sum ending at i - 1 is negative" },
+        { "id": "c", "text": "When a[i] is larger than the best sum so far" },
+        { "id": "d", "text": "When a[i] is smaller than the item before it" }
+      ],
+      "answer": ["b"],
+      "explanation": "The best subarray ending at i is either a[i] alone or a[i] added to the best subarray ending at i - 1. Adding a negative past only lowers the sum, so start fresh exactly when it is negative. A negative a[i] is still worth extending through: in [4, -1, 2] the best is all three."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How many subarrays of [2, 3, -1, 4, 5, 6] contain only positive values?",
+      "options": [
+        { "id": "a", "text": "5" },
+        { "id": "b", "text": "6" },
+        { "id": "c", "text": "9" },
+        { "id": "d", "text": "21" }
+      ],
+      "answer": ["c"],
+      "explanation": "Group by the end index and carry the length of the positive run ending there: 1, 2, 0, 1, 2, 3. Each run length L means L good subarrays end at that index, so 1 + 2 + 0 + 1 + 2 + 3 = 9. 21 is the count of all subarrays."
+    },
+    {
+      "id": "q13",
+      "type": "multiple",
+      "text": "A subarray problem allows n up to 100,000. Which approaches finish in about a second? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "The contribution technique, one pass" },
+        { "id": "b", "text": "Two loops over start and end with a running sum" },
+        { "id": "c", "text": "Kadane's algorithm" },
+        { "id": "d", "text": "Three loops that add up every subarray from scratch" }
+      ],
+      "answer": ["a", "c"],
+      "explanation": "One pass is about 100,000 steps. Two loops visit n(n + 1)/2, about 5 x 10^9 subarrays, far over the 10^8 or so steps a second; three loops are worse still, about n^3/6."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Starting both here and best at 0 in Kadane's algorithm gives the right answer for every array when the subarray must be non-empty.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "For an all-negative array such as [-3, -1, -2], best never rises above its starting 0, which is the sum of the empty subarray. The right answer is -1. Start both from a[0] when the subarray must be non-empty."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "To check whether b is a subsequence of a, the two-index method matches each item of b with which item of a?",
+      "options": [
+        { "id": "a", "text": "The earliest equal item after the previous match" },
+        { "id": "b", "text": "The latest equal item in a" },
+        { "id": "c", "text": "Any equal item, in any order" },
+        { "id": "d", "text": "The item at the same index" }
+      ],
+      "answer": ["a"],
+      "explanation": "Taking the earliest possible match leaves as much of a as possible for the rest of b, so being greedy never loses a match the slow way would find. One pass over a, O(n + m)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Values go up to 10^9 and n up to 100,000. How large can the sum of all subarray sums get, and what does a JavaScript solution need?",
+      "options": [
+        { "id": "a", "text": "About 10^14: plain numbers are exact" },
+        { "id": "b", "text": "About 10^23: BigInt, or the answer taken modulo a number" },
+        { "id": "c", "text": "About 10^18: 32-bit integers are enough" },
+        { "id": "d", "text": "About 10^9: no special care" }
+      ],
+      "answer": ["b"],
+      "explanation": "The counts (i + 1)(n - i) add up to n(n + 1)(n + 2)/6, about 1.7 x 10^14, and each is multiplied by values up to 10^9: about 1.7 x 10^23. JavaScript numbers are exact only up to 2^53, about 9 x 10^15, so use BigInt or a modulus such as 10^9 + 7."
+    }
+  ]
+}

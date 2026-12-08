@@ -1,0 +1,46 @@
+{
+  "title": "All Subarrays",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/07-subarrays/README.md",
+  "description": "List every non-empty subarray of a list, ordered by start and then by end, each as a new list.",
+  "related": [
+    {
+      "slug": "subsets",
+      "why": "The same kind of listing for subsets: 2^n of them instead of n(n + 1)/2."
+    },
+    {
+      "slug": "sum-of-all-subarrays",
+      "why": "A total over all these subarrays, without listing any of them."
+    },
+    {
+      "slug": "is-subsequence",
+      "why": "Subarrays are contiguous; subsequences allow gaps."
+    }
+  ],
+  "statement": "Write `all_subarrays(nums)`. Return every **non-empty subarray** (contiguous piece) of `nums`, as a list of lists, in this order: by start index, and for the same start, by end index.\n\n- `0 <= len(nums) <= 100`.\n- Each subarray must be a new list: changing one must not change `nums`.\n\n**Examples**\n\n```python\nall_subarrays([1, 2, 3])\n# [[1], [1, 2], [1, 2, 3],\n#  [2], [2, 3], [3]]\nall_subarrays([7])    # [[7]]\nall_subarrays([])     # []\n```\n\nA list of n items has n(n + 1) / 2 non-empty subarrays: 6 for n = 3.",
+  "starter": "def all_subarrays(nums):\n    \"\"\"Every non-empty subarray, by start then by end.\"\"\"\n    ...\n",
+  "tests": [
+    "assert all_subarrays([1, 2, 3]) == [[1], [1, 2], [1, 2, 3], [2], [2, 3], [3]], \"by start, then by end\"",
+    "assert all_subarrays([7]) == [[7]]",
+    "assert all_subarrays([]) == [], \"an empty list has no non-empty subarrays\"",
+    "assert all_subarrays([5, 5]) == [[5], [5, 5], [5]], \"equal values at different positions are different subarrays\"",
+    "assert all_subarrays([1, 2, 3, 4])[3] == [1, 2, 3, 4] and all_subarrays([1, 2, 3, 4])[4] == [2]",
+    "assert [] not in all_subarrays([1, 2]), \"no empty subarray\"",
+    "nums = [4, 8, 1]\nout = all_subarrays(nums)",
+    "assert len(out) == 6",
+    "out[2].append(99)",
+    "assert nums == [4, 8, 1], \"the whole-list subarray must be a copy, not nums itself\"",
+    "out2 = all_subarrays(list(range(100)))",
+    "assert len(out2) == 100 * 101 // 2, \"n(n + 1) / 2 subarrays\"",
+    "assert out2[0] == [0] and out2[99] == list(range(100)) and out2[100] == [1] and out2[-1] == [99]",
+    "assert all(s == list(range(s[0], s[0] + len(s))) for s in out2), \"every subarray is contiguous\""
+  ],
+  "hints": [
+    "A subarray is fixed by a start index `i` and an end index `j` with `i <= j`.",
+    "Use two loops: `i` from 0 to n - 1, and inside it `j` from `i` to n - 1. That visits the pairs in exactly the required order.",
+    "For each pair, append `nums[i:j + 1]`. A slice is a new list, so changing it never changes `nums`. The answer holds about n³ / 6 items in total, the size of the output itself."
+  ],
+  "solution": "def all_subarrays(nums):\n    n = len(nums)\n    out = []\n    for i in range(n):               # start\n        for j in range(i, n):        # end, from the start onwards\n            out.append(nums[i:j + 1])\n    return out\n",
+  "explanation": "**The idea.** Every non-empty subarray is a pair (start i, end j) with i ≤ j. Two loops, the outer one over i and the inner one over j starting at i, produce the pairs in the required order, and a slice turns each pair into a new list.\n\n**Complexity.** There are n(n + 1) / 2 pairs, and copying the subarray for a pair costs its length, so building the whole answer is O(n³) time and O(n³) space: about n³ / 6 items. That is the size of the output, so no method can do better while returning every subarray. It is also why real problems never ask you to list them for large n: they ask for a total, a best or a count, which the contribution technique or Kadane's algorithm reaches without the list.\n\n**Where it is used.** Listing is the brute force you write first, to check a clever solution on small inputs: the slow, obviously correct version that a fast solution must agree with.\n\n**Mistakes to avoid.** Starting `j` at 0, which produces empty slices and repeats. Stopping `j` at n - 2, which misses every subarray that ends at the last item. Appending `nums` itself for the whole-list subarray, so that changing it changes the input."
+}
