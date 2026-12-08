@@ -4,7 +4,7 @@
 // checks them against each other and against the site, and writes the page's list (webapp/practice/problem-map/), so a reader and a search engine see every problem without a script.
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, CONTENT_ROOT } from './config.mjs';
+import { ROOT, CONTENT_ROOT, isPlaceholderText } from './config.mjs';
 import { CODE_TOPICS, CODE_SHELVES } from '../../webapp/src/config/code.js';
 import { iconKeyFor, iconUse, iconSprite } from './problemMapIcons.mjs';
 
@@ -44,11 +44,17 @@ export function loadProgram({ byDayFile = BY_DAY_FILE, blueprintFile = BLUEPRINT
   const byDay = readJson(byDayFile, { days: {} }).days || {};
   const blueprint = readJson(blueprintFile, { tracks: [] });
   const lectureDirs = {};
+  const written = new Set();
   for (const t of blueprint.tracks || []) {
     const dir = path.join(sdeRoot, t.dir);
     lectureDirs[t.dir] = fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort() : [];
+    // A lecture is written when its page no longer carries the "not written yet" marker (the same test the build uses to mark a page as planned).
+    for (const lecture of lectureDirs[t.dir]) {
+      const file = path.join(dir, lecture, 'README.md');
+      if (fs.existsSync(file) && !isPlaceholderText(fs.readFileSync(file, 'utf8'))) written.add(`${t.dir}/${lecture}`);
+    }
   }
-  return { byDay, blueprint, lectureDirs };
+  return { byDay, blueprint, lectureDirs, written };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------------- the model
@@ -65,7 +71,7 @@ export function splitName(raw) {
  * days, in the order the days set them. `unresolved` is every day's problem the map has no entry for, `unscheduled` every problem of the map no day sets. A problem that comes
  * back on a later day is listed again there.
  */
-export function buildProgram(map, { byDay, blueprint, lectureDirs = {} }) {
+export function buildProgram(map, { byDay, blueprint, lectureDirs = {}, written = new Set() }) {
   const byTitle = new Map(map.problems.map((p) => [normTitle(p.title), p]));
   const seen = new Set();
   const unresolved = [];
@@ -84,7 +90,8 @@ export function buildProgram(map, { byDay, blueprint, lectureDirs = {} }) {
         }
       }
       number += 1;
-      return { number, title: mod.title, days: mod.days || [], cover: (mod.cover || []).filter(isText), dir: (lectureDirs[t.dir] || [])[i] || null, problems };
+      const dir = (lectureDirs[t.dir] || [])[i] || null;
+      return { number, title: mod.title, days: mod.days || [], cover: (mod.cover || []).filter(isText), dir, written: Boolean(dir && written.has(`${t.dir}/${dir}`)), problems };
     })
   }));
   return { tracks, unresolved, unscheduled: map.problems.filter((p) => !seen.has(p.slug)) };
@@ -150,7 +157,7 @@ export function problemMapStats(map, program) {
   const lectures = all.filter((l) => l.problems.length);
   return {
     total: list.length, onSite: list.filter((p) => p.status === 'exists').length, soon: list.filter((p) => p.status !== 'exists').length,
-    topics: new Set(list.map((p) => p.site_topic)).size, allLectures: all.length, lectures: lectures.length, entries: lectures.reduce((n, l) => n + l.problems.length, 0)
+    topics: new Set(list.map((p) => p.site_topic)).size, allLectures: all.length, written: all.filter((l) => l.written).length, lectures: lectures.length, entries: lectures.reduce((n, l) => n + l.problems.length, 0)
   };
 }
 
@@ -201,13 +208,17 @@ function itemHtml({ problem: p, day, companies, again }, n) {
 function cardHtml(lecture, label) {
   const n = lecture.problems.length;
   const on = lecture.problems.filter(({ problem }) => problem.status === 'exists').length;
-  const meta = [dayText(lecture.days), n ? plural(n, 'problem') : 'No problems yet'].filter(Boolean).join(' · ');
+  const meta = [dayText(lecture.days), n ? plural(n, 'problem') : lecture.written ? 'Exercises in the notes' : 'No problems yet'].filter(Boolean).join(' · ');
+  const ready = lecture.written ? '<span class="pm-chip pm-chip--ready">Notes ready</span>' : '';
+  const foot = n
+    ? `${strip(lecture.problems)}${on ? `<span class="pm-chip pm-chip--site">${on} on the site</span>` : ''}${ready}`
+    : ready || '<span class="pm-chip pm-chip--soon">Notes coming soon</span>';
   return [
-    `<li class="pm-cell"><a class="pm-card${n ? '' : ' pm-card--empty'}" href="#lecture-${lecture.number}" data-lecture="${lecture.number}">`,
+    `<li class="pm-cell"><a class="pm-card${n || lecture.written ? '' : ' pm-card--empty'}${lecture.written ? ' pm-card--ready' : ''}" href="#lecture-${lecture.number}" data-lecture="${lecture.number}">`,
     `<span class="pm-card-top"><span class="pm-tile" aria-hidden="true">${iconUse(iconKeyFor(lecture.title))}</span><span class="pm-idx">${label}</span></span>`,
     `<span class="pm-ctitle">${esc(lecture.title)}</span>`,
     `<span class="pm-cmeta">${esc(meta)}</span>`,
-    n ? `<span class="pm-card-foot">${strip(lecture.problems)}${on ? `<span class="pm-chip pm-chip--site">${on} on the site</span>` : ''}</span>` : '<span class="pm-card-foot"><span class="pm-chip pm-chip--soon">Notes coming soon</span></span>',
+    `<span class="pm-card-foot">${foot}</span>`,
     '</a></li>'
   ].join('');
 }
@@ -216,20 +227,27 @@ const pagerLink = (lecture, which) => (lecture
   ? `<a class="pm-pager-${which}" href="#lecture-${lecture.number}" rel="${which === 'prev' ? 'prev' : 'next'}"><span class="pm-pager-label">${which === 'prev' ? 'Previous lecture' : 'Next lecture'}</span><span class="pm-pager-title">${esc(lecture.title)}</span></a>`
   : '<span></span>');
 
-/** A lecture's own view: where it sits, what it will cover (its notes are being written), its questions in order, and the lectures either side of it. */
+/** A lecture's own view: where it sits, what it covers (and whether its notes are written yet), its questions in order, and the lectures either side of it. */
 function detailHtml(lecture, track, total, prev, next) {
   const n = lecture.problems.length;
-  const page = lecture.dir ? `<a href="/${SDE_DIR}/${esc(track.dir)}/${esc(lecture.dir)}/">Open the lecture page</a>` : '';
+  const href = lecture.dir ? `/${SDE_DIR}/${esc(track.dir)}/${esc(lecture.dir)}/` : '';
+  const page = href ? `<a href="${href}">Open the lecture page</a>` : '';
   const where = [typeof lecture.number === 'number' ? `Lecture ${lecture.number} of ${total}` : 'Not scheduled yet', track.title, dayText(lecture.days)].filter(Boolean).join(' · ');
-  const covers = lecture.cover.length ? `<h3>What it will cover</h3><ul>${lecture.cover.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : '';
+  const covers = lecture.cover.length ? `<h3>${lecture.written ? 'What it covers' : 'What it will cover'}</h3><ul>${lecture.cover.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : '';
+  const notes = lecture.written && href
+    ? `<article class="tool-card pm-notes pm-notes--ready"><p class="pm-soon"><span class="pm-chip pm-chip--ready">Ready</span> The notes for this lecture</p>${covers}<p class="pm-notes-foot"><a class="pm-read" href="${href}">Read the notes</a> with their diagrams, code you can run, exercises with answers and a quiz.</p></article>`
+    : `<article class="tool-card pm-notes"><p class="pm-soon"><span class="pm-chip pm-chip--soon">Coming soon</span> The notes for this lecture</p>${covers}<p class="pm-notes-foot">The full notes, with diagrams and a PDF to download, are being written.${page ? ` ${page}.` : ''}</p></article>`;
+  const none = lecture.written
+    ? '<p class="pm-none">This lecture sets no practice problems. Its notes have exercises with answers, and point to problems on the site to try.</p>'
+    : '<p class="pm-none">This lecture does not set practice problems yet. They are added as its notes are written.</p>';
   return [
     `<section class="pm-detail" id="lecture-${lecture.number}" data-lecture="${lecture.number}" aria-labelledby="h-lecture-${lecture.number}">`,
     '<p class="pm-crumb"><a class="pm-back" href="#lectures">&larr; All lectures</a></p>',
     `<header class="pm-dhead"><span class="pm-tile pm-tile--big" aria-hidden="true">${iconUse(iconKeyFor(lecture.title))}</span><div><p class="pm-eyebrow">${esc(where)}</p><h2 id="h-lecture-${lecture.number}" tabindex="-1">${esc(lecture.title)}</h2></div></header>`,
-    `<article class="tool-card pm-notes"><p class="pm-soon"><span class="pm-chip pm-chip--soon">Coming soon</span> The notes for this lecture</p>${covers}<p class="pm-notes-foot">The full notes, with diagrams and a PDF to download, are being written.${page ? ` ${page}.` : ''}</p></article>`,
+    notes,
     `<h3 class="pm-qhead">Questions${n ? ` <span class="pm-qcount">${n}</span>` : ''}</h3>`,
     '<p class="pm-filter-note" hidden></p>',
-    n ? `<ol class="pm-problems">${lecture.problems.map((e, i) => itemHtml(e, i + 1)).join('\n')}</ol>` : '<p class="pm-none">This lecture does not set practice problems yet. They are added as its notes are written.</p>',
+    n ? `<ol class="pm-problems">${lecture.problems.map((e, i) => itemHtml(e, i + 1)).join('\n')}</ol>` : none,
     `<nav class="pm-pager" aria-label="Other lectures">${pagerLink(prev, 'prev')}${pagerLink(next, 'next')}</nav>`,
     '</section>'
   ].join('\n');
@@ -280,7 +298,7 @@ export function problemMapHtml(map, program) {
   ].join('\n    ')] : [];
   const details = all.map(({ lecture, track }, i) => detailHtml(lecture, track, all.length, all[i - 1]?.lecture, all[i + 1]?.lecture));
   if (program.unscheduled.length) details.push(detailHtml(more, { dir: '', title: 'More problems' }, all.length, null, null));
-  const totals = `<p class="tool-note pm-totals">${esc(plural(stats.allLectures, 'lecture'))}, in the order of the program · ${esc(plural(stats.total, 'problem'))}, ${stats.onSite.toLocaleString('en-US')} on the site now and ${stats.soon.toLocaleString('en-US')} to come</p>`;
+  const totals = `<p class="tool-note pm-totals">${esc(plural(stats.allLectures, 'lecture'))}, in the order of the program${stats.written ? `, ${stats.written.toLocaleString('en-US')} with notes ready` : ''} · ${esc(plural(stats.total, 'problem'))}, ${stats.onSite.toLocaleString('en-US')} on the site now and ${stats.soon.toLocaleString('en-US')} to come</p>`;
   return [
     `<div class="pm-overview" id="lectures">`, iconSprite(), totals, toolbar, ...program.tracks.map(trackHtml).filter(Boolean), ...rest, '</div>',
     `<div class="pm-details">${details.join('\n\n')}</div>`

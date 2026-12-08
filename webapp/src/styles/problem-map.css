@@ -46,6 +46,7 @@
 .pm-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pm-card--empty { border-style: dashed; background: transparent; }
 .pm-card--empty .pm-tile { color: var(--fg-subtle); border-color: var(--border-subtle); }
+.pm-card--ready .pm-tile { color: var(--accent); border-color: var(--accent); }
 .pm-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .pm-tile { display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border: 1px solid var(--border-strong); color: var(--fg); }
 .pm-tile--big { width: 3.4rem; height: 3.4rem; }
@@ -75,6 +76,10 @@
 .pm-notes li { margin-block: 3px; }
 .pm-notes-foot { margin: 8px 0 0; font-size: .88rem; color: var(--fg-subtle); }
 .pm-notes-foot a { color: var(--accent); text-underline-offset: 3px; }
+.pm-notes-foot a.pm-read { display: inline-block; margin-right: 4px; padding: 6px 14px; font-weight: 650; color: var(--accent-fg); background: var(--accent); border: 1px solid var(--accent); text-decoration: none; }
+.pm-notes-foot a.pm-read:hover { filter: brightness(1.08); }
+.pm-notes-foot a.pm-read:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pm-notes--ready .pm-notes-foot { color: var(--fg); }
 .pm-qhead { display: flex; align-items: baseline; gap: 10px; margin: 28px 0 8px; font-size: 1.15rem; }
 .pm-qcount { padding: 0 7px; font: 600 .8rem var(--mono, ui-monospace, monospace); color: var(--fg-subtle); border: 1px solid var(--border-strong); font-variant-numeric: tabular-nums; }
 .pm-filter-note { margin: 0 0 8px; padding: 8px 12px; font-size: .86rem; color: var(--fg-subtle); background: var(--accent-subtle); }
@@ -102,6 +107,7 @@ a.pm-title:hover { text-decoration-thickness: 2px; }
 .pm-chip--hard, .pm-chip--very-hard { color: var(--fg); border-color: var(--fg); }
 .pm-chip--site { color: var(--accent-fg); background: var(--accent); border-color: var(--accent); }
 .pm-chip--soon { border-style: dashed; }
+.pm-chip--ready { color: var(--accent); border-color: var(--accent); }
 .pm-desc { margin: 4px 0 0; font-size: .92rem; line-height: 1.5; color: var(--fg); max-width: 78ch; }
 .pm-meta { margin: 3px 0 0; font-size: .78rem; color: var(--fg-subtle); }
 

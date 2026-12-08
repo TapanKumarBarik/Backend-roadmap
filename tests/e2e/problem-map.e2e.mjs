@@ -37,7 +37,8 @@ test('a block for every lecture in the order of the program, numbered in sequenc
   assert.deepEqual(idx.slice(0, all.length), all.map((_, i) => two(i + 1)), 'numbered 01, 02, 03 ... with no gap, a lecture with no problems too');
   const titles = await page.locator('.pm-card .pm-ctitle').allInnerTexts();
   assert.deepEqual(titles.slice(0, all.length), all.map((l) => l.title), "the titles are the program's, in its order");
-  assert.equal(await page.locator('.pm-card--empty').count(), all.length - withProblems.length, 'a lecture with no problems is a quiet block');
+  assert.equal(await page.locator('.pm-card--empty').count(), all.filter((l) => !l.problems.length && !l.written).length, 'a lecture with no problems and no notes yet is a quiet block');
+  assert.equal(await page.locator('.pm-card--ready').count(), all.filter((l) => l.written).length, 'a lecture whose notes are written says so');
   assert.equal(await page.locator('.pm-card svg use').count() >= all.length, true, 'every block has its icon');
   assert.equal(await page.locator('#lecture-5').isVisible(), false, "a lecture's own view is not shown with the blocks");
 
@@ -54,7 +55,7 @@ test('a block for every lecture in the order of the program, numbered in sequenc
   assert.match(await view.locator('.pm-eyebrow').innerText(), new RegExp(`Lecture ${target.number} of ${all.length}`, 'i'));
   assert.match(await page.title(), new RegExp(target.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'the tab says which lecture');
   assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.tagName), 'H2', 'the heading has focus');
-  assert.match(await view.locator('.pm-notes').innerText(), /Coming soon/);
+  assert.match(await view.locator('.pm-notes').innerText(), target.written ? /Ready/i : /Coming soon/i);
   assert.deepEqual(await view.locator('.pm-notes li').allInnerTexts(), target.cover, 'what the lecture will cover is what the program says');
   assert.deepEqual(await view.locator('.pm-title').allInnerTexts(), target.problems.map((e) => e.problem.title), 'its questions, in the order its days set them');
   assert.deepEqual(await view.locator('.pm-n').allInnerTexts(), target.problems.map((_, i) => String(i + 1)), 'numbered from 1');
@@ -69,12 +70,26 @@ test('a block for every lecture in the order of the program, numbered in sequenc
   assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.classList.contains('pm-card')), true, 'back on the blocks, the block that was opened has focus');
 
   // a lecture with no problems has a view too
-  const empty = all.find((l) => !l.problems.length);
+  const empty = all.find((l) => !l.problems.length && !l.written);
   await page.locator(`.pm-card[data-lecture="${empty.number}"]`).click();
   const quiet = page.locator(`#lecture-${empty.number}`);
   await quiet.waitFor({ state: 'visible' });
   assert.match(await quiet.innerText(), /does not set practice problems yet/);
   assert.deepEqual(problems.filter((p) => !/502|Failed to load resource/.test(p)), [], 'nothing is blocked by the real policy');
+
+  // a lecture whose notes are written leads to them
+  const ready = all.find((l) => l.written);
+  if (ready) {
+    await page.evaluate((n) => { location.hash = `#lecture-${n}`; }, ready.number);
+    const readyView = page.locator(`#lecture-${ready.number}`);
+    await readyView.waitFor({ state: 'visible' });
+    const read = readyView.locator('a.pm-read');
+    assert.equal(await read.textContent(), 'Read the notes');
+    await read.click();
+    await page.waitForURL((url) => url.pathname.startsWith('/sde-program/'));
+    await page.locator('h1').first().waitFor({ state: 'visible' });
+    assert.equal((await page.locator('h1').first().textContent()).trim(), ready.title, 'the link opens the lecture');
+  }
   await context.close();
 });
 

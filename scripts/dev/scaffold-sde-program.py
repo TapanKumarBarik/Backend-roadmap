@@ -89,8 +89,19 @@ def module_readme(track, mod, prev_mod, next_mod):
 """
 
 
+def status(m):
+    return '**Ready**' if m.get('written') else '*Soon*'
+
+
 def track_readme(n, track, mods):
-    table = '\n'.join(f"| {i:02d} | [{m['title']}]({m['slug']}/README.md) | {len(practice_rows(m.get('days', [])))} | *Soon* |" for i, m in enumerate(mods, 1))
+    table = '\n'.join(f"| {i:02d} | [{m['title']}]({m['slug']}/README.md) | {len(practice_rows(m.get('days', [])))} | {status(m)} |" for i, m in enumerate(mods, 1))
+    done = sum(1 for m in mods if m.get('written'))
+    if done == len(mods):
+        progress = 'Every lecture below is written.'
+    elif done:
+        progress = f'{done} of the {len(mods)} lectures below are written (**Ready**); the others are being added one lecture at a time and are marked *Soon* until then.'
+    else:
+        progress = 'Every lecture below has its page; the written notes, PDFs and practice problems are being added one lecture at a time, and each lecture is marked *Soon* until then.'
     see = ''
     if track.get('see'):
         see = '\n## Already on the site\n\n' + '\n'.join(f'- [{s}](../../{s})' for s in track['see']) + '\n'
@@ -98,7 +109,7 @@ def track_readme(n, track, mods):
 
 {track['blurb']}
 
-Track {n:02d} of the [{BP['label']}](../README.md). Every lecture below has its page; the written notes, PDFs and practice problems are being added one lecture at a time, and each lecture is marked *Soon* until then.
+Track {n:02d} of the [{BP['label']}](../README.md). {progress}
 {see}
 ## Lectures
 
@@ -115,11 +126,17 @@ Back to the program: [{BP['label']}](../README.md)
 def area_readme(tracks):
     rows = '\n'.join(f"| **{t['dir'][:2]}** | [{t['title']}]({t['dir']}/README.md) | {len(t['modules'])} | {t['blurb']} |" for t in tracks)
     total = sum(len(t['modules']) for t in tracks)
+    done = sum(1 for t in tracks for m in t['modules'] if m.get('written'))
+    if done:
+        ready = ', '.join(f"[{t['title']}]({t['dir']}/README.md)" for t in tracks if all(m.get('written') for m in t['modules']))
+        built = f'{done} of the {total} lectures are written' + (f' (complete tracks: {ready})' if ready else '') + '; the rest are marked *Soon* and are being written one lecture at a time, each with notes, code to run and practice problems.'
+    else:
+        built = 'Every lecture is marked *Soon* and is being written one module at a time, each with notes, a PDF and practice problems.'
     return f"""# {BP['label']}
 
 {BP['blurb']}
 
-> **Build status:** the full map is in place: {len(tracks)} tracks and {total} lectures. Every lecture is marked *Soon* and is being written one module at a time, each with notes, a PDF and practice problems.
+> **Build status:** the full map is in place: {len(tracks)} tracks and {total} lectures. {built}
 
 ## Tracks ({len(tracks)} tracks, {total} lectures)
 
@@ -155,6 +172,7 @@ for tn, track in enumerate(BP['tracks'], 1):
                    only_if_placeholder=True)
         made += ok
         kept += not ok
+        m['written'] = not ok
     write(os.path.join(AREA, track['dir'], 'README.md'), track_readme(tn, track, mods))
 write(os.path.join(AREA, 'README.md'), area_readme(BP['tracks']))
 print(f'{len(BP["tracks"])} tracks, {made} lecture stubs written, {kept} written lectures left alone')

@@ -1,13 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { config } from './config.mjs';
 import { loadProblemMap, loadProgram, loadCodeSlugs, buildProgram, splitName, publicDescription, validateProblemMap, problemMapHtml, problemMapStats, topicOrderOf, topicLabelsOf } from './problemMap.mjs';
 
 const problem = (over = {}) => ({ slug: 'two-sum', title: 'Two Sum', source_topic: 'Arrays', site_topic: 'arrays-and-hashing', kind: 'code', difficulty: 'Easy', companies: [], description: 'Find two numbers that add up to a target.', needs_more_info: false, existing_slug: null, status: 'todo', ...over });
 const map = (...problems) => ({ count: problems.length, problems });
 const slugs = new Set(['two-sum', 'lru-cache']);
 
-// a small program: two tracks; the first lecture covers days 2 and 3, the second day 5, the third has no problems
-const program = (m) => buildProgram(m, {
+// a small program: two tracks; the first lecture covers days 2 and 3, the second day 5, the third has no problems. `written`: the lectures whose notes are written ("track/lecture").
+const program = (m, written) => buildProgram(m, {
+  written,
   byDay: {
     2: [{ name: 'Two Sum [Google, Amazon]', type: 'Code', difficulty: 'Easy' }, { name: 'LRU Cache', type: 'Code', difficulty: 'Hard' }],
     3: [{ name: 'Two Sum', type: 'Code', difficulty: 'Easy' }],
@@ -127,7 +132,42 @@ test('the topic order and names, and the totals', () => {
   const m = map(problem({ site_topic: 'system-design' }), problem({ slug: 'a', site_topic: 'python-fundamentals' }));
   assert.deepEqual(topicOrderOf(m), ['python-fundamentals', 'system-design']);
   assert.equal(topicLabelsOf()['arrays-and-hashing'], 'Arrays & hashing');
-  assert.deepEqual(problemMapStats(m), { total: 2, onSite: 0, soon: 2, topics: 2, allLectures: 0, lectures: 0, entries: 0 });
+  assert.deepEqual(problemMapStats(m), { total: 2, onSite: 0, soon: 2, topics: 2, allLectures: 0, written: 0, lectures: 0, entries: 0 });
+});
+
+test('a lecture whose notes are written says so: its block, its view (with a link to read them) and the totals; the others still say coming soon', () => {
+  const m = sample();
+  const p = program(m, new Set(['01-intro/01-hashing', '01-intro/02-nothing', '02-more/not-a-lecture']));
+  assert.deepEqual(p.tracks.flatMap((t) => t.lectures).map((l) => l.written), [true, true, false], 'only the lectures named, by track and folder');
+  const html = problemMapHtml(m, p);
+  assert.match(html, /<a class="pm-card pm-card--ready" href="#lecture-1" data-lecture="1">/);
+  assert.match(html, /<a class="pm-card pm-card--ready" href="#lecture-2" data-lecture="2">/, 'a written lecture with no problems is not a quiet block');
+  assert.match(html, /<a class="pm-card" href="#lecture-3" data-lecture="3">/);
+  assert.match(html, /<span class="pm-cmeta">Day 4 · Exercises in the notes<\/span>/);
+  assert.equal((html.match(/<span class="pm-chip pm-chip--ready">Notes ready<\/span>/g) || []).length, 2);
+  assert.doesNotMatch(html, /Notes coming soon/);
+  const view = (n) => html.slice(html.indexOf(`<section class="pm-detail" id="lecture-${n}"`), html.indexOf('</section>', html.indexOf(`<section class="pm-detail" id="lecture-${n}"`)));
+  assert.match(view(1), /<span class="pm-chip pm-chip--ready">Ready<\/span> The notes for this lecture/);
+  assert.match(view(1), /<h3>What it covers<\/h3>/);
+  assert.match(view(1), /<a class="pm-read" href="\/sde-program\/01-intro\/01-hashing\/">Read the notes<\/a>/);
+  assert.doesNotMatch(view(1), /Coming soon<\/span> The notes/, 'the notes are not "coming soon" (a problem still to come keeps its own chip)');
+  assert.match(view(2), /This lecture sets no practice problems\. Its notes have exercises/);
+  assert.match(view(3), /Coming soon<\/span> The notes for this lecture/);
+  assert.match(html, /3 lectures, in the order of the program, 2 with notes ready · 4 problems/);
+});
+
+test('loadProgram finds the written lectures: a lecture page without the "not written yet" marker', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sde-'));
+  const blueprintFile = path.join(root, 'blueprint.json');
+  fs.writeFileSync(blueprintFile, JSON.stringify({ tracks: [{ dir: '01-a', title: 'A', modules: [{ title: 'One', days: [1] }, { title: 'Two', days: [2] }, { title: 'Three', days: [3] }] }] }));
+  const page = (dir, text) => { fs.mkdirSync(path.join(root, 'sde', '01-a', dir), { recursive: true }); if (text !== null) fs.writeFileSync(path.join(root, 'sde', '01-a', dir, 'README.md'), text); };
+  page('01-one', '# One\n\nThe notes.\n');
+  page('02-two', `# Two\n\n*Content for this module ${config.content.placeholderMarker}.*\n`);
+  page('03-three', null); // a folder with no page yet
+  const loaded = loadProgram({ byDayFile: path.join(root, 'none.json'), blueprintFile, sdeRoot: path.join(root, 'sde') });
+  assert.deepEqual([...loaded.written], ['01-a/01-one']);
+  assert.deepEqual(buildProgram(map(problem()), loaded).tracks[0].lectures.map((l) => l.written), [true, false, false]);
+  fs.rmSync(root, { recursive: true, force: true });
 });
 
 test("the notes the map's keepers write to themselves do not reach the page, and nothing else in a description is touched", () => {
