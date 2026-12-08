@@ -1,0 +1,213 @@
+{
+  "title": "Suffixes, windows and counting with prefix sums",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/09-prefix-sums-and-carry-forward-2/README.md",
+  "description": "Leaders and suffix maximums, prefix and suffix arrays together, sums by even and odd position, prefix XOR and counts, sliding windows of fixed length, counting subarrays by pairing prefix sums, and sorting before comparing neighbours.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A leader is an item strictly greater than every item to its right. What are the leaders of [16, 17, 4, 3, 5, 2]?",
+      "options": [
+        { "id": "a", "text": "[17, 5, 2]" },
+        { "id": "b", "text": "[16, 17, 5, 2]" },
+        { "id": "c", "text": "[17, 5]" },
+        { "id": "d", "text": "[2]" }
+      ],
+      "answer": ["a"],
+      "explanation": "Walking from the right and carrying the maximum: 2 is a leader (nothing to its right), 5 > 2 is, 3 and 4 are not (5 is to their right), 17 is, and 16 is not (17 is to its right). The last item is always a leader."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A right-to-left walk finds the leaders in reverse order. Why collect them and reverse the list once, instead of inserting each one at the front?",
+      "options": [
+        { "id": "a", "text": "Inserting at the front of a list moves every item already in it, so n inserts can cost O(n²); one reverse at the end is O(n)" },
+        { "id": "b", "text": "Inserting at the front changes which items are leaders" },
+        { "id": "c", "text": "Python lists cannot insert at the front" },
+        { "id": "d", "text": "Reversing sorts the leaders" }
+      ],
+      "answer": ["a"],
+      "explanation": "A dynamic array keeps its items side by side, so insert(0, x) shifts all of them (lecture 9). Appending is amortised O(1), and a single reverse costs O(n), so the whole walk stays O(n)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Prices are [8, 3, 6, 1, 4, 2]. You buy once and sell once, later. What is the best profit?",
+      "options": [
+        { "id": "a", "text": "3" },
+        { "id": "b", "text": "7" },
+        { "id": "c", "text": "5" },
+        { "id": "d", "text": "0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Carry the cheapest price so far (8, 3, 3, 1, 1, 1); the profit of selling each day is 0, 0, 3, 0, 3, 1. The best is 3 (buy at 3 and sell at 6, or buy at 1 and sell at 4). 8 - 1 = 7 would mean selling before buying, and 6 - 1 = 5 too."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you find, for every index i, the product of all items except a[i], without division?",
+      "options": [
+        { "id": "a", "text": "Multiply the product of a[0..i - 1], built from the left, by the product of a[i + 1..n - 1], built from the right" },
+        { "id": "b", "text": "Multiply all the items together once, then divide by a[i]" },
+        { "id": "c", "text": "Sort the array and multiply neighbours" },
+        { "id": "d", "text": "Use a sliding window of length n - 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Everything except a[i] is everything on its left times everything on its right. A prefix product and a suffix product give both in O(1) per index, O(n) in all. Dividing the total by a[i] fails when a[i] is 0."
+    },
+    {
+      "id": "q5",
+      "type": "multiple",
+      "text": "Which of these questions need information from BOTH sides of each index? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "How much water is trapped above each bar of a bar chart" },
+        { "id": "b", "text": "The product of all items except a[i]" },
+        { "id": "c", "text": "Whether a[i] is a leader" },
+        { "id": "d", "text": "The running total up to a[i]" }
+      ],
+      "answer": ["a", "b"],
+      "explanation": "Water above bar i depends on the tallest bar on its left and the tallest on its right; the product except a[i] on both sides too. A leader depends only on the right side, and a running total only on the left, so one walk with one carried value is enough for those."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Remove a[2] from [3, 5, 2, 6, 1]. What are the new sums at even positions and at odd positions?",
+      "options": [
+        { "id": "a", "text": "Even 9, odd 6" },
+        { "id": "b", "text": "Even 4, odd 11" },
+        { "id": "c", "text": "Even 6, odd 9" },
+        { "id": "d", "text": "Even 11, odd 6" }
+      ],
+      "answer": ["a"],
+      "explanation": "The list becomes [3, 5, 6, 1]: even positions 3 + 6 = 9, odd positions 5 + 1 = 6. The 6 and the 1 moved one place left, so the 6 (was at odd index 3) is now even and the 1 (was at even index 4) is now odd. Forgetting that swap gives 4 and 11."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Removing a[i] changes the positions of the items before i.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Only the items after i move, each one place to the left. That is why the new even sum is (evens before i) + (odds after i): the part before i keeps its parity, the part after i swaps it."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "bits = [1, 1, 0, 1, 0] has the prefix XOR array X = [0, 1, 0, 0, 1, 1]. What is the XOR of bits[1..3]?",
+      "options": [
+        { "id": "a", "text": "0" },
+        { "id": "b", "text": "1" },
+        { "id": "c", "text": "2" },
+        { "id": "d", "text": "-1" }
+      ],
+      "answer": ["a"],
+      "explanation": "X[r + 1] ^ X[l] = X[4] ^ X[1] = 1 ^ 1 = 0. Directly: 1 ^ 0 ^ 1 = 0, since bits[1..3] holds two 1s, an even number. XOR undoes itself, so the first l items cancel out just as subtraction removes them from a sum."
+    },
+    {
+      "id": "q9",
+      "type": "multiple",
+      "text": "After one O(n) pass that builds prefix arrays, which of these can be answered in O(1) for ANY range a[l..r]? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "The sum of the range" },
+        { "id": "b", "text": "The XOR of the range" },
+        { "id": "c", "text": "How many zeros the range holds" },
+        { "id": "d", "text": "The largest value in the range" }
+      ],
+      "answer": ["a", "b", "c"],
+      "explanation": "Sums and counts are removed by subtraction and XOR by XOR, so two entries of a prefix array answer any range. A maximum cannot be undone: knowing the maximum of a[0..r] and of a[0..l - 1] says nothing about a[l..r] when the largest value is before l."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "An array has 10 items. How many windows of exactly 4 consecutive items does it have?",
+      "options": [
+        { "id": "a", "text": "7" },
+        { "id": "b", "text": "6" },
+        { "id": "c", "text": "10" },
+        { "id": "d", "text": "40" }
+      ],
+      "answer": ["a"],
+      "explanation": "There are n - k + 1 windows of length k: they start at indexes 0 to n - k, here 0 to 6, which is 7 windows."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "For a = [2, 7, 1, 8, 2, 8], the window a[0..2] has sum 10. Sliding one step right, what is the sum of a[1..3], and how is it computed?",
+      "options": [
+        { "id": "a", "text": "16: 10 + 8 - 2" },
+        { "id": "b", "text": "11: 10 + 8 - 7" },
+        { "id": "c", "text": "18: 10 + 8" },
+        { "id": "d", "text": "8: 10 - 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Add the item that enters (a[3] = 8) and subtract the one that leaves (a[0] = 2): 10 + 8 - 2 = 16, which is 7 + 1 + 8. Subtracting a[1] instead removes an item that is still in the window."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "To find the window of length k with the least average, why compare window sums instead of averages?",
+      "options": [
+        { "id": "a", "text": "Every window has the same length k, so the sums are in the same order as the averages, and comparing whole numbers avoids floating-point rounding" },
+        { "id": "b", "text": "Averages cannot be computed by sliding" },
+        { "id": "c", "text": "The least sum and the least average can be different windows" },
+        { "id": "d", "text": "Division is O(k)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dividing every sum by the same positive k keeps their order. Skipping the division is simpler, exact, and the same answer."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why can the maximum of every window not be slid along the way a sum can?",
+      "options": [
+        { "id": "a", "text": "When the largest item leaves the window, the old maximum gives no way to know the new one" },
+        { "id": "b", "text": "Maximums of negative numbers are undefined" },
+        { "id": "c", "text": "A window maximum needs a sorted array" },
+        { "id": "d", "text": "It can: add the new item and subtract the old one" }
+      ],
+      "answer": ["a"],
+      "explanation": "A sum can take an item away; a maximum cannot. Recomputing each window is O(n × k). The O(n) method keeps a double-ended queue of candidate maximums, a later topic."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "For a = [1, 2, 3, 4], the prefix sums are P = [0, 1, 3, 6, 10]. How many subarrays have an even sum?",
+      "options": [
+        { "id": "a", "text": "4" },
+        { "id": "b", "text": "6" },
+        { "id": "c", "text": "10" },
+        { "id": "d", "text": "3" }
+      ],
+      "answer": ["a"],
+      "explanation": "A subarray a[l..r] has sum P[r + 1] - P[l], which is even when both prefixes have the same parity. P has 3 even values (0, 6, 10) and 2 odd ones (1, 3): 3 × 2 / 2 + 2 × 1 / 2 = 3 + 1 = 4. They are [2], [4], [1, 2, 3] and [1, 2, 3, 4]."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "You count the subarrays whose sum is divisible by k by pairing prefix sums with the same remainder. Which statements are true? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "The count of remainder 0 starts at 1, for the empty prefix P[0] = 0" },
+        { "id": "b", "text": "A group of c prefixes with the same remainder gives c(c - 1)/2 subarrays" },
+        { "id": "c", "text": "In JavaScript, -7 % 3 is -1, so a remainder used as an index needs ((p % k) + k) % k" },
+        { "id": "d", "text": "The method visits all n(n + 1)/2 subarrays" }
+      ],
+      "answer": ["a", "b", "c"],
+      "explanation": "Without the empty prefix, the subarrays that start at index 0 are missed. Every pair inside a group is one subarray. JavaScript, Java and C++ keep the sign of the left operand, so negative prefix sums give negative remainders; Python's % never does. The method is O(n): it counts pairs without visiting the subarrays."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Once the values are sorted, the two closest values are always neighbours in the sorted order.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "For x ≤ y ≤ z, z - x = (z - y) + (y - x) ≥ y - x, so a pair that is not adjacent always contains an adjacent pair at least as close. Sort in O(n log n), then compare n - 1 neighbours instead of n(n - 1)/2 pairs."
+    }
+  ]
+}

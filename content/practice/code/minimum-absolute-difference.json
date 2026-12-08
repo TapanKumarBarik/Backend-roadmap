@@ -1,0 +1,52 @@
+{
+  "title": "Minimum Absolute Difference",
+  "topic": "binary-search-and-sorting",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/09-prefix-sums-and-carry-forward-2/README.md",
+  "description": "Find the smallest gap between any two values of a list by sorting first and comparing only neighbours.",
+  "related": [
+    {
+      "slug": "count-close-pairs",
+      "why": "Pairs at most k apart in a sorted list, with two pointers."
+    },
+    {
+      "slug": "three-sum",
+      "why": "Another problem that becomes easy once the list is sorted."
+    },
+    {
+      "slug": "merge-sorted-array",
+      "why": "Working with sorted order."
+    },
+    {
+      "slug": "subarray-with-least-average",
+      "why": "Carrying one best value along a single pass."
+    }
+  ],
+  "statement": "Write `min_abs_difference(nums)`. Return the smallest value of `abs(nums[i] - nums[j])` over all pairs of different indexes `i` and `j`.\n\n- `2 <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- Values can repeat; two equal values are 0 apart.\n- Do not change the list you are given.\n- The large tests have 100,000 values: comparing every pair is about 5 × 10⁹ steps.\n\n**Examples**\n\n```python\nmin_abs_difference([14, 3, 9, 22, 7, 11])    # 2\nmin_abs_difference([-4, 8, 3])               # 5\nmin_abs_difference([6, 2, 9, 2])            # 0\n```\n\nIn the first example the sorted order is 3, 7, 9, 11, 14, 22, and the closest neighbours are 7 and 9 (or 9 and 11).",
+  "starter": "def min_abs_difference(nums):\n    \"\"\"Smallest absolute difference between two values of nums.\"\"\"\n    ...\n",
+  "tests": [
+    "assert min_abs_difference([14, 3, 9, 22, 7, 11]) == 2",
+    "assert min_abs_difference([-4, 8, 3]) == 5",
+    "assert min_abs_difference([6, 2, 9, 2]) == 0, \"a repeated value\"",
+    "assert min_abs_difference([1, 10]) == 9, \"two values\"",
+    "assert min_abs_difference([1, 10, 2]) == 1, \"the closest pair is not next to each other\"",
+    "assert min_abs_difference([-10, -3, 4]) == 7",
+    "assert min_abs_difference([-1, 1]) == 2, \"across zero\"",
+    "assert min_abs_difference([100, 1, 2, 50]) == 1, \"the first two in sorted order\"",
+    "assert min_abs_difference([1, 60, 100, 99]) == 1, \"the last two in sorted order\"",
+    "assert min_abs_difference([5, 30, 18, 6]) == 1",
+    "assert min_abs_difference([-10**9, 10**9]) == 2 * 10**9",
+    "nums = [14, 3, 9, 22, 7, 11]\nmin_abs_difference(nums)",
+    "assert nums == [14, 3, 9, 22, 7, 11], \"the given list is not changed\"",
+    "n = 10**5\nspread = [((i * 7919) % n) * 1000 for i in range(n)]",
+    "assert min_abs_difference(spread) == 1000, \"100,000 multiples of 1,000 in mixed order\"",
+    "assert min_abs_difference(spread + [37_000_003]) == 3, \"one value 3 above a multiple of 1,000\""
+  ],
+  "hints": [
+    "In sorted order, if x <= y <= z then z - x >= y - x: a value's closest partner is always one of its neighbours.",
+    "Sort a **copy** with `sorted(nums)`; `nums.sort()` would change the caller's list.",
+    "Walk the sorted copy once, carrying the smallest gap between neighbours. O(n log n) for the sort, O(n) for the walk."
+  ],
+  "solution": "def min_abs_difference(nums):\n    s = sorted(nums)              # a copy: the given list is not changed\n    best = s[1] - s[0]\n    for i in range(2, len(s)):\n        best = min(best, s[i] - s[i - 1])   # only neighbours matter\n    return best\n",
+  "explanation": "**The idea.** Comparing all pairs is O(n²). After sorting, only neighbours can be closest: for x ≤ y ≤ z, z - x = (z - y) + (y - x) ≥ y - x, so any pair that is not adjacent has an adjacent pair inside it that is at least as close. Sort a copy, then carry the smallest gap between neighbours along one walk. Sorted gaps are never negative, so no `abs` is needed.\n\n**Complexity.** O(n log n) time for the sort and O(n) for the walk; O(n) extra space for the sorted copy. Comparing every pair is about 5 × 10⁹ steps for the large tests.\n\n**Where it is used.** Finding two events closer than a threshold (log lines, transactions, sensor readings), spotting near-duplicate prices or timestamps, and the first step of merging intervals: sort, then look at neighbours.\n\n**Mistakes to avoid.** Comparing neighbours without sorting first. Sorting the caller's list in place with `nums.sort()`. Starting `best` at 0, which no gap can beat. A loop that misses the first or the last pair."
+}

@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 690,
-    "exists": 70
+    "todo": 686,
+    "exists": 74
   },
   "problems": [
     {
@@ -840,8 +840,8 @@
       "companies": [],
       "description": "Find the minimum absolute difference between any two elements of the array (sort and compare neighbours).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "minimum-absolute-difference",
+      "status": "exists"
     },
     {
       "slug": "minimum-picks",
@@ -1315,8 +1315,8 @@
       ],
       "description": "Count indices such that, after removing that element, the sum of even-indexed elements equals the sum of odd-indexed elements.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "special-index",
+      "status": "exists"
     },
     {
       "slug": "special-subsequences-ag",
@@ -1383,8 +1383,8 @@
       ],
       "description": "Find the starting index of the subarray of length B with the least average.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "subarray-with-least-average",
+      "status": "exists"
     },
     {
       "slug": "sum-of-all-subarrays",
@@ -7719,8 +7719,8 @@
       "companies": [],
       "description": "Answer queries asking for the XOR of a subarray using prefix XORs.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "xor-queries",
+      "status": "exists"
     },
     {
       "slug": "100-people-in-a-circle",

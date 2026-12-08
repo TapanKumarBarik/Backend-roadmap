@@ -1,0 +1,48 @@
+{
+  "title": "Xor Queries",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/09-prefix-sums-and-carry-forward-2/README.md",
+  "description": "For each range of a 0/1 array, return its XOR and its count of zeros, from two prefix arrays built in one pass.",
+  "related": [
+    {
+      "slug": "range-sum-queries",
+      "why": "The same recipe with sums: one prefix array, two lookups per range."
+    },
+    {
+      "slug": "xor-of-all-subarrays",
+      "why": "XOR over every subarray, by counting how often each value appears."
+    },
+    {
+      "slug": "single-number",
+      "why": "x ^ x = 0, the property that makes prefix XOR work."
+    },
+    {
+      "slug": "special-index",
+      "why": "Two prefix arrays built in the same pass."
+    }
+  ],
+  "statement": "`bits` is a list of 0s and 1s. Write `xor_queries(bits, queries)`. Each query is a pair `[l, r]` (indexes from 0, both ends included). Its answer is a pair `[x, z]`: `x` is the XOR of `bits[l..r]` and `z` is how many of them are 0. Return the answers as a list, in the order of the queries.\n\n- `1 <= len(bits) <= 10**5`, and every value is 0 or 1.\n- `1 <= len(queries) <= 10**5`, and `0 <= l <= r < len(bits)` for every query.\n- The XOR of 0s and 1s is 1 when the number of 1s is odd, and 0 when it is even.\n- The large tests have 100,000 bits and 100,000 queries that cover almost all of them: going through each range is about 10¹⁰ steps.\n\n**Examples**\n\n```python\nxor_queries([1, 0, 0, 1, 1, 0, 1],\n            [[0, 6], [0, 4], [1, 2], [3, 6]])\n# [[0, 3], [1, 2], [0, 2], [1, 1]]\nxor_queries([1], [[0, 0]])    # [[1, 0]]\n```\n\nIn the first example, `bits[0..4]` is `[1, 0, 0, 1, 1]`: three 1s, so the XOR is 1, and two 0s.",
+  "starter": "def xor_queries(bits, queries):\n    \"\"\"[XOR of bits[l..r], number of 0s in it] for each [l, r].\"\"\"\n    ...\n",
+  "tests": [
+    "assert xor_queries([1, 0, 0, 1, 1, 0, 1], [[0, 6], [0, 4], [1, 2], [3, 6]]) == [[0, 3], [1, 2], [0, 2], [1, 1]]",
+    "assert xor_queries([1], [[0, 0]]) == [[1, 0]]",
+    "assert xor_queries([0], [[0, 0]]) == [[0, 1]], \"a single 0\"",
+    "assert xor_queries([1, 1, 1, 1], [[0, 3], [1, 3], [2, 2]]) == [[0, 0], [1, 0], [1, 0]], \"no zeros at all\"",
+    "assert xor_queries([0, 1, 1, 0, 1], [[1, 4], [0, 0], [4, 4], [2, 3]]) == [[1, 1], [0, 1], [1, 0], [1, 1]], \"first and last bit alone\"",
+    "assert xor_queries([0, 0, 0], [[0, 2], [1, 1]]) == [[0, 3], [0, 1]]",
+    "assert xor_queries([1, 0, 1], [[0, 2], [0, 2]]) == [[0, 1], [0, 1]], \"the same query twice\"",
+    "bits = [1, 0, 1]\nqs = [[0, 2]]\nxor_queries(bits, qs)",
+    "assert bits == [1, 0, 1] and qs == [[0, 2]]",
+    "n = 10**5\nalt = [i % 2 for i in range(n)]\nwide = [[k % 100, n - 1 - (k * 7) % 100] for k in range(n)]\nones = [(r + 1) // 2 - l // 2 for l, r in wide]\nwant = [[c % 2, (r - l + 1) - c] for c, (l, r) in zip(ones, wide)]",
+    "assert xor_queries(alt, wide) == want, \"100,000 wide queries: O(1) each\"",
+    "assert xor_queries([0] * n, [[0, n - 1]] * n) == [[0, n]] * n"
+  ],
+  "hints": [
+    "Build a prefix XOR array `px` with `px[0] = 0` and `px[i + 1] = px[i] ^ bits[i]`. Because x ^ x = 0, the XOR of `bits[l..r]` is `px[r + 1] ^ px[l]`: the first l bits cancel out.",
+    "Counting zeros is a prefix sum: `zeros[i + 1] = zeros[i] + (1 - bits[i])`, and the zeros in `bits[l..r]` are `zeros[r + 1] - zeros[l]`.",
+    "Build both arrays in the same pass, then answer each query with two lookups per array. O(n + q) time."
+  ],
+  "solution": "def xor_queries(bits, queries):\n    n = len(bits)\n    px = [0] * (n + 1)            # px[i]: XOR of bits[0..i-1]\n    zeros = [0] * (n + 1)         # zeros[i]: count of 0s in bits[0..i-1]\n    for i, b in enumerate(bits):\n        px[i + 1] = px[i] ^ b\n        zeros[i + 1] = zeros[i] + (1 - b)\n    return [[px[r + 1] ^ px[l], zeros[r + 1] - zeros[l]]\n            for l, r in queries]\n",
+  "explanation": "**The idea.** One pass builds two prefix arrays: `px[i]`, the XOR of the first i bits, and `zeros[i]`, how many of them are 0. A sum is removed by subtraction; a XOR is removed by XOR, because x ^ x = 0. So the XOR of `bits[l..r]` is `px[r + 1] ^ px[l]`, and the zeros in it are `zeros[r + 1] - zeros[l]`. (For 0s and 1s, the XOR is also just \"is the count of 1s odd?\", and the count of 1s is the length minus the zeros.)\n\n**Complexity.** O(n) to build the arrays and O(1) per query: O(n + q) time and O(n) space. Going through each range is O(n × q), about 10¹⁰ steps for the large tests.\n\n**Where it is used.** Parity checks over a stretch of data (a parity bit is the XOR of the bits it protects), RAID parity across disks, and any repeated \"how many of a kind between two points\" question: errors between two timestamps, holidays between two dates.\n\n**Mistakes to avoid.** `px[r] ^ px[l]`, which drops `bits[r]`. Subtracting XOR prefixes (`px[r + 1] - px[l]`), which can even give -1. Counting the 1s instead of the 0s. Building one pass per question, or recomputing each range from scratch."
+}

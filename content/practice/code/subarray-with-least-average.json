@@ -1,0 +1,54 @@
+{
+  "title": "Subarray with Least Average",
+  "topic": "two-pointers-and-sliding-window",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/09-prefix-sums-and-carry-forward-2/README.md",
+  "description": "Find where the window of k consecutive values with the least average starts, by sliding one sum along the list.",
+  "related": [
+    {
+      "slug": "range-sum-queries",
+      "why": "Window sums from prefix sums: P[i + k] - P[i]."
+    },
+    {
+      "slug": "minimum-size-subarray-sum",
+      "why": "A sliding window whose length changes."
+    },
+    {
+      "slug": "max-sum-contiguous-subarray",
+      "why": "The best subarray of any length, with Kadane's algorithm."
+    },
+    {
+      "slug": "sum-of-all-subarrays",
+      "why": "Sums of every subarray, by contribution."
+    }
+  ],
+  "statement": "Write `least_average_start(nums, k)`. Look at every window of `k` consecutive values, `nums[i..i + k - 1]`. Return the start index `i` of the window with the **least average**. If several windows have the least average, return the smallest start index.\n\n- `1 <= k <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- The large tests have 100,000 values and windows of 50,000: adding up each window again is about 2.5 × 10⁹ steps.\n\n**Examples**\n\n```python\nleast_average_start([5, 2, 8, 1, 1, 9, 3, 4], 3)\n# 2\nleast_average_start([1, 2, 1, 2, 1], 2)    # 0\n```\n\nIn the first example the window sums are 15, 11, 10, 11, 13 and 16, so the window `[8, 1, 1]` at index 2 has the least average, 10 / 3. In the second every window has the same sum, 3, so the first one wins.",
+  "starter": "def least_average_start(nums, k):\n    \"\"\"Start of the first window of k values with the least average.\"\"\"\n    ...\n",
+  "tests": [
+    "assert least_average_start([5, 2, 8, 1, 1, 9, 3, 4], 3) == 2",
+    "assert least_average_start([1, 2, 1, 2, 1], 2) == 0, \"every window ties: the first one\"",
+    "assert least_average_start([4, 1, 7, 2, 6, 3], 3) == 1",
+    "assert least_average_start([4, 2, 7, 2], 1) == 1, \"k = 1: the first smallest value\"",
+    "assert least_average_start([6, 3, 9], 3) == 0, \"k = n: one window\"",
+    "assert least_average_start([8], 1) == 0",
+    "assert least_average_start([9, 8, 7, 1, 1], 2) == 3, \"the last window\"",
+    "assert least_average_start([5, 1, 1, 5, 1, 1], 2) == 1, \"windows 1 and 4 tie: the first one\"",
+    "assert least_average_start([3, -4, 2, -4, 5], 2) == 1, \"negative values\"",
+    "assert least_average_start([2, 9, 1, 1, 1, 9, 2], 3) == 2",
+    "assert least_average_start([10, 0, 0, 10], 2) == 1",
+    "nums = [5, 2, 8, 1]\nleast_average_start(nums, 2)",
+    "assert nums == [5, 2, 8, 1]",
+    "n = 10**5",
+    "assert least_average_start(list(range(n, 0, -1)), n // 2) == n // 2, \"falling values: the last window\"",
+    "assert least_average_start([3] * n, n // 2) == 0, \"50,001 equal windows\"",
+    "dip = [7] * n\ndip[61_234] = 0",
+    "assert least_average_start(dip, 1000) == 60_235, \"1,000 windows hold the 0: the first of them\""
+  ],
+  "hints": [
+    "Every window has the same length k, so the least average is the least **sum**: you never need to divide.",
+    "Moving the window one step to the right adds the value that comes in and removes the one that leaves: `window += nums[i] - nums[i - k]`.",
+    "Start with the sum of the first k values at index 0. Slide to the end, and update the best only when a window is strictly smaller, so ties keep the first one. O(n) time, O(1) extra space."
+  ],
+  "solution": "def least_average_start(nums, k):\n    window = sum(nums[:k])        # the first window\n    best, best_start = window, 0\n    for i in range(k, len(nums)):\n        window += nums[i] - nums[i - k]   # nums[i] in, nums[i - k] out\n        if window < best:         # strictly less: ties keep the first\n            best, best_start = window, i - k + 1\n    return best_start\n",
+  "explanation": "**The idea.** All windows have k values, so comparing averages is the same as comparing sums: skip the division and its rounding. Compute the first window's sum, then slide: each step right adds the value that enters (`nums[i]`) and subtracts the one that leaves (`nums[i - k]`). The window ending at i starts at `i - k + 1`. Update the best only on a strictly smaller sum, so a tie keeps the earlier window.\n\n**Complexity.** O(n) time and O(1) extra space. A prefix array works too (the window at i has sum `P[i + k] - P[i]`) with O(n) space. Adding up every window again is O(n × k), about 2.5 × 10⁹ steps for the large tests.\n\n**Where it is used.** Moving averages on dashboards (a 7-day average of sales, a 5-minute average of CPU load), finding the quietest hour to run maintenance, or the cheapest run of k consecutive days to book.\n\n**Mistakes to avoid.** `<=` instead of `<`, which keeps the last of several equal windows. Removing `nums[i - k + 1]` instead of `nums[i - k]`. Returning `i - k` or `i` instead of the window's start. A loop that stops one window early. Dividing by k and comparing floats: it works for these values but adds rounding for nothing."
+}

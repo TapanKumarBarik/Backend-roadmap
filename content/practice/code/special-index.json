@@ -1,0 +1,56 @@
+{
+  "title": "Special Index",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/09-prefix-sums-and-carry-forward-2/README.md",
+  "description": "Count the indexes whose removal makes the even-position sum equal the odd-position sum, with prefix sums per parity.",
+  "related": [
+    {
+      "slug": "equilibrium-index",
+      "why": "Left and right sums of every index, from running totals."
+    },
+    {
+      "slug": "range-sum-queries",
+      "why": "The prefix sums behind \"the sum after index i\"."
+    },
+    {
+      "slug": "product-of-array-except-self",
+      "why": "Another question about both sides of every index."
+    },
+    {
+      "slug": "divisible-subarray-sums",
+      "why": "Prefix sums again, used to count instead of to add."
+    }
+  ],
+  "statement": "Write `count_special(nums)`. An index `i` is **special** if, after removing `nums[i]`, the values at even positions of the shorter list add up to the same as the values at odd positions. Return how many indexes are special.\n\n- `1 <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- Positions start at 0, and they are counted in the list **after** the removal.\n- An empty list has an even sum and an odd sum of 0, so the only index of a one-item list is special.\n- The large tests have 100,000 values: removing each one and adding up the rest again is about 10¹⁰ steps.\n\n**Examples**\n\n```python\ncount_special([6, 2, 1, 3, 8])    # 1\ncount_special([1, 1, 1])          # 3\ncount_special([1, 2, 3])          # 0\n```\n\nIn the first example, removing the 2 at index 1 leaves `[6, 1, 3, 8]`: the even positions hold 6 + 3 = 9 and the odd positions 1 + 8 = 9.",
+  "starter": "def count_special(nums):\n    \"\"\"How many indexes, once removed, balance the even and odd sums.\"\"\"\n    ...\n",
+  "tests": [
+    "assert count_special([6, 2, 1, 3, 8]) == 1, \"remove index 1: 6 + 3 == 1 + 8\"",
+    "assert count_special([1, 1, 1]) == 3",
+    "assert count_special([1, 2, 3]) == 0",
+    "assert count_special([5]) == 1, \"an empty list: both sums are 0\"",
+    "assert count_special([4, 4]) == 0, \"one 4 is left, at position 0\"",
+    "assert count_special([0, 0]) == 2",
+    "assert count_special([2, 4, 1, 3, 5, 2, 1]) == 2, \"indexes 1 and 5\"",
+    "assert count_special([4, 4, 8, 9, 9]) == 1, \"index 2, an even index\"",
+    "assert count_special([2, 1, 8, 5, 9]) == 1, \"index 3: the items after it swap positions\"",
+    "assert count_special([6, 3, 1, 1, 5, 9, 8]) == 3, \"indexes 2, 3 and 5\"",
+    "assert count_special([5, 5, 8, 8, 9, 2, 1, 3]) == 2, \"indexes 0 and 1\"",
+    "assert count_special([1, 2, 1, 2, 1]) == 1",
+    "assert count_special([-3, 3, -3, 3]) == 0",
+    "assert count_special([10**9, 10**9, 10**9]) == 3",
+    "nums = [6, 2, 1, 3, 8]\ncount_special(nums)",
+    "assert nums == [6, 2, 1, 3, 8]",
+    "assert count_special([1] * 99_999) == 99_999, \"an odd count of ones: every removal leaves an even count\"",
+    "assert count_special([1] * 10**5) == 0, \"an even count of ones: every removal leaves one extra 1 at an even position\"",
+    "assert count_special([i % 5 + 1 for i in range(99_999)]) == 29_999, \"99,999 values: O(1) per index\"",
+    "assert count_special([(i * 3) % 10 for i in range(10**5)]) == 5, \"100,000 values with only 5 special indexes\""
+  ],
+  "hints": [
+    "Removing `nums[i]` changes nothing before i. Every value **after** i moves one position to the left, so a value at an even position moves to an odd one and the other way round.",
+    "Build two prefix arrays in one pass: `even[i]`, the sum of the values before i at even positions, and `odd[i]`, the same for odd positions. \"Values after i at odd positions\" is `odd[n] - odd[i + 1]`.",
+    "After removing i, the even sum is `even[i] + (odd[n] - odd[i + 1])` and the odd sum is `odd[i] + (even[n] - even[i + 1])`. Count the indexes where they are equal. O(n) time and space."
+  ],
+  "solution": "def count_special(nums):\n    n = len(nums)\n    even = [0] * (n + 1)          # even[i]: sum of nums[j], j < i, j even\n    odd = [0] * (n + 1)           # odd[i]: sum of nums[j], j < i, j odd\n    for i, x in enumerate(nums):\n        even[i + 1] = even[i] + (x if i % 2 == 0 else 0)\n        odd[i + 1] = odd[i] + (x if i % 2 == 1 else 0)\n    count = 0\n    for i in range(n):\n        # the values after i move left by one, so even and odd swap\n        new_even = even[i] + (odd[n] - odd[i + 1])\n        new_odd = odd[i] + (even[n] - even[i + 1])\n        if new_even == new_odd:\n            count += 1\n    return count\n",
+  "explanation": "**The idea.** Removing `nums[i]` leaves the values before i where they were, and moves every value after i one position to the left, which swaps even and odd. So the new even sum is the even values before i plus the **odd** values after i, and the new odd sum is the odd values before i plus the **even** values after i. Two prefix arrays, one per parity, give each of those four parts in O(1): \"before i\" is `even[i]` or `odd[i]`, and \"after i\" is the total minus everything up to and including i, `odd[n] - odd[i + 1]` or `even[n] - even[i + 1]`.\n\n**Complexity.** One pass to build both arrays and one to test every index: O(n) time and O(n) space. Removing each value and adding up the rest is O(n²), about 10¹⁰ steps for the large tests. The space can be O(1) too: carry the four running sums instead of the arrays.\n\n**Where it is used.** Check digits (ISBN-13 and EAN-13 barcodes weight alternate positions by 1 and 3), alternating sums such as the divisibility test for 11, and any \"what if this item were missing\" question answered for every item at once.\n\n**Mistakes to avoid.** Forgetting that the values after i swap parity, which gives `even[i] + (even[n] - even[i + 1])`. Using `odd[n] - odd[i]` for \"after i\", which counts `nums[i]` itself when i is odd. Building one prefix array with a sign per position is fine too, but then the condition must still compare the shifted halves correctly."
+}
