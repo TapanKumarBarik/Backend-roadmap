@@ -78,18 +78,28 @@ $$R + W \le N \implies \text{Eventual consistency (reads may miss latest write)}
 
 ### Transactional Outbox Pattern (Eliminating Dual Writes)
 
+**Step 1: Atomic Local Write (Service + Database)**
+
 ```mermaid
 sequenceDiagram
     participant API as Order Service
     participant DB as Postgres (Orders + Outbox)
-    participant Relay as Debezium / Outbox Relay
-    participant Broker as Kafka
 
     API->>DB: BEGIN TRANSACTION
     API->>DB: INSERT INTO orders (...)
     API->>DB: INSERT INTO outbox (event_id, payload)
     API->>DB: COMMIT
-    Note over DB,Relay: Atomic commit guarantees zero lost events
+    Note over API,DB: Atomic commit guarantees zero lost events
+```
+
+**Step 2: Async Outbox Relay to Kafka**
+
+```mermaid
+sequenceDiagram
+    participant DB as Postgres (Outbox)
+    participant Relay as Debezium / Outbox Relay
+    participant Broker as Kafka
+
     Relay->>DB: Poll / Tail WAL for new outbox rows
     Relay->>Broker: Publish event (at-least-once)
     Broker-->>Relay: Ack
@@ -99,7 +109,7 @@ sequenceDiagram
 ### Saga Orchestration & Compensating Transactions
 
 ```mermaid
-flowchart LR
+flowchart TD
     Start["1. Create Order (PENDING)"] --> Pay["2. Reserve Payment"]
     Pay -->|Success| Inv["3. Reserve Inventory"]
     Inv -->|Success| Done["4. Confirm Order (CONFIRMED)"]

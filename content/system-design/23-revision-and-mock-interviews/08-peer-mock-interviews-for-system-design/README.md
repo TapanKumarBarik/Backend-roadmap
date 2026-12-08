@@ -99,18 +99,27 @@ Use this exact rubric every single session so scores remain comparable over time
 
 ### Diagram 1: End-to-End 90-Minute Peer Mock Workflow
 
+**Step 1: Pre-Session Prep & 45-Minute Mock (Minutes 0–50)**
+
 ```mermaid
-flowchart LR
-    Prep["Interviewer Preps Prompt + Numbers + 3 Probes"] --> Mock["45-Min Mock (Strict Role, Timestamped Notes)"]
-    Mock --> Self["Candidate Self-Assesses First (5m)"]
-    Self --> Debrief["Interviewer Gives 2 Strengths + 3 Gaps + 1 Alt (10m)"]
-    Debrief --> Score["Both Log 8-Row Rubric (32 pts)"]
-    Score --> Swap["5-Min Break and Swap Roles"]
+flowchart TD
+    Prep["Interviewer Preps Prompt +<br/>Numbers + 3 Probes"] --> Mock["45-Min Mock<br/>(Strict Role, Timestamped Notes)"]
+    Mock --> Self["Candidate Self-Assesses First<br/>(5 min)"]
+```
+
+**Step 2: Calibrated Debrief & Role Swap (Minutes 50–90)**
+
+```mermaid
+flowchart TD
+    Debrief["Interviewer Gives 2 Strengths +<br/>3 Gaps + 1 Alt (10m)"] --> Score["Both Log 8-Row Rubric (32 pts)"]
+    Score --> Swap["5-Min Break & Swap Roles"]
     Swap --> Mini["20-Min Reverse Mini-Mock"]
-    Mini --> Action["Pick 1 Change -> Redo Same Prompt in 7 Days"]
+    Mini --> Action["Pick 1 Change -> Redo in 7 Days"]
 ```
 
 ### Diagram 2: Calibrated Feedback Delivery Sequence
+
+**Step 1: Self-Assessment & Specific Strengths (Minutes 50–55)**
 
 ```mermaid
 sequenceDiagram
@@ -118,13 +127,22 @@ sequenceDiagram
     participant I as Interviewer
 
     Note over C,I: Minute 50: Timer Stops
-    I->>C: Ask: How do you think that went? Where did you feel weakest?
-    C->>I: Self-assessment (usually spots 1-2 biggest gaps accurately)
+    I->>C: Ask: How did that go? Where did you feel weakest?
+    C->>I: Self-assessment (spots 1-2 biggest gaps)
     I->>C: 1. Two specific strengths to repeat (with timestamps)
-    I->>C: 2. Three specific gaps (rubric row + exact minute + quote)
-    I->>C: 3. Concrete alternative phrasing for the biggest gap
+```
+
+**Step 2: Actionable Gaps, Alternative Phrasing & Scoring (Minutes 55–60)**
+
+```mermaid
+sequenceDiagram
+    participant C as Candidate
+    participant I as Interviewer
+
+    I->>C: 2. Three specific gaps (rubric row + minute + quote)
+    I->>C: 3. Concrete alternative phrasing for biggest gap
     I->>C: 4. Reveal numeric 8-row rubric scores (X/32)
-    C->>I: Write notes without defending · pick ONE fix for next week
+    C->>I: Write notes without defending, pick ONE fix
 ```
 
 ---

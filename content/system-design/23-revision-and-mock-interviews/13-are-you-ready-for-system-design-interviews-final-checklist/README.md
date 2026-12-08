@@ -99,19 +99,30 @@ Tick each item honestly. Every unticked box becomes your targeted focus for the 
 
 ### Final-Week Go / No-Go Decision Gate
 
+**Step 1: Pillar Readiness Gate**
+
 ```mermaid
-flowchart LR
+flowchart TD
     S["Run 8-Pillar Readiness Check"] --> G1{"Any Pillar < 3.0?"}
-    G1 -- "Yes" --> F["Run Weak-Area Fix Block on Lowest Pillar"]
+    G1 -- "Yes" --> F["Run Weak-Area Fix Block<br/>on Lowest Pillar"]
     F --> R["Timed Retest on Fresh Prompt"]
     R --> G1
-    G1 -- "No (All >= 3.0)" --> G2{"3 Timed Mocks >= 3.0 in a Row?"}
-    G2 -- "No" --> M["Complete Remaining Timed / Peer Mocks"]
+    G1 -- "No (All >= 3.0)" --> Next["Proceed to Mock Streak Gate"]
+```
+
+**Step 2: 3-Mock Streak & Go Decision**
+
+```mermaid
+flowchart TD
+    G2{"3 Timed Mocks >= 3.0<br/>in a Row?"}
+    G2 -- "No" --> M["Complete Remaining<br/>Timed / Peer Mocks"]
     M --> G2
-    G2 -- "Yes" --> GO["READY: Switch to Light Review & Rest"]
+    G2 -- "Yes" --> GO["READY: Switch to<br/>Light Review & Rest"]
 ```
 
 ### In-Interview Recovery Sequence (When Stuck or Wrong)
+
+**Step 1: Acknowledge the Catch & Propose Options**
 
 ```mermaid
 sequenceDiagram
@@ -121,8 +132,17 @@ sequenceDiagram
     Int->>Cand: "Your single-shard Postgres won't handle 80K writes/sec."
     Note over Cand: Catch error calmly (do not defend broken math)
     Cand->>Int: "Good catch — 80K WPS exceeds single-node Postgres (~10K WPS)."
-    Cand->>Int: "Option A: Shard by tenant_id. Option B: Buffer writes via Kafka + batch."
-    Cand->>Int: "Given we need low-latency read-your-writes, I'll shard by tenant_id."
+    Cand->>Int: "Option A: Shard by tenant_id. Option B: Buffer via Kafka + batch."
+```
+
+**Step 2: Commit to a Trade-Off & Handle Follow-Up**
+
+```mermaid
+sequenceDiagram
+    participant Int as Interviewer
+    participant Cand as Candidate
+
+    Cand->>Int: "Given low-latency read-your-writes, I'll shard by tenant_id."
     Int->>Cand: "Makes sense. How do you handle a hot tenant?"
 ```
 

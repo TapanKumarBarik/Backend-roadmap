@@ -112,34 +112,50 @@ $$A_{\text{series}} = \prod_{i=1}^{n} A_i, \quad A_{\text{parallel}} = 1 - \prod
 
 ### The Latency Hierarchy (Logarithmic Scale)
 
+**Step 1: Sub-Millisecond Memory, SSD & Intra-DC Hops**
+
 ```mermaid
-flowchart LR
+flowchart TD
     L1["L1 Cache (1 ns)"] -->|100x| RAM["Main Memory (100 ns)"]
-    RAM -->|1,000x| SSD["NVMe SSD Read (100 us)"]
+    RAM -->|1,000x| SSD["NVMe SSD (100 us)"]
     SSD -->|5x| DC["Intra-DC RTT (0.5 ms)"]
-    DC -->|20x| HDD["HDD Disk Seek (10 ms)"]
-    HDD -->|10x| CON["Cross-Continent RTT (100 ms)"]
-    CON -->|1.5x| OCN["Cross-Ocean RTT (150 ms)"]
+```
+
+**Step 2: Disk Seeks & Wide-Area Network Hops**
+
+```mermaid
+flowchart TD
+    DC["Intra-DC RTT (0.5 ms)"] -->|20x| HDD["HDD Seek (10 ms)"]
+    HDD -->|10x| CON["Cross-Continent (100 ms)"]
+    CON -->|1.5x| OCN["Cross-Ocean (150 ms)"]
 ```
 
 ### The N+1 Network Hop Trap vs. Batching
+
+**Anti-Pattern: N+1 Sequential Loop (1,000 Items)**
 
 ```mermaid
 sequenceDiagram
     participant C as Client Service
     participant DB as Database (0.5 ms RTT)
 
-    Note over C,DB: Anti-Pattern: N+1 Loop (1,000 items)
     loop 1,000 sequential queries
         C->>DB: SELECT * FROM items WHERE id = ?
         DB-->>C: Row (0.5 ms)
     end
-    Note over C: Total = 500 ms+ (exceeds SLO!)
+    Note over C,DB: Total = 500 ms+ (exceeds SLO!)
+```
 
-    Note over C,DB: Fix: Single Batched Query
+**Fix: Single Batched Query**
+
+```mermaid
+sequenceDiagram
+    participant C as Client Service
+    participant DB as Database (0.5 ms RTT)
+
     C->>DB: SELECT * FROM items WHERE id IN (...)
     DB-->>C: 1,000 Rows (~2 ms)
-    Note over C: Total = ~2 ms (250x faster!)
+    Note over C,DB: Total = ~2 ms (250x faster!)
 ```
 
 ---

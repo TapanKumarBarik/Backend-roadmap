@@ -108,52 +108,83 @@ Suppose you run a **Llama-3-70B-like** model ($L=80$, $H_{kv}=8$ with GQA, $d_h=
 
 ### Diagram 1: Production RAG & Guardrail Request Pipeline
 
+**Step 1: AI Gateway & Input Guardrails**
+
 ```mermaid
-flowchart LR
-    Client["Client App"] --> GW["AI Gateway (Auth, Rate Limit, Budget)"]
-    GW --> PreGuard["Input Guardrail (PII Redact, Injection Check)"]
-    PreGuard --> SemCache{"Semantic Cache Hit?"}
-    SemCache -- "Yes (cosine >= 0.96)" --> PostGuard["Output Guardrail (Schema, Grounding)"]
-    SemCache -- "No" --> Orch["Orchestrator"]
-    Orch --> Ret["Hybrid Retrieval (BM25 + Vector + ACL Filter)"]
-    Ret --> Rerank["Cross-Encoder Re-ranker (Top 50 to Top 5)"]
-    Rerank --> Router{"Model Router (Complexity)"}
-    Router -- "Simple" --> SmallLLM["Small Model (8B / Haiku / Mini)"]
-    Router -- "Complex" --> LargeLLM["Frontier Model (70B+ / Sonnet / GPT)"]
-    SmallLLM --> PostGuard
-    LargeLLM --> PostGuard
+flowchart TD
+    Client["Client App"] --> GW["AI Gateway (Auth & Rate Limit)"]
+    GW --> PreGuard["Input Guardrail (PII & Injection)"]
+```
+
+**Step 2: Semantic Cache Check**
+
+```mermaid
+flowchart TD
+    PreGuard["Input Guardrail"] --> SemCache{"Semantic Cache Hit?"}
+    SemCache -- "Yes (cos >= 0.96)" --> FastOut["Skip to Output Guardrail"]
+    SemCache -- "No" --> Orch["Pass to Orchestrator"]
+```
+
+**Step 3: Hybrid Retrieval & Re-Ranking**
+
+```mermaid
+flowchart TD
+    Orch["Orchestrator"] -. "Async Trace" .-> Obs["Observability Store"]
+    Orch --> Ret["Hybrid Retrieval (BM25 + Vector + ACL)"]
+    Ret --> Rerank["Cross-Encoder Re-ranker (50 -> 5)"]
+```
+
+**Step 4: Complexity-Based Model Routing**
+
+```mermaid
+flowchart TD
+    Rerank["Top-5 Context"] --> Router{"Complexity Router?"}
+    Router -- "Simple" --> SmallLLM["Small Model (8B / Haiku)"]
+    Router -- "Complex" --> LargeLLM["Frontier Model (70B+ / Sonnet)"]
+```
+
+**Step 5: Output Guardrails & Streaming Response**
+
+```mermaid
+flowchart TD
+    LLM["Selected LLM / Cache Hit"] --> PostGuard["Output Guardrail (Schema & Grounding)"]
     PostGuard --> Stream["SSE Token Stream to Client"]
-    Orch -. "Async Trace & Tokens" .-> Obs["Observability & Eval Store"]
 ```
 
 ### Diagram 2: Bounded Agent Execution Loop (State & Safety Controls)
+
+**Step 1: Budgeted Planning & Model Decision**
 
 ```mermaid
 sequenceDiagram
     participant U as User / Caller
     participant O as Agent Orchestrator
-    participant G as Policy & Tool Gateway
     participant M as LLM Inference
-    participant T as External Tool / DB
 
-    U->>O: Submit Task (Budget: max_steps=6, max_usd=0.15)
+    U->>O: Submit Task (max_steps=6, max_usd=0.15)
     loop While steps < 6 and cost < 0.15
         O->>M: Prompt + Tool Schemas + History
         M-->>O: ToolCall(name, args) or FinalAnswer
-        alt ToolCall requested
-            O->>G: Validate Policy, Scope & Risk Tier
-            alt High-Risk Action (e.g., Delete/Refund)
-                G-->>U: Pause & Request Human Approval
-                U-->>G: Approval Token
-            end
-            G->>T: Execute with Scoped Least-Privilege Token
-            T-->>G: Untrusted Tool Output
-            G-->>O: Sanitized Observation (Data-tagged)
-        else FinalAnswer ready
-            O->>U: Validate Schema & Return Response
-        end
     end
-    Note over O,U: If budget exhausted, abort gracefully with partial trace
+    O->>U: Validate Schema & Return FinalAnswer
+    Note over U,O: If budget exhausted, abort gracefully with partial trace
+```
+
+**Step 2: Policy Gate, HITL Approval & Tool Execution**
+
+```mermaid
+sequenceDiagram
+    participant O as Agent Orchestrator
+    participant G as Policy & Tool Gateway
+    participant T as External Tool / DB
+
+    O->>G: Validate Policy, Scope & Risk Tier
+    alt High-Risk Action (Delete / Refund)
+        G-->>O: Pause & Request Human Approval Token
+    end
+    G->>T: Execute with Scoped Least-Privilege Token
+    T-->>G: Untrusted Tool Output
+    G-->>O: Sanitized Observation (Data-tagged)
 ```
 
 ---

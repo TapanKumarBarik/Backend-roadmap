@@ -88,19 +88,29 @@ Keep a **2-minute core version** (for the initial answer) and a **4-minute deep-
 
 ### STAR-D Narrative Arc & Follow-Up Branching
 
+**Step 1: The 2-Minute STAR-D Narrative Arc**
+
 ```mermaid
-flowchart LR
-    S["S: Situation (20s: Scale + Pain)"] --> T["T: Task (10s: Your Goal + Target Metric)"]
-    T --> A["A: Action (60s: Options Compared + Rollout)"]
-    A --> R["R: Result (20s: Before/After Numbers)"]
-    R --> D["D: Decision (20s: Trade-off + Lesson)"]
-    D --> Q{"Interviewer Digs Deeper?"}
-    Q -- "Yes: Technical" --> DT["4-Min Deep Dive (Schema / Bottleneck / Rollback)"]
-    Q -- "Yes: People" --> DP["Conflict / Alignment / Stakeholder Trade-offs"]
-    Q -- "No" --> NEXT["Move to Next Competency Prompt"]
+flowchart TD
+    S["S (20s): Scale + Pain"] --> T["T (10s): Goal + Metric"]
+    T --> A["A (60s): Options + Rollout"]
+    A --> R["R (20s): Before / After"]
+    R --> D["D (20s): Trade-off + Lesson"]
+```
+
+**Step 2: Interviewer Follow-Up Branching**
+
+```mermaid
+flowchart TD
+    D["D: Decision Summary"] --> Q{"Interviewer Digs Deeper?"}
+    Q -- "Tech" --> DT["4m Deep Dive<br/>(Schema / Bottleneck)"]
+    Q -- "People" --> DP["Alignment &<br/>Trade-offs"]
+    Q -- "No" --> NEXT["Next<br/>Prompt"]
 ```
 
 ### How an Interviewer Probes Your Story
+
+**Step 1: Opening Prompt & Technical Alternative Probe**
 
 ```mermaid
 sequenceDiagram
@@ -110,9 +120,18 @@ sequenceDiagram
     Int->>Cand: "Tell me about a time you solved a hard scaling bottleneck."
     Cand->>Int: Deliver 2-min STAR-D (p95 3.2s -> 420ms via CDC search index)
     Int->>Cand: Probe 1: "Why didn't you just add Redis caching?"
-    Cand->>Int: "Long-tail query hit rate was <18% · caching wouldn't fix cold p95."
+    Cand->>Int: "Long-tail query hit rate was <18%, caching wouldn't fix cold p95."
+```
+
+**Step 2: Rollout Failure & Reflection Probes**
+
+```mermaid
+sequenceDiagram
+    participant Int as Interviewer
+    participant Cand as Candidate
+
     Int->>Cand: Probe 2: "What broke during rollout?"
-    Cand->>Int: "Found 2 CDC drift bugs at 5% canary · added hourly reconciliation."
+    Cand->>Int: "Found 2 CDC drift bugs at 5% canary, added hourly reconciliation."
     Int->>Cand: Probe 3: "What would you do differently?"
     Cand->>Int: "Build automated drift detection before enabling shadow traffic."
 ```

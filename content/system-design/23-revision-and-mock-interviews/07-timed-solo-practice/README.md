@@ -97,30 +97,60 @@ Listen to your recording once at 1.25x speed and score each gate **Yes (1)** or 
 
 ### Diagram 1: The 45-Minute Timed Solo Session Loop
 
+**Step 1: Setup & High-Level Design (0–25m)**
+
 ```mermaid
-flowchart LR
+flowchart TD
     Pick["Pick Unseen Prompt (Track 22 Pool)"] --> Setup["Start 45-Min Timer + Audio Recorder"]
     Setup --> Phase1["0-15m: Clarify, Estimate, API & Data"]
-    Phase1 --> Phase2["15-25m: High-Level Design (Read/Write Paths)"]
-    Phase2 --> Phase3["25-38m: 2-3 Deep Dives"]
-    Phase3 --> Phase4["38-45m: Failures, Security & Summary"]
+    Phase1 --> Phase2["15-25m: High-Level Design (Read/Write)"]
+```
+
+**Step 2: Deep Dives & Hard Stop (25–45m)**
+
+```mermaid
+flowchart TD
+    Phase2["15-25m HLD Complete"] --> Phase3["25-38m: 2-3 Deep Dives"]
+    Phase3 --> Phase4["38-45m: Failures & Summary"]
     Phase4 --> Stop["HARD STOP at 45:00"]
-    Stop --> Audit["Listen at 1.25x + Score 8-Point Checklist"]
-    Audit --> Target["Pick Lowest 2 Scores for Next Session"]
+```
+
+**Step 3: Post-Session Audit & Next Target**
+
+```mermaid
+flowchart TD
+    Stop["HARD STOP at 45:00"] --> Audit["Listen at 1.25x + 8-Point Rubric"]
+    Audit --> Target["Pick Lowest 2 Scores for Next Drill"]
 ```
 
 ### Diagram 2: Mid-Session Recovery State Machine (When You Get Stuck)
 
+**Recovery A1: Detect & Name the Block**
+
+```mermaid
+stateDiagram-v2
+    [*] --> Flowing: Speaking on Pace
+    Flowing --> Stuck: Hit Unknown or Math Block
+    Stuck --> NameIt: Say What Blocks You (3s)
+    NameIt --> TwoOptions: State 2 Approaches (15s)
+```
+
+**Recovery A2: Pick Option & Resume**
+
+```mermaid
+stateDiagram-v2
+    TwoOptions --> PickOne: Pick A + Assumption (10s)
+    PickOne --> Flowing: Resume & Check Clock
+    Flowing --> [*]
+```
+
+**Recovery B: Cutting Scope on Time Overrun**
+
 ```mermaid
 stateDiagram-v2
     [*] --> Flowing: Speaking & Drawing on Pace
-    Flowing --> Stuck: Hit Unknown Component or Math Block
-    Stuck --> NameIt: Say Aloud What Is Blocking You (3s)
-    NameIt --> TwoOptions: State 2 Plausible Approaches (15s)
-    TwoOptions --> PickOne: Pick Option A + State Assumption & Cost (10s)
-    PickOne --> Flowing: Resume Request Path & Check Clock
-    Flowing --> TimeOverrun: Phase Exceeds Time Budget by >2m
-    TimeOverrun --> CutScope: Explicitly Defer Sub-Feature to Out-of-Scope
+    Flowing --> TimeOverrun: Phase Exceeds Budget by >2m
+    TimeOverrun --> CutScope: Defer Sub-Feature Out-of-Scope
     CutScope --> Flowing: Jump to Next Checkpoint
 ```
 
@@ -216,13 +246,12 @@ sequenceDiagram
     autonumber
     participant T as 45-Min Timer
     participant W as Whiteboard & Voice
-    participant R as 8-Point Rubric
-    participant G as Gap Drill
+    participant R as 8-Point Rubric & Drill
     T->>W: Start countdown (chimes at 5, 15, 25, 38, 45m)
     W->>W: Narrate requirements, HLD, deep dives & failures
-    W-->>R: Hard stop at 45m -> audio playback & self-score
-    R-->>G: Flag lowest-scoring phase or silent stall
-    G->>T: Run 15-min targeted fix drill before next mock
+    W-->>R: Hard stop at 45m -> playback & self-score
+    R-->>R: Flag lowest-scoring phase or silent stall
+    R->>T: Run 15-min targeted fix drill before next mock
 ```
 
 ---

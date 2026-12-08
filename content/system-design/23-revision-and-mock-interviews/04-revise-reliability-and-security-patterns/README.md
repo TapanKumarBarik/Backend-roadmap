@@ -90,19 +90,29 @@ stateDiagram-v2
 
 ### OAuth 2.0 Authorization Code + PKCE Flow
 
+**Step 1: PKCE Challenge & Token Exchange**
+
 ```mermaid
 sequenceDiagram
     participant U as User / Browser
-    participant App as Client App (SPA/Mobile)
+    participant App as Client App (SPA)
     participant Auth as Auth Server (IdP)
-    participant API as Resource API
 
     App->>App: Generate code_verifier & code_challenge
     App->>U: Redirect to Auth Server (code_challenge)
     U->>Auth: Login + Consent
     Auth-->>App: Authorization Code
     App->>Auth: Exchange Code + code_verifier
-    Auth-->>App: Short-lived Access Token (JWT) + Refresh Token
+    Auth-->>App: Short-lived JWT + Refresh Token
+```
+
+**Step 2: Local JWT Verification & API Call**
+
+```mermaid
+sequenceDiagram
+    participant App as Client App (SPA)
+    participant API as Resource API
+
     App->>API: GET /data (Bearer JWT)
     API->>API: Verify JWT signature & exp locally
     API-->>App: 200 OK

@@ -84,7 +84,7 @@ With 1.5x index overhead, you need ~27 TB/year. A single primary PostgreSQL node
 ### Polyglot Persistence & CDC Pipeline
 
 ```mermaid
-flowchart LR
+flowchart TD
     API["API Service"] -->|ACID Writes| PG["PostgreSQL (Source of Truth)"]
     API -->|Hot Reads| REDIS["Redis Cache"]
     PG -->|WAL / Debezium CDC| KAFKA["Kafka Topic"]
@@ -94,12 +94,20 @@ flowchart LR
 
 ### The Database Scaling Ladder (Decision Flow)
 
+**Step 1: Read-Scaling & Indexing (Single Node)**
+
 ```mermaid
 flowchart TD
     Q["Slow DB or High Load?"] --> I["1. Add Covering / Composite Indexes"]
     I -->|Still Read-Bound?| C["2. Add Redis Cache-Aside"]
     C -->|Still Read-Bound?| R["3. Add Read Replicas (Accept Lag)"]
-    R -->|Write-Bound or >3 TB?| V["4. Vertical Scale (CPU / NVMe)"]
+```
+
+**Step 2: Write-Scaling & Partitioning**
+
+```mermaid
+flowchart TD
+    R["3. Read Replicas Saturated"] -->|Write-Bound or >3 TB?| V["4. Vertical Scale (CPU / NVMe)"]
     V -->|Hit Single-Node Ceiling?| S["5. Shard by High-Cardinality Key"]
 ```
 
@@ -146,18 +154,29 @@ When a single node cannot hold the dataset or absorb the write IOPS, you partiti
 > [!WARNING]
 > **The #1 Sharding Trap:** Sharding before exhausting indexes, caching, and vertical scaling. Sharding permanently breaks cross-shard joins, foreign keys, and single-node ACID transactions (requiring 2PC or Sagas).
 
+**Step 1: Workload Classification & Engine Selection**
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant A as Access Pattern
     participant C as ACID & Scale Check
     participant E as Engine Selection
-    participant M as Migration Path
     A->>C: Classify read/write ratio, QPS & query shape
     C->>E: Evaluate strong consistency vs. horizontal scale
-    E-->>M: Pick Postgres / DynamoDB / ClickHouse / Redis
-    M->>M: Dual-write, backfill & shadow-read parity check
-    M-->>A: Cutover with zero-downtime rollback ready
+    E-->>A: Pick Postgres / DynamoDB / ClickHouse / Redis
+```
+
+**Step 2: Zero-Downtime Migration & Cutover**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Application
+    participant M as Migration Path
+    A->>M: Enable dual-write to old & new stores
+    M->>M: Backfill history & run shadow-read parity check
+    M-->>A: Cutover reads with instant rollback ready
 ```
 
 ---

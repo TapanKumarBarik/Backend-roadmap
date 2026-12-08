@@ -110,17 +110,25 @@ Copy, extend, and drill these 12 foundational pairs grouped by architectural the
 
 ### Diagram 1: Live Interview Trade-Off Decision Flow
 
+**Step 1: Clarify Requirements & Frame Choice A**
+
 ```mermaid
 flowchart TD
-    Q["Interviewer Prompt or Requirement"] --> Clarify{"Requirement Clear?"}
-    Clarify -- "No" --> Ask["Ask Quantitative Question (QPS, SLA, Consistency)"]
+    Q["Prompt / Requirement"] --> Clarify{"Clear?"}
+    Clarify -- "No" --> Ask["Ask QPS & SLA"]
     Ask --> Clarify
-    Clarify -- "Yes" --> Match["Map to Trade-Off Library Entry"]
-    Match --> Speak["State Choice A + Requirement + Cost + Mitigation"]
-    Speak --> Switch["State Switch Condition to B"]
-    Switch --> Pushback{"Interviewer Changes Requirement?"}
-    Pushback -- "Yes" --> Flip["Acknowledge Shift and Flip to Option B"]
-    Pushback -- "No" --> Next["Advance to Next Component"]
+    Clarify -- "Yes" --> Match["Match Library Entry"]
+    Match --> Speak["State A + Cost + Mitigation"]
+```
+
+**Step 2: State Switch Condition & Handle Pushback**
+
+```mermaid
+flowchart TD
+    Speak["Choice A Stated"] --> Switch["State Switch Trigger to B"]
+    Switch --> Pushback{"Requirement Changed?"}
+    Pushback -- "Yes" --> Flip["Acknowledge & Flip to B"]
+    Pushback -- "No" --> Next["Next Component"]
 ```
 
 ### Diagram 2: Handling Interviewer Pushback (Sequence)

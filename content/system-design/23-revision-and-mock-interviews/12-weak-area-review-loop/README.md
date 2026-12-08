@@ -92,19 +92,28 @@ Suppose your last three mock rubrics scored:
 
 ### The 6-Step Weak-Area Review Loop
 
+**Step 1: Diagnose & Run Focused Fix Block (Steps 1–4)**
+
 ```mermaid
-flowchart LR
-    E["1. Collect Evidence (3-Mock Rubric Scores)"] --> P["2. Find Pattern (Lowest Rolling Average)"]
-    P --> N["3. Name 1 Narrow Gap (Observable Behavior)"]
-    N --> S["4. Study & Drill (45-60 Min Focused Block)"]
-    S --> T["5. Timed Retest (Fresh Prompt)"]
-    T --> G{"Score >= 3/4 Twice in a Row?"}
+flowchart TD
+    E["1. Collect Evidence<br/>(3-Mock Rubric Scores)"] --> P["2. Find Pattern<br/>(Lowest Rolling Average)"]
+    P --> N["3. Name 1 Narrow Gap<br/>(Observable Behavior)"]
+    N --> S["4. Study & Drill<br/>(45-60 Min Focused Block)"]
+```
+
+**Step 2: Timed Retest & 2-Pass Closure Gate (Steps 5–6)**
+
+```mermaid
+flowchart TD
+    S["4. Study & Drill (60m)"] --> T["5. Timed Retest (Fresh Prompt)"]
+    T --> G{"Score >= 3/4<br/>Twice in a Row?"}
     G -- "No (1st Pass or < 3)" --> S
-    G -- "Yes (2 Consecutive)" --> C["6. Close Item & Log (Schedule 7-Day Review)"]
-    C --> P
+    G -- "Yes (2 Consecutive)" --> C["6. Close Item & Log<br/>(Schedule 7-Day Review)"]
 ```
 
 ### Gap Lifecycle State Machine
+
+**Step 1: Discovery & First-Pass Verification**
 
 ```mermaid
 stateDiagram-v2
@@ -113,9 +122,16 @@ stateDiagram-v2
     ActiveFix --> Retest1: Complete 60-min drill
     Retest1 --> ActiveFix: Score < 3 (refine drill)
     Retest1 --> Probation: Score >= 3 (1st pass)
+```
+
+**Step 2: Two-Pass Closure & Regression Spot Check**
+
+```mermaid
+stateDiagram-v2
     Probation --> Closed: Score >= 3 on 2nd fresh prompt
     Probation --> ActiveFix: Score < 3 (regression)
     Closed --> Reopened: 14-day spot check < 3
+    Reopened --> ActiveFix: Re-enter fix block
     Closed --> [*]: Sustained >= 3
 ```
 
@@ -155,17 +171,15 @@ A classic trap is fixing `Estimation` in Week 1, moving to `Failures` in Week 2,
 ```mermaid
 sequenceDiagram
     autonumber
-    participant M as Mock Rubric
-    participant R as Root Concept Log
-    participant D as 3-Day Re-Test
+    participant L as Rubric & Root Log
+    participant D as 15m Drill & 3-Day Re-Test
     participant C as Mastery Gate
-    M->>R: Log missed question (score < 3/4)
-    R->>D: Isolate root concept + run 15-min fix block
+    L->>D: Log score < 3/4, isolate root concept & drill
     D->>C: Re-test under timer after 3 days on new prompt
     alt Score >= 3/4 twice consecutively
-        C-->>M: Mark Closed (schedule 14-day spot check)
+        C-->>L: Mark Closed (schedule 14-day spot check)
     else Score < 3/4
-        C-->>R: Keep Open & repeat targeted drill
+        C-->>L: Keep Open & repeat targeted drill
     end
 ```
 

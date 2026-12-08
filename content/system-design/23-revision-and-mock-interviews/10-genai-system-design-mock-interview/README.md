@@ -116,49 +116,71 @@ Assume $Q = 50\text{ RPS}$ average ($150\text{ RPS}$ peak), $T_{\text{in}} = 3{,
 
 ### End-to-End GenAI Request Path (with Safety, Caching & Fallback)
 
+**Step 1: Ingress, PII Guardrail & Semantic Cache**
+
 ```mermaid
-flowchart LR
-    U["User Client"] --> GW["API Gateway (Auth + Rate Limit + Token Quota)"]
-    GW --> PII["PII Redactor (Input Guardrail)"]
-    PII --> SC{"Exact / Semantic Cache Hit?"}
-    SC -- "Hit" --> OUT["Stream Cached Response + Citations"]
-    SC -- "Miss" --> RET["Hybrid Retrieval (BM25 + Dense Vector + ACL Filter)"]
-    RET --> RR["Cross-Encoder Reranker (Top 5 Chunks)"]
+flowchart TD
+    GW["User -> API Gateway<br/>(Auth + Rate Limit + Quota)"] --> PII["PII Redactor<br/>(Input Guardrail)"]
+    PII --> SC{"Semantic<br/>Cache Hit?"}
+    SC -- "Hit" --> OUT["Stream Cached<br/>Response + Citations"]
+    SC -- "Miss" --> RET["Proceed to<br/>Hybrid Retrieval"]
+```
+
+**Step 2: Hybrid Retrieval, Reranking & Difficulty Routing**
+
+```mermaid
+flowchart TD
+    RET["Hybrid Retrieval (BM25 + Dense + ACLs)"] --> RR["Cross-Encoder Reranker (Top 5)"]
     RR --> RTR{"Difficulty Router"}
     RTR -- "Simple" --> SM["Small Model (Fast / Cheap)"]
     RTR -- "Complex" --> LM["Large Model (Reasoning)"]
-    SM --> OG["Output Guardrail (Schema + Grounding + Injection Check)"]
-    LM --> OG
-    SM -. "Timeout / 5xx" .-> FB["Fallback Model or Search-Only Summary"]
+```
+
+**Step 3: Output Guardrails, Fallback & Audit Logging**
+
+```mermaid
+flowchart TD
+    SM["Small Model"] --> OG["Output Guardrail<br/>(Schema + Grounding + Injection)"]
+    LM["Large Model"] --> OG
+    SM -. "Timeout / 5xx" .-> FB["Fallback Model or<br/>Search-Only Summary"]
     LM -. "Timeout / 5xx" .-> FB
-    OG --> U
-    OG --> LOG["Async Eval & Audit Log (Trace + Tokens + Feedback)"]
+    OG --> U["Stream Response to User"]
+    OG --> LOG["Async Eval & Audit Log<br/>(Trace + Tokens + Feedback)"]
 ```
 
 ### Safe Model & Prompt Rollout Sequence
+
+**Step 1: Offline Evaluation Gate (CI)**
 
 ```mermaid
 sequenceDiagram
     participant Dev as Engineer
     participant CI as Offline Eval Runner
     participant GW as Inference Gateway
-    participant Prod as Production Model (v1)
-    participant Cand as Candidate Model (v2)
-    participant Mon as Telemetry & Guardrails
 
     Dev->>CI: Submit prompt or model change
-    CI->>CI: Run Golden Dataset (500+ cases: Recall, Faithfulness, Latency)
+    CI->>CI: Run Golden Dataset (500+ cases: Recall, Faithfulness)
     alt Regression Detected
         CI-->>Dev: Block deployment (Fail CI)
     else Metrics Pass Threshold
         CI->>GW: Enable Shadow Traffic (5% async copy)
-        GW->>Prod: Serve live user response
-        GW--)Cand: Async shadow request (discarded from user)
-        Cand-->>Mon: Log latency, cost, and judge score
-        Mon->>GW: Promote to Canary (1% -> 10% live)
-        GW->>Cand: Route 10% live traffic with auto-rollback
-        Mon->>Dev: Verify online thumbs-up and p95 TTFT before 100%
     end
+```
+
+**Step 2: Shadow Traffic, Canary & Production Promotion**
+
+```mermaid
+sequenceDiagram
+    participant GW as Inference Gateway
+    participant Cand as Candidate Model (v2)
+    participant Mon as Telemetry & Guardrails
+
+    Note over GW: Live traffic still served by Prod Model (v1)
+    GW--)Cand: Async shadow request (discarded from user)
+    Cand-->>Mon: Log latency, cost, and judge score
+    Mon->>GW: Promote to Canary (1% -> 10% live)
+    GW->>Cand: Route 10% live traffic with auto-rollback
+    Mon->>GW: Verify online thumbs-up & p95 TTFT before 100%
 ```
 
 ---

@@ -123,24 +123,33 @@ Run these 7 questions against **any** component during a deep dive:
 
 ### Diagram 1: The Three-Level Deep-Dive Descent
 
+**Step 1: Three-Level Component Descent (WHAT -> HOW -> BREAK)**
+
 ```mermaid
-flowchart LR
-    Box["Interviewer Points at Any Box"] --> L1["Level 1: WHAT (Problem + API/Interface, 45s)"]
-    L1 --> L2["Level 2: HOW (Data Structures + Read/Write Path, 60s)"]
-    L2 --> L3["Level 3: BREAK (Failure Mode + Edge Case + Trade-Off, 75s)"]
-    L3 --> Check{"Covered 7-Point Checklist?"}
-    Check -- "Missing Cost/Ops" --> Add["State Scaling Bottleneck + Trade-Off"]
-    Check -- "Complete" --> Next["Ask: Should We Zoom Deeper or Move to Next Component?"]
+flowchart TD
+    Box["Interviewer Points at Any Box"] --> L1["Level 1: WHAT<br/>(Problem + API/Interface, 45s)"]
+    L1 --> L2["Level 2: HOW<br/>(Data Structures + Read/Write Path, 60s)"]
+    L2 --> L3["Level 3: BREAK<br/>(Failure Mode + Edge Case + Trade-Off, 75s)"]
+```
+
+**Step 2: 7-Point Completeness Gate & Transition**
+
+```mermaid
+flowchart TD
+    L3["Level 3 Complete"] --> Check{"Covered 7-Point<br/>Checklist?"}
+    Check -- "Missing Cost/Ops" --> Add["State Scaling Bottleneck +<br/>Trade-Off"]
+    Check -- "Complete" --> Next["Ask: Zoom Deeper or<br/>Move to Next Component?"]
 ```
 
 ### Diagram 2: Distributed Lock Stale-Holder Failure & Fencing Token Fix
 
+**Step 1: Lease Acquisition & Stale Holder GC Pause**
+
 ```mermaid
 sequenceDiagram
     participant C1 as Client 1 (Slow/GC)
-    participant L as Lock Service (etcd / ZooKeeper)
+    participant L as Lock Service (etcd/ZK)
     participant C2 as Client 2
-    participant S as Storage Resource
 
     C1->>L: Acquire Lock
     L-->>C1: Grant Lease + Fencing Token = 33
@@ -148,6 +157,16 @@ sequenceDiagram
     Note over L: Lease expires safely
     C2->>L: Acquire Lock
     L-->>C2: Grant Lease + Fencing Token = 34
+```
+
+**Step 2: Fencing Token Enforcement at Storage**
+
+```mermaid
+sequenceDiagram
+    participant C2 as Client 2
+    participant S as Storage Resource
+    participant C1 as Client 1 (Wakes Up)
+
     C2->>S: Write(token=34, val="B")
     S-->>C2: Accepted (highest_token = 34)
     Note over C1: Client 1 wakes up, thinks it still holds lock!
