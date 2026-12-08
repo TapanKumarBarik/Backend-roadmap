@@ -36,20 +36,22 @@ A base LLM's knowledge is frozen at its training cutoff and contains zero privat
 
 ## 2. Anatomy: RAG vs Fine-Tuning & Two-Plane Architecture
 
+**Offline Ingestion Plane (Async):**
+
 ```mermaid
-flowchart LR
-    subgraph offline["Offline Ingestion Plane (Async)"]
-        DOC["Docs / DB / API"] --> PARSE["Parse & Chunk"]
-        PARSE --> EMB["Embedding Model"]
-        EMB --> IDX["Vector + BM25 Index (with ACL metadata)"]
-    end
-    subgraph online["Online Serving Plane (Sync)"]
-        Q["User Query + Auth Context"] --> QR["Query Rewrite + ACL Filter"]
-        QR -->|"Hybrid Search (Top 50)"| IDX
-        IDX -->|"50 Candidates"| RR["Cross-Encoder Reranker (Top 5)"]
-        RR -->|"5 Grounded Chunks"| LLM["LLM (Prompt + Citations)"]
-        LLM -->|"Cited Answer"| U["User"]
-    end
+flowchart TD
+    DOC["Docs / DB / API"] --> PARSE["Parse & Chunk"]
+    PARSE --> EMB["Embedding Model"]
+    EMB --> IDX["Vector + BM25 Index (with ACL metadata)"]
+```
+
+**Online Serving Plane (Sync):**
+
+```mermaid
+flowchart TD
+    QR["User Query + Auth -> Rewrite + ACL Filter"] -->|"Hybrid Search (Top 50)"| IDX["Vector + BM25 Index"]
+    IDX -->|"50 Candidates"| RR["Cross-Encoder Reranker (Top 5)"]
+    RR -->|"5 Grounded Chunks"| LLM["LLM (Prompt + Citations) -> User"]
 ```
 
 Notice the clean separation between the **Offline Ingestion Plane** (throughput-oriented, asynchronous) and the **Online Serving Plane** (latency-oriented, synchronous). On the online path, **ACL filtering happens inside the search index** (*pre-filtering*), never after retrieval, so unauthorized documents never leak into the candidate pool or reduce `top_k` results.
@@ -140,26 +142,36 @@ Why? Dense embeddings compress exact alphanumeric SKUs like `SKU-9941-B` poorly.
 
 ## 7. Protocol Deep Dive: Multi-Stage Retrieval & Grounded Citations
 
+**Step 1: Query Rewrite & Parallel Hybrid Retrieval**
+
 ```mermaid
 sequenceDiagram
     participant U as User
     participant API as RAG Orchestrator
     participant VDB as Hybrid Index (Dense + BM25)
+
+    U->>API: "Why did order 9941 fail?" (org=acme)
+    API->>API: Rewrite query + build ACL filter
+    par Dense & Sparse Search
+        API->>VDB: ANN(embed(query), org=acme, top=50)
+    and
+        API->>VDB: BM25(query, org=acme, top=50)
+    end
+    VDB-->>API: Fuse via RRF -> Top 50 candidates
+```
+
+**Step 2: Cross-Encoder Reranking & Grounded Generation**
+
+```mermaid
+sequenceDiagram
+    participant API as RAG Orchestrator
     participant RR as Cross-Encoder Reranker
     participant LLM as Generator LLM
 
-    U->>API: "Why did order 9941 fail?" (user_id=42, org=acme)
-    API->>API: Rewrite query + build ACL filter (org=acme)
-    par Dense Vector Search
-        API->>VDB: ANN(embed(query), filter={org:acme}, top=50)
-    and Sparse Lexical Search
-        API->>VDB: BM25(query, filter={org:acme}, top=50)
-    end
-    VDB-->>API: Fuse via RRF -> Top 50 candidates
     API->>RR: Score (query, chunk_i) for i=1..50
     RR-->>API: Top 5 chunks [doc_12, doc_88, ...]
-    API->>LLM: Prompt [System + Top 5 Chunks with [ID] + Query]
-    LLM-->>U: Stream answer with inline citations [doc_12]
+    API->>LLM: Prompt [System + Top 5 Chunks + Query]
+    LLM-->>API: Stream answer with citations [doc_12] -> User
 ```
 
 | Question | Answer |
@@ -205,9 +217,17 @@ An enterprise SaaS deployed a customer-facing RAG bot over its pricing and help-
   2. Added `updated_at` metadata and a **cross-encoder reranker** + recency boost.
   3. Built an automated freshness test asserting updated docs are reflected in search within 60 seconds.
 
+**Before (Duplicate UUID Upserts):**
+
 ```mermaid
-flowchart LR
+flowchart TD
     BUG["Doc Updated -> Random UUID Upsert"] -->|"Old + New chunks coexist"| HALL["LLM cites 2024 pricing"]
+```
+
+**After (Atomic Replace + Reranker):**
+
+```mermaid
+flowchart TD
     FIX["Atomic delete_by_doc_id + Deterministic Chunk IDs + Reranker"] -->|"Single source of truth"| OK["100% Current Pricing"]
 ```
 

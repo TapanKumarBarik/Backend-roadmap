@@ -37,18 +37,25 @@ In a traditional microservice, a `200 OK` in 120 ms with zero exceptions means t
 
 ## 2. Anatomy: End-to-End OTel GenAI Trace Pipeline
 
+**Step 1: Synchronous Hot Path & Span Emission**
+
+**Step 1: Synchronous Hot Path & Span Emission**
+
 ```mermaid
-flowchart LR
+flowchart TD
     U["Client (SSE Stream)"] --> GW["API Gateway (W3C traceparent)"]
     GW --> ORCH["RAG Orchestrator"]
-    ORCH --> EMB["Span: embed.query"]
-    ORCH --> VDB["Span: vector.search"]
-    ORCH --> LLM["Span: gen_ai.chat (TTFT + Tokens)"]
-    ORCH --> TOOL["Span: tool.execute"]
-    ORCH -.->|OTLP gRPC| COL["OTel Collector"]
-    COL --> TS["Metrics: Prometheus (Tokens, Cost, TTFT)"]
-    COL --> TR["Traces: Tempo / Jaeger / Langfuse"]
-    COL --> EV["Async Queue -> LLM-as-a-Judge"]
+    ORCH --> SPANS["Emitted Spans:<br/>• embed.query & vector.search<br/>• gen_ai.chat (TTFT + Tokens)<br/>• tool.execute"]
+```
+
+**Step 2: Async OTLP Export & Telemetry Planes**
+
+```mermaid
+flowchart LR
+    ORCH["RAG<br/>Orchestrator"] -.->|"OTLP<br/>gRPC"| COL["OTel<br/>Collector"]
+    COL --> TS["Metrics: Prometheus<br/>(Tokens, Cost, TTFT)"]
+    COL --> TR["Traces: Tempo / Jaeger<br/>/ Langfuse"]
+    COL --> EV["Async Queue -> Judge"]
 ```
 
 In production, telemetry splits into two planes:
@@ -135,23 +142,29 @@ At 14:10 UTC, a prompt refactor accidentally moves a dynamic `timestamp` into th
 
 ## 7. Protocol Deep Dive: OpenTelemetry GenAI & Streaming Span Lifecycle
 
+**Step 1: Trace Propagation & Stream Start**
+
 ```mermaid
 sequenceDiagram
     participant C as Client
     participant S as Orchestrator
-    participant O as OTel SDK (Async)
     participant M as LLM Provider
-
-    C->>S: POST /chat (traceparent: 00-abc...-01)
-    S->>O: Start span "gen_ai.chat" (model, temp)
-    S->>M: POST /v1/chat/completions (stream=true, stream_options.include_usage=true)
-    M-->>S: SSE chunk 1 (delta: "Hello")
-    Note over S,O: Record span.AddEvent("gen_ai.first_token", ttft_ms)
+    C->>S: POST /chat (traceparent)
+    S->>M: POST /chat/completions (include_usage=true)
+    M-->>S: SSE chunk 1 ("Hello")
     S-->>C: SSE chunk 1
-    M-->>S: SSE chunks 2..N
-    M-->>S: Final chunk (usage: in=3200, out=250, finish_reason="stop")
-    S->>O: SetAttributes(input_tokens, output_tokens, cost_usd)
-    S->>O: End span
+```
+
+**Step 2: TTFT Event & Async OTLP Export**
+
+```mermaid
+sequenceDiagram
+    participant M as LLM Provider
+    participant S as Orchestrator
+    participant O as OTel SDK (Async)
+    Note over S,O: Record gen_ai.first_token (ttft_ms)
+    M-->>S: Final chunk (usage: in=3200, out=250)
+    S->>O: SetAttributes(tokens, cost_usd) & End span
     O-->>S: Batched OTLP export (background)
 ```
 
@@ -191,18 +204,26 @@ Note the critical detail for streaming: many providers (OpenAI, vLLM, Anthropic)
 
 ## 10. Production Reference: SEV-1 Invisible Spend Spike & Collector OOM
 
+**Step 1: Unbounded Tool Loop & Collector OOM**
+
 ```mermaid
 sequenceDiagram
-    participant Agent as Support Agent Service
-    participant Col as OTel Collector
-    participant Prom as Prometheus
+    participant Agent as Support Agent
     participant LLM as LLM API
+    participant Col as OTel Collector
+    Agent->>LLM: Tool-call loop (14 turns, 45K tokens)
+    Agent->>Col: Export 14 spans + 180 KB prompts/req
+    Col->>Col: Memory spikes to 4 GB -> OOMKilled
+```
 
-    Agent->>LLM: Tool-call loop (14 turns/req, 45K tokens)
-    Agent->>Col: Export 14 spans + full 180 KB prompts/req
-    Col->>Col: Memory spikes to 4 GB -> OOMKilled!
-    Prom->>Prom: user_id label explodes series -> Scrape timeout
-    Note over Agent,Prom: Observability goes dark while spend hits $18K/hr
+**Step 2: Cardinality Explosion & Blind Spend Spike**
+
+```mermaid
+sequenceDiagram
+    participant Agent as Support Agent
+    participant Prom as Prometheus
+    Prom->>Prom: user_id label explodes series -> Timeout
+    Note over Agent,Prom: Observability dark while spend hits $18K/hr
 ```
 
 **Root Cause:** A retryable tool error caused an agent to loop 14 turns per request. Full unredacted prompts were attached as span attributes, OOM-killing the OTel Collector, while `user_id` on Prometheus metrics stalled scrapes.

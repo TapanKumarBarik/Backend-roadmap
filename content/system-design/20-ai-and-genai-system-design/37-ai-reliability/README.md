@@ -36,15 +36,23 @@ In classic microservices, a slow RPC times out at 200 ms and retries immediately
 
 ## 2. Anatomy: Resilient AI Gateway Routing
 
+**Step 1: Admission Control & Primary Circuit Breaker**
+
 ```mermaid
-flowchart LR
+flowchart TD
     C["App Service"] --> GW["AI Gateway"]
     GW --> RL["Token Bucket (RPM + TPM)"]
     RL --> CB1["Circuit Breaker: Primary (OpenAI)"]
-    CB1 -->|Closed & Healthy| P1["Primary: gpt-4o"]
-    CB1 -->|Open / 429 / TTFT Timeout| CB2["Circuit Breaker: Secondary (Anthropic)"]
-    CB2 -->|Closed & Healthy| P2["Fallback 1: claude-3-5-sonnet"]
-    CB2 -->|Open| P3["Fallback 2: Self-Hosted vLLM / Cache"]
+    CB1 -->|"Closed & Healthy"| P1["Primary: gpt-4o"]
+    CB1 -->|"Open / 429 / TTFT Timeout"| CB2["Proceed to Secondary Breaker"]
+```
+
+**Step 2: Multi-Provider Fallback Chain**
+
+```mermaid
+flowchart TD
+    CB2["Circuit Breaker: Secondary (Anthropic)"] -->|"Closed & Healthy"| P2["Fallback 1: claude-3-5-sonnet"]
+    CB2 -->|"Open"| P3["Fallback 2: Self-Hosted vLLM / Cache"]
 ```
 
 An **AI Gateway** sits between your application services and external/internal model endpoints:

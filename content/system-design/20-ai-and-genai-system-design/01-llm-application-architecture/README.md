@@ -36,25 +36,35 @@ A weekend hackathon chatbot takes a user string, concatenates `"You are a helpfu
 
 ## 2. Anatomy: Demo Chatbot vs Production LLM Architecture
 
+**Demo Chatbot (Fragile, Unguarded, Expensive):**
+
 ```mermaid
 flowchart LR
-    subgraph demo["Demo Chatbot: fragile, unguarded, expensive"]
-        U1["User"] --> API1["App Server"]
-        API1 --> LLM1["Single LLM API"]
-    end
-    subgraph prod["Production LLM Architecture: resilient, observable, bounded"]
-        U2["User"] -->|"SSE / WebSocket"| GW["AI Gateway (Auth, Rate Limit, Budget)"]
-        GW --> IG["Input Guardrail (PII, Injection)"]
-        IG --> SC["Semantic Cache"]
-        SC -->|"Cache Hit"| GW
-        SC -->|"Cache Miss"| ORCH["Orchestrator (Prompt + Memory + RAG)"]
-        ORCH --> RT["Model Router (Primary / Fallback)"]
-        RT --> P1["Primary LLM"]
-        RT --> P2["Fallback LLM"]
-        P1 --> OG["Output Guardrail (Schema, Grounding)"]
-        OG --> GW
-        GW -.->|"Async Trace + Cost"| OBS["Telemetry & Eval Store"]
-    end
+    U1["User"] --> API1["App Server"]
+    API1 --> LLM1["Single LLM API"]
+```
+
+**Production — Step 1: Gateway, Guardrails & Semantic Cache:**
+
+```mermaid
+flowchart TD
+    U2["User"] -->|"SSE / WebSocket"| GW["AI Gateway (Auth, Rate Limit, Budget)"]
+    GW --> IG["Input Guardrail (PII, Injection)"]
+    IG --> SC["Semantic Cache"]
+    SC -->|"Cache Hit"| GW
+    SC -->|"Cache Miss"| ORCH["To Orchestrator"]
+```
+
+**Production — Step 2: Orchestrator, Model Router & Output Guardrail:**
+
+```mermaid
+flowchart TD
+    ORCH["Orchestrator (Prompt + Memory + RAG)"] --> RT["Model Router (Primary / Fallback)"]
+    RT --> P1["Primary LLM"]
+    RT --> P2["Fallback LLM"]
+    P1 --> OG["Output Guardrail (Schema, Grounding)"]
+    P2 --> OG
+    OG --> GW["AI Gateway -> User"]
 ```
 
 In production, the request never hits the model directly. The **AI Gateway** authenticates the tenant and enforces token-per-minute (TPM) and dollar budgets. **Input Guardrails** redact PII and block jailbreaks before tokens are paid for. A **Semantic Cache** short-circuits frequent, near-identical queries in ~15 ms. Only on a cache miss does the **Orchestrator** assemble the prompt, conversation history, and retrieved documents, then dispatch via a **Model Router** capable of failing over across providers or downgrading to a smaller model under load.
@@ -147,28 +157,34 @@ Using Little's Law ($L = \lambda W$), moving from a 20 ms DB service ($L = 50 \t
 
 ## 7. Protocol Deep Dive: Streaming, Guardrails & Multi-Provider Fallback
 
+**Step 1: Ingress, Budget Check & Input Guardrail**
+
 ```mermaid
 sequenceDiagram
     participant C as Client
     participant GW as AI Gateway
     participant IG as Input Guardrail
-    participant R as Model Router
-    participant P1 as Primary LLM
-    participant P2 as Fallback LLM
 
     C->>GW: POST /chat (Accept: text/event-stream)
     GW->>GW: Auth + Check Token Budget
-    GW->>IG: Scan Prompt (PII / Injection)
+    GW->>IG: Scan Prompt (PII, Injection)
     IG-->>GW: Clean
-    GW->>R: Dispatch with 1.5s TTFT timeout
-    R->>P1: Stream Request
+```
+
+**Step 2: Model Routing, Failover & Token Streaming**
+
+```mermaid
+sequenceDiagram
+    participant R as Gateway / Router
+    participant P1 as Primary LLM
+    participant P2 as Fallback LLM
+
+    R->>P1: Stream Request (1.5s TTFT timeout)
     P1--xR: HTTP 429 / Timeout (1.5s)
     R->>P2: Failover Stream Request
-    P2-->>R: Token 1 (380ms)
-    R-->>GW: SSE data: token 1
-    GW-->>C: SSE data: token 1
+    P2-->>R: Token 1 (380ms) -> SSE to Client
     P2-->>R: [DONE] + usage metadata
-    R-->>GW: Record tokens & cost async
+    R->>R: Record tokens & cost async
 ```
 
 | Question | Answer |
@@ -215,10 +231,18 @@ A B2B SaaS company launched an AI contract-summarization feature using a direct 
   2. Moved batch contract summarization to an **async queue** with bounded concurrency; kept interactive chat on **async SSE**.
   3. Disabled client-side blind retries and enforced `max_retries=1` with full jitter at the gateway only.
 
+**Incident: Unbounded Retry Storm**
+
 ```mermaid
-flowchart LR
+flowchart TD
     C["Client (10s timeout retry)"] -->|"3x amplification"| API["Sync Workers (Starved)"]
-    API -->|"SDK 3x retries"| LLM["Primary LLM (429 Quota Exhausted)"]
+    API -->|"SDK 3x retries"| LLM["Primary LLM (429 Exhausted)"]
+```
+
+**Fix: Bounded Gateway & Circuit Breaker**
+
+```mermaid
+flowchart TD
     FIX["AI Gateway + Circuit Breaker"] -->|"Failover"| LLM2["Secondary Region / Provider"]
 ```
 

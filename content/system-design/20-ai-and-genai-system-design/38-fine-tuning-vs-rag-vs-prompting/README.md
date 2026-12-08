@@ -37,19 +37,19 @@ Teams routinely jump straight to fine-tuning when an LLM hallucinates company po
 ## 2. Anatomy: The Decision Ladder & LoRA Adapter Architecture
 
 ```mermaid
-flowchart LR
+flowchart TD
     Q["Start: Baseline Eval Dataset"] --> P["1. Prompting + Few-Shot"]
-    P -->|Accuracy OK?| DONE["Ship & Monitor"]
-    P -->|Needs fresh/private facts?| RAG["2. Add RAG + Hybrid Search"]
-    RAG -->|Accuracy & Cost OK?| DONE
-    RAG -->|High token cost / style / latency fail?| FT["3. LoRA Fine-Tune or Distill"]
+    P -->|"Accuracy OK"| DONE["Ship & Monitor"]
+    P -->|"Needs fresh/private facts"| RAG["2. Add RAG + Hybrid Search"]
+    RAG -->|"Accuracy & Cost OK"| DONE
+    RAG -->|"Cost / style / latency fail"| FT["3. LoRA Fine-Tune or Distill"]
     FT --> DONE
 ```
 
 And inside a **LoRA** linear layer during inference/training:
 
 ```mermaid
-flowchart LR
+flowchart TD
     X["Input x (dim d)"] --> W["Frozen Base Weights W0 (d x k)"]
     X --> A["Low-Rank A (d x r, r << d)"]
     A --> B["Low-Rank B (r x k)"]
@@ -144,18 +144,26 @@ An enterprise legal assistant used RAG with `gpt-4o` and a 2,500-token system pr
 
 ## 7. Mechanism Deep Dive: Multi-LoRA Serving & Merge vs. Unmerged
 
+**Step 1: Batched Base Model Forward Pass**
+
 ```mermaid
 sequenceDiagram
     participant R as Router (vLLM / SGLang)
-    participant GPU as Shared GPU VRAM (Base Model W0)
-    participant L1 as Adapter A (Tenant 1: SQL)
-    participant L2 as Adapter B (Tenant 2: Legal)
-
+    participant GPU as Shared GPU VRAM (W0)
     R->>GPU: Batch [Req1(adapter=A), Req2(adapter=B)]
     GPU->>GPU: Compute W0 * x once for batch
+```
+
+**Step 2: Concurrent Multi-LoRA Adapter Deltas**
+
+```mermaid
+sequenceDiagram
+    participant GPU as Shared GPU VRAM (W0)
+    participant L1 as Adapter A (SQL)
+    participant L2 as Adapter B (Legal)
     GPU->>L1: Add (alpha/r) * B_A * A_A * x1
     GPU->>L2: Add (alpha/r) * B_B * A_B * x2
-    GPU-->>R: Return specialized outputs concurrently
+    Note over GPU: Return specialized outputs concurrently
 ```
 
 With **Multi-LoRA serving** (e.g., Punica / vLLM LoRA), a single GPU holds one copy of the 16 GB base model $W_0$ plus dozens of 80 MB LoRA adapters in VRAM, batching requests from different tenants/tasks together in the same forward pass.

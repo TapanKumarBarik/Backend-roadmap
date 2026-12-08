@@ -37,20 +37,22 @@ You deploy Llama-3-70B on an 8×H100 node (640 GB total HBM3). With a naive Hugg
 
 ## 2. Anatomy: Static Batching vs Continuous Batching + PagedAttention
 
+**Static Batching (Slot Waste + Fragmentation)**
+
 ```mermaid
-flowchart LR
-    subgraph static["Static Batching (Slot Waste + Fragmentation)"]
-        S1["Req A (10 tok) -> Done at step 10, IDLE"]
-        S2["Req B (120 tok) -> Runs to step 120"]
-        S3["Pre-allocated KV: 4096 slots each (78% wasted HBM)"]
-    end
-    subgraph cont["Continuous Batching + PagedAttention"]
-        Q["Waiting Queue"] --> SCH["Iteration Scheduler (per decode step)"]
-        SCH --> BT["Block Table (Logical -> Physical KV Blocks)"]
-        BT --> HBM["GPU HBM: 16-token KV Blocks (under 4% waste)"]
-        HBM -->|"Req A finishes at step 10"| SCH
-        SCH -->|"Req D enters at step 11"| HBM
-    end
+flowchart TD
+    S1["Req A (10 tok) -> Done at step 10, IDLE"] ~~~ S2["Req B (120 tok) -> Runs to step 120"] ~~~ S3["Pre-allocated KV: 4096 slots each (78% wasted HBM)"]
+```
+
+**Continuous Batching + PagedAttention**
+
+```mermaid
+flowchart TD
+    Q["Waiting Queue"] --> SCH["Iteration Scheduler (per decode step)"]
+    SCH --> BT["Block Table (Logical -> Physical KV Blocks)"]
+    BT --> HBM["GPU HBM: 16-token KV Blocks (under 4% waste)"]
+    HBM -->|"Req A finishes at step 10"| SCH
+    SCH -->|"Req D enters at step 11"| HBM
 ```
 
 In **static batching**, the engine waits for a batch of requests, pads them to the longest prompt, allocates contiguous KV buffers sized for `max_seq_len`, and cannot admit a new request until every sequence in the batch emits `EOS`.
@@ -147,20 +149,31 @@ Two non-linear cliffs dominate production:
 
 ## 7. Protocol / Mechanism Deep Dive: PagedAttention & Block Table Mapping
 
+**Step 1: Prompt Submission & Block Allocation**
+
 ```mermaid
 sequenceDiagram
     participant C as Client Request
     participant S as Continuous Scheduler
-    participant BM as Block Manager (Free Pool)
-    participant GPU as GPU Kernel (PagedAttention)
+    participant BM as Block Manager
+
     C->>S: Submit prompt (38 tokens)
     S->>BM: Request ceil(38/16) = 3 physical blocks
     BM-->>S: Assign physical blocks [7, 2, 19]
+```
+
+**Step 2: PagedAttention Decode & Immediate Free**
+
+```mermaid
+sequenceDiagram
+    participant S as Continuous Scheduler
+    participant BM as Block Manager
+    participant GPU as GPU Kernel
+
     S->>GPU: Prefill with BlockTable [7, 2, 19]
     GPU-->>S: Emit token 39 (slot 6 of block 19)
-    Note over S,GPU: Next decode iterations...
-    S->>BM: Block 19 full (token 49) -> allocate block [42]
-    BM-->>S: Append block 42 to BlockTable [7, 2, 19, 42]
+    S->>BM: Block 19 full -> allocate block [42]
+    BM-->>S: Append block 42 -> [7, 2, 19, 42]
     GPU-->>S: Emit EOS at token 52
     S->>BM: Free blocks [7, 2, 19, 42] immediately
 ```
@@ -207,11 +220,11 @@ sequenceDiagram
 During a product launch, a customer support copilot running Llama-3-70B on 4×H100 nodes experienced a sudden 20× spike in $p_{99}$ time-to-first-token (from 350 ms to 7.2 s) and stuttering streams.
 
 ```mermaid
-flowchart LR
+flowchart TD
     U["Users (Long 12k RAG prompts)"] --> GW["API Gateway (No KV Admission Limit)"]
     GW --> V["vLLM Engine (4xH100)"]
     V -->|"KV Cache hits 100%"| P["Preempt & Recompute Loop"]
-    P -->|"Re-runs 12k prefill repeatedly"| V
+    P -->|"Re-runs 12k prefill"| V
     V -->|"ITL jumps 20ms -> 1,900ms"| U
 ```
 

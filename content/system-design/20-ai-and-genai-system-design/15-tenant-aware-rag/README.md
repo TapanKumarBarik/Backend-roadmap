@@ -36,11 +36,11 @@ A B2B SaaS platform serves 5,000 companies. Company A asks its AI assistant: *"W
 ## 2. Anatomy: Three-Tier Multi-Tenant Isolation Spectrum
 
 ```mermaid
-flowchart LR
-    REQ["Authenticated Request (JWT: tenant_id, roles)"] --> GW["API Gateway / Auth Middleware"]
-    GW -->|"Tier 1: SMB / Free (4,800 tenants)"| SH["Shared Partitioned Index (tenant_id shard key)"]
-    GW -->|"Tier 2: Growth (190 tenants)"| NS["Dedicated Namespace / Shard Group"]
-    GW -->|"Tier 3: Regulated Enterprise (10 whales)"| DED["Dedicated Cluster / BYOK Encryption"]
+flowchart TD
+    REQ["Request (JWT: tenant_id, roles)"] --> GW["API Gateway / Auth Middleware"]
+    GW -->|"Tier 1: SMB (4,800)"| SH["Shared Index<br/>(tenant_id key)"]
+    GW -->|"Tier 2: Growth (190)"| NS["Dedicated<br/>Namespace"]
+    GW -->|"Tier 3: Enterprise (10)"| DED["Dedicated Cluster<br/>(BYOK)"]
 ```
 
 | Dimension | Shared + Filter | Tenant-Partitioned HNSW | Dedicated Per-Tenant Index |
@@ -127,22 +127,31 @@ A SaaS AI platform has 4,950 SMB tenants (1k–20k chunks each) and 50 Enterpris
 
 ## 7. Protocol / Mechanism Deep Dive: Defense-in-Depth Auth & Retrieval Flow
 
+**Step 1: JWT Auth & Tenant-Scoped Cache Check**
+
 ```mermaid
 sequenceDiagram
-    participant U as User (Tenant A, Role: Eng)
+    participant U as User (Tenant A, Eng)
     participant GW as Auth Middleware
     participant CACHE as Redis Cache
-    participant VDB as Tenant-Partitioned Index
-    participant LLM as Generator LLM
     U->>GW: POST /rag/query (Bearer JWT)
-    GW->>GW: Verify JWT -> extract tenant_id="A", roles=["eng"]
+    GW->>GW: Verify JWT -> tenant_id="A", roles=["eng"]
     GW->>CACHE: Check key "t:A:acl:eng_hash:q_hash"
     CACHE-->>GW: Cache Miss
-    GW->>VDB: Query + mandatory filter (tenant_id="A" AND acl IN ["eng","public"])
+```
+
+**Step 2: Filtered Vector Search, Assertion & Generation**
+
+```mermaid
+sequenceDiagram
+    participant GW as Auth Middleware
+    participant VDB as Tenant-Partitioned Index
+    participant LLM as Generator LLM
+    GW->>VDB: Query + filter (tenant_id="A" AND acl IN ["eng","public"])
     VDB-->>GW: Top-5 Chunks
     GW->>GW: Assert ALL chunks have chunk.tenant_id == "A"
     GW->>LLM: Generate answer from verified chunks
-    LLM-->>U: Grounded response
+    LLM-->>GW: Grounded response (returned to User)
 ```
 
 **When NOT to use a Shared Index:**

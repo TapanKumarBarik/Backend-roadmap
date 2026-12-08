@@ -36,17 +36,23 @@ At 10:02 AM, Legal updates a pricing policy PDF in Notion/S3, removing an old $9
 
 ## 2. Anatomy: Event-Driven Incremental Indexing & Tombstone Lifecycle
 
+**Step 1: Event Ingestion & Chunk Diffing**
+
 ```mermaid
-flowchart LR
-    SRC["Source (S3 / Notion / DB CDC)"] -->|"Edit / Delete Event"| Q["Kafka / SQS Ingestion Queue"]
+flowchart TD
+    SRC["Source (S3 / Notion / CDC)"] -->|"Edit / Delete"| Q["Kafka / SQS Queue"]
     Q --> W["Ingestion Worker"]
-    W -->|"Check doc_version & chunk hashes"| DIFF["Chunk Diff Engine"]
-    DIFF -->|"Unchanged"| SKIP["Skip Re-Embedding"]
-    DIFF -->|"New / Modified"| EMB["Embedder (Batch)"]
-    DIFF -->|"Removed / Old Version"| TOMB["Mark Tombstone Bitset"]
-    EMB --> IDX["Vector + BM25 Index"]
-    TOMB --> IDX
-    IDX -->|"Tombstones > 20%"| COMP["Background Compaction / Segment Merge"]
+    W -->|"Check doc_version & hashes"| DIFF["Chunk Diff Engine"]
+```
+
+**Step 2: Incremental Index Update & Compaction**
+
+```mermaid
+flowchart TD
+    DIFF["Chunk Diff Engine"] -->|"Unchanged"| SKIP["Skip Re-Embedding"]
+    DIFF -->|"New / Modified"| EMB["Batch Embedder"] --> IDX["Vector + BM25 Index"]
+    DIFF -->|"Removed / Old"| TOMB["Tombstone Bitset"] --> IDX
+    IDX -->|"Tombstones > 20%"| COMP["Background Compaction"]
 ```
 
 Notice the two-speed design:
@@ -131,17 +137,26 @@ A legal portal stores 500,000 contracts (~4M chunks). Daily churn is 3,000 edits
 
 ## 7. Protocol / Mechanism Deep Dive: Atomic Versioned Swap (Zero-Downtime Edit)
 
+**Step 1: Upsert New Version & Tombstone Old Version**
+
 ```mermaid
 sequenceDiagram
     participant CDC as Source CDC (v2)
     participant W as Ingestion Worker
     participant VDB as Vector + BM25 Index
-    participant Q as Search Query
     CDC->>W: Doc D1 updated (version=2)
     W->>W: Diff chunk hashes vs v1
-    W->>VDB: Upsert new/changed chunks (doc_id=D1, version=2)
+    W->>VDB: Upsert new/changed chunks (D1, version=2)
     Note over VDB: Both v1 and v2 exist briefly, or query filters latest_version
-    W->>VDB: Tombstone all chunks where doc_id=D1 AND version < 2
+    W->>VDB: Tombstone chunks where doc_id=D1 AND version < 2
+```
+
+**Step 2: Concurrent Search Excludes Tombstones**
+
+```mermaid
+sequenceDiagram
+    participant Q as Search Query
+    participant VDB as Vector + BM25 Index
     Q->>VDB: Hybrid Search (excludes tombstoned IDs)
     VDB-->>Q: Returns only v2 chunks (zero ghost chunks!)
 ```

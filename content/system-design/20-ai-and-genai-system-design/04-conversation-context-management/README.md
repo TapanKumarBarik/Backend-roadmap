@@ -35,16 +35,22 @@ Because LLM APIs are stateless, a 20-turn conversation requires the backend to s
 
 ## 2. Anatomy: Unbounded History vs Hybrid Memory Pipeline
 
+**Step 1: Hot-Path Context Assembly & Response**
+
 ```mermaid
-flowchart LR
-    U["User Turn N"] --> API["Orchestrator"]
-    API -->|"Load"| DB["Session Store (Redis Hot + Postgres Durable)"]
-    DB -->|"Recent k turns + Rolling Summary"| ASM["Token-Budgeted Context Assembler"]
-    U --> ASM
+flowchart TD
+    U["User Turn N"] --> ASM["Orchestrator + Context Assembler"]
+    DB["Session Store (Redis + Postgres)"] -->|"Recent k + Summary"| ASM
     ASM -->|"System + Summary + Recent + Query <= Budget"| LLM["LLM"]
     LLM -->|"Response"| U
-    API -.->|"Async: if evicted turns > threshold"| SUM["Background Summarizer Worker"]
-    SUM -.->|"Update summary_v(k)"| DB
+```
+
+**Step 2: Async Background Summarization**
+
+```mermaid
+flowchart TD
+    API["Orchestrator"] -.->|"Async: if evicted turns > threshold"| SUM["Background Summarizer Worker"]
+    SUM -.->|"Update summary_v(k)"| DB["Session Store (Redis + Postgres)"]
 ```
 
 In a production **Hybrid Memory** architecture, the hot path reads the latest **rolling summary** plus the **last $k$ verbatim turns** from Redis (falling back to Postgres on cache miss). The **Context Assembler** packs slices in strict priority order so the prompt never overflows. Whenever evicted turns exceed a threshold (e.g., 2,000 tokens), an **asynchronous background worker** updates the rolling summary without blocking the user's response.
@@ -124,23 +130,33 @@ A user opens the same chat in two browser tabs and submits two messages 200 ms a
 
 ## 7. Protocol Deep Dive: Atomic Turn Packing & Prefix-Friendly Layout
 
+**Step 1: Hot-Path Context Packing & Streaming**
+
 ```mermaid
 sequenceDiagram
     participant U as User
     participant API as Context Assembler
     participant R as Redis (Hot Session)
-    participant Q as Async Queue
-    participant W as Summarizer Worker
 
     U->>API: Turn 12 ("Fix the SQL bug")
     API->>R: HGETALL session:123
     R-->>API: summary_v2 + turns[7..11]
     API->>API: Pack [System] + [Turns 7..11] + [Summary_v2] + [Turn 12]
-    Note right of API: System stays at index 0 for prefix cache!
+    Note right of API: System stays at index 0 for prefix cache
     API-->>U: Stream Assistant Response (Turn 12)
+```
+
+**Step 2: Async Turn Persistence & Rolling Summarization**
+
+```mermaid
+sequenceDiagram
+    participant API as Context Assembler
+    participant R as Redis (Hot Session)
+    participant W as Async Queue / Worker
+
     API->>R: CAS append Turn 12 (turn_seq=12)
-    API->>Q: Enqueue Summarize(turns[7..8]) if window > 6
-    Q->>W: Process asynchronously
+    API->>W: Enqueue Summarize(turns[7..8]) if window > 6
+    W->>W: Generate summary_v3 asynchronously
     W->>R: CAS update summary_v3 (if version == 2)
 ```
 
@@ -187,7 +203,7 @@ A coding-assistant startup implemented a naive character/token sliding window: `
   2. Updated the token-budgeted assembler to evict whole groups only, and added a pre-flight invariant check verifying every `tool` message has its parent `tool_call_id` present.
 
 ```mermaid
-flowchart LR
+flowchart TD
     RAW["[User] [Asst: tool_call] [Tool: result] [Asst: reply]"] -->|"Naive slice [-2:]"| BAD["[Tool: result] [Asst: reply] -> HTTP 400"]
     RAW -->|"Atomic Group Eviction"| GOOD["Evict entire turn group -> Valid Context"]
 ```

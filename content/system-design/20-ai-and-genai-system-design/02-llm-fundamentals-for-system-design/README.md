@@ -36,14 +36,22 @@ Engineers coming from traditional web services often assume an LLM API behaves l
 
 ## 2. Anatomy: Prefill vs Decode & The Context Window
 
+**Phase 1: Prefill (Parallel, Compute-Bound)**
+
 ```mermaid
-flowchart LR
+flowchart TD
     IN["Input Tokens (System + History + RAG + Query)"] --> PRE["Prefill Phase (Parallel Matrix Multiply)"]
     PRE -->|"Builds KV Cache"| KV["KV Cache in GPU HBM"]
-    PRE -->|"Emits Token 1 = TTFT"| DEC["Decode Loop (Autoregressive, 1 Token/Step)"]
-    KV --> DEC
+    PRE -->|"Emits Token 1 = TTFT"| DEC["To Decode Loop"]
+```
+
+**Phase 2: Decode (Autoregressive, Memory-Bandwidth-Bound)**
+
+```mermaid
+flowchart TD
+    KV["KV Cache in GPU HBM"] --> DEC["Decode Loop (1 Token/Step)"]
     DEC -->|"Appends to KV Cache"| KV
-    DEC -->|"Each step = TPOT"| OUT["Output Stream until EOS or max_tokens"]
+    DEC -->|"Each step = TPOT"| OUT["Output Stream (until EOS or max_tokens)"]
 ```
 
 During **Prefill**, the GPU processes all $N_{\text{in}}$ prompt tokens in parallel—high arithmetic intensity, saturating Tensor Cores. Once the first token is sampled, the **Decode** loop begins: each new token requires reading the entire model weights plus the growing **KV cache** from GPU High-Bandwidth Memory (HBM) just to emit **one** token. Because decode is memory-bandwidth-bound, generating 500 output tokens takes far longer than prefilling 500 input tokens.
@@ -131,21 +139,30 @@ Your service expects **300 RPM** (5 RPS) with average $N_{\text{in}} = 3{,}000$ 
 
 ## 7. Protocol Deep Dive: Prefix Caching & Softmax Sampling
 
+**Step 1: Request 1 — Cold Prefix (2,000 Static System + 200 User Tokens)**
+
 ```mermaid
 sequenceDiagram
     participant C as Client
     participant GW as Inference Engine
     participant KVC as Prefix KV Cache
 
-    Note over C,KVC: Request 1 (Cold Prefix: 2,000 static system tokens + 200 user tokens)
     C->>GW: [System 2000] + [User A 200]
     GW->>GW: Prefill all 2,200 tokens (TTFT = 600ms)
     GW->>KVC: Store KV tensors for [System 2000]
     GW-->>C: Stream response A
+```
 
-    Note over C,KVC: Request 2 (Warm Prefix: same 2,000 static tokens + new 200 user tokens)
+**Step 2: Request 2 — Warm Prefix (Same 2,000 Static + New 200 User Tokens)**
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant GW as Inference Engine
+    participant KVC as Prefix KV Cache
+
     C->>GW: [System 2000] + [User B 200]
-    GW->>KVC: Prefix Hash Hit! Load 2,000-token KV state
+    GW->>KVC: Prefix Hash Hit — Load 2,000-token KV state
     GW->>GW: Prefill only 200 new tokens (TTFT = 140ms)
     GW-->>C: Stream response B
 ```
@@ -190,7 +207,7 @@ An engineering team enabled provider prefix caching on a 6,000-token legal-analy
 - **Fix:** Moved `Current date/time` into the **user message** at the end of the prompt (and rounded to the minute/hour where precision allowed). Prefix cache hit rate jumped from **0% to 91%**, cutting input token spend by 68% and dropping p95 TTFT from 1.8 s to 420 ms.
 
 ```mermaid
-flowchart LR
+flowchart TD
     BAD["[System + Timestamp] + [User]"] -->|"Hash mismatch at token 12"| MISS["0% Cache Hit (1.8s TTFT)"]
     GOOD["[Static System 6000 tok] + [User + Timestamp]"] -->|"Prefix match 0..6000"| HIT["91% Cache Hit (420ms TTFT)"]
 ```

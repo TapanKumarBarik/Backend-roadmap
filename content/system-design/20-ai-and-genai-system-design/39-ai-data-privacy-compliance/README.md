@@ -36,16 +36,23 @@ Consumer LLM APIs and enterprise LLM deployments have completely different data 
 
 ## 2. Anatomy: Privacy-Preserving AI Gateway & Bidirectional Redaction
 
+**Step 1: Region Pinning & PII Pseudonymization**
+
 ```mermaid
-flowchart LR
-    U["EU User"] --> GW["AI Gateway (EU VPC)"]
-    GW --> REG["Region Router (EU -> eu-central-1)"]
-    REG --> RED["PII Detector + Pseudonymizer"]
-    RED -->|Store mapping| VLT[("Encrypted Token Vault (TTL 5m)")]
-    RED -->|Scrubbed prompt| LLM["Regional ZDR LLM Endpoint"]
-    LLM -->|Scrubbed response| REHY["Re-hydrator (if authorized)"]
-    VLT --> REHY
-    REHY --> U
+flowchart TD
+    U["EU User"] --> GW["AI Gateway (EU VPC) + Region Router"]
+    GW --> RED["PII Detector + Pseudonymizer"]
+    RED -->|"Store mapping"| VLT[("Token Vault (TTL 5m)")]
+    RED -->|"Scrubbed prompt"| LLM["Regional ZDR LLM"]
+```
+
+**Step 2: Regional ZDR Inference & Re-hydration**
+
+```mermaid
+flowchart TD
+    LLM["Regional ZDR LLM Endpoint"] -->|"Scrubbed response"| REHY["Re-hydrator (if authorized)"]
+    VLT[("Encrypted Token Vault")] --> REHY
+    REHY --> U["EU User"]
 ```
 
 A **Privacy-Preserving AI Gateway** enforces compliance centrally so individual product teams cannot accidentally bypass it:
@@ -125,20 +132,28 @@ An EU banking customer pins `region = "eu-central-1"`. During an Azure Sweden br
 
 ## 7. Protocol Deep Dive: GDPR Right-to-Erasure & Permissioned RAG
 
+**Step 1: Erasure Trigger & Primary / Vector Purge**
+
 ```mermaid
 sequenceDiagram
     participant U as User / Compliance API
-    participant PG as Postgres (Chat + Metadata)
-    participant VDB as Vector DB (Chunks + Embeddings)
-    participant RC as Redis (Semantic Cache)
-    participant S3 as Trace Archive (S3)
-
+    participant PG as Postgres (Chat + Meta)
+    participant VDB as Vector DB (Chunks)
     U->>PG: DELETE /users/u_123/ai-data
     PG->>PG: Soft-delete & purge chat history
-    PG->>VDB: Delete where user_id="u_123" OR owner="u_123"
-    PG->>RC: Invalidate keys matching tenant:u_123:*
-    PG->>S3: Enqueue crypto-shred / object delete for trace_ids
-    PG-->>U: Emit ComplianceAuditEvent (erasure_completed)
+    PG->>VDB: Delete where user_id="u_123"
+```
+
+**Step 2: Cache Invalidation, Crypto-Shred & Audit**
+
+```mermaid
+sequenceDiagram
+    participant PG as Postgres (Orchestrator)
+    participant RC as Redis (Semantic Cache)
+    participant S3 as Trace Archive (S3)
+    PG->>RC: Invalidate tenant:u_123:*
+    PG->>S3: Enqueue crypto-shred for trace_ids
+    Note over PG: Emit ComplianceAuditEvent (erasure_completed)
 ```
 
 For **Permissioned RAG**, **never** post-filter permissions in Python after retrieving top-5 chunks—if all top-5 chunks belong to unauthorized docs, the user gets 0 results even though 100 authorized docs existed. Always **pre-filter** inside the vector database query (`WHERE tenant_id = $1 AND acl && $user_groups`).
@@ -177,19 +192,27 @@ For **Permissioned RAG**, **never** post-filter permissions in Python after retr
 
 ## 10. Production Reference: SEV-1 Cross-Tenant Semantic Cache Leak
 
+**Step 1: Tenant A Populates Unscoped Cache**
+
 ```mermaid
 sequenceDiagram
     participant A as Tenant A (Acme Corp)
     participant C as Shared Semantic Cache
     participant LLM as LLM Endpoint
-    participant B as Tenant B (Rival Corp)
-
-    A->>C: Query: "Summarize our Q4 acquisition strategy"
+    A->>C: Query: "Summarize Q4 acquisition"
     C-->>A: Cache Miss
-    A->>LLM: RAG with Acme docs -> "Acquiring WidgetCo for $40M"
-    A->>C: Store(embedding("Q4 acquisition strategy") -> Acme answer)
-    B->>C: Query: "Summarize our Q4 acquisition strategy"
-    C-->>B: Cache Hit (similarity 0.99)! Leaks Acme's $40M deal!
+    A->>LLM: RAG with Acme docs -> "WidgetCo $40M"
+    A->>C: Store(embedding -> Acme answer)
+```
+
+**Step 2: Tenant B Cross-Tenant Cache Hit**
+
+```mermaid
+sequenceDiagram
+    participant B as Tenant B (Rival Corp)
+    participant C as Shared Semantic Cache
+    B->>C: Query: "Summarize Q4 acquisition"
+    C-->>B: Cache Hit (0.99) — Leaks Acme $40M deal
 ```
 
 **Root Cause:** The team added a Redis semantic cache in front of their RAG orchestrator keyed only by `embedding(user_query)` to save 30% on LLM costs, forgetting `tenant_id` and `acl_hash`.

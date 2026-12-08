@@ -37,14 +37,22 @@ An AI coding or research agent runs for 14 steps over 3 minutes, pauses for a us
 
 ## 2. Anatomy: Checkpointed Execution + Tiered Memory Architecture
 
+**Step 1: Checkpointed Execution & Long-Term Memory**
+
 ```mermaid
-flowchart LR
-    W["Stateless Agent Worker"] <-->|"Read/Write Checkpoint per step"| CP[("Checkpoint Store (Postgres / Redis)")]
-    W <-->|"Retrieve/Consolidate"| LTM[("Long-Term Memory (Vector + KV Store)")]
-    W -->|"Step 3: Tier 2 Tool"| HITL["Pause: status = AWAITING_APPROVAL"]
-    HITL -->|"Human clicks Approve (4h later)"| Q["Event Queue / Webhook"]
+flowchart TD
+    W["Stateless Agent Worker"] <-->|"Read/Write Checkpoint"| CP[("Checkpoint Store (Postgres / Redis)")]
+    W <-->|"Retrieve/Consolidate"| LTM[("Long-Term Memory (Vector + KV)")]
+```
+
+**Step 2: Async HITL Pause & Worker Resume**
+
+```mermaid
+flowchart TD
+    W["Worker"] -->|"Step 3: Tier 2 Tool"| HITL["Pause: AWAITING_APPROVAL"]
+    HITL -->|"Human Approves (4h later)"| Q["Event Queue / Webhook"]
     Q --> W2["Any Healthy Worker Pod"]
-    CP -->|"Hydrate step 3 state"| W2
+    CP[("Checkpoint Store")] -->|"Hydrate step 3 state"| W2
 ```
 
 Notice the clean separation of concerns:
@@ -127,20 +135,32 @@ A legal-review agent processes 50-page contracts across 18 steps. Initially, it 
 
 ## 7. Protocol / Mechanism Deep Dive: Checkpointing, Crash Recovery & Optimistic Locking
 
+**Step 1: Checkpoint & Crash Before Commit**
+
 ```mermaid
 sequenceDiagram
-    participant W1 as Worker 1 (Crashes mid-run)
-    participant DB as Checkpoint DB (Optimistic Lock)
+    participant W1 as Worker 1 (Crashes)
+    participant DB as Checkpoint DB
     participant T as External Tool (Idempotent)
-    participant W2 as Worker 2 (Resumes)
+
     W1->>DB: Save Checkpoint(run_id, step=1, version=1)
     W1->>T: Call tool(idempotency_key="run1:step2")
     T-->>W1: 200 OK (executed)
     Note over W1: Worker 1 OOM-killed BEFORE saving step=2!
+```
+
+**Step 2: Optimistic Recovery & Idempotent Replay**
+
+```mermaid
+sequenceDiagram
+    participant W2 as Worker 2 (Resumes)
+    participant DB as Checkpoint DB
+    participant T as External Tool (Idempotent)
+
     W2->>DB: Load latest Checkpoint -> step=1, version=1
-    W2->>T: Replay step 2 with idempotency_key="run1:step2"
-    T-->>W2: 200 OK (cached dedup result, NO double execution)
-    W2->>DB: INSERT Checkpoint(run_id, step=2, version=2) WHERE prev_version=1
+    W2->>T: Replay step 2 (idempotency_key="run1:step2")
+    T-->>W2: 200 OK (dedup result, NO double execution)
+    W2->>DB: INSERT Checkpoint(step=2, version=2) WHERE prev=1
     DB-->>W2: Committed
 ```
 
@@ -187,10 +207,10 @@ sequenceDiagram
 A B2B procurement agent used LangGraph-style checkpointing over Postgres to process multi-step vendor invoices. During a Kubernetes node drain, Pod A was terminated right after calling `payout_api.send_wire()` at step 5, milliseconds before writing checkpoint `step=5`. Pod B picked up the queue message, loaded checkpoint `step=4`, and re-ran step 5—sending a duplicate $18,400 wire transfer.
 
 ```mermaid
-flowchart LR
-    PA["Pod A (step 4 loaded)"] -->|"Calls send_wire (NO idempotency key)"| PAY["Payout API ($18,400 sent)"]
-    PA -.->|"SIGKILL before DB commit step 5"| DB[("Checkpoint DB (still at step 4)")]
-    PB["Pod B (resumes from step 4)"] -->|"Re-runs step 5"| PAY
+flowchart TD
+    PA["Pod A (step 4 loaded)"] -->|"send_wire (no idemp key)"| PAY["Payout API ($18,400 sent)"]
+    PA -.->|"SIGKILL before commit"| DB[("Checkpoint DB (at step 4)")]
+    PB["Pod B (resumes step 4)"] -->|"Re-runs step 5"| PAY
     PAY -->|"2nd $18,400 wire sent!"| DUP["Duplicate Payout Incident"]
 ```
 

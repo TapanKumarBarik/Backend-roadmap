@@ -36,23 +36,29 @@ Calling an embedding API one chunk at a time in a `for` loop works for 500 docs.
 
 ## 2. Anatomy: Query vs Bulk Lanes & Blue-Green Re-Embedding Migration
 
+**Live Ingestion (Dual-Write During Migration):**
+
 ```mermaid
-flowchart LR
-    subgraph live["Live Ingestion (Dual-Write During Migration)"]
-        ING["Chunk Stream"] -->|"v1 Model"| V1[("Index v1 (Active Alias)")]
-        ING -->|"v2 Model"| V2[("Index v2 (Shadow)")]
-    end
+flowchart TD
+    ING["Chunk Stream"] -->|"v1 Model"| V1[("Index v1 (Active Alias)")]
+    ING -->|"v2 Model"| V2[("Index v2 (Shadow)")]
+```
 
-    subgraph backfill["Offline Batch Backfill"]
-        S3[("Canonical Chunks (S3)")] -->|"Length-Bucketed Batches"| GPU["Batch GPU / API Workers"]
-        GPU -->|"Upsert v2 (if version >)"| V2
-    end
+**Offline Batch Backfill:**
 
-    subgraph serving["Query Path (Dedicated Low-Latency Lane)"]
-        Q["User Query"] --> QE["Query Embedder (< 25 ms)"]
-        QE -->|"Alias: prod_rag"| V1
-        QE -.->|"Shadow / Cutover"| V2
-    end
+```mermaid
+flowchart TD
+    S3[("Canonical Chunks (S3)")] -->|"Length-Bucketed Batches"| GPU["Batch GPU / API Workers"]
+    GPU -->|"Upsert v2 (if version >)"| V2[("Index v2 (Shadow)")]
+```
+
+**Query Path (Dedicated Low-Latency Lane):**
+
+```mermaid
+flowchart TD
+    Q["User Query"] --> QE["Query Embedder (< 25 ms)"]
+    QE -->|"Alias: prod_rag"| V1[("Index v1")]
+    QE -.->|"Shadow / Cutover"| V2[("Index v2")]
 ```
 
 During a migration from Model `v1` to Model `v2`:
@@ -139,22 +145,29 @@ A batch of 32 chunks has 31 chunks of 80 tokens and 1 chunk of 512 tokens. Witho
 
 ## 7. Protocol / Mechanism Deep Dive: Zero-Downtime Re-Embedding Migration
 
+**Phase 1: Dual-Write + Version-Guarded Backfill**
+
 ```mermaid
 sequenceDiagram
     participant C as Client / Ingest
-    participant Q as Query Service
-    participant V1 as Index v1 (Alias: prod)
-    participant V2 as Index v2 (Shadow)
+    participant V as Index v1 & Shadow v2
     participant BF as Backfill Worker
 
-    Note over C,BF: Phase 1: Dual-Write + Backfill
-    C->>V1: Upsert doc_X (v1 embed, doc_ver=5)
-    C->>V2: Upsert doc_X (v2 embed, doc_ver=5)
-    BF->>V2: Upsert doc_X (v2 embed, doc_ver=4) -> Rejected (4 < 5)!
-    Note over C,BF: Phase 2: Shadow Eval & Atomic Cutover
+    C->>V: Upsert doc_X to v1 & v2 (doc_ver=5)
+    BF->>V: Backfill doc_X to v2 (doc_ver=4) -> Rejected (4 < 5)
+```
+
+**Phase 2: Shadow Eval & Atomic Cutover**
+
+```mermaid
+sequenceDiagram
+    participant Q as Query Service
+    participant V1 as Index v1 (prod)
+    participant V2 as Index v2 (shadow)
+
     Q->>V1: Search (prod alias)
-    Q-->>V2: Shadow Search (compare Recall/Latency)
-    Note over V1,V2: Atomic Alias Swap: prod -> Index v2
+    Q-->>V2: Shadow Search (compare Recall, Latency)
+    Note over V1,V2: Atomic Alias Swap — prod -> Index v2
     Q->>V2: Search (prod alias)
 ```
 
@@ -195,7 +208,7 @@ sequenceDiagram
 A SaaS knowledge-base platform upgraded its embedding model from `v1` (768-dim) to `v2` (768-dim, same dimension!). Because the dimensions matched, the team deployed `v2` directly to production without creating a new index—assuming new documents would gradually replace old ones. Simultaneously, a background script started re-embedding 5M docs using the *same* API key.
 
 ```mermaid
-flowchart LR
+flowchart TD
     Q["Live User Query (v2 embed)"] --> API["Shared Embedding API Key"]
     BF["5M Doc Backfill (v2 embed)"] --> API
     API -->|"429 Quota Exhausted"| Q

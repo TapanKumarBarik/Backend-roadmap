@@ -36,21 +36,31 @@ You need to build an automated customer refund system. A junior engineer puts GP
 
 ## 2. Anatomy: Deterministic Workflow vs Autonomous ReAct Agent
 
+**Deterministic Workflow (Code Controls Flow)**
+
 ```mermaid
-flowchart LR
-    subgraph wf["Deterministic Workflow (Code Controls Flow)"]
-        W1["Input"] --> W2["LLM: Classify Intent"]
-        W2 -->|"billing"| W3["Code: Fetch Invoice"]
-        W2 -->|"tech"| W4["RAG + LLM: Answer"]
-        W3 --> W5["Code: Policy Check -> Done"]
-    end
-    subgraph ag["ReAct Agent (LLM Controls Loop)"]
-        A1["Goal"] --> A2["Thought + Action (LLM)"]
-        A2 -->|"tool_call"| A3["Execute Tool"]
-        A3 -->|"Observation"| A4{"Budget Left & Not Done?"}
-        A4 -->|"Yes"| A2
-        A4 -->|"No / Final Answer"| A5["Return or Fallback"]
-    end
+flowchart TD
+    W1["Input"] --> W2["LLM: Classify Intent"]
+    W2 -->|"billing"| W3["Code: Fetch Invoice"]
+    W2 -->|"tech"| W4["RAG + LLM: Answer"]
+    W3 --> W5["Code: Policy Check -> Done"]
+```
+
+**ReAct Agent: Step 1 — Thought & Tool Call**
+
+```mermaid
+flowchart TD
+    A1["Goal"] --> A2["Thought + Action (LLM)"]
+    A2 -->|"tool_call"| A3["Execute Tool"]
+```
+
+**ReAct Agent: Step 2 — Budget & Loop Exit**
+
+```mermaid
+flowchart TD
+    A3["Tool Observation"] --> A4{"Budget Left & Not Done?"}
+    A4 -->|"Yes"| A2["Next Thought + Action (LLM)"]
+    A4 -->|"No / Final Answer"| A5["Return or Fallback"]
 ```
 
 | Dimension | Deterministic Workflow | Autonomous ReAct Agent |
@@ -136,27 +146,47 @@ Key failure modes in agentic loops:
 
 ## 7. Protocol / Mechanism Deep Dive: ReAct Loop with Guardrails
 
+**Step 1: Goal Submission & LLM Planning**
+
 ```mermaid
 sequenceDiagram
     participant U as User / Caller
     participant O as Orchestrator (Code)
     participant L as LLM
-    participant T as Tool Runner
+
     U->>O: Submit goal + budget (max_steps=6, max_usd=0.10)
-    loop While step < max_steps and cost < max_usd
-        O->>L: Send messages + tool schemas
-        L-->>O: Thought + tool_call(name, args) OR final_answer
-        alt Final Answer
-            O-->>U: Return verified response
-        else Duplicate (name, args) detected
-            O->>O: Inject error observation ("Already tried · pick another path")
-        else Execute Tool
-            O->>T: Run tool with timeout
-            T-->>O: Observation (truncated to 1500 tokens)
-            O->>O: Append observation + update token/cost ledger
-        end
+    O->>L: Send messages + tool schemas
+    L-->>O: Thought + tool_call(name, args) OR final_answer
+```
+
+**Step 2: Duplicate Guard & Tool Execution**
+
+```mermaid
+sequenceDiagram
+    participant O as Orchestrator (Code)
+    participant T as Tool Runner
+
+    alt Duplicate (name, args)
+        O->>O: Inject error ("Already tried")
+    else New Tool Call
+        O->>T: Run tool with timeout
+        T-->>O: Observation (<= 1500 tokens)
+        O->>O: Append obs + update cost
     end
-    O-->>U: Graceful fallback (partial summary + human handoff)
+```
+
+**Step 3: Final Answer or Budget Exit**
+
+```mermaid
+sequenceDiagram
+    participant O as Orchestrator (Code)
+    participant U as User / Caller
+
+    alt Final Answer
+        O-->>U: Return verified response
+    else Budget Exhausted
+        O-->>U: Graceful fallback (partial summary + handoff)
+    end
 ```
 
 | Question | Answer |
@@ -204,12 +234,12 @@ sequenceDiagram
 An internal DevOps triage agent was wired to Slack to investigate alerts using Datadog, PagerDuty, and GitHub tools with `max_steps=50` and no duplicate-call guard. During a Datadog API degradation (returning `HTTP 429` wrapped as `200 OK {"error": "rate limit"}`), the agent treated the message as a transient tool glitch and retried `query_logs` 48 times per alert across 120 concurrent alerts.
 
 ```mermaid
-flowchart LR
+flowchart TD
     AL["120 Alerts"] --> AG["Triage Agent (max_steps=50)"]
-    AG -->|"Calls query_logs"| DD["Datadog API (Soft 429)"]
-    DD -->|"200 OK: rate limit error"| AG
-    AG -->|"Thought: Let me retry with slightly different window"| AG
-    AG -->|"48 turns x 120 alerts = 5,760 LLM calls"| BILL["$4,200 Spike + Slack Stalled"]
+    AG -->|"query_logs"| DD["Datadog API (Soft 429)"]
+    DD -->|"200 OK: rate limit"| AG
+    AG -->|"Retry"| AG
+    AG -->|"5,760 LLM calls"| BILL["$4,200 Spike + Slack Stalled"]
 ```
 
 - **Root Cause:** (1) `max_steps=50` was far too high for triage; (2) the tool wrapper returned the 429 error as plain text rather than a structured `FATAL_RATE_LIMIT` / circuit-broken error; (3) no duplicate-tool or per-run dollar budget existed.

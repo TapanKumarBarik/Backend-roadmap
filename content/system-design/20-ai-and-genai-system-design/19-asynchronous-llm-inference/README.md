@@ -36,19 +36,26 @@ A legal-tech platform lets users upload 50-page contracts for clause extraction,
 
 ## 2. Anatomy: Three-Lane Async Inference Architecture
 
+**Step 1: Priority Lane Admission**
+
 ```mermaid
 flowchart LR
-    C["Clients / Pipelines"] --> API["API Gateway"]
-    API -->|"P0: Interactive Chat (<5s)"| SYNC["Sync / SSE Fast Path"]
-    API -->|"P1: User-Waiting Async (15s-5m)"| Q1[("P1 Queue (High)")]
-    API -->|"P2: Bulk / Nightly (Hours)"| Q2[("P2 Queue (Low)")]
-    API -->|"P3: Offline >10k items"| BATCH["Batch JSONL Builder"]
+    C["Clients /<br/>Pipelines"] --> API["API<br/>Gateway"]
+    API -->|"P0 (<5s)"| SYNC["Sync / SSE<br/>Fast Path"]
+    API -->|"P1 (15s-5m)"| Q1[("P1 Queue<br/>(High)")]
+    API -->|"P2 (Hours)"| Q2[("P2 Queue<br/>(Low)")]
+    API -->|"P3 (>10k)"| BATCH["Batch JSONL<br/>Builder"]
+```
 
-    Q1 --> W["Async Workers (Token-Bucket Paced)"]
-    Q2 -->|"Only when P0/P1 idle"| W
+**Step 2: Worker Execution, DLQ & Batch API**
+
+```mermaid
+flowchart TD
+    Q1[("P1 Queue (High)")] --> W["Async Workers (Token-Bucket Paced)"]
+    Q2[("P2 Queue (Low)")] -->|"When P0/P1 idle"| W
     W -->|"Save Result + Webhook"| DB[("Job Store & S3")]
     W -->|"Poison Pill (>3 fails)"| DLQ[("Dead-Letter Queue")]
-    BATCH -->|"50% Discount, 24h SLA"| PBatch["Provider Batch API"]
+    BATCH["Batch JSONL Builder"] -->|"50% Discount, 24h SLA"| PBatch["Provider Batch API"]
 ```
 
 | Pattern | Turnaround SLA | Cost | Complexity | Best For |
@@ -125,23 +132,40 @@ Comparison of handling 5,000 bulk enrichment jobs (10k tokens each = 50M tokens)
 
 ## 7. Mechanism Deep Dive: `202 Accepted`, Polling vs Webhooks, and Batch API Lifecycle
 
+**Step 1: Async Enqueue (`202 Accepted`)**
+
 ```mermaid
 sequenceDiagram
     participant C as Client
     participant API as API Server
     participant Q as Priority Queue (SQS/Redis)
-    participant W as Worker Pool
-    participant DB as Job Store
-
     C->>API: POST /v1/reports (Idempotency-Key: k1)
-    API->>DB: Upsert job (status=queued)
+    API->>API: Upsert job in Job Store (status=queued)
     API->>Q: Enqueue job_id
     API-->>C: 202 Accepted {job_id, status_url}
+```
+
+**Step 2: Idempotent Worker Execution**
+
+```mermaid
+sequenceDiagram
+    participant Q as Priority Queue (SQS/Redis)
+    participant W as Worker Pool
+    participant DB as Job Store
     W->>Q: Pull job_id
     W->>DB: Claim job (queued -> running)
     W->>W: Execute multi-step LLM + tools
     W->>DB: Save output + usage (status=succeeded)
     W->>Q: Ack / delete message
+```
+
+**Step 3: Result Retrieval (Polling or Webhook)**
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant API as API Server
+    participant W as Worker Pool
     alt Client polls
         C->>API: GET /v1/jobs/{job_id}
         API-->>C: 200 OK {status: "succeeded", result}
@@ -191,17 +215,26 @@ sequenceDiagram
 
 **Incident:** A recruiting platform launched an async AI resume-scoring pipeline. During a bulk upload of 20,000 resumes, two failures hit simultaneously: (1) live candidate chat returned `429`s for 40 minutes, and (2) 3,200 resumes were scored and billed **3 times each**.
 
+**Step 1: Initial Delivery & Visibility Timeout Expiry**
+
 ```mermaid
 sequenceDiagram
     participant U as Bulk Upload (20k resumes)
     participant Q as Single SQS Queue (VisTimeout=30s)
     participant W1 as Worker 1
-    participant W2 as Worker 2
-    participant LLM as Shared LLM Endpoint
     U->>Q: Enqueue 20,000 jobs
     Q->>W1: Deliver Resume #42 (VisTimeout=30s)
-    W1->>LLM: Score Resume #42 (takes 48s)
+    W1->>W1: Score Resume #42 via LLM (takes 48s)
     Note over Q: t=30s: Timeout expires! Job becomes visible again
+```
+
+**Step 2: Duplicate Redelivery & Shared TPM Exhaustion**
+
+```mermaid
+sequenceDiagram
+    participant Q as Single SQS Queue (VisTimeout=30s)
+    participant W2 as Worker 2
+    participant LLM as Shared LLM Endpoint
     Q->>W2: Redeliver Resume #42
     W2->>LLM: Score Resume #42 AGAIN (double billed!)
     LLM-->>Q: Shared TPM exhausted -> Live chat 429s!

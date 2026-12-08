@@ -37,15 +37,27 @@ An intern asks the company RAG bot: *"What is the CEO's compensation?"* Vector s
 
 ## 2. Anatomy: Post-Filtering vs Single-Stage Filtered ANN vs Partitioning
 
+**1. Naive Post-Filtering (Recall Collapse):**
+
 ```mermaid
-flowchart LR
+flowchart TD
     Q["Query + Filter (selectivity = 1%)"] --> S1["Post-Filter: ANN top-20 -> Filter"]
     S1 --> R1["0 or 1 result! (Recall Collapse)"]
+```
 
-    Q --> S2["Single-Stage Filtered HNSW (ACORN)"]
+**2. Single-Stage Filtered HNSW (ACORN):**
+
+```mermaid
+flowchart TD
+    Q["Query + Filter (selectivity = 1%)"] --> S2["Single-Stage Filtered HNSW (ACORN)"]
     S2 --> R2["Traverses graph bridges -> Full top-10 matching"]
+```
 
-    Q --> S3["Tenant Partition + Filtered HNSW"]
+**3. Tenant Partition + Filtered HNSW:**
+
+```mermaid
+flowchart TD
+    Q["Query + Filter (selectivity = 1%)"] --> S3["Tenant Partition + Filtered HNSW"]
     S3 --> R3["Isolated Shard -> Fast + Zero Cross-Tenant Leak"]
 ```
 
@@ -128,22 +140,31 @@ A vector engine maintains a roaring bitmap index on `department` and `acl_princi
 
 ## 7. Protocol / Mechanism Deep Dive: Hybrid Early + Late ACL Enforcement
 
+**Step 1: AuthZ Group Resolution & Principal Expansion**
+
 ```mermaid
 sequenceDiagram
-    participant U as User (Alice: groups [eng, us-west])
+    participant U as User (Alice)
     participant API as RAG Gateway
-    participant IDP as AuthZ / Group Cache (Redis)
-    participant VDB as Vector DB (Partitioned by tenant_id)
-    participant AUTH as Fine-Grained AuthZ (Optional)
+    participant IDP as AuthZ Cache (Redis)
 
     U->>API: Query ("Q3 incident postmortem")
     API->>IDP: Resolve Alice's current groups (TTL 30s)
     IDP-->>API: principals = [user:alice, group:eng, group:us-west]
+```
+
+**Step 2: Early-Binding Filtered Search & Optional Late-Binding Check**
+
+```mermaid
+sequenceDiagram
+    participant API as RAG Gateway
+    participant VDB as Vector DB (Partitioned)
+    participant AUTH as Fine-Grained AuthZ
+
     API->>VDB: Search tenant_id="acme" AND acl_principals IN (...)
     VDB-->>API: Top-20 matching chunks (Bitmap + Filtered HNSW)
-    API->>AUTH: Optional live check on doc_ids (for top-secret docs)
-    AUTH-->>API: Confirmed authorized chunks
-    API-->>U: Grounded LLM Answer
+    API->>AUTH: Optional live check on doc_ids (top-secret docs)
+    AUTH-->>API: Confirmed authorized chunks -> Grounded Answer
 ```
 
 | Question | Answer |
@@ -184,13 +205,21 @@ A company deployed an internal Slack + Drive RAG assistant on `pgvector 0.6`. Tw
 1. Small teams (e.g., Security, 400 docs out of 2M total) got **0 results** on 85% of queries because `pgvector` ran global HNSW (`ef_search=40`) and post-filtered `WHERE team = 'security'`.
 2. To "fix" empty results, a developer temporarily removed the `WHERE` filter from the SQL query and asked the LLM system prompt to *"only cite documents the user has access to"*—resulting in an immediate **SEV-0 data leak** when a user asked the bot to summarize all recent docs.
 
+**Incident: Post-Filter Starvation & Prompt-Level Leak**
+
 ```mermaid
-flowchart LR
-    U["User (Team: Security, 0.02% of corpus)"] --> Q1["Old: Global HNSW -> Post-filter"]
+flowchart TD
+    U["User (Team: Security, 0.02% corpus)"] --> Q1["Old: Global HNSW -> Post-filter"]
     Q1 --> E["85% Empty Results!"]
-    U --> Q2["Bad Hotfix: Unfiltered HNSW -> LLM Prompt Check"]
-    Q2 --> L["SEV-0: LLM Leaks Confidential Docs!"]
-    U --> Q3["Proper Fix: Pre-filter Bitmap / Iterative Scan"]
+    U --> Q2["Bad Hotfix: Unfiltered -> LLM Check"]
+    Q2 --> L["SEV-0: Confidential Docs Leaked!"]
+```
+
+**Fix: Pre-Filter Bitmap / Iterative Scan**
+
+```mermaid
+flowchart TD
+    U["User (Team: Security, 0.02% corpus)"] --> Q3["Proper Fix: Pre-filter Bitmap / Iterative Scan"]
     Q3 --> OK["100% Authorized + 98% Recall"]
 ```
 

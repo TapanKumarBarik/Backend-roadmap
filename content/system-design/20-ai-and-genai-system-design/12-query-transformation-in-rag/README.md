@@ -37,17 +37,25 @@ Even on single-turn queries, a user's **question** (*"Why is my Pod stuck in Cra
 
 ## 2. Anatomy: Pre-Retrieval Query Transformation Router
 
+**Step 1: Intent Routing & Query Transformation**
+
 ```mermaid
 flowchart LR
-    U["Raw Query + Chat History"] --> R["Fast Intent Router (Classifier / Rules)"]
-    R -->|"Multi-turn pronoun"| C["Condensation LLM"]
-    R -->|"Ambiguous / Broad"| MQ["Multi-Query (N=3)"]
-    R -->|"How/Why conceptual"| H["HyDE Generator"]
-    R -->|"Exact ID / Simple"| D["Direct Pass-Through"]
-    C --> RET["Hybrid Retrieval + RRF"]
-    MQ -->|"Parallel Searches"| RET
-    H -->|"Embed Hypothetical Doc"| RET
-    D --> RET
+    U["Raw Query +<br/>History"] --> R["Intent<br/>Router"]
+    R -->|"Multi-turn"| C["Condensation<br/>LLM"]
+    R -->|"Ambiguous"| MQ["Multi-Query<br/>(N=3)"]
+    R -->|"Conceptual"| H["HyDE<br/>Generator"]
+    R -->|"Exact ID"| D["Direct<br/>Pass-Through"]
+```
+
+**Step 2: Parallel Retrieval & RRF Fusion**
+
+```mermaid
+flowchart LR
+    C["Condensed Query"] --> RET["Hybrid Retrieval<br/>+ RRF"]
+    MQ["3 Query Variants"] -->|"Parallel"| RET
+    H["Hypothetical Doc"] -->|"Embed"| RET
+    D["Raw Query"] --> RET
 ```
 
 Rather than running every transformation blindly on every request, production systems place a **fast router** (a small classifier, regex/heuristic for pronouns + history length, or a tiny 8B/nano model) in front of the transformation stage.
@@ -142,23 +150,40 @@ What happens when teams chain transformations sequentially (*Condense $\rightarr
 
 ## 7. Protocol / Mechanism Deep Dive: Condensation + Multi-Query Single-Pass Flow
 
+**Step 1: Single-Pass Condensation & Multi-Query Rewrite**
+
 ```mermaid
 sequenceDiagram
     participant U as User
     participant R as Router
     participant LLM as Fast Rewriter (8B/Mini)
-    participant IDX as Hybrid Index (BM25 + HNSW)
-    participant CE as Cross-Encoder
     U->>R: "What about EU?" + last 3 turns
     R->>LLM: Single prompt: Condense + 2 variants (JSON)
-    LLM-->>R: {"standalone": "EU data retention", "variants": ["GDPR retention period", "EU data deletion policy"]}
+    LLM-->>R: {"standalone": "EU data retention", "variants": ["GDPR retention", "EU deletion"]}
+```
+
+**Step 2: Parallel Hybrid Search & RRF Fusion**
+
+```mermaid
+sequenceDiagram
+    participant R as Router
+    participant IDX as Hybrid Index (BM25 + HNSW)
     par Parallel Search (3x + raw)
         R->>IDX: Search "EU data retention"
-        R->>IDX: Search "GDPR retention period"
-        R->>IDX: Search "EU data deletion policy"
+        R->>IDX: Search "GDPR retention"
+        R->>IDX: Search "EU deletion"
     end
     IDX-->>R: 3 ranked lists
-    R->>R: RRF Fusion (original standalone weighted 1.5x)
+    R->>R: RRF Fusion (original weighted 1.5x)
+```
+
+**Step 3: Cross-Encoder Rerank & Response**
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant R as Router
+    participant CE as Cross-Encoder
     R->>CE: Rerank Top-40 -> Top-5
     CE-->>U: Grounded Answer
 ```

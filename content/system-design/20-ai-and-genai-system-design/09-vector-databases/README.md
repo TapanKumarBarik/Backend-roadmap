@@ -36,20 +36,22 @@ Exact $k$-Nearest Neighbor ($k$-NN) search computes the distance between a query
 
 ## 2. Anatomy: HNSW Multi-Layer Graph & Storage Tiering
 
+**Upper Layers: Express Highway & Medium Hops (Layers 2 -> 1)**
+
 ```mermaid
-flowchart TB
-    subgraph L2["Layer 2 (Sparse Express Highways)"]
-        E2["Entry Point"] --> N2["Long-Range Jump"]
-    end
-    subgraph L1["Layer 1 (Medium Hops)"]
-        N2 -.-> N1A["Node A"]
-        N1A --> N1B["Node B"]
-    end
-    subgraph L0["Layer 0 (Dense Base Graph — All Vectors)"]
-        N1B -.-> N0A["Node A"]
-        N0A --> N0B["Node B"]
-        N0B --> N0C["Target Nearest Neighbors"]
-    end
+flowchart TD
+    E2["Layer 2: Entry Point"] -->|"Long-Range Jump"| N2["Layer 2 Node"]
+    N2 -.-> N1A["Layer 1: Node A"]
+    N1A --> N1B["Layer 1: Node B"]
+```
+
+**Base Layer: Dense Local Beam Search (Layer 0 — All Vectors)**
+
+```mermaid
+flowchart TD
+    N1B["From Layer 1: Node B"] -.-> N0A["Layer 0: Node A"]
+    N0A --> N0B["Node B"]
+    N0B --> N0C["Target Nearest Neighbors"]
 ```
 
 HNSW works like a skip-list for geometry: **Layer 2** has very few nodes with long-range edges to jump quickly across the vector space; **Layer 0** contains every vector with dense local connections (`M` neighbors per node). Search greedily descends from the top layer to Layer 0, then expands a beam search of width `efSearch`.
@@ -178,7 +180,7 @@ sequenceDiagram
 A customer-support AI platform grew from 4M to 18M 1,536-dim FP32 chunks on a single 64 GB RAM Postgres (`pgvector`) instance. At 12M vectors (~65 GB HNSW index), the index no longer fit in RAM. Every query triggered hundreds of random 8 KB page reads from EBS/NVMe.
 
 ```mermaid
-flowchart LR
+flowchart TD
     V["18M FP32 Vectors (~95 GB HNSW)"] --> R["64 GB RAM Node"]
     R -->|"Cache Miss!"| DISK["Random 8KB Disk Reads per Graph Hop"]
     DISK --> LAT["p99 Latency: 14 ms -> 1,400 ms (100x Spike)"]

@@ -35,14 +35,21 @@ Consider an enterprise support bot asked: *"Why does error code `ERR_TLS_CERT_90
 
 ## 2. Anatomy: Two-Stage Hybrid Retrieval Pipeline
 
+**Step 1: Stage 1 Parallel Recall & RRF Fusion**
+
+```mermaid
+flowchart TD
+    Q["User Query"] --> B["BM25 Sparse (Top-50)"]
+    Q --> E["Query Embedder"] --> V["HNSW Dense (Top-50)"]
+    B --> RRF["RRF Fusion (k=60)"]
+    V --> RRF
+```
+
+**Step 2: Stage 2 Cross-Encoder Reranking**
+
 ```mermaid
 flowchart LR
-    Q["User Query"] --> B["BM25 Sparse Index (Top-50)"]
-    Q --> E["Query Embedder"] --> V["HNSW Dense Index (Top-50)"]
-    B --> RRF["Reciprocal Rank Fusion (k=60)"]
-    V --> RRF
-    RRF -->|"Top-50 Unique Chunks"| CE["Cross-Encoder Reranker"]
-    CE -->|"Top-5 to Top-8 Chunks"| LLM["LLM Context Window"]
+    RRF["RRF Top-50<br/>Unique Chunks"] --> CE["Cross-Encoder<br/>Reranker"] --> LLM["LLM Context<br/>(Top-5 to 8)"]
 ```
 
 In Stage 1 (Recall), BM25 and dense ANN run concurrently. Because their raw scores live on incompatible scales (BM25 is unbounded $[0, \infty)$; cosine similarity is $[-1, 1]$), **RRF** ignores raw scores and fuses purely by rank position. In Stage 2 (Precision), a cross-encoder evaluates each `(query, chunk)` pair with full token-to-token self-attention, catching subtle negations, version mismatches, and causal relationships that bi-encoders miss.
@@ -146,12 +153,13 @@ The knee of the curve is **$K \in [30, 50]$**: beyond 50 candidates, marginal ND
 
 ## 7. Protocol / Mechanism Deep Dive: Bi-Encoder vs Cross-Encoder vs Late Interaction (ColBERT)
 
+**Step 1: Stage 1 Parallel Recall & RRF Fusion**
+
 ```mermaid
 sequenceDiagram
     participant C as Client
     participant O as RAG Orchestrator
     participant S as BM25 + HNSW
-    participant R as Cross-Encoder GPU
     C->>O: Query ("ERR_TLS_CERT_904 on v2.4.1")
     par Parallel Stage 1
         O->>S: BM25 Top-50 (11 ms)
@@ -159,6 +167,15 @@ sequenceDiagram
     end
     S-->>O: Candidate IDs + Ranks
     O->>O: RRF Fusion -> Top-50 unique (<1 ms)
+```
+
+**Step 2: Stage 2 Cross-Encoder Reranking**
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant O as RAG Orchestrator
+    participant R as Cross-Encoder GPU
     O->>R: Batch 50 (query, chunk) pairs
     R-->>O: 50 calibrated relevance logits (63 ms)
     O-->>C: Top-5 chunks sorted by logit

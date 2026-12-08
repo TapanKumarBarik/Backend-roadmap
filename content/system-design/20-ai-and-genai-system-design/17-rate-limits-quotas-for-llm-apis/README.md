@@ -37,17 +37,24 @@ A team scales their AI summarization service from 50 to 500 concurrent users. Th
 
 ## 2. Anatomy: Token-Aware Gateway & Multi-Region Load Spreading
 
+**Step 1: Token-Bucket Admission & Quota Check**
+
 ```mermaid
-flowchart LR
+flowchart TD
     C["App Services"] --> GW["LLM Gateway"]
     GW -->|"1. Count Tokens + max_tokens"| RL["Redis Token-Bucket Limiter"]
     RL -->|"Over Tenant Quota"| REJ["429 / Queue / Shed"]
     RL -->|"Admitted"| LB["Weighted Health Router"]
-    LB -->|"60% Weight"| R1["Region A (PTU Primary)"]
-    LB -->|"25% Weight"| R2["Region B (PAYG)"]
-    LB -->|"15% Weight / Spillover"| R3["Fallback Model / Provider"]
-    R1 -->|"429 or x-ratelimit-remaining"| LB
-    R1 -->|"Actual usage"| RL
+```
+
+**Step 2: Multi-Region Weighted Routing & Feedback**
+
+```mermaid
+flowchart LR
+    LB["Weighted<br/>Health Router"] -->|"60%"| R1["Region A<br/>(PTU Primary)"]
+    LB -->|"25%"| R2["Region B<br/>(PAYG)"]
+    LB -->|"15% Spillover"| R3["Fallback<br/>Model / Provider"]
+    R1 -->|"429 / remaining / usage"| LB
 ```
 
 A production LLM gateway sits between application services and upstream providers. Instead of letting 40 microservices hit one provider key blindly, the gateway:
@@ -138,36 +145,33 @@ Without jitter, synchronized retries create **harmonic spikes** that repeatedly 
 
 ## 7. Protocol Deep Dive: Provider Headers & Token-Bucket Admission
 
+**Step 1: Token-Bucket Admission & Primary Attempt**
+
+```mermaid
+sequenceDiagram
+    participant GW as LLM Gateway
+    participant R as Redis Token Bucket
+    participant P1 as Primary Region
+    Note over GW: Client POST /v1/chat (1,200 in, max_tokens=400)
+    GW->>R: Acquire 1,600 tokens for P1
+    R-->>GW: Granted (if exhausted, route directly to P2)
+    GW->>P1: Forward request
+    P1-->>GW: 200 OK (actual=1,350 tok, remaining=180k)
+    GW->>R: Refund 250 unused tokens + sync header
+```
+
+**Step 2: 429 Cooldown & Secondary Region Spillover**
+
 ```mermaid
 sequenceDiagram
     participant C as Client
     participant GW as LLM Gateway
-    participant R as Redis Token Bucket
-    participant P1 as Primary Region
     participant P2 as Secondary Region
-
-    C->>GW: POST /v1/chat (1,200 in, max_tokens=400)
-    GW->>R: Acquire 1,600 tokens for P1
-    alt P1 has capacity
-        R-->>GW: Granted
-        GW->>P1: Forward request
-        alt P1 returns 200 OK
-            P1-->>GW: Response (actual=1,350 tok, x-ratelimit-remaining=180k)
-            GW->>R: Refund 250 unused tokens + sync header
-            GW-->>C: 200 OK
-        else P1 returns 429 (Retry-After: 4s)
-            P1-->>GW: 429 Too Many Requests
-            GW->>R: Mark P1 cooled down for 4s
-            GW->>P2: Spillover request to P2
-            P2-->>GW: 200 OK
-            GW-->>C: 200 OK
-        end
-    else P1 bucket exhausted
-        R-->>GW: Route directly to P2
-        GW->>P2: Forward request
-        P2-->>GW: 200 OK
-        GW-->>C: 200 OK
-    end
+    Note over GW: P1 returned 429 (Retry-After: 4s) or exhausted
+    GW->>GW: Mark P1 cooled down for 4s in Redis
+    GW->>P2: Spillover request to P2
+    P2-->>GW: 200 OK
+    GW-->>C: 200 OK
 ```
 
 | Header | Meaning | Gateway Action |

@@ -36,22 +36,26 @@ A support automation system starts as one agent with 4 tools: `lookup_order`, `i
 
 ## 2. Anatomy: Supervisor vs Peer-to-Peer Handoffs
 
+**Pattern A: Supervisor Pattern (Central Control)**
+
 ```mermaid
-flowchart LR
-    subgraph sup["Supervisor Pattern: Central Control"]
-        U1["User Request"] --> S["Supervisor Agent"]
-        S -->|"1. Delegate"| B1["Billing Agent (3 tools)"]
-        B1 -->|"2. Result"| S
-        S -->|"3. Delegate"| SH1["Shipping Agent (4 tools)"]
-        SH1 -->|"4. Result"| S
-        S -->|"5. Final Answer"| U1
-    end
-    subgraph hand["Handoff Pattern: Peer-to-Peer Transfer"]
-        U2["User Request"] --> T["Triage Agent"]
-        T -->|"transfer_to_billing(summary)"| B2["Billing Agent"]
-        B2 -->|"transfer_to_shipping(summary)"| SH2["Shipping Agent"]
-        SH2 -->|"Final Answer"| U2
-    end
+flowchart TD
+    U1["User Request"] --> S["Supervisor Agent"]
+    S -->|"1. Delegate"| B1["Billing Agent (3 tools)"]
+    B1 -->|"2. Result"| S
+    S -->|"3. Delegate"| SH1["Shipping Agent (4 tools)"]
+    SH1 -->|"4. Result"| S
+    S -->|"5. Final Answer"| U1
+```
+
+**Pattern B: Handoff Pattern (Peer-to-Peer Transfer)**
+
+```mermaid
+flowchart TD
+    U2["User Request"] --> T["Triage Agent"]
+    T -->|"transfer_to_billing(summary)"| B2["Billing Agent"]
+    B2 -->|"transfer_to_shipping(summary)"| SH2["Shipping Agent"]
+    SH2 -->|"Final Answer"| U2
 ```
 
 In the **Supervisor** pattern, the coordinator owns the global plan and never lets workers talk directly to the user. In the **Handoff (Swarm)** pattern, control transfers completely from one agent to the next via a special tool call (e.g., `transfer_to_billing`), reducing round-trips back to a central router at the cost of harder global termination control.
@@ -139,15 +143,23 @@ The **telephone-game effect** occurs when Agent A summarizes a user's constraint
 
 ## 7. Protocol / Mechanism Deep Dive
 
+**Step 1: Normal Handoff & Synthesis**
+
 ```mermaid
 stateDiagram-v2
     [*] --> Triage: "User Request (hop=0)"
-    Triage --> Billing: "handoff(to=Billing, hop=1)"
-    Triage --> Shipping: "handoff(to=Shipping, hop=1)"
+    Triage --> Billing: "handoff(Billing, hop=1)"
+    Triage --> Shipping: "handoff(Shipping, hop=1)"
     Billing --> Synthesis: "verdict(artifact_id)"
     Shipping --> Synthesis: "verdict(artifact_id)"
-    Billing --> Triage: "escalate_if_out_of_scope (hop+1)"
     Synthesis --> [*]: "Final Response"
+```
+
+**Step 2: Escalation, Cycle & Hop-Limit Guards**
+
+```mermaid
+stateDiagram-v2
+    Billing --> Triage: "escalate_if_out_of_scope (hop+1)"
     Triage --> FallbackHuman: "hop >= max_hops OR cycle_detected"
     Billing --> FallbackHuman: "hop >= max_hops"
     FallbackHuman --> [*]
@@ -197,20 +209,32 @@ Every handoff between agents must obey a **typed Handoff Envelope**—never raw 
 **Incident (SEV-1): The $42,000 Billing-Support Ping-Pong Loop.**  
 A fintech support platform launched two peer-handoff agents: **BillingAgent** and **AccountAgent**. A user asked: *"Why was my card declined on my subscription renewal?"*
 
+**Step 1: Unbounded Ping-Pong Handoff Loop**
+
 ```mermaid
 sequenceDiagram
     participant U as User
     participant B as BillingAgent
     participant A as AccountAgent
-    participant Q as LLM API Quota
     U->>B: "Card declined on renewal"
     loop 140+ times per stuck session
-        B->>A: "handoff: check card status (no max_hops)"
-        A->>B: "handoff: card OK, check invoice billing"
+        B->>A: "handoff: check card (no max_hops)"
+        A->>B: "handoff: card OK, check invoice"
+    end
+```
+
+**Step 2: Global TPM Quota Exhaustion**
+
+```mermaid
+sequenceDiagram
+    participant B as BillingAgent
+    participant A as AccountAgent
+    participant Q as LLM API Quota
+    loop 310 concurrent stuck sessions
         B->>Q: "4,800 tokens/call"
         A->>Q: "5,200 tokens/call"
     end
-    Q-->>B: "429 Rate Limit Exhausted (Global Outage)"
+    Q-->>B: "429 Rate Limit Exhausted (Outage)"
 ```
 
 **Root Cause:** Neither agent had a `max_hops` counter or cycle detector, and the user's request sat on the boundary between "card status" (Account) and "invoice retry" (Billing). Over 3 hours, 310 concurrent sessions entered infinite `Billing <-> Account` loops, burning **1.4 billion tokens ($42,000)** and exhausting the organization's global TPM quota, taking down all unrelated AI features.

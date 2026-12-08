@@ -36,21 +36,26 @@ A customer-facing healthcare assistant must never echo a patient's SSN, accept a
 
 ## 2. Anatomy: Parallel Input Rails & Windowed Streaming Output Rails
 
+**Step 1: Parallel Input Guardrails (Max ~40ms)**
+
 ```mermaid
-flowchart LR
-    U["User Prompt"] --> P["Parallel Input Rails (max ~40ms)"]
-    subgraph in_rails["Input Guardrails (Concurrent)"]
-        R1["PII Masker (Regex + NER)"]
-        R2["Jailbreak Classifier"]
-        R3["Topic & Length Check"]
-    end
-    P --> R1 & R2 & R3
-    R1 & R2 & R3 -->|"Pass + Redacted Prompt"| LLM["Primary LLM (Streaming SSE)"]
-    R2 -->|"Block"| F1["Safe Refusal (400/Canned)"]
-    LLM --> W["Sliding-Window Output Buffer (N tokens)"]
+flowchart TD
+    U["User Prompt"] --> P["Parallel Input Rails (~40ms)"]
+    P --> R1["PII Masker"]
+    P --> R2["Jailbreak"]
+    P --> R3["Topic/Len"]
+    R1 & R2 & R3 -->|"Pass"| LLM["Primary LLM (SSE)"]
+    R2 -->|"Block"| F1["Safe Refusal"]
+```
+
+**Step 2: Windowed Streaming Output Rails**
+
+```mermaid
+flowchart TD
+    LLM["Primary LLM (Streaming SSE)"] --> W["Sliding-Window Buffer (N tokens)"]
     W --> O1["Fast PII / Keyword / Toxicity Scan"]
     O1 -->|"Clean Chunk"| SSE["Flush SSE Chunk to Client"]
-    O1 -->|"Violation"| ABORT["Abort Stream + Fallback Message"]
+    O1 -->|"Violation"| ABORT["Abort Stream + Fallback"]
 ```
 
 Notice the two-speed architecture: **input rails** run concurrently in $20$–$50\text{ ms}$ before the LLM starts; **output rails** buffer small sentence/clause windows (e.g., 16–32 tokens) during SSE streaming so violations are caught *before* flushing to the client, while heavier checks (e.g., full RAG faithfulness NLI) run asynchronously or on final non-streamed responses.
@@ -133,31 +138,47 @@ A user types: *"Check invoice for Jane Doe, ssn 123-45-6789, email jane@corp.com
 
 ## 7. Protocol / Mechanism Deep Dive
 
+**Step 1: Parallel Input Rails Before Generation**
+
 ```mermaid
 sequenceDiagram
     participant C as Client (SSE)
     participant GW as LLM Gateway
-    participant IN as Parallel Input Rails
-    participant LLM as Primary LLM
-    participant OUT as Windowed Output Rail
-
+    participant IN as Input Rails
     C->>GW: POST /chat (stream=true)
     par Input Checks (max 40ms)
         GW->>IN: PII Mask + Jailbreak + Policy
     end
     IN-->>GW: Redacted Prompt (PASS)
+```
+
+**Step 2: Overlap-Buffered Token Scanning**
+
+```mermaid
+sequenceDiagram
+    participant LLM as Primary LLM
+    participant GW as LLM Gateway
+    participant OUT as Output Rail
     GW->>LLM: Stream Tokens
     loop Every 16 tokens (8-token overlap)
         LLM-->>GW: Token Chunk
         GW->>OUT: Scan(prev_overlap + chunk)
-        alt Clean
-            OUT-->>GW: PASS
-            GW-->>C: SSE data: chunk
-        else Violation (PII/Toxicity)
-            OUT-->>GW: BLOCK
-            GW-->>C: SSE event: error + safe fallback
-            GW->>LLM: Cancel stream
-        end
+        OUT-->>GW: PASS or BLOCK
+    end
+```
+
+**Step 3: Pre-Flush SSE Delivery or Stream Abort**
+
+```mermaid
+sequenceDiagram
+    participant C as Client (SSE)
+    participant GW as LLM Gateway
+    participant LLM as Primary LLM
+    alt Clean Chunk
+        GW-->>C: SSE data: chunk
+    else Violation (PII / Toxicity)
+        GW-->>C: SSE event: error + fallback
+        GW->>LLM: Cancel stream
     end
 ```
 
@@ -201,19 +222,28 @@ Notice the **overlap buffer**: if an output rail scans 16-token chunks independe
 **Incident (SEV-1): The SSE Chunk-Split PII Leak & 4x TTFT Spike.**  
 A fintech support bot added four sequential guardrails (PII, Toxicity, Topic, Brand-Tone LLM) and streamed LLM tokens directly to the browser while running the output PII scanner only after `[DONE]`.
 
+**Step 1: Unbuffered Chunk-Split Streaming**
+
 ```mermaid
 sequenceDiagram
     participant C as Customer Browser
     participant GW as Gateway
     participant LLM as Primary LLM
-    participant PII as Post-Stream PII Rail
     Note over GW: 4 serial input rails added +620ms TTFT
     LLM-->>GW: Chunk 14: "Your card ending 4532-8910-"
-    GW-->>C: Flushes Chunk 14 immediately!
+    GW-->>C: Flushes Chunk 14 immediately
     LLM-->>GW: Chunk 15: "1122-3344 is active."
-    GW-->>C: Flushes Chunk 15 immediately!
+    GW-->>C: Flushes Chunk 15 immediately
+```
+
+**Step 2: Too-Late Post-Stream PII Alert**
+
+```mermaid
+sequenceDiagram
+    participant GW as Gateway
+    participant PII as Post-Stream PII Rail
     GW->>PII: Scans full text AFTER [DONE]
-    PII-->>GW: ALERT: Credit Card leaked (too late!)
+    PII-->>GW: ALERT: Credit Card leaked (too late)
 ```
 
 **Root Cause:** (1) Input rails ran sequentially, spiking TTFT by $+620\text{ ms}$; (2) Output PII scanning ran post-stream instead of pre-flush; (3) Even after switching to per-chunk scanning, a card number split across two chunks bypassed regex without an overlap buffer.

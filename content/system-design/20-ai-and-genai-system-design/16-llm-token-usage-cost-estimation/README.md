@@ -36,15 +36,23 @@ A team launches a customer support copilot using a frontier model at $2.50 per 1
 
 ## 2. Anatomy: Where Tokens Come From and Where Cost Escalates
 
+**Step 1: Composite Payload Assembly**
+
 ```mermaid
 flowchart LR
-    U["User Query (80 tok)"] --> GW["LLM Gateway & Tokenizer"]
-    SYS["System Prompt + Tool Schemas (1,200 tok)"] --> GW
-    HIST["Chat History Window (2,400 tok)"] --> GW
-    RAG["RAG Top-K Chunks (3,500 tok)"] --> GW
-    GW -->|"Router: Simple vs Complex"| R{"Complexity Classifier"}
-    R -->|"70% Traffic"| SMALL["Small Model ($0.15 / $0.60 per 1M)"]
-    R -->|"30% Traffic"| LARGE["Frontier Model ($2.50 / $10.00 per 1M)"]
+    U["User Query (80 tok)"] --> GW["LLM Gateway &<br/>Tokenizer"]
+    SYS["System + Tools (1,200 tok)"] --> GW
+    HIST["Chat History (2,400 tok)"] --> GW
+    RAG["RAG Chunks (3,500 tok)"] --> GW
+```
+
+**Step 2: Complexity Routing & Token Accounting**
+
+```mermaid
+flowchart TD
+    GW["LLM Gateway"] --> R["Complexity Classifier"]
+    R -->|"70%"| SMALL["Small ($0.15/$0.60)"]
+    R -->|"30%"| LARGE["Frontier ($2.50/$10.00)"]
     SMALL --> MET["Token Accounting & Tenant Budget"]
     LARGE --> MET
 ```
@@ -143,27 +151,33 @@ The **retry multiplier** is the deadliest failure mode in production: when a dow
 
 ## 7. Mechanism Deep Dive: Pre-Flight Budgeting & Post-Flight Reconciliation
 
+**Step 1: Pre-Flight Token Estimation**
+
 ```mermaid
 sequenceDiagram
     participant C as Client
     participant GW as LLM Gateway
     participant TOK as Tokenizer & Budgeter
-    participant LLM as Upstream Provider
-    participant LED as Cost Ledger
-
     C->>GW: POST /chat (tenant_id, messages)
     GW->>TOK: Count input tokens + estimate max_tokens
     TOK-->>GW: est_tokens = 3,400, est_cost = $0.012
+```
+
+**Step 2: Budget Reservation & Post-Flight Reconciliation**
+
+```mermaid
+sequenceDiagram
+    participant GW as LLM Gateway
+    participant LED as Cost Ledger
+    participant LLM as Upstream Provider
     GW->>LED: Reserve budget ($0.012) for tenant_id
     alt Budget exhausted
-        LED-->>GW: Denied (402 / 429)
-        GW-->>C: Quota exceeded
+        LED-->>GW: Denied (402 / 429) -> Quota exceeded
     else Budget reserved
         LED-->>GW: Reservation ID
-        GW->>LLM: Forward request (stream_options: include_usage)
+        GW->>LLM: Forward request (include_usage)
         LLM-->>GW: Response + usage (in=3,380, cached=1,200, out=210)
         GW->>LED: Reconcile actual cost ($0.0078), release $0.0042
-        GW-->>C: Response + X-Token-Cost header
     end
 ```
 
@@ -209,13 +223,12 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant U as User Request
     participant A as Agent Loop (No Cap)
     participant LLM as Frontier Model
     participant DB as Warehouse
-    U->>A: "Generate Q3 revenue report"
+    Note over A: User Request: "Generate Q3 revenue report"
     loop 47 iterations until timeout
-        A->>LLM: Send 18k base + accumulated errors (up to 95k tokens)
+        A->>LLM: Send 18k base + errors (up to 95k tokens)
         LLM-->>A: Broken SQL (600 output tokens)
         A->>DB: Execute SQL
         DB-->>A: TypeError (appended to history)

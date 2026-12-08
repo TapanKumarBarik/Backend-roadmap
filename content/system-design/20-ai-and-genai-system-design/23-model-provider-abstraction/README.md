@@ -36,18 +36,22 @@ Every LLM vendor speaks a slightly different dialect. OpenAI uses `system` messa
 
 ## 2. Anatomy: Canonical Interface & Provider Adapters
 
+**Step 1: Canonical Request & Capability Check**
+
 ```mermaid
-flowchart LR
+flowchart TD
     App["Application Services"] -->|"Canonical ChatRequest"| Facade["Unified LLM Client / Registry"]
     Facade -->|"Capability Check"| Cap["Capability Registry (tools, vision, ctx)"]
-    Facade --> OA["OpenAI Adapter"]
-    Facade --> AA["Anthropic Adapter"]
-    Facade --> BA["Bedrock / Vertex Adapter"]
-    Facade --> VA["Self-Hosted vLLM Adapter"]
-    OA -->|"REST / SSE"| OAPI["OpenAI API"]
-    AA -->|"Messages SSE"| AAPI["Anthropic API"]
-    BA -->|"SigV4 / EventStream"| BAPI["AWS Bedrock"]
-    VA -->|"Internal gRPC / HTTP"| VAPI["vLLM Cluster"]
+```
+
+**Step 2: Provider Adapters & Upstream APIs**
+
+```mermaid
+flowchart LR
+    F1["Unified Client"] --> OA["OpenAI Adapter"] -->|"REST/SSE"| OAPI["OpenAI"]
+    F1 --> AA["Anthropic Adapter"] -->|"SSE"| AAPI["Anthropic"]
+    F1 --> BA["Bedrock Adapter"] -->|"SigV4"| BAPI["Bedrock"]
+    F1 --> VA["vLLM Adapter"] -->|"gRPC/HTTP"| VAPI["vLLM"]
 ```
 
 | Concern | Naive SDK Coupling | Canonical Adapter Layer |
@@ -120,22 +124,33 @@ OpenAI streams tool arguments across multiple `delta.tool_calls[0].function.argu
 
 ## 7. Protocol / Mechanism Deep Dive
 
+**Step 1: Capability Validation & Request Translation**
+
 ```mermaid
 sequenceDiagram
     participant App as Service
     participant Reg as Capability Registry
     participant Ad as Anthropic Adapter
-    participant API as Anthropic Messages API
 
     App->>Reg: Validate(ChatRequest{model, tools, json_schema})
-    Reg-->>App: OK (supports tools=true, native_json=false)
+    Reg-->>App: OK (tools=true, native_json=false)
     App->>Ad: Translate(ChatRequest)
-    Note over Ad: Extract system msg to top-level, then convert role:tool to tool_result
+    Note over Ad: Extract system msg, convert role:tool to tool_result
+```
+
+**Step 2: Streaming SSE & Canonical Normalization**
+
+```mermaid
+sequenceDiagram
+    participant App as Service
+    participant Ad as Anthropic Adapter
+    participant API as Anthropic Messages API
+
     Ad->>API: POST /v1/messages (stream=true)
     API-->>Ad: event: content_block_delta (input_json_delta)
     Ad-->>App: Canonical StreamChunk{Type: ToolDelta}
     API-->>Ad: event: message_delta (usage: {input, output})
-    Ad-->>App: Canonical StreamChunk{Type: Usage, Input: 410, Output: 92}
+    Ad-->>App: Canonical StreamChunk{Type: Usage, In: 410, Out: 92}
 ```
 
 | Question | Answer |
@@ -174,15 +189,27 @@ sequenceDiagram
 **Incident (SEV-2): Mid-Conversation Failover Crash on Tool Calls**
 A customer-support agent used OpenAI `gpt-4o` as primary and Anthropic `claude-3.5-sonnet` as failover. During an OpenAI 502 spike, a user was on turn 4 of a multi-step refund workflow (which contained two `role: "tool"` messages in the history). The failover adapter forwarded the OpenAI-shaped message array to Anthropic, which rejected every request with `400 Bad Request: messages.2.role: unexpected value "tool"`—causing the fallback to fail 100% of active tool-using sessions.
 
+**Step 1: Primary Provider Failure**
+
 ```mermaid
 sequenceDiagram
     participant Ag as Support Agent
-    participant Ad as Buggy Failover Adapter
+    participant Ad as Failover Adapter
     participant O as OpenAI (502 Spike)
-    participant A as Anthropic (Failover)
+
     Ag->>Ad: ChatRequest(history=[user, assistant+tool_call, role:"tool"])
     Ad->>O: POST /chat/completions
     O-->>Ad: 502 Bad Gateway
+```
+
+**Step 2: Unadapted Failover Crash**
+
+```mermaid
+sequenceDiagram
+    participant Ag as Support Agent
+    participant Ad as Failover Adapter
+    participant A as Anthropic (Failover)
+
     Ad->>A: Forward raw role:"tool" message
     A-->>Ad: 400 Bad Request (invalid role "tool")
     Ad-->>Ag: Failover Failed (Session Crashed!)

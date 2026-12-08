@@ -37,12 +37,20 @@ A coding assistant feels sluggish: users wait 2.4 seconds before the first chara
 
 ## 2. Anatomy: Where Latency Lives in an LLM Request
 
+**Step 1: Queueing & Prefill (TTFT)**
+
 ```mermaid
-flowchart LR
+flowchart TD
     C["Client Request"] --> Q["Queue Wait (Scheduling)"]
     Q --> PF["Prefill Pass (Compute-Bound: TTFT)"]
     PF -->|"Token 1 emitted"| ST["SSE Stream Flush"]
-    PF --> DC["Decode Loop (HBM-BW Bound: TPOT)"]
+```
+
+**Step 2: Decode Loop (TPOT) & TTLT**
+
+```mermaid
+flowchart TD
+    PF["Prefill Pass"] --> DC["Decode Loop (HBM-BW Bound: TPOT)"]
     DC -->|"Quantization (FP8/INT4)"| DC
     DC -->|"Speculative Decoding (K draft tokens)"| DC
     DC -->|"EOS"| END["End-to-End TTLT"]
@@ -142,18 +150,30 @@ An IDE copilot requires **TTFT $p_{95} < 250\text{ ms}$** and **120 tokens total
 
 ## 7. Protocol / Mechanism Deep Dive: Lossless Speculative Decoding
 
+**Step 1: Draft Proposal & Parallel Target Pass**
+
 ```mermaid
 sequenceDiagram
-    participant D as Draft Model (1B / Eagle Head)
+    participant D as Draft Model (1B / Eagle)
+    participant T as Target Model (70B)
+
+    D->>D: Propose gamma=4 tokens [t1, t2, t3, t4]
+    D->>T: Send [prefix + t1, t2, t3, t4] in 1 batch
+    T->>T: Single forward pass -> logits [p1..p5]
+```
+
+**Step 2: Lossless Rejection Sampling**
+
+```mermaid
+sequenceDiagram
     participant T as Target Model (70B)
     participant S as Rejection Sampler
-    D->>D: Autoregressively propose gamma=4 tokens [t1, t2, t3, t4]
-    D->>T: Send [prefix + t1, t2, t3, t4] in 1 batch
-    T->>T: Single parallel forward pass -> logits [p1, p2, p3, p4, p5]
-    T->>S: Pass draft probs q1..q4 and target probs p1..p5
+    participant D as Draft Model (1B)
+
+    T->>S: Pass draft q1..q4 and target p1..p5
     S->>S: Accept ti if rand() < min(1, pi/qi)
-    Note over S: Suppose t1, t2 accepted · t3 rejected
-    S-->>D: Sample corrected t3' from norm(max(0, p3 - q3)) and discard t4
+    Note over S: Suppose t1, t2 accepted, t3 rejected
+    S-->>D: Sample t3' from norm(max(0, p3-q3)), discard t4
 ```
 
 | Question | Answer |
@@ -200,11 +220,11 @@ sequenceDiagram
 A real-time voice customer service agent had an end-to-end budget of **600 ms** (ASR 120 ms + LLM TTFT & first clause 280 ms + TTS 150 ms + network 50 ms). In production, $p_{95}$ LLM TTFT + first-sentence generation hit **1,450 ms**, causing awkward 1.5-second silences where callers thought the bot hung up.
 
 ```mermaid
-flowchart LR
+flowchart TD
     ASR["ASR Transcript (120ms)"] --> GW["Voice Orchestrator"]
-    GW -->|"Full 4k history uncached"| LLM["70B BF16 on 4xA100 (TP=4)"]
-    LLM -->|"TTFT 680ms + 25 tok @ 31ms = 1,455ms"| TTS["TTS (150ms)"]
-    TTS -->|"Total 1,725ms -> Callers interrupt"| U["Caller"]
+    GW -->|"4k history uncached"| LLM["70B BF16 (4xA100, TP=4)"]
+    LLM -->|"TTFT 680ms + 25 tok = 1,455ms"| TTS["TTS (150ms)"]
+    TTS -->|"Total 1,725ms -> Interrupts"| U["Caller"]
 ```
 
 - **Root Cause:** (1) Multi-turn voice transcripts appended timestamps at the *top* of the prompt, busting prefix caching on every turn (680 ms prefill); (2) 70B BF16 ran on 4×A100s with `TP=4`, paying cross-GPU AllReduce overhead on every token (31 ms/tok); (3) The orchestrator waited for the *entire* LLM response before sending text to TTS.

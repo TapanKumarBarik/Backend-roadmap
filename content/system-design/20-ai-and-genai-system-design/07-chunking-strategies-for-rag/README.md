@@ -36,20 +36,22 @@ Embedding models compress an entire text span into a single fixed-length vector 
 
 ## 2. Anatomy: Fixed vs Parent-Child (Small-to-Big) Retrieval
 
+**Offline Ingestion: Parent-Child Split & Dual Storage**
+
 ```mermaid
-flowchart LR
-    DOC["Canonical Document (3,000 tokens)"] --> PAR["Parent Chunks (e.g., 1,000 tokens each)"]
-    PAR --> CH1["Child 1a (200 tok)"]
-    PAR --> CH2["Child 1b (200 tok)"]
-    PAR --> CH3["Child 1c (200 tok)"]
-
-    CH1 --> VEC[("Vector Index: Child Embeddings")]
-    CH2 --> VEC
-    CH3 --> VEC
+flowchart TD
+    DOC["Canonical Doc (3,000 tok)"] --> PAR["Parent Chunks (1,000 tok)"]
+    PAR --> CH["Child Chunks (200 tok each)"]
     PAR --> KV[("Doc / KV Store: Parent Blocks")]
+    CH --> VEC[("Vector Index: Child Embeddings")]
+```
 
-    Q["User Query"] --> VEC
-    VEC -->|"Top-k child hits -> parent_id"| KV
+**Online Retrieval: Small-to-Big Synthesis**
+
+```mermaid
+flowchart TD
+    Q["User Query"] --> VEC[("Vector Index: Child Embeddings")]
+    VEC -->|"Top-k child hits -> parent_id"| KV[("Doc / KV Store: Parent Blocks")]
     KV -->|"Deduplicated Parent Context"| LLM["LLM Generator"]
 ```
 
@@ -128,18 +130,28 @@ An engineering team switched from fixed 500-character chunking to **Markdown-str
 
 ## 7. Protocol / Mechanism Deep Dive: Structural + Parent-Child Pipeline
 
+**Step 1: Structural Split & Parent Storage**
+
 ```mermaid
 sequenceDiagram
     participant M as Canonical Markdown
     participant S as Structural Splitter
-    participant C as Child Chunker
-    participant E as Embedder
     participant KV as Parent Store
-    participant V as Vector DB
 
     M->>S: Parse AST / Headings (#, ##, tables)
     S->>KV: Store Parent Blocks (<= 1,200 tokens)
-    S->>C: Split each Parent into ~200-token Children
+    S-->>M: Emit parent blocks for child splitting
+```
+
+**Step 2: Child Chunking, Breadcrumb Injection & Indexing**
+
+```mermaid
+sequenceDiagram
+    participant C as Child Chunker
+    participant E as Embedder
+    participant V as Vector DB
+
+    C->>C: Split Parent into ~200-token Children
     C->>C: Prepend "[Title > Section]" breadcrumb
     C->>E: Batch embed Child chunks
     E->>V: Upsert (child_vec, parent_id, doc_id)
@@ -183,7 +195,7 @@ sequenceDiagram
 An enterprise support bot used `bge-large-en-v1.5` (512-token max input) with a LangChain splitter configured at `chunk_size=3000` characters (~750 tokens). For 4 months, users complained that the bot could never find troubleshooting steps located at the bottom of long sections.
 
 ```mermaid
-flowchart LR
+flowchart TD
     C["Chunk: 750 tokens (3,000 chars)"] --> M["Embedding Model (max 512 tokens)"]
     M -->|"Tokens 1..512"| V["Encoded into Vector"]
     M -->|"Tokens 513..750"| DROP["Silently Truncated!"]

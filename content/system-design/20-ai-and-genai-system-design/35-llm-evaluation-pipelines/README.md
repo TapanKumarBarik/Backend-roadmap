@@ -36,16 +36,32 @@ A team updates two lines in a RAG system prompt to make answers "more concise." 
 
 ## 2. Anatomy: Two-Tier CI Gate & RAG Triad Architecture
 
+**Step 1: Pre-Merge CI Gates (Tier 1 & Tier 2)**
+
+**Step 1a: Tier 1 Deterministic CI Gate (<10s)**
+
 ```mermaid
-flowchart LR
-    PR["Git PR: Prompt / Model / RAG Change"] --> L1["Tier 1: Deterministic Checks (<10s)"]
-    L1 -->|"JSON Schema, Tool Args, Cost, Regex"| PR_GATE{"Pass 100%?"}
+flowchart TD
+    PR["Git PR: Prompt / Model / RAG"] --> L1["Tier 1: Deterministic (Schema, Tools, Regex)"]
+    L1 --> PR_GATE{"Pass 100%?"}
     PR_GATE -->|"No"| FAIL1["Block PR Immediately"]
-    PR_GATE -->|"Yes"| L2["Tier 2: PR Smoke Eval (100 Golden Cases, ~2m)"]
-    L2 -->|"Faithfulness + Binary Rubric Judge"| CI_GATE{"Within Delta Budget?"}
+    PR_GATE -->|"Yes"| L2["Proceed to Tier 2 Smoke Eval"]
+```
+
+**Step 1b: Tier 2 PR Smoke Eval (~2m)**
+
+```mermaid
+flowchart TD
+    L2["Tier 2: PR Smoke Eval<br/>(100 Golden Cases)"] --> CI_GATE{"Within Delta Budget?"}
     CI_GATE -->|"No"| FAIL2["Block PR + Diff Report"]
     CI_GATE -->|"Yes"| MERGE["Merge to Main"]
-    MERGE --> NIGHT["Nightly Full Suite (1,500+ Cases + Slice Breakdown)"]
+```
+
+**Step 2: Post-Merge Nightly Statistical Suite**
+
+```mermaid
+flowchart TD
+    MERGE["Merge to Main"] --> NIGHT["Nightly Full Suite<br/>(1,500+ Cases + Slice Breakdown)"]
     NIGHT -->|"Alert on >2% Drop"| PAGE["Block Release / Rollback"]
 ```
 
@@ -134,25 +150,32 @@ Overall RAG accuracy drops from 89% to 81% after an infrastructure change. Runni
 
 ## 7. Protocol / Mechanism Deep Dive
 
+**Step 1: Smoke Run & Deterministic Checks**
+
 ```mermaid
 sequenceDiagram
     participant C as Eval Runner (CI)
-    participant S as System Under Test (Prompt B)
+    participant S as System Under Test
+    C->>S: Run 100 Smoke Cases (Pinned Seed)
+    S-->>C: Candidate Outputs + Chunks
+    C->>C: Deterministic Checks (JSON, Tools, PII)
+```
+
+**Step 2: Position-Swapped Pairwise Judging & Gate**
+
+```mermaid
+sequenceDiagram
+    participant C as Eval Runner (CI)
     participant J as LLM-as-Judge (temp=0)
     participant G as CI Gate Policy
-
-    C->>S: Run 100 Smoke Cases (Pinned Seed/Model)
-    S-->>C: Candidate Outputs + Retrieved Chunks
-    C->>C: Step 1: Deterministic Checks (JSON, Tool Args, PII)
-    loop For each Pairwise A/B Case
-        C->>J: Grade(Baseline=First, Candidate=Second)
+    loop Pairwise A/B Case
+        C->>J: Grade(Baseline, Candidate)
         J-->>C: Verdict_1
-        C->>J: Grade(Candidate=First, Baseline=Second) [Position Swap]
-        J-->>C: Verdict_2
-        C->>C: Keep winner ONLY if Verdict_1 == Verdict_2, else TIE
+        C->>J: Grade(Candidate, Baseline) [Swap]
+        J-->>C: Verdict_2 (TIE if discordant)
     end
-    C->>G: Aggregate Faithfulness, PassRate, Latency, Cost
-    G-->>C: PASS (all slices within -2% delta) or FAIL (block merge)
+    C->>G: Aggregate Faithfulness, Latency, Cost
+    G-->>C: PASS (>-2% delta) or FAIL
 ```
 
 | Question | Answer |
@@ -193,17 +216,27 @@ sequenceDiagram
 **Incident (SEV-1): The "More Helpful" Prompt That Hallucinated 18% More Policy Exceptions.**  
 An e-commerce support team swapped a prompt to sound warmer and tested it with an unanchored 1–10 LLM-as-Judge on 40 internal queries. The judge scored the new prompt **8.7/10 vs 7.9/10** for the old prompt, so they shipped it.
 
+**Step 1: Uncalibrated Judge Approves Regression**
+
 ```mermaid
 sequenceDiagram
     participant DEV as Prompt Update
-    participant J as Uncalibrated 1-10 Judge (40 cases)
+    participant J as 1-10 Judge (40 cases)
     participant PROD as Production Traffic
-    participant AUD as Human QA Audit (48h later)
-    DEV->>J: Run 40-case eval (no faithfulness check)
-    J-->>DEV: Score 8.7 vs 7.9 (Verbosity bias!)
+    DEV->>J: Run 40-case eval (no faithfulness)
+    J-->>DEV: Score 8.7 vs 7.9 (Verbosity bias)
     DEV->>PROD: Deploy to 100% users
-    PROD-->>AUD: Escalations & invalid refund promises spike
-    AUD-->>DEV: Faithfulness actually dropped 93% -> 75% (-18%)!
+```
+
+**Step 2: Production Escalation & QA Audit**
+
+```mermaid
+sequenceDiagram
+    participant PROD as Production Traffic
+    participant AUD as Human QA Audit (48h)
+    participant DEV as Prompt Team
+    PROD-->>AUD: Invalid refund promises spike
+    AUD-->>DEV: Faithfulness dropped 93% -> 75% (-18%)
 ```
 
 **Root Cause:** (1) The 1–10 judge rewarded **verbosity** (longer, friendlier answers) without checking **Faithfulness** against the retrieved policy chunks; (2) the 40-case eval set lacked edge-case policy exceptions; (3) no human calibration ($\kappa$) had ever been run on the judge.

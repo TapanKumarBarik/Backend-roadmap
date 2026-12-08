@@ -36,19 +36,29 @@ In early prototypes, prompts are multi-line f-strings buried inside service hand
 
 ## 2. Anatomy: Hardcoded Prompts vs Versioned Prompt Registry
 
+**Naive: Hardcoded Strings**
+
 ```mermaid
-flowchart LR
-    subgraph naive["Naive: Hardcoded Strings"]
-        DEV1["Edit f-string in code"] -->|"Full service deploy"| API1["App Server"]
-        API1 -->|"No eval, no rollback"| LLM1["LLM"]
-    end
-    subgraph prod["Production: Prompt Registry + Safe Rollout"]
-        DEV2["PR: Prompt v14 + Model Config"] --> CI["CI Eval Gate (Golden Set)"]
-        CI -->|"Pass"| REG["Prompt Registry (Immutable v14)"]
-        REG -->|"Alias: canary=5%, prod=95%"| API2["App Server (Local TTL Cache)"]
-        API2 -->|"Log prompt_version=v14"| OBS["Telemetry & Online Evals"]
-        OBS -->|"Regression?"| RB["Instant Alias Rollback -> v13"]
-    end
+flowchart TD
+    DEV1["Edit f-string in code"] -->|"Full service deploy"| API1["App Server"]
+    API1 -->|"No eval, no rollback"| LLM1["LLM"]
+```
+
+**Production — Step 1: CI Eval Gate & Immutable Registry**
+
+```mermaid
+flowchart TD
+    DEV2["PR: Prompt v14 + Model Config"] --> CI["CI Eval Gate (Golden Set)"]
+    CI -->|"Pass"| REG["Prompt Registry (Immutable v14)"]
+```
+
+**Production — Step 2: Canary Serving, Telemetry & Instant Rollback**
+
+```mermaid
+flowchart TD
+    REG["Prompt Registry (canary=5%, prod=95%)"] --> API2["App Server (Local TTL Cache)"]
+    API2 -->|"Log prompt_version=v14"| OBS["Telemetry & Online Evals"]
+    OBS -->|"Regression?"| RB["Instant Alias Rollback -> v13"]
 ```
 
 A production Prompt Registry separates **authoring** (PRs with diff review + CI evals) from **serving** (application servers fetching immutable versions with a local in-memory cache and a fallback bundle). Traffic splitting happens via **environment aliases** (`prod`, `canary`, `staging`) rather than mutating a version in place.
@@ -129,29 +139,36 @@ Automated canary gates detect the $3.4\times$ latency spike and $>0.5\%$ schema 
 
 ## 7. Protocol Deep Dive: Prompt Resolution, Caching & Canary Routing
 
+**Step 1: L1 Cache Lookup & Template Execution**
+
 ```mermaid
 sequenceDiagram
     participant C as Client
     participant API as Orchestrator
-    participant L1 as Local Memory Cache (TTL 30s)
-    participant REG as Prompt Registry
-    participant BUNDLE as Compiled Fallback Bundle
+    participant L1 as Local Cache (30s TTL)
 
     C->>API: Request (conversation_id)
     API->>L1: Get alias ("prod" or sticky "canary")
-    alt L1 Cache Hit
-        L1-->>API: PromptArtifact(v13, model, temp, schema)
-    else L1 Cache Miss
-        API->>REG: Fetch active aliases
-        alt Registry Healthy
-            REG-->>API: PromptArtifact(v13)
-            API->>L1: Store with 30s TTL
-        else Registry Unreachable
-            API->>BUNDLE: Load last-known-good local bundle
-        end
-    end
+    L1-->>API: Hit: PromptArtifact(v13, model, temp, schema)
     API->>API: Validate & escape template variables
-    API-->>C: Execute LLM + tag telemetry with prompt_version=v13
+    API-->>C: Execute LLM + tag prompt_version=v13
+```
+
+**Step 2: Cache Miss — Registry Fetch & Compiled Fallback**
+
+```mermaid
+sequenceDiagram
+    participant API as Orchestrator
+    participant REG as Prompt Registry
+    participant BUNDLE as Compiled Fallback
+
+    API->>REG: Fetch active aliases (on L1 miss)
+    alt Registry Healthy
+        REG-->>API: PromptArtifact(v13)
+        API->>API: Store in L1 Cache (30s TTL)
+    else Registry Unreachable
+        API->>BUNDLE: Load last-known-good local bundle
+    end
 ```
 
 | Question | Answer |
@@ -196,9 +213,17 @@ A fintech company stored its customer-support prompt in a mutable PostgreSQL tab
   2. Added a **CI Eval Gate** testing 250 golden cases for strict JSON schema compliance.
   3. Implemented **5% sticky canary rollouts** with automatic rollback if `schema_error_rate > 0.5%`.
 
+**Before (Mutable Admin UI):**
+
 ```mermaid
-flowchart LR
+flowchart TD
     OLD["Mutable Admin UI Edit"] -->|"Pre-JSON prose added"| FAIL["38% JSON Parse Failure (3h MTTR)"]
+```
+
+**After (Git PR + CI Eval + Sticky Canary):**
+
+```mermaid
+flowchart TD
     NEW["Git PR -> CI Golden Eval -> 5% Canary"] -->|"Auto-rollback in 2m"| SAFE["0.0% Prod Impact"]
 ```
 

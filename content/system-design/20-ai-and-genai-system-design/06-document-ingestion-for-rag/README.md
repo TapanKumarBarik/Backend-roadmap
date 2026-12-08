@@ -36,35 +36,26 @@ A user updates a salary policy in Confluence at 10:00 AM, or deletes a confident
 
 ## 2. Anatomy: Full Re-Crawl vs Event-Driven Incremental Pipeline
 
+**Step 1: Change Detection & Content-Hash Deduplication**
+
 ```mermaid
-flowchart LR
-    subgraph sources["External Sources"]
-        S1["Google Drive / SharePoint"]
-        S2["S3 / Blob Storage"]
-        S3["Confluence / Jira"]
-    end
+flowchart TD
+    SRC["Drive / S3 / Confluence"] --> W["Webhook / Cursor Poller"]
+    W --> Q["Ingestion Queue (Kafka / SQS)"]
+    Q --> D["Downloader + SHA-256 Check"]
+    D <--> META[("Metadata / Cursor DB")]
+    D -->|"Hash unchanged"| SKIP["Update Sync Watermark"]
+```
 
-    subgraph ingest["Ingestion Control Plane"]
-        W["Webhook / Cursor Poller"] --> Q["Ingestion Queue (Kafka / SQS)"]
-        Q --> D["Downloader + SHA-256 Check"]
-        D -->|"Hash unchanged"| SKIP["Update Sync Watermark Only"]
-        D -->|"New or Modified"| P["Layout-Aware Parser + OCR"]
-        P --> C["Canonical Store (S3 JSON/MD)"]
-        C --> E["Chunk + Embed Worker"]
-    end
+**Step 2: Tiered Parsing, Vector Indexing & Tombstone Deletes**
 
-    subgraph index["Serving & Sync State"]
-        META[("Metadata / Cursor DB")]
-        VEC[("Vector Index")]
-    end
-
-    S1 --> W
-    S2 --> W
-    S3 --> W
-    D <--> META
-    E --> VEC
-    W -->|"Delete Event"| DEL["Tombstone Worker"]
-    DEL --> VEC
+```mermaid
+flowchart TD
+    D["New or Modified Doc"] --> P["Layout-Aware Parser + OCR"]
+    P --> C["Canonical Store (S3 JSON/MD)"]
+    C --> E["Chunk + Embed Worker"]
+    E --> VEC[("Vector Index")]
+    DEL["Delete Event -> Tombstone Worker"] --> VEC
 ```
 
 In a production ingestion pipeline, **fetching** is decoupled from **parsing** via a durable queue. Connectors store a per-tenant sync cursor (`pageToken`, `deltaLink`, or `updated_at` watermark) in a relational metadata database. When a document arrives, the worker computes its SHA-256 hash: if the bytes (or canonical text) match the last indexed version, the pipeline short-circuits and avoids expensive OCR and embedding calls.
@@ -147,19 +138,26 @@ What happens when you ingest heterogeneous enterprise files at scale?
 
 ## 7. Protocol / Mechanism Deep Dive: Incremental Sync State Machine
 
+**Step 1: Incremental Sync & Happy Path**
+
 ```mermaid
 stateDiagram-v2
-    [*] --> Pending: "Webhook or Cursor Poll"
-    Pending --> Fetching: "Worker acquires lease"
-    Fetching --> Skipped: "SHA-256 == last_hash"
-    Fetching --> Parsing: "New or Hash Changed"
-    Fetching --> Deleted: "404 / Tombstone Event"
-    Parsing --> CanonicalSaved: "S3 Markdown + Metadata OK"
-    Parsing --> DLQ: "Corrupt / Encrypted / Timeout"
-    CanonicalSaved --> Indexed: "Chunks + Vectors Upserted"
-    Deleted --> Purged: "Vector Chunks + Meta Deleted"
+    [*] --> Fetching: "Webhook / Poll + Lease"
+    Fetching --> Skipped: "SHA-256 unchanged"
+    Fetching --> Parsing: "New or modified"
+    Parsing --> CanonicalSaved: "S3 MD + Meta OK"
+    CanonicalSaved --> Indexed: "Vectors Upserted"
     Skipped --> [*]
     Indexed --> [*]
+```
+
+**Step 2: Poison-Doc Quarantine (DLQ) & Tombstone Deletion**
+
+```mermaid
+stateDiagram-v2
+    Fetching --> Deleted: "404 / Tombstone"
+    Deleted --> Purged: "Chunks + Meta Deleted"
+    Parsing --> DLQ: "Corrupt / Timeout"
     Purged --> [*]
 ```
 
@@ -204,18 +202,30 @@ A B2B legal-tech platform ingested 4M contracts from SharePoint. Two bugs collid
 1. A customer uploaded a 650-page scanned PDF (`discovery_bundle.pdf`). The parser worker tried to load all 650 pages into memory at 300 DPI for OCR, hitting the 4 GB container limit (`OOMKilled`). Kafka redelivered the message to the next worker, killing all 12 parser pods in a cascading poison-pill loop.
 2. Meanwhile, when lawyers deleted sensitive drafts, the ingestion pipeline only handled `UPSERT` events—leaving old chunks in the vector index that surfaced in search results 3 weeks later.
 
+**Before: OOM Poison-Pill Crash Loop**
+
 ```mermaid
 sequenceDiagram
     participant K as Kafka Partition
     participant W as Parser Worker (4GB RAM)
     participant S3 as Object Store
-    participant V as Vector DB
+
     K->>W: Deliver discovery_bundle.pdf (650 pages)
     W->>S3: Download 420 MB PDF
-    W->>W: Render 650 pages @ 300 DPI -> OOMKilled!
-    Note over K,W: Kafka redelivers after session timeout -> CrashLoopBackOff
-    K->>W: Fix: Page-chunked streaming + max_pages guard
-    W->>W: Process pages 1..50 in batches -> Succeeds or DLQ
+    W->>W: Render 650 pages @ 300 DPI -> OOMKilled
+    Note over K,W: Kafka redelivers after timeout -> CrashLoopBackOff
+```
+
+**After: Page-Chunked Streaming & Tombstone Delete**
+
+```mermaid
+sequenceDiagram
+    participant K as Kafka Partition
+    participant W as Parser Worker (2GB Cap)
+    participant V as Vector DB
+
+    K->>W: Deliver doc (max_pages + retry=2 guard)
+    W->>W: Stream 20-page batches -> Succeeds or DLQ
     W->>V: Versioned Upsert + Tombstone Delete
 ```
 

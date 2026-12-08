@@ -36,24 +36,32 @@ A 600-token LLM response takes ~12 seconds to generate at 50 tokens/sec. If your
 
 ## 2. Anatomy: End-to-End SSE Streaming & Cancellation Path
 
+**Step 1: SSE Connection & Unbuffered Token Streaming**
+
+```mermaid
+sequenceDiagram
+    participant P as Reverse Proxy (Nginx/ALB)
+    participant API as FastAPI / Go Gateway
+    participant LLM as Upstream LLM Provider
+    Note over P: Browser POST /api/chat/stream (Accept: text/event-stream)
+    P->>API: Forward request
+    API->>LLM: POST /v1/chat/completions (stream=true)
+    LLM-->>API: SSE chunk 1 (delta="The")
+    API-->>P: data: {"delta":"The"}\n\n (flush immediately)
+```
+
+**Step 2: Client Flush & Cancellation Propagation**
+
 ```mermaid
 sequenceDiagram
     participant B as Browser (fetch/EventSource)
     participant P as Reverse Proxy (Nginx/ALB)
     participant API as FastAPI / Go Gateway
-    participant LLM as Upstream LLM Provider
-
-    B->>P: POST /api/chat/stream (Accept: text/event-stream)
-    P->>API: Forward request
-    API->>LLM: POST /v1/chat/completions (stream=true)
-    LLM-->>API: SSE chunk 1 (delta="The")
-    API-->>P: data: {"delta":"The"}\n\n (flush immediately)
     P-->>B: data: {"delta":"The"}\n\n (X-Accel-Buffering: no)
-    Note over B,LLM: User clicks "Stop Generating"
+    Note over B,API: User clicks "Stop Generating"
     B--xP: Close TCP / AbortController.abort()
     P--xAPI: Client disconnect detected
-    API--xLLM: Cancel upstream HTTP context / close socket
-    API->>API: Reconcile partial tokens & save partial message
+    API->>API: Cancel upstream HTTP & reconcile partial tokens
 ```
 
 | Transport | Direction | Firewall / Proxy Friendly | Reconnection | Best For |
@@ -135,16 +143,15 @@ How streaming architectures behave under scale (100 req/s, 10s average stream = 
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Connecting: POST /chat/stream
-    Connecting --> Prefilling: Upstream stream opened
-    Prefilling --> Streaming: First token received (TTFT)
-    Prefilling --> Heartbeat: >10s thinking (emit ": ping")
+    [*] --> Prefilling: POST /chat/stream -> upstream open
+    Prefilling --> Streaming: First token (TTFT)
+    Prefilling --> Heartbeat: >10s silent (emit ": ping")
     Heartbeat --> Prefilling: Keepalive sent
     Streaming --> Streaming: Emit "data: {delta}\n\n"
-    Streaming --> Completed: finish_reason + usage received
-    Streaming --> Cancelled: Client disconnect -> cancel upstream
-    Completed --> [*]: Emit "data: [DONE]\n\n" & reconcile ledger
-    Cancelled --> [*]: Reconcile partial tokens & close
+    Streaming --> Completed: finish_reason + usage
+    Streaming --> Cancelled: Client disconnect
+    Completed --> [*]: Emit [DONE] & reconcile
+    Cancelled --> [*]: Reconcile partial & close
 ```
 
 **Standard SSE Frame Format:**
@@ -203,19 +210,28 @@ data: [DONE]
 
 **Incident:** A SaaS launched streaming chat using FastAPI + Nginx + AWS ALB. Users reported two issues: (1) responses froze for 15 seconds and appeared all at once, and (2) clicking "Stop" in the UI still billed the full 2,000-token completion.
 
+**Step 1: Buffered Upstream Stream**
+
+```mermaid
+sequenceDiagram
+    participant N as Nginx (gzip + buffering ON)
+    participant F as FastAPI (sync requests)
+    participant O as OpenAI
+    N->>F: Forward POST /chat
+    F->>O: stream=true
+    O-->>F: 500 chunks over 12s
+    F-->>N: Chunks (buffered in 8KB gzip buffer!)
+```
+
+**Step 2: Client Abort & Delayed Flush**
+
 ```mermaid
 sequenceDiagram
     participant U as Browser
     participant N as Nginx (gzip + buffering ON)
     participant F as FastAPI (sync requests)
-    participant O as OpenAI
-    U->>N: POST /chat
-    N->>F: Forward
-    F->>O: stream=true
-    O-->>F: 500 chunks over 12s
-    F-->>N: Chunks (buffered in 8KB gzip buffer!)
     Note over N: User clicks Stop at t=2s, Nginx holds buffer
-    O-->>F: Finishes all 500 tokens (100% billed!)
+    F->>F: OpenAI finishes all 500 tokens (100% billed!)
     N-->>U: Flushes entire response at t=12s (or 499)
 ```
 

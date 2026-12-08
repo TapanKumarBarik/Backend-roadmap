@@ -36,18 +36,35 @@ An AI expense agent processes 10,000 receipts a day. Auto-approving a $12 coffee
 
 ## 2. Anatomy: Risk-Tiered Gate & Durable Review Queue
 
+**Step 1: Risk-Tiered Policy & Confidence Gate**
+
+**Step 1a: Deterministic Policy Gate (Tier 1 & Tier 3)**
+
 ```mermaid
-flowchart LR
+flowchart TD
     A["Agent Proposes Tool Call"] --> P{"Policy & Blast-Radius Gate"}
-    P -->|"Tier 1: Read-Only / Low Risk"| E["Execute Immediately"]
-    P -->|"Tier 3: High Impact / Irreversible"| Q["Checkpoint State + Enqueue Review"]
-    P -->|"Tier 2: Medium Risk"| C{"Calibrated Confidence >= tau?"}
-    C -->|"Yes"| E
-    C -->|"No"| Q
-    Q --> R["Human Reviewer UI (Diff + Evidence)"]
+    P -->|"Tier 1: Read"| E["Execute<br/>Immediately"]
+    P -->|"Tier 3: High"| Q["Checkpoint<br/>+ Enqueue"]
+    P -->|"Tier 2: Med"| C["Confidence<br/>Gate"]
+```
+
+**Step 1b: Probabilistic Confidence Gate (Tier 2)**
+
+```mermaid
+flowchart TD
+    C["Tier 2: Medium Risk"] --> CONF{"Calibrated Conf >= tau?"}
+    CONF -->|"Yes"| E["Execute Immediately"]
+    CONF -->|"No"| Q["Checkpoint + Enqueue Review"]
+```
+
+**Step 2: Durable Checkpoint & Human Review Loop**
+
+```mermaid
+flowchart TD
+    Q["Checkpoint State + Enqueue Review"] --> R["Human Reviewer UI (Diff + Evidence)"]
     R -->|"Approve / Edit"| W["Resume Workflow (Idempotency Key)"]
     R -->|"Reject"| F["Abort / Safe Fallback"]
-    W --> E
+    W --> E["Execute Tool Call"]
 ```
 
 A production HITL architecture separates **deterministic policy checks** (dollar caps, PII export, production deploys) from **probabilistic confidence checks** (classification/extraction certainty). When an action pauses, the agent's memory and proposed tool arguments are persisted to a durable store, and the HTTP request returns `202 Accepted` with a `review_id`.
@@ -131,28 +148,53 @@ A customer requests a $\$180$ refund for a delayed flight. Policy allows auto-ap
 
 ## 7. Protocol / Mechanism Deep Dive
 
+**Step 1: Request Evaluation & Policy Pause**
+
 ```mermaid
 sequenceDiagram
     participant U as User
-    participant O as Agent Orchestrator
-    participant G as Policy & Confidence Gate
-    participant DB as Checkpoint Store (Postgres/Redis)
-    participant Q as Review Queue
-    participant H as Human Reviewer
-    participant T as External Tool (Stripe/DB)
-
+    participant O as Orchestrator
+    participant G as Policy Gate
     U->>O: "Refund order #441 ($320)"
-    O->>G: Evaluate(tool="refund", amount=320, conf=0.96)
+    O->>G: Evaluate(refund, $320, conf=0.96)
     G-->>O: PAUSE (Tier 3: amount > $100)
-    O->>DB: Save state(wf_id, state_hash, ttl=24h, status="PENDING")
-    O->>Q: Enqueue(wf_id, diff, evidence)
     O-->>U: 202 Accepted (review_id=wf_id)
+```
+
+**Step 2: Durable Checkpoint & Queue Enqueue**
+
+```mermaid
+sequenceDiagram
+    participant O as Orchestrator
+    participant DB as Checkpoint Store
+    participant Q as Review Queue
+    O->>DB: Save state(wf_id, state_hash, ttl=24h)
+    DB-->>O: status="PENDING"
+    O->>Q: Enqueue(wf_id, diff, evidence)
+```
+
+**Step 3: Human Approval & CAS Lock**
+
+```mermaid
+sequenceDiagram
+    participant H as Human Reviewer
+    participant Q as Review Queue
+    participant DB as Checkpoint Store
     H->>Q: Claim & Inspect Diff
-    H->>O: POST /reviews/wf_id/approve (reviewer_id, expected_hash)
-    O->>DB: CAS Update PENDING -> APPROVED (verify not expired)
+    H->>DB: Approve(wf_id, expected_hash)
+    DB-->>H: CAS PENDING -> APPROVED
+```
+
+**Step 4: Idempotent Execution & Notification**
+
+```mermaid
+sequenceDiagram
+    participant O as Orchestrator
+    participant T as External Tool (Stripe)
+    participant U as User
     O->>T: Execute refund(idempotency_key="wf_id_step_3")
     T-->>O: 200 OK
-    O-->>U: Webhook / Notification: "Refund processed"
+    O-->>U: Webhook: "Refund processed"
 ```
 
 Notice two critical distributed-systems guarantees in the resume path:
@@ -197,17 +239,26 @@ Notice two critical distributed-systems guarantees in the resume path:
 **Incident (SEV-1): The Rubber-Stamping & Stale-Approval Double-Refund.**  
 An e-commerce company routed all AI-proposed refunds $> \$50$ to an internal support review queue, but lacked checkpoint expiration, CAS locking, and diff-focused UIs.
 
+**Step 1: Backlog & Concurrent Rubber-Stamping**
+
 ```mermaid
 sequenceDiagram
-    participant Q as Review Queue (Backlogged 6h)
+    participant Q as Review Queue (6h Backlog)
     participant H1 as Reviewer 1
     participant H2 as Reviewer 2
+    Note over Q: Escalation jumped 6% -> 24% (rho=1.18)
+    H1->>Q: Approves wf_772 (1.4s rubber-stamp)
+    H2->>Q: Also has wf_772 open, approves again
+```
+
+**Step 2: Duplicate Execution Without Idempotency Key**
+
+```mermaid
+sequenceDiagram
+    participant Q as Review Queue
     participant S as Stripe API
-    Note over Q: Prompt tweak raised escalation 6% -> 24% (rho=1.18)
-    H1->>Q: Approves wf_772 (clicked in 1.4s, rubber-stamping)
-    H2->>Q: Also had wf_772 open -> Approves wf_772
     Q->>S: refund(order_99, $450) [no idempotency key]
-    Q->>S: refund(order_99, $450) [duplicate!]
+    Q->>S: refund(order_99, $450) [duplicate]
     S-->>Q: $900 refunded on $450 order
 ```
 

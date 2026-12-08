@@ -35,14 +35,22 @@ A team swaps their embedding model from `text-embedding-3-small` to `bge-m3` and
 
 ## 2. Anatomy: The RAG Evaluation Triad & CI Gate
 
+**Step 1: Deterministic IR Evaluation**
+
 ```mermaid
-flowchart LR
-    GS["Golden Set (Queries + Gold Doc IDs)"] --> RET["Retriever Under Test"]
-    RET -->|"Top-K Chunks"| IR["Deterministic IR Metrics (Recall@K, MRR, NDCG@K)"]
-    RET -->|"Top-K Chunks"| LLM["Generator LLM"]
+flowchart TD
+    GS["Golden Set (Queries + Doc IDs)"] --> RET["Retriever Under Test"]
+    RET -->|"Top-K Chunks"| IR["IR Metrics (Recall@K, MRR, NDCG@K)"]
+    IR -->|"Recall@50 >= 0.90"| CI["CI/CD Gate"]
+```
+
+**Step 2: Semantic LLM-as-a-Judge Gate**
+
+```mermaid
+flowchart TD
+    RET["Retriever Top-K Chunks"] --> LLM["Generator LLM"]
     LLM -->|"Answer"| J["LLM-as-a-Judge (Faithfulness, Relevance)"]
-    IR -->|"Gate: Recall@50 >= 0.90"| CI["CI/CD Release Gate"]
-    J -->|"Gate: Faithfulness >= 0.92"| CI
+    J -->|"Faithfulness >= 0.92"| CI["CI/CD Gate"]
 ```
 
 A production evaluation pipeline runs in **two tiers**:
@@ -138,14 +146,23 @@ LLM-as-a-Judge is powerful for scaling evaluation, but exhibits four systematic 
 
 ## 7. Protocol / Mechanism Deep Dive: Building & Running a Golden Set Pipeline
 
+**Step 1: Golden Set Curation**
+
 ```mermaid
 sequenceDiagram
     participant Logs as Production Logs + Docs
     participant Cur as Stratified Sampler + Annotators
     participant GS as Versioned Golden Set (S3/Git)
-    participant CI as Eval Runner (PR Trigger)
     Logs->>Cur: Sample queries (head, torso, tail, zero-hit)
     Cur->>GS: Label doc_id + span + unanswerable flag
+```
+
+**Step 2: PR Evaluation & CI Gate**
+
+```mermaid
+sequenceDiagram
+    participant GS as Versioned Golden Set (S3/Git)
+    participant CI as Eval Runner (PR Trigger)
     CI->>GS: Load v2.4 Golden Set (300 queries)
     CI->>CI: Run Stage 1 + Stage 2 Retriever
     CI->>CI: Compute Recall@50, MRR@10, NDCG@5 + Bootstrap CI

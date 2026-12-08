@@ -36,19 +36,32 @@ In a growing company, 15 teams embed OpenAI/Anthropic API keys into their own se
 
 ## 2. Anatomy: Data Plane vs. Control Plane
 
+**Step 1: Auth, TPM Quota & PII Guardrails**
+
 ```mermaid
-flowchart LR
-    App["App Services (Virtual Keys)"] --> Auth["1. Auth & Virtual Key Lookup"]
-    Auth --> Quota["2. Redis Token Bucket (TPM Reserve)"]
-    Quota --> PII["3. PII & Guardrail Scanner (<10 ms)"]
-    PII --> Cache["4. L1/L2 Semantic Cache"]
+flowchart TD
+    App["App (Virtual Key)"] --> Auth["1. Auth & Key Lookup"]
+    Auth --> Quota["2. Redis TPM Reserve"]
+    Quota --> PII["3. PII & Guardrail (<10 ms)"]
+```
+
+**Step 2: Semantic Cache & Model Routing**
+
+```mermaid
+flowchart TD
+    PII["3. PII & Guardrail"] --> Cache{"4. L1/L2 Semantic Cache"}
     Cache -- "Hit" --> Resp["SSE / JSON Response"]
-    Cache -- "Miss" --> Route["5. Model Router & Circuit Breaker"]
-    Route --> Adapt["6. Provider Adapter (Inject Upstream Key)"]
-    Adapt --> LLM["Upstream LLM (OpenAI / Bedrock / vLLM)"]
-    LLM -->|"Stream Chunks + Usage"| Reconcile["7. Reconcile TPM & Emit Async Cost Event"]
-    Reconcile --> Resp
-    Reconcile --> Kafka[("Kafka / ClickHouse Ledger")]
+    Cache -- "Miss" --> Route["5. Router & Circuit Breaker"]
+```
+
+**Step 3: Upstream Call & Async Reconciliation**
+
+```mermaid
+flowchart TD
+    Adapt["6. Provider Adapter"] --> LLM["Upstream LLM"]
+    LLM -->|"Stream + Usage"| Reconcile["7. Reconcile TPM & Cost"]
+    Reconcile --> Resp["Client Response"]
+    Reconcile --> Kafka[("Kafka / ClickHouse")]
 ```
 
 | Capability | Standard API Gateway (Kong/NGINX) | AI Gateway |
@@ -129,26 +142,45 @@ A B2B platform shares a 2M TPM OpenAI enterprise quota across 200 tenants. Tenan
 
 ## 7. Protocol / Mechanism Deep Dive
 
+**Step 1: TPM Reservation & PII Redaction**
+
 ```mermaid
 sequenceDiagram
-    participant C as Client
     participant GW as AI Gateway
     participant R as Redis (Quotas)
     participant P as PII Engine
-    participant LLM as Upstream LLM
-    participant Q as Async Ledger (Kafka)
 
-    C->>GW: POST /v1/chat/completions (Authorization: Bearer vk_123)
+    Note over GW: Client POST /v1/chat (vk_123)
     GW->>R: Lua: RESERVE(tenant=t1, est_tokens=4500)
     R-->>GW: OK (remaining=95500)
     GW->>P: Scan & Redact(prompt)
     P-->>GW: Redacted prompt + token_map
+```
+
+**Step 2: Upstream Streaming & PII Re-hydration**
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant GW as AI Gateway
+    participant LLM as Upstream LLM
+
     GW->>LLM: POST (Authorization: Bearer sk-upstream)
     loop Streaming SSE
         LLM-->>GW: data: {"delta": "Hello <EMAIL_1>"}
         GW-->>C: data: {"delta": "Hello alice@acme.com"}
     end
     LLM-->>GW: data: {"usage": {"prompt": 3000, "completion": 450}}
+```
+
+**Step 3: TPM Reconciliation & Async Ledger**
+
+```mermaid
+sequenceDiagram
+    participant GW as AI Gateway
+    participant R as Redis (Quotas)
+    participant Q as Async Ledger (Kafka)
+
     GW->>R: Lua: RECONCILE(tenant=t1, refund=1050)
     GW--)Q: Async Publish(UsageEvent{t1, cost=$0.01035})
 ```

@@ -36,16 +36,30 @@ Using OpenAI/Anthropic APIs is effortless at low volume, but at 500M+ tokens/day
 
 ## 2. Anatomy: K8s + vLLM + KEDA Autoscaling Loop
 
+**Step 1: Prefix-Aware Routing & Metrics Scraping**
+
 ```mermaid
-flowchart LR
+flowchart TD
     GW["AI Gateway / Prefix-Aware LB"] --> P1["vLLM Pod 1 (GPU H100)"]
     GW --> P2["vLLM Pod 2 (GPU H100)"]
     P1 -->|"Scrape /metrics"| Prom["Prometheus"]
     P2 -->|"Scrape /metrics"| Prom
-    Prom -->|"vllm:num_requests_waiting & kv_cache_usage"| KEDA["KEDA ScaledObject"]
+```
+
+**Step 2: KEDA Queue-Depth Scaling**
+
+```mermaid
+flowchart TD
+    Prom["Prometheus"] -->|"waiting & kv_cache_usage"| KEDA["KEDA ScaledObject"]
     KEDA -->|"Scale Replicas 2 -> 4"| K8S["K8s Deployment"]
-    K8S -->|"Pending GPU Pods"| Karp["Karpenter / Cluster Autoscaler"]
-    Karp -->|"Provision from Warm Pool / Spot"| N3["New GPU Node + NVMe Weight Cache"]
+```
+
+**Step 3: GPU Node Provisioning**
+
+```mermaid
+flowchart TD
+    K8S["K8s Pending GPU Pods"] --> Karp["Karpenter / Cluster Autoscaler"]
+    Karp -->|"Warm Pool / Spot"| N3["New GPU Node + NVMe Weight Cache"]
 ```
 
 | Metric for HPA/KEDA | Why It Works or Fails | Verdict |
@@ -128,18 +142,27 @@ A team measures a 195-second cold start for a 70B FP8 pod:
 
 ## 7. Protocol / Mechanism Deep Dive
 
+**Step 1: Queue Saturation & KEDA Trigger**
+
 ```mermaid
 sequenceDiagram
-    participant GW as AI Gateway
     participant V1 as vLLM Pod 1
     participant P as Prometheus
     participant K as KEDA
-    participant V2 as vLLM Pod 2 (Warm Node)
 
-    GW->>V1: Stream requests (load rises)
-    Note over V1: kv_cache_usage = 88%, num_requests_waiting = 8
+    Note over V1: kv_cache_usage = 88%, waiting = 8
     P->>V1: Scrape /metrics (every 5s)
     K->>P: Query vllm:num_requests_waiting > 4
+```
+
+**Step 2: Warm Node Boot & Prefix-Hashed Routing**
+
+```mermaid
+sequenceDiagram
+    participant K as KEDA
+    participant V2 as vLLM Pod 2 (Warm Node)
+    participant GW as AI Gateway
+
     K->>V2: Scale Deployment 1 -> 2
     Note over V2: Pre-baked image + NVMe safetensors -> Ready in 22s
     V2-->>GW: Registered in endpoints
@@ -182,16 +205,28 @@ sequenceDiagram
 **Incident (SEV-1): 4-Minute Cold-Start Cascade & HPA Blindness**
 A legal-tech startup migrated their 32B RAG summarizer from a cloud API to self-hosted vLLM on EKS with standard Kubernetes HPA configured at `targetCPUUtilization: 70%`. During a morning traffic surge, queue wait times hit 45 seconds, yet HPA refused to scale because vLLM's CPU usage stayed at **12%**. When an engineer manually added 4 replicas, Karpenter provisioned fresh GPU nodes that took **240 seconds** to pull a 16 GB PyTorch image and download 64 GB of weights from S3—causing 100% of queued requests to time out at the 60s gateway limit.
 
+**Step 1: Traffic Surge & HPA Blindness**
+
 ```mermaid
 sequenceDiagram
     participant U as Users (Surge 3x)
-    participant P1 as vLLM Pod 1 (CPU 12%, Queue=180)
-    participant HPA as K8s HPA (CPU target 70%)
-    participant N as New GPU Node
-    U->>P1: Surge requests
+    participant P1 as vLLM Pod 1 (CPU 12%)
+    participant HPA as K8s HPA (Target 70%)
+
+    U->>P1: Surge requests (Queue=180)
     Note over HPA: CPU=12% < 70% -> 0 scale-out!
-    Note over U: Manual scale-out triggered late
-    N->>N: VM boot (80s) + Image pull (60s) + S3 weights (100s) = 240s!
+```
+
+**Step 2: Late Cold-Start & Gateway Timeouts**
+
+```mermaid
+sequenceDiagram
+    participant U as Users (Surge 3x)
+    participant P1 as vLLM Pod 1
+    participant N as New GPU Node
+
+    Note over N: Manual scale-out triggered late
+    N->>N: VM (80s) + Image (60s) + S3 (100s) = 240s!
     U--xP1: 504 Gateway Timeout (60s limit)
 ```
 

@@ -36,18 +36,26 @@ A support-triage service sends 200,000 requests/day to an LLM. Every single requ
 
 ## 2. Anatomy: The Three Layers of LLM Caching
 
+**Step 1: Layer 1 Exact Cache & Prefix Routing**
+
 ```mermaid
-flowchart LR
-    REQ["Incoming LLM Request"] --> L1{"Layer 1: Exact Response Cache (Redis)"}
-    L1 -->|"Hit (0ms LLM, $0)"| RESP["Return Cached Completion / Replay SSE"]
+flowchart TD
+    REQ["Incoming LLM Request"] --> L1["Layer 1: Exact Cache (Redis)"]
+    L1 -->|"Hit (0ms, $0)"| RESP["Return Cached Completion / SSE"]
     L1 -->|"Miss"| RTR["Prefix-Aware Router"]
-    RTR -->|"Route by hash(prefix[0:1024])"| L2{"Layer 2/3: Prompt / KV Prefix Cache"}
-    L2 -->|"Prefix Hit (50-90% off, fast TTFT)"| PRE["Prefill Dynamic Suffix Only"]
-    L2 -->|"Prefix Miss"| FULL["Full Prefill + Store KV Blocks"]
+    RTR -->|"hash(prefix[0:1024])"| L2["Layer 2/3: Prompt / KV Cache"]
+```
+
+**Step 2: Layer 2/3 Prefill, Decode & Cache Write-Back**
+
+```mermaid
+flowchart TD
+    L2["Layer 2/3: Prompt / KV Cache"] -->|"Hit (50-90% off)"| PRE["Prefill Suffix Only"]
+    L2 -->|"Miss"| FULL["Full Prefill + Store KV"]
     PRE --> DEC["Decode Output Tokens"]
     FULL --> DEC
-    DEC -->|"If deterministic (temp=0)"| L1W["Write to Redis Exact Cache"]
-    DEC --> RESP
+    DEC -->|"If temp=0"| L1W["Write to Redis Exact Cache"]
+    DEC --> RESP["Return Response"]
 ```
 
 | Layer | Where It Lives | What It Saves | Typical Hit Rate | Caveats |
@@ -133,30 +141,34 @@ Without **prefix-aware routing**, each request lands on a random GPU replica, fo
 
 ## 7. Mechanism Deep Dive: Prompt Layout & Prefix-Aware Routing
 
+**Step 1: Layer 1 Exact Cache Lookup & Singleflight**
+
 ```mermaid
 sequenceDiagram
     participant C as Client
     participant GW as LLM Gateway
     participant R as Redis (Exact + Singleflight)
-    participant LB as Prefix-Aware Router
-    participant G1 as GPU Replica 1 (Warm Prefix)
-    participant G2 as GPU Replica 2 (Cold)
-
     C->>GW: POST /chat (tenant=t1, sys_v4 + tools + query)
-    GW->>GW: Build key = sha256(t1, model, sys_v4, temp=0, query)
-    GW->>R: GET exact_cache:{key}
+    GW->>R: GET exact_cache:{sha256(t1, model, sys_v4, temp=0, query)}
     alt Exact Hit
         R-->>GW: Cached completion
         GW-->>C: 200 OK (X-Cache: HIT, 2ms)
     else Exact Miss
         R-->>GW: Miss (acquire singleflight lock)
-        GW->>LB: Route by consistent hash(prefix[0:1024])
-        LB->>G1: Forward to Replica 1 (already has KV for sys_v4+tools)
-        G1->>G1: Reuse 3,000 KV blocks, prefill only 120 query tokens!
-        G1-->>GW: Completion
-        GW->>R: SET exact_cache:{key} (TTL 1h)
-        GW-->>C: 200 OK (X-Cache: MISS, X-Prefix-Cache: HIT)
     end
+```
+
+**Step 2: Prefix-Aware Routing & KV Reuse**
+
+```mermaid
+sequenceDiagram
+    participant GW as LLM Gateway
+    participant LB as Prefix-Aware Router
+    participant G1 as GPU Replica 1 (Warm Prefix)
+    GW->>LB: Route by consistent hash(prefix[0:1024])
+    LB->>G1: Forward to Replica 1 (warm KV for sys_v4+tools)
+    G1->>G1: Reuse 3,000 KV blocks, prefill only 120 tokens!
+    G1-->>GW: Completion (GW writes Redis TTL 1h & returns 200 OK)
 ```
 
 **Canonical Prompt Ordering Rule (Static $\rightarrow$ Dynamic):**
@@ -203,15 +215,25 @@ sequenceDiagram
 
 **Incident:** A B2B legal SaaS added Redis exact caching to cut LLM spend. Two weeks later, a customer reported seeing another company's contract clause in an AI summary. Simultaneously, a prompt tweak caused their OpenAI bill to jump 3x.
 
+**Step 1: Tenant A Cache Poisoning**
+
 ```mermaid
 sequenceDiagram
     participant A as Tenant A (Acme)
-    participant B as Tenant B (Globex)
     participant GW as Gateway (Buggy Cache)
     participant R as Redis
     A->>GW: "Summarize NDA indemnity clause" (with Acme doc)
     Note over GW: Cache key = sha256(user_query) ONLY!
     GW->>R: SET "sha256(Summarize NDA...)" = Acme's summary
+```
+
+**Step 2: Tenant B Cross-Tenant Leak**
+
+```mermaid
+sequenceDiagram
+    participant B as Tenant B (Globex)
+    participant GW as Gateway (Buggy Cache)
+    participant R as Redis
     B->>GW: "Summarize NDA indemnity clause" (with Globex doc)
     GW->>R: GET "sha256(Summarize NDA...)"
     R-->>GW: HIT! Returns Acme's confidential summary to Globex!

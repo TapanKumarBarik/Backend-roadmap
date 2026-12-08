@@ -37,20 +37,40 @@ Exact-match LLM caching hashes the normalized prompt string (`sha256(system + us
 
 ## 2. Anatomy: Exact Match + Semantic Cache Pipeline
 
+**Step 1: Normalization & L1 Exact Cache**
+
+```mermaid
+flowchart TD
+    U["User Prompt"] --> N["Normalize & Scope (tenant, model, temp)"]
+    N --> L1{"L1 Redis SHA-256"}
+    L1 -- "Hit (<2 ms)" --> R1["Return Cached"]
+```
+
+**Step 2: Embedding & L2 Semantic Search**
+
+```mermaid
+flowchart TD
+    L1M["L1 Miss"] --> E["Embed (10-18 ms)"]
+    E --> ANN["L2 Vector ANN (tenant + model)"]
+    ANN --> TH{"sim >= tau & fresh?"}
+```
+
+**Step 3: Guardrail Verification**
+
 ```mermaid
 flowchart LR
-    U["User Prompt"] --> N["Normalize & Extract Scope (tenant_id, model, temp)"]
-    N --> L1{"L1 Exact Cache (Redis SHA-256)"}
-    L1 -- "Hit (<2 ms)" --> R["Return Cached Response"]
-    L1 -- "Miss" --> E["Embed Prompt (10-18 ms)"]
-    E --> ANN["L2 Vector ANN Search (Filtered by tenant_id + model)"]
-    ANN --> TH{"max_sim >= tau AND not stale?"}
-    TH -- "Yes (Semantic Hit)" --> G{"Optional Cross-Encoder / Guardrail Check"}
-    G -- "Pass" --> R
-    G -- "Fail (False Hit)" --> LLM["Call Upstream LLM (800-3,000 ms)"]
-    TH -- "No (Miss)" --> LLM
-    LLM --> W["Async Write L1 + L2 (with TTL & metadata)"]
-    W --> R
+    TH{"sim >= tau?"} -- "Yes" --> G{"Guardrail"}
+    G -- "Pass" --> R["Return Cached"]
+    G -- "Fail" --> LLM["Upstream LLM"]
+    TH -- "No" --> LLM
+```
+
+**Step 4: Async Cache Write-Back**
+
+```mermaid
+flowchart LR
+    LLM["Upstream LLM"] --> W["Async Write L1 + L2 (TTL + meta)"]
+    LLM --> R["Return Response"]
 ```
 
 A production semantic cache sits **after** authentication/tenant resolution and **before** the LLM provider call. Putting L1 exact-match Redis in front of L2 vector search avoids paying the embedding model latency and compute cost for identical repeats (such as health checks, UI retries, or suggested-prompt clicks).
@@ -135,29 +155,44 @@ Semantic caches degrade along three compounding axes at scale:
 
 ## 7. Protocol / Mechanism Deep Dive
 
+**Step 1: L1 Exact Check & Prompt Embedding**
+
 ```mermaid
 sequenceDiagram
     participant C as Client
     participant G as Cache Gateway
     participant L1 as Redis (L1 Exact)
-    participant E as Embedder (ONNX)
-    participant V as Vector Store (L2 ANN)
-    participant LLM as Upstream LLM
-
     C->>G: POST /chat (tenant=t1, prompt="How to reset MFA?")
     G->>L1: GET sha256(t1 + model + prompt)
     L1-->>G: MISS
+```
+
+**Step 2: Embedding & L2 Vector ANN Search**
+
+```mermaid
+sequenceDiagram
+    participant G as Cache Gateway
+    participant E as Embedder (ONNX)
+    participant V as Vector Store (L2 ANN)
     G->>E: Embed("How to reset MFA?")
     E-->>G: vector q (384-d, 6 ms)
     G->>V: ANN_Search(q, filter={tenant: t1, model: m1}, top_k=3)
     V-->>G: best_match(sim=0.94, answer="Go to Security > MFA...")
+```
+
+**Step 3: Semantic Hit vs. Upstream LLM Miss & Write-Back**
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant G as Cache Gateway
+    participant LLM as Upstream LLM
     alt sim >= 0.92
         G-->>C: 200 OK (X-Cache: SEMANTIC-HIT, 14 ms)
     else sim < 0.92
         G->>LLM: Forward prompt
         LLM-->>G: Completion (1,650 ms)
-        G-->>V: Async Upsert(q, answer, tenant=t1, ttl=86400)
-        G-->>L1: Async Set(sha256, answer, ttl=86400)
+        Note right of G: Async upsert L1 & L2 (ttl=86400)
         G-->>C: 200 OK (X-Cache: MISS, 1,665 ms)
     end
 ```

@@ -36,16 +36,30 @@ Sending `"Summarize this 3-sentence email"` to a $15/1M-token frontier reasoning
 
 ## 2. Anatomy: Predictive Router vs. Cascade vs. Fallback
 
+**Step 1: Predictive Routing**
+
 ```mermaid
-flowchart LR
+flowchart TD
     Q["Incoming Prompt"] --> R{"Predictive Router (<10 ms)"}
     R -- "Easy (p_hard < 0.35)" --> S["Small Model ($0.15/1M)"]
     R -- "Hard (p_hard >= 0.35)" --> L["Frontier Model ($5.00/1M)"]
-    S --> V{"Cascade Verifier (Schema / Confidence)"}
+```
+
+**Step 2: Cascade Verification**
+
+```mermaid
+flowchart TD
+    S["Small Model"] --> V{"Cascade Verifier"}
     V -- "Pass (80%)" --> OUT["Return Response"]
-    V -- "Fail (20% Escalate)" --> L
+    V -- "Fail (20%)" --> L["Escalate to Frontier"]
+```
+
+**Step 3: Provider Fallback**
+
+```mermaid
+flowchart TD
+    L["Frontier Model"] -- "200 OK" --> OUT["Return Response"]
     L -- "429 / 5xx / Timeout" --> FB["Fallback Provider"]
-    L -- "200 OK" --> OUT
     FB --> OUT
 ```
 
@@ -130,6 +144,8 @@ An engineering team evaluates a learned router across threshold $t \in [0.1, 0.9
 
 ## 7. Protocol / Mechanism Deep Dive
 
+**Step 1: Tier-1 Heuristic & ML Routing**
+
 ```mermaid
 stateDiagram-v2
     [*] --> HeuristicCheck
@@ -138,6 +154,12 @@ stateDiagram-v2
     HeuristicCheck --> MLRouter: "ambiguous"
     MLRouter --> SmallModel: "P(small_wins) >= 0.80"
     MLRouter --> FrontierModel: "P(small_wins) < 0.80"
+```
+
+**Step 2: Cascade Verification & Provider Fallback**
+
+```mermaid
+stateDiagram-v2
     SmallModel --> Verifier: "buffer output"
     Verifier --> Done: "valid JSON / high confidence"
     Verifier --> FrontierModel: "escalate"
@@ -182,15 +204,25 @@ stateDiagram-v2
 **Incident (SEV-2): Cascade Latency Storm During Code-Gen Peak**
 A developer-assistant platform used a cascade (`Llama-3-8B` -> `Claude-3.5-Sonnet`) triggered whenever `8B` produced code that failed a linter check. During a busy Monday morning, users pasted complex TypeScript generics that `8B` failed 68% of the time. Because `8B` had to finish generating ~800 tokens (1.4s) *before* the linter ran and escalated to `Sonnet` (2.8s), $p_{95}$ latency spiked from 2.9s to 4.4s, triggering client timeouts and user retries—doubling total GPU/API load.
 
+**Step 1: Small Model Generation & Typecheck Failure**
+
 ```mermaid
 sequenceDiagram
     participant U as IDE Client (3s timeout)
     participant C as Cascade Router
     participant S as Small 8B
-    participant L as Frontier Model
     U->>C: Complex TS Generic
     C->>S: Generate full 800 tokens (1.4s)
     S-->>C: Code fails TS typecheck (68% fail rate!)
+```
+
+**Step 2: Frontier Escalation & Client Timeout Storm**
+
+```mermaid
+sequenceDiagram
+    participant U as IDE Client (3s timeout)
+    participant C as Cascade Router
+    participant L as Frontier Model
     C->>L: Escalate to Frontier (2.8s)
     Note over U,C: Total = 4.2s > 3.0s client timeout!
     U--xC: Client aborts & retries -> 2x load!
