@@ -1,0 +1,47 @@
+{
+  "title": "Is It Identity Matrix?",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/05-time-complexity-2/README.md",
+  "description": "Check that a square matrix has 1 on its main diagonal and 0 everywhere else, in one walk with O(1) extra space.",
+  "related": [
+    {
+      "slug": "lower-triangular-matrix",
+      "why": "The same kind of walk, over only the cells above the diagonal."
+    },
+    {
+      "slug": "set-matrix-zeroes",
+      "why": "A matrix walk where getting the extra space down to O(1) is the challenge."
+    },
+    {
+      "slug": "spiral-matrix",
+      "why": "Walking a matrix in a different order, layer by layer."
+    }
+  ],
+  "statement": "The **identity matrix** has 1 at every position on its main diagonal (row `i`, column `i`) and 0 everywhere else. Multiplying by it changes nothing, like multiplying a number by 1.\n\nWrite `is_identity(matrix)`. `matrix` is a list of `n` rows, each a list of `n` whole numbers.\n\n- `1 <= n <= 500`\n\n**Examples**\n\n```python\nis_identity([[1, 0],\n             [0, 1]])          # True\nis_identity([[1, 0],\n             [0, 2]])          # False\nis_identity([[1, 1],\n             [0, 1]])          # False\nis_identity([[1]])             # True\n```\n\nUse O(1) extra space.",
+  "starter": "def is_identity(matrix):\n    \"\"\"True if 1 on the main diagonal and 0 everywhere else.\"\"\"\n    ...\n",
+  "tests": [
+    "assert is_identity([[1, 0], [0, 1]]) is True",
+    "assert is_identity([[1, 0], [0, 2]]) is False, \"the diagonal must be all 1s\"",
+    "assert is_identity([[1, 1], [0, 1]]) is False, \"an entry above the diagonal is not 0\"",
+    "assert is_identity([[1, 0], [1, 1]]) is False, \"an entry below the diagonal is not 0\"",
+    "assert is_identity([[1]]) is True",
+    "assert is_identity([[0]]) is False",
+    "assert is_identity([[0, 0], [0, 0]]) is False, \"all zeros is not the identity\"",
+    "assert is_identity([[1, 1], [1, 1]]) is False, \"all ones is not the identity\"",
+    "assert is_identity([[1, 0, 0], [0, 1, 0], [0, 0, -1]]) is False",
+    "for n in range(1, 8):\n    eye = [[1 if i == j else 0 for j in range(n)] for i in range(n)]\n    assert is_identity(eye) is True, f\"the {n} x {n} identity\"\nn = 500\nbig = [[1 if i == j else 0 for j in range(n)] for i in range(n)]",
+    "assert is_identity(big) is True, \"the 500 x 500 identity\"",
+    "big[n - 1][0] = 1",
+    "assert is_identity(big) is False, \"one 1 in the bottom-left corner\"",
+    "big[n - 1][0] = 0\nbig[250][250] = 0",
+    "assert is_identity(big) is False, \"one 0 on the diagonal\""
+  ],
+  "hints": [
+    "Every cell has one right value: 1 when its row and column are equal, 0 when they are not.",
+    "Compare each cell `matrix[i][j]` with `1 if i == j else 0` and stop at the first one that differs.",
+    "Two loops over n rows and n columns: O(n²) time, which is linear in the n² numbers of the input. O(1) extra space."
+  ],
+  "solution": "def is_identity(matrix):\n    n = len(matrix)\n    for i in range(n):\n        for j in range(n):\n            expected = 1 if i == j else 0\n            if matrix[i][j] != expected:\n                return False          # stop at the first wrong cell\n    return True\n",
+  "explanation": "**The idea.** Each cell has exactly one correct value: 1 on the diagonal (`i == j`), 0 off it. Walk every cell and stop at the first one that is wrong.\n\n**Complexity.** O(n²) time in the worst case (a real identity must be checked completely), and often far less, because a wrong cell stops the walk. O(1) extra space. As with the lower triangular check, n² is the size of the input, so this is linear in what you were given.\n\n**A shortcut that wastes memory.** Building `[[1 if i == j else 0 ...]]` and comparing with `==` is correct, but it creates a second n × n matrix: O(n²) extra space for nothing. Comparing cell by cell keeps it O(1).\n\n**Mistakes to avoid.** Checking only the diagonal (all ones is not the identity) or only the off-diagonal cells (all zeros is not either). Checking only above the diagonal and forgetting the cells below it."
+}

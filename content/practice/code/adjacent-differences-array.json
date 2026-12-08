@@ -1,0 +1,46 @@
+{
+  "title": "Adjacent Differences Array",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/05-time-complexity-2/README.md",
+  "description": "Build the list of differences between neighbouring values, and say which memory is output and which is extra.",
+  "related": [
+    {
+      "slug": "best-time-to-buy-and-sell-stock",
+      "why": "Daily price changes are adjacent differences; the best trade is the best run of them."
+    },
+    {
+      "slug": "running-revenue",
+      "why": "The opposite operation: running totals turn differences back into values."
+    },
+    {
+      "slug": "pascals-triangle",
+      "why": "Another list built from neighbouring pairs of the one before it."
+    }
+  ],
+  "statement": "Write `adjacent_differences(nums)`. Return a new list `d` where `d[i] = nums[i + 1] - nums[i]`: how much each value changed from the one before it.\n\n- `0 <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- A list with fewer than two values has no neighbours: return `[]`.\n- Do not change `nums`.\n\n**Examples**\n\n```python\nadjacent_differences([3, 8, 6, 6, 10])\n# [5, -2, 0, 4]\nadjacent_differences([7])         # []\nadjacent_differences([])          # []\n```\n\nThen say its time complexity and its **extra** space. The list you return has n - 1 items: is that extra space or output?",
+  "starter": "def adjacent_differences(nums):\n    \"\"\"[nums[1] - nums[0], nums[2] - nums[1], ...]\"\"\"\n    ...\n",
+  "tests": [
+    "assert adjacent_differences([3, 8, 6, 6, 10]) == [5, -2, 0, 4]",
+    "assert adjacent_differences([7]) == [], \"one value has no neighbour\"",
+    "assert adjacent_differences([]) == []",
+    "assert adjacent_differences([1, 2]) == [1]",
+    "assert adjacent_differences([10, 4]) == [-6], \"a drop is a negative difference: later minus earlier\"",
+    "assert adjacent_differences([5, 5, 5, 5]) == [0, 0, 0]",
+    "assert adjacent_differences([-3, 0, -7]) == [3, -7]",
+    "assert adjacent_differences([-10**9, 10**9]) == [2 * 10**9]",
+    "nums = [1, 4, 9, 16]\nout = adjacent_differences(nums)",
+    "assert nums == [1, 4, 9, 16], \"do not change the input list\"",
+    "assert out == [3, 5, 7] and out is not nums, \"return a new list\"",
+    "big = [i * i for i in range(10**5)]\nd = adjacent_differences(big)",
+    "assert len(d) == 10**5 - 1 and d[0] == 1 and d[-1] == 2 * 10**5 - 3",
+    "assert all(big[0] + sum(d[:i]) == big[i] for i in range(0, 50)), \"adding the differences up gives the values back\""
+  ],
+  "hints": [
+    "A list of n values has n - 1 neighbouring pairs: positions (0, 1), (1, 2), ..., (n - 2, n - 1).",
+    "Loop `i` from 0 to `len(nums) - 2` and append `nums[i + 1] - nums[i]`. When `len(nums)` is 0 or 1 the loop runs zero times, which gives `[]` for free.",
+    "Time O(n): one subtraction per pair. Extra space O(1): the n - 1 differences are the answer (output space); besides them you only keep the index."
+  ],
+  "solution": "def adjacent_differences(nums):\n    # one subtraction per neighbouring pair: (0, 1), (1, 2), ...\n    return [nums[i + 1] - nums[i] for i in range(len(nums) - 1)]\n",
+  "explanation": "**The idea.** A list of n values has n - 1 neighbouring pairs. For each pair, subtract the earlier value from the later one. `range(len(nums) - 1)` is empty when the list has 0 or 1 values, so those cases need no special code.\n\n**Complexity.** O(n) time. The returned list holds n - 1 values: that is **output** space, which every correct answer needs, so it is usually stated separately. The **extra** space is O(1): one index. Saying this distinction out loud is exactly what this lecture is about.\n\n**Where it is used.** Differences turn values into changes: price moves from daily prices, speeds from positions, and gaps between timestamps. Adding the differences back up (a running total, or prefix sum) rebuilds the original list, a pair of operations you will use again in lectures 11 and 12.\n\n**Mistakes to avoid.** Subtracting the wrong way round (`nums[i] - nums[i + 1]`), which flips every sign. Looping to `len(nums)`, which reads past the end. Changing `nums` in place when the caller still needs it."
+}

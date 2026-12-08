@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 717,
-    "exists": 43
+    "todo": 711,
+    "exists": 49
   },
   "problems": [
     {
@@ -66,8 +66,8 @@
       "companies": [],
       "description": "Build a new array where each element is the difference between adjacent elements of the input array.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "adjacent-differences-array",
+      "status": "exists"
     },
     {
       "slug": "anagrams",
@@ -136,8 +136,8 @@
       "companies": [],
       "description": "Check whether the given array contains a set of consecutive integers (in any order) with no duplicates.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "array-with-consecutive-elements",
+      "status": "exists"
     },
     {
       "slug": "check-palindrome-ii",
@@ -284,8 +284,8 @@
       "companies": [],
       "description": "Count how many elements in the array are duplicates (appear more than once).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "count-duplicates",
+      "status": "exists"
     },
     {
       "slug": "count-rectangles",
@@ -393,8 +393,8 @@
       "companies": [],
       "description": "Return the minimum number of elements to remove so that only even or only odd numbers remain (or count even and odd elements).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "even-odd-elements",
+      "status": "exists"
     },
     {
       "slug": "first-missing-integer",
@@ -489,8 +489,8 @@
       "companies": [],
       "description": "Check whether a given square matrix is an identity matrix.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "is-it-identity-matrix",
+      "status": "exists"
     },
     {
       "slug": "k-occurrences",
@@ -602,8 +602,8 @@
       "companies": [],
       "description": "Check whether a square matrix is lower triangular (all elements above the main diagonal are zero), or print its lower triangle.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "lower-triangular-matrix",
+      "status": "exists"
     },
     {
       "slug": "main-diagonal-sum",

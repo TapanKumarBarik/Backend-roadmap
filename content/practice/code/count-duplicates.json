@@ -1,0 +1,47 @@
+{
+  "title": "Count Duplicates",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/05-time-complexity-2/README.md",
+  "description": "Count how many different values appear more than once in a list of up to 100,000 numbers, in one pass with a dict.",
+  "related": [
+    {
+      "slug": "contains-duplicate",
+      "why": "The yes/no version: is there any repeated value at all?"
+    },
+    {
+      "slug": "two-sum",
+      "why": "Another single pass that trades a dict of what you have seen for time."
+    },
+    {
+      "slug": "single-number",
+      "why": "Every value appears twice but one: found with XOR in O(1) extra space."
+    },
+    {
+      "slug": "array-with-consecutive-elements",
+      "why": "Repeats are what break a run of consecutive values."
+    }
+  ],
+  "statement": "Write `count_duplicates(nums)`. Return how many **different values** appear more than once in `nums`.\n\n- `0 <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- A value that appears 2, 3 or 50 times counts once.\n\n**Examples**\n\n```python\ncount_duplicates([4, 1, 4, 2, 1, 4])  # 2 (4, 1)\ncount_duplicates([1, 2, 3])           # 0\ncount_duplicates([5, 5, 5, 5])        # 1\ncount_duplicates([])                  # 0\n```\n\nFor every value, counting its copies with `nums.count(x)` is O(n) per value, O(n²) in all: the tests include 100,000 values, and a run that takes too long is stopped. What does a faster answer cost in memory?",
+  "starter": "def count_duplicates(nums):\n    \"\"\"How many different values appear more than once.\"\"\"\n    ...\n",
+  "tests": [
+    "assert count_duplicates([4, 1, 4, 2, 1, 4]) == 2",
+    "assert count_duplicates([1, 2, 3]) == 0",
+    "assert count_duplicates([5, 5, 5, 5]) == 1, \"four copies of one value: one duplicated value\"",
+    "assert count_duplicates([]) == 0",
+    "assert count_duplicates([7]) == 0",
+    "assert count_duplicates([-1, -1, 0, 0, 1]) == 2",
+    "assert count_duplicates([3, 3, 2, 2, 1, 1]) == 3",
+    "import random\nrng = random.Random(11)\nfor _ in range(300):\n    nums = [rng.randint(-5, 5) for _ in range(rng.randint(0, 15))]\n    want = len({x for x in nums if nums.count(x) > 1})\n    assert count_duplicates(nums) == want, f\"nums = {nums}: expected {want}\"",
+    "assert count_duplicates(list(range(50_000)) * 2) == 50_000, \"100,000 values, each of 50,000 twice\"",
+    "assert count_duplicates(list(range(10**5))) == 0, \"100,000 different values\"",
+    "assert count_duplicates([42] * 10**5) == 1"
+  ],
+  "hints": [
+    "Count how many times each value appears, in one pass, with a dict (`collections.Counter` does it for you).",
+    "Then count the values whose count is at least 2.",
+    "Time O(n), extra space O(d), where d is the number of different values (up to n). Sorting first and counting runs of equal neighbours uses O(n log n) time instead."
+  ],
+  "solution": "from collections import Counter\n\n\ndef count_duplicates(nums):\n    counts = Counter(nums)          # value -> how many times it appears\n    return sum(1 for c in counts.values() if c > 1)\n",
+  "explanation": "**The idea.** One pass builds a count for every value. Then count the values whose count is above 1. A value that appears many times is still one duplicated value.\n\n**Complexity.** O(n) time on average (each dict update is O(1) on average). Extra space O(d) for the counts, where d is the number of different values: up to n.\n\n**Other ways.** Sort a copy and walk it, counting each run of equal neighbours longer than 1: O(n log n) time; O(1) extra if you may sort the input in place. `nums.count(x)` for each value is O(n²) and too slow for 10⁵ values: that is the trap the large tests are there for.\n\n**Mistakes to avoid.** Counting every extra **copy** (`[5, 5, 5, 5]` would give 3) or every element that has a twin (4) instead of every duplicated value (1). Counting values with `c >= 1`, which is every value."
+}

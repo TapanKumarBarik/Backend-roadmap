@@ -14224,6 +14224,433 @@
     }
    ]
   },
+  "space-complexity-and-amortised-analysis": {
+   "title": "Space complexity and amortised analysis",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/05-time-complexity-2/README.md",
+   "description": "Extra space and the call stack, memory-for-time trades, amortised O(1) appends and binary counters, and choosing an approach from the constraints.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "A function returns a new list with every value doubled. Counting the output separately, what are its extra space and its output space?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(1) extra, O(n) output"
+      },
+      {
+       "id": "b",
+       "text": "O(n) extra, O(n) output"
+      },
+      {
+       "id": "c",
+       "text": "O(n^2) extra"
+      },
+      {
+       "id": "d",
+       "text": "O(log n) extra, O(1) output"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The new list is the answer: n values of output space that any correct solution needs. Besides it, the function keeps only a loop variable, so its extra (auxiliary) space is O(1). Interviewers usually mean extra space; say whether you count the output."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which of these uses O(n) extra space?",
+     "options": [
+      {
+       "id": "a",
+       "text": "sorted(nums), which returns a new sorted list"
+      },
+      {
+       "id": "b",
+       "text": "A loop that keeps the smallest and largest value seen"
+      },
+      {
+       "id": "c",
+       "text": "Reversing a list in place with two indexes"
+      },
+      {
+       "id": "d",
+       "text": "Counting the even values"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "sorted builds a whole new list of n values (in JavaScript, [...nums].sort() does the same). The other three keep a fixed number of variables whatever n is: O(1) extra space."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "A recursive binary search halves its range on each call. Searching 1,000,000 items, how many calls are waiting on the call stack at most?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 20"
+      },
+      {
+       "id": "b",
+       "text": "About 1,000,000"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      },
+      {
+       "id": "d",
+       "text": "About 1,000"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each call halves the range, so the chain of waiting calls is about log2(1,000,000), roughly 20, deep: O(log n) space. A recursion that shrinks n by 1 each call would need about a million frames, which no default stack allows."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "By default, about how deep can a recursion go in Python before it raises a RecursionError?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 100 calls"
+      },
+      {
+       "id": "b",
+       "text": "About 1,000 calls"
+      },
+      {
+       "id": "c",
+       "text": "About 1,000,000 calls"
+      },
+      {
+       "id": "d",
+       "text": "There is no limit"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "sys.getrecursionlimit() is 1,000 by default, to stop runaway recursion from crashing the interpreter. JavaScript engines allow around ten thousand calls, depending on the engine and the function. For deep inputs, a loop (with an explicit stack if needed) uses O(1) or heap memory instead."
+    },
+    {
+     "id": "q5",
+     "type": "truefalse",
+     "text": "An algorithm that uses O(1) extra space can still take O(n^2) time.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Time and space are separate costs. Checking every pair of a list keeps only two indexes, O(1) extra space, and takes O(n^2) time. The reverse also happens: a lookup table can answer in O(1) time while using a lot of memory."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "You read a 50 GB log file one line at a time and count the lines that contain ERROR. Assuming lines are of ordinary length, how much memory does that need?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(1): one line at a time and a counter"
+      },
+      {
+       "id": "b",
+       "text": "O(n): the whole file"
+      },
+      {
+       "id": "c",
+       "text": "About 50 GB"
+      },
+      {
+       "id": "d",
+       "text": "O(log n)"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Streaming keeps only the current line and the count, so memory does not grow with the file. Loading the file into a list first would need memory proportional to its size, which is how jobs get OOMKilled."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does 'amortised O(1) per operation' guarantee?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Any sequence of n operations costs O(n) in total, even if one operation costs more"
+      },
+      {
+       "id": "b",
+       "text": "Every single operation takes O(1) time"
+      },
+      {
+       "id": "c",
+       "text": "The cost averaged over random inputs is O(1)"
+      },
+      {
+       "id": "d",
+       "text": "Only the first operation is O(1)"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Amortised cost is the total over a sequence divided by its length, for the worst sequence, so it is a guarantee, not luck. It allows an occasional expensive operation, such as the append that copies a full list, as long as the total stays O(n). It is different from average-case analysis, which assumes something about the inputs."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "A list grows its capacity by a factor of 1.5 whenever it is full. For n appends, the total number of item moves is at most about:",
+     "options": [
+      {
+       "id": "a",
+       "text": "3n"
+      },
+      {
+       "id": "b",
+       "text": "1.5n"
+      },
+      {
+       "id": "c",
+       "text": "n^2 / 2"
+      },
+      {
+       "id": "d",
+       "text": "n log n"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The copies move at most n, n / 1.5, n / 1.5^2, ... items: a geometric series that adds up to n / (1 - 2/3) = 3n. So appends are still O(1) amortised. Any growth factor above 1 gives a geometric series; only the constant changes."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Real lists grow by a factor such as 1.125 (CPython), 1.5 (V8, Java) or 2. Why not grow by 4 each time?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A smaller factor wastes less unused memory, and any factor above 1 already gives O(1) amortised appends"
+      },
+      {
+       "id": "b",
+       "text": "Growing by 4 would make appends O(n) amortised"
+      },
+      {
+       "id": "c",
+       "text": "Memory can only be allocated in doublings"
+      },
+      {
+       "id": "d",
+       "text": "A factor of 4 would make reading an item slower"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A bigger factor means fewer copies but more empty slots right after each growth (up to three quarters of the block unused with a factor of 4). Since every factor above 1 keeps appends O(1) amortised, languages pick a modest factor to balance copying against wasted memory."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "In the accounting (bank-account) proof for a doubling list, each append is charged 3 coins: 1 pays for writing the item. What are the other 2 coins for?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Saved to move this item, and one item that was already there, at the next copy"
+      },
+      {
+       "id": "b",
+       "text": "Paying for the very first append"
+      },
+      {
+       "id": "c",
+       "text": "Nothing: they are lost"
+      },
+      {
+       "id": "d",
+       "text": "Paying for removing items later"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "When the block of size m fills up, the m/2 items added since the last copy have saved m coins between them: enough to move all m items, the new half and the old half. Since the savings always cover the copies, the total cost is at most 3 per append: O(1) amortised."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "A 10-bit binary counter counts from 0 up to 1023, one increment at a time. Which increment flips the most bits?",
+     "options": [
+      {
+       "id": "a",
+       "text": "511 to 512 (0111111111 to 1000000000), flipping all 10 bits"
+      },
+      {
+       "id": "b",
+       "text": "1022 to 1023, flipping 1 bit"
+      },
+      {
+       "id": "c",
+       "text": "0 to 1, flipping 1 bit"
+      },
+      {
+       "id": "d",
+       "text": "Every increment flips the same number of bits"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Adding 1 to 0111111111 turns nine 1s into 0s and the top 0 into 1: ten flips at once. Yet over all 1,023 increments the flips add up to under 2 per increment, because bit 0 flips every time, bit 1 every second time, bit 2 every fourth, and so on."
+    },
+    {
+     "id": "q12",
+     "type": "truefalse",
+     "text": "A Python list of 10 million distinct integers fits easily within a 256 MB memory limit.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Each Python integer is an object of about 28 bytes, and the list holds an 8-byte reference to each: roughly 400 MB in all. The same values as 32-bit integers in C++ or Java take 40 MB, and a JavaScript array of small whole numbers about 80 MB. Big-O counts values; real limits need bytes."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "The constraints say n <= 2,000 and the time limit is one second. Which is the fastest-growing complexity that still fits comfortably?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(n^3)"
+      },
+      {
+       "id": "b",
+       "text": "O(n^2)"
+      },
+      {
+       "id": "c",
+       "text": "O(2^n)"
+      },
+      {
+       "id": "d",
+       "text": "O(n!)"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "n^2 is 4 x 10^6 steps, well inside the 10^7 to 10^8 a second most languages manage. n^3 is 8 x 10^9, far too many, and 2^n and n! are astronomically more. A limit of a few thousand is often a hint that O(n^2) is intended."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "A list has up to 10^5 values, each up to 10^9. How large can their sum be, and what does that mean?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 10^14: too big for a 32-bit integer, fine in Python and in a JavaScript number"
+      },
+      {
+       "id": "b",
+       "text": "About 10^9: it fits in a 32-bit integer"
+      },
+      {
+       "id": "c",
+       "text": "About 10^5"
+      },
+      {
+       "id": "d",
+       "text": "About 10^45"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "10^5 x 10^9 = 10^14. A signed 32-bit integer stops at about 2.1 x 10^9, so Java and C++ need a 64-bit type (long, long long). Python's integers never overflow, and a JavaScript number is exact up to about 9 x 10^15."
+    },
+    {
+     "id": "q15",
+     "type": "multiple",
+     "text": "Which of these trade extra memory for less time? Choose all that apply.",
+     "options": [
+      {
+       "id": "a",
+       "text": "Keeping a set of seen values to find a repeat in one pass"
+      },
+      {
+       "id": "b",
+       "text": "Storing running totals (prefix sums) to answer any range sum in O(1)"
+      },
+      {
+       "id": "c",
+       "text": "Caching the results of an expensive function"
+      },
+      {
+       "id": "d",
+       "text": "Reading a file one line at a time instead of loading it all"
+      }
+     ],
+     "answer": [
+      "a",
+      "b",
+      "c"
+     ],
+     "explanation": "The set, the prefix sums and the cache all keep extra data so that later work is faster. Streaming a file does the opposite kind of thing: it saves memory and takes the same time, one pass either way."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "On a list of 8 items, insertion sort (O(n^2)) does less work than merge sort (O(n log n)). Why does that not contradict Big-O?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Big-O describes growth as n becomes large and hides constant factors; for small n the simpler algorithm can win"
+      },
+      {
+       "id": "b",
+       "text": "Big-O does not apply to sorting"
+      },
+      {
+       "id": "c",
+       "text": "Merge sort is O(n^2) on small lists"
+      },
+      {
+       "id": "d",
+       "text": "The comparison is only true for lists that are already sorted"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Big-O says which algorithm wins eventually, not where the crossover is. Merge sort pays for splitting and copying; insertion sort's loop is tiny. That is why real sorts (Python's Timsort, V8's sort) use insertion sort for short runs and merge the runs."
+    }
+   ]
+  },
   "sql-joins-and-grouping": {
    "title": "SQL joins, grouping and NULL",
    "topic": "databases",
@@ -19934,6 +20361,52 @@
    "solution": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef add_two_numbers(first, second):\n    dummy = tail = ListNode()            # the result starts after this placeholder node\n    carry = 0\n    while first is not None or second is not None or carry:\n        column = carry\n        if first is not None:\n            column += first.val\n            first = first.next\n        if second is not None:\n            column += second.val\n            second = second.next\n        carry, digit = divmod(column, 10)\n        tail.next = ListNode(digit)\n        tail = tail.next\n    return dummy.next\n",
    "explanation": "**The idea.** This is school addition. Because the digits are stored least significant first, the heads of both lists are the ones column, so you can add column by column while walking both lists forward. Keep a `carry`: the column total is `first digit + second digit + carry`; the digit you write is `total % 10` and the new carry is `total // 10` (`divmod` gives both).\n\n**The details.** A list that has run out contributes 0, so different lengths need no special case. The loop must continue while *either* list has digits left *or* the carry is not zero: that is what turns 99 + 1 into `0 -> 0 -> 1` instead of losing the last 1, and it is also why 12 + 23 = 35 gets no extra `0` node at the end. A dummy node before the first digit saves a special case for the first node of the result.\n\n**Complexity.** O(max(m, n)) time, and O(max(m, n)) space for the new list. Converting both lists to integers and back also works in Python, but only because Python integers have no size limit; the column method works for any digit storage. Follow-up: what if the digits were stored most significant first? You would need to start from the ends: reverse the lists first, or push the digits on two stacks."
   },
+  "adjacent-differences-array": {
+   "title": "Adjacent Differences Array",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/05-time-complexity-2/README.md",
+   "description": "Build the list of differences between neighbouring values, and say which memory is output and which is extra.",
+   "related": [
+    {
+     "slug": "best-time-to-buy-and-sell-stock",
+     "why": "Daily price changes are adjacent differences; the best trade is the best run of them."
+    },
+    {
+     "slug": "running-revenue",
+     "why": "The opposite operation: running totals turn differences back into values."
+    },
+    {
+     "slug": "pascals-triangle",
+     "why": "Another list built from neighbouring pairs of the one before it."
+    }
+   ],
+   "statement": "Write `adjacent_differences(nums)`. Return a new list `d` where `d[i] = nums[i + 1] - nums[i]`: how much each value changed from the one before it.\n\n- `0 <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- A list with fewer than two values has no neighbours: return `[]`.\n- Do not change `nums`.\n\n**Examples**\n\n```python\nadjacent_differences([3, 8, 6, 6, 10])\n# [5, -2, 0, 4]\nadjacent_differences([7])         # []\nadjacent_differences([])          # []\n```\n\nThen say its time complexity and its **extra** space. The list you return has n - 1 items: is that extra space or output?",
+   "starter": "def adjacent_differences(nums):\n    \"\"\"[nums[1] - nums[0], nums[2] - nums[1], ...]\"\"\"\n    ...\n",
+   "tests": [
+    "assert adjacent_differences([3, 8, 6, 6, 10]) == [5, -2, 0, 4]",
+    "assert adjacent_differences([7]) == [], \"one value has no neighbour\"",
+    "assert adjacent_differences([]) == []",
+    "assert adjacent_differences([1, 2]) == [1]",
+    "assert adjacent_differences([10, 4]) == [-6], \"a drop is a negative difference: later minus earlier\"",
+    "assert adjacent_differences([5, 5, 5, 5]) == [0, 0, 0]",
+    "assert adjacent_differences([-3, 0, -7]) == [3, -7]",
+    "assert adjacent_differences([-10**9, 10**9]) == [2 * 10**9]",
+    "nums = [1, 4, 9, 16]\nout = adjacent_differences(nums)",
+    "assert nums == [1, 4, 9, 16], \"do not change the input list\"",
+    "assert out == [3, 5, 7] and out is not nums, \"return a new list\"",
+    "big = [i * i for i in range(10**5)]\nd = adjacent_differences(big)",
+    "assert len(d) == 10**5 - 1 and d[0] == 1 and d[-1] == 2 * 10**5 - 3",
+    "assert all(big[0] + sum(d[:i]) == big[i] for i in range(0, 50)), \"adding the differences up gives the values back\""
+   ],
+   "hints": [
+    "A list of n values has n - 1 neighbouring pairs: positions (0, 1), (1, 2), ..., (n - 2, n - 1).",
+    "Loop `i` from 0 to `len(nums) - 2` and append `nums[i + 1] - nums[i]`. When `len(nums)` is 0 or 1 the loop runs zero times, which gives `[]` for free.",
+    "Time O(n): one subtraction per pair. Extra space O(1): the n - 1 differences are the answer (output space); besides them you only keep the index."
+   ],
+   "solution": "def adjacent_differences(nums):\n    # one subtraction per neighbouring pair: (0, 1), (1, 2), ...\n    return [nums[i + 1] - nums[i] for i in range(len(nums) - 1)]\n",
+   "explanation": "**The idea.** A list of n values has n - 1 neighbouring pairs. For each pair, subtract the earlier value from the later one. `range(len(nums) - 1)` is empty when the list has 0 or 1 values, so those cases need no special code.\n\n**Complexity.** O(n) time. The returned list holds n - 1 values: that is **output** space, which every correct answer needs, so it is usually stated separately. The **extra** space is O(1): one index. Saying this distinction out loud is exactly what this lecture is about.\n\n**Where it is used.** Differences turn values into changes: price moves from daily prices, speeds from positions, and gaps between timestamps. Adding the differences back up (a running total, or prefix sum) rebuilds the original list, a pair of operations you will use again in lectures 11 and 12.\n\n**Mistakes to avoid.** Subtracting the wrong way round (`nums[i] - nums[i + 1]`), which flips every sign. Looping to `len(nums)`, which reads past the end. Changing `nums` in place when the caller still needs it."
+  },
   "agent-tool-loop": {
    "title": "The Agent Loop",
    "topic": "llm-and-genai",
@@ -19971,6 +20444,57 @@
    ],
    "solution": "def run_agent(llm, tools, question, max_steps=5):\n    messages = [{\"role\": \"user\", \"content\": question}]\n    steps = 0\n    while steps < max_steps:\n        reply = llm(list(messages))                 # the model gets a copy, so it cannot change our record\n        steps += 1\n        if \"final\" in reply:\n            messages.append({\"role\": \"assistant\", \"content\": reply[\"final\"]})\n            return {\"answer\": reply[\"final\"], \"steps\": steps, \"messages\": messages}\n\n        name, args = reply[\"tool\"], reply.get(\"args\", {})\n        messages.append({\"role\": \"assistant\", \"tool\": name, \"args\": args})\n        if name not in tools:\n            content = f\"error: unknown tool {name}\"\n        else:\n            try:\n                content = str(tools[name](**args))\n            except Exception as error:               # tell the model what went wrong; it may be able to fix its call\n                content = f\"error: {type(error).__name__}: {error}\"\n        messages.append({\"role\": \"tool\", \"name\": name, \"content\": content})\n    return {\"answer\": None, \"steps\": steps, \"messages\": messages}\n",
    "explanation": "**The idea.** The agent is nothing more than a `while` loop around the model: ask, act, observe, repeat. Everything an \"agent framework\" adds (planning, memory, many tools) is built on this loop, so it is worth being able to write it from scratch.\n\n**Two things make it safe to run.** *A step limit*: models sometimes loop forever, calling the same tool over and over, and every step costs tokens and time; the cap guarantees the loop ends and that the caller finds out (`answer` is `None`). *Errors become observations*: a model that asks for a tool that does not exist, or passes bad arguments, should be told so in the conversation, because it can often correct itself on the next step. Raising an exception would crash the whole run instead.\n\n**What a real loop adds.** Validating the model's reply (it may return neither a tool nor an answer); a limit on total tokens or cost, not only steps; detecting repeated identical calls; timeouts on tools; permission checks before a tool with side effects runs; and logging every step, because the trace is how you debug an agent.\n\n**Complexity.** One model call per step: the loop's cost is `max_steps` times the model's.\n\n**Usual mistakes.** Passing the live message list to the model (it can see, and mutate, what the loop appends later); letting a tool exception escape; an off-by-one that allows `max_steps + 1` calls; not appending the assistant's tool request, so the conversation the model sees has results with no request."
+  },
+  "array-with-consecutive-elements": {
+   "title": "Array with Consecutive Elements",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/05-time-complexity-2/README.md",
+   "description": "Tell whether a list holds a run of consecutive whole numbers in any order, with no repeats, in one pass.",
+   "related": [
+    {
+     "slug": "longest-consecutive-sequence",
+     "why": "The harder version: the longest run of consecutive values hidden in any list."
+    },
+    {
+     "slug": "missing-number",
+     "why": "A run of 0 to n with one value missing: find it in O(1) extra space."
+    },
+    {
+     "slug": "count-duplicates",
+     "why": "Repeats are what break a run here; counting them is the next problem."
+    },
+    {
+     "slug": "contains-duplicate",
+     "why": "The repeat check on its own, with a set."
+    }
+   ],
+   "statement": "Write `is_consecutive(nums)`. Return `True` if the values of `nums` are distinct and, in some order, form a run of consecutive whole numbers (like 4, 5, 6, 7). Otherwise return `False`.\n\n- `1 <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- The list is in no particular order.\n\n**Examples**\n\n```python\nis_consecutive([5, 2, 3, 4])     # True\nis_consecutive([1, 2, 4])        # False (no 3)\nis_consecutive([1, 2, 2, 3])     # False (2 twice)\nis_consecutive([1, 3, 3, 4])     # False\nis_consecutive([7])              # True\n```\n\nAim for O(n) time. What extra space does your answer use, and could you use O(1) extra space if you were allowed to reorder the list?",
+   "starter": "def is_consecutive(nums):\n    \"\"\"True if nums is a run like 4, 5, 6, 7 in any order.\"\"\"\n    ...\n",
+   "tests": [
+    "assert is_consecutive([5, 2, 3, 4]) is True",
+    "assert is_consecutive([1, 2, 4]) is False, \"3 is missing\"",
+    "assert is_consecutive([1, 2, 2, 3]) is False, \"a repeated value is not allowed\"",
+    "assert is_consecutive([1, 3, 3, 4]) is False, \"max - min + 1 equals the length, but 3 repeats and 2 is missing\"",
+    "assert is_consecutive([7]) is True, \"one value is a run of length 1\"",
+    "assert is_consecutive([-2, 0, -1]) is True, \"negative numbers\"",
+    "assert is_consecutive([10, 11]) is True",
+    "assert is_consecutive([11, 10, 13]) is False",
+    "assert is_consecutive([4, 4]) is False",
+    "assert is_consecutive([3, 1, 2, 5, 4, 4]) is False",
+    "assert is_consecutive([-10**9, -10**9 + 1]) is True",
+    "import random\nrng = random.Random(3)\nrun = list(range(-50_000, 50_000))\nrng.shuffle(run)",
+    "assert is_consecutive(run) is True, \"a shuffled run of 100,000 values\"",
+    "run[123] = run[456]",
+    "assert is_consecutive(run) is False, \"one value repeated in a list of 100,000\""
+   ],
+   "hints": [
+    "If the values are a run with no repeats, the largest minus the smallest is exactly `len(nums) - 1`.",
+    "That test alone is not enough: [1, 3, 3, 4] passes it. You also need \"no value repeats\".",
+    "`max(nums) - min(nums) + 1 == len(nums)` and `len(set(nums)) == len(nums)`: O(n) time, O(n) extra space for the set. Sorting a copy and checking each step is +1 is O(n log n) time instead."
+   ],
+   "solution": "def is_consecutive(nums):\n    n = len(nums)\n    spans_n = max(nums) - min(nums) + 1 == n    # the right width\n    distinct = len(set(nums)) == n              # and no repeats\n    return spans_n and distinct\n",
+   "explanation": "**The idea.** n distinct whole numbers form a run exactly when the largest minus the smallest is n - 1: n distinct values cannot fit in a narrower range, and if the range is exactly n wide, every slot in it must be filled. So check two things: the width, from the minimum and the maximum, and that there are no repeats, with a set.\n\n**Complexity.** O(n) time: `max`, `min` and building the set are one pass each. O(n) extra space for the set.\n\n**With O(1) extra space.** If you may reorder the list, sort it in place and check that each value is the one before it plus 1: O(n log n) time, and the sort's own extra space (Python's sort can use up to n/2 extra slots while it merges). That is the time-for-memory trade from the lecture.\n\n**Mistakes to avoid.** Checking only the width: [1, 3, 3, 4] has width 4 and 4 values, but it repeats 3 and misses 2. Checking only for repeats: [1, 2, 4] has none. Off by one in the width: a run from 4 to 7 has 7 - 4 + 1 = 4 values, not 3."
   },
   "at-least-two-greater": {
    "title": "At Least Two Greater",
@@ -21562,6 +22086,53 @@
    ],
    "solution": "def count_close_pairs(nums, k):\n    count = 0\n    i = 0                                # the first position close to j\n    for j in range(len(nums)):\n        while nums[j] - nums[i] > k:     # too far apart: move i on\n            i += 1\n        count += j - i                   # nums[i..j-1] are all close\n    return count\n",
    "explanation": "**The idea.** For each right end `j`, the left ends `i` that work are the positions whose value is at least `nums[j] - k`. The list is sorted, so they form one block, from some position up to `j - 1`, and `j` adds the size of that block. As `j` moves right, `nums[j]` grows, so the block's start can only move right too. Keep it in `i`, and move `i` forward while `nums[j] - nums[i] > k`.\n\n**Why it is O(n), with a loop inside a loop.** `i` is never reset, and it never passes `j`. So across the whole run it moves at most n times: the inner `while` does at most n rounds **in total**, not n rounds per `j`. Add the n rounds of the outer loop: O(n). Counting the inner work over the whole run instead of per round is the lecture's main warning about nested loops.\n\n**Complexity.** O(n) time, O(1) extra space. Checking every pair is O(n²): about 5 × 10⁹ steps for 10⁵ numbers.\n\n**Other ways.** For each `j`, find the block's start with a binary search (`bisect.bisect_left(nums, nums[j] - k)`): O(n log n), also fast enough.\n\n**Mistakes to avoid.** Moving `i` while the difference is `>= k`, which drops the pairs exactly `k` apart. Adding `j - i + 1`, which counts `j` paired with itself. Resetting `i` to 0 for every `j`: still correct, and O(n²) again."
+  },
+  "count-duplicates": {
+   "title": "Count Duplicates",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/05-time-complexity-2/README.md",
+   "description": "Count how many different values appear more than once in a list of up to 100,000 numbers, in one pass with a dict.",
+   "related": [
+    {
+     "slug": "contains-duplicate",
+     "why": "The yes/no version: is there any repeated value at all?"
+    },
+    {
+     "slug": "two-sum",
+     "why": "Another single pass that trades a dict of what you have seen for time."
+    },
+    {
+     "slug": "single-number",
+     "why": "Every value appears twice but one: found with XOR in O(1) extra space."
+    },
+    {
+     "slug": "array-with-consecutive-elements",
+     "why": "Repeats are what break a run of consecutive values."
+    }
+   ],
+   "statement": "Write `count_duplicates(nums)`. Return how many **different values** appear more than once in `nums`.\n\n- `0 <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- A value that appears 2, 3 or 50 times counts once.\n\n**Examples**\n\n```python\ncount_duplicates([4, 1, 4, 2, 1, 4])  # 2 (4, 1)\ncount_duplicates([1, 2, 3])           # 0\ncount_duplicates([5, 5, 5, 5])        # 1\ncount_duplicates([])                  # 0\n```\n\nFor every value, counting its copies with `nums.count(x)` is O(n) per value, O(n²) in all: the tests include 100,000 values, and a run that takes too long is stopped. What does a faster answer cost in memory?",
+   "starter": "def count_duplicates(nums):\n    \"\"\"How many different values appear more than once.\"\"\"\n    ...\n",
+   "tests": [
+    "assert count_duplicates([4, 1, 4, 2, 1, 4]) == 2",
+    "assert count_duplicates([1, 2, 3]) == 0",
+    "assert count_duplicates([5, 5, 5, 5]) == 1, \"four copies of one value: one duplicated value\"",
+    "assert count_duplicates([]) == 0",
+    "assert count_duplicates([7]) == 0",
+    "assert count_duplicates([-1, -1, 0, 0, 1]) == 2",
+    "assert count_duplicates([3, 3, 2, 2, 1, 1]) == 3",
+    "import random\nrng = random.Random(11)\nfor _ in range(300):\n    nums = [rng.randint(-5, 5) for _ in range(rng.randint(0, 15))]\n    want = len({x for x in nums if nums.count(x) > 1})\n    assert count_duplicates(nums) == want, f\"nums = {nums}: expected {want}\"",
+    "assert count_duplicates(list(range(50_000)) * 2) == 50_000, \"100,000 values, each of 50,000 twice\"",
+    "assert count_duplicates(list(range(10**5))) == 0, \"100,000 different values\"",
+    "assert count_duplicates([42] * 10**5) == 1"
+   ],
+   "hints": [
+    "Count how many times each value appears, in one pass, with a dict (`collections.Counter` does it for you).",
+    "Then count the values whose count is at least 2.",
+    "Time O(n), extra space O(d), where d is the number of different values (up to n). Sorting first and counting runs of equal neighbours uses O(n log n) time instead."
+   ],
+   "solution": "from collections import Counter\n\n\ndef count_duplicates(nums):\n    counts = Counter(nums)          # value -> how many times it appears\n    return sum(1 for c in counts.values() if c > 1)\n",
+   "explanation": "**The idea.** One pass builds a count for every value. Then count the values whose count is above 1. A value that appears many times is still one duplicated value.\n\n**Complexity.** O(n) time on average (each dict update is O(1) on average). Extra space O(d) for the counts, where d is the number of different values: up to n.\n\n**Other ways.** Sort a copy and walk it, counting each run of equal neighbours longer than 1: O(n log n) time; O(1) extra if you may sort the input in place. `nums.count(x)` for each value is O(n²) and too slow for 10⁵ values: that is the trap the large tests are there for.\n\n**Mistakes to avoid.** Counting every extra **copy** (`[5, 5, 5, 5]` would give 3) or every element that has a twin (4) instead of every duplicated value (1). Counting values with `c >= 1`, which is every value."
   },
   "count-factors": {
    "title": "Count the Factors",
@@ -23972,6 +24543,50 @@
    "solution": "SELECT model,\n       COUNT(*) AS calls,\n       ROUND(AVG(CASE WHEN status <> 'ok' THEN 1.0 ELSE 0.0 END), 3) AS error_rate\nFROM llm_calls\nGROUP BY model\nORDER BY error_rate DESC, model;\n",
    "explanation": "**The idea.** A rate is an average of 0s and 1s. `CASE WHEN status <> 'ok' THEN 1.0 ELSE 0.0 END` turns each row into 1 (failed) or 0, and `AVG` of that is the share of failures: no separate division, and no division-by-zero when a group is empty.\n\n**Decimal arithmetic.** `1.0` (not `1`) keeps the average decimal. `SUM(failed) / COUNT(*)` with two integers would be an *integer* division in SQLite and give 0 for every rate below 1.\n\n**In practice.** Error rate by model, by feature, by hour and by prompt version is the dashboard that finds a bad deployment. Timeouts and provider errors are usually reported separately, because the fixes differ."
   },
+  "even-odd-elements": {
+   "title": "Even Odd Elements",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/05-time-complexity-2/README.md",
+   "description": "Find the fewest values to remove so that the rest are all even or all odd, in one pass and O(1) extra space.",
+   "related": [
+    {
+     "slug": "sort-colors",
+     "why": "Splitting a list by kind, this time rearranging it in place."
+    },
+    {
+     "slug": "number-of-1-bits",
+     "why": "Even or odd is bit 0: n & 1 answers it in any language."
+    },
+    {
+     "slug": "count-duplicates",
+     "why": "Another counting pass; this one needs two counters instead of a dict."
+    }
+   ],
+   "statement": "Write `min_removals(nums)`. Return the smallest number of values you must remove from `nums` so that the values left are **all even** or **all odd**.\n\n- `0 <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- 0 is even, and so are negative even numbers such as -4.\n- Removing nothing is allowed when the list is already all even or all odd (an empty list counts as both).\n\n**Examples**\n\n```python\nmin_removals([1, 2, 3, 5, 8])    # 2\nmin_removals([2, 4, 6])          # 0\nmin_removals([-3, -5, 4])        # 1\nmin_removals([])                 # 0\n```\n\nIn the first example, removing 2 and 8 leaves 1, 3, 5. Use O(1) extra space.",
+   "starter": "def min_removals(nums):\n    \"\"\"Fewest removals to leave only evens or only odds.\"\"\"\n    ...\n",
+   "tests": [
+    "assert min_removals([1, 2, 3, 5, 8]) == 2",
+    "assert min_removals([2, 4, 6]) == 0",
+    "assert min_removals([-3, -5, 4]) == 1, \"-3 and -5 are odd\"",
+    "assert min_removals([]) == 0",
+    "assert min_removals([0, 0, 1]) == 1, \"0 is even\"",
+    "assert min_removals([1, 2]) == 1",
+    "assert min_removals([7]) == 0",
+    "assert min_removals([-4, -2, -1]) == 1, \"-4 and -2 are even\"",
+    "assert min_removals([0, 1, 2, 3, 4, 5, 6]) == 3",
+    "assert min_removals(list(range(10**5))) == 50_000",
+    "assert min_removals([2] * 10**5 + [1]) == 1",
+    "assert min_removals([-(10**9), 10**9 - 1]) == 1"
+   ],
+   "hints": [
+    "Whatever you keep, it is either all the even values or all the odd values. Keeping the larger group removes the fewest.",
+    "Count the evens and the odds in one pass. The answer is the smaller count.",
+    "Test evenness with `x % 2 == 0`. In Python that also works for negative numbers; in JavaScript `-3 % 2` is `-1`, so write `x % 2 !== 0` for odd, or use `x & 1`."
+   ],
+   "solution": "def min_removals(nums):\n    evens = sum(1 for x in nums if x % 2 == 0)\n    odds = len(nums) - evens\n    return min(evens, odds)         # remove the smaller group\n",
+   "explanation": "**The idea.** After the removals, either every even value is gone or every odd value is gone. Removing the smaller group is fewer removals, so the answer is `min(evens, odds)`.\n\n**Complexity.** O(n) time, one pass. O(1) extra space: two counters. Nothing needs to be built: you never have to produce the list that is left.\n\n**The negative-number trap.** Python's `%` follows the sign of the divisor, so `-3 % 2` is 1 and `x % 2 == 1` finds odd negatives. In JavaScript, Java and C, `%` follows the sign of the dividend: `-3 % 2` is -1, and `x % 2 === 1` quietly counts -3 as even. Test for even with `x % 2 === 0`, or for odd with `(x & 1) === 1`, which works for negatives in every language with two's complement.\n\n**Mistakes to avoid.** Returning the larger count (that is how many you keep). Treating 0 as neither even nor odd."
+  },
   "event-bus": {
    "title": "Event Bus",
    "topic": "backend-coding",
@@ -25441,6 +26056,53 @@
    ],
    "solution": "from collections import deque\n\n\ndef is_bipartite(graph):\n    side = [None] * len(graph)               # None = not met yet, otherwise 0 or 1\n    for start in range(len(graph)):          # every separate piece of the graph needs its own search\n        if side[start] is not None:\n            continue\n        side[start] = 0\n        queue = deque([start])\n        while queue:\n            node = queue.popleft()\n            for neighbor in graph[node]:\n                if side[neighbor] is None:\n                    side[neighbor] = 1 - side[node]      # a neighbor must be in the other group\n                    queue.append(neighbor)\n                elif side[neighbor] == side[node]:       # two connected nodes forced into the same group\n                    return False\n    return True\n",
    "explanation": "**The idea.** Splitting the nodes into two groups with every edge between the groups is the same as painting them with two colors so that no edge joins two nodes of the same color. Once one node of a connected piece has a color, all its neighbors are forced to the other color, and so on outward. So search the graph (breadth first here, depth first works too), painting each new node the opposite color of the node you reached it from. If you ever look at a neighbor that is already painted the same color as the current node, the answer is `False`.\n\n**Odd cycles.** A graph is bipartite exactly when it has no cycle of odd length: going around an odd cycle forces the same color on two neighbors. That is also why a triangle fails and a square works.\n\n**Separate pieces.** One search only reaches the nodes connected to its start. Start a new search from every node that is still unpainted, or a bad piece that is not connected to node 0 goes unnoticed. Lonely nodes need nothing.\n\n**Complexity.** O(V + E) time and O(V) space. Follow-up: return the two groups, not just the yes/no. The same coloring decides \"can these people be split into two teams if some pairs dislike each other?\"."
+  },
+  "is-it-identity-matrix": {
+   "title": "Is It Identity Matrix?",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/05-time-complexity-2/README.md",
+   "description": "Check that a square matrix has 1 on its main diagonal and 0 everywhere else, in one walk with O(1) extra space.",
+   "related": [
+    {
+     "slug": "lower-triangular-matrix",
+     "why": "The same kind of walk, over only the cells above the diagonal."
+    },
+    {
+     "slug": "set-matrix-zeroes",
+     "why": "A matrix walk where getting the extra space down to O(1) is the challenge."
+    },
+    {
+     "slug": "spiral-matrix",
+     "why": "Walking a matrix in a different order, layer by layer."
+    }
+   ],
+   "statement": "The **identity matrix** has 1 at every position on its main diagonal (row `i`, column `i`) and 0 everywhere else. Multiplying by it changes nothing, like multiplying a number by 1.\n\nWrite `is_identity(matrix)`. `matrix` is a list of `n` rows, each a list of `n` whole numbers.\n\n- `1 <= n <= 500`\n\n**Examples**\n\n```python\nis_identity([[1, 0],\n             [0, 1]])          # True\nis_identity([[1, 0],\n             [0, 2]])          # False\nis_identity([[1, 1],\n             [0, 1]])          # False\nis_identity([[1]])             # True\n```\n\nUse O(1) extra space.",
+   "starter": "def is_identity(matrix):\n    \"\"\"True if 1 on the main diagonal and 0 everywhere else.\"\"\"\n    ...\n",
+   "tests": [
+    "assert is_identity([[1, 0], [0, 1]]) is True",
+    "assert is_identity([[1, 0], [0, 2]]) is False, \"the diagonal must be all 1s\"",
+    "assert is_identity([[1, 1], [0, 1]]) is False, \"an entry above the diagonal is not 0\"",
+    "assert is_identity([[1, 0], [1, 1]]) is False, \"an entry below the diagonal is not 0\"",
+    "assert is_identity([[1]]) is True",
+    "assert is_identity([[0]]) is False",
+    "assert is_identity([[0, 0], [0, 0]]) is False, \"all zeros is not the identity\"",
+    "assert is_identity([[1, 1], [1, 1]]) is False, \"all ones is not the identity\"",
+    "assert is_identity([[1, 0, 0], [0, 1, 0], [0, 0, -1]]) is False",
+    "for n in range(1, 8):\n    eye = [[1 if i == j else 0 for j in range(n)] for i in range(n)]\n    assert is_identity(eye) is True, f\"the {n} x {n} identity\"\nn = 500\nbig = [[1 if i == j else 0 for j in range(n)] for i in range(n)]",
+    "assert is_identity(big) is True, \"the 500 x 500 identity\"",
+    "big[n - 1][0] = 1",
+    "assert is_identity(big) is False, \"one 1 in the bottom-left corner\"",
+    "big[n - 1][0] = 0\nbig[250][250] = 0",
+    "assert is_identity(big) is False, \"one 0 on the diagonal\""
+   ],
+   "hints": [
+    "Every cell has one right value: 1 when its row and column are equal, 0 when they are not.",
+    "Compare each cell `matrix[i][j]` with `1 if i == j else 0` and stop at the first one that differs.",
+    "Two loops over n rows and n columns: O(n²) time, which is linear in the n² numbers of the input. O(1) extra space."
+   ],
+   "solution": "def is_identity(matrix):\n    n = len(matrix)\n    for i in range(n):\n        for j in range(n):\n            expected = 1 if i == j else 0\n            if matrix[i][j] != expected:\n                return False          # stop at the first wrong cell\n    return True\n",
+   "explanation": "**The idea.** Each cell has exactly one correct value: 1 on the diagonal (`i == j`), 0 off it. Walk every cell and stop at the first one that is wrong.\n\n**Complexity.** O(n²) time in the worst case (a real identity must be checked completely), and often far less, because a wrong cell stops the walk. O(1) extra space. As with the lower triangular check, n² is the size of the input, so this is linear in what you were given.\n\n**A shortcut that wastes memory.** Building `[[1 if i == j else 0 ...]]` and comparing with `==` is correct, but it creates a second n × n matrix: O(n²) extra space for nothing. Comparing cell by cell keeps it O(1).\n\n**Mistakes to avoid.** Checking only the diagonal (all ones is not the identity) or only the off-diagonal cells (all zeros is not either). Checking only above the diagonal and forgetting the cells below it."
   },
   "is-prime": {
    "title": "Is It Prime?",
@@ -32230,6 +32892,57 @@
    "solution": "def length_of_longest_substring(s):\n    last_seen = {}                      # character -> index of its latest occurrence\n    start = best = 0                    # the window s[start : i + 1] has no repeated character\n    for i, ch in enumerate(s):\n        if ch in last_seen and last_seen[ch] >= start:\n            start = last_seen[ch] + 1   # the window must begin after the earlier copy\n        last_seen[ch] = i\n        best = max(best, i - start + 1)\n    return best\n",
    "explanation": "**The idea.** Keep a window `s[start : i + 1]` that never contains a repeat, and grow it one character at a time. When the new character already occurs inside the window, the window has to begin after that earlier copy, so `start` jumps to just past it. A dictionary from each character to the index where it was last seen makes the check O(1), and `start` only ever moves forward, so one pass is enough.\n\n**The detail that breaks most first attempts.** An earlier copy from *before* `start` is not a conflict. Compare `last_seen[ch] >= start`, or `start` can move backwards: `\"abba\"` must give `2`, not `3`.\n\n**Complexity.** O(n) time and O(k) space for k different characters. Re-checking every candidate window from scratch is O(n · k) at best.\n\n**Follow-up.** \"At most k different characters\" uses the same window, but the dictionary counts how often each character is in the window, and the window shrinks from the left while it holds too many kinds."
   },
+  "lower-triangular-matrix": {
+   "title": "Lower Triangular Matrix",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/05-time-complexity-2/README.md",
+   "description": "Check that every entry above the main diagonal of a square matrix is zero, visiting only the cells that matter.",
+   "related": [
+    {
+     "slug": "is-it-identity-matrix",
+     "why": "The same walk over a square matrix, checking every cell this time."
+    },
+    {
+     "slug": "number-triangle-pattern",
+     "why": "The same triangle shape: row i has i cells, n(n + 1) / 2 in all."
+    },
+    {
+     "slug": "pascals-triangle",
+     "why": "A lower triangle of numbers, built row by row."
+    },
+    {
+     "slug": "set-matrix-zeroes",
+     "why": "Another matrix walk, where the extra space is the interesting part."
+    }
+   ],
+   "statement": "A square matrix is **lower triangular** when every entry **above** its main diagonal is 0. Row `i`, column `j` is above the diagonal when `j > i`. The entries on and below the diagonal can be anything, zeros included.\n\nWrite `is_lower_triangular(matrix)`. `matrix` is a list of `n` rows, each a list of `n` numbers.\n\n- `1 <= n <= 500`\n\n**Examples**\n\n```python\nis_lower_triangular([[1, 0, 0],\n                     [4, 5, 0],\n                     [7, 8, 9]])    # True\nis_lower_triangular([[1, 2],\n                     [0, 3]])       # False\nis_lower_triangular([[5]])          # True\n```\n\nHow many cells must you look at, and is O(n²) slow for an n × n matrix?",
+   "starter": "def is_lower_triangular(matrix):\n    \"\"\"True if every entry above the main diagonal is 0.\"\"\"\n    ...\n",
+   "tests": [
+    "assert is_lower_triangular([[1, 0, 0], [4, 5, 0], [7, 8, 9]]) is True",
+    "assert is_lower_triangular([[1, 2], [0, 3]]) is False, \"matrix[0][1] is above the diagonal and is not 0\"",
+    "assert is_lower_triangular([[5]]) is True",
+    "assert is_lower_triangular([[0, 0], [0, 0]]) is True, \"all zeros is lower triangular\"",
+    "assert is_lower_triangular([[0, 0], [3, 0]]) is True, \"the diagonal may be 0\"",
+    "assert is_lower_triangular([[1, 0, 0], [0, 1, 0], [0, 0, 1]]) is True",
+    "assert is_lower_triangular([[1, 0, 7], [0, 1, 0], [0, 0, 1]]) is False, \"the top-right corner is above the diagonal\"",
+    "assert is_lower_triangular([[1, 0, 0], [2, 3, 4], [5, 6, 7]]) is False, \"matrix[1][2] is just above the diagonal\"",
+    "assert is_lower_triangular([[-1, 0], [-2, -3]]) is True",
+    "n = 500\nbig = [[(i + j + 1) if j <= i else 0 for j in range(n)] for i in range(n)]",
+    "assert is_lower_triangular(big) is True, \"a 500 x 500 lower triangular matrix\"",
+    "big[0][n - 1] = 1",
+    "assert is_lower_triangular(big) is False",
+    "big[0][n - 1] = 0\nbig[n - 2][n - 1] = -5",
+    "assert is_lower_triangular(big) is False"
+   ],
+   "hints": [
+    "The cells above the diagonal of row `i` are columns `i + 1` to `n - 1`.",
+    "Two loops: `i` over the rows, `j` from `i + 1` to `n - 1`. Return `False` at the first non-zero.",
+    "That visits n(n - 1) / 2 cells: O(n²) time, O(1) extra space. The matrix itself has n² numbers, so this is linear in the size of the input."
+   ],
+   "solution": "def is_lower_triangular(matrix):\n    n = len(matrix)\n    for i in range(n):\n        for j in range(i + 1, n):     # the cells right of the diagonal\n            if matrix[i][j] != 0:\n                return False\n    return True\n",
+   "explanation": "**The idea.** Only the cells above the diagonal matter: in row `i`, the columns from `i + 1` to the end. Walk them and stop at the first non-zero.\n\n**Complexity.** The loop visits n(n - 1) / 2 cells, O(n²), and stops early when it finds a non-zero. O(1) extra space. O(n²) sounds slow, but the input itself is n² numbers: reading it once is O(n²), so this is **linear in the size of the input**. When you judge a complexity, ask what n measures. For n = 500 that is about 125,000 checks.\n\n**Mistakes to avoid.** Starting `j` at `i`, which also checks the diagonal and rejects any matrix with a non-zero on it (including the identity). Checking below the diagonal (`j < i`) instead of above. Starting `j` at `i + 2`, which skips the cells right next to the diagonal."
+  },
   "lowest-common-ancestor": {
    "title": "Lowest Common Ancestor",
    "topic": "linked-lists-and-trees",
@@ -36038,6 +36751,55 @@
    ],
    "solution": "def rrf(rankings, k=60):\n    scores = {}\n    appeared = {}                                  # when each id was first seen, for breaking ties\n    for ranking in rankings:\n        seen_here = set()\n        for position, item in enumerate(ranking, start=1):\n            if item in seen_here:\n                continue\n            seen_here.add(item)\n            scores[item] = scores.get(item, 0.0) + 1 / (k + position)\n            appeared.setdefault(item, len(appeared))\n    return sorted(scores.items(), key=lambda pair: (-pair[1], appeared[pair[0]]))\n",
    "explanation": "**The idea.** Keyword scores (BM25) and vector scores (cosine) live on different scales, so adding them or averaging them is meaningless. Ranks are comparable: first is first, whatever the scale. Each ranking \"votes\" `1 / (k + position)` for each result, so a result near the top of several lists wins, and one that only a single retriever liked still gets a place.\n\n**What `k` does.** It softens the difference between the top positions. With `k = 60` (the value from the original paper) the first place is worth `1/61` and the tenth `1/70`: the top matters, but a result at rank 10 in three lists beats one at rank 1 in a single list. A small `k` makes the top positions dominate.\n\n**Why it is popular.** No tuning, no score normalisation, and it works with any number of retrievers. Vector databases and search engines offer it as the default way to do hybrid search.\n\n**Complexity.** O(total results log distinct results).\n\n**Usual mistakes.** Counting positions from 0 (a result at the top would divide by `k`, fine, but the numbers no longer match the standard formula); letting a repeated id count twice; unstable tie-breaking, so the order changes between runs."
+  },
+  "remove-adjacent-pairs": {
+   "title": "Remove Adjacent Pairs",
+   "topic": "stacks-heaps-and-intervals",
+   "difficulty": "intermediate",
+   "module": "sde-program/02-problem-solving-foundations-1/05-time-complexity-2/README.md",
+   "description": "An online-assessment problem: cancel equal neighbouring letters until none are left, in amortised O(n) with a list used as a stack.",
+   "related": [
+    {
+     "slug": "valid-parentheses",
+     "why": "The same stack: each closing bracket cancels the opening one on top."
+    },
+    {
+     "slug": "min-stack",
+     "why": "A stack that answers one more question in O(1)."
+    },
+    {
+     "slug": "queue-using-two-stacks",
+     "why": "Another structure that is O(1) amortised, though one call can move everything."
+    },
+    {
+     "slug": "count-close-pairs",
+     "why": "The same accounting: each element is touched a constant number of times in total."
+    }
+   ],
+   "statement": "A string of lowercase letters is cleaned by repeatedly removing **two equal letters that stand next to each other**. Removing a pair can bring two new letters together, which may then cancel too. Keep going until no two neighbouring letters are equal.\n\nWrite `remove_adjacent_pairs(s)` that returns the cleaned string. The result is the same whatever order you remove the pairs in.\n\n- `1 <= len(s) <= 2 * 10**5`, lowercase letters only.\n\n**Examples**\n\n```python\nremove_adjacent_pairs(\"abbaca\")    # \"ca\"\nremove_adjacent_pairs(\"aabbcc\")    # \"\"\nremove_adjacent_pairs(\"abc\")       # \"abc\"\nremove_adjacent_pairs(\"abba\")      # \"\"\n```\n\nIn \"abbaca\", removing \"bb\" gives \"aaca\"; removing \"aa\" gives \"ca\".\n\nSearching the string for a pair, removing it and starting again is correct, but each round is O(n) and there can be n / 2 rounds: O(n²). The tests include strings of 200,000 letters, and a run that takes too long is stopped. Make it O(n).",
+   "starter": "def remove_adjacent_pairs(s):\n    \"\"\"Cancel equal neighbouring letters until none are left.\"\"\"\n    ...\n",
+   "tests": [
+    "assert remove_adjacent_pairs(\"abbaca\") == \"ca\"",
+    "assert remove_adjacent_pairs(\"aabbcc\") == \"\"",
+    "assert remove_adjacent_pairs(\"abc\") == \"abc\", \"nothing to remove\"",
+    "assert remove_adjacent_pairs(\"abba\") == \"\", \"removing bb brings the two a's together\"",
+    "assert remove_adjacent_pairs(\"a\") == \"a\"",
+    "assert remove_adjacent_pairs(\"aa\") == \"\"",
+    "assert remove_adjacent_pairs(\"aaa\") == \"a\", \"three equal letters leave one\"",
+    "assert remove_adjacent_pairs(\"azxxzy\") == \"ay\"",
+    "def slow(s):\n    changed = True\n    while changed:\n        changed = False\n        for i in range(len(s) - 1):\n            if s[i] == s[i + 1]:\n                s = s[:i] + s[i + 2:]\n                changed = True\n                break\n    return s\nimport random\nrng = random.Random(5)\nfor _ in range(400):\n    s = \"\".join(rng.choice(\"ab\") for _ in range(rng.randint(1, 16)))\n    assert remove_adjacent_pairs(s) == slow(s), f\"s = {s!r}: expected {slow(s)!r}\"",
+    "assert remove_adjacent_pairs(\"ab\" * 50_000 + \"ba\" * 50_000) == \"\", \"200,000 letters that cancel from the middle outwards, one pair at a time\"",
+    "assert remove_adjacent_pairs(\"abc\" * 60_000) == \"abc\" * 60_000, \"180,000 letters with nothing to remove\"",
+    "assert remove_adjacent_pairs(\"a\" * 200_000) == \"\"",
+    "assert remove_adjacent_pairs(\"a\" * 199_999) == \"a\""
+   ],
+   "hints": [
+    "Read the letters from left to right and keep the cleaned result so far. A new letter can only cancel with the **last** letter of that result.",
+    "Keep the result in a list used as a stack. If the new letter equals the top, pop the top (the pair cancels); otherwise push the new letter.",
+    "Each letter is pushed once and popped at most once, so the total work is at most 2n operations: O(n), even though one letter can trigger a long chain of cancellations. Join the stack into a string at the end."
+   ],
+   "solution": "def remove_adjacent_pairs(s):\n    stack = []                        # the cleaned letters so far\n    for ch in s:\n        if stack and stack[-1] == ch:\n            stack.pop()               # ch cancels the letter before it\n        else:\n            stack.append(ch)\n    return \"\".join(stack)\n",
+   "explanation": "**The idea.** Read the string from left to right, keeping the cleaned result of everything read so far. That result has no equal neighbours, so a new letter can only cancel with its **last** letter. If it matches, both disappear (pop); otherwise the new letter joins the end (push). A Python list (or JavaScript array) is a natural stack: `append` and `pop` work at the end in O(1) amortised.\n\n**Why it is O(n): an amortised argument.** One letter can set off a long chain: in \"abccba\", the second \"c\" cancels the first, and then \"b\" and \"a\" do too as they arrive. But count the work in total, not per letter: every letter is pushed exactly once and popped at most once. So the whole run does at most 2n stack operations: O(n) time. This is the aggregate method from the lecture, the same reasoning as the two pointers and the doubling list.\n\n**Complexity.** O(n) time, O(n) extra space for the stack (which also becomes the answer).\n\n**Why the slow way is O(n²).** Removing one pair means building a new string, O(n), and \"ab\" × 50,000 + \"ba\" × 50,000 has only one pair at a time, in the middle: 100,000 rounds of O(n) work. That is the input the large test uses, as an online assessment would.\n\n**Mistakes to avoid.** Comparing with the previous letter of the **input** instead of the top of the stack, which misses cancellations that a removal creates (\"abba\"). Building the result with `result = result[:-1]` or `result + ch` on a string, which copies it every time. Returning the stack reversed."
   },
   "remove-nth-node-from-end": {
    "title": "Remove Nth Node From End",

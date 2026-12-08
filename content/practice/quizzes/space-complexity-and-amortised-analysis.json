@@ -1,0 +1,213 @@
+{
+  "title": "Space complexity and amortised analysis",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/05-time-complexity-2/README.md",
+  "description": "Extra space and the call stack, memory-for-time trades, amortised O(1) appends and binary counters, and choosing an approach from the constraints.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A function returns a new list with every value doubled. Counting the output separately, what are its extra space and its output space?",
+      "options": [
+        { "id": "a", "text": "O(1) extra, O(n) output" },
+        { "id": "b", "text": "O(n) extra, O(n) output" },
+        { "id": "c", "text": "O(n^2) extra" },
+        { "id": "d", "text": "O(log n) extra, O(1) output" }
+      ],
+      "answer": ["a"],
+      "explanation": "The new list is the answer: n values of output space that any correct solution needs. Besides it, the function keeps only a loop variable, so its extra (auxiliary) space is O(1). Interviewers usually mean extra space; say whether you count the output."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which of these uses O(n) extra space?",
+      "options": [
+        { "id": "a", "text": "sorted(nums), which returns a new sorted list" },
+        { "id": "b", "text": "A loop that keeps the smallest and largest value seen" },
+        { "id": "c", "text": "Reversing a list in place with two indexes" },
+        { "id": "d", "text": "Counting the even values" }
+      ],
+      "answer": ["a"],
+      "explanation": "sorted builds a whole new list of n values (in JavaScript, [...nums].sort() does the same). The other three keep a fixed number of variables whatever n is: O(1) extra space."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A recursive binary search halves its range on each call. Searching 1,000,000 items, how many calls are waiting on the call stack at most?",
+      "options": [
+        { "id": "a", "text": "About 20" },
+        { "id": "b", "text": "About 1,000,000" },
+        { "id": "c", "text": "1" },
+        { "id": "d", "text": "About 1,000" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each call halves the range, so the chain of waiting calls is about log2(1,000,000), roughly 20, deep: O(log n) space. A recursion that shrinks n by 1 each call would need about a million frames, which no default stack allows."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "By default, about how deep can a recursion go in Python before it raises a RecursionError?",
+      "options": [
+        { "id": "a", "text": "About 100 calls" },
+        { "id": "b", "text": "About 1,000 calls" },
+        { "id": "c", "text": "About 1,000,000 calls" },
+        { "id": "d", "text": "There is no limit" }
+      ],
+      "answer": ["b"],
+      "explanation": "sys.getrecursionlimit() is 1,000 by default, to stop runaway recursion from crashing the interpreter. JavaScript engines allow around ten thousand calls, depending on the engine and the function. For deep inputs, a loop (with an explicit stack if needed) uses O(1) or heap memory instead."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "An algorithm that uses O(1) extra space can still take O(n^2) time.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Time and space are separate costs. Checking every pair of a list keeps only two indexes, O(1) extra space, and takes O(n^2) time. The reverse also happens: a lookup table can answer in O(1) time while using a lot of memory."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "You read a 50 GB log file one line at a time and count the lines that contain ERROR. Assuming lines are of ordinary length, how much memory does that need?",
+      "options": [
+        { "id": "a", "text": "O(1): one line at a time and a counter" },
+        { "id": "b", "text": "O(n): the whole file" },
+        { "id": "c", "text": "About 50 GB" },
+        { "id": "d", "text": "O(log n)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Streaming keeps only the current line and the count, so memory does not grow with the file. Loading the file into a list first would need memory proportional to its size, which is how jobs get OOMKilled."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does 'amortised O(1) per operation' guarantee?",
+      "options": [
+        { "id": "a", "text": "Any sequence of n operations costs O(n) in total, even if one operation costs more" },
+        { "id": "b", "text": "Every single operation takes O(1) time" },
+        { "id": "c", "text": "The cost averaged over random inputs is O(1)" },
+        { "id": "d", "text": "Only the first operation is O(1)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Amortised cost is the total over a sequence divided by its length, for the worst sequence, so it is a guarantee, not luck. It allows an occasional expensive operation, such as the append that copies a full list, as long as the total stays O(n). It is different from average-case analysis, which assumes something about the inputs."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A list grows its capacity by a factor of 1.5 whenever it is full. For n appends, the total number of item moves is at most about:",
+      "options": [
+        { "id": "a", "text": "3n" },
+        { "id": "b", "text": "1.5n" },
+        { "id": "c", "text": "n^2 / 2" },
+        { "id": "d", "text": "n log n" }
+      ],
+      "answer": ["a"],
+      "explanation": "The copies move at most n, n / 1.5, n / 1.5^2, ... items: a geometric series that adds up to n / (1 - 2/3) = 3n. So appends are still O(1) amortised. Any growth factor above 1 gives a geometric series; only the constant changes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Real lists grow by a factor such as 1.125 (CPython), 1.5 (V8, Java) or 2. Why not grow by 4 each time?",
+      "options": [
+        { "id": "a", "text": "A smaller factor wastes less unused memory, and any factor above 1 already gives O(1) amortised appends" },
+        { "id": "b", "text": "Growing by 4 would make appends O(n) amortised" },
+        { "id": "c", "text": "Memory can only be allocated in doublings" },
+        { "id": "d", "text": "A factor of 4 would make reading an item slower" }
+      ],
+      "answer": ["a"],
+      "explanation": "A bigger factor means fewer copies but more empty slots right after each growth (up to three quarters of the block unused with a factor of 4). Since every factor above 1 keeps appends O(1) amortised, languages pick a modest factor to balance copying against wasted memory."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the accounting (bank-account) proof for a doubling list, each append is charged 3 coins: 1 pays for writing the item. What are the other 2 coins for?",
+      "options": [
+        { "id": "a", "text": "Saved to move this item, and one item that was already there, at the next copy" },
+        { "id": "b", "text": "Paying for the very first append" },
+        { "id": "c", "text": "Nothing: they are lost" },
+        { "id": "d", "text": "Paying for removing items later" }
+      ],
+      "answer": ["a"],
+      "explanation": "When the block of size m fills up, the m/2 items added since the last copy have saved m coins between them: enough to move all m items, the new half and the old half. Since the savings always cover the copies, the total cost is at most 3 per append: O(1) amortised."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A 10-bit binary counter counts from 0 up to 1023, one increment at a time. Which increment flips the most bits?",
+      "options": [
+        { "id": "a", "text": "511 to 512 (0111111111 to 1000000000), flipping all 10 bits" },
+        { "id": "b", "text": "1022 to 1023, flipping 1 bit" },
+        { "id": "c", "text": "0 to 1, flipping 1 bit" },
+        { "id": "d", "text": "Every increment flips the same number of bits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding 1 to 0111111111 turns nine 1s into 0s and the top 0 into 1: ten flips at once. Yet over all 1,023 increments the flips add up to under 2 per increment, because bit 0 flips every time, bit 1 every second time, bit 2 every fourth, and so on."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "A Python list of 10 million distinct integers fits easily within a 256 MB memory limit.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Each Python integer is an object of about 28 bytes, and the list holds an 8-byte reference to each: roughly 400 MB in all. The same values as 32-bit integers in C++ or Java take 40 MB, and a JavaScript array of small whole numbers about 80 MB. Big-O counts values; real limits need bytes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The constraints say n <= 2,000 and the time limit is one second. Which is the fastest-growing complexity that still fits comfortably?",
+      "options": [
+        { "id": "a", "text": "O(n^3)" },
+        { "id": "b", "text": "O(n^2)" },
+        { "id": "c", "text": "O(2^n)" },
+        { "id": "d", "text": "O(n!)" }
+      ],
+      "answer": ["b"],
+      "explanation": "n^2 is 4 x 10^6 steps, well inside the 10^7 to 10^8 a second most languages manage. n^3 is 8 x 10^9, far too many, and 2^n and n! are astronomically more. A limit of a few thousand is often a hint that O(n^2) is intended."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A list has up to 10^5 values, each up to 10^9. How large can their sum be, and what does that mean?",
+      "options": [
+        { "id": "a", "text": "About 10^14: too big for a 32-bit integer, fine in Python and in a JavaScript number" },
+        { "id": "b", "text": "About 10^9: it fits in a 32-bit integer" },
+        { "id": "c", "text": "About 10^5" },
+        { "id": "d", "text": "About 10^45" }
+      ],
+      "answer": ["a"],
+      "explanation": "10^5 x 10^9 = 10^14. A signed 32-bit integer stops at about 2.1 x 10^9, so Java and C++ need a 64-bit type (long, long long). Python's integers never overflow, and a JavaScript number is exact up to about 9 x 10^15."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "Which of these trade extra memory for less time? Choose all that apply.",
+      "options": [
+        { "id": "a", "text": "Keeping a set of seen values to find a repeat in one pass" },
+        { "id": "b", "text": "Storing running totals (prefix sums) to answer any range sum in O(1)" },
+        { "id": "c", "text": "Caching the results of an expensive function" },
+        { "id": "d", "text": "Reading a file one line at a time instead of loading it all" }
+      ],
+      "answer": ["a", "b", "c"],
+      "explanation": "The set, the prefix sums and the cache all keep extra data so that later work is faster. Streaming a file does the opposite kind of thing: it saves memory and takes the same time, one pass either way."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "On a list of 8 items, insertion sort (O(n^2)) does less work than merge sort (O(n log n)). Why does that not contradict Big-O?",
+      "options": [
+        { "id": "a", "text": "Big-O describes growth as n becomes large and hides constant factors; for small n the simpler algorithm can win" },
+        { "id": "b", "text": "Big-O does not apply to sorting" },
+        { "id": "c", "text": "Merge sort is O(n^2) on small lists" },
+        { "id": "d", "text": "The comparison is only true for lists that are already sorted" }
+      ],
+      "answer": ["a"],
+      "explanation": "Big-O says which algorithm wins eventually, not where the crossover is. Merge sort pays for splitting and copying; insertion sort's loop is tiny. That is why real sorts (Python's Timsort, V8's sort) use insertion sort for short runs and merge the runs."
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "title": "Lower Triangular Matrix",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/05-time-complexity-2/README.md",
+  "description": "Check that every entry above the main diagonal of a square matrix is zero, visiting only the cells that matter.",
+  "related": [
+    {
+      "slug": "is-it-identity-matrix",
+      "why": "The same walk over a square matrix, checking every cell this time."
+    },
+    {
+      "slug": "number-triangle-pattern",
+      "why": "The same triangle shape: row i has i cells, n(n + 1) / 2 in all."
+    },
+    {
+      "slug": "pascals-triangle",
+      "why": "A lower triangle of numbers, built row by row."
+    },
+    {
+      "slug": "set-matrix-zeroes",
+      "why": "Another matrix walk, where the extra space is the interesting part."
+    }
+  ],
+  "statement": "A square matrix is **lower triangular** when every entry **above** its main diagonal is 0. Row `i`, column `j` is above the diagonal when `j > i`. The entries on and below the diagonal can be anything, zeros included.\n\nWrite `is_lower_triangular(matrix)`. `matrix` is a list of `n` rows, each a list of `n` numbers.\n\n- `1 <= n <= 500`\n\n**Examples**\n\n```python\nis_lower_triangular([[1, 0, 0],\n                     [4, 5, 0],\n                     [7, 8, 9]])    # True\nis_lower_triangular([[1, 2],\n                     [0, 3]])       # False\nis_lower_triangular([[5]])          # True\n```\n\nHow many cells must you look at, and is O(n²) slow for an n × n matrix?",
+  "starter": "def is_lower_triangular(matrix):\n    \"\"\"True if every entry above the main diagonal is 0.\"\"\"\n    ...\n",
+  "tests": [
+    "assert is_lower_triangular([[1, 0, 0], [4, 5, 0], [7, 8, 9]]) is True",
+    "assert is_lower_triangular([[1, 2], [0, 3]]) is False, \"matrix[0][1] is above the diagonal and is not 0\"",
+    "assert is_lower_triangular([[5]]) is True",
+    "assert is_lower_triangular([[0, 0], [0, 0]]) is True, \"all zeros is lower triangular\"",
+    "assert is_lower_triangular([[0, 0], [3, 0]]) is True, \"the diagonal may be 0\"",
+    "assert is_lower_triangular([[1, 0, 0], [0, 1, 0], [0, 0, 1]]) is True",
+    "assert is_lower_triangular([[1, 0, 7], [0, 1, 0], [0, 0, 1]]) is False, \"the top-right corner is above the diagonal\"",
+    "assert is_lower_triangular([[1, 0, 0], [2, 3, 4], [5, 6, 7]]) is False, \"matrix[1][2] is just above the diagonal\"",
+    "assert is_lower_triangular([[-1, 0], [-2, -3]]) is True",
+    "n = 500\nbig = [[(i + j + 1) if j <= i else 0 for j in range(n)] for i in range(n)]",
+    "assert is_lower_triangular(big) is True, \"a 500 x 500 lower triangular matrix\"",
+    "big[0][n - 1] = 1",
+    "assert is_lower_triangular(big) is False",
+    "big[0][n - 1] = 0\nbig[n - 2][n - 1] = -5",
+    "assert is_lower_triangular(big) is False"
+  ],
+  "hints": [
+    "The cells above the diagonal of row `i` are columns `i + 1` to `n - 1`.",
+    "Two loops: `i` over the rows, `j` from `i + 1` to `n - 1`. Return `False` at the first non-zero.",
+    "That visits n(n - 1) / 2 cells: O(n²) time, O(1) extra space. The matrix itself has n² numbers, so this is linear in the size of the input."
+  ],
+  "solution": "def is_lower_triangular(matrix):\n    n = len(matrix)\n    for i in range(n):\n        for j in range(i + 1, n):     # the cells right of the diagonal\n            if matrix[i][j] != 0:\n                return False\n    return True\n",
+  "explanation": "**The idea.** Only the cells above the diagonal matter: in row `i`, the columns from `i + 1` to the end. Walk them and stop at the first non-zero.\n\n**Complexity.** The loop visits n(n - 1) / 2 cells, O(n²), and stops early when it finds a non-zero. O(1) extra space. O(n²) sounds slow, but the input itself is n² numbers: reading it once is O(n²), so this is **linear in the size of the input**. When you judge a complexity, ask what n measures. For n = 500 that is about 125,000 checks.\n\n**Mistakes to avoid.** Starting `j` at `i`, which also checks the diagonal and rejects any matrix with a non-zero on it (including the identity). Checking below the diagonal (`j < i`) instead of above. Starting `j` at `i + 2`, which skips the cells right next to the diagonal."
+}

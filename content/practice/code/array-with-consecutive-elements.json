@@ -1,0 +1,51 @@
+{
+  "title": "Array with Consecutive Elements",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/05-time-complexity-2/README.md",
+  "description": "Tell whether a list holds a run of consecutive whole numbers in any order, with no repeats, in one pass.",
+  "related": [
+    {
+      "slug": "longest-consecutive-sequence",
+      "why": "The harder version: the longest run of consecutive values hidden in any list."
+    },
+    {
+      "slug": "missing-number",
+      "why": "A run of 0 to n with one value missing: find it in O(1) extra space."
+    },
+    {
+      "slug": "count-duplicates",
+      "why": "Repeats are what break a run here; counting them is the next problem."
+    },
+    {
+      "slug": "contains-duplicate",
+      "why": "The repeat check on its own, with a set."
+    }
+  ],
+  "statement": "Write `is_consecutive(nums)`. Return `True` if the values of `nums` are distinct and, in some order, form a run of consecutive whole numbers (like 4, 5, 6, 7). Otherwise return `False`.\n\n- `1 <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- The list is in no particular order.\n\n**Examples**\n\n```python\nis_consecutive([5, 2, 3, 4])     # True\nis_consecutive([1, 2, 4])        # False (no 3)\nis_consecutive([1, 2, 2, 3])     # False (2 twice)\nis_consecutive([1, 3, 3, 4])     # False\nis_consecutive([7])              # True\n```\n\nAim for O(n) time. What extra space does your answer use, and could you use O(1) extra space if you were allowed to reorder the list?",
+  "starter": "def is_consecutive(nums):\n    \"\"\"True if nums is a run like 4, 5, 6, 7 in any order.\"\"\"\n    ...\n",
+  "tests": [
+    "assert is_consecutive([5, 2, 3, 4]) is True",
+    "assert is_consecutive([1, 2, 4]) is False, \"3 is missing\"",
+    "assert is_consecutive([1, 2, 2, 3]) is False, \"a repeated value is not allowed\"",
+    "assert is_consecutive([1, 3, 3, 4]) is False, \"max - min + 1 equals the length, but 3 repeats and 2 is missing\"",
+    "assert is_consecutive([7]) is True, \"one value is a run of length 1\"",
+    "assert is_consecutive([-2, 0, -1]) is True, \"negative numbers\"",
+    "assert is_consecutive([10, 11]) is True",
+    "assert is_consecutive([11, 10, 13]) is False",
+    "assert is_consecutive([4, 4]) is False",
+    "assert is_consecutive([3, 1, 2, 5, 4, 4]) is False",
+    "assert is_consecutive([-10**9, -10**9 + 1]) is True",
+    "import random\nrng = random.Random(3)\nrun = list(range(-50_000, 50_000))\nrng.shuffle(run)",
+    "assert is_consecutive(run) is True, \"a shuffled run of 100,000 values\"",
+    "run[123] = run[456]",
+    "assert is_consecutive(run) is False, \"one value repeated in a list of 100,000\""
+  ],
+  "hints": [
+    "If the values are a run with no repeats, the largest minus the smallest is exactly `len(nums) - 1`.",
+    "That test alone is not enough: [1, 3, 3, 4] passes it. You also need \"no value repeats\".",
+    "`max(nums) - min(nums) + 1 == len(nums)` and `len(set(nums)) == len(nums)`: O(n) time, O(n) extra space for the set. Sorting a copy and checking each step is +1 is O(n log n) time instead."
+  ],
+  "solution": "def is_consecutive(nums):\n    n = len(nums)\n    spans_n = max(nums) - min(nums) + 1 == n    # the right width\n    distinct = len(set(nums)) == n              # and no repeats\n    return spans_n and distinct\n",
+  "explanation": "**The idea.** n distinct whole numbers form a run exactly when the largest minus the smallest is n - 1: n distinct values cannot fit in a narrower range, and if the range is exactly n wide, every slot in it must be filled. So check two things: the width, from the minimum and the maximum, and that there are no repeats, with a set.\n\n**Complexity.** O(n) time: `max`, `min` and building the set are one pass each. O(n) extra space for the set.\n\n**With O(1) extra space.** If you may reorder the list, sort it in place and check that each value is the one before it plus 1: O(n log n) time, and the sort's own extra space (Python's sort can use up to n/2 extra slots while it merges). That is the time-for-memory trade from the lecture.\n\n**Mistakes to avoid.** Checking only the width: [1, 3, 3, 4] has width 4 and 4 values, but it repeats 3 and misses 2. Checking only for repeats: [1, 2, 4] has none. Off by one in the width: a run from 4 to 7 has 7 - 4 + 1 = 4 values, not 3."
+}

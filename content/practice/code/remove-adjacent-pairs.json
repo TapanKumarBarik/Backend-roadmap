@@ -1,0 +1,49 @@
+{
+  "title": "Remove Adjacent Pairs",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/05-time-complexity-2/README.md",
+  "description": "An online-assessment problem: cancel equal neighbouring letters until none are left, in amortised O(n) with a list used as a stack.",
+  "related": [
+    {
+      "slug": "valid-parentheses",
+      "why": "The same stack: each closing bracket cancels the opening one on top."
+    },
+    {
+      "slug": "min-stack",
+      "why": "A stack that answers one more question in O(1)."
+    },
+    {
+      "slug": "queue-using-two-stacks",
+      "why": "Another structure that is O(1) amortised, though one call can move everything."
+    },
+    {
+      "slug": "count-close-pairs",
+      "why": "The same accounting: each element is touched a constant number of times in total."
+    }
+  ],
+  "statement": "A string of lowercase letters is cleaned by repeatedly removing **two equal letters that stand next to each other**. Removing a pair can bring two new letters together, which may then cancel too. Keep going until no two neighbouring letters are equal.\n\nWrite `remove_adjacent_pairs(s)` that returns the cleaned string. The result is the same whatever order you remove the pairs in.\n\n- `1 <= len(s) <= 2 * 10**5`, lowercase letters only.\n\n**Examples**\n\n```python\nremove_adjacent_pairs(\"abbaca\")    # \"ca\"\nremove_adjacent_pairs(\"aabbcc\")    # \"\"\nremove_adjacent_pairs(\"abc\")       # \"abc\"\nremove_adjacent_pairs(\"abba\")      # \"\"\n```\n\nIn \"abbaca\", removing \"bb\" gives \"aaca\"; removing \"aa\" gives \"ca\".\n\nSearching the string for a pair, removing it and starting again is correct, but each round is O(n) and there can be n / 2 rounds: O(n²). The tests include strings of 200,000 letters, and a run that takes too long is stopped. Make it O(n).",
+  "starter": "def remove_adjacent_pairs(s):\n    \"\"\"Cancel equal neighbouring letters until none are left.\"\"\"\n    ...\n",
+  "tests": [
+    "assert remove_adjacent_pairs(\"abbaca\") == \"ca\"",
+    "assert remove_adjacent_pairs(\"aabbcc\") == \"\"",
+    "assert remove_adjacent_pairs(\"abc\") == \"abc\", \"nothing to remove\"",
+    "assert remove_adjacent_pairs(\"abba\") == \"\", \"removing bb brings the two a's together\"",
+    "assert remove_adjacent_pairs(\"a\") == \"a\"",
+    "assert remove_adjacent_pairs(\"aa\") == \"\"",
+    "assert remove_adjacent_pairs(\"aaa\") == \"a\", \"three equal letters leave one\"",
+    "assert remove_adjacent_pairs(\"azxxzy\") == \"ay\"",
+    "def slow(s):\n    changed = True\n    while changed:\n        changed = False\n        for i in range(len(s) - 1):\n            if s[i] == s[i + 1]:\n                s = s[:i] + s[i + 2:]\n                changed = True\n                break\n    return s\nimport random\nrng = random.Random(5)\nfor _ in range(400):\n    s = \"\".join(rng.choice(\"ab\") for _ in range(rng.randint(1, 16)))\n    assert remove_adjacent_pairs(s) == slow(s), f\"s = {s!r}: expected {slow(s)!r}\"",
+    "assert remove_adjacent_pairs(\"ab\" * 50_000 + \"ba\" * 50_000) == \"\", \"200,000 letters that cancel from the middle outwards, one pair at a time\"",
+    "assert remove_adjacent_pairs(\"abc\" * 60_000) == \"abc\" * 60_000, \"180,000 letters with nothing to remove\"",
+    "assert remove_adjacent_pairs(\"a\" * 200_000) == \"\"",
+    "assert remove_adjacent_pairs(\"a\" * 199_999) == \"a\""
+  ],
+  "hints": [
+    "Read the letters from left to right and keep the cleaned result so far. A new letter can only cancel with the **last** letter of that result.",
+    "Keep the result in a list used as a stack. If the new letter equals the top, pop the top (the pair cancels); otherwise push the new letter.",
+    "Each letter is pushed once and popped at most once, so the total work is at most 2n operations: O(n), even though one letter can trigger a long chain of cancellations. Join the stack into a string at the end."
+  ],
+  "solution": "def remove_adjacent_pairs(s):\n    stack = []                        # the cleaned letters so far\n    for ch in s:\n        if stack and stack[-1] == ch:\n            stack.pop()               # ch cancels the letter before it\n        else:\n            stack.append(ch)\n    return \"\".join(stack)\n",
+  "explanation": "**The idea.** Read the string from left to right, keeping the cleaned result of everything read so far. That result has no equal neighbours, so a new letter can only cancel with its **last** letter. If it matches, both disappear (pop); otherwise the new letter joins the end (push). A Python list (or JavaScript array) is a natural stack: `append` and `pop` work at the end in O(1) amortised.\n\n**Why it is O(n): an amortised argument.** One letter can set off a long chain: in \"abccba\", the second \"c\" cancels the first, and then \"b\" and \"a\" do too as they arrive. But count the work in total, not per letter: every letter is pushed exactly once and popped at most once. So the whole run does at most 2n stack operations: O(n) time. This is the aggregate method from the lecture, the same reasoning as the two pointers and the doubling list.\n\n**Complexity.** O(n) time, O(n) extra space for the stack (which also becomes the answer).\n\n**Why the slow way is O(n²).** Removing one pair means building a new string, O(n), and \"ab\" × 50,000 + \"ba\" × 50,000 has only one pair at a time, in the middle: 100,000 rounds of O(n) work. That is the input the large test uses, as an online assessment would.\n\n**Mistakes to avoid.** Comparing with the previous letter of the **input** instead of the top of the stack, which misses cancellations that a removal creates (\"abba\"). Building the result with `result = result[:-1]` or `result + ch` on a string, which copies it every time. Returning the stack reversed."
+}

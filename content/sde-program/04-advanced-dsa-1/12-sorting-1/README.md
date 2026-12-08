@@ -19,7 +19,7 @@
 |---|---|---|---|
 | Wave Array | Code | Easy | *Soon* |
 | Kth Smallest Element | Code | Easy | *Soon* |
-| Array with consecutive elements | Code | Very Easy | *Soon* |
+| Array with consecutive elements | Code | Very Easy | [Solve it now](/practice/code/array-with-consecutive-elements/) |
 | Chocolate Distribution | Code | Easy | *Soon* |
 | Merge Two Sorted Arrays | Code | Very Easy | [Solve it now](/practice/code/merge-sorted-array/) |
 | MaxMod | Code | Very Easy | *Soon* |
