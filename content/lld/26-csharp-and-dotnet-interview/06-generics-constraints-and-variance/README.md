@@ -55,31 +55,20 @@ Candidates often stumble by responding:
 
 Given that `Dog` derives from `Animal`:
 
+**1. Class Inheritance & Covariance (`out T`)**
+
 ```mermaid
 flowchart TD
-    subgraph BaseHierarchy["Class Inheritance (Underlying Types)"]
-        AnimalClass["Animal (Base Class)"]
-        DogClass["Dog (Derived Class)"]
-        DogClass -->|"inherits from"| AnimalClass
-    end
+    DogClass["Dog (Derived)"] -->|"inherits from"| AnimalClass["Animal (Base)"]
+    ProducerDog["IProducer<Dog>"] -->|"assignable to (out T)"| ProducerAnimal["IProducer<Animal>"]
+```
 
-    subgraph CovarianceFlow["Covariance (out T): Preserves Hierarchy"]
-        ProducerDog["IProducer<Dog>"]
-        ProducerAnimal["IProducer<Animal>"]
-        ProducerDog -->|"assignable to (out T)"| ProducerAnimal
-    end
+**2. Contravariance (`in T`) & Invariance**
 
-    subgraph ContravarianceFlow["Contravariance (in T): Reverses Hierarchy"]
-        ConsumerAnimal["IConsumer<Animal>"]
-        ConsumerDog["IConsumer<Dog>"]
-        ConsumerAnimal -->|"assignable to (in T)"| ConsumerDog
-    end
-
-    subgraph InvarianceFlow["Invariance: No Assignment Allowed"]
-        ListDog["List<Dog>"]
-        ListAnimal["List<Animal>"]
-        ListDog -.->|"COMPILER ERROR: Invariant"| ListAnimal
-    end
+```mermaid
+flowchart TD
+    ConsumerAnimal["IConsumer<Animal>"] -->|"assignable to (in T)"| ConsumerDog["IConsumer<Dog>"]
+    ListDog["List<Dog>"] -.->|"COMPILER ERROR: Invariant"| ListAnimal["List<Animal>"]
 ```
 
 ### Complete Generic Constraints Taxonomy

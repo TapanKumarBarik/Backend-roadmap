@@ -13,7 +13,7 @@
 ## 1. Visual Mental Model: Order Lifecycle & Terminal States
 
 ```mermaid
-flowchart LR
+flowchart TD
     CREATED["CREATED"] -->|"pay()"| PAID["PAID"]
     CREATED -->|"cancel()"| CANCELLED["CANCELLED\n(Terminal)"]
     PAID -->|"ship()"| SHIPPED["SHIPPED"]
@@ -41,20 +41,32 @@ An e-commerce checkout service stored `order.status` as a plain string column up
 2. Both handlers read `status == "PAID"` from PostgreSQL, passed their `if status == "PAID":` checks, and overwrote each other—shipping the `$650` electronics item **and** issuing a full refund.
 3. Worse, a duplicate payment-gateway webhook re-delivered `PAY` on a `DELIVERED` order, resetting `status` back to `PAID` and triggering a second warehouse pick ticket.
 
+**Step 1: Warehouse Ship Wins Optimistic Lock**
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant WH as Warehouse Worker
-    participant Cust as Customer Refund API
-    participant FSM as OrderFSM (version=2, state=PAID)
-    participant DB as Orders DB (Optimistic Lock)
+    participant FSM as OrderFSM (v2, PAID)
+    participant DB as Orders DB (Lock)
 
     WH->>FSM: apply(SHIP, expected_version=2)
-    Cust->>FSM: apply(REFUND, expected_version=2)
-    FSM->>DB: UPDATE ... SET state=SHIPPED, version=3 WHERE version=2
+    FSM->>DB: UPDATE ... SET state=SHIPPED, v=3 WHERE v=2
     DB-->>FSM: 1 row updated (Success!)
-    FSM->>DB: UPDATE ... SET state=REFUNDED, version=3 WHERE version=2
-    DB-->>FSM: 0 rows updated -> OptimisticLockError (409 Conflict)!
+```
+
+**Step 2: Concurrent Customer Refund Rejected**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Cust as Customer Refund API
+    participant FSM as OrderFSM (v2, PAID)
+    participant DB as Orders DB (Lock)
+
+    Cust->>FSM: apply(REFUND, expected_version=2)
+    FSM->>DB: UPDATE ... SET state=REFUNDED, v=3 WHERE v=2
+    DB-->>FSM: 0 rows -> OptimisticLockError (409 Conflict)!
     Note over Cust,DB: Double-action prevented! Warehouse shipped · Refund rejected.
 ```
 

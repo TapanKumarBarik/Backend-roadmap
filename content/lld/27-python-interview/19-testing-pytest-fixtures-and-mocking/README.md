@@ -27,11 +27,9 @@
 
 ```mermaid
 flowchart TD
-  T["test_checkout(order_service, gateway_mock)"] --> F1["fixture: gateway_mock<br/>(Mock(spec=Gateway))"]
-  T --> F2["fixture: order_service<br/>(uses gateway_mock)"]
-  F1 --> F2
-  F2 -->|"setup → yield value → teardown"| T
-  T --> A["act → assert (plain assert)"]
+  F1["fixture: gateway_mock (Mock(spec=Gateway))"] --> F2["fixture: order_service (uses gateway_mock)"]
+  F2 -->|"setup -> yield value -> teardown"| T["test_checkout(order_service, gateway_mock)"]
+  T --> A["act -> assert (plain assert)"]
 ```
 
 ```mermaid

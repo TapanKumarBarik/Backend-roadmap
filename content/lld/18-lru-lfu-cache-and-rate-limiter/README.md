@@ -36,23 +36,34 @@ That ladder is the interview. Each rung adds one idea:
 
 **The smells:** a `list.remove(key)` in the cache (O(n)); `time.time()` baked into the limiter; `GET tokens` → compute → `SET tokens` against Redis.
 
+**LRU: Map + Doubly Linked List**
+
 ```mermaid
-flowchart LR
-  subgraph LRU["LRU: map + doubly linked list"]
-    M["map: key to node"] -.-> N1
-    H["HEAD sentinel<br/>most recent side"] <--> N1["node k3"] <--> N2["node k1"] <--> N3["node k2"] <--> T["TAIL sentinel<br/>evict from here"]
-  end
-  subgraph LFU["LFU: frequency buckets"]
-    MF["min_freq = 1"] --> B1["freq 1: k5 oldest to newest"]
-    B1 --> B2["freq 2: k1, k3"]
-    B2 --> B5["freq 5: k9"]
-  end
-  subgraph RL["Token bucket"]
-    Rq["request(key)"] --> Ref["refill: tokens = min(cap, tokens + dt * rate)"]
-    Ref --> Dec{"tokens >= 1?"}
-    Dec -->|yes| Ok["tokens -= 1, allow"]
-    Dec -->|no| No["reject: 429"]
-  end
+flowchart TD
+  M["map: key to node"] -.-> N1["node k3"]
+  H["HEAD sentinel (MRU)"] <--> N1
+  N1 <--> N2["node k1"]
+  N2 <--> N3["node k2"]
+  N3 <--> T["TAIL sentinel (evict)"]
+```
+
+**LFU: Frequency Buckets**
+
+```mermaid
+flowchart TD
+  MF["min_freq = 1"] --> B1["freq 1: k5 (oldest to newest)"]
+  B1 --> B2["freq 2: k1, k3"]
+  B2 --> B5["freq 5: k9"]
+```
+
+**Token Bucket Rate Limiter**
+
+```mermaid
+flowchart TD
+  Rq["request(key)"] --> Ref["refill: tokens = min(cap, tokens + dt * rate)"]
+  Ref --> Dec{"tokens >= 1?"}
+  Dec -->|yes| Ok["tokens -= 1, allow"]
+  Dec -->|no| No["reject: 429"]
 ```
 
 ---

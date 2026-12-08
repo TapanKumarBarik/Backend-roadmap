@@ -35,54 +35,79 @@ During a live multiplayer casual-gaming tournament (50,000+ concurrent casual ro
 
 ## Architecture & Turn Flow
 
+**Step 1: Roll & Jump Resolution**
+
 ```mermaid
-flowchart LR
+flowchart TD
     P["Player (Deque Head)"] -->|"1. roll()"| D["IDice / Dice"]
     D -->|"roll: int"| B["Board.next_pos(pos, roll)"]
     B -->|"pos + roll > size"| STAY["Stay at pos"]
-    B -->|"pos + roll <= size"| J{"In jumps?"}
+    B -->|"pos + roll <= size"| J(["In jumps?"])
     J -->|"Yes (Snake/Ladder)"| JMP["Resolve jump target"]
     J -->|"No"| NORM["Land on pos + roll"]
-    JMP --> WIN{"pos == size?"}
-    NORM --> WIN
-    STAY --> REQUEUE["Enqueue Player"]
-    WIN -->|"Yes"| WINNER["Return Winner!"]
-    WIN -->|"No"| REQUEUE
 
     style P fill:#1e3a5f,stroke:#60a5fa,color:#f8fafc
     style D fill:#312e81,stroke:#a78bfa,color:#f8fafc
     style B fill:#065f46,stroke:#34d399,color:#f8fafc
-    style WINNER fill:#14532d,stroke:#4ade80,color:#f8fafc
     style STAY fill:#78350f,stroke:#fbbf24,color:#f8fafc
 ```
+
+**Step 2: Win Check & Requeue**
+
+```mermaid
+flowchart TD
+    POS["Updated pos"] --> WIN(["pos == size?"])
+    WIN -->|"Yes"| WINNER["Return Winner!"]
+    WIN -->|"No"| REQUEUE["Enqueue Player"]
+
+    style WINNER fill:#14532d,stroke:#4ade80,color:#f8fafc
+```
+
+**Step 1: Dequeue Player & Roll Dice**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Game as SnakeLadderGame
+    participant Queue as Deque~Player~
+    participant Dice as IDice
+
+    Game->>Queue: popleft() -> player
+    Game->>Dice: roll()
+    Dice-->>Game: steps (e.g., 4)
+```
+
+**Step 2: Board Move Resolution**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Game as SnakeLadderGame
+    participant Board as Board
+
+    Game->>Board: next_pos(player.pos, 4)
+    alt Overshoots Board.size
+        Board-->>Game: player.pos (unchanged)
+    else Lands on Snake/Ladder
+        Board-->>Game: jumps[nxt]
+    else Normal Tile
+        Board-->>Game: nxt
+    end
+```
+
+**Step 3: Win Check & Turn End**
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor Client
     participant Game as SnakeLadderGame
-    participant Queue as Deque~Player~
-    participant Dice as IDice
-    participant Board as Board
 
-    Client->>Game: play()
-    loop While turns < max_turns
-        Game->>Queue: popleft() -> player
-        Game->>Dice: roll()
-        Dice-->>Game: steps (e.g., 4)
-        Game->>Board: next_pos(player.pos, 4)
-        alt Overshoots Board.size
-            Board-->>Game: player.pos (unchanged)
-        else Lands on Snake/Ladder
-            Board-->>Game: jumps[nxt]
-        else Normal Tile
-            Board-->>Game: nxt
-        end
-        alt player.pos == Board.size
-            Game-->>Client: Winner(player)
-        else Continue
-            Game->>Queue: append(player)
-        end
+    Client->>Game: play() [loop turns < max_turns]
+    alt player.pos == Board.size
+        Game-->>Client: Winner(player)
+    else Continue
+        Note over Game: Re-enqueue player to Deque
     end
 ```
 

@@ -705,15 +705,24 @@ Console.WriteLine($"Sum is {a + b}");   // with 5 and 6: Sum is 11
 
 ## 10. Visual summary
 
+**Part 1: Numbers & Strings**
+
 ```mermaid
-flowchart LR
-  A["Value you have"] --> B{"What type?"}
+flowchart TD
+  A["Value you have"] --> B{"Numeric or text?"}
   B -->|"int / float"| C["+ - * / // % **<br/>round abs divmod"]
   B -->|"str"| D["index, slice,<br/>methods, f-strings"]
-  B -->|"bool"| E["and or not"]
-  B -->|"None"| F["is None"]
   C --> G["convert: int() float() str()"]
   D --> G
+```
+
+**Part 2: Booleans & None**
+
+```mermaid
+flowchart TD
+  A["Value you have"] --> B{"Truth or empty?"}
+  B -->|"bool"| E["and or not"]
+  B -->|"None"| F["is None"]
 ```
 
 ```text

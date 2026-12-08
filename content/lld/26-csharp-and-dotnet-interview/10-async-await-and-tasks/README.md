@@ -57,41 +57,49 @@ This pattern causes two severe failure modes:
 
 When you write `await client.GetStringAsync(url)`, your method is dissected into discrete states:
 
+**Step 1: Synchronous Fast-Path vs. Async Yield**
+
 ```mermaid
 flowchart TD
-    Start["Caller invokes MethodAsync()"] --> SyncPart["Synchronous execution begins on Caller Thread\n(State = -1)"]
-    SyncPart --> IsCompleted{"Is Task already completed?\n(e.g., cached in memory)"}
+    Start["MethodAsync() called (State = -1)"] --> IsCompleted["Task already completed?"]
+    IsCompleted -->|"Yes (Fast-Path)"| DirectReturn["Return result immediately (no ThreadPool)"]
+    IsCompleted -->|"No (Async)"| SaveState["Capture Context, State = 0 -> Yield to Caller"]
+```
 
-    IsCompleted -->|Yes: Synchronous Fast-Path| DirectReturn["Extract result immediately\nNo context switch\nNo ThreadPool dispatch"]
-    IsCompleted -->|No: Asynchronous Path| SaveState["Capture ExecutionContext / SynchronizationContext\nSet State = 0\nRegister MoveNext() as Continuation"]
-    
-    SaveState --> YieldThread["Thread yields and returns control to Caller\n(Thread is free to process other HTTP requests/UI events)"]
-    
-    YieldThread -.-> HardwareWait["Hardware I/O: Socket / Kernel NIC / IOCP\nZERO THREADS RUNNING"]
-    
-    HardwareWait -.-> HardwareDone["Hardware packet arrives\nKernel posts completion to ThreadPool IOCP"]
-    HardwareDone --> Resumption["ThreadPool worker wakes up\nExecutes MoveNext()\nRestores locals from state machine struct\nState = -2 (Done)"]
-    Resumption --> ReturnResult["Returns Task result to downstream awaiter"]
+**Step 2: Hardware I/O & IOCP Resumption**
+
+```mermaid
+flowchart TD
+    HardwareWait["Hardware I/O (NIC / IOCP) — ZERO threads running"] --> HardwareDone["I/O completes -> Kernel posts to ThreadPool IOCP"]
+    HardwareDone --> Resumption["ThreadPool worker runs MoveNext(), State = -2 (Done)"]
+    Resumption --> ReturnResult["Returns Task result to awaiter"]
 ```
 
 ### The SynchronizationContext Deadlock Mechanics
 
 Why `.Result` hangs forever in environments with a single-threaded message pump:
 
+**Step 1: UI Thread Blocks on `.Result`**
+
 ```mermaid
 sequenceDiagram
-    participant UI as "UI Thread (SynchronizationContext)"
-    participant Worker as "Background Task / I/O"
-    
-    UI->>UI: Calls ButtonClick()
+    participant UI as UI Thread (SyncContext)
+    participant Worker as Background Task / I/O
     UI->>Worker: Starts DownloadAsync()
     Worker-->>UI: Returns incomplete Task
-    UI->>UI: Calls task.Wait() or task.Result
-    Note over UI: UI Thread BLOCKED waiting for Task completion!
+    UI->>UI: Calls task.Wait() or .Result
+    Note over UI: UI Thread BLOCKED waiting for Task!
+```
+
+**Step 2: Continuation Deadlocks**
+
+```mermaid
+sequenceDiagram
+    participant Worker as Background Task / I/O
+    participant UI as UI Thread (SyncContext)
     Worker->>Worker: I/O completes on kernel thread
-    Worker->>UI: Continuation posted to captured SynchronizationContext
-    Note over UI,Worker: Continuation queues up, waiting for UI thread to become free!
-    Note over UI,Worker: DEADLOCK: UI thread waits for Task, and Task continuation waits for UI thread!
+    Worker->>UI: Posts continuation to captured SyncContext
+    Note over UI,Worker: DEADLOCK — UI waits for Task, Task waits for UI
 ```
 
 ---

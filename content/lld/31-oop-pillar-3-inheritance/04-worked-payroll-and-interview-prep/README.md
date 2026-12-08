@@ -6,8 +6,11 @@
 
 Requirement: three kinds of employee. Everyone has a name and base salary. A manager gets a bonus per report. An engineer gets a level multiplier. An intern has a fixed stipend. A `Payroll` totals everything and does not care which kind it holds.
 
+**Employee Hierarchy (Manager & Engineer):**
+
 ```mermaid
 classDiagram
+  direction TB
   class Employee {
     <<abstract>>
     +str name
@@ -23,15 +26,40 @@ classDiagram
     -int level
     +monthly_pay() float
   }
+  Employee <|-- Manager
+  Employee <|-- Engineer
+```
+
+**Employee Hierarchy (Intern):**
+
+```mermaid
+classDiagram
+  direction LR
+  class Employee {
+    <<abstract>>
+    +str name
+    #float base
+    +monthly_pay()* float
+  }
   class Intern {
     +monthly_pay() float
   }
+  Employee <|-- Intern
+```
+
+**Payroll Consumer:**
+
+```mermaid
+classDiagram
+  direction LR
   class Payroll {
     +total(staff) float
   }
-  Employee <|-- Manager
-  Employee <|-- Engineer
-  Employee <|-- Intern
+  class Employee {
+    <<abstract>>
+    +monthly_pay()* float
+    +describe() str
+  }
   Payroll ..> Employee : uses
 ```
 

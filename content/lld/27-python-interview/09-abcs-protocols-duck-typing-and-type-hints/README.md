@@ -23,13 +23,22 @@
 - *"Do type hints affect runtime? How would you validate input?"*
 - *"Why do dependency-injected services in Python often take a `Protocol`?"*
 
+**Step 1: Shared Implementation Check**
+
 ```mermaid
 flowchart TD
-  Need["I need 'something with .charge()'"] --> Q1{"Do subclasses share\nimplementation / state?"}
-  Q1 -- yes --> ABC["ABC + abstractmethod\n(nominal, enforced at instantiation)"]
-  Q1 -- no --> Q2{"Third-party / unrelated\nclasses should qualify?"}
-  Q2 -- yes --> Proto["Protocol\n(structural, checked by mypy/pyright)"]
-  Q2 -- no --> Duck["Plain duck typing\n+ docs/tests"]
+  Need["Need 'something with .charge()'"] --> Q1["Share implementation or state?"]
+  Q1 -- yes --> ABC["ABC + abstractmethod (nominal)"]
+  Q1 -- no --> Next["Check structural typing"]
+```
+
+**Step 2: Structural vs Duck Typing**
+
+```mermaid
+flowchart TD
+  Next["No shared base needed"] --> Q2["Third-party classes must qualify?"]
+  Q2 -- yes --> Proto["Protocol (structural, mypy/pyright)"]
+  Q2 -- no --> Duck["Plain duck typing + docs/tests"]
 ```
 
 ---

@@ -280,9 +280,9 @@ Use two questions. Ask both.
 ```mermaid
 flowchart TD
   A["Does A keep a field of B?"] -->|no| D["Dependency"]
-  A -->|yes| B{"Is B a part of A?"}
+  A -->|yes| B(["Is B a part of A?"])
   B -->|no| C["Association"]
-  B -->|yes| E{"Does B die with A<br/>and have one owner?"}
+  B -->|yes| E(["Does B die with A and have one owner?"])
   E -->|yes| F["Composition"]
   E -->|no| G["Aggregation"]
 ```

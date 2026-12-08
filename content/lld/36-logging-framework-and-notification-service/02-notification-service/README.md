@@ -12,22 +12,34 @@
 
 ## 1. Visual Mental Model: The Notification Dispatch Pipeline
 
+**Step 1: Idempotency & Preference Gates**
+
 ```mermaid
-flowchart LR
-    REQ["NotificationRequest\n(idempotency_key, category)"] --> DEDUP{"Already Sent?"}
+flowchart TD
+    REQ["NotificationRequest\n(idempotency_key, category)"] --> DEDUP(["Already Sent?"])
     DEDUP -- Yes --> SKIP["Return Cached Ack"]
-    DEDUP -- No --> PREF{"Marketing Opt-Out?"}
+    DEDUP -- No --> PREF(["Marketing Opt-Out?"])
     PREF -- "Yes (Marketing)" --> DROP["Suppress"]
-    PREF -- "Allowed / Transactional" --> TPL["TemplateRenderer"]
-    TPL --> ROUTER["ChannelRouter\n(Email / SMS / Push)"]
-    ROUTER -- "Retry Exhausted" --> DLQ["Dead-Letter Queue"]
+    PREF -- "Allowed / Transactional" --> NEXT["Proceed to Step 2"]
 
     classDef fast fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
     classDef mid fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
-    classDef warn fill:#ef4444,stroke:#b91c1c,stroke-width:2px,color:#fff;
 
     class SKIP,DROP fast;
-    class REQ,DEDUP,PREF,TPL,ROUTER mid;
+    class REQ,DEDUP,PREF,NEXT mid;
+```
+
+**Step 2: Template Rendering, Routing & DLQ**
+
+```mermaid
+flowchart TD
+    TPL["TemplateRenderer"] --> ROUTER["ChannelRouter\n(Email / SMS / Push)"]
+    ROUTER -- "Retry Exhausted" --> DLQ["Dead-Letter Queue"]
+
+    classDef mid fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+    classDef warn fill:#ef4444,stroke:#b91c1c,stroke-width:2px,color:#fff;
+
+    class TPL,ROUTER mid;
     class DLQ warn;
 ```
 
@@ -42,20 +54,30 @@ An e-commerce platform's SMS gateway experienced a 3-second latency spike during
 3. Users received 3–4 conflicting 6-digit codes within 5 seconds, locking out their accounts, while the tight retry loop tripled outbound SMS traffic and triggered a `$14,000` overage bill.
 4. Worse, a recent "Unsubscribe All" migration blocked `TRANSACTIONAL` password resets alongside `MARKETING` promos.
 
+**Step 1: Initial Dispatch & Provider Timeout**
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant Auth as AuthService
     participant Notif as NotificationService
     participant Dedup as IdempotencyStore
-    participant SMS as Twilio / SMS Provider
-
     Auth->>Notif: dispatch(key="otp:u42:991", TRANSACTIONAL)
     Notif->>Dedup: Check key "otp:u42:991" -> MISS
+```
+
+**Step 2: Idempotent Retry & Dedup Mark**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Notif as NotificationService
+    participant SMS as Twilio / SMS
+    participant Dedup as IdempotencyStore
     Notif->>SMS: POST /send (Attempt 1)
-    SMS-->>Notif: 504 Timeout (Provider actually queued it!)
+    SMS-->>Notif: 504 Timeout (Provider queued it!)
     Note over Notif: Exponential Backoff + Jitter (200ms + rand)
-    Notif->>SMS: POST /send (Attempt 2, same Idempotency-Key header)
+    Notif->>SMS: POST /send (Attempt 2, same Idempotency-Key)
     SMS-->>Notif: 200 OK (Provider deduplicates!)
     Notif->>Dedup: Mark "otp:u42:991" = SENT (TTL 24h)
 ```

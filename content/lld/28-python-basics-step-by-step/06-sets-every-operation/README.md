@@ -55,7 +55,7 @@
 ```
 
 ```mermaid
-flowchart LR
+flowchart TD
   Q["is 'bob' in the set?"] --> H["hash('bob')"]
   H --> B["jump to bucket 1"]
   B --> R["found: True"]

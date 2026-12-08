@@ -41,17 +41,27 @@ In Python, list comprehensions `[x * 2 for x in items]` are **eager** (they allo
 
 Meanwhile, .NET generics are **reified**: `List<int>` stores raw 32-bit integers contiguously in memory, whereas Java erases generics to `Object` and Python stores arrays of `PyObject*` pointers.
 
+**Step 1: Lazy Deferred Execution**
+
 ```mermaid
-flowchart LR
+flowchart TD
     SRC["List<Order> (In-Memory)"] -->|"Where(o => o.Paid)"| DEFER["IEnumerable<Order> (Lazy Recipe)"]
     DEFER -->|"First foreach"| RUN1["Executes Predicate"]
     DEFER -->|"Second .Count()"| RUN2["Re-Executes Predicate!"]
-    DEFER -->|".ToList()"| MAT["Materialized List<Order> (Cached)"]
-    MAT -->|"Any() + foreach"| SAFE["Iterates Cached Memory O(1) setup"]
 
     style SRC fill:#1e3a5f,stroke:#60a5fa,color:#f8fafc
     style DEFER fill:#78350f,stroke:#fbbf24,color:#f8fafc
     style RUN2 fill:#7f1d1d,stroke:#f87171,color:#f8fafc
+```
+
+**Step 2: Materialized Cache (`.ToList()`)**
+
+```mermaid
+flowchart TD
+    DEFER["IEnumerable<Order> (Lazy Recipe)"] -->|".ToList()"| MAT["Materialized List<Order> (Cached)"]
+    MAT -->|"Any() + foreach"| SAFE["Iterates Cached Memory O(1) setup"]
+
+    style DEFER fill:#78350f,stroke:#fbbf24,color:#f8fafc
     style MAT fill:#065f46,stroke:#34d399,color:#f8fafc
     style SAFE fill:#14532d,stroke:#4ade80,color:#f8fafc
 ```

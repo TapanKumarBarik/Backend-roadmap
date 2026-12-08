@@ -42,21 +42,33 @@ Understanding the difference between a **Command** and a **Domain Event** preven
 
 In an **In-Process Mediator** (`EventBus` / `MediatR`), publishing happens synchronously in memory—making it fast and trivial to test, while keeping modules cleanly decoupled.
 
+**Step 1: Persist Order & Publish Event**
+
 ```mermaid
 flowchart LR
     ORD["OrderService.pay()"] -->|"1. Save Order (PAID)"| DB[("Database")]
     ORD -->|"2. publish(OrderPaid)"| BUS["InProcessEventBus / Mediator"]
-    BUS -->|"subscribe(OrderPaid)"| H1["SendReceiptHandler"]
-    BUS -->|"subscribe(OrderPaid)"| H2["AwardPointsHandler"]
-    BUS -->|"subscribe(OrderPaid)"| H3["AuditLogHandler"]
 
     style ORD fill:#1e3a5f,stroke:#60a5fa,color:#f8fafc
     style BUS fill:#312e81,stroke:#a78bfa,color:#f8fafc
     style DB fill:#065f46,stroke:#34d399,color:#f8fafc
+```
+
+**Step 2: Handler Fan-Out**
+
+```mermaid
+flowchart LR
+    BUS["InProcessEventBus / Mediator"] -->|"subscribe(OrderPaid)"| H1["SendReceiptHandler"]
+    BUS -->|"subscribe(OrderPaid)"| H2["AwardPointsHandler"]
+    BUS -->|"subscribe(OrderPaid)"| H3["AuditLogHandler"]
+
+    style BUS fill:#312e81,stroke:#a78bfa,color:#f8fafc
     style H1 fill:#14532d,stroke:#4ade80,color:#f8fafc
     style H2 fill:#14532d,stroke:#4ade80,color:#f8fafc
     style H3 fill:#14532d,stroke:#4ade80,color:#f8fafc
 ```
+
+**Step 1: Payment & Event Publish**
 
 ```mermaid
 sequenceDiagram
@@ -64,18 +76,27 @@ sequenceDiagram
     actor Customer
     participant Svc as OrderService
     participant Bus as InProcessEventBus
-    participant Receipt as SendReceiptHandler
-    participant Loyalty as AwardPointsHandler
 
     Customer->>Svc: pay(order_id="ORD-99", cents=4900)
     Svc->>Svc: Mark order PAID
     Svc->>Bus: publish(OrderPaid("ORD-99", 4900))
+    Bus-->>Svc: Done
+    Svc-->>Customer: OrderConfirmation("ORD-99")
+```
+
+**Step 2: Decoupled Handler Fan-Out**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Bus as InProcessEventBus
+    participant Receipt as SendReceiptHandler
+    participant Loyalty as AwardPointsHandler
+
     Bus->>Receipt: handle(OrderPaid)
     Receipt-->>Bus: Email queued
     Bus->>Loyalty: handle(OrderPaid)
     Loyalty-->>Bus: +49 points awarded
-    Bus-->>Svc: Done
-    Svc-->>Customer: OrderConfirmation("ORD-99")
 ```
 
 ---

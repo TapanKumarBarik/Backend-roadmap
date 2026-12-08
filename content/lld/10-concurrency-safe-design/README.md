@@ -45,17 +45,25 @@ sequenceDiagram
   Note over S: Two bookings for one seat. No exception. No log.
 ```
 
+**Step 1: Eliminate Sharing (Immutability & Confinement)**
+
 ```mermaid
 flowchart TD
-  Q["Shared mutable state?"] --> I{"Can it be immutable?"}
-  I -->|yes| IM["Immutable object, swap the reference atomically"]
-  I -->|no| C{"Can one thread own it?"}
-  C -->|yes| CO["Confine: queue + single worker, or per-thread copy"]
-  C -->|no| A{"Single counter or flag?"}
-  A -->|yes| AT["Atomic / Interlocked / CAS loop"]
-  A -->|no| L{"One lock enough?"}
-  L -->|yes| LK["Private lock inside the owning class"]
-  L -->|no, contention| ST["Lock striping by key, or read-write lock"]
+  Q["Shared state"] --> I["Immutable?"]
+  I -->|yes| IM["Immutable + atomic swap"]
+  I -->|no| C["Single owner?"]
+  C -->|yes| CO["Confine: queue / worker"]
+  C -->|no| Next["Synchronize (Step 2)"]
+```
+
+**Step 2: Synchronize Shared State (Atomics & Locks)**
+
+```mermaid
+flowchart TD
+  A["Single counter or flag?"] -->|yes| AT["Atomic / Interlocked / CAS"]
+  A -->|no| L["One lock enough?"]
+  L -->|yes| LK["Private lock in owning class"]
+  L -->|no, contention| ST["Lock striping or RW lock"]
 ```
 
 Read the second diagram top to bottom: **the best lock is the one you don't need.**
@@ -114,14 +122,18 @@ Deadlock needs **all four** Coffman conditions at once:
 | **No preemption** | Can't take a lock away | Timeouts: give up, release, retry |
 | **Circular wait** | A waits for B, B waits for A | **Global lock order** — the standard fix |
 
+**Opposite order: deadlock**
+
 ```mermaid
 flowchart LR
-  subgraph Bad["Opposite order: deadlock"]
-    T1["Thread 1: lock A, then B"] --- T2["Thread 2: lock B, then A"]
-  end
-  subgraph Good["One global order: no cycle"]
-    G1["Thread 1: lock min(A,B), then max"] --- G2["Thread 2: lock min(A,B), then max"]
-  end
+  T1["Thread 1: lock A, then B"] --- T2["Thread 2: lock B, then A"]
+```
+
+**One global order: no cycle**
+
+```mermaid
+flowchart LR
+  G1["Thread 1: lock min(A,B), then max"] --- G2["Thread 2: lock min(A,B), then max"]
 ```
 
 **Transfer is the canonical example.** `transfer(A→B)` and `transfer(B→A)` at the same moment: each locks its source first and waits for the other. **Fix:** always lock in a canonical order (e.g. by account ID, or by stripe index when striping).

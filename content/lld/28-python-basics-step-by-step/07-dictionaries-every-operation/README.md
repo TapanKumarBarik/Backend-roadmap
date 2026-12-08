@@ -64,7 +64,7 @@ A dict is the last of the four built-in containers. Almost every real program us
 ```
 
 ```mermaid
-flowchart LR
+flowchart TD
   K["key: 'age'"] --> H["hash('age')"]
   H --> S["jump to slot"]
   S --> V["value: 31"]

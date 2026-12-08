@@ -41,22 +41,21 @@ Nine out of ten candidates instantly blurt out:
 
 ### Memory Layout: Stack vs. Heap Allocation
 
+**1. Thread Stack (Value Types & Object Reference)**
+
 ```mermaid
 flowchart TD
-    subgraph StackFrame["Thread Stack (Method Stack Frame)"]
-        LocalInt["int count = 42\n(Inline 4 bytes)"]
-        LocalStruct["PointStruct p1 = (10, 20)\n(Inline 8 bytes)"]
-        RefPtr["Customer c1\n(8-byte Pointer 0x2A00)"]
-    end
+    StackVals["Stack Value Types: int count = 42 (4B), PointStruct p1 (8B)"]
+    RefPtr["Stack Ref: Customer c1 (8B ptr 0x2A00)"] -->|"Points to"| CustObj["Heap: Customer Object (0x2A00)"]
+    StackVals -.->|"Same stack frame"| RefPtr
+```
 
-    subgraph ManagedHeap["Managed Garbage Collected Heap"]
-        CustObj["Customer Object (Address: 0x2A00)\n- SyncBlock Header (8 bytes)\n- TypeHandle / MethodTable (8 bytes)\n- string Name (Pointer 0x3F10)\n- PointStruct Location (Inline 8 bytes)"]
-        NameObj["System.String 'Alice' (Address: 0x3F10)"]
-        BoxedObj["Boxed PointStruct (Address: 0x5B80)\n- SyncBlock Header (8 bytes)\n- TypeHandle (8 bytes)\n- X: 10, Y: 20 (8 bytes payload)"]
-    end
+**2. Managed Heap (Objects & Boxing)**
 
-    RefPtr -->|"Points to (0x2A00)"| CustObj
-    CustObj -->|"References string"| NameObj
+```mermaid
+flowchart TD
+    CustObj["Customer (0x2A00): SyncBlock + MethodTable + Name ptr + PointStruct"] -->|"0x3F10"| NameObj["System.String 'Alice' (0x3F10)"]
+    BoxedObj["Boxed PointStruct (0x5B80): SyncBlock + TypeHandle + X:10, Y:20"]
 ```
 
 ### Type Taxonomy: Struct vs. Class vs. Record

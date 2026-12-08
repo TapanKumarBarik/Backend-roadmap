@@ -55,7 +55,7 @@ Now merge:
 So the MRO is **D, B, C, A, object**. Two guarantees: a child always comes before its parents, and the order you wrote the parents in, `(B, C)`, is respected. If no such order exists, Python raises `TypeError` at class definition time.
 
 ```mermaid
-flowchart LR
+flowchart TD
   D["1. D"] --> B["2. B"] --> C["3. C"] --> A["4. A"] --> O["5. object"]
 ```
 

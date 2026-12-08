@@ -23,15 +23,23 @@
 - *"NamedTuple vs dataclass?"*
 - *"Where do type hints stop and validation start?"*
 
+**Step 1: External Input & Fixed Sets**
+
 ```mermaid
 flowchart TD
-  Start["I need a data-holding type"] --> Ext{"Untrusted input\n(JSON/HTTP/env)?"}
-  Ext -- yes --> Pyd["pydantic BaseModel\nvalidate + coerce + serialise"]
-  Ext -- no --> Fixed{"Closed set of\nnamed values?"}
+  Start["Need a data-holding type"] --> Ext["Untrusted input (JSON/HTTP/env)?"]
+  Ext -- yes --> Pyd["pydantic BaseModel (validate + coerce)"]
+  Ext -- no --> Fixed["Closed set of named values?"]
   Fixed -- yes --> En["Enum"]
-  Fixed -- no --> Tup{"Must unpack / index\nlike a tuple, tiny, immutable?"}
-  Tup -- yes --> NT["NamedTuple"]
-  Tup -- no --> Mut{"Needs to be hashable /\nshared safely?"}
+  Fixed -- no --> Next["Choose record type"]
+```
+
+**Step 2: Records & Value Objects**
+
+```mermaid
+flowchart TD
+  Tup["Unpack like tuple, tiny, immutable?"] -- yes --> NT["NamedTuple"]
+  Tup -- no --> Mut["Hashable / shared safely?"]
   Mut -- yes --> FD["@dataclass(frozen=True)"]
   Mut -- no --> DC["@dataclass"]
 ```

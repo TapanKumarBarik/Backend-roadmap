@@ -35,17 +35,25 @@ What they are listening for:
 
 **The smells:** `double amount`, `User.owes` *and* `User.isOwed` both stored, and a giant `if split_type == ...` ladder inside `addExpense`.
 
+**Step 1: Idempotency & Split Calculation**
+
 ```mermaid
-flowchart LR
-  Req["add_expense<br/>request_id, payer, total, participants"] --> Idem{"seen request_id?"}
-  Idem -->|yes| Cached["return first result<br/>no ledger change"]
-  Idem -->|no| Strat["SplitStrategy<br/>equal / exact / percent"]
-  Strat --> Shares["shares: user to cents<br/>sum == total"]
-  Shares --> Apply["Ledger.apply<br/>one lock, all shares"]
-  Apply --> Pair["canonical key (min, max)<br/>ONE signed balance per pair"]
-  Pair --> Q["balance(a, b)<br/>sign flip if a is not first"]
+flowchart TD
+  Req["add_expense(request_id, payer, total, participants)"] --> Idem{"seen request_id?"}
+  Idem -->|yes| Cached["return cached result (no ledger change)"]
+  Idem -->|no| Strat["SplitStrategy (equal / exact / percent)"]
+  Strat --> Shares["shares: user to cents (sum == total)"]
+```
+
+**Step 2: Ledger Update & Settlement**
+
+```mermaid
+flowchart TD
+  Shares["validated shares"] --> Apply["Ledger.apply (one lock, all shares)"]
+  Apply --> Pair["canonical key (min, max): ONE signed balance"]
+  Pair --> Q["balance(a, b) — sign flip if a > b"]
   Pair --> Net["net_balances"]
-  Net --> Settle["simplify<br/>max-debtor pays max-creditor"]
+  Net --> Settle["simplify (max-debtor pays max-creditor)"]
 ```
 
 ---

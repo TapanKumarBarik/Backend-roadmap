@@ -19,25 +19,35 @@ What the interviewer is really probing:
 
 **The smell:** a single `synchronized` method on `ParkingLot` that does everything, or an `Elevator` with `isMoving`, `isDoorOpen`, `isIdle` booleans that can contradict each other.
 
+**Parking Lot Allocation**
+
 ```mermaid
 flowchart TD
-  subgraph Parking["Parking lot"]
-    Gate1["Gate 1"] --> Lot["ParkingLot<br/>park / exit"]
-    Gate2["Gate 2"] --> Lot
-    Lot --> Alloc["LevelOrderStrategy<br/>which level first"]
-    Alloc --> L1["Level 1<br/>OWN LOCK"]
-    Alloc --> L2["Level 2<br/>OWN LOCK"]
-    L1 --> Free["free spots by size<br/>reserve = check + take"]
-    Lot --> Price["PricingStrategy<br/>fee on exit"]
-    Lot -.->|"non-blocking event"| Sign["Signage worker"]
-  end
-  subgraph Elevator["Elevator bank"]
-    Hall["Hall call: floor + direction"] --> Ctl["ElevatorController"]
-    Ctl --> Disp["DispatchStrategy<br/>which car"]
-    Disp --> CarA["Car A<br/>OWN LOCK"]
-    Disp --> CarB["Car B<br/>OWN LOCK"]
-    CarA --> St["CarState<br/>Idle / Moving / DoorOpen"]
-  end
+  Gate1["Gate 1"] --> Lot["ParkingLot<br/>park / exit"]
+  Gate2["Gate 2"] --> Lot
+  Lot --> Alloc["LevelOrderStrategy<br/>which level first"]
+  Alloc --> L1["Level 1<br/>OWN LOCK"]
+  Alloc --> L2["Level 2<br/>OWN LOCK"]
+  L1 --> Free["free spots by size<br/>reserve = check + take"]
+```
+
+**Parking Exit & Signage**
+
+```mermaid
+flowchart TD
+  Lot["ParkingLot"] --> Price["PricingStrategy<br/>fee on exit"]
+  Lot -.->|"non-blocking event"| Sign["Signage worker"]
+```
+
+**Elevator Bank Architecture**
+
+```mermaid
+flowchart TD
+  Hall["Hall call: floor + direction"] --> Ctl["ElevatorController"]
+  Ctl --> Disp["DispatchStrategy<br/>which car"]
+  Disp --> CarA["Car A<br/>OWN LOCK"]
+  Disp --> CarB["Car B<br/>OWN LOCK"]
+  CarA --> St["CarState<br/>Idle / Moving / DoorOpen"]
 ```
 
 ---

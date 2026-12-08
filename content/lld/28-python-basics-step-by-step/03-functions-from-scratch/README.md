@@ -778,7 +778,7 @@ Later modules and the LLD course use the `pytest` library for the same idea at s
 ## 15. Visual summary
 
 ```mermaid
-flowchart LR
+flowchart TD
   Call["caller: add(2, 3)"] -->|"arguments 2, 3"| Fn["def add(a, b)"]
   Fn --> Body["body runs with local a=2, b=3"]
   Body -->|"return a + b"| Out["5 goes back to the caller"]

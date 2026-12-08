@@ -44,32 +44,22 @@ Before .NET 6, ASP.NET Core split bootstrapping across `Program.cs` (`CreateHost
 
 ### The Two-Phase Lifecycle of ASP.NET Core Startup
 
+**Phase 1: Builder & Service Configuration (Write-Only)**
+
 ```mermaid
 flowchart TD
-    subgraph Phase1["PHASE 1: Builder & Service Configuration (Write-Only)"]
-        CB["WebApplication.CreateBuilder(args)"]
-        Config["1. Load Configuration\n(appsettings.json, Env Vars, CLI)"]
-        Log["2. Wire Logging Providers\n(Console, Debug, EventSource)"]
-        KestrelInit["3. Initialize Kestrel Web Server Engine"]
-        DICollection["4. Expose builder.Services\n(IServiceCollection: List of ServiceDescriptors)"]
-        
-        CB --> Config --> Log --> KestrelInit --> DICollection
-        
-        AppRegs["Register Application Services\nbuilder.Services.AddScoped<IOrderService>()\nbuilder.Services.AddControllers()\nbuilder.Services.Configure<AppSettings>()"]
-        DICollection --> AppRegs
-    end
+    CB["WebApplication.CreateBuilder(args)"] --> Config["1. Load Config (appsettings, Env, CLI) + 2. Wire Logging"]
+    Config --> KestrelInit["3. Initialize Kestrel + 4. Expose builder.Services"]
+    KestrelInit --> AppRegs["Register Services (AddScoped, AddControllers, Configure)"]
+```
 
-    AppRegs --> BuildCall["PIVOT: builder.Build()\n- Compiles IServiceProvider\n- Validates DI scopes\n- Freezes ServiceCollection\n- Instantiates WebApplication Host"]
+**Phase 2: `builder.Build()` & Pipeline Execution (Read-Only)**
 
-    subgraph Phase2["PHASE 2: Pipeline Assembly & Execution (Read-Only)"]
-        BuildCall --> AppObj["app (WebApplication)\nImplements IHost, IApplicationBuilder, IEndpointRouteBuilder"]
-        
-        PipeConfig["Configure Middleware Pipeline\napp.UseExceptionHandler()\napp.UseHttpsRedirection()\napp.UseAuthentication()\napp.UseAuthorization()\napp.MapControllers()"]
-        AppObj --> PipeConfig
-        
-        RunCall["app.Run()\n- Starts Kestrel socket listeners\n- Starts IHostedService background workers\n- Blocks for SIGINT/SIGTERM shutdown"]
-        PipeConfig --> RunCall
-    end
+```mermaid
+flowchart TD
+    BuildCall["PIVOT: builder.Build() — compiles IServiceProvider, freezes DI"] --> AppObj["app (WebApplication)"]
+    AppObj --> PipeConfig["Configure Middleware (ExceptionHandler, Auth, MapControllers)"]
+    PipeConfig --> RunCall["app.Run() — starts Kestrel & IHostedService, blocks until SIGTERM"]
 ```
 
 ### Kestrel in Modern Architecture: Edge vs. Reverse Proxy

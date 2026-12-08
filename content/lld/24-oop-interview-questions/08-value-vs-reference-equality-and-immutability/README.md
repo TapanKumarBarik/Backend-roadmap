@@ -50,19 +50,22 @@ Think of a **Library Book with an Erasable Cover vs. a Sealed Dollar Bill**:
 
 ### Visual Problem -> Solution Diagram
 
-```mermaid
-flowchart LR
-    subgraph Before["Before: Mutable Key and Broken Hash"]
-        BInsert["Insert Money(100) into Bucket 2"] --> BMutate["Mutate price.Amount = 200 in-place"]
-        BMutate --> BLookup["Lookup Money(200) checks Bucket 3"]
-        BLookup --> BFail["Not Found: Orphaned Entry in Bucket 2"]
-    end
+**Before: Mutable Key and Broken Hash**
 
-    subgraph After["After: Immutable Value Object"]
-        AObj["Money(100, USD) (Frozen / Record)"] --> AHash["Consistent Value Hash -> Bucket 2"]
-        AObj -->|"Non-destructive update (with / replace)"| ANew["New Money(200, USD) -> Bucket 3"]
-        AHash --> AFound["Lookup Always Succeeds"]
-    end
+```mermaid
+flowchart TD
+    BInsert["Insert Money(100) into Bucket 2"] --> BMutate["Mutate price.Amount = 200 in-place"]
+    BMutate --> BLookup["Lookup Money(200) checks Bucket 3"]
+    BLookup --> BFail["Not Found: Orphaned Entry in Bucket 2"]
+```
+
+**After: Immutable Value Object**
+
+```mermaid
+flowchart TD
+    AObj["Money(100, USD) (Frozen / Record)"] --> AHash["Consistent Value Hash -> Bucket 2"]
+    AObj -->|"Non-destructive update (with / replace)"| ANew["New Money(200, USD) -> Bucket 3"]
+    AHash --> AFound["Lookup Always Succeeds"]
 ```
 
 ### Where It Is Used & Progressive Buildup
@@ -86,37 +89,39 @@ flowchart LR
 
 ### Memory Layout: Stack vs. Managed Heap in C#
 
+**Value Types on the Stack**
+
 ```mermaid
 flowchart TD
-    subgraph StackFrame["Call Stack Frame"]
-        P1["PointStruct p1: [X=10, Y=20]"]
-        P2["PointStruct p2: [X=10, Y=20] (Bitwise Copy)"]
-        RefA["PointClass refA: Pointer (0x00A1)"]
-        RefB["PointClass refB: Pointer (0x00A1)"]
-    end
+    P1["Stack: PointStruct p1 [X=10, Y=20]"]
+    P2["Stack: PointStruct p2 [X=10, Y=20] (Bitwise Copy)"]
+```
 
-    subgraph ManagedHeap["Managed GC Heap"]
-        Obj["PointClass Object (0x00A1)\n- MethodTable Pointer\n- SyncBlock Index\n- X = 10, Y = 20"]
-    end
+**Reference Types (Stack Pointer -> Managed Heap)**
 
-    RefA --> Obj
-    RefB --> Obj
+```mermaid
+flowchart TD
+    RefA["Stack: PointClass refA (0x00A1)"] --> Obj["Managed Heap: PointClass (0x00A1)\nMethodTable + SyncBlock + X=10, Y=20"]
+    RefB["Stack: PointClass refB (0x00A1)"] --> Obj
 ```
 
 ### The Hash Table Bucket Invariant Failure
 
 What happens when `Equals` is overridden without overriding `GetHashCode`:
 
-```mermaid
-flowchart LR
-    subgraph Insertion["Step 1: Insert item1 (Name='Alice', Hash=102)"]
-        HashCalc1["102 % 4 = Bucket 2"] --> Bucket2["Bucket 2: [item1 (Alice)]"]
-    end
+**Step 1: Insert `item1` (Name='Alice', Hash=102)**
 
-    subgraph QueryFailure["Step 2: Lookup item2 (Name='Alice', Hash=507)"]
-        HashCalc2["507 % 4 = Bucket 3"] --> Bucket3["Bucket 3: Empty!"]
-        Bucket3 --> Result["Result: 'Not Found' (Even though item1.Equals(item2) is True!)"]
-    end
+```mermaid
+flowchart TD
+    HashCalc1["102 % 4 = Bucket 2"] --> Bucket2["Bucket 2: [item1 (Alice)]"]
+```
+
+**Step 2: Lookup `item2` (Name='Alice', Hash=507)**
+
+```mermaid
+flowchart TD
+    HashCalc2["507 % 4 = Bucket 3"] --> Bucket3["Bucket 3: Empty!"]
+    Bucket3 --> Result["Result: 'Not Found' (Even though item1.Equals(item2) is True!)"]
 ```
 
 ### Type Mechanics Comparison Matrix

@@ -44,27 +44,19 @@ Meanwhile, `const` fields are evaluated **at compile time**. The C# compiler (Ro
 
 ### Memory Layout: String Intern Pool and Immutability
 
+**1. String Literals & CLR Intern Pool**
+
 ```mermaid
 flowchart TD
-    subgraph StackFrame["Thread Stack"]
-        RefLit1["string lit1 = 'HelloDotNet'"]
-        RefLit2["string lit2 = 'HelloDotNet'"]
-        RefDyn["string dyn = new string(...)"]
-        RefInterned["string internedDyn = string.Intern(dyn)"]
-    end
+    RefLit["Stack: lit1 & lit2 = 'HelloDotNet'"] --> InternedObject["Intern Pool: System.String 'HelloDotNet'<br/>SyncBlock (8B) + MethodTable (8B) + Len:11 + Chars"]
+    RefInterned["Stack: string.Intern(dyn)"] -->|"Returns pool ref"| InternedObject
+```
 
-    subgraph CLRInternPool["CLR AppDomain Intern Pool (Process String Table)"]
-        InternedObject["System.String ('HelloDotNet')\n- SyncBlock Header (8B)\n- MethodTable Pointer (8B)\n- Length: 11 (4B)\n- Chars: ['H','e','l','l','o','D','o','t','N','e','t'] (22B)"]
-    end
+**2. Dynamic Allocation on the Managed Heap**
 
-    subgraph ManagedHeap["Normal Managed Heap (GC Tracked)"]
-        DynamicObject["System.String ('HelloDotNet')\n- SyncBlock Header (8B)\n- MethodTable Pointer (8B)\n- Length: 11 (4B)\n- Chars: ['H','e','l','l','o','D','o','t','N','e','t'] (22B)"]
-    end
-
-    RefLit1 -->|"Points to interned literal"| InternedObject
-    RefLit2 -->|"Points to same interned literal"| InternedObject
-    RefDyn -->|"Points to dynamically allocated object"| DynamicObject
-    RefInterned -->|"Returns pool reference"| InternedObject
+```mermaid
+flowchart TD
+    RefDyn["string dyn = new string(...)"] -->|"New allocation"| DynamicObject["Managed Heap: System.String 'HelloDotNet'<br/>SyncBlock (8B) + MethodTable (8B) + Len:11 + Chars"]
 ```
 
 ### Taxonomic Comparison: `const` vs `readonly` vs `static readonly` vs `init`

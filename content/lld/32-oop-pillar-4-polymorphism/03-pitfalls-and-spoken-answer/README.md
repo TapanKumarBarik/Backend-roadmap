@@ -9,20 +9,29 @@
 
 ## 1. Visual Mental Model: How Dispatch Breaks vs. Works
 
+**Broken Dispatch Patterns:**
+
 ```mermaid
 flowchart TD
-    Caller["Caller: process(shape / report)"] --> Check{"How is behavior selected?"}
-    Check -- "isinstance / type-code ladder" --> Fragile["Fragile Branching\n(Violates Open/Closed)"]
-    Check -- "C# 'new' hiding" --> Split["Two Slots in Class\n(Base-typed ref runs Base!)"]
-    Check -- "Virtual / Override / Protocol" --> VTable["Single Dispatch Slot\n(vtable in C# / __mro__ in Python)"]
-    VTable --> Safe["Runtime Type Wins\n(Zero caller edits for new types)"]
+    Caller["Caller: process(shape / report)"] --> Check(["Broken selection?"])
+    Check -- "isinstance / type-code" --> Fragile["Fragile Branching\n(Violates Open/Closed)"]
+    Check -- "C# 'new' hiding" --> Split["Two Slots in Class\n(Base ref runs Base!)"]
 
     classDef bad fill:#ef4444,stroke:#b91c1c,stroke-width:2px,color:#fff;
     classDef warn fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
-    classDef good fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
 
     class Fragile,Split bad;
     class Check warn;
+```
+
+**Safe Dynamic Dispatch:**
+
+```mermaid
+flowchart TD
+    Caller["Caller: process(shape / report)"] --> VTable["Single Dispatch Slot\n(vtable in C# / __mro__ in Python)"]
+    VTable --> Safe["Runtime Type Wins\n(Zero caller edits for new types)"]
+
+    classDef good fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
     class VTable,Safe good;
 ```
 

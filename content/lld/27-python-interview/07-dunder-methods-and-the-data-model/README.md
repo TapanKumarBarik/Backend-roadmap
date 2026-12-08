@@ -23,13 +23,20 @@
 - *"What does `a + b` actually call, and what if `a.__add__` fails?"*
 - *"What's `__call__`? `__bool__`? `__getattr__`?"*
 
+**Part 1: Container & Operator Dunders**
+
 ```mermaid
 flowchart LR
-  Syntax["Python syntax / built-in"] --> Dunder["type(obj).__dunder__"]
   S1["len(x)"] --> D1["__len__"]
   S2["x[i]"] --> D2["__getitem__"]
-  S3["a + b"] --> D3["a.__add__(b)  →  b.__radd__(a)"]
+  S3["a + b"] --> D3["a.__add__(b) -> b.__radd__(a)"]
   S4["a == b"] --> D4["__eq__"]
+```
+
+**Part 2: Iteration, Context & Callable Dunders**
+
+```mermaid
+flowchart LR
   S5["for v in x"] --> D5["__iter__ / __next__"]
   S6["with x"] --> D6["__enter__ / __exit__"]
   S7["x(...)"] --> D7["__call__"]

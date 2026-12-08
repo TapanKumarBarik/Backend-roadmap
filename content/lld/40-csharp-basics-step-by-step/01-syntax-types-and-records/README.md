@@ -43,17 +43,26 @@ In Python, *every* value (`int`, `str`, `Money`) is a heap-allocated `PyObject` 
 - `readonly record struct` is a **value type** with value equality and zero GC overhead—ideal for tiny coordinates or timestamps.
 - Enabling `<Nullable>enable</Nullable>` splits every reference type `T` into **non-nullable `T`** (compiler warns if `null` might be assigned) and **nullable `T?`** (compiler warns if you dereference without checking).
 
+**Types & Nullability:**
+
 ```mermaid
-flowchart LR
+flowchart TD
     PY_DC["Python @dataclass(frozen=True)"] -->|"Structural == & immutable"| CS_REC["C# sealed record"]
     PY_OPT["Python T | None"] -->|"Compile-time NRT check"| CS_NRT["C# T? (Nullable)"]
-    PY_MATCH["Python match/case"] -->|"Exhaustive expression"| CS_SW["C# switch expression"]
-    PY_DEC["Python decimal.Decimal"] -->|"128-bit base-10"| CS_DEC["C# decimal (m suffix)"]
 
     style PY_DC fill:#1e3a5f,stroke:#60a5fa,color:#f8fafc
     style CS_REC fill:#065f46,stroke:#34d399,color:#f8fafc
     style PY_OPT fill:#1e3a5f,stroke:#60a5fa,color:#f8fafc
     style CS_NRT fill:#065f46,stroke:#34d399,color:#f8fafc
+```
+
+**Control Flow & Precision:**
+
+```mermaid
+flowchart LR
+    PY_MATCH["Python match/case"] -->|"Exhaustive expression"| CS_SW["C# switch expression"]
+    PY_DEC["Python decimal.Decimal"] -->|"128-bit base-10"| CS_DEC["C# decimal (m suffix)"]
+
     style CS_SW fill:#312e81,stroke:#a78bfa,color:#f8fafc
     style CS_DEC fill:#78350f,stroke:#fbbf24,color:#f8fafc
 ```

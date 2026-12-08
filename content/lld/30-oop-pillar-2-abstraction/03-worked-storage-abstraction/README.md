@@ -13,6 +13,8 @@
 - One fake for tests: `InMemoryStore`.
 - The caller, `archive_report`, only knows `BlobStore`.
 
+**Core Implementations:**
+
 ```mermaid
 classDiagram
   direction TB
@@ -27,16 +29,38 @@ classDiagram
     #_write(key, data) void
     #_read(key) bytes
   }
+  class InMemoryStore {
+    <<fake for tests>>
+    #_write(key, data) void
+    #_read(key) bytes
+  }
+  BlobStore <|-- FileStore
+  BlobStore <|-- InMemoryStore
+```
+
+**Bucket Adapter Inheritance:**
+
+```mermaid
+classDiagram
+  direction LR
+  class BlobStore {
+    <<abstract>>
+    +save(key, data) void
+    +load(key) bytes
+  }
   class BucketStore {
     #_write(key, data) void
     #_read(key) bytes
   }
-  class CachedStore {
-    #_write(key, data) void
-    #_read(key) bytes
-  }
-  class InMemoryStore {
-    <<fake for tests>>
+  BlobStore <|-- BucketStore
+```
+
+**Bucket Adapter Dependency:**
+
+```mermaid
+classDiagram
+  direction LR
+  class BucketStore {
     #_write(key, data) void
     #_read(key) bytes
   }
@@ -45,11 +69,24 @@ classDiagram
     +put(bucket, key, data) void
     +get(bucket, key) bytes
   }
-  BlobStore <|-- FileStore
-  BlobStore <|-- BucketStore
-  BlobStore <|-- CachedStore
-  BlobStore <|-- InMemoryStore
   BucketStore o-- BucketClient : uses
+```
+
+**Caching Wrapper:**
+
+```mermaid
+classDiagram
+  direction LR
+  class BlobStore {
+    <<abstract>>
+    +save(key, data) void
+    +load(key) bytes
+  }
+  class CachedStore {
+    #_write(key, data) void
+    #_read(key) bytes
+  }
+  BlobStore <|-- CachedStore
   CachedStore o-- BlobStore : wraps
 ```
 

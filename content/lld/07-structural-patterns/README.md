@@ -27,23 +27,35 @@ Interviewer: *"We must call Stripe’s SDK, but our checkout only knows `Payment
 
 You need **Adapter** (foreign interface → ours) and **Decorator** (same interface + telemetry). Mixing them up is a common fail.
 
+**Adapter — change the interface**
+
 ```mermaid
-flowchart TD
-  subgraph Adapter["Adapter — change the interface"]
-    C1["Client"] --> A["Adapter"] --> L["Legacy / vendor SDK"]
-  end
-  subgraph Decorator["Decorator — same interface, more behavior"]
-    C2["Client"] --> D1["Logging"] --> D2["Metrics"] --> Core["RealSubject"]
-  end
-  subgraph Facade["Facade — one door to many"]
-    C3["Client"] --> F["CheckoutFacade"]
-    F --> Inv["Inventory"]
-    F --> Bill["Billing"]
-    F --> Ship["Shipping"]
-  end
-  subgraph Proxy["Proxy — same interface, gated access"]
-    C4["Client"] --> P["CachingProxy"] --> R["HeavyService"]
-  end
+flowchart LR
+  C1["Client"] --> A["Adapter"] --> L["Legacy / vendor SDK"]
+```
+
+**Decorator — same interface, more behavior**
+
+```mermaid
+flowchart LR
+  C2["Client"] --> D1["Logging"] --> D2["Metrics"] --> Core["RealSubject"]
+```
+
+**Facade — one door to many**
+
+```mermaid
+flowchart LR
+  C3["Client"] --> F["CheckoutFacade"]
+  F --> Inv["Inventory"]
+  F --> Bill["Billing"]
+  F --> Ship["Shipping"]
+```
+
+**Proxy — same interface, gated access**
+
+```mermaid
+flowchart LR
+  C4["Client"] --> P["CachingProxy"] --> R["HeavyService"]
 ```
 
 ---
@@ -381,10 +393,9 @@ sequenceDiagram
   participant Client
   participant Retry
   participant Auth
-  participant Http as HttpClient
   Client->>Retry: execute
   Retry->>Auth: execute
-  Note over Auth: refresh fails, wrongly calls outer pipeline
+  Note over Auth: refresh fails, calls outer pipeline
   Auth->>Retry: execute
   Retry->>Auth: execute
   Note over Retry,Auth: stack grows until crash

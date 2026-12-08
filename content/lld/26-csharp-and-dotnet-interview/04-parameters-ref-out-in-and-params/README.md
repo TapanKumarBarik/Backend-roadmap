@@ -44,30 +44,20 @@ Only by explicitly applying the `ref` keyword does the caller pass the **memory 
 
 ### Stack Memory Layout: Passing Reference Types by Value vs. by `ref`
 
+**1. Passing Reference Type by Value (`MutateObjectByValue(Customer c)`)**
+
 ```mermaid
 flowchart TD
-    subgraph CallerStack["Caller Stack Frame"]
-        CallerRef["Customer c1 = 0x1000"]
-    end
+    CallerRef["Caller: c1 = 0x1000"] -->|"Initial"| OriginalObj["Heap 0x1000: 'Original Alice'"]
+    LocalCopy["Callee local c = 0x1000 -> reassigned c = 0x2000 (local only)"] -.-> NewObj["Heap 0x2000: 'Bob Reassigned'"]
+```
 
-    subgraph ManagedHeap["Managed Garbage-Collected Heap"]
-        OriginalObj["Customer Object (Address: 0x1000)\nName: 'Original Alice'"]
-        NewObj["Customer Object (Address: 0x2000)\nName: 'Bob Reassigned'"]
-    end
+**2. Passing Reference Type by `ref` (`ReassignObjectByRef(ref Customer c)`)**
 
-    subgraph CalleeByVal["Callee (By Value): MutateObjectByValue(Customer c)"]
-        LocalCopy["Local Parameter c = 0x1000\n(Copy of 64-bit Pointer)"]
-        LocalReassigned["Reassigned: c = 0x2000\n(Only changes local stack slot!)"]
-    end
-
-    subgraph CalleeByRef["Callee (By Ref): ReassignObjectByRef(ref Customer c)"]
-        ManagedRef["Managed Pointer (&c1)\n(Points directly to Caller's stack slot!)"]
-    end
-
-    CallerRef -->|"Initial Address"| OriginalObj
-    LocalCopy -->|"Points to same heap object"| OriginalObj
-    LocalReassigned -.->|"Reassigned parameter points to"| NewObj
-    ManagedRef ==>|"Directly overwrites CallerRef to 0x2000"| CallerRef
+```mermaid
+flowchart TD
+    ManagedRef["Callee managed pointer (&c1)"] ==>|"Overwrites caller slot to 0x2000"| CallerRef["Caller: Customer c1 = 0x2000"]
+    CallerRef --> NewObj["Heap 0x2000: 'Bob Reassigned'"]
 ```
 
 ### Parameter Modifier Taxonomy: Matrix of Rules and Behaviors

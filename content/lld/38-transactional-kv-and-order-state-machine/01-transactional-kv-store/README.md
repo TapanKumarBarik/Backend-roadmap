@@ -13,7 +13,7 @@
 ## 1. Visual Mental Model: Layered Delta Stack & Tombstones
 
 ```mermaid
-flowchart LR
+flowchart TD
     BASE["Base Store\n{x: 10, y: 50}"] --> TX1["Tx1 Delta\n{x: 20}"]
     TX1 --> TX2["Tx2 Delta\n{x: _DELETED, z: 99}"]
     TX2 -->|"ROLLBACK (Pop Tx2)"| TX1
@@ -43,13 +43,12 @@ sequenceDiagram
     participant Client
     participant Tx2 as Top Delta (Tx2)
     participant Tx1 as Outer Delta (Tx1)
-    participant Base as Base Store
 
     Client->>Tx1: BEGIN -> SET("k", "v1")
     Client->>Tx2: BEGIN -> DELETE("k")
-    Note over Tx2: Writes Tx2["k"] = _DELETED (unique object sentinel)
+    Note over Tx2: Writes Tx2["k"] = _DELETED (sentinel)
     Client->>Tx2: GET("k")
-    Tx2-->>Client: Sees _DELETED -> Immediately returns None (stops lookup!)
+    Tx2-->>Client: Sees _DELETED -> returns None (stops!)
     Client->>Tx2: ROLLBACK (Pops Tx2)
     Client->>Tx1: GET("k") -> Returns "v1"
 ```

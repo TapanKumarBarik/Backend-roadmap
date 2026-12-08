@@ -43,17 +43,21 @@ Think of a **charging-only USB-C cable** versus a **full-featured USB-C data/dis
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Mutable Square Breaks Rectangle**
+
+```mermaid
+flowchart TD
+  CAL1["stretch(rect): w=5, h=4, expect 20"] --> R1["Rectangle (w, h independent)"]
+  SQ1["Square extends Rectangle (couples w, h)"] -.breaks invariant.-> R1
+```
+
+**After: Shared Immutable Shape Contract**
+
 ```mermaid
 flowchart LR
-  subgraph Before["Before: Mutable Square Breaks Rectangle"]
-    CAL1["stretch(rect): w=5, h=4, expect 20"] --> R1["Rectangle (w, h independent)"]
-    SQ1["Square extends Rectangle (couples w and h)"] -.breaks invariant.-> R1
-  end
-  subgraph After["After: Shared Immutable Shape Contract"]
-    CAL2["totalArea(shapes)"] --> SH["Shape / IShape (area)"]
-    R2["Rectangle (Width, Height)"] --> SH
-    SQ2["Square (Side)"] --> SH
-  end
+  CAL2["totalArea(shapes)"] --> SH["Shape / IShape (area)"]
+  R2["Rectangle (Width, Height)"] --> SH
+  SQ2["Square (Side)"] --> SH
 ```
 
 ### Where It Is Used (Production & LLD Interviews)

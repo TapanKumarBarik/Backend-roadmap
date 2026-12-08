@@ -25,7 +25,7 @@ The lessons
 | 06 | [Refactoring Drills](06-solid-refactoring-drills/README.md) | Which principle is this, and in what order do I fix it? | [SOLID quiz](/practice/quiz/solid-design-principles/) |
 
 ```mermaid
-flowchart LR
+flowchart TD
   S["01 SRP"] --> O["02 OCP"] --> L["03 LSP"] --> I["04 ISP"] --> D["05 DIP"] --> R["06 Drills"]
 ```
 

@@ -13,7 +13,7 @@
 ## 1. Visual Mental Model: Min-Heap + Condition Variable + Worker Pool
 
 ```mermaid
-flowchart LR
+flowchart TD
     API["schedule(delay, fn)"] -->|"heappush + cv.notify()"| HEAP["Min-Heap\n(Ordered by monotonic run_at)"]
     HEAP -->|"cv.wait(timeout = top.run_at - now)"| DISP["Single Dispatcher Thread"]
     DISP -->|"Due Now (Non-blocking)"| POOL["Bounded ThreadPoolExecutor\n(Max N Workers)"]
@@ -37,18 +37,30 @@ A background billing service ran an in-memory scheduler for subscription renewal
 1. The scheduler computed `run_at = time.time() + delay`. When an NTP sync stepped the host's wall clock backward by 45 minutes, every pending job's `run_at - time.time()` grew by 45 minutes—silently halting all webhook retries.
 2. Worse, when 6,000 delayed retries came due in the same second, the dispatcher called `threading.Thread(target=job.fn).start()` for every single one. The OS hit `ulimit -u` (`RuntimeError: can't start new thread`), killing the dispatcher loop permanently.
 
+**Step 1: Schedule & Early Wakeup**
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant Caller as API Thread
-    participant Heap as Min-Heap + Condition
+    participant Heap as Min-Heap + Cond
     participant Disp as Dispatcher Thread
-    participant Pool as Bounded Worker Pool
 
-    Note over Heap,Disp: Heap top is Job B due in 60s -> Disp sleeps cv.wait(60s)
+    Note over Heap,Disp: Heap top is Job B (60s) -> Disp sleeps cv.wait(60s)
     Caller->>Heap: schedule(delay=2s, Job A)
     Heap->>Disp: cv.notify() wakes Dispatcher early!
     Disp->>Heap: Peek top -> Job A due in 2s -> cv.wait(2s)
+```
+
+**Step 2: Monotonic Dispatch to Worker Pool**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Heap as Min-Heap + Cond
+    participant Disp as Dispatcher Thread
+    participant Pool as Bounded Worker Pool
+
     Note over Disp: 2s elapses (monotonic clock)
     Disp->>Pool: submit(Job A) -> Pool runs Job A
     Disp->>Heap: Peek top -> Job B due in 58s -> cv.wait(58s)

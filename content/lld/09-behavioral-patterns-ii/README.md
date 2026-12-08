@@ -33,18 +33,27 @@ Typical prompts that hide these patterns:
 
 **The smell they are listening for:** a class that knows too many peers, or a `switch(item.type)` repeated in every new feature. Say the smell out loud, then the pattern.
 
+**Flow & Routing Patterns**
+
 ```mermaid
 flowchart TD
-  Pain{"What hurts?"}
-  Pain -->|"Ordered checks, any can stop the request"| CoR["Chain of Responsibility<br/>each handler: reject or pass on"]
-  Pain -->|"N objects each know N-1 others"| Med["Mediator<br/>peers talk only to the hub"]
-  Pain -->|"Need undo without public fields"| Mem["Memento<br/>originator snapshots, caretaker stores"]
-  Pain -->|"New operation on stable type family"| Vis["Visitor<br/>accept(visitor) double dispatch"]
-  Pain -->|"Walk a structure, hide its layout"| It["Iterator<br/>next / has_next, or yield"]
-  CoR --> Chk1["Check: every branch returns a Response"]
-  Med --> Chk2["Check: hub is not a God object"]
-  Mem --> Chk3["Check: cap history size"]
-  Vis --> Chk4["Check: type set is stable"]
+  P1["Pain point"] -->|Ordered checks| CoR["Chain of Responsibility"] --> Chk1["Every branch returns Response"]
+  P1 -->|N peers N-1 edges| Med["Mediator (hub)"] --> Chk2["Hub is not a God object"]
+```
+
+**Iteration Pattern**
+
+```mermaid
+flowchart LR
+  P3["Hide collection layout"] --> It["Iterator (next / has_next / yield)"]
+```
+
+**State & Extension Patterns**
+
+```mermaid
+flowchart TD
+  P2["Pain point"] -->|Undo private state| Mem["Memento (snapshot)"] --> Chk3["Cap history size"]
+  P2 -->|New op, stable types| Vis["Visitor (double dispatch)"] --> Chk4["Type set is stable"]
 ```
 
 ---

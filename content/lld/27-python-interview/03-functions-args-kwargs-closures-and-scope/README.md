@@ -23,17 +23,25 @@
 - *"What's `nonlocal`? How is it different from `global`?"*
 - *"Write a counter without a class."* (closure)
 
+**Step 1: Local & Enclosing Lookup (L → E)**
+
 ```mermaid
 flowchart TD
-  Call["name lookup inside inner()"] --> L{"Local?"}
-  L -- no --> E{"Enclosing function?"}
-  E -- no --> G{"Global (module)?"}
-  G -- no --> B{"Built-in?"}
-  B -- no --> NE["NameError"]
-  L -- yes --> Use
-  E -- yes --> Use
-  G -- yes --> Use
-  B -- yes --> Use["use it"]
+  Call["name lookup in inner()"] --> L["1. Local scope"]
+  L -->|found| Use["use it"]
+  L -->|missing| E["2. Enclosing function"]
+  E -->|found| Use
+  E -->|missing| Next["check Global scope"]
+```
+
+**Step 2: Global & Built-in Lookup (G → B)**
+
+```mermaid
+flowchart TD
+  Next["3. Global (module) scope"] -->|found| Use["use it"]
+  Next -->|missing| B["4. Built-in scope"]
+  B -->|found| Use
+  B -->|missing| NE["NameError"]
 ```
 
 ---

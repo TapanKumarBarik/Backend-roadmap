@@ -51,15 +51,30 @@
 
 **Step 5: the diagram.**
 
+**Customer, Address, and Order:**
+
 ```mermaid
 classDiagram
-  direction LR
+  direction TB
   class Customer {
     -String name
   }
   class Address {
     -String city
   }
+  class Order {
+    +total() int
+    +pay(PaymentMethod m) String
+  }
+  Customer "1" --> "0..*" Order : places
+  Customer "1" *-- "0..*" Address
+```
+
+**Order, OrderLine, and Product:**
+
+```mermaid
+classDiagram
+  direction LR
   class Order {
     +total() int
     +pay(PaymentMethod m) String
@@ -71,15 +86,15 @@ classDiagram
     -String name
     -int priceCents
   }
-  Customer "1" --> "0..*" Order : places
-  Customer "1" *-- "0..*" Address
   Order "1" *-- "1..*" OrderLine
   OrderLine "*" --> "1" Product
 ```
 
+**Payment Strategy:**
+
 ```mermaid
 classDiagram
-  direction LR
+  direction TB
   class PaymentMethod {
     <<interface>>
     +pay(int cents) String

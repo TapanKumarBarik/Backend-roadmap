@@ -63,29 +63,22 @@ Think of **Lego minifigures vs. porcelain statues**. A porcelain statue of a "Fi
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Inheritance Explosion (Rigid Statue)**
+
+```mermaid
+flowchart TD
+    E1["Employee"] --> S1["SalariedEmployee"] --> SM1["SalariedManagerWithCommission"]
+    E1 --> H1["HourlyEmployee"] --> HC1["HourlyContractorWithBonus"]
+```
+
+**After: Noun + Strategy Composition (Lego Blocks)**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Before: Inheritance Explosion (Rigid Statue)"]
-        E1["Employee"]
-        S1["SalariedEmployee"]
-        H1["HourlyEmployee"]
-        SM1["SalariedManagerWithCommission"]
-        HC1["HourlyContractorWithBonus"]
-        E1 --> S1 --> SM1
-        E1 --> H1 --> HC1
-    end
-
-    subgraph After["After: Noun + Strategy Composition (Lego Blocks)"]
-        E2["Employee\n(Stable Identity)"]
-        IP["IPayStrategy\n(Varying Behavior)"]
-        SP["SalariedPay"]
-        HP["HourlyPay"]
-        CP["CommissionPay"]
-        E2 -->|"composes"| IP
-        SP -.->|"implements"| IP
-        HP -.->|"implements"| IP
-        CP -.->|"implements"| IP
-    end
+    E2["Employee\n(Stable Identity)"] -->|"composes"| IP["IPayStrategy\n(Varying Behavior)"]
+    SP["SalariedPay"] -.->|"implements"| IP
+    HP["HourlyPay"] -.->|"implements"| IP
+    CP["CommissionPay"] -.->|"implements"| IP
 ```
 
 ### Where It Is Used & Progressive Buildup
@@ -109,39 +102,32 @@ flowchart LR
 
 Below is the architectural taxonomy of the three classic whiteboard drills: Shapes, Employees, and Notifications.
 
+**1. Open/Closed Shapes**
+
 ```mermaid
 flowchart TD
-    subgraph Drill1["1. Open/Closed Shapes"]
-        Shape["<<abstract>>\nShape\n+ Area(): double\n+ Perimeter(): double"]
-        Circle["Circle\n- _radius: double"]
-        Rect["Rectangle\n- _width: double\n- _height: double"]
-        Shape --> Circle
-        Shape --> Rect
-    end
+    Shape["<<abstract>> Shape\n+ Area(): double\n+ Perimeter(): double"] --> Circle["Circle (- _radius: double)"]
+    Shape --> Rect["Rectangle (- _width, - _height)"]
+```
 
-    subgraph Drill2["2. Employee Payroll (Strategy Composition)"]
-        Emp["Employee\n- _id: string\n- _name: string\n- _payStrategy: IPayStrategy\n+ GetPaycheck(): double"]
-        IPay["<<interface>>\nIPayStrategy\n+ CalculatePay(): double"]
-        Salary["SalariedPay\n- _monthlySalary: double"]
-        Hourly["HourlyPay\n- _rate: double\n- _hours: double"]
-        Commission["CommissionPay\n- _base: double\n- _sales: double\n- _rate: double"]
-        Emp -->|composes| IPay
-        Salary -.->|implements| IPay
-        Hourly -.->|implements| IPay
-        Commission -.->|implements| IPay
-    end
+**2. Employee Payroll (Strategy Composition)**
 
-    subgraph Drill3["3. Multi-Channel Notifications (Provider Abstraction)"]
-        Dispatcher["NotificationService\n+ Send(payload, channel)"]
-        IChan["<<interface>>\nINotificationChannel\n+ ChannelName: string\n+ Dispatch(payload): bool"]
-        Email["EmailChannel\n(SMTP/SendGrid)"]
-        SMS["SmsChannel\n(Twilio)"]
-        Push["PushChannel\n(APNS/FCM)"]
-        Dispatcher --> IChan
-        Email -.->|implements| IChan
-        SMS -.->|implements| IChan
-        Push -.->|implements| IChan
-    end
+```mermaid
+flowchart LR
+    Emp["Employee\n- _payStrategy: IPayStrategy\n+ GetPaycheck(): double"] -->|composes| IPay["<<interface>> IPayStrategy\n+ CalculatePay(): double"]
+    Salary["SalariedPay (- _monthlySalary)"] -.->|implements| IPay
+    Hourly["HourlyPay (- _rate, - _hours)"] -.->|implements| IPay
+    Commission["CommissionPay (- _base, - _sales, - _rate)"] -.->|implements| IPay
+```
+
+**3. Multi-Channel Notifications (Provider Abstraction)**
+
+```mermaid
+flowchart LR
+    Dispatcher["NotificationService\n+ Send(payload, channel)"] --> IChan["<<interface>> INotificationChannel\n+ Dispatch(payload): bool"]
+    Email["EmailChannel (SMTP/SendGrid)"] -.->|implements| IChan
+    SMS["SmsChannel (Twilio)"] -.->|implements| IChan
+    Push["PushChannel (APNS/FCM)"] -.->|implements| IChan
 ```
 
 ### Hierarchy Design Patterns Matrix

@@ -45,20 +45,28 @@ Imagine a restaurant where one person is simultaneously the **Head Chef**, the *
 
 ### Visual Problem -> Solution Diagram
 
+**Before: 1 Class, 3 Actors**
+
 ```mermaid
 flowchart LR
-  subgraph Before["Before: 1 Class, 3 Actors"]
-    F1["Finance Team"] --> INV["Invoice (total, save, render)"]
-    P1["Platform Team"] --> INV
-    D1["Design Team"] --> INV
-  end
-  subgraph After["After: 1 Class per Actor"]
-    F2["Finance Team"] --> I2["Invoice (lines, total)"]
-    P2["Platform Team"] --> R2["InvoiceRepository (save)"]
-    D2["Design Team"] --> PR2["InvoicePrinter (render)"]
-    R2 --> I2
-    PR2 --> I2
-  end
+  F1["Finance Team"] --> INV["Invoice (total, save, render)"]
+  P1["Platform Team"] --> INV
+  D1["Design Team"] --> INV
+```
+
+**After: Finance Actor (`Invoice`):**
+
+```mermaid
+flowchart LR
+  F2["Finance Team"] --> I2["Invoice (lines, total)"]
+```
+
+**After: Platform & Design Actors:**
+
+```mermaid
+flowchart TD
+  P2["Platform Team"] --> R2["InvoiceRepository (save)"] --> I2["Invoice"]
+  D2["Design Team"] --> PR2["InvoicePrinter (render)"] --> I2
 ```
 
 ### Where It Is Used (Production & LLD Interviews)

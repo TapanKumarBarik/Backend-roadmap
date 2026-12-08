@@ -578,17 +578,27 @@ using (var writer = new StreamWriter("notes.txt"))
 
 ## 5. Visual: where an error travels
 
+**Step 1: Exception Raised in Call Stack**
+
 ```mermaid
 flowchart TD
   A["main() calls load()"] --> B["load() calls parse()"]
   B --> C["parse() hits int('x')"]
-  C -->|"ValueError raised"| D{"except in parse?"}
-  D -->|no| E{"except in load?"}
-  E -->|no| F{"except in main?"}
-  F -->|yes| G["handled: program goes on"]
-  F -->|no| H["traceback printed, program stops"]
-  D -->|yes| G
-  E -->|yes| G
+  C -->|"ValueError raised"| D["unwinds up the stack"]
+```
+
+**Step 2: Checking `except` Blocks**
+
+```mermaid
+flowchart LR
+  D["except in parse() or load()?"] -->|yes| G["handled: continues"]
+  D -->|no| F["except in main()?"]
+```
+
+```mermaid
+flowchart LR
+  F["except in main()?"] -->|yes| G["handled: continues"]
+  F -->|no| H["traceback printed, stops"]
 ```
 
 And the shape of a full `try` statement:

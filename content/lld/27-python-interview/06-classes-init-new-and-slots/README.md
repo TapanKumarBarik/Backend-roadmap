@@ -23,16 +23,26 @@
 - *"What does `__slots__` buy you, and what does it cost?"*
 - *"How would you implement a Singleton in Python?"*
 
+**Step 1: Allocation (`__new__`)**
+
 ```mermaid
 sequenceDiagram
   participant C as caller
   participant T as type.__call__
   participant N as Cls.__new__
-  participant I as Cls.__init__
   C->>T: Cls(args)
-  T->>N: __new__(Cls, args)  (allocate)
+  T->>N: __new__(Cls, args) (allocate)
   N-->>T: instance
-  T->>I: __init__(instance, args)  (initialise)
+```
+
+**Step 2: Initialization (`__init__`)**
+
+```mermaid
+sequenceDiagram
+  participant T as type.__call__
+  participant I as Cls.__init__
+  participant C as caller
+  T->>I: __init__(instance, args)
   I-->>T: None
   T-->>C: instance
 ```

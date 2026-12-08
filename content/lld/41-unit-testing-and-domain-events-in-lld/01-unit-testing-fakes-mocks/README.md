@@ -41,21 +41,31 @@ A unit test is only trustworthy if it is **Fast, Isolated, Repeatable, Self-Vali
 - **Storage Seam (`Repository` / `IRepository`)**: Turns slow Dockerized Postgres tests into `FakeRepository` (tests real query/save semantics without mocking SQL strings).
 - **Randomness Seam (`Random` / `IDice`)**: Turns probabilistic logic into deterministic seeded sequences.
 
+**Time Seam (`IClock`):**
+
 ```mermaid
-flowchart LR
+flowchart TD
     SVC["RateLimiter(Clock, IUserRepo)"] -->|"clock.now()"| CLK["Clock / IClock"]
-    SVC -->|"repo.get(id)"| REPO["IUserRepo"]
     CLK -.->|"Production"| SYS["SystemClock (monotonic / UtcNow)"]
     CLK -.->|"Unit Test"| FAKE["FakeClock (advance +60s in 0ms)"]
+
+    style SVC fill:#1e3a5f,stroke:#60a5fa,color:#f8fafc
+    style CLK fill:#312e81,stroke:#a78bfa,color:#f8fafc
+    style SYS fill:#78350f,stroke:#fbbf24,color:#f8fafc
+    style FAKE fill:#065f46,stroke:#34d399,color:#f8fafc
+```
+
+**Storage Seam (`IUserRepo`):**
+
+```mermaid
+flowchart TD
+    SVC["RateLimiter(Clock, IUserRepo)"] -->|"repo.get(id)"| REPO["IUserRepo"]
     REPO -.->|"Production"| PG["PostgresUserRepo"]
     REPO -.->|"Unit Test"| F_REPO["FakeUserRepo (in-memory dict)"]
 
     style SVC fill:#1e3a5f,stroke:#60a5fa,color:#f8fafc
-    style CLK fill:#312e81,stroke:#a78bfa,color:#f8fafc
     style REPO fill:#312e81,stroke:#a78bfa,color:#f8fafc
-    style SYS fill:#78350f,stroke:#fbbf24,color:#f8fafc
     style PG fill:#78350f,stroke:#fbbf24,color:#f8fafc
-    style FAKE fill:#065f46,stroke:#34d399,color:#f8fafc
     style F_REPO fill:#065f46,stroke:#34d399,color:#f8fafc
 ```
 

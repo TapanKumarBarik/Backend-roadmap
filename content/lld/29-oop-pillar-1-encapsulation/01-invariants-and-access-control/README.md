@@ -49,7 +49,7 @@ A short way to remember them:
 - **Abstraction** is the *view* (a simple face for the caller).
 
 ```mermaid
-flowchart LR
+flowchart TD
     CALLER["Caller"] -->|"Simple Contract (Abstraction)"| DOOR["Public Methods (Encapsulation Door)"]
     DOOR -->|"Validates Invariants"| PRIV["Private State _balance_cents (Information Hiding)"]
 ```

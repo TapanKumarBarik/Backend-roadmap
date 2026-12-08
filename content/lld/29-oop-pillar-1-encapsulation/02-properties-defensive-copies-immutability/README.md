@@ -8,7 +8,7 @@
 ## 6. Properties: controlled access with validation
 
 ```mermaid
-flowchart LR
+flowchart TD
     SET["t.celsius = -300"] --> PROP["@celsius.setter"]
     PROP -->|"< -273.15"| ERR["Raises ValueError (Invariant Safe)"]
     PROP -->|">= -273.15"| STORE["Stores _celsius"]

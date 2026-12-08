@@ -32,16 +32,23 @@ The whole prompt is one line: *"Design a meeting room booking system."* There is
 - A UML diagram that doesn't match the code you write ten minutes later.
 - Never stating what is **out of scope**.
 
+**Phases 1–4: Scope & Modeling (18 min)**
+
 ```mermaid
-flowchart LR
-  P["One-line prompt"] --> S1["1. Clarify<br/>5 min"]
-  S1 --> S2["2. Actors and use cases<br/>3 min"]
-  S2 --> S3["3. Nouns and verbs<br/>5 min"]
-  S3 --> S4["4. Responsibilities<br/>5 min"]
-  S4 --> S5["5. Relationships<br/>3 min"]
-  S5 --> S6["6. Class diagram<br/>5 min"]
-  S6 --> S7["7. Sequence trace and code<br/>15 min"]
-  S7 -.->|found a gap| S4
+flowchart TD
+  P["One-line prompt"] --> S1["1. Clarify (5 min)"]
+  S1 --> S2["2. Actors & use cases (3 min)"]
+  S2 --> S3["3. Nouns & verbs (5 min)"]
+  S3 --> S4["4. Responsibilities (5 min)"]
+```
+
+**Phases 5–7: Structure & Code (23 min)**
+
+```mermaid
+flowchart TD
+  S5["5. Relationships (3 min)"] --> S6["6. Class diagram (5 min)"]
+  S6 --> S7["7. Sequence trace & code (15 min)"]
+  S7 -.->|found a gap| R["Revisit Step 4: Responsibilities"]
 ```
 
 Rough budget for a 45-minute round. If the interviewer redirects, follow them — the order matters less than saying your assumptions aloud.
@@ -129,30 +136,55 @@ Rough budget for a 45-minute round. If the interviewer redirects, follow them �
 
 ### Steps 5–6 — Relationships and class diagram
 
+**Service & Room**
+
 ```mermaid
 classDiagram
-  direction LR
   class BookingService {
     -Room[] rooms
-    +findAvailable(window, minCapacity) Room[]
-    +book(roomId, organizer, window) Booking
+    +findAvailable(window, minCap) Room[]
+    +book(roomId, org, window) Booking
     +cancel(roomId, bookingId) bool
   }
   class Room {
     <<entity>>
     -string roomId
-    -string name
     -int capacity
     -Booking[] bookings
-    +book(organizer, window) Booking
+    +book(org, window) Booking
     +cancel(bookingId) bool
     +isFree(window) bool
+  }
+  BookingService o-- "1..*" Room : routes to
+```
+
+**Room & Booking**
+
+```mermaid
+classDiagram
+  direction LR
+  class Room {
+    <<entity>>
+    -string roomId
+    -Booking[] bookings
+    +book(org, window) Booking
   }
   class Booking {
     <<entity>>
     +string bookingId
-    +string roomId
     +string organizer
+    +TimeRange window
+  }
+  Room "1" *-- "0..*" Booking : owns schedule
+```
+
+**Booking, TimeRange & Conflict**
+
+```mermaid
+classDiagram
+  direction LR
+  class Booking {
+    <<entity>>
     +TimeRange window
   }
   class TimeRange {
@@ -164,10 +196,8 @@ classDiagram
   class BookingConflict {
     <<exception>>
   }
-  BookingService o-- "1..*" Room : routes to
-  Room "1" *-- "0..*" Booking : owns schedule
   Booking *-- TimeRange : has
-  Room ..> BookingConflict : throws
+  Booking ..> BookingConflict : on overlap
 ```
 
 | Arrow | Reason (say it) |
@@ -179,25 +209,33 @@ classDiagram
 
 ### Step 7 — Trace the main flow
 
+**Happy Path (No Overlap)**
+
 ```mermaid
 sequenceDiagram
   actor U as Employee
   participant S as BookingService
   participant R as Room
-  participant T as TimeRange
-  U->>S: book(roomId, organizer, window)
-  S->>R: book(organizer, window)
-  Note over R: acquire room lock
-  R->>T: overlaps(existing.window) for each booking
-  alt a conflict exists
-    R-->>S: BookingConflict
-    S-->>U: conflict error
-  else free
-    R->>R: store new Booking
-    R-->>S: Booking
-    S-->>U: Booking
-  end
-  Note over R: release room lock
+  U->>S: book(roomId, org, window)
+  S->>R: book(org, window)
+  Note over R: lock room, check TimeRange.overlaps
+  R->>R: store Booking, release lock
+  R-->>S: Booking
+  S-->>U: Booking
+```
+
+**Conflict Path (Overlap Detected)**
+
+```mermaid
+sequenceDiagram
+  actor U as Employee
+  participant S as BookingService
+  participant R as Room
+  U->>S: book(roomId, org, window)
+  S->>R: book(org, window)
+  Note over R: lock room, TimeRange.overlaps == true
+  R-->>S: BookingConflict (release lock)
+  S-->>U: conflict error
 ```
 
 If the trace reveals a missing method or state, **go back to step 4** and update the diagram — say so ("the sequence shows I need `cancel`"). That is a strength, not a mistake.

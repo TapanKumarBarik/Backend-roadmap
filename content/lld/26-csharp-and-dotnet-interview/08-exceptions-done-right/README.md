@@ -65,53 +65,59 @@ In hot paths or high-concurrency microservices, throwing thousands of exceptions
 
 Understanding stack unwinding clarifies why `throw ex;` causes severe data loss:
 
+**Step 1: Call Stack Execution & Catch**
+
 ```mermaid
 flowchart TD
-    subgraph ExecutionTrace["Call Stack Execution"]
-        A["Controller.PostOrder() [Line 24]"] --> B["OrderService.ProcessPayment() [Line 78]"]
-        B --> C["PaymentGateway.ChargeCard() [Line 142: Socket Timeout Exception]"]
-    end
+    A["Controller.PostOrder() [Line 24]"] --> B["OrderService.ProcessPayment() [Line 78]"]
+    B --> C["PaymentGateway.ChargeCard() [Line 142: SocketTimeout]"]
+    C -.-> CatchBlock["catch (SocketException ex) [Line 85]"]
+```
 
-    subgraph ThrowHandling["Rethrow Mechanism"]
-        C -.-> CatchBlock["catch (SocketException ex) in OrderService.ProcessPayment() [Line 85]"]
-        
-        CatchBlock --> Path1["throw;"]
-        CatchBlock --> Path2["throw ex;"]
-        CatchBlock --> Path3["throw new PaymentException('Gateway failed', ex);"]
-    end
+**Step 2: Rethrow Choices & Telemetry Stack Trace**
 
-    subgraph ResultingLogs["Telemetry Stack Trace"]
-        Path1 ==> Log1["Preserved Stack:\nPaymentGateway.ChargeCard() [Line 142]\nOrderService.ProcessPayment() [Line 78]\nController.PostOrder() [Line 24]"]
-        Path2 ==> Log2["RESET Stack (Destroyed Forensics):\nOrderService.ProcessPayment() [Line 85]\nController.PostOrder() [Line 24]\n(Line 142 is GONE)"]
-        Path3 ==> Log3["Enriched Stack:\nOrderService.ProcessPayment() [Line 85]\nController.PostOrder() [Line 24]\nINNER: PaymentGateway.ChargeCard() [Line 142]"]
-    end
+```mermaid
+flowchart TD
+    CatchBlock["catch (SocketException ex) [Line 85]"] --> Path1["throw; -> Preserves Line 142, 78, 24"]
+    CatchBlock --> Path2["throw ex; -> RESETS stack (Line 142 GONE!)"]
+```
+
+```mermaid
+flowchart TD
+    CatchBlock["catch (SocketException ex) [Line 85]"] --> Path3["throw new PaymentException(..., ex) -> InnerException preserves Line 142"]
 ```
 
 ### The CLR Two-Pass Exception Handling Mechanism
 
 The CLR implements a **two-pass exception handling model** derived from Structured Exception Handling (SEH) in Windows. Understanding this model explains the power of exception filters (`when`):
 
+**Pass 1: Search Pass (No Stack Unwinding)**
+
 ```mermaid
 sequenceDiagram
-    participant Engine as "CLR Execution Engine"
-    participant MethodB as "Method B (Throws Exception)"
-    participant MethodA as "Method A (Catch with 'when' Filter)"
-    participant Caller as "Caller / Top-Level Handler"
+    participant MethodB as Method B (Throws)
+    participant Engine as CLR Engine
+    participant MethodA as Method A (when filter)
 
-    MethodB->>Engine: Throws PaymentException(StatusCode = 503)
-    Note over Engine: PASS 1: Search Pass (No Stack Unwinding)
-    Engine->>MethodB: Does Method B have matching catch? No.
-    Engine->>MethodA: Does Method A have matching catch? Yes: catch (PaymentException ex) when (ex.IsTransient)
-    Note over Engine,MethodA: Evaluates filter expression (ex.IsTransient == true)
+    MethodB->>Engine: Throws PaymentException(503)
+    Engine->>MethodB: Matching catch? No.
+    Engine->>MethodA: Matching catch? Yes, evaluate when (ex.IsTransient)
+    Note over Engine,MethodA: Filter runs BEFORE any stack unwinding
+```
+
+**Pass 2: Unwind Pass (If Filter True) vs Continue Search (If False)**
+
+```mermaid
+sequenceDiagram
+    participant Engine as CLR Engine
+    participant MethodB as Method B
+    participant MethodA as Method A / Caller
+
     alt Filter returns TRUE
-        Note over Engine: Handler found! CLR begins PASS 2.
-        Note over Engine: PASS 2: Unwind Pass
-        Engine->>MethodB: Executes finally blocks in Method B
-        Note over Engine: Pops Method B off call stack
-        Engine->>MethodA: Executes catch block body in Method A
+        Engine->>MethodB: Run finally blocks, pop frame
+        Engine->>MethodA: Execute catch body in Method A
     else Filter returns FALSE
-        Note over Engine: Filter evaluated to false! Stack NOT unwound.
-        Engine->>Caller: Continues search pass up the stack without popping Method A or B!
+        Engine->>MethodA: Continue Pass 1 search up to Caller
     end
 ```
 

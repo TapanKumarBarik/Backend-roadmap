@@ -12,22 +12,34 @@
 
 ## 1. Visual Mental Model: The Logging Pipeline
 
+**Step 1: Level Gate, Formatting & Async Enqueue**
+
 ```mermaid
-flowchart LR
-    CALL["logger.log(level, msg_or_fn)"] --> LVL{"level >= min_level?"}
+flowchart TD
+    CALL["logger.log(level, msg_or_fn)"] --> LVL(["level >= min_level?"])
     LVL -- No --> DROP["Drop Immediately (Zero Allocation)"]
-    LVL -- Yes --> FMT["Formatter Strategy\n(Text / JSON)"]
-    FMT --> Q["Bounded Async Queue\n(Non-Blocking Enqueue)"]
-    Q --> APP1["ConsoleAppender"]
-    Q --> APP2["RotatingFileAppender"]
-    Q --> APP3["Kafka / OTel Sink"]
+    LVL -- Yes --> FMT["Formatter Strategy (Text / JSON)"]
+    FMT --> Q["Bounded Async Queue"]
 
     classDef fast fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
     classDef mid fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
-    classDef warn fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
 
     class DROP,CALL fast;
     class LVL,FMT,Q mid;
+```
+
+**Step 2: Sink Fan-Out**
+
+```mermaid
+flowchart LR
+    Q["Bounded Async Queue"] --> APP1["ConsoleAppender"]
+    Q --> APP2["RotatingFileAppender"]
+    Q --> APP3["Kafka / OTel Sink"]
+
+    classDef mid fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+    classDef warn fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
+
+    class Q mid;
     class APP1,APP2,APP3 warn;
 ```
 

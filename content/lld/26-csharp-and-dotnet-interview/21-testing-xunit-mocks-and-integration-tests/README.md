@@ -37,31 +37,20 @@
 
 ### The Modern .NET Testing Strategy
 
+**1. Integration & API Layer (`WebApplicationFactory`)**
+
 ```mermaid
 flowchart TD
-    subgraph E2E["Integration & API Layer (WebApplicationFactory)"]
-        TestServer["In-Memory TestServer (No TCP Port Socket)"]
-        Pipeline["Full ASP.NET Core Pipeline:\nMiddleware -> Auth -> Routing -> Filters -> Serialization"]
-        TestContainers["Testcontainers (Real Docker DB: Postgres / SQL Server)"]
-        TestServer --> Pipeline
-        Pipeline --> TestContainers
-    end
+    TestServer["In-Memory TestServer (No TCP Socket)"] --> Pipeline["Full Pipeline: Middleware -> Auth -> Routing -> Filters"]
+    Pipeline --> TestContainers["Testcontainers (Real Docker DB: Postgres / SQL Server)"]
+```
 
-    subgraph ServiceLayer["Application Service Layer (Subsystem Tests)"]
-        AppService["Application Services / Command Handlers"]
-        TestDoubles["Test Doubles:\nStubs (Canned Data) & Fakes (In-Memory Dictionaries)"]
-        AppService --> TestDoubles
-    end
+**2. Service & Domain Unit Test Layers**
 
-    subgraph UnitLayer["Domain Model Layer (Pure Unit Tests)"]
-        DomainEntities["Domain Entities, Value Objects, Calculations"]
-        TimeProv["FakeTimeProvider (Virtual Clock: No Thread.Sleep)"]
-        DomainEntities --> TimeProv
-    end
-
-    E2E -->|Top of Pyramid: High Confidence, Broad Scope| ServiceLayer
-    ServiceLayer -->|Middle: Orchestration Verification| UnitLayer
-    UnitLayer -->|Base of Pyramid: Sub-millisecond, Mathematical Correctness| Done["Fast Feedback CI Loop"]
+```mermaid
+flowchart TD
+    AppService["Application Services + Test Doubles (Stubs & Fakes)"] --> DomainEntities["Domain Entities + FakeTimeProvider (No Thread.Sleep)"]
+    DomainEntities --> Done["Sub-millisecond Fast Feedback CI Loop"]
 ```
 
 ### The Test Double Taxonomy (Gerard Meszaros)

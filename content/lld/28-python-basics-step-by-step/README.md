@@ -25,15 +25,22 @@ Python is the main language. The same idea is shown in **C#** next to the Python
 
 ## 2. The roadmap
 
+**Phase 1: Core Foundations (Modules 01–06)**
+
 ```mermaid
-flowchart LR
-  M1["01 Values,<br/>numbers, text"] --> M2["02 Decisions<br/>and loops"]
+flowchart TD
+  M1["01 Values, numbers, text"] --> M2["02 Decisions and loops"]
   M2 --> M3["03 Functions"]
   M3 --> M4["04 Lists"]
   M4 --> M5["05 Tuples"]
   M5 --> M6["06 Sets"]
-  M6 --> M7["07 Dictionaries"]
-  M7 --> M8["08 Comprehensions"]
+```
+
+**Phase 2: Structures, Errors & OOP (Modules 07–11)**
+
+```mermaid
+flowchart TD
+  M7["07 Dictionaries"] --> M8["08 Comprehensions"]
   M8 --> M9["09 Errors"]
   M9 --> M10["10 Files and modules"]
   M10 --> M11["11 First classes"]

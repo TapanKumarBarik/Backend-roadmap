@@ -27,15 +27,22 @@ A typical Python backend loop has four beats:
 3. **Concurrency (10 min):** *"Does the GIL make threads useless?"* — choose threads / processes / asyncio for a workload.
 4. **Framework / design (15 min):** Flask vs FastAPI, WSGI vs ASGI, dependency injection, testing with pytest, plus a small coding task.
 
+**Part 1: Language Core (Lessons 01–12)**
+
 ```mermaid
-flowchart LR
-  A["Names & objects\n01-03"] --> B["Functions → decorators\n03-04"]
-  B --> C["Iteration & classes\n05-08"]
-  C --> D["Contracts & data\n09-12"]
-  D --> E["Runtime\n13-15"]
-  E --> F["Metaprogramming & packaging\n16-17"]
-  F --> G["Web & testing\n18-19"]
-  G --> H["Rapid fire\n20"]
+flowchart TD
+  A["Names & objects (01–03)"] --> B["Functions & decorators (03–04)"]
+  B --> C["Iteration & classes (05–08)"]
+  C --> D["Contracts & data (09–12)"]
+```
+
+**Part 2: Runtime, Web & Testing (Lessons 13–20)**
+
+```mermaid
+flowchart TD
+  E["Runtime & GIL (13–15)"] --> F["Metaprogramming & imports (16–17)"]
+  F --> G["Web & testing (18–19)"]
+  G --> H["Rapid fire (20)"]
 ```
 
 Each box builds on the previous one; lesson 20 is the revision sheet.

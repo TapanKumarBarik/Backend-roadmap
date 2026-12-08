@@ -49,23 +49,20 @@ Think of **checking into a hotel room**:
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Half-Baked Objects & Socket Leaks**
+
 ```mermaid
-flowchart LR
-    subgraph Before["Before: Half-Baked Objects & Socket Leaks"]
-        B1["new DbClient() creates uninitialized shell"]
-        B2["Caller forgets .connect() -> Runtime crash"]
-        B3["Cleanup in __del__ / Finalizer -> Pool exhaustion"]
-        B1 --> B2 --> B3
-    end
+flowchart TD
+    B1["new DbClient() creates uninitialized shell"] --> B2["Caller forgets .connect() -> Runtime crash"]
+    B2 --> B3["Cleanup in __del__ / Finalizer -> Pool exhaustion"]
+```
 
-    subgraph After["After: Validated Construction & Deterministic Disposal"]
-        A1["Constructor / Factory validates invariants upfront"]
-        A2["Object escapes only in valid state"]
-        A3["using / with block closes socket immediately on exit"]
-        A1 --> A2 --> A3
-    end
+**After: Validated Construction & Deterministic Disposal**
 
-    Before -.->|"Enforce Lifetime Contract"| After
+```mermaid
+flowchart TD
+    A1["Constructor / Factory validates invariants upfront"] --> A2["Object escapes only in valid state"]
+    A2 --> A3["using / with block closes socket immediately on exit"]
 ```
 
 ### Where It Is Used & Progressive Buildup
@@ -91,32 +88,21 @@ flowchart LR
 
 The following flowchart demonstrates how memory allocation, constructor chaining, invariant validation, active usage, and deterministic cleanup execute across an object's complete lifecycle.
 
+**Phases 1–2: Allocation & Initialization**
+
 ```mermaid
 flowchart TD
-    subgraph Phase1["1. Allocation Phase (Type System)"]
-        TypeLoad["Type Load & Static Init\nRun once per type (C# static ctor / Python class body)"]
-        MemAlloc["Memory Allocation\nReserve heap bytes: Header + Type Pointer + Field slots\n(__new__ in Python / CLR alloc in C#)"]
-        TypeLoad --> MemAlloc
-    end
+    TypeLoad["1. Type Load & Static Init\n(C# static ctor / Python class body)"] --> MemAlloc["2. Memory Allocation\n(__new__ in Python / CLR alloc in C#)"]
+    MemAlloc --> BaseChain["3. Base Constructor Chaining\nbase() / super().__init__()"]
+    BaseChain --> FieldInit["4. Field Init & Derived Ctor\nValidate state; assign instance fields"]
+```
 
-    subgraph Phase2["2. Initialization Phase (Enforcing Invariants)"]
-        BaseChain["Base Constructor Chaining\nbase() in C# / super().__init__() in Python"]
-        FieldInit["Field Initializers & Derived Ctor\nValidate state; assign instance fields"]
-        MemAlloc --> BaseChain
-        BaseChain --> FieldInit
-    end
+**Phases 3–4: Active Lifetime & Cleanup**
 
-    subgraph Phase3["3. Active Lifetime"]
-        CallerRef["Valid Reference Returned to Caller\nInvariant guaranteed; object active"]
-        FieldInit --> CallerRef
-    end
-
-    subgraph Phase4["4. Destruction & Cleanup"]
-        Deterministic["Deterministic Resource Disposal\nusing (C#) / with (Python)\nDeterministic teardown of sockets/files"]
-        GCQueue["Non-Deterministic GC Finalization\nFinalize queue (~Destructor / __del__)\nDelayed, unpredictable, hazard-prone"]
-        CallerRef --> Deterministic
-        CallerRef -.->|Reference Dropped| GCQueue
-    end
+```mermaid
+flowchart TD
+    CallerRef["Active Lifetime: Valid Reference\nInvariant guaranteed"] --> Deterministic["Deterministic Disposal\nusing (C#) / with (Python)"]
+    CallerRef -.->|Reference Dropped| GCQueue["Non-Deterministic GC Finalization\n(~Destructor / __del__ — hazard-prone)"]
 ```
 
 ### Taxonomic Comparison Matrix

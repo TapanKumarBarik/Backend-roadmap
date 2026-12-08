@@ -45,20 +45,28 @@ Think of a **Shared Hallway Whiteboard vs. Individual Clipboards (plus a Wall Re
 
 ### Visual Problem -> Solution Diagram
 
-```mermaid
-flowchart LR
-    subgraph Before["Before: Mutable Static Cling"]
-        BTestA["Parallel Test A"] -->|"Writes SessionCache.User"| BStatic["static SessionCache (Shared Global State)"]
-        BTestB["Parallel Test B"] -->|"Overwrites SessionCache.User"| BStatic
-        BOrder["OrderService"] -->|"Hardcoded call"| BPay["static PaymentGateway.Charge (Unmockable)"]
-    end
+**Before: Mutable Static Cling**
 
-    subgraph After["After: Stateless Helpers and Injected Services"]
-        AOrder["OrderService"] -->|"Depends on interface"| AIface["IPaymentGateway (Contract)"]
-        AIface -->|"Prod"| AReal["StripeGateway (Injected)"]
-        AIface -->|"Test"| AMock["MockPaymentGateway (Isolated)"]
-        APure["static Math.Round / IsValidEmail"] -->|"Pure and Stateless"| ASafe["Thread-Safe and Deterministic"]
-    end
+```mermaid
+flowchart TD
+    BTestA["Parallel Test A"] -->|"Writes SessionCache.User"| BStatic["static SessionCache (Shared Global State)"]
+    BTestB["Parallel Test B"] -->|"Overwrites SessionCache.User"| BStatic
+    BStatic ~~~ BOrder["OrderService"]
+    BOrder -->|"Hardcoded call"| BPay["static PaymentGateway.Charge (Unmockable)"]
+```
+
+**After: Injected Services & Stateless Helpers**
+
+```mermaid
+flowchart TD
+    AOrder["OrderService"] -->|"Depends on interface"| AIface["IPaymentGateway (Contract)"]
+    AIface -->|"Prod"| AReal["StripeGateway (Injected)"]
+    AIface -->|"Test"| AMock["MockPaymentGateway (Isolated)"]
+```
+
+```mermaid
+flowchart TD
+    APure["static Math.Round / IsValidEmail"] -->|"Pure and Stateless"| ASafe["Thread-Safe and Deterministic"]
 ```
 
 ### Where It Is Used & Progressive Buildup
@@ -84,26 +92,21 @@ flowchart LR
 
 The fundamental architectural flaw of static calls is the destruction of seams:
 
+**Antipattern: Static Cling (No Seams)**
+
 ```mermaid
 flowchart TD
-    subgraph TightCoupling["Antipattern: Static Cling (No Seams)"]
-        OrderService1["OrderService"]
-        PaymentStatic["PaymentGateway.Charge() (Static Method)"]
-        OrderService1 -->|Direct Compile-Time Binding| PaymentStatic
-        Note1["Cannot mock in unit tests: Test hits real Stripe or PayPal API"]
-        PaymentStatic -.-> Note1
-    end
+    OrderService1["OrderService"] -->|Direct Compile-Time Binding| PaymentStatic["PaymentGateway.Charge() (Static Method)"]
+    PaymentStatic -.-> Note1["Cannot mock in unit tests: Test hits real Stripe or PayPal API"]
+```
 
-    subgraph LooseCoupling["Clean Architecture: Inversion of Control"]
-        OrderService2["OrderService"]
-        IPayment["IPaymentGateway (Interface)"]
-        StripeReal["StripeGateway (Production)"]
-        MockPayment["MockPaymentGateway (Unit Test)"]
-        
-        OrderService2 -->|Depends on contract| IPayment
-        StripeReal -.->|Implements| IPayment
-        MockPayment -.->|Implements| IPayment
-    end
+**Clean Architecture: Inversion of Control**
+
+```mermaid
+flowchart TD
+    OrderService2["OrderService"] -->|Depends on| IPayment["IPaymentGateway (Interface)"]
+    IPayment <-.-|Implemented by| StripeReal["StripeGateway (Prod)"]
+    IPayment <-.-|Implemented by| MockPayment["MockPaymentGateway (Test)"]
 ```
 
 ### Static Class vs. Singleton vs. Module Functions
@@ -121,11 +124,9 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    subgraph PythonDispatch["Python Method Binding"]
-        Inst["Regular Method: def foo(self, ...)"] -->|Receives implicitly| Obj["Instance Pointer (self)"]
-        ClassM["@classmethod: def foo(cls, ...)"] -->|Receives implicitly| TypeObj["Class Type Pointer (cls): Polymorphic for Subclasses"]
-        StatM["@staticmethod: def foo(...)"] -->|Receives implicitly| NoArg["No Implicit Argument: Plain namespaced function"]
-    end
+    Py["Python Binding"] --> Inst["def foo(self, ...) -> Instance Pointer (self)"]
+    Py --> ClassM["@classmethod def foo(cls, ...) -> Class Pointer (cls)"]
+    Py --> StatM["@staticmethod def foo(...) -> No Implicit Argument"]
 ```
 
 ---

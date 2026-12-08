@@ -34,22 +34,21 @@ Think of a **medical ER triage card vs. a 900-page anatomy textbook**. In an eme
 
 ### Visual Problem -> Solution Diagram
 
-```mermaid
-flowchart LR
-    subgraph Before["Before: Unindexed Textbook Recall"]
-        Q1["Interviewer Question"]
-        R1["3-Minute Ramble\n(No Structure)"]
-        F1["Follow-Up Trap\n(Trade-offs Missed)"]
-        Q1 --> R1 --> F1
-    end
+**Before: Unindexed Textbook Recall**
 
-    subgraph After["After: 3-Beat Triage Answer Pattern"]
-        Q2["Interviewer Question"]
-        B1["Beat 1: Crisp Definition\n(1 Sentence)"]
-        B2["Beat 2: Mechanism & Trade-off\n(vtable, MRO, Stack vs Heap)"]
-        B3["Beat 3: Idiomatic Example\n(C# vs Python Contrast)"]
-        Q2 --> B1 --> B2 --> B3
-    end
+```mermaid
+flowchart TD
+    Q1["Interviewer Question"] --> R1["3-Minute Ramble\n(No Structure)"]
+    R1 --> F1["Follow-Up Trap\n(Trade-offs Missed)"]
+```
+
+**After: 3-Beat Triage Answer Pattern**
+
+```mermaid
+flowchart TD
+    Q2["Interviewer Question"] --> B1["Beat 1: Crisp Definition (1 Sentence)"]
+    B1 --> B2["Beat 2: Mechanism & Trade-off (vtable, MRO, Stack vs Heap)"]
+    B2 --> B3["Beat 3: Idiomatic Example (C# vs Python Contrast)"]
 ```
 
 ### Where It Is Used & Progressive Buildup
@@ -73,25 +72,23 @@ flowchart LR
 
 ### The 7 Core Domains of OOP Mastery
 
-```mermaid
-flowchart TD
-    OOP["The OOP Interview Spectrum"]
-    
-    D1["1. Four Pillars & Contracts\n(Lessons 01 & 03)"]
-    D2["2. Classes, Constructors & Lifetime\n(Lesson 02)"]
-    D3["3. Polymorphism & Method Dispatch\n(Lesson 04)"]
-    D4["4. Encapsulation & Access Modifiers\n(Lesson 06)"]
-    D5["5. Inheritance, Composition & MRO\n(Lesson 05)"]
-    D6["6. Value vs. Reference, Identity & Memory\n(Lessons 07 & 08)"]
-    D7["7. SOLID Principles & Architecture\n(Lesson 09)"]
+**Domains 1–4: Core OOP & Dispatch**
 
-    OOP --> D1
-    OOP --> D2
-    OOP --> D3
-    OOP --> D4
-    OOP --> D5
-    OOP --> D6
-    OOP --> D7
+```mermaid
+flowchart LR
+    OOP1["OOP Core (1–4)"] --> D1["1. Four Pillars & Contracts (Lessons 01 & 03)"]
+    OOP1 --> D2["2. Classes, Constructors & Lifetime (Lesson 02)"]
+    OOP1 --> D3["3. Polymorphism & Method Dispatch (Lesson 04)"]
+    OOP1 --> D4["4. Encapsulation & Access Modifiers (Lesson 06)"]
+```
+
+**Domains 5–7: Composition, Memory & SOLID**
+
+```mermaid
+flowchart LR
+    OOP2["OOP Architecture (5–7)"] --> D5["5. Inheritance, Composition & MRO (Lesson 05)"]
+    OOP2 --> D6["6. Value vs. Reference, Identity & Memory (Lessons 07 & 08)"]
+    OOP2 --> D7["7. SOLID Principles & Architecture (Lesson 09)"]
 ```
 
 ### C# vs. Python: Runtime & Execution Model Comparison

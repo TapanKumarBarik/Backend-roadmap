@@ -21,6 +21,8 @@ Interviewer: *"Design a hotel reservation system. Guests search by room type and
 
 The trap is **availability as a flag** (`room.is_booked = True`). That's right for a movie seat at one showtime; a hotel room is booked for *ranges*, and ranges overlap partially. The invariant lives on the pair **(room, interval)**.
 
+**Core Aggregate: Hotel & Room**
+
 ```mermaid
 classDiagram
   class Hotel {
@@ -34,6 +36,13 @@ classDiagram
     +try_reserve(DateRange, guest) Reservation
     +release(reservation_id)
   }
+  Hotel "1" *-- "many" Room
+```
+
+**Value Object & Reservation**
+
+```mermaid
+classDiagram
   class DateRange {
     <<value object>>
     +check_in
@@ -49,22 +58,30 @@ classDiagram
     +total_cents
     +status
   }
+  Reservation --> DateRange
+```
+
+**Pricing Strategy**
+
+```mermaid
+classDiagram
   class RateStrategy {
     <<interface>>
     +total(room_type, DateRange) int
   }
+  RateStrategy <|.. WeekendSeasonalRate
+  RateStrategy <|.. FlatRate
+```
+
+**Booking Observer Port**
+
+```mermaid
+classDiagram
   class BookingObserver {
     <<interface>>
     +on_confirmed(Reservation)
     +on_cancelled(Reservation)
   }
-  Hotel "1" *-- "many" Room
-  Room --> DateRange
-  Reservation --> DateRange
-  Hotel --> RateStrategy
-  Hotel --> BookingObserver
-  RateStrategy <|.. WeekendSeasonalRate
-  RateStrategy <|.. FlatRate
 ```
 
 ---

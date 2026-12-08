@@ -48,7 +48,7 @@ Meanwhile, .NET's built-in **Dependency Injection** container manages three life
 - **`Singleton`**: One instance for the entire process lifetime (e.g., `MemoryCache`, `IClock`).
 
 ```mermaid
-flowchart LR
+flowchart TD
     DI["DI Container (Program.cs)"] -->|"Injects IPaymentGateway"| SVC["CheckoutService"]
     SVC -->|"await ChargeAsync(cents, ct)"| GW["IPaymentGateway"]
     GW -.->|"Prod (AddHttpClient)"| STRIPE["StripeGateway"]
@@ -61,17 +61,29 @@ flowchart LR
     style FAKE fill:#14532d,stroke:#4ade80,color:#f8fafc
 ```
 
+**Step 1: Non-Blocking Async I/O**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Client
     participant API as CheckoutService
     participant GW as IPaymentGateway
-    participant Pool as .NET ThreadPool
 
     Client->>API: PayAsync(4900, ct)
     API->>GW: await ChargeAsync(4900, ct)
-    Note over API,Pool: Thread is RELEASED back to ThreadPool during network I/O!
+    Note over API,GW: Thread released to ThreadPool during I/O!
+```
+
+**Step 2: Cancellation vs. Completion**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client
+    participant API as CheckoutService
+    participant GW as IPaymentGateway
+
     alt Client disconnects early
         Client--xAPI: Cancel signal (ct.IsCancellationRequested)
         GW-->>API: Throws OperationCanceledException

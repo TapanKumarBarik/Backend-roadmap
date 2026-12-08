@@ -42,49 +42,64 @@ This response misses the internal mechanics. A senior engineer explains:
 
 Every HTTP request traverses forward through the middleware chain, executes the terminal endpoint, and then bubbles back through the chain in reverse order:
 
+**Step 1: ExceptionHandler & Routing**
+
 ```mermaid
 sequenceDiagram
     participant Client as HTTP Client
     participant ExHandler as 1. ExceptionHandler
-    participant Routing as 2. Routing (Endpoint Matching)
-    participant AuthN as 3. Authentication (Identify User)
-    participant AuthZ as 4. Authorization (Check Rights)
-    participant Endpoint as 5. Endpoint (Action / Minimal API)
+    participant Routing as 2. Routing
 
     Client->>ExHandler: HTTP GET /orders
     Note over ExHandler: try { await next() }
-    ExHandler->>Routing: Forward Request
-    Note over Routing: Selects matching endpoint metadata
-    Routing->>AuthN: Forward Request
-    Note over AuthN: Validates JWT / Sets context.User
-    AuthN->>AuthZ: Forward Request
-    Note over AuthZ: Validates policies against context.User
-    AuthZ->>Endpoint: Forward Request
-    
-    Note over Endpoint: Executes Controller / Minimal API\nWrites 200 OK + JSON Body
-    
-    Endpoint-->>AuthZ: Return Task (Response unwinding)
-    AuthZ-->>AuthN: Return Task
-    AuthN-->>Routing: Return Task
-    Routing-->>ExHandler: Return Task
-    Note over ExHandler: catch (Exception ex) {\n  catch unhandled errors\n}
+    ExHandler->>Routing: Forward Request (match endpoint)
+```
+
+**Step 2: AuthN, AuthZ & Endpoint Execution**
+
+```mermaid
+sequenceDiagram
+    participant AuthN as 3. Authentication
+    participant AuthZ as 4. Authorization
+    participant Endpoint as 5. Endpoint
+
+    AuthN->>AuthZ: Forward (validated JWT, context.User)
+    AuthZ->>Endpoint: Forward (policies verified)
+    Note over Endpoint: Runs Action / Minimal API, writes 200 OK
+```
+
+**Step 3: Response Unwinding**
+
+```mermaid
+sequenceDiagram
+    participant Endpoint as 5. Endpoint
+    participant ExHandler as 1. ExceptionHandler
+    participant Client as HTTP Client
+
+    Endpoint-->>ExHandler: Return Task (unwinds through AuthZ, AuthN, Routing)
+    Note over ExHandler: catch (Exception ex) handles unhandled errors
     ExHandler-->>Client: HTTP 200 OK Response Stream
 ```
 
 ### Branching Mechanics: `Map` vs. `MapWhen` vs. `UseWhen`
 
+**1. `app.UseWhen` (Re-joins Main Pipeline)**
+
 ```mermaid
 flowchart TD
-    Req["Incoming HTTP Request"] --> UseWhenCheck{"app.UseWhen:\nPath starts with /admin?"}
-    
-    UseWhenCheck -->|Yes| AdminAudit["Execute Admin Audit Middleware"]
-    UseWhenCheck -->|No| MainLine["Continue Main Pipeline"]
-    AdminAudit -->|Re-joins!| MainLine
+    Req["Incoming HTTP Request"] --> UseWhenCheck["Path starts with /admin?"]
+    UseWhenCheck -->|Yes| AdminAudit["Run Admin Audit Middleware"]
+    AdminAudit -->|"Re-joins!"| MainLine["Continue Main Pipeline"]
+    UseWhenCheck -->|No| MainLine
+```
 
-    MainLine --> MapCheck{"app.Map:\nPath starts with /health?"}
-    MapCheck -->|Yes: Matches /health| HealthBranch["HealthCheck Terminal Branch\nWrites 200 Healthy\n(Never re-joins)"]
-    
-    MapCheck -->|No| MainPipeline["Main Application Pipeline\nAuthentication -> Authorization -> Endpoints"]
+**2. `app.Map` (Terminal Branch)**
+
+```mermaid
+flowchart TD
+    MainLine["Main Pipeline"] --> MapCheck{"Path starts with /health?"}
+    MapCheck -->|Yes| HealthBranch["HealthCheck Terminal Branch (200 Healthy, never re-joins)"]
+    MapCheck -->|No| MainPipeline["AuthN -> AuthZ -> Endpoints"]
 ```
 
 ### Canonical Middleware Ordering

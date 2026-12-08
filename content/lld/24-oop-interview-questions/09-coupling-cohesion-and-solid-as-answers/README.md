@@ -33,22 +33,19 @@ A senior engineer answers with **failure modes, coupling dynamics, and real-worl
 
 Before diving into SOLID, you must understand the two core metrics that govern all object-oriented architecture:
 
+**Payment Module (High Cohesion)**
+
+```mermaid
+flowchart LR
+    A1["CardValidator"] --> A2["PaymentExecutor"] --> A3["FraudCheck"]
+```
+
+**Notification Module (Low Coupling via `IPaymentNotifier`)**
+
 ```mermaid
 flowchart TD
-    subgraph HighCohesionLowCoupling["Ideal: High Cohesion + Low Coupling"]
-        subgraph ModuleA["Payment Module (High Cohesion)"]
-            A1["CardValidator"]
-            A2["PaymentExecutor"]
-            A3["FraudCheck"]
-            A1 --> A2 --> A3
-        end
-        subgraph ModuleB["Notification Module (High Cohesion)"]
-            B1["TemplateRenderer"]
-            B2["EmailDispatcher"]
-            B1 --> B2
-        end
-        ModuleA -.->|"Minimal Interface: IPaymentNotifier"| ModuleB
-    end
+    ModA["Payment Module"] -.->|"Minimal Interface: IPaymentNotifier"| B1["TemplateRenderer"]
+    B1 --> B2["EmailDispatcher"]
 ```
 
 | Dimension | Cohesion | Coupling |
@@ -66,15 +63,10 @@ flowchart TD
 One of the most notorious interview traps is conflating **Dependency Inversion**, **Dependency Injection**, and **Inversion of Control**:
 
 ```mermaid
-flowchart LR
-    IoC["Inversion of Control (IoC)\nBroad Architectural Concept\n(Framework controls program flow)"]
-    DIP["Dependency Inversion Principle (DIP)\nDesign Principle (SOLID)\n(High-level policy depends on abstraction)"]
-    DI["Dependency Injection (DI)\nTactical Pattern\n(Passing dependencies in from outside)"]
-    IoCC["IoC Container\nConcrete Tool / Framework\n(Autofac, Microsoft DI, Python Injector)"]
-
-    IoC --> DIP
-    DIP --> DI
-    DI --> IoCC
+flowchart TD
+    IoC["Inversion of Control (IoC)\nFramework controls program flow"] --> DIP["Dependency Inversion (DIP)\nHigh-level policy depends on abstraction"]
+    DIP --> DI["Dependency Injection (DI)\nPassing dependencies in from outside"]
+    DI --> IoCC["IoC Container\nAutofac, Microsoft DI, Python Injector"]
 ```
 
 1. **Inversion of Control (IoC):** The broad architectural philosophy where framework code calls your custom code rather than your custom code controlling the flow (the "Hollywood Principle": *Don't call us, we'll call you*). Web frameworks (ASP.NET Core, FastAPI) are IoC: the framework handles the main loop and invokes your controller or route handler.
@@ -106,34 +98,25 @@ Think of a **modern modular kitchen vs. a 1950s hardwired appliance wall**. If y
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Tangled Ball of Mud (High Coupling, Low Cohesion)**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Before: Tangled Ball of Mud (High Coupling, Low Cohesion)"]
-        CM["CheckoutManager\n(Tax + SQL + Stripe + Email)"]
-        DB1["MySQL Driver"]
-        ST1["Stripe SDK"]
-        SM1["SMTP Server"]
-        CM --> DB1
-        CM --> ST1
-        CM --> SM1
-    end
+    CM["CheckoutManager\n(Tax + SQL + Stripe + Email)"] --> DB1["MySQL Driver"]
+    CM --> ST1["Stripe SDK"]
+    CM --> SM1["SMTP Server"]
+```
 
-    subgraph After["After: SOLID Boundaries (High Cohesion, Low Coupling)"]
-        CO["OrderCheckoutService\n(Pure Orchestration)"]
-        IPay["IPaymentGateway"]
-        IRepo["IOrderRepository"]
-        INotify["IReceiptNotifier"]
-        Adyen["AdyenGateway"]
-        Postgres["PostgresOrderRepo"]
-        Email["SesReceiptNotifier"]
+**After: SOLID Boundaries (High Cohesion, Low Coupling)**
 
-        CO --> IPay
-        CO --> IRepo
-        CO --> INotify
-        Adyen -.->|"implements"| IPay
-        Postgres -.->|"implements"| IRepo
-        Email -.->|"implements"| INotify
-    end
+```mermaid
+flowchart LR
+    CO["OrderCheckoutService\n(Pure Orchestration)"] --> IPay["IPaymentGateway"]
+    CO --> IRepo["IOrderRepository"]
+    CO --> INotify["IReceiptNotifier"]
+    Adyen["AdyenGateway"] -.->|"implements"| IPay
+    Postgres["PostgresOrderRepo"] -.->|"implements"| IRepo
+    Email["SesReceiptNotifier"] -.->|"implements"| INotify
 ```
 
 ### Where It Is Used & Progressive Buildup
@@ -173,35 +156,23 @@ The following decision matrix provides the essential summary for each principleâ
 
 The diagram below demonstrates how all five principles work in concert in a production checkout pipeline:
 
+**Domain Layer (High-Level Policy & Pure Abstractions)**
+
 ```mermaid
-flowchart TD
-    subgraph DomainLayer["Domain Layer (High-Level Policy)"]
-        direction TB
-        CheckoutService["OrderCheckoutService\n(Single Responsibility: Orchestration)"]
-        
-        subgraph Contracts["Pure Abstractions (DIP & ISP)"]
-            IPayment["IPaymentProcessor\n+ Process(amount): bool"]
-            IRefund["IRefundable\n+ Refund(txId): bool"]
-            INotifier["INotificationService\n+ SendConfirmation(order): void"]
-        end
-    end
+flowchart LR
+    CheckoutService["OrderCheckoutService\n(SRP: Orchestration)"] -->|"Depends on"| IPayment["IPaymentProcessor\n+ Process(amount): bool"]
+    CheckoutService -->|"Depends on"| INotifier["INotificationService\n+ SendConfirmation(order): void"]
+    IRefund["IRefundable\n+ Refund(txId): bool"]
+```
 
-    subgraph InfrastructureLayer["Infrastructure Layer (Low-Level Details)"]
-        direction TB
-        CreditCard["CreditCardProcessor\n(Implements IPayment + IRefund)"]
-        Crypto["CryptoProcessor\n(Implements IPayment only - ISP Honored)"]
-        EmailService["EmailNotificationService\n(Implements INotifier)"]
-    end
+**Infrastructure Layer (Low-Level Details Implementing Contracts)**
 
-    CheckoutService -->|"Depends on"| IPayment
-    CheckoutService -->|"Depends on"| INotifier
-
-    CreditCard -.->|"Implements"| IPayment
-    CreditCard -.->|"Implements"| IRefund
-    Crypto -.->|"Implements"| IPayment
-    EmailService -.->|"Implements"| INotifier
-
-    note1["OCP: Adding ApplePayProcessor requires ZERO changes to CheckoutService\nLSP: Any IPayment implementation fulfills the contract without unexpected throws"]
+```mermaid
+flowchart LR
+    CreditCard["CreditCardProcessor"] -.->|"Implements"| IPayment["IPaymentProcessor"]
+    CreditCard -.->|"Implements"| IRefund["IRefundable"]
+    Crypto["CryptoProcessor"] -.->|"Implements (ISP)"| IPayment
+    EmailService["EmailNotificationService"] -.->|"Implements"| INotifier["INotificationService"]
 ```
 
 ---

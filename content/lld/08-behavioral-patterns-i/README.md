@@ -27,23 +27,30 @@ Interviewer: *"Support card, UPI, and wallet pricing without editing the checkou
 
 That is **Strategy** (payment/pricing algorithm) + **Command** (book/undo as objects). If they add *"elevator Idle → Moving → DoorOpen,"* bring **State**.
 
+**Strategy — swap algorithm**
+
 ```mermaid
-flowchart TD
-  subgraph Strategy["Strategy — swap algorithm"]
-    Ctx["Checkout"] --> S["PaymentStrategy"]
-    S -.-> Card["Card"]
-    S -.-> Upi["UPI"]
-    S -.-> Wallet["Wallet"]
-  end
-  subgraph Observer["Observer — 1→N notify"]
-    Feed["Subject"] --> UI["UI"]
-    Feed --> Risk["Risk"]
-    Feed --> Audit["Audit"]
-  end
-  subgraph Command["Command — action as object"]
-    Btn["Invoker"] --> Cmd["Command"]
-    Cmd --> Eng["Receiver"]
-  end
+flowchart LR
+  Ctx["Checkout"] --> S["PaymentStrategy"]
+  S -.-> Card["Card"]
+  S -.-> Upi["UPI"]
+  S -.-> Wallet["Wallet"]
+```
+
+**Observer — 1→N notify**
+
+```mermaid
+flowchart LR
+  Feed["Subject"] --> UI["UI"]
+  Feed --> Risk["Risk"]
+  Feed --> Audit["Audit"]
+```
+
+**Command — action as object**
+
+```mermaid
+flowchart LR
+  Btn["Invoker"] --> Cmd["Command"] --> Eng["Receiver"]
 ```
 
 ---

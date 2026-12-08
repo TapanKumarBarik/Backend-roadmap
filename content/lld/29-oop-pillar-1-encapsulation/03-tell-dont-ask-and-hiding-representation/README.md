@@ -236,8 +236,11 @@ This is information hiding at work: *decide what is likely to change (the storag
 
 The `Cart` we build in section 15. `-` means private, `+` public. The cart owns its lines; `LineItem` is an immutable value object.
 
+**Cart and Value Ownership:**
+
 ```mermaid
 classDiagram
+  direction LR
   class Cart {
     -dict~string, LineItem~ lines
     -list~string~ events
@@ -256,22 +259,43 @@ classDiagram
     +int unitCents
     +totalCents int
   }
+  Cart "1" *-- "0..*" LineItem : owns
+```
+
+**Cart Error Contract:**
+
+```mermaid
+classDiagram
+  direction LR
+  class Cart {
+    +add(sku, qty, unitCents) void
+    +remove(sku) void
+    +checkout() LineItem[]
+  }
   class CartClosed {
     <<exception>>
   }
-  Cart "1" *-- "0..*" LineItem : owns
   Cart ..> CartClosed : throws
 ```
 
 Every call to a mutating method follows the same road. This is the "one door" idea:
 
+**Step 1: Guard Checks**
+
 ```mermaid
 flowchart TD
-  Caller["Caller: cart.add('pen', 2, 500)"] --> Open{"cart still open?"}
+  Caller["cart.add('pen', 2, 500)"] --> Open{"cart open?"}
   Open -->|no| E1["raise CartClosed"]
-  Open -->|yes| Valid{"sku, qty, price valid?"}
-  Valid -->|no| E2["raise ValueError (nothing changed)"]
-  Valid -->|yes| Merge["merge or create LineItem (new immutable object)"]
+  Open -->|yes| Valid{"args valid?"}
+  Valid -->|no| E2["raise ValueError"]
+  Valid -->|yes| Next["Go to Step 2"]
+```
+
+**Step 2: State Mutation**
+
+```mermaid
+flowchart TD
+  Next["Guards passed"] --> Merge["merge or create LineItem (new immutable object)"]
   Merge --> Log["append event to history"]
   Log --> Done["invariants hold again"]
 ```

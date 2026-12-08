@@ -43,18 +43,22 @@ Think of a **standard wall outlet**. You do not tear open the drywall and rewire
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Edit Tested Code Every Sprint**
+
+```mermaid
+flowchart TD
+  C1["Checkout"] --> IF["if standard / elif express / elif same_day"]
+  NEW1["New Drone Delivery"] -.reopens & edits.-> IF
+```
+
+**After: Extend via Interface**
+
 ```mermaid
 flowchart LR
-  subgraph Before["Before: Edit Tested Code Every Sprint"]
-    C1["Checkout"] --> IF["if standard / elif express / elif same_day"]
-    NEW1["New Drone Delivery"] -.reopens & edits.-> IF
-  end
-  subgraph After["After: Extend via Interface"]
-    C2["Checkout"] --> IP["IShippingPolicy (cost)"]
-    ST["Standard"] --> IP
-    EX["Express"] --> IP
-    DR["Drone (added without editing Checkout)"] --> IP
-  end
+  C2["Checkout"] --> IP["IShippingPolicy (cost)"]
+  ST["Standard"] --> IP
+  EX["Express"] --> IP
+  DR["Drone (no Checkout edit)"] --> IP
 ```
 
 ### Where It Is Used (Production & LLD Interviews)

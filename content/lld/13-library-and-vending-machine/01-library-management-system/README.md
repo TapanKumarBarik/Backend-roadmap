@@ -18,22 +18,26 @@ Two problems, one trap. If you reach for the State pattern on the library, you c
 | Money in coins, bills, cards? Can it give change? | Scope of the vending machine |
 | Is dispensing hardware slow or fallible? | Drives the Dispensing state and jam handling |
 
+**Library System (enum + guards + queue + observer)**
+
 ```mermaid
 flowchart LR
-  subgraph Library["Library — enum + guards + queue + observer"]
-    L["Library service"] --> T["Title (shared metadata)"]
-    L --> C["Copy (status, held_for)"]
-    L --> Q["Reservation queue per ISBN (FIFO)"]
-    L --> Ob["LibraryObserver (email / push)"]
-    L --> F["FinePolicy (strategy)"]
-  end
-  subgraph Vending["Vending machine — State pattern"]
-    M["VendingMachine (context)"] --> S["VendingState"]
-    S -.-> Idle["Idle"]
-    S -.-> Has["HasMoney"]
-    S -.-> Disp["Dispensing"]
-    M --> H["Hardware port (drop sensor)"]
-  end
+  L["Library service"] --> T["Title (shared metadata)"]
+  L --> C["Copy (status, held_for)"]
+  L --> Q["Reservation queue per ISBN (FIFO)"]
+  L --> Ob["LibraryObserver (email / push)"]
+  L --> F["FinePolicy (strategy)"]
+```
+
+**Vending Machine (State pattern)**
+
+```mermaid
+flowchart TD
+  M["VendingMachine (context)"] --> S["VendingState"]
+  S -.-> Idle["Idle"]
+  S -.-> Has["HasMoney"]
+  S -.-> Disp["Dispensing"]
+  M --> H["Hardware port (drop sensor)"]
 ```
 
 ---
@@ -84,28 +88,39 @@ flowchart LR
 
 **Invariant to state out loud:** *an `AVAILABLE` copy implies the title's queue is empty.* Every path that frees a copy (`return`, hold expiry, `add_copy`) goes through one `_promote` method, so the invariant has one home.
 
+**Step 1: Return Copy & Pop Reservation Queue**
+
 ```mermaid
 sequenceDiagram
   autonumber
   actor A as Alice (returning)
   participant Lib as Library
   participant Q as Queue(ISBN)
-  participant Cp as Copy
-  participant Obs as LibraryObserver
-  actor B as Bob (waiting)
 
   A->>Lib: return_copy("CC-1")
   Lib->>Lib: fine = FinePolicy.fine_cents(due, now)
   Lib->>Q: popleft()
+  Q-->>Lib: next member (None or Bob)
+  Lib-->>A: fine in cents
+```
+
+**Step 2: Update Copy State & Notify Next Member**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant Lib as Library
+  participant Cp as Copy
+  participant Obs as LibraryObserver
+
   alt queue empty
     Lib->>Cp: status = AVAILABLE
   else Bob is next
     Lib->>Cp: status = ON_HOLD, held_for = Bob, expires = now + 72h
     Note over Lib: lock released before notifying
     Lib->>Obs: on_hold_ready(Bob, title, expires)
-    Obs-->>B: "Your book is ready"
+    Note over Obs: notifies Bob — "Your book is ready"
   end
-  Lib-->>A: fine in cents
 ```
 
 ````carousel

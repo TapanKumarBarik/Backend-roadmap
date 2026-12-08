@@ -86,18 +86,24 @@ In C#, replace `list[str]` with `List<string>`: `Add` mutates the shared object;
 
 ## 3. Collections: pick by access pattern
 
+**Step 1: Key-Value & Membership**
+
 ```mermaid
-flowchart TD
-  Q["What is the dominant operation?"] --> A{"Lookup by key?"}
-  A -->|yes| D["dict / Dictionary"]
-  A -->|no| B{"Only membership or uniqueness?"}
-  B -->|yes| S["set / HashSet"]
-  B -->|no| C{"Order of processing?"}
-  C -->|FIFO| QU["deque / Queue"]
-  C -->|LIFO| ST["list append-pop / Stack"]
-  C -->|by priority| H["heapq / PriorityQueue"]
-  C -->|sorted by key| SO["sorted + bisect / SortedDictionary"]
-  C -->|index and iterate| LI["list / List"]
+flowchart LR
+  Q["Dominant op?"] --> A["By key -> dict / Dictionary"]
+  Q --> B["Unique only -> set / HashSet"]
+  Q --> C["Ordered / indexed (Step 2)"]
+```
+
+**Step 2: Ordered & Indexed Access**
+
+```mermaid
+flowchart LR
+  C["Order / index"] --> QU["FIFO -> deque / Queue"]
+  C --> ST["LIFO -> list / Stack"]
+  C --> H["Priority -> heapq / PriorityQueue"]
+  C --> SO["Sorted -> bisect / SortedDictionary"]
+  C --> LI["Index -> list / List"]
 ```
 
 | Need | Python | C# | Cost note |

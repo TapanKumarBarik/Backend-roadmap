@@ -24,20 +24,30 @@
 - *"How would you auto-register all subclasses of a plugin base?"*
 - *"How does Django's `models.CharField` know its own name?"*
 
-```mermaid
-flowchart TD
-  A["obj.attr"] --> B{"type(obj) MRO has attr<br/>as a DATA descriptor?<br/>(__get__ and __set__)"}
-  B -->|yes| C["call descriptor.__get__ (wins over instance dict)"]
-  B -->|no| D{"attr in obj.__dict__ ?"}
-  D -->|yes| E["return instance value"]
-  D -->|no| F{"class attr is a NON-data descriptor<br/>or plain attribute?"}
-  F -->|descriptor| G["call __get__ (e.g. function → bound method)"]
-  F -->|plain| H["return class attribute"]
-  F -->|missing| I["__getattr__ or AttributeError"]
-```
+**Step 1: Data Descriptor & Instance Dict**
 
 ```mermaid
-flowchart LR
+flowchart TD
+  A["obj.attr"] --> B["Data descriptor in MRO?"]
+  B -->|yes| C["descriptor.__get__ (wins)"]
+  B -->|no| D["attr in obj.__dict__?"]
+  D -->|yes| E["return instance value"]
+  D -->|no| F["check class / non-data"]
+```
+
+**Step 2: Non-Data Descriptor & Fallback**
+
+```mermaid
+flowchart TD
+  F["Class attribute lookup"] --> G["non-data descriptor -> __get__"]
+  G --> H["or plain attr -> class value"]
+  H --> I["or missing -> __getattr__ / Error"]
+```
+
+**Class & Metaclass Chain**
+
+```mermaid
+flowchart TD
   I["instance"] -->|"type()"| C["class (instance of its metaclass)"]
   C -->|"type()"| M["metaclass (default: type)"]
   M -->|"type()"| M

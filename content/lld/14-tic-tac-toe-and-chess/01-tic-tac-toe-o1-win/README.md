@@ -58,9 +58,8 @@ flowchart TD
 | **Legal** | Pseudo-legal **and** own king not attacked afterwards | `Game.legal_moves` (simulate → test → undo) |
 
 ```mermaid
-flowchart LR
-  A["Piece.pseudo_moves"] --> B["Apply move on board"]
-  B --> C{"Own king attacked?<br/>(attack sets only)"}
+flowchart TD
+  A["Piece.pseudo_moves<br/>&rarr; Apply move on board"] --> C{"Own king attacked?<br/>(attack sets only)"}
   C -- no --> D["Keep: legal"]
   C -- yes --> E["Discard"]
   D --> F["Undo move"]
@@ -80,13 +79,14 @@ flowchart LR
 
 **Idea:** X contributes `+1`, O contributes `−1`. Keep a running sum per row, column, and both diagonals. Someone wins the instant any of their sums reaches `±n`. No scanning.
 
+**Step 1: Validate Turn & Place Piece**
+
 ```mermaid
 sequenceDiagram
   autonumber
   actor P as Player X
   participant G as Game
   participant B as Board
-  participant W as WinStrategy
 
   P->>G: play(X, row, col, expected_move_no)
   G->>G: lock, validate turn, status, move_no
@@ -94,15 +94,24 @@ sequenceDiagram
   alt out of bounds or occupied
     B-->>G: IllegalMove
   else placed
-    G->>W: record(row, col, X)
-    alt line complete
-      W-->>G: true
-      G->>G: status = WON
-    else board full
-      G->>G: status = DRAW
-    else continue
-      G->>G: turn = O
-    end
+    B-->>G: ok
+  end
+```
+
+**Step 2: O(1) Win & Draw Check**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant G as Game
+  participant W as WinStrategy
+
+  G->>W: record(row, col, X)
+  W-->>G: won (bool)
+  alt won
+    G->>G: status = WON
+  else not won
+    G->>G: status = DRAW if full else turn = O
   end
 ```
 

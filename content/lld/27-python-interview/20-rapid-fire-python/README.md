@@ -22,13 +22,21 @@
 - "Explain like I'm a Java/C# dev" — contrast with value types, interfaces, checked exceptions.
 - Follow-ups that test depth: *"…and why?"*, *"…what's the complexity?"*, *"…how would you change it?"*
 
+**Step 1: Core Answer Structure**
+
 ```mermaid
-flowchart LR
+flowchart TD
   Q["Question"] --> D["1 sentence: definition"]
   D --> E["1 example (3 lines)"]
   E --> G["1 gotcha / trade-off"]
-  G --> F{"follow-up?"}
-  F -->|yes| X["go one level deeper: internals / complexity / alternative"]
+```
+
+**Step 2: Handling Follow-ups**
+
+```mermaid
+flowchart TD
+  G["1 gotcha / trade-off"] --> F["Follow-up?"]
+  F -->|yes| X["go deeper: internals / complexity / alternative"]
   F -->|no| N["next question"]
 ```
 

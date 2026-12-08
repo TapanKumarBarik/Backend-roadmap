@@ -23,18 +23,28 @@
 - *"This function is slow. Walk me through what you do."*
 - *"`__slots__`, generators, `array`, `bytes` — when do they help?"*
 
+**Step 1: Reference Counting**
+
 ```mermaid
 flowchart TD
-  A["Object created\nrefcount = 1"] --> B["More references\nrefcount ↑"]
-  B --> C["References dropped\nrefcount ↓"]
-  C --> D{"refcount == 0?"}
-  D -- yes --> E["Freed immediately\n(__del__ may run)"]
-  D -- "no: cycle keeps counts > 0" --> F["Cycle collector (gc)\ntraces unreachable groups\ngenerations 0 / 1 / 2"]
+  A["Object created (refcount = 1)"] --> B["More references (refcount up)"]
+  B --> C["References dropped (refcount down)"]
+  C --> D["refcount == 0?"]
+```
+
+**Step 2: Deallocation & Cycle Collector**
+
+```mermaid
+flowchart TD
+  D["refcount == 0?"] -- yes --> E["Freed immediately (__del__ may run)"]
+  D -- "no: cycle keeps > 0" --> F["Cycle collector (gc) gens 0/1/2"]
   F --> E
 ```
 
+**Reference Cycle Example**
+
 ```mermaid
-flowchart LR
+flowchart TD
   a["Node a"] -- ".next" --> b["Node b"]
   b -- ".prev" --> a
   Names["no names point at a or b"] -. "unreachable" .-> a

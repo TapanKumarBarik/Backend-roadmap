@@ -36,22 +36,30 @@ t[0] += [4]                  # allowed?  (famous)
 
 Interviewers love these because the answer reveals whether you hold the right mental model.
 
+**1. Aliasing (`b = a`)**
+
 ```mermaid
-flowchart TD
-  subgraph Alias["b = a"]
-    a1["a"] --> L1["[1, 2]"]
-    b1["b"] --> L1
-  end
-  subgraph Shallow["b = a.copy()  (shallow)"]
-    a2["a"] --> OA["outer list A"]
-    b2["b"] --> OB["outer list B"]
-    OA --> Inner["inner [x]"]
-    OB --> Inner
-  end
-  subgraph Deep["b = deepcopy(a)"]
-    a3["a"] --> OA3["outer A"] --> In1["inner [x]"]
-    b3["b"] --> OB3["outer B"] --> In2["inner [x] (new)"]
-  end
+flowchart LR
+  a1["a"] --> L1["[1, 2]"]
+  b1["b"] --> L1
+```
+
+**2. Shallow Copy (`b = a.copy()`)**
+
+```mermaid
+flowchart LR
+  a2["a"] --> OA["outer list A"]
+  b2["b"] --> OB["outer list B"]
+  OA --> Inner["inner [x]"]
+  OB --> Inner
+```
+
+**3. Deep Copy (`b = deepcopy(a)`)**
+
+```mermaid
+flowchart LR
+  a3["a"] --> OA3["outer A"] --> In1["inner [x]"]
+  b3["b"] --> OB3["outer B"] --> In2["inner [x] (new)"]
 ```
 
 ---

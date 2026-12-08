@@ -26,19 +26,21 @@ Variant C — *follow-up:* "How would you test this without a database?"
 
 The expected move: scan for a small number of high-signal smells, name the violated principle, say what you'd extract, and say *what you would not touch yet*.
 
+**Before: God Object**
+
+```mermaid
+flowchart TD
+  God["UserManager\nvalidate · hash · SQL · email · JWT · analytics"] -. "Extract Class\n+ inject" .-> Orch["UserRegistration\n(orchestrates only)"]
+```
+
+**After: Orchestrator + Collaborators**
+
 ```mermaid
 flowchart LR
-  subgraph Before["Before: God Object"]
-    God["UserManager\nvalidate · hash · SQL · email · JWT · analytics"]
-  end
-  subgraph After["After: orchestrator + collaborators"]
-    Orch["UserRegistration\n(orchestrates only)"]
-    Orch --> V["EmailAddress\n(value object)"]
-    Orch --> H["PasswordHasher"]
-    Orch --> R["UserRepository"]
-    Orch --> N["Notifier"]
-  end
-  Before -. "Extract Class\n+ inject" .-> After
+  Orch["UserRegistration\n(orchestrates only)"] --> V["EmailAddress\n(value object)"]
+  Orch --> H["PasswordHasher"]
+  Orch --> R["UserRepository"]
+  Orch --> N["Notifier"]
 ```
 
 Each arrow on the right is an interface you can fake in a test. On the left, one change to email formatting risks the SQL.

@@ -44,24 +44,20 @@ Think of **a Swiss Army Knife vs. a USB-C Port**:
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Forced Inheritance Hierarchy**
+
 ```mermaid
-flowchart LR
-    subgraph Before["Before: Forced Inheritance Hierarchy"]
-        B1["Abstract NotificationSender holds SMTP state"]
-        B2["SlackWebhook forced to inherit unused SMTP fields"]
-        B3["Cannot add IHealthCheckable to unrelated types"]
-        B1 --> B2 --> B3
-    end
+flowchart TD
+    B1["Abstract NotificationSender holds SMTP state"] --> B2["SlackWebhook forced to inherit unused SMTP fields"]
+    B2 --> B3["Cannot add IHealthCheckable to unrelated types"]
+```
 
-    subgraph After["After: Capability Interfaces + Shared Base"]
-        A1["INotifier & IHealthCheckable interfaces (can-do)"]
-        A2["Abstract Channel holds shared retry state (is-a)"]
-        A3["EmailChannel extends Channel; SlackWebhook implements INotifier"]
-        A1 --> A3
-        A2 --> A3
-    end
+**After: Capability Interfaces + Shared Base**
 
-    Before -.->|"Separate Identity from Capability"| After
+```mermaid
+flowchart TD
+    A1["INotifier & IHealthCheckable interfaces (can-do)"] --> A3["EmailChannel extends Channel;\nSlackWebhook implements INotifier"]
+    A2["Abstract Channel holds shared retry state (is-a)"] --> A3
 ```
 
 ### Where It Is Used & Progressive Buildup
@@ -97,6 +93,8 @@ flowchart LR
 
 ## 3. Visual Mental Model: Capabilities vs. Core Identity
 
+**Capability Interfaces & Abstract Channel**
+
 ```mermaid
 classDiagram
     class INotifier {
@@ -104,12 +102,10 @@ classDiagram
         +Notify(message: string)*
         +NotifyUrgent(message: string)
     }
-
     class IHealthCheckable {
         <<interface>>
         +IsHealthy() bool*
     }
-
     class Channel {
         <<abstract>>
         #string Name
@@ -118,22 +114,31 @@ classDiagram
         +Send(recipient, message)
         #Deliver(recipient, message)*
     }
+    INotifier <|.. Channel : implements
+    IHealthCheckable <|.. Channel : implements
+```
 
+**Concrete Implementations**
+
+```mermaid
+classDiagram
+    class Channel {
+        <<abstract>>
+    }
     class EmailChannel {
         +string SmtpServer
         +EmailChannel(smtpServer)
         #Deliver(recipient, message)
         +Notify(message)
     }
-
     class SlackWebhook {
         +Notify(message)
     }
-
-    INotifier <|.. Channel : implements
-    IHealthCheckable <|.. Channel : implements
-    Channel <|-- EmailChannel : inherits identity & state
-    INotifier <|.. SlackWebhook : implements capability only
+    class INotifier {
+        <<interface>>
+    }
+    Channel <|-- EmailChannel : inherits state
+    INotifier <|.. SlackWebhook : capability only
 ```
 
 Notice how `EmailChannel` is a full-fledged `Channel` (inheriting state, retry logic, and constructor invariants), while `SlackWebhook` is an independent lightweight entity that simply fulfills the `INotifier` capability without inheriting `Channel` state.

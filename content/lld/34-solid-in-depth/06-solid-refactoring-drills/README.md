@@ -33,12 +33,20 @@
 
 ## 2. Diagnose first: the symptom table
 
+**Phase 1: Isolate & Decouple**
+
 ```mermaid
-flowchart LR
+flowchart TD
     REC["0. Record Output"] --> SRP["1. Split by Actor (SRP)"]
     SRP --> DIP["2. Inject Collaborators (DIP)"]
     DIP --> OCP["3. Replace Switch w/ Registry (OCP)"]
-    OCP --> ISP["4. Slim Interfaces (ISP)"]
+```
+
+**Phase 2: Narrow & Verify**
+
+```mermaid
+flowchart TD
+    OCP["3. Replace Switch w/ Registry (OCP)"] --> ISP["4. Slim Interfaces (ISP)"]
     ISP --> LSP["5. Contract Tests (LSP)"]
     LSP --> VER["6. Re-run Recording"]
 ```

@@ -28,7 +28,7 @@ Modules 01–05 *teach* OOP and SOLID. In a real interview the same ideas arrive
 This track turns each into an answer with a fixed shape, so you stop improvising under pressure.
 
 ```mermaid
-flowchart LR
+flowchart TD
   Def["1 · One-line definition"] --> Ex["2 · Tiny example\n(Python + C#)"]
   Ex --> Tr["3 · Trade-off\n(when NOT)"]
   Tr --> Fu["4 · Likely follow-up"]

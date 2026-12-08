@@ -48,26 +48,24 @@ A senior engineer provides the architectural picture:
 
 The evolution of metaprogramming in .NET moves responsibilities from expensive runtime operations to zero-cost compile-time analysis:
 
+**1. Roslyn Compile-Time Pipeline (Zero Runtime Cost)**
+
 ```mermaid
 flowchart TD
-    subgraph BuildTime["Roslyn Compile-Time Pipeline (Zero Runtime Cost)"]
-        Source["Developer Code: UserProfile.cs\n(Declared as partial class)"]
-        Gen["Roslyn Source Generator\n(Inspects [Masked] Attributes)"]
-        EmitPartial["Generated Code: UserProfile.Generated.cs\n(Implements partial methods & serialization)"]
-        
-        Source --> Gen
-        Gen --> EmitPartial
-        Source --> Roslyn["C# Roslyn Compiler"]
-        EmitPartial --> Roslyn
-        Roslyn --> Assembly["Optimized Assembly (.dll)\nJIT Devirtualization & Inlining Enabled\n100% Native AOT Compatible"]
-    end
+    Source["UserProfile.cs (partial class)"] --> Gen["Roslyn Source Generator (inspects [Masked])"]
+    Gen --> EmitPartial["UserProfile.Generated.cs"]
+    Source --> Roslyn["C# Roslyn Compiler"]
+    EmitPartial --> Roslyn
+    Roslyn --> Assembly["Optimized .dll (JIT inlining + Native AOT)"]
+```
 
-    subgraph RuntimeReflection["Runtime Reflection (High Cost)"]
-        Assembly -.-> AppStart["Application Running in CLR"]
-        AppStart --> TypeLookup["Type.GetType() / GetProperties()\nTraverses CLR Metadata Tables"]
-        TypeLookup --> Boxing["Boxes Value Types to object"]
-        Boxing --> MethodInvoke["MethodInfo.Invoke() / Property.GetValue()\nSecurity checks on every single call\nNo JIT Inlining possible"]
-    end
+**2. Runtime Reflection (High Cost)**
+
+```mermaid
+flowchart TD
+    AppStart["Application Running in CLR"] --> TypeLookup["Type.GetType() / GetProperties() (metadata scan)"]
+    TypeLookup --> Boxing["Boxes value types to object"]
+    Boxing --> MethodInvoke["MethodInfo.Invoke() (security checks, no JIT inlining)"]
 ```
 
 ### Decision Matrix: Extensibility & Metadata Patterns

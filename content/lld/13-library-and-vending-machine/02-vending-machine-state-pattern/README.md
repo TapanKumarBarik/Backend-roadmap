@@ -16,15 +16,12 @@ stateDiagram-v2
   [*] --> Idle
   Idle --> HasMoney: insert(cents)
   HasMoney --> HasMoney: insert(cents)
-  HasMoney --> Idle: cancel() / refund balance
-  HasMoney --> Dispensing: select(slot) [price ok, stock ok]
+  HasMoney --> Idle: cancel() / refund
+  HasMoney --> Dispensing: select(slot) [ok]
+  Dispensing: Dispensing<br/>(rejects insert, select, cancel)
   Dispensing --> HasMoney: drop ok, balance left
   Dispensing --> Idle: drop ok, balance zero
-  Dispensing --> HasMoney: jam, slot marked jammed
-  note right of Dispensing
-    insert, select, cancel
-    are rejected here
-  end note
+  Dispensing --> HasMoney: jam, slot jammed
 ```
 
 **The one rule that prevents the famous bug:** the state flips to `Dispensing` **before** the hardware is touched, under the same lock that `cancel()` takes. The slow hardware call runs *outside* the lock so the machine stays responsive, but while in `Dispensing` the only legal input is the sensor result.
@@ -377,24 +374,34 @@ public static class Program
 
 A kiosk fleet fired the dispense motor asynchronously and moved the machine to `Dispensing` only **after** the hardware ACK. Pressing **Cancel** inside that window ran `HasMoneyState.cancel()` — the balance was refunded to the card while the motor still dropped the item. Videos went viral; stock drained across campuses.
 
+**Step 1: Async Motor Start Leaves State Stale**
+
 ```mermaid
 sequenceDiagram
   autonumber
   actor U as User
   participant M as Machine
   participant S as HasMoneyState
-  participant HW as Motor
-  participant Pay as Payments
 
   U->>M: select(A1)
   M->>S: select
-  S->>HW: start motor (async)
+  S->>S: start motor (async)
   Note over M,S: state still HasMoney (bug)
-  U->>M: cancel()
-  M->>S: cancel()
-  S->>Pay: refund full balance
-  HW-->>U: item drops
-  Note over U,Pay: item AND refund
+```
+
+**Step 2: Concurrent Cancel Refunds While Motor Drops**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as User
+  participant S as HasMoneyState
+  participant HW as Motor / Payments
+
+  U->>S: cancel() via Machine
+  S->>HW: refund full balance (Payments)
+  HW-->>U: item drops (Motor)
+  Note over U,HW: item AND refund
 ```
 
 **Fix:** transition to `Dispensing` **synchronously, under the lock, before** touching hardware; `Dispensing.cancel` throws. Only the sensor callback may leave that state. Add a watchdog: no sensor event in N seconds → treat as jam → refund and mark the slot faulty.

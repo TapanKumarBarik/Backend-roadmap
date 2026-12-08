@@ -42,30 +42,29 @@ At runtime (`dotnet run`), the **Common Language Runtime (CoreCLR)** takes owner
 
 ### The End-to-End Execution Pipeline
 
+**Phase 1: Compile Time (`dotnet build`)**
+
 ```mermaid
 flowchart TD
-    subgraph BuildPhase["1. Compile Time (dotnet build)"]
-        SourceCode["C# Source Files (*.cs)"] --> Roslyn["Roslyn Compiler (csc)"]
-        Roslyn --> Assembly["Managed Assembly (.dll / .exe)\n- ECMA-335 Type Metadata\n- CIL Bytecode (IL)\n- Assembly Manifest"]
-    end
+    SourceCode["C# Source Files (*.cs)"] --> Roslyn["Roslyn Compiler (csc)"]
+    Roslyn --> Assembly["Managed Assembly (.dll / .exe)<br/>ECMA-335 Metadata + CIL Bytecode + Manifest"]
+```
 
-    subgraph RuntimePhase["2. Execution Time (CoreCLR Host)"]
-        Host["dotnet.exe / CoreCLR Host"] --> ClassLoader["Type Loader & Metadata Verifier"]
-        Assembly --> ClassLoader
-        ClassLoader --> JITRouter{"Execution Method Call"}
-        
-        JITRouter -->|"First Call (Cold)"| Tier0["Tier 0: QuickJIT\n(Minimal Optimizations / Instant Native Code)"]
-        Tier0 --> ExecBuffer["Native CPU Executable Memory (RAM)"]
-        
-        ExecBuffer -->|"Counter > Tier1 Threshold"| PGOTracker["Dynamic PGO Profiler\n(Branch counts, type distributions)"]
-        PGOTracker --> Tier1["Tier 1: RyuJIT Full Optimization\n(Loop unrolling, SIMD, inlining, devirtualization)"]
-        Tier1 --> ExecBuffer
-    end
+**Phase 2: Execution Time (CoreCLR Host & Tiered JIT)**
 
-    subgraph HardwareExecution["3. Physical Hardware Execution"]
-        ExecBuffer --> NativeCPU["Physical CPU (x86-64 / ARM64)"]
-        NativeCPU <--> CLREngine["CLR Services\n- Generational GC\n- Exception Dispatcher\n- Thread Pool & Stack Walking"]
-    end
+```mermaid
+flowchart TD
+    Host["dotnet.exe / CoreCLR Host -> Type Loader"] --> Tier0["Tier 0: QuickJIT (Cold call)"]
+    Tier0 --> ExecBuffer["Native Executable Memory (RAM)"]
+    ExecBuffer -->|"Hot method (PGO)"| Tier1["Tier 1: RyuJIT Full Optimization"]
+```
+
+**Phase 3: Physical Hardware Execution**
+
+```mermaid
+flowchart TD
+    ExecBuffer["Native Executable Memory (RAM)"] --> NativeCPU["Physical CPU (x86-64 / ARM64)"]
+    NativeCPU <--> CLREngine["CLR Services: Generational GC, Exceptions, ThreadPool"]
 ```
 
 ### Architectural Comparison: .NET Runtimes and Alternative Engines

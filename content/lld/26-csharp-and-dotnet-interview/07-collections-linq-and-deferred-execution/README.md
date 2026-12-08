@@ -54,29 +54,22 @@ With `IQueryable`, the `.Where()` call appends an expression node to an **Expres
 
 ### The IQueryable vs. IEnumerable Architectural Divide
 
+**1. `IQueryable<T>` (Server-Side SQL Execution)**
+
 ```mermaid
 flowchart TD
-    subgraph QueryablePath["IQueryable<T> (Server-Side Execution)"]
-        QDef["db.Users.Where(u => u.IsActive).Take(10)"]
-        ExpTree["Builds Expression Tree (AST Data Structure)"]
-        Provider["EF Core Query Provider translates AST to SQL"]
-        SQLStmt["SELECT TOP 10 * FROM Users WHERE IsActive = 1"]
-        DB[(SQL Database)]
-        Network1["Network Payload: Exactly 10 matching records"]
+    QDef["db.Users.Where(u => u.IsActive).Take(10)"] --> ExpTree["Builds Expression Tree (AST)"]
+    ExpTree --> Provider["EF Core translates AST -> SELECT TOP 10 * FROM Users WHERE IsActive = 1"]
+    Provider --> Network1["SQL DB -> Returns only 10 matching rows"]
+```
 
-        QDef --> ExpTree --> Provider --> SQLStmt --> DB --> Network1
-    end
+**2. `IEnumerable<T>` (Client-Side Memory Execution)**
 
-    subgraph EnumerablePath["IEnumerable<T> (Client-Side Memory Execution)"]
-        EDef["db.Users.ToList().Where(u => u.IsActive).Take(10)"]
-        FullSQL["SELECT * FROM Users (Table Scan)"]
-        DB2[(SQL Database)]
-        Network2["Network Payload: 1,000,000 records transferred"]
-        RAM["Client RAM: 1M objects allocated on Managed Heap"]
-        ILFilter["In-Memory Delegate: Func<User, bool> filters in C#"]
-
-        EDef --> FullSQL --> DB2 --> Network2 --> RAM --> ILFilter
-    end
+```mermaid
+flowchart TD
+    EDef["db.Users.ToList().Where(u => u.IsActive).Take(10)"] --> FullSQL["SELECT * FROM Users (Full Table Scan)"]
+    FullSQL --> Network2["1,000,000 rows over network -> 1M Heap objects"]
+    Network2 --> ILFilter["In-memory Func<User, bool> filters in C#"]
 ```
 
 ### Collection Interface Hierarchy & Complexity Matrix

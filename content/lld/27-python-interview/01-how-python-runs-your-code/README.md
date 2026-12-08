@@ -25,13 +25,21 @@
 
 The weak answer is a one-word label ("interpreted"). The strong answer walks the pipeline and mentions the object model.
 
+**Step 1: Source to Bytecode**
+
 ```mermaid
-flowchart LR
-  Src["app.py\nsource"] --> Parse["Parser\n→ AST"]
-  Parse --> Comp["Compiler\n→ code object"]
-  Comp --> Pyc["bytecode\n(cached in __pycache__/*.pyc)"]
-  Pyc --> VM["CPython VM\nevaluation loop"]
-  VM --> Obj["Objects on the heap\n(refcounted)"]
+flowchart TD
+  Src["app.py source"] --> Parse["Parser -> AST"]
+  Parse --> Comp["Compiler -> code object"]
+  Comp --> Pyc["bytecode (__pycache__/*.pyc)"]
+```
+
+**Step 2: VM Execution**
+
+```mermaid
+flowchart TD
+  Pyc["bytecode (__pycache__/*.pyc)"] --> VM["CPython VM evaluation loop"]
+  VM --> Obj["Objects on heap (refcounted)"]
 ```
 
 Names are *labels* stuck onto objects:

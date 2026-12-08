@@ -54,50 +54,52 @@ This shallow explanation misses the core architectural differences:
 
 The following diagram tracks an incoming HTTP request through Kestrel, the middleware pipeline, endpoint routing, and the specialized filter pipelines:
 
+**1. Kestrel & Middleware Routing**
+
 ```mermaid
 flowchart TD
-    Kestrel["Incoming HTTP Request"] --> MW1["Middleware 1: ExceptionHandler"]
-    MW1 --> MW2["Middleware 2: Authentication"]
-    MW2 --> Routing["Middleware 3: UseRouting (Matches Endpoint)"]
-    Routing --> MW3["Middleware 4: Authorization"]
-    
-    MW3 --> Branch{"Endpoint Type?"}
-    
-    subgraph ControllerPipeline["MVC Controller Execution Pipeline"]
-        Branch -->|Controller Route| AuthFilter["1. Authorization Filters"]
-        AuthFilter --> ResFilterPre["2. Resource Filters (Before)"]
-        ResFilterPre --> ModelBind["Model Binding & Validation (ModelState)"]
-        ModelBind --> ActFilterPre["3. Action Filters (Before: ActionArguments)"]
-        ActFilterPre --> ActionMethod["Controller Action Execution"]
-        ActionMethod --> ActFilterPost["3. Action Filters (After)"]
-        ActFilterPost --> ResFilterPost["2. Resource Filters (After)"]
-        ResFilterPost --> ResltFilterPre["4. Result Filters (Before)"]
-        ResltFilterPre --> ExecResult["Execute IActionResult (JSON Serialization)"]
-        ExecResult --> ResltFilterPost["4. Result Filters (After)"]
-    end
-    
-    subgraph MinimalPipeline["Minimal API Execution Pipeline (RDG)"]
-        Branch -->|Minimal API Route| EPFilterPre["Endpoint Filter (Before: context.Arguments)"]
-        EPFilterPre --> HandlerDelegate["Minimal API Lambda / Delegate Execution"]
-        HandlerDelegate --> EPFilterPost["Endpoint Filter (After: IResult)"]
-    end
-    
-    ResltFilterPost --> OutgoingMW["Outgoing Middleware Pipeline"]
-    EPFilterPost --> OutgoingMW
-    OutgoingMW --> ClientResponse["HTTP Response Sent to Client"]
+    Kestrel["Incoming HTTP Request"] --> MW["Middleware: ExceptionHandler -> AuthN -> UseRouting -> AuthZ"]
+    MW --> Branch{"Endpoint Type?"}
+    Branch -->|Controller| Ctrl["MVC Controller Pipeline"]
+    Branch -->|Minimal API| Min["Minimal API Pipeline"]
+```
+
+**2. MVC Controller Filter Pipeline**
+
+```mermaid
+flowchart TD
+    AuthFilter["1. Authorization Filters -> 2. Resource Filters (Before)"] --> ModelBind["Model Binding & Validation (ModelState)"]
+    ModelBind --> ActFilter["3. Action Filter (Before) -> Controller Action -> Action Filter (After)"]
+    ActFilter --> ResFilter["2. Resource Filter (After) -> 4. Result Filter -> IActionResult"]
+```
+
+**3. Minimal API Pipeline & Response**
+
+```mermaid
+flowchart TD
+    EPFilterPre["Endpoint Filter (Before)"] --> Handler["Minimal API Lambda / Delegate"]
+    Handler --> EPFilterPost["Endpoint Filter (After: IResult)"]
+    EPFilterPost --> OutgoingMW["Outgoing Middleware -> HTTP Response to Client"]
 ```
 
 ### Model Binding Source Resolution Hierarchy
 
+**Step 1: Explicit `[From*]` vs. Default Heuristic**
+
 ```mermaid
-flowchart LR
+flowchart TD
     Param["Action Parameter"] --> RouteCheck{"Has [From*] Attribute?"}
-    RouteCheck -->|Yes: Explicit| ExplicitSource["Binds strictly to declared source:\n[FromRoute], [FromQuery], [FromBody], etc."]
-    RouteCheck -->|No: Default Heuristic| HeuristicCheck{"Parameter Type?"}
-    HeuristicCheck -->|Registered in DI| DISource["[FromServices]: Injected from ServiceProvider"]
-    HeuristicCheck -->|Simple Type: int, string, Guid| RouteOrQuery["1. Route Values\n2. Query String"]
-    HeuristicCheck -->|Complex Type / Record / Class| BodySource["[FromBody]: Formatted via System.Text.Json"]
-    HeuristicCheck -->|IFormFile / IFormCollection| FormSource["[FromForm]: Multipart form data"]
+    RouteCheck -->|Yes: Explicit| ExplicitSource["Strict source: [FromRoute], [FromQuery], [FromBody], etc."]
+    RouteCheck -->|No: Default| Heuristic["Check Parameter Type"]
+```
+
+**Step 2: Default Heuristic by Parameter Type**
+
+```mermaid
+flowchart TD
+    H1["1. Registered in DI -> [FromServices]"] --> H2["2. Simple (int, string, Guid) -> Route / Query"]
+    H2 --> H3["3. Complex / Record / Class -> [FromBody] (JSON)"]
+    H3 --> H4["4. IFormFile / Collection -> [FromForm] (Multipart)"]
 ```
 
 ---

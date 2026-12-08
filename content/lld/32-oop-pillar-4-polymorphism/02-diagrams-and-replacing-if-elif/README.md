@@ -8,6 +8,8 @@
 
 `Animal` is a normal parent. `Duck` is not an `Animal`, but it fulfils the same `ISpeaker` contract. The `Farm` only knows the contract.
 
+**Hierarchy (`ISpeaker` and `Animal`):**
+
 ```mermaid
 classDiagram
   direction TB
@@ -24,18 +26,29 @@ classDiagram
   class Cat {
     +speak() string
   }
-  class Duck {
-    +speak() string
-  }
+  ISpeaker <|.. Animal : realizes
+  Animal <|-- Dog : overrides speak
+  Animal <|-- Cat : overrides speak
+```
+
+**Unrelated Implementer (`Duck`) & Caller (`Farm`):**
+
+```mermaid
+classDiagram
+  direction TB
   class Farm {
     -ISpeaker[] residents
     +chorus() string
   }
-  ISpeaker <|.. Animal : realizes
-  ISpeaker <|.. Duck : realizes
-  Animal <|-- Dog : overrides speak
-  Animal <|-- Cat : overrides speak
+  class ISpeaker {
+    <<interface>>
+    +speak() string
+  }
+  class Duck {
+    +speak() string
+  }
   Farm o-- "0..*" ISpeaker : holds
+  ISpeaker <|.. Duck : realizes
 ```
 
 ### 5.2 One dynamic dispatch call
@@ -45,13 +58,11 @@ The variable says `ISpeaker`, but the object is a `Dog`. The call goes through t
 ```mermaid
 sequenceDiagram
   participant M as Main
-  participant V as variable (type ISpeaker)
-  participant O as the Dog object
+  participant O as Dog (as ISpeaker)
   participant T as Dog method table
-  M->>V: s.speak()
-  Note over V,O: compiler only knows ISpeaker
-  V->>O: follow the hidden pointer to its class
-  O->>T: find speak (slot 0)
+  M->>O: s.speak()
+  Note over M,O: compiler only knows ISpeaker
+  O->>T: lookup speak (slot 0)
   T-->>O: address of Dog.speak
   O-->>M: "Woof"
 ```

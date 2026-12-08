@@ -43,16 +43,20 @@ Imagine **soldering a desk lamp's wires directly into your house's electrical ju
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Policy Depends on Detail**
+
+```mermaid
+flowchart TD
+  OS1["OrderService (Business Policy)"] -->|instantiates directly| DB1["SqlOrderStore (Low-Level Detail)"]
+```
+
+**After: Inverted Dependency**
+
 ```mermaid
 flowchart LR
-  subgraph Before["Before: Policy Depends on Detail"]
-    OS1["OrderService (Business Policy)"] -->|instantiates directly| DB1["SqlOrderStore (Low-Level Detail)"]
-  end
-  subgraph After["After: Inverted Dependency"]
-    OS2["OrderService (Business Policy)"] --> IF["OrderStore (Interface Owned by Policy)"]
-    DB2["SqlOrderStore"] -.implements.-> IF
-    FK["FakeOrderStore (Tests)"] -.implements.-> IF
-  end
+  OS2["OrderService (Policy)"] --> IF["OrderStore (Interface)"]
+  DB2["SqlOrderStore"] -.implements.-> IF
+  FK["FakeOrderStore"] -.implements.-> IF
 ```
 
 ### Where It Is Used (Production & LLD Interviews)
@@ -123,15 +127,19 @@ These three are often mixed up:
 
 Injection is the usual way to **achieve** inversion, but you can inject a concrete class and still have no inversion at all.
 
+**Before:**
+
 ```mermaid
 flowchart LR
-  subgraph Before
-    S1["OrderService"] --> D1["SqlOrderStore"]
-  end
-  subgraph After
-    S2["OrderService"] --> I["OrderStore (interface, owned by the service)"]
-    D2["SqlOrderStore"] -.implements.-> I
-  end
+  S1["OrderService"] --> D1["SqlOrderStore"]
+```
+
+**After:**
+
+```mermaid
+flowchart LR
+  S2["OrderService"] --> I["OrderStore (owned by service)"]
+  D2["SqlOrderStore"] -.implements.-> I
 ```
 
 After inversion, the SQL class depends on the interface that the business layer defines. The arrow from detail to policy is the "inversion".

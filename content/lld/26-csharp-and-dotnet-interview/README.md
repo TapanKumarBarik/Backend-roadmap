@@ -23,16 +23,23 @@ Most .NET loops have three blocks:
 2. **Concurrency (20%)** — `async/await`, `Task`, deadlocks (`.Result`), `lock`, `Interlocked`, `ConcurrentDictionary`.
 3. **ASP.NET Core & data (50%)** — startup (`Program.cs`), middleware order, DI lifetimes, filters vs middleware, configuration, `ProblemDetails`, auth, EF Core (tracking, N+1), testing with `WebApplicationFactory`.
 
+**Step 1: Request In (Middleware -> Endpoint -> DB)**
+
 ```mermaid
-flowchart LR
-  Req["HTTP request"] --> Kestrel["Kestrel"]
-  Kestrel --> M1["Middleware 1\n(exception handler)"]
-  M1 --> M2["Middleware 2\n(auth)"]
-  M2 --> Ep["Endpoint routing\n→ filter → controller / minimal API"]
-  Ep --> Svc["Service (DI: scoped)"]
-  Svc --> Db["DbContext (scoped)\nEF Core"]
-  Db --> Svc --> Ep
-  Ep --> M2 --> M1 --> Kestrel --> Res["HTTP response"]
+flowchart TD
+  Req["HTTP request -> Kestrel"] --> M1["Middleware 1 (exception handler)"]
+  M1 --> M2["Middleware 2 (auth)"]
+  M2 --> Ep["Endpoint routing -> filter -> handler"]
+  Ep --> Svc["Service (DI: scoped) -> DbContext"]
+```
+
+**Step 2: Response Out (DB -> Middleware -> Client)**
+
+```mermaid
+flowchart TD
+  Db["DbContext -> Service -> Endpoint"] --> M2["Middleware 2 (post-processing)"]
+  M2 --> M1["Middleware 1 (response / errors)"]
+  M1 --> Kestrel["Kestrel -> HTTP response"]
 ```
 
 The pipeline is a Russian doll: each middleware runs code *before* `next()`, then again *after* it returns. Order is behaviour.

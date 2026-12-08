@@ -24,13 +24,22 @@
 - *"Is the GIL going away?"* (PEP 703)
 - *"Is `counter += 1` thread-safe?"*
 
+**I/O-Bound Workloads**
+
 ```mermaid
 flowchart TD
-  W["Workload"] --> Q{"Mostly waiting on\nnetwork / disk / DB?"}
-  Q -- "yes, many tasks" --> Async["asyncio\n1 thread, 1000s of coroutines"]
-  Q -- "yes, blocking libs" --> Thr["threads / ThreadPoolExecutor"]
-  Q -- "no: CPU-bound" --> Proc["multiprocessing /\nProcessPoolExecutor"]
-  Q -- "heavy numeric" --> Nat["NumPy / C extension\n(releases the GIL)"]
+  W["I/O-bound (network / disk / DB)"] --> Q1["Async-aware libraries?"]
+  Q1 -- "yes (many tasks)" --> Async["asyncio (1 thread, 1000s coroutines)"]
+  Q1 -- "no (blocking libs)" --> Thr["threads / ThreadPoolExecutor"]
+```
+
+**CPU-Bound & Native Workloads**
+
+```mermaid
+flowchart TD
+  W["CPU-bound workload"] --> Q2["Pure Python or C extension?"]
+  Q2 -- "Pure Python" --> Proc["multiprocessing / ProcessPoolExecutor"]
+  Q2 -- "Heavy numeric" --> Nat["NumPy / C ext (releases GIL)"]
 ```
 
 ```mermaid

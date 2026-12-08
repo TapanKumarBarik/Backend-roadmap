@@ -12,11 +12,25 @@
 
 ## 1. Visual Mental Model: Topic Fan-Out & Consumer Isolation
 
+**Step 1: Publish & Topic Log**
+
 ```mermaid
-flowchart LR
+flowchart TD
     PUB["Publisher"] -->|"publish(topic, payload)"| BRK["PubSubBroker\n(Snapshot Subscribers)"]
     BRK --> T1["Topic: orders\n(Append-Only Log + Offsets)"]
-    T1 --> Q1["Bounded Queue A\n(maxsize=1000)"]
+
+    classDef fast fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    classDef mid fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+
+    class PUB fast;
+    class BRK,T1 mid;
+```
+
+**Step 2: Isolated Per-Subscriber Queues**
+
+```mermaid
+flowchart TD
+    T1["Topic: orders"] --> Q1["Bounded Queue A\n(maxsize=1000)"]
     T1 --> Q2["Bounded Queue B\n(maxsize=1000)"]
     Q1 --> W1["Worker Thread A\n(Fast: 1ms)"]
     Q2 --> W2["Worker Thread B\n(Slow: 500ms)"]
@@ -25,8 +39,8 @@ flowchart LR
     classDef mid fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
     classDef warn fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
 
-    class PUB,W1 fast;
-    class BRK,T1,Q1,Q2 mid;
+    class W1 fast;
+    class T1,Q1,Q2 mid;
     class W2 warn;
 ```
 
@@ -40,19 +54,30 @@ An order-processing service used an in-memory event bus to fan out `OrderPlaced`
 2. When the analytics warehouse had a 2-second GC pause, `AnalyticsWarehouseSync` stalled `publish()`, blocking `InventoryReserver` and timing out customer checkouts.
 3. Engineers moved to async per-subscriber threads—but used an **unbounded** `queue.Queue()`. When analytics went down for 40 minutes, 2.4 million `OrderPlaced` events piled up in RAM and crashed the entire API pod with `OutOfMemoryError`.
 
+**Step 1: Fast Subscriber Path**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Pub as OrderService (Publisher)
+    participant Pub as OrderService
     participant Brk as PubSubBroker
-    participant Fast as InventorySubscriber (Fast)
-    participant Slow as AnalyticsSubscriber (Slow / Down)
+    participant Fast as InventorySub (Fast)
 
     Pub->>Brk: publish("orders", "order-101")
     Brk->>Fast: enqueue(msg) -> Non-blocking OK!
+    Fast-->>Pub: Inventory reserved in 2ms
+```
+
+**Step 2: Slow Subscriber Isolation**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Brk as PubSubBroker
+    participant Slow as AnalyticsSub (Slow)
+
     Brk->>Slow: enqueue(msg) -> Queue Full!
     Note over Brk,Slow: Bounded queue triggers Drop-Oldest / DLQ + Alert<br/>Publisher & Fast Subscriber stay 100% unaffected!
-    Fast-->>Pub: Inventory reserved in 2ms
 ```
 
 ### The Verified Fix

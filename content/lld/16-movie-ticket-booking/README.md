@@ -44,28 +44,40 @@ stateDiagram-v2
   BOOKED --> [*]
 ```
 
+**Step 1: Hold Seats (Sorted CAS)**
+
 ```mermaid
 sequenceDiagram
   autonumber
   actor U as User
   participant S as BookingService
-  participant R as ShowSeat rows (versioned)
-  participant P as PaymentGateway
+  participant R as ShowSeat rows
 
   U->>S: hold([A1, A2])
   S->>R: sort ids, CAS A1 AVAILABLE->HELD
   S->>R: CAS A2 AVAILABLE->HELD
   alt any CAS loses
-    S->>R: release seats this hold already took
+    S->>R: release seats this hold took
     S-->>U: 409 SeatUnavailable
   else all won
     S-->>U: Hold(id, expires_at, total)
   end
-  U->>S: confirm(hold_id)
+```
+
+**Step 2: Confirm & Charge (Idempotent by `hold_id`)**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant S as BookingService
+  participant R as ShowSeat rows
+  participant P as PaymentGateway
+
+  Note over S: User calls confirm(hold_id)
   S->>R: extend expiry (payment grace)
   S->>P: charge(key = hold_id)
   S->>R: CAS HELD->BOOKED (owned by hold)
-  S-->>U: Booking
+  Note over S: returns Booking to User
 ```
 
 ---
@@ -93,6 +105,8 @@ sequenceDiagram
 | `Booking` | Confirmed seats + amount | Created only after payment |
 | `PaymentGateway` | Port (`charge`, `refund`) | Fakeable; idempotent by key |
 
+**Domain Entities**
+
 ```mermaid
 classDiagram
   class Show {
@@ -109,6 +123,13 @@ classDiagram
     +hold_expires_at
     +price_cents
   }
+  Show "1" --> "*" ShowSeat
+```
+
+**Service & Seat Store**
+
+```mermaid
+classDiagram
   class ShowSeatStore {
     +get(seat_id)
     +compare_and_set(expected, new) bool
@@ -119,13 +140,21 @@ classDiagram
     +release(hold_id)
     +sweep() int
   }
+  BookingService --> ShowSeatStore
+```
+
+**Payment Port**
+
+```mermaid
+classDiagram
+  class BookingService {
+    +confirm(hold_id, user) Booking
+  }
   class PaymentGateway {
     <<interface>>
     +charge(key, user, cents)
     +refund(key)
   }
-  Show "1" --> "*" ShowSeat
-  BookingService --> ShowSeatStore
   BookingService --> PaymentGateway
 ```
 

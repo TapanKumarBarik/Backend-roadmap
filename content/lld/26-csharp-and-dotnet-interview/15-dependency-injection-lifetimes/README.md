@@ -39,35 +39,19 @@
 
 In ASP.NET Core, the DI container hierarchy consists of a single **Root Container** and multiple child **Request Scopes**.
 
+**1. Root Container & Request Scopes**
+
 ```mermaid
 flowchart TD
-    subgraph RootContainer["Root Container (Application Lifetime)"]
-        SingletonService["SingletonService (Instance S1)\nLives for entire process lifetime\nMust be thread-safe"]
-        RootFactory["IServiceScopeFactory"]
-    end
+    Root["Root Container: Singleton (S1) + IServiceScopeFactory"] -->|"Creates per request"| Scope1["Scope 1 (Req A): Scoped (SC-1) + Transients (T-1, T-2)"]
+    Root -->|"Creates per request"| Scope2["Scope 2 (Req B): Scoped (SC-2) + Transients (T-3, T-4)"]
+```
 
-    subgraph Scope1["Request Scope 1 (HTTP Request A)"]
-        ScopedA["ScopedService (Instance SC-1)\nShared across Request 1"]
-        Transient1A["TransientService (Instance T-1)"]
-        Transient2A["TransientService (Instance T-2)"]
-    end
+**2. The Captive Dependency Bug**
 
-    subgraph Scope2["Request Scope 2 (HTTP Request B)"]
-        ScopedB["ScopedService (Instance SC-2)\nShared across Request 2"]
-        Transient1B["TransientService (Instance T-3)"]
-        Transient2B["TransientService (Instance T-4)"]
-    end
-
-    SingletonService -.->|"Shared across all scopes"| Scope1
-    SingletonService -.->|"Shared across all scopes"| Scope2
-    RootFactory -->|"Creates scope per request"| Scope1
-    RootFactory -->|"Creates scope per request"| Scope2
-
-    subgraph CaptiveTrap["The Captive Dependency Bug"]
-        BadSingleton["BadSingletonService (S2)"]
-        CapturedScoped["Captured ScopedService (SC-X)"]
-        BadSingleton -->|"Directly injects & holds forever"| CapturedScoped
-    end
+```mermaid
+flowchart TD
+    BadSingleton["BadSingletonService (S2, lives forever)"] -->|"Directly injects & traps"| CapturedScoped["Captured ScopedService (SC-X, never disposed!)"]
 ```
 
 ### Lifetime Comparison Matrix

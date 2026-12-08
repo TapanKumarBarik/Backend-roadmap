@@ -36,19 +36,27 @@ class Billing:  def __init__(self): self.gw = StripeGateway()        # hidden co
 client = PaymentClient(); client.charge(100)                          # forgot set_api_key() -> crash
 ```
 
+**Composition Root (Wiring)**
+
 ```mermaid
-flowchart LR
+flowchart TD
   subgraph Root["Composition root (main / container)"]
     Cfg["ClientOptions (frozen)"]
     Stripe["StripeGateway"]
     Dd["DatadogMetrics"]
   end
   Root -->|"constructs & injects"| Billing["BillingService"]
-  Billing --> GwI["PaymentGateway (interface)"]
+```
+
+**Interfaces & Test Fakes**
+
+```mermaid
+flowchart LR
+  Billing["BillingService"] --> GwI["PaymentGateway (interface)"]
   Billing --> MI["Metrics (interface)"]
-  Stripe -.->|implements| GwI
-  Dd -.->|implements| MI
+  Stripe["StripeGateway"] -.->|implements| GwI
   Fake["FakeGateway (tests)"] -.->|implements| GwI
+  Dd["DatadogMetrics"] -.->|implements| MI
 ```
 
 `BillingService` only knows two interfaces. Production wires Stripe + Datadog; tests wire fakes. Nothing inside `BillingService` changes.

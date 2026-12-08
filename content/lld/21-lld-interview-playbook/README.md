@@ -36,14 +36,21 @@
 
 **The smells interviewers write down:** started typing in the first minute; no questions; one 300-line class; says "singleton" for everything; never mentions threads; claims the design is "done" with zero trade-offs.
 
+**Phase 1: Framing & Design (0–20 min)**
+
 ```mermaid
-flowchart LR
-  P1["0-5 min<br/>Clarify<br/>scope, scale, threads"] --> P2["5-10 min<br/>Entities<br/>nouns to classes or values"]
-  P2 --> P3["10-20 min<br/>Diagram + methods<br/>relationships, lock spot"]
-  P3 --> P4["20-35 min<br/>Core code<br/>hot path first"]
-  P4 --> P5["35-42 min<br/>Trade-offs<br/>named simplifications, scale"]
-  P5 --> P6["42-45 min<br/>Buffer<br/>summary, questions"]
-  P4 -.->|"behind schedule at 30 min"| R["Rescue: stub the rest,<br/>narrate remaining flow"]
+flowchart TD
+  P1["0-5 min: Clarify (scope, scale, threads)"] --> P2["5-10 min: Entities (nouns to classes or values)"]
+  P2 --> P3["10-20 min: Diagram + methods (relationships, lock spot)"]
+```
+
+**Phase 2: Implementation & Trade-offs (20–45 min)**
+
+```mermaid
+flowchart TD
+  P4["20-35 min: Core code (hot path first)"] --> P5["35-42 min: Trade-offs (named simplifications, scale)"]
+  P5 --> P6["42-45 min: Buffer (summary, questions)"]
+  P4 -.->|"behind schedule at 30 min"| R["Rescue: stub the rest, narrate remaining flow"]
   R -.-> P5
 ```
 

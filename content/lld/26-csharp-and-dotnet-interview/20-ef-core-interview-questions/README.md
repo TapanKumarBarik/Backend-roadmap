@@ -35,28 +35,27 @@ Entity Framework Core (EF Core) is the dominant Object-Relational Mapper (ORM) i
 
 ### The N+1 Query Problem vs. Eager Loading & Split Queries
 
+**1. The N+1 Query Trap (1 + N Round-Trips)**
+
 ```mermaid
 flowchart TD
-    subgraph Problem["The N+1 Query Trap (1 + N Round-Trips)"]
-        Q1["1. SELECT * FROM Customers (Returns N=100 rows)"]
-        Loop["Loop over each customer in C# memory"]
-        QN["2. SELECT * FROM Orders WHERE CustomerId = @id\nRepeated 100 times! (101 total database queries)"]
-        Q1 --> Loop --> QN
-    end
+    Q1["1. SELECT * FROM Customers (N = 100 rows)"] --> Loop["Loop over each customer in C# memory"]
+    Loop --> QN["2. SELECT * FROM Orders WHERE CustomerId = @id (100x = 101 queries)"]
+```
 
-    subgraph EagerJoin["Eager Loading with Single Query (.Include)"]
-        JoinQ["Single SQL JOIN:\nSELECT * FROM Customers c\nLEFT JOIN Orders o ON c.Id = o.CustomerId"]
-        Cartesian["Risk: Cartesian Product Explosion\nDuplicates Customer columns for every order row!"]
-        JoinQ --> Cartesian
-    end
+**2. Eager Loading with Single Query (`.Include`)**
 
-    subgraph SplitQuery["Optimized Eager Loading (.AsSplitQuery)"]
-        Split1["Query 1: SELECT * FROM Customers"]
-        Split2["Query 2: SELECT * FROM Orders WHERE CustomerId IN (...)"]
-        Stitch["EF Core stitches relations in memory using Identity Map"]
-        Split1 --> Stitch
-        Split2 --> Stitch
-    end
+```mermaid
+flowchart TD
+    JoinQ["Single SQL JOIN: Customers LEFT JOIN Orders"] --> Cartesian["Risk: Cartesian Explosion (duplicates Customer columns)"]
+```
+
+**3. Optimized Eager Loading (`.AsSplitQuery`)**
+
+```mermaid
+flowchart TD
+    Split1["Query 1: SELECT * FROM Customers"] --> Stitch["EF Core stitches relations in memory (Identity Map)"]
+    Split2["Query 2: SELECT * FROM Orders WHERE CustomerId IN (...)"] --> Stitch
 ```
 
 ### Loading Strategy Comparison Matrix

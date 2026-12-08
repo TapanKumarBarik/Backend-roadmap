@@ -25,12 +25,20 @@
 - *"How does FastAPI's `Depends` work? How would you test it?"*
 - *"How many workers? Where does the GIL fit?"*
 
+**Step 1: Edge to App Server**
+
 ```mermaid
-flowchart LR
-  C["Client"] --> P["Reverse proxy<br/>(nginx / LB: TLS, buffering)"]
-  P --> S["App server<br/>gunicorn / uvicorn (workers)"]
+flowchart TD
+  C["Client"] --> P["Reverse proxy (nginx / LB: TLS, buffering)"]
+  P --> S["App server: gunicorn / uvicorn (workers)"]
   S -->|"WSGI: app(environ, start_response)<br/>ASGI: await app(scope, receive, send)"| M["Middleware chain"]
-  M --> F["Framework router<br/>(Flask / FastAPI / Django)"]
+```
+
+**Step 2: Router, Handler & Store**
+
+```mermaid
+flowchart TD
+  M["Middleware chain"] --> F["Framework router (Flask / FastAPI / Django)"]
   F --> H["Your handler"]
   H --> D[("DB / cache")]
 ```

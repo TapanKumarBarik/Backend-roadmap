@@ -29,16 +29,26 @@ Interviewer: *"Register a customer with an email. What happens on invalid input?
 - A `Repository` that takes and returns `object`, followed by casts.
 - A value object with setters or a mutable list inside.
 
+**Step 1: Caller Bug vs Expected Outcome**
+
 ```mermaid
 flowchart TD
-  F["Something went wrong"] --> Q1{"Caller bug or broken invariant?<br/>null arg, impossible state"}
-  Q1 -->|yes| EX1["Throw / raise. Fail fast."]
-  Q1 -->|no| Q2{"Expected outcome of valid use?<br/>bad user input, not found, declined"}
-  Q2 -->|yes| RES["Return Result / TryX / Optional with a reason"]
-  Q2 -->|no| Q3{"Infrastructure? DB, network, disk"}
-  Q3 -->|yes| EX2["Exception. Translate and retry at the boundary."]
-  Q3 -->|no| EX1
+  F["Something wrong"] --> Q1["Caller bug / broken invariant?"]
+  Q1 -->|yes| EX1["Throw / raise (fail fast)"]
+  Q1 -->|no| Q2["Expected outcome of valid use?"]
+  Q2 -->|yes| RES["Return Result / Optional"]
+  Q2 -->|no| Next["Check infra (Step 2)"]
 ```
+
+**Step 2: Infrastructure Failure**
+
+```mermaid
+flowchart LR
+  Q3["Infrastructure: DB, network, disk?"] -->|yes| EX2["Exception: translate & retry at boundary"]
+  Q3 -->|no| EX1["Throw / raise (fail fast)"]
+```
+
+**Result Union**
 
 ```mermaid
 classDiagram
@@ -51,6 +61,14 @@ classDiagram
   class Err~E~ {
     +E error
   }
+  Result <|-- Ok
+  Result <|-- Err
+```
+
+**Money Value Object**
+
+```mermaid
+classDiagram
   class Money {
     <<value object>>
     +Decimal amount
@@ -58,24 +76,41 @@ classDiagram
     +add(other) Money
     +times(qty) Money
   }
-  class Email {
-    <<value object>>
-    +string value
-    +parse(raw) Result
+```
+
+**Repository & Customer**
+
+```mermaid
+classDiagram
+  direction LR
+  class Repository~TEntity~ {
+    +add(entity) void
+    +get(id) TEntity
   }
   class Customer {
     <<entity>>
     +string id
     +Email email
   }
-  class Repository~TEntity~ {
-    +add(entity) void
-    +get(id) TEntity
-  }
-  Result <|-- Ok
-  Result <|-- Err
-  Customer *-- Email
   Repository~TEntity~ ..> Customer : T = Customer
+```
+
+**Customer & Email**
+
+```mermaid
+classDiagram
+  direction LR
+  class Customer {
+    <<entity>>
+    +string id
+    +Email email
+  }
+  class Email {
+    <<value object>>
+    +string value
+    +parse(raw) Result
+  }
+  Customer *-- Email
 ```
 
 ---

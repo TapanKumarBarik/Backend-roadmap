@@ -31,29 +31,20 @@ This revision sheet is designed as the ultimate night-before revision guide, cry
 
 The entire .NET application architecture flows from source compilation down through the CLR and up through the ASP.NET Core hosting pipeline:
 
+**1. Build & Common Language Runtime (CLR)**
+
 ```mermaid
 flowchart TD
-    subgraph Compilation["1. Build & Compilation"]
-        Source["C# Source (.cs)"] --> Roslyn["Roslyn Compiler"]
-        Roslyn --> IL["Intermediate Language (IL) + Metadata (Assemblies)"]
-    end
+    Source["C# Source (.cs) -> Roslyn -> IL + Metadata"] --> JIT["Tiered JIT (Tier 0 QuickJIT -> Tier 1 PGO) -> Native Code"]
+    JIT --> Runtime["Generational GC (Gen 0/1/2, LOH, POH) + Managed ThreadPool"]
+```
 
-    subgraph Runtime["2. Common Language Runtime (CLR)"]
-        IL --> JIT["Tiered JIT Compiler (Tier 0 QuickJIT -> Tier 1 PGO)"]
-        JIT --> Native["Native Machine Code"]
-        GC["Generational Garbage Collector\n(Gen 0, Gen 1, Gen 2, LOH, POH)"]
-        ThreadPool["Managed ThreadPool (Worker & I/O Completion Ports)"]
-    end
+**2. ASP.NET Core Hosting & Data Layer**
 
-    subgraph Hosting["3. ASP.NET Core Web Engine"]
-        Kestrel["Kestrel Web Server (Socket / HTTP Parsing)"] --> Pipe["Middleware Pipeline (app.Use -> Next -> app.Run)"]
-        Pipe --> DI["IoC Container (Root / Request Scopes)"]
-    end
-
-    subgraph Data["4. Data & Persistence Layer"]
-        DI --> EF["EF Core DbContext (Unit of Work & Identity Map)"]
-        EF --> SQL["Database Engine (SQL Server / PostgreSQL)"]
-    end
+```mermaid
+flowchart TD
+    Kestrel["Kestrel Web Server"] --> Pipe["Middleware Pipeline -> DI Container (Root / Request Scopes)"]
+    Pipe --> EF["EF Core DbContext (Unit of Work & Identity Map) -> SQL DB"]
 ```
 
 ### The Executive .NET Pitfall Cheatsheet

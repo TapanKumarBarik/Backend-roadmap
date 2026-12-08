@@ -30,6 +30,8 @@ Interviewer: *"Design a notification system: email and SMS now, push next quarte
 - A diagram with every association drawn as a plain line, no multiplicities, no direction.
 - Fifteen classes on the board before one use case has been traced.
 
+**Contract & Implementations**
+
 ```mermaid
 classDiagram
   direction LR
@@ -46,20 +48,41 @@ classDiagram
   class SlackChannel {
     +send(message) void
   }
+  Channel <|.. EmailChannel : realizes
+  Channel <|.. SmsChannel : realizes
+  Channel <|.. SlackChannel : realizes
+```
+
+**Dispatcher & Channel**
+
+```mermaid
+classDiagram
+  direction LR
   class Dispatcher {
     -Channel[] channels
     +broadcast(message) string[]
+  }
+  class Channel {
+    <<interface>>
+    +send(message) void
+  }
+  Dispatcher o-- "1..*" Channel : holds
+```
+
+**Message Value Object**
+
+```mermaid
+classDiagram
+  direction LR
+  class Channel {
+    <<interface>>
+    +send(message) void
   }
   class Message {
     <<value object>>
     +string recipient
     +string body
   }
-  Channel <|.. EmailChannel : realizes
-  Channel <|.. SmsChannel : realizes
-  Channel <|.. SlackChannel : realizes
-  Dispatcher o-- "1..*" Channel : holds
-  Dispatcher ..> Message : uses
   Channel ..> Message : uses
 ```
 
@@ -83,14 +106,22 @@ classDiagram
 
 ## 3. Inheritance vs composition — the decision
 
+**Step 1: Contract & Substitution Check**
+
 ```mermaid
 flowchart TD
-  Start["Need to reuse behavior or vary it?"] --> Q1{"Is it a true is-a<br/>with the SAME contract?"}
-  Q1 -->|no| Comp["Compose: hold a collaborator behind an interface"]
-  Q1 -->|yes| Q2{"Will subtypes ever remove,<br/>weaken, or throw on base methods?"}
-  Q2 -->|yes| Comp
-  Q2 -->|no| Q3{"More than 2 levels deep<br/>or several axes of variation?"}
-  Q3 -->|yes| Comp
+  Start["Reuse or vary?"] --> Q1["True is-a + same contract?"]
+  Q1 -->|no| Comp1["Compose via interface"]
+  Q1 -->|yes| Q2["Subtypes weaken base?"]
+  Q2 -->|yes| Comp1
+  Q2 -->|no| Next["Check depth (Step 2)"]
+```
+
+**Step 2: Hierarchy Depth Check**
+
+```mermaid
+flowchart LR
+  Q3["More than 2 levels or axes?"] -->|yes| Comp2["Compose via interface"]
   Q3 -->|no| Inh["Inheritance is acceptable"]
 ```
 

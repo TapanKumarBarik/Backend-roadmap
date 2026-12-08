@@ -572,15 +572,21 @@ The project file (`.csproj`) plays the role of `requirements.txt`.
 
 ## 5. Visual: how an import finds code
 
+**Step 1: Module Cache & Local Directory**
+
 ```mermaid
 flowchart TD
-  A["import shapes"] --> B{"already imported?"}
-  B -->|yes| C["reuse it from the cache"]
-  B -->|no| D{"found next to the running script?"}
-  D -->|yes| E["run shapes.py once, cache the module"]
-  D -->|no| F{"in the standard library?"}
-  F -->|yes| E
-  F -->|no| G{"installed with pip?"}
+  A["import shapes"] --> B["check sys.modules cache"]
+  B -->|hit| C["reuse cached module"]
+  B -->|miss| D["check script directory -> run & cache or check sys.path"]
+```
+
+**Step 2: Standard Library & Pip Packages**
+
+```mermaid
+flowchart TD
+  NEXT{"in stdlib?"} -->|yes| E["run & cache module"]
+  NEXT -->|no| G{"installed via pip?"}
   G -->|yes| E
   G -->|no| H["ModuleNotFoundError"]
 ```

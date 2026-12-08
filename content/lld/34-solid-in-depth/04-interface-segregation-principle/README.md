@@ -43,19 +43,23 @@ Imagine handing a **30-function Swiss Army knife** to someone who only asked for
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Fat Interface Forces Lies**
+
 ```mermaid
 flowchart LR
-  subgraph Before["Before: Fat Interface Forces Lies"]
-    PC1["Print Client"] --> FAT["Machine (print, scan, fax)"]
-    BP1["BasicPrinter (scan throws!)"] --> FAT
-  end
-  subgraph After["After: Role Interfaces"]
-    PC2["Print Client"] --> IP["Printer (print_doc)"]
-    SC2["Scan Client"] --> IS["Scanner (scan)"]
-    BP2["BasicPrinter"] --> IP
-    AIO["OfficeAllInOne"] --> IP
-    AIO --> IS
-  end
+  PC1["Print Client"] --> FAT["Machine (print, scan, fax)"]
+  BP1["BasicPrinter (scan throws!)"] --> FAT
+```
+
+**After: Role Interfaces**
+
+```mermaid
+flowchart LR
+  PC2["Print Client"] --> IP["Printer (print_doc)"]
+  SC2["Scan Client"] --> IS["Scanner (scan)"]
+  BP2["BasicPrinter"] --> IP
+  AIO["OfficeAllInOne"] --> IP
+  AIO --> IS
 ```
 
 ### Where It Is Used (Production & LLD Interviews)

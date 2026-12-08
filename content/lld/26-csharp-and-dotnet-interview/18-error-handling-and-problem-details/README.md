@@ -39,20 +39,23 @@
 
 ### The Global Exception Handling Pipeline
 
+**Step 1: Request Flow & Unhandled Exception**
+
 ```mermaid
 flowchart TD
-    Client["Client HTTP Request"] --> UseExceptionHandler["1. UseExceptionHandler Middleware (Top of Pipeline)"]
-    UseExceptionHandler --> Auth["2. Authentication / Authorization"]
-    Auth --> Routing["3. Endpoint Routing / Rate Limiting"]
-    Routing --> Action["4. Controller Action / Minimal API Handler"]
+    Client["Client HTTP Request"] --> UseExceptionHandler["1. UseExceptionHandler (Top of Pipeline)"]
+    UseExceptionHandler --> Auth["2. Auth -> 3. Routing -> 4. Action / Handler"]
+    Auth -->|"Throws Domain / System Exception"| CatchBlock["Caught by UseExceptionHandler"]
+```
 
-    Action -->|"Throws Domain / System Exception"| Unhandled["Unhandled Exception Bubbles Up"]
-    Unhandled --> CatchBlock["Caught by UseExceptionHandler"]
-    CatchBlock --> Handlers["5. IExceptionHandler Pipeline (TryHandleAsync)"]
+**Step 2: `IExceptionHandler` & RFC 9457 Response**
 
+```mermaid
+flowchart TD
+    CatchBlock["Caught by UseExceptionHandler"] --> Handlers["5. IExceptionHandler.TryHandleAsync()"]
     Handlers --> LogError["Log Full Exception + StackTrace + TraceId"]
-    Handlers --> RFC9457["Format RFC 9457 ProblemDetails JSON\nContent-Type: application/problem+json"]
-    RFC9457 --> ClientResponse["Sanitized HTTP Response to Client (4xx / 5xx)"]
+    Handlers --> RFC9457["Format RFC 9457 ProblemDetails (application/problem+json)"]
+    RFC9457 --> ClientResponse["Sanitized 4xx / 5xx HTTP Response"]
 ```
 
 ### Architectural Comparison: Middleware vs. Filters vs. Local Handling

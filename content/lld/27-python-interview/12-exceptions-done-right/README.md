@@ -23,27 +23,49 @@
 - *"Design exceptions for a payment service."*
 - *"What's wrong with a bare `except`?"*
 
+**Step 1: `try`, `except`, and `else`**
+
 ```mermaid
 flowchart TD
-  T["try:\n  risky()"] --> OK{"raised?"}
-  OK -- no --> E["else:\n  runs only if NO exception"]
-  OK -- yes --> X["except SpecificError as e:\n  handle / translate"]
-  E --> F
-  X --> F["finally:\n  ALWAYS runs (cleanup)"]
-  F --> N["continue / propagate"]
+  T["try: risky()"] --> OK["Exception raised?"]
+  OK -- no --> E["else: runs if NO exception"]
+  OK -- yes --> X["except SpecificError as e: handle"]
+  E --> F["continue to finally"]
+  X --> F
+```
+
+**Step 2: `finally` & Propagation**
+
+```mermaid
+flowchart TD
+  F["finally: ALWAYS runs (cleanup)"] --> N["continue / propagate"]
 ```
 
 Exception hierarchy (the bits that matter):
+
+**1. Top-Level Roots**
 
 ```mermaid
 classDiagram
   BaseException <|-- SystemExit
   BaseException <|-- KeyboardInterrupt
   BaseException <|-- Exception
+```
+
+**2. Built-in Lookup & Value Errors**
+
+```mermaid
+classDiagram
   Exception <|-- ValueError
   Exception <|-- LookupError
   LookupError <|-- KeyError
   LookupError <|-- IndexError
+```
+
+**3. OS & Custom Application Errors**
+
+```mermaid
+classDiagram
   Exception <|-- OSError
   OSError <|-- FileNotFoundError
   Exception <|-- AppError

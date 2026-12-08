@@ -24,11 +24,11 @@
 - *"List comprehension vs generator expression?"*
 
 ```mermaid
-flowchart LR
-  Iterable["iterable\n(list, str, dict, file)"] -- "iter(x) → __iter__()" --> Iterator["iterator\n__next__()"]
+flowchart TD
+  Iterable["iterable (list, str, dict, file)"] -- "iter(x) -> __iter__()" --> Iterator["iterator (__next__())"]
+  Gen["generator function (contains yield)"] -- "calling it" --> Iterator
   Iterator -- "next()" --> V["value"]
-  Iterator -- "exhausted" --> Stop["StopIteration\n(for loop ends)"]
-  Gen["generator function\n(contains yield)"] -- "calling it" --> Iterator
+  Iterator -- "exhausted" --> Stop["StopIteration (for loop ends)"]
 ```
 
 A `for` loop is just: `it = iter(x)`; repeatedly `next(it)`; stop on `StopIteration`.

@@ -71,43 +71,43 @@ A **race condition** occurs when the correctness of a program depends on the non
 
 In .NET, every heap object has two overhead words preceding its fields: the **MethodTable pointer** and the **Object Header word**:
 
+**1. Heap Object Header & Thin Lock**
+
 ```mermaid
 flowchart TD
-    subgraph ManagedObject["Heap Object Layout"]
-        Header["Object Header Word (32/64-bit)"]
-        MT["MethodTable Pointer"]
-        Fields["Object Field Data..."]
-    end
+    Header["Object Header Word + MethodTable Ptr + Fields"] -->|"Uncontended"| ThinLock["Thin Lock: Thread ID + Recursion Count in Header bits (0 allocs)"]
+```
 
-    subgraph LockProgression["Monitor Lock Progression"]
-        Header -->|Uncontended Lock| ThinLock["Thin Lock:\nStores Managed Thread ID + Recursion Count\ndirectly inside Header bits.\nZero heap allocations!"]
-        ThinLock -->|High Contention or HashCode Generated| FatLock["Fat Lock Escalation:\nCLR allocates a SyncBlock in SyncBlock Table.\nHeader stores index pointing to SyncBlock.\nSyncBlock contains OS Kernel Event Wait Handle."]
-    end
+**2. Fat Lock Escalation & SyncBlock Table**
 
-    subgraph SyncBlockTable["CLR Internal SyncBlock Table"]
-        FatLock --> SB["SyncBlock Entry:\n- Owning Thread ID\n- Recursion Count\n- Kernel Waiter Queue (AutoResetEvent)"]
-    end
+```mermaid
+flowchart TD
+    ThinLock["Thin Lock (Contention or GetHashCode())"] -->|"Escalates"| FatLock["Fat Lock: Header stores index to SyncBlock Table"]
+    FatLock --> SB["SyncBlock Entry: Owning Thread ID + Recursion + Kernel Event"]
 ```
 
 ### Why `await` Fails in a Thread-Affine Monitor
 
+**Step 1: Thread A Acquires Lock & Yields**
+
 ```mermaid
 sequenceDiagram
-    participant TA as "ThreadPool Worker Thread A"
-    participant Lock as "Monitor (SyncBlock)"
-    participant TB as "ThreadPool Worker Thread B"
-
+    participant TA as Thread A
+    participant Lock as Monitor (SyncBlock)
     TA->>Lock: Monitor.Enter(gate) [Owned by Thread A]
-    TA->>TA: Executes synchronous critical section
-    TA->>TA: Enters await Task.Delay(100)
-    TA-->>Lock: Thread A YIELDS to ThreadPool (Lock NOT released!)
-    Note over TA: Thread A returns to pool to service other HTTP requests
-    Note over Lock: Lock is STILL locked by Thread A!
-    Note over TB: 100ms later: I/O completes. ThreadPool assigns Thread B
-    TB->>TB: Continuation resumes on Thread B
-    TB->>Lock: Monitor.Exit(gate) invoked by Thread B!
-    Note over TB,Lock: EXCEPTION: SynchronizationLockException!
-    Note over TB,Lock: Thread B does not own the lock! Lock leaked forever! Deadlock!
+    TA->>TA: await Task.Delay(100)
+    TA-->>Lock: Thread A yields to pool (Lock NOT released)
+```
+
+**Step 2: Thread B Resumes & Fails**
+
+```mermaid
+sequenceDiagram
+    participant TB as Thread B
+    participant Lock as Monitor (SyncBlock)
+    Note over TB: 100ms later, continuation resumes on Thread B
+    TB->>Lock: Monitor.Exit(gate)
+    Note over TB,Lock: SynchronizationLockException — Thread B does not own lock
 ```
 
 ### Contrast: Asynchronous Coordination with `SemaphoreSlim`

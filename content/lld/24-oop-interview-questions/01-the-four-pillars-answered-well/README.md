@@ -52,24 +52,21 @@ Think of **an ATM and its swappable cash-dispenser cassette**:
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Exposed State & Branching Hell**
+
 ```mermaid
-flowchart LR
-    subgraph Before["Before: Exposed State & Branching Hell"]
-        B1["Caller mutates account.balance = -500"]
-        B2["CheckoutService: if card elif bank elif crypto"]
-        B3["Adding ApplePay breaks existing branches"]
-        B1 --> B2 --> B3
-    end
+flowchart TD
+    B1["Caller mutates account.balance = -500"] --> B2["CheckoutService: if card elif bank elif crypto"]
+    B2 --> B3["Adding ApplePay breaks existing branches"]
+```
 
-    subgraph After["After: Four Pillars Working Together"]
-        A1["BankAccount: private _balance + withdraw() guard"]
-        A2["PaymentMethod: Pay(amount) contract"]
-        A3["CreditCard / BankTransfer implement Pay()"]
-        A4["Checkout loops PaymentMethod.Pay() polymorphically"]
-        A1 --> A2 --> A3 --> A4
-    end
+**After: Four Pillars Working Together**
 
-    Before -.->|"Apply 4 Pillars"| After
+```mermaid
+flowchart TD
+    A1["BankAccount: private _balance + withdraw() guard"] --> A2["PaymentMethod: Pay(amount) contract"]
+    A2 --> A3["CreditCard / BankTransfer implement Pay()"]
+    A3 --> A4["Checkout loops PaymentMethod.Pay() polymorphically"]
 ```
 
 ### Where It Is Used & Progressive Buildup
@@ -93,34 +90,27 @@ flowchart LR
 
 Every pillar works together in one cohesive workflow: an e-commerce checkout.
 
+**Part 1A: Encapsulation (`BankAccount`)**
+
 ```mermaid
 flowchart TD
-    subgraph Encapsulation["1. Encapsulation (BankAccount)"]
-        PrivateState["Private: _balance"]
-        InvariantCheck{"Invariant Check:\nWithdraw > 0 && <= _balance"}
-        PrivateState --> InvariantCheck
-    end
+    PrivateState["1. Encapsulation (BankAccount)\nPrivate: _balance"] --> InvariantCheck{"Invariant Check:\nWithdraw > 0 && <= _balance"}
+```
 
-    subgraph Abstraction["2. Abstraction (PaymentMethod)"]
-        Contract["Contract: Pay(amount: decimal) -> string"]
-    end
+**Part 1B: Abstraction (`PaymentMethod`)**
 
-    subgraph Inheritance["3. Inheritance (Specialization)"]
-        CC["CreditCardPayment\n- _cardNumber: string\n- _cardHolder: string\n+ Pay(amount)"]
-        BT["BankTransferPayment\n- _account: BankAccount\n+ Pay(amount)"]
-        Contract -.->|implements| CC
-        Contract -.->|implements| BT
-    end
+```mermaid
+flowchart TD
+    Contract["2. Abstraction (PaymentMethod)\nContract: Pay(amount: decimal) -> string"]
+```
 
-    subgraph Polymorphism["4. Polymorphism (Checkout Service)"]
-        Cart["Cart: List of PaymentMethod"]
-        Loop["For each method in cart: method.Pay(amount)"]
-        Cart --> Loop
-        Loop -->|Dispatches at runtime| CC
-        Loop -->|Dispatches at runtime| BT
-    end
+**Part 2: Inheritance & Polymorphic Dispatch**
 
-    BT -->|Calls validated withdraw| Encapsulation
+```mermaid
+flowchart TD
+    Cart["Cart: List of PaymentMethod"] --> Loop["For each method: method.Pay(amount)"]
+    Loop -->|Dispatches at runtime| CC["CreditCardPayment\n- _cardNumber, _cardHolder\n+ Pay(amount)"]
+    Loop -->|Dispatches at runtime| BT["BankTransferPayment\n- _account: BankAccount\n+ Pay(amount) -> calls withdraw()"]
 ```
 
 ---

@@ -34,8 +34,11 @@ An online Blackjack & Poker platform suffered two subtle production failures dur
 
 ## Architecture & Strategy Pattern
 
+**Core Deck & Card Model:**
+
 ```mermaid
 classDiagram
+    direction LR
     class Suit {
         <<enumeration>>
         CLUBS
@@ -54,6 +57,18 @@ classDiagram
         +draw() Card
         +remaining() int
     }
+    Deck o-- Card
+    Card --> Suit
+
+    style Card fill:#1e3a5f,stroke:#60a5fa,color:#f8fafc
+    style Deck fill:#065f46,stroke:#34d399,color:#f8fafc
+```
+
+**Hand Evaluation Strategy:**
+
+```mermaid
+classDiagram
+    direction TB
     class HandEvaluator {
         <<interface>>
         +score(cards) int
@@ -64,29 +79,33 @@ classDiagram
     class PokerHighCardEvaluator {
         +score(cards) int
     }
-    Deck o-- Card
-    Card --> Suit
     HandEvaluator <|.. BlackjackEvaluator
     HandEvaluator <|.. PokerHighCardEvaluator
 
-    style Card fill:#1e3a5f,stroke:#60a5fa,color:#f8fafc
-    style Deck fill:#065f46,stroke:#34d399,color:#f8fafc
     style HandEvaluator fill:#312e81,stroke:#a78bfa,color:#f8fafc
 ```
 
+**Step 1: Shuffle & Draw**
+
 ```mermaid
-flowchart LR
+flowchart TD
     NEW["Deck(num_decks=1)"] -->|"52 * N Cards"| SHUF["Fisher-Yates Shuffle O(N)"]
-    SHUF --> DRAW{"draw()"}
+    SHUF --> DRAW(["draw()"])
     DRAW -->|"cards non-empty"| POP["Pop top Card O(1)"]
     DRAW -->|"cards empty"| ERR["Raise EmptyDeckError"]
-    POP --> HAND["Player Hand"]
-    HAND -->|"Blackjack"| BJ["BlackjackEvaluator (Ace = 1 or 11)"]
-    HAND -->|"Poker"| PK["PokerEvaluator (Ace = 14)"]
 
     style SHUF fill:#312e81,stroke:#a78bfa,color:#f8fafc
     style POP fill:#065f46,stroke:#34d399,color:#f8fafc
     style ERR fill:#7f1d1d,stroke:#f87171,color:#f8fafc
+```
+
+**Step 2: Hand Evaluation**
+
+```mermaid
+flowchart TD
+    HAND["Player Hand"] -->|"Blackjack"| BJ["BlackjackEvaluator (Ace = 1 or 11)"]
+    HAND -->|"Poker"| PK["PokerEvaluator (Ace = 14)"]
+
     style BJ fill:#1e3a5f,stroke:#60a5fa,color:#f8fafc
     style PK fill:#1e3a5f,stroke:#60a5fa,color:#f8fafc
 ```

@@ -12,6 +12,8 @@
 4. Detect check, checkmate, stalemate. Promote a pawn reaching the last rank.
 5. Legality must **not recurse** into "is the opponent's move legal?" (see the war story).
 
+**Core Board & Game**
+
 ```mermaid
 classDiagram
   class Pos {
@@ -27,6 +29,18 @@ classDiagram
     +undo(record)
     +is_attacked(pos, by) bool
   }
+  class Game {
+    +legal_moves(color)
+    +play(src, dst)
+    +status()
+  }
+  Game --> Board
+```
+
+**Piece & Sliding Hierarchy**
+
+```mermaid
+classDiagram
   class Piece {
     <<abstract>>
     +Color color
@@ -37,25 +51,27 @@ classDiagram
     <<abstract>>
     #DIRS
   }
+  Piece <|-- SlidingPiece
+  SlidingPiece <|-- Rook
+  SlidingPiece <|-- Bishop
+  SlidingPiece <|-- Queen
+```
+
+**Step Pieces & Pawn**
+
+```mermaid
+classDiagram
+  class Piece {
+    <<abstract>>
+  }
   class StepPiece {
     <<abstract>>
     #OFFSETS
   }
-  class Game {
-    +legal_moves(color)
-    +play(src, dst)
-    +status()
-  }
-  Piece <|-- SlidingPiece
   Piece <|-- StepPiece
   Piece <|-- Pawn
-  SlidingPiece <|-- Rook
-  SlidingPiece <|-- Bishop
-  SlidingPiece <|-- Queen
   StepPiece <|-- Knight
   StepPiece <|-- King
-  Board o-- Piece
-  Game --> Board
 ```
 
 **Design choices to defend**
@@ -614,12 +630,11 @@ A match engine decided "is this move legal?" by asking "does it leave my king in
 
 ```mermaid
 sequenceDiagram
-  participant E as Engine
   participant G as legal_moves(White)
   participant C as in_check(White)
   participant O as legal_moves(Black)
 
-  E->>G: is Bishop-c4 legal?
+  Note over G: Engine asks if Bishop-c4 is legal
   G->>C: king attacked after move?
   C->>O: can Black legally capture the king?
   O->>C: does that Black move leave Black in check?

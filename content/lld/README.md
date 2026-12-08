@@ -76,11 +76,11 @@ export interface PaymentGateway {
 Top-tier tech companies (Google, Amazon, Uber, Meta, Microsoft, Atlassian) evaluate low-level design using a rigorous 5-phase timeline. Memorize and practice this exact cadence:
 
 ```mermaid
-flowchart LR
-    P1["Phase 1 (0-8m)<br/>Requirements & Scope"] --> P2["Phase 2 (8-18m)<br/>Entities & UML"]
-    P2 --> P3["Phase 3 (18-30m)<br/>SOLID & Patterns"]
-    P3 --> P4["Phase 4 (30-40m)<br/>Thread Safety & Code"]
-    P4 --> P5["Phase 5 (40-45m)<br/>Extensibility & Edge Cases"]
+flowchart TD
+    P1["Phase 1 (0-8m): Scope"] --> P2["Phase 2 (8-18m): Entities"]
+    P2 --> P3["Phase 3 (18-30m): Patterns"]
+    P3 --> P4["Phase 4 (30-40m): Concurrency"]
+    P4 --> P5["Phase 5 (40-45m): Extensions"]
 ```
 
 ### Phase 1: Requirement Clarification & Use-Case Scoping (00:00 – 08:00)
@@ -117,57 +117,72 @@ flowchart LR
 
 The LLD curriculum is engineered into 5 progressive tiers covering 28 structured modules:
 
+**Curriculum Progression Overview**
+
 ```mermaid
 flowchart TD
-    subgraph Tier1["Tier 1: Programming & OOP Foundations"]
-        T1A["00: Programming Basics (Python & C#)"]
-        T1B["01: Classes, Objects & OOP Building Blocks"]
-        T1C["02: OOP Foundations & UML Diagramming"]
-        T1D["03: Generics, Exceptions & Value Objects"]
-        T1A --> T1B --> T1C --> T1D
-    end
+    T1["Tier 1: Foundations (00-03)"] --> T2["Tier 2: SOLID & Principles (04-05, 10, 19-20)"]
+    T2 --> T3["Tier 3: Design Patterns (06-09, Track 25)"]
+    T3 --> T4["Tier 4: Machine Coding (11-18, 21-23)"]
+    T3 -.-> T5["Tier 5: Interview Sprints (24, 26, 27)"]
+    T4 -.-> T5
+```
 
-    subgraph Tier2["Tier 2: SOLID & Architectural Principles"]
-        T2A["04: SOLID Principles Deep Dive"]
-        T2B["05: Core Design Principles (DRY, LoD, Composition)"]
-        T2C["10: Concurrency-Safe Design & Threading"]
-        T2D["19: API & SDK Design with Dependency Injection"]
-        T2E["20: Anti-Patterns & Code Smells Refactoring"]
-        T2A --> T2B --> T2C --> T2D --> T2E
-    end
+**Tier 1: Programming & OOP Foundations**
 
-    subgraph Tier3["Tier 3: Design Patterns Mastery"]
-        T3A["06: Creational Patterns"]
-        T3B["07: Structural Patterns"]
-        T3C["08: Behavioral Patterns I"]
-        T3D["09: Behavioral Patterns II"]
-        T3E["Track 25: 30 Design Patterns One at a Time"]
-        T3A --> T3B --> T3C --> T3D --> T3E
-    end
+```mermaid
+flowchart TD
+    T1A["00: Programming Basics"] --> T1B["01: Classes & OOP Blocks"]
+    T1B --> T1C["02: OOP & UML"]
+    T1C --> T1D["03: Generics & Value Objects"]
+```
 
-    subgraph Tier4["Tier 4: Classic Machine Coding Problems"]
-        T4A["11: Requirements to Class Diagrams Playbook"]
-        T4B["12: Parking Lot & Elevator"]
-        T4C["13: Library & Vending Machine"]
-        T4D["14: Tic-Tac-Toe & Chess Engine"]
-        T4E["15: Splitwise Expense Sharing"]
-        T4F["16: Movie Ticket Booking (BookMyShow)"]
-        T4G["17: Ride Sharing (Uber / Lyft)"]
-        T4H["18: LRU / LFU Cache & Rate Limiter"]
-        T4I["21: The 45-Minute Interview Playbook"]
-        T4J["22-23: Production Capstones"]
-        T4A --> T4B --> T4C --> T4D --> T4E --> T4F --> T4G --> T4H --> T4I --> T4J
-    end
+**Tier 2: SOLID & Architectural Principles**
 
-    subgraph Tier5["Tier 5: High-Yield Interview Sprints"]
-        T5A["Track 24: Top OOP Interview Questions"]
-        T5B["Track 26: C# & .NET Senior Interview"]
-        T5C["Track 27: Python Senior Internals Interview"]
-    end
+```mermaid
+flowchart TD
+    T2A["04: SOLID Principles"] --> T2B["05: Core Design Principles"]
+    T2B --> T2C["10: Concurrency-Safe Design"]
+    T2C --> T2D["19: API & SDK Design with DI"]
+    T2D --> T2E["20: Anti-Patterns & Refactoring"]
+```
 
-    Tier1 --> Tier2 --> Tier3 --> Tier4
-    Tier3 -.-> Tier5
-    Tier4 -.-> Tier5
+**Tier 3: Design Patterns Mastery**
+
+```mermaid
+flowchart TD
+    T3A["06: Creational Patterns"] --> T3B["07: Structural Patterns"]
+    T3B --> T3C["08: Behavioral Patterns I"]
+    T3C --> T3D["09: Behavioral Patterns II"]
+    T3D --> T3E["Track 25: 30 Design Patterns"]
+```
+
+**Tier 4 (Part 1): Core Machine Coding (11–15)**
+
+```mermaid
+flowchart TD
+    T4A["11: Requirements to Diagrams"] --> T4B["12: Parking Lot & Elevator"]
+    T4B --> T4C["13: Library & Vending Machine"]
+    T4C --> T4D["14: Tic-Tac-Toe & Chess"]
+    T4D --> T4E["15: Splitwise Expense Sharing"]
+```
+
+**Tier 4 (Part 2): Advanced Machine Coding & Capstones (16–23)**
+
+```mermaid
+flowchart TD
+    T4F["16: Movie Ticket Booking"] --> T4G["17: Ride Sharing (Uber/Lyft)"]
+    T4G --> T4H["18: LRU/LFU Cache & Rate Limiter"]
+    T4H --> T4I["21: 45-Min Interview Playbook"]
+    T4I --> T4J["22-23: Production Capstones"]
+```
+
+**Tier 5: High-Yield Interview Sprints**
+
+```mermaid
+flowchart TD
+    T5A["Track 24: OOP Interview Questions"] ~~~ T5B["Track 26: C# & .NET Senior Interview"]
+    T5B ~~~ T5C["Track 27: Python Senior Internals"]
 ```
 
 ---
@@ -233,30 +248,33 @@ flowchart TD
 
 ## 6. Recommended Study Paths
 
+**Path 1: Python Specialist (4–6 Weeks)**
+
 ```mermaid
 flowchart TD
-    subgraph PathA["Path 1: Python Specialist (4-6 Weeks)"]
-        direction TB
-        A1["00-03: Python OOP Foundations"] --> A2["04-05: SOLID & LoD"]
-        A2 --> A3["Track 27: Python Internals & Metaprogramming"]
-        A3 --> A4["06-09 & Track 25: GoF Patterns (Python)"]
-        A4 --> A5["12-18: Classic LLD Machine Coding"]
-    end
+    A1["00-03: Python OOP Foundations"] --> A2["04-05: SOLID & LoD"]
+    A2 --> A3["Track 27: Python Internals & Metaprogramming"]
+    A3 --> A4["06-09 & Track 25: GoF Patterns (Python)"]
+    A4 --> A5["12-18: Machine Coding"]
+```
 
-    subgraph PathB["Path 2: C# / .NET Enterprise Architect (4-6 Weeks)"]
-        direction TB
-        B1["00-03: C# Foundations & UML"] --> B2["04-05: SOLID & Composition"]
-        B2 --> B3["Track 26: CLR, Async, GC & ASP.NET Core"]
-        B3 --> B4["06-09 & Track 25: GoF Patterns (C#)"]
-        B4 --> B5["12-18: Classic LLD Machine Coding"]
-    end
+**Path 2: C# / .NET Enterprise Architect (4–6 Weeks)**
 
-    subgraph PathC["Path 3: 14-Day Rapid Interview Sprint"]
-        direction TB
-        C1["Track 24: High-Yield OOP Screener"] --> C2["Track 25: Top 10 Core Patterns"]
-        C2 --> C3["21: The 45-Minute Interview Playbook"]
-        C3 --> C4["12, 15, 18: Parking Lot, Splitwise, Cache/Limiter"]
-    end
+```mermaid
+flowchart TD
+    B1["00-03: C# & UML"] --> B2["04-05: SOLID & LoD"]
+    B2 --> B3["Track 26: CLR & ASP.NET"]
+    B3 --> B4["06-09 & 25: GoF Patterns (C#)"]
+    B4 --> B5["12-18: Classic LLD Machine Coding"]
+```
+
+**Path 3: 14-Day Rapid Interview Sprint**
+
+```mermaid
+flowchart TD
+    C1["Track 24: High-Yield OOP Screener"] --> C2["Track 25: Top 10 Core Patterns"]
+    C2 --> C3["21: The 45-Minute Interview Playbook"]
+    C3 --> C4["12, 15, 18: Parking Lot, Splitwise, Cache/Limiter"]
 ```
 
 ---

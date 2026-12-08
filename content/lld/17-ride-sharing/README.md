@@ -35,18 +35,31 @@ Mixing these concerns is the trap: a `RideService` with `if surge`, `if premium`
 | Scale: one city or global? | Partition the index (cells/geohash/H3); one lock per driver |
 | Pool / premium / airport flat rate? | Pricing is a Strategy; don't `if tier ==` |
 
+**Step 1: Pricing & Quote**
+
 ```mermaid
 flowchart TD
   Rider["Rider app"] -->|"1 quote(pickup, dropoff)"| Pricing["PricingService"]
   Pricing --> PS["PricingStrategy (metered / flat)"]
   Pricing --> SP["SurgeProvider (supply / demand)"]
-  Rider -->|"2 request_ride(quote_id)"| Disp["Dispatcher"]
-  Disp --> Idx["GridIndex (read hint)"]
+```
+
+**Step 2: Ride Dispatch & Driver Matching**
+
+```mermaid
+flowchart LR
+  Disp["Dispatcher<br/>(2 request_ride)"] --> Idx["GridIndex (read hint)"]
   Disp --> MS["MatchingStrategy (rank)"]
   Disp -->|"3 try_reserve (atomic)"| Drv["Driver"]
   Disp -->|"4 offer"| GW["DriverGateway (accept / decline)"]
-  Drv -->|"location updates"| Bus["LocationBus (Observer)"]
-  Bus --> Idx
+```
+
+**Step 3: Live Location Updates**
+
+```mermaid
+flowchart TD
+  Drv["Driver"] -->|"location updates"| Bus["LocationBus (Observer)"]
+  Bus --> Idx["GridIndex"]
   Bus --> Trk["RideTracker (rider's live map)"]
 ```
 
@@ -1121,16 +1134,15 @@ Two riders in the same block read the **same** driver before either wrote; both 
 ```mermaid
 sequenceDiagram
   autonumber
-  participant R1 as Rider 1
-  participant R2 as Rider 2
+  participant R as Riders 1 & 2
   participant D as Dispatcher (global lock)
   participant F as Fleet (95k drivers)
 
-  R1->>D: request_ride
+  R->>D: Rider 1: request_ride
   Note over D: lock acquired
   D->>F: haversine over every driver (2.5 ms)
-  R2->>D: request_ride (blocked)
-  R2->>D: ...thousands more (blocked)
+  R->>D: Rider 2: request_ride (blocked)
+  R->>D: ...thousands more (blocked)
   Note over D: queue grows, timeouts, OOM
 ```
 

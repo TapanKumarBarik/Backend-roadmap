@@ -49,32 +49,24 @@ Think of a **welded Swiss Army Knife vs. a Modular Camera Rig**:
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Fragile Hierarchy and Diamond**
+
+```mermaid
+flowchart TD
+    BBase["Notifier (Base)"] --> BEmail["EmailNotifier"]
+    BBase --> BSms["SmsNotifier"]
+    BEmail --> BHybrid["HybridNotifier (Ambiguous Format)"]
+    BSms --> BHybrid
+    BEmail --> BExplode["EncryptedRetryEmailNotifier (Class Explosion)"]
+```
+
+**After: Composition and Interfaces**
+
 ```mermaid
 flowchart LR
-    subgraph Before["Before: Fragile Hierarchy and Diamond"]
-        BBase["Notifier (Base)"]
-        BEmail["EmailNotifier"]
-        BSms["SmsNotifier"]
-        BHybrid["HybridNotifier (Ambiguous Format)"]
-        BExplode["EncryptedRetryEmailNotifier (Class Explosion)"]
-
-        BBase --> BEmail
-        BBase --> BSms
-        BEmail --> BHybrid
-        BSms --> BHybrid
-        BEmail --> BExplode
-    end
-
-    subgraph After["After: Composition and Interfaces"]
-        ANotifier["NotifierService"]
-        ITransport["ITransport (Interface)"]
-        IRetry["IRetryPolicy (Interface)"]
-        IEncrypt["IEncryptor (Interface)"]
-
-        ANotifier -->|"has-a"| ITransport
-        ANotifier -->|"has-a"| IRetry
-        ANotifier -->|"has-a"| IEncrypt
-    end
+    ANotifier["NotifierService"] -->|"has-a"| ITransport["ITransport (Interface)"]
+    ANotifier -->|"has-a"| IRetry["IRetryPolicy (Interface)"]
+    ANotifier -->|"has-a"| IEncrypt["IEncryptor (Interface)"]
 ```
 
 ### Where It Is Used & Progressive Buildup
@@ -100,35 +92,31 @@ flowchart LR
 
 The diagram below illustrates the classic diamond hierarchy and how Python's C3 Linearization linearizes the graph into an unambiguous execution chain compared to C#'s interface resolution.
 
+**The Diamond Hierarchy**
+
 ```mermaid
 flowchart TD
-    subgraph DiamondGraph["The Diamond Hierarchy"]
-        Device["Device (Root Base)\n+ PowerOn()"]
-        Scanner["Scanner (Child 1)\nOverrides PowerOn()"]
-        Printer["Printer (Child 2)\nOverrides PowerOn()"]
-        AllInOne["AllInOneMachine (Leaf Derived)\nInherits Scanner & Printer"]
+    Device["Device (Root Base)\n+ PowerOn()"] --> Scanner["Scanner (Child 1)\nOverrides PowerOn()"]
+    Device --> Printer["Printer (Child 2)\nOverrides PowerOn()"]
+    Scanner --> AllInOne["AllInOneMachine (Leaf Derived)\nInherits Scanner & Printer"]
+    Printer --> AllInOne
+```
 
-        Device --> Scanner
-        Device --> Printer
-        Scanner --> AllInOne
-        Printer --> AllInOne
-    end
+**Python C3 Linearization MRO Order**
 
-    subgraph C3MRO["Python C3 Linearization MRO Order"]
-        MRO1["1. AllInOneMachine"]
-        MRO2["2. Scanner"]
-        MRO3["3. Printer"]
-        MRO4["4. Device"]
-        MRO5["5. object"]
+```mermaid
+flowchart TD
+    MRO1["1. AllInOneMachine"] --> MRO2["2. Scanner"]
+    MRO2 --> MRO3["3. Printer"]
+    MRO3 --> MRO4["4. Device"]
+    MRO4 --> MRO5["5. object"]
+```
 
-        MRO1 --> MRO2 --> MRO3 --> MRO4 --> MRO5
-    end
+**C# Interface Resolution**
 
-    subgraph CSharpContract["C# Interface Resolution"]
-        Conflict{"Ambiguous DIM Collision:\nIScanner vs IPrinter"}
-        ExplicitImpl["AllInOneMachine must explicitly implement\nor override PowerOn() to compile"]
-        Conflict --> ExplicitImpl
-    end
+```mermaid
+flowchart TD
+    Conflict{"Ambiguous DIM Collision:\nIScanner vs IPrinter"} --> ExplicitImpl["AllInOneMachine must explicitly implement\nor override PowerOn() to compile"]
 ```
 
 ### Taxonomic Comparison Matrix

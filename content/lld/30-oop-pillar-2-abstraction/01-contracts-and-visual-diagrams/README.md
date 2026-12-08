@@ -521,17 +521,26 @@ How to read it:
 
 ### 5.2 Flowchart: which tool do I need?
 
+**Step 1: Do implementations share state or real code?**
+
 ```mermaid
 flowchart TD
-  Start["I need callers to depend on something stable"] --> Q1{"Do implementations share<br/>state or real code?"}
-  Q1 -->|yes| Q2{"Is there a fixed algorithm<br/>with a few varying steps?"}
-  Q2 -->|yes| Abs["Abstract class<br/>(template method)"]
-  Q2 -->|no| Comp["Interface + a helper class<br/>they compose"]
-  Q1 -->|no| Q3{"Will unrelated types<br/>need to offer it?"}
+  Start["Depend on stable contract"] --> Q1(["Share state/code?"])
+  Q1 -->|yes| Q2(["Fixed algorithm?"])
+  Q2 -->|yes| Abs["Abstract class (template)"]
+  Q2 -->|no| Comp["Interface + helper"]
+  Q1 -->|no| Pure["Go to Step 2"]
+```
+
+**Step 2: Pure contracts (no shared state or code)**
+
+```mermaid
+flowchart TD
+  Pure["No shared state/code"] --> Q3(["Unrelated types?"])
   Q3 -->|yes| Iface["Interface or Protocol"]
-  Q3 -->|no| Q4{"Is there more than one<br/>implementation (or a fake)?"}
+  Q3 -->|no| Q4(["Multiple impls or fake?"])
   Q4 -->|yes| Iface
-  Q4 -->|no| Plain["No abstraction yet:<br/>use a plain class"]
+  Q4 -->|no| Plain["Plain class (no abstraction)"]
 ```
 
 The last box is important. Not every class needs an interface in front of it.

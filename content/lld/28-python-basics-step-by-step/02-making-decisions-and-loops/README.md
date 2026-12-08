@@ -813,15 +813,23 @@ flowchart TD
   C -->|no| E["continue after the loop"]
 ```
 
+**Step 1: Choosing a Loop**
+
 ```mermaid
 flowchart TD
-  A["need to repeat?"] --> B{"know the items or the count?"}
+  A["need to repeat?"] --> B{"know the items or count?"}
   B -->|yes| F["for loop"]
-  B -->|no, repeat until something happens| W["while loop"]
-  F --> X{"stop early?"}
-  W --> X
+  B -->|"no, repeat until condition"| W["while loop"]
+```
+
+**Step 2: Controlling Loop Execution**
+
+```mermaid
+flowchart TD
+  L["Inside for or while loop"] --> X{"stop early?"}
   X -->|yes| BR["break"]
   X -->|skip one round| CO["continue"]
+  X -->|no| NEXT["next iteration"]
 ```
 
 ---

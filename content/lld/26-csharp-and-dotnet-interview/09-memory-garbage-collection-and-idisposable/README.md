@@ -44,54 +44,40 @@ In production .NET microservices, four memory leak patterns regularly cause Out-
 
 ### The .NET Generational Heap Architecture & GC Phases
 
+**1. GC Roots & Ephemeral Segment (Gen 0 / Gen 1)**
+
 ```mermaid
 flowchart TD
-    subgraph GCRoots["Active GC Roots"]
-        StackVars["Stack Variables in Active Call Frames"]
-        StaticFields["Static Fields of Loaded Classes"]
-        CPUReg["CPU Registers referencing objects"]
-    end
+    GCRoots["Active GC Roots: Stack vars, Static fields, CPU registers"] -->|"Mark Phase"| Gen0["Gen 0: Small allocs (<85 KB), <1ms GC"]
+    Gen0 -->|"Survives GC"| Gen1["Gen 1: Survival buffer"]
+    Gen1 -->|"Survives GC"| Gen2["Promoted to Gen 2"]
+```
 
-    subgraph ManagedHeap["Managed Garbage Collected Heap"]
-        subgraph EphemeralSegment["Ephemeral Segment"]
-            Gen0["Gen 0: New small allocations (<85 KB)\nFrequent, lightning-fast (<1ms)"]
-            Gen1["Gen 1: Survival buffer between ephemeral & long-lived"]
-        end
+**2. Long-Lived Segment (Gen 2, LOH, POH)**
 
-        subgraph LongLivedSegment["Long-Lived Segment"]
-            Gen2["Gen 2: Long-lived objects, singletons, static state\nExpensive Full GC"]
-            LOH["Large Object Heap (LOH)\nAllocations >= 85,000 bytes\nAllocated directly here, rarely compacted"]
-            POH["Pinned Object Heap (POH)\nFixed native interop buffers\nNever moved during compaction"]
-        end
-    end
-
-    GCRoots -->|"Mark Phase: Traces live graph"| Gen0
-    GCRoots -->|"Marks surviving singletons"| Gen2
-    Gen0 -->|"Promoted on survival"| Gen1
-    Gen1 -->|"Promoted on survival"| Gen2
+```mermaid
+flowchart TD
+    Gen2["Gen 2: Long-lived objects, singletons (Full GC)"] --> LOH["LOH: Allocs >= 85,000 bytes (rarely compacted)"]
+    LOH --> POH["POH: Pinned native interop buffers (never moved)"]
 ```
 
 ### The IDisposable vs. Finalizer Lifecycle
 
+**Path A: Deterministic Cleanup (`using` / `Dispose()`)**
+
 ```mermaid
 flowchart TD
-    Alloc["Object Instantiated (new ResourceHolder())"]
-    Register["CLR notes object has Finalizer -> Adds to Finalization Queue"]
-    Alloc --> Register
+    Alloc["new ResourceHolder() -> Added to Finalization Queue"] --> DisposeCall["Dispose() called immediately via 'using'"]
+    DisposeCall --> FreeRes["Free unmanaged OS handles + GC.SuppressFinalize(this)"]
+    FreeRes --> RemoveQueue["Removed from queue -> Reclaimed in Gen 0!"]
+```
 
-    Branch{"Did caller use 'using' or call Dispose()?"}
-    Register --> Branch
+**Path B: Forgotten `Dispose()` (Finalizer Fallback)**
 
-    Branch -->|"YES: Deterministic"| DisposeCall["Dispose() called immediately"]
-    DisposeCall --> FreeRes["Free unmanaged OS handles immediately"]
-    FreeRes --> Suppress["GC.SuppressFinalize(this)"]
-    Suppress --> RemoveQueue["Removed from Finalization Queue\nReclaimed on normal Gen 0 collection!"]
-
-    Branch -->|"NO: Forgotten"| GCDetect["GC discovers object is unreachable during GC cycle"]
-    GCDetect --> Promote["Promoted to Gen 1 / Gen 2! Moved to F-Reachable Queue"]
-    Promote --> WaitFinalizer["Waits for Finalizer Thread to run ~ResourceHolder()"]
-    WaitFinalizer --> RunFinalizer["Finalizer executes: native handles freed late"]
-    RunFinalizer --> ReclaimLate["Reclaimed on SUBSEQUENT GC collection cycle!"]
+```mermaid
+flowchart TD
+    GCDetect["GC finds unreachable -> Promoted to Gen 1/2 + F-Reachable Queue"] --> WaitFinalizer["Waits for Finalizer Thread to run ~ResourceHolder()"]
+    WaitFinalizer --> ReclaimLate["Native handles freed late -> Reclaimed on NEXT GC cycle!"]
 ```
 
 ### Resource Cleanup Comparison

@@ -43,40 +43,22 @@
 
 ### Cascading Configuration Pipeline
 
+**1. Configuration Provider Precedence (Later Overrides Earlier)**
+
 ```mermaid
 flowchart TD
-    subgraph Providers["Configuration Pipeline (Order of Execution)"]
-        P1["1. appsettings.json (Base Defaults)"]
-        P2["2. appsettings.{Environment}.json (Dev / Staging / Prod)"]
-        P3["3. User Secrets (Dev Only: %APPDATA% or ~/.microsoft)"]
-        P4["4. Environment Variables (Nested Key: Section__SubKey)"]
-        P5["5. Command Line Arguments (--Section:SubKey=Value)"]
-        P6["6. Cloud Secrets (Azure Key Vault / AWS Secrets Manager)"]
-    end
+    P1["1. appsettings.json -> 2. appsettings.{Env}.json"] -->|Overridden by| P3["3. User Secrets (Dev) -> 4. Env Vars (Section__Key)"]
+    P3 -->|Overridden by| P5["5. CLI Args (--Key=Val) -> 6. Cloud Secrets (Key Vault)"]
+    P5 --> MergedConfig["Unified IConfiguration (Last Registered Wins)"]
+```
 
-    P1 -->|Overrides| P2
-    P2 -->|Overrides| P3
-    P3 -->|Overrides| P4
-    P4 -->|Overrides| P5
-    P5 -->|Overrides| P6
+**2. Options Pattern Binding & Validation**
 
-    subgraph Resolution["Unified IConfiguration Tree"]
-        MergedConfig["Cascading In-Memory Dictionary\nRule: Last Registered Provider Wins"]
-    end
-
-    P6 --> MergedConfig
-
-    subgraph OptionsBinding["Options Pattern & Validation"]
-        Validate["ValidateDataAnnotations() + ValidateOnStart()"]
-        SingletonOpt["IOptions<T>\nSingleton Lifetime\nRead Once at Startup"]
-        ScopedOpt["IOptionsSnapshot<T>\nScoped Lifetime\nReloads per HTTP Request"]
-        MonitorOpt["IOptionsMonitor<T>\nSingleton Lifetime\nOnChange Callbacks"]
-    end
-
-    MergedConfig --> Validate
-    Validate --> SingletonOpt
-    Validate --> ScopedOpt
-    Validate --> MonitorOpt
+```mermaid
+flowchart TD
+    MergedConfig["Unified IConfiguration"] --> Validate["ValidateDataAnnotations() + ValidateOnStart()"]
+    Validate --> Opts["IOptions<T> (Singleton, startup) | IOptionsSnapshot<T> (Scoped, per-req)"]
+    Validate --> MonitorOpt["IOptionsMonitor<T> (Singleton, OnChange callbacks)"]
 ```
 
 ### Configuration Source Precedence Matrix

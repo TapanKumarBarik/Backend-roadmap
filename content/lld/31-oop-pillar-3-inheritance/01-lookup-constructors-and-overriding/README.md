@@ -13,13 +13,18 @@ Here is the path through this chapter. Each step builds on the one before it.
 5. **Design:** abstract bases, the Liskov Substitution Principle, the fragile base class, and composition over inheritance.
 6. **Practice:** a worked walkthrough, exercises, a mini project and interview questions.
 
+**Part 1: Core Mechanics**
+
 ```mermaid
 flowchart LR
-  A["Concept"] --> B["Terms and shapes"]
-  B --> C["Lookup, __init__, super()"]
-  C --> D["Multiple inheritance and MRO"]
-  D --> E["LSP, fragile base, composition"]
-  E --> F["Practice, project, interview"]
+  A["Concept"] --> B["Terms and shapes"] --> C["Lookup, __init__, super()"]
+```
+
+**Part 2: Advanced & Practice**
+
+```mermaid
+flowchart TD
+  D["Multiple inheritance & MRO"] --> E["LSP, fragile base, composition"] --> F["Practice, project, interview"]
 ```
 
 ---
@@ -284,11 +289,11 @@ If nothing is found you get `AttributeError`.
 
 ```mermaid
 flowchart TD
-  Q["obj.thing"] --> I{"in the instance?"}
+  Q["obj.thing"] --> I(["in the instance?"])
   I -->|yes| R["use it"]
-  I -->|no| C{"in the class?"}
+  I -->|no| C(["in the class?"])
   C -->|yes| R
-  C -->|no| P{"in the next parent in the MRO?"}
+  C -->|no| P(["in next MRO parent?"])
   P -->|yes| R
   P -->|"no more parents"| E["AttributeError"]
 ```

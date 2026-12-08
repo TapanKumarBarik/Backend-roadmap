@@ -45,19 +45,21 @@ Think of an **Open Cash Drawer vs. an ATM**:
 
 ### Visual Problem -> Solution Diagram
 
-```mermaid
-flowchart LR
-    subgraph Before["Before: Exposed Public Field"]
-        BCaller["Any External Caller"] -->|"Direct write: balance = -50"| BField["public Balance (No Guardrails)"]
-        BField --> BCorrupt["Corrupted State: Negative Balance and Missing Audit"]
-    end
+**Before: Exposed Public Field**
 
-    subgraph After["After: Encapsulated Invariants"]
-        ACaller["External Caller"] -->|"Calls Withdraw(50) or reads Balance"| AProp["Property Getter and Domain Methods"]
-        AProp --> ACheck{"Validates: not frozen and amount <= balance"}
-        ACheck -->|"Pass"| APrivate["private _balance (Protected State)"]
-        ACheck -->|"Fail"| AReject["Throws Domain Exception"]
-    end
+```mermaid
+flowchart TD
+    BCaller["Any External Caller"] -->|"Direct write: balance = -50"| BField["public Balance (No Guardrails)"]
+    BField --> BCorrupt["Corrupted State: Negative Balance and Missing Audit"]
+```
+
+**After: Encapsulated Invariants**
+
+```mermaid
+flowchart TD
+    ACaller["External Caller: Withdraw(50) / Balance"] --> ACheck{"Validates: not frozen and amount <= balance"}
+    ACheck -->|"Pass"| APrivate["private _balance (Protected State)"]
+    ACheck -->|"Fail"| AReject["Throws Domain Exception"]
 ```
 
 ### Where It Is Used & Progressive Buildup
@@ -83,25 +85,21 @@ flowchart LR
 
 C# has six access modifiers formed by combining assembly boundaries and inheritance hierarchies:
 
+**Same-Assembly Visibility**
+
 ```mermaid
 flowchart TD
-    subgraph SameAssembly["Within Same Assembly (Project / DLL)"]
-        A1["Same Class"]
-        A2["Derived Class"]
-        A3["Non-Derived Class"]
-    end
+    A1["Same Class"] -->|"public / internal / protected internal"| A3["Non-Derived (Same Assembly)"]
+    A1 -->|"public / internal / protected / private protected"| A2["Derived Class (Same Assembly)"]
+    A1 -->|"private"| A1
+```
 
-    subgraph OtherAssembly["In External Assembly (Referencing DLL)"]
-        B1["Derived Class"]
-        B2["Non-Derived Class"]
-    end
+**Cross-Assembly Visibility**
 
-    A1 -->|public| A2 & A3 & B1 & B2
-    A1 -->|internal| A2 & A3
-    A1 -->|protected internal| A2 & A3 & B1
-    A1 -->|protected| A2 & B1
-    A1 -->|private protected| A2
-    A1 -->|private| A1
+```mermaid
+flowchart LR
+    A1["Same Class"] -->|"public / protected internal / protected"| B1["Derived Class (Other Assembly)"]
+    A1 -->|"public"| B2["Non-Derived (Other Assembly)"]
 ```
 
 | Access Modifier | Within Same Class | Derived Class (Same Assembly) | Non-Derived (Same Assembly) | Derived Class (Other Assembly) | External World (Other Assembly) | Logical Meaning |
@@ -119,27 +117,28 @@ Python replaces compiler gates with naming conventions and runtime namespace tra
 
 ```mermaid
 flowchart LR
-    subgraph PythonConventions["Python Attribute Visibility"]
-        Pub["public_var (No Underscore)"] -->|Intended for| All["Public API: Callers, Subclasses, External Modules"]
-        Prot["_internal_var (Single Leading _)"] -->|Intended for| Internal["Internal Implementation: Protected by convention, ignored by wildcard import"]
-        Mang["__mangled_var (Double Leading _)"] -->|Transformed by Compiler to| MangledResult["_ClassName__mangled_var: Prevents subclass collisions"]
-    end
+    Py["Python Visibility"] --> Pub["public_var (No _) -> Public API"]
+    Py --> Prot["_internal_var (Single _) -> Protected by convention"]
+    Py --> Mang["__mangled_var (Double _) -> _ClassName__mangled_var"]
 ```
 
 ### Field vs. Property: Memory Layout vs. Method Invocation
 
+**Direct Field Access**
+
 ```mermaid
 flowchart TD
-    subgraph FieldAccess["Direct Field Access: account.Balance = 500"]
-        Caller1["Caller Code"] -->|Direct pointer write| MemorySlot["[ Raw Memory Address: 0x7FFEE4 ]\nOverwrites 4 bytes directly\nNo validation possible!"]
-    end
+    Caller1["Caller Code: account.Balance = 500"] -->|Direct pointer write| MemorySlot["[ Raw Memory Address: 0x7FFEE4 ]\nOverwrites 4 bytes directly — no validation!"]
+```
 
-    subgraph PropertyAccess["Property Access: account.Balance = 500"]
-        Caller2["Caller Code"] -->|Method call| Setter["set_Balance(decimal value)"]
-        Setter --> InvariantCheck{"value >= 0 ?"}
-        InvariantCheck -->|Yes| BackingField["_balance = value"]
-        InvariantCheck -->|No| ThrowEx["throw ArgumentException"]
-    end
+**Property Access (Validated Setter)**
+
+```mermaid
+flowchart TD
+    Caller2["Caller Code: account.Balance = 500"] -->|Method call| Setter["set_Balance(decimal value)"]
+    Setter --> InvariantCheck{"value >= 0 ?"}
+    InvariantCheck -->|Yes| BackingField["_balance = value"]
+    InvariantCheck -->|No| ThrowEx["throw ArgumentException"]
 ```
 
 ---

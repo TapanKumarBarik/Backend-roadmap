@@ -23,16 +23,24 @@ Or, reading your code: *"What does `order.getCustomer().getWallet().deduct()` co
 
 They want **YAGNI + Rule of Three + "coincidental vs essential" DRY + Tell-don't-ask**, not a pattern dump. Use this to decide *before you add a class*:
 
+**Step 1: DRY & Rule of Three**
+
 ```mermaid
 flowchart TD
-  Q["Two pieces of code look alike"] --> Same{"Same business rule?<br/>Must change together?"}
-  Same -- "No (different actors)" --> Keep["Keep both. Coincidental duplication"]
-  Same -- "Yes" --> Count{"Third copy yet?"}
-  Count -- "No, only 2" --> Wait["Tolerate it; note it"]
-  Count -- "Yes" --> Extract["Extract ONE authority (function or type)"]
-  Extract --> Chain{"Callers walking a.b.c.d()?"}
-  Chain -- "Yes" --> Tell["Tell, don't ask: add a method on the friend"]
-  Chain -- "No" --> Done["Done"]
+  Q["Code looks alike"] --> Same["Same business rule?"]
+  Same -->|no| Keep["Keep both (coincidental)"]
+  Same -->|yes| Count["Third copy yet?"]
+  Count -->|no, only 2| Wait["Tolerate; note it"]
+  Count -->|yes| Extract["Extract ONE authority (Step 2)"]
+```
+
+**Step 2: Law of Demeter Check**
+
+```mermaid
+flowchart TD
+  Extract["Extracted authority"] --> Chain["Callers walk a.b.c.d()?"]
+  Chain -->|yes| Tell["Tell, don't ask: method on friend"]
+  Chain -->|no| Done["Done"]
 ```
 
 SOLID ([04](../04-solid-principles/README.md)) shapes classes. These heuristics shape the **everyday decisions** between two designs.

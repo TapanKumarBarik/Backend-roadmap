@@ -24,14 +24,20 @@ The word "polymorphism" is Greek for "many forms". It sounds scary, but the idea
 8. Replace an `if/elif` ladder with classes, and connect it to the open/closed principle and the strategy pattern.
 9. Avoid the classic traps: `isinstance` chains, LSP violations, and calling overridable methods in constructors.
 
+**Compile-time (static) polymorphism:**
+
 ```mermaid
 flowchart LR
-  P["Polymorphism"] --> S["Compile-time (static)"]
-  P --> R["Runtime (dynamic)"]
-  S --> O["Method overloading"]
+  S["Compile-time (static)"] --> O["Method overloading"]
   S --> OP["Operator overloading"]
   S --> G["Generics"]
-  R --> OV["Overriding via inheritance"]
+```
+
+**Runtime (dynamic) polymorphism:**
+
+```mermaid
+flowchart LR
+  R["Runtime (dynamic)"] --> OV["Overriding via inheritance"]
   R --> IF["Implementing an interface"]
   R --> DT["Duck typing (Python)"]
 ```

@@ -25,26 +25,23 @@ Signals that this is a **multi-subsystem** prompt:
 - Different concurrency stories (many readers of stock, rare writers to a PO).
 - Words like "best warehouse" (Strategy) and "status" (State machine).
 
+**Procurement & Inventory**
+
+```mermaid
+flowchart TD
+  PO["PurchaseOrder\nORDERED -> RECEIVED"] -->|"receive(delta +n)"| I["InventoryItem\n(on_hand, reserved, lock)"]
+  W["Warehouse"] --> I
+  I --> L["StockLedger\n(append-only deltas)"]
+```
+
+**Fulfilment & Logistics**
+
 ```mermaid
 flowchart LR
-  subgraph Procurement
-    PO["PurchaseOrder\nORDERED → RECEIVED"]
-  end
-  subgraph Inventory
-    W["Warehouse"] --> I["InventoryItem\n(on_hand, reserved, lock)"]
-    L["StockLedger\n(append-only deltas)"]
-  end
-  subgraph Fulfilment
-    F["FulfilmentService"] --> S["WarehouseSelector\n(Strategy)"]
-    F --> O["Order"]
-  end
-  subgraph Logistics
-    SH["Shipment FSM\nCREATED → … → DELIVERED"]
-  end
-  PO -->|"receive(delta +n)"| I
-  F -->|"reserve all-or-nothing"| I
-  F -->|"create"| SH
-  I --> L
+  F["FulfilmentService"] --> S["WarehouseSelector\n(Strategy)"]
+  F --> O["Order"]
+  F -->|"reserve all-or-nothing"| I["InventoryItem"]
+  F -->|"create"| SH["Shipment FSM\nCREATED -> ... -> DELIVERED"]
 ```
 
 Subsystems talk through narrow methods (`receive`, `try_reserve`, `create_shipment`), never by reaching into each other's fields.

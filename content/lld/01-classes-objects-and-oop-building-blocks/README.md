@@ -31,8 +31,11 @@ Interviewer: *"Design a `BankAccount` (or `Wallet`, `Locker`, `Order`). Deposit,
 - `float` for money; `static` fields holding per-account or per-request state.
 - Returning the internal history list so callers can rewrite the past.
 
+**Account & Ledger**
+
 ```mermaid
 classDiagram
+  direction LR
   class BankAccount {
     -string accountId
     -Decimal balance
@@ -48,22 +51,43 @@ classDiagram
     +Decimal amount
     +datetime at
   }
+  BankAccount "1" *-- "0..*" Transaction : owns ledger
+```
+
+**Transaction Kind**
+
+```mermaid
+classDiagram
+  direction LR
+  class Transaction {
+    <<value object>>
+    +TxKind kind
+    +Decimal amount
+    +datetime at
+  }
   class TxKind {
     <<enumeration>>
     DEPOSIT
     WITHDRAWAL
   }
-  BankAccount "1" *-- "0..*" Transaction : owns ledger
   Transaction --> TxKind
 ```
 
+**Step 1: Validate Input**
+
+```mermaid
+flowchart TD
+  Caller["Caller"] -->|"withdraw(50)"| Door["BankAccount.withdraw"]
+  Door --> G1["amount valid?"]
+  G1 -->|no| E1["raise / throw"]
+  G1 -->|yes| Next["Check balance (Step 2)"]
+```
+
+**Step 2: Check Balance & Mutate**
+
 ```mermaid
 flowchart LR
-  Caller["Caller"] -->|"withdraw(50)"| Door["BankAccount.withdraw"]
-  Door --> G1{"amount valid?"}
-  G1 -->|no| E1["raise / throw"]
-  G1 -->|yes| G2{"balance >= amount?"}
-  G2 -->|no| E2["InsufficientFunds"]
+  G2["balance >= amount?"] -->|no| E2["InsufficientFunds"]
   G2 -->|yes| M["mutate balance + append Transaction"]
 ```
 

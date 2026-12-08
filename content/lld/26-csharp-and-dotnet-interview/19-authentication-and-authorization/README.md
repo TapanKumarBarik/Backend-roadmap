@@ -42,33 +42,22 @@
 
 ### Authentication & Authorization Pipeline Lifecycle
 
+**1. Authentication (`app.UseAuthentication()`)**
+
 ```mermaid
 flowchart TD
-    Client["Client Request (Header: Authorization: Bearer <JWT>)"] --> AuthMiddleware["1. app.UseAuthentication() (JwtBearerHandler)"]
-
-    subgraph AuthStep["Authentication (Identity Verification)"]
-        ValidateJWT["Validate Signature, Issuer, Audience, Expiry (ClockSkew)"]
-        CreateClaims["Create ClaimsIdentity & ClaimsPrincipal"]
-        AssignUser["Set HttpContext.User = ClaimsPrincipal"]
-    end
-
-    AuthMiddleware --> ValidateJWT
-    ValidateJWT -->|Valid Token| CreateClaims
-    CreateClaims --> AssignUser
+    Client["Client Request (Authorization: Bearer JWT)"] --> ValidateJWT["JwtBearerHandler: Validate Signature, Issuer, Audience, Expiry"]
+    ValidateJWT -->|Valid| AssignUser["Set HttpContext.User = ClaimsPrincipal -> UseAuthorization()"]
     ValidateJWT -->|Invalid / Missing| AnonymousUser["HttpContext.User = Anonymous (401 Unauthorized)"]
+```
 
-    AssignUser --> AuthorizeMiddleware["2. app.UseAuthorization()"]
-    AnonymousUser --> AuthorizeMiddleware
+**2. Authorization (`app.UseAuthorization()`)**
 
-    subgraph AuthzStep["Authorization (Permission Enforcement)"]
-        EvaluatePolicy["Evaluate Registered Policy (IAuthorizationService)"]
-        EvaluateHandler["AuthorizationHandler<TRequirement, TResource>"]
-    end
-
-    AuthorizeMiddleware --> EvaluatePolicy
-    EvaluatePolicy --> EvaluateHandler
-    EvaluateHandler -->|Succeeds| Controller["3. Controller / Minimal API Handler (200 OK)"]
-    EvaluateHandler -->|Fails| Forbidden["403 Forbidden (Access Denied)"]
+```mermaid
+flowchart TD
+    AuthZ["app.UseAuthorization()"] --> EvaluatePolicy["IAuthorizationService -> AuthorizationHandler"]
+    EvaluatePolicy -->|Succeeds| Controller["Controller / Minimal API Handler (200 OK)"]
+    EvaluatePolicy -->|Fails| Forbidden["403 Forbidden (Access Denied)"]
 ```
 
 ### Authentication vs. Authorization

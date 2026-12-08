@@ -620,6 +620,8 @@ record Point(int X, int Y = 0);
 
 ## 5. Visual: class, objects and references
 
+**Part 1: Library & Book**
+
 ```mermaid
 classDiagram
   class Library {
@@ -635,14 +637,39 @@ classDiagram
     +borrowed_by
     +is_available() bool
   }
+  Library o-- "*" Book : holds
+```
+
+**Part 2: Member & Borrowing**
+
+```mermaid
+classDiagram
   class Member {
     +str name
     +list books
     +can_borrow() bool
   }
-  Library o-- "*" Book : holds
-  Library o-- "*" Member : holds
+  class Book {
+    +str title
+    +borrowed_by
+    +is_available() bool
+  }
   Member "1" --> "0..2" Book : has borrowed
+```
+
+**Part 3: Library & Members**
+
+```mermaid
+classDiagram
+  class Library {
+    +dict books
+    +dict members
+  }
+  class Member {
+    +str name
+    +list books
+  }
+  Library o-- "*" Member : holds
 ```
 
 And what two names for one object look like in memory:

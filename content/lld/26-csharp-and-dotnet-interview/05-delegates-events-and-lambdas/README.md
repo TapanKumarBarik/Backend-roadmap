@@ -50,24 +50,20 @@ Applying the `event` keyword (`public event Action<Order>? OnOrderPlaced;`) chan
 
 ### Delegate Internal Anatomy & Event Encapsulation
 
+**1. `System.MulticastDelegate` Internal Anatomy**
+
 ```mermaid
 flowchart TD
-    subgraph DelegateStruct["System.MulticastDelegate Anatomy"]
-        Target["_target (Pointer to class instance, or null if static)"]
-        MethodPtr["_methodPtr (IntPtr function address in memory)"]
-        InvocationList["_invocationList (Array of delegate targets if multicast)"]
-    end
+    Del["System.MulticastDelegate"] --> Fields["_target (instance ptr or null) + _methodPtr (IntPtr)"]
+    Del --> InvList["_invocationList (array of delegate targets)"]
+```
 
-    subgraph EventProtection["The 'event' Keyword Encapsulation"]
-        PrivateDelegate["Private Backing Field: MulticastDelegate _orderPlaced"]
-        AddAccessor["public void add_OnOrderPlaced(Action handler)\n[Allowed from outside via +=]"]
-        RemoveAccessor["public void remove_OnOrderPlaced(Action handler)\n[Allowed from outside via -=]"]
-        InvokeBlock["Invocation: _orderPlaced?.Invoke(...)\n[RESTRICTED: Declaring class only]"]
-    end
+**2. The `event` Keyword Encapsulation**
 
-    AddAccessor --> PrivateDelegate
-    RemoveAccessor --> PrivateDelegate
-    InvokeBlock --> PrivateDelegate
+```mermaid
+flowchart TD
+    Accessors["add_ / remove_OnOrderPlaced (+= / -= allowed outside)"] --> PrivateDelegate["Private field: _orderPlaced"]
+    InvokeBlock["Invoke (RESTRICTED: declaring class only)"] --> PrivateDelegate
 ```
 
 ### Callback Types Comparison

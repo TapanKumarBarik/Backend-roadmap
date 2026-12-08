@@ -198,16 +198,20 @@ The **Dependency Inversion Principle** (the "D" in SOLID, by Robert C. Martin) h
 
 "High-level" means your business rule (send a welcome message). "Low-level" means a tool (SMTP, a database, a file). Without the abstraction, your rule is chained to one tool. With it, the arrow flips: the tool plugs into a socket your rule defined.
 
+**Before: rule depends on the tool**
+
 ```mermaid
 flowchart LR
-  subgraph Before["Before: rule depends on the tool"]
-    N1["Notifier"] --> E1["EmailSender<br/>(SMTP)"]
-  end
-  subgraph After["After: both depend on the contract"]
-    N2["Notifier"] --> C["Channel<br/>(abstraction)"]
-    E2["EmailChannel"] -.->|implements| C
-    F["FakeChannel<br/>(tests)"] -.->|implements| C
-  end
+  N1["Notifier"] --> E1["EmailSender<br/>(SMTP)"]
+```
+
+**After: both depend on the contract**
+
+```mermaid
+flowchart TD
+  N2["Notifier"] --> C["Channel<br/>(abstraction)"]
+  E2["EmailChannel"] -.->|implements| C
+  F["FakeChannel<br/>(tests)"] -.->|implements| C
 ```
 
 ### 7.1 Before and after, with a fake for tests

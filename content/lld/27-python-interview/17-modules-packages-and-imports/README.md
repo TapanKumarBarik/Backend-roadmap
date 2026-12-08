@@ -24,16 +24,24 @@
 - *"Module vs package? What is `__init__.py`?"*
 - *"Absolute vs relative imports? What does `ImportError: attempted relative import with no known parent package` mean?"*
 
+**Step 1: Cache & Parent Package**
+
 ```mermaid
 flowchart TD
-  A["import pkg.mod"] --> B{"'pkg.mod' in sys.modules ?"}
-  B -->|yes| C["bind cached module object (no re-run)"]
-  B -->|no| D["import parent 'pkg' first (runs pkg/__init__.py)"]
+  A["import pkg.mod"] --> B["'pkg.mod' in sys.modules?"]
+  B -->|yes| C["bind cached module (no re-run)"]
+  B -->|no| D["import parent 'pkg' (pkg/__init__.py)"]
   D --> E["finders search pkg.__path__ / sys.path"]
+```
+
+**Step 2: Insert, Execute & Bind**
+
+```mermaid
+flowchart TD
+  E["Module search result"] -->|not found| X["ModuleNotFoundError"]
   E -->|found| F["create module, insert into sys.modules BEFORE running"]
-  F --> G["execute module file top to bottom"]
+  F --> G["execute module top to bottom"]
   G --> H["bind name in current namespace"]
-  E -->|not found| X["ModuleNotFoundError"]
 ```
 
 Step F is why circular imports "half work": a partially-initialised module is already in `sys.modules`.

@@ -54,23 +54,20 @@ Think of **a universal remote's "Play" button vs. a restaurant combo menu**:
 
 ### Visual Problem -> Solution Diagram
 
+**Before: Method Hiding (`new`)**
+
 ```mermaid
-flowchart LR
-    subgraph Before["Before: Method Hiding & Type Switching"]
-        B1["Caller holds Base reference: Invoice inv = new DiscountedInvoice()"]
-        B2["Subclass uses 'new' hiding -> Base vtable slot unchanged"]
-        B3["inv.CalculateTotal() silently runs Base logic (wrong bill)"]
-        B1 --> B2 --> B3
-    end
+flowchart TD
+    B1["Caller holds Base reference: Invoice inv = new DiscountedInvoice()"] --> B2["Subclass uses 'new' hiding -> Base vtable slot unchanged"]
+    B2 --> B3["inv.CalculateTotal() silently runs Base logic (wrong bill)"]
+```
 
-    subgraph After["After: True Virtual Dispatch (override)"]
-        A1["Base declares virtual CalculateTotal()"]
-        A2["Subclass uses override -> Replaces vtable slot"]
-        A3["inv.CalculateTotal() dispatches to DiscountedInvoice at runtime"]
-        A1 --> A2 --> A3
-    end
+**After: True Virtual Dispatch (`override`)**
 
-    Before -.->|"Replace Hiding with Override"| After
+```mermaid
+flowchart TD
+    A1["Base declares virtual CalculateTotal()"] --> A2["Subclass uses override -> Replaces vtable slot"]
+    A2 --> A3["inv.CalculateTotal() dispatches to DiscountedInvoice at runtime"]
 ```
 
 ### Where It Is Used & Progressive Buildup
@@ -96,31 +93,21 @@ flowchart LR
 
 The diagram below contrasts how C# and the CLR resolve method calls when using `override` versus method hiding (`new`).
 
+**Case 1: `override` (Polymorphism Preserved)**
+
 ```mermaid
 flowchart TD
-    subgraph MemoryLayout["Heap Memory Layout"]
-        ObjHeader["Object Header\nSyncBlock + TypeHandle"]
-        VTable["Type VTable (Virtual Method Table)"]
-        ObjHeader --> VTable
-    end
+    ObjHeader["Object Header (SyncBlock + TypeHandle)"] --> VTable["Type VTable"]
+    VTable -.-> Slot0A["Slot 0: ProcessPayment() -> Derived.ProcessPayment()"]
+    CallBaseA["Base ref = new Derived();\nref.ProcessPayment()"] -->|Resolves Slot 0| Slot0A
+```
 
-    subgraph OverrideCase["Case 1: 'override' (Polymorphism Preserved)"]
-        Slot0A["Slot 0: ProcessPayment() -> Points to Derived.ProcessPayment()"]
-        CallBaseA["Caller: Base ref = new Derived();\nref.ProcessPayment()"]
-        CallBaseA -->|Resolves Slot 0| Slot0A
-    end
+**Case 2: `new` (Method Hiding — Polymorphism Severed)**
 
-    subgraph NewCase["Case 2: 'new' (Method Hiding - Polymorphism Severed)"]
-        Slot0B["Base Slot 0: ProcessPayment() -> Points to Base.ProcessPayment()"]
-        Slot1B["Derived Slot 1: ProcessPayment() -> Points to Derived.ProcessPayment()"]
-        CallBaseB["Caller: Base ref = new Derived();\nref.ProcessPayment()"]
-        CallDerivedB["Caller: Derived ref = new Derived();\nref.ProcessPayment()"]
-        CallBaseB -->|Resolves Base Slot 0| Slot0B
-        CallDerivedB -->|Resolves Derived Slot 1| Slot1B
-    end
-
-    VTable -.-> Slot0A
-    VTable -.-> Slot0B
+```mermaid
+flowchart TD
+    CallBaseB["Base ref = new Derived();\nref.ProcessPayment()"] -->|Resolves Base Slot 0| Slot0B["Base Slot 0 -> Base.ProcessPayment()"]
+    CallDerivedB["Derived ref = new Derived();\nref.ProcessPayment()"] -->|Resolves Derived Slot 1| Slot1B["Derived Slot 1 -> Derived.ProcessPayment()"]
 ```
 
 ### Taxonomic Comparison Matrix

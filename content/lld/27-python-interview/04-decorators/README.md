@@ -24,18 +24,26 @@
 - *"In what order do stacked decorators run?"*
 - *"Is this the Decorator design pattern?"*
 
+**Phase 1: At Module Import / Definition Time**
+
 ```mermaid
 sequenceDiagram
   participant M as Module import
-  participant D as retry(3)  (factory)
+  participant D as retry(3) factory
   participant Dec as decorator
-  participant W as wrapper
-  participant F as flaky()
   M->>D: @retry(3) evaluated
   D-->>M: decorator
   M->>Dec: decorator(flaky)
-  Dec-->>M: wrapper  (name `flaky` now points here)
-  Note over M,W: --- later, at call time ---
+  Dec-->>M: wrapper (rebinds flaky)
+```
+
+**Phase 2: Later, at Call Time**
+
+```mermaid
+sequenceDiagram
+  participant M as Caller
+  participant W as wrapper
+  participant F as flaky()
   M->>W: flaky()
   W->>F: call original (attempt 1..3)
   F-->>W: result or exception
