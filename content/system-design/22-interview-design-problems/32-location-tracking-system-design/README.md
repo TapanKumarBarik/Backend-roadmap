@@ -118,7 +118,7 @@ At 1,000 devices (~200 writes/s), we use a single backend service and PostgreSQL
 2. **PostgreSQL + PostGIS:** Uses a `GEOGRAPHY(POINT, 4326)` column with a `GIST` spatial index for `ST_Within` viewport and geofence queries.
 
 ```mermaid
-flowchart LR
+flowchart TD
   D["1K Devices (200 writes/s)"] -- "HTTPS POST" --> M["Monolith API"]
   V["Map Viewers"] -- "Poll GET /map" --> M
   M -- "UPSERT latest + INSERT history" --> PG[("PostgreSQL + PostGIS (GIST)")]
@@ -142,13 +142,22 @@ At 100K devices (~20K writes/s), we remove the disk database from the hot write 
 4. **Async History Consumer:** Batches 10,000 points at a time into TimescaleDB / ClickHouse.
 5. **WebSocket Fan-Out Service:** Viewers subscribe to Geohash cells in their viewport instead of polling.
 
+**Ingest & Stream Processing**
+
 ```mermaid
-flowchart LR
+flowchart TD
   D["100K Devices (20K writes/s)"] --> GW["MQTT / HTTP2 Gateway"]
   GW --> K["Kafka (by device_id)"]
-  K --> PU["Position Updater"] --> RD[("Redis (Geohash Cells + TTL)")]
+  K --> PU["Position Updater"] --> RD[("Redis (Geohash + TTL)")]
   K --> HW["History Batch Writer"] --> CH[("ClickHouse History")]
-  RD -- "Cell Pub/Sub" --> WS["WebSocket Fan-Out"] --> V["Map Viewers"]
+```
+
+**Live Map Fan-Out**
+
+```mermaid
+flowchart TD
+  RD[("Redis (Geohash Cells + TTL)")] -- "Cell Pub/Sub" --> WS["WebSocket Fan-Out"]
+  WS --> V["Map Viewers"]
 ```
 
 ### What Breaks at 1M Users?
@@ -168,69 +177,89 @@ At 20M devices (2M writes/s), we shard the spatial index by **H3 / S2 cell** wit
 3. **Adaptive Zoom Aggregator:** Maintains pre-aggregated counts at coarser H3 resolutions (Res 2–4). Zoomed-out map queries read cluster counts instead of individual device coordinates.
 4. **Columnar Lakehouse (ClickHouse / Iceberg on S3):** Partitions history by `(region, day)`, compacts after 7 days, and downsamples to 1-minute intervals.
 
+**1. Regional Ingest & Stream Consumers**
+
 ```mermaid
-flowchart TB
-  subgraph Edge["Regional Edge"]
-    D["20M Devices"] --> GW["MQTT / gRPC Gateways"]
-    GW --> K["Regional Kafka (2M msg/s)"]
-  end
+flowchart TD
+  D["20M Devices"] --> GW["MQTT / gRPC Gateways"]
+  GW --> K["Regional Kafka (2M msg/s)"]
+  K --> PU["Spatial Index<br/>Updaters"]
+  K --> GF["Geofence<br/>Evaluators"]
+  K --> HW["Batch Parquet<br/>Writers"]
+```
 
-  subgraph Compute["Stream Consumers"]
-    K --> PU["Spatial Index Updaters"]
-    K --> GF["Geofence Evaluators"]
-    K --> HW["Batch Parquet Writers"]
-  end
+**2. Sharded State, History & Map Delivery**
 
-  subgraph State["Sharded State & History"]
-    PU --> SG[("Sharded H3 Spatial Grid (4GB RAM)")]
-    PU --> AGG["Zoom Cluster Aggregator"]
-    HW --> S3[("S3 / ClickHouse (Partitioned by Day)")]
-  end
-
-  SG --> PUB["Throttled Cell Pub/Sub"]
-  AGG --> QS["Viewport Query Service"]
-  PUB --> V["Map Viewers"]
-  QS --> V
+```mermaid
+flowchart TD
+  PU["Spatial Updaters"] --> SG[("Sharded H3 Grid<br/>(4GB RAM)")]
+  PU --> AGG["Zoom Cluster<br/>Aggregator"]
+  HW["Batch Writers"] --> S3[("S3 / ClickHouse<br/>(by Day)")]
+  SG --> PUB["Throttled Cell<br/>Pub/Sub"] --> V["Map Viewers"]
+  AGG --> QS["Viewport Query<br/>Service"] --> V
 ```
 
 ---
 
 ## 7. Final Full Production Architecture & End-to-End Flows
 
+**1. Write & Stream Processing Path**
+
 ```mermaid
-flowchart LR
+flowchart TD
   D["Devices (MQTT Batch)"] --> GW["Ingest Gateway"]
   GW -- "Produce (key=device_id)" --> K["Kafka Location Stream"]
-  K --> PU["Position Updater"]
-  K --> HW["History Writer"]
-  K --> GF["Geofence Evaluator"]
-  PU -- "Overwrite + Move Cell" --> CS[("In-Memory H3 Spatial Grid")]
-  HW -- "10K-row Parquet Batch" --> HS[("ClickHouse / S3 History")]
-  GF -- "Transition Event" --> AL["Alert & Webhook Queue"]
+  K --> PU["Position<br/>Updater"] --> CS[("In-Memory<br/>H3 Grid")]
+  K --> HW["History<br/>Writer"] --> HS[("ClickHouse /<br/>S3 History")]
+  K --> GF["Geofence<br/>Evaluator"] --> AL["Alert &<br/>Webhook Queue"]
+```
+
+**2. Live Map Query & Fan-Out Path**
+
+```mermaid
+flowchart TD
   V["Map Viewer"] -- "GET /map?bbox&zoom" --> QS["Query Service"]
-  QS --> CS
-  V -- "WS Subscribe (Cells)" --> PUB["Throttled Cell Publisher"]
-  CS -- "Delta Stream (1 Hz)" --> PUB
+  QS --> CS[("In-Memory H3 Grid")]
+  CS -- "Delta Stream (1 Hz)" --> PUB["Throttled Cell Publisher"]
+  PUB -- "WS Subscribe (Cells)" --> V
 ```
 
 ### End-to-End Update & Fan-Out Sequence
+
+**Step 1: Device Ingest & Kafka Buffering**
 
 ```mermaid
 sequenceDiagram
   participant D as Device (d_42)
   participant GW as MQTT Gateway
   participant K as Kafka (part: d_42)
-  participant PU as Position Updater
-  participant CS as Spatial Grid (RAM)
-  participant PUB as Cell Publisher
-  participant V as Map Viewer
 
   D->>GW: Publish(d_42, lat, lng, ts)
   GW->>K: Produce(key=d_42)
   GW-->>D: PUBACK
+```
+
+**Step 2: Atomic Spatial Grid Update**
+
+```mermaid
+sequenceDiagram
+  participant K as Kafka (part: d_42)
+  participant PU as Position Updater
+  participant CS as Spatial Grid (RAM)
+
   K->>PU: Consume batch
   PU->>PU: Validate speed & compute H3 cell
-  PU->>CS: Update d_42 pos · if cell changed, remove old cell, add new cell
+  PU->>CS: Update d_42 pos, move cell if changed
+```
+
+**Step 3: Throttled 1 Hz Viewer Push**
+
+```mermaid
+sequenceDiagram
+  participant CS as Spatial Grid (RAM)
+  participant PUB as Cell Publisher
+  participant V as Map Viewer
+
   CS-->>PUB: Emit delta to cell subscribers
   Note over PUB: Coalesce updates per viewer every 1000 ms
   PUB-->>V: WS Push([{d_42, lat, lng}])
@@ -283,10 +312,10 @@ At a ride-sharing company, 40,000 attendees exited a stadium simultaneously and 
 - The Redis shard owning those two cells hit 100% CPU from `SMEMBERS` + `PUBSUB` fan-out, causing viewport timeouts across the entire city because other cells shared that shard.
 
 ```mermaid
-flowchart LR
+flowchart TD
   S["Stadium Hotspot (8K Drivers)"] --> C1["Hot H3 Cell Key"]
-  C1 -->|"Saturated 100% CPU"| R1["Redis Shard 3"]
-  OC["Normal City Cells"] -->|"Collateral Timeout!"| R1
+  C1 -- "Saturated 100% CPU" --> R1["Redis Shard 3"]
+  OC["Normal City Cells"] -- "Collateral Timeout!" --> R1
 ```
 
 **The Fix:**

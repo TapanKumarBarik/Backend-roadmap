@@ -167,11 +167,10 @@ At 100 to 1,000 users (< 100 tasks/sec), a single PostgreSQL database paired wit
 4. **Lease Reaper Loop:** Every 10 seconds, resets any `RUNNING` task where `lease_until < now()` back to `SCHEDULED` (or `DEAD` if `attempts >= max_attempts`).
 
 ```mermaid
-flowchart LR
-  C["Clients"] --> API["Task API"]
-  API --> DB[("PostgreSQL Primary (tasks + runs)")]
-  POL["Poller + Worker Pool (SKIP LOCKED)"] <--> DB
-  RPR["Lease Reaper Loop"] --> DB
+flowchart TD
+  C["Clients"] --> API["Task API"] --> DB[("PostgreSQL Primary<br/>(tasks + runs)")]
+  POL["Poller + Worker Pool<br/>(SKIP LOCKED)"] <--> DB
+  RPR["Lease Reaper<br/>Loop"] --> DB
 ```
 
 ### What Breaks at 10K Users (1,000+ tasks/s)?
@@ -193,21 +192,28 @@ To scale to 100K users (~2,000 tasks/s), we decouple **scheduling** from **execu
 3. **Read Replica for `GET /tasks/{id}` & Dashboards:** Offloads status and history queries from the primary DB.
 4. **Per-Tenant Concurrency Limiter (Redis):** Prevents one noisy tenant with 50,000 midnight jobs from starving other tenants' workers.
 
+**Task API & Partitioned Scheduler Lookahead**
+
 ```mermaid
-flowchart LR
-  C["Clients"] --> API["Task API"]
-  API --> DB[("PostgreSQL Primary")]
-  DB -. "Replication" .-> RR[("Read Replica")]
+flowchart TD
+  C["Clients"] --> API["Task API"] --> DB[("PostgreSQL<br/>Primary")]
+  DB -. "Replication" .-> RR[("Read<br/>Replica")]
   API -- "GET Status" --> RR
-  COORD["etcd / ZooKeeper"] -. "Shard Leases" .-> S1["Scheduler Node 1 (Shards 0..15)"]
-  COORD -. "Shard Leases" .-> S2["Scheduler Node 2 (Shards 16..31)"]
+  COORD["etcd / ZooKeeper"] -. "Shard Leases" .-> S1["Scheduler Node 1<br/>(Shards 0..15)"]
+  COORD -. "Shard Leases" .-> S2["Scheduler Node 2<br/>(Shards 16..31)"]
   S1 -- "60s Lookahead" --> DB
   S2 -- "60s Lookahead" --> DB
-  S1 --> Q["Ready Queue (Kafka / SQS)"]
-  S2 --> Q
+```
+
+**Ready Queue & Autoscaled Worker Pool**
+
+```mermaid
+flowchart TD
+  S1["Scheduler Node 1"] --> Q["Ready Queue (Kafka / SQS)"]
+  S2["Scheduler Node 2"] --> Q
   Q --> W["Autoscaled Worker Pool"]
   W <--> RD[("Redis Tenant Limits")]
-  W -- "Complete / Heartbeat" --> DB
+  W -- "Complete / Heartbeat" --> DB[("PostgreSQL Primary")]
 ```
 
 ### What Breaks at 1M Users (10,000+ tasks/s Peak)?
@@ -228,18 +234,23 @@ At 100M tasks and 10,000+ starts/sec peak, we shard the storage layer itself, us
 3. **Time-Range Partitioned `task_runs` + Kafka Sink:** Workers emit execution events to Kafka, which batch-writes to ClickHouse/S3 for cheap 30-day+ run history without touching the OLTP task shards.
 4. **Active-Active Multi-Region Deployment:** Regional clusters (`us-east`, `eu-west`) home tasks to their creation region for low-latency execution and data residency.
 
-```mermaid
-flowchart TB
-  C["Clients"] --> GLB["Geo-DNS / API Gateway"]
-  GLB --> API["Task API"]
-  API --> SH0[("Task DB Shard 0..15 (256 vShards)")]
+**Task Ingestion & Timing Wheel Scheduling**
 
-  ETCD["etcd Cluster"] -. "vShard Ownership" .-> SN["Scheduler Nodes (Timing Wheel)"]
+```mermaid
+flowchart TD
+  C["Clients"] --> GLB["Geo-DNS / API Gateway"] --> API["Task API"] --> SH0[("Task DB Shard 0..15<br/>(256 vShards)")]
+  ETCD["etcd Cluster"] -. "vShard Ownership" .-> SN["Scheduler Nodes<br/>(Timing Wheel)"]
   SN -- "Batch Lookahead" --> SH0
   SN --> PQ["Priority Ready Queues (High / Default / Bulk)"]
-  PQ --> W["Autoscaled Workers"]
-  W -- "Fenced Complete" --> SH0
-  W -- "Async Events" --> KF["Kafka"] --> CH[("Run History (ClickHouse / S3)")]
+```
+
+**Priority Workers, History & Lease Reaper**
+
+```mermaid
+flowchart TD
+  PQ["Priority Ready Queues"] --> W["Autoscaled Workers"]
+  W -- "Fenced Complete" --> SH0[("Task DB Shard 0..15")]
+  W -- "Async Events" --> KF["Kafka"] --> CH[("Run History<br/>(ClickHouse / S3)")]
   RPR["Distributed Lease Reaper"] --> SH0
 ```
 
@@ -249,23 +260,30 @@ flowchart TB
 
 ### Complete Production Architecture
 
-```mermaid
-flowchart LR
-  C["Clients"] --> GW["API Gateway"]
-  GW --> API["Task API"]
-  API --> DB[("Sharded Tasks DB (256 vShards)")]
+**Ingestion & Timing Wheel Scheduling**
 
-  ETCD["etcd"] -. "Lease + Fencing" .-> SCH["Scheduler Nodes (Timing Wheel)"]
+```mermaid
+flowchart TD
+  C["Clients"] --> GW["API Gateway"] --> API["Task API"] --> DB[("Sharded Tasks DB<br/>(256 vShards)")]
+  ETCD["etcd"] -. "Lease + Fencing" .-> SCH["Scheduler Nodes<br/>(Timing Wheel)"]
   SCH -- "Batch Poll 60s" --> DB
   SCH --> Q["Partitioned Ready Queue"]
-  Q --> W["Worker Pool (Sandboxed)"]
-  W <--> RD[("Redis Per-Tenant Concurrency")]
-  W -- "Heartbeat / Complete (lease_token)" --> DB
+```
+
+**Sandboxed Workers, History & Reaper**
+
+```mermaid
+flowchart TD
+  Q["Partitioned Ready Queue"] --> W["Worker Pool (Sandboxed)"]
+  W <--> RD[("Redis Per-Tenant<br/>Concurrency")]
+  W -- "Heartbeat / Complete<br/>(lease_token)" --> DB[("Sharded Tasks DB")]
   W -- "Events" --> KF["Kafka"] --> HIS[("History Store")]
   RPR["Reaper"] --> DB
 ```
 
 ### End-to-End Task Scheduling, Lease, Heartbeat & Crash Recovery
+
+**Step 1: Task Creation & Timing Wheel Claim**
 
 ```mermaid
 sequenceDiagram
@@ -273,24 +291,55 @@ sequenceDiagram
   participant C as Client
   participant DB as Sharded Tasks DB
   participant SCH as Scheduler (Timing Wheel)
-  participant Q as Ready Queue
-  participant W1 as Worker 1 (Crashes)
-  participant W2 as Worker 2 (Recovery)
 
   C->>DB: POST /v1/tasks (run_at=12:00:00)
   SCH->>DB: Batch Claim (run_at <= 12:01:00) -> state=QUEUED
   Note over SCH: At 12:00:00, Timing Wheel fires
+```
+
+**Step 2: Queue Dispatch & Worker 1 Crash**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant SCH as Scheduler (Timing Wheel)
+  participant Q as Ready Queue
+  participant W1 as Worker 1 (Crashes)
+
   SCH->>Q: Publish task_id
   Q->>W1: Deliver task_id
-  W1->>DB: UPDATE state=RUNNING, lease_token=1, lease_until=+30s
+  Note over W1: UPDATE state=RUNNING, lease_token=1, lease_until=+30s
   W1--xW1: Worker 1 crashes before completing!
+```
+
+**Step 3: Lease Expiry & Reaper Reset**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant RPR as Lease Reaper
+  participant DB as Sharded Tasks DB
+  participant SCH as Scheduler (Timing Wheel)
+
   Note over DB: 30s passes -> lease_until < now()
-  Note over DB: Reaper resets state=SCHEDULED, attempts=1
-  SCH->>Q: Re-dispatch task_id
+  RPR->>DB: Reset state=SCHEDULED, attempts=1
+  SCH->>DB: Re-claim due task -> state=QUEUED
+```
+
+**Step 4: Worker 2 Recovery & Fenced Completion**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant Q as Ready Queue
+  participant W2 as Worker 2 (Recovery)
+  participant DB as Sharded Tasks DB
+
+  Note over Q: Re-published by Scheduler
   Q->>W2: Deliver task_id
   W2->>DB: UPDATE state=RUNNING, lease_token=2, lease_until=+30s
   W2->>W2: Execute idempotent handler
-  W2->>DB: Complete(task_id, lease_token=2) -> state=SUCCEEDED (+ insert next cron run)
+  W2->>DB: Complete(task_id, lease_token=2) -> state=SUCCEEDED
 ```
 
 ---

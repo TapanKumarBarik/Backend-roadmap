@@ -161,11 +161,11 @@ CREATE TABLE acls (
 At 100–1,000 users (< 5 RPS), a single monolith receives multipart file uploads directly, writes them to an S3 bucket (or local NAS), and stores folder/file metadata in PostgreSQL.
 
 ```mermaid
-flowchart LR
+flowchart TD
   C["Client"] --> RP["Nginx (TLS)"]
-  RP --> APP["Monolith API (Receives File Bytes)"]
-  APP --> PG[("PostgreSQL (nodes + ACLs)")]
-  APP --> S3[("Object Storage (Whole Files)")]
+  RP --> APP["Monolith API<br/>(Receives File Bytes)"]
+  APP --> PG[("PostgreSQL<br/>(nodes + ACLs)")]
+  APP --> S3[("Object Storage<br/>(Whole Files)")]
 ```
 
 ### Component-by-Component Build (Stage 1)
@@ -183,14 +183,22 @@ flowchart LR
 
 At 10K–100K users, we split the **Control Plane** (API servers) from the **Data Plane** (S3 + CDN) using **4 MB chunking** and **pre-signed URLs**.
 
+**Step 1: Control Plane (Metadata & ACLs)**
+
 ```mermaid
-flowchart LR
-  C["Client (Splits 4 MB Chunks + SHA-256)"] --> LB["L7 Load Balancer"]
-  LB --> API["Metadata API (Control Plane Only)"]
-  C -- "Direct Chunk PUT (Pre-Signed URL)" --> S3[("Content-Addressed S3 Chunk Store")]
-  API --> PG[("PostgreSQL Primary + Replica")]
-  API --> R["Redis (ACL & Session Cache)"]
-  S3 --> CDN["CloudFront / CDN (Signed Downloads)"]
+flowchart TD
+  C["Client (4 MB Chunks + SHA-256)"] --> LB["L7 Load Balancer"]
+  LB --> API["Metadata API (Control Plane)"]
+  API --> PG[("PostgreSQL<br/>Primary + Replica")]
+  API --> R["Redis<br/>(ACL & Session Cache)"]
+```
+
+**Step 2: Data Plane (Pre-Signed Direct Chunks)**
+
+```mermaid
+flowchart TD
+  C["Client"] -- "Direct Chunk PUT (Pre-Signed URL)" --> S3[("Content-Addressed<br/>S3 Chunk Store")]
+  S3 --> CDN["CloudFront / CDN<br/>(Signed Downloads)"]
 ```
 
 ### Component-by-Component Additions (Stage 2)
@@ -209,20 +217,34 @@ flowchart LR
 
 At 1M–10M+ users (3.65B files/yr, petabytes of chunks), we shard metadata by `owner_id`, shard the `chunks` registry by `chunk_hash`, offload post-processing to **Kafka workers**, and run a **Mark-and-Sweep / Ref-Count Garbage Collector**.
 
+**1. Control & Data Plane**
+
 ```mermaid
-flowchart LR
-  C["Global Clients"] --> EDGE["CDN (Signed Chunk/File Downloads)"]
+flowchart TD
+  C["Global Clients"] --> EDGE["CDN (Signed Downloads)"]
   C -- "Control Plane" --> ALB["Regional ALB"]
   ALB --> API["Metadata API Cluster"]
-  C -- "Data Plane (Pre-Signed)" --> S3[("Multi-Region S3 Chunk Store")]
-  API --> REDIS["Redis Cluster (ACLs + Upload Sessions)"]
-  API --> MDB[("Sharded Metadata DB (by owner_id)")]
-  API --> CDB[("Sharded Chunk Registry (by chunk_hash)")]
-  API -- "file.committed" --> K["Kafka Event Bus"]
-  K --> W1["Malware Scanner Worker"]
-  K --> W2["Thumbnail / Preview Worker"]
-  GC["Async Chunk Garbage Collector"] --> CDB
-  GC --> S3
+  C -- "Pre-Signed PUT" --> S3[("Multi-Region S3<br/>Chunk Store")]
+```
+
+**2. Sharded Metadata & Chunk Registry**
+
+```mermaid
+flowchart TD
+  API["Metadata API Cluster"] --> REDIS["Redis Cluster<br/>(ACLs + Sessions)"]
+  API --> MDB[("Sharded Metadata DB<br/>(by owner_id)")]
+  API --> CDB[("Sharded Chunk Registry<br/>(by chunk_hash)")]
+```
+
+**3. Async Workers & Chunk GC**
+
+```mermaid
+flowchart TD
+  API["Metadata API"] -- "file.committed" --> K["Kafka Event Bus"]
+  K --> W1["Malware Scanner"]
+  K --> W2["Thumbnail Worker"]
+  GC["Async Chunk GC"] --> CDB[("Chunk Registry")]
+  GC --> S3[("S3 Chunk Store")]
 ```
 
 ### Component-by-Component Additions (Stage 3)
@@ -238,35 +260,40 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**1. Client, Edge & Data Plane**
+
 ```mermaid
-flowchart LR
-  subgraph ClientTier["Client & Edge"]
-    C["Web / Mobile / CLI Client"] --> CDN["CDN (Signed Downloads)"]
-    C -- "Control API" --> ALB["Regional ALB + Rate Limiter"]
-  end
+flowchart TD
+  C["Web / Mobile / CLI Client"] --> CDN["CDN (Signed Downloads)"]
+  C -- "Control API" --> ALB["Regional ALB + Rate Limiter"]
+  C -- "4 MB Chunks (Pre-Signed PUT)" --> S3[("S3 Chunk Store<br/>(11-9s Durability)")]
+  S3 --> CDN
+```
 
-  subgraph ControlPlane["Control Plane (Zero File Bytes)"]
-    ALB --> API["Metadata & ACL API"]
-    API --> REDIS["Redis Cluster (ACL + Upload State)"]
-    API --> MDB[("Sharded Metadata DB (by owner_id)")]
-    API --> CDB[("Sharded Chunk Index (by chunk_hash)")]
-  end
+**2. Control Plane (Zero File Bytes)**
 
-  subgraph DataPlane["Data Plane (Direct Bytes)"]
-    C -- "4 MB Chunks via Pre-Signed PUT" --> S3[("S3 Chunk Store (11-9s Durability)")]
-    S3 --> CDN
-  end
+```mermaid
+flowchart TD
+  ALB["Regional ALB"] --> API["Metadata & ACL API"]
+  API --> REDIS["Redis Cluster<br/>(ACL + Upload State)"]
+  API --> MDB[("Sharded Metadata DB<br/>(by owner_id)")]
+  API --> CDB[("Sharded Chunk Index<br/>(by chunk_hash)")]
+```
 
-  subgraph AsyncTier["Async Pipeline & GC"]
-    API --> K["Kafka"]
-    K --> SCAN["AV / Malware Scanner"]
-    K --> THUMB["Thumbnailer"]
-    GC["Ref-Count GC Sweeper"] --> CDB
-    GC --> S3
-  end
+**3. Async Pipeline & Ref-Count GC**
+
+```mermaid
+flowchart TD
+  API["Metadata & ACL API"] --> K["Kafka"]
+  K --> SCAN["AV / Malware Scanner"]
+  K --> THUMB["Thumbnailer"]
+  GC["Ref-Count GC Sweeper"] --> CDB[("Chunk Index")]
+  GC --> S3[("S3 Chunk Store")]
 ```
 
 ### End-to-End Resumable Chunked Upload Flow
+
+**Step 1: Init Upload & Deduplicate Chunks**
 
 ```mermaid
 sequenceDiagram
@@ -274,25 +301,42 @@ sequenceDiagram
   participant C as Client
   participant API as Metadata API
   participant CDB as Chunk Registry
-  participant S3 as Object Storage (S3)
-  participant MDB as Metadata DB
-  participant K as Kafka Workers
 
-  C->>C: Split 10 MB file into 3 chunks (4MB, 4MB, 2MB) + SHA-256 each
-  C->>API: POST /v1/files/init {name, parent_id, chunk_hashes: [H1, H2, H3]}
+  C->>C: Split 10 MB file (4MB, 4MB, 2MB) + SHA-256
+  C->>API: POST /v1/files/init {name, parent_id, [H1, H2, H3]}
   API->>CDB: Batch lookup [H1, H2, H3] (dedup check)
-  CDB-->>API: H1 exists (skip!), H2 & H3 missing
-  API-->>C: {upload_id, missing: [H2 -> presigned_url_2, H3 -> presigned_url_3]}
+  CDB-->>API: H1 exists (skip), H2 & H3 missing
+  API-->>C: {upload_id, missing: [H2->url2, H3->url3]}
+```
+
+**Step 2: Direct Parallel Chunk Upload to S3**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as Client
+  participant S3 as Object Storage (S3)
+
   par Parallel Direct Upload
     C->>S3: PUT presigned_url_2 (Chunk 2 bytes + SHA-256)
     C->>S3: PUT presigned_url_3 (Chunk 3 bytes + SHA-256)
   end
   S3-->>C: 200 OK (both chunks stored)
+```
+
+**Step 3: Verify Chunks, Commit Version & Async Scan**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as Client
+  participant API as Metadata API
+  participant S3 as Object Storage (S3)
+
   C->>API: POST /v1/files/{upload_id}/complete
   API->>S3: HeadObject verify H2, H3 size & checksum
-  API->>CDB: Upsert H2, H3 & increment ref_count(H1, H2, H3)
-  API->>MDB: Commit file_version v1 [H1, H2, H3]
-  API-)K: Emit file.committed (async AV scan + thumbnail)
+  S3-->>API: Verified
+  Note over API: Upsert chunks, commit file_version v1, emit file.committed
   API-->>C: 201 Created {file_id, version: 1}
 ```
 

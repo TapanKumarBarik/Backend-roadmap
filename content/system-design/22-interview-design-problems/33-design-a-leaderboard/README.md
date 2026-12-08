@@ -118,7 +118,7 @@ At 100–1,000 players (~10 updates/s), we don't even need Redis. A single Postg
 2. **Single PostgreSQL Database:** Uses `RANK() OVER (ORDER BY score DESC)` or `COUNT(*) WHERE score > my_score` to compute ranks.
 
 ```mermaid
-flowchart LR
+flowchart TD
   G["Game Servers"] -- "POST /scores" --> API["Monolith Leaderboard API"]
   P["Players"] -- "GET /top, /rank" --> API
   API -- "UPSERT + ORDER BY" --> PG[("Single PostgreSQL DB")]
@@ -140,15 +140,23 @@ At 100K–1M players (~2K updates/s), we move live ranking to **Redis Sorted Set
 3. **Top-100 Micro-Cache (1s TTL):** Since 80% of reads request `GET /top?limit=100`, caching the hydrated Top-100 JSON in local API memory/Redis for 1 second absorbs massive read spikes.
 4. **Profile Cache (`MGET`):** Hydrates `player_id`s returned by `ZREVRANGE` in a single batch call.
 
+**Write & Async Persistence Path**
+
 ```mermaid
-flowchart LR
+flowchart TD
   G["Game Servers"] --> API["Leaderboard API"]
   API -- "Publish (match_id)" --> K["Kafka Score Stream"]
   K --> W["Score Workers"]
-  W -- "ZADD" --> RD[("Redis Primary + Read Replicas")]
+  W -- "ZADD" --> RD[("Redis Primary + Replicas")]
   W -- "Batch UPSERT" --> PG[("PostgreSQL (Durable Truth)")]
-  P["Players"] --> API
-  API -- "Top-100 (1s Cache) + ZREVRANK" --> RD
+```
+
+**Read & Hydration Path**
+
+```mermaid
+flowchart TD
+  P["Players"] --> API["Leaderboard API"]
+  API -- "Top-100 (1s Cache)<br/>+ ZREVRANK" --> RD[("Redis Read Replicas")]
   API -- "MGET Names/Avatars" --> PC[("Profile Cache")]
 ```
 
@@ -171,66 +179,94 @@ At 50M–500M players, we shard across two dimensions: **by `board_id`** first, 
 3. **Approximate Tail (Histogram / Count-Min):** Players outside the Top 100K only need percentile or approximate rank (e.g., "Top 12%"), updated asynchronously every 30 seconds via a score histogram.
 4. **Multi-Region Read Replicas + Local Edge Hydration:** Global players read Top-100 and ranks from local regional Redis replicas; score writes route to the board's home region.
 
-```mermaid
-flowchart TB
-  subgraph Ingestion["Write Path (Home Region)"]
-    G["Game Servers"] --> API["Write API"] --> K["Kafka (by board_id)"]
-    K --> W["Sharded Workers"]
-    W --> S1[("Redis Shard: Top Tier 5000+")]
-    W --> S2[("Redis Shard: Mid Tier 1000-4999")]
-    W --> S3[("Redis Shard: Base Tier 0-999")]
-    W --> CAS[("Cassandra / Sharded Postgres")]
-  end
+**Write Path (Home Region)**
 
-  subgraph ReadPath["Read Path (Global Edge)"]
-    P["Players"] --> RAPI["Read API + 1s Top-100 Cache"]
-    RAPI -- "Query Bucket Counts + ZREVRANK" --> S1
-    RAPI --> S2
-    RAPI --> S3
-    RAPI -- "MGET" --> PC[("Profile Cache")]
-  end
+```mermaid
+flowchart TD
+  G["Game Servers"] --> API["Write API"]
+  API --> K["Kafka (by board_id)"]
+  K --> W["Sharded Workers"]
+  W --> S1[("Redis: Top<br/>5000+")]
+  W --> S2[("Redis: Mid<br/>1000-4999")]
+  W --> S3[("Redis: Base<br/>0-999")]
+  W --> CAS[("Cassandra /<br/>Postgres")]
+```
+
+**Read Path (Global Edge)**
+
+```mermaid
+flowchart TD
+  P["Players"] --> RAPI["Read API + 1s Top-100 Cache"]
+  RAPI -- "Bucket Counts + ZREVRANK" --> S1[("Top<br/>5000+")]
+  RAPI --> S2[("Mid<br/>1000-4999")]
+  RAPI --> S3[("Base<br/>0-999")]
+  RAPI -- "MGET" --> PC[("Profile<br/>Cache")]
 ```
 
 ---
 
 ## 7. Final Full Production Architecture & End-to-End Flows
 
+**1. Score Ingestion & Durable Storage**
+
 ```mermaid
-flowchart LR
+flowchart TD
   G["Game Servers (Signed)"] --> API["Leaderboard API"]
   API -- "1. Produce Score Event" --> K["Kafka (Idempotent match_id)"]
   K --> W["Score Workers"]
-  W -- "2a. Durable Write" --> DB[("Scores DB (Postgres/Cassandra)")]
-  W -- "2b. ZADD (Encoded Tie-Break)" --> R[("Redis Sharded ZSETs")]
-  P["Players"] -- "3. GET /top or /around" --> API
-  API -- "4. ZREVRANK / ZREVRANGE" --> R
+  W -- "2a. Durable Write" --> DB[("Scores DB")]
+  W -- "2b. ZADD (Tie-Break)" --> R[("Redis Sharded ZSETs")]
+```
+
+**2. Rank Queries, Hydration & Archival**
+
+```mermaid
+flowchart TD
+  P["Players"] -- "3. GET /top or /around" --> API["Leaderboard API"]
+  API -- "4. ZREVRANK / ZREVRANGE" --> R[("Redis Sharded ZSETs")]
   API -- "5. MGET Profiles" --> PC[("Profile Cache")]
   R -. "Weekly Rollover Snapshot" .-> AR[("S3 Season Archive")]
 ```
 
 ### End-to-End Score Submission & Neighbor Query Sequence
 
+**Step 1: Signed Score Ingestion**
+
 ```mermaid
 sequenceDiagram
   participant G as Game Server
   participant API as Leaderboard API
   participant K as Kafka
-  participant W as Score Worker
-  participant DB as Scores DB
-  participant R as Redis ZSET
-  participant P as Player Client
 
   G->>API: POST /scores (player=p_91, delta=50, match=m_77, sig)
   API->>API: Verify HMAC signature
   API->>K: Produce(key=p_91, m_77)
   API-->>G: 202 Accepted
+```
 
-  K->>W: Consume batch
+**Step 2: Idempotent Deduplication & Ranking Update**
+
+```mermaid
+sequenceDiagram
+  participant W as Score Worker
+  participant DB as Scores DB
+  participant R as Redis ZSET
+
+  Note over W: Consumes batch from Kafka
   W->>DB: INSERT match_dedup(m_77) ON CONFLICT DO NOTHING
   alt New match_id
-    W->>DB: UPDATE player_scores SET score = score + 50 RETURNING new_score
+    W->>DB: UPDATE player_scores SET score = score + 50
     W->>R: ZADD board:global encoded(new_score, ts) p_91
   end
+```
+
+**Step 3: Neighbor Rank Query & Hydration**
+
+```mermaid
+sequenceDiagram
+  participant P as Player Client
+  participant API as Leaderboard API
+  participant R as Redis ZSET
 
   P->>API: GET /boards/global/players/p_91/around?k=2
   API->>R: ZREVRANK board:global p_91 -> rank 1420

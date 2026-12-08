@@ -128,11 +128,11 @@ At 100–1,000 users, avoid building a custom distributed transcoder or multi-CD
 3. **Single Cloud CDN (CloudFront/Cloudflare)** fronts the S3 bucket so viewers never pull video bytes through the API monolith.
 
 ```mermaid
-flowchart LR
+flowchart TD
   Admin["Content Ingest"] --> FF["Single FFmpeg Worker"] --> S3[("S3 Bucket (Segments)")]
   S3 --> CDN["Single CDN"]
-  Viewer["Player App"] -- "API + Progress" --> API["VOD Monolith"] --> PG[("PostgreSQL")]
-  Viewer -- "Manifest + Segments" --> CDN
+  Viewer["Player App"] -- "Manifest + Segments" --> CDN
+  Viewer -- "API + Progress" --> API["VOD Monolith"] --> PG[("PostgreSQL")]
 ```
 
 **What breaks at 10K users:**
@@ -149,11 +149,23 @@ At 10K–100K users, we parallelize transcoding, protect S3 origin, and offload 
 2. **Origin Shield:** Sits between CDN edge POPs and S3 so concurrent cache misses across 50 edge locations coalesce into **one** S3 fetch.
 3. **Catalogue Cache + Progress KV Store:** **Redis** caches catalogue metadata; `PUT /progress` moves to **DynamoDB/Cassandra** (or batched Redis-to-Postgres flushes).
 
+**Chunked Transcoding Pipeline**
+
 ```mermaid
 flowchart LR
   Src["Master Video"] --> Split["Chunk Splitter"] --> Q["Transcode Queue"]
-  Q --> Workers["Parallel FFmpeg Workers"] --> Stitch["Manifest Stitcher"] --> S3[("S3 Origin")]
-  S3 --> Shield["CDN Origin Shield"] --> Edge["CDN Edge POPs"]
+```
+
+```mermaid
+flowchart TD
+  Q["Transcode Queue"] --> Workers["Parallel FFmpeg Workers"] --> Stitch["Manifest Stitcher"] --> S3[("S3 Origin")]
+```
+
+**Playback & Progress Offload**
+
+```mermaid
+flowchart TD
+  S3[("S3 Origin")] --> Shield["CDN Origin Shield"] --> Edge["CDN Edge POPs"]
   P["Player"] -- "Segments" --> Edge
   P -- "API + Manifest" --> API["Playback API"]
   API --> Redis[("Redis Catalogue Cache")]
@@ -175,17 +187,23 @@ At 1M–50M+ DAU, we move video bytes **inside ISP networks**, add **Multi-CDN f
 3. **Per-Title Bitrate Optimization:** Simple animated shows need far lower bitrates for crisp 1080p than grainy action movies. A **Per-Title Encoder** computes custom bitrate ladders per title, cutting bandwidth by 20–30%.
 4. **Global Control Plane:** Geo-distributed Playback APIs + multi-region DynamoDB/Cassandra for playback progress and DRM licensing.
 
+**Step 1: Offline Per-Title Packaging & Origin Shield**
+
 ```mermaid
-flowchart LR
-  subgraph Ingest["Offline Transcode & Packaging"]
-    M["Studio Master"] --> DAG["Chunked DAG Pipeline (Per-Title + DRM)"] --> S3[("Multi-Region S3 Origin")]
-  end
+flowchart TD
+  M["Studio Master"] --> DAG["Chunked DAG Pipeline (Per-Title + DRM)"] --> S3[("Multi-Region S3 Origin")]
   S3 --> Shield["Origin Shield (Coalescing)"]
   Shield -- "Proactive Nightly Fill" --> ISP["ISP-Embedded Caches"]
   Shield -- "On-Demand Long Tail" --> MultiCDN["Multi-CDN Edges"]
-  Player["Player (ABR)"] -- "Control Plane" --> API["Global Playback API + DRM"]
-  Player -- "Data Plane (95%+ Hit)" --> ISP
-  Player -- "Failover / Tail" --> MultiCDN
+```
+
+**Step 2: Multi-CDN Playback & Control Plane**
+
+```mermaid
+flowchart TD
+  Player["Player (ABR)"] -- "Control Plane" --> API["Global Playback<br/>API + DRM"]
+  Player -- "Data Plane (95%+)" --> ISP["ISP-Embedded<br/>Caches"]
+  Player -- "Failover / Tail" --> MultiCDN["Multi-CDN<br/>Edges"]
 ```
 
 ---
@@ -194,51 +212,88 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**Ingest & Per-Title Encoding**
+
 ```mermaid
-flowchart LR
+flowchart TD
   Master["Studio Master"] --> Split["GOP Chunk Splitter"] --> Bus["Transcode Queue"]
   Bus --> Enc["Worker Fleet (Per-Title + CENC DRM)"] --> Orig[("S3 Origin (fMP4 + Manifests)")]
-  Orig --> Shield["Origin Shield"]
+```
+
+**Origin Shield & Edge Fill**
+
+```mermaid
+flowchart TD
+  Orig[("S3 Origin")] --> Shield["Origin Shield"]
   Shield --> ISP["ISP-Embedded Caches"]
   Shield --> CDN2["Secondary Commercial CDN"]
+```
+
+**Client Control Plane (Manifest & DRM)**
+
+```mermaid
+flowchart TD
   Player["Client Player (ABR)"] -- "1. Get Manifest" --> PlayAPI["Playback API"]
   PlayAPI --> Cat[("Catalogue + Redis")]
   PlayAPI --> Prog[("Progress KV Store")]
   Player -- "2. Get Key" --> DRM["DRM License Server"]
-  Player -- "3. Fetch Segments" --> ISP
-  Player -- "4. Fallback Segments" --> CDN2
+```
+
+**Client Data Plane (Segment Delivery)**
+
+```mermaid
+flowchart TD
+  Player["Client Player (ABR)"] -- "3. Fetch Segments" --> ISP["ISP-Embedded Caches"]
+  Player -- "4. Fallback Segments" --> CDN2["Secondary Commercial CDN"]
 ```
 
 ### End-to-End Playback & ABR Switching Sequence
+
+**Step 1: Manifest, DRM License & Progress Heartbeat**
 
 ```mermaid
 sequenceDiagram
   participant P as Player (ABR)
   participant API as Playback API
   participant DRM as DRM License Server
+
+  P->>API: GET /v1/titles/movie_42/manifest
+  API-->>P: Signed HLS/DASH Manifest (240p..4K + CDN-1/CDN-2)
+  P->>DRM: POST /v1/drm/license (challenge)
+  DRM-->>P: Content Decryption Key
+  loop Every 30s
+    P->>API: PUT /v1/progress (pos=120s)
+  end
+```
+
+**Step 2: Fast Start (480p) & ABR Step-Up (1080p)**
+
+```mermaid
+sequenceDiagram
+  participant P as Player (ABR)
+  participant ISP as ISP Edge Cache
+
+  Note over P: Start at conservative 480p for < 2s TTFF
+  P->>ISP: GET /seg/movie_42/480p/0001.m4s
+  ISP-->>P: 200 OK (Cache Hit, 15 ms)
+  Note over P: BW = 12 Mbps, Buffer = 12s -> Step up to 1080p
+  P->>ISP: GET /seg/movie_42/1080p/0002.m4s
+  ISP-->>P: 200 OK (1080p Segment)
+```
+
+**Step 3: Long-Tail Cache Miss & Origin Shield Coalescing**
+
+```mermaid
+sequenceDiagram
   participant ISP as ISP Edge Cache
   participant SH as Origin Shield
   participant S3 as S3 Origin
 
-  P->>API: GET /v1/titles/movie_42/manifest
-  API-->>P: Signed HLS/DASH Manifest (240p..4K + CDN-1/CDN-2 URLs)
-  P->>DRM: POST /v1/drm/license (challenge)
-  DRM-->>P: Content Decryption Key
-  Note over P: Start at conservative 480p for < 2s TTFF
-  P->>ISP: GET /seg/movie_42/480p/0001.m4s
-  ISP-->>P: 200 OK (Cache Hit, 15 ms)
-  Note over P: Measured BW = 12 Mbps, Buffer = 12s -> Step up to 1080p
-  P->>ISP: GET /seg/movie_42/1080p/0002.m4s
-  alt Cache Miss (Long-Tail Title)
-    ISP->>SH: Coalesced Fetch
-    SH->>S3: GET Object
-    S3-->>SH: Segment Bytes
-    SH-->>ISP: Populate Edge Cache
-  end
-  ISP-->>P: 200 OK (1080p Segment)
-  loop Every 30s
-    P->>API: PUT /v1/progress (pos=120s)
-  end
+  Note over ISP: Cache Miss (Long-Tail Title)
+  ISP->>SH: Coalesced Fetch
+  SH->>S3: GET Object
+  S3-->>SH: Segment Bytes
+  SH-->>ISP: Populate Edge Cache
 ```
 
 ---

@@ -141,15 +141,22 @@ At 100–1,000 users (< 2 QPS, ~100K documents), simplicity and correctness trum
 3. **Cron-Based Connector Worker:** Runs every 15 minutes inside the same service cluster, polling Drive/Confluence APIs for modified files, chunking text, and calling an embedding API.
 4. **Direct LLM Client:** Formats the top-5 chunks into a system prompt and streams the response via SSE directly to the user.
 
+**Serving Path**
+
 ```mermaid
-flowchart LR
-  U["Users (100 - 1K)"] --> API["Monolith RAG API (Auth + Orchestrator)"]
-  CRON["15-Min Sync Worker"] --> SRC["Drive / Confluence APIs"]
+flowchart TD
+  U["Users (100 - 1K)"] --> API["Monolith RAG API<br/>(Auth + Orchestrator)"]
+  API --> PG[("PostgreSQL + pgvector + tsvector")]
+  API <--> LLM["External LLM Provider"]
+```
+
+**15-Minute Sync Path**
+
+```mermaid
+flowchart TD
+  CRON["15-Min Sync Worker"] --> SRC["Drive / Confluence"]
   CRON --> EMB["Embedding API"]
-  CRON --> PG[("PostgreSQL + pgvector + tsvector")]
-  API --> PG
-  API --> LLM["External LLM Provider"]
-  LLM --> API
+  CRON --> PG[("PostgreSQL")]
 ```
 
 ### What Breaks at 10K Users?
@@ -172,19 +179,26 @@ At 10K–100K users (50–250 QPS, 5M–15M documents), we decouple ingestion fr
 4. **Cross-Encoder Re-Ranker Service (GPU):** Takes the top 50 RRF-merged candidates and scores `(query, chunk)` pairs jointly, keeping the top 6 for the LLM.
 5. **Async Trace & Eval Pipeline:** Streams query traces to ClickHouse without blocking the user response path.
 
-```mermaid
-flowchart LR
-  U["Users (10K - 100K)"] --> GW["API Gateway (Auth + Rate Limit)"]
-  GW --> ORCH["RAG Orchestrator"]
-  ORCH --> RC[("Redis (ACL + Semantic Cache)")]
-  ORCH --> HSE[("Hybrid Search Engine (BM25 + HNSW)")]
-  ORCH --> RR["Cross-Encoder Re-Ranker (GPU)"]
-  ORCH --> LLMG["LLM Gateway (Routing + Fallback)"]
-  ORCH -.-> CH[("ClickHouse Trace Store")]
+**1. Online RAG Serving Path**
 
-  SRC["Enterprise Sources"] --> WH["Webhook / Poller"] --> K["Kafka Ingestion Topic"]
-  K --> PW["Parser & Chunker Workers"] --> EMB["Batch Embedding Workers"] --> HSE
-  PW --> PG[("Postgres Metadata + Read Replica")]
+```mermaid
+flowchart TD
+  U["Users (10K - 100K) -> API Gateway"] --> ORCH["RAG Orchestrator"]
+  ORCH --> RC[("Redis ACL + Cache")]
+  ORCH --> HSE[("Hybrid Search<br/>(BM25 + HNSW)")]
+  HSE --> RR["Cross-Encoder<br/>Re-Ranker (GPU)"]
+  RR --> LLMG["LLM Gateway"]
+  ORCH -.-> CH[("ClickHouse Traces")]
+```
+
+**2. Event-Driven Ingestion Pipeline**
+
+```mermaid
+flowchart TD
+  SRC["Enterprise Sources (Webhook / Poller)"] --> K["Kafka Ingestion Topic"]
+  K --> PW["Parser & Chunker Workers"]
+  PW --> EMB["Batch Embedding Workers"] --> HSE[("Hybrid Search Engine")]
+  PW --> PG[("Postgres Metadata + Replica")]
 ```
 
 ### What Breaks at 1M Users?
@@ -206,30 +220,33 @@ At 1M–10M+ users (2,000+ QPS, 500M+ chunks across thousands of organizations o
 3. **Multi-Region Active-Active Serving + Tiered LLM Gateway:** Route users to the nearest regional RAG stack; use a central LLM Gateway that routes simple queries to fast, low-cost models (e.g., Haiku/Flash) and complex queries to frontier models, with automatic circuit breaking across providers.
 4. **Dedicated Priority Lanes for Ingestion:** Separate `acl-updates` (high-priority Kafka topic, $< 30\text{ s}$ SLA) from `bulk-reindex` (low-priority topic) so a Confluence backfill never delays a permission revocation.
 
+**1a. Global Geo-Routing**
+
 ```mermaid
-flowchart LR
+flowchart TD
   U["Global Users (1M - 10M+)"] --> GLB["Global Anycast LB (Geo-Routing)"]
   GLB --> R1["Region US-East Stack"]
   GLB --> R2["Region EU-West Stack"]
+```
 
-  subgraph R1 ["Region US-East"]
-    GW1["API Gateway"] --> ORCH1["RAG Orchestrator"]
-    ORCH1 --> RC1[("Redis Cluster (ACL Bitmaps + Cache)")]
-    ORCH1 --> SR["Shard Router (Tenant / Domain)"]
-    SR --> S1[("Search Shard 1")]
-    SR --> S2[("Search Shard N")]
-    ORCH1 --> RR1["Autoscaled Re-Ranker Pool"]
-    ORCH1 --> LLM1["Multi-Provider LLM Gateway"]
-  end
+**1b. Regional Serving Stack (US-East)**
 
-  subgraph ING ["Priority Ingestion Plane"]
-    ACLQ["Kafka: acl-revocations (P0)"] --> SYNC["Fast ACL Updater"]
-    DOCQ["Kafka: doc-deltas (P1)"] --> WRK["Chunk + Embed Pool"]
-    SYNC --> S1
-    SYNC --> S2
-    WRK --> S1
-    WRK --> S2
-  end
+```mermaid
+flowchart TD
+  GW1["API Gateway"] --> ORCH1["RAG Orchestrator"]
+  ORCH1 --> RC1[("Redis<br/>(ACL Bitmaps)")]
+  ORCH1 --> SR["Shard Router"] --> S1[("Search Shards 1..N")]
+  ORCH1 --> LLM1["Re-Ranker +<br/>LLM Gateway"]
+```
+
+**2. Priority Ingestion Plane (P0 ACL vs P1 Docs)**
+
+```mermaid
+flowchart TD
+  ACLQ["Kafka: acl-revocations (P0)"] --> SYNC["Fast ACL Updater"]
+  DOCQ["Kafka: doc-deltas (P1)"] --> WRK["Chunk + Embed Pool"]
+  SYNC --> S1[("Search Shards 1..N")]
+  WRK --> S1
 ```
 
 ---
@@ -240,66 +257,88 @@ Combining all three stages yields a resilient, permission-safe, cost-bounded pro
 
 ### Complete Production Architecture
 
+**1. Online Retrieval & ACL Filtering**
+
 ```mermaid
-flowchart TB
-  U["Employee / Client App"] --> EDGE["Edge Gateway (TLS, OIDC Auth, Rate Limit)"]
+flowchart TD
+  U["Employee / Client App"] --> EDGE["Edge Gateway (TLS, OIDC, Rate Limit)"]
   EDGE --> ORCH["RAG Orchestrator Service"]
+  ORCH --> ACL["ACL Resolver<br/>(Redis + IdP)"]
+  ORCH --> SC["Semantic Cache<br/>(Redis Vector)"]
+  ORCH --> RET["Hybrid Retriever<br/>(BM25 + HNSW)"]
+```
 
-  ORCH --> ACL["ACL Resolver (Redis + IdP Sync)"]
-  ORCH --> SC["Semantic Cache (Redis Vector)"]
-  ORCH --> RET["Hybrid Retriever (BM25 + HNSW + ACL Pre-Filter)"]
-  RET --> RR["Cross-Encoder Re-Ranker (GPU)"]
+**2. Re-Ranking, LLM Gateway & Guardrails**
+
+```mermaid
+flowchart TD
+  RET["Hybrid Retriever"] --> RR["Cross-Encoder Re-Ranker (GPU)"]
   RR --> GRD["Context Builder & Prompt Guardrails"]
-  GRD --> LLMG["LLM Gateway (Tiered Routing + Token Budget)"]
+  GRD --> LLMG["LLM Gateway (Tiered + Token Budget)"]
   LLMG --> VER["Citation & Grounding Verifier"]
-  VER --> U
+```
 
-  ORCH -.-> OBS[("ClickHouse Traces + Offline Eval")]
+**3. Priority Ingestion & Observability**
 
-  SRC["Confluence / Drive / Slack"] --> CON["Connector Fleet (Webhooks + Delta Pollers)"]
-  CON --> K_DOC["Kafka: doc-events"]
-  CON --> K_ACL["Kafka: acl-events (P0)"]
-  K_DOC --> PIPE["Parse, Semantic Chunk, Batch Embed"]
-  PIPE --> IDX[("Sharded Hybrid Index + Doc Store")]
-  K_ACL --> IDX
-  K_ACL --> ACL
+```mermaid
+flowchart TD
+  SRC["Confluence / Drive / Slack"] --> CON["Connector Fleet"]
+  CON --> K_DOC["Kafka: doc-events"] --> PIPE["Parse, Chunk, Embed"] --> IDX[("Sharded Hybrid Index")]
+  CON --> K_ACL["Kafka: acl-events (P0)"] --> IDX
+  K_ACL --> ACL["ACL Resolver"]
+  ORCH["RAG Orchestrator"] -.-> OBS[("ClickHouse Traces + Eval")]
 ```
 
 ### End-to-End Query Sequence Diagram
+
+**Step 1: Auth, ACL Resolution & Query Embedding**
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant U as User Client
-  participant GW as API Gateway
   participant ORCH as RAG Orchestrator
   participant ACL as Redis ACL Cache
-  participant IDX as Hybrid Search Shard
-  participant RR as Cross-Encoder
-  participant LLM as LLM Gateway
 
-  U->>GW: POST /v1/ask (JWT + query)
-  GW->>ORCH: Forward verified user_id + query
-  par Resolve Permissions & Check Cache
+  U->>ORCH: POST /v1/ask (JWT + query via API GW)
+  par Resolve Permissions & Embed Query
     ORCH->>ACL: GET groups(user_id)
     ACL-->>ORCH: [grp_eng, grp_all]
-  and Embed Query
+  and
     ORCH->>ORCH: Compute query embedding + BM25 tokens
   end
-  ORCH->>IDX: Hybrid Search (vector + BM25) WHERE acl IN [grp_eng, grp_all]
+```
+
+**Step 2: Hybrid Search & Cross-Encoder Re-Ranking**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant ORCH as RAG Orchestrator
+  participant IDX as Hybrid Search Shard
+  participant RR as Cross-Encoder
+
+  ORCH->>IDX: Hybrid Search WHERE acl IN [grp_eng, grp_all]
   IDX-->>ORCH: Top 50 RRF-merged permitted chunks
   ORCH->>RR: Score (query, top 50 chunks)
   RR-->>ORCH: Top 6 chunks (max_score = 0.89)
+```
+
+**Step 3: Abstain Guardrail, Streaming & Citation ACL Re-Check**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as User Client
+  participant ORCH as RAG Orchestrator
+  participant LLM as LLM Gateway
+
   alt max_score < 0.35 (Abstain Threshold)
-    ORCH-->>U: SSE: "I don't have enough permitted information to answer."
+    ORCH-->>U: SSE: "Not enough permitted information."
   else Sufficient Evidence
     ORCH->>LLM: Stream prompt (system + 6 chunks + query)
-    loop Token Stream
-      LLM-->>ORCH: Token delta
-      ORCH-->>U: SSE token delta
-    end
-    ORCH->>IDX: Re-verify ACLs on cited doc_ids
-    ORCH-->>U: SSE final event (citations + trace_id)
+    LLM-->>U: SSE token deltas (streamed via ORCH)
+    ORCH-->>U: Re-verify ACLs, send citations + trace_id
   end
 ```
 

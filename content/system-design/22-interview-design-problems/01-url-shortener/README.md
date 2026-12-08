@@ -156,7 +156,7 @@ CREATE INDEX idx_owner_created ON url_mappings (owner_id, created_at DESC);
 At 100–1,000 users (~1–5 QPS), simplicity and shipping speed dominate. We build a single stateless application server behind a TLS-terminating reverse proxy, backed by one PostgreSQL instance with an `auto_increment` / `BIGSERIAL` sequence.
 
 ```mermaid
-flowchart LR
+flowchart TD
   U["Client Browser"] --> RP["Reverse Proxy (Nginx TLS)"]
   RP --> APP["Monolith API Server"]
   APP --> PG[("PostgreSQL Primary (Sequence + url_mappings)")]
@@ -178,8 +178,10 @@ flowchart LR
 
 At 10K–100K users (~500–2,000 read QPS), we separate the **read path**, **write path**, and **analytics path** so redirects never touch disk or contend on row locks.
 
+**Step 1: Read & Write Path (Cache-Aside & Replicas)**
+
 ```mermaid
-flowchart LR
+flowchart TD
   U["Client Browser"] --> LB["Load Balancer (L7)"]
   LB --> API1["Stateless API Node 1"]
   LB --> API2["Stateless API Node 2"]
@@ -188,8 +190,15 @@ flowchart LR
   API1 --> PGR[("PostgreSQL Read Replica")]
   API1 --> PGW[("PostgreSQL Primary")]
   PGW -- "WAL Streaming" --> PGR
-  API1 -- "Async Click Event" --> Q["Message Queue (Kafka)"]
-  Q --> W["Analytics Worker"] --> CH[("Analytics DB")]
+```
+
+**Step 2: Async Click Analytics Path**
+
+```mermaid
+flowchart TD
+  API["Stateless API"] -- "Async Click Event" --> Q["Kafka"]
+  Q --> W["Analytics Worker"]
+  W --> CH[("Analytics DB")]
 ```
 
 ### Component-by-Component Additions (Stage 2)
@@ -208,17 +217,32 @@ flowchart LR
 
 At 1M–10M+ users (20,000+ peak QPS, 6B rows, 3 TB+), we eliminate the single primary database, decouple ID generation into **pre-allocated counter ranges**, shard the KV store by `short_code`, and push hot redirects to **CDN Edge Workers** and **in-process L1 caches**.
 
+**Step 1: Global Edge & Compute**
+
 ```mermaid
-flowchart LR
+flowchart TD
   U["Global Users"] --> GSLB["GeoDNS / Anycast"]
-  GSLB --> CDN["CDN Edge Cache (301/Hot 302)"]
-  CDN -- "Cache Miss" --> LB["Regional L7 Load Balancer"]
-  LB --> API["API Fleet + L1 Local Cache"]
-  API -- "Range Lease (1M IDs)" --> Z["Range Coordinator (etcd / ZooKeeper)"]
-  API --> RC["Redis Cluster (Sharded by Code)"]
-  API --> KV[("Sharded KV Store (DynamoDB / Cassandra)")]
-  API -- "Async Batch" --> K["Kafka (Partitioned by Code)"]
-  K --> F["Flink Aggregator"] --> CH[("ClickHouse Analytics")]
+  GSLB --> CDN["CDN Edge Cache<br/>(301 / Hot 302)"]
+  CDN -- "Cache Miss" --> LB["Regional L7 LB"]
+  LB --> API["API Fleet + L1 Cache"]
+```
+
+**Step 2: Sharded Cache, KV Store & ID Leasing**
+
+```mermaid
+flowchart TD
+  API["API Fleet + L1 Cache"] -- "Lease 1M IDs" --> Z["etcd / ZooKeeper"]
+  API --> RC["Redis Cluster<br/>(Sharded by Code)"]
+  API --> KV[("Sharded KV Store<br/>(DDB / Cassandra)")]
+```
+
+**Step 3: Async Click Stream**
+
+```mermaid
+flowchart TD
+  API["API Fleet"] -- "Async Batch" --> K["Kafka (by Code)"]
+  K --> F["Flink Aggregator"]
+  F --> CH[("ClickHouse Analytics")]
 ```
 
 ### Component-by-Component Additions (Stage 3)
@@ -233,35 +257,71 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**1. Edge & Stateless Regional Compute**
+
 ```mermaid
-flowchart LR
-  subgraph Edge["Edge & Ingress"]
-    U["Client"] --> DNS["Anycast GeoDNS"]
-    DNS --> CDN["CDN + Edge Rate Limiter"]
-  end
+flowchart TD
+  U["Client"] --> CDN["GeoDNS -> CDN +<br/>Edge Rate Limiter"]
+  CDN --> ALB["Regional ALB"]
+  ALB --> API["URL Service<br/>(L1 Cache + ID Range)"]
+  API --> SEC["SSRF & Blocklist Check"]
+```
 
-  subgraph Compute["Stateless Regional Compute"]
-    CDN --> ALB["Regional ALB"]
-    ALB --> API["URL Service (L1 Cache + Local ID Range)"]
-    API --> SEC["SSRF & Blocklist Validator"]
-  end
+**2. Distributed State & Coordination**
 
-  subgraph State["Distributed State & Coordination"]
-    API --> ETCD["etcd Range Coordinator"]
-    API --> REDIS["Redis Cluster (L2 Cache + Negative Cache)"]
-    API --> DDB[("Sharded KV Store (Multi-Region)")]
-  end
+```mermaid
+flowchart TD
+  API["URL Service"] --> ETCD["etcd Range<br/>Coordinator"]
+  API --> REDIS["Redis Cluster<br/>(L2 + Negative Cache)"]
+  API --> DDB[("Sharded KV Store<br/>(Multi-Region)")]
+```
 
-  subgraph Async["Async Analytics & Lifecycle"]
-    API --> K["Kafka Cluster"]
-    K --> FLINK["Stream Aggregator"]
-    FLINK --> CH[("ClickHouse")]
-    EXP["TTL / Abuse Sweeper"] --> DDB
-    EXP --> REDIS
-  end
+**3. Async Analytics & Lifecycle**
+
+```mermaid
+flowchart TD
+  API["URL Service"] --> K["Kafka -> Flink<br/>Aggregator"]
+  K --> CH[("ClickHouse")]
+  EXP["TTL / Abuse Sweeper"] --> DDB[("KV Store")]
+  EXP --> REDIS["Redis Cluster"]
 ```
 
 ### End-to-End Request Flows (Create + Redirect)
+
+**Flow A1: Create Short URL — Validate & Lease ID Range**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as Client
+  participant API as URL Service
+  participant ETCD as etcd Coordinator
+
+  C->>API: POST /v1/urls {long_url, Idempotency-Key}
+  API->>API: Validate URL & block SSRF/private IPs
+  opt Local ID Range Empty
+    API->>ETCD: Lease next 1M ID block
+    ETCD-->>API: Range [50000000..50999999]
+  end
+  API->>API: Pop ID, permute + Base62 -> "3h1H2M"
+```
+
+**Flow A2: Create Short URL — Persist & Warm Cache**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant API as URL Service
+  participant DB as Sharded KV Store
+  participant L2 as Redis Cache
+
+  API->>DB: Conditional Put (short_code="3h1H2M", long_url)
+  DB-->>API: 201 Created
+  API->>L2: SETEX url:3h1H2M 86400 long_url
+  Note over API: Return 201 Created {short_url: "https://sho.rt/3h1H2M"}
+```
+
+**Flow B1: Redirect — Edge & L1/L2 Cache Lookup**
 
 ```mermaid
 sequenceDiagram
@@ -269,35 +329,29 @@ sequenceDiagram
   participant C as Client
   participant CDN as CDN Edge
   participant API as URL Service
-  participant ETCD as etcd Coordinator
-  participant L2 as Redis Cache
-  participant DB as Sharded KV Store
-  participant K as Kafka
 
-  Note over C,DB: Flow A: Create Short URL
-  C->>API: POST /v1/urls {long_url, Idempotency-Key}
-  API->>API: Validate URL & block SSRF/private IPs
-  API->>API: Pop next ID from local range (lease from etcd if empty)
-  API->>API: Permute ID + Base62 encode -> "3h1H2M"
-  API->>DB: Conditional Put (short_code="3h1H2M", long_url)
-  DB-->>API: 201 Created
-  API->>L2: SETEX url:3h1H2M 86400 long_url
-  API-->>C: 201 Created {short_url: "https://sho.rt/3h1H2M"}
-
-  Note over C,K: Flow B: Redirect (Read Path)
   C->>CDN: GET /3h1H2M
   CDN->>API: Forward (if 302 or edge miss)
   API->>API: Check L1 in-memory cache
-  alt L1 Miss
-    API->>L2: GET url:3h1H2M
-    alt L2 Miss
-      API->>DB: GetItem(short_code="3h1H2M")
-      DB-->>API: {long_url, expires_at}
-      API->>L2: SETEX url:3h1H2M 86400 long_url
-    end
+  API-->>C: 302 Found (Location: long_url) on L1 hit
+```
+
+**Flow B2: Redirect — L2/KV Fallback & Async Analytics**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant API as URL Service
+  participant L2 as Redis Cache
+  participant DB as Sharded KV Store
+
+  API->>L2: GET url:3h1H2M (on L1 miss)
+  alt L2 Miss
+    API->>DB: GetItem(short_code="3h1H2M")
+    DB-->>API: {long_url, expires_at}
+    API->>L2: SETEX url:3h1H2M 86400 long_url
   end
-  API-)K: Async emit ClickEvent(3h1H2M, ts, country)
-  API-->>C: 302 Found (Location: long_url)
+  Note over API: Async emit ClickEvent(3h1H2M, ts, country) to Kafka
 ```
 
 ---

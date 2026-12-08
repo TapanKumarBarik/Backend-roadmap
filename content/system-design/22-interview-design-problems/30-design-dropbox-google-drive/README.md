@@ -134,10 +134,10 @@ At startup scale (100–1,000 users, <1 TB stored, <50 QPS), a single API server
 3. **30-Second Polling:** Other devices poll `GET /changes?cursor=` every 30 seconds to discover updates.
 
 ```mermaid
-flowchart LR
+flowchart TD
   D1["Device A (Watcher + SQLite)"] -- "1. Presign + Commit" --> API["Monolith Sync Server"]
   D1 -- "2. Direct Block PUT" --> S3[("S3 Block Store")]
-  API --> PG[("Single PostgreSQL (Metadata + Changelog)")]
+  API --> PG[("Single PostgreSQL<br/>(Metadata + Changelog)")]
   D2["Device B"] -- "3. Poll /changes (30s)" --> API
   D2 -- "4. Fetch Blocks" --> S3
 ```
@@ -159,16 +159,24 @@ To eliminate polling floods and scale metadata, we add a **WebSocket Notificatio
 3. **CDN (CloudFront / Cloudflare):** Serves immutable, content-addressed block downloads (`GET /blocks/{sha256}`) at the edge.
 4. **Async Garbage Collector:** Decouples block deletion from file deletes—files are soft-deleted immediately, and background workers decrement `ref_count` and sweep unreferenced blocks after the 30-day retention window.
 
+**Upload & Commit Path**
+
 ```mermaid
-flowchart LR
+flowchart TD
   D1["Device A"] --> API["Stateless Sync API Fleet"]
   D1 -- "Direct PUT" --> S3[("S3 Block Store")]
   API --> PG[("PostgreSQL Primary + Replicas")]
   API -- "Publish Hint" --> REDIS["Redis Pub/Sub + Cursor Cache"]
-  REDIS --> NOTIF["Notification Service (WebSockets)"]
+```
+
+**Notification & Download Path**
+
+```mermaid
+flowchart TD
+  REDIS["Redis Pub/Sub + Cursor Cache"] --> NOTIF["Notification Service (WebSockets)"]
   NOTIF -- "Wake Hint (<1s)" --> D2["Device B"]
-  D2 -- "Pull /changes" --> API
-  D2 -- "Download Blocks" --> CDN["Global CDN"] --> S3
+  D2 -- "Pull /changes" --> API["Stateless Sync API Fleet"]
+  D2 -- "Download Blocks" --> CDN["Global CDN -> S3 Block Store"]
 ```
 
 ### What Breaks at 1M+ Users / 500M Users?
@@ -188,21 +196,25 @@ At 500M users (600 PB, 100M concurrent devices), we introduce **Namespace-Sharde
 3. **Shared-Folder Indirection (Mount Points):** Shared folders live in their own `namespace_id` mounted into each member's home namespace—avoiding 10,000x duplicate metadata copies.
 4. **Regional Block Store & Edge PoPs:** Multi-region S3 replication + regional Sync APIs terminate TLS close to users.
 
+**Write & Metadata Sharding**
+
 ```mermaid
-flowchart LR
+flowchart TD
   D1["Device A (Rabin CDC + SQLite)"] --> EDGE["Regional Edge / Sync API"]
-  EDGE --> ROUTER["Shard Router (by namespace_id)"]
-  subgraph META["Sharded Metadata (256 Vitess Shards)"]
-    S1[("Shard 0..127")]
-    S2[("Shard 128..255")]
-  end
-  ROUTER --> S1
-  ROUTER --> S2
-  EDGE --> IDX[("Cassandra Block Index (sha256)")]
   D1 -- "Missing Chunks" --> S3[("Multi-Region Block Store + CDN")]
-  S1 -- "CDC / Outbox" --> K["Kafka Event Bus"]
-  K --> NOTIF["Sharded WebSocket Fleet (100M Conns)"]
-  NOTIF -- "Hint" --> D2["Device B"]
+  EDGE --> IDX[("Cassandra Block Index (sha256)")]
+  EDGE --> ROUTER["Shard Router (by namespace_id)"]
+  ROUTER --> S1[("Vitess Shard 0..127")]
+  ROUTER --> S2[("Vitess Shard 128..255")]
+```
+
+**Real-Time Notification Fan-Out**
+
+```mermaid
+flowchart TD
+  S1[("Vitess Shards (0..255)")] -- "CDC / Outbox" --> K["Kafka Event Bus"]
+  K --> NOTIF["Sharded WebSocket Fleet<br/>(100M Conns)"]
+  NOTIF -- "Wake Hint" --> D2["Device B"]
 ```
 
 ---
@@ -211,44 +223,54 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**1. Client Daemon, API & Metadata Tier**
+
 ```mermaid
-flowchart LR
-  subgraph CLIENT["Client Daemon (Desktop / Mobile)"]
-    FW["FS Watcher"] --> CDC["Rabin Chunking + SHA-256"]
-    LDB[("Local SQLite (Tree + Cursor)")]
-    CDC <--> LDB
-  end
+flowchart TD
+  CLIENT["Client Daemon<br/>(FS Watcher + Rabin CDC + SQLite)"] -- "1. check_blocks + commit" --> API["Stateless Sync API"]
+  API --> SHARD[("Vitess<br/>(ns_id)")]
+  API --> BIDX[("Cassandra<br/>Blocks")]
+  API --> CACHE[("Redis<br/>Cursor")]
+```
 
-  subgraph EDGE["API & Notification Tier"]
-    API["Stateless Sync API"]
-    WS["Notification Service (100M WS)"]
-  end
+**2. Immutable Storage, CDN & Garbage Collection**
 
-  subgraph DATA["Metadata & Block Index"]
-    SHARD[("Sharded MySQL/Vitess (by ns_id)")]
-    BIDX[("Block Index (Cassandra)")]
-    CACHE[("Redis Cursor Cache")]
-  end
-
-  subgraph BLOB["Immutable Storage & Async"]
-    S3[("Multi-AZ S3 Block Store")]
-    CDN["Global CDN"]
-    GC["Async RefCount & GC Workers"]
-  end
-
-  CLIENT -- "1. check_blocks + commit" --> API
-  API --> SHARD
-  API --> BIDX
-  API --> CACHE
-  CLIENT -- "2. PUT missing blocks" --> S3
-  SHARD -- "3. Outbox" --> WS
-  WS -- "4. Wake hint" --> CLIENT
-  CLIENT -- "5. GET blocks" --> CDN --> S3
-  GC --> BIDX
+```mermaid
+flowchart TD
+  CLIENT["Client Daemon"] -- "2. PUT missing blocks" --> S3[("Multi-AZ S3 Block Store")]
+  CLIENT -- "5. GET blocks" --> CDN["Global CDN"]
+  CDN --> S3
+  GC["Async RefCount & GC Workers"] --> BIDX[("Block Index (Cassandra)")]
   GC --> S3
 ```
 
+**3. Real-Time Outbox & Wake Notifications**
+
+```mermaid
+flowchart TD
+  SHARD[("Sharded MySQL/Vitess")] -- "3. Outbox" --> WS["Notification Service (100M WS)"]
+  WS -- "4. Wake hint" --> CLIENT["Client Daemon"]
+```
+
 ### End-to-End Block Sync & Conflict Sequence
+
+**Step 1: Chunking, Deduplication & S3 Upload**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant A as Device A
+  participant API as Sync API
+  participant S3 as Block Store (S3)
+
+  A->>A: Detect edit, Rabin-chunk, compute SHA-256s
+  A->>API: POST /check_blocks [h1, h2_new, h3]
+  API-->>A: Missing [h2_new] + Presigned PUT URL
+  A->>S3: PUT h2_new (4 MB encrypted block)
+  S3-->>A: 200 OK
+```
+
+**Step 2: Optimistic Metadata Commit**
 
 ```mermaid
 sequenceDiagram
@@ -256,24 +278,26 @@ sequenceDiagram
   participant A as Device A
   participant API as Sync API
   participant DB as Namespace Shard (DB)
-  participant S3 as Block Store (S3)
+
+  A->>API: POST /commit {ns: 7, base_rev: 4, blocks: [h1,h2_new,h3]}
+  API->>DB: BEGIN, check rev==4, UPDATE rev=5, INSERT changelog(c=109)
+  DB-->>API: COMMIT OK
+  API-->>A: 200 OK (rev: 5, cursor: 109)
+```
+
+**Step 3: Wake Hint & Delta Download**
+
+```mermaid
+sequenceDiagram
+  autonumber
   participant WS as Notification Svc
   participant B as Device B
+  participant API as Sync API
 
-  A->>A: Detect edit, Rabin-chunk file, compute SHA-256s
-  A->>API: POST /check_blocks [h1, h2_new, h3]
-  API-->>A: Missing: [h2_new] + Presigned PUT URL
-  A->>S3: PUT h2_new (4 MB encrypted block)
-  S3-->>A: 200 OK
-  A->>API: POST /commit {ns: 7, path: "/doc.pdf", base_rev: 4, blocks: [h1,h2_new,h3]}
-  API->>DB: BEGIN · Check current rev == 4 · UPDATE rev=5 · INSERT changelog(c=109) · COMMIT
-  API-->>A: 200 OK (rev: 5, cursor: 109)
-  API->>WS: Notify {ns: 7, cursor: 109}
-  WS-->>B: Push hint {ns: 7, cursor: 109}
+  WS-->>B: Push wake hint {ns: 7, cursor: 109}
   B->>API: GET /changes?ns=7&cursor=108
   API-->>B: [{file: "/doc.pdf", rev: 5, blocks: [h1, h2_new, h3]}]
-  B->>S3: GET h2_new (reuses local h1 & h3!)
-  B->>B: Reassemble file atomically & update local SQLite cursor=109
+  Note over B: Fetches h2_new from S3/CDN, reuses local h1 & h3, updates SQLite cursor=109
 ```
 
 ---

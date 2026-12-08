@@ -120,7 +120,7 @@ $$\text{Gateway} \leftrightarrow \text{Redis Bandwidth} = 10^6 \text{ ops/s} \ti
 At 100–1,000 users (< 100 RPS), we have a single backend instance (or 2 instances behind a reverse proxy). A local in-memory `sync.Map` or `ConcurrentDictionary` holding a Token Bucket per IP/API key takes 50 lines of code and adds 0.001 ms latency.
 
 ```mermaid
-flowchart LR
+flowchart TD
   C["Client"] --> RP["Reverse Proxy (Nginx)"]
   RP --> APP["Monolith App (In-Memory Token Bucket Map)"]
   APP --> DB[("PostgreSQL")]
@@ -142,12 +142,12 @@ flowchart LR
 At 10K–100K users (10K–50K RPS) across dozens of stateless API gateways, we externalize counter state into a **single Redis primary** (with a read/failover replica) and execute the Token Bucket logic inside an **atomic Lua script**.
 
 ```mermaid
-flowchart LR
+flowchart TD
   C["Clients"] --> LB["L7 Load Balancer"]
-  LB --> GW1["API Gateway 1 (Local Rule Cache)"]
-  LB --> GW2["API Gateway 2 (Local Rule Cache)"]
-  GW1 -- "EVALSHA (Atomic Lua)" --> R[("Redis Primary")]
-  GW2 -- "EVALSHA (Atomic Lua)" --> R
+  LB --> GW1["API Gateway 1 (Rule Cache)"]
+  LB --> GW2["API Gateway 2 (Rule Cache)"]
+  GW1 -- "EVALSHA (Lua)" --> R[("Redis Primary")]
+  GW2 -- "EVALSHA (Lua)" --> R
   R -. "Async Replication" .-> RR[("Redis Replica")]
   GW1 --> SVC["Backend Services"]
   GW2 --> SVC
@@ -169,13 +169,21 @@ flowchart LR
 
 At 1M+ RPS, we shard Redis across N nodes using **consistent hashing** (Redis Cluster with 16,384 hash slots), introduce **local in-memory token batching** for high-throughput keys, and add **adaptive fail-open/closed circuit breakers**.
 
+**Step 1: Sharded Redis Request Path**
+
 ```mermaid
-flowchart LR
-  C["Global Clients"] --> EDGE["Edge Gateway Fleet (L1 Local Reserve + Circuit Breaker)"]
-  EDGE -- "Consistent Hash by Key" --> RC1[("Redis Shard 1")]
-  EDGE -- "Consistent Hash by Key" --> RC2[("Redis Shard 2")]
-  EDGE -- "Consistent Hash by Key" --> RCN[("Redis Shard N")]
-  CP["Rule Control Plane (etcd)"] -- "Watch Stream" --> EDGE
+flowchart TD
+  C["Global Clients"] --> EDGE["Edge Gateway Fleet (L1 Reserve + Circuit Breaker)"]
+  EDGE -- "Consistent Hash" --> RC1[("Redis Shard 1")]
+  EDGE -- "Consistent Hash" --> RC2[("Redis Shard 2")]
+  EDGE -- "Consistent Hash" --> RCN[("Redis Shard N")]
+```
+
+**Step 2: Rule Control Plane & Async Telemetry**
+
+```mermaid
+flowchart TD
+  CP["Rule Control Plane (etcd)"] -- "Watch Stream" --> EDGE["Edge Gateway Fleet"]
   EDGE -- "Async Metrics" --> PROM["Prometheus / Kafka"]
 ```
 
@@ -191,33 +199,38 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**1. Edge & Gateway Tier**
+
 ```mermaid
-flowchart LR
-  subgraph Ingress["Edge & Gateway Tier"]
-    U["Client"] --> GLB["GeoDNS / Anycast"]
-    GLB --> GW["Envoy / API Gateway"]
-    GW --> L1["L1 Local Reserve + Circuit Breaker"]
-  end
+flowchart TD
+  U["Client"] --> GLB["GeoDNS / Anycast"]
+  GLB --> GW["Envoy / API Gateway"]
+  GW --> L1["L1 Local Reserve + Circuit Breaker"]
+  GW -- "Allowed" --> API["Backend Microservices"]
+  GW -- "429 + Retry-After" --> U
+```
 
-  subgraph Control["Rule Control Plane"]
-    ADM["Admin API"] --> PG[("Rules DB")]
-    PG --> ETCD["etcd Rule Stream"]
-    ETCD --> GW
-  end
+**2. Rule Control Plane & Telemetry**
 
-  subgraph Data["Sharded Rate-Limit State"]
-    L1 -- "EVALSHA (Lua)" --> R1[("Redis Shard 1..N")]
-    R1 -. "Failover" .-> R1R[("Redis Replicas")]
-  end
+```mermaid
+flowchart TD
+  ADM["Admin API"] --> PG[("Rules DB")]
+  PG --> ETCD["etcd Rule Stream"]
+  ETCD --> GW["Envoy / API Gateway"]
+  GW -- "Async Decisions" --> K["Kafka Telemetry"]
+```
 
-  subgraph Downstream["Protected Services & Telemetry"]
-    GW -- "Allowed" --> API["Backend Microservices"]
-    GW -- "429 + Retry-After" --> U
-    GW -- "Async Decisions" --> K["Kafka Telemetry"]
-  end
+**3. Sharded Rate-Limit State**
+
+```mermaid
+flowchart TD
+  L1["L1 Local Reserve"] -- "EVALSHA (Lua)" --> R1[("Redis Shard 1..N")]
+  R1 -. "Failover" .-> R1R[("Redis Replicas")]
 ```
 
 ### End-to-End Request Flow (Atomic Lua + Fallback)
+
+**Step 1: Rule Match & L1 Local Reserve Check**
 
 ```mermaid
 sequenceDiagram
@@ -225,26 +238,28 @@ sequenceDiagram
   participant C as Client
   participant GW as API Gateway
   participant L1 as L1 Local Cache
+
+  C->>GW: GET /v1/orders (X-API-Key: k_99)
+  GW->>GW: Match rule from etcd snapshot (100 req/min)
+  GW->>L1: Check L1 local reserve / circuit breaker
+  L1-->>GW: Reserve hit -> forward, or miss -> query Redis
+```
+
+**Step 2: Redis Atomic Lua Check — Allowed vs Rejected**
+
+```mermaid
+sequenceDiagram
+  participant GW as API Gateway
   participant R as Redis Shard (Lua)
   participant SVC as Backend Service
 
-  C->>GW: GET /v1/orders (X-API-Key: k_99)
-  GW->>GW: Match rule from local etcd snapshot (100 req/min)
-  GW->>L1: Check L1 local reserve / circuit breaker
-  alt L1 Has Reserve Tokens
-    L1-->>GW: Allowed (remaining=42)
-  else L1 Empty -> Query Redis
-    GW->>R: EVALSHA token_bucket(key, cap=100, rate=1.67, cost=1)
-    Note over R: Atomic: Redis TIME + refill + deduct + EXPIRE
-    alt Tokens >= 1
-      R-->>GW: {allowed: 1, remaining: 41, reset: 1732545660}
-      GW->>SVC: Forward Request
-      SVC-->>GW: 200 OK
-      GW-->>C: 200 OK + X-RateLimit-* headers
-    else Tokens < 1
-      R-->>GW: {allowed: 0, remaining: 0, retry_after_ms: 600}
-      GW-->>C: 429 Too Many Requests + Retry-After: 1
-    end
+  GW->>R: EVALSHA token_bucket(key, cap=100, rate=1.67)
+  alt Tokens >= 1
+    R-->>GW: {allowed: 1, remaining: 41, reset: 1732545660}
+    GW->>SVC: Forward Request
+    SVC-->>GW: 200 OK (+ X-RateLimit-* headers)
+  else Tokens < 1
+    R-->>GW: {allowed: 0, retry_after_ms: 600} -> 429
   end
 ```
 

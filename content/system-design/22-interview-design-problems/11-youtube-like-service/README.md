@@ -122,7 +122,7 @@ At 100–1,000 users, optimize for shipping speed and operational simplicity. A 
 4. **Object Storage (S3) + Single FFmpeg Worker:** Creator uploads directly via pre-signed URL; S3 event triggers one FFmpeg worker to produce 360p and 720p MP4/HLS files.
 
 ```mermaid
-flowchart LR
+flowchart TD
   C["Creator / Viewer (100-1K Users)"] --> LB["Nginx Reverse Proxy (TLS)"]
   LB --> MONO["Monolith API Server"]
   MONO --> PG[("Single PostgreSQL DB")]
@@ -151,21 +151,39 @@ At 10K–100K users, we decouple **playback**, **transcoding**, **search**, and 
 4. **Elasticsearch via CDC:** Debezium/outbox streams metadata changes to Elasticsearch so search never touches PostgreSQL.
 5. **Buffered View Counter:** API pushes view events to Kafka; a lightweight consumer batches increments in Redis (`INCRBY`) and flushes to PostgreSQL every 10 seconds.
 
+**Playback & Edge Cache**
+
 ```mermaid
-flowchart LR
-  V["Viewer (10K-100K Users)"] --> CDN["CDN Edge POPs"]
+flowchart TD
+  V["Viewer (10K-100K)"] --> CDN["CDN Edge POPs"]
   CDN -- "Cache Miss" --> S3[("Object Storage")]
-  V --> GW["API Gateway"]
-  GW --> API["Video & Engagement Service"]
-  API --> REDIS[("Redis Metadata Cache")]
-  API --> PGR[("PostgreSQL Read Replicas")]
-  API --> PGW[("PostgreSQL Primary")]
-  PGW -- "CDC" --> ES[("Elasticsearch")]
-  API -- "View Events" --> K["Kafka Cluster"]
-  K --> AGG["Batch View Aggregator"] --> PGW
-  C["Creator"] -- "Resumable Upload" --> S3
-  S3 --> K
+```
+
+**API & Metadata Cache**
+
+```mermaid
+flowchart TD
+  V["Viewer"] --> GW["API Gateway"] --> API["Video & Engagement Service"]
+  API --> REDIS[("Redis Metadata<br/>Cache")]
+  API --> PGR[("PostgreSQL<br/>Read Replicas")]
+  API --> PGW[("PostgreSQL<br/>Primary")]
+```
+
+**Buffered View Counting**
+
+```mermaid
+flowchart TD
+  API["Video & Engagement Service"] -- "View Events" --> K["Kafka"] --> AGG["Batch View Aggregator"] --> PGW[("PostgreSQL Primary")]
+```
+
+**Upload, GOP-Split Transcoding & Search CDC**
+
+```mermaid
+flowchart TD
+  C["Creator"] -- "Resumable Upload" --> S3[("Object Storage")]
+  S3 --> K["Kafka Cluster"]
   K --> SPL["GOP Splitter"] --> TW["Parallel FFmpeg Pool"] --> S3
+  PGW[("PostgreSQL Primary")] -- "CDC" --> ES[("Elasticsearch")]
 ```
 
 **What Breaks at 1M+ Users?**
@@ -186,39 +204,52 @@ At 1M–10M+ users (and YouTube scale of 2B MAU), every stateful layer must be h
 4. **Multi-Tier CDN + Origin Shield:** Edge POPs -> Regional Mid-Tier Cache -> Origin Shield -> Multi-region Object Storage (with lifecycle rules moving cold long-tail renditions to Glacier).
 5. **Microservices Split:** Dedicated Upload Service, Transcode Orchestrator (DAG), Playback/Manifest Service, Engagement Service, and Search Service.
 
+**Global Edge Routing**
+
 ```mermaid
-flowchart LR
-  subgraph EDGE["Global Edge & Ingestion"]
-    U["Viewers & Creators (10M+ Users)"] --> DNS["Geo-DNS / Anycast"]
-    DNS --> CDN["Global CDN POPs"]
-    DNS --> GW["Regional API Gateways"]
-  end
+flowchart TD
+  U["Viewers & Creators (10M+)"] --> DNS["Geo-DNS / Anycast"]
+  DNS --> CDN["Global CDN POPs"]
+  DNS --> GW["Regional API Gateways"]
+```
 
-  subgraph PLAYBACK["Playback & Storage Tier"]
-    CDN --> SHIELD["Origin Shield"]
-    SHIELD --> S3H[("Hot Object Storage")]
-    S3H -- "Lifecycle 90d" --> S3C[("Cold Storage (Glacier)")]
-  end
+**Multi-Tier CDN & Cold Lifecycle**
 
-  subgraph SERVICES["Stateless Microservices"]
-    GW --> US["Upload Service (tus)"]
-    GW --> VS["Video Metadata Service"]
-    GW --> CS["Comment Service"]
-    GW --> SS["Search Service"]
-  end
+```mermaid
+flowchart TD
+  CDN["Global CDN POPs"] --> SHIELD["Origin Shield"]
+  SHIELD --> S3H[("Hot Object Storage")]
+  S3H -- "Lifecycle 90d" --> S3C[("Cold Storage (Glacier)")]
+```
 
-  subgraph DATA["Sharded Data & Stream Tier"]
-    VS --> RC[("Redis Cluster (Hot Keys)")]
-    VS --> VIT[("Vitess Sharded MySQL")]
-    CS --> CASS[("Cassandra (Comments)")]
-    SS --> ES[("Elasticsearch Cluster")]
-    US --> K["Kafka (Multi-Region)"]
-    K --> FLINK["Flink (Dedup & Window Agg)"]
-    FLINK --> VIT
-    K --> DAG["Transcode DAG Orchestrator"]
-    DAG --> GPU["Spot GPU/CPU Transcode Fleet"]
-    GPU --> S3H
-  end
+**Upload & Search Services**
+
+```mermaid
+flowchart TD
+  GW["Regional API Gateways"] --> US["Upload Service (tus)"]
+  GW --> SS["Search Service"] --> ES[("Elasticsearch Cluster")]
+```
+
+**Video Metadata & Comment Services**
+
+```mermaid
+flowchart TD
+  GW["Regional API Gateways"] --> VS["Video Metadata<br/>Service"]
+  VS --> RC[("Redis Cluster<br/>(Hot Keys)")]
+  VS --> VIT[("Vitess Sharded<br/>MySQL")]
+  GW --> CS["Comment<br/>Service"] --> CASS[("Cassandra<br/>(Comments)")]
+```
+
+**Async Transcode DAG & Flink View Pipeline**
+
+```mermaid
+flowchart TD
+  US["Upload Service (tus)"] --> K["Kafka (Multi-Region)"]
+  K --> FLINK["Flink (Dedup & Window Agg)"]
+  FLINK --> VIT[("Vitess Sharded MySQL")]
+  K --> DAG["Transcode DAG Orchestrator"]
+  DAG --> GPU["Spot GPU/CPU Transcode Fleet"]
+  GPU --> S3H[("Hot Object Storage")]
 ```
 
 ---
@@ -229,27 +260,46 @@ flowchart LR
 
 Notice how **upload**, **progressive transcoding**, and **playback** are completely decoupled. A creator gets a playable 360p link while 1080p/4K chunks are still encoding.
 
+**Step 1: Upload Initialization**
+
 ```mermaid
 sequenceDiagram
   autonumber
   participant C as "Creator App"
   participant US as "Upload Service"
-  participant S3 as "Object Storage"
-  participant K as "Kafka"
-  participant DAG as "Transcode DAG"
   participant DB as "Vitess Metadata DB"
-  participant V as "Viewer App"
-  participant CDN as "CDN Edge"
 
   C->>US: POST /v1/uploads (title, size, sha256)
   US->>DB: INSERT video (state=uploading)
   US-->>C: 201 Created (video_id, tus_upload_url)
+```
+
+**Step 2: Resumable Chunk Upload & Completion Event**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as "Creator App"
+  participant S3 as "Object Storage"
+  participant K as "Kafka"
+
   loop Resumable 8MB Chunks
     C->>S3: PATCH /tus/upload_id (Offset, Bytes)
     S3-->>C: 204 No Content (New Offset)
   end
   S3->>K: Event: UploadCompleted(video_id)
-  K->>DAG: Trigger Split & Probe
+```
+
+**Step 3: Progressive Transcode DAG (360p Fast Path + 4K)**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant DAG as "Transcode DAG"
+  participant S3 as "Object Storage"
+  participant DB as "Vitess Metadata DB"
+
+  Note over DAG: Triggered by Kafka UploadCompleted
   DAG->>DB: UPDATE state=processing
   par Priority 360p Fast Path
     DAG->>S3: Write 360p HLS segments + master.m3u8
@@ -258,6 +308,17 @@ sequenceDiagram
     DAG->>S3: Write HD/4K segments & update master.m3u8
     DAG->>DB: UPDATE state=ready
   end
+```
+
+**Step 4: Adaptive Playback & View Heartbeat**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant V as "Viewer App"
+  participant CDN as "CDN Edge"
+  participant US as "Upload Service"
+
   V->>CDN: GET /v/{video_id}/master.m3u8
   CDN-->>V: 200 OK (Adaptive Manifest)
   V->>CDN: GET /v/{video_id}/360p/seg_001.m4s

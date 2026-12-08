@@ -152,12 +152,22 @@ At 10K–100K users (10M queries, 5K–20K QPS), we eliminate database `LIKE` qu
 3. **Kafka + Hourly Aggregation Worker:** Decouples search logging from serving; a batch worker computes decayed counts and builds a serialized trie file.
 4. **Client Debounce + `AbortController`:** Browser waits 150 ms after typing stops and aborts any older in-flight HTTP request.
 
+**Serving Path**
+
 ```mermaid
-flowchart LR
+flowchart TD
   U["Users (10K - 100K)"] --> CDN["CDN Edge Cache"]
   CDN --> API["Suggest Service (In-Memory Trie)"]
-  SL["Search Logs"] --> K["Kafka"] --> AGG["Hourly Aggregator + Trie Builder"]
-  AGG --> OBJ[("S3 Snapshot")] -.->|"Atomic Reload"| API
+```
+
+**Offline Trie Build Path**
+
+```mermaid
+flowchart TD
+  SL["Search Logs"] --> K["Kafka"]
+  K --> AGG["Hourly Aggregator + Trie Builder"]
+  AGG --> OBJ[("S3 Snapshot")]
+  OBJ -.->|"Atomic Reload"| API["Suggest Service"]
 ```
 
 ### What Breaks at 1M+ Users & 100M+ Queries?
@@ -177,20 +187,28 @@ At 1M–10M+ users (100M+ queries, 250K+ peak QPS), we shard the trie by **prefi
 3. **Multi-Region Active-Active Serving:** Replicate immutable trie snapshots to S3 buckets in `us-east`, `eu-west`, `ap-south` so edge cache misses stay within the nearest region (< 20 ms RTT).
 4. **Two-Layer Blocklist:** Filter banned terms during offline Trie build *and* run an in-memory Aho-Corasick filter at serve time for emergency takedowns within seconds.
 
+**Step 1: Multi-Region Prefix-Sharded Serving**
+
 ```mermaid
-flowchart LR
+flowchart TD
   U["Users (10M+)"] --> CDN["Global CDN Edge"]
   CDN --> LB["Regional API Gateway"]
   LB --> API["Suggest Router + Merger"]
-  API --> SH1[("Shard A-D (4 Replicas)")]
-  API --> SH2[("Shard E-M (3 Replicas)")]
-  API --> SH3[("Shard N-Z (3 Replicas)")]
-  API --> RT[("Real-Time Trending Redis")]
-  K["Kafka Logs"] --> FL["Flink 5m Spike Detector"] --> RT
-  K --> BATCH["Hourly Batch Builder"] --> S3[("Multi-Region S3 Snapshots")]
-  S3 -.-> SH1
-  S3 -.-> SH2
-  S3 -.-> SH3
+  API --> SH1[("Shard A-D<br/>(4 Replicas)")]
+  API --> SH2[("Shard E-M<br/>(3 Replicas)")]
+  API --> SH3[("Shard N-Z<br/>(3 Replicas)")]
+  API --> RT[("Real-Time<br/>Redis")]
+```
+
+**Step 2: Real-Time Spike & Hourly Trie Pipelines**
+
+```mermaid
+flowchart TD
+  K["Kafka Logs"] --> FL["Flink 5m Spike Detector"]
+  FL --> RT[("Real-Time Trending Redis")]
+  K --> BATCH["Hourly Batch Builder"]
+  BATCH --> S3[("Multi-Region S3 Snapshots")]
+  S3 -.-> SH["Trie Shards (A-Z)"]
 ```
 
 ---
@@ -199,34 +217,41 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**Step 1: Client Debounce & Regional Serving**
+
 ```mermaid
-flowchart TB
-  subgraph ClientEdge["Client & Edge Layer"]
-    B["Browser (150ms Debounce + Abort)"] --> CDN["CDN Edge Cache (1-3 char prefixes)"]
-  end
+flowchart TD
+  B["Browser (150ms Debounce + Abort)"] --> CDN["CDN Edge (1-3 char prefixes)"]
+  CDN -->|"Cache Miss"| SG["Suggest Service + Aho-Corasick"]
+  SG --> RT[("Trending<br/>Cache")]
+  SG --> S1[("Shard<br/>A-G")]
+  SG --> S2[("Shard<br/>H-P")]
+  SG --> S3[("Shard<br/>Q-Z")]
+```
 
-  subgraph ServingTier["Regional Serving Tier (< 10ms)"]
-    CDN -->|"Cache Miss"| SG["Suggest Service + Aho-Corasick Filter"]
-    SG --> RT[("Real-Time Trending Cache")]
-    SG --> S1[("Trie Shard A-G")]
-    SG --> S2[("Trie Shard H-P")]
-    SG --> S3[("Trie Shard Q-Z")]
-  end
+**Step 2: Real-Time Velocity Spike Pipeline**
 
-  subgraph OfflinePipeline["Log Aggregation & Snapshot Pipeline"]
-    SL["Search Query Logs"] --> K["Kafka"]
-    K --> FL["Flink (5-min Velocity Spikes)"] --> RT
-    K --> SPK["Spark (Exponential Decay + Trie Build)"]
-    BL["Trust & Safety Blocklist"] --> SPK
-    BL --> SG
-    SPK --> S3B[("S3 Versioned Snapshots")]
-    S3B -.->|"Blue-Green Atomic Swap"| S1
-    S3B -.->|"Blue-Green Atomic Swap"| S2
-    S3B -.->|"Blue-Green Atomic Swap"| S3
-  end
+```mermaid
+flowchart TD
+  SL["Search Query Logs"] --> K["Kafka"]
+  K --> FL["Flink (5-min Velocity Spikes)"]
+  FL --> RT[("Real-Time Trending Cache")]
+```
+
+**Step 3: Hourly Decay Build & Blue-Green Swap**
+
+```mermaid
+flowchart TD
+  K["Kafka"] --> SPK["Spark (Decay + Trie Build)"]
+  BL["Trust & Safety Blocklist"] --> SPK
+  BL --> SG["Suggest Service"]
+  SPK --> S3B[("S3 Versioned Snapshots")]
+  S3B -.->|"Blue-Green Swap"| SH["Trie Shards A-Z"]
 ```
 
 ### End-to-End Keystroke Sequence Diagram
+
+**Flow A: Client Debounce & CDN Edge Check**
 
 ```mermaid
 sequenceDiagram
@@ -234,26 +259,35 @@ sequenceDiagram
   participant U as User Browser
   participant CDN as CDN Edge
   participant SG as Suggest Service
-  participant SH as Trie Shard (A-G)
-  participant RT as Trending Redis
 
-  U->>U: User types "a", "p", "p" (150ms debounce)
+  Note over U: Types "a", "p", "p" (150ms debounce)
   U->>CDN: GET /v1/suggest?q=app&limit=5
-  alt CDN Cache Hit (80%+ of traffic)
+  alt CDN Cache Hit (80%+ traffic)
     CDN-->>U: 200 OK (8 ms)
   else CDN Cache Miss
     CDN->>SG: Forward GET /v1/suggest?q=app
-    par Lookup Static Trie & Real-Time Trends
-      SG->>SH: PrefixLookup("app", k=5)
-      SH-->>SG: [("apple", 98), ("app store", 85), ...]
-    and
-      SG->>RT: ZREVRANGEBYLEX trends:[app, app\xff]
-      RT-->>SG: [("apple keynote", 120)]
-    end
-    SG->>SG: Merge, Deduplicate, Apply Blocklist
     SG-->>CDN: 200 OK + Cache-Control: max-age=300
     CDN-->>U: 200 OK (22 ms)
   end
+```
+
+**Flow B: Parallel Static Trie & Real-Time Trend Merge**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant SG as Suggest Service
+  participant SH as Trie Shard (A-G)
+  participant RT as Trending Redis
+
+  par Static Trie & Real-Time Trends
+    SG->>SH: PrefixLookup("app", k=5)
+    SH-->>SG: [("apple", 98), ("app store", 85)]
+  and
+    SG->>RT: ZREVRANGEBYLEX trends:[app, app\xff]
+    RT-->>SG: [("apple keynote", 120)]
+  end
+  SG->>SG: Merge, Deduplicate, Apply Blocklist
 ```
 
 ---

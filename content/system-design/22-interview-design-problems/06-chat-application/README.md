@@ -158,10 +158,10 @@ At 100–1,000 users, over-engineering with Kafka and Cassandra is a red flag. S
 3. If the recipient is in the local `ws_conn` map, the monolith pushes the message directly down their socket; otherwise, it logs a missed message for their next `GET /messages` fetch.
 
 ```mermaid
-flowchart LR
+flowchart TD
   U1["Sender App"] -- "WebSocket" --> LB["Nginx Reverse Proxy"]
   U2["Recipient App"] -- "WebSocket" --> LB
-  LB --> M["Chat Monolith (In-Memory Map)"]
+  LB --> M["Chat Monolith<br/>(In-Memory Map)"]
   M -- "INSERT + SELECT" --> PG[("Single PostgreSQL")]
 ```
 
@@ -179,15 +179,23 @@ To scale past 10K–100K users, we decouple **socket state** from **a single ser
 2. **Redis Session Registry & Pub/Sub:** Each Chat Server registers `SETEX session:{user_id} 60 server_id` in Redis. To route a message to a user on *another* server, Server A looks up `server_id` in Redis and publishes to channel `server:{server_id}` via Redis Pub/Sub.
 3. **PostgreSQL Read Replicas + Async Push Worker:** History reads (`GET /messages`) hit Read Replicas. Offline users trigger an async job onto a **Message Queue (RabbitMQ/SQS)** for the **Push Notification Worker** (APNs/FCM).
 
+**Step 1: Real-Time Session Routing (Redis Pub/Sub)**
+
 ```mermaid
-flowchart LR
+flowchart TD
   S["Sender"] -- "WS" --> CS1["Chat Server 1"]
-  R["Recipient"] -- "WS" --> CS2["Chat Server 2"]
-  CS1 --> SR[("Redis (Sessions + Pub/Sub)")]
-  SR -- "Pub/Sub" --> CS2
-  CS1 -- "Write" --> PGP[("Postgres Primary")]
-  CS2 -- "History Read" --> PGR[("Postgres Read Replica")]
-  CS1 --> Q["Task Queue"] --> PN["Push Worker (APNs/FCM)"]
+  CS1 --> SR[("Redis<br/>(Sessions + Pub/Sub)")]
+  SR -- "Pub/Sub" --> CS2["Chat Server 2<br/>-> Recipient (WS)"]
+```
+
+**Step 2: Persistence, Read Replicas & Offline Push**
+
+```mermaid
+flowchart TD
+  CS1["Chat Server 1"] -- "Write" --> PGP[("Postgres Primary")]
+  CS2["Chat Server 2"] -- "History Read" --> PGR[("Postgres Read Replica")]
+  CS1 --> Q["Task Queue"]
+  Q --> PN["Push Worker (APNs/FCM)"]
 ```
 
 **What breaks at 1M users:**
@@ -205,22 +213,26 @@ At 1M–50M+ DAU, we replace the single relational primary and single Redis Pub/
 3. **Sharded Redis Cluster:** Session registry and presence TTL keys are sharded across a Redis Cluster by `CRC16(user_id) % 16384`.
 4. **Multi-Region Edge Gateways:** GeoDNS routes users to the nearest regional Chat Gateway cluster; cross-region messages traverse a high-speed backbone Kafka MirrorMaker / NATS leaf-node link.
 
+**Step 1: Regional Edge & Storage (US-East)**
+
 ```mermaid
-flowchart LR
-  subgraph RegionA["Region US-East"]
-    U1["User A"] -- "WSS" --> GW1["Edge WS Gateway A"]
-    GW1 --> CS1["Chat Server Pool A"]
-    CS1 --> RC[("Redis Cluster (Sessions/Presence)")]
-    CS1 --> DB[("ScyllaDB / Cassandra (Partitioned)")]
-    CS1 --> KF["Kafka / NATS Bus"]
-  end
-  subgraph RegionB["Region EU-West"]
-    KF -- "Cross-Region Link" --> CS2["Chat Server Pool B"]
-    CS2 --> GW2["Edge WS Gateway B"]
-    GW2 -- "WSS" --> U2["User B"]
-  end
-  KF --> FO["Group Fan-Out Workers"]
-  KF --> PN["Push Notification Service"]
+flowchart TD
+  U1["User A"] -- "WSS" --> GW1["Edge WS Gateway A"]
+  GW1 --> CS1["Chat Server Pool A"]
+  CS1 --> RC[("Redis Cluster<br/>(Sessions / Presence)")]
+  CS1 --> DB[("ScyllaDB / Cassandra<br/>(Partitioned)")]
+  CS1 --> KF["Kafka / NATS Bus"]
+```
+
+**Step 2: Cross-Region Bus & Async Fan-Out (EU-West)**
+
+```mermaid
+flowchart TD
+  KF["Kafka / NATS"] -- "Cross-Region" --> CS2["Chat Server Pool B"]
+  CS2 --> GW2["Edge GW B"]
+  GW2 -- "WSS" --> U2["User B"]
+  KF --> FO["Group Fan-Out"]
+  KF --> PN["Push Service"]
 ```
 
 ---
@@ -229,49 +241,74 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**1. Real-Time Online Message Path**
+
 ```mermaid
-flowchart LR
+flowchart TD
   Sender["Sender Client"] -- "WSS (TLS)" --> L4["L4 Load Balancer"]
   L4 --> CS1["Chat Server 1"]
   CS1 -- "1. Idempotent Write" --> Scylla[("ScyllaDB (Messages)")]
-  CS1 -- "2. Lookup Recipient" --> Redis[("Redis Cluster (Session + Presence)")]
-  CS1 -- "3. Route Event" --> Bus["Kafka / NATS Routing Bus"]
-  Bus -- "Online" --> CS2["Chat Server 2"]
-  CS2 -- "WSS Push" --> Recip["Recipient Client"]
-  Bus -- "Offline" --> Inbox[("Offline Inbox Store")]
-  Bus -- "Offline" --> Push["Push Service (APNs/FCM)"]
-  Push --> Recip
-  Recip -- "HTTP GET History" --> API["History API"] --> Scylla
+  CS1 -- "2. Lookup Recipient" --> Redis[("Redis Cluster<br/>(Session + Presence)")]
+  CS1 -- "3. Route Event" --> Bus["Kafka / NATS Bus"]
+```
+
+**2. Delivery, Offline Fallback & History Sync**
+
+```mermaid
+flowchart TD
+  Bus["Kafka / NATS"] -- "Online" --> CS2["Chat Server 2"]
+  CS2 -- "WSS Push" --> Recip["Recipient"]
+  Bus -- "Offline" --> Inbox[("Offline Inbox")]
+  Bus -- "Offline" --> Push["Push (APNs/FCM)"]
+  Recip -- "GET History" --> API["History API<br/>-> ScyllaDB"]
 ```
 
 ### End-to-End Message Delivery Sequence
+
+**Step 1: Idempotent Store & Server Ack**
 
 ```mermaid
 sequenceDiagram
   participant S as Sender
   participant CS1 as Chat Server 1
   participant DB as ScyllaDB
-  participant R as Redis Registry
-  participant Bus as Routing Bus
-  participant CS2 as Chat Server 2
-  participant Rec as Recipient
 
   S->>CS1: send(conv_id, client_msg_id, text)
   CS1->>CS1: Generate Snowflake message_id
   CS1->>DB: INSERT (conv_id, message_id, text) IF NOT EXISTS
   DB-->>CS1: Write Quorum OK
   CS1-->>S: server_ack(client_msg_id, message_id)
+```
+
+**Step 2: Session Lookup & Routing Decision**
+
+```mermaid
+sequenceDiagram
+  participant CS1 as Chat Server 1
+  participant R as Redis Registry
+  participant Bus as Routing Bus
+
   CS1->>R: GET session:recipient_id
   alt Recipient Online (on CS2)
     R-->>CS1: "cs-2"
     CS1->>Bus: Publish to topic cs-2
-    Bus->>CS2: Deliver message
-    CS2->>Rec: push_msg(message_id, text)
-    Rec-->>CS2: delivery_ack(message_id)
   else Recipient Offline
     R-->>CS1: nil
     CS1->>Bus: Enqueue push notification + offline inbox
   end
+```
+
+**Step 3: Online Delivery & Client Ack**
+
+```mermaid
+sequenceDiagram
+  participant Bus as Routing Bus
+  participant CS2 as Chat Server 2
+  participant Rec as Recipient
+
+  Bus->>CS2: Deliver message
+  CS2->>Rec: push_msg(message_id, text)
+  Rec-->>CS2: delivery_ack(message_id)
 ```
 
 ---
@@ -322,14 +359,12 @@ During a brief regional network partition, 1.2 million mobile clients lost their
 ```mermaid
 sequenceDiagram
   participant C as 1.2M Clients
-  participant LB as L4 Load Balancer
-  participant GW as Edge Gateways
+  participant GW as L4 LB & Edge Gateways
   participant DB as Message Store
 
   Note over C,GW: Brief 5s network blip drops 1.2M sockets
   C->>GW: Immediate TLS + WS Reconnect (No Jitter)
-  GW->>GW: CPU 100% on TLS Handshakes
-  LB->>GW: Health Check Timeout -> Marks GW Unhealthy
+  GW->>GW: CPU 100% on TLS Handshakes -> Health Check Timeout
   C->>DB: Simultaneous Sync Queries -> DB Saturation
 ```
 

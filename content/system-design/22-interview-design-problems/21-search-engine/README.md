@@ -140,7 +140,7 @@ At 100–1,000 users (< 100K documents, < 10 QPS), you do not need 600 servers o
 3. **Background Worker Thread:** Polls a `crawl_queue` table and upserts parsed documents into `documents`.
 
 ```mermaid
-flowchart LR
+flowchart TD
   U["Users (100 - 1K)"] --> LB["Single Web Server / API"]
   W["Ingest Worker"] --> DB[("PostgreSQL + GIN Index")]
   LB --> DB
@@ -163,16 +163,23 @@ At 10K–100K users (10M–100M documents, 500–2,000 QPS), we separate indexin
 3. **Query Cache (Redis):** Caches normalized queries (`"weather tokyo"`), absorbing 30–40% of head traffic.
 4. **Separate Document Store:** Move raw text out of the index nodes into a KV store so index RAM is reserved strictly for posting lists and FSTs.
 
+**Query Path**
+
 ```mermaid
-flowchart LR
+flowchart TD
   U["Users (10K - 100K)"] --> API["Query Service"]
-  API --> QC[("Redis Query Cache")]
-  API --> S1[("Search Node 1 (Primary)")]
-  API --> S2[("Search Node 2 (Replica)")]
-  API --> DS[("Document Store")]
+  API --> QC[("Redis<br/>Query Cache")]
+  API --> S1[("Search Nodes<br/>(Primary + Replica)")]
+  API --> DS[("Document<br/>Store")]
+```
+
+**Indexing Path**
+
+```mermaid
+flowchart TD
   CR["Crawler"] --> K["Kafka Queue"] --> IDX["Indexer Workers"]
-  IDX --> S1
-  IDX --> DS
+  IDX --> S1[("Search Node 1")]
+  IDX --> DS[("Document Store")]
 ```
 
 ### What Breaks at 1M+ Users & 10B Documents?
@@ -192,21 +199,26 @@ At 1M–10M+ users (10B documents, 50K+ QPS), we move to **Document-Partitioned 
 3. **Hedged Requests & Time Budgets:** If a shard replica does not respond within `p95` (e.g., 25 ms), the aggregator sends a hedged request to a second replica and takes the fastest response. At 120 ms, it drops stragglers and returns best-effort results.
 4. **Offloaded Segment Builders + Real-Time Tier:** Heavy segment merging happens on dedicated builder nodes (MapReduce/Spark or Flink), which push immutable segments to S3/HDFS; serving shards pull and `mmap` them atomically. A small in-memory **Real-Time Tier** indexes breaking news in < 60 seconds.
 
+**Step 1: Query Scatter-Gather & Real-Time Serving**
+
 ```mermaid
-flowchart LR
+flowchart TD
   U["Users (10M+)"] --> GSLB["GeoDNS / Edge LB"]
   GSLB --> QS["Query Service + Cache"]
   QS --> AGG["Scatter-Gather Aggregator"]
   AGG --> RT[("Real-Time Tier (News)")]
-  AGG --> SH1[("Shard 1 (3 Replicas)")]
-  AGG --> SH2[("Shard 2 (3 Replicas)")]
-  AGG --> SHN[("Shard 200 (3 Replicas)")]
+  AGG --> SH["Shards 1..200 (3 Replicas)"]
   AGG --> DS[("Sharded Doc Store")]
-  K["Kafka"] --> SB["Offloaded Segment Builders"] --> OBJ[("Object Store Segments")]
-  OBJ --> SH1
-  OBJ --> SH2
-  OBJ --> SHN
-  K --> RT
+```
+
+**Step 2: Offloaded Segment Building & Real-Time Ingestion**
+
+```mermaid
+flowchart TD
+  K["Kafka"] --> SB["Offloaded Segment Builders"]
+  SB --> OBJ[("Object Store Segments")]
+  OBJ -.->|"Atomic Swap"| SH["Shards 1..200"]
+  K --> RT[("Real-Time Tier")]
 ```
 
 ---
@@ -215,32 +227,35 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**Step 1: Indexing & Freshness Pipeline**
+
 ```mermaid
-flowchart TB
-  subgraph IngestPath["Indexing & Freshness Pipeline"]
-    CR["Crawled Docs"] --> K["Kafka (Partitioned by DocID)"]
-    K --> TOK["Tokenize + Stem + Spam Filter"]
-    TOK --> RT[("Real-Time Memory Index")]
-    TOK --> SB["Segment Builders (Batch)"]
-    SB --> OBJ[("S3 / HDFS Immutable Segments")]
-    TOK --> DS[("Sharded Document Store")]
-  end
+flowchart TD
+  CR["Crawled Docs"] --> K["Kafka (by DocID)"]
+  K --> TOK["Tokenize + Stem + Spam Filter"]
+  TOK --> RT[("Real-Time Memory Index")]
+  TOK --> SB["Segment Builders"]
+  SB --> OBJ[("S3 / HDFS Segments")]
+  TOK --> DS[("Sharded Doc Store")]
+```
 
-  subgraph ServingPath["Query & Scatter-Gather Serving"]
-    U["User"] --> CDN["Edge / WAF / Rate Limiter"]
-    CDN --> QS["Query Service"]
-    QS --> QC[("Redis Query Cache")]
-    QS --> SP["Spell Checker (FST)"]
-    QS --> AGG["Scatter-Gather Aggregator"]
-    AGG --> RT
-    AGG --> S1["Shard 1..200 (Replicas A/B/C)"]
-    AGG --> DS
-  end
+**Step 2: Query & Scatter-Gather Serving**
 
-  OBJ -.->|"Atomic Segment Swap"| S1
+```mermaid
+flowchart TD
+  U["User"] --> CDN["Edge / WAF / Rate Limit"]
+  CDN --> QS["Query Service"]
+  QS --> QC[("Redis<br/>Cache")]
+  QS --> SP["Spell Checker<br/>(FST)"]
+  QS --> AGG["Scatter-Gather<br/>Aggregator"]
+  AGG --> RT[("Real-Time<br/>Index")]
+  AGG --> S1["Shards 1..200<br/>(A/B/C)"]
+  AGG --> DS[("Sharded<br/>Doc Store")]
 ```
 
 ### End-to-End Query Sequence Diagram
+
+**Flow A: Query Cache Lookup & Miss Handoff**
 
 ```mermaid
 sequenceDiagram
@@ -248,29 +263,30 @@ sequenceDiagram
   participant U as User
   participant QS as Query Service
   participant QC as Redis Cache
+
+  U->>QS: GET /v1/search?q=distributed+cache
+  QS->>QC: Lookup normalized query hash
+  QC-->>QS: Cache Miss (Hit returns 200 OK in 8ms)
+  QS->>QS: Expand query -> call Aggregator
+  QS->>QC: Async Set(key, results, TTL=120s)
+  QS-->>U: 200 OK (95 ms)
+```
+
+**Flow B: Scatter-Gather Fan-Out, Hedging & Snippet Fetch**
+
+```mermaid
+sequenceDiagram
+  autonumber
   participant AGG as Aggregator
   participant S as Shards (1..200)
   participant DS as Doc Store
 
-  U->>QS: GET /v1/search?q=distributed+cache
-  QS->>QC: Lookup normalized query hash
-  alt Cache Hit
-    QC-->>QS: Cached Top-10 JSON
-    QS-->>U: 200 OK (8 ms)
-  else Cache Miss
-    QS->>AGG: Parse & expand query
-    par Fan-out to 200 Shards + RT Tier
-      AGG->>S: ShardSearch(terms, k=20, budget=40ms)
-      Note over AGG,S: Hedge to Replica B if > 25ms
-      S-->>AGG: Top-20 (doc_id, score) per shard
-    end
-    AGG->>AGG: Min-Heap K-way Merge -> Global Top-10
-    AGG->>DS: Batch Get(top 10 doc_ids)
-    DS-->>AGG: Titles, URLs, Snippet Windows
-    AGG-->>QS: Ranked Results + Highlighted Snippets
-    QS->>QC: Async Set(key, results, TTL=120s)
-    QS-->>U: 200 OK (95 ms)
-  end
+  AGG->>S: ShardSearch(terms, k=20, budget=40ms)
+  Note over AGG,S: Hedge to Replica B if > 25ms
+  S-->>AGG: Top-20 (doc_id, score) per shard
+  AGG->>AGG: Min-Heap Merge -> Top-10
+  AGG->>DS: Batch Get(top 10 doc_ids)
+  DS-->>AGG: Titles, URLs, Snippets
 ```
 
 ---

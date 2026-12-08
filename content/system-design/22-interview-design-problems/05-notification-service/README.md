@@ -146,20 +146,26 @@ flowchart LR
 
 At 10K–100K users (~500–5,000 msg/s), we decouple ingestion from delivery using **per-channel queues**, **Redis idempotency**, and **dedicated retryable workers**.
 
+**Step 1: Async Ingestion, Dedup & Preferences**
+
 ```mermaid
-flowchart LR
-  P["Producer Services"] --> API["Notification API (202 Accepted)"]
-  API --> REDIS["Redis (Idempotency + Prefs Cache)"]
-  API --> PREF[("PostgreSQL (Prefs + Templates)")]
-  API --> QP["Push Queue"]
+flowchart TD
+  P["Producer Services"] --> API["Notification API<br/>(202 Accepted)"]
+  API --> REDIS["Redis<br/>(Idempotency + Prefs)"]
+  API --> PREF[("PostgreSQL<br/>(Prefs + Templates)")]
+```
+
+**Step 2: Per-Channel Queues, Workers & Log**
+
+```mermaid
+flowchart TD
+  API["Notification API"] --> QP["Push Queue"]
   API --> QE["Email Queue"]
   API --> QS["SMS Queue"]
-  QP --> WP["Push Workers"] --> APNS["APNs / FCM"]
-  QE --> WE["Email Workers"] --> ESP["Email Provider"]
-  QS --> WS["SMS Workers"] --> SMS["SMS Provider"]
-  WP --> LOG[("Notification Log DB")]
-  WE --> LOG
-  WS --> LOG
+  QP --> WP["Push Workers<br/>-> APNs / FCM"]
+  QE --> WE["Email Workers<br/>-> Email Provider"]
+  QS --> WS["SMS Workers<br/>-> SMS Provider"]
+  WP & WE & WS --> LOG[("Notification Log DB")]
 ```
 
 ### Component-by-Component Additions (Stage 2)
@@ -178,22 +184,37 @@ flowchart LR
 
 At 1M–10M+ users (100K/s campaign bursts, strict < 5s OTP SLA), we introduce **Priority-Isolated Topics**, **Distributed Provider Rate Limiters**, **Multi-Provider Circuit Breakers**, and a **Campaign Fan-Out & Delay Scheduler**.
 
+**1. Ingestion, Campaigns & Delay Scheduler**
+
 ```mermaid
-flowchart LR
+flowchart TD
   P["Producers"] --> API["Notification Gateway"]
-  CMP["Campaign Fan-Out Service"] --> API
-  SCH["Delay Scheduler (Time-Bucketed)"] --> API
-  API --> REDIS["Redis Cluster (Dedup + Prefs + Provider Tokens)"]
-  API --> K_CRIT["Kafka: Critical (OTP/Security)"]
-  API --> K_TRANS["Kafka: Transactional (Receipts)"]
-  API --> K_MKT["Kafka: Marketing (Throttled)"]
-  K_CRIT --> W_CRIT["Reserved Critical Workers"]
-  K_TRANS --> W_TRANS["Transactional Workers"]
-  K_MKT --> W_MKT["Throttled Marketing Workers"]
-  W_CRIT --> CB["Provider Router (Token Bucket + Circuit Breaker)"]
+  CMP["Campaign Fan-Out"] --> API
+  SCH["Delay Scheduler<br/>(Time-Bucketed)"] --> API
+  API --> REDIS["Redis Cluster<br/>(Dedup + Prefs + Tokens)"]
+```
+
+**2. Priority-Isolated Kafka Topics & Workers**
+
+```mermaid
+flowchart TD
+  API["Notif Gateway"] --> K_CRIT["Kafka: Critical"]
+  API --> K_TRANS["Kafka: Transact"]
+  API --> K_MKT["Kafka: Marketing"]
+  K_CRIT --> W_CRIT["Critical Workers"]
+  K_TRANS --> W_TRANS["Transact Workers"]
+  K_MKT --> W_MKT["Marketing Workers"]
+```
+
+**3. Provider Router, Failover & Webhooks**
+
+```mermaid
+flowchart TD
+  W["Worker Pools"] --> CB["Provider Router<br/>(Token Bucket + CB)"]
   CB -- "Primary" --> P1["Twilio / SES / APNs"]
-  CB -- "Failover" --> P2["Sinch / SendGrid / Backup"]
-  P1 -- "Delivery Webhooks" --> WH["Webhook Ingest"] --> LOG[("Cassandra Status Log")]
+  CB -- "Failover" --> P2["Sinch / SendGrid"]
+  P1 -- "Webhooks" --> WH["Webhook Ingest"]
+  WH --> LOG[("Cassandra Status Log")]
 ```
 
 ### Component-by-Component Additions (Stage 3)
@@ -211,40 +232,42 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**1. Producers, Scheduling & Core Validation**
+
 ```mermaid
-flowchart LR
-  subgraph Producers["Producers & Scheduling"]
-    SVC["Internal Microservices"] --> API["Notification API (202 Accepted)"]
-    CMP["Campaign Splitter (S3 Audience)"] --> API
-    SCHED["Time-Bucket Scheduler"] --> API
-  end
+flowchart TD
+  SVC["Microservices"] --> API["Notification API<br/>(202 Accepted)"]
+  CMP["Campaigns (S3)"] --> API
+  SCHED["Scheduler"] --> API
+  API --> REDIS["Redis Cluster<br/>(Idemp + Prefs)"]
+  API --> DB[("Prefs & Templates DB")]
+```
 
-  subgraph Core["Validation, Dedup & Rendering"]
-    API --> REDIS["Redis Cluster (Idempotency + Prefs)"]
-    API --> DB[("Prefs & Templates DB")]
-  end
+**2. Priority & Channel Isolated Kafka**
 
-  subgraph Queues["Priority & Channel Isolated Kafka"]
-    API --> QC["Critical Topics (OTP)"]
-    API --> QT["Transactional Topics"]
-    API --> QM["Marketing Topics (Throttled)"]
-  end
+```mermaid
+flowchart TD
+  API["Notification API"] --> QC["Critical (OTP)"]
+  API --> QT["Transactional"]
+  API --> QM["Marketing"]
+  QC --> WC["Critical Workers"]
+  QT --> WT["Transact Workers"]
+  QM --> WM["Marketing Workers"]
+```
 
-  subgraph Delivery["Workers, Rate Limiters & Failover"]
-    QC --> WC["Critical Workers"]
-    QT --> WT["Transactional Workers"]
-    QM --> WM["Marketing Workers"]
-    WC --> ROUTER["Provider Router (Token Bucket + Circuit Breaker)"]
-    WT --> ROUTER
-    WM --> ROUTER
-    ROUTER --> EXT["APNs / FCM / SES / SendGrid / Twilio / Sinch"]
-    EXT -- "Webhooks" --> WH["Status & Bounce Handler"]
-    WH --> LOG[("Cassandra Status Log")]
-    ROUTER -- "Exhausted" --> DLQ["Dead-Letter Queue"]
-  end
+**3. Rate Limiters, Failover & Status Log**
+
+```mermaid
+flowchart TD
+  W["Worker Pools"] --> ROUTER["Provider Router<br/>(Token Bucket + CB)"]
+  ROUTER --> EXT["APNs / FCM / SES /<br/>SendGrid / Twilio / Sinch"]
+  ROUTER -- "Exhausted" --> DLQ["Dead-Letter Queue"]
+  EXT -- "Webhooks" --> WH["Status Handler<br/>-> Cassandra Log"]
 ```
 
 ### End-to-End Critical Notification Flow (with Retry & Failover)
+
+**Step 1: Idempotent Ingestion & Enqueue**
 
 ```mermaid
 sequenceDiagram
@@ -252,30 +275,45 @@ sequenceDiagram
   participant S as Auth Service
   participant API as Notification API
   participant R as Redis (Dedup + Prefs)
-  participant K as Kafka (Critical SMS)
-  participant W as SMS Worker
-  participant P1 as Primary SMS (Twilio)
-  participant P2 as Backup SMS (Sinch)
-  participant L as Status Log
 
-  S->>API: POST /v1/notifications {user: u42, tpl: otp, prio: critical, key: k1}
+  S->>API: POST /v1/notifications {user: u42, tpl: otp, key: k1}
   API->>R: SET idemp:k1 1 NX EX 86400
   alt Duplicate Key
     API-->>S: 200 OK (Already Queued)
   else New Key
-    API->>R: Check user prefs (Critical bypasses quiet hours)
-    API->>API: Render template -> "Your code is 849201"
-    API->>K: Produce to notif.critical.sms
+    API->>R: Check prefs & produce to notif.critical.sms
     API-->>S: 202 Accepted {id: ntf_991}
   end
+```
 
-  K->>W: Consume ntf_991
+**Step 2: Worker Consume & Rate-Limit Token**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant K as Kafka (Critical SMS)
+  participant W as SMS Worker
+  participant R as Redis Rate Limiter
+
+  K->>W: Consume ntf_991 ("Your code is 849201")
   W->>R: Acquire token from Twilio rate-limiter bucket
+  R-->>W: Token granted
+```
+
+**Step 3: Provider Delivery, Failover & Status Log**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant W as SMS Worker
+  participant P1 as Primary (Twilio)
+  participant P2 as Backup (Sinch)
+
   W->>P1: POST /Messages (idempotency-key: ntf_991)
-  P1-->>W: 503 Service Unavailable (Circuit Breaker trips!)
+  P1-->>W: 503 Service Unavailable (Circuit Breaker trips)
   W->>P2: Failover -> POST /Sms (idempotency-key: ntf_991)
   P2-->>W: 201 Created {provider_id: sinch_88}
-  W->>L: Update ntf_991 status = SENT
+  Note over W: Update Cassandra Status Log ntf_991 = SENT
 ```
 
 ---

@@ -148,7 +148,7 @@ At 100 to 1,000 users (< 100 jobs/s), a single PostgreSQL database using `SELECT
 3. **Visibility Reaper:** Periodically resets `IN_FLIGHT` rows where `visible_at < now()` back to `READY` (or moves to `dlq_jobs`).
 
 ```mermaid
-flowchart LR
+flowchart TD
   P["Producers"] --> API["Queue API"]
   API --> PG[("PostgreSQL Primary (jobs + dlq)")]
   W["Worker Pool (SKIP LOCKED)"] <--> PG
@@ -173,14 +173,22 @@ To scale to 100K users (~5,000 jobs/s), we replace the relational table with a d
 3. **Redis Dedup Store:** Checks `(queue_id, dedup_key)` in < 0.5 ms before appending to the broker.
 4. **Separate Delay/Retry Wheel:** Delayed and nacked jobs sit in a time-ordered min-heap/timing wheel, never blocking ready jobs at the head of the queue.
 
+**Step 1: Enqueue & Deduplication**
+
 ```mermaid
-flowchart LR
+flowchart TD
   P["Producers"] --> API["Queue API"]
   API <--> RD[("Redis Dedup Cache")]
   API --> BR["Broker (Primary + Sync Replica)"]
-  BR <--> DI["Delay & Retry Wheel"]
-  BR -- "Long-Poll Push" --> W["Workers"]
+```
+
+**Step 2: Long-Poll Delivery, Retry & DLQ**
+
+```mermaid
+flowchart LR
+  BR["Broker"] -- "Long-Poll Push" --> W["Workers"]
   W -- "ack / nack / extend" --> BR
+  BR <--> DI["Delay & Retry Wheel"]
   BR -- "Max Attempts" --> DLQ[("Dead-Letter Queue")]
 ```
 
@@ -203,16 +211,24 @@ At 16.7K sustained / 50K burst jobs/s and 31 TB replicated storage, we **partiti
 2. **Weighted Fair Priority Queues:** Separate partitions for `high`, `default`, and `low` priorities. Workers poll using weighted ratios (e.g., `60% high / 30% default / 10% low`) so `low` priority jobs are never completely starved during a `high` burst.
 3. **Metrics-Driven Autoscaler (Queue Age + Depth):** Monitors `oldest_unacked_job_age_sec` and `ready_depth` per queue to scale worker pods from 50 to 2,000+ automatically.
 
-```mermaid
-flowchart TB
-  P["Producers"] --> GW["Queue Router (Hash by job_id or ordering_key)"]
-  GW <--> RD[("Redis Dedup Cluster")]
-  GW --> P_HI[("High Priority Partitions (RF=3)")]
-  GW --> P_DEF[("Default Priority Partitions (RF=3)")]
-  GW --> P_LOW[("Low Priority Partitions (RF=3)")]
+**Step 1: Partitioned Enqueue & Priority Lanes**
 
-  P_HI & P_DEF & P_LOW --> W["Autoscaled Worker Fleet (60/30/10 Weighted)"]
-  W -- "nack / retry" --> DI["Partitioned Delay Index"] --> P_DEF
+```mermaid
+flowchart TD
+  P["Producers"] --> GW["Queue Router<br/>(job_id / ordering_key)"]
+  GW <--> RD[("Redis Dedup<br/>Cluster")]
+  GW --> P_HI[("High Priority<br/>(RF=3)")]
+  GW --> P_DEF[("Default<br/>(RF=3)")]
+  GW --> P_LOW[("Low Priority<br/>(RF=3)")]
+```
+
+**Step 2: Weighted Consumption, Retry & Autoscaling**
+
+```mermaid
+flowchart TD
+  PL[("Priority Partitions (60/30/10)")] --> W["Autoscaled Worker Fleet"]
+  W -- "nack / retry" --> DI["Partitioned Delay Index"]
+  DI --> PL
   W -- "max_attempts" --> DLQ[("Dead-Letter Queue")]
   MON["Metrics: Age & Depth"] --> AS["Autoscaler (KEDA)"] --> W
 ```
@@ -223,48 +239,69 @@ flowchart TB
 
 ### Complete Production Architecture
 
+**Step 1: Ingestion & Quorum Persistence**
+
 ```mermaid
-flowchart LR
+flowchart TD
   P["Producers"] --> GW["Queue Gateway (Auth + Rate Limit)"]
   GW <--> RD[("Redis Dedup Store")]
-  GW --> BR["Partitioned Broker Cluster (3-AZ Quorum)"]
-  BR <--> DI["Delay & Retry Timing Wheel"]
-  BR -- "Long-Poll Receive" --> W["Autoscaled Workers"]
-  W -- "Ack / Nack / Extend (receipt_handle)" --> BR
-  BR -- "Exceeded Max Attempts" --> DLQ[("Dead-Letter Queue + Alerting")]
-  BR --> MET["Prometheus (Depth, Oldest Age, DLQ Rate)"]
-  MET --> AS["Worker Autoscaler"] --> W
+  GW --> BR["Partitioned Broker (3-AZ Quorum)"]
+```
+
+**Step 2: Worker Execution, Delay Wheel & DLQ**
+
+```mermaid
+flowchart TD
+  BR["Partitioned<br/>Broker"] -- "Long-Poll" --> W["Autoscaled<br/>Workers"]
+  W -- "Ack / Nack / Extend" --> BR
+  BR <--> DI["Delay & Retry<br/>Timing Wheel"]
+  BR -- "Max Attempts" --> DLQ[("DLQ +<br/>Alerting")]
+```
+
+**Step 3: Telemetry & Autoscaling Loop**
+
+```mermaid
+flowchart TD
+  BR["Partitioned Broker"] --> MET["Prometheus (Depth, Age, DLQ)"]
+  MET --> AS["Worker Autoscaler"]
+  AS --> W["Autoscaled Workers"]
 ```
 
 ### End-to-End Visibility Timeout, Heartbeat Extend & Poison-Message DLQ Flow
+
+**Flow A: Enqueue, Lease & Heartbeat Extend (Happy Path)**
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant P as Producer
-  participant B as Partitioned Broker
+  participant B as Broker
   participant W1 as Worker 1
-  participant W2 as Worker 2
-  participant DLQ as Dead-Letter Queue
 
   P->>B: Enqueue(job_1, max_attempts=3)
   B-->>P: 201 Created (quorum replicated)
   W1->>B: Receive(wait=20s, visibility=30s)
   B-->>W1: job_1 (receipt=r1, visible_at=+30s)
+  W1->>B: Extend(job_1, receipt=r1, +30s)
+  B-->>W1: 200 OK (visible_at extended)
+  W1->>B: Ack(job_1, receipt=r1)
+  B-->>W1: 200 OK (deleted)
+```
 
-  alt Long-Running Job Needs More Time
-    W1->>B: Extend(job_1, receipt=r1, +30s)
-    B-->>W1: 200 OK (visible_at extended)
-    W1->>B: Ack(job_1, receipt=r1)
-    B-->>W1: 200 OK (deleted)
-  else Worker 1 Crashes Mid-Job
-    W1--xW1: Worker 1 dies!
-    Note over B: 30s passes -> visible_at <= now()
-    B->>W2: Receive() -> job_1 (receipt=r2, attempt=2)
-    W2->>B: Nack(job_1, receipt=r2, err="bad JSON")
-    Note over B: Backoff delay -> attempt=3 fails again
-    B->>DLQ: Move job_1 to DLQ + Page On-Call
-  end
+**Flow B: Visibility Expiry, Retry & Poison-Message DLQ**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant B as Broker
+  participant W2 as Worker 2
+  participant DLQ as Dead-Letter Queue
+
+  Note over B: Worker 1 crashes — 30s passes, visible_at <= now()
+  B->>W2: Receive() -> job_1 (receipt=r2, attempt=2)
+  W2->>B: Nack(job_1, receipt=r2, err="bad JSON")
+  Note over B: Backoff delay -> attempt=3 fails again
+  B->>DLQ: Move job_1 to DLQ + Page On-Call
 ```
 
 ---

@@ -113,7 +113,7 @@ At 100–1,000 users for small local theater events, a single monolith + Postgre
 3. **Conditional SQL Hold:** `UPDATE seats SET status = 'held', hold_id = $1, hold_expires_at = NOW() + INTERVAL '5 min' WHERE event_id = $2 AND seat_id = ANY($3) AND (status = 'available' OR (status = 'held' AND hold_expires_at < NOW())) RETURNING seat_id;` — if `len(returned) != len(requested)`, `ROLLBACK`!
 
 ```mermaid
-flowchart LR
+flowchart TD
   U["Buyers (100-1K Users)"] --> LB["Load Balancer"]
   LB --> MONO["Booking Monolith"]
   MONO --> PG[("Single PostgreSQL DB")]
@@ -135,13 +135,20 @@ At 10K–100K users, we shield PostgreSQL from **all seat-map reads** using Redi
 2. **Virtual Waiting Room (Redis ZSET):** Users enter a queue before reaching the Booking API; an Admission Worker pops $N$ users/sec and mints a short-lived signed `admission_jwt`.
 3. **Hold Expiry Sweeper + Outbox:** Background worker cleans up expired holds every 10s so the seat-map cache reflects newly freed seats, while read-time conditional SQL treats `hold_expires_at < NOW()` as already available.
 
+**Virtual Waiting Room & Seat-Map Cache**
+
 ```mermaid
-flowchart LR
+flowchart TD
   U["Buyers (10K-100K)"] --> WR["Virtual Waiting Room (Redis ZSET)"]
-  WR -- "Admitted (JWT)" --> GW["API Gateway"]
-  GW --> API["Booking Service"]
+  WR -- "Admitted (JWT)" --> GW["API Gateway"] --> API["Booking Service"]
   API --> RC[("Redis Seat-Map Cache")]
-  API --> PG[("PostgreSQL Primary (Conditional TX)")]
+```
+
+**Transactional Hold, Payment & Expiry Sweeper**
+
+```mermaid
+flowchart TD
+  API["Booking Service"] --> PG[("PostgreSQL Primary (Conditional TX)")]
   API --> PAY["Payment Service"]
   SW["Expiry Sweeper"] --> PG
 ```
@@ -162,28 +169,32 @@ At 1M–10M+ users, we push the **Waiting Room to the CDN Edge**, shard the **Se
 3. **Bot Mitigation & Turnstile/Proof-of-Work:** Edge layer enforces per-account, per-device, and IP-reputation rate limits before issuing queue tokens.
 4. **Async Ticket Generation:** After `confirm` commits in Postgres, an Outbox event triggers PDF/QR-code generation and email/push delivery asynchronously.
 
+**Global CDN Edge & Bot Mitigation**
+
 ```mermaid
-flowchart LR
-  subgraph EDGE["Global CDN Edge (10M+ Users)"]
-    U["10M Fans & Bots"] --> WAF["WAF + Bot Detection"]
-    WAF --> EWR["Edge Waiting Room (Admission JWT)"]
-    EWR --> CDN["CDN (Static Event + Cached Bitmaps)"]
-  end
+flowchart TD
+  U["10M Fans & Bots"] --> WAF["WAF + Bot Detection"]
+  WAF --> EWR["Edge Waiting Room (Admission JWT)"]
+  EWR --> CDN["CDN (Static Event + Cached Bitmaps)"]
+```
 
-  subgraph ORIGIN["Regional Booking Origin"]
-    EWR -- "Valid Admission JWT" --> GW["API Gateway"]
-    GW --> BS["Booking Service"]
-    BS --> RC[("Redis Cluster (Seat Bitmaps)")]
-    BS --> SDB[("Sharded Seats & Bookings DB (by event_id)")]
-    BS --> PAY["Payment Gateway"]
-  end
+**Regional Booking Origin**
 
-  subgraph ASYNC["Background & Fulfilment"]
-    SDB -- "CDC" --> RC
-    SDB -- "Outbox" --> K["Kafka"]
-    K --> TKT["QR Ticket Generator + Email"]
-    SW["Distributed Hold Sweeper"] --> SDB
-  end
+```mermaid
+flowchart TD
+  EWR["Edge Waiting Room"] -- "Valid JWT" --> GW["API Gateway"] --> BS["Booking Service"]
+  BS --> RC[("Redis Cluster<br/>(Seat Bitmaps)")]
+  BS --> SDB[("Sharded Seats DB<br/>(by event_id)")]
+  BS --> PAY["Payment<br/>Gateway"]
+```
+
+**CDC, Async Fulfilment & Sweeper**
+
+```mermaid
+flowchart TD
+  SDB[("Sharded Seats DB")] -- "CDC" --> RC[("Redis Cluster")]
+  SDB -- "Outbox" --> K["Kafka"] --> TKT["QR Ticket Generator + Email"]
+  SW["Distributed Hold Sweeper"] --> SDB
 ```
 
 ---
@@ -192,43 +203,84 @@ flowchart LR
 
 ### End-to-End Flash-Sale Hold, Expiry & Payment Confirmation Sequence
 
+**Step 1: Edge Waiting Room Admission**
+
 ```mermaid
 sequenceDiagram
   autonumber
   participant U as "Buyer"
   participant EWR as "Edge Waiting Room"
-  participant BS as "Booking Service"
-  participant RC as "Redis Seat Map"
-  participant DB as "Seats DB (event_id shard)"
-  participant PAY as "Payment Gateway"
 
   U->>EWR: Join Queue for event_42
   EWR-->>U: Queue Token (#14,200) -> wait
   Note over EWR: Admitted at 5,000 users/sec
   EWR-->>U: Signed admission_jwt (valid 10m)
+```
+
+**Step 2: Cached Seat-Map Read**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as "Buyer"
+  participant BS as "Booking Service"
+  participant RC as "Redis Seat Map"
+
   U->>BS: GET /v1/events/42/seats (with JWT)
   BS->>RC: GET seatmap:42
-  RC-->>U: 4 KB compressed availability bitmap
+  RC-->>BS: 4 KB compressed availability bitmap
+  BS-->>U: 200 OK (Seat Map)
+```
+
+**Step 3: Atomic Multi-Seat Hold (Conditional TX)**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as "Buyer"
+  participant BS as "Booking Service"
+  participant DB as "Seats DB (event_id shard)"
+
   U->>BS: POST /v1/holds (seats=[A1, A2])
-  BS->>DB: BEGIN TX: Conditional UPDATE A1, A2 WHERE available OR expired
+  BS->>DB: BEGIN TX: Conditional UPDATE A1, A2
   alt Both seats acquired
     DB-->>BS: COMMIT (2 rows updated)
-    BS-->>U: 201 Created (hold_id, expires_at = T+5m)
+    BS-->>U: 201 Created (hold_id, ttl=5m)
   else Race lost on A2
-    DB-->>BS: ROLLBACK (only 1 row updated)
-    BS-->>U: 409 Conflict (pick different seats)
+    DB-->>BS: ROLLBACK (1 row updated)
+    BS-->>U: 409 Conflict (pick other seats)
   end
+```
+
+**Step 4: Payment Charge & Hold Confirmation**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as "Buyer"
+  participant BS as "Booking Service"
+  participant PAY as "Payment Gateway"
+
   U->>BS: POST /v1/holds/{id}/confirm (Idempotency-Key, card_token)
   BS->>PAY: Charge Card
   PAY-->>BS: 200 Paid (payment_id)
+```
+
+**Step 5: Expiry Guard & Commit or Compensating Refund**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant BS as "Booking Service"
+  participant DB as "Seats DB (event_id shard)"
+  participant PAY as "Payment Gateway"
+
   BS->>DB: TX: UPDATE seats SET status='sold' WHERE hold_id=? AND expires_at > NOW()
   alt Hold still valid
     DB-->>BS: COMMIT -> Issue QR Tickets
-    BS-->>U: 200 Confirmed (tickets[])
   else Hold expired during slow payment
     DB-->>BS: 0 rows updated
     BS->>PAY: Void / Refund payment_id
-    BS-->>U: 410 Gone (Hold expired, payment refunded)
   end
 ```
 

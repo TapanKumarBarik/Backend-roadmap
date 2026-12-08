@@ -157,12 +157,12 @@ At early startup scale (100–1,000 internal services/hosts, ~50K active series,
 3. **Built-in Query & Alert Evaluator:** The monolith serves `query_range` directly from local disk/RAM and evaluates alert rules every 30 s, forwarding firing alerts to a single Alertmanager process.
 
 ```mermaid
-flowchart LR
-  T1["Service Targets (/metrics)"] -- "HTTP Scrape (15s)" --> MONO["Single Metrics Server (Scraper + TSDB + Query)"]
+flowchart TD
+  T1["Service Targets (/metrics)"] -- "Scrape (15s)" --> MONO["Single Metrics Server<br/>(Scraper + TSDB + Query)"]
   J1["Batch Jobs"] -- "Pushgateway" --> MONO
-  MONO --> WAL["Local NVMe SSD (WAL + 2h Blocks)"]
-  MONO -- "Firing Alerts" --> AM["Alertmanager"]
-  UI["Grafana / Dashboards"] -- "PromQL" --> MONO
+  MONO --> WAL["Local NVMe SSD<br/>(WAL + 2h Blocks)"]
+  MONO -- "Alerts" --> AM["Alertmanager"]
+  UI["Grafana"] -- "PromQL" --> MONO
 ```
 
 ### What Breaks at 10K Users / 500K Series?
@@ -182,18 +182,25 @@ To scale past one machine (100K–1M active series, ~100K samples/s), we **decou
 3. **Dedicated Querier + Query Cache (Redis/Memcached):** Queries are routed to a separate Querier tier that fans out to Ingesters (for the last 2 h) and S3 (via Store Gateways with LRU chunk/index cache) for older data.
 4. **Separate Compactor & Downsampler:** An async background worker merges 2-hour blocks in S3 into 12 h/24 h blocks and builds 5 m and 1 h rollups.
 
+**Step 1: Scrape, Ingest & S3 Compaction**
+
 ```mermaid
-flowchart LR
-  AGT["Scrape Agents"] -- "remote_write" --> LB["L4/L7 Load Balancer"]
-  LB --> ING["Ingester Fleet (WAL + 2h Head)"]
+flowchart TD
+  AGT["Scrape Agents"] -- "remote_write" --> ING["LB + Ingester Fleet<br/>(WAL + 2h Head)"]
   ING -- "Upload 2h Blocks" --> S3[("Object Storage (S3)")]
   S3 --> COMP["Async Compactor & Downsampler"]
   COMP --> S3
+```
+
+**Step 2: Query Cache, Store Gateway & Rule Evaluation**
+
+```mermaid
+flowchart TD
   UI["Dashboards"] --> Q["Query Engine"]
-  Q --> QC[("Redis Query Cache")]
-  Q -- "Last 2h" --> ING
-  Q -- "Historical" --> SG["Store Gateway (Index Cache)"]
-  SG --> S3
+  Q --> QC[("Redis<br/>Query Cache")]
+  Q -- "Last 2h" --> ING["Ingester<br/>Fleet"]
+  Q -- "Historical" --> SG["Store Gateway<br/>(Index Cache)"]
+  SG --> S3[("Object Storage (S3)")]
   RE["Rule Evaluator"] --> Q
   RE --> AM["Alertmanager HA"]
 ```
@@ -215,26 +222,27 @@ At 10M+ active series (1M+ samples/sec) and multi-tenant SaaS scale, we introduc
 3. **Query Frontend + Query Scheduler:** Splits large `query_range` requests into 1-hour aligned sub-queries, caches individual step results in Redis/Memcached, and schedules sub-queries fairly across tenants (preventing one tenant from hogging workers).
 4. **Zone-Aware & Multi-Region Deployment:** Ingesters are spread across 3 Availability Zones; global Query Frontends federate across regions.
 
+**Step 1: Consistent-Hash Quorum Ingestion**
+
 ```mermaid
-flowchart LR
+flowchart TD
   AGT["Regional Agents"] --> DIST["Distributor Fleet (Hash Ring + Quotas)"]
-  subgraph AZ1["Ingester Ring (RF=3, Shuffle-Sharded)"]
-    I1["Ingester A"]
-    I2["Ingester B"]
-    I3["Ingester C"]
-  end
-  DIST -- "Quorum Write (2/3)" --> I1
-  DIST -- "Quorum Write (2/3)" --> I2
-  DIST -- "Quorum Write (2/3)" --> I3
-  I1 --> S3[("Multi-AZ Object Storage")]
-  I2 --> S3
-  I3 --> S3
+  DIST -- "Quorum (2/3)" --> I1["Ingester A (AZ-a)"]
+  DIST -- "Quorum (2/3)" --> I2["Ingester B (AZ-b)"]
+  DIST -- "Quorum (2/3)" --> I3["Ingester C (AZ-c)"]
+  I1 & I2 & I3 --> S3[("Multi-AZ Object Storage")]
+```
+
+**Step 2: Fair Query Scheduling & Historical Read**
+
+```mermaid
+flowchart TD
   QF["Query Frontend (Split + Align)"] --> RC[("Result Cache")]
   QF --> QS["Fair Query Scheduler"]
   QS --> QW["Querier Workers"]
-  QW --> I1
-  QW --> SG["Store Gateways (Partitioned by Block)"]
-  SG --> S3
+  QW -- "0-2h" --> ING["Ingester Ring"]
+  QW -- ">2h" --> SG["Store Gateways"]
+  SG --> S3[("Multi-AZ Object Storage")]
 ```
 
 ---
@@ -243,68 +251,69 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**Step 1: Collection & Quorum Ingestion (Hot)**
+
 ```mermaid
-flowchart LR
-  subgraph EDGE["Collection Layer"]
-    T["Targets (/metrics)"] --> COL["Collectors / OTel Agents"]
-    BJ["Batch Jobs"] --> COL
-  end
+flowchart TD
+  T["Targets (/metrics)"] --> COL["Collectors / OTel Agents"]
+  BJ["Batch Jobs"] --> COL
+  COL -- "Snappy Protobuf" --> DIST["Distributors (Auth + Quotas)"]
+  DIST -- "Consistent Hash RF=3" --> ING["Ingesters (WAL + Gorilla Head)"]
+```
 
-  subgraph INGEST["Ingestion Path (Hot)"]
-    COL -- "Snappy Protobuf" --> DIST["Distributors (Auth + Cardinality Guard)"]
-    DIST -- "Consistent Hash RF=3" --> ING["Ingesters (WAL + Gorilla Head)"]
-  end
+**Step 2: Durable Storage & Async Compaction**
 
-  subgraph STORAGE["Storage & Compaction Tier"]
-    ING -- "Flush 2h Blocks" --> OBJ[("Object Storage (Raw + Rollups)")]
-    COMP["Compactor & Downsampler"] <--> OBJ
-  end
+```mermaid
+flowchart TD
+  ING["Ingesters (2h Head)"] -- "Flush 2h Blocks" --> OBJ[("Object Storage (Raw + Rollups)")]
+  COMP["Compactor & Downsampler"] <--> OBJ
+```
 
-  subgraph QUERY["Query & Alerting Path"]
-    GRAF["Dashboards / API"] --> QF["Query Frontend (Split + Cache)"]
-    QF --> QS["Query Scheduler"]
-    QS --> QR["Queriers"]
-    QR -- "0-2h" --> ING
-    QR -- ">2h" --> SG["Store Gateways (Memcached Index)"]
-    SG --> OBJ
-    RULE["Rule Evaluators (Isolated Pool)"] --> QR
-    RULE --> AM["Alertmanager Cluster (Gossip)"]
-  end
+**Step 3: Query Splitting, Caching & Alerting**
+
+```mermaid
+flowchart TD
+  GRAF["Dashboards / API"] --> QF["Query Frontend (Split + Cache)"]
+  QF --> QS["Query Scheduler"] --> QR["Queriers"]
+  QR -- "0-2h" --> ING["Ingesters"]
+  QR -- ">2h" --> SG["Store Gateways + Object Storage"]
+  RULE["Rule Evaluators"] --> QR
+  RULE --> AM["Alertmanager Cluster"]
 ```
 
 ### End-to-End Write & Query Sequence
+
+**Flow A: Quorum Write Path (RF=3, W=2)**
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant Agent as Scrape Agent
   participant Dist as Distributor
-  participant Ing1 as Ingester 1 (AZ-a)
-  participant Ing2 as Ingester 2 (AZ-b)
-  participant S3 as Object Storage
-  participant QF as Query Frontend
-  participant QR as Querier
+  participant Ing as Ingesters (AZ-a & AZ-b)
 
   Agent->>Dist: POST /api/v1/write (batch)
-  Dist->>Dist: Check tenant series quota & hash series
-  par Quorum Write (RF=3, W=2)
-    Dist->>Ing1: Push sample
-    Ing1->>Ing1: Append WAL + Gorilla Head Chunk
-    Ing1-->>Dist: ACK
-  and
-    Dist->>Ing2: Push sample
-    Ing2->>Ing2: Append WAL + Gorilla Head Chunk
-    Ing2-->>Dist: ACK
-  end
+  Dist->>Dist: Check tenant quota & hash series
+  Dist->>Ing: Quorum Write (RF=3, W=2) -> append WAL + Gorilla
+  Ing-->>Dist: 2 of 3 ACKs
   Dist-->>Agent: 200 OK
-  Note over Ing1,S3: Every 2 hours, Head Block compacts & uploads to S3
+  Note over Ing: Every 2h, Head Block compacts & uploads to S3
+```
 
-  QF->>QF: Split 24h query into 24 x 1h chunks, check Redis
+**Flow B: Split Query Path (Hot + S3 Historical)**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant QF as Query Frontend
+  participant QR as Querier
+  participant Store as Ingester / S3 Store
+
+  QF->>QF: Split 24h query into 24x1h chunks, check Redis
   QF->>QR: Dispatch uncached 1h chunks
-  QR->>Ing1: Fetch last 2h samples
-  QR->>S3: Fetch >2h blocks via Store Gateway
+  QR->>Store: Fetch last 2h (Ingester) & >2h (S3 Gateway)
+  Store-->>QR: Raw + downsampled chunks
   QR-->>QF: Merge & deduplicate RF=3 samples
-  QF-->>Agent: 200 JSON Matrix
 ```
 
 ---

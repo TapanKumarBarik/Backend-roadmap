@@ -138,7 +138,7 @@ At 100–1,000 users, **fan-out on read** via a simple SQL `JOIN` is fast, bug-f
    `SELECT p.* FROM posts p JOIN follows f ON p.author_id = f.followee_id WHERE f.follower_id = $1 ORDER BY p.created_at DESC LIMIT 20`.
 
 ```mermaid
-flowchart LR
+flowchart TD
   U["Client App"] -- "HTTPS" --> API["Feed Monolith"]
   API -- "INSERT Post / Follow" --> PG[("Single PostgreSQL")]
   API -- "JOIN Feed Query" --> PG
@@ -157,14 +157,24 @@ To drop feed read latency under 100 ms at 10K–100K users, we introduce **mater
 2. **Fan-Out Workers** read the author's followers from a **Postgres Read Replica**, then `ZADD` the `post_id` into each follower's **Redis Feed Cache** (`ZREMRANGEBYRANK` to keep top 800).
 3. **Feed Service** reads `ZREVRANGE feed:{user_id} 0 19` from Redis and hydrates `post_id`s from a **Redis Post Cache** (falling back to Read Replicas on cache miss).
 
+**Step 1: Write & Async Fan-Out Path**
+
 ```mermaid
-flowchart LR
-  Author["Author"] --> PS["Post Service"] --> PGP[("Postgres Primary")]
-  PS --> Q["Fan-Out Queue"] --> FW["Fan-Out Workers"]
+flowchart TD
+  Author["Author"] --> PS["Post Service"]
+  PS --> PGP[("Postgres Primary")]
+  PS --> Q["Fan-Out Queue"]
+  Q --> FW["Fan-Out Workers"]
   FW --> PGR[("Postgres Read Replica")]
   FW --> FC[("Redis Feed Cache")]
+```
+
+**Step 2: Feed Read Path**
+
+```mermaid
+flowchart TD
   Reader["Reader"] --> FS["Feed Service"]
-  FS --> FC
+  FS --> FC[("Redis Feed Cache")]
   FS --> PC[("Redis Post Cache")]
 ```
 
@@ -183,18 +193,28 @@ At 1M–300M+ DAU, we implement **Hybrid Fan-Out**, **Active-User Filtering**, a
 3. **Sharded Graph & Post Stores:** Follow graph and Posts DB are sharded (e.g., Cassandra/DynamoDB/Vitess) by `user_id` and `post_id`.
 4. **Multi-Region Read Replicas & Edge Hydration:** Read-only Feed Services and Redis Feed Caches are deployed per region; new posts replicate asynchronously across regions within 1–2 seconds.
 
+**Step 1: Write & Hybrid Fan-Out Path**
+
 ```mermaid
-flowchart LR
-  A["Author"] --> PS["Post Service"] --> PDB[("Sharded Posts DB")]
+flowchart TD
+  A["Author"] --> PS["Post Service"]
+  PS --> PDB[("Sharded Posts DB")]
   PS -- "< 100K Followers" --> KF["Kafka Fan-Out Topic"]
-  PS -- ">= 100K Followers" --> AT[("Celebrity Author Timelines")]
-  KF --> FW["Fan-Out Workers"] --> GDB[("Sharded Follow Graph")]
-  FW -- "Active Followers Only" --> FC[("Sharded Redis Feed Cache")]
+  PS -- ">= 100K Followers" --> AT[("Celebrity Timelines")]
+  KF --> FW["Fan-Out Workers<br/>(Active Followers Only)"]
+  FW --> GDB[("Sharded Follow Graph")]
+  FW --> FC[("Sharded Redis Feed Cache")]
+```
+
+**Step 2: Feed Read, Merge & Ranking Path**
+
+```mermaid
+flowchart TD
   R["Reader"] --> FS["Feed Service"]
-  FS --> FC
-  FS -- "Merge Celebrity Posts" --> AT
-  FS --> Rank["Lightweight Ranker"]
-  FS --> Hydrate[("Post + User Cache")]
+  FS --> FC[("Redis<br/>Feed Cache")]
+  FS -- "Celebs" --> AT[("Celebrity<br/>Timelines")]
+  FS --> Rank["Ranker"]
+  FS --> Hydrate[("Post + User<br/>Cache")]
 ```
 
 ---
@@ -203,57 +223,75 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**1. Write & Hybrid Fan-Out Pipeline**
+
 ```mermaid
-flowchart LR
+flowchart TD
   Auth["Author"] --> GW["API Gateway"]
-  GW --> PS["Post Service"]
-  PS --> PDB[("Sharded Posts DB")]
-  PS --> PC[("Post Cache")]
-  PS -- "Normal Author" --> K["Kafka"]
+  GW --> PS["Post Service<br/>(Posts DB + Post Cache)"]
+  PS -- "Normal Author" --> K["Kafka -> Fan-Out Workers"]
   PS -- "Celebrity" --> CT[("Celebrity Timelines")]
-  K --> FW["Fan-Out Workers"]
-  FW --> GDB[("Sharded Graph Store")]
-  FW --> FC[("Redis Feed Cache")]
-  Read["Reader"] --> GW
+  K --> GDB[("Sharded Graph Store")]
+  K --> FC[("Redis Feed Cache")]
+```
+
+**2. Read, Merge & Ranking Pipeline**
+
+```mermaid
+flowchart TD
+  Read["Reader"] --> GW["API Gateway"]
   GW --> FS["Feed Service"]
-  FS --> FC
-  FS --> CT
-  FS --> GDB
-  FS --> RK["Ranking Service"]
-  FS --> PC
+  FS --> FC[("Redis<br/>Feed Cache")]
+  FS --> CT[("Celebrity<br/>Timelines")]
+  FS --> RK["Ranker"]
+  FS --> PC[("Post Cache")]
 ```
 
 ### End-to-End Hybrid Read & Write Sequence
+
+**Step 1: Write Post & Hybrid Fan-Out Routing**
 
 ```mermaid
 sequenceDiagram
   participant A as Author
   participant PS as Post Service
-  participant K as Kafka
-  participant FW as Fan-Out Worker
-  participant FC as Redis Feed Cache
-  participant CT as Celebrity Timeline
-  participant R as Reader
-  participant FS as Feed Service
-  participant PC as Post Cache
+  participant K as Kafka / Celeb Timeline
 
   A->>PS: POST /v1/posts (text)
   PS->>PS: Persist to Posts DB + Post Cache
   alt Followers < 100K
-    PS->>K: Emit post_created
-    K->>FW: Consume event
-    FW->>FC: ZADD feed:{active_follower_id} ts post_id
+    PS->>K: Emit post_created to Kafka
   else Celebrity (>= 100K)
-    PS->>CT: ZADD celeb:{author_id} ts post_id
+    PS->>K: ZADD celeb:{author_id} ts post_id
   end
+```
+
+**Step 2: Worker Fan-Out to Active Followers**
+
+```mermaid
+sequenceDiagram
+  participant K as Kafka
+  participant FW as Fan-Out Worker
+  participant FC as Redis Feed Cache
+
+  K->>FW: Consume post_created
+  FW->>FW: Filter active followers (<= 14d)
+  FW->>FC: ZADD feed:{active_follower_id} ts post_id
+```
+
+**Step 3: Hybrid Read, Merge & Hydrate**
+
+```mermaid
+sequenceDiagram
+  participant R as Reader
+  participant FS as Feed Service
+  participant C as Feed / Celeb / Post Cache
+
   R->>FS: GET /v1/feed?limit=20
-  par Fetch Materialized & Celebrity
-    FS->>FC: ZREVRANGE feed:{reader_id} 0 100
-    FS->>CT: Pipeline ZREVRANGE for followed celebs
-  end
-  FS->>FS: Merge, filter unfollowed/blocked, rank top 20
-  FS->>PC: MGET post:{id1..id20}
-  PC-->>FS: Hydrated posts
+  FS->>C: ZREVRANGE feed + celeb timelines (parallel)
+  C-->>FS: Candidate post_ids
+  FS->>FS: Merge, filter blocked, rank top 20
+  FS->>C: MGET post:{id1..id20} -> 200 OK
   FS-->>R: 200 OK (20 posts + next_cursor)
 ```
 

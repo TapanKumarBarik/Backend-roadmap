@@ -139,9 +139,9 @@ At 100–1,000 users, focus on proving the **zero-knowledge relay** and **store-
 3. When Alice sends to Bob (who has 2 devices), Alice encrypts 2 separate ciphertexts and sends them in one frame. The Relay inserts them into `offline_queue` in PostgreSQL, returns a **single grey tick** to Alice, pushes to any online Bob device, and deletes each row when that device sends `ack`.
 
 ```mermaid
-flowchart LR
+flowchart TD
   A["Alice Phone"] -- "E2EE Ciphertexts" --> R["Single Relay Server"]
-  R -- "Store + Delete on Ack" --> PG[("PostgreSQL (Keys + Offline Queue)")]
+  R -- "Store + Delete on Ack" --> PG[("PostgreSQL<br/>(Keys + Offline Queue)")]
   R -- "Push if Online" --> B1["Bob Phone"]
   R -- "Push if Online" --> B2["Bob Laptop"]
 ```
@@ -161,15 +161,23 @@ At 10K–100K users, we split connection termination from routing and move trans
 3. **Offline Queue** moves to **Redis Streams / RabbitMQ** (per-device queue or partitioned queue) so fast `enqueue` and `ack`-delete happen in memory/append-log without relational vacuum overhead.
 4. **Encrypted Media** is offloaded to **S3 + CDN** via pre-signed upload URLs.
 
+**Step 1: E2EE Key Fetch & Encrypted Media**
+
 ```mermaid
-flowchart LR
+flowchart TD
+  A["Sender Device"] -- "GET /keys" --> KDB[("Key Directory DB")]
+  A -- "PUT Cipher Blob" --> S3[("S3 + CDN<br/>(Encrypted Media)")]
+```
+
+**Step 2: Store-and-Forward Relay Path**
+
+```mermaid
+flowchart TD
   A["Sender Device"] -- "Binary/WSS" --> GW1["Edge Gateway 1"]
   GW1 --> RT["Message Router"]
-  RT --> SR[("Redis (Device Sessions)")]
-  RT --> OQ[("Redis Streams (Offline Queue)")]
-  RT --> GW2["Edge Gateway 2"] --> B["Recipient Device"]
-  A -- "GET /keys" --> KDB[("Key Directory DB")]
-  A -- "PUT Cipher Blob" --> S3[("S3 + CDN (Encrypted Media)")]
+  RT --> SR[("Redis<br/>(Device Sessions)")]
+  RT --> OQ[("Redis Streams<br/>(Offline Queue)")]
+  RT --> GW2["Edge Gateway 2<br/>-> Recipient"]
 ```
 
 **What breaks at 1M users:**
@@ -187,20 +195,24 @@ At 1M–1B DAU, we introduce disk-backed partitioned queues, **Sender Keys** for
 3. **Multi-Region Edge Gateways:** GeoDNS connects devices to the nearest regional Gateway. A global **Device Session Mesh** routes ciphertexts across regions over persistent inter-DC links.
 4. **Push Wakeup Bridge (APNs/FCM):** When a mobile OS suspends the background socket, the router sends a silent/encrypted push notification so the OS wakes the app to drain its offline queue.
 
+**Step 1: Region Americas (Ingress & Storage)**
+
 ```mermaid
-flowchart LR
-  subgraph Reg1["Region Americas"]
-    D1["Sender Device"] --> GW1["Edge Gateway"]
-    GW1 --> RT1["Router Pool"]
-    RT1 --> KD[("Sharded Key Directory")]
-    RT1 --> OQ1[("Partitioned Offline Queue")]
-  end
-  subgraph Reg2["Region Europe"]
-    RT1 -- "Cross-Region Mesh" --> RT2["Router Pool"]
-    RT2 --> GW2["Edge Gateway"]
-    GW2 --> D2["Recipient Phone"]
-    RT2 --> PN["APNs / FCM Wakeup"]
-  end
+flowchart TD
+  D1["Sender Device"] --> GW1["Edge Gateway"]
+  GW1 --> RT1["Router Pool (Americas)"]
+  RT1 --> KD[("Sharded Key Directory")]
+  RT1 --> OQ1[("Partitioned Offline Queue")]
+```
+
+**Step 2: Region Europe (Cross-Region Mesh & Wakeup)**
+
+```mermaid
+flowchart TD
+  RT1["Router Pool (Americas)"] -- "Cross-Region Mesh" --> RT2["Router Pool (Europe)"]
+  RT2 --> GW2["Edge Gateway"]
+  GW2 --> D2["Recipient Phone"]
+  RT2 --> PN["APNs / FCM Wakeup"]
 ```
 
 ---
@@ -209,46 +221,66 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**1. Key Fetch, Encrypted Media & Ingress**
+
 ```mermaid
-flowchart LR
+flowchart TD
   S["Sender Device"] -- "1. Fetch PreKeys" --> KD[("Key Directory")]
-  S -- "2. Upload Encrypted Media" --> CDN[("Object Store + CDN")]
+  S -- "2. Upload Media" --> CDN[("Object Store + CDN")]
   S -- "3. Send Ciphertexts" --> GW1["Edge Gateway 1"]
   GW1 --> RT["Message Router"]
-  RT --> SR[("Device Session Registry")]
-  RT -- "Store-and-Forward" --> OQ[("Per-Device Offline Queue (30d TTL)")]
-  RT -- "Online" --> GW2["Edge Gateway 2"]
-  GW2 --> R1["Recipient Phone"]
-  GW2 --> R2["Recipient Laptop"]
-  RT -- "Offline Wakeup" --> Push["APNs / FCM Service"]
-  Push --> R1
+```
+
+**2. Store-and-Forward & Multi-Device Delivery**
+
+```mermaid
+flowchart TD
+  RT["Message Router"] --> SR[("Session<br/>Registry")]
+  RT -- "Store" --> OQ[("Offline Queue<br/>(30d)")]
+  RT -- "Online" --> GW2["Edge GW 2<br/>-> Devices"]
+  RT -- "Wakeup" --> Push["APNs / FCM<br/>-> Phone"]
 ```
 
 ### End-to-End E2EE Store-and-Forward Sequence
+
+**Step 1: Fetch PreKeys, Encrypt & Server Ack**
 
 ```mermaid
 sequenceDiagram
   participant S as Sender Device
   participant KD as Key Directory
-  participant GW1 as Gateway 1
+  participant RT as Gateway 1 / Router
+
+  S->>KD: GET /v1/keys/bob (Phone + Laptop keys)
+  KD-->>S: Public keys + one-time prekeys
+  S->>S: Encrypt C1 (Phone), C2 (Laptop)
+  S->>RT: send(msg_id, [C1, C2])
+  RT-->>S: server_ack (Single Grey Tick)
+```
+
+**Step 2: Persist Offline Queue & Deliver to Online Phone**
+
+```mermaid
+sequenceDiagram
   participant RT as Router
   participant OQ as Offline Queue
-  participant GW2 as Gateway 2
   participant R1 as Recipient Phone
-  participant R2 as Recipient Laptop (Offline)
 
-  S->>KD: GET /v1/keys/bob (returns Phone + Laptop keys)
-  S->>S: Encrypt ciphertext C1 (Phone), C2 (Laptop)
-  S->>GW1: send(msg_id, [C1, C2])
-  GW1->>RT: Route(msg_id, [C1, C2])
   RT->>OQ: Persist C1 (Phone), C2 (Laptop)
   OQ-->>RT: Persisted
-  RT-->>S: server_ack (Single Grey Tick)
-  RT->>GW2: Deliver C1 to Phone (Online)
-  GW2->>R1: push(msg_id, C1)
-  R1-->>GW2: ack(msg_id, delivered)
-  GW2->>OQ: Delete C1
-  GW2-->>S: receipt(delivered) (Double Grey Tick)
+  RT->>R1: push(msg_id, C1) via Gateway 2
+  R1-->>RT: ack(msg_id, delivered)
+  RT->>OQ: Delete C1 & send Double Grey Tick to Sender
+```
+
+**Step 3: Offline Laptop Reconnect & Queue Drain**
+
+```mermaid
+sequenceDiagram
+  participant R2 as Recipient Laptop
+  participant GW2 as Gateway 2
+  participant OQ as Offline Queue
+
   Note over R2,OQ: Laptop reconnects 2 hours later
   R2->>GW2: Connect + Drain Queue
   OQ->>R2: push(msg_id, C2)

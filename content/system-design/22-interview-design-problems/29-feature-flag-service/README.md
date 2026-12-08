@@ -134,10 +134,10 @@ At startup scale (100–1,000 users, <50 flags, 10 backend pods), you don't need
 3. **Local Evaluator:** App code calls `flags.isEnabled("new-ui", userId, false)` against the in-memory map.
 
 ```mermaid
-flowchart LR
+flowchart TD
   ED["Admin UI"] --> API["Flag Service"]
-  API --> DB[("PostgreSQL (Flags + Audit)")]
-  SDK["10 App Pods (In-Memory Map)"] -- "Poll every 30s (ETag)" --> API
+  API --> DB[("PostgreSQL<br/>(Flags + Audit)")]
+  SDK["10 App Pods<br/>(In-Memory Map)"] -- "Poll every 30s (ETag)" --> API
 ```
 
 ### What Breaks at 10K Users / 5,000 SDKs?
@@ -157,14 +157,23 @@ To scale to 100K SDKs and <5-second kill switches, we **separate the Authoring D
 3. **SSE Streaming Hub:** Stateless edge nodes subscribe to Redis Pub/Sub and push small 1 KB deltas over persistent Server-Sent Events (SSE) connections to SDKs in <1 second.
 4. **Relay Proxy (Optional Inside VPC):** Large Kubernetes clusters can run 1 local Relay Proxy per cluster that holds 1 SSE stream upstream and fans out locally to 5,000 pods.
 
+**Write & Publish Path**
+
 ```mermaid
-flowchart LR
-  ED["Admin UI"] --> API["Flag API"] --> DB[("PostgreSQL + Audit")]
+flowchart TD
+  ED["Admin UI"] --> API["Flag API"]
+  API --> DB[("PostgreSQL + Audit")]
   DB -- "Outbox Event" --> PUB["Publisher (Compile + Sign)"]
   PUB -- "Upload vN.json.gz" --> S3[("S3 + CDN")]
   PUB -- "Delta Msg" --> PUBSUB["Redis Pub/Sub"]
-  PUBSUB --> SSE["SSE Streaming Hub"]
-  SDK["Server SDKs"] -- "1. Bootstrap" --> S3
+```
+
+**Read & Live Streaming Path**
+
+```mermaid
+flowchart TD
+  S3[("S3 + CDN")] -- "1. Bootstrap" --> SDK["Server SDKs"]
+  PUBSUB["Redis Pub/Sub"] --> SSE["SSE Streaming Hub"]
   SSE -- "2. Live Deltas (<2s)" --> SDK
 ```
 
@@ -184,13 +193,22 @@ At global multi-region scale (100K server SDKs + 10M browser/mobile clients, 5B+
 2. **Multi-Region Streaming Fan-Out:** Kafka/NATS JetStream replicates flag deltas across US, EU, and APAC regions; regional SSE hubs fan out locally.
 3. **SDK-Side Analytics Summarization:** Instead of sending 5B raw events, each SDK aggregates counts in a local hash map (`{flag_key, variant, count}`) and flushes a single 5 KB summary every 60 seconds.
 
+**Global Fan-Out**
+
 ```mermaid
-flowchart LR
-  DB[("Primary Flag DB")] --> PUB["Publisher"] --> K["Global Kafka Bus"]
-  K --> US_CDN["CDN + Edge Evaluators (US/EU/APAC)"]
+flowchart TD
+  DB[("Primary Flag DB")] --> PUB["Publisher"]
+  PUB --> K["Global Kafka Bus"]
+  K --> US_CDN["CDN + Edge Evaluators<br/>(US / EU / APAC)"]
   K --> SSE_REG["Regional SSE Hubs"]
-  SRV["100K Server SDKs"] -- "SSE + Local Eval" --> SSE_REG
-  CLI["10M Mobile/Web Clients"] -- "Eval for Self Only" --> US_CDN
+```
+
+**Server & Client Evaluation + Analytics**
+
+```mermaid
+flowchart TD
+  SSE_REG["Regional SSE Hubs"] -- "SSE + Local Eval" --> SRV["100K Server SDKs"]
+  US_CDN["CDN + Edge Evaluators"] <-- "Eval for Self Only" --> CLI["10M Mobile/Web Clients"]
   SRV -. "60s Summarized Counts" .-> AN["ClickHouse / Analytics"]
 ```
 
@@ -200,34 +218,45 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**1. Control & Authoring Plane**
+
 ```mermaid
-flowchart LR
-  subgraph CONTROL["Control & Authoring Plane"]
-    UI["Admin UI / Terraform"] --> API["Flag Management API"]
-    API --> PG[("PostgreSQL (Flags + Audit)")]
-    PG -- "Transactional Outbox" --> PUB["Ruleset Compiler & Publisher"]
-  end
+flowchart TD
+  UI["Admin UI / Terraform"] --> API["Flag Management API"]
+  API --> PG[("PostgreSQL (Flags + Audit)")]
+  PG -- "Transactional Outbox" --> PUB["Ruleset Compiler & Publisher"]
+```
 
-  subgraph DIST["Global Distribution Plane"]
-    PUB -- "Full Snapshot (.json.gz)" --> CDN["Global CDN + S3"]
-    PUB -- "Delta Stream" --> BUS["Kafka / Redis Pub/Sub"]
-    BUS --> SSE["Regional SSE Streaming Hubs"]
-    BUS --> EDGE["Edge Evaluators (Client SDKs)"]
-  end
+**2. Global Distribution Plane**
 
-  subgraph APP["Application Plane (Zero Critical Dependency)"]
-    SDK["Server SDK (RAM Cache + Local Disk Backup)"]
-    CODE["App Business Logic"]
-    CDN -- "Startup Fetch" --> SDK
-    SSE -- "<2s Kill Switch" --> SDK
-    SDK <--> CODE
-    CLI["Browser / Mobile App"] <--> EDGE
-  end
+```mermaid
+flowchart TD
+  PUB["Ruleset Compiler & Publisher"] -- "Full Snapshot (.json.gz)" --> CDN["Global CDN + S3"]
+  PUB -- "Delta Stream" --> BUS["Kafka / Redis Pub/Sub"]
+  BUS --> SSE["Regional SSE Streaming Hubs"]
+  BUS --> EDGE["Edge Evaluators (Client SDKs)"]
+```
 
-  SDK -. "60s Aggregated Counters" .-> AN["Analytics Collector"]
+**3a. Server SDK Application Plane (Zero Critical Dependency)**
+
+```mermaid
+flowchart TD
+  CDN["Global CDN + S3"] -- "Startup Fetch" --> SDK["Server SDK<br/>(RAM + Disk Backup)"]
+  SSE["Regional SSE Hubs"] -- "<2s Kill Switch" --> SDK
+  SDK <--> CODE["App Business Logic"]
+```
+
+**3b. Client Edge Evaluation & Analytics**
+
+```mermaid
+flowchart TD
+  CLI["Browser / Mobile App"] <--> EDGE["Edge Evaluators"]
+  SDK["Server SDK"] -. "60s Aggregated Counts" .-> AN["Analytics Collector"]
 ```
 
 ### End-to-End Flag Update & Evaluation Sequence
+
+**Step 1: Flag Mutation & Outbox Event**
 
 ```mermaid
 sequenceDiagram
@@ -235,19 +264,37 @@ sequenceDiagram
   participant Eng as Engineer
   participant API as Flag API + PG
   participant Pub as Publisher
-  participant CDN as S3 / CDN
-  participant SSE as SSE Hub
-  participant SDK as Server SDK (App Pod)
 
   Eng->>API: PUT /flags/new-checkout (rollout=25%)
   API->>API: Validate, write Audit Log, commit v18
   API-->>Eng: 200 OK (v18)
   API->>Pub: Outbox event (v18)
+```
+
+**Step 2: Snapshot Upload & Delta Broadcast**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant Pub as Publisher
+  participant CDN as S3 / CDN
+  participant SSE as SSE Hub
+
   par Publish Snapshot & Stream Delta
     Pub->>CDN: Upload env-prod-v18.json.gz
   and
     Pub->>SSE: Publish delta {key: new-checkout, v: 18}
   end
+```
+
+**Step 3: SDK Hot-Swap & Local Evaluation**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant SSE as SSE Hub
+  participant SDK as Server SDK (App Pod)
+
   SSE-->>SDK: SSE event: patch new-checkout (v18)
   SDK->>SDK: Atomic swap in-memory ruleset
   Note over SDK: App calls variation("new-checkout", user7, false) -> 15 us local eval!

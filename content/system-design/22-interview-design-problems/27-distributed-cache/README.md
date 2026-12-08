@@ -136,7 +136,7 @@ At early scale (100–1,000 users, <5K RPS, <10 GB working set), a **single Redi
 3. **Primary Database:** Handles writes and the ~5% cache-miss read traffic.
 
 ```mermaid
-flowchart LR
+flowchart TD
   C["Clients"] --> APP["App Servers (Cache-Aside)"]
   APP -- "1. GET key" --> CACHE["Single Cache Node (16 GB)"]
   APP -- "2. On Miss: SELECT" --> DB[("Primary Database")]
@@ -161,12 +161,12 @@ To scale to 100K+ RPS and 500 GB+ of cached data, we introduce **sharding across
 4. **Local L1 In-Process Cache (Optional for Hot Configs):** A tiny 100 MB LRU inside each app server with a 5-second TTL absorbs ultra-hot keys.
 
 ```mermaid
-flowchart LR
-  APP["App Servers (Smart Client + L1 Cache)"] -- "Direct Hash Route" --> P1["Shard 1 Primary"]
-  APP -- "Direct Hash Route" --> P2["Shard 2 Primary"]
-  P1 -. "Async Repl" .-> R1["Shard 1 Replica (AZ-b)"]
-  P2 -. "Async Repl" .-> R2["Shard 2 Replica (AZ-b)"]
-  APP -- "On Miss (Singleflight)" --> DB[("DB + Read Replicas")]
+flowchart TD
+  APP["App Servers (Smart Client + L1)"] -- "Hash Route" --> P1["Shard 1<br/>Primary"]
+  APP -- "Hash Route" --> P2["Shard 2<br/>Primary"]
+  P1 -. "Async Repl" .-> R1["Shard 1<br/>Replica (AZ-b)"]
+  P2 -. "Async Repl" .-> R2["Shard 2<br/>Replica (AZ-b)"]
+  APP -- "Miss (Singleflight)" --> DB[("DB + Read<br/>Replicas")]
 ```
 
 ### What Breaks at 1M+ Users / 5 TB Scale?
@@ -186,14 +186,22 @@ At 1M RPS and 5 TB across 160 nodes, we add **dedicated coordination**, **consis
 3. **Hot-Key Detection & Key Salting / L1:** Nodes track top-K keys via Count-Min Sketch; hot keys are either replicated across $K$ salted keys (`key#0..key#9`) or pushed to app-tier L1 caches.
 4. **CDC-Driven Cache Invalidation (Debezium + Kafka):** Instead of relying solely on app-side `DELETE(key)` (which can fail after a DB commit), a Change Data Capture stream asynchronously invalidates stale keys across regions.
 
+**Step 1: Coordinated Hash Ring & L1/Singleflight**
+
 ```mermaid
-flowchart LR
+flowchart TD
   COORD["Config Coordinator (etcd / Health)"] -- "Push Ring Epoch" --> APP["App Fleet (Smart Client + L1)"]
   APP -- "Consistent Hash + vnodes" --> RING["80 Primary Shards (AZ-a/b/c)"]
   RING -. "Async Repl" .-> REPS["80 Replica Shards (Cross-AZ)"]
   APP -- "Singleflight + Rate Limit" --> DB[("Sharded Database")]
-  DB -- "Binlog CDC" --> K["Kafka Invalidation Bus"]
-  K --> INV["Invalidation Workers"] --> RING
+```
+
+**Step 2: CDC-Driven Cache Invalidation**
+
+```mermaid
+flowchart TD
+  DB[("Sharded Database")] -- "Binlog CDC" --> K["Kafka Invalidation Bus"]
+  K --> INV["Invalidation Workers"] --> RING["80 Primary Shards"]
 ```
 
 ---
@@ -202,38 +210,35 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**Step 1: Application Tier & Control Plane**
+
 ```mermaid
-flowchart LR
-  subgraph APP_TIER["Application Tier"]
-    SVC["Microservice Pods (Smart Client + L1)"]
-    SF["Singleflight Coalescer"]
-    SVC --> SF
-  end
+flowchart TD
+  ETCD["Coordinator (etcd + Health)"] -- "Topology Epoch" --> SVC["Microservice Pods (Smart Client + L1)"]
+  CMS["Hot-Key Monitor (CMS)"] --> SVC
+  SVC --> SF["Singleflight Coalescer"]
+  SF -- "Miss (Rate-Limited)" --> DB[("Sharded Primary DB")]
+```
 
-  subgraph CONTROL["Control Plane"]
-    ETCD["Coordinator (etcd + Health Probes)"]
-    CMS["Hot-Key Monitor (Count-Min Sketch)"]
-  end
+**Step 2: Multi-AZ Sharded Cache Plane (160 Nodes)**
 
-  subgraph DATA_PLANE["Cache Cluster (160 Nodes, 3 AZs)"]
-    S1P["Shard 1 Primary"] -. "Repl" .-> S1R["Shard 1 Replica"]
-    S2P["Shard 2 Primary"] -. "Repl" .-> S2R["Shard 2 Replica"]
-    SNP["Shard N Primary"] -. "Repl" .-> SNR["Shard N Replica"]
-  end
+```mermaid
+flowchart TD
+  SVC["Microservice Pods"] -- "1-Hop TCP Pipeline" --> S1P["Shard 1 Primary"]
+  SVC --> S2P["Shard 2 Primary"]
+  SVC --> SNP["Shard N Primary"]
+  S1P -. "Repl" .-> S1R["Shard 1 Replica"]
+  S2P -. "Repl" .-> S2R["Shard 2 Replica"]
+  SNP -. "Repl" .-> SNR["Shard N Replica"]
+```
 
-  subgraph BACKING["Source of Truth & Invalidation"]
-    DB[("Sharded Primary DB")]
-    CDC["CDC Stream (Kafka)"]
-    INV["Cache Invalidator"]
-    DB --> CDC --> INV
-  end
+**Step 3: Source of Truth & CDC Invalidation**
 
-  ETCD -- "Topology Epoch" --> SVC
-  SVC -- "1-Hop TCP Pipeline" --> S1P
-  SVC --> S2P
-  SVC --> SNP
-  SF -- "Miss (Rate-Limited)" --> DB
-  INV -- "DELETE key" --> DATA_PLANE
+```mermaid
+flowchart TD
+  DB[("Sharded Primary DB")] --> CDC["CDC Stream (Kafka)"]
+  CDC --> INV["Cache Invalidator"]
+  INV -- "DELETE key" --> CACHE["Cache Cluster (160 Nodes)"]
 ```
 
 ### End-to-End Cache-Aside, Singleflight & Invalidation Sequence
@@ -241,24 +246,16 @@ flowchart LR
 ```mermaid
 sequenceDiagram
   autonumber
-  participant C1 as App Pod 1 (Request A)
-  participant C2 as App Pod 1 (Request B)
-  participant Cache as Cache Shard (Consistent Hash)
-  participant DB as Backing Database
+  participant Pod as App Pod (Req A & B)
+  participant Cache as Cache Shard
+  participant DB as Backing DB
 
-  par Concurrent Misses on Same Key
-    C1->>Cache: GET user:42
-    Cache-->>C1: MISS
-  and
-    C2->>Cache: GET user:42
-    Cache-->>C2: MISS
-  end
-
-  Note over C1,C2: Singleflight coalesces both callers into 1 DB query
-  C1->>DB: SELECT * FROM users WHERE id = 42
-  DB-->>C1: Row {id: 42, name: "Ada"}
-  C1->>Cache: SET user:42 {..} EX (3600 + rand_jitter)
-  C1-->>C2: Share loaded value in-process
+  Pod->>Cache: Concurrent GET user:42 (Req A & B)
+  Cache-->>Pod: MISS
+  Note over Pod: Singleflight coalesces Req A & B into 1 DB query
+  Pod->>DB: SELECT * FROM users WHERE id = 42
+  DB-->>Pod: Row {id: 42, name: "Ada"}
+  Pod->>Cache: SET user:42 {..} EX (3600 + rand_jitter)
 ```
 
 ---

@@ -158,7 +158,7 @@ At 100–1,000 users (< 10 QPS, < 5,000 hotels), a single transactional database
 3. **Synchronous Payment Call:** Inside or right after the DB hold, calls Stripe/Adyen synchronously.
 
 ```mermaid
-flowchart LR
+flowchart TD
   U["Guests (100 - 1K)"] --> API["Monolith Web App"]
   API --> DB[("Single PostgreSQL (PostGIS + Inventory)")]
   API --> PAY["Payment Gateway"]
@@ -182,13 +182,22 @@ At 10K–100K users (50K search QPS, 500 bookings/s), we decouple **Search** fro
    - Step B: Call Payment Gateway *outside* any DB transaction/lock.
    - Step C: On success, `UPDATE bookings SET status='CONFIRMED'`. On failure/timeout, an expiry worker releases the held nights.
 
+**Search & CDC Projection Path**
+
 ```mermaid
-flowchart LR
+flowchart TD
   U["Guests (10K - 100K)"] --> GW["API Gateway"]
   GW --> SS["Search Service"] --> ES[("Elasticsearch + Redis Bitmap")]
-  GW --> BS["Booking Service"]
+  DB[("PostgreSQL Primary")] -->|"Debezium CDC"| K["Kafka"]
+  K --> SYNC["Index Updater"] --> ES
+```
+
+**Hold-then-Pay Booking Path**
+
+```mermaid
+flowchart TD
+  GW["API Gateway"] --> BS["Booking Service"]
   BS --> DB[("PostgreSQL Primary")]
-  DB -->|"Debezium CDC"| K["Kafka"] --> SYNC["Index Updater"] --> ES
   BS --> PAY["Payment Gateway"]
   EXP["Hold Expiry Worker"] --> DB
 ```
@@ -208,16 +217,25 @@ At 1M–10M+ users (1M hotels, 500K search QPS, 5K peak bookings/s), we shard th
 2. **Idempotency & Row-Ordering:** Require `Idempotency-Key` on `POST /v1/bookings` (stored on the same `hotel_id` shard) to prevent double-charging on mobile network retries. Sort multi-night updates by `stay_date ASC` to guarantee zero deadlocks.
 3. **Multi-Region Search & Edge Caching:** Geo-replicated Elasticsearch clusters and Redis availability caches in US, EU, and APAC serve 500K QPS locally with < 2s CDC replication lag.
 
+**Step 1: Geo-Distributed Search & Sharded Booking**
+
 ```mermaid
-flowchart LR
+flowchart TD
   U["Guests (10M+)"] --> CDN["Global CDN / GeoDNS"]
-  CDN --> SS["Regional Search Service"] --> ES[("Regional Elasticsearch + Redis")]
-  CDN --> BS["Booking Router (Shard by hotel_id)"]
-  BS --> SH1[("Inventory Shard 1..16")]
-  BS --> SH2[("Inventory Shard 17..32")]
-  SH1 --> CDC["Debezium + Kafka"] --> ES
-  SH2 --> CDC
-  BS --> PAY["Payment Orchestrator"]
+  CDN --> SS["Regional Search<br/>(ES + Redis)"]
+  CDN --> BS["Booking Router<br/>(by hotel_id)"]
+  BS --> SH1[("Inventory<br/>Shard 1..16")]
+  BS --> SH2[("Inventory<br/>Shard 17..32")]
+  BS --> PAY["Payment<br/>Orchestrator"]
+```
+
+**Step 2: Cross-Region CDC Inventory Sync**
+
+```mermaid
+flowchart TD
+  SH1[("Inventory Shard 1..16")] --> CDC["Debezium + Kafka"]
+  SH2[("Inventory Shard 17..32")] --> CDC
+  CDC --> ES[("Regional Elasticsearch + Redis")]
 ```
 
 ---
@@ -226,61 +244,72 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**Step 1: Read Path (500K Search QPS)**
+
 ```mermaid
-flowchart TB
-  subgraph EdgeSearch["Read Path: 500K Search QPS (Eventual)"]
-    U["Guest"] --> CDN["Edge / Rate Limiter"]
-    CDN --> SS["Search Service"]
-    SS --> RC[("Redis Geo + Bitmap Cache")]
-    SS --> ES[("Elasticsearch Cluster")]
-  end
+flowchart TD
+  U["Guest"] --> CDN["Edge / Rate Limiter"]
+  CDN --> SS["Search Service"]
+  SS --> RC[("Redis Geo + Bitmap Cache")]
+  SS --> ES[("Elasticsearch Cluster")]
+```
 
-  subgraph BookingCore["Write Path: 5K Bookings/s (Strong ACID)"]
-    CDN --> BS["Booking Service"]
-    BS --> IDEM["Idempotency Check"]
-    BS --> SH[("Inventory DB (32 Shards by hotel_id)")]
-    BS --> PAY["Payment Service"]
-    EXP["Expiry Sweeper (TTL 10m)"] --> SH
-  end
+**Step 2: Write Path (5K Bookings/s ACID)**
 
-  SH -->|"WAL / Debezium CDC"| K["Kafka"]
+```mermaid
+flowchart TD
+  CDN["Edge / Rate Limiter"] --> BS["Booking Service"]
+  BS --> IDEM["Idempotency<br/>Check"]
+  BS --> SH[("Inventory DB<br/>(32 Shards)")]
+  BS --> PAY["Payment<br/>Service"]
+  EXP["Expiry Sweeper<br/>(TTL 10m)"] --> SH
+```
+
+**Step 3: CDC Availability Projection**
+
+```mermaid
+flowchart TD
+  SH[("Inventory DB")] -->|"WAL / Debezium CDC"| K["Kafka"]
   K --> PROJ["Availability Projector"]
-  PROJ --> RC
-  PROJ --> ES
+  PROJ --> RC[("Redis Bitmap Cache")]
+  PROJ --> ES[("Elasticsearch Cluster")]
 ```
 
 ### End-to-End Multi-Night Booking Sequence Diagram
+
+**Flow A: Atomic Multi-Night Hold (Single Shard)**
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant U as Guest
   participant BS as Booking Service
-  participant SH as Inventory Shard (hotel_id)
-  participant PAY as Payment Service
-  participant K as Kafka CDC
+  participant SH as Inventory Shard
 
-  U->>BS: POST /v1/bookings (Idempotency-Key: k1, Dec 1-4)
-  BS->>SH: BEGIN TX
-  BS->>SH: Check idempotency_key = k1 (none)
-  loop For each night in [Dec 1, Dec 2, Dec 3] (sorted ASC)
-    BS->>SH: UPDATE room_inventory SET reserved = reserved + 1 WHERE ... AND reserved < total + overbook
-  end
-  alt All 3 nights affected 1 row
-    BS->>SH: INSERT bookings (status=HELD, expires_at=now+10m)
-    BS->>SH: COMMIT TX
-    SH-->>K: CDC Event (InventoryUpdated)
-    BS->>PAY: Authorize & Capture Card (outside DB lock!)
-    alt Payment Succeeded
-      BS->>SH: UPDATE bookings SET status=CONFIRMED
-      BS-->>U: 201 Created (Booking Confirmed)
-    else Payment Failed
-      BS->>SH: BEGIN TX -> Decrement reserved (3 nights) -> status=CANCELLED -> COMMIT
-      BS-->>U: 402 Payment Required
-    end
-  else Any night had 0 rows affected (Sold Out)
-    BS->>SH: ROLLBACK TX
-    BS-->>U: 409 Conflict (Sold out on Dec 2)
+  U->>BS: POST /v1/bookings (IdemKey k1, Dec 1-4)
+  BS->>SH: BEGIN TX + check idempotency_key = k1
+  BS->>SH: UPDATE room_inventory [Dec 1..3] (sorted ASC)
+  Note over SH: If any night sold out -> ROLLBACK & 409 Conflict
+  BS->>SH: INSERT bookings (HELD, +10m) + COMMIT
+  Note over SH: Emit CDC InventoryUpdated to Kafka
+```
+
+**Flow B: External Payment & Confirm or Compensate**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant BS as Booking Service
+  participant PAY as Payment Service
+  participant SH as Inventory Shard
+
+  BS->>PAY: Authorize & Capture Card (outside DB lock!)
+  alt Payment Succeeded
+    BS->>SH: UPDATE bookings SET status=CONFIRMED
+    Note over BS: Return 201 Created to Guest
+  else Payment Failed
+    BS->>SH: BEGIN TX -> Decrement reserved -> CANCELLED -> COMMIT
+    Note over BS: Return 402 Payment Required to Guest
   end
 ```
 

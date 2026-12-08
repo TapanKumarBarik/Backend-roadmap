@@ -135,9 +135,9 @@ At 100–1,000 users (~50–200 concurrent documents), simplicity wins. We build
 3. **Single PostgreSQL Database:** Stores `documents`, `permissions`, `operations` (append-only table), and `snapshots`.
 
 ```mermaid
-flowchart LR
+flowchart TD
   C1["Client A (Browser)"] -- "WS: OP_SUBMIT" --> M["Monolith App + WS Server"]
-  C2["Client B (Browser)"] -- "WS: OP_BROADCAST" --> M
+  C2["Client B (Browser)"] <-- "WS: OP_BROADCAST" --> M
   M -- "1. Check ACL + Append Op" --> PG[("Single PostgreSQL DB")]
   M -- "2. Periodic Snapshot" --> PG
 ```
@@ -160,13 +160,21 @@ To scale to 100K users (~50K concurrent docs), we decouple **connection terminat
 4. **Write-Behind Kafka + Batch Persister:** Session servers push ops to an in-memory/Kafka buffer and batch-write to PostgreSQL/Cassandra + S3 snapshots asynchronously.
 5. **PostgreSQL Read Replicas + Redis ACL Cache:** Offload `GET /docs/{id}` metadata and permission checks.
 
+**Connection Routing & OT Session**
+
 ```mermaid
-flowchart LR
+flowchart TD
   C["Clients (100K)"] --> GW["Stateless WS Gateway"]
   GW -- "Lookup doc_id owner" --> RT["Router (Redis Hash Ring)"]
   GW -- "Route by doc_id" --> SS["Session Server Pool (OT + RAM)"]
   SS -- "ACL Check" --> RC[("Redis ACL Cache")]
-  SS -- "Async Op Batch" --> K["Kafka Op Stream"]
+```
+
+**Async Persistence Pipeline**
+
+```mermaid
+flowchart TD
+  SS["Session Server Pool"] -- "Async Op Batch" --> K["Kafka Op Stream"]
   K --> PW["Persistence Workers"]
   PW --> DB[("PostgreSQL Primary + Replicas")]
   PW --> S3[("S3 Snapshots")]
@@ -189,34 +197,30 @@ At 10M active documents (20M ops/s), we shard every layer by `doc_id` and isolat
 3. **Viewer Fan-Out Tree (Pub/Sub):** Read-only viewers (>100 on a viral doc) do not connect to the Session Server. They subscribe to a stateless Pub/Sub fan-out tier fed by the Session Server.
 4. **Multi-Region Routing (GeoDNS + Home Region):** Each document has a **home region** (where its creator resides) to keep its single OT sequencer local; cross-region editors connect via edge PoPs over private backbone links.
 
+**Global Edge & Document Home Routing**
+
 ```mermaid
-flowchart TB
-  subgraph Edge["Global Edge & Gateways"]
-    E1["US-East WS Gateway"]
-    E2["EU-West WS Gateway"]
-  end
+flowchart TD
+  E1["US-East WS Gateway"] --> DIR["etcd / Consistent Hash Directory"]
+  E2["EU-West WS Gateway"] -- "Backbone Tunnel" --> DIR
+  DIR --> SS["Sharded Session Servers<br/>(500 nodes)"]
+```
 
-  subgraph HomeRegion["Document Home Region (e.g., US-East)"]
-    DIR["etcd / Consistent Hash Directory"]
-    SS["Sharded Session Servers (500 nodes)"]
-    PUB["Pub/Sub Fan-Out (Viewers)"]
-  end
+**Partitioned Storage**
 
-  subgraph Storage["Partitioned Storage"]
-    CAS[("Cassandra Op Log (by doc_id, rev)")]
-    S3[("S3 Snapshots (every 200 ops)")]
-    PG[("Sharded Postgres (Metadata + ACL)")]
-  end
+```mermaid
+flowchart TD
+  SS["Sharded Session Servers"] --> CAS[("Cassandra Op Log<br/>(by doc_id, rev)")]
+  SS --> S3[("S3 Snapshots<br/>(every 200 ops)")]
+  SS --> PG[("Sharded Postgres<br/>(Metadata + ACL)")]
+```
 
-  E1 --> DIR
-  E2 -- "Backbone Tunnel" --> DIR
-  DIR --> SS
-  SS --> CAS
-  SS --> S3
-  SS --> PG
-  SS --> PUB
-  PUB --> E1
-  PUB --> E2
+**Viewer Fan-Out**
+
+```mermaid
+flowchart TD
+  SS["Sharded Session Servers"] --> PUB["Pub/Sub Fan-Out (Viewers)"]
+  PUB --> EW["US-East & EU-West WS Gateways"]
 ```
 
 ---
@@ -225,44 +229,71 @@ flowchart TB
 
 In production, every component has a single responsibility: gateways hold sockets, session servers serialize and transform edits, Cassandra/S3 guarantee durability, and Pub/Sub scales presence and read-only viewers.
 
+**1. Editor & OT Authority Path**
+
 ```mermaid
-flowchart LR
+flowchart TD
   A["Editor A"] -- "1. WS OP_SUBMIT" --> GW["Edge WS Gateway"]
-  B["Editor B"] -- "6. WS OP_BROADCAST" --> GW
-  V["1000 Viewers"] -- "Read-Only Stream" --> PUB["Viewer Pub/Sub Tier"]
-  GW -- "2. Route via doc_id" --> SS["Session Server (OT Authority)"]
+  B["Editor B"] <-- "6. WS OP_BROADCAST" --> GW
+  GW -- "2. Route via doc_id" --> SS["Session Server<br/>(OT Authority)"]
   SS -- "3. Transform + Assign Rev" --> SS
-  SS -- "4. Sync Append" --> WAL[("Kafka / Cassandra Op Log")]
-  WAL -- "Async Compact (200 ops)" --> SNP[("S3 Zstd Snapshots")]
-  SS -- "5. Broadcast Transformed Op" --> GW
-  SS -- "5b. Fan-out" --> PUB
   SS -- "Ephemeral Cursors" --> PR["In-Memory Presence"]
+```
+
+**2. Durability & Read-Only Viewer Fan-Out**
+
+```mermaid
+flowchart TD
+  SS["Session Server"] -- "4. Sync Append" --> WAL[("Kafka / Cassandra Op Log")]
+  WAL -- "Async Compact (200 ops)" --> SNP[("S3 Zstd Snapshots")]
+  SS -- "5. Fan-out" --> PUB["Viewer Pub/Sub Tier"]
+  PUB -- "Read-Only Stream" --> V["1000 Viewers"]
 ```
 
 ### End-to-End Concurrent Edit Sequence (Alice & Bob)
 
+**Step 1: Alice's Edit Wins Rev 11**
+
 ```mermaid
 sequenceDiagram
+  autonumber
   participant A as Alice (rev 10)
-  participant GW as WS Gateway
-  participant SS as Session Server (rev 10)
+  participant SS as Session Server
   participant DB as Op Log (Cassandra)
-  participant B as Bob (rev 10)
 
-  Note over A,B: Document state at rev 10 is "AC"
-  A->>GW: OP_SUBMIT(base_rev=10, insert(1, "B"))
-  B->>GW: OP_SUBMIT(base_rev=10, insert(2, "D"))
-  GW->>SS: Forward Alice op (arrives 1st)
+  Note over A,SS: Document state at rev 10 is "AC"
+  A->>SS: OP_SUBMIT(base_rev=10, insert(1, "B"))
   SS->>DB: Append(rev=11, insert(1, "B"))
   DB-->>SS: Durable ACK
   SS-->>A: OP_ACK(rev=11)
-  SS-->>B: OP_BROADCAST(rev=11, insert(1, "B"))
+```
 
-  GW->>SS: Forward Bob op (arrives 2nd, base_rev=10)
-  Note over SS: Bob missed rev 11! Transform insert(2,"D") against insert(1,"B") -> insert(3,"D")
+**Step 2: Bob's Concurrent Edit Transformed to Rev 12**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant B as Bob (rev 10)
+  participant SS as Session Server
+  participant DB as Op Log (Cassandra)
+
+  B->>SS: OP_SUBMIT(base_rev=10, insert(2, "D"))
+  Note over SS: Transform insert(2,"D") vs insert(1,"B") -> insert(3,"D")
   SS->>DB: Append(rev=12, insert(3, "D"))
   DB-->>SS: Durable ACK
-  SS-->>B: OP_ACK(rev=12, transformed=insert(3, "D"))
+  SS-->>B: OP_ACK(rev=12, insert(3, "D"))
+```
+
+**Step 3: Broadcast Convergence to "ABCD"**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant SS as Session Server
+  participant A as Alice
+  participant B as Bob
+
+  SS-->>B: OP_BROADCAST(rev=11, insert(1, "B"))
   SS-->>A: OP_BROADCAST(rev=12, insert(3, "D"))
   Note over A,B: Both Alice and Bob converge to "ABCD" at rev 12
 ```
@@ -314,17 +345,29 @@ During a partial network partition in a real-world collaborative editor cluster,
 - `SS-1` woke up from its GC pause, unaware it had lost ownership, accepted Alice's edit, and *also* wrote `rev=412` (overwriting Bob's op in a non-conditional `INSERT`).
 - Clients diverged permanently until manual intervention.
 
+**Step 1: GC Pause & Lease Reassignment**
+
 ```mermaid
 sequenceDiagram
-  participant SS1 as Old Session Server (GC Pause)
+  participant SS1 as Old Session (GC Pause)
   participant ETCD as Coordinator (etcd)
   participant SS2 as New Session Server
-  participant DB as Op Log (CAS)
 
   Note over SS1: Holds lease epoch=1
   SS1--xETCD: Heartbeat missed (12s GC)
   ETCD->>SS2: Grant lease epoch=2 for doc_8841
-  SS2->>DB: Write(rev=412, epoch=2) -> OK
+```
+
+**Step 2: Fencing Epoch Rejects Stale Write**
+
+```mermaid
+sequenceDiagram
+  participant SS2 as New Session (epoch=2)
+  participant DB as Op Log (CAS)
+  participant SS1 as Old Session (epoch=1)
+
+  SS2->>DB: Write(rev=412, epoch=2)
+  DB-->>SS2: OK
   Note over SS1: Wakes up! Still thinks epoch=1
   SS1->>DB: Write(rev=412, epoch=1)
   DB-->>SS1: REJECT (Stale epoch 1 < 2)

@@ -120,7 +120,7 @@ At 1,000 users and 10,000 items (~1 QPS), you do **not** deploy a Two-Tower neur
 2. **PostgreSQL + Cron Job:** A nightly SQL/Python job computes item-item co-occurrence counts (`also_watched`) and caches top lists in a table.
 
 ```mermaid
-flowchart LR
+flowchart TD
   U["1K Users"] --> API["Monolith Recs API"]
   API -- "Query Trending + Co-Occurrence" --> PG[("PostgreSQL")]
   J["Nightly Batch Job"] -- "Compute Item-Item Matrix" --> PG
@@ -142,15 +142,23 @@ At 100K users and 1M items (~100 QPS), we introduce the **Two-Stage Funnel**, **
 3. **Lightweight Ranker (GBDT / Small MLP):** Scores the 500 candidates in ~20 ms using ONNX Runtime inside the ranking service.
 4. **Kafka Event Pipeline:** Streams clicks/impressions to update Redis real-time counters and archive to S3 for daily retraining.
 
+**Online Serving Funnel**
+
 ```mermaid
-flowchart LR
+flowchart TD
   U["100K Users"] --> RS["Recs Orchestrator"]
   RS --> CG["Candidate Gen (HNSW + Trending)"]
   CG -- "500 IDs" --> RK["ONNX Ranker Service"]
   RD[("Redis Online Feature Store")] -- "MGET Features" --> RK
   RK --> U
-  RS -- "Log Impressions" --> K["Kafka"]
-  K --> FL["Stream Aggregator"] --> RD
+```
+
+**Async Event & Training Pipeline**
+
+```mermaid
+flowchart TD
+  RS["Recs Orchestrator"] -- "Log Impressions" --> K["Kafka"]
+  K --> FL["Stream Aggregator"] --> RD[("Redis Feature Store")]
   K --> S3[("S3 Training Lake")]
 ```
 
@@ -170,67 +178,70 @@ At 100M DAU (10M items, 35K peak QPS), we parallelize retrieval across specializ
 3. **Sharded Feature Store + Local Request Cache:** Item features (shared across users) are cached in local RAM on Ranker pods for 60s, cutting Redis `MGET` traffic by **90%**.
 4. **Streaming Feature Pipeline (Flink):** Updates 5-minute sliding window user/item engagement counts in < 10 seconds.
 
+**Stage 1: Parallel Retrieval (30ms Budget)**
+
 ```mermaid
-flowchart TB
+flowchart TD
   U["100M DAU"] --> RS["Recs Orchestrator (200ms Budget)"]
+  RS --> ANN["Two-Tower<br/>ANN"]
+  RS --> I2I["Item-to-<br/>Item"]
+  RS --> TR["Geo-<br/>Trending"]
+  RS --> FOL["Followed"]
+```
 
-  subgraph Retrieval["Stage 1: Parallel Retrieval (30ms)"]
-    ANN["Two-Tower ANN (Faiss)"]
-    I2I["Item-to-Item"]
-    TR["Geo-Trending"]
-    FOL["Followed Creators"]
-  end
+**Stage 2: Feature Hydration & GPU Ranking (80ms Budget)**
 
-  subgraph Ranking["Stage 2: Feature Hydration & GPU Ranking (80ms)"]
-    FS[("Sharded Redis Feature Store")]
-    L1["L1 Fast Filter (600 to 150)"]
-    L2["L2 Deep Ranker (Triton GPU)"]
-  end
-
-  subgraph Post["Stage 3: Re-Rank & Feedback (20ms)"]
-    RR["Diversity + Seen Bloom Filter + Rules"]
-    FB["Fallback Popular Cache"]
-  end
-
-  RS --> Retrieval
-  Retrieval --> L1
-  FS --> L2
+```mermaid
+flowchart TD
+  CAND["600 Candidates"] --> L1["L1 Fast Filter (600 to 150)"]
+  FS[("Sharded Redis Feature Store")] --> L2["L2 Deep Ranker (Triton GPU)"]
   L1 --> L2
-  L2 --> RR
-  RR --> U
-  RS -. "On Timeout" .-> FB
+```
+
+**Stage 3: Re-Rank & Feedback (20ms Budget)**
+
+```mermaid
+flowchart TD
+  L2["L2 Deep Ranker (Triton GPU)"] --> RR["Diversity + Seen Bloom Filter + Rules"]
+  RR --> U["100M DAU"]
 ```
 
 ---
 
 ## 7. Final Full Production Architecture & End-to-End Flows
 
+**1. Online Serving Funnel**
+
 ```mermaid
-flowchart LR
+flowchart TD
   U["User Request"] --> RS["Recs Service"]
-  RS --> CG["Candidate Gen: ANN + Trending + Followed"]
+  RS --> CG["Candidate Gen (ANN + Trending + Followed)"]
   CG -- "500 Candidates" --> RK["GPU Ranking Model"]
   FS[("Online Feature Store")] -- "User + Item Features" --> RK
-  RK -- "Scored List" --> RR["Re-Rank: Diversity + Seen Filter + Rules"]
+  RK -- "Scored List" --> RR["Re-Rank (Diversity + Seen Filter)"]
   RR --> U
-  RS -- "Log Serving Features + Impressions" --> EV["Kafka Event Stream"]
-  EV --> FL["Flink (10s Real-Time Features)"] --> FS
-  EV --> DL[("S3 Data Lake")] --> TR["Distributed Training"] --> MR["Model Registry"] --> RK
+```
+
+**2. Real-Time & Offline Training Loop**
+
+```mermaid
+flowchart TD
+  RS["Recs Service"] -- "Log Features + Impressions" --> EV["Kafka Event Stream"]
+  EV --> FL["Flink (10s Real-Time Features)"] --> FS[("Online Feature Store")]
+  EV --> DL[("S3 Data Lake")] --> TR["Distributed Training + Model Registry"]
+  TR --> RK["GPU Ranking Model"]
 ```
 
 ### End-to-End Request & Latency Budget Sequence
 
+**Step 1: Parallel Retrieval & User Context (35ms)**
+
 ```mermaid
 sequenceDiagram
-  participant U as User App
   participant RS as Recs Orchestrator
   participant CG as Candidate Generators
   participant FS as Online Feature Store
-  participant RK as GPU Ranker
-  participant RR as Re-Ranker
-  participant K as Kafka
 
-  U->>RS: GET /v1/recommendations?user_id=u_1
   par Parallel Retrieval (Budget: 35ms)
     RS->>CG: Fetch ANN(u_1), Trending, Followed
     CG-->>RS: 500 unique candidate IDs
@@ -238,16 +249,35 @@ sequenceDiagram
     RS->>FS: GET user:u_1 (history, seen_bloom, 10m_clicks)
     FS-->>RS: User features
   end
+```
 
-  RS->>FS: MGET item features for 500 IDs (Budget: 20ms)
+**Step 2: Feature Hydration & GPU Scoring (90ms)**
+
+```mermaid
+sequenceDiagram
+  participant RS as Recs Orchestrator
+  participant FS as Online Feature Store
+  participant RK as GPU Ranker
+
+  RS->>FS: MGET item features for 500 IDs (20ms)
   FS-->>RS: Item feature vectors
-  RS->>RK: Batch Score(user, 500 items) (Budget: 70ms)
+  RS->>RK: Batch Score(user, 500 items) (70ms)
   RK-->>RS: 500 predicted engagement scores
+```
 
-  RS->>RR: Apply seen filter, creator diversity, policy (Budget: 15ms)
+**Step 3: Re-Rank, Response & Async Log (15ms)**
+
+```mermaid
+sequenceDiagram
+  participant U as User App
+  participant RS as Recs Orchestrator
+  participant RR as Re-Ranker
+
+  U->>RS: GET /v1/recommendations?user_id=u_1
+  RS->>RR: Apply seen filter, creator diversity, policy (15ms)
   RR-->>RS: Final 30 items
   RS-->>U: 200 OK (30 items)
-  RS-)K: Async log(request_id, user, 30 items, serving_features)
+  Note over RS: Async log to Kafka (request_id, user, 30 items, serving_features)
 ```
 
 ---

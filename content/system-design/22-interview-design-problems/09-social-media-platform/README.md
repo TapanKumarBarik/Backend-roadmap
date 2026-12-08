@@ -132,7 +132,7 @@ At 100–1,000 users, a modular monolith backed by a single PostgreSQL instance 
 3. **Media files** are uploaded directly to **S3** via pre-signed URLs.
 
 ```mermaid
-flowchart LR
+flowchart TD
   C["Web / Mobile Client"] --> M["Social Monolith"]
   M -- "SQL + FTS" --> PG[("Single PostgreSQL")]
   C -- "Media Upload" --> S3[("S3 + CDN")]
@@ -152,15 +152,34 @@ At 10K–100K users, we split the monolith's hottest bottlenecks—**search**, *
 2. **Async Like Counter Pipeline:** `POST /like` writes `(post_id, user_id)` to the `likes` store/log and pushes a `+1` event to **RabbitMQ/Kafka**. A **Counter Aggregator** flushes summed increments every 1 second.
 3. **Dedicated Search Cluster:** A **Change Data Capture (CDC)** / Debezium worker streams new `posts` and `users` into **Elasticsearch** so search queries never touch PostgreSQL.
 
+**1. Core API & Graph Caching**
+
 ```mermaid
-flowchart LR
+flowchart TD
   C["Client"] --> GW["API Gateway"]
-  GW --> Core["Core API (Users/Posts/Graph)"] --> PGP[("Postgres Primary")]
+  GW --> Core["Core API (Users/Posts/Graph)"]
+  Core --> PGP[("Postgres Primary")]
   Core --> PGR[("Postgres Read Replica")]
   Core --> RC[("Redis Cache")]
-  GW --> Int["Interaction Service"] --> K["Kafka (Like Events)"] --> Agg["Counter Aggregator"] --> PGP
-  PGP -- "CDC Stream" --> ES[("Elasticsearch Cluster")]
-  GW --> SS["Search Service"] --> ES
+```
+
+**2. Async Like Counter Pipeline**
+
+```mermaid
+flowchart TD
+  GW["API Gateway"] --> Int["Interaction Service"]
+  Int --> K["Kafka (Like Events)"]
+  K --> Agg["Counter Aggregator"]
+  Agg --> PGP[("Postgres Primary")]
+```
+
+**3. CDC & Dedicated Search**
+
+```mermaid
+flowchart TD
+  PGP[("Postgres Primary")] -- "CDC Stream" --> ES[("Elasticsearch Cluster")]
+  GW["API Gateway"] --> SS["Search Service"]
+  SS --> ES
 ```
 
 **What breaks at 1M users:**
@@ -178,17 +197,35 @@ At 1M–500M+ DAU, we decompose into independent domain services, each with shar
 3. **Sharded Posts & Likes Stores:** `posts` and `(post_id, user_id)` like-dedup sets are sharded across Cassandra/ScyllaDB or Vitess. Hot like counters use **16-way sharded counters** in Redis + periodic DB flush.
 4. **Multi-Region Read-Local / Write-Routed:** Users read feeds, profiles, and search from their nearest region; strongly consistent graph writes (`follow`/`block`) route to the home shard's primary region.
 
+**1. Sharded Graph, Posts & Feed Services**
+
 ```mermaid
-flowchart LR
+flowchart TD
   C["Client"] --> GW["Global Edge / API Gateway"]
-  GW --> GS["Graph Service"] --> TAO[("Graph Cache")] --> GDB[("Sharded Graph DB")]
-  GW --> PS["Post Service"] --> PDB[("Sharded Posts DB")]
-  GW --> IS["Interaction Service"] --> K["Kafka"]
-  K --> AGG["Stream Aggregator (Flink/Workers)"] --> CDB[("Sharded Counters")]
-  PDB -- "CDC" --> K
-  K --> IDX["Search Indexer"] --> ES[("Sharded Search Cluster")]
-  GW --> SS["Search Service"] --> ES
-  GW --> FS["Feed Service"] --> FC[("Feed Cache")]
+  GW --> GS["Graph Service<br/>-> Cache / DB"]
+  GW --> PS["Post Service<br/>-> Posts DB"]
+  GW --> FS["Feed Service<br/>-> Feed Cache"]
+```
+
+**2. Sharded Likes & Counter Pipeline**
+
+```mermaid
+flowchart TD
+  GW["API Gateway"] --> IS["Interaction Service"]
+  IS --> K["Kafka"]
+  K --> AGG["Stream Aggregator<br/>(Flink / Workers)"]
+  AGG --> CDB[("Sharded Counters")]
+```
+
+**3. CDC & Sharded Search**
+
+```mermaid
+flowchart TD
+  PDB[("Sharded Posts DB")] -- "CDC" --> K["Kafka"]
+  K --> IDX["Search Indexer"]
+  IDX --> ES[("Sharded Search Cluster")]
+  GW["API Gateway"] --> SS["Search Service"]
+  SS --> ES
 ```
 
 ---
@@ -197,59 +234,84 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**1. Client, CDN & Core Services**
+
 ```mermaid
-flowchart LR
+flowchart TD
   Client["Client App"] --> CDN["CDN (Media + Static)"]
   Client --> GW["API Gateway (Auth + Rate Limit)"]
-  GW --> UG["User & Graph Service"] --> GC[("Graph Cache")] --> GDB[("Sharded Graph DB")]
-  GW --> PS["Post Service"] --> PDB[("Sharded Posts DB")]
-  GW --> IS["Interaction Service"] --> LDB[("Likes Dedup Store")]
-  IS --> Bus["Kafka Event Bus"]
-  Bus --> Agg["Counter Aggregator"] --> CDB[("Sharded Counter Store")]
-  Bus --> FO["Feed Fan-Out"] --> FC[("Feed Cache")]
-  PDB -- "CDC" --> Bus
-  Bus --> Idx["Search Indexer"] --> Search[("OpenSearch Cluster")]
-  GW --> SS["Search Service"] --> Search
-  GW --> FS["Feed Service"] --> FC
-  SS -- "Read-Time Privacy Check" --> GC
+  GW --> UG["User & Graph<br/>-> Cache / DB"]
+  GW --> PS["Post Service<br/>-> Posts DB"]
+  GW --> IS["Interaction Svc<br/>-> Likes Dedup"]
+```
+
+**2. Event Bus, Counters & Feed Fan-Out**
+
+```mermaid
+flowchart TD
+  IS["Interaction Service"] --> Bus["Kafka Event Bus"]
+  Bus --> Agg["Counter Aggregator"]
+  Agg --> CDB[("Sharded Counter Store")]
+  Bus --> FO["Feed Fan-Out"]
+  FO --> FC[("Feed Cache")]
+```
+
+**3. CDC, Search & Read-Time Privacy**
+
+```mermaid
+flowchart TD
+  PDB[("Sharded Posts DB")] -- "CDC" --> Bus["Kafka Event Bus"]
+  Bus --> Idx["Search Indexer"]
+  Idx --> Search[("OpenSearch Cluster")]
+  GW["API Gateway"] --> SS["Search Service -> OpenSearch"]
+  SS -- "Privacy Check" --> GC[("Graph Cache")]
 ```
 
 ### End-to-End Interaction & Search Flow Sequence
 
+**Flow A1: Like Post — Idempotent Dedup**
+
 ```mermaid
 sequenceDiagram
-  participant U as User
-  participant GW as API Gateway
+  participant U as User / Gateway
   participant IS as Interaction Service
   participant LDB as Likes Dedup DB
+
+  U->>IS: POST /v1/posts/999/like (user_id=42)
+  IS->>LDB: INSERT (999, 42) IF NOT EXISTS
+  alt New Like
+    LDB-->>IS: Inserted -> emit like_incr to Kafka
+    IS-->>U: 200 OK (approx_count + 1)
+  else Already Liked
+    LDB-->>IS: Conflict (No-op) -> 200 OK (idempotent)
+  end
+```
+
+**Flow A2: Like Post — Micro-Batched Counter Flush**
+
+```mermaid
+sequenceDiagram
   participant K as Kafka
   participant AGG as Counter Aggregator
   participant CDB as Sharded Counter
-  participant SS as Search Service
+
+  K->>AGG: Micro-batch 1s window (+5,400 likes)
+  AGG->>CDB: INCRBY post:999:likes 5400
+  CDB-->>AGG: Updated
+```
+
+**Flow B: Search with Read-Time Privacy Filter**
+
+```mermaid
+sequenceDiagram
+  participant SS as User / Search Service
   participant ES as OpenSearch
   participant GC as Graph Cache
 
-  U->>GW: POST /v1/posts/999/like
-  GW->>IS: Forward (user_id=42, post_id=999)
-  IS->>LDB: INSERT (999, 42) IF NOT EXISTS
-  alt New Like
-    LDB-->>IS: Inserted
-    IS->>K: Emit like_incr(post_id=999)
-    IS-->>U: 200 OK (approx_count + 1)
-    K->>AGG: Micro-batch 1s window (+5,400 likes)
-    AGG->>CDB: INCRBY post:999:likes 5400
-  else Already Liked
-    LDB-->>IS: Conflict (No-op)
-    IS-->>U: 200 OK (idempotent)
-  end
-
-  U->>GW: GET /v1/search?q=system+design
-  GW->>SS: Search(viewer=42, q="system design")
-  SS->>ES: Query inverted index (top 50 post_ids)
+  SS->>ES: GET /v1/search?q=system+design (top 50)
   ES-->>SS: Candidate posts + author_ids
-  SS->>GC: Batch check blocks & private follows for viewer=42
-  GC-->>SS: Permitted subset
-  SS-->>U: 200 OK (filtered results)
+  SS->>GC: Batch check blocks & private follows
+  GC-->>SS: Permitted subset -> 200 OK
 ```
 
 ---

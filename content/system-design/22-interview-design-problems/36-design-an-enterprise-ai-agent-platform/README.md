@@ -119,13 +119,13 @@ At 100–1,000 users (< 500 runs/hour, ~15 concurrent runs), we build a clean, d
 4. **LLM Client:** Calls a single frontier model provider with a hardcoded `max_steps = 20` and `max_tokens = 100,000`.
 
 ```mermaid
-flowchart LR
+flowchart TD
   U["Users (100 - 1K)"] --> API["Agent API + Async Harness"]
-  API --> PG[("PostgreSQL (Run State + Traces)")]
-  API --> LLM["Single LLM Provider"]
-  API --> TG["Embedded Tool Validator"]
-  TG --> SB["Container Sandbox"]
-  TG --> EXT["Internal APIs / MCP"]
+  API --> PG[("PostgreSQL<br/>(Run State + Traces)")]
+  API --> LLM["Single LLM<br/>Provider"]
+  API --> TG["Embedded Tool<br/>Validator"]
+  TG --> SB["Container<br/>Sandbox"]
+  TG --> EXT["Internal APIs<br/>/ MCP"]
 ```
 
 ### What Breaks at 10K Users?
@@ -148,22 +148,27 @@ At 10K–100K users (10,000 runs/hour, ~333 concurrent runs), we separate the st
 4. **Redis Budget & Loop-Detection Cache:** Tracks atomic per-run and per-tenant spend and stores recent `(tool_name, args_hash)` signatures to detect infinite retry loops.
 5. **ClickHouse Trace Sink:** Offloads heavy append-only trace payloads from Postgres via Kafka.
 
+**1. Durable Run Queue & State Plane**
+
 ```mermaid
-flowchart LR
+flowchart TD
   U["Users (10K - 100K)"] --> GW["Run API Gateway"]
   GW --> Q["Durable Run Queue (Temporal / Kafka)"]
   Q --> HW["Stateless Harness Workers"]
+  HW --> RC[("Redis<br/>(Budgets + Loop)")]
+  HW --> PG[("Postgres<br/>Run State")]
+  HW -.-> CH[("ClickHouse<br/>Traces")]
+```
 
-  HW --> MG["Model Gateway (Cache + Routing + DLP)"]
+**2. Model & MCP Tool Gateways (HITL)**
+
+```mermaid
+flowchart TD
+  HW["Harness Workers"] --> MG["Model Gateway (Cache + Routing + DLP)"]
   HW --> TG["MCP Tool Gateway + OPA Policy"]
-  TG --> AP["Approval Queue (HITL)"]
-  TG --> SB["Firecracker / gVisor Sandbox"]
-  TG --> MCP["MCP Servers & Internal APIs"]
-
-  HW --> RC[("Redis (Budgets + Loop Cache)")]
-  HW --> PG[("Postgres Run State")]
-  HW -.-> CH[("ClickHouse Traces")]
-  AP --> U
+  TG --> AP["Approval<br/>Queue (HITL)"] --> U["Users"]
+  TG --> SB["Firecracker /<br/>gVisor"]
+  TG --> MCP["MCP Servers<br/>& APIs"]
 ```
 
 ### What Breaks at 1M Users?
@@ -185,21 +190,24 @@ At 1M–10M+ users (500K+ runs/hour, ~16K concurrent runs across thousands of en
 3. **Multi-Agent Hierarchical Bus & Context Compactor:** Sub-agents execute as child runs with scoped sub-budgets ($\le 25\%$ of parent budget) and return summarized artifacts rather than raw 50K-token logs.
 4. **Multi-Region Active-Active Control & Data Plane:** Geo-routes runs to regional clusters with multi-provider LLM failover (e.g., primary region Anthropic $\rightarrow$ secondary region Bedrock/Vertex).
 
+**1. Global Geo-Routing**
+
 ```mermaid
-flowchart LR
+flowchart TD
   U["Global Tenants (1M - 10M+)"] --> GLB["Global Geo-LB"]
   GLB --> R1["Region US-East Agent Cluster"]
   GLB --> R2["Region EU-West Agent Cluster"]
+```
 
-  subgraph R1 ["Region US-East"]
-    API1["Run API"] --> WFQ["Weighted Fair Scheduler (Interactive / Batch)"]
-    WFQ --> HW1["Harness Worker Pool (Sharded by run_id)"]
-    HW1 --> COMP["Context Compactor"]
-    HW1 --> MG1["Multi-Provider LLM Gateway"]
-    HW1 --> TG1["MCP Tool Gateway + OPA"]
-    TG1 --> VM["Warm Firecracker MicroVM Pool"]
-    HW1 --> ST1[("Sharded State Store")]
-  end
+**2. Regional Fair-Queued Harness (US-East)**
+
+```mermaid
+flowchart TD
+  API1["Run API"] --> WFQ["Weighted Fair Scheduler (Interactive / Batch)"]
+  WFQ --> HW1["Harness Worker Pool (by run_id)"]
+  HW1 --> COMP["Context Compactor"] --> MG1["LLM Gateway"]
+  HW1 --> TG1["MCP GW + OPA"] --> VM["Firecracker Pool"]
+  HW1 --> ST1[("Sharded State")]
 ```
 
 ---
@@ -208,28 +216,40 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**1. Ingestion, Fair Scheduling & Durable Harness**
+
 ```mermaid
-flowchart TB
-  U["User / Slack / CI Trigger"] --> EDGE["API Gateway (OIDC Auth, Tenant Context)"]
+flowchart TD
+  U["User / Slack / CI Trigger"] --> EDGE["API Gateway (OIDC, Tenant Context)"]
   EDGE --> SCHED["Fair-Queue Run Scheduler"]
   SCHED --> HARN["Durable Agent Harness Workers"]
-
-  HARN --> COMP["Context Compactor (Summarize Old Steps)"]
-  COMP --> MGW["Model Gateway (Routing, Prompt Cache, DLP)"]
-  HARN --> LOOP["Loop Detector & Atomic Budget Guard (Redis)"]
-  HARN --> TGW["MCP Tool Gateway"]
-
-  TGW --> OPA["Policy Engine (OPA) + Scoped OAuth"]
-  OPA -- "Read / Safe" --> MCP["MCP Servers / Internal APIs"]
-  OPA -- "Code Exec" --> VM["Firecracker MicroVM Sandbox"]
-  OPA -- "Write / Destructive" --> HITL["Human Approval Service"]
-  HITL --> U
-
   HARN --> STATE[("Run State Store (Checkpoints)")]
   HARN -.-> TRACE[("ClickHouse Traces + Eval Suite")]
 ```
 
+**2. Context Compaction, Model Gateway & Budget Guard**
+
+```mermaid
+flowchart TD
+  HARN["Durable Agent Harness"] --> COMP["Context Compactor (Summarize Old Steps)"]
+  COMP --> MGW["Model Gateway (Routing, Prompt Cache, DLP)"]
+  HARN --> LOOP["Loop Detector & Atomic Budget Guard (Redis)"]
+```
+
+**3. MCP Tool Gateway, OPA Policy & HITL**
+
+```mermaid
+flowchart TD
+  HARN["Durable Agent Harness"] --> TGW["MCP Tool Gateway"]
+  TGW --> OPA["Policy Engine (OPA) + Scoped OAuth"]
+  OPA -- "Read / Safe" --> MCP["MCP Servers /<br/>Internal APIs"]
+  OPA -- "Code Exec" --> VM["Firecracker<br/>MicroVM Sandbox"]
+  OPA -- "Write / Destructive" --> HITL["Human Approval<br/>Service"] --> U["User"]
+```
+
 ### End-to-End Bounded Loop & Approval Sequence
+
+**Step 1: Run Submission & Budget Reservation**
 
 ```mermaid
 sequenceDiagram
@@ -237,32 +257,44 @@ sequenceDiagram
   participant U as User
   participant API as Run API
   participant H as Harness Worker
-  participant B as Redis Budget
-  participant M as Model Gateway
-  participant T as MCP Tool Gateway
-  participant A as Approval Service
 
   U->>API: POST /v1/runs (goal, budget=$2.00)
   API-->>U: 202 Accepted (run_id)
-  H->>B: Reserve step budget + check max_steps
-  B-->>H: OK (remaining=$1.95)
+  API->>H: Dispatch run_id
+  H->>H: Reserve step budget in Redis ($1.95 left)
+```
+
+**Step 2: Read-Only Tool Execution & Checkpoint**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant H as Harness Worker
+  participant M as Model Gateway
+  participant T as MCP Tool Gateway
+
   H->>M: Call LLM (system + goal + tool schemas)
   M-->>H: Propose tool: sql_query(SELECT ...)
-  H->>T: Execute sql_query (user OAuth token, idempotency_key)
+  H->>T: Execute sql_query (user OAuth, idempotency_key)
   T-->>H: Result (12 rows, tagged untrusted_data)
   H->>H: Checkpoint Step 1 to State Store
+```
 
-  H->>M: Call LLM (history + sql result)
-  M-->>H: Propose tool: github_open_pr(repo, diff)
+**Step 3: Write Policy Gate, HITL Approval & Completion**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant H as Harness Worker
+  participant T as MCP Tool Gateway
+  participant A as Approval Service
+
   H->>T: Evaluate Policy for github_open_pr
   T-->>H: Requires HITL Approval (risk_tier=write)
   H->>A: Create approval request & pause run
-  A-->>U: Notify user: Approve PR creation?
-  U->>A: POST /v1/runs/{id}/approve (approve)
-  A->>H: Resume run event
+  A-->>H: User approved -> Resume run event
   H->>T: Execute github_open_pr (idempotency_key)
-  T-->>H: PR #482 created
-  H->>U: SSE completed (PR #482 + trace_id)
+  T-->>H: PR #482 created (stream SSE completed to User)
 ```
 
 ---

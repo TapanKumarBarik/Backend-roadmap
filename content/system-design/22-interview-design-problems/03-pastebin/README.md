@@ -146,7 +146,7 @@ WHERE expires_at IS NOT NULL AND is_deleted = FALSE;
 At 100–1,000 users (< 1 QPS), we store metadata in PostgreSQL and blobs on local disk (or a single S3 bucket), served by one stateless app server behind Nginx.
 
 ```mermaid
-flowchart LR
+flowchart TD
   C["Client"] --> RP["Nginx (Max Body 10 MB + TLS)"]
   RP --> APP["Paste Monolith"]
   APP --> PG[("PostgreSQL (pastes metadata)")]
@@ -168,18 +168,26 @@ flowchart LR
 
 At 10K–100K users (~50–500 QPS), we introduce **Object Storage (S3)**, **Redis Cache** for hot paste contents, **CDN** for public pastes, and an **Async Expiry & Abuse Pipeline**.
 
+**Step 1: Read & Write Path (CDN, Redis & S3)**
+
 ```mermaid
-flowchart LR
+flowchart TD
   C["Client"] --> CDN["CDN (Public Pastes)"]
-  CDN -- "Miss / Password-Protected" --> LB["L7 Load Balancer"]
+  CDN -- "Miss / Protected" --> LB["L7 Load Balancer"]
   LB --> API["Stateless Paste API"]
-  API --> REDIS["Redis Cache (Compressed Blobs)"]
-  API --> PG[("PostgreSQL Primary + Replica")]
-  API --> S3[("Object Storage (S3)")]
-  API -- "Async Scan" --> Q["Queue (SQS / Kafka)"]
+  API --> REDIS["Redis Cache<br/>(Compressed Blobs)"]
+  API --> PG[("PostgreSQL<br/>Primary + Replica")]
+  API --> S3[("Object Storage<br/>(S3)")]
+```
+
+**Step 2: Async Abuse Scan & Batch Expiry**
+
+```mermaid
+flowchart TD
+  API["Stateless Paste API"] -- "Async Scan" --> Q["Queue (SQS / Kafka)"]
   Q --> SCAN["Abuse / Secret Scanner Worker"]
-  EXP["Batch Expiry Cron"] --> PG
-  EXP --> S3
+  EXP["Batch Expiry Cron"] --> PG[("PostgreSQL")]
+  EXP --> S3[("Object Storage (S3)")]
 ```
 
 ### Component-by-Component Additions (Stage 2)
@@ -198,18 +206,26 @@ flowchart LR
 
 At 1M–10M+ users (1.8B+ rows, viral spikes), we shard metadata by `paste_id`, use **S3 Lifecycle Rules** for zero-scan expiry, and serve large reads via **CDN + Pre-Signed S3 URLs** or **Streaming Proxy**.
 
+**Step 1: Global Read & Write Tier**
+
 ```mermaid
-flowchart LR
+flowchart TD
   C["Global Users"] --> CDN["Global CDN + WAF"]
   CDN -- "Cache Miss" --> LB["Regional ALB"]
-  LB --> API["Paste API (Singleflight + Inline Tier)"]
-  API --> REDIS["Redis Cluster (Hot Blobs <= 256 KB)"]
-  API --> KV[("Sharded Metadata DB (DynamoDB / Vitess)")]
-  API --> S3[("S3 Multi-Region + Lifecycle TTL")]
-  API --> K["Kafka (Abuse & Takedown Stream)"]
+  LB --> API["Paste API<br/>(Singleflight + Inline)"]
+  API --> REDIS["Redis Cluster<br/>(Blobs <= 256 KB)"]
+  API --> KV[("Sharded Metadata DB<br/>(DynamoDB / Vitess)")]
+  API --> S3[("S3 Multi-Region<br/>+ Lifecycle TTL")]
+```
+
+**Step 2: Async Takedown & Orphan Blob Sweeper**
+
+```mermaid
+flowchart TD
+  API["Paste API"] --> K["Kafka (Abuse & Takedown Stream)"]
   K --> W["Malware / Secret Scanner"]
   W -- "Takedown" --> API
-  SWEEP["Orphan Blob Sweeper"] --> S3
+  SWEEP["Orphan Blob Sweeper"] --> S3[("S3 Multi-Region")]
 ```
 
 ### Component-by-Component Additions (Stage 3)
@@ -223,32 +239,72 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**1. Edge & Stateless Paste Service**
+
 ```mermaid
-flowchart LR
-  subgraph Edge["Edge & Security"]
-    U["Client"] --> WAF["WAF + Rate Limiter"]
-    WAF --> CDN["CDN (Immutable Public Cache)"]
-  end
+flowchart TD
+  U["Client"] --> WAF["WAF + Rate Limiter"]
+  WAF --> CDN["CDN (Immutable Public Cache)"]
+  CDN --> ALB["Regional ALB"]
+  ALB --> API["Paste API (Gzip + Inline Router + Singleflight)"]
+```
 
-  subgraph Compute["Stateless Paste Service"]
-    CDN --> ALB["Regional ALB"]
-    ALB --> API["Paste API (Gzip + Inline Router + Singleflight)"]
-  end
+**2. Split Metadata & Blob Storage Tier**
 
-  subgraph Storage["Split Metadata & Blob Tier"]
-    API --> REDIS["Redis Cluster (<= 256 KB Compressed)"]
-    API --> DB[("Sharded Metadata DB (Native TTL)")]
-    API --> S3[("Object Storage (S3 + Lifecycle Rules)")]
-  end
+```mermaid
+flowchart TD
+  API["Paste API"] --> REDIS["Redis Cluster<br/>(<= 256 KB Gzip)"]
+  API --> DB[("Sharded Metadata DB<br/>(Native TTL)")]
+  API --> S3[("Object Storage<br/>(S3 + Lifecycle)")]
+```
 
-  subgraph Async["Async Safety & Cleanup"]
-    API --> K["Kafka (paste.created)"]
-    K --> SEC["Abuse / Malware / Secret Scanner"]
-    SEC -- "Flagged" --> TK["Takedown Service (DB + CDN Purge)"]
-  end
+**3. Async Safety & Cleanup**
+
+```mermaid
+flowchart TD
+  API["Paste API"] --> K["Kafka (paste.created)"]
+  K --> SEC["Abuse / Malware / Secret Scanner"]
+  SEC -- "Flagged" --> TK["Takedown Service (DB + CDN Purge)"]
 ```
 
 ### End-to-End Create & Read Flow
+
+**Flow A1: Create Paste — Validate, Compress & Upload Blob**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as Client
+  participant API as Paste API
+  participant S3 as Object Storage
+
+  C->>API: POST /v1/pastes {content, ttl: 86400}
+  API->>API: Generate 8-char CSPRNG paste_id + gzip(content)
+  opt Compressed > 1 KB
+    API->>S3: PutObject(key="pastes/k9Xp2mQ8.gz", body=gz_bytes)
+    S3-->>API: 200 OK
+  end
+```
+
+**Flow A2: Create Paste — Persist Metadata & Respond**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as Client
+  participant API as Paste API
+  participant DB as Metadata DB
+
+  alt Compressed <= 1 KB
+    API->>DB: PutItem(paste_id, mode=INLINE, inline_blob)
+  else Compressed > 1 KB
+    API->>DB: PutItem(paste_id, mode=S3, object_key, expires_at)
+  end
+  DB-->>API: Stored
+  API-->>C: 201 Created {paste_id, url, delete_token}
+```
+
+**Flow B1: Read Paste — CDN & Metadata Expiry Check**
 
 ```mermaid
 sequenceDiagram
@@ -256,38 +312,31 @@ sequenceDiagram
   participant C as Client
   participant CDN as CDN Edge
   participant API as Paste API
-  participant R as Redis Cache
-  participant DB as Metadata DB
-  participant S3 as Object Storage
 
-  Note over C,S3: Flow A: Create Paste (Blob-First Write)
-  C->>API: POST /v1/pastes {content, ttl: 86400}
-  API->>API: Generate 8-char CSPRNG paste_id + gzip(content)
-  alt Compressed <= 1 KB
-    API->>DB: PutItem(paste_id, mode=INLINE, inline_blob)
-  else Compressed > 1 KB
-    API->>S3: PutObject(key="pastes/k9Xp2mQ8.gz", body=gz_bytes)
-    S3-->>API: 200 OK
-    API->>DB: PutItem(paste_id, mode=S3, object_key, expires_at)
-  end
-  API-->>C: 201 Created {paste_id, url, delete_token}
-
-  Note over C,S3: Flow B: Read Paste
   C->>CDN: GET /k9Xp2mQ8
   CDN->>API: Forward on CDN Miss
-  API->>DB: GetItem(paste_id)
-  DB-->>API: Metadata (check expires_at & password_hash)
-  alt Expired
+  API->>API: Check Metadata DB (expires_at & password_hash)
+  opt Expired
     API-->>C: 410 Gone
-  else Active (S3 Mode)
-    API->>R: GET blob:k9Xp2mQ8
-    alt Redis Miss
-      API->>S3: GetObject("pastes/k9Xp2mQ8.gz")
-      S3-->>API: gz_bytes
-      API->>R: SETEX blob:k9Xp2mQ8 3600 gz_bytes (if <= 256 KB)
-    end
-    API-->>C: 200 OK (Content-Type: text/plain, nosniff)
   end
+```
+
+**Flow B2: Read Paste — Cache & Blob Fetch**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant API as Paste API
+  participant R as Redis Cache
+  participant S3 as Object Storage
+
+  API->>R: GET blob:k9Xp2mQ8 (S3 Mode)
+  alt Redis Miss
+    API->>S3: GetObject("pastes/k9Xp2mQ8.gz")
+    S3-->>API: gz_bytes
+    API->>R: SETEX blob:k9Xp2mQ8 3600 gz_bytes (if <= 256 KB)
+  end
+  Note over API: Return 200 OK (Content-Type: text/plain, nosniff)
 ```
 
 ---

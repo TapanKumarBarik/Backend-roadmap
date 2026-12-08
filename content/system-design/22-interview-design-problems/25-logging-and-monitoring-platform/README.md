@@ -122,7 +122,7 @@ At 100–1,000 users (< 10 services, < 50 GB/day), a simple single-node setup wo
 2. **Single Search & UI Node (Kibana / Grafana):** Engineers search recent logs and tail stdout.
 
 ```mermaid
-flowchart LR
+flowchart TD
   H["Hosts / Containers (10)"] --> AG["Fluent Bit Agent"]
   AG --> ES[("Single Elasticsearch Node")]
   U["Engineers"] --> UI["Kibana / Query UI"] --> ES
@@ -144,15 +144,23 @@ At 10K–100K scale (~500 GB–1 TB/day), we decouple ingestion with **Kafka**, 
 2. **Stateless Log Processors (Vector/Flink):** Consume from Kafka, parse/normalize timestamps, **redact PII/secrets** (regex + entropy checks for API keys), and enforce strict schema allowlists (preventing mapping explosion).
 3. **Time-Sliced Hot Indices + S3 Cold Archive:** Processors dual-write: structured hot fields to OpenSearch (7-day ILM drop) and raw Zstd Parquet batches to S3.
 
+**Ingest & Processing Path**
+
 ```mermaid
-flowchart LR
-  H["1,000 Hosts"] --> AG["Agent (Local Ring Buffer)"]
-  AG --> GW["Ingest Gateway"] --> K["Kafka Buffer"]
+flowchart TD
+  H["1,000 Hosts + Ring-Buffer Agent"] --> GW["Ingest Gateway"] --> K["Kafka Buffer"]
   K --> PROC["Processors (Parse + Redact)"]
   PROC --> HOT[("Hot Index (7d Time-Sliced)")]
   PROC --> S3[("S3 Parquet Archive")]
-  U["Engineers"] --> QS["Query Service"] --> HOT
-  QS --> S3
+```
+
+**Tiered Query Path**
+
+```mermaid
+flowchart TD
+  U["Engineers"] --> QS["Query Service"]
+  QS --> HOT[("Hot Index (7d)")]
+  QS --> S3[("S3 Parquet Archive")]
 ```
 
 ### What Breaks at 10,000+ Services & 5 TB/Day?
@@ -172,17 +180,24 @@ At full enterprise scale (10,000+ hosts, 5 TB/day avg, 580K+ lines/sec peak), we
 3. **Live Tail Fan-Out Service:** Engineers debugging a live incident subscribe via WebSocket to a dedicated Kafka consumer group, bypassing indexing latency altogether.
 4. **Query Guardrails & Cold Query Engine:** Query Service enforces mandatory `[from, to]` bounds, per-team QPS quotas, and routes `> 7d` queries to serverless Trino/Athena over S3 Parquet.
 
+**Step 1: Priority Ingestion, Alerting & Live Tail**
+
 ```mermaid
-flowchart LR
-  H["10K Hosts"] --> AG["Agent (Disk Buffer + Priority Drop)"]
-  AG --> GW["Ingest Gateway (Per-Service Quotas)"]
+flowchart TD
+  H["10K Hosts + Agent (Priority Drop)"] --> GW["Ingest Gateway (Quotas)"]
   GW --> K["Kafka (Partitioned by Service)"]
-  K --> PROC["Processors (Parse + Redact)"]
-  K --> AL["Flink Alert Evaluator"] --> PD["PagerDuty / Slack"]
-  K --> TAIL["Live Tail WebSocket"]
-  PROC --> HOT[("Hot Cluster (Daily Shards)")]
+  K --> PROC["Processors<br/>(Parse + Redact)"]
+  K --> AL["Flink Alert<br/>Evaluator"] --> PD["PagerDuty / Slack"]
+  K --> TAIL["Live Tail<br/>WebSocket"]
+```
+
+**Step 2: Tiered Storage & Guarded Query**
+
+```mermaid
+flowchart TD
+  PROC["Processors"] --> HOT[("Hot Cluster (Daily Shards)")]
   PROC --> S3[("S3 Parquet (365d)")]
-  QS["Query Service (Time Bounds + Quotas)"] --> HOT
+  QS["Query Service (Bounds + Quotas)"] --> HOT
   QS --> TR["Trino Cold Engine"] --> S3
 ```
 
@@ -192,53 +207,64 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**Step 1: Host Collection & Quota Gateway**
+
 ```mermaid
-flowchart TB
-  subgraph EdgeHosts["Host & Edge Layer (10K+ Nodes)"]
-    APP["App Containers (stdout)"] --> AG["DaemonSet Agent (Zstd + 1GB Disk Ring)"]
-    AG -->|"gRPC Batch"| GW["Stateless Ingest Gateway (Quotas + Auth)"]
-  end
+flowchart TD
+  APP["App Containers (stdout)"] --> AG["DaemonSet Agent (Zstd + 1GB Ring)"]
+  AG -->|"gRPC Batch"| GW["Ingest Gateway (Quotas + Auth)"]
+  GW --> K["Kafka Cluster (72h Retention)"]
+```
 
-  subgraph StreamLayer["Durable Buffer & Stream Processing"]
-    GW --> K["Kafka Cluster (72h Retention)"]
-    K --> PROC["Stateless Processors (Parse, Redact PII, Allowlist)"]
-    K --> AL["Flink Alerting (5m Sliding Windows)"] --> NOTIF["PagerDuty / Slack"]
-    K --> TAIL["Live Tail Gateway (WebSocket)"]
-  end
+**Step 2: Kafka Buffer, Flink Alerting & Live Tail**
 
-  subgraph StorageQuery["Tiered Storage & Guarded Query Layer"]
-    PROC --> HOT[("Hot Search Cluster: 7d Time-Sliced Indices")]
-    PROC --> S3[("S3 Cold Parquet Archive: 365d")]
-    U["Engineers"] --> QS["Query Service (Mandatory Time Range)"]
-    QS -->|"0-7 Days"| HOT
-    QS -->|"7-365 Days"| TR["Trino / Athena"] --> S3
-  end
+```mermaid
+flowchart TD
+  K["Kafka Cluster"] --> PROC["Processors<br/>(Parse, Redact PII)"]
+  K --> AL["Flink Alerting<br/>(5m Windows)"] --> NOTIF["PagerDuty / Slack"]
+  K --> TAIL["Live Tail<br/>(WebSocket)"]
+```
+
+**Step 3: Tiered Storage & Guarded Query**
+
+```mermaid
+flowchart TD
+  PROC["Processors"] --> HOT[("Hot Search Cluster (7d)")]
+  PROC --> S3[("S3 Cold Parquet (365d)")]
+  U["Engineers"] --> QS["Query Service (Time Range)"]
+  QS -->|"0-7 Days"| HOT
+  QS -->|"7-365 Days"| TR["Trino / Athena"] --> S3
 ```
 
 ### End-to-End Ingest, Alert & Search Sequence Diagram
 
+**Flow A: Log Ship, Compress & Real-Time Alerting**
+
 ```mermaid
 sequenceDiagram
   autonumber
-  participant APP as Payment Service
   participant AG as Host Agent
   participant K as Kafka
   participant AL as Flink Alerts
+
+  Note over AG: Payment Service logs JSON ERROR -> 1000-line Zstd batch
+  AG->>K: Produce batch to topic logs-prod
+  K->>AL: Consume ERROR event
+  AL->>AL: Increment 5m window (> 50 threshold!)
+  AL-->>AL: Trigger PagerDuty Alert (< 5s)
+```
+
+**Flow B: PII Redaction, Indexing & Incident Search**
+
+```mermaid
+sequenceDiagram
+  autonumber
   participant PROC as Processor
   participant HOT as Hot Index (Today)
   participant QS as Query Service
 
-  APP->>AG: Write JSON ERROR log to stdout
-  AG->>AG: Buffer batch (1000 lines or 1s) + Zstd compress
-  AG->>K: Produce batch to topic logs-prod
-  par Stream Alerting & Indexing
-    K->>AL: Consume ERROR event
-    AL->>AL: Increment 5m window counter (> 50 threshold!)
-    AL-->>QS: Trigger PagerDuty Alert (< 5s)
-  and
-    K->>PROC: Consume, redact CC/JWTs, validate schema
-    PROC->>HOT: Bulk index into logs-2026-11-25
-  end
+  Note over PROC: Consume Kafka -> redact CC/JWTs, validate schema
+  PROC->>HOT: Bulk index into logs-2026-11-25
   Note over QS,HOT: Engineer opens incident dashboard
   QS->>HOT: Search service:pay AND level:ERROR [now-15m, now]
   HOT-->>QS: Top-100 matching log lines (180 ms)

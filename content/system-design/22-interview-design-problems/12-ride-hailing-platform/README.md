@@ -113,7 +113,7 @@ At 100–1,000 users in a single city, a single monolith + PostgreSQL with the *
 3. **Matching Loop:** On `POST /v1/rides`, runs `ST_DWithin(geom, pickup, 5000)` inside a `SELECT ... FOR UPDATE SKIP LOCKED` transaction to claim a driver.
 
 ```mermaid
-flowchart LR
+flowchart TD
   D["Driver App (100-1K Users)"] -- "HTTP Ping 4s" --> LB["Load Balancer"]
   R["Rider App"] --> LB
   LB --> MONO["Ride Monolith"]
@@ -137,17 +137,25 @@ At 10K–100K users, we evict live GPS pings from PostgreSQL entirely, move spat
 3. **Matching Service + Atomic Redis Lua CAS:** Queries H3 k-ring cells in Redis, calls an **ETA Service (OSRM)** to rank the top 5 candidates by road time, and executes a Redis Lua script to atomically flip `available -> offered`.
 4. **PostgreSQL Read Replicas:** Serve trip history and receipts while the primary handles only trip state transitions.
 
+**Driver Location Ingest & Telemetry**
+
 ```mermaid
-flowchart LR
+flowchart TD
   D["Drivers (10K-100K)"] <--> WSG["WebSocket Gateway"]
-  R["Riders"] <--> WSG
   WSG -- "GPS Pings" --> LOC["Location Ingest Service"]
   LOC --> REDIS[("Redis H3 Geo Index + Driver Lock")]
   LOC --> K["Kafka (Location History)"] --> S3[("Cold Telemetry Store")]
+```
+
+**Ride Request & Spatial Matching**
+
+```mermaid
+flowchart TD
+  R["Riders"] <--> WSG["WebSocket Gateway"]
   WSG -- "Ride Request" --> RS["Ride Service"]
   RS --> PG[("PostgreSQL (Trips Primary)")]
   RS --> MS["Matching Service"]
-  MS --> REDIS
+  MS --> REDIS[("Redis H3 Geo Index + Driver Lock")]
   MS --> ETA["ETA Service (OSRM)"]
   MS -- "Push Offer" --> WSG
 ```
@@ -168,29 +176,34 @@ At 1M–10M+ users, we shard everything by **Geographic Region / City Cell** usi
 3. **Sharded Trips DB (Vitess / CockroachDB):** Partitioned by `city_id` / `ride_id` with multi-AZ synchronous Raft/Paxos replication.
 4. **Batched Bipartite Matching Engine (Dispatch Optimizer):** In dense areas, instead of greedy nearest-first, a 2-second batch window solves minimum-total-ETA bipartite matching (Hungarian / Min-Cost Max-Flow) across N riders and M drivers.
 
+**Global Edge & Location Ingest**
+
 ```mermaid
-flowchart LR
-  subgraph EDGE["Global Edge"]
-    D["Drivers (1M+)"] --> GEO["Geo-DNS"]
-    R["Riders (10M+)"] --> GEO
-    GEO --> WSG["Regional WebSocket Fleet"]
-  end
+flowchart TD
+  D["Drivers (1M+)"] --> GEO["Geo-DNS"]
+  R["Riders (10M+)"] --> GEO
+  GEO --> WSG["Regional WebSocket Fleet"]
+  WSG --> LOC["Location Ingest"] --> H3[("Sharded H3 In-Memory Index")]
+```
 
-  subgraph MATCH["Sharded Spatial & Dispatch Tier"]
-    WSG --> LOC["Location Ingest"]
-    LOC --> H3[("Sharded H3 In-Memory Index")]
-    WSG --> RS["Ride Orchestrator"]
-    RS --> MS["Batch Dispatch Engine"]
-    MS --> H3
-    MS --> OSRM["OSRM Road-Network ETA"]
-    MS --> DLOCK[("Redis Cluster (Lua Driver CAS)")]
-  end
+**Sharded Ride & Batch Dispatch**
 
-  subgraph DURABLE["Transactional & Analytics Tier"]
-    RS --> TDB[("Sharded Trips DB (Cockroach/Vitess)")]
-    LOC --> K["Kafka Regional"] --> FLINK["Flink (Map Matching + Surge)"]
-    K --> LAKE[("Iceberg / S3 Data Lake")]
-  end
+```mermaid
+flowchart TD
+  WSG["Regional WebSocket Fleet"] --> RS["Ride Orchestrator"] --> MS["Batch Dispatch Engine"]
+  MS --> H3[("Sharded H3<br/>In-Memory Index")]
+  MS --> OSRM["OSRM<br/>Road ETA"]
+  MS --> DLOCK[("Redis Cluster<br/>(Lua CAS)")]
+```
+
+**Durable Trips & Stream Analytics**
+
+```mermaid
+flowchart TD
+  RS["Ride Orchestrator"] --> TDB[("Sharded Trips DB (Cockroach/Vitess)")]
+  LOC["Location Ingest"] --> K["Kafka Regional"]
+  K --> FLINK["Flink (Map Matching + Surge)"]
+  K --> LAKE[("Iceberg / S3 Data Lake")]
 ```
 
 ---
@@ -199,37 +212,76 @@ flowchart LR
 
 ### End-to-End Ride Request, Atomic Offer & Cascading Timeout Flow
 
+**Step 1: Ride Request Creation**
+
 ```mermaid
 sequenceDiagram
   autonumber
   participant R as "Rider App"
   participant RS as "Ride Service"
-  participant MS as "Matching Service"
-  participant H3 as "H3 Geo Index"
-  participant DL as "Driver Lock (Redis CAS)"
   participant DB as "Trips DB"
-  participant D1 as "Driver 1 (Declines/Timeout)"
-  participant D2 as "Driver 2 (Accepts)"
 
   R->>RS: POST /v1/rides (pickup, dropoff, Idempotency-Key)
   RS->>DB: INSERT ride (state=requested)
   RS-->>R: 202 Accepted (ride_id)
+```
+
+**Step 2: H3 Spatial Lookup**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant RS as "Ride Service"
+  participant MS as "Matching Service"
+  participant H3 as "H3 Geo Index"
+
   RS->>MS: MatchRide(ride_id, pickup)
   MS->>H3: Query H3 k-ring(pickup, k=2)
   H3-->>MS: [D1, D2, D3]
+```
+
+**Step 3: Cascading Atomic Offer (D1 Timeout -> D2 Offer)**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant MS as "Matching Service"
+  participant DL as "Driver Lock (Redis CAS)"
+  participant D1 as "Driver 1"
+
   MS->>DL: Lua CAS: D1 (available -> offered, ttl=10s)
   DL-->>MS: OK (offer_1)
   MS-->>D1: WS Push Offer (offer_1, 10s countdown)
   Note over D1: 10s elapses with no response
-  MS->>DL: Lua CAS: D2 (available -> offered, ttl=10s)
-  DL-->>MS: OK (offer_2)
-  MS-->>D2: WS Push Offer (offer_2, 10s countdown)
+```
+
+**Step 4: Driver 2 Offer & Atomic Accept**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant D2 as "Driver 2"
+  participant RS as "Ride Service"
+  participant DL as "Driver Lock (Redis CAS)"
+
+  Note over D2: Receives offer_2 after D1 timeout
   D2->>RS: POST /v1/rides/{id}/accept (offer_2)
   RS->>DL: Lua CAS: D2 (offered:offer_2 -> on_trip)
   DL-->>RS: OK
+  RS-->>D2: 200 OK (Route to pickup)
+```
+
+**Step 5: Persist Match & Notify Rider**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant RS as "Ride Service"
+  participant DB as "Trips DB"
+  participant R as "Rider App"
+
   RS->>DB: UPDATE ride SET driver_id=D2, state=matched
   RS-->>R: WS Push: Matched with D2 (ETA 3 min)
-  RS-->>D2: 200 OK (Route to pickup)
 ```
 
 ---

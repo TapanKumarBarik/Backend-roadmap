@@ -160,9 +160,8 @@ At 100 to 1,000 users (< 50 TPS), all accounts live in a single PostgreSQL prima
 3. **Deadlock-Free Lock Ordering:** When locking two accounts (`from` and `to`) in the same transaction, always acquire row locks in deterministic sorted order (`MIN(from, to)` then `MAX(from, to)`) so concurrent `A -> B` and `B -> A` transfers never deadlock!
 
 ```mermaid
-flowchart LR
-  C["Mobile / Web Client"] --> LB["TLS Load Balancer"]
-  LB --> API["Banking Core Monolith"]
+flowchart TD
+  C["Mobile / Web Client"] --> LB["TLS Load Balancer"] --> API["Banking Core Monolith"]
   API --> PG[("PostgreSQL Primary (ACID)")]
   PG -- "Sync WAL (RPO=0)" --> SB[("Standby Replica (AZ-2)")]
 ```
@@ -186,15 +185,22 @@ To scale to 100K+ users (~1,500 TPS), we separate statement reads from the prima
 3. **Sub-Account Sharding for Hot Accounts:** System/treasury/payroll accounts are split into $K = 16$ internal buckets (`treasury#0..15`), distributing row locks across 16 rows.
 4. **Continuous Ledger Verifier Worker:** Runs off-peak/streaming checks on read replicas to verify `account.balance_minor == SUM(ledger_entries.delta_minor)`.
 
+**Write Path & Strong Balance Reads**
+
 ```mermaid
-flowchart LR
-  C["Client"] --> GW["API Gateway"]
-  GW --> CORE["Banking Core Service"]
+flowchart TD
+  C["Client"] --> GW["API Gateway"] --> CORE["Banking Core Service"]
   CORE <--> RD[("Redis Idempotency")]
   CORE -- "Transfers & Strong Balance" --> PG[("PostgreSQL Primary")]
   PG -- "Sync WAL" --> SB[("Sync Standby")]
-  PG -. "Async WAL" .-> RR[("Read Replica")]
-  CORE -- "Historical Statements" --> RR
+```
+
+**Read Replicas & Ledger Verifier**
+
+```mermaid
+flowchart TD
+  PG[("PostgreSQL Primary")] -. "Async WAL" .-> RR[("Read Replica")]
+  CORE["Banking Core Service"] -- "Historical Statements" --> RR
   VER["Ledger Verifier Job"] --> RR
 ```
 
@@ -235,26 +241,39 @@ flowchart TB
 
 ### Complete Production Architecture
 
+**Shard-Aware Transfer Routing**
+
 ```mermaid
-flowchart LR
-  C["Client Apps"] --> GW["API Gateway (mTLS + WAF)"]
-  GW --> API["Transfer & Account API"]
-  API <--> RD[("Redis Idempotency")]
-  API --> RTR["Shard-Aware Router"]
+flowchart TD
+  GW["Client -> API Gateway (mTLS + WAF)"] --> API["Transfer & Account API"]
+  API <--> RD[("Redis<br/>Idempotency")]
+  API --> RTR["Shard-Aware<br/>Router"]
+  RTR -- "Single Shard" --> SH[("Account Shards 0..15<br/>(3-AZ Raft)")]
+  RTR -- "Cross-Shard" --> SAGA["Durable Saga<br/>Coordinator"]
+```
 
-  RTR -- "Fast Path: Single Shard" --> SH[("Account Shards 0..15 (3-AZ Raft)")]
-  RTR -- "Cross-Shard Path" --> SAGA["Durable Saga Coordinator"]
-  SAGA --> TDB[("Transfers Log DB")]
-  SAGA --> SH
+**Cross-Shard Saga & Crash Recovery**
 
-  SH -- "CDC Stream" --> KF["Kafka"]
-  KF --> VER["Real-Time Invariant Verifier"]
-  KF --> STMT["Statement Indexer / Archive"]
+```mermaid
+flowchart TD
+  SAGA["Durable Saga Coordinator"] --> TDB[("Transfers Log DB")]
+  SAGA --> SH[("Account Shards 0..15")]
   SWP["Crash Recovery Sweeper"] --> TDB
   SWP --> SAGA
 ```
 
+**CDC Invariant Verifier & Statement Archive**
+
+```mermaid
+flowchart TD
+  SH[("Account Shards 0..15")] -- "CDC Stream" --> KF["Kafka"]
+  KF --> VER["Real-Time Invariant<br/>Verifier"]
+  KF --> STMT["Statement Indexer<br/>/ Archive"]
+```
+
 ### Cross-Shard Saga Sequence (Including Crash Recovery)
+
+**Step 1: Saga Init & Source Shard Debit**
 
 ```mermaid
 sequenceDiagram
@@ -262,32 +281,64 @@ sequenceDiagram
   participant C as Client
   participant SC as Saga Coordinator
   participant TDB as Transfers DB
-  participant SA as Shard A (Source)
-  participant SB as Shard B (Dest)
 
   C->>SC: POST /v1/transfers (A -> B, $100, idem=k1)
   SC->>TDB: INSERT transfer (state=PENDING)
+```
+
+**Step 2: Conditional Debit on Source Shard A**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant SC as Saga Coordinator
+  participant SA as Shard A (Source)
+  participant TDB as Transfers DB
+
   SC->>SA: Conditional Debit A ($100, ref=tx_1)
   alt Insufficient Funds on A
     SA-->>SC: 422 Insufficient Funds
     SC->>TDB: UPDATE transfer (state=FAILED)
-    SC-->>C: 422 Insufficient Funds
   else Debit Succeeded
     SA-->>SC: 200 OK (ledger_entry_A written)
     SC->>TDB: UPDATE transfer (state=DEBITED)
-    SC->>SB: Idempotent Credit B ($100, ref=tx_1)
-    alt Credit Succeeded
-      SB-->>SC: 200 OK (ledger_entry_B written)
-      SC->>TDB: UPDATE transfer (state=COMPLETED)
-      SC-->>C: 201 Created {state: COMPLETED}
-    else Credit Fails Permanently (e.g. Account Closed)
-      SB-->>SC: 422 Account Closed
-      SC->>TDB: UPDATE transfer (state=COMPENSATING)
-      SC->>SA: Compensating Credit A ($100, ref=tx_1_comp)
-      SA-->>SC: 200 OK
-      SC->>TDB: UPDATE transfer (state=FAILED)
-      SC-->>C: 422 Transfer Failed (Funds Restored)
-    end
+  end
+```
+
+**Step 3: Idempotent Credit on Dest Shard B**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant SC as Saga Coordinator
+  participant SB as Shard B (Dest)
+  participant TDB as Transfers DB
+
+  SC->>SB: Idempotent Credit B ($100, ref=tx_1)
+  alt Credit Succeeded
+    SB-->>SC: 200 OK (ledger_entry_B written)
+    SC->>TDB: UPDATE transfer (state=COMPLETED)
+  else Credit Fails Permanently
+    SB-->>SC: 422 Account Closed
+    SC->>TDB: UPDATE transfer (state=COMPENSATING)
+  end
+```
+
+**Step 4: Client Ack or Compensating Refund**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant SC as Saga Coordinator
+  participant SA as Shard A (Source)
+  participant C as Client
+
+  alt Credit Succeeded
+    SC-->>C: 201 Created {state: COMPLETED}
+  else Credit Failed (Compensating)
+    SC->>SA: Compensating Credit A ($100, ref=tx_1_comp)
+    SA-->>SC: 200 OK (state=FAILED)
+    SC-->>C: 422 Transfer Failed (Funds Restored)
   end
 ```
 

@@ -111,7 +111,7 @@ At 100–1,000 users in a single neighborhood, a monolith + PostgreSQL handles d
 3. **Cron Polling Dispatcher:** Every 10 seconds, queries `orders WHERE state = 'accepted'` and assigns the closest courier via PostGIS.
 
 ```mermaid
-flowchart LR
+flowchart TD
   C["Customer (100-1K)"] --> LB["Load Balancer"]
   R["Restaurant Tablet"] --> LB
   CR["Courier App"] --> LB
@@ -136,17 +136,32 @@ At 10K–100K users, we isolate **discovery reads** from **order writes**, intro
 3. **Just-in-Time (JIT) Dispatch Scheduler:** Consumes `OrderAccepted` events, computes `dispatch_at = ready_at_est - travel_time_est`, and schedules a delayed trigger.
 4. **WebSocket Gateway:** Replaces polling for restaurant tablets, courier offers, and customer tracking.
 
+**Discovery & Menu Cache**
+
 ```mermaid
-flowchart LR
+flowchart TD
   C["Customer (10K-100K)"] --> GW["API Gateway"]
-  GW --> SRCH["Search Service"] --> ES[("Elasticsearch")]
+  GW --> SRCH["Search Service"]
+  SRCH --> ES[("Elasticsearch")]
   SRCH --> REDIS[("Redis Menu Cache")]
-  GW --> ORD["Order Service"] --> PG[("PostgreSQL (Orders + Outbox)")]
+```
+
+**Order Outbox & CDC**
+
+```mermaid
+flowchart TD
+  GW["API Gateway"] --> ORD["Order Service"] --> PG[("PostgreSQL (Orders + Outbox)")]
   PG -- "Debezium CDC" --> K["Kafka Event Bus"]
-  K --> JIT["JIT Dispatch Service"] --> H3[("Redis H3 Courier Index")]
+```
+
+**JIT Dispatch & WebSocket Push**
+
+```mermaid
+flowchart TD
+  K["Kafka Event Bus"] --> JIT["JIT Dispatch Service"] --> H3[("Redis H3 Courier Index")]
   K --> WSG["WebSocket Gateway"]
-  WSG <--> REST["Restaurant Tablet"]
-  WSG <--> COUR["Courier App"]
+  WSG <--> REST["Restaurant<br/>Tablet"]
+  WSG <--> COUR["Courier<br/>App"]
 ```
 
 **What Breaks at 1M+ Users?**
@@ -165,34 +180,34 @@ At 1M–10M+ users (20M orders/day), we shard transactional stores by `order_id`
 3. **Batched VRP Dispatch Engine:** Solves a 15-second rolling-horizon Vehicle Routing Problem (VRP) per city zone, batching 2 orders for one courier when pickup/dropoff vectors align within a 5-minute freshness budget.
 4. **Regional Multi-AZ Clusters:** Geo-DNS routes each city to its regional stack; restaurant availability updates propagate to Elasticsearch in < 2 seconds.
 
+**Edge Gateways & Discovery**
+
 ```mermaid
-flowchart LR
-  subgraph EDGE["Edge & Real-Time Gateways"]
-    ACT["Customers, Restaurants, Couriers (10M+)"] --> GEO["Geo-DNS"]
-    GEO --> GW["Regional API Gateway"]
-    GEO --> WSG["Regional WebSocket Fleet"]
-  end
+flowchart TD
+  ACT["Customers, Restaurants, Couriers (10M+)"] --> GEO["Geo-DNS"]
+  GEO --> WSG["Regional WebSocket Fleet"]
+  GEO --> GW["Regional API Gateway"] --> SRCH["Search & Menu Service"]
+  SRCH --> ES[("Sharded Elasticsearch")]
+  SRCH --> RC[("Redis Menu & ETA Cache")]
+```
 
-  subgraph DISCOVERY["Read-Heavy Discovery Tier"]
-    GW --> SRCH["Search & Menu Service"]
-    SRCH --> ES[("Sharded Elasticsearch")]
-    SRCH --> RC[("Redis Menu & ETA Cache")]
-  end
+**Transactional Order & Payment Core**
 
-  subgraph CORE["Transactional Order & Payment Tier"]
-    GW --> ORD["Order FSM Service"]
-    ORD --> PAY["Payment Orchestrator"]
-    ORD --> VIT[("Vitess Sharded Orders + Outbox")]
-    VIT -- "CDC" --> K["Kafka Cluster"]
-  end
+```mermaid
+flowchart TD
+  GW["Regional API Gateway"] --> ORD["Order FSM Service"]
+  ORD --> PAY["Payment Orchestrator"]
+  ORD --> VIT[("Vitess Sharded Orders + Outbox")]
+  VIT -- "CDC" --> K["Kafka Cluster"]
+```
 
-  subgraph DISPATCH["JIT & Batched VRP Dispatch Tier"]
-    K --> PREP["ML Prep-Time Service"]
-    PREP --> JIT["JIT Delay Queue"]
-    JIT --> VRP["Batched VRP Dispatcher"]
-    VRP --> H3[("Sharded H3 Courier Index")]
-    VRP --> WSG
-  end
+**JIT & Batched VRP Dispatch**
+
+```mermaid
+flowchart TD
+  K["Kafka Cluster"] --> PREP["ML Prep-Time Service"] --> JIT["JIT Delay Queue"] --> VRP["Batched VRP Dispatcher"]
+  VRP --> H3[("Sharded H3 Courier Index")]
+  VRP --> WSG["Regional WebSocket Fleet"]
 ```
 
 ---
@@ -201,33 +216,73 @@ flowchart LR
 
 ### End-to-End Order Lifecycle & JIT Dispatch Sequence
 
+**Step 1: Order Placement & Payment Auth**
+
 ```mermaid
 sequenceDiagram
   autonumber
   participant C as "Customer"
   participant OS as "Order Service"
-  participant DB as "Orders DB + Outbox"
   participant PAY as "Payment Service"
-  participant K as "Kafka"
-  participant R as "Restaurant Tablet"
-  participant JIT as "JIT Dispatch Engine"
-  participant CR as "Courier App"
 
   C->>OS: POST /v1/orders (Idempotency-Key)
   OS->>PAY: Authorize Card (Idempotency-Key)
   PAY-->>OS: Authorized (auth_id)
+```
+
+**Step 2: Outbox Persist & Client Ack**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant OS as "Order Service"
+  participant DB as "Orders DB + Outbox"
+  participant C as "Customer"
+
   OS->>DB: TX: INSERT order(placed, v=1) + Outbox(OrderPlaced)
   OS-->>C: 201 Created (order_id)
-  DB-->>K: CDC: OrderPlaced
-  K-->>R: WS Push: New Order!
+```
+
+**Step 3: Restaurant Notification & Acceptance**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant R as "Restaurant Tablet"
+  participant OS as "Order Service"
+  participant DB as "Orders DB + Outbox"
+
+  Note over R: Receives WS Push New Order via Kafka CDC
   R->>OS: POST /transition (v=1 -> accepted, prep_est=18m)
   OS->>DB: TX: UPDATE state=accepted, v=2 WHERE v=1
-  DB-->>K: CDC: OrderAccepted(ready_at = T+18m)
+```
+
+**Step 4: JIT Dispatch Scheduling & Courier Offer**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant K as "Kafka"
+  participant JIT as "JIT Dispatch Engine"
+  participant CR as "Courier App"
+
+  Note over K: CDC OrderAccepted (ready_at = T+18m)
   K->>JIT: Schedule Dispatch at (ready_at - travel_time)
   Note over JIT: Waits until T+12m (6m before food ready)
   JIT->>CR: WS Push: Delivery Offer (TTL 15s)
+```
+
+**Step 5: Courier Accept & Customer Tracking**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant CR as "Courier App"
+  participant OS as "Order Service"
+  participant C as "Customer"
+
   CR->>OS: POST /transition (accept_delivery)
-  OS->>DB: TX: Assign courier_id, v=3
+  Note over OS: TX: Assign courier_id, v=3 in Orders DB
   OS-->>C: WS Push: Courier assigned & en route!
 ```
 

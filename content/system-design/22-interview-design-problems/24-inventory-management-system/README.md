@@ -148,10 +148,10 @@ At 100–1,000 users (< 10 orders/s, 1 warehouse, 10K SKUs), a single relational
 3. **Cron Sweeper:** Runs every 60 seconds to expire `reservations WHERE expires_at < NOW() AND status = 'ACTIVE'`.
 
 ```mermaid
-flowchart LR
+flowchart TD
   U["Shoppers (100 - 1K)"] --> API["Monolith Inventory API"]
   WH["Warehouse Scanner"] --> API
-  API --> DB[("Single PostgreSQL (Balance + Events + Reservations)")]
+  API --> DB[("PostgreSQL (Balance + Events + Reservations)")]
   CRON["Expiry Cron (60s)"] --> DB
 ```
 
@@ -170,14 +170,22 @@ At 10K–100K users (100K ATP reads/s, 5K events/s), we separate read projection
 2. **Idempotent Event Ingestion:** Warehouse scanners publish `RECEIVE`/`ADJUST` events to Kafka so warehouse bursts don't drop packets if the DB momentarily spikes.
 3. **Dedicated Expiry Workers (Redis ZSET / Delay Queue):** Track reservation expirations in a sorted set (`ZADD exp_queue <expires_ts> <res_id>`) instead of full-table scans on `reservations`.
 
+**Read & Reservation Path**
+
 ```mermaid
-flowchart LR
+flowchart TD
   CH["Sales Channels"] --> API["Inventory API"]
   API -->|"Browse ATP"| RC[("Redis ATP Cache")]
   API -->|"Reserve / Commit"| DB[("PostgreSQL Primary")]
-  WH["Warehouses"] --> K["Kafka"] --> ING["Ingest Workers"] --> DB
-  DB -->|"CDC"| K2["Kafka Events"] --> PROJ["ATP Projector"] --> RC
   EXP["Expiry Worker"] --> DB
+```
+
+**Warehouse Ingest & CDC Projection**
+
+```mermaid
+flowchart TD
+  WH["Warehouses + Kafka"] --> ING["Ingest Workers"] --> DB[("PostgreSQL Primary")]
+  DB -->|"CDC Kafka"| PROJ["ATP Projector"] --> RC[("Redis ATP Cache")]
 ```
 
 ### What Breaks at 1M+ Users & Flash Sales?
@@ -197,18 +205,25 @@ At 1M–10M+ users (250M stock rows, 50K events/s, flash sales), we shard by `sk
 3. **Multi-SKU Saga Coordinator:** If an order has 3 SKUs on 3 different shards, a Saga reserves each SKU in **sorted `sku` order**; if SKU #3 is out of stock, it executes compensating `release` calls on SKU #1 and #2.
 4. **Cold Event Archival:** Daily partitions of `stock_events` older than 30 days are exported to Parquet on S3 for audit queries and deleted via `DROP TABLE partition`.
 
+**Step 1: ATP Read & Multi-SKU Saga Write**
+
 ```mermaid
-flowchart LR
+flowchart TD
   CH["Channels (10M+)"] --> GW["API Gateway"]
   GW -->|"ATP Read"| RC[("Redis Cluster (ATP)")]
   GW -->|"Reserve"| SAGA["Order Saga Coordinator"]
   SAGA --> SH1[("Stock Shard 1..8 (by SKU)")]
   SAGA --> SH2[("Stock Shard 9..16 (by SKU)")]
-  SH1 --> CDC["Kafka Event Stream"]
-  SH2 --> CDC
-  CDC --> PROJ["ATP Projector"] --> RC
-  CDC --> ARCH["S3 Parquet Archive"]
   CNT["Cycle Counts"] --> REC["Reconciler"] --> SAGA
+```
+
+**Step 2: CDC Projection & Cold Archival**
+
+```mermaid
+flowchart TD
+  SH[("Stock Shards 1..16")] --> CDC["Kafka Event Stream"]
+  CDC --> PROJ["ATP Projector"] --> RC[("Redis Cluster (ATP)")]
+  CDC --> ARCH["S3 Parquet Archive"]
 ```
 
 ---
@@ -217,31 +232,36 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**Step 1: High-QPS ATP Read Tier (2M QPS)**
+
 ```mermaid
-flowchart TB
-  subgraph Channels["Sales & Warehouse Channels"]
-    WEB["Web / Mobile / POS"]
-    WH["Warehouse Scanners & Cycle Counts"]
-  end
+flowchart TD
+  WEB["Web / Mobile / POS"] -->|"GET /availability"| RC[("Redis Cluster (ATP)")]
+```
 
-  subgraph ReadPath["High-QPS Read Tier (2M ATP QPS)"]
-    WEB -->|"GET /availability"| RC[("Redis Cluster (ATP)")]
-  end
+**Step 2: Strongly Consistent Reservation Core (50K Events/s)**
 
-  subgraph WriteCore["Strongly Consistent Core (50K Events/s)"]
-    WEB -->|"POST /reservations"| SAGA["Reservation & Saga Service"]
-    WH -->|"POST /stock/events"| ING["Ingest & Reconciler Service"]
-    SAGA --> SH[("Stock Shards 1..16 (Balance + 30d Events)")]
-    ING --> SH
-    EXP["TTL Expiry Sweeper"] --> SAGA
-  end
+```mermaid
+flowchart TD
+  WEB["Web / Mobile<br/>/ POS"] -->|"POST /reservations"| SAGA["Reservation &<br/>Saga Service"]
+  WH["Warehouse<br/>Scanners"] -->|"POST /stock/events"| ING["Ingest &<br/>Reconciler"]
+  SAGA --> SH[("Stock Shards<br/>1..16")]
+  ING --> SH
+  EXP["TTL Expiry<br/>Sweeper"] --> SAGA
+```
 
-  SH -->|"Debezium CDC"| K["Kafka"]
-  K --> PROJ["ATP Projector"] --> RC
-  K --> S3[("S3 Parquet Cold Ledger (47 TB/yr)")]
+**Step 3: CDC Projection & Cold Parquet Ledger**
+
+```mermaid
+flowchart TD
+  SH[("Stock Shards 1..16")] -->|"Debezium CDC"| K["Kafka"]
+  K --> PROJ["ATP Projector"] --> RC[("Redis Cluster (ATP)")]
+  K --> S3[("S3 Parquet Ledger (47 TB/yr)")]
 ```
 
 ### End-to-End Reserve, Commit & Expiry Sequence Diagram
+
+**Flow A: Atomic Stock Hold & Expiry Scheduling**
 
 ```mermaid
 sequenceDiagram
@@ -249,28 +269,29 @@ sequenceDiagram
   participant C as Checkout Service
   participant SAGA as Reservation Service
   participant SH as Stock Shard (by SKU)
-  participant EXP as Expiry Queue
-  participant K as Kafka CDC
 
-  C->>SAGA: POST /v1/reservations (IdemKey, SKU-A x2, TTL=15m)
-  SAGA->>SH: BEGIN TX
-  Note over SAGA,SH: Pick random bucket if hot SKU · lock row
-  SAGA->>SH: UPDATE stock_balance SET reserved = reserved + 2 WHERE on_hand - reserved >= 2
-  alt Enough Stock Available
-    SAGA->>SH: INSERT stock_events (RESERVE, +2 reserved)
-    SAGA->>SH: INSERT reservations (ACTIVE, expires_at=now+15m)
-    SAGA->>SH: COMMIT TX
-    SAGA->>EXP: Schedule expiry check at +15m
-    SH-->>K: CDC -> Update Redis ATP Cache
-    SAGA-->>C: 201 Created (reservation_id)
-    Note over C,SAGA: Payment succeeds -> Commit
-    C->>SAGA: POST /v1/reservations/{id}/commit
-    SAGA->>SH: BEGIN TX -> on_hand -= 2, reserved -= 2, INSERT event(SHIP) -> COMMIT
-    SAGA-->>C: 200 OK (Committed)
-  else Insufficient Stock
-    SAGA->>SH: ROLLBACK TX
-    SAGA-->>C: 409 Conflict (Out of Stock)
-  end
+  C->>SAGA: POST /v1/reservations (IdemKey, SKU-A x2)
+  SAGA->>SH: BEGIN TX + pick bucket + lock row
+  SAGA->>SH: UPDATE stock_balance SET reserved += 2
+  Note over SH: If insufficient -> ROLLBACK & 409; else INSERT + COMMIT
+  SAGA-->>C: 201 Created (reservation_id, +15m expiry, CDC)
+```
+
+**Flow B: Payment Commit & CDC Cache Sync**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as Checkout Service
+  participant SAGA as Reservation Service
+  participant SH as Stock Shard (by SKU)
+
+  Note over C,SAGA: Payment succeeds -> Commit reservation
+  C->>SAGA: POST /v1/reservations/{id}/commit
+  SAGA->>SH: BEGIN TX -> on_hand -= 2, reserved -= 2
+  SAGA->>SH: INSERT stock_events (SHIP) + COMMIT
+  Note over SH: Debezium CDC -> Kafka -> Update Redis ATP
+  SAGA-->>C: 200 OK (Committed)
 ```
 
 ---

@@ -117,7 +117,7 @@ At 100–1,000 users (~50 tenants, < 20 RPS), speed of iteration matters most, *
 3. **Tenant-Prefixed Redis Cache:** A single Redis instance stores sessions and rate-limit counters using a mandatory `TenantCacheClient` wrapper that prepends `t:{tenant_id}:`.
 
 ```mermaid
-flowchart LR
+flowchart TD
   U["Users (50 Tenants / 1K Users)"] --> API["Monolith API (JWT Auth + Tenant Middleware)"]
   API --> REDIS[("Redis (Tenant-Prefixed Keys)")]
   API --> PG[("Single PostgreSQL (Pooled + RLS)")]
@@ -143,19 +143,23 @@ At 10K–100K users (~2,000–5,000 tenants, 2,000–5,000 RPS), we introduce th
 4. **Weighted Fair Queuing (WFQ) & Bulkheads:** Background jobs (CSV imports, webhooks) run on separate worker pools from interactive APIs, using per-tenant fair queues so one tenant's 100K-row import does not delay another's password reset.
 5. **Async Metering Pipeline (Kafka $\rightarrow$ ClickHouse):** Services emit usage events non-blockingly to Kafka for billing and quota enforcement.
 
+**1. Gateway, Directory & Pooled/Silo Routing**
+
 ```mermaid
-flowchart LR
-  U["Users (10K - 100K)"] --> GW["API Gateway (JWT + Per-Tenant Rate Limit)"]
-  GW --> TD[("Tenant Directory Cache (Redis)")]
-  GW --> APP["Stateless App Services"]
-
-  APP --> PGB["PgBouncer + Tenant DB Router"]
-  PGB -- "Pooled + RLS" --> PDB[("Pooled Postgres + Read Replica")]
+flowchart TD
+  U["Users -> API Gateway (JWT + Rate Limit)"] --> TD[("Tenant Directory (Redis)")]
+  CP["Control Plane"] --> TD
+  U --> APP["Stateless App Services"] --> PGB["PgBouncer + Tenant DB Router"]
+  PGB -- "Pooled + RLS" --> PDB[("Pooled Postgres + Replica")]
   PGB -- "Silo Tier" --> SDB[("Dedicated Silo DB (Whale A)")]
+```
 
-  APP --> WFQ["Fair-Queued Background Workers"]
+**2. Fair Queuing & Async Metering**
+
+```mermaid
+flowchart TD
+  APP["Stateless App Services"] --> WFQ["Fair-Queued Background Workers"]
   APP -.-> K["Kafka Metering"] --> CH[("ClickHouse Usage Ledger")]
-  CP["Control Plane (Provisioning + Flags)"] --> TD
 ```
 
 ### What Breaks at 1M Users?
@@ -177,20 +181,24 @@ At 1M–10M+ users (20K–200K tenants, 20K–100K+ RPS), we move to a **Cell-Ba
 3. **Sharded Pooled Databases + Live Tenant Mover:** Pooled DBs are sharded by `hash(tenant_id)` (or explicit directory mapping). When an SMB tenant grows into a whale, a **Dual-Write + CDC Backfill** tool migrates their rows from a pooled shard to a dedicated Silo DB with $< 5\text{ s}$ cutover downtime.
 4. **Per-Tenant Encryption (CMEK / Envelope Encryption):** Sensitive columns/blobs are encrypted with a tenant-specific Data Encryption Key (DEK) wrapped by the tenant's KMS key, enabling instant cryptographic erasure on offboarding.
 
+**1. Global Geo-Routing & Control Plane**
+
 ```mermaid
-flowchart LR
+flowchart TD
   U["Global Tenants (1M - 10M+)"] --> GLB["Global Geo-Router"]
   GLB -- "EU Residency" --> EU["EU Region"]
   GLB -- "US Residency" --> US["US Region"]
+  CP["Global Control Plane<br/>(Onboarding, Billing, Migrations)"] --> DIR[("Regional Directory Replicas")]
+```
 
-  subgraph US ["US Region (Cell-Based)"]
-    GW["Regional Edge Gateway"] --> DIR[("Regional Directory Replica")]
-    GW --> C1["Cell 1 (Pooled Shard A: 5K SMBs)"]
-    GW --> C2["Cell 2 (Pooled Shard B: 5K SMBs)"]
-    GW --> C3["Cell 3 (Silo Stack: Whale Tenants)"]
-  end
+**2. US Region Cell-Based Isolation**
 
-  CP["Global Control Plane (Onboarding, Billing, Migrations)"] --> DIR
+```mermaid
+flowchart TD
+  GW["Regional Edge Gateway"] --> DIR[("Directory<br/>Replica")]
+  GW --> C1["Cell 1<br/>(Pooled A)"]
+  GW --> C2["Cell 2<br/>(Pooled B)"]
+  GW --> C3["Cell 3<br/>(Silo Stack)"]
 ```
 
 ---
@@ -199,26 +207,37 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**1. Edge, Rate Limiting & Cell Routing**
+
 ```mermaid
-flowchart TB
-  U["Tenant Users"] --> EDGE["Edge Gateway (TLS, OIDC Verify, Tenant Context)"]
-  EDGE --> RL["Distributed Rate Limiter (Redis Token Bucket)"]
-  RL --> DIR[("Tenant Directory (Region, Cell, Tier, Shard)")]
+flowchart TD
+  EDGE["Tenant Users -> Edge GW (TLS, OIDC)"] --> RL["Distributed Rate Limiter (Redis)"]
+  RL --> DIR[("Tenant Directory (Region, Cell, Tier)")]
+  CP["Control Plane (Provisioning, Live Mover)"] --> DIR
+  RL --> CELL["Cell Router"] --> APP["Stateless App Pool (Bulkheaded)"]
+```
 
-  RL --> CELL["Cell Router"]
-  CELL --> APP["Stateless App Pool (Bulkheaded Interactive / Async)"]
+**2. Tenant DB Isolation (Pooled RLS vs. Silo)**
 
-  APP --> DBR["Tenant DB Router (SET LOCAL app.tenant_id)"]
+```mermaid
+flowchart TD
+  APP["Stateless App Pool"] --> DBR["Tenant DB Router (SET LOCAL app.tenant_id)"]
   DBR -- "Pooled" --> SH1[("Pooled Shard N (Postgres RLS)")]
   DBR -- "Silo" --> SILO[("Dedicated Silo DB + CMEK")]
+```
 
-  APP --> CACHE[("Redis Cluster (t:{tid}:* Keys)")]
-  APP --> WFQ["Weighted Fair Queue (Kafka/Workers)"]
-  APP -.-> METER["Metering Pipeline -> ClickHouse -> Billing"]
-  CP["Control Plane (Provisioning, Schema Rollout, Live Mover)"] --> DIR
+**3. Tenant-Prefixed Cache, WFQ & Metering**
+
+```mermaid
+flowchart TD
+  APP["Stateless App Pool"] --> CACHE[("Redis Cluster<br/>(t:{tid}:* Keys)")]
+  APP --> WFQ["Weighted Fair Queue<br/>(Kafka/Workers)"]
+  APP -.-> METER["Metering Pipeline<br/>-> ClickHouse"]
 ```
 
 ### End-to-End Request & Isolation Sequence
+
+**Step 1: JWT Auth & Per-Tenant Rate Limit**
 
 ```mermaid
 sequenceDiagram
@@ -226,28 +245,47 @@ sequenceDiagram
   participant U as Tenant User
   participant GW as Edge Gateway
   participant RL as Redis Rate Limiter
-  participant DIR as Tenant Directory
-  participant APP as App Service
-  participant DB as Pooled DB (Postgres RLS)
 
-  U->>GW: GET /v1/invoices (Authorization: Bearer JWT)
-  GW->>GW: Verify JWT signature & extract tid="t_acme"
-  GW->>RL: Check token bucket for t_acme (plan=pro, limit=500/s)
+  U->>GW: GET /v1/invoices (Bearer JWT)
+  GW->>GW: Verify JWT & extract tid="t_acme"
+  GW->>RL: Check token bucket for t_acme (500/s)
   alt Quota Exceeded
     RL-->>GW: Reject (tokens=0)
-    GW-->>U: 429 Too Many Requests (Retry-After: 1s)
+    GW-->>U: 429 Too Many Requests
   else Allowed
     RL-->>GW: Allow
-    GW->>DIR: Lookup routing for t_acme (cached)
-    DIR-->>GW: region=us-east, tier=pooled, shard=shard_04
-    GW->>APP: Forward request + signed X-Tenant-Context: t_acme
-    APP->>DB: BEGIN · SET LOCAL app.tenant_id = 't_acme' · 
-    APP->>DB: SELECT * FROM invoices LIMIT 50 · 
-    Note over DB: Postgres RLS appends WHERE tenant_id = 't_acme'
-    DB-->>APP: Only Acme rows returned
-    APP->>DB: COMMIT · 
-    APP-->>U: 200 OK (invoices)
   end
+```
+
+**Step 2: Directory Lookup & Context Forwarding**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant GW as Edge Gateway
+  participant DIR as Tenant Directory
+  participant APP as App Service
+
+  GW->>DIR: Lookup routing for t_acme (cached)
+  DIR-->>GW: us-east, tier=pooled, shard_04
+  GW->>APP: Forward + signed X-Tenant-Context: t_acme
+```
+
+**Step 3: Scoped RLS Query Execution**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant APP as App Service
+  participant DB as Pooled DB (Postgres RLS)
+  participant U as Tenant User
+
+  APP->>DB: BEGIN, SET LOCAL app.tenant_id = 't_acme'
+  APP->>DB: SELECT * FROM invoices LIMIT 50
+  Note over DB: Postgres RLS appends WHERE tenant_id = 't_acme'
+  DB-->>APP: Only Acme rows returned
+  APP->>DB: COMMIT
+  APP-->>U: 200 OK (invoices)
 ```
 
 ---

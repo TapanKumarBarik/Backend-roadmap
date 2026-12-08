@@ -108,7 +108,7 @@ At 100–1,000 users, a single monolith + PostgreSQL wraps inventory decrement, 
 3. **Synchronous Checkout TX:** Begins a DB transaction, `UPDATE inventory SET available = available - qty WHERE sku = $1 AND available >= qty`, calls Stripe, and commits `orders`.
 
 ```mermaid
-flowchart LR
+flowchart TD
   U["Shoppers (100-1K)"] --> LB["Load Balancer"]
   LB --> MONO["Commerce Monolith"]
   MONO --> PG[("Single PostgreSQL DB")]
@@ -133,18 +133,26 @@ At 10K–100K users, we decouple **browse/search** into Redis + Elasticsearch, m
    - Step 2: **Authorize Payment** with PSP (outside DB TX, using `Idempotency-Key`).
    - Step 3: **Confirm Order & Commit Stock** (`reserved -= qty`, `order.state = confirmed`) or **Compensate** (`available += qty, reserved -= qty`) if payment fails.
 
+**Browse, Search & Cart**
+
 ```mermaid
-flowchart LR
-  U["Shoppers (10K-100K)"] --> CDN["CDN (Images + Static Pages)"]
+flowchart TD
+  U["Shoppers (10K-100K)"] --> CDN["CDN (Images + Static)"]
   U --> GW["API Gateway"]
-  GW --> CAT["Catalog & Search Service"]
+  GW --> CAT["Catalog & Search"]
   CAT --> RC[("Redis Product Cache")]
   CAT --> ES[("Elasticsearch")]
-  GW --> CART["Cart Service"] --> KV[("Cart KV Store (DynamoDB)")]
-  GW --> CO["Checkout Orchestrator (Saga)"]
-  CO --> INV["Inventory Service"] --> IDB[("Inventory DB")]
-  CO --> PAY["Payment Service"] --> PSP["External PSP"]
-  CO --> ORD["Order Service"] --> ODB[("Orders DB")]
+  GW --> CART["Cart Service"] --> KV[("Cart KV (DynamoDB)")]
+```
+
+**Checkout Saga Orchestration**
+
+```mermaid
+flowchart TD
+  GW["API Gateway"] --> CO["Checkout Orchestrator (Saga)"]
+  CO --> INV["Inventory<br/>Service"] --> IDB[("Inventory DB")]
+  CO --> PAY["Payment<br/>Service"] --> PSP["External PSP"]
+  CO --> ORD["Order<br/>Service"] --> ODB[("Orders DB")]
 ```
 
 **What Breaks at 1M–50M+ Users (Flash Sales)?**
@@ -163,33 +171,34 @@ At 1M–50M+ DAU and Black Friday flash sales, we introduce **Sharded Hot-SKU In
 3. **Sharded Orders DB (Vitess) + Transactional Outbox:** Orders are sharded by `order_id`; confirmed orders emit events via Outbox/Kafka to Warehouse Fulfilment, Email/SMS, and Fraud/Analytics.
 4. **Reservation Expiry Sweeper:** Releases `reserved` stock back to `available` if a buyer abandons checkout after 10 minutes.
 
+**Edge & Stale-Tolerant Discovery**
+
 ```mermaid
-flowchart LR
-  subgraph EDGE["Global Edge & Browse (50M DAU)"]
-    U["Shoppers"] --> CDN["Global CDN"]
-    U --> GW["Regional API Gateway"]
-  end
+flowchart TD
+  U["Shoppers (50M DAU)"] --> CDN["Global CDN"]
+  U --> GW["Regional API Gateway"]
+  GW --> CAT["Catalog & Search"]
+  CAT --> RC[("Redis Cluster")]
+  CAT --> ES[("Elasticsearch Cluster")]
+  GW --> CART["Cart Service"] --> DYN[("DynamoDB Carts")]
+```
 
-  subgraph BROWSE["Stale-Tolerant Discovery"]
-    GW --> CAT["Catalog & Search"]
-    CAT --> RC[("Redis Cluster")]
-    CAT --> ES[("Elasticsearch Cluster")]
-    GW --> CART["Cart Service"] --> DYN[("DynamoDB Carts (Global)")]
-  end
+**Idempotent Checkout Saga**
 
-  subgraph CHECKOUT["Idempotent Checkout Saga"]
-    GW --> Q["Flash-Sale Rate Limiter / Queue"]
-    Q --> CO["Checkout Saga Orchestrator"]
-    CO --> INV["Inventory (Sharded SKU Buckets)"]
-    CO --> PAY["Payment Service (PSP)"]
-    CO --> ORD["Orders (Vitess Sharded + Outbox)"]
-  end
+```mermaid
+flowchart TD
+  GW["Regional API Gateway"] --> Q["Flash-Sale Rate Limiter / Queue"] --> CO["Checkout Saga Orchestrator"]
+  CO --> INV["Inventory<br/>(Sharded Buckets)"]
+  CO --> PAY["Payment<br/>Service (PSP)"]
+  CO --> ORD["Orders<br/>(Vitess + Outbox)"]
+```
 
-  subgraph ASYNC["Fulfilment & Cleanup"]
-    ORD -- "CDC" --> K["Kafka Event Bus"]
-    K --> FUL["Warehouse Fulfilment + Notifications"]
-    SW["Reservation TTL Sweeper"] --> INV
-  end
+**Event-Driven Fulfilment & TTL Sweeper**
+
+```mermaid
+flowchart TD
+  ORD[("Orders (Vitess + Outbox)")] -- "CDC" --> K["Kafka Event Bus"] --> FUL["Warehouse Fulfilment + Notifications"]
+  SW["Reservation TTL Sweeper"] --> INV["Inventory (Sharded Buckets)"]
 ```
 
 ---
@@ -198,19 +207,29 @@ flowchart LR
 
 ### End-to-End Checkout Saga & Compensation Sequence
 
+**Step 1: Server-Side Price Verification**
+
 ```mermaid
 sequenceDiagram
   autonumber
   participant U as "Shopper"
   participant CO as "Checkout Orchestrator"
   participant CAT as "Catalog (Price Authority)"
-  participant INV as "Inventory DB (Bucketed)"
-  participant PAY as "Payment Gateway"
-  participant ORD as "Orders DB"
 
   U->>CO: POST /v1/checkout (Idempotency-Key, cart_id)
   CO->>CAT: Fetch authoritative server-side prices
   CAT-->>CO: Verified totals ($149.00)
+```
+
+**Step 2: Bucketed Inventory Reservation**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as "Shopper"
+  participant CO as "Checkout Orchestrator"
+  participant INV as "Inventory DB (Bucketed)"
+
   CO->>INV: Reserve(sku, qty=1, bucket=hash(user)%N, ttl=10m)
   alt Stock Available
     INV-->>CO: Reserved (reservation_id)
@@ -218,16 +237,41 @@ sequenceDiagram
     INV-->>CO: 409 Insufficient Stock
     CO-->>U: 409 Out of Stock (No charge made)
   end
+```
+
+**Step 3: Payment Authorization**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant CO as "Checkout Orchestrator"
+  participant PAY as "Payment Gateway"
+  participant U as "Shopper"
+
   CO->>PAY: Authorize $149.00 (Idempotency-Key)
   alt Payment Authorized
     PAY-->>CO: Auth OK (auth_id)
-    CO->>ORD: TX: Create Order(confirmed) + Outbox(OrderConfirmed)
-    CO->>INV: CommitReservation(reservation_id) -> reserved -= 1
     CO-->>U: 201 Created (order_id)
   else Payment Declined / Timeout
     PAY-->>CO: 402 Card Declined
+    CO-->>U: 402 Payment Failed (Stock released)
+  end
+```
+
+**Step 4: Order Commit or Inventory Compensation**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant CO as "Checkout Orchestrator"
+  participant ORD as "Orders DB"
+  participant INV as "Inventory DB (Bucketed)"
+
+  alt Payment Authorized
+    CO->>ORD: TX: Create Order(confirmed) + Outbox(OrderConfirmed)
+    CO->>INV: CommitReservation(reservation_id) -> reserved -= 1
+  else Payment Declined / Timeout
     CO->>INV: Compensate: ReleaseReservation(reservation_id) -> available += 1
-    CO-->>U: 402 Payment Failed (Stock cleanly released)
   end
 ```
 

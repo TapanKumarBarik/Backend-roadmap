@@ -177,16 +177,21 @@ At 100 to 1,000 merchants (10–50 TPS), premature distribution is the enemy. St
 4. **Acquirer Adapter:** Translates internal requests to the acquiring bank's REST/ISO-8583 API with strict connect/read timeouts.
 5. **In-Process Outbox Poller:** A background goroutine/worker polls `outbox_events` every 500 ms and dispatches signed webhooks to merchants.
 
+**PCI Tokenization & Checkout**
+
 ```mermaid
 flowchart LR
-  M["Merchant Checkout"] --> LB["TLS Load Balancer"]
-  M -- "Raw Card (Hosted Fields)" --> V["PCI Token Vault"]
-  V -- "pm_tok_123" --> M
-  LB --> API["Payment Monolith (Go/Java)"]
-  API --> DB[("PostgreSQL Primary + Sync Standby")]
-  API -- "Auth / Capture RPC" --> ACQ["Acquiring Bank"]
-  API -- "Poll Outbox" --> WH["Webhook Dispatcher"]
-  WH --> M
+  M["Merchant Checkout"] -- "Raw Card (Hosted Fields)" --> V["PCI Token Vault"] -- "pm_tok_123" --> M
+```
+
+**Payment Monolith & Outbox Poller**
+
+```mermaid
+flowchart TD
+  M["Merchant Checkout"] --> LB["TLS Load Balancer"] --> API["Payment Monolith (Go/Java)"]
+  API --> DB[("PostgreSQL Primary<br/>+ Sync Standby")]
+  API -- "Auth / Capture" --> ACQ["Acquiring<br/>Bank"]
+  API -- "Poll Outbox" --> WH["Webhook<br/>Dispatcher"] --> M
 ```
 
 ### What Breaks at 10K Users (1,000+ TPS)?
@@ -209,20 +214,31 @@ To scale from 100 TPS to 2,000–3,000 TPS, we decouple external network I/O fro
 4. **Read Replicas for Merchant Dashboards:** `GET /v1/payments/{id}` and merchant reporting queries route to async read replicas, isolating OLTP checkout from analytical reads.
 5. **Status Poller / Unknown-Outcome Resolver:** Dedicated worker pool queries the acquirer for any payment stuck in `AUTH_PENDING` or `UNKNOWN` beyond 5 seconds.
 
+**Split-TX Payment Path**
+
 ```mermaid
-flowchart LR
-  M["Merchant"] --> GW["API Gateway (Rate Limit + Auth)"]
-  GW --> PS["Payment Service Cluster"]
-  PS <--> RD[("Redis Idempotency Cache")]
-  PS --> DB[("PostgreSQL Primary")]
-  DB -. "WAL / Replication" .-> RR[("PostgreSQL Read Replica")]
-  GW -- "GET /payments" --> RR
-  PS -- "No DB Tx Held" --> ACQ["Acquirer / Card Network"]
-  DB -- "Debezium CDC" --> KF["Kafka (payment.events)"]
-  KF --> WH["Webhook Worker Pool"]
-  WH --> M
-  RES["Unknown-Outcome Resolver"] --> DB
-  RES --> ACQ
+flowchart TD
+  M["Merchant"] --> GW["API Gateway (Rate Limit + Auth)"] --> PS["Payment Service Cluster"]
+  PS <--> RD[("Redis Idempotency<br/>Cache")]
+  PS --> DB[("PostgreSQL<br/>Primary")]
+  PS -- "No DB Tx Held" --> ACQ["Acquirer /<br/>Card Network"]
+```
+
+**Read Replicas & Unknown-Outcome Resolver**
+
+```mermaid
+flowchart TD
+  GW["API Gateway"] -- "GET /payments" --> RR[("PostgreSQL<br/>Read Replica")]
+  DB[("PostgreSQL<br/>Primary")] -. "WAL" .-> RR
+  RES["Unknown-Outcome<br/>Resolver"] --> DB
+  RES --> ACQ["Acquirer"]
+```
+
+**CDC Webhook Pipeline**
+
+```mermaid
+flowchart TD
+  DB[("PostgreSQL Primary")] -- "Debezium CDC" --> KF["Kafka (payment.events)"] --> WH["Webhook Workers"] --> M["Merchant"]
 ```
 
 ### What Breaks at 1M Users (10,000+ TPS Peak)?
@@ -245,25 +261,34 @@ At 10,000+ TPS peak and 37.8 TB/year ledger growth, we shard the OLTP database, 
 4. **Daily Settlement & Reconciliation Engine (Spark/Flink):** Joins internal `ledger_entries` against external acquirer clearing files (SFTP/S3) to detect missing captures, orphan charges, or fee mismatches.
 5. **Active-Active Multi-Region Cells:** Regional cells (`us-east`, `eu-west`) home specific merchants to their nearest compliant region (GDPR data residency) with synchronous cross-AZ replication within each cell.
 
+**Global Routing & Cell Entry**
+
 ```mermaid
-flowchart TB
+flowchart TD
   M["Global Merchants"] --> GLB["Global Geo-DNS / Anycast"]
   GLB --> C1["Region Cell US-East"]
   GLB --> C2["Region Cell EU-West"]
+```
 
-  subgraph C1 ["Region Cell: US-East"]
-    GW1["API Gateway"] --> PS1["Payment Service"]
-    PS1 <--> RD1[("Redis Cluster")]
-    PS1 --> SH1[("Shard 0..15: Payments + Ledger")]
-    PS1 --> RTR["Multi-Acquirer Router"]
-    RTR --> ACQ1["Acquirer A (Primary)"]
-    RTR --> ACQ2["Acquirer B (Failover)"]
-    SH1 -- "CDC" --> KF1["Kafka"]
-    KF1 --> WH1["Webhook Workers"]
-  end
+**US-East Cell Payment & Multi-Acquirer Routing**
 
+```mermaid
+flowchart TD
+  GW1["US-East API Gateway"] --> PS1["Payment Service"]
+  PS1 <--> RD1[("Redis<br/>Cluster")]
+  PS1 --> SH1[("Shard 0..15:<br/>Payments + Ledger")]
+  PS1 --> RTR["Multi-Acquirer<br/>Router"]
+  RTR --> ACQ1["Acquirer A<br/>(Primary)"]
+  RTR --> ACQ2["Acquirer B<br/>(Failover)"]
+```
+
+**Async Webhooks & Daily Reconciliation**
+
+```mermaid
+flowchart TD
+  SH1[("Shard 0..15")] -- "CDC" --> KF1["Kafka"] --> WH1["Webhook Workers"]
   SH1 -- "Daily Export" --> REC["Reconciliation Engine (Spark)"]
-  ACQ1 -- "Clearing Files" --> REC
+  ACQ1["Acquirer A (Primary)"] -- "Clearing Files" --> REC
 ```
 
 ---
@@ -272,28 +297,49 @@ flowchart TB
 
 ### Complete Production Architecture
 
+**Client Tokenization & Checkout**
+
 ```mermaid
-flowchart LR
+flowchart TD
   Client["Customer Browser / App"] -- "1. Card Details" --> Vault["PCI Token Vault"]
   Vault -- "2. pm_tok_abc" --> Client
   Client -- "3. Checkout" --> Merchant["Merchant Backend"]
   Merchant -- "4. POST /v1/payments + Idempotency-Key" --> GW["API Gateway (WAF + Rate Limit)"]
-  GW --> PS["Payment Service"]
-  PS <--> RD[("Redis Idempotency Lock & Cache")]
-  PS --> FR["Fraud & Risk Engine (<50ms)"]
-  PS --> DB[("Sharded Payments & Ledger DB")]
-  PS --> RTR["Multi-Acquirer Router"]
-  RTR --> ACQ["Card Networks / Acquirers"]
-  DB -- "Debezium CDC" --> KF["Kafka Event Bus"]
-  KF --> WH["Webhook Dispatcher"] --> Merchant
-  KF --> BAL["Async Balance Projector"]
-  RES["Unknown-Outcome Poller"] --> DB
-  RES --> RTR
-  REC["Daily Reconciliation Job"] --> DB
-  REC --> ACQ
+```
+
+**Core Payment & Multi-Acquirer Routing**
+
+```mermaid
+flowchart TD
+  GW["API Gateway"] --> PS["Payment Service"]
+  PS <--> RD[("Redis<br/>Idempotency")]
+  PS --> FR["Fraud & Risk<br/>(<50ms)"]
+  PS --> DB[("Sharded<br/>Ledger DB")]
+  PS --> RTR["Acquirer<br/>Router"] --> ACQ["Card Networks<br/>/ Acquirers"]
+```
+
+**CDC Webhooks & Balance Projection**
+
+```mermaid
+flowchart TD
+  DB[("Sharded DB")] -- "Debezium CDC" --> KF["Kafka Event Bus"]
+  KF --> WH["Webhook<br/>Dispatcher"] --> Merchant["Merchant<br/>Backend"]
+  KF --> BAL["Async Balance<br/>Projector"]
+```
+
+**Unknown-Outcome Poller & Daily Reconciliation**
+
+```mermaid
+flowchart TD
+  RES["Unknown-Outcome<br/>Poller"] --> DB[("Sharded DB")]
+  RES --> RTR["Acquirer Router"]
+  REC["Daily Recon Job"] --> DB
+  REC --> ACQ["Acquirers"]
 ```
 
 ### End-to-End Payment Authorization Sequence (Including Timeout Recovery)
+
+**Step 1: Idempotency Lock Acquisition**
 
 ```mermaid
 sequenceDiagram
@@ -301,28 +347,61 @@ sequenceDiagram
   participant M as Merchant
   participant API as Payment API
   participant RD as Redis Idempotency
-  participant DB as Sharded Postgres
-  participant ACQ as Acquiring Bank
 
   M->>API: POST /v1/payments (Idempotency-Key: k1, $50)
   API->>RD: SET lock:k1 NX PX 30000
   RD-->>API: OK (acquired)
-  API->>DB: BEGIN · INSERT payments (state=INITIATED) · COMMIT
-  API->>ACQ: Authorize $50 (ref=pay_99, timeout=3s)
+```
 
+**Step 2: Split-TX Persist & Acquirer Auth**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant API as Payment API
+  participant DB as Sharded Postgres
+  participant ACQ as Acquiring Bank
+
+  API->>DB: BEGIN, INSERT payments (state=INITIATED), COMMIT
+  API->>ACQ: Authorize $50 (ref=pay_99, timeout=3s)
   alt Acquirer Responds 200 OK
     ACQ-->>API: Approved (auth_code=A123)
-    API->>DB: BEGIN · UPDATE state=AUTHORIZED · INSERT 2 ledger_entries + outbox · COMMIT
-    API->>RD: SET resp:k1 = 201 {AUTHORIZED} EX 86400
-    API-->>M: 201 Created {state: AUTHORIZED}
+    API->>DB: UPDATE state=AUTHORIZED + 2 ledger_entries + outbox
   else Acquirer Times Out (Unknown Outcome)
     ACQ--xAPI: Read Timeout after 3s
-    API->>DB: BEGIN · UPDATE state=UNKNOWN · COMMIT
-    API-->>M: 202 Accepted {state: UNKNOWN}
-    Note over API,ACQ: Background Resolver queries GET /acquirer/tx/pay_99
-    ACQ-->>API: Status = Approved
-    API->>DB: BEGIN · UPDATE state=AUTHORIZED · INSERT 2 ledger_entries + outbox · COMMIT
+    API->>DB: UPDATE state=UNKNOWN
   end
+```
+
+**Step 3: Cache Response & Return to Merchant**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant API as Payment API
+  participant RD as Redis Idempotency
+  participant M as Merchant
+
+  alt Approved
+    API->>RD: SET resp:k1 = 201 {AUTHORIZED} EX 86400
+    API-->>M: 201 Created {state: AUTHORIZED}
+  else Unknown Outcome
+    API-->>M: 202 Accepted {state: UNKNOWN}
+  end
+```
+
+**Step 4: Background Unknown-Outcome Resolution**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant API as Background Resolver
+  participant ACQ as Acquiring Bank
+  participant DB as Sharded Postgres
+
+  API->>ACQ: GET /acquirer/tx/pay_99
+  ACQ-->>API: Status = Approved
+  API->>DB: BEGIN, UPDATE state=AUTHORIZED, INSERT 2 ledger_entries + outbox, COMMIT
 ```
 
 ---

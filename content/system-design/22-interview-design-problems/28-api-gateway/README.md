@@ -129,8 +129,8 @@ At early startup scale (100–1,000 users, <1K RPS, 5–10 backend services), a 
 3. **Static Upstream List:** Hardcoded or DNS-backed upstream IPs.
 
 ```mermaid
-flowchart LR
-  C["Clients (HTTPS)"] --> GW["Single Reverse Proxy (TLS + Static Routes)"]
+flowchart TD
+  C["Clients (HTTPS)"] --> GW["Single Reverse Proxy<br/>(TLS + Static Routes)"]
   GW --> S1["Auth Service"]
   GW --> S2["Orders Service"]
   GW --> S3["Users Service"]
@@ -153,16 +153,24 @@ To scale to 50K–100K RPS and 100+ services, we introduce **stateless horizonta
 3. **Local JWKS & API-Key Cache:** Gateways cache Identity Provider public keys (JWKS) in RAM (refreshing every 5 min) to verify JWTs locally in ~50 µs instead of calling the Auth service.
 4. **Redis Rate-Limit Cluster + Async Telemetry:** Shared Redis counters for strict tenant rate limits; access logs and metrics buffer in memory and flush asynchronously to Kafka/OTel.
 
+**Data Plane (Traffic & Local Auth)**
+
 ```mermaid
-flowchart LR
+flowchart TD
   C["Clients"] --> NLB["L4 Load Balancer (Multi-AZ)"]
   NLB --> G1["Gateway Pod 1"]
   NLB --> G2["Gateway Pod 2"]
-  CP["Control Plane + Config DB"] -- "gRPC Snapshot Push" --> G1
-  CP -- "gRPC Snapshot Push" --> G2
   G1 -- "Local JWKS Cache" --> S1["Backend Services"]
-  G1 -. "Batch/Sync" .-> RL[("Redis Rate Limiter")]
-  G1 -. "Async" .-> OBS["Kafka / Telemetry"]
+  G2 -- "Local JWKS Cache" --> S1
+```
+
+**Control Plane & Async Offload**
+
+```mermaid
+flowchart TD
+  CP["Control Plane + Config DB"] -- "gRPC Snapshot Push" --> GW["Gateway Pods (1..N)"]
+  GW -. "Batch / Sync" .-> RL[("Redis Rate Limiter")]
+  GW -. "Async Flush" .-> OBS["Kafka / Telemetry"]
 ```
 
 ### What Breaks at 1M+ Users / 500K RPS?
@@ -182,18 +190,25 @@ At 500K–1.5M RPS and 2,000+ backend services, we add **hybrid local+async rate
 3. **Canary Control Plane (xDS / gRPC Streaming):** Config changes roll out to 1 canary gateway (2% traffic) for 3 minutes; automated error-budget checks must pass before rolling out to the remaining 44 nodes.
 4. **Global Anycast / Geo-DNS + Regional Gateways:** Users terminate TLS at the nearest regional gateway PoP, which maintains persistent HTTP/2 connection pools to regional backends.
 
+**Step 1: Global Routing & Canary Config Rollout**
+
 ```mermaid
-flowchart LR
+flowchart TD
   C["Global Clients"] --> GEO["Anycast / Geo-DNS"]
-  subgraph REG["Region US-East (Multi-AZ)"]
-    NLB["L4 Maglev / NLB"] --> CAN["Canary Gateway (2%)"]
-    NLB --> FLEET["Gateway Fleet (44 Nodes, Hybrid Rate Limit + Bulkheads)"]
-    CAN --> POOL["Isolated Upstream Pools + Circuit Breakers"]
-    FLEET --> POOL
-    POOL --> SVC["2,000 Backend Services"]
-  end
-  CP["Global Control Plane (Validate + Canary)"] -- "Signed Snapshot vN" --> CAN
+  GEO --> NLB["L4 Maglev / NLB (Multi-AZ)"]
+  NLB --> CAN["Canary Gateway (2%)"]
+  NLB --> FLEET["Gateway Fleet (44 Nodes)"]
+  CP["Global Control Plane<br/>(Validate + Canary)"] -- "Signed Snapshot vN" --> CAN
   CP -- "Promote if Healthy" --> FLEET
+```
+
+**Step 2: Per-Upstream Bulkheads & Async Quota Sync**
+
+```mermaid
+flowchart TD
+  CAN["Canary Gateway (2%)"] --> POOL["Isolated Upstream Pools<br/>+ Circuit Breakers"]
+  FLEET["Gateway Fleet (44 Nodes)<br/>(Hybrid Rate Limit + Bulkheads)"] --> POOL
+  POOL --> SVC["2,000 Backend Services"]
   FLEET -. "Async 500ms Quota Sync" .-> RL[("Regional Redis")]
 ```
 
@@ -203,61 +218,87 @@ flowchart LR
 
 ### Complete Production Architecture
 
+**1a. Edge & Load Balancing**
+
 ```mermaid
-flowchart LR
-  subgraph EDGE["Edge & Load Balancing"]
-    CLI["Clients (HTTP/2, gRPC, WS)"] --> WAF["DDoS / WAF Shield"]
-    WAF --> L4["L4 Load Balancer (ECMP / DSR)"]
-  end
+flowchart TD
+  CLI["Clients (HTTP/2, gRPC, WS)"] --> WAF["DDoS / WAF Shield"]
+  WAF --> L4["L4 Load Balancer<br/>(ECMP / DSR)"]
+  L4 --> GW["Gateway Workers<br/>(45 Nodes, 3 AZs)"]
+```
 
-  subgraph DATA["Stateless Data Plane (45 Nodes, 3 AZs)"]
-    L4 --> GW["Gateway Worker (Radix Trie + Atomic Snapshot)"]
-    GW --> AUTH["Local JWT/JWKS Verifier"]
-    AUTH --> RL["Local Token Bucket"]
-    RL --> CB["Per-Upstream Circuit Breaker & Pool"]
-  end
+**1b. Stateless Data Plane Pipeline**
 
-  subgraph CONTROL["Decoupled Control Plane"]
-    ADMIN["Admin API / GitOps"] --> PG[("Config DB (PostgreSQL)")]
-    PG --> VAL["Compiler & Validator"]
-    VAL -- "Canary -> Fleet gRPC" --> GW
-    VAL --> S3[("Snapshot Archive (S3)")]
-  end
+```mermaid
+flowchart TD
+  GW["Gateway Worker<br/>(Radix Trie + Atomic Snapshot)"] --> AUTH["Local JWT/JWKS Verifier"]
+  AUTH --> RL["Local Token Bucket"]
+  RL --> CB["Per-Upstream Circuit Breaker & Pool"]
+  CB -- "mTLS + Conn Pool" --> UP["2,000 Backend Services"]
+```
 
-  subgraph SUPPORT["Async Support Plane"]
-    RL -. "500ms Sync" .-> REDIS[("Redis Cluster")]
-    GW -. "Non-Blocking Ring Buffer" .-> OTEL["Metrics / Logs / Traces"]
-  end
+**2. Decoupled Control Plane**
 
-  CB -- "mTLS + Connection Pool" --> UP["2,000 Backend Services"]
+```mermaid
+flowchart TD
+  ADMIN["Admin API / GitOps"] --> PG[("Config DB (PostgreSQL)")]
+  PG --> VAL["Compiler & Validator"]
+  VAL -- "Canary -> Fleet gRPC" --> GW["Gateway Workers"]
+  VAL --> S3[("Snapshot Archive (S3)")]
+```
+
+**3. Async Support Plane**
+
+```mermaid
+flowchart TD
+  RL["Local Token Bucket"] -. "500ms Sync" .-> REDIS[("Redis Cluster")]
+  GW["Gateway Worker"] -. "Non-Blocking Ring Buffer" .-> OTEL["Metrics / Logs / Traces"]
 ```
 
 ### End-to-End Request & Config Rollout Sequence
+
+**Step 1: Config Validation & Atomic Snapshot Swap**
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant Op as Operator / GitOps
   participant CP as Control Plane
-  participant GW as Gateway Node (Data Plane)
-  participant Client as External Client
-  participant Redis as Redis (Async Sync)
-  participant Up as Upstream Service
+  participant GW as Gateway Node
 
   Op->>CP: PUT /admin/v1/routes/orders (v412)
-  CP->>CP: Validate schema, regex safety & conflicts
+  CP->>CP: Validate schema, regex safety, conflicts
   CP->>GW: Push Snapshot v412 over gRPC stream
-  GW->>GW: Compile Radix Trie & atomic pointer swap (0ms lock)
+  GW->>GW: Compile Radix Trie & atomic pointer swap
+```
+
+**Step 2: Hot-Path Request Execution (~1.2 ms Overhead)**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant Client as External Client
+  participant GW as Gateway Node
+  participant Up as Upstream Service
 
   Client->>GW: GET /api/v1/orders/99 (Bearer JWT)
-  GW->>GW: Radix Trie longest-prefix match (<50 us)
-  GW->>GW: Verify JWT signature via cached JWKS (<100 us)
-  GW->>GW: Check local token bucket (allowed)
-  GW->>GW: Strip client X-User-Id, inject verified X-User-Id
-  GW->>Up: Proxy over pooled mTLS HTTP/2 connection
+  GW->>GW: Match route (<50us), verify JWKS (<100us), check quota
+  GW->>Up: Proxy over pooled mTLS HTTP/2 (X-User-Id injected)
   Up-->>GW: 200 OK
-  GW-->>Client: 200 OK (Total gateway overhead ~1.2 ms)
-  Note over GW,Redis: Background goroutine syncs rate-limit counters every 500ms
+  GW-->>Client: 200 OK (~1.2 ms gateway overhead)
+```
+
+**Step 3: Async Rate-Limit Counter Sync**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant GW as Gateway Node
+  participant Redis as Redis Cluster
+
+  Note over GW,Redis: Background goroutine runs every 500ms
+  GW->>Redis: Batch sync local token-bucket deltas
+  Redis-->>GW: Updated global quota state
 ```
 
 ---

@@ -146,14 +146,14 @@ For an initial prototype crawling 1–10M pages/month (~5 pages/s), a single cra
 4. **PostgreSQL `seen_urls` + Local Disk Blob Store:** Checks `INSERT INTO seen_urls ... ON CONFLICT DO NOTHING` before pushing new links to the frontier.
 
 ```mermaid
-flowchart LR
+flowchart TD
   S["Seed URLs"] --> FR["In-Memory Frontier"]
   FR --> F["Async Fetcher"]
-  F --> RB["Robots & DNS Cache"]
-  F --> P["HTML Parser + Normalizer"]
-  P --> DB[("PostgreSQL (seen_urls)")]
-  P --> CS[("Disk Content Store")]
-  DB -- "Unseen URLs" --> FR
+  F --> RB["Robots & DNS"]
+  F --> P["HTML Parser"]
+  P --> DB[("PostgreSQL (seen)")]
+  P --> CS[("Disk Store")]
+  DB -- "Unseen" --> FR
 ```
 
 ### What Breaks at 10K Scale (100+ pages/s, 1B URLs)?
@@ -175,17 +175,25 @@ To scale to 400+ pages/s and 1B+ discovered URLs, we decouple the **Frontier**, 
 3. **Bloom Filter + RocksDB/Cassandra `seen_urls`:** 98%+ of already-seen URLs are rejected in RAM in nanoseconds; only ~1% false positives hit the persistent KV store.
 4. **Kafka Pipeline (`fetched.pages` $\to$ Parsers $\to$ `discovered.urls`):** Decouples network-bound fetching from CPU-bound HTML parsing and SimHash computation.
 
+**Step 1: Frontier, DNS/Robots Check & Fetch**
+
 ```mermaid
-flowchart LR
-  FR["Two-Tier Frontier (RAM + RocksDB)"] --> F["Stateless Fetcher Fleet"]
-  F <--> DNS["Dedicated DNS Cache"]
-  F <--> RB["Redis Robots.txt Cache"]
-  F --> KF1["Kafka (fetched.pages)"]
-  KF1 --> P["Parser & SimHash Workers"]
+flowchart TD
+  FR["Two-Tier Frontier<br/>(RAM + RocksDB)"] --> F["Stateless<br/>Fetcher Fleet"]
+  F <--> DNS["DNS<br/>Cache"]
+  F <--> RB["Robots.txt<br/>Cache"]
+  F --> KF1["Kafka<br/>(fetched.pages)"]
+```
+
+**Step 2: Parse, Store & Bloom-Filtered URL Dedup**
+
+```mermaid
+flowchart TD
+  KF1["Kafka (fetched.pages)"] --> P["Parser & SimHash Workers"]
   P --> CS[("S3 Object Storage")]
   P --> BF["Bloom Filter (RAM)"]
   BF -- "Maybe Seen (1%)" --> KV[("RocksDB / Cassandra")]
-  BF -- "Definitely New" --> FR
+  BF -- "Definitely New" --> FR["Two-Tier Frontier"]
 ```
 
 ### What Breaks at 1M+ Scale (1,000+ pages/s, 10B+ URLs)?
@@ -206,23 +214,26 @@ At 1B+ pages/month and 10B+ URLs, we **partition by `hash(host)`** across Crawle
 3. **SimHash LSH Near-Duplicate Index:** Splits 64-bit SimHash fingerprints into four 16-bit bands in a distributed index to detect mirrors/boilerplate pages within Hamming distance $\le 3$.
 4. **Adaptive Recrawl Scheduler:** Computes page change-rate (`ETag` / `SimHash` delta) and feeds priority scores back into the Front Queues.
 
+**Step 1: Host-Consistent Routing & Per-Cell Crawl**
+
 ```mermaid
-flowchart TB
-  S["Seeds / Discovered URLs"] --> RTR["Host-Hash Router (hash(host) % 16)"]
-  RTR --> C0["Crawler Cell 0"]
-  RTR --> C1["Crawler Cell 1..15"]
+flowchart TD
+  S["Seeds / Recrawl"] --> RTR["Host-Hash Router<br/>(hash % 16)"]
+  RTR --> C0["Cell 0 (1/16 Hosts)<br/>Front + Back Queues"]
+  RTR --> C1["Cells 1..15"]
+  C0 --> F0["Async Fetchers"]
+  F0 <--> DNS0["Local DNS + Robots"]
+```
 
-  subgraph C0 ["Crawler Cell 0 (Owns 1/16th of Hosts)"]
-    FR0["Front + Per-Host Back Queues"] --> F0["Async Fetchers"]
-    F0 <--> DNS0["Local DNS + Robots Cache"]
-    F0 --> P0["Parser + URL Normalizer"]
-    P0 --> BF0["Local Bloom (750 MB) + KV"]
-    BF0 -- "New URLs" --> RTR
-  end
+**Step 2: Local Dedup, Content Storage & LSH**
 
-  P0 --> S3[("S3 Content Store")]
-  P0 --> LSH["SimHash LSH Index"]
-  REC["Adaptive Recrawl Scheduler"] --> RTR
+```mermaid
+flowchart TD
+  F0["Async Fetchers"] --> P0["Parser + Normalizer"]
+  P0 --> BF0["Local Bloom<br/>(750 MB) + KV"]
+  BF0 -- "New URLs" --> RTR["Host-Hash<br/>Router"]
+  P0 --> S3[("S3 Content<br/>Store")]
+  P0 --> LSH["SimHash LSH<br/>Index"]
 ```
 
 ---
@@ -231,44 +242,66 @@ flowchart TB
 
 ### Complete Production Architecture
 
+**Step 1: Routing & Politeness-Aware Fetching**
+
 ```mermaid
-flowchart LR
-  Seeds["Seed URLs & Recrawl Scheduler"] --> Router["Host-Hash Router"]
-  Router --> Frontier["Two-Tier Frontier (Front Priority + Back Per-Host)"]
-  Frontier --> Fetcher["Fetcher Pool (SSRF Guard + Timeouts)"]
-  Fetcher <--> DNS["Caching DNS"]
-  Fetcher <--> Robots["Robots.txt Cache (24h)"]
-  Fetcher --> Parser["HTML Parser + Normalizer"]
+flowchart TD
+  Seeds["Seeds & Recrawl"] --> Router["Host-Hash Router"]
+  Router --> Frontier["Two-Tier Frontier"]
+  Frontier --> Fetcher["Fetcher Pool (SSRF Guard)"]
+  Fetcher <--> DNS["DNS + Robots Cache"]
+```
+
+**Step 2: Parsing, SimHash & Content Storage**
+
+```mermaid
+flowchart TD
+  Fetcher["Fetcher Pool"] --> Parser["HTML Parser + Normalizer"]
   Parser --> SimHash["SimHash Near-Dedup"]
   SimHash -- "Unique Content" --> S3[("S3 Object Storage (zstd)")]
-  Parser --> URLDedup["Sharded Bloom Filter + Persistent KV"]
-  URLDedup -- "Unseen & Not Trap" --> Router
+```
+
+**Step 3: URL Deduplication & Frontier Loopback**
+
+```mermaid
+flowchart TD
+  Parser["HTML Parser"] --> URLDedup["Sharded Bloom + KV"]
+  URLDedup -- "Unseen & Not Trap" --> Router["Host-Hash Router"]
 ```
 
 ### End-to-End URL Frontier, Politeness, Fetch & Dedup Sequence
 
+**Flow A: Frontier Lease, DNS/Robots Guard & HTTP Fetch**
+
 ```mermaid
 sequenceDiagram
   autonumber
-  participant FR as Frontier (Front + Back)
+  participant FR as Frontier
   participant F as Fetcher
-  participant RB as Robots & DNS Cache
   participant WEB as Target Web Server
-  participant P as Parser & Dedup
-  participant S3 as S3 Content Store
 
   FR->>F: Lease(host=example.com, url=/news, lease=30s)
-  F->>RB: Check robots.txt & DNS A-record (block private IPs!)
-  RB-->>F: Allowed, IP=93.184.216.34, crawl_delay=2s
-  F->>WEB: GET /news (User-Agent: MyBot/1.0, timeout=10s, max=5MB)
+  Note over F: Check robots.txt & DNS (block private IPs, delay=2s)
+  F->>WEB: GET /news (MyBot/1.0, timeout=10s, max=5MB)
   WEB-->>F: 200 OK (HTML, 85 KB)
-  F->>FR: Ack(lease_id) -> set next_fetch_at = now() + 2s
+  F->>FR: Ack(lease_id) -> next_fetch_at = now() + 2s
+```
+
+**Flow B: SimHash Near-Dedup, Storage & Link Discovery**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant F as Fetcher
+  participant P as Parser & Dedup
+  participant S3 as S3 Store
+
   F->>P: Parse HTML & compute SimHash
-  alt Content is Near-Duplicate (SimHash Hamming <= 3)
+  alt Near-Duplicate (Hamming <= 3)
     P-->>P: Drop duplicate content
   else Unique Content
-    P->>S3: Store pages/{sha256(url)}.html.zst
-    P->>P: Normalize 10 links -> check Bloom + KV -> route unseen to Frontier
+    P->>S3: Store pages/{sha256}.html.zst
+    P-->>P: Normalize 10 links -> Bloom + KV -> Frontier
   end
 ```
 
