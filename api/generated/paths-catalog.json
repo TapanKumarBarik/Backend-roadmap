@@ -190,7 +190,7 @@
   "id": "ai-backend",
   "title": "AI Backend Engineering",
   "topic": "GenAI Engineering",
-  "minutes": 630,
+  "minutes": 643,
   "files": [
    "genai/00-genai-foundations/00-what-is-generative-ai/README.md",
    "genai/00-genai-foundations/01-discriminative-vs-generative-models/README.md",
@@ -508,7 +508,7 @@
   "id": "genai-foundations",
   "title": "How language models work",
   "topic": "GenAI",
-  "minutes": 345,
+  "minutes": 352,
   "files": [
    "genai/00-genai-foundations/00-what-is-generative-ai/README.md",
    "genai/00-genai-foundations/01-discriminative-vs-generative-models/README.md",
@@ -568,7 +568,7 @@
   "id": "openai-api",
   "title": "Build with the OpenAI API",
   "topic": "GenAI",
-  "minutes": 151,
+  "minutes": 155,
   "files": [
    "genai/06-openai-and-the-model-landscape/00-the-openai-api-your-first-call/README.md",
    "genai/06-openai-and-the-model-landscape/01-chat-completions-deep-dive/README.md",
@@ -595,7 +595,7 @@
   "id": "oop-first-steps",
   "title": "Object-oriented programming, first steps",
   "topic": "Code design",
-  "minutes": 332,
+  "minutes": 333,
   "files": [
    "lld/00-programming-basics-python-and-csharp/README.md",
    "lld/28-python-basics-step-by-step/01-values-numbers-and-text/README.md",
@@ -638,7 +638,7 @@
   "id": "low-level-design",
   "title": "Low-level design",
   "topic": "Code design",
-  "minutes": 2006,
+  "minutes": 2016,
   "files": [
    "lld/00-programming-basics-python-and-csharp/README.md",
    "lld/01-classes-objects-and-oop-building-blocks/README.md",
@@ -808,7 +808,7 @@
   "id": "lld-interview-sprint",
   "title": "LLD Interview Sprint",
   "topic": "Code design",
-  "minutes": 1232,
+  "minutes": 1240,
   "files": [
    "lld/24-oop-interview-questions/01-the-four-pillars-answered-well/README.md",
    "lld/24-oop-interview-questions/02-classes-objects-constructors-and-lifetime/README.md",
