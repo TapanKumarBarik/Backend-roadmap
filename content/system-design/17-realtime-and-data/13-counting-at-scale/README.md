@@ -40,14 +40,14 @@ Postgres/MySQL acquires an **exclusive row lock** on `vid_99`. Every other concu
 ## 2. Anatomy: Single Row vs Sharded Counter vs Write-Behind + HLL
 
 ```mermaid
-flowchart LR
-    W["1M Writes/s (Viral Video)"] --> ROUTE{"Counting Pattern?"}
-    ROUTE -->|"Exact Total (SQL/DynamoDB)"| SH["Sharded Counter (K = 100 shards)"]
-    SH -->|"Read: SUM(shards)"| RD1["10k Writes/s per shard"]
-    ROUTE -->|"High-Throughput Total"| WB["In-Memory / Kafka Write-Behind"]
-    WB -->|"Flush +delta every 5s"| DB["1 DB Update / 5s per video"]
-    ROUTE -->|"Unique Users (DAU)"| HLL["HyperLogLog (12 KB / video)"]
-    HLL -->|"PFCOUNT"| UNQ["~0.81% Error, O(1) RAM"]
+flowchart TD
+    W["1M Writes/s"] --> ROUTE{"Pattern?"}
+    ROUTE -->|Exact| SH["Sharded (K=100)"]
+    SH --> RD1["SUM(shards)"]
+    ROUTE -->|Buffered| WB["Write-Behind"]
+    WB --> DB["DB Update / 5s"]
+    ROUTE -->|Unique| HLL["HLL (12 KB)"]
+    HLL --> UNQ["PFCOUNT (~0.81%)"]
 ```
 
 | Pattern | Max Write Throughput | Read Cost | Memory / Storage | Consistency |
@@ -133,19 +133,16 @@ A product launch video receives **400,000 views/s** from **12M unique users** ov
 
 ```mermaid
 sequenceDiagram
-    participant C as Clients (400k/s)
-    participant A as API Nodes (Local Buffer)
-    participant K as Kafka (Partitioned)
-    participant W as Stream Aggregator (5s Window)
+    participant A as Clients / API Nodes
+    participant K as Kafka / 5s Aggregator
     participant DB as Postgres / Cassandra
 
-    C->>A: POST /view (video_99, user_42)
-    A->>K: Produce (video_99, user_42, rand_shard)
+    A->>K: Produce (video_99, user_42, shard)
     K-->>A: Ack
-    Note over W: Tumbling 5s window aggregates +delta & HLL
-    W->>DB: INSERT INTO view_batches(vid, win_ts, delta) ON CONFLICT DO NOTHING
-    W->>DB: UPDATE video_stats SET views = views + delta
-    W->>K: Commit offset
+    Note over K: 5s window aggregates +delta & HLL
+    K->>DB: INSERT view_batches (ON CONFLICT DO NOTHING)
+    K->>DB: UPDATE video_stats SET views = views + delta
+    K->>K: Commit offset
 ```
 
 | Question | Answer |
@@ -190,10 +187,10 @@ High-traffic social platforms (e.g., Twitter/X likes, YouTube views, Firebase Di
 - **Layer 3 (Durable Async Flush + Reconciliation):** A background worker drains deltas into Postgres/Bigtable/Cassandra, and an offline Spark/Flink job reconciles raw event logs overnight to correct any drift or bot inflation.
 
 ```mermaid
-flowchart LR
-    API["100 API Servers (Local 1s Buffer)"] -->|"100x fewer calls"| SH["Sharded Redis (K=32 shards/item)"]
-    SH -->|"Async flush every 10s"| DB["Durable DB (Postgres/Bigtable)"]
-    LOG["Raw Event Log (Kafka -> S3)"] -->|"Hourly/Nightly"| REC["Exact Reconciliation Job"]
+flowchart TD
+    API["100 API Servers (1s Buffer)"] -->|"100x fewer calls"| SH["Sharded Redis (K=32/item)"]
+    SH -->|"Async flush 10s"| DB["Durable DB (Postgres/Bigtable)"]
+    LOG["Raw Event Log (Kafka -> S3)"] -->|"Hourly/Nightly"| REC["Reconciliation Job"]
     REC --> DB
 ```
 

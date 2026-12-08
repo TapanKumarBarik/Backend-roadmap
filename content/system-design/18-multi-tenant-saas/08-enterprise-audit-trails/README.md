@@ -37,15 +37,12 @@ A financial regulator investigates an unauthorized wire-transfer rule change in 
 ## 2. Anatomy: Durable Ingestion, Tamper-Evident Sealing & SIEM Fan-Out
 
 ```mermaid
-flowchart LR
+flowchart TD
     API["SaaS API Service"] -->|"1. Same DB Tx"| Outbox[("Transactional Outbox")]
     Outbox -->|"2. Relay"| Bus["Audit Event Bus (Kafka)"]
-    Bus --> Hot["Hot Search Store (ClickHouse / OpenSearch, 90d)"]
-    Bus --> Sealer["Hash-Chain Sealer (Per-Tenant)"]
-    Sealer -->|"3. Hourly / 10MB Parquet + Root Hash"| WORM[("S3 Object Lock WORM, 7yr")]
-    Bus --> Router["SIEM Exporter Workers"]
-    Router -->|"Webhook / HEC / S3"| SIEM["Customer SIEM (Splunk / Datadog)"]
-    Router -.->|"Poison / Down"| DLQ[("Per-Tenant SIEM DLQ")]
+    Bus --> Hot["ClickHouse (90d)"]
+    Bus --> Sealer["S3 WORM (7yr)"]
+    Bus --> Router["SIEM / DLQ"]
 ```
 
 The architecture separates **three distinct retention and delivery tiers**:
@@ -130,18 +127,15 @@ To prevent **hash-chain contention** across multiple API pods, assign sequence n
 
 ```mermaid
 sequenceDiagram
-    participant API as API Service
-    participant DB as Tenant Postgres (Outbox)
-    participant K as Kafka (Partitioned by tenant_id)
-    participant S as Hash-Chain Sealer
-    participant S3 as S3 Object Lock (WORM)
+    participant API as API + Outbox DB
+    participant K as Kafka (by tenant_id)
+    participant S as Sealer + S3 WORM
 
-    API->>DB: BEGIN · UPDATE roles... · INSERT INTO audit_outbox... · COMMIT · 
-    DB->>K: CDC / Outbox Relay publishes event (key=tenant_id)
-    K->>S: Consume ordered batch for tenant_id
-    S->>S: Canonicalize JSON + H_i = SHA256(H_{i-1} || event_i)
-    S->>S3: PutObject (ObjectLockMode=COMPLIANCE, RetainUntil=+7yr)
-    S->>S: Persist checkpoint (seq_end, H_end)
+    API->>API: BEGIN, UPDATE role, INSERT outbox, COMMIT
+    API->>K: Outbox Relay publishes (key=tenant_id)
+    K->>S: Consume ordered batch for tenant
+    S->>S: Canonical JSON + SHA256 chain
+    S->>S: PutObject (COMPLIANCE, +7yr) & save checkpoint
 ```
 
 | Question | Answer |
@@ -191,8 +185,8 @@ An enterprise B2B platform used an async HTTP call (`await auditClient.post(...)
   3. Built a daily automated integrity verifier that alerts if `max(seq) - min(seq) + 1 != count(events)` or if any hash fails.
 
 ```mermaid
-flowchart LR
-    Tx["DB Transaction (UPDATE role + INSERT outbox)"] -->|"Guaranteed Atomic"| Relay["Outbox Relay"]
+flowchart TD
+    Tx["DB Tx (UPDATE role + INSERT outbox)"] -->|"Atomic"| Relay["Outbox Relay"]
     Relay --> Sealer["Sealer (seq=101, H_101)"]
     Sealer --> Verifier["Daily Integrity Verifier (0 gaps)"]
 ```

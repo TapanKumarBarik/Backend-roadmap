@@ -37,17 +37,17 @@ A team deploys a 3-node PostgreSQL cluster and decides to store the Postgres `PG
 ## 2. Anatomy: Block Storage vs File Storage Data Paths
 
 ```mermaid
-flowchart LR
-    subgraph block["Block Storage Path (EBS)"]
-        VM1["EC2 Instance (1 VM)"] -->|"ext4 / XFS"| NVMe["Virtual NVMe Driver"]
-        NVMe -->|"Block LBA (0.5 ms)"| EBS["EBS Volume (Replicated in 1 AZ)"]
+flowchart TD
+    subgraph block["Block Storage (EBS - 1 AZ)"]
+        direction LR
+        VM1["EC2 VM"] -->|"ext4/XFS"| NVMe["NVMe"] -->|"0.5 ms"| EBS["EBS Vol"]
     end
-    subgraph file["File Storage Path (EFS / NFSv4)"]
-        C1["Container / EC2 A"] -->|"POSIX open/lock/write"| NFS1["NFSv4 Client"]
-        C2["Container / EC2 B"] -->|"POSIX open/lock/write"| NFS2["NFSv4 Client"]
-        NFS1 -->|"TCP/RPC (2-10 ms)"| EFS["EFS Mount Targets (Multi-AZ)"]
-        NFS2 -->|"TCP/RPC (2-10 ms)"| EFS
+    subgraph file["File Storage (EFS - Multi-AZ)"]
+        direction LR
+        C1["EC2 A"] -->|"POSIX"| NFS1["NFSv4"] -->|"2-10 ms"| EFS["EFS Target"]
+        C2["EC2 B"] -->|"POSIX"| NFS2["NFSv4"] -->|"2-10 ms"| EFS
     end
+    block ~~~ file
 ```
 
 In **block storage**, the filesystem (`ext4`, `XFS`) lives inside your VM's kernel. The kernel translates file writes into 4 KB–16 KB block writes and sends them over the cloud hypervisor's NVMe-oF fabric to an EBS volume replicated within a **single Availability Zone**. In **file storage**, the filesystem and lock manager live *on the remote EFS servers* across multiple AZs; every `open()`, `stat()`, `write()`, and `fsync()` is a network RPC.
@@ -134,22 +134,17 @@ How do block and file storage fail at scale?
 
 ```mermaid
 sequenceDiagram
-    participant App as Application
-    participant OS as Linux Kernel (ext4 + NVMe)
-    participant EBS as EBS Volume (1 AZ)
-    participant EFS as EFS Server (Multi-AZ)
-    Note over App,EBS: Block Storage: 16 KB Database Page Write
-    App->>OS: pwrite(fd, 16KB) + fsync()
-    OS->>EBS: NVMe Write LBA 0x4A20 (16 KB)
-    EBS-->>OS: NVMe Completion (0.5 ms)
-    OS-->>App: fsync() returns
-    Note over App,EFS: File Storage: Shared File Write
-    App->>OS: open("/mnt/efs/doc.txt", O_WRONLY)
-    OS->>EFS: NFSv4 OPEN + LOCK RPC
-    EFS-->>OS: StateID + Lease (2 ms)
-    App->>OS: write(16KB) + fsync()
-    OS->>EFS: NFSv4 WRITE + COMMIT (Multi-AZ replicate)
-    EFS-->>OS: Committed (4-8 ms)
+    participant App as App + Kernel
+    participant EBS as EBS (1 AZ)
+    participant EFS as EFS (Multi-AZ)
+    Note over App,EBS: Block I/O (16 KB Page)
+    App->>EBS: NVMe Write LBA 0x4A20
+    EBS-->>App: Completion (0.5 ms)
+    Note over App,EFS: File RPC (Shared Doc)
+    App->>EFS: NFSv4 OPEN + LOCK
+    EFS-->>App: StateID + Lease (2 ms)
+    App->>EFS: WRITE + COMMIT (3 AZs)
+    EFS-->>App: Committed (4-8 ms)
 ```
 
 | Question | Answer |
@@ -198,7 +193,7 @@ A high-growth SaaS platform ran its primary PostgreSQL database on a **200 GB EB
 - **Fix:** Live-migrated the volume to **`gp3` with 6,000 provisioned IOPS and 250 MB/s throughput** (no burst dependency) and added a CloudWatch alarm at `IOPS > 80%` of provisioned capacity.
 
 ```mermaid
-flowchart LR
+flowchart TD
     T0["0-56 min: 2,200 IOPS (Burst Credits Draining)"] -->|"BurstBalance = 0%"| T1["57 min: Throttled to 600 IOPS"]
     T1 --> T2["Queue Depth 120+ -> fsync 190 ms"]
     T2 --> T3["DB Connection Pool Exhausted (SEV-1)"]

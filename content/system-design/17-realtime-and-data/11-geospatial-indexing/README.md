@@ -38,15 +38,12 @@ If you store `(lat, lon)` in a relational database with two separate B-tree inde
 ## 2. Anatomy: Geohash (Z-Order) vs Quadtree vs S2 vs H3
 
 ```mermaid
-flowchart LR
+flowchart TD
     Q["Query: (lat, lon, r = 3 km)"] --> IDX{"Index Type?"}
-    IDX -->|"Static POIs (Read-Heavy)"| QT["Quadtree (Adaptive Leaf Cells)"]
-    IDX -->|"Moving Drivers (Write-Heavy)"| GH["Grid Cell ID (Geohash / S2 / H3)"]
-    GH --> NBR["Expand Center + 8 (or 6) Neighbors"]
-    NBR --> CAN["Candidate Set (200-1,000 IDs)"]
-    QT --> CAN
-    CAN --> HAV["Exact Haversine Filter & Sort"]
-    HAV --> TOP["Top 10 Nearest Drivers"]
+    IDX -->|"Static POIs"| QT["Quadtree (Leaf Cells)"]
+    IDX -->|"Moving Drivers"| GH["Grid Cell + Neighbors"]
+    QT & GH --> CAN["Candidates (200-1,000 IDs)"]
+    CAN --> HAV["Haversine Filter -> Top 10"]
 ```
 
 A geospatial query is always a **two-phase filter-and-refine pipeline**:
@@ -136,18 +133,17 @@ A rider at `(37.7749, -122.4194)` requests drivers within $r = 2\text{ km}$.
 
 ```mermaid
 sequenceDiagram
-    participant D as Driver App
+    participant D as Driver / Dispatch
     participant G as Location Gateway
-    participant R as Redis Shard (City/Region)
-    participant S as Dispatch Service
+    participant R as Redis Shard
 
-    D->>G: POST /location (driver_42, 37.7749, -122.4194)
-    G->>R: GEOADD drivers:sf -122.4194 37.7749 driver_42
-    Note over R: Interleave 26-bit lon + 26-bit lat -> 52-bit uint -> ZADD score
+    D->>G: POST /location (driver_42, lat, lon)
+    G->>R: GEOADD drivers:sf lon lat driver_42
+    Note over R: Interleave 52-bit ZADD score
     R-->>G: OK (1)
-    S->>R: GEOSEARCH drivers:sf FROMLONLAT -122.42 37.77 BYRADIUS 3 km ASC COUNT 10
-    Note over R: Compute 9 covering 52-bit prefixes -> ZRANGEBYSCORE -> Haversine filter
-    R-->>S: [driver_42 (0.41 km), driver_19 (0.88 km), ...]
+    D->>R: GEOSEARCH drivers:sf BYRADIUS 3 km COUNT 10
+    Note over R: 9 prefixes -> ZRANGEBYSCORE -> Haversine
+    R-->>D: [driver_42 (0.41 km), driver_19 (0.88 km)]
 ```
 
 | Question | Answer |
@@ -198,7 +194,7 @@ Uber built and open-sourced **H3** (Hierarchical Spatial Index):
 - Resolution 8 ($\sim 0.74\text{ km}^2$) and Resolution 9 ($\sim 0.11\text{ km}^2$) became the standard unit for supply/demand heatmaps, ETAs, and dynamic pricing.
 
 ```mermaid
-flowchart LR
+flowchart TD
     GPS["Driver GPS Stream (500k/s)"] --> H3["Encode to H3 Res 9 (uint64)"]
     H3 --> MEM["Sharded In-Memory Index"]
     H3 --> SURGE["H3 Res 8 Aggregation (Supply/Demand)"]

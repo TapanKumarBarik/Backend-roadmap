@@ -38,19 +38,17 @@ An e-commerce catalog has 50 million product descriptions. A user types `"men's 
 ## 2. Anatomy: SQL B-Tree Scan vs Full-Text Analysis Pipeline
 
 ```mermaid
-flowchart LR
-    subgraph sql["SQL LIKE '%running shoe%' (O(N) scan)"]
-        Q1["Query: '%running shoe%'"] --> BT["B-Tree Index (sorted left-to-right)"]
-        BT -. leading wildcard bypasses index .-> SEQ["Sequential Table Scan (50M rows)"]
-        SEQ --> OUT1["Exact substring only (misses 'Running Shoes')"]
-    end
-    subgraph fts["Full-Text Analysis Pipeline (O(1) term lookup)"]
-        RAW["Raw Text: '<b>Men''s</b> Running Shoes!'"] --> CF["Char Filter (strip HTML)"]
-        CF --> TOK["Tokenizer (split on whitespace/punct)"]
-        TOK --> TF1["Token Filter 1: Lowercase"]
-        TF1 --> TF2["Token Filter 2: Possessive / Stemming"]
-        TF2 --> TERMS["Normalized Terms: ['men', 'run', 'shoe']"]
-    end
+flowchart TD
+    Q1["Query: '%running shoe%'"] --> BT["B-Tree Index (left-to-right)"]
+    BT -. "leading % bypasses index" .-> SEQ["Sequential Scan (50M rows)"]
+    SEQ --> OUT1["Exact substring only (misses 'Running Shoes')"]
+```
+
+```mermaid
+flowchart TD
+    RAW["Raw: '&lt;b&gt;Men''s&lt;/b&gt; Running Shoes!'"] --> CF["Char Filter (strip HTML)"]
+    CF --> TOK["Tokenizer (split words)"]
+    TOK --> TF1["Token Filters (lowercase, stem) -> ['men', 'run', 'shoe']"]
 ```
 
 At **index time**, every document field flows through its configured analyzer and emits normalized terms into an inverted index (covered in Lesson 02). At **query time**, the user's search string flows through the analyzer so `"Running Shoe"` becomes `["run", "shoe"]`, matching the indexed terms in microseconds.
@@ -149,16 +147,14 @@ Small mistakes in text analysis compound across millions of documents:
 ```mermaid
 sequenceDiagram
     participant Doc as Document / Query
-    participant CF as Char Filter
-    participant Tok as Tokenizer
-    participant TF as Token Filters
+    participant Ana as Analyzer Pipeline
     participant Idx as Inverted Index / Scorer
 
-    Doc->>CF: "<b>Café</b>-Style Running Shoes!"
-    CF->>Tok: "Café-Style Running Shoes!" (HTML stripped)
-    Tok->>TF: ["Café", "Style", "Running", "Shoes"]
-    Note over TF: lowercase -> asciifolding -> stemmer
-    TF->>Idx: ["cafe", "style", "run", "shoe"]
+    Doc->>Ana: "<b>Café</b>-Style Running Shoes!"
+    Note over Ana: 1. Char Filter strips HTML tags
+    Note over Ana: 2. Tokenizer splits into 4 words
+    Note over Ana: 3. Lowercase, ASCII-fold, stem
+    Ana->>Idx: ["cafe", "style", "run", "shoe"]
 ```
 
 | Question | Answer |
@@ -203,10 +199,10 @@ sequenceDiagram
 A developer job board indexed job descriptions using the default `standard` analyzer. Candidates searching for `"C++"` or `"C#"` got the exact same results as candidates searching for `"C"`—millions of irrelevant roles—because the `standard` tokenizer stripped `+` and `#` as punctuation. Meanwhile, searching for `"full-stack"` split into `["full", "stack"]`, matching `"full"` and `"stack"` separately across unrelated paragraphs.
 
 ```mermaid
-flowchart LR
+flowchart TD
     Q["Query: 'C++ Developer'"] --> STD["Standard Tokenizer"]
     STD --> T["Tokens: ['c', 'developer']"]
-    T --> HIT["Matches 'C' language & generic 'c'"]
+    T --> HIT["Matches generic 'C' roles"]
     Q --> MAP["Char Filter: C++ -> cplusplus"]
     MAP --> CUST["Custom Analyzer"]
     CUST --> GOOD["Tokens: ['cplusplus', 'developer']"]

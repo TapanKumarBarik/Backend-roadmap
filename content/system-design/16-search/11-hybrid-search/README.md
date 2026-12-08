@@ -37,13 +37,12 @@ A user searches `"error 502 nginx upstream timeout"`. Pure vector search returns
 ## 2. Anatomy: Parallel Retrieval, RRF Fusion & Cross-Encoder Rerank
 
 ```mermaid
-flowchart LR
-    Q["User Query"] --> BM25["BM25 Inverted Index (Top-100)"]
-    Q --> EMB["Query Embedder"]
-    EMB --> VEC["HNSW Vector Index (Top-100)"]
-    BM25 -->|Ranked List A| RRF["Reciprocal Rank Fusion (k=60)"]
-    VEC -->|Ranked List B| RRF
-    RRF -->|Top-30 Candidates| RERANK["Optional Cross-Encoder Reranker"]
+flowchart TD
+    Q["User Query"] --> BM25["BM25 Index (Top-100)"]
+    Q --> EMB["Embedder -> HNSW (Top-100)"]
+    BM25 -->|List A| RRF["Reciprocal Rank Fusion (k=60)"]
+    EMB -->|List B| RRF
+    RRF -->|Top-30| RERANK["Optional Cross-Encoder"]
     RERANK --> OUT["Final Top-10 Results"]
 ```
 
@@ -131,17 +130,12 @@ D1 and D3—which appeared in *both* retrievers—clearly outrank D2 and D4, whi
 ```mermaid
 sequenceDiagram
     participant GW as Search Gateway
-    participant BM as BM25 Index
-    participant EMB as Embedding + HNSW
-    participant RR as Cross-Encoder (Optional)
+    participant RET as BM25 & HNSW (Parallel)
+    participant RR as Cross-Encoder
 
-    par Parallel Retrieval (40ms timeout)
-        GW->>BM: Lexical Query (Top-100)
-        GW->>EMB: Embed + kNN (Top-100)
-    end
-    BM-->>GW: Ranked List A (11ms)
-    EMB-->>GW: Ranked List B (19ms)
-    GW->>GW: RRF(k=60) -> Top-30 (0.2ms)
+    GW->>RET: Parallel BM25 + Embed/kNN (40ms timeout)
+    RET-->>GW: List A (11ms) + List B (19ms)
+    Note over GW: RRF(k=60) -> Top-30 (0.2ms)
     GW->>RR: Rerank Top-30 (optional, 35ms)
     RR-->>GW: Final Top-10
 ```
@@ -185,7 +179,7 @@ sequenceDiagram
 **Incident:** An enterprise documentation RAG assistant used pure dense vector search. Engineers complained that searching specific error flags like `--enable-feature-x` or HTTP code `429` returned generic architecture docs instead of the exact CLI reference page.
 
 ```mermaid
-flowchart LR
+flowchart TD
     Q["Query: '--enable-feature-x'"] --> VEC["Pure Vector Search: Misses exact flag"]
     Q --> HYB["Hybrid: BM25 (Rank #1) + Vector (Rank #45)"]
     HYB --> RRF["RRF Fusion + Rerank -> Exact CLI Page #1"]

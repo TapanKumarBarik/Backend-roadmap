@@ -38,16 +38,15 @@ A seller updates a product price from `$200` to `$149` and clicks Save. The prim
 ## 2. Anatomy: The Two Lag Layers & Read-Your-Writes Bypass
 
 ```mermaid
-flowchart LR
-    U["User / Seller"] -->|1. Write price=$149| API["Write API"]
-    API -->|2. Commit tx + seq=42| DB[("Primary DB")]
-    API -.->|3. Set RYW cookie / cache seq=42| RYW[("RYW Cache")]
-    DB -->|4. CDC WAL stream| K["Kafka Topic"]
-    K -->|5. Bulk index version=42| ES_BUF["ES In-Memory Buffer"]
-    ES_BUF -->|6. refresh_interval 1s| ES_SEG["Searchable Lucene Segment"]
-    U -->|7. Reload search| Q["Search Gateway"]
-    Q -->|8. Query| ES_SEG
-    Q -.->|9. Merge recent IDs if RYW active| RYW
+flowchart TD
+    U["User / Seller"] -->|1. Write $149| API["Write API"]
+    API -->|2. Commit seq=42| DB[("Primary DB")]
+    API -.->|3. Set RYW seq=42| RYW[("RYW Cache")]
+    DB -->|4. CDC WAL| K["Kafka -> ES Buffer"]
+    K -->|5. refresh 1s| ES_SEG["Lucene Segment"]
+    U -->|6. Reload search| Q["Search Gateway"]
+    Q -->|7. Query| ES_SEG
+    Q -.->|8. Merge RYW| RYW
 ```
 
 A write travels through two distinct buffers before a normal search query can see it:
@@ -140,19 +139,16 @@ When multiple workers consume from a pipeline or a backfill runs concurrently wi
 
 ```mermaid
 sequenceDiagram
-    participant DB as Primary DB
     participant W1 as Worker 1 (Slow)
     participant W2 as Worker 2 (Fast)
     participant ES as Search Engine
 
-    DB->>W1: Event seq=41 (price=$200)
-    DB->>W2: Event seq=42 (price=$149)
+    Note over W1,W2: DB emits seq=41 to W1, seq=42 to W2
     Note over W1: GC pause / retry delay
     W2->>ES: PUT /items/_doc/99?version=42&version_type=external
     ES-->>W2: 200 OK (stored version=42)
     W1->>ES: PUT /items/_doc/99?version=41&version_type=external
-    ES-->>W1: 409 VersionConflictEngineException (41 <= 42)
-    Note over W1: Drop stale event, ack offset!
+    ES-->>W1: 409 Conflict (41 <= 42, drop stale event)
 ```
 
 | Question | Answer |
@@ -196,7 +192,7 @@ sequenceDiagram
 **Incident:** During a flash sale, a marketplace ran a catalog backfill job from a read replica while live price updates flowed via Kafka. Within 20 minutes, 12% of discounted items reverted to pre-sale prices in search, and 400 sold-out items remained searchable.
 
 ```mermaid
-flowchart LR
+flowchart TD
     B["Backfill Job (t-10m snapshot)"] -->|Upsert without version| ES[("Search Index")]
     K["Live CDC Stream (t-0)"] -->|Upsert without version| ES
     ES -->|Overwrites newer $149 with $200| S["Stale Search Results"]

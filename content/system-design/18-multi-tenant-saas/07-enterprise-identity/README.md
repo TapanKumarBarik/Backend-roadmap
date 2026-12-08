@@ -38,18 +38,16 @@ A 5,000-person company buys your SaaS. Their CISO immediately blocks password lo
 ## 2. Anatomy: SSO Login Flow vs. SCIM Provisioning Loop
 
 ```mermaid
-flowchart LR
-    subgraph Sync["1. Background Lifecycle (SCIM 2.0 Push)"]
-        HR["Workday / HR"] --> IdP["Corporate IdP (Okta / Entra)"]
-        IdP -->|"POST/PATCH /scim/v2/Users & Groups"| SCIM_API["SaaS SCIM Endpoint"]
-        SCIM_API --> DB[("Tenant Users & Group Map")]
+flowchart TB
+    subgraph Sync["1. SCIM 2.0 Lifecycle"]
+        direction LR
+        HR["Workday / HR -> IdP"] -->|"SCIM Push"| SCIM["SCIM -> Users DB"]
     end
-    subgraph Login["2. Interactive Login (SAML / OIDC)"]
-        U["Employee Browser"] -->|"1. Email / Subdomain"| Edge["SaaS Auth Gateway"]
-        Edge -->|"2. Redirect to Tenant IdP"| IdP
-        IdP -->|"3. Signed SAML Assertion / OIDC Code"| Edge
-        Edge -->|"4. Resolve Group-to-Role + Mint Session"| App["SaaS Data Plane"]
+    subgraph Login["2. SAML / OIDC Login"]
+        direction LR
+        Edge["Browser -> Auth GW"] -->|"Assert / Token"| App["IdP -> Data Plane"]
     end
+    Sync ~~~ Login
 ```
 
 Notice the two completely separate planes:
@@ -136,16 +134,14 @@ sequenceDiagram
     participant SP as SaaS Auth Service
     participant IdP as Okta / Entra ID
 
-    U->>SP: GET /login (email: alice@acme.com)
-    SP->>SP: Home Realm Discovery (acme.com -> Tenant T1, OIDC)
-    SP-->>U: 302 Redirect to IdP /authorize (state, nonce, code_challenge)
+    U->>SP: GET /login (alice@acme.com)
+    SP-->>U: 302 Redirect to IdP /authorize
     U->>IdP: Authenticate + MFA
-    IdP-->>U: 302 Redirect to /sso/oidc/callback?code=xyz&state=...
+    IdP-->>U: 302 Callback (?code=xyz)
     U->>SP: GET /sso/oidc/callback
-    SP->>IdP: POST /token (code + code_verifier)
+    SP->>IdP: POST /token (code + verifier)
     IdP-->>SP: id_token (sub, email, groups)
-    SP->>SP: Verify signature, iss, aud, nonce · map groups -> RBAC roles
-    SP-->>U: Set HttpOnly Session Cookie + 10m Access JWT
+    SP-->>U: Set Session Cookie + 10m JWT
 ```
 
 | Question | Answer |

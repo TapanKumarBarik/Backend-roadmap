@@ -37,12 +37,11 @@ A fintech company stores 400 TB of daily database snapshots, compliance audit lo
 ## 2. Anatomy: Lifecycle State Machine & Versioning Delete Markers
 
 ```mermaid
-stateDiagram-v2
-    [*] --> HotStandard: "PUT object (0 days)"
-    HotStandard --> CoolIA: "After 30 days (size >= 128 KB)"
-    CoolIA --> GlacierInstant: "After 90 days (rare reads, ms)"
-    GlacierInstant --> DeepArchive: "After 180 days (compliance, 12h restore)"
-    DeepArchive --> [*]: "Expire after 7 years"
+flowchart TD
+    S["PUT (0d)<br/>Hot Standard"] -->|"30d (>=128 KB)"| C["Cool IA"]
+    C -->|"90d (rare reads)"| G["Glacier Instant"]
+    G -->|"180d (12h restore)"| D["Deep Archive"]
+    D -->|"7 yr"| E(["Expire"])
 ```
 
 When **Versioning** is enabled, overwriting `report.pdf` creates a new version (`v2`) while `v1` remains stored as a **noncurrent version**. A standard `DELETE report.pdf` does *not* erase `v1` or `v2`; it inserts a **Delete Marker (`v3`)** at the top of the version stack so `GET report.pdf` returns `404 Not Found`. You recover the file simply by deleting the Delete Marker—and you must configure a **NoncurrentVersionExpiration** lifecycle rule so old versions don't accumulate forever.
@@ -128,18 +127,15 @@ A backup bucket holds **1 PB** of current snapshots plus **400 TB** of noncurren
 ```mermaid
 sequenceDiagram
     participant App as Backup Worker
-    participant S3 as S3 Bucket (Versioning + Object Lock)
-    participant Attacker as Compromised Admin IAM
-    App->>S3: PUT /backups/db-2026-11-25.zst (Lock: COMPLIANCE, Retain: +90d)
-    S3-->>App: 200 OK (VersionId: v42, Locked)
-    Attacker->>S3: DELETE /backups/db-2026-11-25.zst?versionId=v42
-    S3-->>Attacker: 403 AccessDenied (Object Lock COMPLIANCE active)
-    Note over App,S3: Restore from Glacier Archive
-    App->>S3: POST /archive/2024.tar?restore (Days: 7, Tier: Standard)
-    S3-->>App: 202 Accepted (Async hydration starts)
-    Note over S3: 3-5 hours later: temporary Standard copy created
-    App->>S3: GET /archive/2024.tar
-    S3-->>App: 200 OK (Streamed from temporary Standard copy)
+    participant S3 as S3 (Object Lock)
+    participant Attacker as Compromised IAM
+    App->>S3: PUT db.zst (COMPLIANCE, +90d)
+    S3-->>App: 200 OK (Version v42, Locked)
+    Attacker->>S3: DELETE db.zst?versionId=v42
+    S3-->>Attacker: 403 AccessDenied
+    App->>S3: POST archive.tar?restore (7d)
+    S3-->>App: 202 Accepted (3-5h thaw)
+    App->>S3: GET archive.tar (temp Standard copy)
 ```
 
 | Question | Answer |
@@ -186,7 +182,7 @@ A mid-sized healthcare SaaS suffered an IAM credential leak when a developer's C
 - **Recovery:** The security team revoked the leaked IAM credentials, removed the Delete Markers via a 10-line script, and restored the RDS snapshots from the intact `v1` backup objects within 2 hours—paying **$0 ransom**.
 
 ```mermaid
-flowchart LR
+flowchart TD
     A["Attacker Compromises Admin IAM"] -->|"aws s3 rm --recursive"| B["Delete Markers Added (Keys Look Empty)"]
     A -->|"DeleteObject?versionId=v1"| C["403 AccessDenied (Object Lock COMPLIANCE)"]
     B -->|"Incident Response: Delete Markers Removed"| D["Clean Backup Restored ($0 Ransom)"]

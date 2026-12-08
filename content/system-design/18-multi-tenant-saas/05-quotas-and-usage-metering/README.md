@@ -38,13 +38,12 @@ A SaaS API platform bills customers $\$10$ per 1M API calls and $\$0.10$ per GB-
 ## 2. Anatomy: Hot Path vs Metering Pipeline vs Quota Enforcement
 
 ```mermaid
-flowchart LR
-    API["API Gateway / Service"] -->|"1. Async check (Redis cache)"| QCache[("Quota Snapshot Cache")]
-    API -->|"2. Fire-and-forget event"| Stream[("Kafka / Kinesis Usage Stream")]
-    Stream --> Agg["Stream Aggregator (Dedup + Windowing)"]
-    Agg -->|"3. Upsert hourly rollups"| Ledger[("Immutable Usage Ledger")]
-    Agg -->|"4. Sync remaining quota"| QCache
-    Ledger -->|"5. End-of-cycle invoice"| Billing["Stripe / Billing Engine"]
+flowchart TD
+    API["API Gateway / Service"] -->|"1. Async check"| QCache[("Quota Cache (Redis)")]
+    API -->|"2. Emit event"| Stream[("Kafka / Kinesis Stream")]
+    Stream --> Agg["Aggregator (Dedup + Window)"]
+    Agg -->|"3. Sync quota"| QCache
+    Agg -->|"4. Upsert & invoice"| Ledger[("Usage Ledger -> Stripe")]
 ```
 
 1. **Hot Path (Quota Check):** The API reads a local/Redis quota snapshot (`remaining_calls > 0`) in $< 1\text{ ms}$. It **does not** wait for the billing ledger to commit.
@@ -131,26 +130,14 @@ Simulation of 10,000,000 billable events ($0.01\%$ consumer rebalance replay rat
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant API as API Gateway
-    participant R as Redis Quota Cache
-    participant K as Kafka (usage-events)
-    participant Agg as Aggregator + Ledger
+    participant API as API + Redis Quota
+    participant Agg as Kafka + Aggregator
 
     C->>API: POST /v1/generate (tid=t_9)
-    API->>R: Lua: if remaining >= est then DECRBY est
-    alt insufficient quota
-        R-->>API: DENY (0)
-        API-->>C: 402 Payment Required / Quota Exceeded
-    else reserved
-        R-->>API: OK
-        API->>API: Execute request (actual=420)
-        API->>R: INCRBY (est - 420) refund unused
-        API->>K: Async emit (event_id, tid=t_9, qty=420)
-        API-->>C: 200 OK
-        K->>Agg: Consume event
-        Agg->>Agg: INSERT INTO seen_events (event_id) ON CONFLICT DO NOTHING
-        Agg->>Agg: Upsert hourly_usage_rollup
-    end
+    API->>API: Lua: check & DECRBY est (402 if 0)
+    API->>Agg: Async emit (event_id, qty=420)
+    API-->>C: 200 OK (refund unused)
+    Agg->>Agg: Dedup event_id & upsert rollup
 ```
 
 | Question | Answer |
@@ -201,14 +188,14 @@ Modern usage-based billing systems (**Stripe Billing Meters**, **Orb**, **Lago**
 ```mermaid
 sequenceDiagram
     participant K as Kafka Partition
-    participant C1 as Consumer 1 (Crashed before commit)
-    participant C2 as Consumer 2 (Rebalanced)
-    participant DB as Billing DB (No event_id dedup)
-    K->>C1: Deliver batch (10,000 rows)
-    C1->>DB: UPDATE usage SET rows = rows + 10000
-    Note over C1: Pod killed before offset commit!
-    K->>C2: Redeliver same batch (10,000 rows)
-    C2->>DB: UPDATE usage SET rows = rows + 10000 (DOUBLE BILLED!)
+    participant C as Consumers (C1 -> C2)
+    participant DB as Billing DB
+
+    K->>C: Deliver batch to C1 (10k rows)
+    C->>DB: UPDATE usage SET rows = rows + 10000
+    Note over C: C1 killed before offset commit!
+    K->>C: Redeliver batch to C2 (rebalanced)
+    C->>DB: UPDATE usage + 10000 (DOUBLE BILLED!)
 ```
 
 ---

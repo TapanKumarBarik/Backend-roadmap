@@ -39,18 +39,19 @@ Uploading a 4 GB video as a single HTTP `PUT` over a 20 Mbps mobile connection t
 ## 2. Anatomy: Single PUT vs S3 Multipart vs tus Resumable
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph single["Single PUT: All-or-nothing"]
-        F1["4 GB File"] -->|"1 TCP stream, 27 min"| S1[("Object Store")]
-        S1 -.->|"Drop at 90% -> 0% saved"| F1
+        direction LR
+        F1["4 GB"] -->|"1 stream"| S1[("S3")]
+        S1 -.->|"Drop -> 0%"| F1
     end
-    subgraph mp["Multipart Upload: Parallel + Resumable per part"]
-        F2["4 GB File"] -->|"1. CreateMultipartUpload"| API["Control Plane / S3"]
-        F2 -->|"Part 1 (10 MB)"| S2[("Object Store")]
-        F2 -->|"Part 2 (10 MB)"| S2
-        F2 -->|"Part N (10 MB)"| S2
-        S2 -->|"2. Complete (PartNumbers + ETags)"| S2
+    subgraph mp["Multipart: Parallel + Resumable"]
+        direction LR
+        F2["4 GB"] -->|"Create"| API["API"]
+        F2 -->|"Parts 1..N"| S2[("S3")]
+        S2 -->|"Complete"| S2
     end
+    single ~~~ mp
 ```
 
 | Dimension | Single `PUT` | S3 / GCS Multipart | tus Protocol (v1.0 / IETF draft) |
@@ -138,33 +139,16 @@ Your platform handles 10,000 video uploads/day averaging 1 GB. 5% of users close
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant API as Control Plane API
+    participant API as Control Plane
     participant S3 as Object Store
 
-    Note over C,S3: Phase 1: Initiate
-    C->>API: POST /uploads {filename, sizeBytes}
-    API->>S3: CreateMultipartUpload(bucket, key)
-    S3-->>API: uploadId
-    API-->>C: {uploadId, partSize: 10MB, totalParts: 40}
-
-    Note over C,S3: Phase 2: Parallel Parts (On-demand URLs)
-    loop For each batch of 4 parts
-        C->>API: POST /uploads/{uploadId}/part-urls {partNumbers: [1..4]}
-        API-->>C: 4 short-lived pre-signed PUT URLs (TTL 300s)
-        par Upload Part 1..4
-            C->>S3: PUT part 1 (10 MB)
-            S3-->>C: 200 OK + ETag-1
-        and
-            C->>S3: PUT part 2 (10 MB)
-            S3-->>C: 200 OK + ETag-2
-        end
-    end
-
-    Note over C,S3: Phase 3: Atomic Commit (or Resume via ListParts)
-    C->>API: POST /uploads/{uploadId}/complete {parts: [{1, ETag-1}, ...]}
-    API->>S3: CompleteMultipartUpload(uploadId, parts)
-    S3-->>API: 200 OK (Final ETag)
-    API-->>C: 200 OK {fileId, status: "READY"}
+    C->>API: POST /uploads {filename, size}
+    API->>S3: CreateMultipartUpload -> uploadId
+    API-->>C: {uploadId, partSize: 10MB}
+    C->>API: POST /part-urls {parts: [1..4]}
+    API-->>C: Pre-signed PUT URLs (TTL 300s)
+    C->>S3: PUT parts 1..4 in parallel -> ETags
+    C->>API: POST /complete -> CompleteMultipartUpload
 ```
 
 **How `tus` differs:** Instead of your API calling S3 `CreateMultipartUpload`, the client speaks `tus` directly to a stateful/storage-backed endpoint (`tusd`):
@@ -215,7 +199,7 @@ sequenceDiagram
 **Incident (SEV-2 / FinOps):** A cloud backup startup noticed its S3 bill jumped by **$3,200/month** over 6 months, even though active user storage in their PostgreSQL `files` table was flat at 60 TB. Running `aws s3 ls --summarize` showed **60 TB** of objects—matching the database!
 
 ```mermaid
-flowchart LR
+flowchart TD
     C["Desktop Client (flaky Wi-Fi)"] -->|"1. CreateMultipartUpload"| S3[("S3 Bucket")]
     C -->|"2. Upload 1..40 parts (400 MB)"| S3
     C -.->|"3. Laptop sleeps / app killed"| X["Orphaned Parts (Hidden from ListObjects)"]

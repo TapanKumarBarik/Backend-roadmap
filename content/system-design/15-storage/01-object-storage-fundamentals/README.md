@@ -38,21 +38,15 @@ A team migrates a legacy image-processing service to the cloud and mounts an S3 
 ## 2. Anatomy: Flat Keyspace vs Hierarchical Filesystem
 
 ```mermaid
-flowchart LR
-    subgraph client["Client Application"]
-        C["PUT /bucket/2026/11/img.png"]
-    end
-    subgraph front["S3 / Blob Front-End Fleet"]
-        LB["Load Balancer & Auth"]
-        IDX["Keymap / Index Service (Partitioned by Prefix)"]
-    end
+flowchart TD
+    C["PUT /bucket/2026/11/img.png"] -->|"HTTPS + SigV4"| LB["Load Balancer & Auth"]
+    LB --> IDX["Keymap / Index Service"]
     subgraph storage["Distributed Storage Nodes (3+ AZs)"]
-        AZ1["AZ-1: Shard A + Parity"]
-        AZ2["AZ-2: Shard B + Parity"]
-        AZ3["AZ-3: Shard C + Parity"]
+        direction LR
+        AZ1["AZ-1<br/>Shard A"]
+        AZ2["AZ-2<br/>Shard B"]
+        AZ3["AZ-3<br/>Shard C"]
     end
-    C -->|"HTTPS + SigV4"| LB
-    LB --> IDX
     IDX -->|"Erasure Coded Write"| AZ1
     IDX -->|"Erasure Coded Write"| AZ2
     IDX -->|"Erasure Coded Write"| AZ3
@@ -149,17 +143,13 @@ How do S3/Blob failures manifest in real distributed systems?
 sequenceDiagram
     participant C as Client
     participant S3 as Object Store
-    C->>S3: POST /video.mp4?uploads (CreateMultipartUpload)
+    C->>S3: POST /video.mp4?uploads
     S3-->>C: 200 OK (UploadId: u-991)
-    par Upload parts in parallel
-        C->>S3: PUT /video.mp4?partNumber=1&uploadId=u-991 (50 MB)
-        S3-->>C: 200 OK (ETag: "e1")
-    and
-        C->>S3: PUT /video.mp4?partNumber=2&uploadId=u-991 (50 MB)
-        S3-->>C: 200 OK (ETag: "e2")
-    end
-    C->>S3: POST /video.mp4?uploadId=u-991 (CompleteMultipartUpload: [e1, e2])
-    S3-->>C: 200 OK (ETag: "final-2", VersionId: "v7")
+    C->>S3: PUT ?partNumber=1&uploadId=u-991 (50 MB)
+    C->>S3: PUT ?partNumber=2&uploadId=u-991 (50 MB)
+    S3-->>C: 200 OK (ETags: "e1", "e2")
+    C->>S3: POST ?uploadId=u-991 (Complete: [e1, e2])
+    S3-->>C: 200 OK (ETag: "final-2", v7)
 ```
 
 | Question | Answer |

@@ -38,17 +38,12 @@ Every night at 00:15 UTC, an e-commerce platform must compute yesterday's gross 
 ## 2. Anatomy: MapReduce vs Spark DAG vs Airflow Control Plane
 
 ```mermaid
-flowchart LR
-    subgraph ctrl["Control Plane (Airflow DAG)"]
-        S["Sensor: wait for S3 _SUCCESS"] --> E["Task 1: Extract & Validate"]
-        E --> T["Task 2: Spark Transform"]
-        T --> Q["Task 3: Data Quality Gate"]
+flowchart TD
+    subgraph ctrl["Control Plane (Airflow)"]
+        S["S3 _SUCCESS -> Extract"] --> T["Spark Submit -> DQ Gate"]
     end
-    subgraph spark["Compute Plane (Spark Stage DAG)"]
-        R1["Read Parquet Partition"] --> M["Map / Filter (Narrow)"]
-        M --> SH["Shuffle by merchant_id (Wide)"]
-        SH --> RD["Aggregate & Write Staging"]
-        RD --> SW["Atomic Partition Swap"]
+    subgraph spark["Compute Plane (Spark DAG)"]
+        R1["Read Parquet -> Map (Narrow)"] --> SH["Shuffle (Wide) -> Atomic Swap"]
     end
     T -. submits .-> R1
 ```
@@ -137,19 +132,17 @@ What happens when a daily batch job fails halfway through or hits data skew?
 
 ```mermaid
 sequenceDiagram
-    participant AF as Airflow Scheduler
+    participant AF as Airflow
     participant SP as Spark Cluster
-    participant S3 as Object Store (S3)
-    participant CAT as Table Catalog (Iceberg/Hive)
+    participant S3 as S3 / Iceberg Catalog
 
-    AF->>S3: Check _SUCCESS for input dt=2026-11-24
+    AF->>S3: Check _SUCCESS (dt=2026-11-24)
     S3-->>AF: Marker present
-    AF->>SP: Submit job (dt=2026-11-24, run_id=r42)
-    SP->>S3: Read input dt=2026-11-24
-    SP->>S3: Write output to _staging/dt=2026-11-24/run_id=r42
-    SP->>SP: Run DQ checks (row_count > 0, nulls < 1%)
-    SP->>CAT: Atomic commit / swap partition dt=2026-11-24 -> r42
-    CAT-->>SP: Snapshot v108 committed
+    AF->>SP: Submit job (run_id=r42)
+    SP->>S3: Read input & write _staging/r42
+    SP->>SP: DQ checks (rows > 0, nulls < 1%)
+    SP->>S3: Atomic swap partition -> r42
+    S3-->>SP: Snapshot v108 committed
     SP-->>AF: Exit 0 (Success)
 ```
 

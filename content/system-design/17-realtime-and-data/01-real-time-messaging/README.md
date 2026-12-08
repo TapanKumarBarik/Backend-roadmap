@@ -37,16 +37,12 @@ Alice opens Slack on her phone and sends `"deploying v2.4"` to Bob. Alice's TCP 
 ## 2. Anatomy: Cross-Gateway Chat Routing
 
 ```mermaid
-flowchart LR
+flowchart TD
     A["Alice Phone"] -->|WSS| GW1["Gateway gw-03"]
-    GW1 -->|"1. Persist (seq=4819)"| DB[("Message Store")]
-    GW1 -->|"2. Lookup Bob"| DIR[("Session Directory")]
-    GW1 -->|"3. Route to gw-19, gw-07"| BUS["Pub/Sub or gRPC Mesh"]
-    BUS -->|Push| GW2["Gateway gw-19"]
-    BUS -->|Push| GW3["Gateway gw-07"]
-    GW2 -->|WSS| B1["Bob Phone"]
-    GW3 -->|WSS| B2["Bob Laptop"]
-    GW1 -.->|"Offline fallback"| PUSH["Push Notification Service"]
+    GW1 -->|"1. Persist & Lookup"| DB[("Store & Directory")]
+    GW1 -->|"2. Route"| BUS["Pub/Sub / gRPC Mesh"]
+    GW1 -.->|"Offline"| PUSH["Push Service"]
+    BUS -->|Push| B["gw-19/07 -> Bob Devices"]
 ```
 
 When `gw-03` receives a message from Alice:
@@ -139,22 +135,16 @@ What happens when a gateway node dies or a client's mobile network flaps?
 
 ```mermaid
 sequenceDiagram
-    participant A as Alice Client
-    participant G1 as Gateway gw-03
-    participant DB as Message Store
-    participant DIR as Session Directory
-    participant G2 as Gateway gw-19
-    participant B as Bob Client
+    participant A as Alice
+    participant G as Gateway gw-03 / Store
+    participant B as gw-19 / Bob
 
-    A->>G1: WS_SEND(client_msg_id="c1", conv="ab", text="hi")
-    G1->>DB: INSERT (conv="ab", client_msg_id="c1") -> seq=4819
-    DB-->>G1: OK (seq=4819)
-    G1-->>A: WS_ACK(client_msg_id="c1", seq=4819)
-    G1->>DIR: GET sessions("bob")
-    DIR-->>G1: [("phone", "gw-19")]
-    G1->>G2: gRPC RouteFrame(user="bob", seq=4819, text="hi")
-    G2->>B: WS_DELIVER(conv="ab", seq=4819, text="hi")
-    B-->>G2: WS_CLIENT_ACK(conv="ab", seq=4819)
+    A->>G: WS_SEND(c1, conv="ab", "hi")
+    G->>G: Persist seq=4819 & lookup Bob
+    G-->>A: WS_ACK(c1, seq=4819)
+    G->>B: gRPC RouteFrame(bob, seq=4819)
+    B->>B: WS_DELIVER(conv="ab", seq=4819)
+    B-->>G: WS_CLIENT_ACK(seq=4819)
 ```
 
 | Question | Answer |
@@ -205,12 +195,17 @@ Discord famously scaled to **millions of concurrent WebSocket connections** and 
 - **Lessons from SEV-1 Outages:** During mass reconnects (e.g., Cloudflare or backbone blips), simultaneous `IDENTIFY` payloads overwhelmed the session directory and database. Discord solved this with **Identify Bucket Rate Limiting** (`max_concurrency` tokens per shard) and client-side jittered backoff.
 
 ```mermaid
-flowchart LR
-    U1["User 1"] -->|WS| GW1["Gateway Pod 1"]
-    U2["User 2"] -->|WS| GW1
-    U3["User 3"] -->|WS| GW2["Gateway Pod 2"]
-    GW1 <-->|"Subscribe Guild X"| GP["Guild X Partition"]
-    GW2 <-->|"Subscribe Guild X"| GP
+flowchart TD
+    subgraph Clients
+        U1["User 1"]
+        U2["User 2"]
+        U3["User 3"]
+    end
+    U1 -->|WS| GW1["Gateway Pod 1"]
+    U2 -->|WS| GW1
+    U3 -->|WS| GW2["Gateway Pod 2"]
+    GW1 <-->|"Sub Guild X"| GP["Guild X Partition"]
+    GW2 <-->|"Sub Guild X"| GP
     GP -->|"Batch Persist"| DB[("Cassandra / ScyllaDB")]
 ```
 

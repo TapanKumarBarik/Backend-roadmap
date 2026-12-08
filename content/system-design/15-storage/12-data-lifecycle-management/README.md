@@ -39,21 +39,11 @@ Without Data Lifecycle Management, you either pay $0.023/GB/month forever for de
 ## 2. Anatomy: Object State Machine (Tiering, Retention & Legal Hold)
 
 ```mermaid
-stateDiagram-v2
-    [*] --> StandardHot: PUT Object (Day 0)
-    StandardHot --> StandardIA: Day 30 (Transition Rule)
-    StandardIA --> GlacierInstant: Day 90 (Transition Rule)
-    GlacierInstant --> DeepArchive: Day 365 (Transition Rule)
-
-    state DeletionGate {
-        [*] --> CheckLocks
-        CheckLocks --> BlockedByRetention: RetainUntilDate > Now
-        CheckLocks --> BlockedByLegalHold: LegalHold == ON
-        CheckLocks --> EligibleForDelete: Both Clear
-    }
-
-    DeepArchive --> DeletionGate: Day 2555 (Expiration Rule)
-    EligibleForDelete --> [*]: Tombstone / Permanent Purge
+flowchart TD
+    H["Hot (0d) -> Std-IA (30d)"] -->|"90d-365d"| DA["Glacier / Deep Archive"]
+    DA -->|"2555d"| CL{"Locks Clear?"}
+    CL -->|"Retain / Hold"| BLK["Blocked"]
+    CL -->|"Clear"| ED["Purge / Tombstone"]
 ```
 
 Notice how **Lifecycle Rules** and **Object Locks** interact:
@@ -148,19 +138,16 @@ A SaaS app enables S3 Versioning for safety, overwriting a 50 MB index file ever
 
 ```mermaid
 sequenceDiagram
-    participant App as App / Ingest
-    participant KMS as Key Management (Per-User DEK)
-    participant S3 as WORM Bucket (7-Yr Compliance Lock)
-    participant Legal as Legal Counsel
+    participant App as App / Legal
+    participant KMS as KMS (User DEK)
+    participant S3 as WORM Bucket (7-Yr)
 
-    App->>KMS: Create/Fetch User_42 Data Encryption Key (DEK_42)
-    App->>App: Encrypt PII payload with DEK_42
+    App->>KMS: Fetch User_42 DEK_42 & encrypt PII
     App->>S3: PutObject (Compliance RetainUntil: +7 yrs)
-    Note over S3: Immutable to all users, admins, and root
-    Legal->>S3: PutObjectLegalHold (ON) due to lawsuit
+    App->>S3: PutObjectLegalHold (ON) for lawsuit
     Note over S3: Frozen even past +7 yrs until Legal Hold OFF
-    App->>KMS: User_42 requests GDPR Erasure -> Destroy DEK_42
-    Note over S3,KMS: WORM object remains intact for audit, but PII is cryptographically unreadable
+    App->>KMS: GDPR Erasure -> Destroy DEK_42
+    Note over KMS,S3: WORM object intact for audit, PII unreadable
 ```
 
 ### When NOT to Use Bucket Lifecycle Rules Alone
@@ -202,7 +189,7 @@ sequenceDiagram
 **Incident:** A telemetry team enabled an S3 Lifecycle Rule to transition all objects in their 15 TB IoT events bucket to **S3 Glacier Flexible Retrieval** after 1 day to "save 80% on storage."
 
 ```mermaid
-flowchart LR
+flowchart TD
     IOT["IoT Devices (500M tiny 3 KB JSON files/mo)"] --> S3["S3 Standard ($345/mo)"]
     S3 -->|"Lifecycle Rule: Transition > 1 day"| GL["Glacier Flexible ($0.03/1k transition = $15,000!)"]
     GL -->|"40 KB min metadata/object = 20 TB billed"| BILL["Monthly Bill Jumped 10x + $140k Transition Spike"]

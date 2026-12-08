@@ -38,19 +38,11 @@ An ad-tech platform needs two things from its impression & click events: (1) rea
 ## 2. Anatomy: Lambda vs Kappa Topologies
 
 ```mermaid
-flowchart LR
-    subgraph lambda["Lambda Architecture (2 Codebases)"]
-        E1["Event Bus (Kafka)"] --> B1["Batch Layer (Spark on S3)"]
-        E1 --> S1["Speed Layer (Flink Live)"]
-        B1 -->|"Master View (t <= T-1)"| SV1["Serving Layer (Merge Query)"]
-        S1 -->|"Real-time View (t > T-1)"| SV1
-    end
-    subgraph kappa["Kappa Architecture (1 Codebase)"]
-        E2["Immutable Log (Kafka + Tiered Storage)"] -->|"Live offset"| K1["Stream Job v1"]
-        E2 -.->|"Replay from t=0"| K2["Stream Job v2 (Blue/Green)"]
-        K1 --> SV2["Serving Table v1"]
-        K2 -.->|"Atomic Router Swap"| SV2
-    end
+flowchart TD
+    E["Kafka Event Log"] --> L["Lambda: Batch (Spark) + Speed (Flink)"]
+    L --> SV1["Lambda Serving Layer (Merge Views)"]
+    E --> K["Kappa: Single Flink Stream (v1 / v2)"]
+    K --> SV2["Kappa Serving Table (Alias Swap)"]
 ```
 
 In **Lambda**, the Serving Layer stitches together Batch View ($t \le T_{\text{cutoff}}$) and Speed View ($t > T_{\text{cutoff}}$) at query time. Once the nightly Batch job finishes for day $D$, the Serving Layer discards Speed View for day $D$. In **Kappa**, there is only one Flink job writing to `metrics_v1`. When a bug is found or a new metric is added, you deploy `Flink Job v2` reading from offset `0` of the immutable log into `metrics_v2`, wait for it to catch up to live head, atomically flip the API/view alias from `v1` to `v2`, and decommission `v1`.
@@ -126,22 +118,17 @@ An ad network ingests $100{,}000\text{ events/s}$ ($\approx 50\text{ MB/s}$ comp
 
 ```mermaid
 sequenceDiagram
-    participant LOG as Kafka + Tiered S3 Log
-    participant V1 as Flink Job v1 (Live)
-    participant V2 as Flink Job v2 (Replay)
-    participant DB1 as Serving Table v1
-    participant DB2 as Serving Table v2
-    participant API as Query Router / Alias
+    participant LOG as Kafka / S3 Log
+    participant FL as Flink v1 & v2
+    participant API as Tables / Router
 
-    LOG->>V1: Live offsets (t = now)
-    V1->>DB1: Upsert metrics
-    API->>DB1: Serve prod traffic
-    Note over V2: Bug fix deployed -> start v2 at offset 0
-    LOG->>V2: Replay historical + catch up to live
-    V2->>DB2: Upsert corrected metrics
-    V2-->>API: Lag == 0 (v2 caught up!)
-    API->>DB2: Atomic view/alias swap (v1 -> v2)
-    Note over V1,DB1: Drain and decommission v1
+    LOG->>FL: v1 reads live (t = now)
+    FL->>API: v1 upserts Table v1 (prod)
+    Note over FL: Deploy v2 -> start at offset 0
+    LOG->>FL: v2 replays history + live
+    FL->>API: v2 upserts Table v2
+    FL-->>API: Lag == 0 (v2 caught up!)
+    API->>API: Atomic swap v1 -> v2, drain v1
 ```
 
 | Question | Answer |
@@ -188,8 +175,8 @@ In 2014, Jay Kreps (LinkedIn) published *Questioning the Lambda Architecture* af
 - **Modern Evolution (Kappa++ / Unified):** Today, Uber, Netflix, and ByteDance pair **Apache Iceberg / Hudi** (columnar S3) with **Flink HybridSource**: Flink reads historical months from Parquet at high parallelism, then seamlessly transitions to Kafka at the exact cutoff timestamp — giving **Kappa's single codebase** with **Batch's fast columnar replay**.
 
 ```mermaid
-flowchart LR
-    ICE["Iceberg S3 (Historical Parquet)"] -->|"1. Parallel Cold Read"| FL["Unified Flink Job"]
+flowchart TD
+    ICE["Iceberg S3 (Historical)"] -->|"1. Parallel Cold Read"| FL["Unified Flink Job"]
     KAF["Kafka (Live Tail)"] -->|"2. Seamless Cutover"| FL
     FL --> SNK["Serving Store (Pinot / ClickHouse)"]
 ```

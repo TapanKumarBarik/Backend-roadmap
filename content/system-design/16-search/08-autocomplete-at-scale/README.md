@@ -37,14 +37,13 @@ A user types `iph` into a storefront search bar. Before they finish typing `ipho
 ## 2. Anatomy: Trie-in-RAM vs. Edge N-Grams + Multi-Tier Cache
 
 ```mermaid
-flowchart LR
-    U["Client (150ms debounce)"] -->|GET /ac?q=iph| CDN["CDN / Edge Cache (1-3 char prefixes)"]
-    CDN -->|Cache Miss| LB["API Gateway"]
-    LB --> R[("Redis Cluster (Top-K Cache)")]
-    R -->|Cache Miss| T["Trie / FST Service (In-Memory Shards)"]
-    R -->|Complex / Typo Miss| ES["Search Cluster (Edge N-Grams)"]
-    LOGS["Search Query Logs"] -->|Spark / Flink Decay| BUILD["Offline Trie Builder"]
-    BUILD -->|Atomic Snapshot Swap| T
+flowchart TD
+    U["Client (150ms debounce)"] -->|GET /ac?q=iph| CDN["CDN / Edge Cache"]
+    CDN -->|Miss| R[("Redis Top-K Cache")]
+    R -->|Miss| T["Trie / FST Service"]
+    R -->|Typo Miss| ES["ES Edge N-Grams"]
+    LOGS["Query Logs"] -->|Spark/Flink| BUILD["Offline Trie Builder"]
+    BUILD -->|Atomic Swap| T
 ```
 
 | Approach | Lookup Time | Memory Footprint | Multi-Word / Fuzzy | Best For |
@@ -131,19 +130,15 @@ An English catalog receives 10,000 autocomplete QPS.
 sequenceDiagram
     participant U as Browser
     participant CDN as Edge Cache
-    participant T as Trie Worker (Active v1)
-    participant B as Offline Builder
+    participant T as Trie Worker
 
-    U->>U: Types 'i', 'p' (<150ms, debounced)
-    U->>CDN: GET /ac?q=ip&seq=1
+    U->>CDN: GET /ac?q=ip&seq=1 (150ms debounce)
     CDN-->>U: 200 OK (cached Top-10, 4ms)
-    Note over B,T: Hourly weighted rebuild completes (v2)
-    B->>T: Download & mmap Trie v2 in background
-    T->>T: Atomic pointer swap (v1 -> v2)
+    Note over T: Builder mmaps Trie v2 -> atomic pointer swap
     U->>CDN: GET /ac?q=iph&seq=2
     CDN->>T: Cache miss -> query Trie v2
     T-->>CDN: 200 OK (Top-10, 3ms)
-    CDN-->>U: 200 OK (cache for 60s)
+    CDN-->>U: 200 OK (cache 60s)
 ```
 
 | Question | Answer |
@@ -187,7 +182,7 @@ sequenceDiagram
 **Incident:** A retail site launched a homepage redesign with autocomplete enabled on every keystroke without debouncing. During a TV ad spike, 1-character queries (`a`, `s`, `i`) bypassed Redis due to a 60-second TTL expiration without jitter, triggering a stampede onto the Elasticsearch edge n-gram cluster.
 
 ```mermaid
-flowchart LR
+flowchart TD
     SPIKE["TV Ad Spike (20k QPS)"] -->|TTL=60s expires simultaneously| REDIS["Redis Miss"]
     REDIS -->|2,000 concurrent 's' queries| ES["ES Edge N-Gram Cluster"]
     ES -->|CPU 100%, 800ms latency| TIMEOUT["Checkout & Search Degrade"]

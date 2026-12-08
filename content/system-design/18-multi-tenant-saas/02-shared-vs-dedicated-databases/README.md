@@ -39,18 +39,16 @@ Every B2B SaaS application eventually hits the database modeling fork: should `o
 
 ```mermaid
 flowchart TB
-    subgraph m1["1. Shared DB, Shared Schema"]
-        T1["orders (tenant_id, id, total)"]
+    subgraph m1["1. Shared Schema"]
+        T1["orders (tenant_id, id)"]
     end
-    subgraph m2["2. Shared DB, Separate Schemas"]
-        S1["schema t_1: orders"]
-        S2["schema t_2: orders"]
-        S3["schema t_3: orders"]
+    subgraph m2["2. Separate Schemas"]
+        S1["t_1.orders & t_2.orders"]
     end
-    subgraph m3["3. Dedicated DB per Tenant"]
-        D1[("DB t_1")]
-        D2[("DB t_2")]
+    subgraph m3["3. Dedicated DB"]
+        D1[("DB t_1 & DB t_2")]
     end
+    m1 ~~~ m2 ~~~ m3
 ```
 
 | Criterion | Shared DB, Shared Schema | Shared DB, Separate Schemas | Dedicated DB per Tenant |
@@ -139,17 +137,14 @@ Benchmarking PostgreSQL 16 (4 vCPU, 16 GB RAM, 500 GB GP3 SSD) across increasing
 ```mermaid
 sequenceDiagram
     participant App as App Worker
-    participant PgB as PgBouncer (Transaction Mode)
-    participant PG as PostgreSQL (Shared Schema)
+    participant PgB as PgBouncer (Tx Mode)
+    participant PG as Postgres (Shared)
 
-    App->>PgB: BEGIN
-    App->>PgB: SET LOCAL app.current_tenant = 't_42'
-    PgB->>PG: Assign backend connection + BEGIN + SET LOCAL
+    App->>PgB: BEGIN + SET LOCAL tenant = 't_42'
+    PgB->>PG: Assign backend + BEGIN + SET LOCAL
     App->>PG: SELECT * FROM orders WHERE id = 'ord_9'
-    PG->>PG: RLS checks tenant_id = current_setting('app.current_tenant')
-    PG-->>App: Row returned (or 0 rows if wrong tenant)
-    App->>PgB: COMMIT
-    PgB->>PgB: Reset connection and return to pool
+    PG-->>App: RLS-filtered row (0 if wrong tenant)
+    App->>PgB: COMMIT (reset & return to pool)
 ```
 
 | Question | Answer |
@@ -199,15 +194,15 @@ Both **Vitess** (MySQL, used by Slack and GitHub) and **Citus** (PostgreSQL) sca
 
 ```mermaid
 sequenceDiagram
-    participant A as Request 1 (Tenant A)
-    participant PgB as PgBouncer (Transaction Mode)
+    participant Req as Client Requests
+    participant PgB as PgBouncer (Tx Mode)
     participant PG as Postgres Backend #7
-    participant B as Request 2 (Tenant B)
-    A->>PgB: SET app.tenant_id = 'A' (no BEGIN)
+
+    Req->>PgB: Req 1 (Tenant A): SET tenant = 'A' (no BEGIN)
     PgB->>PG: Sets session var on Backend #7
-    B->>PgB: SELECT * FROM invoices (forgot SET)
+    Req->>PgB: Req 2 (Tenant B): SELECT invoices (forgot SET)
     PgB->>PG: Reuses Backend #7
-    PG-->>B: Returns Tenant A invoices!
+    PG-->>Req: Returns Tenant A invoices to Tenant B!
 ```
 
 ---

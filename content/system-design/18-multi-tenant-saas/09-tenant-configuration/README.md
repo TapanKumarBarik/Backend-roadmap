@@ -37,14 +37,11 @@ Your sales team closes a $200k deal with Acme Corp. Acme is on the `Pro` plan, *
 ## 2. Anatomy: Layered Resolution Pipeline & Caching
 
 ```mermaid
-flowchart LR
-    D["1. Global Defaults"] --> M["Layered Merger"]
-    P["2. Plan Version (Pro_v2)"] --> M
-    A["3. Active Add-ons (+SIEM)"] --> M
-    O["4. Tenant Overrides (max_seats=500, TTL)"] --> M
-    M -->|"Compile Snapshot + Version"| R[("Redis / Edge KV")]
-    R -->|"Pub/Sub Invalidation"| L1["API Pod L1 Cache (RAM)"]
-    L1 -->|"< 0.1 ms"| App["Entitlement Check: has('sso.saml')"]
+flowchart TD
+    L12["1. Defaults + 2. Plan (Pro_v2)"] --> M["Layered Merger"]
+    L34["3. Add-ons + 4. Overrides (TTL)"] --> M
+    M -->|"Compile Snapshot"| Cache[("Redis / Edge KV -> Pod L1")]
+    Cache -->|"< 0.1 ms"| App["has('sso.saml')"]
 ```
 
 When a tenant's subscription or override changes in the **Control Plane**, a compiler merges the four layers in strict precedence order:
@@ -130,17 +127,15 @@ Notice that last bug (**Override Downgrade**): for numeric limits, decide explic
 
 ```mermaid
 sequenceDiagram
-    participant Billing as Stripe / Billing Webhook
+    participant B as Stripe Webhook
     participant Ctl as Entitlement Compiler
-    participant Redis as Redis Snapshot Store
-    participant Pod as API Pod (L1 Cache)
+    participant Cache as Redis + Pod L1
 
-    Billing->>Ctl: invoice.paid (tenant=t1, plan=pro_v2, event_ts=1002)
-    Ctl->>Ctl: Check event_ts > last_processed_ts (idempotent)
-    Ctl->>Ctl: Merge Defaults -> pro_v2 -> AddOns -> Active Overrides
-    Ctl->>Redis: SET ent:t1 {ver: 42, features: ...}
-    Ctl->>Redis: PUBLISH ent:invalidate "t1:42"
-    Redis-->>Pod: Invalidate L1["t1"]
+    B->>Ctl: invoice.paid (t1, pro_v2, ts=1002)
+    Ctl->>Ctl: Check ts > last_ts & merge layers
+    Ctl->>Cache: SET ent:t1 {ver: 42, ...}
+    Ctl->>Cache: PUBLISH ent:invalidate "t1:42"
+    Cache->>Cache: Invalidate Pod L1["t1"]
 ```
 
 | Question | Answer |
@@ -186,7 +181,7 @@ A SaaS platform stored numeric limits as plain integers and used `-1` to represe
 - **Root cause:** Using a magic sentinel integer (`-1`) instead of an explicit typed limit (`unlimited: bool, value: int64`).
 
 ```mermaid
-flowchart LR
+flowchart TD
     Ent["Enterprise Limit: -1"] --> Check["currentSeats (5) >= limit (-1) -> TRUE!"]
     Check --> Block["403 Forbidden: Seat Limit Reached"]
 ```

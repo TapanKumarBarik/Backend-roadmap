@@ -39,26 +39,12 @@ Engineers routinely conflate **replication**, **backups**, and **archives**:
 ## 2. Anatomy: 3-2-1-1-0 Backup Vault vs. Compliance Archive
 
 ```mermaid
-flowchart LR
-    subgraph ProdAccount["Production AWS Account (Blast Radius)"]
-        DB[("Primary DB + S3 Hot Data")]
-        CRR["S3 CRR (HA Mirror - Replicates Deletes/Corruption)"]
-        DB -->|Sync/Async Mirror| CRR
-    end
-
-    subgraph BackupAccount["Isolated Security/Backup Account (Separate IAM Root)"]
-        BK[("Warm Backup Vault: S3 Standard-IA / Snapshots + WORM Lock 30d")]
-        DR[("Cross-Region DR Vault: Region B + WORM Lock 30d")]
-    end
-
-    subgraph ArchiveVault["Compliance Archive"]
-        AR[("Glacier Flexible / Deep Archive (7-10 Yr Compliance Lock)")]
-    end
-
-    DB -->|"Hourly WAL + Daily Snapshot (Pull/Push)"| BK
-    BK -->|"Async Cross-Region Copy"| DR
-    DB -->|"Annual / Frozen Ledger Export"| AR
-    BK -.->|"Weekly Automated Restore Drill"| TEST["Isolated Sandbox DB (Verify Checksums & RTO)"]
+flowchart TD
+    DB[("Prod DB + S3")] -->|Mirror| CRR["S3 CRR (HA)"]
+    DB -->|"WAL + Snap"| BK[("Isolated Backup Vault (WORM 30d)")]
+    BK -->|"Cross-Region"| DR[("DR Vault (Reg B)")]
+    BK -.->|"Weekly Drill"| TEST["Sandbox DB"]
+    DB -->|"Annual Export"| AR[("Glacier Deep (7-10 Yr)")]
 ```
 
 | Dimension | Operational Backup | Compliance Archive | Cross-Region Replication (CRR) |
@@ -153,21 +139,16 @@ A payments database takes a full snapshot once every 24 hours at 02:00 UTC. At 2
 
 ```mermaid
 sequenceDiagram
-    participant P as Primary DB (Region A)
-    participant W as WAL Archiver
-    participant V1 as Backup Vault (Backup Acct, Region A, WORM)
-    participant V2 as DR Vault (Backup Acct, Region B, WORM)
-    participant S as Sandbox Restore Runner
+    participant P as Primary / Sandbox
+    participant V1 as Backup Vault (Reg A)
+    participant V2 as DR Vault (Reg B)
 
-    P->>V1: 02:00 UTC Full Base Snapshot (encrypted w/ Vault KMS A)
-    loop Every 60s
-        P->>W: Flush completed WAL segment
-        W->>V1: PutObject (Object Lock Governance 30d)
-        V1-->>V2: Async Cross-Region Copy (re-encrypted w/ Vault KMS B)
-    end
+    P->>V1: 02:00 UTC Base Snapshot (KMS A)
+    P->>V1: Flush WAL every 60s (WORM 30d)
+    V1-->>V2: Async Cross-Region Copy (KMS B)
     Note over P: 14:22 UTC Accidental DROP TABLE orders!
-    S->>V1: Fetch 02:00 Snapshot + WALs up to 14:21:59 UTC
-    S->>S: Replay WALs -> Verify row counts -> Promote to Prod
+    P->>V1: Fetch Snapshot + WALs to 14:21:59 UTC
+    P->>P: Replay WALs -> Verify -> Promote
 ```
 
 ### When NOT to Use Glacier Deep Archive

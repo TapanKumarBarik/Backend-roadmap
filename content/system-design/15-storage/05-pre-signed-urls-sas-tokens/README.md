@@ -41,19 +41,17 @@ The client sends the `PUT` directly to S3. S3 recomputes the HMAC using the same
 ## 2. Anatomy: Proxied Upload vs Pre-Signed Direct Upload
 
 ```mermaid
-flowchart LR
-    subgraph proxy["Proxied Upload: API server is the bottleneck"]
-        C1["Client (50 MB)"] -->|"1. POST /upload"| LB1["Load Balancer"]
-        LB1 --> API1["API Pod (buffers + forwards)"]
-        API1 -->|"2. PutObject"| S3_1[("Object Store")]
+flowchart TD
+    subgraph proxy["Proxied Upload (API Bottleneck)"]
+        direction LR
+        C1["Client"] -->|"POST"| LB1["LB"] --> API1["API"] --> S3_1[("S3")]
     end
-    subgraph presigned["Pre-Signed Direct Upload: Control plane vs Data plane"]
-        C2["Client"] -->|"1. POST /uploads/init (200 B)"| API2["API Pod"]
-        API2 -->|"2. Local SigV4 HMAC (20 us)"| API2
-        API2 -->|"3. Return URL + key"| C2
-        C2 -->|"4. PUT 50 MB directly"| S3_2[("Object Store Edge")]
-        S3_2 -->|"5. ObjectCreated event"| Q["Queue / Worker"]
+    subgraph presigned["Pre-Signed Direct Upload"]
+        direction LR
+        C2["Client"] -->|"1. /init"| API2["API"] -->|"2. URL"| C2
+        C2 -->|"3. PUT"| S3_2[("S3")] -->|"4. Event"| Q["Worker"]
     end
+    proxy ~~~ presigned
 ```
 
 Splitting the **control plane** (your API validates auth, quota, and filename, then mints a URL) from the **data plane** (the client streams bytes straight to S3/GCS/Azure) eliminates the API proxy bottleneck.
@@ -151,22 +149,15 @@ What happens when three common mistakes compound in production?
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant API as Backend API
-    participant DB as Metadata DB
-    participant S3 as Object Store Edge
+    participant API as API + DB
+    participant S3 as Object Store
 
-    C->>API: POST /files/upload-url {filename, contentType, sizeBytes}
-    API->>API: AuthZ + Quota check + validate sizeBytes <= 10 MB
-    API->>DB: INSERT file_records (id, key, status='PENDING', expected_size)
-    API->>API: Build CanonicalRequest + StringToSign + HMAC-SHA256(SigningKey)
-    API-->>C: 200 OK {uploadUrl, fileId, requiredHeaders}
-    C->>S3: PUT /bucket/key + requiredHeaders + X-Amz-Signature
-    S3->>S3: Check Now() <= X-Amz-Date + X-Amz-Expires
-    S3->>S3: Check IAM credential validity & bucket policy
-    S3->>S3: Recompute HMAC-SHA256 · constant-time compare
-    S3-->>C: 200 OK + ETag
-    S3->>API: Async Event (ObjectCreated) via Queue
-    API->>DB: Verify actual size & update status='QUARANTINED' -> 'READY'
+    C->>API: POST /files/upload-url {size, mime}
+    API->>API: AuthZ + DB PENDING + HMAC-SHA256
+    API-->>C: 200 OK {uploadUrl, headers}
+    C->>S3: PUT /bucket/key + headers + Signature
+    S3-->>C: 200 OK + ETag (verified expiry & HMAC)
+    S3->>API: ObjectCreated -> verify & DB READY
 ```
 
 **Why does S3 need zero state to validate?** Both your API and S3 share the secret (or STS token). Your API signs a deterministic canonical string:
@@ -218,17 +209,15 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant Pod as API Pod (ECS Task)
-    participant STS as AWS STS
-    participant C as Creator Browser
+    participant C as Browser
+    participant Pod as API Pod (STS)
     participant S3 as Amazon S3
 
-    Note over Pod,STS: 09:00 - Pod fetches STS Role Creds (valid until 10:00)
-    C->>Pod: 09:48 - Request upload URL (TTL = 6 hours)
-    Pod->>Pod: Signs URL with STS creds expiring at 10:00
-    Pod-->>C: Returns URL (claims X-Amz-Expires=21600)
-    C->>S3: 10:05 - Uploads Part 3 using URL
-    S3-->>C: 403 AccessDenied (STS token expired at 10:00!)
+    Note over Pod: 09:00 STS creds fetched (valid til 10:00)
+    C->>Pod: 09:48 Request URL (TTL = 6h)
+    Pod-->>C: Signed URL (claims 6h, capped at 10:00)
+    C->>S3: 10:05 PUT Part 3 using URL
+    S3-->>C: 403 AccessDenied (STS expired at 10:00)
 ```
 
 **Root Cause:**

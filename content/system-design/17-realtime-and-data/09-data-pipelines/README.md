@@ -38,11 +38,10 @@ A SaaS startup starts with Metabase querying a Postgres read replica directly. A
 ## 2. Anatomy: Modern CDC + ELT Lakehouse (Medallion Architecture)
 
 ```mermaid
-flowchart LR
-    OLTP["OLTP Postgres (WAL)"] -->|"Debezium CDC"| KAF["Kafka"]
-    KAF -->|"Append Raw"| BR["Bronze Layer (Raw Immutable Parquet)"]
-    BR -->|"Dedupe + Cast + PII Mask"| SV["Silver Layer (Conformed Iceberg Tables)"]
-    SV -->|"dbt Joins + Rollups"| GD["Gold Layer (BI / ML Feature Tables)"]
+flowchart TD
+    KAF["Postgres WAL -> Debezium -> Kafka"] -->|"Append Raw"| BR["Bronze (Raw Parquet)"]
+    BR -->|"Dedupe, Cast, Mask"| SV["Silver (Iceberg Tables)"]
+    SV -->|"dbt Joins & Rollups"| GD["Gold (BI / ML Tables)"]
     GD --> BI["BI Dashboards & ML"]
 ```
 
@@ -122,18 +121,16 @@ A SaaS platform processes 10M order mutations/day (~20 GB/day raw CDC).
 
 ```mermaid
 sequenceDiagram
-    participant W as Writer (Spark/Flink)
-    participant S3 as S3 Object Store
-    participant CAT as Iceberg Catalog (Glue/REST)
-    participant R as Reader (Trino/BI)
+    participant R as Reader (Trino)
+    participant CAT as S3 / Iceberg Catalog
+    participant W as Writer (Spark)
 
-    R->>CAT: Get current metadata pointer (v10)
-    CAT-->>R: s3://.../v10.metadata.json
-    W->>S3: Write new Parquet files (data_11.parquet)
-    W->>S3: Write v11.metadata.json (points to old + data_11)
-    W->>CAT: Compare-And-Swap (CAS): v10 -> v11
-    CAT-->>W: Commit OK (v11 is now live)
-    Note over R: Existing reader finishes v10 consistently (Snapshot Isolation!)
+    R->>CAT: Get metadata pointer (v10)
+    CAT-->>R: v10.metadata.json
+    W->>CAT: Write data_11.parquet + v11.metadata
+    W->>CAT: CAS pointer: v10 -> v11
+    CAT-->>W: Commit OK (v11 live)
+    Note over R: Finishes v10 consistently (Snapshot Isolation)
 ```
 
 | Question | Answer |
@@ -180,10 +177,10 @@ A B2B SaaS company deployed Debezium to stream Postgres `orders` and `invoices` 
 - **Root Cause:** Unbounded Postgres replication slot retention + no alert on `pg_wal_lsn_diff`.
 
 ```mermaid
-flowchart LR
+flowchart TD
     PG["Postgres Primary (2 TB Disk)"] -->|"WAL accumulates (Debezium down)"| SLOT["Replication Slot (Lag = 1.6 TB)"]
     SLOT -.->|"Blocks WAL recycling"| PG
-    PG -->|"Disk 100% -> Primary Crash!"| OUT["3-Hour SEV-1 Outage"]
+    PG -->|"Disk 100% -> Crash!"| OUT["3-Hour SEV-1 Outage"]
 ```
 
 - **The Fix:** Set `max_slot_wal_keep_size = 50GB` in `postgresql.conf` (if Debezium lags > 50 GB, Postgres drops the slot to save OLTP, and Debezium triggers an automatic snapshot recovery), and added PagerDuty alerts at 10 GB WAL lag.

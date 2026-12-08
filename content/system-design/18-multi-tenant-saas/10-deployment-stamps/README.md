@@ -37,15 +37,13 @@ Your SaaS grew from 100 to 25,000 tenants on one giant Kubernetes cluster and on
 ## 2. Anatomy: Control Plane, Edge Router & Share-Nothing Cells
 
 ```mermaid
-flowchart LR
-    U["Users"] --> Edge["Thin Edge Router (tenant_id -> cell_url)"]
-    Edge -->|"Ring 0 / Pooled"| C1["Cell us-01 (API + DB + Redis)"]
-    Edge -->|"Pooled"| C2["Cell us-02 (API + DB + Redis)"]
-    Edge -->|"Enterprise Silo"| C3["Cell eu-01 (VIP Tenant + BYOK)"]
-    CP["Global Control Plane (Cell Directory + Provisioner)"] -.->|"Async Sync"| Edge
-    CP -.->|"Terraform / ArgoCD"| C1
-    CP -.->|"Terraform / ArgoCD"| C2
-    CP -.->|"Terraform / ArgoCD"| C3
+flowchart TD
+    U["Users"] --> Edge["Thin Edge Router (tenant -> cell)"]
+    Edge -->|"Pooled"| C12["Pooled Cells (us-01, us-02)"]
+    Edge -->|"Silo"| C3["Enterprise Cell (eu-01, BYOK)"]
+    CP["Global Control Plane"] -.->|"Sync"| Edge
+    CP -.->|"IaC"| C12
+    CP -.->|"IaC"| C3
 ```
 
 Every cell is **hermetically sealed**:
@@ -133,20 +131,16 @@ Notice that last failure mode (**Global Config Blast**): **treat configuration a
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant E as Edge Router
-    participant Dir as Cell Directory (Cached)
-    participant C1 as Cell us-01 (Pooled)
-    participant C9 as Cell us-09 (Dedicated)
+    participant E as Edge + Directory
+    participant Cell as Cell us-01 / us-09
 
     C->>E: Request (tenant=acme)
-    E->>Dir: Lookup acme (local KV cache)
-    Dir-->>E: cell_url = "https://cell-us-01.internal"
-    E->>C1: Forward request
-    C1-->>C: 200 OK
-    Note over C1,C9: Acme grows 50x -> Provisioner evacuates Acme to Cell us-09 via CDC
-    Dir-->>E: Update cache: acme -> "https://cell-us-09.internal"
+    E->>E: Lookup acme -> cell-us-01
+    E->>Cell: Forward to Pooled Cell us-01
+    Cell-->>C: 200 OK
+    Note over E,Cell: Acme grows 50x -> CDC to us-09, update Directory
     C->>E: Next request (tenant=acme)
-    E->>C9: Route to Dedicated Cell us-09
+    E->>Cell: Route to Dedicated Cell us-09
 ```
 
 | Question | Answer |
@@ -192,10 +186,10 @@ Large-scale SaaS platforms like **Shopify (Pods)** and **Slack / AWS** use cell-
 - **The architecture:** Each **Pod (Cell)** holds a fixed subset of merchants with its own isolated MySQL/Postgres shard, Redis cluster, and job workers. A stateless edge proxy inspects the shop/tenant ID and routes the request to the assigned pod.
 
 ```mermaid
-flowchart LR
-    Edge["Stateless Edge Proxy"] -->|"Merchant 1..5000"| Pod1["Pod 1 (DB + Redis + Workers)"]
-    Edge -->|"Merchant 5001..10000"| Pod2["Pod 2 (DB + Redis + Workers)"]
-    Edge -->|"Flash-Sale Whale"| Pod3["Pod 3 (Dedicated Silo)"]
+flowchart TD
+    Edge["Stateless Edge Proxy"] -->|"1..5k"| Pod1["Pod 1 (DB + Redis)"]
+    Edge -->|"5k..10k"| Pod2["Pod 2 (DB + Redis)"]
+    Edge -->|"Whale"| Pod3["Pod 3 (Silo)"]
 ```
 
 - **Key takeaways:**

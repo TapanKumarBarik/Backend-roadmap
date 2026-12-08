@@ -38,21 +38,20 @@ A B2B SaaS platform starts with 10 paying customers on a single shared database 
 ## 2. Anatomy: Silo vs Bridge vs Pool
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph silo["Silo: Dedicated Stack per Tenant"]
-        direction TB
-        SA["Tenant A App"] --> SDA[("Tenant A DB")]
-        SB["Tenant B App"] --> SDB[("Tenant B DB")]
+        direction LR
+        SA["App A & App B (Dedicated)"] --> SDA[("DB A & DB B (Dedicated)")]
     end
     subgraph bridge["Bridge: Shared Compute, Isolated Storage"]
-        direction TB
-        BA["Shared API Fleet"] --> BDA[("Tenant A Schema/DB")]
-        BA --> BDB[("Tenant B Schema/DB")]
+        direction LR
+        BA["Shared API Fleet"] --> BDA[("Tenant A & B DBs")]
     end
     subgraph pool["Pool: Shared Compute and Storage"]
-        direction TB
-        PA["Shared API Fleet"] --> PDB[("Shared DB with RLS")]
+        direction LR
+        PA["Shared API Fleet"] --> PDB[("Shared DB + RLS")]
     end
+    silo ~~~ bridge ~~~ pool
 ```
 
 In **Silo**, Tenant A and Tenant B share zero runtime resources: separate compute, separate databases, often separate VPCs or Kubernetes namespaces. In **Bridge**, stateless API servers are pooled for elastic autoscaling, while storage is partitioned per tenant (schema-per-tenant or database-per-tenant). In **Pool**, both compute and storage are shared, and isolation is enforced by tenant context propagation, IAM/STS scoped credentials, and Row-Level Security (RLS).
@@ -141,25 +140,15 @@ Simulation of 1,000 tenants over 12 months with weekly schema migrations (each m
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant GW as API Gateway
-    participant CP as Control Plane Cache
-    participant DP as Data Plane Router
-    participant PoolDB as Shared Pool DB
-    participant SiloDB as Tenant Silo DB
+    participant GW as Gateway & Router
+    participant DB as Pool / Silo DB
 
     C->>GW: HTTPS Request (JWT with tenant_id)
-    GW->>GW: Verify JWT signature and extract tenant_id
-    GW->>CP: Lookup TenantConfig(tenant_id)
-    CP-->>GW: tier=enterprise, mode=silo, endpoint=silo-42
-    GW->>DP: Forward request + signed tenant context
-    alt mode == pool
-        DP->>PoolDB: SET LOCAL app.tenant_id = 't_123' + Query
-        PoolDB-->>DP: Rows (enforced by RLS)
-    else mode == silo
-        DP->>SiloDB: Query dedicated endpoint (IAM scoped)
-        SiloDB-->>DP: Rows (physically isolated)
-    end
-    DP-->>C: 200 OK
+    GW->>GW: Verify JWT, lookup TenantConfig
+    GW->>DB: Pool: SET LOCAL tenant_id + Query (RLS)
+    GW->>DB: Silo: Query dedicated Silo DB (IAM)
+    DB-->>GW: Tenant-isolated rows
+    GW-->>C: 200 OK
 ```
 
 | Question | Answer |

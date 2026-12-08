@@ -38,19 +38,10 @@ On an e-commerce search page, a user types `"running shoes"` and sees a left sid
 ## 2. Anatomy: Inverted Index vs Doc Values & Filter Bitsets
 
 ```mermaid
-flowchart LR
-    subgraph inv["Inverted Index (term -> doc_ids) for Search & Filter"]
-        T1["'nike' -> [1, 4, 9, 42]"]
-        T2["'in_stock:true' -> Bitset 1001..."]
-    end
-    subgraph dv["Doc Values (doc_id -> value) Columnar on Disk"]
-        D1["doc 1 -> brand:'nike', price:120"]
-        D4["doc 4 -> brand:'nike', price:85"]
-        D9["doc 9 -> brand:'nike', price:140"]
-    end
-    Q["Query + Filter"] --> inv
-    inv -->|"Matching doc_ids"| dv
-    dv -->|"Fast sequential column scan"| AGG["Facet Counts + Sort"]
+flowchart TD
+    Q["Query + Filter"] --> INV["Inverted Index: 'nike' -> [1,4,9] & Bitset"]
+    INV -->|"Matching doc_ids"| DV["Doc Values (.dvd): doc 1 -> brand:'nike', price:120"]
+    DV -->|"Sequential column scan"| AGG["Facet Counts + Sort"]
 ```
 
 Why does Lucene store **both** an inverted index and Doc Values for `keyword`/`numeric` fields?
@@ -145,21 +136,19 @@ A user searches `"jacket"` (50,000 hits) and clicks the checkbox `Brand = Patago
 
 ```mermaid
 sequenceDiagram
-    participant Q as Search Request
-    participant FC as Filter Cache (Roaring Bitset)
-    participant IDX as Inverted Index
-    participant DV as Doc Values (.dvd)
+    participant Q as Request
+    participant FC as Filter Cache
+    participant IDX as Index & DocValues
 
-    Q->>FC: Lookup filter "in_stock:true AND price:[10 TO 100]"
+    Q->>FC: Lookup "in_stock:true AND price:[10..100]"
     alt Cache Hit
         FC-->>Q: Cached Roaring Bitset
     else Cache Miss
-        Q->>IDX: Scan term/BKD-tree postings
-        IDX-->>FC: Build & cache Roaring Bitset
+        Q->>IDX: Scan postings & BKD-tree
+        IDX-->>FC: Build & cache Bitset
     end
-    Q->>IDX: Run BM25 query masked by Bitset
-    IDX-->>DV: Top/matching doc_ids
-    DV-->>Q: Sequential column read for Sort + Facet counts
+    Q->>IDX: Masked BM25 + DocValues scan
+    IDX-->>Q: Ranked hits + Facets
 ```
 
 | Question | Answer |
@@ -202,7 +191,7 @@ sequenceDiagram
 An analytics dashboard ran a `bool.filter` with `timestamp >= "now-1h"` at 400 QPS across 800M log events. Because `now` resolves to the exact millisecond on every request, every single query had a different range key (`1732500001123` vs `1732500001140`), resulting in a **0% filter cache hit rate**. Nodes spent 70% of CPU repeatedly scanning BKD-trees and rebuilding identical bitsets.
 
 ```mermaid
-flowchart LR
+flowchart TD
     Q["400 QPS: gte 'now-1h' (exact ms)"] --> MISS["100% Filter Cache Misses"]
     MISS --> BKD["Repeated BKD-Tree Scans -> 70% CPU"]
     FIX["Change to 'now-1h/m' (1-min rounded)"] --> HIT["98% Filter Cache Hit Rate -> 14% CPU"]

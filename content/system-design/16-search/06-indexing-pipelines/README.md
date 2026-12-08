@@ -38,14 +38,12 @@ Your Postgres `products` table is the source of truth; Elasticsearch is a derive
 ## 2. Anatomy: CDC Bulk Pipeline & Blue-Green Alias Reindexing
 
 ```mermaid
-flowchart LR
-    PG[("Postgres (WAL)")] -->|"Debezium CDC"| K["Kafka Topic (keyed by doc_id)"]
-    K --> W["Indexer Workers (batch 5-15 MB)"]
-    W -->|"POST /_bulk (external version)"| ALIAS_W["Alias: products_write"]
-    ALIAS_W --> V1["Index: products_v1"]
-    W -. "Dual-write during reindex" .-> V2["Index: products_v2 (new mapping)"]
-    APP["Search API"] --> ALIAS_R["Alias: products_read"]
-    ALIAS_R --> V1
+flowchart TD
+    PG[("Postgres WAL")] -->|"Debezium CDC"| K["Kafka (by doc_id)"]
+    K --> W["Workers (5-15 MB _bulk)"]
+    W -->|"_write (ext ver)"| V1["products_v1 (Active)"]
+    W -. "Dual-write" .-> V2["products_v2 (New Schema)"]
+    APP["Search API (_read)"] --> V1
 ```
 
 During a **zero-downtime reindex** from `products_v1` to `products_v2`:
@@ -136,16 +134,14 @@ A worker sends a `_bulk` request with 2,000 items. Elasticsearch returns **HTTP 
 ```mermaid
 sequenceDiagram
     participant C as CDC Consumer
-    participant V1 as products_v1 (Active)
-    participant V2 as products_v2 (New Schema)
+    participant V as v1 & v2 Indices
     participant ES as Cluster Manager
 
-    Note over V1,V2: Step 1: Create v2 (replicas=0, refresh=-1)
-    C->>V1: Live _bulk (version=105, external)
-    C->>V2: Dual-write live _bulk (version=105, external)
-    Note over V1,V2: Step 2: Backfill v1 -> v2 (external version protects 105!)
-    Note over V2: Step 3: Set replicas=1, refresh=1s, wait GREEN
-    C->>ES: POST /_aliases (remove v1, add v2 atomically)
+    Note over V: 1. Create v2 (replicas=0, refresh=-1)
+    C->>V: Dual-write _bulk (external version=105)
+    Note over V: 2. Backfill v1 -> v2 (ext version protects 105)
+    Note over V: 3. Set replicas=1, refresh=1s, wait GREEN
+    C->>ES: POST /_aliases (swap v1 -> v2)
     ES-->>C: 200 OK (Zero-downtime cutover)
 ```
 
@@ -189,7 +185,7 @@ sequenceDiagram
 An e-commerce team migrated their catalog sync to `_bulk` batches of 5,000 docs. Their worker checked `if resp.StatusCode == 200 { commitKafkaOffset() }`. During a Black Friday flash sale, Elasticsearch's write queue hit capacity and rejected 12% of items inside `_bulk` with per-item `429` errors—while still returning **HTTP `200 OK`** for the batch. Over 40,000 price and stock updates were silently dropped, leaving out-of-stock items searchable as "In Stock".
 
 ```mermaid
-flowchart LR
+flowchart TD
     W["Worker sends 5,000-doc _bulk"] --> ES["ES Queue Full: 600 items 429, 4400 items 201"]
     ES -->|"HTTP 200 OK (errors: true)"| W
     W -->|"Only checks HTTP 200 -> commits offset!"| LOSS["40,000 Stock Updates Silently Lost"]

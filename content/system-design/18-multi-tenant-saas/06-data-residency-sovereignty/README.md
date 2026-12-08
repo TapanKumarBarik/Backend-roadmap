@@ -38,14 +38,14 @@ An enterprise customer in Frankfurt signs a $500k contract with your SaaS, which
 ## 2. Anatomy: Global Control Plane vs. Regional Data Planes
 
 ```mermaid
-flowchart LR
+flowchart TD
     U["EU User (acme.saas.com)"] --> Edge["Global Edge / Geo-Router"]
-    Edge -->|"Lookup tenant -> region"| CP["Global Control Plane (Directory + Auth Discovery)"]
-    CP -->|"307 / Proxy to eu-central-1"| EU_API["EU Data Plane API (eu-central-1)"]
+    Edge -->|"Lookup region"| CP["Global Control Plane"]
+    CP -->|"307 / Proxy to eu-central-1"| EU_API["EU Data Plane API"]
     EU_API --> EU_DB[("EU Postgres")]
-    EU_API --> EU_S3[("EU S3 + EU KMS")]
-    EU_API --> EU_LOG["EU Logs & Traces (Datadog EU)"]
-    Edge -.->|"US Tenant"| US_API["US Data Plane API (us-east-1)"]
+    EU_API --> EU_S3[("EU S3 + KMS")]
+    EU_API --> EU_LOG["EU Logs & Traces"]
+    Edge -.->|"US Tenant"| US_API["US Data Plane API"]
     US_API --> US_DB[("US Postgres")]
 ```
 
@@ -137,19 +137,13 @@ To survive a **Control Plane outage**, every regional edge caches the `tenant_id
 ```mermaid
 sequenceDiagram
     participant C as Client (EU)
-    participant E as Edge Router (Anycast)
-    participant D as Global Directory (Read-Only Replica)
-    participant R as EU Data Plane (eu-central-1)
-    participant K as EU KMS (Customer BYOK)
+    participant E as Edge + Directory
+    participant R as EU Data Plane + KMS
 
-    C->>E: HTTPS POST /v1/documents (Host: acme.saas.com)
-    E->>D: Lookup "acme" (local edge cache)
-    D-->>E: region="eu-central-1", status="active"
+    C->>E: POST /v1/documents (acme.saas.com)
+    E->>E: Lookup acme -> eu-central-1
     E->>R: Forward over regional ingress (mTLS)
-    R->>R: Check JWT claim reg == "eu-central-1"
-    R->>K: Decrypt DEK (if not in 5m RAM cache)
-    K-->>R: Plaintext DEK
-    R->>R: Encrypt payload with DEK, write to EU Postgres
+    R->>R: Verify reg, decrypt DEK, write EU Postgres
     R-->>C: 201 Created
 ```
 
@@ -198,10 +192,10 @@ A B2B HR SaaS launched an EU data plane in `eu-central-1` (`Frankfurt`). Primary
 - **Root cause:** The backend error handler serialized the full HTTP request body and local variables on unhandled `500` exceptions and shipped them to a single global Sentry DSN. Separately, the analytics team subscribed a US-based Flink job to `*.dlq` topics without region filtering.
 
 ```mermaid
-flowchart LR
+flowchart TD
     EU_API["EU API Pod (eu-central-1)"] -->|"Unhandled 500 + PII"| Sentry["Global Sentry (us-east-1)"]
     EU_API -->|"Failed Event"| DLQ["EU Kafka DLQ"]
-    DLQ -->|"Wildcard MirrorMaker"| US_Flink["US Analytics Cluster (us-east-1)"]
+    DLQ -->|"Wildcard MirrorMaker"| US_Flink["US Analytics (us-east-1)"]
 ```
 
 - **The fix:**

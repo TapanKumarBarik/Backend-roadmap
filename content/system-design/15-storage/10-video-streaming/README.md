@@ -40,19 +40,11 @@ Modern Video on Demand (VOD) solves this with **segmented HTTP streaming** (HLS 
 ## 2. Anatomy: Distributed DAG Transcoding & ABR Playback
 
 ```mermaid
-flowchart LR
-    U["Creator Upload (Multipart)"] --> S3M[("Raw Masters Bucket")]
-    S3M --> PR["Probe & Split (FFprobe + Keyframe Splitter)"]
-    PR -->|6s GOP Chunks| Q["Transcode Job Queue"]
-    Q --> W1["Worker 1 (H.264 360p/720p/1080p)"]
-    Q --> W2["Worker 2 (AV1/VP9 Rungs)"]
-    W1 --> PK["CMAF Packager + Encryptor"]
-    W2 --> PK
-    PK -->|Write .m4s + .m3u8 + .mpd| S3O[("Packaged Segments Bucket")]
-    S3O --> CDN["CDN Edge Cache"]
-    CDN -->|"1. GET master.m3u8"| PL["ABR Player (hls.js / dash.js)"]
-    CDN -->|"2. GET 1080p/seg_01.m4s"| PL
-    CDN -->|"3. Bandwidth drops -> GET 480p/seg_02.m4s"| PL
+flowchart TD
+    U["Upload -> Masters"] --> PR["Split 6s GOP"]
+    PR --> W1["H.264"] --> PK["CMAF -> Segments S3"]
+    PR --> W2["AV1/VP9"] --> PK
+    PK --> CDN["CDN Edge"] --> PL["ABR Player"]
 ```
 
 1. **Chunked Upload & Probe:** Creators upload multi-GB files via S3 Multipart Upload (resumable). A lightweight prober inspects codecs, resolution, frame rate, and audio channels.
@@ -160,22 +152,16 @@ Run a fast complexity analysis (or 2-pass CRF probe) per video to construct a cu
 sequenceDiagram
     participant P as Player (hls.js)
     participant CDN as CDN Edge
-    participant S3 as Origin (CMAF Bucket)
+    participant S3 as Origin (CMAF)
 
     P->>CDN: GET /v/123/master.m3u8
-    CDN-->>P: 200 OK (lists 360p, 720p, 1080p playlists)
-    P->>CDN: GET /v/123/720p/playlist.m3u8
-    CDN-->>P: 200 OK (lists init.mp4, seg_001..seg_900)
-    P->>CDN: GET /v/123/720p/init.mp4
-    CDN-->>P: 200 OK (moov atom / codec config)
+    CDN-->>P: 200 OK (360p, 720p, 1080p)
+    P->>CDN: GET /v/123/720p/playlist.m3u8 + init.mp4
+    CDN-->>P: 200 OK (segments + moov atom)
     P->>CDN: GET /v/123/720p/seg_001.m4s
-    Note over CDN,S3: Cache miss on first viewer only
-    CDN->>S3: GET seg_001.m4s
+    CDN->>S3: Cache miss -> GET seg_001.m4s
     S3-->>CDN: 200 OK (1.4 MB)
-    CDN-->>P: 200 OK (1.4 MB in 180 ms -> est. 62 Mbps)
-    Note over P: Buffer healthy + high bandwidth -> step up to 1080p
-    P->>CDN: GET /v/123/1080p/seg_002.m4s
-    CDN-->>P: 200 OK (2.5 MB)
+    CDN-->>P: 200 OK (180 ms -> step up to 1080p seg_002)
 ```
 
 ### When NOT to Use Segmented HLS/DASH

@@ -40,17 +40,9 @@ Suppose a user edits a single slide in a 500 MB PowerPoint or prepends 100 bytes
 ## 2. Anatomy: Fixed-Size Chunking vs Content-Defined Chunking
 
 ```mermaid
-flowchart LR
-    subgraph fixed["Fixed-Size Chunking: 1-byte insert shifts ALL chunks"]
-        A1["Insert 1B"] --> F1["Chunk 1 (shifted)"]
-        F1 --> F2["Chunk 2 (shifted)"]
-        F2 --> F3["Chunk 3 (shifted -> 0% match!)"]
-    end
-    subgraph cdc["Content-Defined Chunking: Boundary re-syncs"]
-        A2["Insert 1B"] --> C1["Chunk 1 (new hash)"]
-        C1 -->|"Same rolling-hash cut point!"| C2["Chunk 2 (UNCHANGED)"]
-        C2 --> C3["Chunk 3 (UNCHANGED -> 99% dedup!)"]
-    end
+flowchart TD
+    A1["+1B"] --> F1["Fixed: C1..C3 shift (0% match)"]
+    A2["+1B"] --> C1["CDC: C1 (new)"] -->|"Rolling hash"| C2["C2..C3 (99% dedup)"]
 ```
 
 | Dimension | Fixed-Size Chunking | Content-Defined Chunking (Rabin / FastCDC) |
@@ -145,19 +137,15 @@ A user edits 2 KB inside a 400 MB video/project file (previously 100 chunks of ~
 ```mermaid
 sequenceDiagram
     participant C as Sync Client
-    participant API as Metadata / Dedup API
-    participant IDX as Chunk Index
+    participant API as API + Index
     participant S3 as Chunk Store
 
-    C->>C: Run CDC (Gear hash) + SHA-256 on local file
-    C->>API: POST /sync/diff {fileId, chunkHashes: [H1, H2, ..., H100]}
-    API->>IDX: Batch lookup (Bloom filter -> DB)
-    IDX-->>API: Missing: [H7]
-    API-->>C: {missing: [H7], uploadUrls: {H7: presignedUrl}}
+    C->>C: Gear hash CDC + SHA-256
+    C->>API: POST /sync/diff [H1..H100]
+    API-->>C: {missing: [H7], uploadUrls}
     C->>S3: PUT /chunks/H7 (4 MB)
     S3-->>C: 200 OK
-    C->>API: POST /sync/commit {fileId, baseVersion: 4, recipe: [H1..H100]}
-    API->>API: Optimistic lock check (version == 4 -> 5) & save recipe
+    C->>API: POST /sync/commit (baseVer: 4)
     API-->>C: 200 OK {version: 5}
 ```
 
@@ -212,7 +200,7 @@ Because a 64-bit unsigned integer naturally overflows, old bytes age out after 6
 Dropbox's architecture (documented in their *Inside the Magic Pocket* and sync engine posts) is the canonical real-world reference for chunking and delta sync at exabyte scale:
 
 ```mermaid
-flowchart LR
+flowchart TD
     C["Desktop Client"] -->|"1. Split into 4 MB blocks + SHA-256"| H["Block Hashes"]
     H -->|"2. Check /commit with Block Server"| BS["Block Server"]
     BS -->|"3. Missing blocks only"| C

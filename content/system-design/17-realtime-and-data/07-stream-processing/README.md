@@ -39,13 +39,12 @@ A mobile ride-hailing app emits trip telemetry every 5 seconds. A user enters a 
 ## 2. Anatomy: Event Time vs Processing Time & Watermark Progress
 
 ```mermaid
-flowchart LR
-    P["Mobile Client (Offline 90s)"] -->|"event_time=10:03:50"| K["Kafka Partition"]
-    K -->|"ingested at 10:05:20"| S["Flink Source"]
-    S --> W["Watermark Generator: max(ts) - 15s"]
-    W -->|"Window [10:03, 10:04)"| ST["RocksDB State Backend"]
-    W -->|"ts < W - allowedLateness"| SO["Side Output (Late Events Log)"]
-    ST -->|"Emit on Watermark"| SK["Sink (Postgres / Iceberg)"]
+flowchart TD
+    K["Mobile Client -> Kafka (event_time=10:03:50)"] --> S["Flink Source (ingested 10:05:20)"]
+    S --> W["Watermark: max(ts) - 15s"]
+    W -->|"Window [10:03, 10:04)"| ST["RocksDB State"]
+    W -->|"Late Events"| SO["Side Output"]
+    ST -->|"Emit"| SK["Sink (Postgres / Iceberg)"]
 ```
 
 Every event carries `event_time`. As events flow through a partition, the **Watermark Generator** tracks the maximum `event_time` seen so far and emits a monotonically increasing watermark $W = T_{\max} - \delta$ (where $\delta$ is bounded out-of-orderness, e.g., 15 seconds). When $W$ crosses a window's end boundary (e.g., `10:04:00`), the operator triggers and emits the window result.
@@ -127,19 +126,16 @@ A payment gateway processes $\lambda = 50{,}000\text{ tx/s}$, counting failed ca
 
 ```mermaid
 sequenceDiagram
-    participant JM as JobManager
-    participant SRC as Kafka Source (offset=100)
-    participant OP as Window Operator (RocksDB)
+    participant JM as JobManager / Source
+    participant OP as Window Operator
     participant SNK as Transactional Sink
 
-    JM->>SRC: Trigger Checkpoint #42
-    SRC->>SRC: Snapshot offset=100
-    SRC->>OP: Inject Barrier #42 into stream
-    OP->>OP: Align barriers from all inputs
-    OP->>OP: Async snapshot RocksDB SSTs to S3
+    JM->>JM: Trigger Checkpoint #42 (offset=100)
+    JM->>OP: Inject Barrier #42
+    OP->>OP: Align barriers & snapshot RocksDB
     OP->>SNK: Forward Barrier #42
-    SNK->>SNK: Pre-commit txn #42, ack to JM
-    JM-->>SNK: Checkpoint #42 complete -> Commit txn #42!
+    SNK->>JM: Pre-commit txn #42, ack
+    JM-->>SNK: Checkpoint #42 complete -> Commit!
 ```
 
 | Question | Answer |
@@ -187,7 +183,7 @@ A ride-sharing marketplace ran a Flink job computing 1-minute surge-pricing wind
 - **Root Cause:** Missing `withIdleness` configuration on the Kafka source; one quiet partition blocked global watermark progression.
 
 ```mermaid
-flowchart LR
+flowchart TD
     P1["Partition 0 (NYC): W = 03:45"] --> MIN["Global W = min(W0..W31) = 03:00"]
     P19["Partition 19 (Idle): W = 03:00"] --> MIN
     MIN -->|"Windows >= 03:01 never fire!"| ST["State swells +18 GB"]

@@ -38,13 +38,11 @@ Your search cluster handles 500 QPS comfortably on 3 nodes with 10 primary shard
 ## 2. Anatomy: Scatter-Gather vs. Routed Queries & Multi-Tier Caching
 
 ```mermaid
-flowchart LR
-    U["10,000 QPS Traffic"] --> CDN["Edge / Redis Query Cache (40% Hit)"]
-    CDN -->|6,000 QPS Miss| COORD["Coordinator Nodes"]
-    COORD -->|Scatter-Gather: No Routing| ALL["Hits ALL 10 Shards (60k shard-QPS)"]
-    COORD -->|Routed: ?routing=tenant_id| ONE["Hits 1 Shard (6k shard-QPS)"]
-    ONE --> REP["Replica Pool (ARS picks fastest node)"]
-    REP --> OS["OS Page Cache (50% of Node RAM)"]
+flowchart TD
+    U["10,000 QPS Traffic"] --> CDN["Edge / Redis Cache (40% Hit)"]
+    CDN -->|6k QPS Miss| COORD["Coordinator Nodes"]
+    COORD -->|No Routing| ALL["All 10 Shards (60k shard-QPS)"]
+    COORD -->|?routing=tenant_id| ONE["1 Shard -> ARS Replica + OS Cache"]
 ```
 
 | Scaling Lever | What It Scales | Cost / Tradeoff |
@@ -127,15 +125,14 @@ Suppose 50% of 10,000 QPS is absorbed by Redis, leaving 5,000 QPS hitting a 10-s
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant COORD as Coordinator Node
-    participant R1 as Data Node 1 (Slow / GC)
-    participant R2 as Data Node 2 (Fast)
+    participant COORD as Coordinator
+    participant R2 as Fast Replica R2
 
     C->>COORD: GET /items/_search?q=laptop&size=20
-    Note over COORD: Check ARS EWMA latency & queue depth
-    COORD->>R2: Query Shard 0 Replica (skip R1!)
+    Note over COORD: ARS EWMA skips slow R1 -> picks R2
+    COORD->>R2: Query Shard 0 Replica
     R2-->>COORD: Top-20 IDs + scores (4ms)
-    COORD->>R2: Fetch _source for winning Top-20 (2ms)
+    COORD->>R2: Fetch _source for Top-20 (2ms)
     COORD-->>C: 200 OK (8ms total)
 ```
 
@@ -180,7 +177,7 @@ sequenceDiagram
 **Scenario:** A SaaS analytics search platform ran 12 primary shards (`400 GB` total) with 1 replica across 6 nodes at 1,200 QPS. Ahead of a product launch projected at 10,000 QPS, the team avoided a risky full reindex by combining three levers:
 
 ```mermaid
-flowchart LR
+flowchart TD
     T["10,000 QPS Launch"] --> C["Redis Cache (45% Hit on Dashboards)"]
     C -->|5,500 QPS| R["Custom Routing (tenant_id) -> 1 Shard/Query"]
     R --> REP["Scaled Replicas 1 -> 3 across 12 Nodes"]

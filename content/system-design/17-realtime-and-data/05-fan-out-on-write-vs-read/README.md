@@ -36,18 +36,11 @@ When a normal user with 200 followers posts a photo, pushing that `post_id` into
 ## 2. Anatomy: Push, Pull, and the Hybrid Merge
 
 ```mermaid
-flowchart LR
-    P["Author Creates Post"] --> DB[("Author Outbox / Post Store")]
-    P --> CHK{"Followers > 10,000?"}
-    CHK -->|"No (Normal User)"| Q["Fan-Out Queue (Kafka)"]
-    Q --> W["Fan-Out Workers"]
-    W -->|"ZADD post_id to Active Followers"| TL[("Follower Inbox Cache (Redis)")]
-    CHK -->|"Yes (Celebrity)"| CELEB[("Celebrity Outbox Cache")]
-
-    R["Reader: GET /feed"] --> MIX["Feed Mixer"]
-    MIX -->|"1. Read Pre-built Inbox (O(1))"| TL
-    MIX -->|"2. Pull Followed Celebrities (e.g. 5)"| CELEB
-    MIX -->|"3. K-Way Merge & Rank"| RESP["Merged Feed Response"]
+flowchart TD
+    P["Author Post"] --> CHK{"Followers > 10k?"}
+    CHK -->|"No (Push)"| TL[("Workers -> Redis Inbox")]
+    CHK -->|"Yes (Pull)"| CELEB[("Celebrity Outbox")]
+    TL & CELEB --> MIX["Feed Mixer (GET /feed -> K-Way Merge)"]
 ```
 
 How the **Hybrid** path works:
@@ -150,25 +143,15 @@ Suppose your fan-out worker pool can sustain $500{,}000\text{ Redis ZADD/sec}$, 
 sequenceDiagram
     participant C as Reader (Bob)
     participant MIX as Feed Mixer
-    participant INB as Redis Inbox (inbox:bob)
-    participant GRAPH as Social Graph (Celeb Sub-list)
-    participant COUT as Celebrity Outboxes (Redis)
-    participant HYD as Post Hydrator
+    participant S as Redis / Hydrator
 
     C->>MIX: GET /feed
-    par Fetch Pre-computed Inbox
-        MIX->>INB: ZREVRANGE inbox:bob 0 49 WITHSCORES
-        INB-->>MIX: 50 normal-user (post_id, ts)
-    and Fetch Followed Celebrities
-        MIX->>GRAPH: SMEMBERS celeb_following:bob
-        GRAPH-->>MIX: [celeb_1, celeb_2, celeb_3]
-        MIX->>COUT: Pipeline ZREVRANGE outbox:celeb_{1..3} 0 19
-        COUT-->>MIX: 60 celebrity (post_id, ts)
-    end
-    MIX->>MIX: K-Way Merge & Deduplicate (top 20 IDs)
-    MIX->>HYD: MGET posts:[top 20 IDs] (filters deleted/unfollowed)
-    HYD-->>MIX: 20 Hydrated Posts
-    MIX-->>C: JSON Response
+    MIX->>S: ZREVRANGE inbox:bob 0 49
+    S-->>MIX: 50 normal posts
+    MIX->>S: Pipeline celeb outboxes
+    S-->>MIX: 60 celebrity posts
+    MIX->>S: K-Way Merge -> MGET top 20
+    MIX-->>C: 20 Hydrated Posts
 ```
 
 | Question | Answer |
@@ -215,12 +198,11 @@ Twitter's classic timeline architecture (documented by Raffi Krikorian and later
 - **Instagram** uses the same hybrid split for its Home Feed, additionally filtering out inactive followers (> 30 days) during push fan-out to save storage and write IOPS.
 
 ```mermaid
-flowchart LR
-    TW["Celebrity Tweets (50M Followers)"] -->|"Skip Fan-Out"| OUT["Celebrity Outbox Cache"]
-    NORM["Normal User Tweets (200 Followers)"] -->|"Async Fan-Out"| INB["Follower Redis Inboxes"]
-    READ["Reader Opens App"] -->|"1. O(1) Read"| INB
-    READ -->|"2. Pull Followed Celebs"| OUT
-    INB & OUT --> MERGE["Timeline Mixer (Merge + Rank)"]
+flowchart TD
+    TW["Celeb Tweets (50M)"] -->|"Skip Fan-Out"| OUT["Celeb Outbox"]
+    NORM["Normal Tweets (200)"] -->|"Fan-Out"| INB["Follower Inboxes"]
+    OUT & INB --> MERGE["Timeline Mixer (Merge + Rank)"]
+    READ["Reader App"] -->|"O(1) + Pull"| MERGE
 ```
 
 ---

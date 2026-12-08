@@ -38,11 +38,10 @@ Finding all 50,000 documents that contain `"wireless headphones"` is a **retriev
 ## 2. Anatomy: Multi-Stage Search Ranking Pipeline
 
 ```mermaid
-flowchart LR
-    Q["Query: 'wireless headphones'"] --> L1["Stage 1: Retrieval + BM25 (Top 500 per shard)"]
-    L1 -->|"Block-Max WAND prunes weak docs"| L2["Stage 2: Rescore / Function Score (Top 200 global)"]
-    L2 -->|"Recency decay + popularity + exact phrase boost"| L3["Stage 3: LTR Model Re-Rank (Top 50)"]
-    L3 -->|"Features: BM25, CTR, price, stock"| OUT["Final Top 10 Results"]
+flowchart TD
+    L1["1. BM25 Retrieval (Top 500/shard)"] -->|"Block-Max WAND prunes"| L2["2. Rescore & Decay (Top 200)"]
+    L2 -->|"Recency + popularity + phrase"| L3["3. LTR Re-Rank (Top 50)"]
+    L3 -->|"40 features (CTR, price, stock)"| OUT["Final Top 10 Results"]
 ```
 
 Why not run the heavy ML model (Stage 3) over all 50,000 matching documents? Because computing 40 features and running a boosted tree or neural cross-encoder takes ~0.2–2 ms *per document*: on 50,000 docs that is 10–100 seconds. Running BM25 with **Block-Max WAND** retrieves the top 200–500 candidates in 8 ms, and LTR re-ranks just those 200 candidates in 6 ms.
@@ -133,16 +132,16 @@ An e-commerce search page displays `"10,000+ results"` and sorts by BM25 relevan
 
 ```mermaid
 sequenceDiagram
-    participant Q as Query ("wireless headphones")
-    participant W as Block-Max WAND Scorer
-    participant B1 as Block 1 (max_score=2.1)
-    participant B2 as Block 2 (max_score=9.4)
+    participant Q as Query
+    participant W as Block-Max WAND
+    participant B as Postings Blocks
 
-    Note over W: Current 10th-best score threshold = 5.5
-    W->>B1: Check block upper bound (2.1 < 5.5)
-    Note over W: SKIP Block 1 completely (0 docs scored!)
-    W->>B2: Check block upper bound (9.4 >= 5.5)
-    B2-->>W: Decode & score docs in Block 2
+    Q->>W: Search ("wireless headphones")
+    Note over W: 10th-best threshold = 5.5
+    W->>B: Check Block 1 (max=2.1 < 5.5)
+    Note over W: SKIP Block 1 (0 docs scored)
+    W->>B: Check Block 2 (max=9.4 >= 5.5)
+    B-->>W: Decode & score Block 2 docs
 ```
 
 | Question | Answer |
@@ -184,7 +183,7 @@ sequenceDiagram
 A media streaming site added a `"Showing 1,420,912 results"` counter to their search UI by setting `track_total_hits: true` on all search queries. Within an hour of deployment, cluster CPU jumped from 35% to 94% and $p_{99}$ search latency spiked from 32 ms to 410 ms.
 
 ```mermaid
-flowchart LR
+flowchart TD
     UI["UI Change: Exact Total Count"] --> TTH["track_total_hits: true"]
     TTH --> NOWAND["Block-Max WAND Disabled"]
     NOWAND --> CPU["Every matching doc scored -> CPU 94%, p99 410ms"]

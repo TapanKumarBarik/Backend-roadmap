@@ -39,21 +39,12 @@ An image processing pipeline transforms uploaded originals into **sized, compres
 ## 2. Anatomy: Eager vs. On-Demand Hybrid Pipeline
 
 ```mermaid
-flowchart LR
-    U["Client Upload"] -->|1. Pre-signed PUT| QZ["Quarantine Bucket"]
-    QZ -->|2. S3 Event| INV["Ingest Sanitizer (Magic Bytes, Pixel Limit, Strip EXIF)"]
-    INV -->|3. Store Immutable| MS[("Masters Bucket")]
-    INV -->|4. Async Job| WK["Eager Worker (Feed 400px, Thumb 150px)"]
-    WK -->|5. Write Hot Variants| VS[("Variants Cache / S3")]
-
-    V["Viewer Browser"] -->|"6. GET /img/id?w=800 (Accept: image/avif)"| CDN["CDN Edge Cache"]
-    CDN -->|Cache Hit| V
-    CDN -->|Cache Miss| SH["Origin Shield + Request Coalescer"]
-    SH -->|Variant Exists| VS
-    SH -->|Generate On-Demand| PX["Stateless Image Proxy (libvips)"]
-    PX -->|Read Master| MS
-    PX -->|Write-Through| VS
-    PX -->|Cache-Control: immutable| CDN
+flowchart TD
+    U["Upload"] -->|"PUT + Sanitize"| MS[("Masters S3")]
+    MS -->|"Eager 150/400px"| VS[("Variants S3")]
+    V["Viewer -> CDN Edge"] -->|Miss| SH["Shield + libvips"]
+    SH -->|Hit| VS
+    SH -->|Read| MS
 ```
 
 The production sweet spot is a **hybrid pipeline**:
@@ -168,26 +159,16 @@ If your on-demand proxy synchronously encodes AVIF on every cache miss (350 ms C
 ```mermaid
 sequenceDiagram
     participant B as Browser
-    participant Edge as CDN Edge Function
-    participant Cache as CDN Cache
-    participant Shield as Origin Shield (Singleflight)
-    participant Vips as Image Proxy (libvips)
-    participant S3 as Masters Bucket
+    participant CDN as CDN + Shield
+    participant Orig as Proxy + S3
 
-    B->>Edge: GET /img/sha256_abc?w=640 (Accept: image/avif,image/webp,*/*)
-    Edge->>Edge: Normalize Accept -> fmt=avif, Snap w=640, Verify HMAC
-    Edge->>Cache: Lookup key (sha256_abc, w=640, fmt=avif)
+    B->>CDN: GET /img/abc?w=640 (Accept: avif, HMAC)
     alt Cache Hit
-        Cache-->>B: 200 OK (Content-Type: image/avif, Vary: Accept)
-    else Cache Miss (100 concurrent viewers)
-        Cache->>Shield: Forward 100 misses
-        Shield->>Shield: Singleflight coalesce on (sha256_abc, w=640, fmt=avif)
-        Shield->>Vips: 1 single transcode request
-        Vips->>S3: GetObject master (sha256_abc)
-        S3-->>Vips: 4.8 MB JPEG
-        Vips-->>Shield: 38 KB AVIF
-        Shield-->>Cache: Store + return to all 100 coalesced waiters
-        Cache-->>B: 200 OK (38 KB AVIF)
+        CDN-->>B: 200 OK (image/avif, Vary: Accept)
+    else Cache Miss (100 viewers coalesced)
+        CDN->>Orig: 1 singleflight fetch (abc, w=640, avif)
+        Orig-->>CDN: Transcode master -> 38 KB AVIF
+        CDN-->>B: 200 OK (to all 100 waiters)
     end
 ```
 

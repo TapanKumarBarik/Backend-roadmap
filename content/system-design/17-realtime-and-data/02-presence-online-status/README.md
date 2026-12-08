@@ -37,13 +37,16 @@ You open WhatsApp or Slack and immediately see a green dot next to 15 coworkers 
 ## 2. Anatomy: Heartbeat, TTL Store, and Hybrid Fan-Out
 
 ```mermaid
-flowchart LR
-    C["Client App"] -->|"1. Heartbeat (every 30s)"| GW["WebSocket Gateway"]
-    GW -->|"2. Coalesced Pipeline SETEX (TTL=75s)"| PS["Presence Store (Redis Cluster)"]
-    PS -->|"3. Transition Only (offline->online)"| PUB["Presence Pub/Sub"]
-    PUB -->|"4. Push to Active Watchers"| GW2["Watcher Gateways"]
-    GW2 -->|"WS Frame"| W["Active Friends"]
-    V["Viewer Opens Contact List"] -->|"5. Pull Visible 25 IDs (MGET)"| PS
+flowchart TD
+    subgraph Write["Write & Push"]
+        C["Client (30s HB)"] -->|"SETEX 75s"| GW["WS Gateway"]
+        GW --> PUB["Transition Pub/Sub"]
+        PUB -->|"Push"| W["Active Friends"]
+    end
+    subgraph Read["Pull on View"]
+        V["Viewer Opens List"] -->|"MGET 25 IDs"| PS[("Presence Redis")]
+    end
+    GW --> PS
 ```
 
 How the two paths work together:
@@ -135,19 +138,17 @@ A common trap is storing a single boolean `presence:alice = online`. If Alice ha
 
 ```mermaid
 sequenceDiagram
-    participant P as Alice Phone
-    participant L as Alice Laptop
+    participant C as Alice (Phone / Laptop)
     participant GW as Gateway
     participant R as Redis (ZSET)
 
-    P->>GW: Heartbeat (device=phone)
+    C->>GW: Heartbeat (phone)
     GW->>R: ZADD presence:alice <now+75> "phone"
-    L->>GW: Heartbeat (device=laptop)
+    C->>GW: Heartbeat (laptop)
     GW->>R: ZADD presence:alice <now+75> "laptop"
-    P->>GW: Disconnect (app backgrounded)
+    C->>GW: Disconnect (phone)
     GW->>R: ZREM presence:alice "phone"
-    Note over R: ZREMRANGEBYSCORE -inf <now>
-    Note over R: ZCARD presence:alice == 1 (Laptop still active -> STILL ONLINE)
+    Note over R: ZCARD == 1 (laptop active -> ONLINE)
 ```
 
 | Question | Answer |
@@ -196,10 +197,10 @@ Early Slack pushed every user's presence change (`online`, `away`, `active`) to 
   3. Presence servers store state in memory/Redis and emit updates only to active subscribers of those specific IDs.
 
 ```mermaid
-flowchart LR
-    U["User Opens Sidebar (20 Visible IDs)"] -->|"presence.sub [20 IDs]"| EDGE["Flannel / Edge Cache"]
-    EDGE -->|"1. Return Cached Status"| U
-    EDGE -->|"2. Forward Only Uncached/Delta Subs"| PS["Presence Service"]
+flowchart TD
+    U["User Opens Sidebar (20 IDs)"] -->|"presence.sub [20 IDs]"| EDGE["Flannel / Edge Cache"]
+    EDGE -->|"1. Cached Status"| U
+    EDGE -->|"2. Uncached / Delta Subs"| PS["Presence Service"]
 ```
 
 ---

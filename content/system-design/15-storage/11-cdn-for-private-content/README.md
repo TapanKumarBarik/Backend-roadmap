@@ -39,15 +39,12 @@ Conversely, if you simply put a CDN in front of S3 with `Authorization` in the c
 ## 2. Anatomy: Edge Verification + Stripped Cache Key + Origin Shield
 
 ```mermaid
-flowchart LR
-    U["Authorized Client (Has Signed Cookie / URL)"] -->|"1. GET /courses/42/seg_01.m4s"| EDGE["CDN Edge PoP"]
-    EDGE -->|"2. Verify RSA/HMAC Signature + Expiry + IP"| AUTH{"Valid?"}
-    AUTH -->|No| DENY["403 Forbidden (Zero Origin Hit)"]
-    AUTH -->|Yes| KEY["Strip Auth Params -> Cache Key: /courses/42/seg_01.m4s"]
-    KEY --> HIT{"Edge Cache Hit?"}
+flowchart TD
+    U["Client"] -->|"GET seg_01.m4s"| EDGE["CDN PoP (Verify Sig)"]
+    EDGE -->|Invalid| DENY["403 Forbidden"]
+    EDGE -->|Valid| HIT{"Edge Hit?"}
     HIT -->|Yes| U
-    HIT -->|Miss| SHIELD["Origin Shield (Regional Mid-Tier Cache)"]
-    SHIELD -->|"Coalesced Single Fetch (OAC Signed)"| S3[("Private S3 Bucket (Public Access Blocked)")]
+    HIT -->|Miss| S3[("Origin Shield -> Private S3 (OAC)")]
 ```
 
 Notice the two-stage pipeline at the Edge PoP:
@@ -142,22 +139,15 @@ An ed-tech platform deploys Signed Cookies for `/videos/*`. A week later, AWS S3
 ```mermaid
 sequenceDiagram
     participant B as Browser (app.com)
-    participant API as Auth API (api.app.com)
-    participant CDN as CDN Edge (media.app.com)
-    participant S3 as Private S3 (OAC Only)
+    participant API as Auth API
+    participant CDN as CDN + S3 (OAC)
 
-    B->>API: POST /api/courses/42/playback-session (JWT)
-    API->>API: Verify entitlement in DB
-    API-->>B: 200 OK + Set-Cookie: CloudFront-Policy, Signature, Key-Pair-Id (Domain=.app.com, HttpOnly, Secure)
-    B->>CDN: GET https://media.app.com/courses/42/master.m3u8 (Cookies attached automatically)
-    CDN->>CDN: Verify Signature against Key-Pair-Id & Policy (Resource=/courses/42/*, DateLessThan)
-    CDN->>CDN: Strip Cookies from Cache Key -> Lookup /courses/42/master.m3u8
-    alt Edge Miss
-        CDN->>S3: GET /courses/42/master.m3u8 (Signed via OAC SigV4)
-        S3-->>CDN: 200 OK (Cache-Control: s-maxage=86400, max-age=0)
-    end
-    CDN-->>B: 200 OK
-    B->>CDN: GET https://media.app.com/courses/42/720p/seg_001.m4s (Same Cookie!)
+    B->>API: POST /courses/42/playback-session
+    API-->>B: Set-Cookie: CloudFront-Policy, Sig, Key-Id
+    B->>CDN: GET /courses/42/master.m3u8 (Cookies)
+    CDN->>CDN: Verify Sig, strip Cookies, OAC fetch on miss
+    CDN-->>B: 200 OK (s-maxage=86400)
+    B->>CDN: GET /courses/42/720p/seg_001.m4s
     CDN-->>B: 200 OK (Edge Cache Hit)
 ```
 

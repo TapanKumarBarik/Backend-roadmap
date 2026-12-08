@@ -38,16 +38,12 @@ A single Lucene index lives on one machine and tops out at one node's disk, CPU,
 ## 2. Anatomy: Write Routing & Query-Then-Fetch Scatter-Gather
 
 ```mermaid
-flowchart LR
+flowchart TD
     C["Client"] --> COORD["Coordinating Node"]
-    COORD -->|"1. Query (top K=10 per shard)"| S0["Node 1: Shard 0 (P)"]
-    COORD -->|"1. Query (top K=10 per shard)"| S1["Node 2: Shard 1 (R)"]
-    COORD -->|"1. Query (top K=10 per shard)"| S2["Node 3: Shard 2 (P)"]
-    S0 -->|"doc_ids + scores"| COORD
-    S1 -->|"doc_ids + scores"| COORD
-    S2 -->|"doc_ids + scores"| COORD
-    COORD -->|"2. Fetch _source for global top 10"| S0
-    COORD -->|"2. Fetch _source for global top 10"| S2
+    COORD -->|"1. Query (top K=10)"| S0["Node 1: S0 (P)"]
+    COORD -->|"1. Query (top K=10)"| S1["Node 2: S1 (R)"]
+    COORD -->|"1. Query (top K=10)"| S2["Node 3: S2 (P)"]
+    S0 -->|"2. Fetch _source"| C
 ```
 
 **Write path:** The coordinating node computes `shard = hash(_routing_or_id) % number_of_primary_shards`, forwards the write to the **primary shard**, which validates, indexes locally, and replicates in parallel to all **in-sync replica copies** before acknowledging the client.  
@@ -136,19 +132,15 @@ A 3-node cluster hosts 1 index with $P = 3$ primary shards (30 GB each) and $R =
 
 ```mermaid
 sequenceDiagram
-    participant C as Client
-    participant N1 as Coordinating Node
-    participant P as Primary Shard (Node 2)
-    participant R as Replica Shard (Node 3)
+    participant C as Client / Coord
+    participant P as Primary Shard
+    participant R as Replica Shard
 
-    C->>N1: PUT /products/_doc/42
-    Note over N1: shard = hash("42") % P
-    N1->>P: Forward write (seq_no assigned)
-    P->>P: Validate & write to buffer + translog
+    C->>P: PUT /products/_doc/42 (hash % P)
+    P->>P: Validate, buffer & translog
     P->>R: Replicate write (parallel)
     R-->>P: Ack
-    P-->>N1: Ack
-    N1-->>C: 201 Created
+    P-->>C: 201 Created
 ```
 
 | Question | Answer |
@@ -192,7 +184,7 @@ sequenceDiagram
 A fast-growing fintech logged every microservice's daily events into separate indices (`svc-<name>-YYYY.MM.DD`), each with the old default of 5 primary shards + 1 replica = 10 shards/day/service. Across 40 services and 35 days of retention, the 12-node cluster accumulated **14,000 shards** averaging just 18 MB each. Cluster state grew to tens of megabytes, master elections timed out, and adding a single new field mapping froze all indexing across the cluster for 45 seconds.
 
 ```mermaid
-flowchart LR
+flowchart TD
     SVC["40 Services x Daily Index x 10 Shards"] --> SH["14,000 Tiny Shards (18 MB avg)"]
     SH --> HEAP["JVM Heap & Cluster State Bloat"]
     HEAP --> FREEZE["Master Timeout -> 45s Indexing Freeze"]

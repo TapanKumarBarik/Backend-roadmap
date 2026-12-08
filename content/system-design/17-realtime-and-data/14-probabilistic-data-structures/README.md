@@ -35,13 +35,11 @@ Imagine your URL shortener or user-registration service has 1 billion existing k
 ## 2. Anatomy: Bit Array vs Cuckoo Buckets vs 2D Sketch Grid
 
 ```mermaid
-flowchart LR
-    X["Key: x"] --> BF["Bloom Filter: k hashes -> set k bits"]
-    BF -->|"Any bit is 0"| NO["Definitely NOT in Set (100% sure)"]
-    BF -->|"All k bits are 1"| MAY["Probably in Set -> Check DB/Disk"]
-
-    Y["Event: (x, +1)"] --> CMS["Count-Min Sketch: d rows x w cols"]
-    CMS -->|"h_i(x) -> +1 in each row"| MIN["Query: min(row_1..row_d)"]
+flowchart TD
+    IN["Streaming Event / Key"] --> BF["Bloom Filter: k hashes -> k bits"]
+    BF -->|"Any 0 / All 1"| BFR["Not in Set / Check DB"]
+    IN --> CMS["Count-Min Sketch: d x w grid"]
+    CMS -->|"h_i(x) -> +1"| CMSR["Query: min(rows)"]
 ```
 
 - **Bloom Filter:** An $m$-bit array initialized to 0 with $k$ independent hash functions. `Add(x)` sets bits $h_1(x)\dots h_k(x)$ to 1. `Contains(x)` returns `true` iff all $k$ bits are 1. Bits can collide across keys, causing **false positives**, never false negatives.
@@ -124,15 +122,13 @@ A database has 10 SSTables on disk, each holding 10M keys with a 10-bit/key Bloo
 sequenceDiagram
     participant C as Client / Crawler
     participant API as API Server
-    participant BF as Bloom Filter (114 MB RAM)
-    participant R as Redis Cache
-    participant DB as PostgreSQL
+    participant BF as Bloom Filter / Redis / DB
 
     C->>API: GET /users/nonexistent_999
     API->>BF: MightContain("nonexistent_999")
     BF-->>API: false (100% guaranteed absent)
     API-->>C: 404 Not Found (0 Redis, 0 DB calls!)
-    Note over API: 1% false positive passes to Redis -> DB -> negative cache
+    Note over API: 1% false positive -> Redis -> DB -> neg cache
 ```
 
 | Question | Answer |
@@ -177,7 +173,7 @@ Every LSM-tree storage engine (RocksDB, LevelDB, Apache Cassandra, Pebble) write
 - **Result:** On `GET(key)`, RocksDB checks the in-memory Bloom filter of each candidate SSTable in ~30 ns. 99% of non-matching SSTables are skipped with **zero disk I/O**.
 
 ```mermaid
-flowchart LR
+flowchart TD
     GET["GET(user_42)"] --> MEM["Check MemTable (RAM)"]
     MEM -->|"Miss"| L0["L0 SSTable Bloom Filters (RAM)"]
     L0 -->|"99% Rejected"| SKIP["Skip Disk Read"]

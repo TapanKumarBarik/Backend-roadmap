@@ -38,21 +38,12 @@ In a normal database table (a **forward index**), you look up `doc_id = 42` to r
 ## 2. Anatomy: Term Dictionary, Postings Lists & Immutable Segments
 
 ```mermaid
-flowchart LR
-    subgraph ram["In RAM (FST + Live Docs)"]
-        FST["FST Term Index (prefix -> disk offset)"]
-        LIV["Live Docs Bitset (1 = alive, 0 = deleted)"]
-    end
-    subgraph seg0["Segment _0 (Immutable on Disk)"]
-        TD["Term Dictionary (.tim)"]
-        DOC["Postings DocIDs & TF (.doc) - Delta + Bitpack"]
-        POS["Positions & Offsets (.pos)"]
-        FST --> TD
-        TD --> DOC
-        DOC --> POS
-    end
-    Q["Query: 'red' AND 'shoe'"] --> FST
-    LIV -. filters out deleted docs .-> DOC
+flowchart TD
+    Q["Query: 'red' AND 'shoe'"] --> FST["FST Term Index (RAM)"]
+    LIV["Live Docs Bitset (RAM)"] -. "filters deletes" .-> DOC
+    FST --> TD["Segment _0: Term Dict (.tim)"]
+    TD --> DOC["Postings DocIDs & TF (.doc, Delta+Bitpack)"]
+    DOC --> POS["Positions & Offsets (.pos)"]
 ```
 
 When a query searches for `"red"` AND `"shoe"`, the engine:
@@ -144,13 +135,10 @@ A shard has 5M docs across 25 segments. A user runs `"cloud native"` (phrase que
 ## 7. Mechanism Deep Dive: Write, Flush, Refresh & Merge Lifecycle
 
 ```mermaid
-stateDiagram-v2
-    [*] --> InMemoryBuffer: Index Document
-    InMemoryBuffer --> Translog: Append for Durability
-    InMemoryBuffer --> SegmentInCache: Refresh (every 1s) -> Searchable
-    SegmentInCache --> DiskSegment: Flush (fsync + clear translog)
-    DiskSegment --> MergedSegment: TieredMergePolicy (drops deleted docs)
-    MergedSegment --> [*]
+flowchart TD
+    BUF["In-Memory Buffer + Translog"] -->|"Refresh (1s)"| CACHE["Segment in OS Cache (Searchable)"]
+    CACHE -->|"Flush (fsync)"| DISK["Immutable Disk Segment"]
+    DISK -->|"TieredMergePolicy"| MERGE["Merged Segment (Drops Deletes)"]
 ```
 
 | Question | Answer |
@@ -166,16 +154,12 @@ stateDiagram-v2
 sequenceDiagram
     autonumber
     participant C as Client
-    participant A as Analyzer & Tokenizer
-    participant T as Term Dictionary (.tim)
-    participant P as Postings (.doc/.frq)
-    participant S as BM25 Scorer
+    participant A as Analyzer
+    participant E as Index & Scorer
     C->>A: Query ("distributed cache")
-    A->>T: Normalized tokens ["distribut", "cach"]
-    T-->>P: Block pointers & skip-list offsets
-    P->>P: Intersect docID posting lists (skip-to)
-    P-->>S: Matching docIDs + term frequencies
-    S-->>C: Ranked Top-K results (BM25 score)
+    A->>E: Tokens ["distribut", "cach"]
+    Note over E: FST -> .tim offsets -> skip-list intersect
+    E-->>C: Ranked Top-K results (BM25)
 ```
 
 ---
@@ -210,7 +194,7 @@ sequenceDiagram
 A SaaS observability platform set `refresh_interval: 100ms` so log lines appeared almost instantly. At 25,000 docs/sec across 20 shards, the cluster created 200 new segments per second. Background `TieredMergePolicy` couldn't keep up: segment count climbed past 4,000 per node, JVM heap filled with segment metadata, and search $p_{99}$ degraded from 45 ms to 6,200 ms before nodes crashed with `Too many open files`.
 
 ```mermaid
-flowchart LR
+flowchart TD
     W["25K writes/s + 100ms refresh"] --> SEG["200 tiny segments/sec"]
     SEG --> MRG["Merge threads 100% I/O saturated"]
     MRG --> FD["4,000+ segments/node -> FD & Heap exhaustion"]

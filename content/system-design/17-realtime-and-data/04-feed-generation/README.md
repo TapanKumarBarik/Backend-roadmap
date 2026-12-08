@@ -37,16 +37,11 @@ When Alice opens LinkedIn or X, her feed is no longer a simple `SELECT * FROM po
 ## 2. Anatomy: The 4-Stage Feed Funnel
 
 ```mermaid
-flowchart LR
-    REQ["GET /feed?cursor=..."] --> MIX["Feed Mixer / Orchestrator"]
-    MIX -->|"Parallel Retrieval (~30 ms)"| C1["In-Network Timeline (800 IDs)"]
-    MIX -->|"Parallel Retrieval (~30 ms)"| C2["Out-of-Network ANN / Graph (500 IDs)"]
-    MIX -->|"Parallel Retrieval (~20 ms)"| C3["Ads & Trending (200 IDs)"]
-    C1 & C2 & C3 --> FILT["Seen-Post Bloom/Redis Filter"]
-    FILT -->|"~1,200 Candidates"| RANK["ML Ranker / Scorer (~60 ms)"]
-    RANK -->|"Top 200 Scored IDs"| BLEND["Blender (Diversity + Ad Slots)"]
-    BLEND -->|"Page of 20 IDs + Cursor"| HYD["Post & Author Hydrator (~25 ms)"]
-    HYD --> RESP["JSON Response (Total ~150 ms)"]
+flowchart TD
+    REQ["GET /feed?cursor=..."] --> MIX["Feed Mixer: In-Network (800), ANN (500), Ads (200)"]
+    MIX -->|"Seen Filter (~1,200)"| RANK["ML Ranker (~60 ms, Top 200)"]
+    RANK -->|"Diversity + Ads"| HYD["Hydrator (Top 20, ~25 ms)"]
+    HYD --> RESP["JSON Response (~150 ms)"]
 ```
 
 Walkthrough of a single request:
@@ -137,25 +132,17 @@ Suppose at peak traffic ($80{,}000\text{ QPS}$), the GPU ML Ranker cluster satur
 
 ```mermaid
 sequenceDiagram
-    participant C as Client App
-    participant M as Feed Mixer
-    participant S as Session Cache (Redis)
-    participant BF as Seen Filter (Redis)
-    participant H as Post Hydrator
+    participant C as Client
+    participant M as Mixer / Session Cache
+    participant H as Seen Filter / Hydrator
 
     C->>M: GET /feed (cursor=null)
-    M->>M: Retrieve (1500) -> Filter Seen -> Rank -> Blend (200 IDs)
-    M->>S: SET feed_sess:u42:s99 [id1..id200] EX 600
-    M->>H: Hydrate [id1..id20]
+    M->>M: Retrieve -> Rank -> Cache [id1..id200]
+    M->>H: Hydrate [id1..id20] & mark seen
     H-->>M: 20 Full Posts
-    M->>BF: Mark [id1..id20] as seen (async on impression)
     M-->>C: {items: [20], next_cursor: "s99:20"}
-
     C->>M: GET /feed?cursor=s99:20
-    M->>S: LRANGE feed_sess:u42:s99 20 39
-    S-->>M: [id21..id40]
-    M->>H: Hydrate [id21..id40]
-    M-->>C: {items: [20], next_cursor: "s99:40"}
+    M-->>C: LRANGE s99 [20..39] -> 20 Hydrated Posts
 ```
 
 | Question | Answer |
@@ -203,11 +190,11 @@ X's open-sourced *Home Mixer* architecture exemplifies this exact 4-stage pipeli
 - **Hydration & Serving:** Hydrates the final page of tweet objects and media only after blending.
 
 ```mermaid
-flowchart LR
+flowchart TD
     IN["Earlybird In-Network"] --> MIX["Home Mixer"]
     OUT["SimClusters / Graph OON"] --> MIX
     MIX -->|"1,500 IDs"| HR["Heavy Ranker (MaskNet)"]
-    HR -->|"Scored IDs"| HEUR["Heuristics (Diversity + Seen + Ads)"]
+    HR -->|"Scored IDs"| HEUR["Heuristics (Diversity, Seen, Ads)"]
     HEUR -->|"Top 20 IDs"| HYD["Tweetypie / Hydration"]
 ```
 

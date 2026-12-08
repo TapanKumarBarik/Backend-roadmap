@@ -37,20 +37,12 @@ A team builds `POST /api/v1/upload` in Node.js/Go, buffering 50 MB PDFs and 500 
 ## 2. Anatomy: Proxied Upload vs Direct Quarantine-and-Promote Pipeline
 
 ```mermaid
-flowchart LR
-    subgraph control["Control Plane (Lightweight API)"]
-        C["Client App"] -->|"1. POST /uploads/init (metadata, size)"| API["Upload API"]
-        API -->|"2. Check quota & insert PENDING row"| DB[("Postgres Metadata")]
-        API -->|"3. Return Pre-Signed PUT URL"| C
-    end
-    subgraph data["Data Plane (Direct to Quarantine)"]
-        C -->|"4. PUT bytes directly"| QB[("Quarantine Bucket")]
-        QB -->|"5. ObjectCreated Event"| Q[("SQS / EventBridge")]
-        Q -->|"6. Pull & Scan"| SCAN["Scanner Worker (ClamAV + Magic Bytes)"]
-        SCAN -->|"Clean: Copy + Tag"| CB[("Clean Bucket")]
-        SCAN -->|"Infected: Delete + Alert"| INF["Quarantine Rejection"]
-        SCAN -->|"7. Update status = READY"| DB
-    end
+flowchart TD
+    C["Client App"] -->|"1. /init"| API["Upload API"] -->|"2. PENDING"| DB[("Postgres")]
+    API -->|"3. Signed URL"| C
+    C -->|"4. PUT"| QB[("Quarantine")] -->|"5. SQS"| SCAN["ClamAV Scanner"]
+    SCAN -->|"Clean"| CB[("Clean S3")]
+    SCAN -->|"6. READY"| DB
 ```
 
 Notice how **zero file bytes** touch `Upload API` or `Postgres`:
@@ -153,27 +145,14 @@ stateDiagram-v2
 sequenceDiagram
     autonumber
     participant C as Client
-    participant API as API Server
-    participant DB as Metadata DB
-    participant Q as S3 Quarantine
-    participant W as SQS + Scanner Worker
-    participant Clean as S3 Clean Bucket
-
-    C->>API: POST /uploads/init (filename, size, mime)
-    API->>DB: INSERT upload (status=PENDING)
-    API-->>C: 200 OK (uploadId, presigned PUT URL)
-    C->>Q: PUT /quarantine/key (direct bytes, bypasses API)
-    Q-->>C: 200 OK
-    Q-)W: S3 ObjectCreated event via SQS
-    W->>Q: Stream object & check magic bytes + clamd scan
-    alt Clean file
-        W->>Clean: Copy object to Clean Bucket (private)
-        W->>Q: Delete object from Quarantine
-        W->>DB: UPDATE upload SET status=READY
-    else Malware or bad magic bytes
-        W->>Q: Delete malicious object
-        W->>DB: UPDATE upload SET status=REJECTED
-    end
+    participant API as API + DB
+    participant S3 as S3 + Scanner
+    C->>API: POST /uploads/init (metadata)
+    API-->>C: 200 OK (uploadId, presigned URL)
+    C->>S3: PUT /quarantine/key (direct bytes)
+    S3-->>C: 200 OK
+    Note over S3: ObjectCreated -> SQS -> Magic bytes + clamd
+    S3->>API: Clean: copy to Clean, DB=READY (or Reject)
 ```
 
 ---
@@ -213,11 +192,10 @@ A B2B collaboration platform originally allowed users to upload attachments thro
 - **Fix:** Migrated to **Pre-Signed Direct Uploads → Quarantine Bucket → SQS + ClamAV/Magic-Byte Worker → Clean Bucket**, and moved all file downloads to a separate cookie-less domain (`files.example-cdn.net`) with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. API memory usage dropped 85% and stored XSS was eliminated.
 
 ```mermaid
-flowchart LR
-    C["Client"] -->|"Pre-signed PUT"| QB["Quarantine Bucket (No Public Read)"]
-    QB -->|"SQS Event"| W["Worker: Magic Bytes + ClamAV + Strip EXIF"]
-    W -->|"Clean"| CB["Clean Bucket"]
-    CB -->|"Origin"| CDN["files.example-cdn.net (Sandbox + nosniff)"]
+flowchart TD
+    C["Client"] -->|"Pre-signed PUT"| QB["Quarantine (Private)"]
+    QB -->|"SQS + ClamAV + Strip EXIF"| CB["Clean Bucket"]
+    CB -->|"Origin"| CDN["Sandbox CDN (nosniff)"]
 ```
 
 ---

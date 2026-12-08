@@ -39,14 +39,11 @@ A user searches `"laptop for machine learning"` in a catalog where the best prod
 ## 2. Anatomy: Exact $k$-NN vs. HNSW vs. IVF
 
 ```mermaid
-flowchart LR
+flowchart TD
     Q["Query Vector q"] --> CHOICE{"Index Type?"}
-    CHOICE -->|Exact k-NN| SCAN["Scan all N vectors O(N*d)"]
-    CHOICE -->|HNSW Graph| L2["Layer 2: Sparse Express Links"]
-    L2 -->|Greedy hop to local min| L1["Layer 1: Medium Links"]
-    L1 -->|Greedy hop| L0["Layer 0: Dense Graph (ef_search beam)"]
-    CHOICE -->|IVF Clusters| CENT["Compare q to nlist Centroids"]
-    CENT -->|Pick top nprobe cells| CELL["Scan vectors in nprobe buckets"]
+    CHOICE -->|Exact k-NN| SCAN["Scan O(N*d)"]
+    CHOICE -->|HNSW| L2["L2 -> L1 -> L0"]
+    CHOICE -->|IVF| CENT["nlist -> nprobe"]
 ```
 
 | Index | Query Complexity | Memory Overhead | Recall@10 | Build Speed | Best For |
@@ -134,15 +131,13 @@ Vector search becomes tricky when combined with metadata filters (`WHERE brand =
 sequenceDiagram
     participant C as Client
     participant E as Embedding Model
-    participant V as Vector Engine (HNSW + Filter)
+    participant V as Vector Engine (HNSW)
 
     C->>E: "quiet laptop for coding"
-    E-->>C: q in R^768 (L2-normalized, 12ms)
-    C->>V: Search(q, k=10, filter={in_stock: true})
-    Note over V: Check filter selectivity (e.g., 40% match)
-    V->>V: Layer 2 -> Layer 1 greedy descent (ef=1)
-    V->>V: Layer 0 beam search (ef_search=64, skip !in_stock)
-    V-->>C: Top-10 Doc IDs + Dot Product scores (4ms)
+    E-->>C: q in R^768 (L2-norm, 12ms)
+    C->>V: Search(q, k=10, in_stock=true)
+    Note over V: Layer 2->1 greedy, Layer 0 beam (skip !in_stock)
+    V-->>C: Top-10 Doc IDs + Dot Product (4ms)
 ```
 
 | Question | Answer |
@@ -185,7 +180,7 @@ sequenceDiagram
 **Incident:** A multi-tenant SaaS knowledge base stored 5M document chunks in a vector index with `tenant_id` metadata. Small tenants (owning ~500 chunks, 0.01% of the index) reported "No results found" for obvious queries.
 
 ```mermaid
-flowchart LR
+flowchart TD
     Q["Small Tenant Query (0.01% of corpus)"] --> ANN["Fetch Top-100 Global ANN"]
     ANN --> FILT["Post-Filter: tenant_id == T_42"]
     FILT --> EMPTY["0 matches survive!"]

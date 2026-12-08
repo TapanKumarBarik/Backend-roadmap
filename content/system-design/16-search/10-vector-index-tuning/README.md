@@ -38,12 +38,10 @@ You deployed a 20M-vector HNSW index with `float32` embeddings (`d = 1536`). It 
 ## 2. Anatomy: Two-Stage Quantized Search with Disk Rescoring
 
 ```mermaid
-flowchart LR
-    Q["Query Vector q (float32)"] --> Q8["Quantize q to int8"]
-    Q8 --> HNSW["HNSW in RAM (int8 vectors, ef_search=128)"]
+flowchart TD
+    Q["Query q (float32) -> quantize int8"] --> HNSW["HNSW in RAM (int8, ef_search=128)"]
     HNSW -->|Oversample Top 3*K = 30 IDs| DISK[("NVMe SSD: Full float32 Vectors")]
-    DISK -->|Random read 30 vectors| RESCORE["Exact Dot Product Rescore"]
-    RESCORE --> TOPK["Return Final Top-10"]
+    DISK -->|Random read 30 vectors| RESCORE["Exact Dot Product -> Top-10"]
 ```
 
 | Quantisation Method | Bytes per 1536-d Vector | Compression | Standalone Recall@10 | With $3\times$ Rescore |
@@ -126,13 +124,10 @@ Notice the diminishing returns: doubling `ef_search` from 128 to 256 doubles lat
 ## 7. Protocol Deep Dive: Build-Time vs. Query-Time Parameter Control
 
 ```mermaid
-stateDiagram-v2
-    [*] --> BuildTime: Configure M & ef_construction
-    BuildTime --> Quantize: Compute p01..p99 bounds -> int8
-    Quantize --> QueryTime: Index immutable & loaded in RAM
-    QueryTime --> Traverse: Set ef_search=100 (beam width)
-    Traverse --> Rescore: Fetch 3*K float32 vectors from SSD
-    Rescore --> [*]: Return exact-scored Top-K
+flowchart TD
+    B1["Build Time: Configure M & ef_construction"] --> B2["Quantize: Clip p01..p99 -> int8"]
+    B2 --> Q1["Query Time: Set ef_search=100"]
+    Q1 --> Q2["Rescore: Fetch 3*K float32 from SSD"]
 ```
 
 | Question | Answer |
@@ -148,13 +143,11 @@ stateDiagram-v2
 sequenceDiagram
     autonumber
     participant C as Client
-    participant F as Metadata Filter
-    participant H as HNSW Graph (int8 RAM)
+    participant H as Filtered HNSW (RAM)
     participant N as NVMe Vector Store
-    C->>F: Query vector + filter + efSearch=100
-    F-->>H: Allowed docID bitset
-    H->>H: Greedy upper-layer descent -> Layer 0 beam search
-    H-->>N: Top 3*K candidate IDs (filtered)
+    C->>H: Query vector + filter + efSearch=100
+    Note over H: Build docID bitset -> Layer 0 beam search
+    H->>N: Top 3*K filtered candidate IDs
     N-->>C: Exact float32 rescore -> Top-K results
 ```
 
@@ -189,7 +182,7 @@ sequenceDiagram
 **Scenario:** A semantic document search platform held 40M `1024-dim` `float32` vectors (`164 GB` raw + `22 GB` HNSW = `186 GB` RAM) across six `r6i.2xlarge` nodes. Memory growth forced an expensive scale-out.
 
 ```mermaid
-flowchart LR
+flowchart TD
     OLD["6 Nodes: 186 GB float32 HNSW in RAM ($1,900/mo)"] -->|Switch to int8 + NVMe rescore| NEW["2 Nodes: 48 GB int8 HNSW in RAM ($650/mo)"]
     NEW -->|2.5x oversample + float32 rescore| SLA["Recall@10: 98.2% | p99: 9.4 ms"]
 ```

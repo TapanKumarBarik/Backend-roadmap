@@ -39,13 +39,12 @@ A fleet of 100,000 servers and IoT sensors emits CPU, memory, and latency gauges
 ## 2. Anatomy: TSDB Write Path, Inverted Index & Tiered Rollups
 
 ```mermaid
-flowchart LR
-    ING["Ingestor (1M pts/s)"] --> WAL["Append-Only WAL (Crash Safety)"]
-    WAL --> IDX["In-Memory Inverted Index (Labels -> SeriesID)"]
-    IDX --> MEM["Active 2h Head Chunks (Gorilla Compression)"]
-    MEM -->|"Flush every 2h"| BLK["Immutable Disk Blocks (Parquet/TSDB)"]
-    BLK -->|"Background Rollup"| R1["1m / 1h Downsampled Tier"]
-    BLK -->|"TTL > 7d"| DEL["O(1) Directory Drop"]
+flowchart TD
+    ING["Ingestor (1M pts/s)"] --> WAL["WAL + Inverted Index"]
+    WAL --> MEM["2h Head Chunks (Gorilla)"]
+    MEM -->|"Flush 2h"| BLK["Immutable Disk Blocks"]
+    BLK -->|"Rollup"| R1["1m / 1h Tier"]
+    BLK -->|"TTL > 7d"| DEL["O(1) Drop"]
 ```
 
 On write:
@@ -132,17 +131,16 @@ You ingest 1M pts/s across 2,000,000 active series ($C = 2\text{M}$) with 10-sec
 
 ```mermaid
 sequenceDiagram
-    participant S as Sensor / Exporter
+    participant S as Sensor
     participant G as Gorilla Encoder
-    participant M as 1m Rollup Worker
-    participant Q as Query Engine
+    participant M as Rollup / Query
 
-    S->>G: (t0=1000, v0=42.5) [Store full 64+64 bits]
+    S->>G: (t0=1000, v0=42.5) [64+64 bits]
     S->>G: (t1=1010, v1=42.5) [dt=10]
-    S->>G: (t2=1020, v2=42.5) [dod=(1020-1010)-(1010-1000)=0 -> 1 bit! XOR=0 -> 1 bit!]
+    S->>G: (t2=1020, v2=42.5) [dod=0, XOR=0 -> 2 bits!]
     G->>M: Flush 6 samples in [1000, 1060)
-    M->>M: Emit {min, max, sum, count, t_digest} (NOT raw avg!)
-    Q->>M: Query avg over 1h -> SUM(sum) / SUM(count)
+    M->>M: Emit {min, max, sum, count, t_digest}
+    M-->>M: Query 1h avg -> SUM(sum) / SUM(count)
 ```
 
 | Question | Answer |
@@ -189,7 +187,7 @@ An e-commerce backend added a Prometheus counter `http_requests_total{method, pa
 - **Root Cause:** Unbounded UUID values in a metric label caused Cartesian cardinality explosion in the RAM inverted index.
 
 ```mermaid
-flowchart LR
+flowchart TD
     GW["API Gateway (Unnormalized UUID Path)"] -->|"18M unique series"| PR["Prometheus (64 GB RAM)"]
     PR -->|"Inverted Index Exhaustion"| OOM["OOMKill -> CrashLoop (WAL Replay)"]
 ```

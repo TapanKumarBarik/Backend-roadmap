@@ -37,19 +37,12 @@ When a user places an order, receives a 2FA code, or gets mentioned in a comment
 ## 2. Anatomy: End-to-End Multi-Channel Pipeline
 
 ```mermaid
-flowchart LR
-    SVC["Upstream Services"] -->|"1. Event + IdempotencyKey"| API["Notification Router"]
-    API -->|"2. Check Opt-in, Quiet Hours, Caps"| PREF[("Preferences & Caps")]
-    API -->|"3. Fetch Device Tokens & Locale"| UDB[("User / Device Store")]
-    API -->|"4. Render Copy"| TPL["Template Engine"]
-    TPL -->|"P0 Critical (OTP)"| Q0["Critical Queue"]
-    TPL -->|"P1 Transactional"| Q1["Transactional Queue"]
-    TPL -->|"P2 Marketing / Digest"| Q2["Bulk Queue"]
-    Q0 --> W_SMS["SMS Worker (Twilio)"]
-    Q1 --> W_PUSH["Push Worker (APNs / FCM)"]
-    Q2 --> W_EMAIL["Email Worker (SES / SendGrid)"]
-    W_PUSH -.->|"410 Gone / Unregistered"| UDB
-    W_SMS -->|"Failure > Max Retries"| DLQ["Dead-Letter Queue"]
+flowchart TD
+    SVC["Upstream Events"] --> API["Notification Router"]
+    API <-->|"Prefs, Tokens, 410s"| ST[("User & Prefs Store")]
+    API -->|"Render & Route"| Q["Priority Queues (P0 / P1 / P2)"]
+    Q --> W["Channel Workers (SMS / Push / Email)"]
+    W -->|"Max Retries"| DLQ["Dead-Letter Queue"]
 ```
 
 Key architectural boundaries:
@@ -137,27 +130,15 @@ Suppose a marketing team schedules a 5,000,000-email newsletter at 10:00 AM, and
 
 ```mermaid
 sequenceDiagram
-    participant U as Upstream Service
-    participant R as Notification Router
-    participant RED as Redis (Dedup + Caps)
-    participant Q as Priority Queue (P1)
-    participant W as Push Worker
-    participant FCM as FCM / APNs
+    participant U as Upstream
+    participant R as Router / Redis
+    participant W as Queue / Worker / FCM
 
-    U->>R: Emit(event_id="evt_99", user="u42", type="promo")
-    R->>RED: SETNX dedup:evt_99:push 1 EX 86400
-    alt Duplicate event
-        RED-->>R: 0 (already processed)
-        R-->>U: 200 OK (deduplicated)
-    else New event
-        RED-->>R: 1 (acquired)
-        R->>RED: INCR cap:u42:promo:2026-11-25 (check <= 3)
-        R->>R: Check Quiet Hours (user_tz) -> Defer or Enqueue
-        R->>Q: Enqueue rendered payload
-        Q->>W: Consume
-        W->>FCM: HTTP/2 Push (collapse_key="promo_daily")
-        FCM-->>W: 200 OK (or 410 -> deactivate token)
-    end
+    U->>R: Emit(evt_99, u42, promo)
+    Note over R: Dedup (SETNX), cap, quiet hours
+    R->>W: Enqueue rendered payload
+    W->>W: HTTP/2 Push (collapse_key)
+    W-->>R: 200 OK (or 410 -> deactivate)
 ```
 
 | Question | Answer |
@@ -205,13 +186,11 @@ Large consumer platforms (Airbnb's *Hermes*, Uber's *Push Platform*) follow a st
 - **Channel Dispatchers & Feedback:** Stateless worker pools maintain persistent HTTP/2 pools to APNs/FCM and circuit-broken connections to multiple SMS/Email vendors, feeding delivery receipts and bounce events back to an analytics & token-hygiene topic.
 
 ```mermaid
-flowchart LR
-    E["Domain Events"] --> ORCH["Orchestrator (Prefs + Dedup + Caps)"]
-    ORCH --> AGG["Aggregator / Quiet-Hours Scheduler"]
-    AGG -->|"P0 Instant"| DISP["Channel Dispatchers (HTTP/2 + Circuit Breakers)"]
-    AGG -->|"P2 Batched"| DISP
+flowchart TD
+    E["Domain Events"] --> ORCH["Orchestrator (Prefs, Dedup, Quiet Hours)"]
+    ORCH -->|"P0 Instant / P2 Batched"| DISP["Channel Dispatchers (HTTP/2)"]
     DISP --> VEND["APNs / FCM / Twilio / SES"]
-    VEND -.->|"Webhooks: Delivered, Bounce, 410"| HYG["Analytics & Token Hygiene"]
+    VEND -.->|"Webhooks: Delivered, 410"| HYG["Analytics & Token Hygiene"]
 ```
 
 ---

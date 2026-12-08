@@ -38,14 +38,12 @@ If you maintain an exact `HashMap<hashtag, count>` on a single machine, 50M dist
 ## 2. Anatomy: Single-Node Sketch vs Distributed Two-Stage Top-K
 
 ```mermaid
-flowchart LR
-    S["Stream: 500k hashtags/s"] --> P1["Partition 1 (CMS + Heap M=500)"]
-    S --> P2["Partition 2 (CMS + Heap M=500)"]
-    S --> P3["Partition N (CMS + Heap M=500)"]
-    P1 -->|"Every 5s: emit local Top-500"| AGG["Global Aggregator"]
-    P2 -->|"Every 5s: emit local Top-500"| AGG
-    P3 -->|"Every 5s: emit local Top-500"| AGG
-    AGG -->|"Merge + Velocity Score"| OUT["Global Top-100 Cache (Redis/CDN)"]
+flowchart TD
+    S["Stream: 500k hashtags/s"] --> P1["Partition 1 (CMS + Heap)"]
+    S --> P2["Partition N (CMS + Heap)"]
+    P1 -->|"5s: local Top-500"| AGG["Global Aggregator"]
+    P2 -->|"5s: local Top-500"| AGG
+    AGG -->|"Merge + Velocity"| OUT["Global Top-100 (Redis/CDN)"]
 ```
 
 There are two complementary architectures depending on how you partition the stream:
@@ -125,17 +123,15 @@ $$\text{trend\_score}(x) = \frac{c_t - \mu}{\sqrt{\sigma^2 + \alpha}}$$
 
 ```mermaid
 sequenceDiagram
-    participant K as Kafka (Random/Salted)
-    participant W1 as Stage 1 Workers (Local 5s Tumbling)
-    participant W2 as Stage 2 Workers (By Hashtag)
-    participant R as Redis (7d Baselines + Top-100)
+    participant W1 as Kafka / Stage 1 (5s)
+    participant W2 as Stage 2 (By Hashtag)
+    participant R as Redis (7d + Top-100)
 
-    K->>W1: (hashtag="#ai", user_id=42)
-    Note over W1: Aggregate in RAM for 5s -> ("#ai", +1840)
+    W1->>W1: Aggregate RAM 5s -> ("#ai", +1840)
     W1->>W2: Emit ("#ai", +1840)
     Note over W2: Roll 60x 1-min buckets -> 1h sum
-    W2->>R: Read 7d mean/std -> compute Z-score
-    W2->>R: SET trending:global [Top-100 JSON]
+    W2->>R: Read 7d mean/std -> Z-score
+    W2->>R: SET trending:global [Top-100]
 ```
 
 | Question | Answer |
@@ -179,11 +175,11 @@ Production streaming architectures (e.g., Twitter/X Trending, Cloudflare DDoS To
 - **Global Merge (Stage 2):** Every 5–10 seconds, each Stage-1 worker emits its Top-500 candidates. A lightweight coordinator merges the `N × 500` candidates, updates the 1-hour sliding ring buffer, applies Z-score velocity + anti-spam filters, and publishes the Top-100 JSON to edge caches.
 
 ```mermaid
-flowchart LR
-    RAW["Raw Stream (500k/s)"] --> S1["N Stage-1 Workers (Space-Saving M=1000)"]
-    S1 -->|"N x 500 summaries / 5s"| S2["Global Merger + 60m Ring Buffer"]
-    S2 --> Z["Velocity Z-Score + Anti-Spam Filter"]
-    Z --> CDN["Redis + CDN Cache (Top-100)"]
+flowchart TD
+    RAW["Raw Stream (500k/s)"] --> S1["N Stage-1 Workers (M=1000)"]
+    S1 -->|"500 summaries / 5s"| S2["Global Merger + 60m Ring"]
+    S2 --> Z["Velocity Z-Score + Anti-Spam"]
+    Z --> CDN["Redis + CDN (Top-100)"]
 ```
 
 ---

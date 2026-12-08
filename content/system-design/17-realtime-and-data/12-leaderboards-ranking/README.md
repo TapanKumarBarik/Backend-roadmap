@@ -41,20 +41,10 @@ In PostgreSQL/MySQL, `SELECT user_id, score FROM scores ORDER BY score DESC LIMI
 ## 2. Anatomy: Skiplist + Hash Table vs Score-Bucket Sharding
 
 ```mermaid
-flowchart LR
-    subgraph single["Single ZSET (<= 10M players)"]
-        HT["Hash Table: member -> score O(1)"]
-        SL["Skiplist (32 levels + span): score -> rank O(log N)"]
-    end
-    subgraph sharded["Sharded Score Buckets (100M+ players)"]
-        B3["Shard 3: Score 2000+ (Count: 1.2M)"]
-        B2["Shard 2: Score 1000-1999 (Count: 18.8M)"]
-        B1["Shard 1: Score 0-999 (Count: 80.0M)"]
-        META["Bucket Counts Cache (Redis/App)"]
-    end
-    Q["Query: Rank of player (score 1450)"] --> B2
-    Q --> META
-    META --> SUM["Global Rank = Count(B3) + ZREVRANK(B2, player)"]
+flowchart TD
+    Q["Rank Query (score 1450)"] --> S1["Single ZSET (<=10M): Hash O(1) + Skiplist O(log N)"]
+    Q --> SH["Sharded (100M+): Buckets B1..B3 + Counts Cache"]
+    SH --> SUM["Rank = Count(B3) + ZREVRANK(B2)"]
 ```
 
 Inside a single Redis `ZSET`, **two** structures are maintained in sync:
@@ -146,20 +136,17 @@ To find the rank of `player_X` with score `6,420` (in Bucket 2):
 
 ```mermaid
 sequenceDiagram
-    participant G as Game Server
-    participant DB as Postgres (Source of Truth)
+    participant G as Game Server / Cache
+    participant DB as Postgres
     participant R as Redis ZSET Shard
-    participant C as App Cache (Top-100)
 
-    G->>DB: UPDATE scores SET score = 6420 WHERE user_id = 42
+    G->>DB: UPDATE scores SET score = 6420
     DB-->>G: Committed
     G->>R: ZADD lb:bucket_2 6420.99123 "user:42"
     R-->>G: 1
-    Note over C: Top-100 cached locally for 2s
-    G->>R: ZREVRANK lb:bucket_2 "user:42"
-    R-->>G: 142809
-    G->>R: ZREVRANGE lb:bucket_2 142804 142814 WITHSCORES
-    R-->>G: [+-5 neighbors around user:42]
+    Note over G: Top-100 cached locally (2s)
+    G->>R: ZREVRANK & ZREVRANGE +-5 neighbors
+    R-->>G: Rank 142809 + neighbors
 ```
 
 | Question | Answer |
@@ -206,12 +193,12 @@ Large-scale gaming platforms (e.g., League/Clash-style seasonal ladders) rarely 
 - **Rank Query:** If in Top 10k, return exact `ZREVRANK`. Otherwise, sum the histogram buckets above `my_bucket` ($O(1000)$ in memory, $< 0.05\text{ ms}$) to return *"Top 4.2% (~#4,210,000)"*.
 
 ```mermaid
-flowchart LR
+flowchart TD
     U["Score Update (50k/s)"] --> TOP["Top-10k ZSET (1 MB)"]
-    U --> HIST["1,000-Bucket Histogram (64 KB)"]
-    R["Rank Query (200k/s)"] --> CHK{"In Top 10k?"}
-    CHK -->|"Yes"| EX["Exact ZREVRANK (#1..#10,000)"]
-    CHK -->|"No"| APX["Sum Higher Buckets -> ~#4.2M (Top 4.2%)"]
+    U --> HIST["1k-Bucket Histogram (64 KB)"]
+    TOP & HIST --> CHK{"Query: In Top 10k?"}
+    CHK -->|Yes| EX["Exact ZREVRANK"]
+    CHK -->|No| APX["Sum Buckets -> ~#4.2M"]
 ```
 
 ---

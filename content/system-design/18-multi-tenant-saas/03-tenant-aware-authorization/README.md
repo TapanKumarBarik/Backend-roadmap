@@ -38,12 +38,10 @@ A user logs into Acme SaaS as an `Admin` in Workspace A and a `Viewer` in Worksp
 ## 2. Anatomy: Three-Gate Defense in Depth
 
 ```mermaid
-flowchart LR
-    C["Client JWT (sub, tid, role)"] --> G1["Gate 1: Gateway JWT Verify"]
-    G1 -->|"Inject immutable TenantContext"| G2["Gate 2: Policy Engine (RBAC/OPA)"]
-    G2 -->|"Allow action"| G3["Gate 3: DB Transaction + SET LOCAL"]
-    G3 --> RLS["PostgreSQL RLS Policy"]
-    RLS -->|"FORCE ROW LEVEL SECURITY"| Rows["Only tid rows visible"]
+flowchart TD
+    G1["Gate 1: Gateway JWT Verify (sub, tid, role)"] -->|"Inject TenantContext"| G2["Gate 2: Policy Engine (RBAC/OPA)"]
+    G2 -->|"Allow action"| G3["Gate 3: DB Tx + SET LOCAL + RLS"]
+    G3 -->|"FORCE ROW LEVEL SECURITY"| Rows["Only tid rows visible"]
 ```
 
 1. **Gate 1 (Authentication & Claim Extraction):** The API gateway validates the JWT signature (RS256/EdDSA), checks `exp` and `iss`, and extracts `tid` (`tenant_id`). Any client-supplied `X-Tenant-ID` header or body `tenant_id` is **ignored or rejected** if it conflicts with the token.
@@ -129,17 +127,14 @@ In a study of 100 multi-tenant SaaS incidents, cross-tenant authorization failur
 ```mermaid
 sequenceDiagram
     participant U as User (Alice)
-    participant Auth as Auth Service
-    participant API as Orders API
-    participant OPA as Policy Engine
-    participant DB as PostgreSQL (app_runtime)
+    participant API as Auth & Orders API
+    participant OPA as Policy Engine (OPA)
 
-    U->>Auth: POST /auth/switch-tenant (t_2)
-    Auth->>Auth: Check membership(alice, t_2) -> viewer
-    Auth-->>U: JWT(sub=alice, tid=t_2, role=viewer)
+    U->>API: POST /auth/switch-tenant (t_2)
+    API-->>U: JWT(sub=alice, tid=t_2, role=viewer)
     U->>API: DELETE /orders/ord_1 (Bearer JWT)
-    API->>API: Verify JWT -> TenantContext(tid=t_2, role=viewer)
-    API->>OPA: Allow(sub=alice, tid=t_2, role=viewer, action=delete)?
+    API->>API: Verify JWT -> TenantContext(t_2, viewer)
+    API->>OPA: Allow(alice, t_2, viewer, delete)?
     OPA-->>API: DENY (viewer cannot delete)
     API-->>U: 403 Forbidden
 ```

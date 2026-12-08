@@ -37,13 +37,12 @@ On a Tuesday morning, Tenant #88 launches a misconfigured cron script that fires
 ## 2. Anatomy: Multi-Layer Fairness Architecture
 
 ```mermaid
-flowchart LR
-    T1["Noisy Tenant A (5,000 RPS)"] --> GW["Gateway: Per-Tenant Token Bucket"]
+flowchart TD
+    T1["Noisy Tenant A (5k RPS)"] --> GW["Gateway: Per-Tenant Token Bucket"]
     T2["Quiet Tenant B (10 RPS)"] --> GW
     GW -->|"429 Excess A"| Drop["Shed Load"]
-    GW -->|"Allowed A + B"| Sem["Per-Tenant Concurrency Semaphore"]
-    Sem -->|"Enqueue async work"| FQ["Fair Queue / Shuffle Sharded Workers"]
-    FQ --> DB["Shared DB (Per-Tenant Statement Timeout + Pool Cap)"]
+    GW -->|"Allowed A + B"| SemFQ["Per-Tenant Semaphore + Fair Queue"]
+    SemFQ --> DB["Shared DB (Timeout + Pool Cap)"]
 ```
 
 | Layer | Mechanism | What it prevents |
@@ -127,22 +126,16 @@ Simulation of a 100-worker shared service (1,000 RPS capacity) when 1 noisy tena
 ```mermaid
 sequenceDiagram
     participant C as Tenant Client
-    participant Edge as API Gateway (L1 + Redis)
-    participant Sem as Concurrency Semaphore
+    participant Edge as Gateway + Semaphore
     participant W as Worker Pool
 
     C->>Edge: POST /api/export (tid=t_88)
-    Edge->>Edge: Eval Redis Lua Token Bucket (key=rl:t_88)
-    alt tokens < 1
-        Edge-->>C: 429 Too Many Requests (Retry-After: 2)
-    else tokens >= 1
-        Edge->>Sem: TryAcquire(tid=t_88, max=10)
-        alt inflight >= 10
-            Sem-->>C: 429 Concurrency Limit Exceeded
-        else acquired
-            Sem->>W: Execute with statement_timeout=5s
-            W-->>C: 200 OK + Release(t_88)
-        end
+    Edge->>Edge: Eval Token Bucket & TryAcquire(max=10)
+    alt rate or concurrency exceeded
+        Edge-->>C: 429 Too Many Requests
+    else acquired
+        Edge->>W: Execute (statement_timeout=5s)
+        W-->>C: 200 OK + Release(t_88)
     end
 ```
 
@@ -192,7 +185,7 @@ sequenceDiagram
 - **Fix:** Moved CSV imports to an async Fair Queue (DRR) returning `202 Accepted`, and added a per-tenant concurrency semaphore (`max_inflight = 10`) on synchronous endpoints.
 
 ```mermaid
-flowchart LR
+flowchart TD
     T88["Tenant 88 (5 RPS x 45s = 225 threads)"] -->|"Bypassed 100 RPS limit"| Pool["200 Shared Worker Threads"]
     Pool -->|"100% Saturated"| Outage["All Tenants Get 504 Timeout"]
 ```

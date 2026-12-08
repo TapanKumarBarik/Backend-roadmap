@@ -42,16 +42,17 @@ Object stores (S3, GCS) let you attach up to 2 KB of custom headers (`x-amz-meta
 ## 2. Anatomy: Object-Store-Only vs Metadata DB + Immutable Blob Store
 
 ```mermaid
-flowchart LR
-    subgraph bad["Anti-Pattern: Object Store as Directory DB"]
-        C1["Client: Rename /work to /archive"] -->|"List 50k keys"| S3A[("S3 Bucket")]
-        S3A -->|"Copy 50k + Delete 50k"| S3A
+flowchart TD
+    subgraph bad["Anti-Pattern: S3 as Directory DB"]
+        direction LR
+        C1["Rename /work"] -->|"List 50k"| S3A[("S3")] -->|"Copy+Del 50k"| S3A
     end
-    subgraph good["Production Pattern: Metadata DB + Immutable Blobs"]
-        C2["Client: Rename /work to /archive"] --> API["API Service"]
-        API -->|"UPDATE folders SET name='archive' (2 ms)"| DB[("Metadata DB")]
-        API -.->|"Download / Upload uses blob_key"| S3B[("Object Store: blobs/uuid")]
+    subgraph good["Production: Metadata DB + Blobs"]
+        direction LR
+        C2["Rename /work"] --> API["API"] -->|"UPDATE (2 ms)"| DB[("DB")]
+        API -.->|"blob_key"| S3B[("S3: uuid")]
     end
+    bad ~~~ good
 ```
 
 | Dimension | S3 Prefix / `x-amz-meta-*` Only | Metadata DB + Immutable Object Store |
@@ -134,16 +135,13 @@ A 1 GB medical DICOM archive is uploaded via multipart (100 × 10 MB parts).
 ## 7. Protocol Deep Dive: State Machine & Checksum Lifecycle
 
 ```mermaid
-stateDiagram-v2
-    [*] --> PENDING: "POST /files/init (DB row created)"
-    PENDING --> UPLOADED: "ObjectCreated event or /complete"
-    PENDING --> EXPIRED: "TTL elapsed (GC deletes)"
-    UPLOADED --> VERIFYING: "Worker checks size + SHA-256 + AV"
-    VERIFYING --> READY: "Checksum & scan pass"
-    VERIFYING --> QUARANTINED: "Checksum mismatch or malware"
-    READY --> SOFT_DELETED: "User deletes (deleted_at set)"
-    SOFT_DELETED --> READY: "User restores within 30d"
-    SOFT_DELETED --> PURGED: "GC deletes S3 blob after grace period"
+flowchart TD
+    P["PENDING"] -->|"TTL"| E["EXPIRED"]
+    P -->|"Event"| V["UPLOADED -> VERIFYING"]
+    V -->|"Fail"| Q["QUARANTINED"]
+    V -->|"Pass"| R["READY"]
+    R <-->|"Delete / Restore"| SD["SOFT_DELETED"]
+    SD -->|"Grace"| PG["PURGED"]
 ```
 
 | Question | Answer |
@@ -190,18 +188,15 @@ stateDiagram-v2
 
 ```mermaid
 sequenceDiagram
-    participant UA as User A (Delete)
-    participant UB as User B (Upload Same File)
+    participant U as User A / User B
     participant DB as Metadata DB
-    participant GC as Garbage Collector
-    participant S3 as Object Store
+    participant GC as GC + S3
 
-    UA->>DB: DELETE file_1 (ref_count 1 -> 0)
+    U->>DB: User A deletes file_1 (ref_count = 0)
     GC->>DB: SELECT sha256 WHERE ref_count = 0 (gets H)
-    UB->>DB: Check if H exists -> YES! Increment ref_count (0 -> 1)
-    UB-->>UB: Skips S3 upload (deduplicated!)
-    GC->>S3: DeleteObject(blobs/H)
-    Note over UB,S3: User B's file points to deleted blob H -> 404!
+    U->>DB: User B uploads same file -> ref_count = 1 (dedup!)
+    GC->>GC: S3.DeleteObject(blobs/H)
+    Note over U,GC: User B's file points to deleted blob H -> 404!
 ```
 
 **Root Cause:**
