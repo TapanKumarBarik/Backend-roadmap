@@ -1,0 +1,26 @@
+name: A mistake in a lesson
+description: A wrong fact, a broken example, a dead link or a diagram that does not draw
+title: "Lesson: "
+body:
+  - type: input
+    id: page
+    attributes:
+      label: The page
+      description: The address of the lesson, quiz or lab, for example https://backendroadmap.com/...
+      placeholder: https://backendroadmap.com/
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What is wrong
+      description: Quote the sentence, or say what you ran and what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: fix
+    attributes:
+      label: What it should say
+      description: If you know. A link to a source helps a lot.
+    validations:
+      required: false

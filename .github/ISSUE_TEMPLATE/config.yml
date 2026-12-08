@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A security problem
+    url: https://github.com/TapanKumarBarik/Backend-roadmap/blob/main/SECURITY.md
+    about: Please do not open a public issue for a security finding. SECURITY.md says how to report it.
+  - name: The corrections log
+    url: https://backendroadmap.com/corrections/
+    about: The mistakes already found in lessons, and what was changed.

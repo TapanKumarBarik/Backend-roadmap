@@ -1,35 +1,97 @@
+<div align="center">
+
 # Backend Roadmap
 
-**A free, hands-on curriculum for backend engineers: system design, low-level design, cloud and DevOps, machine learning and GenAI. Read the lessons, run the code in the page, and practise for interviews.**
+### Build the engineering skills that matter.
 
-**[backendroadmap.com](https://backendroadmap.com/)** · [YouTube course](https://www.youtube.com/@tapankumarbarik9454) · [Report a mistake in a lesson](https://backendroadmap.com/corrections/)
+**1,600+ free lessons on backend, system design, low-level design, machine learning and GenAI.<br>Short, in order, with code you can run in the page.**
 
-This repository is the source of that website: the lessons, the web app that serves them and the API behind sign-in. The source is public so you can read it and see how the site is built. It is **not open source** (see [License](#license)).
+[![Stars](https://img.shields.io/github/stars/TapanKumarBarik/Backend-roadmap?style=for-the-badge&label=stars&color=111111)](https://github.com/TapanKumarBarik/Backend-roadmap/stargazers)
+[![Read it free](https://img.shields.io/badge/read_it_free-backendroadmap.com-111111?style=for-the-badge)](https://backendroadmap.com/)
+[![YouTube](https://img.shields.io/badge/YouTube-subscribe-c4302b?style=for-the-badge)](https://www.youtube.com/@tapankumarbarik9454)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-follow-0a66c2?style=for-the-badge)](https://www.linkedin.com/in/tapan-barik-7b896a171/)
 
-## What is on the site
+<a href="https://backendroadmap.com/"><img src="docs/images/home.jpg" alt="The Backend Roadmap home page: 1,611 lessons across 9 areas, free to read" width="860"></a>
+
+**[Start learning, it's free →](https://backendroadmap.com/)** &nbsp;·&nbsp; [Pick a learning path](https://backendroadmap.com/paths/) &nbsp;·&nbsp; [Watch the course](https://www.youtube.com/@tapankumarbarik9454)
+
+⭐ **If it helps you, star this repo.** It is how other engineers find it.
+
+</div>
+
+---
+
+Most roadmaps are a list of links to somebody else's tutorials. This one is the lessons themselves: in an order that builds, with the code to run and the diagram to look at right there. No sign-up to read. No install to try the code.
+
+## Why people stick with it
+
+- **One short lesson at a time.** Pick a [learning path](https://backendroadmap.com/paths/) and finish it, instead of facing a catalogue of 1,600 lessons.
+- **Code you can run, nothing to install.** Python and SQL run in the page, in your browser.
+- **Diagrams for the hard parts.** Request flows, failure modes and trade-offs are drawn, not only described.
+- **Practice that checks you.** Coding problems judged by tests, quizzes, mock interviews, and a [problem map](https://backendroadmap.com/practice/problem-map/) that lays the practice out in order.
+- **Labs you can poke.** 20 interactive simulators: break a rate limiter, crash a Raft leader, watch TCP slow down on packet loss.
+- **140 video lectures** to watch when you would rather listen.
+- **Mistakes get fixed in public.** There is a [corrections log](https://backendroadmap.com/corrections/), because a wrong lesson is worse than a missing one.
+
+## Where to start
+
+| I want to... | Start here |
+| --- | --- |
+| Get solid at production backend work | [Production Core](https://backendroadmap.com/paths/production-core/) |
+| Pass a system design interview | [System design interview sprint](https://backendroadmap.com/paths/system-design-interview/) |
+| Build with LLMs and agents | [AI Backend Engineering](https://backendroadmap.com/paths/ai-backend/) · [Build with the OpenAI API](https://backendroadmap.com/paths/openai-api/) |
+| Pass a low-level design interview | [LLD Interview Sprint](https://backendroadmap.com/paths/lld-interview-sprint/) |
+| Run things in production | [Docker and Kubernetes](https://backendroadmap.com/paths/docker-and-kubernetes/) · [Linux and Git](https://backendroadmap.com/paths/linux-and-git/) |
+| Start machine learning | [Data and ML foundations](https://backendroadmap.com/paths/data-and-ml-foundations/) · [Deep learning from scratch](https://backendroadmap.com/paths/deep-learning-from-scratch/) |
+| Not sure yet | [Browse all learning paths](https://backendroadmap.com/paths/) |
+
+## What is inside
 
 More than 1,600 written lessons, counted the way the site counts them (a lesson that is only a placeholder is not counted):
 
 | Area | Lessons | What it covers |
 | --- | ---: | --- |
-| Backend Engineering | 175 | HTTP and APIs, authentication, databases, caching, queues, observability and distributed systems |
-| System Design Interview Prep | 462 | Nine phases from fundamentals to GenAI and mock interviews, with a video course |
-| GenAI Engineering | 312 | Tokens, transformers and GPUs, the LLM APIs, embeddings and vector databases, RAG, agents and serving |
-| Linux to Cloud | 251 | Linux, Docker, Kubernetes, networking, Git, CI/CD and Terraform, with a deep Azure track, then SRE, security and platform engineering |
-| Low-Level Design | 162 | OOP, SOLID and design patterns up to classic interview problems, each example in Python and C# |
-| Machine Learning | 109 | NumPy and Pandas, math foundations, supervised and unsupervised models, time series, RecSys, RL and MLOps |
-| Neural Networks | 68 | Perceptrons and backpropagation from scratch, PyTorch, CNNs, RNNs, GANs, diffusion models and deployment |
-| Ontologies & Knowledge Graphs | 72 | Neo4j and Cypher, RDF and SPARQL, OWL and SHACL, and GraphRAG |
-| SDE Program | 182 planned | A day-by-day program: DSA, CS fundamentals, low- and high-level design and data engineering (the lectures are being written) |
+| [Backend Engineering](https://backendroadmap.com/backend/) | 175 | HTTP and APIs, authentication, databases, caching, queues, observability and distributed systems |
+| [System Design Interview Prep](https://backendroadmap.com/system-design/) | 462 | Nine phases from fundamentals to GenAI and mock interviews, with a video course |
+| [GenAI Engineering](https://backendroadmap.com/genai/) | 312 | Tokens, transformers and GPUs, the LLM APIs, embeddings and vector databases, RAG, agents and serving |
+| [Linux to Cloud](https://backendroadmap.com/learn/) | 251 | Linux, Docker, Kubernetes, networking, Git, CI/CD and Terraform, with a deep Azure track, then SRE, security and platform engineering |
+| [Low-Level Design](https://backendroadmap.com/lld/) | 162 | OOP, SOLID and design patterns up to classic interview problems, each example in Python and C# |
+| [Machine Learning](https://backendroadmap.com/ml/) | 109 | NumPy and Pandas, math foundations, supervised and unsupervised models, time series, RecSys, RL and MLOps |
+| [Neural Networks](https://backendroadmap.com/neural-networks/) | 68 | Perceptrons and backpropagation from scratch, PyTorch, CNNs, RNNs, GANs, diffusion models and deployment |
+| [Ontologies & Knowledge Graphs](https://backendroadmap.com/knowledge-graphs/) | 72 | Neo4j and Cypher, RDF and SPARQL, OWL and SHACL, and GraphRAG |
+| [SDE Program](https://backendroadmap.com/sde-program/) | 182 planned | A day-by-day program: DSA, CS fundamentals, low- and high-level design and data engineering (the lectures are being written) |
 
-Around the lessons:
+## Try it in 30 seconds
 
-- **[Practice](https://backendroadmap.com/practice/)**: Python and SQL problems that run in the browser, quizzes, interview question sets, mock interviews and a [problem map](https://backendroadmap.com/practice/problem-map/) that lays the practice out in program order.
-- **[Labs and tools](https://backendroadmap.com/tools/)**: small interactive models, such as a subnet calculator and a page-load latency calculator.
-- **Learning paths**: pick one and finish it, instead of facing the whole catalogue.
-- **Progress and notes**: yours, in the browser, and synced when you sign in.
+No account, nothing to set up:
 
-## How it fits together
+- **[Rate limiting simulator](https://backendroadmap.com/tools/rate-limiting/)**: Token Bucket, Leaky Bucket and Sliding Window side by side under a traffic surge.
+- **[Raft consensus simulator](https://backendroadmap.com/tools/raft-consensus/)**: watch leader election live, then crash a server.
+- **[Consistent hashing lab](https://backendroadmap.com/tools/consistent-hashing/)**: a hash ring that keeps its keys when nodes join and leave.
+- **[Incident troubleshooting simulator](https://backendroadmap.com/tools/incident-debugger/)**: it is 3 a.m., checkout is failing, find the cause.
+- **[SQL index optimizer](https://backendroadmap.com/tools/sql-optimizer/)**: switch an index on and off and watch the plan change.
+- **[Practice](https://backendroadmap.com/practice/)**: write a function, run it against tests, all in the page.
+
+## Help it reach more people
+
+It is free to read, and it stays that way. If it taught you something, the most useful things you can do cost nothing:
+
+- ⭐ **Star this repo.** Click the star at the top of the page. Stars are how engineers searching for a roadmap find this one.
+- 💼 **[Follow on LinkedIn](https://www.linkedin.com/in/tapan-barik-7b896a171/)** for new lessons, labs and what is being built next.
+- ▶️ **[Subscribe on YouTube](https://www.youtube.com/@tapankumarbarik9454)** for the video course.
+- 🔁 **Send one lesson to a colleague** who is about to face a system design interview.
+
+<a href="https://www.star-history.com/#TapanKumarBarik/Backend-roadmap&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=TapanKumarBarik/Backend-roadmap&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=TapanKumarBarik/Backend-roadmap&type=Date" />
+    <img alt="Star history of Backend Roadmap" src="https://api.star-history.com/svg?repos=TapanKumarBarik/Backend-roadmap&type=Date" width="620" />
+  </picture>
+</a>
+
+## Under the hood
+
+Every lesson is built into a real HTML page, so it reads fast and search engines see it; a React app then takes over in the browser. Lessons never touch the database, and the database never holds a lesson. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the long version.
 
 ```mermaid
 flowchart LR
@@ -41,8 +103,6 @@ flowchart LR
   F --> G[("D1<br>accounts, progress,<br>comments")]
 ```
 
-Every lesson is built into a real HTML page, so it reads fast and search engines see it; a React app then takes over in the browser. Lessons never touch the database, and the database never holds a lesson. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the long version.
-
 | Folder | What it holds |
 | --- | --- |
 | `content/` | The curricula (one `README.md` per lesson), the practice sets, learning paths and the video list |
@@ -53,7 +113,7 @@ Every lesson is built into a real HTML page, so it reads fast and search engines
 | `docs/` | How the site works: [architecture](docs/ARCHITECTURE.md), [local setup](docs/LOCAL-SETUP.md), [design system](docs/DESIGN.md), [practice](docs/PRACTICE.md), [videos](docs/VIDEOS.md) |
 | `site.config.json`, `game.config.json` | What the site is called and shows; the rules of the learning game |
 
-## Run it
+### Run it
 
 You need Node 22.13 or newer.
 
@@ -69,8 +129,8 @@ Sign-in, progress sync and comments need the API too: see [docs/LOCAL-SETUP.md](
 
 ## Found a mistake?
 
-Please say so: a wrong lesson is worse than a missing one. Use [the corrections page](https://backendroadmap.com/corrections/) or open an issue. For a security problem, do not open an issue: follow [SECURITY.md](SECURITY.md).
+Please say so. Use [the corrections page](https://backendroadmap.com/corrections/) or [open an issue](https://github.com/TapanKumarBarik/Backend-roadmap/issues/new/choose). For a security problem, do not open an issue: follow [SECURITY.md](SECURITY.md).
 
 ## License
 
-Copyright © 2026 Tapan Kumar Barik. All rights reserved. The website is free to read; reading it, or this repository, does not give permission to copy, republish or sell the lessons, notes, diagrams or code. See [LICENSE](LICENSE).
+The source is public so you can read it and see how the site is built. It is **not open source**: copyright © 2026 Tapan Kumar Barik, all rights reserved. The website is free to read; reading it, or this repository, does not give permission to copy, republish or sell the lessons, notes, diagrams or code. See [LICENSE](LICENSE).
