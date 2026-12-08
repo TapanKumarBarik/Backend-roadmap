@@ -48,6 +48,19 @@ test('a good coding problem has no problems, and one that cannot be judged is fo
   assert.match(codeProblems('x', problem({ hints: [''] }))[0], /hints must be a list/);
 });
 
+test('a coding problem may name related problems: slugs or { slug, why }, a few, not itself, each once, with a short reason', () => {
+  assert.deepEqual(codeProblems('x', problem({ related: ['lru-cache', { slug: 'bloom-filter', why: 'Is a code taken?' }] })), []);
+  assert.deepEqual(codeProblems('x', problem({ language: 'sql', related: ['y'] })).filter((p) => /related/.test(p)), [], 'any language may');
+  assert.match(codeProblems('x', problem({ related: 'lru-cache' }))[0], /related must be a list of 1 to 6/);
+  assert.match(codeProblems('x', problem({ related: [] }))[0], /related must be a list of 1 to 6/);
+  assert.match(codeProblems('x', problem({ related: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] }))[0], /related must be a list of 1 to 6/);
+  assert.match(codeProblems('x', problem({ related: ['Not A Slug'] }))[0], /a slug or \{ slug, why \}/);
+  assert.match(codeProblems('x', problem({ related: [{ why: 'no slug' }] }))[0], /a slug or \{ slug, why \}/);
+  assert.match(codeProblems('x', problem({ related: [{ slug: 'y', why: 'w'.repeat(161) }] }))[0], /why must be one line of at most 160/);
+  assert.match(codeProblems('x', problem({ related: ['x'] }))[0], /names the problem itself/);
+  assert.match(codeProblems('x', problem({ related: ['y', { slug: 'y' }] }))[0], /names "y" twice/);
+});
+
 test('a test is a case only when it has an assert of its own, not one inside a helper it defines', () => {
   assert.equal(isCase('assert f(1) == 2'), true);
   assert.equal(isCase('x = 1\nassert x'), true);
@@ -71,7 +84,7 @@ test('the files of a content folder are read, checked, and written in a fixed or
   put('practice/exercises/e.json', { title: 'E', topic: 't', difficulty: 'beginner', brief: 'B', deliverables: ['one'] });
   put('practice/interview/i.json', { title: 'I', topic: 't', difficulty: 'beginner', questions: [{ q: 'Q?', a: 'A.' }] });
   put('practice/interview/c.json', { title: 'C', topic: 't', difficulty: 'beginner', section: 'coding', questions: [{ q: 'Q?', a: 'A.' }] });
-  put('practice/code/b-add.json', problem());
+  put('practice/code/b-add.json', problem({ related: [{ slug: 'a-add', why: 'The same sum.' }] }));
   put('practice/code/a-add.json', problem());
 
   const { content, problems } = loadPractice(dir);
@@ -85,7 +98,10 @@ test('the files of a content folder are read, checked, and written in a fixed or
   put('practice/interview/wrong.json', { title: 'W', topic: 't', difficulty: 'beginner', section: 'tutorial', questions: [{ q: 'Q?', a: 'A.' }] });
   put('practice/quizzes/broken.json', '{ not json');
   put('practice/code/wrong.json', problem({ tests: ['assert 1'] }));
+  put('practice/code/c-add.json', problem({ related: ['a-add', 'no-such-problem'] }));
   const bad = loadPractice(dir).problems.join('\n');
+  assert.match(bad, /code c-add: related "no-such-problem" is not a coding problem/);
+  assert.doesNotMatch(bad, /related "a-add"/);
   assert.match(bad, /module "lessons\/missing\/README.md" is not a lesson/);
   assert.match(bad, /section must be one of concepts, coding/);
   assert.match(bad, /broken.json/);

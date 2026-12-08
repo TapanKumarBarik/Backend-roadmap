@@ -8,14 +8,16 @@ import { fetchCodeProblem, fetchCodeSolution } from '../../lib/practiceApi.js';
 import { engineOf } from '../../lib/practice/engines.js';
 import { codeKey } from '../../lib/practice/progressKeys.js';
 import { groupByTopic, nextProblem } from '../../lib/practice/codeProgress.js';
+import { relatedProblems } from '../../lib/practice/related.js';
 import { isCase } from '../../lib/practice/validate.js';
 import { DIFFICULTY } from '../../config/practice.js';
 import { CODE, CODE_TOPICS, DISCUSS, RUNNER, SQL, SQL_CODE, SQL_RUNNER } from '../../config/code.js';
+import { CODE_PAGE } from '../../config/codePage.js';
 import { COMMENT_MAX_CHARS, problemCommentPath } from '../../lib/blog/limits.js';
 import { sharedCode } from '../../lib/commentText.js';
 import { LOAD_WHAT } from '../../config/messages.js';
 import { Button } from '../ui/Button.jsx';
-import { ArrowRightIcon, CrossIcon, LightbulbIcon, PlayIcon, TickIcon, WarningIcon } from '../common/icons.jsx';
+import { ArrowRightIcon, BookIcon, CrossIcon, LightbulbIcon, PlayIcon, TickIcon, WarningIcon } from '../common/icons.jsx';
 import Loading from '../common/Loading.jsx';
 import LoadError from '../common/LoadError.jsx';
 import ContentMarkdown from './ContentMarkdown.jsx';
@@ -34,6 +36,65 @@ const CommentsSection = lazy(() => import('../article/CommentsSection.jsx'));
 // (lib/practice/progressKeys.js), which is what gives XP, keeps the streak and follows the account.
 const levels = Object.keys(DIFFICULTY);
 const fence = (code, language) => `\`\`\`${language}\n${code.replace(/\n$/, '')}\n\`\`\``;
+const topicLabel = (id) => (CODE_TOPICS.find((t) => t.id === id) || { label: String(id || '').replace(/-/g, ' ') }).label;
+// A link inside the app: a plain click opens it here, a click with a modifier (or the middle button) is left to the browser, to open a new tab.
+const inApp = (open) => (e) => {
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  open();
+};
+
+/** How hard a problem is: its name, after one to three bars filled (the palette is ink only, so the bars carry the level, not a colour). */
+function Level({ difficulty }) {
+  const n = levels.indexOf(difficulty) + 1;
+  return (
+    <span className="cp-level">
+      <span className="cp-level__bars" aria-hidden="true">{levels.map((l, i) => <i key={l} className={i < n ? 'is-on' : undefined} />)}</span>
+      {DIFFICULTY[difficulty] || difficulty}
+    </span>
+  );
+}
+
+/** The problems to try next, as cards: the ones this problem's file picks (with why), then more of its topic; and how far the reader is in that topic. */
+function RelatedProblems({ items, topic, progress, onOpenItem }) {
+  const picked = items.filter((p) => p.picked).length;
+  return (
+    <section className="cp-related" aria-labelledby="cp-related-h">
+      <div className="cp-related__head">
+        <div>
+          <h3 id="cp-related-h" className="cp-related__h">{CODE_PAGE.related}</h3>
+          <p className="cp-note">{CODE_PAGE.relatedLead(picked, items.length > picked, topic)}</p>
+        </div>
+        {progress && progress.total > 0 && (
+          <div className="cp-topic">
+            <span className="cp-topic__label">{topic}</span>
+            <span className="cp-meter" aria-hidden="true"><span style={{ width: `${(progress.solved / progress.total) * 100}%` }} /></span>
+            <span className="cp-topic__count">{CODE_PAGE.topicProgress(progress.solved, progress.total)}</span>
+          </div>
+        )}
+      </div>
+      <ul className="cp-related__grid">
+        {items.map((p) => (
+          <li key={p.slug}>
+            <a className={`cp-rel${p.status === 'done' ? ' is-done' : ''}`} href={`/practice/code/${p.slug}/`} onClick={inApp(() => onOpenItem(`code/${p.slug}`))}>
+              <span className="cp-rel__top">
+                <Level difficulty={p.difficulty} />
+                {p.status === 'done' && <span className="cp-state is-done"><TickIcon aria-hidden="true" /> {CODE.solved}</span>}
+                {p.status === 'wip' && <span className="cp-state">{CODE.tried}</span>}
+              </span>
+              <strong className="cp-rel__title">{p.title}</strong>
+              <span className={p.why ? 'cp-rel__why' : 'cp-rel__why is-plain'}>{p.why || p.description}</span>
+              <span className="cp-rel__foot">
+                <span>{topicLabel(p.topic)} · {CODE_PAGE.languages[p.language] || 'Python'}</span>
+                <ArrowRightIcon aria-hidden="true" />
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 function TestList({ results }) {
   return (
@@ -212,7 +273,10 @@ export default function CodeProblemView({ slug, onBack, onOpenFile, onOpenItem, 
 
   const groups = useMemo(() => groupByTopic(catalog ? catalog.code : [], statusMap, CODE_TOPICS, levels), [catalog, statusMap]);
   const next = useMemo(() => (catalog ? nextProblem(groups, statusMap, slug) : null), [catalog, groups, statusMap, slug]);
-  const topic = problem && (CODE_TOPICS.find((t) => t.id === problem.topic) || { label: problem.topic.replace(/-/g, ' ') }).label;
+  const related = useMemo(() => (catalog && problem && !mock ? relatedProblems(problem, catalog.code, statusMap, levels) : []), [catalog, problem, statusMap, mock]);
+  const topicGroup = problem ? groups.find((g) => g.id === problem.topic) : null;
+  const topic = problem && topicLabel(problem.topic);
+  const lang = isCypher ? 'cypher' : isSql ? 'sql' : 'python';
   const lesson = problem && problem.module && nodeByFile ? nodeByFile[problem.module] : null;
   const errorLine = outcome && outcome.result && outcome.result.loaded ? outcome.result.line : null;
   const hints = (problem && problem.hints) || [];
@@ -226,10 +290,11 @@ export default function CodeProblemView({ slug, onBack, onOpenFile, onOpenItem, 
       {problem && (
         <>
           <header className="cp-head">
+            <p className="cp-kicker">{CODE_PAGE.kicker(topic)}</p>
             <h2>{problem.title}</h2>
-            <p className="pr-card__meta">
-              <span className="pr-badge">{DIFFICULTY[problem.difficulty]}</span>
-              <span>{topic}</span>
+            <p className="cp-meta">
+              <Level difficulty={problem.difficulty} />
+              <span className="cp-meta__tag">{CODE_PAGE.languages[lang]}</span>
               <span>{isQuery ? SQL.checks(problem.expected.length) : CODE.tests(problem.tests.filter(isCase).length)}</span>
               {status === 'done' && <span className="cp-state is-done"><TickIcon aria-hidden="true" /> {CODE.solved}</span>}
               {status === 'wip' && <span className="cp-state">{CODE.tried}</span>}
@@ -240,8 +305,18 @@ export default function CodeProblemView({ slug, onBack, onOpenFile, onOpenItem, 
             <div className="cp-side">
               <section className="cp-statement" aria-label={CODE.problem}>
                 <ContentMarkdown id="content" className="cp-md" text={problem.statement} />
-                {lesson && <p className="cp-lesson"><a href={`/${problem.module.replace(/README\.md$/, '')}`} onClick={(e) => { e.preventDefault(); onOpenFile(problem.module); }}>{CODE.lesson(lesson.title || lesson.name)}</a></p>}
               </section>
+
+              {lesson && (
+                <a className="cp-learn" href={`/${problem.module.replace(/README\.md$/, '')}`} onClick={inApp(() => onOpenFile(problem.module))}>
+                  <span className="cp-learn__icon" aria-hidden="true"><BookIcon /></span>
+                  <span className="cp-learn__text">
+                    <span className="cp-learn__k">{CODE_PAGE.learnFirst}</span>
+                    <strong>{lesson.title || lesson.name}</strong>
+                  </span>
+                  <span className="cp-learn__go">{CODE_PAGE.readLesson}<ArrowRightIcon aria-hidden="true" /></span>
+                </a>
+              )}
 
               {isSql && <SqlSchema data={problem.data} />}
               {isCypher && <CypherSchema />}
@@ -277,26 +352,6 @@ export default function CodeProblemView({ slug, onBack, onOpenFile, onOpenItem, 
             </div>
 
             <div className="cp-work">
-              <div className="cp-bar">
-                <Button variant="primary" icon={<PlayIcon />} loading={phase === 'running'} onClick={run} disabled={code == null} aria-keyshortcuts="Control+Enter">
-                  {phase === 'running' ? words.running : boot === 'booting' ? words.starting : words.run}
-                </Button>
-                <span className="cp-bar__keys">{CODE.shortcut}</span>
-                <span className="cp-bar__space" />
-                {asking === 'reset' ? (
-                  <span className="cp-ask cp-ask--inline" role="group" aria-label={CODE.reset}>
-                    <span>{CODE.resetAsk}</span>
-                    <Button size="sm" variant="danger" onClick={() => { reset(); setAsking(''); setOutcome(null); }}>{CODE.resetYes}</Button>
-                    <Button size="sm" variant="ghost" onClick={() => setAsking('')}>{CODE.resetNo}</Button>
-                  </span>
-                ) : (
-                  <Button size="sm" variant="ghost" disabled={!changed} onClick={() => setAsking('reset')}>{CODE.reset}</Button>
-                )}
-              </div>
-
-              {code == null ? <Loading /> : <CodeEditor value={code} onChange={setCode} onRun={run} errorLine={errorLine} language={isCypher ? 'cypher' : isSql ? 'sql' : 'python'} label={words.editorLabel} />}
-              <p className="ce-help">{CODE.escapeHint}</p>
-
               {solved && (
                 <div className="cp-solved" role="status">
                   <span className="cp-solved__icon" aria-hidden="true"><TickIcon /></span>
@@ -311,10 +366,37 @@ export default function CodeProblemView({ slug, onBack, onOpenFile, onOpenItem, 
                 </div>
               )}
 
-              <h3 className="cp-results-h">{CODE.results}</h3>
-              <Results phase={phase} current={current} outcome={outcome} boot={boot} onRetry={start} words={words} timeoutMs={isSql ? SQL_RUNNER.timeoutMs : RUNNER.timeoutMs} />
+              <section className="cp-ws" aria-label={CODE_PAGE.workspace}>
+                <div className="cp-bar">
+                  <span className="cp-file"><span className="cp-file__mark" aria-hidden="true" />{CODE_PAGE.files[lang]}</span>
+                  <span className="cp-bar__space" />
+                  {asking === 'reset' ? (
+                    <span className="cp-ask cp-ask--inline" role="group" aria-label={CODE.reset}>
+                      <span>{CODE.resetAsk}</span>
+                      <Button size="sm" variant="danger" onClick={() => { reset(); setAsking(''); setOutcome(null); }}>{CODE.resetYes}</Button>
+                      <Button size="sm" variant="ghost" onClick={() => setAsking('')}>{CODE.resetNo}</Button>
+                    </span>
+                  ) : (
+                    <Button size="sm" variant="ghost" disabled={!changed} onClick={() => setAsking('reset')}>{CODE.reset}</Button>
+                  )}
+                  <kbd className="cp-bar__keys">{CODE.shortcut}</kbd>
+                  <Button variant="primary" icon={<PlayIcon />} loading={phase === 'running'} onClick={run} disabled={code == null} aria-keyshortcuts="Control+Enter">
+                    {phase === 'running' ? words.running : boot === 'booting' ? words.starting : words.run}
+                  </Button>
+                </div>
+
+                {code == null ? <Loading /> : <CodeEditor value={code} onChange={setCode} onRun={run} errorLine={errorLine} language={lang} label={words.editorLabel} />}
+
+                <div className="cp-ws__out">
+                  <h3 className="cp-results-h">{CODE.results}</h3>
+                  <Results phase={phase} current={current} outcome={outcome} boot={boot} onRetry={start} words={words} timeoutMs={isSql ? SQL_RUNNER.timeoutMs : RUNNER.timeoutMs} />
+                </div>
+              </section>
+              <p className="ce-help">{CODE.escapeHint}</p>
             </div>
           </div>
+
+          {related.length > 0 && <RelatedProblems items={related} topic={topic} progress={topicGroup} onOpenItem={onOpenItem} />}
 
           {!mock && <section className="cp-discuss" aria-label={DISCUSS.heading}>
             {solved || discussing ? (

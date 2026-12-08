@@ -18423,6 +18423,24 @@
    "difficulty": "beginner",
    "module": "backend/14-system-design-interview-practice/02-designing-a-url-shortener/README.md",
    "description": "Turn a numeric ID into a short base62 code for a URL shortener, and back again.",
+   "related": [
+    {
+     "slug": "snowflake-id-generator",
+     "why": "Where the numbers come from: unique IDs on every server, with no single shared counter to wait on."
+    },
+    {
+     "slug": "lru-cache",
+     "why": "Keep the hottest short codes in memory, so most redirects never reach the database."
+    },
+    {
+     "slug": "bloom-filter",
+     "why": "With random codes instead: answer \"is this code taken?\" without a database read."
+    },
+    {
+     "slug": "consistent-hash-ring",
+     "why": "Spread the links over database shards by their code, and add a shard without moving most of them."
+    }
+   ],
    "statement": "A URL shortener gives every long URL a number (its database ID) and shows that number to users as a short code written in **base 62**. Write both directions:\n\n- `encode_base62(n)` turns a non-negative integer into its code. The 62 digits, in order of value, are `0-9`, then `a-z`, then `A-Z` (given as `ALPHABET`). `0` encodes as `\"0\"`, and no other code starts with a `\"0\"`.\n- `decode_base62(text)` turns a code back into the integer, so `decode_base62(encode_base62(n)) == n` for every `n`.\n- `decode_base62` raises `ValueError` if `text` is empty or has any character that is not one of the 62 digits: codes come from URLs that anyone can edit.\n\n**Examples**\n\n```python\nencode_base62(0)      # \"0\"\nencode_base62(61)     # \"Z\"\nencode_base62(62)     # \"10\"   (one 62 and no ones)\ndecode_base62(\"1z\")   # 97     (1 * 62 + 35)\n```",
    "starter": "ALPHABET = \"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ\"\n\n\ndef encode_base62(n):\n    \"\"\"Return the base62 code of the non-negative integer n.\"\"\"\n    ...\n\n\ndef decode_base62(text):\n    \"\"\"Return the integer that a base62 code stands for; raise ValueError for an empty code or an unknown character.\"\"\"\n    ...\n",
    "tests": [

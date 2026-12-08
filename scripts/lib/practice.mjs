@@ -7,7 +7,7 @@ import path from 'node:path';
 
 import {
   DIFFICULTIES, QUESTION_TYPES, INTERVIEW_SECTIONS, FOLDERS, SQL_DATA_FOLDER,
-  quizProblems, exerciseProblems, interviewProblems, codeProblems, planProblems
+  quizProblems, exerciseProblems, interviewProblems, codeProblems, planProblems, relatedSlugs
 } from '../../webapp/src/lib/practice/validate.js';
 import game from '../../game.config.json' with { type: 'json' };
 
@@ -45,6 +45,7 @@ export function loadPractice(contentDir) {
   }
   for (const [slug, problem] of Object.entries(content.code)) {
     if (problem.language === 'sql' && !(problem.dataset in content.sqlData)) problems.push(`code ${slug}: dataset "${problem.dataset}" is not in ${SQL_DATA_FOLDER}/`);
+    for (const other of relatedSlugs(problem.related)) if (!(other in content.code)) problems.push(`code ${slug}: related "${other}" is not a coding problem`);
   }
   // what a study plan asks for must be there: a lesson (a file), a coding problem, a quiz, the track of a mock interview
   const tracks = new Set(game.mock.tracks.map((t) => t.id));

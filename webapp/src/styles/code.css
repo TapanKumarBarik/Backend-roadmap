@@ -40,8 +40,23 @@
 
 /* -------------------------------------------------------------------------------------------------------------------- the screen */
 #root #empty.cp-screen, .cp-screen { max-width: 1280px; }
-.cp-head { margin: var(--space-2) 0 var(--space-5); }
-#root .cp-head h2 { margin: 0 0 var(--space-2); }
+.cp-head { margin: var(--space-2) 0 var(--space-6); }
+#root .cp-head h2 { margin: 0 0 var(--space-3); }
+/* The head of a problem: what it is (kicker), its name, then how hard, in what, how many tests, and how far the reader got. A heavy rule closes it, as on
+   the problem map's lecture pages. */
+.cp-head { padding-bottom: var(--space-4); border-bottom: 2px solid var(--fg); }
+/* #root and the head's class: a bare class loses to "#empty p", which gives every paragraph a 26px bottom margin. */
+#root .cp-head .cp-kicker { margin: 0 0 var(--space-2); font-size: var(--text-2xs); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--fg-muted); }
+#root .cp-head .cp-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: 0; font-size: var(--text-sm); color: var(--fg-muted); }
+.cp-meta__tag { padding: 0 8px; border: 1px solid var(--border-strong); font: 600 var(--text-2xs) / 1.8 var(--mono); color: var(--fg); }
+/* Difficulty: one, two or three bars filled. The palette is ink only, so the bars carry the level; the word says it too. */
+.cp-level { display: inline-flex; align-items: center; gap: 7px; font-weight: var(--weight-semibold); color: var(--fg); }
+.cp-level__bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.cp-level__bars i { display: block; width: 4px; background: var(--border); }
+.cp-level__bars i:nth-child(1) { height: 6px; }
+.cp-level__bars i:nth-child(2) { height: 9px; }
+.cp-level__bars i:nth-child(3) { height: 12px; }
+.cp-level__bars i.is-on { background: var(--fg); }
 .cp-state { display: inline-flex; align-items: center; gap: 4px; font-weight: var(--weight-semibold); color: var(--fg-muted); }
 .cp-state.is-done { color: var(--done); }
 .cp-state svg { width: 14px; height: 14px; }
@@ -65,7 +80,20 @@
 @media (min-width: 1020px) { .cp-work { position: sticky; top: var(--space-4); } }
 .cp-statement { padding-right: var(--space-2); }
 #root .cp-md > :last-child { margin-bottom: 0; }
-.cp-lesson { margin: var(--space-3) 0 0; font-size: var(--text-sm); }
+/* "Learn it first": the lesson the problem comes from, as one card that opens it. */
+#root .cp-learn {
+  display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--border); background: var(--bg-raised);
+  color: var(--fg); text-decoration: none; transition: border-color .15s, box-shadow .15s, transform .15s;
+}
+#root .cp-learn:hover { border-color: var(--fg); box-shadow: 3px 3px 0 var(--fg); transform: translate(-1px, -1px); }
+#root .cp-learn:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.cp-learn__icon { flex: none; width: 36px; height: 36px; display: grid; place-items: center; background: var(--fg); color: var(--bg); }
+.cp-learn__icon svg { width: 16px; height: 16px; }
+.cp-learn__text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.cp-learn__k { font-size: var(--text-2xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--fg-muted); }
+.cp-learn__text strong { font-size: var(--text-sm); line-height: var(--leading-snug); }
+.cp-learn__go { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); font-weight: var(--weight-semibold); white-space: nowrap; }
+.cp-learn__go svg { width: 14px; height: 14px; }
 .cp-panel { padding: var(--space-4) var(--space-5); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-raised); display: grid; gap: var(--space-3); }
 #root .cp-panel h3 { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-md); }
 .cp-panel h3 svg { width: 16px; height: 16px; color: var(--fg-muted); }
@@ -86,9 +114,23 @@
 .cp-share { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-4); }
 .cp-share p { margin: 0; font-size: var(--text-sm); color: var(--fg-muted); }
 
-.cp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
-.cp-bar__keys { font-size: var(--text-xs); color: var(--fg-subtle); font-family: var(--mono); }
+/* The workspace: one framed panel, like an editor window. A bar on top (the file's tab, Reset, the shortcut, Run), the code, then what the last run
+   said. The editor and the results lose their own frames inside it. */
+.cp-ws { border: 1px solid var(--border-strong); background: var(--bg-raised); min-width: 0; }
+.cp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: 50px; padding: 0 var(--space-3) 0 0; background: var(--bg-sunken); border-bottom: 1px solid var(--border-strong); }
+.cp-file {
+  align-self: stretch; display: inline-flex; align-items: center; gap: 8px; padding: 0 var(--space-4); background: var(--bg-raised);
+  border-right: 1px solid var(--border-strong); box-shadow: inset 0 3px 0 var(--fg); margin-bottom: -1px;
+  font: 600 var(--text-xs) / 1 var(--mono); color: var(--fg);
+}
+.cp-file__mark { width: 8px; height: 8px; background: var(--fg); }
+.cp-bar__keys { padding: 1px 6px; border: 1px solid var(--border-strong); border-bottom-width: 2px; background: var(--bg-raised); font: 500 var(--text-2xs) / 1.5 var(--mono); color: var(--fg-muted); }
+@media (pointer: coarse) { .cp-bar__keys { display: none; } }
 .cp-bar__space { flex: 1; }
+.cp-ws .ce { border: 0; }
+.cp-ws__out { display: grid; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-top: 1px solid var(--border-strong); }
+#root .cp-ws .cp-results-h { margin: 0; font-size: var(--text-2xs); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--fg-muted); }
+.cp-ws .cp-results { border: 0; padding: 0; background: none; }
 
 .cp-solved {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); padding: var(--space-4) var(--space-5);
@@ -100,7 +142,6 @@
 .cp-solved strong { display: block; font-size: var(--text-md); }
 .cp-solved p { margin: 2px 0 0; font-size: var(--text-sm); }
 
-#root .cp-results-h { margin: var(--space-2) 0 calc(var(--space-2) * -1); font-size: var(--text-md); }
 .cp-results { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-raised); padding: var(--space-4) var(--space-5); display: grid; gap: var(--space-3); min-width: 0; }
 .cp-note { margin: 0; font-size: var(--text-sm); color: var(--fg-muted); }
 .cp-note code { font-family: var(--mono); font-size: var(--text-xs); }
@@ -145,3 +186,35 @@
 .sq-table td.is-null { color: var(--fg-subtle); font-style: italic; }
 .sq-table tr:last-child td { border-bottom: 0; }
 .sq-result { margin-top: var(--space-3); }
+
+/* ---------- related problems: the ones a problem's file picks, then more of its topic, and how far the reader is in that topic ---------- */
+.cp-related { margin-top: var(--space-8); padding-top: var(--space-5); border-top: 2px solid var(--fg); }
+.cp-related__head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--space-3) var(--space-6); margin-bottom: var(--space-4); }
+/* Two classes after #root: "#root .pr-screen h3" (every practice heading's margin) would win over one. "#empty p" gives every paragraph a bottom margin, which would push the topic line, aligned to the end, below the lead. */
+#root .cp-related .cp-related__h { margin: 0 0 var(--space-1); font-family: var(--head); font-weight: 900; letter-spacing: -.02em; font-size: var(--text-2xl); }
+#root .cp-related__head .cp-note { margin: 0; }
+.cp-topic { display: flex; align-items: center; gap: var(--space-3); min-width: 340px; font-size: var(--text-sm); }
+@media (max-width: 720px) { .cp-related__head { grid-template-columns: minmax(0, 1fr); } .cp-topic { min-width: 0; } }
+.cp-topic__label { font-weight: var(--weight-semibold); white-space: nowrap; }
+.cp-topic .cp-meter { min-width: 100px; }
+.cp-topic__count { color: var(--fg-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cp-related__grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.cp-related__grid li { display: flex; min-width: 0; }
+#root .cp-rel {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); border: 1px solid var(--border); background: var(--bg-raised);
+  color: var(--fg); text-decoration: none; transition: border-color .15s, box-shadow .15s, transform .15s;
+}
+#root .cp-rel:hover { border-color: var(--fg); box-shadow: 4px 4px 0 var(--fg); transform: translate(-2px, -2px); }
+#root .cp-rel:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+#root .cp-rel.is-done { background: var(--bg); }
+.cp-rel__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-xs); }
+.cp-rel__title { font-family: var(--head); font-weight: 800; font-size: var(--text-md); line-height: 1.25; letter-spacing: -.01em; }
+.cp-rel__why { flex: 1; font-size: var(--text-sm); line-height: var(--leading-snug); color: var(--fg); }
+.cp-rel__why.is-plain { color: var(--fg-muted); }
+.cp-rel__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--border-subtle); font-size: var(--text-xs); color: var(--fg-subtle); }
+.cp-rel__foot svg { flex: none; width: 14px; height: 14px; color: var(--fg); transition: transform .15s; }
+#root .cp-rel:hover .cp-rel__foot svg { transform: translateX(3px); }
+@media (prefers-reduced-motion: reduce) {
+  #root .cp-rel, #root .cp-learn, .cp-rel__foot svg { transition: none; }
+  #root .cp-rel:hover, #root .cp-learn:hover, #root .cp-rel:hover .cp-rel__foot svg { transform: none; }
+}

@@ -381,6 +381,27 @@ test('a Python example in a lesson can be run on the spot and edited, and one th
   await other.context.close();
 });
 
+test('a problem suggests related problems: the ones its file picks, with why, then more of its topic; a card opens its problem', async () => {
+  const slug = 'base62-url-shortener';
+  const own = practiceContent.code[slug];
+  const picked = own.related.map((r) => (typeof r === 'string' ? r : r.slug));
+  const { context, page, goto } = await open(`/practice/code/${slug}/`);
+  await goto();
+  await page.getByRole('heading', { level: 2, name: own.title }).waitFor();
+  await page.locator('.cp-related').waitFor();
+  const cards = await page.$$eval('.cp-rel', (as) => as.map((a) => ({ href: a.getAttribute('href'), why: a.querySelector('.cp-rel__why').textContent })));
+  assert.deepEqual(cards.slice(0, picked.length).map((c) => c.href), picked.map((s) => `/practice/code/${s}/`), 'the picked ones first, in the file\'s order');
+  assert.equal(cards[0].why, own.related[0].why, 'each with the line that says why');
+  assert.ok(cards.length >= 4, 'at least four, the topic filling in');
+  assert.match(await page.locator('.cp-learn').textContent(), /Learn it first/, 'the lesson behind the problem is offered (textContent: the label is set in capitals by CSS)');
+
+  const target = practiceContent.code[picked[0]];
+  await page.locator('.cp-rel').first().click();
+  await page.getByRole('heading', { level: 2, name: target.title }).waitFor();
+  assert.ok(page.url().endsWith(`/practice/code/${picked[0]}/`));
+  await context.close();
+});
+
 test('a problem has a discussion that stays shut until it is asked for, because it can give the answer away', async () => {
   const { context, page, goto } = await open(`/practice/code/${SLUG}/`, { email: 'reader@example.com' });
   await goto();

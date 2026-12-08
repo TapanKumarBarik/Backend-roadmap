@@ -263,6 +263,5 @@ export const CODE = {
   retry: 'Try again',
   next: 'Next problem',
   signIn: 'Sign in to keep this on every device.',
-  allDone: 'You have solved every problem here. More are added regularly.',
-  lesson: (title) => `Study the lesson: ${title}`
+  allDone: 'You have solved every problem here. More are added regularly.'
 };

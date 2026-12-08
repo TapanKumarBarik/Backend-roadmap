@@ -105,11 +105,39 @@ function cypherProblems(slug, item) {
   return problems;
 }
 
+// A coding problem may name the problems to suggest beside it (any language): `related`, each a slug or { slug, why } (`why`, one line, says what the
+// two share). That each one is a coding problem is checked against the content in scripts/lib/practice.mjs.
+export const RELATED_RULES = { max: 6, maxWhy: 160 };
+const SLUG = /^[a-z0-9][a-z0-9-]*$/;
+
+function relatedFieldProblems(at, slug, related) {
+  if (related === undefined) return [];
+  if (!Array.isArray(related) || related.length === 0 || related.length > RELATED_RULES.max) return [`${at}: related must be a list of 1 to ${RELATED_RULES.max} problems`];
+  const problems = [];
+  const seen = new Set();
+  for (const entry of related) {
+    const ref = typeof entry === 'string' ? { slug: entry } : entry;
+    if (!ref || typeof ref !== 'object' || !SLUG.test(String(ref.slug || ''))) { problems.push(`${at}: each related problem is a slug or { slug, why }`); continue; }
+    if (ref.why !== undefined && !(isText(ref.why) && ref.why.length <= RELATED_RULES.maxWhy)) problems.push(`${at}: related "${ref.slug}": why must be one line of at most ${RELATED_RULES.maxWhy} characters`);
+    if (ref.slug === slug) problems.push(`${at}: related names the problem itself`);
+    if (seen.has(ref.slug)) problems.push(`${at}: related names "${ref.slug}" twice`);
+    seen.add(ref.slug);
+  }
+  return problems;
+}
+
+/** The slugs a coding problem's `related` names, in its order (what the build checks are coding problems). */
+export const relatedSlugs = (related) => (Array.isArray(related) ? related : []).map((r) => (typeof r === 'string' ? r : r && r.slug)).filter((s) => typeof s === 'string' && s);
+
 export function codeProblems(slug, item) {
   const at = `code ${slug}`;
   if (item.language !== undefined && !CODE_LANGUAGES.includes(item.language)) return [`${at}: language must be one of ${CODE_LANGUAGES.join(', ')}`];
-  if (item.language === 'sql') return sqlProblems(slug, item);
-  if (item.language === 'cypher') return cypherProblems(slug, item);
+  const own = item.language === 'sql' ? sqlProblems(slug, item) : item.language === 'cypher' ? cypherProblems(slug, item) : pythonProblems(slug, item);
+  return [...own, ...relatedFieldProblems(at, slug, item.related)];
+}
+
+function pythonProblems(slug, item) {
+  const at = `code ${slug}`;
   const problems = [];
   for (const field of ['title', 'topic', 'description', 'statement', 'starter', 'solution', 'explanation']) if (!isText(item[field])) problems.push(`${at}: ${field} is missing`);
   if (!DIFFICULTIES.includes(item.difficulty)) problems.push(`${at}: difficulty must be one of ${DIFFICULTIES.join(', ')}`);
