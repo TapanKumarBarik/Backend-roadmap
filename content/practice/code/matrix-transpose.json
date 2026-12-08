@@ -1,0 +1,48 @@
+{
+  "title": "Matrix Transpose",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+  "description": "Turn the rows of a matrix into columns: an n x m matrix becomes an m x n one.",
+  "related": [
+    {
+      "slug": "column-sum",
+      "why": "The columns of M are the rows of its transpose."
+    },
+    {
+      "slug": "anti-diagonals",
+      "why": "Another way to read a matrix in a new order."
+    },
+    {
+      "slug": "matrix-multiplication",
+      "why": "Multiplying uses rows of one matrix and columns of the other."
+    },
+    {
+      "slug": "spiral-matrix",
+      "why": "Reading a matrix ring by ring."
+    }
+  ],
+  "statement": "Write `transpose(M)`. `M` has `n` rows of `m` values. Return its **transpose**: a new matrix with `m` rows of `n` values, where the value at row `j`, column `i` is `M[i][j]`. Row 0 of `M` becomes column 0 of the answer, and so on.\n\n- `1 <= n, m <= 500`, and each value is between `-10**9` and `10**9`.\n- Do not change `M`.\n\n**Examples**\n\n```python\ntranspose([[1, 2, 3],\n           [4, 5, 6]])\n# [[1, 4], [2, 5], [3, 6]]\ntranspose([[1, 2], [3, 4]])\n# [[1, 3], [2, 4]]\n```",
+  "starter": "def transpose(M):\n    \"\"\"A new matrix whose rows are the columns of M.\"\"\"\n    ...\n",
+  "tests": [
+    "assert transpose([[1, 2, 3], [4, 5, 6]]) == [[1, 4], [2, 5], [3, 6]], \"2 x 3 becomes 3 x 2\"",
+    "assert transpose([[1, 2], [3, 4]]) == [[1, 3], [2, 4]]",
+    "assert transpose([[1, 2, 3]]) == [[1], [2], [3]], \"a row becomes a column\"",
+    "assert transpose([[1], [2], [3]]) == [[1, 2, 3]], \"a column becomes a row\"",
+    "assert transpose([[7]]) == [[7]]",
+    "assert transpose([[1, 2], [3, 4], [5, 6]]) == [[1, 3, 5], [2, 4, 6]], \"3 x 2 becomes 2 x 3\"",
+    "assert transpose([[1, 2, 3], [4, 5, 6], [7, 8, 9]]) == [[1, 4, 7], [2, 5, 8], [3, 6, 9]]",
+    "M = [[1, 2, 3], [4, 5, 6]]\nT = transpose(M)",
+    "assert M == [[1, 2, 3], [4, 5, 6]], \"M is not changed\"",
+    "assert transpose(T) == M, \"transposing twice gives M back\"",
+    "n, m = 300, 500\nbig = [[i * m + j for j in range(m)] for i in range(n)]\nwant = [[i * m + j for i in range(n)] for j in range(m)]",
+    "assert transpose(big) == want, \"300 x 500 becomes 500 x 300\""
+  ],
+  "hints": [
+    "The answer has `m` rows (one per column of `M`), each with `n` values (one per row of `M`).",
+    "Row `j` of the answer is column `j` of `M`: `M[0][j], M[1][j], ..., M[n - 1][j]`.",
+    "`[[M[i][j] for i in range(n)] for j in range(m)]` builds it in O(n × m). Swapping in place only works for square matrices."
+  ],
+  "solution": "def transpose(M):\n    n, m = len(M), len(M[0])\n    # row j of the answer is column j of M\n    return [[M[i][j] for i in range(n)] for j in range(m)]\n",
+  "explanation": "**The idea.** The transpose mirrors the matrix across its main diagonal: the cell at (i, j) moves to (j, i). Row j of the answer is therefore column j of M, so build `m` new rows, each reading down one column. Python can also write it as `[list(col) for col in zip(*M)]`.\n\n**Complexity.** O(n × m) time and space. A square matrix can be transposed in place by swapping `M[i][j]` with `M[j][i]` for the cells above the diagonal only (j > i); swapping every pair swaps each one twice and changes nothing.\n\n**Where it is used.** Turning a table's rows into columns (pivoting a spreadsheet, \"rows are students\" into \"rows are subjects\"), as the first step of rotating an image by 90 degrees, and constantly in linear algebra and machine learning, where the transpose of a matrix of weights or data appears in almost every formula.\n\n**Mistakes to avoid.** Building an n x m answer instead of m x n. Looping with the wrong bounds, which only fails on matrices that are not square. Transposing in place by swapping every pair, which undoes itself. Changing M."
+}

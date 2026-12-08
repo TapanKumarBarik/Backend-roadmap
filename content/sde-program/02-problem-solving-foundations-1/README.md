@@ -2,7 +2,7 @@
 
 Bits, time complexity, arrays, prefix sums, 2D matrices and basic maths: the toolkit every later topic uses.
 
-Track 02 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). 9 of the 13 lectures below are written (**Ready**); the others are being added one lecture at a time and are marked *Soon* until then.
+Track 02 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). 10 of the 13 lectures below are written (**Ready**); the others are being added one lecture at a time and are marked *Soon* until then.
 
 ## Lectures
 
@@ -17,7 +17,7 @@ Track 02 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). 9 of the 13
 | 07 | [Subarrays](07-subarrays/README.md) | 0 | **Ready** |
 | 08 | [Prefix Sums and Carry Forward 1](08-prefix-sums-and-carry-forward-1/README.md) | 8 | **Ready** |
 | 09 | [Prefix Sums and Carry Forward 2](09-prefix-sums-and-carry-forward-2/README.md) | 4 | **Ready** |
-| 10 | [2D Matrices](10-2d-matrices/README.md) | 12 | *Soon* |
+| 10 | [2D Matrices](10-2d-matrices/README.md) | 12 | **Ready** |
 | 11 | [Problems on Arrays](11-problems-on-arrays/README.md) | 7 | *Soon* |
 | 12 | [Arrays and Maths](12-arrays-and-maths/README.md) | 9 | *Soon* |
 | 13 | [Basics of Maths 2](13-basics-of-maths-2/README.md) | 9 | *Soon* |

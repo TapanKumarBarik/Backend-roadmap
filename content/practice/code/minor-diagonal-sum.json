@@ -1,0 +1,43 @@
+{
+  "title": "Minor Diagonal Sum",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+  "description": "Add up the minor (anti) diagonal of a square matrix, from the top-right corner to the bottom-left one.",
+  "related": [
+    {
+      "slug": "main-diagonal-sum",
+      "why": "The other long diagonal: i = j."
+    },
+    {
+      "slug": "anti-diagonals",
+      "why": "Every anti-diagonal of a matrix, grouped by i + j."
+    },
+    {
+      "slug": "row-sum",
+      "why": "Another total over one line of a matrix."
+    }
+  ],
+  "statement": "Write `minor_diagonal_sum(M)`. `M` is a square matrix with `n` rows of `n` numbers. Return the sum of its **minor diagonal** (also called the anti-diagonal): the cells from the top-right corner to the bottom-left corner, `M[0][n - 1], M[1][n - 2], ..., M[n - 1][0]`.\n\n- `1 <= n <= 1000`, and each value is between `-10**9` and `10**9`.\n\n**Examples**\n\n```python\nminor_diagonal_sum([[1, 2, 3],\n                    [4, 5, 6],\n                    [7, 8, 9]])    # 15\nminor_diagonal_sum([[2, 7],\n                    [-3, 4]])      # 4\n```\n\nIn the first example the minor diagonal is 3, 5 and 7. In the second it is 7 and -3.",
+  "starter": "def minor_diagonal_sum(M):\n    \"\"\"The sum of the diagonal from top-right to bottom-left.\"\"\"\n    ...\n",
+  "tests": [
+    "assert minor_diagonal_sum([[1, 2, 3], [4, 5, 6], [7, 8, 9]]) == 15",
+    "assert minor_diagonal_sum([[2, 7], [-3, 4]]) == 4, \"7 + -3\"",
+    "assert minor_diagonal_sum([[5]]) == 5, \"a 1 x 1 matrix\"",
+    "assert minor_diagonal_sum([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]]) == 34, \"4 + 7 + 10 + 13\"",
+    "assert minor_diagonal_sum([[9, 0, 1], [0, 2, 0], [3, 0, 9]]) == 6, \"1 + 2 + 3; the main diagonal is ignored\"",
+    "assert minor_diagonal_sum([[1, 2], [3, 4]]) == 5",
+    "assert minor_diagonal_sum([[0, 10**9], [10**9, 0]]) == 2 * 10**9",
+    "M = [[1, 2], [3, 4]]\nminor_diagonal_sum(M)",
+    "assert M == [[1, 2], [3, 4]]",
+    "n = 1000\nbig = [[j if i + j == n - 1 else -7 for j in range(n)] for i in range(n)]",
+    "assert minor_diagonal_sum(big) == n * (n - 1) // 2, \"1000 x 1000: 999 + 998 + ... + 0\""
+  ],
+  "hints": [
+    "On the minor diagonal, the row and the column always add up to the same number. Which one? Look at the top-right corner, row 0 and column n - 1.",
+    "Every cell has `i + j = n - 1`, so in row `i` the cell is in column `n - 1 - i`.",
+    "`sum(M[i][n - 1 - i] for i in range(n))`: one loop, O(n)."
+  ],
+  "solution": "def minor_diagonal_sum(M):\n    n = len(M)\n    total = 0\n    for i in range(n):\n        total += M[i][n - 1 - i]      # i + j == n - 1 on this diagonal\n    return total\n",
+  "explanation": "**The idea.** On the minor diagonal the row and the column always add up to n - 1: row 0 meets column n - 1, row 1 meets column n - 2, and so on. So in row i the cell is `M[i][n - 1 - i]`, and one loop over the rows visits the whole diagonal.\n\n**Complexity.** O(n) time and O(1) space.\n\n**Where it is used.** Checking a win on the second diagonal of a tic-tac-toe or a Connect Four board, magic squares (both diagonals must add up to the same number as every row), and any grid walk from top-right to bottom-left.\n\n**Mistakes to avoid.** `M[i][n - i]`, off by one: it reads past the end of row 0. `M[i][i]`, the main diagonal. When adding **both** diagonals of a matrix with an odd n, the centre cell belongs to both and must be counted once; this problem asks for one diagonal only."
+}

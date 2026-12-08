@@ -9585,6 +9585,432 @@
     }
    ]
   },
+  "matrices-traversal-and-transforms": {
+   "title": "2D matrices: traversal, diagonals and transforms",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+   "description": "Indexing and shapes, the shared-row trap, row and column totals, diagonals by i - j and i + j, transpose and rotation, spiral order, matrix multiplication and its cost, and changing a matrix while reading it.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "M = [[3, 8, 1], [6, 2, 7]]. What is M[1][2], and what is the shape of M?",
+     "options": [
+      {
+       "id": "a",
+       "text": "7, and M is 2 x 3 (2 rows, 3 columns)"
+      },
+      {
+       "id": "b",
+       "text": "2, and M is 3 x 2"
+      },
+      {
+       "id": "c",
+       "text": "1, and M is 2 x 3"
+      },
+      {
+       "id": "d",
+       "text": "7, and M is 3 x 2"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The first index picks the row and the second the column: row 1 is [6, 2, 7], and its value at column 2 is 7. There are len(M) = 2 rows of len(M[0]) = 3 values, so M is 2 x 3."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "In Python, grid = [[0] * 3] * 2, and then grid[0][1] = 5. What is grid now?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[[0, 5, 0], [0, 5, 0]]"
+      },
+      {
+       "id": "b",
+       "text": "[[0, 5, 0], [0, 0, 0]]"
+      },
+      {
+       "id": "c",
+       "text": "[[5, 0, 0], [0, 0, 0]]"
+      },
+      {
+       "id": "d",
+       "text": "An error: rows cannot be multiplied"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "[row] * 2 puts the same row object in both slots, so writing through one row changes the other. Build each row separately: [[0] * 3 for _ in range(2)]. JavaScript's Array(2).fill(Array(3).fill(0)) has the same trap."
+    },
+    {
+     "id": "q3",
+     "type": "truefalse",
+     "text": "In C and in NumPy (by default), a matrix's values are stored row after row in one block of memory, so walking it row by row reads memory in order.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "This is row-major order. Reading memory in order uses each cache line fully, so row-by-row loops are often several times faster than column-by-column loops over a large matrix. Fortran, MATLAB and R store column by column instead."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "You need the sum of every column of a 3 x 4 matrix M, in one pass over its rows. Which is right?",
+     "options": [
+      {
+       "id": "a",
+       "text": "totals = [0] * 4, and for every cell, totals[j] += M[i][j]"
+      },
+      {
+       "id": "b",
+       "text": "totals = [0] * 3, and for every cell, totals[i] += M[i][j]"
+      },
+      {
+       "id": "c",
+       "text": "totals = [0] * 3, and for every cell, totals[j] += M[j][i]"
+      },
+      {
+       "id": "d",
+       "text": "sum(M[0]) + sum(M[1]) + sum(M[2])"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "There is one total per column, so 4 of them, and cell (i, j) belongs to column j. Option b gives row sums; option d gives one grand total. Using n and m the wrong way round only fails on matrices that are not square, which is why tests should include some."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which cells of an n x n matrix are on its minor (anti) diagonal, from the top-right to the bottom-left corner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The cells with i + j == n - 1"
+      },
+      {
+       "id": "b",
+       "text": "The cells with i == j"
+      },
+      {
+       "id": "c",
+       "text": "The cells with i - j == n - 1"
+      },
+      {
+       "id": "d",
+       "text": "The cells with i + j == n"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Row 0 meets column n - 1, row 1 meets column n - 2, and so on: i + j is always n - 1, so the cell of row i is M[i][n - 1 - i]. i == j is the main diagonal."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "For [[2, 9, 4], [7, 5, 3], [6, 1, 8]], what is the sum of all the cells on either long diagonal, each cell counted once?",
+     "options": [
+      {
+       "id": "a",
+       "text": "25"
+      },
+      {
+       "id": "b",
+       "text": "30"
+      },
+      {
+       "id": "c",
+       "text": "15"
+      },
+      {
+       "id": "d",
+       "text": "20"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The main diagonal 2 + 5 + 8 = 15 and the minor diagonal 4 + 5 + 6 = 15 share the centre cell 5 (n is odd), so the total is 15 + 15 - 5 = 25. Adding the two sums gives 30, counting the centre twice."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How many anti-diagonals (groups of cells with equal i + j) does a 4 x 6 matrix have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "9"
+      },
+      {
+       "id": "b",
+       "text": "7"
+      },
+      {
+       "id": "c",
+       "text": "10"
+      },
+      {
+       "id": "d",
+       "text": "24"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "i + j runs from 0 (top-left) to 3 + 5 = 8 (bottom-right), which is 9 values: n + m - 1. The formula 2n - 1 only holds for square matrices."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is the spiral order (clockwise, starting at the top-left cell) of [[1, 2, 3], [4, 5, 6]]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[1, 2, 3, 6, 5, 4]"
+      },
+      {
+       "id": "b",
+       "text": "[1, 2, 3, 4, 5, 6]"
+      },
+      {
+       "id": "c",
+       "text": "[1, 4, 5, 2, 3, 6]"
+      },
+      {
+       "id": "d",
+       "text": "[1, 2, 3, 6, 5, 4, 1]"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Right along the top row (1, 2, 3), down the right column (6), left along the bottom row (5, 4). The left column has no cells left, since the walls have met: every cell is read once."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is the shape of the transpose of a 3 x 5 matrix?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5 x 3"
+      },
+      {
+       "id": "b",
+       "text": "3 x 5"
+      },
+      {
+       "id": "c",
+       "text": "5 x 5"
+      },
+      {
+       "id": "d",
+       "text": "15 x 1"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Rows become columns: the cell at (i, j) moves to (j, i), so 3 rows of 5 become 5 rows of 3. That is why a matrix that is not square cannot be transposed in place."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "To transpose a square matrix in place, you swap M[i][j] and M[j][i]. For which cells?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only the cells with j > i (above the main diagonal)"
+      },
+      {
+       "id": "b",
+       "text": "Every cell"
+      },
+      {
+       "id": "c",
+       "text": "Only the cells with i == j"
+      },
+      {
+       "id": "d",
+       "text": "Only the cells of the first row"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each pair should be swapped once. Looping over every cell swaps (i, j) with (j, i) and then later (j, i) with (i, j), which puts both back: the matrix is unchanged. The diagonal cells stay where they are."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Which two steps rotate a square matrix 90 degrees clockwise?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Transpose it, then reverse each row"
+      },
+      {
+       "id": "b",
+       "text": "Transpose it, then reverse the order of the rows"
+      },
+      {
+       "id": "c",
+       "text": "Reverse each row, then reverse each column"
+      },
+      {
+       "id": "d",
+       "text": "Transpose it twice"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A clockwise turn sends (i, j) to (j, n - 1 - i). The transpose gives (j, i), and reversing each row turns column i into column n - 1 - i. Reversing the order of the rows after the transpose turns it anticlockwise instead; transposing twice changes nothing."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is [[1, 2], [3, 4]] rotated 90 degrees clockwise?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[[3, 1], [4, 2]]"
+      },
+      {
+       "id": "b",
+       "text": "[[2, 4], [1, 3]]"
+      },
+      {
+       "id": "c",
+       "text": "[[1, 3], [2, 4]]"
+      },
+      {
+       "id": "d",
+       "text": "[[4, 3], [2, 1]]"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Transpose: [[1, 3], [2, 4]]. Reverse each row: [[3, 1], [4, 2]]. Check with a corner: the top-left 1 should move to the top-right, and it does. Option b is the anticlockwise turn, c the transpose alone, d a half turn."
+    },
+    {
+     "id": "q13",
+     "type": "multiple",
+     "text": "A is n x m and B is m x p. Which statements about C = A x B are true? Select all that apply.",
+     "options": [
+      {
+       "id": "a",
+       "text": "C is n x p"
+      },
+      {
+       "id": "b",
+       "text": "Three plain nested loops do n x m x p multiplications"
+      },
+      {
+       "id": "c",
+       "text": "A x B always equals B x A"
+      },
+      {
+       "id": "d",
+       "text": "C[i][j] = A[i][j] x B[i][j]"
+      }
+     ],
+     "answer": [
+      "a",
+      "b"
+     ],
+     "explanation": "C takes A's rows and B's columns, and each of its n x p cells is a dot product of m pairs. Matrix multiplication is not commutative: B x A may not exist, and when it does it may have another shape or other values. Multiplying cell by cell is a different operation."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is the top-left cell of [[1, 2], [3, 4]] x [[5, 6], [7, 8]]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "19"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "23"
+      },
+      {
+       "id": "d",
+       "text": "17"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Row 0 of A times column 0 of B: 1 x 5 + 2 x 7 = 19. Multiplying the top-left cells alone gives 5; 23 is the top-left cell of B x A (5 x 1 + 6 x 3)."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "To set the whole row and column of every 0 in a matrix to 0, why first record the zero rows and columns, and only then write?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Zeros written during the scan would be found by the scan and wipe out more rows and columns"
+      },
+      {
+       "id": "b",
+       "text": "Writing to a list while reading it raises an error in Python"
+      },
+      {
+       "id": "c",
+       "text": "Two passes are faster than one"
+      },
+      {
+       "id": "d",
+       "text": "The zeros must be written in sorted order"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Only the zeros that were there at the start count. Reading first and writing second keeps the new zeros from triggering more zeros, which can otherwise spread over the whole matrix. Python raises nothing; the answer is just wrong."
+    },
+    {
+     "id": "q16",
+     "type": "truefalse",
+     "text": "With the loops ordered i, k, j, skipping the innermost loop whenever A[i][k] is 0 still gives the right product A x B.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "For a fixed (i, k), the inner loop adds A[i][k] x B[k][j] to every C[i][j]; when A[i][k] is 0 it adds nothing. For a sparse A this skips almost all the work: 500 x 500 matrices with 2 values per row of A need about 500,000 additions instead of 125 million."
+    }
+   ]
+  },
   "message-queues-and-event-streaming": {
    "title": "Message queues and event streaming",
    "topic": "messaging",
@@ -22043,6 +22469,55 @@
    "solution": "def add_binary(a, b):\n    i, j = len(a) - 1, len(b) - 1\n    carry = 0\n    out = []\n    while i >= 0 or j >= 0 or carry:\n        total = carry\n        if i >= 0:\n            total += int(a[i])\n            i -= 1\n        if j >= 0:\n            total += int(b[j])\n            j -= 1\n        out.append(str(total % 2))   # the digit that stays in this column\n        carry = total // 2           # the digit that moves left\n    return \"\".join(reversed(out))\n",
    "explanation": "**The idea.** Long addition in base 2. Walk both strings from the right with one index each. A column's total is at most 1 + 1 + 1 = 3, so write `total % 2` and carry `total // 2`. A string that runs out simply stops adding.\n\n**Complexity.** O(max(len(a), len(b))) time; the output list is the only extra space.\n\n**Why not `bin(int(a, 2) + int(b, 2))[2:]`?** In Python it works and is fast. But it hides the algorithm the question is testing, and in a language with fixed-width integers the conversion overflows long before 10,000 digits.\n\n**Mistakes to avoid.** Stopping when both strings run out while a carry is still 1. Forgetting to reverse the digits. Padding the shorter string with zeros on the **right** instead of the left. Writing the carry into the column and carrying the digit (swapping `%` and `//`)."
   },
+  "add-the-matrices": {
+   "title": "Add the Matrices",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+   "description": "Add two matrices of the same shape cell by cell into a new matrix, without the shared-row trap.",
+   "related": [
+    {
+     "slug": "matrix-subtraction",
+     "why": "The same walk with a minus sign, where the order matters."
+    },
+    {
+     "slug": "matrix-scalar-product",
+     "why": "One matrix and one number, cell by cell."
+    },
+    {
+     "slug": "are-matrices-same",
+     "why": "Comparing two matrices cell by cell, shapes first."
+    },
+    {
+     "slug": "matrix-multiplication",
+     "why": "The other way to combine two matrices, and not cell by cell."
+    }
+   ],
+   "statement": "Write `add_matrices(A, B)`. `A` and `B` have the same shape: `n` rows of `m` numbers each. Return a **new** matrix `C` of the same shape with `C[i][j] = A[i][j] + B[i][j]`.\n\n- `1 <= n, m <= 500`, and each value is between `-10**9` and `10**9`.\n- Do not change `A` or `B`.\n- Every row of the result must be its own list: changing one row must not change another.\n\n**Examples**\n\n```python\nadd_matrices([[1, 2], [3, 4]],\n             [[5, 6], [7, 8]])\n# [[6, 8], [10, 12]]\nadd_matrices([[1, -2, 3]],\n             [[4, 5, -6]])\n# [[5, 3, -3]]\n```",
+   "starter": "def add_matrices(A, B):\n    \"\"\"A new matrix: A[i][j] + B[i][j] in every cell.\"\"\"\n    ...\n",
+   "tests": [
+    "assert add_matrices([[1, 2], [3, 4]], [[5, 6], [7, 8]]) == [[6, 8], [10, 12]]",
+    "assert add_matrices([[1, -2, 3]], [[4, 5, -6]]) == [[5, 3, -3]], \"one row\"",
+    "assert add_matrices([[1], [2], [3]], [[10], [20], [30]]) == [[11], [22], [33]], \"one column\"",
+    "assert add_matrices([[7]], [[-7]]) == [[0]]",
+    "assert add_matrices([[1, 2, 3], [4, 5, 6]], [[6, 5, 4], [3, 2, 1]]) == [[7, 7, 7], [7, 7, 7]], \"2 x 3, not square\"",
+    "assert add_matrices([[10**9, -10**9]], [[10**9, -10**9]]) == [[2 * 10**9, -2 * 10**9]]",
+    "A = [[1, 2], [3, 4]]\nB = [[5, 6], [7, 8]]\nC = add_matrices(A, B)",
+    "assert A == [[1, 2], [3, 4]] and B == [[5, 6], [7, 8]], \"A and B are not changed\"",
+    "assert C is not A and C is not B, \"a new matrix\"",
+    "C[0][0] = 99",
+    "assert C[1][0] == 10 and A[0][0] == 1, \"each row of the result is its own list\"",
+    "n, m = 500, 400\nbig_a = [[i + j for j in range(m)] for i in range(n)]\nbig_b = [[i - j for j in range(m)] for i in range(n)]",
+    "assert add_matrices(big_a, big_b) == [[2 * i] * m for i in range(n)], \"500 x 400: (i + j) + (i - j) = 2i\""
+   ],
+   "hints": [
+    "Walk every cell with two loops: `i` over the rows, `j` over the columns of row `i`.",
+    "Build each row of the answer as a new list, for example with a list comprehension. `[[0] * m] * n` makes `n` references to **one** row, so writing to one row writes to all of them.",
+    "`[[A[i][j] + B[i][j] for j in range(m)] for i in range(n)]` builds a fresh row for every `i`. O(n × m) time."
+   ],
+   "solution": "def add_matrices(A, B):\n    n, m = len(A), len(A[0])\n    # a fresh list for every row: never [[0] * m] * n\n    return [[A[i][j] + B[i][j] for j in range(m)] for i in range(n)]\n",
+   "explanation": "**The idea.** Matrix addition is cell by cell: the answer at row i, column j uses only the two cells at row i, column j. Two nested loops (or a nested list comprehension) visit every cell once and build a new matrix of the same shape.\n\n**Complexity.** O(n × m) time, one step per cell, and O(n × m) space for the answer. No method can be faster: every cell of the answer has to be written.\n\n**Where it is used.** Combining two grids of the same shape: adding two images (blending), summing two months of a sales table (store × day), adding a change matrix to a game board, and the bias step of every neural network layer.\n\n**Mistakes to avoid.** Making the answer with `[[0] * m] * n` and then filling it: every row is the same list, so the last row written shows up in all of them. Writing the sums into `A` (or `B`), which changes the caller's data. Swapping the loop bounds (`range(n)` for columns), which fails as soon as the matrix is not square."
+  },
   "add-two-numbers": {
    "title": "Add Two Numbers",
    "topic": "linked-lists-and-trees",
@@ -22202,6 +22677,102 @@
    ],
    "solution": "def all_subarrays(nums):\n    n = len(nums)\n    out = []\n    for i in range(n):               # start\n        for j in range(i, n):        # end, from the start onwards\n            out.append(nums[i:j + 1])\n    return out\n",
    "explanation": "**The idea.** Every non-empty subarray is a pair (start i, end j) with i ≤ j. Two loops, the outer one over i and the inner one over j starting at i, produce the pairs in the required order, and a slice turns each pair into a new list.\n\n**Complexity.** There are n(n + 1) / 2 pairs, and copying the subarray for a pair costs its length, so building the whole answer is O(n³) time and O(n³) space: about n³ / 6 items. That is the size of the output, so no method can do better while returning every subarray. It is also why real problems never ask you to list them for large n: they ask for a total, a best or a count, which the contribution technique or Kadane's algorithm reaches without the list.\n\n**Where it is used.** Listing is the brute force you write first, to check a clever solution on small inputs: the slow, obviously correct version that a fast solution must agree with.\n\n**Mistakes to avoid.** Starting `j` at 0, which produces empty slices and repeats. Stopping `j` at n - 2, which misses every subarray that ends at the last item. Appending `nums` itself for the whole-list subarray, so that changing it changes the input."
+  },
+  "anti-diagonals": {
+   "title": "Anti Diagonals",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+   "description": "Group every cell of an n x m matrix by i + j to list its anti-diagonals, each read from top-right to bottom-left.",
+   "related": [
+    {
+     "slug": "minor-diagonal-sum",
+     "why": "The longest anti-diagonal of a square matrix."
+    },
+    {
+     "slug": "matrix-transpose",
+     "why": "Another way to read a matrix in a new order."
+    },
+    {
+     "slug": "spiral-matrix",
+     "why": "Reading a matrix ring by ring."
+    }
+   ],
+   "statement": "Write `anti_diagonals(M)`. `M` has `n` rows of `m` values. An **anti-diagonal** is a set of cells with the same `i + j`: it runs from up and to the right, down and to the left. Return a list of all the anti-diagonals, in order of `i + j` (0, 1, 2, ...). List each one from its top cell to its bottom cell (smallest `i` first).\n\n- `1 <= n, m <= 300`.\n- An `n x m` matrix has `n + m - 1` anti-diagonals.\n\n**Examples**\n\n```python\nanti_diagonals([[1, 2, 3],\n                [4, 5, 6],\n                [7, 8, 9]])\n# [[1], [2, 4], [3, 5, 7], [6, 8], [9]]\nanti_diagonals([[1, 2, 3],\n                [4, 5, 6]])\n# [[1], [2, 4], [3, 5], [6]]\n```",
+   "starter": "def anti_diagonals(M):\n    \"\"\"Cells grouped by i + j, each group read top to bottom.\"\"\"\n    ...\n",
+   "tests": [
+    "assert anti_diagonals([[1, 2, 3], [4, 5, 6], [7, 8, 9]]) == [[1], [2, 4], [3, 5, 7], [6, 8], [9]]",
+    "assert anti_diagonals([[1, 2, 3], [4, 5, 6]]) == [[1], [2, 4], [3, 5], [6]], \"2 x 3: wider than tall\"",
+    "assert anti_diagonals([[1, 2], [3, 4], [5, 6]]) == [[1], [2, 3], [4, 5], [6]], \"3 x 2: taller than wide\"",
+    "assert anti_diagonals([[1, 2, 3, 4]]) == [[1], [2], [3], [4]], \"one row\"",
+    "assert anti_diagonals([[1], [2], [3]]) == [[1], [2], [3]], \"one column\"",
+    "assert anti_diagonals([[5]]) == [[5]]",
+    "assert anti_diagonals([[1, 2], [3, 4]]) == [[1], [2, 3], [4]]",
+    "assert anti_diagonals([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]]) == [[1], [2, 5], [3, 6, 9], [4, 7, 10, 13], [8, 11, 14], [12, 15], [16]]",
+    "M = [[1, 2], [3, 4]]\nanti_diagonals(M)",
+    "assert M == [[1, 2], [3, 4]]",
+    "n, m = 300, 200\nbig = [[(i, j) for j in range(m)] for i in range(n)]\ngot = anti_diagonals(big)",
+    "assert len(got) == n + m - 1, \"n + m - 1 anti-diagonals\"",
+    "assert all(len(d) == min(s + 1, n, m, n + m - 1 - s) for s, d in enumerate(got)), \"the right length for each\"",
+    "assert all(i + j == s for s, d in enumerate(got) for i, j in d), \"every cell on its own i + j\"",
+    "assert all(d == sorted(d) for d in got), \"each read top to bottom\""
+   ],
+   "hints": [
+    "Every cell of one anti-diagonal has the same value of `i + j`, from 0 at the top-left corner to `n + m - 2` at the bottom-right.",
+    "Make `n + m - 1` empty lists and walk the matrix row by row: cell `(i, j)` goes into list `i + j`. Rows are visited top to bottom, so each list fills from its top cell down.",
+    "That is one pass, O(n × m). Scanning the whole matrix once per anti-diagonal also works but costs O((n + m) × n × m)."
+   ],
+   "solution": "def anti_diagonals(M):\n    n, m = len(M), len(M[0])\n    out = [[] for _ in range(n + m - 1)]  # one list per value of i + j\n    for i in range(n):                   # top to bottom\n        for j in range(m):\n            out[i + j].append(M[i][j])\n    return out\n",
+   "explanation": "**The idea.** Moving one step up and to the right (or down and to the left) keeps `i + j` the same, so each anti-diagonal is exactly the set of cells with one value of `i + j`, from 0 to n + m - 2. Make one empty list per value, walk the matrix row by row, and drop each cell into list `i + j`. Rows are walked from the top, so every list comes out from its top cell to its bottom cell without any sorting. The same trick with `i - j` (shifted by m - 1 so it starts at 0) groups the ordinary diagonals.\n\n**Complexity.** O(n × m) time and space: one pass, one append per cell.\n\n**Where it is used.** Checking every diagonal line on a game board (Connect Four, Gomoku, the n-queens puzzle, where two queens attack each other when they share an `i + j` or an `i - j`), dynamic programming tables that are filled diagonal by diagonal, and the zigzag order in which JPEG reads the 8 x 8 blocks of an image.\n\n**Mistakes to avoid.** Assuming a square matrix: an n x m matrix has n + m - 1 anti-diagonals, not 2n - 1. Reading a diagonal from the bottom up. Walking only along the top row and the right column with index arithmetic and getting the edges wrong; grouping by `i + j` has no edges to get wrong."
+  },
+  "are-matrices-same": {
+   "title": "Are Matrices Same?",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+   "description": "Decide whether two matrices are identical, checking the shapes before comparing cells.",
+   "related": [
+    {
+     "slug": "add-the-matrices",
+     "why": "Another cell-by-cell walk over two matrices."
+    },
+    {
+     "slug": "is-it-identity-matrix",
+     "why": "Comparing a matrix with one known pattern."
+    },
+    {
+     "slug": "matrix-subtraction",
+     "why": "Two matrices are the same when their difference is all zeros."
+    }
+   ],
+   "statement": "Write `same_matrix(A, B)`. Return `True` if `A` and `B` have the same shape and the same value in every cell, and `False` otherwise.\n\n- `A` and `B` each have between 1 and 500 rows; all the rows of one matrix have the same length, between 1 and 500.\n- The two matrices can have **different** shapes.\n- Values are whole numbers between `-10**9` and `10**9`.\n\n**Examples**\n\n```python\nsame_matrix([[1, 2], [3, 4]],\n            [[1, 2], [3, 4]])    # True\nsame_matrix([[1, 2], [3, 4]],\n            [[1, 2], [3, 5]])    # False\nsame_matrix([[1, 2], [3, 4]],\n            [[1, 2]])            # False\n```",
+   "starter": "def same_matrix(A, B):\n    \"\"\"True if A and B have the same shape and the same values.\"\"\"\n    ...\n",
+   "tests": [
+    "assert same_matrix([[1, 2], [3, 4]], [[1, 2], [3, 4]]) is True",
+    "assert same_matrix([[1, 2], [3, 4]], [[1, 2], [3, 5]]) is False, \"the last cell differs\"",
+    "assert same_matrix([[1, 2], [3, 4]], [[1, 2]]) is False, \"fewer rows\"",
+    "assert same_matrix([[1, 2]], [[1, 2], [3, 4]]) is False, \"more rows\"",
+    "assert same_matrix([[1, 2, 3]], [[1, 2]]) is False, \"shorter rows\"",
+    "assert same_matrix([[1, 2]], [[1, 2, 3]]) is False, \"longer rows\"",
+    "assert same_matrix([[9, 2], [3, 4]], [[1, 2], [3, 4]]) is False, \"the first cell differs\"",
+    "assert same_matrix([[1, 2], [3, 4]], [[1, 3], [2, 4]]) is False, \"the transpose is not the same\"",
+    "assert same_matrix([[1, 2, 3, 4]], [[1, 2], [3, 4]]) is False, \"same values, different shape\"",
+    "assert same_matrix([[0]], [[0]]) is True",
+    "assert same_matrix([[-5, 10**9]], [[-5, 10**9]]) is True",
+    "A = [[1, 2], [3, 4]]\nsame_matrix(A, [[1, 2], [3, 4]])",
+    "assert A == [[1, 2], [3, 4]]",
+    "n = 500\nbig = [[i * n + j for j in range(n)] for i in range(n)]\ncopy = [row[:] for row in big]",
+    "assert same_matrix(big, copy) is True, \"250,000 equal cells\"",
+    "copy[n - 1][n - 1] += 1",
+    "assert same_matrix(big, copy) is False, \"only the very last cell differs\""
+   ],
+   "hints": [
+    "Two matrices can only be the same if they have the same number of rows and every row has the same length.",
+    "`zip` stops at the shorter of its inputs, so comparing pairs from `zip(A, B)` alone says nothing about rows or cells that one matrix has and the other does not.",
+    "Check the row counts, then for each pair of rows check the lengths and every cell. Return `False` at the first difference. O(n × m)."
+   ],
+   "solution": "def same_matrix(A, B):\n    if len(A) != len(B):              # different number of rows\n        return False\n    for row_a, row_b in zip(A, B):\n        if len(row_a) != len(row_b):  # different row length\n            return False\n        for x, y in zip(row_a, row_b):\n            if x != y:\n                return False\n    return True\n",
+   "explanation": "**The idea.** Equal matrices have the same shape and the same value in every cell. Check the shape first, then walk the cells and stop at the first difference. In Python, `A == B` on lists of lists does exactly this; in most other languages (and with NumPy arrays) you compare shapes and cells yourself, so it is worth knowing what the comparison has to do.\n\n**Complexity.** O(n × m) time in the worst case (equal matrices, or a difference in the last cell), O(1) extra space. A difference found early stops the walk early.\n\n**Where it is used.** Tests that compare an expected grid with an actual one, detecting whether a game board or a spreadsheet changed, and checking that a transformation (such as four quarter-turn rotations) gives the original back.\n\n**Mistakes to avoid.** Comparing only the pairs that `zip` produces: `zip` silently drops the extra rows or cells of the larger matrix, so `[[1, 2]]` would look equal to `[[1, 2], [3, 4]]`. Comparing only the total of all the values, or the values in reading order, which ignores the shape."
   },
   "arithmetic-progression": {
    "title": "Arithmetic Progression?",
@@ -23360,6 +23931,49 @@
    ],
    "solution": "def coin_change(coins, amount):\n    unreachable = float(\"inf\")\n    fewest = [0] + [unreachable] * amount      # fewest[a]: fewest coins that make exactly a\n    for a in range(1, amount + 1):\n        for coin in coins:\n            if coin <= a:\n                fewest[a] = min(fewest[a], fewest[a - coin] + 1)\n    return -1 if fewest[amount] == unreachable else fewest[amount]\n",
    "explanation": "**The idea.** Think about the *last* coin of an optimal answer for amount `a`. Whatever it is, the coins before it must make exactly `a - coin`, and with as few coins as possible. So `fewest[a] = 1 + min(fewest[a - coin])` over the coins that fit, with `fewest[0] = 0`. Fill the table from 0 up to `amount`, so each entry only looks at entries that are already filled.\n\n**Impossible amounts.** Start every entry at infinity. `min` then ignores a smaller amount that cannot be made, and an entry that is still infinity at the end means `-1`.\n\n**Why not greedy.** Taking the biggest coin first fails for coins `[1, 3, 4]` and amount 6, and can even get stuck on an amount that can be made (`[5, 4]` and 8). It only works for special coin systems such as real currencies.\n\n**Complexity.** O(amount × number of coins) time and O(amount) space. Plain recursion that does not remember answers is exponential.\n\n**Follow-up.** Counting the *number of ways* to make the amount is the same table with `+=`, with the loop over coins on the outside, so that `3 + 1` and `1 + 3` are not counted as two ways."
+  },
+  "column-sum": {
+   "title": "Column Sum",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+   "description": "Return the sum of every column of a matrix that need not be square, in one pass over its rows.",
+   "related": [
+    {
+     "slug": "row-sum",
+     "why": "The same totals along the rows."
+    },
+    {
+     "slug": "matrix-transpose",
+     "why": "The columns of M are the rows of its transpose."
+    },
+    {
+     "slug": "minor-diagonal-sum",
+     "why": "A total along the other diagonal."
+    }
+   ],
+   "statement": "Write `column_sums(M)`. `M` has `n` rows of `m` numbers each. Return a list of `m` numbers: the sum of column 0, the sum of column 1, and so on.\n\n- `1 <= n, m <= 1000`, and each value is between `-10**9` and `10**9`.\n- `M` does not have to be square: the answer has one value per **column**.\n\n**Examples**\n\n```python\ncolumn_sums([[1, 2, 3, 4],\n             [5, 6, 7, 8],\n             [9, 2, 3, 4]])\n# [15, 10, 13, 16]\ncolumn_sums([[5], [-3]])    # [2]\n```",
+   "starter": "def column_sums(M):\n    \"\"\"The sum of each column of M, in column order.\"\"\"\n    ...\n",
+   "tests": [
+    "assert column_sums([[1, 2, 3, 4], [5, 6, 7, 8], [9, 2, 3, 4]]) == [15, 10, 13, 16]",
+    "assert column_sums([[5], [-3]]) == [2], \"one column\"",
+    "assert column_sums([[1, 2, 3]]) == [1, 2, 3], \"one row: each column holds one value\"",
+    "assert column_sums([[7]]) == [7]",
+    "assert column_sums([[1, 2], [3, 4], [5, 6]]) == [9, 12], \"3 x 2: two columns, three rows\"",
+    "assert column_sums([[1, 2, 3], [4, 5, 6]]) == [5, 7, 9], \"2 x 3: three columns\"",
+    "assert column_sums([[10**9, -1]] * 3) == [3 * 10**9, -3]",
+    "M = [[1, 2], [3, 4]]\ncolumn_sums(M)",
+    "assert M == [[1, 2], [3, 4]]",
+    "n, m = 800, 1000\nbig = [list(range(m)) for _ in range(n)]",
+    "assert column_sums(big) == [800 * j for j in range(m)], \"800 x 1000: column j holds 800 copies of j\""
+   ],
+   "hints": [
+    "The answer has `m` values (one per column), and column `j` is `M[0][j], M[1][j], ..., M[n - 1][j]`.",
+    "Start with a list of `m` zeros and walk the rows in order; each cell `M[i][j]` adds to total number `j`.",
+    "Walking row by row reads the cells in the order they are stored, and needs one pass. O(n × m)."
+   ],
+   "solution": "def column_sums(M):\n    n, m = len(M), len(M[0])\n    totals = [0] * m                  # one total per column\n    for i in range(n):\n        for j in range(m):\n            totals[j] += M[i][j]\n    return totals\n",
+   "explanation": "**The idea.** Keep one running total per column, then walk the matrix row by row: every cell `M[i][j]` adds to total `j`. This reads the cells in the order the rows are stored and finishes all the columns in one pass. Python's `[sum(col) for col in zip(*M)]` does the same by turning the columns into tuples first.\n\n**Complexity.** O(n × m) time and O(m) space for the totals.\n\n**Where it is used.** The \"Total\" row at the bottom of a spreadsheet, the units sold on each day across all stores, the in-degree of each node in an adjacency matrix, the per-feature sums when normalising a data table.\n\n**Mistakes to avoid.** Making the answer `n` long instead of `m` long, or looping `j` over `range(n)`: both pass on square matrices and fail on the others. Reading `M[j][i]` instead of `M[i][j]`. Adding up the rows instead."
   },
   "combination-sum": {
    "title": "Combination Sum",
@@ -35440,6 +36054,49 @@
    ],
    "explanation": "**Why LSM-Tree Compaction?** In append-only LSM trees, deletes and updates do not overwrite data in place; instead, they append new timestamped values or deletion markers called **tombstones**. Background compaction merges older SSTable segments, eliminates dead records, and reclaims disk space."
   },
+  "main-diagonal-sum": {
+   "title": "Main Diagonal Sum",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+   "description": "Add up the main diagonal of a square matrix, the cells where the row equals the column, with one loop.",
+   "related": [
+    {
+     "slug": "minor-diagonal-sum",
+     "why": "The other long diagonal: i + j = n - 1."
+    },
+    {
+     "slug": "is-it-identity-matrix",
+     "why": "A matrix defined by its main diagonal."
+    },
+    {
+     "slug": "lower-triangular-matrix",
+     "why": "Everything above the main diagonal is zero."
+    }
+   ],
+   "statement": "Write `main_diagonal_sum(M)`. `M` is a square matrix with `n` rows of `n` numbers. Return the sum of its **main diagonal**: the cells `M[i][i]`, from the top-left corner to the bottom-right corner.\n\n- `1 <= n <= 1000`, and each value is between `-10**9` and `10**9`.\n\n**Examples**\n\n```python\nmain_diagonal_sum([[1, 2, 3],\n                   [4, 5, 6],\n                   [7, 8, 9]])    # 15\nmain_diagonal_sum([[2, 7],\n                   [-3, 4]])      # 6\n```\n\nIn the first example the diagonal is 1, 5 and 9.",
+   "starter": "def main_diagonal_sum(M):\n    \"\"\"The sum of M[i][i], top-left to bottom-right.\"\"\"\n    ...\n",
+   "tests": [
+    "assert main_diagonal_sum([[1, 2, 3], [4, 5, 6], [7, 8, 9]]) == 15",
+    "assert main_diagonal_sum([[2, 7], [-3, 4]]) == 6",
+    "assert main_diagonal_sum([[5]]) == 5, \"a 1 x 1 matrix\"",
+    "assert main_diagonal_sum([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]]) == 34, \"1 + 6 + 11 + 16\"",
+    "assert main_diagonal_sum([[0, 9, 9], [9, 0, 9], [9, 9, 0]]) == 0, \"everything off the diagonal is ignored\"",
+    "assert main_diagonal_sum([[-1, 0], [0, -1]]) == -2",
+    "assert main_diagonal_sum([[10**9, 1], [1, 10**9]]) == 2 * 10**9",
+    "M = [[1, 2], [3, 4]]\nmain_diagonal_sum(M)",
+    "assert M == [[1, 2], [3, 4]]",
+    "n = 1000\nbig = [[i if i == j else -7 for j in range(n)] for i in range(n)]",
+    "assert main_diagonal_sum(big) == n * (n - 1) // 2, \"1000 x 1000: 0 + 1 + ... + 999\""
+   ],
+   "hints": [
+    "On the main diagonal the row number equals the column number: the cells are `M[0][0], M[1][1], ..., M[n - 1][n - 1]`.",
+    "You do not need two loops and an `if i == j`: one loop over `i` reads `M[i][i]` directly.",
+    "`sum(M[i][i] for i in range(n))`: O(n) time, instead of O(n²) for checking every cell."
+   ],
+   "solution": "def main_diagonal_sum(M):\n    total = 0\n    for i in range(len(M)):           # one loop: the cell is M[i][i]\n        total += M[i][i]\n    return total\n",
+   "explanation": "**The idea.** The main diagonal is the set of cells whose row and column numbers are equal. Instead of visiting all n² cells and testing `i == j`, loop once over i and read `M[i][i]` directly.\n\n**Complexity.** O(n) time and O(1) space. The two-loop version with an `if` is O(n²): correct, but it reads a million cells to use a thousand.\n\n**Where it is used.** The **trace** of a matrix (the sum of its main diagonal) appears in linear algebra and statistics; in a confusion matrix of a classifier, the diagonal holds the correct predictions, so the diagonal sum divided by the total is the accuracy; in a tournament table, the diagonal is each team against itself.\n\n**Mistakes to avoid.** Reading `M[i][n - 1 - i]`, which is the other diagonal. Summing a row or a column instead. Using two nested loops and adding every cell."
+  },
   "majority-element": {
    "title": "Majority Element",
    "topic": "arrays-and-hashing",
@@ -35468,6 +36125,194 @@
    ],
    "solution": "def majority_element(nums):\n    candidate, votes = None, 0\n    for x in nums:\n        if votes == 0:\n            candidate = x                       # nobody is ahead right now, so the current value takes over\n        votes += 1 if x == candidate else -1    # a different value cancels one vote for the candidate\n    return candidate\n",
    "explanation": "**The idea (Boyer-Moore voting).** Keep one `candidate` and a `votes` counter. A value equal to the candidate adds a vote; a different value cancels one; when the counter is 0 the current value becomes the new candidate. Every cancellation pairs two *different* values, and the majority value appears more often than all the other values together, so it can never be cancelled completely: it is the candidate that is left at the end.\n\n**Complexity.** One pass: O(n) time and O(1) extra space.\n\n**Other ways that pass.** A dictionary of counts (`collections.Counter`) is O(n) time and O(n) space. Sorting and taking the middle item works too, because the majority value always covers the middle position: O(n log n). Counting each value with `nums.count(x)` is O(n²).\n\n**Note.** The voting trick relies on the guarantee that a majority exists. On a list without one it still returns some value, so check with a second counting pass if the guarantee is not yours to rely on.\n\n**Follow-up.** Find all values that appear more than a third of the time: the same idea with two candidates and two counters."
+  },
+  "matrix-multiplication": {
+   "title": "Matrix Multiplication",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+   "description": "Multiply an n x m matrix by an m x p one: every cell of the answer is a row of A times a column of B.",
+   "related": [
+    {
+     "slug": "sparse-matrix-product",
+     "why": "The same product when most values are zero, fast enough for an online assessment."
+    },
+    {
+     "slug": "is-it-identity-matrix",
+     "why": "The matrix that changes nothing when you multiply by it."
+    },
+    {
+     "slug": "matrix-transpose",
+     "why": "Columns of B are rows of its transpose."
+    },
+    {
+     "slug": "matrix-scalar-product",
+     "why": "Multiplying by one number instead of a matrix."
+    }
+   ],
+   "statement": "Write `multiply(A, B)`. `A` has `n` rows of `m` numbers and `B` has `m` rows of `p` numbers. Return their product `C = A x B`, with `n` rows of `p` numbers, where\n\n`C[i][j] = A[i][0] * B[0][j] + A[i][1] * B[1][j] + ... + A[i][m - 1] * B[m - 1][j]`\n\nthat is, row `i` of `A` times column `j` of `B`, value by value, added up.\n\n- `1 <= n, m, p <= 80`, and each value is between `-1000` and `1000`.\n- The number of columns of `A` always equals the number of rows of `B`.\n- Do not change `A` or `B`.\n\n**Examples**\n\n```python\nmultiply([[1, 2, 0],\n          [0, 3, 1]],\n         [[4, 1],\n          [2, 0],\n          [5, 6]])\n# [[8, 1], [11, 6]]\n```\n\n`C[0][0]` is 1 x 4 + 2 x 2 + 0 x 5 = 8.",
+   "starter": "def multiply(A, B):\n    \"\"\"The matrix product A x B (n x m times m x p gives n x p).\"\"\"\n    ...\n",
+   "tests": [
+    "assert multiply([[1, 2, 0], [0, 3, 1]], [[4, 1], [2, 0], [5, 6]]) == [[8, 1], [11, 6]]",
+    "assert multiply([[4, 1], [2, 0], [5, 6]], [[1, 2, 0], [0, 3, 1]]) == [[4, 11, 1], [2, 4, 0], [5, 28, 6]], \"B x A is 3 x 3\"",
+    "assert multiply([[1, 2], [3, 4]], [[5, 6], [7, 8]]) == [[19, 22], [43, 50]]",
+    "assert multiply([[5, 6], [7, 8]], [[1, 2], [3, 4]]) == [[23, 34], [31, 46]], \"A x B and B x A differ\"",
+    "assert multiply([[1, 2, 3]], [[4], [5], [6]]) == [[32]], \"a row times a column: one number\"",
+    "assert multiply([[4], [5], [6]], [[1, 2, 3]]) == [[4, 8, 12], [5, 10, 15], [6, 12, 18]], \"a column times a row: 3 x 3\"",
+    "assert multiply([[2, -1], [0, 3]], [[1, 0], [0, 1]]) == [[2, -1], [0, 3]], \"times the identity\"",
+    "assert multiply([[7]], [[-6]]) == [[-42]]",
+    "assert multiply([[1, 1]], [[1, 2, 3], [4, 5, 6]]) == [[5, 7, 9]], \"1 x 2 times 2 x 3\"",
+    "A = [[1, 2], [3, 4]]\nB = [[5, 6], [7, 8]]\nC = multiply(A, B)",
+    "assert A == [[1, 2], [3, 4]] and B == [[5, 6], [7, 8]], \"A and B are not changed\"",
+    "C[0][0] = 0",
+    "assert C[1][0] == 43, \"each row of the result is its own list\"",
+    "n, m, p = 80, 70, 60\nbig_a = [[i] * m for i in range(n)]\nbig_b = [list(range(p)) for _ in range(m)]",
+    "assert multiply(big_a, big_b) == [[m * i * j for j in range(p)] for i in range(n)], \"80 x 70 times 70 x 60: C[i][j] = 70ij\""
+   ],
+   "hints": [
+    "The answer has `n` rows (like `A`) and `p` columns (like `B`). Start from an `n x p` matrix of zeros, with a new list for every row.",
+    "`C[i][j]` needs row `i` of `A` and column `j` of `B`: a third loop over `k` from 0 to `m - 1` adds `A[i][k] * B[k][j]`.",
+    "Three nested loops, O(n × m × p). Ordering them `i`, `k`, `j` reads both `A` and `B` along their rows, which is the order they are stored in."
+   ],
+   "solution": "def multiply(A, B):\n    n, m, p = len(A), len(B), len(B[0])\n    C = [[0] * p for _ in range(n)]  # n x p, a new list per row\n    for i in range(n):\n        for k in range(m):\n            a = A[i][k]\n            for j in range(p):\n                C[i][j] += a * B[k][j]   # row i of A times column j of B\n    return C\n",
+   "explanation": "**The idea.** Each cell of the product is a **dot product**: walk along row i of A and down column j of B at the same pace, multiply the pairs and add them up. The shapes must fit (A's columns = B's rows = m), and the answer takes A's rows and B's columns: n x m times m x p gives n x p. Three nested loops do it. In the order i, k, j, the innermost loop reads `B[k][...]` and writes `C[i][...]` along their rows, which is the order rows are stored in and the friendliest order for the cache.\n\n**Complexity.** O(n × m × p) time: for two n x n matrices, n³ multiplications (512,000 for n = 80, a billion for n = 1000). O(n × p) space for the answer. Faster algorithms exist (Strassen's is about O(n^2.81)), and real libraries use blocked, vectorised code on CPUs and GPUs.\n\n**Where it is used.** Every layer of a neural network multiplies a matrix of inputs by a matrix of weights; 3D graphics rotate, scale and move every vertex with a 4 x 4 matrix; paths of length k in a graph come from the k-th power of its adjacency matrix; Markov chains and page-rank multiply by a transition matrix.\n\n**Mistakes to avoid.** Multiplying cell by cell (`A[i][j] * B[i][j]`), which is a different operation. Building C as n x m or m x p. Using `[[0] * p] * n`, which shares one row. Assuming A x B equals B x A: matrix multiplication is not commutative, and the two products need not even have the same shape."
+  },
+  "matrix-scalar-product": {
+   "title": "Matrix Scalar Product",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+   "description": "Multiply every cell of a matrix by one number, returning a new matrix and leaving the input alone.",
+   "related": [
+    {
+     "slug": "add-the-matrices",
+     "why": "Another cell-by-cell operation."
+    },
+    {
+     "slug": "matrix-multiplication",
+     "why": "Multiplying by a whole matrix: rows times columns, not cell by cell."
+    },
+    {
+     "slug": "matrix-transpose",
+     "why": "A new matrix built from an old one, with a different shape."
+    }
+   ],
+   "statement": "Write `scale_matrix(M, k)`. Return a **new** matrix of the same shape as `M` in which every value is multiplied by the number `k`.\n\n- `M` has `n` rows of `m` whole numbers, with `1 <= n, m <= 500`.\n- Values and `k` are between `-10**5` and `10**5`.\n- Do not change `M`.\n\n**Examples**\n\n```python\nscale_matrix([[1, 2], [3, 4]], 3)\n# [[3, 6], [9, 12]]\nscale_matrix([[5, -1, 0]], -2)\n# [[-10, 2, 0]]\n```",
+   "starter": "def scale_matrix(M, k):\n    \"\"\"A new matrix with every value of M multiplied by k.\"\"\"\n    ...\n",
+   "tests": [
+    "assert scale_matrix([[1, 2], [3, 4]], 3) == [[3, 6], [9, 12]]",
+    "assert scale_matrix([[5, -1, 0]], -2) == [[-10, 2, 0]], \"a negative k\"",
+    "assert scale_matrix([[1, 2], [3, 4]], 1) == [[1, 2], [3, 4]], \"k = 1 gives the same values\"",
+    "assert scale_matrix([[1, 2], [3, 4], [5, 6]], 0) == [[0, 0], [0, 0], [0, 0]], \"k = 0: 3 x 2 of zeros\"",
+    "assert scale_matrix([[7]], 10**5) == [[7 * 10**5]]",
+    "assert scale_matrix([[10**5, -10**5]], 10**5) == [[10**10, -10**10]]",
+    "M = [[1, 2], [3, 4]]\nR = scale_matrix(M, 3)",
+    "assert M == [[1, 2], [3, 4]], \"M is not changed\"",
+    "assert R is not M and R[0] is not M[0], \"a new matrix with new rows\"",
+    "Z = scale_matrix([[1, 2], [3, 4]], 0)\nZ[0][0] = 5",
+    "assert Z[1][0] == 0, \"each row of the result is its own list\"",
+    "n, m = 500, 500\nbig = [[i * m + j for j in range(m)] for i in range(n)]",
+    "assert scale_matrix(big, -3) == [[-3 * (i * m + j) for j in range(m)] for i in range(n)], \"250,000 cells\""
+   ],
+   "hints": [
+    "Every cell of the answer depends on one cell of `M` and on `k`.",
+    "Changing `M[i][j] *= k` in place would change the caller's matrix. Build new rows instead.",
+    "`[[k * x for x in row] for row in M]`: a new list for every row. O(n × m)."
+   ],
+   "solution": "def scale_matrix(M, k):\n    return [[k * x for x in row] for row in M]   # new rows, M untouched\n",
+   "explanation": "**The idea.** Multiplying a matrix by a number (a **scalar**) multiplies every cell by it. Walk the rows and, for each, build a new row of scaled values; the shape stays the same.\n\n**Complexity.** O(n × m) time and space.\n\n**Where it is used.** Changing units (prices in cents to prices in rupees, metres to centimetres), adjusting the brightness of an image, and the learning-rate step of training a model, which scales a whole matrix of gradients by one small number.\n\n**Mistakes to avoid.** Scaling `M` in place, which changes data the caller may still need. Returning `M` itself, or rows of `M`, instead of new lists. Building the answer with `[[0] * m] * n`."
+  },
+  "matrix-subtraction": {
+   "title": "Matrix Subtraction",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+   "description": "Subtract one matrix from another cell by cell, in the right order, into a new matrix.",
+   "related": [
+    {
+     "slug": "add-the-matrices",
+     "why": "The same cell-by-cell walk, with a plus sign."
+    },
+    {
+     "slug": "matrix-scalar-product",
+     "why": "A - B is also A + (-1) x B."
+    },
+    {
+     "slug": "are-matrices-same",
+     "why": "A equals B exactly when A - B is all zeros (and the shapes match)."
+    }
+   ],
+   "statement": "Write `subtract_matrices(A, B)`. `A` and `B` have the same shape: `n` rows of `m` numbers each. Return a **new** matrix `C` with `C[i][j] = A[i][j] - B[i][j]`.\n\n- `1 <= n, m <= 500`, and each value is between `-10**9` and `10**9`.\n- Do not change `A` or `B`.\n\n**Examples**\n\n```python\nsubtract_matrices([[5, 6], [7, 8]],\n                  [[1, 2], [3, 4]])\n# [[4, 4], [4, 4]]\nsubtract_matrices([[1, 2, 3]],\n                  [[3, 2, 1]])\n# [[-2, 0, 2]]\n```",
+   "starter": "def subtract_matrices(A, B):\n    \"\"\"A new matrix: A[i][j] - B[i][j] in every cell.\"\"\"\n    ...\n",
+   "tests": [
+    "assert subtract_matrices([[5, 6], [7, 8]], [[1, 2], [3, 4]]) == [[4, 4], [4, 4]]",
+    "assert subtract_matrices([[1, 2, 3]], [[3, 2, 1]]) == [[-2, 0, 2]], \"A - B, not B - A\"",
+    "assert subtract_matrices([[1, 2], [3, 4]], [[1, 2], [3, 4]]) == [[0, 0], [0, 0]], \"a matrix minus itself\"",
+    "assert subtract_matrices([[4], [9]], [[-1], [10]]) == [[5], [-1]], \"one column, negative values\"",
+    "assert subtract_matrices([[1, 2, 3], [4, 5, 6]], [[1, 1, 1], [2, 2, 2]]) == [[0, 1, 2], [2, 3, 4]], \"2 x 3, not square\"",
+    "assert subtract_matrices([[-10**9]], [[10**9]]) == [[-2 * 10**9]]",
+    "A = [[5, 6], [7, 8]]\nB = [[1, 2], [3, 4]]\nC = subtract_matrices(A, B)",
+    "assert A == [[5, 6], [7, 8]] and B == [[1, 2], [3, 4]], \"A and B are not changed\"",
+    "C[0][0] = 99",
+    "assert C[1][0] == 4, \"each row of the result is its own list\"",
+    "n, m = 400, 500\nbig_a = [[3 * i + j for j in range(m)] for i in range(n)]\nbig_b = [[i + j for j in range(m)] for i in range(n)]",
+    "assert subtract_matrices(big_a, big_b) == [[2 * i] * m for i in range(n)], \"400 x 500: (3i + j) - (i + j) = 2i\""
+   ],
+   "hints": [
+    "As with addition, the answer at row i, column j uses only the two cells at row i, column j.",
+    "Subtraction is not symmetric: `A[i][j] - B[i][j]` and `B[i][j] - A[i][j]` differ in sign. Read the statement for the order.",
+    "`[[A[i][j] - B[i][j] for j in range(m)] for i in range(n)]`: one fresh row per `i`, O(n × m)."
+   ],
+   "solution": "def subtract_matrices(A, B):\n    n, m = len(A), len(A[0])\n    return [[A[i][j] - B[i][j] for j in range(m)] for i in range(n)]\n",
+   "explanation": "**The idea.** Like addition, subtraction works cell by cell, so a nested loop over rows and columns builds the answer. Unlike addition, the order matters: A - B is the negative of B - A.\n\n**Complexity.** O(n × m) time and O(n × m) space for the new matrix.\n\n**Where it is used.** Finding what changed between two snapshots of a grid: two frames of a video (motion detection subtracts one frame from the next), two versions of a spreadsheet, this week's stock levels minus last week's.\n\n**Mistakes to avoid.** Computing B - A. Writing into `A`, which changes the caller's data. Building rows that share one list. Swapping n and m in the loops, which only shows on matrices that are not square."
+  },
+  "matrix-transpose": {
+   "title": "Matrix Transpose",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+   "description": "Turn the rows of a matrix into columns: an n x m matrix becomes an m x n one.",
+   "related": [
+    {
+     "slug": "column-sum",
+     "why": "The columns of M are the rows of its transpose."
+    },
+    {
+     "slug": "anti-diagonals",
+     "why": "Another way to read a matrix in a new order."
+    },
+    {
+     "slug": "matrix-multiplication",
+     "why": "Multiplying uses rows of one matrix and columns of the other."
+    },
+    {
+     "slug": "spiral-matrix",
+     "why": "Reading a matrix ring by ring."
+    }
+   ],
+   "statement": "Write `transpose(M)`. `M` has `n` rows of `m` values. Return its **transpose**: a new matrix with `m` rows of `n` values, where the value at row `j`, column `i` is `M[i][j]`. Row 0 of `M` becomes column 0 of the answer, and so on.\n\n- `1 <= n, m <= 500`, and each value is between `-10**9` and `10**9`.\n- Do not change `M`.\n\n**Examples**\n\n```python\ntranspose([[1, 2, 3],\n           [4, 5, 6]])\n# [[1, 4], [2, 5], [3, 6]]\ntranspose([[1, 2], [3, 4]])\n# [[1, 3], [2, 4]]\n```",
+   "starter": "def transpose(M):\n    \"\"\"A new matrix whose rows are the columns of M.\"\"\"\n    ...\n",
+   "tests": [
+    "assert transpose([[1, 2, 3], [4, 5, 6]]) == [[1, 4], [2, 5], [3, 6]], \"2 x 3 becomes 3 x 2\"",
+    "assert transpose([[1, 2], [3, 4]]) == [[1, 3], [2, 4]]",
+    "assert transpose([[1, 2, 3]]) == [[1], [2], [3]], \"a row becomes a column\"",
+    "assert transpose([[1], [2], [3]]) == [[1, 2, 3]], \"a column becomes a row\"",
+    "assert transpose([[7]]) == [[7]]",
+    "assert transpose([[1, 2], [3, 4], [5, 6]]) == [[1, 3, 5], [2, 4, 6]], \"3 x 2 becomes 2 x 3\"",
+    "assert transpose([[1, 2, 3], [4, 5, 6], [7, 8, 9]]) == [[1, 4, 7], [2, 5, 8], [3, 6, 9]]",
+    "M = [[1, 2, 3], [4, 5, 6]]\nT = transpose(M)",
+    "assert M == [[1, 2, 3], [4, 5, 6]], \"M is not changed\"",
+    "assert transpose(T) == M, \"transposing twice gives M back\"",
+    "n, m = 300, 500\nbig = [[i * m + j for j in range(m)] for i in range(n)]\nwant = [[i * m + j for i in range(n)] for j in range(m)]",
+    "assert transpose(big) == want, \"300 x 500 becomes 500 x 300\""
+   ],
+   "hints": [
+    "The answer has `m` rows (one per column of `M`), each with `n` values (one per row of `M`).",
+    "Row `j` of the answer is column `j` of `M`: `M[0][j], M[1][j], ..., M[n - 1][j]`.",
+    "`[[M[i][j] for i in range(n)] for j in range(m)]` builds it in O(n × m). Swapping in place only works for square matrices."
+   ],
+   "solution": "def transpose(M):\n    n, m = len(M), len(M[0])\n    # row j of the answer is column j of M\n    return [[M[i][j] for i in range(n)] for j in range(m)]\n",
+   "explanation": "**The idea.** The transpose mirrors the matrix across its main diagonal: the cell at (i, j) moves to (j, i). Row j of the answer is therefore column j of M, so build `m` new rows, each reading down one column. Python can also write it as `[list(col) for col in zip(*M)]`.\n\n**Complexity.** O(n × m) time and space. A square matrix can be transposed in place by swapping `M[i][j]` with `M[j][i]` for the cells above the diagonal only (j > i); swapping every pair swaps each one twice and changes nothing.\n\n**Where it is used.** Turning a table's rows into columns (pivoting a spreadsheet, \"rows are students\" into \"rows are subjects\"), as the first step of rotating an image by 90 degrees, and constantly in linear algebra and machine learning, where the transpose of a matrix of weights or data appears in almost every formula.\n\n**Mistakes to avoid.** Building an n x m answer instead of m x n. Looping with the wrong bounds, which only fails on matrices that are not square. Transposing in place by swapping every pair, which undoes itself. Changing M."
   },
   "max-and-min": {
    "title": "Max and Min",
@@ -36078,6 +36923,49 @@
    ],
    "solution": "from collections import Counter\n\n\ndef min_window(text, needed):\n    if not needed or len(needed) > len(text):\n        return \"\"\n\n    lacking = Counter(needed)         # lacking[c]: how many more copies of c the window needs (negative: a surplus)\n    missing = len(needed)             # characters still missing in total, repeats counted\n    best_start, best_length = 0, len(text) + 1\n    left = 0\n    for right, char in enumerate(text):\n        if lacking[char] > 0:\n            missing -= 1\n        lacking[char] -= 1\n        while missing == 0:                          # [left, right] covers `needed`: shrink it as far as it stays valid\n            if right - left + 1 < best_length:       # strictly shorter, so on a tie the leftmost window is kept\n                best_start, best_length = left, right - left + 1\n            lacking[text[left]] += 1\n            if lacking[text[left]] > 0:\n                missing += 1\n            left += 1\n    return text[best_start:best_start + best_length] if best_length <= len(text) else \"\"\n",
    "explanation": "**The idea.** Two ends, `left` and `right`, bound the window. Move `right` forward one character at a time and keep count of how many required characters (repeats included) the window still lacks. When nothing is lacking, the window is valid: record it if it is the shortest so far, then move `left` forward to shrink it for as long as it stays valid. Then move `right` again.\n\n**Why it finds the minimum.** Any shortest window becomes valid at some moment while `right` sweeps, and by then the shrinking loop has pushed `left` as far as validity allows. Both ends only ever move forward, so nothing is missed and nothing is revisited.\n\n**Counts may go negative.** `lacking[c]` is how many more copies of `c` are needed; a negative number is a surplus, which is exactly what lets `left` drop a character for free. Characters that are not in `needed` just drift below zero and are never counted as missing.\n\n**Complexity.** O(len(text) + len(needed)): each character enters the window once and leaves it at most once.\n\n**Usual mistakes.** Counting distinct characters instead of copies (then `\"aa\"` would be satisfied by one `\"a\"`), shrinking only once instead of while the window stays valid, and recording the window on ties, which returns the rightmost instead of the leftmost.\n\n**Follow-up.** When `needed` is small and the text is long, list only the positions of the needed characters and slide over that list; each step then skips the irrelevant characters."
+  },
+  "minor-diagonal-sum": {
+   "title": "Minor Diagonal Sum",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+   "description": "Add up the minor (anti) diagonal of a square matrix, from the top-right corner to the bottom-left one.",
+   "related": [
+    {
+     "slug": "main-diagonal-sum",
+     "why": "The other long diagonal: i = j."
+    },
+    {
+     "slug": "anti-diagonals",
+     "why": "Every anti-diagonal of a matrix, grouped by i + j."
+    },
+    {
+     "slug": "row-sum",
+     "why": "Another total over one line of a matrix."
+    }
+   ],
+   "statement": "Write `minor_diagonal_sum(M)`. `M` is a square matrix with `n` rows of `n` numbers. Return the sum of its **minor diagonal** (also called the anti-diagonal): the cells from the top-right corner to the bottom-left corner, `M[0][n - 1], M[1][n - 2], ..., M[n - 1][0]`.\n\n- `1 <= n <= 1000`, and each value is between `-10**9` and `10**9`.\n\n**Examples**\n\n```python\nminor_diagonal_sum([[1, 2, 3],\n                    [4, 5, 6],\n                    [7, 8, 9]])    # 15\nminor_diagonal_sum([[2, 7],\n                    [-3, 4]])      # 4\n```\n\nIn the first example the minor diagonal is 3, 5 and 7. In the second it is 7 and -3.",
+   "starter": "def minor_diagonal_sum(M):\n    \"\"\"The sum of the diagonal from top-right to bottom-left.\"\"\"\n    ...\n",
+   "tests": [
+    "assert minor_diagonal_sum([[1, 2, 3], [4, 5, 6], [7, 8, 9]]) == 15",
+    "assert minor_diagonal_sum([[2, 7], [-3, 4]]) == 4, \"7 + -3\"",
+    "assert minor_diagonal_sum([[5]]) == 5, \"a 1 x 1 matrix\"",
+    "assert minor_diagonal_sum([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]]) == 34, \"4 + 7 + 10 + 13\"",
+    "assert minor_diagonal_sum([[9, 0, 1], [0, 2, 0], [3, 0, 9]]) == 6, \"1 + 2 + 3; the main diagonal is ignored\"",
+    "assert minor_diagonal_sum([[1, 2], [3, 4]]) == 5",
+    "assert minor_diagonal_sum([[0, 10**9], [10**9, 0]]) == 2 * 10**9",
+    "M = [[1, 2], [3, 4]]\nminor_diagonal_sum(M)",
+    "assert M == [[1, 2], [3, 4]]",
+    "n = 1000\nbig = [[j if i + j == n - 1 else -7 for j in range(n)] for i in range(n)]",
+    "assert minor_diagonal_sum(big) == n * (n - 1) // 2, \"1000 x 1000: 999 + 998 + ... + 0\""
+   ],
+   "hints": [
+    "On the minor diagonal, the row and the column always add up to the same number. Which one? Look at the top-right corner, row 0 and column n - 1.",
+    "Every cell has `i + j = n - 1`, so in row `i` the cell is in column `n - 1 - i`.",
+    "`sum(M[i][n - 1 - i] for i in range(n))`: one loop, O(n)."
+   ],
+   "solution": "def minor_diagonal_sum(M):\n    n = len(M)\n    total = 0\n    for i in range(n):\n        total += M[i][n - 1 - i]      # i + j == n - 1 on this diagonal\n    return total\n",
+   "explanation": "**The idea.** On the minor diagonal the row and the column always add up to n - 1: row 0 meets column n - 1, row 1 meets column n - 2, and so on. So in row i the cell is `M[i][n - 1 - i]`, and one loop over the rows visits the whole diagonal.\n\n**Complexity.** O(n) time and O(1) space.\n\n**Where it is used.** Checking a win on the second diagonal of a tic-tac-toe or a Connect Four board, magic squares (both diagonals must add up to the same number as every row), and any grid walk from top-right to bottom-left.\n\n**Mistakes to avoid.** `M[i][n - i]`, off by one: it reads past the end of row 0. `M[i][i]`, the main diagonal. When adding **both** diagonals of a matrix with an odd n, the centre cell belongs to both and must be counted once; this problem asks for one diagonal only."
   },
   "missing-number": {
    "title": "Missing Number",
@@ -40073,6 +40961,48 @@
    "solution": "from collections import deque\n\n\ndef rotting_oranges(grid):\n    rows, cols = len(grid), len(grid[0])\n    queue = deque()                  # every orange that is rotten right now\n    fresh = 0\n    for r in range(rows):\n        for c in range(cols):\n            if grid[r][c] == 2:\n                queue.append((r, c))\n            elif grid[r][c] == 1:\n                fresh += 1\n\n    minutes = 0\n    while queue and fresh:\n        minutes += 1\n        for _ in range(len(queue)):  # exactly the oranges that were rotten when this minute began\n            r, c = queue.popleft()\n            for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):\n                if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 1:\n                    grid[nr][nc] = 2\n                    fresh -= 1\n                    queue.append((nr, nc))\n    return -1 if fresh else minutes\n",
    "explanation": "**The idea.** The minute at which a fresh orange rots is its distance, in steps, from the nearest rotten orange. That is a shortest-path question on a grid, and since rot spreads from all rotten oranges at once, the search starts from all of them at once: put every rotten orange in the queue before you begin (a *multi-source* breadth-first search). Each round of the search, taking exactly the oranges that were in the queue when the round began, is one minute.\n\n**Counting.** Count the fresh oranges first. Each time one rots, decrement the count; when it reaches 0 you are done, and the number of rounds so far is the answer. If the queue runs dry while some fresh orange remains, nothing can ever reach it: return `-1`. Stop the loop as soon as no fresh orange is left, or you count one minute too many (the round in which nothing new rots).\n\n**Why not simulate?** Scanning the whole grid every minute is O(minutes × cells) and too slow on a long thin grid; the queue touches each cell a constant number of times, so it is O(rows × cols). Follow-up: starting a search from each rotten orange separately and taking the largest distance is wrong, because an orange rots when the *nearest* rotten one reaches it."
   },
+  "row-sum": {
+   "title": "Row Sum",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+   "description": "Return the sum of every row of a matrix, as a list with one total per row.",
+   "related": [
+    {
+     "slug": "column-sum",
+     "why": "The same totals, down the columns instead."
+    },
+    {
+     "slug": "main-diagonal-sum",
+     "why": "A total along a diagonal."
+    },
+    {
+     "slug": "add-the-matrices",
+     "why": "Walking every cell of a matrix."
+    }
+   ],
+   "statement": "Write `row_sums(M)`. `M` has `n` rows of `m` numbers each. Return a list of `n` numbers: the sum of row 0, the sum of row 1, and so on.\n\n- `1 <= n, m <= 1000`, and each value is between `-10**9` and `10**9`.\n\n**Examples**\n\n```python\nrow_sums([[1, 2, 3, 4],\n          [5, 6, 7, 8],\n          [9, 2, 3, 4]])\n# [10, 26, 18]\nrow_sums([[5], [-3]])    # [5, -3]\n```",
+   "starter": "def row_sums(M):\n    \"\"\"The sum of each row of M, in row order.\"\"\"\n    ...\n",
+   "tests": [
+    "assert row_sums([[1, 2, 3, 4], [5, 6, 7, 8], [9, 2, 3, 4]]) == [10, 26, 18]",
+    "assert row_sums([[5], [-3]]) == [5, -3], \"one column\"",
+    "assert row_sums([[1, 2, 3]]) == [6], \"one row\"",
+    "assert row_sums([[7]]) == [7]",
+    "assert row_sums([[1, -1], [-2, 2], [3, 3]]) == [0, 0, 6], \"3 x 2, not square\"",
+    "assert row_sums([[10**9] * 4]) == [4 * 10**9]",
+    "M = [[1, 2], [3, 4]]\nrow_sums(M)",
+    "assert M == [[1, 2], [3, 4]]",
+    "n, m = 1000, 800\nbig = [[i] * m for i in range(n)]",
+    "assert row_sums(big) == [800 * i for i in range(n)], \"1000 x 800: row i holds 800 copies of i\""
+   ],
+   "hints": [
+    "Each row is a list, and the answer for a row only needs that row.",
+    "Walk the rows in order and add up each one.",
+    "`[sum(row) for row in M]`, or two loops with a running total per row. O(n × m)."
+   ],
+   "solution": "def row_sums(M):\n    out = []\n    for row in M:\n        total = 0\n        for x in row:\n            total += x\n        out.append(total)\n    return out\n",
+   "explanation": "**The idea.** A row is stored as one list, so its total is a walk along that list. Do it for every row, in order. Python's `[sum(row) for row in M]` is the same walk written in one line.\n\n**Complexity.** O(n × m) time, every cell read once, and O(n) space for the answer.\n\n**Where it is used.** The \"Total\" column at the right of a spreadsheet, the marks of each student across subjects, the units each store sold over a week, the out-degree of each node in an adjacency matrix.\n\n**Mistakes to avoid.** Starting each row's total from the previous row's total (forgetting to reset it), which gives running totals instead. Returning one grand total instead of a list. Assuming the matrix is square."
+  },
   "run-length-encoding": {
    "title": "Run-Length Encoding",
    "topic": "strings-and-parsing",
@@ -42778,6 +43708,53 @@
    ],
    "solution": "def sort_colors(nums):\n    # nums[:low] are 0s, nums[low:i] are 1s, nums[i:high + 1] have not been looked at, nums[high + 1:] are 2s\n    low, i, high = 0, 0, len(nums) - 1\n    while i <= high:\n        if nums[i] == 0:\n            nums[low], nums[i] = nums[i], nums[low]\n            low += 1\n            i += 1\n        elif nums[i] == 2:\n            nums[i], nums[high] = nums[high], nums[i]\n            high -= 1                          # the value swapped in from the right is still unchecked, so i stays\n        else:\n            i += 1\n",
    "explanation": "**The idea (the Dutch national flag).** Split the list into four regions and keep shrinking the unknown one: `nums[:low]` is all 0s, `nums[low:i]` is all 1s, `nums[i:high + 1]` has not been looked at yet, and `nums[high + 1:]` is all 2s. Look at `nums[i]`:\n\n- a `0` belongs at the front: swap it with `nums[low]`, then move `low` and `i` on;\n- a `2` belongs at the back: swap it with `nums[high]` and move `high` down;\n- a `1` is already where it should be: move `i` on.\n\n**The detail that matters.** After a `2` is swapped to the back, the value that arrives at `i` has not been checked, so `i` stays put. After a `0` is swapped forward, the value that arrives at `i` came from the 1s region, so it is safe to move on.\n\n**Complexity.** O(n) time in a single pass and O(1) space. Counting how many of each there are and then overwriting the list is also O(n), but takes two passes.\n\n**Follow-up.** This three-way partition is the heart of quicksort on data with many equal keys."
+  },
+  "sparse-matrix-product": {
+   "title": "Sparse Matrix Product",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+   "description": "Multiply two 500 x 500 matrices whose rows are almost all zeros, by skipping the zeros instead of doing 125 million multiplications (online assessment).",
+   "related": [
+    {
+     "slug": "matrix-multiplication",
+     "why": "The same product, with three plain loops."
+    },
+    {
+     "slug": "matrix-transpose",
+     "why": "Another rearrangement of the same cells."
+    },
+    {
+     "slug": "is-it-identity-matrix",
+     "why": "The sparsest useful matrix: ones on the diagonal."
+    }
+   ],
+   "statement": "Write `sparse_product(A, B)`. `A` has `n` rows of `m` whole numbers and `B` has `m` rows of `p` whole numbers. Return the product `C = A x B` (`n` rows of `p` numbers), where `C[i][j]` is the sum of `A[i][k] * B[k][j]` over all `k`.\n\n- `1 <= n, m, p <= 500`, and each value is between `-1000` and `1000`.\n- `A` is **sparse**: each row of `A` has at most 5 values that are not 0. `B` can be dense.\n- Do not change `A` or `B`.\n- An online-assessment problem: the large tests multiply 500 x 500 matrices. Three plain loops do 125 million multiplications, almost all by zero, and run out of time.\n\n**Examples**\n\n```python\nsparse_product([[1, 0, 0],\n                [0, 0, 2]],\n               [[1, 2],\n                [3, 4],\n                [5, 6]])\n# [[1, 2], [10, 12]]\n```\n\nRow 0 of `A` only picks up row 0 of `B`; row 1 picks up 2 times row 2 of `B`.",
+   "starter": "def sparse_product(A, B):\n    \"\"\"A x B, where every row of A is almost all zeros.\"\"\"\n    ...\n",
+   "tests": [
+    "assert sparse_product([[1, 0, 0], [0, 0, 2]], [[1, 2], [3, 4], [5, 6]]) == [[1, 2], [10, 12]]",
+    "assert sparse_product([[0, 0], [0, 0]], [[1, 2], [3, 4]]) == [[0, 0], [0, 0]], \"A is all zeros\"",
+    "assert sparse_product([[1, 2], [3, 4]], [[5, 6], [7, 8]]) == [[19, 22], [43, 50]], \"a dense A still works\"",
+    "assert sparse_product([[0, -3, 0]], [[9, 9], [1, -2], [9, 9]]) == [[-3, 6]], \"a negative value\"",
+    "assert sparse_product([[2]], [[0]]) == [[0]]",
+    "assert sparse_product([[0, 1], [1, 0]], [[1, 2, 3], [4, 5, 6]]) == [[4, 5, 6], [1, 2, 3]], \"a permutation swaps the rows of B\"",
+    "assert sparse_product([[1, 0, 0, 1]], [[1], [0], [0], [1]]) == [[2]]",
+    "A = [[1, 0], [0, 2]]\nB = [[5, 6], [7, 8]]\nC = sparse_product(A, B)",
+    "assert A == [[1, 0], [0, 2]] and B == [[5, 6], [7, 8]], \"A and B are not changed\"",
+    "C[0][0] = 0",
+    "assert C[1][0] == 14, \"each row of the result is its own list\"",
+    "n = m = p = 500\neye = [[1 if i == k else 0 for k in range(m)] for i in range(n)]\ndense = [[(k * j) % 7 - 3 for j in range(p)] for k in range(m)]",
+    "assert sparse_product(eye, dense) == dense, \"500 x 500: the identity times a dense matrix gives it back\"",
+    "A = [[0] * m for _ in range(n)]\nfor i in range(n):\n    A[i][(7 * i) % m] = 2\n    A[i][(7 * i + 1) % m] = -1\nB = [[0] * p for _ in range(m)]\nfor k in range(m):\n    B[k][(3 * k) % p] = 5\nwant = [[0] * p for _ in range(n)]\nfor i in range(n):\n    want[i][(3 * ((7 * i) % m)) % p] += 2 * 5\n    want[i][(3 * ((7 * i + 1) % m)) % p] += -1 * 5",
+    "assert sparse_product(A, B) == want, \"500 x 500: two values per row of A, one per row of B\""
+   ],
+   "hints": [
+    "In the plain product, every `A[i][k]` is multiplied by every value in row `k` of `B`. When `A[i][k]` is 0, that whole row of work adds nothing.",
+    "Order the loops `i`, `k`, `j`. For each `(i, k)`, look at `A[i][k]` first, and skip the loop over `j` when it is 0.",
+    "Then the cost is about `n × m` for the checks plus `(number of nonzero values in A) × p` for the real work: about 250,000 + 1,250,000 steps here, instead of 125 million."
+   ],
+   "solution": "def sparse_product(A, B):\n    n, m, p = len(A), len(B), len(B[0])\n    C = [[0] * p for _ in range(n)]\n    for i in range(n):\n        row_a, row_c = A[i], C[i]\n        for k in range(m):\n            a = row_a[k]\n            if a == 0:                # adds nothing: skip row k of B\n                continue\n            row_b = B[k]\n            for j in range(p):\n                row_c[j] += a * row_b[j]\n    return C\n",
+   "explanation": "**The idea.** Write the product with the loops in the order i, k, j. Then the work for one pair (i, k) is \"add `A[i][k]` times row k of B to row i of C\". If `A[i][k]` is 0, that whole row of additions changes nothing, so check it first and skip it. With at most 5 nonzero values per row of A, each row of C needs at most 5 rows of B. Skipping zeros of B inside the innermost loop does not help: the loop still runs n × m × p times.\n\n**Complexity.** O(n × m) to look at every value of A, plus O(z × p) for the real work, where z is the number of nonzero values in A (at most 5n). For 500 x 500 matrices: about 2.5 × 10⁵ + 1.25 × 10⁶ steps, against 1.25 × 10⁸ for the plain triple loop. Real sparse libraries go further and store only the nonzero values with their positions (formats such as CSR, compressed sparse row), so they never even look at the zeros.\n\n**Where it is used.** Most large matrices in practice are sparse: the links between web pages, who-follows-whom in a social network, user-item ratings in a recommender (each user rates a handful of millions of items), word counts per document in search engines, and the equations of physics simulations. SciPy's `scipy.sparse` and the sparse kernels of machine learning libraries exist for exactly this.\n\n**Mistakes to avoid.** Keeping the loop order i, j, k: then `A[i][k]` changes in the innermost loop and there is no whole row of work to skip. Testing `B[k][j] == 0` instead, which still runs the full n × m × p loop. Building C with shared rows. Changing A or B."
   },
   "special-index": {
    "title": "Special Index",

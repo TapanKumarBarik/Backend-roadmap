@@ -1,0 +1,47 @@
+{
+  "title": "Anti Diagonals",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+  "description": "Group every cell of an n x m matrix by i + j to list its anti-diagonals, each read from top-right to bottom-left.",
+  "related": [
+    {
+      "slug": "minor-diagonal-sum",
+      "why": "The longest anti-diagonal of a square matrix."
+    },
+    {
+      "slug": "matrix-transpose",
+      "why": "Another way to read a matrix in a new order."
+    },
+    {
+      "slug": "spiral-matrix",
+      "why": "Reading a matrix ring by ring."
+    }
+  ],
+  "statement": "Write `anti_diagonals(M)`. `M` has `n` rows of `m` values. An **anti-diagonal** is a set of cells with the same `i + j`: it runs from up and to the right, down and to the left. Return a list of all the anti-diagonals, in order of `i + j` (0, 1, 2, ...). List each one from its top cell to its bottom cell (smallest `i` first).\n\n- `1 <= n, m <= 300`.\n- An `n x m` matrix has `n + m - 1` anti-diagonals.\n\n**Examples**\n\n```python\nanti_diagonals([[1, 2, 3],\n                [4, 5, 6],\n                [7, 8, 9]])\n# [[1], [2, 4], [3, 5, 7], [6, 8], [9]]\nanti_diagonals([[1, 2, 3],\n                [4, 5, 6]])\n# [[1], [2, 4], [3, 5], [6]]\n```",
+  "starter": "def anti_diagonals(M):\n    \"\"\"Cells grouped by i + j, each group read top to bottom.\"\"\"\n    ...\n",
+  "tests": [
+    "assert anti_diagonals([[1, 2, 3], [4, 5, 6], [7, 8, 9]]) == [[1], [2, 4], [3, 5, 7], [6, 8], [9]]",
+    "assert anti_diagonals([[1, 2, 3], [4, 5, 6]]) == [[1], [2, 4], [3, 5], [6]], \"2 x 3: wider than tall\"",
+    "assert anti_diagonals([[1, 2], [3, 4], [5, 6]]) == [[1], [2, 3], [4, 5], [6]], \"3 x 2: taller than wide\"",
+    "assert anti_diagonals([[1, 2, 3, 4]]) == [[1], [2], [3], [4]], \"one row\"",
+    "assert anti_diagonals([[1], [2], [3]]) == [[1], [2], [3]], \"one column\"",
+    "assert anti_diagonals([[5]]) == [[5]]",
+    "assert anti_diagonals([[1, 2], [3, 4]]) == [[1], [2, 3], [4]]",
+    "assert anti_diagonals([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]]) == [[1], [2, 5], [3, 6, 9], [4, 7, 10, 13], [8, 11, 14], [12, 15], [16]]",
+    "M = [[1, 2], [3, 4]]\nanti_diagonals(M)",
+    "assert M == [[1, 2], [3, 4]]",
+    "n, m = 300, 200\nbig = [[(i, j) for j in range(m)] for i in range(n)]\ngot = anti_diagonals(big)",
+    "assert len(got) == n + m - 1, \"n + m - 1 anti-diagonals\"",
+    "assert all(len(d) == min(s + 1, n, m, n + m - 1 - s) for s, d in enumerate(got)), \"the right length for each\"",
+    "assert all(i + j == s for s, d in enumerate(got) for i, j in d), \"every cell on its own i + j\"",
+    "assert all(d == sorted(d) for d in got), \"each read top to bottom\""
+  ],
+  "hints": [
+    "Every cell of one anti-diagonal has the same value of `i + j`, from 0 at the top-left corner to `n + m - 2` at the bottom-right.",
+    "Make `n + m - 1` empty lists and walk the matrix row by row: cell `(i, j)` goes into list `i + j`. Rows are visited top to bottom, so each list fills from its top cell down.",
+    "That is one pass, O(n × m). Scanning the whole matrix once per anti-diagonal also works but costs O((n + m) × n × m)."
+  ],
+  "solution": "def anti_diagonals(M):\n    n, m = len(M), len(M[0])\n    out = [[] for _ in range(n + m - 1)]  # one list per value of i + j\n    for i in range(n):                   # top to bottom\n        for j in range(m):\n            out[i + j].append(M[i][j])\n    return out\n",
+  "explanation": "**The idea.** Moving one step up and to the right (or down and to the left) keeps `i + j` the same, so each anti-diagonal is exactly the set of cells with one value of `i + j`, from 0 to n + m - 2. Make one empty list per value, walk the matrix row by row, and drop each cell into list `i + j`. Rows are walked from the top, so every list comes out from its top cell to its bottom cell without any sorting. The same trick with `i - j` (shifted by m - 1 so it starts at 0) groups the ordinary diagonals.\n\n**Complexity.** O(n × m) time and space: one pass, one append per cell.\n\n**Where it is used.** Checking every diagonal line on a game board (Connect Four, Gomoku, the n-queens puzzle, where two queens attack each other when they share an `i + j` or an `i - j`), dynamic programming tables that are filled diagonal by diagonal, and the zigzag order in which JPEG reads the 8 x 8 blocks of an image.\n\n**Mistakes to avoid.** Assuming a square matrix: an n x m matrix has n + m - 1 anti-diagonals, not 2n - 1. Reading a diagonal from the bottom up. Walking only along the top row and the right column with index arithmetic and getting the edges wrong; grouping by `i + j` has no edges to get wrong."
+}

@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 686,
-    "exists": 74
+    "todo": 674,
+    "exists": 86
   },
   "problems": [
     {
@@ -53,8 +53,8 @@
       "companies": [],
       "description": "Add two matrices of the same dimensions element by element.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "add-the-matrices",
+      "status": "exists"
     },
     {
       "slug": "adjacent-differences-array",
@@ -97,8 +97,8 @@
       ],
       "description": "Return all anti-diagonals of an N x N matrix, each as a list.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "anti-diagonals",
+      "status": "exists"
     },
     {
       "slug": "are-matrices-same",
@@ -110,8 +110,8 @@
       "companies": [],
       "description": "Check whether two matrices are identical.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "are-matrices-same",
+      "status": "exists"
     },
     {
       "slug": "arithmetic-progression",
@@ -193,8 +193,8 @@
       ],
       "description": "Return the sum of each column of a matrix.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "column-sum",
+      "status": "exists"
     },
     {
       "slug": "common-elements",
@@ -617,8 +617,8 @@
       ],
       "description": "Return the sum of the main diagonal of a square matrix.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "main-diagonal-sum",
+      "status": "exists"
     },
     {
       "slug": "matrix-multiplication",
@@ -630,8 +630,8 @@
       "companies": [],
       "description": "Multiply two matrices of compatible dimensions.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "matrix-multiplication",
+      "status": "exists"
     },
     {
       "slug": "matrix-scalar-product",
@@ -643,8 +643,8 @@
       "companies": [],
       "description": "Multiply every element of a matrix by a scalar B.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "matrix-scalar-product",
+      "status": "exists"
     },
     {
       "slug": "matrix-subtraction",
@@ -656,8 +656,8 @@
       "companies": [],
       "description": "Subtract matrix B from matrix A element by element.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "matrix-subtraction",
+      "status": "exists"
     },
     {
       "slug": "matrix-transpose",
@@ -671,8 +671,8 @@
       ],
       "description": "Return the transpose of a matrix.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "matrix-transpose",
+      "status": "exists"
     },
     {
       "slug": "max-min",
@@ -898,8 +898,8 @@
       ],
       "description": "Return the sum of the minor (anti) diagonal of a square matrix.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "minor-diagonal-sum",
+      "status": "exists"
     },
     {
       "slug": "multiple-left-rotations-of-the-array",
@@ -1214,8 +1214,8 @@
       ],
       "description": "Return the sum of each row of a matrix.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "row-sum",
+      "status": "exists"
     },
     {
       "slug": "row-to-column-zero",
@@ -1232,8 +1232,8 @@
       ],
       "description": "If an element of the matrix is 0, set its entire row and column to 0.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "set-matrix-zeroes",
+      "status": "exists"
     },
     {
       "slug": "row-with-maximum-number-of-ones",

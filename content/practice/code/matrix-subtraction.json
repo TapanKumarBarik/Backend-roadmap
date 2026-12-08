@@ -1,0 +1,44 @@
+{
+  "title": "Matrix Subtraction",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+  "description": "Subtract one matrix from another cell by cell, in the right order, into a new matrix.",
+  "related": [
+    {
+      "slug": "add-the-matrices",
+      "why": "The same cell-by-cell walk, with a plus sign."
+    },
+    {
+      "slug": "matrix-scalar-product",
+      "why": "A - B is also A + (-1) x B."
+    },
+    {
+      "slug": "are-matrices-same",
+      "why": "A equals B exactly when A - B is all zeros (and the shapes match)."
+    }
+  ],
+  "statement": "Write `subtract_matrices(A, B)`. `A` and `B` have the same shape: `n` rows of `m` numbers each. Return a **new** matrix `C` with `C[i][j] = A[i][j] - B[i][j]`.\n\n- `1 <= n, m <= 500`, and each value is between `-10**9` and `10**9`.\n- Do not change `A` or `B`.\n\n**Examples**\n\n```python\nsubtract_matrices([[5, 6], [7, 8]],\n                  [[1, 2], [3, 4]])\n# [[4, 4], [4, 4]]\nsubtract_matrices([[1, 2, 3]],\n                  [[3, 2, 1]])\n# [[-2, 0, 2]]\n```",
+  "starter": "def subtract_matrices(A, B):\n    \"\"\"A new matrix: A[i][j] - B[i][j] in every cell.\"\"\"\n    ...\n",
+  "tests": [
+    "assert subtract_matrices([[5, 6], [7, 8]], [[1, 2], [3, 4]]) == [[4, 4], [4, 4]]",
+    "assert subtract_matrices([[1, 2, 3]], [[3, 2, 1]]) == [[-2, 0, 2]], \"A - B, not B - A\"",
+    "assert subtract_matrices([[1, 2], [3, 4]], [[1, 2], [3, 4]]) == [[0, 0], [0, 0]], \"a matrix minus itself\"",
+    "assert subtract_matrices([[4], [9]], [[-1], [10]]) == [[5], [-1]], \"one column, negative values\"",
+    "assert subtract_matrices([[1, 2, 3], [4, 5, 6]], [[1, 1, 1], [2, 2, 2]]) == [[0, 1, 2], [2, 3, 4]], \"2 x 3, not square\"",
+    "assert subtract_matrices([[-10**9]], [[10**9]]) == [[-2 * 10**9]]",
+    "A = [[5, 6], [7, 8]]\nB = [[1, 2], [3, 4]]\nC = subtract_matrices(A, B)",
+    "assert A == [[5, 6], [7, 8]] and B == [[1, 2], [3, 4]], \"A and B are not changed\"",
+    "C[0][0] = 99",
+    "assert C[1][0] == 4, \"each row of the result is its own list\"",
+    "n, m = 400, 500\nbig_a = [[3 * i + j for j in range(m)] for i in range(n)]\nbig_b = [[i + j for j in range(m)] for i in range(n)]",
+    "assert subtract_matrices(big_a, big_b) == [[2 * i] * m for i in range(n)], \"400 x 500: (3i + j) - (i + j) = 2i\""
+  ],
+  "hints": [
+    "As with addition, the answer at row i, column j uses only the two cells at row i, column j.",
+    "Subtraction is not symmetric: `A[i][j] - B[i][j]` and `B[i][j] - A[i][j]` differ in sign. Read the statement for the order.",
+    "`[[A[i][j] - B[i][j] for j in range(m)] for i in range(n)]`: one fresh row per `i`, O(n × m)."
+  ],
+  "solution": "def subtract_matrices(A, B):\n    n, m = len(A), len(A[0])\n    return [[A[i][j] - B[i][j] for j in range(m)] for i in range(n)]\n",
+  "explanation": "**The idea.** Like addition, subtraction works cell by cell, so a nested loop over rows and columns builds the answer. Unlike addition, the order matters: A - B is the negative of B - A.\n\n**Complexity.** O(n × m) time and O(n × m) space for the new matrix.\n\n**Where it is used.** Finding what changed between two snapshots of a grid: two frames of a video (motion detection subtracts one frame from the next), two versions of a spreadsheet, this week's stock levels minus last week's.\n\n**Mistakes to avoid.** Computing B - A. Writing into `A`, which changes the caller's data. Building rows that share one list. Swapping n and m in the loops, which only shows on matrices that are not square."
+}

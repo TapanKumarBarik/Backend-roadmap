@@ -1,0 +1,49 @@
+{
+  "title": "Are Matrices Same?",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+  "description": "Decide whether two matrices are identical, checking the shapes before comparing cells.",
+  "related": [
+    {
+      "slug": "add-the-matrices",
+      "why": "Another cell-by-cell walk over two matrices."
+    },
+    {
+      "slug": "is-it-identity-matrix",
+      "why": "Comparing a matrix with one known pattern."
+    },
+    {
+      "slug": "matrix-subtraction",
+      "why": "Two matrices are the same when their difference is all zeros."
+    }
+  ],
+  "statement": "Write `same_matrix(A, B)`. Return `True` if `A` and `B` have the same shape and the same value in every cell, and `False` otherwise.\n\n- `A` and `B` each have between 1 and 500 rows; all the rows of one matrix have the same length, between 1 and 500.\n- The two matrices can have **different** shapes.\n- Values are whole numbers between `-10**9` and `10**9`.\n\n**Examples**\n\n```python\nsame_matrix([[1, 2], [3, 4]],\n            [[1, 2], [3, 4]])    # True\nsame_matrix([[1, 2], [3, 4]],\n            [[1, 2], [3, 5]])    # False\nsame_matrix([[1, 2], [3, 4]],\n            [[1, 2]])            # False\n```",
+  "starter": "def same_matrix(A, B):\n    \"\"\"True if A and B have the same shape and the same values.\"\"\"\n    ...\n",
+  "tests": [
+    "assert same_matrix([[1, 2], [3, 4]], [[1, 2], [3, 4]]) is True",
+    "assert same_matrix([[1, 2], [3, 4]], [[1, 2], [3, 5]]) is False, \"the last cell differs\"",
+    "assert same_matrix([[1, 2], [3, 4]], [[1, 2]]) is False, \"fewer rows\"",
+    "assert same_matrix([[1, 2]], [[1, 2], [3, 4]]) is False, \"more rows\"",
+    "assert same_matrix([[1, 2, 3]], [[1, 2]]) is False, \"shorter rows\"",
+    "assert same_matrix([[1, 2]], [[1, 2, 3]]) is False, \"longer rows\"",
+    "assert same_matrix([[9, 2], [3, 4]], [[1, 2], [3, 4]]) is False, \"the first cell differs\"",
+    "assert same_matrix([[1, 2], [3, 4]], [[1, 3], [2, 4]]) is False, \"the transpose is not the same\"",
+    "assert same_matrix([[1, 2, 3, 4]], [[1, 2], [3, 4]]) is False, \"same values, different shape\"",
+    "assert same_matrix([[0]], [[0]]) is True",
+    "assert same_matrix([[-5, 10**9]], [[-5, 10**9]]) is True",
+    "A = [[1, 2], [3, 4]]\nsame_matrix(A, [[1, 2], [3, 4]])",
+    "assert A == [[1, 2], [3, 4]]",
+    "n = 500\nbig = [[i * n + j for j in range(n)] for i in range(n)]\ncopy = [row[:] for row in big]",
+    "assert same_matrix(big, copy) is True, \"250,000 equal cells\"",
+    "copy[n - 1][n - 1] += 1",
+    "assert same_matrix(big, copy) is False, \"only the very last cell differs\""
+  ],
+  "hints": [
+    "Two matrices can only be the same if they have the same number of rows and every row has the same length.",
+    "`zip` stops at the shorter of its inputs, so comparing pairs from `zip(A, B)` alone says nothing about rows or cells that one matrix has and the other does not.",
+    "Check the row counts, then for each pair of rows check the lengths and every cell. Return `False` at the first difference. O(n × m)."
+  ],
+  "solution": "def same_matrix(A, B):\n    if len(A) != len(B):              # different number of rows\n        return False\n    for row_a, row_b in zip(A, B):\n        if len(row_a) != len(row_b):  # different row length\n            return False\n        for x, y in zip(row_a, row_b):\n            if x != y:\n                return False\n    return True\n",
+  "explanation": "**The idea.** Equal matrices have the same shape and the same value in every cell. Check the shape first, then walk the cells and stop at the first difference. In Python, `A == B` on lists of lists does exactly this; in most other languages (and with NumPy arrays) you compare shapes and cells yourself, so it is worth knowing what the comparison has to do.\n\n**Complexity.** O(n × m) time in the worst case (equal matrices, or a difference in the last cell), O(1) extra space. A difference found early stops the walk early.\n\n**Where it is used.** Tests that compare an expected grid with an actual one, detecting whether a game board or a spreadsheet changed, and checking that a transformation (such as four quarter-turn rotations) gives the original back.\n\n**Mistakes to avoid.** Comparing only the pairs that `zip` produces: `zip` silently drops the extra rows or cells of the larger matrix, so `[[1, 2]]` would look equal to `[[1, 2], [3, 4]]`. Comparing only the total of all the values, or the values in reading order, which ignores the shape."
+}

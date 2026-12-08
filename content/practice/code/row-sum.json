@@ -1,0 +1,42 @@
+{
+  "title": "Row Sum",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+  "description": "Return the sum of every row of a matrix, as a list with one total per row.",
+  "related": [
+    {
+      "slug": "column-sum",
+      "why": "The same totals, down the columns instead."
+    },
+    {
+      "slug": "main-diagonal-sum",
+      "why": "A total along a diagonal."
+    },
+    {
+      "slug": "add-the-matrices",
+      "why": "Walking every cell of a matrix."
+    }
+  ],
+  "statement": "Write `row_sums(M)`. `M` has `n` rows of `m` numbers each. Return a list of `n` numbers: the sum of row 0, the sum of row 1, and so on.\n\n- `1 <= n, m <= 1000`, and each value is between `-10**9` and `10**9`.\n\n**Examples**\n\n```python\nrow_sums([[1, 2, 3, 4],\n          [5, 6, 7, 8],\n          [9, 2, 3, 4]])\n# [10, 26, 18]\nrow_sums([[5], [-3]])    # [5, -3]\n```",
+  "starter": "def row_sums(M):\n    \"\"\"The sum of each row of M, in row order.\"\"\"\n    ...\n",
+  "tests": [
+    "assert row_sums([[1, 2, 3, 4], [5, 6, 7, 8], [9, 2, 3, 4]]) == [10, 26, 18]",
+    "assert row_sums([[5], [-3]]) == [5, -3], \"one column\"",
+    "assert row_sums([[1, 2, 3]]) == [6], \"one row\"",
+    "assert row_sums([[7]]) == [7]",
+    "assert row_sums([[1, -1], [-2, 2], [3, 3]]) == [0, 0, 6], \"3 x 2, not square\"",
+    "assert row_sums([[10**9] * 4]) == [4 * 10**9]",
+    "M = [[1, 2], [3, 4]]\nrow_sums(M)",
+    "assert M == [[1, 2], [3, 4]]",
+    "n, m = 1000, 800\nbig = [[i] * m for i in range(n)]",
+    "assert row_sums(big) == [800 * i for i in range(n)], \"1000 x 800: row i holds 800 copies of i\""
+  ],
+  "hints": [
+    "Each row is a list, and the answer for a row only needs that row.",
+    "Walk the rows in order and add up each one.",
+    "`[sum(row) for row in M]`, or two loops with a running total per row. O(n × m)."
+  ],
+  "solution": "def row_sums(M):\n    out = []\n    for row in M:\n        total = 0\n        for x in row:\n            total += x\n        out.append(total)\n    return out\n",
+  "explanation": "**The idea.** A row is stored as one list, so its total is a walk along that list. Do it for every row, in order. Python's `[sum(row) for row in M]` is the same walk written in one line.\n\n**Complexity.** O(n × m) time, every cell read once, and O(n) space for the answer.\n\n**Where it is used.** The \"Total\" column at the right of a spreadsheet, the marks of each student across subjects, the units each store sold over a week, the out-degree of each node in an adjacency matrix.\n\n**Mistakes to avoid.** Starting each row's total from the previous row's total (forgetting to reset it), which gives running totals instead. Returning one grand total instead of a list. Assuming the matrix is square."
+}

@@ -1,0 +1,51 @@
+{
+  "title": "Matrix Multiplication",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+  "description": "Multiply an n x m matrix by an m x p one: every cell of the answer is a row of A times a column of B.",
+  "related": [
+    {
+      "slug": "sparse-matrix-product",
+      "why": "The same product when most values are zero, fast enough for an online assessment."
+    },
+    {
+      "slug": "is-it-identity-matrix",
+      "why": "The matrix that changes nothing when you multiply by it."
+    },
+    {
+      "slug": "matrix-transpose",
+      "why": "Columns of B are rows of its transpose."
+    },
+    {
+      "slug": "matrix-scalar-product",
+      "why": "Multiplying by one number instead of a matrix."
+    }
+  ],
+  "statement": "Write `multiply(A, B)`. `A` has `n` rows of `m` numbers and `B` has `m` rows of `p` numbers. Return their product `C = A x B`, with `n` rows of `p` numbers, where\n\n`C[i][j] = A[i][0] * B[0][j] + A[i][1] * B[1][j] + ... + A[i][m - 1] * B[m - 1][j]`\n\nthat is, row `i` of `A` times column `j` of `B`, value by value, added up.\n\n- `1 <= n, m, p <= 80`, and each value is between `-1000` and `1000`.\n- The number of columns of `A` always equals the number of rows of `B`.\n- Do not change `A` or `B`.\n\n**Examples**\n\n```python\nmultiply([[1, 2, 0],\n          [0, 3, 1]],\n         [[4, 1],\n          [2, 0],\n          [5, 6]])\n# [[8, 1], [11, 6]]\n```\n\n`C[0][0]` is 1 x 4 + 2 x 2 + 0 x 5 = 8.",
+  "starter": "def multiply(A, B):\n    \"\"\"The matrix product A x B (n x m times m x p gives n x p).\"\"\"\n    ...\n",
+  "tests": [
+    "assert multiply([[1, 2, 0], [0, 3, 1]], [[4, 1], [2, 0], [5, 6]]) == [[8, 1], [11, 6]]",
+    "assert multiply([[4, 1], [2, 0], [5, 6]], [[1, 2, 0], [0, 3, 1]]) == [[4, 11, 1], [2, 4, 0], [5, 28, 6]], \"B x A is 3 x 3\"",
+    "assert multiply([[1, 2], [3, 4]], [[5, 6], [7, 8]]) == [[19, 22], [43, 50]]",
+    "assert multiply([[5, 6], [7, 8]], [[1, 2], [3, 4]]) == [[23, 34], [31, 46]], \"A x B and B x A differ\"",
+    "assert multiply([[1, 2, 3]], [[4], [5], [6]]) == [[32]], \"a row times a column: one number\"",
+    "assert multiply([[4], [5], [6]], [[1, 2, 3]]) == [[4, 8, 12], [5, 10, 15], [6, 12, 18]], \"a column times a row: 3 x 3\"",
+    "assert multiply([[2, -1], [0, 3]], [[1, 0], [0, 1]]) == [[2, -1], [0, 3]], \"times the identity\"",
+    "assert multiply([[7]], [[-6]]) == [[-42]]",
+    "assert multiply([[1, 1]], [[1, 2, 3], [4, 5, 6]]) == [[5, 7, 9]], \"1 x 2 times 2 x 3\"",
+    "A = [[1, 2], [3, 4]]\nB = [[5, 6], [7, 8]]\nC = multiply(A, B)",
+    "assert A == [[1, 2], [3, 4]] and B == [[5, 6], [7, 8]], \"A and B are not changed\"",
+    "C[0][0] = 0",
+    "assert C[1][0] == 43, \"each row of the result is its own list\"",
+    "n, m, p = 80, 70, 60\nbig_a = [[i] * m for i in range(n)]\nbig_b = [list(range(p)) for _ in range(m)]",
+    "assert multiply(big_a, big_b) == [[m * i * j for j in range(p)] for i in range(n)], \"80 x 70 times 70 x 60: C[i][j] = 70ij\""
+  ],
+  "hints": [
+    "The answer has `n` rows (like `A`) and `p` columns (like `B`). Start from an `n x p` matrix of zeros, with a new list for every row.",
+    "`C[i][j]` needs row `i` of `A` and column `j` of `B`: a third loop over `k` from 0 to `m - 1` adds `A[i][k] * B[k][j]`.",
+    "Three nested loops, O(n × m × p). Ordering them `i`, `k`, `j` reads both `A` and `B` along their rows, which is the order they are stored in."
+  ],
+  "solution": "def multiply(A, B):\n    n, m, p = len(A), len(B), len(B[0])\n    C = [[0] * p for _ in range(n)]  # n x p, a new list per row\n    for i in range(n):\n        for k in range(m):\n            a = A[i][k]\n            for j in range(p):\n                C[i][j] += a * B[k][j]   # row i of A times column j of B\n    return C\n",
+  "explanation": "**The idea.** Each cell of the product is a **dot product**: walk along row i of A and down column j of B at the same pace, multiply the pairs and add them up. The shapes must fit (A's columns = B's rows = m), and the answer takes A's rows and B's columns: n x m times m x p gives n x p. Three nested loops do it. In the order i, k, j, the innermost loop reads `B[k][...]` and writes `C[i][...]` along their rows, which is the order rows are stored in and the friendliest order for the cache.\n\n**Complexity.** O(n × m × p) time: for two n x n matrices, n³ multiplications (512,000 for n = 80, a billion for n = 1000). O(n × p) space for the answer. Faster algorithms exist (Strassen's is about O(n^2.81)), and real libraries use blocked, vectorised code on CPUs and GPUs.\n\n**Where it is used.** Every layer of a neural network multiplies a matrix of inputs by a matrix of weights; 3D graphics rotate, scale and move every vertex with a 4 x 4 matrix; paths of length k in a graph come from the k-th power of its adjacency matrix; Markov chains and page-rank multiply by a transition matrix.\n\n**Mistakes to avoid.** Multiplying cell by cell (`A[i][j] * B[i][j]`), which is a different operation. Building C as n x m or m x p. Using `[[0] * p] * n`, which shares one row. Assuming A x B equals B x A: matrix multiplication is not commutative, and the two products need not even have the same shape."
+}

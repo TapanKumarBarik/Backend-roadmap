@@ -1,0 +1,49 @@
+{
+  "title": "Add the Matrices",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+  "description": "Add two matrices of the same shape cell by cell into a new matrix, without the shared-row trap.",
+  "related": [
+    {
+      "slug": "matrix-subtraction",
+      "why": "The same walk with a minus sign, where the order matters."
+    },
+    {
+      "slug": "matrix-scalar-product",
+      "why": "One matrix and one number, cell by cell."
+    },
+    {
+      "slug": "are-matrices-same",
+      "why": "Comparing two matrices cell by cell, shapes first."
+    },
+    {
+      "slug": "matrix-multiplication",
+      "why": "The other way to combine two matrices, and not cell by cell."
+    }
+  ],
+  "statement": "Write `add_matrices(A, B)`. `A` and `B` have the same shape: `n` rows of `m` numbers each. Return a **new** matrix `C` of the same shape with `C[i][j] = A[i][j] + B[i][j]`.\n\n- `1 <= n, m <= 500`, and each value is between `-10**9` and `10**9`.\n- Do not change `A` or `B`.\n- Every row of the result must be its own list: changing one row must not change another.\n\n**Examples**\n\n```python\nadd_matrices([[1, 2], [3, 4]],\n             [[5, 6], [7, 8]])\n# [[6, 8], [10, 12]]\nadd_matrices([[1, -2, 3]],\n             [[4, 5, -6]])\n# [[5, 3, -3]]\n```",
+  "starter": "def add_matrices(A, B):\n    \"\"\"A new matrix: A[i][j] + B[i][j] in every cell.\"\"\"\n    ...\n",
+  "tests": [
+    "assert add_matrices([[1, 2], [3, 4]], [[5, 6], [7, 8]]) == [[6, 8], [10, 12]]",
+    "assert add_matrices([[1, -2, 3]], [[4, 5, -6]]) == [[5, 3, -3]], \"one row\"",
+    "assert add_matrices([[1], [2], [3]], [[10], [20], [30]]) == [[11], [22], [33]], \"one column\"",
+    "assert add_matrices([[7]], [[-7]]) == [[0]]",
+    "assert add_matrices([[1, 2, 3], [4, 5, 6]], [[6, 5, 4], [3, 2, 1]]) == [[7, 7, 7], [7, 7, 7]], \"2 x 3, not square\"",
+    "assert add_matrices([[10**9, -10**9]], [[10**9, -10**9]]) == [[2 * 10**9, -2 * 10**9]]",
+    "A = [[1, 2], [3, 4]]\nB = [[5, 6], [7, 8]]\nC = add_matrices(A, B)",
+    "assert A == [[1, 2], [3, 4]] and B == [[5, 6], [7, 8]], \"A and B are not changed\"",
+    "assert C is not A and C is not B, \"a new matrix\"",
+    "C[0][0] = 99",
+    "assert C[1][0] == 10 and A[0][0] == 1, \"each row of the result is its own list\"",
+    "n, m = 500, 400\nbig_a = [[i + j for j in range(m)] for i in range(n)]\nbig_b = [[i - j for j in range(m)] for i in range(n)]",
+    "assert add_matrices(big_a, big_b) == [[2 * i] * m for i in range(n)], \"500 x 400: (i + j) + (i - j) = 2i\""
+  ],
+  "hints": [
+    "Walk every cell with two loops: `i` over the rows, `j` over the columns of row `i`.",
+    "Build each row of the answer as a new list, for example with a list comprehension. `[[0] * m] * n` makes `n` references to **one** row, so writing to one row writes to all of them.",
+    "`[[A[i][j] + B[i][j] for j in range(m)] for i in range(n)]` builds a fresh row for every `i`. O(n × m) time."
+  ],
+  "solution": "def add_matrices(A, B):\n    n, m = len(A), len(A[0])\n    # a fresh list for every row: never [[0] * m] * n\n    return [[A[i][j] + B[i][j] for j in range(m)] for i in range(n)]\n",
+  "explanation": "**The idea.** Matrix addition is cell by cell: the answer at row i, column j uses only the two cells at row i, column j. Two nested loops (or a nested list comprehension) visit every cell once and build a new matrix of the same shape.\n\n**Complexity.** O(n × m) time, one step per cell, and O(n × m) space for the answer. No method can be faster: every cell of the answer has to be written.\n\n**Where it is used.** Combining two grids of the same shape: adding two images (blending), summing two months of a sales table (store × day), adding a change matrix to a game board, and the bias step of every neural network layer.\n\n**Mistakes to avoid.** Making the answer with `[[0] * m] * n` and then filling it: every row is the same list, so the last row written shows up in all of them. Writing the sums into `A` (or `B`), which changes the caller's data. Swapping the loop bounds (`range(n)` for columns), which fails as soon as the matrix is not square."
+}

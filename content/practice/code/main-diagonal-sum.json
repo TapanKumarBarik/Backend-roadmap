@@ -1,0 +1,43 @@
+{
+  "title": "Main Diagonal Sum",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+  "description": "Add up the main diagonal of a square matrix, the cells where the row equals the column, with one loop.",
+  "related": [
+    {
+      "slug": "minor-diagonal-sum",
+      "why": "The other long diagonal: i + j = n - 1."
+    },
+    {
+      "slug": "is-it-identity-matrix",
+      "why": "A matrix defined by its main diagonal."
+    },
+    {
+      "slug": "lower-triangular-matrix",
+      "why": "Everything above the main diagonal is zero."
+    }
+  ],
+  "statement": "Write `main_diagonal_sum(M)`. `M` is a square matrix with `n` rows of `n` numbers. Return the sum of its **main diagonal**: the cells `M[i][i]`, from the top-left corner to the bottom-right corner.\n\n- `1 <= n <= 1000`, and each value is between `-10**9` and `10**9`.\n\n**Examples**\n\n```python\nmain_diagonal_sum([[1, 2, 3],\n                   [4, 5, 6],\n                   [7, 8, 9]])    # 15\nmain_diagonal_sum([[2, 7],\n                   [-3, 4]])      # 6\n```\n\nIn the first example the diagonal is 1, 5 and 9.",
+  "starter": "def main_diagonal_sum(M):\n    \"\"\"The sum of M[i][i], top-left to bottom-right.\"\"\"\n    ...\n",
+  "tests": [
+    "assert main_diagonal_sum([[1, 2, 3], [4, 5, 6], [7, 8, 9]]) == 15",
+    "assert main_diagonal_sum([[2, 7], [-3, 4]]) == 6",
+    "assert main_diagonal_sum([[5]]) == 5, \"a 1 x 1 matrix\"",
+    "assert main_diagonal_sum([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]]) == 34, \"1 + 6 + 11 + 16\"",
+    "assert main_diagonal_sum([[0, 9, 9], [9, 0, 9], [9, 9, 0]]) == 0, \"everything off the diagonal is ignored\"",
+    "assert main_diagonal_sum([[-1, 0], [0, -1]]) == -2",
+    "assert main_diagonal_sum([[10**9, 1], [1, 10**9]]) == 2 * 10**9",
+    "M = [[1, 2], [3, 4]]\nmain_diagonal_sum(M)",
+    "assert M == [[1, 2], [3, 4]]",
+    "n = 1000\nbig = [[i if i == j else -7 for j in range(n)] for i in range(n)]",
+    "assert main_diagonal_sum(big) == n * (n - 1) // 2, \"1000 x 1000: 0 + 1 + ... + 999\""
+  ],
+  "hints": [
+    "On the main diagonal the row number equals the column number: the cells are `M[0][0], M[1][1], ..., M[n - 1][n - 1]`.",
+    "You do not need two loops and an `if i == j`: one loop over `i` reads `M[i][i]` directly.",
+    "`sum(M[i][i] for i in range(n))`: O(n) time, instead of O(n²) for checking every cell."
+  ],
+  "solution": "def main_diagonal_sum(M):\n    total = 0\n    for i in range(len(M)):           # one loop: the cell is M[i][i]\n        total += M[i][i]\n    return total\n",
+  "explanation": "**The idea.** The main diagonal is the set of cells whose row and column numbers are equal. Instead of visiting all n² cells and testing `i == j`, loop once over i and read `M[i][i]` directly.\n\n**Complexity.** O(n) time and O(1) space. The two-loop version with an `if` is O(n²): correct, but it reads a million cells to use a thousand.\n\n**Where it is used.** The **trace** of a matrix (the sum of its main diagonal) appears in linear algebra and statistics; in a confusion matrix of a classifier, the diagonal holds the correct predictions, so the diagonal sum divided by the total is the accuracy; in a tournament table, the diagonal is each team against itself.\n\n**Mistakes to avoid.** Reading `M[i][n - 1 - i]`, which is the other diagonal. Summing a row or a column instead. Using two nested loops and adding every cell."
+}

@@ -1,0 +1,213 @@
+{
+  "title": "2D matrices: traversal, diagonals and transforms",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md",
+  "description": "Indexing and shapes, the shared-row trap, row and column totals, diagonals by i - j and i + j, transpose and rotation, spiral order, matrix multiplication and its cost, and changing a matrix while reading it.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "M = [[3, 8, 1], [6, 2, 7]]. What is M[1][2], and what is the shape of M?",
+      "options": [
+        { "id": "a", "text": "7, and M is 2 x 3 (2 rows, 3 columns)" },
+        { "id": "b", "text": "2, and M is 3 x 2" },
+        { "id": "c", "text": "1, and M is 2 x 3" },
+        { "id": "d", "text": "7, and M is 3 x 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "The first index picks the row and the second the column: row 1 is [6, 2, 7], and its value at column 2 is 7. There are len(M) = 2 rows of len(M[0]) = 3 values, so M is 2 x 3."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Python, grid = [[0] * 3] * 2, and then grid[0][1] = 5. What is grid now?",
+      "options": [
+        { "id": "a", "text": "[[0, 5, 0], [0, 5, 0]]" },
+        { "id": "b", "text": "[[0, 5, 0], [0, 0, 0]]" },
+        { "id": "c", "text": "[[5, 0, 0], [0, 0, 0]]" },
+        { "id": "d", "text": "An error: rows cannot be multiplied" }
+      ],
+      "answer": ["a"],
+      "explanation": "[row] * 2 puts the same row object in both slots, so writing through one row changes the other. Build each row separately: [[0] * 3 for _ in range(2)]. JavaScript's Array(2).fill(Array(3).fill(0)) has the same trap."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "In C and in NumPy (by default), a matrix's values are stored row after row in one block of memory, so walking it row by row reads memory in order.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "This is row-major order. Reading memory in order uses each cache line fully, so row-by-row loops are often several times faster than column-by-column loops over a large matrix. Fortran, MATLAB and R store column by column instead."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You need the sum of every column of a 3 x 4 matrix M, in one pass over its rows. Which is right?",
+      "options": [
+        { "id": "a", "text": "totals = [0] * 4, and for every cell, totals[j] += M[i][j]" },
+        { "id": "b", "text": "totals = [0] * 3, and for every cell, totals[i] += M[i][j]" },
+        { "id": "c", "text": "totals = [0] * 3, and for every cell, totals[j] += M[j][i]" },
+        { "id": "d", "text": "sum(M[0]) + sum(M[1]) + sum(M[2])" }
+      ],
+      "answer": ["a"],
+      "explanation": "There is one total per column, so 4 of them, and cell (i, j) belongs to column j. Option b gives row sums; option d gives one grand total. Using n and m the wrong way round only fails on matrices that are not square, which is why tests should include some."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which cells of an n x n matrix are on its minor (anti) diagonal, from the top-right to the bottom-left corner?",
+      "options": [
+        { "id": "a", "text": "The cells with i + j == n - 1" },
+        { "id": "b", "text": "The cells with i == j" },
+        { "id": "c", "text": "The cells with i - j == n - 1" },
+        { "id": "d", "text": "The cells with i + j == n" }
+      ],
+      "answer": ["a"],
+      "explanation": "Row 0 meets column n - 1, row 1 meets column n - 2, and so on: i + j is always n - 1, so the cell of row i is M[i][n - 1 - i]. i == j is the main diagonal."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "For [[2, 9, 4], [7, 5, 3], [6, 1, 8]], what is the sum of all the cells on either long diagonal, each cell counted once?",
+      "options": [
+        { "id": "a", "text": "25" },
+        { "id": "b", "text": "30" },
+        { "id": "c", "text": "15" },
+        { "id": "d", "text": "20" }
+      ],
+      "answer": ["a"],
+      "explanation": "The main diagonal 2 + 5 + 8 = 15 and the minor diagonal 4 + 5 + 6 = 15 share the centre cell 5 (n is odd), so the total is 15 + 15 - 5 = 25. Adding the two sums gives 30, counting the centre twice."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How many anti-diagonals (groups of cells with equal i + j) does a 4 x 6 matrix have?",
+      "options": [
+        { "id": "a", "text": "9" },
+        { "id": "b", "text": "7" },
+        { "id": "c", "text": "10" },
+        { "id": "d", "text": "24" }
+      ],
+      "answer": ["a"],
+      "explanation": "i + j runs from 0 (top-left) to 3 + 5 = 8 (bottom-right), which is 9 values: n + m - 1. The formula 2n - 1 only holds for square matrices."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the spiral order (clockwise, starting at the top-left cell) of [[1, 2, 3], [4, 5, 6]]?",
+      "options": [
+        { "id": "a", "text": "[1, 2, 3, 6, 5, 4]" },
+        { "id": "b", "text": "[1, 2, 3, 4, 5, 6]" },
+        { "id": "c", "text": "[1, 4, 5, 2, 3, 6]" },
+        { "id": "d", "text": "[1, 2, 3, 6, 5, 4, 1]" }
+      ],
+      "answer": ["a"],
+      "explanation": "Right along the top row (1, 2, 3), down the right column (6), left along the bottom row (5, 4). The left column has no cells left, since the walls have met: every cell is read once."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the shape of the transpose of a 3 x 5 matrix?",
+      "options": [
+        { "id": "a", "text": "5 x 3" },
+        { "id": "b", "text": "3 x 5" },
+        { "id": "c", "text": "5 x 5" },
+        { "id": "d", "text": "15 x 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rows become columns: the cell at (i, j) moves to (j, i), so 3 rows of 5 become 5 rows of 3. That is why a matrix that is not square cannot be transposed in place."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "To transpose a square matrix in place, you swap M[i][j] and M[j][i]. For which cells?",
+      "options": [
+        { "id": "a", "text": "Only the cells with j > i (above the main diagonal)" },
+        { "id": "b", "text": "Every cell" },
+        { "id": "c", "text": "Only the cells with i == j" },
+        { "id": "d", "text": "Only the cells of the first row" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each pair should be swapped once. Looping over every cell swaps (i, j) with (j, i) and then later (j, i) with (i, j), which puts both back: the matrix is unchanged. The diagonal cells stay where they are."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which two steps rotate a square matrix 90 degrees clockwise?",
+      "options": [
+        { "id": "a", "text": "Transpose it, then reverse each row" },
+        { "id": "b", "text": "Transpose it, then reverse the order of the rows" },
+        { "id": "c", "text": "Reverse each row, then reverse each column" },
+        { "id": "d", "text": "Transpose it twice" }
+      ],
+      "answer": ["a"],
+      "explanation": "A clockwise turn sends (i, j) to (j, n - 1 - i). The transpose gives (j, i), and reversing each row turns column i into column n - 1 - i. Reversing the order of the rows after the transpose turns it anticlockwise instead; transposing twice changes nothing."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is [[1, 2], [3, 4]] rotated 90 degrees clockwise?",
+      "options": [
+        { "id": "a", "text": "[[3, 1], [4, 2]]" },
+        { "id": "b", "text": "[[2, 4], [1, 3]]" },
+        { "id": "c", "text": "[[1, 3], [2, 4]]" },
+        { "id": "d", "text": "[[4, 3], [2, 1]]" }
+      ],
+      "answer": ["a"],
+      "explanation": "Transpose: [[1, 3], [2, 4]]. Reverse each row: [[3, 1], [4, 2]]. Check with a corner: the top-left 1 should move to the top-right, and it does. Option b is the anticlockwise turn, c the transpose alone, d a half turn."
+    },
+    {
+      "id": "q13",
+      "type": "multiple",
+      "text": "A is n x m and B is m x p. Which statements about C = A x B are true? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "C is n x p" },
+        { "id": "b", "text": "Three plain nested loops do n x m x p multiplications" },
+        { "id": "c", "text": "A x B always equals B x A" },
+        { "id": "d", "text": "C[i][j] = A[i][j] x B[i][j]" }
+      ],
+      "answer": ["a", "b"],
+      "explanation": "C takes A's rows and B's columns, and each of its n x p cells is a dot product of m pairs. Matrix multiplication is not commutative: B x A may not exist, and when it does it may have another shape or other values. Multiplying cell by cell is a different operation."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the top-left cell of [[1, 2], [3, 4]] x [[5, 6], [7, 8]]?",
+      "options": [
+        { "id": "a", "text": "19" },
+        { "id": "b", "text": "5" },
+        { "id": "c", "text": "23" },
+        { "id": "d", "text": "17" }
+      ],
+      "answer": ["a"],
+      "explanation": "Row 0 of A times column 0 of B: 1 x 5 + 2 x 7 = 19. Multiplying the top-left cells alone gives 5; 23 is the top-left cell of B x A (5 x 1 + 6 x 3)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "To set the whole row and column of every 0 in a matrix to 0, why first record the zero rows and columns, and only then write?",
+      "options": [
+        { "id": "a", "text": "Zeros written during the scan would be found by the scan and wipe out more rows and columns" },
+        { "id": "b", "text": "Writing to a list while reading it raises an error in Python" },
+        { "id": "c", "text": "Two passes are faster than one" },
+        { "id": "d", "text": "The zeros must be written in sorted order" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only the zeros that were there at the start count. Reading first and writing second keeps the new zeros from triggering more zeros, which can otherwise spread over the whole matrix. Python raises nothing; the answer is just wrong."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "With the loops ordered i, k, j, skipping the innermost loop whenever A[i][k] is 0 still gives the right product A x B.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "For a fixed (i, k), the inner loop adds A[i][k] x B[k][j] to every C[i][j]; when A[i][k] is 0 it adds nothing. For a sparse A this skips almost all the work: 500 x 500 matrices with 2 values per row of A need about 500,000 additions instead of 125 million."
+    }
+  ]
+}
