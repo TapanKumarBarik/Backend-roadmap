@@ -1,23 +1,17 @@
 {
-  "_about": "The PDF of each written SDE Program lecture, made by scripts/build/build-sde-pdfs.mjs (npm run sde:pdfs). source is a hash of the lecture it was made from (scripts/lib/sdeProgram.mjs sourceHash): when the lecture changes, npm run check:sde says the PDF is older than it.",
+  "_about": "The PDF of each SDE Program lecture that has a study guide (STUDY-GUIDE.md beside it), made by scripts/build/build-sde-pdfs.mjs (npm run sde:pdfs). source is a hash of the guide and its header (scripts/lib/sdeProgram.mjs sourceHash): when the guide changes, npm run check:sde says the PDF is older than it.",
   "lectures": {
-    "01-introduction/01-dare-to-dream-how-this-program-works": {
-      "file": "notes/sde-program/01-introduction/01-dare-to-dream-how-this-program-works.pdf",
-      "source": "77921e4d32aa2f41",
-      "pages": 13,
-      "bytes": 459668
-    },
     "01-introduction/02-high-level-design-the-basics": {
       "file": "notes/sde-program/01-introduction/02-high-level-design-the-basics.pdf",
-      "source": "d7434e8ae4413aec",
-      "pages": 15,
-      "bytes": 606592
+      "source": "e97011df5713eac9",
+      "pages": 11,
+      "bytes": 779060
     },
     "01-introduction/03-low-level-design-the-basics": {
       "file": "notes/sde-program/01-introduction/03-low-level-design-the-basics.pdf",
-      "source": "1d5fd9e31ef7855a",
-      "pages": 18,
-      "bytes": 573222
+      "source": "876d4355f2de1214",
+      "pages": 10,
+      "bytes": 735470
     }
   }
 }

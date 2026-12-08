@@ -184,7 +184,7 @@ test('a written lecture with a PDF offers it in its view, opening in a new tab; 
   });
   const html = problemMapHtml(m, p);
   const view = (n) => html.slice(html.indexOf(`<section class="pm-detail" id="lecture-${n}"`), html.indexOf('</section>', html.indexOf(`<section class="pm-detail" id="lecture-${n}"`)));
-  assert.match(view(1), /<a class="pm-pdf" href="\/notes\/sde-program\/01-intro\/01-hashing\.pdf" type="application\/pdf" target="_blank" rel="noopener noreferrer">Download the PDF<\/a> <span class="pm-pdf-size">1 page<\/span>/);
+  assert.match(view(1), /<a class="pm-pdf" href="\/notes\/sde-program\/01-intro\/01-hashing\.pdf" type="application\/pdf" target="_blank" rel="noopener noreferrer">Download the study guide<\/a> <span class="pm-pdf-size">PDF, 1 page<\/span>/);
   assert.doesNotMatch(view(2), /pm-pdf/);
   assert.match(view(2), /<a class="pm-read" href="\/sde-program\/01-intro\/02-nothing\/">Read the notes<\/a>/);
 });

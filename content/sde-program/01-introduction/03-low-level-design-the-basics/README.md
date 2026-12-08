@@ -3,7 +3,7 @@
 **Track 01: Introduction · Lecture 3 of 182 · Days 3 and 4** · Prerequisites: [lecture 2](../02-high-level-design-the-basics/README.md); classes in Python or JavaScript (new to them? read [Classes, objects and OOP building blocks](../../../lld/01-classes-objects-and-oop-building-blocks/README.md) first)
 
 > [!TIP]
-> **PDF:** [Download these notes](/notes/sde-program/01-introduction/03-low-level-design-the-basics.pdf) (18 pages, code in Python and JavaScript) to read offline or print.
+> **PDF:** [Download the study guide](/notes/sde-program/01-introduction/03-low-level-design-the-basics.pdf) (10 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.
 
 ## Roadmap
 

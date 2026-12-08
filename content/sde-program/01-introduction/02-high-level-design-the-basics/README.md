@@ -3,7 +3,7 @@
 **Track 01: Introduction · Lecture 2 of 182 · Day 2** · Prerequisites: [lecture 1](../01-dare-to-dream-how-this-program-works/README.md); no design experience needed
 
 > [!TIP]
-> **PDF:** [Download these notes](/notes/sde-program/01-introduction/02-high-level-design-the-basics.pdf) (15 pages, code in Python and JavaScript) to read offline or print.
+> **PDF:** [Download the study guide](/notes/sde-program/01-introduction/02-high-level-design-the-basics.pdf) (11 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.
 
 ## Roadmap
 

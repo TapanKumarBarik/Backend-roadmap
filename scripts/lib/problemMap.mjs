@@ -243,11 +243,11 @@ function detailHtml(lecture, track, total, prev, next) {
   const where = [typeof lecture.number === 'number' ? `Lecture ${lecture.number} of ${total}` : 'Not scheduled yet', track.title, dayText(lecture.days)].filter(Boolean).join(' · ');
   const covers = lecture.cover.length ? `<h3>${lecture.written ? 'What it covers' : 'What it will cover'}</h3><ul>${lecture.cover.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : '';
   const pdf = lecture.pdf
-    ? ` <a class="pm-pdf" href="${esc(lecture.pdf.href)}" type="application/pdf" target="_blank" rel="noopener noreferrer">Download the PDF</a> <span class="pm-pdf-size">${esc(plural(lecture.pdf.pages, 'page'))}</span>`
+    ? ` <a class="pm-pdf" href="${esc(lecture.pdf.href)}" type="application/pdf" target="_blank" rel="noopener noreferrer">Download the study guide</a> <span class="pm-pdf-size">PDF, ${esc(plural(lecture.pdf.pages, 'page'))}</span>`
     : '';
   const notes = lecture.written && href
     ? `<article class="tool-card pm-notes pm-notes--ready"><p class="pm-soon"><span class="pm-chip pm-chip--ready">Ready</span> The notes for this lecture</p>${covers}<p class="pm-notes-foot"><a class="pm-read" href="${href}">Read the notes</a>${pdf}</p><p class="pm-notes-what">Diagrams, code in Python and JavaScript (the Python runs in the page), exercises with answers and a quiz.</p></article>`
-    : `<article class="tool-card pm-notes"><p class="pm-soon"><span class="pm-chip pm-chip--soon">Coming soon</span> The notes for this lecture</p>${covers}<p class="pm-notes-foot">The full notes, with diagrams and a PDF to download, are being written.${page ? ` ${page}.` : ''}</p></article>`;
+    : `<article class="tool-card pm-notes"><p class="pm-soon"><span class="pm-chip pm-chip--soon">Coming soon</span> The notes for this lecture</p>${covers}<p class="pm-notes-foot">The full notes, with diagrams, code you can run and, where it helps, a study guide to download, are being written.${page ? ` ${page}.` : ''}</p></article>`;
   const none = lecture.written
     ? '<p class="pm-none">This lecture sets no practice problems. Its notes have exercises with answers, and point to problems on the site to try.</p>'
     : '<p class="pm-none">This lecture does not set practice problems yet. They are added as its notes are written.</p>';

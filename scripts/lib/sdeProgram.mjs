@@ -2,8 +2,8 @@
 //
 // Every code example of a written lecture is a carousel with one slide per language of site.config.json -> sdeProgram.languages, in that order, each slide its
 // code and then a ```text block with what it prints. Adding a language there makes every example that lacks it a problem (npm run check:sde), so nothing is
-// half-translated by accident. Each written lecture also has a PDF (scripts/build/build-sde-pdfs.mjs), recorded in a manifest with a hash of the lecture it was
-// made from, so a changed lecture is known to need a new PDF.
+// half-translated by accident. A lecture that needs one also has a PDF: its study guide printed (scripts/build/build-sde-pdfs.mjs), recorded in a manifest with a
+// hash of the guide it was made from, so a changed guide is known to need a new PDF.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -124,6 +124,35 @@ export function languageProblems(markdown, languages = LANGUAGES) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------- PDFs
+//
+// A lecture's PDF is not the lecture printed: it is a study guide written for paper (STUDY-GUIDE.md in the lecture's folder, which the site does not show as a
+// page), that explains the ideas in depth with diagrams and pseudocode, never code in a language. A lecture without a guide (one that does not need it) has no PDF.
+
+/** A lecture's study guide, if it has one. */
+export const guidePath = (lectureFile) => path.join(path.dirname(lectureFile), SDE.pdf.guideFile);
+
+/** Fences a study guide may use: pseudocode, diagrams and plain text. Anything else is code in a language, which belongs in the lecture. */
+export const GUIDE_FENCES = new Set(['pseudo', 'mermaid', 'text', '']);
+
+/** The widest pseudocode line that prints without wrapping. */
+export const PSEUDO_WIDTH = 88;
+
+/** What is wrong with a study guide, as sentences: code in a language, a pseudocode line too wide to print, or no title. */
+export function guideProblems(markdown) {
+  const lines = String(markdown).replace(/\r\n/g, '\n').split('\n');
+  const problems = [];
+  if (!lines.some((l) => /^#\s+\S/.test(l))) problems.push('it has no "# Title" line');
+  for (const b of fencedBlocks(lines)) {
+    const lang = b.lang.toLowerCase();
+    if (!GUIDE_FENCES.has(lang)) problems.push(`line ${b.line}: a \`\`\`${lang} block; a study guide shows pseudocode only (\`\`\`pseudo), the code in a language stays in the lecture`);
+    if (lang === 'pseudo') {
+      b.body.split('\n').forEach((l, k) => {
+        if (l.length > PSEUDO_WIDTH) problems.push(`line ${b.line + 1 + k}: a pseudocode line of ${l.length} characters; at most ${PSEUDO_WIDTH} fit the printed page without wrapping`);
+      });
+    }
+  }
+  return problems;
+}
 
 /** Where a lecture's PDF is: `file` from the site's public folder (also its address on the site, with a leading slash), `abs` on disk. */
 export function pdfPathOf(key, publicRoot = PUBLIC_ROOT) {
@@ -131,17 +160,18 @@ export function pdfPathOf(key, publicRoot = PUBLIC_ROOT) {
   return { file, href: `/${file}`, abs: path.join(publicRoot, ...file.split('/')) };
 }
 
-// The download note at the top of a written lecture, written by the PDF builder. It is not part of what the PDF is made from.
-const PDF_NOTE = /^> \[!TIP\]\n> \*\*PDF:\*\* \[Download these notes\]\(\/[^)\s]+\.pdf\)[^\n]*\n(?:\n)?/m;
+// The download note at the top of a lecture that has a PDF, written by the PDF builder. Older builds wrote "Download these notes".
+const PDF_NOTE = /^> \[!TIP\]\n> \*\*PDF:\*\* \[Download [^\]\n]+\]\(\/[^)\s]+\.pdf\)[^\n]*\n(?:\n)?/m;
 
 /** The lecture without its PDF note. */
 export const stripPdfNote = (markdown) => String(markdown).replace(/\r\n/g, '\n').replace(PDF_NOTE, '');
 
-/** The PDF note for a lecture whose PDF has `pages` pages. */
-export function pdfNote(key, pages, languages = LANGUAGES) {
-  const langs = languages.map((l) => l.label);
-  const code = langs.length > 1 ? `, code in ${langs.slice(0, -1).join(', ')} and ${langs[langs.length - 1]}` : '';
-  return `> [!TIP]\n> **PDF:** [Download these notes](${pdfPathOf(key).href}) (${pages} page${pages === 1 ? '' : 's'}${code}) to read offline or print.\n`;
+/** Whether the lecture carries a PDF note. */
+export const hasPdfNote = (markdown) => PDF_NOTE.test(String(markdown).replace(/\r\n/g, '\n'));
+
+/** The PDF note for a lecture whose study guide prints to `pages` pages. */
+export function pdfNote(key, pages) {
+  return `> [!TIP]\n> **PDF:** [Download the study guide](${pdfPathOf(key).href}) (${pages} page${pages === 1 ? '' : 's'}): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.\n`;
 }
 
 /** The lecture with its PDF note (replacing an old one): under the line that says where the lecture sits ("**Track ..."), or else under the title. */
@@ -156,9 +186,9 @@ export function withPdfNote(markdown, note) {
   return lines.join('\n');
 }
 
-/** What the PDF is made from, as a short hash: the lecture (without its PDF note), the languages and the layout version. */
-export function sourceHash(markdown, languages = LANGUAGES, layoutVersion = SDE.pdf.layoutVersion) {
-  const data = JSON.stringify({ layoutVersion, languages: languages.map((l) => l.fence), markdown: stripPdfNote(markdown) });
+/** What a PDF is made from, as a short hash: the study guide, what its header says (`facts`) and the layout version. */
+export function sourceHash(guide, facts = {}, layoutVersion = SDE.pdf.layoutVersion) {
+  const data = JSON.stringify({ layoutVersion, facts, guide: String(guide).replace(/\r\n/g, '\n') });
   return crypto.createHash('sha256').update(data).digest('hex').slice(0, 16);
 }
 
@@ -172,9 +202,42 @@ export function loadPdfManifest(file = manifestPath()) {
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { lectures: {} };
 }
 
-/** A lecture's PDF: `current` (made from the lecture as it is), `stale` (the lecture changed since) or `missing`. */
-export function pdfStatus(lecture, markdown, manifest, publicRoot = PUBLIC_ROOT) {
+/** A guide's PDF: `current` (made from the guide as it is), `stale` (the guide changed since) or `missing`. */
+export function pdfStatus(lecture, guide, facts, manifest, publicRoot = PUBLIC_ROOT) {
   const entry = manifest.lectures?.[lecture.key];
   if (!entry || !fs.existsSync(pdfPathOf(lecture.key, publicRoot).abs)) return 'missing';
-  return entry.source === sourceHash(markdown) ? 'current' : 'stale';
+  return entry.source === sourceHash(guide, facts) ? 'current' : 'stale';
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------- the header of a guide
+
+/** Every lecture folder of the program, in order: [{ track, lecture, key, file }] (written or not). */
+export function allLectures(sdeRoot = path.join(CONTENT_ROOT, SDE_DIR)) {
+  const dirs = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && /^\d\d-/.test(e.name)).map((e) => e.name).sort() : []);
+  return dirs(sdeRoot).flatMap((track) => dirs(path.join(sdeRoot, track)).map((lecture) => ({ track, lecture, key: `${track}/${lecture}`, file: path.join(sdeRoot, track, lecture, 'README.md') })));
+}
+
+const titleOf = (file) => {
+  const line = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split(/\r?\n/).find((l) => /^#\s/.test(l)) : null;
+  return line ? line.replace(/^#\s+/, '').trim() : '';
+};
+
+/**
+ * What a guide's header and last line say about its lecture: `kicker` ("Track 01: Introduction · Lecture 2 of 182", from the lecture's own "**Track" line),
+ * `url` (the lecture's page) and `next` ("Lecture 3 · Low-Level Design: The Basics", the following lecture, or '' for the last).
+ */
+export function guideFacts(lecture, sdeRoot = path.join(CONTENT_ROOT, SDE_DIR)) {
+  const readme = fs.readFileSync(lecture.file, 'utf8');
+  const track = /^\*\*(Track [^*]+?)\*\*/m.exec(readme);
+  const kicker = track ? track[1].split(' · ').filter((p) => /^(Track|Lecture)\b/.test(p)).join(' · ') : '';
+  const all = allLectures(sdeRoot);
+  const at = all.findIndex((l) => l.key === lecture.key);
+  const next = at >= 0 && all[at + 1] ? all[at + 1] : null;
+  const number = /Lecture (\d+) of/.exec(kicker);
+  const nextTitle = next ? titleOf(next.file) : '';
+  return {
+    kicker,
+    url: `${config.site.url.replace(/\/$/, '')}${lectureUrl(lecture.key)}`,
+    next: next && nextTitle ? `${number ? `Lecture ${Number(number[1]) + 1} · ` : ''}${nextTitle}` : ''
+  };
 }

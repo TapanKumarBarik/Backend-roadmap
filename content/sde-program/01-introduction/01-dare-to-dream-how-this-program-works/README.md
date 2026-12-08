@@ -2,9 +2,6 @@
 
 **Track 01: Introduction · Lecture 1 of 182 · Day 1** · Prerequisites: none
 
-> [!TIP]
-> **PDF:** [Download these notes](/notes/sde-program/01-introduction/01-dare-to-dream-how-this-program-works.pdf) (13 pages, code in Python and JavaScript) to read offline or print.
-
 ## Roadmap
 
 This is the first lecture of the SDE Program: 14 tracks and 182 lectures that take you from your first loop over an array to designing systems for millions of users. Before any code, this lecture answers three questions: how the program is laid out, how to study it so that it sticks, and what the interviews you are preparing for actually look like.
