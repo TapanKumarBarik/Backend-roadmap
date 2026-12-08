@@ -15,7 +15,8 @@ Cloudflare, backed by one SQLite database. **The lessons never touch the databas
 
 ```text
 content/        what the author writes
-                  backend/ system-design/ genai/ learn/ lld/   the five curricula, one README.md per module
+                  backend/ system-design/ ml/ neural-networks/ genai/ learn/ lld/ knowledge-graphs/ sde-program/
+                               the nine curricula, one README.md per module
                   practice/    quizzes, exercises, interview sets and coding problems (JSON)
                   paths.json   the learning paths      videos.json   the channel's videos and the module each belongs to
                   seo.json     titles and descriptions that override the generated ones
@@ -37,10 +38,10 @@ screenshots/    local development screenshots, git-ignored (see "Screenshots")
 
 `functions/` has to be at the root because Cloudflare looks there; the code lives in `api/` so each entry stays a few lines.
 
-## The library: five areas, tracks, modules
+## The library: nine areas, tracks, modules
 
 A **module** is one lesson: `content/<curriculum>/<track>/<module>/README.md`. A **track** is a folder of modules; a **curriculum** is a
-folder of tracks (`lld` has modules straight under it). The library is shown to readers as five **areas**, one per curriculum, and
+folder of tracks (`lld` has modules straight under it). The library is shown to readers as nine **areas**, one per curriculum, and
 `site.config.json -> content.areas` is the one place that describes them: the name, a short name for the switcher, a line about it,
 and how its tracks are **grouped under headings** ("The request path", "Data and speed"...). That one entry feeds the home page's
 library cards, the tree, the area switcher, breadcrumbs, page titles and share cards, so an area is called the same thing everywhere.
