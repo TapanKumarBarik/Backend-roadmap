@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, CONTENT_ROOT } from './config.mjs';
 import { CODE_TOPICS, CODE_SHELVES } from '../../webapp/src/config/code.js';
+import { iconKeyFor, iconUse, iconSprite } from './problemMapIcons.mjs';
 
 const DOCS = path.join(ROOT, 'docs', 'practice-import');
 export const PROBLEM_MAP_FILE = path.join(DOCS, 'problem-map.json');
@@ -60,13 +61,15 @@ export function splitName(raw) {
 }
 
 /**
- * The map in program order: for each track, each lecture with the problems of its days, in the order the days set them. `unresolved` is every day's problem the map has no entry for,
- * `unscheduled` every problem of the map no day sets. A problem that comes back on a later day is listed again there.
+ * The map in program order: for each track, each lecture (numbered 1, 2, 3 ... across the whole program, whether or not it sets problems) with what it covers and the problems of its
+ * days, in the order the days set them. `unresolved` is every day's problem the map has no entry for, `unscheduled` every problem of the map no day sets. A problem that comes
+ * back on a later day is listed again there.
  */
 export function buildProgram(map, { byDay, blueprint, lectureDirs = {} }) {
   const byTitle = new Map(map.problems.map((p) => [normTitle(p.title), p]));
   const seen = new Set();
   const unresolved = [];
+  let number = 0;
   const tracks = (blueprint.tracks || []).map((t) => ({
     dir: t.dir, title: t.title, group: t.group, blurb: t.blurb,
     lectures: (t.modules || []).map((mod, i) => {
@@ -80,7 +83,8 @@ export function buildProgram(map, { byDay, blueprint, lectureDirs = {} }) {
           seen.add(problem.slug);
         }
       }
-      return { title: mod.title, days: mod.days || [], dir: (lectureDirs[t.dir] || [])[i] || null, problems };
+      number += 1;
+      return { number, title: mod.title, days: mod.days || [], cover: (mod.cover || []).filter(isText), dir: (lectureDirs[t.dir] || [])[i] || null, problems };
     })
   }));
   return { tracks, unresolved, unscheduled: map.problems.filter((p) => !seen.has(p.slug)) };
@@ -142,29 +146,19 @@ export function topicOrderOf(map) {
 
 export function problemMapStats(map, program) {
   const list = map.problems;
-  const lectures = program ? program.tracks.flatMap((t) => t.lectures).filter((l) => l.problems.length) : [];
+  const all = program ? program.tracks.flatMap((t) => t.lectures) : [];
+  const lectures = all.filter((l) => l.problems.length);
   return {
     total: list.length, onSite: list.filter((p) => p.status === 'exists').length, soon: list.filter((p) => p.status !== 'exists').length,
-    topics: new Set(list.map((p) => p.site_topic)).size, lectures: lectures.length, entries: lectures.reduce((n, l) => n + l.problems.length, 0)
+    topics: new Set(list.map((p) => p.site_topic)).size, allLectures: all.length, lectures: lectures.length, entries: lectures.reduce((n, l) => n + l.problems.length, 0)
   };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------------- the page
 
-const ICON = {
-  code: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/>',
-  quiz: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/>',
-  design: '<rect x="3" y="4" width="7" height="6"/><rect x="14" y="14" width="7" height="6"/><path d="M10 7h4v10"/>'
-};
-const icon = (kind) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[kind] || ICON.code}</svg>`;
 /** The strip of a lecture: one mark for each problem, filled more for a harder one. */
-const strip = (problems) => `<span class="pm-strip" aria-hidden="true">${problems.slice(0, 12).map(({ problem: p }) => `<i class="pm-mark pm-mark--${slugOf(p.difficulty)}"></i>`).join('')}</span>`;
-const dominantKind = (problems) => {
-  const n = {};
-  for (const { problem: p } of problems) n[p.kind] = (n[p.kind] || 0) + 1;
-  return Object.entries(n).sort((a, b) => b[1] - a[1])[0][0];
-};
-const dayText = (days) => (days.length === 1 ? `Day ${days[0]}` : `Days ${days[0]} to ${days[days.length - 1]}`);
+const strip = (problems) => (problems.length ? `<span class="pm-strip" aria-hidden="true">${problems.slice(0, 12).map(({ problem: p }) => `<i class="pm-mark pm-mark--${slugOf(p.difficulty)}"></i>`).join('')}</span>` : '');
+const dayText = (days) => (!days.length ? '' : days.length === 1 ? `Day ${days[0]}` : `Days ${days[0]} to ${days[days.length - 1]}`);
 
 // The map's descriptions are written for the people who fill it in, and some carry their working notes ("exact question not visible", "only the title is visible", "(likely ...)").
 // A reader of the page should not see those: they are taken out here (the file is left as its keepers wrote it), and a problem left with nothing says its statement is being written.
@@ -203,27 +197,45 @@ function itemHtml({ problem: p, day, companies, again }, n) {
   ].filter(Boolean).join('');
 }
 
-/** One lecture as a row that opens: its number, what it is, the day, how many problems and how hard, then the problems in order. */
-function lectureHtml(lecture, track, index) {
+/** A lecture as a block on the overview: its number, its icon, its name, the day, how many problems and how hard, and how many are on the site. It opens the lecture's own view (#lecture-N). */
+function cardHtml(lecture, label) {
   const n = lecture.problems.length;
   const on = lecture.problems.filter(({ problem }) => problem.status === 'exists').length;
-  const page = lecture.dir ? `<p class="pm-page"><a href="/${SDE_DIR}/${esc(track.dir)}/${esc(lecture.dir)}/">The lecture page</a> · ${esc(track.title)}</p>` : '';
+  const meta = [dayText(lecture.days), n ? plural(n, 'problem') : 'No problems yet'].filter(Boolean).join(' · ');
   return [
-    `<li class="pm-lecture"><details class="pm-mod" id="lecture-${index}" data-lecture="${index}">`,
-    '<summary>',
-    `<span class="pm-idx" aria-hidden="true">${two(index)}</span>`,
-    `<span class="pm-tile" aria-hidden="true">${icon(dominantKind(lecture.problems))}</span>`,
-    `<span class="pm-mtext"><span class="pm-mtitle">${esc(lecture.title)}</span><span class="pm-code">${esc(dayText(lecture.days))}${on ? ` · ${on} on the site` : ''}</span></span>`,
-    strip(lecture.problems),
-    `<span class="pm-count" aria-label="${esc(plural(n, 'problem'))}">${n}</span>`,
-    '<span class="pm-chev" aria-hidden="true"></span>',
-    '</summary>',
-    `<div class="pm-body">${page}<ol class="pm-problems">${lecture.problems.map((e, i) => itemHtml(e, i + 1)).join('\n')}</ol></div>`,
-    '</details></li>'
+    `<li class="pm-cell"><a class="pm-card${n ? '' : ' pm-card--empty'}" href="#lecture-${lecture.number}" data-lecture="${lecture.number}">`,
+    `<span class="pm-card-top"><span class="pm-tile" aria-hidden="true">${iconUse(iconKeyFor(lecture.title))}</span><span class="pm-idx">${label}</span></span>`,
+    `<span class="pm-ctitle">${esc(lecture.title)}</span>`,
+    `<span class="pm-cmeta">${esc(meta)}</span>`,
+    n ? `<span class="pm-card-foot">${strip(lecture.problems)}${on ? `<span class="pm-chip pm-chip--site">${on} on the site</span>` : ''}</span>` : '<span class="pm-card-foot"><span class="pm-chip pm-chip--soon">Notes coming soon</span></span>',
+    '</a></li>'
   ].join('');
 }
 
-/** The page's list: totals, filters, then each track with its lectures in order, then the problems no lecture sets yet. */
+const pagerLink = (lecture, which) => (lecture
+  ? `<a class="pm-pager-${which}" href="#lecture-${lecture.number}" rel="${which === 'prev' ? 'prev' : 'next'}"><span class="pm-pager-label">${which === 'prev' ? 'Previous lecture' : 'Next lecture'}</span><span class="pm-pager-title">${esc(lecture.title)}</span></a>`
+  : '<span></span>');
+
+/** A lecture's own view: where it sits, what it will cover (its notes are being written), its questions in order, and the lectures either side of it. */
+function detailHtml(lecture, track, total, prev, next) {
+  const n = lecture.problems.length;
+  const page = lecture.dir ? `<a href="/${SDE_DIR}/${esc(track.dir)}/${esc(lecture.dir)}/">Open the lecture page</a>` : '';
+  const where = [typeof lecture.number === 'number' ? `Lecture ${lecture.number} of ${total}` : 'Not scheduled yet', track.title, dayText(lecture.days)].filter(Boolean).join(' · ');
+  const covers = lecture.cover.length ? `<h3>What it will cover</h3><ul>${lecture.cover.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : '';
+  return [
+    `<section class="pm-detail" id="lecture-${lecture.number}" data-lecture="${lecture.number}" aria-labelledby="h-lecture-${lecture.number}">`,
+    '<p class="pm-crumb"><a class="pm-back" href="#lectures">&larr; All lectures</a></p>',
+    `<header class="pm-dhead"><span class="pm-tile pm-tile--big" aria-hidden="true">${iconUse(iconKeyFor(lecture.title))}</span><div><p class="pm-eyebrow">${esc(where)}</p><h2 id="h-lecture-${lecture.number}" tabindex="-1">${esc(lecture.title)}</h2></div></header>`,
+    `<article class="tool-card pm-notes"><p class="pm-soon"><span class="pm-chip pm-chip--soon">Coming soon</span> The notes for this lecture</p>${covers}<p class="pm-notes-foot">The full notes, with diagrams and a PDF to download, are being written.${page ? ` ${page}.` : ''}</p></article>`,
+    `<h3 class="pm-qhead">Questions${n ? ` <span class="pm-qcount">${n}</span>` : ''}</h3>`,
+    '<p class="pm-filter-note" hidden></p>',
+    n ? `<ol class="pm-problems">${lecture.problems.map((e, i) => itemHtml(e, i + 1)).join('\n')}</ol>` : '<p class="pm-none">This lecture does not set practice problems yet. They are added as its notes are written.</p>',
+    `<nav class="pm-pager" aria-label="Other lectures">${pagerLink(prev, 'prev')}${pagerLink(next, 'next')}</nav>`,
+    '</section>'
+  ].join('\n');
+}
+
+/** The page's list: totals and filters, then a block for every lecture of each track, in order, and below them each lecture's own view (shown when its block is opened). */
 export function problemMapHtml(map, program) {
   if (!map.problems.length) return '';
   const labels = topicLabelsOf();
@@ -238,7 +250,7 @@ export function problemMapHtml(map, program) {
     select('pm-status', 'Status', [option('', 'Everything'), option('exists', 'On the site'), option('todo', 'Coming soon')]),
     select('pm-difficulty', 'Difficulty', [option('', 'Any'), ...DIFFICULTIES.map((d) => option(d, d))]),
     select('pm-kind', 'Kind', [option('', 'Any'), ...Object.entries(KINDS).map(([k, v]) => option(k, v))]),
-    '<div class="pm-actions"><button type="button" class="tool-btn pm-open-all">Open all</button> <button type="button" class="tool-btn pm-close-all">Close all</button> <button type="button" class="tool-btn pm-clear" hidden>Clear the filters</button></div>',
+    '<div class="pm-actions"><button type="button" class="tool-btn pm-clear" hidden>Clear the filters</button></div>',
     '</div>',
     `<p class="pm-count-line" id="pm-count" role="status" aria-live="polite">Showing all ${stats.total.toLocaleString('en-US')}</p>`,
     '<p class="pm-empty" id="pm-empty" hidden>No problem matches. Clear a filter, or search for something else.</p>'
@@ -246,27 +258,31 @@ export function problemMapHtml(map, program) {
 
   // the group a track belongs to, above its name, unless the name already says it ("Problem Solving Foundations 1" in "Problem solving foundations")
   const eyebrow = (t) => (t.group && !normTitle(t.title).startsWith(normTitle(t.group)) ? t.group : '');
-  let index = 0;
+  const all = program.tracks.flatMap((t) => t.lectures.map((lecture) => ({ lecture, track: t })));
   const trackHtml = (t) => {
-    const lectures = t.lectures.filter((l) => l.problems.length);
-    if (!lectures.length) return '';
-    const n = lectures.reduce((sum, l) => sum + l.problems.length, 0);
+    if (!t.lectures.length) return '';
+    const n = t.lectures.reduce((sum, l) => sum + l.problems.length, 0);
     return [
       `<section class="pm-track" id="track-${esc(t.dir)}" aria-labelledby="h-${esc(t.dir)}">`,
       `<header class="pm-track-head">${eyebrow(t) ? `<p class="pm-eyebrow">${esc(eyebrow(t))}</p>` : ''}<h2 id="h-${esc(t.dir)}">${esc(t.title)}</h2>`,
-      `<p class="pm-tstats">${esc(plural(lectures.length, 'lecture'))} · ${esc(plural(n, 'problem'))} to solve</p></header>`,
-      `<ol class="pm-lectures">${lectures.map((l) => lectureHtml(l, t, (index += 1))).join('\n')}</ol>`,
+      `<p class="pm-tstats">${esc(plural(t.lectures.length, 'lecture'))} · ${esc(n ? `${plural(n, 'problem')} to solve` : 'no problems yet')}</p></header>`,
+      `<ul class="pm-grid">${t.lectures.map((l) => cardHtml(l, two(l.number))).join('\n')}</ul>`,
       '</section>'
     ].join('\n    ');
   };
+  const more = { number: 'more', title: 'Waiting for a lecture', days: [], cover: ['Problems no lecture sets yet, to practise any time'], dir: null, problems: program.unscheduled.map((p) => ({ problem: p, day: '', companies: p.companies || [], again: false })) };
   const rest = program.unscheduled.length ? [[
     '<section class="pm-track" id="track-more" aria-labelledby="h-more">',
     '<header class="pm-track-head"><p class="pm-eyebrow">Not scheduled yet</p><h2 id="h-more">More problems</h2>',
     `<p class="pm-tstats">${esc(plural(program.unscheduled.length, 'problem'))} no lecture sets yet</p></header>`,
-    `<ol class="pm-lectures"><li class="pm-lecture"><details class="pm-mod" id="lecture-more" data-lecture="more"><summary><span class="pm-idx" aria-hidden="true">··</span><span class="pm-tile" aria-hidden="true">${icon('code')}</span><span class="pm-mtext"><span class="pm-mtitle">Waiting for a lecture</span><span class="pm-code">Practice any time</span></span><span class="pm-count">${program.unscheduled.length}</span><span class="pm-chev" aria-hidden="true"></span></summary>`,
-    `<div class="pm-body"><ol class="pm-problems">${program.unscheduled.map((p, i) => itemHtml({ problem: p, day: '', companies: p.companies || [], again: false }, i + 1)).join('\n')}</ol></div></details></li></ol>`,
+    `<ul class="pm-grid">${cardHtml(more, '··')}</ul>`,
     '</section>'
   ].join('\n    ')] : [];
-  const totals = `<p class="tool-note pm-totals">${esc(plural(stats.total, 'problem'))} in ${esc(plural(stats.lectures, 'lecture'))}, in the order of the program · ${esc(plural(stats.onSite, 'problem'))} on the site now · ${esc(plural(stats.soon, 'problem'))} to come</p>`;
-  return [totals, toolbar, ...program.tracks.map(trackHtml).filter(Boolean), ...rest].join('\n\n    ');
+  const details = all.map(({ lecture, track }, i) => detailHtml(lecture, track, all.length, all[i - 1]?.lecture, all[i + 1]?.lecture));
+  if (program.unscheduled.length) details.push(detailHtml(more, { dir: '', title: 'More problems' }, all.length, null, null));
+  const totals = `<p class="tool-note pm-totals">${esc(plural(stats.allLectures, 'lecture'))}, in the order of the program · ${esc(plural(stats.total, 'problem'))}, ${stats.onSite.toLocaleString('en-US')} on the site now and ${stats.soon.toLocaleString('en-US')} to come</p>`;
+  return [
+    `<div class="pm-overview" id="lectures">`, iconSprite(), totals, toolbar, ...program.tracks.map(trackHtml).filter(Boolean), ...rest, '</div>',
+    `<div class="pm-details">${details.join('\n\n')}</div>`
+  ].join('\n\n    ');
 }

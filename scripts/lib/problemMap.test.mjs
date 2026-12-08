@@ -14,7 +14,7 @@ const program = (m) => buildProgram(m, {
     5: [{ name: 'Big O', type: 'Objective', difficulty: 'Easy' }]
   },
   blueprint: { tracks: [
-    { dir: '01-intro', title: 'Intro', group: 'Start here', blurb: 'b', modules: [{ title: 'Hashing', days: [2, 3] }, { title: 'Nothing to solve', days: [4] }] },
+    { dir: '01-intro', title: 'Intro', group: 'Start here', blurb: 'b', modules: [{ title: 'Hashing', days: [2, 3], cover: ['Hash maps and sets', 'Counting with a map'] }, { title: 'Nothing to solve', days: [4] }] },
     { dir: '02-more', title: 'More', group: 'Later', blurb: 'b', modules: [{ title: 'Complexity', days: [5] }] }
   ] },
   lectureDirs: { '01-intro': ['01-hashing', '02-nothing'], '02-more': ['01-complexity'] }
@@ -38,6 +38,9 @@ test('the program lists each lecture\'s problems in the order its days set them,
   assert.deepEqual(hashing.map((e) => e.day), [2, 2, 3], 'each with the day that set it');
   assert.deepEqual(hashing[0].companies, ['Acme', 'Google', 'Amazon'], 'the companies of the map and of the day, once each');
   assert.deepEqual(hashing.map((e) => e.again), [false, false, true], 'Two Sum comes back on day 3');
+  assert.deepEqual(p.tracks.flatMap((t) => t.lectures.map((l) => l.number)), [1, 2, 3], 'lectures are numbered across the whole program, with or without problems');
+  assert.deepEqual(p.tracks[0].lectures[0].cover, ['Hash maps and sets', 'Counting with a map']);
+  assert.deepEqual(p.tracks[0].lectures[1].cover, [], 'a lecture with no cover list has an empty one');
   assert.deepEqual(p.unscheduled.map((x) => x.slug), ['loose'], 'a problem no day sets');
   assert.deepEqual(p.unresolved, []);
   const stray = buildProgram(m, { byDay: { 2: [{ name: 'Not In The Map', type: 'Code', difficulty: 'Easy' }] }, blueprint: { tracks: [{ dir: 'a', title: 'A', modules: [{ title: 'T', days: [2] }] }] } });
@@ -73,28 +76,49 @@ test('the real map, days and blueprint agree with each other and with the site: 
   const p = buildProgram(real, loadProgram());
   assert.deepEqual(validateProblemMap(real, { codeSlugs: loadCodeSlugs(), program: p }), []);
   assert.ok(problemMapStats(real, p).lectures > 50, 'many lectures have problems');
+  const all = p.tracks.flatMap((t) => t.lectures);
+  assert.deepEqual(all.map((l) => l.number), all.map((_, i) => i + 1), 'numbered 1, 2, 3 ... with no gap');
+  assert.ok(all.length > problemMapStats(real, p).lectures, 'the lectures without problems are in the program too');
 });
 
-test('the page lists the lectures in order with their problems, links only the ones on the site, and escapes everything', () => {
+test('the page has a block for every lecture in order, a view for each with its questions, links only the problems on the site, and escapes everything', () => {
   const m = sample();
   m.problems[3].title = 'Loose <End> & "more"'; // the one no day sets, listed at the end
   m.problems[3].description = 'A "quoted" <b>bold</b> one.';
   const html = problemMapHtml(m, program(m));
-  assert.equal((html.match(/<details class="pm-mod"/g) || []).length, 3, 'two lectures with problems, and the one no lecture sets');
+  assert.equal((html.match(/<a class="pm-card/g) || []).length, 4, 'a block for each of the three lectures, empty or not, and for the problems no lecture sets');
+  assert.equal((html.match(/<section class="pm-detail"/g) || []).length, 4, 'and a view for each');
   assert.equal((html.match(/<section class="pm-track"/g) || []).length, 3, 'two tracks, and the problems still to schedule');
-  assert.ok(!html.includes('Nothing to solve'), 'a lecture with no problems is not listed');
-  const at = (title) => html.indexOf(`<span class="pm-mtitle">${title}</span>`);
-  assert.ok(at('Hashing') > 0 && at('Hashing') < at('Complexity') && at('Complexity') < at('Waiting for a lecture'), 'in the order of the program');
-  assert.match(html, /<span class="pm-idx" aria-hidden="true">01<\/span>[\s\S]*<span class="pm-idx" aria-hidden="true">02<\/span>/, 'lectures are numbered in sequence');
-  assert.match(html, /<span class="pm-code">Days 2 to 3 · 1 on the site<\/span>/);
+  const at = (title) => html.indexOf(`<span class="pm-ctitle">${title}</span>`);
+  assert.ok(at('Hashing') > 0 && at('Hashing') < at('Nothing to solve') && at('Nothing to solve') < at('Complexity') && at('Complexity') < at('Waiting for a lecture'), 'in the order of the program');
+  assert.match(html, /<span class="pm-idx">01<\/span>[\s\S]*<span class="pm-idx">02<\/span>[\s\S]*<span class="pm-idx">03<\/span>/, 'numbered in sequence, a lecture with no problems too');
+  assert.match(html, /<a class="pm-card" href="#lecture-1" data-lecture="1">/);
+  assert.match(html, /<a class="pm-card pm-card--empty" href="#lecture-2" data-lecture="2">/, 'a lecture with no problems is a quiet block');
+  assert.match(html, /<span class="pm-cmeta">Days 2 to 3 · 3 problems<\/span>/);
+  assert.match(html, /<span class="pm-cmeta">Day 4 · No problems yet<\/span>/);
+  assert.match(html, /<span class="pm-chip pm-chip--site">1 on the site<\/span>/);
+  assert.match(html, /<span class="pm-chip pm-chip--soon">Notes coming soon<\/span>/);
+  assert.match(html, /<use href="#pmi-hash"\/>/, 'each block draws the icon its title earns');
+  assert.match(html, /<symbol id="pmi-hash" viewBox="0 0 24 24">/, 'from a sprite the page defines once');
+  const hashing = html.slice(html.indexOf('<section class="pm-detail" id="lecture-1"'), html.indexOf('<section class="pm-detail" id="lecture-2"'));
+  assert.match(hashing, /Lecture 1 of 3 · Intro · Days 2 to 3/);
+  assert.match(hashing, /<li>Hash maps and sets<\/li><li>Counting with a map<\/li>/, 'what the lecture will cover');
+  assert.match(hashing, /Coming soon<\/span> The notes for this lecture/);
+  assert.match(hashing, /<a href="\/sde-program\/01-intro\/01-hashing\/">Open the lecture page<\/a>/);
+  assert.match(hashing, /<h3 class="pm-qhead">Questions <span class="pm-qcount">3<\/span><\/h3>/);
+  assert.match(hashing, /<a class="pm-pager-next" href="#lecture-2" rel="next">/);
+  assert.doesNotMatch(hashing, /pm-pager-prev/, 'the first lecture has no previous one');
+  const nothing = html.slice(html.indexOf('<section class="pm-detail" id="lecture-2"'), html.indexOf('<section class="pm-detail" id="lecture-3"'));
+  assert.match(nothing, /This lecture does not set practice problems yet/);
+  assert.match(nothing, /<a class="pm-pager-prev" href="#lecture-1" rel="prev">[\s\S]*<a class="pm-pager-next" href="#lecture-3" rel="next">/);
+  assert.match(html, /<section class="pm-detail" id="lecture-more"/, 'and the problems no lecture sets have a view');
   assert.match(html, /<a class="pm-title" href="\/practice\/code\/lru-cache\/">LRU Cache<\/a>/);
   assert.equal((html.match(/<a class="pm-title"/g) || []).length, 1, 'only the problem on the site is a link');
-  assert.match(html, /<a href="\/sde-program\/01-intro\/01-hashing\/">The lecture page<\/a>/);
   assert.match(html, /Loose &lt;End&gt; &amp; &quot;more&quot;/);
   assert.doesNotMatch(html, /<b>bold<\/b>|<End>/, 'nothing from the map becomes markup');
   assert.match(html, /Day 2 · Asked at Acme, Google, Amazon/);
   assert.match(html, /Day 3 · Comes back from an earlier day/);
-  assert.match(html, /4 problems in 2 lectures, in the order of the program · 1 problem on the site now · 3 problems to come/);
+  assert.match(html, /3 lectures, in the order of the program · 4 problems, 1 on the site now and 3 to come/);
   assert.match(html, /<option value="complexity-analysis">Complexity analysis<\/option>/);
   assert.equal(problemMapHtml({ problems: [] }, { tracks: [], unscheduled: [] }), '');
 });
@@ -103,7 +127,7 @@ test('the topic order and names, and the totals', () => {
   const m = map(problem({ site_topic: 'system-design' }), problem({ slug: 'a', site_topic: 'python-fundamentals' }));
   assert.deepEqual(topicOrderOf(m), ['python-fundamentals', 'system-design']);
   assert.equal(topicLabelsOf()['arrays-and-hashing'], 'Arrays & hashing');
-  assert.deepEqual(problemMapStats(m), { total: 2, onSite: 0, soon: 2, topics: 2, lectures: 0, entries: 0 });
+  assert.deepEqual(problemMapStats(m), { total: 2, onSite: 0, soon: 2, topics: 2, allLectures: 0, lectures: 0, entries: 0 });
 });
 
 test("the notes the map's keepers write to themselves do not reach the page, and nothing else in a description is touched", () => {

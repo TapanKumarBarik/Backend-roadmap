@@ -1,5 +1,6 @@
-// The practice problem map (/practice/problem-map/): the program's lectures in order and numbered, each opening to its problems in the order its days set them; filters that live in the
-// address; a problem on the site is a link to it; the Practice Center leads to the page. Runs against the built site (npm run preview).
+// The practice problem map (/practice/problem-map/): a block for every lecture of the program, in order and numbered; a block opens that lecture's own view (its notes, still to come,
+// and its questions in the order its days set them) and back leads to the blocks where they were; filters that live in the address; a problem on the site is a link to it; the
+// Practice Center leads to the page. Runs against the built site (npm run preview).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { answerApiInProcess, launchBrowser, openPage } from './support.mjs';
@@ -9,7 +10,8 @@ import practiceContent from '../../api/generated/practice-content.json' with { t
 const PAGE = '/practice/problem-map/';
 const map = loadProblemMap();
 const program = buildProgram(map, loadProgram());
-const lectures = program.tracks.flatMap((t) => t.lectures).filter((l) => l.problems.length);
+const all = program.tracks.flatMap((t) => t.lectures);
+const withProblems = all.filter((l) => l.problems.length);
 const onSite = map.problems.filter((p) => p.status === 'exists');
 const two = (n) => String(n).padStart(2, '0');
 
@@ -21,64 +23,104 @@ async function open(query = '', options = {}) {
   const { context, page, goto, problems } = await openPage(browser, PAGE + query, { withCsp: true, width: 1280, height: 900, ...options });
   await answerApiInProcess(context, { email: null });
   await goto();
-  await page.locator('.pm-mod').first().waitFor({ state: 'attached' }); // attached, not visible: with a filter in the address the first lecture may be hidden
+  await page.locator('.pm-card').first().waitFor({ state: 'attached' }); // attached, not visible: with a filter in the address the first block may be hidden
   return { context, page, problems };
 }
 const count = (page) => page.locator('#pm-count').innerText();
 const unique = (page) => page.evaluate(() => new Set([...document.querySelectorAll('.pm-item:not([hidden])')].map((el) => el.dataset.slug)).size);
 
-test('the lectures come in the order of the program, numbered in sequence, and one opens to its problems in the order its days set them', async () => {
+test('a block for every lecture in the order of the program, numbered in sequence; one opens its own view, and back leads to where the reader was', async () => {
   const { context, page, problems } = await open();
   assert.equal(await count(page), `Showing all ${map.problems.length} problems`);
-  const idx = await page.locator('.pm-lecture .pm-idx').allInnerTexts();
-  assert.deepEqual(idx.slice(0, lectures.length), lectures.map((_, i) => two(i + 1)), 'numbered 01, 02, 03 ... with no gap');
-  const titles = await page.locator('.pm-lecture .pm-mtitle').allInnerTexts();
-  assert.deepEqual(titles.slice(0, lectures.length), lectures.map((l) => l.title), 'the titles are the program\'s, in its order');
-  assert.ok(await page.locator('.pm-lecture:first-child .pm-code').first().innerText().then((t) => /^Days? \d+/.test(t)), 'each says which day it is');
+  assert.equal(await page.locator('.pm-card:not(.pm-card--empty)').count() >= withProblems.length, true);
+  const idx = await page.locator('.pm-card .pm-idx').allInnerTexts();
+  assert.deepEqual(idx.slice(0, all.length), all.map((_, i) => two(i + 1)), 'numbered 01, 02, 03 ... with no gap, a lecture with no problems too');
+  const titles = await page.locator('.pm-card .pm-ctitle').allInnerTexts();
+  assert.deepEqual(titles.slice(0, all.length), all.map((l) => l.title), "the titles are the program's, in its order");
+  assert.equal(await page.locator('.pm-card--empty').count(), all.length - withProblems.length, 'a lecture with no problems is a quiet block');
+  assert.equal(await page.locator('.pm-card svg use').count() >= all.length, true, 'every block has its icon');
+  assert.equal(await page.locator('#lecture-5').isVisible(), false, "a lecture's own view is not shown with the blocks");
 
-  const second = page.locator('.pm-mod').nth(1);
-  assert.equal(await second.evaluate((d) => d.open), false, 'a lecture starts closed');
-  await second.locator('summary').click();
-  assert.equal(await second.evaluate((d) => d.open), true);
-  assert.deepEqual(await second.locator('.pm-title').allInnerTexts(), lectures[1].problems.map((e) => e.problem.title), 'its problems, in the order its days set them');
-  assert.deepEqual(await second.locator('.pm-n').allInnerTexts(), lectures[1].problems.map((_, i) => String(i + 1)), 'numbered from 1');
-  assert.equal(await second.locator('.pm-count').innerText(), String(lectures[1].problems.length), 'and the row says how many');
+  // open a lecture that sets problems, scrolled down the page
+  const target = withProblems[3];
+  await page.locator(`.pm-card[data-lecture="${target.number}"]`).scrollIntoViewIfNeeded();
+  const before = await page.evaluate(() => window.scrollY);
+  await page.locator(`.pm-card[data-lecture="${target.number}"]`).click();
+  const view = page.locator(`#lecture-${target.number}`);
+  await view.waitFor({ state: 'visible' });
+  assert.equal(new URL(page.url()).hash, `#lecture-${target.number}`);
+  assert.equal(await page.locator('.pm-overview').isVisible(), false, 'the blocks give way to the lecture');
+  assert.equal(await view.locator('h2').textContent(), target.title);
+  assert.match(await view.locator('.pm-eyebrow').innerText(), new RegExp(`Lecture ${target.number} of ${all.length}`, 'i'));
+  assert.match(await page.title(), new RegExp(target.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'the tab says which lecture');
+  assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.tagName), 'H2', 'the heading has focus');
+  assert.match(await view.locator('.pm-notes').innerText(), /Coming soon/);
+  assert.deepEqual(await view.locator('.pm-notes li').allInnerTexts(), target.cover, 'what the lecture will cover is what the program says');
+  assert.deepEqual(await view.locator('.pm-title').allInnerTexts(), target.problems.map((e) => e.problem.title), 'its questions, in the order its days set them');
+  assert.deepEqual(await view.locator('.pm-n').allInnerTexts(), target.problems.map((_, i) => String(i + 1)), 'numbered from 1');
+  assert.equal(await view.locator('.pm-qcount').innerText(), String(target.problems.length));
 
-  await page.locator('.pm-open-all').click();
-  assert.equal(await page.locator('.pm-mod:not([open])').count(), 0, 'Open all opens every lecture');
-  await page.locator('.pm-close-all').click();
-  assert.equal(await page.locator('.pm-mod[open]').count(), 0, 'Close all closes them');
+  // the next lecture, then back to the blocks: the page is where it was and the block has focus
+  await view.locator('a.pm-pager-next').click();
+  await page.locator(`#lecture-${target.number + 1}`).waitFor({ state: 'visible' });
+  await page.locator(`#lecture-${target.number + 1} .pm-back`).click();
+  await page.locator('.pm-overview').waitFor({ state: 'visible' });
+  await page.waitForFunction((y) => Math.abs(window.scrollY - y) < 5, before, { timeout: 5000 });
+  assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.classList.contains('pm-card')), true, 'back on the blocks, the block that was opened has focus');
+
+  // a lecture with no problems has a view too
+  const empty = all.find((l) => !l.problems.length);
+  await page.locator(`.pm-card[data-lecture="${empty.number}"]`).click();
+  const quiet = page.locator(`#lecture-${empty.number}`);
+  await quiet.waitFor({ state: 'visible' });
+  assert.match(await quiet.innerText(), /does not set practice problems yet/);
   assert.deepEqual(problems.filter((p) => !/502|Failed to load resource/.test(p)), [], 'nothing is blocked by the real policy');
   await context.close();
 });
 
 test('no working note of the people who fill the map in reaches the page', async () => {
   const { context, page } = await open();
-  const text = await page.locator('main').innerText();
+  const text = await page.evaluate(() => document.querySelector('main').textContent);
   assert.doesNotMatch(text, /not visible|only the title is visible|Need more info/i);
   await context.close();
 });
 
-test('a filter leaves only the problems that match, opens the lectures they are in, and lives in the address', async () => {
+test('a filter leaves only the blocks and problems that match, says so inside a lecture, and lives in the address', async () => {
   const { context, page } = await open();
   await page.locator('select[data-filter="status"]').selectOption('exists');
   assert.equal(await count(page), `Showing ${onSite.length} of ${map.problems.length} problems`);
   assert.equal(await unique(page), onSite.length);
-  assert.equal(await page.evaluate(() => [...document.querySelectorAll('.pm-lecture:not([hidden]) .pm-mod')].every((d) => d.open)), true, 'the lectures that have a match are open');
+  const left = await page.locator('.pm-cell:not([hidden])').count();
+  assert.ok(left > 0 && left < all.length, 'only the lectures with a match keep their block');
   assert.ok((await page.locator('.pm-track:not([hidden])').count()) < program.tracks.length, 'a track with no match is hidden');
+  assert.match(await page.locator('.pm-cell:not([hidden]) .pm-cmeta').first().innerText(), /^\d+ of \d+ match$/, 'a block says how many of its problems match');
   assert.match(page.url(), /\?status=exists$/);
+
+  // inside a lecture the filters still apply, and one click shows everything
+  const lecture = all.find((l) => l.problems.some((e) => e.problem.status === 'exists') && l.problems.some((e) => e.problem.status !== 'exists'));
+  await page.locator(`.pm-card[data-lecture="${lecture.number}"]`).click();
+  const view = page.locator(`#lecture-${lecture.number}`);
+  await view.waitFor({ state: 'visible' });
+  const shown = await view.locator('.pm-item:not([hidden])').count();
+  assert.equal(shown, lecture.problems.filter((e) => e.problem.status === 'exists').length, 'only the questions on the site');
+  assert.match(await view.locator('.pm-filter-note').innerText(), new RegExp(`${shown} of this lecture's ${lecture.problems.length} questions match`));
+  await view.locator('.pm-filter-note button').click();
+  assert.equal(await view.locator('.pm-item:not([hidden])').count(), lecture.problems.length, 'Show all of them shows every question');
+  assert.equal(new URL(page.url()).search, '', 'and the address holds no filter');
+  await view.locator('.pm-back').click();
+  await page.locator('.pm-overview').waitFor({ state: 'visible' });
 
   await page.locator('select[data-filter="topic"]').selectOption('arrays-and-hashing');
   await page.locator('select[data-filter="difficulty"]').selectOption('Medium');
-  const rows = await page.evaluate(() => [...document.querySelectorAll('.pm-item:not([hidden])')].map((el) => [el.dataset.topic, el.dataset.difficulty, el.dataset.status]));
-  assert.ok(rows.every(([t, d, s]) => t === 'arrays-and-hashing' && d === 'Medium' && s === 'exists'), 'every row that is left matches every filter');
+  const rows = await page.evaluate(() => [...document.querySelectorAll('.pm-item:not([hidden])')].map((el) => [el.dataset.topic, el.dataset.difficulty]));
+  assert.ok(rows.every(([t, d]) => t === 'arrays-and-hashing' && d === 'Medium'), 'every row that is left matches every filter');
 
   await page.locator('#pm-search').fill('zzzzzzzz nothing');
   assert.equal(await page.locator('#pm-empty').isVisible(), true, 'and it says when nothing matches');
   await page.locator('.pm-clear').click();
   assert.equal(await count(page), `Showing all ${map.problems.length} problems`);
   assert.equal(new URL(page.url()).search, '', 'the address holds no filter when there is none');
-  assert.equal(await page.evaluate(() => [...document.querySelectorAll('.pm-mod')].filter((d) => d.open).length), 0, 'the lectures the filter opened are closed again');
+  assert.equal(await page.locator('.pm-cell[hidden]').count(), 0, 'every block is back');
 
   await page.locator('#pm-search').fill('two sum');
   assert.ok((await unique(page)) >= 1, 'a search finds a problem by a word of its title');
@@ -86,14 +128,16 @@ test('a filter leaves only the problems that match, opens the lectures they are 
 });
 
 test('a problem on the site is a link to its page, one still to come is not, and a shared address applies its filters and opens its lecture', async () => {
-  const { context, page } = await open('?status=exists');
+  const first = onSite[0];
+  const lecture = all.find((l) => l.problems.some((e) => e.problem.slug === first.slug));
+  const { context, page } = await open(`?status=exists#lecture-${lecture.number}`);
+  await page.locator(`#lecture-${lecture.number}`).waitFor({ state: 'visible' });
   const links = await page.locator('a.pm-title').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
   assert.ok(links.length >= onSite.length, 'every problem on the site has a link (one that comes back has two)');
   assert.ok(links.every((href) => /^\/practice\/code\/[a-z0-9-]+\/$/.test(href)));
-  await page.locator('.pm-open-all').click();
-  const first = onSite[0];
-  assert.equal(await page.locator(`.pm-item[data-slug="${first.slug}"] a.pm-title`).first().getAttribute('href'), `/practice/code/${first.existing_slug}/`);
-  await page.locator(`.pm-item[data-slug="${first.slug}"] a.pm-title`).first().click();
+  const link = page.locator(`#lecture-${lecture.number} .pm-item[data-slug="${first.slug}"] a.pm-title`).first();
+  assert.equal(await link.getAttribute('href'), `/practice/code/${first.existing_slug}/`);
+  await link.click();
   await page.waitForURL(new RegExp(`/practice/code/${first.existing_slug}/$`));
   // the problem's own page (a screen of the app) shows its title
   // (the map may name it differently: "Consistent Hashing" is the page "Consistent Hash Ring")
@@ -109,14 +153,18 @@ test('a problem on the site is a link to its page, one still to come is not, and
   await soon.context.close();
 
   const deep = await open('#lecture-3');
-  assert.equal(await deep.page.locator('#lecture-3').evaluate((d) => d.open), true, 'a link to a lecture opens it');
+  assert.equal(await deep.page.locator('#lecture-3').isVisible(), true, 'a link to a lecture shows its view');
+  assert.equal(await deep.page.locator('.pm-overview').isVisible(), false);
+  assert.equal(await deep.page.locator('#lecture-3 h2').textContent(), all[2].title);
   await deep.context.close();
 });
 
 test('on a phone nothing runs off the screen, and the Practice Center leads to the page', async () => {
   const phone = await open('', { width: 400, height: 800 });
-  await phone.page.locator('.pm-mod').nth(1).locator('summary').click();
-  assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'the page does not scroll sideways');
+  assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'the blocks do not scroll the page sideways');
+  await phone.page.locator(`.pm-card[data-lecture="${withProblems[1].number}"]`).click();
+  await phone.page.locator(`#lecture-${withProblems[1].number}`).waitFor({ state: 'visible' });
+  assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'nor does a lecture');
   await phone.context.close();
 
   const { context, page, goto } = await openPage(browser, '/practice/', { width: 1280, height: 900 });
