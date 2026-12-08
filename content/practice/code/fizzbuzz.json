@@ -1,0 +1,43 @@
+{
+  "title": "FizzBuzz",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/06-arrays-and-dynamic-arrays/README.md",
+  "description": "Build the classic FizzBuzz list from 1 to n, checking the both-divisible case first.",
+  "related": [
+    {
+      "slug": "primal-power",
+      "why": "Another check that uses the remainder operator on every value."
+    },
+    {
+      "slug": "copy-the-array",
+      "why": "Another new list built in one pass."
+    },
+    {
+      "slug": "is-prime",
+      "why": "Divisibility again, tested more cleverly."
+    }
+  ],
+  "statement": "Write `fizzbuzz(n)`. Return a list of `n` strings for the numbers 1 to `n`, in order:\n\n- `\"FizzBuzz\"` if the number is divisible by both 3 and 5\n- `\"Fizz\"` if it is divisible by 3 only\n- `\"Buzz\"` if it is divisible by 5 only\n- otherwise the number itself, **as a string**\n\n`1 <= n <= 10**5`.\n\n**Examples**\n\n```python\nfizzbuzz(5)\n# [\"1\", \"2\", \"Fizz\", \"4\", \"Buzz\"]\nfizzbuzz(15)[-1]   # \"FizzBuzz\"\n```",
+  "starter": "def fizzbuzz(n):\n    \"\"\"Strings for 1..n: Fizz, Buzz, FizzBuzz or the number.\"\"\"\n    ...\n",
+  "tests": [
+    "assert fizzbuzz(5) == [\"1\", \"2\", \"Fizz\", \"4\", \"Buzz\"]",
+    "assert fizzbuzz(1) == [\"1\"], \"the list starts at 1, not 0\"",
+    "assert fizzbuzz(3) == [\"1\", \"2\", \"Fizz\"]",
+    "assert fizzbuzz(15) == [\"1\", \"2\", \"Fizz\", \"4\", \"Buzz\", \"Fizz\", \"7\", \"8\", \"Fizz\", \"Buzz\", \"11\", \"Fizz\", \"13\", \"14\", \"FizzBuzz\"], \"check 15 before 3 and 5\"",
+    "assert fizzbuzz(16)[-1] == \"16\", \"numbers are strings: '16', not 16\"",
+    "assert all(isinstance(s, str) for s in fizzbuzz(30)), \"every item is a string\"",
+    "assert fizzbuzz(30)[29] == \"FizzBuzz\" and fizzbuzz(30)[24] == \"Buzz\" and fizzbuzz(30)[26] == \"Fizz\"",
+    "big = fizzbuzz(10**5)",
+    "assert len(big) == 10**5, \"exactly n items\"",
+    "assert big.count(\"FizzBuzz\") == 6666 and big.count(\"Fizz\") == 26667 and big.count(\"Buzz\") == 13334",
+    "assert big[-1] == \"Buzz\" and big[99998] == \"Fizz\" and big[99996] == \"99997\""
+  ],
+  "hints": [
+    "Loop i from 1 to n **inclusive**: `range(1, n + 1)`.",
+    "Check divisibility by 15 (both 3 and 5) **first**. If you check 3 first, 15 is caught as \"Fizz\" and never reaches the \"FizzBuzz\" branch.",
+    "Otherwise append `str(i)`. The list has exactly n items: O(n) time, and the list is the output."
+  ],
+  "solution": "def fizzbuzz(n):\n    out = []\n    for i in range(1, n + 1):\n        if i % 15 == 0:                # both 3 and 5: check it first\n            out.append(\"FizzBuzz\")\n        elif i % 3 == 0:\n            out.append(\"Fizz\")\n        elif i % 5 == 0:\n            out.append(\"Buzz\")\n        else:\n            out.append(str(i))\n    return out\n",
+  "explanation": "**The idea.** One pass over 1 to n, with the conditions in the right order: the most specific one, divisible by 15, first. A number divisible by both 3 and 5 is divisible by 15, because 3 and 5 share no factor.\n\n**Complexity.** O(n) time, and the n strings are the output. Building the list with `append` is O(1) amortised per item, as lecture 8 showed; `[None] * n` filled by index is the same O(n).\n\n**Where it is used.** FizzBuzz is famous as a screening question: it tests loops, the remainder operator and the order of conditions, the same ingredients as feature-flag rules and pricing rules where the most specific rule must win.\n\n**Mistakes to avoid.** Checking 3 before 15. Starting at 0 (0 is divisible by everything) or stopping at n - 1. Appending the number instead of its string. Writing `i % 3 == 0 and i % 5 == 0` correctly but after the single checks, where it can never be reached."
+}

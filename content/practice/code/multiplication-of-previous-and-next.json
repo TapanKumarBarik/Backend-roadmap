@@ -1,0 +1,46 @@
+{
+  "title": "Multiplication of Previous and Next",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/06-arrays-and-dynamic-arrays/README.md",
+  "description": "Replace every value with the product of its neighbours, in place, without losing the values you still need.",
+  "related": [
+    {
+      "slug": "product-of-array-except-self",
+      "why": "Products of everything to the left and right, built in two passes."
+    },
+    {
+      "slug": "adjacent-differences-array",
+      "why": "Another list computed from neighbouring pairs."
+    },
+    {
+      "slug": "reverse-the-array",
+      "why": "Another in-place change with O(1) extra space."
+    }
+  ],
+  "statement": "Write `prev_next_product(nums)`. Replace every value **in place** with the product of the values next to it, using the **original** values:\n\n- each middle value becomes (the one before it) × (the one after it)\n- the first value becomes `nums[0] * nums[1]`\n- the last value becomes `nums[-2] * nums[-1]`\n\nChange `nums` itself and return it.\n\n- `2 <= len(nums) <= 10**5`, and each value is between `-10**4` and `10**4`.\n- Use O(1) extra space: no copy of the list.\n\n**Examples**\n\n```python\nprev_next_product([1, 2, 3, 4, 5])\n# [2, 3, 8, 15, 20]\nprev_next_product([2, 3])\n# [6, 6]\n```\n\nFor `[1, 2, 3, 4, 5]`: 1 × 2 = 2, 1 × 3 = 3, 2 × 4 = 8, 3 × 5 = 15, 4 × 5 = 20.",
+  "starter": "def prev_next_product(nums):\n    \"\"\"Each value -> product of its neighbours (original values).\"\"\"\n    ...\n",
+  "tests": [
+    "a = [1, 2, 3, 4, 5]\nout = prev_next_product(a)",
+    "assert out == [2, 3, 8, 15, 20], \"use the ORIGINAL neighbours, not the ones you already replaced\"",
+    "assert out is a, \"change the list in place and return it\"",
+    "assert prev_next_product([2, 3]) == [6, 6], \"with two values, both ends are 2 * 3\"",
+    "assert prev_next_product([5, 1, 7]) == [5, 35, 7]",
+    "assert prev_next_product([-2, 3, -4, 5]) == [-6, 8, 15, -20], \"signs follow the original values\"",
+    "assert prev_next_product([0, 9, 9, 0]) == [0, 0, 0, 0]",
+    "assert prev_next_product([1, 1, 1, 1, 1, 1]) == [1, 1, 1, 1, 1, 1]",
+    "assert prev_next_product([3, 4, 5, 6]) == [12, 15, 24, 30], \"the last is 5 * 6, the ORIGINAL second-to-last\"",
+    "big = [1, 2] * 50000\nout = prev_next_product(big)",
+    "assert out[0] == 2 and out[1] == 1 and out[2] == 4 and out[-1] == 2 and out[-2] == 4",
+    "assert all(out[i] == (4 if i % 2 == 0 else 1) for i in range(2, 10**5 - 2))",
+    "ramp = list(range(1, 10**5 + 1))\nprev_next_product(ramp)",
+    "assert ramp[1] == 3 and ramp[50000] == 50000 * 50002 and ramp[-1] == 10**5 * (10**5 - 1)"
+  ],
+  "hints": [
+    "If you write the new value into `nums[i]` and then move on, the next step needs the **old** `nums[i]` as its \"previous\" value, and it is gone.",
+    "Keep the old value in a variable before you overwrite it: `prev` holds the original value of the item before the current one.",
+    "Handle the first value separately: save `prev = nums[0]`, set `nums[0] = nums[0] * nums[1]`. Then for each middle index: `old = nums[i]`, `nums[i] = prev * nums[i + 1]`, `prev = old`. Last: `nums[-1] = prev * nums[-1]`. One pass, O(1) extra."
+  ],
+  "solution": "def prev_next_product(nums):\n    n = len(nums)\n    prev = nums[0]                      # original value before i\n    nums[0] = nums[0] * nums[1]\n    for i in range(1, n - 1):\n        old = nums[i]                   # keep it: next step needs it\n        nums[i] = prev * nums[i + 1]\n        prev = old\n    nums[n - 1] = prev * nums[n - 1]    # prev = original nums[n - 2]\n    return nums\n",
+  "explanation": "**The idea.** Walking left to right, the value **after** `nums[i]` is still original when you reach i, but the value **before** it has already been replaced. So save each original value in `prev` just before you overwrite it, and use `prev` as the left neighbour on the next step. The two ends follow the same rule with the one neighbour they have.\n\n**Complexity.** One pass: O(n) time. Two extra variables, `prev` and `old`: O(1) extra space. Making a copy of the list first would also be correct, but O(n) extra.\n\n**Where it is used.** Any in-place update that reads neighbours has this problem: smoothing a signal (each sample becomes the average of its neighbours), updating cells of a game board, image filters. The usual fixes are the same three: keep the old values you need in variables, write into a second buffer, or walk in the direction that leaves the values you need untouched.\n\n**Mistakes to avoid.** Using `nums[i - 1]` after it has been overwritten: `[1, 2, 3, 4, 5]` then gives `[2, 6, 24, 120, 600]` instead of `[2, 3, 8, 15, 20]`, because each wrong value feeds the next. Computing the last value from the already-replaced `nums[n - 2]`. Returning a new list instead of changing `nums`."
+}

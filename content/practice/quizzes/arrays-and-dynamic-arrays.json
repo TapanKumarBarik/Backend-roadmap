@@ -1,0 +1,213 @@
+{
+  "title": "Arrays and dynamic arrays",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/06-arrays-and-dynamic-arrays/README.md",
+  "description": "How arrays sit in memory, what Python lists and JavaScript arrays hold, dynamic array growth, operation costs, reversal, rotation, ring buffers and the copy and alias traps.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "An array of 8-byte values starts at address 4000. At which address is a[25]?",
+      "options": [
+        { "id": "a", "text": "4025" },
+        { "id": "b", "text": "4200" },
+        { "id": "c", "text": "4208" },
+        { "id": "d", "text": "4100" }
+      ],
+      "answer": ["b"],
+      "explanation": "Slot i is at start + i * (bytes per slot): 4000 + 25 * 8 = 4200. One multiplication and one addition, whatever the index, which is why reading a[i] is O(1)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why do arrays in most languages count indexes from 0?",
+      "options": [
+        { "id": "a", "text": "The index is the distance from the start, and the first slot is zero slots away" },
+        { "id": "b", "text": "Slot 0 is reserved for the length of the array" },
+        { "id": "c", "text": "It saves one byte of memory per array" },
+        { "id": "d", "text": "Counting from 1 would make access O(n)" }
+      ],
+      "answer": ["a"],
+      "explanation": "The address of slot i is start + i * size, so i is an offset: how many slots to skip. The first slot skips none. Nothing is stored in slot 0 besides the first item, and counting from 1 would only cost a subtraction, not O(n)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does each slot of a Python list of one million integers hold?",
+      "options": [
+        { "id": "a", "text": "The integer itself, in 4 bytes" },
+        { "id": "b", "text": "A reference (pointer) to an integer object stored elsewhere" },
+        { "id": "c", "text": "The integer written as text" },
+        { "id": "d", "text": "A linked-list node pointing to the next slot" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Python list is an array of references: every slot is pointer-sized, so a[i] is still O(1), and the slots can point to objects of any type. Each integer object takes about 28 bytes on a 64-bit machine. array.array, NumPy and JavaScript typed arrays store the raw numbers instead."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does a.insert(0, x) cost on a Python list of n items (or a.unshift(x) on a JavaScript array)?",
+      "options": [
+        { "id": "a", "text": "O(1)" },
+        { "id": "b", "text": "O(log n)" },
+        { "id": "c", "text": "O(n)" },
+        { "id": "d", "text": "O(1) amortised" }
+      ],
+      "answer": ["c"],
+      "explanation": "The items sit side by side in one block, so making room at the front shifts all n of them one slot to the right. Only adding at the end is O(1) amortised."
+    },
+    {
+      "id": "q5",
+      "type": "multiple",
+      "text": "Which of these are O(n) on a Python list of n items? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "a.pop(0)" },
+        { "id": "b", "text": "a.pop()" },
+        { "id": "c", "text": "x in a" },
+        { "id": "d", "text": "a[n // 2]" }
+      ],
+      "answer": ["a", "c"],
+      "explanation": "a.pop(0) shifts every remaining item one slot left, and x in a may have to look at every item. a.pop() removes the last item without moving anything, and a[n // 2] is one address calculation: both O(1)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A function builds a list newest first by calling result.insert(0, x) for each of n items. What does the whole loop cost?",
+      "options": [
+        { "id": "a", "text": "O(n)" },
+        { "id": "b", "text": "O(n log n)" },
+        { "id": "c", "text": "O(1) per item, so O(n)" },
+        { "id": "d", "text": "O(n^2)" }
+      ],
+      "answer": ["d"],
+      "explanation": "The k-th insert shifts the k - 1 items already there: 0 + 1 + ... + (n - 1) = n(n - 1)/2 moves, O(n^2). Appending each item and reversing once at the end is O(n); a deque with appendleft is O(1) per item."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A dynamic array holds 5 items in a block with capacity 8. How many more appends fit before an append has to copy everything into a bigger block?",
+      "options": [
+        { "id": "a", "text": "3" },
+        { "id": "b", "text": "4" },
+        { "id": "c", "text": "5" },
+        { "id": "d", "text": "8" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capacity is the room in the block; length (size) is how many slots are used. 8 - 5 = 3 appends fill the block, and the 4th append finds it full and triggers the resize and copy."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In JavaScript, new Array(5) creates an empty array with spare room for 5 items.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "new Array(5) creates an array whose length is 5, made of 5 holes: indexes with no value at all. JavaScript does not let you see or set a capacity. To get 5 real zeros, write new Array(5).fill(0); for an empty array, write []."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is [1, 2, 3, 4, 5, 6] rotated left by 2?",
+      "options": [
+        { "id": "a", "text": "[5, 6, 1, 2, 3, 4]" },
+        { "id": "b", "text": "[2, 1, 6, 5, 4, 3]" },
+        { "id": "c", "text": "[3, 4, 5, 6, 1, 2]" },
+        { "id": "d", "text": "[1, 2, 5, 6, 3, 4]" }
+      ],
+      "answer": ["c"],
+      "explanation": "Rotating left moves every item two places towards the front, and the first two wrap round to the end: a[2:] + a[:2]. [5, 6, 1, 2, 3, 4] is the right rotation by 2."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Rotating an array of 8 items left by 1,000,002 is the same as rotating it left by:",
+      "options": [
+        { "id": "a", "text": "0" },
+        { "id": "b", "text": "2" },
+        { "id": "c", "text": "6" },
+        { "id": "d", "text": "1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rotating by 8 changes nothing, so only k % 8 matters. 1,000,000 = 8 * 125,000, so 1,000,002 % 8 = 2. Reduce k before rotating: a loop that rotates a million times is wasted work."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "You rotate [1, 2, 3, 4, 5] left by 2 with three reversals: the first 2, then the rest, then all. What does the array look like after the first two reversals?",
+      "options": [
+        { "id": "a", "text": "[2, 1, 5, 4, 3]" },
+        { "id": "b", "text": "[5, 4, 3, 2, 1]" },
+        { "id": "c", "text": "[3, 4, 5, 1, 2]" },
+        { "id": "d", "text": "[2, 1, 3, 4, 5]" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reversing the first two gives [2, 1, 3, 4, 5]; reversing the rest gives [2, 1, 5, 4, 3]. The last reversal of the whole array then gives [3, 4, 5, 1, 2], the rotation. O(n) time, O(1) extra space."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "An array of n items has been rotated left by s in total, but nothing was moved: you only kept s. Which stored index holds the value now at index i?",
+      "options": [
+        { "id": "a", "text": "(i - s) % n" },
+        { "id": "b", "text": "i + s" },
+        { "id": "c", "text": "(i + s) % n" },
+        { "id": "d", "text": "(s - i) % n" }
+      ],
+      "answer": ["c"],
+      "explanation": "After a left rotation by s, position 0 shows the item that was at s, position 1 the one at s + 1, and so on, wrapping round: (i + s) % n. Without the % n, indexes past the end would be read. This is how ring buffers work."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In JavaScript, (2 - 5) % 4 is -3, not a valid index. Which expression always gives an index from 0 to 3 for any whole number x?",
+      "options": [
+        { "id": "a", "text": "x % 4" },
+        { "id": "b", "text": "Math.abs(x) % 4" },
+        { "id": "c", "text": "(x + 4) % 4" },
+        { "id": "d", "text": "((x % 4) + 4) % 4" }
+      ],
+      "answer": ["d"],
+      "explanation": "JavaScript's % keeps the sign of the left side, so x % 4 lies between -3 and 3. Adding 4 makes it 1 to 7, and the second % 4 brings it to 0 to 3. Math.abs gives the wrong position for negatives (-3 should be 1, not 3), and (x + 4) % 4 still fails for x below -4. Python's % already returns 0 to 3."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In Python, after b = a[:], calling b.append(1) leaves a unchanged.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "a[:] builds a new list (a shallow copy), so b is a different list object. With b = a instead, both names would point to the same list and the append would show through a. A shallow copy still shares the items themselves: inner lists are not copied."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "Which of these change the caller's Python list a so that it ends up reversed? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "a.reverse()" },
+        { "id": "b", "text": "a = a[::-1]" },
+        { "id": "c", "text": "a[:] = a[::-1]" },
+        { "id": "d", "text": "reversed(a)" }
+      ],
+      "answer": ["a", "c"],
+      "explanation": "a.reverse() swaps the items of the list itself. a[:] = ... writes new contents into the same list object (it builds a reversed copy first, so it uses O(n) extra space). a = a[::-1] only points the name a at a new list; other names for the old list see no change. reversed(a) returns an iterator and changes nothing."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A ring buffer with capacity 4 overwrites its oldest item when full. You push 1, 2, 3, 4, 5, 6 in that order. What does it hold, oldest first?",
+      "options": [
+        { "id": "a", "text": "[1, 2, 3, 4]" },
+        { "id": "b", "text": "[3, 4, 5, 6]" },
+        { "id": "c", "text": "[5, 6, 3, 4]" },
+        { "id": "d", "text": "[6, 5, 4, 3]" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pushing 5 overwrites 1 and pushing 6 overwrites 2, so the newest four remain: 3, 4, 5, 6. In memory the block reads [5, 6, 3, 4] with the start index at position 2; reading from the start index, oldest first, gives [3, 4, 5, 6]. Each push is O(1)."
+    }
+  ]
+}

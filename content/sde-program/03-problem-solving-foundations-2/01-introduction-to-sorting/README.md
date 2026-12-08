@@ -18,7 +18,7 @@
 | Problem | Kind | Level | |
 |---|---|---|---|
 | Sort by Color | Code | Medium | *Soon* |
-| Noble Integer | Code | Easy | *Soon* |
+| Noble Integer | Code | Easy | [Solve it now](/practice/code/noble-integer/) |
 | Arithmetic Progression? | Code | Very Easy | *Soon* |
 | Largest Number | Code | Easy | *Soon* |
 | Elements Removal | Code | Easy | *Soon* |

@@ -1,0 +1,55 @@
+{
+  "title": "Leaders in an Array",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/06-arrays-and-dynamic-arrays/README.md",
+  "description": "Find every value that is bigger than everything to its right, in one pass from the right end.",
+  "related": [
+    {
+      "slug": "best-time-to-buy-and-sell-stock",
+      "why": "Also carries a running best value through one pass."
+    },
+    {
+      "slug": "product-of-array-except-self",
+      "why": "Facts about everything to the right, built in one backward pass."
+    },
+    {
+      "slug": "time-to-equality",
+      "why": "Another one-pass answer that needs the maximum."
+    },
+    {
+      "slug": "daily-temperatures",
+      "why": "The next step: for each day, the next bigger value to its right."
+    }
+  ],
+  "statement": "A value in a list is a **leader** if it is **strictly greater** than every value to its right. The last value is always a leader, because nothing is to its right.\n\nWrite `leaders(nums)`. Return all the leaders, in the order they appear in `nums` (left to right).\n\n- `1 <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- The large tests have 100,000 values: comparing each value with everything to its right is too slow.\n\n**Examples**\n\n```python\nleaders([16, 17, 4, 3, 5, 2])   # [17, 5, 2]\nleaders([5, 4, 3])              # [5, 4, 3]\nleaders([1, 2, 3])              # [3]\nleaders([7, 7])                 # [7]\n```\n\nIn the last example, the first 7 is not a leader: the 7 after it is not smaller.",
+  "starter": "def leaders(nums):\n    \"\"\"Values strictly greater than everything to their right.\"\"\"\n    ...\n",
+  "tests": [
+    "assert leaders([16, 17, 4, 3, 5, 2]) == [17, 5, 2]",
+    "assert leaders([5, 4, 3]) == [5, 4, 3], \"a falling list: every value is a leader\"",
+    "assert leaders([1, 2, 3]) == [3], \"a rising list: only the last value\"",
+    "assert leaders([7, 7]) == [7], \"strictly greater: an equal value to the right stops a leader\"",
+    "assert leaders([42]) == [42], \"the last value is always a leader\"",
+    "assert leaders([-5, -9, -3, -4]) == [-3, -4], \"negative values work the same way\"",
+    "assert leaders([3, 1, 3, 2, 2]) == [3, 2], \"the first 3 has an equal value to its right\"",
+    "assert leaders([10, 1, 9, 2, 8, 3, 7]) == [10, 9, 8, 7], \"leaders come out left to right\"",
+    "assert leaders([0, 0, 0, 1]) == [1]",
+    "nums = [4, 2, 3]",
+    "assert leaders(nums) == [4, 3] and nums == [4, 2, 3], \"do not change the input\"",
+    "falling = list(range(10**5, 0, -1))",
+    "assert leaders(falling) == falling, \"100,000 leaders, in one pass\"",
+    "rising = list(range(10**5))",
+    "assert leaders(rising) == [10**5 - 1]",
+    "saw = [i % 1000 for i in range(10**5)]",
+    "assert leaders(saw) == [999]",
+    "peaks = [10**9 - i if i % 2 == 0 else 0 for i in range(10**5)]",
+    "assert leaders(peaks) == [10**9 - i for i in range(0, 10**5, 2)] + [0]"
+  ],
+  "hints": [
+    "Whether a value is a leader depends only on the values to its **right**. So walk from the right end, where you already know everything to the right.",
+    "Keep `best`, the largest value seen so far from the right. A value is a leader exactly when it is greater than `best`; then it becomes the new `best`.",
+    "Walking right to left collects the leaders in reverse order. Reverse the answer once at the end (one O(n) pass), rather than inserting each leader at the front, which is O(n) per insert."
+  ],
+  "solution": "def leaders(nums):\n    out = []\n    best = None                    # largest value to the right\n    for x in reversed(nums):\n        if best is None or x > best:\n            out.append(x)          # x beats everything to its right\n            best = x\n    out.reverse()                  # collected right to left\n    return out\n",
+  "explanation": "**The idea.** A value is a leader when it is bigger than the **maximum** of everything to its right. Walking from the right end, that maximum is a single number you can carry along: `best`. Each value is compared with `best` once; if it is bigger, it is a leader and becomes the new `best`. This \"carry a value along as you walk\" pattern is called **carry forward**, and lectures 11 and 12 are built on it.\n\n**Complexity.** One pass from the right and one reversal: O(n) time. Besides the answer, only `best` is kept: O(1) extra space. The brute force, checking `x > max(nums[i + 1:])` for every i, is O(n²): 5 × 10⁹ steps for the large tests, far too slow.\n\n**Where it is used.** \"Is this the highest value from here to the end?\" is the question behind a skyline's visible buildings (seen from the right), stock prices that never come back, and the high-water marks of a time series.\n\n**Mistakes to avoid.** Using `>=`, which makes the first of two equal values a leader. Returning the leaders right to left. Inserting each leader at index 0 to keep the order: correct, but O(n²) for a falling list. Starting `best` at 0, which drops negative leaders."
+}

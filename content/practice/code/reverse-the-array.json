@@ -1,0 +1,57 @@
+{
+  "title": "Reverse the Array",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/06-arrays-and-dynamic-arrays/README.md",
+  "description": "Reverse a list in place with two pointers, using O(1) extra space and returning nothing.",
+  "related": [
+    {
+      "slug": "rotate-array",
+      "why": "Three reversals of parts of the list rotate it in place."
+    },
+    {
+      "slug": "valid-palindrome",
+      "why": "The same two pointers from the ends, comparing instead of swapping."
+    },
+    {
+      "slug": "reverse-linked-list",
+      "why": "Reversing when you cannot jump to the other end: rewire the links instead."
+    },
+    {
+      "slug": "move-zeroes",
+      "why": "Another in-place rewrite of a list with two indexes."
+    }
+  ],
+  "statement": "Write `reverse_in_place(nums)`. Reverse the list **in place**: change `nums` itself, so that the caller's list is reversed, and return `None`, as Python's own `list.reverse()` does.\n\n- `0 <= len(nums) <= 10**5`.\n- Use O(1) extra space: swap values, do not build a second list.\n\n**Examples**\n\n```python\na = [1, 2, 3, 4, 5]\nreverse_in_place(a)     # returns None\na                       # [5, 4, 3, 2, 1]\n\nb = [7, 8]\nreverse_in_place(b)\nb                       # [8, 7]\n```\n\nWriting `nums = nums[::-1]` inside the function does **not** work: it makes a new list and points the local name at it, and the caller's list stays as it was.",
+  "starter": "def reverse_in_place(nums):\n    \"\"\"Reverse nums itself; return None.\"\"\"\n    ...\n",
+  "tests": [
+    "a = [1, 2, 3, 4, 5]\nresult = reverse_in_place(a)",
+    "assert a == [5, 4, 3, 2, 1], \"the caller's list must be reversed\"",
+    "assert result is None, \"change the list and return None, like list.reverse()\"",
+    "b = [7, 8]\nreverse_in_place(b)",
+    "assert b == [8, 7]",
+    "c = [1, 2, 3, 4, 5, 6]\nreverse_in_place(c)",
+    "assert c == [6, 5, 4, 3, 2, 1], \"an even length has no middle item\"",
+    "d = []",
+    "assert reverse_in_place(d) is None and d == [], \"an empty list stays empty\"",
+    "e = [42]\nreverse_in_place(e)",
+    "assert e == [42]",
+    "f = [3, 3, 1, 3]\nreverse_in_place(f)",
+    "assert f == [3, 1, 3, 3]",
+    "g = [\"x\", \"y\", \"z\"]\nreverse_in_place(g)",
+    "assert g == [\"z\", \"y\", \"x\"], \"any values, not only numbers\"",
+    "h = [1, 2, 3]\nalias = h\nreverse_in_place(h)",
+    "assert alias == [3, 2, 1] and alias is h, \"the same list object, changed\"",
+    "big = list(range(10**5))\nreverse_in_place(big)",
+    "assert big[0] == 10**5 - 1 and big[-1] == 0 and big[50000] == 49999",
+    "reverse_in_place(big)",
+    "assert big == list(range(10**5)), \"reversing twice gives the original back\""
+  ],
+  "hints": [
+    "Use two indexes: `lo` at the start and `hi` at the end. Swap `nums[lo]` and `nums[hi]`.",
+    "After each swap, move `lo` one step right and `hi` one step left. Stop when `lo >= hi`: they have met in the middle, and the middle item of an odd length never moves.",
+    "In Python, `nums[lo], nums[hi] = nums[hi], nums[lo]` swaps two items in one line. That is n / 2 swaps: O(n) time and O(1) extra space."
+  ],
+  "solution": "def reverse_in_place(nums):\n    lo, hi = 0, len(nums) - 1\n    while lo < hi:                       # stop when they meet\n        nums[lo], nums[hi] = nums[hi], nums[lo]\n        lo += 1\n        hi -= 1\n",
+  "explanation": "**The idea.** The first item and the last item swap places, then the second and the second-to-last, and so on inwards. Two indexes, `lo` from the start and `hi` from the end, do exactly that. When they meet (odd length) or cross (even length), every item is in its reversed position.\n\n**Complexity.** n / 2 swaps: O(n) time. Only two indexes are created, so the extra space is O(1). That is the point of \"in place\".\n\n**Where it is used.** Reversing a part of a list (pass `lo` and `hi` as parameters) is the building block of rotating in place with three reversals, of the \"next permutation\" algorithm, and of reversing the words in a sentence. Python's `list.reverse()` and JavaScript's `Array.prototype.reverse()` are this loop, written in C.\n\n**Mistakes to avoid.** Writing `nums = nums[::-1]`: it builds a new list and rebinds the local name, so the caller sees no change. Looping `i` over the **whole** list and swapping `nums[i]` with `nums[n - 1 - i]`: every pair is swapped twice, which puts the list back as it was. Returning the list as well as changing it, which invites callers to think they got a copy."
+}

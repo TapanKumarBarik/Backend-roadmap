@@ -1,0 +1,48 @@
+{
+  "title": "Copy the Array",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/06-arrays-and-dynamic-arrays/README.md",
+  "description": "Return a new list with a number added to every value, leaving the original list untouched.",
+  "related": [
+    {
+      "slug": "fix-shallow-copy",
+      "why": "When a copy is not deep enough: shared inner lists."
+    },
+    {
+      "slug": "multiplication-of-previous-and-next",
+      "why": "The opposite request: change the list in place."
+    },
+    {
+      "slug": "adjacent-differences-array",
+      "why": "Another new list built from the old one."
+    }
+  ],
+  "statement": "Write `add_to_all(nums, b)`. Return a **new** list whose i-th value is `nums[i] + b`. The caller's list must not change: it may still be in use elsewhere.\n\n- `0 <= len(nums) <= 10**5`, and every value and `b` are between `-10**9` and `10**9`.\n\n**Examples**\n\n```python\nadd_to_all([1, 2, 3], 10)   # [11, 12, 13]\nadd_to_all([5, -5], -5)     # [0, -10]\nadd_to_all([], 7)           # []\n```\n\nThe tests check that `nums` keeps its values and that the list you return is a different list object.",
+  "starter": "def add_to_all(nums, b):\n    \"\"\"A NEW list: nums[i] + b. Leave nums unchanged.\"\"\"\n    ...\n",
+  "tests": [
+    "assert add_to_all([1, 2, 3], 10) == [11, 12, 13]",
+    "assert add_to_all([5, -5], -5) == [0, -10]",
+    "assert add_to_all([], 7) == [], \"an empty list gives an empty list\"",
+    "assert add_to_all([4], 0) == [4]",
+    "nums = [1, 2, 3]\nout = add_to_all(nums, 100)",
+    "assert nums == [1, 2, 3], \"the caller's list must keep its values\"",
+    "assert out == [101, 102, 103]",
+    "assert out is not nums, \"return a NEW list, not the same one\"",
+    "out.append(999)",
+    "assert nums == [1, 2, 3], \"changing the answer must not change the input\"",
+    "empty = []\nout2 = add_to_all(empty, 1)",
+    "assert out2 == [] and out2 is not empty, \"a new list even when it is empty\"",
+    "assert add_to_all([10**9, -10**9], 10**9) == [2 * 10**9, 0]",
+    "big = list(range(10**5))\nout3 = add_to_all(big, -1)",
+    "assert out3[0] == -1 and out3[-1] == 10**5 - 2 and len(out3) == 10**5",
+    "assert big[0] == 0 and big[-1] == 10**5 - 1"
+  ],
+  "hints": [
+    "`out = nums` does not copy anything: `out` and `nums` would be two names for the same list, and changing one changes the other.",
+    "Build a new list and append `x + b` for each `x` in `nums`, or write it as a list comprehension: `[x + b for x in nums]`.",
+    "O(n) time, and O(n) space for the new list, which is the output. The input is never written to."
+  ],
+  "solution": "def add_to_all(nums, b):\n    return [x + b for x in nums]       # a new list; nums untouched\n",
+  "explanation": "**The idea.** A list comprehension (or a loop with `append`) builds a brand-new list, so the caller's list is never written to. That is the whole problem, and it is the habit that matters: decide whether a function changes its input or returns a new value, and do exactly one of the two.\n\n**Complexity.** O(n) time; O(n) space for the new list, which is the output itself, so the extra space besides it is O(1).\n\n**Where it is used.** Every time code must not surprise its caller: pure functions in data pipelines, React state updates (a new array, never a changed one, so the change can be detected), and request handlers that receive shared configuration. In JavaScript, `nums.map((x) => x + b)` returns a new array the same way.\n\n**Mistakes to avoid.** `out = nums` followed by `out[i] += b`: the caller's list changes too, because `out` is not a copy. `nums[i] += b` in a loop and `return nums`, for the same reason. Thinking `out = nums` \"copies\" because it looks like an assignment of a value: for lists, it copies only the reference."
+}

@@ -1,0 +1,50 @@
+{
+  "title": "Rotate and Query",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/06-arrays-and-dynamic-arrays/README.md",
+  "description": "Process 200,000 rotations and reads on a large list by tracking one offset instead of moving any items (online assessment).",
+  "related": [
+    {
+      "slug": "multiple-left-rotations-of-the-array",
+      "why": "Building each rotated list: fine when the lists are small."
+    },
+    {
+      "slug": "rotate-array",
+      "why": "Rotating in place, when you do need the items moved."
+    },
+    {
+      "slug": "search-in-rotated-sorted-array",
+      "why": "Reading a rotated list through index arithmetic, with binary search."
+    },
+    {
+      "slug": "remove-adjacent-pairs",
+      "why": "The other online-assessment problem of this track: a large input that punishes repeated copying."
+    }
+  ],
+  "statement": "You get a list `nums` and a list of operations `ops`, each a pair:\n\n- `(\"L\", k)`: rotate the list **left** by k places\n- `(\"R\", k)`: rotate it **right** by k places\n- `(\"Q\", i)`: ask for the value now at index i\n\nWrite `rotate_and_query(nums, ops)`. Return the answers to the `\"Q\"` operations, in order.\n\n- `1 <= len(nums) <= 2 * 10**5` and `1 <= len(ops) <= 2 * 10**5`.\n- `0 <= k <= 10**18` and `0 <= i < len(nums)`.\n- An online-assessment problem: the large tests have 200,000 items and 200,000 operations. Moving the items on every rotation runs out of time.\n\n**Examples**\n\n```python\nnums = [10, 20, 30, 40, 50]\nops = [(\"Q\", 0), (\"L\", 2), (\"Q\", 0),\n       (\"R\", 3), (\"Q\", 4)]\nrotate_and_query(nums, ops)\n# [10, 30, 40]\n```\n\nAfter `(\"L\", 2)` the list reads `[30, 40, 50, 10, 20]`; after `(\"R\", 3)` it reads `[50, 10, 20, 30, 40]`.",
+  "starter": "def rotate_and_query(nums, ops):\n    \"\"\"Answers to the (\"Q\", i) operations, in order.\"\"\"\n    ...\n",
+  "tests": [
+    "assert rotate_and_query([10, 20, 30, 40, 50], [(\"Q\", 0), (\"L\", 2), (\"Q\", 0), (\"R\", 3), (\"Q\", 4)]) == [10, 30, 40]",
+    "assert rotate_and_query([1, 2, 3], [(\"Q\", 0), (\"Q\", 1), (\"Q\", 2)]) == [1, 2, 3], \"no rotation: the list as it is\"",
+    "assert rotate_and_query([1, 2, 3, 4], [(\"L\", 1), (\"Q\", 0), (\"Q\", 3)]) == [2, 1], \"left by 1: [2, 3, 4, 1]\"",
+    "assert rotate_and_query([1, 2, 3, 4], [(\"R\", 1), (\"Q\", 0), (\"Q\", 1)]) == [4, 1], \"right by 1: [4, 1, 2, 3]\"",
+    "assert rotate_and_query([1, 2, 3, 4], [(\"L\", 3), (\"R\", 3), (\"Q\", 0)]) == [1], \"left then right by the same amount cancel\"",
+    "assert rotate_and_query([1, 2, 3, 4, 5], [(\"R\", 2), (\"R\", 4), (\"Q\", 0)]) == [5], \"right by 6 on 5 items is right by 1\"",
+    "assert rotate_and_query([5, 6, 7], [(\"L\", 10**18), (\"Q\", 0)]) == [6], \"10**18 % 3 = 1\"",
+    "assert rotate_and_query([5, 6, 7], [(\"R\", 10**18 + 1), (\"Q\", 0)]) == [6], \"right by (10**18 + 1) % 3 = 2: [6, 7, 5]\"",
+    "assert rotate_and_query([9], [(\"L\", 4), (\"R\", 7), (\"Q\", 0)]) == [9]",
+    "assert rotate_and_query([1, 2], [(\"L\", 1)]) == [], \"no queries, no answers\"",
+    "nums = [1, 2, 3, 4]\nrotate_and_query(nums, [(\"L\", 1), (\"Q\", 0)])",
+    "assert nums == [1, 2, 3, 4], \"reading does not need the list changed\"",
+    "n = 2 * 10**5\nbig = list(range(n))\nops, shift, want = [], 0, []\nfor t in range(10**5):\n    k = (t * 7919 + 13) % (3 * n)\n    if t % 2 == 0:\n        ops.append((\"L\", k)); shift += k\n    else:\n        ops.append((\"R\", k)); shift -= k\n    i = (t * 104729) % n\n    ops.append((\"Q\", i)); want.append((i + shift) % n)",
+    "assert rotate_and_query(big, ops) == want, \"200,000 operations on 200,000 items: keep an offset, do not move items\""
+  ],
+  "hints": [
+    "You never need the rotated list itself, only single values from it. After rotating left by s in total, index i holds the item that was at `(i + s) % n`.",
+    "Keep one number, `shift`: add k for `\"L\"`, subtract k for `\"R\"`, and reduce it with `% n`. Python's `%` always returns a value from 0 to n - 1, even for negative numbers.",
+    "Each operation is then O(1): a rotation changes `shift`, a query reads `nums[(i + shift) % n]`. Total O(n + q) time and O(1) extra space besides the answers; moving the items would be O(n) per rotation, about 2 × 10¹⁰ steps here."
+  ],
+  "solution": "def rotate_and_query(nums, ops):\n    n = len(nums)\n    shift = 0                          # total left rotation, mod n\n    out = []\n    for op, x in ops:\n        if op == \"L\":\n            shift = (shift + x) % n\n        elif op == \"R\":\n            shift = (shift - x) % n    # Python's % is never negative\n        else:                          # \"Q\": read through the offset\n            out.append(nums[(x + shift) % n])\n    return out\n",
+  "explanation": "**The idea.** A rotation does not change any value, only where you start reading. So do not move anything: keep the total left rotation `shift`, reduced mod n. A left rotation adds k, a right rotation subtracts k, and the value now at index i is the one stored at `(i + shift) % n`. The list itself is never touched.\n\n**Complexity.** O(1) per operation, O(n + q) in total with q operations, and O(1) extra space besides the answers. Rotating the list for real, with slicing or three reversals, is O(n) per rotation: 10⁵ rotations × 2 × 10⁵ items = 2 × 10¹⁰ item moves, which is what the large test is built to catch.\n\n**Where it is used.** This is how a **ring buffer** works: a fixed block of memory and a moving start index, behind Linux pipes, audio buffers, network card queues and Python's `deque(maxlen=N)`. Circular schedules and \"whose turn is it after k rounds\" are the same arithmetic.\n\n**Mistakes to avoid.** Rotating the list on every operation. Reading `nums[(i - shift) % n]`, which rotates the wrong way. In JavaScript, Java or C++, writing `(shift - k) % n` and getting a negative index: use `((x % n) + n) % n` there. Letting `shift` grow without the `% n` in a fixed-width integer language, where it can overflow."
+}

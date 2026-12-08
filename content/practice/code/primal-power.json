@@ -1,0 +1,48 @@
+{
+  "title": "Primal Power",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/06-arrays-and-dynamic-arrays/README.md",
+  "description": "Count the prime values in a list, using a square-root primality test on each and treating 0, 1 and negatives correctly.",
+  "related": [
+    {
+      "slug": "is-prime",
+      "why": "The primality test on its own, up to 10^12."
+    },
+    {
+      "slug": "count-primes",
+      "why": "Counting every prime below n: the sieve beats testing each number."
+    },
+    {
+      "slug": "fast-power",
+      "why": "Another number-theory building block from this track."
+    }
+  ],
+  "statement": "Write `count_primes_in(nums)`. Return how many values in `nums` are **prime**. A prime is a whole number greater than 1 whose only divisors are 1 and itself; 0, 1 and negative numbers are not prime. Repeated values each count.\n\n- `1 <= len(nums) <= 1000`, and each value is between `-10**6` and `10**6`.\n\n**Examples**\n\n```python\ncount_primes_in([2, 3, 4, 5, 6, 7])   # 4\ncount_primes_in([1, 0, -7, 9])        # 0\ncount_primes_in([7, 7, 7])            # 3\n```",
+  "starter": "def count_primes_in(nums):\n    \"\"\"How many values of nums are prime.\"\"\"\n    ...\n",
+  "tests": [
+    "assert count_primes_in([2, 3, 4, 5, 6, 7]) == 4",
+    "assert count_primes_in([1, 0, -7, 9]) == 0, \"0, 1 and negative numbers are not prime\"",
+    "assert count_primes_in([7, 7, 7]) == 3, \"repeated values each count\"",
+    "assert count_primes_in([2]) == 1, \"2 is the only even prime\"",
+    "assert count_primes_in([4, 9, 25, 49]) == 0, \"squares of primes are not prime: test d * d <= n\"",
+    "assert count_primes_in([97, 91, 89]) == 2, \"91 = 7 * 13\"",
+    "assert count_primes_in([-2, -3, 2, 3]) == 2",
+    "assert count_primes_in([999983, 999981]) == 1, \"999983 is the largest prime below 10**6\"",
+    "assert count_primes_in([1000000, 999999]) == 0",
+    "assert count_primes_in([961, 841, 529]) == 0, \"31 * 31, 29 * 29, 23 * 23\"",
+    "nums = [3, 4, 5]",
+    "assert count_primes_in(nums) == 2 and nums == [3, 4, 5]",
+    "many = [999983] * 1000",
+    "assert count_primes_in(many) == 1000, \"1000 tests of a large prime: stop at the square root\"",
+    "mixed = list(range(-500, 500))",
+    "assert count_primes_in(mixed) == 95, \"95 primes below 500\""
+  ],
+  "hints": [
+    "Write a helper `is_prime(x)`. Anything below 2 is not prime.",
+    "If x has a divisor other than 1 and x, it has one no bigger than √x: divisors come in pairs d × (x / d), and one of each pair is at most √x. So test d = 2, 3, 4, ... while `d * d <= x`.",
+    "Count the values for which `is_prime` is true. Each test is O(√v), at most 1,000 steps for values up to 10⁶, so the whole list costs at most about 10⁶ steps."
+  ],
+  "solution": "def is_prime(x):\n    if x < 2:\n        return False                   # 0, 1 and negatives\n    d = 2\n    while d * d <= x:                  # a divisor <= sqrt(x) exists?\n        if x % d == 0:\n            return False\n        d += 1\n    return True\n\n\ndef count_primes_in(nums):\n    return sum(1 for x in nums if is_prime(x))\n",
+  "explanation": "**The idea.** Test each value on its own. A number below 2 is not prime. Otherwise, try divisors from 2 while `d * d <= x`: if x had a divisor bigger than √x, its partner x / d would be smaller than √x and would have been found already. No divisor found means prime.\n\n**Complexity.** Each test is O(√v) for a value v: up to 1,000 steps for values near 10⁶. For n values that is O(n √v), about 10⁶ steps here. When there are many values up to a known limit, a **sieve of Eratosthenes** marks every prime up to the limit once, in O(V log log V), after which each check is O(1): see Count Primes.\n\n**Where it is used.** Primality checks guard hash table sizes (some implementations prefer prime capacities), the parameters of cryptographic keys (with much faster probabilistic tests for huge numbers), and many interview warm-ups.\n\n**Mistakes to avoid.** Treating 1 as prime. Stopping at `d * d < x`, which misses perfect squares such as 9 and 25. Taking the absolute value of negative numbers. Testing up to x itself: correct but O(v), a million steps for each large prime."
+}

@@ -1,0 +1,46 @@
+{
+  "title": "Max and Min",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/06-arrays-and-dynamic-arrays/README.md",
+  "description": "Find the largest and the smallest value together in one pass, without starting from a value that may not be in the list.",
+  "related": [
+    {
+      "slug": "time-to-equality",
+      "why": "Uses the largest value to compute a total."
+    },
+    {
+      "slug": "leaders-in-an-array",
+      "why": "A running maximum, carried from the right."
+    },
+    {
+      "slug": "best-time-to-buy-and-sell-stock",
+      "why": "A running minimum, and the best gap above it."
+    }
+  ],
+  "statement": "Write `max_and_min(nums)`. Return a pair `(largest, smallest)` of the values in `nums`, found in **one pass**.\n\n- `1 <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`.\n\n**Examples**\n\n```python\nmax_and_min([3, 9, -2, 7])   # (9, -2)\nmax_and_min([5])             # (5, 5)\nmax_and_min([-4, -8])        # (-4, -8)\n```\n\nFrom the pair, MAX - MIN is `largest - smallest` (11 in the first example) and the sum is `largest + smallest` (7).",
+  "starter": "def max_and_min(nums):\n    \"\"\"Return (largest, smallest), in one pass.\"\"\"\n    ...\n",
+  "tests": [
+    "assert max_and_min([3, 9, -2, 7]) == (9, -2)",
+    "assert max_and_min([5]) == (5, 5), \"one value is both the largest and the smallest\"",
+    "assert max_and_min([-4, -8]) == (-4, -8), \"all negative: the largest is -4, not 0\"",
+    "assert max_and_min([4, 8]) == (8, 4), \"all positive: the smallest is 4, not 0\"",
+    "assert max_and_min([2, 2, 2]) == (2, 2)",
+    "assert max_and_min([10**9, -10**9, 0]) == (10**9, -10**9)",
+    "assert max_and_min([1, 2, 3, 4, 5]) == (5, 1)",
+    "assert max_and_min([5, 4, 3, 2, 1]) == (5, 1)",
+    "big, small = max_and_min([3, 9, -2, 7])",
+    "assert big - small == 11 and big + small == 7",
+    "nums = [3, 1, 2]\nmax_and_min(nums)",
+    "assert nums == [3, 1, 2], \"do not change the input (no sorting it)\"",
+    "ramp = [(i * 7919) % 100003 - 50000 for i in range(10**5)]",
+    "assert max_and_min(ramp) == (max(ramp), min(ramp))"
+  ],
+  "hints": [
+    "Start both answers from a value that is really in the list: `nums[0]`. Starting from 0 is wrong whenever every value is negative (for the maximum) or positive (for the minimum).",
+    "Walk the rest of the list once, updating `largest` when a value is bigger and `smallest` when a value is smaller.",
+    "One pass, O(n) time, O(1) extra space. Sorting would also find both, but it is O(n log n) and either changes the list or copies it."
+  ],
+  "solution": "def max_and_min(nums):\n    largest = smallest = nums[0]       # a real value, never 0\n    for x in nums[1:]:\n        if x > largest:\n            largest = x\n        elif x < smallest:\n            smallest = x\n    return largest, smallest\n",
+  "explanation": "**The idea.** Carry two running answers through one pass. Both start at `nums[0]`, a value that really is in the list, so they are correct from the first step, whatever the signs. Each later value can raise `largest` or lower `smallest`; it cannot do both unless it equals the first value, so `elif` is safe.\n\n**Complexity.** One pass: O(n) time, O(1) extra space (the slice `nums[1:]` copies the list, which you can avoid by looping over indexes from 1). Python's `max(nums), min(nums)` is two passes and also O(n). Comparing the values in pairs, the smaller of each pair against `smallest` and the larger against `largest`, needs about 3n/2 comparisons instead of 2n: a classic interview follow-up.\n\n**Where it is used.** Range checks on sensor readings, the spread (max - min) of response times in a monitoring window, normalising values to 0..1 with (x - min) / (max - min) in data preparation, and the axis limits of every chart.\n\n**Mistakes to avoid.** Starting `largest = 0` or `smallest = 0`. Sorting the caller's list to read its ends, which changes their data. Using `float('inf')` and forgetting the empty-list case in your own code (here the list is never empty)."
+}

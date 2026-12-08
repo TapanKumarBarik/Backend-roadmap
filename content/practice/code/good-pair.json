@@ -1,0 +1,51 @@
+{
+  "title": "Good Pair",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/06-arrays-and-dynamic-arrays/README.md",
+  "description": "Tell whether two values at different positions add up to a target, in one pass with a set.",
+  "related": [
+    {
+      "slug": "two-sum",
+      "why": "The same question, returning the two positions instead of yes or no."
+    },
+    {
+      "slug": "count-close-pairs",
+      "why": "Counting pairs on a sorted list with two pointers."
+    },
+    {
+      "slug": "contains-duplicate",
+      "why": "The simplest use of a set of values seen so far."
+    }
+  ],
+  "statement": "Write `has_good_pair(nums, target)`. Return `True` if there are two **different positions** `i != j` with `nums[i] + nums[j] == target`, and `False` otherwise.\n\n- `1 <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- The same position cannot be used twice: in `[5]`, 5 + 5 is not a pair.\n- The large tests have 100,000 values: checking every pair is too slow.\n\n**Examples**\n\n```python\nhas_good_pair([1, 2, 3, 4], 7)   # True: 3 + 4\nhas_good_pair([1, 2, 4], 4)      # False\nhas_good_pair([1, 2, 2], 4)      # True: 2 + 2\nhas_good_pair([5], 10)           # False\n```",
+  "starter": "def has_good_pair(nums, target):\n    \"\"\"True if nums[i] + nums[j] == target for some i != j.\"\"\"\n    ...\n",
+  "tests": [
+    "assert has_good_pair([1, 2, 3, 4], 7) is True",
+    "assert has_good_pair([1, 2, 4], 4) is False, \"2 + 2 needs two 2s\"",
+    "assert has_good_pair([1, 2, 2], 4) is True, \"two different positions can hold the same value\"",
+    "assert has_good_pair([5], 10) is False, \"one value cannot pair with itself\"",
+    "assert has_good_pair([3, 3], 6) is True",
+    "assert has_good_pair([-3, 8, 11], 5) is True, \"negative values: -3 + 8\"",
+    "assert has_good_pair([0, 0], 0) is True",
+    "assert has_good_pair([0], 0) is False",
+    "assert has_good_pair([10**9, 10**9], 2 * 10**9) is True",
+    "assert has_good_pair([1, 5, 9], 2) is False",
+    "assert has_good_pair([4, 1, 9, 2], 3) is True, \"the pair can be anywhere: 1 + 2\"",
+    "nums = [3, 1, 2]\nhas_good_pair(nums, 100)",
+    "assert nums == [3, 1, 2], \"do not change the input\"",
+    "big = list(range(0, 2 * 10**5, 2))",
+    "assert has_good_pair(big, 3) is False, \"100,000 even numbers never add up to an odd number\"",
+    "assert has_good_pair(big, 4 * 10**5 - 6) is True, \"the two largest values\"",
+    "assert has_good_pair(big, 4 * 10**5 - 2) is False, \"the largest value cannot be used twice\"",
+    "big2 = [7] * 99999 + [8]",
+    "assert has_good_pair(big2, 15) is True and has_good_pair(big2, 16) is False"
+  ],
+  "hints": [
+    "For each value x, the partner it needs is `target - x`. The question becomes: have I already seen that partner at an **earlier** position?",
+    "Keep a set of the values seen so far. For each x: if `target - x` is in the set, you have a pair; otherwise add x and move on.",
+    "Check **before** adding x, so that x never pairs with itself; a second copy of the same value still finds the first one. One pass with O(1) average set operations: O(n) time and O(n) extra space."
+  ],
+  "solution": "def has_good_pair(nums, target):\n    seen = set()                       # values at earlier positions\n    for x in nums:\n        if target - x in seen:         # its partner came earlier\n            return True\n        seen.add(x)                    # add AFTER the check: i != j\n    return False\n",
+  "explanation": "**The idea.** A pair (i, j) with i < j is found while looking at j: its partner `target - nums[j]` must be among the earlier values. A set of the values seen so far answers \"is it there?\" in O(1) on average. Checking before adding the current value is what stops a value pairing with itself, while two equal values at different positions still find each other.\n\n**Complexity.** One pass: O(n) time on average, O(n) extra space for the set. Checking all pairs is O(n²) time and O(1) space: 5 × 10⁹ pair checks for the large tests. Sorting and walking two pointers inwards is O(n log n) time and works too, the trade from lecture 8: memory for time, or time for memory.\n\n**Where it is used.** This is the famous Two Sum in its yes-or-no form. The same \"have I seen the complement?\" idea finds matching transactions that cancel out, pairs of products within a budget, and reconciliation entries that sum to a total.\n\n**Mistakes to avoid.** Adding x to the set before checking, which makes `[5]` with target 10 return `True`. Building the set of all values first and then checking `target - x in seen`, with the same bug. Returning `False` as soon as one x has no partner, instead of after the whole list."
+}

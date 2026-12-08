@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 711,
-    "exists": 49
+    "todo": 698,
+    "exists": 62
   },
   "problems": [
     {
@@ -271,8 +271,8 @@
       "companies": [],
       "description": "Return a new array where each element is A[i] + B.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "copy-the-array",
+      "status": "exists"
     },
     {
       "slug": "count-duplicates",
@@ -450,8 +450,8 @@
       ],
       "description": "Check whether there exist two different indices i and j such that A[i] + A[j] equals B.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "good-pair",
+      "status": "exists"
     },
     {
       "slug": "inversion-count-in-an-array",
@@ -546,8 +546,8 @@
       ],
       "description": "Find all leaders: elements strictly greater than every element to their right.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "leaders-in-an-array",
+      "status": "exists"
     },
     {
       "slug": "length-of-longest-consecutive-ones",
@@ -684,8 +684,8 @@
       "companies": [],
       "description": "Return the difference between the maximum and minimum elements of the array.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "max-and-min",
+      "status": "exists"
     },
     {
       "slug": "max-distance",
@@ -710,8 +710,8 @@
       "companies": [],
       "description": "Find the maximum and the minimum element of an array and return their sum.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "max-and-min",
+      "status": "exists"
     },
     {
       "slug": "max-non-negative-subarray",
@@ -911,8 +911,8 @@
       "companies": [],
       "description": "For each of several rotation counts, return the array left-rotated by that amount.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "multiple-left-rotations-of-the-array",
+      "status": "exists"
     },
     {
       "slug": "multiplication-of-previous-and-next",
@@ -924,8 +924,8 @@
       "companies": [],
       "description": "Replace each element with the product of its previous and next elements (edge elements use their single neighbour).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "multiplication-of-previous-and-next",
+      "status": "exists"
     },
     {
       "slug": "n-3-repeat-number",
@@ -955,8 +955,8 @@
       "companies": [],
       "description": "Check if there is an integer p in the array such that exactly p elements are greater than p.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "noble-integer",
+      "status": "exists"
     },
     {
       "slug": "odd-even-subsequences",
@@ -1168,8 +1168,8 @@
       "companies": [],
       "description": "Reverse the given array in place, using O(1) extra space.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "reverse-the-array",
+      "status": "exists"
     },
     {
       "slug": "rotate-matrix",
@@ -1199,8 +1199,8 @@
       "companies": [],
       "description": "Rotate the array to the right by B positions and print the result.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "rotate-array",
+      "status": "exists"
     },
     {
       "slug": "row-sum",
@@ -1422,8 +1422,8 @@
       "companies": [],
       "description": "Find the minimum time to make all elements equal when in one second you can increase one element by 1.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "time-to-equality",
+      "status": "exists"
     },
     {
       "slug": "unique-elements",
@@ -7199,8 +7199,8 @@
       "companies": [],
       "description": "Print 1..N replacing multiples of 3 with Fizz, of 5 with Buzz, and of both with FizzBuzz.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "fizzbuzz",
+      "status": "exists"
     },
     {
       "slug": "good-strings",
@@ -7420,8 +7420,8 @@
       "companies": [],
       "description": "Count the prime numbers in the array.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "primal-power",
+      "status": "exists"
     },
     {
       "slug": "prime-addition",

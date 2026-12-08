@@ -1,0 +1,46 @@
+{
+  "title": "Time to Equality",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/06-arrays-and-dynamic-arrays/README.md",
+  "description": "Find the seconds needed to raise every value to the largest one, one unit per second, in one pass.",
+  "related": [
+    {
+      "slug": "max-and-min",
+      "why": "Finding the largest value is the first half of this problem."
+    },
+    {
+      "slug": "leaders-in-an-array",
+      "why": "Another answer built on a running maximum."
+    },
+    {
+      "slug": "range-sum",
+      "why": "Turning a loop of additions into one formula."
+    }
+  ],
+  "statement": "Every second you may increase **one** value of the list by 1. Write `time_to_equality(nums)`: the least number of seconds after which all values are equal.\n\n- `1 <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- You can only increase values, never decrease them.\n\n**Examples**\n\n```python\ntime_to_equality([2, 4, 1, 3, 2])   # 8\ntime_to_equality([5])               # 0\ntime_to_equality([3, 3, 3])         # 0\n```\n\nIn the first example the largest value is 4: the others need 2 + 3 + 1 + 2 = 8 more.",
+  "starter": "def time_to_equality(nums):\n    \"\"\"Seconds to make every value equal, adding 1 per second.\"\"\"\n    ...\n",
+  "tests": [
+    "assert time_to_equality([2, 4, 1, 3, 2]) == 8",
+    "assert time_to_equality([5]) == 0, \"one value is already equal to itself\"",
+    "assert time_to_equality([3, 3, 3]) == 0",
+    "assert time_to_equality([1, 10]) == 9",
+    "assert time_to_equality([10, 1]) == 9, \"the largest value can be anywhere\"",
+    "assert time_to_equality([-5, -1, -3]) == 6, \"raise everything to the largest, -1\"",
+    "assert time_to_equality([0, -10**9, 10**9]) == 3 * 10**9",
+    "assert time_to_equality([7, 7, 2]) == 5",
+    "nums = [1, 2, 3]",
+    "assert time_to_equality(nums) == 3 and nums == [1, 2, 3], \"do not change the input\"",
+    "big = [-(10**9)] * (10**5 - 1) + [10**9]",
+    "assert time_to_equality(big) == (10**5 - 1) * 2 * 10**9, \"big answers: up to about 2 * 10**14\"",
+    "ramp = list(range(10**5))",
+    "assert time_to_equality(ramp) == sum(10**5 - 1 - x for x in ramp)"
+  ],
+  "hints": [
+    "Values can only go up, so every value has to reach the **largest** value. Raising everything any higher only costs more seconds.",
+    "Each value x needs `max - x` seconds. Add those up over the list.",
+    "In one formula: `max(nums) * len(nums) - sum(nums)`. Two O(n) passes (or one, if you track the maximum and the sum together) and O(1) extra space."
+  ],
+  "solution": "def time_to_equality(nums):\n    top = max(nums)                      # everything must reach it\n    return top * len(nums) - sum(nums)   # = sum of (top - x)\n",
+  "explanation": "**The idea.** Since values can only increase, the final common value is at least the largest one, and stopping exactly there costs least. Each value x then needs `top - x` seconds, one second per unit, and the total is the sum of those gaps. Adding them up is the same as `top × n - sum(nums)`.\n\n**Complexity.** One pass for the maximum and one for the sum: O(n) time, O(1) extra space. The answer can reach 2 × 10⁹ × 10⁵ = 2 × 10¹⁴: Python's integers grow as needed; in C++ or Java you would need a 64-bit integer, and in JavaScript it still fits under 2⁵³.\n\n**Where it is used.** \"How much do I need to top everything up to the highest level?\" appears as levelling inventory, padding records to the longest length, and computing how many updates a lagging replica needs.\n\n**Mistakes to avoid.** Using the minimum instead of the maximum. Starting a hand-written maximum at 0, which is wrong when every value is negative. Overflowing a 32-bit integer in other languages: the totals exceed 2³¹."
+}

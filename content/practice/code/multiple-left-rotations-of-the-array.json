@@ -1,0 +1,51 @@
+{
+  "title": "Multiple Left Rotations",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/06-arrays-and-dynamic-arrays/README.md",
+  "description": "Rotate the same list left by several amounts, each up to a billion, and return every result.",
+  "related": [
+    {
+      "slug": "rotate-array",
+      "why": "The in-place version: a right rotation with O(1) extra space."
+    },
+    {
+      "slug": "rotate-and-query",
+      "why": "When you only need to read the rotated list: no copies at all."
+    },
+    {
+      "slug": "search-in-rotated-sorted-array",
+      "why": "Binary search on a sorted list that has been rotated."
+    },
+    {
+      "slug": "find-minimum-in-rotated-sorted-array",
+      "why": "Find where the rotation happened, in O(log n)."
+    }
+  ],
+  "statement": "Write `left_rotations(nums, ks)`. For each `k` in `ks`, rotate the **original** `nums` left by `k` places and collect the result. Return the list of results, in the order of `ks`.\n\nRotating left by 1 moves every item one place towards the front, and the first item to the end: `[1, 2, 3, 4]` becomes `[2, 3, 4, 1]`.\n\n- `1 <= len(nums) <= 1000` and `1 <= len(ks) <= 1000`.\n- `0 <= k <= 10**9`: rotations can be far bigger than the list.\n- Do not change `nums`.\n\n**Examples**\n\n```python\nleft_rotations([1, 2, 3, 4, 5], [2, 3])\n# [[3, 4, 5, 1, 2], [4, 5, 1, 2, 3]]\n\nleft_rotations([1, 2, 3], [0, 3, 7])\n# [[1, 2, 3], [1, 2, 3], [2, 3, 1]]\n```",
+  "starter": "def left_rotations(nums, ks):\n    \"\"\"For each k: nums rotated left by k places (a new list).\"\"\"\n    ...\n",
+  "tests": [
+    "assert left_rotations([1, 2, 3, 4, 5], [2, 3]) == [[3, 4, 5, 1, 2], [4, 5, 1, 2, 3]], \"each k rotates the ORIGINAL list\"",
+    "assert left_rotations([1, 2, 3], [0, 3, 7]) == [[1, 2, 3], [1, 2, 3], [2, 3, 1]], \"rotating by n changes nothing: use k % n\"",
+    "assert left_rotations([1, 2, 3, 4], [1]) == [[2, 3, 4, 1]], \"left: the first item goes to the end\"",
+    "assert left_rotations([9], [0, 1, 10**9]) == [[9], [9], [9]], \"one item never changes\"",
+    "assert left_rotations([1, 2], [10**9 + 1]) == [[2, 1]], \"10**9 + 1 is odd\"",
+    "assert left_rotations([5, 6, 7, 8, 9, 10, 11], [1000000007]) == [[11, 5, 6, 7, 8, 9, 10]], \"1000000007 % 7 = 6\"",
+    "nums = [1, 2, 3, 4]\nout = left_rotations(nums, [1, 2, 3])",
+    "assert nums == [1, 2, 3, 4], \"do not change the input\"",
+    "assert out == [[2, 3, 4, 1], [3, 4, 1, 2], [4, 1, 2, 3]]",
+    "out = left_rotations([1, 2, 3], [1, 1])",
+    "assert out == [[2, 3, 1], [2, 3, 1]] and out[0] is not out[1], \"one new list per rotation\"",
+    "big = list(range(1000))\nks = list(range(0, 10**9, 10**6 + 1))\nout = left_rotations(big, ks)",
+    "assert len(out) == 1000 and all(len(r) == 1000 for r in out)",
+    "assert out[1][0] == 1 and out[7][999] == 6, \"k = 7,000,007 is a rotation by 7\"",
+    "assert all(out[j][i] == (i + ks[j]) % 1000 for j in range(0, 1000, 97) for i in range(0, 1000, 13))"
+  ],
+  "hints": [
+    "Rotating by n, the length of the list, gives the list back unchanged. So rotating by k is the same as rotating by `k % n`, and `k % n` is always smaller than n.",
+    "After rotating left by k, the list starts with `nums[k:]` and ends with `nums[:k]`. Slicing builds new lists, so `nums` itself stays as it was.",
+    "For each k: `k %= len(nums)`, then append `nums[k:] + nums[:k]` to the answer. Each result costs O(n), so q rotations cost O(n × q), which is also the size of the answer."
+  ],
+  "solution": "def left_rotations(nums, ks):\n    n = len(nums)\n    out = []\n    for k in ks:\n        k %= n                           # rotating by n changes nothing\n        out.append(nums[k:] + nums[:k])  # a new list; nums unchanged\n    return out\n",
+  "explanation": "**The idea.** A left rotation by k puts `nums[k], ..., nums[n - 1]` first and `nums[0], ..., nums[k - 1]` after them. Two slices joined together build that list, and slicing never changes `nums`, so each k starts from the original as asked. Reduce k first: rotating by n is a full circle, so only `k % n` matters.\n\n**Complexity.** Each rotation builds a list of n items: O(n) time and O(n) space per k, so O(n × q) in total for q values of k. That is the size of the output, so no method can do better while returning every rotated list.\n\n**Where it is used.** Rotations show up in scheduling (whose turn is it after k rounds), in cyclic buffers, and in string problems (\"is one string a rotation of another?\" asks whether it appears in the string written twice). When you only need to **read** the rotated list, you can avoid building it at all: see Rotate and Query.\n\n**Mistakes to avoid.** Forgetting `k % n`: for k bigger than n, `nums[k:]` is empty and `nums[:k]` is the whole list, so you return the list unrotated. Rotating the previous result instead of the original, which adds the rotations up. Rotating right (`nums[-k:] + nums[:-k]`) instead of left."
+}
