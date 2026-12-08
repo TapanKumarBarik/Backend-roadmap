@@ -62,7 +62,7 @@ test('the catalogue becomes the page: a section for each group, a card for each 
   assert.equal((html.match(/<li>/g) || []).length, 3);
   assert.match(html, /<article class="tool-card study-pack" id="az-900">/);
   assert.match(html, /<span class="study-code">AZ-900<\/span> Azure &amp; &lt;b&gt;Fundamentals&lt;\/b&gt;/);
-  assert.match(html, /<a href="\/notes\/azure-study-pack\/az-900-labs\.pdf" type="application\/pdf">Labs Workbook<\/a><span class="study-meta">Lab workbook · 12 labs · 39 pages · 0\.9 MB<\/span>/);
+  assert.match(html, /<a href="\/notes\/azure-study-pack\/az-900-labs\.pdf" type="application\/pdf" target="_blank" rel="noopener noreferrer">Labs Workbook<\/a><span class="study-meta">Lab workbook · 12 labs · 39 pages · 0\.9 MB<\/span>/);
   assert.doesNotMatch(html, /<b>/, 'nothing from the catalogue becomes markup');
   assert.match(html, /<p class="tool-note study-totals">3 PDFs · 410 pages · 11\.7 MB in all<\/p>/);
   assert.equal(studyPacksHtml({ folder: 'x', sections: [] }, options.sizeOf), '');

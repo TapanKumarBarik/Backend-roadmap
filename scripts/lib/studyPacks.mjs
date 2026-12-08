@@ -110,7 +110,7 @@ export function studyPacksHtml(data, sizeOf = diskSizeOf(data)) {
     `<h3>${pack.code ? `<span class="study-code">${esc(pack.code)}</span> ` : ''}${esc(pack.title)}</h3>`,
     `<p>${esc(pack.summary)}</p>`,
     '<ul class="study-files">',
-    ...pack.files.map((f) => `<li><a href="${esc(addressOf(data, f.file))}" type="application/pdf">${esc(f.title)}</a><span class="study-meta">${esc(fileFacts(f, sizeOf))}</span></li>`),
+    ...pack.files.map((f) => `<li><a href="${esc(addressOf(data, f.file))}" type="application/pdf" target="_blank" rel="noopener noreferrer">${esc(f.title)}</a><span class="study-meta">${esc(fileFacts(f, sizeOf))}</span></li>`),
     '</ul>',
     '</article>'
   ].join('');
