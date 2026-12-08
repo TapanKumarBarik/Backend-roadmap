@@ -273,7 +273,7 @@ sequenceDiagram
   C->>SAGA: POST /v1/reservations (IdemKey, SKU-A x2)
   SAGA->>SH: BEGIN TX + pick bucket + lock row
   SAGA->>SH: UPDATE stock_balance SET reserved += 2
-  Note over SH: If insufficient -> ROLLBACK & 409; else INSERT + COMMIT
+  Note over SH: If insufficient -> ROLLBACK & 409, else INSERT + COMMIT
   SAGA-->>C: 201 Created (reservation_id, +15m expiry, CDC)
 ```
 
