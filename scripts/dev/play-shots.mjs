@@ -46,12 +46,12 @@ page.on('console', (m) => { if (m.type() === 'error') problems.push(`console: ${
 await page.goto(`${BASE}/sde-program/02-problem-solving-foundations-1/${lecture}/`, { waitUntil: 'networkidle' });
 await page.locator('#content h2').first().waitFor();
 if (theme === 'dark') await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
-const names = await page.evaluate(() => [...document.querySelectorAll('.lec-play')].map((f) => f.dataset.play));
+const names = await page.evaluate(() => [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.lec-play'))].map((f) => f.dataset.play));
 console.log(`${lecture}: ${names.length} piece(s): ${names.join(', ') || 'none'}`);
 for (const name of names.filter((n) => !only.length || only.includes(n))) {
   const figure = page.locator(`.lec-play[data-play="${name}"]`);
   await figure.scrollIntoViewIfNeeded();
-  const mounted = await page.waitForFunction((n) => document.querySelector(`.lec-play[data-play="${n}"]`)?.dataset.mounted === 'yes', name, { timeout: 8000 }).then(() => true, () => false);
+  const mounted = await page.waitForFunction((n) => /** @type {HTMLElement | null} */ (document.querySelector(`.lec-play[data-play="${n}"]`))?.dataset.mounted === 'yes', name, { timeout: 8000 }).then(() => true, () => false);
   await page.waitForTimeout(400);
   const base = `${lecture.slice(0, 2)}-${theme}-${width}-${name}`;
   await figure.screenshot({ path: path.join(out, `${base}-1.png`) });
