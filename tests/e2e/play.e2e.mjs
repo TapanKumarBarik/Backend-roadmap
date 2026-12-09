@@ -235,6 +235,8 @@ test('lecture 6: the two tricks print what the lecture prints for 180, Kernighan
 });
 
 test('a crawler, who runs no script, gets every piece of every lecture as a captioned frame with its sentence (the browser bundle leaves the sentences out, so this reads the served page)', async () => {
+  // The browser's own requests, not Node's fetch (which can fail to reach "localhost" where only one of its two addresses is served).
+  const requests = await browser.newContext();
   const track = path.resolve('content/sde-program/02-problem-solving-foundations-1');
   let checked = 0;
   for (const folder of fs.readdirSync(track)) {
@@ -242,8 +244,8 @@ test('a crawler, who runs no script, gets every piece of every lecture as a capt
     if (!fs.existsSync(file)) continue;
     const names = [...fs.readFileSync(file, 'utf8').matchAll(/^<!--\s*play:\s*([a-z0-9-]+)\s*-->\s*$/gm)].map((m) => m[1]);
     if (!names.length) continue;
-    const res = await fetch(`${BASE}/sde-program/02-problem-solving-foundations-1/${folder}/`);
-    assert.equal(res.status, 200, folder);
+    const res = await requests.request.get(`${BASE}/sde-program/02-problem-solving-foundations-1/${folder}/`);
+    assert.equal(res.status(), 200, folder);
     const html = await res.text();
     for (const name of names) {
       assert.ok(html.includes(`data-play="${name}"`), `${folder}: the frame of ${name} is in the served page`);
@@ -251,5 +253,6 @@ test('a crawler, who runs no script, gets every piece of every lecture as a capt
       checked += 1;
     }
   }
+  await requests.close();
   assert.ok(checked >= 12, `checked ${checked} pieces in the served pages`);
 });
