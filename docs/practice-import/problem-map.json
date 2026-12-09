@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 658,
-    "exists": 102
+    "todo": 655,
+    "exists": 105
   },
   "problems": [
     {
@@ -349,8 +349,8 @@
       "companies": [],
       "description": "Remove elements one at a time where each removal costs the sum of remaining elements; find the minimum total cost.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "elements-removal",
+      "status": "exists"
     },
     {
       "slug": "elements-which-have-at-least-two-greater-elements",
@@ -528,8 +528,8 @@
       "companies": [],
       "description": "Arrange non-negative integers to form the largest possible number and return it as a string.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "largest-number",
+      "status": "exists"
     },
     {
       "slug": "leaders-in-an-array",
@@ -10007,8 +10007,8 @@
       "companies": [],
       "description": "Sort an array of 0s, 1s and 2s in one pass (Dutch national flag).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "sort-colors",
+      "status": "exists"
     },
     {
       "slug": "subarray-with-given-sum",

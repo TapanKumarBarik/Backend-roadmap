@@ -25,7 +25,7 @@
 | Count of pairs with the given sum | Code | Easy | *Soon* |
 | Array 3 Pointers | Code | Medium | *Soon* |
 | Minimize the absolute difference | Code | Medium | *Soon* |
-| Sort by Color | Code | Medium | *Soon* |
+| Sort by Color | Code | Medium | [Solve it now](/practice/code/sort-colors/) |
 | Closest pair from sorted arrays | Code | Medium | *Soon* |
 | 3Sum | Code | Medium | [Solve it now](/practice/code/three-sum/) |
 | Another Count Rectangles | Code | Easy | *Soon* |

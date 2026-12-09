@@ -16358,6 +16358,447 @@
     }
    ]
   },
+  "sorting-costs-comparators-and-stability": {
+   "title": "Sorting: costs, comparators, stability and the three-colour sort",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/01-introduction-to-sorting/README.md",
+   "description": "What the three simple sorts cost and why (comparisons, moves and inversions), the n log n limit of sorting by comparing, the built-in sort and its traps, stability and keys, a comparator for the largest number, sorting as the first step of a solution, and sorting 0s, 1s and 2s in one pass.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Insertion sort runs on a list of n values that is already sorted. How many comparisons does it make?",
+     "options": [
+      {
+       "id": "a",
+       "text": "n − 1"
+      },
+      {
+       "id": "b",
+       "text": "n(n − 1) / 2"
+      },
+      {
+       "id": "c",
+       "text": "n log₂ n"
+      },
+      {
+       "id": "d",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each of the n − 1 values after the first is compared once with its left neighbour and found already in place. n(n − 1) / 2 is the worst case, on a reversed list."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "A list of 7 values has exactly 5 inversions. How many swaps does bubble sort make?",
+     "options": [
+      {
+       "id": "a",
+       "text": "7"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "21"
+      },
+      {
+       "id": "d",
+       "text": "10"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Every swap of two neighbours removes exactly one inversion and creates none, so 5 inversions need exactly 5 swaps, whatever the length of the list."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What is the fewest comparisons that can sort any 4 different values?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "5"
+      },
+      {
+       "id": "d",
+       "text": "6"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "4 values have 4! = 24 orders, and k comparisons can tell at most 2^k cases apart. log₂ 24 is about 4.58, so at least 5 comparisons are needed, and 5 are enough."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does `[10, 9, 1].sort()` return in JavaScript?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`[1, 9, 10]`"
+      },
+      {
+       "id": "b",
+       "text": "`[10, 9, 1]`"
+      },
+      {
+       "id": "c",
+       "text": "`[1, 10, 9]`"
+      },
+      {
+       "id": "d",
+       "text": "`[9, 10, 1]`"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "With no comparator the values are converted to text and compared as text: \"1\" < \"10\" < \"9\". For numbers, pass `(a, b) => a - b`."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which of these is stable as written in the lecture?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Selection sort"
+      },
+      {
+       "id": "b",
+       "text": "Both selection sort and insertion sort"
+      },
+      {
+       "id": "c",
+       "text": "Neither"
+      },
+      {
+       "id": "d",
+       "text": "Insertion sort"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Insertion sort only moves a value past strictly larger ones, so equal values never cross. Selection sort swaps over equal values: [2a, 2b, 1] ends as [1, 2b, 2a]."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "In the three-colour sort, `a[mid]` is a 2 and you swap it with `a[hi]`. What do you do next?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Move `mid` forward and `hi` back"
+      },
+      {
+       "id": "b",
+       "text": "Move `lo` forward"
+      },
+      {
+       "id": "c",
+       "text": "Move `mid` forward and leave `hi`"
+      },
+      {
+       "id": "d",
+       "text": "Move `hi` back and leave `mid`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The value that came from `hi` has not been looked at yet, so `mid` must stay to look at it. `hi` moves back because the new last slot of the unseen part now holds a 2 that is in place."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How many inversions does [3, 1, 2] have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      },
+      {
+       "id": "d",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "An inversion is a pair i < j with a[i] > a[j]. Here (3, 1) and (3, 2) are out of order, and (1, 2) is not: 2 inversions."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Insertion sort sorts [1, 2, 4, 3, 5, 6, 8, 7]: two neighbouring pairs swapped. How many comparisons does it make?",
+     "options": [
+      {
+       "id": "a",
+       "text": "9"
+      },
+      {
+       "id": "b",
+       "text": "7"
+      },
+      {
+       "id": "c",
+       "text": "28"
+      },
+      {
+       "id": "d",
+       "text": "16"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Insertion sort makes one comparison for each of the n − 1 = 7 values after the first, plus one more for each inversion. There are 2 inversions, so 7 + 2 = 9, and 2 moves. On a nearly sorted list the cost is close to n."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "A sort rule puts `a` before `b` when the text `a + b` is larger than `b + a`. In what order does it put the numbers 8, 9 and 91?",
+     "options": [
+      {
+       "id": "a",
+       "text": "8, 9, 91"
+      },
+      {
+       "id": "b",
+       "text": "91, 9, 8"
+      },
+      {
+       "id": "c",
+       "text": "9, 8, 91"
+      },
+      {
+       "id": "d",
+       "text": "9, 91, 8"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "9 against 91: \"991\" beats \"919\", so 9 goes first. 91 against 8: \"918\" beats \"891\", so 91 goes before 8. The order is 9, 91, 8 and the number is 9918."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "How many comparisons does selection sort make on a list of 10 values that is already sorted?",
+     "options": [
+      {
+       "id": "a",
+       "text": "9"
+      },
+      {
+       "id": "b",
+       "text": "45"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      },
+      {
+       "id": "d",
+       "text": "10"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Selection sort always scans the whole unsorted part for the smallest value, whatever the order: 9 + 8 + ... + 1 = 10 × 9 / 2 = 45 comparisons. That is why it cannot use a sorted input."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Records (name, grade) arrive as Mia B, Ola A, Raj B, Ana A, and you sort them by grade alone with a stable sort. What is the order of the names?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Ana, Ola, Mia, Raj"
+      },
+      {
+       "id": "b",
+       "text": "Mia, Raj, Ola, Ana"
+      },
+      {
+       "id": "c",
+       "text": "Ola, Ana, Mia, Raj"
+      },
+      {
+       "id": "d",
+       "text": "Ola, Ana, Raj, Mia"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A comes before B. Inside each grade a stable sort keeps the input order: Ola before Ana among the A's, and Mia before Raj among the B's."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Does [2, 2, 2] have a noble integer, a value p with exactly p other values strictly greater than it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No: no value is greater than 2"
+      },
+      {
+       "id": "b",
+       "text": "Yes: the first 2 has two values after it"
+      },
+      {
+       "id": "c",
+       "text": "Yes: 2 appears two more times"
+      },
+      {
+       "id": "d",
+       "text": "Only after the list is sorted"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Nothing in the list is greater than 2, so the 2s have 0 larger values, not 2. In the sorted list, only the last copy of a value has n − 1 − i larger values after it; testing every index would wrongly find a noble integer here."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "You remove the elements of [1, 2, 3] one at a time, and each removal costs the sum of everything still in the list, itself included. What is the least total cost?",
+     "options": [
+      {
+       "id": "a",
+       "text": "14"
+      },
+      {
+       "id": "b",
+       "text": "12"
+      },
+      {
+       "id": "c",
+       "text": "10"
+      },
+      {
+       "id": "d",
+       "text": "6"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Remove the largest first: 3 costs 6, then 2 costs 3, then 1 costs 1, so 10. The smallest first costs 6 + 5 + 3 = 14. Swapping a smaller value that is removed just before a larger one always saves the difference between them."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which comparator sorts the numbers of `nums` from largest to smallest with `nums.sort(...)` in JavaScript?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`(a, b) => a > b`"
+      },
+      {
+       "id": "b",
+       "text": "`(a, b) => a - b`"
+      },
+      {
+       "id": "c",
+       "text": "`(a, b) => a < b`"
+      },
+      {
+       "id": "d",
+       "text": "`(a, b) => b - a`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A comparator must return a negative number, zero or a positive number. `b - a` is negative when a is larger, so a goes first. A comparator that returns `a > b` returns true or false, which is not a number the sort can use."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "The loop `while mid <= hi` of the three-colour sort runs on a list of 10 values. At most how many times does it run?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5"
+      },
+      {
+       "id": "b",
+       "text": "10"
+      },
+      {
+       "id": "c",
+       "text": "20"
+      },
+      {
+       "id": "d",
+       "text": "45"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Every pass looks at one unseen value and then either moves `mid` forward or moves `hi` back, so the unseen part shrinks by one each time. Starting with 10 unseen values, there are exactly 10 passes: O(n)."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "To find the smallest difference between any two of n distinct values, which pairs does it suffice to check after sorting?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only neighbours"
+      },
+      {
+       "id": "b",
+       "text": "Every pair"
+      },
+      {
+       "id": "c",
+       "text": "The first value with the last"
+      },
+      {
+       "id": "d",
+       "text": "Each value with the median"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "If two values are the closest pair, a value between them would be closer to both, so in sorted order they are neighbours. Only the n − 1 neighbour gaps can be the smallest: O(n log n) for the sort and one pass."
+    }
+   ]
+  },
   "space-complexity-and-amortised-analysis": {
    "title": "Space complexity and amortised analysis",
    "topic": "algorithms",
@@ -28351,6 +28792,53 @@
    "solution": "def edit_distance(a, b):\n    # table[i][j]: the distance between the first i characters of a and the first j characters of b\n    table = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]\n    for i in range(len(a) + 1):\n        table[i][0] = i                  # turning i characters into nothing: i deletions\n    for j in range(len(b) + 1):\n        table[0][j] = j                  # building j characters from nothing: j insertions\n    for i in range(1, len(a) + 1):\n        for j in range(1, len(b) + 1):\n            if a[i - 1] == b[j - 1]:\n                table[i][j] = table[i - 1][j - 1]            # the last characters agree: no edit needed\n            else:\n                table[i][j] = 1 + min(table[i - 1][j],        # delete a[i - 1]\n                                      table[i][j - 1],        # insert b[j - 1]\n                                      table[i - 1][j - 1])    # replace a[i - 1] by b[j - 1]\n    return table[len(a)][len(b)]\n",
    "explanation": "**The idea.** Let `table[i][j]` be the distance between the first `i` characters of `a` and the first `j` characters of `b`. If the last characters are equal they cost nothing: `table[i - 1][j - 1]`. Otherwise one edit is needed on top of the cheapest of three ways to make the problem smaller: delete the last character of `a` (`table[i - 1][j]`), insert the last character of `b` (`table[i][j - 1]`), or replace one with the other (`table[i - 1][j - 1]`). The first row and column are the cost of building a string from nothing: `table[i][0] = i` and `table[0][j] = j`.\n\n**Complexity.** O(n · m) time. Space is O(n · m), or O(min(n, m)) if you keep only two rows. Plain recursion without remembering answers is exponential.\n\n**Where it is used.** Spell checkers, fuzzy search and diff tools use this measure (the Levenshtein distance). Variants charge a different price for each kind of edit, or allow swapping two neighbours as one edit (Damerau-Levenshtein).\n\n**Common mistakes.** Forgetting the first row and column, adding the three neighbours instead of taking their minimum, and counting a swap as one edit."
   },
+  "elements-removal": {
+   "title": "Elements Removal",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/01-introduction-to-sorting/README.md",
+   "description": "Remove the elements one at a time, each removal costing the sum of what is still in the list; the cheapest order is largest first, which an exchange argument proves.",
+   "related": [
+    {
+     "slug": "meeting-rooms-ii",
+     "why": "Another greedy answer that only appears after the events are sorted."
+    },
+    {
+     "slug": "merge-intervals",
+     "why": "Also sorts first so that the right choice sits next to the last one."
+    },
+    {
+     "slug": "noble-integer",
+     "why": "Another answer you read off a sorted list."
+    }
+   ],
+   "statement": "Write `min_removal_cost(A)`. You remove the elements of `A` one at a time, in any order, until none are left. Removing an element costs the **sum of everything still in the list, including that element**. Return the smallest total cost.\n\n- `1 <= len(A) <= 10**5` and `0 <= A[i] <= 10**9`.\n- The answer can be far larger than 10⁹; Python's integers hold it exactly.\n- Do not change `A`.\n- The large tests have 100,000 values: trying every order is hopeless (n! of them).\n\n**Examples**\n\n```python\nmin_removal_cost([2, 5, 3])   # 17\nmin_removal_cost([7])         # 7\nmin_removal_cost([1, 2])      # 4\n```\n\nIn the first example the sum is 10. Removing 5, then 3, then 2 costs 10 + 5 + 2 = 17. Removing 2, then 3, then 5 costs 10 + 8 + 5 = 23.",
+   "starter": "def min_removal_cost(A):\n    \"\"\"The smallest total cost of removing every element, where each removal costs the sum still in the list.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\nfrom itertools import accumulate, permutations\ndef cost_of(order):\n    left, total = sum(order), 0\n    for v in order:\n        total += left\n        left -= v\n    return total\ndef best_by_trying_every_order(values):\n    return min(cost_of(order) for order in permutations(values))\nrng = random.Random(3)\nsmall = [[rng.randint(0, 20) for _ in range(rng.randint(1, 6))] for _ in range(300)]\nbig = [rng.randint(0, 10**9) for _ in range(100_000)]",
+    "assert min_removal_cost([2, 5, 3]) == 17, \"5, then 3, then 2: 10 + 5 + 2\"",
+    "assert min_removal_cost([7]) == 7",
+    "assert min_removal_cost([1, 2]) == 4",
+    "assert min_removal_cost([1, 2, 3, 4]) == 20, \"4, 3, 2, 1: 10 + 6 + 3 + 1\"",
+    "assert min_removal_cost([4, 4]) == 12",
+    "assert min_removal_cost([0, 0, 0]) == 0",
+    "assert min_removal_cost([0, 5]) == 5, \"the 5 first costs 5, then the 0 costs 0\"",
+    "assert min_removal_cost([3, 1, 2]) == min_removal_cost([1, 2, 3]), \"the order of the input does not matter\"",
+    "kept = [2, 5, 3]\nmin_removal_cost(kept)",
+    "assert kept == [2, 5, 3], \"the list you were given is left alone\"",
+    "wrong = [v for v in small if min_removal_cost(v) != best_by_trying_every_order(v)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert min_removal_cost([10**9] * 100_000) == 10**9 * 100_000 * 100_001 // 2, \"100,000 equal values\"",
+    "assert min_removal_cost(big) == sum(accumulate(sorted(big))), \"100,000 random values\""
+   ],
+   "hints": [
+    "Take just two neighbours in the order, `x` removed right before `y`, and let `S` be the sum of the list just before `x` goes. What do the two removals cost? What do they cost if you swap them?",
+    "In that order they cost `S + (S - x)`; swapped they cost `S + (S - y)`. The second is smaller when `y` is larger than `x`. So whenever a smaller value is removed right before a larger one, swapping them helps: the best order removes the **largest first**.",
+    "Sort from largest to smallest. The element at position `i` (counting from 0) is counted in the sum for its own removal and for every removal before it: `i + 1` times. So the total is the sum of `(i + 1) * value`."
+   ],
+   "solution": "def min_removal_cost(A):\n    # Largest first. The element at position i of the sorted order is\n    # still in the list for its own removal and the i removals before it.\n    ordered = sorted(A, reverse=True)\n    return sum((i + 1) * v for i, v in enumerate(ordered))\n",
+   "explanation": "**The idea.** Look at any two neighbours in the order of removals: `x` removed right before `y`, with `x < y`. Let `S` be the sum of the list just before `x` is removed. In that order the two removals cost `S + (S - x)`. Swap them and they cost `S + (S - y)`, which is smaller because `y > x`. Nothing else changes: the removals before them and after them see the same sums. So whenever a smaller value is removed right before a larger one, swapping them makes the total smaller, and the best order has no such pair: it is in **descending order**. This is called an **exchange argument**, and it is the usual way to justify a greedy order.\n\n**Counting the cost.** In that order, the element at position `i` (from 0) is part of the sum at its own removal and at each of the `i` removals before it, so it is counted `i + 1` times, and the total is the sum of `(i + 1) * value`. Equivalent: the total is the sum of the prefix sums of the list sorted from smallest to largest.\n\n**Complexity.** O(n log n) for the sort, then one pass: O(n log n) time and O(n) extra memory for the sorted copy. The answer can be about n² / 2 times the largest value, so it needs more than 32 bits: 5 × 10¹⁸ for the largest test here.\n\n**Where it is used.** The same argument orders jobs by a ratio, picks which lists to merge first (always the two smallest, as in Huffman coding) and decides in which order to pay off debts. In an interview the proof matters as much as the code: say \"swap two neighbours that are the wrong way round and it can only get better\".\n\n**Mistakes to avoid.** Removing the smallest first. Leaving out the element itself, so the cost is the sum of the rest (that counts `i` times instead of `i + 1`). Counting `n - i` times, which is the ascending order. A 32-bit integer for the total."
+  },
   "employees-and-managers": {
    "title": "Employees and Their Managers",
    "topic": "sql-joins-aggregates",
@@ -30897,6 +31385,67 @@
    ],
    "solution": "class LamportClock:\n    def __init__(self):\n        self.time = 0\n\n    def tick(self):\n        self.time += 1\n        return self.time\n\n    def send(self):\n        # Sending is an event: the stamp is the time after the increment.\n        return self.tick()\n\n    def receive(self, timestamp):\n        # Land after both our own history and the sender's.\n        self.time = max(self.time, timestamp) + 1\n        return self.time\n",
    "explanation": "**The idea.** A Lamport clock is a counter with one promise: if event A could have influenced event B (same process, or a path of messages from A to B), then `time(A) < time(B)`. Local events and sends add one. A receive must land after the send it answers, so it takes the larger of \"what I knew\" and \"what the sender knew\" and adds one. That single rule keeps every cause earlier than its effects.\n\n**What it does not give you.** The promise only runs one way: `time(A) < time(B)` does not mean A caused B. Two unrelated events on different processes just get whatever numbers their clocks hold. To find out whether two events are concurrent you need vector clocks. To get a total order of all events, break ties with the process id and order by `(time, process_id)`.\n\n**Complexity.** O(1) per event and one integer of state per process. Follow-up: a delayed message arrives late and carries an old stamp; which part of `receive` stops it from moving the clock backwards?"
+  },
+  "largest-number": {
+   "title": "Largest Number",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/03-problem-solving-foundations-2/01-introduction-to-sorting/README.md",
+   "description": "Write a list of numbers one after another to make the largest number: sort by a comparator of your own, a before b when a + b is the larger text.",
+   "related": [
+    {
+     "slug": "merge-intervals",
+     "why": "Also sorts by a rule of your own first, then makes one pass."
+    },
+    {
+     "slug": "noble-integer",
+     "why": "Another answer you read off a sorted list."
+    },
+    {
+     "slug": "sort-colors",
+     "why": "When the values come from a tiny set, no comparator is needed at all."
+    },
+    {
+     "slug": "kth-largest-element",
+     "why": "Sorting everything is one way to find a large value; there are faster ones."
+    }
+   ],
+   "statement": "Write `largest_number(nums)`. Write all the numbers of `nums` one after another, in any order you like, to make the largest number you can. Return it as a **string**: it can be far too long for an integer.\n\n- `1 <= len(nums) <= 10**5` and `0 <= nums[i] <= 10**9`.\n- If every number is 0, return `\"0\"`, not `\"000\"`.\n- Do not change `nums`.\n- The large test has 30,000 numbers: trying every order is hopeless (n! of them), and sorting by value or by text is not right either.\n\n**Examples**\n\n```python\nlargest_number([10, 2])             # \"210\"\nlargest_number([3, 30, 34, 5, 9])   # \"9534330\"\nlargest_number([0, 0])              # \"0\"\n```\n\nIn the second example sorting by value, largest first, would give `3430953`, and sorting the text from largest to smallest would give `9534303`. The best order puts `3` before `30`, because `330` is larger than `303`.",
+   "starter": "def largest_number(nums):\n    \"\"\"The largest number made by writing the numbers one after another, as a string.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\nfrom fractions import Fraction\nfrom itertools import permutations, product\ndef best_by_trying_every_order(values):\n    return str(max(int(\"\".join(map(str, order))) for order in permutations(values)))\ndef by_repeating_decimal(values):\n    \"\"\"The same answer another way: sort by the repeating decimal 0.sss... of each number's text, largest first.\"\"\"\n    texts = sorted(map(str, values), key=lambda s: Fraction(int(s), 10 ** len(s) - 1), reverse=True)\n    joined = \"\".join(texts)\n    return \"0\" if joined[0] == \"0\" else joined\npool = [0, 1, 2, 9, 10, 12, 21, 121]\nrng = random.Random(5)\nfive = [[rng.choice([0, 1, 5, 9, 10, 34, 30, 3, 121, 12, 100, 824, 8247]) for _ in range(5)] for _ in range(250)]\nmany = [rng.choice([rng.randint(0, 999), rng.randint(0, 10**9), 10**9, 10**8, 0]) for _ in range(30_000)]",
+    "assert largest_number([10, 2]) == \"210\"",
+    "assert largest_number([3, 30, 34, 5, 9]) == \"9534330\", \"3 before 30: 330 is larger than 303\"",
+    "assert largest_number([0, 0]) == \"0\", \"all zeros: one 0, not 00\"",
+    "assert largest_number([0]) == \"0\"",
+    "assert largest_number([7]) == \"7\"",
+    "assert largest_number([0, 0, 0, 0]) == \"0\"",
+    "assert largest_number([824, 8247]) == \"8248247\", \"824 + 8247 beats 8247 + 824\"",
+    "assert largest_number([12, 121]) == \"12121\", \"12 + 121 beats 121 + 12\"",
+    "assert largest_number([121, 12]) == \"12121\", \"the order of the input does not matter\"",
+    "assert largest_number([20, 1]) == \"201\"",
+    "assert largest_number([0, 1]) == \"10\", \"a zero goes last, not first\"",
+    "assert largest_number([0, 0, 1]) == \"100\"",
+    "assert largest_number([5, 5, 5]) == \"555\"",
+    "assert largest_number([10, 100]) == \"10100\"",
+    "assert largest_number([432, 43243]) == \"43243432\"",
+    "assert largest_number([999999999, 9, 99, 999]) == \"9\" * 15, \"all nines\"",
+    "assert largest_number([10**9, 10**8]) == \"1000000001000000000\", \"100000000 + 1000000000 beats 1000000000 + 100000000\"",
+    "kept = [3, 30, 34, 5, 9]\nlargest_number(kept)",
+    "assert kept == [3, 30, 34, 5, 9], \"the list you were given is left alone\"",
+    "wrong = [v for size in range(1, 5) for v in product(pool, repeat=size) if largest_number(list(v)) != best_by_trying_every_order(v)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {list(wrong[0])}\"",
+    "wrong = [v for v in five if largest_number(v) != best_by_trying_every_order(v)]",
+    "assert not wrong, f\"{len(wrong)} lists of five went wrong, for example {wrong[0]}\"",
+    "assert largest_number(many) == by_repeating_decimal(many), \"30,000 numbers\""
+   ],
+   "hints": [
+    "Which of two numbers should come first? Try `3` and `30`: written as `330` or as `303`. And `824` and `8247`: `8248247` or `8247824`. The answer depends on how the two **combine**, not on which is bigger or longer.",
+    "Put `a` before `b` when the text `a + b` is larger than the text `b + a`. That is a rule about a **pair**, so it is a comparator, not a key. In Python, wrap it with `functools.cmp_to_key`; in JavaScript pass it to `sort`.",
+    "Sort the numbers as **text** with that rule, then join them. One special case: if the first piece of the result is `\"0\"`, every number was 0, and the answer is `\"0\"`, not a row of zeros."
+   ],
+   "solution": "from functools import cmp_to_key\n\n\ndef largest_number(nums):\n    texts = [str(x) for x in nums]\n\n    def before(a, b):                  # a goes first when a + b is the larger text\n        if a + b > b + a:\n            return -1\n        if a + b < b + a:\n            return 1\n        return 0\n\n    texts.sort(key=cmp_to_key(before))\n    result = \"\".join(texts)\n    return \"0\" if result[0] == \"0\" else result\n",
+   "explanation": "**The idea.** Neither sorting by value nor sorting by text is right: for `3` and `30` the value order puts 30 first and the text order (largest first) does too, but `330` beats `303`. What matters is how two numbers **combine**. Put `a` before `b` when `a + b` (the two written one after another) is larger than `b + a`, and sort by that rule.\n\n**Why that rule is a valid order.** Say `a` has p digits and `b` has q digits. Then `a + b` is `a * 10^q + b` and `b + a` is `b * 10^p + a`, and the first is larger exactly when `a / (10^p - 1)` is larger than `b / (10^q - 1)`: the repeating decimals `0.aaa...` and `0.bbb...`. That compares two ordinary numbers, so the rule cannot go in a circle: if `a` goes before `b` and `b` before `c`, then `a` goes before `c`. A comparator that is not consistent like this gives an unpredictable order. And since sorting by this rule puts a larger piece in front of a smaller one wherever they sit, swapping any two neighbours that are the wrong way round can only make the number larger: that is the exchange argument that the sorted order is best.\n\n**The zeros.** If the first piece of the result is `\"0\"`, then every piece is `\"0\"` (a larger piece would have come first), and the answer is `\"0\"`.\n\n**Complexity.** O(n log n) comparisons, each comparing two strings of at most 10 characters, so O(n log n) time in all, and O(n) extra memory for the texts. For numbers up to 10⁹ there is also a key that needs no comparator: repeat each text ten times (`s * 10`) and sort by that, largest first.\n\n**Where it is used.** The same \"sort by a rule about a pair\" appears whenever the best order depends on how two items combine: scheduling jobs by a ratio, merging files, ordering the parts of a name. In an interview, the point is to say why value order and text order fail, and to give the counter-example `3` and `30`.\n\n**Mistakes to avoid.** Sorting by value or by plain text. A JavaScript comparator that returns `a + b > b + a`, a true or false value, instead of a number. Forgetting the all-zeros case. Comparing the numbers as integers, so that `330` and `303` are never looked at."
   },
   "last-digit-of-a-power": {
    "title": "Last Digit of a Power",
@@ -45727,6 +46276,58 @@
    "solution": "def smaller_and_greater(nums):\n    if not nums:\n        return 0\n    low, high = min(nums), max(nums)          # found once, not once per item\n    return sum(1 for x in nums if low < x < high)\n",
    "explanation": "**The idea.** The brute force asks, for every item, \"is there anything smaller? anything greater?\", and scans the list each time: O(n²). But the answers never change: an item has something smaller unless it *is* the minimum, and something greater unless it *is* the maximum. So find the minimum and the maximum once and count the items strictly between them.\n\n**Complexity.** Two passes for `min` and `max` and one to count: O(n) time, O(1) extra space.\n\n**Mistakes to avoid.** Using `<=` instead of `<` (an item equal to the minimum has nothing *strictly* smaller). Removing only one copy of the minimum and the maximum: every copy is excluded. Calling `min` on an empty list. Returning `len(nums) - 2`, which is wrong whenever the minimum or maximum repeats, or all values are equal.\n\n**Check it.** A stress test against the brute force on short random lists of small numbers finds every one of those mistakes in seconds; the lecture shows how."
   },
+  "smallest-gap-pairs": {
+   "title": "Smallest Gap Pairs",
+   "topic": "binary-search-and-sorting",
+   "difficulty": "intermediate",
+   "module": "sde-program/03-problem-solving-foundations-2/01-introduction-to-sorting/README.md",
+   "description": "An online-assessment problem: list every pair of values with the smallest difference, among up to 200,000 distinct values. Sort, find the smallest neighbour gap, collect the neighbours that have it.",
+   "related": [
+    {
+     "slug": "minimum-absolute-difference",
+     "why": "The easier question: just the smallest gap, not the pairs that have it."
+    },
+    {
+     "slug": "count-close-pairs",
+     "why": "Another sorted-list question about how far apart two values are."
+    },
+    {
+     "slug": "contains-duplicate",
+     "why": "A gap of 0 is a repeat: sorting finds both."
+    },
+    {
+     "slug": "merge-intervals",
+     "why": "Also sorts first and then looks only at neighbours."
+    }
+   ],
+   "statement": "Write `closest_pairs(values)`. `values` holds **distinct** whole numbers. Return every pair `[a, b]` with `a < b` whose difference `b - a` is the **smallest** difference between any two of the values. List the pairs in increasing order of `a`.\n\n- `2 <= len(values) <= 2 * 10**5` and each value is between `-10**9` and `10**9`.\n- Do not change `values`.\n- The large tests have 200,000 values: comparing every pair is about 2 × 10¹⁰ steps. And the answer itself can hold 199,999 pairs, so it is built in one pass, not by searching for each pair.\n\n**Examples**\n\n```python\nclosest_pairs([4, 2, 1, 3])        # [[1, 2], [2, 3], [3, 4]]\nclosest_pairs([1, 3, 6, 10, 15])   # [[1, 3]]\nclosest_pairs([8, -2])             # [[-2, 8]]\n```\n\nIn the first example every neighbour pair is 1 apart, and all three are returned. In the second the smallest gap is 2, between 1 and 3 only.",
+   "starter": "def closest_pairs(values):\n    \"\"\"Every pair [a, b], a < b, with the smallest difference between any two values, in increasing order of a.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\ndef by_trying_every_pair(values):\n    pairs = [sorted((a, b)) for i, a in enumerate(values) for b in values[i + 1:]]\n    smallest = min(b - a for a, b in pairs)\n    return sorted(p for p in pairs if p[1] - p[0] == smallest)\nrng = random.Random(11)\nsmall = [rng.sample(range(-20, 21), rng.randint(2, 9)) for _ in range(400)]\nsteps = list(range(0, 600_000, 3))\nrng.shuffle(steps)\napart = [10 * i for i in range(200_000)]\napart[1000] = apart[999] + 1\nrng.shuffle(apart)",
+    "assert closest_pairs([4, 2, 1, 3]) == [[1, 2], [2, 3], [3, 4]], \"every neighbour pair is 1 apart\"",
+    "assert closest_pairs([1, 3, 6, 10, 15]) == [[1, 3]]",
+    "assert closest_pairs([8, -2]) == [[-2, 8]], \"two values: that pair\"",
+    "assert closest_pairs([-5, -3, 0]) == [[-5, -3]], \"negative values\"",
+    "assert closest_pairs([10, 1, 4, 7]) == [[1, 4], [4, 7], [7, 10]], \"unsorted input, gap 3 everywhere\"",
+    "assert closest_pairs([1, 10, 11, 20, 21]) == [[10, 11], [20, 21]], \"two separate pairs, gap 1\"",
+    "assert closest_pairs([0, 100, 99, 50]) == [[99, 100]]",
+    "assert closest_pairs([-10**9, 10**9]) == [[-10**9, 10**9]]",
+    "kept = [4, 2, 1, 3]\nclosest_pairs(kept)",
+    "assert kept == [4, 2, 1, 3], \"the list you were given is left alone\"",
+    "wrong = [v for v in small if closest_pairs(v) != by_trying_every_pair(v)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "pairs = closest_pairs(steps)",
+    "assert len(pairs) == 199_999 and pairs[0] == [0, 3] and pairs[-1] == [599_994, 599_997], \"200,000 values, every neighbour pair has the smallest gap\"",
+    "assert closest_pairs(apart) == [[9990, 9991]], \"200,000 values, one pair at distance 1\""
+   ],
+   "hints": [
+    "If two values are the closest pair, can there be a third value between them? What does that say about where the pair sits once the values are in order?",
+    "After sorting, the two values of any closest pair are **neighbours**: a value between them would be closer to both. So only the `n - 1` gaps between neighbours matter. Find the smallest of them.",
+    "Make a second pass over the neighbours and keep every pair whose gap equals that smallest gap. They come out already in increasing order of `a`, because the list is sorted. Do not change the list you were given: sort a copy."
+   ],
+   "solution": "def closest_pairs(values):\n    ordered = sorted(values)                    # a copy: values is left alone\n    smallest = min(b - a for a, b in zip(ordered, ordered[1:]))\n    return [[a, b] for a, b in zip(ordered, ordered[1:]) if b - a == smallest]\n",
+   "explanation": "**The idea.** If two values `a < b` are a closest pair, no third value can lie strictly between them: it would be closer to one of them. So in the sorted order they are **neighbours**, and only the `n - 1` neighbour gaps can be the smallest gap. Sort once, take the smallest gap between neighbours, and list every neighbour pair that has it. Comparing every pair would be about n² / 2 steps; here it is one sort and two passes.\n\n**The output.** Every neighbour pair with the smallest gap is returned. There can be many: if the values are 0, 3, 6, 9, ..., all `n - 1` pairs qualify. Equal gaps can also be apart from each other, as in `[1, 10, 11, 20, 21]`. Since the list is sorted, the pairs come out in increasing order of `a`, with no second sort.\n\n**Complexity.** O(n log n) for the sort, then two O(n) passes: O(n log n) time. O(n) extra memory for the sorted copy, and the answer itself.\n\n**Where it is used.** The closest pair in one dimension is the first thing to try in any \"nearest\" question: the nearest timestamps in a log, the two closest prices, the smallest gap between booked times. In an online assessment this is the \"sort, then compare neighbours\" pattern with one twist, the output of more than one pair.\n\n**Mistakes to avoid.** Comparing every pair. Returning only the first pair with the smallest gap. Sorting `values` in place when the statement says not to. Writing the pair as `[b, a]`. Finding the smallest gap in the same pass that collects the pairs and forgetting to clear what was collected when a smaller gap shows up (the two-pass version above avoids this)."
+  },
   "smallest-xor": {
    "title": "Smallest XOR",
    "topic": "math-and-bits",
@@ -45911,7 +46512,26 @@
    "title": "Sort Colors",
    "topic": "binary-search-and-sorting",
    "difficulty": "intermediate",
+   "module": "sde-program/03-problem-solving-foundations-2/01-introduction-to-sorting/README.md",
    "description": "Sort a list that holds only 0, 1 and 2 in place, in a single pass and without a library sort.",
+   "related": [
+    {
+     "slug": "move-zeroes",
+     "why": "The same in-place swapping with two pointers, for two kinds of value instead of three."
+    },
+    {
+     "slug": "noble-integer",
+     "why": "Another answer you read off a sorted list, when the values are not from a tiny set."
+    },
+    {
+     "slug": "largest-number",
+     "why": "The other side of sorting: a comparator of your own, when the values are many."
+    },
+    {
+     "slug": "merge-sorted-array",
+     "why": "More in-place work on sorted lists with pointers."
+    }
+   ],
    "statement": "A list `nums` holds only the numbers `0`, `1` and `2` (think of red, white and blue). Sort it **in place**, so that all the 0s come first, then the 1s, then the 2s.\n\n- Change `nums` itself; the function returns nothing. The tests look at the list afterwards.\n- Do not call `sort()` or `sorted()`: the point is to do it by hand. The tests switch both off.\n- The list may be empty, already sorted, or hold only one or two of the numbers.\n- Aim for **O(n)** time and O(1) extra space; a single pass is possible. The last test sorts 60,000 numbers, far too many for anything that is O(n²).\n\n**Example**\n\n```python\nnums = [2, 0, 2, 1, 1, 0]\nsort_colors(nums)\nnums     # [0, 0, 1, 1, 2, 2]\n```",
    "starter": "def sort_colors(nums):\n    \"\"\"Sort nums, which holds only 0, 1 and 2, in place (the 0s first, then the 1s, then the 2s). Return nothing.\"\"\"\n    ...\n",
    "tests": [

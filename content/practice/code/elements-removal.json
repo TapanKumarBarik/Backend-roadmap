@@ -1,0 +1,47 @@
+{
+  "title": "Elements Removal",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/01-introduction-to-sorting/README.md",
+  "description": "Remove the elements one at a time, each removal costing the sum of what is still in the list; the cheapest order is largest first, which an exchange argument proves.",
+  "related": [
+    {
+      "slug": "meeting-rooms-ii",
+      "why": "Another greedy answer that only appears after the events are sorted."
+    },
+    {
+      "slug": "merge-intervals",
+      "why": "Also sorts first so that the right choice sits next to the last one."
+    },
+    {
+      "slug": "noble-integer",
+      "why": "Another answer you read off a sorted list."
+    }
+  ],
+  "statement": "Write `min_removal_cost(A)`. You remove the elements of `A` one at a time, in any order, until none are left. Removing an element costs the **sum of everything still in the list, including that element**. Return the smallest total cost.\n\n- `1 <= len(A) <= 10**5` and `0 <= A[i] <= 10**9`.\n- The answer can be far larger than 10⁹; Python's integers hold it exactly.\n- Do not change `A`.\n- The large tests have 100,000 values: trying every order is hopeless (n! of them).\n\n**Examples**\n\n```python\nmin_removal_cost([2, 5, 3])   # 17\nmin_removal_cost([7])         # 7\nmin_removal_cost([1, 2])      # 4\n```\n\nIn the first example the sum is 10. Removing 5, then 3, then 2 costs 10 + 5 + 2 = 17. Removing 2, then 3, then 5 costs 10 + 8 + 5 = 23.",
+  "starter": "def min_removal_cost(A):\n    \"\"\"The smallest total cost of removing every element, where each removal costs the sum still in the list.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\nfrom itertools import accumulate, permutations\ndef cost_of(order):\n    left, total = sum(order), 0\n    for v in order:\n        total += left\n        left -= v\n    return total\ndef best_by_trying_every_order(values):\n    return min(cost_of(order) for order in permutations(values))\nrng = random.Random(3)\nsmall = [[rng.randint(0, 20) for _ in range(rng.randint(1, 6))] for _ in range(300)]\nbig = [rng.randint(0, 10**9) for _ in range(100_000)]",
+    "assert min_removal_cost([2, 5, 3]) == 17, \"5, then 3, then 2: 10 + 5 + 2\"",
+    "assert min_removal_cost([7]) == 7",
+    "assert min_removal_cost([1, 2]) == 4",
+    "assert min_removal_cost([1, 2, 3, 4]) == 20, \"4, 3, 2, 1: 10 + 6 + 3 + 1\"",
+    "assert min_removal_cost([4, 4]) == 12",
+    "assert min_removal_cost([0, 0, 0]) == 0",
+    "assert min_removal_cost([0, 5]) == 5, \"the 5 first costs 5, then the 0 costs 0\"",
+    "assert min_removal_cost([3, 1, 2]) == min_removal_cost([1, 2, 3]), \"the order of the input does not matter\"",
+    "kept = [2, 5, 3]\nmin_removal_cost(kept)",
+    "assert kept == [2, 5, 3], \"the list you were given is left alone\"",
+    "wrong = [v for v in small if min_removal_cost(v) != best_by_trying_every_order(v)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert min_removal_cost([10**9] * 100_000) == 10**9 * 100_000 * 100_001 // 2, \"100,000 equal values\"",
+    "assert min_removal_cost(big) == sum(accumulate(sorted(big))), \"100,000 random values\""
+  ],
+  "hints": [
+    "Take just two neighbours in the order, `x` removed right before `y`, and let `S` be the sum of the list just before `x` goes. What do the two removals cost? What do they cost if you swap them?",
+    "In that order they cost `S + (S - x)`; swapped they cost `S + (S - y)`. The second is smaller when `y` is larger than `x`. So whenever a smaller value is removed right before a larger one, swapping them helps: the best order removes the **largest first**.",
+    "Sort from largest to smallest. The element at position `i` (counting from 0) is counted in the sum for its own removal and for every removal before it: `i + 1` times. So the total is the sum of `(i + 1) * value`."
+  ],
+  "solution": "def min_removal_cost(A):\n    # Largest first. The element at position i of the sorted order is\n    # still in the list for its own removal and the i removals before it.\n    ordered = sorted(A, reverse=True)\n    return sum((i + 1) * v for i, v in enumerate(ordered))\n",
+  "explanation": "**The idea.** Look at any two neighbours in the order of removals: `x` removed right before `y`, with `x < y`. Let `S` be the sum of the list just before `x` is removed. In that order the two removals cost `S + (S - x)`. Swap them and they cost `S + (S - y)`, which is smaller because `y > x`. Nothing else changes: the removals before them and after them see the same sums. So whenever a smaller value is removed right before a larger one, swapping them makes the total smaller, and the best order has no such pair: it is in **descending order**. This is called an **exchange argument**, and it is the usual way to justify a greedy order.\n\n**Counting the cost.** In that order, the element at position `i` (from 0) is part of the sum at its own removal and at each of the `i` removals before it, so it is counted `i + 1` times, and the total is the sum of `(i + 1) * value`. Equivalent: the total is the sum of the prefix sums of the list sorted from smallest to largest.\n\n**Complexity.** O(n log n) for the sort, then one pass: O(n log n) time and O(n) extra memory for the sorted copy. The answer can be about n² / 2 times the largest value, so it needs more than 32 bits: 5 × 10¹⁸ for the largest test here.\n\n**Where it is used.** The same argument orders jobs by a ratio, picks which lists to merge first (always the two smallest, as in Huffman coding) and decides in which order to pay off debts. In an interview the proof matters as much as the code: say \"swap two neighbours that are the wrong way round and it can only get better\".\n\n**Mistakes to avoid.** Removing the smallest first. Leaving out the element itself, so the cost is the sum of the rest (that counts `i` times instead of `i + 1`). Counting `n - i` times, which is the ascending order. A 32-bit integer for the total."
+}

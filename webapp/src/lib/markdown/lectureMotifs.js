@@ -14,7 +14,8 @@ export const HERO_TOPICS = {
   method: { label: 'How to solve a problem', hue: 'maths' },
   program: { label: 'How the program works', hue: 'program' },
   hld: { label: 'High-level design', hue: 'hld' },
-  lld: { label: 'Low-level design', hue: 'lld' }
+  lld: { label: 'Low-level design', hue: 'lld' },
+  sorting: { label: 'Sorting', hue: 'arrays' }
 };
 
 const W = 240;
@@ -197,7 +198,28 @@ function lld() {
     + `<text x="${W / 2}" y="126" text-anchor="middle" class="m-soft m-mono">classes, jobs, links</text>`, 'Three classes: a cart that owns its lines and depends on a discount');
 }
 
-const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld };
+/** Six values as bars, in the order they came and after a sort. */
+function sorting() {
+  const value = [5, 2, 8, 1, 7, 3];
+  const order = value.slice().sort((a, b) => a - b);
+  const bar = 14;
+  const gap = 3;
+  const unit = 9;
+  const base = 104;
+  const width = value.length * (bar + gap) - gap;
+  const x1 = 6;
+  const x2 = W - 6 - width;
+  const bars = (list, x0, cls) => list.map((v, i) => {
+    const x = f(x0 + i * (bar + gap));
+    return `<rect x="${x}" y="${base - v * unit}" width="${bar}" height="${v * unit}" class="${cls}"/>`
+      + `<text x="${f(x + bar / 2)}" y="${base + 16}" text-anchor="middle" class="m-soft m-mono">${v}</text>`;
+  }).join('');
+  return svg(bars(value, x1, 'm-soft-fill') + bars(order, x2, 'm-fill')
+    + `<path d="M${x1 + width + 8} 62 H${x2 - 8} m-6 -4 l6 4 l-6 4" class="m-line m-thick" fill="none"/>`
+    + `<text x="${f((x1 + width + x2) / 2)}" y="50" text-anchor="middle" class="m-soft m-mono">sort</text>`, `The values ${value.join(', ')} as bars, then in order: ${order.join(', ')}`);
+}
+
+const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting };
 
 /** The drawing for a topic of HERO_TOPICS, as an SVG string. */
 export function motifSvg(topic) {

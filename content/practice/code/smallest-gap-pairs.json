@@ -1,0 +1,52 @@
+{
+  "title": "Smallest Gap Pairs",
+  "topic": "binary-search-and-sorting",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/01-introduction-to-sorting/README.md",
+  "description": "An online-assessment problem: list every pair of values with the smallest difference, among up to 200,000 distinct values. Sort, find the smallest neighbour gap, collect the neighbours that have it.",
+  "related": [
+    {
+      "slug": "minimum-absolute-difference",
+      "why": "The easier question: just the smallest gap, not the pairs that have it."
+    },
+    {
+      "slug": "count-close-pairs",
+      "why": "Another sorted-list question about how far apart two values are."
+    },
+    {
+      "slug": "contains-duplicate",
+      "why": "A gap of 0 is a repeat: sorting finds both."
+    },
+    {
+      "slug": "merge-intervals",
+      "why": "Also sorts first and then looks only at neighbours."
+    }
+  ],
+  "statement": "Write `closest_pairs(values)`. `values` holds **distinct** whole numbers. Return every pair `[a, b]` with `a < b` whose difference `b - a` is the **smallest** difference between any two of the values. List the pairs in increasing order of `a`.\n\n- `2 <= len(values) <= 2 * 10**5` and each value is between `-10**9` and `10**9`.\n- Do not change `values`.\n- The large tests have 200,000 values: comparing every pair is about 2 × 10¹⁰ steps. And the answer itself can hold 199,999 pairs, so it is built in one pass, not by searching for each pair.\n\n**Examples**\n\n```python\nclosest_pairs([4, 2, 1, 3])        # [[1, 2], [2, 3], [3, 4]]\nclosest_pairs([1, 3, 6, 10, 15])   # [[1, 3]]\nclosest_pairs([8, -2])             # [[-2, 8]]\n```\n\nIn the first example every neighbour pair is 1 apart, and all three are returned. In the second the smallest gap is 2, between 1 and 3 only.",
+  "starter": "def closest_pairs(values):\n    \"\"\"Every pair [a, b], a < b, with the smallest difference between any two values, in increasing order of a.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\ndef by_trying_every_pair(values):\n    pairs = [sorted((a, b)) for i, a in enumerate(values) for b in values[i + 1:]]\n    smallest = min(b - a for a, b in pairs)\n    return sorted(p for p in pairs if p[1] - p[0] == smallest)\nrng = random.Random(11)\nsmall = [rng.sample(range(-20, 21), rng.randint(2, 9)) for _ in range(400)]\nsteps = list(range(0, 600_000, 3))\nrng.shuffle(steps)\napart = [10 * i for i in range(200_000)]\napart[1000] = apart[999] + 1\nrng.shuffle(apart)",
+    "assert closest_pairs([4, 2, 1, 3]) == [[1, 2], [2, 3], [3, 4]], \"every neighbour pair is 1 apart\"",
+    "assert closest_pairs([1, 3, 6, 10, 15]) == [[1, 3]]",
+    "assert closest_pairs([8, -2]) == [[-2, 8]], \"two values: that pair\"",
+    "assert closest_pairs([-5, -3, 0]) == [[-5, -3]], \"negative values\"",
+    "assert closest_pairs([10, 1, 4, 7]) == [[1, 4], [4, 7], [7, 10]], \"unsorted input, gap 3 everywhere\"",
+    "assert closest_pairs([1, 10, 11, 20, 21]) == [[10, 11], [20, 21]], \"two separate pairs, gap 1\"",
+    "assert closest_pairs([0, 100, 99, 50]) == [[99, 100]]",
+    "assert closest_pairs([-10**9, 10**9]) == [[-10**9, 10**9]]",
+    "kept = [4, 2, 1, 3]\nclosest_pairs(kept)",
+    "assert kept == [4, 2, 1, 3], \"the list you were given is left alone\"",
+    "wrong = [v for v in small if closest_pairs(v) != by_trying_every_pair(v)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "pairs = closest_pairs(steps)",
+    "assert len(pairs) == 199_999 and pairs[0] == [0, 3] and pairs[-1] == [599_994, 599_997], \"200,000 values, every neighbour pair has the smallest gap\"",
+    "assert closest_pairs(apart) == [[9990, 9991]], \"200,000 values, one pair at distance 1\""
+  ],
+  "hints": [
+    "If two values are the closest pair, can there be a third value between them? What does that say about where the pair sits once the values are in order?",
+    "After sorting, the two values of any closest pair are **neighbours**: a value between them would be closer to both. So only the `n - 1` gaps between neighbours matter. Find the smallest of them.",
+    "Make a second pass over the neighbours and keep every pair whose gap equals that smallest gap. They come out already in increasing order of `a`, because the list is sorted. Do not change the list you were given: sort a copy."
+  ],
+  "solution": "def closest_pairs(values):\n    ordered = sorted(values)                    # a copy: values is left alone\n    smallest = min(b - a for a, b in zip(ordered, ordered[1:]))\n    return [[a, b] for a, b in zip(ordered, ordered[1:]) if b - a == smallest]\n",
+  "explanation": "**The idea.** If two values `a < b` are a closest pair, no third value can lie strictly between them: it would be closer to one of them. So in the sorted order they are **neighbours**, and only the `n - 1` neighbour gaps can be the smallest gap. Sort once, take the smallest gap between neighbours, and list every neighbour pair that has it. Comparing every pair would be about n² / 2 steps; here it is one sort and two passes.\n\n**The output.** Every neighbour pair with the smallest gap is returned. There can be many: if the values are 0, 3, 6, 9, ..., all `n - 1` pairs qualify. Equal gaps can also be apart from each other, as in `[1, 10, 11, 20, 21]`. Since the list is sorted, the pairs come out in increasing order of `a`, with no second sort.\n\n**Complexity.** O(n log n) for the sort, then two O(n) passes: O(n log n) time. O(n) extra memory for the sorted copy, and the answer itself.\n\n**Where it is used.** The closest pair in one dimension is the first thing to try in any \"nearest\" question: the nearest timestamps in a log, the two closest prices, the smallest gap between booked times. In an online assessment this is the \"sort, then compare neighbours\" pattern with one twist, the output of more than one pair.\n\n**Mistakes to avoid.** Comparing every pair. Returning only the first pair with the smallest gap. Sorting `values` in place when the statement says not to. Writing the pair as `[b, a]`. Finding the smallest gap in the same pass that collects the pairs and forgetting to clear what was collected when a smaller gap shows up (the two-pass version above avoids this)."
+}

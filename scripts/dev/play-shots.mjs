@@ -3,7 +3,7 @@
 // only the dev server (`npm run dev --workspace webapp -- --port 5190`), not a build.
 //
 //   node scripts/dev/play-shots.mjs 03-bit-manipulation-2
-//   node scripts/dev/play-shots.mjs 03-bit-manipulation-2 --theme dark --width 390 --only lowest-bit,bit-counter --base http://localhost:5190
+//   node scripts/dev/play-shots.mjs 01-introduction-to-sorting --theme dark --width 390 --only lowest-bit,bit-counter --base http://localhost:5190
 //
 // Pictures go to _work_files_ignore/play-shots/ (not committed).
 /* global document, innerWidth -- these run inside the page, in page.evaluate */
@@ -22,6 +22,11 @@ process.env.BASE = flag('base', process.env.BASE || 'http://localhost:5190');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const { BASE, launchBrowser, openPage, answerApiInProcess } = await import(pathToFileURL(path.join(root, 'tests', 'e2e', 'support.mjs')).href);
+
+// the lecture's folder is unique across the program's tracks, so the track it is in is looked up
+const programRoot = path.join(root, 'content', 'sde-program');
+const trackFolder = fs.readdirSync(programRoot).find((track) => fs.existsSync(path.join(programRoot, track, lecture, 'README.md')));
+if (!trackFolder) { console.error(`no lecture folder called ${lecture} in any track of content/sde-program`); process.exit(1); }
 const out = path.join(root, '_work_files_ignore', 'play-shots');
 fs.mkdirSync(out, { recursive: true });
 
@@ -33,7 +38,10 @@ const ACTIONS = {
   'work-budget': async (f) => { await f.locator('input[type=range]').fill('12'); },
   'lowest-bit': async (f) => { await f.locator('button.bt__bit').nth(3).click(); },
   doors: async (f) => { await next(f, 6); await f.locator('.dr__door').nth(35).hover(); },
-  'prime-test': async (f) => { await next(f, 3); }
+  'prime-test': async (f) => { await next(f, 3); },
+  'sort-lab': async (f) => { await f.getByRole('button', { name: 'Insertion' }).click(); await next(f, 9); },
+  'comparator-lab': async (f) => { await f.getByRole('button', { name: 'a + b beats b + a' }).click(); },
+  'dutch-flag': async (f) => { await next(f, 3); }
 };
 
 const browser = await launchBrowser();
@@ -43,7 +51,7 @@ await page.addInitScript((t) => { try { localStorage.setItem('theme', t); } catc
 const problems = [];
 page.on('pageerror', (e) => problems.push(`pageerror: ${e}`));
 page.on('console', (m) => { if (m.type() === 'error') problems.push(`console: ${m.text()}`); });
-await page.goto(`${BASE}/sde-program/02-problem-solving-foundations-1/${lecture}/`, { waitUntil: 'networkidle' });
+await page.goto(`${BASE}/sde-program/${trackFolder}/${lecture}/`, { waitUntil: 'networkidle' });
 await page.locator('#content h2').first().waitFor();
 if (theme === 'dark') await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
 const names = await page.evaluate(() => [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.lec-play'))].map((f) => f.dataset.play));
@@ -53,7 +61,7 @@ for (const name of names.filter((n) => !only.length || only.includes(n))) {
   await figure.scrollIntoViewIfNeeded();
   const mounted = await page.waitForFunction((n) => /** @type {HTMLElement | null} */ (document.querySelector(`.lec-play[data-play="${n}"]`))?.dataset.mounted === 'yes', name, { timeout: 8000 }).then(() => true, () => false);
   await page.waitForTimeout(400);
-  const base = `${lecture.slice(0, 2)}-${theme}-${width}-${name}`;
+  const base = `${trackFolder.slice(0, 2)}-${lecture.slice(0, 2)}-${theme}-${width}-${name}`;
   await figure.screenshot({ path: path.join(out, `${base}-1.png`) });
   if (ACTIONS[name]) await ACTIONS[name](figure); else if (await figure.getByRole('button', { name: /Next/ }).count()) await next(figure, 3);
   await page.waitForTimeout(500);

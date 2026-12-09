@@ -1,0 +1,31 @@
+/* The pieces about sorting (lecture 17). The cells, meters, chips and buttons are in play-pieces.css; this file is only what these pieces add. */
+
+#content .lec-play .so,
+#content .lec-play .fl,
+#content .lec-play .cm { display: grid; gap: 12px; }
+
+/* a box for digits, not for letters: the prefix group's text box is upper case and tracked out */
+#content .lec-play .lec-input.lec-input--plain[type='text'] { width: 13em; text-transform: none; letter-spacing: normal; }
+#content .lec-play .lec-field { position: relative; }
+#content .lec-play .cm__hint,
+#content .lec-play .fl__hint { position: absolute; top: 100%; left: 0; margin-top: 3px; font: 600 12px var(--mono); color: var(--fg-muted); white-space: nowrap; }
+
+/* the numbers written one after another, and the best one */
+#content .lec-play .cm { gap: 8px; }
+#content .lec-play .cm__row { display: grid; grid-template-columns: 12.5em minmax(0, 1fr); align-items: center; gap: 4px 14px; margin: 0; padding: 8px 12px; background: var(--bg-sunken); border: 1px solid var(--border); }
+#content .lec-play .cm__label { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .cm__num { justify-self: start; padding: 2px 8px; margin-left: -8px; font: 800 18px var(--mono); color: var(--fg); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#content .lec-play .cm__num.is-best { background: var(--area); color: var(--area-fg); }
+#content .lec-play .cm__note { margin: 4px 0 0; padding: 10px 14px; min-height: 4.9em; background: var(--area-tint); border-left: 4px solid var(--area); font-size: 14.5px; line-height: 1.55; color: var(--fg); }
+
+/* the three blocks of the flag sort */
+#content .lec-play .fl__legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; font: 600 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .fl__key { display: inline-flex; align-items: center; gap: 6px; }
+#content .lec-play .fl__swatch { display: inline-block; flex: none; box-sizing: border-box; width: 16px; height: 16px; background: var(--bg-raised); border: 2px solid var(--border-strong); }
+#content .lec-play .fl__swatch.is-hit { background: var(--area); border-color: var(--area); }
+#content .lec-play .fl__swatch.is-range { background: var(--area-tint); border-color: var(--area); }
+#content .lec-play .fl__swatch.is-done { opacity: .5; }
+
+@media (max-width: 560px) {
+  #content .lec-play .cm__row { grid-template-columns: minmax(0, 1fr); }
+}

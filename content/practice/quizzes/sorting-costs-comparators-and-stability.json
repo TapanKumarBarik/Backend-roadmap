@@ -1,0 +1,441 @@
+{
+  "title": "Sorting: costs, comparators, stability and the three-colour sort",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/01-introduction-to-sorting/README.md",
+  "description": "What the three simple sorts cost and why (comparisons, moves and inversions), the n log n limit of sorting by comparing, the built-in sort and its traps, stability and keys, a comparator for the largest number, sorting as the first step of a solution, and sorting 0s, 1s and 2s in one pass.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Insertion sort runs on a list of n values that is already sorted. How many comparisons does it make?",
+      "options": [
+        {
+          "id": "a",
+          "text": "n − 1"
+        },
+        {
+          "id": "b",
+          "text": "n(n − 1) / 2"
+        },
+        {
+          "id": "c",
+          "text": "n log₂ n"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each of the n − 1 values after the first is compared once with its left neighbour and found already in place. n(n − 1) / 2 is the worst case, on a reversed list."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A list of 7 values has exactly 5 inversions. How many swaps does bubble sort make?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "21"
+        },
+        {
+          "id": "d",
+          "text": "10"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every swap of two neighbours removes exactly one inversion and creates none, so 5 inversions need exactly 5 swaps, whatever the length of the list."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the fewest comparisons that can sort any 4 different values?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        },
+        {
+          "id": "d",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "4 values have 4! = 24 orders, and k comparisons can tell at most 2^k cases apart. log₂ 24 is about 4.58, so at least 5 comparisons are needed, and 5 are enough."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `[10, 9, 1].sort()` return in JavaScript?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`[1, 9, 10]`"
+        },
+        {
+          "id": "b",
+          "text": "`[10, 9, 1]`"
+        },
+        {
+          "id": "c",
+          "text": "`[1, 10, 9]`"
+        },
+        {
+          "id": "d",
+          "text": "`[9, 10, 1]`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With no comparator the values are converted to text and compared as text: \"1\" < \"10\" < \"9\". For numbers, pass `(a, b) => a - b`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which of these is stable as written in the lecture?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Selection sort"
+        },
+        {
+          "id": "b",
+          "text": "Both selection sort and insertion sort"
+        },
+        {
+          "id": "c",
+          "text": "Neither"
+        },
+        {
+          "id": "d",
+          "text": "Insertion sort"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Insertion sort only moves a value past strictly larger ones, so equal values never cross. Selection sort swaps over equal values: [2a, 2b, 1] ends as [1, 2b, 2a]."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the three-colour sort, `a[mid]` is a 2 and you swap it with `a[hi]`. What do you do next?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Move `mid` forward and `hi` back"
+        },
+        {
+          "id": "b",
+          "text": "Move `lo` forward"
+        },
+        {
+          "id": "c",
+          "text": "Move `mid` forward and leave `hi`"
+        },
+        {
+          "id": "d",
+          "text": "Move `hi` back and leave `mid`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The value that came from `hi` has not been looked at yet, so `mid` must stay to look at it. `hi` moves back because the new last slot of the unseen part now holds a 2 that is in place."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How many inversions does [3, 1, 2] have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An inversion is a pair i < j with a[i] > a[j]. Here (3, 1) and (3, 2) are out of order, and (1, 2) is not: 2 inversions."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Insertion sort sorts [1, 2, 4, 3, 5, 6, 8, 7]: two neighbouring pairs swapped. How many comparisons does it make?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9"
+        },
+        {
+          "id": "b",
+          "text": "7"
+        },
+        {
+          "id": "c",
+          "text": "28"
+        },
+        {
+          "id": "d",
+          "text": "16"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Insertion sort makes one comparison for each of the n − 1 = 7 values after the first, plus one more for each inversion. There are 2 inversions, so 7 + 2 = 9, and 2 moves. On a nearly sorted list the cost is close to n."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A sort rule puts `a` before `b` when the text `a + b` is larger than `b + a`. In what order does it put the numbers 8, 9 and 91?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8, 9, 91"
+        },
+        {
+          "id": "b",
+          "text": "91, 9, 8"
+        },
+        {
+          "id": "c",
+          "text": "9, 8, 91"
+        },
+        {
+          "id": "d",
+          "text": "9, 91, 8"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "9 against 91: \"991\" beats \"919\", so 9 goes first. 91 against 8: \"918\" beats \"891\", so 91 goes before 8. The order is 9, 91, 8 and the number is 9918."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How many comparisons does selection sort make on a list of 10 values that is already sorted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9"
+        },
+        {
+          "id": "b",
+          "text": "45"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        },
+        {
+          "id": "d",
+          "text": "10"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Selection sort always scans the whole unsorted part for the smallest value, whatever the order: 9 + 8 + ... + 1 = 10 × 9 / 2 = 45 comparisons. That is why it cannot use a sorted input."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Records (name, grade) arrive as Mia B, Ola A, Raj B, Ana A, and you sort them by grade alone with a stable sort. What is the order of the names?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ana, Ola, Mia, Raj"
+        },
+        {
+          "id": "b",
+          "text": "Mia, Raj, Ola, Ana"
+        },
+        {
+          "id": "c",
+          "text": "Ola, Ana, Mia, Raj"
+        },
+        {
+          "id": "d",
+          "text": "Ola, Ana, Raj, Mia"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A comes before B. Inside each grade a stable sort keeps the input order: Ola before Ana among the A's, and Mia before Raj among the B's."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Does [2, 2, 2] have a noble integer, a value p with exactly p other values strictly greater than it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No: no value is greater than 2"
+        },
+        {
+          "id": "b",
+          "text": "Yes: the first 2 has two values after it"
+        },
+        {
+          "id": "c",
+          "text": "Yes: 2 appears two more times"
+        },
+        {
+          "id": "d",
+          "text": "Only after the list is sorted"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Nothing in the list is greater than 2, so the 2s have 0 larger values, not 2. In the sorted list, only the last copy of a value has n − 1 − i larger values after it; testing every index would wrongly find a noble integer here."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "You remove the elements of [1, 2, 3] one at a time, and each removal costs the sum of everything still in the list, itself included. What is the least total cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "14"
+        },
+        {
+          "id": "b",
+          "text": "12"
+        },
+        {
+          "id": "c",
+          "text": "10"
+        },
+        {
+          "id": "d",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Remove the largest first: 3 costs 6, then 2 costs 3, then 1 costs 1, so 10. The smallest first costs 6 + 5 + 3 = 14. Swapping a smaller value that is removed just before a larger one always saves the difference between them."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which comparator sorts the numbers of `nums` from largest to smallest with `nums.sort(...)` in JavaScript?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`(a, b) => a > b`"
+        },
+        {
+          "id": "b",
+          "text": "`(a, b) => a - b`"
+        },
+        {
+          "id": "c",
+          "text": "`(a, b) => a < b`"
+        },
+        {
+          "id": "d",
+          "text": "`(a, b) => b - a`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A comparator must return a negative number, zero or a positive number. `b - a` is negative when a is larger, so a goes first. A comparator that returns `a > b` returns true or false, which is not a number the sort can use."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The loop `while mid <= hi` of the three-colour sort runs on a list of 10 values. At most how many times does it run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5"
+        },
+        {
+          "id": "b",
+          "text": "10"
+        },
+        {
+          "id": "c",
+          "text": "20"
+        },
+        {
+          "id": "d",
+          "text": "45"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every pass looks at one unseen value and then either moves `mid` forward or moves `hi` back, so the unseen part shrinks by one each time. Starting with 10 unseen values, there are exactly 10 passes: O(n)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "To find the smallest difference between any two of n distinct values, which pairs does it suffice to check after sorting?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only neighbours"
+        },
+        {
+          "id": "b",
+          "text": "Every pair"
+        },
+        {
+          "id": "c",
+          "text": "The first value with the last"
+        },
+        {
+          "id": "d",
+          "text": "Each value with the median"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "If two values are the closest pair, a value between them would be closer to both, so in sorted order they are neighbours. Only the n − 1 neighbour gaps can be the smallest: O(n log n) for the sort and one pass."
+    }
+  ]
+}

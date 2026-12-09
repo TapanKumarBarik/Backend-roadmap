@@ -155,6 +155,18 @@ export const PLAYS = {
   rectangles: {
     kind: 'Playground',
     title: 'Do two rectangles overlap?'
+  },
+  'sort-lab': {
+    kind: 'Step through',
+    title: 'Three simple sorts, counted'
+  },
+  'comparator-lab': {
+    kind: 'Playground',
+    title: 'One list, six ways to order it'
+  },
+  'dutch-flag': {
+    kind: 'Step through',
+    title: 'Sorting 0s, 1s and 2s in one pass'
   }
 };
 

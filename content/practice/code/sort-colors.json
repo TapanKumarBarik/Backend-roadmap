@@ -2,7 +2,26 @@
   "title": "Sort Colors",
   "topic": "binary-search-and-sorting",
   "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/01-introduction-to-sorting/README.md",
   "description": "Sort a list that holds only 0, 1 and 2 in place, in a single pass and without a library sort.",
+  "related": [
+    {
+      "slug": "move-zeroes",
+      "why": "The same in-place swapping with two pointers, for two kinds of value instead of three."
+    },
+    {
+      "slug": "noble-integer",
+      "why": "Another answer you read off a sorted list, when the values are not from a tiny set."
+    },
+    {
+      "slug": "largest-number",
+      "why": "The other side of sorting: a comparator of your own, when the values are many."
+    },
+    {
+      "slug": "merge-sorted-array",
+      "why": "More in-place work on sorted lists with pointers."
+    }
+  ],
   "statement": "A list `nums` holds only the numbers `0`, `1` and `2` (think of red, white and blue). Sort it **in place**, so that all the 0s come first, then the 1s, then the 2s.\n\n- Change `nums` itself; the function returns nothing. The tests look at the list afterwards.\n- Do not call `sort()` or `sorted()`: the point is to do it by hand. The tests switch both off.\n- The list may be empty, already sorted, or hold only one or two of the numbers.\n- Aim for **O(n)** time and O(1) extra space; a single pass is possible. The last test sorts 60,000 numbers, far too many for anything that is O(n²).\n\n**Example**\n\n```python\nnums = [2, 0, 2, 1, 1, 0]\nsort_colors(nums)\nnums     # [0, 0, 1, 1, 2, 2]\n```",
   "starter": "def sort_colors(nums):\n    \"\"\"Sort nums, which holds only 0, 1 and 2, in place (the 0s first, then the 1s, then the 2s). Return nothing.\"\"\"\n    ...\n",
   "tests": [

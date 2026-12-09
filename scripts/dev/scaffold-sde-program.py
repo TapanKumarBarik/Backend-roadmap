@@ -99,7 +99,7 @@ def track_readme(n, track, mods):
     if done == len(mods):
         progress = 'Every lecture below is written.'
     elif done:
-        progress = f'{done} of the {len(mods)} lectures below are written (**Ready**); the others are being added one lecture at a time and are marked *Soon* until then.'
+        progress = f'{done} of the {len(mods)} lectures below {"is" if done == 1 else "are"} written (**Ready**); the others are being added one lecture at a time and are marked *Soon* until then.'
     else:
         progress = 'Every lecture below has its page; the written notes, PDFs and practice problems are being added one lecture at a time, and each lecture is marked *Soon* until then.'
     see = ''

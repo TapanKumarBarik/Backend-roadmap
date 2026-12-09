@@ -384,23 +384,72 @@ test('lecture 15: Euclid reaches 21 and the lcm 23,562, a column title is base 2
   await context.close();
 });
 
+test('lecture 17: the three sorts count what the lecture prints, the comparator is the only rule that writes the largest number, and the flag sort ends sorted in 4 swaps', async () => {
+  const { context, page } = await open();
+  const lab = await piece(page, 'sort-lab');
+  const pairsLeft = () => lab.locator('.ar__meter').nth(2).locator('.ar__n').innerText();
+  assert.equal(await pairsLeft(), '13', 'the shuffled list starts with 13 pairs out of order');
+  assert.match(await finish(page, lab), /Sorted: 28 comparisons and 5 moves\. Selection sort always makes 28 comparisons/);
+  assert.equal(await pairsLeft(), '0');
+  await lab.getByRole('button', { name: 'Bubble' }).click();
+  assert.match(await finish(page, lab), /Sorted: 25 comparisons and 13 moves\. Each move removed exactly one pair/);
+  await lab.getByRole('button', { name: 'Insertion' }).click();
+  assert.match(await finish(page, lab), /Sorted: 18 comparisons and 13 moves/);
+  await lab.getByRole('button', { name: 'Already sorted' }).click();
+  assert.match(await finish(page, lab), /Sorted: 7 comparisons and 0 moves/, 'insertion sort on a sorted list is one comparison for each value after the first');
+  await lab.getByRole('button', { name: 'Reversed' }).click();
+  assert.match(await finish(page, lab), /Sorted: 28 comparisons and 28 moves/);
+  await lab.locator('input.lec-input').fill('9 4 7');
+  assert.match(await finish(page, lab), /Sorted: 3 comparisons and 2 moves/, 'a list of your own: 9 4 7 has pairs (9, 4) and (9, 7) out of order');
+
+  const rules = await piece(page, 'comparator-lab');
+  const joined = () => rules.locator('.cm__num').nth(0).innerText();
+  assert.equal(await joined(), '3430953', 'the biggest number first is the lecture\'s first wrong answer');
+  assert.equal(await rules.locator('.cm__num').nth(1).innerText(), '9534330');
+  await rules.getByRole('button', { name: 'Text, Z to A' }).click();
+  assert.equal(await joined(), '9534303', 'close, but 3 and 30 are in the wrong order');
+  await rules.getByRole('button', { name: 'a + b beats b + a' }).click();
+  assert.equal(await joined(), '9534330');
+  assert.match(await rules.locator('.cm__note').innerText(), /This rule gives it\./);
+  assert.deepEqual(await rules.locator('.ar__chip').allInnerTexts(), ['9', '5', '34', '3', '30']);
+  await rules.getByRole('button', { name: 'All zeros' }).click();
+  assert.equal(await joined(), '0', 'zeros written one after another are one 0, not 000');
+  await rules.locator('input.lec-input').fill('7');
+  assert.match(await rules.locator('.cm__hint').innerText(), /at least two whole numbers/);
+  assert.equal(await joined(), '0', 'one number is not a list: the last good answer stays');
+
+  const flag = await piece(page, 'dutch-flag');
+  assert.match(await flag.locator('.lec-step__caption').innerText(), /Three pointers on a list of 6/);
+  assert.match(await finish(page, flag), /sorted after 6 looks and 4 swaps/);
+  assert.equal((await flag.locator('.ar__v').allInnerTexts()).join(''), '001122');
+  await flag.getByRole('button', { name: 'All 2s' }).click();
+  assert.match(await finish(page, flag), /sorted after 6 looks and 6 swaps/, 'each 2 is swapped to the back, the last one with itself');
+  await flag.locator('input.lec-input').fill('1203');
+  assert.equal(await flag.locator('input.lec-input').inputValue(), '120', 'only 0, 1 and 2 are kept');
+  assert.equal((await flag.locator('.ar__v').allInnerTexts()).length, 3);
+  await context.close();
+});
+
 test('a crawler, who runs no script, gets every piece of every lecture as a captioned frame with its sentence (the browser bundle leaves the sentences out, so this reads the served page)', async () => {
   // The browser's own requests, not Node's fetch (which can fail to reach "localhost" where only one of its two addresses is served).
   const requests = await browser.newContext();
-  const track = path.resolve('content/sde-program/02-problem-solving-foundations-1');
+  const program = path.resolve('content/sde-program');
   let checked = 0;
-  for (const folder of fs.readdirSync(track)) {
-    const file = path.join(track, folder, 'README.md');
-    if (!fs.existsSync(file)) continue;
-    const names = [...fs.readFileSync(file, 'utf8').matchAll(/^<!--\s*play:\s*([a-z0-9-]+)\s*-->\s*$/gm)].map((m) => m[1]);
-    if (!names.length) continue;
-    const res = await requests.request.get(`${BASE}/sde-program/02-problem-solving-foundations-1/${folder}/`);
-    assert.equal(res.status(), 200, folder);
-    const html = await res.text();
-    for (const name of names) {
-      assert.ok(html.includes(`data-play="${name}"`), `${folder}: the frame of ${name} is in the served page`);
-      assert.ok(html.includes(BLURBS[name]), `${folder}: the sentence of ${name} is in the served page`);
-      checked += 1;
+  for (const trackFolder of fs.readdirSync(program).filter((name) => /^\d\d-/.test(name))) {
+    const track = path.join(program, trackFolder);
+    for (const folder of fs.readdirSync(track)) {
+      const file = path.join(track, folder, 'README.md');
+      if (!fs.existsSync(file)) continue;
+      const names = [...fs.readFileSync(file, 'utf8').matchAll(/^<!--\s*play:\s*([a-z0-9-]+)\s*-->\s*$/gm)].map((m) => m[1]);
+      if (!names.length) continue;
+      const res = await requests.request.get(`${BASE}/sde-program/${trackFolder}/${folder}/`);
+      assert.equal(res.status(), 200, folder);
+      const html = await res.text();
+      for (const name of names) {
+        assert.ok(html.includes(`data-play="${name}"`), `${folder}: the frame of ${name} is in the served page`);
+        assert.ok(html.includes(BLURBS[name]), `${folder}: the sentence of ${name} is in the served page`);
+        checked += 1;
+      }
     }
   }
   await requests.close();

@@ -18,7 +18,7 @@
 | Problem | Kind | Level | |
 |---|---|---|---|
 | Inversion count in an array | Code | Medium | *Soon* |
-| Largest Number | Code | Easy | *Soon* |
+| Largest Number | Code | Easy | [Solve it now](/practice/code/largest-number/) |
 | Unique Elements | Code | Easy | *Soon* |
 | Reverse pairs | Code | Medium | *Soon* |
 | B Closest Points to Origin | Code | Medium | *Soon* |

@@ -40,5 +40,8 @@ export const BLURBS = {
   'rain-water': 'Work out the rain water held between bars one bar at a time: the water above a bar rises to the shorter of the tallest bar on its left and the tallest on its right.',
   euclid: "Run Euclid's algorithm on a pair of numbers one division at a time, each shown as a = q × b + r, and get the greatest common divisor and the least common multiple.",
   'column-titles': 'Turn a spreadsheet column title into its number letter by letter, or a number into its title, in a base 26 whose digits run from 1 to 26 with no zero.',
-  rectangles: 'Move two rectangles with sides along the axes and see whether their x ranges and y ranges overlap: they overlap exactly when both do, and touching does not count.'
+  rectangles: 'Move two rectangles with sides along the axes and see whether their x ranges and y ranges overlap: they overlap exactly when both do, and touching does not count.',
+  'sort-lab': 'Step through selection, bubble and insertion sort on a list of eight, one comparison at a time, and watch the comparisons, the moves and the pairs still out of order add up.',
+  'comparator-lab': 'Order the numbers 3, 30, 34, 5 and 9 by value, by text, by digit count and by the comparator a + b against b + a, and see that only the last one writes the largest number.',
+  'dutch-flag': 'Sort a list of 0s, 1s and 2s in one pass with three pointers, lo, mid and hi: a 0 goes to the front, a 2 to the back, and a 1 stays where it is.'
 };

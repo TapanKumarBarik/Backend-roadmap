@@ -70,6 +70,14 @@ test('the introduction drawings add up: 182 lectures with one marked, five boxes
   for (const topic of ['program', 'hld', 'lld']) assert.equal(HERO_TOPICS[topic].hue, topic, `${topic} has a colour of its own`);
 });
 
+test('the sorting drawing shows the same six values twice, once as they came and once in order', () => {
+  const art = motifSvg('sorting');
+  assert.match(art, /aria-label="The values 5, 2, 8, 1, 7, 3 as bars, then in order: 1, 2, 3, 5, 7, 8"/);
+  assert.equal((art.match(/<rect /g) || []).length, 12, 'six bars before and six after');
+  assert.equal((art.match(/class="m-fill"/g) || []).length, 6, 'the sorted six are drawn in the strong colour');
+  assert.equal(HERO_TOPICS.sorting.hue, 'arrays', 'it shares the arrays colour, which costs the first page no stylesheet');
+});
+
 test('a bold line that is not a Track line still makes a strip, and what it holds is escaped', () => {
   const html = heroHtml('arrays', '**A <b>odd</b> & title · Day 1**');
   assert.match(html, /<strong>A &lt;b&gt;odd&lt;\/b&gt; &amp; title<\/strong><span class="lec-hero__chip">Day 1<\/span>/);
