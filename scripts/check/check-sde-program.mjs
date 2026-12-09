@@ -2,23 +2,25 @@
 //   - every code example is a carousel with a slide for each language of site.config.json (sdeProgram.languages), in that order, each with its output;
 //   - a study guide (STUDY-GUIDE.md beside a lecture) shows pseudocode only, never code in a language;
 //   - a lecture links a PDF only when it has a study guide, and the PDF it links is there;
-//   - an interactive piece (`<!-- play: name -->`) names a piece that exists, and a lecture shows each piece once.
+//   - an interactive piece (`<!-- play: name -->`) names a piece that exists, and a lecture shows each piece once;
+//   - a hero strip (`<!-- hero: topic -->`) names a topic that exists (webapp/src/lib/markdown/lectureMotifs.js), and a lecture has one at most.
 // It also says which guides' PDFs are missing or older than their guide, without failing: npm run sde:pdfs makes them.
 //   npm run check:sde
 import fs from 'node:fs';
 import { config } from '../lib/config.mjs';
 import { isPlay } from '../../webapp/src/lib/play/registry.js';
+import { HERO_TOPICS } from '../../webapp/src/lib/markdown/lectureMotifs.js';
 import { LANGUAGES, codeExamples, languageProblems, guidePath, guideProblems, guideFacts, loadPdfManifest, pdfPathOf, pdfStatus, writtenLectures } from '../lib/sdeProgram.mjs';
 
 const GUIDE = config.sdeProgram.pdf.guideFile;
-/** The `<!-- play: name -->` lines of a lecture that the page would draw (not the ones inside a code sample): the name a typo would silently leave undrawn. */
-function playNames(markdown) {
+/** The `<!-- kind: name -->` lines of a lecture that the page would draw (not the ones inside a code sample): the name a typo would silently leave undrawn. */
+function markerNames(markdown, kind) {
   const names = [];
   let fence = null;
   for (const line of markdown.split(/\r?\n/)) {
     const f = /^(`{3,}|~{3,})/.exec(line);
     if (f) fence = !fence ? f[1][0] : fence === f[1][0] ? null : fence;
-    const marker = !fence && /^<!--\s*play:\s*([a-z0-9-]+)\s*-->\s*$/.exec(line);
+    const marker = !fence && new RegExp(`^<!--\\s*${kind}:\\s*([a-z0-9-]+)\\s*-->\\s*$`).exec(line);
     if (marker) names.push(marker[1]);
   }
   return names;
@@ -39,12 +41,16 @@ for (const lecture of lectures) {
   for (const p of languageProblems(markdown)) problems.push(`${where} ${p}`);
   examples += codeExamples(markdown).carousels.length;
   const shown = new Set();
-  for (const name of playNames(markdown)) {
+  for (const name of markerNames(markdown, 'play')) {
     if (!isPlay(name)) problems.push(`${where} has <!-- play: ${name} -->, but there is no such piece (webapp/src/lib/play/registry.js)`);
     else if (shown.has(name)) problems.push(`${where} shows the piece ${name} twice`);
     shown.add(name);
     pieces++;
   }
+
+  const heroes = markerNames(markdown, 'hero');
+  for (const name of heroes) if (!Object.hasOwn(HERO_TOPICS, name)) problems.push(`${where} has <!-- hero: ${name} -->, but there is no such topic (webapp/src/lib/markdown/lectureMotifs.js)`);
+  if (heroes.length > 1) problems.push(`${where} has ${heroes.length} hero strips; a lecture has one`);
 
   const guideFile = guidePath(lecture.file);
   const hasGuide = fs.existsSync(guideFile);

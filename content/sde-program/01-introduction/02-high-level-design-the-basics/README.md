@@ -1,6 +1,14 @@
 # High-Level Design: The Basics
 
+<!-- hero: hld -->
 **Track 01: Introduction · Lecture 2 of 182 · Day 2** · Prerequisites: [lecture 1](../01-dare-to-dream-how-this-program-works/README.md); no design experience needed
+
+> [!sixty]
+> 1. **HLD chooses the boxes and the arrows.** Which components a system has, how data flows between them and where it is stored, so that it meets its requirements at its scale.
+> 2. **Follow one request.** The browser asks DNS, reaches a load balancer that picks an app server, and the app server checks the cache, falls back to the database, and keeps the answer for next time.
+> 3. **Ask before you draw.** Requirements, then estimates, then the API and data, then the diagram, then one deep dive, then bottlenecks and failures. Say each step out loud.
+> 4. **Estimate with round numbers.** 100 million new links a day is about 1,157 writes a second; 10 billion redirects a day is about 115,741 reads a second. That is a 100:1 read-heavy service, and about 91 TB after five years.
+> 5. **Give reasons, not product names.** A 302 redirect, not a 301, because this service counts clicks and a 301 would let browsers skip it. "Use Redis" is not a design; "a cache here, because reads outnumber writes 100 to 1" is.
 
 > [!TIP]
 > **PDF:** [Download the study guide](/notes/sde-program/01-introduction/02-high-level-design-the-basics.pdf) (11 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.

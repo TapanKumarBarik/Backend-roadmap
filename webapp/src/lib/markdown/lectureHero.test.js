@@ -56,6 +56,20 @@ test('the drawings add up: the bits are 90 and the running totals are running to
   assert.match(motifSvg('prefix'), /aria-label="Six values and their running totals 3, 4, 8, 9, 14, 16"/);
 });
 
+test('the introduction drawings add up: 182 lectures with one marked, five boxes for a request, three classes with two links', () => {
+  const grid = motifSvg('program');
+  assert.equal((grid.match(/<rect /g) || []).length, 182, 'one square per lecture');
+  assert.equal((grid.match(/class="m-fill"/g) || []).length, 1, 'only the first is marked');
+  assert.match(grid, /aria-label="The 182 lectures of the program as a grid, the first one marked"/);
+  const request = motifSvg('hld');
+  assert.equal((request.match(/<rect /g) || []).length, 5, 'user, load balancer, two app servers, database');
+  assert.equal((request.match(/<path /g) || []).length, 5, 'five arrows');
+  const classes = motifSvg('lld');
+  assert.equal((classes.match(/<rect /g) || []).length, 3, 'three classes');
+  assert.equal((classes.match(/<polygon /g) || []).length, 1, 'one diamond: the cart owns its lines');
+  for (const topic of ['program', 'hld', 'lld']) assert.equal(HERO_TOPICS[topic].hue, topic, `${topic} has a colour of its own`);
+});
+
 test('a bold line that is not a Track line still makes a strip, and what it holds is escaped', () => {
   const html = heroHtml('arrays', '**A <b>odd</b> & title · Day 1**');
   assert.match(html, /<strong>A &lt;b&gt;odd&lt;\/b&gt; &amp; title<\/strong><span class="lec-hero__chip">Day 1<\/span>/);

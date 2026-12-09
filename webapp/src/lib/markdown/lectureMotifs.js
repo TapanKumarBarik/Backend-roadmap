@@ -11,7 +11,10 @@ export const HERO_TOPICS = {
   prefix: { label: 'Prefix sums', hue: 'prefix' },
   matrices: { label: 'Matrices', hue: 'matrices' },
   maths: { label: 'Maths for code', hue: 'maths' },
-  method: { label: 'How to solve a problem', hue: 'maths' }
+  method: { label: 'How to solve a problem', hue: 'maths' },
+  program: { label: 'How the program works', hue: 'program' },
+  hld: { label: 'High-level design', hue: 'hld' },
+  lld: { label: 'Low-level design', hue: 'lld' }
 };
 
 const W = 240;
@@ -142,7 +145,59 @@ function method() {
     + `<text x="${W / 2}" y="126" text-anchor="middle" class="m-soft m-mono">and round again</text>`, 'The loop of solving a problem: read, brute force, count the work, cut the waste');
 }
 
-const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method };
+/** The 182 lectures of the program as one grid of 26 by 7, the first one marked: you are here. */
+function program() {
+  const total = 182;
+  const cols = 26;
+  const size = 7;
+  const gap = 2;
+  const x0 = (W - (cols * (size + gap) - gap)) / 2;
+  const y0 = 22;
+  const cells = Array.from({ length: total }, (_, i) => {
+    const x = f(x0 + (i % cols) * (size + gap));
+    const y = f(y0 + Math.floor(i / cols) * (size + gap));
+    return `<rect x="${x}" y="${y}" width="${size}" height="${size}" class="${i === 0 ? 'm-fill' : 'm-soft-fill'}"/>`;
+  }).join('');
+  const bottom = y0 + Math.ceil(total / cols) * (size + gap) - gap;
+  return svg(`<text x="${f(x0)}" y="13" class="m-ink2 m-mono">you are here</text>${cells}`
+    + `<text x="${W / 2}" y="${bottom + 24}" text-anchor="middle" class="m-soft m-mono">${total} lectures, one at a time</text>`, `The ${total} lectures of the program as a grid, the first one marked`);
+}
+
+/** An arrow from one point to another, the head drawn as two short strokes. */
+function arrowTo(x1, y1, x2, y2) {
+  const angle = Math.atan2(y2 - y1, x2 - x1);
+  const wing = (turn) => `${f(x2 - 7 * Math.cos(angle + turn))} ${f(y2 - 7 * Math.sin(angle + turn))}`;
+  return `<path d="M${f(x1)} ${f(y1)} L${f(x2)} ${f(y2)} M${wing(0.5)} L${f(x2)} ${f(y2)} L${wing(-0.5)}" class="m-line" fill="none"/>`;
+}
+
+/** One request through a system: the user, a load balancer, two app servers and the database. */
+function hld() {
+  const box = (x, y, w, name, cls) => `<rect x="${x}" y="${y}" width="${w}" height="32" class="${cls}"/>`
+    + `<text x="${f(x + w / 2)}" y="${y + 20}" text-anchor="middle" class="${cls === 'm-fill' ? 'm-ink' : 'm-text'} m-mono">${name}</text>`;
+  return svg(box(4, 50, 42, 'user', 'm-box') + box(66, 50, 36, 'LB', 'm-box') + box(124, 16, 44, 'app', 'm-box') + box(124, 84, 44, 'app', 'm-box') + box(190, 50, 46, 'DB', 'm-fill')
+    + arrowTo(46, 66, 64, 66) + arrowTo(102, 58, 122, 38) + arrowTo(102, 74, 122, 94) + arrowTo(168, 38, 188, 58) + arrowTo(168, 94, 188, 74)
+    + `<text x="${W / 2}" y="126" text-anchor="middle" class="m-soft m-mono">boxes and arrows</text>`, 'One request through a system: a user, a load balancer, two app servers and a database');
+}
+
+/** Three classes and how they relate: a cart owns its lines (a diamond), and depends on a discount (an arrow). */
+function lld() {
+  const cart = { x: 74, y: 8, w: 92, h: 46 };
+  const line = { x: 6, y: 78, w: 84, h: 32 };
+  const discount = { x: 150, y: 78, w: 84, h: 32 };
+  const mid = (b) => f(b.x + b.w / 2);
+  const title = (b, name) => `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" class="m-box"/><text x="${mid(b)}" y="${b.y + 20}" text-anchor="middle" class="m-text m-mono">${name}</text>`;
+  const ownX = cart.x + 26;
+  const useX = cart.x + cart.w - 26;
+  const edge = cart.y + cart.h;
+  return svg(title(cart, 'Cart') + `<path d="M${cart.x} ${cart.y + 27} H${cart.x + cart.w}" class="m-line"/><text x="${mid(cart)}" y="${cart.y + 41}" text-anchor="middle" class="m-soft m-mono">total()</text>`
+    + title(line, 'CartLine') + title(discount, 'Discount')
+    + `<polygon points="${ownX},${edge} ${ownX + 5},${edge + 7} ${ownX},${edge + 14} ${ownX - 5},${edge + 7}" class="m-fill"/>`
+    + `<path d="M${ownX - 4} ${edge + 12} L${mid(line)} ${line.y}" class="m-line"/>`
+    + arrowTo(useX, edge, mid(discount), discount.y)
+    + `<text x="${W / 2}" y="126" text-anchor="middle" class="m-soft m-mono">classes, jobs, links</text>`, 'Three classes: a cart that owns its lines and depends on a discount');
+}
+
+const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld };
 
 /** The drawing for a topic of HERO_TOPICS, as an SVG string. */
 export function motifSvg(topic) {

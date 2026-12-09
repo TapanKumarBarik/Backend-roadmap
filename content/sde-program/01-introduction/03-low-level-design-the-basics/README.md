@@ -1,6 +1,14 @@
 # Low-Level Design: The Basics
 
+<!-- hero: lld -->
 **Track 01: Introduction · Lecture 3 of 182 · Days 3 and 4** · Prerequisites: [lecture 2](../02-high-level-design-the-basics/README.md); classes in Python or JavaScript (new to them? read [Classes, objects and OOP building blocks](../../../lld/01-classes-objects-and-oop-building-blocks/README.md) first)
+
+> [!sixty]
+> 1. **LLD is the inside of one box.** Which classes exist, what each one is responsible for, and how they depend on each other.
+> 2. **Nouns are candidate classes, verbs are candidate methods.** Then look for the hidden class (a cart holds a product and how many: a `CartLine`) and for what will change.
+> 3. **Put an interface where change is coming.** The requirements said new kinds of discount keep arriving, so a discount is an interface, and a new offer is a new class instead of another `elif` in the cart.
+> 4. **Test the design with the change request.** A good design takes one more requirement as a new class and a line or two of wiring. A bad one is edited all over.
+> 5. **Count money in whole units.** Keep prices in paise, not floats: `0.1 + 0.2` is not `0.3`, and money rounding is one of the edge cases an interviewer tests.
 
 > [!TIP]
 > **PDF:** [Download the study guide](/notes/sde-program/01-introduction/03-low-level-design-the-basics.pdf) (10 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.

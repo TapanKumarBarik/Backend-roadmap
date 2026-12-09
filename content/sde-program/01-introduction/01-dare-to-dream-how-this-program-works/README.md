@@ -1,6 +1,14 @@
 # Dare to Dream: How This Program Works
 
+<!-- hero: program -->
 **Track 01: Introduction · Lecture 1 of 182 · Day 1** · Prerequisites: none
+
+> [!sixty]
+> 1. **182 lectures, 14 tracks, taken in order.** Each track uses the tools of the ones before it, and every lecture comes with the problems of its day, listed on the problem map.
+> 2. **Try first, hint second, solution last.** Stuck for 30 to 45 minutes? Read one hint. Still stuck? Read the solution, close it, and write it again from memory.
+> 3. **Come back on a schedule.** A problem you solved returns after 1, 3, 7, 14 and 30 days. Testing yourself and spacing it out beat rereading, in the studies the lecture cites.
+> 4. **An interview loop has a shape.** An online assessment, a phone screen, then several one-to-one rounds: coding, system design, object-oriented design and behavioural. Ask the recruiter which ones you get.
+> 5. **Prepare the round most people skip.** Write five or six true stories from your own work in STAR form (Situation, Task, Actions, Result), about two minutes each.
 
 ## Roadmap
 

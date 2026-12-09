@@ -1,7 +1,7 @@
 /* The colour of a lecture. The SDE Program is one area, which would make every lecture black (areas.css); a lecture that opens with the hero strip
    (lib/markdown/lectureHero.js: `<!-- hero: bits -->` over its "**Track ..." line) takes the colour of its topic instead, and everything the lesson look already paints
    with --area follows: the bar under the top bar, the rule over every section heading, the header of a note, the selected row of the tree. Text and buttons stay ink.
-   Six topics, one colour each. In light every colour is at least 4.5:1 as text on its own 12% tint (styles/lecture-hue.test.js checks it, and the dark ones). */
+   Nine topics, one colour each (the maths topics share one). In light every colour is at least 4.5:1 as text on its own 12% tint (styles/lecture-hue.test.js checks it, and the dark ones). */
 
 body[data-area]:has(.lec-hero[data-hue="bits"])       { --area: #6d28d9; --area-fg: #fff; }
 body[data-area]:has(.lec-hero[data-hue="complexity"]) { --area: #a8400a; --area-fg: #fff; }
@@ -9,6 +9,9 @@ body[data-area]:has(.lec-hero[data-hue="arrays"])     { --area: #1d4ed8; --area-
 body[data-area]:has(.lec-hero[data-hue="prefix"])     { --area: #0a6c62; --area-fg: #fff; }
 body[data-area]:has(.lec-hero[data-hue="matrices"])   { --area: #b4237a; --area-fg: #fff; }
 body[data-area]:has(.lec-hero[data-hue="maths"])      { --area: #2a7030; --area-fg: #fff; }
+body[data-area]:has(.lec-hero[data-hue="program"])     { --area: #8a5c00; --area-fg: #fff; }
+body[data-area]:has(.lec-hero[data-hue="hld"])         { --area: #0a6a8a; --area-fg: #fff; }
+body[data-area]:has(.lec-hero[data-hue="lld"])         { --area: #c0261c; --area-fg: #fff; }
 @media (prefers-color-scheme: dark) {
   html[data-theme="auto"] body[data-area]:has(.lec-hero[data-hue="bits"])       { --area: #b69cff; --area-fg: #0e1116; }
   html[data-theme="auto"] body[data-area]:has(.lec-hero[data-hue="complexity"]) { --area: #ffa066; --area-fg: #0e1116; }
@@ -16,6 +19,9 @@ body[data-area]:has(.lec-hero[data-hue="maths"])      { --area: #2a7030; --area-
   html[data-theme="auto"] body[data-area]:has(.lec-hero[data-hue="prefix"])     { --area: #4fd1bd; --area-fg: #0e1116; }
   html[data-theme="auto"] body[data-area]:has(.lec-hero[data-hue="matrices"])   { --area: #f08cc8; --area-fg: #0e1116; }
   html[data-theme="auto"] body[data-area]:has(.lec-hero[data-hue="maths"])      { --area: #7fd48a; --area-fg: #0e1116; }
+  html[data-theme="auto"] body[data-area]:has(.lec-hero[data-hue="program"])     { --area: #e8bd4f; --area-fg: #0e1116; }
+  html[data-theme="auto"] body[data-area]:has(.lec-hero[data-hue="hld"])         { --area: #5cc4e6; --area-fg: #0e1116; }
+  html[data-theme="auto"] body[data-area]:has(.lec-hero[data-hue="lld"])         { --area: #ff8f86; --area-fg: #0e1116; }
 }
 html[data-theme="dark"] body[data-area]:has(.lec-hero[data-hue="bits"])       { --area: #b69cff; --area-fg: #0e1116; }
 html[data-theme="dark"] body[data-area]:has(.lec-hero[data-hue="complexity"]) { --area: #ffa066; --area-fg: #0e1116; }
@@ -23,6 +29,9 @@ html[data-theme="dark"] body[data-area]:has(.lec-hero[data-hue="arrays"])     { 
 html[data-theme="dark"] body[data-area]:has(.lec-hero[data-hue="prefix"])     { --area: #4fd1bd; --area-fg: #0e1116; }
 html[data-theme="dark"] body[data-area]:has(.lec-hero[data-hue="matrices"])   { --area: #f08cc8; --area-fg: #0e1116; }
 html[data-theme="dark"] body[data-area]:has(.lec-hero[data-hue="maths"])      { --area: #7fd48a; --area-fg: #0e1116; }
+html[data-theme="dark"] body[data-area]:has(.lec-hero[data-hue="program"])     { --area: #e8bd4f; --area-fg: #0e1116; }
+html[data-theme="dark"] body[data-area]:has(.lec-hero[data-hue="hld"])         { --area: #5cc4e6; --area-fg: #0e1116; }
+html[data-theme="dark"] body[data-area]:has(.lec-hero[data-hue="lld"])         { --area: #ff8f86; --area-fg: #0e1116; }
 
 /* ── the strip: the lecture's number, then its topic and where it sits, then the topic drawn ── */
 #content .lec-hero {
