@@ -15,7 +15,7 @@
 
 ## Roadmap
 
-This lecture closes Track 02. It has three parts. First, the rules of arithmetic **mod m**, why so many problems ask for answers mod 1,000,000,007, a power computed in about 60 steps instead of 10¹⁸, and the cycles in the last digits of powers. Second, two counting tricks that need almost no memory: **Boyer-Moore voting** finds a value that fills more than half of a list, and with two candidates one that fills more than a third; and "magic numbers" turn out to be binary in disguise. Third, the **puzzles** interviewers like, each cracked by one idea: doors and divisors, a circle of people, the colour of the last ball, a spider's web, boys and girls, and two water jugs.
+This lecture closes Track 02, in three parts: arithmetic **mod m**, two counting tricks that need almost no memory (**Boyer-Moore voting**, and "magic numbers", which are binary in disguise), and the **puzzles** interviewers like, each cracked by one idea: doors, a circle of people, the last ball, a spider's web, boys and girls, and two water jugs.
 
 After this lecture you will be able to:
 
@@ -225,7 +225,7 @@ answer 3 | check: 1594323 = 227760 * 7 + 3
 
 ````
 
-That is O(log e) steps: 60 for e = 10¹⁸. Python has it built in as `pow(a, e, m)`; JavaScript does not, so write the loop with `BigInt`. The same idea computes huge Fibonacci numbers, applies a permutation e times, and is at the heart of public-key cryptography such as RSA and Diffie-Hellman, which raise numbers hundreds of digits long to powers just as long, mod m.
+That is O(log e) steps: 60 for e = 10¹⁸. Python has it built in as `pow(a, e, m)`; JavaScript does not, so write the loop with `BigInt`. The same idea computes huge Fibonacci numbers, applies a permutation e times, and is at the heart of public-key cryptography such as RSA and Diffie-Hellman.
 
 ### The last digit of a power
 
