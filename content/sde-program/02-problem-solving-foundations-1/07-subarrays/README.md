@@ -1,6 +1,14 @@
 # Subarrays
 
+<!-- hero: arrays -->
 **Track 02: Problem Solving Foundations 1 · Lecture 10 of 182 · Day 11** · Prerequisites: [Arrays and Dynamic Arrays](../06-arrays-and-dynamic-arrays/README.md) (lecture 9): indexes, slices and what copying costs; [Time Complexity 1](../04-time-complexity-1/README.md) (lecture 7): counting the rounds of nested loops
+
+> [!sixty]
+> 1. **A subarray is a contiguous piece, and there are n(n + 1) / 2 of them.** A subsequence keeps the order but may skip items (2ⁿ of them); a subset ignores order.
+> 2. **Extend a running value instead of adding up again.** Two loops give O(n²); a slice inside them hides an O(n³).
+> 3. **Count each item's contribution.** The item at index *i* sits in (i + 1) × (n − i) subarrays, so "the sum over all subarrays" takes one pass.
+> 4. **Group subarrays by where they end.** For each end, ask how many starts work, and carry one value forward.
+> 5. **Kadane finds the best sum in one pass.** Start again at the current item when the running sum has gone negative; otherwise extend it.
 
 > [!TIP]
 > **PDF:** [Download the study guide](/notes/sde-program/02-problem-solving-foundations-1/07-subarrays.pdf) (11 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.

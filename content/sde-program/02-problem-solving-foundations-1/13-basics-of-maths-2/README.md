@@ -1,6 +1,14 @@
 # Basics of Maths 2
 
+<!-- hero: maths -->
 **Track 02: Problem Solving Foundations 1 · Lecture 16 of 182 · Day 17** · Prerequisites: [Arrays and Maths](../12-arrays-and-maths/README.md) (lecture 15): remainders digit by digit, GCD and LCM; [Number Systems and Bit Manipulation](../02-number-systems-and-bit-manipulation/README.md) (lecture 5): binary and the bits of a number
+
+> [!sixty]
+> 1. **Reduce mod m at every step.** Addition, subtraction and multiplication all carry through a modulus, so the numbers stay small; division is the one that does not.
+> 2. **A power takes about log₂ e squarings.** `a^e mod m` needs about 60 steps for an exponent near 10¹⁸, not 10¹⁸ multiplications.
+> 3. **Find what never changes.** A parity or a remainder that holds at every step must hold at the end too, which is how the colour of the last ball is settled.
+> 4. **Pair things up and look at what is left.** A door is toggled once per divisor, so only perfect squares stay open; a majority element is what survives pairing off different values.
+> 5. **Shrink the problem by one.** In the circle puzzle, `pos = (pos + k) mod size` carries the answer from a circle of one up to the full circle.
 
 > [!TIP]
 > **PDF:** [Download the study guide](/notes/sde-program/02-problem-solving-foundations-1/13-basics-of-maths-2.pdf) (9 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.

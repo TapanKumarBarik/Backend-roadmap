@@ -1,6 +1,14 @@
 # Time Complexity 1
 
+<!-- hero: complexity -->
 **Track 02: Problem Solving Foundations 1 · Lecture 7 of 182 · Day 8** · Prerequisites: [Introduction to Problem Solving](../01-introduction-to-problem-solving/README.md) (lecture 4): counting the steps of a loop, and the table of how much work fits in a second
+
+> [!sixty]
+> 1. **Big-O is how the work grows, not how long it takes.** Ask what happens to the number of steps when the input doubles.
+> 2. **Keep the term that wins and drop the constants.** `2n² + 5n + 3` is O(n²).
+> 3. **Add loops that follow each other; multiply loops that are nested.** An inner loop that runs from `i` to `n` does n(n + 1) / 2 steps, which is still O(n²).
+> 4. **A loop that halves or doubles runs about log n times.** `i *= 2` and `n //= 10` are O(log n); `i * i <= n` is O(√n).
+> 5. **One line can hide a loop.** `in` on a list, slicing and `insert(0, ...)` each cost O(n), however short they look.
 
 > [!TIP]
 > **PDF:** [Download the study guide](/notes/sde-program/02-problem-solving-foundations-1/04-time-complexity-1.pdf) (11 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.

@@ -1,6 +1,14 @@
 # Prefix Sums and Carry Forward 2
 
+<!-- hero: prefix -->
 **Track 02: Problem Solving Foundations 1 · Lecture 12 of 182 · Day 13** · Prerequisites: [Prefix Sums and Carry Forward 1](../08-prefix-sums-and-carry-forward-1/README.md) (lecture 11): prefix arrays, P[r + 1] - P[l] and carrying a value forward; [Bit Manipulation 2](../03-bit-manipulation-2/README.md) (lecture 6): XOR and why x ^ x = 0
+
+> [!sixty]
+> 1. **Ask what each position needs to know.** About the left, the right or both, and carry exactly that: from the left, from the right, or from both.
+> 2. **A range is a pair of prefixes.** `P[l]` and `P[r + 1]` describe `a[l..r]`, so a question about a range becomes a question about two prefixes.
+> 3. **Even and odd positions get their own prefix sums.** Removing one item flips the parity of everything after it, so the two sums swap sides there.
+> 4. **Every window of k items costs O(n) in all.** Use `P[i + k] - P[i]`, or slide: add the new item and subtract the old one.
+> 5. **Pair up prefixes with the same remainder.** A subarray's sum is divisible by *k* exactly when its two prefixes leave the same remainder; for even sums, the same parity.
 
 > [!TIP]
 > **PDF:** [Download the study guide](/notes/sde-program/02-problem-solving-foundations-1/09-prefix-sums-and-carry-forward-2.pdf) (10 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.

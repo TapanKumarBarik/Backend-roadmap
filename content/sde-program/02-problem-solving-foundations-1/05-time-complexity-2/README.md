@@ -1,6 +1,14 @@
 # Time Complexity 2
 
+<!-- hero: complexity -->
 **Track 02: Problem Solving Foundations 1 · Lecture 8 of 182 · Day 9** · Prerequisites: [Time Complexity 1](../04-time-complexity-1/README.md) (lecture 7): Big-O, counting loop rounds, logarithms and two pointers
+
+> [!sixty]
+> 1. **Space complexity is the extra memory held at the peak.** A fixed handful of variables is O(1); a set, a copy or a slice is O(n). Input and output are counted separately.
+> 2. **Recursion's memory is its deepest chain of calls.** Every call waits on the stack until the calls it made return.
+> 3. **You can trade memory for time on purpose.** Do it knowingly, and say what you paid.
+> 4. **Appending to a list is O(1) amortised.** A capacity that doubles copies rarely enough that n appends cost O(n) in total; one that grows by a constant makes each append O(n).
+> 5. **Read the constraints before you write code.** The size of n, the size of the values, the time limit and the memory limit say which complexity to aim for: 256 MB holds about 6 × 10⁷ 32-bit numbers.
 
 > [!TIP]
 > **PDF:** [Download the study guide](/notes/sde-program/02-problem-solving-foundations-1/05-time-complexity-2.pdf) (8 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.

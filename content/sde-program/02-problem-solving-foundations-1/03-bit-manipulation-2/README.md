@@ -1,6 +1,14 @@
 # Bit Manipulation 2
 
+<!-- hero: bits -->
 **Track 02: Problem Solving Foundations 1 · Lecture 6 of 182 · Day 7** · Prerequisites: [Number Systems and Bit Manipulation](../02-number-systems-and-bit-manipulation/README.md) (lecture 5): binary, the six bitwise operators, masks, two's complement and XOR
+
+> [!sixty]
+> 1. **`n & (n - 1)` removes the lowest 1 bit.** Repeat it until 0 to count the 1 bits in one step per 1 bit, or test it against 0 to spot a power of two.
+> 2. **`n & -n` isolates the lowest 1 bit.** Subtract it, or keep only it, and the rest of the number is untouched.
+> 3. **Counting in binary lists every subset.** Run a mask from 0 to 2ⁿ − 1 and let bit *i* mean "item *i* is in".
+> 4. **A higher bit outweighs all the lower ones together.** So the smallest XOR is built greedily from the highest bit down.
+> 5. **Look at one bit position at a time.** Count each position mod 3 to find the value whose others appear three times; split by one differing bit to find two singles.
 
 > [!TIP]
 > **PDF:** [Download the study guide](/notes/sde-program/02-problem-solving-foundations-1/03-bit-manipulation-2.pdf) (8 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.

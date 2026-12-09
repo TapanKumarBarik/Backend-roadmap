@@ -1,6 +1,14 @@
 # 2D Matrices
 
+<!-- hero: matrices -->
 **Track 02: Problem Solving Foundations 1 · Lecture 13 of 182 · Day 14** · Prerequisites: [Arrays and Dynamic Arrays](../06-arrays-and-dynamic-arrays/README.md) (lecture 9): indexes and building lists; [Time Complexity 1](../04-time-complexity-1/README.md) (lecture 7): nested loops and O(n × m); [Prefix Sums and Carry Forward 2](../09-prefix-sums-and-carry-forward-2/README.md) (lecture 12), the lecture before this one
+
+> [!sixty]
+> 1. **A cell is a pair (i, j): row first, then column.** A matrix is a list of rows, so build each row in a loop; one row written twice is the same row.
+> 2. **Every line through a grid keeps one number fixed.** A row keeps *i*, a column keeps *j*, a diagonal keeps *i − j* and an anti-diagonal keeps *i + j*.
+> 3. **Transposing swaps (i, j) with (j, i).** Transpose and then reverse each row, and the matrix has turned a quarter clockwise.
+> 4. **Read a spiral with four walls.** Walk along the top, the right, the bottom and the left, then shrink every wall by one.
+> 5. **Matrix multiplication is dot products.** An n × m matrix times an m × p one is n × p and costs O(n · m · p); skip the zeros when most of it is zeros.
 
 > [!TIP]
 > **PDF:** [Download the study guide](/notes/sde-program/02-problem-solving-foundations-1/10-2d-matrices.pdf) (10 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.

@@ -49,6 +49,10 @@ Object.assign(BLOCKS, {
   caution: { label: 'Caution', cls: 'pitfall' }
 });
 
+// A lecture's five ideas on one card, a numbered list under "In 60 seconds" (styles/lecture-hue.css numbers them in the lecture's colour). Written by the
+// lecture's author for the site's lectures only, so it is not offered in the editor, and GitHub shows it as the quoted list it is.
+BLOCKS.sixty = { label: 'In 60 seconds', cls: 'sixty' };
+
 export const BLOCK_TYPES = AUTHORED.map(([key, label]) => ({ key, label }));
 /** Every block's heading and style class, by its marker ("pitfall" -> { label: 'Pitfall', cls: 'pitfall' }): the PDFs of the SDE Program print the same names. */
 export const BLOCK_SPECS = BLOCKS;

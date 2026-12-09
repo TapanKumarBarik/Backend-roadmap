@@ -1,6 +1,14 @@
 # Problems on Arrays
 
+<!-- hero: arrays -->
 **Track 02: Problem Solving Foundations 1 · Lecture 14 of 182 · Day 15** · Prerequisites: [2D Matrices](../10-2d-matrices/README.md) (lecture 13), the lecture before this one: indexes, transpose and the four walls of a spiral; [Prefix Sums and Carry Forward 2](../09-prefix-sums-and-carry-forward-2/README.md) (lecture 12): a prefix array and a suffix array together; [Subarrays](../07-subarrays/README.md) (lecture 10) and [Prefix Sums and Carry Forward 1](../08-prefix-sums-and-carry-forward-1/README.md) (lecture 11) for the toolbox recap
+
+> [!sixty]
+> 1. **List what the input promises before you write a loop.** Sorted, square, only 0s and 1s, asked about many times: each promise is work you do not have to do.
+> 2. **In a sorted row or column, one comparison rules out a whole line.** Start in a corner of a matrix sorted both ways and every step discards a row or a column: O(n + m).
+> 3. **The same staircase walk counts the cells at most x.** It also counts the pairs from two sorted lists that fit a budget, without ever building the table.
+> 4. **Rotate a square in place ring by ring.** Each step swaps four cells in a cycle, so nothing needs a copy.
+> 5. **Trapped water comes from a prefix maximum and a suffix maximum.** A bar holds up to the lower of the tallest bar on its left and the tallest on its right.
 
 > [!TIP]
 > **PDF:** [Download the study guide](/notes/sde-program/02-problem-solving-foundations-1/11-problems-on-arrays.pdf) (11 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.

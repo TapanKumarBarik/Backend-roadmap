@@ -1,6 +1,14 @@
 # Arrays and Maths
 
+<!-- hero: maths -->
 **Track 02: Problem Solving Foundations 1 · Lecture 15 of 182 · Day 16** · Prerequisites: [Number Systems and Bit Manipulation](../02-number-systems-and-bit-manipulation/README.md) (lecture 5): bases, and XOR cancelling pairs; [Bit Manipulation 2](../03-bit-manipulation-2/README.md) (lecture 6): the lowest 1 bit and two values without a partner; [Prefix Sums and Carry Forward 1](../08-prefix-sums-and-carry-forward-1/README.md) (lecture 11): prefix arrays
+
+> [!sixty]
+> 1. **Compare what you have with what you expected.** The sum of 1 to n is known in advance, so the difference measures what went wrong: one repeated and one missing number can be found four ways.
+> 2. **Reduce as you go.** A remainder can be taken after every step, so `r = (r × 10 + d) % b` finds the remainder of a number with 100,000 digits.
+> 3. **Two numbers leave the same remainder exactly when their difference is divisible.** Prefix remainders and precomputed powers of ten then answer "s[l..r] mod m" for many ranges in O(1) each.
+> 4. **A spreadsheet column is base 26 with no zero digit.** The digits run 1 to 26, so subtract 1 before you divide.
+> 5. **Euclid's algorithm finds the GCD in O(log) steps.** Replace `(a, b)` by `(b, a mod b)`; the LCM is `a / gcd × b`, divided first so it cannot overflow.
 
 > [!TIP]
 > **PDF:** [Download the study guide](/notes/sde-program/02-problem-solving-foundations-1/12-arrays-and-maths.pdf) (11 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.

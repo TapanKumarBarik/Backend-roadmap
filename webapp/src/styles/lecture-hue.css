@@ -1,0 +1,97 @@
+/* The colour of a lecture. The SDE Program is one area, which would make every lecture black (areas.css); a lecture that opens with the hero strip
+   (lib/markdown/lectureHero.js: `<!-- hero: bits -->` over its "**Track ..." line) takes the colour of its topic instead, and everything the lesson look already paints
+   with --area follows: the bar under the top bar, the rule over every section heading, the header of a note, the selected row of the tree. Text and buttons stay ink.
+   Six topics, one colour each. In light every colour is at least 4.5:1 as text on its own 12% tint (styles/lecture-hue.test.js checks it, and the dark ones). */
+
+body[data-area]:has(.lec-hero[data-hue="bits"])       { --area: #6d28d9; --area-fg: #fff; }
+body[data-area]:has(.lec-hero[data-hue="complexity"]) { --area: #a8400a; --area-fg: #fff; }
+body[data-area]:has(.lec-hero[data-hue="arrays"])     { --area: #1d4ed8; --area-fg: #fff; }
+body[data-area]:has(.lec-hero[data-hue="prefix"])     { --area: #0a6c62; --area-fg: #fff; }
+body[data-area]:has(.lec-hero[data-hue="matrices"])   { --area: #b4237a; --area-fg: #fff; }
+body[data-area]:has(.lec-hero[data-hue="maths"])      { --area: #2a7030; --area-fg: #fff; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] body[data-area]:has(.lec-hero[data-hue="bits"])       { --area: #b69cff; --area-fg: #0e1116; }
+  html[data-theme="auto"] body[data-area]:has(.lec-hero[data-hue="complexity"]) { --area: #ffa066; --area-fg: #0e1116; }
+  html[data-theme="auto"] body[data-area]:has(.lec-hero[data-hue="arrays"])     { --area: #7ea6ff; --area-fg: #0e1116; }
+  html[data-theme="auto"] body[data-area]:has(.lec-hero[data-hue="prefix"])     { --area: #4fd1bd; --area-fg: #0e1116; }
+  html[data-theme="auto"] body[data-area]:has(.lec-hero[data-hue="matrices"])   { --area: #f08cc8; --area-fg: #0e1116; }
+  html[data-theme="auto"] body[data-area]:has(.lec-hero[data-hue="maths"])      { --area: #7fd48a; --area-fg: #0e1116; }
+}
+html[data-theme="dark"] body[data-area]:has(.lec-hero[data-hue="bits"])       { --area: #b69cff; --area-fg: #0e1116; }
+html[data-theme="dark"] body[data-area]:has(.lec-hero[data-hue="complexity"]) { --area: #ffa066; --area-fg: #0e1116; }
+html[data-theme="dark"] body[data-area]:has(.lec-hero[data-hue="arrays"])     { --area: #7ea6ff; --area-fg: #0e1116; }
+html[data-theme="dark"] body[data-area]:has(.lec-hero[data-hue="prefix"])     { --area: #4fd1bd; --area-fg: #0e1116; }
+html[data-theme="dark"] body[data-area]:has(.lec-hero[data-hue="matrices"])   { --area: #f08cc8; --area-fg: #0e1116; }
+html[data-theme="dark"] body[data-area]:has(.lec-hero[data-hue="maths"])      { --area: #7fd48a; --area-fg: #0e1116; }
+
+/* ── the strip: the lecture's number, then its topic and where it sits, then the topic drawn ── */
+#content .lec-hero {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 18px 30px;
+  margin: 4px 0 30px; padding: 24px 28px 24px 26px;
+  background: var(--area-tint); border-left: 10px solid var(--area);
+}
+.lec-hero__id { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 64px; }
+.lec-hero__n { font-family: var(--head); font-size: clamp(3.6rem, 7.4vw, 5.4rem); font-weight: 900; line-height: .84; letter-spacing: -.05em; color: var(--area); font-variant-numeric: tabular-nums; }
+.lec-hero__of { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-hero__b p { margin: 0; color: var(--fg); }
+#content .lec-hero__b p.lec-hero__topic { margin: 0 0 10px; font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--area); }
+#content .lec-hero__b p.lec-hero__where { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 18px; line-height: 1.3; }
+#content .lec-hero__b p.lec-hero__where strong { font-family: var(--head); font-weight: 800; letter-spacing: -.01em; }
+.lec-hero__chip { display: inline-block; padding: 3px 9px; background: var(--area); color: var(--area-fg); font-family: var(--mono); font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+#content .lec-hero__pre { margin-top: 12px; }
+#content .lec-hero__pre p { font-size: 13.5px; line-height: 1.6; color: var(--fg-muted); }
+#content .lec-hero__pre a { color: var(--area); font-weight: 600; }
+.lec-hero__art { min-width: 0; width: 240px; }
+.lec-hero__art svg { display: block; width: 100%; height: auto; }
+
+/* The drawings take the topic's colour and the theme's surfaces; nothing in them has a colour of its own. */
+.lec-hero__art text { font-family: var(--mono); font-size: 11px; }
+.lec-hero__art .m-box { fill: var(--bg-raised); stroke: var(--area); stroke-width: 2; }
+.lec-hero__art .m-fill { fill: var(--area); }
+.lec-hero__art .m-pick { fill: color-mix(in srgb, var(--area) 26%, var(--bg-raised)); stroke: var(--area); stroke-width: 2; }
+.lec-hero__art .m-tint-fill { fill: color-mix(in srgb, var(--area) 34%, var(--bg-raised)); }
+.lec-hero__art .m-soft-fill { fill: color-mix(in srgb, var(--area) 40%, var(--bg-raised)); }
+.lec-hero__art .m-line { fill: none; stroke: var(--area); stroke-width: 2; }
+.lec-hero__art .m-thick { stroke-width: 2.6; stroke-linecap: square; stroke-linejoin: miter; }
+.lec-hero__art .m-soft-line { fill: none; stroke: var(--fg-subtle); stroke-width: 2; }
+.lec-hero__art .m-mid-line { fill: none; stroke: color-mix(in srgb, var(--area) 62%, var(--bg-raised)); stroke-width: 2.6; }
+.lec-hero__art .m-strong-line { fill: none; stroke: var(--area); stroke-width: 3; stroke-linejoin: round; }
+.lec-hero__art .m-ink { fill: var(--area-fg); font-weight: 700; }
+.lec-hero__art .m-ink2 { fill: var(--area); font-weight: 700; }
+.lec-hero__art .m-text { fill: var(--fg); font-weight: 700; }
+.lec-hero__art .m-soft { fill: var(--fg-muted); }
+.lec-hero__art .m-big { font-size: 24px; font-weight: 800; fill: var(--area); }
+.lec-hero__art .m-big2 { font-size: 18px; font-weight: 800; }
+.lec-hero__art .m-mono { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 900px) {
+  #content .lec-hero { grid-template-columns: auto minmax(0, 1fr); }
+  .lec-hero__art { grid-column: 1 / -1; width: min(100%, 300px); justify-self: start; }
+}
+@media (max-width: 520px) {
+  #content .lec-hero { grid-template-columns: 1fr; padding: 18px 18px 18px 16px; border-left-width: 8px; }
+  .lec-hero__id { flex-direction: row; align-items: baseline; gap: 10px; }
+  .lec-hero__n { font-size: 3.4rem; }
+}
+
+/* ── the rest of the page: key ideas, the "check your understanding" header, the head of a table and the links in the text take the colour as well ── */
+body[data-area]:has(.lec-hero) #content .cblock-key { border-left-color: var(--area); }
+body[data-area]:has(.lec-hero) #content .cblock-key .cblock-h { color: var(--area); background: var(--area-tint); border-bottom-color: transparent; }
+body[data-area]:has(.lec-hero) #content .cblock-check .cblock-h { background: var(--area); color: var(--area-fg); border-bottom-color: var(--area); }
+body[data-area]:has(.lec-hero) #content thead { background: var(--area-tint); }
+body[data-area]:has(.lec-hero) #content th { color: var(--area); border-color: color-mix(in srgb, var(--area) 28%, var(--border-subtle)); }
+body[data-area]:has(.lec-hero) #content :is(p, li, td) > a:not([class]) { color: var(--area); text-decoration-color: color-mix(in srgb, var(--area) 45%, transparent); }
+
+/* ── "In 60 seconds": the five ideas, each on a numbered square in the lecture's colour ── */
+body[data-area] #content .cblock-sixty { border: 2px solid var(--area); }
+body[data-area] #content .cblock-sixty .cblock-h { background: var(--area); color: var(--area-fg); border-bottom-color: transparent; }
+#content .cblock-sixty .cblock-b { padding: 18px 20px 20px; }
+#content .cblock-sixty .cblock-b ol { list-style: none; counter-reset: sixty; margin: 0; padding: 0; display: grid; gap: 14px; }
+#content .cblock-sixty .cblock-b li { counter-increment: sixty; position: relative; margin: 0; padding: 4px 0 0 52px; min-height: 36px; font-size: 1rem; line-height: 1.55; }
+#content .cblock-sixty .cblock-b li::before {
+  content: counter(sixty); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 36px; height: 36px;
+  background: var(--area); color: var(--area-fg); font: 800 17px/1 var(--head); font-variant-numeric: tabular-nums;
+}
+#content .cblock-sixty .cblock-b li strong { color: var(--area); }
+#content .cblock-sixty .cblock-b li p { margin: 0; }
+#content .cblock-sixty .cblock-b li p + p { margin-top: 6px; }

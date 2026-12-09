@@ -1,6 +1,14 @@
 # Number Systems and Bit Manipulation
 
+<!-- hero: bits -->
 **Track 02: Problem Solving Foundations 1 · Lecture 5 of 182 · Day 6** · Prerequisites: [Introduction to Problem Solving](../01-introduction-to-problem-solving/README.md) (lecture 4), and whole-number division with a remainder (`//` and `%` in Python, `Math.floor(a / b)` and `%` in JavaScript)
+
+> [!sixty]
+> 1. **A number is a row of switches.** Bit *i* is worth 2ⁱ, counted from 0 at the right, so `01011010` is 64 + 16 + 8 + 2 = 90.
+> 2. **A base is only a way of writing.** Convert from decimal by dividing and reading the remainders backwards; octal packs 3 bits into a digit and hexadecimal packs 4.
+> 3. **A mask picks out one switch.** `(x >> i) & 1` reads bit *i*; `x | (1 << i)` sets it, `x & ~(1 << i)` clears it and `x ^ (1 << i)` toggles it.
+> 4. **XOR cancels.** `a ^ a` is 0 and `a ^ 0` is `a`, so XOR of everything leaves the one value that has no partner.
+> 5. **A negative number is two's complement.** Flip every bit and add 1, so `~x == -x - 1`. Python's integers have no width; JavaScript's bit operators work on 32 bits.
 
 > [!TIP]
 > **PDF:** [Download the study guide](/notes/sde-program/02-problem-solving-foundations-1/02-number-systems-and-bit-manipulation.pdf) (9 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.

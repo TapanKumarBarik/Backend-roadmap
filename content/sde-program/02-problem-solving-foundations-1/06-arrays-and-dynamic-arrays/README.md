@@ -1,6 +1,14 @@
 # Arrays and Dynamic Arrays
 
+<!-- hero: arrays -->
 **Track 02: Problem Solving Foundations 1 · Lecture 9 of 182 · Day 10** · Prerequisites: [Time Complexity 2](../05-time-complexity-2/README.md) (lecture 8): extra space, and why appending to a list is O(1) amortised
+
+> [!sixty]
+> 1. **An array is one block of equal-sized slots.** The address of slot *i* is `start + i × size`, so reading or writing by index is O(1).
+> 2. **Shifting is what costs.** Inserting or deleting at position *i* moves the tail, O(n − i), so the front of an array is O(n).
+> 3. **A dynamic array is a block plus a spare-room rule.** When it is full, copy everything into a bigger block; that keeps append O(1) amortised.
+> 4. **Reverse and rotate in place with pointers.** Two pointers reverse in n / 2 swaps, and three reversals rotate by *k* once `k %= n`.
+> 5. **A name is not a copy.** `b = a` is the same list; copy it with `a[:]` or `[...a]`.
 
 > [!TIP]
 > **PDF:** [Download the study guide](/notes/sde-program/02-problem-solving-foundations-1/06-arrays-and-dynamic-arrays.pdf) (11 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.

@@ -1,6 +1,14 @@
 # Prefix Sums and Carry Forward 1
 
+<!-- hero: prefix -->
 **Track 02: Problem Solving Foundations 1 · Lecture 11 of 182 · Day 12** · Prerequisites: [Subarrays](../07-subarrays/README.md) (lecture 10): ranges a[l..r] and the contribution technique; [Arrays and Dynamic Arrays](../06-arrays-and-dynamic-arrays/README.md) (lecture 9): indexes and building a list by appending
+
+> [!sixty]
+> 1. **Add up once, answer forever.** With `P[0] = 0` and `P[k + 1] = P[k] + a[k]`, the sum of `a[l..r]` is `P[r + 1] - P[l]`, in O(1) for any `l` and `r`.
+> 2. **Q questions cost O(n + Q), not O(n × Q).** The one pass that builds the prefix array pays for every question after it.
+> 3. **Anything that can be undone works the same way.** Sums, counts and XOR have prefixes; a prefix maximum does not, because a maximum cannot be taken back out.
+> 4. **Carry a count forward for "x before y" questions.** Keep the number of x's seen so far and add it at every y.
+> 5. **A difference array is a prefix sum run backwards.** `D[l] += v` and `D[r + 1] -= v` add to a whole range in O(1); the prefix sums of `D` give the final array.
 
 > [!TIP]
 > **PDF:** [Download the study guide](/notes/sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1.pdf) (8 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.

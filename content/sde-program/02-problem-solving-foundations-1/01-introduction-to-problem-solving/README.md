@@ -1,6 +1,14 @@
 # Introduction to Problem Solving
 
+<!-- hero: method -->
 **Track 02: Problem Solving Foundations 1 · Lecture 4 of 182 · Day 5** · Prerequisites: loops, conditions, lists and functions in Python or JavaScript (rusty? read [Decisions and loops](../../../learn/00-python-refresher/04-decisions-and-loops/README.md) and [Functions](../../../learn/00-python-refresher/05-functions/README.md) first)
+
+> [!sixty]
+> 1. **Read before you code.** Pull the input, the output, the constraints and the edge cases out of the statement first.
+> 2. **Brute force first.** A slow answer that is right gives you something to check every faster one against, and a count of the work it does.
+> 3. **The constraints are the budget.** `n ≤ 10⁵` allows one pass, `n ≤ 5,000` allows every pair, and a single number up to `10¹²` means looping to √n.
+> 4. **Remove the waste.** Factors come in pairs, `i` and `n / i`, so counting them or testing a prime takes about √n steps instead of n.
+> 5. **Stress-test the fast answer against the slow one.** Run both on small random inputs; the first difference is your bug.
 
 > [!TIP]
 > **PDF:** [Download the study guide](/notes/sde-program/02-problem-solving-foundations-1/01-introduction-to-problem-solving.pdf) (10 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.
