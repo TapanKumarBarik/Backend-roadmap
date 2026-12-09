@@ -3,13 +3,17 @@
 // lecture of the SDE Program: a lecture changes whenever it is edited.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launchBrowser, openFixtureLesson } from './support.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { BASE, launchBrowser, openFixtureLesson } from './support.mjs';
+import { PLAYS } from '../../webapp/src/lib/play/registry.js';
+import { BLURBS } from '../../webapp/src/lib/play/blurbs.js';
 
 let browser;
 test.before(async () => { browser = await launchBrowser(); });
 test.after(async () => { await browser.close(); });
 
-const NAMES = ['bit-toggler', 'base-converter', 'xor-cancel', 'mod-clock', 'josephus', 'doors'];
+const NAMES = Object.keys(PLAYS); // every piece there is: a new piece is mounted, fitted to a phone and checked for touch size without anyone adding it here
 const LECTURE = ['# A page for the tests', '', ...NAMES.flatMap((name) => ['## ' + name, '', 'Some text before it.', '', `<!-- play: ${name} -->`, '', 'Some text after it.', ''])].join('\n');
 
 async function open(width = 1280, height = 1000) {
@@ -151,4 +155,101 @@ test('with reduced motion asked for, nothing in a piece animates', async () => {
   const longest = await figure.locator('.dr__door').first().evaluate((el) => Math.max(...getComputedStyle(el).transitionDuration.split(',').map(parseFloat)));
   assert.ok(longest < 0.01, `a door changes at once (its longest transition is ${longest}s)`); // the site's own reduced-motion rule makes it a microsecond, not exactly 0
   await context.close();
+});
+
+test('lecture 4: the budget says which ways fit a second, the pairs loop finds 36 has 9 factors in 6 steps, and trial division stops at the first factor', async () => {
+  const { context, page } = await open();
+  const budget = await piece(page, 'work-budget');
+  const flag = (way) => budget.locator(`.wb__row[data-way="${way}"] .wb__flag`).innerText();
+  await budget.locator('input[type=range]').fill('12');
+  assert.equal((await flag('n')).toLowerCase(), 'too slow', "Riya's loop to 10¹²");
+  assert.equal((await flag('sqrt')).toLowerCase(), 'fits', 'the loop up to the square root');
+  assert.match(await budget.locator('.wb__line').innerText(), /n = 10¹², a loop over every number takes about 2\.8 hours; a loop up to √n takes about 10 ms/);
+  await budget.getByRole('button', { name: /10⁵ values/ }).click();
+  assert.equal((await flag('n2')).toLowerCase(), 'too slow', 'every pair of 10⁵ values');
+  assert.equal((await flag('nlogn')).toLowerCase(), 'fits', 'one sort of 10⁵ values');
+
+  const factors = await piece(page, 'factor-pairs');
+  await factors.locator('.lec-step__stage').focus();
+  await page.keyboard.press('End');
+  assert.match(await factors.locator('.lec-step__caption').innerText(), /36 has 9 factors, found in 6 steps; a loop over 1 to 36 takes 36/, "the lecture's table: n = 36");
+  assert.deepEqual((await factors.locator('.ds__chips--out .ds__chip').allInnerTexts()).map(Number), [1, 2, 3, 4, 6, 9, 12, 18, 36]);
+  assert.deepEqual(await factors.locator('.ds__chips:not(.ds__chips--out) .ds__chip').allInnerTexts(), ['1 × 36', '2 × 18', '3 × 12', '4 × 9', '6 × 6']);
+  await factors.locator('.lec-input').fill('97');
+  await factors.locator('.lec-step__stage').focus();
+  await page.keyboard.press('End');
+  assert.match(await factors.locator('.lec-step__caption').innerText(), /97 has 2 factors, found in 9 steps/, "the lecture's table: n = 97");
+
+  const prime = await piece(page, 'prime-test');
+  const finish = async () => { await prime.locator('.lec-step__stage').focus(); await page.keyboard.press('End'); return prime.locator('.ds__verdict'); };
+  let verdict = await finish();
+  assert.match(await verdict.innerText(), /91 = 7 × 13/, '91 looks prime and is not');
+  assert.match((await verdict.getAttribute('class')) || '', /is-composite/);
+  assert.equal(await prime.locator('.ds__cell.is-yes').innerText(), '7', 'it stopped at the first factor');
+  await prime.getByRole('button', { name: '97', exact: true }).click();
+  verdict = await finish();
+  assert.match(await verdict.innerText(), /97 is prime/);
+  assert.match((await verdict.getAttribute('class')) || '', /is-prime/);
+  await prime.getByRole('button', { name: '1', exact: true }).click();
+  verdict = await finish();
+  assert.match(await verdict.innerText(), /below 2/, '1 is not prime');
+  assert.equal(await prime.locator('.ds__check.is-hit').innerText(), 'n < 2', 'the easy case that decided it');
+  await context.close();
+});
+
+test('lecture 6: the two tricks print what the lecture prints for 180, Kernighan runs once per 1 bit, and counting visits every subset', async () => {
+  const { context, page } = await open();
+  const lowest = await piece(page, 'lowest-bit');
+  const number = (row) => lowest.locator('.bt__row').nth(row).locator('.bt__num').innerText();
+  assert.match(await number(0), /^= 180\s+\(0xB4\)$/);
+  assert.match(await number(2), /^= 176\s+\(0xB0\)$/, 'n & (n - 1) clears the lowest 1');
+  assert.match(await number(4), /^= 4\s+\(0x04\)$/, 'n & -n keeps only the lowest 1');
+  assert.equal(await lowest.locator('.bt__row').nth(0).locator('.bt__bit.is-mark').count(), 1, 'the lowest 1 bit of n is ringed');
+  await lowest.getByRole('button', { name: '0', exact: true }).click();
+  assert.match(await lowest.locator('.bt__note').innerText(), /0 has no 1 bit/);
+  await lowest.getByRole('button', { name: '128', exact: true }).click();
+  assert.match(await number(4), /^= 128\s+\(0x80\)$/, 'a power of two is its own lowest bit');
+
+  const counter = await piece(page, 'bit-counter');
+  await counter.locator('.lec-step__stage').focus();
+  await page.keyboard.press('End');
+  assert.match(await counter.locator('.lec-step__caption').innerText(), /4 ones, in 4 steps; shifting through every bit takes 8/);
+  await counter.locator('.lec-input').fill('255');
+  await counter.locator('.lec-step__stage').focus();
+  await page.keyboard.press('End');
+  assert.match(await counter.locator('.lec-step__caption').innerText(), /8 ones, in 8 steps/, 'all eight bits are 1: Kernighan has no advantage');
+  await counter.locator('.lec-input').fill('0');
+  assert.match(await counter.locator('.lec-step__caption').innerText(), /no 1 bits/, '0 does not run the loop');
+
+  const subsets = await piece(page, 'subset-masks');
+  await subsets.locator('.lec-step__stage').focus();
+  await page.keyboard.press('End');
+  assert.match(await subsets.locator('.lec-step__caption').innerText(), /111 \(7\): the 1 bits pick ham, olives, peppers\. That is all 8 masks/);
+  assert.equal(await subsets.locator('.sm__chip.is-visited').count(), 8, 'every mask was visited');
+  await subsets.getByRole('button', { name: '4', exact: true }).click();
+  await subsets.locator('.lec-step__stage').focus();
+  await page.keyboard.press('End');
+  assert.equal(await subsets.locator('.sm__chip').count(), 16, 'four items, sixteen subsets');
+  assert.match(await subsets.locator('.lec-step__caption').innerText(), /all 16 masks/);
+  await context.close();
+});
+
+test('a crawler, who runs no script, gets every piece of every lecture as a captioned frame with its sentence (the browser bundle leaves the sentences out, so this reads the served page)', async () => {
+  const track = path.resolve('content/sde-program/02-problem-solving-foundations-1');
+  let checked = 0;
+  for (const folder of fs.readdirSync(track)) {
+    const file = path.join(track, folder, 'README.md');
+    if (!fs.existsSync(file)) continue;
+    const names = [...fs.readFileSync(file, 'utf8').matchAll(/^<!--\s*play:\s*([a-z0-9-]+)\s*-->\s*$/gm)].map((m) => m[1]);
+    if (!names.length) continue;
+    const res = await fetch(`${BASE}/sde-program/02-problem-solving-foundations-1/${folder}/`);
+    assert.equal(res.status, 200, folder);
+    const html = await res.text();
+    for (const name of names) {
+      assert.ok(html.includes(`data-play="${name}"`), `${folder}: the frame of ${name} is in the served page`);
+      assert.ok(html.includes(BLURBS[name]), `${folder}: the sentence of ${name} is in the served page`);
+      checked += 1;
+    }
+  }
+  assert.ok(checked >= 12, `checked ${checked} pieces in the served pages`);
 });

@@ -78,5 +78,75 @@ export const PLAY = {
     door: (d, times, divisors) => `Door ${d} is flipped ${times} time${times === 1 ? '' : 's'}, on passes ${divisors.join(', ')}.`,
     hint: 'Point at a door to see which passes flip it.',
     grid: 'The 100 doors'
+  },
+
+  // lecture 4
+  budget: {
+    size: 'Size of the input, n',
+    speed: 'A plain loop does about 10⁸ simple steps a second, so a second of budget is 10⁸ steps.',
+    presets: [{ e: 5, label: 'n = 10⁵ values' }, { e: 12, label: "Riya's n = 10¹²" }, { e: 18, label: 'n = 10¹⁸' }],
+    ways: { log: 'halve the problem each step', sqrt: 'loop up to √n', n: 'one pass', nlogn: 'sort once', n2: 'compare every pair' },
+    fits: 'fits', slow: 'too slow', limit: '1 second',
+    axis: 'steps, on a log scale',
+    row: (label, way, steps, time, fits) => `${label} (${way}): ${steps} steps, about ${time}: ${fits ? 'fits' : 'too slow'}`,
+    line: (n, loop, root) => `With n = ${n}, a loop over every number takes about ${loop}; a loop up to √n takes about ${root}.`
+  },
+
+  factors: {
+    unit: 'Step', number: 'Number n', tryThese: 'Try',
+    start: (n) => `Count the factors of ${n}. Try i = 1, 2, 3, … while i × i ≤ ${n}. Every i that divides ${n} gives two factors, i and ${n} ÷ i.`,
+    divides: (n, s) => (s.square
+      ? `${s.i} × ${s.i} = ${n}: ${s.i} divides ${n} and is paired with itself, so it counts once.`
+      : `${s.i} × ${s.other} = ${n}: ${s.i} divides ${n}, so ${s.i} and ${s.other} are both factors.`),
+    skips: (n, s) => `${n} % ${s.i} = ${n % s.i}, not 0: ${s.i} does not divide ${n}.`,
+    stop: (n, next, count, steps, slow) => `The next i would be ${next}, and ${next} × ${next} is more than ${n}, so stop. ${n} has ${count} factors, found in ${steps} steps; a loop over 1 to ${n} takes ${slow}.`,
+    tried: 'i, tried while i × i ≤ n', pairs: 'Pairs found', factors: 'Factors so far', none: 'none yet',
+    tally: (steps, slow) => `Steps so far: ${steps}. A loop over every number from 1 to n would take ${slow}.`,
+    cell: (i, state) => `i = ${i}: ${state}`, states: { now: 'trying now', yes: 'divides n', no: 'does not divide n', later: 'not tried yet' }
+  },
+
+  prime: {
+    unit: 'Step', number: 'Number n', tryThese: 'Try', easy: 'Easy cases', checks: { below: 'n < 2', small: 'n is 2 or 3', even: 'n is even' }, tried: 'Odd i, tried while i × i ≤ n and until one divides n',
+    start: (n) => `Is ${n} prime? Check the easy cases first, then try the odd i from 3 while i × i ≤ ${n}, and stop at the first i that divides ${n}.`,
+    skips: (n, i) => `${n} % ${i} = ${n % i}, not 0: ${i} does not divide ${n}. On to the next odd number.`,
+    divides: (n, i) => `${n} % ${i} = 0: ${i} divides ${n}, so ${n} = ${i} × ${n / i}.`,
+    verdict: {
+      below: (n) => `${n} is below 2, so it is not prime. (0, 1 and negative numbers never are.)`,
+      small: (n) => `${n} is 2 or 3, so it is prime.`,
+      even: (n) => `${n} is even and more than 2, so 2 divides it: not prime.`,
+      factor: (n, f) => `Not prime: ${n} = ${f} × ${n / f}, and the loop stopped at the first factor.`,
+      none: (n, last) => (last ? `No odd i up to ${last} divided ${n}, and the next i would have i × i > ${n}: ${n} is prime.` : `Even the first odd i, 3, has 3 × 3 > ${n}, so there is nothing to try: ${n} is prime.`)
+    },
+    cell: (i, state) => `i = ${i}: ${state}`, states: { now: 'trying now', yes: 'divides n', no: 'does not divide n', later: 'not tried' }
+  },
+
+  // lecture 6
+  lowest: {
+    rows: { n: 'n', minusOne: 'n − 1', cleared: 'n & (n − 1)', negated: '−n', isolated: 'n & −n' },
+    presets: [180, 96, 128, 255, 0], preset: 'Try', flip: 'Flip the bits of n, or try:',
+    notes: {
+      minusOne: 'n − 1 turns the lowest 1 into 0 and every 0 below it into 1.',
+      cleared: 'So n & (n − 1) keeps everything above the lowest 1 and wipes out the rest: the lowest 1 is cleared.',
+      negated: '−n is "flip every bit, add 1": it matches n up to the lowest 1, and is flipped above it.',
+      isolated: 'So n & −n keeps only the lowest 1 bit.'
+    },
+    zero: '0 has no 1 bit, so there is nothing to clear and nothing to keep.',
+    reads: (n, cleared, isolated) => `n = ${n}: n & (n − 1) = ${cleared} and n & −n = ${isolated}.`,
+    changed: 'The ringed bit is the lowest 1 of n. Outlined bits are the ones that differ from n.'
+  },
+
+  kernighan: {
+    unit: 'Step', number: 'Number n', rows: { before: 'n', minusOne: 'n − 1', after: 'n & (n − 1)' }, ones: 'Ones counted', shifting: 'Shifting would take',
+    start: (n) => `Count the 1 bits of ${n}: set n = n & (n − 1) and add 1 to the count, until n is 0. Each step clears one 1 bit.`,
+    zero: (n) => `${n} has no 1 bits, so the loop does not run: 0 ones, 0 steps.`,
+    step: (s) => `n − 1 = ${s.minusOne}, and n & (n − 1) = ${s.after}: one 1 bit cleared, ${s.count} counted.`,
+    done: (ones, shift) => ` n is 0: stop. ${ones} one${ones === 1 ? '' : 's'}, in ${ones} step${ones === 1 ? '' : 's'}; shifting through every bit takes ${shift}.`
+  },
+
+  subsets: {
+    unit: 'Mask', items: ['ham', 'olives', 'peppers', 'onions'], count: 'Items',
+    step: (bits, mask, chosen) => `Mask ${bits} (${mask}): ${chosen.length ? `the 1 bits pick ${chosen.join(', ')}.` : 'no bit is on, so no item is picked: the empty subset.'}`,
+    done: (n) => ` That is all ${2 ** n} masks: every subset of ${n} items, once each.`,
+    all: 'Every mask', bit: (name) => `Bit for ${name}`, lowest: 'The lowest bit is the first item.'
   }
 };

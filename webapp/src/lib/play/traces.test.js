@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BIT_OPS, bitsOf, valueOf, signed8, writtenAs, divisionSteps, xorSteps, mod, clockFacts, josephus, josephusEverySecond, doorPasses, divisorsOf } from './traces.js';
 import { PLAYS, isPlay } from './registry.js';
+import { BLURBS } from './blurbs.js';
 
 test('bits: a row of switches is a number, whichever way it is read', () => {
   assert.deepEqual(bitsOf(90), [0, 1, 0, 1, 1, 0, 1, 0]);
@@ -117,8 +118,109 @@ test('the doors: only the perfect squares are open at the end, and a door is fli
 test('every piece a lecture can embed has a kind, a title and text for a reader without scripts', () => {
   for (const [name, play] of Object.entries(PLAYS)) {
     assert.ok(['Playground', 'Step through'].includes(play.kind), `${name} has a kind`);
-    assert.ok(play.title && play.blurb.length > 40, `${name} has words`);
+    assert.ok(play.title && BLURBS[name].length > 40, `${name} has words`);
     assert.ok(isPlay(name));
   }
   for (const name of ['constructor', 'toString', '__proto__', 'nothing']) assert.equal(isPlay(name), false);
+});
+
+// ── lecture 4: the work, the factor pairs, the prime test ──
+
+test('the work of each way grows as the lecture says, and the budget table is right about what fits in a second', async () => {
+  const { workFor, formatSteps, formatTime } = await import('./traces.js');
+  const fits = (n) => Object.fromEntries(workFor(n).map((w) => [w.key, w.fits]));
+  assert.deepEqual(fits(100_000), { log: true, sqrt: true, n: true, nlogn: true, n2: false }, 'n up to 10⁵: one pass or a sort, never every pair');
+  assert.equal(fits(5_000).n2, true, 'n up to 5,000: every pair');
+  assert.equal(fits(10 ** 12).n, false, "Riya's n = 10¹²: the plain loop is hopeless");
+  assert.equal(fits(10 ** 12).sqrt, true, '…and the loop to √n is not');
+  const riya = Object.fromEntries(workFor(10 ** 12).map((w) => [w.key, w]));
+  assert.equal(riya.sqrt.steps, 1_000_000, 'a million steps instead of a million million');
+  assert.equal(riya.n.steps, 10 ** 12);
+  assert.equal(Object.fromEntries(workFor(10 ** 18).map((w) => [w.key, w.fits])).log, true, '10¹⁸ needs halving each step');
+  assert.equal(formatSteps(1_000_000), '10⁶');
+  assert.equal(formatSteps(10 ** 12), '10¹²');
+  assert.equal(formatSteps(3_200_000_000), '3.2 × 10⁹');
+  assert.equal(formatSteps(9_990_000_000), '10¹⁰', 'rounding up carries into the exponent');
+  assert.equal(formatSteps(316), '316');
+  assert.equal(formatTime(0.00001), 'under a millisecond');
+  assert.equal(formatTime(0.5), '500 ms');
+  assert.equal(formatTime(1), '1 second');
+  assert.equal(formatTime(90), '1.5 minutes');
+  assert.equal(formatTime(10 ** 4), '2.8 hours', "Riya's loop: ten thousand seconds");
+  assert.match(formatTime(10 ** 28), /years$/);
+  assert.throws(() => workFor(1), RangeError);
+});
+
+test('the pairs loop reproduces the table of the lecture: factors, and the steps of the slow loop against the pairs loop', async () => {
+  const { factorScan } = await import('./traces.js');
+  const table = [[1, 1, 1, 1], [12, 6, 12, 3], [36, 9, 36, 6], [97, 2, 97, 9], [1_000_000, 49, 1_000_000, 1000]]; // n, factors, slow steps, pairs steps
+  for (const [n, factors, slow, pairs] of table) {
+    const run = factorScan(n);
+    assert.deepEqual([run.count, run.slowSteps, run.steps.length], [factors, slow, pairs], `n = ${n}`);
+    assert.equal(run.factors.length, run.count, 'the list of factors has as many as were counted');
+    for (const f of run.factors) assert.equal(n % f, 0);
+  }
+  assert.deepEqual(factorScan(36).factors, [1, 2, 3, 4, 6, 9, 12, 18, 36]);
+  assert.deepEqual(factorScan(100).factors, [1, 2, 4, 5, 10, 20, 25, 50, 100], 'the lecture\'s Practice 3: nine factors');
+  assert.deepEqual(factorScan(36).steps.filter((s) => s.divides).map((s) => [s.i, s.other]), [[1, 36], [2, 18], [3, 12], [4, 9], [6, 6]], 'the five pairs of the lecture, the last one counted once');
+  assert.equal(factorScan(36).steps.at(-1).square, true);
+  assert.equal(factorScan(36).steps.at(-1).count, 9);
+  assert.throws(() => factorScan(0), RangeError);
+});
+
+test('trial division decides the way the lecture says: the primes under 50, 91 is 7 × 13, 97 is prime, and 1 is not', async () => {
+  const { primeScan } = await import('./traces.js');
+  const primes = Array.from({ length: 50 }, (_, n) => n).filter((n) => primeScan(n).prime);
+  assert.deepEqual(primes, [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47]);
+  assert.deepEqual(primeScan(1), { prime: false, reason: 'below', steps: [], factor: null });
+  assert.deepEqual(primeScan(0), { prime: false, reason: 'below', steps: [], factor: null });
+  assert.equal(primeScan(2).reason, 'small');
+  assert.equal(primeScan(100).reason, 'even', 'every other even number has the factor 2');
+  const ninetyOne = primeScan(91);
+  assert.deepEqual([ninetyOne.prime, ninetyOne.factor, ninetyOne.steps.map((s) => s.i)], [false, 7, [3, 5, 7]], 'it stops at the first factor');
+  const ninetySeven = primeScan(97);
+  assert.deepEqual([ninetySeven.prime, ninetySeven.steps.map((s) => s.i)], [true, [3, 5, 7, 9]], 'odd i only, while i × i ≤ 97');
+  assert.equal(primeScan(121).factor, 11, 'a perfect square: 11 × 11');
+  assert.equal(primeScan(51).factor, 3);
+  assert.equal(primeScan(999_999_999_989).prime, true, 'the lecture\'s largest prime below 10¹²');
+  assert.throws(() => primeScan(-3), RangeError);
+});
+
+// ── lecture 6: the lowest 1 bit, Kernighan, subsets ──
+
+const binary = (v) => v.toString(2).padStart(8, '0');
+
+test('the two tricks print what the lecture prints for 180, and 0 and 255 do not break them', async () => {
+  const { lowestBitRows } = await import('./traces.js');
+  const rows = lowestBitRows(0b10110100);
+  assert.deepEqual([rows.n, rows.minusOne, rows.cleared, rows.negated, rows.isolated].map(binary), ['10110100', '10110011', '10110000', '01001100', '00000100']);
+  assert.deepEqual(lowestBitRows(0), { n: 0, minusOne: 255, cleared: 0, negated: 0, isolated: 0 }, '0 has no 1 bit: nothing to clear or keep');
+  assert.equal(lowestBitRows(255).isolated, 1);
+  for (let n = 0; n < 256; n += 1) {
+    const r = lowestBitRows(n);
+    assert.equal(r.cleared, n & (n - 1) & 255);
+    assert.equal(r.isolated === 0 ? n : n - r.cleared, r.isolated === 0 ? 0 : r.isolated, 'what is cleared plus what is kept is n');
+    assert.equal(r.isolated & (r.isolated - 1), 0, 'what is kept is at most one bit');
+  }
+});
+
+test("Kernighan's loop runs once per 1 bit, and counts the same as counting every bit", async () => {
+  const { kernighanSteps } = await import('./traces.js');
+  const run = kernighanSteps(0b10110100);
+  assert.deepEqual(run.steps.map((s) => binary(s.after)), ['10110000', '10100000', '10000000', '00000000']);
+  assert.equal(run.ones, 4);
+  assert.deepEqual(kernighanSteps(0), { steps: [], ones: 0 });
+  assert.equal(kernighanSteps(128).ones, 1, 'a power of two takes one step');
+  for (let n = 0; n < 256; n += 1) assert.equal(kernighanSteps(n).ones, n.toString(2).replaceAll('0', '').length, `n = ${n}`);
+});
+
+test('counting from 0 to 2ⁿ − 1 lists every subset once, in the order the lecture prints', async () => {
+  const { subsetMasks } = await import('./traces.js');
+  const run = subsetMasks(['ham', 'olives', 'peppers']);
+  assert.deepEqual(run.map((r) => `${r.bits}  ${r.chosen.join(', ') || '(none)'}`), [
+    '000  (none)', '001  ham', '010  olives', '011  ham, olives', '100  peppers', '101  ham, peppers', '110  olives, peppers', '111  ham, olives, peppers'
+  ]);
+  const four = subsetMasks(['a', 'b', 'c', 'd']);
+  assert.equal(four.length, 16);
+  assert.equal(new Set(four.map((r) => r.chosen.join())).size, 16, 'no subset twice');
 });

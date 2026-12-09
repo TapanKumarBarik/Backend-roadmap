@@ -4,6 +4,7 @@ import { renderMarkdownDoc } from './markdown.js';
 import { renderPlays, playHtml } from './lecturePlay.js';
 import { createStash, restore } from './htmlStash.js';
 import { PLAYS, isPlay } from '../play/registry.js';
+import { BLURBS } from '../play/blurbs.js';
 
 function plays(markdown) {
   const store = createStash();
@@ -35,8 +36,10 @@ test('every piece in the registry has a kind, a title and a sentence, and draws 
   for (const [name, play] of Object.entries(PLAYS)) {
     assert.ok(isPlay(name));
     assert.ok(['Playground', 'Step through'].includes(play.kind), `${name} has a kind`);
-    assert.ok(play.title.length > 3 && play.blurb.length > 40, `${name} says what it is`);
+    assert.ok(play.title.length > 3 && BLURBS[name].length > 40, `${name} says what it is`);
     assert.match(playHtml(name), new RegExp(`data-play="${name}"`));
+    // plain Node is the crawler's view (the pre-render step): the frame keeps the sentence there, and only the browser bundle leaves it out
+    assert.ok(playHtml(name).includes(BLURBS[name].replace(/</g, '&lt;')) && playHtml(name).includes('needs JavaScript'), `${name}: the pre-rendered frame says what the piece is`);
   }
   assert.equal(isPlay('constructor'), false);
   assert.equal(isPlay('toString'), false);

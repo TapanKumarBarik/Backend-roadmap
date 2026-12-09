@@ -73,7 +73,9 @@ How much work fits in the budget? Judges usually give about one second. A rule o
 | 10¹² | √n | Loop up to the square root (this lecture) |
 | 10¹⁸ | log n | Halve the problem each step (binary search) |
 
-The table assumes a fast language and simple steps. A plain loop in Python or JavaScript is slower, so treat the limits as optimistic, and treat the table as a first guess, not a law. The two time complexity lectures make it precise.
+The table assumes simple steps in a fast language. A plain Python or JavaScript loop is slower, so read it as a first guess, not a law; the two time complexity lectures make it precise.
+
+<!-- play: work-budget -->
 
 ## Step 2: Brute force first
 
@@ -299,6 +301,8 @@ flowchart LR
 
 The one trap: when n is a **perfect square**, the middle pair is a number times itself (6 × 6 = 36). Count it once, not twice. So 36 has 4 × 2 + 1 = **9** factors.
 
+<!-- play: factor-pairs -->
+
 ````carousel
 
 ```python
@@ -393,6 +397,8 @@ A **prime** is a whole number greater than 1 whose only factors are 1 and itself
 - **0 and negative numbers are not prime.**
 
 So "is n prime?" is "does n have exactly two factors?", and you could reuse `count_factors`. But you can do better: you do not need to *count* the factors, only to find *one* that is not 1 or n. Stop at the first one (**trial division**), and after checking 2, try only odd numbers.
+
+<!-- play: prime-test -->
 
 ````carousel
 

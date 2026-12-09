@@ -3,7 +3,7 @@
 
 /* ── controls: a number, a choice of bases or steps ── */
 #content .lec-play .lec-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; margin: 0 0 16px; }
-#content .lec-play .lec-field { display: flex; flex-direction: column; gap: 5px; font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .lec-field { display: flex; flex-direction: column; gap: 5px; font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--fg-muted); } /* not upper case: the labels name variables, and N is not n */
 #content .lec-play .lec-input { width: 116px; padding: 7px 10px; background: var(--bg-sunken); color: var(--fg); border: 1px solid var(--border-strong); font: 700 15px var(--mono); }
 #content .lec-play .lec-input:focus-visible { outline: 2px solid var(--area); outline-offset: 1px; }
 #content .lec-play .lec-seg { display: inline-flex; flex-wrap: wrap; }
@@ -124,10 +124,81 @@
 #content .lec-play .dr__door:hover { border-color: var(--fg); }
 #content .lec-play .dr__info { margin: 12px 0 0; min-height: 2.8em; text-align: center; font-size: 13.5px; line-height: 1.5; color: var(--fg-muted); }
 
+/* ── the work against the budget (lecture 4) ── */
+#content .lec-play .wb { display: grid; gap: 14px; }
+#content .lec-play .wb__slide { display: flex; align-items: center; gap: 14px; font-family: var(--sans); text-transform: none; letter-spacing: 0; }
+#content .lec-play .wb__slide input { width: min(300px, 62vw); height: 28px; margin: 0; accent-color: var(--area); }
+#content .lec-play .wb__n { min-width: 7ch; font: 800 17px var(--mono); color: var(--fg); }
+#content .lec-play .wb__speed { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--fg-muted); }
+#content .lec-play .wb__chart { display: grid; gap: 6px; }
+#content .lec-play .wb__row { display: grid; grid-template-columns: 158px minmax(0, 1fr) 218px 84px; align-items: center; gap: 6px 12px; margin: 0; padding: 6px 0; }
+#content .lec-play .wb__name { display: flex; flex-direction: column; }
+#content .lec-play .wb__name b { font: 800 14px var(--mono); color: var(--fg); }
+#content .lec-play .wb__name small { font-size: 12px; color: var(--fg-muted); }
+#content .lec-play .wb__track { position: relative; display: block; height: 20px; background: var(--bg-sunken); border: 1px solid var(--border); }
+#content .lec-play .wb__track::after { content: ""; position: absolute; top: -4px; bottom: -4px; left: var(--wb-limit); border-left: 2px dashed var(--fg); }
+#content .lec-play .wb__bar { display: block; height: 100%; width: 0; background: var(--area); }
+#content .lec-play .wb__row.is-slow .wb__bar { background: repeating-linear-gradient(135deg, var(--danger) 0 6px, color-mix(in srgb, var(--danger) 55%, var(--bg-raised)) 6px 12px); }
+#content .lec-play .wb__num { font: 600 12.5px var(--mono); color: var(--fg); font-variant-numeric: tabular-nums; }
+#content .lec-play .wb__flag { justify-self: start; white-space: nowrap; padding: 2px 7px; font: 700 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; border: 2px solid var(--area); }
+#content .lec-play .wb__row.is-fit .wb__flag { background: var(--area); color: var(--area-fg); }
+#content .lec-play .wb__row.is-slow .wb__flag { border-color: var(--danger); color: var(--danger); }
+#content .lec-play .wb__axis { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; margin: 6px 0 0; font: 600 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .wb__limit-label::before { content: ""; display: inline-block; height: 12px; margin-right: 7px; vertical-align: -2px; border-left: 2px dashed var(--fg); }
+#content .lec-play .wb__line { margin: 0; padding: 10px 14px; min-height: 3.4em; background: var(--area-tint); border-left: 4px solid var(--area); font-size: 14.5px; line-height: 1.55; color: var(--fg); }
+
+/* ── factors in pairs, and the prime test (lecture 4) ── */
+#content .lec-play .ds { display: grid; gap: 12px; }
+#content .lec-play .ds__label { margin: 0; font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .ds__cells { display: flex; flex-wrap: wrap; gap: 4px; }
+#content .lec-play .ds__cell { display: grid; place-items: center; min-width: 36px; height: 36px; padding: 0 4px; background: var(--bg-raised); border: 2px solid var(--border-strong); color: var(--fg); font: 700 13px var(--mono); }
+#content .lec-play .ds__cell.is-later { opacity: .42; border-color: var(--border); }
+#content .lec-play .ds__cell.is-no { color: var(--fg-subtle); border-color: var(--border); text-decoration: line-through; }
+#content .lec-play .ds__cell.is-yes { background: var(--area); border-color: var(--area); color: var(--area-fg); }
+#content .lec-play .ds__cell.is-now { background: var(--area-tint); border-color: var(--area); box-shadow: 0 0 0 3px var(--area); }
+#content .lec-play .ds__line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+#content .lec-play .ds__line > .ds__label { min-width: 132px; }
+#content .lec-play .ds__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+#content .lec-play .ds__chip { padding: 4px 9px; background: var(--bg-raised); border: 2px solid var(--area); color: var(--fg); font: 800 13.5px var(--mono); }
+#content .lec-play .ds__chip--out { background: var(--area); color: var(--area-fg); }
+#content .lec-play .ds__none { font-size: 13px; color: var(--fg-muted); }
+#content .lec-play .ds__tally { margin: 0; font: 600 12.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .ds__check { padding: 4px 9px; background: var(--bg-raised); border: 2px solid var(--border); color: var(--fg-muted); font: 600 12.5px var(--mono); }
+#content .lec-play .ds__check.is-hit { background: var(--area); border-color: var(--area); color: var(--area-fg); font-weight: 800; }
+#content .lec-play .ds__verdict { margin: 0; min-height: 2.9em; padding: 8px 12px; border-left: 4px solid var(--border); font: 700 14.5px/1.5 var(--sans); color: var(--fg); }
+#content .lec-play .ds__verdict:empty { border-left-color: transparent; }
+#content .lec-play .ds__verdict.is-prime { background: var(--area-tint); border-left-color: var(--area); }
+#content .lec-play .ds__verdict.is-composite { background: var(--bg-raised); border-left-color: var(--fg); }
+
+/* ── the lowest 1 bit, Kernighan, subsets (lecture 6) ── */
+#content .lec-play .bt__bit.is-mark { box-shadow: 0 0 0 3px var(--bg-raised), 0 0 0 6px var(--area); z-index: 1; }
+#content .lec-play .lb__gap { height: 4px; }
+#content .lec-play .lb__notes { margin: 4px 0 0; padding: 0 0 0 18px; font-size: 13.5px; line-height: 1.5; color: var(--fg-muted); }
+#content .lec-play .lb__notes li { margin: 3px 0; }
+#content .lec-play .kn__tally { margin: 0; font: 600 12.5px var(--mono); color: var(--fg-muted); }
+@media (min-width: 641px) {
+  #content .lec-play .lb .bt__row, #content .lec-play .kn .bt__row { grid-template-columns: 116px minmax(0, 1fr) 150px; }
+  #content .lec-play .lb .bt__rule, #content .lec-play .kn .bt__rule { margin-left: 130px; }
+}
+#content .lec-play .sm { display: grid; gap: 14px; }
+#content .lec-play .sm__bits { display: flex; justify-content: center; gap: 8px; }
+#content .lec-play .sm__slot { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 68px; }
+#content .lec-play .sm__bit { display: grid; place-items: center; width: 54px; height: 54px; background: var(--bg-raised); border: 2px solid var(--border-strong); color: var(--fg); font: 800 24px var(--mono); }
+#content .lec-play .sm__slot.is-on .sm__bit { background: var(--area); border-color: var(--area); color: var(--area-fg); }
+#content .lec-play .sm__name { font: 600 12.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .sm__slot.is-on .sm__name { color: var(--fg); font-weight: 800; }
+#content .lec-play .sm__chosen { margin: 0; min-height: 1.6em; text-align: center; font: 800 18px var(--head); color: var(--fg); }
+#content .lec-play .sm__all { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+#content .lec-play .sm__chip { padding: 4px 8px; background: var(--bg-raised); border: 2px solid var(--border); color: var(--fg); font: 700 12.5px var(--mono); opacity: .5; }
+#content .lec-play .sm__chip.is-visited { opacity: 1; border-color: var(--area); }
+#content .lec-play .sm__chip.is-now { background: var(--area); color: var(--area-fg); }
+
 @media (prefers-reduced-motion: no-preference) {
   #content .lec-play .bc__row, #content .lec-play .bc__digit, #content .lec-play .bc__line--out, #content .lec-play .xc__line, #content .lec-play .xc__chip { transition: opacity .25s ease, background-color .25s ease; }
   #content .lec-play .bt__bit, #content .lec-play .xc__bit, #content .lec-play .dr__door, #content .lec-play .jo__dot { transition: background-color .18s ease, border-color .18s ease, fill .18s ease; }
   #content .lec-play .mc__hand { transition: x2 .35s ease, y2 .35s ease; }
+  #content .lec-play .wb__bar { transition: width .3s ease; }
+  #content .lec-play .ds__cell, #content .lec-play .sm__bit, #content .lec-play .sm__chip { transition: background-color .18s ease, border-color .18s ease, opacity .18s ease; }
 }
 
 @media (max-width: 640px) {
@@ -144,4 +215,11 @@
   #content .lec-play .bc__label { min-width: 100%; }
   #content .lec-play .lec-step__stage { padding: 12px 10px; }
   #content .lec-play .dr__door { font-size: 9.5px; }
+  #content .lec-play .wb__row { grid-template-columns: minmax(0, 1fr) auto; }
+  #content .lec-play .wb__track { grid-column: 1 / -1; grid-row: 2; }
+  #content .lec-play .wb__num { grid-column: 1 / -1; }
+  #content .lec-play .wb__flag { grid-column: 2; grid-row: 1; }
+  #content .lec-play .ds__line > .ds__label { min-width: 100%; }
+  #content .lec-play .sm__slot { min-width: 56px; }
+  #content .lec-play .sm__bit { width: 46px; height: 46px; }
 }

@@ -1,42 +1,10 @@
 import { h } from '../dom.js';
 import { PLAY } from '../../../config/play.js';
+import { bitRow } from '../bitRow.js';
 import { BIT_OPS, writtenAs } from '../traces.js';
 
 const T = PLAY.bits;
-const WEIGHTS = [128, 64, 32, 16, 8, 4, 2, 1];
 const START = { a: 0b01011010, b: 0b00001111, op: 'and' }; // 90 and 15: the mask keeps the low four bits of A
-
-/** A row of eight cells: switches the reader can flip (A and B), or the result, which only shows. `update(value, differsFrom)` redraws it. */
-function bitRow(name, onFlip) {
-  const cells = WEIGHTS.map((weight, i) => {
-    const place = 7 - i;
-    const parts = [h('span', { class: 'bt__v' }, '0'), h('span', { class: 'bt__w', 'aria-hidden': 'true' }, String(weight))];
-    const cell = onFlip
-      ? h('button', { type: 'button', class: 'bt__bit', 'aria-pressed': 'false', onClick: () => onFlip(i) }, ...parts)
-      : h('span', { class: 'bt__bit', role: 'img' }, ...parts);
-    cell.dataset.place = String(place);
-    return cell;
-  });
-  const tag = h('span', { class: 'bt__tag' }, name);
-  const number = h('span', { class: 'bt__num' });
-  const el = h('div', { class: 'bt__row' }, tag, h('div', { class: 'bt__bits', role: 'group', 'aria-label': T.switches(name) }, ...cells), number);
-  return {
-    el,
-    tag,
-    update(value, differsFrom) {
-      const written = writtenAs(value);
-      cells.forEach((cell, i) => {
-        const on = (value >> (7 - i)) & 1;
-        cell.classList.toggle('is-on', on === 1);
-        cell.classList.toggle('is-changed', differsFrom != null && ((value ^ differsFrom) >> (7 - i) & 1) === 1);
-        cell.firstChild.textContent = String(on);
-        cell.setAttribute('aria-label', T.bit(name, 7 - i, WEIGHTS[i], on === 1));
-        if (onFlip) cell.setAttribute('aria-pressed', String(on === 1));
-      });
-      number.textContent = T.equals(written.unsigned, written.hex);
-    }
-  };
-}
 
 /** The bit toggler of lecture 5: two rows of switches, an operation, and the result, with the number written in every base the lecture uses. */
 export function mount(body) {

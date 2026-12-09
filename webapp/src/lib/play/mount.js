@@ -1,14 +1,7 @@
+import { PIECES } from './pieces.js';
+
 // Fills one `.lec-play` frame (lib/markdown/lecturePlay.js drew it) with its interactive piece. Each piece is its own chunk, loaded when the frame is about to be seen,
 // so a lecture without pieces costs nothing and one with them pays only for the ones the reader scrolls to.
-
-const PIECES = {
-  'bit-toggler': () => import('./widgets/bitToggler.js'),
-  'base-converter': () => import('./widgets/baseConverter.js'),
-  'xor-cancel': () => import('./widgets/xorCancel.js'),
-  'mod-clock': () => import('./widgets/modClock.js'),
-  josephus: () => import('./widgets/josephus.js'),
-  doors: () => import('./widgets/doors.js')
-};
 
 // The styles of what is inside the frame (the frame itself is in the main stylesheet, styles/play.css): one file for all the pieces, fetched once, with the first.
 const STYLES = () => import('../../styles/play-pieces.css');

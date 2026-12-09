@@ -130,3 +130,114 @@ export function doorPasses(n) {
 
 /** The numbers from 1 to n that divide d. */
 export const divisorsOf = (d) => Array.from({ length: d }, (_, i) => i + 1).filter((x) => d % x === 0);
+
+// ── the work a loop does (lecture 4) ──
+
+/** About how many simple steps a plain loop does in a second: the planning figure of the lecture's budget table, not a measurement. */
+export const STEPS_PER_SECOND = 1e8;
+
+/** The ways the work of a solution can grow with the size n of its input, from the slowest-growing to the fastest. */
+export const GROWTH = [
+  { key: 'log', label: 'log n', steps: (n) => Math.max(1, Math.ceil(Math.log2(n))) },
+  { key: 'sqrt', label: '√n', steps: (n) => Math.floor(Math.sqrt(n)) },
+  { key: 'n', label: 'n', steps: (n) => n },
+  { key: 'nlogn', label: 'n log n', steps: (n) => Math.round(n * Math.log2(n)) },
+  { key: 'n2', label: 'n²', steps: (n) => n * n }
+];
+
+/** For a problem of size n: each way's step count, the seconds it needs, and whether it fits the budget of about one second. */
+export function workFor(n) {
+  if (!(n >= 2)) throw new RangeError('n is at least 2');
+  return GROWTH.map(({ key, label, steps }) => {
+    const count = steps(n);
+    return { key, label, steps: count, seconds: count / STEPS_PER_SECOND, fits: count <= STEPS_PER_SECOND };
+  });
+}
+
+const SUPERSCRIPT = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', '-': '⁻' };
+const power = (e) => String(e).split('').map((c) => SUPERSCRIPT[c]).join('');
+
+/** A count of steps as a reader wants it: whole numbers up to a million, then 3.2 × 10¹⁰. */
+export function formatSteps(count) {
+  if (count < 1e6) return Math.round(count).toLocaleString('en-US');
+  let e = Math.floor(Math.log10(count));
+  let m = Math.round((count / 10 ** e) * 10) / 10; // one decimal
+  if (m >= 10) { m = 1; e += 1; } // 9.96 × 10⁹ is 10¹⁰
+  return m === 1 ? `10${power(e)}` : `${m} × 10${power(e)}`;
+}
+
+/** A time in seconds as a reader wants it: "under a millisecond", "3 hours", "11 days", "3.2 × 10²⁰ years". */
+export function formatTime(seconds) {
+  if (seconds < 0.001) return 'under a millisecond';
+  if (seconds < 1) return `${Math.round(seconds * 1000)} ms`;
+  const unit = (value, name) => `${value < 10 ? value.toFixed(1).replace(/\.0$/, '') : Math.round(value)} ${name}${Math.round(value) === 1 && value < 1.05 ? '' : 's'}`;
+  if (seconds < 60) return unit(seconds, 'second');
+  if (seconds < 3600) return unit(seconds / 60, 'minute');
+  if (seconds < 86400) return unit(seconds / 3600, 'hour');
+  if (seconds < 86400 * 365) return unit(seconds / 86400, 'day');
+  const years = seconds / (86400 * 365);
+  return years < 1e6 ? unit(years, 'year') : `${formatSteps(years)} years`;
+}
+
+/**
+ * Counting the factors of n with the pairs loop of the lecture: i from 1 while i × i ≤ n, and every i that divides n gives two factors, i and n / i, or one when
+ * they are the same. Each step says what was tried and how many factors are known so far; `slowSteps` is what the loop over 1 to n would take.
+ */
+export function factorScan(n) {
+  if (!Number.isInteger(n) || n < 1) throw new RangeError('n is a whole number from 1');
+  const steps = [];
+  let count = 0;
+  for (let i = 1; i * i <= n; i += 1) {
+    const divides = n % i === 0;
+    const square = divides && i * i === n;
+    if (divides) count += square ? 1 : 2;
+    steps.push({ i, divides, other: divides ? n / i : null, square, count });
+  }
+  const factors = steps.filter((s) => s.divides).flatMap((s) => (s.square ? [s.i] : [s.i, s.other])).sort((a, b) => a - b);
+  return { steps, count, factors, slowSteps: n };
+}
+
+/**
+ * Is n prime, by the lecture's trial division: below 2 is not, 2 and 3 are, any other even number is not (the factor 2), and otherwise try the odd i from 3 while
+ * i × i ≤ n, stopping at the first that divides. `reason` says which of those decided it, and the steps are the i that were tried.
+ */
+export function primeScan(n) {
+  if (!Number.isInteger(n) || n < 0) throw new RangeError('n is a whole number from 0');
+  if (n < 2) return { prime: false, reason: 'below', steps: [], factor: null };
+  if (n < 4) return { prime: true, reason: 'small', steps: [], factor: null };
+  if (n % 2 === 0) return { prime: false, reason: 'even', steps: [], factor: 2 };
+  const steps = [];
+  for (let i = 3; i * i <= n; i += 2) {
+    const divides = n % i === 0;
+    steps.push({ i, divides });
+    if (divides) return { prime: false, reason: 'factor', steps, factor: i };
+  }
+  return { prime: true, reason: 'none', steps, factor: null };
+}
+
+// ── the lowest 1 bit, and subsets as masks (lecture 6) ──
+
+/** The two tricks of the lecture on an eight-bit n: n - 1, n & (n - 1) (the lowest 1 cleared), -n, and n & -n (only the lowest 1). */
+export function lowestBitRows(n) {
+  const byte = (v) => v & 255;
+  return { n: byte(n), minusOne: byte(n - 1), cleared: byte(n & (n - 1)), negated: byte(-n), isolated: byte(n & -n) };
+}
+
+/** Kernighan's loop on an eight-bit n: every step clears one 1 bit, so it runs once per 1 bit. */
+export function kernighanSteps(n) {
+  const steps = [];
+  let value = n & 255;
+  while (value > 0) {
+    const minusOne = value - 1;
+    const after = value & minusOne;
+    steps.push({ before: value, minusOne, after, count: steps.length + 1 });
+    value = after;
+  }
+  return { steps, ones: steps.length };
+}
+
+/** Every subset of `items`, by counting from 0 to 2ⁿ − 1: bit i of the mask says whether item i is in. */
+export function subsetMasks(items) {
+  const n = items.length;
+  return Array.from({ length: 2 ** n }, (_, mask) => ({ mask, bits: mask.toString(2).padStart(n, '0'), chosen: items.filter((_, i) => (mask >> i) & 1) }));
+}

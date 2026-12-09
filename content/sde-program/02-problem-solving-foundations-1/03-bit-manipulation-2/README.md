@@ -95,6 +95,8 @@ flowchart LR
 
 The second trick uses two's complement. `-n` is "flip every bit, add 1". Flipping turns the lowest 1 into 0 and the 0s below it into 1s; adding 1 carries through those 1s and lands exactly on the lowest 1's position. Above it, `-n` is the flipped `n`. So `n & -n` keeps **only the lowest 1 bit**.
 
+<!-- play: lowest-bit -->
+
 ````carousel
 
 ```python
@@ -159,6 +161,8 @@ n & -n       00000100
 The last lecture counted 1 bits by shifting: one step for every bit, 1s and 0s alike. With `n &= n - 1`, each step removes one 1 bit, so the loop runs once per **1 bit**. For a 32-bit number with three 1s, that is 3 steps instead of up to 32. This is usually called **Kernighan's method**, after the C book that made it famous, although Peter Wegner published it in 1960.
 
 A **power of two** (1, 2, 4, 8, ...) is a number with exactly one 1 bit. Clearing that bit leaves 0, so the test is one line: `n > 0` and `(n & (n - 1)) == 0`. The `n > 0` matters: 0 has no 1 bits at all, and would pass the second half on its own.
+
+<!-- play: bit-counter -->
 
 ````carousel
 
@@ -301,6 +305,8 @@ One pass, one step per number: O(n) for all of them together. Solve it on the si
 ## Bit masks as subsets
 
 A set of n items has 2ⁿ subsets. Here is a neat way to list them all without recursion: number the items 0 to n - 1, and let each number from 0 to 2ⁿ - 1 be a **mask**, where bit i says whether item i is in. Counting from 0 to 2ⁿ - 1 visits every mask, so every subset, exactly once.
+
+<!-- play: subset-masks -->
 
 ````carousel
 
