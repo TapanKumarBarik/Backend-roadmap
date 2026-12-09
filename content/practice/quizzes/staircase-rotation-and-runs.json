@@ -1,0 +1,426 @@
+{
+  "title": "Problems on arrays: staircase walks, rotation, spirals and runs",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/11-problems-on-arrays/README.md",
+  "description": "Searching and counting in a matrix sorted both ways with a staircase walk, the row with the most 1s, rotating in place, filling a spiral, the longest run of 1s after one swap, rain water from both sides, counting pairs from two sorted lists, and picking the right tool from the earlier lectures.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A matrix is sorted along every row (left to right) and every column (top to bottom). Why does a search for a target start at the top-right corner rather than the top-left?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The top-right corner always holds the largest value in the matrix"
+        },
+        {
+          "id": "b",
+          "text": "The top-left corner is not sorted"
+        },
+        {
+          "id": "c",
+          "text": "Starting at the top-left is faster but gives wrong answers"
+        },
+        {
+          "id": "d",
+          "text": "At the top-right, a bigger value rules out the rest of its column and a smaller value rules out the rest of its row, so every comparison throws away a row or a column"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The top-right cell is the largest in its row and the smallest in its column, so the two cases point in two different directions. At the top-left both neighbours are bigger, so a comparison does not say which way to go. The largest value of the whole matrix is at the bottom-right."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Staircase search for 9 from the top-right corner of M = [[1, 4, 7, 11], [2, 5, 8, 12], [3, 6, 9, 16], [10, 13, 14, 17]]. How many cells does it look at, counting the one that holds 9?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "9"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "11 is bigger than 9: step left. 7 is smaller: step down. 8 is smaller: step down. 9: found. Four looks out of 16 cells."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the worst-case cost of one staircase search in an n x m matrix sorted along its rows and columns?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(n x m)"
+        },
+        {
+          "id": "b",
+          "text": "O(n + m)"
+        },
+        {
+          "id": "c",
+          "text": "O(log(n x m))"
+        },
+        {
+          "id": "d",
+          "text": "O(min(n, m))"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every step either moves down a row or left a column, and neither ever goes back, so there are at most n + m steps before the walk finds the target or leaves the grid. O(log(n x m)) needs a matrix that is sorted as one long list, row after row."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "A staircase search can also start at the bottom-left corner: if the cell is bigger than the target, step up; if it is smaller, step right.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The bottom-left cell is the largest in its column and the smallest in its row, the mirror image of the top-right. If it is too big, the rest of its row (to the right) is too big as well; if it is too small, the rest of its column (above) is too small. The two corners that do not work are the top-left and the bottom-right."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Every row is sorted, 0s first: M = [[0, 0, 1, 1], [0, 1, 1, 1], [1, 1, 1, 1], [0, 0, 0, 1]]. A staircase walk from the top-right finds the row with the most 1s. What does it return, and why does its column never move right again?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Row 1: it is the first row with three 1s"
+        },
+        {
+          "id": "b",
+          "text": "Row 3: the walk ends there"
+        },
+        {
+          "id": "c",
+          "text": "Row 2: a later row can only win by reaching further left than the best so far, so going right is never needed"
+        },
+        {
+          "id": "d",
+          "text": "Row 2, but the column has to be reset to m - 1 for every row"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Row 0 walks left past its two 1s, row 1 past one more (three 1s), and row 2 past the last one and off the left edge (four 1s). Row 3 cannot reach further left, so row 2 stays the answer. Resetting the column for each row would make the walk O(n x m) again."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "price = [[120, 180, 260, 340], [150, 230, 310, 420], [210, 300, 390, 480], [260, 360, 470, 590]], sorted along rows and columns. How many cells are at most 350?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8"
+        },
+        {
+          "id": "b",
+          "text": "9"
+        },
+        {
+          "id": "c",
+          "text": "10"
+        },
+        {
+          "id": "d",
+          "text": "11"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Count column by column from the bottom-left. Column 0: 260 fits, so all 4 cells fit. Column 1: 360 does not, step up; 300 fits, so 3. Column 2: 390 does not, 310 fits, so 2. Column 3: 420 does not, 340 fits, so 1. 4 + 3 + 2 + 1 = 10, in 7 steps."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "An n x n matrix is turned 90 degrees clockwise. Where does the value that was at (i, j) end up?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(j, n - 1 - i)"
+        },
+        {
+          "id": "b",
+          "text": "(n - 1 - j, i)"
+        },
+        {
+          "id": "c",
+          "text": "(j, i)"
+        },
+        {
+          "id": "d",
+          "text": "(n - 1 - i, n - 1 - j)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Check with the top-left cell (0, 0): after a clockwise turn it is at the top-right, (0, n - 1). B) is the anticlockwise turn, C) the transpose and D) a half turn. A transpose followed by reversing every row gives A)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "There are 100,000 updates of the form 'add 5 to every value from index l to index r', and the array is read only once, at the end. Which tool from the earlier lectures fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A difference array: add at l, subtract just after r, and take one prefix sum at the end"
+        },
+        {
+          "id": "b",
+          "text": "Kadane's algorithm"
+        },
+        {
+          "id": "c",
+          "text": "A staircase walk"
+        },
+        {
+          "id": "d",
+          "text": "Adding 5 to every index from l to r for each update"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each update becomes two writes, O(1), and one prefix sum at the end gives every value, O(n + q) in total (lecture 11). D) is correct but O(n) per update, up to 10¹⁰ steps. Kadane's algorithm (lecture 10) finds the best subarray sum, a different question."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "The ring-by-ring rotation moves four cells in one step of its inner loop (left to top, bottom to left, right to bottom, top to right). How many values does each step keep in a spare variable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "None: the four cells can be swapped two at a time without saving anything"
+        },
+        {
+          "id": "b",
+          "text": "One: the first cell is saved, and the other three are copied around the cycle"
+        },
+        {
+          "id": "c",
+          "text": "Four: one for every cell"
+        },
+        {
+          "id": "d",
+          "text": "n: one row at a time"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Saving one value frees its cell, which receives the value that moves into it, which frees the next cell, and so on round the four. The saved value goes into the last freed cell. That is why the rotation needs O(1) extra memory."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "spiral_matrix(4) fills a 4 x 4 grid with 1 to 16 in clockwise spiral order from the top-left. What is row 1 (the second row)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[5, 6, 7, 8]"
+        },
+        {
+          "id": "b",
+          "text": "[12, 16, 15, 5]"
+        },
+        {
+          "id": "c",
+          "text": "[14, 15, 16, 5]"
+        },
+        {
+          "id": "d",
+          "text": "[12, 13, 14, 5]"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The outer ring takes 1 to 12: the top row 1, 2, 3, 4, then down the right column 5, 6, 7, then left along the bottom 8, 9, 10, then up the left column 11, 12. The inner 2 x 2 ring starts just right of 12: 13, 14 on row 1, then 15, 16 on row 2 going back. So row 1 is 12, 13, 14, 5."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "s = \"1101110111\". You may swap one pair of characters. What is the longest run of 1s you can make?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "7"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        },
+        {
+          "id": "d",
+          "text": "9"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "There are 8 ones. The 0 at index 2 joins runs of 2 and 3: 5, plus a spare 1 moved in, 6. The 0 at index 6 joins runs of 3 and 3: 6, and there are two more 1s elsewhere, so a spare exists: 7. The best is 7."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "For s = \"11011\", the longest run after one swap is 4, not 5. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Swaps are only allowed between neighbours"
+        },
+        {
+          "id": "b",
+          "text": "The 0 in the middle cannot be swapped"
+        },
+        {
+          "id": "c",
+          "text": "A swap can only move a 0, never a 1"
+        },
+        {
+          "id": "d",
+          "text": "There are only four 1s: the 1 moved into the gap has to come out of one of the two runs"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Joining the two runs needs a 1 from somewhere else. When left run + right run already uses every 1 in the string, the moved 1 leaves a gap in one of the runs, and the result stays left + right = 4. Always adding 1 is the most common bug in this problem."
+    },
+    {
+      "id": "q13",
+      "type": "multiple",
+      "text": "Which of these solve 'the longest run of 1s after one swap' in O(n) time? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "For each 0: the run of 1s ending before it plus the run starting after it, plus 1 if a spare 1 exists, with both runs from arrays carried from each end"
+        },
+        {
+          "id": "b",
+          "text": "A sliding window that holds at most one 0, with the longest window capped at the number of 1s"
+        },
+        {
+          "id": "c",
+          "text": "Try every pair of positions to swap and measure the longest run each time"
+        },
+        {
+          "id": "d",
+          "text": "The same as A), but counting all the 1s in the string again for every 0"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "A) is the method of this lecture. B) works because a window with one 0 can be filled by a 1 from outside, if there is one, and the cap handles the case where there is not. C) tries O(n²) swaps at O(n) each. D) is O(n) per 0, so O(n²) on a string with many 0s."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Bars of heights [3, 0, 2, 0, 4] stand side by side. How much rain water do they hold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "6"
+        },
+        {
+          "id": "c",
+          "text": "7"
+        },
+        {
+          "id": "d",
+          "text": "9"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The tallest bars to the left are 3, 3, 3, 3, 4 and to the right 4, 4, 4, 4, 4. The water above each bar is min(left, right) minus its height: 0, 3, 1, 3, 0, which adds up to 7."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "For two sorted lists A and B, the table of sums A[i] + B[j] is sorted along its rows and its columns, so a staircase walk can count the pairs with a sum of at most a budget in O(n + m), without building the table.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Row i grows with j because B is sorted, and column j grows with i because A is sorted. Walking down A with a pointer j that only moves left across B counts, for each A[i], the j + 1 values of B that fit. The table itself would have n x m cells."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A = [2, 4, 6] and B = [1, 3, 5]. How many pairs (i, j) have A[i] + B[j] <= 7?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "7"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "2 fits with 1, 3 and 5 (2 + 5 = 7 is allowed). 4 fits with 1 and 3. 6 fits with 1. That is 3 + 2 + 1 = 6; the other three pairs cost 9, 9 and 11."
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "title": "Row with Maximum Number of Ones",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/11-problems-on-arrays/README.md",
+  "description": "In a 0/1 matrix whose rows are sorted, find the row with the most 1s in O(n + m) with a staircase walk.",
+  "related": [
+    {
+      "slug": "search-row-and-column-sorted-matrix",
+      "why": "The same staircase walk from the top-right corner."
+    },
+    {
+      "slug": "row-sum",
+      "why": "Counting the 1s in a row is its row sum."
+    },
+    {
+      "slug": "binary-search",
+      "why": "Each row is sorted, so its first 1 can be found by binary search."
+    },
+    {
+      "slug": "spiral-order-matrix-ii",
+      "why": "Another problem from the same day of the program."
+    }
+  ],
+  "statement": "Write `row_with_most_ones(M)`. `M` is a matrix of `0`s and `1`s in which every row is sorted: its 0s come first, then its 1s. Return the index of the row with the most 1s. If several rows tie (also when no row has any 1), return the **smallest** index.\n\n- `M` has `n` rows of `m` values, with `1 <= n, m <= 1000`.\n- Do not change `M`.\n- Counting every cell works. The rows are sorted, so can you do it in O(n + m)?\n\n**Examples**\n\n```python\nrow_with_most_ones([[0, 0, 1, 1],\n                    [0, 1, 1, 1],\n                    [0, 0, 0, 1]])\n# 1: row 1 has three 1s\nrow_with_most_ones([[0, 1],\n                    [0, 1]])\n# 0: a tie goes to the smaller index\n```",
+  "starter": "def row_with_most_ones(M):\n    \"\"\"Index of the row with the most 1s (smallest index on a tie).\"\"\"\n    ...\n",
+  "tests": [
+    "assert row_with_most_ones([[0, 0, 1, 1], [0, 1, 1, 1], [0, 0, 0, 1]]) == 1",
+    "assert row_with_most_ones([[0, 1], [0, 1]]) == 0, \"a tie goes to the smaller index\"",
+    "assert row_with_most_ones([[0, 0], [0, 0]]) == 0, \"no 1s anywhere\"",
+    "assert row_with_most_ones([[0, 0, 0], [0, 0, 1], [1, 1, 1]]) == 2, \"the last row\"",
+    "assert row_with_most_ones([[1, 1, 1], [1, 1, 1]]) == 0, \"all 1s: a tie\"",
+    "assert row_with_most_ones([[0, 1, 1], [1, 1, 1]]) == 1, \"a row of only 1s\"",
+    "assert row_with_most_ones([[0], [1], [1]]) == 1, \"one column\"",
+    "assert row_with_most_ones([[0, 1, 1, 1, 1]]) == 0, \"one row\"",
+    "assert row_with_most_ones([[0, 0, 1], [0, 1, 1], [0, 0, 1], [0, 1, 1]]) == 1, \"the later tie does not win\"",
+    "M = [[0, 1], [1, 1]]\nrow_with_most_ones(M)",
+    "assert M == [[0, 1], [1, 1]], \"M is not changed\"",
+    "n, m = 600, 500\nones = [(19 * i) % 450 for i in range(n)]\nbig = [[0] * (m - k) + [1] * k for k in ones]",
+    "assert row_with_most_ones(big) == ones.index(max(ones)), \"600 x 500: the most 1s is on two rows; the first one wins\"",
+    "ones = [min(i, m) for i in range(n)]\nbig = [[0] * (m - k) + [1] * k for k in ones]",
+    "assert row_with_most_ones(big) == ones.index(max(ones)), \"600 x 500: the rows from 500 on are all 1s\""
+  ],
+  "hints": [
+    "The number of 1s in a row is `m` minus the index of its first 1. A row with more 1s has its first 1 further to the left.",
+    "Start at the top-right corner with `j = m - 1`. In each row, walk left while the cell is 1. Each step left means this row has more 1s than every row above: remember it.",
+    "`j` never moves right again, so all the rows together take at most n + m steps. A row with the same number of 1s as the best so far does not move `j`, so the smaller index stays."
+  ],
+  "solution": "def row_with_most_ones(M):\n    n, m = len(M), len(M[0])\n    best, j = 0, m - 1            # the best row's first 1 is at j + 1\n    for i in range(n):\n        while j >= 0 and M[i][j] == 1:\n            j -= 1                # row i reaches further left\n            best = i\n    return best\n",
+  "explanation": "**The idea.** Because each row is sorted, the number of 1s in a row is fixed by where its first 1 is: further left means more 1s. Keep a column `j` that only moves left. In each row, walk left while the cell is 1; every step means the current row beats every row above it, so it becomes the best. A row that does not reach past `j` cannot beat the best, and a single look at `M[i][j]` (a 0) shows it.\n\n**Complexity.** O(n + m): `j` moves left at most m times in total, and every row costs one extra look. Counting every row (`sum(row)`) is O(n × m), and a binary search for the first 1 in each row is O(n log m); both are fine for one call, but the staircase is the answer interviewers want.\n\n**Where it is used.** Sorted rows appear whenever each row is a timeline that switches on once and stays on: the day each user turned on a feature, the first failing build in each branch, the minute each server went over a threshold. \"Which row switched on first\" is this problem.\n\n**Mistakes to avoid.** Comparing with `>=` instead of `>` when counting, which hands a tie to the larger index. Resetting `j` to `m - 1` for every row, which makes it O(n × m) again. Returning `-1` when there are no 1s: the statement asks for the smallest index, 0."
+}

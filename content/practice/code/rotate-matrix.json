@@ -1,0 +1,52 @@
+{
+  "title": "Rotate Matrix",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/11-problems-on-arrays/README.md",
+  "description": "Turn a square matrix 90 degrees clockwise in place: a transpose, then a reversal of every row.",
+  "related": [
+    {
+      "slug": "matrix-transpose",
+      "why": "The first of the two steps, into a new matrix."
+    },
+    {
+      "slug": "spiral-order-matrix-ii",
+      "why": "Another job done ring by ring."
+    },
+    {
+      "slug": "rotate-array",
+      "why": "Rotating a list in place, with reversals."
+    },
+    {
+      "slug": "anti-diagonals",
+      "why": "The minor diagonal, which a rotation maps onto the main one."
+    }
+  ],
+  "statement": "Write `rotate_matrix(M)`. `M` is an `n x n` matrix. Turn it **90 degrees clockwise, in place**: change `M` itself, so that the caller sees the turned matrix. The return value is ignored.\n\n- `1 <= n <= 500`, and the values are whole numbers.\n- After the turn, the old left column, read from the bottom up, is the new top row.\n- Try to use only O(1) extra memory: no second matrix.\n\n**Examples**\n\n```python\nM = [[1, 2, 3],\n     [4, 5, 6],\n     [7, 8, 9]]\nrotate_matrix(M)\n# M is now [[7, 4, 1],\n#           [8, 5, 2],\n#           [9, 6, 3]]\n```",
+  "starter": "def rotate_matrix(M):\n    \"\"\"Turn the square matrix M 90 degrees clockwise, in place.\"\"\"\n    ...\n",
+  "tests": [
+    "M = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]\nrotate_matrix(M)",
+    "assert M == [[7, 4, 1], [8, 5, 2], [9, 6, 3]]",
+    "M = [[1]]\nrotate_matrix(M)",
+    "assert M == [[1]], \"1 x 1\"",
+    "M = [[1, 2], [3, 4]]\nrotate_matrix(M)",
+    "assert M == [[3, 1], [4, 2]], \"2 x 2\"",
+    "M = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]]\nrotate_matrix(M)",
+    "assert M == [[13, 9, 5, 1], [14, 10, 6, 2], [15, 11, 7, 3], [16, 12, 8, 4]], \"4 x 4: two rings\"",
+    "M = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]\nrotate_matrix(M)\nrotate_matrix(M)",
+    "assert M == [[9, 8, 7], [6, 5, 4], [3, 2, 1]], \"two turns: upside down\"",
+    "rotate_matrix(M)",
+    "assert M == [[3, 6, 9], [2, 5, 8], [1, 4, 7]], \"three clockwise turns are one anticlockwise turn\"",
+    "M = [[(5 * i + j) % 7 - 3 for j in range(5)] for i in range(5)]\nstart = [row[:] for row in M]\nfor _ in range(4):\n    rotate_matrix(M)",
+    "assert M == start, \"four turns give the original back\"",
+    "n = 500\nbig = [[i * n + j for j in range(n)] for i in range(n)]\nrotate_matrix(big)",
+    "assert big == [[(n - 1 - j) * n + i for j in range(n)] for i in range(n)], \"500 x 500: cell (i, j) now holds the old (n - 1 - j, i)\""
+  ],
+  "hints": [
+    "Where does the top row go? It becomes the right column. Where does the left column go? It becomes the top row, read from the bottom up. Work out where the value at (i, j) lands.",
+    "(i, j) lands at (j, n - 1 - i). Two simple moves do this: a transpose, (i, j) to (j, i), then reversing every row, (j, i) to (j, n - 1 - i).",
+    "Transpose in place by swapping `M[i][j]` and `M[j][i]` only for `j > i`: swapping every pair undoes each swap. Then `row.reverse()` for every row."
+  ],
+  "solution": "def rotate_matrix(M):\n    n = len(M)\n    for i in range(n):                  # 1. transpose: swap across the\n        for j in range(i + 1, n):       #    main diagonal, j > i only\n            M[i][j], M[j][i] = M[j][i], M[i][j]\n    for row in M:                       # 2. reverse every row\n        row.reverse()\n",
+  "explanation": "**The idea.** A clockwise quarter turn sends the cell (i, j) to (j, n - 1 - i). Doing that directly means saving values before they are overwritten. Two simpler moves give the same result: a **transpose** (swap across the main diagonal, so (i, j) goes to (j, i)), then **reverse every row** (so (j, i) goes to (j, n - 1 - i)). Both work in place on a square matrix. For an anticlockwise turn, reverse the order of the rows after the transpose instead.\n\n**The other way.** Turn the matrix ring by ring: for each cell on the top side of a ring, four cells swap places in a cycle (left to top, bottom to left, right to bottom, top to right), with one saved value. It does each move once instead of twice, but the indexes are easy to get wrong; transpose plus reverse is easier to get right and to check.\n\n**Complexity.** O(n²) time, every cell moved a constant number of times, and O(1) extra memory.\n\n**Where it is used.** Turning images (a photo is a matrix of pixels), rotating a game piece in a falling-block game, turning a board to compare positions that are the same up to a rotation, and in libraries such as NumPy's `rot90`.\n\n**Mistakes to avoid.** Transposing with `j` from 0 instead of `i + 1`, which swaps every pair twice and leaves the matrix as it was. Reversing the order of the rows instead of each row, which turns it the other way. Building a new matrix and assigning it to the parameter name `M = ...`: the caller's matrix does not change."
+}

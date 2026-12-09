@@ -1,0 +1,49 @@
+{
+  "title": "Spiral Order Matrix II",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/11-problems-on-arrays/README.md",
+  "description": "Fill an n x n matrix with 1 to n² in clockwise spiral order, with four walls that move in after each side.",
+  "related": [
+    {
+      "slug": "spiral-matrix",
+      "why": "The reverse task: read the values of a matrix in spiral order."
+    },
+    {
+      "slug": "rotate-matrix",
+      "why": "Another job done ring by ring, from the outside in."
+    },
+    {
+      "slug": "anti-diagonals",
+      "why": "Another order to walk a matrix in."
+    },
+    {
+      "slug": "number-triangle-pattern",
+      "why": "Filling a grid with numbers in a pattern, one row at a time."
+    }
+  ],
+  "statement": "Write `spiral_matrix(n)`. Return an `n x n` matrix (a list of `n` rows) holding the numbers `1, 2, ..., n * n` in **clockwise spiral order**: start at the top-left cell, go right along the top row, down the right column, left along the bottom row and up the left column, then go round the next ring inside in the same way.\n\n- `1 <= n <= 300`.\n- Every row must be its own list.\n\n**Examples**\n\n```python\nspiral_matrix(3)\n# [[1, 2, 3],\n#  [8, 9, 4],\n#  [7, 6, 5]]\nspiral_matrix(1)    # [[1]]\n```",
+  "starter": "def spiral_matrix(n):\n    \"\"\"An n x n matrix with 1..n*n in clockwise spiral order.\"\"\"\n    ...\n",
+  "tests": [
+    "assert spiral_matrix(3) == [[1, 2, 3], [8, 9, 4], [7, 6, 5]]",
+    "assert spiral_matrix(1) == [[1]]",
+    "assert spiral_matrix(2) == [[1, 2], [4, 3]]",
+    "assert spiral_matrix(4) == [[1, 2, 3, 4], [12, 13, 14, 5], [11, 16, 15, 6], [10, 9, 8, 7]], \"two rings\"",
+    "assert spiral_matrix(5) == [[1, 2, 3, 4, 5], [16, 17, 18, 19, 6], [15, 24, 25, 20, 7], [14, 23, 22, 21, 8], [13, 12, 11, 10, 9]], \"a single cell in the middle\"",
+    "M = spiral_matrix(3)\nM[0][0] = 99",
+    "assert M[1][0] == 8 and M[2][0] == 7, \"each row is its own list\"",
+    "def read_spiral(M):\n    out, top, bottom, left, right = [], 0, len(M) - 1, 0, len(M[0]) - 1\n    while top <= bottom and left <= right:\n        out += M[top][left:right + 1]\n        out += [M[r][right] for r in range(top + 1, bottom + 1)]\n        if top < bottom:\n            out += M[bottom][left:right][::-1]\n        if left < right:\n            out += [M[r][left] for r in range(bottom - 1, top, -1)]\n        top, bottom, left, right = top + 1, bottom - 1, left + 1, right - 1\n    return out",
+    "assert all(read_spiral(spiral_matrix(k)) == list(range(1, k * k + 1)) for k in range(1, 31)), \"n = 1 to 30, read back in spiral order\"",
+    "big = spiral_matrix(300)",
+    "assert len(big) == 300 and all(len(row) == 300 for row in big), \"300 x 300\"",
+    "assert read_spiral(big) == list(range(1, 90001)), \"n = 300, read back in spiral order\"",
+    "assert big[150][149] == 90000 and big[0][299] == 300 and big[299][0] == 898, \"n = 300: the last number, and two corners\""
+  ],
+  "hints": [
+    "Keep four walls: `top`, `bottom`, `left`, `right`, the first and last row and column not yet filled. Fill the top row from `left` to `right`, then move `top` down by one.",
+    "Then the right column from `top` to `bottom` (move `right` in), the bottom row from `right` back to `left` (move `bottom` up), and the left column from `bottom` back up to `top` (move `left` in). Repeat while `top <= bottom` and `left <= right`.",
+    "A counter `value` starts at 1 and goes up by one after every cell. Build the matrix with `[[0] * n for _ in range(n)]`, never `[[0] * n] * n`. Another way: keep a direction and turn right whenever the next cell is off the grid or already filled."
+  ],
+  "solution": "def spiral_matrix(n):\n    M = [[0] * n for _ in range(n)]\n    top, bottom, left, right = 0, n - 1, 0, n - 1\n    value = 1\n    while top <= bottom and left <= right:\n        for j in range(left, right + 1):        # top row, to the right\n            M[top][j] = value\n            value += 1\n        top += 1\n        for i in range(top, bottom + 1):        # right column, down\n            M[i][right] = value\n            value += 1\n        right -= 1\n        for j in range(right, left - 1, -1):    # bottom row, to the left\n            M[bottom][j] = value\n            value += 1\n        bottom -= 1\n        for i in range(bottom, top - 1, -1):    # left column, up\n            M[i][left] = value\n            value += 1\n        left += 1\n    return M\n",
+  "explanation": "**The idea.** The spiral is the outer ring, then the ring inside it, and so on. Four walls mark the part not yet filled. Each side of a ring is one loop: fill it, then move that wall one step in. The loop ends when the walls cross. This is the same walk as reading a matrix in spiral order (lecture 13), with \"write the next number\" instead of \"read the next value\".\n\n**Why there are no extra checks.** When reading a spiral from a rectangle, the bottom row and the left column need guards, because a ring can be a single row or column. In a square, every ring is a square too, and the innermost one is either a single cell (odd n) or a 2 x 2 block (even n). For the single cell, the top row fills it and the other three loops have empty ranges.\n\n**Complexity.** O(n²) time: each of the n² cells is written once. O(1) extra space besides the answer.\n\n**Where it is used.** Spiral layouts appear in data-centre and warehouse picking routes that start outside and work inward, in some image and texture scans, in Ulam's spiral (the prime numbers drawn on a spiral of integers), and as a standard warm-up for index bookkeeping in interviews.\n\n**Mistakes to avoid.** Building the matrix with `[[0] * n] * n`, so every row is the same list. Forgetting to move a wall, so a corner is written twice and the numbers run out of step. Mixing up `range(right, left - 1, -1)`: leaving out the `- 1` skips the last cell of the bottom row."
+}

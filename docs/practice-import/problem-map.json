@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 674,
-    "exists": 86
+    "todo": 669,
+    "exists": 91
   },
   "problems": [
     {
@@ -563,8 +563,8 @@
       ],
       "description": "In a binary string, find the longest run of 1s achievable by swapping at most one 0 with a 1 from elsewhere.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "length-of-longest-consecutive-ones",
+      "status": "exists"
     },
     {
       "slug": "longest-consecutive-sequence",
@@ -1186,8 +1186,8 @@
       ],
       "description": "Rotate an N x N matrix by 90 degrees clockwise in place.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "rotate-matrix",
+      "status": "exists"
     },
     {
       "slug": "rotation-game",
@@ -1245,8 +1245,8 @@
       "companies": [],
       "description": "In a binary matrix with sorted rows, find the row with the maximum number of 1s.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "row-with-maximum-number-of-ones",
+      "status": "exists"
     },
     {
       "slug": "search-in-a-row-wise-and-column-wise-sorted-matrix",
@@ -1258,8 +1258,8 @@
       "companies": [],
       "description": "Search for a value in a matrix whose rows and columns are sorted, starting from a corner in O(N + M).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "search-row-and-column-sorted-matrix",
+      "status": "exists"
     },
     {
       "slug": "shaggy-and-distances",
@@ -1341,8 +1341,8 @@
       "companies": [],
       "description": "Generate an N x N matrix filled with 1 to N^2 in spiral order.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "spiral-order-matrix-ii",
+      "status": "exists"
     },
     {
       "slug": "sub-array-with-0-sum",

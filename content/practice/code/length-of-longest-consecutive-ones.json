@@ -1,0 +1,55 @@
+{
+  "title": "Length of Longest Consecutive Ones",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/11-problems-on-arrays/README.md",
+  "description": "Swap at most one pair of characters in a binary string to make the longest possible run of 1s, using runs counted from both sides.",
+  "related": [
+    {
+      "slug": "trapping-rain-water",
+      "why": "The same pair of arrays: what is to the left of i and what is to the right."
+    },
+    {
+      "slug": "product-of-array-except-self",
+      "why": "Combining a value from the left with a value from the right at every index."
+    },
+    {
+      "slug": "longest-increasing-subarray",
+      "why": "Another longest run, carried forward one index at a time."
+    },
+    {
+      "slug": "longest-consecutive-sequence",
+      "why": "A different \"consecutive\": values that follow each other, in any order."
+    }
+  ],
+  "statement": "Write `longest_ones(s)`. `s` is a string of `'0'` and `'1'` characters. You may swap **at most one** pair of characters (any two positions, not only neighbours). Return the length of the longest run of consecutive `'1'`s you can make.\n\n- `1 <= len(s) <= 10**5`.\n- Swapping two equal characters changes nothing, so the only useful swap moves one `'1'` into the place of one `'0'`. That `'1'` has to come from somewhere: it may leave a gap elsewhere.\n\n**Examples**\n\n```python\nlongest_ones(\"111011101\")   # 7\nlongest_ones(\"11011\")       # 4\nlongest_ones(\"000\")         # 0\n```\n\nIn `\"111011101\"`, move the last `'1'` into the `'0'` at index 3: `\"111111100\"`. In `\"11011\"` there are only four `'1'`s, so joining the two runs gives 4, not 5.",
+  "starter": "def longest_ones(s):\n    \"\"\"Longest run of '1's after at most one swap.\"\"\"\n    ...\n",
+  "tests": [
+    "assert longest_ones(\"111011101\") == 7",
+    "assert longest_ones(\"11011\") == 4, \"no spare 1: the moved 1 comes out of one of the two runs\"",
+    "assert longest_ones(\"000\") == 0, \"no 1s at all\"",
+    "assert longest_ones(\"111\") == 3, \"no 0 to fill\"",
+    "assert longest_ones(\"1\") == 1",
+    "assert longest_ones(\"0\") == 0",
+    "assert longest_ones(\"0101\") == 2",
+    "assert longest_ones(\"1110111\") == 6, \"joining both runs uses every 1\"",
+    "assert longest_ones(\"0110110\") == 4, \"joining both runs uses every 1, so there is no spare\"",
+    "assert longest_ones(\"110111001\") == 6, \"join 2 and 3, plus the spare 1 at the end\"",
+    "assert longest_ones(\"10001111\") == 5, \"the gap next to the longest run\"",
+    "assert longest_ones(\"0111\") == 3, \"the 0 is at the start\"",
+    "assert longest_ones(\"1001\") == 2",
+    "assert longest_ones(\"1\" * 99999 + \"0\") == 99999, \"100,000 characters, one 0 at the end\"",
+    "assert longest_ones(\"10\" * 50000) == 3, \"50,000 runs of one 1\"",
+    "assert longest_ones(\"1\" * 40000 + \"0\" + \"1\" * 40000 + \"0\" * 19998 + \"1\") == 80001, \"two long runs and a spare 1 at the far end\"",
+    "assert longest_ones(\"0\" * 50000 + \"1\" * 50000) == 50000",
+    "s = \"\".join(\"1\" if pow(3, i, 1000003) % 7 else \"0\" for i in range(100000))",
+    "assert longest_ones(s) == 112, \"100,000 characters with about 14,000 zeros spread unevenly\""
+  ],
+  "hints": [
+    "Look at one `'0'` at a time. If you put a `'1'` there, the new run is the run of 1s that ends just before it, plus that `'1'`, plus the run of 1s that starts just after it.",
+    "Carry two arrays: `left[i]` is the number of 1s ending just before i, filled from the left, and `right[i]` the number of 1s starting just after i, filled from the right. Both take one pass.",
+    "The moved `'1'` must come from outside the joined runs. If `left[i] + right[i]` already uses every `'1'` in the string, the answer for that gap is `left[i] + right[i]`, not one more. And if the string has no `'0'` at all, the answer is its length."
+  ],
+  "solution": "def longest_ones(s):\n    n, total = len(s), s.count(\"1\")\n    if total == n:\n        return n                    # all 1s: nothing to fill\n    left = [0] * n                  # 1s ending just before i\n    right = [0] * n                 # 1s starting just after i\n    for i in range(1, n):\n        if s[i - 1] == \"1\":\n            left[i] = left[i - 1] + 1\n    for i in range(n - 2, -1, -1):\n        if s[i + 1] == \"1\":\n            right[i] = right[i + 1] + 1\n    best = 0\n    for i in range(n):\n        if s[i] == \"0\":\n            joined = left[i] + right[i]\n            # one more for the 1 moved in, if a spare 1 is left over\n            best = max(best, joined + 1 if joined < total else joined)\n    return best\n",
+  "explanation": "**The idea.** The swap that helps puts a `'1'` into a `'0'`. For each `'0'` at index i, the run it creates is the 1s just to its left, the moved `'1'`, and the 1s just to its right. Two arrays carried in one pass each give those counts for every i: `left[i]` from the left end and `right[i]` from the right end, the same \"carry forward from both sides\" as prefix and suffix maximums in rain water. The only catch is where the moved `'1'` comes from: if the two runs already hold every `'1'` in the string, the `'1'` has to be taken out of one of them, and the run stays `left[i] + right[i]` long.\n\n**Complexity.** O(n) time and O(n) space for the two arrays. It can be done in O(1) extra space by keeping just the length of the previous run and the current run while scanning, or with a sliding window that holds at most one `'0'` (the answer is then the longest window, capped at the number of 1s). Trying every swap is O(n²) swaps, each checked in O(n): hopeless for 100,000 characters.\n\n**Where it is used.** Any \"fix one thing to make the longest streak\" question: the longest run of working days if one day off is moved, the longest stretch of free seats if one booking is moved, the longest uptime if one outage is fixed. The cap (the spare must exist) is the part interviewers watch for.\n\n**Mistakes to avoid.** Always adding 1, which gives 5 for `\"11011\"`. Forgetting the string with no `'0'`, where the loop over zeros finds nothing and returns 0. Counting `total` inside the loop, which is O(n) per zero. Joining only neighbours, as if the swap had to be with an adjacent character."
+}

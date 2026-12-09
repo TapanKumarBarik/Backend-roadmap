@@ -1,0 +1,61 @@
+{
+  "title": "Search in a Row-wise and Column-wise Sorted Matrix",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/11-problems-on-arrays/README.md",
+  "description": "Find a value in a matrix sorted along its rows and its columns in O(n + m), by starting from the top-right corner.",
+  "related": [
+    {
+      "slug": "row-with-maximum-number-of-ones",
+      "why": "The same staircase walk, from the same corner."
+    },
+    {
+      "slug": "pairs-within-budget",
+      "why": "A sorted table so big it is never built, walked the same way."
+    },
+    {
+      "slug": "binary-search",
+      "why": "Searching one sorted list; one binary search per row also works here."
+    },
+    {
+      "slug": "matrix-transpose",
+      "why": "Rows and columns, and which one a step moves along."
+    }
+  ],
+  "statement": "Write `search_matrix(M, target)`. Every row of `M` is sorted from left to right and every column from top to bottom (both from small to large; values can repeat). Return `[i, j]`, the row and column of a cell that holds `target`. If several cells hold it, return the one in the **smallest row**, and within that row the **smallest column**. If `target` is not in `M`, return `[-1, -1]`.\n\n- `M` has `n` rows of `m` whole numbers, with `1 <= n, m <= 500`, values between `-10**9` and `10**9`.\n- Do not change `M`.\n- The tests search a 500 x 500 matrix hundreds of times. Reading every cell on every search (250,000 cells each time) with Python loops runs out of time; aim for O(n + m) per search.\n\n**Examples**\n\n```python\nM = [[1, 4, 7, 11],\n     [2, 5, 8, 12],\n     [3, 6, 9, 16],\n     [10, 13, 14, 17]]\nsearch_matrix(M, 9)     # [2, 2]\nsearch_matrix(M, 15)    # [-1, -1]\nsearch_matrix([[1, 2, 2],\n               [2, 2, 3]], 2)\n# [0, 1]: both rows hold 2; row 0 first,\n# and its first 2\n```",
+  "starter": "def search_matrix(M, target):\n    \"\"\"[row, col] of target (smallest row, then smallest column).\"\"\"\n    ...\n",
+  "tests": [
+    "M = [[1, 4, 7, 11], [2, 5, 8, 12], [3, 6, 9, 16], [10, 13, 14, 17]]",
+    "assert search_matrix(M, 9) == [2, 2]",
+    "assert search_matrix(M, 15) == [-1, -1], \"15 is not there\"",
+    "assert search_matrix(M, 1) == [0, 0], \"the top-left corner\"",
+    "assert search_matrix(M, 17) == [3, 3], \"the bottom-right corner\"",
+    "assert search_matrix(M, 10) == [3, 0], \"the bottom-left corner\"",
+    "assert search_matrix(M, 11) == [0, 3], \"the top-right corner\"",
+    "assert search_matrix(M, 0) == [-1, -1], \"smaller than every value\"",
+    "assert search_matrix(M, 99) == [-1, -1], \"bigger than every value\"",
+    "assert M == [[1, 4, 7, 11], [2, 5, 8, 12], [3, 6, 9, 16], [10, 13, 14, 17]], \"M is not changed\"",
+    "assert search_matrix([[1, 2, 2], [2, 2, 3]], 2) == [0, 1], \"the smallest row, then the smallest column\"",
+    "assert search_matrix([[1, 2, 3], [4, 4, 5], [4, 4, 6]], 4) == [1, 0], \"4 is on two rows, twice on each\"",
+    "assert search_matrix([[5]], 5) == [0, 0]",
+    "assert search_matrix([[5]], 4) == [-1, -1]",
+    "assert search_matrix([[1, 3, 5, 7, 9]], 7) == [0, 3], \"one row\"",
+    "assert search_matrix([[2], [4], [6], [8]], 6) == [2, 0], \"one column\"",
+    "assert search_matrix([[1, 5], [2, 6]], 2) == [1, 0], \"found in column 0 after stepping left and down\"",
+    "assert search_matrix([[1, 1, 1], [1, 1, 1]], 1) == [0, 0], \"every cell is the target\"",
+    "assert search_matrix([[-5, -3], [-4, 0]], -4) == [1, 0], \"negative values\"",
+    "n = m = 500\ngrid = [[i + j for j in range(m)] for i in range(n)]\ngot = [search_matrix(grid, t) for t in range(-1, 1000, 3)]\nwant = [[max(0, t - 499), t - max(0, t - 499)] if 0 <= t <= 998 else [-1, -1] for t in range(-1, 1000, 3)]",
+    "assert got == want, \"500 x 500 with M[i][j] = i + j, 334 searches: the first row holding t is max(0, t - 499)\"",
+    "half = [[i + j // 2 for j in range(m)] for i in range(n)]\ngot = [search_matrix(half, t) for t in range(-2, 752, 3)]\nwant = [[max(0, t - 249), 2 * (t - max(0, t - 249))] if 0 <= t <= 748 else [-1, -1] for t in range(-2, 752, 3)]",
+    "assert got == want, \"500 x 500 with M[i][j] = i + j // 2, 252 searches: every value is twice in a row\"",
+    "even = [[2 * (i * m + j) for j in range(m)] for i in range(n)]\ntargets = [(7919 * k) % 500000 for k in range(400)]\ngot = [search_matrix(even, t) for t in targets]\nwant = [[t // 2 // m, t // 2 % m] if t % 2 == 0 else [-1, -1] for t in targets]",
+    "assert got == want, \"500 x 500 of even numbers, 400 searches: about half are odd and not there\""
+  ],
+  "hints": [
+    "Look at the top-right corner. It is the largest value in its row and the smallest in its column. Compare it with `target`: what can you rule out in each of the two cases where it is not equal?",
+    "If the corner is bigger than `target`, so is everything below it in that column: step left. If it is smaller, so is everything to its left in that row: step down. Each step rules out a whole column or a whole row, so there are at most n + m steps.",
+    "The walk moves down only past rows that cannot hold `target`, so the first row where it meets `target` is the smallest such row. It meets the rightmost copy in that row (everything to the right is bigger); step left while the cell to the left is still `target`."
+  ],
+  "solution": "def search_matrix(M, target):\n    n, m = len(M), len(M[0])\n    i, j = 0, m - 1                  # the top-right corner\n    while i < n and j >= 0:\n        if M[i][j] > target:\n            j -= 1                   # column j is too big from here down\n        elif M[i][j] < target:\n            i += 1                   # row i is too small from here left\n        else:\n            while j > 0 and M[i][j - 1] == target:\n                j -= 1               # the first copy in this row\n            return [i, j]\n    return [-1, -1]\n",
+  "explanation": "**The idea.** Start at the top-right corner, which is the largest value of its row and the smallest of its column. If it is bigger than the target, the whole rest of its column (below it) is bigger too, so step left. If it is smaller, the whole rest of its row (to its left) is smaller too, so step down. Every step throws away a row or a column, and the walk ends after at most n + m steps, either on the target or off the grid. The path looks like a staircase going down and to the left.\n\n**Why it finds the smallest row.** The walk only leaves a row when that row cannot hold the target: the cells to the left of the corner are too small, and the columns to the right were already thrown away because a cell above was too big. So the first row where it meets the target is the smallest one. In that row it meets the rightmost copy, so it steps left over the equal values to reach the first.\n\n**Complexity.** O(n + m) per search and O(1) extra space; a 500 x 500 matrix needs at most 1,000 steps instead of 250,000. Binary search in each row is O(n log m) and also fast enough here. The bottom-left corner works just as well for finding *a* copy (bigger: step up; smaller: step right), but it would meet the largest row first.\n\n**Where it is used.** Any table sorted two ways: shipping prices by weight band and distance band, life insurance premiums by age and amount of cover, Young tableaux in combinatorics. The same walk counts how many cells are at most x, which is the step inside \"k-th smallest value in a sorted matrix\" and in counting pairs from two sorted lists.\n\n**Mistakes to avoid.** Starting at the top-left or bottom-right corner, where both neighbours are bigger (or both smaller), so a comparison does not say which way to go. Returning the first cell the walk meets without stepping left over equal values. Starting at the bottom-left and returning the largest row instead of the smallest. Checking `j > 0` in the main loop instead of `j >= 0`, which never looks at column 0."
+}

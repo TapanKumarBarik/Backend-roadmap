@@ -23,8 +23,8 @@
 | Max Distance | Code | Medium | *Soon* |
 | Minimum Swaps | Code | Easy | *Soon* |
 | Minimum Swaps 2 | Code | Easy | *Soon* |
-| Spiral Order Matrix II | Code | Easy | *Soon* |
-| Search in a row wise and column wise sorted matrix | Code | Medium | *Soon* |
+| Spiral Order Matrix II | Code | Easy | [Solve it now](/practice/code/spiral-order-matrix-ii/) |
+| Search in a row wise and column wise sorted matrix | Code | Medium | [Solve it now](/practice/code/search-row-and-column-sorted-matrix/) |
 
 ---
 

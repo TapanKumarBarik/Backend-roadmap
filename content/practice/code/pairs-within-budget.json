@@ -1,0 +1,58 @@
+{
+  "title": "Pairs Within Budget",
+  "topic": "two-pointers-and-sliding-window",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/11-problems-on-arrays/README.md",
+  "description": "Count the pairs from two sorted price lists that fit a budget, a sorted table of 4 × 10¹⁰ sums walked without building it (online assessment).",
+  "related": [
+    {
+      "slug": "search-row-and-column-sorted-matrix",
+      "why": "The same staircase, on a table that is stored."
+    },
+    {
+      "slug": "row-with-maximum-number-of-ones",
+      "why": "A pointer that only moves one way across all the rows."
+    },
+    {
+      "slug": "count-close-pairs",
+      "why": "Counting pairs in one sorted list with two pointers."
+    },
+    {
+      "slug": "two-sum",
+      "why": "Pairs that hit a sum exactly, with a hash map."
+    },
+    {
+      "slug": "binary-search",
+      "why": "One binary search per price in A also counts the pairs, in O(n log m)."
+    }
+  ],
+  "statement": "A shop sells laptops and bags. `A` holds the laptop prices and `B` the bag prices, each sorted from low to high. Write `count_pairs(A, B, budget)`, which returns how many (laptop, bag) pairs cost at most `budget` together: the number of index pairs `(i, j)` with `A[i] + B[j] <= budget`.\n\n- `1 <= len(A), len(B) <= 2 * 10**5`, prices between `1` and `10**9`, and `budget` between `0` and `3 * 10**9`.\n- Equal prices at different indexes are different items, and every pair `(i, j)` counts once.\n- Do not change `A` or `B`.\n- An online-assessment problem: with 200,000 prices in each list there are 4 × 10¹⁰ pairs, far too many to check one by one. The large tests need about O(n + m), or O(n log m).\n\n**Examples**\n\n```python\ncount_pairs([300, 500, 900],\n            [100, 200, 600], 900)\n# 5: 300 with 100, 200 or 600,\n#    and 500 with 100 or 200\ncount_pairs([5, 5], [5], 10)    # 2\n```",
+  "starter": "def count_pairs(A, B, budget):\n    \"\"\"How many (i, j) have A[i] + B[j] <= budget.\"\"\"\n    ...\n",
+  "tests": [
+    "assert count_pairs([300, 500, 900], [100, 200, 600], 900) == 5",
+    "assert count_pairs([5, 5], [5], 10) == 2, \"equal prices are still different items\"",
+    "assert count_pairs([1, 2, 3], [1, 2, 3], 1) == 0, \"nothing fits\"",
+    "assert count_pairs([1, 2, 3], [1, 2, 3], 6) == 9, \"everything fits\"",
+    "assert count_pairs([1, 2, 3], [1, 2, 3], 4) == 6",
+    "assert count_pairs([10], [1, 2, 3, 4], 12) == 2, \"one laptop\"",
+    "assert count_pairs([1, 2, 3, 4], [10], 12) == 2, \"one bag\"",
+    "assert count_pairs([1, 1, 1], [1, 1], 2) == 6, \"every price the same\"",
+    "assert count_pairs([4, 7, 7, 10], [2, 3, 3, 9], 10) == 9, \"sums equal to the budget count\"",
+    "assert count_pairs([1], [1], 0) == 0, \"a budget of 0\"",
+    "A = [1, 5, 9]\nB = [2, 6]\ncount_pairs(A, B, 10)",
+    "assert A == [1, 5, 9] and B == [2, 6], \"A and B are not changed\"",
+    "n = m = 200000\nA = list(range(1, n + 1))\nB = list(range(1, m + 1))",
+    "assert count_pairs(A, B, n + 1) == n * (n + 1) // 2, \"200,000 prices each, 1 to 200,000: i + j <= 200,001\"",
+    "assert count_pairs(A[:50000], B[:50000], 10**5) == 50000 * 50000, \"50,000 prices each: every pair fits\"",
+    "assert count_pairs([10**9] * 50000, [10**9] * 50000, 2 * 10**9 - 1) == 0, \"50,000 prices each: no pair fits\"",
+    "A = sorted((i * 7919) % 1000003 + 1 for i in range(n))\nB = sorted((j * 104729) % 999983 + 1 for j in range(m))",
+    "assert count_pairs(A, B, 10**6) == 20002349790, \"200,000 mixed prices each, a budget of 1,000,000\""
+  ],
+  "hints": [
+    "Picture a table with row i, column j holding `A[i] + B[j]`. Both the rows and the columns are sorted, just like the matrices in this lecture, but the table has n × m cells, so you can only walk it, never build it.",
+    "Go through the laptops from cheapest to dearest, and keep a pointer `j` at the dearest bag that still fits. When the laptop gets dearer, `j` can only move left, never right, so all the moves of `j` together are at most m.",
+    "For each `A[i]`: move `j` left while `A[i] + B[j] > budget`, then add `j + 1` (the bags `B[0..j]` all fit). O(n + m) in total. Another way is `bisect_right(B, budget - A[i])` for each `i`, which is O(n log m)."
+  ],
+  "solution": "def count_pairs(A, B, budget):\n    count, j = 0, len(B) - 1\n    for a in A:                     # cheapest laptop first: a only grows\n        while j >= 0 and a + B[j] > budget:\n            j -= 1                  # too dear now, and for every later a\n        count += j + 1              # B[0..j] all fit with this a\n    return count\n",
+  "explanation": "**The idea.** Put the sums in a table: row i, column j holds `A[i] + B[j]`. Every row is sorted (B is sorted) and every column is sorted (A is sorted), so this is a matrix sorted both ways, and the question is \"how many cells are at most `budget`\". That is the staircase count from this lecture: for each row, the cells that fit are a block at the left, and the block can only get shorter as the rows go down, because each laptop costs at least as much as the one before. So one pointer `j` walks left across B while a single pass walks down A. The table, 4 × 10¹⁰ cells, is never built.\n\n**Complexity.** O(n + m) time: `j` moves left at most m times, and each laptop adds one more look. O(1) extra space. One binary search per laptop (`bisect_right(B, budget - a)`) is O(n log m), also fast enough here. Checking every pair is O(n × m), 4 × 10¹⁰ checks.\n\n**Where it is used.** \"Two items within a budget\" is a classic shopping and travel question (a flight plus a hotel, a laptop plus a bag). The same two-pointer count appears in counting pairs whose sum or difference is at most a limit, in the merge step of merge sort, and in \"k-th smallest pair sum\" problems, where it is the counting step inside a binary search on the answer.\n\n**Mistakes to avoid.** Restarting `j` at the end of B for every laptop, which is O(n × m) in the worst case. Moving `j` right as well as left: it never needs to. Counting `j` instead of `j + 1` (the bags 0 to j are j + 1 bags). Forgetting that the counts can reach 4 × 10¹⁰, which would overflow a 32-bit integer in C++ or Java (Python's integers do not overflow)."
+}
