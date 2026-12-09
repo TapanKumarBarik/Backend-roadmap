@@ -1,0 +1,47 @@
+{
+  "title": "Leap Year? - III",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/12-arrays-and-maths/README.md",
+  "description": "Decide whether a year is a leap year in the Gregorian calendar: every fourth year, except centuries, except every 400th year.",
+  "related": [
+    {
+      "slug": "find-if-two-rectangles-overlap",
+      "why": "Another rule written as one exact condition."
+    },
+    {
+      "slug": "count-multiples-in-range",
+      "why": "Counting leap years in a range is counting multiples of 4, 100 and 400."
+    },
+    {
+      "slug": "a-b-and-modulo",
+      "why": "Remainders again: divisibility tested with %."
+    }
+  ],
+  "statement": "Write `is_leap(year)`. Return `True` if `year` is a leap year in the Gregorian calendar, and `False` otherwise. A year is a leap year if it is divisible by 4, **except** that a year divisible by 100 is a leap year only if it is also divisible by 400.\n\n- `1 <= year <= 10**9`.\n\n**Examples**\n\n```python\nis_leap(2024)    # True\nis_leap(2023)    # False\nis_leap(1900)    # False: a century\nis_leap(2000)    # True: divisible by 400\n```",
+  "starter": "def is_leap(year):\n    \"\"\"True if year is a leap year in the Gregorian calendar.\"\"\"\n    ...\n",
+  "tests": [
+    "assert is_leap(2024) is True",
+    "assert is_leap(2023) is False",
+    "assert is_leap(1900) is False, \"a century not divisible by 400\"",
+    "assert is_leap(2000) is True, \"divisible by 400\"",
+    "assert is_leap(2100) is False",
+    "assert is_leap(2400) is True",
+    "assert is_leap(4) is True",
+    "assert is_leap(1) is False",
+    "assert is_leap(100) is False",
+    "assert is_leap(400) is True",
+    "assert sum(is_leap(y) for y in range(1, 401)) == 97, \"97 leap years in every 400\"",
+    "assert sum(is_leap(y) for y in range(1, 4001)) == 4000 // 4 - 4000 // 100 + 4000 // 400, \"years 1 to 4,000\"",
+    "assert is_leap(10**9) is True, \"10**9 is divisible by 400\"",
+    "assert is_leap(999999996) is True",
+    "assert is_leap(999999900) is False"
+  ],
+  "hints": [
+    "There are three rules, and the exceptions win: divisible by 400 is a leap year; otherwise divisible by 100 is not; otherwise divisible by 4 is.",
+    "Check the most specific rule first: `if year % 400 == 0`, then `if year % 100 == 0`, then `if year % 4 == 0`.",
+    "As one expression: `year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)`."
+  ],
+  "solution": "def is_leap(year):\n    # every 4th year, except centuries, except every 400th year\n    return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)\n",
+  "explanation": "**The idea.** The Gregorian rule has a rule and two exceptions: divisible by 4 is a leap year, unless divisible by 100, unless divisible by 400. Written as one condition: divisible by 4, and either not a century or divisible by 400. If you write it as `if` statements, test the most specific case (400) first.\n\n**Why those numbers.** A year of the seasons is about 365.2422 days. Adding a day every 4 years gives 365.25, slightly too long; dropping 3 leap days every 400 years gives 365 + 97/400 = 365.2425 days, close enough for thousands of years. A 400-year cycle has 146,097 days, exactly 20,871 weeks, so the calendar repeats, weekdays included, every 400 years.\n\n**Complexity.** O(1).\n\n**Where it is used.** Every date library (Python's `calendar.isleap` and `datetime`, JavaScript's `Date`), date validation (is 29 February valid this year?), and counting days between dates.\n\n**Mistakes to avoid.** Only checking `year % 4 == 0`, which is wrong for 1900 and 2100. Checking the century rule without the 400 exception, which is wrong for 2000. Writing the conditions in the wrong order with early returns. Remember that the rule applies to the Gregorian calendar; historical dates before a country adopted it used the Julian rule (every fourth year)."
+}

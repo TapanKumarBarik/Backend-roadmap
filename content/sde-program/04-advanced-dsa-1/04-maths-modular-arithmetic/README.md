@@ -19,7 +19,7 @@
 |---|---|---|---|
 | Count of divisors | Code | Medium | *Soon* |
 | Rearrange Array | Code | Medium | *Soon* |
-| A, B and Modulo | Code | Very Easy | *Soon* |
+| A, B and Modulo | Code | Very Easy | [Solve it now](/practice/code/a-b-and-modulo/) |
 | Implement Power Function | Code | Easy | *Soon* |
 | Prime Modulo Inverse | Code | Easy | *Soon* |
 | Pair Sum divisible by M | Code | Medium | *Soon* |

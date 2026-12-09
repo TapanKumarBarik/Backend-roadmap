@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 669,
-    "exists": 91
+    "todo": 660,
+    "exists": 100
   },
   "problems": [
     {
@@ -1129,8 +1129,8 @@
       "companies": [],
       "description": "In an array of 1..N, one number is repeated and one is missing; find both.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "repeat-and-missing-number-array",
+      "status": "exists"
     },
     {
       "slug": "replicating-substring",
@@ -6900,8 +6900,8 @@
       "companies": [],
       "description": "Find the largest M such that A mod M equals B mod M (answer: |A - B|).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "a-b-and-modulo",
+      "status": "exists"
     },
     {
       "slug": "alice-and-modulo",
@@ -7017,8 +7017,8 @@
       "companies": [],
       "description": "Concatenate three two-digit numbers to form the smallest possible number.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "concatenate-three-numbers",
+      "status": "exists"
     },
     {
       "slug": "count-of-divisors",
@@ -7121,8 +7121,8 @@
       "companies": [],
       "description": "Check whether a very large number given as a string is divisible by 8.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "divisibility-by-8",
+      "status": "exists"
     },
     {
       "slug": "divisor-game",
@@ -7160,8 +7160,8 @@
       "companies": [],
       "description": "Convert an Excel column title (A, B, ..., Z, AA, ...) to its column number.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "excel-column-number",
+      "status": "exists"
     },
     {
       "slug": "find-if-two-rectangles-overlap",
@@ -7173,8 +7173,8 @@
       "companies": [],
       "description": "Given the corners of two rectangles, check whether they overlap with positive area.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "find-if-two-rectangles-overlap",
+      "status": "exists"
     },
     {
       "slug": "find-nth-magic-number",
@@ -7290,8 +7290,8 @@
       "companies": [],
       "description": "Check whether the given year is a leap year.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "leap-year-iii",
+      "status": "exists"
     },
     {
       "slug": "least-common-multiple",
@@ -7303,8 +7303,8 @@
       "companies": [],
       "description": "Find the least common multiple of two numbers.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "least-common-multiple",
+      "status": "exists"
     },
     {
       "slug": "lucky-numbers",
@@ -9745,8 +9745,8 @@
       "companies": [],
       "description": "Return a large number given as a string modulo B.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "mod-string",
+      "status": "exists"
     },
     {
       "slug": "period-of-a-string",

@@ -1,0 +1,47 @@
+{
+  "title": "Divisibility by 8",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/12-arrays-and-maths/README.md",
+  "description": "Decide whether a number of up to 100,000 digits is divisible by 8 from its last three digits alone.",
+  "related": [
+    {
+      "slug": "mod-string",
+      "why": "Any remainder of a long number, digit by digit."
+    },
+    {
+      "slug": "substring-remainder-queries",
+      "why": "Remainders of many pieces of one long number."
+    },
+    {
+      "slug": "power-of-two",
+      "why": "Powers of two in binary; 8 = 2³ is why three digits are enough."
+    }
+  ],
+  "statement": "Write `divisible_by_8(s)`. `s` is a whole number written in decimal: a string of up to 100,000 digits with no leading zeros (or just `\"0\"`). Return `True` if the number is divisible by 8, and `False` otherwise.\n\n- A number this long does not fit any fixed-size integer type, and Python's `int(s)` refuses strings longer than 4,300 digits unless that limit is raised.\n\n**Examples**\n\n```python\ndivisible_by_8(\"16\")      # True\ndivisible_by_8(\"1234\")    # False\ndivisible_by_8(\"5000\")    # True\n```",
+  "starter": "def divisible_by_8(s):\n    \"\"\"True if the decimal number in s is divisible by 8.\"\"\"\n    ...\n",
+  "tests": [
+    "assert divisible_by_8(\"16\") is True",
+    "assert divisible_by_8(\"1234\") is False, \"1234 = 8 * 154 + 2\"",
+    "assert divisible_by_8(\"5000\") is True",
+    "assert divisible_by_8(\"0\") is True, \"0 is divisible by 8\"",
+    "assert divisible_by_8(\"8\") is True",
+    "assert divisible_by_8(\"7\") is False",
+    "assert divisible_by_8(\"100\") is False, \"100 = 8 * 12 + 4\"",
+    "assert divisible_by_8(\"104\") is True, \"the last two digits, 04, are not enough\"",
+    "assert divisible_by_8(\"2104\") is True",
+    "assert divisible_by_8(\"9000000000000000001000\") is True",
+    "assert all(divisible_by_8(str(v)) == (v % 8 == 0) for v in range(3000)), \"every number from 0 to 2,999\"",
+    "assert divisible_by_8(\"1\" + \"0\" * 99999) is True, \"10**99999\"",
+    "assert divisible_by_8(\"1\" * 100000) is False, \"100,000 ones: ends in 111\"",
+    "assert divisible_by_8(\"9\" * 99997 + \"992\") is True, \"100,000 digits ending in 992 = 8 * 124\"",
+    "assert divisible_by_8(\"9\" * 99997 + \"994\") is False, \"100,000 digits ending in 994\""
+  ],
+  "hints": [
+    "Split the number into the part before its last three digits and the last three digits: it is (something) × 1000 + (last three digits).",
+    "1000 = 8 × 125, so (something) × 1000 is always divisible by 8. Whether the whole number is divisible by 8 depends only on the last three digits.",
+    "`int(s[-3:]) % 8 == 0`. For a string shorter than three digits, `s[-3:]` is the whole string."
+  ],
+  "solution": "def divisible_by_8(s):\n    # s = (the rest) * 1000 + (last three digits), and 1000 = 8 * 125\n    return int(s[-3:]) % 8 == 0\n",
+  "explanation": "**The idea.** Write the number as `rest × 1000 + last3`, where `last3` is the number made by its last three digits. Because 1000 = 8 × 125, the first part is always a multiple of 8, so the whole number is divisible by 8 exactly when `last3` is. The rest of the digits, however many, never matter.\n\n**The family of rules.** The same reasoning gives the other quick tests: 10 = 2 × 5, so divisibility by 2 and 5 depends on the last digit; 100 = 4 × 25, so by 4 and 25 on the last two; 1000 = 8 × 125, so by 8 and 125 on the last three. Since 10 leaves remainder 1 when divided by 9 (and by 3), a number leaves the same remainder as its digit sum; since 10 leaves remainder -1 when divided by 11, a number leaves the same remainder as its alternating digit sum taken from the right. For any other divisor, compute the remainder digit by digit.\n\n**Complexity.** O(1): three digits, whatever the length.\n\n**Where it is used.** Mental arithmetic and quick checks, and the general habit for big numbers given as strings (IDs, card numbers, values from a file): never convert the whole string when a few digits or a running remainder answer the question.\n\n**Mistakes to avoid.** Converting the whole string with `int(s)`: in recent Python versions it raises an error past 4,300 digits, and in other languages it overflows. Using only the last two digits (that is the rule for 4: 104 is divisible by 8, but 04 is not). Assuming the string has at least three characters."
+}

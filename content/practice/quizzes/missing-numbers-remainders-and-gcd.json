@@ -1,0 +1,213 @@
+{
+  "title": "Arrays and maths: missing numbers, remainders, bases and GCD",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/12-arrays-and-maths/README.md",
+  "description": "Finding the repeated and the missing number with sums, squares, XOR or the array as its own hash map; remainders of huge numbers digit by digit, divisibility rules and prefix remainders; spreadsheet columns in base 26; joining numbers; Euclid's GCD and the LCM; leap years and overlapping rectangles.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A = [2, 3, 3, 4] should hold 1 to 4, but one number is repeated (r) and one is missing (m). What is sum(A) - (1 + 2 + 3 + 4), and what does it measure?",
+      "options": [
+        { "id": "a", "text": "2, and it is m - r" },
+        { "id": "b", "text": "2, and it is r - m" },
+        { "id": "c", "text": "-2, and it is r - m" },
+        { "id": "d", "text": "12, the sum of A" }
+      ],
+      "answer": ["b"],
+      "explanation": "sum(A) = 12 and 1 + 2 + 3 + 4 = 10. A is 1..4 with the missing 1 replaced by an extra 3, so the sum is too big by r - m = 3 - 1 = 2."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For the same A = [2, 3, 3, 4], the sum of squares is 38 against 1 + 4 + 9 + 16 = 30, a difference of 8 = r² - m². With r - m = 2, what are r + m, r and m?",
+      "options": [
+        { "id": "a", "text": "r + m = 8, r = 5, m = 3" },
+        { "id": "b", "text": "r + m = 6, r = 4, m = 2" },
+        { "id": "c", "text": "r + m = 4, r = 3, m = 1" },
+        { "id": "d", "text": "r + m = 16, r = 9, m = 7" }
+      ],
+      "answer": ["c"],
+      "explanation": "r² - m² = (r - m)(r + m), so r + m = 8 / 2 = 4. Then r = (4 + 2) / 2 = 3 and m = (4 - 2) / 2 = 1: 3 is repeated and 1 is missing."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "If you XOR together every value of A and every number from 1 to n, the result is r XOR m, where r is the repeated number and m the missing one.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Every number other than r and m appears once in A and once in 1..n, so it cancels (x ^ x = 0). r appears twice in A and once in 1..n, three times in all, leaving one r; m appears once, in 1..n. To separate r and m, split all the numbers by a bit where r ^ m has a 1."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Using A as its own hash map, each value v makes A[v - 1] negative, and a value that finds its index already negative is the repeat. Walking A = [2, 3, 3, 4], when is the repeat found?",
+      "options": [
+        { "id": "a", "text": "At the first value, 2" },
+        { "id": "b", "text": "At the last value, 4" },
+        { "id": "c", "text": "Never: the method only finds the missing number" },
+        { "id": "d", "text": "At the second 3, which finds A[2] already negative" }
+      ],
+      "answer": ["d"],
+      "explanation": "2 makes A[1] negative, the first 3 makes A[2] negative, and the second 3 finds A[2] already negative: 3 is the repeat. At the end the index still positive, 0, belongs to the missing number 1. Restore the signs before returning."
+    },
+    {
+      "id": "q5",
+      "type": "multiple",
+      "text": "Which ways of finding the repeated and the missing number use only O(1) extra memory? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "The difference of the sums and the difference of the sums of squares" },
+        { "id": "b", "text": "XOR of everything, then a split by one bit" },
+        { "id": "c", "text": "Marking seen values with negative signs in A, then restoring them" },
+        { "id": "d", "text": "A counting list of size n + 1" }
+      ],
+      "answer": ["a", "b", "c"],
+      "explanation": "The first three keep a handful of variables (the third borrows the sign bits of A itself). A counting list or a set is O(n) extra memory: simplest to write, and fine when memory is not limited."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "s is a 100,000-digit number as a string. Why compute s mod b digit by digit instead of int(s) % b in Python?",
+      "options": [
+        { "id": "a", "text": "Recent Python versions refuse to convert strings longer than 4,300 digits by default, and the running remainder is O(n) and works in any language" },
+        { "id": "b", "text": "int(s) % b gives a different answer for long strings" },
+        { "id": "c", "text": "Python cannot store integers with more than 64 bits" },
+        { "id": "d", "text": "The % operator only works on numbers below 10**9" }
+      ],
+      "answer": ["a"],
+      "explanation": "int() raises a ValueError past 4,300 digits unless the limit is raised with sys.set_int_max_str_digits, and even then the conversion costs far more than one pass over the digits. Python's integers themselves have no size limit; other languages have no built-in integer that big."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Computing \"1234\" mod 7 digit by digit with r = (r * 10 + d) % 7, starting from r = 0. What is r after each of the four digits?",
+      "options": [
+        { "id": "a", "text": "1, 2, 3, 4" },
+        { "id": "b", "text": "1, 5, 4, 2" },
+        { "id": "c", "text": "1, 12, 123, 1234" },
+        { "id": "d", "text": "1, 5, 6, 3" }
+      ],
+      "answer": ["b"],
+      "explanation": "1 % 7 = 1; 12 % 7 = 5; 5 × 10 + 3 = 53, and 53 % 7 = 4; 4 × 10 + 4 = 44, and 44 % 7 = 2. Check: 1234 = 7 × 176 + 2."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which part of a decimal number decides whether it is divisible by 8?",
+      "options": [
+        { "id": "a", "text": "Its last digit" },
+        { "id": "b", "text": "Its last two digits" },
+        { "id": "c", "text": "Its last three digits" },
+        { "id": "d", "text": "The sum of its digits" }
+      ],
+      "answer": ["c"],
+      "explanation": "The number is (the rest) × 1000 + (last three digits), and 1000 = 8 × 125, so the rest never matters. The last two digits decide divisibility by 4 (100 = 4 × 25), and the digit sum decides divisibility by 3 and 9."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "P[i] is the number written by the first i digits of s, mod m. Which formula gives the number s[l..r] (both ends included) mod m?",
+      "options": [
+        { "id": "a", "text": "(P[r + 1] - P[l]) mod m" },
+        { "id": "b", "text": "(P[r] - P[l - 1]) mod m" },
+        { "id": "c", "text": "(P[r + 1] × 10^l) mod m" },
+        { "id": "d", "text": "(P[r + 1] - P[l] × 10^(r - l + 1)) mod m" }
+      ],
+      "answer": ["d"],
+      "explanation": "s[:r+1] is s[:l] followed by the r - l + 1 digits of s[l..r], so s[:r+1] = s[:l] × 10^(r - l + 1) + s[l..r]. A plain difference of prefixes, as for sums, forgets that shift. Store the powers of ten mod m once and every query is O(1)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In a spreadsheet, which number is the column AB?",
+      "options": [
+        { "id": "a", "text": "28" },
+        { "id": "b", "text": "27" },
+        { "id": "c", "text": "53" },
+        { "id": "d", "text": "54" }
+      ],
+      "answer": ["a"],
+      "explanation": "A is 1 and B is 2, read in base 26: 1 × 26 + 2 = 28. AA is 27, and BA is 2 × 26 + 1 = 53."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which title does column number 52 have?",
+      "options": [
+        { "id": "a", "text": "BA" },
+        { "id": "b", "text": "AY" },
+        { "id": "c", "text": "AZ" },
+        { "id": "d", "text": "BZ" }
+      ],
+      "answer": ["c"],
+      "explanation": "Subtract 1 before each division: 51 = 1 × 26 + 25, so the last letter is the 26th, Z, and 1 is left, which is A after the same step (0 = 0 × 26 + 0). Without the - 1, 52 = 2 × 26 + 0 would need a zero digit, which does not exist."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the smallest number you can make by writing 3, 30 and 34 one after another, in some order?",
+      "options": [
+        { "id": "a", "text": "33034" },
+        { "id": "b", "text": "30334" },
+        { "id": "c", "text": "30343" },
+        { "id": "d", "text": "34303" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sorting by value (3, 30, 34) gives 33034, which is not the smallest when the lengths differ. Compare pairs as strings: \"30\" + \"3\" = \"303\" is smaller than \"330\", so 30 goes before 3, and 3 before 34. That gives 30334."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What are gcd(84, 36) and lcm(84, 36)?",
+      "options": [
+        { "id": "a", "text": "6 and 504" },
+        { "id": "b", "text": "4 and 756" },
+        { "id": "c", "text": "36 and 84" },
+        { "id": "d", "text": "12 and 252" }
+      ],
+      "answer": ["d"],
+      "explanation": "Euclid: 84 mod 36 = 12, then 36 mod 12 = 0, so the GCD is 12. LCM = 84 / 12 × 36 = 7 × 36 = 252. Check: gcd × lcm = 12 × 252 = 3024 = 84 × 36."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In a language with 64-bit integers, a * b / gcd(a, b) is the safest way to compute the LCM of two numbers up to 10⁹.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "a × b can reach 10¹⁸ even when the LCM is small, and for larger inputs it overflows before the division. a / gcd(a, b) × b divides first and gives the same exact result, since the GCD divides a. Python's integers do not overflow, but the habit matters in C++, Java and Go."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which of 1900, 2000, 2024 and 2100 are leap years in the Gregorian calendar?",
+      "options": [
+        { "id": "a", "text": "2000 and 2024" },
+        { "id": "b", "text": "All four" },
+        { "id": "c", "text": "2024 only" },
+        { "id": "d", "text": "1900, 2000 and 2024" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every year divisible by 4 is a leap year, except whole centuries, except centuries divisible by 400. 2024 is divisible by 4; 2000 is divisible by 400; 1900 and 2100 are centuries not divisible by 400."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Two rectangles are given by their bottom-left and top-right corners: [0, 0, 4, 4] and [2, 3, 6, 8]. What area do they share?",
+      "options": [
+        { "id": "a", "text": "0: they only touch" },
+        { "id": "b", "text": "2" },
+        { "id": "c", "text": "4" },
+        { "id": "d", "text": "8" }
+      ],
+      "answer": ["b"],
+      "explanation": "Across, the shared part runs from max(0, 2) = 2 to min(4, 6) = 4, a width of 2. Up, from max(0, 3) = 3 to min(4, 8) = 4, a height of 1. The area is 2 × 1 = 2. Both lengths must be positive for a real overlap."
+    }
+  ]
+}

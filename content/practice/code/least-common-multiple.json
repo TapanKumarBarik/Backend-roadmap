@@ -1,0 +1,51 @@
+{
+  "title": "Least Common Multiple",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/12-arrays-and-maths/README.md",
+  "description": "Find the least common multiple of two numbers up to 10⁹ with Euclid's algorithm: lcm = a / gcd(a, b) × b.",
+  "related": [
+    {
+      "slug": "a-b-and-modulo",
+      "why": "Another question about which numbers divide which."
+    },
+    {
+      "slug": "count-factors",
+      "why": "Divisors of one number, found up to its square root."
+    },
+    {
+      "slug": "count-multiples-in-range",
+      "why": "Multiples of a number in a range, without listing them."
+    },
+    {
+      "slug": "is-prime",
+      "why": "Numbers whose only divisors are 1 and themselves."
+    }
+  ],
+  "statement": "Write `lcm(a, b)`: the **least common multiple** of `a` and `b`, the smallest positive whole number that both `a` and `b` divide.\n\n- `1 <= a, b <= 10**9`, so the answer can be close to `10**18`.\n- Counting up through the multiples of the larger number is too slow: when `a` and `b` share no factor, the answer is their product.\n- Try it with Euclid's algorithm for the greatest common divisor, rather than `math.gcd` or `math.lcm`.\n\n**Examples**\n\n```python\nlcm(4, 6)      # 12\nlcm(5, 7)      # 35\nlcm(12, 12)    # 12\n```",
+  "starter": "def lcm(a, b):\n    \"\"\"The smallest positive number that both a and b divide.\"\"\"\n    ...\n",
+  "tests": [
+    "assert lcm(4, 6) == 12",
+    "assert lcm(5, 7) == 35, \"no common factor: the product\"",
+    "assert lcm(12, 12) == 12",
+    "assert lcm(1, 1) == 1",
+    "assert lcm(1, 10**9) == 10**9",
+    "assert lcm(21, 6) == 42",
+    "assert lcm(6, 21) == 42, \"the order does not matter\"",
+    "assert lcm(8, 32) == 32, \"one divides the other\"",
+    "import math",
+    "assert all(lcm(a, b) == a * b // math.gcd(a, b) for a in range(1, 80) for b in range(1, 80)), \"every pair from 1 to 79\"",
+    "assert lcm(999999999, 999999997) == 999999996000000003, \"no common factor, close to 10**18\"",
+    "assert lcm(2**29, 3**18) == 2**29 * 3**18, \"a power of 2 and a power of 3\"",
+    "assert lcm(10**9, 10**9) == 10**9",
+    "assert lcm(10**9, 999999999) == 999999999000000000",
+    "assert lcm(2 * 3 * 5 * 7 * 11 * 13 * 17 * 19, 23 * 29 * 31 * 37 * 19) == 2 * 3 * 5 * 7 * 11 * 13 * 17 * 19 * 23 * 29 * 31 * 37, \"one shared prime factor, 19\""
+  ],
+  "hints": [
+    "For any two numbers, gcd(a, b) × lcm(a, b) = a × b. So the LCM follows from the greatest common divisor.",
+    "Euclid's algorithm: gcd(a, b) = gcd(b, a mod b), and gcd(a, 0) = a. Repeat `a, b = b, a % b` until `b` is 0. It takes at most about 90 steps for numbers up to 10⁹.",
+    "Return `a // g * b`, dividing first: the result is the same as `a * b // g`, but the intermediate value stays small, which matters in languages with 64-bit integers."
+  ],
+  "solution": "def lcm(a, b):\n    x, y = a, b\n    while y:                       # Euclid: gcd(x, y) = gcd(y, x mod y)\n        x, y = y, x % y\n    return a // x * b              # divide first: the numbers stay small\n",
+  "explanation": "**The idea.** Write a and b as products of primes. The GCD takes each prime the smaller number of times, the LCM the larger number of times, so gcd × lcm = a × b, and lcm = a / gcd × b. The GCD comes from **Euclid's algorithm**: any number dividing both a and b also divides a mod b, so gcd(a, b) = gcd(b, a mod b), and the numbers shrink until the remainder is 0. For 1071 and 462: 1071 mod 462 = 147, 462 mod 147 = 21, 147 mod 21 = 0, so the GCD is 21.\n\n**Complexity.** O(log min(a, b)) steps: the larger number at least halves every two steps. For numbers up to 10⁹ that is a few dozen steps, against up to 10⁹ for counting multiples.\n\n**Where it is used.** When two repeating events line up again: buses every 12 and 18 minutes meet every lcm = 36 minutes, gears with 12 and 18 teeth return to the same position after 36 teeth, two cron jobs every 4 and 6 hours coincide every 12. Adding fractions uses the LCM of the denominators. The GCD itself simplifies fractions and appears in hashing and cryptography.\n\n**Mistakes to avoid.** Computing `a * b // gcd` in a language with 64-bit integers: a × b can overflow even when the LCM fits, so divide first. Counting up through multiples. Using floating-point division `/`, which loses precision near 10¹⁸ (Python's `//` on integers is exact)."
+}

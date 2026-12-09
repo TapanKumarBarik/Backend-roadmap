@@ -1,0 +1,41 @@
+{
+  "title": "Concatenate Three Numbers",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/12-arrays-and-maths/README.md",
+  "description": "Write three two-digit numbers one after another in the order that makes the smallest number: equal lengths mean sorted order wins.",
+  "related": [
+    {
+      "slug": "excel-column-number",
+      "why": "Building a number digit by digit, position by position."
+    },
+    {
+      "slug": "smallest-xor",
+      "why": "Another \"arrange the digits for the smallest value\" problem, in binary."
+    },
+    {
+      "slug": "leap-year-iii",
+      "why": "Another short problem from the same day."
+    }
+  ],
+  "statement": "Write `smallest_concatenation(A, B, C)`. `A`, `B` and `C` are two-digit numbers (from 10 to 99). Writing all three one after another, in some order, makes a six-digit number. Return the smallest number you can make this way, as an `int`.\n\n**Examples**\n\n```python\nsmallest_concatenation(10, 20, 30)   # 102030\nsmallest_concatenation(55, 54, 53)   # 535455\nsmallest_concatenation(99, 12, 99)   # 129999\n```",
+  "starter": "def smallest_concatenation(A, B, C):\n    \"\"\"The smallest number made by writing A, B and C in some order.\"\"\"\n    ...\n",
+  "tests": [
+    "assert smallest_concatenation(10, 20, 30) == 102030",
+    "assert smallest_concatenation(55, 54, 53) == 535455",
+    "assert smallest_concatenation(99, 12, 99) == 129999, \"two equal numbers\"",
+    "assert smallest_concatenation(11, 11, 11) == 111111",
+    "assert smallest_concatenation(30, 10, 20) == 102030, \"any order in, sorted out\"",
+    "assert smallest_concatenation(91, 19, 50) == 195091",
+    "assert type(smallest_concatenation(10, 20, 30)) is int, \"return a number, not a string\"",
+    "from itertools import permutations\nvalues = [10, 11, 19, 20, 55, 90, 91, 99]",
+    "assert all(smallest_concatenation(a, b, c) == min(int(f\"{x}{y}{z}\") for x, y, z in permutations((a, b, c))) for a in values for b in values for c in values), \"every triple from eight values, against all six orders\""
+  ],
+  "hints": [
+    "There are only six orders. But think about which order must win: all three numbers have two digits, so the first one fills the two most significant digits.",
+    "Comparing two orders of the same three two-digit numbers is like comparing words of the same length: the one with the smaller first part is smaller. So the smallest number should go first, then the next.",
+    "Sort the three numbers; the answer is `a * 10000 + b * 100 + c` for the sorted `a <= b <= c`."
+  ],
+  "solution": "def smallest_concatenation(A, B, C):\n    a, b, c = sorted([A, B, C])        # equal lengths: sorted order wins\n    return a * 10000 + b * 100 + c     # each number fills two digits\n",
+  "explanation": "**The idea.** Writing x then y gives `x × 10^(digits of y) + y`. When all the numbers have the same number of digits, every order gives a six-digit number whose first two digits are the first number, the next two the second, and so on. The smallest such number puts the smallest value first, then the next smallest: sorted order. The answer is `a × 10000 + b × 100 + c`.\n\n**When the lengths differ.** Sorting by value no longer works: for 3, 30 and 34, sorted order gives 33034, but 30334 is smaller. Sort with the rule \"x goes before y when the string x + y is smaller than y + x\" instead; it gives 30, 3, 34. This is the comparator behind the classic \"largest number\" and \"smallest number\" problems.\n\n**Complexity.** O(1) here; O(k log k) comparisons for k numbers.\n\n**Where it is used.** Building IDs and keys from fixed-width parts (a date as year, month and day; a sort key from several fixed-width fields), where the joined value orders the same way as the parts in turn.\n\n**Mistakes to avoid.** Returning the joined string instead of a number. Multiplying by 10 instead of 100 per two-digit part. Sorting in decreasing order, which gives the largest number."
+}

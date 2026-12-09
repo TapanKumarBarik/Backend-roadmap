@@ -1,0 +1,45 @@
+{
+  "title": "Find if Two Rectangles Overlap",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/12-arrays-and-maths/README.md",
+  "description": "Decide whether two axis-aligned rectangles share a positive area: their x ranges and their y ranges must both overlap.",
+  "related": [
+    {
+      "slug": "oop-rectangle-basics",
+      "why": "Rectangles as objects, with their corners and area."
+    },
+    {
+      "slug": "leap-year-iii",
+      "why": "Another rule to turn into one exact condition."
+    },
+    {
+      "slug": "count-close-pairs",
+      "why": "Comparing ranges of values on a line."
+    }
+  ],
+  "statement": "Write `rectangles_overlap(r1, r2)`. Each rectangle has its sides parallel to the axes and is given as `[x1, y1, x2, y2]`: its bottom-left corner `(x1, y1)` and its top-right corner `(x2, y2)`, with `x1 < x2` and `y1 < y2`. Return `True` if the two rectangles share an area greater than 0, and `False` otherwise. Touching along an edge or at a corner does not count.\n\n- The coordinates are whole numbers between `-10**9` and `10**9`.\n\n**Examples**\n\n```python\nrectangles_overlap([0, 0, 4, 3],\n                   [2, 1, 6, 5])   # True\nrectangles_overlap([0, 0, 2, 2],\n                   [2, 0, 4, 2])   # False\n```\n\nThe second pair only shares an edge.",
+  "starter": "def rectangles_overlap(r1, r2):\n    \"\"\"True if the rectangles [x1, y1, x2, y2] share a positive area.\"\"\"\n    ...\n",
+  "tests": [
+    "assert rectangles_overlap([0, 0, 4, 3], [2, 1, 6, 5]) is True",
+    "assert rectangles_overlap([0, 0, 2, 2], [2, 0, 4, 2]) is False, \"they share an edge only\"",
+    "assert rectangles_overlap([0, 0, 2, 2], [2, 2, 3, 3]) is False, \"they share a corner only\"",
+    "assert rectangles_overlap([0, 0, 9, 9], [3, 3, 5, 4]) is True, \"one inside the other\"",
+    "assert rectangles_overlap([3, 3, 5, 4], [0, 0, 9, 9]) is True, \"the other way round\"",
+    "assert rectangles_overlap([0, 0, 2, 2], [5, 0, 7, 2]) is False, \"apart along x\"",
+    "assert rectangles_overlap([0, 0, 2, 2], [0, 5, 2, 7]) is False, \"apart along y\"",
+    "assert rectangles_overlap([0, 0, 10, 1], [4, -5, 5, 5]) is True, \"a cross: no corner inside the other\"",
+    "assert rectangles_overlap([0, 0, 2, 2], [0, 0, 2, 2]) is True, \"the same rectangle\"",
+    "assert rectangles_overlap([-10**9, -10**9, 10**9, 10**9], [0, 0, 1, 1]) is True, \"big coordinates\"",
+    "assert rectangles_overlap([-10**9, -10**9, -1, -1], [-1, -1, 10**9, 10**9]) is False, \"big coordinates, a shared corner\"",
+    "def cells(r):\n    return {(x, y) for x in range(r[0], r[2]) for y in range(r[1], r[3])}\nrects = [[x1, y1, x2, y2] for x1 in range(4) for x2 in range(x1 + 1, 5) for y1 in range(3) for y2 in range(y1 + 1, 4)]",
+    "assert all(rectangles_overlap(a, b) == bool(cells(a) & cells(b)) for a in rects for b in rects), \"all 3,600 pairs of 60 small rectangles, against their unit squares\""
+  ],
+  "hints": [
+    "Look at the shadows of the two rectangles on the x axis: two intervals. If those intervals do not overlap, the rectangles cannot. The same holds for the y axis.",
+    "Two intervals [a1, a2] and [b1, b2] share a length greater than 0 exactly when the larger start is less than the smaller end: `max(a1, b1) < min(a2, b2)`.",
+    "The rectangles overlap when both the x intervals and the y intervals overlap. Use `<`, not `<=`, so that a shared edge (length 0) does not count."
+  ],
+  "solution": "def rectangles_overlap(r1, r2):\n    x1, y1, x2, y2 = r1\n    a1, b1, a2, b2 = r2\n    # the x ranges must overlap, and so must the y ranges\n    return max(x1, a1) < min(x2, a2) and max(y1, b1) < min(y2, b2)\n",
+  "explanation": "**The idea.** An axis-aligned rectangle is an x range times a y range. Two of them share area exactly when their x ranges overlap **and** their y ranges overlap, and the shared part is itself a rectangle: from `max(x1, a1)` to `min(x2, a2)` across and from `max(y1, b1)` to `min(y2, b2)` up. It has positive area when both of those lengths are positive, which is the strict `<` in the solution. Its area is `max(0, w) × max(0, h)` if you need it.\n\n**Complexity.** O(1).\n\n**Where it is used.** Collision checks in games (axis-aligned bounding boxes, AABBs, are the cheap first test before exact shapes), hit testing and layout in user interfaces, map tiles and viewports, and spatial indexes such as R-trees that store bounding boxes.\n\n**Mistakes to avoid.** Checking whether a corner of one rectangle lies inside the other: two rectangles in a cross shape overlap with no corner inside either. Using `<=`, which counts a shared edge or corner as an overlap. Mixing up the order of the four numbers. Checking only one axis."
+}

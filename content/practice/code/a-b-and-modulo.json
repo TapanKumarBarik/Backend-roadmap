@@ -1,0 +1,40 @@
+{
+  "title": "A, B and Modulo",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/12-arrays-and-maths/README.md",
+  "description": "Find the largest M for which A and B leave the same remainder: M must divide A - B, so the answer is |A - B|.",
+  "related": [
+    {
+      "slug": "least-common-multiple",
+      "why": "Another question answered by divisibility."
+    },
+    {
+      "slug": "count-factors",
+      "why": "Every divisor of A - B works; the largest is A - B itself."
+    },
+    {
+      "slug": "divisible-subarray-sums",
+      "why": "Equal remainders mean the difference is divisible, the key step there too."
+    }
+  ],
+  "statement": "Write `largest_modulus(A, B)`. Return the largest whole number `M >= 1` for which `A % M == B % M`.\n\n- `1 <= A, B <= 10**9` and `A != B`.\n- Trying every M from the largest down is far too slow when the answer is small.\n\n**Examples**\n\n```python\nlargest_modulus(1, 2)     # 1\nlargest_modulus(5, 10)    # 5\nlargest_modulus(10, 3)    # 7: both leave 3\n```",
+  "starter": "def largest_modulus(A, B):\n    \"\"\"The largest M with A % M == B % M.\"\"\"\n    ...\n",
+  "tests": [
+    "assert largest_modulus(1, 2) == 1",
+    "assert largest_modulus(5, 10) == 5",
+    "assert largest_modulus(10, 3) == 7, \"10 % 7 == 3 % 7 == 3\"",
+    "assert largest_modulus(10, 5) == 5, \"the order of A and B does not matter\"",
+    "assert largest_modulus(10**9, 1) == 10**9 - 1",
+    "assert largest_modulus(1, 10**9) == 10**9 - 1",
+    "assert largest_modulus(10**9, 10**9 - 2) == 2, \"a small answer for big numbers\"",
+    "assert all(largest_modulus(a, b) == max(M for M in range(1, 100) if a % M == b % M) for a in range(1, 41) for b in range(1, 41) if a != b), \"every pair from 1 to 40\""
+  ],
+  "hints": [
+    "If A and B leave the same remainder when divided by M, what can you say about A - B?",
+    "Write A = q1 × M + t and B = q2 × M + t, with the same remainder t. Then A - B = (q1 - q2) × M: M divides A - B.",
+    "Every divisor of |A - B| works, and no M bigger than |A - B| (which is not 0) can divide it. So the answer is `abs(A - B)`."
+  ],
+  "solution": "def largest_modulus(A, B):\n    # A % M == B % M exactly when M divides A - B\n    return abs(A - B)\n",
+  "explanation": "**The idea.** A and B leave the same remainder when divided by M exactly when M divides their difference: if A = q1·M + t and B = q2·M + t, then A - B = (q1 - q2)·M, and the other way round. The largest number that divides |A - B| is |A - B| itself, which is at least 1 because A ≠ B. In the notation of modular arithmetic, A ≡ B (mod M) means M | (A - B).\n\n**Complexity.** O(1).\n\n**Where it is used.** \"Same remainder means the difference is divisible\" is the step behind counting subarrays with a sum divisible by k (two prefix sums with the same remainder), checking whether two times fall on the same weekday (their day numbers differ by a multiple of 7), and the checksums of ISBNs and bank account numbers.\n\n**Mistakes to avoid.** Returning `A - B` without `abs`, which is negative when A < B. Searching for M with a loop: from the top it can take a billion steps, and from the bottom it finds the smallest M, not the largest. Forgetting that M = 1 always works, which is why the answer is never smaller than 1."
+}

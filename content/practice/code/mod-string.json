@@ -1,0 +1,46 @@
+{
+  "title": "Mod String",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/12-arrays-and-maths/README.md",
+  "description": "Compute a number of up to 100,000 digits, given as a string, modulo B, one digit at a time with (r × 10 + d) mod B.",
+  "related": [
+    {
+      "slug": "divisibility-by-8",
+      "why": "A shortcut for one divisor: the last three digits."
+    },
+    {
+      "slug": "substring-remainder-queries",
+      "why": "The same remainder for many pieces of the number, with prefix remainders."
+    },
+    {
+      "slug": "excel-column-number",
+      "why": "The same left-to-right reading, in base 26."
+    },
+    {
+      "slug": "fast-power",
+      "why": "Powers taken mod m, the other basic tool of modular arithmetic."
+    }
+  ],
+  "statement": "Write `mod_string(s, b)`. `s` is a whole number written in decimal: a string of up to 100,000 digits with no leading zeros (or just `\"0\"`). Return the remainder of that number divided by `b`.\n\n- `1 <= b <= 10**9`.\n- Python's `int(s)` refuses strings longer than 4,300 digits unless that limit is raised, and other languages have no integer type this big. Work with the digits.\n\n**Examples**\n\n```python\nmod_string(\"43535321\", 47)    # 20\nmod_string(\"1234\", 10)        # 4\nmod_string(\"0\", 5)            # 0\n```",
+  "starter": "def mod_string(s, b):\n    \"\"\"The decimal number in s, modulo b.\"\"\"\n    ...\n",
+  "tests": [
+    "assert mod_string(\"43535321\", 47) == 20",
+    "assert mod_string(\"1234\", 10) == 4",
+    "assert mod_string(\"0\", 5) == 0",
+    "assert mod_string(\"7\", 1) == 0, \"everything is divisible by 1\"",
+    "assert mod_string(\"98765432109876543210\", 7) == 3",
+    "assert all(mod_string(str(v), b) == v % b for v in [1, 9, 10, 99, 12345, 10**9, 10**18 + 9, 2**64 - 1] for b in [1, 2, 3, 7, 97, 10**9 - 1, 10**9]), \"small numbers, checked with int\"",
+    "assert mod_string(\"1\" + \"0\" * 99999, 999999937) == pow(10, 99999, 999999937), \"10**99999\"",
+    "assert mod_string(\"7\" * 100000, 10**9 + 7) == 855498948, \"100,000 sevens\"",
+    "assert mod_string(\"9\" * 100000, 9) == 0, \"digit sum 900,000\"",
+    "assert mod_string(\"9\" * 100000, 10**9) == 999999999, \"the last nine digits\""
+  ],
+  "hints": [
+    "Read the number from left to right. Each new digit d turns the number so far, N, into N × 10 + d.",
+    "You only need N mod b, not N. Remainders survive multiplication and addition: (N × 10 + d) mod b = ((N mod b) × 10 + d) mod b.",
+    "`r = (r * 10 + int(ch)) % b` for every digit, starting from `r = 0`. `r` stays below `b`, so `r * 10 + 9` stays below 10¹⁰. O(length of s)."
+  ],
+  "solution": "def mod_string(s, b):\n    r = 0\n    for ch in s:\n        r = (r * 10 + int(ch)) % b    # (N * 10 + d) mod b, from N mod b\n    return r\n",
+  "explanation": "**The idea.** Reading a decimal number left to right, each digit turns the value so far into value × 10 + digit (Horner's rule). Remainders can be taken at any point of a sum or a product without changing the final remainder: (x × 10 + d) mod b = ((x mod b) × 10 + d) mod b. So keep only the remainder `r`, which never exceeds b - 1, and update it with every digit.\n\n**Complexity.** O(n) time for n digits and O(1) extra space. Converting the whole string to a big integer is also possible in Python if you raise the limit with `sys.set_int_max_str_digits`, but the conversion itself costs much more than O(n) for 100,000 digits, and the running remainder works in every language.\n\n**Where it is used.** Check digits of long identifiers: an IBAN bank account number is valid when the number made from it, often 20 to 40 digits long and usually too long for a 64-bit integer, leaves remainder 1 when divided by 97, and that is checked exactly this way, piece by piece. Hashing strings (a polynomial rolling hash is this loop with base 31 or 131 instead of 10). Arithmetic on numbers far beyond machine words, as in cryptography.\n\n**Mistakes to avoid.** `int(s) % b` on a 100,000-digit string (a `ValueError` in recent Python, an overflow elsewhere). Taking the remainder only at the end, which keeps the full number in memory. Starting `r` at 1. Forgetting that `b` can be 1, where every answer is 0."
+}

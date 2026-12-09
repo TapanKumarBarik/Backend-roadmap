@@ -1,0 +1,52 @@
+{
+  "title": "Repeat and Missing Number Array",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/12-arrays-and-maths/README.md",
+  "description": "The numbers 1 to n with one repeated and one missing: find both in O(n) time and O(1) extra memory, with two equations, XOR or the array as its own hash map.",
+  "related": [
+    {
+      "slug": "missing-number",
+      "why": "Only a missing number: one equation is enough."
+    },
+    {
+      "slug": "single-number-iii",
+      "why": "The XOR split by one differing bit, on its own."
+    },
+    {
+      "slug": "first-missing-positive",
+      "why": "The array as its own hash map, with numbers out of range too."
+    },
+    {
+      "slug": "count-duplicates",
+      "why": "Counting repeats with extra memory, the simple way."
+    }
+  ],
+  "statement": "Write `repeat_and_missing(A)`. `A` holds `n` numbers. Each number from 1 to `n` should appear exactly once, but one number appears **twice** and one number does **not appear**. Return `[repeated, missing]`.\n\n- `2 <= n <= 2 * 10**5`, and `A` can be in any order.\n- When your function returns, `A` must hold exactly what it held before. Changing it on the way and putting it back is allowed.\n- Aim for O(n) time and O(1) extra memory: no counting list and no set.\n\n**Examples**\n\n```python\nrepeat_and_missing([3, 1, 2, 5, 3])   # [3, 4]\nrepeat_and_missing([1, 1])            # [1, 2]\n```",
+  "starter": "def repeat_and_missing(A):\n    \"\"\"[the number that appears twice, the number that is missing].\"\"\"\n    ...\n",
+  "tests": [
+    "assert repeat_and_missing([3, 1, 2, 5, 3]) == [3, 4]",
+    "assert repeat_and_missing([1, 1]) == [1, 2], \"n = 2\"",
+    "assert repeat_and_missing([2, 2]) == [2, 1], \"the missing number is 1\"",
+    "assert repeat_and_missing([4, 6, 1, 2, 6, 3]) == [6, 5]",
+    "assert repeat_and_missing([1, 2, 3, 4, 4]) == [4, 5], \"the missing number is n\"",
+    "assert repeat_and_missing([7, 3, 6, 1, 8, 2, 7, 4]) == [7, 5]",
+    "assert repeat_and_missing([5, 5, 4, 3, 2]) == [5, 1], \"the repeated number is n\"",
+    "A = [3, 1, 2, 5, 3]\nrepeat_and_missing(A)",
+    "assert A == [3, 1, 2, 5, 3], \"A holds what it held before\"",
+    "n = 200000\nA = [(i * 7919) % n + 1 for i in range(n)]\nA[A.index(77777)] = 150000\ncopy = A[:]",
+    "assert repeat_and_missing(A) == [150000, 77777], \"n = 200,000, shuffled\"",
+    "assert A == copy, \"n = 200,000: A holds what it held before\"",
+    "A = list(range(1, n + 1))\nA[0] = n",
+    "assert repeat_and_missing(A) == [n, 1], \"n = 200,000: n twice, 1 missing\"",
+    "A = list(range(1, n + 1))\nA[-1] = 1",
+    "assert repeat_and_missing(A) == [1, n], \"n = 200,000: 1 twice, n missing\""
+  ],
+  "hints": [
+    "Call the repeated number r and the missing one m. Compare A with the list 1, 2, ..., n: the sum of A is too big by r - m. That is one equation; you need one more.",
+    "The sum of the squares of A is too big by r² - m² = (r - m)(r + m). Divide by r - m to get r + m. Then r and m follow from their sum and their difference.",
+    "Other O(1)-memory ways: XOR everything in A and 1..n to get r ^ m, then split all the numbers by one bit where r and m differ. Or use A as its own hash map: flip the sign at index v - 1 for each value v; a sign already negative means v is the repeat. Restore the signs afterwards."
+  ],
+  "solution": "def repeat_and_missing(A):\n    n = len(A)\n    d1 = sum(A) - n * (n + 1) // 2                       # r - m\n    d2 = sum(v * v for v in A) - n * (n + 1) * (2 * n + 1) // 6\n    s = d2 // d1                     # r + m, as d2 = (r - m)(r + m)\n    return [(d1 + s) // 2, (s - d1) // 2]\n",
+  "explanation": "**The idea.** Let r be the repeated number and m the missing one. A is the list 1..n with one m replaced by an r. So the sum of A minus 1 + 2 + ... + n = n(n + 1)/2 is r - m, and the sum of the squares of A minus 1² + ... + n² = n(n + 1)(2n + 1)/6 is r² - m² = (r - m)(r + m). Dividing the second difference by the first gives r + m, and r and m are half the sum and half the difference of those two. r and m are different, so r - m is never 0.\n\n**Two other O(1)-memory ways.** **XOR**: XOR every value of A and every number 1..n; pairs cancel and r ^ m remains. Pick a bit where r and m differ (`x & -x`), XOR the numbers with that bit and those without it separately: one group gives r, the other m; check which one is in A. **The array as a hash map**: value v \"owns\" index v - 1. For each v, look at A[|v| - 1]: if it is already negative, v is the repeat; otherwise make it negative. At the end the one index still positive belongs to the missing number. Then make every value positive again, since the caller's list must be unchanged.\n\n**Complexity.** O(n) time and O(1) extra memory for all three. A counting list or a set also gives O(n) time, but O(n) extra memory.\n\n**Where it is used.** Checking a sequence of ticket numbers, invoice numbers or packet sequence numbers for one duplicate and one gap; reconciling a list of IDs against the range it should cover.\n\n**Mistakes to avoid.** Integer overflow in languages with fixed-size integers: the sum of squares reaches about n³/3, 2.7 × 10¹⁵ for n = 200,000, so use 64-bit integers (Python's integers do not overflow). Returning the two numbers in the wrong order. Marking signs in A and forgetting to restore them. Sorting A in place, which changes the caller's list."
+}

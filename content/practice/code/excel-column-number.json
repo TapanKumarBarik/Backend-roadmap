@@ -1,0 +1,46 @@
+{
+  "title": "Excel Column Number",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/12-arrays-and-maths/README.md",
+  "description": "Turn a spreadsheet column title such as AZ or XFD into its number: base 26 with digits 1 to 26 and no zero.",
+  "related": [
+    {
+      "slug": "convert-to-base",
+      "why": "Ordinary base conversion, with a zero digit."
+    },
+    {
+      "slug": "mod-string",
+      "why": "The same left-to-right reading of digits: n * base + digit."
+    },
+    {
+      "slug": "base62-url-shortener",
+      "why": "Another base used for names: 62 symbols for short links."
+    }
+  ],
+  "statement": "Write `excel_column_number(title)`. Spreadsheet columns are named `A`, `B`, ..., `Z`, then `AA`, `AB`, ..., `AZ`, `BA`, ..., `ZZ`, then `AAA`, and so on. Return the number of the column called `title`, counting `A` as 1.\n\n- `title` has 1 to 12 capital letters `A` to `Z`.\n\n**Examples**\n\n```python\nexcel_column_number(\"A\")      # 1\nexcel_column_number(\"Z\")      # 26\nexcel_column_number(\"AA\")     # 27\nexcel_column_number(\"XFD\")    # 16384\n```\n\n`XFD` is the last column of a worksheet in current versions of Excel.",
+  "starter": "def excel_column_number(title):\n    \"\"\"The column number of a title such as \"A\", \"AZ\" or \"XFD\".\"\"\"\n    ...\n",
+  "tests": [
+    "assert excel_column_number(\"A\") == 1",
+    "assert excel_column_number(\"Z\") == 26",
+    "assert excel_column_number(\"AA\") == 27, \"after Z comes AA, not BA\"",
+    "assert excel_column_number(\"AB\") == 28",
+    "assert excel_column_number(\"AZ\") == 52",
+    "assert excel_column_number(\"BA\") == 53, \"BA is not AB: the first letter counts 26 times more\"",
+    "assert excel_column_number(\"ZY\") == 701",
+    "assert excel_column_number(\"ZZ\") == 702",
+    "assert excel_column_number(\"AAA\") == 703",
+    "assert excel_column_number(\"XFD\") == 16384",
+    "assert excel_column_number(\"FXSHRXW\") == 2147483647, \"seven letters: 2**31 - 1\"",
+    "assert excel_column_number(\"Z\" * 12) == sum(26**k for k in range(1, 13)), \"twelve Zs\"",
+    "def title_of(n):\n    s = \"\"\n    while n:\n        n, d = divmod(n - 1, 26)\n        s = chr(65 + d) + s\n    return s",
+    "assert all(excel_column_number(title_of(k)) == k for k in range(1, 20001)), \"every column from 1 to 20,000\""
+  ],
+  "hints": [
+    "Read the title from left to right, as you would read a decimal number: each new letter makes the number so far 26 times bigger, plus the value of the letter.",
+    "The letters are digits from 1 to 26: `A` is 1 and `Z` is 26. `ord(ch) - ord(\"A\") + 1` gives that value. There is no digit 0, which is why `Z` is 26 and `AA` comes next.",
+    "`n = n * 26 + (ord(ch) - ord(\"A\") + 1)` for every letter, starting from `n = 0`. O(length of the title)."
+  ],
+  "solution": "def excel_column_number(title):\n    n = 0\n    for ch in title:\n        n = n * 26 + (ord(ch) - ord(\"A\") + 1)   # A = 1, ..., Z = 26\n    return n\n",
+  "explanation": "**The idea.** A column title is a number in base 26, read left to right like a decimal number: each new letter multiplies what came before by 26 and adds the letter's value. The twist is the digits: they run from 1 (`A`) to 26 (`Z`), with no zero. So `Z` is 26, `AA` is 1 × 26 + 1 = 27, and `XFD` is 24 × 676 + 6 × 26 + 4 = 16384. This is called **bijective base 26**.\n\n**The other direction.** From a number to a title, subtract 1 before each division: `n, d = divmod(n - 1, 26)` gives the last letter `chr(ord(\"A\") + d)`. Forgetting the `- 1` is the classic bug: it turns 26 into \"A@\" or \"BZ\" instead of \"Z\".\n\n**Complexity.** O(L) for a title of L letters.\n\n**Where it is used.** Spreadsheet column names (A1 notation in Excel, Google Sheets and LibreOffice), and the same scheme for naming things in sequence without a zero: generated labels, short codes, licence-plate style series.\n\n**Mistakes to avoid.** Using `ord(ch) - ord(\"A\")`, which makes `A` worth 0 and every title one off per position. Reading the letters right to left with the multiplier in the wrong place, which swaps `AB` and `BA`. Treating the title as base 27."
+}
