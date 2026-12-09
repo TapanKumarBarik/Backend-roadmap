@@ -1,0 +1,48 @@
+{
+  "title": "Count the Open Doors",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/13-basics-of-maths-2/README.md",
+  "description": "Monkeys and doors: monkey k toggles every k-th door. Only doors with an odd number of divisors stay open, the perfect squares.",
+  "related": [
+    {
+      "slug": "integer-square-root",
+      "why": "The exact square root of a big number, without floating point."
+    },
+    {
+      "slug": "count-factors",
+      "why": "Divisors come in pairs: the same idea, counted."
+    },
+    {
+      "slug": "is-prime",
+      "why": "Another question about divisors, answered up to the square root."
+    }
+  ],
+  "statement": "Write `open_doors(n)`. A corridor has `n` closed doors, numbered 1 to `n`. Then `n` monkeys walk down it one after another: monkey `k` toggles every door whose number is a multiple of `k`, opening it if it is closed and closing it if it is open. How many doors are open after the last monkey?\n\n- `1 <= n <= 10**18`: far too many doors to simulate.\n\n**Examples**\n\n```python\nopen_doors(10)    # 3: doors 1, 4 and 9\nopen_doors(100)   # 10\n```",
+  "starter": "def open_doors(n):\n    \"\"\"How many of the n doors are open after n monkeys have passed.\"\"\"\n    ...\n",
+  "tests": [
+    "assert open_doors(1) == 1",
+    "assert open_doors(2) == 1",
+    "assert open_doors(3) == 1, \"door 2 is toggled by monkeys 1 and 2, door 3 by 1 and 3\"",
+    "assert open_doors(4) == 2, \"door 4: monkeys 1, 2 and 4, an odd number\"",
+    "assert open_doors(10) == 3",
+    "assert open_doors(15) == 3",
+    "assert open_doors(16) == 4",
+    "assert open_doors(100) == 10",
+    "assert open_doors(1000) == 31",
+    "def sim(n):\n    d = [False] * (n + 1)\n    for k in range(1, n + 1):\n        for j in range(k, n + 1, k):\n            d[j] = not d[j]\n    return sum(d)",
+    "assert all(open_doors(n) == sim(n) for n in range(1, 301)), \"every n up to 300, simulated\"",
+    "assert open_doors(10**12) == 10**6",
+    "assert open_doors(10**18) == 10**9",
+    "assert open_doors(10**18 - 1) == 999999999, \"int(n ** 0.5) rounds up to 10^9 here: use an exact integer square root\"",
+    "assert open_doors(999999998000000001) == 999999999, \"(10^9 - 1) squared\"",
+    "assert open_doors(999999999999999999) == 999999999"
+  ],
+  "hints": [
+    "Follow one door, say door 12. Which monkeys touch it? Exactly the monkeys whose number divides 12: 1, 2, 3, 4, 6 and 12. The door ends open if it was toggled an odd number of times.",
+    "Divisors come in pairs: i and d / i. The only way to have an odd number of divisors is a divisor that pairs with itself, i × i = d. So the open doors are the perfect squares 1, 4, 9, 16, ... up to n.",
+    "Count the squares up to n: that is the integer square root of n. Use `math.isqrt(n)`, which is exact; `int(n ** 0.5)` goes through a float and is off by one for some n near 10¹⁸."
+  ],
+  "solution": "import math\n\ndef open_doors(n):\n    # door d stays open exactly when d has an odd number of divisors,\n    # that is when d is a perfect square\n    return math.isqrt(n)\n",
+  "explanation": "**The idea.** Door d is toggled once by every monkey whose number divides d, so its final state depends only on how many divisors d has: odd means open. Divisors pair up as i and d / i, and the two are different unless i × i = d. So every number has an even number of divisors except the perfect squares, which have one unpaired divisor, their square root. The open doors are 1, 4, 9, ..., and there are ⌊√n⌋ of them.\n\n**Exact square roots.** For n up to 10¹⁸, `n ** 0.5` is a float with 53 bits of precision, and for n = 10¹⁸ - 1 it rounds to exactly 10⁹, so `int(n ** 0.5)` says 10⁹ when the answer is 999,999,999. `math.isqrt(n)` works on integers and is always exact.\n\n**Complexity.** O(log n) for the integer square root, against O(n log n) toggles for the simulation, about 4 × 10¹⁹ for n = 10¹⁸.\n\n**Where it is used.** The pairing of divisors is why trial division only needs to test up to √n, and why counting divisors runs to √n. Puzzles like this one are common warm-ups because the simulation is easy to write and the insight makes it unnecessary.\n\n**Mistakes to avoid.** Simulating. Counting divisors for every door, which is still O(n√n). Floating-point square roots for large n. Off-by-one: door n itself counts if n is a square."
+}

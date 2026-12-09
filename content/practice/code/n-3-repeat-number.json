@@ -1,0 +1,55 @@
+{
+  "title": "N/3 Repeat Number",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/13-basics-of-maths-2/README.md",
+  "description": "Find the value that appears more than n/3 times, in one pass and O(1) extra memory: Boyer-Moore voting with two candidates.",
+  "related": [
+    {
+      "slug": "majority-element",
+      "why": "More than n/2 times: the same voting with one candidate."
+    },
+    {
+      "slug": "top-k-frequent-elements",
+      "why": "The most frequent values when memory is not limited."
+    },
+    {
+      "slug": "count-min-sketch",
+      "why": "Approximate counts of frequent items in a stream, in fixed memory."
+    },
+    {
+      "slug": "count-duplicates",
+      "why": "Counting repeats with a dictionary, the simple way."
+    }
+  ],
+  "statement": "Write `repeat_more_than_third(A)`. Return the value that appears **more than** `len(A) / 3` times in `A`. At most two values can do that; if two do, return the smaller one. If no value does, return `-1`.\n\n- `1 <= len(A) <= 2 * 10**5` and `1 <= A[i] <= 10**9`.\n- Aim for O(n) time and O(1) extra memory: no dictionary and no sorting.\n\n**Examples**\n\n```python\nrepeat_more_than_third([1, 2, 3, 1, 1])   # 1\nrepeat_more_than_third([1, 2, 3, 4])      # -1\nrepeat_more_than_third([5, 9, 5, 9])      # 5\n```\n\nIn the last example both 5 and 9 appear twice, more than 4 / 3 times, and 5 is the smaller.",
+  "starter": "def repeat_more_than_third(A):\n    \"\"\"The value seen more than len(A) / 3 times, or -1.\"\"\"\n    ...\n",
+  "tests": [
+    "assert repeat_more_than_third([1, 2, 3, 1, 1]) == 1",
+    "assert repeat_more_than_third([1, 2, 3, 4]) == -1, \"no value appears more than 4/3 times\"",
+    "assert repeat_more_than_third([5, 9, 5, 9]) == 5, \"two values qualify: the smaller one\"",
+    "assert repeat_more_than_third([7]) == 7, \"one value: 1 > 1/3\"",
+    "assert repeat_more_than_third([8, 3]) == 3, \"two values, each 1 > 2/3: the smaller\"",
+    "assert repeat_more_than_third([1, 1, 2, 2, 3, 3]) == -1, \"exactly n/3 is not more than n/3\"",
+    "assert repeat_more_than_third([4, 4, 1, 2, 3]) == 4, \"2 > 5/3\"",
+    "assert repeat_more_than_third([1, 1, 2, 2, 2]) == 1, \"1 twice and 2 three times out of 5: both are more than 5/3\"",
+    "assert repeat_more_than_third([2, 1, 1, 3, 3, 4, 3]) == 3, \"3 appears 3 times out of 7\"",
+    "assert repeat_more_than_third([3, 3, 4, 2, 4, 4, 2, 4, 4]) == 4",
+    "assert repeat_more_than_third([1, 2, 1, 2, 3, 4, 1, 2]) == 1, \"1 and 2 both appear 3 times out of 8\"",
+    "assert repeat_more_than_third([1, 2, 1, 2, 3, 4, 5, 6, 1, 2]) == -1, \"3 times out of 10 is not more than 10/3\"",
+    "assert repeat_more_than_third([9, 9, 9, 1, 2, 3, 4, 5, 6]) == -1, \"3 times out of 9 is exactly n/3\"",
+    "n = 200000\nA = [123456789 if i % 3 == 0 else i + 1 for i in range(n)]",
+    "assert repeat_more_than_third(A) == 123456789, \"n = 200,000: 66,667 copies, spread out\"",
+    "A = [123456789 if i % 3 == 0 and i < n - 2 else i + 1 for i in range(n)]",
+    "assert repeat_more_than_third(A) == -1, \"n = 200,000: 66,666 copies is not enough\"",
+    "A = [7 if i % 5 < 2 else 3 if i % 5 < 4 else i + 10 for i in range(n)]",
+    "assert repeat_more_than_third(A) == 3, \"n = 200,000: 7 and 3 both 80,000 times\""
+  ],
+  "hints": [
+    "How many different values can each appear more than n/3 times? If three did, they would need more than n items together. So there are at most two answers: two candidates are enough.",
+    "Keep two candidates with a count each. A value equal to a candidate adds 1 to its count; a value that fits an empty slot (count 0) takes it; any other value removes one vote from **both** candidates, as if three different values left the list together. A value with more than n/3 copies survives that.",
+    "After the pass the two candidates are only suspects. Count each of them in a second pass and keep those with `3 * count > len(A)`; return the smaller, or `-1`."
+  ],
+  "solution": "def repeat_more_than_third(A):\n    c1, n1, c2, n2 = None, 0, None, 0\n    for v in A:\n        if v == c1:\n            n1 += 1\n        elif v == c2:\n            n2 += 1\n        elif n1 == 0:\n            c1, n1 = v, 1\n        elif n2 == 0:\n            c2, n2 = v, 1\n        else:\n            n1, n2 = n1 - 1, n2 - 1      # v, c1 and c2 cancel\n    found = [c for c in (c1, c2)\n             if c is not None and 3 * A.count(c) > len(A)]\n    return min(found) if found else -1\n",
+  "explanation": "**The idea.** At most two values can appear more than n/3 times, because three of them would need more than n items. The Boyer-Moore voting algorithm for a majority (more than n/2) keeps one candidate and cancels it against any different value. Here keep **two** candidates: a value matching one of them adds a vote; a value that fits an empty slot starts a new candidate; any other value cancels one vote from each, so three different values are removed together. Every cancellation removes three items, at most one of them a copy of a given value, so a value with more than n/3 copies cannot be cancelled away completely and ends as one of the candidates.\n\n**Check the suspects.** The pass guarantees that every true answer is a candidate, not that every candidate is an answer: in `[1, 2, 3, 4]` the candidates are 4 and 2, and neither qualifies. A second pass counts the (at most two) candidates.\n\n**Complexity.** O(n) time, two passes, and O(1) extra memory. A dictionary of counts is simpler and also O(n), but uses O(n) memory.\n\n**Where it is used.** Finding heavy hitters in a stream you can read only once with little memory: the most active IP addresses on a busy link, the hottest keys in a cache, the most frequent search terms. The general version keeps k - 1 counters to find every value above n/k (the Misra-Gries algorithm).\n\n**Mistakes to avoid.** Skipping the second pass and returning a candidate that only survived. Using `>=` instead of `>`: exactly n/3 is not enough. Checking \"fits an empty slot\" before \"matches a candidate\", which can put the same value in both slots. Returning the first candidate instead of the smaller."
+}

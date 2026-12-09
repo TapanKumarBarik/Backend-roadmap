@@ -1,0 +1,213 @@
+{
+  "title": "Basics of maths 2: modular arithmetic, voting and puzzles",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/13-basics-of-maths-2/README.md",
+  "description": "The rules of arithmetic mod m and why 10^9 + 7, fast modular power, cycles of last digits, Boyer-Moore voting for more than n/2 and n/3, magic numbers from binary, and the classic interview puzzles: doors, the circle, the last ball, the spider's web and boys and girls.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which of these is always equal to (a × b) mod m, for positive whole numbers?",
+      "options": [
+        { "id": "a", "text": "(a mod m) × (b mod m)" },
+        { "id": "b", "text": "(a mod m) × b" },
+        { "id": "c", "text": "((a mod m) + (b mod m)) mod m" },
+        { "id": "d", "text": "((a mod m) × (b mod m)) mod m" }
+      ],
+      "answer": ["d"],
+      "explanation": "Reducing the factors first is allowed, but the product of two remainders can still be as large as (m - 1)², so it needs one more mod at the end. Example: a = b = 6, m = 7: (6 × 6) mod 7 = 1, while 6 × 6 = 36."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does the expression -7 % 3 give in JavaScript (and in C and Java)?",
+      "options": [
+        { "id": "a", "text": "-1" },
+        { "id": "b", "text": "2" },
+        { "id": "c", "text": "1" },
+        { "id": "d", "text": "-2" }
+      ],
+      "answer": ["a"],
+      "explanation": "These languages keep the sign of the left-hand number: -7 = 3 × (-2) - 1. Python gives 2, because its % always has the sign of the divisor: -7 = 3 × (-3) + 2. To get the 0..m-1 remainder in JavaScript, write ((x % m) + m) % m."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Division works like multiplication: (a / b) mod m equals ((a mod m) / (b mod m)) mod m.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Take a = 12, b = 4, m = 8: 12 / 4 = 3, but (12 mod 8) / (4 mod 8) = 4 / 4 = 1. Dividing mod m needs a modular inverse, a number that undoes multiplication by b, and it exists only when b and m share no factor. That comes later, in Advanced DSA."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do so many problems ask for the answer mod 1,000,000,007?",
+      "options": [
+        { "id": "a", "text": "It is a power of 2, so the remainder is a bit mask" },
+        { "id": "b", "text": "Every number below it is prime" },
+        { "id": "c", "text": "It is prime, and the product of two remainders below it fits in a 64-bit integer" },
+        { "id": "d", "text": "It makes every remainder even" }
+      ],
+      "answer": ["c"],
+      "explanation": "Remainders are below 10⁹ + 7, so the sum of two fits in a signed 32-bit integer and the product of two, about 10¹⁸, fits in a signed 64-bit integer (below 9.2 × 10¹⁸). Being prime means every non-zero remainder has an inverse, so division works too."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Fast (square-and-multiply) power computes a^e mod m. Roughly how many squarings does it need for e = 10¹⁸?",
+      "options": [
+        { "id": "a", "text": "10¹⁸" },
+        { "id": "b", "text": "About 10⁹" },
+        { "id": "c", "text": "18" },
+        { "id": "d", "text": "About 60" }
+      ],
+      "answer": ["d"],
+      "explanation": "One squaring per bit of e, and 10¹⁸ has 60 bits (2⁶⁰ is about 1.15 × 10¹⁸). Each 1 bit adds one multiplication into the result, so at most about 120 multiplications in all."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the last digit of 3^2026?",
+      "options": [
+        { "id": "a", "text": "3" },
+        { "id": "b", "text": "9" },
+        { "id": "c", "text": "7" },
+        { "id": "d", "text": "1" }
+      ],
+      "answer": ["b"],
+      "explanation": "The last digits of 3, 3², 3³, 3⁴ are 3, 9, 7, 1, and then the cycle repeats. 2026 = 4 × 506 + 2, so 3^2026 is on the second step of the cycle: 9."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Boyer-Moore voting runs on [2, 2, 1, 1, 1, 2, 2]. Which candidate is left, and is it the majority?",
+      "options": [
+        { "id": "a", "text": "2, and it is the majority: 4 of 7" },
+        { "id": "b", "text": "1, and it is not a majority" },
+        { "id": "c", "text": "2, but the check rejects it" },
+        { "id": "d", "text": "No candidate is left" }
+      ],
+      "answer": ["a"],
+      "explanation": "Counts: 2 (1), 2 (2), 1 (1), 1 (0), then 1 becomes the candidate (1), 2 cancels it (0), and the last 2 becomes the candidate (1). The check counts four 2s out of seven, more than 3.5, so 2 is the majority."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Without a second pass that counts the candidate, Boyer-Moore voting can report a value that is not a majority.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The pass guarantees only that a majority, if there is one, survives. On [1, 2, 3] the last candidate is 3, which appears once out of three. When the problem promises a majority exists, the second pass can be skipped."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "At most how many different values can each appear more than n/4 times in a list of n values?",
+      "options": [
+        { "id": "a", "text": "1" },
+        { "id": "b", "text": "2" },
+        { "id": "c", "text": "3" },
+        { "id": "d", "text": "4" }
+      ],
+      "answer": ["c"],
+      "explanation": "Four such values would need more than 4 × n/4 = n items. So three candidates are enough: the n/k version of voting keeps k - 1 candidates (the Misra-Gries algorithm)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Magic numbers are sums of distinct powers 5, 25, 125, ... in increasing order. What is the 6th one?",
+      "options": [
+        { "id": "a", "text": "130" },
+        { "id": "b", "text": "150" },
+        { "id": "c", "text": "155" },
+        { "id": "d", "text": "625" }
+      ],
+      "answer": ["b"],
+      "explanation": "6 is 110 in binary: no 5, one 25, one 125. 25 + 125 = 150. The list starts 5, 25, 30, 125, 130, 150, 155, 625."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "50 closed doors; monkey k toggles every door whose number is a multiple of k, for k = 1 to 50. How many doors are open at the end?",
+      "options": [
+        { "id": "a", "text": "5" },
+        { "id": "b", "text": "10" },
+        { "id": "c", "text": "25" },
+        { "id": "d", "text": "7" }
+      ],
+      "answer": ["d"],
+      "explanation": "A door is toggled once per divisor of its number, and only perfect squares have an odd number of divisors. The squares up to 50 are 1, 4, 9, 16, 25, 36 and 49: seven doors."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "10 people stand in a circle; counting from person 1, every second person leaves. Who is left?",
+      "options": [
+        { "id": "a", "text": "5" },
+        { "id": "b", "text": "1" },
+        { "id": "c", "text": "9" },
+        { "id": "d", "text": "3" }
+      ],
+      "answer": ["a"],
+      "explanation": "10 = 8 + 2, so L = 2 and the survivor is 2L + 1 = 5. By hand: 2, 4, 6, 8, 10 leave, then 3, 7, 1, 9, and 5 is left."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A bag holds 9 white and 4 black balls. Take out two: if they are the same colour put in one black, if different put the white one back. What colour is the last ball?",
+      "options": [
+        { "id": "a", "text": "Black, always" },
+        { "id": "b", "text": "It depends on the order of the draws" },
+        { "id": "c", "text": "White, always" },
+        { "id": "d", "text": "The bag always ends empty" }
+      ],
+      "answer": ["c"],
+      "explanation": "Every move takes away two whites or none, so the number of whites stays odd: it can never reach 0. Each move also takes one ball out of the bag in total, so the bag ends with one ball, and it must be white."
+    },
+    {
+      "id": "q14",
+      "type": "multiple",
+      "text": "Red, green and blue balls: take out two of different colours and put in two of the third colour. From which starting counts (red, green, blue) can the bag NEVER end with every ball the same colour? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "(1, 2, 3)" },
+        { "id": "b", "text": "(13, 15, 17)" },
+        { "id": "c", "text": "(4, 7, 10)" },
+        { "id": "d", "text": "(2, 2, 5)" }
+      ],
+      "answer": ["a", "b"],
+      "explanation": "Every move changes each count by -1 or +2, so the differences between counts change by 0 or ±3: the counts mod 3 keep their differences. One colour means two counts of 0, equal mod 3. (1, 2, 3) and (13, 15, 17) leave three different remainders mod 3, so that never happens. (4, 7, 10) and (2, 2, 5) can: from (2, 2, 5), two moves on red and green give (0, 0, 9)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A spider's web doubles in size every day and covers a window on day 30. Two such spiders start together, and their webs together double every day. On which day is the window covered?",
+      "options": [
+        { "id": "a", "text": "Day 15" },
+        { "id": "b", "text": "Day 29" },
+        { "id": "c", "text": "Day 30" },
+        { "id": "d", "text": "Day 28" }
+      ],
+      "answer": ["b"],
+      "explanation": "Two webs start at twice the size of one, which is where one web is after one day of doubling. So the pair is always one day ahead of the single spider and finishes on day 29, not day 15: doubling, not adding, is what grows the web."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In a country every family has children until its first boy, then stops. Each birth is a boy or a girl with probability 1/2. What is the ratio of boys to girls in the long run?",
+      "options": [
+        { "id": "a", "text": "More boys, since every family has a boy" },
+        { "id": "b", "text": "More girls, since some families have many girls" },
+        { "id": "c", "text": "It depends on the largest family size" },
+        { "id": "d", "text": "About equal" }
+      ],
+      "answer": ["d"],
+      "explanation": "Every birth is a fair coin flip, whatever rule decides whether a family tries again, so half of all births are boys. Per family: one boy, and on average 1/2 + 1/4 + 1/8 + ... = 1 girl."
+    }
+  ]
+}

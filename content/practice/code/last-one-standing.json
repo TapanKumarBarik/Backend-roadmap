@@ -1,0 +1,47 @@
+{
+  "title": "Last One Standing",
+  "topic": "math-and-bits",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/13-basics-of-maths-2/README.md",
+  "description": "n people in a circle, every k-th leaves: find the last one for n up to a million and k up to a billion, with the Josephus recurrence.",
+  "related": [
+    {
+      "slug": "queue-using-two-stacks",
+      "why": "Simulating a circle needs a queue; this problem needs none."
+    },
+    {
+      "slug": "rotate-array",
+      "why": "Rotating by k positions: the same \"mod the size\" step."
+    },
+    {
+      "slug": "count-the-open-doors",
+      "why": "Another puzzle where a formula replaces a hopeless simulation."
+    }
+  ],
+  "statement": "Write `last_survivor(n, k)`. `n` people stand in a circle, numbered 1 to `n`. Counting starts at person 1 and goes around the circle; the `k`-th person counted leaves, and counting starts again from the next person. Return the number of the last person left.\n\n- `1 <= n <= 10**6` and `1 <= k <= 10**9`.\n- An online-assessment problem: removing people from a list costs O(n) per removal, about 10¹² steps for a million people, and stepping round the circle k places at a time is worse. Build the answer for 1 person, then 2, then 3, up to n.\n\n**Examples**\n\n```python\nlast_survivor(7, 3)    # 4: 3, 6, 2, 7, 5, 1 leave\nlast_survivor(100, 2)  # 73\nlast_survivor(5, 1)    # 5: people leave in order\n```",
+  "starter": "def last_survivor(n, k):\n    \"\"\"The number (1..n) of the last one left when every k-th leaves.\"\"\"\n    ...\n",
+  "tests": [
+    "assert last_survivor(7, 3) == 4",
+    "assert last_survivor(100, 2) == 73",
+    "assert last_survivor(5, 1) == 5, \"k = 1: everyone leaves in order\"",
+    "assert last_survivor(1, 1) == 1",
+    "assert last_survivor(1, 10**9) == 1, \"one person is always the survivor\"",
+    "assert last_survivor(2, 2) == 1",
+    "assert last_survivor(2, 3) == 2",
+    "assert last_survivor(41, 3) == 31, \"the classic: 41 people, every third\"",
+    "assert last_survivor(10, 10**9) == 6, \"k much larger than n\"",
+    "def sim(n, k):\n    people, i = list(range(1, n + 1)), 0\n    while len(people) > 1:\n        i = (i + k - 1) % len(people)\n        people.pop(i)\n    return people[0]",
+    "assert all(last_survivor(n, k) == sim(n, k) for n in range(1, 40) for k in range(1, 12)), \"every n < 40 and k < 12, simulated\"",
+    "assert last_survivor(1000, 7) == sim(1000, 7)",
+    "assert last_survivor(10**6, 2) == 951425, \"k = 2: 10^6 = 2^19 + 475712, so 2 * 475712 + 1\"",
+    "assert last_survivor(10**6, 10**9) == 642255, \"n = 10^6, k = 10^9\"",
+    "assert last_survivor(999983, 123456789) == 105905, \"n = 999,983, k = 123,456,789\""
+  ],
+  "hints": [
+    "Number the people from 0 instead of 1. Suppose you already know the survivor's position, s, in a circle of size - 1 people. In a circle of size people, the first to leave is at position (k - 1) % size, and counting restarts right after them.",
+    "After that first removal, the remaining size - 1 people form a circle that starts k places further on (mod size). So the survivor among size people is at (s + k) % size, where s is the survivor's position among size - 1.",
+    "Start with pos = 0 for one person, then `for size in range(2, n + 1): pos = (pos + k) % size`, and return pos + 1. O(n) time, O(1) memory, and k can be as large as you like."
+  ],
+  "solution": "def last_survivor(n, k):\n    pos = 0                          # 0-based survivor of a circle of 1\n    for size in range(2, n + 1):\n        pos = (pos + k) % size       # one more person, k places shift\n    return pos + 1\n",
+  "explanation": "**The idea.** This is the Josephus problem. Number the seats 0 to size - 1. In a circle of size people the first to leave is at (k - 1) % size, and the counting restarts at the next seat, k % size. The size - 1 people left form a smaller circle of the same kind, only with its seat 0 at k % size. So if s is the survivor's seat in a circle of size - 1, the survivor's seat in a circle of size is (s + k) % size. Start from a circle of one person, s = 0, and grow it to n: n - 1 steps of one addition and one remainder each.\n\n**k = 2 has a closed form.** Write n = 2^a + L with 0 <= L < 2^a: the survivor is 2L + 1 (1-based). After L people have left, 2^a remain and the count starts at person 2L + 1, and in a circle of a power of 2 the person the count starts with always survives. In binary, the answer is n with its top bit moved to the bottom: 100 = 1100100 becomes 1001001 = 73.\n\n**Complexity.** O(n) time and O(1) memory, independent of k. A list simulation is O(n²) for small k (each removal shifts the list), and stepping k places at a time is O(n × k). A balanced tree or a Fenwick tree simulation is O(n log n), more code for the same answer.\n\n**Where it is used.** Round-robin elimination and counting-out games, which is where the puzzle comes from (the historian Flavius Josephus); circular buffers and token rings, where \"k places further, mod the size\" is the everyday step; and as a model for turning a simulation into a recurrence on the problem size.\n\n**Mistakes to avoid.** Simulating with a list for n = 10⁶. Mixing 0-based and 1-based numbering: the recurrence is 0-based, so add 1 at the end. Using `(pos + k) % n` with the final n at every step instead of the current size. Starting the loop at size 1, which shifts every answer."
+}

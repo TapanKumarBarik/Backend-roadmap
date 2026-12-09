@@ -1,0 +1,54 @@
+{
+  "title": "Last Digit of a Power",
+  "topic": "math-and-bits",
+  "difficulty": "intermediate",
+  "module": "sde-program/02-problem-solving-foundations-1/13-basics-of-maths-2/README.md",
+  "description": "The last digit of a^b for numbers with 100,000 digits: last digits of powers repeat every 4, so only b mod 4 matters.",
+  "related": [
+    {
+      "slug": "mod-string",
+      "why": "A remainder of a number too long to hold, digit by digit."
+    },
+    {
+      "slug": "divisibility-by-8",
+      "why": "Only the last digits matter: here the last two give b mod 4."
+    },
+    {
+      "slug": "fast-power",
+      "why": "Raising to a power in O(log n) steps."
+    }
+  ],
+  "statement": "Write `last_digit_of_power(a, b)`. `a` and `b` are whole numbers written in decimal, as strings of up to 100,000 digits with no leading zeros. Return the last digit of a raised to the power b, as an `int`.\n\n- `a` may be `\"0\"`; `b` is at least `\"1\"`.\n- a^b can have far more digits than there are atoms in the universe. Python's `int()` also refuses strings longer than 4,300 digits by default.\n\n**Examples**\n\n```python\nlast_digit_of_power(\"7\", \"2\")    # 9: 7^2 = 49\nlast_digit_of_power(\"12\", \"5\")   # 2: 248832\nlast_digit_of_power(\"2027\",\n                    \"98765432109876543210\")  # 9\n```",
+  "starter": "def last_digit_of_power(a, b):\n    \"\"\"The last digit of a**b, for a and b given as decimal strings.\"\"\"\n    ...\n",
+  "tests": [
+    "assert last_digit_of_power(\"7\", \"2\") == 9",
+    "assert last_digit_of_power(\"12\", \"5\") == 2",
+    "assert last_digit_of_power(\"2027\", \"98765432109876543210\") == 9",
+    "assert last_digit_of_power(\"0\", \"1\") == 0, \"0^1 = 0\"",
+    "assert last_digit_of_power(\"0\", \"100\") == 0",
+    "assert last_digit_of_power(\"10\", \"3\") == 0",
+    "assert last_digit_of_power(\"5\", \"12345\") == 5",
+    "assert last_digit_of_power(\"6\", \"999\") == 6",
+    "assert last_digit_of_power(\"1\", \"7\") == 1",
+    "assert last_digit_of_power(\"2\", \"4\") == 6, \"b mod 4 = 0 means the fourth step of the cycle, not 2^0\"",
+    "assert last_digit_of_power(\"3\", \"8\") == 1",
+    "assert last_digit_of_power(\"4\", \"1\") == 4",
+    "assert last_digit_of_power(\"4\", \"2\") == 6",
+    "assert last_digit_of_power(\"9\", \"3\") == 9",
+    "assert last_digit_of_power(\"8\", \"100\") == 6",
+    "assert last_digit_of_power(\"2\", \"1\") == 2",
+    "assert all(last_digit_of_power(str(x), str(y)) == pow(x, y, 10) for x in range(0, 60) for y in range(1, 60)), \"every a < 60 and b < 60\"",
+    "a = \"3\" * 99999 + \"7\"\nb = \"1\" * 99998 + \"34\"",
+    "assert last_digit_of_power(a, b) == 9, \"100,000-digit numbers: 7^(... 34), and 34 mod 4 = 2\"",
+    "b = \"9\" * 99999 + \"6\"",
+    "assert last_digit_of_power(\"2\" * 100000, b) == 6, \"2^(... 96), and 96 mod 4 = 0\"",
+    "assert last_digit_of_power(\"8\" + \"0\" * 99999, \"5\" * 100000) == 0, \"a ends in 0\""
+  ],
+  "hints": [
+    "The last digit of a product depends only on the last digits of the factors. So only the last digit of a matters. Write out the last digits of d, d², d³, ... for d = 2: 2, 4, 8, 6, 2, 4, 8, 6, ...",
+    "For every last digit the pattern repeats with a cycle of length 1, 2 or 4, and all of those divide 4. So only b mod 4 matters. And b mod 4 depends only on the last two digits of b, because 100 is a multiple of 4.",
+    "Let d = the last digit of a and k = (the last two digits of b) mod 4. The answer is the last digit of d^(k + 4): adding 4 keeps you on the same step of the cycle and avoids d^0 when k is 0. `pow(d, k + 4, 10)`."
+  ],
+  "solution": "def last_digit_of_power(a, b):\n    d = int(a[-1])                  # only the last digit of a matters\n    k = int(b[-2:]) % 4             # b mod 4, as 100 is a multiple of 4\n    return pow(d, k + 4, 10)        # same step of the cycle, never d^0\n",
+  "explanation": "**The idea.** Two facts from modular arithmetic. First, the last digit of a product depends only on the last digits of the factors, so a^b mod 10 is d^b mod 10 where d is a's last digit. Second, the last digits of d, d², d³, ... repeat: with a cycle of length 1 for 0, 1, 5 and 6, length 2 for 4 and 9, and length 4 for 2, 3, 7 and 8. Every cycle length divides 4, so d^b and d^(b + 4) end in the same digit, and only b mod 4 matters. b mod 4 is (the last two digits of b) mod 4, because b = 100q + (last two digits) and 100 is divisible by 4.\n\n**The k = 0 trap.** When b is a multiple of 4, the right step of the cycle is the fourth, d⁴, not d⁰ = 1: 2⁴ ends in 6. Using exponent k + 4 (4 to 7) is always on the correct step and is never 0.\n\n**Complexity.** O(1): two characters of b and one character of a are read. Even reading the whole strings once would be fine; computing a^b is not.\n\n**Where it is used.** Cycles of powers mod m are the heart of modular exponentiation in cryptography (Euler's theorem says a^φ(m) ≡ 1 mod m when a and m share no factor), and of \"last digits\" and \"what day of the week\" questions. The same \"only the last digits matter\" rule is the divisibility test for 4 and 8.\n\n**Mistakes to avoid.** `int(a) ** int(b)`: impossible. `int(b) % 4` on a 100,000-digit string: a `ValueError` in recent Python. `pow(d, int(b[-2:]) % 4, 10)` without the + 4, which turns every multiple of 4 into 1 (or `0^0 = 1` for a ending in 0)."
+}

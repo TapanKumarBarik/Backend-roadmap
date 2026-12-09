@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 660,
-    "exists": 100
+    "todo": 658,
+    "exists": 102
   },
   "problems": [
     {
@@ -942,8 +942,8 @@
       ],
       "description": "Find any element that appears more than N/3 times in the array (or -1) in O(1) extra space.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "n-3-repeat-number",
+      "status": "exists"
     },
     {
       "slug": "noble-integer",
@@ -7186,8 +7186,8 @@
       "companies": [],
       "description": "A magic number is a sum of distinct powers of 5; find the Nth magic number (use the binary representation of N).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "find-nth-magic-number",
+      "status": "exists"
     },
     {
       "slug": "fizzbuzz",

@@ -1,0 +1,51 @@
+{
+  "title": "Find nth Magic Number",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/02-problem-solving-foundations-1/13-basics-of-maths-2/README.md",
+  "description": "Sums of distinct powers of 5, in order: the n-th one is the binary digits of n read with the weights 5, 25, 125, ...",
+  "related": [
+    {
+      "slug": "convert-to-base",
+      "why": "Writing a number in another base, digit by digit."
+    },
+    {
+      "slug": "number-of-1-bits",
+      "why": "Reading the bits of a number one at a time."
+    },
+    {
+      "slug": "counting-bits",
+      "why": "More patterns hidden in the binary digits of 0..n."
+    },
+    {
+      "slug": "power-of-two",
+      "why": "Another question answered by the bits of n."
+    }
+  ],
+  "statement": "Write `nth_magic_number(n)`. A **magic number** is a power of 5 (5, 25, 125, ...) or a sum of **distinct** powers of 5, using 5¹ and higher (1 = 5⁰ is not used). In increasing order they are 5, 25, 30, 125, 130, 150, 155, 625, ... Return the `n`-th magic number, counting from 1.\n\n- `1 <= n <= 10**9`. The answer can be above 10²¹; Python's integers hold it exactly.\n\n**Examples**\n\n```python\nnth_magic_number(1)    # 5\nnth_magic_number(3)    # 30 = 25 + 5\nnth_magic_number(13)   # 755 = 625 + 125 + 5\n```",
+  "starter": "def nth_magic_number(n):\n    \"\"\"The n-th sum of distinct powers of 5 (5, 25, 125, ...).\"\"\"\n    ...\n",
+  "tests": [
+    "assert nth_magic_number(1) == 5",
+    "assert nth_magic_number(2) == 25, \"25 comes before 25 + 5\"",
+    "assert nth_magic_number(3) == 30",
+    "assert nth_magic_number(4) == 125",
+    "assert nth_magic_number(5) == 130",
+    "assert nth_magic_number(7) == 155, \"5 + 25 + 125\"",
+    "assert nth_magic_number(8) == 625",
+    "assert nth_magic_number(13) == 755",
+    "assert nth_magic_number(1000) == 12203750",
+    "assert [nth_magic_number(n) for n in range(1, 11)] == [5, 25, 30, 125, 130, 150, 155, 625, 630, 650]",
+    "powers = [5**i for i in range(1, 11)]\nsums = sorted(sum(p for i, p in enumerate(powers) if m >> i & 1) for m in range(1, 1 << 10))",
+    "assert [nth_magic_number(n) for n in range(1, 1 << 10)] == sums, \"the first 1,023 magic numbers, by brute force\"",
+    "assert nth_magic_number(2**29) == 5**30, \"a single power: 5^30\"",
+    "assert nth_magic_number(2**30 - 1) == sum(5**i for i in range(1, 31)), \"thirty powers together\"",
+    "assert nth_magic_number(10**9) == 1156688312713876953125, \"n = 10^9\""
+  ],
+  "hints": [
+    "Building a magic number is a yes/no choice for each power: use 5 or not, use 25 or not, and so on. What other way of writing numbers is a yes/no choice per position?",
+    "Binary. And the order matches: a higher power of 5 outweighs all the lower ones together (5 + 25 + ... + 5^k < 5^(k+1)), just as a higher bit outweighs all the lower bits. So the n-th magic number uses exactly the powers where n has a 1 bit.",
+    "Walk the bits of n from the lowest, with a weight that starts at 5 and is multiplied by 5 each step: `if n & 1: total += weight`, then `n >>= 1` and `weight *= 5`. O(log n) steps."
+  ],
+  "solution": "def nth_magic_number(n):\n    total, weight = 0, 5             # bit i of n stands for 5^(i + 1)\n    while n > 0:\n        if n & 1:\n            total += weight\n        n >>= 1\n        weight *= 5\n    return total\n",
+  "explanation": "**The idea.** Each magic number is a set of powers of 5: for each of 5, 25, 125, ..., use it or not. Write that choice as bits, lowest power first, and every magic number becomes a binary number, and every positive binary number a magic number. The order agrees too: 5 + 25 + ... + 5^k = (5^(k+1) - 5) / 4 is less than 5^(k+1), so a higher power outweighs all lower ones, exactly as a higher bit outweighs all lower bits. So the n-th magic number is n written in binary and read as if its digits were in base 5, with weights 5, 25, 125, ... instead of 1, 2, 4, ...\n\n**Complexity.** O(log n) steps: about 30 for n up to 10⁹. Generating the magic numbers in order with a heap or by brute force over subsets would take at least O(n) and is hopeless for n = 10⁹.\n\n**Where it is used.** The same \"bits of n as choices\" idea enumerates every subset of a set (bit masks), and reading one number's digits in another base is how base conversion works. Sums of distinct powers of 4, listed the same way, form the Moser-de Bruijn sequence.\n\n**Mistakes to avoid.** Starting the weight at 1 (5⁰), which gives 1, 5, 6, 25, ... Reading the bits from the highest down with the weights in the wrong order. Using floating-point powers, which lose exactness past 2⁵³."
+}
