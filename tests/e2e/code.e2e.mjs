@@ -381,6 +381,50 @@ test('a Python example in a lesson can be run on the spot and edited, and one th
   await other.context.close();
 });
 
+/** The first SDE lecture example in JavaScript that can be run and is followed by the output it prints: { url, code, output }. */
+function anSdeJavaScriptExample() {
+  const root = path.join(CONTENT_ROOT, 'sde-program');
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : e.name === 'README.md' ? [path.join(dir, e.name)] : []));
+  for (const file of walk(root).sort()) {
+    const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+    for (const [, code, output] of text.matchAll(/```javascript\n([\s\S]*?)```\n\n```text\n([\s\S]*?)```/g)) {
+      if (!isRunnable('javascript', code) || code.split('\n').length > 30) continue;
+      return { url: `/sde-program/${path.relative(root, path.dirname(file)).split(path.sep).join('/')}/`, code, output };
+    }
+  }
+  throw new Error('no SDE lecture has such an example');
+}
+
+test('a JavaScript example in a lecture runs on the spot under the real CSP, prints what the lecture shows, and a runaway one is stopped without breaking the page', async () => {
+  const example = anSdeJavaScriptExample();
+  const { context, page, problems, goto } = await open(example.url);
+  await goto();
+  const found = page.locator('.tab-pane[data-lang="JavaScript"] .codeblock', { has: page.locator('.cb-run') }).filter({ hasText: example.code.trim().split('\n')[0].trim().replace(/\s+/g, ' ') }).first(); // the page shows the text with its runs of spaces collapsed
+  await found.waitFor({ state: 'attached' });
+  await found.evaluate((el) => { el.setAttribute('data-e2e', 'js-example'); el.closest('.tabs').querySelector('.tab-btn[data-lang="JavaScript"]').click(); }); // a lecture opens on its Python tab
+  const block = page.locator('[data-e2e="js-example"]'); // the example changes when it is edited, so it is found by this mark from here on
+  await block.locator('.cb-run').click();
+  await block.locator('.cb-out .cb-out-pre').waitFor({ timeout: 60000 });
+  assert.equal((await block.locator('.cb-out-pre').innerText()).trim(), example.output.trim(), 'it prints what the lecture shows under it');
+
+  const write = async (code) => {
+    await block.locator('pre > code').click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.insertText(code);
+  };
+  await block.locator('.cb-edit').click();
+  await block.locator('pre > code[contenteditable]').waitFor();
+  await write('function f() { return f() + 1 }\nf()');
+  await block.locator('.cb-run').click();
+  await page.waitForFunction((el) => /stack/i.test(el.querySelector('.cb-out')?.textContent || ''), await block.elementHandle(), { timeout: 30000 });
+  assert.match(await block.locator('.cb-out').innerText(), /stack overflow|ran out of stack/i, 'a program that never stops calling itself ends with a message');
+  await write('console.log(6 * 7)');
+  await block.locator('.cb-run').click();
+  await page.waitForFunction((el) => /^42\s*$/.test(el.querySelector('.cb-out-pre')?.textContent || ''), await block.elementHandle(), { timeout: 30000 });
+  assert.deepEqual(real(problems.filter((p) => !/Aborted\(/.test(p))), [], 'nothing the browser or the policy objected to');
+  await context.close();
+});
+
 test('a problem suggests related problems: the ones its file picks, with why, then more of its topic; a card opens its problem', async () => {
   const slug = 'base62-url-shortener';
   const own = practiceContent.code[slug];

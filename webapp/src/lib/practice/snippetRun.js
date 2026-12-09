@@ -1,9 +1,13 @@
-// Running a Python example in a lesson, on the spot: Run, Edit (the example can be changed and run again), Reset and Clear. It works on the DOM of the code
+// Running an example in a lesson, on the spot: Run, Edit (the example can be changed and run again), Reset and Clear. It works on the DOM of the code
 // block that enhanceContent drew, from one click handler for the whole lesson (lib/markdown/contentClicks.js handleRunClick), and is its own chunk, loaded
-// the first time one of those buttons is pressed. The Python is the one of the practice screens (lib/practice/pyRunner.js).
+// the first time one of those buttons is pressed. Python is run by the one of the practice screens (lib/practice/pyRunner.js), JavaScript by its own worker
+// (lib/practice/jsRunner.js), Cypher by its own (lib/practice/cypherRunner.js).
 import '../../styles/snippet.css';
 import { runSnippet } from './pyRunner.js';
-import { RUN } from '../../config/code.js';
+import { runJsSnippet } from './jsRunner.js';
+import { RUN, JS_RUNNER } from '../../config/code.js';
+
+const JS_LANGUAGES = new Set(['javascript', 'js']);
 
 const originals = new WeakMap(); // the code of a block as it was written ({ html, text }), for Reset
 
@@ -47,6 +51,7 @@ function show(panel, { text = '', html = '', note = '', error = false }) {
 
 /** What to tell a reader about an error Python reported, in plain words where there is a plain reason. */
 function explain(error, line) {
+  if (/^Stopped:/.test(error)) return line ? `${error} (${RUN.line(line)})` : error;
   const missing = /^(?:ModuleNotFoundError|ImportError): No module named '([^'.]+)/.exec(error);
   if (missing) return RUN.missing(missing[1]);
   if (/^EOFError/.test(error)) return RUN.input;
@@ -60,7 +65,8 @@ async function run(block) {
   const panel = panelOf(block);
   button.disabled = true;
   button.textContent = RUN.running;
-  show(panel, { note: lang === 'cypher' ? 'Running Cypher on OpenAlex sample graph…' : `${RUN.starting} ${RUN.startingNote}` });
+  const javascript = JS_LANGUAGES.has(lang);
+  show(panel, { note: lang === 'cypher' ? 'Running Cypher on OpenAlex sample graph…' : javascript ? `${JS_RUNNER.starting} ${JS_RUNNER.startingNote}` : `${RUN.starting} ${RUN.startingNote}` });
   try {
     if (lang === 'cypher') {
       const [{ runCypherQuery }, { renderCypherOutputHtml }] = await Promise.all([
@@ -78,12 +84,13 @@ async function run(block) {
       }
       return;
     }
-    const result = await runSnippet({ code: code.textContent });
+    const result = javascript ? await runJsSnippet({ code: code.textContent }) : await runSnippet({ code: code.textContent });
     if (result.error) show(panel, { text: result.stdout, note: explain(result.error, result.line), error: true });
     else show(panel, { text: result.stdout, note: result.stdout ? '' : RUN.noOutput });
   } catch (err) {
     const kind = err && err.kind;
-    show(panel, { error: true, note: kind === 'timeout' ? RUN.timeout(Math.round(RUN.timeoutMs / 1000)) : kind === 'stack' ? RUN.stack : kind === 'unsupported' ? RUN.unsupported : RUN.broken });
+    const words = javascript ? JS_RUNNER : RUN;
+    show(panel, { error: true, note: kind === 'timeout' ? RUN.timeout(Math.round(words.timeoutMs / 1000)) : kind === 'stack' ? words.stack : kind === 'unsupported' ? words.unsupported : words.broken });
   } finally {
     button.disabled = false;
     button.textContent = RUN.run;

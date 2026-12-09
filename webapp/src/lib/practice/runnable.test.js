@@ -22,5 +22,32 @@ test('an example that needs a package, or is not a program, or is not Python, ha
   assert.equal(isRunnable('python', '# only a comment\n'), false);
   assert.equal(isRunnable('bash', 'echo hi'), false);
   assert.equal(isRunnable('', 'print(1)'), false, 'a block with no language is not assumed to be Python');
-  assert.equal(isRunnable('javascript', 'console.log(1)'), false);
+  assert.equal(isRunnable('typescript', 'console.log(1)'), false);
+});
+
+test('a JavaScript example runs when it needs nothing but the language', () => {
+  assert.equal(isRunnable('javascript', 'console.log(1 + 2)'), true);
+  assert.equal(isRunnable('js', 'const big = 2n ** 64n;\nconsole.log(big.toLocaleString("en-US"))'), true);
+  assert.equal(isRunnable('javascript', 'function process(items) { return items.length; }\nconsole.log(process([1, 2]))'), true, 'a function that is called process is not Node\'s process');
+  assert.equal(isRunnable('javascript', 'console.log("use require( or fetch( or await here")\n// setTimeout(f, 1)'), true, 'words in a string or a comment do not count');
+});
+
+test('a JavaScript example that needs Node, the page, the network, a timer or await has no Run button', () => {
+  for (const code of [
+    'const fs = require("fs");',
+    'import x from "y";',
+    'export const a = 1;',
+    'console.log(process.argv)',
+    'document.title = "x"',
+    'localStorage.setItem("a", 1)',
+    'fetch("/api")',
+    'setTimeout(() => console.log(1), 10)',
+    'async function f() { await g(); }',
+    'console.table([1, 2])',
+    'console.log(performance.now())',
+    'console.log(new Intl.NumberFormat("en-US").format(1))',
+    'console.log(structuredClone({ a: 1 }))',
+    '// only a comment\n',
+    '> console.log(1)\n1'
+  ]) assert.equal(isRunnable('javascript', code), false, code);
 });

@@ -156,6 +156,18 @@ export const RUN = {
   unsupported: 'This browser cannot run Python here: it needs WebAssembly and web workers.'
 };
 
+// A JavaScript example in a lesson runs in QuickJS, in a worker of its own (lib/practice/jsRunner.js, public/runner/js-worker.js).
+export const JS_RUNNER = {
+  worker: '/runner/js-worker.js',
+  timeoutMs: 10000, // the engine stops a program after 8 seconds (public/runner/js-core.js); this ends the worker if that did not work
+  idleStopMs: 60000, // the worker is ended this long after the last example finished
+  starting: 'Starting JavaScript…',
+  startingNote: 'The first run downloads the JavaScript engine (about 0.5 MB), once.',
+  stack: 'JavaScript ran out of stack space: the example calls itself too many times, or nests too deeply.',
+  broken: 'The JavaScript runner could not start. Check your connection and try again.',
+  unsupported: 'This browser cannot run JavaScript here: it needs WebAssembly and web workers.'
+};
+
 // One coding problem: the statement, the editor, the tests and what they say.
 // The words of the SQL problems: the checks, the tables beside the problem, the result table, and what is said when a result is not the expected one.
 export const SQL = {

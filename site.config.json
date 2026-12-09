@@ -552,8 +552,8 @@
     }
   },
   "runner": {
-    "_about": "Which examples in a lesson get a Run button (webapp/src/lib/practice/runnable.js): a block in one of these languages that imports only these modules, all of which the Python of the browser runner (Pyodide) has. A package from outside the standard library is not there, so an example that needs one has no button rather than one that fails.",
-    "languages": ["python", "py"],
+    "_about": "Which examples in a lesson get a Run button (webapp/src/lib/practice/runnable.js): a block in one of these languages that needs nothing the browser runner lacks. Python runs in Pyodide: it imports only the modules below, all of which Pyodide has, and a package from outside the standard library is not there. JavaScript runs in QuickJS (WebAssembly, no network, page, storage or timers): an example that uses a browser or Node API (fetch, require, import, timers, Intl, await) is not runnable. Either way an example the runner cannot run has no button rather than one that fails.",
+    "languages": ["python", "py", "javascript", "js"],
     "modules": "__future__ abc argparse array ast base64 binascii bisect calendar cmath collections colorsys contextlib copy csv dataclasses datetime decimal difflib enum fractions functools gc gzip hashlib heapq hmac html inspect io itertools json keyword logging math numbers operator os pathlib pprint queue random re secrets shlex statistics string struct sys textwrap time timeit traceback types typing unicodedata unittest urllib uuid warnings weakref zlib"
   },
   "sdeProgram": {

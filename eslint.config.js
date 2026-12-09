@@ -14,7 +14,7 @@ export default [
   {
     // Built output, installed packages, local state, and the curricula (Markdown, plus a few code samples that are
     // teaching material, not part of this project). Pyodide, which the practice screens run Python with, is vendored as it was released.
-    ignores: ['dist/', '**/node_modules/', 'screenshots/', '.wrangler/', 'content/', '_work_files_ignore/', 'webapp/public/runner/pyodide-*/', 'webapp/public/runner/sqljs-*/']
+    ignores: ['dist/', '**/node_modules/', 'screenshots/', '.wrangler/', 'content/', '_work_files_ignore/', 'webapp/public/runner/pyodide-*/', 'webapp/public/runner/sqljs-*/', 'webapp/public/runner/quickjs-*/']
   },
 
   js.configs.recommended,
@@ -95,9 +95,14 @@ export default [
   },
 
   {
-    // The Python runner of the practice screens is a module worker: its own scope, with `self`, `fetch` and `URL` but no DOM.
-    files: ['webapp/public/runner/py-worker.js'],
+    // The Python runner of the practice screens and the JavaScript runner of the lessons are module workers: their own scope, with `self`, `fetch` and `URL` but no DOM.
+    files: ['webapp/public/runner/py-worker.js', 'webapp/public/runner/js-worker.js'],
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: globals.worker }
+  },
+  {
+    // js-core.js runs in that worker and under Node (scripts/lib/jsSandbox.mjs); both have WebAssembly.
+    files: ['webapp/public/runner/js-core.js'],
+    languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: { WebAssembly: 'readonly' } }
   },
 
   {
