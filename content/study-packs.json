@@ -130,6 +130,14 @@
           ]
         },
         {
+          "id": "llm-evaluation-handbook",
+          "title": "LLM Evaluation Handbook",
+          "summary": "From your first eval to production monitoring: error analysis and datasets, code checks and LLM judges (with bias tests and validation), offline and online evals, benchmarks, contamination and leaderboards, choosing a model with paired statistics, RAG retriever and generator evals, the RAG triad and G-Eval, safety and red teaming, latency and cost, regression gates in CI, tracing with OpenTelemetry, and agent evals. Runnable Python throughout; updated December 2026.",
+          "files": [
+            { "kind": "book", "title": "LLM Evaluation Handbook", "file": "llm-evaluation-handbook.pdf", "pages": 113 }
+          ]
+        },
+        {
           "id": "ai-engineer-interview-playbook",
           "title": "AI Engineer Interview Playbook",
           "summary": "For AI and GenAI engineer roles, from screen call to offer: 350 interview questions with strong answers, follow-ups and red flags, 117 rapid-fire drills, 60 real-world scenarios, an 80-term Azure bank, eight whiteboard system designs, coding exercises, a STAR story bank and a four-week plan.",
