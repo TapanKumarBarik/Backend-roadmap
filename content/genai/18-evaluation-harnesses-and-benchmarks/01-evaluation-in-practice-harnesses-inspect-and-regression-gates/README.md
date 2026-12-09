@@ -51,6 +51,9 @@ The change is evaluated on a frozen question set by a harness, which writes one 
 
 Module 00 used `lm-evaluation-harness`, which runs a named benchmark task on a model. Inspect, built by the UK AI Security Institute and Meridian Labs ("a framework for frontier AI evaluations", in the words of its documentation), is organised around your own task instead. They write different logs, and both can feed the same gate:
 
+> [!note]
+> **Tooling in late 2026.** Both harnesses here are open source and unaffected by this year's changes elsewhere: OpenAI's hosted Evals product [shut down on 30 November 2026](https://community.openai.com/t/deprecation-notice-evals-will-be-shut-down-on-november-30th-2026/1385537) (OpenAI's [migration guide](https://developers.openai.com/cookbook/examples/evaluation/moving-from-openai-evals-to-promptfoo) moves those evals to Promptfoo configs), Promptfoo [joined OpenAI](https://promptfoo.dev/blog/promptfoo-joining-openai) in March 2026 and stays open source, and Langfuse [joined ClickHouse](https://langfuse.com/blog/joining-clickhouse) in January 2026. A gate built on your own logs, as in this module, survives any one vendor leaving.
+
 | | `lm-evaluation-harness` | Inspect |
 | :--- | :--- | :--- |
 | **Unit of work** | A task (a YAML file) run on a model | A `Task`: a dataset, a solver and a scorer |

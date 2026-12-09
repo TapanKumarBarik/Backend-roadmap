@@ -23,7 +23,7 @@ In a traditional microservice, a `200 OK` in 120 ms with zero exceptions means t
 | **Token Accounting** | Recording `input_tokens`, `output_tokens`, `cached_tokens`, and `reasoning_tokens` per span | 3,200 input + 450 output tokens billed at model-specific rates |
 | **TTFT (Time to First Token)** | Elapsed time from request send to the first streamed SSE chunk | 380 ms (user-perceived responsiveness) |
 | **TPOT / ITL** | Time Per Output Token / Inter-Token Latency across streamed chunks | 18 ms/token (~55 tokens/s reading speed) |
-| **OTel GenAI Conventions** | Standardized OpenTelemetry attribute names (`gen_ai.*`) for vendor-neutral telemetry | `gen_ai.system = "openai"`, `gen_ai.request.model = "gpt-4o"` |
+| **OTel GenAI Conventions** | Standardized OpenTelemetry attribute names (`gen_ai.*`) for vendor-neutral telemetry | `gen_ai.provider.name = "openai"`, `gen_ai.request.model = "gpt-4o"` |
 | **Prompt/Response Capture** | Opt-in, PII-scrubbed logging of prompt templates, variables, and completions | Stored in object storage, linked by `trace_id`, never raw in metrics |
 | **Cost Attribution** | Mapping token usage + embedding + vector DB + reranker costs to `tenant_id` / `feature` | Tenant A spent $142.80 today on `support-copilot` |
 | **Not** | Storing unredacted user prompts in Prometheus labels or running LLM-as-a-judge inline on 100% of traffic | High-cardinality metric explosion + doubled latency |
@@ -192,7 +192,7 @@ Note the critical detail for streaming: many providers (OpenAI, vLLM, Anthropic)
 
 ## 9. Top Mitigations
 
-1. **Adopt OpenTelemetry GenAI semantic conventions (`gen_ai.*`)** so you can switch between Langfuse, Arize Phoenix, Datadog, or Grafana Tempo without rewriting instrumentation.
+1. **Adopt OpenTelemetry GenAI semantic conventions (`gen_ai.*`)** so you can switch between Langfuse, Arize Phoenix, Datadog, or Grafana Tempo without rewriting instrumentation. Since `v1.42.0` (June 2026) they live in their own repository, [`semantic-conventions-genai`](https://github.com/open-telemetry/semantic-conventions-genai), and are still marked *Development*, so pin the version you emit.
 2. **Enforce an AI Gateway** (LiteLLM, Envoy AI Gateway, or internal proxy) that injects `traceparent`, normalizes token usage headers, and enforces per-tenant budgets centrally.
 3. **Always request usage on streams** (`stream_options.include_usage = true`) and compute fallback token counts with `tiktoken` if a stream aborts mid-flight.
 4. **Use tail-based sampling** in the OTel Collector: keep 100% of errors, high-latency ($>p_{95}$), high-token ($>10\text{K}$), and guardrail-flagged traces; sample healthy traces at 2–5%.
@@ -429,7 +429,7 @@ public static class GenAiTelemetry
         var sw = Stopwatch.StartNew();
         long? ttftMs = null;
 
-        activity?.SetTag("gen_ai.system", "openai");
+        activity?.SetTag("gen_ai.provider.name", "openai");
         activity?.SetTag("gen_ai.request.model", model);
         activity?.SetTag("app.feature", feature);
 
@@ -538,7 +538,7 @@ TTFT (Time to First Token) measures prefill + network + queue time before the us
 <summary><strong>Q3: What are OpenTelemetry GenAI semantic conventions? [BASIC]</strong></summary>
 
 **Answer:**
-A standardized set of attribute and metric names (`gen_ai.system`, `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`) defined by OpenTelemetry so any backend (Langfuse, Datadog, Grafana Tempo) can parse LLM traces without vendor lock-in.
+A standardized set of attribute and metric names (`gen_ai.provider.name`, formerly `gen_ai.system`; `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`) defined by OpenTelemetry so any backend (Langfuse, Datadog, Grafana Tempo) can parse LLM traces without vendor lock-in.
 </details>
 
 <details>

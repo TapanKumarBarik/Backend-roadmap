@@ -680,7 +680,7 @@ Your CI pipeline executes `2,000` eval samples per PR at `\$0.020`/judge call (`
 ## Further Reading & Sources
 
 - [Anthropic Engineering: Demystifying Evals for AI Agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents) — layering code-based deterministic graders with model-based and human graders.
-- [OpenAI Evals (`openai/evals`)](https://github.com/openai/evals) — built-in deterministic `Match`, `Includes`, and `JSON` assertion patterns.
+- [OpenAI Evals (`openai/evals`)](https://github.com/openai/evals) — the open-source repository; OpenAI's hosted Evals product shut down on 30 November 2026 and its [migration guide](https://developers.openai.com/cookbook/examples/evaluation/moving-from-openai-evals-to-promptfoo) moves those evals to Promptfoo assertions — built-in deterministic `Match`, `Includes`, and `JSON` assertion patterns.
 - [Hamel Husain: Your AI Product Needs Evals](https://hamel.dev/blog/posts/evals/) — practical advice on using fast unit assertions for objective invariants before deploying LLM judges.
 - [Python Standard Library: `ast` — Abstract Syntax Trees](https://docs.python.org/3/library/ast.html) — official documentation for safe syntax parsing and static AST traversal.
 - [Python Standard Library: `sqlite3`](https://docs.python.org/3/library/sqlite3.html) — lightweight in-memory relational fixture execution for deterministic text-to-SQL evals.

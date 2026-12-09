@@ -44,6 +44,9 @@ flowchart TD
 
 Using vendor-neutral OpenTelemetry GenAI semantic conventions allows any OTLP-compatible backend (Jaeger, Honeycomb, Datadog, Arize Phoenix, Langfuse, Grafana Tempo) to compute latency, cost, and error breakdowns consistently:
 
+> [!note]
+> **Updated December 2026.** With semantic-conventions `v1.42.0` (12 June 2026) every `gen_ai.*` attribute, metric, event and span moved out of the main repository into its own, [`open-telemetry/semantic-conventions-genai`](https://github.com/open-telemetry/semantic-conventions-genai), and all of them are still at stability level *Development*: names can change, so pin the convention version your instrumentation emits. Two renames catch people: `gen_ai.system` is now `gen_ai.provider.name`, and `gen_ai.usage.prompt_tokens` / `completion_tokens` are now `input_tokens` / `output_tokens`. Prompt and completion content is not captured unless you opt in. On the backend side, Langfuse [joined ClickHouse](https://langfuse.com/blog/joining-clickhouse) in January 2026 and stays open source and self-hostable.
+
 | Attribute Key | Span Type | Example Value | Engineering Purpose |
 | :--- | :--- | :--- | :--- |
 | **`gen_ai.operation.name`** | All GenAI spans | `"invoke_agent"`, `"chat"`, `"embeddings"`, `"execute_tool"` | Standardized operation classification across providers |

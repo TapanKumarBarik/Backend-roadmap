@@ -38,7 +38,25 @@ flowchart TD
 | **`MMLU`** | Hendrycks et al. (`arXiv:2009.03300`) | 57-subject 4-choice MCQ | Broad academic trivia & exam recall | Log-prob MCQ `A/B/C/D` scoring ignores multi-turn synthesis, JSON adherence, and abstention |
 | **`GSM8K`** | Cobbe et al. (`arXiv:2110.14168`) | Grade-school math word problems | Multi-step arithmetic reasoning | Small static test set (`1,319` items) heavily contaminated & sensitive to number/name perturbations |
 | **`HumanEval`** | Chen et al. (`arXiv:2107.03374`) | Standalone Python function synthesis | Single-file algorithmic coding (`pass@k`) | `164` isolated problems ignore multi-file repo context, API dependencies, and security hygiene |
-| **`Chatbot Arena`** | Chiang et al. (`arXiv:2403.04132`) | Blind crowdsourced pairwise A/B Elo | General conversational appeal | Strongly favors verbosity, markdown polish, and sycophancy over terse factual or tool precision |
+| **`Chatbot Arena`** (renamed LMArena, now **Arena**) | Chiang et al. (`arXiv:2403.04132`) | Blind crowdsourced pairwise A/B Elo | General conversational appeal | Strongly favors verbosity, markdown polish, and sycophancy over terse factual or tool precision |
+
+### What Changed in 2025–2026
+
+> [!note]
+> **Updated December 2026.** The benchmarks above are the classic ones; at the frontier they are now saturated (`GSM8K` is near `99%`, `MMLU` in the low `90s`), so the public scoreboards moved on:
+>
+> - **Arena.** Chatbot Arena became LMArena in 2025 and, on 28 January 2026, simply **Arena** at `arena.ai`. The method is unchanged: blind pairwise votes fitted with Bradley-Terry, with a *style control* view that discounts length and markdown.
+> - **Artificial Analysis Intelligence Index v4** (January 2026) dropped three saturated tests (`MMLU-Pro`, `AIME 2025`, `LiveCodeBench`) and added `GDPval-AA` (real office work, scored by pairwise Elo), `AA-Omniscience` (penalises confident wrong answers) and `CritPt` (unpublished physics research problems). It keeps `Humanity's Last Exam`, `GPQA Diamond`, `τ²-Bench Telecom`, `Terminal-Bench Hard`, `SciCode`, `IFBench` and `AA-LCR`. Patch v4.1.1 (August 2026) swapped some LLM graders, a reminder that a leaderboard score depends on its judge.
+> - **Leaderboards can be gamed by who gets to test privately.** *The Leaderboard Illusion* (Singh et al., 2025) found that Meta tested 27 private variants on Arena before the Llama 4 release and that a few large providers received far more battle data than open-weight models.
+>
+> The lesson of this module does not change: read a public number as a shortlist filter, then decide with your own private suite.
+
+| Era | Saturated (do not use to rank frontier models) | Still separating models in 2026 |
+| :--- | :--- | :--- |
+| Knowledge | `MMLU`, `MMLU-Pro`, `HellaSwag` | `Humanity's Last Exam`, `GPQA Diamond` |
+| Math | `GSM8K`, `MATH`, `AIME 2025` | `FrontierMath`, `CritPt` |
+| Code | `HumanEval`, `LiveCodeBench` | `SWE-bench Pro`, `Terminal-Bench` |
+| Agents and work | — | `τ²-Bench`, `GDPval` |
 
 ### 4 Structural Reasons Public Leaderboards Fail to Predict Production
 
@@ -596,6 +614,10 @@ A newly fine-tuned model jumps from `76%` to `96%` on `GSM8K`, yet fails simple 
 - [Training Verifiers to Solve Math Word Problems / GSM8K (Cobbe et al., 2021)](https://arxiv.org/abs/2110.14168) — multi-step grade-school arithmetic benchmark.
 - [Evaluating Large Language Models Trained on Code / HumanEval (Chen et al., 2021)](https://arxiv.org/abs/2107.03374) — standalone Python function synthesis benchmark.
 - [Chatbot Arena: An Open Platform for Evaluating LLMs by Human Preference (Chiang et al., 2024)](https://arxiv.org/abs/2403.04132) — crowdsourced blind pairwise evaluation and Bradley-Terry Elo modeling.
+- [Artificial Analysis Intelligence Index v4.1.1](https://artificialanalysis.ai/articles/artificial-analysis-intelligence-index-v4-1-1) — the patch notes for the v4 index and its graders.
+- [The Batch: Artificial Analysis replaces saturated benchmarks (January 2026)](https://www.deeplearning.ai/the-batch/independent-ai-testing-authority-turns-from-saturated-knowledge-benchmarks-to-harder-business-tests) — which tests left index v4 and which joined.
+- [LMArena is now Arena (28 January 2026)](https://arena.ai/blog/lmarena-is-now-arena/) — the rename and the new address.
+- [The Leaderboard Illusion (Singh et al., 2025)](https://arxiv.org/abs/2504.20879) — private variant testing and data-access asymmetries on Arena.
 - [Time Travel in LLMs: Tracing Data Contamination in Large Language Models (Golchin & Surdeanu, 2023)](https://arxiv.org/abs/2308.08493) — methodology for black-box benchmark leakage auditing.
 - [Quantifying Language Models' Sensitivity to Spurious Features in Prompt Design (Sclar et al., 2023)](https://arxiv.org/abs/2310.11324) — empirical demonstration of `FormatSpread` formatting swings up to `76` points.
 

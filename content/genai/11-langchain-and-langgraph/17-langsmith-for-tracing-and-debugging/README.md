@@ -430,7 +430,7 @@ public static partial class GenAiTelemetry
         if (activity is null) return null;
 
         activity.SetTag("langsmith.span.kind", runType);
-        activity.SetTag("gen_ai.system", "openai");
+        activity.SetTag("gen_ai.provider.name", "openai");
         activity.SetTag("tenant_id", tenantId);
         activity.SetTag("prompt_sha", promptSha);
         activity.SetTag("thread_id", threadId);

@@ -797,7 +797,7 @@ Two teams compare Prompt `A` (run in October: `86.0%`) and Prompt `B` (run in No
 - [Hamel Husain: Your AI Product Needs Evals](https://hamel.dev/blog/posts/evals/) — canonical walkthrough of open/axial error analysis on real production traces before writing metrics.
 - [Eugene Yan: Product Evals in Three Simple Steps](https://eugeneyan.com/writing/product-evals/) — practical framework for labeling real failures, aligning eval criteria, and maintaining experiment harnesses.
 - [Eugene Yan: An LLM-as-Judge Won't Save The Product—Fixing Your Process Will](https://eugeneyan.com/writing/eval-process/) — why trace inspection and dataset hygiene drive product gains far more than fancy judges.
-- [OpenAI Evals Framework (`openai/evals`)](https://github.com/openai/evals) — open-source JSONL dataset schema and YAML evaluation registry patterns.
+- [OpenAI Evals Framework (`openai/evals`)](https://github.com/openai/evals) — the open-source repository (separate from OpenAI's hosted Evals product, which [shut down on 30 November 2026](https://community.openai.com/t/deprecation-notice-evals-will-be-shut-down-on-november-30th-2026/1385537); OpenAI's [migration guide](https://developers.openai.com/cookbook/examples/evaluation/moving-from-openai-evals-to-promptfoo) points to Promptfoo) — open-source JSONL dataset schema and YAML evaluation registry patterns.
 - [Evidently AI: Complete Guide to LLM Evaluation](https://www.evidentlyai.com/llm-guide/llm-evaluation) — structured dataset slicing, regression suites, and production monitoring patterns.
 
 ## Next
