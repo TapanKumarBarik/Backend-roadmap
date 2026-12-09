@@ -1,0 +1,147 @@
+/* What is inside the frame of an interactive piece (lib/play): the controls, the step bar and the six pieces. Loaded with the first piece a page mounts (lib/play/mount.js),
+   not with the first page: play.css holds the frame. Every rule starts at #content .lec-play so it wins over the lesson's own rules for tables, lists and paragraphs. */
+
+/* ── controls: a number, a choice of bases or steps ── */
+#content .lec-play .lec-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; margin: 0 0 16px; }
+#content .lec-play .lec-field { display: flex; flex-direction: column; gap: 5px; font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .lec-input { width: 116px; padding: 7px 10px; background: var(--bg-sunken); color: var(--fg); border: 1px solid var(--border-strong); font: 700 15px var(--mono); }
+#content .lec-play .lec-input:focus-visible { outline: 2px solid var(--area); outline-offset: 1px; }
+#content .lec-play .lec-seg { display: inline-flex; flex-wrap: wrap; }
+#content .lec-play .lec-seg .ui-btn + .ui-btn { margin-left: -1px; }
+#content .lec-play .ui-btn[aria-pressed="true"]:not(.lec-step__btn) { background: var(--area); border-color: var(--area); color: var(--area-fg); }
+#content .lec-play .ui-btn--primary { background: var(--area); border-color: var(--area); color: var(--area-fg); }
+#content .lec-play .ui-btn:focus-visible, #content .lec-play .lec-step__range:focus-visible, #content .lec-play .lec-step__stage:focus-visible { outline: 2px solid var(--area); outline-offset: 2px; }
+
+/* ── the bar under a step-through ── */
+#content .lec-play .lec-step__stage { padding: 16px; background: var(--bg-sunken); border: 1px solid var(--border); min-height: 150px; }
+#content .lec-play .lec-step__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 12px 0 0; }
+#content .lec-play .lec-step__buttons { display: flex; gap: 6px; }
+#content .lec-play .lec-step__range { flex: 1 1 160px; min-width: 120px; height: 28px; margin: 0; accent-color: var(--area); }
+#content .lec-play .lec-step__pos { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--fg-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#content .lec-play .lec-step__caption { margin: 12px 0 0; padding: 10px 14px; min-height: 4.9em; background: var(--area-tint); border-left: 4px solid var(--area); font-size: 14.5px; line-height: 1.55; color: var(--fg); }
+
+/* ── bit toggler ── */
+#content .lec-play .bt { display: grid; gap: 12px; }
+#content .lec-play .bt__row { display: grid; grid-template-columns: 78px minmax(0, 1fr) 150px; align-items: center; gap: 10px 14px; margin: 0; }
+#content .lec-play .bt__row[hidden] { display: none; }
+#content .lec-play .bt__tag { font-family: var(--mono); font-size: 13px; font-weight: 800; color: var(--fg); }
+#content .lec-play .bt__num { font-family: var(--mono); font-size: 12.5px; font-weight: 700; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+#content .lec-play .bt__bits { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; }
+#content .lec-play .bt__bit { position: relative; display: grid; place-items: center; min-height: 54px; padding: 0; background: var(--bg-sunken); color: var(--fg); border: 2px solid var(--border-strong); font: 800 20px var(--mono); }
+#content .lec-play button.bt__bit { cursor: pointer; }
+#content .lec-play button.bt__bit:hover { border-color: var(--fg); }
+#content .lec-play .bt__bit.is-on { background: var(--area); border-color: var(--area); color: var(--area-fg); }
+#content .lec-play .bt__bit.is-changed { outline: 3px solid var(--fg); outline-offset: 2px; }
+#content .lec-play .bt__w { position: absolute; right: 4px; bottom: 2px; font: 600 9.5px var(--mono); opacity: .75; }
+#content .lec-play .bt__ops { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 92px; }
+#content .lec-play .bt__rule { height: 2px; margin: 0 0 0 92px; background: var(--fg); }
+#content .lec-play .bt__reads { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; margin: 4px 0 0; }
+#content .lec-play .bt__read { margin: 0; padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border); }
+#content .lec-play .bt__read dt { font-family: var(--mono); font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .bt__read dd { margin: 2px 0 0; font: 800 16px var(--mono); color: var(--fg); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#content .lec-play .bt__note { margin: 0; padding: 10px 14px; min-height: 4.9em; background: var(--area-tint); border-left: 4px solid var(--area); font-size: 14.5px; line-height: 1.55; color: var(--fg); }
+#content .lec-play .bt__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ── converting by division ── */
+#content .lec-play .bc { display: grid; gap: 14px; }
+#content .lec-play .bc__list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+#content .lec-play .bc__row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin: 0; padding: 8px 12px; background: var(--bg-raised); border: 1px solid var(--border); border-left: 4px solid var(--border-strong); opacity: .16; }
+#content .lec-play .bc__row.is-shown { opacity: 1; }
+#content .lec-play .bc__row.is-now { background: var(--area-tint); border-left-color: var(--area); }
+#content .lec-play .bc__sum { font: 800 15px var(--mono); color: var(--fg); font-variant-numeric: tabular-nums; }
+#content .lec-play .bc__rem { font: 500 13px var(--mono); color: var(--fg-muted); }
+#content .lec-play .bc__rem b { font-weight: 800; color: var(--fg); }
+#content .lec-play .bc__line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+#content .lec-play .bc__line--out:not(.is-shown) { opacity: .16; }
+#content .lec-play .bc__label { min-width: 170px; font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .bc__digits { display: flex; flex-wrap: wrap; gap: 6px; }
+#content .lec-play .bc__digit { display: grid; place-items: center; min-width: 38px; height: 44px; padding: 0 4px; background: var(--bg-raised); border: 2px solid var(--area); color: var(--fg); font: 800 20px var(--mono); opacity: .16; }
+#content .lec-play .bc__digit.is-shown, #content .lec-play .bc__line--out.is-shown .bc__digit { opacity: 1; }
+#content .lec-play .bc__digit--out { background: var(--area); color: var(--area-fg); }
+
+/* ── XOR cancels pairs ── */
+#content .lec-play .xc { display: grid; gap: 10px; }
+#content .lec-play .xc__list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+#content .lec-play .xc__chip { min-width: 38px; padding: 5px 9px; text-align: center; background: var(--bg-raised); border: 2px solid var(--border-strong); font: 800 15px var(--mono); color: var(--fg); }
+#content .lec-play .xc__chip.is-done { opacity: .4; }
+#content .lec-play .xc__chip.is-now { background: var(--area); border-color: var(--area); color: var(--area-fg); }
+#content .lec-play .xc__line { display: grid; grid-template-columns: 138px auto 1fr; align-items: center; gap: 12px; margin: 0; }
+#content .lec-play .xc__line.is-idle { opacity: .45; }
+#content .lec-play .xc__label { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .xc__bits { display: flex; gap: 5px; }
+#content .lec-play .xc__bit { display: grid; place-items: center; width: 40px; height: 40px; background: var(--bg-raised); border: 2px solid var(--border-strong); font: 800 18px var(--mono); color: var(--fg); }
+#content .lec-play .xc__bit.is-on { background: var(--area); border-color: var(--area); color: var(--area-fg); }
+#content .lec-play .xc__bit.is-cancel { outline: 3px solid var(--fg); outline-offset: 2px; }
+#content .lec-play .xc__dec { font: 800 16px var(--mono); color: var(--fg); font-variant-numeric: tabular-nums; }
+#content .lec-play .xc__rule { margin: 0; padding: 0 0 3px; border-bottom: 2px solid var(--fg); font: 800 14px/1 var(--mono); color: var(--fg-muted); }
+#content .lec-play .is-last .xc__line[data-line="after"] .xc__dec { padding: 2px 8px; background: var(--area); color: var(--area-fg); justify-self: start; }
+
+/* ── the remainder on a clock ── */
+#content .lec-play .mc { display: grid; gap: 18px; }
+#content .lec-play .mc__top { display: grid; grid-template-columns: minmax(190px, 250px) minmax(0, 1fr); align-items: center; gap: 22px; }
+#content .lec-play .mc__face { display: block; width: 100%; height: auto; }
+#content .lec-play .mc__ring { fill: var(--bg-sunken); stroke: var(--border-strong); stroke-width: 2; }
+#content .lec-play .mc__tick { fill: var(--fg-subtle); }
+#content .lec-play .mc__tick.is-here { fill: var(--area); stroke: var(--area); stroke-width: 4; }
+#content .lec-play .mc__num { fill: var(--fg-muted); font: 600 11px var(--mono); }
+#content .lec-play .mc__hand { stroke: var(--area); stroke-width: 4; stroke-linecap: square; }
+#content .lec-play .mc__hub { fill: var(--area); }
+#content .lec-play .mc__lap { fill: var(--fg-muted); font: 600 9px var(--mono); }
+#content .lec-play .mc__equation { margin: 0 0 12px; font: 800 16px/1.45 var(--mono); color: var(--fg); }
+#content .lec-play .mc__table { display: grid; margin: 0; padding: 0; list-style: none; }
+#content .lec-play .mc__row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin: 0; padding: 8px 0; border-top: 1px solid var(--border); }
+#content .lec-play .mc__row:nth-child(2n + 1) { margin-top: 8px; border-top: 2px solid var(--fg); }
+#content .lec-play .mc__row:first-child { margin-top: 0; }
+#content .lec-play .mc__how { grid-column: 1 / -1; font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .mc__work { font: 500 13px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .mc__result { font: 800 17px var(--mono); color: var(--fg); font-variant-numeric: tabular-nums; text-align: right; }
+#content .lec-play .mc__same { margin-left: 8px; padding: 1px 6px; background: var(--area); color: var(--area-fg); font: 700 10.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+#content .lec-play .mc__sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px 22px; }
+#content .lec-play .mc__slider { display: grid; grid-template-columns: minmax(0, 1fr) 3.2ch; align-items: center; gap: 4px 10px; }
+#content .lec-play .mc__slider > span { grid-column: 1 / -1; font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--fg-muted); }
+#content .lec-play .mc__slider input { width: 100%; height: 28px; margin: 0; accent-color: var(--area); }
+#content .lec-play .mc__value { font: 800 16px var(--mono); color: var(--fg); text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ── the circle of people ── */
+#content .lec-play .jo__svg { display: block; width: 100%; max-width: 340px; height: auto; margin: 0 auto; }
+#content .lec-play .jo__ring { fill: none; stroke: var(--border); stroke-width: 1.5; stroke-dasharray: 3 4; }
+#content .lec-play .jo__dot { fill: var(--bg-raised); stroke: var(--border-strong); stroke-width: 2; }
+#content .lec-play .jo__num { fill: var(--fg); font-family: var(--mono); font-weight: 800; }
+#content .lec-play .is-counted .jo__dot { fill: color-mix(in srgb, var(--area) 32%, var(--bg-raised)); stroke: var(--area); }
+#content .lec-play .is-out .jo__dot, #content .lec-play .is-last .jo__dot { fill: var(--area); stroke: var(--area); }
+#content .lec-play .is-last .jo__dot { stroke: var(--fg); stroke-width: 3.5; }
+#content .lec-play .is-out .jo__num, #content .lec-play .is-last .jo__num { fill: var(--area-fg); }
+#content .lec-play .is-gone .jo__dot { fill: none; stroke: var(--border); stroke-dasharray: 2 3; }
+#content .lec-play .is-gone .jo__num { fill: var(--fg-subtle); opacity: .45; }
+#content .lec-play .jo__left { fill: var(--fg); font: 800 34px var(--head); }
+#content .lec-play .jo__left-note { fill: var(--fg-muted); font: 700 9.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+
+/* ── the hundred doors ── */
+#content .lec-play .dr__grid { display: grid; grid-template-columns: repeat(var(--dr-cols, 10), minmax(0, 1fr)); gap: 4px; max-width: 400px; margin: 0 auto; }
+#content .lec-play .dr__door { appearance: none; display: grid; place-items: center; aspect-ratio: 1; min-width: 0; margin: 0; padding: 0; background: var(--bg-raised); color: var(--fg-subtle); border: 1.5px solid var(--border-strong); font: 600 11px var(--mono); cursor: pointer; }
+#content .lec-play .dr__door.is-open { background: var(--area); border-color: var(--area); color: var(--area-fg); font-weight: 800; }
+#content .lec-play .dr__door.is-flipped { box-shadow: inset 0 0 0 2.5px var(--fg); }
+#content .lec-play .dr__door:hover { border-color: var(--fg); }
+#content .lec-play .dr__info { margin: 12px 0 0; min-height: 2.8em; text-align: center; font-size: 13.5px; line-height: 1.5; color: var(--fg-muted); }
+
+@media (prefers-reduced-motion: no-preference) {
+  #content .lec-play .bc__row, #content .lec-play .bc__digit, #content .lec-play .bc__line--out, #content .lec-play .xc__line, #content .lec-play .xc__chip { transition: opacity .25s ease, background-color .25s ease; }
+  #content .lec-play .bt__bit, #content .lec-play .xc__bit, #content .lec-play .dr__door, #content .lec-play .jo__dot { transition: background-color .18s ease, border-color .18s ease, fill .18s ease; }
+  #content .lec-play .mc__hand { transition: x2 .35s ease, y2 .35s ease; }
+}
+
+@media (max-width: 640px) {
+  #content .lec-play .lec-play__body { padding: 14px 12px; min-height: 200px; }
+  #content .lec-play .bt__row { grid-template-columns: 1fr auto; }
+  #content .lec-play .bt__bits { order: 3; grid-column: 1 / -1; }
+  #content .lec-play .bt__ops, #content .lec-play .bt__rule { padding-left: 0; margin-left: 0; }
+  #content .lec-play .bt__bit { min-height: 46px; font-size: 18px; }
+  #content .lec-play .xc__line { grid-template-columns: auto 1fr; gap: 4px 12px; }
+  #content .lec-play .xc__label { grid-column: 1 / -1; }
+  #content .lec-play .xc__bit { width: 36px; height: 36px; font-size: 16px; }
+  #content .lec-play .mc__top { grid-template-columns: 1fr; }
+  #content .lec-play .mc__face { max-width: 240px; margin: 0 auto; }
+  #content .lec-play .bc__label { min-width: 100%; }
+  #content .lec-play .lec-step__stage { padding: 12px 10px; }
+  #content .lec-play .dr__door { font-size: 9.5px; }
+}

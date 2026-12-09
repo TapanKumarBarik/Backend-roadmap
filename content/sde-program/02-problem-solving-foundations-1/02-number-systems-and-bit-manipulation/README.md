@@ -77,6 +77,8 @@ flowchart LR
 
 **Binary to decimal: double and add.** Start at 0. For each bit from the left, double what you have and add the bit: `1101` gives 1, then 2 + 1 = 3, then 6 + 0 = 6, then 12 + 1 = **13**. This is the same as adding up the place values, without writing them down.
 
+<!-- play: base-converter -->
+
 ````carousel
 
 ```python
@@ -243,6 +245,8 @@ A **bitwise operator** works on every bit position at once, independently. Line 
 | NOT | `~a` | the bit was 0 | flip every bit |
 | Left shift | `a << k` | (moves every bit k places left) | multiply by 2ᵏ |
 | Right shift | `a >> k` | (moves every bit k places right, dropping the last k) | divide by 2ᵏ, rounding down |
+
+<!-- play: bit-toggler -->
 
 ````carousel
 
@@ -526,6 +530,8 @@ XOR has three properties, and together they solve a whole family of problems:
 - Order does not matter: `a ^ b ^ a == b`, because XOR is commutative and associative.
 
 So if you XOR a list in which every value appears twice except one, the pairs cancel wherever they are, and what is left is the one value without a partner. One pass, no extra memory, no sorting. This is the [Single Number](/practice/code/single-number/) problem, and the same idea finds the [missing number](/practice/code/missing-number/) in 0 to n.
+
+<!-- play: xor-cancel -->
 
 ````carousel
 

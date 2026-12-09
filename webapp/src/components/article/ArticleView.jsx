@@ -12,6 +12,7 @@ import { ancestorsOf, buildPositions, placeName, siblingStats } from '../../lib/
 import { getPosition, savePosition, clearPosition, describeWhen } from '../../lib/curriculum/readingPosition.js';
 import { enhanceSelfCheck, handleSelfCheckClick } from '../../lib/markdown/selfCheck.js';
 import { watchCodeOverflow } from '../../lib/markdown/codeOverflowLazy.js';
+import { enhancePlays } from '../../lib/play/index.js';
 import { STORAGE, CONTENT } from '../../config/index.js';
 import { PATH_COPY } from '../../config/paths.js';
 import { FOCUS } from '../../config/focus.js';
@@ -101,6 +102,7 @@ export default function ArticleView({
     // before touching it, so a fast navigation away can't corrupt content
     // that's already moved on to a different module.
     renderMermaidDiagrams(root);
+    const stopPlays = enhancePlays(root); // the interactive pieces of a lecture, each loaded when it is about to be seen
 
     const heads = [...root.querySelectorAll('h2, h3')];
     const headingList = heads.map((h) => ({ id: h.id, level: h.tagName, text: h.textContent.replace(/^#/, '').trim() }));
@@ -129,6 +131,7 @@ export default function ArticleView({
 
     return () => {
       stopWatchingCode();
+      stopPlays();
       if (observerRef.current) observerRef.current.disconnect();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

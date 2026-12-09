@@ -1,0 +1,10 @@
+/* The frame of an interactive piece inside a lecture (lib/markdown/lecturePlay.js draws it; the rest of the piece's styles, play-pieces.css, load with the first piece,
+   so a page without pieces never downloads them). Every colour is a theme token or the lecture's own --area (lecture-hue.css), so a piece takes the colour of its topic
+   and follows light and dark. Every rule starts at #content .lec-play so it wins over the lesson's own rules for figures and paragraphs without !important. */
+
+#content .lec-play { margin: 30px 0 34px; background: var(--bg-raised); border: 1px solid var(--border); border-top: 6px solid var(--area); box-shadow: var(--shadow-sm); }
+#content .lec-play .lec-play__cap { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0; padding: 11px 18px; background: var(--area-tint); color: var(--fg); font-size: 14px; }
+#content .lec-play .lec-play__kind { padding: 3px 8px; background: var(--area); color: var(--area-fg); font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+#content .lec-play .lec-play__title { font-family: var(--head); font-size: 17px; font-weight: 800; letter-spacing: -.01em; color: var(--fg); }
+#content .lec-play .lec-play__body { padding: 18px; min-height: 240px; }
+#content .lec-play .lec-play__fallback { margin: 0; font-size: 14px; line-height: 1.6; color: var(--fg-muted); }

@@ -47,6 +47,8 @@ Lecture 15 took a remainder after every digit of a long number. That works becau
 | Multiplication | (a × b) mod m = ((a mod m) × (b mod m)) mod m | The product is below m²: mind the integer size |
 | Division | Not this way: (12 / 4) mod 8 = 3, but (12 mod 8) / (4 mod 8) = 1 | Needs a modular inverse, in Advanced DSA |
 
+<!-- play: mod-clock -->
+
 ````carousel
 
 ```python
@@ -613,6 +615,8 @@ The story's puzzle: n closed doors, and monkey k toggles every door whose number
 
 Divisors come in **pairs**: 1 with 12, 2 with 6, 3 with 4. So every number has an even number of divisors, except when a divisor pairs with itself: 6 × 6 = 36. Only perfect squares have an odd number of divisors, so the open doors are 1, 4, 9, 16, ..., and their number is ⌊√n⌋.
 
+<!-- play: doors -->
+
 ````carousel
 
 ```python
@@ -695,6 +699,8 @@ flowchart LR
   S3 -- "+ k, mod 4" --> S4["..."]
   S4 -- "+ k, mod n" --> SN["n people<br>answer = seat + 1"]
 ```
+
+<!-- play: josephus -->
 
 ````carousel
 

@@ -648,8 +648,8 @@
     }
   },
   "budgets": {
-    "initialJsKb": 140,
-    "initialCssKb": 27,
+    "initialJsKb": 143,
+    "initialCssKb": 29,
     "screensKb": {
       "StudioView": 240,
       "WorkspaceView": 210,
