@@ -231,6 +231,7 @@ To add a page, add an entry there. Look at it after a UI change; use git, not ol
 | add a module or a track | a folder with a `README.md` under its parent; **give a new track a group** in `content.areas` (else it shows under "More"); `npm run check` |
 | rename or regroup an area, or change what it says | `site.config.json` -> `content.areas`; `npm run check:areas` |
 | add a curriculum | a folder in `content/`; its name in `content.curricula` **and** an entry in `content.areas` (same order); a tag in `scripts/lib/tag-vocabulary.mjs`; `npm run check` |
+| write or change a lecture of the SDE Program (its examples, hero strip, card, interactive pieces, study guide) | [SDE_PROGRAM.md](SDE_PROGRAM.md); then `npm run check:sde` |
 | add an image | [IMAGES.md](IMAGES.md) |
 | add a video | `npm run videos:sync`, then give it a `"module"` in `content/videos.json`; `npm run check` ([VIDEOS.md](VIDEOS.md)) |
 | add a tool page | an HTML entry in `webapp/tools/<name>/`, its script in `webapp/src/tools/`, an entry in `site.config.json -> tools`, its own styles only in `tool-page.css`, a test in `tests/e2e/tool-pages.e2e.mjs` and a line in `tests/e2e/audit.e2e.mjs` |
