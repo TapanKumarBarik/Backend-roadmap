@@ -19,7 +19,7 @@ import { ROOT, CONTENT_ROOT, config, isPlaceholderText } from '../../scripts/lib
 import { parseClock } from '../../webapp/src/lib/curriculum/videos.js';
 import { DIAGRAMS } from '../../webapp/src/config/diagrams.js';
 import { BASE, launchBrowser, openPage, openFixtureLesson, lessonWith, publicVideos, aVideoLesson } from './support.mjs';
-import { FIGURE_WITH_LONG_NAME, FIGURES_WITH_SHORT_NAMES, NOTES_WITH_LINE_BREAKS } from './fixtures/diagrams.mjs';
+import { FIGURE_WITH_LONG_NAME, FIGURES_WITH_SHORT_NAMES, NOTES_WITH_LINE_BREAKS, READABILITY_LESSON } from './fixtures/diagrams.mjs';
 
 const LESSON = '/backend/03-authentication-and-authorization/01-sessions-and-cookies/';
 const NEXT_LESSON = '/backend/03-authentication-and-authorization/02-jwt-deep-dive/';
@@ -199,10 +199,9 @@ test('on a wide screen a lesson\'s prose, callouts and rules end at one edge, an
 
 // The transformer lesson's diagrams are the ones that showed the fault: a ten-participant sequence diagram shrunk until its smallest text was
 // 3px, two regions written near-black (their messages invisible in the light theme), and nodes filled dark red and dark green under dark ink.
-const DIAGRAM_LESSON = '/genai/02-transformer-architecture/00-the-problem-transformers-solve/';
-
+// That lesson's diagrams were later split into smaller ones, so the test shows its own copy of them (fixtures/diagrams.mjs READABILITY_LESSON).
 test('a diagram keeps its text readable, scrolls inside its own frame when it is wide, reads in both themes, and opens full screen', async () => {
-  const { context, page, goto } = await open(DIAGRAM_LESSON, { width: 1280, height: 900 });
+  const { context, page, goto } = await openFixtureLesson(browser, READABILITY_LESSON, { width: 1280, height: 900 });
   await goto();
   await page.waitForSelector('#content .mermaid-diagram svg');
   await page.waitForFunction(() => !document.querySelector('#content code.language-mermaid') && !document.querySelector('#content .mermaid-diagram[style*="hidden"]'));
