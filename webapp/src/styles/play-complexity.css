@@ -1,0 +1,66 @@
+/* The pieces of lectures 7 and 8 (time and space complexity). Loaded with the shared file (play-pieces.css) when a piece of this group is first shown. Every rule starts
+   with `#content .lec-play` so that the sitewide rules for tables, lists and figures do not win. Colours are theme tokens or the lecture's own --area. */
+
+/* the term that wins (lecture 7) */
+#content .lec-play .ts { display: grid; gap: 14px; }
+#content .lec-play .ts__heading { margin: 0; font: 700 13px var(--mono); color: var(--fg-muted); }
+#content .lec-play .ts__bar { display: flex; height: 34px; overflow: hidden; background: var(--bg-sunken); border: 1px solid var(--border-strong); }
+#content .lec-play .ts__seg--0 { background: var(--area); }
+#content .lec-play .ts__seg--1 { background: color-mix(in srgb, var(--area) 45%, var(--bg-raised)); }
+#content .lec-play .ts__seg--2 { background: var(--fg-muted); }
+#content .lec-play .ts__bar .ts__seg { display: block; height: 100%; min-width: 2px; }
+#content .lec-play .ts__bar .ts__seg--0 { flex: 1 1 auto; }
+#content .lec-play .ts__bar .ts__seg--1, #content .lec-play .ts__bar .ts__seg--2 { flex: 0 0 auto; }
+#content .lec-play .ts__rows { display: grid; gap: 4px; }
+#content .lec-play .ts__row { display: grid; grid-template-columns: 16px 44px minmax(0, 1fr) minmax(0, auto) 76px; align-items: baseline; gap: 4px 12px; margin: 0; padding: 4px 0; }
+#content .lec-play .ts__swatch { display: block; width: 14px; height: 14px; align-self: center; }
+#content .lec-play .ts__name { font: 800 15px var(--mono); color: var(--fg); }
+#content .lec-play .ts__note { font-size: 13px; color: var(--fg-muted); }
+#content .lec-play .ts__value, #content .lec-play .ts__share { font: 600 13px var(--mono); color: var(--fg); font-variant-numeric: tabular-nums; text-align: right; }
+#content .lec-play .ts__share { font-weight: 800; }
+
+/* the loop rows reuse the rows of the work budget, without its dashed one-second line */
+#content .lec-play .wb--plain .wb__track::after { display: none; }
+#content .lec-play .wb--plain .wb__flag { text-transform: none; letter-spacing: 0; font-size: 12px; }
+
+/* halving (lecture 7) */
+#content .lec-play .hv { display: grid; gap: 12px; }
+#content .lec-play .hv__now { margin: 0; font: 800 clamp(22px, 5vw, 34px) var(--mono); color: var(--fg); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#content .lec-play .hv__track { display: block; height: 22px; background: var(--bg-sunken); border: 1px solid var(--border); }
+#content .lec-play .hv__bar { display: block; height: 100%; background: var(--area); }
+#content .lec-play .hv__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+#content .lec-play .hv__chip { padding: 3px 8px; background: var(--bg-raised); border: 2px solid var(--border-strong); color: var(--fg); font: 700 12.5px var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .hv__chip[hidden] { display: none; }
+#content .lec-play .hv__chip.is-now { background: var(--area); border-color: var(--area); color: var(--area-fg); }
+
+/* the call stack (lecture 8) */
+#content .lec-play .cs { display: grid; gap: 10px; max-width: 460px; }
+#content .lec-play .cs__stack { display: flex; flex-direction: column; gap: 3px; min-height: calc(9 * 33px); }
+#content .lec-play .cs__frame { box-sizing: border-box; height: 30px; padding: 0 12px; display: flex; align-items: center; background: var(--bg-raised); border: 2px solid var(--border-strong); color: var(--fg); font: 700 13.5px var(--mono); }
+#content .lec-play .cs__frame[hidden] { display: none; }
+#content .lec-play .cs__frame.is-top { background: var(--area); border-color: var(--area); color: var(--area-fg); }
+#content .lec-play .cs__more, #content .lec-play .cs__meter { margin: 0; font: 600 12.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .cs__more { min-height: 1.2em; }
+
+/* the pair search with a set (lecture 8) */
+#content .lec-play .ps { display: grid; gap: 12px; }
+
+/* the cost of each append (lecture 8) */
+#content .lec-play .ap { display: grid; gap: 10px; }
+#content .lec-play .ap__chart { display: block; width: 100%; height: 150px; background: var(--bg-sunken); border: 1px solid var(--border); }
+#content .lec-play .ap__bar { fill: var(--area); opacity: .1; }
+#content .lec-play .ap__bar.is-shown { opacity: 1; fill: color-mix(in srgb, var(--area) 50%, var(--bg-raised)); }
+#content .lec-play .ap__bar.is-shown.is-move { fill: var(--area); }
+#content .lec-play .ap__bar.is-now { opacity: 1; fill: var(--fg); }
+#content .lec-play .ap__readout { margin: 0; min-height: 1.4em; font: 800 15px var(--mono); color: var(--fg); font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: no-preference) {
+  #content .lec-play .hv__bar, #content .lec-play .ts__bar .ts__seg { transition: width .3s ease, flex-basis .3s ease; }
+}
+
+@media (max-width: 640px) {
+  #content .lec-play .ts__row { grid-template-columns: 16px 44px minmax(0, 1fr) 70px; }
+  #content .lec-play .ts__note { display: none; }
+  #content .lec-play .ts__value { grid-column: 3; text-align: left; }
+  #content .lec-play .ts__share { grid-column: 4; grid-row: 1; }
+}

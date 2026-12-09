@@ -269,6 +269,8 @@ For a sum, item a[i] adds its value once for every subarray that contains it. A 
 
 So the sum of all subarray sums is Σ a[i] × (i + 1) × (n - i): one pass, O(n).
 
+<!-- play: contribution -->
+
 ````carousel
 
 ```python
@@ -491,6 +493,8 @@ Back to the story's question: the largest sum of any non-empty subarray. Group b
 - extends the best subarray ending at i - 1: its sum is `here + a[i]`.
 
 Extending is better exactly when the previous `here` is positive. A negative past only drags the sum down, so drop it and start fresh. The answer is the best `here` seen at any index.
+
+<!-- play: kadane -->
 
 ````carousel
 

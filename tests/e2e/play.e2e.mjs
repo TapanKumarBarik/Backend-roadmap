@@ -234,6 +234,156 @@ test('lecture 6: the two tricks print what the lecture prints for 180, Kernighan
   await context.close();
 });
 
+/** Presses End on a step-through's stage (it jumps to the last step) and reads the caption there. */
+async function finish(page, figure) {
+  await figure.locator('.lec-step__stage').focus();
+  await page.keyboard.press('End');
+  return figure.locator('.lec-step__caption').innerText();
+}
+
+test('lecture 7: the halving count is the logarithm, and the biggest term takes the whole of 3n² + 5n + 7', async () => {
+  const { context, page } = await open();
+  const halving = await piece(page, 'halving');
+  assert.match(await finish(page, halving), /1,000 reached 1 after 9 halvings/);
+  await halving.getByRole('button', { name: '1,000,000,000,000', exact: true }).click();
+  assert.match(await finish(page, halving), /reached 1 after 39 halvings/, 'a trillion takes 39 halvings, not a trillion steps');
+  const terms = await piece(page, 'term-share');
+  await terms.getByRole('button', { name: '1,000,000', exact: true }).click();
+  assert.match(await terms.innerText(), /3,000,005,000,007 steps, and 3n² is 100\.00% of them/);
+  await context.close();
+});
+
+test('lecture 10: an item is in (i + 1) × (n − i) subarrays and the shares add up to 92; Kadane ends at 6 and an all-negative list still answers', async () => {
+  const { context, page } = await open();
+  const contribution = await piece(page, 'contribution');
+  assert.match(await contribution.innerText(), /a\[2\] = 4 is in 9 subarrays/);
+  assert.match(await contribution.innerText(), /3×5 \+ 1×8 \+ 4×9 \+ 1×8 \+ 5×5 = 92/);
+  assert.equal(await contribution.locator('.ct__cell.is-in').count(), 9, 'nine of the fifteen subarrays contain the middle item');
+  await contribution.getByRole('button', { name: /item 0: 3/ }).click();
+  assert.match(await contribution.innerText(), /a\[0\] = 3 is in 5 subarrays/);
+  assert.equal(await contribution.locator('.ct__cell.is-in').count(), 5);
+  const kadane = await piece(page, 'kadane');
+  assert.match(await finish(page, kadane), /The largest sum is 6, from a\[3\] to a\[6\] = \[4, -1, 2, 1\]/);
+  await kadane.getByRole('button', { name: 'All negative' }).click();
+  assert.match(await finish(page, kadane), /The largest sum is -1, from a\[1\]/, 'the best of all negative items is the least negative one');
+  await context.close();
+});
+
+test('lecture 11: a range sum is one subtraction of two prefix sums, a difference array turns four updates into the final array, and carrying the A count finds the pairs', async () => {
+  const { context, page } = await open();
+  const range = await piece(page, 'prefix-range');
+  assert.match(await range.innerText(), /sum\(a\[1\.\.5\]\) = P\[6\] − P\[1\] = 3 − 3 = 0/);
+  await range.getByRole('button', { name: 'a[0..6]', exact: true }).click();
+  assert.match(await range.innerText(), /P\[7\] − P\[0\] = 5 − 0 = 5/);
+  await range.getByRole('button', { name: /The array a, item 2/ }).click();
+  assert.match(await range.innerText(), /range starts at a\[2\]/);
+  await range.getByRole('button', { name: /The array a, item 4/ }).click();
+  assert.match(await range.innerText(), /sum\(a\[2\.\.4\]\) = P\[5\] − P\[2\] = 12 − 2 = 10/);
+
+  const diff = await piece(page, 'difference-array');
+  assert.match(await finish(page, diff), /Reading the array back is one pass over D/);
+  assert.deepEqual(await diff.locator('.ar').nth(0).locator('.ar__v').allInnerTexts(), ['-3', '10', '0', '8', '0', '-10', '2', '-2', '-5'], 'D after the four updates');
+  assert.deepEqual(await diff.locator('.ar').nth(1).locator('.ar__v').allInnerTexts(), ['-3', '7', '7', '15', '15', '5', '7', '5'], 'the running sum of D is the array');
+
+  const carry = await piece(page, 'carry-forward');
+  assert.match(await finish(page, carry), /One pass of 7 steps found 5 pairs/);
+  await carry.getByRole('button', { name: 'AAAGGG', exact: true }).click();
+  const caption = await finish(page, carry);
+  assert.match(caption, /found 9 pairs/);
+  assert.match(caption, /15 comparisons/, 'trying every pair of six positions');
+  await context.close();
+});
+
+test('lecture 12: the leaders are 7, 6, 5, 1, the least window is [8, 1, 1], and the even-sum subarrays number 13', async () => {
+  const { context, page } = await open();
+  const leaders = await piece(page, 'leaders');
+  const caption = await finish(page, leaders);
+  assert.match(caption, /left to right: 7, 6, 5, 1/);
+  assert.match(caption, /12 comparisons/);
+  const windows = await piece(page, 'sliding-window');
+  const slid = await finish(page, windows);
+  assert.match(slid, /The least sum is 10, from the window starting at 2: \[8, 1, 1\]/);
+  assert.match(slid, /3\.33/);
+  await windows.getByRole('button', { name: '2', exact: true }).click();
+  assert.match(await finish(page, windows), /The least sum is 2, from the window starting at 3: \[1, 1\]/);
+  const pairs = await piece(page, 'prefix-pairs');
+  assert.match(await finish(page, pairs), /5 even prefixes make 10 pairs and 3 odd ones make 3: 13 subarrays/);
+  await context.close();
+});
+
+test('lecture 13: the spiral reads what the lecture prints, a quarter turn sends (i, j) to (j, n − 1 − i), and a diagonal keeps i − j', async () => {
+  const { context, page } = await open();
+  const spiral = await piece(page, 'spiral-walk');
+  assert.match(await finish(page, spiral), /\[1, 2, 3, 4, 8, 12, 11, 10, 9, 5, 6, 7\]/);
+  await spiral.getByRole('button', { name: 'Taller than wide' }).click();
+  assert.match(await finish(page, spiral), /\[1, 2, 4, 6, 5, 3\]/);
+  await spiral.getByRole('button', { name: 'A single row' }).click();
+  assert.match(await finish(page, spiral), /The guard top <= bottom/);
+
+  const turn = await piece(page, 'rotate-90');
+  const turned = await finish(page, turn);
+  assert.match(turned, /clockwise sends \(i, j\) to \(j, n − 1 − i\): \(0, 1\) → \(1, 2\)/);
+  assert.deepEqual(await turn.locator('.mx__cell .ar__v').allInnerTexts(), ['7', '4', '1', '8', '5', '2', '9', '6', '3']);
+  await turn.getByRole('button', { name: 'Anticlockwise' }).click();
+  assert.match(await turn.locator('.lec-step__caption').innerText(), /anticlockwise sends \(i, j\) to \(n − 1 − j, i\): \(0, 1\) → \(1, 0\)/);
+  assert.deepEqual(await turn.locator('.mx__cell .ar__v').allInnerTexts(), ['3', '6', '9', '2', '5', '8', '1', '4', '7']);
+
+  const lines = await piece(page, 'line-through');
+  assert.match(await lines.innerText(), /M\[1\]\[2\] = 7\. Every cell on its diagonal has the same i − j, which is -1: 3 cells, 2, 7, 12\. A 3 × 4 matrix has 6 diagonals/);
+  await lines.getByRole('button', { name: 'Row', exact: true }).click();
+  assert.match(await lines.innerText(), /4 cells, 5, 6, 7, 8\. A 3 × 4 matrix has 3 rows/);
+  await context.close();
+});
+
+test('lecture 14: the staircase finds 390 in 4 looks and gives up on 250 after 7, the ring turn gives the transposed-and-reversed matrix, and the rain water is 13', async () => {
+  const { context, page } = await open();
+  const stairs = await piece(page, 'staircase');
+  assert.match(await finish(page, stairs), /found, after 4 looks of the 16 cells/);
+  await stairs.getByRole('button', { name: '360', exact: true }).click();
+  assert.match(await finish(page, stairs), /after 6 looks/);
+  await stairs.getByRole('button', { name: '250', exact: true }).click();
+  assert.match(await finish(page, stairs), /left the grid after 7 looks of the 16 cells, so the price is not there/);
+
+  const ring = await piece(page, 'ring-rotate');
+  assert.match(await finish(page, ring), /Every cell has moved exactly once/);
+  assert.deepEqual(await ring.locator('.mx__cell .ar__v').allInnerTexts(), ['13', '9', '5', '1', '14', '10', '6', '2', '15', '11', '7', '3', '16', '12', '8', '4']);
+
+  const rain = await piece(page, 'rain-water');
+  assert.match(await finish(page, rain), /13 units in all/);
+  assert.equal(await rain.locator('.mx__cell.is-range').count(), 13, 'thirteen cells of water');
+  assert.equal(await rain.locator('.mx__cell.is-hit').count(), 16, 'the bars are 3 + 0 + 2 + 0 + 4 + 1 + 0 + 2 + 3 + 1 = 16 cells');
+  await context.close();
+});
+
+test('lecture 15: Euclid reaches 21 and the lcm 23,562, a column title is base 26 with no zero, and two rectangles that only touch do not overlap', async () => {
+  const { context, page } = await open();
+  const euclid = await piece(page, 'euclid');
+  const caption = await finish(page, euclid);
+  assert.match(caption, /gcd\(1,071, 462\) = 21, in 3 divisions/);
+  assert.match(caption, /lcm = 1,071 \/ 21 × 462 = 23,562/);
+  await euclid.getByRole('button', { name: '4, 6', exact: true }).click();
+  assert.match(await finish(page, euclid), /gcd\(4, 6\) = 2/);
+
+  const columns = await piece(page, 'column-titles');
+  assert.match(await finish(page, columns), /n = 1 × 26 \+ 1 = 27\. AA is column 27/, 'it opens on AA, the first title with two letters');
+  await columns.getByRole('button', { name: 'A', exact: true }).click();
+  assert.match(await finish(page, columns), /A is column 1/);
+  await columns.getByRole('button', { name: 'XFD', exact: true }).click();
+  assert.match(await finish(page, columns), /XFD is column 16,384/);
+  await columns.getByRole('button', { name: 'Number → title' }).click();
+  assert.match(await finish(page, columns), /column 27 is AA/);
+  await columns.getByRole('button', { name: '26', exact: true }).click();
+  const z = await finish(page, columns);
+  assert.match(z, /26 − 1 = 25, and divmod\(25, 26\) = \(0, 25\)/, 'subtract 1 first: there is no zero digit');
+  assert.match(z, /column 26 is Z/);
+
+  const rectangles = await piece(page, 'rectangles');
+  assert.match(await rectangles.innerText(), /Shared area: max\(2, 0\) × max\(2, 0\) = 4\. The area is positive, so they overlap/);
+  await rectangles.getByRole('button', { name: 'Share an edge' }).click();
+  assert.match(await rectangles.innerText(), /The area is 0, so they do not overlap: touching along an edge or at a corner does not count/);
+  await context.close();
+});
+
 test('a crawler, who runs no script, gets every piece of every lecture as a captioned frame with its sentence (the browser bundle leaves the sentences out, so this reads the served page)', async () => {
   // The browser's own requests, not Node's fetch (which can fail to reach "localhost" where only one of its two addresses is served).
   const requests = await browser.newContext();

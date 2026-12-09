@@ -153,6 +153,8 @@ Big-O counts values, not bytes. To check a real memory limit, multiply by the si
 
 When a function calls another, the first one waits, and its local variables and the place to return to are kept in a **frame** on the **call stack**. A recursion that goes n calls deep keeps n frames at the same time, so it uses O(n) memory even if it never creates a list.
 
+<!-- play: call-stack -->
+
 ````carousel
 
 ```python
@@ -243,6 +245,8 @@ halvings(1,000,000,000,000) = 39   deepest stack: 40 calls
 ## Trading memory for time
 
 Many speed-ups buy time with memory: keep something so that you do not have to compute it again. Here is one you met in the last lecture's story: is there a pair that adds up to a target?
+
+<!-- play: pair-set -->
 
 ````carousel
 
@@ -351,6 +355,8 @@ The same trade appears all through the program: **prefix sums** (lecture 11) kee
 ## Amortised analysis: when some steps are expensive
 
 Some operations are cheap almost every time and expensive now and then. Appending to a Python list (or pushing to a JavaScript array) usually writes into a free slot: one step. But when the list's block of memory is full, it gets a bigger block and moves every item across: n steps. So one append can cost O(n). Does that make n appends cost O(n²)?
+
+<!-- play: append-costs -->
 
 ````carousel
 

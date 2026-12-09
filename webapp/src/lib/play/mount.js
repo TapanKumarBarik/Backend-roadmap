@@ -3,8 +3,16 @@ import { PIECES } from './pieces.js';
 // Fills one `.lec-play` frame (lib/markdown/lecturePlay.js drew it) with its interactive piece. Each piece is its own chunk, loaded when the frame is about to be seen,
 // so a lecture without pieces costs nothing and one with them pays only for the ones the reader scrolls to.
 
-// The styles of what is inside the frame (the frame itself is in the main stylesheet, styles/play.css): one file for all the pieces, fetched once, with the first.
-const STYLES = () => import('../../styles/play-pieces.css');
+// The styles of what is inside the frame (the frame itself is in the main stylesheet, styles/play.css): the shared file, fetched once with the first piece, and the
+// file of the piece's own group of lectures. A piece names its group with `export const SHEET = 'complexity'` (pieces.js lists the groups); no SHEET is the shared file.
+const SHEETS = {
+  base: () => import('../../styles/play-pieces.css'),
+  complexity: () => import('../../styles/play-complexity.css'),
+  arrays: () => import('../../styles/play-arrays.css'),
+  prefix: () => import('../../styles/play-prefix.css'),
+  matrix: () => import('../../styles/play-matrix.css'),
+  maths: () => import('../../styles/play-maths.css')
+};
 
 /**
  * Mounts the piece a frame names into the frame's body. Resolves to a function that stops the piece's timers, or null when there is nothing to stop (a frame that is
@@ -19,7 +27,8 @@ export async function mountPlay(figure) {
   if (!body || figure.dataset.mounted || !Object.hasOwn(PIECES, name)) return null;
   figure.dataset.mounted = 'loading';
   try {
-    const [piece] = await Promise.all([PIECES[name](), STYLES()]); // the piece and its styles arrive together, so it never shows unstyled
+    const piece = await PIECES[name]();
+    await Promise.all([SHEETS.base(), piece.SHEET ? SHEETS[piece.SHEET]() : null]); // the piece and its styles arrive together, so it never shows unstyled
     if (!figure.isConnected) { delete figure.dataset.mounted; return null; } // the reader went to another page while it loaded
     const stop = piece.mount(body);
     figure.dataset.mounted = 'yes';

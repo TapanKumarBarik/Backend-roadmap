@@ -507,6 +507,8 @@ Spreadsheet columns go A, B, ..., Z, then AA, AB, ..., AZ, BA, ..., ZZ, then AAA
 
 The other direction has a trap. In ordinary base 26 the digits are 0 to 25, but here they are 1 (A) to 26 (Z), and **there is no zero digit**. Column 26 is Z, not "A0". So before each division, subtract 1: the remainder is then 0 to 25, a letter from A to Z.
 
+<!-- play: column-titles -->
+
 ````carousel
 
 ```python
@@ -691,6 +693,8 @@ Why it is right: a mod b = a - qb, so any number dividing a and b also divides a
 
 The **least common multiple** lcm(a, b) is the smallest number both divide, and gcd(a, b) × lcm(a, b) = a × b. So lcm(a, b) = a / gcd(a, b) × b. Divide **first**: a × b for numbers near 10⁹ is near 10¹⁸, which fits in 64 bits but leaves no room, and the same formula for larger inputs overflows before the division. [Least Common Multiple](/practice/code/least-common-multiple/) has answers up to 10¹⁸.
 
+<!-- play: euclid -->
+
 ````carousel
 
 ```python
@@ -835,6 +839,8 @@ days in 400 years: 146097 = weeks, days left: (20871, 0)
 ## Do two rectangles overlap?
 
 Rectangles with sides along the axes are given by two corners, bottom-left (x1, y1) and top-right (x2, y2). Testing every pair of corners or edges is where most bugs come from. Split the question instead: the rectangles overlap when their **x ranges overlap and their y ranges overlap**. Two ranges [a1, a2] and [b1, b2] share a stretch of positive length when max(a1, b1) < min(a2, b2), and that stretch is the overlap.
+
+<!-- play: rectangles -->
 
 ````carousel
 

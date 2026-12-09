@@ -237,6 +237,8 @@ A **dynamic array** (Python's `list`, JavaScript's `Array`, Java's `ArrayList`, 
 
 Appending writes into the next free slot. When size reaches capacity, it allocates a bigger block, copies every item across, and frees the old one. The last lecture showed that if the bigger block is a constant **factor** larger, the copies add up to less than 2n over n appends, so append is **O(1) amortised**. Here is one built by hand:
 
+<!-- play: array-growth -->
+
 ````carousel
 
 ```python
@@ -431,6 +433,8 @@ When you really need both ends, use a structure made for it. Python's `collectio
 ## Reversing in place
 
 Reversing is the first in-place algorithm to know by heart, because rotation, palindromes and many array problems are built from it. Put one pointer at each end, swap the two items, move both pointers inwards, and stop when they meet. The middle item of an odd-length array never moves.
+
+<!-- play: reverse-rotate -->
 
 ````carousel
 
@@ -836,6 +840,8 @@ Two last traps catch people in interviews and in production alike.
 **`=` does not copy.** `b = a` makes a second **name** for the same list; a change through either name is a change to both. To get an independent list, copy it: `a[:]`, `list(a)` or `a.copy()` in Python, `[...a]` or `a.slice()` in JavaScript. These are **shallow** copies: if the items are themselves lists or objects, both copies share them.
 
 **Changing in place destroys the old values.** When each new value depends on its neighbours, writing the new value into `a[i]` before you have used the old one corrupts the next step. Keep the old value in a variable, or build a new list.
+
+<!-- play: aliases -->
 
 ````carousel
 

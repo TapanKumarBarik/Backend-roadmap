@@ -41,6 +41,8 @@ That is this lecture in miniature. Lecture 11 carried values **forward**. This o
 
 The towers that see the sea are the **leaders** of the array: items strictly greater than every item to their right. Each tower needs to know about everything on its right, so walk from the right and carry the tallest seen so far.
 
+<!-- play: leaders -->
+
 ````carousel
 
 ```python
@@ -434,6 +436,8 @@ Many questions are about every subarray of exactly k items: moving averages, the
 - **Prefix sums:** the window starting at i has sum P[i + k] - P[i].
 - **Sliding:** keep the current window's sum; moving one step right adds the item that comes in and takes away the one that leaves.
 
+<!-- play: sliding-window -->
+
 ````carousel
 
 ```python
@@ -515,6 +519,8 @@ Lecture 10 counted subarrays by grouping them by their end. Prefix sums give a s
 - the sum is **exactly t** exactly when P[l] = P[r + 1] - t.
 
 Count the prefixes in each group, and every pair inside a group is one subarray. A group of c prefixes gives c(c - 1)/2 pairs.
+
+<!-- play: prefix-pairs -->
 
 ````carousel
 

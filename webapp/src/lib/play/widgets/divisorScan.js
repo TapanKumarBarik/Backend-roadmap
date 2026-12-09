@@ -1,27 +1,10 @@
-import { h, whole } from '../dom.js';
+import { h } from '../dom.js';
+import { numberControls, markPresets } from '../controls.js';
 import { PLAY } from '../../../config/play.js';
 import { createStepper } from '../stepper.js';
 import { factorScan, primeScan } from '../traces.js';
 
 // Two pieces that look at the numbers 1, 2, 3, … one at a time and ask "does i divide n?": counting the factors in pairs, and testing a prime by trial division (lecture 4).
-
-/** A number box and a row of numbers to try; `choose(n)` is called with the one the reader picked. */
-function numberControls(label, max, min, value, presets, tryLabel, choose) {
-  const input = h('input', { type: 'number', class: 'lec-input', min: String(min), max: String(max), value: String(value), inputmode: 'numeric' });
-  const buttons = presets.map((p) => h('button', { type: 'button', class: 'ui-btn ui-btn--sm', onClick: () => choose(p) }, String(p)));
-  input.addEventListener('input', () => {
-    const next = whole(input.value, min, max, null);
-    if (input.value !== '' && next != null) choose(next);
-  });
-  return {
-    input, buttons,
-    el: h('div', { class: 'lec-controls' },
-      h('label', { class: 'lec-field' }, h('span', {}, label), input),
-      tryLabel ? h('div', { class: 'lec-field' }, h('span', {}, tryLabel), h('div', { class: 'lec-seg', role: 'group', 'aria-label': tryLabel }, ...buttons)) : h('div', { class: 'lec-seg', role: 'group' }, ...buttons))
-  };
-}
-
-const markPresets = (controls, presets, n) => controls.buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(presets[i] === n)));
 
 /** One cell per i that the loop can try: it takes a state as the loop reaches it (`state` is 'now', 'yes', 'no' or 'later'). */
 function cell(i, states, words) {

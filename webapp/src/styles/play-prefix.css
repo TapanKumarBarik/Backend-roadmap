@@ -1,0 +1,10 @@
+/* The pieces about prefix sums and carry forward (lectures 11 and 12). The cells, meters and buttons are in play-pieces.css; this file is only what these pieces add. */
+
+#content .lec-play .pf,
+#content .lec-play .df,
+#content .lec-play .cf,
+#content .lec-play .ld,
+#content .lec-play .sw,
+#content .lec-play .pp { display: grid; gap: 12px; }
+#content .lec-play .pf__hint { margin: 0; font-size: 13px; color: var(--fg-muted); }
+#content .lec-play .lec-input[type='text'] { width: 12.5em; text-transform: uppercase; letter-spacing: .08em; }

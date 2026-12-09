@@ -319,6 +319,8 @@ Every straight line through a grid keeps one number the same:
 
 So to collect every diagonal, do not trace each one with index arithmetic: walk the matrix once and drop each cell into the group for its i + j (or i - j, shifted to start at 0).
 
+<!-- play: line-through -->
+
 ````carousel
 
 ```python
@@ -519,6 +521,8 @@ flowchart LR
   T -->|"reverse the row order"| L["anticlockwise<br>3 6 9 / 2 5 8 / 1 4 7"]
 ```
 
+<!-- play: rotate-90 -->
+
 ````carousel
 
 ```python
@@ -620,6 +624,8 @@ Both steps work in place on a square matrix (transpose above the diagonal, then 
 ## Spiral order
 
 Spiral order reads the outer ring clockwise (along the top row, down the right column, back along the bottom row, up the left column), then the next ring in, until every cell has been read once. Keep four **walls**: `top`, `bottom`, `left` and `right`. After walking a side, move its wall inwards by one.
+
+<!-- play: spiral-walk -->
 
 ````carousel
 

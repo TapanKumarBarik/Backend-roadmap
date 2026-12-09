@@ -51,6 +51,110 @@ export const PLAYS = {
   'subset-masks': {
     kind: 'Step through',
     title: 'Every subset, by counting'
+  },
+  'term-share': {
+    kind: 'Playground',
+    title: 'The term that wins'
+  },
+  halving: {
+    kind: 'Step through',
+    title: 'Halving down to 1'
+  },
+  'loop-shapes': {
+    kind: 'Playground',
+    title: 'Six loops, counted'
+  },
+  'call-stack': {
+    kind: 'Step through',
+    title: 'The call stack, frame by frame'
+  },
+  'pair-set': {
+    kind: 'Step through',
+    title: 'A set trades memory for time'
+  },
+  'append-costs': {
+    kind: 'Step through',
+    title: 'The cost of each append'
+  },
+  'array-growth': {
+    kind: 'Step through',
+    title: 'A dynamic array growing'
+  },
+  'reverse-rotate': {
+    kind: 'Step through',
+    title: 'Reversing and rotating in place'
+  },
+  aliases: {
+    kind: 'Step through',
+    title: 'Names, boxes and copies'
+  },
+  contribution: {
+    kind: 'Playground',
+    title: 'How many subarrays hold an item'
+  },
+  kadane: {
+    kind: 'Step through',
+    title: "Kadane's algorithm"
+  },
+  'prefix-range': {
+    kind: 'Playground',
+    title: 'A range sum from two prefix sums'
+  },
+  'difference-array': {
+    kind: 'Step through',
+    title: 'The difference array'
+  },
+  'carry-forward': {
+    kind: 'Step through',
+    title: 'Carry forward'
+  },
+  leaders: {
+    kind: 'Step through',
+    title: 'Towers that see the sea'
+  },
+  'sliding-window': {
+    kind: 'Step through',
+    title: 'Sliding a window'
+  },
+  'prefix-pairs': {
+    kind: 'Step through',
+    title: 'Pairing prefixes'
+  },
+  'spiral-walk': {
+    kind: 'Step through',
+    title: 'Spiral order'
+  },
+  'rotate-90': {
+    kind: 'Step through',
+    title: 'A quarter turn in two moves'
+  },
+  'line-through': {
+    kind: 'Playground',
+    title: 'Lines through a grid'
+  },
+  staircase: {
+    kind: 'Step through',
+    title: 'Searching a sorted matrix'
+  },
+  'ring-rotate': {
+    kind: 'Step through',
+    title: 'Turning a matrix in place'
+  },
+  'rain-water': {
+    kind: 'Step through',
+    title: 'Rain water between bars'
+  },
+  euclid: {
+    kind: 'Step through',
+    title: "Euclid's algorithm"
+  },
+  'column-titles': {
+    kind: 'Step through',
+    title: 'Spreadsheet columns, base 26'
+  },
+  rectangles: {
+    kind: 'Playground',
+    title: 'Do two rectangles overlap?'
   }
 };
 

@@ -1,0 +1,30 @@
+/* The pieces about arrays and maths (lecture 15). The cells, meters and buttons are in play-pieces.css; this file is only what these pieces add. */
+
+#content .lec-play .eu,
+#content .lec-play .cl,
+#content .lec-play .rc { display: grid; gap: 12px; }
+
+/* Euclid: each division as a bar, the whole of a cut into q copies of b and what is left over */
+#content .lec-play .eu__row { display: grid; gap: 6px; }
+#content .lec-play .eu__row[hidden] { display: none; }
+#content .lec-play .eu__eq { margin: 0; font: 700 14px var(--mono); color: var(--fg-muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#content .lec-play .eu__row.is-now .eu__eq { color: var(--fg); }
+#content .lec-play .eu__bar { display: flex; gap: 2px; height: 30px; }
+#content .lec-play .eu__part { display: grid; place-items: center; min-width: 0; padding: 0 4px; overflow: hidden; white-space: nowrap; font: 700 12px var(--mono); }
+#content .lec-play .eu__part--times { flex-grow: 0; flex-shrink: 1; background: var(--area); color: var(--area-fg); }
+#content .lec-play .eu__part--rest { flex-grow: 0; flex-shrink: 1; background: var(--area-tint); border: 2px solid var(--area); color: var(--fg); }
+
+/* two rectangles on a grid */
+#content .lec-play .rc__fig { max-width: 440px; }
+#content .lec-play .rc__svg { display: block; width: 100%; height: auto; }
+#content .lec-play .rc__grid { stroke: var(--border-strong); stroke-width: .03; opacity: .5; }
+#content .lec-play .rc__tick { fill: var(--fg-muted); font: 600 .32px var(--mono); }
+#content .lec-play .rc__a { fill: var(--area-tint); stroke: var(--area); stroke-width: .08; }
+#content .lec-play .rc__b { fill: none; stroke: var(--fg); stroke-width: .08; stroke-dasharray: .25 .15; }
+#content .lec-play .rc__shared { fill: var(--area); opacity: .85; stroke: none; }
+#content .lec-play .rc__inputs { display: flex; flex-wrap: wrap; gap: 8px; }
+#content .lec-play .rc__input { width: 76px; }
+
+@media (max-width: 640px) {
+  #content .lec-play .rc__input { width: 64px; }
+}

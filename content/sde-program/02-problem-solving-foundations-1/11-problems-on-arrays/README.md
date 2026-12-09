@@ -159,6 +159,8 @@ flowchart TD
 
 Every comparison throws away a whole row or a whole column, and the walk never goes back up or right, so it ends after at most n + m steps. The path looks like a staircase going down and to the left. (It is also called **saddleback search**.)
 
+<!-- play: staircase -->
+
 ````carousel
 
 ```python
@@ -336,6 +338,8 @@ flowchart LR
 ```
 
 The code saves the top value, then fills the four cells in the opposite order, so that every cell is read before it is overwritten:
+
+<!-- play: ring-rotate -->
 
 ````carousel
 
@@ -616,6 +620,8 @@ flowchart LR
   Q --> W
   W --> T["add it all up"]
 ```
+
+<!-- play: rain-water -->
 
 ````carousel
 

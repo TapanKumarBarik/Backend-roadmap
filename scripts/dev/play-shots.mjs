@@ -26,7 +26,7 @@ const out = path.join(root, '_work_files_ignore', 'play-shots');
 fs.mkdirSync(out, { recursive: true });
 
 // what to do to each piece before the second picture: the clicks a reader would make first
-const next = async (figure, times) => { for (let i = 0; i < times; i += 1) await figure.getByRole('button', { name: /Next/ }).click(); };
+const next = async (figure, times) => { for (let i = 0; i < times; i += 1) { const button = figure.getByRole('button', { name: /Next/ }); if (await button.isDisabled()) return; await button.click(); } }; // a piece with fewer steps than clicks just stops at its last one
 const ACTIONS = {
   'bit-toggler': async (f) => { await f.locator('.bt__op', { hasText: 'A ^ B' }).click(); await f.locator('button.bt__bit').first().click(); },
   'mod-clock': async (f) => { await f.locator('input[type=range]').nth(1).fill('50'); },

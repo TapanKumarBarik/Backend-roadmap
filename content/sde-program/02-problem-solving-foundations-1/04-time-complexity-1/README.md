@@ -237,6 +237,8 @@ Four functions, four behaviours. Doubling n does nothing to the constant one, ad
 
 Say a program does exactly 3n² + 5n + 7 steps. For small n all three terms matter. As n grows, the n² term takes over:
 
+<!-- play: term-share -->
+
 ````carousel
 
 ```python
@@ -424,6 +426,8 @@ For nested loops, ask whether the inner loop's length depends on the outer one. 
 
 The example counts six loop shapes for n = 1,000 and checks each count against its formula:
 
+<!-- play: loop-shapes -->
+
 ````carousel
 
 ```python
@@ -556,6 +560,8 @@ The last row is the reminder that **nesting is not what makes code slow; the len
 ## Logarithms without fear
 
 A logarithm answers one question: **how many times can you halve n before you reach 1?** That number is log₂ n.
+
+<!-- play: halving -->
 
 ````carousel
 

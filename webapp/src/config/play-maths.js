@@ -1,0 +1,60 @@
+// The words of the pieces about arrays and maths (lecture 15). Kept apart from the other groups so that the first piece a reader opens loads only the words of its own group.
+
+import { num } from '../lib/play/format.js';
+
+export const PLAY_MATHS = {
+  // lecture 15: Euclid's algorithm
+  euclid: {
+    presets: [[1071, 462], [4, 6], [21, 6], [5, 7], [12, 12]],
+    max: 99999,
+    a: 'a',
+    b: 'b',
+    choose: "The lecture's pairs",
+    unit: 'Division',
+    parts: (st) => ({ whole: `${num(st.a)}`, times: `${st.q} × ${num(st.b)}`, rest: `${num(st.r)}` }),
+    start: (a, b) => `gcd(${num(a)}, ${num(b)}): divide a by b, keep the remainder, and replace the pair (a, b) by (b, remainder) until the remainder is 0. The last divisor is the answer.`,
+    step: (st) => `${num(st.a)} = ${st.q} × ${num(st.b)} + ${num(st.r)}. ${st.r ? `Any number that divides ${num(st.a)} and ${num(st.b)} also divides ${num(st.r)}, so the pair becomes (${num(st.b)}, ${num(st.r)}).` : `The remainder is 0: ${num(st.b)} divides ${num(st.a)}, so ${num(st.b)} is the answer.`}`,
+    done: (a, b, run) => ` gcd(${num(a)}, ${num(b)}) = ${num(run.gcd)}, in ${run.steps.length} division${run.steps.length === 1 ? '' : 's'}. And lcm = ${num(a)} / ${num(run.gcd)} × ${num(b)} = ${num(run.lcm)}: divide first, so nothing grows too big.`,
+    gcd: 'gcd so far'
+  },
+
+  // lecture 15: spreadsheet columns, base 26 with no zero digit
+  columns: {
+    modes: [{ key: 'toNumber', label: 'Title → number' }, { key: 'toTitle', label: 'Number → title' }],
+    presets: { toNumber: ['A', 'Z', 'AA', 'AZ', 'BA', 'ZZ', 'AAA', 'XFD'], toTitle: [1, 26, 27, 52, 53, 702, 703, 16384] },
+    maxTitle: 4,
+    maxNumber: 475254,
+    choose: 'Direction',
+    tryThese: 'Try one',
+    own: { toNumber: 'Or type a title', toTitle: 'Or type a number' },
+    unit: 'Step',
+    letters: 'The letters, read left to right',
+    n: 'n',
+    found: 'The letters found, last one first',
+    startNumber: (title) => `Read ${title} as base 26, with A to Z as the digits 1 to 26 and no zero digit: start with n = 0 and take the letters left to right, n = n × 26 + digit.`,
+    letter: (st) => `${st.ch} is the digit ${st.digit}: n = ${num(st.before)} × 26 + ${st.digit} = ${num(st.after)}.`,
+    doneNumber: (title, n) => ` ${title} is column ${num(n)}.`,
+    startTitle: (n) => `Write ${num(n)} as a title. Take the last letter first, and subtract 1 before dividing by 26, so that the digits run 0 to 25 for A to Z and a column like 26 is Z, not "A0".`,
+    peel: (st) => `n = ${num(st.n)}: ${num(st.n)} − 1 = ${num(st.shifted)}, and divmod(${num(st.shifted)}, 26) = (${num(st.quotient)}, ${st.digit}). The digit ${st.digit} is the letter ${st.letter}, and n becomes ${num(st.quotient)}.`,
+    doneTitle: (n, title) => ` n is 0, so stop. The letters came out right to left, so column ${num(n)} is ${title}.`
+  },
+
+  // lecture 15: do two rectangles overlap
+  rectangles: {
+    size: 9,
+    cases: [
+      { label: 'Cross', a: [0, 0, 4, 3], b: [2, 1, 6, 5] },
+      { label: 'Share an edge', a: [0, 0, 2, 2], b: [2, 0, 4, 2] },
+      { label: 'Share a corner', a: [0, 0, 2, 2], b: [2, 2, 3, 3] },
+      { label: 'One inside', a: [0, 0, 9, 9], b: [3, 3, 5, 4] },
+      { label: 'Apart in x', a: [0, 0, 2, 2], b: [5, 0, 7, 2] },
+      { label: 'Apart in y', a: [0, 0, 2, 2], b: [0, 5, 2, 7] }
+    ],
+    choose: 'Cases from the lecture',
+    move: 'Rectangle B, as (x1, y1) and (x2, y2)',
+    fields: ['x1', 'y1', 'x2', 'y2'],
+    figure: 'Two rectangles with sides along the axes: A is shaded, B is outlined, and the part they share is solid.',
+    bad: 'A rectangle needs x1 < x2 and y1 < y2: its bottom-left corner is the first pair and its top-right corner the second.',
+    line: (a, b, r) => `x ranges: min(${a[2]}, ${b[2]}) − max(${a[0]}, ${b[0]}) = ${r.w}. y ranges: min(${a[3]}, ${b[3]}) − max(${a[1]}, ${b[1]}) = ${r.h}. Shared area: max(${r.w}, 0) × max(${r.h}, 0) = ${r.area}. ${r.overlap ? 'The area is positive, so they overlap.' : 'The area is 0, so they do not overlap: touching along an edge or at a corner does not count.'}`
+  }
+};

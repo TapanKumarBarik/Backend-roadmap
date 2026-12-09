@@ -1,0 +1,16 @@
+/* The pieces about matrices (lectures 13 and 14). The cells, meters and buttons are in play-pieces.css; this file is only what these pieces add. */
+
+#content .lec-play .sp,
+#content .lec-play .rt,
+#content .lec-play .ln { display: grid; gap: 12px; }
+#content .lec-play .mx { display: grid; grid-template-columns: auto repeat(var(--mx-m), minmax(0, 46px)); gap: 4px; align-items: center; justify-items: center; justify-content: start; }
+#content .lec-play .mx__h { min-width: 18px; text-align: center; }
+#content .lec-play .mx__cell { width: 100%; min-width: 0; }
+#content .lec-play .mx__hint { margin: 0; font-size: 13px; color: var(--fg-muted); }
+#content .lec-play .sc,
+#content .lec-play .rg,
+#content .lec-play .rw { display: grid; gap: 12px; }
+#content .lec-play .mx__h.is-at { color: var(--area); font-weight: 800; }
+#content .lec-play .mx--compact { grid-template-columns: auto repeat(var(--mx-m), minmax(0, 26px)); gap: 2px; }
+#content .lec-play .mx--compact .ar__cell, #content .lec-play .mx--compact .ar__v { min-width: 0; }
+#content .lec-play .mx--compact .ar__v { height: 26px; padding: 0; }

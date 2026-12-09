@@ -156,6 +156,8 @@ Then the sum of a[l..r] (both ends included) is the first r + 1 items minus the 
 
 **sum(a[l..r]) = P[r + 1] - P[l]**
 
+<!-- play: prefix-range -->
+
 ````carousel
 
 ```python
@@ -440,6 +442,8 @@ Prefix sums carry a running total. The same habit works for other questions that
 
 Count the pairs i < j where s[i] is "A" and s[j] is "G". Two loops try all n(n - 1)/2 pairs. But at each G, the number of pairs it ends is just the number of A's seen so far. Carry that count.
 
+<!-- play: carry-forward -->
+
 ````carousel
 
 ```python
@@ -576,6 +580,8 @@ The next lecture, Prefix Sums and Carry Forward 2, builds on both: prefix sums o
 Now turn the problem round. Instead of many questions about a fixed array, there are many **updates**: "add v to every item from l to r", and the final array is read once at the end. Doing each update item by item is O(r - l + 1), up to O(n) each.
 
 A **difference array** records each update in O(1). Add v at D[l] and subtract v at D[r + 1]. When you take the prefix sums of D, the +v is carried forward from l onwards, and the -v cancels it from r + 1 onwards: exactly a[l..r] gets v.
+
+<!-- play: difference-array -->
 
 ````carousel
 
