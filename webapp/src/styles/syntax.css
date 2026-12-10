@@ -1,0 +1,71 @@
+/* The colours of code, in the lessons, the lectures, the blog and the Practice editor: VS Code's own default themes, Dark+ in the dark and Light+ in the light, so code looks the way it does in the
+   editor a reader already uses. Every code block is drawn by highlight.js (lib/markdown/highlighter.js), which names a piece of code by its kind (keyword, string, number, ...) and nothing more; these are the
+   rules that give each kind its colour, and the colours are custom properties so a later theme picker only has to set them.
+
+   What highlight.js cannot do is what VS Code's language servers do: it knows a word is a keyword or a string, not that `hmac` is a module or `Callable` a class, so those stay in the plain text colour.
+   It also gives `def`, `class`, `import` and `return` one name (keyword), so they share a colour (VS Code splits them between blue and purple).
+
+   Three blocks, as in lecture-hue.css and tokens.css: light by default (the bare :root), dark when the system is dark and the theme is "auto", and dark when the reader chose it; the two dark blocks say the
+   same thing. In light a few of Light+'s colours are a little darker than VS Code's (the green of a number, the teal of a type, the red of an attribute): VS Code's are under 4.5:1 on the page's code
+   background, and styles/syntax.test.js holds every colour to 4.5:1 on both code surfaces in both themes. */
+
+:root {
+  --syn-keyword: #af00db;
+  --syn-literal: #0000ff;
+  --syn-string: #a31515;
+  --syn-number: #067a4e;
+  --syn-comment: #008000;
+  --syn-function: #795e26;
+  --syn-type: #1e7690;
+  --syn-variable: #001080;
+  --syn-constant: #0070c1;
+  --syn-tag: #800000;
+  --syn-attribute: #c80000;
+  --syn-regexp: #811f3f;
+}
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] {
+    --syn-keyword: #c586c0;
+    --syn-literal: #569cd6;
+    --syn-string: #ce9178;
+    --syn-number: #b5cea8;
+    --syn-comment: #6a9955;
+    --syn-function: #dcdcaa;
+    --syn-type: #4ec9b0;
+    --syn-variable: #9cdcfe;
+    --syn-constant: #4fc1ff;
+    --syn-tag: #569cd6;
+    --syn-attribute: #9cdcfe;
+    --syn-regexp: #d16969;
+  }
+}
+html[data-theme="dark"] {
+  --syn-keyword: #c586c0;
+  --syn-literal: #569cd6;
+  --syn-string: #ce9178;
+  --syn-number: #b5cea8;
+  --syn-comment: #6a9955;
+  --syn-function: #dcdcaa;
+  --syn-type: #4ec9b0;
+  --syn-variable: #9cdcfe;
+  --syn-constant: #4fc1ff;
+  --syn-tag: #569cd6;
+  --syn-attribute: #9cdcfe;
+  --syn-regexp: #d16969;
+}
+
+/* The kinds of code. Weight and slant stay as the text's own (VS Code's default themes use neither), which also keeps every letter of the editor the same width, so the caret stays under the letters. */
+.hljs-keyword { color: var(--syn-keyword); }
+.hljs-literal, .hljs-symbol, .hljs-variable.language_ { color: var(--syn-literal); }
+.hljs-string, .hljs-meta .hljs-string { color: var(--syn-string); }
+/* an expression inside a string (an f-string's braces, a template literal's ${}) is code again, in the plain text colour */
+.hljs-subst { color: var(--fg); }
+.hljs-number { color: var(--syn-number); }
+.hljs-comment, .hljs-quote, .hljs-doctag { color: var(--syn-comment); }
+.hljs-title, .hljs-built_in, .hljs-builtin-name, .hljs-meta { color: var(--syn-function); }
+.hljs-type, .hljs-title.class_ { color: var(--syn-type); }
+.hljs-params, .hljs-attr, .hljs-property, .hljs-variable, .hljs-template-variable { color: var(--syn-variable); }
+.hljs-variable.constant_ { color: var(--syn-constant); }
+.hljs-tag, .hljs-name, .hljs-section, .hljs-selector-tag { color: var(--syn-tag); }
+.hljs-attribute { color: var(--syn-attribute); }
+.hljs-regexp { color: var(--syn-regexp); }

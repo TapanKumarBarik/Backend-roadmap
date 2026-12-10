@@ -129,6 +129,31 @@ test('code is highlighted after the text, from its own chunk', async () => {
   await context.close();
 });
 
+test("code is coloured like VS Code's Dark+ and Light+, and the colours follow the reader's choice of theme and, when there is none, the system", async () => {
+  const { context, page, goto } = await open(LESSON);
+  await goto();
+  const keyword = page.locator('#content .codeblock .hljs-keyword').first();
+  await keyword.waitFor({ timeout: 10000 });
+  const colour = () => keyword.evaluate((el) => getComputedStyle(el).color);
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'auto'));
+  await page.emulateMedia({ colorScheme: 'light' });
+  assert.equal(await colour(), 'rgb(175, 0, 219)', 'Light+ purple for a keyword when the system is light');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  assert.equal(await colour(), 'rgb(197, 134, 192)', 'Dark+ pink for a keyword when the system is dark');
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+  assert.equal(await colour(), 'rgb(175, 0, 219)', 'a reader who chose light gets light even on a dark system');
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+  await page.emulateMedia({ colorScheme: 'light' });
+  assert.equal(await colour(), 'rgb(197, 134, 192)', 'and one who chose dark gets dark on a light system');
+  const kinds = await page.evaluate(() => {
+    const colours = new Set();
+    for (const el of document.querySelectorAll('#content .codeblock code.hljs span')) colours.add(getComputedStyle(el).color);
+    return colours.size;
+  });
+  assert.ok(kinds >= 4, `a block of code has several colours, not one (it has ${kinds})`);
+  await context.close();
+});
+
 test('an escape sequence in a sentence is a quiet token, not a grey box, and its text is what the author wrote', async () => {
   const { context, page, goto } = await open('/backend/01-request-response-fundamentals/01-http-protocol-basics/');
   await goto();

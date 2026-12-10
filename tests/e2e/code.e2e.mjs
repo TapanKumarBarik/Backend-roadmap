@@ -160,6 +160,10 @@ test('the editor indents, keeps the indentation, undoes, comments, runs on Ctrl+
   await page.keyboard.press('Control+/');
   assert.equal(await editor.inputValue(), 'def f(x):\n    if x:\n    return x');
   assert.ok(await page.locator('.ce-hl .hljs-keyword').count() > 0, 'the code is coloured');
+  const [keywordColour, textColour] = await page.evaluate(() => [getComputedStyle(document.querySelector('.ce-hl .hljs-keyword')).color, getComputedStyle(document.querySelector('.ce-hl code')).color]);
+  assert.notEqual(keywordColour, textColour, 'a keyword is drawn in its own colour, not the colour of the plain text');
+  const widths = await page.evaluate(() => [...document.querySelectorAll('.ce-hl [class*="hljs-"]')].map((el) => getComputedStyle(el).fontWeight + getComputedStyle(el).fontStyle));
+  assert.ok(widths.every((w) => w === '400normal'), 'every coloured piece keeps the weight and slant of the text, so the caret stays under the letters');
 
   await page.keyboard.press('Control+Enter');
   await page.locator('.cp-problem').waitFor(); // it ran (and the code is not valid Python)

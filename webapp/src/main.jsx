@@ -6,6 +6,7 @@ import { ToastProvider } from './components/ui/Toast.jsx';
 import { ConfirmProvider } from './components/ui/Dialog.jsx';
 import './styles/tokens.css';
 import './styles/global.css';
+import './styles/syntax.css';
 import './styles/ui.css';
 import './styles/motion.css';
 import './styles/voice.css';

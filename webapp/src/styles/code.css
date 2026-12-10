@@ -28,13 +28,8 @@
 .ce-input { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; overflow: hidden; background: transparent; color: transparent; caret-color: var(--fg); outline: none; }
 .ce-input::selection { background: color-mix(in srgb, var(--signal) 30%, transparent); }
 .ce-band { position: absolute; inset-inline: 0; height: var(--ce-line); background: color-mix(in srgb, var(--danger) 16%, transparent); pointer-events: none; }
-/* The colours of the code: ink for what it says, violet for the words of the language, quieter for text and numbers, and the same width for every
-   weight so the caret stays under the letters. */
+/* The colours of the code are VS Code's (syntax.css, the same as in the lessons). Here every piece keeps one weight and no slant, so every letter is the same width and the caret stays under the letters. */
 #root .ce-hl [class*="hljs-"] { font-weight: 400; font-style: normal; }
-#root .ce-hl .hljs-keyword, #root .ce-hl .hljs-literal, #root .ce-hl .hljs-built_in { color: var(--signal); }
-#root .ce-hl .hljs-string, #root .ce-hl .hljs-number, #root .ce-hl .hljs-regexp, #root .ce-hl .hljs-subst { color: var(--fg-muted); }
-#root .ce-hl .hljs-comment { color: var(--fg-subtle); font-style: italic; }
-#root .ce-hl .hljs-title, #root .ce-hl .hljs-params { color: var(--fg); }
 .ce-help { margin: var(--space-1) 0 0; font-size: var(--text-xs); color: var(--fg-subtle); }
 @media (pointer: coarse) { .ce { --ce-font: 16px; --ce-line: 24px; } }
 

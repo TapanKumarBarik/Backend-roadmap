@@ -582,21 +582,7 @@ h1:hover .anchor, h2:hover .anchor, h3:hover .anchor, h4:hover .anchor { opacity
 .cb-edit[aria-pressed="true"] { color: var(--signal); border-color: var(--signal); }
 .cb-copy.ok { color: var(--done); border-color: var(--done); }
 
-/* Grayscale syntax highlighting: tokens separate by weight, value and style
-   rather than hue, so code stays legible without introducing colour. */
-.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-section,
-.hljs-doctag, .hljs-name, .hljs-strong { color: var(--fg); font-weight: 700; }
-.hljs-title, .hljs-title.function_, .hljs-function .hljs-title,
-.hljs-type, .hljs-class .hljs-title, .hljs-title.class_,
-.hljs-built_in, .hljs-builtin-name { color: var(--fg); font-weight: 600; }
-.hljs-string, .hljs-regexp, .hljs-addition, .hljs-meta-string,
-.hljs-attr, .hljs-attribute, .hljs-property { color: var(--fg-muted); }
-.hljs-number, .hljs-symbol, .hljs-bullet, .hljs-link,
-.hljs-variable, .hljs-template-variable, .hljs-params,
-.hljs-selector-id, .hljs-selector-class, .hljs-selector-attr,
-.hljs-selector-pseudo, .hljs-meta { color: var(--fg-muted); font-weight: 600; }
-.hljs-comment, .hljs-quote, .hljs-deletion { color: var(--fg-subtle); font-style: italic; }
-.hljs-emphasis { font-style: italic; }
+/* The colours of code (the .hljs-* kinds) are in syntax.css. */
 
 /* tables */
 #content table {
