@@ -16,10 +16,10 @@ Every module of this track showed one way in which data changes meaning on its w
 This capstone gives you such an export, with problems from every module built in on purpose, and a **checker** that runs your cleaner, reads the Parquet file it writes, and compares every row with the table the export should have become. A cleaner that looks reasonable (read with the defaults, drop duplicate rows, remove the top 1% of amounts) is in this module too; it passes **1 of 8** checks. The reference cleaner passes all 8.
 
 ```mermaid
-flowchart LR
-    RAW["orders_raw.csv"] -->|"Explicit dtypes & TZ parse"| CLN["clean.py (Sentinels -> NaN, Dedup)"]
+flowchart TD
+    RAW["orders_raw.csv"] -->|"Explicit dtypes & TZ parse"| CLN["clean.py<br/>(Sentinels -> NaN, Dedup)"]
     CLN -->|"Flag extreme amounts & leakage"| PARQ["clean_orders.parquet"]
-    CLN -->|"Row accounting & rates"| RPT["Audit Report Dict (8/8 Checks)"]
+    CLN -->|"Row accounting & rates"| RPT["Audit Report Dict<br/>(8/8 Checks)"]
 
     classDef in fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
     classDef proc fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;

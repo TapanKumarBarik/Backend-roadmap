@@ -17,14 +17,21 @@ Cleaning decides which data your analysis sees. Missing values written as -999 o
 
 ## 1. Architectural Mental Model: Detect, Decide, Record
 
+**Step 1: Detect and Count**
+
 ```mermaid
-flowchart LR
-    R["Raw data (kept unchanged)"] --> D["Detect: sentinels, blanks, duplicates, unparseable text, values outside expectations"]
-    D --> C["Count: how many, in which columns, months, groups"]
-    C --> Q{"Error or real?"}
-    Q -->|"error, with evidence"| F["Fix: replace, normalize, deduplicate"]
-    Q -->|"real or unsure"| K["Keep, add a flag column"]
-    F --> L["Log: rule, rows touched, effect on key statistics"]
+flowchart TD
+    R["Raw data (kept unchanged)"] --> D["Detect: sentinels, blanks, duplicates,<br/>unparseable text, out-of-range values"]
+    D --> C["Count: how many, in which<br/>columns, months, and groups"]
+```
+
+**Step 2: Decide, Act, and Log**
+
+```mermaid
+flowchart TD
+    Q{"Error or real?"} -->|"error, with evidence"| F["Fix: replace, normalize, deduplicate"]
+    Q -->|"real or unsure"| K["Keep and add a flag column"]
+    F --> L["Log: rule, rows touched,<br/>effect on key statistics"]
     K --> L
 ```
 
@@ -94,13 +101,20 @@ This case is described by two of the NASA scientists involved, Pawan K. Bhartia 
 | Why reporting took longer | "Spring 1983 satellite data were not processed at NASA GSFC until June 1984", and a lack of validation data delayed the report; the values a ground station reported "were about a factor of two larger than satellite values", and "It turns out that the Dobson measures were incorrect, presumably caused by operator error" |
 | Timeline | "An abstract reporting the results was submitted to the upcoming IAGA/IAMAP Symposium in December 1984"; the ground-based paper by Farman, Gardiner and Shanklin in *Nature* (1985) reported the losses, and the satellite maps confirmed them |
 
+**Step 1: Flagging and Clustering**
+
 ```mermaid
-flowchart LR
-    A["Algorithm built for 200 to 650 DU"] --> B["Spring 1983 Antarctic values far below the range"]
-    B --> C["Flagged: large rejection of data over Antarctica"]
-    C --> D["The flags clustered in one region and season"]
-    D --> E["Investigated: extrapolated profiles let low values be derived"]
-    E --> F["Delayed by validation data that turned out to be wrong"]
+flowchart TD
+    A["Algorithm built for 200 to 650 DU"] --> B["Spring 1983 Antarctic values<br/>far below the range"]
+    B --> C["Flagged: large rejection of data<br/>over Antarctica"]
+```
+
+**Step 2: Investigation and Validation**
+
+```mermaid
+flowchart TD
+    D["Flags clustered in one region and season"] --> E["Investigated: extrapolated profiles<br/>let low values be derived"]
+    E --> F["Delayed by validation data<br/>that turned out to be wrong"]
 ```
 
 ### What to Take From It

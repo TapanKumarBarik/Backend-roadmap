@@ -19,14 +19,22 @@
 
 ### groupby
 
+**Step 1: Split and Apply**
+
 ```mermaid
-flowchart LR
-    T["Rows"] --> S["Split by key: store = north / south / east (rows with a missing key are dropped by default)"]
-    S --> A1["agg: one value per group"]
-    S --> A2["transform: one value per original row"]
-    S --> A3["filter: keep or drop whole groups"]
-    A1 --> C["Combine: a table indexed by the key"]
-    A2 --> C2["Combine: aligned with the original rows"]
+flowchart TD
+    T["Rows"] --> S["Split by key: north / south / east<br/>(missing keys dropped by default)"]
+    S --> A1["agg:<br/>1 value per group"]
+    S --> A2["transform:<br/>1 value per row"]
+    S --> A3["filter:<br/>keep/drop groups"]
+```
+
+**Step 2: Combine Shapes**
+
+```mermaid
+flowchart TD
+    A1["agg result"] --> C["Table indexed<br/>by the key"]
+    A2["transform result"] --> C2["Aligned with<br/>original rows"]
 ```
 
 - **Missing keys:** `groupby` drops rows whose key is missing unless you pass `dropna=False`. Their values vanish from every group total.
@@ -39,12 +47,22 @@ The mean of group means weighs every **group** equally; the mean of the rows wei
 
 ### merge
 
+**Case 1: Matched Keys (1-to-1 vs. Duplicate Right Keys)**
+
 ```mermaid
 flowchart TD
-    L["Left: 5 orders"] --> J{"How many right rows match each key?"}
-    J -->|"exactly one"| OK["Row count unchanged (validate='many_to_one' passes)"]
-    J -->|"two or more"| DUP["Left rows repeated: amounts double-counted"]
-    J -->|"none"| MISS["how='inner': row dropped; how='left': NaN columns"]
+    L["Left: 5 orders"] --> J{"Right key<br/>matches?"}
+    J -->|"exactly 1"| OK["Row count unchanged<br/>(validate='many_to_one' passes)"]
+    J -->|"2 or more"| DUP["Left rows repeated:<br/>amounts double-counted"]
+```
+
+**Case 2: Unmatched Keys (`inner` vs. `left`)**
+
+```mermaid
+flowchart TD
+    L["Left: 5 orders"] --> J{"No matching<br/>right key?"}
+    J -->|"how='inner'"| DROP["Order row dropped"]
+    J -->|"how='left'"| KEEP["Order kept with<br/>NaN right columns"]
 ```
 
 `validate="one_to_one"`, `"one_to_many"` or `"many_to_one"` makes pandas raise a `MergeError` when the keys break the relationship you expect; `indicator=True` adds a `_merge` column saying whether each row matched on both sides, only the left, or only the right.
@@ -107,12 +125,20 @@ flowchart TD
 | The excluded years | 96 country-years reported against 110 available; with the spreadsheet error the estimate used "only 71" |
 | The weighting | Growth was averaged per country, then "the country averages within each group were then averaged, equally weighted by country"; so New Zealand's single year at -7.6 percent weighed as much as the UK's 19 years averaging 2.4 percent |
 
+**Step 1: Excluded Observations**
+
 ```mermaid
-flowchart LR
-    A["110 country-years with debt above 90%"] --> B["Early years of Australia, Canada and New Zealand left out: 96"]
-    B --> C["Average over rows 30 to 44, not 30 to 49: 71"]
-    C --> D["Average per country, then the countries equally"]
-    D --> E["-0.1 percent published; 2.2 percent with all years and country-year weights"]
+flowchart TD
+    A["110 country-years<br/>with debt above 90%"] --> B["Early years of Australia,<br/>Canada & NZ left out: 96"]
+    B --> C["Average over rows 30-44,<br/>not 30-49: 71"]
+```
+
+**Step 2: Equal-Country Weighting Bias**
+
+```mermaid
+flowchart TD
+    C["71 included<br/>country-years"] --> D["Average per country,<br/>then countries equally"]
+    D --> E["-0.1% published vs. 2.2%<br/>with all years & weights"]
 ```
 
 ### What to Take From It

@@ -21,15 +21,23 @@ The NumPy paper in *Nature* (Harris et al., 2020) puts it plainly: "Array progra
 
 ### Four Kinds of Indexing, Two Results
 
+**Views: Basic Slicing and `np.newaxis`**
+
 ```mermaid
 flowchart TD
-    I["An index expression on an array a"] --> B["Basic: integers and slices, a[2:6], a[::2], a[1, :]"]
-    I --> F["Integer array: a[[1, 3, 5]]"]
-    I --> M["Boolean mask: a[a > 6]"]
-    I --> N["np.newaxis / None: a[:, None]"]
-    B --> V["A view: the same memory, new shape and strides"]
+    I["Index expression on a"] --> B["Basic: ints & slices<br/>a[2:6], a[::2], a[1, :]"]
+    I --> N["np.newaxis / None:<br/>a[:, None]"]
+    B --> V["View: same memory,<br/>new shape and strides"]
     N --> V
-    F --> C["A copy: new memory"]
+```
+
+**Copies: Advanced Indexing**
+
+```mermaid
+flowchart TD
+    I["Index expression on a"] --> F["Integer array:<br/>a[[1, 3, 5]]"]
+    I --> M["Boolean mask:<br/>a[a > 6]"]
+    F --> C["Copy: new memory"]
     M --> C
 ```
 
@@ -45,10 +53,10 @@ Two consequences matter every day:
 "When operating on two arrays, NumPy compares their shapes element-wise. It starts with the trailing (i.e. rightmost) dimension and works its way left. Two dimensions are compatible when they are equal, or one of them is 1." Otherwise you get `ValueError: operands could not be broadcast together`.
 
 ```mermaid
-flowchart LR
+flowchart TD
     A["A: 8 x 1 x 6 x 1"] --> R["Align on the right"]
     B["B:     7 x 1 x 5"] --> R
-    R --> C["Compare pairs: 1 and 5, 6 and 1, 1 and 7, 8 and nothing"]
+    R --> C["Compare pairs:<br/>(1,5), (6,1), (1,7), (8,_)"]
     C --> O["Result: 8 x 7 x 6 x 5"]
 ```
 

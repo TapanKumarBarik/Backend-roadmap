@@ -21,14 +21,22 @@ This module is the base the rest of the track stands on. It shows what a virtual
 
 ### Four Layers, From the Interpreter to Your Code
 
+**Step 1: Environment and Dependency Layers**
+
 ```mermaid
 flowchart TD
-    I["Python interpreter: a version (3.13.14)"] --> E["Virtual environment: a folder with its own packages (.venv)"]
-    E --> L["Lockfile: every package and exact version, with hashes (uv.lock)"]
-    L --> C["Your code and notebooks, run top to bottom"]
-    C --> R["A result, recorded with the versions that produced it"]
-    S["Randomness: seeds set in code"] --> C
-    D["Data: a fixed snapshot or a recorded query"] --> C
+    I["Python interpreter:<br/>a version (3.13.14)"] --> E["Virtual environment:<br/>isolated packages (.venv)"]
+    E --> L["Lockfile: exact versions<br/>and hashes (uv.lock)"]
+```
+
+**Step 2: Execution and Input Determinism**
+
+```mermaid
+flowchart TD
+    L["Locked env<br/>(uv.lock)"] --> C["Code & notebooks,<br/>run top to bottom"]
+    S["Randomness:<br/>seeds in code"] --> C
+    D["Data: fixed<br/>snapshot/query"] --> C
+    C --> R["Result recorded with<br/>producing versions"]
 ```
 
 Each layer removes one kind of drift:
@@ -40,14 +48,22 @@ Each layer removes one kind of drift:
 
 ### The uv Workflow in One Picture
 
+**Step 1: Project Setup and Locking**
+
 ```mermaid
-flowchart LR
-    A["uv init"] --> B["pyproject.toml: what you want"]
+flowchart TD
+    A["uv init"] --> B["pyproject.toml:<br/>what you want"]
     B --> C["uv add pandas==3.1.1"]
-    C --> D["uv.lock: what was resolved"]
-    D --> E["uv sync: build .venv from the lockfile"]
-    E --> F["uv run python ...: run inside it"]
-    D --> G["CI: uv sync --locked fails if the lockfile is stale"]
+    C --> D["uv.lock:<br/>what was resolved"]
+```
+
+**Step 2: Syncing and Running**
+
+```mermaid
+flowchart TD
+    D["uv.lock"] --> E["uv sync:<br/>build .venv from lockfile"]
+    E --> F["uv run python ...:<br/>run inside .venv"]
+    D --> G["CI: uv sync --locked<br/>fails if lockfile is stale"]
 ```
 
 ### Why Notebooks Are Special
@@ -117,7 +133,7 @@ This is a documented measurement, not an invented incident: Sheeba Samuel and Da
 An earlier study by João Felipe Pimentel, Leonardo Murta, Vanessa Braganholo and Juliana Freire ("A Large-scale Study about Quality and Reproducibility of Jupyter Notebooks", MSR 2019) "studied 1.4 million notebooks from GitHub", analysed the characteristics that impact reproducibility, and proposed best practices to improve it.
 
 ```mermaid
-flowchart LR
+flowchart TD
     A["4,169 notebooks attempted"] --> B["2,684: dependencies installed"]
     B --> C["396: ran without an error"]
     C --> D["245: same results as published"]

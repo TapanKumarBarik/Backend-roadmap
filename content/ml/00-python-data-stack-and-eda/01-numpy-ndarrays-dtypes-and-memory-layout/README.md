@@ -21,18 +21,21 @@ A NumPy `ndarray` strips away the per-element object wrappers and packs homogene
 
 ### Python `list` vs. NumPy `ndarray` in Memory
 
-```mermaid
-flowchart LR
-    subgraph PyList["Python list[float]: Pointer Chasing (30.95 MB / 1M floats)"]
-        PL_Header["PyListObject Ptr Array"] -->|8B ptr 0| F0["Heap Box 24B: float(0.0)"]
-        PL_Header -->|8B ptr 1| F1["Heap Box 24B: float(1.0)"]
-        PL_Header -->|8B ptr 2| F2["Heap Box 24B: float(2.0)"]
-    end
+**Python `list[float]`: Pointer Chasing (30.95 MB / 1M floats)**
 
-    subgraph NdArray["NumPy ndarray(float32): Packed Buffer (3.81 MB / 1M floats)"]
-        NP_Meta["Metadata: dtype=float32, shape=(3,4), strides=(16,4)"] --> NP_Buf["Contiguous C Buffer: f0 | f1 | f2 | f3 | ... | f11"]
-        NP_Buf -->|64-byte L1 Cache Line| SIMD["CPU AVX2 / NEON Vector Load (16 float32 at once)"]
-    end
+```mermaid
+flowchart TD
+    PL_Header["PyListObject Ptr Array"] -->|8B ptr 0| F0["Heap Box 24B:<br/>float(0.0)"]
+    PL_Header -->|8B ptr 1| F1["Heap Box 24B:<br/>float(1.0)"]
+    PL_Header -->|8B ptr 2| F2["Heap Box 24B:<br/>float(2.0)"]
+```
+
+**NumPy `ndarray(float32)`: Packed Buffer (3.81 MB / 1M floats)**
+
+```mermaid
+flowchart TD
+    NP_Meta["Metadata: dtype=float32,<br/>shape=(3,4), strides=(16,4)"] --> NP_Buf["Contiguous C Buffer:<br/>f0 | f1 | f2 | ... | f11"]
+    NP_Buf -->|64-byte L1 Cache Line| SIMD["CPU AVX2 / NEON Vector Load<br/>(16 float32 at once)"]
 ```
 
 When NumPy creates an array, it separates **metadata** from **raw bytes**:
@@ -59,13 +62,21 @@ Consider `base = np.arange(12, dtype=np.int32).reshape(3, 4)`:
 
 ### C-Contiguous vs. Fortran-Contiguous Layout and Cache Locality
 
+**C-Order (Row-Major) Layout**
+
 ```mermaid
 flowchart TD
-    B["Raw 1D Memory: 0, 1, 2, 3, 4, 5"] --> C["C-Order (Row-Major): strides=(12, 4) for 2x3 int32"]
-    B --> F["F-Order (Column-Major): strides=(4, 8) for 2x3 int32"]
-    C --> CRead["Row Slice a[i, :] hits adjacent 64B cache lines (Fast)"]
-    C --> CStride["Col Slice a[:, j] jumps +12B/+row stride (L1 Cache Misses at Scale)"]
-    F --> FRead["Column Slice hits adjacent bytes (Matches Fortran BLAS/LAPACK)"]
+    B["Raw 1D Memory: 0, 1, 2, 3, 4, 5"] --> C["C-Order (Row-Major):<br/>strides=(12, 4) for 2x3 int32"]
+    C --> CRead["Row Slice a[i, :] hits<br/>adjacent 64B cache lines (Fast)"]
+    C --> CStride["Col Slice a[:, j] jumps +12B/row<br/>(L1 Cache Misses at Scale)"]
+```
+
+**F-Order (Column-Major) Layout**
+
+```mermaid
+flowchart TD
+    B["Raw 1D Memory: 0, 1, 2, 3, 4, 5"] --> F["F-Order (Column-Major):<br/>strides=(4, 8) for 2x3 int32"]
+    F --> FRead["Column Slice hits adjacent bytes<br/>(Matches Fortran BLAS/LAPACK)"]
 ```
 
 CPU memory controllers fetch RAM into L1 cache in **$64$-byte cache lines** (enough for `16` consecutive `float32` numbers or `8` `float64` numbers). On a $2048 \times 2048$ C-contiguous `float32` matrix (`16 MB` total, each row spanning `8 KB`):
@@ -128,19 +139,30 @@ Prior to NumPy 2.0, mixing an array with a Python literal scalar (`int` or `floa
 
 An online feature-preprocessing service cached a shared daily feature matrix (`np.float32`, shape `500,000 x 128`) in RAM and handed column slices (`features[:, 4:12]`) to per-model preprocessing stages without copying or marking slices read-only. One experimental stage standardized its slice in place (`batch -= batch.mean(axis=0)`), silently corrupting the live baseline matrix seen by every other model worker in the process. Simultaneously, a "memory optimization" PR downcast incoming event counts and account tenure days (`> 70,000`) to `np.float16` before stacking, silently converting values above `65,504` to `inf` (poisoning `StandardScaler` means to `NaN`), while calling `features.T.reshape(-1)` inside a tight worker loop forced hidden multi-hundred-MB copies until pods OOM-killed.
 
+**Step 1: Shared View Mutation Across Stages**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Cache as Shared Feature Matrix Cache
-    participant StageA as Preprocessing Stage A
+    participant Cache as Shared Matrix Cache
+    participant StageA as Stage A
+    participant StageB as Ranking Worker B
+
+    Cache->>StageA: Slice features without copy (writable view)
+    StageA->>StageA: Normalizes slice in place (mutates shared RAM)
+    Cache->>StageB: Reads baseline features (now zero-meaned)
+```
+
+**Step 2: `float16` Overflow and Hidden Copy OOM**
+
+```mermaid
+sequenceDiagram
+    autonumber
     participant StageB as Ranking Worker B
     participant Scorer as Batch Scorer Loop
 
-    Cache->>StageA: Slice features without copy (returns writable view)
-    StageA->>StageA: Normalizes slice in place (mutates shared RAM buffer!)
-    Cache->>StageB: Reads baseline features (now zero-meaned and corrupted)
-    StageB-->>Scorer: Downcasts raw counts above 65504 to float16 -> becomes inf
-    Scorer->>Scorer: Calls transposed reshape triggering silent full copies until OOM
+    StageB-->>Scorer: Downcasts counts > 65504 to float16 (becomes inf)
+    Scorer->>Scorer: Transposed reshape triggers full copies until OOM
 ```
 
 ### Root Cause Analysis

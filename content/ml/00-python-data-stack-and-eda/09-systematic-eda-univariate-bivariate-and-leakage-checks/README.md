@@ -17,13 +17,20 @@ Exploratory data analysis is where you find out whether a data set can answer th
 
 ## 1. Architectural Mental Model: Profile, Relate, Audit
 
+**Step 1: Profile and Relate**
+
 ```mermaid
-flowchart LR
+flowchart TD
     D["Data set + a written question"] --> U["Univariate: profile every column"]
-    U --> B["Bivariate: each feature against the target and against each other"]
-    B --> A["Audit: shortcuts, leaks, duplicates, sources"]
-    A --> R["Report: what the data supports, what it does not, what was changed"]
-    A -->|"a problem found"| D
+    U --> B["Bivariate: each feature against<br/>the target and each other"]
+```
+
+**Step 2: Audit and Report**
+
+```mermaid
+flowchart TD
+    A["Audit: shortcuts, leaks,<br/>duplicates, sources"] --> R["Report: what the data supports,<br/>what it does not, what changed"]
+    A -->|"a problem found"| D["Revisit data set + question"]
 ```
 
 ### Univariate: Every Column, the Same Questions
@@ -93,13 +100,21 @@ Roberts et al., "Common pitfalls and recommendations for using machine learning 
 | The source as a shortcut | The review cites work showing that, with the lung region excluded entirely, the source of the images could still be identified, and COVID-19 still "diagnosed" above chance |
 | Duplicated data | "'Frankenstein' datasets ... assembled from other datasets and redistributed under a new name" lead to "algorithms being trained and tested on identical or overlapping datasets whilst believing them to be from distinct sources" |
 
+**Step 1: Confounded Data Assembly**
+
 ```mermaid
-flowchart LR
-    A["Positives: adult COVID-19 patients, one set of sources"] --> C["Combined data set"]
-    B["Controls: children aged one to five, another source"] --> C
-    D["Repackaged public sets that contain each other"] --> C
+flowchart TD
+    A["Positives: adult COVID-19<br/>patients, one set of sources"] --> C["Combined data set"]
+    B["Controls: children aged 1-5,<br/>another source"] --> C
+```
+
+**Step 2: Duplicates and Shortcut Learning**
+
+```mermaid
+flowchart TD
+    D["Repackaged public sets<br/>that contain each other"] --> C["Combined data set"]
     C --> M["Model separates the classes almost perfectly"]
-    M --> E["It has learned age, source and duplicates, not COVID-19"]
+    M --> E["Learned age, source, and duplicates - not COVID-19"]
 ```
 
 ### What to Take From It

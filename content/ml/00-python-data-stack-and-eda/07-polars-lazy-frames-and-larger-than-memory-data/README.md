@@ -17,12 +17,19 @@ pandas loads a whole table into memory and then works on it, usually with severa
 
 ## 1. Architectural Mental Model: Plan, Then Execute
 
+**Step 1: Plan and Optimize**
+
 ```mermaid
-flowchart LR
+flowchart TD
     Q["Your query: filter, select, group_by, agg"] --> P["Plan (nothing is read yet)"]
-    P --> O["Optimizer: push filters and column choices down to the scan"]
-    O --> S["Scan: read only needed columns and row groups"]
-    S --> E["Execute in parallel, in batches"]
+    P --> O["Optimizer: push filters and<br/>column choices down to the scan"]
+```
+
+**Step 2: Scan and Execute**
+
+```mermaid
+flowchart TD
+    S["Scan: read only needed<br/>columns and row groups"] --> E["Execute in parallel, in batches"]
     E --> R["Result: small table"]
 ```
 
@@ -85,12 +92,19 @@ Every tool has limits: memory, a maximum file or batch size, a row limit in a fo
 
 The statement does not name the software; press reports at the time offered different technical explanations, so this lesson relies only on the official wording.
 
+**Step 1: Exceeding the Size Limit**
+
 ```mermaid
-flowchart LR
+flowchart TD
     A["Labs send files of positive results"] --> B["Daily volume grows"]
     B --> C["Some files exceed the maximum file size"]
-    C --> D["Results in those files are not loaded"]
-    D --> E["Daily totals understated, mostly in the last three days"]
+```
+
+**Step 2: Silent Loss and Mitigation**
+
+```mermaid
+flowchart TD
+    D["Results in oversized files are not loaded"] --> E["Daily totals understated,<br/>mostly in the last three days"]
     E --> F["Mitigation: split large files"]
 ```
 

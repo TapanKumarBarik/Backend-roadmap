@@ -19,11 +19,11 @@ Exploratory analysis is mostly looking at charts, and charts are where data is m
 
 ```mermaid
 flowchart TD
-    F["Figure: the whole image, saved with fig.savefig()"] --> A1["Axes: one plot area with its own x and y scales"]
-    F --> A2["Axes: a second plot area"]
-    A1 --> X["Axis objects: limits, ticks, labels"]
-    A1 --> R["Artists: bars (patches), lines, points (collections), text"]
-    S["seaborn: computes a statistic, then draws artists on an Axes"] --> A1
+    F["Figure: the whole image,<br/>saved with fig.savefig()"] --> A1["Axes: one plot area with<br/>its own x and y scales"]
+    F --> A2["Axes: a second<br/>plot area"]
+    A1 --> X["Axis objects:<br/>limits, ticks, labels"]
+    A1 --> R["Artists: bars (patches), lines,<br/>points (collections), text"]
+    S["seaborn: computes a statistic,<br/>draws artists on an Axes"] --> A1
 ```
 
 - **Use the object interface:** `fig, ax = plt.subplots()` and then `ax.plot(...)`, `ax.set_xlabel(...)`. Every chart setting belongs to an Axes, so a figure with several panels stays under control. The `plt.plot` style works on whatever Axes is "current", which becomes confusing with more than one.

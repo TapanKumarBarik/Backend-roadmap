@@ -20,12 +20,12 @@ Most data science work starts with `pd.read_csv`, and most of it trusts whatever
 ### Series and DataFrame
 
 ```mermaid
-flowchart LR
-    I["Index: row labels, e.g. 101, 102, 103"] --> S1["Series 'customer': one array with the index"]
-    I --> S2["Series 'amount': one array with the index"]
-    S1 --> D["DataFrame: columns that share one index"]
+flowchart TD
+    I["Index: row labels<br/>(101, 102, 103)"] --> S1["Series 'customer':<br/>array + shared index"]
+    I --> S2["Series 'amount':<br/>array + shared index"]
+    S1 --> D["DataFrame: columns<br/>sharing one index"]
     S2 --> D
-    D --> C["Each column has one dtype: str, float64, Int64, category, datetime64"]
+    D --> C["One dtype per column:<br/>str, float64, Int64, category, datetime64"]
 ```
 
 A **Series** is a NumPy-like array (Modules 01 to 03) plus an **index** of labels. A **DataFrame** is a set of Series sharing one index, one dtype per column. Two consequences follow:
@@ -49,14 +49,22 @@ Since pandas 3.0, "Copy-on-Write is the default and only mode" (pandas migration
 
 ### Reading a File Is Guessing
 
+**Step 1: Missing-Value Detection**
+
 ```mermaid
 flowchart TD
-    F["CSV text: every field is a string"] --> M{"In the missing-value list? ('', 'NA', 'null', 'NaN', ... 19 strings)"}
+    F["CSV text: every field<br/>is a string"] --> M{"In missing-value list?<br/>('', 'NA', 'null', 'NaN', ...)"}
     M -->|"yes"| N["Missing (NaN)"]
-    M -->|"no"| T{"Does every value in the column parse as a number?"}
-    T -->|"yes"| K["int64 or float64: leading zeros and exponent text are gone"]
+    M -->|"no"| P["Keep string for<br/>type inference"]
+```
+
+**Step 2: Column-Wide Type Inference**
+
+```mermaid
+flowchart TD
+    T{"Every value parses<br/>as a number?"} -->|"yes"| K["int64 / float64:<br/>leading zeros gone"]
     T -->|"no"| S["str"]
-    S --> D["Dates stay text unless parse_dates names the column"]
+    S --> D["Dates stay text unless<br/>parse_dates is set"]
 ```
 
 `read_csv` guesses **per column**: a column becomes numeric only if every non-missing value looks like a number. A spreadsheet guesses **per cell**, so it also damages columns where only some values look like numbers or dates. **Parquet** stores the schema with the data, so nothing is guessed on the way back.
@@ -109,13 +117,20 @@ flowchart TD
 | Abeysooriya, Soria, Kasu and Ziemann, "Gene name errors: Lessons not learned", *PLoS Computational Biology* 17(7):e1008984 (2021) | A scan of PubMed Central supplementary files from 2014 to 2020 found errors in "30.9% (3,436/11,117) of articles with supplementary Excel gene lists"; the errors "continued to accumulate unabated in the period after 2016" |
 | Bruford et al., "Guidelines for human gene nomenclature", *Nature Genetics* 52:754 to 758 (2020) | The HUGO Gene Nomenclature Committee renamed the genes instead: "all symbols that auto-converted to dates in Microsoft Excel have been changed"; "SEPT1 is now SEPTIN1; MARCH1 is now MARCHF1" |
 
+**Step 1: Silent Conversion on Open**
+
 ```mermaid
-flowchart LR
-    A["Gene list as text: SEPT2, MARCH1, 2310009E13"] --> B["Opened with default type guessing"]
+flowchart TD
+    A["Gene list as text:<br/>SEPT2, MARCH1, 2310009E13"] --> B["Opened with default<br/>type guessing"]
     B --> C["2-Sep, 1-Mar, 2.31e+19"]
-    C --> D["Saved and published as supplementary data"]
-    D --> E["Reused by other studies: the original names cannot be recovered"]
-    E --> F["2020: the gene names themselves are changed"]
+```
+
+**Step 2: Downstream Propagation and Renaming**
+
+```mermaid
+flowchart TD
+    D["Saved and published<br/>as supplementary data"] --> E["Reused by other studies:<br/>original names unrecoverable"]
+    E --> F["2020: the gene names<br/>themselves are changed"]
 ```
 
 ### What to Take From It

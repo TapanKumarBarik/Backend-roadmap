@@ -38,13 +38,22 @@ NumPy's `sum` uses a blocked, pairwise reduction; `cumsum` must add one value at
 
 ### Solving Linear Systems
 
+**Step 1: Solving Square vs. Overdetermined Systems**
+
 ```mermaid
 flowchart TD
-    P["Ax = b"] --> Q{"Square and well-conditioned?"}
-    Q -->|"yes"| S["np.linalg.solve(A, b): factorize once, solve"]
-    Q -->|"more equations than unknowns"| L["np.linalg.lstsq(A, b): least squares"]
-    Q -->|"badly conditioned"| C["Check np.linalg.cond(A); rescale, regularize, or rethink the features"]
-    S --> N["Not np.linalg.inv(A) @ b: slower or equal, and less accurate"]
+    Q{"Ax = b: square &<br/>well-conditioned?"}
+    Q -->|"yes"| S["np.linalg.solve(A, b):<br/>factorize once, solve"]
+    Q -->|"tall (more<br/>equations)"| L["np.linalg.lstsq(A, b):<br/>least squares"]
+    S --> N["Avoid np.linalg.inv(A) @ b:<br/>slower and less accurate"]
+```
+
+**Step 2: Handling Ill-Conditioned Matrices**
+
+```mermaid
+flowchart TD
+    P["Ax = b"] --> Q{"Badly conditioned?"}
+    Q -->|"high cond(A)"| C["Check np.linalg.cond(A):<br/>rescale, regularize, or rethink features"]
 ```
 
 The **condition number** $\kappa(A)$ measures how much relative errors in $b$ (including rounding) can be amplified in $x$. A rough rule: you lose about $\log_{10}\kappa$ of your 16 decimal digits. Workflow 2 shows a Hilbert matrix with $\kappa \approx 2 \times 10^{16}$, for which float64 has nothing left.
@@ -104,14 +113,22 @@ This is a documented failure, described by Robert Skeel in *SIAM News* (July 199
 | The accumulated error | After about 100 hours of operation the computed time was off by "0.3433 seconds", in which a Scud travels "more than half a kilometer" |
 | Why it mattered | Tracking uses the time between radar pulses, where the error alone was tiny; but "the call to the subroutine was not inserted at every point where it was needed", so a more accurate conversion was used in some places and not in others, and the errors stopped cancelling |
 
+**Step 1: Truncation Error Accumulation**
+
 ```mermaid
-flowchart LR
-    A["0.1 has no exact binary form"] --> B["Chopped to 23 binary digits: 9.5e-8 s lost per tick"]
+flowchart TD
+    A["0.1 has no exact binary form"] --> B["Chopped to 23 binary digits:<br/>9.5e-8 s lost per tick"]
     B --> C["100 hours = 3,600,000 ticks"]
     C --> D["0.3433 s of accumulated error"]
-    E["Some code paths converted time more accurately"] --> F["Two times converted differently are subtracted"]
-    D --> F
-    F --> G["The interval is wrong by the whole accumulated error"]
+```
+
+**Step 2: Inconsistent Conversion Breaks Cancellation**
+
+```mermaid
+flowchart TD
+    D["0.3433 s accumulated error"] --> F["Two times converted differently<br/>are subtracted"]
+    E["Some code paths converted<br/>time more accurately"] --> F
+    F --> G["Interval is wrong by the<br/>whole accumulated error"]
 ```
 
 ### What to Take From It
