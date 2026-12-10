@@ -33,17 +33,25 @@ Two proper scoring rules measure probabilistic predictions as a whole: the **Bri
 
 ### Calibration as a Second, Small Model
 
+**Step 1: Fitting a Calibrator on Held-Out Data**
+
 ```mermaid
-flowchart LR
-    A["Training data"] --> M["Model: produces scores"]
-    C["Calibration data the model did not train on"] --> S["Scores on the calibration data"]
+flowchart TD
+    A["Training data"] --> M["Model:<br/>produces scores"]
+    C["Calibration data<br/>(unseen by model)"] --> S["Scores on<br/>calibration data"]
     M --> S
-    S --> F["Fit a calibrator: score to probability"]
-    F --> P["Platt: sigmoid(a x score + b)"]
-    F --> I["Isotonic: a rising staircase"]
-    T["Test data"] --> E["Reliability table, ECE, Brier, log loss"]
-    P --> E
-    I --> E
+    S --> F["Fit calibrator:<br/>score to probability"]
+    F --> P["Platt:<br/>sigmoid(a x score + b)"]
+    F --> I["Isotonic:<br/>rising staircase"]
+```
+
+**Step 2: Evaluating Calibration on Test Data**
+
+```mermaid
+flowchart TD
+    P["Platt calibrator"] --> E["Test evaluation:<br/>Reliability table, ECE,<br/>Brier, log loss"]
+    I["Isotonic calibrator"] --> E
+    T["Test data"] --> E
 ```
 
 | Method | Shape it can fix | Parameters | Needs | scikit-learn's guidance |
@@ -56,16 +64,22 @@ Calibration preserves the order of the scores (both methods are monotone), so ra
 
 ### Error Analysis as a Loop
 
+**Step 1: Organizing and Inspecting Held-Out Mistakes**
+
+```mermaid
+flowchart LR
+    E["All held-out<br/>mistakes"] --> T["Group by type:<br/>true vs predicted class"]
+    E --> S["Slice by data:<br/>segment, source, time,<br/>length, ink, device"]
+    E --> C["Sort by confidence:<br/>surest mistakes first"]
+    C --> L["Inspect:<br/>wrong labels or<br/>real blind spot?"]
+```
+
+**Step 2: Acting and Verifying on Slices**
+
 ```mermaid
 flowchart TD
-    E["All held-out mistakes"] --> T["Group by type: which true class read as which"]
-    E --> S["Slice by the data: segment, source, time, length, ink, device"]
-    E --> C["Sort by confidence: the surest mistakes first"]
-    T --> D["Decide: more data of a kind, a feature, a relabel, a rule"]
-    S --> D
-    C --> L["Inspect: wrong labels or a real blind spot?"]
-    L --> D
-    D --> R["Retrain and compare on the same slices"]
+    I["Grouped, sliced, and<br/>inspected mistakes"] --> D["Decide: more data,<br/>new feature, relabel, or rule"]
+    D --> R["Retrain and compare<br/>on the same slices"]
 ```
 
 ---
@@ -114,15 +128,23 @@ Two documented results, one for each half of the module.
 | Chuan Guo, Geoff Pleiss, Yu Sun and Kilian Q. Weinberger, "On Calibration of Modern Neural Networks" (ICML 2017; arXiv 1706.04599) | "We discover that modern neural networks, unlike those from a decade ago, are poorly calibrated." The authors find that "depth, width, weight decay, and Batch Normalization are important factors influencing calibration", and that "temperature scaling -- a single-parameter variant of Platt Scaling -- is surprisingly effective at calibrating predictions." |
 | Luke Oakden-Rayner, Jared Dunnmon, Gustavo Carneiro and Christopher Ré, "Hidden Stratification Causes Clinically Meaningful Failures in Machine Learning for Medical Imaging" (ML4H at NeurIPS 2019; arXiv 1909.12475) | Models can perform poorly on "important subsets of a population that are not identified during training or testing", for example a cancer detector that "consistently misses a rare but aggressive cancer subtype" despite high overall performance; on medical imaging data sets they found "relative performance differences of over 20% on clinically important subsets". |
 
+**Case 1: Hidden Stratification Behind High Overall Scores**
+
 ```mermaid
-flowchart LR
-    A["A high overall score"] --> B["Reported as the model's quality"]
+flowchart TD
+    A["A high overall score"] --> B["Reported as the<br/>model's quality"]
     A --> C["Average over subsets"]
-    C --> D["One subset much worse: a rare but important case"]
-    D --> E["Found only by slicing the errors"]
+    C --> D["One subset much worse:<br/>rare but important case"]
+    D --> E["Found only by<br/>slicing the errors"]
+```
+
+**Case 2: Over-Confident Probabilities Fixed by Calibration**
+
+```mermaid
+flowchart TD
     F["A probability of 0.95"] --> G["Read as 95% sure"]
-    G --> H["Over-confident network: right less often than that"]
-    H --> I["Fixed cheaply by calibration on held-out data"]
+    G --> H["Over-confident network:<br/>right less often than that"]
+    H --> I["Fixed cheaply by calibration<br/>on held-out data"]
 ```
 
 ### What to Take From Them

@@ -16,9 +16,9 @@ Every module of this track taught one way in which an evaluation lies: a model t
 This capstone gives you such a data set, with every trap of the track built in on purpose, and a **checker** that trains your pipeline, scores it on customers who signed up **after** your data ends, and compares what you claimed with what happened. A pipeline that looks excellent in a notebook (cross-validated average precision **0.861**) is in this module too; on future customers it scores **0.174** and passes 2 of 8 checks. The reference pipeline claims 0.171, scores 0.239 and passes all 8.
 
 ```mermaid
-flowchart LR
-    TRAIN["Months 1-18 Data"] -->|"Drop leakage & household-group split"| FIT["Baseline Model + Calibrator"]
-    FIT -->|"Cost-optimal threshold (30 vs 2)"| EVAL["Temporal Holdout (Months 19-24)"]
+flowchart TD
+    TRAIN["Months 1-18 Data"] -->|"Drop leakage &<br/>household-group split"| FIT["Baseline Model + Calibrator"]
+    FIT -->|"Cost-optimal threshold<br/>(30 vs 2)"| EVAL["Temporal Holdout (Months 19-24)"]
     EVAL -->|"Slice AP + report.json"| CHK["Checker (8/8 Honest Checks)"]
 
     classDef in fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;

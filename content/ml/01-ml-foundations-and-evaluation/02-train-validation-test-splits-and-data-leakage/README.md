@@ -22,10 +22,10 @@ This is not a beginner's mistake that experts avoid. A survey of published machi
 ### Three Sets, Three Jobs
 
 ```mermaid
-flowchart LR
-    All["All labelled data"] --> Train["Training set: fit the parameters"]
-    All --> Val["Validation set: choose between models and settings"]
-    All --> Test["Test set: one final estimate of performance on new data"]
+flowchart TD
+    All["All labelled data"] --> Train["Training set: fit parameters"]
+    All --> Val["Validation set: choose models & settings"]
+    All --> Test["Test set: one final estimate"]
     Train -->|"model"| Val
     Val -->|"chosen model, refit"| Test
     Test --> Report["The number you report"]
@@ -41,14 +41,22 @@ When data is scarce, cross-validation (Module 03) replaces the fixed validation 
 
 ### The Split Must Mimic Deployment
 
+**Step 1: Check for Groups (Entities)**
+
 ```mermaid
 flowchart TD
-    Q1["Does the model meet new entities in production? (new users, patients, stores)"] -->|"yes"| G["Split by group: whole entities in train or test, never both"]
-    Q1 -->|"no, rows are independent"| Q2
-    Q2["Do you predict the future from the past?"] -->|"yes"| T["Split by time: train earlier, test later"]
-    Q2 -->|"no"| R["A random split, stratified by the label if it is rare"]
-    G --> Q3["And does time matter too?"]
-    Q3 -->|"yes"| GT["Hold out entities and keep the test later in time"]
+    Q1["New entities in production?<br/>(users, patients, stores)"] -->|"yes"| G["Split by group:<br/>whole entities in train or test"]
+    Q1 -->|"no: rows independent"| Q2["Proceed to time check"]
+    G --> Q3["Does time matter too?"]
+    Q3 -->|"yes"| GT["Hold out entities AND<br/>keep test later in time"]
+```
+
+**Step 2: Check for Time Order and Class Balance**
+
+```mermaid
+flowchart TD
+    Q2["Predict the future<br/>from the past?"] -->|"yes"| T["Split by time:<br/>train earlier, test later"]
+    Q2 -->|"no"| R["Random split<br/>(stratified if label is rare)"]
 ```
 
 A random split is correct **only** when the rows are independent and exchangeable. Every row from the same patient, user, device, document or listing that lands in both sets lets the model identify the entity instead of learning the relationship.
@@ -124,11 +132,11 @@ This is a documented, large-scale finding rather than a single incident. Sayash 
 The scikit-learn guide shows the smallest possible instance, which you will run in Workflow 1. It builds 200 samples with 10,000 random standard-normal features and random binary targets, so there is no signal at all. Choosing the 25 best features with the labels **before** splitting gave, in the guide, an accuracy of 0.76: "much higher than chance, even though our targets are completely random". Doing the selection after the split, or inside a pipeline, gave 0.5.
 
 ```mermaid
-flowchart LR
-    A["Random features and random labels"] --> B["Pick the 25 features that best match the labels, using all rows"]
-    B --> C["Split and score: accuracy far above 0.5"]
-    A --> D["Split first, pick features from the training rows only"]
-    D --> E["Score: about 0.5, the truth"]
+flowchart TD
+    A["Random features and random labels"] --> B["Pick 25 best features<br/>using all rows"]
+    B --> C["Split and score:<br/>accuracy far above 0.5"]
+    A --> D["Split first, pick features<br/>from training rows only"]
+    D --> E["Score: about 0.5,<br/>the truth"]
 ```
 
 ### What to Take From It

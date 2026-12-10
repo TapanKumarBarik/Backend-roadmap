@@ -23,14 +23,23 @@ This module defines every metric from first principles, writes them out in four 
 
 For a binary classifier, every example falls in one of four cells once a threshold turns scores into answers:
 
+**Step 1: Thresholding Scores into Predictions**
+
 ```mermaid
 flowchart TD
-    A["A score for each example"] -->|"threshold t: score at least t means positive"| B["Predicted positive or negative"]
-    B --> C{"Compare with the truth"}
-    C --> TP["True positive: said yes, was yes"]
-    C --> FP["False positive: said yes, was no (a false alarm)"]
-    C --> FN["False negative: said no, was yes (a miss)"]
-    C --> TN["True negative: said no, was no"]
+    A["A score for each example"] -->|"threshold t: score >= t"| B["Predicted positive or negative"]
+    B --> P["Predicted positive"]
+    B --> N["Predicted negative"]
+```
+
+**Step 2: Comparing Predictions with Truth**
+
+```mermaid
+flowchart LR
+    P["Predicted<br/>positive"] --> TP["True positive (TP):<br/>said yes, was yes"]
+    P --> FP["False positive (FP):<br/>said yes, was no (false alarm)"]
+    N["Predicted<br/>negative"] --> FN["False negative (FN):<br/>said no, was yes (miss)"]
+    N --> TN["True negative (TN):<br/>said no, was no"]
 ```
 
 | Metric | Formula | In words | When it misleads |
@@ -124,10 +133,10 @@ The mechanism is arithmetic, and you can run it: a false positive rate of 1% sou
 
 ```mermaid
 flowchart LR
-    A["Same classifier, same score distributions"] --> B["Positives 50%: ROC AUC 0.760, average precision 0.753"]
-    A --> C["Positives 1%: ROC AUC 0.765, average precision 0.044"]
-    A --> D["Positives 0.1%: ROC AUC 0.765, average precision 0.005"]
-    C --> E["ROC says: unchanged. The alert queue says: 30 false alarms per true hit."]
+    A["Same classifier,<br/>same score<br/>distributions"] --> B["Positives 50%:<br/>ROC AUC 0.760,<br/>avg prec 0.753"]
+    A --> C["Positives 1%:<br/>ROC AUC 0.765,<br/>avg prec 0.044"]
+    A --> D["Positives 0.1%:<br/>ROC AUC 0.765,<br/>avg prec 0.005"]
+    C --> E["ROC: unchanged.<br/>Alert queue: 30 false<br/>alarms per true hit."]
 ```
 
 ### What to Take From It

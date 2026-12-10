@@ -21,16 +21,21 @@ But cross-validation is also where many good intentions go wrong, in four ways t
 
 ### K-Fold in One Picture
 
+**Step 1: Splitting Development Data into k Folds**
+
 ```mermaid
-flowchart TD
-    D["All development data, split into k blocks (folds)"] --> F1["Fold 1: train on blocks 2..k, test on block 1"]
-    D --> F2["Fold 2: train on blocks 1,3..k, test on block 2"]
-    D --> Fk["... Fold k: train on blocks 1..k-1, test on block k"]
-    F1 --> S["k scores"]
-    F2 --> S
-    Fk --> S
-    S --> R["Report: the mean, and the spread"]
-    D -.-> T["A separate test set, kept aside for one final check"]
+flowchart LR
+    D["Development data<br/>(k blocks)"] --> F1["Fold 1: train 2..k, test 1"]
+    D --> F2["Fold 2: train 1,3..k, test 2"]
+    D --> Fk["Fold k: train 1..k-1, test k"]
+    D -.-> T["Separate test set (locked)"]
+```
+
+**Step 2: Aggregating Fold Scores**
+
+```mermaid
+flowchart LR
+    F["k fold scores<br/>(s₁, s₂, ..., sₖ)"] --> R["Report:<br/>mean and spread"]
 ```
 
 Every sample is in a test fold exactly once and in the training part of the other $k-1$ folds. The estimate is the average of the $k$ fold scores:
@@ -39,14 +44,23 @@ $$\hat{s} = \frac{1}{k}\sum_{i=1}^{k} s_i$$
 
 ### Choosing the Splitter From the Data
 
+**Step 1: Check Time Order and Entity Groups**
+
 ```mermaid
 flowchart TD
-    A["Is there a time order you will predict forward in?"] -->|"yes"| TS["TimeSeriesSplit: expanding windows, train before test"]
-    A -->|"no"| B["Do several rows belong to one entity? (patient, user, device)"]
-    B -->|"yes"| G["GroupKFold; StratifiedGroupKFold if the label is also rare"]
-    B -->|"no"| C["Is the label rare or imbalanced?"]
-    C -->|"yes"| S["StratifiedKFold"]
-    C -->|"no"| K["KFold with shuffle=True"]
+    A["Time order to<br/>predict forward?"] -->|"yes"| TS["TimeSeriesSplit:<br/>expanding windows,<br/>train before test"]
+    A -->|"no"| B["Multiple rows<br/>per entity?"]
+    B -->|"yes"| G["GroupKFold<br/>(or StratifiedGroupKFold)"]
+    B -->|"no"| C["Check label<br/>balance (Step 2)"]
+```
+
+**Step 2: Check Label Balance**
+
+```mermaid
+flowchart TD
+    C["Independent rows"] --> Q["Label rare or imbalanced?"]
+    Q -->|"yes"| S["StratifiedKFold"]
+    Q -->|"no"| K["KFold (shuffle=True)"]
 ```
 
 The choice is not a tuning detail: it decides which question the score answers. A shuffled `KFold` on grouped data answers "can the model recognise people it has seen?"; `GroupKFold` answers "does it work on new people?".
@@ -57,13 +71,21 @@ The $k$ fold scores are **not independent**. Any two training sets share a fract
 
 ### Where Cross-Validation Sits in the Workflow
 
+**Step 1: Split and Run Cross-Validation**
+
 ```mermaid
-flowchart LR
+flowchart TD
     Data["Labelled data"] --> Test["Final test set: locked"]
     Data --> Dev["Development data"]
-    Dev --> CV["Cross-validation: compare models, tune settings"]
-    CV --> Final["Refit the chosen model on all development data"]
-    Final --> Test
+    Dev --> CV["Cross-validation:<br/>compare models & tune"]
+```
+
+**Step 2: Refit and Evaluate Once**
+
+```mermaid
+flowchart TD
+    CV["Chosen model & settings"] --> Final["Refit on all development data"]
+    Final --> Test["Final test set: locked"]
     Test --> Report["One honest estimate"]
 ```
 
@@ -120,11 +142,11 @@ Two published results explain why a cross-validation number should be read with 
 | Gaël Varoquaux, "Cross-validation failure: small sample sizes lead to large error bars", *NeuroImage* 180 (2018), 68–77 | "Simple experiments show that sample sizes of many neuroimaging studies inherently lead to large error bars", with the example of "±10% for 100 samples", and the "standard error across folds strongly underestimates them" |
 
 ```mermaid
-flowchart LR
-    A["Few samples"] --> B["Large real error bar on the score"]
-    C["Overlapping training sets"] --> D["Fold scores are correlated"]
-    D --> E["Standard error across folds: too small"]
-    B --> F["A confident-looking number that is less reliable than it looks"]
+flowchart TD
+    A["Few samples"] --> B["Large real error bar<br/>on the score"]
+    C["Overlapping<br/>training sets"] --> D["Fold scores<br/>are correlated"]
+    D --> E["Standard error across<br/>folds: too small"]
+    B --> F["Confident-looking number,<br/>less reliable than it looks"]
     E --> F
 ```
 

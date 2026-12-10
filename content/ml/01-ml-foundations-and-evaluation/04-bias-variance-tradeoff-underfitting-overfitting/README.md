@@ -33,24 +33,38 @@ $$\mathbb{E}\big[(y - \hat{f}(x))^2\big] = \underbrace{\big(\mathbb{E}[\hat{f}(x
 
 ```mermaid
 flowchart LR
-    A["Simple model: few parameters"] --> B["High bias, low variance: underfits"]
-    C["Flexible model: many parameters"] --> D["Low bias, high variance: overfits"]
-    B --> E["Training error high, validation error high, small gap"]
-    D --> F["Training error very low, validation error high, large gap"]
-    G["In between"] --> H["Lowest validation error"]
+    A["Simple model:<br/>few params"] --> B["High bias,<br/>low variance:<br/>underfits"]
+    B --> E["Train err high,<br/>val err high,<br/>small gap"]
+    C["Flexible model:<br/>many params"] --> D["Low bias,<br/>high variance:<br/>overfits"]
+    D --> F["Train err low,<br/>val err high,<br/>large gap"]
+    G["In between"] --> H["Lowest<br/>val error"]
 ```
 
 ### Reading the Two Scores
 
+**Step 1: Check Training Error (Bias vs. Fit)**
+
 ```mermaid
 flowchart TD
-    S["Compare the training score and the validation score"] --> Q1{"Is the training error already high?"}
-    Q1 -->|"yes"| U["Underfitting (bias): richer model, better features, less regularization"]
-    Q1 -->|"no"| Q2{"Is there a large gap to the validation error?"}
-    Q2 -->|"yes"| O["Overfitting (variance): more data, simpler model, regularization, ensembles"]
-    Q2 -->|"no"| Q3{"Is the validation error good enough for the need?"}
-    Q3 -->|"yes"| D["Done: keep it, monitor it"]
-    Q3 -->|"no"| N["Near the noise floor: the information is not in the features"]
+    S["Compare training and<br/>validation scores"] --> Q1{"Training error<br/>already high?"}
+    Q1 -->|"yes"| U["Underfitting (bias):<br/>richer model, better features,<br/>less regularization"]
+    Q1 -->|"no"| NEXT["Proceed to Step 2:<br/>check validation gap"]
+```
+
+**Step 2: Check Validation Gap and Noise Floor**
+
+```mermaid
+flowchart TD
+    Q2{"Large gap to<br/>validation error?"} -->|"yes"| O["Overfitting (variance):<br/>more data, simpler model,<br/>regularization, ensembles"]
+    Q2 -->|"no"| NEXT2["Proceed to Step 3:<br/>check error target"]
+```
+
+**Step 3: Check Target Error vs. Noise Floor**
+
+```mermaid
+flowchart TD
+    Q3{"Validation error<br/>good enough?"} -->|"yes"| D["Done:<br/>keep it, monitor it"]
+    Q3 -->|"no"| N["Near the noise floor:<br/>information not in features"]
 ```
 
 ### Learning Curves: Score Against the Amount of Data
@@ -115,10 +129,10 @@ Two documented results frame this module: one from the scikit-learn documentatio
 | Mikhail Belkin, Daniel Hsu, Siyuan Ma and Soumik Mandal, "Reconciling modern machine learning practice and the bias-variance trade-off" (PNAS 2019; arXiv 1812.11118) | The paper starts from a tension: the classical trade-off seems to conflict with modern practice, in which very rich models such as neural networks "are trained to exactly fit (i.e., interpolate) the data". The authors describe a "double descent" curve that "subsumes the textbook U-shaped bias-variance trade-off curve": error rises towards the point where the model can just interpolate the data, then falls again as capacity grows beyond it |
 
 ```mermaid
-flowchart LR
-    A["Capacity from small to the interpolation point"] --> B["Classical U shape: bias falls, variance rises, error is lowest in the middle"]
-    B --> C["At the interpolation threshold: error peaks"]
-    C --> D["Beyond it: more capacity, and error can fall again (double descent)"]
+flowchart TD
+    A["Capacity from small to<br/>the interpolation point"] --> B["Classical U shape: bias falls,<br/>variance rises, error lowest in middle"]
+    B --> C["At the interpolation threshold:<br/>error peaks"]
+    C --> D["Beyond it: more capacity,<br/>error can fall again (double descent)"]
 ```
 
 ### What to Take From It

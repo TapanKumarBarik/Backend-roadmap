@@ -23,19 +23,23 @@ This module gives you the vocabulary and the three ideas that the rest of the tr
 
 ### Two Ways to Build Behaviour
 
+**Approach 1: Rules (human writes logic)**
+
 ```mermaid
-flowchart LR
-    subgraph Rules["Rules: a person writes the logic"]
-        R1["Domain knowledge"] --> R2["if / else, thresholds, lookups"]
-        R2 --> R3["Program"]
-    end
-    subgraph Learning["Learning: a person supplies examples and a score"]
-        L1["Examples: inputs x and answers y"] --> L2["Loss: how wrong is a guess?"]
-        L2 --> L3["Optimizer: change the parameters to lower the loss"]
-        L3 --> L4["Model: a function with learned parameters"]
-    end
+flowchart TD
+    R1["Domain knowledge"] --> R2["if / else, thresholds, lookups"]
+    R2 --> R3["Program"]
     R3 --> Out["Input in, answer out"]
-    L4 --> Out
+```
+
+**Approach 2: Learning (examples + score)**
+
+```mermaid
+flowchart TD
+    L1["Examples: inputs x, answers y"] --> L2["Loss: how wrong is a guess?"]
+    L2 --> L3["Optimizer: tune params to lower loss"]
+    L3 --> L4["Model: function with learned params"]
+    L4 --> Out["Input in, answer out"]
 ```
 
 In both columns the finished product is a function from an input to an answer. The difference is **where the numbers inside it came from**. A hand-written rule has a threshold a person picked (`radius > 15`). A learned model has parameters (the weights of a linear model, the splits of a tree) that an optimizer picked because they made the loss small on the examples.
@@ -52,16 +56,30 @@ Workflow 2 below is this definition measured: the same learner, with more and mo
 
 ### The Life of a Model
 
+**Step 1: Collect, Split, and Train**
+
 ```mermaid
 flowchart TD
     Data["Data collected from the world"] --> Split["Split: learn, check, hold out"]
-    Split --> Train["Training: fit the parameters on the training samples"]
-    Train --> Eval["Evaluation: score on samples never used to learn"]
-    Eval -->|"good enough?"| Ship["Deploy: serve predictions"]
-    Eval -->|"no"| Rethink["Change the data, the features, the model or the question"]
+    Split --> Train["Training: fit parameters on training samples"]
+```
+
+**Step 2: Evaluate and Iterate**
+
+```mermaid
+flowchart TD
+    Train["Training: fit parameters"] --> Eval["Evaluation: score on unseen samples"]
+    Eval -->|"no"| Rethink["Change data, features, model, or question"]
     Rethink --> Train
-    Ship --> Monitor["Monitor: is the world still like the data?"]
-    Monitor -->|"errors or drift"| Data
+```
+
+**Step 3: Deployment and Drift Feedback**
+
+```mermaid
+flowchart TD
+    Eval["Evaluation: good enough?"] -->|"yes"| Ship["Deploy: serve predictions"]
+    Ship --> Monitor["Monitor: does world still match data?"]
+    Monitor -->|"errors or drift"| Data["Collect new data"]
 ```
 
 Training is **offline and occasional**, serving is **online and constant**, and monitoring closes the loop, because the world the examples came from keeps changing.
@@ -154,14 +172,22 @@ This case is not an invented incident. It is documented in a peer-reviewed polic
 | A simple baseline beat it | "Even 3-week-old CDC data do a better job of projecting current flu prevalence than GFT" |
 | What would have helped | Combining GFT with lagged CDC data and dynamically recalibrating "can substantially improve on the performance of GFT or the CDC alone" |
 
+**Step 1: How Google Flu Trends Overfit**
+
 ```mermaid
-flowchart LR
-    A["50 million candidate search terms"] --> B["Fit 1152 weekly data points"]
-    B --> C["Terms that match flu, and terms that only match winter"]
-    C --> D["Model: part flu detector, part winter detector"]
-    D --> E["2009: misses the non-seasonal H1N1 pandemic"]
-    D --> F["2011 to 2013: too high in 100 of 108 weeks"]
-    F --> G["Compared with a 3-week-old CDC number: worse"]
+flowchart TD
+    A["50M candidate search terms"] --> B["Fit 1,152 weekly data points"]
+    B --> C["Matches flu + winter-only terms"]
+    C --> D["Model: part flu, part winter detector"]
+```
+
+**Step 2: How It Failed in Production**
+
+```mermaid
+flowchart TD
+    D["Model: part flu, part winter detector"] --> E["2009: misses non-seasonal H1N1"]
+    D --> F["2011–2013: too high in 100/108 weeks"]
+    F --> G["Worse than 3-week-old CDC baseline"]
 ```
 
 ### What to Take From It

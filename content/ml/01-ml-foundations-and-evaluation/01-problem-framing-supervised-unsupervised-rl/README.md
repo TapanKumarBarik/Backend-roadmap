@@ -21,12 +21,20 @@ This module is the map: the families of learning problems, the checklist that tu
 
 ### The Framing Chain
 
+**Step 1: Define the Decision, Unit, and Features**
+
 ```mermaid
 flowchart TD
-    D["The decision or action the system supports"] --> T["What to predict: the target"]
+    D["Decision or action the system supports"] --> T["What to predict: the target"]
     T --> U["The unit and the moment of prediction"]
     U --> K["What is known at that moment: the features"]
-    K --> F["What feedback comes back, and when"]
+```
+
+**Step 2: Map Feedback to Task Type and Metric**
+
+```mermaid
+flowchart TD
+    K["Known features at prediction time"] --> F["What feedback comes back, and when"]
     F --> Task["Task type: classify, regress, rank, group, or choose actions"]
     Task --> M["Baseline and metric that match the decision"]
 ```
@@ -35,20 +43,40 @@ Read it top to bottom as questions. *What will someone do differently because of
 
 ### The Families of Learning Problems
 
+**Overview: Three Learning Paradigms**
+
 ```mermaid
-flowchart TD
-    Q["Do you observe the right answer for training examples?"] -->|"yes: labels"| S["Supervised learning"]
+flowchart LR
+    Q["Do you observe<br/>the right answer?"] -->|"yes: labels"| S["Supervised learning"]
     Q -->|"no labels"| U["Unsupervised learning"]
-    Q -->|"you see only the outcome of what you chose to do"| R["Bandits and reinforcement learning"]
-    S --> C["Classification: a category"]
+    Q -->|"outcome of chosen action"| R["Bandits and RL"]
+```
+
+**1. Supervised Learning (Labels Observed)**
+
+```mermaid
+flowchart LR
+    S["Supervised learning"] --> C["Classification: a category"]
     S --> Rg["Regression: a quantity"]
     S --> Rk["Ranking: an order of items"]
-    S --> Fc["Forecasting: a future value of a series"]
-    U --> Cl["Clustering: groups that look alike"]
-    U --> Dr["Dimensionality reduction: fewer numbers per example"]
+    S --> Fc["Forecasting: future value of a series"]
+```
+
+**2. Unsupervised Learning (No Labels)**
+
+```mermaid
+flowchart LR
+    U["Unsupervised learning"] --> Cl["Clustering: groups that look alike"]
+    U --> Dr["Dimensionality reduction: fewer numbers"]
     U --> An["Anomaly detection: what does not fit"]
-    R --> Bd["Bandit: one choice, then feedback"]
-    R --> Rl["Reinforcement learning: a sequence of choices, delayed reward"]
+```
+
+**3. Bandits and Reinforcement Learning (Action Outcomes)**
+
+```mermaid
+flowchart LR
+    R["Bandits and RL"] --> Bd["Bandit: one choice, then feedback"]
+    R --> Rl["RL: sequence of choices, delayed reward"]
 ```
 
 A short definition of each, with where this curriculum teaches it:
@@ -117,13 +145,21 @@ This is a documented change of framing, not an invented outage. It comes from tw
 | "An obvious baseline is item popularity", and "popularity is the opposite of personalization: it will produce the same ordering of items for every member" | A **baseline** exists, and a personalized model has to beat it to be worth having |
 | Netflix replaced 5 stars with thumbs: "many of our members are confused about what they do", and tests of thumbs showed "an astounding 200% increase in ratings activity" | The **label itself** (what a rating means and how much of it you collect) is a design choice, and it changes the data |
 
+**Step 1: Rating Error vs. Ranking Quality**
+
+```mermaid
+flowchart TD
+    A["Stars: predict each title's rating"] --> B["Metric: error of predicted number"]
+    C["Product: ranked row of titles"] --> D["Metric: quality of the order"]
+    B -.->|"can disagree"| D
+```
+
+**Step 2: Popularity Baseline and Label Change**
+
 ```mermaid
 flowchart LR
-    A["Stars: predict each title's rating"] --> B["Metric: error of the predicted number"]
-    C["The product: a ranked row of titles"] --> D["Metric: quality of the order"]
-    B -.->|"can disagree"| D
-    E["Popularity baseline"] --> D
-    F["2017: thumbs replace stars"] --> G["The label and its volume change"]
+    E["Popularity baseline"] --> D["Metric: quality of the order"]
+    F["2017: thumbs replace stars"] --> G["Label and volume change"]
 ```
 
 ### What to Take From It
