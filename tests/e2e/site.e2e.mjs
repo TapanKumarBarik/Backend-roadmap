@@ -154,6 +154,80 @@ test("code is coloured like VS Code's Dark+ and Light+, and the colours follow t
   await context.close();
 });
 
+test('the end of a lecture is two cards and a track bar, real links to the lectures either side, in place of the plain line', async () => {
+  const { context, page, goto } = await open('/sde-program/03-problem-solving-foundations-2/03-introduction-to-hashing/');
+  await goto();
+  const nav = page.locator('#content .lec-next');
+  await nav.waitFor({ timeout: 10000 });
+  assert.equal(await nav.locator('.lec-next__card').count(), 2, 'the previous lecture and the next');
+  assert.equal(await nav.locator('.lec-next__card--prev .lec-next__title').innerText(), 'Problem Solving Session');
+  assert.equal(await nav.locator('.lec-next__card--next .lec-next__title').innerText(), 'More Problems on Hashing');
+  assert.match(await nav.locator('.lec-next__card--prev').getAttribute('href'), /\/03-problem-solving-foundations-2\/02-problem-solving-session\/$/);
+  assert.match(await nav.locator('.lec-next__card--next').getAttribute('href'), /\/03-problem-solving-foundations-2\/04-more-problems-on-hashing\/$/);
+  assert.match(await nav.locator('.lec-next__track').getAttribute('href'), /\/sde-program\/03-problem-solving-foundations-2\/$/);
+  assert.doesNotMatch(await page.locator('#content').innerText(), /Previous: [^\n]* · Next:/, 'the plain line is gone');
+  await nav.locator('.lec-next__card--prev').click();
+  await page.waitForURL(/\/02-problem-solving-session\/$/);
+  await context.close();
+});
+
+test('every page says where to go next in one way: a lesson that ends with a sentence gets the same cards, completed with its previous lesson, and the pager is not drawn twice', async () => {
+  const { context, page, goto } = await open('/system-design/01-core-fundamentals/07-horizontal-scaling/');
+  await goto();
+  const nav = page.locator('#content .lec-next');
+  await nav.waitFor({ timeout: 10000 });
+  assert.equal(await nav.locator('.lec-next__card').count(), 2, 'the author named only the next lesson; the curriculum adds the previous one');
+  assert.match(await nav.locator('.lec-next__card--next .lec-next__title').innerText(), /Latency/);
+  assert.match(await nav.locator('.lec-next__card--next .lec-next__note').innerText(), /break latency down/i, 'what the author said about the next lesson is on its card');
+  assert.match(await nav.locator('.lec-next__card--prev').getAttribute('href'), /\/system-design\/01-core-fundamentals\/06-/, 'the previous lesson, from the order of the curriculum');
+  assert.equal(await page.locator('#pager').isVisible(), false, 'the pager is not drawn under cards that say the same');
+  assert.doesNotMatch(await page.locator('#content').innerText(), /Continue with Lesson 08/, 'the plain sentence is gone from the page');
+  await nav.locator('.lec-next__card--next').click();
+  await page.waitForURL(/\/08-/);
+  await context.close();
+});
+
+test('a page whose text has no ending of its own gets the pager, drawn with the same cards', async () => {
+  const { context, page, goto } = await open('/sde-program/03-problem-solving-foundations-2/04-more-problems-on-hashing/');
+  await goto();
+  const pager = page.locator('#pager');
+  await pager.waitFor({ state: 'visible', timeout: 10000 });
+  assert.match(await pager.getAttribute('class'), /\blec-next\b/, 'the same block as everywhere');
+  // the lecture after it is not written either, and the pager only offers lessons that are, so there is a previous card and no next one
+  assert.equal(await pager.locator('a.lec-next__card--prev').count(), 1, 'the previous lesson');
+  assert.match(await pager.locator('a.lec-next__card--prev .lec-next__title').innerText(), /Introduction to Hashing/);
+  assert.equal(await pager.locator('a.lec-next__card--next').count(), 0);
+  // and a written lesson's pager (this one is hidden under the cards of its own text) draws a next card in its colour: the same stylesheet as the cards of the text
+  const strong = await page.evaluate(() => {
+    const nav = document.createElement('nav');
+    nav.className = 'lec-next';
+    nav.id = 'pager';
+    nav.innerHTML = '<a class="lec-next__card lec-next__card--next" href="#"><span class="lec-next__title">x</span></a>';
+    document.body.append(nav);
+    const s = getComputedStyle(nav.querySelector('a'));
+    const out = { shadow: s.boxShadow, align: s.textAlign };
+    nav.remove();
+    return out;
+  });
+  assert.notEqual(strong.shadow, 'none', 'the next card is the stronger one: its colour is drawn round it');
+  assert.equal(strong.align, 'right');
+  await context.close();
+});
+
+test('a numbered list inside an answer box has room for its numbers, so the box does not cut them off ("1." read as "l.")', async () => {
+  const { context, page, goto } = await open('/sde-program/03-problem-solving-foundations-2/03-introduction-to-hashing/');
+  await goto();
+  const key = page.locator('#content details', { hasText: 'Show Answer Key' }).first();
+  await key.waitFor({ timeout: 10000 });
+  await key.evaluate((el) => { el.open = true; });
+  const room = await key.evaluate((el) => {
+    const item = el.querySelector(':scope > ol > li');
+    return item.getBoundingClientRect().left - el.getBoundingClientRect().left;
+  });
+  assert.ok(room >= 34, `the numbers hang left of the text and need about 24px inside the box; there are ${Math.round(room)}px (the box padding alone is 15)`);
+  await context.close();
+});
+
 test('an escape sequence in a sentence is a quiet token, not a grey box, and its text is what the author wrote', async () => {
   const { context, page, goto } = await open('/backend/01-request-response-fundamentals/01-http-protocol-basics/');
   await goto();

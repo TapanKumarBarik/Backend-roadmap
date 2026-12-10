@@ -1,6 +1,7 @@
 import { renderTabs } from './tabs.js';
 import { renderBlocks } from './contentBlocks.js';
 import { renderHero } from './lectureHero.js';
+import { renderNext } from './lectureNext.js';
 import { renderPlays } from './lecturePlay.js';
 import { renderVideos } from './video.js';
 import { createStash, restore } from './htmlStash.js';
@@ -8,7 +9,7 @@ import { parseInlineMarkdown, parseMarkdown } from './math.js';
 import { markControlCode } from './controlCode.js';
 import { relabelMeta } from './lessonMeta.js';
 
-// Videos, the hero strip, the interactive pieces and blocks first, then tabs, then the document. Each generator
+// Videos, the hero strip, the links at a lecture's end, the interactive pieces and blocks first, then tabs, then the document. Each generator
 // produces HTML before marked sees the page, and each puts that HTML into a
 // shared stash in place of a one-line placeholder — marked ends an HTML block
 // at the first blank line, so anything multi-line spliced inline gets torn
@@ -16,7 +17,7 @@ import { relabelMeta } from './lessonMeta.js';
 // the document is parsed. See htmlStash.js.
 export function renderMarkdownDoc(rawText) {
   const store = createStash();
-  const prepared = renderTabs(renderBlocks(renderPlays(renderHero(renderVideos(relabelMeta(normalizeNewlines(rawText)), store), store), store), store), store);
+  const prepared = renderTabs(renderBlocks(renderPlays(renderNext(renderHero(renderVideos(relabelMeta(normalizeNewlines(rawText)), store), store), store), store), store), store);
   return markControlCode(restore(parseMarkdown(prepared), store));
 }
 

@@ -13,6 +13,7 @@ import './styles/voice.css';
 import './styles/areas.css';
 import './styles/lesson-look.css';
 import './styles/lecture-hue.css';
+import './styles/lecture-next.css';
 import './styles/play.css';
 import { applyReadingPrefs } from './hooks/useReadingPrefs.js';
 

@@ -3,6 +3,7 @@ import { useMarkdownDoc, rememberEdit } from '../../hooks/useMarkdownDoc.js';
 import { enhanceContent } from '../../lib/markdown/enhanceContent.js';
 import { renderMermaidDiagrams } from '../../lib/markdown/mermaidRender.js';
 import { rewriteLinks } from '../../lib/markdown/rewriteLinks.js';
+import { completeNav } from '../../lib/markdown/lectureNext.js';
 import { routeUrl } from '../../lib/curriculum/moduleUrl.js';
 import { topicOf } from '../../lib/curriculum/pageTitle.js';
 import { isPlaceholder, reportUrl } from '../../lib/curriculum/contribute.js';
@@ -95,6 +96,10 @@ export default function ArticleView({
     enhanceContent(root, { runnable: true });
     const stopWatchingCode = watchCodeOverflow(root);
     rewriteLinks(root, path, fileSet, dirIndex);
+    // the cards a lesson ends with get the neighbours its author did not name, and the titles the curriculum gives the lessons they lead to
+    const around = neighbours(path);
+    const neighbour = (file) => (file ? { path: file, href: routeUrl(file), title: nodeByFile[file]?.title || nodeByFile[file]?.name || '' } : null);
+    completeNav(root, { prev: neighbour(around.prev), next: neighbour(around.next) }, (file) => nodeByFile[file]?.title);
     applyTabPreference(root);
     enhanceSelfCheck(root, path);
     // Fire-and-forget: async (lazy-loads the mermaid library on first use),
@@ -450,23 +455,23 @@ export default function ArticleView({
       )}
       </>}
 
-      {/* Only the very first and very last module of the curriculum have a
-          single neighbour — those used to reserve a hidden half-width cell,
-          leaving one card floating against a gap. */}
+      {/* The same two cards as the end of a lesson's own text (lib/markdown/lectureNext.js, styles/lecture-next.css), so every page of the site says where
+          to go next in one way. A page whose text already ends with them does not show this one (the CSS hides it; the text's cards are completed from
+          the curriculum's order below, so they have both neighbours). The very first and very last module have a single neighbour: its card keeps its side. */}
       {!loading && (
-        <nav id="pager" className={prevFile && nextFile ? '' : 'single'}>
+        <nav id="pager" className="lec-next" aria-label="Previous and next">
           {prevFile && (
-            <a className="pg prev" href={routeUrl(prevFile)}
+            <a className="lec-next__card lec-next__card--prev" rel="prev" href={routeUrl(prevFile)}
               onClick={(e) => { e.preventDefault(); onOpenFile(prevFile); }}>
-              <span className="lbl">← Previous</span>
-              <span className="ttl">{nodeByFile[prevFile]?.title || nodeByFile[prevFile]?.name}</span>
+              <span className="lec-next__dir"><span className="lec-next__arrow" aria-hidden="true">←</span> Previous</span>
+              <span className="lec-next__title">{nodeByFile[prevFile]?.title || nodeByFile[prevFile]?.name}</span>
             </a>
           )}
           {nextFile && (
-            <a className="pg next" href={routeUrl(nextFile)}
+            <a className="lec-next__card lec-next__card--next" rel="next" href={routeUrl(nextFile)}
               onClick={(e) => { e.preventDefault(); onOpenFile(nextFile); }}>
-              <span className="lbl">Next →</span>
-              <span className="ttl">{nodeByFile[nextFile]?.title || nodeByFile[nextFile]?.name}</span>
+              <span className="lec-next__dir">Next <span className="lec-next__arrow" aria-hidden="true">→</span></span>
+              <span className="lec-next__title">{nodeByFile[nextFile]?.title || nodeByFile[nextFile]?.name}</span>
             </a>
           )}
         </nav>

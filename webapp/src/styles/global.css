@@ -617,6 +617,9 @@ h1:hover .anchor, h2:hover .anchor, h3:hover .anchor, h4:hover .anchor { opacity
 #content details > *:not(summary):first-of-type { padding-top: 4px; }
 #content details > *:last-child { padding-bottom: 12px; margin-bottom: 0; }
 #content details .codeblock { margin-left: 15px; margin-right: 15px; padding: 0; }
+/* A list straight inside the box keeps the room its numbers or bullets need, on top of the box's own 15px: the rule above would leave it 15px in all, and the numbers (which hang outside the list) would be cut
+   off by the box's overflow: "1." read as "l." and "10." lost a digit. */
+#content details > ol, #content details > ul { padding-left: 41px; }
 
 /* ---------- content blocks ----------
    Gives technical prose a rhythm you can navigate by. Weight is spent by
@@ -715,7 +718,8 @@ h1:hover .anchor, h2:hover .anchor, h3:hover .anchor, h4:hover .anchor { opacity
   font-size: 12.5px; color: var(--fg-muted); margin-top: 3px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.finish-acts { display: flex; flex-direction: row; align-items: center; gap: 8px; flex-shrink: 0; flex-wrap: wrap; }
+/* max-width: it does not shrink, so on its own line (the box wraps when its text and its buttons do not fit side by side) it stayed as wide as all three buttons in a row and ran out of the box; capped at the box, the buttons wrap instead */
+.finish-acts { display: flex; flex-direction: row; align-items: center; gap: 8px; flex-shrink: 0; flex-wrap: wrap; max-width: 100%; }
 @media (max-width: 410px) { .finish-acts { flex-direction: column; align-items: start; } }
 .btn-primary {
   display: inline-flex; align-items: center; gap: 7px;
@@ -755,19 +759,7 @@ h1:hover .anchor, h2:hover .anchor, h3:hover .anchor, h4:hover .anchor { opacity
 .edit-on-github a { color: var(--fg-muted); text-decoration: underline; text-underline-offset: 2px; }
 .edit-on-github a:hover { color: var(--fg); }
 
-/* prev / next */
-#pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 24px; }
-/* First and last module of the whole curriculum only have one neighbour —
-   give that card the full width instead of reserving an empty half. */
-#pager.single { grid-template-columns: 1fr; }
-.pg {
-  border: 1px solid var(--border); border-radius: var(--r-lg); padding: 13px 16px;
-  display: flex; flex-direction: column; gap: 3px; background: var(--bg); transition: .15s; min-width: 0;
-}
-.pg:hover { border-color: var(--accent); background: var(--hover); text-decoration: none; }
-.pg .lbl { font-size: 11.5px; color: var(--fg-subtle); text-transform: uppercase; letter-spacing: .05em; font-weight: 640; }
-.pg .ttl { font-size: 14px; color: var(--fg); font-weight: 580; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pg.next { text-align: right; }
+/* prev / next: the cards are in lecture-next.css, the same ones the end of a lesson uses */
 
 /* ---------- TOC ---------- */
 #toc {
@@ -1085,7 +1077,6 @@ body.right-rail-collapsed #toc { display: none; }
   #resizer { display: none; }
   #content h1, .doc-title, .planned-title { font-size: 25px; }
   #content h2 { font-size: 19px; }
-  #pager { grid-template-columns: 1fr; }
   .brand span { display: none; }
   /* The mobile drawer (hamburger + slide-in #sidebar) already covers
      "show/hide the sidebar" below this breakpoint. */

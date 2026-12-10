@@ -1,0 +1,62 @@
+/* Where to go from here, drawn the same on every page of the site: two cards and a bar. The previous lesson is a plain card, the next one is the stronger one (the colour of the lesson, as the strip at the
+   top of a lecture), and the track is a quiet bar under both. Two places draw it, with these same classes: the end of a lesson's text, from the line or the sentence its author wrote
+   (lib/markdown/lectureNext.js: "Previous: ... · Next: ... · Track overview: ...", or "Continue with [the next lesson] to ..."), and the pager the app puts under every page (ArticleView.jsx), which
+   is not drawn when the text already ends with the block (the block is completed from the curriculum's order instead, so it always has both cards). The colour is the lesson's own
+   (--area: lecture-hue.css, or the area's black when a page has no colour of its own), so a lesson ends in the colour it began in. On a phone the cards stack with the next one first, because that is
+   the one a reader came for. */
+
+.lec-next {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 16px 0 8px;
+}
+
+:is(#content, #pager) a.lec-next__card,
+:is(#content, #pager) a.lec-next__card:visited {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 10px; box-sizing: border-box; min-width: 0; min-height: 108px; padding: 16px 18px 18px;
+  color: var(--fg); text-decoration: none; background: var(--bg-raised); border: 1px solid var(--border-strong);
+  transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+}
+:is(#content, #pager) a.lec-next__card--prev { grid-column: 1; }
+:is(#content, #pager) a.lec-next__card--next,
+:is(#content, #pager) a.lec-next__card--next:visited {
+  grid-column: 2; align-items: flex-end; text-align: right;
+  background: var(--area-tint, var(--accent-subtle)); border-color: var(--area, var(--accent)); box-shadow: inset 0 0 0 1px var(--area, var(--accent));
+}
+:is(#content, #pager) a.lec-next__card:hover { border-color: var(--area, var(--accent)); box-shadow: 4px 4px 0 var(--area, var(--accent)); transform: translate(-2px, -2px); }
+:is(#content, #pager) a.lec-next__card--next:hover { box-shadow: inset 0 0 0 1px var(--area, var(--accent)), 4px 4px 0 var(--area, var(--accent)); }
+:is(#content, #pager) a.lec-next__card:focus-visible, :is(#content, #pager) a.lec-next__track:focus-visible { outline: 2px solid var(--area, var(--accent)); outline-offset: 3px; }
+
+:is(#content, #pager) .lec-next__dir { display: inline-flex; align-items: center; gap: 7px; font: 700 11.5px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--area, var(--fg-muted)); }
+:is(#content, #pager) .lec-next__arrow { display: inline-block; font-size: 1.15em; line-height: 1; transition: transform .12s ease; }
+:is(#content, #pager) a.lec-next__card--prev:hover .lec-next__arrow { transform: translateX(-4px); }
+:is(#content, #pager) a.lec-next__card--next:hover .lec-next__arrow { transform: translateX(4px); }
+:is(#content, #pager) .lec-next__title { font-family: var(--head); font-weight: 800; font-size: 1.12rem; line-height: 1.25; letter-spacing: -.01em; color: var(--fg); overflow-wrap: anywhere; }
+/* what the author says about the next lesson: three lines at most, a card is not the place for a paragraph (the whole sentence is in the text for a reader without styles) */
+:is(#content, #pager) .lec-next__note {
+  flex: none; font-size: .85rem; line-height: 1.4; color: var(--fg-muted);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+}
+/* a page that ends with the block in its text does not get the pager as well */
+body:has(#content .lec-next) #pager { display: none; }
+
+/* the track: one quiet bar across both columns */
+:is(#content, #pager) a.lec-next__track,
+:is(#content, #pager) a.lec-next__track:visited {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding: 11px 16px;
+  color: var(--fg-muted); text-decoration: none; background: var(--bg-sunken); border: 1px solid var(--border-subtle);
+  transition: border-color .12s ease, background-color .12s ease;
+}
+:is(#content, #pager) a.lec-next__track:hover { border-color: var(--area, var(--accent)); background: var(--bg-raised); }
+:is(#content, #pager) a.lec-next__track:hover .lec-next__arrow { transform: translateY(-3px); }
+:is(#content, #pager) .lec-next__where { font-weight: 650; font-size: .95rem; color: var(--fg); }
+
+@media (max-width: 640px) {
+  .lec-next { grid-template-columns: minmax(0, 1fr); }
+  :is(#content, #pager) a.lec-next__card--prev, :is(#content, #pager) a.lec-next__card--next, :is(#content, #pager) a.lec-next__card--next:visited { grid-column: 1; }
+  :is(#content, #pager) a.lec-next__card--next, :is(#content, #pager) a.lec-next__card--next:visited { order: -1; align-items: flex-start; text-align: left; }
+  :is(#content, #pager) a.lec-next__card, :is(#content, #pager) a.lec-next__card:visited { min-height: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(#content, #pager) a.lec-next__card, :is(#content, #pager) a.lec-next__track, :is(#content, #pager) .lec-next__arrow { transition: none; }
+  :is(#content, #pager) a.lec-next__card:hover { transform: none; }
+  :is(#content, #pager) a.lec-next__card--prev:hover .lec-next__arrow, :is(#content, #pager) a.lec-next__card--next:hover .lec-next__arrow, :is(#content, #pager) a.lec-next__track:hover .lec-next__arrow { transform: none; }
+}
