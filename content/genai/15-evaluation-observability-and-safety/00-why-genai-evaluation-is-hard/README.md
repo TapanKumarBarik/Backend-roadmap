@@ -24,15 +24,22 @@ With Generative AI, every core assumption of traditional testing collapses:
 
 ## 1. Core Mechanics: Why Traditional Assertions Break
 
+**Step 1: Multi-Trial Execution & Tiered Filtering**
+
 ```mermaid
-flowchart LR
+flowchart TD
     In["Eval Slice (Stratified N >= 200)"] -->|"Run k Trials per Task"| LLM["Stochastic LLM / Agent Pipeline"]
     LLM -->|"Trajectory + Output"| G1["Tier 1-2: Deterministic Code Gates"]
     G1 -->|"Valid Traces Only"| G2["Tier 3: Calibrated LLM / Human Judges"]
-    G2 -->|"Per-Task Reliability"| Stat["Compute pass@k, pass^k, and Wilson 95% CI"]
-    Stat -->|"Pareto Gate: Helpfulness, Faithfulness, Safety, Cost, p95"| Gate{"Meets Lower Bounds?"}
+```
+
+**Step 2: Reliability Aggregation & Pareto Release Gate**
+
+```mermaid
+flowchart TD
+    Stat["Compute pass@k,<br/>pass^k & 95% CI"] -->|"Pareto Bounds"| Gate{"Meets Bounds?"}
     Gate -->|"Yes"| Ship["Promote Candidate"]
-    Gate -->|"No"| Block["Block CI & Surface Regression Slice"]
+    Gate -->|"No"| Block["Block CI & Surface Slice"]
 ```
 
 ### Non-Determinism: `pass@k` (Capability Ceiling) vs. `pass^k` (Production Reliability)
@@ -111,20 +118,29 @@ A fintech support team rewrote the system prompt for their autonomous Refund Tri
 
 In production, the live agent executed single-shot (`k = 1`, no silent retries after tool execution). Under real customer phrasing involving partial chargebacks and expired 30-day return windows, single-trial policy compliance had actually dropped from `93%` to `64%`. Because `pass@3` hid the `36%` single-run failure variance (`1 - 0.36^3 = 95.3%` chance of passing *at least once* in 3 tries!), and `N = 12` had a 95% Wilson CI of `[64.6%, 98.5%]`, the regression passed review completely undetected.
 
+**Step 1: Optimistic Local Eval (`pass@3` Masks Variance)**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Dev as Prompt Engineer
-    participant LocalHarness as Dev Script (N=12, pass@3)
-    participant ProdAgent as Live Refund Agent (k=1)
-    participant Stripe as Payment Ledger
+    participant Local as Dev Script (N=12, pass@3)
+    Dev->>Local: Run 12 examples with 3x retry
+    Local-->>Dev: Reports 11/12 (91.7% pass@3) - Looks Safe
+    Note over Dev,Local: 36% single-run failure hidden by retries
+```
 
-    Dev->>LocalHarness: Run 12 cherry-picked examples with 3x retry
-    LocalHarness-->>Dev: Reports 11/12 (91.7% pass@3) -> Looks Safe
-    Note over Dev,ProdAgent: Production runs single-shot (pass^1=64% on edge cases)
-    ProdAgent->>Stripe: Calls issue_refund on expired 45-day claim (36% drift)
-    Stripe-->>ProdAgent: Executes irreversible payout
-    Note over ProdAgent,Stripe: 112 bad refunds ($62,400) before ledger reconciliation alerts
+**Step 2: Single-Shot Production Failure (`k = 1`)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Prod as Live Agent (k=1)
+    participant Stripe as Payment Ledger
+    Note over Prod: Production runs single-shot (pass^1 = 64%)
+    Prod->>Stripe: Calls issue_refund on 45-day claim
+    Stripe-->>Prod: Executes irreversible payout
+    Note over Prod,Stripe: 112 bad refunds ($62,400) before alert
 ```
 
 ### Root Cause Analysis

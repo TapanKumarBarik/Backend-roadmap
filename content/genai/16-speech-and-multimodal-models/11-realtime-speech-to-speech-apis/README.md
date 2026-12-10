@@ -21,20 +21,23 @@ Native **Realtime Speech-to-Speech (`S2S`) APIs**—led by **OpenAI Realtime API
 
 Contrast the traditional **3-Hop Cascaded Pipeline** against a **Single-Model Native S2S Architecture**:
 
-```mermaid
-flowchart LR
-    subgraph Cascaded["3-Hop Cascaded Pipeline (High Control & Low Cost)"]
-        A1["Audio In"] --> STT["Streaming STT"]
-        STT -->|"Text Checkpoint (Sync Guardrails & RAG)"| LLM1["Text LLM"]
-        LLM1 -->|"Text Filter & Audit"| TTS["Streaming TTS"]
-        TTS --> A2["Audio Out"]
-    end
+**Option A: 3-Hop Cascaded Pipeline (High Control & Low Cost)**
 
-    subgraph NativeS2S["Native Multimodal S2S (Sub-350ms & Paralinguistic)"]
-        B1["Raw Audio Stream"] -->|"Audio Tokenization"| MM["Unified Audio-Text Transformer (gpt-realtime / Gemini Live)"]
-        MM -->|"Direct Audio Tokens"| B2["Audio Out (230-350ms M2E)"]
-        MM -.->|"Async Sideband Transcript & Tool Events"| Guard["Post-Hoc Transcript / Tool Orchestrator"]
-    end
+```mermaid
+flowchart TD
+    A1["Audio In"] --> STT["Streaming STT"]
+    STT -->|"Text Checkpoint (Sync Guardrails & RAG)"| LLM1["Text LLM"]
+    LLM1 -->|"Text Filter & Audit"| TTS["Streaming TTS"]
+    TTS --> A2["Audio Out"]
+```
+
+**Option B: Native Multimodal S2S (Sub-350ms & Paralinguistic)**
+
+```mermaid
+flowchart TD
+    B1["Raw Audio Stream"] -->|"Audio Tokenization"| MM["Unified Audio-Text Transformer (gpt-realtime / Gemini Live)"]
+    MM -->|"Direct Audio Tokens"| B2["Audio Out (230-350ms M2E)"]
+    MM -.->|"Async Sideband Events"| Guard["Post-Hoc Transcript / Tool Orchestrator"]
 ```
 
 ### How Single-Model Audio Tokenization Works
@@ -111,17 +114,15 @@ A wealth-management startup migrated its investor onboarding voice bot from a `D
 sequenceDiagram
     autonumber
     actor Investor as Caller
-    participant App as Voice Orchestrator
-    participant S2S as Native S2S WebSocket
-    participant Mod as Sideband Transcript Guardrail
+    participant App as Orchestrator & Mod
+    participant S2S as Native S2S WS
 
-    Investor->>S2S: Audio: "Can you guarantee 9% annual returns?"
+    Investor->>S2S: "Can you guarantee 9% annual returns?"
     S2S-->>App: Streams raw audio delta #1..#8 (240ms M2E)
-    App-->>Investor: Plays "Yes, we guarantee..." to speaker!
-    S2S-->>Mod: Emits sideband transcript delta (at 410ms)
-    Mod->>App: POLICY VIOLATION ("guarantee returns")
-    App->>S2S: Sends response.cancel (TOO LATE - audio already heard!)
-    Note over S2S: Uncached 15k-token audio history replays every turn ($31k weekend burn)
+    App-->>Investor: Plays "Yes, we guarantee..." to speaker
+    S2S-->>App: Emits sideband transcript at 410ms -> POLICY VIOLATION
+    App->>S2S: Sends response.cancel (TOO LATE — audio already heard)
+    Note over S2S: Uncached 15k-token audio history replays ($31k burn)
 ```
 
 ### Root Cause Analysis

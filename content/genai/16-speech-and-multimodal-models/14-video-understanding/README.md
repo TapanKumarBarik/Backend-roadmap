@@ -25,18 +25,24 @@ Within seconds, that pipeline fails catastrophically on three fronts:
 
 Production video understanding splits an `.mp4` container into two synchronized tracks: a tiny, information-dense **Speech/Audio track** (`Whisper` / `Faster-Whisper`) and a compressed **Keyframe/Tubelet Visual track**:
 
+**Step 1: Audio-Visual Demux & Sparse Keyframing**
+
 ```mermaid
-flowchart LR
-    MP4["Raw Video Container (.mp4 / WebM)"] -->|"Demux Streams"| Audio["Audio Track (16 kHz Mono PCM)"]
-    MP4 -->|"Demux Streams"| Video["Video Track (Decode 1-2 fps Candidate Stream)"]
+flowchart TD
+    MP4["Raw Video (.mp4 / WebM)"] -->|"Demux Audio"| Audio["16 kHz Mono PCM"]
+    MP4 -->|"Demux Video (1-2 fps)"| Video["Candidate Frame Stream"]
+    Audio -->|"Whisper ASR + Word Times"| Transcript["Timestamped Transcript + Cue Hits"]
+    Video -->|"L1 Diff + Heartbeat Cap"| Keyframes["Sparse Scene-Cut Keyframes"]
+    Keyframes -->|"3D Tubelet (2f x 28x28px)"| Pool["Spatio-Temporal Token Stream"]
+```
 
-    Audio -->|"Whisper ASR + Word Timestamps"| Transcript["Timestamped Transcript + Visual Cue Hits"]
-    Video -->|"L1 Frame Diff + Heartbeat Cap"| Keyframes["Sparse Scene-Cut Keyframes"]
-    Keyframes -->|"3D Tubelet Pooling (2 frames x 28x28px)"| Pool["Spatio-Temporal Token Stream"]
+**Step 2: ASR Cue Alignment & Budgeted Zoom**
 
-    Transcript -->|"Align Cue Windows (t_s to t_e)"| Router["Budgeted Zoom Router"]
-    Pool --> Router
-    Router -->|"85 tok Overview + 765 tok Cue Zoom"| VLM["Multimodal LLM Context"]
+```mermaid
+flowchart TD
+    Transcript["Timestamped Transcript + Cue Hits"] -->|"Align Cue Windows (t_s..t_e)"| Router["Budgeted Zoom Router"]
+    Pool["Spatio-Temporal Token Stream"] --> Router
+    Router -->|"85 tok Overview + 765 tok Zoom"| VLM["Multimodal LLM Context"]
 ```
 
 ### Quantitative Mechanics: Token Explosion vs. 3D Pooling & Adaptive Keyframes
@@ -98,16 +104,14 @@ A developer-support platform added *"Upload a screen recording of your bug"* to 
 sequenceDiagram
     autonumber
     actor Customer as Support User
-    participant Ingest as Naive 30fps Video Extractor
-    participant Queue as Retry Worker Pool
-    participant VLM as 128K VLM / vLLM Cluster
+    participant Ingest as 30fps Ingest & Queue
+    participant VLM as 128K VLM Cluster
 
-    Customer->>Ingest: Upload 3-min 1080p screencast (30 fps = 5,400 frames)
-    Ingest->>Queue: Encode 5,400 frames @ detail=high (~4.1M visual tokens)
-    Queue->>VLM: Submit oversized context batch
-    VLM-->>Queue: HTTP 400 context_length_exceeded / GPU OOM
-    Queue->>VLM: Auto-retry split batches across weekend load (burn $19.4K)
-    Note over Customer,VLM: Hotfix 0.2fps low-res misses 1.2s stack-trace scroll completely (SEV-1)
+    Customer->>Ingest: Upload 3-min 1080p screencast (5,400 frames)
+    Ingest->>VLM: Encode 5,400 frames @ detail=high (~4.1M tokens)
+    VLM-->>Ingest: HTTP 400 context_length_exceeded / GPU OOM
+    Ingest->>VLM: Auto-retry split batches all weekend ($19.4K burn)
+    Note over Ingest: Hotfix 0.2fps misses 1.2s stack-trace scroll (SEV-1)
 ```
 
 ### Root Cause Analysis

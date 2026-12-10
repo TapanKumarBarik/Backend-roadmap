@@ -21,16 +21,22 @@ Production safety requires a **tiered hallucination detection architecture** mat
 
 Route candidate outputs cleanly between fast inline grounding checks and higher-compute asynchronous verification:
 
+**Step 1: Evidence-Grounded Inline NLI & Async FActScore**
+
 ```mermaid
 flowchart TD
-    Out["Generated LLM Response y"] --> Split["Sentence / Atomic Claim Splitter"]
-    Split --> Regime{"External Evidence Available?"}
-    Regime -->|"Yes: Inline RAG < 80ms"| NLI["DeBERTa-v3 NLI Cross-Encoder (Chunk vs Claim)"]
-    NLI -->|"P(contradict) > tau_c"| Block["Block / Rewrite (Intrinsic Hallucination)"]
-    NLI -->|"max P(entail) < tau_e"| Warn["Flag Unsupported (Extrinsic Hallucination)"]
+    Out["Response y -> Claim Splitter"] -->|"Inline RAG < 80ms"| NLI["DeBERTa-v3 NLI<br/>Cross-Encoder"]
+    NLI -->|"P(contra) > tau_c"| Block["Block / Rewrite<br/>(Intrinsic)"]
+    NLI -->|"max P(entail) < tau_e"| Warn["Flag Unsupported<br/>(Extrinsic)"]
     NLI -->|"Entailed"| Pass["Serve to User"]
-    Regime -->|"Yes: Async Audit"| Fact["FActScore Atomic Decomposition + Retriever"]
-    Regime -->|"No: Closed-Book / Zero-Resource"| Sample["Generate N Stochastic Samples (T=1.0)"]
+    Out -->|"Async Audit"| Fact["FActScore Atomic<br/>Decomp + Retriever"]
+```
+
+**Step 2: Zero-Resource Closed-Book Consistency**
+
+```mermaid
+flowchart TD
+    Split["Closed-Book / No External Evidence"] --> Sample["Generate N Samples (T=1.0)"]
     Sample --> SC["SelfCheckGPT Consistency (NLI / N-gram)"]
     Sample --> SE["Semantic Entropy (Bi-Entailment Clustering)"]
 ```
@@ -125,16 +131,14 @@ Under morning market traffic, every single user query triggered `11` sequential/
 sequenceDiagram
     autonumber
     actor User as Investor Client
-    participant API as Advisory /chat API
-    participant LLM as Upstream Frontier LLM
-    participant SC as Synchronous SelfCheckGPT (N=10)
+    participant API as Advisory /chat + SelfCheck
+    participant LLM as Upstream LLM
 
     User->>API: Ask portfolio fee question
     API->>LLM: Generate primary response R0 (1.1s)
-    API->>SC: Sample N=10 completions at T=1.0 inline
-    SC->>LLM: 10x concurrent generation fan-out
-    LLM-->>SC: 429 Rate Limit Cascade + 12.7s tail wait
-    API-->>User: 504 Gateway Timeout after 13.8s (SEV-1)
+    API->>LLM: Fan-out N=10 samples at T=1.0 inline
+    LLM-->>API: 429 Rate Limit Cascade + 12.7s tail wait
+    API-->>User: 504 Gateway Timeout at 13.8s (SEV-1)
 ```
 
 ### Root Cause Analysis

@@ -29,18 +29,32 @@ After this module you will be able to:
 
 Every harness has the same skeleton. EleutherAI's `lm-evaluation-harness` ("a framework for few-shot evaluation of language models", MIT licensed, the backend for the Open LLM Leaderboard) is a good one to study, because its pieces are visible in the files it writes:
 
+**Step 1: Task Config, Documents, and Requests**
+
 ```mermaid
-flowchart LR
-    T["Task config (YAML)<br/>dataset, splits, prompt template,<br/>choices, few-shot, metrics"] --> D["Documents<br/>one per question"]
-    D --> Q["Requests<br/>loglikelihood, loglikelihood_rolling,<br/>generate_until"]
-    Q --> C{"Cache<br/>seen before?"}
-    C -->|"no"| M["Model adapter<br/>hf, vLLM, an API"]
-    C -->|"yes"| R
-    M --> R["Responses<br/>log-likelihoods or text"]
-    R --> F["Filters<br/>extract the answer"]
+flowchart TD
+    T["Task config (YAML)<br/>dataset, splits, prompt, choices, metrics"] --> D["Documents (one per question)"]
+    D --> Q["Requests<br/>loglikelihood, rolling, generate_until"]
+```
+
+**Step 2: Cache and Model Adapter**
+
+```mermaid
+flowchart TD
+    Q["Requests"] --> C{"Cache<br/>seen before?"}
+    C -->|"no"| M["Model adapter<br/>(hf, vLLM, API)"]
+    C -->|"yes"| R["Responses<br/>(log-likelihoods or text)"]
+    M --> R
+```
+
+**Step 3: Filters, Per-Document Metrics, and Aggregation**
+
+```mermaid
+flowchart TD
+    R["Responses<br/>log-likelihoods or text"] --> F["Filters (extract answer)"]
     F --> S["Per-document metrics<br/>acc, acc_norm, exact match"]
-    S --> A["Aggregation<br/>mean and standard error"]
-    A --> O["Results (JSON)<br/>and per-sample log (JSONL)"]
+    S --> A["Aggregation (mean + SE)"]
+    A --> O["Results (JSON) + sample log (JSONL)"]
 ```
 
 ### A Task Is Data Plus Decisions

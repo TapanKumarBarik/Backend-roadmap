@@ -21,18 +21,30 @@ As Hamel Husain (*Your AI Product Needs Evals*) and Eugene Yan (*Product Evals i
 
 ## 1. Error Analysis & Stratified Dataset Engineering
 
+**Step 1: Qualitative Error Analysis & Taxonomy**
+
 ```mermaid
 flowchart TD
     Traces["100-200 Raw Production / Dogfood Traces"] -->|"Step 1: Open Coding"| Notes["Free-Text Failure Notes by Domain Owner"]
     Notes -->|"Step 2: Axial Coding"| Tax["5-8 Mutually Exclusive Failure Categories"]
     Tax -->|"Step 3: Pareto Count"| Slices["Stratified Quota Plan (Happy, Multi-Hop, Unanswerable, Adversarial, Boundary)"]
-    Slices -->|"Sparse Rare Edge Slices"| Synth["Curated Synthetic Backfill + Human Sign-Off"]
-    Slices --> Split{"Strict Split Isolation & Jaccard Leak Guard"}
-    Synth --> Split
-    Split -->|"Tunable"| Dev["dev / val Split (Prompt & RAG Iteration)"]
-    Split -->|"Never Inspected During Tuning"| Hold["Frozen holdout Split (CI Release Gate)"]
-    Dev --> Hash["SHA-256 Content-Addressed JSONL Manifest"]
-    Hold --> Hash
+```
+
+**Step 2: Backfill & Split Isolation**
+
+```mermaid
+flowchart TD
+    Slices["Stratified Quota + Backfill"] --> Split{"Split Isolation & Leak Guard"}
+    Split -->|"Tunable"| Dev["dev / val Split"]
+    Split -->|"Frozen"| Hold["Frozen holdout"]
+```
+
+**Step 3: Content-Addressed Manifest**
+
+```mermaid
+flowchart LR
+    Dev["dev / val Split"] --> Hash["SHA-256 Content-Addressed<br/>JSONL Manifest"]
+    Hold["Frozen holdout Split"] --> Hash
 ```
 
 ### Hamel Husain & Eugene Yan's Error Analysis Workflow (Open -> Axial Coding)
@@ -113,17 +125,16 @@ By launch day, `golden_eval.jsonl` hit `98.0%` pass rate. Within 36 hours of liv
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Eng as Prompt Engineer
-    participant SharedSet as Single Shared Eval (80 rows)
-    participant Prompt as System Prompt + 12 Few-Shots
+    actor Eng as Engineer
+    participant Eval as Shared Eval (80 rows)
     participant Prod as Live Legal Users
 
-    Eng->>SharedSet: Run eval -> 72% pass (fails on 12 clauses)
-    Eng->>Prompt: Copies exact 12 edge patterns into prompt rules
-    Eng->>SharedSet: Re-runs SAME 80 rows -> 98.0% pass!
-    Note over SharedSet,Prompt: Classic Goodhart overfitting and train-test leakage
-    Prod->>Prompt: Sends unseen multi-clause negations and missing schedules
-    Prompt-->>Prod: 61.4% real accuracy and silent fabrications ($34k audit)
+    Eng->>Eval: Run eval -> 72% pass (12 fails)
+    Eng->>Eval: Copy 12 edge patterns into prompt
+    Eng->>Eval: Re-run SAME 80 rows -> 98.0% pass
+    Note over Eng,Eval: Goodhart overfitting & train-test leakage
+    Prod->>Eval: Send unseen negations & missing schedules
+    Eval-->>Prod: 61.4% accuracy & fabrications ($34k audit)
 ```
 
 ### Root Cause Analysis

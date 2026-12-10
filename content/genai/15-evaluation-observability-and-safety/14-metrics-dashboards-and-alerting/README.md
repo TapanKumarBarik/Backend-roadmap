@@ -25,16 +25,24 @@ Effective GenAI observability pairs domain-specific **4-Pillar Golden Signals** 
 
 A production GenAI telemetry pipeline splits high-cardinality debugging details (trace spans, prompt hashes, `user_id`) from low-cardinality metric series exported to Prometheus/Alertmanager:
 
+**Step 1: Telemetry Split (Spans, Metrics & Async Judge)**
+
 ```mermaid
-flowchart LR
-    Req["Gateway / RAG / Agent Runtime"] -->|"OTel gen_ai.* Spans (PII Scrubbed)"| TraceDB["Trace Store (ClickHouse / Tempo)"]
-    Req -->|"Bounded Labels Only (route, model, tier)"| Prom["Prometheus TSDB Histograms"]
-    Req -->|"Sampled 5-15% Async Traces"| Judge["Async Calibrated Quality Judge"]
-    Judge -->|"judge_pass / grounding_fail"| Prom
-    Prom -->|"Pillar 1-4 Queries"| Dash["4-Pillar GenAI Dashboards"]
-    Prom -->|"1h/5m (14.4x), 6h/30m (6x), 3d/6h (1x)"| Eval["SRE Multi-Window Burn Evaluator"]
-    Eval -->|"Fast or Medium Burn"| Page["PagerDuty SEV-1/2 Page"]
-    Eval -->|"Slow 3d/6h Drift"| Ticket["Engineering Drift Ticket"]
+flowchart TD
+    Req["Gateway / RAG / Agent"] -->|"OTel Spans (Scrubbed)"| TraceDB["Trace Store<br/>(ClickHouse / Tempo)"]
+    Req -->|"Bounded Labels"| Prom["Prometheus TSDB<br/>Histograms"]
+    Req -->|"5-15% Traces"| Judge["Async Quality Judge"]
+    Judge -->|"pass / fail"| Prom
+```
+
+**Step 2: 4-Pillar Dashboards & Multi-Window Burn Alerts**
+
+```mermaid
+flowchart TD
+    Prom["Prometheus TSDB"] -->|"Pillar 1-4"| Dash["4-Pillar GenAI<br/>Dashboards"]
+    Prom -->|"1h/5m, 6h/30m, 3d/6h"| Eval["Multi-Window<br/>Burn Evaluator"]
+    Eval -->|"Fast / Med Burn"| Page["PagerDuty<br/>SEV-1/2 Page"]
+    Eval -->|"Slow 3d Drift"| Ticket["Engineering<br/>Drift Ticket"]
 ```
 
 ### The 4-Pillar GenAI Golden Signals Specification
@@ -110,21 +118,33 @@ On Tuesday at `02:00 UTC`, two minor shifts happened within `4` hours:
 
 `HTTP 200 OK` stayed at **`99.94%`** and `p95 TTFT` actually improved slightly (`410 ms -> 375 ms` due to shorter empty contexts!). Nobody noticed until `18` hours later when human support managers saw refund disputes skyrocket.
 
+**Step 1: Upstream Degradation Masked by `HTTP 200`**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Provider as Upstream Model Alias (-latest)
+    participant Provider as Model Alias (-latest)
     participant RAG as Vector Store Index
     participant Gateway as GenAI Support API
-    participant Dash as Legacy Infra Dashboard
-    actor OnCall as Fatigued On-Call SRE
 
-    Note over Dash: Only tracks HTTP 5xx, E2EL latency & muted 5m thresholds
-    Provider->>Gateway: Silent model update weakens XML grounding
-    RAG->>Gateway: Empty retrieval jumps 2.4% -> 14.0% (sim < 0.45)
-    Gateway-->>Dash: Reports HTTP 200 (99.94%) and faster TTFT (375 ms)
+    Provider->>Gateway: Silent update weakens XML grounding
+    RAG->>Gateway: Empty retrieval jumps 2.4% -> 14.0%
+    Note over Gateway: HTTP 200 stays 99.94%, TTFT drops to 375ms
+```
+
+**Step 2: Blind Infra Dashboard & Delayed Escalation**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Gateway as GenAI Support API
+    participant Dash as Legacy Infra Dash
+    actor OnCall as On-Call SRE
+
+    Note over Dash: Only tracks HTTP 5xx, latency & 5m spikes
+    Gateway-->>Dash: Reports HTTP 200 (99.94%) & 375ms TTFT
     Dash-->>OnCall: All panels green (0 alerts fired)
-    Note over OnCall: 18 hours later enterprise billing escalates $38,000 refund errors
+    Note over OnCall: 18h later billing escalates $38,000 refund errors
 ```
 
 ### Root Cause Analysis

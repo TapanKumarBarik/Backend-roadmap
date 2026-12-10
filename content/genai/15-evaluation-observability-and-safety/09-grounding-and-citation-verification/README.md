@@ -21,20 +21,49 @@ Naive citation validators (`re.findall(r"\[C\d+\]", answer)`) verify formatting,
 
 Post-generation citation verification treats every generated sentence or atomic claim $a_i$ and its cited source subset $C_i$ as an **untrusted assertion** that must survive four sequential gates before reaching the user:
 
+**Step 1: Existence & ACL Gate (Stage 1)**
+
 ```mermaid
 flowchart LR
-    Gen["Generated Claim a_i + Cited Keys C_i + Quote q_i"] --> G1{"1. Existence and Tenant ACL Check"}
-    G1 -->|"Missing ID or Cross-Tenant"| F1["Reject: Dangling / Unauthorized Citation"]
-    G1 -->|"Valid Key in R_k"| G2{"2. Verbatim Quote and Span Anchor"}
-    G2 -->|"No Substring Match"| F2["Reject: Unanchored / Paraphrased Quote"]
-    G2 -->|"Aligned Offset"| G3{"3. NLI Entailment Gate"}
-    G3 -->|"p_contradict >= tau_c or p_entail < tau_e"| F3["Reject: Semantic Contradiction / Unsupported"]
-    G3 -->|"Entailed"| G4{"4. Numeric, Unit and Polarity Parity"}
-    G4 -->|"Scale Mismatch or Negation Flip"| F4["Reject: Micro-Inversion Caught"]
-    G4 -->|"100% Parity"| Pass["Verified Claim + Highlight Offsets"]
-    Pass --> Gate{"Grounding Ratio >= Risk Threshold?"}
-    Gate -->|"Yes"| Serve["Serve Full or Claim-Stripped Answer"]
-    Gate -->|"No"| Abstain["Fail-Closed Abstention Fallback"]
+    Gen["Claim a_i +<br/>Keys C_i"] --> G1{"1. Existence<br/>& ACL?"}
+    G1 -->|"Invalid"| F1["Reject:<br/>Dangling"]
+    G1 -->|"Valid"| S2["To Stage 2"]
+```
+
+**Step 2: Verbatim Quote Anchor Gate (Stage 2)**
+
+```mermaid
+flowchart LR
+    S2["Valid Key<br/>+ Quote q_i"] --> G2{"2. Verbatim<br/>Quote?"}
+    G2 -->|"No Match"| F2["Reject:<br/>Unanchored"]
+    G2 -->|"Aligned"| S3["To Stage 3"]
+```
+
+**Step 3: NLI Entailment Gate (Stage 3)**
+
+```mermaid
+flowchart LR
+    S3["Aligned<br/>Claim"] --> G3{"3. NLI<br/>Entailed?"}
+    G3 -->|"No"| F3["Reject:<br/>Unsupported"]
+    G3 -->|"Yes"| S4["To Stage 4"]
+```
+
+**Step 4: Numeric & Polarity Parity Gate (Stage 4)**
+
+```mermaid
+flowchart LR
+    S4["Entailed<br/>Claim"] --> G4{"4. Polarity<br/>Parity?"}
+    G4 -->|"Flip"| F4["Reject:<br/>Inversion"]
+    G4 -->|"100% OK"| Pass["Verified<br/>Claim"]
+```
+
+**Step 5: Grounding Ratio & Abstention Gate**
+
+```mermaid
+flowchart LR
+    Pass["Verified Claims +<br/>Offsets"] --> Gate{"Grounding<br/>>= Tau?"}
+    Gate -->|"Yes"| Serve["Serve<br/>Answer"]
+    Gate -->|"No"| Abstain["Fail-Closed<br/>Abstain"]
 ```
 
 ### The 4 Verification Stages Explained
@@ -101,18 +130,16 @@ Because `[C2]` existed in `R_k` and shared almost every content word with the fa
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Member as Plan Silver Member
-    participant API as Benefits RAG Service
-    participant LLM as Generator LLM
+    actor Member as Plan Member
+    participant RAG as Benefits RAG + LLM
     participant Naive as Cosine + ID Verifier
 
-    Member->>API: Am I covered for out-of-network physical therapy
-    API->>LLM: Context C2 states NOT eligible and USD 10k in-network cap
-    LLM-->>API: Outputs eligible up to USD 100,000 citing [C2]
-    API->>Naive: Check C2 in retrieved IDs and cosine sim >= 0.80
-    Note over Naive: Cosine ignores NOT deletion and 10k to 100k scaling -> sim=0.93
-    Naive-->>API: PASS (False Positive Verification)
-    API-->>Member: Serves false USD 100,000 out-of-network guarantee (SEV-1)
+    Member->>RAG: Covered for out-of-network PT?
+    Note over RAG: C2 says NOT eligible, $10k in-network cap
+    RAG->>Naive: Outputs eligible up to $100k citing [C2]
+    Note over Naive: Cosine misses NOT & 10x scale (sim=0.93)
+    Naive-->>RAG: PASS (False Positive Verification)
+    RAG-->>Member: Serves false $100k guarantee (SEV-1)
 ```
 
 ### Root Cause Analysis

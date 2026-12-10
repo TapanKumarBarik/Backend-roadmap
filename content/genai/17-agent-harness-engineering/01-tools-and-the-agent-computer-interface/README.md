@@ -28,18 +28,25 @@ After this module you will be able to:
 
 A tool call is not a function call. It crosses from a probabilistic caller to deterministic code and back, and both directions need a guard. Every request is validated, checked against policy and executed; every result is shaped before it reaches the model; every failure becomes text the model can act on:
 
+**Step 1: Proposal Validation and Policy Gate**
+
 ```mermaid
-flowchart LR
-    M["Model proposes a call<br/>name and arguments"] --> V["Validate<br/>schema, absolute path, enum"]
-    V -->|"invalid"| E1["Error that says what to do next"]
-    V --> P["Policy gate<br/>allow, ask, deny (Module 03)"]
-    P -->|"denied"| E2["Denial with its reason"]
-    P --> X["Execute"]
-    X --> S["Shape the result<br/>window, page, concise or detailed"]
+flowchart TD
+    M["Model proposes a call<br/>name and arguments"] --> V["Validate<br/>schema, abs path, enum"]
+    V -->|"invalid"| E1["Error: what<br/>to do next"]
+    V -->|"valid"| P["Policy gate<br/>allow, ask, deny (Mod 03)"]
+    P -->|"denied"| E2["Denial with<br/>its reason"]
+    P -->|"allowed"| X["Proceed to Execute"]
+```
+
+**Step 2: Execution and Observation Shaping**
+
+```mermaid
+flowchart TD
+    X["Execute tool"] --> S["Shape the result<br/>window, page, concise or detailed"]
     S --> O["Observation<br/>appended to the context"]
-    E1 --> O
-    E2 --> O
-    O --> M
+    E["Validation or denial error"] --> O
+    O --> M["Next model turn"]
 ```
 
 ### Tools Are Prompts

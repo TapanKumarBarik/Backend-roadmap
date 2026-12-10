@@ -23,14 +23,24 @@ Once engineers learn how VLMs tokenize images, the most common architectural mis
 
 Production document ingestion should execute a **cascading triage pipeline** rather than sending every PDF page straight to a VLM:
 
+**Step 1: Document Layout & Cost-Tier Triage**
+
 ```mermaid
-flowchart LR
-    PDF["Incoming PDF or Scan"] -->|"1. Inspect Text Layer"| Check{"Intact Digital Text?"}
-    Check -->|"Yes + Simple Layout"| Native["PyMuPDF Text Extraction (0 vis tok)"]
-    Check -->|"No / Scanned Clean"| OCR["Docling / PaddleOCR / Surya (150-300 DPI)"]
-    Check -->|"Merged Tables / Charts / Handwriting"| VLM["VLM Structured JSON Schema (765 tok)"]
-    PDF -->|"Visual Page Retrieval Index"| ColPali["ColPali 32x32 Patch Vectors (MaxSim)"]
-    OCR & VLM & ColPali -->|"Contrast + Alpha + Cf Scrub"| Guard["Untrusted Visual Evidence Gate"]
+flowchart TD
+    PDF["Incoming PDF or Scan"] -->|"1. Inspect Text Layer"| Check{"Intact Text?"}
+    Check -->|"Yes + Simple"| Native["PyMuPDF"]
+    Check -->|"Scanned Clean"| OCR["Docling / Surya"]
+    Check -->|"Tables / Charts"| VLM["VLM (765 tok)"]
+```
+
+**Step 2: Visual Retrieval & Untrusted Evidence Gate**
+
+```mermaid
+flowchart TD
+    PDF["Incoming PDF Pages"] -->|"Visual Page Index"| ColPali["ColPali 32x32 Patches"]
+    OCR["OCR Text"] -->|"Contrast/Alpha/Cf Scrub"| Guard["Untrusted Visual Evidence Gate"]
+    VLM["VLM JSON"] -->|"Contrast/Alpha/Cf Scrub"| Guard
+    ColPali -->|"Contrast/Alpha/Cf Scrub"| Guard
 ```
 
 ### A. Classical/Layout OCR (`PaddleOCR`, `Docling`, `Surya`) vs. VLM Extraction
@@ -119,15 +129,14 @@ An internal accounts-payable copilot paired a VLM invoice extractor with a headl
 sequenceDiagram
     autonumber
     actor Vendor as Untrusted Vendor PDF
-    participant OCR as Unchecked Pixel Renderer
-    participant VLM as Accounts-Payable VLM
-    participant Browser as Browser Runner (DPR=2.0)
+    participant VLM as OCR & AP VLM
+    participant Browser as Browser (DPR=2.0)
 
-    Vendor->>OCR: Invoice with #FCFCFC white-on-white injection text
-    OCR->>VLM: Raw high-res screenshot (no contrast or XML isolation)
-    VLM-->>Browser: Outputs attacker wire payload + click norm=(469,590)
-    Browser->>Browser: Scales norm * 2880x1800 without dividing by DPR=2.0
-    Note over Browser: Clicks (1351,1062) outside [610..740] button -> SEV-1 failure
+    Vendor->>VLM: Invoice with #FCFCFC white-on-white injection
+    Note over VLM: Raw screenshot sent with no contrast/XML isolation
+    VLM-->>Browser: Attacker wire payload + click norm=(469,590)
+    Browser->>Browser: Scales norm * 2880x1800 without / DPR=2.0
+    Note over Browser: Clicks (1351,1062) outside [610..740] -> SEV-1
 ```
 
 ### Root Cause Analysis

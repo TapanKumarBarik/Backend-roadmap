@@ -24,14 +24,22 @@ Automatic Speech Recognition answers *"What was said?"*; **Speaker Diarization**
 
 Modern production diarization runs a five-stage pipeline separating acoustic segmentation, identity representation, clustering, overlap resolution, and word-level ASR alignment (`pyannote.audio`, `Wespeaker`, `WhisperX`):
 
+**Step 1: Segmentation, Embeddings & ASR**
+
 ```mermaid
-flowchart LR
-    PCM["Canonical 16 kHz Mono PCM"] --> VAD["Stage 1: VAD & Powerset Speech Segmentation"]
+flowchart TD
+    PCM["Canonical 16 kHz Mono PCM"] --> VAD["Stage 1: VAD & Powerset Segmentation"]
     PCM --> ASR["ASR Engine (Whisper Batched Segments)"]
-    VAD -->|"Local Multi-Speaker Windows + OSD"| Emb["Stage 2: Sliding-Window Embeddings (ECAPA-TDNN / Wespeaker)"]
-    Emb -->|"Filter Core >= 1.2s, Cluster, Attribute Short Turns"| Clust["Stage 3: AHC / Spectral / VBx Clustering"]
+    VAD -->|"Multi-Speaker Windows + OSD"| Emb["Stage 2: Sliding-Window Embeddings (ECAPA-TDNN / Wespeaker)"]
+```
+
+**Step 2: Clustering & Word-Level Alignment**
+
+```mermaid
+flowchart TD
+    Emb["Sliding-Window Embeddings"] -->|"Filter >= 1.2s & Cluster"| Clust["Stage 3: AHC / Spectral / VBx Clustering"]
     Clust -->|"Speaker Turns (Start, End, Overlap)"| Align["Stage 4: Word-Level Interval Intersection"]
-    ASR -->|"wav2vec2 CTC Forced Phoneme Alignment"| Align
+    ASR["Whisper Segments"] -->|"wav2vec2 CTC Phoneme Alignment"| Align
     Align --> JSON["Speaker-Attributed Word & Turn JSON"]
 ```
 
@@ -109,18 +117,15 @@ During a routine checkup, three conditions combined to break diarization:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Clinic as Telehealth Audio (Doctor + Patient + Nurse)
-    participant ASR as Whisper Segmenter
-    participant Emb as ECAPA-TDNN 1-Pass
-    participant KMeans as Hard K=2 Clustering
-    participant SOAP as Clinical Note Generator
+    actor Clinic as Telehealth (Dr + Pt + Nurse)
+    participant Pipe as Whisper & ECAPA-TDNN
+    participant SOAP as K=2 Clustering & SOAP
 
-    Clinic->>ASR: Multi-speaker consultation with 12s nurse check-in
-    ASR-->>Emb: Unaligned 5.6s cross-turn block + 0.4s backchannels
-    Emb->>KMeans: Cluster all embeddings with hardcoded K=2
-    Note over KMeans: Nurse occupies Cluster 1 forcing Doctor and Patient into Cluster 0
-    KMeans-->>SOAP: Inverted speaker labels and un-split cross-turn block
-    SOAP-->>Clinic: Attributes patient dizziness symptom to Physician (SEV-2)
+    Clinic->>Pipe: Consultation with 12s nurse check-in
+    Pipe-->>SOAP: Unaligned 5.6s cross-turn + 0.4s backchannels
+    Note over SOAP: Hardcoded K=2 puts Nurse in Cluster 1, Dr & Pt in Cluster 0
+    SOAP-->>SOAP: Inverted labels & un-split cross-turn block
+    SOAP-->>Clinic: Attributes patient dizziness to Physician (SEV-2)
 ```
 
 ### Root Cause Analysis

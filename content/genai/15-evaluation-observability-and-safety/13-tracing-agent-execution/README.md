@@ -24,20 +24,26 @@ Without causal distributed tracing:
 
 Every agent execution maps cleanly onto a causal **Trace → Agent Root Span → Step Spans → Child Operation Spans (`chat`, `retrieve`, `execute_tool`)**, bridged across process boundaries via W3C `traceparent`:
 
+**Step 1: Step 0 Causal Spans & Remote MCP `traceparent`**
+
 ```mermaid
 flowchart TD
-    Root["Trace Root: invoke_agent support_orchestrator (trace_id=4bf9...)"] --> S0["agent.step.0 (parent=Root)"]
-    Root --> S1["agent.step.1 (parent=Root)"]
+    Root["Trace Root: invoke_agent"] --> S0["agent.step.0"]
+    S0 --> LLM0["chat gpt-4o"]
+    S0 --> Ret["retrieve vectors"]
+    S0 --> Tool0["tool crm_lookup"]
+    Tool0 -->|"traceparent"| MCP["mcp.query_db"]
+```
 
-    S0 --> LLM0["chat gpt-4o (in=800, out=120)"]
-    S0 --> Ret["retrieve vector_store (top_k=5, 28ms)"]
-    S0 --> Tool0["execute_tool crm_lookup (call_id=tc_1)"]
-    Tool0 -->|"W3C traceparent via MCP _meta"| MCP["mcp.server.query_db (Remote Child Span)"]
+**Step 2: Async Worker Span Link & Pre-Export Scrubbing**
 
-    S1 --> LLM1["chat gpt-4o (in=1250, out=140)"]
-    S1 --> Queue["Async SQS Enqueue (traceparent attribute)"]
-    Queue --> Worker["worker.send_summary (Linked/Child Span)"]
-    Root -.->|"Pre-Export SpanProcessor"| Scrub["Zero-PII Scrubber -> OTLP Collector"]
+```mermaid
+flowchart TD
+    Root["Trace Root: invoke_agent"] --> S1["agent.step.1"]
+    S1 --> LLM1["chat gpt-4o<br/>(in=1250, out=140)"]
+    S1 --> Queue["Async SQS Enqueue<br/>(traceparent attr)"]
+    Queue --> Worker["worker.send_summary<br/>(Linked Span)"]
+    Root -.->|"Pre-Export"| Scrub["Zero-PII Scrubber<br/>-> OTLP Collector"]
 ```
 
 ### Canonical OpenTelemetry GenAI Semantic Conventions (`gen_ai.*`)
@@ -111,22 +117,33 @@ A procurement automation agent used an HTTP gateway logger that recorded only ro
 
 When engineers saw `24s` P99 spikes on Monday, an engineer enabled `"log_full_tool_payloads=true"` in production to inspect `tool.arguments`—dumping live `Authorization: Bearer ...` headers and customer SSNs straight into the third-party trace SaaS within minutes.
 
+**Step 1: Blind 18-Step Retry Loop & Quadratic Token Bloat**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Procurement Analyst
-    participant Agent as Agent (No OTel Spans)
-    participant MCP as Vendor ERP MCP Tool
-    participant APM as 3rd-Party APM SaaS
+    actor User as Analyst
+    participant Agent as Agent (No OTel)
+    participant MCP as ERP MCP Tool
 
     User->>Agent: Check vendor invoice INV-884
-    loop 18 Hidden Retries (Quadratic Context Bloat)
+    loop 18 Hidden Retries (Quadratic Bloat)
         Agent->>MCP: query_erp(INV-884)
-        MCP-->>Agent: Returns empty [] without trace span or loop cap
+        MCP-->>Agent: Empty [] (no span or loop cap)
     end
-    Agent-->>User: HTTP 200 OK (24.1s) masks 42k wasted tokens
-    Note over Agent: Engineer turns on raw payload debug logging
-    Agent->>APM: Exports unredacted Bearer tokens and SSNs to trace SaaS (P1 Spill)
+    Agent-->>User: HTTP 200 OK (24.1s) hides 42k tokens
+```
+
+**Step 2: Raw Payload Debug Spill to 3rd-Party APM**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Agent as Agent Backend
+    participant APM as 3rd-Party APM SaaS
+
+    Note over Agent: Engineer enables log_full_tool_payloads=true
+    Agent->>APM: Exports raw Bearer tokens & SSNs (P1 Spill)
 ```
 
 ### Root Cause Analysis

@@ -20,12 +20,12 @@ Paying `\$0.015` and waiting `1,200 ms` per sample for an LLM judge to notice a 
 ## 1. The Tiered Eval Funnel & 6 Deterministic Assertion Primitives
 
 ```mermaid
-flowchart LR
-    Out["LLM Output + Tool Trace"] --> T1["Tier 1 (< 1 ms, zero LLM cost): JSON Schema, Enum, Bounds, Regex Leak Guard"]
-    T1 -->|"Fail (~35-45%)"| Short1["Fast Fail: Exact Error Code"]
-    T1 -->|"Pass"| T2["Tier 2 (2-150 ms, zero LLM cost): AST Scan, SQLite/Code Exec, Tool Order, Numeric Tol"]
-    T2 -->|"Fail (~20-30%)"| Short2["Fast Fail: Execution / Invariant Error"]
-    T2 -->|"Pass (~35-40%)"| T3["Tier 3 (500-3000 ms, paid LLM): Calibrated LLM / Human Judge"]
+flowchart TD
+    Out["LLM Output + Trace"] --> T1["Tier 1 (< 1 ms, $0):<br/>Schema, Enum, Regex"]
+    T1 -->|"Fail (~40%)"| Short1["Fast Fail: Code"]
+    T1 -->|"Pass"| T2["Tier 2 (2-150 ms, $0):<br/>AST, Exec, Tool Order"]
+    T2 -->|"Fail (~25%)"| Short2["Fast Fail: Invariant"]
+    T2 -->|"Pass (~35%)"| T3["Tier 3 (500-3000 ms):<br/>Calibrated Judge"]
 ```
 
 ### Quantitative Economics of Deterministic Short-Circuiting
@@ -80,20 +80,31 @@ The LLM judge scored the new snapshot **`4.6 / 5.0`** (higher than the previous 
 1. On `2.9%` of requests, the model wrapped JSON outputs inside Markdown triple-backtick fences, crashing downstream strict `json.loads()` consumers.
 2. On `0.9%` of requests, the agent invoked `wire_payout` **before** calling `verify_kyc`. Seeing both tool names in the transcript, the LLM judge gave `4/5` and ignored execution order!
 
+**Step 1: Unfiltered CI Approval (Tier 3 Judge Only)**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Eng as Release Pipeline
-    participant Model as New Model Snapshot
-    participant Judge as Unfiltered LLM Judge (Tier 3 Only)
-    participant Worker as Live Settlement Worker
+    participant Model as New Model
+    participant Judge as Unfiltered Judge
+    Eng->>Model: Run 150 eval cases (no Tier 1-2 gates)
+    Model-->>Judge: Fenced JSON + wire_payout before verify_kyc
+    Judge-->>Eng: Scores 4.6/5 (ignores order & fences)
+    Note over Eng,Judge: CI promotes snapshot blindly to prod
+```
 
-    Eng->>Model: Run 150 eval cases (no Tier 1-2 code gates)
-    Model-->>Judge: Emits markdown json fence and wire_payout before verify_kyc
-    Judge-->>Eng: Scores 4.6/5 ("Looks helpful and calls both tools")
-    Note over Eng,Worker: CI promotes snapshot blindly to production
-    Model->>Worker: Sends fenced JSON + reversed KYC/wire order
-    Worker-->>Eng: Crashes JSON parser and triggers DLQ alert (48k USD SLA hit)
+**Step 2: Production Parser Crash & SLA Breach**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Model as New Model
+    participant Worker as Settlement Worker
+    actor Eng as On-Call Eng
+    Model->>Worker: Sends fenced JSON + reversed KYC/wire
+    Worker-->>Eng: Crashes JSON parser & triggers DLQ alert
+    Note over Worker,Eng: $48k SLA breach from deterministic bugs
 ```
 
 ### Root Cause Analysis

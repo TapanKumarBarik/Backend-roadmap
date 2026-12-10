@@ -21,15 +21,23 @@ Eighteen hours later, security triggers a **SEV-1**: while easy scheduling queri
 
 In traditional software, code unit tests run in milliseconds with zero stochastic variance. In GenAI engineering, changing *any* component of the inference pipeline shifts downstream token distributions, making the **entire execution bundle** the atomic unit under test:
 
+**Step 1: Immutable Bundle Hash & Tier-1 PR Smoke**
+
 ```mermaid
-flowchart LR
-    Commit["PR Change: Prompt / Tool Schema / Retriever / Model Pin"] --> Hash["Compute Immutable Bundle SHA-256"]
-    Hash -->|"Block unpinned aliases like -latest"| T1["Tier-1 PR Smoke (<90s, Deterministic Assertions)"]
+flowchart TD
+    Commit["PR Change: Prompt / Tool / Retriever / Model Pin"] --> Hash["Compute Immutable Bundle SHA-256"]
+    Hash -->|"Block unpinned -latest"| T1["Tier-1 PR Smoke (<90s, Deterministic)"]
     T1 -->|"Fail schema / refusal / regex"| Block["Block PR Immediately"]
-    T1 -->|"Pass Tier-1"| T2["Tier-2 Merge Gate (Stratified Golden Suite + Judge)"]
-    T2 --> Paired["Paired Contingency (a, b regressions, c fixes, d)"]
-    Paired --> Slice["Per-Slice McNemar Gate + Max-Regression Budget"]
-    Slice -->|"b > c and p < 0.05 or Critical Slice b > 0"| Block
+    T1 -->|"Pass Tier-1"| T2["Tier-2 Merge Gate (Golden Suite + Judge)"]
+```
+
+**Step 2: Paired McNemar Slice Gate & Canary**
+
+```mermaid
+flowchart TD
+    T2["Tier-2 Merge Gate"] --> Paired["Paired Contingency (a, b regressions, c fixes, d)"]
+    Paired --> Slice["Per-Slice McNemar Gate + Regression Budget"]
+    Slice -->|"b > c & p < 0.05 or Critical b > 0"| Block["Block PR Immediately"]
     Slice -->|"All Slices Clean"| Canary["5% Canary -> Production"]
 ```
 
@@ -107,20 +115,29 @@ A healthcare scheduling assistant suffered user complaints for refusing benign r
 
 Nobody ran per-slice McNemar regression checks, and the deploy manifest used `"gpt-4o-latest"` instead of a pinned snapshot. Overnight, `9` out of `60` `pii_compliance` test cases that previously redacted patient DOBs began outputting raw dates in summary footers. DLP alerting caught the violation 18 hours later.
 
+**Step 1: Aggregate CI Hides `pii_compliance` Regression**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as AI Backend Engineer
-    participant CI as Aggregate-Only Eval CI
-    participant Slice as Unchecked PHI Slice
-    participant Prod as Healthcare Copilot
-    participant DLP as Security DLP Scanner
+    actor Dev as AI Engineer
+    participant CI as Aggregate Eval CI
+    Dev->>CI: Edit prompt to reduce over-refusals
+    CI-->>Dev: Overall +4.8% (81.1% -> 85.9%), Green
+    Note over Dev,CI: pii_compliance fell 95% -> 80% (b=9, c=0, p=0.0039)
+```
 
-    Dev->>CI: Edit system prompt to reduce over-refusals
-    CI-->>Dev: Overall accuracy +4.8% (81.1% to 85.9%), Green Check
-    Note over Slice: pii_compliance dropped 95% to 80% (b=9 regressions, c=0 fixes, p=0.0039)
+**Step 2: Production PHI Leak Caught by DLP**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Dev as AI Engineer
+    participant Prod as Healthcare Copilot
+    participant DLP as Security DLP
     Dev->>Prod: Deploy bundle to production
-    Prod-->>DLP: Emit unredacted patient DOB in email summary footer (SEV-1)
+    Prod-->>DLP: Emit unredacted DOB in footer (SEV-1)
+    DLP-->>Dev: Alert triggered 18 hours post-rollout
 ```
 
 ### Root Cause Analysis

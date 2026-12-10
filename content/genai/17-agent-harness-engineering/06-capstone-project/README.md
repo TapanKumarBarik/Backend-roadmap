@@ -15,20 +15,31 @@ You will build a **harness for a repository-maintenance agent**: a program that 
 
 The seven subsystems from Module 00 are your design:
 
+**Step 1: Capstone Harness Core (Loop, Model Seam, Context, and Skills)**
+
 ```mermaid
 flowchart TD
-    Task["Task: make the failing test pass<br/>without changing the test"] --> Loop
-    subgraph Harness["Your harness"]
-        Loop["1. Loop<br/>limits, stop reason"] --> Model["2. Model seam<br/>scripted, or a provider"]
-        Loop --> Tools["3. Tools<br/>view, edit, run_tests"]
-        Tools --> Policy["5. Policy and approval<br/>resolved paths, allow-list, default ask"]
-        Policy --> Hooks["7a. Hooks<br/>exit-code contract, failure setting"]
-        Loop --> Ctx["4. Context manager<br/>offload, clear, compact, pointers, notes"]
-        Skills["7b. Skills<br/>validated, gated, budgeted"] -.-> Loop
-        Orch["6. Orchestration<br/>out of scope"]
-    end
-    Hooks --> Repo["The sample project<br/>in a temporary folder"]
-    Harness --> Trace["Trace: JSON Lines<br/>one event per line"]
+    Task["Task: fix failing test<br/>without changing test"] --> Loop["1. Loop<br/>limits, stop reason"]
+    Skills["7b. Skills<br/>validated, gated"] -.-> Loop
+    Loop --> Model["2. Model seam<br/>scripted/provider"]
+    Loop --> Ctx["4. Context<br/>offload, clear,<br/>compact"]
+    Loop -.-> Orch["6. Orchestration<br/>(out of scope)"]
+```
+
+**Step 2: Tool Execution, Policy, and Hooks**
+
+```mermaid
+flowchart TD
+    Tools["3. Tools<br/>view, edit, run_tests"] --> Policy["5. Policy & approval<br/>resolved paths, allow-list"]
+    Policy --> Hooks["7a. Hooks<br/>exit-code contract"]
+    Hooks --> Repo["Sample project<br/>in temp folder"]
+```
+
+**Step 3: Trace and Acceptance Checks**
+
+```mermaid
+flowchart TD
+    Loop["1. Loop"] --> Trace["Trace: JSON Lines<br/>one event per line"]
     Trace --> Check["Acceptance checks<br/>python check_trace.py"]
 ```
 

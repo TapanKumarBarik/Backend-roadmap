@@ -25,23 +25,32 @@ A production cascaded voice agent (`STT → LLM → TTS`) runs **two concurrent,
 2. **Downstream Synthesis Plane (`LLM -> Chunker -> TTS -> Speaker`):** Streams LLM deltas through a clause-boundary chunker ([Module 08](../08-tts-apis-in-practice/README.md)) into a persistent TTS WebSocket (`context_id`), pushes raw PCM/$\mu$-law frames to the jitter buffer, and continuously advances a `playout_cursor_ms` clock.
 3. **Duplex Control Plane (Barge-In & State Machine):** Continuously monitors `VAD` even while `state == SPEAKING`, filtering echo inside `aec_warmup_duration` and ignoring brief backchannels (`"uh-huh"`, `"yeah"`), then firing an atomic 4-step abort if true user interruption occurs.
 
+**Step 1: Audio Capture, VAD & Semantic Turn Detection**
+
 ```mermaid
-flowchart LR
-    Mic["User Mic (WebRTC / SIP)"] --> AEC["AEC + Noise Suppression"]
-    AEC --> VAD["Streaming VAD (20ms Frames)"]
-    VAD -->|"Speech Active"| STT["Streaming STT (Partial + Final)"]
-    STT -->|"Partial Transcript + Prosody"| EOU["Semantic Turn Detector (EOU)"]
+flowchart TD
+    Mic["User Mic (WebRTC / SIP)"] -->|"AEC + NS + 20ms VAD"| STT["Streaming STT (Partial + Final)"]
+    STT -->|"Partial + Prosody"| EOU["Semantic Turn Detector (EOU)"]
     EOU -->|"Turn Committed"| Orch["Duplex Turn Orchestrator"]
-    Orch -->|"Messages + Tools"| LLM["Streaming LLM"]
+```
+
+**Step 2: Streaming LLM, Chunking & TTS Playout**
+
+```mermaid
+flowchart TD
+    Orch["Duplex Turn Orchestrator"] -->|"Messages + Tools"| LLM["Streaming LLM"]
     LLM -->|"Tokens"| Chunk["Clause Boundary Chunker"]
-    Chunk -->|"Flush Frames"| TTS["Streaming TTS (context_id + Timestamps)"]
-    TTS -->|"Raw PCM / ulaw"| Play["Jitter Buffer & Playout Clock"]
-    Play -->|"Audio Out"| Spk["User Speaker"]
-    VAD -.->|"Speech > Threshold & Post-AEC Warmup"| Barge["4-Step Barge-In Canceller"]
-    Barge -.->|"1. Flush Queue"| Play
-    Barge -.->|"2. Send Clear"| TTS
-    Barge -.->|"3. Abort Stream"| LLM
-    Barge -.->|"4. Truncate at Spoken Word"| Orch
+    Chunk -->|"Flush Frames"| TTS["Streaming TTS (context_id)"]
+    TTS -->|"Raw PCM / ulaw"| Play["Jitter Buffer & Speaker"]
+```
+
+**Step 3: 4-Step Barge-In Cancellation Loop**
+
+```mermaid
+flowchart TD
+    VAD["VAD > Threshold & Post-AEC Warmup"] --> Barge["4-Step Barge-In Canceller"]
+    Barge -->|"1. Flush Queue & 2. Clear TTS"| Audio["Play & TTS Cleared"]
+    Barge -->|"3. Abort LLM & 4. Truncate History"| Brain["LLM & Orch Synced"]
 ```
 
 ### Turn Detection: Naive Silence Timeouts vs. Semantic Endpointing
@@ -116,18 +125,14 @@ sequenceDiagram
     autonumber
     actor Caller as Airline Caller
     participant Orch as Buggy Orchestrator
-    participant LLM as Streaming LLM
-    participant TTS as Streaming TTS + Speaker
+    participant Gen as Streaming LLM & TTS
 
-    Orch->>LLM: Generate refund eligibility answer
-    LLM-->>Orch: Full 17-word response in 420ms (stored verbatim in history)
-    Orch->>TTS: Stream full sentence to audio queue
-    TTS-->>Caller: Plays words 1..7 ("Your ticket qualifies for a full refund")
-    Caller->>Orch: Barges in at 1850ms ("Awesome, I don't need to send anything?")
-    Orch->>TTS: Mutes speaker (words 8..17 NEVER PLAYED)
+    Orch->>Gen: Generate refund answer -> 17 words in 420ms (stored verbatim)
+    Gen-->>Caller: Plays words 1..7 ("Your ticket qualifies...")
+    Caller->>Orch: Barges in at 1850ms ("Awesome, no need to send?")
+    Orch->>Gen: Mutes speaker (words 8..17 NEVER PLAYED)
     Note over Orch: BUG - History still retains unheard words 8..17
-    Orch->>LLM: Sends follow-up with full un-truncated history
-    LLM-->>Caller: "Correct, as I just explained!" (SEV-1 misrepresentation)
+    Orch->>Gen: Follow-up with un-truncated history -> "As I just explained!"
 ```
 
 ### Root Cause Analysis

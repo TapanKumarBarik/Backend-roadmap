@@ -23,23 +23,36 @@ Even worse, engineering teams routinely sabotage their own unit economics throug
 
 ## 1. FinOps Attribution Architecture & The 4-Layer Cost-Reduction Waterfall
 
+**Step 1: Atomic Budget Breaker & Semantic Cache**
+
+```mermaid
+flowchart LR
+    Req["Request<br/>(tenant, run_id)"] --> CB{"1. Budget<br/>Breaker?"}
+    CB -->|"Exceeds"| Shed["Abort:<br/>BudgetError"]
+    CB -->|"OK"| S2["To Semantic<br/>Cache"]
+```
+
+```mermaid
+flowchart LR
+    S2["Public &<br/>Static?"] -->|"Hit"| ZeroLLM["Return Cached<br/>($0 LLM)"]
+    S2 -->|"Miss / RBAC"| R["To Model<br/>Router"]
+```
+
+**Step 2: Model Router & Confidence Cascade**
+
 ```mermaid
 flowchart TD
-    Req["Incoming Request (tenant_id, feature_id, agent_run_id)"] --> CB{"1. Atomic Run & Tenant Budget Breaker OK?"}
-    CB -->|"Exceeds Cap"| Shed["Abort Fast: Return BudgetExceededError"]
-    CB -->|"Within Budget"| SemGuard{"2. Public, Non-Personalized & Static-State?"}
-    SemGuard -->|"Yes (FAQ / Docs)"| SemCache{"Semantic Cache Hit (sim >= tau)?"}
-    SemCache -->|"Hit"| ZeroLLM["Return Cached Response ($0 LLM Cost)"]
-    SemGuard -->|"No (RBAC / Live Balance)"| Router["3. Model Router / Confidence Cascade"]
-    SemCache -->|"Miss"| Router
-    Router -->|"Batch / Offline Async"| Batch["Queue 50%-Discount Batch API"]
-    Router -->|"Interactive Easy"| Small["Small Model + Prefix-Pinned Prompt"]
-    Small -->|"Confidence < tau"| Esc["Escalate to Frontier Model"]
-    Router -->|"Interactive Complex"| Frontier["Frontier Model + Prefix-Pinned Prompt"]
-    Small --> Ledger["4. Integer FinOps Ledger (uncached, cached, write, out, reason)"]
-    Esc --> Ledger
-    Frontier --> Ledger
-    Batch --> Ledger
+    R["3. Model Router"] -->|"Batch / Async"| Batch["50%-Discount<br/>Batch API"]
+    R -->|"Interactive Easy"| Small["Small Model +<br/>Prefix Pin"]
+    Small -->|"Conf < tau"| Esc["Escalate to<br/>Frontier"]
+    R -->|"Complex"| Frontier["Frontier Model +<br/>Prefix Pin"]
+```
+
+**Step 3: Integer FinOps Ledger Attribution**
+
+```mermaid
+flowchart LR
+    Exec["Batch / Small /<br/>Escalated / Frontier"] --> Ledger["4. Integer FinOps Ledger<br/>(uncached, cached, write, out, reason)"]
 ```
 
 ### Integer Sub-Cent Cost Attribution (`Nanodollars -> Microdollars`)
@@ -105,20 +118,18 @@ Two bugs compounded into a **\$42,000** burn:
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Worker as Async Triage Agent
-    participant Builder as Prompt Builder (UTC at Byte 0)
-    participant CRM as Broken CRM Tool (Malformed Output)
-    participant LLM as Frontier Reasoning Model
+    participant Worker as Triage Agent + Builder
+    participant LLM as Reasoning LLM
+    participant CRM as Broken CRM Tool
 
-    Note over Builder: Injects timestamp at byte 0 -> 0% prefix cache hit
-    loop 30x Retries (No Dollar Circuit Breaker)
-        Worker->>Builder: Assemble 11,000-tok system+tools after UTC line
-        Builder->>LLM: Pay 100% uncached input + reasoning tokens
-        LLM-->>Worker: Call CRM tool + 4,500 thinking tokens
-        Worker->>CRM: Execute tool call
-        CRM-->>Worker: Malformed HTML 502 error -> triggers self-correction retry
+    Note over Worker: Injects UTC at byte 0 -> 0% prefix cache hit
+    loop 30x Retries (No Dollar Breaker)
+        Worker->>LLM: 11k uncached tok + 16k max_completion
+        LLM-->>Worker: Tool call + 4,500 reasoning tokens
+        Worker->>CRM: Execute CRM lookup
+        CRM-->>Worker: Malformed HTML 502 -> triggers retry
     end
-    Note over LLM: $42,000 burned over weekend until org hard limit blocks prod
+    Note over Worker,LLM: $42,000 burned until org hard ceiling blocks prod
 ```
 
 ### Root Cause Analysis

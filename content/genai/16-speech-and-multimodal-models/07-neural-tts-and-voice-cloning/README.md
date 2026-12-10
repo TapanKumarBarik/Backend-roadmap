@@ -24,17 +24,31 @@ Historically, training a custom synthetic voice required `5–20 hours` of studi
 
 Zero-shot voice cloning injects target speaker identity through two fundamentally distinct conditioning mechanisms—**Global Speaker Vectors** vs. **In-Context Acoustic Prompting**—inside a safety-gated serving topology:
 
+**Step 1: Consent Gate & Reference Audio QA**
+
 ```mermaid
-flowchart LR
-    Req["Clone Request (Text + Ref Audio + Consent Token)"] --> Gate["Trust & Consent Gate (HMAC/Ed25519 + Revocation + KYC Policy)"]
-    Gate -->|"Denied"| Block["403 Policy Rejection + Security Audit"]
-    Gate -->|"Authorized"| RefQA["Ref Clip Gate (Single Speaker, 3-15s, SNR >= 18 dB)"]
-    RefQA --> Cond{"Conditioning Path"}
+flowchart TD
+    Req["Clone Request (Text + Ref Audio + Consent)"] --> Gate["Trust & Consent Gate (HMAC/Ed25519 + KYC)"]
+    Gate -->|"Denied"| Block["403 Policy Rejection + Audit"]
+    Gate -->|"Authorized"| RefQA["Ref Clip Gate (Single Speaker, 3-15s, SNR>=18dB)"]
+```
+
+**Step 2: Speaker Conditioning**
+
+```mermaid
+flowchart TD
+    RefQA["Verified Reference Clip"] --> Cond{"Conditioning Path"}
     Cond -->|"Global Vector"| Vec["d-vector / Style Vector (Kokoro)"]
-    Cond -->|"In-Context Prompt"| Prompt["RVQ Prompt / Masked Mel Prefix (XTTS-v2 / CosyVoice / F5-TTS)"]
-    Vec --> Gen["Acoustic Generator + Neural Vocoder"]
-    Prompt --> Gen
-    Gen --> WM["Imperceptible Watermark (AudioSeal / Spread-Spectrum) + SIM-O Audit"]
+    Cond -->|"In-Context Prompt"| Prompt["RVQ / Masked Mel (XTTS-v2 / CosyVoice / F5-TTS)"]
+```
+
+**Step 3: Synthesis, Watermarking & Provenance**
+
+```mermaid
+flowchart TD
+    Vec["Global Style Vector"] --> Gen["Acoustic Generator + Neural Vocoder"]
+    Prompt["In-Context Prompt"] --> Gen
+    Gen --> WM["Watermark (AudioSeal) + SIM-O Audit"]
     WM --> Out["Signed Provenance Audio Stream"]
 ```
 
@@ -112,16 +126,15 @@ Within `48` hours, a threat actor signed up with a disposable prepaid card, down
 sequenceDiagram
     autonumber
     actor Attacker as Threat Actor
-    participant API as Unprotected Clone Endpoint
-    participant TTS as Zero-Shot Codec-LM
-    actor Clerk as Finance Clerk
+    participant API as Unprotected Clone API
+    participant Clerk as Codec-LM & Finance Clerk
 
     Attacker->>API: Upload 8s YouTube CFO audio + urgent wire script
-    Note over API: No Consent Token check, no KYC phrase filter, no ref audit
-    API->>TTS: Synthesize raw text directly
-    TTS-->>API: High-fidelity CFO clone (no watermark embedded)
-    API-->>Attacker: Returns un-watermarked WAV (no provenance log)
-    Attacker->>Clerk: Leaves cloned voicemail requesting $250k rush transfer (SEV-1)
+    Note over API: No Consent Token, no KYC filter, no ref audit
+    API->>Clerk: Synthesize raw text via Zero-Shot Codec-LM
+    Clerk-->>API: High-fidelity CFO clone (no watermark)
+    API-->>Attacker: Un-watermarked WAV (no provenance log)
+    Attacker->>Clerk: Voicemail requesting $250k rush transfer (SEV-1)
 ```
 
 ### Root Cause Analysis

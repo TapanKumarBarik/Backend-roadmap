@@ -21,18 +21,24 @@ Running Whisper reliably in production comes down to four concrete engineering d
 
 A production Whisper service separates **VAD coalescing**, **quantized inference**, and **post-decode hallucination checks** into an explicit defensive pipeline:
 
+**Step 1: VAD Pre-Chunking & Runtime Routing**
+
 ```mermaid
-flowchart LR
-    In["16 kHz Mono Audio"] -->|"512-sample (32ms) frames"| VAD["Silero VAD Pre-Chunker"]
-    VAD -->|"Drop Silence + Pack <=30s Batches"| Route{"Runtime Router"}
-    Route -->|"GPU Cluster (>=1500 hr/mo)"| FW["faster-whisper CTranslate2 (INT8/FP16 Batched)"]
-    Route -->|"Edge / Laptop / No GPU"| CPP["whisper.cpp (GGUF Q5_0 / Metal / NEON)"]
-    Route -->|"Low / Bursty Volume"| API["Managed API (gpt-4o-transcribe / Deepgram)"]
-    FW --> Gate["Hallucination Guard (comp<=2.4, no_sp, logprob)"]
-    CPP --> Gate
-    API --> Gate
-    Gate -->|"Fail Gate"| Retry["Fallback Temp + Reset Previous Prompt"]
-    Retry --> FW
+flowchart TD
+    In["16 kHz Mono Audio"] -->|"512-sample (32ms)"| VAD["Silero VAD Pre-Chunker"]
+    VAD -->|"Pack <=30s"| Route{"Runtime Router"}
+    Route -->|"GPU (>=1500h)"| FW["faster-whisper (INT8)"]
+    Route -->|"Edge / CPU"| CPP["whisper.cpp (Q5_0)"]
+    Route -->|"Low / Bursty"| API["Managed API"]
+```
+
+**Step 2: Hallucination Guard & Fallback Loop**
+
+```mermaid
+flowchart TD
+    Eng["Selected Runtime Output"] --> Gate["Hallucination Guard (comp<=2.4, no_sp, logprob)"]
+    Gate -->|"Fail Gate"| Retry["Fallback Temp + Reset Prev Prompt"]
+    Retry -->|"Re-decode"| Eng
     Gate -->|"Pass"| Out["Verified Timestamped Transcript"]
 ```
 
@@ -108,18 +114,15 @@ A podcast hosting startup migrated from a managed transcription API to `4` self-
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Pod as Podcast Upload (90s Acoustic Intro)
-    participant Worker as Un-Gated PyTorch Whisper Worker (2 Threads / T4)
-    participant GPU as NVIDIA T4 (16 GB VRAM)
-    participant Feed as Published RSS Transcript Store
+    participant Pod as Podcast Upload (45m x2)
+    participant Worker as Un-Gated Worker
+    participant GPU as T4 GPU & RSS Feed
 
-    Pod->>Worker: Submit two 45-min episodes concurrently
-    Worker->>GPU: Thread 1 decodes 90s guitar intro (no Silero VAD filter)
-    GPU-->>Worker: Emits "Subtitles by Amara.org" -> carried via condition_on_previous_text=True
-    Note over Worker: Chunk 1..89 inherit poisoned prompt and loop "Thank you for watching"
-    Worker->>GPU: Thread 2 allocates peak PyTorch FP16 activations
-    GPU-->>Worker: CUDA OutOfMemoryError (Pod CrashLoopBackOff)
-    Worker-->>Feed: Corrupted hallucinated episodes published before crash
+    Pod->>Worker: Submit two 45m episodes concurrently
+    Worker->>GPU: Thread 1 decodes 90s guitar (no VAD) -> "Amara.org"
+    Note over Worker: prev_text=True poisons chunks 1..89 ("Thank you...")
+    Worker->>GPU: Thread 2 allocates peak FP16 activations -> CUDA OOM
+    Worker-->>GPU: Publishes corrupted episodes to RSS before crash
 ```
 
 ### Root Cause Analysis

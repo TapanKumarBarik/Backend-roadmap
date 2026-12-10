@@ -28,20 +28,35 @@ By the end of this module you will be able to:
 
 A safe harness is a series of independent gates between the model's proposal and the world. Each one is simple, each fails differently, and none of them is the model:
 
+**Step 1: Schema Validation and Policy Engine**
+
 ```mermaid
-flowchart LR
-    P["Model proposes a call"] --> S["Schema validation"]
-    S --> D{"Policy engine<br/>deny wins, then ask, then allow<br/>unknown means ask"}
-    D -->|"deny"| X["Refused, with the reason returned to the model"]
-    D -->|"ask"| A["Approval<br/>a human or a reviewer"]
-    A -->|"no"| X
-    A -->|"yes"| B
-    D -->|"allow"| B["Sandbox<br/>filesystem and network boundaries"]
-    B --> C["Scoped credentials<br/>least authority"]
+flowchart TD
+    P["Model proposes call"] --> S["Schema validation"]
+    S --> D{"Policy engine<br/>deny > ask > allow<br/>unknown = ask"}
+    D -->|"deny"| X["Refused"]
+    D -->|"ask"| A["Approval"]
+    D -->|"allow"| B["Sandbox"]
+    D -.-> L["Audit"]
+```
+
+**Step 2: Approval Gate**
+
+```mermaid
+flowchart TD
+    Ask["Policy verdict: ask"] --> A["Approval<br/>human or reviewer"]
+    A -->|"no"| X["Refused<br/>(reason to model)"]
+    A -->|"yes"| B["To Sandbox"]
+    A -.-> L["Audit log"]
+```
+
+**Step 3: Sandbox, Scoped Credentials, and Execution**
+
+```mermaid
+flowchart TD
+    B["Sandbox<br/>filesystem and network boundaries"] --> C["Scoped credentials<br/>least authority"]
     C --> W["The world"]
-    D -.-> L["Audit log"]
-    A -.-> L
-    B -.-> L
+    B -.-> L["Audit log"]
 ```
 
 ### Three Ways an Agent Does Too Much

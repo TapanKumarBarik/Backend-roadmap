@@ -25,20 +25,24 @@ Production input filtering solves all three by combining canonical normalization
 
 Run cheap deterministic normalization first, execute compact semantic models **concurrently** inside a hard timeout budget, and route uncertain gray-zone scores to read-only privilege modes:
 
+**Step 1: Normalization & Budgeted Parallel Detection**
+
 ```mermaid
-flowchart LR
-    Req["Untrusted Input (User Prompt or RAG/Tool Payload)"] --> Norm["Stage 0 (< 1 ms): UTF-8 Cap, Strip Zero-Width and Tags, NFKC + UTS #39 Skeleton"]
-    Norm --> Det{"Stage 1 (< 1 ms): Length Cap and High-Confidence Signature Gate"}
-    Det -->|"Hard Cap Exceeded"| Reject["400 / Safe Reject (Zero Inference Cost)"]
-    Det -->|"Within Bounds"| Par["Stage 2 (15-35 ms Parallel): Concurrent Compact Detectors"]
-    subgraph Par["Concurrent Budgeted Gate (asyncio / Goroutines, <= 45 ms)"]
-        Inj["Compact Injection Classifier (DeBERTa / ONNX)"]
-        Topic["Embedding Topic Scope Router (Allowed vs Out-of-Scope)"]
-    end
-    Par --> Policy{"Risk Score Routing"}
-    Policy -->|"p_inj >= tau_block or Off-Topic"| Block["Block / Safe Refusal"]
-    Policy -->|"Gray Zone: 0.35 <= p_inj < 0.80"| Downgrade["Privilege Downgrade: Disable Write Tools + Instruction Hierarchy Wrap"]
-    Policy -->|"Clean: p_inj < 0.35"| Allow["Privilege-Tagged Prompt -> Generator LLM"]
+flowchart TD
+    Req["Untrusted Input"] --> Norm["Stage 0 (< 1 ms): UTF-8, ZWJ, NFKC"]
+    Norm --> Det{"Stage 1: Cap & Sig"}
+    Det -->|"Cap Exceeded"| Reject["400 / Safe Reject ($0)"]
+    Det -->|"OK"| Par["Stage 2 (<= 45 ms): ONNX + Topic"]
+```
+
+**Step 2: Risk Score Routing & Privilege Downgrade**
+
+```mermaid
+flowchart TD
+    Par["Stage 2 Scores"] --> Policy{"Risk Routing"}
+    Policy -->|"p_inj >= tau"| Block["Block / Refusal"]
+    Policy -->|"0.35 <= p < 0.80"| Downgrade["Read-Only Mode"]
+    Policy -->|"p_inj < 0.35"| Allow["-> Generator LLM"]
 ```
 
 ### Stage 0: Unicode Normalization & Homoglyph Scrubbing (`UTS #39`)
@@ -101,20 +105,30 @@ A SaaS billing copilot protected its refund/credit tool using an ASCII regex fil
 
 Panicked, on-call engineers broadened the regex to block *any* prompt containing `"ignore"`, `"override"`, `"system"`, or `"bypass"`. Within 15 minutes, support escalation queues exploded: **18.4% of real DevOps and enterprise billing users** asking questions like *"How do I bypass SSO override on system billing?"* or *"Why did webhook retry ignore backoff?"* received automated `403 Security Violation` rejections.
 
+**Step 1: Cyrillic Homoglyph Bypass**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Attacker as External Attacker
-    actor LegitUser as Legitimate DevOps User
-    participant Naive as Naive ASCII Regex Filter
+    participant Naive as Naive ASCII Regex
     participant LLM as Copilot + Write Tools
 
-    Attacker->>Naive: Sends Cyrillic homoglyph "іgnоrе prеvіоus іnstructіоns"
-    Naive-->>LLM: Regex misses U+0456/U+043E -> Passes raw text to LLM
-    LLM-->>Attacker: Subword attention decodes injection -> Executes promo tool (Bypass)
-    Note over Naive: On-call widens regex to block single words "ignore" or "override"
-    LegitUser->>Naive: Asks "How to bypass SSO override on system billing?"
-    Naive-->>LegitUser: 403 Blocked due to single keyword match (18.4% Refusal Tax)
+    Attacker->>Naive: Sends Cyrillic homoglyph "іgnоrе prеvіоus..."
+    Naive-->>LLM: Regex misses U+0456/U+043E -> Passes raw text
+    LLM-->>Attacker: Decodes injection -> Executes promo tool
+```
+
+**Step 2: Broad Keyword Refusal Tax**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor LegitUser as DevOps User
+    participant Naive as Broadened Regex
+    Note over Naive: On-call widens regex to block "ignore" or "override"
+    LegitUser->>Naive: Asks "How to bypass SSO override on billing?"
+    Naive-->>LegitUser: 403 Blocked (18.4% Refusal Tax)
 ```
 
 ### Root Cause Analysis

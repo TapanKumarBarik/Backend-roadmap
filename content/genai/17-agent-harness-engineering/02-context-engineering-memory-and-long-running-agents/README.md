@@ -30,18 +30,33 @@ After this module you will be able to:
 
 Every turn, the harness builds the model's input from five claimants: the system prompt and tool definitions (fixed), the conversation history (growing), tool results (spiky), files and documents it chose to load (on demand), and notes the agent wrote earlier (re-read when needed). The context manager is the part of the harness that keeps their total under a budget without throwing away what the task needs:
 
+**Step 1: Offload Large Tool Results**
+
 ```mermaid
 flowchart TD
-    R["Tool result arrives"] --> Big{"Bigger than the offload limit?"}
-    Big -->|"yes"| Save["Save the whole text to a file<br/>keep head, tail and a pointer"]
-    Big -->|"no"| Keep["Keep it as it is"]
-    Save --> Add["Append to the window"]
+    R["Tool result arrives"] --> Big{"Over offload<br/>limit?"}
+    Big -->|"yes"| Save["Save full text to file<br/>keep head, tail, pointer"]
+    Big -->|"no"| Keep["Keep as-is"]
+    Save --> Add["Append to window"]
     Keep --> Add
-    Add --> Old["Clear results older than the last few<br/>leave a one-line marker and the pointer"]
-    Old --> Full{"Window over the threshold?"}
+```
+
+**Step 2: Clear Old Results**
+
+```mermaid
+flowchart TD
+    Add["Updated window"] --> Old["Clear results older than N turns<br/>leave one-line marker + pointer"]
+    Old --> Full{"Window over<br/>threshold?"}
     Full -->|"no"| Next["Next model call"]
-    Full -->|"yes"| Compact["Compact: task + summary + recent messages<br/>carry every pointer, write a note"]
-    Compact --> Next
+    Full -->|"yes"| Compact["Proceed to Compaction"]
+```
+
+**Step 3: Compact History**
+
+```mermaid
+flowchart TD
+    Full["Window over threshold"] --> Compact["Compact: task + summary + recent<br/>carry pointers, write note"]
+    Compact --> Next["Next model call"]
 ```
 
 ### Context Is a Budget

@@ -28,21 +28,31 @@ After this module you will be able to:
 
 The two mechanisms look alike from outside (both are files you drop in a folder) and work in opposite ways. A skill adds *knowledge*: the harness puts a one-line description in front of the model and loads the rest only when the model decides it needs it. A hook adds *control*: the harness runs it every time, whatever the model thinks:
 
+**Part 1a: Skills Discovery and Metadata**
+
 ```mermaid
 flowchart TD
-    subgraph Skills["Skills: text loaded on demand"]
-        R["Roots in precedence order<br/>workspace, project, personal, bundled"] --> V["Validate and gate<br/>name rules, operating system, binaries"]
-        V --> M["Metadata block in the prompt<br/>name, description, location"]
-        M --> T{"Does the task match a description?"}
-        T -->|"yes"| B["Read SKILL.md<br/>the instructions enter the context"]
-        B --> F["Scripts and references<br/>read only when needed"]
-    end
-    subgraph Hooks["Hooks: code run around a tool call"]
-        C["Tool call proposed"] --> H1["Before-call hooks<br/>all run, exit 2 blocks"]
-        H1 -->|"not blocked"| P["Policy gate (Module 03)"]
-        P --> X["Execute"]
-        X --> H2["After-call hooks<br/>observe or rewrite the result"]
-    end
+    R["Roots in precedence order<br/>workspace, project, personal, bundled"] --> V["Validate and gate<br/>name rules, OS, binaries"]
+    V --> M["Metadata block in prompt<br/>name, description, location"]
+```
+
+**Part 1b: Skills Progressive Disclosure on Match**
+
+```mermaid
+flowchart TD
+    M["Metadata block in prompt"] --> T{"Task matches<br/>a description?"}
+    T -->|"yes"| B["Read SKILL.md<br/>instructions enter context"]
+    B --> F["Scripts and references<br/>read only when needed"]
+```
+
+**Part 2: Hooks (Code Run Around a Tool Call)**
+
+```mermaid
+flowchart TD
+    C["Tool call proposed"] --> H1["Before-call hooks<br/>all run, exit 2 blocks"]
+    H1 -->|"not blocked"| P["Policy gate (Module 03)"]
+    P --> X["Execute"]
+    X --> H2["After-call hooks<br/>observe or rewrite result"]
 ```
 
 ### Skills Are Folders of Text

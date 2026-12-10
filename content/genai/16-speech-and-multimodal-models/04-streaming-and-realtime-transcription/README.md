@@ -26,19 +26,32 @@ The moment you open a bidirectional WebSocket (`16 kHz` mono PCM streaming in ev
 
 Modern production streaming ASR splits into two architectural families: **natively causal frame-synchronous models** trained specifically for left-to-right emission, and **batch Attention-based Encoder-Decoder (AED) models** adapted via sliding-window agreement policies.
 
+**Step 1: Streaming Ingest & Silero VAD Gate**
+
 ```mermaid
-flowchart LR
-    Mic["Client Mic / WebRTC (20 ms PCM Frames)"] -->|"WebSocket Binary Stream"| Q["Bounded Backpressure Queue"]
-    Q -->|"Ring Buffer (chunk_ms / stride_ms)"| VAD["Silero VAD Endpointing Gate"]
-    VAD -->|"Speech Active"| Branch{"ASR Paradigm"}
-    Branch -->|"Native Causal"| Causal["RNN-T or Chunked Conformer-CTC"]
-    Branch -->|"Adapted Batch AED"| AED["Whisper + LocalAgreement-n / AlignAtt"]
-    Causal --> SM["Stability & Turn State Machine"]
-    AED --> SM
-    VAD -->|"Trailing Silence >= T_sil"| SM
-    SM -->|"is_final = false"| UI["Mutable Interim UI Captions"]
-    SM -->|"is_final = true"| Ledger["Immutable Transcript Ledger"]
-    SM -->|"speech_final / utterance_end"| Turn["Trigger Downstream LLM Turn"]
+flowchart TD
+    Mic["Client Mic / WebRTC (20ms PCM)"] -->|"WS Binary Stream"| Q["Bounded Backpressure Queue"]
+    Q -->|"Ring Buffer (chunk/stride)"| VAD["Silero VAD Endpointing Gate"]
+```
+
+**Step 2: Streaming ASR Decoding**
+
+```mermaid
+flowchart TD
+    VAD["Silero VAD (Speech Active)"] --> Branch{"ASR Paradigm"}
+    Branch -->|"Native Causal"| Causal["RNN-T / Conformer-CTC"]
+    Branch -->|"Adapted AED"| AED["Whisper + LocalAgreement-n"]
+```
+
+**Step 3: Stability State Machine & Turn Emission**
+
+```mermaid
+flowchart TD
+    ASR["ASR Hypotheses"] --> SM["Stability & Turn State Machine"]
+    VAD["Trailing Silence >= T_sil"] --> SM
+    SM -->|"is_final=false"| UI["Interim UI"]
+    SM -->|"is_final=true"| Ledger["Transcript Ledger"]
+    SM -->|"speech_final"| Turn["Trigger LLM Turn"]
 ```
 
 ### Native Causal Streaming: RNN-T and Chunked Conformer-CTC
@@ -136,20 +149,15 @@ At `09:32 ET`, a user spoke: *"Buy five—actually hold on, buy five-year Treasu
 sequenceDiagram
     autonumber
     actor Caller as Voice Trader
-    participant GW as FastAPI WS Gateway
-    participant Queue as Unbounded Audio Queue
-    participant GPU as Whisper Batch Worker
-    participant Router as LLM Order Router
+    participant GW as WS Gateway & Queue
+    participant GPU as Whisper & Router
 
-    Caller->>GW: PCM stream "Buy five..."
-    GW->>Queue: Enqueue 20ms frame (no max_queue cap)
-    Queue->>GPU: Decode 20s un-trimmed buffer every 250ms
-    Note over GPU: 80x compute amplification drives RTF to 1.40
+    Caller->>GW: PCM stream "Buy five..." (unbounded queue)
+    GW->>GPU: Decode 20s buffer every 250ms (80x compute, RTF 1.40)
     GPU-->>GW: Mutable hypothesis "Buy five" (no is_final check)
-    GW->>Router: Dispatches raw interim text directly to tool execution
-    Router-->>Caller: Executes unintended market order (SEV-1)
+    GW->>GPU: Dispatches interim text -> executes market order (SEV-1)
     Caller->>GW: "...year Treasury notes? No, cancel!"
-    Note over Queue: Backlog climbs at 0.40s/s hitting 22.4s silent lag
+    Note over GW: Backlog climbs at 0.40s/s hitting 22.4s silent lag
 ```
 
 ### Root Cause Analysis

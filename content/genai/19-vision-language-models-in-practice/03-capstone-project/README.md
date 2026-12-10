@@ -15,23 +15,43 @@ You will build the evaluation that Module 01 ran on SmolVLM, as three programs t
 
 The models are scripts with known failure modes, so all three programs can be tested offline, deterministically and in CI. A real model goes behind the same seam: Module 01's `probe.py` and Module 02's `serve_probe.py` write answer files in the format that the scorer and the gate read.
 
+**Step 1: Scene and Probe Generation (`world.py` → `make_probe`)**
+
 ```mermaid
-flowchart LR
+flowchart TD
     W["world.py<br/>scenes and scripted models"] --> SC[("scenes.json")]
-    SC --> M["make_probe<br/>yes for what is there,<br/>3 absent objects per setting"]
+    SC --> M["make_probe<br/>yes for present, 3 absent/setting"]
+    K["check_probe.py<br/>19 checks"] -.->|"runs"| M
     M --> P[("probe.json")]
-    P --> A["a model answers<br/>(a script here; probe.py or<br/>serve_probe.py for a real one)"]
+```
+
+**Step 2: Model Inference (`probe.json` → Answer Logs)**
+
+```mermaid
+flowchart TD
+    P[("probe.json")] --> A["Model answers<br/>(script, probe.py, or serve_probe.py)"]
     A --> AB[("baseline.jsonl")]
     A --> AC[("candidate.jsonl")]
-    P --> S["score<br/>POPE metrics by setting"]
-    AB --> S
-    P --> G["gate<br/>pair by question, interval,<br/>McNemar, three outcomes"]
-    AB --> G
-    AC --> G
-    G --> V["One JSON object and an exit code<br/>0 PASS, 1 FAIL, 2 INCONCLUSIVE,<br/>64 the files cannot be compared"]
-    K["check_probe.py<br/>19 acceptance checks"] -.->|"runs as a command"| M
-    K -.->|"runs as a command"| S
-    K -.->|"runs as a command"| G
+```
+
+**Step 3: Scoring (`score`)**
+
+```mermaid
+flowchart TD
+    P[("probe.json")] --> S["score<br/>POPE metrics by setting"]
+    AB[("baseline.jsonl")] --> S
+    K["check_probe.py<br/>19 checks"] -.->|"runs"| S
+```
+
+**Step 4: Gating (`gate`)**
+
+```mermaid
+flowchart TD
+    P[("probe.json")] --> G["gate<br/>pair by question, interval,<br/>McNemar, 3 outcomes"]
+    AB[("baseline.jsonl")] --> G
+    AC[("candidate.jsonl")] --> G
+    K["check_probe.py<br/>19 checks"] -.->|"runs"| G
+    G --> V["JSON + exit code: 0 PASS, 1 FAIL,<br/>2 INCONCLUSIVE, 64 incomparable"]
 ```
 
 The parts come straight from the track: POPE's three ways of picking absent objects and its yes ratio (Module 01), the paired comparison with an interval, McNemar's exact test and an allowed drop (Module 01, after Track 18), and the habit of judging a model by the answers it actually gives, through the files it writes (Module 02).

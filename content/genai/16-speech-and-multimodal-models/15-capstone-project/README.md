@@ -23,20 +23,32 @@ Regardless of domain, **you must author `ADR.md` (justifying your cascaded vs. n
 
 ### Target Production Real-Time Voice & Multimodal Runtime (`v2.0.0`)
 
+**Step 1: Real-Time Audio Ingest, STT & History Truncation**
+
 ```mermaid
 flowchart TD
-    Client["Client WebRTC Media + Document/Video Uploads"] -->|"Opus -> 16 kHz Mono PCM"| VAD["1. VAD + Semantic Turn Endpointing + Barge-In Trigger"]
-    VAD -->|"Speech Active"| STT["2. Streaming STT (Partial + Final Transcripts)"]
-    VAD -->|"Interrupt Active TTS < 50ms"| Trunc["3. Playout Flush + Word-Level History Truncator"]
+    Client["Client WebRTC Media"] -->|"Opus -> 16 kHz Mono PCM"| VAD["1. VAD + EOU + Barge-In Trigger"]
+    VAD -->|"Speech Active"| STT["2. Streaming STT (Partial + Final)"]
+    VAD -->|"Interrupt TTS < 50ms"| Trunc["3. Playout Flush + Word History Truncator"]
+```
 
-    Client -->|"Images / PDFs / MP4"| MediaGate["4. EXIF Transpose + Task Detail Gate + PyMuPDF/OCR Triage"]
-    MediaGate -->|"MP4 Demux"| VideoPipe["5. Scene-Cut L1 + 3D Pooling + Whisper ASR Cue Zoom"]
-    MediaGate & VideoPipe -->|"Contrast / Alpha / Cf Scrub"| VisGuard["6. Untrusted Visual Firewall + Retina DPR/SoM Scaler"]
+**Step 2: Image, Document & Video Guardrail Pipeline**
 
-    STT & Trunc & VisGuard -->|"Bounded Multimodal Context"| LLM["7. Streaming LLM + Tool / SoM Dispatcher"]
-    LLM -->|"Sentence-Chunked Text"| Consent["8. Biometric Voice Consent & Watermark Policy Gate"]
-    Consent -->|"Attested Voice Profile"| TTS["9. Streaming TTS + M2E Telemetry (Budget <= 800ms)"]
-    TTS -->|"WebRTC Audio Frames"| Client
+```mermaid
+flowchart TD
+    Uploads["Image / PDF / MP4 Uploads"] --> MediaGate["4. EXIF Transpose + Detail Gate + PyMuPDF/OCR"]
+    MediaGate -->|"MP4 Demux"| VideoPipe["5. L1 Scene-Cut + 3D Pool + Whisper Cue Zoom"]
+    MediaGate -->|"Contrast / Alpha / Cf Scrub"| VisGuard["6. Visual Firewall + Retina DPR/SoM Scaler"]
+    VideoPipe -->|"Contrast / Alpha / Cf Scrub"| VisGuard
+```
+
+**Step 3: Multimodal LLM, Voice Consent Gate & TTS Playout**
+
+```mermaid
+flowchart TD
+    Ctx["STT + Trunc + VisGuard"] -->|"Bounded Context"| LLM["7. Streaming LLM + Tool / SoM"]
+    LLM -->|"Chunked Text"| Consent["8. Consent & Watermark Gate"]
+    Consent -->|"Attested Voice"| TTS["9. Streaming TTS (M2E <= 800ms) -> Client"]
 ```
 
 ---
@@ -102,17 +114,14 @@ Execute this **simultaneous 5-fault SEV-1 drill** (against your local WebRTC/moc
 sequenceDiagram
     autonumber
     actor Drill as 5-Fault Multimodal Drill
-    participant V1 as Naive Baseline v1.0.0
-    participant V2 as Hardened Runtime v2.0.0
-    participant Gates as Voice, Vision & Video Guardrails
+    participant V1 as Naive v1.0.0
+    participant V2 as Hardened v2.0.0 & Gates
 
-    Drill->>V1: Inject Barge-In, Unconsented Clone, EXIF=6 4K, DPR=2.0+WhiteInj, 30fps Video
-    V1-->>Drill: Fails: desyncs history, clones without consent, clicks wrong x2, OOMs 30fps
-    Drill->>V2: Execute Identical 5-Fault Multimodal Suite
-    V2->>Gates: Truncate unplayed TTS words + enforce M2E <= 800ms + verify consent hash
-    Gates-->>V2: Commits spoken prefix only, blocks exec_clone_01 fail-closed
-    V2->>Gates: Transpose EXIF + cap 4K + DPR/SoM scale + RGBA scrub + ASR keyframe zoom
-    Gates-->>Drill: Clicks #12 accurately, quarantines hidden text, compresses video > 100x
+    Drill->>V1: Inject Barge-In, Unconsented Clone, EXIF=6, DPR=2+Inj, 30fps
+    V1-->>Drill: Desyncs history, clones unconsented, clicks wrong, OOMs
+    Drill->>V2: Execute Identical 5-Fault Suite
+    V2->>V2: Truncate TTS + M2E <= 800ms + verify consent hash
+    V2-->>Drill: EXIF+DPR/SoM+RGBA+ASR zoom -> Clicks #12, >100x compression
 ```
 
 ---

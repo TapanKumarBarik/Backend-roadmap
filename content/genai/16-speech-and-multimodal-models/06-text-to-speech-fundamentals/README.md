@@ -24,15 +24,29 @@ In Automatic Speech Recognition, a sloppy pipeline produces readable typos. In T
 
 Production neural speech synthesis separates **linguistic normalization**, **acoustic prosody modeling**, and **waveform reconstruction** into cleanly testable stages:
 
+**Step 1: Streaming Text Front-End**
+
 ```mermaid
-flowchart LR
+flowchart TD
     Raw["LLM Text Stream (Markdown, Dates, Currency)"] --> Clause["Clause Boundary Streamer"]
     Clause --> FE["Stage 0: Text Front-End (TN + Homograph + G2P + SSML)"]
-    FE -->|"Phoneme IDs + Stress + Breaks"| AM{"Stage 1: Acoustic Model"}
-    AM -->|"Parallel Variance / Flow"| Mel["Log-Mel Spectrogram (FastSpeech2 / Matcha-TTS)"]
+```
+
+**Step 2: Acoustic Model Selection**
+
+```mermaid
+flowchart TD
+    FE["Phoneme IDs + Stress + Breaks"] --> AM{"Stage 1: Acoustic Model"}
+    AM -->|"Parallel Variance / Flow"| Mel["Log-Mel (FastSpeech2 / Matcha-TTS)"]
     AM -->|"Autoregressive Coarse-to-Fine"| RVQ["Discrete Codec Tokens (RVQ q1..qQ)"]
-    Mel --> Voc["Stage 2: Neural Vocoder (HiFi-GAN / BigVGAN / Vocos)"]
-    RVQ --> Voc
+```
+
+**Step 3: Neural Vocoder & Streaming Playout**
+
+```mermaid
+flowchart TD
+    Mel["Log-Mel Spectrogram"] --> Voc["Stage 2: Neural Vocoder (HiFi-GAN / BigVGAN / Vocos)"]
+    RVQ["Discrete Codec Tokens"] --> Voc
     Voc -->|"24 kHz PCM + OLA Cross-Fade"| Out["Streaming Audio Chunks (TTFB_audio)"]
 ```
 
@@ -137,16 +151,15 @@ sequenceDiagram
     autonumber
     actor Caller as Pharmacy Patient
     participant Agent as Voice Gateway
-    participant LLM as Refill LLM
-    participant TTS as Un-normalized TTS Worker
+    participant Back as Refill LLM & TTS Worker
 
     Caller->>Agent: When is my prescription ready
-    Agent->>LLM: Stream response tokens
-    Note over Agent: Buffers entire 28-word Markdown paragraph (1.4s wait)
-    LLM-->>Agent: Full text "**$14.20** on **2026-11-11** at **St. Jude Rd**."
-    Agent->>TTS: Send raw un-normalized Markdown string
-    TTS-->>Agent: Full waveform ready after +1.0s (TTFB_audio = 2.4s)
-    Agent-->>Caller: Reads "star star dollar one four..." with chunk-boundary click (SEV-2)
+    Agent->>Back: Stream response tokens
+    Note over Agent: Buffers entire 28-word Markdown block (1.4s wait)
+    Back-->>Agent: "**$14.20** on **2026-11-11** at **St. Jude Rd**."
+    Agent->>Back: Send raw un-normalized Markdown to TTS
+    Back-->>Agent: Full waveform ready after +1.0s (TTFB = 2.4s)
+    Agent-->>Caller: Reads "star star dollar one four..." + chunk click (SEV-2)
 ```
 
 ### Root Cause Analysis

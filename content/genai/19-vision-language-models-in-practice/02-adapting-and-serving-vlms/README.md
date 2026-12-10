@@ -31,24 +31,28 @@ After this module you will be able to:
 
 Start from what is wrong, because it decides how much of the model you have to touch:
 
+**Step 1: Diagnose Failure Mode and Choose Adaptation Strategy**
+
+```mermaid
+flowchart LR
+    W["What is<br/>wrong?"] --> A["Wording/format<br/>of answers"]
+    W --> B["Encoder can't read<br/>this image type"]
+    W --> C["Wrong answers on<br/>your domain"]
+    W --> D["Too slow/costly<br/>to serve"]
+    A --> A1["Prompt, examples,<br/>constrained output"]
+    B --> B1["Align connector<br/>(stage 1, Mod 00)"]
+    C --> C1["LoRA on LM"]
+    C --> C2["Full LM fine-tune<br/>(stage 2)"]
+    D --> D1["Cap pixels, limit<br/>images, batch"]
+```
+
+**Step 2: Probe Verification and Serving Gate**
+
 ```mermaid
 flowchart TD
-    W["What is wrong?"] --> A["The wording or format<br/>of the answers"]
-    W --> B["The encoder cannot read<br/>this kind of image"]
-    W --> C["Wrong answers on<br/>your kind of images"]
-    W --> D["Too slow or too<br/>expensive to serve"]
-    A --> A1["Prompt, examples,<br/>constrained output"]
-    B --> B1["Align the connector<br/>(stage 1, Module 00)"]
-    C --> C1["LoRA on the<br/>language model"]
-    C --> C2["Full fine-tune of the<br/>language model (stage 2)"]
-    D --> D1["Cap the pixels, limit images<br/>per prompt, batch"]
-    A1 --> G{"Probe of Module 01:<br/>base against adapted,<br/>with the controls"}
-    B1 --> G
-    C1 --> G
-    C2 --> G
-    D1 --> G
+    AD["Adapted model or<br/>serving config"] --> G{"Probe of Module 01<br/>base vs adapted, with controls"}
     G -->|"PASS"| S["Serve it, and run the same<br/>probe through the API"]
-    G -->|"FAIL or INCONCLUSIVE"| W
+    G -->|"FAIL or INCONCLUSIVE"| W["Re-diagnose what is wrong"]
 ```
 
 ### What LoRA Does

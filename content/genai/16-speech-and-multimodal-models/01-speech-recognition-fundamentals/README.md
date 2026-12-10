@@ -26,14 +26,22 @@ Every ASR system solves the **frame-to-token alignment problem** ($T_{\text{fram
 3. **RNN-T / Neural Transducer (Graves, `arXiv:1211.3711`):** Fixes CTC's conditional independence limitation while keeping **true frame-by-frame streaming**. Combines an acoustic **Transcription Encoder**, an autoregressive **Prediction Network** (internal LM over prior emitted tokens), and a **Joint Network** that decides at each time step whether to emit a symbol or output blank $\varepsilon$ to advance to the next audio frame.
 4. **AED / Listen, Attend and Spell (Chan et al., `arXiv:1508.01211`; Whisper):** Uses a bidirectional encoder over the entire audio window followed by an autoregressive cross-attention decoder. Maximizes global acoustic and semantic accuracy (no conditional independence assumption), at the cost of requiring complete audio chunks rather than native single-frame streaming—and risking silence hallucinations if run without VAD gating.
 
+**Step 1: VAD Gating & Acoustic Encoding**
+
 ```mermaid
-flowchart LR
+flowchart TD
     Mel["Log-Mel Frames (100 Hz)"] -->|"512 samples (32 ms) @ 16 kHz"| VAD["Silero VAD Hysteresis Gate"]
-    VAD -->|"Silence / Click Dropped"| Drop["Discarded Dead Air"]
-    VAD -->|"Speech Active Segments"| Enc["Acoustic Encoder (Conformer / Transformer)"]
-    Enc -->|"Frame-Level Softmax + Blank epsilon"| CTC["CTC Path (Non-Autoregressive)"]
-    Enc -->|"Joint Net + Prediction LM"| RNNT["RNN-T Path (Streaming Autoregressive)"]
-    Enc -->|"Cross-Attention K/V Context"| AED["AED Path (Global Seq2Seq e.g. Whisper)"]
+    VAD -->|"Silence / Click"| Drop["Discarded Dead Air"]
+    VAD -->|"Speech Active"| Enc["Acoustic Encoder (Conformer / Transformer)"]
+```
+
+**Step 2: ASR Decoding Paradigms**
+
+```mermaid
+flowchart TD
+    Enc["Acoustic Encoder Output"] -->|"Frame Softmax + eps"| CTC["CTC (Non-AR)"]
+    Enc -->|"Joint + Pred LM"| RNNT["RNN-T (Streaming)"]
+    Enc -->|"Cross-Attn K/V"| AED["AED (Seq2Seq)"]
 ```
 
 ### Quantitative Mechanics: CTC Marginalization, WER/CER, and Silero VAD Framing
@@ -84,17 +92,14 @@ A telehealth startup replaced an older CTC transcription engine with a new multi
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Call as Telehealth Audio (15 min Hold Music)
-    participant Pipe as Un-Gated Ingest Pipeline
+    participant Pipe as Un-Gated Pipeline (35m Audio)
     participant AED as Seq2Seq AED Decoder
-    participant Eval as Raw Un-Normalized WER Script
-    participant EHR as Clinical Summary LLM
+    participant Eval as Raw WER & Clinical LLM
 
-    Call->>Pipe: Stream raw 35-min audio including dead air and hold tones
-    Pipe->>AED: Forward raw silence windows without Silero VAD check
-    AED-->>EHR: Emit repeated phantom loops (I=180 insertions on N=120 words)
-    AED->>Eval: Compare raw text without numeric/punctuation normalization
-    Eval-->>Pipe: Report noisy 142% WER alert without separating silence vs formatting drift
+    Pipe->>AED: Forward 15m hold music & dead air (no Silero VAD)
+    AED-->>Eval: Emit phantom loops (I=180 insertions on N=120 words)
+    AED->>Eval: Compare raw text without numeric/punct normalization
+    Eval-->>Pipe: Noisy 142% WER alert (silence vs formatting drift mixed)
 ```
 
 ### Root Cause Analysis

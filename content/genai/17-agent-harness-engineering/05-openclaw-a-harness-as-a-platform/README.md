@@ -30,30 +30,23 @@ After this module you will be able to:
 
 OpenClaw's architecture page describes a hub-and-spoke design. One long-lived process, the **Gateway**, sits in the middle, and everything else connects to it:
 
+**Step 1: Ingress and Control Plane (Channels, Clients, and Nodes → Gateway)**
+
 ```mermaid
 flowchart LR
-    subgraph Channels["Chat channels"]
-        WA["WhatsApp"]
-        TG["Telegram"]
-        SL["Slack and Discord"]
-        OT["Signal, iMessage, WebChat and more"]
-    end
-    subgraph Clients["Control-plane clients"]
-        CL["CLI, web Control UI, macOS app, automations"]
-    end
-    subgraph Nodes["Nodes"]
-        ND["macOS, iOS, Android or headless<br/>camera, screen, location, canvas"]
-    end
-    GW["Gateway<br/>one daemon per host<br/>owns channels, sessions, policy, state<br/>WebSocket, default 127.0.0.1:18789"]
-    AG["Agent runtime<br/>embedded loop, or an external harness plugin"]
-    SB["Sandbox for tool execution<br/>Docker or OpenShell, optional"]
-    SK["Skills, plugins, hooks"]
-    Channels --> GW
-    Clients <--> GW
-    Nodes <--> GW
-    GW --> AG
-    AG --> SB
-    SK -.-> AG
+    Channels["Chat channels<br/>WhatsApp, Telegram, Slack,<br/>Discord, Signal, iMessage"] --> GW
+    Clients["Control-plane clients<br/>CLI, web UI, macOS app"] <--> GW
+    Nodes["Nodes (macOS, iOS, Android)<br/>camera, screen, location"] <--> GW
+    GW["Gateway (1 daemon/host)<br/>channels, sessions, policy<br/>ws://127.0.0.1:18789"]
+```
+
+**Step 2: Execution Plane (Gateway → Agent Runtime → Sandbox)**
+
+```mermaid
+flowchart TD
+    GW["Gateway"] --> AG["Agent runtime<br/>embedded loop or harness plugin"]
+    SK["Skills, plugins, hooks"] -.-> AG
+    AG --> SB["Sandbox for tool execution<br/>Docker or OpenShell (optional)"]
 ```
 
 ### The Gateway: One Process Owns Everything

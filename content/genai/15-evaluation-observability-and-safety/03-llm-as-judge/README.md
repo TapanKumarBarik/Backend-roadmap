@@ -19,15 +19,21 @@ Human experts cannot review `5,000` nightly CI runs or `50,000` daily production
 
 ## 1. Judge Design, Systematic Biases & Statistical Calibration
 
+**Step 1: Pointwise & Pairwise Judge Execution**
+
 ```mermaid
-flowchart LR
-    Cand["Candidate Outputs (Passed Tier 1-2 Gates)"] --> Mode{"Pointwise Binary or Pairwise A/B?"}
-    Mode -->|"Pointwise"| CoT["CoT-First Judge (Reasoning BEFORE PASS/FAIL)"]
-    Mode -->|"Pairwise"| Swap["Run Order (A,B) AND Swapped (B,A)"]
-    Swap --> Reconcile{"Verdicts Consistent?"}
-    Reconcile -->|"Same Winner"| Keep["Record Win (A or B)"]
-    Reconcile -->|"Flipped Winner"| Tie["Resolve as TIE (Position Bias Caught)"]
-    CoT --> Cal["Human Gold Calibration (N >= 40-100): TPR, TNR, Cohen kappa"]
+flowchart TD
+    Cand["Candidate Outputs (Tier 1-2)"] -->|"Pointwise"| CoT["CoT-First Judge (PASS/FAIL)"]
+    Cand -->|"Pairwise"| Swap["Run (A,B) & (B,A)"]
+    Swap -->|"Same"| Keep["Record Win"]
+    Swap -->|"Flipped"| Tie["TIE (Position Bias)"]
+```
+
+**Step 2: Human Calibration & Rogan-Gladen Correction**
+
+```mermaid
+flowchart TD
+    CoT["Pointwise Judge Verdicts"] --> Cal["Human Gold Calibration (N >= 40-100): TPR, TNR, Cohen kappa"]
     Cal --> RG["Rogan-Gladen Estimator -> Corrected True Pass Rate theta_hat"]
 ```
 

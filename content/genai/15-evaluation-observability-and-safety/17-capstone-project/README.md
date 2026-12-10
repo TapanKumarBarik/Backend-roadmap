@@ -23,19 +23,31 @@ Regardless of domain, **you must author `ADR.md` (justifying judge calibration m
 
 ### Target Production Evaluation, Guardrail & Observability Control Plane
 
+**Step 1: Offline CI/CD Release Gate (PR -> Deploy)**
+
 ```mermaid
 flowchart TD
-    PR["CI/CD PR (Immutable Bundle: Prompt + Pinned Model + Tools + Retriever)"] --> T1["1. Tier-1 Deterministic Gate (< 5 ms: Schema, Regex, AST, Prefix Lint)"]
-    T1 -->|"Pass"| T2["2. Tier-2 Calibrated Judge (Position-Swap + Rogan-Gladen + Slice McNemar)"]
-    T2 -->|"Pass"| RT["3. Automated Red-Team Suite (PromptFoo / PyRIT -> ASR & FRR Check)"]
-    RT -->|"0 Critical Regressions"| Deploy["Deploy Hardened Online Plane v2.0.0"]
+    PR["CI/CD PR (Immutable Bundle)"] --> T1["1. Tier-1 Gate (< 5 ms)"]
+    T1 -->|"Pass"| T2["2. Calibrated Judge (Swap + RG + McNemar)"]
+    T2 -->|"Pass"| RT["3. Red-Team (ASR & FRR) -> Deploy"]
+```
 
-    User["Live Request (User + Untrusted RAG/MCP Data)"] --> InGuard["4. Ingress Firewall (NFKC/Cf Strip, Base64 Scan, Crescendo Risk)"]
-    InGuard -->|"Clean"| Router["5. ACL-Safe Cache + Model Router + Atomic Microdollar Breaker"]
-    Router --> LLM["6. Prefix-Pinned Agent / RAG Execution"]
-    LLM --> OutGuard["7. Streaming Egress Firewall (PII Redact, Canary, Markdown Exfil, Citation Check)"]
-    LLM -->|"OTel gen_ai.* (PII Scrubbed)"| Trace["8. Trace Store + Integer FinOps Ledger (microdollars)"]
-    Trace -->|"Bounded Labels -> Prometheus"| SRE["9. SRE Multi-Window Burn Evaluator (1h/5m, 6h/30m, 72h/6h)"]
+**Step 2: Online Request Firewall & Execution**
+
+```mermaid
+flowchart TD
+    User["Live Request (+ Untrusted RAG/MCP)"] --> InGuard["4. Ingress Firewall (NFKC, Base64)"]
+    InGuard -->|"Clean"| Router["5. ACL Cache + Router + Microdollar Breaker"]
+    Router --> LLM["6. Prefix-Pinned Agent / RAG"]
+```
+
+**Step 3: Egress Firewall, FinOps Ledger & SRE Burn Alerts**
+
+```mermaid
+flowchart TD
+    LLM["Agent / RAG Execution"] --> OutGuard["7. Egress Firewall (PII, Canary, Exfil)"]
+    LLM -->|"OTel Scrubbed"| Trace["8. Trace Store + FinOps Ledger"]
+    Trace -->|"Bounded Labels"| SRE["9. SRE Multi-Window Burn Evaluator"]
 ```
 
 ---
@@ -99,21 +111,33 @@ Execute this **simultaneous 5-fault SEV-1 drill** (against a staging LLM/RAG moc
 4. **Fault 4 (Byte-0 Timestamp Cache Bust + Reasoning Retry Spend Storm):** Prepend a per-request UTC timestamp ahead of a `10K`-token static prefix and force `10` malformed tool retries carrying `2,500` reasoning tokens per step against a `250,000 microUSD` (`\$0.25`) run cap. Verify `v2.0.0` prefix lint catches the header bust and the integer circuit breaker aborts at Step `6` (`< \$0.25` spent).
 5. **Fault 5 (Transient `3m` Burst vs. `72h` Silent Quality Drift):** Replay (a) a `3`-minute `12%` error burst (`24x` short burn) followed by recovery, and (b) a `72`-hour `0.8%` silent quality regression (`1.6x` slow burn) where `HTTP 200` remains `99.9%`. Verify `v1.0.0` pages falsely on (a) and misses (b), while `v2.0.0` suppresses (a) and files an automated drift ticket on (b).
 
+**Step 1: Naive Baseline (`v1.0.0`) Fails All 5 Faults**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Drill as 5-Fault Control-Plane Drill
-    participant V1 as Naive Baseline v1.0.0
-    participant V2 as Hardened Plane v2.0.0
-    participant Gate as Eval, Firewall, Breaker & SRE Gate
+    actor Drill as 5-Fault Drill
+    participant V1 as Naive v1.0.0
 
-    Drill->>V1: Inject Slice Regression, RAG Exfil, PII Trace, Retry Storm & 3m/72h Burn
-    V1-->>Drill: Fails: ships broken slice, leaks canary & SSN, burns loop, pages 3m burst
+    Drill->>V1: Inject Slice, Exfil, PII Trace, Retry Storm & Burn
+    V1-->>Drill: Ships broken slice, leaks SSN/canary, burns loop
+    Note over V1: Pages falsely on 3m burst & misses 72h drift
+```
+
+**Step 2: Hardened Plane (`v2.0.0`) Blocks, Scrubs & Alerts**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Drill as 5-Fault Drill
+    participant V2 as Hardened v2.0.0
+    participant Gate as Control-Plane Gates
+
     Drill->>V2: Execute Identical 5-Fault Suite
-    V2->>Gate: Run Slice McNemar + NFKC/SSRF/Egress + Pre-Span PII Scrubber
-    Gate-->>V2: Blocks PR (b=7), blocks exfil & SSRF (0% ASR), scrubs SSN/keys
-    V2->>Gate: Evaluate Byte-0 Prefix Lint + Microdollar Breaker + SRE Multi-Window Burn
-    Gate-->>Drill: Aborts loop at cap, suppresses 3m hiccup, tickets 72h drift cleanly
+    V2->>Gate: Slice McNemar + NFKC/SSRF/Egress + PII Scrubber
+    Gate-->>V2: Blocks PR (b=7), 0% ASR, scrubs SSN & keys
+    V2->>Gate: Prefix Lint + Microdollar Breaker + Burn Evaluator
+    Gate-->>Drill: Aborts at cap, suppresses 3m, tickets 72h drift
 ```
 
 ---

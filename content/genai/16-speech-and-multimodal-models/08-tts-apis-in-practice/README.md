@@ -24,14 +24,22 @@ Modern conversational TTS backends fall into two fundamentally different wire ar
 1. **HTTP Chunked Streaming (Stateless Input, Streamed Audio Output):** You submit a complete text string (`input`) over HTTP POST and receive chunked audio bytes (`Transfer-Encoding: chunked`). This powers **OpenAI Audio / TTS** (`/v1/audio/speech` with `tts-1`, `tts-1-hd`, or `gpt-4o-mini-tts` tone `instructions`) as well as single-shot REST endpoints on **ElevenLabs**, **Cartesia**, and **Deepgram Aura**. Because the server cannot start until you submit the text payload, conversational streaming requires your orchestrator to buffer complete sentences or clauses and fire sequential HTTP calls—losing cross-sentence prosody unless the API supports request stitching.
 2. **Bidirectional Streaming WebSockets (Token-In, Audio-Out):** You open a persistent WebSocket (`wss://`) at call start and push incremental text chunks as the LLM generates tokens while simultaneously receiving raw audio frames and timing metadata. This eliminates per-sentence TLS handshakes and preserves prosodic pitch contours across clauses via persistent context IDs.
 
+**Step 1: Streaming Text Chunking & WebSocket Playout**
+
 ```mermaid
-flowchart LR
+flowchart TD
     LLM["LLM Token Stream"] -->|"Delta Tokens"| Chunker["Clause Boundary Chunker (Digit & Abbr Guard)"]
     Chunker -->|"Text Chunk + flush=true"| WS["Bidirectional TTS WebSocket (context_id)"]
-    WS -->|"Raw PCM / ulaw Audio Frames"| Jitter["Jitter Buffer & Audio Playout"]
-    WS -->|"Word Alignment Timestamps"| Cursor["Spoken-Word Barge-In Tracker"]
-    BargeIn["User Interruption Signal"] -->|"Send Clear / Rotate context_id"| WS
-    BargeIn -->|"Flush Unplayed Queue"| Jitter
+    WS -->|"Raw PCM / ulaw"| Jitter["Jitter Buffer & Audio Playout"]
+    WS -->|"Word Timestamps"| Cursor["Spoken-Word Barge-In Tracker"]
+```
+
+**Step 2: Barge-In Cancellation & Queue Flush**
+
+```mermaid
+flowchart TD
+    BargeIn["User Interruption Signal"] -->|"Send Clear / Rotate context_id"| WS["Bidirectional TTS WebSocket"]
+    BargeIn -->|"Flush Unplayed Queue"| Jitter["Jitter Buffer & Audio Playout"]
 ```
 
 ### Provider Mechanics in Production
@@ -119,13 +127,12 @@ sequenceDiagram
     participant GW as Voice Orchestrator
     participant TTS as Stateless REST TTS (MP3)
 
-    GW->>TTS: POST #1 "Your payout of " (MP3)
-    GW->>TTS: POST #2 "$1,420.50 arriv" (MP3)
+    GW->>TTS: POST #1 "Your payout of " & POST #2 "$1,420.50 arriv"
     TTS-->>GW: POST #2 finishes FIRST (race condition)
     GW->>GW: ffmpeg MP3 decode + 8kHz ulaw transcode (+38ms)
-    GW-->>Caller: Plays "$1,420.50 arriv" with splice pop before POST #1
+    GW-->>Caller: Plays "$1,420.50 arriv" with splice pop before #1
     Caller->>GW: Interrupts "Wait stop!"
-    Note over GW: No Clear command or word timestamps - queued clips keep playing 4s
+    Note over GW: No Clear or word timestamps — queued clips play 4s
 ```
 
 ### Root Cause Analysis

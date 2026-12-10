@@ -31,17 +31,25 @@ After this module you will be able to:
 
 A probe is a fixed list of questions with known answers. The model under test answers them under several conditions, and every number in the report is a comparison between two conditions:
 
+**Step 1: Probe Construction and Controlled Inference**
+
 ```mermaid
-flowchart LR
-    S["Scenes<br/>the truth is known"] --> B["Question builder<br/>present objects: yes<br/>absent objects: no"]
-    B --> Q["Polling questions<br/>Is there a X in the image?"]
+flowchart TD
+    S["Scenes (truth known)"] --> B["Question builder<br/>present: yes, absent: no"]
+    B --> Q["Polling questions<br/>Is X in the image?"]
     Q --> M["Model under test"]
-    BL["Control: blank image"] --> M
-    P2["Control: second prompt"] --> M
-    M --> A["Answers<br/>yes or no"]
-    A --> SC["Score each set<br/>accuracy, precision, recall,<br/>F1, yes ratio"]
+    BL["Control:<br/>blank image"] --> M
+    P2["Control:<br/>2nd prompt"] --> M
+    M --> A["Answers (yes or no)"]
+```
+
+**Step 2: Scoring, Pairing, and Regression Gate**
+
+```mermaid
+flowchart TD
+    A["Answers (yes or no)"] --> SC["Score each set<br/>acc, precision, recall, F1, yes ratio"]
     A --> PR["Pair with another run<br/>by question"]
-    PR --> G{"Gate<br/>FAIL, PASS,<br/>INCONCLUSIVE"}
+    PR --> G{"Gate<br/>FAIL, PASS, INCONCLUSIVE"}
 ```
 
 ### Four Ways a VLM Score Misleads

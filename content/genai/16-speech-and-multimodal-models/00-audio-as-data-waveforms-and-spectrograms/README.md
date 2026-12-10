@@ -28,13 +28,27 @@ Sound begins as continuous acoustic air pressure variations. To turn those press
 5. **Mel Filterbank Projection:** Squared magnitudes $|X(m, k)|^2$ (power spectrum) are multiplied by $M$ overlapping triangular **Mel filters** (`80` or `128` bins) spaced logarithmically to mimic human ear pitch perception.
 6. **Log-Amplitude Compression:** Applying $\log_{10}$ (with floor clamping around `max - 8.0`) mirrors human decibel loudness sensitivity and produces the `(n_mels, n_frames)` **Log-Mel Spectrogram**.
 
+**Step 1: Waveform Capture & Canonical Normalization**
+
 ```mermaid
-flowchart LR
+flowchart TD
     Air["Continuous Air Pressure"] -->|"Sample at f_s + Quantize b-bit"| PCM["Raw Container or RTP Stream"]
     PCM -->|"Decode + Low-Pass Filter + Mono"| Norm["Canonical 16 kHz Mono Float32"]
-    Norm -->|"25ms Window (400) / 10ms Stride (160)"| Win["Hann-Windowed Overlapping Frames"]
+```
+
+**Step 2: Framing & STFT Power Spectrum**
+
+```mermaid
+flowchart TD
+    Norm["Canonical 16 kHz Mono Float32"] -->|"25ms Window (400) / 10ms Stride (160)"| Win["Hann-Windowed Overlapping Frames"]
     Win -->|"STFT Power Spectrum"| Spec["Linear Power Spectrogram (201 bins)"]
-    Spec -->|"80 or 128 Triangular Filters"| Mel["Mel Energy Matrix"]
+```
+
+**Step 3: Mel Filterbank & Log-Mel Tensor**
+
+```mermaid
+flowchart TD
+    Spec["Linear Power Spectrogram (201 bins)"] -->|"80 or 128 Triangular Filters"| Mel["Mel Energy Matrix"]
     Mel -->|"log10 + Dynamic Range Clamp"| LogMel["Log-Mel Tensor (100 frames/sec)"]
 ```
 
@@ -109,18 +123,15 @@ A fintech call-center analytics team expanded its ASR backend from `48 kHz` WebR
 ```mermaid
 sequenceDiagram
     autonumber
-    participant SIP as SIP Gateway (Big-Endian PCM)
-    participant Web as WebRTC Client (48 kHz Audio)
+    participant Src as SIP (>h) & WebRTC (48kHz)
     participant Ingest as Naive Ingest Helper
-    participant ASR as ASR Model Worker
-    participant Audit as Compliance Alert Queue
+    participant ASR as ASR & Compliance Queue
 
-    SIP->>Ingest: Send 16-bit big-endian (>h) RTP audio bytes
-    Web->>Ingest: Send 48 kHz stereo PCM audio
-    Note over Ingest: Unpacks >h as <h (white noise) and slices [::3] without low-pass filter
-    Ingest->>ASR: Unvalidated corrupted float32 waveform (no header or RMS check)
-    ASR-->>Audit: Fluent hallucinated transcripts (74.8% WER)
-    Note over Audit: Compliance escalations spike and 110,000 calls require re-processing
+    Src->>Ingest: Send 16-bit >h RTP + 48 kHz stereo PCM
+    Note over Ingest: Unpacks >h as <h (white noise), slices [::3] without LPF
+    Ingest->>ASR: Corrupted float32 waveform (no header/RMS check)
+    ASR-->>ASR: Fluent hallucinated transcripts (74.8% WER)
+    Note over ASR: Compliance alerts spike — 110k calls re-processed
 ```
 
 ### Root Cause Analysis

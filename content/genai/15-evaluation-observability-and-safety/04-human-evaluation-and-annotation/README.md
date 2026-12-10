@@ -21,15 +21,23 @@ Human annotation is the **sole ground-truth anchor** for both your product metri
 
 Production human evaluation is not a one-off spreadsheet review; it is a closed-loop **calibration and error-discovery pipeline** feeding both product fixes and automated judge alignment:
 
+**Step 1: Stratified Sampling, Blinding & Expert Queue**
+
 ```mermaid
-flowchart LR
-    Prod["Production Traces + Implicit Signals"] -->|"Stratified + High-Edit Sampling"| Prep["Blinding + A/B Coin-Flip Swap"]
+flowchart TD
+    Prod["Production Traces + Implicit Signals"] -->|"Stratified + High-Edit"| Prep["Blinding + A/B Coin-Flip Swap"]
     Gold["Known Gold Sentinels (5-10%)"] --> Prep
     Prep --> Queue["Annotation Queue"]
-    Queue -->|"Domain Rubric"| Rater["Benevolent Principal Expert / Calibrated Panel"]
-    Rater -->|"Binary PASS/FAIL + Taxonomy Tag"| IAA["IAA Gate: Cohen kappa / Krippendorff alpha"]
-    IAA -->|"alpha < 0.67: Rewrite Rubric"| Prep
-    IAA -->|"alpha >= 0.80 + Sentinel >= 90%"| Dataset["Trusted Golden Dataset + Judge Calibration"]
+    Queue -->|"Domain Rubric"| Rater["Benevolent Principal Expert / Panel"]
+```
+
+**Step 2: Inter-Annotator Agreement Gate & Calibration**
+
+```mermaid
+flowchart TD
+    Rater["Expert Raters"] -->|"Binary PASS/FAIL + Taxonomy"| IAA["IAA Gate: Cohen kappa / Krippendorff alpha"]
+    IAA -->|"alpha < 0.67"| Rew["Rewrite Rubric & Re-Queue"]
+    IAA -->|"alpha >= 0.80 & Sentinel >= 90%"| Dataset["Trusted Golden Dataset + Judge Calibration"]
 ```
 
 ### Binary `PASS / FAIL` + Failure Taxonomy vs. `1–5` Likert Scales
@@ -120,21 +128,31 @@ An accounting SaaS team upgraded their Tax Copilot prompt and RAG corpus, then c
 
 Eleven days after rollout, three enterprise customers flagged invalid state sales-tax thresholds (`"Nexus threshold is \$500,000"` when the state statute was `\$100,000` or `200` transactions). Auditing the `300` graded items revealed that generalists had given `4/5` and `5/5` ratings to authoritative, markdown-formatted answers with fabricated statute figures—and consistently favored `"New Copilot"` due to unblinded label bias.
 
+**Step 1: Unblinded Likert Review Masks Failures**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor CPA as Enterprise Customer CPA
-    participant Queue as Unblinded Likert Queue
-    participant Crowd as Generalist Raters (6x)
+    participant Queue as Unblinded Queue
+    participant Crowd as Generalist Raters
     participant Release as Release Gate
-    participant Prod as Tax Copilot Production
+    Queue->>Crowd: Show unblinded New vs Old (1-5 Likert)
+    Crowd-->>Release: Mean 4.3/5, 86% within 1 pt
+    Note over Queue,Release: No taxonomy, no CPA review, no sentinels
+    Release-->>Release: Approves rollout on 4.3 average
+```
 
-    Queue->>Crowd: Show unblinded New vs Old outputs with 1-5 Likert scale
-    Crowd-->>Release: Mean=4.3/5.0 and 86% within-1-pt raw agreement
-    Note over Release: No failure taxonomy, no CPA domain review, no sentinels
-    Release->>Prod: Approve rollout based on 4.3/5.0 average
-    CPA->>Prod: Ask state nexus threshold
+**Step 2: Production Statutory Fabrication (SEV-2)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor CPA as Enterprise CPA
+    participant Prod as Tax Copilot Prod
+    participant Audit as Post-Incident Audit
+    CPA->>Prod: Ask state sales-tax nexus threshold
     Prod-->>CPA: Returns fluent $500k fabrication (SEV-2)
+    Audit->>Prod: Finds 14% statutory errors masked by 4.3 mean
 ```
 
 ### Root Cause Analysis

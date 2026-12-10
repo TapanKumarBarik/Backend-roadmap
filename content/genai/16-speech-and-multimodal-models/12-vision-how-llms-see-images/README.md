@@ -36,14 +36,22 @@ $$N_{\text{patches}} = \left\lfloor \frac{H}{P} \right\rfloor \times \left\lfloo
 4. **Vision-Language Projector:** ViT hidden vectors ($D_{\text{vis}}$, e.g. `1024` or `1152`) must be projected into the LLM embedding space ($D_{\text{LLM}}$, e.g. `3584` or `4096`) and optionally spatially compressed before entering the LLM decoder.
 5. **Interleaved Token Fusion:** Projected visual tokens replace special placeholder tokens (`<image>` / `<|image_pad|>`) directly inside the text prompt sequence, allowing full causal or bidirectional-prefix self-attention across text and image regions.
 
+**Step 1: EXIF Normalization & Patch Encoding**
+
 ```mermaid
-flowchart LR
-    Raw["Raw Image (JPEG/PNG/WebP + EXIF Tag)"] -->|"1. EXIF Transpose + RGB Decode"| Norm["Canonical Oriented Pixel Buffer"]
-    Norm -->|"2. Task Gate: Low vs High / Min-Max Pixels"| Grid["Resized Canvas or 512x512 Tile Grid"]
-    Grid -->|"3. Strided Conv2D (14x14 or 16x16 Patches)"| ViT["Vision Transformer Encoder + 2D/M-RoPE"]
-    ViT -->|"4a. 2-Layer MLP (LLaVA)"| Stream["Interleaved LLM Token Stream"]
-    ViT -->|"4b. Perceiver Resampler (Flamingo / Llama-3.2)"| CrossAttn["Gated Cross-Attention Layers"]
-    ViT -->|"4c. 2x2 Spatial Merger (Qwen2-VL / NaViT)"| Stream
+flowchart TD
+    Raw["Raw Image (JPEG/PNG/WebP + EXIF)"] -->|"1. EXIF Transpose + RGB"| Norm["Canonical Oriented Pixel Buffer"]
+    Norm -->|"2. Task Gate: Low/High & Min/Max Pixels"| Grid["Resized Canvas or 512x512 Tile Grid"]
+    Grid -->|"3. Strided Conv2D (14x14 / 16x16)"| ViT["Vision Transformer + 2D/M-RoPE"]
+```
+
+**Step 2: Vision-to-LLM Connector Architectures**
+
+```mermaid
+flowchart TD
+    ViT["ViT Patch Embeddings"] -->|"4a. 2-Layer MLP (LLaVA)"| Stream["Interleaved LLM Token Stream"]
+    ViT -->|"4b. Perceiver Resampler"| CrossAttn["Cross-Attn (Flamingo)"]
+    ViT -->|"4c. 2x2 Merger (Qwen2-VL)"| Stream
     CrossAttn --> Stream
 ```
 
@@ -129,15 +137,14 @@ sequenceDiagram
     autonumber
     actor Mobile as iOS Expense App
     participant Gateway as Uncapped Vision API
-    participant VLLM as Self-Hosted Qwen2-VL Pod
-    participant Cloud as Cloud VLM Fallback
+    participant VLM as Self-Hosted & Cloud VLM
 
-    Mobile->>Gateway: POST 48MP Portrait Receipt (EXIF=6, 4032x3024 raw buffer)
-    Gateway->>Gateway: cv2.imdecode strips EXIF (leaves sideways) + no max_pixels resize
-    Gateway->>VLLM: Send massive raw image tensor (>10K patch tokens)
-    VLLM-->>Gateway: CUDA Out-Of-Memory / KV-Cache Exhaustion (503)
-    Gateway->>Cloud: Failover raw Base64 with detail=high on every thumbnail/retry
-    Cloud-->>Mobile: Sideways misread totals + HTTP 413/429 + $62K spend spike (SEV-1)
+    Mobile->>Gateway: POST 48MP Receipt (EXIF=6, 4032x3024)
+    Note over Gateway: cv2.imdecode strips EXIF (sideways) + no max_pixels
+    Gateway->>VLM: Send raw tensor (>10K patch tokens) to Qwen2-VL
+    VLM-->>Gateway: CUDA OOM / KV-Cache Exhaustion (503)
+    Gateway->>VLM: Failover raw Base64 (detail=high) to Cloud VLM
+    VLM-->>Mobile: Sideways misreads + HTTP 413/429 + $62K spike (SEV-1)
 ```
 
 ### Root Cause Analysis

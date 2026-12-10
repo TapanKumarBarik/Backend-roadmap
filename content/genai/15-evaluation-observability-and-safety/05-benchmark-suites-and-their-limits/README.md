@@ -21,14 +21,22 @@ Within hours, structured tool-calling failure rates spike `18%`, verbose chatty 
 
 Treat public benchmarks strictly as **Stage 1 pre-filtering**, feeding an internal verification funnel that owns every final model-selection and quantization decision:
 
+**Step 1: Public Leaderboard Shortlisting & Audit**
+
 ```mermaid
 flowchart TD
     Pub["Public Leaderboards (MMLU / GSM8K / HumanEval / Arena)"] -->|"Coarse Shortlist Only"| Cand["2-3 Candidate Models + Quant Variants"]
     Cand --> Audit["Contamination + FormatSpread Sensitivity Audit"]
     Audit -->|"Reject Brittle / Memorized"| Priv["Private Stratified Golden Eval Suite"]
-    Priv -->|"Exact JSON + Domain SLA + Quant Parity Check"| Gate{"Pass Production Parity Gate?"}
-    Gate -->|"No"| Block["Block Promotion / Keep Baseline"]
-    Gate -->|"Yes"| Shadow["Shadow Traffic + Canary Rollout"]
+```
+
+**Step 2: Private Golden Suite & Production Parity Gate**
+
+```mermaid
+flowchart TD
+    Priv["Private Golden Eval Suite"] -->|"JSON + SLA + Quant Parity"| Gate{"Pass Parity Gate?"}
+    Gate -->|"No"| Block["Block Promotion"]
+    Gate -->|"Yes"| Shadow["Shadow + Canary"]
 ```
 
 ### Major Public Benchmarks and What They Actually Measure
@@ -130,14 +138,13 @@ sequenceDiagram
     autonumber
     participant Lead as Platform Team
     participant Pub as Public Leaderboards
-    participant Priv as Missing Private Eval
     participant Prod as Refund Tool Router
 
-    Lead->>Pub: Compare Model B (Elo 1295, MMLU 89.2%) vs Model A (1248, 84.1%)
-    Lead->>Pub: Check INT4 quantization drop on MMLU (-0.4% only)
-    Note over Priv: No private JSON schema or domain parity gate executed
-    Lead->>Prod: Deploy Model B (INT4) straight to production
-    Prod-->>Lead: 22% malformed markdown wrappers + enum corruption (SEV-1)
+    Lead->>Pub: Compare Model B (Elo 1295, MMLU 89.2%) vs A
+    Lead->>Pub: Check INT4 drop on MMLU (-0.4% only)
+    Note over Lead: No private JSON schema or parity gate run
+    Lead->>Prod: Deploy Model B (INT4) to production
+    Prod-->>Lead: 22% markdown wrappers + enum corruption (SEV-1)
 ```
 
 ### Root Cause Analysis

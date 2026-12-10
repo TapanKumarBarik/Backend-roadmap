@@ -21,15 +21,27 @@ Why does prompt scolding fail? Because hallucinations originate across **four di
 
 Hallucinations are classified by Huang et al. (*A Survey on Hallucination in Large Language Models*, `arXiv:2311.05232`) along two primary axes—and arise across four causal stages of the LLM lifecycle:
 
+**Step 1: Lifecycle Sources of Hallucination**
+
+```mermaid
+flowchart LR
+    S1["1. Pretraining:<br/>Zipf Tail + Singleton"] --> F1["Factuality<br/>Hallucination"]
+    S2["2. RLHF:<br/>Guess-Reward + Sycophancy"] --> F1
+```
+
 ```mermaid
 flowchart TD
-    S1["1. Pretraining: Zipf Tail Scarcity + Kalai-Vempala Singleton Bound"] --> F1["Factuality Hallucination (Wrong/Fabricated World Fact)"]
-    S2["2. Post-Training RLHF: Binary Guess-Reward + Sycophancy Bias"] --> F1
-    S3["3. Decoding: High Temperature T + Nucleus Tail Sampling"] --> Snow["Snowballing Coherence Lock-In"]
-    S4["4. Context / RAG: Lost-in-the-Middle + Parametric Conflict"] --> Faith["Faithfulness Hallucination"]
+    S3["3. Decoding: High T + Tail"] --> Snow["Snowballing Lock-In"]
+    S4["4. RAG: Lost-in-Middle + Conflict"] --> Faith["Faithfulness Hallucination"]
     Snow --> Faith
-    Faith --> Intr["Intrinsic (Directly Contradicts Provided Context)"]
-    Faith --> Extr["Extrinsic (Unverifiable Beyond Provided Context)"]
+```
+
+**Step 2: Faithfulness Subtypes**
+
+```mermaid
+flowchart TD
+    Faith["Faithfulness Hallucination"] --> Intr["Intrinsic (Contradicts Provided Context)"]
+    Faith --> Extr["Extrinsic (Unverifiable Beyond Context)"]
 ```
 
 ### Official Hallucination Taxonomy (`arXiv:2311.05232`)

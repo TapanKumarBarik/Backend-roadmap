@@ -31,16 +31,23 @@ After this module you will be able to:
 
 Every model in this track has the same three parts:
 
+**Step 1: Vision Encoding and Connector Routing**
+
 ```mermaid
-flowchart LR
-    I["Image<br/>pixels"] --> E["Vision encoder<br/>a ViT, usually CLIP or SigLIP,<br/>usually frozen"]
-    E --> F["Patch features<br/>hundreds to thousands<br/>of vectors"]
-    F --> C{"Connector"}
-    C -->|"project, merge or compress"| T["Visual tokens<br/>in the language model's<br/>input sequence"]
-    C -->|"cross-attention"| X["Layers added inside<br/>the language model"]
+flowchart TD
+    I["Image (pixels)"] --> E["Vision encoder (CLIP or SigLIP)<br/>emits patch feature vectors"]
+    E --> C{"Connector"}
+    C -->|"project, merge, compress"| T["Visual tokens<br/>in LM input sequence"]
+    C -->|"cross-attention"| X["Layers added inside<br/>language model"]
+```
+
+**Step 2: Language Model Fusion and Generation**
+
+```mermaid
+flowchart TD
     Q["Text prompt"] --> L["Language model"]
-    T --> L
-    X --> L
+    T["Visual tokens"] --> L
+    X["Cross-attention layers"] --> L
     L --> A["Text answer"]
 ```
 

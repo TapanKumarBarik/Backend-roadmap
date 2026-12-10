@@ -31,18 +31,25 @@ After this module you will be able to:
 
 A regression gate is a small pipeline around the harness of Module 00:
 
+**Step 1: Evaluation Run and Pairing with Baseline**
+
 ```mermaid
-flowchart LR
-    C["Change under test<br/>prompt, model or retriever"] --> E["Run the frozen question set<br/>Inspect or lm-evaluation-harness"]
+flowchart TD
+    C["Change under test<br/>prompt, model, or retriever"] --> E["Run frozen question set<br/>Inspect or lm-evaluation-harness"]
     E --> L["Candidate log<br/>one record per question"]
-    B[("Baseline log<br/>saved at the last release")] --> P
-    L --> P["Pair the two logs<br/>by question id"]
-    P --> S["Statistics<br/>flipped questions, interval, McNemar"]
-    S --> G{"Gate with an<br/>allowed drop"}
-    G -->|"interval entirely below the allowed drop"| F["FAIL: block the change"]
-    G -->|"interval entirely above it"| O["PASS: ship"]
-    G -->|"interval straddles it"| I["INCONCLUSIVE: more questions,<br/>or a person decides"]
-    O --> N["Candidate log becomes<br/>the next baseline"]
+    B[("Baseline log<br/>saved at last release")] --> P["Pair the two logs<br/>by question id"]
+    L --> P
+```
+
+**Step 2: Paired Statistics and Regression Gate**
+
+```mermaid
+flowchart TD
+    P["Paired question records"] --> S["Statistics<br/>flipped questions, interval, McNemar"]
+    S --> G{"Gate with<br/>allowed drop"}
+    G -->|"below drop"| F["FAIL: block"]
+    G -->|"above drop"| O["PASS: ship<br/>(next baseline)"]
+    G -->|"straddles"| I["INCONCLUSIVE:<br/>more data"]
 ```
 
 The change is evaluated on a frozen question set by a harness, which writes one record per question. The baseline's records, saved when it was released, are paired with the candidate's by question id. A few statistics on the pairs give a difference and its uncertainty, and the gate compares that interval with the drop the team is willing to accept. Only when the candidate ships do its records become the next baseline.

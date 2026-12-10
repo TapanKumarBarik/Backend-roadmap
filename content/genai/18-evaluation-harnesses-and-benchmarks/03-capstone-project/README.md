@@ -15,17 +15,25 @@ You will build the evaluation of a support-desk agent. It has two programs. A **
 
 The parts come straight from the track: the seeded, order-independent runs of Module 00, the paired comparison with an interval and an allowed drop of Module 01, and the environment, graders and reliability metrics of Module 02.
 
+**Step 1: Running Trials and Writing Logs (`run_eval`)**
+
 ```mermaid
-flowchart LR
-    S["Suite<br/>12 tasks, one fingerprint"] --> R["run_eval<br/>fresh environment per trial,<br/>per-trial seeds, three graders"]
-    A["Agent<br/>baseline, regressed or improved"] --> R
+flowchart TD
+    S["Suite (12 tasks,<br/>1 fingerprint)"] --> R["run_eval<br/>fresh env/trial, seeds,<br/>3 graders"]
+    A["Agent<br/>baseline, regressed,<br/>improved"] --> R
+    K["check_eval.py<br/>17 checks"] -.->|"runs"| R
     R --> LB[("logs/baseline.jsonl")]
     R --> LC[("logs/candidate.jsonl")]
-    LB --> G["gate<br/>pair by task id, bootstrap,<br/>three outcomes"]
-    LC --> G
-    G --> V["One JSON object and an exit code<br/>0 PASS, 1 FAIL, 2 INCONCLUSIVE,<br/>64 the logs cannot be compared"]
-    K["check_eval.py<br/>17 acceptance checks"] -.->|"runs as a command"| R
-    K -.->|"runs as a command"| G
+```
+
+**Step 2: Comparing Logs and Gating (`gate`)**
+
+```mermaid
+flowchart TD
+    LB[("logs/baseline.jsonl")] --> G["gate<br/>pair by task id, bootstrap, 3 outcomes"]
+    LC[("logs/candidate.jsonl")] --> G
+    K["check_eval.py (17 checks)"] -.->|"runs"| G
+    G --> V["One JSON object and exit code<br/>0 PASS, 1 FAIL, 2 INCONCLUSIVE,<br/>64 logs cannot be compared"]
 ```
 
 ### The Sample Project

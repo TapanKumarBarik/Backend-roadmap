@@ -28,14 +28,22 @@ Whisper pairs a standard pre-norm Transformer encoder-decoder with a tiny two-la
 3. **Bidirectional Transformer Encoder:** Adds deterministic sinusoidal positional embeddings over those `1,500` frames and runs $N_{\text{enc}}$ bidirectional self-attention blocks **once** per `30`-second window.
 4. **Autoregressive Transformer Decoder:** Uses learned positional embeddings (maximum target length `448` tokens per `30 s` chunk), causal masked self-attention, and cross-attention over the `1,500` encoder hidden states, conditioned on a structured sequence of special task tokens.
 
+**Step 1: Audio Front-End & Bidirectional Encoder**
+
 ```mermaid
-flowchart LR
-    Audio["16 kHz Audio (Pad or Trim to 30s)"] -->|"25ms Window / 10ms Hop"| Mel["Log-Mel Spectrogram (80 or 128 x 3000)"]
-    Mel -->|"Conv1d k=3 s=1 + Conv1d k=3 s=2"| Stem["Downsampled Audio Features (1500 x d_model)"]
+flowchart TD
+    Audio["16 kHz Audio (Pad/Trim to 30s)"] -->|"25ms Window / 10ms Hop"| Mel["Log-Mel Spectrogram (80 or 128 x 3000)"]
+    Mel -->|"Conv1d k=3 s=1 + Conv1d k=3 s=2"| Stem["Downsampled Features (1500 x d_model)"]
     Stem -->|"+ Sinusoidal Pos Emb"| Enc["Bidirectional Encoder (N_enc Layers)"]
-    Enc -->|"Cross-Attention K and V (1500 steps)"| Dec["Causal Autoregressive Decoder (N_dec Layers)"]
+```
+
+**Step 2: Prompted Autoregressive Decoder**
+
+```mermaid
+flowchart TD
+    Enc["Encoder K and V (1500 steps)"] -->|"Cross-Attention"| Dec["Causal Autoregressive Decoder (N_dec Layers)"]
     Prefix["Special Prefix Tokens"] -->|"startoftranscript + lang + task"| Dec
-    Dec -->|"BPE Text + Discrete 0.02s Timestamps"| Out["Interleaved Transcript & Time Tokens"]
+    Dec -->|"BPE Text + 0.02s Timestamps"| Out["Interleaved Transcript & Time Tokens"]
 ```
 
 ### Quantitative Mechanics: `0.02 s` Time Ticks, Vocab Arithmetic, and `large-v3-turbo`
@@ -112,17 +120,14 @@ A media localization company ran a custom high-throughput C++/ONNX Whisper pipel
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Media as Broadcast Audio Asset
-    participant Prep as Legacy Feature Extractor (n_mels=80)
-    participant Model as Whisper large-v3 Weights (128 Mel, 51866 Vocab)
-    participant Mask as Hardcoded v2 Logit Mask (timestamp_begin=50364)
-    participant Subs as Subtitle Sync Service
+    participant Prep as Legacy Prep (n_mels=80)
+    participant Model as Whisper large-v3 (128 Mel)
+    participant Mask as v2 Mask & Subtitle Sync
 
-    Media->>Prep: Extract spectrogram with hardcoded 80 Mel bins
-    Prep->>Model: Zero-pad channels 81..128 (erases 3-8 kHz consonants)
-    Model->>Mask: Emit v3 token 50364 (notimestamps) and 50365 (0.00s)
-    Note over Mask: Treats 50364 as 0.00s timestamp and allows invalid suppression mask
-    Mask-->>Subs: Corrupted cue boundaries across 40,000 broadcast videos
+    Prep->>Model: Extract 80 Mel bins, zero-pad 81..128 (erases 3-8 kHz)
+    Model->>Mask: Emit v3 tokens 50364 (notimestamps) & 50365 (0.00s)
+    Note over Mask: Hardcoded timestamp_begin=50364 treats it as 0.00s
+    Mask-->>Mask: Corrupted cue boundaries across 40,000 videos
 ```
 
 ### Root Cause Analysis

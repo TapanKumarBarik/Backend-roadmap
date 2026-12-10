@@ -31,17 +31,25 @@ After this module you will be able to:
 
 An agent evaluation adds an environment, a transcript and repetition to the harness of Module 00:
 
+**Step 1: Single Trial Execution (Task → Environment → Agent → Artifacts)**
+
 ```mermaid
-flowchart LR
+flowchart TD
     T["Task<br/>instruction, starting state, goal"] --> E["Fresh environment<br/>one copy per trial"]
     E --> A["Agent harness and model<br/>tools, loop, context"]
     A --> TR["Transcript<br/>every message and tool call"]
-    A --> O["Outcome<br/>final state of the environment"]
-    O --> G["Graders<br/>code, model, human"]
-    TR --> G
-    G --> R["Trial result<br/>pass or fail, steps, cost"]
-    R --> M["Many trials per task<br/>pass@k, pass^k, mean"]
-    M --> S["Suite score<br/>and the transcripts to read"]
+    A --> O["Outcome<br/>final state of environment"]
+```
+
+**Step 2: Grading and Multi-Trial Aggregation**
+
+```mermaid
+flowchart TD
+    O["Outcome"] --> G["Graders (code, model, human)"]
+    TR["Transcript"] --> G
+    G --> R["Trial result (pass/fail, steps, cost)"]
+    R --> M["Many trials per task (pass@k, pass^k, mean)"]
+    M --> S["Suite score and transcripts to read"]
 ```
 
 ### The Vocabulary

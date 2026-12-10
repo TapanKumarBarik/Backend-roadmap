@@ -30,27 +30,26 @@ By the end of this module you will be able to:
 
 The model is a function from text to text. It can describe an action ("call `read_file` with this path") but it cannot do anything. The harness is the program that reads that description, decides whether to carry it out, carries it out, and shows the result to the model on the next turn:
 
+**Step 1: The Harness Core Loop (Model, Tools, and World)**
+
 ```mermaid
-flowchart LR
-    User["User or trigger"] --> Loop
-    subgraph H["Harness: everything except the model"]
-        Loop["1. Agent loop<br/>stop conditions, recovery"]
-        LLM["2. LLM integration<br/>provider protocol, prompt assembly, caching"]
-        Tools["3. Tools and actions<br/>schemas, file editing, shell"]
-        Mem["4. Memory and context<br/>rations the window, persists notes"]
-        Safe["5. Safety and permissions<br/>allow, ask, deny, sandbox"]
-        Orch["6. Orchestration<br/>sub-agents, other agents"]
-        Ext["7. Extensibility<br/>config, hooks, skills, plugins, MCP"]
-        Loop --> LLM
-        Loop --> Safe
-        Safe --> Tools
-        Loop --> Mem
-        Loop --> Orch
-        Ext -.-> Loop
-        Ext -.-> Tools
-    end
+flowchart TD
+    User["User or trigger"] --> Loop["1. Agent loop<br/>stop conditions, recovery"]
+    Loop <--> LLM["2. LLM integration<br/>protocol, prompt, caching"]
     LLM <--> Model["Model: one API call per turn"]
+    Loop --> Safe["5. Safety and permissions<br/>allow, ask, deny, sandbox"]
+    Safe --> Tools["3. Tools and actions<br/>schemas, file editing, shell"]
     Tools --> World["World: files, shell, network, APIs"]
+```
+
+**Step 2: Supporting Subsystems (Memory, Orchestration, and Extensibility)**
+
+```mermaid
+flowchart TD
+    Ext["7. Extensibility<br/>config, hooks, skills, plugins, MCP"] -.-> Loop["1. Agent loop"]
+    Ext -.-> Tools["3. Tools and actions"]
+    Loop --> Mem["4. Memory and context<br/>rations the window, persists notes"]
+    Loop --> Orch["6. Orchestration<br/>sub-agents, other agents"]
 ```
 
 ### The Seven Subsystems

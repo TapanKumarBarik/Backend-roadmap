@@ -21,11 +21,19 @@ Even experienced backend teams miscalculate voice latency because they benchmark
 
 **Mouth-to-Ear (`M2E`) Latency** is the exact wall-clock interval from the final phoneme spoken by the human caller to the first audible phoneme emitted from the caller's speaker.
 
+**Step 1: Uplink, Endpointing & Streaming STT**
+
 ```mermaid
-flowchart LR
+flowchart TD
     U["User Stops Speaking"] -->|"L_net-up (20-40ms)"| Edge["Edge Media SFU (WebRTC)"]
     Edge -->|"L_VAD/EOU (160-230ms)"| STT["Streaming STT Final (95-130ms)"]
-    STT -->|"L_LLM-TTFT (135-220ms)"| Chunk["Clause Chunker (65-120ms)"]
+```
+
+**Step 2: LLM TTFT, Chunking & Downlink Playout**
+
+```mermaid
+flowchart TD
+    STT["Streaming STT Final"] -->|"L_LLM-TTFT (135-220ms)"| Chunk["Clause Chunker (65-120ms)"]
     Chunk -->|"L_TTS-TTFB (65-85ms)"| Down["L_net-down + Jitter Buffer (45-80ms)"]
     Down --> Spk["First Audible Phoneme (Speaker)"]
 ```
@@ -108,18 +116,16 @@ A rideshare driver support app streamed raw `pcm_16000` audio (`256 kbps`) direc
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Driver as Mobile Driver (LTE 4% Loss)
-    participant TCP as TCP WebSocket Stream
-    participant VAD as Server VAD + EOU
-    participant Bot as Voice Agent
+    actor Driver as Mobile Driver (4% Loss)
+    participant TCP as TCP WebSocket
+    participant Bot as Server VAD, EOU & Bot
 
     Driver->>TCP: Speaks "I am dropping off near..." (frames 1..20)
-    Note over TCP: Packet #11 drops on LTE cell handoff
-    TCP-xVAD: Kernel blocks frames 12..20 for 480ms (TCP HoL Stall)
-    VAD->>Bot: Sees 480ms gap -> falsely commits incomplete turn!
-    Bot-->>Driver: Starts replying prematurely
-    TCP-->>VAD: Bursts delayed frames 12..20 all at once!
-    VAD-->>Bot: Triggers false barge-in collision
+    Note over TCP: Packet #11 drops on LTE handoff — blocks 12..20 for 480ms
+    TCP-xBot: 480ms TCP HoL stall on frames 12..20
+    Bot-->>Driver: Sees 480ms gap, falsely commits & replies early
+    TCP-->>Bot: Bursts delayed frames 12..20 all at once
+    Bot-->>Driver: Triggers false barge-in collision
 ```
 
 ### Root Cause Analysis

@@ -23,17 +23,22 @@ GenAI pipelines multiply privacy surface area because raw text crosses at least 
 
 Route sensitive fields differently depending on whether data is entering an **active live LLM workflow** (`Reversible Vault`), an **offline persistence/telemetry sink** (`Irreversible Scrub`), or a **shared lookup store** (`Tenant-Partitioned Key`):
 
-```mermaid
-flowchart LR
-    In["Raw User Prompt or Retrieved Doc"] --> Det["Hybrid DLP Engine: Checksum + Entropy + ML NER"]
-    Det -->|"Live LLM Inference Path"| Vault["Ephemeral Request Vault: Encrypt Raw -> Emit <PERSON_1>, <EMAIL_1>"]
-    Vault --> LLM["External LLM Provider (Never Sees Raw PII)"]
-    LLM --> Egress["Tenant-Verified Rehydrate (Only if req.tenant == vault.tenant)"]
-    Egress --> Out["Clean Personalized Response to Authorized User"]
+**Step 1: Ephemeral Request Vault (Live LLM Path)**
 
-    Det -->|"Telemetry / OTel / Eval / Fine-Tune Path"| Scrub["Irreversible Redact or Keyed HMAC: [REDACTED_SSN]"]
-    In --> Cache["Semantic Cache & RAG Store"]
-    Cache -->|"Mandatory Partition Key: SHA256(tenant_id + role + query)"| TenantOK["Zero Cross-Tenant Spill"]
+```mermaid
+flowchart TD
+    In["Raw Prompt / Doc + Hybrid DLP"] -->|"Live LLM"| Vault["Ephemeral Vault: Emit <PERSON_1>"]
+    Vault --> LLM["External LLM (No Raw PII)"]
+    LLM --> Egress["Tenant-Verified Rehydrate -> User"]
+```
+
+**Step 2: Telemetry Scrubbing & Tenant-Partitioned Cache**
+
+```mermaid
+flowchart TD
+    Det["Hybrid DLP Engine"] -->|"Telemetry / OTel / Eval"| Scrub["Irreversible Redact or Keyed HMAC: [REDACTED_SSN]"]
+    In["Incoming Query"] --> Cache["Semantic Cache & RAG Store"]
+    Cache -->|"Partition: SHA256(tenant_id + role + query)"| TenantOK["Zero Cross-Tenant Spill"]
 ```
 
 ### Hybrid PII & Secret Detection: Deterministic + Contextual ML NER
@@ -92,21 +97,32 @@ To shave `35%` off inference spend and P95 latency, a B2B billing copilot platfo
 
 At `10:14 UTC`, Tenant A's CFO asked: *"Summarize my open invoice disputes and primary billing contact."* The RAG backend retrieved Tenant A's records, generated a detailed answer mentioning `Alice Chen`, `alice@acme.io`, and `\$142,000`, and stored the response in the semantic cache. Six minutes later, Tenant B's admin asked the semantically identical query: *"Show my open invoice disputes and billing contact."* The cache scored `0.95` cosine similarity, bypassed RAG completely, and served Tenant A's unmasked financial PII directly to Tenant B.
 
+**Step 1: Tenant A Populates Unpartitioned Semantic Cache**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor TenantA as Tenant A CFO
-    actor TenantB as Tenant B Admin
-    participant Cache as Unpartitioned Semantic Cache
+    participant Cache as Shared Semantic Cache
     participant LLM as Copilot Backend
 
-    TenantA->>Cache: Summarize open invoice disputes and billing contact
+    TenantA->>Cache: Summarize open invoice disputes & billing contact
     Cache-->>LLM: Cache miss -> Calls RAG + LLM for Tenant A
-    LLM-->>Cache: Caches raw answer with Alice Chen and USD 142,000 (no tenant_id key)
+    LLM-->>Cache: Stores Alice Chen & $142,000 (no tenant_id key)
     Cache-->>TenantA: Returns Tenant A summary
-    TenantB->>Cache: Show open invoice disputes and billing contact
-    Note over Cache: Cosine similarity hits 0.95 without tenant_id partition check
-    Cache-->>TenantB: Serves Tenant A PII verbatim (SEV-1 Cross-Tenant Leak)
+```
+
+**Step 2: Tenant B Receives Tenant A's Raw PII**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor TenantB as Tenant B Admin
+    participant Cache as Shared Semantic Cache
+
+    TenantB->>Cache: Show open invoice disputes & billing contact
+    Note over Cache: Cosine hits 0.95 without tenant_id partition check
+    Cache-->>TenantB: Serves Tenant A PII verbatim (SEV-1 Leak)
 ```
 
 ### Root Cause Analysis
