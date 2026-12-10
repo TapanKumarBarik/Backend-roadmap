@@ -1,0 +1,54 @@
+{
+  "title": "Shaggy and Distances",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/03-introduction-to-hashing/README.md",
+  "description": "Find the smallest distance between two equal values in a list, or -1 if no value repeats: remember the last place each value was seen.",
+  "related": [
+    {
+      "slug": "two-sum",
+      "why": "Also remembers what you passed in a table, and looks up a partner."
+    },
+    {
+      "slug": "good-pair",
+      "why": "Another question about a pair of positions in one list."
+    },
+    {
+      "slug": "contains-duplicate",
+      "why": "Asks only whether any value repeats."
+    },
+    {
+      "slug": "first-missing-positive",
+      "why": "Another question that is easier once the values are looked up by value."
+    }
+  ],
+  "statement": "Write `min_distance(nums)`. Find two **different positions** `i < j` with `nums[i] == nums[j]` and the smallest possible `j - i`, and return that distance. Return `-1` if no value appears twice.\n\n- `1 <= len(nums) <= 10**5` and `-10**9 <= nums[i] <= 10**9`.\n- The distance is the difference of the positions, not of the values.\n- The large tests have 100,000 values: comparing every pair is about 5 × 10⁹ steps.\n\n**Examples**\n\n```python\nmin_distance([1, 2, 1, 4, 5, 4, 4])  # 1\nmin_distance([1, 2, 3])              # -1\nmin_distance([7, 1, 7])              # 2\n```\n\nIn the first example the 1s are 2 apart, the 4s at positions 3, 5 and 6 are 2 and 1 apart, and the smallest is 1.",
+  "starter": "def min_distance(nums):\n    \"\"\"The smallest j - i over positions i < j with equal values, or -1.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\ndef by_all_pairs(values):\n    \"\"\"The same answer another way: look at every pair of positions.\"\"\"\n    best = -1\n    for i in range(len(values)):\n        for j in range(i + 1, len(values)):\n            if values[i] == values[j] and (best == -1 or j - i < best):\n                best = j - i\n    return best\ndef by_sorting(values):\n    \"\"\"And another: sort (value, position) pairs; equal values are then next to each other, in position order.\"\"\"\n    pairs = sorted((v, i) for i, v in enumerate(values))\n    gaps = [pairs[k + 1][1] - pairs[k][1] for k in range(len(pairs) - 1) if pairs[k][0] == pairs[k + 1][0]]\n    return min(gaps) if gaps else -1\nrng = random.Random(5)\nsmall = [[rng.randint(0, 6) for _ in range(rng.randint(1, 9))] for _ in range(500)]\ndistinct = list(range(100_000))\nrng.shuffle(distinct)\nmany = [rng.randint(0, 70_000) for _ in range(100_000)]",
+    "assert min_distance([1, 2, 1, 4, 5, 4, 4]) == 1, \"the two 4s at the end\"",
+    "assert min_distance([1, 2, 3]) == -1",
+    "assert min_distance([7, 1, 7]) == 2",
+    "assert min_distance([5]) == -1, \"one value\"",
+    "assert min_distance([5, 5]) == 1, \"next to each other\"",
+    "assert min_distance([3, 1, 3, 3]) == 1, \"the nearest pair is not the first pair\"",
+    "assert min_distance([4, 9, 9, 4]) == 1, \"the 9s are closer than the 4s\"",
+    "assert min_distance([6, 1, 2, 6, 1, 2]) == 3",
+    "assert min_distance([1, 1, 5, 1]) == 1, \"the last copy is farther than the earlier gap\"",
+    "assert min_distance([-4, 2, -4]) == 2, \"negative values\"",
+    "assert min_distance([8, 3, 8, 3, 8]) == 2",
+    "assert min_distance([2, 7, 7, 7, 2]) == 1",
+    "wrong = [v for v in small if min_distance(v) != by_all_pairs(v)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert min_distance(distinct) == -1, \"100,000 different values\"",
+    "assert min_distance(many) == by_sorting(many), \"100,000 values with many repeats\"",
+    "assert min_distance([1] + list(range(2, 100_000)) + [1]) == 99_999, \"the only repeat is the first and last value\""
+  ],
+  "hints": [
+    "In `[3, 1, 3, 3]` the 3 appears at positions 0, 2 and 3. Which pair of positions gives the smallest distance, and why not the first one?",
+    "For the nearest equal partner of a position, you only need the **closest earlier** copy of the same value. That is the most recent place the value was seen.",
+    "Keep a dictionary from value to the last position it was seen at. At each position, if the value is in the dictionary, `i - last[value]` is a candidate distance: keep the smallest. Then update the dictionary with the new position."
+  ],
+  "solution": "def min_distance(nums):\n    last = {}\n    best = -1\n    for i, x in enumerate(nums):\n        if x in last and (best == -1 or i - last[x] < best):\n            best = i - last[x]\n        last[x] = i\n    return best\n",
+  "explanation": "**The idea.** For each position, the closest earlier position with the same value is the **most recent** one. So one pass is enough: remember, for each value, where it was last seen, and compare the gap to the best so far.\n\n**Why only the last place matters.** If a value was seen at positions p < q and appears again at r, then r - q < r - p, so q is always a better partner for r than p. The dictionary therefore keeps only the latest position and overwrites it each time.\n\n**Complexity.** One pass, with a dictionary lookup per position: O(n) on average. Comparing every pair of positions is O(n²).\n\n**Where it is used.** \"Last seen\" tables answer questions about the gap between repeats: the shortest time between two requests from the same user, the nearest equal pair, and the sliding-window problems that ask whether a value appeared within the last k positions.\n\n**Mistakes to avoid.** Keeping the first position instead of the latest, which measures to a farther copy. Returning the last distance found instead of the smallest. Starting the best at 0, which no distance can beat. Returning 0 instead of -1 when nothing repeats."
+}

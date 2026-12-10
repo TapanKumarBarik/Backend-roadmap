@@ -18,13 +18,13 @@
 | Problem | Kind | Level | |
 |---|---|---|---|
 | Longest Consecutive Sequence | Code | Easy | [Solve it now](/practice/code/longest-consecutive-sequence/) |
-| Shaggy and distances | Code | Easy | *Soon* |
-| Sub-array with 0 sum | Code | Easy | *Soon* |
-| Largest Continuous Sequence Zero Sum | Code | Easy | *Soon* |
+| Shaggy and distances | Code | Easy | [Solve it now](/practice/code/shaggy-and-distances/) |
+| Sub-array with 0 sum | Code | Easy | [Solve it now](/practice/code/sub-array-with-0-sum/) |
+| Largest Continuous Sequence Zero Sum | Code | Easy | [Solve it now](/practice/code/largest-continuous-sequence-zero-sum/) |
 | Distinct Numbers in Window | Code | Medium | *Soon* |
 | Sort Array in given Order | Code | Easy | *Soon* |
-| Colorful Number | Code | Very Easy | *Soon* |
-| Check Palindrome - II | Code | Easy | *Soon* |
+| Colorful Number | Code | Very Easy | [Solve it now](/practice/code/colorful-number/) |
+| Check Palindrome - II | Code | Easy | [Solve it now](/practice/code/check-palindrome-ii/) |
 
 ---
 

@@ -1,0 +1,44 @@
+/* The pieces of Introduction to Hashing (lecture 19). The cells, meters, chips and buttons are in play-pieces.css; this file is only what these pieces add. */
+
+#content .lec-play .ht,
+#content .lec-play .pl,
+#content .lec-play .tt { display: grid; gap: 12px; }
+
+/* small headings over a row of cells or a table */
+#content .lec-play .pl__label,
+#content .lec-play .tt__label { margin: 0; font: 700 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--fg-muted); }
+
+/* the buckets of the hash table, each a row with its number and the chain of keys that landed in it */
+#content .lec-play .ht__table { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+#content .lec-play .ht__row { display: grid; grid-template-columns: 3ch minmax(0, 1fr); align-items: center; gap: 10px; min-height: 40px; padding: 4px 10px; background: var(--bg-raised); border: 1px solid var(--border); }
+#content .lec-play .ht__row.is-now { background: var(--area-tint); border-color: var(--area); }
+#content .lec-play .ht__no { font: 800 14px var(--mono); color: var(--fg-muted); text-align: right; font-variant-numeric: tabular-nums; }
+#content .lec-play .ht__row.is-now .ht__no { color: var(--area); }
+#content .lec-play .ht__chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-width: 0; }
+#content .lec-play .ht__chip { position: relative; padding: 3px 9px; background: var(--bg-sunken); border: 2px solid var(--border-strong); font: 700 14px var(--mono); color: var(--fg); font-variant-numeric: tabular-nums; }
+/* a short link from one key of a chain to the next */
+#content .lec-play .ht__chip + .ht__chip::before { content: ''; position: absolute; top: 50%; left: -14px; width: 12px; height: 2px; margin-top: -1px; background: var(--border-strong); }
+#content .lec-play .ht__chip.is-met { background: var(--area-tint); border-color: var(--area); }
+#content .lec-play .ht__chip.is-new { background: var(--area); border-color: var(--area); color: var(--area-fg); }
+#content .lec-play .ht__empty,
+#content .lec-play .pl__empty { font: 600 12px var(--mono); color: var(--fg-muted); opacity: .75; }
+
+/* the table of values already passed, in the two-sum piece */
+#content .lec-play .pl__seen { display: grid; gap: 6px; }
+#content .lec-play .pl__chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 36px; }
+#content .lec-play .pl__chip { padding: 3px 9px; background: var(--bg-raised); border: 2px solid var(--border-strong); font: 700 13px var(--mono); color: var(--fg); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#content .lec-play .pl__chip.is-hit { background: var(--area); border-color: var(--area); color: var(--area-fg); }
+
+/* ten running totals have to fit one line of a phone: the base styles shrink a row of 8 to 10 cells to 30px each, which is 327px with the gaps, a little too wide */
+@media (max-width: 480px) {
+  #content .lec-play .tt .ar--tight .ar__cell,
+  #content .lec-play .tt .ar--tight .ar__v { min-width: 26px; }
+}
+
+/* the legend of the running-totals piece: a small square in the colour of the cell it names */
+#content .lec-play .tt__legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; font: 600 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .tt__key { display: inline-flex; align-items: center; gap: 6px; }
+#content .lec-play .tt__swatch { display: inline-block; flex: none; box-sizing: border-box; width: 16px; height: 16px; background: var(--bg-raised); border: 2px solid var(--border-strong); }
+#content .lec-play .tt__swatch.is-now { background: var(--area-tint); border-color: var(--area); box-shadow: inset 0 0 0 1px var(--area); }
+#content .lec-play .tt__swatch.is-hit { background: var(--area); border-color: var(--area); }
+#content .lec-play .tt__swatch.is-range { background: var(--area-tint); border-color: var(--area); }

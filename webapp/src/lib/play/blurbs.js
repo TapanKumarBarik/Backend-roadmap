@@ -46,5 +46,8 @@ export const BLURBS = {
   'dutch-flag': 'Sort a list of 0s, 1s and 2s in one pass with three pointers, lo, mid and hi: a 0 goes to the front, a 2 to the back, and a 1 stays where it is.',
   'pair-scan': 'Count the pairs of a sorted list whose sum is at most a limit with one pointer at each end: every look adds a whole block of pairs or drops the largest value, so the scan takes at most n - 1 looks.',
   'median-lab': 'Move a target height along the line and see the moves it takes to bring every height to it: the total bottoms out at the median, not at the average.',
-  'subset-roles': 'List every subset of a few sorted values and see, for each value, the subsets where it is the largest and the ones where it is the smallest: 2^i of the first and 2^(n - 1 - i) of the second.'
+  'subset-roles': 'List every subset of a few sorted values and see, for each value, the subsets where it is the largest and the ones where it is the smallest: 2^i of the first and 2^(n - 1 - i) of the second.',
+  'hash-table': 'Put keys into a table of buckets by key mod m, one at a time: a key that lands in a bucket already used joins the chain there, and the more crowded the table, the more looks a lookup takes.',
+  'pair-lookup': 'Find two values that add up to a target in one pass: for each value, ask a table of the values already passed for the other half, then store the value, so no sum is ever tried twice.',
+  'total-twice': 'Add up a list as you go and remember where each running total first appeared: when a total comes round again, the values between the two places add up to zero.'
 };

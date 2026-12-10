@@ -179,6 +179,18 @@ export const PLAYS = {
   'subset-roles': {
     kind: 'Step through',
     title: 'Largest and smallest of every subset'
+  },
+  'hash-table': {
+    kind: 'Step through',
+    title: 'Keys landing in buckets'
+  },
+  'pair-lookup': {
+    kind: 'Step through',
+    title: 'Looking for the other half'
+  },
+  'total-twice': {
+    kind: 'Step through',
+    title: 'A running total seen twice'
   }
 };
 

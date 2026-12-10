@@ -1,0 +1,53 @@
+{
+  "title": "First Repeating Element",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/03-introduction-to-hashing/README.md",
+  "description": "Find the repeated value whose first appearance comes earliest, or -1 if nothing repeats: count every value, then scan from the left.",
+  "related": [
+    {
+      "slug": "contains-duplicate",
+      "why": "Asks only whether some value repeats, which a set answers while scanning."
+    },
+    {
+      "slug": "count-duplicates",
+      "why": "Counts the values that repeat, using the same table of counts."
+    },
+    {
+      "slug": "majority-element",
+      "why": "Another question about which value has a large count."
+    },
+    {
+      "slug": "single-number",
+      "why": "The opposite question: the one value that does not repeat."
+    }
+  ],
+  "statement": "Write `first_repeating(nums)`. Return the repeated value whose **first appearance** comes earliest in the list. Return `-1` if no value appears more than once.\n\n- `1 <= len(nums) <= 10**5` and `1 <= nums[i] <= 10**9`.\n- A value repeats if it appears at two or more positions.\n- This is not \"the value whose second copy comes first\": in the first example 3 is repeated first, but 5 is the answer.\n- The large tests have 100,000 values: comparing every pair is about 5 × 10⁹ steps.\n\n**Examples**\n\n```python\nfirst_repeating([10, 5, 3, 4, 3, 5, 6])  # 5\nfirst_repeating([6, 10, 5, 4, 9, 120])   # -1\nfirst_repeating([3, 3])                  # 3\n```\n\nIn the first example 5 first appears at index 1 and 3 at index 2, and both repeat, so the answer is 5.",
+  "starter": "def first_repeating(nums):\n    \"\"\"The repeated value that appears first in the list, or -1.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\ndef by_looking_right(values):\n    \"\"\"The same answer another way: the first position whose value shows up again further right.\"\"\"\n    for i in range(len(values)):\n        if values[i] in values[i + 1:]:\n            return values[i]\n    return -1\ndef by_sorting(values):\n    \"\"\"And another: sort (value, position) pairs, and from each value that appears twice or more keep where it first appeared.\"\"\"\n    pairs = sorted((v, i) for i, v in enumerate(values))\n    best = None\n    for k in range(len(pairs) - 1):\n        if pairs[k][0] == pairs[k + 1][0] and (k == 0 or pairs[k - 1][0] != pairs[k][0]):\n            if best is None or pairs[k][1] < best[0]:\n                best = (pairs[k][1], pairs[k][0])\n    return -1 if best is None else best[1]\nrng = random.Random(8)\nsmall = [[rng.randint(1, 8) for _ in range(rng.randint(1, 9))] for _ in range(500)]\ndistinct = list(range(1, 100_001))\nrng.shuffle(distinct)\nmany = [rng.randint(1, 60_000) for _ in range(100_000)]\nlate = list(range(1, 100_000)) + [1]",
+    "assert first_repeating([10, 5, 3, 4, 3, 5, 6]) == 5, \"3 is the first value to repeat, but 5 appeared first\"",
+    "assert first_repeating([6, 10, 5, 4, 9, 120]) == -1",
+    "assert first_repeating([3, 3]) == 3",
+    "assert first_repeating([1]) == -1, \"one value\"",
+    "assert first_repeating([7, 7, 7]) == 7, \"three copies of one value\"",
+    "assert first_repeating([1, 2, 3, 2, 1]) == 1, \"the first value, repeated at the very end\"",
+    "assert first_repeating([4, 1, 2, 2, 4, 1]) == 4",
+    "assert first_repeating([9, 8, 8, 9, 7, 7]) == 9, \"the second copies come in a different order\"",
+    "assert first_repeating([2, 3, 4, 3, 2]) == 2",
+    "assert first_repeating([10**9, 1, 10**9]) == 10**9, \"a large value\"",
+    "assert first_repeating([5, 6, 7, 8, 9, 5]) == 5",
+    "wrong = [v for v in small if first_repeating(v) != by_looking_right(v)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert first_repeating(distinct) == -1, \"100,000 different values\"",
+    "assert first_repeating(late) == 1, \"the repeat is the last value\"",
+    "assert first_repeating(many) == by_sorting(many), \"100,000 values with many repeats\""
+  ],
+  "hints": [
+    "In `[10, 5, 3, 4, 3, 5, 6]` both 3 and 5 repeat. Which one's **first copy** is earlier in the list?",
+    "Scanning left to right and stopping when you meet a value you have seen finds the value whose second copy comes first, which is a different question. You need to know the **total** count before you decide.",
+    "Count every value in one pass with a dictionary. Then scan the list again from the left, and return the first value whose count is more than 1."
+  ],
+  "solution": "def first_repeating(nums):\n    count = {}\n    for x in nums:\n        count[x] = count.get(x, 0) + 1\n    for x in nums:\n        if count[x] > 1:\n            return x\n    return -1\n",
+  "explanation": "**The idea.** Whether a value repeats depends on the whole list, so first count every value. Then the answer is the first value in list order whose count is more than 1: scanning from the left means the first copy found is the first appearance.\n\n**Two questions that sound alike.** \"The value whose second copy comes first\" is found in one pass with a set, stopping at the first value already in the set. In `[10, 5, 3, 4, 3, 5, 6]` that is 3. \"The repeated value that appeared first\" is 5. This problem asks for the second, so the counts must be complete before the scan.\n\n**Complexity.** Two passes, each of n dictionary operations: O(n) on average. Comparing every pair is O(n²), about 5 × 10⁹ steps for 100,000 values.\n\n**Where it is used.** Counting first and asking questions second is the pattern behind frequency tables, majority and mode questions, and finding the first unique character in a string.\n\n**Mistakes to avoid.** Returning at the first value found twice while scanning. Scanning the counts dictionary instead of the list, which gives an order that is not the list's. Returning 0 when nothing repeats."
+}

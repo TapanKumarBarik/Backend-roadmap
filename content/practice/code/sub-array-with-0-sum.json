@@ -1,0 +1,55 @@
+{
+  "title": "Sub-array with 0 sum",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/03-introduction-to-hashing/README.md",
+  "description": "Decide whether any non-empty run of consecutive values adds up to zero: a running total that appears twice means the values between add up to zero.",
+  "related": [
+    {
+      "slug": "subarray-sum-equals-k",
+      "why": "Counts the runs with a given sum, the next step on the same idea."
+    },
+    {
+      "slug": "even-sum-subarrays",
+      "why": "Another question about the sums of runs, answered from running totals."
+    },
+    {
+      "slug": "two-sum",
+      "why": "Also looks up what it has already passed in a table."
+    },
+    {
+      "slug": "contains-duplicate",
+      "why": "The same \"have I seen this?\" check, applied to running totals."
+    }
+  ],
+  "statement": "Write `has_zero_sum_subarray(nums)`. Return `True` if some **non-empty run of consecutive values** of `nums` adds up to 0, and `False` if not.\n\n- `1 <= len(nums) <= 10**5` and `-10**9 <= nums[i] <= 10**9`.\n- A single value 0 is a run that adds up to 0.\n- The large tests have 100,000 values: adding up every run is about 5 × 10⁹ steps.\n\n**Examples**\n\n```python\nhas_zero_sum_subarray([4, 2, -3, 1, 6])  # True\nhas_zero_sum_subarray([1, 2, 3])         # False\nhas_zero_sum_subarray([2, 3, -5])        # True\n```\n\nIn the first example 2 + (-3) + 1 = 0. In the third the whole list adds up to 0.",
+  "starter": "def has_zero_sum_subarray(nums):\n    \"\"\"True if some non-empty run of consecutive values sums to 0.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\ndef by_every_run(values):\n    \"\"\"The same answer another way: add up every run, one start at a time.\"\"\"\n    for i in range(len(values)):\n        total = 0\n        for j in range(i, len(values)):\n            total += values[j]\n            if total == 0:\n                return True\n    return False\nrng = random.Random(17)\nsmall = [[rng.randint(-4, 4) for _ in range(rng.randint(1, 8))] for _ in range(500)]\npositive = [rng.randint(1, 10**9) for _ in range(100_000)]\nat_the_end = [1] * 99_999 + [-99_999]\nalternating = [5, -5] * 50_000",
+    "assert has_zero_sum_subarray([4, 2, -3, 1, 6]) is True, \"2 + -3 + 1\"",
+    "assert has_zero_sum_subarray([1, 2, 3]) is False",
+    "assert has_zero_sum_subarray([2, 3, -5]) is True, \"the whole list\"",
+    "assert has_zero_sum_subarray([0]) is True, \"a single zero\"",
+    "assert has_zero_sum_subarray([1]) is False, \"a single value that is not zero\"",
+    "assert has_zero_sum_subarray([-1, 1]) is True",
+    "assert has_zero_sum_subarray([5, 0, 5]) is True, \"a zero in the middle\"",
+    "assert has_zero_sum_subarray([1, 2, -3, 4]) is True, \"the run starts at the first value\"",
+    "assert has_zero_sum_subarray([4, 1, 2, -3]) is True, \"the run ends at the last value\"",
+    "assert has_zero_sum_subarray([3, 4, 5, 6]) is False",
+    "assert has_zero_sum_subarray([10**9, -10**9]) is True, \"large values\"",
+    "assert has_zero_sum_subarray([-3, -4, 8]) is False, \"negative values that do not cancel\"",
+    "assert has_zero_sum_subarray([1, -1, 1]) is True",
+    "wrong = [v for v in small if has_zero_sum_subarray(v) != by_every_run(v)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert has_zero_sum_subarray(positive) is False, \"100,000 positive values\"",
+    "assert has_zero_sum_subarray(at_the_end) is True, \"the only run is the whole list\"",
+    "assert has_zero_sum_subarray(alternating) is True"
+  ],
+  "hints": [
+    "Write the running totals of `[4, 2, -3, 1, 6]`: 0, 4, 6, 3, 4, 10. Two of them are equal. What does the run between them add up to?",
+    "The sum of the values between two positions is the difference of the two running totals there. It is 0 exactly when the totals are **equal**. So you are asking whether a running total ever repeats.",
+    "Keep a set of the totals seen so far, starting with the total 0 (the sum of no values yet). For each value, add it to the total, and if the total is already in the set, return `True`; otherwise add it to the set."
+  ],
+  "solution": "def has_zero_sum_subarray(nums):\n    seen = {0}\n    total = 0\n    for x in nums:\n        total += x\n        if total in seen:\n            return True\n        seen.add(total)\n    return False\n",
+  "explanation": "**The idea.** Let `P[k]` be the sum of the first `k` values, with `P[0] = 0`. The values from position `l` to `r` add up to `P[r + 1] - P[l]`, which is 0 exactly when the two running totals are equal. So the question becomes: does any running total appear twice?\n\n**Why the set starts with 0.** The total 0 exists before any value is added. Without it, a run that begins at the first value, such as the whole list `[2, 3, -5]`, would never be found, because its start total, 0, would be missing from the set.\n\n**Complexity.** One pass with a set lookup per value: O(n) on average and O(n) memory. Adding up every run is O(n²).\n\n**Where it is used.** The same repeated-total idea finds a stretch of days with zero net change in a balance, a segment of a signal that cancels, and, with counts instead of a set, every run with a given sum.\n\n**Mistakes to avoid.** Starting with an empty set. Adding the total before checking for it, which finds a \"repeat\" at once. Checking whether the single value or the total is 0, which misses runs in the middle. Using an empty run."
+}

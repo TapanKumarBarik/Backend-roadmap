@@ -15,7 +15,8 @@ export const HERO_TOPICS = {
   program: { label: 'How the program works', hue: 'program' },
   hld: { label: 'High-level design', hue: 'hld' },
   lld: { label: 'Low-level design', hue: 'lld' },
-  sorting: { label: 'Sorting', hue: 'arrays' }
+  sorting: { label: 'Sorting', hue: 'arrays' },
+  hashing: { label: 'Hashing', hue: 'prefix' }
 };
 
 const W = 240;
@@ -219,7 +220,25 @@ function sorting() {
     + `<text x="${f((x1 + width + x2) / 2)}" y="50" text-anchor="middle" class="m-soft m-mono">sort</text>`, `The values ${value.join(', ')} as bars, then in order: ${order.join(', ')}`);
 }
 
-const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting };
+/** The lecture's eight keys in a table of seven buckets, key mod 7: a key that lands in a bucket already in use is drawn dark. */
+function hashing() {
+  const keys = [18, 41, 22, 44, 59, 32, 31, 73];
+  const m = 7;
+  const buckets = Array.from({ length: m }, () => []);
+  for (const key of keys) buckets[key % m].push(key);
+  const rows = buckets.map((chain, b) => {
+    const y = 5 + b * 17;
+    const chips = chain.map((key, i) => {
+      const x = 124 + i * 30;
+      return `<rect x="${x}" y="${y}" width="26" height="15" class="${i ? 'm-fill' : 'm-box'}"/>`
+        + `<text x="${x + 13}" y="${y + 11.5}" text-anchor="middle" class="${i ? 'm-ink' : 'm-text'} m-mono">${key}</text>`;
+    }).join('');
+    return `<text x="90" y="${y + 11.5}" text-anchor="end" class="m-soft m-mono">${b}</text><rect x="95" y="${y}" width="24" height="15" class="m-box"/>${chips}`;
+  }).join('');
+  return svg(`<text x="4" y="58" class="m-ink2 m-mono">key mod ${m}</text>${arrowTo(6, 66, 80, 66)}${rows}`, `The keys ${keys.join(', ')} in a table of ${m} buckets, by key mod ${m}`);
+}
+
+const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing };
 
 /** The drawing for a topic of HERO_TOPICS, as an SVG string. */
 export function motifSvg(topic) {

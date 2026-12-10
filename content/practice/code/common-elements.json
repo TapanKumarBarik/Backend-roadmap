@@ -1,0 +1,51 @@
+{
+  "title": "Common Elements",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/03-introduction-to-hashing/README.md",
+  "description": "Return the elements two lists share, each as many times as it appears in both, in sorted order: count one list and spend the counts with the other.",
+  "related": [
+    {
+      "slug": "valid-anagram",
+      "why": "Two lists of characters with the same counts, checked with the same kind of table."
+    },
+    {
+      "slug": "contains-duplicate",
+      "why": "The same table of seen values, asked a simpler question."
+    },
+    {
+      "slug": "top-k-frequent-elements",
+      "why": "Another problem you answer from a table of counts."
+    }
+  ],
+  "statement": "Write `common_elements(a, b)`. Return a **sorted** list of the elements the two lists have in common. A value that appears `p` times in `a` and `q` times in `b` appears `min(p, q)` times in the result.\n\n- `0 <= len(a), len(b) <= 10**5` and `-10**9 <= value <= 10**9`.\n- Either list can be empty. Do not change `a` or `b`.\n- The large tests have 100,000 values in each list: checking every value of `a` against every value of `b` is about 10¹⁰ steps.\n\n**Examples**\n\n```python\ncommon_elements([2, 2], [2, 2, 2])  # [2, 2]\ncommon_elements([4, 5], [6, 7])     # []\ncommon_elements([1, 3, 3], [3, 1])  # [1, 3]\n```\n\nIn the first example 2 appears twice in `a` and three times in `b`, so it counts twice. In the third, 3 appears twice in `a` but once in `b`, so it counts once.",
+  "starter": "def common_elements(a, b):\n    \"\"\"The shared elements, each min(count in a, count in b) times, sorted.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\nfrom collections import Counter\ndef by_removing(a, b):\n    \"\"\"The same answer another way: for each value of a, remove one matching value from a copy of b.\"\"\"\n    rest, out = list(b), []\n    for x in a:\n        if x in rest:\n            rest.remove(x)\n            out.append(x)\n    return sorted(out)\ndef by_counter(a, b):\n    return sorted((Counter(a) & Counter(b)).elements())\nrng = random.Random(15)\nsmall = [([rng.randint(0, 5) for _ in range(rng.randint(0, 8))], [rng.randint(0, 5) for _ in range(rng.randint(0, 8))]) for _ in range(500)]\nbig_a = [rng.randint(-1000, 1000) for _ in range(100_000)]\nbig_b = [rng.randint(-1000, 1000) for _ in range(100_000)]",
+    "assert common_elements([2, 2], [2, 2, 2]) == [2, 2], \"2 appears twice in the first list and three times in the second\"",
+    "assert common_elements([1, 3, 3], [3, 1]) == [1, 3], \"3 appears once in the second list\"",
+    "assert common_elements([1, 2, 2, 3], [2, 2, 2, 1]) == [1, 2, 2]",
+    "assert common_elements([4, 5], [6, 7]) == []",
+    "assert common_elements([3, 3, 3], [3]) == [3], \"one copy in the second list\"",
+    "assert common_elements([], [1, 2]) == [], \"an empty list\"",
+    "assert common_elements([1, 2], []) == []",
+    "assert common_elements([], []) == []",
+    "assert common_elements([1, 2, 3], [3, 2, 1]) == [1, 2, 3], \"the result is sorted\"",
+    "assert common_elements([5, 5, 5, 5], [5, 5]) == [5, 5], \"the smaller count wins\"",
+    "assert common_elements([1, 2, 2, 3, 4, 2], [2, 2, 5, 3, 2, 2, 1]) == [1, 2, 2, 2, 3]",
+    "assert common_elements([-3, -3, 0, 7], [7, -3, 0, 0]) == [-3, 0, 7], \"negative values and zero\"",
+    "assert common_elements([10**9, -10**9], [-10**9, 10**9, 10**9]) == [-10**9, 10**9]",
+    "a, b = [3, 1, 2], [2, 3, 1]\ncommon_elements(a, b)",
+    "assert a == [3, 1, 2] and b == [2, 3, 1], \"the lists you were given are left alone\"",
+    "wrong = [(x, y) for x, y in small if common_elements(x, y) != by_removing(x, y)]",
+    "assert not wrong, f\"{len(wrong)} small pairs went wrong, for example {wrong[0]}\"",
+    "assert common_elements(big_a, big_b) == by_counter(big_a, big_b), \"100,000 values in each list\""
+  ],
+  "hints": [
+    "For `[1, 2, 2, 3]` and `[2, 2, 2, 1]`, how many 2s can you pair up between the two lists? What limits it?",
+    "Think of the first list as a bag of values you may spend. Walk through the second list, and for each value, if the bag still has one, take it out and keep the value.",
+    "Build the bag as a dictionary from value to count. Spending a value means `count - 1`; a value with count 0 (or not in the dictionary) cannot be spent. Sort the kept values at the end."
+  ],
+  "solution": "def common_elements(a, b):\n    left = {}\n    for x in a:\n        left[x] = left.get(x, 0) + 1\n    out = []\n    for x in b:\n        if left.get(x, 0) > 0:\n            left[x] -= 1\n            out.append(x)\n    return sorted(out)\n",
+  "explanation": "**The idea.** A value can be shared as many times as it appears in both lists, which is the smaller of its two counts. Count the first list into a dictionary, then walk the second: each value found in the dictionary with a count above 0 is a match, and it spends one count so it cannot be matched again.\n\n**Why spending works.** After `k` matches of a value, the dictionary holds `count - k` for it. Once that reaches 0, further copies in the second list find nothing left. So the number of matches is exactly `min(count in a, count in b)`.\n\n**Complexity.** One pass over each list: O(n + m) on average, plus the sort of the result. Sorting both lists and walking them together costs O((n + m) log) and needs no dictionary; that is the alternative when memory is tight.\n\n**Where it is used.** Finding what two sets of records have in common, merging two lists of ids, and the check inside \"is this an anagram of that\".\n\n**Mistakes to avoid.** Using sets, which lose the counts. Using `max` instead of `min`. Allowing the count to go below 0 by testing `>= 0`. Forgetting to sort the result, or changing the input lists."
+}

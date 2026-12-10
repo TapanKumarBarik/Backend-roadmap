@@ -1,0 +1,52 @@
+{
+  "title": "Check Palindrome - II",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/03-introduction-to-hashing/README.md",
+  "description": "Decide whether the letters of a string can be rearranged into a palindrome: toggle each letter in a set, and at most one may be left over.",
+  "related": [
+    {
+      "slug": "valid-palindrome",
+      "why": "Checks a string that is already in order; this one asks about any rearrangement."
+    },
+    {
+      "slug": "valid-anagram",
+      "why": "Another question about whether two strings have the same letters."
+    },
+    {
+      "slug": "longest-palindromic-substring",
+      "why": "A harder palindrome problem on the same string."
+    }
+  ],
+  "statement": "Write `can_form_palindrome(s)`. Return `True` if the characters of `s` can be **rearranged** into a palindrome (a string that reads the same forwards and backwards), and `False` if not.\n\n- `1 <= len(s) <= 10**5`, and `s` has only lowercase letters `a` to `z`.\n- You only decide whether a rearrangement exists; you do not build it.\n- The large tests have 100,000 characters.\n\n**Examples**\n\n```python\ncan_form_palindrome(\"carrace\")  # True\ncan_form_palindrome(\"hello\")    # False\ncan_form_palindrome(\"aabb\")     # True\n```\n\n`carrace` can be rearranged into `racecar`. `hello` has the letters h, e and o once each, and only one letter can be in the middle.",
+  "starter": "def can_form_palindrome(s):\n    \"\"\"True if some rearrangement of s reads the same both ways.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\nfrom itertools import permutations\ndef by_permutations(s):\n    \"\"\"The same answer another way: try every rearrangement (only for short strings).\"\"\"\n    return any(p == p[::-1] for p in set(permutations(s)))\nrng = random.Random(11)\nsmall = [\"\".join(rng.choice(\"abc\") for _ in range(rng.randint(1, 7))) for _ in range(300)]",
+    "assert can_form_palindrome(\"carrace\") is True, \"racecar\"",
+    "assert can_form_palindrome(\"hello\") is False, \"h, e and o are left over\"",
+    "assert can_form_palindrome(\"aabb\") is True, \"abba: no letter in the middle\"",
+    "assert can_form_palindrome(\"a\") is True, \"one letter\"",
+    "assert can_form_palindrome(\"ab\") is False",
+    "assert can_form_palindrome(\"aa\") is True",
+    "assert can_form_palindrome(\"aab\") is True, \"aba\"",
+    "assert can_form_palindrome(\"abc\") is False",
+    "assert can_form_palindrome(\"abcabc\") is True",
+    "assert can_form_palindrome(\"abcabcd\") is True, \"d in the middle\"",
+    "assert can_form_palindrome(\"aabbccdde\") is True",
+    "assert can_form_palindrome(\"aabbccddef\") is False, \"e and f\"",
+    "assert can_form_palindrome(\"zyxwv\") is False",
+    "wrong = [s for s in small if can_form_palindrome(s) != by_permutations(s)]",
+    "assert not wrong, f\"{len(wrong)} small strings went wrong, for example {wrong[0]!r}\"",
+    "assert can_form_palindrome(\"a\" * 50_000 + \"b\" * 50_000) is True",
+    "assert can_form_palindrome(\"a\" * 50_000 + \"b\" * 49_999 + \"c\") is False, \"b and c both occur an odd number of times\"",
+    "assert can_form_palindrome(\"a\" * 49_999 + \"b\" * 50_000 + \"a\") is True",
+    "assert can_form_palindrome(\"abcdefghijklmnopqrstuvwxyz\" * 3846 + \"ab\") is False, \"many letters, an odd number of most of them\""
+  ],
+  "hints": [
+    "Write out `racecar` and `abba`. In each, how many letters appear an odd number of times?",
+    "A palindrome is made of matching pairs around a middle, which is empty for an even length and one letter for an odd length. So at most one letter can occur an odd number of times.",
+    "Go through the string with a set. If a letter is not in the set, add it; if it is, remove it. What is left is the letters that occurred an odd number of times. Check that the set holds at most one letter."
+  ],
+  "solution": "def can_form_palindrome(s):\n    odd = set()\n    for c in s:\n        if c in odd:\n            odd.remove(c)\n        else:\n            odd.add(c)\n    return len(odd) <= 1\n",
+  "explanation": "**The idea.** In a palindrome every letter matches a partner on the other side, except possibly one letter in the middle. So a rearrangement exists exactly when at most one letter occurs an odd number of times.\n\n**The toggle.** Instead of counting, keep a set of the letters seen an odd number of times so far. A letter's first appearance adds it, the second removes it, the third adds it again, and so on. When the string ends the set holds exactly the letters with an odd count.\n\n**Complexity.** O(n) for one pass, and the set has at most 26 letters. Trying every rearrangement is n! and only fits strings of a handful of letters.\n\n**Where it is used.** Parity tricks like this one appear in checks that pair things up (matching brackets of one kind, XOR of a list), and in questions of the form \"can these be arranged symmetrically\".\n\n**Mistakes to avoid.** Requiring no odd count at all, which rejects odd-length palindromes such as `aba`. Requiring exactly one, which rejects `abba`. Allowing two. Forgetting the last character."
+}

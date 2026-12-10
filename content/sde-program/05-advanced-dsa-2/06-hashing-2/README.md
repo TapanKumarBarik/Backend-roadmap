@@ -21,7 +21,7 @@
 | Count Right Triangles | Code | Medium | *Soon* |
 | Points on same line | Code | Medium | *Soon* |
 | Compare Sorted Subarrays | Code | Medium | *Soon* |
-| Common Elements | Code | Easy | *Soon* |
+| Common Elements | Code | Easy | [Solve it now](/practice/code/common-elements/) |
 | Replicating Substring | Code | Easy | *Soon* |
 
 ---

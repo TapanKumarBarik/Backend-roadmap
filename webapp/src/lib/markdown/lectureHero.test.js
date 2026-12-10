@@ -78,6 +78,14 @@ test('the sorting drawing shows the same six values twice, once as they came and
   assert.equal(HERO_TOPICS.sorting.hue, 'arrays', 'it shares the arrays colour, which costs the first page no stylesheet');
 });
 
+test("the hashing drawing is the lecture's table: eight keys in seven buckets, the three that joined a used bucket drawn dark", () => {
+  const art = motifSvg('hashing');
+  assert.match(art, /aria-label="The keys 18, 41, 22, 44, 59, 32, 31, 73 in a table of 7 buckets, by key mod 7"/);
+  assert.equal((art.match(/<rect /g) || []).length, 7 + 8, 'seven buckets and eight keys');
+  assert.equal((art.match(/class="m-fill"/g) || []).length, 3, '31, 73 and 32 each landed in a bucket that already held a key');
+  assert.equal(HERO_TOPICS.hashing.hue, 'prefix', 'it shares the prefix colour, which costs the first page no stylesheet');
+});
+
 test('a bold line that is not a Track line still makes a strip, and what it holds is escaped', () => {
   const html = heroHtml('arrays', '**A <b>odd</b> & title · Day 1**');
   assert.match(html, /<strong>A &lt;b&gt;odd&lt;\/b&gt; &amp; title<\/strong><span class="lec-hero__chip">Day 1<\/span>/);

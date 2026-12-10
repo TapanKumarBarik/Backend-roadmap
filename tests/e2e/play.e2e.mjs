@@ -475,6 +475,54 @@ test('lecture 18: the scan counts 9 pairs in 5 looks, the cheapest height is the
   await context.close();
 });
 
+test('lecture 19: eight keys in seven buckets give three collisions and 12 looks, two-sum stores after it looks, and a total seen twice closes the run a[2..5]', async () => {
+  const { context, page } = await open();
+  const table = await piece(page, 'hash-table');
+  const meters = () => table.locator('.ar__meter .ar__n').allInnerTexts();
+  assert.match(await table.locator('.lec-step__caption').innerText(), /8 keys will go into a table of 7 buckets/);
+  assert.equal(await table.locator('.ht__row').count(), 7, 'one row for each bucket');
+  for (let i = 0; i < 5; i += 1) await table.getByRole('button', { name: 'Next →' }).click();
+  assert.match(await table.locator('.lec-step__caption').innerText(), /59 mod 7 = 3\. Bucket 3 is empty, so 59 goes in alone\./);
+  await table.getByRole('button', { name: 'Next →' }).click();
+  assert.match(await table.locator('.lec-step__caption').innerText(), /32 mod 7 = 4\. Bucket 4 already holds 18: a collision\. 32 joins the chain, and finding it later will take 2 looks\./);
+  await table.getByRole('button', { name: 'Next →' }).click();
+  assert.match(await table.locator('.lec-step__caption').innerText(), /31 mod 7 = 3\. Bucket 3 already holds 59: a collision\. 31 joins the chain, and finding it later will take 2 looks\./);
+  assert.match(await finish(page, table), /All 8 keys are in, spread over 5 of 7 buckets\. The longest chain has 3\. Finding every key once takes 12 looks in all; one plain list of 8 would take 36\./);
+  assert.deepEqual(await meters(), ['1.14', '3', '3'], 'load 8 / 7, the longest chain, and the keys that joined a used bucket: 31, 73 and 32');
+  assert.deepEqual(await table.locator('.ht__row').nth(3).locator('.ht__chip').allInnerTexts(), ['59', '31', '73'], 'bucket 3');
+  await table.getByRole('button', { name: 'Multiples of seven' }).click();
+  assert.match(await finish(page, table), /spread over 1 of 7 buckets\. The longest chain has 8\. Finding every key once takes 36 looks in all; one plain list of 8 would take 36\./, 'every multiple of 7 has remainder 0');
+  await table.locator('input.lec-input').fill('12');
+  assert.match(await finish(page, table), /spread over 8 of 12 buckets\. The longest chain has 1\. Finding every key once takes 8 looks in all/, 'twelve buckets spread the same keys out');
+
+  const lookup = await piece(page, 'pair-lookup');
+  assert.match(await lookup.locator('.lec-step__caption').innerText(), /Find two values that add up to 9\./);
+  assert.match(await finish(page, lookup), /7: the other half is 9 − 7 = 2\. Is 2 in the table\? Yes, at index 0\. So the values at 0 and 1, 2 and 7, add up to 9\. 2 lookups so far; a double loop could need up to 6 sums\./);
+  await lookup.getByRole('button', { name: 'Not with itself' }).click();
+  await lookup.getByRole('button', { name: 'Next →' }).click();
+  assert.match(await lookup.locator('.lec-step__caption').innerText(), /3: the other half is 6 − 3 = 3\. The table is empty, so no\. Store 3 at index 0\./, 'the 3 looks before it is stored');
+  assert.match(await finish(page, lookup), /4: the other half is 6 − 4 = 2\. Is 2 in the table\? Yes, at index 1\. So the values at 1 and 2/);
+  await lookup.getByRole('button', { name: 'No pair' }).click();
+  assert.match(await finish(page, lookup), /no pair adds up to 7\. 3 lookups; a double loop would have tried 3 sums\./);
+  await lookup.getByRole('button', { name: "The lecture's four" }).click();
+  await lookup.locator('input.lec-input').fill('18');
+  assert.match(await finish(page, lookup), /So the values at 1 and 2, 7 and 11, add up to 18\. 3 lookups so far/, 'a different target on the same list');
+
+  const totals = await piece(page, 'total-twice');
+  const counts = () => totals.locator('.ar__meter .ar__n').allInnerTexts();
+  assert.equal(await totals.locator('.ar').nth(1).locator('.ar__cell').count(), 10, 'nine values have ten running totals, P[0] to P[9]');
+  for (let i = 0; i < 3; i += 1) await totals.getByRole('button', { name: 'Next →' }).click();
+  assert.match(await totals.locator('.lec-step__caption').innerText(), /Total 0 after 3 values: seen before, at place 0\. The values between them \(3, 4, -7\) add up to zero: a run of 3\. The longest so far\./);
+  assert.match(await finish(page, totals), /The longest run that adds up to zero is a\[2\.\.5\], -7, 1, 3, 3: 4 values\./);
+  assert.deepEqual(await counts(), ['4', '3'], 'the longest run is 4, and three totals came round again');
+  await totals.getByRole('button', { name: 'A zero by itself' }).click();
+  assert.match(await finish(page, totals), /a\[1\.\.1\], 0: 1 value\./);
+  await totals.getByRole('button', { name: 'No zero-sum run' }).click();
+  assert.match(await finish(page, totals), /No total came round again, so no run of these values adds up to zero\./);
+  assert.deepEqual(await counts(), ['0', '0']);
+  await context.close();
+});
+
 test('a crawler, who runs no script, gets every piece of every lecture as a captioned frame with its sentence (the browser bundle leaves the sentences out, so this reads the served page)', async () => {
   // The browser's own requests, not Node's fetch (which can fail to reach "localhost" where only one of its two addresses is served).
   const requests = await browser.newContext();

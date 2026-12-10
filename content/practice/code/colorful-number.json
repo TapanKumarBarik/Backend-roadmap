@@ -1,0 +1,50 @@
+{
+  "title": "Colorful Number",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/03-introduction-to-hashing/README.md",
+  "description": "Decide whether a number is colorful: the products of all the contiguous groups of its digits are all different. Keep the products you have seen in a set.",
+  "related": [
+    {
+      "slug": "contains-duplicate",
+      "why": "The same question, \"have I seen this?\", asked of a list of values."
+    },
+    {
+      "slug": "valid-anagram",
+      "why": "Another check that is easy once you count or remember what you have seen."
+    },
+    {
+      "slug": "count-duplicates",
+      "why": "Counts the repeats instead of stopping at the first."
+    }
+  ],
+  "statement": "Write `is_colorful(n)`. A number is **colorful** if the products of all the contiguous groups of its digits are different from each other. A group is one digit or several digits side by side, and the whole number is a group too.\n\n- `0 <= n <= 10**9`, so there are at most 10 digits.\n- A digit 0 makes every group that contains it multiply to 0.\n- Return `True` or `False`.\n\n**Examples**\n\n```python\nis_colorful(3245)  # True\nis_colorful(326)   # False\nis_colorful(7)     # True\n```\n\nFor 3245 the groups are 3, 2, 4, 5 and 3×2 = 6, 2×4 = 8, 4×5 = 20 and 3×2×4 = 24, 2×4×5 = 40 and the whole number, 120: ten different products. For 326 the group 3×2 is 6, and so is the digit 6.",
+  "starter": "def is_colorful(n):\n    \"\"\"True if every group of digits has its own product.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\nfrom math import prod\ndef by_slicing(n):\n    \"\"\"The same answer another way: cut every slice out of the digits, take its product, and look for a repeat.\"\"\"\n    d = [int(c) for c in str(n)]\n    products = [prod(d[i:j]) for i in range(len(d)) for j in range(i + 1, len(d) + 1)]\n    return len(products) == len(set(products))\nrng = random.Random(4)\nmany = [rng.randint(0, 10**9) for _ in range(3000)]",
+    "assert is_colorful(3245), \"the products 3, 2, 4, 5, 6, 8, 20, 24, 40, 120 are all different\"",
+    "assert not is_colorful(326), \"3 * 2 and the digit 6 are both 6\"",
+    "assert is_colorful(7), \"one digit\"",
+    "assert is_colorful(0), \"the digit 0 on its own\"",
+    "assert is_colorful(23)",
+    "assert not is_colorful(22), \"the same digit twice\"",
+    "assert not is_colorful(10), \"the digit 0 and the group 1, 0 both multiply to 0\"",
+    "assert not is_colorful(100)",
+    "assert is_colorful(235)",
+    "assert not is_colorful(236), \"2 * 3 is 6\"",
+    "assert is_colorful(987654321) == by_slicing(987654321)",
+    "assert not is_colorful(10**9), \"a 1 and nine 0s\"",
+    "assert not is_colorful(99)",
+    "wrong = [n for n in range(5000) if is_colorful(n) != by_slicing(n)]",
+    "assert not wrong, f\"{len(wrong)} numbers went wrong, for example {wrong[0]}\"",
+    "wrong = [n for n in many if is_colorful(n) != by_slicing(n)]",
+    "assert not wrong, f\"{len(wrong)} big numbers went wrong, for example {wrong[0]}\""
+  ],
+  "hints": [
+    "List the groups of 326 by hand: 3, 2, 6, then 3×2 and 2×6, then 3×2×6. What is the first product that appears twice?",
+    "You need to remember every product you have made so far and ask, for each new one, \"have I seen this?\". That is a set.",
+    "Take the digits one at a time as the start of a group. From each start, keep a running product as the group grows to the right. Stop as soon as a product is already in the set."
+  ],
+  "solution": "def is_colorful(n):\n    digits = [int(c) for c in str(n)]\n    seen = set()\n    for i in range(len(digits)):\n        product = 1\n        for j in range(i, len(digits)):\n            product *= digits[j]\n            if product in seen:\n                return False\n            seen.add(product)\n    return True\n",
+  "explanation": "**The idea.** The number has at most 10 digits, so it has at most 55 groups. For each group, take the product of its digits and ask whether an earlier group already had that product. \"Have I seen this?\" is what a set answers in one look, so the check costs nothing extra.\n\n**How the groups are made.** Choose where a group starts, `i`, and extend it to the right one digit at a time, `j`. The product of the group from `i` to `j` is the product of the group from `i` to `j - 1` times the next digit, so one running product per start is enough and no group is multiplied out from scratch.\n\n**Complexity.** At most 55 products for 10 digits: O(d²) for d digits, with a set of up to 55 products. A number of 10⁹ has d = 10, so this is tiny; the problem is about the set, not about speed.\n\n**Where it is used.** Remembering what has been produced so far, and stopping at the first repeat, is the pattern behind de-duplication, cycle detection and \"have I processed this id?\" checks.\n\n**Mistakes to avoid.** Adding sums instead of products. Forgetting the groups that end at the last digit, or the whole number. Forgetting that a 0 makes every group that contains it multiply to 0, so a number with two groups containing a 0 (the digit 0 and any group around it) is never colorful."
+}

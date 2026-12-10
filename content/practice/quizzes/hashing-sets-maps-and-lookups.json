@@ -1,0 +1,441 @@
+{
+  "title": "Hashing: sets, maps and lookups",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/03-introduction-to-hashing/README.md",
+  "description": "How a hash table finds a key in about one look (buckets, collisions, load, resizing, the worst case), sets and maps in Python and JavaScript, what can be a key, and the one-pass patterns of the lecture: counting, first repeating element, two-sum and the running total seen twice.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A table holds 1,000 keys in 100 buckets with a good spread. About how long is an average chain, and about how many looks does it take to find a key that is there?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 key, about 1 look"
+        },
+        {
+          "id": "b",
+          "text": "10 keys, about 6 looks"
+        },
+        {
+          "id": "c",
+          "text": "100 keys, about 50 looks"
+        },
+        {
+          "id": "d",
+          "text": "1,000 keys, about 500 looks"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "1,000 keys over 100 buckets is 10 per bucket on average, and finding a key costs its place in the chain. The lecture measures 5,898 looks to find all 1,000 keys once, about 6 each."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which of these cannot be a key of a Python dict?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(1, 2)"
+        },
+        {
+          "id": "b",
+          "text": "\"abc\""
+        },
+        {
+          "id": "c",
+          "text": "[1, 2]"
+        },
+        {
+          "id": "d",
+          "text": "42"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A list can change, so its hash could change while it sits in the table, and Python refuses to hash it and raises a TypeError (the list is unhashable). A tuple of numbers, a string and an integer cannot change."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In [10, 5, 3, 4, 3, 5, 6], which value is the first repeating element: the repeated value whose first appearance comes earliest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "10"
+        },
+        {
+          "id": "d",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "5 and 3 both repeat, and the first 5 (index 1) comes before the first 3 (index 2). The value whose second copy comes first is 3, which is a different question."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the one-pass two-sum, why is the current value stored after the lookup and not before?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A dictionary cannot change while it is being read"
+        },
+        {
+          "id": "b",
+          "text": "To keep the table sorted"
+        },
+        {
+          "id": "c",
+          "text": "It makes the lookup faster"
+        },
+        {
+          "id": "d",
+          "text": "So that a value is never paired with itself, as in [3, 2, 4] with a target of 6"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Stored first, the 3 would look up 6 − 3 = 3, find itself, and report positions 0 and 0. Looked up first, the table holds only values at earlier positions."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The running totals of [2, 3, −5, 4] are 0, 2, 5, 0, 4. What does the repeated 0 tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first three values add up to 0"
+        },
+        {
+          "id": "b",
+          "text": "The last value is 0"
+        },
+        {
+          "id": "c",
+          "text": "The list contains a 0"
+        },
+        {
+          "id": "d",
+          "text": "The whole list adds up to 0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The total is 0 before any value and again after three, so the values between add up to 0: 2 + 3 − 5. The whole list adds up to 4, and none of its values is 0."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which job is a hash table bad at?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Is this name on the list?"
+        },
+        {
+          "id": "b",
+          "text": "How many times does each word occur?"
+        },
+        {
+          "id": "c",
+          "text": "Give me the smallest key that is at least 50"
+        },
+        {
+          "id": "d",
+          "text": "Which values did I see twice?"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A hash table keeps no useful order, so \"the smallest key at least 50\" needs a sorted structure. The other three are set and map questions."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A table holds 3,000 keys in 1,000 buckets. What is its load factor, and so about how long is a chain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.3, about a third of a key"
+        },
+        {
+          "id": "b",
+          "text": "1,000, every key"
+        },
+        {
+          "id": "c",
+          "text": "30 keys"
+        },
+        {
+          "id": "d",
+          "text": "3, about three keys"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The load factor is keys divided by buckets: 3,000 / 1,000 = 3, the average number of keys in a bucket."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The keys are 0, 1,000, 2,000 and so on up to 999,000, and the table has 1,000 buckets with bucket = key mod 1,000. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each key gets a bucket of its own"
+        },
+        {
+          "id": "b",
+          "text": "Every key lands in bucket 0, and a lookup can take up to 1,000 looks"
+        },
+        {
+          "id": "c",
+          "text": "The table resizes itself and the problem goes away"
+        },
+        {
+          "id": "d",
+          "text": "Nothing: a hash table is always O(1)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every multiple of 1,000 leaves remainder 0, so one chain holds all 1,000 keys and finding them all costs 500,500 looks. Doubling the buckets to 2,000 would still put every key in two buckets."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A table doubles its buckets and inserts every key again when it gets crowded. Why does an insert still cost O(1) on average?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Doubling is free"
+        },
+        {
+          "id": "b",
+          "text": "A resize only moves the keys that collided"
+        },
+        {
+          "id": "c",
+          "text": "A resize costs O(n) but happens only after about n more inserts, so its cost is spread thin"
+        },
+        {
+          "id": "d",
+          "text": "Because the keys are kept sorted"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The Python documentation calls this amortized: an individual operation may be O(n) when the storage is resized, but the cost is spread over many operations."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In JavaScript, what does `new Map([[[2, 3], 'x']]).get([2, 3])` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "undefined, because the two arrays are different objects"
+        },
+        {
+          "id": "b",
+          "text": "'x'"
+        },
+        {
+          "id": "c",
+          "text": "null"
+        },
+        {
+          "id": "d",
+          "text": "It throws a TypeError"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A Map compares object keys by identity, not by value, so an equal copy of the array is a different key. Build a string such as `2,3` from the parts, which is equal whenever the parts are."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Python, `d = {}`, then `d[1] = 'a'` and `d[1.0] = 'b'`. What is `len(d)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "0"
+        },
+        {
+          "id": "c",
+          "text": "An error: a float cannot be a key"
+        },
+        {
+          "id": "d",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Values that compare equal, such as 1 and 1.0 (and True), are the same key, so the second assignment replaces the first."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How many values are in the common elements of [1, 1, 2, 2, 2] and [2, 2, 1, 3], each shared value counted as many times as it appears in both?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The value 1 occurs twice in the first list and once in the second, so it counts once. The value 2 occurs three times and twice, so it counts twice. The result is [1, 2, 2]. The value 3 is not in the first list."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the sum of the distinct values that occur exactly twice in [4, 4, 5, 5, 5, 6, 6]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10"
+        },
+        {
+          "id": "b",
+          "text": "15"
+        },
+        {
+          "id": "c",
+          "text": "20"
+        },
+        {
+          "id": "d",
+          "text": "−1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "4 and 6 occur twice; 5 occurs three times, which is not exactly twice. 4 + 6 = 10."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the length of the longest run of [1, −1, 2, −2, 3] that adds up to 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "4"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The totals are 0, 1, 0, 2, 0, 3. The total 0 is first at place 0 and comes back at place 4, so the first four values add up to 0. Overwriting the first place with a later one would find only runs of length 2."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A \"last seen\" map is used to find the smallest distance between two equal values. What does it give for [2, 7, 3, 7, 7, 2]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        },
+        {
+          "id": "d",
+          "text": "−1"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The 7s are at positions 1, 3 and 4, with gaps 2 and 1, and the 2s are 5 apart. The map keeps the latest place of each value, so the nearest earlier copy is always the one it holds: the smallest gap is 1."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which hash function for words sends every anagram of a word to the same bucket, whatever the table size?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A polynomial hash with base 31"
+        },
+        {
+          "id": "b",
+          "text": "The sum of the letter codes"
+        },
+        {
+          "id": "c",
+          "text": "The word's position in the dictionary"
+        },
+        {
+          "id": "d",
+          "text": "A random number chosen again for each lookup"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Addition ignores order, so every rearrangement of the same letters has the same sum. A polynomial hash multiplies by a base first, so the position of a letter matters."
+    }
+  ]
+}

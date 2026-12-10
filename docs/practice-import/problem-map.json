@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 653,
-    "exists": 107
+    "todo": 645,
+    "exists": 115
   },
   "problems": [
     {
@@ -149,8 +149,8 @@
       "companies": [],
       "description": "Check whether the characters of the string can be rearranged into a palindrome.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "check-palindrome-ii",
+      "status": "exists"
     },
     {
       "slug": "closest-minmax",
@@ -178,8 +178,8 @@
       "companies": [],
       "description": "A number is colorful if the products of all its contiguous digit subsequences are distinct; check whether A is colorful.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "colorful-number",
+      "status": "exists"
     },
     {
       "slug": "column-sum",
@@ -206,8 +206,8 @@
       "companies": [],
       "description": "Return the common elements of two arrays, each appearing as many times as it appears in both.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "common-elements",
+      "status": "exists"
     },
     {
       "slug": "compare-sorted-subarrays",
@@ -419,8 +419,8 @@
       "companies": [],
       "description": "Find the first element that occurs more than once (earliest first occurrence).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "first-repeating-element",
+      "status": "exists"
     },
     {
       "slug": "flip",
@@ -502,8 +502,8 @@
       "companies": [],
       "description": "Sum the elements that occur exactly B times in the array (or -1 if none).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "k-occurrences",
+      "status": "exists"
     },
     {
       "slug": "largest-continuous-sequence-zero-sum",
@@ -515,8 +515,8 @@
       "companies": [],
       "description": "Find the longest subarray whose sum is zero (prefix sums + hash map).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "largest-continuous-sequence-zero-sum",
+      "status": "exists"
     },
     {
       "slug": "largest-number",
@@ -1271,8 +1271,8 @@
       "companies": [],
       "description": "Find the minimum distance between two equal elements of the array.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "shaggy-and-distances",
+      "status": "exists"
     },
     {
       "slug": "smaller-and-greater",
@@ -1354,8 +1354,8 @@
       "companies": [],
       "description": "Check whether the array has a non-empty subarray with sum 0.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "sub-array-with-0-sum",
+      "status": "exists"
     },
     {
       "slug": "sub-matrix-sum-queries",

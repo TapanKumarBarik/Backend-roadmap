@@ -13,7 +13,8 @@ const SHEETS = {
   matrix: () => import('../../styles/play-matrix.css'),
   maths: () => import('../../styles/play-maths.css'),
   sorting: () => import('../../styles/play-sorting.css'),
-  approach: () => import('../../styles/play-approach.css')
+  approach: () => import('../../styles/play-approach.css'),
+  hashing: () => import('../../styles/play-hashing.css')
 };
 
 /**

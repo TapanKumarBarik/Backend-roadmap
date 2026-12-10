@@ -1,0 +1,52 @@
+{
+  "title": "K Occurrences",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/03-introduction-to-hashing/README.md",
+  "description": "Sum the distinct values that occur exactly k times in a list, or return -1 if there are none: count the values, then add up the ones with count k.",
+  "related": [
+    {
+      "slug": "count-duplicates",
+      "why": "Another question answered from a table of counts."
+    },
+    {
+      "slug": "top-k-frequent-elements",
+      "why": "Asks for the values with the largest counts, from the same table."
+    },
+    {
+      "slug": "single-number",
+      "why": "The case k = 1 when every other value occurs twice."
+    },
+    {
+      "slug": "majority-element",
+      "why": "Another question about which value has a large count."
+    }
+  ],
+  "statement": "Write `sum_exactly_k(nums, k)`. Return the sum of the **distinct** values that occur exactly `k` times in `nums`, each value counted once. Return `-1` if no value occurs exactly `k` times.\n\n- `1 <= len(nums) <= 10**5`, `0 <= nums[i] <= 10**9` and `1 <= k <= len(nums)`.\n- If the only value that occurs `k` times is 0, the sum is 0, not -1.\n- The large tests have 100,000 values: counting each value with a scan of the list is about 10¹⁰ steps.\n\n**Examples**\n\n```python\nsum_exactly_k([10, 5, 3, 4, 3, 5, 6], 2)  # 8\nsum_exactly_k([10, 5, 3, 4, 3, 5, 6], 3)  # -1\nsum_exactly_k([0, 0], 2)                  # 0\n```\n\nIn the first example 5 and 3 each occur twice, and 5 + 3 = 8. Nothing occurs three times, so the second answer is -1.",
+  "starter": "def sum_exactly_k(nums, k):\n    \"\"\"The sum of the distinct values that occur exactly k times, or -1.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\nfrom itertools import groupby\ndef by_counting_each(values, k):\n    \"\"\"The same answer another way: ask the list how many times each distinct value occurs.\"\"\"\n    hits = [v for v in sorted(set(values)) if values.count(v) == k]\n    return sum(hits) if hits else -1\ndef by_sorting(values, k):\n    \"\"\"And another: sort, and look at the length of each run of equal values.\"\"\"\n    hits = [key for key, group in groupby(sorted(values)) if len(list(group)) == k]\n    return sum(hits) if hits else -1\nrng = random.Random(23)\nsmall = [([rng.randint(0, 6) for _ in range(rng.randint(1, 10))], 0) for _ in range(500)]\nsmall = [(v, rng.randint(1, len(v))) for v, _ in small]\nmany = [rng.randint(0, 40_000) for _ in range(100_000)]",
+    "assert sum_exactly_k([10, 5, 3, 4, 3, 5, 6], 2) == 8, \"5 and 3 occur twice\"",
+    "assert sum_exactly_k([10, 5, 3, 4, 3, 5, 6], 3) == -1, \"nothing occurs three times\"",
+    "assert sum_exactly_k([0, 0], 2) == 0, \"the value 0 occurs twice: the sum is 0, not -1\"",
+    "assert sum_exactly_k([5], 1) == 5",
+    "assert sum_exactly_k([1, 2, 3], 1) == 6, \"every value once\"",
+    "assert sum_exactly_k([4, 4, 4], 3) == 4, \"each value counted once, not once per copy\"",
+    "assert sum_exactly_k([4, 4, 4], 2) == -1, \"more than k does not count\"",
+    "assert sum_exactly_k([4, 4, 5, 5, 5], 2) == 4, \"at least k is not exactly k\"",
+    "assert sum_exactly_k([1, 1, 2, 2, 3], 2) == 3, \"1 + 2\"",
+    "assert sum_exactly_k([7, 7, 0, 0, 9], 2) == 7, \"a zero among the values that occur k times\"",
+    "assert sum_exactly_k([10**9, 10**9], 2) == 10**9",
+    "assert sum_exactly_k([2, 2, 3, 3, 3, 3], 4) == 3",
+    "wrong = [(v, k) for v, k in small if sum_exactly_k(v, k) != by_counting_each(v, k)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "for k in (1, 2, 3, 5, 9):\n    assert sum_exactly_k(many, k) == by_sorting(many, k), f\"100,000 values with k = {k}\""
+  ],
+  "hints": [
+    "In `[10, 5, 3, 4, 3, 5, 6]`, how many times does each distinct value occur? Write it as a table.",
+    "A dictionary from value to count answers \"how many times?\" for every value after one pass. Then you only need to look at the table, not the list.",
+    "Add up the keys whose count is exactly `k`. If there are no such keys, return -1. Be careful to tell \"no values\" from \"the values add up to 0\"."
+  ],
+  "solution": "def sum_exactly_k(nums, k):\n    count = {}\n    for x in nums:\n        count[x] = count.get(x, 0) + 1\n    hits = [x for x, c in count.items() if c == k]\n    return sum(hits) if hits else -1\n",
+  "explanation": "**The idea.** One pass builds a table from each value to how many times it occurs. The answer is then read from the table: the keys whose count is exactly `k`, added up. No value is counted twice because the table has each value once.\n\n**\"None\" and \"0\" are different answers.** The sum of an empty set of values is 0, and so is the sum of the single value 0. The answer `-1` means \"no value occurs `k` times\", so the code tests whether there were any hits, not whether their sum is 0. Writing `sum(hits) or -1` is a classic slip: it turns a real 0 into -1.\n\n**Complexity.** O(n) on average for the pass and O(distinct values) for the sum. Calling `nums.count` for each value is O(n²).\n\n**Where it is used.** Frequency tables are behind histograms, mode and majority questions, and finding the values that are unique or that occur a particular number of times.\n\n**Mistakes to avoid.** Using \"at least k\". Adding the value once for every copy. Returning 0 for \"none\". Confusing the sum with the count of values."
+}

@@ -1,0 +1,56 @@
+{
+  "title": "Largest Continuous Sequence Zero Sum",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/03-introduction-to-hashing/README.md",
+  "description": "Find the length of the longest run of consecutive values that adds up to zero: remember the first place each running total appeared, and measure back to it.",
+  "related": [
+    {
+      "slug": "subarray-sum-equals-k",
+      "why": "Counts the runs with a given sum, a step on from this one."
+    },
+    {
+      "slug": "longest-consecutive-sequence",
+      "why": "Another \"longest run\" problem solved with a table of what you have seen."
+    },
+    {
+      "slug": "even-sum-subarrays",
+      "why": "Another question about the sums of runs, answered from running totals."
+    },
+    {
+      "slug": "two-sum",
+      "why": "Also looks up what it has already passed in a table."
+    }
+  ],
+  "statement": "Write `longest_zero_sum(nums)`. Return the **length** of the longest run of consecutive values of `nums` that adds up to 0. Return `0` if no run adds up to 0.\n\n- `1 <= len(nums) <= 10**5` and `-10**9 <= nums[i] <= 10**9`.\n- A run is one or more consecutive values. A single value 0 is a run of length 1.\n- The large tests have 100,000 values: adding up every run is about 5 × 10⁹ steps.\n\n**Examples**\n\n```python\nlongest_zero_sum([4, -3, 1, 2, -1, 5])  # 3\nlongest_zero_sum([1, 2, 3])             # 0\nlongest_zero_sum([1, -1, 1, -1])        # 4\n```\n\nIn the first example the run -3, 1, 2 adds up to 0 and has 3 values, and no longer run does.",
+  "starter": "def longest_zero_sum(nums):\n    \"\"\"The length of the longest run of consecutive values that sums to 0.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\ndef by_every_run(values):\n    \"\"\"The same answer another way: add up every run and keep the longest that reaches 0.\"\"\"\n    best = 0\n    for i in range(len(values)):\n        total = 0\n        for j in range(i, len(values)):\n            total += values[j]\n            if total == 0:\n                best = max(best, j - i + 1)\n    return best\ndef by_first_and_last(values):\n    \"\"\"And another: a total that appears at places a < b gives a run of length b - a, so take, for each total, its first and last place.\"\"\"\n    totals = [0]\n    for v in values:\n        totals.append(totals[-1] + v)\n    first, last = {}, {}\n    for k, t in enumerate(totals):\n        first.setdefault(t, k)\n        last[t] = k\n    return max(last[t] - first[t] for t in first)\nrng = random.Random(29)\nsmall = [[rng.randint(-4, 4) for _ in range(rng.randint(1, 9))] for _ in range(500)]\npositive = [rng.randint(1, 10**9) for _ in range(100_000)]\nalternating = [1, -1] * 50_000\nwalk = [rng.randint(-3, 3) for _ in range(100_000)]",
+    "assert longest_zero_sum([4, -3, 1, 2, -1, 5]) == 3, \"-3, 1, 2\"",
+    "assert longest_zero_sum([3, 4, -7, 1, 3, 3, 1, -4, 5]) == 4, \"-7, 1, 3, 3\"",
+    "assert longest_zero_sum([1, 2, 3]) == 0",
+    "assert longest_zero_sum([1, -1, 1, -1]) == 4, \"the whole list: keep the first place of each total\"",
+    "assert longest_zero_sum([0]) == 1, \"a single zero\"",
+    "assert longest_zero_sum([5]) == 0",
+    "assert longest_zero_sum([1, -1]) == 2, \"a run that starts at the first value\"",
+    "assert longest_zero_sum([2, 1, -1, 3]) == 2, \"a run in the middle\"",
+    "assert longest_zero_sum([3, 1, 2, -3]) == 3, \"a run that ends at the last value\"",
+    "assert longest_zero_sum([1, 2, -3, 3, -1, 2, -2]) == 3, \"1, 2, -3\"",
+    "assert longest_zero_sum([2, 3, -5, 7]) == 3, \"a run that ends in the middle\"",
+    "assert longest_zero_sum([0, 0, 0]) == 3, \"all zeros\"",
+    "assert longest_zero_sum([-2, 2, 4, -4]) == 4",
+    "assert longest_zero_sum([10**9, -10**9, 5]) == 2, \"large values\"",
+    "wrong = [v for v in small if longest_zero_sum(v) != by_every_run(v)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert longest_zero_sum(positive) == 0, \"100,000 positive values\"",
+    "assert longest_zero_sum(alternating) == 100_000, \"the whole list\"",
+    "assert longest_zero_sum(walk) == by_first_and_last(walk), \"100,000 values in -3 to 3\""
+  ],
+  "hints": [
+    "Write the running totals of `[3, 4, -7, 1, 3, 3, 1, -4, 5]`: 0, 3, 7, 0, 1, 4, 7, 8, 4, 9. Where do totals repeat, and how long is the run between each repeat?",
+    "When a total appears at two places a < b, the values from place a to place b - 1 add up to 0, and the run has `b - a` values. For the **longest** run you want the earliest place the total has ever been.",
+    "Keep a dictionary from each total to the first place it appeared, starting with total 0 at place 0. For each new total, if it is in the dictionary measure the run back to it; otherwise record the place. Never overwrite a place you have recorded."
+  ],
+  "solution": "def longest_zero_sum(nums):\n    first = {0: 0}\n    total = 0\n    best = 0\n    for k, x in enumerate(nums, 1):\n        total += x\n        if total in first:\n            best = max(best, k - first[total])\n        else:\n            first[total] = k\n    return best\n",
+  "explanation": "**The idea.** With running totals `P[0] = 0` and `P[k]` the sum of the first `k` values, the values between places `a` and `b` add up to `P[b] - P[a]`. That is 0 when the two totals are equal, and the run then has `b - a` values. So the longest zero-sum run is the largest gap between two places with the same total.\n\n**Why the first place.** For a given total, the longest run goes from its earliest place to the current one. If you overwrote the recorded place with a later one, you would measure to a nearer start and get a shorter run. So a total's place is recorded once, when first seen, and never changed.\n\n**Why start with 0.** The total 0 exists at place 0, before any value. It is what lets a run that begins at the first value count.\n\n**Complexity.** One pass with a dictionary lookup per value: O(n) on average. Adding up every run is O(n²).\n\n**Where it is used.** The longest stretch with zero net change, equal numbers of two kinds of events (map one to +1 and the other to -1), and the longest run with a given sum if you look up `total - target` instead.\n\n**Mistakes to avoid.** Overwriting the first place. Starting with an empty dictionary. An off-by-one in the length: it is `b - a`, not `b - a + 1` or `b - a - 1`, when places count the values taken. Keeping the shortest run, or the first one found, instead of the longest."
+}

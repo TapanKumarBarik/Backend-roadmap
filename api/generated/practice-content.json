@@ -7171,6 +7171,447 @@
     }
    ]
   },
+  "hashing-sets-maps-and-lookups": {
+   "title": "Hashing: sets, maps and lookups",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/03-problem-solving-foundations-2/03-introduction-to-hashing/README.md",
+   "description": "How a hash table finds a key in about one look (buckets, collisions, load, resizing, the worst case), sets and maps in Python and JavaScript, what can be a key, and the one-pass patterns of the lecture: counting, first repeating element, two-sum and the running total seen twice.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "A table holds 1,000 keys in 100 buckets with a good spread. About how long is an average chain, and about how many looks does it take to find a key that is there?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1 key, about 1 look"
+      },
+      {
+       "id": "b",
+       "text": "10 keys, about 6 looks"
+      },
+      {
+       "id": "c",
+       "text": "100 keys, about 50 looks"
+      },
+      {
+       "id": "d",
+       "text": "1,000 keys, about 500 looks"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "1,000 keys over 100 buckets is 10 per bucket on average, and finding a key costs its place in the chain. The lecture measures 5,898 looks to find all 1,000 keys once, about 6 each."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which of these cannot be a key of a Python dict?",
+     "options": [
+      {
+       "id": "a",
+       "text": "(1, 2)"
+      },
+      {
+       "id": "b",
+       "text": "\"abc\""
+      },
+      {
+       "id": "c",
+       "text": "[1, 2]"
+      },
+      {
+       "id": "d",
+       "text": "42"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A list can change, so its hash could change while it sits in the table, and Python refuses to hash it and raises a TypeError (the list is unhashable). A tuple of numbers, a string and an integer cannot change."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "In [10, 5, 3, 4, 3, 5, 6], which value is the first repeating element: the repeated value whose first appearance comes earliest?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "10"
+      },
+      {
+       "id": "d",
+       "text": "6"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "5 and 3 both repeat, and the first 5 (index 1) comes before the first 3 (index 2). The value whose second copy comes first is 3, which is a different question."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In the one-pass two-sum, why is the current value stored after the lookup and not before?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A dictionary cannot change while it is being read"
+      },
+      {
+       "id": "b",
+       "text": "To keep the table sorted"
+      },
+      {
+       "id": "c",
+       "text": "It makes the lookup faster"
+      },
+      {
+       "id": "d",
+       "text": "So that a value is never paired with itself, as in [3, 2, 4] with a target of 6"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Stored first, the 3 would look up 6 − 3 = 3, find itself, and report positions 0 and 0. Looked up first, the table holds only values at earlier positions."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "The running totals of [2, 3, −5, 4] are 0, 2, 5, 0, 4. What does the repeated 0 tell you?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The first three values add up to 0"
+      },
+      {
+       "id": "b",
+       "text": "The last value is 0"
+      },
+      {
+       "id": "c",
+       "text": "The list contains a 0"
+      },
+      {
+       "id": "d",
+       "text": "The whole list adds up to 0"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The total is 0 before any value and again after three, so the values between add up to 0: 2 + 3 − 5. The whole list adds up to 4, and none of its values is 0."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Which job is a hash table bad at?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Is this name on the list?"
+      },
+      {
+       "id": "b",
+       "text": "How many times does each word occur?"
+      },
+      {
+       "id": "c",
+       "text": "Give me the smallest key that is at least 50"
+      },
+      {
+       "id": "d",
+       "text": "Which values did I see twice?"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A hash table keeps no useful order, so \"the smallest key at least 50\" needs a sorted structure. The other three are set and map questions."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "A table holds 3,000 keys in 1,000 buckets. What is its load factor, and so about how long is a chain?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0.3, about a third of a key"
+      },
+      {
+       "id": "b",
+       "text": "1,000, every key"
+      },
+      {
+       "id": "c",
+       "text": "30 keys"
+      },
+      {
+       "id": "d",
+       "text": "3, about three keys"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The load factor is keys divided by buckets: 3,000 / 1,000 = 3, the average number of keys in a bucket."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "The keys are 0, 1,000, 2,000 and so on up to 999,000, and the table has 1,000 buckets with bucket = key mod 1,000. What happens?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Each key gets a bucket of its own"
+      },
+      {
+       "id": "b",
+       "text": "Every key lands in bucket 0, and a lookup can take up to 1,000 looks"
+      },
+      {
+       "id": "c",
+       "text": "The table resizes itself and the problem goes away"
+      },
+      {
+       "id": "d",
+       "text": "Nothing: a hash table is always O(1)"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Every multiple of 1,000 leaves remainder 0, so one chain holds all 1,000 keys and finding them all costs 500,500 looks. Doubling the buckets to 2,000 would still put every key in two buckets."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "A table doubles its buckets and inserts every key again when it gets crowded. Why does an insert still cost O(1) on average?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Doubling is free"
+      },
+      {
+       "id": "b",
+       "text": "A resize only moves the keys that collided"
+      },
+      {
+       "id": "c",
+       "text": "A resize costs O(n) but happens only after about n more inserts, so its cost is spread thin"
+      },
+      {
+       "id": "d",
+       "text": "Because the keys are kept sorted"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The Python documentation calls this amortized: an individual operation may be O(n) when the storage is resized, but the cost is spread over many operations."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "In JavaScript, what does `new Map([[[2, 3], 'x']]).get([2, 3])` return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "undefined, because the two arrays are different objects"
+      },
+      {
+       "id": "b",
+       "text": "'x'"
+      },
+      {
+       "id": "c",
+       "text": "null"
+      },
+      {
+       "id": "d",
+       "text": "It throws a TypeError"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A Map compares object keys by identity, not by value, so an equal copy of the array is a different key. Build a string such as `2,3` from the parts, which is equal whenever the parts are."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In Python, `d = {}`, then `d[1] = 'a'` and `d[1.0] = 'b'`. What is `len(d)`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "0"
+      },
+      {
+       "id": "c",
+       "text": "An error: a float cannot be a key"
+      },
+      {
+       "id": "d",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Values that compare equal, such as 1 and 1.0 (and True), are the same key, so the second assignment replaces the first."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How many values are in the common elements of [1, 1, 2, 2, 2] and [2, 2, 1, 3], each shared value counted as many times as it appears in both?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The value 1 occurs twice in the first list and once in the second, so it counts once. The value 2 occurs three times and twice, so it counts twice. The result is [1, 2, 2]. The value 3 is not in the first list."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What is the sum of the distinct values that occur exactly twice in [4, 4, 5, 5, 5, 6, 6]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "10"
+      },
+      {
+       "id": "b",
+       "text": "15"
+      },
+      {
+       "id": "c",
+       "text": "20"
+      },
+      {
+       "id": "d",
+       "text": "−1"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "4 and 6 occur twice; 5 occurs three times, which is not exactly twice. 4 + 6 = 10."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is the length of the longest run of [1, −1, 2, −2, 3] that adds up to 0?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      },
+      {
+       "id": "d",
+       "text": "4"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The totals are 0, 1, 0, 2, 0, 3. The total 0 is first at place 0 and comes back at place 4, so the first four values add up to 0. Overwriting the first place with a later one would find only runs of length 2."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "A \"last seen\" map is used to find the smallest distance between two equal values. What does it give for [2, 7, 3, 7, 7, 2]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      },
+      {
+       "id": "d",
+       "text": "−1"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The 7s are at positions 1, 3 and 4, with gaps 2 and 1, and the 2s are 5 apart. The map keeps the latest place of each value, so the nearest earlier copy is always the one it holds: the smallest gap is 1."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Which hash function for words sends every anagram of a word to the same bucket, whatever the table size?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A polynomial hash with base 31"
+      },
+      {
+       "id": "b",
+       "text": "The sum of the letter codes"
+      },
+      {
+       "id": "c",
+       "text": "The word's position in the dictionary"
+      },
+      {
+       "id": "d",
+       "text": "A random number chosen again for each lookup"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Addition ignores order, so every rearrangement of the same letters has the same sum. A polynomial hash multiplies by a base first, so the position of a letter matters."
+    }
+   ]
+  },
   "http-caching": {
    "title": "HTTP caching",
    "topic": "http",
@@ -25923,6 +26364,58 @@
    "solution": "SELECT name, price\nFROM products\nWHERE price < 20\nORDER BY price, name;\n",
    "explanation": "**The idea.** `WHERE` keeps the rows that satisfy a condition, `SELECT` names the columns to return, and `ORDER BY` sorts: first by `price`, and rows with equal prices by `name` (the second sort key only matters when the first ones are equal).\n\n**Usual mistakes.** `<=` instead of `<` includes the product at exactly 20; `SELECT *` returns columns that were not asked for; with no `ORDER BY` the order of the rows is not defined, even if it looks right today."
   },
+  "check-palindrome-ii": {
+   "title": "Check Palindrome - II",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/03-introduction-to-hashing/README.md",
+   "description": "Decide whether the letters of a string can be rearranged into a palindrome: toggle each letter in a set, and at most one may be left over.",
+   "related": [
+    {
+     "slug": "valid-palindrome",
+     "why": "Checks a string that is already in order; this one asks about any rearrangement."
+    },
+    {
+     "slug": "valid-anagram",
+     "why": "Another question about whether two strings have the same letters."
+    },
+    {
+     "slug": "longest-palindromic-substring",
+     "why": "A harder palindrome problem on the same string."
+    }
+   ],
+   "statement": "Write `can_form_palindrome(s)`. Return `True` if the characters of `s` can be **rearranged** into a palindrome (a string that reads the same forwards and backwards), and `False` if not.\n\n- `1 <= len(s) <= 10**5`, and `s` has only lowercase letters `a` to `z`.\n- You only decide whether a rearrangement exists; you do not build it.\n- The large tests have 100,000 characters.\n\n**Examples**\n\n```python\ncan_form_palindrome(\"carrace\")  # True\ncan_form_palindrome(\"hello\")    # False\ncan_form_palindrome(\"aabb\")     # True\n```\n\n`carrace` can be rearranged into `racecar`. `hello` has the letters h, e and o once each, and only one letter can be in the middle.",
+   "starter": "def can_form_palindrome(s):\n    \"\"\"True if some rearrangement of s reads the same both ways.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\nfrom itertools import permutations\ndef by_permutations(s):\n    \"\"\"The same answer another way: try every rearrangement (only for short strings).\"\"\"\n    return any(p == p[::-1] for p in set(permutations(s)))\nrng = random.Random(11)\nsmall = [\"\".join(rng.choice(\"abc\") for _ in range(rng.randint(1, 7))) for _ in range(300)]",
+    "assert can_form_palindrome(\"carrace\") is True, \"racecar\"",
+    "assert can_form_palindrome(\"hello\") is False, \"h, e and o are left over\"",
+    "assert can_form_palindrome(\"aabb\") is True, \"abba: no letter in the middle\"",
+    "assert can_form_palindrome(\"a\") is True, \"one letter\"",
+    "assert can_form_palindrome(\"ab\") is False",
+    "assert can_form_palindrome(\"aa\") is True",
+    "assert can_form_palindrome(\"aab\") is True, \"aba\"",
+    "assert can_form_palindrome(\"abc\") is False",
+    "assert can_form_palindrome(\"abcabc\") is True",
+    "assert can_form_palindrome(\"abcabcd\") is True, \"d in the middle\"",
+    "assert can_form_palindrome(\"aabbccdde\") is True",
+    "assert can_form_palindrome(\"aabbccddef\") is False, \"e and f\"",
+    "assert can_form_palindrome(\"zyxwv\") is False",
+    "wrong = [s for s in small if can_form_palindrome(s) != by_permutations(s)]",
+    "assert not wrong, f\"{len(wrong)} small strings went wrong, for example {wrong[0]!r}\"",
+    "assert can_form_palindrome(\"a\" * 50_000 + \"b\" * 50_000) is True",
+    "assert can_form_palindrome(\"a\" * 50_000 + \"b\" * 49_999 + \"c\") is False, \"b and c both occur an odd number of times\"",
+    "assert can_form_palindrome(\"a\" * 49_999 + \"b\" * 50_000 + \"a\") is True",
+    "assert can_form_palindrome(\"abcdefghijklmnopqrstuvwxyz\" * 3846 + \"ab\") is False, \"many letters, an odd number of most of them\""
+   ],
+   "hints": [
+    "Write out `racecar` and `abba`. In each, how many letters appear an odd number of times?",
+    "A palindrome is made of matching pairs around a middle, which is empty for an even length and one letter for an odd length. So at most one letter can occur an odd number of times.",
+    "Go through the string with a set. If a letter is not in the set, add it; if it is, remove it. What is left is the letters that occurred an odd number of times. Check that the set holds at most one letter."
+   ],
+   "solution": "def can_form_palindrome(s):\n    odd = set()\n    for c in s:\n        if c in odd:\n            odd.remove(c)\n        else:\n            odd.add(c)\n    return len(odd) <= 1\n",
+   "explanation": "**The idea.** In a palindrome every letter matches a partner on the other side, except possibly one letter in the middle. So a rearrangement exists exactly when at most one letter occurs an odd number of times.\n\n**The toggle.** Instead of counting, keep a set of the letters seen an odd number of times so far. A letter's first appearance adds it, the second removes it, the third adds it again, and so on. When the string ends the set holds exactly the letters with an odd count.\n\n**Complexity.** O(n) for one pass, and the set has at most 26 letters. Trying every rearrangement is n! and only fits strings of a handful of letters.\n\n**Where it is used.** Parity tricks like this one appear in checks that pair things up (matching brackets of one kind, XOR of a list), and in questions of the form \"can these be arranged symmetrically\".\n\n**Mistakes to avoid.** Requiring no odd count at all, which rejects odd-length palindromes such as `aba`. Requiring exactly one, which rejects `abba`. Allowing two. Forgetting the last character."
+  },
   "circuit-breaker": {
    "title": "Circuit Breaker",
    "topic": "caching-and-limits",
@@ -26133,6 +26626,56 @@
    "solution": "def coin_change(coins, amount):\n    unreachable = float(\"inf\")\n    fewest = [0] + [unreachable] * amount      # fewest[a]: fewest coins that make exactly a\n    for a in range(1, amount + 1):\n        for coin in coins:\n            if coin <= a:\n                fewest[a] = min(fewest[a], fewest[a - coin] + 1)\n    return -1 if fewest[amount] == unreachable else fewest[amount]\n",
    "explanation": "**The idea.** Think about the *last* coin of an optimal answer for amount `a`. Whatever it is, the coins before it must make exactly `a - coin`, and with as few coins as possible. So `fewest[a] = 1 + min(fewest[a - coin])` over the coins that fit, with `fewest[0] = 0`. Fill the table from 0 up to `amount`, so each entry only looks at entries that are already filled.\n\n**Impossible amounts.** Start every entry at infinity. `min` then ignores a smaller amount that cannot be made, and an entry that is still infinity at the end means `-1`.\n\n**Why not greedy.** Taking the biggest coin first fails for coins `[1, 3, 4]` and amount 6, and can even get stuck on an amount that can be made (`[5, 4]` and 8). It only works for special coin systems such as real currencies.\n\n**Complexity.** O(amount × number of coins) time and O(amount) space. Plain recursion that does not remember answers is exponential.\n\n**Follow-up.** Counting the *number of ways* to make the amount is the same table with `+=`, with the loop over coins on the outside, so that `3 + 1` and `1 + 3` are not counted as two ways."
   },
+  "colorful-number": {
+   "title": "Colorful Number",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/03-introduction-to-hashing/README.md",
+   "description": "Decide whether a number is colorful: the products of all the contiguous groups of its digits are all different. Keep the products you have seen in a set.",
+   "related": [
+    {
+     "slug": "contains-duplicate",
+     "why": "The same question, \"have I seen this?\", asked of a list of values."
+    },
+    {
+     "slug": "valid-anagram",
+     "why": "Another check that is easy once you count or remember what you have seen."
+    },
+    {
+     "slug": "count-duplicates",
+     "why": "Counts the repeats instead of stopping at the first."
+    }
+   ],
+   "statement": "Write `is_colorful(n)`. A number is **colorful** if the products of all the contiguous groups of its digits are different from each other. A group is one digit or several digits side by side, and the whole number is a group too.\n\n- `0 <= n <= 10**9`, so there are at most 10 digits.\n- A digit 0 makes every group that contains it multiply to 0.\n- Return `True` or `False`.\n\n**Examples**\n\n```python\nis_colorful(3245)  # True\nis_colorful(326)   # False\nis_colorful(7)     # True\n```\n\nFor 3245 the groups are 3, 2, 4, 5 and 3×2 = 6, 2×4 = 8, 4×5 = 20 and 3×2×4 = 24, 2×4×5 = 40 and the whole number, 120: ten different products. For 326 the group 3×2 is 6, and so is the digit 6.",
+   "starter": "def is_colorful(n):\n    \"\"\"True if every group of digits has its own product.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\nfrom math import prod\ndef by_slicing(n):\n    \"\"\"The same answer another way: cut every slice out of the digits, take its product, and look for a repeat.\"\"\"\n    d = [int(c) for c in str(n)]\n    products = [prod(d[i:j]) for i in range(len(d)) for j in range(i + 1, len(d) + 1)]\n    return len(products) == len(set(products))\nrng = random.Random(4)\nmany = [rng.randint(0, 10**9) for _ in range(3000)]",
+    "assert is_colorful(3245), \"the products 3, 2, 4, 5, 6, 8, 20, 24, 40, 120 are all different\"",
+    "assert not is_colorful(326), \"3 * 2 and the digit 6 are both 6\"",
+    "assert is_colorful(7), \"one digit\"",
+    "assert is_colorful(0), \"the digit 0 on its own\"",
+    "assert is_colorful(23)",
+    "assert not is_colorful(22), \"the same digit twice\"",
+    "assert not is_colorful(10), \"the digit 0 and the group 1, 0 both multiply to 0\"",
+    "assert not is_colorful(100)",
+    "assert is_colorful(235)",
+    "assert not is_colorful(236), \"2 * 3 is 6\"",
+    "assert is_colorful(987654321) == by_slicing(987654321)",
+    "assert not is_colorful(10**9), \"a 1 and nine 0s\"",
+    "assert not is_colorful(99)",
+    "wrong = [n for n in range(5000) if is_colorful(n) != by_slicing(n)]",
+    "assert not wrong, f\"{len(wrong)} numbers went wrong, for example {wrong[0]}\"",
+    "wrong = [n for n in many if is_colorful(n) != by_slicing(n)]",
+    "assert not wrong, f\"{len(wrong)} big numbers went wrong, for example {wrong[0]}\""
+   ],
+   "hints": [
+    "List the groups of 326 by hand: 3, 2, 6, then 3×2 and 2×6, then 3×2×6. What is the first product that appears twice?",
+    "You need to remember every product you have made so far and ask, for each new one, \"have I seen this?\". That is a set.",
+    "Take the digits one at a time as the start of a group. From each start, keep a running product as the group grows to the right. Stop as soon as a product is already in the set."
+   ],
+   "solution": "def is_colorful(n):\n    digits = [int(c) for c in str(n)]\n    seen = set()\n    for i in range(len(digits)):\n        product = 1\n        for j in range(i, len(digits)):\n            product *= digits[j]\n            if product in seen:\n                return False\n            seen.add(product)\n    return True\n",
+   "explanation": "**The idea.** The number has at most 10 digits, so it has at most 55 groups. For each group, take the product of its digits and ask whether an earlier group already had that product. \"Have I seen this?\" is what a set answers in one look, so the check costs nothing extra.\n\n**How the groups are made.** Choose where a group starts, `i`, and extend it to the right one digit at a time, `j`. The product of the group from `i` to `j` is the product of the group from `i` to `j - 1` times the next digit, so one running product per start is enough and no group is multiplied out from scratch.\n\n**Complexity.** At most 55 products for 10 digits: O(d²) for d digits, with a set of up to 55 products. A number of 10⁹ has d = 10, so this is tiny; the problem is about the set, not about speed.\n\n**Where it is used.** Remembering what has been produced so far, and stopping at the first repeat, is the pattern behind de-duplication, cycle detection and \"have I processed this id?\" checks.\n\n**Mistakes to avoid.** Adding sums instead of products. Forgetting the groups that end at the last digit, or the whole number. Forgetting that a 0 makes every group that contains it multiply to 0, so a number with two groups containing a 0 (the digit 0 and any group around it) is never colorful."
+  },
   "column-sum": {
    "title": "Column Sum",
    "topic": "arrays-and-hashing",
@@ -26203,6 +26746,57 @@
    ],
    "solution": "def combination_sum(candidates, target):\n    candidates = sorted(candidates)\n    result = []\n    chosen = []\n\n    def build(start, remaining):\n        if remaining == 0:\n            result.append(chosen[:])           # the target is reached exactly: store a copy\n            return\n        for i in range(start, len(candidates)):\n            if candidates[i] > remaining:\n                break                          # sorted: every later candidate is too big as well\n            chosen.append(candidates[i])\n            build(i, remaining - candidates[i])    # i, not i + 1: the same number may be used again\n            chosen.pop()\n\n    build(0, target)\n    return result\n",
    "explanation": "**The idea.** Build a combination one number at a time and keep track of what is left of the target. When nothing is left, record the combination; a number larger than what is left cannot be used. This is backtracking again: choose a number, explore with the smaller remaining target, un-choose it.\n\n**Each combination once.** Choose candidates in the order of the list. After picking `candidates[i]`, only that same number or a later one may follow (`range(start, ...)`, recursing with `i`, not `i + 1`, because reuse is allowed). That builds `[2, 3, 3]` but never `[3, 2, 3]`. If every step could pick any candidate, each combination would come out in all its orders and need removing duplicates afterwards; for target 60 that is billions of orderings.\n\n**Pruning.** Sorting the candidates lets you `break` as soon as one is larger than the remaining target, because all later ones are too. Without sorting, `continue` works too, with a few more checks.\n\n**Complexity.** The number of combinations can be exponential, so the cost follows the size of the answer; pruning keeps the search to branches that can still succeed.\n\n**Follow-up.** If each candidate may be used only once, recurse with `i + 1`; when the list has duplicates, sort it and skip a number equal to the one before it at the same level."
+  },
+  "common-elements": {
+   "title": "Common Elements",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/03-introduction-to-hashing/README.md",
+   "description": "Return the elements two lists share, each as many times as it appears in both, in sorted order: count one list and spend the counts with the other.",
+   "related": [
+    {
+     "slug": "valid-anagram",
+     "why": "Two lists of characters with the same counts, checked with the same kind of table."
+    },
+    {
+     "slug": "contains-duplicate",
+     "why": "The same table of seen values, asked a simpler question."
+    },
+    {
+     "slug": "top-k-frequent-elements",
+     "why": "Another problem you answer from a table of counts."
+    }
+   ],
+   "statement": "Write `common_elements(a, b)`. Return a **sorted** list of the elements the two lists have in common. A value that appears `p` times in `a` and `q` times in `b` appears `min(p, q)` times in the result.\n\n- `0 <= len(a), len(b) <= 10**5` and `-10**9 <= value <= 10**9`.\n- Either list can be empty. Do not change `a` or `b`.\n- The large tests have 100,000 values in each list: checking every value of `a` against every value of `b` is about 10¹⁰ steps.\n\n**Examples**\n\n```python\ncommon_elements([2, 2], [2, 2, 2])  # [2, 2]\ncommon_elements([4, 5], [6, 7])     # []\ncommon_elements([1, 3, 3], [3, 1])  # [1, 3]\n```\n\nIn the first example 2 appears twice in `a` and three times in `b`, so it counts twice. In the third, 3 appears twice in `a` but once in `b`, so it counts once.",
+   "starter": "def common_elements(a, b):\n    \"\"\"The shared elements, each min(count in a, count in b) times, sorted.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\nfrom collections import Counter\ndef by_removing(a, b):\n    \"\"\"The same answer another way: for each value of a, remove one matching value from a copy of b.\"\"\"\n    rest, out = list(b), []\n    for x in a:\n        if x in rest:\n            rest.remove(x)\n            out.append(x)\n    return sorted(out)\ndef by_counter(a, b):\n    return sorted((Counter(a) & Counter(b)).elements())\nrng = random.Random(15)\nsmall = [([rng.randint(0, 5) for _ in range(rng.randint(0, 8))], [rng.randint(0, 5) for _ in range(rng.randint(0, 8))]) for _ in range(500)]\nbig_a = [rng.randint(-1000, 1000) for _ in range(100_000)]\nbig_b = [rng.randint(-1000, 1000) for _ in range(100_000)]",
+    "assert common_elements([2, 2], [2, 2, 2]) == [2, 2], \"2 appears twice in the first list and three times in the second\"",
+    "assert common_elements([1, 3, 3], [3, 1]) == [1, 3], \"3 appears once in the second list\"",
+    "assert common_elements([1, 2, 2, 3], [2, 2, 2, 1]) == [1, 2, 2]",
+    "assert common_elements([4, 5], [6, 7]) == []",
+    "assert common_elements([3, 3, 3], [3]) == [3], \"one copy in the second list\"",
+    "assert common_elements([], [1, 2]) == [], \"an empty list\"",
+    "assert common_elements([1, 2], []) == []",
+    "assert common_elements([], []) == []",
+    "assert common_elements([1, 2, 3], [3, 2, 1]) == [1, 2, 3], \"the result is sorted\"",
+    "assert common_elements([5, 5, 5, 5], [5, 5]) == [5, 5], \"the smaller count wins\"",
+    "assert common_elements([1, 2, 2, 3, 4, 2], [2, 2, 5, 3, 2, 2, 1]) == [1, 2, 2, 2, 3]",
+    "assert common_elements([-3, -3, 0, 7], [7, -3, 0, 0]) == [-3, 0, 7], \"negative values and zero\"",
+    "assert common_elements([10**9, -10**9], [-10**9, 10**9, 10**9]) == [-10**9, 10**9]",
+    "a, b = [3, 1, 2], [2, 3, 1]\ncommon_elements(a, b)",
+    "assert a == [3, 1, 2] and b == [2, 3, 1], \"the lists you were given are left alone\"",
+    "wrong = [(x, y) for x, y in small if common_elements(x, y) != by_removing(x, y)]",
+    "assert not wrong, f\"{len(wrong)} small pairs went wrong, for example {wrong[0]}\"",
+    "assert common_elements(big_a, big_b) == by_counter(big_a, big_b), \"100,000 values in each list\""
+   ],
+   "hints": [
+    "For `[1, 2, 2, 3]` and `[2, 2, 2, 1]`, how many 2s can you pair up between the two lists? What limits it?",
+    "Think of the first list as a bag of values you may spend. Walk through the second list, and for each value, if the bag still has one, take it out and keep the value.",
+    "Build the bag as a dictionary from value to count. Spending a value means `count - 1`; a value with count 0 (or not in the dictionary) cannot be spent. Sort the kept values at the end."
+   ],
+   "solution": "def common_elements(a, b):\n    left = {}\n    for x in a:\n        left[x] = left.get(x, 0) + 1\n    out = []\n    for x in b:\n        if left.get(x, 0) > 0:\n            left[x] -= 1\n            out.append(x)\n    return sorted(out)\n",
+   "explanation": "**The idea.** A value can be shared as many times as it appears in both lists, which is the smaller of its two counts. Count the first list into a dictionary, then walk the second: each value found in the dictionary with a count above 0 is a match, and it spends one count so it cannot be matched again.\n\n**Why spending works.** After `k` matches of a value, the dictionary holds `count - k` for it. Once that reaches 0, further copies in the second list find nothing left. So the number of matches is exactly `min(count in a, count in b)`.\n\n**Complexity.** One pass over each list: O(n + m) on average, plus the sort of the result. Sorting both lists and walking them together costs O((n + m) log) and needs no dictionary; that is the alternative when memory is tight.\n\n**Where it is used.** Finding what two sets of records have in common, merging two lists of ids, and the check inside \"is this an anagram of that\".\n\n**Mistakes to avoid.** Using sets, which lose the counts. Using `max` instead of `min`. Allowing the count to go below 0 by testing `>= 0`. Forgetting to sort the result, or changing the input lists."
   },
   "compare-version-numbers": {
    "title": "Compare Version Numbers",
@@ -30491,6 +31085,59 @@
    "solution": "WITH numbered AS (\n  SELECT customer_id, id, ordered_at,\n         ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY ordered_at, id) AS pos\n  FROM orders\n)\nSELECT c.name AS customer, n.id AS order_id, n.ordered_at\nFROM numbered AS n\nJOIN customers AS c ON c.id = n.customer_id\nWHERE n.pos = 1\nORDER BY c.name;\n",
    "explanation": "**The idea.** Number each customer's orders by date (and by `id` to break a tie) with `ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY ordered_at, id)`; the first order is the row numbered 1. Customers with no orders have no rows to number, so they are not in the result.\n\n**The tempting wrong answer.** `SELECT customer_id, MIN(ordered_at) ... GROUP BY customer_id` gives the first *date* but not the order it belongs to (`id` would be an arbitrary one in the group), and when two orders share the date it cannot say which is first. The window function keeps whole rows.\n\n**Related.** \"Latest row per group\" is the same with `DESC`: the pattern behind \"current address\", \"latest status\" and \"most recent event per user\"."
   },
+  "first-repeating-element": {
+   "title": "First Repeating Element",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/03-introduction-to-hashing/README.md",
+   "description": "Find the repeated value whose first appearance comes earliest, or -1 if nothing repeats: count every value, then scan from the left.",
+   "related": [
+    {
+     "slug": "contains-duplicate",
+     "why": "Asks only whether some value repeats, which a set answers while scanning."
+    },
+    {
+     "slug": "count-duplicates",
+     "why": "Counts the values that repeat, using the same table of counts."
+    },
+    {
+     "slug": "majority-element",
+     "why": "Another question about which value has a large count."
+    },
+    {
+     "slug": "single-number",
+     "why": "The opposite question: the one value that does not repeat."
+    }
+   ],
+   "statement": "Write `first_repeating(nums)`. Return the repeated value whose **first appearance** comes earliest in the list. Return `-1` if no value appears more than once.\n\n- `1 <= len(nums) <= 10**5` and `1 <= nums[i] <= 10**9`.\n- A value repeats if it appears at two or more positions.\n- This is not \"the value whose second copy comes first\": in the first example 3 is repeated first, but 5 is the answer.\n- The large tests have 100,000 values: comparing every pair is about 5 × 10⁹ steps.\n\n**Examples**\n\n```python\nfirst_repeating([10, 5, 3, 4, 3, 5, 6])  # 5\nfirst_repeating([6, 10, 5, 4, 9, 120])   # -1\nfirst_repeating([3, 3])                  # 3\n```\n\nIn the first example 5 first appears at index 1 and 3 at index 2, and both repeat, so the answer is 5.",
+   "starter": "def first_repeating(nums):\n    \"\"\"The repeated value that appears first in the list, or -1.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\ndef by_looking_right(values):\n    \"\"\"The same answer another way: the first position whose value shows up again further right.\"\"\"\n    for i in range(len(values)):\n        if values[i] in values[i + 1:]:\n            return values[i]\n    return -1\ndef by_sorting(values):\n    \"\"\"And another: sort (value, position) pairs, and from each value that appears twice or more keep where it first appeared.\"\"\"\n    pairs = sorted((v, i) for i, v in enumerate(values))\n    best = None\n    for k in range(len(pairs) - 1):\n        if pairs[k][0] == pairs[k + 1][0] and (k == 0 or pairs[k - 1][0] != pairs[k][0]):\n            if best is None or pairs[k][1] < best[0]:\n                best = (pairs[k][1], pairs[k][0])\n    return -1 if best is None else best[1]\nrng = random.Random(8)\nsmall = [[rng.randint(1, 8) for _ in range(rng.randint(1, 9))] for _ in range(500)]\ndistinct = list(range(1, 100_001))\nrng.shuffle(distinct)\nmany = [rng.randint(1, 60_000) for _ in range(100_000)]\nlate = list(range(1, 100_000)) + [1]",
+    "assert first_repeating([10, 5, 3, 4, 3, 5, 6]) == 5, \"3 is the first value to repeat, but 5 appeared first\"",
+    "assert first_repeating([6, 10, 5, 4, 9, 120]) == -1",
+    "assert first_repeating([3, 3]) == 3",
+    "assert first_repeating([1]) == -1, \"one value\"",
+    "assert first_repeating([7, 7, 7]) == 7, \"three copies of one value\"",
+    "assert first_repeating([1, 2, 3, 2, 1]) == 1, \"the first value, repeated at the very end\"",
+    "assert first_repeating([4, 1, 2, 2, 4, 1]) == 4",
+    "assert first_repeating([9, 8, 8, 9, 7, 7]) == 9, \"the second copies come in a different order\"",
+    "assert first_repeating([2, 3, 4, 3, 2]) == 2",
+    "assert first_repeating([10**9, 1, 10**9]) == 10**9, \"a large value\"",
+    "assert first_repeating([5, 6, 7, 8, 9, 5]) == 5",
+    "wrong = [v for v in small if first_repeating(v) != by_looking_right(v)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert first_repeating(distinct) == -1, \"100,000 different values\"",
+    "assert first_repeating(late) == 1, \"the repeat is the last value\"",
+    "assert first_repeating(many) == by_sorting(many), \"100,000 values with many repeats\""
+   ],
+   "hints": [
+    "In `[10, 5, 3, 4, 3, 5, 6]` both 3 and 5 repeat. Which one's **first copy** is earlier in the list?",
+    "Scanning left to right and stopping when you meet a value you have seen finds the value whose second copy comes first, which is a different question. You need to know the **total** count before you decide.",
+    "Count every value in one pass with a dictionary. Then scan the list again from the left, and return the first value whose count is more than 1."
+   ],
+   "solution": "def first_repeating(nums):\n    count = {}\n    for x in nums:\n        count[x] = count.get(x, 0) + 1\n    for x in nums:\n        if count[x] > 1:\n            return x\n    return -1\n",
+   "explanation": "**The idea.** Whether a value repeats depends on the whole list, so first count every value. Then the answer is the first value in list order whose count is more than 1: scanning from the left means the first copy found is the first appearance.\n\n**Two questions that sound alike.** \"The value whose second copy comes first\" is found in one pass with a set, stopping at the first value already in the set. In `[10, 5, 3, 4, 3, 5, 6]` that is 3. \"The repeated value that appeared first\" is 5. This problem asks for the second, so the counts must be complete before the scan.\n\n**Complexity.** Two passes, each of n dictionary operations: O(n) on average. Comparing every pair is O(n²), about 5 × 10⁹ steps for 100,000 values.\n\n**Where it is used.** Counting first and asking questions second is the pattern behind frequency tables, majority and mode questions, and finding the first unique character in a string.\n\n**Mistakes to avoid.** Returning at the first value found twice while scanning. Scanning the counts dictionary instead of the list, which gives an order that is not the list's. Returning 0 when nothing repeats."
+  },
   "fix-aware-vs-naive-datetime": {
    "title": "Fix the Aware vs Naive Datetime",
    "topic": "debugging",
@@ -31694,6 +32341,58 @@
    "solution": "def kmeans(points, k, max_iter=100):\n    centroids = [[float(v) for v in p] for p in points[:k]]\n    labels = None\n    for _ in range(max_iter):\n        new_labels = []\n        for p in points:\n            best, best_distance = 0, None\n            for j, c in enumerate(centroids):\n                distance = sum((a - b) ** 2 for a, b in zip(p, c))\n                if best_distance is None or distance < best_distance:       # strict: a tie keeps the lower index\n                    best, best_distance = j, distance\n            new_labels.append(best)\n        if new_labels == labels:\n            break\n        labels = new_labels\n        for j in range(k):\n            members = [p for p, label in zip(points, labels) if label == j]\n            if members:\n                centroids[j] = [sum(column) / len(members) for column in zip(*members)]\n    return labels, centroids\n",
    "explanation": "**The idea.** Alternate two steps that each can only lower the total squared distance from points to their centroids: *assign* every point to the nearest centroid, then *update* every centroid to the mean of its points (the mean is the point that minimises the sum of squared distances). When the assignment stops changing, so does everything after it, and the algorithm has converged.\n\n**It finds a local optimum, not the best one.** The second test starts from the first `k` points and ends with a clustering that a person would not choose. Real implementations pick the starting centroids with **k-means++** (spread out, chosen with probability proportional to distance) and run several restarts, keeping the one with the smallest total distance.\n\n**Complexity.** O(rounds x n x k x d).\n\n**Usual mistakes.** Letting an empty cluster's centroid become a division by zero (or `(0, 0)`); comparing the centroids instead of the labels to detect convergence (floats); using `<=` so that ties go to the last centroid; modifying the input points.\n\n**Follow-up.** How do you choose `k`? Plot the total squared distance against `k` (the elbow), or use the silhouette score."
   },
+  "k-occurrences": {
+   "title": "K Occurrences",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/03-introduction-to-hashing/README.md",
+   "description": "Sum the distinct values that occur exactly k times in a list, or return -1 if there are none: count the values, then add up the ones with count k.",
+   "related": [
+    {
+     "slug": "count-duplicates",
+     "why": "Another question answered from a table of counts."
+    },
+    {
+     "slug": "top-k-frequent-elements",
+     "why": "Asks for the values with the largest counts, from the same table."
+    },
+    {
+     "slug": "single-number",
+     "why": "The case k = 1 when every other value occurs twice."
+    },
+    {
+     "slug": "majority-element",
+     "why": "Another question about which value has a large count."
+    }
+   ],
+   "statement": "Write `sum_exactly_k(nums, k)`. Return the sum of the **distinct** values that occur exactly `k` times in `nums`, each value counted once. Return `-1` if no value occurs exactly `k` times.\n\n- `1 <= len(nums) <= 10**5`, `0 <= nums[i] <= 10**9` and `1 <= k <= len(nums)`.\n- If the only value that occurs `k` times is 0, the sum is 0, not -1.\n- The large tests have 100,000 values: counting each value with a scan of the list is about 10¹⁰ steps.\n\n**Examples**\n\n```python\nsum_exactly_k([10, 5, 3, 4, 3, 5, 6], 2)  # 8\nsum_exactly_k([10, 5, 3, 4, 3, 5, 6], 3)  # -1\nsum_exactly_k([0, 0], 2)                  # 0\n```\n\nIn the first example 5 and 3 each occur twice, and 5 + 3 = 8. Nothing occurs three times, so the second answer is -1.",
+   "starter": "def sum_exactly_k(nums, k):\n    \"\"\"The sum of the distinct values that occur exactly k times, or -1.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\nfrom itertools import groupby\ndef by_counting_each(values, k):\n    \"\"\"The same answer another way: ask the list how many times each distinct value occurs.\"\"\"\n    hits = [v for v in sorted(set(values)) if values.count(v) == k]\n    return sum(hits) if hits else -1\ndef by_sorting(values, k):\n    \"\"\"And another: sort, and look at the length of each run of equal values.\"\"\"\n    hits = [key for key, group in groupby(sorted(values)) if len(list(group)) == k]\n    return sum(hits) if hits else -1\nrng = random.Random(23)\nsmall = [([rng.randint(0, 6) for _ in range(rng.randint(1, 10))], 0) for _ in range(500)]\nsmall = [(v, rng.randint(1, len(v))) for v, _ in small]\nmany = [rng.randint(0, 40_000) for _ in range(100_000)]",
+    "assert sum_exactly_k([10, 5, 3, 4, 3, 5, 6], 2) == 8, \"5 and 3 occur twice\"",
+    "assert sum_exactly_k([10, 5, 3, 4, 3, 5, 6], 3) == -1, \"nothing occurs three times\"",
+    "assert sum_exactly_k([0, 0], 2) == 0, \"the value 0 occurs twice: the sum is 0, not -1\"",
+    "assert sum_exactly_k([5], 1) == 5",
+    "assert sum_exactly_k([1, 2, 3], 1) == 6, \"every value once\"",
+    "assert sum_exactly_k([4, 4, 4], 3) == 4, \"each value counted once, not once per copy\"",
+    "assert sum_exactly_k([4, 4, 4], 2) == -1, \"more than k does not count\"",
+    "assert sum_exactly_k([4, 4, 5, 5, 5], 2) == 4, \"at least k is not exactly k\"",
+    "assert sum_exactly_k([1, 1, 2, 2, 3], 2) == 3, \"1 + 2\"",
+    "assert sum_exactly_k([7, 7, 0, 0, 9], 2) == 7, \"a zero among the values that occur k times\"",
+    "assert sum_exactly_k([10**9, 10**9], 2) == 10**9",
+    "assert sum_exactly_k([2, 2, 3, 3, 3, 3], 4) == 3",
+    "wrong = [(v, k) for v, k in small if sum_exactly_k(v, k) != by_counting_each(v, k)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "for k in (1, 2, 3, 5, 9):\n    assert sum_exactly_k(many, k) == by_sorting(many, k), f\"100,000 values with k = {k}\""
+   ],
+   "hints": [
+    "In `[10, 5, 3, 4, 3, 5, 6]`, how many times does each distinct value occur? Write it as a table.",
+    "A dictionary from value to count answers \"how many times?\" for every value after one pass. Then you only need to look at the table, not the list.",
+    "Add up the keys whose count is exactly `k`. If there are no such keys, return -1. Be careful to tell \"no values\" from \"the values add up to 0\"."
+   ],
+   "solution": "def sum_exactly_k(nums, k):\n    count = {}\n    for x in nums:\n        count[x] = count.get(x, 0) + 1\n    hits = [x for x, c in count.items() if c == k]\n    return sum(hits) if hits else -1\n",
+   "explanation": "**The idea.** One pass builds a table from each value to how many times it occurs. The answer is then read from the table: the keys whose count is exactly `k`, added up. No value is counted twice because the table has each value once.\n\n**\"None\" and \"0\" are different answers.** The sum of an empty set of values is 0, and so is the sum of the single value 0. The answer `-1` means \"no value occurs `k` times\", so the code tests whether there were any hits, not whether their sum is 0. Writing `sum(hits) or -1` is a classic slip: it turns a real 0 into -1.\n\n**Complexity.** O(n) on average for the pass and O(distinct values) for the sum. Calling `nums.count` for each value is O(n²).\n\n**Where it is used.** Frequency tables are behind histograms, mode and majority questions, and finding the values that are unique or that occur a particular number of times.\n\n**Mistakes to avoid.** Using \"at least k\". Adding the value once for every copy. Returning 0 for \"none\". Confusing the sum with the count of values."
+  },
   "knn-classifier": {
    "title": "K-Nearest Neighbours",
    "topic": "ml-from-scratch",
@@ -31881,6 +32580,62 @@
    ],
    "solution": "class LamportClock:\n    def __init__(self):\n        self.time = 0\n\n    def tick(self):\n        self.time += 1\n        return self.time\n\n    def send(self):\n        # Sending is an event: the stamp is the time after the increment.\n        return self.tick()\n\n    def receive(self, timestamp):\n        # Land after both our own history and the sender's.\n        self.time = max(self.time, timestamp) + 1\n        return self.time\n",
    "explanation": "**The idea.** A Lamport clock is a counter with one promise: if event A could have influenced event B (same process, or a path of messages from A to B), then `time(A) < time(B)`. Local events and sends add one. A receive must land after the send it answers, so it takes the larger of \"what I knew\" and \"what the sender knew\" and adds one. That single rule keeps every cause earlier than its effects.\n\n**What it does not give you.** The promise only runs one way: `time(A) < time(B)` does not mean A caused B. Two unrelated events on different processes just get whatever numbers their clocks hold. To find out whether two events are concurrent you need vector clocks. To get a total order of all events, break ties with the process id and order by `(time, process_id)`.\n\n**Complexity.** O(1) per event and one integer of state per process. Follow-up: a delayed message arrives late and carries an old stamp; which part of `receive` stops it from moving the clock backwards?"
+  },
+  "largest-continuous-sequence-zero-sum": {
+   "title": "Largest Continuous Sequence Zero Sum",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/03-problem-solving-foundations-2/03-introduction-to-hashing/README.md",
+   "description": "Find the length of the longest run of consecutive values that adds up to zero: remember the first place each running total appeared, and measure back to it.",
+   "related": [
+    {
+     "slug": "subarray-sum-equals-k",
+     "why": "Counts the runs with a given sum, a step on from this one."
+    },
+    {
+     "slug": "longest-consecutive-sequence",
+     "why": "Another \"longest run\" problem solved with a table of what you have seen."
+    },
+    {
+     "slug": "even-sum-subarrays",
+     "why": "Another question about the sums of runs, answered from running totals."
+    },
+    {
+     "slug": "two-sum",
+     "why": "Also looks up what it has already passed in a table."
+    }
+   ],
+   "statement": "Write `longest_zero_sum(nums)`. Return the **length** of the longest run of consecutive values of `nums` that adds up to 0. Return `0` if no run adds up to 0.\n\n- `1 <= len(nums) <= 10**5` and `-10**9 <= nums[i] <= 10**9`.\n- A run is one or more consecutive values. A single value 0 is a run of length 1.\n- The large tests have 100,000 values: adding up every run is about 5 × 10⁹ steps.\n\n**Examples**\n\n```python\nlongest_zero_sum([4, -3, 1, 2, -1, 5])  # 3\nlongest_zero_sum([1, 2, 3])             # 0\nlongest_zero_sum([1, -1, 1, -1])        # 4\n```\n\nIn the first example the run -3, 1, 2 adds up to 0 and has 3 values, and no longer run does.",
+   "starter": "def longest_zero_sum(nums):\n    \"\"\"The length of the longest run of consecutive values that sums to 0.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\ndef by_every_run(values):\n    \"\"\"The same answer another way: add up every run and keep the longest that reaches 0.\"\"\"\n    best = 0\n    for i in range(len(values)):\n        total = 0\n        for j in range(i, len(values)):\n            total += values[j]\n            if total == 0:\n                best = max(best, j - i + 1)\n    return best\ndef by_first_and_last(values):\n    \"\"\"And another: a total that appears at places a < b gives a run of length b - a, so take, for each total, its first and last place.\"\"\"\n    totals = [0]\n    for v in values:\n        totals.append(totals[-1] + v)\n    first, last = {}, {}\n    for k, t in enumerate(totals):\n        first.setdefault(t, k)\n        last[t] = k\n    return max(last[t] - first[t] for t in first)\nrng = random.Random(29)\nsmall = [[rng.randint(-4, 4) for _ in range(rng.randint(1, 9))] for _ in range(500)]\npositive = [rng.randint(1, 10**9) for _ in range(100_000)]\nalternating = [1, -1] * 50_000\nwalk = [rng.randint(-3, 3) for _ in range(100_000)]",
+    "assert longest_zero_sum([4, -3, 1, 2, -1, 5]) == 3, \"-3, 1, 2\"",
+    "assert longest_zero_sum([3, 4, -7, 1, 3, 3, 1, -4, 5]) == 4, \"-7, 1, 3, 3\"",
+    "assert longest_zero_sum([1, 2, 3]) == 0",
+    "assert longest_zero_sum([1, -1, 1, -1]) == 4, \"the whole list: keep the first place of each total\"",
+    "assert longest_zero_sum([0]) == 1, \"a single zero\"",
+    "assert longest_zero_sum([5]) == 0",
+    "assert longest_zero_sum([1, -1]) == 2, \"a run that starts at the first value\"",
+    "assert longest_zero_sum([2, 1, -1, 3]) == 2, \"a run in the middle\"",
+    "assert longest_zero_sum([3, 1, 2, -3]) == 3, \"a run that ends at the last value\"",
+    "assert longest_zero_sum([1, 2, -3, 3, -1, 2, -2]) == 3, \"1, 2, -3\"",
+    "assert longest_zero_sum([2, 3, -5, 7]) == 3, \"a run that ends in the middle\"",
+    "assert longest_zero_sum([0, 0, 0]) == 3, \"all zeros\"",
+    "assert longest_zero_sum([-2, 2, 4, -4]) == 4",
+    "assert longest_zero_sum([10**9, -10**9, 5]) == 2, \"large values\"",
+    "wrong = [v for v in small if longest_zero_sum(v) != by_every_run(v)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert longest_zero_sum(positive) == 0, \"100,000 positive values\"",
+    "assert longest_zero_sum(alternating) == 100_000, \"the whole list\"",
+    "assert longest_zero_sum(walk) == by_first_and_last(walk), \"100,000 values in -3 to 3\""
+   ],
+   "hints": [
+    "Write the running totals of `[3, 4, -7, 1, 3, 3, 1, -4, 5]`: 0, 3, 7, 0, 1, 4, 7, 8, 4, 9. Where do totals repeat, and how long is the run between each repeat?",
+    "When a total appears at two places a < b, the values from place a to place b - 1 add up to 0, and the run has `b - a` values. For the **longest** run you want the earliest place the total has ever been.",
+    "Keep a dictionary from each total to the first place it appeared, starting with total 0 at place 0. For each new total, if it is in the dictionary measure the run back to it; otherwise record the place. Never overwrite a place you have recorded."
+   ],
+   "solution": "def longest_zero_sum(nums):\n    first = {0: 0}\n    total = 0\n    best = 0\n    for k, x in enumerate(nums, 1):\n        total += x\n        if total in first:\n            best = max(best, k - first[total])\n        else:\n            first[total] = k\n    return best\n",
+   "explanation": "**The idea.** With running totals `P[0] = 0` and `P[k]` the sum of the first `k` values, the values between places `a` and `b` add up to `P[b] - P[a]`. That is 0 when the two totals are equal, and the run then has `b - a` values. So the longest zero-sum run is the largest gap between two places with the same total.\n\n**Why the first place.** For a given total, the longest run goes from its earliest place to the current one. If you overwrote the recorded place with a later one, you would measure to a nearer start and get a shorter run. So a total's place is recorded once, when first seen, and never changed.\n\n**Why start with 0.** The total 0 exists at place 0, before any value. It is what lets a run that begins at the first value count.\n\n**Complexity.** One pass with a dictionary lookup per value: O(n) on average. Adding up every run is O(n²).\n\n**Where it is used.** The longest stretch with zero net change, equal numbers of two kinds of events (map one to +1 and the other to -1), and the longest run with a given sum if you look up `total - target` instead.\n\n**Mistakes to avoid.** Overwriting the first place. Starting with an empty dictionary. An off-by-one in the length: it is `b - a`, not `b - a + 1` or `b - a - 1`, when places count the values taken. Keeping the shortest run, or the first one found, instead of the longest."
   },
   "largest-number": {
    "title": "Largest Number",
@@ -46427,6 +47182,60 @@
    "solution": "def set_zeroes(matrix):\n    zero_rows = set()\n    zero_cols = set()\n    for r, row in enumerate(matrix):              # pass 1: only look, and note where the zeros are\n        for c, value in enumerate(row):\n            if value == 0:\n                zero_rows.add(r)\n                zero_cols.add(c)\n    for r, row in enumerate(matrix):              # pass 2: only write, judging each cell by the notes\n        for c in range(len(row)):\n            if r in zero_rows or c in zero_cols:\n                row[c] = 0\n",
    "explanation": "**The idea.** Never mix looking with writing. A zero you have just written looks exactly like a zero that was there from the start, so if you clear a row the moment you find a 0, the scan meets your own zeros and spreads them until the whole matrix is 0 (try the first example on paper). Instead:\n\n1. Pass 1 only reads. For every 0, note its row in one set and its column in another.\n2. Pass 2 only writes. Set a cell to 0 if its row or its column is in the notes.\n\n**Complexity.** O(rows × columns) time and O(rows + columns) extra space for the two sets.\n\n**Follow-up: O(1) extra space.** Use the matrix itself as the notes: the first row records \"this column has a zero\" and the first column records \"this row has a zero\". Two booleans remember whether the first row and the first column had a zero of their own. Careful with the order: apply the notes to the inner cells first and to the first row and column last, or you destroy the notes before you have used them.\n\n**Mistakes to avoid.** Marking with a value such as `-1` (negative numbers are legal data). Zeroing only rows or only columns. Rebuilding a new matrix instead of changing the one you were given."
   },
+  "shaggy-and-distances": {
+   "title": "Shaggy and Distances",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/03-introduction-to-hashing/README.md",
+   "description": "Find the smallest distance between two equal values in a list, or -1 if no value repeats: remember the last place each value was seen.",
+   "related": [
+    {
+     "slug": "two-sum",
+     "why": "Also remembers what you passed in a table, and looks up a partner."
+    },
+    {
+     "slug": "good-pair",
+     "why": "Another question about a pair of positions in one list."
+    },
+    {
+     "slug": "contains-duplicate",
+     "why": "Asks only whether any value repeats."
+    },
+    {
+     "slug": "first-missing-positive",
+     "why": "Another question that is easier once the values are looked up by value."
+    }
+   ],
+   "statement": "Write `min_distance(nums)`. Find two **different positions** `i < j` with `nums[i] == nums[j]` and the smallest possible `j - i`, and return that distance. Return `-1` if no value appears twice.\n\n- `1 <= len(nums) <= 10**5` and `-10**9 <= nums[i] <= 10**9`.\n- The distance is the difference of the positions, not of the values.\n- The large tests have 100,000 values: comparing every pair is about 5 × 10⁹ steps.\n\n**Examples**\n\n```python\nmin_distance([1, 2, 1, 4, 5, 4, 4])  # 1\nmin_distance([1, 2, 3])              # -1\nmin_distance([7, 1, 7])              # 2\n```\n\nIn the first example the 1s are 2 apart, the 4s at positions 3, 5 and 6 are 2 and 1 apart, and the smallest is 1.",
+   "starter": "def min_distance(nums):\n    \"\"\"The smallest j - i over positions i < j with equal values, or -1.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\ndef by_all_pairs(values):\n    \"\"\"The same answer another way: look at every pair of positions.\"\"\"\n    best = -1\n    for i in range(len(values)):\n        for j in range(i + 1, len(values)):\n            if values[i] == values[j] and (best == -1 or j - i < best):\n                best = j - i\n    return best\ndef by_sorting(values):\n    \"\"\"And another: sort (value, position) pairs; equal values are then next to each other, in position order.\"\"\"\n    pairs = sorted((v, i) for i, v in enumerate(values))\n    gaps = [pairs[k + 1][1] - pairs[k][1] for k in range(len(pairs) - 1) if pairs[k][0] == pairs[k + 1][0]]\n    return min(gaps) if gaps else -1\nrng = random.Random(5)\nsmall = [[rng.randint(0, 6) for _ in range(rng.randint(1, 9))] for _ in range(500)]\ndistinct = list(range(100_000))\nrng.shuffle(distinct)\nmany = [rng.randint(0, 70_000) for _ in range(100_000)]",
+    "assert min_distance([1, 2, 1, 4, 5, 4, 4]) == 1, \"the two 4s at the end\"",
+    "assert min_distance([1, 2, 3]) == -1",
+    "assert min_distance([7, 1, 7]) == 2",
+    "assert min_distance([5]) == -1, \"one value\"",
+    "assert min_distance([5, 5]) == 1, \"next to each other\"",
+    "assert min_distance([3, 1, 3, 3]) == 1, \"the nearest pair is not the first pair\"",
+    "assert min_distance([4, 9, 9, 4]) == 1, \"the 9s are closer than the 4s\"",
+    "assert min_distance([6, 1, 2, 6, 1, 2]) == 3",
+    "assert min_distance([1, 1, 5, 1]) == 1, \"the last copy is farther than the earlier gap\"",
+    "assert min_distance([-4, 2, -4]) == 2, \"negative values\"",
+    "assert min_distance([8, 3, 8, 3, 8]) == 2",
+    "assert min_distance([2, 7, 7, 7, 2]) == 1",
+    "wrong = [v for v in small if min_distance(v) != by_all_pairs(v)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert min_distance(distinct) == -1, \"100,000 different values\"",
+    "assert min_distance(many) == by_sorting(many), \"100,000 values with many repeats\"",
+    "assert min_distance([1] + list(range(2, 100_000)) + [1]) == 99_999, \"the only repeat is the first and last value\""
+   ],
+   "hints": [
+    "In `[3, 1, 3, 3]` the 3 appears at positions 0, 2 and 3. Which pair of positions gives the smallest distance, and why not the first one?",
+    "For the nearest equal partner of a position, you only need the **closest earlier** copy of the same value. That is the most recent place the value was seen.",
+    "Keep a dictionary from value to the last position it was seen at. At each position, if the value is in the dictionary, `i - last[value]` is a candidate distance: keep the smallest. Then update the dictionary with the new position."
+   ],
+   "solution": "def min_distance(nums):\n    last = {}\n    best = -1\n    for i, x in enumerate(nums):\n        if x in last and (best == -1 or i - last[x] < best):\n            best = i - last[x]\n        last[x] = i\n    return best\n",
+   "explanation": "**The idea.** For each position, the closest earlier position with the same value is the **most recent** one. So one pass is enough: remember, for each value, where it was last seen, and compare the gap to the best so far.\n\n**Why only the last place matters.** If a value was seen at positions p < q and appears again at r, then r - q < r - p, so q is always a better partner for r than p. The dictionary therefore keeps only the latest position and overwrites it each time.\n\n**Complexity.** One pass, with a dictionary lookup per position: O(n) on average. Comparing every pair of positions is O(n²).\n\n**Where it is used.** \"Last seen\" tables answer questions about the gap between repeats: the shortest time between two requests from the same user, the nearest equal pair, and the sliding-window problems that ask whether a value appeared within the last k positions.\n\n**Mistakes to avoid.** Keeping the first position instead of the latest, which measures to a farther copy. Returning the last distance found instead of the smallest. Starting the best at 0, which no distance can beat. Returning 0 instead of -1 when nothing repeats."
+  },
   "shapes-polymorphism": {
    "title": "Shapes: Inheritance and Polymorphism",
    "topic": "oop-and-classes",
@@ -47488,6 +48297,61 @@
    ],
    "solution": "class Student:\n    def __init__(self, name):\n        self.name = name\n        self.grades = {}                 # a new dictionary for every student\n\n    def add_grade(self, subject, mark):\n        if not 0 <= mark <= 100:\n            raise ValueError(\"Mark must be between 0 and 100\")\n        self.grades[subject] = mark\n\n    def average(self):\n        if not self.grades:\n            return 0\n        return round(sum(self.grades.values()) / len(self.grades), 2)\n\n    def best_subject(self):\n        if not self.grades:\n            return None\n        return max(self.grades, key=self.grades.get)     # max keeps the first of equal values\n",
    "explanation": "**The idea.** The object holds a collection (a dictionary) and offers methods that answer questions about it. The dictionary maps subject to mark, so grading a subject again simply overwrites the old mark.\n\n**A new dictionary per student.** `self.grades = {}` is written *inside* `__init__`, so every `Student` gets its own. A very common mistake is to share one dictionary between all students (a class-level attribute, or a mutable default argument like `def __init__(self, name, grades={})`); then adding a grade for one student appears on all of them. The tests at the end check exactly that.\n\n**The details.** `0 <= mark <= 100` reads like the rule. `max(self.grades, key=self.grades.get)` walks the subjects in the order they were first added and keeps the first one with the highest mark, which is the tie rule in the statement (replacing a mark keeps the subject's original place in a dictionary). `round(..., 2)` gives `91.67` for `91.666...`.\n\n**Going further.** The empty cases (`0` and `None`) are decisions the statement makes. Whenever you write a method, ask what it should do when there is nothing to work on."
+  },
+  "sub-array-with-0-sum": {
+   "title": "Sub-array with 0 sum",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/03-problem-solving-foundations-2/03-introduction-to-hashing/README.md",
+   "description": "Decide whether any non-empty run of consecutive values adds up to zero: a running total that appears twice means the values between add up to zero.",
+   "related": [
+    {
+     "slug": "subarray-sum-equals-k",
+     "why": "Counts the runs with a given sum, the next step on the same idea."
+    },
+    {
+     "slug": "even-sum-subarrays",
+     "why": "Another question about the sums of runs, answered from running totals."
+    },
+    {
+     "slug": "two-sum",
+     "why": "Also looks up what it has already passed in a table."
+    },
+    {
+     "slug": "contains-duplicate",
+     "why": "The same \"have I seen this?\" check, applied to running totals."
+    }
+   ],
+   "statement": "Write `has_zero_sum_subarray(nums)`. Return `True` if some **non-empty run of consecutive values** of `nums` adds up to 0, and `False` if not.\n\n- `1 <= len(nums) <= 10**5` and `-10**9 <= nums[i] <= 10**9`.\n- A single value 0 is a run that adds up to 0.\n- The large tests have 100,000 values: adding up every run is about 5 × 10⁹ steps.\n\n**Examples**\n\n```python\nhas_zero_sum_subarray([4, 2, -3, 1, 6])  # True\nhas_zero_sum_subarray([1, 2, 3])         # False\nhas_zero_sum_subarray([2, 3, -5])        # True\n```\n\nIn the first example 2 + (-3) + 1 = 0. In the third the whole list adds up to 0.",
+   "starter": "def has_zero_sum_subarray(nums):\n    \"\"\"True if some non-empty run of consecutive values sums to 0.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\ndef by_every_run(values):\n    \"\"\"The same answer another way: add up every run, one start at a time.\"\"\"\n    for i in range(len(values)):\n        total = 0\n        for j in range(i, len(values)):\n            total += values[j]\n            if total == 0:\n                return True\n    return False\nrng = random.Random(17)\nsmall = [[rng.randint(-4, 4) for _ in range(rng.randint(1, 8))] for _ in range(500)]\npositive = [rng.randint(1, 10**9) for _ in range(100_000)]\nat_the_end = [1] * 99_999 + [-99_999]\nalternating = [5, -5] * 50_000",
+    "assert has_zero_sum_subarray([4, 2, -3, 1, 6]) is True, \"2 + -3 + 1\"",
+    "assert has_zero_sum_subarray([1, 2, 3]) is False",
+    "assert has_zero_sum_subarray([2, 3, -5]) is True, \"the whole list\"",
+    "assert has_zero_sum_subarray([0]) is True, \"a single zero\"",
+    "assert has_zero_sum_subarray([1]) is False, \"a single value that is not zero\"",
+    "assert has_zero_sum_subarray([-1, 1]) is True",
+    "assert has_zero_sum_subarray([5, 0, 5]) is True, \"a zero in the middle\"",
+    "assert has_zero_sum_subarray([1, 2, -3, 4]) is True, \"the run starts at the first value\"",
+    "assert has_zero_sum_subarray([4, 1, 2, -3]) is True, \"the run ends at the last value\"",
+    "assert has_zero_sum_subarray([3, 4, 5, 6]) is False",
+    "assert has_zero_sum_subarray([10**9, -10**9]) is True, \"large values\"",
+    "assert has_zero_sum_subarray([-3, -4, 8]) is False, \"negative values that do not cancel\"",
+    "assert has_zero_sum_subarray([1, -1, 1]) is True",
+    "wrong = [v for v in small if has_zero_sum_subarray(v) != by_every_run(v)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert has_zero_sum_subarray(positive) is False, \"100,000 positive values\"",
+    "assert has_zero_sum_subarray(at_the_end) is True, \"the only run is the whole list\"",
+    "assert has_zero_sum_subarray(alternating) is True"
+   ],
+   "hints": [
+    "Write the running totals of `[4, 2, -3, 1, 6]`: 0, 4, 6, 3, 4, 10. Two of them are equal. What does the run between them add up to?",
+    "The sum of the values between two positions is the difference of the two running totals there. It is 0 exactly when the totals are **equal**. So you are asking whether a running total ever repeats.",
+    "Keep a set of the totals seen so far, starting with the total 0 (the sum of no values yet). For each value, add it to the total, and if the total is already in the set, return `True`; otherwise add it to the set."
+   ],
+   "solution": "def has_zero_sum_subarray(nums):\n    seen = {0}\n    total = 0\n    for x in nums:\n        total += x\n        if total in seen:\n            return True\n        seen.add(total)\n    return False\n",
+   "explanation": "**The idea.** Let `P[k]` be the sum of the first `k` values, with `P[0] = 0`. The values from position `l` to `r` add up to `P[r + 1] - P[l]`, which is 0 exactly when the two running totals are equal. So the question becomes: does any running total appear twice?\n\n**Why the set starts with 0.** The total 0 exists before any value is added. Without it, a run that begins at the first value, such as the whole list `[2, 3, -5]`, would never be found, because its start total, 0, would be missing from the set.\n\n**Complexity.** One pass with a set lookup per value: O(n) on average and O(n) memory. Adding up every run is O(n²).\n\n**Where it is used.** The same repeated-total idea finds a stretch of days with zero net change in a balance, a segment of a signal that cancels, and, with counts instead of a set, every run with a given sum.\n\n**Mistakes to avoid.** Starting with an empty set. Adding the total before checking for it, which finds a \"repeat\" at once. Checking whether the single value or the total is 0, which misses runs in the middle. Using an empty run."
   },
   "subarray-sum-equals-k": {
    "title": "Subarray Sum Equals K",
