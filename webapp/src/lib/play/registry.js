@@ -167,6 +167,18 @@ export const PLAYS = {
   'dutch-flag': {
     kind: 'Step through',
     title: 'Sorting 0s, 1s and 2s in one pass'
+  },
+  'pair-scan': {
+    kind: 'Step through',
+    title: 'Counting pairs from both ends'
+  },
+  'median-lab': {
+    kind: 'Playground',
+    title: 'The cheapest height to aim at'
+  },
+  'subset-roles': {
+    kind: 'Step through',
+    title: 'Largest and smallest of every subset'
   }
 };
 

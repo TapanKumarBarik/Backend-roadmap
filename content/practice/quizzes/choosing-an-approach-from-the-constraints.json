@@ -1,0 +1,441 @@
+{
+  "title": "Problem solving session: choosing an approach from the constraints",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/02-problem-solving-session/README.md",
+  "description": "Reading the limits of a problem to pick an approach, the five-step routine (price the brute force, find what it repeats, test against it), and the mixed problems of the lecture: pairs under a limit, equal heights, a wave array, the largest product of three, the sum over all subsets, and when sorting is the wrong tool.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "The limits are n up to 200,000 and values up to 10⁹, and you must count the pairs with a sum at most T. Which approach fits a budget of about 10⁸ steps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Try every pair"
+        },
+        {
+          "id": "b",
+          "text": "A counting array with one slot for every possible value"
+        },
+        {
+          "id": "c",
+          "text": "Sort, then scan from both ends"
+        },
+        {
+          "id": "d",
+          "text": "Three nested loops"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Every pair is about 2 × 10¹⁰ steps and three nested loops far more. A counting array would need a billion slots. Sorting and scanning is about 200,000 × 18 + 200,000 = 3.8 million steps."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the largest number of looks the two-pointer scan makes on n sorted values?",
+      "options": [
+        {
+          "id": "a",
+          "text": "n − 1"
+        },
+        {
+          "id": "b",
+          "text": "n log₂ n"
+        },
+        {
+          "id": "c",
+          "text": "n(n − 1) / 2"
+        },
+        {
+          "id": "d",
+          "text": "2n"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Every look moves one pointer by one place, and the pointers start n − 1 places apart, so they meet after at most n − 1 looks. The sort before it is the n log n part."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The heights are [1, 1, 1, 9]. What is the fewest +1 or −1 moves that make them all equal?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12"
+        },
+        {
+          "id": "b",
+          "text": "9"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        },
+        {
+          "id": "d",
+          "text": "8"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The median is 1, and the distances to it are 0, 0, 0 and 8: 8 moves. Aiming at the average, 3, would cost 2 + 2 + 2 + 6 = 12."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the smallest wave arrangement (a₀ ≥ a₁ ≤ a₂ ≥ a₃) of [4, 3, 2, 1], in dictionary order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[1, 2, 3, 4]"
+        },
+        {
+          "id": "b",
+          "text": "[2, 1, 4, 3]"
+        },
+        {
+          "id": "c",
+          "text": "[4, 1, 3, 2]"
+        },
+        {
+          "id": "d",
+          "text": "[3, 1, 4, 2]"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Sort to [1, 2, 3, 4] and swap each pair: [2, 1, 4, 3], where 2 ≥ 1 ≤ 4 ≥ 3. [1, 2, 3, 4] is not a wave, and the other two are waves but larger."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the largest product of three of the values in [−4, −3, 1, 2]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "24"
+        },
+        {
+          "id": "b",
+          "text": "−6"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "−24"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The two smallest values and the largest give (−4) × (−3) × 2 = 24. The three largest give only 2 × 1 × (−3) = −6."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "For which problem should you not begin by sorting the values?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Count the pairs with a sum at most T"
+        },
+        {
+          "id": "b",
+          "text": "Find the smallest difference between any two values"
+        },
+        {
+          "id": "c",
+          "text": "Find the largest a[j] − a[i] with i < j"
+        },
+        {
+          "id": "d",
+          "text": "Check whether any value appears twice"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "\"With i < j\" means the order matters, and a sort throws the order away. The other three depend only on which values there are."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How many pairs of [2, 8, 5, 3, 7] have a sum at most 9?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "4"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The pairs are 2 + 3, 2 + 5, 2 + 7 and 3 + 5: 4. The scan finds them as 3 pairs at once for the 2 (hi − lo = 3), then 1 for the 3, in 4 looks."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Your fast solution passes both samples in the statement. What is the strongest next step before you submit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Submit it: the samples passed"
+        },
+        {
+          "id": "b",
+          "text": "Run it against a slow brute force on many small random inputs"
+        },
+        {
+          "id": "c",
+          "text": "Add comments to it"
+        },
+        {
+          "id": "d",
+          "text": "Run it on the largest input only"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Two samples miss most slips, such as `<` where `<=` belongs. A slow, obviously correct version run on hundreds of small random inputs finds the first disagreement and prints the input."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the sum of (largest − smallest) over all the non-empty subsets of [1, 2, 3]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "7"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The subsets {1, 2}, {1, 3}, {2, 3} and {1, 2, 3} give 1, 2, 1 and 2, and the single values give 0: 6. The formula agrees: 1 × (1 − 4) + 2 × (2 − 2) + 3 × (4 − 1) = 6."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the sorted list b of n values, in how many subsets is the value at position i the largest (positions told apart)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2ⁱ"
+        },
+        {
+          "id": "b",
+          "text": "2ⁿ⁻ⁱ"
+        },
+        {
+          "id": "c",
+          "text": "2ⁿ⁻¹⁻ⁱ"
+        },
+        {
+          "id": "d",
+          "text": "n"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It is the largest exactly when it is the highest position in the subset, and the rest is any choice from the i positions before it: 2ⁱ subsets. It is the smallest in 2ⁿ⁻¹⁻ⁱ."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is the average a poor target for making all heights equal?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is usually not a whole number"
+        },
+        {
+          "id": "b",
+          "text": "One very large height drags it away from where most of the heights are"
+        },
+        {
+          "id": "c",
+          "text": "It needs a sort"
+        },
+        {
+          "id": "d",
+          "text": "It is always larger than the median"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The average minimises the sum of squared distances, not of distances, and one outlier pulls it. For [1, 1, 1, 1000] the average, 251, costs 1,499 moves and the median, 1, costs 999."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "With n ≤ 3,000 and a pair question, what is the best first thing to write?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sort, then two pointers"
+        },
+        {
+          "id": "b",
+          "text": "A counting array"
+        },
+        {
+          "id": "c",
+          "text": "A divide-and-conquer solution"
+        },
+        {
+          "id": "d",
+          "text": "The plain double loop"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Every pair is 3,000 × 2,999 / 2 = 4,498,500 steps, which fits the budget easily. A correct short solution beats an unfinished clever one, and it is the checker for any faster version."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a pair count you write `sum < T` where the statement says \"at most T\". What do you lose?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every pair whose sum is above T"
+        },
+        {
+          "id": "b",
+          "text": "The pairs of two equal values"
+        },
+        {
+          "id": "c",
+          "text": "Every pair whose sum is exactly T"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "\"At most\" includes equality. With `<` every pair that sums to exactly T is dropped. Small random tests find this fast, because with small values a sum equal to T comes up often."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the largest product of three of the values in [−6, −5, −4, −3]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "−60"
+        },
+        {
+          "id": "b",
+          "text": "−90"
+        },
+        {
+          "id": "c",
+          "text": "−120"
+        },
+        {
+          "id": "d",
+          "text": "−72"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Every triple has a negative product, so the best is the one closest to zero: the three largest values, (−3) × (−4) × (−5) = −60. The other triples give −72, −90 and −120."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which phrase in a statement most suggests that sorting is the first step?",
+      "options": [
+        {
+          "id": "a",
+          "text": "\"the original positions must be kept\""
+        },
+        {
+          "id": "b",
+          "text": "\"buy first, sell on a later day\""
+        },
+        {
+          "id": "c",
+          "text": "\"for each day i\""
+        },
+        {
+          "id": "d",
+          "text": "\"the smallest arrangement in dictionary order\""
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Sorted order is the smallest arrangement there is, and the rest of the job is to adjust it as little as the rule allows. The other three are about position or order, which a sort destroys."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In JavaScript, `%` of a negative number can be negative. A term of your modular sum is negative. What do you do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use a bigger modulus"
+        },
+        {
+          "id": "b",
+          "text": "Add the modulus back before the last remainder, so the result is not negative"
+        },
+        {
+          "id": "c",
+          "text": "Take the absolute value"
+        },
+        {
+          "id": "d",
+          "text": "Nothing: it is still correct"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "(x % M + M) % M is never negative and is the same number modulo M. The absolute value is a different number, and a negative answer is wrong for a judge that wants 0 to M − 1."
+    }
+  ]
+}

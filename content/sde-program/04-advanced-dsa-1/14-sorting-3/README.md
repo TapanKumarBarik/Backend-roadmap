@@ -17,7 +17,7 @@
 
 | Problem | Kind | Level | |
 |---|---|---|---|
-| Sum the Difference | Code | Medium | *Soon* |
+| Sum the Difference | Code | Medium | [Solve it now](/practice/code/sum-the-difference/) |
 | QuickSort | Code | Easy | *Soon* |
 | Maximum Unsorted Subarray | Code | Medium | *Soon* |
 | Maximum & Minimum Magic | Code | Easy | *Soon* |

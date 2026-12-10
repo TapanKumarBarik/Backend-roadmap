@@ -1,0 +1,57 @@
+{
+  "title": "Pairs Under a Limit",
+  "topic": "two-pointers-and-sliding-window",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/02-problem-solving-session/README.md",
+  "description": "An online-assessment problem: count the pairs of up to 100,000 values whose sum is at most a limit. Every pair is 5 billion steps; sort and scan from both ends.",
+  "related": [
+    {
+      "slug": "count-close-pairs",
+      "why": "Another pair-counting question on a sorted list, with two pointers."
+    },
+    {
+      "slug": "pairs-within-budget",
+      "why": "The same idea with two sorted lists and a table of 4 x 10^10 sums."
+    },
+    {
+      "slug": "good-pair",
+      "why": "Whether any pair has a given sum, answered in one pass with a set."
+    },
+    {
+      "slug": "smallest-gap-pairs",
+      "why": "Another pair question that gets easy after a sort."
+    }
+  ],
+  "statement": "Write `count_pairs_under(nums, limit)`. Count the pairs of positions `i < j` with `nums[i] + nums[j] <= limit`.\n\n- `1 <= len(nums) <= 10**5`, `-10**9 <= nums[i] <= 10**9` and `-2 * 10**9 <= limit <= 2 * 10**9`. Values can repeat.\n- The answer can reach 4,999,950,000, more than a 32-bit integer holds.\n- Do not change `nums`.\n- The large tests have 100,000 values: comparing every pair is about 5 × 10⁹ steps.\n\n**Examples**\n\n```python\ncount_pairs_under([4, 9, 1, 7, 3, 6], 10)   # 9\ncount_pairs_under([5, 5, 5, 5], 10)         # 6\ncount_pairs_under([8, 9, 7, 6, 9], 10)      # 0\n```\n\nIn the first example the nine pairs are 1+3, 1+4, 1+6, 1+7, 1+9, 3+4, 3+6, 3+7 and 4+6, all with a sum of at most 10. A pair is two **positions**, so equal values count: four 5s make 6 pairs.",
+  "starter": "def count_pairs_under(nums, limit):\n    \"\"\"The number of pairs i < j with nums[i] + nums[j] <= limit.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\nfrom bisect import bisect_right\ndef by_trying_every_pair(values, limit):\n    return sum(1 for i in range(len(values)) for j in range(i + 1, len(values)) if values[i] + values[j] <= limit)\ndef by_binary_search(values, limit):\n    \"\"\"The same answer another way: for each value, binary-search how many later sorted values still fit.\"\"\"\n    b = sorted(values)\n    return sum(max(0, bisect_right(b, limit - b[i], i + 1) - (i + 1)) for i in range(len(b)))\nrng = random.Random(55)\nsmall = [([rng.randint(0, 9) for _ in range(rng.randint(1, 8))], rng.randint(0, 18)) for _ in range(500)]\nsigned = [([rng.randint(-10, 10) for _ in range(rng.randint(1, 8))], rng.randint(-20, 20)) for _ in range(300)]\nmany = [rng.randint(-10**9, 10**9) for _ in range(100_000)]",
+    "assert count_pairs_under([4, 9, 1, 7, 3, 6], 10) == 9",
+    "assert count_pairs_under([5, 5, 5, 5], 10) == 6, \"equal values: pairs of positions\"",
+    "assert count_pairs_under([8, 9, 7, 6, 9], 10) == 0, \"nothing fits\"",
+    "assert count_pairs_under([3, 1, 2, 2, 1], 10) == 10, \"everything fits: 5 * 4 / 2\"",
+    "assert count_pairs_under([2, 8, 5, 3, 7], 9) == 4",
+    "assert count_pairs_under([1], 5) == 0, \"one value: no pair\"",
+    "assert count_pairs_under([2, 7], 9) == 1, \"a sum equal to the limit counts\"",
+    "assert count_pairs_under([2, 7], 8) == 0, \"one more than the limit does not\"",
+    "assert count_pairs_under([-5, -3, 0, 4, 7], 2) == 6, \"negative values\"",
+    "assert count_pairs_under([9, 1, 6, 4, 8, 3, 5], 11) == 13, \"unsorted input\"",
+    "assert count_pairs_under([10**9] * 4, 2 * 10**9) == 6, \"the largest values\"",
+    "assert count_pairs_under([10**9] * 4, 2 * 10**9 - 1) == 0",
+    "kept = [4, 9, 1, 7, 3, 6]\ncount_pairs_under(kept, 10)",
+    "assert kept == [4, 9, 1, 7, 3, 6], \"the list you were given is left alone\"",
+    "wrong = [(v, t) for v, t in small + signed if count_pairs_under(v, t) != by_trying_every_pair(v, t)]",
+    "assert not wrong, f\"{len(wrong)} small cases went wrong, for example {wrong[0]}\"",
+    "assert count_pairs_under(many, 0) == by_binary_search(many, 0), \"100,000 values, about half the pairs fit\"",
+    "assert count_pairs_under(many, 2 * 10**9) == 4_999_950_000, \"100,000 values, every pair fits\"",
+    "assert count_pairs_under(many, -2 * 10**9) == by_binary_search(many, -2 * 10**9), \"100,000 values, almost no pair fits\"",
+    "assert count_pairs_under(many, 10**8) == by_binary_search(many, 10**8)"
+  ],
+  "hints": [
+    "Trying every pair is n(n - 1) / 2 sums. What does it repeat? If a[i] plus some value is already within the limit, what do you know about a[i] plus every smaller value?",
+    "Sort a copy and put one pointer at each end, `lo` and `hi`. If `b[lo] + b[hi]` is within the limit, then `b[lo]` fits with every value from `lo + 1` to `hi`: add `hi - lo` pairs at once and move `lo` right. Otherwise `b[hi]` is too big for the smallest value in play: move `hi` left.",
+    "Every step moves a pointer, so the scan makes at most `n - 1` steps. Count the answer in a 64-bit-safe way (Python needs nothing special) and do not change the list you were given."
+  ],
+  "solution": "def count_pairs_under(nums, limit):\n    b = sorted(nums)\n    lo, hi, count = 0, len(b) - 1, 0\n    while lo < hi:\n        if b[lo] + b[hi] <= limit:\n            count += hi - lo        # b[lo] fits with b[lo + 1 .. hi]\n            lo += 1\n        else:\n            hi -= 1                 # b[hi] is too big for everyone left\n    return count\n",
+  "explanation": "**The idea.** Comparing every pair is about n² / 2 sums, 5 × 10⁹ for 100,000 values. The repeated work is that for each value it adds the same value again and again, when in sorted order the partners that fit are a block. Sort a copy and put a pointer at each end.\n\n**The scan.** Look at `b[lo] + b[hi]`. If it is within the limit, every value from `lo + 1` up to `hi` is at most `b[hi]`, so each of them also fits with `b[lo]`: that is `hi - lo` pairs, counted at once. `b[lo]` is finished (values to the right of `hi` were thrown out earlier, and were too big for a value no larger than `b[lo]`), so `lo` moves right. If the sum is over the limit, `b[hi]` is too big even for the smallest value in play, so it fits with nobody left, and `hi` moves left. Each step finishes one value, so the scan makes at most `n - 1` steps.\n\n**Positions, not values.** The answer counts pairs of positions, so equal values are fine: four 5s with limit 10 make 3 + 2 + 1 = 6 pairs. And the count itself can reach n(n - 1) / 2, about 5 × 10⁹, which is more than 32 bits.\n\n**Complexity.** O(n log n) for the sort, then an O(n) scan: O(n log n) time, O(n) extra memory for the sorted copy. If the values were small (say at most 100) a counting array with running totals would do it in O(n + V).\n\n**Where it is used.** Counting the pairs within a budget, a time window or a tolerance is the standard use of two pointers on a sorted list: the pairs of prices under a budget, the pairs of readings close enough to merge.\n\n**Mistakes to avoid.** Comparing every pair. Using `<` where `<=` belongs, which loses every pair whose sum equals the limit. Adding 1 for each fitting pair instead of `hi - lo`. Moving the wrong pointer. A 32-bit counter. Sorting `nums` in place when the statement says not to."
+}

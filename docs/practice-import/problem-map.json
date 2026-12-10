@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 655,
-    "exists": 105
+    "todo": 653,
+    "exists": 107
   },
   "problems": [
     {
@@ -1409,8 +1409,8 @@
       "companies": [],
       "description": "Return the sum of (max - min) over all subsequences of the array, modulo 1e9+7.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "sum-the-difference",
+      "status": "exists"
     },
     {
       "slug": "time-to-equality",
@@ -1461,8 +1461,8 @@
       "companies": [],
       "description": "Rearrange the array into a wave form a1 >= a2 <= a3 >= a4 ..., lexicographically smallest.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "wave-array",
+      "status": "exists"
     },
     {
       "slug": "window-string",

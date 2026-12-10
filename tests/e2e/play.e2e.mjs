@@ -430,6 +430,51 @@ test('lecture 17: the three sorts count what the lecture prints, the comparator 
   await context.close();
 });
 
+test('lecture 18: the scan counts 9 pairs in 5 looks, the cheapest height is the median and not the average, and each value is the largest of 2^i subsets', async () => {
+  const { context, page } = await open();
+  const scan = await piece(page, 'pair-scan');
+  assert.match(await scan.locator('.lec-step__caption').innerText(), /The list is sorted\. A pair is allowed when its sum is at most 10/);
+  assert.match(await finish(page, scan), /The pointers have met: 9 pairs in 5 comparisons\. Trying every pair would take 15\./);
+  await scan.getByRole('button', { name: 'Four equal' }).click();
+  assert.match(await finish(page, scan), /6 pairs in 3 comparisons/, 'four equal values: 3 + 2 + 1');
+  await scan.getByRole('button', { name: 'Nothing fits' }).click();
+  assert.match(await finish(page, scan), /0 pairs in 4 comparisons/);
+  await scan.getByRole('button', { name: "The lecture's six" }).click();
+  await scan.locator('input.lec-input').fill('5');
+  assert.match(await finish(page, scan), /2 pairs in 5 comparisons/, 'a smaller limit on the same list');
+
+  const heights = await piece(page, 'median-lab');
+  const total = () => heights.locator('.ar__meter .ar__n').innerText();
+  assert.equal(await total(), '20', 'the target starts on the lowest height, 1: 6 + 0 + 8 + 3 + 3');
+  await heights.getByRole('button', { name: 'Go to the median' }).click();
+  assert.equal(await total(), '11');
+  assert.match(await heights.locator('.md__note').first().innerText(), /This target is as cheap as it gets: 11 moves\./);
+  await heights.getByRole('button', { name: 'Four heights' }).click();
+  await heights.locator('input[type="range"]').fill('3');
+  assert.equal(await total(), '14');
+  assert.match(await heights.locator('.md__note').first().innerText(), /costs 2 moves more than the cheapest/);
+  await heights.locator('input[type="range"]').fill('8');
+  assert.equal(await total(), '12', 'every target from 4 to 8 costs the same');
+  await heights.getByRole('button', { name: 'One far away' }).click();
+  await heights.getByRole('button', { name: 'Go to the average' }).click();
+  assert.equal(await total(), '1,499', 'the average, 251, drags toward the far height');
+  assert.match(await heights.locator('.md__note--quiet').innerText(), /costs 1,499 moves, 500 more than the median/);
+  await heights.getByRole('button', { name: 'Go to the median' }).click();
+  assert.equal(await total(), '999');
+
+  const roles = await piece(page, 'subset-roles');
+  assert.equal(await roles.locator('.sr__chip').count(), 7, 'three values have seven non-empty subsets');
+  assert.match(await roles.locator('.lec-step__caption').innerText(), /3 values have 7 non-empty subsets/);
+  await roles.getByRole('button', { name: 'Next →' }).click();
+  assert.match(await roles.locator('.lec-step__caption').innerText(), /1 is the largest in 1 subset: it may take any of the 0 smaller values, or none, which is 2⁰\. It is the smallest in 4: any of the 2 larger values, which is 2²\. It adds 1 × 1 − 1 × 4 = -3\./);
+  assert.match(await finish(page, roles), /The total is 6, the same as adding up/);
+  assert.equal(await roles.locator('.sr__chip.is-max, .sr__chip.is-both').count(), 4, 'the value 3 is the largest of 4 subsets');
+  await roles.getByRole('button', { name: 'Four values' }).click();
+  assert.equal(await roles.locator('.sr__chip').count(), 15);
+  assert.match(await finish(page, roles), /The total is 51,/);
+  await context.close();
+});
+
 test('a crawler, who runs no script, gets every piece of every lecture as a captioned frame with its sentence (the browser bundle leaves the sentences out, so this reads the served page)', async () => {
   // The browser's own requests, not Node's fetch (which can fail to reach "localhost" where only one of its two addresses is served).
   const requests = await browser.newContext();

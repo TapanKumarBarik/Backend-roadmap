@@ -17,7 +17,7 @@
 
 | Problem | Kind | Level | |
 |---|---|---|---|
-| Wave Array | Code | Easy | *Soon* |
+| Wave Array | Code | Easy | [Solve it now](/practice/code/wave-array/) |
 | Kth Smallest Element | Code | Easy | *Soon* |
 | Array with consecutive elements | Code | Very Easy | [Solve it now](/practice/code/array-with-consecutive-elements/) |
 | Chocolate Distribution | Code | Easy | *Soon* |

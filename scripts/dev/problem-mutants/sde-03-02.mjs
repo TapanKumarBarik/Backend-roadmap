@@ -1,0 +1,58 @@
+// Mutants for the SDE Program's track 03, lecture 18 problems (scripts/dev/problem-sources/sde-03-02-problem-solving-session.py).
+// Each is [name, text found exactly once in the solution, what it becomes]; every one must fail some test. None of them is a slow but
+// correct version: those fail only by running out of time, which says nothing about the tests.
+export default {
+  'maximum-product-of-three': [
+    ['only the three largest', 'return max(b[-1] * b[-2] * b[-3], b[0] * b[1] * b[-1])', 'return b[-1] * b[-2] * b[-3]'],
+    ['only the two smallest and the largest', 'return max(b[-1] * b[-2] * b[-3], b[0] * b[1] * b[-1])', 'return b[0] * b[1] * b[-1]'],
+    ['the three smallest, not the largest', 'max(b[-1] * b[-2] * b[-3],', 'max(b[0] * b[1] * b[2],'],
+    ['the smaller candidate', 'return max(', 'return min('],
+    ['two smallest and the second largest', 'b[0] * b[1] * b[-1])', 'b[0] * b[1] * b[-2])'],
+    ['the smallest and the two largest', 'b[0] * b[1] * b[-1])', 'b[0] * b[-1] * b[-2])'],
+    ['not sorted', 'b = sorted(nums)', 'b = list(nums)'],
+    ['changes the list it was given', 'b = sorted(nums)', 'nums.sort()\n    b = nums'],
+  ],
+  'wave-array': [
+    ['not sorted', 'b = sorted(nums)', 'b = list(nums)'],
+    ['sorted the wrong way round', 'b = sorted(nums)', 'b = sorted(nums, reverse=True)'],
+    ['no swaps', 'b[i], b[i + 1] = b[i + 1], b[i]', 'pass'],
+    ['swaps start at the second place', 'range(0, len(b) - 1, 2)', 'range(1, len(b) - 1, 2)'],
+    ['misses the last pair', 'range(0, len(b) - 1, 2)', 'range(0, len(b) - 2, 2)'],
+    ['swaps overlapping pairs', 'range(0, len(b) - 1, 2)', 'range(0, len(b) - 1)'],
+    ['changes the list it was given', 'b = sorted(nums)', 'nums.sort()\n    b = nums'],
+  ],
+  'equal-heights': [
+    ['the average', 'target = b[len(b) // 2]', 'target = sum(b) // len(b)'],
+    ['the smallest height', 'target = b[len(b) // 2]', 'target = b[0]'],
+    ['the largest height', 'target = b[len(b) // 2]', 'target = b[-1]'],
+    ['one place before the middle', 'target = b[len(b) // 2]', 'target = b[len(b) // 2 - 1]'],
+    ['the middle of the unsorted list', 'b = sorted(heights)', 'b = list(heights)'],
+    ['no absolute value', 'abs(x - target)', '(x - target)'],
+    ['squared distances', 'abs(x - target)', '(x - target) ** 2'],
+    ['half the heights', 'for x in b)', 'for x in b[:len(b) // 2])'],
+    ['changes the list it was given', 'b = sorted(heights)', 'heights.sort()\n    b = heights'],
+  ],
+  'pairs-under-a-limit': [
+    ['strictly under the limit', 'if b[lo] + b[hi] <= limit:', 'if b[lo] + b[hi] < limit:'],
+    ['one pair for every fit', 'count += hi - lo', 'count += 1'],
+    ['one pair too many', 'count += hi - lo', 'count += hi - lo + 1'],
+    ['one pair too few', 'count += hi - lo', 'count += hi - lo - 1'],
+    ['ordered pairs', 'count += hi - lo', 'count += 2 * (hi - lo)'],
+    ['moves lo on a miss', 'hi -= 1', 'lo += 1'],
+    ['stops one look early', 'while lo < hi:', 'while lo < hi - 1:'],
+    ['adds the two smallest instead of the two ends', 'if b[lo] + b[hi] <= limit:', 'if b[lo] + b[lo + 1] <= limit:'],
+    ['not sorted', 'b = sorted(nums)', 'b = list(nums)'],
+    ['changes the list it was given', 'b = sorted(nums)', 'nums.sort()\n    b = nums'],
+  ],
+  'sum-the-difference': [
+    ['only the maxima', 'total += v * (power[i] - power[n - 1 - i])', 'total += v * power[i]'],
+    ['only the minima', 'total += v * (power[i] - power[n - 1 - i])', 'total += v * power[n - 1 - i]'],
+    ['the two roles swapped', 'total += v * (power[i] - power[n - 1 - i])', 'total += v * (power[n - 1 - i] - power[i])'],
+    ['not sorted', 'b = sorted(nums)', 'b = list(nums)'],
+    ['no modulus', 'return total % MOD', 'return total'],
+    ['the wrong exponent for the minima', 'power[n - 1 - i])', 'power[n - 2 - i])'],
+    ['powers of three', 'power[i - 1] * 2 % MOD', 'power[i - 1] * 3 % MOD'],
+    ['the powers start at 2', 'power = [1] * n', 'power = [2] * n'],
+    ['changes the list it was given', 'b = sorted(nums)', 'nums.sort()\n    b = nums'],
+  ],
+};

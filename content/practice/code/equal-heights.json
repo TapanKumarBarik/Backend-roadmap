@@ -1,0 +1,55 @@
+{
+  "title": "Equal Heights",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/02-problem-solving-session/README.md",
+  "description": "Make every height equal with the fewest +1 or -1 moves: the best target is the median, which pairing the smallest with the largest proves; the average is the wrong target.",
+  "related": [
+    {
+      "slug": "time-to-equality",
+      "why": "The easier version of making values equal, with one kind of move."
+    },
+    {
+      "slug": "minimum-absolute-difference",
+      "why": "Another answer you read off a sorted list."
+    },
+    {
+      "slug": "kth-largest-element",
+      "why": "The median is a k-th value; sorting is one way to find it."
+    },
+    {
+      "slug": "elements-removal",
+      "why": "Another cost minimised by sorting and an exchange argument."
+    }
+  ],
+  "statement": "Write `fewest_moves(heights)`. One move changes the height of one item by exactly 1, up or down. Return the fewest moves that make all the heights equal, to any height you like.\n\n- `1 <= len(heights) <= 10**5` and `0 <= heights[i] <= 10**9`.\n- The answer can reach about 5 × 10¹³. Do not change `heights`.\n- The large tests have 100,000 heights: trying every target height up to 10⁹ is hopeless.\n\n**Examples**\n\n```python\nfewest_moves([7, 1, 9, 4, 4])   # 11\nfewest_moves([2, 10, 4, 8])     # 12\nfewest_moves([1, 1, 1, 1000])   # 999\n```\n\nIn the first example the target 4 costs 3 + 3 + 5 + 0 + 0 = 11. In the third, the average, 251, costs 1,499, much more than the target 1.",
+  "starter": "def fewest_moves(heights):\n    \"\"\"The fewest +1/-1 moves that make every height equal.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\ndef by_trying_every_target(values):\n    return min(sum(abs(v - t) for v in values) for t in range(min(values), max(values) + 1))\ndef by_pair_gaps(values):\n    \"\"\"The same answer another way: pair the smallest with the largest, and so on; each pair needs its gap.\"\"\"\n    b = sorted(values)\n    return sum(b[len(b) - 1 - i] - b[i] for i in range(len(b) // 2))\nrng = random.Random(44)\nsmall = [[rng.randint(0, 25) for _ in range(rng.randint(1, 9))] for _ in range(400)]\nmany = [rng.randint(0, 10**9) for _ in range(100_000)]\noutlier = [1] * 99_999 + [10**9]",
+    "assert fewest_moves([7, 1, 9, 4, 4]) == 11",
+    "assert fewest_moves([2, 10, 4, 8]) == 12, \"an even count: any target between the middle two\"",
+    "assert fewest_moves([1, 1, 1, 1000]) == 999, \"the average would be far worse\"",
+    "assert fewest_moves([5]) == 0, \"one height\"",
+    "assert fewest_moves([1, 2]) == 1",
+    "assert fewest_moves([3, 3, 3]) == 0, \"already equal\"",
+    "assert fewest_moves([4, 12, 7, 5, 9]) == 12",
+    "assert fewest_moves([6, 2, 9, 4, 14, 3]) == 20",
+    "assert fewest_moves([1, 1, 1, 9]) == 8",
+    "assert fewest_moves([0, 10**9]) == 10**9, \"the largest values\"",
+    "assert fewest_moves([9, 7, 5, 3, 1]) == 12, \"unsorted, descending\"",
+    "assert fewest_moves([100, 1, 1, 1, 1]) == 99",
+    "kept = [7, 1, 9, 4, 4]\nfewest_moves(kept)",
+    "assert kept == [7, 1, 9, 4, 4], \"the list you were given is left alone\"",
+    "wrong = [v for v in small if fewest_moves(v) != by_trying_every_target(v)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert fewest_moves(many) == by_pair_gaps(many), \"100,000 random heights\"",
+    "assert fewest_moves(outlier) == 10**9 - 1, \"100,000 heights, one of them huge\""
+  ],
+  "hints": [
+    "Try the target heights on a small list by hand and look at how the total moves as the target moves. Where is it lowest? What happens to the total when you move the target one step toward the middle of the list?",
+    "Pair the smallest height with the largest, the second smallest with the second largest, and so on. For any target, each pair costs at least the gap between its two heights, and exactly that when the target lies between them. A target in the middle lies between every pair.",
+    "So the best target is the **median**: sort a copy and take the value at index `len // 2`. The answer is the sum of the distances from every height to it. (The average is not the right target: a very large height drags it.)"
+  ],
+  "solution": "def fewest_moves(heights):\n    b = sorted(heights)\n    target = b[len(b) // 2]          # the median\n    return sum(abs(x - target) for x in b)\n",
+  "explanation": "**The idea.** The slow way tries every target from the smallest height to the largest and adds up the distances: O(n × range), hopeless for heights up to 10⁹. But the total has a simple shape, and its lowest point is the **median**.\n\n**Why the median.** Sort the heights and pair the smallest with the largest, the second smallest with the second largest, and so on (with an odd count the middle one is left alone). For any target `t` and any pair `a <= b`, the two heights together cost `|a - t| + |b - t|`, which is at least `b - a`, with equality exactly when `t` is between `a` and `b`. So every target costs at least the sum of the pair gaps. The median lies between the heights of every pair, so it costs exactly that sum. That is the minimum. With an even count, every target from the lower middle value to the upper one costs the same, so either middle value is fine.\n\n**Why not the average.** The average minimises the sum of the *squares* of the distances, not the sum of the distances, and one very large height drags it away from the rest. For `[1, 1, 1, 1000]` the average, rounded, is 251 and costs 1,499 moves; the median, 1, costs 999.\n\n**Complexity.** O(n log n) for the sort, then one pass: O(n log n) time and O(n) extra memory for the sorted copy. (The middle value can also be found without a full sort, as you will see with quick select.) The answer can reach about 5 × 10¹³, which needs more than 32 bits.\n\n**Where it is used.** The median is the best single value to represent a set when the cost is the distance: the best place for one warehouse on a straight road is the median of the customers. Reporting the median instead of the average for response times is the same idea.\n\n**Mistakes to avoid.** Aiming at the average. Taking the middle of the unsorted list. Forgetting the absolute value. Sorting `heights` in place when the statement says not to. Using a 32-bit integer for the total."
+}

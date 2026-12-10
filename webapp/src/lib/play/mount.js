@@ -12,7 +12,8 @@ const SHEETS = {
   prefix: () => import('../../styles/play-prefix.css'),
   matrix: () => import('../../styles/play-matrix.css'),
   maths: () => import('../../styles/play-maths.css'),
-  sorting: () => import('../../styles/play-sorting.css')
+  sorting: () => import('../../styles/play-sorting.css'),
+  approach: () => import('../../styles/play-approach.css')
 };
 
 /**

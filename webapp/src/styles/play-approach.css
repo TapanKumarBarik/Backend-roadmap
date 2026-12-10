@@ -1,0 +1,59 @@
+/* The pieces of the problem-solving session (lecture 18). The cells, meters, chips and buttons are in play-pieces.css; this file is only what these pieces add. */
+
+#content .lec-play .sc,
+#content .lec-play .md,
+#content .lec-play .sr { display: grid; gap: 12px; }
+
+/* legends: a small square in the colour of the cell or chip it names */
+#content .lec-play .sc__legend,
+#content .lec-play .sr__legend,
+#content .lec-play .md__keys { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; font: 600 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .sc__key,
+#content .lec-play .sr__key,
+#content .lec-play .md__key { display: inline-flex; align-items: center; gap: 6px; }
+#content .lec-play .sc__swatch,
+#content .lec-play .sr__swatch,
+#content .lec-play .md__swatch { display: inline-block; flex: none; box-sizing: border-box; width: 16px; height: 16px; background: var(--bg-raised); border: 2px solid var(--border-strong); }
+#content .lec-play .sc__swatch.is-now { background: var(--area-tint); border-color: var(--area); box-shadow: inset 0 0 0 1px var(--area); }
+#content .lec-play .sc__swatch.is-hit { background: var(--area); border-color: var(--area); }
+#content .lec-play .sc__swatch.is-range { background: var(--area-tint); border-color: var(--area); }
+#content .lec-play .sc__swatch.is-gone { opacity: .5; }
+
+/* the subsets of the sorted values */
+#content .lec-play .sr__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+#content .lec-play .sr__chip { padding: 3px 8px; background: var(--bg-raised); border: 2px solid var(--border); color: var(--fg-muted); font: 700 13px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#content .lec-play .sr__chip.is-max,
+#content .lec-play .sr__swatch.is-max { background: var(--area); border-color: var(--area); color: var(--area-fg); }
+#content .lec-play .sr__chip.is-min,
+#content .lec-play .sr__swatch.is-min { background: var(--area-tint); border-color: var(--area); color: var(--fg); }
+#content .lec-play .sr__chip.is-both,
+#content .lec-play .sr__swatch.is-both { background: var(--area); border-color: var(--area); color: var(--area-fg); box-shadow: inset 0 0 0 2px var(--bg-raised); }
+
+/* the heights, their distance to the target, and the cost curve */
+#content .lec-play .md__slide { display: flex; align-items: center; gap: 14px; font-family: var(--sans); text-transform: none; letter-spacing: 0; }
+#content .lec-play .md__slide input { width: min(300px, 62vw); height: 28px; margin: 0; accent-color: var(--area); }
+#content .lec-play .md__t { min-width: 5ch; font: 800 17px var(--mono); color: var(--fg); font-variant-numeric: tabular-nums; }
+#content .lec-play .md__rows { display: grid; gap: 6px; }
+#content .lec-play .md__row { display: grid; grid-template-columns: 5ch minmax(0, 1fr) 6ch; align-items: center; gap: 10px; }
+#content .lec-play .md__hint { margin: 0; font: 600 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .md__h { font: 800 14px var(--mono); color: var(--fg); text-align: right; font-variant-numeric: tabular-nums; }
+#content .lec-play .md__d { font: 700 13px var(--mono); color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+#content .lec-play .md__track { display: block; height: 16px; background: var(--bg-sunken); border: 1px solid var(--border); }
+#content .lec-play .md__bar { display: block; height: 100%; width: 0; background: var(--area); }
+#content .lec-play .md__curve { display: grid; gap: 6px; }
+#content .lec-play .md__svg { display: block; width: 100%; max-width: 560px; height: auto; background: var(--bg-sunken); border: 1px solid var(--border); }
+#content .lec-play .md__line { fill: none; stroke: var(--fg-muted); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+#content .lec-play .md__best { stroke: var(--area); stroke-width: 6; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+#content .lec-play .md__at { stroke: var(--fg); stroke-width: 1.5; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+#content .lec-play .md__dot { fill: var(--fg); stroke: var(--bg-raised); stroke-width: 2; vector-effect: non-scaling-stroke; }
+#content .lec-play .md__meandot { fill: var(--bg-raised); stroke: var(--danger); stroke-width: 3; vector-effect: non-scaling-stroke; }
+#content .lec-play .md__axis { display: flex; justify-content: space-between; max-width: 560px; margin: 0; font: 600 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .md__swatch.is-now { background: var(--fg); border-color: var(--fg); border-radius: 50%; }
+#content .lec-play .md__swatch.is-best { background: var(--area); border-color: var(--area); height: 6px; }
+#content .lec-play .md__swatch.is-mean { background: var(--bg-raised); border-color: var(--danger); border-radius: 50%; }
+#content .lec-play .md__note { margin: 0; padding: 10px 14px; background: var(--area-tint); border-left: 4px solid var(--area); font-size: 14.5px; line-height: 1.55; color: var(--fg); }
+#content .lec-play .md__note--quiet { background: var(--bg-sunken); border-left-color: var(--border-strong); color: var(--fg-muted); }
+
+@media (max-width: 560px) {
+  #content .lec-play .md__row { grid-template-columns: 4ch minmax(0, 1fr) 5ch; gap: 8px; }
+}

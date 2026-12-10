@@ -1,0 +1,53 @@
+{
+  "title": "Wave Array",
+  "topic": "binary-search-and-sorting",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/02-problem-solving-session/README.md",
+  "description": "Rearrange a list into a wave, a0 >= a1 <= a2 >= a3 <= ..., and return the smallest wave in dictionary order: sort, then swap each pair of neighbours.",
+  "related": [
+    {
+      "slug": "sort-colors",
+      "why": "Another rearrangement you get from sorted order, here with only three values."
+    },
+    {
+      "slug": "largest-number",
+      "why": "Also asks for the best arrangement, found by sorting with the right rule."
+    },
+    {
+      "slug": "minimum-absolute-difference",
+      "why": "Another answer read off a sorted list."
+    },
+    {
+      "slug": "merge-sorted-array",
+      "why": "Another problem about the order of values in a list."
+    }
+  ],
+  "statement": "Write `wave_array(nums)`. Rearrange the values of `nums` into a **wave**: `a0 >= a1 <= a2 >= a3 <= a4 ...`, each value at a lower index being at least (even index) or at most (odd index) the one after it. Return the **smallest** such list in dictionary order (compare two lists at the first place they differ).\n\n- `1 <= len(nums) <= 10**5` and `-10**9 <= nums[i] <= 10**9`. Values can repeat.\n- A wave always exists. Do not change `nums`.\n- The large test has 100,000 values: trying every order is hopeless (n! of them).\n\n**Examples**\n\n```python\nwave_array([1, 2, 3, 4])     # [2, 1, 4, 3]\nwave_array([5, 1, 3, 2, 2])  # [2, 1, 3, 2, 5]\nwave_array([7])              # [7]\n```\n\nIn the first example `[1, 2, 3, 4]` is not a wave (1 >= 2 is false). `[3, 1, 4, 2]` is one, but `[2, 1, 4, 3]` is smaller.",
+  "starter": "def wave_array(nums):\n    \"\"\"The smallest list, in dictionary order, with a0 >= a1 <= a2 >= ...\"\"\"\n    ...\n",
+  "tests": [
+    "import random\nfrom itertools import permutations\ndef is_wave(b):\n    return all((b[i] >= b[i + 1]) if i % 2 == 0 else (b[i] <= b[i + 1]) for i in range(len(b) - 1))\ndef by_trying_every_order(values):\n    return list(min(p for p in permutations(values) if is_wave(p)))\ndef by_interleaving(values):\n    \"\"\"The same answer another way: the larger of each sorted pair goes to the even places, the smaller to the odd ones.\"\"\"\n    b = sorted(values)\n    out = [None] * len(b)\n    out[0::2] = b[1::2] + ([b[-1]] if len(b) % 2 else [])\n    out[1::2] = b[0:len(b) - len(b) % 2:2]\n    return out\nrng = random.Random(33)\nsmall = [[rng.randint(0, 6) for _ in range(rng.randint(1, 7))] for _ in range(200)]\nmany = [rng.randint(-10**9, 10**9) for _ in range(100_000)]\ndupes = [rng.randint(0, 3) for _ in range(100_001)]",
+    "assert wave_array([1, 2, 3, 4]) == [2, 1, 4, 3]",
+    "assert wave_array([5, 1, 3, 2, 2]) == [2, 1, 3, 2, 5]",
+    "assert wave_array([7]) == [7], \"one value\"",
+    "assert wave_array([2, 1]) == [2, 1], \"two values: the larger first\"",
+    "assert wave_array([1, 2]) == [2, 1], \"two values, in the other order\"",
+    "assert wave_array([4, 3, 2, 1]) == [2, 1, 4, 3], \"the input is not sorted\"",
+    "assert wave_array([3, 1, 4, 1, 5, 9]) == [1, 1, 4, 3, 9, 5]",
+    "assert wave_array([4, 4, 4]) == [4, 4, 4], \"equal values\"",
+    "assert wave_array([9, 8, 7, 1, 2, 3]) == [2, 1, 7, 3, 9, 8]",
+    "assert wave_array([-1, -5, 0]) == [-1, -5, 0], \"negative values\"",
+    "assert wave_array([0, 0, 1]) == [0, 0, 1], \"a wave that is already sorted\"",
+    "kept = [4, 3, 2, 1]\nwave_array(kept)",
+    "assert kept == [4, 3, 2, 1], \"the list you were given is left alone\"",
+    "wrong = [v for v in small if wave_array(v) != by_trying_every_order(v)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "for big in (many, dupes):\n    result = wave_array(big)\n    assert is_wave(result) and sorted(result) == sorted(big), \"a wave made of the same values\"\n    assert result == by_interleaving(big), f\"{len(big):,} values\""
+  ],
+  "hints": [
+    "Which arrangement of all the values is the smallest in dictionary order, wave or not? Now ask what the wave rule forces you to change about it.",
+    "The sorted list is the smallest arrangement. The wave rule wants a larger value first in every pair of places (0, 1), (2, 3), (4, 5) and so on, so the smallest change is to swap the two values of each pair.",
+    "Sort a copy, then swap `b[0]` with `b[1]`, `b[2]` with `b[3]`, and so on. If the length is odd the last value has no partner and stays. Do not change the list you were given."
+  ],
+  "solution": "def wave_array(nums):\n    b = sorted(nums)\n    for i in range(0, len(b) - 1, 2):\n        b[i], b[i + 1] = b[i + 1], b[i]\n    return b\n",
+  "explanation": "**The idea.** A single pass that swaps any two neighbours that are in the wrong order makes *a* wave in O(n), but the statement asks for the smallest one in dictionary order, and that phrase is the signal to sort. Sorted, the list is the smallest arrangement there is. The wave rule requires the first value to be at least the second, so the first two places cannot stay in sorted order unless the values are equal; the least you can change is to swap them. The same holds for each next pair of places.\n\n**Why the smallest.** With different values, the first place cannot hold the smallest value: the second place would have to be even smaller. So the smallest it can hold is the second smallest, and then the smallest goes second. The same argument applies to places 2 and 3 with the next two values, and so on. When values are equal a swap changes nothing, and the same rule gives the right list. If the length is odd the last value stays: it only has to be at least as large as the value before it, which holds because it is the largest.\n\n**Complexity.** O(n log n) for the sort, then one pass of swaps: O(n log n) time and O(n) extra memory for the sorted copy.\n\n**Where it is used.** Rearranging data to alternate high and low values appears in test data for sorting-sensitive code, in alternating layouts, and as the standard small example of how the words \"smallest in dictionary order\" point at sorting.\n\n**Mistakes to avoid.** Returning the sorted list (it is not a wave). Swapping starting at place 1 instead of 0, or swapping overlapping pairs so that values rotate. Making the largest wave by sorting in descending order. Missing the last value when the length is odd. Sorting `nums` in place when the statement says not to."
+}

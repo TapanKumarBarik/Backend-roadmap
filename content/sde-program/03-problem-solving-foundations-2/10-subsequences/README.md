@@ -17,7 +17,7 @@
 
 | Problem | Kind | Level | |
 |---|---|---|---|
-| Sum the Difference | Code | Medium | *Soon* |
+| Sum the Difference | Code | Medium | [Solve it now](/practice/code/sum-the-difference/) |
 | Special Subsequences "AG" | Code | Easy | [Solve it now](/practice/code/special-subsequences-ag/) |
 | Find subsequence | Code | Medium | *Soon* |
 | Subsequence-Sum Problem | Code | Medium | *Soon* |

@@ -1,0 +1,56 @@
+{
+  "title": "Maximum Product of Three",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/02-problem-solving-session/README.md",
+  "description": "Find the largest product of any three values, with negatives and zeros: after a sort the answer is one of two candidates, the three largest, or the two smallest and the largest.",
+  "related": [
+    {
+      "slug": "product-of-array-except-self",
+      "why": "Another product question over a list, solved without dividing."
+    },
+    {
+      "slug": "noble-integer",
+      "why": "Another answer you read off the ends and the middle of a sorted list."
+    },
+    {
+      "slug": "closest-minmax",
+      "why": "Another question about the extremes of a list."
+    },
+    {
+      "slug": "kth-largest-element",
+      "why": "Sorting is one way to find the largest values; there are faster ones."
+    }
+  ],
+  "statement": "Write `max_product_of_three(nums)`. Return the largest product of any three values of `nums`, taken at three **different positions**.\n\n- `3 <= len(nums) <= 2 * 10**5` and `-10**9 <= nums[i] <= 10**9`.\n- The numbers can be negative or zero. The product can reach 10²⁷, which Python holds exactly.\n- Do not change `nums`.\n- The large tests have 200,000 values: trying every triple is about 1.3 × 10¹⁶ steps.\n\n**Examples**\n\n```python\nmax_product_of_three([1, 2, 3, 4])        # 24\nmax_product_of_three([-10, -10, 1, 3, 2]) # 300\nmax_product_of_three([-5, -4, -3, -2])    # -24\n```\n\nIn the second example the three largest values give only 6, but the two −10s multiply to 100 and the 3 makes 300.",
+  "starter": "def max_product_of_three(nums):\n    \"\"\"The largest product of three values at different positions.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\nfrom heapq import nlargest, nsmallest\nfrom itertools import combinations\nfrom math import prod\ndef by_trying_every_triple(values):\n    return max(prod(t) for t in combinations(values, 3))\ndef by_five_values(values):\n    \"\"\"The same answer another way: only the three largest and the two smallest values can matter.\"\"\"\n    big, small = nlargest(3, values), nsmallest(2, values)\n    return max(prod(big), small[0] * small[1] * big[0])\nrng = random.Random(21)\nsmall = [[rng.randint(-6, 6) for _ in range(rng.randint(3, 8))] for _ in range(500)]\nmany = [rng.randint(-10**9, 10**9) for _ in range(200_000)]\nnegative = [-rng.randint(1, 10**9) for _ in range(200_000)]",
+    "assert max_product_of_three([1, 2, 3, 4]) == 24",
+    "assert max_product_of_three([-10, -10, 1, 3, 2]) == 300, \"two negatives and the largest\"",
+    "assert max_product_of_three([-5, -4, -3, -2]) == -24, \"all negative: the three closest to zero\"",
+    "assert max_product_of_three([0, -1, -2, 5]) == 10, \"a zero in the list\"",
+    "assert max_product_of_three([1, 2, 3]) == 6, \"exactly three values\"",
+    "assert max_product_of_three([-1, -2, -3]) == -6",
+    "assert max_product_of_three([-3, 1, 2]) == -6, \"three values: no choice\"",
+    "assert max_product_of_three([0, 0, 0]) == 0",
+    "assert max_product_of_three([5, 5, 5, 5]) == 125, \"equal values at different positions\"",
+    "assert max_product_of_three([4, 3, 2, 1, -5, -6]) == 120, \"unsorted: -6 * -5 * 4\"",
+    "assert max_product_of_three([1, 2, 3, -4, -5]) == 60, \"the two smallest and the largest\"",
+    "assert max_product_of_three([10**9, 10**9, 10**9]) == 10**27, \"a product that overflows 64 bits\"",
+    "assert max_product_of_three([-10**9, -10**9, 10**9, 0]) == 10**27",
+    "kept = [3, -1, 2, -4]\nmax_product_of_three(kept)",
+    "assert kept == [3, -1, 2, -4], \"the list you were given is left alone\"",
+    "wrong = [v for v in small if max_product_of_three(v) != by_trying_every_triple(v)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert max_product_of_three(many) == by_five_values(many), \"200,000 values\"",
+    "assert max_product_of_three(negative) == by_five_values(negative), \"200,000 negative values\""
+  ],
+  "hints": [
+    "Which three values would you pick if every number were positive? Now what changes when two of the numbers are very negative?",
+    "Two negative numbers multiply to a positive one. So the best triple is either the **three largest** values, or the **two smallest** values (the most negative) together with the **largest**. No other shape of triple can win.",
+    "Sort a copy of the list and compute both candidates from the ends: `b[-1] * b[-2] * b[-3]` and `b[0] * b[1] * b[-1]`. Return the larger. Check a list that is all negative: the three largest (closest to zero) are the best there."
+  ],
+  "solution": "def max_product_of_three(nums):\n    b = sorted(nums)\n    # the three largest, or two big negatives and the largest\n    return max(b[-1] * b[-2] * b[-3], b[0] * b[1] * b[-1])\n",
+  "explanation": "**The idea.** The slow way tries every triple, n³ of them. Most cannot win: a large product uses values of large size, with an even number of negatives. That leaves two shapes. Either the three largest values (all positive, or all negative and closest to zero), or two negatives of the largest size, which multiply to a large positive, times the largest value. Sorting puts all four of those values at the two ends of the list.\n\n**Why only two candidates.** Suppose the best triple has two negatives. Swapping them for the two smallest values (the most negative) cannot lower the product, and its third member should be the largest value. Suppose it has no negatives, or the product is negative anyway: then the three largest give the best result. One negative or three negatives gives a negative product, which can only be best when every triple is negative, which happens when every value is negative (or the list has exactly three values), and then the three largest, closest to zero, are the best.\n\n**Complexity.** O(n log n) for the sort. One pass that keeps the three largest and the two smallest values is O(n) with no sort; the sorted version is shorter and easier to get right, and for a limit of 2 × 10⁵ it is fast.\n\n**Overflow.** Three values of 10⁹ multiply to 10²⁷, far beyond a 64-bit integer. Python's integers are exact; in Java or C++ the statement would ask for the result modulo something, or limit the values to about 2 × 10⁶.\n\n**Where it is used.** Choosing the extremes of a list is the basis of many \"best of a few\" questions, and the idea that negatives flip the order of size appears whenever products of signed numbers are maximised.\n\n**Mistakes to avoid.** Taking only the three largest. Taking only the two smallest and the largest (wrong for `[1, 2, 3, 4]`). Forgetting that all-negative lists want the three largest. Sorting the list the caller gave you in place."
+}
