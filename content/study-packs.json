@@ -134,7 +134,7 @@
           "title": "LLM Evaluation Handbook",
           "summary": "A 24-module book with one running case study (PolicyPal, an insurance RAG assistant with its own corpus, eval set, retrievers and logs) and real incidents (Air Canada, GPT-4o sycophancy, Anthropic's 2025 postmortem, Replit, Cursor, AI Overviews): error analysis, judges and their validation, offline and online evals, A/B statistics, benchmarks, contamination and leaderboards, model selection, RAG retriever and generator evals, G-Eval, safety, operations, CI gates, tracing, agents, classification and extraction, multi-turn, fine-tuning, tooling and a launch report. 80+ runnable examples, 90+ interview questions with answers, 50 exercises; updated December 2026.",
           "files": [
-            { "kind": "book", "title": "LLM Evaluation Handbook", "file": "llm-evaluation-handbook.pdf", "pages": 210 }
+            { "kind": "book", "title": "LLM Evaluation Handbook", "file": "llm-evaluation-handbook.pdf", "pages": 214 }
           ]
         },
         {
