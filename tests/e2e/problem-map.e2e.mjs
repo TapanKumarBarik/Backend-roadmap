@@ -192,3 +192,39 @@ test('on a phone nothing runs off the screen, and the Practice Center leads to t
   assert.equal(await page.getByRole('heading', { level: 1 }).innerText(), 'Practice problem map');
   await context.close();
 });
+
+test('each part of the program wears its own colour: a link for each part lands on its track, a track and its blocks share one colour, the parts differ, and dark changes them', async () => {
+  const { context, page } = await open();
+  const links = page.locator('.pm-jump-link');
+  const parts = await links.count();
+  assert.equal(parts, new Set(program.tracks.filter((t) => t.lectures.length).map((t) => t.group)).size, 'a link for each part of the program');
+  const colours = await page.evaluate(() => [...document.querySelectorAll('.pm-jump-link')].map((a) => getComputedStyle(a).backgroundColor));
+  assert.equal(new Set(colours).size, parts, 'every part has a colour of its own');
+  assert.ok(colours.every((c) => c !== 'rgba(0, 0, 0, 0)'), 'and none is left unpainted');
+
+  // the second link goes to the first track of its part, and that track, its numeral and its blocks wear the link's colour
+  await links.nth(1).click();
+  const trackId = (await links.nth(1).getAttribute('href')).slice(1);
+  const seen = await page.evaluate((id) => {
+    const track = document.getElementById(id);
+    const card = track.querySelector('.pm-card');
+    return { numeral: getComputedStyle(track.querySelector('.pm-trackno')).color, rule: getComputedStyle(track.querySelector('.pm-track-head')).borderBottomColor, tile: getComputedStyle(card.querySelector('.pm-tile')).borderTopColor, hue: track.dataset.hue };
+  }, trackId);
+  assert.equal(seen.numeral, colours[1], "the track's number is its link's colour");
+  assert.equal(seen.rule, colours[1], 'so is the rule under its name');
+  assert.equal(seen.tile, colours[1], 'and the icon of each block');
+  assert.ok(seen.hue, 'the colour comes from the track, not from a rule that knows its name');
+
+  // a lecture's view keeps the colour of its track
+  const first = await page.evaluate((id) => document.getElementById(id).querySelector('.pm-card').dataset.lecture, trackId);
+  await page.locator(`.pm-card[data-lecture="${first}"]`).click();
+  await page.locator(`#lecture-${first}`).waitFor({ state: 'visible' });
+  assert.equal(await page.evaluate((n) => getComputedStyle(document.querySelector(`#lecture-${n} .pm-dhead`)).borderBottomColor, first), colours[1], "a lecture's view keeps its track's colour");
+
+  // in dark the colours are the lighter ones, and still differ
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const dark = await page.evaluate(() => [...document.querySelectorAll('.pm-jump-link')].map((a) => getComputedStyle(a).backgroundColor));
+  assert.equal(new Set(dark).size, parts, 'in dark every part still has a colour of its own');
+  assert.notDeepEqual(dark, colours, 'and they are not the light ones');
+  await context.close();
+});

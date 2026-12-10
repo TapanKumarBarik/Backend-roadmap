@@ -29,6 +29,25 @@ const plural = (n, one, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n =
 const slugOf = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const two = (n) => String(n).padStart(2, '0');
 
+/**
+ * The colour of each group of tracks in the blueprint (its "group" field). The colours themselves are in problem-map.css, three times (light, dark by the system, dark by choice), the way
+ * lecture-hue.css writes the lecture colours; this says which group wears which. The order is the program's, and the eight were picked so that groups next to each other stay apart for a reader
+ * who sees colour differently (scripts/lib/problemMapHue.test.mjs holds the CSS to the names below and to the contrast the text on them needs). A group with no colour here is drawn in ink.
+ */
+export const GROUP_HUES = {
+  'Start here': 'start',
+  'Problem solving foundations': 'foundations',
+  'Advanced DSA': 'dsa',
+  'CS fundamentals': 'cs',
+  'Low-level design': 'lld',
+  'High-level design': 'hld',
+  'Data engineering': 'data',
+  'Beyond code': 'beyond'
+};
+const hueAttr = (group) => (GROUP_HUES[group] ? ` data-hue="${GROUP_HUES[group]}"` : '');
+/** "03-problem-solving-foundations-2" is track 03. */
+const trackNumber = (dir) => (String(dir).match(/^(\d+)-/) || [])[1] || '';
+
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------------- reading
 
 const readJson = (file, fallback) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : fallback);
@@ -252,7 +271,7 @@ function detailHtml(lecture, track, total, prev, next) {
     ? '<p class="pm-none">This lecture sets no practice problems. Its notes have exercises with answers, and point to problems on the site to try.</p>'
     : '<p class="pm-none">This lecture does not set practice problems yet. They are added as its notes are written.</p>';
   return [
-    `<section class="pm-detail" id="lecture-${lecture.number}" data-lecture="${lecture.number}" aria-labelledby="h-lecture-${lecture.number}">`,
+    `<section class="pm-detail" id="lecture-${lecture.number}" data-lecture="${lecture.number}"${hueAttr(track.group)} aria-labelledby="h-lecture-${lecture.number}">`,
     '<p class="pm-crumb"><a class="pm-back" href="#lectures">&larr; All lectures</a></p>',
     `<header class="pm-dhead"><span class="pm-tile pm-tile--big" aria-hidden="true">${iconUse(iconKeyFor(lecture.title))}</span><div><p class="pm-eyebrow">${esc(where)}</p><h2 id="h-lecture-${lecture.number}" tabindex="-1">${esc(lecture.title)}</h2></div></header>`,
     notes,
@@ -292,8 +311,8 @@ export function problemMapHtml(map, program) {
     if (!t.lectures.length) return '';
     const n = t.lectures.reduce((sum, l) => sum + l.problems.length, 0);
     return [
-      `<section class="pm-track" id="track-${esc(t.dir)}" aria-labelledby="h-${esc(t.dir)}">`,
-      `<header class="pm-track-head">${eyebrow(t) ? `<p class="pm-eyebrow">${esc(eyebrow(t))}</p>` : ''}<h2 id="h-${esc(t.dir)}">${esc(t.title)}</h2>`,
+      `<section class="pm-track" id="track-${esc(t.dir)}"${hueAttr(t.group)} aria-labelledby="h-${esc(t.dir)}">`,
+      `<header class="pm-track-head"><span class="pm-trackno" aria-hidden="true">${esc(trackNumber(t.dir))}</span>${eyebrow(t) ? `<p class="pm-eyebrow">${esc(eyebrow(t))}</p>` : ''}<h2 id="h-${esc(t.dir)}">${esc(t.title)}</h2>`,
       `<p class="pm-tstats">${esc(plural(t.lectures.length, 'lecture'))} · ${esc(n ? `${plural(n, 'problem')} to solve` : 'no problems yet')}</p></header>`,
       `<ul class="pm-grid">${t.lectures.map((l) => cardHtml(l, two(l.number))).join('\n')}</ul>`,
       '</section>'
@@ -302,7 +321,7 @@ export function problemMapHtml(map, program) {
   const more = { number: 'more', title: 'Waiting for a lecture', days: [], cover: ['Problems no lecture sets yet, to practise any time'], dir: null, problems: program.unscheduled.map((p) => ({ problem: p, day: '', companies: p.companies || [], again: false })) };
   const rest = program.unscheduled.length ? [[
     '<section class="pm-track" id="track-more" aria-labelledby="h-more">',
-    '<header class="pm-track-head"><p class="pm-eyebrow">Not scheduled yet</p><h2 id="h-more">More problems</h2>',
+    '<header class="pm-track-head"><span class="pm-trackno" aria-hidden="true">··</span><p class="pm-eyebrow">Not scheduled yet</p><h2 id="h-more">More problems</h2>',
     `<p class="pm-tstats">${esc(plural(program.unscheduled.length, 'problem'))} no lecture sets yet</p></header>`,
     `<ul class="pm-grid">${cardHtml(more, '··')}</ul>`,
     '</section>'
@@ -310,8 +329,19 @@ export function problemMapHtml(map, program) {
   const details = all.map(({ lecture, track }, i) => detailHtml(lecture, track, all.length, all[i - 1]?.lecture, all[i + 1]?.lecture));
   if (program.unscheduled.length) details.push(detailHtml(more, { dir: '', title: 'More problems' }, all.length, null, null));
   const totals = `<p class="tool-note pm-totals">${esc(plural(stats.allLectures, 'lecture'))}, in the order of the program${stats.written ? `, ${stats.written.toLocaleString('en-US')} with notes ready` : ''} · ${esc(plural(stats.total, 'problem'))}, ${stats.onSite.toLocaleString('en-US')} on the site now and ${stats.soon.toLocaleString('en-US')} to come</p>`;
+  // the parts of the program, each in its own colour, each a link to where it starts: a way down the long page that is also the key to the colours below it
+  const parts = [];
+  for (const t of program.tracks) {
+    if (!t.lectures.length) continue;
+    const part = parts.find((p) => p.group === t.group);
+    if (part) part.lectures += t.lectures.length;
+    else parts.push({ group: t.group, dir: t.dir, lectures: t.lectures.length });
+  }
+  const jump = parts.length > 1
+    ? `<nav class="pm-jump" aria-label="Parts of the program"><ul>${parts.map((p) => `<li><a class="pm-jump-link"${hueAttr(p.group)} href="#track-${esc(p.dir)}"><span>${esc(p.group || 'More')}</span><b>${p.lectures}</b></a></li>`).join('')}</ul></nav>`
+    : '';
   return [
-    `<div class="pm-overview" id="lectures">`, iconSprite(), totals, toolbar, ...program.tracks.map(trackHtml).filter(Boolean), ...rest, '</div>',
+    `<div class="pm-overview" id="lectures">`, iconSprite(), totals, jump, toolbar, ...program.tracks.map(trackHtml).filter(Boolean), ...rest, '</div>',
     `<div class="pm-details">${details.join('\n\n')}</div>`
   ].join('\n\n    ');
 }
