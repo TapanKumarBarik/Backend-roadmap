@@ -15,23 +15,29 @@ Between 2017 and 2019, engineering teams across the industry noticed an insidiou
 1. Adding classical $L_2$ weight regularization $\frac{\lambda}{2}\|\theta\|_2^2$ to the training loss produced models with demonstrably worse generalization than models trained with Stochastic Gradient Descent (SGD) with momentum.
 2. In multi-task models with sparse categorical embeddings (e.g., hundreds of millions of user/item IDs), training would progress smoothly for tens of thousands of steps before suddenly destabilizing—loss gradients spiked by three orders of magnitude, embedding weights exploded into `inf` or collapsed into `NaN`, and days of GPU cluster compute (costing tens of thousands of dollars) were instantly wiped out.
 
+**Standard Adam with $L_2$ (Flawed): Step 1 — Gradient & Moment Coupling**
+
 ```mermaid
 flowchart TD
-    subgraph StandardAdam["Standard Adam with L2 Regularization (FLAWED)"]
-        direction TB
-        LossL2["Loss = L(theta) + (lambda / 2) * ||theta||^2"] --> GradTotal["Grad = g_t + lambda * theta_t"]
-        GradTotal --> SecMoment["Second Moment: v_t = beta2 * v_{t-1} + (1 - beta2) * Grad^2"]
-        SecMoment --> StepBad["Step = eta * (m_t / sqrt(v_t))<br/>Result: Weight decay is DIVIDED by sqrt(v_t)!"]
-        StepBad --> RareFeature["Rare Features (v_t ~ 0): Penalty multiplied by 1 / eps = 10^8 -> BLOWS UP!"]
-        StepBad --> FreqFeature["Frequent Features (v_t >> 1): Penalty divided by large number -> UNDER-REGULARIZED!"]
-    end
+    LossL2["Loss = L(theta) + (lambda / 2) * ||theta||^2"] --> GradTotal["Grad = g_t + lambda * theta_t"]
+    GradTotal --> SecMoment["Second Moment:<br/>v_t = beta2 * v_{t-1} + (1 - beta2) * Grad^2"]
+```
 
-    subgraph AdamWDecoupled["AdamW: Decoupled Weight Decay (CORRECT)"]
-        direction TB
-        PureGrad["Pure Loss Gradient: g_t = grad L(theta)"] --> PureMoments["Moments m_t, v_t track ONLY data gradients"]
-        PureMoments --> DecoupleStep["Step = eta * (m_t / sqrt(v_t)) + eta * lambda * theta_t"]
-        DecoupleStep --> StableNorm["Weights decay at constant rate eta * lambda<br/>Independent of gradient frequency!"]
-    end
+**Standard Adam with $L_2$ (Flawed): Step 2 — Distorted Weight Decay**
+
+```mermaid
+flowchart TD
+    StepBad["Step = eta * (m_t / sqrt(v_t))<br/>Weight decay is DIVIDED by sqrt(v_t)!"] --> RareFeature["Rare Features (v_t ~ 0):<br/>Penalty * 1/eps = 10^8 -> BLOWS UP!"]
+    StepBad --> FreqFeature["Frequent Features (v_t >> 1):<br/>Penalty divided -> UNDER-REGULARIZED!"]
+```
+
+**AdamW: Decoupled Weight Decay (Correct)**
+
+```mermaid
+flowchart TD
+    PureGrad["Pure Loss Gradient:<br/>g_t = grad L(theta)"] --> PureMoments["Moments m_t, v_t track<br/>ONLY data gradients"]
+    PureMoments --> DecoupleStep["Step = eta * (m_t / sqrt(v_t))<br/>+ eta * lambda * theta_t"]
+    DecoupleStep --> StableNorm["Weights decay at constant rate eta * lambda<br/>Independent of gradient frequency!"]
 ```
 
 The mathematical explanation was uncovered by Ilya Loshchilov and Frank Hutter (2017): **in standard Adam, $L_2$ regularization is not equivalent to weight decay**.  
@@ -53,38 +59,47 @@ An optimization algorithm is an agent navigating an unknown high-dimensional mat
 - **Probability Theory** models the stochastic noise inherent in mini-batch sampling ($\mathbb{E}[g_t] = \nabla f(\theta)$, with covariance $\Sigma_g$).
 - **Information Theory** establishes the objective landscape itself (cross-entropy and relative entropy distances).
 
+**Part 1: Base Class & First-Order Optimizers**
+
+```mermaid
+flowchart LR
+    Base["BaseOptimizer<br/>- params: list[Parameter]<br/>- lr: float, state: dict<br/>+ zero_grad(), step()"] --> SGD["SGD<br/>+ step(): p -= lr * grad"]
+    Base --> SGDMom["SGDMomentum<br/>- momentum: float (beta)<br/>+ step(): v = beta*v + grad; p -= lr*v"]
+```
+
+**Part 2: Adaptive & Decoupled Optimizers**
+
+```mermaid
+flowchart LR
+    Base["BaseOptimizer"] --> RMSProp["RMSProp<br/>- alpha: float, eps: float<br/>+ step(): s = alpha*s + (1-alpha)*grad^2<br/>p -= lr * grad / sqrt(s)"]
+    Base --> Adam["Adam<br/>- beta1, beta2, eps, L2<br/>+ step(): bias-corrected m, v; coupled L2"]
+    Base --> AdamW["AdamW<br/>- beta1, beta2, eps, weight_decay<br/>+ step(): decoupled decay + adaptive step"]
+```
+
+**Part 3: Numerical Stabilization Utilities**
+
 ```mermaid
 flowchart TD
-    subgraph ClassHierarchy["Object-Oriented Optimizer Framework"]
-        Base["BaseOptimizer<br/>- params: list[Parameter]<br/>- lr: float<br/>- state: dict<br/>+ zero_grad()<br/>+ step()"]
-        
-        SGD["SGD<br/>+ step(): p -= lr * grad"]
-        SGDMom["SGDMomentum<br/>- momentum: float (beta)<br/>+ step(): v = beta * v + grad; p -= lr * v"]
-        RMSProp["RMSProp<br/>- alpha: float, eps: float<br/>+ step(): s = alpha * s + (1-alpha)*grad^2; p -= lr * grad / sqrt(s)"]
-        Adam["Adam<br/>- beta1, beta2, eps, L2<br/>+ step(): bias-corrected m, v; coupled L2"]
-        AdamW["AdamW<br/>- beta1, beta2, eps, weight_decay<br/>+ step(): decoupled weight decay + adaptive step"]
-        
-        Base --> SGD
-        Base --> SGDMom
-        Base --> RMSProp
-        Base --> Adam
-        Base --> AdamW
-    end
-
-    subgraph Auxiliary["Numerical Stabilization Utilities"]
-        Clipper["clip_grad_norm(params, max_norm)<br/>Preserves direction, scales ||g||_2 <= C"]
-        Scheduler["CosineAnnealingLR(optimizer, T_max, eta_min)<br/>Smooth cyclic decay of learning rate"]
-    end
+    Clipper["clip_grad_norm(params, max_norm)<br/>Preserves direction, scales ||g||_2 <= C"]
+    Scheduler["CosineAnnealingLR(optimizer, T_max, eta_min)<br/>Smooth cyclic decay of learning rate"]
 ```
 
 ### The Three Pathological Loss Landscapes
 
 To stress-test an optimization engine, we subject it to three mathematically distinct loss surfaces:
 
+**Landscapes 1 & 2: Ill-Conditioned & Non-Convex Valleys**
+
 ```mermaid
-flowchart LR
+flowchart TD
     Land1["1. Ill-Conditioned Quadratic Bowl<br/>Hessian condition number kappa = 100<br/>Steep canyon walls, flat valley floor"]
     Land2["2. Rosenbrock Banana Valley<br/>Non-convex parabolic canyon<br/>Narrow curved trench, non-zero gradient"]
+```
+
+**Landscape 3: Saddle Point Geometry**
+
+```mermaid
+flowchart TD
     Land3["3. Hyperbolic Saddle Point<br/>Eigenvalues: lambda_1 > 0, lambda_2 < 0<br/>Zero gradient at origin, negative curvature cliff"]
 ```
 
@@ -213,15 +228,27 @@ Every parameter decays at a uniform, scale-invariant relative rate of $(1 - \eta
 
 In 2021, an enterprise social platform trained a 12-billion-parameter multi-task recommendation transformer serving 500 million daily active users. The architecture shared large sparse embedding tables (representing user interests, hashtags, and creator IDs) across three simultaneous prediction heads: Click-Through Rate (CTR), Video Watch Time, and Comment Probability.
 
+**Step 1: Viral Event & Rare Token Trigger**
+
 ```mermaid
 flowchart TD
-    Retrain["Weekly Retraining Pipeline<br/>12B Parameter Multi-Task Model<br/>Shared Embedding Table: 50M IDs x 256 Dim"] --> Step48k["Step 48,200 of 100,000"]
-    Step48k --> ViralEvent["Viral Breaking News Event occurs<br/>Hundreds of rare hashtags suddenly appear in mini-batch"]
-    ViralEvent --> RareTokens["Rare Tokens had v_t ~ 0 (near-zero historical frequency)"]
-    RareTokens --> L2Explosion["Coupled L2 in Adam:<br/>Penalty divided by (sqrt(v_t) + eps)<br/>Dividing by 1e-8 amplifies gradient by 100,000,000x!"]
-    L2Explosion --> EmbedSpike["Embedding vectors for rare IDs jump from norm 1.0 to 45,000.0"]
-    EmbedSpike --> LayerNormCrash["Next Transformer LayerNorm receives 45,000.0<br/>Floating-point overflow in variance calculation -> NaN"]
-    LayerNormCrash --> ClusterHalt["All 512 GPUs halt on NaN loss check<br/>\$65,000 in cluster compute wasted"]
+    Retrain["Weekly Retraining Pipeline<br/>12B Parameter Multi-Task Model<br/>Shared Embedding: 50M IDs x 256 Dim"] --> Step48k["Step 48,200 of 100,000"]
+    Step48k --> ViralEvent["Viral Breaking News Event occurs<br/>Hundreds of rare hashtags appear in batch"]
+    ViralEvent --> RareTokens["Rare Tokens had v_t ~ 0<br/>(near-zero historical frequency)"]
+```
+
+**Step 2: Coupled $L_2$ Amplification & Embedding Spike**
+
+```mermaid
+flowchart TD
+    L2Explosion["Coupled L2 in Adam:<br/>Penalty divided by (sqrt(v_t) + eps)<br/>Dividing by 1e-8 amplifies grad by 10^8!"] --> EmbedSpike["Embedding vectors for rare IDs<br/>jump from norm 1.0 to 45,000.0"]
+```
+
+**Step 3: LayerNorm Overflow & Cluster Halt**
+
+```mermaid
+flowchart TD
+    LayerNormCrash["Next Transformer LayerNorm receives 45,000.0<br/>Variance calculation overflows -> NaN"] --> ClusterHalt["All 512 GPUs halt on NaN loss check<br/>\$65,000 in cluster compute wasted"]
 ```
 
 #### The Architecture and Root Cause

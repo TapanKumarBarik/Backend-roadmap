@@ -33,38 +33,30 @@ Whether diagnosing ill-conditioned matrix models or building state-of-the-art co
 
 To understand SVD, we must look at how a matrix acts as a geometric transformation of space.
 
+**Part 1: Input Space, Rotation ($V^\top$), and Scaling ($\Sigma$)**
+
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph InputSpace["Input Space: R^n"]
         V1["Unit Sphere: ||x||_2 = 1"]
-        V2["Right Singular Vectors: V = [v_1, v_2] (Orthonormal Basis)"]
+        V2["Right Singular Vectors:<br/>V = [v_1, v_2] (Orthonormal Basis)"]
     end
 
-    subgraph Step1["Step 1: Rotation (V^T)"]
-        Rot1["V^T rotates the coordinate frame onto the principal axes"]
-    end
-
-    subgraph Step2["Step 2: Scaling (Sigma)"]
-        Scale["Sigma stretches coordinates along axes by singular values: sigma_1 >= sigma_2 >= 0"]
-    end
-
-    subgraph Step3["Step 3: Rotation (U)"]
-        Rot2["U rotates the stretched axes into the output space"]
-    end
-
-    subgraph OutputSpace["Output Space: R^m"]
-        Ellipsoid["Hyper-Ellipsoid in R^m"]
-        Axes["Semi-axes lengths: sigma_i"]
-        Directions["Semi-axes directions: Left Singular Vectors u_i"]
-    end
+    Rot1["Step 1 — Rotation (V^T):<br/>Rotates coordinate frame onto principal axes"]
+    Scale["Step 2 — Scaling (Sigma):<br/>Stretches axes by sigma_1 >= sigma_2 >= 0"]
 
     V1 --> Rot1
     V2 --> Rot1
     Rot1 --> Scale
-    Scale --> Rot2
-    Rot2 --> Ellipsoid
-    Rot2 --> Axes
-    Rot2 --> Directions
+```
+
+**Part 2: Final Rotation ($U$) and Output Hyper-Ellipsoid**
+
+```mermaid
+flowchart TD
+    Scale["Step 2 — Scaling (Sigma):<br/>Stretched principal axes"] --> Rot2["Step 3 — Rotation (U):<br/>Rotates stretched axes into R^m"]
+    Rot2 --> Ellipsoid["Output Hyper-Ellipsoid in R^m"]
+    Ellipsoid --> Axes["Semi-axes lengths: sigma_i<br/>Directions: Left Singular Vectors u_i"]
 ```
 
 ### The Universal Geometric Fact of Linear Maps
@@ -301,20 +293,31 @@ $$\min_{\mathbf{w}} \mathbf{w}^\top \Sigma \mathbf{w} \quad \text{subject to} \q
 
 Using Lagrange multipliers, the analytical solution requires computing $\Sigma^{-1} \mathbf{\mu}$ and $\Sigma^{-1} \mathbf{1}$.
 
+**Part 1: Empirical Covariance & Collinearity**
+
 ```mermaid
 flowchart TD
-    Ticks["Tick Data Pipeline (500 Equities)"] --> Returns["Rolling Return Window: X in R^(N x 500)"]
-    Returns --> Cov["Empirical Covariance: Sigma = (X^T X) / (N-1)"]
-    Cov --> Collinear["Collinear Stocks (e.g. Dual-Class Shares: GOOG / GOOGL)"]
-    Collinear --> Singularity["Smallest Eigenvalue lambda_min -> 10^(-15)"]
-    Singularity --> Explode["Condition Number kappa(Sigma) -> 10^16"]
-    
-    Explode --> NaiveInv["Production Code: np.linalg.inv(Sigma)"]
-    NaiveInv --> Catastrophe["Machine Precision Loss: 100% Roundoff Noise"]
-    Catastrophe --> WildWeights["Extreme Leverage: +\$450M Long Stock A / -\$450M Short Stock B"]
+    Ticks["Tick Data Pipeline (500 Equities)"] --> Returns["Rolling Return Window:<br/>X in R^(N x 500)"]
+    Returns --> Cov["Empirical Covariance:<br/>Sigma = (X^T X) / (N-1)"]
+    Cov --> Collinear["Collinear Stocks<br/>(e.g. Dual-Class: GOOG / GOOGL)"]
+```
+
+**Part 2: Condition Number Explosion & Naive Inversion**
+
+```mermaid
+flowchart TD
+    Collinear["Collinear Stocks (GOOG / GOOGL)"] --> Singularity["Smallest Eigenvalue: lambda_min -> 10^(-15)"]
+    Singularity --> Explode["Condition Number: kappa(Sigma) -> 10^16"]
+    Explode --> NaiveInv["np.linalg.inv(Sigma) -> 100% Roundoff Noise"]
+```
+
+**Part 3: Extreme Leverage & Forced Liquidation**
+
+```mermaid
+flowchart TD
+    Catastrophe["100% Roundoff Noise"] --> WildWeights["Extreme Leverage: +$450M Long A / -$450M Short B"]
     WildWeights --> ExecutionEngine["Order Router / Broker FIX API"]
-    ExecutionEngine --> MarketMove["Minor 0.5% Divergence in Market Shock"]
-    MarketMove --> MarginCall["Simultaneous Drawdown -> Forced Liquidations -> \$450M Loss"]
+    ExecutionEngine --> MarketMove["0.5% Market Divergence -> Forced Liquidations ($450M Loss)"]
 ```
 
 #### The Mathematical Anatomy of the Crash

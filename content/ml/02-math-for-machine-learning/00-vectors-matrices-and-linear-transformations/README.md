@@ -38,9 +38,9 @@ A linear function is completely determined by **where it sends the basis vectors
 $$A = \begin{bmatrix} | & | \\ T(\mathbf{e}_1) & T(\mathbf{e}_2) \\ | & | \end{bmatrix}, \qquad A\mathbf{x} = x_1 (\text{column } 1) + x_2 (\text{column } 2)$$
 
 ```mermaid
-flowchart LR
-    X["x = (3, 2): 3 of e1 plus 2 of e2"] --> A["A sends e1 to column 1 = (2, 0) and e2 to column 2 = (1, 1)"]
-    A --> Y["A x = 3 (2, 0) + 2 (1, 1) = (8, 2)"]
+flowchart TD
+    X["x = (3, 2):<br/>3 of e1 plus 2 of e2"] --> A["A sends e1 to col 1 = (2, 0)<br/>and e2 to col 2 = (1, 1)"]
+    A --> Y["A x = 3(2, 0) + 2(1, 1) = (8, 2)"]
 ```
 
 Two readings of the same product are both worth keeping: **row by row**, each output entry is a dot product of a row of $A$ with $\mathbf{x}$ (how you compute it); **column by column**, the output is a combination of the columns of $A$ with weights from $\mathbf{x}$ (what it means).
@@ -51,8 +51,8 @@ A matrix of shape `(m, n)` maps vectors with `n` entries to vectors with `m` ent
 
 ```mermaid
 flowchart RL
-    X["x: 3 features"] -->|"B: shape (4, 3)"| H["B x: 4 numbers"]
-    H -->|"A: shape (2, 4)"| Y["A B x: 2 numbers"]
+    X["x<br/>3 features"] -->|"B: (4, 3)"| H["B x<br/>4 numbers"]
+    H -->|"A: (2, 4)"| Y["A B x<br/>2 numbers"]
 ```
 
 `A @ B` is the single matrix of "first `B`, then `A`", with shape `(2, 3)`. In general $AB \ne BA$: rotating and then stretching is not stretching and then rotating (section 4 shows both). Transposing reverses the order: $(AB)^\top = B^\top A^\top$.
@@ -150,14 +150,22 @@ This case is documented in the **Mars Climate Orbiter Mishap Investigation Board
 | The warnings | Residuals for the firings were "noted but only informally reported"; "The Doppler-only solutions consistently indicated a flight path insertion closer to the planet. These discrepancies were not resolved." |
 | The outcome | The planned closest approach was 226 km; estimates fell to 150 to 170 km and, about an hour before insertion, to "as low as 110km"; the minimum considered survivable was 80 km; the after-the-fact estimate was 57 km |
 
+**Part 1: Unit Mismatch and Hidden Error**
+
 ```mermaid
 flowchart TD
-    A["Thruster impulse, computed in lbf s"] --> B["AMD file: specification says N s; no conversion applied"]
-    B --> C["Navigation reads the numbers as N s: every impulse 4.45 times too small"]
-    C --> D["Error per firing, mostly across the line of sight"]
-    D --> E["Doppler sees only the line of sight: most of the error is in the null space"]
-    E --> F["10 to 14 times more firings than planned: the hidden error adds up"]
-    F --> G["Closest approach 57 km instead of 226 km"]
+    A["Thruster impulse,<br/>computed in lbf s"] --> B["AMD file: spec says N s;<br/>no conversion applied"]
+    B --> C["Navigation reads as N s:<br/>every impulse 4.45x too small"]
+    C --> D["Error per firing,<br/>mostly across line of sight"]
+```
+
+**Part 2: Null-Space Blindness and Trajectory Failure**
+
+```mermaid
+flowchart TD
+    D["Error per firing,<br/>mostly across line of sight"] --> E["Doppler sees only line of sight:<br/>most error is in null space"]
+    E --> F["10-14x more firings than planned:<br/>hidden error adds up"]
+    F --> G["Closest approach 57 km<br/>instead of 226 km"]
 ```
 
 ### What to Take From It

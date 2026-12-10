@@ -29,28 +29,40 @@ Beyond production bugs, understanding vector geometry determines model quality. 
 
 To build intuition for vector operations, we must distinguish between two fundamental geometric properties of any vector: **magnitude** (how much energy or scale it holds) and **orientation** (where it points in the space).
 
+**Part 1a: Magnitude (Norms)**
+
 ```mermaid
 flowchart TD
-    subgraph VectorMetrics["The Metric Space Hierarchy"]
-        L1["L1 Norm (Manhattan): Sum of absolute steps along grid axes"]
-        L2["L2 Norm (Euclidean): Straight-line geometric distance"]
-        Linf["L-infinity Norm (Chebyshev): Maximum single coordinate deviation"]
-        DotProd["Dot Product (Inner Product): Directional alignment weighted by magnitudes"]
-        CosSim["Cosine Similarity: Pure angular orientation on unit hypersphere"]
-    end
+    L1["L1 Norm (Manhattan):<br/>Sum of |x_i| along grid axes"] ~~~ L2["L2 Norm (Euclidean):<br/>Straight-line distance"]
+    L2 ~~~ Linf["L-infinity Norm (Chebyshev):<br/>Max single coordinate"]
+```
 
-    subgraph ProductionPipeline["Vector Retrieval Pipeline Architecture"]
-        Raw["Raw Entity / Text Passage"] --> Tower["Encoder Tower (Transformer / DNN)"]
-        Tower --> Embed["Raw Embedding: u in R^d (variable magnitude)"]
-        Embed --> NormGuard["L2 Normalization with Epsilon Guard: u / max(||u||, eps)"]
-        NormGuard --> UnitVec["Unit Vector: u_hat in S^(d-1)"]
-        UnitVec --> Index["ANN Index (HNSW / ScaNN / FAISS)"]
-        Index --> Search["Max Inner Product Search (MIPS)"]
-        Search --> TopK["Top-K Retrieved Entities"]
-    end
+**Part 1b: Orientation & Alignment**
 
-    NormGuard -.->|"Guards against"| ZeroFail["Zero-Vector NaN Division Crash"]
-    Search -.->|"Equivalence on Unit Sphere"| Equiv["argmin ||u_hat - v_hat||_2 == argmax (u_hat dot v_hat)"]
+```mermaid
+flowchart TD
+    DotProd["Dot Product (Inner Product): Alignment weighted by magnitude"]
+    CosSim["Cosine Similarity: Pure angle on unit hypersphere"]
+```
+
+**Part 2: Vector Retrieval Pipeline — Encoding & Normalization**
+
+```mermaid
+flowchart TD
+    Raw["Raw Entity / Text Passage"] --> Tower["Encoder Tower (Transformer / DNN)"]
+    Tower --> Embed["Raw Embedding: u in R^d"]
+    Embed --> NormGuard["L2 Norm Guard: u / max(||u||, eps)"]
+    NormGuard -.->|"Guards against"| ZeroFail["Zero-Vector NaN Crash"]
+```
+
+**Part 3: Vector Retrieval Pipeline — Indexing & MIPS**
+
+```mermaid
+flowchart TD
+    UnitVec["Unit Vector: u_hat in S^(d-1)"] --> Index["ANN Index (HNSW / ScaNN / FAISS)"]
+    Index --> Search["Max Inner Product Search (MIPS)"]
+    Search --> TopK["Top-K Retrieved Entities"]
+    Search -.->|"Unit-sphere equivalence"| Equiv["argmin ||u_hat - v_hat||_2<br/>== argmax (u_hat dot v_hat)"]
 ```
 
 ### Magnitude vs. Orientation
@@ -374,21 +386,25 @@ When all pairwise distances are within 5% of each other, Euclidean distance lose
 #### Architecture Overview
 A large retail recommendation platform deployed a semantic product search engine indexing 12 million products. The query service received search terms, encoded them into 768-dimensional vectors using a DistilBERT model, and scored them against pre-computed product catalog embeddings stored in an in-memory vector index.
 
+**Part 1: Zero-Vector Ingestion & Cosine Scoring**
+
 ```mermaid
 flowchart TD
-    Catalog["Product Catalog DB"] -->|"Batch ETL Pipeline"| Ingest["Embedding Generator (BERT)"]
-    Ingest -->|"Missing text -> Zero Vector [0, 0, ...]"| S3["Catalog Embeddings Store"]
-    S3 -->|"Nightly Ingest"| IndexServer["Vector Search Index Server"]
-    
-    UserQuery["User Query: 'wireless running earbuds'"] --> QueryTower["Query Encoder"]
-    QueryTower --> FastCosine["Batch Cosine Similarity Kernel (BLAS GEMM)"]
+    Catalog["Product Catalog DB<br/>(Batch BERT ETL)"] -->|"Empty text -> [0, 0, ...]"| S3["Catalog Embeddings Store"]
+    S3 -->|"Nightly Ingest"| IndexServer["Vector Search Index"]
+
+    UserQuery["User Query"] --> QueryTower["Query Encoder"]
+    QueryTower --> FastCosine["Batch Cosine Kernel (BLAS GEMM)"]
     IndexServer --> FastCosine
-    
-    FastCosine -->|"0.0 / 0.0 -> NaN scores"| NaNMatrix["Similarity Matrix with NaNs"]
-    NaNMatrix -->|"std::sort / quickselect"| SortCrash["Sorting Contract Violation: NaNs to Rank 0"]
-    SortCrash -->|"HTTP 200 with NaN payload"| Downstream["Pricing & Ranking Microservices"]
-    Downstream -->|"Unhandled JSON Exception"| Service500["HTTP 500 Failure"]
-    Service500 -->|"Frontend Automatic Retries"| Thunder["Thundering Herd -> Thread Pool Exhaustion"]
+```
+
+**Part 2: The NaN Sorting & Retry Cascade**
+
+```mermaid
+flowchart TD
+    NaNMatrix["Similarity Matrix with NaNs (0.0 / 0.0)"] -->|"std::sort / quickselect"| SortCrash["NaNs Promoted to Rank 0"]
+    SortCrash -->|"HTTP 200 + NaN payload"| Downstream["Pricing & Ranking Services"]
+    Downstream -->|"Unhandled JSON Exception"| Service500["HTTP 500 -> Retry Storm & Exhaustion"]
 ```
 
 #### Incident Timeline and Root Cause Analysis

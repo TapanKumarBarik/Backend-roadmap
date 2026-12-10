@@ -29,25 +29,31 @@ Understanding probability distributions, expectation algebra, covariance geometr
 
 Probability theory provides the formal mathematical language for reasoning about uncertainty. In backend and machine learning systems, we model data generation and inference as a hierarchy of probabilistic operations:
 
+**Step 1: Foundational Probability Space ($\Omega, \mathcal{F}, P$)**
+
 ```mermaid
 flowchart TD
-    subgraph ProbabilitySpace["Foundational Probability Space (Omega, F, P)"]
-        SAMPLE["Sample Space Omega: All possible outcomes"] --> EVENT["Event Space F: Valid subsets of Omega"]
-        EVENT --> MEASURE["Probability Measure P: Maps events to [0, 1]"]
-    end
+    SAMPLE["Sample Space Omega<br/>All possible outcomes"] --> EVENT["Event Space F<br/>Valid subsets of Omega"]
+    EVENT --> MEASURE["Probability Measure P<br/>Maps events to [0, 1]"]
+```
 
-    subgraph JointDistributions["Multivariate Reasoning"]
-        MEASURE --> JOINT["Joint Probability P(X, Y)"]
-        JOINT -->|"Sum / Integrate over Y"| MARGINAL["Marginal Probability P(X)"]
-        JOINT -->|"Divide by Marginal P(Y)"| COND["Conditional Probability P(X | Y)"]
-    end
+**Step 2: Multivariate Reasoning**
 
-    subgraph Inference["Bayesian Inference Engine"]
-        COND --> BAYES["Bayes' Theorem: Inverts Cause & Effect"]
-        BAYES --> PRIOR["Prior P(theta): Belief before data"]
-        BAYES --> LIKE["Likelihood P(D | theta): Data evidence"]
-        BAYES --> POST["Posterior P(theta | D): Updated belief"]
-    end
+```mermaid
+flowchart TD
+    MEASURE["Probability Measure P"] --> JOINT["Joint Probability P(X, Y)"]
+    JOINT -->|"Sum / Integrate over Y"| MARGINAL["Marginal Probability P(X)"]
+    JOINT -->|"Divide by Marginal P(Y)"| COND["Conditional Probability P(X | Y)"]
+```
+
+**Step 3: Bayesian Inference Engine**
+
+```mermaid
+flowchart LR
+    COND["Conditional<br/>P(X | Y)"] --> BAYES["Bayes' Theorem<br/>Inverts Cause<br/>& Effect"]
+    BAYES --> PRIOR["Prior P(theta)<br/>Belief before data"]
+    BAYES --> LIKE["Likelihood<br/>P(D | theta)<br/>Data evidence"]
+    BAYES --> POST["Posterior<br/>P(theta | D)<br/>Updated belief"]
 ```
 
 ### The Three Fundamental Perspectives: Joint, Marginal, Conditional
@@ -143,16 +149,10 @@ Substituting the law of total probability into the denominator:
 $$P(A_i \mid B) = \frac{P(B \mid A_i) P(A_i)}{\sum_{k=1}^K P(B \mid A_k) P(A_k)}$$
 
 ```mermaid
-flowchart TD
-    subgraph BayesAnatomy["The Four Pillars of Bayes' Theorem"]
-        POST["Posterior: P(theta | D) (Updated belief given data)"]
-        LIKE["Likelihood: P(D | theta) (Compatibility of data with hypothesis)"]
-        PRIOR["Prior: P(theta) (Domain knowledge before seeing data)"]
-        EVID["Evidence: P(D) = int P(D | theta') P(theta') dtheta' (Normalizing constant)"]
-    end
-    LIKE --> POST
-    PRIOR --> POST
-    EVID --> POST
+flowchart LR
+    LIKE["Likelihood: P(D | theta)<br/>Compatibility of data<br/>with hypothesis"] --> POST["Posterior: P(theta | D)<br/>Updated belief given data"]
+    PRIOR["Prior: P(theta)<br/>Domain knowledge<br/>before seeing data"] --> POST
+    EVID["Evidence: P(D)<br/>int P(D | theta') P(theta') dtheta'<br/>(Normalizing constant)"] --> POST
 ```
 
 - **Prior $P(\theta)$:** Our prior belief about parameter or class $\theta$ before observing current data.
@@ -337,21 +337,29 @@ Now apply Bayes' Theorem to find the **Precision (Posterior Probability of Fraud
 
 $$P(\text{Fraud} \mid \text{Alert}) = \frac{P(\text{Alert} \mid \text{Fraud}) P(\text{Fraud})}{P(\text{Alert})} = \frac{0.00099}{0.01098} \approx \mathbf{0.09016} \implies \mathbf{9.02\%}$$
 
+**Step 1a: Fraudulent Transactions (0.1% of 100,000)**
+
+```mermaid
+flowchart LR
+    FRAUD["100 Fraudulent<br/>Transactions (0.1%)"] -->|"99% TPR"| TP["99 True Positives<br/>(Correctly Flagged)"]
+    FRAUD -->|"1% FNR"| FN["1 False Negative<br/>(Missed Fraud)"]
+```
+
+**Step 1b: Legitimate Transactions (99.9% of 100,000)**
+
+```mermaid
+flowchart LR
+    LEGIT["99,900 Legitimate<br/>Transactions (99.9%)"] -->|"1% FPR"| FP["999 False Positives<br/>(INCORRECTLY FLAGGED)"]
+    LEGIT -->|"99% TNR"| TN["98,901 True Negatives<br/>(Clean)"]
+```
+
+**Step 2: Alert Aggregation & Precision**
+
 ```mermaid
 flowchart TD
-    ALL["100,000 Daily Transactions"] --> FRAUD["100 Fraudulent (0.1%)"]
-    ALL --> LEGIT["99,900 Legitimate (99.9%)"]
-    
-    FRAUD -->|"99% TPR"| TP["99 True Positives (Correctly Flagged)"]
-    FRAUD -->|"1% FNR"| FN["1 False Negative (Missed Fraud)"]
-    
-    LEGIT -->|"1% FPR"| FP["999 False Positives (INCORRECTLY FLAGGED)"]
-    LEGIT -->|"99% TNR"| TN["98,901 True Negatives (Clean)"]
-    
-    TP --> ALERTS["Total Alerts: 99 + 999 = 1,098"]
-    FP --> ALERTS
-    
-    ALERTS --> PRECISION["Precision = 99 / 1,098 = 9.02%! (91% False Alarms)"]
+    TP["99 True Positives"] --> ALERTS["Total Alerts<br/>99 + 999 = 1,098"]
+    FP["999 False Positives"] --> ALERTS
+    ALERTS --> PRECISION["Precision = 99 / 1,098 = 9.02%<br/>(91% False Alarms)"]
 ```
 
 #### Production Consequences

@@ -29,20 +29,23 @@ Understanding the gradient vector, the Jacobian matrix, the Hessian matrix, and 
 
 To understand multivariable calculus in machine learning, we categorize functions by their input and output dimensionalities. Each combination produces a specific derivative object:
 
+**Part 1: Multivariable Mapping Hierarchy**
+
+```mermaid
+flowchart LR
+    S2S["Scalar -> Scalar<br/>f: R -> R"] -->|"1st Deriv"| D1["f'(x) in R<br/>(Scalar slope)"]
+    V2S["Vector -> Scalar<br/>f: R^n -> R (Loss)"] -->|"1st Deriv"| GRAD["Gradient: grad f(x) in R^n<br/>(Steepest ascent)"]
+    V2S -->|"2nd Deriv"| HESS["Hessian: H in R^(n x n)<br/>(Curvature matrix)"]
+    V2V["Vector -> Vector<br/>F: R^n -> R^m (Layers)"] -->|"1st Deriv"| JAC["Jacobian: J in R^(m x n)<br/>(Local linear map)"]
+```
+
+**Part 2: Optimization Geometry**
+
 ```mermaid
 flowchart TD
-    subgraph Mappings["Multivariable Mapping Hierarchy"]
-        S2S["Scalar to Scalar: f: R -> R"] -->|"First Derivative"| D1["f'(x) in R (Scalar slope)"]
-        V2S["Vector to Scalar: f: R^n -> R (Loss Functions)"] -->|"First Derivative"| GRAD["Gradient: grad f(x) in R^n (Steepest ascent vector)"]
-        V2S -->|"Second Derivative"| HESS["Hessian: H in R^(n x n) (Curvature matrix)"]
-        V2V["Vector to Vector: F: R^n -> R^m (Layers / Transforms)"] -->|"First Derivative"| JAC["Jacobian: J in R^(m x n) (Local linear deformation)"]
-    end
-
-    subgraph Optimization["Optimization Geometry"]
-        GRAD -->|"Orthogonal to"| LEVEL["Level Sets: f(x) = c (Contour lines / surfaces)"]
-        HESS -->|"Eigenvalues lambda_i"| CURV["Curvature Spectrum (PSD -> Convex, Indefinite -> Saddle)"]
-        CURV -->|"Ratio lambda_max / lambda_min"| COND["Condition Number kappa (Ravine geometry)"]
-    end
+    GRAD["Gradient: grad f(x)"] -->|"Orthogonal to"| LEVEL["Level Sets: f(x) = c<br/>(Contour surfaces)"]
+    HESS["Hessian: H(x)"] -->|"Eigenvalues lambda_i"| CURV["Curvature Spectrum<br/>(PSD -> Convex, Indefinite -> Saddle)"]
+    CURV -->|"lambda_max / lambda_min"| COND["Condition Number kappa<br/>(Ravine geometry)"]
 ```
 
 ### The Gradient Vector: Orthogonality and Steepest Ascent
@@ -53,16 +56,9 @@ $$\mathcal{S}_c = \{\mathbf{x} \in \mathbb{R}^n \mid f(\mathbf{x}) = c\}$$
 If you move along the level set, the loss does not change; the directional derivative in any direction tangent to the contour is precisely zero. The gradient vector $\nabla f(\mathbf{x}) \in \mathbb{R}^n$ points in the direction of maximum instantaneous rate of increase. Because no change occurs tangent to the contour, the gradient vector is mathematically guaranteed to be **strictly orthogonal (perpendicular)** to the tangent hyperplane of the level set at $\mathbf{x}$.
 
 ```mermaid
-flowchart LR
-    subgraph Contour["Level Curve: f(x1, x2) = c"]
-        T["Tangent Vector: v (df = 0)"]
-    end
-    subgraph Derivatives["Derivative Vectors"]
-        G["Gradient: grad f(x) (Steepest Ascent)"]
-        D["Negative Gradient: -grad f(x) (Steepest Descent)"]
-    end
-    G -.->|"Perpendicular (90 deg)"| T
-    D -.->|"Perpendicular (90 deg)"| T
+flowchart TD
+    G["Gradient: grad f(x)<br/>(Steepest Ascent)"] -.->|"Perpendicular (90 deg)"| T["Tangent Vector: v<br/>on Level Curve f(x1, x2) = c (df = 0)"]
+    D["Negative Gradient: -grad f(x)<br/>(Steepest Descent)"] -.->|"Perpendicular (90 deg)"| T
 ```
 
 ### The Jacobian Matrix: Local Linear Transformation
@@ -201,13 +197,11 @@ $$f(\theta\mathbf{x} + (1-\theta)\mathbf{y}) \le \theta f(\mathbf{x}) + (1-\thet
 
 ```mermaid
 flowchart TD
-    subgraph ConvexityConditions["Conditions for Convexity of f(x)"]
-        DEF["Definition: f(theta x + (1-theta)y) <= theta f(x) + (1-theta)f(y)"]
-        FO["First-Order Condition: f(y) >= f(x) + grad f(x)^T (y - x)"]
-        SO["Second-Order Condition: Hessian H(x) is Positive Semi-Definite (PSD)"]
-        DEF <--> FO
-        FO <--> SO
-    end
+    DEF["Definition:<br/>f(theta x + (1-theta)y) <= theta f(x) + (1-theta)f(y)"]
+    FO["First-Order Condition:<br/>f(y) >= f(x) + grad f(x)^T (y - x)"]
+    SO["Second-Order Condition:<br/>Hessian H(x) is Positive Semi-Definite (PSD)"]
+    DEF <--> FO
+    FO <--> SO
 ```
 
 #### First-Order Condition for Convexity
@@ -245,13 +239,22 @@ The local nature of $\mathbf{x}^*$ is determined entirely by the eigenvalues of 
 | $\lambda_i \ge 0$, at least one $\lambda_k = 0$ | Positive Semi-Definite ($H \succeq 0$) | **Degenerate Valley / Ridge** | Flat canyon; infinite non-isolated minima possible |
 | $\lambda_i \le 0$, at least one $\lambda_k = 0$ | Negative Semi-Definite ($H \preceq 0$) | **Degenerate Plateau** | Flat crest; non-isolated maxima |
 
+**Part 1: Definite Stationary Points (Strict Extrema)**
+
 ```mermaid
 flowchart TD
-    SP["Stationary Point: grad f(x*) = 0"] --> EIG["Analyze Eigenvalues of Hessian H(x*)"]
-    EIG -->|"All lambda_i > 0"| LMIN["Strict Local Minimum (Convex Basin)"]
-    EIG -->|"All lambda_i < 0"| LMAX["Strict Local Maximum (Concave Peak)"]
-    EIG -->|"Mixed positive & negative lambda"| SADDLE["Saddle Point (Escapable along negative eigenvectors)"]
-    EIG -->|"Some lambda_i = 0, others >= 0"| VALLEY["Flat Valley / Valley Ridge (Requires higher-order analysis)"]
+    SP["Stationary Point: grad f(x*) = 0"] --> EIG["Hessian Eigenvalues lambda_i"]
+    EIG -->|"All lambda_i > 0"| LMIN["Strict Local Minimum<br/>(Convex Basin)"]
+    EIG -->|"All lambda_i < 0"| LMAX["Strict Local Maximum<br/>(Concave Peak)"]
+```
+
+**Part 2: Indefinite & Degenerate Stationary Points**
+
+```mermaid
+flowchart TD
+    SP2["Stationary Point: grad f(x*) = 0"] --> EIG2["Hessian Eigenvalues lambda_i"]
+    EIG2 -->|"Mixed + and -"| SADDLE["Saddle Point<br/>(Escapable along negative eigenvectors)"]
+    EIG2 -->|"Some 0, rest >= 0"| VALLEY["Flat Valley / Ridge<br/>(Higher-order analysis needed)"]
 ```
 
 ---
@@ -340,16 +343,23 @@ $$\frac{H_{22}}{H_{11}} \approx \frac{10^{14}}{1.6 \times 10^3} \approx 6.25 \ti
 By Gershgorin's Circle Theorem and Rayleigh quotients, the maximum eigenvalue $\lambda_{\max}$ was bounded below by $H_{22} \sim 10^{13}$, while $\lambda_{\min}$ was bounded above by $H_{11} \sim 10^3$. The resulting condition number exceeded:
 $$\kappa(H) = \frac{\lambda_{\max}}{\lambda_{\min}} \approx 10^7$$
 
+**Part 1: Feature Scale Skew & Ill-Conditioned Ravine**
+
 ```mermaid
 flowchart TD
-    U["Unscaled Feature: Lifetime Impressions (10^7) vs Age (10^1)"] --> HESS["Hessian Diagonal Ratio: H_22 / H_11 ~ 10^10"]
-    HESS --> KAPPA["Condition Number kappa(H) explodes to 10^7"]
-    KAPPA --> STEEP["Valley walls 10^7 times steeper than valley floor"]
-    STEEP --> GD["First-Order GD oscillates violently across ravine"]
-    GD --> DIV{"Learning Rate Choice"}
-    DIV -->|"Standard eta = 0.01"| EXPLODE["Loss explodes to NaN / Inf"]
-    DIV -->|"Small eta = 10^-8"| STALL["Requires 100,000,000 steps (36 hours)"]
-    STALL --> OUTAGE["Airflow SLA Breach: Models stale, ad bids mispriced, revenue loss"]
+    U["Unscaled Features:<br/>Impressions (10^7) vs Age (10^1)"] --> HESS["Hessian Diagonal Ratio:<br/>H_22 / H_11 ~ 10^10"]
+    HESS --> KAPPA["Condition Number:<br/>kappa(H) explodes to 10^7"]
+    KAPPA --> STEEP["Valley walls 10^7x steeper<br/>than valley floor"]
+```
+
+**Part 2: Gradient Descent Oscillation & SLA Breach**
+
+```mermaid
+flowchart TD
+    STEEP["Ill-Conditioned Ravine<br/>(kappa ~ 10^7)"] --> GD["First-Order GD oscillates<br/>violently across ravine"]
+    GD --> DIV{"Learning Rate"}
+    DIV -->|"Standard eta = 0.01"| EXPLODE["Loss explodes<br/>to NaN / Inf"]
+    DIV -->|"Small eta = 10^-8"| STALL["100M steps (36 hrs)<br/>-> Airflow SLA Breach"]
 ```
 
 #### The Engineering Resolution

@@ -32,21 +32,20 @@ Understanding the transition from likelihood to posterior probability is the fou
 
 To master parameter estimation, one must clearly separate two opposing operational directions: forward probability and inverse statistical inference.
 
+**Step 1: Forward Process (Generative Simulation)**
+
 ```mermaid
 flowchart TD
-    subgraph Forward["Forward Process: Generative Simulation"]
-        direction TB
-        ThetaKnown["Known Parameter theta"] -->|"Generate Data"| DataGen["Observed Samples D = {x_1, ..., x_N}"]
-        P_Law["Probability Function: p(x | theta)<br/>Maps x in Sample Space -> [0, 1]<br/>Integrates to 1 over x"]
-    end
+    ThetaKnown["Known Parameter theta"] -->|"Generate Data"| DataGen["Observed Samples D = {x_1, ..., x_N}"]
+    P_Law["Probability Function: p(x | theta)<br/>Maps x in Sample Space -> [0, 1]<br/>Integrates to 1 over x"]
+```
 
-    subgraph Inverse["Inverse Process: Learning / Estimation"]
-        direction TB
-        DataFixed["Fixed Observed Data D"] -->|"Infer Parameters"| ThetaSearch["Parameter Space Theta"]
-        L_Law["Likelihood Function: L(theta | D) = p(D | theta)<br/>Maps theta in Parameter Space -> R+<br/>Does NOT integrate to 1 over theta"]
-    end
+**Step 2: Inverse Process (Learning / Estimation)**
 
-    Forward -.->|"Data is logged from production"| Inverse
+```mermaid
+flowchart TD
+    DataFixed["Fixed Observed Data D<br/>(logged from production)"] -->|"Infer Parameters"| ThetaSearch["Parameter Space Theta"]
+    L_Law["Likelihood Function: L(theta | D) = p(D | theta)<br/>Maps theta in Parameter Space -> R+<br/>Does NOT integrate to 1 over theta"]
 ```
 
 ### Probability Density vs. Likelihood Function
@@ -82,7 +81,7 @@ Taking the logarithm converts products into sums, prevents floating-point underf
 Parameter estimation exists along a spectrum defined by how much prior belief is incorporated into the search:
 
 ```mermaid
-flowchart LR
+flowchart TD
     MLE["MLE: Maximum Likelihood<br/>theta_MLE = argmax ln p(D | theta)<br/>Fixed parameter, No prior"] -->|"Add prior p(theta)"| MAP["MAP: Maximum A Posteriori<br/>theta_MAP = argmax [ln p(D | theta) + ln p(theta)]<br/>Point estimate at mode of posterior"]
     MAP -->|"Integrate over all theta"| Bayes["Full Bayesian Inference<br/>p(theta | D) = p(D | theta) p(theta) / p(D)<br/>Full distribution over parameters"]
 ```
@@ -287,12 +286,19 @@ $$\lim_{\alpha \to \infty} \ell(\alpha \mathbf{w}^*) = 0$$
 
 Because the log-likelihood is strictly negative for any finite weights predicting probabilities strictly between 0 and 1, the supremum of $\ell(\mathbf{w})$ is $0$, achieved **only at $\|\mathbf{w}\| \to \infty$**.
 
+**Step 1: Complete Separation on Sparse Feature**
+
 ```mermaid
 flowchart TD
     SparseFeature["Sparse Categorical Feature Introduced<br/>e.g. Domain = 'exclusive-deals.biz'"] --> RareCases["Appears 18 times in logs<br/>All 18 records clicked: y = 1"]
-    RareCases --> SepCondition["Condition: Complete Separation along this axis"]
-    SepCondition --> MLEOpt["MLE Gradient Step:<br/>g = (y_i - sigma(w^T x)) * x_i > 0<br/>Pushes w_j -> +infinity"]
-    MLEOpt --> NumOverflow["Logit w^T x > 710<br/>IEEE 754 exp(710) overflows to +INF"]
+    RareCases --> SepCondition["Condition: Complete Separation<br/>along this axis"]
+```
+
+**Step 2: Weight Divergence & NaN Crash**
+
+```mermaid
+flowchart TD
+    MLEOpt["MLE Gradient Step:<br/>g = (y_i - sigma(w^T x)) * x_i > 0<br/>Pushes w_j -> +infinity"] --> NumOverflow["Logit w^T x > 710<br/>IEEE 754 exp(710) overflows to +INF"]
     NumOverflow --> NaNCrash["Softmax / Sigmoid produces inf / inf = NaN<br/>Downstream pricing worker throws 500 error"]
 ```
 

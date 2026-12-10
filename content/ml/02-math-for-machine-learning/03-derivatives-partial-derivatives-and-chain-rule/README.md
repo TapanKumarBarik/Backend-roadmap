@@ -33,27 +33,29 @@ Understanding the multivariable chain rule, computation graphs, and numerical gr
 
 To understand multivariable calculus, we must move past high-school heuristics of "derivatives as slopes" and adopt the modern geometric view: **a derivative is the best local linear approximation of a function**.
 
+**Part 1: Forward Computational Graph (Binary Logistic Loss)**
+
 ```mermaid
 flowchart TD
-    subgraph ComputationGraph["Computational Graph DAG (Binary Logistic Loss)"]
-        W1["w1"] --> Z["Linear Combination: z = w1*x1 + w2*x2 + b"]
-        X1["x1"] --> Z
-        W2["w2"] --> Z
-        X2["x2"] --> Z
-        B["b"] --> Z
-        
-        Z -->|"Forward Activation"| Sig["Sigmoid: a = sigma(z)"]
-        Sig -->|"Forward Activation"| Loss["BCE Loss: L = -[y log(a) + (1-y) log(1-a)]"]
-        Y["y (label)"] --> Loss
-    end
+    W1["w1"] --> Z["Linear: z = w1*x1 + w2*x2 + b"]
+    X1["x1"] --> Z
+    W2["w2"] --> Z
+    X2["x2"] --> Z
+    B["b"] --> Z
+    Z -->|"Forward"| Sig["Sigmoid: a = sigma(z)"]
+    Sig -->|"Forward"| Loss["BCE Loss:<br/>L = -[y log(a) + (1-y) log(1-a)]"]
+    Y["y (label)"] --> Loss
+```
 
-    subgraph ReverseAdjointFlow["Reverse-Mode Sensitivity Flow (Backpropagation)"]
-        Loss -->|"dL/da = (a - y) / (a(1-a))"| GradSig["Adjoint at Activation"]
-        GradSig -->|"dL/dz = (dL/da) * (da/dz) = a - y"| GradZ["Adjoint at Linear Node"]
-        GradZ -->|"dL/dw1 = (dL/dz) * x1"| GradW1["Gradient w1"]
-        GradZ -->|"dL/dw2 = (dL/dz) * x2"| GradW2["Gradient w2"]
-        GradZ -->|"dL/db = (dL/dz) * 1"| GradB["Gradient b"]
-    end
+**Part 2: Reverse-Mode Sensitivity Flow (Backpropagation)**
+
+```mermaid
+flowchart TD
+    Loss["BCE Loss: L"] -->|"dL/da = (a - y) / (a(1-a))"| GradSig["Adjoint at Activation"]
+    GradSig -->|"dL/dz = (dL/da)(da/dz) = a - y"| GradZ["Adjoint at Linear Node"]
+    GradZ -->|"dL/dw1 = (dL/dz) * x1"| GradW1["Grad w1"]
+    GradZ -->|"dL/dw2 = (dL/dz) * x2"| GradW2["Grad w2"]
+    GradZ -->|"dL/db = (dL/dz) * 1"| GradB["Grad b"]
 ```
 
 ### The Derivative as a Local Linear Map
@@ -291,20 +293,24 @@ $$\mathcal{L} = -\mathbf{q}^\top \mathbf{k}_+ / \tau + \log \left( \sum_{j=1}^M 
 
 where $\mathbf{q} \in \mathbb{R}^d$ is the query vector, $\mathbf{k}_j \in \mathbb{R}^d$ are key vectors, and $\tau > 0$ is the temperature scalar.
 
+**Part 1: Forward Pass — InfoNCE Contrastive Loss**
+
 ```mermaid
 flowchart TD
-    Query["Query Vector: q"] --> Sim["Inner Products: s_j = (q dot k_j) / tau"]
-    Keys["Key Vectors: k_j"] --> Sim
-    Sim --> Softmax["Softmax Probabilities: p_j = exp(s_j) / sum_m exp(s_m)"]
+    Query["Query: q"] --> Sim["Inner Products:<br/>s_j = (q dot k_j) / tau"]
+    Keys["Keys: k_j"] --> Sim
+    Sim --> Softmax["Softmax:<br/>p_j = exp(s_j) / sum_m exp(s_m)"]
     Softmax --> Loss["Loss: L = -log(p_pos)"]
-    
-    Loss --> ForwardPass["Forward Pass (Passes all functional tests)"]
-    ForwardPass --> BackwardKernel["Custom CUDA Backward Kernel"]
-    
-    BackwardKernel --> FlippedSign["DEFECT: dL/ds_neg = +p_j instead of dL/ds_neg = p_j - 0"]
-    FlippedSign --> GradientInversion["Keys Gradient Inverted: Negative Keys Pulled Closer"]
-    GradientInversion --> Collapse["Representational Collapse: All embeddings converge to single point"]
-    Collapse --> Outage["Deployment Failure: Search NDCG collapses from 0.78 to 0.02"]
+    Loss --> ForwardPass["Forward Pass<br/>(Passes all functional tests)"]
+```
+
+**Part 2: Backward Pass — Sign-Flip Defect & Collapse**
+
+```mermaid
+flowchart TD
+    BackwardKernel["Custom CUDA Backward Kernel"] --> FlippedSign["DEFECT: dL/ds_neg = +p_j<br/>(negative keys pulled closer)"]
+    FlippedSign --> Collapse["Representational Collapse:<br/>All embeddings converge to 1 point"]
+    Collapse --> Outage["Deployment Failure:<br/>Search NDCG drops 0.78 -> 0.02"]
 ```
 
 #### The Mathematical Defect

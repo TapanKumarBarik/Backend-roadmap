@@ -21,14 +21,19 @@ The engineering post-mortem uncovered an information-theoretic failure at the he
 3. Forward KL is strictly **zero-avoiding / mode-covering**: if the true distribution $P$ has density at both pitch $+100\,\text{Hz}$ and pitch $-100\,\text{Hz}$, any model distribution $Q$ that places zero density on either mode is penalized infinitely ($P(x) \ln \frac{P(x)}{0} \to \infty$).
 4. To avoid this infinite penalty, the model did the only mathematically safe thing: it placed its single predicted mode at the arithmetic mean of the two modes ($0\,\text{Hz}$), right in the deep valley where no human speaker ever speaks. The synthetic voice was robotic because the loss function forced it to average two contradictory truths.
 
+**Option A: Forward KL ($D_{\text{KL}}(P \parallel Q)$) — Zero-Avoiding / Mode-Covering**
+
 ```mermaid
 flowchart TD
-    MultimodalTruth["True Data Distribution P(x)<br/>Bimodal: Mode 1 (+100 Hz) and Mode 2 (-100 Hz)"] --> Choice{"Choice of Objective"}
-    
-    Choice -->|"Forward KL: D_KL(P || Q)<br/>Zero-avoiding / Mode-covering"| FwdBehavior["Q must cover ALL modes where P > 0<br/>Penalizes Q(x) = 0 heavily"]
+    MultimodalTruth["True Data Distribution P(x)<br/>Bimodal: Mode 1 (+100 Hz) and Mode 2 (-100 Hz)"] -->|"Forward KL: D_KL(P || Q)"| FwdBehavior["Q must cover ALL modes where P > 0<br/>Penalizes Q(x) = 0 heavily"]
     FwdBehavior --> FwdResult["Places Gaussian peak at x = 0 Hz<br/>Result: Unnatural, robotic average"]
+```
 
-    Choice -->|"Reverse KL: D_KL(Q || P)<br/>Zero-forcing / Mode-seeking"| RevBehavior["Q must NOT put mass where P = 0<br/>Penalizes Q(x) > 0 when P(x) = 0"]
+**Option B: Reverse KL ($D_{\text{KL}}(Q \parallel P)$) — Zero-Forcing / Mode-Seeking**
+
+```mermaid
+flowchart TD
+    MultimodalTruth["True Data Distribution P(x)<br/>Bimodal: Mode 1 (+100 Hz) and Mode 2 (-100 Hz)"] -->|"Reverse KL: D_KL(Q || P)"| RevBehavior["Q must NOT put mass where P = 0<br/>Penalizes Q(x) > 0 when P(x) = 0"]
     RevBehavior --> RevResult["Picks ONE valid mode (+100 Hz)<br/>Result: Sharp, natural, but mode-dropping"]
 ```
 
@@ -40,11 +45,19 @@ Had the engineers understood the geometric asymmetry between Forward KL and Reve
 
 Information theory quantifies uncertainty, surprise, and information transmission through communication channels. In machine learning, we treat data generation as a message sent across a noisy channel, and our model as a compression code.
 
+**Step 1: Surprise & Shannon Entropy**
+
 ```mermaid
-flowchart LR
+flowchart TD
     X["Event x with probability p(x)"] --> Surprise["Self-Information / Surprise<br/>I(x) = -log2(p(x)) bits"]
     Surprise -->|"Expected Surprise"| Entropy["Shannon Entropy H(P)<br/>Average bits needed to encode sample from P"]
-    Entropy -->|"Code with imperfect model Q"| CrossEntropy["Cross-Entropy H(P, Q)<br/>Total bits used: H(P) + D_KL(P || Q)"]
+```
+
+**Step 2: Cross-Entropy & KL Divergence**
+
+```mermaid
+flowchart TD
+    Entropy["Shannon Entropy H(P)"] -->|"Code with imperfect model Q"| CrossEntropy["Cross-Entropy H(P, Q)<br/>Total bits used: H(P) + D_KL(P || Q)"]
     CrossEntropy -->|"Subtract irreducible entropy H(P)"| KLDiv["KL Divergence D_KL(P || Q)<br/>Excess bits wasted due to mismatch"]
 ```
 
@@ -272,13 +285,19 @@ $$\arg\min_\theta \mathcal{L}_{\text{Cross-Entropy}}(\theta) \equiv \arg\min_\th
 
 In 2022, a generative AI team at an autonomous vehicle company built a trajectory forecasting network to predict the next 5-second path of nearby vehicles at an intersection. At an uncontrolled four-way junction, an approaching vehicle has two distinct legal choices: turn left (mode 1, probability $0.45$) or continue straight (mode 2, probability $0.55$). Turning diagonally through oncoming traffic is an illegal maneuver that results in a collision.
 
+**Step 1: Multimodal Intersection & Forward KL Training**
+
 ```mermaid
 flowchart TD
-    DataPaths["Vehicle at 4-way Intersection<br/>Path A: Turn Left (45%)<br/>Path B: Go Straight (55%)"]
-    
-    DataPaths --> ModelTrain["Model trained with standard MSE / Forward KL"]
+    DataPaths["Vehicle at 4-way Intersection<br/>Path A: Turn Left (45%)<br/>Path B: Go Straight (55%)"] --> ModelTrain["Model trained with standard MSE / Forward KL"]
     ModelTrain --> ZeroAvoid["Forward KL forbids predicting 0% on either path"]
-    ZeroAvoid --> Averaging["Predicts average path: 45-degree diagonal!"]
+```
+
+**Step 2: Mode-Averaging Failure in Production**
+
+```mermaid
+flowchart TD
+    ZeroAvoid["Forward KL forbids predicting 0% on either path"] --> Averaging["Predicts average path: 45-degree diagonal!"]
     Averaging --> PlannerFail["Autonomous Vehicle Planner triggers emergency brake<br/>Vehicle stops dead in intersection center"]
 ```
 

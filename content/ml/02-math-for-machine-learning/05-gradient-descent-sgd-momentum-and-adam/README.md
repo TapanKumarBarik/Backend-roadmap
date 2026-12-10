@@ -29,23 +29,27 @@ Understanding the progression from classical Batch Gradient Descent to Stochasti
 
 The evolution of modern optimization can be understood as solving three consecutive geometric challenges on ill-conditioned loss surfaces:
 
+**Challenge 1: Curvature Asymmetry & Ravines**
+
 ```mermaid
 flowchart TD
-    subgraph Challenge1["Challenge 1: Curvature Asymmetry & Ravines"]
-        BGD["Batch Gradient Descent: Slow along flat floor, oscillates along canyon walls"]
-        MOM["Polyak Momentum / NAG: Accumulates velocity along consistent directions, dampens oscillations"]
-        BGD --> MOM
-    end
+    BGD["Batch Gradient Descent<br/>Slow along flat floor,<br/>oscillates along canyon walls"] --> MOM["Polyak Momentum / NAG<br/>Accumulates velocity along consistent<br/>directions, dampens oscillations"]
+```
 
-    subgraph Challenge2["Challenge 2: Coordinate Scale Disparity"]
-        MOM --> ADAGRAD["AdaGrad: Individual learning rate per coordinate via sum of squared gradients"]
-        ADAGRAD --> RMS["RMSProp: Fixes premature stopping via Exponential Moving Average (EMA) of squared gradients"]
-    end
+**Challenge 2: Coordinate Scale Disparity**
 
-    subgraph Challenge3["Challenge 3: High Stochasticity & Regularization"]
-        RMS --> ADAM["Adam: Combines first moment (momentum) + second moment (RMSProp) + bias correction"]
-        ADAM --> ADAMW["AdamW: Decouples weight decay from adaptive gradient scaling"]
-    end
+```mermaid
+flowchart TD
+    MOM["Momentum"] --> ADAGRAD["AdaGrad<br/>Individual learning rate per coordinate<br/>via sum of squared gradients"]
+    ADAGRAD --> RMS["RMSProp<br/>Fixes premature stopping via EMA<br/>of squared gradients"]
+```
+
+**Challenge 3: High Stochasticity & Regularization**
+
+```mermaid
+flowchart TD
+    RMS["RMSProp"] --> ADAM["Adam<br/>Combines first moment (momentum) +<br/>second moment (RMSProp) + bias correction"]
+    ADAM --> ADAMW["AdamW<br/>Decouples weight decay from<br/>adaptive gradient scaling"]
 ```
 
 ### The Optimization Taxonomy
@@ -127,14 +131,20 @@ However, it introduces stochastic gradient noise $\boldsymbol{\xi}_t = g_t(\thet
 $$\mathbb{E}[\boldsymbol{\xi}_t] = \mathbf{0}, \qquad \text{Var}(g_t(\theta)) = \mathbb{E}[\|\boldsymbol{\xi}_t\|_2^2] = \frac{\sigma^2}{B}$$
 where $\sigma^2$ is the sample-level variance.
 
+**Small Mini-Batch ($B = 1$, Pure SGD)**
+
 ```mermaid
-flowchart LR
-    subgraph BatchSize["Mini-Batch Size Trade-off"]
-        B1["Batch Size B = 1 (Pure SGD)"] -->|"High Variance Noise"| ESCAPE["Explores Loss Surface / Escapes Saddle Points"]
-        B1 -->|"Slow Per-Epoch Matrix Ops"| LOWTHROUGHPUT["Under-utilizes GPU Tensor Cores"]
-        B2["Batch Size B = 4096 (Large Mini-Batch)"] -->|"Low Variance Noise"| FAST["High GPU Matrix-Multiplication Throughput"]
-        B2 -->|"Generalization Gap"| SHARP["Risk of getting trapped in sharp minima"]
-    end
+flowchart TD
+    B1["Batch Size B = 1<br/>(Pure SGD)"] -->|"High Variance Noise"| ESCAPE["Explores Loss Surface /<br/>Escapes Saddle Points"]
+    B1 -->|"Slow Per-Epoch Matrix Ops"| LOWTHROUGHPUT["Under-utilizes GPU<br/>Tensor Cores"]
+```
+
+**Large Mini-Batch ($B = 4096$)**
+
+```mermaid
+flowchart TD
+    B2["Batch Size B = 4096<br/>(Large Mini-Batch)"] -->|"Low Variance Noise"| FAST["High GPU Matrix-Multiplication<br/>Throughput"]
+    B2 -->|"Generalization Gap"| SHARP["Risk of getting trapped<br/>in sharp minima"]
 ```
 
 #### The Noise Ball and the Learning Rate Schedule
@@ -168,17 +178,21 @@ When $\kappa = 10{,}000$:
 - Standard GD contraction: $\frac{9999}{10001} \approx 0.9998$
 - Momentum contraction: $\frac{100 - 1}{100 + 1} \approx 0.9802$ (a $100\times$ theoretical acceleration!)
 
+**Polyak Momentum**
+
 ```mermaid
 flowchart TD
-    subgraph PolyakVsNesterov["Polyak Momentum vs. Nesterov Accelerated Gradient"]
-        P1["Polyak: Compute gradient at current position theta_t"] --> P2["Blend with past velocity: v_t = beta v_{t-1} + eta grad f(theta_t)"]
-        P2 --> P3["Take step: theta_{t+1} = theta_t - v_t"]
+    P1["Compute gradient at current<br/>position theta_t"] --> P2["Blend with past velocity:<br/>v_t = beta v_{t-1} + eta grad f(theta_t)"]
+    P2 --> P3["Take step:<br/>theta_{t+1} = theta_t - v_t"]
+```
 
-        N1["Nesterov: Project forward along velocity: theta_lookahead = theta_t - beta v_{t-1}"]
-        N1 --> N2["Compute gradient at future lookahead position: grad f(theta_lookahead)"]
-        N2 --> N3["Apply correction: v_t = beta v_{t-1} + eta grad f(theta_lookahead)"]
-        N3 --> N4["Take step: theta_{t+1} = theta_t - v_t"]
-    end
+**Nesterov Accelerated Gradient (NAG)**
+
+```mermaid
+flowchart TD
+    N1["Project forward along velocity:<br/>theta_lookahead = theta_t - beta v_{t-1}"] --> N2["Compute gradient at lookahead:<br/>grad f(theta_lookahead)"]
+    N2 --> N3["Apply correction:<br/>v_t = beta v_{t-1} + eta grad f(theta_lookahead)"]
+    N3 --> N4["Take step:<br/>theta_{t+1} = theta_t - v_t"]
 ```
 
 #### Nesterov Accelerated Gradient (NAG, 1983)
@@ -289,21 +303,29 @@ This creates an unintended distortion:
 1. **Frequently updated parameters with large gradients:** Have large $\hat{v}_t$. Their effective weight decay rate $\frac{\eta \lambda}{\sqrt{\hat{v}_t}}$ becomes **negligible**! Their weights grow uninhibitedly.
 2. **Rarely updated parameters with small gradients:** Have tiny $\hat{v}_t$. Their effective weight decay rate is **amplified by orders of magnitude**, crushing their weights toward zero!
 
+**The Adam + L2 Breakdown: Step 1 — Coupled Moment Accumulation**
+
 ```mermaid
 flowchart TD
-    subgraph AdamL2Failure["The Adam + L2 Breakdown"]
-        L2["L2 Penalty: grad = grad_loss + lambda * theta"] --> MOM["v_t accumulates (grad_loss + lambda * theta)^2"]
-        MOM --> DENOM["Step divides by sqrt(v_t)"]
-        DENOM --> DISTORT["Effective decay = lambda / sqrt(v_t)"]
-        DISTORT --> RES1["Large gradients -> Tiny decay (weights blow up)"]
-        DISTORT --> RES2["Small gradients -> Massive decay (weights crushed)"]
-    end
+    L2["L2 Penalty:<br/>grad = grad_loss + lambda * theta"] --> MOM["v_t accumulates<br/>(grad_loss + lambda * theta)^2"]
+    MOM --> DENOM["Step divides by sqrt(v_t)"]
+```
 
-    subgraph AdamWDecoupled["The AdamW Solution"]
-        SEP["Decouple: g_t = grad_loss only"] --> WDEC["Weight decay applied directly to theta: (1 - eta * lambda) * theta"]
-        SEP --> ADM["Adaptive step applied independently: - eta * m_hat / sqrt(v_hat)"]
-        WDEC --> UNIFORM["Every parameter decays uniformly at rate eta * lambda"]
-    end
+**The Adam + L2 Breakdown: Step 2 — Distorted Weight Decay**
+
+```mermaid
+flowchart TD
+    DISTORT["Effective decay = lambda / sqrt(v_t)"] --> RES1["Large gradients:<br/>Tiny decay (weights blow up)"]
+    DISTORT --> RES2["Small gradients:<br/>Massive decay (weights crushed)"]
+```
+
+**The AdamW Solution (Decoupled Weight Decay)**
+
+```mermaid
+flowchart TD
+    SEP["Decouple:<br/>g_t = grad_loss only"] --> WDEC["Weight decay applied directly:<br/>(1 - eta * lambda) * theta"]
+    SEP --> ADM["Adaptive step applied independently:<br/>- eta * m_hat / sqrt(v_hat)"]
+    WDEC --> UNIFORM["Every parameter decays uniformly<br/>at rate eta * lambda"]
 ```
 
 #### The AdamW Formulation
