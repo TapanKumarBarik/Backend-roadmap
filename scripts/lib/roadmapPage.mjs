@@ -51,6 +51,5 @@ export function roadmapHtml(doc) {
   }).join('');
   return `<p class="rm-total"><strong>${live} of ${all.length}</strong> items are live. The rest are not started.</p>`
     + `<div class="rm-bar" role="img" aria-label="${live} of ${all.length} live"><span style="width:${Math.round((live / all.length) * 100)}%"></span></div>`
-    + `<div class="rm-releases">${releases}</div>`
-    + `<p class="rm-ask">Want one of the unfinished items sooner? <a href="/contact/">Tell me which</a>.</p>`;
+    + `<div class="rm-releases">${releases}</div>`;
 }

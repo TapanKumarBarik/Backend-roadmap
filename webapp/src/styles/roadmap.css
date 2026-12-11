@@ -19,5 +19,5 @@ html[data-theme="dark"] .roadmap-page { --rm-live: #7fd48a; --rm-live-bg: #17301
 .rm-status { align-self: start; justify-self: start; padding: 2px 10px; border: 1px solid var(--rm-todo); border-radius: 999px; font-size: 12px; font-weight: 800; color: var(--rm-todo); white-space: nowrap; }
 .rm-item[data-status="live"] .rm-status { border-color: var(--rm-live); background: var(--rm-live-bg); color: var(--rm-live); }
 .rm-link { font-weight: 700; margin-left: 4px; }
-.rm-ask { margin: 24px 0 0; }
+.rm-intro { margin: 20px 0 0; }
 @media (max-width: 560px) { .rm-item { grid-template-columns: 1fr; gap: 6px; } .rm-release { padding: 14px 14px 4px; } }

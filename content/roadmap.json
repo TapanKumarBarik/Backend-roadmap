@@ -146,8 +146,8 @@
           "title": "Community discussions",
           "status": "live",
           "note": "Comments under every lesson, and articles that anyone signed in can write and share.",
-          "link": "/blog/",
-          "linkLabel": "The articles"
+          "link": "/#__community",
+          "linkLabel": "The community page"
         },
         {
           "title": "Project submissions",
