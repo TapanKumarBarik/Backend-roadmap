@@ -18,12 +18,12 @@
 | Problem | Kind | Level | |
 |---|---|---|---|
 | Implement Power Function | Code | Easy | *Soon* |
-| Sum of Digits! | Code | Very Easy | *Soon* |
+| Sum of Digits! | Code | Very Easy | [Solve it now](/practice/code/sum-of-digits/) |
 | Is magic? | Code | Very Easy | *Soon* |
 | Another sequence problem | Code | Very Easy | *Soon* |
 | Find Fibonacci - II | Code | Very Easy | *Soon* |
-| Find Factorial! | Code | Very Easy | *Soon* |
-| Print reverse string | Code | Easy | *Soon* |
+| Find Factorial! | Code | Very Easy | [Solve it now](/practice/code/find-factorial/) |
+| Print reverse string | Code | Easy | [Solve it now](/practice/code/print-reverse-string/) |
 
 ---
 

@@ -19,7 +19,7 @@
 |---|---|---|---|
 | Implement Power Function | Code | Easy | *Soon* |
 | Kth Symbol | Code | Medium | *Soon* |
-| Sum of Digits! | Code | Very Easy | *Soon* |
+| Sum of Digits! | Code | Very Easy | [Solve it now](/practice/code/sum-of-digits/) |
 | Is magic? | Code | Very Easy | *Soon* |
 | Gray Code | Code | Medium | *Soon* |
 

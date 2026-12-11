@@ -17,7 +17,8 @@ export const HERO_TOPICS = {
   lld: { label: 'Low-level design', hue: 'lld' },
   sorting: { label: 'Sorting', hue: 'arrays' },
   hashing: { label: 'Hashing', hue: 'prefix' },
-  strings: { label: 'Strings', hue: 'maths' }
+  strings: { label: 'Strings', hue: 'maths' },
+  recursion: { label: 'Recursion', hue: 'matrices' }
 };
 
 const W = 240;
@@ -250,7 +251,16 @@ function strings() {
     + row(84, 'hello', 'm-fill') + codes(124, 'hello'), 'HELLO is 72, 69, 76, 76, 79 and hello is 104, 101, 108, 108, 111');
 }
 
-const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing, strings };
+/** factorial(3) as a staircase of calls, each waiting on the next, down to the base case 0! = 1. */
+function recursion() {
+  const rows = ['3! = 3 x 2!', '2! = 2 x 1!', '1! = 1 x 0!', '0! = 1'];
+  const calls = rows.map((text, i) => `<rect x="${12 + i * 20}" y="${6 + i * 26}" width="122" height="22" class="${i === 3 ? 'm-fill' : 'm-box'}"/>`
+    + `<text x="${20 + i * 20}" y="${21 + i * 26}" class="${i === 3 ? 'm-ink' : 'm-text'} m-mono">${text}</text>`).join('');
+  return svg(calls + `<text x="${W / 2}" y="124" text-anchor="middle" class="m-soft m-mono">answers come back: 1, 1, 2, 6</text>`,
+    'factorial(3) calls factorial(2), factorial(1) and factorial(0), which is 1; the answers 1, 1, 2, 6 come back up');
+}
+
+const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing, strings, recursion };
 
 /** The drawing for a topic of HERO_TOPICS, as an SVG string. */
 export function motifSvg(topic) {

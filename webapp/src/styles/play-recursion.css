@@ -1,0 +1,23 @@
+/* The pieces of Recursion 1 (lecture 22). The cells, meters, chips and buttons are in play-pieces.css; this file is only what these pieces add. */
+
+#content .lec-play .rs { display: grid; gap: 12px; }
+#content .lec-play .rs__label { margin: 0; font: 700 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--fg-muted); }
+
+/* the call stack: the newest frame on top, the oldest at the bottom; the height is fixed for a whole run, so the stage does not jump as frames come and go */
+#content .lec-play .rs__stack { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column-reverse; justify-content: flex-start; gap: 4px; min-height: calc(var(--rows, 1) * 52px + (var(--rows, 1) - 1) * 4px); }
+#content .lec-play .rs__frame { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; min-height: 48px; padding: 6px 12px; box-sizing: border-box; background: var(--bg-raised); border: 2px solid var(--border-strong); font: 700 15px var(--mono); color: var(--fg); }
+#content .lec-play .rs__frame small { font: 600 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .rs__frame.is-top { background: var(--area-tint); border-color: var(--area); }
+#content .lec-play .rs__frame.is-top small { color: var(--fg); }
+#content .lec-play .rs__frame.is-answer { background: var(--area); border-color: var(--area); color: var(--area-fg); }
+#content .lec-play .rs__frame.is-answer small { color: var(--area-fg); }
+#content .lec-play .rs__empty { margin: 0; align-self: center; font: 600 13px var(--mono); color: var(--fg-muted); opacity: .8; }
+
+/* chips for how often each value is asked for, in the playground */
+#content .lec-play .rs__chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#content .lec-play .rs__chip { padding: 3px 9px; background: var(--bg-raised); border: 2px solid var(--border-strong); font: 700 13px var(--mono); color: var(--fg); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#content .lec-play .rs__chip.is-hit { background: var(--area); border-color: var(--area); color: var(--area-fg); }
+#content .lec-play .rs__note { margin: 0; font-size: 14px; }
+
+/* only the chosen function's input is shown: .lec-controls is a flex box, which would otherwise win over the hidden attribute */
+#content .lec-play .lec-controls[hidden] { display: none; }

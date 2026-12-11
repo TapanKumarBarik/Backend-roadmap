@@ -1,0 +1,54 @@
+{
+  "title": "Sum of Digits!",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/06-recursion-1/README.md",
+  "description": "Find the sum of the digits of a whole number with recursion: the last digit plus the sum of the digits of what is left when it is cut off.",
+  "related": [
+    {
+      "slug": "find-factorial",
+      "why": "Another recursion with one call and a base case at the smallest input."
+    },
+    {
+      "slug": "power-of-two",
+      "why": "Another problem that works a number down by dividing it."
+    },
+    {
+      "slug": "add-binary-strings",
+      "why": "Works through the digits of a number one place at a time."
+    },
+    {
+      "slug": "count-factors",
+      "why": "Another problem decided by repeated division of a number."
+    }
+  ],
+  "statement": "Write `digit_sum(n)` that returns the sum of the decimal digits of the whole number `n`. Write it as a **recursion**: the sum of the digits of `n` is its last digit plus the sum of the digits of the number that is left when the last digit is cut off.\n\n- `0 <= n <= 10**18`, so there are at most 19 digits and the recursion is at most 19 calls deep.\n- `n % 10` is the last digit and `n // 10` is the number without it.\n- A judge cannot tell a recursion from a loop, so only the answer is checked.\n\n**Examples**\n\n```python\ndigit_sum(1729)  # 19\ndigit_sum(0)     # 0\ndigit_sum(99)    # 18\n```\n\n`digit_sum(1729)` is 9 plus `digit_sum(172)`, which is 2 plus `digit_sum(17)`, and so on.",
+  "starter": "def digit_sum(n):\n    \"\"\"The sum of the digits of n. Use recursion.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\ndef by_text(n):\n    \"\"\"The same answer another way: add up the characters of the number written as text.\"\"\"\n    return sum(int(c) for c in str(n))\nrng = random.Random(3)\nmany = [rng.randint(0, 10**18) for _ in range(500)]",
+    "assert digit_sum(1729) == 19",
+    "assert digit_sum(0) == 0, \"one digit, the base case\"",
+    "assert digit_sum(99) == 18",
+    "assert digit_sum(7) == 7",
+    "assert digit_sum(9) == 9, \"the largest single digit\"",
+    "assert digit_sum(10) == 1, \"a zero digit adds nothing\"",
+    "assert digit_sum(100) == 1",
+    "assert digit_sum(405) == 9, \"a zero in the middle\"",
+    "assert digit_sum(12345) == 15",
+    "assert digit_sum(99999) == 45",
+    "assert digit_sum(1000000007) == 8",
+    "assert digit_sum(10**18) == 1, \"19 digits, the largest input\"",
+    "assert digit_sum(10**18 - 1) == 162, \"eighteen 9s\"",
+    "wrong = [n for n in range(0, 3000) if digit_sum(n) != by_text(n)]",
+    "assert not wrong, f\"{len(wrong)} numbers went wrong, for example {wrong[0]}\"",
+    "wrong = [n for n in many if digit_sum(n) != by_text(n)]",
+    "assert not wrong, f\"{len(wrong)} big numbers went wrong, for example {wrong[0]}\""
+  ],
+  "hints": [
+    "Write out the digits of 1729 and add them. If you cut off the last digit, what number is left, and what is the sum of its digits compared with the sum for 1729?",
+    "The sum of the digits of n is the last digit, `n % 10`, plus the sum of the digits of `n // 10`. That is the recursive case. A number with a single digit is its own sum: that is the base case.",
+    "The base case is `n < 10`, and it returns `n`. Make sure `0` is covered by it. Each call divides `n` by 10, so it gets closer to the base case. Remember to `return` the sum."
+  ],
+  "solution": "def digit_sum(n):\n    if n < 10:\n        return n\n    return n % 10 + digit_sum(n // 10)\n",
+  "explanation": "**The idea.** Cutting off the last digit makes the number smaller by a factor of ten, and the sum of the digits is the digit that was cut off plus the sum for what is left. A number with one digit is its own digit sum, which is the base case.\n\n**The depth.** One call for each digit, so at most 19 calls deep for a number of 10**18. Recursion that divides its input by 10 (or by 2) at every call stays shallow even for huge inputs, which is the best case for the call stack.\n\n**Complexity.** O(d) time and O(d) memory for d digits, which is O(log n).\n\n**Where it is used.** Check digits, digital roots, and any problem that processes a number one place at a time. The loop version does the same with `while n: total += n % 10; n //= 10`.\n\n**Mistakes to avoid.** Treating 0 as a special case that needs its own call: `n < 10` already covers it. Using `n / 10`, which is a float in Python, instead of `n // 10`. Forgetting `return` on the recursive call. Adding the digits as text and calling it recursion."
+}

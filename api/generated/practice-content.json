@@ -16516,6 +16516,447 @@
     }
    ]
   },
+  "recursion-base-cases-the-call-stack-and-tracing": {
+   "title": "Recursion: base cases, the call stack and tracing",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/06-recursion-1/README.md",
+   "description": "The base case and the recursive case, tracing what a recursive function returns and prints, counting its calls and the frames waiting on the call stack, the three usual bugs (no base case, a step that moves away, a lost return), the digit sum, Fibonacci and its repeated calls, and what a recursion costs in memory.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which two parts does every recursive function need?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A loop, and a counter that goes up by one"
+      },
+      {
+       "id": "b",
+       "text": "A base case that answers directly, and a recursive case that calls the function on a smaller input"
+      },
+      {
+       "id": "c",
+       "text": "A global variable, and a call to another function"
+      },
+      {
+       "id": "d",
+       "text": "A return value, and a print statement"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The base case is what stops it and the recursive case is what makes it recursion. Without the first it never ends; without the second it is just a function."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "`factorial(n)` returns 1 for n = 0 and `n * factorial(n - 1)` otherwise. For `factorial(4)`, how many calls are made, and how many are waiting on the stack at the deepest point?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4 calls, and 4 waiting"
+      },
+      {
+       "id": "b",
+       "text": "5 calls, and only 1 waiting at a time"
+      },
+      {
+       "id": "c",
+       "text": "10 calls, and 5 waiting"
+      },
+      {
+       "id": "d",
+       "text": "5 calls, and all 5 waiting at the deepest point"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The calls are for n = 4, 3, 2, 1 and 0. Each one waits for the next, so at the deepest point all five are on the stack, and then they return one by one in the opposite order."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does `f(7)` return, when `def f(n): if n <= 0: return 0` and otherwise `return n + f(n - 2)`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "16"
+      },
+      {
+       "id": "b",
+       "text": "28"
+      },
+      {
+       "id": "c",
+       "text": "7"
+      },
+      {
+       "id": "d",
+       "text": "It never returns"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "f(7) = 7 + f(5) = 7 + 5 + f(3) = 7 + 5 + 3 + f(1) = 7 + 5 + 3 + 1 + f(-1), and f(-1) is 0: the total is 16, after 5 calls."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "`g(n)` prints `n` and then calls `g(n - 1)`; `h(n)` calls `h(n - 1)` first and then prints `n`; both stop at 0. What does `h(3)` print?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3, 2, 1"
+      },
+      {
+       "id": "b",
+       "text": "3, 1"
+      },
+      {
+       "id": "c",
+       "text": "1, 2, 3"
+      },
+      {
+       "id": "d",
+       "text": "Nothing"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The print in h sits after the recursive call, so it runs on the way back up: h(1) prints first, then h(2), then h(3). g(3) would print 3, 2, 1."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "`def total(n): return n + total(n - 1)` has no base case. What happens when it is called in Python?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A `RecursionError`, because the calls pile up on the stack until the limit is reached"
+      },
+      {
+       "id": "b",
+       "text": "It returns 0"
+      },
+      {
+       "id": "c",
+       "text": "It returns the sum of all numbers down to 1"
+      },
+      {
+       "id": "d",
+       "text": "It loops forever without using any memory"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each call waits for the next, and n goes 3, 2, 1, 0, -1 and on. Python stops it with a RecursionError when the stack is too deep."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "A function has a base case `n == 0` but its recursive call is `f(n + 1)`. It is called with `f(3)`. What happens?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It returns after 3 calls"
+      },
+      {
+       "id": "b",
+       "text": "It returns 0"
+      },
+      {
+       "id": "c",
+       "text": "It works, but is slow"
+      },
+      {
+       "id": "d",
+       "text": "It never reaches the base case, and ends with a stack overflow error"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The input goes 3, 4, 5, 6 and so on, moving away from the base case. A recursion must get closer to its base case with every call."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "In `def find(items, target, i=0)` the recursive call `find(items, target, i + 1)` has no `return` in front of it. What does `find([5, 7, 9], 9)` give, although 9 is in the list?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "`None`: the answer found deeper in is thrown away"
+      },
+      {
+       "id": "c",
+       "text": "-1"
+      },
+      {
+       "id": "d",
+       "text": "An error because the list is too short"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The deeper call finds index 2 and returns it, but the call above it does not return that value, so the outermost call falls off the end of the function and returns None."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "The recursive digit sum `digit_sum(n)` returns `n` when n is below 10, and `n % 10 + digit_sum(n // 10)` otherwise. How many calls does `digit_sum(4096)` make?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "19"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The calls are for 4096, 409, 40 and 4: one for each digit, the last being the base case. The answer is 6 + 9 + 0 + 4 = 19."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How many calls does the plain recursive `fib(4)` make, with `fib(0)` and `fib(1)` as base cases?",
+     "options": [
+      {
+       "id": "a",
+       "text": "9"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "5"
+      },
+      {
+       "id": "d",
+       "text": "16"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "fib(4) calls fib(3) and fib(2); fib(3) calls fib(2) and fib(1); and so on: 9 calls, with fib(2) twice and fib(1) three times."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "For n = 25, plain recursive Fibonacci makes 242,785 calls. About how many calls does the version that writes each answer down the first time make?",
+     "options": [
+      {
+       "id": "a",
+       "text": "25"
+      },
+      {
+       "id": "b",
+       "text": "242,784"
+      },
+      {
+       "id": "c",
+       "text": "625"
+      },
+      {
+       "id": "d",
+       "text": "49"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Each value is worked out once, and every repeated call finds its answer at once: 2n - 1 = 49 calls for n = 25."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "A recursion that goes n calls deep, and creates no list, uses how much memory?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(1), because it creates no list"
+      },
+      {
+       "id": "b",
+       "text": "O(n), one frame on the call stack for each call that is waiting"
+      },
+      {
+       "id": "c",
+       "text": "O(log n)"
+      },
+      {
+       "id": "d",
+       "text": "O(n^2)"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Every call that has not returned keeps a frame (its arguments, variables and return address) on the call stack, so n waiting calls cost O(n) memory."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "With the two-place version of the palindrome check (comparing the places `lo` and `hi` and moving inward), how many calls does `racecar` take?",
+     "options": [
+      {
+       "id": "a",
+       "text": "7"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The calls compare the places (0, 6), (1, 5), (2, 4) and then reach (3, 3), where lo >= hi is the base case: 4 calls."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "`forward` appends a character and then calls itself on the rest; `backward` calls itself on the rest first and then appends. For the text `abc`, what does `backward` collect?",
+     "options": [
+      {
+       "id": "a",
+       "text": "abc"
+      },
+      {
+       "id": "b",
+       "text": "acb"
+      },
+      {
+       "id": "c",
+       "text": "bca"
+      },
+      {
+       "id": "d",
+       "text": "cba"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The deepest call, for the last character, returns first, so its append runs first: c, then b, then a."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "`acc_sum(n, acc)` calls `acc_sum(n - 1, acc + n)` as the very last thing it does (a tail call). In Python, how many frames are on the stack at the deepest point of `acc_sum(500)`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 501: Python does not reuse the frame of a tail call"
+      },
+      {
+       "id": "b",
+       "text": "1, because a tail call replaces the frame"
+      },
+      {
+       "id": "c",
+       "text": "2"
+      },
+      {
+       "id": "d",
+       "text": "None: tail calls use no stack"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Python does not eliminate tail calls (its designer chose to keep stack traces useful), so the recursion uses one frame for every call, and a call such as acc_sum(1000) would go over the default limit of 1,000."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "`def count(n): if n == 0: return` and otherwise `count(n - 1)`. How many calls does `count(10)` make, and so what is its running time?",
+     "options": [
+      {
+       "id": "a",
+       "text": "10 calls, so the time is O(1)"
+      },
+      {
+       "id": "b",
+       "text": "11 calls, so the time is O(log n)"
+      },
+      {
+       "id": "c",
+       "text": "11 calls, so the time is O(n)"
+      },
+      {
+       "id": "d",
+       "text": "1,024 calls, so the time is O(2^n)"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "One call for each value from 10 down to 0, so n + 1 calls and O(n) time, with a stack n + 1 deep."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "`def half(n): if n <= 1: return 0` and otherwise `1 + half(n // 2)`. How many calls does `half(1024)` make?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1,024"
+      },
+      {
+       "id": "b",
+       "text": "11"
+      },
+      {
+       "id": "c",
+       "text": "10"
+      },
+      {
+       "id": "d",
+       "text": "512"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The inputs are 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2 and 1: 11 calls, because the input halves each time. The number of calls grows like log2 n."
+    }
+   ]
+  },
   "redis-data-structures-and-patterns": {
    "title": "Redis data structures and patterns",
    "topic": "caching",
@@ -27405,6 +27846,63 @@
    "solution": "def can_form_palindrome(s):\n    odd = set()\n    for c in s:\n        if c in odd:\n            odd.remove(c)\n        else:\n            odd.add(c)\n    return len(odd) <= 1\n",
    "explanation": "**The idea.** In a palindrome every letter matches a partner on the other side, except possibly one letter in the middle. So a rearrangement exists exactly when at most one letter occurs an odd number of times.\n\n**The toggle.** Instead of counting, keep a set of the letters seen an odd number of times so far. A letter's first appearance adds it, the second removes it, the third adds it again, and so on. When the string ends the set holds exactly the letters with an odd count.\n\n**Complexity.** O(n) for one pass, and the set has at most 26 letters. Trying every rearrangement is n! and only fits strings of a handful of letters.\n\n**Where it is used.** Parity tricks like this one appear in checks that pair things up (matching brackets of one kind, XOR of a list), and in questions of the form \"can these be arranged symmetrically\".\n\n**Mistakes to avoid.** Requiring no odd count at all, which rejects odd-length palindromes such as `aba`. Requiring exactly one, which rejects `abba`. Allowing two. Forgetting the last character."
   },
+  "check-palindrome-using-recursion": {
+   "title": "Check Palindrome using Recursion",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/06-recursion-1/README.md",
+   "description": "Decide whether a text reads the same backwards with recursion: compare the two ends, then ask the same question about what is between them.",
+   "related": [
+    {
+     "slug": "valid-palindrome",
+     "why": "The same check with two pointers in a loop, skipping punctuation and ignoring case."
+    },
+    {
+     "slug": "check-palindrome-ii",
+     "why": "Asks whether the letters can be rearranged into a palindrome, which needs counting."
+    },
+    {
+     "slug": "longest-palindromic-substring",
+     "why": "Grows palindromes outward from their centres, the check of this problem in reverse."
+    },
+    {
+     "slug": "print-reverse-string",
+     "why": "Another recursion that walks along a text."
+    }
+   ],
+   "statement": "Write `is_palindrome(text)` that returns `True` if `text` reads the same backwards and `False` if it does not. Write it as a **recursion**: compare the first and last characters, and if they are equal, ask the same question about the text between them.\n\n- Compare **every** character exactly: case matters (`Aa` is not a palindrome) and a space or a punctuation mark is a character like any other.\n- `0 <= len(text) <= 500`. The empty text and a single character are palindromes.\n- Passing places down (`lo` and `hi`) is cheaper than slicing the text at each call, which copies it again and again.\n- A judge cannot tell a recursion from a loop, so only the answer is checked.\n\n**Examples**\n\n```python\nis_palindrome(\"racecar\")  # True\nis_palindrome(\"abca\")     # False\nis_palindrome(\"\")         # True\n```\n\nIn `abca` the ends are both `a`, but the text between them, `bc`, is not a palindrome.",
+   "starter": "def is_palindrome(text):\n    \"\"\"True if text reads the same backwards. Use recursion.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\nrng = random.Random(19)\nsmall = [\"\".join(rng.choice(\"abA \") for _ in range(rng.randint(0, 7))) for _ in range(800)]\nhalf = \"\".join(rng.choice(\"abcdefgh \") for _ in range(250))\npalindrome = half + half[::-1]\nodd = half[:249] + \"x\" + half[:249][::-1]",
+    "assert is_palindrome(\"racecar\") is True",
+    "assert is_palindrome(\"abca\") is False, \"equal ends are not enough\"",
+    "assert is_palindrome(\"\") is True, \"no characters: the base case\"",
+    "assert is_palindrome(\"x\") is True, \"one character\"",
+    "assert is_palindrome(\"ab\") is False",
+    "assert is_palindrome(\"aa\") is True",
+    "assert is_palindrome(\"abba\") is True, \"even length\"",
+    "assert is_palindrome(\"level\") is True, \"odd length\"",
+    "assert is_palindrome(\"Aa\") is False, \"case matters\"",
+    "assert is_palindrome(\"A man a plan\") is False, \"spaces and punctuation are characters\"",
+    "assert is_palindrome(\"a b a\") is True, \"a space can be part of a palindrome\"",
+    "assert is_palindrome(\"abcba\") is True and is_palindrome(\"abcbd\") is False",
+    "assert is_palindrome(\"ab\" * 10 + \"ba\" * 10) is True",
+    "wrong = [s for s in small if is_palindrome(s) != (s == s[::-1])]",
+    "assert not wrong, f\"{len(wrong)} texts went wrong, for example {wrong[0]!r}\"",
+    "assert is_palindrome(palindrome) is True, \"500 characters\"",
+    "assert len(odd) == 499 and is_palindrome(odd) is True, \"an odd length, the middle character alone\"",
+    "assert is_palindrome(palindrome[:-1] + \"Z\") is False, \"only the last character is different\"",
+    "assert is_palindrome(palindrome[:249] + \"Z\" + palindrome[250:]) is False, \"a difference just before the middle\"",
+    "assert is_palindrome(\"a\" * 500) is True"
+   ],
+   "hints": [
+    "Look at `racecar` and `abca`. Which characters do you compare first? If they are equal, what is the next question, and what text is it about?",
+    "Compare `text[lo]` and `text[hi]`, starting with `lo = 0` and `hi = len(text) - 1`. If they differ, the answer is `False`. If they are equal, the answer is the answer for the places `lo + 1` and `hi - 1`: the same question about a shorter text.",
+    "The base case is when `lo >= hi`: no characters, or one, are left to compare, and the answer is `True`. Write a helper `check(lo, hi)` and call it from `is_palindrome`. Remember to `return` the result of the recursive call, and to start `hi` at `len(text) - 1` (so that the empty text works too)."
+   ],
+   "solution": "def is_palindrome(text):\n    def check(lo, hi):\n        if lo >= hi:\n            return True\n        if text[lo] != text[hi]:\n            return False\n        return check(lo + 1, hi - 1)\n    return check(0, len(text) - 1)\n",
+   "explanation": "**The idea.** A text is a palindrome if its two ends are equal and what is between them is a palindrome. That second question is the same one about a shorter text, which is what a recursion needs. The smallest texts, with no characters or one, are palindromes with no comparison to make.\n\n**Two places, not slices.** `check(lo, hi)` carries the two ends as places, so no new text is made. The version `is_palindrome(text[1:-1])` is simpler to write but copies the middle of the text at every call, about n / 2 copies of up to n characters.\n\n**The depth.** Each call moves both places inward, so the recursion is about n / 2 calls deep: 250 for 500 characters, well under Python's default limit of 1,000. A version that removes only one character per call would be n deep.\n\n**Complexity.** O(n) time (at most n / 2 comparisons) and O(n) memory for the frames; a loop with two pointers does the same in O(1) memory.\n\n**Where it is used.** Validating symmetric codes and identifiers, and as the base for the longest palindromic substring, where palindromes are grown outward from their centres.\n\n**Mistakes to avoid.** Starting `hi` at `len(text)` (an `IndexError`). A base case of `lo == hi` alone: for an even length the two places pass each other without ever being equal. Forgetting to return the recursive result, so the function returns `None`. Ignoring case or spaces when the problem says to compare every character."
+  },
   "circuit-breaker": {
    "title": "Circuit Breaker",
    "topic": "caching-and-limits",
@@ -31850,6 +32348,102 @@
    ],
    "solution": "from collections import Counter\n\n\ndef find_anagrams(text, pattern):\n    size = len(pattern)\n    if size == 0 or size > len(text):\n        return []\n\n    need = Counter(pattern)\n    window = Counter()\n    starts = []\n    for end, char in enumerate(text):\n        window[char] += 1                          # the character that enters on the right\n        if end >= size:                            # the window got too long: drop the leftmost character\n            gone = text[end - size]\n            window[gone] -= 1\n            if window[gone] == 0:\n                del window[gone]                   # no zero entries, so the two counters compare equal\n        if window == need:\n            starts.append(end - size + 1)\n    return starts\n",
    "explanation": "**The idea.** Two strings are anagrams exactly when they have the same character counts. Every candidate is a window of `len(pattern)` characters, and neighbouring windows differ by one character: one enters on the right, one leaves on the left. So keep the counts of the current window and update them in O(1) while you slide, instead of counting each window from scratch.\n\n**Why it works.** After every step the counter describes exactly the last `len(pattern)` characters. Deleting entries that drop to zero matters: `Counter({\"a\": 1, \"b\": 0})` and `Counter({\"a\": 1})` are only equal in recent Python versions, and a version-proof comparison should not depend on that.\n\n**Complexity.** O(n) updates, each followed by a comparison that costs O(k) for k distinct characters, so O(n·k): linear for a fixed alphabet. Counting every window afresh is O(n·m).\n\n**Usual mistakes.** Comparing only the sets of characters (so `\"abb\"` would match `\"aab\"`), assuming lowercase letters only, an off-by-one on the first or last window, and forgetting that an empty pattern or a pattern longer than the text has no windows.\n\n**Follow-up.** Keep one integer, the number of characters whose count is not yet exact, instead of comparing two counters. Each step then really is O(1), whatever the alphabet."
+  },
+  "find-factorial": {
+   "title": "Find Factorial!",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/06-recursion-1/README.md",
+   "description": "Find the factorial of n with a function that calls itself: the base case is 0! = 1 and the recursive case is n times the factorial of n - 1.",
+   "related": [
+    {
+     "slug": "sum-of-digits",
+     "why": "Another recursion with one call: the input shrinks until it reaches a base case."
+    },
+    {
+     "slug": "fast-power",
+     "why": "A recursion on a number whose input can be cut down much faster than by one."
+    },
+    {
+     "slug": "find-fibonacci-i",
+     "why": "A recursion with two calls instead of one."
+    },
+    {
+     "slug": "climbing-stairs",
+     "why": "The same recurrence as Fibonacci, reached from a different problem."
+    }
+   ],
+   "statement": "Write `factorial(n)` that returns the factorial of `n`: the product of the whole numbers from 1 to `n`, with `factorial(0)` equal to 1. Write it as a **recursion**: a base case, and a call of `factorial` on a smaller number.\n\n- `0 <= n <= 300`, so the recursion is at most 301 calls deep.\n- The answer is an exact whole number; for `n = 25` it has 26 digits.\n- A judge cannot tell a recursion from a loop, so only the answer is checked. Write the recursion first, then the loop, and compare.\n\n**Examples**\n\n```python\nfactorial(5)   # 120\nfactorial(0)   # 1\nfactorial(10)  # 3628800\n```\n\n`factorial(5)` is 5 times `factorial(4)`, which is 4 times `factorial(3)`, and so on down to `factorial(0)`.",
+   "starter": "def factorial(n):\n    \"\"\"n! = 1 * 2 * ... * n, with 0! = 1. Use recursion.\"\"\"\n    ...\n",
+   "tests": [
+    "import math",
+    "assert factorial(5) == 120",
+    "assert factorial(0) == 1, \"the base case: the empty product\"",
+    "assert factorial(1) == 1",
+    "assert factorial(2) == 2",
+    "assert factorial(3) == 6",
+    "assert factorial(10) == 3628800",
+    "assert factorial(12) == 479001600",
+    "assert factorial(20) == 2432902008176640000",
+    "assert factorial(25) == 15511210043330985984000000, \"an exact whole number, not a float\"",
+    "for n in range(0, 40):\n    assert factorial(n) == math.factorial(n), f\"factorial({n})\"",
+    "assert factorial(100) == math.factorial(100), \"a number of 158 digits\"",
+    "assert factorial(300) == math.factorial(300), \"300 calls deep\"",
+    "assert isinstance(factorial(7), int)"
+   ],
+   "hints": [
+    "Write out `factorial(4)` as a product, and then `factorial(3)`. Can you see `factorial(3)` inside `factorial(4)`?",
+    "The factorial of n is n times the factorial of n - 1. That is the recursive case. The base case is the smallest n, where the answer needs no call: 0! is 1 (the empty product).",
+    "Check that every call moves toward the base case (`n - 1`, not `n + 1`), and that the result of the call is used: `return n * factorial(n - 1)`. Without `return` Python reports an error when it tries to multiply by `None`."
+   ],
+   "solution": "def factorial(n):\n    if n == 0:\n        return 1\n    return n * factorial(n - 1)\n",
+   "explanation": "**The idea.** n! is n times (n - 1)!, so the problem for n is the same problem for n - 1 with one more multiplication. The smallest case is 0! = 1, the empty product, which needs no call. That pair, a base case and a recursive case on a smaller input, is the whole of the function.\n\n**The call stack.** `factorial(4)` calls `factorial(3)`, which calls `factorial(2)`, then `factorial(1)`, then `factorial(0)`: five calls are waiting at once, each holding its own `n`. Then they return in the opposite order, 1, 1, 2, 6, 24. For n up to 300 the stack is at most 301 frames deep, safely below Python's default limit of 1,000.\n\n**Complexity.** n + 1 calls, so O(n) time, and O(n) memory for the frames. A loop does the same in O(1) memory, and has no depth limit.\n\n**Where it is used.** Counting orderings (there are n! ways to arrange n different things), and as the first example for the base case, the recursive case and the call stack.\n\n**Mistakes to avoid.** No base case, or a base case that is never reached because the step is wrong (`n + 1`). Using `n == 1` as the only base case, so that `factorial(0)` goes below zero and never stops. Forgetting the `return` on the recursive call. Using floating-point numbers: `n!` must stay an exact whole number."
+  },
+  "find-fibonacci-i": {
+   "title": "Find Fibonacci - I",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/06-recursion-1/README.md",
+   "description": "Find the n-th Fibonacci number with recursion: two base cases, 0 and 1, and a recursive case that adds the two numbers before it.",
+   "related": [
+    {
+     "slug": "climbing-stairs",
+     "why": "Counts the ways up a staircase, which follows the same recurrence as Fibonacci."
+    },
+    {
+     "slug": "find-factorial",
+     "why": "A recursion with one call instead of two."
+    },
+    {
+     "slug": "fast-power",
+     "why": "Another recursion where cutting the input down fast decides how many calls it takes."
+    },
+    {
+     "slug": "first-repeating-element",
+     "why": "Uses a table of what has already been seen, as writing down answers does for Fibonacci."
+    }
+   ],
+   "statement": "Write `fibonacci(n)` that returns the n-th Fibonacci number, where `fibonacci(0)` is 0, `fibonacci(1)` is 1, and every later number is the sum of the two before it. Write it as a **recursion** with two base cases and two recursive calls.\n\n- `0 <= n <= 25`. The plain recursion makes `fibonacci(25)` take 242,785 calls, which is fine here; for larger n it would be far too slow, and writing the answers down fixes that.\n- A judge cannot tell a recursion from a loop, so only the answer is checked.\n\n**Examples**\n\n```python\nfibonacci(0)   # 0\nfibonacci(1)   # 1\nfibonacci(10)  # 55\n```\n\nThe sequence starts 0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55.",
+   "starter": "def fibonacci(n):\n    \"\"\"The n-th Fibonacci number: 0, 1, 1, 2, 3, 5, ... Use recursion.\"\"\"\n    ...\n",
+   "tests": [
+    "def by_loop(n):\n    \"\"\"The same answer another way: keep the last two numbers.\"\"\"\n    a, b = 0, 1\n    for _ in range(n):\n        a, b = b, a + b\n    return a\nknown = [0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610]",
+    "assert fibonacci(0) == 0, \"the first base case\"",
+    "assert fibonacci(1) == 1, \"the second base case\"",
+    "assert fibonacci(2) == 1",
+    "assert fibonacci(10) == 55",
+    "assert [fibonacci(n) for n in range(16)] == known",
+    "assert fibonacci(20) == 6765",
+    "assert fibonacci(24) == 46368",
+    "for n in range(0, 24):\n    assert fibonacci(n) == by_loop(n), f\"fibonacci({n})\"",
+    "assert fibonacci(25) == 75025 == by_loop(25), \"the largest n: 242,785 calls for the plain recursion\""
+   ],
+   "hints": [
+    "Write the first ten Fibonacci numbers and check the rule: each one is the sum of which two? Which numbers are given, with no rule?",
+    "There are two base cases: `fibonacci(0)` is 0 and `fibonacci(1)` is 1. For any bigger n the answer is `fibonacci(n - 1) + fibonacci(n - 2)`: two calls, both on smaller inputs.",
+    "Write the base case as `if n < 2: return n`, which covers both 0 and 1. If you make only one base case, a call with `n - 2` will go below it and never stop. Try it for `n = 4` on paper: it calls `fibonacci` 9 times."
+   ],
+   "solution": "def fibonacci(n):\n    if n < 2:\n        return n\n    return fibonacci(n - 1) + fibonacci(n - 2)\n",
+   "explanation": "**The idea.** Each Fibonacci number is the sum of the two before it, so the answer for n is built from the answers for n - 1 and n - 2. The first two, 0 and 1, are given: those are the two base cases, and `n < 2: return n` covers both at once.\n\n**Two calls make a tree.** `fibonacci(4)` calls `fibonacci(3)` and `fibonacci(2)`, which call two each, so the calls form a tree of 9, with `fibonacci(2)` computed twice and `fibonacci(1)` three times. The number of calls is `2 * fib(n + 1) - 1`: 15 for n = 5, 177 for n = 10, 242,785 for n = 25. The repeated questions are why n is limited to 25 here.\n\n**Complexity.** The plain recursion is exponential in n (it grows by a factor of about 1.6 for each increase of n by one) and O(n) deep in memory. Writing each answer down the first time makes it O(n) time, and a loop that keeps the last two numbers makes it O(n) time and O(1) memory.\n\n**Where it is used.** The first recursion with two calls, and the standard example of work repeated by a naive recursion. The same recurrence counts the ways to climb stairs one or two steps at a time.\n\n**Mistakes to avoid.** One base case instead of two. Starting the sequence at 1 instead of 0 (then `fibonacci(10)` is wrong by one place). Calling `fibonacci(n - 1) + fibonacci(n - 1)`. Using a recursion for a large n without writing answers down."
   },
   "find-first-and-last-position": {
    "title": "Find First and Last Position",
@@ -44735,6 +45329,55 @@
    "solution": "def is_prime(x):\n    if x < 2:\n        return False                   # 0, 1 and negatives\n    d = 2\n    while d * d <= x:                  # a divisor <= sqrt(x) exists?\n        if x % d == 0:\n            return False\n        d += 1\n    return True\n\n\ndef count_primes_in(nums):\n    return sum(1 for x in nums if is_prime(x))\n",
    "explanation": "**The idea.** Test each value on its own. A number below 2 is not prime. Otherwise, try divisors from 2 while `d * d <= x`: if x had a divisor bigger than √x, its partner x / d would be smaller than √x and would have been found already. No divisor found means prime.\n\n**Complexity.** Each test is O(√v) for a value v: up to 1,000 steps for values near 10⁶. For n values that is O(n √v), about 10⁶ steps here. When there are many values up to a known limit, a **sieve of Eratosthenes** marks every prime up to the limit once, in O(V log log V), after which each check is O(1): see Count Primes.\n\n**Where it is used.** Primality checks guard hash table sizes (some implementations prefer prime capacities), the parameters of cryptographic keys (with much faster probabilistic tests for huge numbers), and many interview warm-ups.\n\n**Mistakes to avoid.** Treating 1 as prime. Stopping at `d * d < x`, which misses perfect squares such as 9 and 25. Taking the absolute value of negative numbers. Testing up to x itself: correct but O(v), a million steps for each large prime."
   },
+  "print-reverse-string": {
+   "title": "Print reverse string",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/06-recursion-1/README.md",
+   "description": "Print a text backwards with recursion: call the function on the rest of the text first, and print the current character after the call returns.",
+   "related": [
+    {
+     "slug": "simple-reverse",
+     "why": "Reverses a string with two pointers and a list, with no recursion."
+    },
+    {
+     "slug": "reverse-the-string",
+     "why": "Reverses the order of the words of a sentence."
+    },
+    {
+     "slug": "check-palindrome-using-recursion",
+     "why": "Another recursion that walks along a text."
+    },
+    {
+     "slug": "valid-palindrome",
+     "why": "Reads a text from both ends with two pointers."
+    }
+   ],
+   "statement": "Write `print_reverse(text)` that **prints** the characters of `text` in reverse order on one line, followed by a newline. Write it as a **recursion** in which the print comes after the recursive call, so that the last character is printed first.\n\n- `1 <= len(text) <= 400`, so the recursion is at most about 400 calls deep. The characters are printable ASCII, spaces included.\n- Print the reversed text with `print`, once, as a single line. The function returns nothing.\n- A judge cannot tell a recursion from `text[::-1]`, so only the output is checked.\n\n**Examples**\n\n```python\nprint_reverse(\"stressed\")  # prints desserts\nprint_reverse(\"abc\")       # prints cba\nprint_reverse(\"a b\")       # prints b a\n```\n\nThe call for `abc` first calls itself for `bc`, which first calls itself for `c`: the `c` is printed first.",
+   "starter": "def print_reverse(text):\n    \"\"\"Print text backwards on one line. Use recursion.\"\"\"\n    ...\n",
+   "tests": [
+    "import io\nimport random\nfrom contextlib import redirect_stdout\ndef printed(text):\n    \"\"\"What print_reverse writes for this text.\"\"\"\n    buffer = io.StringIO()\n    with redirect_stdout(buffer):\n        result = print_reverse(text)\n    assert result is None, \"print_reverse prints; it returns nothing\"\n    return buffer.getvalue()\nrng = random.Random(8)\nsmall = [\"\".join(chr(rng.randint(32, 126)) for _ in range(rng.randint(1, 12))) for _ in range(300)]\nlong_text = \"\".join(chr(97 + (i * 7) % 26) for i in range(400))",
+    "assert printed(\"stressed\") == \"desserts\\n\"",
+    "assert printed(\"abc\") == \"cba\\n\"",
+    "assert printed(\"a b\") == \"b a\\n\", \"a space is a character\"",
+    "assert printed(\"a\") == \"a\\n\", \"one character\"",
+    "assert printed(\"ab\") == \"ba\\n\"",
+    "assert printed(\"level\") == \"level\\n\", \"its own reverse\"",
+    "assert printed(\"Hello, World!\") == \"!dlroW ,olleH\\n\"",
+    "assert printed(\"  x \") == \" x  \\n\", \"spaces at the ends\"",
+    "assert printed(\"12345\") == \"54321\\n\"",
+    "wrong = [s for s in small if printed(s) != s[::-1] + \"\\n\"]",
+    "assert not wrong, f\"{len(wrong)} texts went wrong, for example {wrong[0]!r}\"",
+    "assert printed(long_text) == long_text[::-1] + \"\\n\", \"400 characters: 400 calls deep\""
+   ],
+   "hints": [
+    "For `abc`, which character must be printed first? Which call knows about it, and what must that call do before it prints anything of its own?",
+    "Handle the text one character at a time. For the character at place `i`, first call the function for the rest of the text (place `i + 1` on), and only after that call returns print the character at place `i`. The deepest call prints first.",
+    "The base case is \"no characters left\" (`i == len(text)`): do nothing. Print each character with `print(c, end=\"\")` so they stay on one line, and finish with one `print()` for the newline: do that in the outer function, once, not in every call."
+   ],
+   "solution": "def print_reverse(text):\n    def walk(i):\n        if i == len(text):\n            return\n        walk(i + 1)\n        print(text[i], end=\"\")\n    walk(0)\n    print()\n",
+   "explanation": "**The idea.** A recursive call waits for the calls it makes, and the calls return in the opposite order to the order they were made. So if each call first calls itself for the rest of the text and prints its own character afterwards, the call for the last character is the first to print, then the one before it, and the text comes out backwards. Printing before the call would print it forwards.\n\n**Structure.** `walk(i)` handles the text from place `i` on. Its base case is `i == len(text)`, no characters left, where it does nothing. The outer function starts `walk` at 0 and prints the newline once at the end, after every character has been printed.\n\n**Complexity.** One call for each character plus the base call, so O(n) time and a stack n + 1 deep. That is why the text is limited to 400 characters, well below Python's default limit of 1,000 frames.\n\n**Where it is used.** The pattern \"do the work after the recursive call, on the way back up\" is how recursion prints a linked list backwards, visits the children of a tree before the parent, and undoes steps in the reverse order they were done.\n\n**Mistakes to avoid.** Printing before the call (the text comes out in order). A newline in every call, which puts each character on its own line. Slicing the text at every call (`text[1:]`), which copies it again and again. Returning the reversed text when the problem says to print it."
+  },
   "product-of-array-except-self": {
    "title": "Product of Array Except Self",
    "topic": "arrays-and-hashing",
@@ -50153,6 +50796,60 @@
    ],
    "solution": "def sum_of_all_subarrays(nums):\n    n = len(nums)\n    total = 0\n    for i, x in enumerate(nums):\n        total += x * (i + 1) * (n - i)   # x is in (i + 1)(n - i) of them\n    return total\n",
    "explanation": "**The idea.** This is the **contribution technique**. Instead of adding up each subarray, count how many subarrays each value appears in. Value `nums[i]` is in every subarray that starts at or before i and ends at or after i: (i + 1) starts times (n - i) ends. Each of those subarrays adds `nums[i]` once, so it contributes `nums[i] × (i + 1) × (n - i)` to the total.\n\n**Complexity.** One pass: O(n) time, O(1) extra space. Visiting the subarrays with a running sum is O(n²), about 5 × 10⁹ additions for n = 10⁵, far too slow. The total can reach about 1.7 × 10²³: fine for Python's integers, but in Java or C++ it overflows 64 bits, so such problems usually ask for the answer modulo 10⁹ + 7.\n\n**Where it is used.** Any \"total over all ranges\" question: how often each day appears across all date-range reports, the expected sum of a random range, the average over all windows. The same counting with a parity check answers the XOR version.\n\n**Mistakes to avoid.** Off-by-one counts: `i * (n - i)` or `(i + 1) * (n - i - 1)` each miss a start or an end. Listing the subarrays with slices (O(n³)). Forgetting that negative values contribute negatively, by filtering them out."
+  },
+  "sum-of-digits": {
+   "title": "Sum of Digits!",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/06-recursion-1/README.md",
+   "description": "Find the sum of the digits of a whole number with recursion: the last digit plus the sum of the digits of what is left when it is cut off.",
+   "related": [
+    {
+     "slug": "find-factorial",
+     "why": "Another recursion with one call and a base case at the smallest input."
+    },
+    {
+     "slug": "power-of-two",
+     "why": "Another problem that works a number down by dividing it."
+    },
+    {
+     "slug": "add-binary-strings",
+     "why": "Works through the digits of a number one place at a time."
+    },
+    {
+     "slug": "count-factors",
+     "why": "Another problem decided by repeated division of a number."
+    }
+   ],
+   "statement": "Write `digit_sum(n)` that returns the sum of the decimal digits of the whole number `n`. Write it as a **recursion**: the sum of the digits of `n` is its last digit plus the sum of the digits of the number that is left when the last digit is cut off.\n\n- `0 <= n <= 10**18`, so there are at most 19 digits and the recursion is at most 19 calls deep.\n- `n % 10` is the last digit and `n // 10` is the number without it.\n- A judge cannot tell a recursion from a loop, so only the answer is checked.\n\n**Examples**\n\n```python\ndigit_sum(1729)  # 19\ndigit_sum(0)     # 0\ndigit_sum(99)    # 18\n```\n\n`digit_sum(1729)` is 9 plus `digit_sum(172)`, which is 2 plus `digit_sum(17)`, and so on.",
+   "starter": "def digit_sum(n):\n    \"\"\"The sum of the digits of n. Use recursion.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\ndef by_text(n):\n    \"\"\"The same answer another way: add up the characters of the number written as text.\"\"\"\n    return sum(int(c) for c in str(n))\nrng = random.Random(3)\nmany = [rng.randint(0, 10**18) for _ in range(500)]",
+    "assert digit_sum(1729) == 19",
+    "assert digit_sum(0) == 0, \"one digit, the base case\"",
+    "assert digit_sum(99) == 18",
+    "assert digit_sum(7) == 7",
+    "assert digit_sum(9) == 9, \"the largest single digit\"",
+    "assert digit_sum(10) == 1, \"a zero digit adds nothing\"",
+    "assert digit_sum(100) == 1",
+    "assert digit_sum(405) == 9, \"a zero in the middle\"",
+    "assert digit_sum(12345) == 15",
+    "assert digit_sum(99999) == 45",
+    "assert digit_sum(1000000007) == 8",
+    "assert digit_sum(10**18) == 1, \"19 digits, the largest input\"",
+    "assert digit_sum(10**18 - 1) == 162, \"eighteen 9s\"",
+    "wrong = [n for n in range(0, 3000) if digit_sum(n) != by_text(n)]",
+    "assert not wrong, f\"{len(wrong)} numbers went wrong, for example {wrong[0]}\"",
+    "wrong = [n for n in many if digit_sum(n) != by_text(n)]",
+    "assert not wrong, f\"{len(wrong)} big numbers went wrong, for example {wrong[0]}\""
+   ],
+   "hints": [
+    "Write out the digits of 1729 and add them. If you cut off the last digit, what number is left, and what is the sum of its digits compared with the sum for 1729?",
+    "The sum of the digits of n is the last digit, `n % 10`, plus the sum of the digits of `n // 10`. That is the recursive case. A number with a single digit is its own sum: that is the base case.",
+    "The base case is `n < 10`, and it returns `n`. Make sure `0` is covered by it. Each call divides `n` by 10, so it gets closer to the base case. Remember to `return` the sum."
+   ],
+   "solution": "def digit_sum(n):\n    if n < 10:\n        return n\n    return n % 10 + digit_sum(n // 10)\n",
+   "explanation": "**The idea.** Cutting off the last digit makes the number smaller by a factor of ten, and the sum of the digits is the digit that was cut off plus the sum for what is left. A number with one digit is its own digit sum, which is the base case.\n\n**The depth.** One call for each digit, so at most 19 calls deep for a number of 10**18. Recursion that divides its input by 10 (or by 2) at every call stays shallow even for huge inputs, which is the best case for the call stack.\n\n**Complexity.** O(d) time and O(d) memory for d digits, which is O(log n).\n\n**Where it is used.** Check digits, digital roots, and any problem that processes a number one place at a time. The loop version does the same with `while n: total += n % 10; n //= 10`.\n\n**Mistakes to avoid.** Treating 0 as a special case that needs its own call: `n < 10` already covers it. Using `n / 10`, which is a float in Python, instead of `n // 10`. Forgetting `return` on the recursive call. Adding the digits as text and calling it recursion."
   },
   "sum-the-difference": {
    "title": "Sum the Difference",

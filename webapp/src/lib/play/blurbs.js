@@ -55,5 +55,7 @@ export const BLURBS = {
   'char-codes': 'Type a text and see each character as its ASCII code and its eight bits, with the bit worth 32 marked, and what flipping that bit does: it changes the case of a letter and damages anything else.',
   'reverse-swaps': 'Reverse a text with two pointers on a list of its characters: swap the two ends, move both inward, and stop when they meet, which takes half as many swaps as there are characters.',
   'palindrome-centres': 'Find the longest palindromic substring by growing outward from each of the 2n - 1 centres, every character and every gap between two, and keeping the first longest.',
+  'call-trace': 'Step through the calls and returns of a recursive function, factorial, a digit sum or Fibonacci, and watch the stack of waiting calls grow to the base case and shrink back as each call returns.',
+  'fib-repeats': 'Choose which Fibonacci number to find and see how many calls plain recursion makes, how often the same value is asked for again, and how few calls it takes when each answer is written down the first time.',
   'window-counts': 'Slide a window along a list and keep a map of how often each number is in it: add the number that enters, remove the one that leaves, delete a key at 0, and the size of the map is the answer.'
 };

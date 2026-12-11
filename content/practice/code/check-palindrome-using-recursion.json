@@ -1,0 +1,57 @@
+{
+  "title": "Check Palindrome using Recursion",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/06-recursion-1/README.md",
+  "description": "Decide whether a text reads the same backwards with recursion: compare the two ends, then ask the same question about what is between them.",
+  "related": [
+    {
+      "slug": "valid-palindrome",
+      "why": "The same check with two pointers in a loop, skipping punctuation and ignoring case."
+    },
+    {
+      "slug": "check-palindrome-ii",
+      "why": "Asks whether the letters can be rearranged into a palindrome, which needs counting."
+    },
+    {
+      "slug": "longest-palindromic-substring",
+      "why": "Grows palindromes outward from their centres, the check of this problem in reverse."
+    },
+    {
+      "slug": "print-reverse-string",
+      "why": "Another recursion that walks along a text."
+    }
+  ],
+  "statement": "Write `is_palindrome(text)` that returns `True` if `text` reads the same backwards and `False` if it does not. Write it as a **recursion**: compare the first and last characters, and if they are equal, ask the same question about the text between them.\n\n- Compare **every** character exactly: case matters (`Aa` is not a palindrome) and a space or a punctuation mark is a character like any other.\n- `0 <= len(text) <= 500`. The empty text and a single character are palindromes.\n- Passing places down (`lo` and `hi`) is cheaper than slicing the text at each call, which copies it again and again.\n- A judge cannot tell a recursion from a loop, so only the answer is checked.\n\n**Examples**\n\n```python\nis_palindrome(\"racecar\")  # True\nis_palindrome(\"abca\")     # False\nis_palindrome(\"\")         # True\n```\n\nIn `abca` the ends are both `a`, but the text between them, `bc`, is not a palindrome.",
+  "starter": "def is_palindrome(text):\n    \"\"\"True if text reads the same backwards. Use recursion.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\nrng = random.Random(19)\nsmall = [\"\".join(rng.choice(\"abA \") for _ in range(rng.randint(0, 7))) for _ in range(800)]\nhalf = \"\".join(rng.choice(\"abcdefgh \") for _ in range(250))\npalindrome = half + half[::-1]\nodd = half[:249] + \"x\" + half[:249][::-1]",
+    "assert is_palindrome(\"racecar\") is True",
+    "assert is_palindrome(\"abca\") is False, \"equal ends are not enough\"",
+    "assert is_palindrome(\"\") is True, \"no characters: the base case\"",
+    "assert is_palindrome(\"x\") is True, \"one character\"",
+    "assert is_palindrome(\"ab\") is False",
+    "assert is_palindrome(\"aa\") is True",
+    "assert is_palindrome(\"abba\") is True, \"even length\"",
+    "assert is_palindrome(\"level\") is True, \"odd length\"",
+    "assert is_palindrome(\"Aa\") is False, \"case matters\"",
+    "assert is_palindrome(\"A man a plan\") is False, \"spaces and punctuation are characters\"",
+    "assert is_palindrome(\"a b a\") is True, \"a space can be part of a palindrome\"",
+    "assert is_palindrome(\"abcba\") is True and is_palindrome(\"abcbd\") is False",
+    "assert is_palindrome(\"ab\" * 10 + \"ba\" * 10) is True",
+    "wrong = [s for s in small if is_palindrome(s) != (s == s[::-1])]",
+    "assert not wrong, f\"{len(wrong)} texts went wrong, for example {wrong[0]!r}\"",
+    "assert is_palindrome(palindrome) is True, \"500 characters\"",
+    "assert len(odd) == 499 and is_palindrome(odd) is True, \"an odd length, the middle character alone\"",
+    "assert is_palindrome(palindrome[:-1] + \"Z\") is False, \"only the last character is different\"",
+    "assert is_palindrome(palindrome[:249] + \"Z\" + palindrome[250:]) is False, \"a difference just before the middle\"",
+    "assert is_palindrome(\"a\" * 500) is True"
+  ],
+  "hints": [
+    "Look at `racecar` and `abca`. Which characters do you compare first? If they are equal, what is the next question, and what text is it about?",
+    "Compare `text[lo]` and `text[hi]`, starting with `lo = 0` and `hi = len(text) - 1`. If they differ, the answer is `False`. If they are equal, the answer is the answer for the places `lo + 1` and `hi - 1`: the same question about a shorter text.",
+    "The base case is when `lo >= hi`: no characters, or one, are left to compare, and the answer is `True`. Write a helper `check(lo, hi)` and call it from `is_palindrome`. Remember to `return` the result of the recursive call, and to start `hi` at `len(text) - 1` (so that the empty text works too)."
+  ],
+  "solution": "def is_palindrome(text):\n    def check(lo, hi):\n        if lo >= hi:\n            return True\n        if text[lo] != text[hi]:\n            return False\n        return check(lo + 1, hi - 1)\n    return check(0, len(text) - 1)\n",
+  "explanation": "**The idea.** A text is a palindrome if its two ends are equal and what is between them is a palindrome. That second question is the same one about a shorter text, which is what a recursion needs. The smallest texts, with no characters or one, are palindromes with no comparison to make.\n\n**Two places, not slices.** `check(lo, hi)` carries the two ends as places, so no new text is made. The version `is_palindrome(text[1:-1])` is simpler to write but copies the middle of the text at every call, about n / 2 copies of up to n characters.\n\n**The depth.** Each call moves both places inward, so the recursion is about n / 2 calls deep: 250 for 500 characters, well under Python's default limit of 1,000. A version that removes only one character per call would be n deep.\n\n**Complexity.** O(n) time (at most n / 2 comparisons) and O(n) memory for the frames; a loop with two pointers does the same in O(1) memory.\n\n**Where it is used.** Validating symmetric codes and identifiers, and as the base for the longest palindromic substring, where palindromes are grown outward from their centres.\n\n**Mistakes to avoid.** Starting `hi` at `len(text)` (an `IndexError`). A base case of `lo == hi` alone: for an even length the two places pass each other without ever being equal. Forgetting to return the recursive result, so the function returns `None`. Ignoring case or spaces when the problem says to compare every character."
+}

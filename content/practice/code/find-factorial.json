@@ -1,0 +1,50 @@
+{
+  "title": "Find Factorial!",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/06-recursion-1/README.md",
+  "description": "Find the factorial of n with a function that calls itself: the base case is 0! = 1 and the recursive case is n times the factorial of n - 1.",
+  "related": [
+    {
+      "slug": "sum-of-digits",
+      "why": "Another recursion with one call: the input shrinks until it reaches a base case."
+    },
+    {
+      "slug": "fast-power",
+      "why": "A recursion on a number whose input can be cut down much faster than by one."
+    },
+    {
+      "slug": "find-fibonacci-i",
+      "why": "A recursion with two calls instead of one."
+    },
+    {
+      "slug": "climbing-stairs",
+      "why": "The same recurrence as Fibonacci, reached from a different problem."
+    }
+  ],
+  "statement": "Write `factorial(n)` that returns the factorial of `n`: the product of the whole numbers from 1 to `n`, with `factorial(0)` equal to 1. Write it as a **recursion**: a base case, and a call of `factorial` on a smaller number.\n\n- `0 <= n <= 300`, so the recursion is at most 301 calls deep.\n- The answer is an exact whole number; for `n = 25` it has 26 digits.\n- A judge cannot tell a recursion from a loop, so only the answer is checked. Write the recursion first, then the loop, and compare.\n\n**Examples**\n\n```python\nfactorial(5)   # 120\nfactorial(0)   # 1\nfactorial(10)  # 3628800\n```\n\n`factorial(5)` is 5 times `factorial(4)`, which is 4 times `factorial(3)`, and so on down to `factorial(0)`.",
+  "starter": "def factorial(n):\n    \"\"\"n! = 1 * 2 * ... * n, with 0! = 1. Use recursion.\"\"\"\n    ...\n",
+  "tests": [
+    "import math",
+    "assert factorial(5) == 120",
+    "assert factorial(0) == 1, \"the base case: the empty product\"",
+    "assert factorial(1) == 1",
+    "assert factorial(2) == 2",
+    "assert factorial(3) == 6",
+    "assert factorial(10) == 3628800",
+    "assert factorial(12) == 479001600",
+    "assert factorial(20) == 2432902008176640000",
+    "assert factorial(25) == 15511210043330985984000000, \"an exact whole number, not a float\"",
+    "for n in range(0, 40):\n    assert factorial(n) == math.factorial(n), f\"factorial({n})\"",
+    "assert factorial(100) == math.factorial(100), \"a number of 158 digits\"",
+    "assert factorial(300) == math.factorial(300), \"300 calls deep\"",
+    "assert isinstance(factorial(7), int)"
+  ],
+  "hints": [
+    "Write out `factorial(4)` as a product, and then `factorial(3)`. Can you see `factorial(3)` inside `factorial(4)`?",
+    "The factorial of n is n times the factorial of n - 1. That is the recursive case. The base case is the smallest n, where the answer needs no call: 0! is 1 (the empty product).",
+    "Check that every call moves toward the base case (`n - 1`, not `n + 1`), and that the result of the call is used: `return n * factorial(n - 1)`. Without `return` Python reports an error when it tries to multiply by `None`."
+  ],
+  "solution": "def factorial(n):\n    if n == 0:\n        return 1\n    return n * factorial(n - 1)\n",
+  "explanation": "**The idea.** n! is n times (n - 1)!, so the problem for n is the same problem for n - 1 with one more multiplication. The smallest case is 0! = 1, the empty product, which needs no call. That pair, a base case and a recursive case on a smaller input, is the whole of the function.\n\n**The call stack.** `factorial(4)` calls `factorial(3)`, which calls `factorial(2)`, then `factorial(1)`, then `factorial(0)`: five calls are waiting at once, each holding its own `n`. Then they return in the opposite order, 1, 1, 2, 6, 24. For n up to 300 the stack is at most 301 frames deep, safely below Python's default limit of 1,000.\n\n**Complexity.** n + 1 calls, so O(n) time, and O(n) memory for the frames. A loop does the same in O(1) memory, and has no depth limit.\n\n**Where it is used.** Counting orderings (there are n! ways to arrange n different things), and as the first example for the base case, the recursive case and the call stack.\n\n**Mistakes to avoid.** No base case, or a base case that is never reached because the step is wrong (`n + 1`). Using `n == 1` as the only base case, so that `factorial(0)` goes below zero and never stops. Forgetting the `return` on the recursive call. Using floating-point numbers: `n!` must stay an exact whole number."
+}

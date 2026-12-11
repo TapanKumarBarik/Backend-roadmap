@@ -1,0 +1,49 @@
+{
+  "title": "Print reverse string",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/06-recursion-1/README.md",
+  "description": "Print a text backwards with recursion: call the function on the rest of the text first, and print the current character after the call returns.",
+  "related": [
+    {
+      "slug": "simple-reverse",
+      "why": "Reverses a string with two pointers and a list, with no recursion."
+    },
+    {
+      "slug": "reverse-the-string",
+      "why": "Reverses the order of the words of a sentence."
+    },
+    {
+      "slug": "check-palindrome-using-recursion",
+      "why": "Another recursion that walks along a text."
+    },
+    {
+      "slug": "valid-palindrome",
+      "why": "Reads a text from both ends with two pointers."
+    }
+  ],
+  "statement": "Write `print_reverse(text)` that **prints** the characters of `text` in reverse order on one line, followed by a newline. Write it as a **recursion** in which the print comes after the recursive call, so that the last character is printed first.\n\n- `1 <= len(text) <= 400`, so the recursion is at most about 400 calls deep. The characters are printable ASCII, spaces included.\n- Print the reversed text with `print`, once, as a single line. The function returns nothing.\n- A judge cannot tell a recursion from `text[::-1]`, so only the output is checked.\n\n**Examples**\n\n```python\nprint_reverse(\"stressed\")  # prints desserts\nprint_reverse(\"abc\")       # prints cba\nprint_reverse(\"a b\")       # prints b a\n```\n\nThe call for `abc` first calls itself for `bc`, which first calls itself for `c`: the `c` is printed first.",
+  "starter": "def print_reverse(text):\n    \"\"\"Print text backwards on one line. Use recursion.\"\"\"\n    ...\n",
+  "tests": [
+    "import io\nimport random\nfrom contextlib import redirect_stdout\ndef printed(text):\n    \"\"\"What print_reverse writes for this text.\"\"\"\n    buffer = io.StringIO()\n    with redirect_stdout(buffer):\n        result = print_reverse(text)\n    assert result is None, \"print_reverse prints; it returns nothing\"\n    return buffer.getvalue()\nrng = random.Random(8)\nsmall = [\"\".join(chr(rng.randint(32, 126)) for _ in range(rng.randint(1, 12))) for _ in range(300)]\nlong_text = \"\".join(chr(97 + (i * 7) % 26) for i in range(400))",
+    "assert printed(\"stressed\") == \"desserts\\n\"",
+    "assert printed(\"abc\") == \"cba\\n\"",
+    "assert printed(\"a b\") == \"b a\\n\", \"a space is a character\"",
+    "assert printed(\"a\") == \"a\\n\", \"one character\"",
+    "assert printed(\"ab\") == \"ba\\n\"",
+    "assert printed(\"level\") == \"level\\n\", \"its own reverse\"",
+    "assert printed(\"Hello, World!\") == \"!dlroW ,olleH\\n\"",
+    "assert printed(\"  x \") == \" x  \\n\", \"spaces at the ends\"",
+    "assert printed(\"12345\") == \"54321\\n\"",
+    "wrong = [s for s in small if printed(s) != s[::-1] + \"\\n\"]",
+    "assert not wrong, f\"{len(wrong)} texts went wrong, for example {wrong[0]!r}\"",
+    "assert printed(long_text) == long_text[::-1] + \"\\n\", \"400 characters: 400 calls deep\""
+  ],
+  "hints": [
+    "For `abc`, which character must be printed first? Which call knows about it, and what must that call do before it prints anything of its own?",
+    "Handle the text one character at a time. For the character at place `i`, first call the function for the rest of the text (place `i + 1` on), and only after that call returns print the character at place `i`. The deepest call prints first.",
+    "The base case is \"no characters left\" (`i == len(text)`): do nothing. Print each character with `print(c, end=\"\")` so they stay on one line, and finish with one `print()` for the newline: do that in the outer function, once, not in every call."
+  ],
+  "solution": "def print_reverse(text):\n    def walk(i):\n        if i == len(text):\n            return\n        walk(i + 1)\n        print(text[i], end=\"\")\n    walk(0)\n    print()\n",
+  "explanation": "**The idea.** A recursive call waits for the calls it makes, and the calls return in the opposite order to the order they were made. So if each call first calls itself for the rest of the text and prints its own character afterwards, the call for the last character is the first to print, then the one before it, and the text comes out backwards. Printing before the call would print it forwards.\n\n**Structure.** `walk(i)` handles the text from place `i` on. Its base case is `i == len(text)`, no characters left, where it does nothing. The outer function starts `walk` at 0 and prints the newline once at the end, after every character has been printed.\n\n**Complexity.** One call for each character plus the base call, so O(n) time and a stack n + 1 deep. That is why the text is limited to 400 characters, well below Python's default limit of 1,000 frames.\n\n**Where it is used.** The pattern \"do the work after the recursive call, on the way back up\" is how recursion prints a linked list backwards, visits the children of a tree before the parent, and undoes steps in the reverse order they were done.\n\n**Mistakes to avoid.** Printing before the call (the text comes out in order). A newline in every call, which puts each character on its own line. Slicing the text at every call (`text[1:]`), which copies it again and again. Returning the reversed text when the problem says to print it."
+}

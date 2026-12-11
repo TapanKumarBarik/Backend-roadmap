@@ -1,0 +1,58 @@
+// Mutants for the SDE Program's track 03, lecture 22 problems (scripts/dev/problem-sources/sde-03-06-recursion-1.py).
+// Each is [name, text found exactly once in the solution, what it becomes]; every one must fail some test. A mutant that never stops is caught by the
+// recursion limit (a RecursionError), not by a timeout, which is a fast and honest failure here.
+export default {
+  'find-factorial': [
+    ['the base case is 1, so factorial(0) goes below zero', 'if n == 0:', 'if n == 1:'],
+    ['the base case gives 0', 'return 1', 'return 0'],
+    ['adds instead of multiplying', 'return n * factorial(n - 1)', 'return n + factorial(n - 1)'],
+    ['multiplies by n - 1', 'return n * factorial(n - 1)', 'return (n - 1) * factorial(n - 1)'],
+    ['steps two at a time', 'return n * factorial(n - 1)', 'return n * factorial(n - 2)'],
+    ['the base case is for negative n only', 'if n == 0:', 'if n < 0:'],
+    ['drops the multiplication', 'return n * factorial(n - 1)', 'return factorial(n - 1)'],
+    ['the step moves away from the base case', 'return n * factorial(n - 1)', 'return n * factorial(n + 1)'],
+    ['a float result', 'return n * factorial(n - 1)', 'return float(n * factorial(n - 1))'],
+  ],
+  'sum-of-digits': [
+    ['multiplies the digits', 'return n % 10 + digit_sum(n // 10)', 'return n % 10 * digit_sum(n // 10)'],
+    ['adds the wrong digit', 'return n % 10 + digit_sum(n // 10)', 'return n // 10 + digit_sum(n // 10)'],
+    ['cuts two digits at a time', 'return n % 10 + digit_sum(n // 10)', 'return n % 10 + digit_sum(n // 100)'],
+    ['the last digit is lost', 'return n % 10 + digit_sum(n // 10)', 'return digit_sum(n // 10)'],
+    ['the base case gives 0', 'return n\n', 'return 0\n'],
+    ['the base case takes two digits', 'if n < 10:', 'if n < 100:'],
+    ['counts the digits', 'return n % 10 + digit_sum(n // 10)', 'return 1 + digit_sum(n // 10)'],
+    ['the step does not shrink the number', 'return n % 10 + digit_sum(n // 10)', 'return n % 10 + digit_sum(n % 10)'],
+  ],
+  'find-fibonacci-i': [
+    ['one base case only, below 1', 'if n < 2:', 'if n < 1:'],
+    ['the base cases reach 2', 'if n < 2:', 'if n < 3:'],
+    ['the base case gives 1', 'return n\n', 'return 1\n'],
+    ['skips a number', 'return fibonacci(n - 1) + fibonacci(n - 2)', 'return fibonacci(n - 1) + fibonacci(n - 3)'],
+    ['multiplies', 'return fibonacci(n - 1) + fibonacci(n - 2)', 'return fibonacci(n - 1) * fibonacci(n - 2)'],
+    ['uses the same number twice', 'return fibonacci(n - 1) + fibonacci(n - 2)', 'return fibonacci(n - 1) + fibonacci(n - 1)'],
+    ['adds one', 'return fibonacci(n - 1) + fibonacci(n - 2)', 'return fibonacci(n - 1) + fibonacci(n - 2) + 1'],
+    ['starts the sequence at 1', 'return n\n', 'return max(n, 1)\n'],
+  ],
+  'print-reverse-string': [
+    ['prints before the call: forwards', '        walk(i + 1)\n        print(text[i], end="")', '        print(text[i], end="")\n        walk(i + 1)'],
+    ['no newline at the end', '    walk(0)\n    print()', '    walk(0)'],
+    ['the last character is lost', 'if i == len(text):', 'if i == len(text) - 1:'],
+    ['skips every other character', 'walk(i + 1)', 'walk(i + 2)'],
+    ['every character on its own line', 'print(text[i], end="")', 'print(text[i])'],
+    ['the first character is lost', '    walk(0)', '    walk(1)'],
+    ['returns the text instead of printing it', '    walk(0)\n    print()', '    walk(0)\n    return text[::-1]'],
+    ['prints the text twice', '    walk(0)\n    print()', '    walk(0)\n    walk(0)\n    print()'],
+  ],
+  'check-palindrome-using-recursion': [
+    ['stops one place too soon', 'if lo >= hi:', 'if lo >= hi - 1:'],
+    ['says yes to different ends', 'return False', 'return True'],
+    ['says no to equal ends', 'if text[lo] != text[hi]:', 'if text[lo] == text[hi]:'],
+    ['the inner places do not move together', 'return check(lo + 1, hi - 1)', 'return check(lo + 1, hi)'],
+    ['the result of the call is dropped', 'return check(lo + 1, hi - 1)', 'check(lo + 1, hi - 1)'],
+    ['the right end starts one place too far', 'return check(0, len(text) - 1)', 'return check(0, len(text))'],
+    ['the base case is a single place only', 'if lo >= hi:', 'if lo == hi:'],
+    ['ignores the case', 'if text[lo] != text[hi]:', 'if text[lo].lower() != text[hi].lower():'],
+    ['compares the first and last only', 'return check(lo + 1, hi - 1)', 'return True'],
+    ['an empty text is not a palindrome', 'return check(0, len(text) - 1)', 'return len(text) > 0 and check(0, len(text) - 1)'],
+  ],
+};

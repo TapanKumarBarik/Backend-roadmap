@@ -1,0 +1,46 @@
+{
+  "title": "Find Fibonacci - I",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/06-recursion-1/README.md",
+  "description": "Find the n-th Fibonacci number with recursion: two base cases, 0 and 1, and a recursive case that adds the two numbers before it.",
+  "related": [
+    {
+      "slug": "climbing-stairs",
+      "why": "Counts the ways up a staircase, which follows the same recurrence as Fibonacci."
+    },
+    {
+      "slug": "find-factorial",
+      "why": "A recursion with one call instead of two."
+    },
+    {
+      "slug": "fast-power",
+      "why": "Another recursion where cutting the input down fast decides how many calls it takes."
+    },
+    {
+      "slug": "first-repeating-element",
+      "why": "Uses a table of what has already been seen, as writing down answers does for Fibonacci."
+    }
+  ],
+  "statement": "Write `fibonacci(n)` that returns the n-th Fibonacci number, where `fibonacci(0)` is 0, `fibonacci(1)` is 1, and every later number is the sum of the two before it. Write it as a **recursion** with two base cases and two recursive calls.\n\n- `0 <= n <= 25`. The plain recursion makes `fibonacci(25)` take 242,785 calls, which is fine here; for larger n it would be far too slow, and writing the answers down fixes that.\n- A judge cannot tell a recursion from a loop, so only the answer is checked.\n\n**Examples**\n\n```python\nfibonacci(0)   # 0\nfibonacci(1)   # 1\nfibonacci(10)  # 55\n```\n\nThe sequence starts 0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55.",
+  "starter": "def fibonacci(n):\n    \"\"\"The n-th Fibonacci number: 0, 1, 1, 2, 3, 5, ... Use recursion.\"\"\"\n    ...\n",
+  "tests": [
+    "def by_loop(n):\n    \"\"\"The same answer another way: keep the last two numbers.\"\"\"\n    a, b = 0, 1\n    for _ in range(n):\n        a, b = b, a + b\n    return a\nknown = [0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610]",
+    "assert fibonacci(0) == 0, \"the first base case\"",
+    "assert fibonacci(1) == 1, \"the second base case\"",
+    "assert fibonacci(2) == 1",
+    "assert fibonacci(10) == 55",
+    "assert [fibonacci(n) for n in range(16)] == known",
+    "assert fibonacci(20) == 6765",
+    "assert fibonacci(24) == 46368",
+    "for n in range(0, 24):\n    assert fibonacci(n) == by_loop(n), f\"fibonacci({n})\"",
+    "assert fibonacci(25) == 75025 == by_loop(25), \"the largest n: 242,785 calls for the plain recursion\""
+  ],
+  "hints": [
+    "Write the first ten Fibonacci numbers and check the rule: each one is the sum of which two? Which numbers are given, with no rule?",
+    "There are two base cases: `fibonacci(0)` is 0 and `fibonacci(1)` is 1. For any bigger n the answer is `fibonacci(n - 1) + fibonacci(n - 2)`: two calls, both on smaller inputs.",
+    "Write the base case as `if n < 2: return n`, which covers both 0 and 1. If you make only one base case, a call with `n - 2` will go below it and never stop. Try it for `n = 4` on paper: it calls `fibonacci` 9 times."
+  ],
+  "solution": "def fibonacci(n):\n    if n < 2:\n        return n\n    return fibonacci(n - 1) + fibonacci(n - 2)\n",
+  "explanation": "**The idea.** Each Fibonacci number is the sum of the two before it, so the answer for n is built from the answers for n - 1 and n - 2. The first two, 0 and 1, are given: those are the two base cases, and `n < 2: return n` covers both at once.\n\n**Two calls make a tree.** `fibonacci(4)` calls `fibonacci(3)` and `fibonacci(2)`, which call two each, so the calls form a tree of 9, with `fibonacci(2)` computed twice and `fibonacci(1)` three times. The number of calls is `2 * fib(n + 1) - 1`: 15 for n = 5, 177 for n = 10, 242,785 for n = 25. The repeated questions are why n is limited to 25 here.\n\n**Complexity.** The plain recursion is exponential in n (it grows by a factor of about 1.6 for each increase of n by one) and O(n) deep in memory. Writing each answer down the first time makes it O(n) time, and a loop that keeps the last two numbers makes it O(n) time and O(1) memory.\n\n**Where it is used.** The first recursion with two calls, and the standard example of work repeated by a naive recursion. The same recurrence counts the ways to climb stairs one or two steps at a time.\n\n**Mistakes to avoid.** One base case instead of two. Starting the sequence at 1 instead of 0 (then `fibonacci(10)` is wrong by one place). Calling `fibonacci(n - 1) + fibonacci(n - 1)`. Using a recursion for a large n without writing answers down."
+}

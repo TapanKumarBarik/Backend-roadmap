@@ -631,3 +631,38 @@ test('lecture 21: Hello is 72 101 108 108 111, flipping every character damages 
   assert.match(await finish(page, centres), /is bb, 2 characters/, 'an even centre');
   await context.close();
 });
+
+test('lecture 22: factorial(4) holds five frames and returns 24, digit_sum(1729) takes four calls, and fib(25) makes 242,785 calls against 49', async () => {
+  const { context, page } = await open();
+  const trace = await piece(page, 'call-trace');
+  const meters = (figure) => figure.locator('.ar__meter .ar__n').allInnerTexts();
+  assert.match(await trace.locator('.lec-step__caption').innerText(), /factorial\(4\) will call itself on a smaller input/);
+  for (let i = 0; i < 6; i += 1) await trace.getByRole('button', { name: 'Next →' }).click();
+  assert.match(await trace.locator('.lec-step__caption').innerText(), /factorial\(0\) is a base case: it knows its answer, 1, without calling anything\./);
+  assert.deepEqual(await meters(trace), ['5', '5', '5'], 'five calls waiting, the most there will be, five calls so far');
+  assert.equal(await trace.locator('.rs__frame').count(), 5);
+  await trace.getByRole('button', { name: 'Next →' }).click();
+  assert.match(await trace.locator('.lec-step__caption').innerText(), /factorial\(0\) returns 1 to factorial\(1\)\. Its frame comes off the stack\./);
+  assert.match(await finish(page, trace), /The first call has returned 24\. 5 calls in all, and at most 5 waiting at once\./);
+  assert.equal(await trace.locator('.rs__frame').count(), 0, 'nothing is waiting at the end');
+  await trace.getByRole('button', { name: 'digit_sum(n)' }).click();
+  assert.match(await finish(page, trace), /The first call has returned 19\. 4 calls in all, and at most 4 waiting at once\./);
+  await trace.locator('.lec-controls:not([hidden]) input.lec-input').fill('99999');
+  assert.match(await finish(page, trace), /returned 45\. 5 calls in all/);
+  await trace.getByRole('button', { name: 'fib(n)' }).click();
+  assert.match(await finish(page, trace), /The first call has returned 3\. 9 calls in all, and at most 4 waiting at once\./);
+
+  const repeats = await piece(page, 'fib-repeats');
+  assert.deepEqual(await meters(repeats), ['55', '177', '19', '9'], 'fib(10): the value, the plain calls, the calls with answers written down, how many times as many');
+  await repeats.getByRole('button', { name: '5', exact: true }).click();
+  assert.deepEqual(await repeats.locator('.rs__chip').allInnerTexts(), ['fib(5) × 1', 'fib(4) × 1', 'fib(3) × 2', 'fib(2) × 3', 'fib(1) × 5', 'fib(0) × 3']);
+  assert.deepEqual(await meters(repeats), ['5', '15', '9', '2']);
+  await repeats.getByRole('button', { name: '20', exact: true }).click();
+  assert.deepEqual(await meters(repeats), ['6,765', '21,891', '39', '561']);
+  assert.equal(await repeats.locator('.rs__chip').count(), 0, 'too many to list');
+  await repeats.locator('input.lec-input').fill('25');
+  assert.deepEqual(await meters(repeats), ['75,025', '242,785', '49', '4,955']);
+  await repeats.getByRole('button', { name: '30', exact: true }).click();
+  assert.deepEqual(await meters(repeats), ['832,040', '2,692,537', '59', '45,636']);
+  await context.close();
+});

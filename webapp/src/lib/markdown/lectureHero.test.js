@@ -54,6 +54,7 @@ test('a topic has its own colour, which two topics may share, and its drawing is
 test('the drawings add up: the bits are 90 and the running totals are running totals', () => {
   assert.match(motifSvg('bits'), /aria-label="The bits 01011010 are the number 90"/);
   assert.match(motifSvg('prefix'), /aria-label="Six values and their running totals 3, 4, 8, 9, 14, 16"/);
+  assert.match(motifSvg('recursion'), /aria-label="factorial\(3\) calls factorial\(2\), factorial\(1\) and factorial\(0\), which is 1; the answers 1, 1, 2, 6 come back up"/);
   assert.match(motifSvg('strings'), /aria-label="HELLO is 72, 69, 76, 76, 79 and hello is 104, 101, 108, 108, 111"/);
 });
 

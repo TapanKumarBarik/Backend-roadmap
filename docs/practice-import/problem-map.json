@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 629,
-    "exists": 131
+    "todo": 624,
+    "exists": 136
   },
   "problems": [
     {
@@ -5041,8 +5041,8 @@
       "companies": [],
       "description": "Check whether a string is a palindrome using recursion.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "check-palindrome-using-recursion",
+      "status": "exists"
     },
     {
       "slug": "clone-graph",
@@ -5262,8 +5262,8 @@
       "companies": [],
       "description": "Compute the factorial of N using recursion.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "find-factorial",
+      "status": "exists"
     },
     {
       "slug": "find-fibonacci-i",
@@ -5275,8 +5275,8 @@
       "companies": [],
       "description": "Find the Nth Fibonacci number using recursion.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "find-fibonacci-i",
+      "status": "exists"
     },
     {
       "slug": "find-fibonacci-ii",
@@ -5483,8 +5483,8 @@
       "companies": [],
       "description": "Print a string in reverse using recursion.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "print-reverse-string",
+      "status": "exists"
     },
     {
       "slug": "rat-in-a-maze",
@@ -5626,8 +5626,8 @@
       "companies": [],
       "description": "Find the sum of the digits of a number using recursion.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "sum-of-digits",
+      "status": "exists"
     },
     {
       "slug": "topological-sort",

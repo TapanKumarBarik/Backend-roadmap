@@ -215,6 +215,14 @@ export const PLAYS = {
   'palindrome-centres': {
     kind: 'Step through',
     title: 'Growing a palindrome from each centre'
+  },
+  'call-trace': {
+    kind: 'Step through',
+    title: 'The call stack of a recursion'
+  },
+  'fib-repeats': {
+    kind: 'Playground',
+    title: 'The same question, asked again and again'
   }
 };
 
