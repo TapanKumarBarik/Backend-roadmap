@@ -1,0 +1,54 @@
+{
+  "title": "Count Occurrences",
+  "topic": "strings-and-parsing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+  "description": "Count how many times the word bob occurs in a text, counting every place it starts even when two copies share a letter: slide a window of three characters along the text.",
+  "related": [
+    {
+      "slug": "amazing-subarrays",
+      "why": "Another count over a string where every start place matters."
+    },
+    {
+      "slug": "find-all-anagrams",
+      "why": "Slides a window of fixed length along a string."
+    },
+    {
+      "slug": "count-duplicates",
+      "why": "Counts repeats, with a table instead of a window."
+    },
+    {
+      "slug": "longest-common-prefix",
+      "why": "Another question about what a string starts with."
+    }
+  ],
+  "statement": "Write `count_bob(text)`. Return the number of places in `text` where the word `bob` starts, **counting copies that overlap**.\n\n- Matching is case-sensitive: `BOB` is not `bob`.\n- In `bobob` the word starts at place 0 and at place 2, and the two copies share the `b` between them: the answer is 2.\n- `1 <= len(text) <= 10**5`; the characters are letters.\n- Python's `text.count(\"bob\")` is not the rule: it never reuses a character, so it counts only 1 in `bobob`.\n\n**Examples**\n\n```python\ncount_bob(\"bobob\")      # 2\ncount_bob(\"bobobobob\")  # 4\ncount_bob(\"BobBOB\")     # 0\n```\n\nIn `bobobobob` the word starts at places 0, 2, 4 and 6.",
+  "starter": "def count_bob(text):\n    \"\"\"How many places the word bob starts at, overlaps included.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\nimport re\ndef by_lookahead(text):\n    \"\"\"The same answer another way: a regular expression that looks ahead without using up characters.\"\"\"\n    return len(re.findall(\"(?=bob)\", text))\nrng = random.Random(23)\nsmall = [\"\".join(rng.choice(\"bobBO\") for _ in range(rng.randint(1, 14))) for _ in range(800)]\nchain = \"bo\" * 49_999 + \"b\"",
+    "assert count_bob(\"bobob\") == 2, \"the two copies share a b\"",
+    "assert count_bob(\"bobobobob\") == 4",
+    "assert count_bob(\"BobBOB\") == 0, \"matching is case-sensitive\"",
+    "assert count_bob(\"bob\") == 1",
+    "assert count_bob(\"bo\") == 0, \"shorter than the word\"",
+    "assert count_bob(\"b\") == 0",
+    "assert count_bob(\"bbob\") == 1, \"a b before the word\"",
+    "assert count_bob(\"bobb\") == 1, \"a b after the word\"",
+    "assert count_bob(\"bobbob\") == 2, \"two copies that do not overlap\"",
+    "assert count_bob(\"boob\") == 0, \"the letters are not in a row\"",
+    "assert count_bob(\"xbobx\") == 1",
+    "assert count_bob(\"bobBOBbob\") == 2",
+    "wrong = [s for s in small if count_bob(s) != by_lookahead(s)]",
+    "assert not wrong, f\"{len(wrong)} small texts went wrong, for example {wrong[0]!r}\"",
+    "assert count_bob(\"bob\" * 33_333) == 33_333, \"copies that follow each other, 99,999 letters\"",
+    "assert count_bob(chain) == 49_999, \"99,999 letters in which every other place starts a copy\"",
+    "assert count_bob(\"a\" * 100_000) == 0"
+  ],
+  "hints": [
+    "Write out `bobobob` and mark every place where `bob` starts. How many are there, and how many does `text.count(\"bob\")` find?",
+    "Look at every place `i` of the text and ask whether the three characters from `i` spell `bob`: `text[i:i + 3] == \"bob\"`. Each place is asked once, so copies that share a letter are all counted.",
+    "The last place a copy can start is `len(text) - 3`, so loop `i` over `range(len(text) - 2)`. If the text is shorter than 3 the range is empty and the answer is 0."
+  ],
+  "solution": "def count_bob(text):\n    count = 0\n    for i in range(len(text) - 2):\n        if text[i:i + 3] == \"bob\":\n            count += 1\n    return count\n",
+  "explanation": "**The idea.** A copy of `bob` is a place where it starts, so ask at every place whether the next three characters spell the word. A window of the word's length slides along the text one place at a time.\n\n**Why not `count`.** `str.count` returns \"the number of non-overlapping occurrences\": after a match it resumes after the match, so in `bobob` it finds the copy at 0 and then looks at `ob`, and misses the copy at 2. The window finds both.\n\n**Complexity.** n − 2 windows of 3 characters: O(n) time and O(1) memory. For a longer word of length m it is O(n · m), and algorithms such as Knuth-Morris-Pratt bring it to O(n).\n\n**Where it is used.** Counting a pattern in a log or a DNA sequence where copies may overlap, and any \"how many places match\" question.\n\n**Mistakes to avoid.** `text.count(\"bob\")`. Stopping the loop one place too early, so a copy at the very end is missed. Skipping three places after a match. Comparing case-insensitively when the problem says case-sensitive."
+}

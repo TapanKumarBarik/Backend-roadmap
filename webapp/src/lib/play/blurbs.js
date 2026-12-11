@@ -52,5 +52,8 @@ export const BLURBS = {
   'total-twice': 'Add up a list as you go and remember where each running total first appeared: when a total comes round again, the values between the two places add up to zero.',
   'prefix-count': 'Count the runs of a list that add up to k: for each value, add it to the running total, look up the total minus k among the earlier totals in a map of counts, and only then store the new total.',
   'run-starts': 'Find the longest run of consecutive numbers: put the numbers in a set and count upward only from a number whose predecessor is missing, so no run is counted more than once.',
+  'char-codes': 'Type a text and see each character as its ASCII code and its eight bits, with the bit worth 32 marked, and what flipping that bit does: it changes the case of a letter and damages anything else.',
+  'reverse-swaps': 'Reverse a text with two pointers on a list of its characters: swap the two ends, move both inward, and stop when they meet, which takes half as many swaps as there are characters.',
+  'palindrome-centres': 'Find the longest palindromic substring by growing outward from each of the 2n - 1 centres, every character and every gap between two, and keeping the first longest.',
   'window-counts': 'Slide a window along a list and keep a map of how often each number is in it: add the number that enters, remove the one that leaves, delete a key at 0, and the size of the map is the answer.'
 };

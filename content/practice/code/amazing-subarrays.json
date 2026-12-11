@@ -1,0 +1,53 @@
+{
+  "title": "Amazing Subarrays",
+  "topic": "strings-and-parsing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+  "description": "Count the substrings of a text that start with a vowel without listing them: a vowel at place i starts n - i of them, so one pass adds those up, reported modulo 10003.",
+  "related": [
+    {
+      "slug": "count-occurrences",
+      "why": "Another count over the places of a string."
+    },
+    {
+      "slug": "count-duplicates",
+      "why": "Counts repeated values, with a table."
+    },
+    {
+      "slug": "longest-palindromic-substring",
+      "why": "Another question about the substrings of a text."
+    },
+    {
+      "slug": "subarray-sum-equals-k",
+      "why": "Counts runs of a list by their start and end places, with running totals."
+    }
+  ],
+  "statement": "Write `count_vowel_substrings(text)`. A **substring** is a run of consecutive characters, identified by where it starts and where it ends. Count the substrings that **start with a vowel** (`a`, `e`, `i`, `o`, `u`, capital or small), and return the count **modulo 10003**.\n\n- Equal texts at different places are different substrings and each counts: in `banana` the two copies of `ana` are two substrings.\n- `1 <= len(text) <= 10**5`; the characters are letters.\n- A text of 100,000 vowels has 5,000,050,000 such substrings: far too many to list, so count them without listing.\n\n**Examples**\n\n```python\ncount_vowel_substrings(\"ABEC\")    # 6\ncount_vowel_substrings(\"banana\")  # 9\ncount_vowel_substrings(\"rhythm\")  # 0\n```\n\nIn `ABEC` the vowel `A` starts 4 substrings (`A`, `AB`, `ABE`, `ABEC`) and the vowel `E` starts 2 (`E`, `EC`).",
+  "starter": "def count_vowel_substrings(text):\n    \"\"\"Substrings that start with a vowel, modulo 10003.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\ndef by_listing(text):\n    \"\"\"The same answer another way: list every substring and look at its first character.\"\"\"\n    total = 0\n    for i in range(len(text)):\n        for j in range(i + 1, len(text) + 1):\n            if text[i:j][0] in \"aeiouAEIOU\":\n                total += 1\n    return total % 10003\ndef by_prefix_counts(text):\n    \"\"\"And another: a substring ends at place j and starts at any earlier vowel, so add up the number of vowels at or before each place.\"\"\"\n    total = 0\n    vowels = 0\n    for c in text:\n        if c in \"aeiouAEIOU\":\n            vowels += 1\n        total += vowels\n    return total % 10003\nrng = random.Random(41)\nsmall = [\"\".join(rng.choice(\"abcdeAEXYiou\") for _ in range(rng.randint(1, 14))) for _ in range(800)]\nmixed = \"\".join(rng.choice(\"aeiouAEIOUbcdfghjklmnpqrstvwxyz\") for _ in range(100_000))",
+    "assert count_vowel_substrings(\"ABEC\") == 6",
+    "assert count_vowel_substrings(\"banana\") == 9, \"the vowels are at places 1, 3 and 5 of 6: 5 + 3 + 1\"",
+    "assert count_vowel_substrings(\"rhythm\") == 0, \"y is not a vowel\"",
+    "assert count_vowel_substrings(\"aaaa\") == 10, \"4 + 3 + 2 + 1\"",
+    "assert count_vowel_substrings(\"a\") == 1",
+    "assert count_vowel_substrings(\"b\") == 0",
+    "assert count_vowel_substrings(\"AEIOU\") == 15",
+    "assert count_vowel_substrings(\"aeiouAEIOU\") == 55, \"all ten are vowels: 10 x 11 / 2\"",
+    "assert count_vowel_substrings(\"bcda\") == 1, \"a vowel at the last place starts one substring\"",
+    "assert count_vowel_substrings(\"abcd\") == 4, \"a vowel at the first place starts all of them\"",
+    "assert count_vowel_substrings(\"xyz\") == 0",
+    "wrong = [s for s in small if count_vowel_substrings(s) != by_listing(s)]",
+    "assert not wrong, f\"{len(wrong)} small texts went wrong, for example {wrong[0]!r}\"",
+    "assert count_vowel_substrings(\"a\" * 100_000) == 5_000_050_000 % 10003 == 435, \"100,000 vowels: n(n + 1) / 2 substrings, modulo 10003\"",
+    "assert count_vowel_substrings(mixed) == by_prefix_counts(mixed), \"100,000 mixed letters\"",
+    "assert count_vowel_substrings(\"b\" * 100_000) == 0"
+  ],
+  "hints": [
+    "List the substrings of `ABEC` that start with a vowel. How many start at the `A`? At the `E`? What decides how many start at one place?",
+    "A substring is fixed by its start and its end. If it starts at place `i`, the end can be any of the places `i, i + 1, ..., n - 1`: that is `n - i` substrings. So you only have to look at the start.",
+    "Go through the text once, and for every place `i` holding a vowel add `n - i` to a total. Take the total modulo 10003 at the end (Python's integers do not overflow, so once at the end is fine). Check `banana`: 5 + 3 + 1."
+  ],
+  "solution": "def count_vowel_substrings(text):\n    n = len(text)\n    total = 0\n    for i, c in enumerate(text):\n        if c in \"aeiouAEIOU\":\n            total += n - i\n    return total % 10003\n",
+  "explanation": "**The idea.** A substring is a start place and an end place. Whether it starts with a vowel depends only on its start, and for a start at place `i` the end can be any place from `i` to `n - 1`: `n - i` choices. So every vowel at place `i` adds `n - i`, and nothing needs listing.\n\n**Counting by place.** Equal texts at different places are different substrings (`ana` twice in `banana`), which is what \"start place and end place\" gives for free. A text of n characters has n(n + 1) / 2 substrings in all.\n\n**The modulo.** The total can reach about 5 × 10⁹, which does not fit a 32-bit integer, so the original problem asks for the remainder after dividing by 10003. Python's integers are unbounded, so one `% 10003` at the end gives the same result as taking it at every step.\n\n**Complexity.** One pass: O(n) time, O(1) memory. Listing every substring is O(n²) substrings, each looked at in O(1).\n\n**Where it is used.** Counting the places a pattern can start or end, which is how many string and array counting problems are shaped.\n\n**Mistakes to avoid.** Counting the substrings that *end* with a vowel (`i + 1` for each vowel). Counting the vowels instead of the substrings. Missing the capital vowels. Treating `y` as a vowel. Forgetting the modulo."
+}

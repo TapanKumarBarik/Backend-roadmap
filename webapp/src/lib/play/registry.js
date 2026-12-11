@@ -203,6 +203,18 @@ export const PLAYS = {
   'window-counts': {
     kind: 'Step through',
     title: 'A count map that slides'
+  },
+  'char-codes': {
+    kind: 'Playground',
+    title: 'Characters as numbers'
+  },
+  'reverse-swaps': {
+    kind: 'Step through',
+    title: 'Reversing with two pointers'
+  },
+  'palindrome-centres': {
+    kind: 'Step through',
+    title: 'Growing a palindrome from each centre'
   }
 };
 

@@ -1,0 +1,51 @@
+{
+  "title": "Reverse the String",
+  "topic": "strings-and-parsing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+  "description": "Reverse the order of the words of a sentence, with one space between words and none at the ends, however many spaces the text has: scan the characters, collect the words, and join them backwards.",
+  "related": [
+    {
+      "slug": "simple-reverse",
+      "why": "Reverses the letters of one string instead of the order of its words."
+    },
+    {
+      "slug": "valid-palindrome",
+      "why": "Walks through a string with two pointers, skipping what does not count."
+    },
+    {
+      "slug": "longest-common-prefix",
+      "why": "Another problem that reads a list of words one character at a time."
+    },
+    {
+      "slug": "fix-quadratic-string-building",
+      "why": "About building a string from pieces without copying it at every step."
+    }
+  ],
+  "statement": "Write `reverse_words(text)`. Return the words of `text` in the opposite order, separated by **one** space.\n\n- A word is a run of letters; words are separated by one or more spaces.\n- The answer has no space at the start or at the end, even if `text` has some, and it has exactly one space between two words.\n- A text that is only spaces has no words: return `\"\"`.\n- `1 <= len(text) <= 10**5`; the characters are letters and spaces.\n\n**Examples**\n\n```python\nreverse_words(\"the sky is blue\")      # \"blue is sky the\"\nreverse_words(\"  hello   world  \")    # \"world hello\"\nreverse_words(\"   \")                  # \"\"\n```\n\nThe letters inside each word keep their order: only the order of the words is reversed.",
+  "starter": "def reverse_words(text):\n    \"\"\"The words of text in the opposite order, one space between them.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\nrng = random.Random(37)\ndef sentence(words, rng):\n    \"\"\"Words with one to three spaces between them and some at the ends, so every case of spacing is met.\"\"\"\n    spaces = lambda: \" \" * rng.randint(0, 3)\n    out = spaces()\n    for w in words:\n        out += w + \" \" * rng.randint(1, 3)\n    return out + spaces()\nsmall = []\nfor _ in range(600):\n    words = [\"\".join(rng.choice(\"abcXY\") for _ in range(rng.randint(1, 4))) for _ in range(rng.randint(0, 5))]\n    small.append(sentence(words, rng) or \" \")\nmany = [\"\".join(rng.choice(\"abcdefgXYZ\") for _ in range(rng.randint(1, 8))) for _ in range(12_000)]\nbig = sentence(many, rng)",
+    "assert len(big) <= 100_000",
+    "assert reverse_words(\"the sky is blue\") == \"blue is sky the\"",
+    "assert reverse_words(\"  hello   world  \") == \"world hello\", \"extra spaces everywhere\"",
+    "assert reverse_words(\"   \") == \"\", \"only spaces\"",
+    "assert reverse_words(\"one\") == \"one\", \"one word\"",
+    "assert reverse_words(\" one\") == \"one\" and reverse_words(\"one \") == \"one\", \"a space at one end\"",
+    "assert reverse_words(\"a b\") == \"b a\"",
+    "assert reverse_words(\"ab  cd\") == \"cd ab\", \"two spaces between words become one\"",
+    "assert reverse_words(\"Hello World\") == \"World Hello\", \"the letters keep their case and order\"",
+    "assert reverse_words(\" a  b   c    d \") == \"d c b a\"",
+    "assert reverse_words(\"x\") == \"x\"",
+    "wrong = [s for s in small if reverse_words(s) != \" \".join(reversed(s.split()))]",
+    "assert not wrong, f\"{len(wrong)} small texts went wrong, for example {wrong[0]!r}\"",
+    "assert reverse_words(big) == \" \".join(reversed(big.split())), \"about 100,000 characters in 12,000 words\""
+  ],
+  "hints": [
+    "Reverse `  hello   world  ` by hand. Which characters of the answer come from the spaces of the input?",
+    "Go through the text one character at a time, building the current word. When you reach a space and a word is being built, the word is finished: save it and start a new one. A space with no word being built is an extra space: ignore it.",
+    "Do not forget the word that is still being built when the text ends: it is not followed by a space. Finally join the saved words in reverse order with a single space. Collect the letters of a word in a list, not by adding to a string."
+  ],
+  "solution": "def reverse_words(text):\n    words = []\n    word = []\n    for c in text:\n        if c == \" \":\n            if word:\n                words.append(\"\".join(word))\n                word = []\n        else:\n            word.append(c)\n    if word:\n        words.append(\"\".join(word))\n    return \" \".join(reversed(words))\n",
+  "explanation": "**The idea.** Split the text into words, reverse their order, and join them with single spaces. Doing the split by hand is a scan with one piece of state, the word being built: a space ends it if it is not empty, and any other character extends it.\n\n**The last word.** The scan saves a word when it meets a space, so a word at the very end of the text, which has no space after it, has to be saved after the loop. Forgetting that line is the usual bug.\n\n**Extra spaces.** A space that arrives while no word is being built is an extra one (at the start, at the end or after another space) and is ignored, which is how the answer ends up with exactly one space between words and none at the ends. Python's `text.split()` does the same; this version shows what it does.\n\n**Complexity.** O(n) time and O(n) memory.\n\n**Where it is used.** Reordering a path or a name, and the first step of the trick that reverses the words of a sentence in place: reverse the whole text, then each word.\n\n**Mistakes to avoid.** Splitting on one space and keeping the empty pieces. Not saving the last word. Joining with `\"\"` instead of `\" \"`. Reversing the letters of each word as well."
+}

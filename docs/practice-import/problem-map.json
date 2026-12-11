@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 639,
-    "exists": 121
+    "todo": 629,
+    "exists": 131
   },
   "problems": [
     {
@@ -9556,8 +9556,8 @@
       ],
       "description": "Count substrings that start with a vowel, modulo 10003.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "amazing-subarrays",
+      "status": "exists"
     },
     {
       "slug": "boring-substring",
@@ -9582,8 +9582,8 @@
       "companies": [],
       "description": "Change at most B characters to minimise the number of distinct characters in the string.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "change-character",
+      "status": "exists"
     },
     {
       "slug": "closest-palindrome",
@@ -9613,8 +9613,8 @@
       ],
       "description": "Count the occurrences of the word \"bob\" in the string, including overlaps.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "count-occurrences",
+      "status": "exists"
     },
     {
       "slug": "counta",
@@ -9657,8 +9657,8 @@
       ],
       "description": "Check whether all characters of the character array are letters or digits.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "isalnum",
+      "status": "exists"
     },
     {
       "slug": "isalpha",
@@ -9670,8 +9670,8 @@
       "companies": [],
       "description": "Check whether all characters of the character array are letters.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "isalpha",
+      "status": "exists"
     },
     {
       "slug": "little-ponny-and-2-subsequence",
@@ -9776,8 +9776,8 @@
       ],
       "description": "Reverse the order of words in a string.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "reverse-the-string",
+      "status": "exists"
     },
     {
       "slug": "simple-reverse",
@@ -9794,8 +9794,8 @@
       ],
       "description": "Reverse the given string.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "simple-reverse",
+      "status": "exists"
     },
     {
       "slug": "smallest-prefix-string",
@@ -9825,8 +9825,8 @@
       ],
       "description": "Apply a set of operations to a string (for example remove uppercase letters, concatenate with itself, replace vowels with '#').",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "string-operations",
+      "status": "exists"
     },
     {
       "slug": "tolower",
@@ -9838,8 +9838,8 @@
       "companies": [],
       "description": "Convert all uppercase letters in the character array to lowercase.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "tolower",
+      "status": "exists"
     },
     {
       "slug": "toupper",
@@ -9851,8 +9851,8 @@
       "companies": [],
       "description": "Convert all lowercase letters in the character array to uppercase.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "toupper",
+      "status": "exists"
     },
     {
       "slug": "design-tiny-url",

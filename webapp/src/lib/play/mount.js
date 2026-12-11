@@ -14,7 +14,8 @@ const SHEETS = {
   maths: () => import('../../styles/play-maths.css'),
   sorting: () => import('../../styles/play-sorting.css'),
   approach: () => import('../../styles/play-approach.css'),
-  hashing: () => import('../../styles/play-hashing.css')
+  hashing: () => import('../../styles/play-hashing.css'),
+  strings: () => import('../../styles/play-strings.css')
 };
 
 /**

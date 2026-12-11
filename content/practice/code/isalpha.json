@@ -1,0 +1,56 @@
+{
+  "title": "Isalpha()",
+  "topic": "strings-and-parsing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+  "description": "Decide whether every character of a list is an English letter, by testing its code against the two ranges A-Z and a-z.",
+  "related": [
+    {
+      "slug": "isalnum",
+      "why": "The same test with the digits added to the ranges."
+    },
+    {
+      "slug": "valid-palindrome",
+      "why": "Needs the same \"is this character a letter or digit?\" test to skip the others."
+    },
+    {
+      "slug": "valid-anagram",
+      "why": "Another problem about the letters of a text."
+    },
+    {
+      "slug": "tolower",
+      "why": "Changes the case of a letter using the same ranges."
+    }
+  ],
+  "statement": "Write `is_alpha(chars)`. `chars` is a list of one-character strings. Return `True` if **every** character is an English letter, `A` to `Z` or `a` to `z`, and `False` if any is not.\n\n- Only the 52 ASCII letters count. A letter with an accent such as `é`, a digit, a space and punctuation are not letters here.\n- `1 <= len(chars) <= 10**5`.\n- Python's own `str.isalpha()` is not the rule: it accepts the letters of every alphabet.\n\n**Examples**\n\n```python\nis_alpha([\"a\", \"B\", \"z\"])  # True\nis_alpha([\"a\", \"1\"])       # False\nis_alpha([\"h\", \"é\"])       # False\n```\n\nIn the last example `é` is a letter, but not one of the 52.",
+  "starter": "def is_alpha(chars):\n    \"\"\"True if every character is a letter from A to Z or a to z.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\nLETTERS = set(\"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ\")\ndef by_set(chars):\n    \"\"\"The same answer another way: ask whether each character is one of the 52.\"\"\"\n    return all(c in LETTERS for c in chars)\nrng = random.Random(5)\npool = list(\"abcXYZ019 _@[`{\") + [\"\\u00e9\", \"\\u00b5\", \"\\u0627\"]\nsmall = [[rng.choice(pool) for _ in range(rng.randint(1, 6))] for _ in range(800)]\nbig = [chr(65 + i % 26) if i % 2 else chr(97 + i % 26) for i in range(100_000)]",
+    "assert is_alpha([\"a\", \"B\", \"z\"]) is True",
+    "assert is_alpha([\"a\", \"1\"]) is False",
+    "assert is_alpha([\"h\", \"\\u00e9\"]) is False, \"an accented letter is not one of the 52\"",
+    "assert is_alpha([\"A\"]) is True and is_alpha([\"Z\"]) is True, \"both ends of A to Z\"",
+    "assert is_alpha([\"a\"]) is True and is_alpha([\"z\"]) is True, \"both ends of a to z\"",
+    "assert is_alpha([\"@\"]) is False, \"the code before A\"",
+    "assert is_alpha([\"[\"]) is False, \"the code after Z\"",
+    "assert is_alpha([\"`\"]) is False, \"the code before a\"",
+    "assert is_alpha([\"{\"]) is False, \"the code after z\"",
+    "assert is_alpha([\" \"]) is False",
+    "assert is_alpha([\"a\", \"b\", \"_\"]) is False, \"the underscore lies between the capitals and the small letters\"",
+    "assert is_alpha([\"\\u00b5\"]) is False, \"the micro sign is a letter to Python's isalpha\"",
+    "assert is_alpha([\"\\u0627\"]) is False, \"an Arabic letter\"",
+    "assert is_alpha([\"0\"]) is False and is_alpha([\"9\"]) is False",
+    "wrong = [c for c in small if is_alpha(c) != by_set(c)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert is_alpha(big) is True, \"100,000 letters\"",
+    "assert is_alpha(big[:-1] + [\"!\"]) is False, \"the last character decides\"",
+    "assert is_alpha([\"!\"] + big[1:]) is False, \"the first character decides\""
+  ],
+  "hints": [
+    "What are the codes of `A`, `Z`, `a` and `z`? You can get a code with `ord(\"A\")`. The capitals are one run of consecutive codes and the small letters are another.",
+    "A character is a letter if its code is in one of the two runs. In Python you can compare one-character strings directly: `\"A\" <= c <= \"Z\"` is true exactly for the capitals. Write the same for the small letters and join them with `or`.",
+    "Loop over the list and return `False` at the first character that is in neither range; return `True` only after the loop. Use `<=` at both ends: a test with `<` loses `A` and `Z`. Avoid `c.isalpha()`, which accepts `é`."
+  ],
+  "solution": "def is_alpha(chars):\n    for c in chars:\n        if not (\"A\" <= c <= \"Z\" or \"a\" <= c <= \"z\"):\n            return False\n    return True\n",
+  "explanation": "**The idea.** In ASCII the capitals are the consecutive codes 65 to 90 and the small letters are 97 to 122, so \"is this a letter?\" is a test on two ranges. Comparing one-character strings compares their codes, so `\"A\" <= c <= \"Z\"` does it without `ord`.\n\n**Both ends.** The code before `A` is `@` and the one after `Z` is `[`; before `a` is the backtick and after `z` is `{`. The characters `[ \\ ] ^ _` and the backtick sit between the two ranges and are not letters, which is why a range from `A` to `z` is wrong. Use `<=` at both ends.\n\n**Why not `isalpha`.** Python's `isalpha()` is true for any character with the Unicode category Letter, so it accepts `é` and the letters of every other alphabet. This problem says the 52 ASCII letters, so the ranges are the right tool.\n\n**Complexity.** One pass, O(n) time and O(1) memory, and it can stop at the first character that is not a letter.\n\n**Where it is used.** Validating a name or an identifier, tokenising a program, or deciding which characters a pointer should skip in a palindrome check.\n\n**Mistakes to avoid.** `<` instead of `<=` at an end. A range from `A` to `z`. Testing only the first character. Returning `True` inside the loop at the first letter."
+}

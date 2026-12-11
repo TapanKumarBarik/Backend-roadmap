@@ -1,0 +1,51 @@
+{
+  "title": "Tolower()",
+  "topic": "strings-and-parsing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+  "description": "Turn the capital letters of a list of characters into small letters by adding 32 to their codes, and leave every other character alone.",
+  "related": [
+    {
+      "slug": "toupper",
+      "why": "The same conversion in the other direction."
+    },
+    {
+      "slug": "isalpha",
+      "why": "Uses the same ranges to decide what is a letter."
+    },
+    {
+      "slug": "valid-palindrome",
+      "why": "Needs this conversion to compare letters without regard to case."
+    },
+    {
+      "slug": "valid-anagram",
+      "why": "Another problem about the letters of a text."
+    }
+  ],
+  "statement": "Write `to_lower(chars)`. `chars` is a list of one-character strings. Return a **new list** in which every capital letter `A` to `Z` has become the small letter `a` to `z`, and every other character is unchanged.\n\n- Only the 26 ASCII capitals change. A capital with an accent such as `É`, digits, spaces and punctuation stay as they are.\n- `1 <= len(chars) <= 10**5`.\n- Python's own `str.lower()` is not the rule: it converts the capitals of every alphabet.\n\n**Examples**\n\n```python\nto_lower([\"H\", \"i\", \"!\"])  # [\"h\", \"i\", \"!\"]\nto_lower([\"A\", \"Z\", \"1\"])  # [\"a\", \"z\", \"1\"]\nto_lower([\"É\"])            # [\"É\"]\n```\n\nIn the last example `É` is not one of the 26 capitals, so it does not change.",
+  "starter": "def to_lower(chars):\n    \"\"\"A new list with the capital letters made small.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\ndef by_table(chars):\n    \"\"\"The same answer another way: look every character up in a table of the 26 pairs.\"\"\"\n    table = {chr(65 + i): chr(97 + i) for i in range(26)}\n    return [table.get(c, c) for c in chars]\nrng = random.Random(12)\npool = list(\"abcXYZ019 _@[`{\") + [\"\\u00c9\", \"\\u00df\", \"\\u0416\"]\nsmall = [[rng.choice(pool) for _ in range(rng.randint(1, 8))] for _ in range(800)]\nbig = [chr(32 + i % 95) for i in range(100_000)]",
+    "assert to_lower([\"H\", \"i\", \"!\"]) == [\"h\", \"i\", \"!\"]",
+    "assert to_lower([\"A\", \"Z\", \"1\"]) == [\"a\", \"z\", \"1\"], \"both ends of A to Z\"",
+    "assert to_lower([\"\\u00c9\"]) == [\"\\u00c9\"], \"a capital with an accent is not one of the 26\"",
+    "assert to_lower([\"@\", \"[\"]) == [\"@\", \"[\"], \"the codes just outside A to Z do not change\"",
+    "assert to_lower([\"`\", \"{\"]) == [\"`\", \"{\"]",
+    "assert to_lower(list(\"Hello, World 42!\")) == list(\"hello, world 42!\")",
+    "assert to_lower([\"a\", \"b\"]) == [\"a\", \"b\"], \"small letters stay\"",
+    "assert to_lower([\"\\u0416\"]) == [\"\\u0416\"], \"a Cyrillic capital\"",
+    "assert to_lower(list(\"ABCDEFGHIJKLMNOPQRSTUVWXYZ\")) == list(\"abcdefghijklmnopqrstuvwxyz\")",
+    "assert to_lower([\" \"]) == [\" \"] and to_lower([\"~\"]) == [\"~\"]",
+    "assert len(to_lower(list(\"A1 b\"))) == 4, \"the list keeps its length\"",
+    "wrong = [c for c in small if to_lower(c) != by_table(c)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert to_lower(big) == by_table(big), \"100,000 printable characters\""
+  ],
+  "hints": [
+    "`A` has code 65 and `a` has code 97. What is the difference, and is it the same for `B` and `b`?",
+    "Every capital is its small letter minus 32. So for a character in `\"A\"` to `\"Z\"` the answer is `chr(ord(c) + 32)`, and every other character is kept as it is.",
+    "Build a new list, appending the converted or the original character for each. Test for a capital with `\"A\" <= c <= \"Z\"`. Do not call `c.lower()`: it also converts `É` and the capitals of other alphabets, which this problem leaves alone."
+  ],
+  "solution": "def to_lower(chars):\n    out = []\n    for c in chars:\n        if \"A\" <= c <= \"Z\":\n            c = chr(ord(c) + 32)\n        out.append(c)\n    return out\n",
+  "explanation": "**The idea.** In ASCII a small letter's code is its capital's code plus 32: `A` is 65 and `a` is 97. So lower-casing a capital is `chr(ord(c) + 32)`, and anything that is not a capital must be left alone.\n\n**Why only the capitals.** The same arithmetic applied to a digit or a space gives another character: `0` plus 32 is `P`. The test `\"A\" <= c <= \"Z\"` decides which characters take part, and both ends are included.\n\n**Why not `lower()`.** Python's `lower()` follows Unicode: it converts `É` to `é` and the capitals of Greek and Cyrillic too. This problem is about the 26 ASCII capitals, so the arithmetic is the right tool.\n\n**Complexity.** One pass, O(n) time and O(n) memory for the new list.\n\n**Where it is used.** Comparing text without regard to case (for ASCII text such as HTTP header names), normalising identifiers, and the first step of many palindrome and anagram checks.\n\n**Mistakes to avoid.** Adding 32 to every character. A range that leaves out `A` or `Z`. Subtracting 32 (that is the other direction). Returning the list that was passed in, changed, when a new list was asked for is fine but the characters must still be right."
+}

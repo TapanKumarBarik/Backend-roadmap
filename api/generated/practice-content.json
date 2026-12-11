@@ -19679,6 +19679,447 @@
     }
    ]
   },
+  "strings-codes-reversal-palindromes-and-counting": {
+   "title": "Strings: codes, reversal, palindromes and counting",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+   "description": "Character codes and the bit worth 32, range tests and case conversion against Unicode, code points, UTF-16 units and bytes, why strings cannot be changed, reversal, palindromes and the centres of the longest one, counting substrings and overlapping matches, the longest common prefix and the fewest letters after some changes.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "In ASCII the capital `A` is code 65. What is the code of `a`, and what is the difference between the two?",
+     "options": [
+      {
+       "id": "a",
+       "text": "96: the bit worth 64 is on in `a`"
+      },
+      {
+       "id": "b",
+       "text": "97: the bit worth 32 is on in `a`"
+      },
+      {
+       "id": "c",
+       "text": "91: the bit worth 16 is on in `a`"
+      },
+      {
+       "id": "d",
+       "text": "122: the bit worth 128 is on in `a`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The small letters start at 97, which is 65 + 32. 32 is `0010 0000`, the one bit that differs between a capital and the small letter."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which test says exactly that the character `c` is a capital letter of ASCII?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`\"A\" < c < \"Z\"`"
+      },
+      {
+       "id": "b",
+       "text": "`\"A\" <= c <= \"z\"`"
+      },
+      {
+       "id": "c",
+       "text": "`\"A\" <= c <= \"[\"`"
+      },
+      {
+       "id": "d",
+       "text": "`\"A\" <= c <= \"Z\"`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Both ends belong to the range. `<` leaves out `A` and `Z`, a top of `z` lets in `[ \\ ] ^ _` and the backtick, and a top of `[` lets in the bracket."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "How does Python's `c.isalpha()` differ from the test `\"a\" <= c <= \"z\" or \"A\" <= c <= \"Z\"`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`isalpha()` also accepts letters of other alphabets, such as `é`"
+      },
+      {
+       "id": "b",
+       "text": "It rejects the capital letters"
+      },
+      {
+       "id": "c",
+       "text": "It also accepts the digits"
+      },
+      {
+       "id": "d",
+       "text": "There is no difference for any character"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The Python documentation defines `isalpha()` by the Unicode category Letter, and its example is that `µ` counts. The range test is ASCII only."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Flipping the bit worth 32 of every character of `\"a1Z\"` turns the digit `1` (code 49) into what?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The letter `Q` (code 81)"
+      },
+      {
+       "id": "b",
+       "text": "Nothing: a digit has no bit worth 32"
+      },
+      {
+       "id": "c",
+       "text": "Code 17, a control code and not a printable character"
+      },
+      {
+       "id": "d",
+       "text": "The letter `a`"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "49 XOR 32 is 17. Only the letters should be changed; code 81 (`Q`) is what you get by adding 32, which is not what XOR does here."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How many characters does `\"Straße\".upper()` have in Python, when the word `Straße` has 6?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6, because case conversion never changes the length"
+      },
+      {
+       "id": "b",
+       "text": "7, because the capital of `ß` is `SS`"
+      },
+      {
+       "id": "c",
+       "text": "5, because `ß` is dropped"
+      },
+      {
+       "id": "d",
+       "text": "8, because every letter doubles"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Unicode's default case conversion turns `ß` into `SS`, so the result is `STRASSE`, 7 characters. An ASCII-only conversion would leave the `ß` and keep the length at 6."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What are Python's `len(\"😀\")` and JavaScript's `\"😀\".length`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1 and 1"
+      },
+      {
+       "id": "b",
+       "text": "2 and 2"
+      },
+      {
+       "id": "c",
+       "text": "4 and 4"
+      },
+      {
+       "id": "d",
+       "text": "1 and 2"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Python counts code points: one. JavaScript counts UTF-16 units, and the smiling face is two of them. In UTF-8 it is 4 bytes."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does `text[0] = \"x\"` do in Python when `text` is a string?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Raises a `TypeError`: a string cannot be changed"
+      },
+      {
+       "id": "b",
+       "text": "Changes the first character"
+      },
+      {
+       "id": "c",
+       "text": "Returns a new string and leaves `text` alone"
+      },
+      {
+       "id": "d",
+       "text": "Changes it only when `text` is short"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Strings are immutable. To change a text, copy its characters into a list, change the list, and join it."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "A loop adds one character at the front of a string 1,000 times, and each new string copies all the characters it holds. About how many characters are copied in all?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1,000"
+      },
+      {
+       "id": "b",
+       "text": "1,000,000"
+      },
+      {
+       "id": "c",
+       "text": "500,500"
+      },
+      {
+       "id": "d",
+       "text": "2,000"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "1 + 2 + ... + 1,000 = 500,500. Collecting the characters in a list and joining once copies 1,000. The Python FAQ says the general cost is quadratic."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How many swaps does it take to reverse a list of 9 characters with two pointers?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5"
+      },
+      {
+       "id": "b",
+       "text": "9"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      },
+      {
+       "id": "d",
+       "text": "4"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "9 // 2 = 4: the pairs are (1st, 9th), (2nd, 8th), (3rd, 7th) and (4th, 6th), and the middle character stays where it is."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does \"reverse the words\" give for `\"  hello   world  \"`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`\"world hello\"`"
+      },
+      {
+       "id": "b",
+       "text": "`\"  world   hello  \"`"
+      },
+      {
+       "id": "c",
+       "text": "`\"dlrow olleh\"`"
+      },
+      {
+       "id": "d",
+       "text": "`\"olleh dlrow\"`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The words are reversed in order, not letter by letter, and the result has one space between words and none at the ends."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "How many centres does the expand-around-centre method try for a text of 10 characters?",
+     "options": [
+      {
+       "id": "a",
+       "text": "10"
+      },
+      {
+       "id": "b",
+       "text": "20"
+      },
+      {
+       "id": "c",
+       "text": "19"
+      },
+      {
+       "id": "d",
+       "text": "11"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "10 characters and the 9 gaps between them: 2n - 1. The characters give the palindromes of odd length and the gaps those of even length."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How many non-empty substrings does `banana` have, when equal texts at different places count separately?",
+     "options": [
+      {
+       "id": "a",
+       "text": "15"
+      },
+      {
+       "id": "b",
+       "text": "21"
+      },
+      {
+       "id": "c",
+       "text": "6"
+      },
+      {
+       "id": "d",
+       "text": "36"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "One for each pair of a start place and an end place: 6 x 7 / 2 = 21. The text `ana` is two of them."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How many substrings of `banana` start with a vowel?",
+     "options": [
+      {
+       "id": "a",
+       "text": "9"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "15"
+      },
+      {
+       "id": "d",
+       "text": "21"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The vowels are at places 1, 3 and 5 of 6, and the vowel at place i starts n - i substrings: 5 + 3 + 1 = 9."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does `\"aaaa\".count(\"aa\")` return in Python, and how many times does `aa` occur if overlaps count?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3 and 3"
+      },
+      {
+       "id": "b",
+       "text": "2 and 2"
+      },
+      {
+       "id": "c",
+       "text": "4 and 3"
+      },
+      {
+       "id": "d",
+       "text": "2 and 3"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "`count` never reuses a character: it finds `aa` at places 0 and 2. With overlaps the window finds it at places 0, 1 and 2."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is the common prefix, character by character, of `/usr/lib` and `/usr/local/lib`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`/usr`"
+      },
+      {
+       "id": "b",
+       "text": "`/usr/`"
+      },
+      {
+       "id": "c",
+       "text": "`/usr/l`"
+      },
+      {
+       "id": "d",
+       "text": "`/usr/lib`"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The two paths agree through `/usr/l` and then differ, `i` against `o`. That is what `os.path.commonprefix` returns, and why the documentation points to `commonpath` for paths."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "For `aaabbcdd` and at most 5 changes, how many different letters can be left?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      },
+      {
+       "id": "d",
+       "text": "2"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The counts are 3, 2, 1, 2. Giving up `c` (1), `b` (2) and `d` (2) costs 5 and leaves only `a`. Changed characters become a letter that stays, so one letter always remains."
+    }
+   ]
+  },
   "structural-patterns-adapter-decorator-facade-proxy": {
    "title": "Structural patterns: Adapter, Bridge, Composite, Decorator, Facade, Proxy",
    "topic": "object-oriented-design",
@@ -25761,6 +26202,59 @@
    "solution": "def all_subarrays(nums):\n    n = len(nums)\n    out = []\n    for i in range(n):               # start\n        for j in range(i, n):        # end, from the start onwards\n            out.append(nums[i:j + 1])\n    return out\n",
    "explanation": "**The idea.** Every non-empty subarray is a pair (start i, end j) with i ≤ j. Two loops, the outer one over i and the inner one over j starting at i, produce the pairs in the required order, and a slice turns each pair into a new list.\n\n**Complexity.** There are n(n + 1) / 2 pairs, and copying the subarray for a pair costs its length, so building the whole answer is O(n³) time and O(n³) space: about n³ / 6 items. That is the size of the output, so no method can do better while returning every subarray. It is also why real problems never ask you to list them for large n: they ask for a total, a best or a count, which the contribution technique or Kadane's algorithm reaches without the list.\n\n**Where it is used.** Listing is the brute force you write first, to check a clever solution on small inputs: the slow, obviously correct version that a fast solution must agree with.\n\n**Mistakes to avoid.** Starting `j` at 0, which produces empty slices and repeats. Stopping `j` at n - 2, which misses every subarray that ends at the last item. Appending `nums` itself for the whole-list subarray, so that changing it changes the input."
   },
+  "amazing-subarrays": {
+   "title": "Amazing Subarrays",
+   "topic": "strings-and-parsing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+   "description": "Count the substrings of a text that start with a vowel without listing them: a vowel at place i starts n - i of them, so one pass adds those up, reported modulo 10003.",
+   "related": [
+    {
+     "slug": "count-occurrences",
+     "why": "Another count over the places of a string."
+    },
+    {
+     "slug": "count-duplicates",
+     "why": "Counts repeated values, with a table."
+    },
+    {
+     "slug": "longest-palindromic-substring",
+     "why": "Another question about the substrings of a text."
+    },
+    {
+     "slug": "subarray-sum-equals-k",
+     "why": "Counts runs of a list by their start and end places, with running totals."
+    }
+   ],
+   "statement": "Write `count_vowel_substrings(text)`. A **substring** is a run of consecutive characters, identified by where it starts and where it ends. Count the substrings that **start with a vowel** (`a`, `e`, `i`, `o`, `u`, capital or small), and return the count **modulo 10003**.\n\n- Equal texts at different places are different substrings and each counts: in `banana` the two copies of `ana` are two substrings.\n- `1 <= len(text) <= 10**5`; the characters are letters.\n- A text of 100,000 vowels has 5,000,050,000 such substrings: far too many to list, so count them without listing.\n\n**Examples**\n\n```python\ncount_vowel_substrings(\"ABEC\")    # 6\ncount_vowel_substrings(\"banana\")  # 9\ncount_vowel_substrings(\"rhythm\")  # 0\n```\n\nIn `ABEC` the vowel `A` starts 4 substrings (`A`, `AB`, `ABE`, `ABEC`) and the vowel `E` starts 2 (`E`, `EC`).",
+   "starter": "def count_vowel_substrings(text):\n    \"\"\"Substrings that start with a vowel, modulo 10003.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\ndef by_listing(text):\n    \"\"\"The same answer another way: list every substring and look at its first character.\"\"\"\n    total = 0\n    for i in range(len(text)):\n        for j in range(i + 1, len(text) + 1):\n            if text[i:j][0] in \"aeiouAEIOU\":\n                total += 1\n    return total % 10003\ndef by_prefix_counts(text):\n    \"\"\"And another: a substring ends at place j and starts at any earlier vowel, so add up the number of vowels at or before each place.\"\"\"\n    total = 0\n    vowels = 0\n    for c in text:\n        if c in \"aeiouAEIOU\":\n            vowels += 1\n        total += vowels\n    return total % 10003\nrng = random.Random(41)\nsmall = [\"\".join(rng.choice(\"abcdeAEXYiou\") for _ in range(rng.randint(1, 14))) for _ in range(800)]\nmixed = \"\".join(rng.choice(\"aeiouAEIOUbcdfghjklmnpqrstvwxyz\") for _ in range(100_000))",
+    "assert count_vowel_substrings(\"ABEC\") == 6",
+    "assert count_vowel_substrings(\"banana\") == 9, \"the vowels are at places 1, 3 and 5 of 6: 5 + 3 + 1\"",
+    "assert count_vowel_substrings(\"rhythm\") == 0, \"y is not a vowel\"",
+    "assert count_vowel_substrings(\"aaaa\") == 10, \"4 + 3 + 2 + 1\"",
+    "assert count_vowel_substrings(\"a\") == 1",
+    "assert count_vowel_substrings(\"b\") == 0",
+    "assert count_vowel_substrings(\"AEIOU\") == 15",
+    "assert count_vowel_substrings(\"aeiouAEIOU\") == 55, \"all ten are vowels: 10 x 11 / 2\"",
+    "assert count_vowel_substrings(\"bcda\") == 1, \"a vowel at the last place starts one substring\"",
+    "assert count_vowel_substrings(\"abcd\") == 4, \"a vowel at the first place starts all of them\"",
+    "assert count_vowel_substrings(\"xyz\") == 0",
+    "wrong = [s for s in small if count_vowel_substrings(s) != by_listing(s)]",
+    "assert not wrong, f\"{len(wrong)} small texts went wrong, for example {wrong[0]!r}\"",
+    "assert count_vowel_substrings(\"a\" * 100_000) == 5_000_050_000 % 10003 == 435, \"100,000 vowels: n(n + 1) / 2 substrings, modulo 10003\"",
+    "assert count_vowel_substrings(mixed) == by_prefix_counts(mixed), \"100,000 mixed letters\"",
+    "assert count_vowel_substrings(\"b\" * 100_000) == 0"
+   ],
+   "hints": [
+    "List the substrings of `ABEC` that start with a vowel. How many start at the `A`? At the `E`? What decides how many start at one place?",
+    "A substring is fixed by its start and its end. If it starts at place `i`, the end can be any of the places `i, i + 1, ..., n - 1`: that is `n - i` substrings. So you only have to look at the start.",
+    "Go through the text once, and for every place `i` holding a vowel add `n - i` to a total. Take the total modulo 10003 at the end (Python's integers do not overflow, so once at the end is fine). Check `banana`: 5 + 3 + 1."
+   ],
+   "solution": "def count_vowel_substrings(text):\n    n = len(text)\n    total = 0\n    for i, c in enumerate(text):\n        if c in \"aeiouAEIOU\":\n            total += n - i\n    return total % 10003\n",
+   "explanation": "**The idea.** A substring is a start place and an end place. Whether it starts with a vowel depends only on its start, and for a start at place `i` the end can be any place from `i` to `n - 1`: `n - i` choices. So every vowel at place `i` adds `n - i`, and nothing needs listing.\n\n**Counting by place.** Equal texts at different places are different substrings (`ana` twice in `banana`), which is what \"start place and end place\" gives for free. A text of n characters has n(n + 1) / 2 substrings in all.\n\n**The modulo.** The total can reach about 5 × 10⁹, which does not fit a 32-bit integer, so the original problem asks for the remainder after dividing by 10003. Python's integers are unbounded, so one `% 10003` at the end gives the same result as taking it at every step.\n\n**Complexity.** One pass: O(n) time, O(1) memory. Listing every substring is O(n²) substrings, each looked at in O(1).\n\n**Where it is used.** Counting the places a pattern can start or end, which is how many string and array counting problems are shaped.\n\n**Mistakes to avoid.** Counting the substrings that *end* with a vowel (`i + 1` for each vowel). Counting the vowels instead of the substrings. Missing the capital vowels. Treating `y` as a vowel. Forgetting the modulo."
+  },
   "anti-diagonals": {
    "title": "Anti Diagonals",
    "topic": "arrays-and-hashing",
@@ -26723,6 +27217,60 @@
     "When a marker arrives on a channel that was actively recording, remove it from `self.recording_channels`."
    ],
    "explanation": "**Why Chandy-Lamport Snapshots?** In distributed systems without a shared global clock, you cannot simply say 'everyone record state at 12:00:00'. Chandy-Lamport uses marker messages to slice distributed causal execution into a consistent cut, capturing both process memory and in-flight messages on network channels."
+  },
+  "change-character": {
+   "title": "Change character",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+   "description": "Change at most B characters of a text of lowercase letters to leave as few different letters as possible: count the letters and give up the rarest ones first while the changes last.",
+   "related": [
+    {
+     "slug": "count-duplicates",
+     "why": "Starts the same way: count how often each value occurs."
+    },
+    {
+     "slug": "top-k-frequent-elements",
+     "why": "Also orders the values by how often they occur."
+    },
+    {
+     "slug": "valid-anagram",
+     "why": "Another problem decided by the count of each letter."
+    },
+    {
+     "slug": "first-repeating-element",
+     "why": "Counts first and decides afterwards, as this one does."
+    }
+   ],
+   "statement": "Write `fewest_distinct(text, changes)`. You may change **at most** `changes` characters of `text` to any letters you like. Return the smallest possible number of **different** letters in the text afterwards.\n\n- `text` has `1` to `10**5` lowercase letters and `0 <= changes <= len(text)`.\n- To make a letter disappear you must change **every** copy of it.\n- At least one letter always remains, because a text has at least one character.\n\n**Examples**\n\n```python\nfewest_distinct(\"aaabbcdd\", 0)  # 4\nfewest_distinct(\"aaabbcdd\", 3)  # 2\nfewest_distinct(\"aaabbcdd\", 8)  # 1\n```\n\nWith 3 changes, change the `c` (1 change) and the two `b`s (2 changes) to `a`: only `a` and `d` are left.",
+   "starter": "def fewest_distinct(text, changes):\n    \"\"\"The smallest number of different letters after at most `changes` changes.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\nfrom itertools import combinations\ndef by_kept_letters(text, changes):\n    \"\"\"The same answer another way: try every set of letters to keep, and take the smallest that costs at most `changes`.\"\"\"\n    letters = sorted(set(text))\n    for size in range(1, len(letters) + 1):\n        for keep in combinations(letters, size):\n            cost = sum(1 for c in text if c not in keep)\n            if cost <= changes:\n                return size\ndef by_largest_first(text, changes):\n    \"\"\"And another: keep the largest groups, as few as will do.\"\"\"\n    sizes = sorted((text.count(c) for c in set(text)), reverse=True)\n    for k in range(1, len(sizes) + 1):\n        if len(text) - sum(sizes[:k]) <= changes:\n            return k\nrng = random.Random(47)\nsmall = []\nfor _ in range(700):\n    text = \"\".join(rng.choice(\"abcdef\") for _ in range(rng.randint(1, 10)))\n    small.append((text, rng.randint(0, len(text))))\nweights = [1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610, 987, 1597, 2584, 4181, 6765, 10946, 17711, 28657, 5, 7, 11, 9]\nbig = \"\".join(chr(97 + i) * w for i, w in enumerate(weights))\nbig = \"\".join(rng.sample(big, len(big)))",
+    "assert fewest_distinct(\"aaabbcdd\", 0) == 4",
+    "assert fewest_distinct(\"aaabbcdd\", 3) == 2",
+    "assert fewest_distinct(\"aaabbcdd\", 8) == 1",
+    "assert fewest_distinct(\"aaabbcdd\", 1) == 3, \"the one change removes c\"",
+    "assert fewest_distinct(\"aaabbcdd\", 2) == 3, \"the next group has two copies and only one change is left\"",
+    "assert fewest_distinct(\"aaabbcdd\", 5) == 1, \"c, b and d cost 1 + 2 + 2\"",
+    "assert fewest_distinct(\"a\", 0) == 1 and fewest_distinct(\"a\", 1) == 1, \"one letter is the least there can be\"",
+    "assert fewest_distinct(\"abc\", 0) == 3",
+    "assert fewest_distinct(\"abc\", 1) == 2",
+    "assert fewest_distinct(\"abc\", 2) == 1",
+    "assert fewest_distinct(\"abc\", 3) == 1, \"more changes than letters do not go below one\"",
+    "assert fewest_distinct(\"aabbbcccc\", 4) == 2, \"a costs 2, then b costs 3 and only 2 are left\"",
+    "assert fewest_distinct(\"aabbbcccc\", 5) == 1",
+    "assert fewest_distinct(\"zzzz\", 4) == 1",
+    "wrong = [(t, c) for t, c in small if fewest_distinct(t, c) != by_kept_letters(t, c)]",
+    "assert not wrong, f\"{len(wrong)} small texts went wrong, for example {wrong[0]}\"",
+    "for changes in [0, 5, 60, 400, 3000, 20000, 60000, len(big)]:\n    assert fewest_distinct(big, changes) == by_largest_first(big, changes), f\"changes = {changes} on a text of {len(big)} letters\""
+   ],
+   "hints": [
+    "For `aaabbcdd` the letters occur 3, 2, 1 and 2 times. What does it cost to make `c` disappear? To make `b` disappear? Which letters are cheapest to remove?",
+    "A letter is gone only when every copy of it is changed, and the changed characters can become a letter that stays. So removing a letter costs as many changes as it has copies, and you should remove the cheapest letters first.",
+    "Count the letters, sort the counts from smallest to largest, and walk through them: if the next count is more than the changes you have left, stop; otherwise spend that many changes and count one letter fewer. Return the letters left, but never less than 1."
+   ],
+   "solution": "def fewest_distinct(text, changes):\n    count = {}\n    for c in text:\n        count[c] = count.get(c, 0) + 1\n    sizes = sorted(count.values())\n    left = len(sizes)\n    for size in sizes:\n        if size > changes:\n            break\n        changes -= size\n        left -= 1\n    return max(left, 1)\n",
+   "explanation": "**The idea.** To get rid of a letter you must change every copy of it, and each changed character becomes some letter that stays. So the cost of removing a letter is its count, and to remove as many letters as possible with a fixed budget you remove the cheapest ones first.\n\n**Why greedy is right.** Removing r letters costs the sum of their counts, which is smallest when they are the r rarest. If r letters can be removed at all, the r rarest can.\n\n**The floor of one.** If the budget is large enough to remove every group, the last removal is not needed: the changed characters have to become some letter, so at least one stays. `max(left, 1)` covers it.\n\n**Complexity.** Counting is O(n), the sort is O(k log k) for k different letters (at most 26 here), so O(n) in all.\n\n**Where it is used.** Reducing the variety of a text or a column of values at the least cost, and the pattern \"count, sort the counts, spend a budget from the cheap end\".\n\n**Mistakes to avoid.** Removing the most frequent letters first. Using `>=` and wasting a change that would exactly pay for a group. Returning 0 when everything can be removed. Counting positions instead of copies."
   },
   "cheap-products": {
    "title": "Cheap Products",
@@ -28090,6 +28638,60 @@
    ],
    "solution": "def count_multiples(a, b, k):\n    # multiples up to b, minus the multiples below a\n    return b // k - (a - 1) // k\n",
    "explanation": "**The idea.** From 1 to `b` there are `b // k` multiples of `k`: every `k`-th number. To count only those from `a` on, subtract the ones before `a`, which is the same count up to `a - 1`: `b // k - (a - 1) // k`.\n\n**The case a = 0.** 0 is a multiple of everything and must be counted. `(0 - 1) // k` is `-1 // k`, and Python's `//` rounds **down**, so it is -1, and the formula gives `b // k + 1`: right. In JavaScript, Java or C, integer division rounds towards zero, so `-1 / k` is 0 and the same formula misses the 0: handle `a == 0` on its own there, or use `b / k - (a + k - 1) / k + 1`.\n\n**Complexity.** O(1): two divisions, however big the range. A loop is O(b - a).\n\n**Mistakes to avoid.** Subtracting `a // k` instead of `(a - 1) // k`, which forgets `a` itself when it is a multiple. Using `/` and `int()`: floats lose the last digits of numbers near 10¹⁸. Checking every number in the range: correct, and far too slow."
+  },
+  "count-occurrences": {
+   "title": "Count Occurrences",
+   "topic": "strings-and-parsing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+   "description": "Count how many times the word bob occurs in a text, counting every place it starts even when two copies share a letter: slide a window of three characters along the text.",
+   "related": [
+    {
+     "slug": "amazing-subarrays",
+     "why": "Another count over a string where every start place matters."
+    },
+    {
+     "slug": "find-all-anagrams",
+     "why": "Slides a window of fixed length along a string."
+    },
+    {
+     "slug": "count-duplicates",
+     "why": "Counts repeats, with a table instead of a window."
+    },
+    {
+     "slug": "longest-common-prefix",
+     "why": "Another question about what a string starts with."
+    }
+   ],
+   "statement": "Write `count_bob(text)`. Return the number of places in `text` where the word `bob` starts, **counting copies that overlap**.\n\n- Matching is case-sensitive: `BOB` is not `bob`.\n- In `bobob` the word starts at place 0 and at place 2, and the two copies share the `b` between them: the answer is 2.\n- `1 <= len(text) <= 10**5`; the characters are letters.\n- Python's `text.count(\"bob\")` is not the rule: it never reuses a character, so it counts only 1 in `bobob`.\n\n**Examples**\n\n```python\ncount_bob(\"bobob\")      # 2\ncount_bob(\"bobobobob\")  # 4\ncount_bob(\"BobBOB\")     # 0\n```\n\nIn `bobobobob` the word starts at places 0, 2, 4 and 6.",
+   "starter": "def count_bob(text):\n    \"\"\"How many places the word bob starts at, overlaps included.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\nimport re\ndef by_lookahead(text):\n    \"\"\"The same answer another way: a regular expression that looks ahead without using up characters.\"\"\"\n    return len(re.findall(\"(?=bob)\", text))\nrng = random.Random(23)\nsmall = [\"\".join(rng.choice(\"bobBO\") for _ in range(rng.randint(1, 14))) for _ in range(800)]\nchain = \"bo\" * 49_999 + \"b\"",
+    "assert count_bob(\"bobob\") == 2, \"the two copies share a b\"",
+    "assert count_bob(\"bobobobob\") == 4",
+    "assert count_bob(\"BobBOB\") == 0, \"matching is case-sensitive\"",
+    "assert count_bob(\"bob\") == 1",
+    "assert count_bob(\"bo\") == 0, \"shorter than the word\"",
+    "assert count_bob(\"b\") == 0",
+    "assert count_bob(\"bbob\") == 1, \"a b before the word\"",
+    "assert count_bob(\"bobb\") == 1, \"a b after the word\"",
+    "assert count_bob(\"bobbob\") == 2, \"two copies that do not overlap\"",
+    "assert count_bob(\"boob\") == 0, \"the letters are not in a row\"",
+    "assert count_bob(\"xbobx\") == 1",
+    "assert count_bob(\"bobBOBbob\") == 2",
+    "wrong = [s for s in small if count_bob(s) != by_lookahead(s)]",
+    "assert not wrong, f\"{len(wrong)} small texts went wrong, for example {wrong[0]!r}\"",
+    "assert count_bob(\"bob\" * 33_333) == 33_333, \"copies that follow each other, 99,999 letters\"",
+    "assert count_bob(chain) == 49_999, \"99,999 letters in which every other place starts a copy\"",
+    "assert count_bob(\"a\" * 100_000) == 0"
+   ],
+   "hints": [
+    "Write out `bobobob` and mark every place where `bob` starts. How many are there, and how many does `text.count(\"bob\")` find?",
+    "Look at every place `i` of the text and ask whether the three characters from `i` spell `bob`: `text[i:i + 3] == \"bob\"`. Each place is asked once, so copies that share a letter are all counted.",
+    "The last place a copy can start is `len(text) - 3`, so loop `i` over `range(len(text) - 2)`. If the text is shorter than 3 the range is empty and the answer is 0."
+   ],
+   "solution": "def count_bob(text):\n    count = 0\n    for i in range(len(text) - 2):\n        if text[i:i + 3] == \"bob\":\n            count += 1\n    return count\n",
+   "explanation": "**The idea.** A copy of `bob` is a place where it starts, so ask at every place whether the next three characters spell the word. A window of the word's length slides along the text one place at a time.\n\n**Why not `count`.** `str.count` returns \"the number of non-overlapping occurrences\": after a match it resumes after the match, so in `bobob` it finds the copy at 0 and then looks at `ob`, and misses the copy at 2. The window finds both.\n\n**Complexity.** n − 2 windows of 3 characters: O(n) time and O(1) memory. For a longer word of length m it is O(n · m), and algorithms such as Knuth-Morris-Pratt bring it to O(n).\n\n**Where it is used.** Counting a pattern in a log or a DNA sequence where copies may overlap, and any \"how many places match\" question.\n\n**Mistakes to avoid.** `text.count(\"bob\")`. Stopping the loop one place too early, so a copy at the very end is missed. Skipping three places after a match. Comparing case-insensitively when the problem says case-sensitive."
   },
   "count-primes": {
    "title": "Count Primes",
@@ -32835,6 +33437,117 @@
    ],
    "solution": "def is_subsequence(typed, name):\n    found = 0                                  # how many characters of `typed` have been matched so far\n    for char in name:\n        if found == len(typed):\n            break                              # everything is matched, no need to read on\n        if char == typed[found]:\n            found += 1\n    return found == len(typed)\n",
    "explanation": "**The idea.** Read `name` once, left to right, and keep a position in `typed`: the next character you are still waiting for. Each time `name` shows that character, move the position forward. If you get to the end of `typed`, every character was found, in order.\n\n**Why greedy is enough.** Matching a character of `typed` at its earliest possible place never hurts, because it leaves the longest remaining part of `name` for the rest. So there is nothing to try and nothing to undo.\n\n**Complexity.** O(len(name)) time and O(1) space. Slicing the strings on every step makes it quadratic, and recursing one character at a time runs into Python's recursion limit on a long name.\n\n**A compact form.** `it = iter(name)` followed by `all(ch in it for ch in typed)` does the same: `ch in it` consumes the iterator up to the match, so the next search resumes where this one stopped.\n\n**Follow-up.** With one `name` and many `typed` strings, precompute for every position and letter where that letter occurs next, and each query costs only O(len(typed))."
+  },
+  "isalnum": {
+   "title": "Isalnum()",
+   "topic": "strings-and-parsing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+   "description": "Decide whether every character of a list is an English letter or a digit, by testing its code against the three ranges A-Z, a-z and 0-9.",
+   "related": [
+    {
+     "slug": "isalpha",
+     "why": "The same test without the digits."
+    },
+    {
+     "slug": "valid-palindrome",
+     "why": "Skips the characters that fail this very test."
+    },
+    {
+     "slug": "parse-query-string",
+     "why": "Another problem that decides what to do with a character from its kind."
+    },
+    {
+     "slug": "toupper",
+     "why": "Changes the case of a letter using the same ranges."
+    }
+   ],
+   "statement": "Write `is_alnum(chars)`. `chars` is a list of one-character strings. Return `True` if **every** character is an English letter (`A` to `Z`, `a` to `z`) or a digit (`0` to `9`), and `False` if any is not.\n\n- Only the 52 ASCII letters and the 10 ASCII digits count. Spaces, punctuation, letters with accents and digits of other scripts do not.\n- `1 <= len(chars) <= 10**5`.\n- Python's own `str.isalnum()` is not the rule: it accepts the letters and digits of every script.\n\n**Examples**\n\n```python\nis_alnum([\"a\", \"7\", \"Z\"])  # True\nis_alnum([\"a\", \"_\"])       # False\nis_alnum([\"4\", \"٣\"])       # False\n```\n\nIn the last example `٣` is the Arabic-Indic digit three.",
+   "starter": "def is_alnum(chars):\n    \"\"\"True if every character is a letter or a digit.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\nALNUM = set(\"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\")\ndef by_set(chars):\n    \"\"\"The same answer another way: ask whether each character is one of the 62.\"\"\"\n    return all(c in ALNUM for c in chars)\nrng = random.Random(9)\npool = list(\"abcXYZ019 _@[`{/:\") + [\"\\u00e9\", \"\\u00b2\", \"\\u0663\"]\nsmall = [[rng.choice(pool) for _ in range(rng.randint(1, 6))] for _ in range(800)]\nbig = [chr(48 + i % 10) if i % 3 == 0 else chr(97 + i % 26) for i in range(100_000)]",
+    "assert is_alnum([\"a\", \"7\", \"Z\"]) is True",
+    "assert is_alnum([\"a\", \"_\"]) is False",
+    "assert is_alnum([\"4\", \"\\u0663\"]) is False, \"an Arabic-Indic digit is not one of 0 to 9\"",
+    "assert is_alnum([\"0\"]) is True and is_alnum([\"9\"]) is True, \"both ends of the digits\"",
+    "assert is_alnum([\"A\"]) is True and is_alnum([\"z\"]) is True",
+    "assert is_alnum([\"/\"]) is False, \"the code before 0\"",
+    "assert is_alnum([\":\"]) is False, \"the code after 9\"",
+    "assert is_alnum([\"@\"]) is False and is_alnum([\"[\"]) is False, \"around A to Z\"",
+    "assert is_alnum([\"`\"]) is False and is_alnum([\"{\"]) is False, \"around a to z\"",
+    "assert is_alnum([\" \"]) is False",
+    "assert is_alnum([\"\\u00e9\"]) is False, \"an accented letter\"",
+    "assert is_alnum([\"\\u00b2\"]) is False, \"superscript two is a digit to Python's isalnum\"",
+    "assert is_alnum([\"1\", \"2\", \"3\"]) is True, \"digits alone\"",
+    "wrong = [c for c in small if is_alnum(c) != by_set(c)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert is_alnum(big) is True, \"100,000 letters and digits\"",
+    "assert is_alnum(big[:-1] + [\"-\"]) is False, \"the last character decides\"",
+    "assert is_alnum([\" \"] + big[1:]) is False, \"the first character decides\""
+   ],
+   "hints": [
+    "The digits `0` to `9` are one run of consecutive codes, just as the capitals and the small letters are. What are the codes just before `0` and just after `9`?",
+    "A character passes if it lies in any of three ranges: `\"A\" <= c <= \"Z\"`, `\"a\" <= c <= \"z\"` or `\"0\" <= c <= \"9\"`. Join them with `or`.",
+    "Return `False` as soon as one character is in none of the ranges, and `True` after the loop. Do not use `c.isalnum()`: it accepts `é`, `²` and the digits of other scripts."
+   ],
+   "solution": "def is_alnum(chars):\n    for c in chars:\n        if not (\"A\" <= c <= \"Z\" or \"a\" <= c <= \"z\" or \"0\" <= c <= \"9\"):\n            return False\n    return True\n",
+   "explanation": "**The idea.** The digits are the consecutive codes 48 to 57, next to the two runs of letters, so \"letter or digit\" is a test on three ranges. Comparing one-character strings compares their codes.\n\n**Both ends.** The code before `0` is `/` and the one after `9` is `:`; the other four edges are `@ [` and the backtick with `{`. Use `<=` at both ends of each range.\n\n**Why not `isalnum`.** Python's `isalnum()` accepts any character for which `isalpha()`, `isdecimal()`, `isdigit()` or `isnumeric()` is true: letters with accents, the superscript `²`, and the digits of other scripts. The problem says ASCII, so the ranges are the right tool.\n\n**Complexity.** One pass, O(n) time and O(1) memory, stopping at the first failure.\n\n**Where it is used.** Checking a username, an identifier or a token; skipping punctuation in a palindrome check.\n\n**Mistakes to avoid.** `<` instead of `<=`. Forgetting the digits' range, or writing it as `\"0\" <= c <= \"z\"`, which lets in `:` `;` `<` and the other characters between `9` and `a`. Using the built-in for a rule that says ASCII."
+  },
+  "isalpha": {
+   "title": "Isalpha()",
+   "topic": "strings-and-parsing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+   "description": "Decide whether every character of a list is an English letter, by testing its code against the two ranges A-Z and a-z.",
+   "related": [
+    {
+     "slug": "isalnum",
+     "why": "The same test with the digits added to the ranges."
+    },
+    {
+     "slug": "valid-palindrome",
+     "why": "Needs the same \"is this character a letter or digit?\" test to skip the others."
+    },
+    {
+     "slug": "valid-anagram",
+     "why": "Another problem about the letters of a text."
+    },
+    {
+     "slug": "tolower",
+     "why": "Changes the case of a letter using the same ranges."
+    }
+   ],
+   "statement": "Write `is_alpha(chars)`. `chars` is a list of one-character strings. Return `True` if **every** character is an English letter, `A` to `Z` or `a` to `z`, and `False` if any is not.\n\n- Only the 52 ASCII letters count. A letter with an accent such as `é`, a digit, a space and punctuation are not letters here.\n- `1 <= len(chars) <= 10**5`.\n- Python's own `str.isalpha()` is not the rule: it accepts the letters of every alphabet.\n\n**Examples**\n\n```python\nis_alpha([\"a\", \"B\", \"z\"])  # True\nis_alpha([\"a\", \"1\"])       # False\nis_alpha([\"h\", \"é\"])       # False\n```\n\nIn the last example `é` is a letter, but not one of the 52.",
+   "starter": "def is_alpha(chars):\n    \"\"\"True if every character is a letter from A to Z or a to z.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\nLETTERS = set(\"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ\")\ndef by_set(chars):\n    \"\"\"The same answer another way: ask whether each character is one of the 52.\"\"\"\n    return all(c in LETTERS for c in chars)\nrng = random.Random(5)\npool = list(\"abcXYZ019 _@[`{\") + [\"\\u00e9\", \"\\u00b5\", \"\\u0627\"]\nsmall = [[rng.choice(pool) for _ in range(rng.randint(1, 6))] for _ in range(800)]\nbig = [chr(65 + i % 26) if i % 2 else chr(97 + i % 26) for i in range(100_000)]",
+    "assert is_alpha([\"a\", \"B\", \"z\"]) is True",
+    "assert is_alpha([\"a\", \"1\"]) is False",
+    "assert is_alpha([\"h\", \"\\u00e9\"]) is False, \"an accented letter is not one of the 52\"",
+    "assert is_alpha([\"A\"]) is True and is_alpha([\"Z\"]) is True, \"both ends of A to Z\"",
+    "assert is_alpha([\"a\"]) is True and is_alpha([\"z\"]) is True, \"both ends of a to z\"",
+    "assert is_alpha([\"@\"]) is False, \"the code before A\"",
+    "assert is_alpha([\"[\"]) is False, \"the code after Z\"",
+    "assert is_alpha([\"`\"]) is False, \"the code before a\"",
+    "assert is_alpha([\"{\"]) is False, \"the code after z\"",
+    "assert is_alpha([\" \"]) is False",
+    "assert is_alpha([\"a\", \"b\", \"_\"]) is False, \"the underscore lies between the capitals and the small letters\"",
+    "assert is_alpha([\"\\u00b5\"]) is False, \"the micro sign is a letter to Python's isalpha\"",
+    "assert is_alpha([\"\\u0627\"]) is False, \"an Arabic letter\"",
+    "assert is_alpha([\"0\"]) is False and is_alpha([\"9\"]) is False",
+    "wrong = [c for c in small if is_alpha(c) != by_set(c)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert is_alpha(big) is True, \"100,000 letters\"",
+    "assert is_alpha(big[:-1] + [\"!\"]) is False, \"the last character decides\"",
+    "assert is_alpha([\"!\"] + big[1:]) is False, \"the first character decides\""
+   ],
+   "hints": [
+    "What are the codes of `A`, `Z`, `a` and `z`? You can get a code with `ord(\"A\")`. The capitals are one run of consecutive codes and the small letters are another.",
+    "A character is a letter if its code is in one of the two runs. In Python you can compare one-character strings directly: `\"A\" <= c <= \"Z\"` is true exactly for the capitals. Write the same for the small letters and join them with `or`.",
+    "Loop over the list and return `False` at the first character that is in neither range; return `True` only after the loop. Use `<=` at both ends: a test with `<` loses `A` and `Z`. Avoid `c.isalpha()`, which accepts `é`."
+   ],
+   "solution": "def is_alpha(chars):\n    for c in chars:\n        if not (\"A\" <= c <= \"Z\" or \"a\" <= c <= \"z\"):\n            return False\n    return True\n",
+   "explanation": "**The idea.** In ASCII the capitals are the consecutive codes 65 to 90 and the small letters are 97 to 122, so \"is this a letter?\" is a test on two ranges. Comparing one-character strings compares their codes, so `\"A\" <= c <= \"Z\"` does it without `ord`.\n\n**Both ends.** The code before `A` is `@` and the one after `Z` is `[`; before `a` is the backtick and after `z` is `{`. The characters `[ \\ ] ^ _` and the backtick sit between the two ranges and are not letters, which is why a range from `A` to `z` is wrong. Use `<=` at both ends.\n\n**Why not `isalpha`.** Python's `isalpha()` is true for any character with the Unicode category Letter, so it accepts `é` and the letters of every other alphabet. This problem says the 52 ASCII letters, so the ranges are the right tool.\n\n**Complexity.** One pass, O(n) time and O(1) memory, and it can stop at the first character that is not a letter.\n\n**Where it is used.** Validating a name or an identifier, tokenising a program, or deciding which characters a pointer should skip in a palindrome check.\n\n**Mistakes to avoid.** `<` instead of `<=` at an end. A range from `A` to `z`. Testing only the first character. Returning `True` inside the loop at the first letter."
   },
   "json-path-get": {
    "title": "JSON Path Get",
@@ -45426,6 +46139,57 @@
    "solution": "def reverse_in_place(nums):\n    lo, hi = 0, len(nums) - 1\n    while lo < hi:                       # stop when they meet\n        nums[lo], nums[hi] = nums[hi], nums[lo]\n        lo += 1\n        hi -= 1\n",
    "explanation": "**The idea.** The first item and the last item swap places, then the second and the second-to-last, and so on inwards. Two indexes, `lo` from the start and `hi` from the end, do exactly that. When they meet (odd length) or cross (even length), every item is in its reversed position.\n\n**Complexity.** n / 2 swaps: O(n) time. Only two indexes are created, so the extra space is O(1). That is the point of \"in place\".\n\n**Where it is used.** Reversing a part of a list (pass `lo` and `hi` as parameters) is the building block of rotating in place with three reversals, of the \"next permutation\" algorithm, and of reversing the words in a sentence. Python's `list.reverse()` and JavaScript's `Array.prototype.reverse()` are this loop, written in C.\n\n**Mistakes to avoid.** Writing `nums = nums[::-1]`: it builds a new list and rebinds the local name, so the caller sees no change. Looping `i` over the **whole** list and swapping `nums[i]` with `nums[n - 1 - i]`: every pair is swapped twice, which puts the list back as it was. Returning the list as well as changing it, which invites callers to think they got a copy."
   },
+  "reverse-the-string": {
+   "title": "Reverse the String",
+   "topic": "strings-and-parsing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+   "description": "Reverse the order of the words of a sentence, with one space between words and none at the ends, however many spaces the text has: scan the characters, collect the words, and join them backwards.",
+   "related": [
+    {
+     "slug": "simple-reverse",
+     "why": "Reverses the letters of one string instead of the order of its words."
+    },
+    {
+     "slug": "valid-palindrome",
+     "why": "Walks through a string with two pointers, skipping what does not count."
+    },
+    {
+     "slug": "longest-common-prefix",
+     "why": "Another problem that reads a list of words one character at a time."
+    },
+    {
+     "slug": "fix-quadratic-string-building",
+     "why": "About building a string from pieces without copying it at every step."
+    }
+   ],
+   "statement": "Write `reverse_words(text)`. Return the words of `text` in the opposite order, separated by **one** space.\n\n- A word is a run of letters; words are separated by one or more spaces.\n- The answer has no space at the start or at the end, even if `text` has some, and it has exactly one space between two words.\n- A text that is only spaces has no words: return `\"\"`.\n- `1 <= len(text) <= 10**5`; the characters are letters and spaces.\n\n**Examples**\n\n```python\nreverse_words(\"the sky is blue\")      # \"blue is sky the\"\nreverse_words(\"  hello   world  \")    # \"world hello\"\nreverse_words(\"   \")                  # \"\"\n```\n\nThe letters inside each word keep their order: only the order of the words is reversed.",
+   "starter": "def reverse_words(text):\n    \"\"\"The words of text in the opposite order, one space between them.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\nrng = random.Random(37)\ndef sentence(words, rng):\n    \"\"\"Words with one to three spaces between them and some at the ends, so every case of spacing is met.\"\"\"\n    spaces = lambda: \" \" * rng.randint(0, 3)\n    out = spaces()\n    for w in words:\n        out += w + \" \" * rng.randint(1, 3)\n    return out + spaces()\nsmall = []\nfor _ in range(600):\n    words = [\"\".join(rng.choice(\"abcXY\") for _ in range(rng.randint(1, 4))) for _ in range(rng.randint(0, 5))]\n    small.append(sentence(words, rng) or \" \")\nmany = [\"\".join(rng.choice(\"abcdefgXYZ\") for _ in range(rng.randint(1, 8))) for _ in range(12_000)]\nbig = sentence(many, rng)",
+    "assert len(big) <= 100_000",
+    "assert reverse_words(\"the sky is blue\") == \"blue is sky the\"",
+    "assert reverse_words(\"  hello   world  \") == \"world hello\", \"extra spaces everywhere\"",
+    "assert reverse_words(\"   \") == \"\", \"only spaces\"",
+    "assert reverse_words(\"one\") == \"one\", \"one word\"",
+    "assert reverse_words(\" one\") == \"one\" and reverse_words(\"one \") == \"one\", \"a space at one end\"",
+    "assert reverse_words(\"a b\") == \"b a\"",
+    "assert reverse_words(\"ab  cd\") == \"cd ab\", \"two spaces between words become one\"",
+    "assert reverse_words(\"Hello World\") == \"World Hello\", \"the letters keep their case and order\"",
+    "assert reverse_words(\" a  b   c    d \") == \"d c b a\"",
+    "assert reverse_words(\"x\") == \"x\"",
+    "wrong = [s for s in small if reverse_words(s) != \" \".join(reversed(s.split()))]",
+    "assert not wrong, f\"{len(wrong)} small texts went wrong, for example {wrong[0]!r}\"",
+    "assert reverse_words(big) == \" \".join(reversed(big.split())), \"about 100,000 characters in 12,000 words\""
+   ],
+   "hints": [
+    "Reverse `  hello   world  ` by hand. Which characters of the answer come from the spaces of the input?",
+    "Go through the text one character at a time, building the current word. When you reach a space and a word is being built, the word is finished: save it and start a new one. A space with no word being built is an extra space: ignore it.",
+    "Do not forget the word that is still being built when the text ends: it is not followed by a space. Finally join the saved words in reverse order with a single space. Collect the letters of a word in a list, not by adding to a string."
+   ],
+   "solution": "def reverse_words(text):\n    words = []\n    word = []\n    for c in text:\n        if c == \" \":\n            if word:\n                words.append(\"\".join(word))\n                word = []\n        else:\n            word.append(c)\n    if word:\n        words.append(\"\".join(word))\n    return \" \".join(reversed(words))\n",
+   "explanation": "**The idea.** Split the text into words, reverse their order, and join them with single spaces. Doing the split by hand is a scan with one piece of state, the word being built: a space ends it if it is not empty, and any other character extends it.\n\n**The last word.** The scan saves a word when it meets a space, so a word at the very end of the text, which has no space after it, has to be saved after the loop. Forgetting that line is the usual bug.\n\n**Extra spaces.** A space that arrives while no word is being built is an extra one (at the start, at the end or after another space) and is ignored, which is how the answer ends up with exactly one space between words and none at the ends. Python's `text.split()` does the same; this version shows what it does.\n\n**Complexity.** O(n) time and O(n) memory.\n\n**Where it is used.** Reordering a path or a name, and the first step of the trick that reverses the words of a sentence in place: reverse the whole text, then each word.\n\n**Mistakes to avoid.** Splitting on one space and keeping the empty pieces. Not saving the last word. Joining with `\"\"` instead of `\" \"`. Reversing the letters of each word as well."
+  },
   "right-aligned-triangle-pattern": {
    "title": "Pattern Printing: Right-Aligned Triangle",
    "topic": "arrays-and-hashing",
@@ -48075,6 +48839,58 @@
    "solution": "WITH steps(step, position) AS (\n  VALUES ('signup', 1), ('view_pricing', 2), ('start_trial', 3), ('purchase', 4)\n)\nSELECT s.step, COUNT(DISTINCT e.user_id) AS users\nFROM steps AS s\nLEFT JOIN events AS e ON e.name = s.step\nGROUP BY s.step, s.position\nORDER BY s.position;\n",
    "explanation": "**The idea.** The list of steps is not in the data as rows you can group, so the query **makes a table of them** with a `VALUES` list in a CTE, and `LEFT JOIN`s the events to it. Grouping by the step then gives a row for every step, even one with no events (the `COUNT` of nothing is 0), and the `position` column fixes the order of the funnel.\n\n**Why not just `GROUP BY name`.** That only returns the names that occur: a step nobody reached would be missing, and so would the information that conversion dropped to zero there.\n\n**Real funnels** also require that the steps happen *in order* for the same user (and often within a time window). This one counts each step on its own, which is the usual first view; the next step is conversion between consecutive steps."
   },
+  "simple-reverse": {
+   "title": "Simple Reverse",
+   "topic": "strings-and-parsing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+   "description": "Reverse a string: copy it into a list, swap the two ends with two pointers and walk inward, then join the list back into a string.",
+   "related": [
+    {
+     "slug": "reverse-the-array",
+     "why": "The same swap loop on a list of numbers."
+    },
+    {
+     "slug": "valid-palindrome",
+     "why": "Walks two pointers in from the ends of a string, comparing instead of swapping."
+    },
+    {
+     "slug": "fix-quadratic-string-building",
+     "why": "About why adding to a string one piece at a time is slow."
+    },
+    {
+     "slug": "reverse-the-string",
+     "why": "Reverses the order of the words instead of the letters."
+    }
+   ],
+   "statement": "Write `reverse_text(text)`. Return the characters of `text` in the opposite order.\n\n- `1 <= len(text) <= 10**6`; the characters are any printable ASCII characters.\n- The large tests have a million characters: building the answer by adding one character at a time to the front of a string copies the whole string every time, which is about 5 × 10¹¹ characters in all.\n\n**Examples**\n\n```python\nreverse_text(\"stressed\")  # \"desserts\"\nreverse_text(\"level\")     # \"level\"\nreverse_text(\"a b\")       # \"b a\"\n```\n\n`level` reads the same backwards, so it is its own reverse.",
+   "starter": "def reverse_text(text):\n    \"\"\"The characters of text in the opposite order.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\nrng = random.Random(17)\nsmall = [\"\".join(chr(rng.randint(32, 126)) for _ in range(rng.randint(1, 12))) for _ in range(500)]\nbig = \"\".join(chr(97 + (i * 7) % 26) for i in range(1_000_000))",
+    "assert reverse_text(\"stressed\") == \"desserts\"",
+    "assert reverse_text(\"level\") == \"level\", \"its own reverse\"",
+    "assert reverse_text(\"a b\") == \"b a\", \"a space is a character\"",
+    "assert reverse_text(\"a\") == \"a\", \"one character\"",
+    "assert reverse_text(\"ab\") == \"ba\", \"two characters: one swap\"",
+    "assert reverse_text(\"abc\") == \"cba\", \"the middle one stays\"",
+    "assert reverse_text(\"abcd\") == \"dcba\"",
+    "assert reverse_text(\"Hello, World!\") == \"!dlroW ,olleH\"",
+    "assert reverse_text(\"  x \") == \" x  \", \"spaces at the ends move to the other end\"",
+    "assert reverse_text(\"12345\") == \"54321\"",
+    "wrong = [s for s in small if reverse_text(s) != \"\".join(reversed(s))]",
+    "assert not wrong, f\"{len(wrong)} small texts went wrong, for example {wrong[0]!r}\"",
+    "answer = reverse_text(big)",
+    "assert len(answer) == 1_000_000, \"the answer has as many characters as the text\"",
+    "assert answer == \"\".join(reversed(big)), \"one million characters; too slow if every step copies the whole string\""
+   ],
+   "hints": [
+    "Reverse `abcde` by hand: which two characters change places first? Which pair next? Where do you stop?",
+    "Keep two places: `left` at the first character and `right` at the last. Swap the two characters, move `left` up and `right` down, and stop when they meet. A string cannot be changed, so do it on a list of its characters.",
+    "`chars = list(text)` makes the list and `\"\".join(chars)` makes the string at the end. The loop runs while `left < right`; a middle character that has no partner stays where it is. Do not build the answer with `result = c + result`: every step copies everything built so far."
+   ],
+   "solution": "def reverse_text(text):\n    chars = list(text)\n    left, right = 0, len(chars) - 1\n    while left < right:\n        chars[left], chars[right] = chars[right], chars[left]\n        left += 1\n        right -= 1\n    return \"\".join(chars)\n",
+   "explanation": "**The idea.** The first character belongs where the last one is, the second where the second to last is, and so on. Swap the two ends, move both pointers inward, and stop when they meet: n div 2 swaps.\n\n**Why a list.** A Python string cannot be changed, so a swap needs a list of the characters, and `join` turns the list back into a string at the end. Building the answer with `result = c + result` instead would make a new string at every step, each as long as the answer so far: 1 + 2 + … + n characters copied, which for a million characters is about 5 × 10¹¹.\n\n**Complexity.** O(n) time and O(n) extra memory (the list). A language with mutable character arrays does the same loop in place in O(1) extra memory. `text[::-1]` is also O(n) and is the shortest way when a copy is fine.\n\n**Where it is used.** The same swap loop reverses an array, rotates part of a list, and reverses the words of a sentence after reversing the whole of it.\n\n**Mistakes to avoid.** Looping until `left > right`, which swaps the pairs back. Starting `right` at `len(chars)` instead of `len(chars) - 1`. Building the answer one character at a time at the front of a string. Reversing `text` itself: a string cannot be changed."
+  },
   "single-number": {
    "title": "Single Number",
    "topic": "math-and-bits",
@@ -48900,6 +49716,58 @@
    "solution": "class StandardScaler:\n    def __init__(self):\n        self.means = None\n        self.stds = None\n\n    def fit(self, rows):\n        columns = list(zip(*rows))\n        self.means = [sum(col) / len(col) for col in columns]\n        self.stds = [(sum((v - m) ** 2 for v in col) / len(col)) ** 0.5 for col, m in zip(columns, self.means)]\n        return self\n\n    def transform(self, rows):\n        if self.means is None:\n            raise RuntimeError(\"call fit before transform\")\n        return [\n            [(v - m) / s if s else 0.0 for v, m, s in zip(row, self.means, self.stds)]\n            for row in rows\n        ]\n\n    def fit_transform(self, rows):\n        return self.fit(rows).transform(rows)\n",
    "explanation": "**The idea.** `fit` computes per-column statistics once and stores them. `transform` only reads them. That separation is the whole lesson: the statistics describe the **training** data, and every later row (validation, test, or a request to your model server) is scaled with those same numbers.\n\n**What goes wrong otherwise.** If you call `fit` on all the data before splitting, the test rows have influenced the mean and spread your model trains on. Scores look better than they will in production. It is called *data leakage*, and it is one of the most common reasons a model that looked great offline disappoints live. The same applies to any learned preprocessing: imputers, encoders, PCA.\n\n**Complexity.** O(rows x columns) for each method.\n\n**Usual mistakes.** Dividing by zero on a constant column; using `n - 1` (the sample standard deviation) when the statement says `n`; modifying the rows in place; recomputing the statistics inside `transform`."
   },
+  "string-operations": {
+   "title": "String operations",
+   "topic": "strings-and-parsing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+   "description": "Apply three operations to a text in order: remove the capital letters, replace every vowel with a hash, then write the result twice in a row.",
+   "related": [
+    {
+     "slug": "tolower",
+     "why": "Uses the same range test for the capital letters."
+    },
+    {
+     "slug": "isalpha",
+     "why": "Decides what a character is from its code, the way the first step does."
+    },
+    {
+     "slug": "fix-quadratic-string-building",
+     "why": "About building the result of a loop efficiently."
+    },
+    {
+     "slug": "valid-anagram",
+     "why": "Another small problem about the letters of a text."
+    }
+   ],
+   "statement": "Write `transform(text)`. Apply these three steps to `text`, in this order, and return the result:\n\n1. Remove every capital letter `A` to `Z`.\n2. Replace every vowel with `#`. The vowels are `a`, `e`, `i`, `o` and `u`.\n3. Write the result twice in a row: the result followed by itself, with nothing between.\n\n- Every other character (digits, spaces, punctuation, the small consonants) stays as it is.\n- `1 <= len(text) <= 10**5`; the characters are printable ASCII.\n- Capital vowels are removed in step 1, so they never reach step 2.\n\n**Examples**\n\n```python\ntransform(\"AbcaZeoB\")  # \"bc###bc###\"\ntransform(\"Hi, Ann!\")  # \"#, nn!#, nn!\"\ntransform(\"XYZ\")       # \"\"\n```\n\nFor `AbcaZeoB`: step 1 leaves `bcaeo`, step 2 gives `bc###`, step 3 gives `bc###bc###`.",
+   "starter": "def transform(text):\n    \"\"\"Remove capitals, hide the vowels, write the result twice.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\ndef by_translation(text):\n    \"\"\"The same answer another way: delete and replace with translation tables.\"\"\"\n    capitals = {ord(c): None for c in \"ABCDEFGHIJKLMNOPQRSTUVWXYZ\"}\n    vowels = {ord(c): \"#\" for c in \"aeiou\"}\n    result = text.translate(capitals).translate(vowels)\n    return result * 2\nrng = random.Random(31)\npool = \"abcdeiouyAEIOUXZ09 ,.!#\"\nsmall = [\"\".join(rng.choice(pool) for _ in range(rng.randint(1, 12))) for _ in range(800)]\nbig = \"\".join(chr(32 + (i * 13) % 95) for i in range(100_000))",
+    "assert transform(\"AbcaZeoB\") == \"bc###bc###\"",
+    "assert transform(\"Hi, Ann!\") == \"#, nn!#, nn!\", \"H and A go, then the i becomes a hash\"",
+    "assert transform(\"XYZ\") == \"\", \"nothing is left after the capitals go\"",
+    "assert transform(\"AEIOUaeiou\") == \"#####\" * 2, \"capital vowels are removed first, so they never become hashes\"",
+    "assert transform(\"abc\") == \"#bc#bc\", \"a vowel at the start\"",
+    "assert transform(\"xyz\") == \"xyzxyz\", \"no vowel and no capital: the text twice\"",
+    "assert transform(\"y\") == \"yy\", \"y is not a vowel\"",
+    "assert transform(\"a\") == \"##\"",
+    "assert transform(\"a1 b2\") == \"#1 b2#1 b2\", \"digits and spaces stay\"",
+    "assert transform(\"Zebra\") == \"#br##br#\", \"Z goes, then e and a become hashes\"",
+    "assert transform(\"A#\") == \"##\", \"a hash in the text stays\"",
+    "assert transform(\"Q\") == \"\"",
+    "wrong = [s for s in small if transform(s) != by_translation(s)]",
+    "assert not wrong, f\"{len(wrong)} small texts went wrong, for example {wrong[0]!r}\"",
+    "assert transform(big) == by_translation(big), \"100,000 printable characters\""
+   ],
+   "hints": [
+    "Run the three steps on `AbcaZeoB` by hand, writing the text after each step. What does each step need to know about a character?",
+    "Step 1 keeps a character unless it is in `\"A\"` to `\"Z\"`. Step 2 turns a character into `#` if it is in `\"aeiou\"` and keeps it otherwise. Step 3 is `result + result`. Do them in that order, one after the other.",
+    "Write one small piece of code for each step and feed the output of one into the next; collect characters in a list and `join` it, rather than adding to a string in a loop. Because capitals go first, you never have to test for capital vowels."
+   ],
+   "solution": "def transform(text):\n    kept = [c for c in text if not \"A\" <= c <= \"Z\"]\n    hidden = [\"#\" if c in \"aeiou\" else c for c in kept]\n    result = \"\".join(hidden)\n    return result + result\n",
+   "explanation": "**The idea.** Three small steps, each applied to the result of the one before. Step 1 filters: keep a character unless it is a capital. Step 2 maps: a vowel becomes `#`. Step 3 repeats the whole result.\n\n**The order.** The statement fixes it, and it matters: capitals go first, so a capital vowel is removed before the vowel step and never becomes a `#`. If the vowels were hidden first (counting capital vowels as vowels), a `#` would take the place of each capital vowel and survive the removal of the capitals.\n\n**Building the result.** Collect the characters in a list and join once, instead of adding to a string in a loop: each addition to a string makes a new string.\n\n**Complexity.** O(n) time and O(n) memory; the result is up to twice as long as the input.\n\n**Where it is used.** Cleaning and masking text before logging it or comparing it: remove what does not matter, replace what must be hidden, then use the result.\n\n**Mistakes to avoid.** Doing the steps in another order. Counting `y` as a vowel. Writing a space or a separator between the two copies. Forgetting that digits, spaces and punctuation are kept."
+  },
   "string-to-integer": {
    "title": "String to Integer (atoi)",
    "topic": "strings-and-parsing",
@@ -49564,6 +50432,57 @@
    "solution": "import time\n\n\nclass TokenBucket:\n    def __init__(self, capacity: float, refill_rate: float, clock=time.monotonic):\n        self.capacity = float(capacity)\n        self.refill_rate = float(refill_rate)\n        self.clock = clock\n        self.tokens = float(capacity)\n        self.last_time = float(self.clock())\n\n    def _refill(self) -> None:\n        now = float(self.clock())\n        elapsed = now - self.last_time\n        if elapsed > 0:\n            self.tokens = min(self.capacity, self.tokens + elapsed * self.refill_rate)\n            self.last_time = now\n\n    def allow(self, tokens: float = 1) -> bool:\n        self._refill()\n        if self.tokens >= tokens:\n            self.tokens -= tokens\n            return True\n        return False\n",
    "explanation": "**Lazy evaluation.** Rather than running a background thread that constantly adds tokens every millisecond, compute tokens on-demand whenever a request arrives: `tokens += elapsed_time * refill_rate`.\n\n**Cap at capacity.** Unused tokens do not accumulate indefinitely; cap them with `min(capacity, tokens)`. Always record the current timestamp when refilling so future calculations use the updated baseline."
   },
+  "tolower": {
+   "title": "Tolower()",
+   "topic": "strings-and-parsing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+   "description": "Turn the capital letters of a list of characters into small letters by adding 32 to their codes, and leave every other character alone.",
+   "related": [
+    {
+     "slug": "toupper",
+     "why": "The same conversion in the other direction."
+    },
+    {
+     "slug": "isalpha",
+     "why": "Uses the same ranges to decide what is a letter."
+    },
+    {
+     "slug": "valid-palindrome",
+     "why": "Needs this conversion to compare letters without regard to case."
+    },
+    {
+     "slug": "valid-anagram",
+     "why": "Another problem about the letters of a text."
+    }
+   ],
+   "statement": "Write `to_lower(chars)`. `chars` is a list of one-character strings. Return a **new list** in which every capital letter `A` to `Z` has become the small letter `a` to `z`, and every other character is unchanged.\n\n- Only the 26 ASCII capitals change. A capital with an accent such as `É`, digits, spaces and punctuation stay as they are.\n- `1 <= len(chars) <= 10**5`.\n- Python's own `str.lower()` is not the rule: it converts the capitals of every alphabet.\n\n**Examples**\n\n```python\nto_lower([\"H\", \"i\", \"!\"])  # [\"h\", \"i\", \"!\"]\nto_lower([\"A\", \"Z\", \"1\"])  # [\"a\", \"z\", \"1\"]\nto_lower([\"É\"])            # [\"É\"]\n```\n\nIn the last example `É` is not one of the 26 capitals, so it does not change.",
+   "starter": "def to_lower(chars):\n    \"\"\"A new list with the capital letters made small.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\ndef by_table(chars):\n    \"\"\"The same answer another way: look every character up in a table of the 26 pairs.\"\"\"\n    table = {chr(65 + i): chr(97 + i) for i in range(26)}\n    return [table.get(c, c) for c in chars]\nrng = random.Random(12)\npool = list(\"abcXYZ019 _@[`{\") + [\"\\u00c9\", \"\\u00df\", \"\\u0416\"]\nsmall = [[rng.choice(pool) for _ in range(rng.randint(1, 8))] for _ in range(800)]\nbig = [chr(32 + i % 95) for i in range(100_000)]",
+    "assert to_lower([\"H\", \"i\", \"!\"]) == [\"h\", \"i\", \"!\"]",
+    "assert to_lower([\"A\", \"Z\", \"1\"]) == [\"a\", \"z\", \"1\"], \"both ends of A to Z\"",
+    "assert to_lower([\"\\u00c9\"]) == [\"\\u00c9\"], \"a capital with an accent is not one of the 26\"",
+    "assert to_lower([\"@\", \"[\"]) == [\"@\", \"[\"], \"the codes just outside A to Z do not change\"",
+    "assert to_lower([\"`\", \"{\"]) == [\"`\", \"{\"]",
+    "assert to_lower(list(\"Hello, World 42!\")) == list(\"hello, world 42!\")",
+    "assert to_lower([\"a\", \"b\"]) == [\"a\", \"b\"], \"small letters stay\"",
+    "assert to_lower([\"\\u0416\"]) == [\"\\u0416\"], \"a Cyrillic capital\"",
+    "assert to_lower(list(\"ABCDEFGHIJKLMNOPQRSTUVWXYZ\")) == list(\"abcdefghijklmnopqrstuvwxyz\")",
+    "assert to_lower([\" \"]) == [\" \"] and to_lower([\"~\"]) == [\"~\"]",
+    "assert len(to_lower(list(\"A1 b\"))) == 4, \"the list keeps its length\"",
+    "wrong = [c for c in small if to_lower(c) != by_table(c)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert to_lower(big) == by_table(big), \"100,000 printable characters\""
+   ],
+   "hints": [
+    "`A` has code 65 and `a` has code 97. What is the difference, and is it the same for `B` and `b`?",
+    "Every capital is its small letter minus 32. So for a character in `\"A\"` to `\"Z\"` the answer is `chr(ord(c) + 32)`, and every other character is kept as it is.",
+    "Build a new list, appending the converted or the original character for each. Test for a capital with `\"A\" <= c <= \"Z\"`. Do not call `c.lower()`: it also converts `É` and the capitals of other alphabets, which this problem leaves alone."
+   ],
+   "solution": "def to_lower(chars):\n    out = []\n    for c in chars:\n        if \"A\" <= c <= \"Z\":\n            c = chr(ord(c) + 32)\n        out.append(c)\n    return out\n",
+   "explanation": "**The idea.** In ASCII a small letter's code is its capital's code plus 32: `A` is 65 and `a` is 97. So lower-casing a capital is `chr(ord(c) + 32)`, and anything that is not a capital must be left alone.\n\n**Why only the capitals.** The same arithmetic applied to a digit or a space gives another character: `0` plus 32 is `P`. The test `\"A\" <= c <= \"Z\"` decides which characters take part, and both ends are included.\n\n**Why not `lower()`.** Python's `lower()` follows Unicode: it converts `É` to `é` and the capitals of Greek and Cyrillic too. This problem is about the 26 ASCII capitals, so the arithmetic is the right tool.\n\n**Complexity.** One pass, O(n) time and O(n) memory for the new list.\n\n**Where it is used.** Comparing text without regard to case (for ASCII text such as HTTP header names), normalising identifiers, and the first step of many palindrome and anagram checks.\n\n**Mistakes to avoid.** Adding 32 to every character. A range that leaves out `A` or `Z`. Subtracting 32 (that is the other direction). Returning the list that was passed in, changed, when a new list was asked for is fine but the characters must still be right."
+  },
   "top-client-ips": {
    "title": "Top Client IPs",
    "topic": "backend-coding",
@@ -50018,6 +50937,58 @@
    ],
    "solution": "SELECT user_id, SUM(prompt_tokens + completion_tokens) AS tokens\nFROM llm_calls\nGROUP BY user_id\nORDER BY tokens DESC, user_id\nLIMIT 5;\n",
    "explanation": "**The idea.** Sum the tokens of every call per user, sort the totals from the highest, and keep five. Adding the two columns *inside* the `SUM` counts both kinds of token for each call.\n\n**Why it matters.** Tokens are the unit of cost and of rate limits in LLM systems: a few heavy users usually account for most of the spend, and finding them is the first step to a quota, a cheaper default model, or a conversation.\n\n**Usual mistakes.** Forgetting `LIMIT` after the sort; `LIMIT` before the grouping is impossible, but `ORDER BY` on the *column* `prompt_tokens` instead of the total is not; leaving the tie-break out, so the fifth place can change between runs."
+  },
+  "toupper": {
+   "title": "Toupper()",
+   "topic": "strings-and-parsing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+   "description": "Turn the small letters of a list of characters into capitals by subtracting 32 from their codes, and leave every other character alone.",
+   "related": [
+    {
+     "slug": "tolower",
+     "why": "The same conversion in the other direction."
+    },
+    {
+     "slug": "isalnum",
+     "why": "Uses the same ranges to decide what is a letter."
+    },
+    {
+     "slug": "valid-palindrome",
+     "why": "Needs a conversion like this to compare letters without regard to case."
+    },
+    {
+     "slug": "group-anagrams",
+     "why": "Another problem where the letters of a text are what matter."
+    }
+   ],
+   "statement": "Write `to_upper(chars)`. `chars` is a list of one-character strings. Return a **new list** in which every small letter `a` to `z` has become the capital `A` to `Z`, and every other character is unchanged.\n\n- Only the 26 ASCII small letters change. A letter with an accent such as `é`, the German `ß`, digits, spaces and punctuation stay as they are.\n- `1 <= len(chars) <= 10**5`.\n- Python's own `str.upper()` is not the rule: it follows Unicode, and the capital of `ß` is the two letters `SS`.\n\n**Examples**\n\n```python\nto_upper([\"h\", \"i\", \"!\"])  # [\"H\", \"I\", \"!\"]\nto_upper([\"a\", \"z\", \"1\"])  # [\"A\", \"Z\", \"1\"]\nto_upper([\"ß\"])            # [\"ß\"]\n```\n\nIn the last example `ß` is not one of the 26 small letters, so it does not change.",
+   "starter": "def to_upper(chars):\n    \"\"\"A new list with the small letters made into capitals.\"\"\"\n    ...\n",
+   "tests": [
+    "import random\ndef by_table(chars):\n    \"\"\"The same answer another way: look every character up in a table of the 26 pairs.\"\"\"\n    table = {chr(97 + i): chr(65 + i) for i in range(26)}\n    return [table.get(c, c) for c in chars]\nrng = random.Random(15)\npool = list(\"abcXYZ019 _@[`{\") + [\"\\u00e9\", \"\\u00df\", \"\\u0436\"]\nsmall = [[rng.choice(pool) for _ in range(rng.randint(1, 8))] for _ in range(800)]\nbig = [chr(32 + i % 95) for i in range(100_000)]",
+    "assert to_upper([\"h\", \"i\", \"!\"]) == [\"H\", \"I\", \"!\"]",
+    "assert to_upper([\"a\", \"z\", \"1\"]) == [\"A\", \"Z\", \"1\"], \"both ends of a to z\"",
+    "assert to_upper([\"\\u00df\"]) == [\"\\u00df\"], \"the sharp s is not one of the 26, and Python's upper() would give two letters\"",
+    "assert to_upper([\"\\u00e9\"]) == [\"\\u00e9\"], \"a small letter with an accent\"",
+    "assert to_upper([\"`\", \"{\"]) == [\"`\", \"{\"], \"the codes just outside a to z do not change\"",
+    "assert to_upper([\"@\", \"[\"]) == [\"@\", \"[\"]",
+    "assert to_upper(list(\"Hello, World 42!\")) == list(\"HELLO, WORLD 42!\")",
+    "assert to_upper([\"A\", \"B\"]) == [\"A\", \"B\"], \"capitals stay\"",
+    "assert to_upper([\"\\u0436\"]) == [\"\\u0436\"], \"a Cyrillic small letter\"",
+    "assert to_upper(list(\"abcdefghijklmnopqrstuvwxyz\")) == list(\"ABCDEFGHIJKLMNOPQRSTUVWXYZ\")",
+    "assert to_upper([\" \"]) == [\" \"] and to_upper([\"~\"]) == [\"~\"]",
+    "assert len(to_upper(list(\"a1 B\\u00df\"))) == 5, \"the list keeps its length\"",
+    "wrong = [c for c in small if to_upper(c) != by_table(c)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert to_upper(big) == by_table(big), \"100,000 printable characters\""
+   ],
+   "hints": [
+    "`a` has code 97 and `A` has code 65. What do you do to a small letter's code to get the capital?",
+    "Every small letter is its capital plus 32, so for a character in `\"a\"` to `\"z\"` the answer is `chr(ord(c) - 32)`. Every other character is kept as it is.",
+    "Build a new list. Test for a small letter with `\"a\" <= c <= \"z\"`, using `<=` at both ends. Do not call `c.upper()`: for `ß` it returns the two letters `SS`, which would put two characters in one place of the list."
+   ],
+   "solution": "def to_upper(chars):\n    out = []\n    for c in chars:\n        if \"a\" <= c <= \"z\":\n            c = chr(ord(c) - 32)\n        out.append(c)\n    return out\n",
+   "explanation": "**The idea.** A capital's code is its small letter's code minus 32, so upper-casing a small letter is `chr(ord(c) - 32)`, applied only to the characters in the range `a` to `z`.\n\n**Why only the small letters.** Subtracting 32 from a digit or from a capital gives some other character, often a control code. The range test decides which characters take part, with both ends included.\n\n**Why not `upper()`.** Python's `upper()` follows the Unicode rules, under which the capital of `ß` is `SS`: one character becomes two, and the length of the result differs from the length of the input. The 26 ASCII letters never change length.\n\n**Complexity.** One pass, O(n) time and O(n) memory for the new list.\n\n**Where it is used.** Normalising identifiers and codes for ASCII-only formats, and comparing text without regard to case.\n\n**Mistakes to avoid.** Subtracting 32 from every character. Leaving out `a` or `z` from the range. Adding 32 (that is the other direction). Using `upper()` and getting `SS` for `ß`."
   },
   "transactional-outbox": {
    "title": "Transactional Outbox",

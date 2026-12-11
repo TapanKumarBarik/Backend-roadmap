@@ -1,0 +1,52 @@
+{
+  "title": "String operations",
+  "topic": "strings-and-parsing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+  "description": "Apply three operations to a text in order: remove the capital letters, replace every vowel with a hash, then write the result twice in a row.",
+  "related": [
+    {
+      "slug": "tolower",
+      "why": "Uses the same range test for the capital letters."
+    },
+    {
+      "slug": "isalpha",
+      "why": "Decides what a character is from its code, the way the first step does."
+    },
+    {
+      "slug": "fix-quadratic-string-building",
+      "why": "About building the result of a loop efficiently."
+    },
+    {
+      "slug": "valid-anagram",
+      "why": "Another small problem about the letters of a text."
+    }
+  ],
+  "statement": "Write `transform(text)`. Apply these three steps to `text`, in this order, and return the result:\n\n1. Remove every capital letter `A` to `Z`.\n2. Replace every vowel with `#`. The vowels are `a`, `e`, `i`, `o` and `u`.\n3. Write the result twice in a row: the result followed by itself, with nothing between.\n\n- Every other character (digits, spaces, punctuation, the small consonants) stays as it is.\n- `1 <= len(text) <= 10**5`; the characters are printable ASCII.\n- Capital vowels are removed in step 1, so they never reach step 2.\n\n**Examples**\n\n```python\ntransform(\"AbcaZeoB\")  # \"bc###bc###\"\ntransform(\"Hi, Ann!\")  # \"#, nn!#, nn!\"\ntransform(\"XYZ\")       # \"\"\n```\n\nFor `AbcaZeoB`: step 1 leaves `bcaeo`, step 2 gives `bc###`, step 3 gives `bc###bc###`.",
+  "starter": "def transform(text):\n    \"\"\"Remove capitals, hide the vowels, write the result twice.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\ndef by_translation(text):\n    \"\"\"The same answer another way: delete and replace with translation tables.\"\"\"\n    capitals = {ord(c): None for c in \"ABCDEFGHIJKLMNOPQRSTUVWXYZ\"}\n    vowels = {ord(c): \"#\" for c in \"aeiou\"}\n    result = text.translate(capitals).translate(vowels)\n    return result * 2\nrng = random.Random(31)\npool = \"abcdeiouyAEIOUXZ09 ,.!#\"\nsmall = [\"\".join(rng.choice(pool) for _ in range(rng.randint(1, 12))) for _ in range(800)]\nbig = \"\".join(chr(32 + (i * 13) % 95) for i in range(100_000))",
+    "assert transform(\"AbcaZeoB\") == \"bc###bc###\"",
+    "assert transform(\"Hi, Ann!\") == \"#, nn!#, nn!\", \"H and A go, then the i becomes a hash\"",
+    "assert transform(\"XYZ\") == \"\", \"nothing is left after the capitals go\"",
+    "assert transform(\"AEIOUaeiou\") == \"#####\" * 2, \"capital vowels are removed first, so they never become hashes\"",
+    "assert transform(\"abc\") == \"#bc#bc\", \"a vowel at the start\"",
+    "assert transform(\"xyz\") == \"xyzxyz\", \"no vowel and no capital: the text twice\"",
+    "assert transform(\"y\") == \"yy\", \"y is not a vowel\"",
+    "assert transform(\"a\") == \"##\"",
+    "assert transform(\"a1 b2\") == \"#1 b2#1 b2\", \"digits and spaces stay\"",
+    "assert transform(\"Zebra\") == \"#br##br#\", \"Z goes, then e and a become hashes\"",
+    "assert transform(\"A#\") == \"##\", \"a hash in the text stays\"",
+    "assert transform(\"Q\") == \"\"",
+    "wrong = [s for s in small if transform(s) != by_translation(s)]",
+    "assert not wrong, f\"{len(wrong)} small texts went wrong, for example {wrong[0]!r}\"",
+    "assert transform(big) == by_translation(big), \"100,000 printable characters\""
+  ],
+  "hints": [
+    "Run the three steps on `AbcaZeoB` by hand, writing the text after each step. What does each step need to know about a character?",
+    "Step 1 keeps a character unless it is in `\"A\"` to `\"Z\"`. Step 2 turns a character into `#` if it is in `\"aeiou\"` and keeps it otherwise. Step 3 is `result + result`. Do them in that order, one after the other.",
+    "Write one small piece of code for each step and feed the output of one into the next; collect characters in a list and `join` it, rather than adding to a string in a loop. Because capitals go first, you never have to test for capital vowels."
+  ],
+  "solution": "def transform(text):\n    kept = [c for c in text if not \"A\" <= c <= \"Z\"]\n    hidden = [\"#\" if c in \"aeiou\" else c for c in kept]\n    result = \"\".join(hidden)\n    return result + result\n",
+  "explanation": "**The idea.** Three small steps, each applied to the result of the one before. Step 1 filters: keep a character unless it is a capital. Step 2 maps: a vowel becomes `#`. Step 3 repeats the whole result.\n\n**The order.** The statement fixes it, and it matters: capitals go first, so a capital vowel is removed before the vowel step and never becomes a `#`. If the vowels were hidden first (counting capital vowels as vowels), a `#` would take the place of each capital vowel and survive the removal of the capitals.\n\n**Building the result.** Collect the characters in a list and join once, instead of adding to a string in a loop: each addition to a string makes a new string.\n\n**Complexity.** O(n) time and O(n) memory; the result is up to twice as long as the input.\n\n**Where it is used.** Cleaning and masking text before logging it or comparing it: remove what does not matter, replace what must be hidden, then use the result.\n\n**Mistakes to avoid.** Doing the steps in another order. Counting `y` as a vowel. Writing a space or a separator between the two copies. Forgetting that digits, spaces and punctuation are kept."
+}

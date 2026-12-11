@@ -1,0 +1,52 @@
+{
+  "title": "Toupper()",
+  "topic": "strings-and-parsing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+  "description": "Turn the small letters of a list of characters into capitals by subtracting 32 from their codes, and leave every other character alone.",
+  "related": [
+    {
+      "slug": "tolower",
+      "why": "The same conversion in the other direction."
+    },
+    {
+      "slug": "isalnum",
+      "why": "Uses the same ranges to decide what is a letter."
+    },
+    {
+      "slug": "valid-palindrome",
+      "why": "Needs a conversion like this to compare letters without regard to case."
+    },
+    {
+      "slug": "group-anagrams",
+      "why": "Another problem where the letters of a text are what matter."
+    }
+  ],
+  "statement": "Write `to_upper(chars)`. `chars` is a list of one-character strings. Return a **new list** in which every small letter `a` to `z` has become the capital `A` to `Z`, and every other character is unchanged.\n\n- Only the 26 ASCII small letters change. A letter with an accent such as `é`, the German `ß`, digits, spaces and punctuation stay as they are.\n- `1 <= len(chars) <= 10**5`.\n- Python's own `str.upper()` is not the rule: it follows Unicode, and the capital of `ß` is the two letters `SS`.\n\n**Examples**\n\n```python\nto_upper([\"h\", \"i\", \"!\"])  # [\"H\", \"I\", \"!\"]\nto_upper([\"a\", \"z\", \"1\"])  # [\"A\", \"Z\", \"1\"]\nto_upper([\"ß\"])            # [\"ß\"]\n```\n\nIn the last example `ß` is not one of the 26 small letters, so it does not change.",
+  "starter": "def to_upper(chars):\n    \"\"\"A new list with the small letters made into capitals.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\ndef by_table(chars):\n    \"\"\"The same answer another way: look every character up in a table of the 26 pairs.\"\"\"\n    table = {chr(97 + i): chr(65 + i) for i in range(26)}\n    return [table.get(c, c) for c in chars]\nrng = random.Random(15)\npool = list(\"abcXYZ019 _@[`{\") + [\"\\u00e9\", \"\\u00df\", \"\\u0436\"]\nsmall = [[rng.choice(pool) for _ in range(rng.randint(1, 8))] for _ in range(800)]\nbig = [chr(32 + i % 95) for i in range(100_000)]",
+    "assert to_upper([\"h\", \"i\", \"!\"]) == [\"H\", \"I\", \"!\"]",
+    "assert to_upper([\"a\", \"z\", \"1\"]) == [\"A\", \"Z\", \"1\"], \"both ends of a to z\"",
+    "assert to_upper([\"\\u00df\"]) == [\"\\u00df\"], \"the sharp s is not one of the 26, and Python's upper() would give two letters\"",
+    "assert to_upper([\"\\u00e9\"]) == [\"\\u00e9\"], \"a small letter with an accent\"",
+    "assert to_upper([\"`\", \"{\"]) == [\"`\", \"{\"], \"the codes just outside a to z do not change\"",
+    "assert to_upper([\"@\", \"[\"]) == [\"@\", \"[\"]",
+    "assert to_upper(list(\"Hello, World 42!\")) == list(\"HELLO, WORLD 42!\")",
+    "assert to_upper([\"A\", \"B\"]) == [\"A\", \"B\"], \"capitals stay\"",
+    "assert to_upper([\"\\u0436\"]) == [\"\\u0436\"], \"a Cyrillic small letter\"",
+    "assert to_upper(list(\"abcdefghijklmnopqrstuvwxyz\")) == list(\"ABCDEFGHIJKLMNOPQRSTUVWXYZ\")",
+    "assert to_upper([\" \"]) == [\" \"] and to_upper([\"~\"]) == [\"~\"]",
+    "assert len(to_upper(list(\"a1 B\\u00df\"))) == 5, \"the list keeps its length\"",
+    "wrong = [c for c in small if to_upper(c) != by_table(c)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert to_upper(big) == by_table(big), \"100,000 printable characters\""
+  ],
+  "hints": [
+    "`a` has code 97 and `A` has code 65. What do you do to a small letter's code to get the capital?",
+    "Every small letter is its capital plus 32, so for a character in `\"a\"` to `\"z\"` the answer is `chr(ord(c) - 32)`. Every other character is kept as it is.",
+    "Build a new list. Test for a small letter with `\"a\" <= c <= \"z\"`, using `<=` at both ends. Do not call `c.upper()`: for `ß` it returns the two letters `SS`, which would put two characters in one place of the list."
+  ],
+  "solution": "def to_upper(chars):\n    out = []\n    for c in chars:\n        if \"a\" <= c <= \"z\":\n            c = chr(ord(c) - 32)\n        out.append(c)\n    return out\n",
+  "explanation": "**The idea.** A capital's code is its small letter's code minus 32, so upper-casing a small letter is `chr(ord(c) - 32)`, applied only to the characters in the range `a` to `z`.\n\n**Why only the small letters.** Subtracting 32 from a digit or from a capital gives some other character, often a control code. The range test decides which characters take part, with both ends included.\n\n**Why not `upper()`.** Python's `upper()` follows the Unicode rules, under which the capital of `ß` is `SS`: one character becomes two, and the length of the result differs from the length of the input. The 26 ASCII letters never change length.\n\n**Complexity.** One pass, O(n) time and O(n) memory for the new list.\n\n**Where it is used.** Normalising identifiers and codes for ASCII-only formats, and comparing text without regard to case.\n\n**Mistakes to avoid.** Subtracting 32 from every character. Leaving out `a` or `z` from the range. Adding 32 (that is the other direction). Using `upper()` and getting `SS` for `ß`."
+}

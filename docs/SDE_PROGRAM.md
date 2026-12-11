@@ -44,8 +44,8 @@ Callouts available: `key`, `example`, `model`, `pitfall`, `interview`, `exercise
 
 ### The hero strip
 
-The topic names a drawing and a colour: `bits`, `complexity`, `arrays`, `prefix`, `matrices`, `maths`, `method`, `program`, `hld`, `lld`, `sorting`, `hashing` (`HERO_TOPICS` in
-`lectureMotifs.js`; a topic may reuse another's colour, as `sorting` uses the `arrays` blue and `hashing` the `prefix` teal, which costs the first page no stylesheet). To add a topic:
+The topic names a drawing and a colour: `bits`, `complexity`, `arrays`, `prefix`, `matrices`, `maths`, `method`, `program`, `hld`, `lld`, `sorting`, `hashing`, `strings` (`HERO_TOPICS` in
+`lectureMotifs.js`; a topic may reuse another's colour, as `sorting` uses the `arrays` blue, `hashing` the `prefix` teal and `strings` the `maths` green, which costs the first page no stylesheet). To add a topic:
 
 1. Add `name: { label, hue }` to `HERO_TOPICS`, and a function of the same name that draws it. The drawing comes from real numbers (the 182 squares are 182; the bits
    are 90), uses only the classes `lecture-hue.css` defines (`m-box`, `m-fill`, `m-line`, `m-text`, ...) and no colour of its own, and fits a 240 by 132 viewBox.

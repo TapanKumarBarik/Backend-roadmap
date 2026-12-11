@@ -1,0 +1,54 @@
+{
+  "title": "Change character",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+  "description": "Change at most B characters of a text of lowercase letters to leave as few different letters as possible: count the letters and give up the rarest ones first while the changes last.",
+  "related": [
+    {
+      "slug": "count-duplicates",
+      "why": "Starts the same way: count how often each value occurs."
+    },
+    {
+      "slug": "top-k-frequent-elements",
+      "why": "Also orders the values by how often they occur."
+    },
+    {
+      "slug": "valid-anagram",
+      "why": "Another problem decided by the count of each letter."
+    },
+    {
+      "slug": "first-repeating-element",
+      "why": "Counts first and decides afterwards, as this one does."
+    }
+  ],
+  "statement": "Write `fewest_distinct(text, changes)`. You may change **at most** `changes` characters of `text` to any letters you like. Return the smallest possible number of **different** letters in the text afterwards.\n\n- `text` has `1` to `10**5` lowercase letters and `0 <= changes <= len(text)`.\n- To make a letter disappear you must change **every** copy of it.\n- At least one letter always remains, because a text has at least one character.\n\n**Examples**\n\n```python\nfewest_distinct(\"aaabbcdd\", 0)  # 4\nfewest_distinct(\"aaabbcdd\", 3)  # 2\nfewest_distinct(\"aaabbcdd\", 8)  # 1\n```\n\nWith 3 changes, change the `c` (1 change) and the two `b`s (2 changes) to `a`: only `a` and `d` are left.",
+  "starter": "def fewest_distinct(text, changes):\n    \"\"\"The smallest number of different letters after at most `changes` changes.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\nfrom itertools import combinations\ndef by_kept_letters(text, changes):\n    \"\"\"The same answer another way: try every set of letters to keep, and take the smallest that costs at most `changes`.\"\"\"\n    letters = sorted(set(text))\n    for size in range(1, len(letters) + 1):\n        for keep in combinations(letters, size):\n            cost = sum(1 for c in text if c not in keep)\n            if cost <= changes:\n                return size\ndef by_largest_first(text, changes):\n    \"\"\"And another: keep the largest groups, as few as will do.\"\"\"\n    sizes = sorted((text.count(c) for c in set(text)), reverse=True)\n    for k in range(1, len(sizes) + 1):\n        if len(text) - sum(sizes[:k]) <= changes:\n            return k\nrng = random.Random(47)\nsmall = []\nfor _ in range(700):\n    text = \"\".join(rng.choice(\"abcdef\") for _ in range(rng.randint(1, 10)))\n    small.append((text, rng.randint(0, len(text))))\nweights = [1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610, 987, 1597, 2584, 4181, 6765, 10946, 17711, 28657, 5, 7, 11, 9]\nbig = \"\".join(chr(97 + i) * w for i, w in enumerate(weights))\nbig = \"\".join(rng.sample(big, len(big)))",
+    "assert fewest_distinct(\"aaabbcdd\", 0) == 4",
+    "assert fewest_distinct(\"aaabbcdd\", 3) == 2",
+    "assert fewest_distinct(\"aaabbcdd\", 8) == 1",
+    "assert fewest_distinct(\"aaabbcdd\", 1) == 3, \"the one change removes c\"",
+    "assert fewest_distinct(\"aaabbcdd\", 2) == 3, \"the next group has two copies and only one change is left\"",
+    "assert fewest_distinct(\"aaabbcdd\", 5) == 1, \"c, b and d cost 1 + 2 + 2\"",
+    "assert fewest_distinct(\"a\", 0) == 1 and fewest_distinct(\"a\", 1) == 1, \"one letter is the least there can be\"",
+    "assert fewest_distinct(\"abc\", 0) == 3",
+    "assert fewest_distinct(\"abc\", 1) == 2",
+    "assert fewest_distinct(\"abc\", 2) == 1",
+    "assert fewest_distinct(\"abc\", 3) == 1, \"more changes than letters do not go below one\"",
+    "assert fewest_distinct(\"aabbbcccc\", 4) == 2, \"a costs 2, then b costs 3 and only 2 are left\"",
+    "assert fewest_distinct(\"aabbbcccc\", 5) == 1",
+    "assert fewest_distinct(\"zzzz\", 4) == 1",
+    "wrong = [(t, c) for t, c in small if fewest_distinct(t, c) != by_kept_letters(t, c)]",
+    "assert not wrong, f\"{len(wrong)} small texts went wrong, for example {wrong[0]}\"",
+    "for changes in [0, 5, 60, 400, 3000, 20000, 60000, len(big)]:\n    assert fewest_distinct(big, changes) == by_largest_first(big, changes), f\"changes = {changes} on a text of {len(big)} letters\""
+  ],
+  "hints": [
+    "For `aaabbcdd` the letters occur 3, 2, 1 and 2 times. What does it cost to make `c` disappear? To make `b` disappear? Which letters are cheapest to remove?",
+    "A letter is gone only when every copy of it is changed, and the changed characters can become a letter that stays. So removing a letter costs as many changes as it has copies, and you should remove the cheapest letters first.",
+    "Count the letters, sort the counts from smallest to largest, and walk through them: if the next count is more than the changes you have left, stop; otherwise spend that many changes and count one letter fewer. Return the letters left, but never less than 1."
+  ],
+  "solution": "def fewest_distinct(text, changes):\n    count = {}\n    for c in text:\n        count[c] = count.get(c, 0) + 1\n    sizes = sorted(count.values())\n    left = len(sizes)\n    for size in sizes:\n        if size > changes:\n            break\n        changes -= size\n        left -= 1\n    return max(left, 1)\n",
+  "explanation": "**The idea.** To get rid of a letter you must change every copy of it, and each changed character becomes some letter that stays. So the cost of removing a letter is its count, and to remove as many letters as possible with a fixed budget you remove the cheapest ones first.\n\n**Why greedy is right.** Removing r letters costs the sum of their counts, which is smallest when they are the r rarest. If r letters can be removed at all, the r rarest can.\n\n**The floor of one.** If the budget is large enough to remove every group, the last removal is not needed: the changed characters have to become some letter, so at least one stays. `max(left, 1)` covers it.\n\n**Complexity.** Counting is O(n), the sort is O(k log k) for k different letters (at most 26 here), so O(n) in all.\n\n**Where it is used.** Reducing the variety of a text or a column of values at the least cost, and the pattern \"count, sort the counts, spend a budget from the cheap end\".\n\n**Mistakes to avoid.** Removing the most frequent letters first. Using `>=` and wasting a change that would exactly pay for a group. Returning 0 when everything can be removed. Counting positions instead of copies."
+}

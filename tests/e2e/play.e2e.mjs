@@ -589,3 +589,45 @@ test('a crawler, who runs no script, gets every piece of every lecture as a capt
   await requests.close();
   assert.ok(checked >= 12, `checked ${checked} pieces in the served pages`);
 });
+
+test('lecture 21: Hello is 72 101 108 108 111, flipping every character damages a digit, stressed takes 4 swaps, and the centres of abacdc take 15 comparisons', async () => {
+  const { context, page } = await open();
+  const codes = await piece(page, 'char-codes');
+  const column = (n) => codes.locator(`.cc__table tbody tr td:nth-child(${n})`).allInnerTexts();
+  assert.deepEqual(await column(2), ['72', '101', '108', '108', '111', '44', '32', '52', '50', '33'], 'Hello, 42! as codes');
+  assert.deepEqual(await column(5), ['h (104)', 'E (69)', 'L (76)', 'L (76)', 'O (79)', 'unchanged', 'unchanged', 'unchanged', 'unchanged', 'unchanged']);
+  assert.equal(await codes.locator('.cc__bit').count(), 10, 'the bit worth 32 is marked in every row');
+  assert.match(await codes.locator('.cc__summary').innerText(), /5 of 10 characters are letters, and only those changed case\./);
+  await codes.getByRole('button', { name: 'a1Z' }).click();
+  await codes.getByRole('button', { name: 'every character' }).click();
+  assert.deepEqual(await column(5), ['A (65)', '17: a control code, not printable', 'z (122)'], 'the digit 1 becomes code 17');
+  assert.match(await codes.locator('.cc__summary').innerText(), /A character that is not a letter was changed: that is the damage of flipping every character\./);
+  await codes.locator('input.sg__text').fill('Z');
+  assert.deepEqual(await column(2), ['90']);
+
+  const reverse = await piece(page, 'reverse-swaps');
+  const meters = (figure) => figure.locator('.ar__meter .ar__n').allInnerTexts();
+  assert.match(await reverse.locator('.lec-step__caption').innerText(), /8 characters in a list\./);
+  for (let i = 0; i < 4; i += 1) await reverse.getByRole('button', { name: 'Next →' }).click();
+  assert.match(await reverse.locator('.lec-step__caption').innerText(), /Swap place 3 and place 4: e and s change places\. That is swap 4 of 4\./);
+  assert.match(await finish(page, reverse), /The pointers have met\. stressed reversed is desserts: 4 swaps\./);
+  assert.deepEqual(await meters(reverse), ['4', '4']);
+  await reverse.getByRole('button', { name: 'level' }).click();
+  assert.match(await finish(page, reverse), /on the middle character v, which has no partner and stays\. level reversed is level: 2 swaps\./);
+  await reverse.getByRole('button', { name: 'ab' }).click();
+  assert.match(await finish(page, reverse), /ab reversed is ba: 1 swap\./);
+
+  const centres = await piece(page, 'palindrome-centres');
+  assert.match(await centres.locator('.lec-step__caption').innerText(), /6 characters have 11 centres/);
+  await centres.getByRole('button', { name: 'Next →' }).click();
+  await centres.getByRole('button', { name: 'Next →' }).click();
+  await centres.getByRole('button', { name: 'Next →' }).click();
+  assert.match(await centres.locator('.lec-step__caption').innerText(), /Centre 3 of 11: the character b at place 1\. It grows to aba \(3 characters\), then it reaches the end of the text\. 2 comparisons\. The longest so far\./);
+  assert.match(await finish(page, centres), /All 11 centres tried with 15 comparisons\. The longest palindromic substring is aba, 3 characters; checking every substring would look at 21 of them\./);
+  assert.deepEqual(await meters(centres), ['15', '3', '21']);
+  await centres.getByRole('button', { name: 'xabbay' }).click();
+  assert.match(await finish(page, centres), /with 17 comparisons\. The longest palindromic substring is abba, 4 characters/);
+  await centres.getByRole('button', { name: 'cbbd' }).click();
+  assert.match(await finish(page, centres), /is bb, 2 characters/, 'an even centre');
+  await context.close();
+});

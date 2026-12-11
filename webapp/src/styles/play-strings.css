@@ -1,0 +1,40 @@
+/* The pieces of Strings (lecture 21). The cells, meters, chips and buttons are in play-pieces.css; this file is only what these pieces add. */
+
+#content .lec-play .sg { display: grid; gap: 12px; }
+#content .lec-play .sg__label { margin: 0; font: 700 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .lec-input.sg__text { width: 200px; max-width: 100%; }
+
+/* the table of codes */
+#content .lec-play .cc__wrap { overflow-x: auto; }
+#content .lec-play .cc__table { width: 100%; border-collapse: collapse; font: 600 13px var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .cc__table th { padding: 6px 10px; text-align: left; font: 700 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--fg-muted); border-bottom: 2px solid var(--border-strong); white-space: nowrap; }
+#content .lec-play .cc__table td { padding: 6px 10px; border-bottom: 1px solid var(--border); color: var(--fg); white-space: nowrap; }
+#content .lec-play .cc__ch { display: inline-block; min-width: 2.2ch; padding: 1px 6px; text-align: center; background: var(--bg-raised); border: 2px solid var(--border-strong); font-weight: 800; }
+#content .lec-play .cc__bits { letter-spacing: .08em; }
+#content .lec-play .cc__bit { padding: 0 2px; background: var(--area-tint); color: var(--area); font-weight: 800; box-shadow: inset 0 -2px 0 var(--area); }
+#content .lec-play .cc__row.is-changed .cc__after { color: var(--area); font-weight: 800; }
+#content .lec-play .cc__row.is-damaged { background: var(--bg-sunken); }
+#content .lec-play .cc__row.is-damaged .cc__after { color: var(--danger, #c0261c); font-weight: 800; }
+#content .lec-play .cc__note { margin: 0; font-size: 13px; color: var(--fg-muted); }
+#content .lec-play .cc__summary { margin: 0; font-size: 14px; }
+@media (max-width: 480px) {
+  /* four columns fit a phone, five do not: the kind of character is the one that goes (the highlighted bit and the flip are what the piece is about) */
+  #content .lec-play .cc__table th:nth-child(4), #content .lec-play .cc__table td:nth-child(4) { display: none; }
+  #content .lec-play .cc__table { font-size: 12px; }
+  #content .lec-play .cc__table th, #content .lec-play .cc__table td { padding: 5px 6px; }
+}
+
+/* the legend under a row of cells, the same small squares as the hashing pieces */
+#content .lec-play .sg__legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; font: 600 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .sg__key { display: inline-flex; align-items: center; gap: 6px; }
+#content .lec-play .sg__swatch { display: inline-block; flex: none; box-sizing: border-box; width: 16px; height: 16px; background: var(--bg-raised); border: 2px solid var(--border-strong); }
+#content .lec-play .sg__swatch.is-now { background: var(--area-tint); border-color: var(--area); box-shadow: inset 0 0 0 1px var(--area); }
+#content .lec-play .sg__swatch.is-hit { background: var(--area); border-color: var(--area); }
+#content .lec-play .sg__swatch.is-range { background: var(--area-tint); border-color: var(--area); }
+#content .lec-play .sg__swatch.is-done { opacity: .5; }
+
+/* nine characters have to fit one line of a phone: the base styles shrink a row of 8 to 10 cells to 30px each, a little too wide with the gaps */
+@media (max-width: 480px) {
+  #content .lec-play .sg .ar--tight .ar__cell,
+  #content .lec-play .sg .ar--tight .ar__v { min-width: 26px; }
+}

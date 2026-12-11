@@ -16,7 +16,8 @@ export const HERO_TOPICS = {
   hld: { label: 'High-level design', hue: 'hld' },
   lld: { label: 'Low-level design', hue: 'lld' },
   sorting: { label: 'Sorting', hue: 'arrays' },
-  hashing: { label: 'Hashing', hue: 'prefix' }
+  hashing: { label: 'Hashing', hue: 'prefix' },
+  strings: { label: 'Strings', hue: 'maths' }
 };
 
 const W = 240;
@@ -238,7 +239,18 @@ function hashing() {
   return svg(`<text x="4" y="58" class="m-ink2 m-mono">key mod ${m}</text>${arrowTo(6, 66, 80, 66)}${rows}`, `The keys ${keys.join(', ')} in a table of ${m} buckets, by key mod ${m}`);
 }
 
-const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing };
+/** HELLO in boxes with the code of each letter under it, and the same word in small letters, every code 32 higher. */
+function strings() {
+  const size = 30;
+  const x0 = (W - 5 * size) / 2;
+  const row = (y, word, cls) => [...word].map((c, i) => `<rect x="${f(x0 + i * size)}" y="${y}" width="${size}" height="26" class="${cls}"/>`
+    + `<text x="${f(x0 + i * size + size / 2)}" y="${y + 18}" text-anchor="middle" class="${cls === 'm-fill' ? 'm-ink' : 'm-text'} m-mono">${c}</text>`).join('');
+  const codes = (y, word) => [...word].map((c, i) => `<text x="${f(x0 + i * size + size / 2)}" y="${y}" text-anchor="middle" class="m-soft m-mono">${c.charCodeAt(0)}</text>`).join('');
+  return svg(row(8, 'HELLO', 'm-box') + codes(48, 'HELLO') + `<text x="${W / 2}" y="72" text-anchor="middle" class="m-ink2 m-mono">+ 32</text>`
+    + row(84, 'hello', 'm-fill') + codes(124, 'hello'), 'HELLO is 72, 69, 76, 76, 79 and hello is 104, 101, 108, 108, 111');
+}
+
+const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing, strings };
 
 /** The drawing for a topic of HERO_TOPICS, as an SVG string. */
 export function motifSvg(topic) {

@@ -1,0 +1,55 @@
+{
+  "title": "Isalnum()",
+  "topic": "strings-and-parsing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+  "description": "Decide whether every character of a list is an English letter or a digit, by testing its code against the three ranges A-Z, a-z and 0-9.",
+  "related": [
+    {
+      "slug": "isalpha",
+      "why": "The same test without the digits."
+    },
+    {
+      "slug": "valid-palindrome",
+      "why": "Skips the characters that fail this very test."
+    },
+    {
+      "slug": "parse-query-string",
+      "why": "Another problem that decides what to do with a character from its kind."
+    },
+    {
+      "slug": "toupper",
+      "why": "Changes the case of a letter using the same ranges."
+    }
+  ],
+  "statement": "Write `is_alnum(chars)`. `chars` is a list of one-character strings. Return `True` if **every** character is an English letter (`A` to `Z`, `a` to `z`) or a digit (`0` to `9`), and `False` if any is not.\n\n- Only the 52 ASCII letters and the 10 ASCII digits count. Spaces, punctuation, letters with accents and digits of other scripts do not.\n- `1 <= len(chars) <= 10**5`.\n- Python's own `str.isalnum()` is not the rule: it accepts the letters and digits of every script.\n\n**Examples**\n\n```python\nis_alnum([\"a\", \"7\", \"Z\"])  # True\nis_alnum([\"a\", \"_\"])       # False\nis_alnum([\"4\", \"٣\"])       # False\n```\n\nIn the last example `٣` is the Arabic-Indic digit three.",
+  "starter": "def is_alnum(chars):\n    \"\"\"True if every character is a letter or a digit.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\nALNUM = set(\"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\")\ndef by_set(chars):\n    \"\"\"The same answer another way: ask whether each character is one of the 62.\"\"\"\n    return all(c in ALNUM for c in chars)\nrng = random.Random(9)\npool = list(\"abcXYZ019 _@[`{/:\") + [\"\\u00e9\", \"\\u00b2\", \"\\u0663\"]\nsmall = [[rng.choice(pool) for _ in range(rng.randint(1, 6))] for _ in range(800)]\nbig = [chr(48 + i % 10) if i % 3 == 0 else chr(97 + i % 26) for i in range(100_000)]",
+    "assert is_alnum([\"a\", \"7\", \"Z\"]) is True",
+    "assert is_alnum([\"a\", \"_\"]) is False",
+    "assert is_alnum([\"4\", \"\\u0663\"]) is False, \"an Arabic-Indic digit is not one of 0 to 9\"",
+    "assert is_alnum([\"0\"]) is True and is_alnum([\"9\"]) is True, \"both ends of the digits\"",
+    "assert is_alnum([\"A\"]) is True and is_alnum([\"z\"]) is True",
+    "assert is_alnum([\"/\"]) is False, \"the code before 0\"",
+    "assert is_alnum([\":\"]) is False, \"the code after 9\"",
+    "assert is_alnum([\"@\"]) is False and is_alnum([\"[\"]) is False, \"around A to Z\"",
+    "assert is_alnum([\"`\"]) is False and is_alnum([\"{\"]) is False, \"around a to z\"",
+    "assert is_alnum([\" \"]) is False",
+    "assert is_alnum([\"\\u00e9\"]) is False, \"an accented letter\"",
+    "assert is_alnum([\"\\u00b2\"]) is False, \"superscript two is a digit to Python's isalnum\"",
+    "assert is_alnum([\"1\", \"2\", \"3\"]) is True, \"digits alone\"",
+    "wrong = [c for c in small if is_alnum(c) != by_set(c)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert is_alnum(big) is True, \"100,000 letters and digits\"",
+    "assert is_alnum(big[:-1] + [\"-\"]) is False, \"the last character decides\"",
+    "assert is_alnum([\" \"] + big[1:]) is False, \"the first character decides\""
+  ],
+  "hints": [
+    "The digits `0` to `9` are one run of consecutive codes, just as the capitals and the small letters are. What are the codes just before `0` and just after `9`?",
+    "A character passes if it lies in any of three ranges: `\"A\" <= c <= \"Z\"`, `\"a\" <= c <= \"z\"` or `\"0\" <= c <= \"9\"`. Join them with `or`.",
+    "Return `False` as soon as one character is in none of the ranges, and `True` after the loop. Do not use `c.isalnum()`: it accepts `é`, `²` and the digits of other scripts."
+  ],
+  "solution": "def is_alnum(chars):\n    for c in chars:\n        if not (\"A\" <= c <= \"Z\" or \"a\" <= c <= \"z\" or \"0\" <= c <= \"9\"):\n            return False\n    return True\n",
+  "explanation": "**The idea.** The digits are the consecutive codes 48 to 57, next to the two runs of letters, so \"letter or digit\" is a test on three ranges. Comparing one-character strings compares their codes.\n\n**Both ends.** The code before `0` is `/` and the one after `9` is `:`; the other four edges are `@ [` and the backtick with `{`. Use `<=` at both ends of each range.\n\n**Why not `isalnum`.** Python's `isalnum()` accepts any character for which `isalpha()`, `isdecimal()`, `isdigit()` or `isnumeric()` is true: letters with accents, the superscript `²`, and the digits of other scripts. The problem says ASCII, so the ranges are the right tool.\n\n**Complexity.** One pass, O(n) time and O(1) memory, stopping at the first failure.\n\n**Where it is used.** Checking a username, an identifier or a token; skipping punctuation in a palindrome check.\n\n**Mistakes to avoid.** `<` instead of `<=`. Forgetting the digits' range, or writing it as `\"0\" <= c <= \"z\"`, which lets in `:` `;` `<` and the other characters between `9` and `a`. Using the built-in for a rule that says ASCII."
+}

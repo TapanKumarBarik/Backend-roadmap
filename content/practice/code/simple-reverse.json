@@ -1,0 +1,52 @@
+{
+  "title": "Simple Reverse",
+  "topic": "strings-and-parsing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+  "description": "Reverse a string: copy it into a list, swap the two ends with two pointers and walk inward, then join the list back into a string.",
+  "related": [
+    {
+      "slug": "reverse-the-array",
+      "why": "The same swap loop on a list of numbers."
+    },
+    {
+      "slug": "valid-palindrome",
+      "why": "Walks two pointers in from the ends of a string, comparing instead of swapping."
+    },
+    {
+      "slug": "fix-quadratic-string-building",
+      "why": "About why adding to a string one piece at a time is slow."
+    },
+    {
+      "slug": "reverse-the-string",
+      "why": "Reverses the order of the words instead of the letters."
+    }
+  ],
+  "statement": "Write `reverse_text(text)`. Return the characters of `text` in the opposite order.\n\n- `1 <= len(text) <= 10**6`; the characters are any printable ASCII characters.\n- The large tests have a million characters: building the answer by adding one character at a time to the front of a string copies the whole string every time, which is about 5 × 10¹¹ characters in all.\n\n**Examples**\n\n```python\nreverse_text(\"stressed\")  # \"desserts\"\nreverse_text(\"level\")     # \"level\"\nreverse_text(\"a b\")       # \"b a\"\n```\n\n`level` reads the same backwards, so it is its own reverse.",
+  "starter": "def reverse_text(text):\n    \"\"\"The characters of text in the opposite order.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\nrng = random.Random(17)\nsmall = [\"\".join(chr(rng.randint(32, 126)) for _ in range(rng.randint(1, 12))) for _ in range(500)]\nbig = \"\".join(chr(97 + (i * 7) % 26) for i in range(1_000_000))",
+    "assert reverse_text(\"stressed\") == \"desserts\"",
+    "assert reverse_text(\"level\") == \"level\", \"its own reverse\"",
+    "assert reverse_text(\"a b\") == \"b a\", \"a space is a character\"",
+    "assert reverse_text(\"a\") == \"a\", \"one character\"",
+    "assert reverse_text(\"ab\") == \"ba\", \"two characters: one swap\"",
+    "assert reverse_text(\"abc\") == \"cba\", \"the middle one stays\"",
+    "assert reverse_text(\"abcd\") == \"dcba\"",
+    "assert reverse_text(\"Hello, World!\") == \"!dlroW ,olleH\"",
+    "assert reverse_text(\"  x \") == \" x  \", \"spaces at the ends move to the other end\"",
+    "assert reverse_text(\"12345\") == \"54321\"",
+    "wrong = [s for s in small if reverse_text(s) != \"\".join(reversed(s))]",
+    "assert not wrong, f\"{len(wrong)} small texts went wrong, for example {wrong[0]!r}\"",
+    "answer = reverse_text(big)",
+    "assert len(answer) == 1_000_000, \"the answer has as many characters as the text\"",
+    "assert answer == \"\".join(reversed(big)), \"one million characters; too slow if every step copies the whole string\""
+  ],
+  "hints": [
+    "Reverse `abcde` by hand: which two characters change places first? Which pair next? Where do you stop?",
+    "Keep two places: `left` at the first character and `right` at the last. Swap the two characters, move `left` up and `right` down, and stop when they meet. A string cannot be changed, so do it on a list of its characters.",
+    "`chars = list(text)` makes the list and `\"\".join(chars)` makes the string at the end. The loop runs while `left < right`; a middle character that has no partner stays where it is. Do not build the answer with `result = c + result`: every step copies everything built so far."
+  ],
+  "solution": "def reverse_text(text):\n    chars = list(text)\n    left, right = 0, len(chars) - 1\n    while left < right:\n        chars[left], chars[right] = chars[right], chars[left]\n        left += 1\n        right -= 1\n    return \"\".join(chars)\n",
+  "explanation": "**The idea.** The first character belongs where the last one is, the second where the second to last is, and so on. Swap the two ends, move both pointers inward, and stop when they meet: n div 2 swaps.\n\n**Why a list.** A Python string cannot be changed, so a swap needs a list of the characters, and `join` turns the list back into a string at the end. Building the answer with `result = c + result` instead would make a new string at every step, each as long as the answer so far: 1 + 2 + … + n characters copied, which for a million characters is about 5 × 10¹¹.\n\n**Complexity.** O(n) time and O(n) extra memory (the list). A language with mutable character arrays does the same loop in place in O(1) extra memory. `text[::-1]` is also O(n) and is the shortest way when a copy is fine.\n\n**Where it is used.** The same swap loop reverses an array, rotates part of a list, and reverses the words of a sentence after reversing the whole of it.\n\n**Mistakes to avoid.** Looping until `left > right`, which swaps the pairs back. Starting `right` at `len(chars)` instead of `len(chars) - 1`. Building the answer one character at a time at the front of a string. Reversing `text` itself: a string cannot be changed."
+}

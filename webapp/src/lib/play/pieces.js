@@ -5,7 +5,7 @@
 const divisors = () => import('./widgets/divisorScan.js');
 
 // The groups of styles a piece can ask for (`export const SHEET`), one file per group of lectures; mount.js has the files, pieces.test.js checks the two lists agree.
-export const SHEET_NAMES = ['complexity', 'arrays', 'prefix', 'matrix', 'maths', 'sorting', 'approach', 'hashing'];
+export const SHEET_NAMES = ['complexity', 'arrays', 'prefix', 'matrix', 'maths', 'sorting', 'approach', 'hashing', 'strings'];
 
 export const PIECES = {
   'bit-toggler': () => import('./widgets/bitToggler.js'),
@@ -57,5 +57,8 @@ export const PIECES = {
   'total-twice': () => import('./widgets/totalTwice.js'),
   'prefix-count': () => import('./widgets/prefixCount.js'),
   'run-starts': () => import('./widgets/runStarts.js'),
-  'window-counts': () => import('./widgets/windowCounts.js')
+  'window-counts': () => import('./widgets/windowCounts.js'),
+  'char-codes': () => import('./widgets/charCodes.js'),
+  'reverse-swaps': () => import('./widgets/reverseSwaps.js'),
+  'palindrome-centres': () => import('./widgets/palindromeCentres.js')
 };

@@ -1,0 +1,441 @@
+{
+  "title": "Strings: codes, reversal, palindromes and counting",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/05-strings/README.md",
+  "description": "Character codes and the bit worth 32, range tests and case conversion against Unicode, code points, UTF-16 units and bytes, why strings cannot be changed, reversal, palindromes and the centres of the longest one, counting substrings and overlapping matches, the longest common prefix and the fewest letters after some changes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In ASCII the capital `A` is code 65. What is the code of `a`, and what is the difference between the two?",
+      "options": [
+        {
+          "id": "a",
+          "text": "96: the bit worth 64 is on in `a`"
+        },
+        {
+          "id": "b",
+          "text": "97: the bit worth 32 is on in `a`"
+        },
+        {
+          "id": "c",
+          "text": "91: the bit worth 16 is on in `a`"
+        },
+        {
+          "id": "d",
+          "text": "122: the bit worth 128 is on in `a`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The small letters start at 97, which is 65 + 32. 32 is `0010 0000`, the one bit that differs between a capital and the small letter."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which test says exactly that the character `c` is a capital letter of ASCII?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`\"A\" < c < \"Z\"`"
+        },
+        {
+          "id": "b",
+          "text": "`\"A\" <= c <= \"z\"`"
+        },
+        {
+          "id": "c",
+          "text": "`\"A\" <= c <= \"[\"`"
+        },
+        {
+          "id": "d",
+          "text": "`\"A\" <= c <= \"Z\"`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Both ends belong to the range. `<` leaves out `A` and `Z`, a top of `z` lets in `[ \\ ] ^ _` and the backtick, and a top of `[` lets in the bracket."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does Python's `c.isalpha()` differ from the test `\"a\" <= c <= \"z\" or \"A\" <= c <= \"Z\"`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`isalpha()` also accepts letters of other alphabets, such as `é`"
+        },
+        {
+          "id": "b",
+          "text": "It rejects the capital letters"
+        },
+        {
+          "id": "c",
+          "text": "It also accepts the digits"
+        },
+        {
+          "id": "d",
+          "text": "There is no difference for any character"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The Python documentation defines `isalpha()` by the Unicode category Letter, and its example is that `µ` counts. The range test is ASCII only."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Flipping the bit worth 32 of every character of `\"a1Z\"` turns the digit `1` (code 49) into what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The letter `Q` (code 81)"
+        },
+        {
+          "id": "b",
+          "text": "Nothing: a digit has no bit worth 32"
+        },
+        {
+          "id": "c",
+          "text": "Code 17, a control code and not a printable character"
+        },
+        {
+          "id": "d",
+          "text": "The letter `a`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "49 XOR 32 is 17. Only the letters should be changed; code 81 (`Q`) is what you get by adding 32, which is not what XOR does here."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How many characters does `\"Straße\".upper()` have in Python, when the word `Straße` has 6?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6, because case conversion never changes the length"
+        },
+        {
+          "id": "b",
+          "text": "7, because the capital of `ß` is `SS`"
+        },
+        {
+          "id": "c",
+          "text": "5, because `ß` is dropped"
+        },
+        {
+          "id": "d",
+          "text": "8, because every letter doubles"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Unicode's default case conversion turns `ß` into `SS`, so the result is `STRASSE`, 7 characters. An ASCII-only conversion would leave the `ß` and keep the length at 6."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What are Python's `len(\"😀\")` and JavaScript's `\"😀\".length`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 and 1"
+        },
+        {
+          "id": "b",
+          "text": "2 and 2"
+        },
+        {
+          "id": "c",
+          "text": "4 and 4"
+        },
+        {
+          "id": "d",
+          "text": "1 and 2"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Python counts code points: one. JavaScript counts UTF-16 units, and the smiling face is two of them. In UTF-8 it is 4 bytes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `text[0] = \"x\"` do in Python when `text` is a string?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raises a `TypeError`: a string cannot be changed"
+        },
+        {
+          "id": "b",
+          "text": "Changes the first character"
+        },
+        {
+          "id": "c",
+          "text": "Returns a new string and leaves `text` alone"
+        },
+        {
+          "id": "d",
+          "text": "Changes it only when `text` is short"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Strings are immutable. To change a text, copy its characters into a list, change the list, and join it."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A loop adds one character at the front of a string 1,000 times, and each new string copies all the characters it holds. About how many characters are copied in all?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,000"
+        },
+        {
+          "id": "b",
+          "text": "1,000,000"
+        },
+        {
+          "id": "c",
+          "text": "500,500"
+        },
+        {
+          "id": "d",
+          "text": "2,000"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "1 + 2 + ... + 1,000 = 500,500. Collecting the characters in a list and joining once copies 1,000. The Python FAQ says the general cost is quadratic."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How many swaps does it take to reverse a list of 9 characters with two pointers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5"
+        },
+        {
+          "id": "b",
+          "text": "9"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        },
+        {
+          "id": "d",
+          "text": "4"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "9 // 2 = 4: the pairs are (1st, 9th), (2nd, 8th), (3rd, 7th) and (4th, 6th), and the middle character stays where it is."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does \"reverse the words\" give for `\"  hello   world  \"`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`\"world hello\"`"
+        },
+        {
+          "id": "b",
+          "text": "`\"  world   hello  \"`"
+        },
+        {
+          "id": "c",
+          "text": "`\"dlrow olleh\"`"
+        },
+        {
+          "id": "d",
+          "text": "`\"olleh dlrow\"`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The words are reversed in order, not letter by letter, and the result has one space between words and none at the ends."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How many centres does the expand-around-centre method try for a text of 10 characters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10"
+        },
+        {
+          "id": "b",
+          "text": "20"
+        },
+        {
+          "id": "c",
+          "text": "19"
+        },
+        {
+          "id": "d",
+          "text": "11"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "10 characters and the 9 gaps between them: 2n - 1. The characters give the palindromes of odd length and the gaps those of even length."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How many non-empty substrings does `banana` have, when equal texts at different places count separately?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15"
+        },
+        {
+          "id": "b",
+          "text": "21"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "36"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One for each pair of a start place and an end place: 6 x 7 / 2 = 21. The text `ana` is two of them."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How many substrings of `banana` start with a vowel?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "15"
+        },
+        {
+          "id": "d",
+          "text": "21"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The vowels are at places 1, 3 and 5 of 6, and the vowel at place i starts n - i substrings: 5 + 3 + 1 = 9."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `\"aaaa\".count(\"aa\")` return in Python, and how many times does `aa` occur if overlaps count?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3 and 3"
+        },
+        {
+          "id": "b",
+          "text": "2 and 2"
+        },
+        {
+          "id": "c",
+          "text": "4 and 3"
+        },
+        {
+          "id": "d",
+          "text": "2 and 3"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`count` never reuses a character: it finds `aa` at places 0 and 2. With overlaps the window finds it at places 0, 1 and 2."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the common prefix, character by character, of `/usr/lib` and `/usr/local/lib`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`/usr`"
+        },
+        {
+          "id": "b",
+          "text": "`/usr/`"
+        },
+        {
+          "id": "c",
+          "text": "`/usr/l`"
+        },
+        {
+          "id": "d",
+          "text": "`/usr/lib`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The two paths agree through `/usr/l` and then differ, `i` against `o`. That is what `os.path.commonprefix` returns, and why the documentation points to `commonpath` for paths."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "For `aaabbcdd` and at most 5 changes, how many different letters can be left?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The counts are 3, 2, 1, 2. Giving up `c` (1), `b` (2) and `d` (2) costs 5 and leaves only `a`. Changed characters become a letter that stays, so one letter always remains."
+    }
+  ]
+}

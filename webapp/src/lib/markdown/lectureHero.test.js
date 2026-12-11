@@ -54,6 +54,7 @@ test('a topic has its own colour, which two topics may share, and its drawing is
 test('the drawings add up: the bits are 90 and the running totals are running totals', () => {
   assert.match(motifSvg('bits'), /aria-label="The bits 01011010 are the number 90"/);
   assert.match(motifSvg('prefix'), /aria-label="Six values and their running totals 3, 4, 8, 9, 14, 16"/);
+  assert.match(motifSvg('strings'), /aria-label="HELLO is 72, 69, 76, 76, 79 and hello is 104, 101, 108, 108, 111"/);
 });
 
 test('the introduction drawings add up: 182 lectures with one marked, five boxes for a request, three classes with two links', () => {
