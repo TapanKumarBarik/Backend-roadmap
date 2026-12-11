@@ -1,0 +1,48 @@
+{
+  "title": "Kth Symbol",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/07-recursion-2/README.md",
+  "description": "Row 1 is 0, and each 0 becomes 01 and each 1 becomes 10 in the next row: find the kth symbol of row n without building the row, by asking its parent.",
+  "related": [
+    {
+      "slug": "counting-bits",
+      "why": "The symbol is the parity of the 1 bits of k - 1, so bit counting is the shortcut."
+    },
+    {
+      "slug": "number-of-1-bits",
+      "why": "Counting the 1 bits of a number, the other way to the same answer."
+    },
+    {
+      "slug": "find-fibonacci-i",
+      "why": "Another recursion, with two calls instead of one."
+    },
+    {
+      "slug": "implement-power-function",
+      "why": "Another recursion that works with a size that is far too large to build."
+    }
+  ],
+  "statement": "Row 1 is `0`. In each next row, every `0` becomes `01` and every `1` becomes `10`:\n\n```\nrow 1: 0\nrow 2: 01\nrow 3: 0110\nrow 4: 01101001\n```\n\nWrite `kth_symbol(n, k)` that returns the symbol at place `k` of row `n` as the number `0` or `1`. Places count from 1.\n\n- `1 <= n <= 500` and `1 <= k <= 2 ** (n - 1)`, so row `n` has `2 ** (n - 1)` symbols: far too many to build for a large `n`.\n- Write it as a **recursion** that asks the place above, one row at a time.\n\n**Examples**\n\n```python\nkth_symbol(1, 1)   # 0\nkth_symbol(2, 2)   # 1\nkth_symbol(4, 6)   # 0\nkth_symbol(4, 5)   # 1\n```\n\nEach symbol of a row has two children in the row below it, at places `2p - 1` and `2p`.",
+  "starter": "def kth_symbol(n, k):\n    \"\"\"The symbol (0 or 1) at place k of row n.\"\"\"\n    ...\n",
+  "tests": [
+    "assert kth_symbol(1, 1) == 0",
+    "assert kth_symbol(2, 1) == 0",
+    "assert kth_symbol(2, 2) == 1",
+    "assert kth_symbol(3, 3) == 1",
+    "assert kth_symbol(4, 6) == 0",
+    "assert kth_symbol(4, 5) == 1",
+    "rows = [\"0\"]\nfor _ in range(11):\n    rows.append(\"\".join(\"01\" if c == \"0\" else \"10\" for c in rows[-1]))\nfor n, text in enumerate(rows, start=1):\n    for k, symbol in enumerate(text, start=1):\n        assert kth_symbol(n, k) == int(symbol), f\"row {n}, place {k}\"",
+    "assert kth_symbol(30, 1) == 0",
+    "assert kth_symbol(30, 2 ** 29) == bin(2 ** 29 - 1).count(\"1\") % 2",
+    "assert kth_symbol(30, 1000000) == bin(999999).count(\"1\") % 2",
+    "for n in [20, 60, 200, 500]:\n    for k in [1, 2, 3, 2 ** (n - 1), 2 ** (n - 1) - 1, 2 ** (n - 2) + 1, 12345678901234567 % 2 ** (n - 1) + 1]:\n        assert kth_symbol(n, k) == bin(k - 1).count(\"1\") % 2, f\"row {n}, place {k}\"",
+    "assert isinstance(kth_symbol(5, 7), int)"
+  ],
+  "hints": [
+    "Write rows 1 to 4. Where in row 3 does the 6th symbol of row 4 come from? Which two places of row 4 came from place 3 of row 3?",
+    "Place `p` of a row has its children at places `2p - 1` and `2p` of the next row. So place `k` of row `n` came from place `(k + 1) // 2` of row `n - 1`. Row 1 is `0`.",
+    "An odd `k` is the first child, `01` or `10`, so it has the parent's symbol; an even `k` is the second child, so it has the other symbol: `1 - parent`."
+  ],
+  "solution": "def kth_symbol(n, k):\n    if n == 1:\n        return 0\n    parent = kth_symbol(n - 1, (k + 1) // 2)\n    if k % 2 == 1:\n        return parent\n    return 1 - parent\n",
+  "explanation": "**The idea.** Do not build the row. Place `k` of row `n` came from place `(k + 1) // 2` of row `n - 1`: an odd place is the first child, which has the parent's symbol (`0` became `01`, `1` became `10`), and an even place is the second child, which has the other symbol. Ask the parent, then keep or flip its answer.\n\n**Complexity.** `n` calls and O(n) memory for the frames, against 2^(n-1) symbols to build. With n up to 500 the recursion is at most 500 deep, under Python's default limit of 1,000.\n\n**A shortcut.** Going to the parent drops the last bit of `k - 1`, and the symbol flips when that bit is 1, so the answer is the parity of the number of 1 bits of `k - 1`: `bin(k - 1).count(\"1\") % 2`. This is the Thue-Morse sequence. The tests use it as the reference for big rows.\n\n**Where it is used.** A structure defined by a rule that grows it, where one place has to be read without growing the whole structure.\n\n**Mistakes to avoid.** Using `k // 2` for the parent, which is off by one for odd `k`. Flipping for the odd place and keeping for the even one. Asking the same row again (`n` instead of `n - 1`), which never reaches the base case. Building the rows, which is far too much memory for n = 60."
+}

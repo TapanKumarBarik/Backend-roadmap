@@ -62,5 +62,8 @@ export const PIECES = {
   'reverse-swaps': () => import('./widgets/reverseSwaps.js'),
   'palindrome-centres': () => import('./widgets/palindromeCentres.js'),
   'call-trace': () => import('./widgets/callTrace.js'),
-  'fib-repeats': () => import('./widgets/fibRepeats.js')
+  'fib-repeats': () => import('./widgets/fibRepeats.js'),
+  'power-steps': () => import('./widgets/powerSteps.js'),
+  'kth-path': () => import('./widgets/kthPath.js'),
+  'gray-reflect': () => import('./widgets/grayReflect.js')
 };

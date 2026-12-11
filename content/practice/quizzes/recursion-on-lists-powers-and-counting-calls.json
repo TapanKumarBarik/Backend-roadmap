@@ -1,0 +1,441 @@
+{
+  "title": "Recursion on lists, powers and counting calls",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/07-recursion-2/README.md",
+  "description": "Cutting a list or a text down by one item or by half and what each costs in calls and depth, why slicing at every call is quadratic, the power function by halving the exponent (and the trap of asking for the half twice), the kth symbol of a grammar found from its parent, the magic number, the Gray code, and counting the calls of a recursion.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A list of 1,000 items is added by cutting the range in half again and again. About how many calls are waiting at once at the deepest point?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,001"
+        },
+        {
+          "id": "b",
+          "text": "11"
+        },
+        {
+          "id": "c",
+          "text": "500"
+        },
+        {
+          "id": "d",
+          "text": "1,999"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "1,999 calls are made in all, but only the calls on one path from the first call down to one item wait at once: the ranges have 1,000, 500, 250, ... items down to 1, which is 11 levels."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A list of 100 items is added by cutting the range in half. How many calls are made?",
+      "options": [
+        {
+          "id": "a",
+          "text": "101"
+        },
+        {
+          "id": "b",
+          "text": "100"
+        },
+        {
+          "id": "c",
+          "text": "199"
+        },
+        {
+          "id": "d",
+          "text": "99"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The calls form a tree whose leaves are the 100 items, and a tree like this has one fewer inner call than leaves: 100 + 99 = 199, which is 2n − 1."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A recursion adds 6 items by taking `items[1:]` at each call. How many items are copied by the slices in all?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15"
+        },
+        {
+          "id": "b",
+          "text": "6"
+        },
+        {
+          "id": "c",
+          "text": "21"
+        },
+        {
+          "id": "d",
+          "text": "36"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The slices have 5, 4, 3, 2, 1 and 0 items: 5 + 4 + 3 + 2 + 1 = 15 = 6 × 5 / 2. For n items it is n(n − 1) / 2."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Python, adding a list of 1,000 items by peeling one item at each call raises a `RecursionError`. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python cannot add more than 999 numbers"
+        },
+        {
+          "id": "b",
+          "text": "The slices make the list too long"
+        },
+        {
+          "id": "c",
+          "text": "A list of 1,000 items is too large for memory"
+        },
+        {
+          "id": "d",
+          "text": "It needs 1,001 calls waiting at once, more than the default limit of about 1,000 frames"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each call waits for the next, so the depth is n + 1 = 1,001 frames. Cutting the range in half would need only 11."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "`power(x, n)` halves the exponent, and works out the half once. About how many calls does it make for n = 1,000?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,000"
+        },
+        {
+          "id": "b",
+          "text": "11"
+        },
+        {
+          "id": "c",
+          "text": "500"
+        },
+        {
+          "id": "d",
+          "text": "2,047"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The exponent goes 1,000, 500, 250, 125, 62, 31, 15, 7, 3, 1, 0: that is 11 calls, one more than the number of bits of 1,000 (which is 10)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "`power_twice` halves the exponent but writes `power(x, n // 2) * power(x, n // 2)`. For n = 100 it makes 255 calls. What does this tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Asking for the half twice makes two calls at every level, so the number of calls is about 2n again"
+        },
+        {
+          "id": "b",
+          "text": "The function is correct but uses more memory"
+        },
+        {
+          "id": "c",
+          "text": "Halving the exponent only helps when n is a power of 2"
+        },
+        {
+          "id": "d",
+          "text": "The extra calls are cached by Python"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Two calls on half the size at every level make a tree with a call for about every unit of the exponent: 255 for n = 100, 1,023 for n = 500. Work the half out once and keep it in a variable."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `power_mod(7, 0, 1)` return, the base case being `return 1 % d`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "7"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Every number is 0 modulo 1, so `1 % 1` is 0. A base case of plain `1` would return 1, which is not a remainder modulo 1."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does `power_mod` take `% d` after every multiplication instead of once at the end?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because Python cannot multiply two large numbers"
+        },
+        {
+          "id": "b",
+          "text": "Because the answer would be different otherwise"
+        },
+        {
+          "id": "c",
+          "text": "To make the recursion shallower"
+        },
+        {
+          "id": "d",
+          "text": "So that no number grows beyond d × d: the full power can have hundreds of millions of digits"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`(a × b) % d` is the same as `((a % d) × (b % d)) % d`, so each product can be reduced at once. At the end it would be too late: 2 to the power 10¹⁸ has about 3 × 10¹⁷ digits."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the grammar where each 0 becomes 01 and each 1 becomes 10, which place of the row above does place 7 of row 6 come from?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Place 3"
+        },
+        {
+          "id": "b",
+          "text": "Place 4"
+        },
+        {
+          "id": "c",
+          "text": "Place 7"
+        },
+        {
+          "id": "d",
+          "text": "Place 14"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Place k comes from place (k + 1) // 2 of the row above: (7 + 1) // 2 = 4. Place 7 is odd, so it is the first child of place 4, and has its symbol."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the symbol at place 12 of row 5 of that grammar (row 5 is `0110100110010110`)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "0"
+        },
+        {
+          "id": "c",
+          "text": "It depends on the row above"
+        },
+        {
+          "id": "d",
+          "text": "It cannot be found without building row 5"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Place 12 of row 5 comes from place 6 of row 4, from place 3 of row 3, from place 2 of row 2, from place 1 of row 1 (0). Flip at the even place 2: 1. Keep at the odd place 3: 1. Flip at the even places 6 and 12: 0, then 1. Row 5 place 12 is `1`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How many calls does `kth_symbol(30, 1000000)` make, asking the place above at each call until row 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,000,000"
+        },
+        {
+          "id": "b",
+          "text": "536,870,912"
+        },
+        {
+          "id": "c",
+          "text": "about 20"
+        },
+        {
+          "id": "d",
+          "text": "30"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One call for each row from row 30 down to row 1: 30 calls, and no row is built. Row 30 alone has 536,870,912 symbols."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The symbol at place k of a row is the parity of the number of 1 bits of k − 1. What is the symbol at place 8 of row 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        },
+        {
+          "id": "d",
+          "text": "7"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "k − 1 = 7 = 111 in binary, which has three 1 bits: an odd number, so the symbol is 1. Row 4 is `01101001`, and its 8th symbol is 1."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Adding the digits of a number again and again ends in 1 for exactly one of these numbers. Which?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1000"
+        },
+        {
+          "id": "b",
+          "text": "1001"
+        },
+        {
+          "id": "c",
+          "text": "1010"
+        },
+        {
+          "id": "d",
+          "text": "1100"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A number is magic exactly when it leaves remainder 1 when divided by 9: 1000 = 9 × 111 + 1. The others leave 2: 1 + 0 + 0 + 1 = 2, 1 + 0 + 1 + 0 = 2, 1 + 1 + 0 + 0 = 2."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How many times does the digit sum have to be taken for 999,999,999,999,999 (fifteen 9s) to reach one digit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "9"
+        },
+        {
+          "id": "d",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The first sum is 15 × 9 = 135, the second is 1 + 3 + 5 = 9, which is one digit: 2 steps. A digit sum is tiny next to the number, so the recursion is never deep."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The Gray code of 3 bits is 0, 1, 3, 2, 6, 7, 5, 4. What is the number at index 8 (the ninth) of the Gray code of 4 bits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8"
+        },
+        {
+          "id": "b",
+          "text": "9"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "12"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The 4-bit code is the 3-bit code, then the same list backwards with 8 added. The ninth number is the first of the second half: the last of the 3-bit code, 4, plus 8: 12."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "For n = 16, a recursion makes 131,071 calls. Which shape is it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One call on n − 1: n + 1 calls"
+        },
+        {
+          "id": "b",
+          "text": "One call on half the size: about log₂ n calls"
+        },
+        {
+          "id": "c",
+          "text": "Two calls on n − 1 at every level: 2ⁿ⁺¹ − 1 calls"
+        },
+        {
+          "id": "d",
+          "text": "Two calls on half the size: 2n − 1 calls"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Two calls on n − 1 give a tree with 1 + 2 + 4 + … + 2ⁿ = 2ⁿ⁺¹ − 1 calls: 131,071 for n = 16. Only 17 of them wait at once, so it is slow without being deep."
+    }
+  ]
+}

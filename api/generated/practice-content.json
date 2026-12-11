@@ -16957,6 +16957,447 @@
     }
    ]
   },
+  "recursion-on-lists-powers-and-counting-calls": {
+   "title": "Recursion on lists, powers and counting calls",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/07-recursion-2/README.md",
+   "description": "Cutting a list or a text down by one item or by half and what each costs in calls and depth, why slicing at every call is quadratic, the power function by halving the exponent (and the trap of asking for the half twice), the kth symbol of a grammar found from its parent, the magic number, the Gray code, and counting the calls of a recursion.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "A list of 1,000 items is added by cutting the range in half again and again. About how many calls are waiting at once at the deepest point?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1,001"
+      },
+      {
+       "id": "b",
+       "text": "11"
+      },
+      {
+       "id": "c",
+       "text": "500"
+      },
+      {
+       "id": "d",
+       "text": "1,999"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "1,999 calls are made in all, but only the calls on one path from the first call down to one item wait at once: the ranges have 1,000, 500, 250, ... items down to 1, which is 11 levels."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "A list of 100 items is added by cutting the range in half. How many calls are made?",
+     "options": [
+      {
+       "id": "a",
+       "text": "101"
+      },
+      {
+       "id": "b",
+       "text": "100"
+      },
+      {
+       "id": "c",
+       "text": "199"
+      },
+      {
+       "id": "d",
+       "text": "99"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The calls form a tree whose leaves are the 100 items, and a tree like this has one fewer inner call than leaves: 100 + 99 = 199, which is 2n − 1."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "A recursion adds 6 items by taking `items[1:]` at each call. How many items are copied by the slices in all?",
+     "options": [
+      {
+       "id": "a",
+       "text": "15"
+      },
+      {
+       "id": "b",
+       "text": "6"
+      },
+      {
+       "id": "c",
+       "text": "21"
+      },
+      {
+       "id": "d",
+       "text": "36"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The slices have 5, 4, 3, 2, 1 and 0 items: 5 + 4 + 3 + 2 + 1 = 15 = 6 × 5 / 2. For n items it is n(n − 1) / 2."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In Python, adding a list of 1,000 items by peeling one item at each call raises a `RecursionError`. Why?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Python cannot add more than 999 numbers"
+      },
+      {
+       "id": "b",
+       "text": "The slices make the list too long"
+      },
+      {
+       "id": "c",
+       "text": "A list of 1,000 items is too large for memory"
+      },
+      {
+       "id": "d",
+       "text": "It needs 1,001 calls waiting at once, more than the default limit of about 1,000 frames"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Each call waits for the next, so the depth is n + 1 = 1,001 frames. Cutting the range in half would need only 11."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "`power(x, n)` halves the exponent, and works out the half once. About how many calls does it make for n = 1,000?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1,000"
+      },
+      {
+       "id": "b",
+       "text": "11"
+      },
+      {
+       "id": "c",
+       "text": "500"
+      },
+      {
+       "id": "d",
+       "text": "2,047"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The exponent goes 1,000, 500, 250, 125, 62, 31, 15, 7, 3, 1, 0: that is 11 calls, one more than the number of bits of 1,000 (which is 10)."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "`power_twice` halves the exponent but writes `power(x, n // 2) * power(x, n // 2)`. For n = 100 it makes 255 calls. What does this tell you?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Asking for the half twice makes two calls at every level, so the number of calls is about 2n again"
+      },
+      {
+       "id": "b",
+       "text": "The function is correct but uses more memory"
+      },
+      {
+       "id": "c",
+       "text": "Halving the exponent only helps when n is a power of 2"
+      },
+      {
+       "id": "d",
+       "text": "The extra calls are cached by Python"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Two calls on half the size at every level make a tree with a call for about every unit of the exponent: 255 for n = 100, 1,023 for n = 500. Work the half out once and keep it in a variable."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does `power_mod(7, 0, 1)` return, the base case being `return 1 % d`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "7"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      },
+      {
+       "id": "d",
+       "text": "An error"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Every number is 0 modulo 1, so `1 % 1` is 0. A base case of plain `1` would return 1, which is not a remainder modulo 1."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why does `power_mod` take `% d` after every multiplication instead of once at the end?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because Python cannot multiply two large numbers"
+      },
+      {
+       "id": "b",
+       "text": "Because the answer would be different otherwise"
+      },
+      {
+       "id": "c",
+       "text": "To make the recursion shallower"
+      },
+      {
+       "id": "d",
+       "text": "So that no number grows beyond d × d: the full power can have hundreds of millions of digits"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "`(a × b) % d` is the same as `((a % d) × (b % d)) % d`, so each product can be reduced at once. At the end it would be too late: 2 to the power 10¹⁸ has about 3 × 10¹⁷ digits."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "In the grammar where each 0 becomes 01 and each 1 becomes 10, which place of the row above does place 7 of row 6 come from?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Place 3"
+      },
+      {
+       "id": "b",
+       "text": "Place 4"
+      },
+      {
+       "id": "c",
+       "text": "Place 7"
+      },
+      {
+       "id": "d",
+       "text": "Place 14"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Place k comes from place (k + 1) // 2 of the row above: (7 + 1) // 2 = 4. Place 7 is odd, so it is the first child of place 4, and has its symbol."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is the symbol at place 12 of row 5 of that grammar (row 5 is `0110100110010110`)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "0"
+      },
+      {
+       "id": "c",
+       "text": "It depends on the row above"
+      },
+      {
+       "id": "d",
+       "text": "It cannot be found without building row 5"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Place 12 of row 5 comes from place 6 of row 4, from place 3 of row 3, from place 2 of row 2, from place 1 of row 1 (0). Flip at the even place 2: 1. Keep at the odd place 3: 1. Flip at the even places 6 and 12: 0, then 1. Row 5 place 12 is `1`."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "How many calls does `kth_symbol(30, 1000000)` make, asking the place above at each call until row 1?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1,000,000"
+      },
+      {
+       "id": "b",
+       "text": "536,870,912"
+      },
+      {
+       "id": "c",
+       "text": "about 20"
+      },
+      {
+       "id": "d",
+       "text": "30"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "One call for each row from row 30 down to row 1: 30 calls, and no row is built. Row 30 alone has 536,870,912 symbols."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "The symbol at place k of a row is the parity of the number of 1 bits of k − 1. What is the symbol at place 8 of row 4?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      },
+      {
+       "id": "d",
+       "text": "7"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "k − 1 = 7 = 111 in binary, which has three 1 bits: an odd number, so the symbol is 1. Row 4 is `01101001`, and its 8th symbol is 1."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Adding the digits of a number again and again ends in 1 for exactly one of these numbers. Which?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1000"
+      },
+      {
+       "id": "b",
+       "text": "1001"
+      },
+      {
+       "id": "c",
+       "text": "1010"
+      },
+      {
+       "id": "d",
+       "text": "1100"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A number is magic exactly when it leaves remainder 1 when divided by 9: 1000 = 9 × 111 + 1. The others leave 2: 1 + 0 + 0 + 1 = 2, 1 + 0 + 1 + 0 = 2, 1 + 1 + 0 + 0 = 2."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "How many times does the digit sum have to be taken for 999,999,999,999,999 (fifteen 9s) to reach one digit?",
+     "options": [
+      {
+       "id": "a",
+       "text": "15"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "9"
+      },
+      {
+       "id": "d",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The first sum is 15 × 9 = 135, the second is 1 + 3 + 5 = 9, which is one digit: 2 steps. A digit sum is tiny next to the number, so the recursion is never deep."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "The Gray code of 3 bits is 0, 1, 3, 2, 6, 7, 5, 4. What is the number at index 8 (the ninth) of the Gray code of 4 bits?",
+     "options": [
+      {
+       "id": "a",
+       "text": "8"
+      },
+      {
+       "id": "b",
+       "text": "9"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "12"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The 4-bit code is the 3-bit code, then the same list backwards with 8 added. The ninth number is the first of the second half: the last of the 3-bit code, 4, plus 8: 12."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "For n = 16, a recursion makes 131,071 calls. Which shape is it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One call on n − 1: n + 1 calls"
+      },
+      {
+       "id": "b",
+       "text": "One call on half the size: about log₂ n calls"
+      },
+      {
+       "id": "c",
+       "text": "Two calls on n − 1 at every level: 2ⁿ⁺¹ − 1 calls"
+      },
+      {
+       "id": "d",
+       "text": "Two calls on half the size: 2n − 1 calls"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Two calls on n − 1 give a tree with 1 + 2 + 4 + … + 2ⁿ = 2ⁿ⁺¹ − 1 calls: 131,071 for n = 16. Only 17 of them wait at once, so it is slow without being deep."
+    }
+   ]
+  },
   "redis-data-structures-and-patterns": {
    "title": "Redis data structures and patterns",
    "topic": "caching",
@@ -33584,6 +34025,52 @@
    "solution": "def has_good_pair(nums, target):\n    seen = set()                       # values at earlier positions\n    for x in nums:\n        if target - x in seen:         # its partner came earlier\n            return True\n        seen.add(x)                    # add AFTER the check: i != j\n    return False\n",
    "explanation": "**The idea.** A pair (i, j) with i < j is found while looking at j: its partner `target - nums[j]` must be among the earlier values. A set of the values seen so far answers \"is it there?\" in O(1) on average. Checking before adding the current value is what stops a value pairing with itself, while two equal values at different positions still find each other.\n\n**Complexity.** One pass: O(n) time on average, O(n) extra space for the set. Checking all pairs is O(n²) time and O(1) space: 5 × 10⁹ pair checks for the large tests. Sorting and walking two pointers inwards is O(n log n) time and works too, the trade from lecture 8: memory for time, or time for memory.\n\n**Where it is used.** This is the famous Two Sum in its yes-or-no form. The same \"have I seen the complement?\" idea finds matching transactions that cancel out, pairs of products within a budget, and reconciliation entries that sum to a total.\n\n**Mistakes to avoid.** Adding x to the set before checking, which makes `[5]` with target 10 return `True`. Building the set of all values first and then checking `target - x in seen`, with the same bug. Returning `False` as soon as one x has no partner, instead of after the whole list."
   },
+  "gray-code": {
+   "title": "Gray Code",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/03-problem-solving-foundations-2/07-recursion-2/README.md",
+   "description": "List all numbers of n bits so that each differs from the one before in exactly one bit, by reflecting the list for n - 1 bits.",
+   "related": [
+    {
+     "slug": "subsets",
+     "why": "Another list built from the list for a smaller input, by adding one more choice."
+    },
+    {
+     "slug": "counting-bits",
+     "why": "Counting the bits that differ between two numbers uses the same bit tricks."
+    },
+    {
+     "slug": "reverse-bits",
+     "why": "More work on the bits of a number."
+    },
+    {
+     "slug": "permutations",
+     "why": "Another list of all arrangements, built recursively."
+    }
+   ],
+   "statement": "A **Gray code** of `n` bits is a list of all `2 ** n` numbers from 0 to `2 ** n - 1`, in an order where each number differs from the one before it in exactly **one bit**.\n\nWrite `gray_code(n)` that returns the **reflected** Gray code as a list of whole numbers, built **recursively**: the code for `n - 1` bits, followed by the same list backwards with `2 ** (n - 1)` added to each number. It starts at 0.\n\n- `0 <= n <= 16`. For `n = 0` the answer is `[0]`.\n- Many orders satisfy the one-bit rule, but the answer must be this one.\n\n**Examples**\n\n```python\ngray_code(1)   # [0, 1]\ngray_code(2)   # [0, 1, 3, 2]\ngray_code(3)   # [0, 1, 3, 2, 6, 7, 5, 4]\n```\n\nIn binary the 3-bit code is 000, 001, 011, 010, 110, 111, 101, 100.",
+   "starter": "def gray_code(n):\n    \"\"\"The reflected Gray code of n bits, as a list of numbers.\"\"\"\n    ...\n",
+   "tests": [
+    "assert gray_code(0) == [0]",
+    "assert gray_code(1) == [0, 1]",
+    "assert gray_code(2) == [0, 1, 3, 2]",
+    "assert gray_code(3) == [0, 1, 3, 2, 6, 7, 5, 4]",
+    "assert gray_code(4)[8:] == [12, 13, 15, 14, 10, 11, 9, 8]",
+    "for n in range(0, 13):\n    code = gray_code(n)\n    assert code == [i ^ (i >> 1) for i in range(2 ** n)], f\"n = {n}\"\ncode = gray_code(16)",
+    "assert len(code) == 65536 and len(set(code)) == 65536",
+    "assert all(bin(a ^ b).count(\"1\") == 1 for a, b in zip(code, code[1:])), \"one bit changes at each step\"",
+    "assert code[0] == 0 and code[-1] == 2 ** 15, \"the last number is the top bit alone\"",
+    "assert isinstance(gray_code(2), list)"
+   ],
+   "hints": [
+    "Write the codes for 1, 2 and 3 bits, and look at the 3-bit code: its first four numbers are the 2-bit code. What are the last four?",
+    "The code for `n` bits is the code for `n - 1` bits, then the same list **backwards**, with `2 ** (n - 1)` added to each number. The base case is `n == 0`, which is `[0]`.",
+    "Use `reversed(smaller)` for the second half, and add the new top bit `1 << (n - 1)` only to the second half. A plain copy of the first half in the same order breaks the one-bit rule at the seam."
+   ],
+   "solution": "def gray_code(n):\n    if n == 0:\n        return [0]\n    smaller = gray_code(n - 1)\n    top = 1 << (n - 1)\n    return smaller + [top + x for x in reversed(smaller)]\n",
+   "explanation": "**The idea.** The code for `n` bits is the code for `n - 1` bits, then the same list backwards with the new top bit set. Inside each half neighbours differ by one bit because they do in the smaller code; at the seam the last number of the first half, `x`, meets `x` with the top bit set: one bit. The reflection is what makes the seam work. A plain copy would jump from the last entry to the first one, which can differ in many bits.\n\n**Complexity.** There are 2^n numbers, so O(2^n) time and memory; the recursion is only n deep.\n\n**Another way.** The number at place `i` is `i ^ (i >> 1)`. The tests use that as the reference, and check the structure of the biggest case directly.\n\n**Where it is used.** Position encoders, where only one bit changes between neighbouring positions, and any enumeration in which each step should be a small change.\n\n**Mistakes to avoid.** Copying the list without reversing it. Adding `1 << n` (the wrong top bit) or adding the top bit to the first half. A base case of `[]`, which makes every answer empty. Returning the second half only."
+  },
   "group-anagrams": {
    "title": "Group Anagrams",
    "topic": "arrays-and-hashing",
@@ -33764,6 +34251,59 @@
    ],
    "solution": "import copy\nimport time\n\n\nclass IdempotencyConflict(Exception):\n    \"\"\"Raised when a key that is still remembered is reused for a different request.\"\"\"\n\n\nclass IdempotencyStore:\n    def __init__(self, ttl, clock=time.monotonic):\n        self.ttl = ttl\n        self.clock = clock\n        self._seen = {}                  # key -> (expires_at, the request as it was, the response)\n\n    def run(self, key, request, action):\n        now = self.clock()\n        entry = self._seen.get(key)\n        if entry is not None and now < entry[0]:\n            _, first_request, response = entry\n            if request != first_request:\n                raise IdempotencyConflict(f\"key {key!r} was already used for a different request\")\n            return response              # a retry: replay the first response\n        response = action()              # if this raises, nothing has been stored yet\n        self._seen[key] = (now + self.ttl, copy.deepcopy(request), response)   # a copy: the caller may edit their dict\n        return response\n",
    "explanation": "**The idea.** The client sends a unique key with each request. The first time the server sees a key it does the work and stores the response under that key; any later request with the same key gets the stored response instead of repeating the work. That makes \"retry on timeout\" safe for payments, order creation and anything else with side effects.\n\n**The rules that matter.** (1) Same key, same request: replay. (2) Same key, *different* request: refuse, because the client has a bug and quietly replaying the old answer would hide it (Stripe, for one, answers with an error). To compare, remember the request as it was at the first call, with a copy or a fingerprint such as a hash of its canonical JSON; a caller that edits and resends the same dict would otherwise be compared with itself. (3) A key lives only for a limited time from the first request, so the store does not grow for ever; after that the key is new again. (4) If the action fails, store nothing, so that the client can retry with the same key.\n\n**What this sketch leaves out.** Two requests with the same key that arrive at the same moment can both find nothing and both run. A real system claims the key atomically first (`INSERT ... ON CONFLICT DO NOTHING`, or Redis `SET key value NX EX ttl`), stores an \"in progress\" marker, and makes the second request wait or answer 409. It keeps the key and the response in the same database transaction as the side effect, so a response is never recorded for work that was rolled back, and it deletes expired keys instead of keeping them in memory.\n\n**Complexity.** O(1) per request, plus the cost of copying the request."
+  },
+  "implement-power-function": {
+   "title": "Implement Power Function",
+   "topic": "binary-search-and-sorting",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/07-recursion-2/README.md",
+   "description": "Compute x to the power n, modulo d, with a recursion that halves the exponent: about 60 calls for an exponent of 10**18.",
+   "related": [
+    {
+     "slug": "fast-power",
+     "why": "The same halving of the exponent, with floats and negative powers instead of a modulus."
+    },
+    {
+     "slug": "last-digit-of-a-power",
+     "why": "Another huge power, where only a remainder matters."
+    },
+    {
+     "slug": "power-of-two",
+     "why": "Powers of two and the bits of an exponent."
+    },
+    {
+     "slug": "a-b-and-modulo",
+     "why": "Remainders and what stays the same when you take them."
+    }
+   ],
+   "statement": "Write `power(x, n, d)` that returns `(x ** n) % d`, using a **recursion that halves the exponent**.\n\n- `-10**9 <= x <= 10**9`, `0 <= n <= 10**18`, `1 <= d <= 10**9 + 7`.\n- The answer is in the range `0` to `d - 1`, also for a negative `x`.\n- `power(x, 0, d)` is `1 % d`, so it is `0` when `d` is 1. `power(0, 0, d)` is also `1 % d`.\n- Multiplying `x` by itself `n` times would take 10**18 steps, and `x ** n` has hundreds of millions of digits, so take the remainder after every multiplication.\n\n**Examples**\n\n```python\npower(2, 10, 1000)           # 24\npower(3, 13, 10 ** 9 + 7)    # 1594323\npower(-2, 3, 5)              # 2\npower(7, 0, 1)               # 0\n```\n\nThe recursion needs about log2(n) calls: for n = 10**18 that is about 60.",
+   "starter": "def power(x, n, d):\n    \"\"\"Return (x ** n) % d, halving the exponent at each call.\"\"\"\n    ...\n",
+   "tests": [
+    "assert power(2, 10, 1000) == 24",
+    "assert power(3, 13, 10 ** 9 + 7) == 1594323",
+    "assert power(-2, 3, 5) == 2, \"a negative base still gives a result from 0 to d - 1\"",
+    "assert power(7, 0, 1) == 0, \"1 % 1 is 0\"",
+    "assert power(7, 0, 5) == 1",
+    "assert power(0, 0, 9) == 1",
+    "assert power(0, 5, 9) == 0",
+    "assert power(5, 1, 3) == 2",
+    "assert power(2, 1, 1) == 0",
+    "assert power(10, 2, 7) == 2",
+    "for x in [-9, -2, 0, 1, 2, 3, 10, 123456789]:\n    for n in range(0, 40):\n        for d in [1, 2, 7, 1000, 10 ** 9 + 7]:\n            assert power(x, n, d) == pow(x, n, d), f\"power({x}, {n}, {d})\"\nD = 10 ** 9 + 7",
+    "assert power(2, 10 ** 6, D) == pow(2, 10 ** 6, D)",
+    "assert power(3, 10 ** 12, D) == pow(3, 10 ** 12, D)",
+    "assert power(2, 10 ** 18, D) == 719476260",
+    "assert power(-999999999, 10 ** 18 - 1, D) == pow(-999999999, 10 ** 18 - 1, D), \"an odd exponent of 60 bits\"",
+    "assert power(10 ** 9, 10 ** 18, 10 ** 9) == 0",
+    "assert power(123456789, 987654321987654321, 998244353) == pow(123456789, 987654321987654321, 998244353)"
+   ],
+   "hints": [
+    "Look at `x ** 10`. It is `(x ** 5)` squared. What is `x ** 11` in terms of `x ** 5`? How many calls does it take to get from 10**18 down to 0 if the exponent halves each time?",
+    "The base case is `n == 0`, which gives `1 % d`. Otherwise work out `half = power(x, n // 2, d)` **once**, and the answer is `half * half`, times `x` more when `n` is odd. Take `% d` after each multiplication.",
+    "Asking for the half twice (`power(...) * power(...)`) makes two calls at every level and brings back about n calls. And `1 % d`, not `1`, is the base case: with `d = 1` every answer is 0."
+   ],
+   "solution": "def power(x, n, d):\n    if n == 0:\n        return 1 % d\n    half = power(x, n // 2, d)\n    result = half * half % d\n    if n % 2 == 1:\n        result = result * x % d\n    return result\n",
+   "explanation": "**The idea.** `x ** n` is the square of `x ** (n // 2)`, times `x` when `n` is odd. So the answer for `n` needs the answer for `n // 2`, which needs the one for `n // 4`, and so on, down to `n == 0`: about log2(n) calls. For 10**18 that is 61 calls, against 10**18 for one factor at a time.\n\n**Use the half once.** `half = power(x, n // 2, d)` is worked out once and used twice. Writing `power(x, n // 2, d) * power(x, n // 2, d)` makes two calls at every level, a tree with about n leaves, and the speed is gone.\n\n**The remainder.** `(a * b) % d == ((a % d) * (b % d)) % d`, so every product can be reduced at once and no number grows beyond `d * d`. In Python a negative `x` is fine: `%` with a positive `d` always gives 0 to `d - 1`.\n\n**Complexity.** O(log n) time and O(log n) memory for the frames. Python's built-in `pow(x, n, d)` does the same; write the recursion to know what is behind it.\n\n**Mistakes to avoid.** A base case of `1` instead of `1 % d`, which is wrong when `d` is 1. Forgetting the extra `x` for an odd exponent. Not reducing the product, so the numbers grow as large as `x ** n`. Calling the function twice for the half."
   },
   "integer-square-root": {
    "title": "Integer Square Root",
@@ -33955,6 +34495,54 @@
    ],
    "solution": "def is_identity(matrix):\n    n = len(matrix)\n    for i in range(n):\n        for j in range(n):\n            expected = 1 if i == j else 0\n            if matrix[i][j] != expected:\n                return False          # stop at the first wrong cell\n    return True\n",
    "explanation": "**The idea.** Each cell has exactly one correct value: 1 on the diagonal (`i == j`), 0 off it. Walk every cell and stop at the first one that is wrong.\n\n**Complexity.** O(n²) time in the worst case (a real identity must be checked completely), and often far less, because a wrong cell stops the walk. O(1) extra space. As with the lower triangular check, n² is the size of the input, so this is linear in what you were given.\n\n**A shortcut that wastes memory.** Building `[[1 if i == j else 0 ...]]` and comparing with `==` is correct, but it creates a second n × n matrix: O(n²) extra space for nothing. Comparing cell by cell keeps it O(1).\n\n**Mistakes to avoid.** Checking only the diagonal (all ones is not the identity) or only the off-diagonal cells (all zeros is not either). Checking only above the diagonal and forgetting the cells below it."
+  },
+  "is-magic": {
+   "title": "Is magic?",
+   "topic": "math-and-bits",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/07-recursion-2/README.md",
+   "description": "Add the digits of a number again and again until one digit is left, and say whether that digit is 1: a recursion on the digit sum.",
+   "related": [
+    {
+     "slug": "sum-of-digits",
+     "why": "The digit sum that this problem repeats until one digit is left."
+    },
+    {
+     "slug": "a-b-and-modulo",
+     "why": "Remainders: a number and its digit sum leave the same remainder when divided by 9."
+    },
+    {
+     "slug": "mod-string",
+     "why": "Working through the digits of a big number one at a time."
+    }
+   ],
+   "statement": "A number is **magic** if adding its digits, then adding the digits of the result, and so on until one digit is left, ends in 1.\n\nWrite `is_magic(n)` that returns `True` if `n` is magic and `False` if it is not. Write it as a **recursion**: a base case for a number of one digit, and a recursive case that calls `is_magic` on the sum of the digits.\n\n- `1 <= n <= 10**18`.\n- Return a `bool`.\n\n**Examples**\n\n```python\nis_magic(83557)  # True: 28, then 10, then 1\nis_magic(99)     # False: 18, then 9\nis_magic(10)     # True: 10, then 1\nis_magic(1)      # True: one digit, and it is 1\n```\n\nFor 83557 the chain is 8 + 3 + 5 + 5 + 7 = 28, then 2 + 8 = 10, then 1 + 0 = 1. The chain is always short, because the sum of the digits of a number is tiny next to the number.",
+   "starter": "def is_magic(n):\n    \"\"\"True if adding the digits again and again ends in 1.\"\"\"\n    ...\n",
+   "tests": [
+    "assert is_magic(83557) is True",
+    "assert is_magic(99) is False",
+    "assert is_magic(10) is True",
+    "assert is_magic(1) is True",
+    "assert is_magic(2) is False, \"one digit, and not 1\"",
+    "assert is_magic(9) is False",
+    "assert is_magic(19) is True",
+    "assert is_magic(1729) is True",
+    "assert is_magic(100) is True",
+    "assert is_magic(999) is False",
+    "for n in range(1, 3000):\n    assert is_magic(n) == (n % 9 == 1), f\"is_magic({n})\"",
+    "assert is_magic(10 ** 18) is True, \"a 19-digit number\"",
+    "assert is_magic(10 ** 18 - 1) is False",
+    "assert is_magic(123456789123456789) is False",
+    "assert is_magic(1000000000000000009) is True",
+    "assert isinstance(is_magic(5), bool)"
+   ],
+   "hints": [
+    "Follow `83557` by hand: add its digits, then add the digits of the answer. When does it stop, and what decides the result?",
+    "The base case is a number of one digit: it is magic only if it is 1. For any other number, the answer is the answer for the sum of its digits, which is a smaller number.",
+    "You need the sum of the digits of a number. Write it as a helper (its own recursion is `n % 10` plus the sum for `n // 10`), and remember to `return` the result of the recursive call."
+   ],
+   "solution": "def is_magic(n):\n    def digit_sum(m):\n        if m < 10:\n            return m\n        return m % 10 + digit_sum(m // 10)\n\n    if n < 10:\n        return n == 1\n    return is_magic(digit_sum(n))\n",
+   "explanation": "**The idea.** The answer for `n` is the answer for the sum of its digits, a smaller number, until one digit is left. That digit is magic only if it is 1, which is the base case.\n\n**The depth.** The sum of the digits of a number is tiny next to the number (at most 9 times its number of digits), so the chain is short: for every n below 100,000 it takes at most 3 steps, and for a 19-digit number about 3 or 4. This recursion is nowhere near the stack limit.\n\n**A shortcut.** A number and the sum of its digits leave the same remainder when divided by 9, so for n > 0 the single digit left (the digital root) is `1 + (n - 1) % 9`, and `n` is magic exactly when `n % 9 == 1`. The tests check the recursion against that formula for every n below 3,000. In an interview, give the recursion first and the formula after, with the reason.\n\n**Complexity.** One digit sum costs O(number of digits) and there are a handful of steps, so O(log n) time and O(log n) memory for the frames of the digit sum.\n\n**Mistakes to avoid.** A base case that accepts any digit, or only 9. Stopping after one digit sum, which gives the wrong answer for 83557 (28 is not 1). Recursing on `n - 1`, which is far too deep. Forgetting `return` in front of the recursive call."
   },
   "is-prime": {
    "title": "Is It Prime?",
@@ -34403,6 +34991,54 @@
    ],
    "solution": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef kth_smallest(root, k):\n    stack = []                       # nodes whose left subtree we are still walking down\n    node = root\n    while stack or node is not None:\n        while node is not None:      # go as far left as possible\n            stack.append(node)\n            node = node.left\n        node = stack.pop()           # the next value in sorted order\n        k -= 1\n        if k == 0:\n            return node.val\n        node = node.right\n",
    "explanation": "**The idea.** A binary search tree is sorted by construction: visiting a node's left subtree, then the node, then its right subtree (an *in-order* traversal) produces the values in ascending order. So the k-th node visited is the k-th smallest value. Count the nodes as you visit them and stop as soon as the counter reaches `k`.\n\n**Iteratively.** Keep a stack of the nodes whose left subtrees you are still walking down: push nodes while going left, pop one (that is the next value in order), count it, then move to its right child. A recursive helper or a generator does the same. Counting from 1 rather than 0 is the usual off-by-one.\n\n**Complexity.** O(h + k) time, where h is the height of the tree (you walk down h levels to reach the smallest value, then take k steps), and O(h) space for the stack. Collecting all the values into a list and indexing it is simpler, but always costs O(n) time and space. Follow-up: if the tree changes often and you must answer many k-th queries, store in every node how many nodes its left subtree has; each query then follows a single path down in O(h)."
+  },
+  "kth-symbol": {
+   "title": "Kth Symbol",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/03-problem-solving-foundations-2/07-recursion-2/README.md",
+   "description": "Row 1 is 0, and each 0 becomes 01 and each 1 becomes 10 in the next row: find the kth symbol of row n without building the row, by asking its parent.",
+   "related": [
+    {
+     "slug": "counting-bits",
+     "why": "The symbol is the parity of the 1 bits of k - 1, so bit counting is the shortcut."
+    },
+    {
+     "slug": "number-of-1-bits",
+     "why": "Counting the 1 bits of a number, the other way to the same answer."
+    },
+    {
+     "slug": "find-fibonacci-i",
+     "why": "Another recursion, with two calls instead of one."
+    },
+    {
+     "slug": "implement-power-function",
+     "why": "Another recursion that works with a size that is far too large to build."
+    }
+   ],
+   "statement": "Row 1 is `0`. In each next row, every `0` becomes `01` and every `1` becomes `10`:\n\n```\nrow 1: 0\nrow 2: 01\nrow 3: 0110\nrow 4: 01101001\n```\n\nWrite `kth_symbol(n, k)` that returns the symbol at place `k` of row `n` as the number `0` or `1`. Places count from 1.\n\n- `1 <= n <= 500` and `1 <= k <= 2 ** (n - 1)`, so row `n` has `2 ** (n - 1)` symbols: far too many to build for a large `n`.\n- Write it as a **recursion** that asks the place above, one row at a time.\n\n**Examples**\n\n```python\nkth_symbol(1, 1)   # 0\nkth_symbol(2, 2)   # 1\nkth_symbol(4, 6)   # 0\nkth_symbol(4, 5)   # 1\n```\n\nEach symbol of a row has two children in the row below it, at places `2p - 1` and `2p`.",
+   "starter": "def kth_symbol(n, k):\n    \"\"\"The symbol (0 or 1) at place k of row n.\"\"\"\n    ...\n",
+   "tests": [
+    "assert kth_symbol(1, 1) == 0",
+    "assert kth_symbol(2, 1) == 0",
+    "assert kth_symbol(2, 2) == 1",
+    "assert kth_symbol(3, 3) == 1",
+    "assert kth_symbol(4, 6) == 0",
+    "assert kth_symbol(4, 5) == 1",
+    "rows = [\"0\"]\nfor _ in range(11):\n    rows.append(\"\".join(\"01\" if c == \"0\" else \"10\" for c in rows[-1]))\nfor n, text in enumerate(rows, start=1):\n    for k, symbol in enumerate(text, start=1):\n        assert kth_symbol(n, k) == int(symbol), f\"row {n}, place {k}\"",
+    "assert kth_symbol(30, 1) == 0",
+    "assert kth_symbol(30, 2 ** 29) == bin(2 ** 29 - 1).count(\"1\") % 2",
+    "assert kth_symbol(30, 1000000) == bin(999999).count(\"1\") % 2",
+    "for n in [20, 60, 200, 500]:\n    for k in [1, 2, 3, 2 ** (n - 1), 2 ** (n - 1) - 1, 2 ** (n - 2) + 1, 12345678901234567 % 2 ** (n - 1) + 1]:\n        assert kth_symbol(n, k) == bin(k - 1).count(\"1\") % 2, f\"row {n}, place {k}\"",
+    "assert isinstance(kth_symbol(5, 7), int)"
+   ],
+   "hints": [
+    "Write rows 1 to 4. Where in row 3 does the 6th symbol of row 4 come from? Which two places of row 4 came from place 3 of row 3?",
+    "Place `p` of a row has its children at places `2p - 1` and `2p` of the next row. So place `k` of row `n` came from place `(k + 1) // 2` of row `n - 1`. Row 1 is `0`.",
+    "An odd `k` is the first child, `01` or `10`, so it has the parent's symbol; an even `k` is the second child, so it has the other symbol: `1 - parent`."
+   ],
+   "solution": "def kth_symbol(n, k):\n    if n == 1:\n        return 0\n    parent = kth_symbol(n - 1, (k + 1) // 2)\n    if k % 2 == 1:\n        return parent\n    return 1 - parent\n",
+   "explanation": "**The idea.** Do not build the row. Place `k` of row `n` came from place `(k + 1) // 2` of row `n - 1`: an odd place is the first child, which has the parent's symbol (`0` became `01`, `1` became `10`), and an even place is the second child, which has the other symbol. Ask the parent, then keep or flip its answer.\n\n**Complexity.** `n` calls and O(n) memory for the frames, against 2^(n-1) symbols to build. With n up to 500 the recursion is at most 500 deep, under Python's default limit of 1,000.\n\n**A shortcut.** Going to the parent drops the last bit of `k - 1`, and the symbol flips when that bit is 1, so the answer is the parity of the number of 1 bits of `k - 1`: `bin(k - 1).count(\"1\") % 2`. This is the Thue-Morse sequence. The tests use it as the reference for big rows.\n\n**Where it is used.** A structure defined by a rule that grows it, where one place has to be read without growing the whole structure.\n\n**Mistakes to avoid.** Using `k // 2` for the parent, which is off by one for odd `k`. Flipping for the odd place and keeping for the even one. Asking the same row again (`n` instead of `n - 1`), which never reaches the base case. Building the rows, which is far too much memory for n = 60."
   },
   "kv-cache-memory": {
    "title": "KV Cache Memory Math",

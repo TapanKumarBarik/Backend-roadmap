@@ -1,0 +1,51 @@
+// Mutants for the SDE Program's track 03, lecture 23 problems (scripts/dev/problem-sources/sde-03-07-recursion-2.py).
+// Each is [name, text found exactly once in the solution, what it becomes]; every one must fail some test. A mutant that never stops is caught by the
+// recursion limit (a RecursionError), not by a timeout, which is a fast and honest failure here.
+export default {
+  'is-magic': [
+    ['one digit: any digit is magic', 'return n == 1', 'return True'],
+    ['the base case is 9', 'return n == 1', 'return n == 9'],
+    ['stops after one digit sum', 'return is_magic(digit_sum(n))', 'return digit_sum(n) == 1'],
+    ['multiplies the digits', 'return m % 10 + digit_sum(m // 10)', 'return m % 10 * digit_sum(m // 10)'],
+    ['two-digit numbers are base cases', 'if n < 10:\n        return n == 1', 'if n < 100:\n        return n == 1'],
+    ['the last digit is lost', 'return m % 10 + digit_sum(m // 10)', 'return digit_sum(m // 10)'],
+    ['recurses on n - 1', 'return is_magic(digit_sum(n))', 'return is_magic(n - 1)'],
+    ['cuts two digits at a time', 'return m % 10 + digit_sum(m // 10)', 'return m % 10 + digit_sum(m // 100)'],
+    ['the result of the call is dropped', 'return is_magic(digit_sum(n))', 'is_magic(digit_sum(n))'],
+    ['counts the digits', 'return m % 10 + digit_sum(m // 10)', 'return 1 + digit_sum(m // 10)'],
+  ],
+  'implement-power-function': [
+    ['the base case is 1, wrong for d = 1', 'return 1 % d', 'return 1'],
+    ['the base case is 0', 'return 1 % d', 'return 0'],
+    ['the product is not reduced', 'result = half * half % d', 'result = half * half'],
+    ['the extra factor is not reduced', 'result = result * x % d', 'result = result * x'],
+    ['the extra factor is for even exponents', 'if n % 2 == 1:', 'if n % 2 == 0:'],
+    ['no extra factor for an odd exponent', 'if n % 2 == 1:', 'if n % 2 == 5:'],
+    ['multiplies the half by x', 'result = half * half % d', 'result = half * x % d'],
+    ['the exponent shrinks by one', 'half = power(x, n // 2, d)', 'half = power(x, n - 1, d)'],
+    ['rounds the half up: never reaches the base case', 'half = power(x, n // 2, d)', 'half = power(x, (n + 1) // 2, d)'],
+    ['adds instead of multiplying', 'result = half * half % d', 'result = (half + half) % d'],
+  ],
+  'kth-symbol': [
+    ['row 1 is 1', 'return 0', 'return 1'],
+    ['the parent place is k // 2', '(k + 1) // 2', 'k // 2'],
+    ['always keeps the parent', 'return 1 - parent', 'return parent'],
+    ['always flips an odd place', 'if k % 2 == 1:\n        return parent', 'if k % 2 == 1:\n        return 1 - parent'],
+    ['the parity is the wrong way round', 'if k % 2 == 1:', 'if k % 2 == 0:'],
+    ['asks the same row: never reaches row 1', 'kth_symbol(n - 1,', 'kth_symbol(n,'],
+    ['asks the place k - 1', '(k + 1) // 2', 'k - 1'],
+    ['the parent is two rows up', 'kth_symbol(n - 1,', 'kth_symbol(n - 2,'],
+    ['the flip gives 2 for a parent of 1', 'return 1 - parent', 'return parent + 1'],
+  ],
+  'gray-code': [
+    ['a plain copy, not a reflection', 'for x in reversed(smaller)', 'for x in smaller'],
+    ['the wrong top bit', 'top = 1 << (n - 1)', 'top = 1 << n'],
+    ['the base case is empty', 'return [0]', 'return []'],
+    ['no top bit', 'top + x', 'x'],
+    ['the second half only', 'return smaller + [top + x for x in reversed(smaller)]', 'return [top + x for x in reversed(smaller)]'],
+    ['the top bit goes on the first half', 'return smaller + [top + x for x in reversed(smaller)]', 'return [top + x for x in smaller] + list(reversed(smaller))'],
+    ['asks two bits fewer', 'gray_code(n - 1)', 'gray_code(n - 2)'],
+    ['adds the top bit to the first half and not the second', 'return smaller + [top + x for x in reversed(smaller)]', 'return [x + top for x in smaller] + [x for x in reversed(smaller)]'],
+    ['the base case is the list [1]', 'if n == 0:\n        return [0]', 'if n == 0:\n        return [1]'],
+  ],
+};

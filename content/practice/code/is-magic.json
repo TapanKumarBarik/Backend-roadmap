@@ -1,0 +1,48 @@
+{
+  "title": "Is magic?",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/07-recursion-2/README.md",
+  "description": "Add the digits of a number again and again until one digit is left, and say whether that digit is 1: a recursion on the digit sum.",
+  "related": [
+    {
+      "slug": "sum-of-digits",
+      "why": "The digit sum that this problem repeats until one digit is left."
+    },
+    {
+      "slug": "a-b-and-modulo",
+      "why": "Remainders: a number and its digit sum leave the same remainder when divided by 9."
+    },
+    {
+      "slug": "mod-string",
+      "why": "Working through the digits of a big number one at a time."
+    }
+  ],
+  "statement": "A number is **magic** if adding its digits, then adding the digits of the result, and so on until one digit is left, ends in 1.\n\nWrite `is_magic(n)` that returns `True` if `n` is magic and `False` if it is not. Write it as a **recursion**: a base case for a number of one digit, and a recursive case that calls `is_magic` on the sum of the digits.\n\n- `1 <= n <= 10**18`.\n- Return a `bool`.\n\n**Examples**\n\n```python\nis_magic(83557)  # True: 28, then 10, then 1\nis_magic(99)     # False: 18, then 9\nis_magic(10)     # True: 10, then 1\nis_magic(1)      # True: one digit, and it is 1\n```\n\nFor 83557 the chain is 8 + 3 + 5 + 5 + 7 = 28, then 2 + 8 = 10, then 1 + 0 = 1. The chain is always short, because the sum of the digits of a number is tiny next to the number.",
+  "starter": "def is_magic(n):\n    \"\"\"True if adding the digits again and again ends in 1.\"\"\"\n    ...\n",
+  "tests": [
+    "assert is_magic(83557) is True",
+    "assert is_magic(99) is False",
+    "assert is_magic(10) is True",
+    "assert is_magic(1) is True",
+    "assert is_magic(2) is False, \"one digit, and not 1\"",
+    "assert is_magic(9) is False",
+    "assert is_magic(19) is True",
+    "assert is_magic(1729) is True",
+    "assert is_magic(100) is True",
+    "assert is_magic(999) is False",
+    "for n in range(1, 3000):\n    assert is_magic(n) == (n % 9 == 1), f\"is_magic({n})\"",
+    "assert is_magic(10 ** 18) is True, \"a 19-digit number\"",
+    "assert is_magic(10 ** 18 - 1) is False",
+    "assert is_magic(123456789123456789) is False",
+    "assert is_magic(1000000000000000009) is True",
+    "assert isinstance(is_magic(5), bool)"
+  ],
+  "hints": [
+    "Follow `83557` by hand: add its digits, then add the digits of the answer. When does it stop, and what decides the result?",
+    "The base case is a number of one digit: it is magic only if it is 1. For any other number, the answer is the answer for the sum of its digits, which is a smaller number.",
+    "You need the sum of the digits of a number. Write it as a helper (its own recursion is `n % 10` plus the sum for `n // 10`), and remember to `return` the result of the recursive call."
+  ],
+  "solution": "def is_magic(n):\n    def digit_sum(m):\n        if m < 10:\n            return m\n        return m % 10 + digit_sum(m // 10)\n\n    if n < 10:\n        return n == 1\n    return is_magic(digit_sum(n))\n",
+  "explanation": "**The idea.** The answer for `n` is the answer for the sum of its digits, a smaller number, until one digit is left. That digit is magic only if it is 1, which is the base case.\n\n**The depth.** The sum of the digits of a number is tiny next to the number (at most 9 times its number of digits), so the chain is short: for every n below 100,000 it takes at most 3 steps, and for a 19-digit number about 3 or 4. This recursion is nowhere near the stack limit.\n\n**A shortcut.** A number and the sum of its digits leave the same remainder when divided by 9, so for n > 0 the single digit left (the digital root) is `1 + (n - 1) % 9`, and `n` is magic exactly when `n % 9 == 1`. The tests check the recursion against that formula for every n below 3,000. In an interview, give the recursion first and the formula after, with the reason.\n\n**Complexity.** One digit sum costs O(number of digits) and there are a handful of steps, so O(log n) time and O(log n) memory for the frames of the digit sum.\n\n**Mistakes to avoid.** A base case that accepts any digit, or only 9. Stopping after one digit sum, which gives the wrong answer for 83557 (28 is not 1). Recursing on `n - 1`, which is far too deep. Forgetting `return` in front of the recursive call."
+}

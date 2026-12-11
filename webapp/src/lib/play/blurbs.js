@@ -57,5 +57,8 @@ export const BLURBS = {
   'palindrome-centres': 'Find the longest palindromic substring by growing outward from each of the 2n - 1 centres, every character and every gap between two, and keeping the first longest.',
   'call-trace': 'Step through the calls and returns of a recursive function, factorial, a digit sum or Fibonacci, and watch the stack of waiting calls grow to the base case and shrink back as each call returns.',
   'fib-repeats': 'Choose which Fibonacci number to find and see how many calls plain recursion makes, how often the same value is asked for again, and how few calls it takes when each answer is written down the first time.',
+  'power-steps': 'Choose an exponent and see how many calls x to the power n takes one factor at a time, by halving the exponent, and by halving it but asking for the half twice, with the exponents the halving visits.',
+  'kth-path': 'Pick a row and a place and step through the kth symbol of the grammar 0 to 01, 1 to 10: each call asks the place above it, row 1 answers 0, and the answers come back down, kept for an odd place and flipped for an even one.',
+  'gray-reflect': 'Build the Gray code level by level: the list of the level before, the same list backwards, then a leading 0 on the first half and a leading 1 on the second, so the seam differs in one bit.',
   'window-counts': 'Slide a window along a list and keep a map of how often each number is in it: add the number that enters, remove the one that leaves, delete a key at 0, and the size of the map is the answer.'
 };

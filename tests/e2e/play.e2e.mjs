@@ -666,3 +666,67 @@ test('lecture 22: factorial(4) holds five frames and returns 24, digit_sum(1729)
   assert.deepEqual(await meters(repeats), ['832,040', '2,692,537', '59', '45,636']);
   await context.close();
 });
+
+test('lecture 23: halving an exponent makes 11 calls for 1,000 against 1,001, the kth symbol of row 4 place 6 is 0 after 4 calls, and the Gray code of 3 bits is 000 001 011 010 110 111 101 100', async () => {
+  const { context, page } = await open();
+  const meters = (figure) => figure.locator('.ar__meter .ar__n').allInnerTexts();
+
+  const power = await piece(page, 'power-steps');
+  assert.deepEqual(await meters(power), ['1,001', '11', '2,047', '91'], 'n = 1,000: one factor at a time, halving, the half asked for twice, how many times fewer');
+  assert.deepEqual(await power.locator('.rs__chip').allInnerTexts(), ['1,000', '500', '250', '125', '62', '31', '15', '7', '3', '1', '0']);
+  assert.equal(await power.locator('.rs__chip.is-hit').count(), 6, 'the odd exponents: 125, 31, 15, 7, 3 and 1');
+  await power.getByRole('button', { name: '10', exact: true }).click();
+  assert.deepEqual(await meters(power), ['11', '5', '31', '2'], 'the lecture prints 11, 5 and 31 for n = 10');
+  assert.deepEqual(await power.locator('.rs__chip').allInnerTexts(), ['10', '5', '2', '1', '0']);
+  await power.locator('input.lec-input').fill('500');
+  assert.deepEqual(await meters(power), ['501', '10', '1,023', '50'], 'and 501, 10 and 1,023 for n = 500');
+  await power.getByRole('button', { name: '1,000,000', exact: true }).click();
+  assert.deepEqual(await meters(power), ['1,000,001', '21', '2,097,151', '47,619']);
+  await power.getByRole('button', { name: '1,000,000,000,000,000', exact: true }).click();
+  assert.deepEqual(await meters(power), ['1,000,000,000,000,001', '51', '2,251,799,813,685,247', '19,607,843,137,255'], 'a quadrillion takes 51 calls, not a quadrillion');
+  assert.ok((await power.locator('.rs__chip').count()) <= 9, 'a long chain is shortened');
+  assert.match(await power.locator('.rs__note').innerText(), /50 halvings, and the base case/);
+
+  const kth = await piece(page, 'kth-path');
+  assert.match(await kth.locator('.lec-step__caption').innerText(), /Which symbol is at place 6 of row 4\?/);
+  for (let i = 0; i < 3; i += 1) await kth.getByRole('button', { name: 'Next →' }).click();
+  assert.match(await kth.locator('.lec-step__caption').innerText(), /Place 2 of row 2 came from place 1 of row 1: \(2 \+ 1\) \/\/ 2\. It asks that place\./);
+  assert.deepEqual(await kth.locator('.rs__sym.is-path').allInnerTexts(), ['?', '?', '?'], 'the places on the way are questions until the answers come back');
+  assert.match(await finish(page, kth), /Place 6 of row 4 is 0, found in 4 calls and without building a row\./);
+  assert.deepEqual(await meters(kth), ['4', '0']);
+  assert.deepEqual(await kth.locator('.rs__sym.is-known').allInnerTexts(), ['0', '1', '1', '0'], 'the symbols on the way: row 1 is 0, place 2 of row 2 is 1, place 3 of row 3 is 1, place 6 of row 4 is 0');
+  await kth.getByRole('button', { name: '5', exact: true }).first().click();
+  await kth.locator('.lec-controls input.lec-input').fill('11');
+  assert.equal(await kth.locator('.rs__row').count(), 5, 'five rows');
+  assert.match(await finish(page, kth), /Place 11 of row 5 is 0, found in 5 calls/);
+
+  const gray = await piece(page, 'gray-reflect');
+  assert.match(await finish(page, gray), /no two neighbours differ in more than one/);
+  assert.deepEqual(await gray.locator('.rs__code').allInnerTexts(), ['000', '001', '011', '010', '110', '111', '101', '100']);
+  assert.deepEqual(await meters(gray), ['8', '1']);
+  assert.equal(await gray.locator('.rs__code.is-seam').count(), 2, 'the two numbers at the seam');
+  await gray.locator('.lec-step__stage').focus();
+  await page.keyboard.press('Home');
+  for (let i = 0; i < 5; i += 1) await gray.getByRole('button', { name: 'Next →' }).click();
+  assert.match(await gray.locator('.lec-step__caption').innerText(), /Write the same list backwards after it\. The two numbers at the seam are now the same number/);
+  assert.deepEqual(await gray.locator('.rs__code').allInnerTexts(), ['0', '1', '1', '0']);
+  await gray.getByRole('button', { name: '4', exact: true }).click();
+  await finish(page, gray);
+  assert.deepEqual((await gray.locator('.rs__code').allInnerTexts()).slice(8), ['1100', '1101', '1111', '1110', '1010', '1011', '1001', '1000']);
+  assert.deepEqual(await meters(gray), ['16', '1']);
+  await context.close();
+});
+
+test('lecture 23 on a phone: five rows of the grammar, 16 symbols across, fit the screen', async () => {
+  const { context, page } = await open(390, 844);
+  const kth = await piece(page, 'kth-path');
+  await kth.getByRole('button', { name: '5', exact: true }).first().click();
+  const fits = await kth.evaluate((el) => {
+    const rows = [...el.querySelectorAll('.rs__syms')];
+    const frame = el.getBoundingClientRect();
+    return { widest: Math.max(...rows.map((r) => r.getBoundingClientRect().right)), right: frame.right, scrolls: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+  });
+  assert.ok(fits.widest <= fits.right, `the longest row ends at ${fits.widest}px, the frame at ${fits.right}px`);
+  assert.equal(fits.scrolls, false, 'the page does not scroll sideways');
+  await context.close();
+});

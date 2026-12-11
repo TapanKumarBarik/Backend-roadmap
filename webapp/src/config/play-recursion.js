@@ -1,4 +1,4 @@
-// The words of the pieces of Recursion 1 (lecture 22). Kept apart from the other groups so that the first piece a reader opens loads only the words of its own group.
+// The words of the pieces of Recursion 1 and 2 (lectures 22 and 23). Kept apart from the other groups so that the first piece a reader opens loads only the words of its own group.
 
 const fmt = (n) => n.toLocaleString('en-US');
 
@@ -47,5 +47,54 @@ export const PLAY_RECURSION = {
       return `Plain recursion calls the function ${fmt(run.plain)} times for fib(${n}). fib(1) alone is asked for ${fmt(worst)} times. Writing each answer down the first time makes it ${fmt(run.memo)} calls.`;
     },
     ratio: (run) => (run.memo ? fmt(Math.round(run.plain / run.memo)) : '1')
+  },
+
+  // a playground: how many calls x^n takes by peeling one factor off, by halving the exponent, and by halving it but asking for the half twice (lecture 23)
+  power: {
+    n: 'The exponent (n)',
+    tryN: 'Try an exponent',
+    presets: [10, 100, 1000, 1000000, 1000000000, 1000000000000000],
+    meters: { peel: 'calls, one factor at a time', halve: 'calls, halving the exponent', twice: 'calls, the half asked for twice', ratio: 'times fewer calls by halving' },
+    chainLabel: 'The exponents the halving visits (an odd one needs one more multiplication)',
+    chip: (k) => fmt(k),
+    more: (count) => `${fmt(count)} more`,
+    summary: (r) => {
+      if (r.n === 0) return 'x to the power 0 is 1: the base case, one call.';
+      return `Taking one factor off at a time makes ${fmt(r.peel)} calls, all waiting at once. Halving the exponent makes ${fmt(r.halve)}: ${fmt(r.bits)} halvings, and the base case. Asking for the half twice at every level makes ${fmt(r.twice)}: about twice as many calls as the exponent.`;
+    },
+    ratio: (r) => fmt(Math.round(r.peel / r.halve))
+  },
+
+  // a step-through: the kth symbol of a row of the grammar 0 -> 01, 1 -> 10, found by asking the parent in the row above (lecture 23)
+  kth: {
+    rows: 'The rows (n)',
+    rowsLabel: (n) => `${n} rows`,
+    k: 'The place in the last row (k)',
+    tryK: 'Try a place',
+    unit: 'Step',
+    rowLabel: (row) => `row ${row}`,
+    unknown: '?',
+    meters: { calls: 'calls so far', answer: 'the kth symbol' },
+    notYet: 'not yet',
+    start: (n, k) => `Which symbol is at place ${k} of row ${n}? The program does not build the rows (the ones drawn here are only for you to check against). It asks the place above, until row 1. Step through to watch.`,
+    ask: (s) => `Place ${s.place} of row ${s.row} came from place ${Math.floor((s.place + 1) / 2)} of row ${s.row - 1}: (${s.place} + 1) // 2. It asks that place.`,
+    base: (s) => `Row 1 is just 0, so place ${s.place} of row 1 answers 0 at once. Now the answers come back down.`,
+    answer: (s) => `Place ${s.place} of row ${s.row} is ${s.place % 2 === 1 ? 'odd' : 'even'}, so it is the ${s.place % 2 === 1 ? 'first' : 'second'} child of its parent, ${s.parent}: ${s.flipped ? `the other symbol, ${s.symbol}` : `the same symbol, ${s.symbol}`}.`,
+    done: (s, run) => `Place ${run.k} of row ${run.n} is ${s.symbol}, found in ${run.calls} calls and without building a row.`
+  },
+
+  // a step-through: the Gray code of n bits, built from the code of n - 1 bits by reflecting it (lecture 23)
+  gray: {
+    n: 'The number of bits (n)',
+    tryN: 'Try a size',
+    unit: 'Step',
+    listLabel: 'The list so far, in binary',
+    none: '(no bits yet)',
+    key: { old: 'the list of the level before', mirror: 'the same list backwards', seam: 'the two numbers at the seam' },
+    meters: { count: 'numbers in the list', changed: 'most bits that change between neighbours' },
+    start: (n) => `The Gray code of 0 bits has one number, 0, which has no bits. Each level makes the code for one more bit out of the code for one bit fewer. Step through ${n} levels to watch.`,
+    copy: (s) => `Level ${s.level} starts from the code for ${s.level - 1} bit${s.level === 2 ? '' : 's'}: ${s.list.length} number${s.list.length === 1 ? '' : 's'}.`,
+    reflect: () => `Write the same list backwards after it. The two numbers at the seam are now the same number, so nothing changes between them.`,
+    prefix: () => `Give the first half a leading 0 and the reflected half a leading 1. At the seam the two numbers now differ only in that new bit, and no two neighbours differ in more than one.`
   }
 };

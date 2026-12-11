@@ -1,0 +1,46 @@
+{
+  "title": "Gray Code",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/07-recursion-2/README.md",
+  "description": "List all numbers of n bits so that each differs from the one before in exactly one bit, by reflecting the list for n - 1 bits.",
+  "related": [
+    {
+      "slug": "subsets",
+      "why": "Another list built from the list for a smaller input, by adding one more choice."
+    },
+    {
+      "slug": "counting-bits",
+      "why": "Counting the bits that differ between two numbers uses the same bit tricks."
+    },
+    {
+      "slug": "reverse-bits",
+      "why": "More work on the bits of a number."
+    },
+    {
+      "slug": "permutations",
+      "why": "Another list of all arrangements, built recursively."
+    }
+  ],
+  "statement": "A **Gray code** of `n` bits is a list of all `2 ** n` numbers from 0 to `2 ** n - 1`, in an order where each number differs from the one before it in exactly **one bit**.\n\nWrite `gray_code(n)` that returns the **reflected** Gray code as a list of whole numbers, built **recursively**: the code for `n - 1` bits, followed by the same list backwards with `2 ** (n - 1)` added to each number. It starts at 0.\n\n- `0 <= n <= 16`. For `n = 0` the answer is `[0]`.\n- Many orders satisfy the one-bit rule, but the answer must be this one.\n\n**Examples**\n\n```python\ngray_code(1)   # [0, 1]\ngray_code(2)   # [0, 1, 3, 2]\ngray_code(3)   # [0, 1, 3, 2, 6, 7, 5, 4]\n```\n\nIn binary the 3-bit code is 000, 001, 011, 010, 110, 111, 101, 100.",
+  "starter": "def gray_code(n):\n    \"\"\"The reflected Gray code of n bits, as a list of numbers.\"\"\"\n    ...\n",
+  "tests": [
+    "assert gray_code(0) == [0]",
+    "assert gray_code(1) == [0, 1]",
+    "assert gray_code(2) == [0, 1, 3, 2]",
+    "assert gray_code(3) == [0, 1, 3, 2, 6, 7, 5, 4]",
+    "assert gray_code(4)[8:] == [12, 13, 15, 14, 10, 11, 9, 8]",
+    "for n in range(0, 13):\n    code = gray_code(n)\n    assert code == [i ^ (i >> 1) for i in range(2 ** n)], f\"n = {n}\"\ncode = gray_code(16)",
+    "assert len(code) == 65536 and len(set(code)) == 65536",
+    "assert all(bin(a ^ b).count(\"1\") == 1 for a, b in zip(code, code[1:])), \"one bit changes at each step\"",
+    "assert code[0] == 0 and code[-1] == 2 ** 15, \"the last number is the top bit alone\"",
+    "assert isinstance(gray_code(2), list)"
+  ],
+  "hints": [
+    "Write the codes for 1, 2 and 3 bits, and look at the 3-bit code: its first four numbers are the 2-bit code. What are the last four?",
+    "The code for `n` bits is the code for `n - 1` bits, then the same list **backwards**, with `2 ** (n - 1)` added to each number. The base case is `n == 0`, which is `[0]`.",
+    "Use `reversed(smaller)` for the second half, and add the new top bit `1 << (n - 1)` only to the second half. A plain copy of the first half in the same order breaks the one-bit rule at the seam."
+  ],
+  "solution": "def gray_code(n):\n    if n == 0:\n        return [0]\n    smaller = gray_code(n - 1)\n    top = 1 << (n - 1)\n    return smaller + [top + x for x in reversed(smaller)]\n",
+  "explanation": "**The idea.** The code for `n` bits is the code for `n - 1` bits, then the same list backwards with the new top bit set. Inside each half neighbours differ by one bit because they do in the smaller code; at the seam the last number of the first half, `x`, meets `x` with the top bit set: one bit. The reflection is what makes the seam work. A plain copy would jump from the last entry to the first one, which can differ in many bits.\n\n**Complexity.** There are 2^n numbers, so O(2^n) time and memory; the recursion is only n deep.\n\n**Another way.** The number at place `i` is `i ^ (i >> 1)`. The tests use that as the reference, and check the structure of the biggest case directly.\n\n**Where it is used.** Position encoders, where only one bit changes between neighbouring positions, and any enumeration in which each step should be a small change.\n\n**Mistakes to avoid.** Copying the list without reversing it. Adding `1 << n` (the wrong top bit) or adding the top bit to the first half. A base case of `[]`, which makes every answer empty. Returning the second half only."
+}

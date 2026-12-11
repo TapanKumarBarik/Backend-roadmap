@@ -223,6 +223,18 @@ export const PLAYS = {
   'fib-repeats': {
     kind: 'Playground',
     title: 'The same question, asked again and again'
+  },
+  'power-steps': {
+    kind: 'Playground',
+    title: 'Halving an exponent'
+  },
+  'kth-path': {
+    kind: 'Step through',
+    title: 'Reading a row from its parents'
+  },
+  'gray-reflect': {
+    kind: 'Step through',
+    title: 'Building a Gray code by reflecting'
   }
 };
 

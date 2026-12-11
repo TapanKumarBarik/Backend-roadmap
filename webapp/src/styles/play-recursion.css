@@ -1,4 +1,4 @@
-/* The pieces of Recursion 1 (lecture 22). The cells, meters, chips and buttons are in play-pieces.css; this file is only what these pieces add. */
+/* The pieces of Recursion 1 and 2 (lectures 22 and 23). The cells, meters, chips and buttons are in play-pieces.css; this file is only what these pieces add. */
 
 #content .lec-play .rs { display: grid; gap: 12px; }
 #content .lec-play .rs__label { margin: 0; font: 700 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--fg-muted); }
@@ -21,3 +21,25 @@
 
 /* only the chosen function's input is shown: .lec-controls is a flex box, which would otherwise win over the hidden attribute */
 #content .lec-play .lec-controls[hidden] { display: none; }
+
+/* the kth symbol: the rows of the grammar, the places on the way up drawn as question marks until their answers come back; a row of 16 symbols has to fit a phone */
+#content .lec-play .rs__rows { display: grid; gap: 8px; }
+#content .lec-play .rs__row { display: flex; flex-direction: column; gap: 2px; }
+#content .lec-play .rs__rowname { font: 600 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .rs__syms { display: flex; flex-wrap: nowrap; gap: 2px; min-width: 0; }
+#content .lec-play .rs__sym { display: inline-grid; place-items: center; width: clamp(12px, 4.4vw, 24px); height: 28px; box-sizing: border-box; background: var(--bg-raised); border: 1px solid var(--border); font: 700 14px var(--mono); color: var(--fg-muted); opacity: .75; }
+#content .lec-play .rs__sym.is-path { background: var(--area-tint); border-color: var(--area); color: var(--fg); opacity: 1; }
+#content .lec-play .rs__sym.is-now { outline: 2px solid var(--area); outline-offset: 1px; }
+#content .lec-play .rs__sym.is-known { background: var(--area); border-color: var(--area); color: var(--area-fg); opacity: 1; }
+
+/* the Gray code: the numbers in binary as chips, the list of the level before, its reflection and the seam between them */
+#content .lec-play .rs__codes { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; min-height: 40px; }
+#content .lec-play .rs__code { padding: 4px 8px; background: var(--bg-raised); border: 2px solid var(--border-strong); font: 700 14px var(--mono); color: var(--fg); font-variant-numeric: tabular-nums; }
+#content .lec-play .rs__code.is-mirror { background: var(--area-tint); border-color: var(--area); }
+#content .lec-play .rs__code.is-seam { background: var(--area); border-color: var(--area); color: var(--area-fg); }
+#content .lec-play .rs__top { text-decoration: underline; }
+#content .lec-play .rs__legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; font-size: 13px; color: var(--fg-muted); }
+#content .lec-play .rs__key { display: inline-flex; align-items: center; gap: 6px; }
+#content .lec-play .rs__swatch { width: 14px; height: 14px; box-sizing: border-box; background: var(--bg-raised); border: 2px solid var(--border-strong); }
+#content .lec-play .rs__swatch.is-mirror { background: var(--area-tint); border-color: var(--area); }
+#content .lec-play .rs__swatch.is-seam { background: var(--area); border-color: var(--area); }

@@ -18,8 +18,8 @@
 | Problem | Kind | Level | |
 |---|---|---|---|
 | Tower of Hanoi | Code | Medium | *Soon* |
-| Gray Code | Code | Medium | *Soon* |
-| Kth Symbol | Code | Medium | *Soon* |
+| Gray Code | Code | Medium | [Solve it now](/practice/code/gray-code/) |
+| Kth Symbol | Code | Medium | [Solve it now](/practice/code/kth-symbol/) |
 
 ---
 

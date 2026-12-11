@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 624,
-    "exists": 136
+    "todo": 620,
+    "exists": 140
   },
   "problems": [
     {
@@ -1591,8 +1591,8 @@
       "companies": [],
       "description": "Compute (x^n) % d using fast (binary) exponentiation.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "implement-power-function",
+      "status": "exists"
     },
     {
       "slug": "kth-smallest-element",
@@ -5314,8 +5314,8 @@
       "companies": [],
       "description": "Generate the Gray code sequence for N bits.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "gray-code",
+      "status": "exists"
     },
     {
       "slug": "knight-on-chess-board",
@@ -5340,8 +5340,8 @@
       "companies": [],
       "description": "Row 1 is 0; each 0 becomes 01 and each 1 becomes 10 in the next row. Find the Kth symbol in row A.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "kth-symbol",
+      "status": "exists"
     },
     {
       "slug": "largest-distance-between-nodes-of-a-tree",
@@ -7264,8 +7264,8 @@
       "companies": [],
       "description": "Repeatedly sum the digits until a single digit remains; the number is magic if that digit is 1.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "is-magic",
+      "status": "exists"
     },
     {
       "slug": "largest-coprime-divisor",

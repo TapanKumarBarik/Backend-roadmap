@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callTrace, fibCalls } from './recursion.js';
+import { callTrace, fibCalls, grayBuild, kthTrace, powerCalls, symbolRows } from './recursion.js';
 
 // The numbers below are the ones lecture 22 prints (factorial(4)'s calls, the digit sum of 1729, and the Fibonacci call counts), so the pieces and the lecture cannot drift apart.
 
@@ -93,4 +93,89 @@ test('how often each value is asked for: fib(5) asks for fib(3) twice, fib(2) th
   assert.equal(run.asked.reduce((a, b) => a + b, 0), 15);
   assert.deepEqual(fibCalls(0).asked, [1]);
   assert.deepEqual(fibCalls(1).asked, [0, 1]);
+});
+
+// Lecture 23. The counts below are the ones its examples print, and the functions are run for real to check the counts the piece draws.
+
+test("power: the calls of peeling, halving and asking for the half twice are the lecture's 11, 5, 31; 101, 8, 255; 501, 10, 1,023", () => {
+  const row = (n) => { const r = powerCalls(n); return [r.peel, r.halve, r.twice]; };
+  assert.deepEqual(row(10), [11, 5, 31]);
+  assert.deepEqual(row(100), [101, 8, 255]);
+  assert.deepEqual(row(500), [501, 10, 1023]);
+  assert.equal(powerCalls(1000).twice, 2047, 'the practice answer');
+  assert.equal(powerCalls(10 ** 6).halve, 21, 'the 21 calls for n = 1,000,000');
+});
+
+test('power: the counts agree with the three functions run for real, for every n up to 300', () => {
+  let calls = 0;
+  const peel = (n) => { calls += 1; return n === 0 ? 1n : 2n * peel(n - 1); };
+  const halve = (n) => { calls += 1; if (n === 0) return 1n; const half = halve(Math.floor(n / 2)); return n % 2 === 0 ? half * half : 2n * half * half; };
+  const twice = (n) => {
+    calls += 1;
+    if (n === 0) return 1n;
+    return n % 2 === 0 ? twice(Math.floor(n / 2)) * twice(Math.floor(n / 2)) : 2n * twice(Math.floor(n / 2)) * twice(Math.floor(n / 2));
+  };
+  for (let n = 0; n <= 300; n += 1) {
+    const want = powerCalls(n);
+    for (const [fn, expected] of [[peel, want.peel], [halve, want.halve], [twice, want.twice]]) {
+      calls = 0;
+      assert.equal(fn(n), 2n ** BigInt(n));
+      assert.equal(calls, expected, `n = ${n}`);
+    }
+  }
+});
+
+test('power: the chain of exponents is n, n // 2, ... 1, 0 and the odd ones are marked; 10^15 is still instant and exact', () => {
+  const r = powerCalls(13);
+  assert.deepEqual(r.chain, [{ n: 13, odd: true }, { n: 6, odd: false }, { n: 3, odd: true }, { n: 1, odd: true }, { n: 0, odd: false }]);
+  assert.equal(r.odd, 3);
+  assert.equal(powerCalls(0).halve, 1);
+  assert.equal(powerCalls(10 ** 15).halve, 51, '10^15 has 50 bits and the base case');
+});
+
+test("kth symbol: the rows are the lecture's five rows, and the answers come from the parents", () => {
+  assert.deepEqual(symbolRows(5), ['0', '01', '0110', '01101001', '0110100110010110']);
+  for (let n = 1; n <= 8; n += 1) {
+    const text = symbolRows(n)[n - 1];
+    for (let k = 1; k <= text.length; k += 1) assert.equal(kthTrace(n, k).answer, Number(text[k - 1]), `row ${n}, place ${k}`);
+  }
+});
+
+test('kth symbol (4, 6): asks places 6, 3, 2, 1, answers 0, then flips, keeps, flips to 0 (the practice answer)', () => {
+  const run = kthTrace(4, 6);
+  assert.deepEqual(run.path, [{ row: 4, place: 6 }, { row: 3, place: 3 }, { row: 2, place: 2 }, { row: 1, place: 1 }]);
+  assert.equal(run.calls, 4);
+  assert.equal(run.answer, 0);
+  assert.deepEqual(run.steps.map((s) => s.kind), ['start', 'ask', 'ask', 'ask', 'base', 'answer', 'answer', 'answer']);
+  const answers = run.steps.filter((s) => s.kind === 'answer').map((s) => [s.row, s.place, s.parent, s.flipped, s.symbol]);
+  assert.deepEqual(answers, [[2, 2, 0, true, 1], [3, 3, 1, false, 1], [4, 6, 1, true, 0]]);
+  assert.equal(run.steps.at(-1).known.length, 4, 'every place on the way is known at the end');
+});
+
+test('kth symbol: row 30, place 1,000,000 takes 30 calls and the answer 0, as the lecture prints', () => {
+  const run = kthTrace(30, 1_000_000);
+  assert.equal(run.calls, 30);
+  assert.equal(run.answer, 0);
+});
+
+test("Gray code: each level is the list, the list backwards, then the leading bit; the result is the lecture's 0, 1, 3, 2, 6, 7, 5, 4", () => {
+  const run = grayBuild(3);
+  assert.deepEqual(run.code, [0, 1, 3, 2, 6, 7, 5, 4]);
+  assert.deepEqual(run.steps.map((s) => s.kind), ['start', 'copy', 'reflect', 'prefix', 'copy', 'reflect', 'prefix', 'copy', 'reflect', 'prefix']);
+  const level2 = run.steps.filter((s) => s.level === 2);
+  assert.deepEqual(level2[0].list, [0, 1]);
+  assert.deepEqual(level2[1].list, [0, 1, 1, 0], 'reflected: the middle two numbers are the same, so nothing changes there');
+  assert.deepEqual(level2[2].list, [0, 1, 3, 2]);
+  assert.equal(level2[1].changed, 1);
+  assert.equal(run.steps.at(-1).changed, 1, 'every step of the finished code changes one bit');
+  assert.deepEqual(grayBuild(4).code.slice(8), [12, 13, 15, 14, 10, 11, 9, 8], 'the practice answer');
+});
+
+test('Gray code: the code is i ^ (i >> 1), has 2^n different numbers, and each step changes one bit, for n up to 5', () => {
+  for (let n = 1; n <= 5; n += 1) {
+    const { code, steps } = grayBuild(n);
+    assert.deepEqual(code, Array.from({ length: 2 ** n }, (_, i) => i ^ (i >> 1)));
+    assert.equal(new Set(code).size, 2 ** n);
+    assert.equal(steps.at(-1).changed, 1);
+  }
 });

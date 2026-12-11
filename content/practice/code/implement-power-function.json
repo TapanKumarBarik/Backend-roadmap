@@ -1,0 +1,53 @@
+{
+  "title": "Implement Power Function",
+  "topic": "binary-search-and-sorting",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/07-recursion-2/README.md",
+  "description": "Compute x to the power n, modulo d, with a recursion that halves the exponent: about 60 calls for an exponent of 10**18.",
+  "related": [
+    {
+      "slug": "fast-power",
+      "why": "The same halving of the exponent, with floats and negative powers instead of a modulus."
+    },
+    {
+      "slug": "last-digit-of-a-power",
+      "why": "Another huge power, where only a remainder matters."
+    },
+    {
+      "slug": "power-of-two",
+      "why": "Powers of two and the bits of an exponent."
+    },
+    {
+      "slug": "a-b-and-modulo",
+      "why": "Remainders and what stays the same when you take them."
+    }
+  ],
+  "statement": "Write `power(x, n, d)` that returns `(x ** n) % d`, using a **recursion that halves the exponent**.\n\n- `-10**9 <= x <= 10**9`, `0 <= n <= 10**18`, `1 <= d <= 10**9 + 7`.\n- The answer is in the range `0` to `d - 1`, also for a negative `x`.\n- `power(x, 0, d)` is `1 % d`, so it is `0` when `d` is 1. `power(0, 0, d)` is also `1 % d`.\n- Multiplying `x` by itself `n` times would take 10**18 steps, and `x ** n` has hundreds of millions of digits, so take the remainder after every multiplication.\n\n**Examples**\n\n```python\npower(2, 10, 1000)           # 24\npower(3, 13, 10 ** 9 + 7)    # 1594323\npower(-2, 3, 5)              # 2\npower(7, 0, 1)               # 0\n```\n\nThe recursion needs about log2(n) calls: for n = 10**18 that is about 60.",
+  "starter": "def power(x, n, d):\n    \"\"\"Return (x ** n) % d, halving the exponent at each call.\"\"\"\n    ...\n",
+  "tests": [
+    "assert power(2, 10, 1000) == 24",
+    "assert power(3, 13, 10 ** 9 + 7) == 1594323",
+    "assert power(-2, 3, 5) == 2, \"a negative base still gives a result from 0 to d - 1\"",
+    "assert power(7, 0, 1) == 0, \"1 % 1 is 0\"",
+    "assert power(7, 0, 5) == 1",
+    "assert power(0, 0, 9) == 1",
+    "assert power(0, 5, 9) == 0",
+    "assert power(5, 1, 3) == 2",
+    "assert power(2, 1, 1) == 0",
+    "assert power(10, 2, 7) == 2",
+    "for x in [-9, -2, 0, 1, 2, 3, 10, 123456789]:\n    for n in range(0, 40):\n        for d in [1, 2, 7, 1000, 10 ** 9 + 7]:\n            assert power(x, n, d) == pow(x, n, d), f\"power({x}, {n}, {d})\"\nD = 10 ** 9 + 7",
+    "assert power(2, 10 ** 6, D) == pow(2, 10 ** 6, D)",
+    "assert power(3, 10 ** 12, D) == pow(3, 10 ** 12, D)",
+    "assert power(2, 10 ** 18, D) == 719476260",
+    "assert power(-999999999, 10 ** 18 - 1, D) == pow(-999999999, 10 ** 18 - 1, D), \"an odd exponent of 60 bits\"",
+    "assert power(10 ** 9, 10 ** 18, 10 ** 9) == 0",
+    "assert power(123456789, 987654321987654321, 998244353) == pow(123456789, 987654321987654321, 998244353)"
+  ],
+  "hints": [
+    "Look at `x ** 10`. It is `(x ** 5)` squared. What is `x ** 11` in terms of `x ** 5`? How many calls does it take to get from 10**18 down to 0 if the exponent halves each time?",
+    "The base case is `n == 0`, which gives `1 % d`. Otherwise work out `half = power(x, n // 2, d)` **once**, and the answer is `half * half`, times `x` more when `n` is odd. Take `% d` after each multiplication.",
+    "Asking for the half twice (`power(...) * power(...)`) makes two calls at every level and brings back about n calls. And `1 % d`, not `1`, is the base case: with `d = 1` every answer is 0."
+  ],
+  "solution": "def power(x, n, d):\n    if n == 0:\n        return 1 % d\n    half = power(x, n // 2, d)\n    result = half * half % d\n    if n % 2 == 1:\n        result = result * x % d\n    return result\n",
+  "explanation": "**The idea.** `x ** n` is the square of `x ** (n // 2)`, times `x` when `n` is odd. So the answer for `n` needs the answer for `n // 2`, which needs the one for `n // 4`, and so on, down to `n == 0`: about log2(n) calls. For 10**18 that is 61 calls, against 10**18 for one factor at a time.\n\n**Use the half once.** `half = power(x, n // 2, d)` is worked out once and used twice. Writing `power(x, n // 2, d) * power(x, n // 2, d)` makes two calls at every level, a tree with about n leaves, and the speed is gone.\n\n**The remainder.** `(a * b) % d == ((a % d) * (b % d)) % d`, so every product can be reduced at once and no number grows beyond `d * d`. In Python a negative `x` is fine: `%` with a positive `d` always gives 0 to `d - 1`.\n\n**Complexity.** O(log n) time and O(log n) memory for the frames. Python's built-in `pow(x, n, d)` does the same; write the recursion to know what is behind it.\n\n**Mistakes to avoid.** A base case of `1` instead of `1 % d`, which is wrong when `d` is 1. Forgetting the extra `x` for an odd exponent. Not reducing the product, so the numbers grow as large as `x ** n`. Calling the function twice for the half."
+}
