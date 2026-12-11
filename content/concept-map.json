@@ -1,0 +1,685 @@
+{
+  "title": "Concept map",
+  "intro": "How the ideas of backend engineering connect: pick one and see what it builds on, what it needs, what it works with and what it helps with, each with the reason and the lesson.",
+  "kinds": {
+    "builds-on": "builds on",
+    "needs": "needs",
+    "works-with": "works with",
+    "helps": "helps with"
+  },
+  "groups": [
+    {
+      "id": "request",
+      "label": "The request",
+      "blurb": "What travels between a browser or a client and your server."
+    },
+    {
+      "id": "api",
+      "label": "APIs",
+      "blurb": "How a service lets others use it."
+    },
+    {
+      "id": "identity",
+      "label": "Identity and security",
+      "blurb": "Who is asking, what they may do, and how it is abused."
+    },
+    {
+      "id": "data",
+      "label": "Data",
+      "blurb": "Where state lives and what it promises."
+    },
+    {
+      "id": "speed",
+      "label": "Speed",
+      "blurb": "Making it fast, and knowing why it is slow."
+    },
+    {
+      "id": "async",
+      "label": "Messages and background work",
+      "blurb": "Work that happens later, or somewhere else."
+    },
+    {
+      "id": "distributed",
+      "label": "Distributed systems",
+      "blurb": "What changes when one machine becomes many."
+    },
+    {
+      "id": "operate",
+      "label": "Running it",
+      "blurb": "Shipping, watching and testing what you built."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "http",
+      "group": "request",
+      "label": "HTTP",
+      "summary": "The request-and-response protocol every web API speaks.",
+      "lesson": "backend/01-request-response-fundamentals/01-http-protocol-basics"
+    },
+    {
+      "id": "http-headers",
+      "group": "request",
+      "label": "HTTP headers",
+      "summary": "Key-value metadata on every message: who is asking, what format, how long to cache.",
+      "lesson": "backend/01-request-response-fundamentals/02-http-headers-deep-dive"
+    },
+    {
+      "id": "tls",
+      "group": "request",
+      "label": "TLS and HTTPS",
+      "summary": "Encryption and server identity for a connection: the S in HTTPS.",
+      "lesson": "backend/01-request-response-fundamentals/09-tls-ssl-and-https"
+    },
+    {
+      "id": "http-versions",
+      "group": "request",
+      "label": "HTTP/1.1, 2 and 3",
+      "summary": "The same requests carried in different ways, each faster for some workloads.",
+      "lesson": "backend/01-request-response-fundamentals/07-http-1-1-vs-2-vs-3"
+    },
+    {
+      "id": "http-caching",
+      "group": "request",
+      "label": "HTTP caching",
+      "summary": "Letting browsers and proxies reuse a response, controlled by headers such as Cache-Control and ETag.",
+      "lesson": "backend/01-request-response-fundamentals/06-http-caching"
+    },
+    {
+      "id": "cdn",
+      "group": "request",
+      "label": "CDN",
+      "summary": "Servers near the user that cache responses at the edge.",
+      "lesson": "backend/01-request-response-fundamentals/12-cdn-and-edge-caching"
+    },
+    {
+      "id": "rest",
+      "group": "api",
+      "label": "REST",
+      "summary": "An API style that models things as URLs and uses HTTP methods and status codes for actions and results.",
+      "lesson": "backend/02-api-layer-and-request-handling/08-restful-architecture-and-best-practices"
+    },
+    {
+      "id": "validation",
+      "group": "api",
+      "label": "Input validation",
+      "summary": "Checking every input at the edge before the rest of the code trusts it.",
+      "lesson": "backend/02-api-layer-and-request-handling/00-validation-fundamentals"
+    },
+    {
+      "id": "grpc",
+      "group": "api",
+      "label": "gRPC",
+      "summary": "A binary RPC style over HTTP/2 with a typed schema, common between services.",
+      "lesson": "backend/11-advanced-api-paradigms/01-grpc-fundamentals"
+    },
+    {
+      "id": "graphql",
+      "group": "api",
+      "label": "GraphQL",
+      "summary": "One endpoint where the client asks for exactly the fields it wants.",
+      "lesson": "backend/11-advanced-api-paradigms/03-graphql-fundamentals"
+    },
+    {
+      "id": "api-gateway",
+      "group": "api",
+      "label": "API gateway",
+      "summary": "A front door for many services: routing, authentication and limits in one place.",
+      "lesson": "backend/11-advanced-api-paradigms/09-api-gateways-and-bff"
+    },
+    {
+      "id": "webhooks",
+      "group": "api",
+      "label": "Webhooks",
+      "summary": "An HTTP call a service makes to yours when something happens.",
+      "lesson": "backend/06-background-processing-and-realtime/05-webhooks-fundamentals"
+    },
+    {
+      "id": "sessions",
+      "group": "identity",
+      "label": "Sessions and cookies",
+      "summary": "Remembering a logged-in user on the server, with an id kept in a cookie.",
+      "lesson": "backend/03-authentication-and-authorization/01-sessions-and-cookies"
+    },
+    {
+      "id": "jwt",
+      "group": "identity",
+      "label": "JWT",
+      "summary": "A signed token that carries the user's claims, so the server needs no lookup.",
+      "lesson": "backend/03-authentication-and-authorization/02-jwt-deep-dive"
+    },
+    {
+      "id": "oauth",
+      "group": "identity",
+      "label": "OAuth 2.0 and OIDC",
+      "summary": "Letting an app act for a user without their password; OpenID Connect adds who the user is.",
+      "lesson": "backend/03-authentication-and-authorization/03-oauth2-and-oidc"
+    },
+    {
+      "id": "authz",
+      "group": "identity",
+      "label": "Authorization",
+      "summary": "Deciding what an identified caller may do: roles, permissions and policies.",
+      "lesson": "backend/03-authentication-and-authorization/06-authorization-models"
+    },
+    {
+      "id": "rate-limiting",
+      "group": "identity",
+      "label": "Rate limiting",
+      "summary": "Capping how many requests a caller may make in a period.",
+      "lesson": "backend/09-security-deep-dive/04-rate-limiting-and-abuse-prevention"
+    },
+    {
+      "id": "owasp",
+      "group": "identity",
+      "label": "OWASP Top 10",
+      "summary": "The list of the most common web security weaknesses and how to avoid them.",
+      "lesson": "backend/09-security-deep-dive/00-owasp-top-10-overview"
+    },
+    {
+      "id": "relational",
+      "group": "data",
+      "label": "Relational vs NoSQL",
+      "summary": "Tables, rows and SQL, compared with document, key-value and other stores.",
+      "lesson": "backend/04-databases-and-data-layer/00-relational-vs-non-relational"
+    },
+    {
+      "id": "acid-cap",
+      "group": "data",
+      "label": "ACID and CAP",
+      "summary": "What a transaction guarantees, and the trade-off once data lives on several machines.",
+      "lesson": "backend/04-databases-and-data-layer/01-acid-and-cap-theorem"
+    },
+    {
+      "id": "indexing",
+      "group": "data",
+      "label": "Indexes",
+      "summary": "Extra structures that make reads fast and writes a little slower.",
+      "lesson": "backend/04-databases-and-data-layer/03-schema-design-and-indexing"
+    },
+    {
+      "id": "transactions",
+      "group": "data",
+      "label": "Transactions",
+      "summary": "Grouping changes so they all happen or none do, and how concurrent ones are isolated.",
+      "lesson": "backend/04-databases-and-data-layer/04-transactions-and-concurrency-control"
+    },
+    {
+      "id": "connection-pooling",
+      "group": "data",
+      "label": "Connection pooling",
+      "summary": "Reusing a few open database connections instead of opening one per request.",
+      "lesson": "backend/04-databases-and-data-layer/07-query-optimization-and-connection-pooling"
+    },
+    {
+      "id": "replication-sharding",
+      "group": "data",
+      "label": "Replication, sharding",
+      "summary": "Copying data to several machines, and splitting it between them.",
+      "lesson": "backend/04-databases-and-data-layer/08-replication-and-sharding"
+    },
+    {
+      "id": "search",
+      "group": "data",
+      "label": "Search",
+      "summary": "Full-text search with an inverted index, relevance scoring and filters.",
+      "lesson": "backend/07-search-with-elasticsearch/00-elasticsearch-fundamentals"
+    },
+    {
+      "id": "multi-tenancy",
+      "group": "data",
+      "label": "Multi-tenancy",
+      "summary": "Serving many customers from one system without mixing their data.",
+      "lesson": "backend/15-multi-tenancy-and-saas-architecture/00-tenancy-models-and-decision-framework"
+    },
+    {
+      "id": "caching",
+      "group": "speed",
+      "label": "Caching",
+      "summary": "Keeping a copy of an answer close by to avoid recomputing or refetching it.",
+      "lesson": "backend/05-caching-and-performance/00-caching-fundamentals"
+    },
+    {
+      "id": "cache-invalidation",
+      "group": "speed",
+      "label": "Cache invalidation",
+      "summary": "Deciding when a cached copy is stale: expiry, eviction and explicit invalidation.",
+      "lesson": "backend/05-caching-and-performance/02-cache-eviction-and-invalidation"
+    },
+    {
+      "id": "performance",
+      "group": "speed",
+      "label": "Performance bottlenecks",
+      "summary": "Finding where the time goes before changing anything: profiling and load tests.",
+      "lesson": "backend/05-caching-and-performance/05-performance-bottlenecks-and-identifying-them"
+    },
+    {
+      "id": "concurrency",
+      "group": "speed",
+      "label": "Concurrency",
+      "summary": "Doing several things at once with threads, processes or async code, and sharing state safely.",
+      "lesson": "backend/05-caching-and-performance/07-concurrency-and-parallelism"
+    },
+    {
+      "id": "task-queues",
+      "group": "async",
+      "label": "Task queues",
+      "summary": "Putting slow work on a queue for background workers instead of doing it in the request.",
+      "lesson": "backend/06-background-processing-and-realtime/00-task-queues-fundamentals"
+    },
+    {
+      "id": "pub-sub",
+      "group": "async",
+      "label": "Pub/sub",
+      "summary": "A message goes to every subscriber, not to one worker.",
+      "lesson": "backend/06-background-processing-and-realtime/08-pub-sub-architecture"
+    },
+    {
+      "id": "kafka",
+      "group": "async",
+      "label": "Kafka",
+      "summary": "A distributed, replayable log of messages that many consumers read at their own pace.",
+      "lesson": "backend/06-background-processing-and-realtime/10-message-brokers-kafka"
+    },
+    {
+      "id": "delivery-semantics",
+      "group": "async",
+      "label": "Delivery guarantees",
+      "summary": "What a broker promises about each message: at most once, at least once or exactly once.",
+      "lesson": "backend/17-kafka-and-streaming/02-delivery-semantics-and-exactly-once"
+    },
+    {
+      "id": "websockets",
+      "group": "async",
+      "label": "WebSockets",
+      "summary": "A long-lived two-way connection for pushing updates to the browser.",
+      "lesson": "backend/06-background-processing-and-realtime/07-websockets-and-server-sent-events"
+    },
+    {
+      "id": "idempotency",
+      "group": "distributed",
+      "label": "Idempotency",
+      "summary": "Making the same request twice have the same effect as once.",
+      "lesson": "backend/10-distributed-systems-patterns/01-idempotency-in-practice"
+    },
+    {
+      "id": "distributed-locks",
+      "group": "distributed",
+      "label": "Distributed locks",
+      "summary": "One holder at a time across several machines, and what happens when it dies.",
+      "lesson": "backend/10-distributed-systems-patterns/02-distributed-locking"
+    },
+    {
+      "id": "saga",
+      "group": "distributed",
+      "label": "Saga pattern",
+      "summary": "A long business action as a chain of local transactions, each with an undo step.",
+      "lesson": "backend/10-distributed-systems-patterns/04-the-saga-pattern"
+    },
+    {
+      "id": "cqrs",
+      "group": "distributed",
+      "label": "CQRS",
+      "summary": "Separate models for changing data (commands) and reading it (queries).",
+      "lesson": "backend/10-distributed-systems-patterns/05-cqrs"
+    },
+    {
+      "id": "event-sourcing",
+      "group": "distributed",
+      "label": "Event sourcing",
+      "summary": "Storing the sequence of events and rebuilding state from them.",
+      "lesson": "backend/10-distributed-systems-patterns/06-event-sourcing"
+    },
+    {
+      "id": "consensus",
+      "group": "distributed",
+      "label": "Consensus",
+      "summary": "How a group of machines agrees on one value or one order despite failures.",
+      "lesson": "backend/10-distributed-systems-patterns/07-consensus-and-coordination"
+    },
+    {
+      "id": "logging",
+      "group": "operate",
+      "label": "Logging",
+      "summary": "Recording what the program did, in a form you can search.",
+      "lesson": "backend/08-observability-and-operational-readiness/04-logging-fundamentals"
+    },
+    {
+      "id": "observability",
+      "group": "operate",
+      "label": "Observability",
+      "summary": "Logs, metrics and traces together, so you can ask new questions about a running system.",
+      "lesson": "backend/08-observability-and-operational-readiness/07-the-three-pillars-of-observability"
+    },
+    {
+      "id": "alerting",
+      "group": "operate",
+      "label": "Alerting",
+      "summary": "Paging a person for the symptoms that matter, without paging for noise.",
+      "lesson": "backend/08-observability-and-operational-readiness/08-alerting-without-fatigue"
+    },
+    {
+      "id": "containers",
+      "group": "operate",
+      "label": "Containers",
+      "summary": "Packaging an app with what it needs so it runs the same everywhere.",
+      "lesson": "backend/13-devops-for-backend-engineers/00-containerizing-a-backend-app"
+    },
+    {
+      "id": "deployments",
+      "group": "operate",
+      "label": "Deployment strategies",
+      "summary": "Rolling out a new version safely: rolling, blue-green and canary.",
+      "lesson": "backend/13-devops-for-backend-engineers/03-deployment-strategies"
+    },
+    {
+      "id": "testing",
+      "group": "operate",
+      "label": "Testing",
+      "summary": "The test pyramid: many unit tests, fewer integration tests, a few end-to-end tests.",
+      "lesson": "backend/12-testing-and-code-quality/00-testing-fundamentals-and-the-test-pyramid"
+    }
+  ],
+  "edges": [
+    {
+      "from": "http-headers",
+      "kind": "builds-on",
+      "to": "http",
+      "why": "Headers are the metadata of every HTTP message."
+    },
+    {
+      "from": "tls",
+      "kind": "builds-on",
+      "to": "http",
+      "why": "HTTPS is HTTP carried inside a TLS connection."
+    },
+    {
+      "from": "http-versions",
+      "kind": "builds-on",
+      "to": "http",
+      "why": "HTTP/1.1, 2 and 3 are three ways of carrying the same requests."
+    },
+    {
+      "from": "http-versions",
+      "kind": "works-with",
+      "to": "tls",
+      "why": "Browsers use HTTP/2 and HTTP/3 only over TLS."
+    },
+    {
+      "from": "http-caching",
+      "kind": "builds-on",
+      "to": "http-headers",
+      "why": "Cache-Control, ETag and Vary are all headers."
+    },
+    {
+      "from": "cdn",
+      "kind": "works-with",
+      "to": "http-caching",
+      "why": "A CDN is a cache near the user that obeys the same cache headers."
+    },
+    {
+      "from": "rest",
+      "kind": "builds-on",
+      "to": "http",
+      "why": "REST uses HTTP methods, status codes and headers as its interface."
+    },
+    {
+      "from": "validation",
+      "kind": "works-with",
+      "to": "rest",
+      "why": "Every endpoint should check its input before using it."
+    },
+    {
+      "from": "graphql",
+      "kind": "helps",
+      "to": "rest",
+      "why": "The client asks for exactly the fields it needs, where a REST endpoint returns a fixed shape."
+    },
+    {
+      "from": "grpc",
+      "kind": "builds-on",
+      "to": "http-versions",
+      "why": "gRPC runs over HTTP/2."
+    },
+    {
+      "from": "api-gateway",
+      "kind": "works-with",
+      "to": "rest",
+      "why": "A gateway sits in front of the APIs and handles routing, authentication and limits once."
+    },
+    {
+      "from": "api-gateway",
+      "kind": "works-with",
+      "to": "tls",
+      "why": "TLS is often ended at the gateway or the load balancer."
+    },
+    {
+      "from": "webhooks",
+      "kind": "builds-on",
+      "to": "http",
+      "why": "A webhook is an HTTP request your server receives when something happens elsewhere."
+    },
+    {
+      "from": "webhooks",
+      "kind": "needs",
+      "to": "idempotency",
+      "why": "The sender retries, so the same event can arrive twice."
+    },
+    {
+      "from": "sessions",
+      "kind": "builds-on",
+      "to": "http-headers",
+      "why": "The session id travels in the Cookie header."
+    },
+    {
+      "from": "jwt",
+      "kind": "helps",
+      "to": "sessions",
+      "why": "A signed token needs no shared session store across servers, at the cost of harder revocation."
+    },
+    {
+      "from": "oauth",
+      "kind": "builds-on",
+      "to": "jwt",
+      "why": "OpenID Connect ID tokens are JWTs."
+    },
+    {
+      "from": "authz",
+      "kind": "works-with",
+      "to": "oauth",
+      "why": "Scopes and roles decide what an authenticated caller may do."
+    },
+    {
+      "from": "rate-limiting",
+      "kind": "works-with",
+      "to": "api-gateway",
+      "why": "Gateways often enforce rate limits for every service in one place."
+    },
+    {
+      "from": "validation",
+      "kind": "helps",
+      "to": "owasp",
+      "why": "Injection attacks come from trusting input that was never checked."
+    },
+    {
+      "from": "owasp",
+      "kind": "works-with",
+      "to": "rate-limiting",
+      "why": "The security track covers abuse prevention alongside the OWASP list."
+    },
+    {
+      "from": "acid-cap",
+      "kind": "builds-on",
+      "to": "relational",
+      "why": "ACID is what relational databases promise; CAP is the trade-off once data is spread over machines."
+    },
+    {
+      "from": "indexing",
+      "kind": "builds-on",
+      "to": "relational",
+      "why": "An index speeds up reads on a table and slows down its writes."
+    },
+    {
+      "from": "transactions",
+      "kind": "builds-on",
+      "to": "acid-cap",
+      "why": "A transaction is how atomicity and isolation are used in practice."
+    },
+    {
+      "from": "connection-pooling",
+      "kind": "works-with",
+      "to": "transactions",
+      "why": "A transaction holds one connection until it ends, so long transactions drain the pool."
+    },
+    {
+      "from": "replication-sharding",
+      "kind": "builds-on",
+      "to": "acid-cap",
+      "why": "Replication and sharding put data on many machines, which is where the CAP trade-off starts."
+    },
+    {
+      "from": "search",
+      "kind": "works-with",
+      "to": "relational",
+      "why": "Search is usually a second copy of the data, kept beside the main database."
+    },
+    {
+      "from": "multi-tenancy",
+      "kind": "works-with",
+      "to": "relational",
+      "why": "The tenancy model decides whether tenants share tables, schemas or whole databases."
+    },
+    {
+      "from": "multi-tenancy",
+      "kind": "needs",
+      "to": "authz",
+      "why": "Every request must be confined to its own tenant's data."
+    },
+    {
+      "from": "http-caching",
+      "kind": "works-with",
+      "to": "caching",
+      "why": "HTTP caching is the same idea applied between the browser, a CDN and the server."
+    },
+    {
+      "from": "cache-invalidation",
+      "kind": "builds-on",
+      "to": "caching",
+      "why": "Once you keep a copy you must decide when it is stale."
+    },
+    {
+      "from": "caching",
+      "kind": "helps",
+      "to": "relational",
+      "why": "Repeated reads are answered from memory instead of querying the database again."
+    },
+    {
+      "from": "caching",
+      "kind": "works-with",
+      "to": "performance",
+      "why": "Caching is one of the fixes, once you know where the time goes."
+    },
+    {
+      "from": "concurrency",
+      "kind": "works-with",
+      "to": "distributed-locks",
+      "why": "Shared state between concurrent workers needs a lock; across machines that is a distributed lock."
+    },
+    {
+      "from": "task-queues",
+      "kind": "helps",
+      "to": "http",
+      "why": "Slow work such as sending email is taken out of the request and done by a worker."
+    },
+    {
+      "from": "pub-sub",
+      "kind": "works-with",
+      "to": "task-queues",
+      "why": "A queue gives each job to one worker; pub/sub gives each message to every subscriber."
+    },
+    {
+      "from": "kafka",
+      "kind": "builds-on",
+      "to": "pub-sub",
+      "why": "Kafka is a log that many consumer groups read, which is pub/sub with replay."
+    },
+    {
+      "from": "delivery-semantics",
+      "kind": "builds-on",
+      "to": "kafka",
+      "why": "At most once, at least once and exactly once describe what the broker promises per message."
+    },
+    {
+      "from": "idempotency",
+      "kind": "helps",
+      "to": "delivery-semantics",
+      "why": "At-least-once delivery means duplicates; an idempotent handler makes a duplicate harmless."
+    },
+    {
+      "from": "websockets",
+      "kind": "works-with",
+      "to": "pub-sub",
+      "why": "A server can push pub/sub messages to connected clients over WebSockets."
+    },
+    {
+      "from": "distributed-locks",
+      "kind": "builds-on",
+      "to": "consensus",
+      "why": "A lock service rests on a consensus system such as etcd or ZooKeeper."
+    },
+    {
+      "from": "consensus",
+      "kind": "works-with",
+      "to": "replication-sharding",
+      "why": "Consensus makes the replicas agree on one order of writes."
+    },
+    {
+      "from": "saga",
+      "kind": "helps",
+      "to": "transactions",
+      "why": "A saga replaces one transaction across services with local transactions and undo steps."
+    },
+    {
+      "from": "saga",
+      "kind": "needs",
+      "to": "idempotency",
+      "why": "Each step can be retried, so each step must be safe to repeat."
+    },
+    {
+      "from": "cqrs",
+      "kind": "works-with",
+      "to": "event-sourcing",
+      "why": "Events record every change, and read models built from them serve the queries."
+    },
+    {
+      "from": "observability",
+      "kind": "builds-on",
+      "to": "logging",
+      "why": "Logs are one of the three pillars, with metrics and traces."
+    },
+    {
+      "from": "alerting",
+      "kind": "builds-on",
+      "to": "observability",
+      "why": "An alert fires from a metric or a log pattern."
+    },
+    {
+      "from": "deployments",
+      "kind": "works-with",
+      "to": "containers",
+      "why": "A container image is the unit that a deployment strategy rolls out."
+    },
+    {
+      "from": "deployments",
+      "kind": "needs",
+      "to": "observability",
+      "why": "A canary is told from a failure by watching metrics."
+    },
+    {
+      "from": "testing",
+      "kind": "works-with",
+      "to": "deployments",
+      "why": "Tests run in the pipeline before anything is rolled out."
+    }
+  ]
+}

@@ -7,6 +7,9 @@ import { loadCorrections, correctionsHtml } from '../scripts/lib/corrections.mjs
 import { bioHtml } from '../scripts/lib/aboutPage.mjs';
 import { loadStudyPacks, studyPacksHtml } from '../scripts/lib/studyPacks.mjs';
 import { loadProblemMap, loadProgram, buildProgram, problemMapHtml } from '../scripts/lib/problemMap.mjs';
+import { conceptMapHtml, loadConceptMap } from '../scripts/lib/conceptMapPage.mjs';
+import { loadProjects, projectsHtml } from '../scripts/lib/projectsPage.mjs';
+import { loadRoadmap, roadmapHtml } from '../scripts/lib/roadmapPage.mjs';
 
 const repoRoot = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist');
@@ -84,6 +87,9 @@ function trustBlocks() {
     BLOCK_CORRECTIONS: correctionsHtml(loadCorrections()),
     BLOCK_ABOUT_BIO: bioHtml(siteConfig.developer),
     BLOCK_STUDY_PACKS: studyPacksHtml(loadStudyPacks()),
+    BLOCK_CONCEPT_MAP: conceptMapHtml(loadConceptMap(), siteConfig.site.url, loadProjects()),
+    BLOCK_PROJECTS: projectsHtml(loadProjects(), siteConfig.site.url),
+    BLOCK_ROADMAP: roadmapHtml(loadRoadmap()),
     BLOCK_PROBLEM_MAP: (() => { const map = loadProblemMap(); return problemMapHtml(map, buildProgram(map, loadProgram())); })()
   });
   return {

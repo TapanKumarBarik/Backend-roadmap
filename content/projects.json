@@ -1,0 +1,838 @@
+{
+  "title": "Guided backend projects",
+  "intro": "Four systems to build, each with its architecture, the requirements, the order to build it in, the lessons that teach each step and a list of checks that say it works.",
+  "projects": [
+    {
+      "id": "url-shortener",
+      "title": "URL shortener",
+      "level": "Starter",
+      "summary": "Turn a long address into a short code and send the short code back to it: simple to say, and the place to practise IDs, caching, rate limits and counting without slowing the hot path.",
+      "goal": "A working service: a create endpoint, a redirect that is answered from a cache, a limit on how fast one caller can create links, and click counts that never slow a redirect down.",
+      "does": [
+        "Create a short link for a long URL, with an optional chosen code and expiry date.",
+        "Redirect a short code to its URL, and decide between 301 and 302 and say why.",
+        "Count clicks for each link without slowing the redirect.",
+        "Refuse bad input: not a URL, a code already taken, an expired link."
+      ],
+      "numbers": [
+        [
+          "Reads to writes",
+          "about 100 redirects for every link created"
+        ],
+        [
+          "New links",
+          "1 million a day, about 12 a second on average"
+        ],
+        [
+          "Kept for",
+          "5 years, so about 1.8 billion links"
+        ],
+        [
+          "Code length",
+          "7 characters of a-z, A-Z and 0-9: 62 to the power 7, about 3.5 trillion codes"
+        ]
+      ],
+      "diagram": {
+        "columns": [
+          [
+            "users"
+          ],
+          [
+            "api"
+          ],
+          [
+            "cache",
+            "db"
+          ],
+          [
+            "queue"
+          ],
+          [
+            "worker",
+            "stats"
+          ]
+        ],
+        "nodes": {
+          "users": {
+            "label": "Clients",
+            "kind": "client"
+          },
+          "api": {
+            "label": "API servers",
+            "sub": "validate, rate limit",
+            "kind": "service"
+          },
+          "cache": {
+            "label": "Redis",
+            "sub": "code to URL",
+            "kind": "store"
+          },
+          "db": {
+            "label": "PostgreSQL",
+            "sub": "links table",
+            "kind": "store"
+          },
+          "queue": {
+            "label": "Queue",
+            "sub": "click events",
+            "kind": "queue"
+          },
+          "worker": {
+            "label": "Click worker",
+            "sub": "counts clicks",
+            "kind": "service"
+          },
+          "stats": {
+            "label": "Click counts",
+            "sub": "per link, per day",
+            "kind": "store"
+          }
+        },
+        "edges": [
+          [
+            "users",
+            "api",
+            "create, redirect"
+          ],
+          [
+            "api",
+            "cache",
+            "look up"
+          ],
+          [
+            "api",
+            "db",
+            "create, miss"
+          ],
+          [
+            "api",
+            "queue",
+            "click"
+          ],
+          [
+            "queue",
+            "worker"
+          ],
+          [
+            "worker",
+            "stats",
+            "add"
+          ]
+        ]
+      },
+      "steps": [
+        {
+          "title": "Model the data",
+          "text": "A links table with the code, the long URL, when it was made and when it expires. Put a unique index on the code: it is the key every redirect looks up.",
+          "lessons": [
+            "backend/04-databases-and-data-layer/03-schema-design-and-indexing"
+          ]
+        },
+        {
+          "title": "Make the codes",
+          "text": "Two honest options: a random code that is retried when it collides, or a counter written in base 62. Write down what each costs: guessable codes against a counter that every server has to share.",
+          "lessons": [
+            "backend/14-system-design-interview-practice/02-designing-a-url-shortener"
+          ]
+        },
+        {
+          "title": "Write the two endpoints",
+          "text": "POST /links creates a link and returns the short address; GET /{code} answers with a redirect. Check the input first, and choose each status code on purpose.",
+          "lessons": [
+            "backend/02-api-layer-and-request-handling/08-restful-architecture-and-best-practices",
+            "backend/02-api-layer-and-request-handling/00-validation-fundamentals",
+            "backend/01-request-response-fundamentals/05-http-responses-and-status-codes"
+          ]
+        },
+        {
+          "title": "Put a cache in front of the redirect",
+          "text": "Look in Redis first, fall back to the database, and fill the cache on a miss. Decide how long an entry lives and what happens when a link expires while it is cached.",
+          "lessons": [
+            "backend/05-caching-and-performance/00-caching-fundamentals",
+            "backend/05-caching-and-performance/01-caching-strategies",
+            "backend/05-caching-and-performance/02-cache-eviction-and-invalidation"
+          ]
+        },
+        {
+          "title": "Limit link creation",
+          "text": "One caller must not be able to fill the table. Count requests per caller in a window and answer 429 with a Retry-After header when the limit is passed.",
+          "lessons": [
+            "backend/14-system-design-interview-practice/03-designing-a-rate-limiter",
+            "backend/09-security-deep-dive/04-rate-limiting-and-abuse-prevention"
+          ]
+        },
+        {
+          "title": "Count clicks off the hot path",
+          "text": "The redirect writes one event to a queue and returns. A worker adds the events up. Events can arrive twice, so the counting has to be safe to repeat.",
+          "lessons": [
+            "backend/06-background-processing-and-realtime/00-task-queues-fundamentals",
+            "backend/10-distributed-systems-patterns/01-idempotency-in-practice"
+          ]
+        },
+        {
+          "title": "Measure it",
+          "text": "Load-test the redirect with and without the cache and write both numbers down. A claim of \"fast\" with no number is not a result.",
+          "lessons": [
+            "backend/05-caching-and-performance/08-profiling-and-performance-testing",
+            "backend/14-system-design-interview-practice/00-capacity-estimation-and-back-of-envelope-math"
+          ]
+        }
+      ],
+      "done": [
+        "Creating the same long URL twice does what you decided (one code, or two) and a test says so.",
+        "With the cache warm, a redirect makes no database query, and a test counts the queries.",
+        "The first request over the limit is refused with status 429 and a Retry-After header.",
+        "Stopping the worker loses no clicks: they are counted when it comes back, and none twice.",
+        "An expired link answers 404 or 410, never a redirect."
+      ],
+      "stretch": [
+        "Custom aliases, with a check for reserved words.",
+        "Clicks per day, per country or per referrer.",
+        "A second region that serves redirects from its own cache."
+      ],
+      "interview": "backend/14-system-design-interview-practice/02-designing-a-url-shortener"
+    },
+    {
+      "id": "ecommerce-backend",
+      "title": "E-commerce backend",
+      "level": "Intermediate",
+      "summary": "Orders, payments and stock across several services: the project where one customer action touches several systems, so retries, duplicates and half-finished work become the whole problem.",
+      "goal": "A system where an order either completes (stock reserved, payment taken, confirmation sent) or is cleanly undone, however the pieces fail and however often a request is repeated.",
+      "does": [
+        "Browse and search products, and put items in a cart.",
+        "Place an order: reserve the stock, take the payment, confirm it.",
+        "Never charge twice and never sell stock that is not there.",
+        "Show an order as it moves: placed, paid, shipped or cancelled."
+      ],
+      "numbers": [
+        [
+          "Traffic at a sale",
+          "ten times the usual, for a few hours"
+        ],
+        [
+          "One order touches",
+          "three services: stock, payment and the order itself"
+        ],
+        [
+          "A payment provider",
+          "answers slowly, fails sometimes, and sends the same webhook more than once"
+        ]
+      ],
+      "diagram": {
+        "columns": [
+          [
+            "client"
+          ],
+          [
+            "gateway"
+          ],
+          [
+            "catalog",
+            "inventory",
+            "orders",
+            "payments"
+          ],
+          [
+            "search",
+            "db",
+            "broker",
+            "provider"
+          ]
+        ],
+        "nodes": {
+          "client": {
+            "label": "Web and mobile",
+            "kind": "client"
+          },
+          "gateway": {
+            "label": "API gateway",
+            "sub": "auth, routing, limits",
+            "kind": "service"
+          },
+          "catalog": {
+            "label": "Catalog",
+            "sub": "products, prices",
+            "kind": "service"
+          },
+          "inventory": {
+            "label": "Inventory",
+            "sub": "stock, reservations",
+            "kind": "service"
+          },
+          "orders": {
+            "label": "Orders",
+            "sub": "carts, order state",
+            "kind": "service"
+          },
+          "payments": {
+            "label": "Payments",
+            "sub": "charges, refunds",
+            "kind": "service"
+          },
+          "search": {
+            "label": "Search index",
+            "sub": "Elasticsearch",
+            "kind": "store"
+          },
+          "db": {
+            "label": "PostgreSQL",
+            "sub": "one schema per service",
+            "kind": "store"
+          },
+          "broker": {
+            "label": "Event broker",
+            "sub": "order events",
+            "kind": "queue"
+          },
+          "provider": {
+            "label": "Payment provider",
+            "sub": "cards, webhooks",
+            "kind": "external"
+          }
+        },
+        "edges": [
+          [
+            "client",
+            "gateway"
+          ],
+          [
+            "gateway",
+            "catalog",
+            "browse"
+          ],
+          [
+            "gateway",
+            "orders",
+            "checkout"
+          ],
+          [
+            "orders",
+            "inventory",
+            "reserve"
+          ],
+          [
+            "orders",
+            "payments",
+            "charge"
+          ],
+          [
+            "catalog",
+            "search",
+            "index"
+          ],
+          [
+            "orders",
+            "db"
+          ],
+          [
+            "orders",
+            "broker",
+            "events"
+          ],
+          [
+            "payments",
+            "provider",
+            "card"
+          ]
+        ]
+      },
+      "steps": [
+        {
+          "title": "Decide who owns what",
+          "text": "Catalog, inventory, orders and payments each own their data and talk through APIs and events. Read the capstone first: it is this system, one level up.",
+          "lessons": [
+            "backend/10-distributed-systems-patterns/09-capstone-project"
+          ]
+        },
+        {
+          "title": "Products and search",
+          "text": "A product API, and a search index kept beside the database so a search never slows an order.",
+          "lessons": [
+            "backend/02-api-layer-and-request-handling/08-restful-architecture-and-best-practices",
+            "backend/07-search-with-elasticsearch/00-elasticsearch-fundamentals"
+          ]
+        },
+        {
+          "title": "Orders in a transaction",
+          "text": "Turn a cart into an order and its lines in one database transaction. Decide what makes an order unique, so a double click cannot make two.",
+          "lessons": [
+            "backend/04-databases-and-data-layer/04-transactions-and-concurrency-control"
+          ]
+        },
+        {
+          "title": "Take payments safely",
+          "text": "Send every charge with an idempotency key, so a retry is the same charge and not a second one. Treat the provider's webhook as a message that can arrive twice.",
+          "lessons": [
+            "backend/10-distributed-systems-patterns/01-idempotency-in-practice",
+            "backend/06-background-processing-and-realtime/12-payment-processing-in-practice",
+            "backend/06-background-processing-and-realtime/06-webhooks-security-and-reliability"
+          ]
+        },
+        {
+          "title": "Reserve stock without overselling",
+          "text": "Two buyers want the last item. Use a conditional update (stock goes down only if enough is left) or a lock, and make the loser see a clear \"sold out\".",
+          "lessons": [
+            "backend/04-databases-and-data-layer/04-transactions-and-concurrency-control",
+            "backend/10-distributed-systems-patterns/02-distributed-locking"
+          ]
+        },
+        {
+          "title": "Tie the steps together",
+          "text": "If the payment fails, the stock must be released; if the stock cannot be reserved, no charge is made. A saga does this with a compensating step for each step.",
+          "lessons": [
+            "backend/10-distributed-systems-patterns/04-the-saga-pattern"
+          ]
+        },
+        {
+          "title": "Tell the others what happened",
+          "text": "Publish an event when an order changes state, so shipping and email react without the order service knowing about them.",
+          "lessons": [
+            "backend/06-background-processing-and-realtime/10-message-brokers-kafka",
+            "backend/06-background-processing-and-realtime/08-pub-sub-architecture"
+          ]
+        },
+        {
+          "title": "Be able to see it",
+          "text": "Log each order with its id in every line, count orders and failures as metrics, and alert on the failure rate.",
+          "lessons": [
+            "backend/08-observability-and-operational-readiness/07-the-three-pillars-of-observability"
+          ]
+        }
+      ],
+      "done": [
+        "Sending the same payment request twice (same key) charges once, and a test says so.",
+        "Two buyers racing for the last item: one succeeds, the other is told it is sold out, and stock never goes below zero.",
+        "Stopping the payment service in the middle of an order ends with the order cancelled and the stock released.",
+        "A payment webhook that arrives twice changes nothing the second time.",
+        "From the logs and the order's events alone, you can say what happened to order 123."
+      ],
+      "stretch": [
+        "Refunds and partial shipments.",
+        "A cart that survives signing in on another device.",
+        "Coupons that cannot be used twice."
+      ],
+      "interview": "backend/10-distributed-systems-patterns/09-capstone-project"
+    },
+    {
+      "id": "chat-application",
+      "title": "Chat application",
+      "level": "Intermediate",
+      "summary": "Messages that arrive while you watch: the project for WebSockets, fan-out across servers, ordering, and what to do when someone is offline.",
+      "goal": "A chat in which people in the same room see each other's messages live, on any server, in order, with nothing lost when a server stops and nothing shown twice.",
+      "does": [
+        "Send and receive messages live in one-to-one and group rooms.",
+        "Open a room and see its history, a page at a time.",
+        "Show who is online.",
+        "Send a push notification to someone who is offline."
+      ],
+      "numbers": [
+        [
+          "Group rooms",
+          "up to 500 people"
+        ],
+        [
+          "Connected at once",
+          "many thousands, spread over several servers"
+        ],
+        [
+          "Messages",
+          "must arrive in order within a room"
+        ]
+      ],
+      "diagram": {
+        "columns": [
+          [
+            "alice",
+            "bob"
+          ],
+          [
+            "ws1",
+            "ws2"
+          ],
+          [
+            "chat",
+            "bus"
+          ],
+          [
+            "db",
+            "push"
+          ]
+        ],
+        "nodes": {
+          "alice": {
+            "label": "Alice",
+            "sub": "browser",
+            "kind": "client"
+          },
+          "bob": {
+            "label": "Bob",
+            "sub": "phone",
+            "kind": "client"
+          },
+          "ws1": {
+            "label": "WebSocket server A",
+            "kind": "service"
+          },
+          "ws2": {
+            "label": "WebSocket server B",
+            "kind": "service"
+          },
+          "chat": {
+            "label": "Message service",
+            "sub": "ids, saves",
+            "kind": "service"
+          },
+          "bus": {
+            "label": "Pub/sub",
+            "sub": "one channel per room",
+            "kind": "queue"
+          },
+          "db": {
+            "label": "Message store",
+            "sub": "room + message id",
+            "kind": "store"
+          },
+          "push": {
+            "label": "Push service",
+            "sub": "when offline",
+            "kind": "external"
+          }
+        },
+        "edges": [
+          [
+            "alice",
+            "ws1",
+            "",
+            {
+              "both": true
+            }
+          ],
+          [
+            "bob",
+            "ws2",
+            "",
+            {
+              "both": true
+            }
+          ],
+          [
+            "ws1",
+            "chat",
+            "new message"
+          ],
+          [
+            "ws2",
+            "chat"
+          ],
+          [
+            "chat",
+            "db",
+            "save"
+          ],
+          [
+            "chat",
+            "bus",
+            "publish"
+          ],
+          [
+            "bus",
+            "ws1",
+            "deliver"
+          ],
+          [
+            "bus",
+            "ws2"
+          ],
+          [
+            "chat",
+            "push",
+            "offline"
+          ]
+        ]
+      },
+      "steps": [
+        {
+          "title": "One server first",
+          "text": "Get a WebSocket echo working, then rooms held in memory on a single server. Everything later is this plus the hard part: more than one server.",
+          "lessons": [
+            "backend/06-background-processing-and-realtime/07-websockets-and-server-sent-events"
+          ]
+        },
+        {
+          "title": "Store the messages",
+          "text": "A message has a room, an id that only grows, a sender and a time. Read history by \"messages before this id\", not by page number.",
+          "lessons": [
+            "backend/04-databases-and-data-layer/03-schema-design-and-indexing"
+          ]
+        },
+        {
+          "title": "Many servers, one room",
+          "text": "Alice and Bob are connected to different servers. The message service publishes to a channel and every server forwards to its own connected users.",
+          "lessons": [
+            "backend/06-background-processing-and-realtime/08-pub-sub-architecture",
+            "backend/14-system-design-interview-practice/06-designing-a-chat-and-notification-system"
+          ]
+        },
+        {
+          "title": "Order and duplicates",
+          "text": "The server gives each message its id, so the order is the server's. A client that retries sends the same client-side id and the message is stored once.",
+          "lessons": [
+            "backend/10-distributed-systems-patterns/01-idempotency-in-practice"
+          ]
+        },
+        {
+          "title": "Presence and reconnecting",
+          "text": "Heartbeats tell who is online. A client that reconnects says \"I have everything up to message 812\" and receives only what it missed.",
+          "lessons": [
+            "backend/06-background-processing-and-realtime/07-websockets-and-server-sent-events"
+          ]
+        },
+        {
+          "title": "Push for the offline",
+          "text": "If nobody is connected for a user, a queue sends a push notification, so a slow provider never delays a message.",
+          "lessons": [
+            "backend/06-background-processing-and-realtime/11-mobile-push-notifications",
+            "backend/06-background-processing-and-realtime/00-task-queues-fundamentals"
+          ]
+        },
+        {
+          "title": "Set limits",
+          "text": "Reject oversized messages and cut off a sender who floods a room.",
+          "lessons": [
+            "backend/09-security-deep-dive/04-rate-limiting-and-abuse-prevention",
+            "backend/02-api-layer-and-request-handling/00-validation-fundamentals"
+          ]
+        }
+      ],
+      "done": [
+        "Two browser tabs in one room see each other's messages in under a second, and you measured it.",
+        "Stopping one server: its users reconnect to another and receive what they missed, with none lost and none twice.",
+        "A message sent twice by a client retry appears once.",
+        "A user offline for an hour gets a push and finds the messages in order when they open the room.",
+        "A hundred messages in a second from one user are cut off after the limit."
+      ],
+      "stretch": [
+        "Read receipts and typing indicators.",
+        "Search inside a room.",
+        "Messages that edit and delete, with the history kept."
+      ],
+      "interview": "backend/14-system-design-interview-practice/06-designing-a-chat-and-notification-system"
+    },
+    {
+      "id": "multi-tenant-saas",
+      "title": "Multi-tenant SaaS",
+      "level": "Advanced",
+      "summary": "One system, many customers, no leaks: the project for isolating tenants, giving each its own roles and limits, and metering what each uses.",
+      "goal": "A small SaaS in which every customer (tenant) sees only its own data, has its own users and roles, is held to its plan's limits, and is billed from a usage meter that adds up.",
+      "does": [
+        "Sign up: create a tenant and its first admin.",
+        "Add users to a tenant with roles such as admin, member and viewer.",
+        "Scope every read and write to the caller's tenant.",
+        "Give each plan limits (seats, calls) and meter the usage that feeds an invoice."
+      ],
+      "numbers": [
+        [
+          "Tenants",
+          "thousands, most of them small and a few very large"
+        ],
+        [
+          "The largest tenant",
+          "a thousand times the median one"
+        ],
+        [
+          "A leak between tenants",
+          "the one failure that must be impossible, not just unlikely"
+        ]
+      ],
+      "diagram": {
+        "columns": [
+          [
+            "a",
+            "b",
+            "c"
+          ],
+          [
+            "app"
+          ],
+          [
+            "auth",
+            "meter",
+            "limiter",
+            "shared",
+            "schemas",
+            "dbs"
+          ]
+        ],
+        "nodes": {
+          "a": {
+            "label": "Tenant A",
+            "sub": "Acme",
+            "kind": "client"
+          },
+          "b": {
+            "label": "Tenant B",
+            "sub": "Globex",
+            "kind": "client"
+          },
+          "c": {
+            "label": "Tenant C",
+            "sub": "Initech",
+            "kind": "client"
+          },
+          "app": {
+            "label": "Application",
+            "sub": "tenant resolver, roles",
+            "kind": "service"
+          },
+          "auth": {
+            "label": "Authentication",
+            "sub": "users, roles per tenant",
+            "kind": "service"
+          },
+          "meter": {
+            "label": "Usage meter",
+            "sub": "events per tenant",
+            "kind": "service"
+          },
+          "limiter": {
+            "label": "Rate limiter",
+            "sub": "per tenant, per plan",
+            "kind": "service"
+          },
+          "shared": {
+            "label": "Shared tables",
+            "sub": "tenant_id on every row",
+            "kind": "store"
+          },
+          "schemas": {
+            "label": "Schema per tenant",
+            "kind": "store"
+          },
+          "dbs": {
+            "label": "Database per tenant",
+            "kind": "store"
+          }
+        },
+        "edges": [
+          [
+            "a",
+            "app"
+          ],
+          [
+            "b",
+            "app"
+          ],
+          [
+            "c",
+            "app"
+          ],
+          [
+            "app",
+            "auth",
+            "who, which role"
+          ],
+          [
+            "app",
+            "meter",
+            "usage"
+          ],
+          [
+            "app",
+            "limiter",
+            "check"
+          ],
+          [
+            "app",
+            "shared",
+            "data: option 1"
+          ],
+          [
+            "app",
+            "schemas",
+            "data: option 2"
+          ],
+          [
+            "app",
+            "dbs",
+            "data: option 3"
+          ]
+        ]
+      },
+      "steps": [
+        {
+          "title": "Choose a tenancy model",
+          "text": "Shared tables with a tenant id, a schema for each tenant, or a database for each tenant. Write down which one you chose, what it costs and why. Do this before writing code.",
+          "lessons": [
+            "backend/15-multi-tenancy-and-saas-architecture/00-tenancy-models-and-decision-framework",
+            "backend/04-databases-and-data-layer/10-multi-tenancy-patterns"
+          ]
+        },
+        {
+          "title": "Find the tenant on every request",
+          "text": "From the subdomain or a header, work out the tenant once and carry it with the request, so no handler has to remember to ask.",
+          "lessons": [
+            "backend/15-multi-tenancy-and-saas-architecture/01-tenant-identification-and-request-routing",
+            "backend/02-api-layer-and-request-handling/05-request-context"
+          ]
+        },
+        {
+          "title": "Make leaking impossible by default",
+          "text": "Scope every query in one place (a repository that always adds the tenant, or row-level security in the database), so a forgotten filter in a handler cannot expose another tenant.",
+          "lessons": [
+            "backend/04-databases-and-data-layer/10-multi-tenancy-patterns"
+          ]
+        },
+        {
+          "title": "Roles and permissions per tenant",
+          "text": "A role belongs to one tenant: an admin of Acme has no power at Globex. Decide what each role may do and test the refusals as well as the successes.",
+          "lessons": [
+            "backend/15-multi-tenancy-and-saas-architecture/02-auth-and-authorization-across-tenants",
+            "backend/03-authentication-and-authorization/06-authorization-models"
+          ]
+        },
+        {
+          "title": "Sign-up and onboarding",
+          "text": "Creating a tenant creates its admin, its default roles and its starter data, in one automated step that can be run again.",
+          "lessons": [
+            "backend/15-multi-tenancy-and-saas-architecture/03-provisioning-and-onboarding-automation"
+          ]
+        },
+        {
+          "title": "Plans, limits and metering",
+          "text": "Count what each tenant uses as events, add them up by month, and check the plan's limit before each call.",
+          "lessons": [
+            "backend/15-multi-tenancy-and-saas-architecture/04-billing-plans-and-usage-metering"
+          ]
+        },
+        {
+          "title": "Stop the noisy neighbour",
+          "text": "One tenant's burst must not slow the rest: limit per tenant, and give each tenant a fair share of the workers.",
+          "lessons": [
+            "backend/15-multi-tenancy-and-saas-architecture/05-scaling-and-noisy-neighbor-at-the-app-layer",
+            "backend/09-security-deep-dive/04-rate-limiting-and-abuse-prevention"
+          ]
+        },
+        {
+          "title": "Put it together",
+          "text": "The capstone builds a small SaaS with these parts. Compare yours with it at the end.",
+          "lessons": [
+            "backend/15-multi-tenancy-and-saas-architecture/06-capstone-build-a-small-saas"
+          ]
+        }
+      ],
+      "done": [
+        "A test logs in as tenant A and asks for a record of tenant B on every endpoint (generated from the route list) and gets \"not found\" every time.",
+        "A viewer cannot change anything, and an admin of one tenant has no power in another.",
+        "Ten thousand calls from one tenant on the free plan are stopped at its limit while another tenant's calls stay fast.",
+        "A month of usage events adds up to the invoice line, and a test reconciles the two.",
+        "Deleting a tenant removes all of its data and nothing else."
+      ],
+      "stretch": [
+        "Move one tenant to its own database without downtime.",
+        "Per-tenant feature flags.",
+        "An audit log each tenant can read for its own actions."
+      ],
+      "interview": "backend/15-multi-tenancy-and-saas-architecture/06-capstone-build-a-small-saas"
+    }
+  ]
+}

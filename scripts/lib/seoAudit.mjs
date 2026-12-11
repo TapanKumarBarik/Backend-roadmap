@@ -118,7 +118,7 @@ export function distAnswers(dist) {
     if (!rel) return true;
     const bare = rel.replace(/\/$/, '');
     // the app's own screens and the API are answered by the app shell and the functions, not by a file
-    if (/^(api|__|me$|write$|admin)/.test(bare)) return true;
+    if (/^(api|__|me$|write$|admin|blog|authors)/.test(bare)) return true;
     const candidates = [path.join(dist, bare, 'index.html'), path.join(dist, `${bare}.html`), path.join(dist, bare)];
     return candidates.some((c) => fs.existsSync(c) && (fs.statSync(c).isFile()));
   };

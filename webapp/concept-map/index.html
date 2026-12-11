@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backend Concept Map: How HTTP, APIs, Data and Queues Connect</title>
+<meta name="description" content="An interactive map of 47 backend engineering concepts and how they connect: what each builds on, needs and works with, and the lesson that teaches it.">
+<link rel="canonical" href="%SITE_URL%/concept-map/">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta name="theme-color" content="#111111">
+<meta property="og:site_name" content="%SITE_NAME%">
+<meta property="og:type" content="website">
+<meta property="og:url" content="%SITE_URL%/concept-map/">
+<meta property="og:title" content="Backend concept map">
+<meta property="og:description" content="How HTTP, APIs, databases, caching, queues and distributed systems connect to one another, with the lesson for each.">
+<meta property="og:image" content="%SITE_SOCIAL_IMAGE%">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="%SITE_SOCIAL_IMAGE%">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"Backend concept map","url":"%SITE_URL%/concept-map/","description":"An interactive map of backend engineering concepts and how they connect.","isAccessibleForFree":true,"inLanguage":"en","author":{"@type":"Person","name":"%DEVELOPER_NAME%","sameAs":["%DEVELOPER_LINKEDIN%","%DEVELOPER_GITHUB%"]},"isPartOf":{"@type":"WebSite","name":"%SITE_NAME%","url":"%SITE_URL%/"}}</script>
+</head>
+<body class="tool concept-map-page">
+<header class="tool-top">
+  <a class="tool-brand" href="/">%SITE_NAME%</a>
+  <nav aria-label="Related">
+    <a class="tool-back" href="/">&larr; Back to the site</a>
+    <a href="/backend/">Backend course</a>
+    <a href="/practice/">Practice</a>
+    <a href="/about/">About</a>
+  </nav>
+</header>
+
+<main class="tool-main">
+  <h1>Backend concept map</h1>
+  <p class="tool-lead">Explore how HTTP, APIs, databases, caching, queues and distributed systems connect to one another. Pick a concept to see what it builds on, what it needs, what it works with and what it helps with, each with the reason in one sentence, and the lesson that teaches it.</p>
+
+    %BLOCK_CONCEPT_MAP%
+</main>
+
+<script type="module" src="/src/tools/plain.js"></script>
+<script type="module" src="/src/tools/conceptMap.js"></script>
+</body>
+</html>

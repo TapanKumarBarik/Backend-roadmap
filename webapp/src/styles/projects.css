@@ -1,0 +1,31 @@
+/* The guided projects (/projects/): a card for each project with its architecture, what it must do, the order to build it in and the checks. Written by scripts/lib/projectsPage.mjs. */
+.projects-page .tool-main { max-width: 1040px; }
+.pj-jump { margin: 22px 0 8px; }
+.pj-jump ol { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; padding: 0; list-style: none; }
+.pj-jump a { font-weight: 700; }
+.pj-level { display: inline-block; padding: 1px 9px; border: 1px solid var(--border-strong, var(--border)); border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--fg-muted); vertical-align: 1px; }
+.pj { margin: 34px 0 0; padding: 22px 24px 20px; background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--r-md, 8px); }
+.pj-kicker { margin: 0 0 4px; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+.pj h2 { margin: 0 0 6px; font-size: 28px; }
+.pj h3 { margin: 22px 0 8px; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-muted); }
+.pj-summary { margin: 0 0 8px; font-size: 17px; }
+.pj-goal { margin: 0; }
+.pj-figure { margin: 18px 0 0; padding: 12px; overflow-x: auto; background: var(--bg); border: 1px solid var(--border-subtle, var(--border)); border-radius: var(--r-md, 8px); }
+.pj-figure .ad { min-width: 760px; }
+.pj-figure figcaption { margin: 8px 0 0; font-size: 13px; color: var(--fg-muted); }
+.pj-words { margin: 8px 0 0; font-size: 14px; }
+.pj-words summary { cursor: pointer; font-weight: 600; }
+.pj-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 32px; }
+.pj-numbers { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+.pj-numbers th, .pj-numbers td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--border-subtle, var(--border)); text-align: left; vertical-align: top; }
+.pj-numbers th { width: 38%; font-weight: 700; }
+.pj-note { margin: 6px 0 0; font-size: 12.5px; color: var(--fg-muted); }
+.pj-steps { margin: 0; padding-left: 26px; }
+.pj-steps li { margin: 0 0 12px; padding-left: 4px; line-height: 1.55; }
+.pj-steps li::marker { font-weight: 800; }
+.pj-read { display: block; margin-top: 3px; font-size: 14px; color: var(--fg-muted); }
+.pj-checks { margin: 0; padding: 0; list-style: none; }
+.pj-checks li { position: relative; margin: 0 0 8px; padding-left: 28px; line-height: 1.5; }
+.pj-checks li::before { content: ""; position: absolute; left: 2px; top: 4px; width: 14px; height: 14px; border: 2px solid var(--fg); border-radius: 3px; }
+.pj-interview { margin: 20px 0 0; padding-top: 12px; border-top: 1px solid var(--border-subtle, var(--border)); }
+@media (max-width: 640px) { .pj { padding: 16px 14px; } .pj h2 { font-size: 24px; } }

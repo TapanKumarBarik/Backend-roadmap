@@ -1,0 +1,175 @@
+{
+  "title": "Roadmap",
+  "intro": "What is built, and what is not yet. Each item says which, with the page to open when it exists. This is a plan, not a promise: the order can change, and there are no dates.",
+  "statuses": {
+    "live": "Live",
+    "planned": "Not started"
+  },
+  "releases": [
+    {
+      "id": "engagement",
+      "title": "Engagement",
+      "blurb": "Make it worth coming back to.",
+      "items": [
+        {
+          "title": "Improved homepage and navigation",
+          "status": "live",
+          "note": "A front door that gets you to an area, a learning path or a practice problem in one click.",
+          "link": "/",
+          "linkLabel": "The front door"
+        },
+        {
+          "title": "User accounts",
+          "status": "live",
+          "note": "Sign in with Google to keep your progress, notes and bookmarks on every device. Reading never needs an account.",
+          "link": "/privacy",
+          "linkLabel": "What is kept"
+        },
+        {
+          "title": "Personal dashboard",
+          "status": "live",
+          "note": "My Learning: where you left off, your streak and level, and what to read next.",
+          "link": "/#__me",
+          "linkLabel": "Open My Learning"
+        },
+        {
+          "title": "Bookmarks and lesson progress",
+          "status": "live",
+          "note": "Mark a lesson done, keep notes and bookmarks, and see how far through a learning path you are.",
+          "link": "/paths/",
+          "linkLabel": "The learning paths"
+        },
+        {
+          "title": "Daily revision cards",
+          "status": "live",
+          "note": "Flip cards on interview sets, and a review of the problems you solved and the questions you missed, back after a day, three, seven, fourteen and thirty days.",
+          "link": "/practice/review/",
+          "linkLabel": "The review"
+        }
+      ]
+    },
+    {
+      "id": "interactive",
+      "title": "Interactive learning",
+      "blurb": "Learn by moving things.",
+      "items": [
+        {
+          "title": "SQL playground",
+          "status": "live",
+          "note": "Write a query and run it on sample tables in the page, with the result checked; and a lab that shows how an index or a query plan changes the work.",
+          "link": "/practice/",
+          "linkLabel": "Practice"
+        },
+        {
+          "title": "Redis simulator",
+          "status": "planned",
+          "note": "Not built. The caching lab covers cache-aside, write-through and eviction; a Redis-specific one (data types, expiry, persistence) is not started.",
+          "link": "/tools/caching-strategies/",
+          "linkLabel": "The caching lab"
+        },
+        {
+          "title": "TCP and HTTP visualizer",
+          "status": "live",
+          "note": "A congestion-control lab, and a page-load calculator that draws every round trip of a request.",
+          "link": "/tools/",
+          "linkLabel": "The Network Lab"
+        },
+        {
+          "title": "Architecture drawing studio",
+          "status": "live",
+          "note": "Class diagrams and database schemas that generate code, and a system-design stress test with a diagram board.",
+          "link": "/tools/lld-studio/",
+          "linkLabel": "The design studio"
+        },
+        {
+          "title": "Coding playground",
+          "status": "live",
+          "note": "Python, SQL and Cypher problems run in the page against tests, with hints and a worked solution.",
+          "link": "/practice/",
+          "linkLabel": "Practice"
+        },
+        {
+          "title": "Backend concept map",
+          "status": "live",
+          "note": "47 backend concepts and how they connect, each with the reason for the connection and its lesson.",
+          "link": "/concept-map/",
+          "linkLabel": "The concept map"
+        }
+      ]
+    },
+    {
+      "id": "career",
+      "title": "Career preparation",
+      "blurb": "Practise the way an interview feels.",
+      "items": [
+        {
+          "title": "Mock interview room",
+          "status": "live",
+          "note": "A timed mock interview with questions and coding problems for a track, no hints, and a scorecard at the end; and a 45-minute design interview with a diagram board.",
+          "link": "/practice/mock/",
+          "linkLabel": "Start a mock interview"
+        },
+        {
+          "title": "Guided backend projects",
+          "status": "live",
+          "note": "Four builds, each with its architecture, requirements, build order, the lesson for every step and the checks that say it works.",
+          "link": "/projects/",
+          "linkLabel": "The projects"
+        },
+        {
+          "title": "AI learning assistant",
+          "status": "planned",
+          "note": "Not built. The assistant that exists helps authors write articles in the writing studio; a tutor for learners is not started."
+        },
+        {
+          "title": "Daily challenges",
+          "status": "live",
+          "note": "A new drill every day, and a production incident to debug.",
+          "link": "/practice/drill/",
+          "linkLabel": "Today's drill"
+        },
+        {
+          "title": "Shareable developer profiles",
+          "status": "live",
+          "note": "An opt-in public profile with your level and a card you can share. Nothing is public unless you publish it.",
+          "link": "/#__me",
+          "linkLabel": "Your profile"
+        }
+      ]
+    },
+    {
+      "id": "community",
+      "title": "Community",
+      "blurb": "Learn with other people.",
+      "items": [
+        {
+          "title": "Community discussions",
+          "status": "live",
+          "note": "Comments under every lesson, and articles that anyone signed in can write and share.",
+          "link": "/blog/",
+          "linkLabel": "The articles"
+        },
+        {
+          "title": "Project submissions",
+          "status": "planned",
+          "note": "Not started. The projects page has the checks; sending a finished project in for others to see is not built."
+        },
+        {
+          "title": "Peer code reviews",
+          "status": "planned",
+          "note": "Not started."
+        },
+        {
+          "title": "Leaderboards",
+          "status": "planned",
+          "note": "Not started. Anything like it would be opt-in, so nobody is ranked without agreeing to it."
+        },
+        {
+          "title": "Learning groups",
+          "status": "planned",
+          "note": "Not started."
+        }
+      ]
+    }
+  ]
+}

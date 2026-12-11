@@ -1,0 +1,115 @@
+/* The backend concept map (/concept-map/): eight boxes, one for each group of concepts, with a pill for each concept and a line for each connection (scripts/lib/conceptMapPage.mjs draws
+   it as SVG at build time; webapp/src/tools/conceptMap.js only makes it answer a click). The look is the tool pages' (tokens.css). Each group wears one colour, written below as --cm
+   (the colour) and --cm-fg (the text on a fill of it), three times: light, dark by the system, dark by choice, in the palette of the problem map. The colour is never the only
+   sign: every box has its group's name, and every concept its label. On a phone the picture is too small to read, so the page shows the list in words, which has everything. */
+
+.concept-map-page { --cm: var(--fg); --cm-fg: var(--bg); }
+.concept-map-page [data-g="request"]     { --cm: #1d4ed8; --cm-fg: #fff; }
+.concept-map-page [data-g="api"]         { --cm: #0a6a8a; --cm-fg: #fff; }
+.concept-map-page [data-g="identity"]    { --cm: #c0261c; --cm-fg: #fff; }
+.concept-map-page [data-g="data"]        { --cm: #a8400a; --cm-fg: #fff; }
+.concept-map-page [data-g="speed"]       { --cm: #8a5c00; --cm-fg: #fff; }
+.concept-map-page [data-g="async"]       { --cm: #2a7030; --cm-fg: #fff; }
+.concept-map-page [data-g="distributed"] { --cm: #6d28d9; --cm-fg: #fff; }
+.concept-map-page [data-g="operate"]     { --cm: #0a6c62; --cm-fg: #fff; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] .concept-map-page [data-g="request"]     { --cm: #7ea6ff; --cm-fg: #0e1116; }
+  html[data-theme="auto"] .concept-map-page [data-g="api"]         { --cm: #5cc4e6; --cm-fg: #0e1116; }
+  html[data-theme="auto"] .concept-map-page [data-g="identity"]    { --cm: #ff8f86; --cm-fg: #0e1116; }
+  html[data-theme="auto"] .concept-map-page [data-g="data"]        { --cm: #ffa066; --cm-fg: #0e1116; }
+  html[data-theme="auto"] .concept-map-page [data-g="speed"]       { --cm: #e8bd4f; --cm-fg: #0e1116; }
+  html[data-theme="auto"] .concept-map-page [data-g="async"]       { --cm: #7fd48a; --cm-fg: #0e1116; }
+  html[data-theme="auto"] .concept-map-page [data-g="distributed"] { --cm: #b69cff; --cm-fg: #0e1116; }
+  html[data-theme="auto"] .concept-map-page [data-g="operate"]     { --cm: #4fd1bd; --cm-fg: #0e1116; }
+}
+html[data-theme="dark"] .concept-map-page [data-g="request"]     { --cm: #7ea6ff; --cm-fg: #0e1116; }
+html[data-theme="dark"] .concept-map-page [data-g="api"]         { --cm: #5cc4e6; --cm-fg: #0e1116; }
+html[data-theme="dark"] .concept-map-page [data-g="identity"]    { --cm: #ff8f86; --cm-fg: #0e1116; }
+html[data-theme="dark"] .concept-map-page [data-g="data"]        { --cm: #ffa066; --cm-fg: #0e1116; }
+html[data-theme="dark"] .concept-map-page [data-g="speed"]       { --cm: #e8bd4f; --cm-fg: #0e1116; }
+html[data-theme="dark"] .concept-map-page [data-g="async"]       { --cm: #7fd48a; --cm-fg: #0e1116; }
+html[data-theme="dark"] .concept-map-page [data-g="distributed"] { --cm: #b69cff; --cm-fg: #0e1116; }
+html[data-theme="dark"] .concept-map-page [data-g="operate"]     { --cm: #4fd1bd; --cm-fg: #0e1116; }
+
+.concept-map-page .tool-main { max-width: 1180px; }
+.cm-hint { margin: 18px 0 8px; color: var(--fg-muted); }
+.cm-legend { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0 0 14px; padding: 0; list-style: none; font-size: 13px; color: var(--fg-muted); }
+.cm-legend li { display: inline-flex; align-items: center; gap: 8px; }
+.cm-legend svg { width: 38px; height: 8px; }
+
+/* the picture */
+.cm-stage { overflow-x: auto; padding: 14px; background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--r-md, 8px); }
+.cm-svg { display: block; width: 100%; min-width: 880px; height: auto; font-family: var(--sans, system-ui, sans-serif); }
+.cm-box rect { fill: color-mix(in srgb, var(--cm) 7%, var(--bg-raised)); stroke: color-mix(in srgb, var(--cm) 38%, var(--border)); stroke-width: 1; }
+.cm-box-title { fill: var(--cm); font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.cm-edge { fill: none; stroke: var(--fg-subtle); stroke-width: 1.3; stroke-linecap: round; opacity: .28; transition: opacity .15s ease; }
+.cm-edge[data-kind="needs"] { stroke-width: 2; }
+.cm-edge[data-kind="works-with"] { stroke-dasharray: 6 5; }
+.cm-edge[data-kind="helps"] { stroke-dasharray: 1.5 5; stroke-width: 2.2; }
+.cm-edge--key { opacity: 1; stroke: var(--fg); }
+.cm-node { cursor: pointer; outline: none; }
+.cm-node rect { fill: var(--bg-raised); stroke: var(--cm); stroke-width: 1.5; transition: fill .12s ease; }
+.cm-node text { fill: var(--fg); font-size: 12px; font-weight: 600; pointer-events: none; }
+.cm-node:hover rect, .cm-node:focus-visible rect { fill: color-mix(in srgb, var(--cm) 16%, var(--bg-raised)); }
+.cm-node:focus-visible rect { stroke-width: 3; }
+
+/* a concept is picked: its connections and their ends stay clear, the rest steps back */
+.cm[data-selected] .cm-edge { opacity: .05; }
+.cm[data-selected] .cm-edge.is-on { opacity: 1; stroke: var(--fg); }
+.cm[data-selected] .cm-node:not(.is-selected):not(.is-linked) { opacity: .32; }
+.cm-node.is-linked rect { fill: color-mix(in srgb, var(--cm) 18%, var(--bg-raised)); stroke-width: 2.5; }
+.cm-node.is-before rect { stroke-dasharray: 4 3; }
+.cm-node.is-selected rect { fill: var(--cm); }
+.cm-node.is-selected text { fill: var(--cm-fg); }
+
+/* what is picked, in words */
+.cm-panel { margin: 14px 0 0; padding: 18px 20px; background: var(--bg-raised); border: 1px solid var(--border); border-left: 6px solid var(--cm, var(--fg)); border-radius: var(--r-md, 8px); }
+.cm-panel h2 { margin: 0 0 4px; font-size: 22px; }
+.cm-panel-group { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--cm); }
+.cm-panel p { margin: 0 0 10px; }
+.cm-panel-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.cm-order { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 12px; padding: 0; list-style: none; }
+.cm-order li { display: inline-flex; align-items: center; gap: 10px; }
+.cm-order li + li::before { content: "\2192"; color: var(--fg-subtle); }
+.cm-chip { padding: 3px 11px; border: 1.5px solid var(--cm, var(--fg)); border-radius: 999px; background: var(--bg); color: var(--fg); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.cm-chip:hover, .cm-chip:focus-visible { background: color-mix(in srgb, var(--cm, var(--fg)) 16%, var(--bg)); }
+.cm-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px 24px; margin: 0; padding: 0; list-style: none; }
+.cm-sections h3 { margin: 0 0 4px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-muted); }
+.cm-sections ul { margin: 0; padding: 0; list-style: none; }
+.cm-sections li li { margin: 0 0 10px; font-size: 14.5px; line-height: 1.45; }
+.cm-why { display: block; margin-top: 4px; color: var(--fg-muted); }
+
+/* every concept in words: the whole map for a phone, a reader without scripts, and a search engine */
+.cm-list { margin-top: 36px; }
+.cm-list-title { margin: 0 0 4px; }
+.cm-group { margin: 26px 0 0; }
+.cm-group h2 { margin: 0; padding-bottom: 6px; border-bottom: 3px solid var(--cm); font-size: 19px; }
+.cm-group-blurb { margin: 8px 0 12px; color: var(--fg-muted); }
+.cm-group { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0 18px; }
+.cm-group > h2, .cm-group > .cm-group-blurb { grid-column: 1 / -1; }
+.cm-item { margin: 0 0 16px; padding: 12px 14px; background: var(--bg-raised); border: 1px solid var(--border); border-top: 3px solid var(--cm); border-radius: var(--r-md, 8px); }
+.cm-item:target { outline: 3px solid var(--cm); outline-offset: 2px; }
+.cm-item h3 { margin: 0 0 4px; font-size: 17px; }
+.cm-item p { margin: 0 0 6px; font-size: 14.5px; }
+.cm-lesson { font-weight: 600; }
+.cm-conns { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13.5px; line-height: 1.45; color: var(--fg-muted); }
+.cm-conns > li { margin: 0 0 6px; }
+.cm-conns strong { color: var(--fg); }
+.cm-conns ul { margin: 2px 0 0; padding-left: 16px; }
+
+@media (max-width: 760px) {
+  .cm-stage, .cm-panel, .cm-legend { display: none; }
+  .cm-hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .cm-edge, .cm-node rect { transition: none; } }
+
+/* four pictures of what to build, each a link to its project (drawn by scripts/lib/archDiagram.mjs; the projects page has them full size) */
+.cm-build { margin-top: 36px; }
+.cm-build h2 { margin: 0 0 4px; }
+.cm-build-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin: 12px 0; }
+.cm-build-card { display: flex; flex-direction: column; gap: 6px; padding: 12px; color: inherit; text-decoration: none; background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--r-md, 8px); }
+.cm-build-card:hover, .cm-build-card:focus-visible { border-color: var(--fg); }
+.cm-build-card .ad { pointer-events: none; background: var(--bg); border: 1px solid var(--border-subtle, var(--border)); border-radius: 6px; padding: 6px; box-sizing: border-box; }
+.cm-build-title { font-weight: 800; font-size: 16px; }
+.cm-build-text { font-size: 13.5px; line-height: 1.45; color: var(--fg-muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.cm-build-more { margin: 0; }

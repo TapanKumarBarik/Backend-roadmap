@@ -1,0 +1,16 @@
+/* An architecture diagram (scripts/lib/archDiagram.mjs draws it as SVG at build time): boxes by kind, arrows with heads, a short label on an arrow. Every colour is a variable, so it follows the
+   theme: written below as --ad-* for the kinds, three times (light, dark by the system, dark by choice). The kind is never the only sign: every box has its name, and "The diagram in words"
+   under it says each arrow in a sentence. */
+.ad { --ad-client: #1d4ed8; --ad-store: #2a7030; --ad-queue: #8a5c00; --ad-external: #6b6b6b; display: block; width: 100%; height: auto; font-family: var(--sans, system-ui, sans-serif); }
+@media (prefers-color-scheme: dark) { html[data-theme="auto"] .ad { --ad-client: #7ea6ff; --ad-store: #7fd48a; --ad-queue: #e8bd4f; --ad-external: #a9a9a9; } }
+html[data-theme="dark"] .ad { --ad-client: #7ea6ff; --ad-store: #7fd48a; --ad-queue: #e8bd4f; --ad-external: #a9a9a9; }
+.ad-node rect { fill: var(--bg-raised); stroke: var(--fg); stroke-width: 1.5; }
+.ad-node[data-kind="client"] rect { fill: color-mix(in srgb, var(--ad-client) 10%, var(--bg-raised)); stroke: var(--ad-client); }
+.ad-node[data-kind="store"] rect { fill: color-mix(in srgb, var(--ad-store) 10%, var(--bg-raised)); stroke: var(--ad-store); }
+.ad-node[data-kind="queue"] rect { fill: color-mix(in srgb, var(--ad-queue) 12%, var(--bg-raised)); stroke: var(--ad-queue); }
+.ad-node[data-kind="external"] rect { stroke: var(--ad-external); stroke-dasharray: 5 4; }
+.ad-label { fill: var(--fg); font-size: 13px; font-weight: 700; }
+.ad-sub { fill: var(--fg-muted); font-size: 10.5px; }
+.ad-edge { fill: none; stroke: var(--fg-subtle); stroke-width: 1.6; }
+.ad-head { fill: var(--fg-subtle); }
+.ad-edge-label { fill: var(--fg-muted); font-size: 10.5px; font-weight: 600; paint-order: stroke; stroke: var(--bg-raised); stroke-width: 4px; stroke-linejoin: round; }

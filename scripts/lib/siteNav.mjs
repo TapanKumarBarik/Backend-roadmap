@@ -17,7 +17,10 @@ export const PLACES = [
   [SITE_LINKS.tools.url, `${SITE_LINKS.tools.label}: interactive networking tools`],
   [SITE_LINKS.tracker.url, SITE_LINKS.tracker.label],
   [SITE_LINKS.studyPacks.url, SITE_LINKS.studyPacks.label],
-  ['/practice/problem-map/', 'Problem map of the SDE Program']
+  ['/practice/problem-map/', 'Problem map of the SDE Program'],
+  ['/concept-map/', 'Backend concept map'],
+  ['/projects/', 'Guided backend projects'],
+  ['/roadmap/', 'Roadmap: what is built and what is next']
 ];
 export const ABOUT = [
   [TRUST.about.url, TRUST.about.label],

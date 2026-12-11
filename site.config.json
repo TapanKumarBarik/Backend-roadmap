@@ -928,6 +928,21 @@
       "id": "problem-map",
       "url": "/practice/problem-map/",
       "entry": "practice/problem-map/index.html"
+    },
+    {
+      "id": "concept-map",
+      "url": "/concept-map/",
+      "entry": "concept-map/index.html"
+    },
+    {
+      "id": "projects",
+      "url": "/projects/",
+      "entry": "projects/index.html"
+    },
+    {
+      "id": "roadmap",
+      "url": "/roadmap/",
+      "entry": "roadmap/index.html"
     }
   ],
   "tools": [
