@@ -26,6 +26,7 @@ import { pageSeo } from '../lib/seoPage.mjs';
 import { gitDates } from '../lib/gitDates.mjs';
 import { homePage } from '../lib/homePage.mjs';
 import { siteNav } from '../lib/siteNav.mjs';
+import { faqFromLesson } from '../lib/faqFromLesson.mjs';
 import { llmsTxt } from '../lib/llmsTxt.mjs';
 import { shareImagePath, shareImageUrl } from '../lib/shareImage.mjs';
 import { listingPages } from '../lib/listingPages.mjs';
@@ -188,6 +189,8 @@ for (const { node, ancestors } of modules) {
   // The pages of a section's own README (a curriculum, a track) are tables of contents: the lessons inside it are what the page links to.
   const inside = (node.children || []).filter((c) => c.file && moduleUrl(c.file) && titles[c.file] && (!c.planned || isWorthIndexing(c)));
   const isCourse = inside.length > 0;
+  // the lecture's interview questions, which are on the page as questions with answers: two or more make FAQ data
+  const faq = unwritten || isCourse ? [] : faqFromLesson(raw);
   const track = ancestors[0] ? titles[ancestors[0].file].title : title;
   const seoOf = pageSeo({
     override: seo[node.file],
@@ -265,10 +268,12 @@ for (const { node, ancestors } of modules) {
           '@type': 'BreadcrumbList',
           itemListElement: crumbs.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.title, item: SITE + c.url }))
         },
+        ...(faq.length >= 2 ? [{ '@type': 'FAQPage', mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.question, acceptedAnswer: { '@type': 'Answer', text: f.answer } })) }] : []),
         ...clips.map((v) => videoObject(v, description))
       ]
     },
-    body: `<nav aria-label="Breadcrumb">${nav}</nav>${clips.map(videoHtml).join('')}<article>${html}</article>${walkOn(node)}`
+    // the day the lesson last changed, in the text itself (the structured data and the meta tags say it too): an answer engine weighs a dated page above an undated one
+    body: `<nav aria-label="Breadcrumb">${nav}</nav>${when ? `<p><small>Last updated <time datetime="${when.modified}">${when.modified}</time></small></p>` : ''}${clips.map(videoHtml).join('')}<article>${html}</article>${walkOn(node)}`
   });
 
   const dir = path.join(DIST, ...decodeURIComponent(url).split('/').filter(Boolean));

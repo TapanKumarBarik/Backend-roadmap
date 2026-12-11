@@ -27,6 +27,19 @@
 .pr-cards { list-style: none; margin: var(--space-4) 0 0; padding: 0; display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
 .pr-card { padding: var(--space-4) var(--space-5); height: 100%; box-sizing: border-box; }
 .pr-card__meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); font-size: var(--text-sm); color: var(--fg-subtle); margin: 0; }
+/* a colour for each level, so a card's difficulty is seen before it is read: green, amber and red, each a tint with its own dark text (4.5:1 or better) */
+.pr-level { --lvl: var(--fg-muted); padding: 1px 9px; border: 1px solid color-mix(in srgb, var(--lvl) 45%, transparent); border-radius: var(--r-pill); background: color-mix(in srgb, var(--lvl) 13%, var(--bg-raised)); color: var(--lvl); font-weight: var(--weight-semibold); }
+.pr-level[data-level="beginner"] { --lvl: #1a6b2f; }
+.pr-level[data-level="intermediate"] { --lvl: #8a5300; }
+.pr-level[data-level="advanced"] { --lvl: #b3261e; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] .pr-level[data-level="beginner"] { --lvl: #7fd48a; }
+  html[data-theme="auto"] .pr-level[data-level="intermediate"] { --lvl: #f2b84b; }
+  html[data-theme="auto"] .pr-level[data-level="advanced"] { --lvl: #ff8a80; }
+}
+html[data-theme="dark"] .pr-level[data-level="beginner"] { --lvl: #7fd48a; }
+html[data-theme="dark"] .pr-level[data-level="intermediate"] { --lvl: #f2b84b; }
+html[data-theme="dark"] .pr-level[data-level="advanced"] { --lvl: #ff8a80; }
 .pr-card__title a { color: var(--fg); text-decoration: none; }
 .pr-card__title a:hover { text-decoration: underline; text-underline-offset: 3px; }
 #root .pr-card__text { margin: 0; font-size: var(--text-sm); color: var(--fg-muted); line-height: var(--leading-normal); }

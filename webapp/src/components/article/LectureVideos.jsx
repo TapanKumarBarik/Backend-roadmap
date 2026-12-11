@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { PlayIcon, YoutubeIcon } from '../common/icons.jsx';
-import { PLAYER_ALLOW, embedUrl, thumbnailUrl, watchUrl } from '../../lib/markdown/video.js';
+import { PLAYER_ALLOW, embedUrl, sharpThumbnailUrl, thumbnailUrl, fallBackToStandardThumbnail, watchUrl } from '../../lib/markdown/video.js';
 import { formatClock, nextVideo, notesAddress } from '../../lib/curriculum/videos.js';
 import { routeUrl } from '../../lib/curriculum/moduleUrl.js';
 import { followInApp } from '../../lib/linkClick.js';
@@ -52,7 +52,7 @@ export default function LectureVideos({ videos, playlists, allVideos = [], onOpe
           )
           : (
             <a className="video-link" href={watchUrl(video.id)} target="_blank" rel="noopener noreferrer" onClick={onPoster} aria-label={LECTURE.play(video.title)}>
-              <img src={thumbnailUrl(video.id)} alt="" width="480" height="360" decoding="async" />
+              <img src={sharpThumbnailUrl(video.id)} onError={(e) => fallBackToStandardThumbnail(e, video.id)} alt="" width="480" height="360" decoding="async" />
               <span className="video-play" aria-hidden="true" />
               <span className="video-label">{video.title}</span>
               {video.seconds && <span className="video-time">{formatClock(video.seconds)}</span>}

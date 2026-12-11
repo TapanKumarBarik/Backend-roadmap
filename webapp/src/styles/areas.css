@@ -34,6 +34,7 @@
 [data-area="learn"]           { --area: #2f7d32; --area-fg: #fff; }
 [data-area="lld"]             { --area: #0e7490; --area-fg: #fff; }
 [data-area="knowledge-graphs"] { --area: #8a5a2b; --area-fg: #fff; }
+[data-area="sde-program"]     { --area: #6d28d9; --area-fg: #fff; }
 @media (prefers-color-scheme: dark) {
   html[data-theme="auto"] [data-area="backend"]         { --area: #ffffff; --area-fg: #000000; }
   html[data-theme="auto"] [data-area="system-design"]   { --area: #7ea6ff; --area-fg: #0e1116; }
@@ -43,6 +44,7 @@
   html[data-theme="auto"] [data-area="learn"]           { --area: #7fd48a; --area-fg: #0e1116; }
   html[data-theme="auto"] [data-area="lld"]             { --area: #5cc8e6; --area-fg: #0e1116; }
   html[data-theme="auto"] [data-area="knowledge-graphs"] { --area: #d9a76e; --area-fg: #0e1116; }
+  html[data-theme="auto"] [data-area="sde-program"]     { --area: #b9a0ff; --area-fg: #0e1116; }
 }
 html[data-theme="dark"] [data-area="backend"]         { --area: #ffffff; --area-fg: #000000; }
 html[data-theme="dark"] [data-area="system-design"]   { --area: #7ea6ff; --area-fg: #0e1116; }
@@ -52,6 +54,7 @@ html[data-theme="dark"] [data-area="genai"]           { --area: #ffa066; --area-
 html[data-theme="dark"] [data-area="learn"]           { --area: #7fd48a; --area-fg: #0e1116; }
 html[data-theme="dark"] [data-area="lld"]             { --area: #5cc8e6; --area-fg: #0e1116; }
 html[data-theme="dark"] [data-area="knowledge-graphs"] { --area: #d9a76e; --area-fg: #0e1116; }
+html[data-theme="dark"] [data-area="sde-program"]     { --area: #b9a0ff; --area-fg: #0e1116; }
 
 /* The tab carries its colour as a dot; the picked one fills with it. */
 .area-chip::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--area); vertical-align: 1px; }

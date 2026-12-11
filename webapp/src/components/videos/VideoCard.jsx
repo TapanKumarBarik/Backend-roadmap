@@ -1,7 +1,7 @@
 import { routeUrl } from '../../lib/curriculum/moduleUrl.js';
 import { stripOrdinal } from '../../lib/curriculum/curriculumPosition.js';
 import { formatClock } from '../../lib/curriculum/videos.js';
-import { thumbnailUrl, watchUrl } from '../../lib/markdown/video.js';
+import { sharpThumbnailUrl, fallBackToStandardThumbnail, watchUrl } from '../../lib/markdown/video.js';
 import { VIDEOS_PAGE } from '../../config/videos.js';
 import '../../styles/videos.css';
 
@@ -29,7 +29,7 @@ export default function VideoCard({ video, node, onOpenFile, eager = false, fres
       {...(internal ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
     >
       <span className="vid-thumb">
-        <img src={thumbnailUrl(video.id)} alt="" width="480" height="360" loading={eager ? 'eager' : 'lazy'} decoding="async" />
+        <img src={sharpThumbnailUrl(video.id)} onError={(e) => fallBackToStandardThumbnail(e, video.id)} alt="" width="480" height="360" loading={eager ? 'eager' : 'lazy'} decoding="async" />
         {video.seconds && <span className="vid-dur">{formatClock(video.seconds)}</span>}
         <span className="vid-play" aria-hidden="true" />
         {fresh && <span className="vid-new">{VIDEOS_PAGE.fresh}</span>}

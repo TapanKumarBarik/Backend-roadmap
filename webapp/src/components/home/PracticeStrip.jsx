@@ -34,7 +34,7 @@ export default function PracticeStrip({ variant = 'dashboard', practice }) {
           {tiles.map((t) => (
             <li key={t.key}>
               <Card as="article" className="pr-card">
-                <div className="pr-card__meta"><span className="pr-badge">{t.badge}</span>{t.level && <span>{DIFFICULTY[t.level]}</span>}</div>
+                <div className="pr-card__meta"><span className="pr-badge">{t.badge}</span>{t.level && <span className="pr-level" data-level={t.level}>{DIFFICULTY[t.level]}</span>}</div>
                 <h3 className="pr-card__title"><a {...open(t.item)}>{t.title}</a></h3>
                 <p className="pr-card__text">{t.text}</p>
               </Card>

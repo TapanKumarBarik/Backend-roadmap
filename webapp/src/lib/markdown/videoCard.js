@@ -34,6 +34,15 @@ export const watchUrl = (id) => `https://www.youtube.com/watch?v=${id}`;
 export const embedUrl = (id, start = 0) => `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0${start > 0 ? `&start=${Math.floor(start)}` : ''}`;
 // 480x360 with black bars above and below a 16:9 picture; the card crops them (object-fit: cover).
 export const thumbnailUrl = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+
+// The 1280 by 720 picture, for a card shown large. YouTube makes it only for videos uploaded in HD, so an <img> that asks for it names `fallBackToStandardThumbnail` as its
+// onError, which swaps in the 480 by 360 one (every video has that) once and does not try again.
+export const sharpThumbnailUrl = (id) => `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`;
+export function fallBackToStandardThumbnail(event, id) {
+  const img = event.currentTarget;
+  img.onerror = null;
+  img.src = thumbnailUrl(id);
+}
 // What the player may do; the same for a card in the text and a module's own video (components/article/LectureVideos.jsx).
 export const PLAYER_ALLOW = 'accelerometer; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share';
 

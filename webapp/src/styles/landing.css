@@ -57,7 +57,7 @@
 .lp-card > p:not(.lp-project) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 .lp-card p.lp-project { font-size: 13px; color: var(--fg); }
 
-.lp-meta { margin-top: auto; padding-bottom: 12px; font-size: 12.5px; font-family: var(--mono); color: var(--fg-subtle); }
+.lp-meta { margin-top: auto; margin-bottom: 12px; padding-top: 10px; border-top: 1px solid var(--border-subtle); font-size: 12.5px; font-family: var(--mono); color: var(--fg-subtle); }
 .lp-card-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; }
 .lp-link { display: inline-flex; align-items: center; gap: 6px; font-size: 14.5px; font-weight: 500; color: var(--link); }
 .lp-link:hover { text-decoration-thickness: 2px; }
@@ -82,7 +82,10 @@
 .lp-topics > a:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 
 /* ── the areas: image-led cards. Each has its own colour (--area, areas.css) on a tint, with a small drawing of what it is about ── */
-.lp-areas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 24px; }
+/* nine areas: three rows of three on a wide screen (four columns would leave the ninth alone on a row), two on a tablet, one on a phone */
+.lp-areas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+@media (max-width: 900px) { .lp-areas { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 560px) { .lp-areas { grid-template-columns: 1fr; } }
 .lp-areas li { display: flex; }
 .lp-area { display: flex; flex-direction: column; width: 100%; overflow: hidden; color: var(--fg); background: var(--bg-raised); border: 1px solid var(--border-subtle); border-radius: var(--r-lg); transition: transform .18s ease, box-shadow .18s ease; }
 a.lp-area:hover { transform: translateY(-3px); box-shadow: var(--shadow-md, 0 14px 30px rgba(15,20,25,.12)); }

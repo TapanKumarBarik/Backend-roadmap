@@ -116,6 +116,18 @@ function KnowledgeGraphs() {
   );
 }
 
+function SdeProgram() {
+  // a calendar of lectures, eight to a row: the first few are filled (written), the rest are outlined, and a bar under them is how far through the program it is
+  const squares = Array.from({ length: 24 }, (_, i) => ({ x: 24 + (i % 8) * 30, y: 22 + Math.floor(i / 8) * 30, done: i < 7 }));
+  return (
+    <svg {...SVG_PROPS}>
+      {squares.map(({ x, y, done }) => <rect key={`${x}-${y}`} x={x} y={y} width="22" height="22" rx="5" fill={done ? 'var(--area)' : PAPER} />)}
+      <path d="M24 122h232" strokeOpacity=".3" />
+      <path d="M24 122h58" strokeWidth="4" />
+    </svg>
+  );
+}
+
 const ART = {
   backend: Backend,
   'system-design': SystemDesign,
@@ -124,7 +136,8 @@ const ART = {
   genai: GenAI,
   learn: LinuxToCloud,
   lld: LowLevelDesign,
-  'knowledge-graphs': KnowledgeGraphs
+  'knowledge-graphs': KnowledgeGraphs,
+  'sde-program': SdeProgram
 };
 
 export default function AreaArt({ id }) {
