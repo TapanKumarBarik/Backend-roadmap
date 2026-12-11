@@ -16,15 +16,17 @@ import { renderMarkdownDoc } from '../../webapp/src/lib/markdown/markdown.js';
 import { moduleUrl, routeUrl } from '../../webapp/src/lib/curriculum/moduleUrl.js';
 import { resolvePath } from '../../webapp/src/lib/markdown/rewriteLinks.js';
 import { buildPageTitles } from '../../webapp/src/lib/curriculum/pageTitle.js';
-import { neighbourModules } from '../../webapp/src/lib/curriculum/curriculumPosition.js';
+import { neighbourModules, shortTitle } from '../../webapp/src/lib/curriculum/curriculumPosition.js';
 import { isModule } from '../../webapp/src/lib/curriculum/nodeKind.js';
 import { formatClock, groupByModule, isoDuration, isPublic } from '../../webapp/src/lib/curriculum/videos.js';
 import { thumbnailUrl, watchUrl } from '../../webapp/src/lib/markdown/video.js';
 import { ROOT, CONTENT_DIR, config, SITE_URL, isPlaceholderText } from '../lib/config.mjs';
-import { descriptionCandidates, videoCandidates } from '../lib/describe.mjs';
+import { courseCandidate, descriptionCandidates, textOf, videoCandidates } from '../lib/describe.mjs';
 import { pageSeo } from '../lib/seoPage.mjs';
 import { gitDates } from '../lib/gitDates.mjs';
 import { homePage } from '../lib/homePage.mjs';
+import { siteNav } from '../lib/siteNav.mjs';
+import { llmsTxt } from '../lib/llmsTxt.mjs';
 import { shareImagePath, shareImageUrl } from '../lib/shareImage.mjs';
 import { listingPages } from '../lib/listingPages.mjs';
 import { loadTopics, resolveTopics } from '../lib/topics.mjs';
@@ -112,8 +114,13 @@ const publisher = {
   logo: { '@type': 'ImageObject', url: SITE + config.site.logo }
 };
 
+// Every page ends with the same links to the curricula and the pages that are not lessons (scripts/lib/siteNav.mjs).
 // image: a page's own picture for link previews (its share card, scripts/build/gen-share-images.mjs), instead of the site's.
-const page = (options) => shellPage(template, SITE, options);
+const builtPage = (url) => fs.existsSync(path.join(DIST, ...url.split('/').filter(Boolean), 'index.html')) || fs.existsSync(path.join(DIST, `${url.replace(/\/$/, '').replace(/^\//, '')}.html`));
+// The pages written further down in this file (paths, topics, videos, practice) are not in dist yet when the first module is drawn.
+const WRITTEN_BELOW = new Set(['/practice/', '/paths/', '/topics/', '/videos/']);
+const footer = siteNav({ tree, curricula: config.content.curricula, urlOf: moduleUrl, exists: (url) => WRITTEN_BELOW.has(url) || builtPage(url) });
+const page = (options) => shellPage(template, SITE, { ...options, body: options.body + footer });
 
 const link = (url, text) => `<a href="${url}">${esc(text)}</a>`;
 
@@ -156,6 +163,7 @@ function walkOn(node) {
 const urls = [{ url: '/' }];
 // A description written by hand counts as taken before any page is described, so no generated one repeats it.
 const takenDescriptions = descriptionsTaken(seo);
+const pageDescriptions = {}; // the description each page was given, by its file (for /llms.txt)
 const generatedDescriptions = {}; // what each page's description would be without an override (dist/seo-defaults.json, for the admin SEO screen)
 let written = 0;
 let skipped = 0;
@@ -177,17 +185,23 @@ for (const { node, ancestors } of modules) {
   const unwritten = isPlaceholderText(raw);
   const thin = unwritten && !clips.length;
   const html = rewriteLinks(renderMarkdownDoc(raw), node.file);
+  // The pages of a section's own README (a curriculum, a track) are tables of contents: the lessons inside it are what the page links to.
+  const inside = (node.children || []).filter((c) => c.file && moduleUrl(c.file) && titles[c.file] && (!c.planned || isWorthIndexing(c)));
+  const isCourse = inside.length > 0;
   const track = ancestors[0] ? titles[ancestors[0].file].title : title;
   const seoOf = pageSeo({
     override: seo[node.file],
     title,
     full,
-    candidates: unwritten && clips.length ? videoCandidates(clips) : descriptionCandidates(html),
+    // A track says what is in it; the page of a curriculum is described by hand (content/seo.json) or by its own README.
+    candidates: unwritten && clips.length ? videoCandidates(clips) : isCourse && ancestors.length ? [courseCandidate(inside.map((c) => titles[c.file].title))] : descriptionCandidates(html),
     taken: takenDescriptions,
-    fallback: `${title} — a module in the ${track} curriculum on ${SITE_NAME}.`
+    fallback: `${title} — a module in the ${track} curriculum on ${SITE_NAME}.`,
+    suffix: ancestors[0] ? `Part of the ${shortTitle(ancestors[0])} course on ${SITE_NAME}.` : ''
   });
   const { description } = seoOf;
   generatedDescriptions[node.file] = seoOf.generated;
+  pageDescriptions[node.file] = description;
 
   const crumbs = [{ title: SITE_NAME, url: '/' }, ...ancestors.map((a) => ({ title: titles[a.file].title, url: moduleUrl(a.file) })).filter((c) => c.url), { title, url }];
   const nav = crumbs.slice(0, -1).map((c) => link(c.url, c.title)).join(' › ');
@@ -206,26 +220,47 @@ for (const { node, ancestors } of modules) {
     type: 'article',
     noindex: thin,
     image: card,
+    article: { published: when && when.created, modified: when && when.modified, section: ancestors[0] ? shortTitle(ancestors[0]) : null, tags: (node.tags || []).slice(0, 8) },
     preload: ['/' + node.file],
     ld: {
       '@context': 'https://schema.org',
       '@graph': [
         unwritten
           ? { '@type': 'WebPage', name: title, description, url: SITE + url, inLanguage: 'en', isPartOf }
-          : {
-            '@type': 'TechArticle',
-            headline: title,
-            description,
-            url: SITE + url,
-            mainEntityOfPage: SITE + url,
-            inLanguage: 'en',
-            keywords: (node.tags || []).join(', '),
-            image: card ? card.url : SITE + config.site.socialImage,
-            author,
-            publisher,
-            ...(when && { datePublished: when.created, dateModified: when.modified }),
-            isPartOf
-          },
+          : isCourse
+            // A curriculum or a track: the course a reader signs up for, with its parts (Google reads it as a course; the lessons below are articles).
+            ? {
+              '@type': 'Course',
+              name: title,
+              description,
+              url: SITE + url,
+              inLanguage: 'en',
+              image: card ? card.url : SITE + config.site.socialImage,
+              isAccessibleForFree: true,
+              provider: publisher,
+              ...(node.tags && node.tags.length && { keywords: node.tags.join(', ') }),
+              ...(when && { dateModified: when.modified }),
+              hasPart: inside.slice(0, 60).map((c) => ({ '@type': 'LearningResource', name: titles[c.file].title, url: SITE + moduleUrl(c.file) })),
+              isPartOf
+            }
+            : {
+              '@type': 'TechArticle',
+              headline: title,
+              description,
+              url: SITE + url,
+              mainEntityOfPage: SITE + url,
+              inLanguage: 'en',
+              keywords: (node.tags || []).join(', '),
+              image: card ? card.url : SITE + config.site.socialImage,
+              author,
+              publisher,
+              isAccessibleForFree: true,
+              ...(ancestors[0] && { articleSection: shortTitle(ancestors[0]) }),
+              ...(node.min != null && { timeRequired: `PT${node.min}M` }),
+              wordCount: textOf(html).split(/\s+/).filter(Boolean).length,
+              ...(when && { datePublished: when.created, dateModified: when.modified }),
+              isPartOf
+            },
         {
           '@type': 'BreadcrumbList',
           itemListElement: crumbs.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.title, item: SITE + c.url }))
@@ -245,6 +280,7 @@ for (const { node, ancestors } of modules) {
 }
 
 fs.writeFileSync(path.join(DIST, 'seo-defaults.json'), JSON.stringify(generatedDescriptions));
+
 
 // Home: what the landing page says (its paths, curricula and tracks, the newest videos), so a crawler walks in from
 // the root with something to read as well as somewhere to go. Built by scripts/lib/homePage.mjs.
@@ -291,7 +327,11 @@ const listings = listingPages({
   siteName: SITE_NAME,
   author,
   practice: JSON.parse(fs.readFileSync(path.join(ROOT, 'api/generated/practice-content.json'), 'utf8')),
-  topics: resolveTopics(loadTopics(), nodeByFile)
+  topics: resolveTopics(loadTopics(), nodeByFile),
+  // A practice page's own share card (scripts/build/gen-share-images.mjs), when one was drawn for it.
+  cardOf: (url, alt) => (fs.existsSync(path.join(DIST, shareImagePath(SHARE_CARD.dir, url)))
+    ? { url: shareImageUrl(SITE, SHARE_CARD.dir, url), width: SHARE_CARD.width, height: SHARE_CARD.height, alt }
+    : null)
 });
 for (const listing of listings) {
   const out = page({
@@ -302,6 +342,7 @@ for (const listing of listings) {
     type: 'website',
     body: listing.body,
     ld: listing.ld,
+    image: listing.image,
     noindex: !!listing.noindex
   });
   const dir = path.join(DIST, ...listing.url.split('/').filter(Boolean));
@@ -312,6 +353,8 @@ for (const listing of listings) {
 
 // The tools and the trust pages (about, corrections) are pages of their own, built by Vite from their HTML (site.config.json -> tools and pages); only the sitemap is written here.
 for (const entry of [...(config.tools || []), ...(config.pages || [])]) urls.push({ url: entry.url });
+// The privacy and terms pages are plain files of webapp/public/ (Cloudflare serves privacy.html at /privacy); they carry their own title, description and canonical.
+for (const url of ['/privacy', '/terms']) urls.push({ url });
 
 const newest = urls.map((u) => u.lastmod).filter(Boolean).sort().at(-1);
 if (newest) urls[0].lastmod = newest;
@@ -319,6 +362,12 @@ fs.writeFileSync(path.join(DIST, 'sitemap.xml'),
   '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
   urls.map((u) => `  <url><loc>${esc(SITE + u.url)}</loc>${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ''}</url>`).join('\n') +
   '\n</urlset>\n');
+
+// A plain-text map of the site for assistants and answer engines (https://llmstxt.org).
+fs.writeFileSync(path.join(DIST, 'llms.txt'), llmsTxt({
+  site: SITE, name: SITE_NAME, description: config.site.description, tree, curricula: config.content.curricula,
+  urlOf: moduleUrl, descriptionOf: (file) => pageDescriptions[file], exists: builtPage
+}));
 
 console.log(`prerender: ${written} module pages (${skipped} placeholders without a video set to noindex), ${listings.length} path and video pages, sitemap with ${urls.length} URLs${dates ? ', dated from git history' : ', no dates (no full git history here)'}`);
 if (brokenLinks.length) {

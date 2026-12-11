@@ -2,7 +2,7 @@
 
 # 38.2 · Order & Payment State Machine
 
-> **Prerequisites:** [08 · Behavioral I (State)](../08-behavioral-patterns-i/README.md)  
+> **Prerequisites:** [08 · Behavioral I (State)](../../08-behavioral-patterns-i/README.md)  
 > **Reading time:** ~25 minutes
 
 > [!TIP]

@@ -25,6 +25,7 @@ docker run --rm -v "$repo:/src:ro" node:22-bookworm bash -c '
   SHOW=3 step "build" npm run build || exit 1
   SHOW=8 step "bundle size" npm run check:bundle
   SHOW=3 step "addresses" npm run check:urls
+  SHOW=6 step "search engine view" npm run check:seo-build
   export E2E_EXECUTABLE="$(command -v chromium)"
   npm run preview > /tmp/preview.log 2>&1 &
   for _ in $(seq 1 30); do curl -sf -o /dev/null http://localhost:4180/ && break; sleep 1; done

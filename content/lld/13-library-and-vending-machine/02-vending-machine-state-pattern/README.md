@@ -523,7 +523,7 @@ Decision test:  "Do the same methods behave differently per status?"
 
 ## Next
 
-**[14 · Tic-Tac-Toe & Chess](../14-tic-tac-toe-and-chess/README.md)** — Board vs rules, Strategy-based win checking, and polymorphic chess pieces.
+**[14 · Tic-Tac-Toe & Chess](../../14-tic-tac-toe-and-chess/README.md)** — Board vs rules, Strategy-based win checking, and polymorphic chess pieces.
 
 
 ---

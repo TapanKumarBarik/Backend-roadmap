@@ -11,6 +11,7 @@ import { groupByTopic, nextProblem } from '../../lib/practice/codeProgress.js';
 import { relatedProblems } from '../../lib/practice/related.js';
 import { isCase } from '../../lib/practice/validate.js';
 import { DIFFICULTY } from '../../config/practice.js';
+import { LISTING_COPY } from '../../config/paths.js';
 import { CODE, CODE_TOPICS, DISCUSS, RUNNER, SQL, SQL_CODE, SQL_RUNNER } from '../../config/code.js';
 import { CODE_PAGE, familyOf } from '../../config/codePage.js';
 import { COMMENT_MAX_CHARS, problemCommentPath } from '../../lib/blog/limits.js';
@@ -184,7 +185,7 @@ export default function CodeProblemView({ slug, onBack, onOpenFile, onOpenItem, 
   const { data: loaded, error, reload } = useLoader(() => fetchCodeProblem(slug), [slug]);
   // opening another problem in this screen keeps the last one's data until the new one arrives: never run the tests of a problem that is not the open one
   const problem = loaded && loaded.slug === slug ? loaded : null;
-  usePageTitle(problem && problem.title);
+  usePageTitle(problem && LISTING_COPY.codeTitle(problem.title, problem.language));
   const { code, setCode, reset, changed } = useCodeDraft(mock ? `mock/${slug}` : slug, problem ? problem.starter : null);
   const { answered } = useReview();
 

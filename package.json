@@ -49,6 +49,7 @@
     "ci:linux": "bash scripts/dev/ci-linux.sh",
     "lighthouse": "bash scripts/dev/lighthouse.sh",
     "check:urls": "node scripts/check/check-urls.mjs",
+    "check:seo-build": "node scripts/check/check-seo-build.mjs",
     "check:urls:live": "node scripts/maintain/check-urls-live.mjs",
     "urls:register": "node scripts/maintain/register-urls.mjs",
     "videos:sync": "node scripts/maintain/sync-videos.mjs",

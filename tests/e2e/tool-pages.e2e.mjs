@@ -209,7 +209,7 @@ const LOAD = '/tools/page-load-latency/';
 
 test('the page load calculator is a real address: its title, description, explanation and sources are in the HTML, and the sitemap lists it', () => {
   const html = fs.readFileSync(path.join(ROOT, 'dist', 'tools', 'page-load-latency', 'index.html'), 'utf8');
-  assert.match(html, /<title>Page Load Latency Calculator \(DNS, TCP, TLS\) · [^<]+<\/title>/);
+  assert.match(html, /<title>Page Load Latency Calculator \(DNS, TCP, TLS\)( · [^<]+)?<\/title>/);
   assert.match(html, new RegExp(`<link rel="canonical" href="${config.site.url}${LOAD}">`));
   assert.match(html, /<meta name="description" content="[^"]{80,200}">/);
   assert.match(html, /<h1>Page load latency calculator<\/h1>/);
@@ -288,7 +288,7 @@ const stored = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(
 
 test('the tracker is a real address: its title, description and explanation are in the HTML, and the sitemap lists it', () => {
   const html = fs.readFileSync(path.join(ROOT, 'dist', 'tracker', 'index.html'), 'utf8');
-  assert.match(html, /<title>Interview Prep Tracker: System Design and GenAI Checklist · [^<]+<\/title>/);
+  assert.match(html, /<title>Interview Prep Tracker: System Design and GenAI · [^<]+<\/title>/);
   assert.match(html, new RegExp(`<link rel="canonical" href="${config.site.url}${TRACK}">`));
   assert.match(html, /<meta name="description" content="[^"]{80,200}">/);
   assert.match(html, /<h1>Interview prep tracker<\/h1>/);

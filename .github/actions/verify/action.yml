@@ -72,6 +72,12 @@ runs:
       shell: bash
       run: npm run check:urls
 
+    # What a search engine reads in the built site, as a whole: every indexable page has its own title, description and canonical, no two share
+    # one, the sitemap lists exactly the indexable pages, structured data parses and the links in the pre-rendered text lead somewhere.
+    - name: Check what search engines read
+      shell: bash
+      run: npm run check:seo-build
+
     # The pages as a reader gets them: a lesson opens, links work, videos play under the real security policy, the
     # built pages carry what search engines read. Chrome is preinstalled on GitHub's Ubuntu runners.
     - name: Browser tests

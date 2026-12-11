@@ -10,6 +10,7 @@ import {
   TRACK_TAGS,
   VOCABULARY
 } from './tag-vocabulary.mjs';
+import { DSA_VOCABULARY } from './tag-vocabulary-dsa.mjs';
 
 const FENCE = /^```([a-zA-Z0-9+#-]+)/gm;
 const HEADING = /^#{1,6}\s+(.*)$/gm;
@@ -57,14 +58,18 @@ function tagsFromFormat(text, relPath) {
 
 // Weighted keyword scoring: a word in a topic heading counts triple, the scaffolding headings every lesson shares
 // do not count at all.
-function tagsFromContent(text) {
+/**
+ * @param {string} text
+ * @param {Record<string, RegExp>} [vocabulary]
+ */
+function tagsFromContent(text, vocabulary = VOCABULARY) {
   const headings = [...text.matchAll(HEADING)]
     .map(([, heading]) => heading)
     .filter((heading) => !BOILERPLATE_HEADING.test(heading.trim()))
     .join('\n');
 
   const scored = [];
-  for (const [tag, pattern] of Object.entries(VOCABULARY)) {
+  for (const [tag, pattern] of Object.entries(vocabulary)) {
     const inBody = countMatches(pattern, text);
     if (!inBody) continue;
     const score = inBody + countMatches(pattern, headings) * 3;
@@ -82,5 +87,5 @@ function tagsFromContent(text) {
  * @param {string} relPath the file's path from the content root, with forward slashes
  */
 export function tagsFor(text, relPath) {
-  return [...new Set([...tagsFromPath(relPath), ...tagsFromFormat(text, relPath), ...tagsFromContent(text)])];
+  return [...new Set([...tagsFromPath(relPath), ...tagsFromFormat(text, relPath), ...tagsFromContent(text, relPath.startsWith('sde-program/') ? DSA_VOCABULARY : VOCABULARY)])];
 }

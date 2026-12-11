@@ -35,7 +35,9 @@ export function checkAddresses({ registry, pages, files, sitemap, redirects, sit
     if (expected.kind === 'file') { if (kind !== 'file') problems.push(`${address}: was a file and is a page now`); continue; }
     const page = pages[address];
     if (expected.canonical && !page.canonical) problems.push(`${address}: lost its canonical address`);
-    if (page.canonical && page.canonical !== `${base}${address}`) problems.push(`${address}: canonical is ${page.canonical}, not itself (duplicate indexing)`);
+    // A file such as privacy.html is served without its extension (the host redirects /privacy.html to /privacy), so that is the address it names.
+    const itself = [`${base}${address}`, ...(address.endsWith('.html') ? [`${base}${address.slice(0, -'.html'.length)}`] : [])];
+    if (page.canonical && !itself.includes(page.canonical)) problems.push(`${address}: canonical is ${page.canonical}, not itself (duplicate indexing)`);
     if (expected.indexable && !page.indexable) problems.push(`${address}: was indexable and now asks not to be (noindex)`);
     if (expected.text && page.textLength === 0) problems.push(`${address}: has no text for a crawler or a reader without JavaScript`);
     // The sitemap lists the pages that are content (the static ones, such as privacy, never were in it).

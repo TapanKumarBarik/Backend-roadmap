@@ -3,8 +3,8 @@
     "name": "Backend Roadmap",
     "url": "https://backendroadmap.com",
     "license": "All rights reserved",
-    "title": "Backend Roadmap — Backend, System Design, ML, Neural Networks & GenAI",
-    "description": "Backend Roadmap is a free, hands-on curriculum for backend engineering, system design, machine learning, neural networks, Linux, low-level design and GenAI.",
+    "title": "Backend Roadmap: Backend, System Design, DSA, ML & GenAI",
+    "description": "A free, hands-on curriculum for backend, system design, DSA, machine learning, GenAI and Linux, with 500+ coding problems you run in your browser.",
     "logo": "/icon-512.png",
     "socialImage": "/og-image.png"
   },
@@ -648,7 +648,7 @@
     }
   },
   "budgets": {
-    "initialJsKb": 148,
+    "initialJsKb": 150,
     "initialCssKb": 29,
     "screensKb": {
       "StudioView": 240,

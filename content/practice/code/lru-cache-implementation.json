@@ -1,5 +1,5 @@
 {
-  "title": "LRU Cache",
+  "title": "LRU Cache with a Hash Map and Linked List",
   "topic": "caching-and-limits",
   "difficulty": "intermediate",
   "description": "Evict the least recently used item when full: an O(1) cache using a hash map and a doubly-linked list.",

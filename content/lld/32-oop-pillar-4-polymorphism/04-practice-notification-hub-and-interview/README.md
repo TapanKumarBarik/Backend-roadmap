@@ -347,7 +347,7 @@ Practice these out loud with the interview sets [Inheritance, Abstraction and Po
 
 ---
 
-Previous: [OOP Pillar 3: Inheritance](../31-oop-pillar-3-inheritance/README.md) · Next: [UML Class Diagram Relationships](../33-uml-class-diagram-relationships/README.md)
+Previous: [OOP Pillar 3: Inheritance](../../31-oop-pillar-3-inheritance/README.md) · Next: [UML Class Diagram Relationships](../../33-uml-class-diagram-relationships/README.md)
 
 
 ---

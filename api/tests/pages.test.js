@@ -64,7 +64,7 @@ test('an article is drawn with its own head, its text and structured data', asyn
   assert.match(html, /<div id="root"><div class="prerender">.*<h1>Why retries need idempotency, again<\/h1>/s);
   assert.match(html, /<h2 id="first-section">First section<\/h2>/);
   assert.match(html, /By <a href="\/authors\/ada-l">Ada Lovelace<\/a>/);
-  assert.doesNotMatch(html, /name="robots"/, 'approved: indexed');
+  assert.doesNotMatch(html, /noindex/, 'approved: indexed');
   const ld = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(html)[1]);
   const posting = ld['@graph'].find((node) => node['@type'] === 'BlogPosting');
   assert.equal(posting.headline, 'Why retries need idempotency, again');
@@ -128,12 +128,12 @@ test('the listing and an author draw the approved articles, and an author with n
   assert.match(index, /<link rel="canonical" href="https:\/\/backendroadmap\.com\/blog\/">/);
   assert.match(index, /<a href="\/blog\/also-visible">Also visible<\/a>/);
   assert.doesNotMatch(index, new RegExp(hidden.slug), 'an article awaiting approval is not offered to crawlers');
-  assert.doesNotMatch(index, /name="robots"/);
+  assert.doesNotMatch(index, /noindex/);
 
   const adaPage = await text(await get('/authors/ada-l'));
   assert.match(adaPage, /<h1>Ada Lovelace<\/h1>/);
   assert.match(adaPage, /<a href="\/blog\/also-visible">/);
-  assert.doesNotMatch(adaPage, /name="robots"/);
+  assert.doesNotMatch(adaPage, /noindex/);
   const gracePage = await text(await get('/authors/grace-h'));
   assert.match(gracePage, /name="robots" content="noindex, follow"/, 'nothing of hers is approved yet');
   assert.equal((await get('/authors/')).status, 200, 'an author index is the listing');

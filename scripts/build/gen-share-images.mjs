@@ -14,7 +14,7 @@ import { Resvg } from '@resvg/resvg-js';
 import { moduleUrl } from '../../webapp/src/lib/curriculum/moduleUrl.js';
 import { groupByModule, isPublic } from '../../webapp/src/lib/curriculum/videos.js';
 import { ROOT, config, SITE_URL } from '../lib/config.mjs';
-import { cardFor, fitTitle, logoSvg, printable, shareImagePath, withAlpha } from '../lib/shareImage.mjs';
+import { cardFor, fitTitle, logoSvg, practiceCardFor, practiceItems, practiceUrl, printable, shareImagePath, withAlpha } from '../lib/shareImage.mjs';
 
 const { dir: CARD_DIR, width: WIDTH, height: HEIGHT, colors } = config.shareImage;
 const DIST = path.join(ROOT, 'dist');
@@ -88,15 +88,23 @@ const pages = [];
   }
 })(tree, []);
 
-fs.rmSync(path.join(DIST, CARD_DIR), { recursive: true, force: true });
-const started = Date.now();
-for (const { node, ancestors } of pages) {
-  const card = cardFor({ node, ancestors, clips: videosByFile[node.file] || [] });
+// The practice pages (problems, quizzes, interview sets, plans, exercises) are not in the docs index: they come from the practice content.
+const practice = JSON.parse(fs.readFileSync(path.join(ROOT, 'api/generated/practice-content.json'), 'utf8'));
+const practicePages = practiceItems(practice);
+
+async function draw(card, url) {
   const svg = await satori(/** @type {any} */ (cardElement(card)), { width: WIDTH, height: HEIGHT, fonts });
   // The text is already outlines, so resvg needs no fonts of its own; looking through the system's for each card cost 130 ms of the 150.
   const png = new Resvg(svg, { fitTo: { mode: 'width', value: WIDTH }, font: { loadSystemFonts: false } }).render().asPng();
-  const file = path.join(DIST, shareImagePath(CARD_DIR, /** @type {string} */ (moduleUrl(node.file))));
+  const file = path.join(DIST, shareImagePath(CARD_DIR, url));
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, png);
 }
-console.log(`Wrote ${pages.length} share cards to dist/${CARD_DIR}/ (${WIDTH}x${HEIGHT}) in ${((Date.now() - started) / 1000).toFixed(1)} s`);
+
+fs.rmSync(path.join(DIST, CARD_DIR), { recursive: true, force: true });
+const started = Date.now();
+for (const { node, ancestors } of pages) {
+  await draw(cardFor({ node, ancestors, clips: videosByFile[node.file] || [] }), /** @type {string} */ (moduleUrl(node.file)));
+}
+for (const { kind, slug, item } of practicePages) await draw(practiceCardFor({ kind, item }), practiceUrl(kind, slug));
+console.log(`Wrote ${pages.length + practicePages.length} share cards (${practicePages.length} for practice pages) to dist/${CARD_DIR}/ (${WIDTH}x${HEIGHT}) in ${((Date.now() - started) / 1000).toFixed(1)} s`);

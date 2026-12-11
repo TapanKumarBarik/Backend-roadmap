@@ -2,7 +2,7 @@
 
 # 38.1 · In-Memory Transactional Key-Value Store (`BEGIN`, `COMMIT`, `ROLLBACK`)
 
-> **Prerequisites:** [09 · Behavioral II (Memento)](../09-behavioral-patterns-ii/README.md)  
+> **Prerequisites:** [09 · Behavioral II (Memento)](../../09-behavioral-patterns-ii/README.md)  
 > **Reading time:** ~25 minutes
 
 > [!TIP]

@@ -17,11 +17,19 @@ export const CURRICULUM_TAGS = {
   'neural-networks': 'neural-networks',
   'genai': 'genai',
   'system-design': 'system-design',
+  'sde-program': 'dsa',
 };
 
 // 2. track folder name -> canonical tag(s). Keyed by a substring of the track folder name; the matcher stops at
 // the first key that is a substring, so order matters.
 export const TRACK_TAGS = {
+  // sde-program/ (its lectures are scored with tag-vocabulary-dsa.mjs)
+  'problem-solving-foundations': ['problem-solving', 'algorithms'],
+  'advanced-dsa': ['algorithms', 'data-structures'],
+  'dsa-for-competitive-programming': ['algorithms', 'competitive-programming'],
+  'lld-object-oriented-design': ['oop', 'low-level-design'],
+  'lld-practical-design': ['low-level-design', 'design-patterns'],
+  'high-level-design': ['system-design'],
   // ml/ -- placed before backend/ & learn/ so substrings like "pipeline" or "testing" never misclassify
   'python-data-stack-and-eda': ['python', 'numpy', 'pandas', 'eda'],
   'ml-foundations-and-evaluation': ['machine-learning', 'fundamentals', 'evaluation'],

@@ -564,7 +564,7 @@ Say aloud: "Where is the lock, how small is it, and is any I/O inside it?"
 
 ## Next
 
-**[13 · Library & Vending Machine](../13-library-and-vending-machine/README.md)** — enum guards vs. full State hierarchies.
+**[13 · Library & Vending Machine](../../13-library-and-vending-machine/README.md)** — enum guards vs. full State hierarchies.
 
 
 ---

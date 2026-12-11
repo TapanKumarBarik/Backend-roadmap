@@ -2,6 +2,11 @@
 // editing one is a data change, not a code change. The words on the screens that deal with paths are here.
 import catalogue from '../../../content/paths.json' with { type: 'json' };
 import { SITE } from './index.js';
+import { TITLE_MAX, cutText, fitDescription, indefinite, withBrand } from '../lib/seo/fit.js';
+
+// The first of these that fits a title; the last is used when none does. A page is named for what a reader types before it is named for the site.
+const fitTitle = (...options) => options.find((t) => t.length <= TITLE_MAX) || options.at(-1);
+const An = (next) => (indefinite(next) === 'an' ? 'An' : 'A');
 
 export const LEARNING_PATHS = catalogue.paths;
 
@@ -50,7 +55,7 @@ export const LISTING_COPY = {
   pathsHeading: 'Learning paths',
   pathsLead: 'A path is an ordered route through the curriculum with a goal, a stated audience, what to know first and a finish line. Choose one and work through it in order.',
   pathsDescription: (count) => `${count} learning paths through the curriculum, each with a goal, who it is for, what to know first and the modules to read in order.`,
-  pathDescription: (p, time) => `${p.goal} ${p.files.length} modules, about ${time} of reading. ${p.audience}`,
+  pathDescription: (p, time) => fitDescription(p.goal, [`${p.files.length} modules, about ${time} of reading, in order, with a finish line.`, `${p.files.length} modules, about ${time} of reading.`]),
   beforeYouStart: 'Before you start',
   whatYouCover: 'What you will cover',
   curriculum: 'The curriculum',
@@ -65,8 +70,8 @@ export const LISTING_COPY = {
   practiceDescription: (quizzes, exercises, interview, _coding, code) => `${code} Python and SQL problems you solve and test in the browser, ${quizzes} quizzes, ${exercises} exercises, and ${interview} backend interview question sets.`,
   codeProblems: 'Code practice',
   studyPlans: 'Study plans',
-  planTitle: (title) => `${title}: a day-by-day study plan`,
-  planDescription: (plan) => `${plan.description} ${plan.days.length} days, ${plan.days.reduce((n, d) => n + d.items.length, 0)} things to do, each day with its lessons, problems and quizzes.`,
+  planTitle: (title) => fitTitle(`${title}: a day-by-day study plan`, `${title}: study plan`, title),
+  planDescription: (plan) => fitDescription(plan.description, [`${plan.days.length} days, ${plan.days.reduce((n, d) => n + d.items.length, 0)} things to do, each day with its lessons, problems and quizzes.`, `A ${plan.days.length}-day study plan with lessons, problems and quizzes.`, `A ${plan.days.length}-day study plan.`]),
   planDays: 'The days',
   planRun: 'Open this page with JavaScript on to follow the plan: what you finish is ticked off from your progress.',
   toolsTitle: { level: 'Find your level', mock: 'Mock interview', review: 'Review', whiteboard: 'System design stress test', 'design-mock': 'Design mock interview', tradeoff: 'Pick the right tool' },
@@ -82,26 +87,33 @@ export const LISTING_COPY = {
   exercises: 'Exercises',
   interviewSets: 'Interview preparation',
   codingSets: 'Coding interview questions',
-  quizDescription: (quiz) => `${quiz.description} A ${quiz.questions.length}-question ${quiz.difficulty} quiz on ${quiz.topic}, with explanations.`,
-  interviewDescription: (set) => `${set.questions.length} ${set.difficulty} interview questions on ${set.topic.replace(/-/g, ' ')}, each with a model answer.`,
-  codingTitle: (title) => `${title}: coding interview questions`,
-  codingDescription: (set) => `${set.questions.length} ${set.difficulty} coding interview questions on ${set.topic.replace(/-/g, ' ')}, each with the approach, a worked solution and its complexity.`,
+  quizTitle: (title) => fitTitle(`${title}: quiz with answers`, `${title}: quiz`, title),
+  quizDescription: (quiz) => fitDescription(quiz.description, [`${An(quiz.questions.length)} ${quiz.questions.length}-question ${quiz.difficulty} quiz on ${quiz.topic}, with an explanation for every answer.`, `${quiz.questions.length} questions, each explained.`, 'Each answer explained.']),
+  interviewTitle: (title) => fitTitle(`${title}: interview questions and answers`, `${title}: interview questions`, title),
+  interviewDescription: (set) => fitDescription(`${set.title}: ${set.questions.length} ${set.difficulty} interview questions`, ['Each with a model answer to check yourself against.', 'Each with a model answer.']),
+  codingTitle: (title) => fitTitle(`${title}: coding interview questions`, `${title}: coding questions`, title),
+  codingDescription: (set) => fitDescription(`${set.title}: ${set.questions.length} ${set.difficulty} coding interview questions`, ['Each with the approach, a worked solution and its complexity.', 'Each with a worked solution.']),
+  exerciseTitle: (title) => cutText(title, TITLE_MAX, 30),
   drillTitle: "Today's drill",
   drillLead: 'Five quick backend questions drawn from across the quizzes, the same for everyone each day, with the answer after each one.',
   drillDescription: 'Five quick backend questions from across the quizzes, new every day, with the answer and the reason after each one.',
-  codeTitle: (title, language = 'python') => `${title}: ${LISTING_CODE[language].name} practice problem`,
-  codeDescription: (problem) => `${problem.description} A ${problem.difficulty} ${LISTING_CODE[problem.language || 'python'].name} problem on ${problem.topic.replace(/-/g, ' ')}: ${LISTING_CODE[problem.language || 'python'].action} in your browser.`,
+  codeTitle: (title, language = 'python') => fitTitle(`${title}: ${LISTING_CODE[language].name} practice problem`, `${title}: ${LISTING_CODE[language].name} practice`, `${title} (${LISTING_CODE[language].name})`, title),
+  codeDescription: (problem) => {
+    const lang = LISTING_CODE[problem.language || 'python'];
+    const kind = `${problem.difficulty} ${lang.name} problem`;
+    return fitDescription(problem.description, [`${An(problem.difficulty)} ${kind} on ${problem.topic.replace(/-/g, ' ')}: ${lang.action} in your browser.`, `${An(problem.difficulty)} ${kind} you run in your browser.`, `${problem.difficulty[0].toUpperCase()}${problem.difficulty.slice(1)} ${lang.name} problem, in your browser.`, 'Try it in your browser.']);
+  },
   codeStarter: 'Start from this',
   codeRun: 'Open this page with JavaScript on to write your solution and run it against the tests in your browser.',
   questionsHeading: 'Questions',
   deliverablesHeading: 'What to hand in',
   readTheLesson: 'Read the lesson',
   allPractice: 'All practice',
-  title: (name, brand) => `${name} · ${brand}`
+  title: (name, brand) => withBrand(name, brand)
 };
 
 /** The language of a coding problem as the pages for crawlers word it: its name, and what the reader does with it. */
-const LISTING_CODE = {
+export const LISTING_CODE = {
   python: { name: 'Python', action: 'write the function and run it against its tests' },
   sql: { name: 'SQL', action: 'write the query and run it on sample tables' },
   cypher: { name: 'Cypher', action: 'write the query and run it on the OpenAlex graph' }

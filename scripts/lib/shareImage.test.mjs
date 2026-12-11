@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CARD_COPY, cardFor, fitTitle, logoSvg, printable, shareImagePath, shareImageUrl, withAlpha } from './shareImage.mjs';
+import { CARD_COPY, cardFor, fitTitle, logoSvg, practiceCardFor, practiceItems, practiceUrl, printable, shareImagePath, shareImageUrl, withAlpha } from './shareImage.mjs';
 
 const curriculum = { path: 'backend', file: 'backend/README.md', title: 'Backend Engineering: Fundamentals → Distributed Systems', children: [{ file: 'a' }, { file: 'b' }] };
 const track = { path: 'backend/01-http', file: 'backend/01-http/README.md', title: '01 - Request/Response Fundamentals', children: [{ file: 'x' }, { file: 'y' }, { file: 'z' }] };
@@ -68,4 +68,27 @@ test('colours and the logo are built from the card\'s palette', () => {
   assert.match(svg, /fill="#111111"/);
   assert.match(svg, /stroke="#222222"/);
   assert.match(svg, /fill="#333333"/);
+});
+
+test('a practice page has a card of its own: what kind of page it is, its name, its topic and the fact a reader weighs first', () => {
+  assert.deepEqual(practiceCardFor({ kind: 'quiz', item: { title: 'Caching quiz', topic: 'system-design', difficulty: 'beginner', questions: [{}, {}, {}] } }), {
+    title: 'Caching quiz', kicker: 'Quiz', badge: 'System design', pill: '3 questions'
+  });
+  assert.equal(practiceCardFor({ kind: 'quiz', item: { title: 'x', questions: [{}] } }).pill, '1 question');
+  assert.deepEqual(practiceCardFor({ kind: 'code', item: { title: 'Two Sum', topic: 'arrays', difficulty: 'intermediate' } }),
+    { title: 'Two Sum', kicker: 'Coding problem', badge: 'Python', pill: 'Intermediate' });
+  assert.equal(practiceCardFor({ kind: 'code', item: { title: 'Orders', topic: 'sql', language: 'sql', difficulty: 'beginner' } }).badge, 'SQL');
+  assert.equal(practiceCardFor({ kind: 'interview', item: { title: 'Heaps', topic: 'dsa', section: 'coding', questions: [{}, {}] } }).kicker, 'Coding interview questions');
+  assert.equal(practiceCardFor({ kind: 'interview', item: { title: 'HTTP', topic: 'http', questions: [{}] } }).kicker, 'Interview questions');
+  assert.equal(practiceCardFor({ kind: 'plan', item: { title: 'Two weeks', topic: 'dsa', days: new Array(14).fill({}) } }).pill, '14 days');
+  assert.equal(practiceCardFor({ kind: 'exercise', item: { title: 'Design a feed', topic: 'hld', difficulty: 'advanced' } }).kicker, 'Design exercise');
+});
+
+test('the practice pages with a card are the ones let into search results: a design-pattern problem has a page but is kept out', () => {
+  const items = practiceItems({
+    code: { a: { topic: 'arrays' }, b: { topic: 'lld-patterns' } },
+    quizzes: { q: {} }, interview: { i: {} }, plans: { p: {} }, exercises: { e: {} }
+  });
+  assert.deepEqual(items.map((i) => `${i.kind}/${i.slug}`).sort(), ['code/a', 'exercise/e', 'interview/i', 'plan/p', 'quiz/q']);
+  assert.equal(practiceUrl('quiz', 'caching'), '/practice/quiz/caching/');
 });

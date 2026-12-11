@@ -2,6 +2,9 @@
 // by scripts/build/gen-share-images.mjs and named in the page by scripts/build/prerender.mjs. This file is what can be
 // tested without drawing anything: where a card is kept, what it says, and how large its title is set.
 import { LIBRARY } from '../../webapp/src/config/landing.js';
+import { DIFFICULTY } from '../../webapp/src/config/difficulty.js';
+import { LISTING_CODE } from '../../webapp/src/config/paths.js';
+import { pageUrl, PRACTICE_ROUTE } from '../../webapp/src/lib/appPages.js';
 import { shortTitle } from '../../webapp/src/lib/curriculum/curriculumPosition.js';
 import { topicOf } from '../../webapp/src/lib/curriculum/pageTitle.js';
 
@@ -12,7 +15,11 @@ export const CARD_COPY = {
   video: 'Video lesson',
   soon: 'Coming soon',
   minutes: (n) => `${n} min read`,
-  modules: (n) => `${n} ${n === 1 ? 'module' : 'modules'}`
+  modules: (n) => `${n} ${n === 1 ? 'module' : 'modules'}`,
+  // Practice pages: what kind of page it is (the small line above the title), and the label bottom right.
+  kind: { code: 'Coding problem', quiz: 'Quiz', interview: 'Interview questions', coding: 'Coding interview questions', plan: 'Study plan', exercise: 'Design exercise' },
+  questions: (n) => `${n} ${n === 1 ? 'question' : 'questions'}`,
+  days: (n) => `${n} ${n === 1 ? 'day' : 'days'}`
 };
 
 // Where a page's card is kept in dist/, and the address it is served at. A page's address is its path ("/backend/01-x/"),
@@ -91,4 +98,41 @@ export const logoSvg = ({ tile, ink, dot }) => '<svg xmlns="http://www.w3.org/20
 export function withAlpha(hex, alpha) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/**
+ * The practice pages that have a card: the ones scripts/lib/listingPages.mjs writes a page for and lets into search results. A design-pattern
+ * problem (lld-) has a page but is kept out of search results, so a card for it would only cost build time.
+ * @param {{ quizzes?: object, exercises?: object, interview?: object, code?: object, plans?: object }} practice
+ * @returns {Array<{ kind: 'code' | 'quiz' | 'interview' | 'plan' | 'exercise', slug: string, item: any }>}
+ */
+export function practiceItems(practice) {
+  const of = (kind, group, keep = (/** @type {any} */ _item) => true) => Object.entries(group || {}).filter(([, item]) => keep(item)).map(([slug, item]) => ({ kind, slug, item }));
+  return [
+    ...of('code', practice.code, (p) => !String(p.topic || '').startsWith('lld-')),
+    ...of('plan', practice.plans),
+    ...of('quiz', practice.quizzes),
+    ...of('exercise', practice.exercises),
+    ...of('interview', practice.interview)
+  ];
+}
+
+/** A practice page's address, "/practice/quiz/<slug>/". */
+export const practiceUrl = (kind, slug) => /** @type {string} */ (pageUrl(PRACTICE_ROUTE, `${kind}/${slug}`));
+
+/**
+ * What a practice page's card says: what kind of page it is, its own name, its topic and the one fact a reader weighs first.
+ * @returns {{ title: string, kicker: string, badge: string | null, pill: string }}
+ */
+export function practiceCardFor({ kind, item }) {
+  const topic = String(item.topic || '').replace(/-/g, ' ');
+  const badge = topic ? topic.charAt(0).toUpperCase() + topic.slice(1) : null;
+  const level = DIFFICULTY[item.difficulty] || '';
+  switch (kind) {
+    case 'code': return { title: item.title, kicker: CARD_COPY.kind.code, badge: LISTING_CODE[item.language || 'python']?.name ?? badge, pill: level };
+    case 'quiz': return { title: item.title, kicker: CARD_COPY.kind.quiz, badge, pill: CARD_COPY.questions(item.questions.length) };
+    case 'interview': return { title: item.title, kicker: item.section === 'coding' ? CARD_COPY.kind.coding : CARD_COPY.kind.interview, badge, pill: CARD_COPY.questions(item.questions.length) };
+    case 'plan': return { title: item.title, kicker: CARD_COPY.kind.plan, badge, pill: CARD_COPY.days(item.days.length) };
+    default: return { title: item.title, kicker: CARD_COPY.kind.exercise, badge, pill: level };
+  }
 }

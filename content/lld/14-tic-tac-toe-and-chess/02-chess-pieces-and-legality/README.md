@@ -766,7 +766,7 @@ Say aloud: "Board stores, pieces move, game judges."
 
 ## Next
 
-**[15 · Splitwise Expense Sharing](../15-splitwise-expense-sharing/README.md)** — Ledgers, split strategies, and debt simplification.
+**[15 · Splitwise Expense Sharing](../../15-splitwise-expense-sharing/README.md)** — Ledgers, split strategies, and debt simplification.
 
 
 ---

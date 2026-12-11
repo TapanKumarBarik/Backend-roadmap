@@ -30,7 +30,11 @@ test('a page gets its own head, and its content inside #root', () => {
   assert.match(html, /<div id="root"><div class="prerender"><h1>Why retries matter<\/h1><\/div><\/div>/);
   assert.match(html, /<script type="application\/ld\+json">\{"@type":"BlogPosting","headline":"Why retries matter"\}<\/script>/);
   assert.match(html, /<style>\.prerender\{display:none\}<\/style>/, 'hidden until the app starts');
-  assert.doesNotMatch(html, /name="robots"/, 'an ordinary page is indexed');
+  assert.match(html, /<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">/, 'an ordinary page is indexed, and may be shown large');
+  assert.doesNotMatch(html, /noindex/);
+  assert.match(html, /<meta name="twitter:title" content="Why &quot;retries&quot; matter">/);
+  assert.match(html, /<meta name="twitter:description" content="A &lt;b&gt;short&lt;\/b&gt; description">/);
+  assert.match(html, /<meta property="og:locale" content="en_US">/);
 });
 
 test('a page can have a picture of its own, and can be kept out of search results', () => {
@@ -64,4 +68,15 @@ test('a shell that has changed shape is an error, not a half-written page', () =
 
 test('escaping covers the five characters that matter', () => {
   assert.equal(escapeHtml(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
+});
+
+test('an article says when it was written and changed, what it belongs to and its topics, to a link preview; a page that is not an article does not', () => {
+  const article = { published: '2026-11-02', modified: '2026-12-07', section: 'System Design', tags: ['caching', 'redis'] };
+  const html = shellPage(SHELL, 'https://example.com', { ...PAGE, article });
+  assert.match(html, /<meta property="article:published_time" content="2026-11-02">/);
+  assert.match(html, /<meta property="article:modified_time" content="2026-12-07">/);
+  assert.match(html, /<meta property="article:section" content="System Design">/);
+  assert.match(html, /<meta property="article:tag" content="caching"><meta property="article:tag" content="redis">/);
+  assert.doesNotMatch(shellPage(SHELL, 'https://example.com', { ...PAGE, type: 'website', article }), /article:/);
+  assert.doesNotMatch(shellPage(SHELL, 'https://example.com', PAGE), /article:/, 'nothing is made up when nothing is known');
 });

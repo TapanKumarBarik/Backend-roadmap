@@ -1,1 +1,217 @@
-{}
+{
+  "sde-program/01-introduction/01-dare-to-dream-how-this-program-works/README.md": {
+    "title": "SDE Program Roadmap: 182 Lectures for Coding Interviews",
+    "description": "How the SDE Program works: 182 lectures from problem solving to system design, a problem map, a weekly plan and the track that prepares each interview round."
+  },
+  "sde-program/01-introduction/02-high-level-design-the-basics/README.md": {
+    "title": "High-Level Design Basics: Components, Requests and Scale",
+    "description": "Learn high-level design: the building blocks of a web system, a request from browser to database, back-of-the-envelope estimates and a first URL shortener."
+  },
+  "sde-program/01-introduction/03-low-level-design-the-basics/README.md": {
+    "title": "Low-Level Design Basics: Classes, Interfaces and Diagrams",
+    "description": "Learn low-level design: classes, interfaces and responsibilities, requirements to a class diagram and code, and adding a rule without editing working classes."
+  },
+  "sde-program/01-introduction/README.md": {
+    "title": "SDE Program Introduction: Roadmap, HLD and LLD Basics",
+    "description": "Start here: how the 182-lecture SDE Program works, then first looks at high-level design (components, estimates) and low-level design (classes, interfaces)."
+  },
+  "sde-program/02-problem-solving-foundations-1/01-introduction-to-problem-solving/README.md": {
+    "title": "Introduction to Problem Solving: Constraints, Brute Force",
+    "description": "How to approach any coding problem: read the constraints, write a brute force, count its work, remove the waste, test primes in square-root steps, stress-test."
+  },
+  "sde-program/02-problem-solving-foundations-1/02-number-systems-and-bit-manipulation/README.md": {
+    "title": "Bit Manipulation: Binary, Masks, XOR and Two's Complement",
+    "description": "Number systems and bit manipulation in Python and JavaScript: binary and hex, AND, OR, XOR, shifts, masks, two's complement and finding the unpaired value."
+  },
+  "sde-program/02-problem-solving-foundations-1/03-bit-manipulation-2/README.md": {
+    "title": "Bit Manipulation Tricks: n & (n - 1), XOR and Subsets",
+    "description": "Bit tricks for coding interviews: clear the lowest set bit, Kernighan's count, power of two, subsets in binary, reverse bits and the Single Number family."
+  },
+  "sde-program/02-problem-solving-foundations-1/04-time-complexity-1/README.md": {
+    "title": "Time Complexity and Big-O: Counting Loops and Logarithms",
+    "description": "Time complexity explained: Big-O, Big-Omega and Big-Theta, counting the iterations of stepped, doubling, nested and square-root loops, and what a log means."
+  },
+  "sde-program/02-problem-solving-foundations-1/05-time-complexity-2/README.md": {
+    "title": "Space Complexity and Amortized Analysis Explained",
+    "description": "Space complexity, the call stack as memory, trading memory for time, why list append is amortized O(1), and reading constraints to choose what to aim for."
+  },
+  "sde-program/02-problem-solving-foundations-1/06-arrays-and-dynamic-arrays/README.md": {
+    "title": "Arrays and Dynamic Arrays: Indexing, Insert and Rotate",
+    "description": "How arrays work: why a[i] is O(1), what Python lists and JavaScript arrays store, a dynamic array from scratch, in-place reversal and three ways to rotate by k."
+  },
+  "sde-program/02-problem-solving-foundations-1/07-subarrays/README.md": {
+    "title": "Subarrays: Counting, Sums, Contribution and Kadane",
+    "description": "Subarray problems in Python and JavaScript: n(n + 1)/2 of them, sums in O(1) extra work, the contribution technique, counting by last index, Kadane's algorithm."
+  },
+  "sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1/README.md": {
+    "title": "Prefix Sums and Carry Forward: Range Sum in O(1)",
+    "description": "Prefix sums for range queries: a leading 0, off-by-one traps, prefix counts and XOR, the equilibrium index, carry forward and difference arrays."
+  },
+  "sde-program/02-problem-solving-foundations-1/09-prefix-sums-and-carry-forward-2/README.md": {
+    "title": "Prefix Sums 2: Suffix, Leaders, Even-Odd and Window Sums",
+    "description": "More prefix sums: suffix arrays and leaders, prefix and suffix together, even and odd index sums, window sums in O(n) and counting subarrays by prefix pairs."
+  },
+  "sde-program/02-problem-solving-foundations-1/10-2d-matrices/README.md": {
+    "title": "2D Matrices: Diagonals, Transpose, Rotate and Spiral",
+    "description": "2D matrices in Python and JavaScript: indexing, row and column sums, diagonals by i - j and i + j, transpose, 90-degree rotation, spiral order, multiplication."
+  },
+  "sde-program/02-problem-solving-foundations-1/11-problems-on-arrays/README.md": {
+    "title": "Array Interview Problems: Staircase Search and Rain Water",
+    "description": "Array interview problems: the row with most 1s, searching a row-and-column sorted matrix, in-place rotation, spiral fill, a 1s run after one swap, rain water."
+  },
+  "sde-program/02-problem-solving-foundations-1/12-arrays-and-maths/README.md": {
+    "title": "Arrays and Maths: Missing Number, Big Mod, GCD and LCM",
+    "description": "Find the repeated and missing number four ways, take huge numbers mod b, convert spreadsheet column names, join numbers into the smallest value, GCD and LCM."
+  },
+  "sde-program/02-problem-solving-foundations-1/13-basics-of-maths-2/README.md": {
+    "title": "Modular Arithmetic and Fast Power: Basics of Maths 2",
+    "description": "Modular arithmetic for coding interviews: mod m at every step, why 10^9 + 7, fast power, the majority element in one pass, invariants and the water jug puzzle."
+  },
+  "sde-program/02-problem-solving-foundations-1/README.md": {
+    "title": "Problem Solving Foundations 1: Bits, Big-O, Arrays",
+    "description": "Thirteen lectures with Python and JavaScript code: bit manipulation, time and space complexity, arrays, subarrays, prefix sums, 2D matrices and basic maths."
+  },
+  "sde-program/03-problem-solving-foundations-2/01-introduction-to-sorting/README.md": {
+    "title": "Sorting: Selection, Bubble, Insertion, Keys and Stability",
+    "description": "Sorting explained: selection, bubble and insertion sort, inversions, the n log n lower bound, built-in sort in Python and JavaScript, keys and stability."
+  },
+  "sde-program/03-problem-solving-foundations-2/02-problem-solving-session/README.md": {
+    "title": "Problem Solving Session: Choosing an Approach from Limits",
+    "description": "Choose an approach before you code: read the limits, price the brute force, remove what it repeats, then check the fast solution against a slow one at random."
+  },
+  "sde-program/03-problem-solving-foundations-2/03-introduction-to-hashing/README.md": {
+    "title": "Hashing Basics: Hash Tables, Sets, Maps and Two-Sum",
+    "description": "Hash tables explained: hash functions, buckets, collisions, load factor, sets and maps in Python and JavaScript, counting, two-sum and the longest zero-sum run."
+  },
+  "sde-program/03-problem-solving-foundations-2/04-more-problems-on-hashing/README.md": {
+    "title": "Hashing Problems: Subarray Sum k, XOR Pairs and Sudoku",
+    "description": "Hashing interview problems: subarrays with sum k, pairs by sum, difference or XOR, the longest consecutive sequence, a Sudoku check, distinct counts per window."
+  },
+  "sde-program/03-problem-solving-foundations-2/05-strings/README.md": {
+    "title": "Strings: ASCII, Unicode, Reversal and Palindromes",
+    "description": "Strings for coding interviews: ASCII, Unicode lengths, case conversion, reversal, palindromes, the longest palindromic substring, substring counts, prefixes."
+  },
+  "sde-program/03-problem-solving-foundations-2/06-recursion-1/README.md": {
+    "title": "Recursion: Base Case, Call Stack, Factorial and Fibonacci",
+    "description": "Recursion for beginners: base and recursive case, the call stack, three common bugs, digit sum, Fibonacci (242,785 calls against 49) and recursion versus loops."
+  },
+  "sde-program/03-problem-solving-foundations-2/README.md": {
+    "title": "Problem Solving Foundations 2: Sorting, Hashing, Recursion",
+    "description": "Sorting, hashing, strings and recursion, then subsets, subsequences and linked lists: lectures with Python and JavaScript code and practice problems."
+  },
+  "sde-program/README.md": {
+    "title": "SDE Program: DSA, LLD, HLD and Data Roadmap",
+    "description": "A free 182-lecture software engineering program: problem solving, DSA, CS fundamentals, low and high-level design and data, with Python and JavaScript code."
+  },
+  "backend/17-kafka-and-streaming/07-project-build-an-event-driven-system/README.md": {
+    "title": "Capstone: Build an Event-Driven Order System with Kafka"
+  },
+  "genai/08-embeddings-and-vector-databases/17-capstone-project/README.md": {
+    "title": "Capstone: Multi-Tenant Hybrid Vector Retrieval Engine"
+  },
+  "knowledge-graphs/01-foundations-of-graphs-and-kr/05-industry-applications-and-boundaries/README.md": {
+    "title": "Knowledge Graph Industry Applications and Boundaries"
+  },
+  "knowledge-graphs/04-rdf-and-linked-data/04-rdf-12-and-rdf-star-metadata/README.md": {
+    "title": "RDF 1.2 and RDF-star: Statement-Level Metadata"
+  },
+  "knowledge-graphs/05-sparql/03-sparql-property-paths/README.md": {
+    "title": "SPARQL Property Paths for Hierarchy and Citation Traversal"
+  },
+  "learn/24-platform-engineering/08-capstone-project/README.md": {
+    "title": "Capstone: Build a Golden-Path Internal Developer Platform"
+  },
+  "ml/04-decision-trees-and-gradient-boosting/10-capstone-churn-prediction-with-xgboost-and-shap/README.md": {
+    "title": "Capstone: Customer Churn Prediction with XGBoost and SHAP"
+  },
+  "ml/05-feature-engineering-and-feature-stores/08-feature-stores-offline-online-and-point-in-time-joins/README.md": {
+    "title": "Feature Stores: Offline, Online and Point-in-Time Joins"
+  },
+  "ml/06-unsupervised-learning-and-anomaly-detection/09-capstone-customer-segmentation-and-anomaly-detector/README.md": {
+    "title": "Capstone: Customer Segmentation and Anomaly Detection"
+  },
+  "ml/07-time-series-forecasting/09-capstone-demand-and-traffic-forecasting-service/README.md": {
+    "title": "Capstone: Demand and Traffic Forecasting Microservice"
+  },
+  "ml/10-mlops-serving-drift-and-experimentation/09-capstone-production-ml-pipeline-and-drift-monitor/README.md": {
+    "title": "Capstone: Production MLOps Pipeline and Drift Monitor"
+  },
+  "neural-networks/01-optimization-regularization-and-pytorch/08-writing-a-clean-pytorch-training-and-eval-loop/README.md": {
+    "title": "Writing a Clean PyTorch Training and Evaluation Loop"
+  },
+  "neural-networks/01-optimization-regularization-and-pytorch/10-capstone-tabular-and-digit-classifier-in-pytorch/README.md": {
+    "title": "Capstone: Production-Grade Multimodal Classifier in PyTorch"
+  },
+  "neural-networks/02-convolutional-neural-networks-and-vision/09-capstone-transfer-learned-defect-detector/README.md": {
+    "title": "Capstone: Visual Quality Inspection and Defect Localization"
+  },
+  "neural-networks/03-recurrent-networks-and-sequence-models/08-capstone-character-level-language-model-and-ner/README.md": {
+    "title": "Capstone: Character-Level Language Model and BiLSTM Tagger"
+  },
+  "neural-networks/04-autoencoders-vaes-gans-and-diffusion/09-capstone-denoising-autoencoder-and-vae-in-pytorch/README.md": {
+    "title": "Capstone: Denoising Autoencoder and VAE in PyTorch"
+  },
+  "neural-networks/06-neural-network-performance-and-deployment/00-mixed-precision-amp-fp16-bf16-and-grad-scaling/README.md": {
+    "title": "Mixed Precision Training: FP16, BF16 and Gradient Scaling"
+  },
+  "system-design/02-networking-from-zero/22-certificates-and-pki/README.md": {
+    "title": "Certificates and PKI: Why Your Browser Trusts a Site"
+  },
+  "system-design/11-reliability-and-sre/07-bulkhead-pattern/README.md": {
+    "title": "Bulkhead Pattern: Isolate Failures in Separate Pools"
+  },
+  "system-design/12-architecture-patterns/05-database-per-service/README.md": {
+    "title": "Database per Service: Why Microservices Don't Share a DB"
+  },
+  "system-design/21-interview-framework/03-functional-vs-non-functional-requirements-in-system-design-i/README.md": {
+    "title": "Functional vs Non-Functional Requirements in Interviews"
+  },
+  "system-design/22-interview-design-problems/31-design-google-docs/README.md": {
+    "title": "Design Google Docs: Real-Time Collaborative Editor"
+  },
+  "genai/11-langchain-and-langgraph/06-chains/README.md": {
+    "title": "LangChain Chains: LCEL, Stuff, Map-Reduce and Refine"
+  },
+  "genai/12-agent-orchestration-and-multi-agent-systems/11-crewai/README.md": {
+    "title": "CrewAI: Role-Playing Crews vs Deterministic Flows"
+  },
+  "lld/25-design-patterns-one-at-a-time/09-bridge/README.md": {
+    "title": "Bridge Pattern in LLD: Abstraction vs Implementation"
+  },
+  "lld/25-design-patterns-one-at-a-time/12-facade/README.md": {
+    "title": "Facade Pattern in LLD: One Simple Interface to a Subsystem"
+  },
+  "lld/25-design-patterns-one-at-a-time/14-proxy/README.md": {
+    "title": "Proxy Pattern in LLD: Control Access to an Object"
+  },
+  "lld/25-design-patterns-one-at-a-time/19-state/README.md": {
+    "title": "State Pattern in LLD: State vs Strategy vs Transition Table"
+  },
+  "learn/02-docker/README.md": {
+    "title": "Docker Track: Containers, Images, Compose and Deploy"
+  },
+  "backend/README.md": {
+    "description": "A free backend engineering course: HTTP and APIs, authentication, databases, caching, queues, search, observability, security and distributed systems."
+  },
+  "system-design/README.md": {
+    "description": "A free system design course: networking, APIs, databases, caching, load balancing, messaging and reliability, plus AI systems and interview practice."
+  },
+  "ml/README.md": {
+    "description": "A free machine learning course for engineers: the Python data stack, evaluation, linear models, boosted trees, feature stores, time series, ranking and MLOps."
+  },
+  "neural-networks/README.md": {
+    "description": "A free deep learning course in PyTorch: backpropagation, optimization, CNNs, sequence models, autoencoders, GANs, diffusion, graph networks and deployment."
+  },
+  "genai/README.md": {
+    "description": "A free GenAI engineering course: tokens, transformers, fine-tuning, prompting, embeddings, RAG, agents, MCP, serving, evaluation and safety."
+  },
+  "learn/README.md": {
+    "description": "A free path from the Linux terminal to production platforms: Docker, Kubernetes, Azure, Terraform, CI/CD, security, observability and platform engineering."
+  },
+  "lld/README.md": {
+    "description": "A free low-level design course: OOP, UML, SOLID, design patterns, concurrency and classic interview problems such as parking lot, chess and Splitwise."
+  },
+  "knowledge-graphs/README.md": {
+    "description": "A free knowledge graph course: property graphs with Neo4j and Cypher, RDF and linked data, SPARQL, ontologies, reasoning, validation and hybrid systems."
+  }
+}

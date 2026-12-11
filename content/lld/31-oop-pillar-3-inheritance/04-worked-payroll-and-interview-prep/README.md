@@ -458,7 +458,7 @@ Practise out loud with the interview sets [Inheritance, Abstraction and Polymorp
 
 Inheritance lets many classes share a contract. The next pillar shows what that buys you: one call, many behaviours.
 
-**Next:** [OOP Pillar 4: Polymorphism](../32-oop-pillar-4-polymorphism/README.md)
+**Next:** [OOP Pillar 4: Polymorphism](../../32-oop-pillar-4-polymorphism/README.md)
 
 
 ---

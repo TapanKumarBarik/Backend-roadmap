@@ -2,7 +2,7 @@
 
 # 36.1 · Logging Framework (Levels, Appenders & Formatters)
 
-> **Prerequisites:** [06 · Creational](../06-creational-patterns/README.md), [08 · Behavioral I (Strategy)](../08-behavioral-patterns-i/README.md), [09 · Behavioral II (Chain of Responsibility)](../09-behavioral-patterns-ii/README.md)  
+> **Prerequisites:** [06 · Creational](../../06-creational-patterns/README.md), [08 · Behavioral I (Strategy)](../../08-behavioral-patterns-i/README.md), [09 · Behavioral II (Chain of Responsibility)](../../09-behavioral-patterns-ii/README.md)  
 > **Reading time:** ~25 minutes
 
 > [!TIP]

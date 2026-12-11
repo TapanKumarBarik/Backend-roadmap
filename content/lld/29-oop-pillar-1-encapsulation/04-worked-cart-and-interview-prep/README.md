@@ -213,7 +213,7 @@ The Python side prints the history tuple and then `all checks passed`.
 | **Reflection and serializers** | JSON and ORM tools can set private fields | Fine at the boundary; keep the invariants inside constructors and factories that mappers use |
 | **Validation only in the constructor** | Valid at birth, corrupted later through a setter | Every mutator re-checks the same rules |
 | **Subclass breaks the rules** | A subclass touches `_balance` directly | Make fields private; give subclasses protected *methods*, not protected fields. Or seal the class |
-| **Thread safety** | Check-then-act races: two threads both pass the balance check | Encapsulation is not thread safety. Put a lock *inside* the class (see [10](../10-concurrency-safe-design/README.md)) |
+| **Thread safety** | Check-then-act races: two threads both pass the balance check | Encapsulation is not thread safety. Put a lock *inside* the class (see [10](../../10-concurrency-safe-design/README.md)) |
 | **`with` on records / `replace` on dataclasses** | A copy can skip a custom setter or validation in some designs | Put validation in `__post_init__` (Python) or the constructor and make members get-only |
 | **Mutable default argument** | `def f(items=[])` shares one list across calls | Use `None` and create the list inside |
 | **Equality and hashing of mutable objects** | A mutable key changes inside a `dict` or `set` | Use immutable keys, or hash on an immutable id |
@@ -605,7 +605,7 @@ No. It protects against *invalid* state, not against *concurrent* access. Two th
 
 ## Next
 
-**[30 · OOP Pillar 2: Abstraction](../30-oop-pillar-2-abstraction/README.md)** — now that your objects guard themselves, learn how to give callers a simple contract and hide the details.
+**[30 · OOP Pillar 2: Abstraction](../../30-oop-pillar-2-abstraction/README.md)** — now that your objects guard themselves, learn how to give callers a simple contract and hide the details.
 
 
 ---

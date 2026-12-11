@@ -2,7 +2,7 @@
 
 # 39.1 · Snake & Ladder
 
-> **Prerequisites:** [01 · Classes & Objects](../01-classes-objects-and-oop-building-blocks/README.md)  
+> **Prerequisites:** [01 · Classes & Objects](../../01-classes-objects-and-oop-building-blocks/README.md)  
 > **Reading time:** ~25 minutes
 
 > [!TIP]

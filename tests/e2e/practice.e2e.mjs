@@ -74,7 +74,7 @@ test('a quiz is taken, scored on the server, and kept: the answers are not in th
   await goto();
   await page.getByRole('heading', { level: 2, name: /caching/i }).waitFor();
   assert.equal(new URL(page.url()).pathname, '/practice/quiz/http-caching/', 'a quiz has an address of its own');
-  assert.match(await page.title(), /^HTTP caching · /);
+  assert.match(await page.title(), /^HTTP caching: quiz with answers · /);
   await page.waitForFunction(() => document.querySelectorAll('.pr-questions > li').length > 0);
   assert.ok(bodies.length > 0, 'the quiz was fetched');
   assert.doesNotMatch(bodies[0], /"answer"|"correct"|explanation/, 'the quiz sent to the browser carries no answers or explanations');
@@ -379,7 +379,8 @@ test('the paths and the videos are real pages: a crawler gets their content with
   assert.doesNotMatch(quiz.html, /"explanation"|Right answer/, 'the answers are not');
   const coding = await get('/practice/interview/coding-arrays-and-hashing/');
   assert.equal(coding.status, 200);
-  assert.match(coding.html, /<h1>Arrays and hashing: coding interview questions<\/h1>/);
+  assert.match(coding.html, /<title>Arrays and hashing: coding interview questions/);
+  assert.match(coding.html, /<h1>Arrays and hashing<\/h1>/);
   assert.match(coding.html, /def two_sum/, 'the worked solutions are on the page: it is a FAQ');
   assert.match(coding.html, /"@type":"FAQPage"/);
   assert.match((await get('/practice/')).html, /href="\/practice\/quiz\/http-caching\/"/);

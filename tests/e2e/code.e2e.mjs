@@ -320,7 +320,8 @@ test('the pages a search engine or a reader without JavaScript gets: a problem h
   const get = async (path) => { const res = await requests.request.get(BASE + path); return { status: res.status(), html: await res.text() }; };
   const page = await get(`/practice/code/${SLUG}/`);
   assert.equal(page.status, 200);
-  assert.match(page.html, /<h1>Two Sum: Python practice problem<\/h1>/);
+  assert.match(page.html, /<title>Two Sum: Python practice problem/);
+  assert.match(page.html, /<h1>Two Sum<\/h1>/);
   assert.match(page.html, /indices of the two numbers/);
   assert.ok(page.html.includes('def two_sum(nums, target):'), 'the starting code is on the page');
   assert.ok(!page.html.includes('seen[target - x]'), 'the solution is not');

@@ -2,7 +2,7 @@
 
 # 37.1 · In-Memory Pub-Sub Broker (Topics, Subscribers & Offsets)
 
-> **Prerequisites:** [10 · Concurrency-Safe Design](../10-concurrency-safe-design/README.md)  
+> **Prerequisites:** [10 · Concurrency-Safe Design](../../10-concurrency-safe-design/README.md)  
 > **Reading time:** ~25 minutes
 
 > [!TIP]

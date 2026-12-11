@@ -9,9 +9,9 @@ OOP rests on four pillars. This is the first one, and the other three lean on it
 | Pillar | Question it answers | Chapter |
 | :--- | :--- | :--- |
 | **1. Encapsulation** | *How do I stop my object from being broken?* | **This one** |
-| 2. Abstraction | How do I let callers ignore the details? | [30](../30-oop-pillar-2-abstraction/README.md) |
-| 3. Inheritance | How do I reuse and extend a type? | [31](../31-oop-pillar-3-inheritance/README.md) |
-| 4. Polymorphism | How do I let one call do different things? | [32](../32-oop-pillar-4-polymorphism/README.md) |
+| 2. Abstraction | How do I let callers ignore the details? | [30](../../30-oop-pillar-2-abstraction/README.md) |
+| 3. Inheritance | How do I reuse and extend a type? | [31](../../31-oop-pillar-3-inheritance/README.md) |
+| 4. Polymorphism | How do I let one call do different things? | [32](../../32-oop-pillar-4-polymorphism/README.md) |
 
 **What you can do after this chapter**
 
@@ -54,7 +54,7 @@ flowchart TD
     DOOR -->|"Validates Invariants"| PRIV["Private State _balance_cents (Information Hiding)"]
 ```
 
-They help each other, but they are not the same. You can have a class with private fields (encapsulation) that still leaks every detail through its method names (poor abstraction). Chapter [30](../30-oop-pillar-2-abstraction/README.md) covers abstraction in full.
+They help each other, but they are not the same. You can have a class with private fields (encapsulation) that still leaks every detail through its method names (poor abstraction). Chapter [30](../../30-oop-pillar-2-abstraction/README.md) covers abstraction in full.
 
 ---
 

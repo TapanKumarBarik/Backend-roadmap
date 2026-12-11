@@ -708,7 +708,7 @@ test('an unwritten module with no video stays out of search results and keeps th
 test('every curriculum\'s own page is indexed and in the sitemap (an overview is not mistaken for an unwritten module)', () => {
   const sitemap = fs.readFileSync(path.join(ROOT, 'dist', 'sitemap.xml'), 'utf8');
   for (const curriculum of config.content.curricula) {
-    assert.doesNotMatch(builtPage(`/${curriculum}/`), /<meta name="robots"/, `/${curriculum}/ is not kept out of search results`);
+    assert.doesNotMatch(builtPage(`/${curriculum}/`), /<meta name="robots" content="noindex/, `/${curriculum}/ is kept out of search results`);
     assert.match(sitemap, new RegExp(`<loc>${config.site.url}/${curriculum}/</loc>`), `/${curriculum}/ is in the sitemap`);
   }
 });

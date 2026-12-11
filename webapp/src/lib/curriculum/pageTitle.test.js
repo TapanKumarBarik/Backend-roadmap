@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPageTitles, TITLE_MAX_LENGTH } from './pageTitle.js';
+import { buildPageTitles, shortenTitle, TITLE_MAX_LENGTH } from './pageTitle.js';
+import { stripOrdinal } from './curriculumPosition.js';
 
 const page = (dir, title, children = []) => ({ name: dir.split('/').pop(), path: dir, file: `${dir}/README.md`, title, children });
 
@@ -69,4 +70,42 @@ test('inline markdown in a heading does not leak into the title', () => {
 
 test('a curriculum keeps its whole title', () => {
   assert.equal(t('backend').title, 'Backend Engineering: Fundamentals → Distributed Systems → System Design');
+});
+
+test('a long heading loses its last clause or list item in the title, never a word in the middle', () => {
+  assert.equal(shortenTitle('JWT Deep Dive: Cryptographic Signatures, Vulnerabilities & Token Rotation'), 'JWT Deep Dive: Cryptographic Signatures, Vulnerabilities');
+  assert.equal(shortenTitle('Business Logic Layer & Separation of Concerns: Clean Architecture & Unit of Work'), 'Business Logic Layer & Separation of Concerns');
+  assert.equal(shortenTitle('Relational vs Non-Relational Databases: Storage Engine Architecture'), 'Relational vs Non-Relational Databases');
+});
+
+test('a title that fits is left alone, and so is one that no clause end can shorten', () => {
+  assert.equal(shortenTitle('Auth Fundamentals'), 'Auth Fundamentals');
+  const unbroken = 'An extraordinarily long heading without any clause end to cut it at all whatsoever';
+  assert.equal(shortenTitle(unbroken), unbroken);
+  assert.equal(shortenTitle('Short: ' + 'x'.repeat(70)), 'Short: ' + 'x'.repeat(70));
+});
+
+test('a cut never leaves an opened parenthesis behind', () => {
+  const t = 'Designing the Order Service (Orders, Payments, Refunds & Notifications) Deep Dive Notes';
+  assert.equal(shortenTitle(t).includes('(') ? shortenTitle(t).includes(')') : true, true);
+});
+
+test('two long headings that would be cut to the same name keep their whole names', () => {
+  const long = (suffix) => `Distributed Transactions in Practice: Sagas, Outbox & Idempotency ${suffix}`;
+  const both = buildPageTitles([
+    page('x', 'X: Root', [page('x/01-a', `Module 01: ${long('One')}`), page('x/02-b', `Module 02: ${long('Two')}`)])
+  ], 'Brand');
+  assert.notEqual(both['x/01-a/README.md'].title, both['x/02-b/README.md'].title);
+});
+
+test('a lesson numbered like 0.4 or set off with a middle dot loses its number in the title too', () => {
+  assert.equal(stripOrdinal('0.4 · Setting Up a Local SPARQL Triple Store'), 'Setting Up a Local SPARQL Triple Store');
+  assert.equal(stripOrdinal('Lesson 7.1: Open World Assumption'), 'Open World Assumption');
+  assert.equal(stripOrdinal('Module 05: HTTP Responses'), 'HTTP Responses');
+  assert.equal(stripOrdinal('3 - Capstone Project'), 'Capstone Project');
+  assert.equal(stripOrdinal('5 million users'), '5 million users');
+});
+
+test('a parenthetical that does not fit is dropped whole, not cut in the middle', () => {
+  assert.equal(shortenTitle('GraphQL Advanced Patterns (Subscriptions, Relay Pagination, and Field Authorization)'), 'GraphQL Advanced Patterns');
 });

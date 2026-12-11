@@ -7,6 +7,7 @@ import { useReview } from '../../hooks/useReview.js';
 import { quizKey } from '../../lib/practice/progressKeys.js';
 import { percentOf } from '../../lib/practice/questions.js';
 import { questionItem } from '../../lib/practice/review.js';
+import { LISTING_COPY } from '../../config/paths.js';
 import { GAME } from '../../config/game.js';
 import { DIFFICULTY, PRACTICE, QUIZ } from '../../config/practice.js';
 import { LOAD_WHAT } from '../../config/messages.js';
@@ -27,7 +28,7 @@ const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).p
 export default function QuizView({ slug, onBack, onOpenFile, user, onLogin, nodeByFile, statusMap = {}, onMark = () => {} }) {
   const { data: quiz, error, reload } = useLoader(() => fetchQuiz(slug), [slug]);
   const review = useReview();
-  usePageTitle(quiz && quiz.title);
+  usePageTitle(quiz && LISTING_COPY.quizTitle(quiz.title));
   const [chosen, setChosen] = useState({});
   const [result, setResult] = useState(null);
   const [only, setOnly] = useState(null); // the ids of the questions being retried, or null for the whole quiz

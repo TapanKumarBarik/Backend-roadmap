@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { descriptionCandidates, pickDescription, snippet, textOf, videoCandidates } from './describe.mjs';
+import { courseCandidate, descriptionCandidates, pickDescription, snippet, textOf, videoCandidates } from './describe.mjs';
 
 const para = (text) => `<p>${text}</p>`;
 const LONG = 'A session system has three parts that each have a wrong way to do them, and getting any of them wrong is costly.';
@@ -24,7 +24,7 @@ test('short paragraphs are not descriptions, and markup and entities are read as
 });
 
 test('a long paragraph is cut at a word, with an ellipsis, inside the limit', () => {
-  const [d] = descriptionCandidates(para('word '.repeat(80)));
+  const [d] = descriptionCandidates(para(`${'word '.repeat(80)}end.`));
   assert.ok(d.length <= 160);
   assert.ok(d.endsWith('…'));
   assert.ok(!d.endsWith(' …'));
@@ -36,11 +36,12 @@ test('"In track 06 you..." and "You are in Track 05" are look backs too', () => 
     + para('You already know Deployments and Services from local Kubernetes. The API objects stay the same on AKS, but the environment around them changes.')
     + para('So far the track has treated the cache as a single thing, Redis. Now it becomes several layers, each with its own rules for staleness.')
     + para('Earlier modules made a first request and walked through the text endpoints. This one adds the endpoint that returns vectors instead of text.');
+  // a sentence that is short is joined to the next paragraph's, so a description says more than one clipped line
   assert.deepEqual(descriptionCandidates(html), [
-    'A retry that runs twice must change nothing the second time.',
+    'A retry that runs twice must change nothing the second time. Every earlier track treated the model as software, so this one starts with the machine under it.',
     'Every earlier track treated the model as software, so this one starts with the machine under it.',
-    'The API objects stay the same on AKS, but the environment around them changes.',
-    'Now it becomes several layers, each with its own rules for staleness.',
+    'The API objects stay the same on AKS, but the environment around them changes. Now it becomes several layers, each with its own rules for staleness.',
+    'Now it becomes several layers, each with its own rules for staleness. This one adds the endpoint that returns vectors instead of text.',
     'This one adds the endpoint that returns vectors instead of text.'
   ]);
 });
@@ -72,7 +73,7 @@ test('a sentence that introduces a list is not part of a description', () => {
 
 test('a candidate that fits whole is preferred to an earlier one that had to be cut', () => {
   const cutShort = `${'word '.repeat(60)}end.`;
-  const whole = 'The second paragraph says in one sentence what the module is about.';
+  const whole = 'The second paragraph says in one sentence what the module is about, and it is long enough to say something.';
   const [a, b] = descriptionCandidates(para(cutShort) + para(whole));
   assert.ok(a.endsWith('…'));
   assert.equal(pickDescription([a, b], new Set(), 'fallback'), whole);
@@ -103,4 +104,41 @@ test('two pages never get the same description', () => {
   assert.equal(first, LONG);
   assert.equal(second, 'The second paragraph of the module, which says something else entirely about it.');
   assert.equal(third, 'fallback three');
+});
+
+test('a line of metadata, a heading written as a paragraph and a label in front of a sentence are not descriptions', () => {
+  const html = para('Estimated Reading Time: 40 minutes. Target Audience: Full-Stack Developers, Backend Engineers, and Security Architects.')
+    + para('Difficulty: Intermediate | Estimated Time: 35m | Hands-On: Mandatory')
+    + para('Track: 38 · Transactional Key-Value Store &amp; Order State Machine · Part 1 of 2')
+    + para('State transition table (put this on the whiteboard)')
+    + para('The Golden Rule of Tenant Resolution: Resolve the tenant once, at the front door, before any route handler runs, and never trust a tenant id in the body.');
+  assert.deepEqual(descriptionCandidates(html), ['Resolve the tenant once, at the front door, before any route handler runs, and never trust a tenant id in the body.']);
+});
+
+test('a short rule is joined to the sentence after it, and a long sentence is cut at a clause and not in the middle of a word', () => {
+  const html = para('The Golden Rule: Restore service before finding the root cause.')
+    + para('When the pager fires, the temptation is to hunt for why. Fix the user-visible harm first, then investigate with the evidence preserved.');
+  assert.equal(descriptionCandidates(html)[0], 'Restore service before finding the root cause. When the pager fires, the temptation is to hunt for why.');
+  const long = 'A recursive function has a base case that answers directly and a recursive case that calls itself on a smaller input, and each call waits on the call stack until the calls it made return.';
+  assert.equal(snippet(long), 'A recursive function has a base case that answers directly and a recursive case that calls itself on a smaller input.');
+});
+
+test('a description that is still short gets the course it belongs to, and a taken one is not repeated', () => {
+  const taken = new Set();
+  const suffix = 'Part of the GenAI Engineering course on Backend Roadmap.';
+  const short = 'A vision-language transformer does not run a separate image-mode network.';
+  assert.equal(pickDescription([short], taken, 'fallback', suffix), `${short} ${suffix}`);
+  assert.equal(pickDescription([short], taken, 'fallback', suffix), short, 'the same words twice: the second page gets them without the suffix, so no two are alike');
+  assert.equal(pickDescription([short], taken, 'fallback', suffix), 'fallback', 'and a third has nothing left');
+  const full = 'A hash table sends every key through a hash function to a bucket number and keeps the key in that bucket, so a lookup is one look.';
+  assert.equal(pickDescription([full], new Set(), 'fallback', suffix), full, 'a full-length description is left as it is');
+});
+
+test('a track is described by its lessons, as many as fit', () => {
+  const titles = ['System Overview and Request Flow', 'HTTP Headers Deep Dive', 'Status Codes — what each means', 'Methods', 'Caching', 'Compression', 'Capstone'];
+  assert.equal(courseCandidate(titles), '7 lessons covering System Overview and Request Flow, HTTP Headers Deep Dive, Status Codes, Methods, Caching and more.');
+  assert.equal(courseCandidate(['Queues', 'Stacks']), '2 lessons covering Queues and Stacks.');
+  assert.equal(courseCandidate(['Only One']), '1 lesson covering Only One.');
+  assert.equal(courseCandidate([]), null);
+  assert.ok(courseCandidate(['A'.repeat(130), 'B']).length < 160);
 });

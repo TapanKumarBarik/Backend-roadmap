@@ -6,6 +6,7 @@ import { cardsOf, suitsCards } from '../../lib/practice/cards.js';
 import { cardsStartWanted } from '../../lib/practice/cardsStart.js';
 import { CARDS, DIFFICULTY, INTERVIEW } from '../../config/practice.js';
 import { STORAGE } from '../../config/index.js';
+import { LISTING_COPY } from '../../config/paths.js';
 import { readStored } from '../../lib/storage.js';
 import { LOAD_WHAT } from '../../config/messages.js';
 import { Button } from '../ui/Button.jsx';
@@ -24,7 +25,7 @@ const [LIST, DECK] = CARDS.modes.map((mode) => mode.id);
 // flash cards (CardDeck). Nothing here is graded or stored; it is rehearsal.
 export default function InterviewView({ slug, onBack, onOpenFile, nodeByFile }) {
   const { data: set, error, reload } = useLoader(() => fetchInterviewSet(slug), [slug]);
-  usePageTitle(set && set.title);
+  usePageTitle(set && (set.section === 'coding' ? LISTING_COPY.codingTitle(set.title) : LISTING_COPY.interviewTitle(set.title)));
   const [shown, setShown] = useState({});
   const [mode, setMode] = useState(LIST);
   // A lesson's "Flash cards" button leaves the name of the set and the time here (components/article/FinishCheck.jsx), so the set opens as cards, for a moment only.

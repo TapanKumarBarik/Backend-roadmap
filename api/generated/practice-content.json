@@ -41517,7 +41517,7 @@
    "explanation": "**The idea.** A cache has to do two things at once: find a key instantly (a hash table) and always know which key was used longest ago (an ordering that is cheap to update). Keep the keys in recency order: every `get` or `put` moves the key to the \"newest\" end, and an eviction removes the \"oldest\" end. `OrderedDict` is exactly a hash table plus a doubly linked list, so `move_to_end` and `popitem(last=False)` are both O(1).\n\n**The details that break naive versions.** Overwriting a key that is already there must not evict anything (the cache did not grow), but it does count as a use. And check `key in items`, not the truthiness of the value: a stored `0` or `\"\"` is a hit.\n\n**Without `OrderedDict`.** The classic interview version is a dict from key to a node of your own doubly linked list. Moving a node to the front and removing the tail are pointer updates, and sentinel head and tail nodes remove the special cases for an empty list.\n\n**Complexity.** O(1) per call and O(capacity) memory. Follow-ups worth preparing: a lock around each method for threads, a time-to-live per entry, and evicting the least *frequently* used entry (LFU) instead."
   },
   "lru-cache-implementation": {
-   "title": "LRU Cache",
+   "title": "LRU Cache with a Hash Map and Linked List",
    "topic": "caching-and-limits",
    "difficulty": "intermediate",
    "description": "Evict the least recently used item when full: an O(1) cache using a hash map and a doubly-linked list.",
@@ -43828,7 +43828,7 @@
    "explanation": "**Three kinds of method.**\n\n| Kind | First argument | Use it for |\n|---|---|---|\n| instance method | `self` (one object) | behaviour of one object |\n| class method | `cls` (the class) | alternative constructors, class-wide settings |\n| static method | nothing | a helper that needs neither (unit conversion, validation) |\n\n**Alternative constructors.** `Person.from_birth_year` is a second way to build a `Person`. Using `cls(...)` instead of `Person(...)` means `Employee.from_birth_year(...)` returns an `Employee`: the method follows the class it was called on.\n\n**Static is not \"global\".** `is_adult` could be a module-level function, but keeping it in `Person` keeps related code together and makes it discoverable."
   },
   "oop-student-grades": {
-   "title": "Student Report Card",
+   "title": "Student Report Card: Classes and Grades",
    "topic": "oop-and-classes",
    "difficulty": "beginner",
    "module": "lld/01-classes-objects-and-oop-building-blocks/README.md",

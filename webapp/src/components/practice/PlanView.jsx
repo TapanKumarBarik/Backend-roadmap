@@ -9,6 +9,7 @@ import { daysBehind, itemDone, planProgress, scheduledDay } from '../../lib/prac
 import { planKey } from '../../lib/practice/progressKeys.js';
 import { PLANS } from '../../config/practiceTools.js';
 import { DIFFICULTY } from '../../config/practice.js';
+import { LISTING_COPY } from '../../config/paths.js';
 import { GAME } from '../../config/game.js';
 import { STORAGE } from '../../config/index.js';
 import { LOAD_WHAT } from '../../config/messages.js';
@@ -26,7 +27,7 @@ const trackLabel = (id) => (GAME.mock.tracks.find((t) => t.id === id) || { label
 export default function PlanView({ slug, onBack, onOpenItem, onOpenFile, nodeByFile, catalog, statusMap = {}, onMark = () => {} }) {
   const { data: plan, error, reload } = useLoader(() => fetchPlan(slug), [slug]);
   useActivePlan(statusMap, onMark); // saves the plan being followed as finished once everything in it is done
-  usePageTitle(plan && plan.title);
+  usePageTitle(plan && LISTING_COPY.planTitle(plan.title));
   const [following, setFollowing] = useLocalJson(STORAGE.plan, null);
   const [asking, setAsking] = useState(false);
   const { data: other } = useLoader(() => (following && following.id !== slug ? fetchPlan(following.id) : Promise.resolve(null)), [following && following.id, slug]);

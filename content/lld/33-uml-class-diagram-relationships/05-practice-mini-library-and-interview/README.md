@@ -331,7 +331,7 @@ Nouns: Library, Book, Member. Verb: lends, which is a `Loan` with a due date, so
 
 ## Next
 
-[03 · Generics, Exceptions and Value Objects](../03-generics-exceptions-and-value-objects/README.md)
+[03 · Generics, Exceptions and Value Objects](../../03-generics-exceptions-and-value-objects/README.md)
 
 
 ---

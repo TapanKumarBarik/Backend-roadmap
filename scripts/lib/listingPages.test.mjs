@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { listingPages } from './listingPages.mjs';
 import { escapeHtml } from '../../webapp/src/lib/markdown/escapeHtml.js';
 import { isCase, testParts } from '../../webapp/src/lib/practice/validate.js';
+import { LISTING_COPY } from '../../webapp/src/config/paths.js';
 
 const practice = JSON.parse(fs.readFileSync(new URL('../../api/generated/practice-content.json', import.meta.url), 'utf8'));
 const author = { '@type': 'Person', name: 'A. Author' };
@@ -21,7 +22,11 @@ test('every quiz, exercise, interview set and coding problem has a page, and so 
   for (const slug of Object.keys(practice.exercises)) assert.ok(urls.includes(`/practice/exercise/${slug}/`), slug);
   for (const slug of Object.keys(practice.interview)) assert.ok(urls.includes(`/practice/interview/${slug}/`), slug);
   for (const slug of Object.keys(practice.code).filter((s) => !isLld(practice.code[s]))) assert.ok(urls.includes(`/practice/code/${slug}/`), slug); // LLD machine-coding problems are kept out of Practice and have no listing page
-  assert.ok(!urls.some((u) => u.startsWith('/practice/code/lld-')), 'no LLD problem has a page');
+  // ...but a lesson links to each of them, and a link nothing answers is a 404 on a reload: they have a page, kept out of search results and out of the sitemap.
+  const lld = Object.keys(practice.code).filter((s) => isLld(practice.code[s]));
+  for (const slug of lld) assert.ok(urls.includes(`/practice/code/${slug}/`), slug);
+  for (const page of build().filter((p) => p.url.startsWith('/practice/code/lld-'))) assert.equal(page.noindex, true, page.url);
+  assert.ok(!build().find((p) => p.url === '/practice/').body.includes('/practice/code/lld-'), 'the index of problems does not list them');
   assert.equal(new Set(urls).size, urls.length, 'no two pages share an address');
 });
 
@@ -31,7 +36,7 @@ test("today's drill has an address that opens, and is kept out of search results
   assert.equal(drill.noindex, true);
   // screens to use, not pages to be found: every one the Practice page can open (PracticeView's SCREENS) needs an address, or a reload of it is a 404
   const screens = new Set(['drill', 'level', 'mock', 'review', 'whiteboard', 'design-mock', 'tradeoff'].map((s) => `/practice/${s}/`));
-  assert.ok(build().filter((p) => !screens.has(p.url)).every((p) => !p.noindex), 'every other page is indexed');
+  assert.ok(build().filter((p) => !screens.has(p.url) && !p.url.startsWith('/practice/code/lld-')).every((p) => !p.noindex), 'every other page is indexed');
   assert.ok([...screens].every((url) => build().find((p) => p.url === url).noindex), 'and each of those is kept out');
 });
 
@@ -41,7 +46,9 @@ test('a coding problem page has the statement and the starting code, and never t
     const page = pages.get(`/practice/code/${slug}/`);
     const everything = page.body + JSON.stringify(page.ld) + page.description;
     assert.ok(page.body.includes(escapeHtml(problem.starter.split('\n')[0])), `${slug}: the starting code is on the page`);
-    assert.equal(page.title, `${problem.title}: ${problem.language === 'cypher' ? 'Cypher' : problem.language === 'sql' ? 'SQL' : 'Python'} practice problem`);
+    // named for the problem and its language, in a title short enough for a search result (the longest wording that fits, as the app words it)
+    assert.equal(page.title, LISTING_COPY.codeTitle(problem.title, problem.language || 'python'), slug);
+    assert.ok(page.title.length <= 66 && page.title.startsWith(problem.title.slice(0, 30)), `${slug}: ${page.title}`);
     // the most telling line of the solution that the starting code does not already have
     const probe = problem.solution.split('\n').map((l) => l.trim()).filter((l) => l.length > 12 && !problem.starter.includes(l)).sort((a, b) => b.length - a.length)[0];
     assert.ok(!probe || !everything.includes(escapeHtml(probe)), `${slug}: the solution is not on the page ("${probe}")`);

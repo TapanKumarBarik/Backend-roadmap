@@ -2,6 +2,7 @@ import { fetchExercise } from '../../lib/practiceApi.js';
 import { usePageTitle } from '../../hooks/usePageTitle.js';
 import { useLoader } from '../../hooks/useLoader.js';
 import { DIFFICULTY } from '../../config/practice.js';
+import { LISTING_COPY } from '../../config/paths.js';
 import { LOAD_WHAT } from '../../config/messages.js';
 import Loading from '../common/Loading.jsx';
 import LoadError from '../common/LoadError.jsx';
@@ -10,7 +11,7 @@ import SubmissionWorkspace from './SubmissionWorkspace.jsx';
 // An exercise: the brief and what to hand in, and the workspace to write the answer (a written answer and optional code).
 export default function ExerciseView({ slug, onBack, onOpenFile, user, onLogin, onToast, nodeByFile }) {
   const { data: exercise, error, reload } = useLoader(() => fetchExercise(slug), [slug]);
-  usePageTitle(exercise && exercise.title);
+  usePageTitle(exercise && LISTING_COPY.exerciseTitle(exercise.title));
   const lesson = exercise && exercise.module && nodeByFile ? nodeByFile[exercise.module] : null;
   return (
     <div id="empty" className="pr-screen">

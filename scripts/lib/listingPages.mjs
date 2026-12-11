@@ -11,6 +11,7 @@ import { formatClock, formatTotal, totals } from '../../webapp/src/lib/curriculu
 import { escapeHtml } from '../../webapp/src/lib/markdown/escapeHtml.js';
 import { watchUrl } from '../../webapp/src/lib/markdown/video.js';
 import { renderMarkdownDoc } from '../../webapp/src/lib/markdown/markdown.js';
+import { fitDescription, indefinite } from '../../webapp/src/lib/seo/fit.js';
 
 const esc = (s) => escapeHtml(String(s));
 const link = (href, text) => `<a href="${esc(href)}">${esc(text)}</a>`;
@@ -31,9 +32,10 @@ const crumbList = (site, crumbs) => ({
  * @param {{ '@type': string }} input.author
  * @param {{ quizzes: object, exercises: object, interview: object, code?: object } | null} [input.practice]   api/generated/practice-content.json
  * @param {any[]} [input.topics]   the topic guides (content/topics.json), each with `minutes` (scripts/lib/topics.mjs, resolveTopics)
- * @returns {Array<{ url: string, title: string, fullTitle: string, description: string, body: string, ld: object, noindex?: boolean }>}
+ * @param {(url: string, alt: string) => { url: string, width: number, height: number, alt: string } | null} [input.cardOf]   a page's own share card, when one was drawn for it
+ * @returns {Array<{ url: string, title: string, fullTitle: string, description: string, body: string, ld: object, image?: object | null, noindex?: boolean }>}
  */
-export function listingPages({ paths, videos, playlists, titles, urlOf, site, siteName, author, practice = null, topics = [] }) {
+export function listingPages({ paths, videos, playlists, titles, urlOf, site, siteName, author, practice = null, topics = [], cardOf = () => null }) {
   const pages = [];
   const home = { title: siteName, url: '/' };
   const full = (title) => LISTING_COPY.title(title, siteName);
@@ -200,7 +202,7 @@ export function listingPages({ paths, videos, playlists, titles, urlOf, site, si
     });
   }
 
-  if (practice) pages.push(...practicePages({ practice, titles, urlOf, site, siteName, full, home }));
+  if (practice) pages.push(...practicePages({ practice, titles, urlOf, site, siteName, full, home, cardOf }));
   return pages;
 }
 
@@ -211,7 +213,7 @@ const firstSentence = (text) => { const t = plain(text); const end = t.search(/[
 // The Practice Center. What is public is what a reader sees before they start: a quiz's questions and options (never its answers
 // or explanations), an exercise's brief, a coding problem's statement and starting code (never its solution), and an interview set's
 // questions with their model answers (they are there to be read: a set of coding questions is a FAQ with worked solutions).
-function practicePages({ practice, titles, urlOf, site, siteName, full, home }) {
+function practicePages({ practice, titles, urlOf, site, siteName, full, home, cardOf }) {
   const out = [];
   const lessonLink = (module) => (module && urlOf(module) && titles[module] ? `<p>${esc(LISTING_COPY.readTheLesson)}: ${link(urlOf(module), titles[module].title)}</p>` : '');
   const resource = (name, url, description, item, type) => ({
@@ -219,6 +221,7 @@ function practicePages({ practice, titles, urlOf, site, siteName, full, home }) 
     name,
     url: site + url,
     description,
+    ...(cardOf(url, name) && { image: cardOf(url, name).url }),
     learningResourceType: type,
     educationalLevel: DIFFICULTY[item.difficulty],
     about: String(item.topic || '').replace(/-/g, ' '),
@@ -232,9 +235,13 @@ function practicePages({ practice, titles, urlOf, site, siteName, full, home }) 
   const quizzes = entries(practice.quizzes);
   const exercises = entries(practice.exercises);
   const interview = entries(practice.interview);
-  const code = entries(practice.code).filter(([, p]) => !(p.topic || '').startsWith('lld-'));
+  // The design-pattern problems (lld-) are solved from the low-level design lessons, not listed in Practice and kept out of search results: they still have
+  // a page (a lesson links to it, and an address nothing answers is a 404 on a reload or a shared link) but it is not in the index of problems or the sitemap.
+  const allCode = entries(practice.code);
+  const code = allCode.filter(([, p]) => !(p.topic || '').startsWith('lld-'));
   const plans = entries(practice.plans || {});
   const concepts = interview.filter(([, s]) => s.section !== 'coding');
+  const codingSets = interview.filter(([, s]) => s.section === 'coding');
   const indexUrl = pageUrl(PRACTICE_ROUTE);
   const practiceCrumb = { title: LISTING_COPY.practiceTitle, url: indexUrl };
   const itemLink = (kind, slug, title, extra = '') => `<li>${link(pageUrl(PRACTICE_ROUTE, `${kind}/${slug}`), title)}${extra}</li>`;
@@ -248,6 +255,7 @@ function practicePages({ practice, titles, urlOf, site, siteName, full, home }) 
       + `<section><h2>${esc(LISTING_COPY.codeProblems)}</h2><ul>${code.map(([slug, p]) => itemLink('code', slug, p.title, ` <small>${level(p)}</small>`)).join('')}</ul></section>`
       + `<section><h2>${esc(LISTING_COPY.quizzes)}</h2><ul>${quizzes.map(([slug, q]) => itemLink('quiz', slug, q.title, ` <small>${level(q)} · ${q.questions.length} questions</small>`)).join('')}</ul></section>`
       + `<section><h2>${esc(LISTING_COPY.interviewSets)}</h2><ul>${concepts.map(([slug, s]) => itemLink('interview', slug, s.title, ` <small>${level(s)} · ${s.questions.length} questions</small>`)).join('')}</ul></section>`
+      + (codingSets.length ? `<section><h2>${esc(LISTING_COPY.codingSets)}</h2><ul>${codingSets.map(([slug, s]) => itemLink('interview', slug, s.title, ` <small>${level(s)} · ${s.questions.length} questions</small>`)).join('')}</ul></section>` : '')
       + (plans.length ? `<section><h2>${esc(LISTING_COPY.studyPlans)}</h2><ul>${plans.map(([slug, p]) => itemLink('plan', slug, p.title, ` <small>${p.days.length} days</small>`)).join('')}</ul></section>` : '')
       + `<section><h2>${esc(LISTING_COPY.exercises)}</h2><ul>${exercises.map(([slug, e]) => itemLink('exercise', slug, e.title, ` <small>${level(e)}</small>`)).join('')}</ul></section>`,
     ld: {
@@ -288,29 +296,35 @@ function practicePages({ practice, titles, urlOf, site, siteName, full, home }) 
     });
   }
 
-  const itemPage = (kind, slug, item, { description, body, ld }) => {
+  // `item.title` is the page's name for a search result (the title the app sets as well); `item.heading` is the item's own name, for the page's h1.
+  const itemPage = (kind, slug, item, { description, body, ld, noindex = false }) => {
     const url = pageUrl(PRACTICE_ROUTE, `${kind}/${slug}`);
+    const heading = item.heading || item.title;
+    const image = cardOf(url, `${heading} · ${siteName}`);
     out.push({
       url,
+      image,
+      noindex,
       title: item.title,
       fullTitle: full(item.title),
       description,
-      body: `<nav aria-label="Breadcrumb">${link('/', siteName)} › ${link(indexUrl, LISTING_COPY.practiceTitle)}</nav><header><h1>${esc(item.title)}</h1><p><small>${level(item)} · ${esc(String(item.topic).replace(/-/g, ' '))}</small></p></header>${body}${lessonLink(item.module)}<p>${link(indexUrl, LISTING_COPY.allPractice)}</p>`,
-      ld: { '@context': 'https://schema.org', '@graph': [ld(url), crumbList(site, [home, practiceCrumb, { title: item.title, url }])] }
+      body: `<nav aria-label="Breadcrumb">${link('/', siteName)} › ${link(indexUrl, LISTING_COPY.practiceTitle)}</nav><header><h1>${esc(heading)}</h1><p><small>${level(item)} · ${esc(String(item.topic).replace(/-/g, ' '))}</small></p></header>${body}${lessonLink(item.module)}<p>${link(indexUrl, LISTING_COPY.allPractice)}</p>`,
+      ld: { '@context': 'https://schema.org', '@graph': [ld(url), crumbList(site, [home, practiceCrumb, { title: heading, url }])] }
     });
   };
 
-  for (const [slug, p] of code) {
+  for (const [slug, p] of allCode) {
     const description = LISTING_COPY.codeDescription(p);
-    itemPage('code', slug, { ...p, title: LISTING_COPY.codeTitle(p.title, p.language) }, {
+    itemPage('code', slug, { ...p, title: LISTING_COPY.codeTitle(p.title, p.language), heading: p.title }, {
       description,
       body: `<div>${renderMarkdownDoc(p.statement)}</div><section><h2>${esc(LISTING_COPY.codeStarter)}</h2><pre><code>${esc(p.starter)}</code></pre></section><p>${esc(LISTING_COPY.codeRun)}</p>`,
-      ld: (url) => resource(p.title, url, description, p, 'Coding exercise')
+      ld: (url) => resource(p.title, url, description, p, 'Coding exercise'),
+      noindex: (p.topic || '').startsWith('lld-')
     });
   }
   for (const [slug, plan] of plans) {
     const description = LISTING_COPY.planDescription(plan);
-    itemPage('plan', slug, { ...plan, title: LISTING_COPY.planTitle(plan.title) }, {
+    itemPage('plan', slug, { ...plan, title: LISTING_COPY.planTitle(plan.title), heading: plan.title }, {
       description,
       body: `<p>${esc(plan.description)}</p>${plan.audience ? `<p>${esc(plan.audience)}</p>` : ''}<section><h2>${esc(LISTING_COPY.planDays)}</h2><ol>${plan.days.map((d) => `<li>${esc(d.title)}</li>`).join('')}</ol></section><p>${esc(LISTING_COPY.planRun)}</p>`,
       ld: (url) => resource(plan.title, url, description, plan, 'Study plan')
@@ -318,15 +332,15 @@ function practicePages({ practice, titles, urlOf, site, siteName, full, home }) 
   }
   for (const [slug, q] of quizzes) {
     const description = LISTING_COPY.quizDescription(q);
-    itemPage('quiz', slug, q, {
+    itemPage('quiz', slug, { ...q, title: LISTING_COPY.quizTitle(q.title), heading: q.title }, {
       description,
       body: `<p>${esc(q.description)}</p><section><h2>${esc(LISTING_COPY.questionsHeading)}</h2><ol>${q.questions.map((x) => `<li><p>${esc(x.text)}</p>${list(x.options.map((o) => o.text))}</li>`).join('')}</ol></section>`,
       ld: (url) => resource(q.title, url, description, q, 'Quiz')
     });
   }
   for (const [slug, e] of exercises) {
-    const description = `${firstSentence(e.brief)} A ${e.difficulty} design exercise on ${String(e.topic).replace(/-/g, ' ')}.`;
-    itemPage('exercise', slug, e, {
+    const description = fitDescription(firstSentence(e.brief), [`${indefinite(e.difficulty) === 'an' ? 'An' : 'A'} ${e.difficulty} design exercise on ${String(e.topic).replace(/-/g, ' ')}.`, 'A design exercise.']);
+    itemPage('exercise', slug, { ...e, title: LISTING_COPY.exerciseTitle(e.title), heading: e.title }, {
       description,
       body: `<div>${renderMarkdownDoc(e.brief)}</div><section><h2>${esc(LISTING_COPY.deliverablesHeading)}</h2>${list(e.deliverables)}</section>`,
       ld: (url) => resource(e.title, url, description, e, 'Exercise')
@@ -335,7 +349,7 @@ function practicePages({ practice, titles, urlOf, site, siteName, full, home }) 
   for (const [slug, s] of interview) {
     const description = s.section === 'coding' ? LISTING_COPY.codingDescription(s) : LISTING_COPY.interviewDescription(s);
     // A set of coding questions is named for what a searcher types: the pattern, then what it is.
-    itemPage('interview', slug, s.section === 'coding' ? { ...s, title: LISTING_COPY.codingTitle(s.title) } : s, {
+    itemPage('interview', slug, { ...s, title: s.section === 'coding' ? LISTING_COPY.codingTitle(s.title) : LISTING_COPY.interviewTitle(s.title), heading: s.title }, {
       description,
       body: `<section><h2>${esc(LISTING_COPY.questionsHeading)}</h2>${s.questions.map((x) => `<h3>${esc(x.q)}</h3><div>${renderMarkdownDoc(x.a)}</div>`).join('')}</section>`,
       ld: (url) => ({

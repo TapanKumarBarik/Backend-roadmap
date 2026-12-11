@@ -2,7 +2,7 @@
 
 # 41.1 · Designing for Testability: Fakes, Stubs, Mocks & Clocks
 
-> **Prerequisites:** [19 · API Library Design & DI](../19-api-library-design-and-di/README.md)  
+> **Prerequisites:** [19 · API Library Design & DI](../../19-api-library-design-and-di/README.md)  
 > **Reading time:** ~25 minutes
 
 > [!TIP]

@@ -225,7 +225,7 @@ A base class defines a fixed algorithm in a concrete method (`generate()`) and l
 
 ---
 
-Previous: [OOP Pillar 1: Encapsulation](../29-oop-pillar-1-encapsulation/README.md) · Next: [OOP Pillar 3: Inheritance](../31-oop-pillar-3-inheritance/README.md)
+Previous: [OOP Pillar 1: Encapsulation](../../29-oop-pillar-1-encapsulation/README.md) · Next: [OOP Pillar 3: Inheritance](../../31-oop-pillar-3-inheritance/README.md)
 
 
 ---

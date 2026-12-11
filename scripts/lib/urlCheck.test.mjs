@@ -49,6 +49,11 @@ test('redirects that go round in a circle are caught', () => {
   assert.ok(problems.some((p) => /in a circle/.test(p)), problems.join('; '));
 });
 
+test('a static file served without its extension names that address as its canonical', () => {
+  assert.deepEqual(problemsOf((s) => { s.pages['/privacy.html'].canonical = `${SITE}/privacy`; }), []);
+  assert.match(problemsOf((s) => { s.pages['/privacy.html'].canonical = `${SITE}/terms`; })[0], /not itself/);
+});
+
 test('what a search engine reads is held: the canonical is the page itself, an indexed page stays indexed, text and sitemap stay', () => {
   assert.match(problemsOf((s) => { s.pages['/a/'].canonical = `${SITE}/other/`; })[0], /not itself/);
   assert.match(problemsOf((s) => { s.pages['/a/'].canonical = null; })[0], /lost its canonical/);
