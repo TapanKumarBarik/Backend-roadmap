@@ -21,7 +21,7 @@
 | Shaggy and distances | Code | Easy | [Solve it now](/practice/code/shaggy-and-distances/) |
 | Sub-array with 0 sum | Code | Easy | [Solve it now](/practice/code/sub-array-with-0-sum/) |
 | Largest Continuous Sequence Zero Sum | Code | Easy | [Solve it now](/practice/code/largest-continuous-sequence-zero-sum/) |
-| Distinct Numbers in Window | Code | Medium | *Soon* |
+| Distinct Numbers in Window | Code | Medium | [Solve it now](/practice/code/distinct-numbers-in-window/) |
 | Sort Array in given Order | Code | Easy | *Soon* |
 | Colorful Number | Code | Very Easy | [Solve it now](/practice/code/colorful-number/) |
 | Check Palindrome - II | Code | Easy | [Solve it now](/practice/code/check-palindrome-ii/) |

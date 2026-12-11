@@ -49,5 +49,8 @@ export const BLURBS = {
   'subset-roles': 'List every subset of a few sorted values and see, for each value, the subsets where it is the largest and the ones where it is the smallest: 2^i of the first and 2^(n - 1 - i) of the second.',
   'hash-table': 'Put keys into a table of buckets by key mod m, one at a time: a key that lands in a bucket already used joins the chain there, and the more crowded the table, the more looks a lookup takes.',
   'pair-lookup': 'Find two values that add up to a target in one pass: for each value, ask a table of the values already passed for the other half, then store the value, so no sum is ever tried twice.',
-  'total-twice': 'Add up a list as you go and remember where each running total first appeared: when a total comes round again, the values between the two places add up to zero.'
+  'total-twice': 'Add up a list as you go and remember where each running total first appeared: when a total comes round again, the values between the two places add up to zero.',
+  'prefix-count': 'Count the runs of a list that add up to k: for each value, add it to the running total, look up the total minus k among the earlier totals in a map of counts, and only then store the new total.',
+  'run-starts': 'Find the longest run of consecutive numbers: put the numbers in a set and count upward only from a number whose predecessor is missing, so no run is counted more than once.',
+  'window-counts': 'Slide a window along a list and keep a map of how often each number is in it: add the number that enters, remove the one that leaves, delete a key at 0, and the size of the map is the answer.'
 };

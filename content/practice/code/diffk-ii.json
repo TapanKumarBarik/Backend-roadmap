@@ -1,0 +1,59 @@
+{
+  "title": "Diffk II",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/04-more-problems-on-hashing/README.md",
+  "description": "Decide whether two different places of a list hold values that differ by k: look up the two partners x - k and x + k among the values already passed.",
+  "related": [
+    {
+      "slug": "two-sum",
+      "why": "The same lookup of a partner, for a sum instead of a difference."
+    },
+    {
+      "slug": "contains-duplicate",
+      "why": "The case k = 0 of this problem is exactly this question."
+    },
+    {
+      "slug": "good-pair",
+      "why": "Another question about a pair of places that a table answers in one pass."
+    },
+    {
+      "slug": "pairs-within-budget",
+      "why": "Pairs of values and a limit on how big they may be together."
+    }
+  ],
+  "statement": "Write `has_difference(nums, k)`. Return `True` if there are two **different places** `i` and `j` with `nums[i] - nums[j] == k`, and `False` if there are not.\n\n- `k` can be positive, zero or negative.\n- With `k = 0` the two places must be different: one number does not pair with itself, but two equal numbers do.\n- `1 <= len(nums) <= 10**5` and `-10**9 <= nums[i], k <= 10**9`.\n- The large tests have 100,000 numbers: trying every pair is about 5 × 10⁹ steps.\n\n**Examples**\n\n```python\nhas_difference([8, 3], 5)   # True\nhas_difference([8, 3], -5)  # True\nhas_difference([5], 0)      # False\nhas_difference([5, 5], 0)   # True\n```\n\nIn the first example 8 - 3 = 5, and in the second 3 - 8 = -5.",
+  "starter": "def has_difference(nums, k):\n    \"\"\"True if some two different places have nums[i] - nums[j] == k.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\nfrom collections import Counter\ndef by_pairs(values, k):\n    \"\"\"The same answer another way: try every pair of different places, in both orders.\"\"\"\n    return any(values[i] - values[j] == k for i in range(len(values)) for j in range(len(values)) if i != j)\ndef by_counts(values, k):\n    \"\"\"And another: count the values; k = 0 needs a value twice, any other k needs x and x + |k| both present.\"\"\"\n    count = Counter(values)\n    if k == 0:\n        return any(c >= 2 for c in count.values())\n    return any(x + abs(k) in count for x in count)\nrng = random.Random(33)\nsmall = [([rng.randint(-6, 6) for _ in range(rng.randint(1, 8))], rng.randint(-8, 8)) for _ in range(800)]\nevens = [2 * i - 90_000 for i in range(100_000)]\nplanted = evens[:]\nplanted[70_000] = evens[12_345] + 7",
+    "assert has_difference([8, 3], 5) is True",
+    "assert has_difference([8, 3], -5) is True, \"3 - 8 is -5\"",
+    "assert has_difference([3, 8], 5) is True, \"8 - 3 is 5, with the bigger value later\"",
+    "assert has_difference([3, 8], -5) is True",
+    "assert has_difference([8, 3], 4) is False",
+    "assert has_difference([5], 0) is False, \"one number does not pair with itself\"",
+    "assert has_difference([5, 5], 0) is True",
+    "assert has_difference([5, 9, 5], 4) is True",
+    "assert has_difference([1, 2, 3], 0) is False, \"no repeated value\"",
+    "assert has_difference([1, 2, 3, 2], 0) is True, \"a repeat that is not next to its twin\"",
+    "assert has_difference([4, 4, 4], 4) is False, \"equal values differ by 0, not 4\"",
+    "assert has_difference([-5, 5], 10) is True, \"negative numbers\"",
+    "assert has_difference([-5, 5], -10) is True",
+    "assert has_difference([10**9, -10**9], 2 * 10**9) is True, \"large values\"",
+    "assert has_difference([10, 20, 30], 25) is False",
+    "wrong = [(v, k) for v, k in small if has_difference(v, k) != by_pairs(v, k)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert has_difference(evens, 3) is False, \"100,000 even numbers and an odd k: no pair, so every value is looked at\"",
+    "assert has_difference(evens, -3) is False",
+    "assert has_difference(planted, 7) == by_counts(planted, 7) and has_difference(planted, 7) is True, \"one pair hidden among 100,000 numbers\"",
+    "assert has_difference(planted, -7) is True, \"the same pair, asked the other way round\"",
+    "assert has_difference(evens, 0) is False, \"100,000 different numbers and k = 0\""
+  ],
+  "hints": [
+    "For `[8, 3]` and `k = 5`, which pair of places works? What about `k = -5`? What does that tell you about the sign of `k`?",
+    "For each number `x`, the other number of a pair is `x - k` or `x + k`, depending on which one is bigger. Ask whether either has been seen before. A set answers \"have I seen it?\" in one look.",
+    "Go through the list once. For each `x`, return `True` if `x - k` or `x + k` is in the set of earlier numbers; only then add `x` to the set. Adding after the look is what stops `[5]` with `k = 0` from pairing with itself."
+  ],
+  "solution": "def has_difference(nums, k):\n    seen = set()\n    for x in nums:\n        if x - k in seen or x + k in seen:\n            return True\n        seen.add(x)\n    return False\n",
+  "explanation": "**The idea.** A pair with `a - b = k` has a partner for each of its members: given `x`, the other value is `x - k` (if `x` is the bigger) or `x + k` (if `x` is the smaller). So for each `x` ask whether either partner is among the values already passed. A set answers in one look.\n\n**The sign of `k`.** The pair (i, j) has the difference `k` and the pair (j, i) has `-k`, so a pair exists for `k` exactly when one exists for `-k`. Looking at both `x - k` and `x + k` handles both signs without a special case.\n\n**k = 0.** The partners `x - 0` and `x + 0` are `x` itself. Because `x` is added to the set only after the look, a lone number never finds itself, and a repeated value does find its earlier copy, which is exactly \"two different places with the same value\".\n\n**Complexity.** O(n) on average, O(n) memory. Trying all pairs is O(n²); sorting and moving two pointers is O(n log n) with no table.\n\n**Where it is used.** Finding two readings that differ by a fixed amount, two timestamps a fixed gap apart, or duplicate detection (the case k = 0).\n\n**Mistakes to avoid.** Looking on one side only, so a pair with the bigger value first is missed. Adding `x` to the set before looking, which makes `k = 0` true for every list. Forgetting that equal numbers at different places do count for `k = 0`."
+}

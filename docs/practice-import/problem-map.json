@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 645,
-    "exists": 115
+    "todo": 639,
+    "exists": 121
   },
   "problems": [
     {
@@ -336,8 +336,8 @@
       "companies": [],
       "description": "Check whether there are two different indices i and j such that A[i] - A[j] = k.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "diffk-ii",
+      "status": "exists"
     },
     {
       "slug": "elements-removal",
@@ -476,8 +476,8 @@
       "companies": [],
       "description": "Given words and a custom alphabet order, check whether the words are sorted lexicographically.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "is-dictionary",
+      "status": "exists"
     },
     {
       "slug": "is-it-identity-matrix",
@@ -1020,8 +1020,8 @@
       "companies": [],
       "description": "Count pairs of distinct elements whose XOR equals B.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "pairs-with-given-xor",
+      "status": "exists"
     },
     {
       "slug": "pattern-printing-1",
@@ -1448,8 +1448,8 @@
       "companies": [],
       "description": "Check whether a partially filled 9 x 9 Sudoku board is valid.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "valid-sudoku",
+      "status": "exists"
     },
     {
       "slug": "wave-array",
@@ -9019,8 +9019,8 @@
       "companies": [],
       "description": "For each window of size B, count the distinct numbers.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "distinct-numbers-in-window",
+      "status": "exists"
     },
     {
       "slug": "distribute-candy",
@@ -10020,8 +10020,8 @@
       "companies": [],
       "description": "Find a contiguous subarray of positive numbers whose sum equals B.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "subarray-with-given-sum",
+      "status": "exists"
     }
   ]
 }

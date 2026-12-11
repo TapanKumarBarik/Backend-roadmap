@@ -1,0 +1,56 @@
+{
+  "title": "Is Dictionary?",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/04-more-problems-on-hashing/README.md",
+  "description": "Decide whether a list of words is in dictionary order when the alphabet is a made-up order of the 26 letters: keep each letter's place in a table and compare neighbours.",
+  "related": [
+    {
+      "slug": "valid-anagram",
+      "why": "Another check on words that is easy once you keep a table of letters."
+    },
+    {
+      "slug": "group-anagrams",
+      "why": "Uses the letters of a word as the key of a table."
+    },
+    {
+      "slug": "valid-palindrome",
+      "why": "A word check where the details of the comparison decide the answer."
+    },
+    {
+      "slug": "sort-colors",
+      "why": "Another problem about putting values into a given order."
+    }
+  ],
+  "statement": "Write `is_dictionary(words, order)`. `order` is a string of the 26 lowercase letters, each once, in a made-up alphabet: the first letter of `order` is the smallest. Return `True` if `words` are in dictionary order under that alphabet, and `False` if they are not.\n\n- Dictionary order compares two words at the first place where their letters differ: the word with the earlier letter comes first.\n- A word that is the start of another comes first: `app` before `apple`.\n- Equal words are allowed next to each other.\n- `1 <= len(words) <= 50_000`, every word has 1 to 10 lowercase letters.\n- The large tests have 40,000 words: comparing every pair of words is about 800 million steps.\n\n**Examples**\n\n```python\nabc = \"abcdefghijklmnopqrstuvwxyz\"\nkeys = \"qwertyuiopasdfghjklzxcvbnm\"\nwords = [\"eat\", \"ant\", \"sit\"]\nis_dictionary(words, keys)  # True\nis_dictionary(words, abc)   # False\nis_dictionary([\"app\", \"apple\"], abc)  # True\n```\n\nIn the keyboard order `e` comes before `a`, so `eat` can stand before `ant`; in the usual order it cannot.",
+  "starter": "def is_dictionary(words, order):\n    \"\"\"True if the words are in dictionary order under the alphabet `order`.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\nABC = \"abcdefghijklmnopqrstuvwxyz\"\nKEYS = \"qwertyuiopasdfghjklzxcvbnm\"\ndef by_sorting(words, order):\n    \"\"\"The same answer another way: turn each word into the places of its letters, and see whether the list equals its sorted self.\"\"\"\n    place = {c: i for i, c in enumerate(order)}\n    keys = [tuple(place[c] for c in w) for w in words]\n    return keys == sorted(keys)\nrng = random.Random(14)\ndef random_order():\n    letters = list(ABC)\n    rng.shuffle(letters)\n    return \"\".join(letters)\nsmall = []\nfor _ in range(600):\n    order = random_order()\n    words = [\"\".join(rng.choice(\"abc\") for _ in range(rng.randint(1, 4))) for _ in range(rng.randint(1, 6))]\n    if rng.random() < 0.5:\n        place = {c: i for i, c in enumerate(order)}\n        words.sort(key=lambda w: [place[c] for c in w])\n    small.append((words, order))\norder = random_order()\nplace = {c: i for i, c in enumerate(order)}\nbig = [\"\".join(rng.choice(ABC) for _ in range(rng.randint(1, 10))) for _ in range(40_000)]\nbig.sort(key=lambda w: [place[c] for c in w])\nj = len(big) - 1\nwhile big[j] == big[j - 1]:\n    j -= 1\nbroken = big[:]\nbroken[j - 1], broken[j] = broken[j], broken[j - 1]",
+    "assert is_dictionary([\"eat\", \"ant\", \"sit\"], KEYS) is True, \"e comes before a on a keyboard row\"",
+    "assert is_dictionary([\"eat\", \"ant\", \"sit\"], ABC) is False, \"e comes after a in the usual alphabet\"",
+    "assert is_dictionary([\"app\", \"apple\"], ABC) is True, \"a word that starts another comes first\"",
+    "assert is_dictionary([\"apple\", \"app\"], ABC) is False, \"no letter differs, and the longer word cannot come first\"",
+    "assert is_dictionary([\"tea\"], ABC) is True, \"one word\"",
+    "assert is_dictionary([\"tea\", \"tea\", \"ten\"], ABC) is True, \"equal words may touch\"",
+    "assert is_dictionary([\"cat\", \"car\"], ABC) is False, \"t comes after r\"",
+    "assert is_dictionary([\"car\", \"cat\"], ABC) is True",
+    "assert is_dictionary([\"ab\", \"ba\"], ABC) is True, \"once a difference is found the rest of the words does not matter\"",
+    "assert is_dictionary([\"ba\", \"ab\"], ABC) is False",
+    "assert is_dictionary([\"a\", \"b\", \"c\", \"b\"], ABC) is False, \"only the last pair is out of order\"",
+    "assert is_dictionary([\"b\", \"a\", \"c\", \"d\"], ABC) is False, \"only the first pair is out of order\"",
+    "assert is_dictionary([\"queen\", \"quiet\", \"was\"], KEYS) is True",
+    "assert is_dictionary([\"quiet\", \"queen\", \"was\"], KEYS) is False",
+    "assert is_dictionary([\"z\", \"y\"], ABC[::-1]) is True, \"a reversed alphabet\"",
+    "wrong = [(w, o) for w, o in small if is_dictionary(w, o) != by_sorting(w, o)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert is_dictionary(big, order) is True, \"40,000 words in order\"",
+    "assert is_dictionary(broken, order) is False, \"40,000 words, two neighbours at the end swapped\""
+  ],
+  "hints": [
+    "Take `[\"eat\", \"ant\"]` in the keyboard alphabet. Which letters do you compare, and why can you stop there? Then try `[\"app\", \"apple\"]`: where do the letters stop differing?",
+    "Comparing two words needs \"which of these two letters is earlier?\" in your alphabet. Build a table that gives each letter its place in `order`, and the question becomes two lookups. Then ask: do you need to compare every pair of words, or are neighbours enough?",
+    "Compare each word with the next. Find the first place where their letters differ: if the first word's letter has the later place, return `False`; either way stop looking at that pair. If no letter differs, the shorter word must come first, so `False` when the first word is longer."
+  ],
+  "solution": "def is_dictionary(words, order):\n    place = {letter: i for i, letter in enumerate(order)}\n    for a, b in zip(words, words[1:]):\n        for x, y in zip(a, b):\n            if x != y:\n                if place[x] > place[y]:\n                    return False\n                break\n        else:\n            if len(a) > len(b):\n                return False\n    return True\n",
+  "explanation": "**The idea.** Dictionary order only ever asks \"which of two letters is earlier?\", and in a made-up alphabet the answer is not in the letters themselves but in their place in `order`. A table from letter to place turns that into two lookups.\n\n**Only neighbours.** Dictionary order is transitive: if each word is at or before the next, then each is at or before every later word. So n - 1 comparisons are enough, and comparing all n(n - 1) / 2 pairs adds nothing.\n\n**One pair.** Walk the two words together to the first letters that differ and compare their places; stop there, because the later letters cannot change the answer. If the loop ends with no difference, one word is the start of the other (or they are equal), and the shorter word has to come first.\n\n**Complexity.** O(total length of the words) with a table of 26 letters.\n\n**Where it is used.** Sorting text for people uses a collation, which is a rank table with more rules (accents, case); checking that a feed or an index is sorted is the same walk over neighbours.\n\n**Mistakes to avoid.** Treating \"no letter differs\" as equal when the lengths differ: `apple` before `app` is out of order. Continuing to compare later letters after the first difference. Using the letters' own codes instead of their places in `order`. Comparing every pair."
+}

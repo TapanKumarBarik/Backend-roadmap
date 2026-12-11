@@ -1,0 +1,57 @@
+{
+  "title": "Pairs With Given Xor",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/04-more-problems-on-hashing/README.md",
+  "description": "Count the pairs of places whose values have a given XOR: XOR undoes itself, so the partner of x is x ^ b, looked up among the values already passed.",
+  "related": [
+    {
+      "slug": "two-sum",
+      "why": "The same lookup of a partner, for a sum instead of an XOR."
+    },
+    {
+      "slug": "single-number",
+      "why": "Uses the same fact: a value XOR-ed with itself is 0."
+    },
+    {
+      "slug": "smallest-xor",
+      "why": "Another problem built on the properties of XOR."
+    },
+    {
+      "slug": "xor-queries",
+      "why": "XOR of runs of a list, using running XORs the way this lecture uses running totals."
+    }
+  ],
+  "statement": "Write `count_xor_pairs(nums, b)`. Count the pairs of places `i < j` for which `nums[i] ^ nums[j] == b`, and return the count.\n\n- `^` is the bitwise XOR of whole numbers.\n- Numbers can repeat, and each pair of places counts separately: with `nums = [4, 4, 4]` and `b = 0` there are 3 pairs.\n- `1 <= len(nums) <= 10**5` and `0 <= nums[i], b < 2**30`.\n- The count can be large (about n² / 2): 100,000 equal numbers and `b = 0` make 4,999,950,000 pairs.\n- The large tests have 100,000 numbers: trying every pair is about 5 × 10⁹ steps.\n\n**Examples**\n\n```python\ncount_xor_pairs([2, 4, 4, 6], 6)  # 2\ncount_xor_pairs([2, 4, 4, 6], 0)  # 1\ncount_xor_pairs([5], 3)           # 0\n```\n\nFor `b = 6`: 2 ^ 4 = 6 happens at the places (0, 1) and (0, 2).",
+  "starter": "def count_xor_pairs(nums, b):\n    \"\"\"How many pairs of places i < j have nums[i] ^ nums[j] == b.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\nfrom collections import Counter\ndef by_pairs(values, b):\n    \"\"\"The same answer another way: try every pair of places.\"\"\"\n    return sum(1 for i in range(len(values)) for j in range(i + 1, len(values)) if values[i] ^ values[j] == b)\ndef by_counts(values, b):\n    \"\"\"And another: for b = 0 a value seen c times makes c(c - 1) / 2 pairs; for any other b the values x and x ^ b make count[x] * count[x ^ b] pairs, once for each unordered pair of values.\"\"\"\n    count = Counter(values)\n    if b == 0:\n        return sum(c * (c - 1) // 2 for c in count.values())\n    return sum(count[x] * count.get(x ^ b, 0) for x in count if x < x ^ b)\nrng = random.Random(40)\nsmall = [([rng.randint(0, 15) for _ in range(rng.randint(1, 9))], rng.randint(0, 15)) for _ in range(800)]\nmany = [rng.randint(0, 2**30 - 1) for _ in range(100_000)]\npairs_in = many[:50_000] + [x ^ 123_456_789 for x in many[:50_000]]\nrng.shuffle(pairs_in)\nsame = [7] * 100_000",
+    "assert count_xor_pairs([2, 4, 4, 6], 6) == 2, \"2 ^ 4 at the places (0, 1) and (0, 2)\"",
+    "assert count_xor_pairs([2, 4, 4, 6], 0) == 1, \"the two 4s\"",
+    "assert count_xor_pairs([5], 3) == 0, \"one number\"",
+    "assert count_xor_pairs([4, 4, 4], 0) == 3, \"three equal numbers make three pairs\"",
+    "assert count_xor_pairs([1, 1, 1, 1], 0) == 6, \"four equal numbers make six pairs\"",
+    "assert count_xor_pairs([1, 2, 3], 0) == 0, \"no repeated number\"",
+    "assert count_xor_pairs([1, 2], 3) == 1, \"1 ^ 2 is 3\"",
+    "assert count_xor_pairs([3, 1, 2], 3) == 1, \"the pair is (1, 2): 3 ^ 1 is 2, but 3 ^ 2 is 1, not 3\"",
+    "assert count_xor_pairs([5, 1, 5, 1], 4) == 4, \"each 5 pairs with each 1\"",
+    "assert count_xor_pairs([0, 0], 0) == 1",
+    "assert count_xor_pairs([0, 7], 7) == 1, \"a number and 0\"",
+    "assert count_xor_pairs([2**29, 2**29 - 1], 2**30 - 1) == 1, \"large values\"",
+    "assert count_xor_pairs([6, 4, 2], 6) == 1, \"only 4 ^ 2 is 6: the last two places\"",
+    "assert count_xor_pairs([2, 4, 6], 6) == 1, \"the order of the list does not matter\"",
+    "wrong = [(v, b) for v, b in small if count_xor_pairs(v, b) != by_pairs(v, b)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert count_xor_pairs(same, 0) == 4_999_950_000, \"100,000 equal numbers: n(n - 1) / 2 pairs\"",
+    "assert count_xor_pairs(same, 5) == 0",
+    "assert count_xor_pairs(many, 987_654_321) == by_counts(many, 987_654_321), \"100,000 random numbers\"",
+    "assert count_xor_pairs(pairs_in, 123_456_789) == by_counts(pairs_in, 123_456_789), \"100,000 numbers made of 50,000 pairs\""
+  ],
+  "hints": [
+    "Try `[2, 4, 4, 6]` with `b = 6` by hand. For the value 2, which other value completes a pair? Then try the same for 4 and 6.",
+    "XOR undoes itself: if `x ^ y = b` then `y = x ^ b`, because `x ^ x ^ b = b`. So for each `x` the one value that completes a pair is `x ^ b`. Count how many copies of it you have already seen.",
+    "Keep a dictionary from value to how many times it has been seen. For each `x`, add the count of `x ^ b` to the answer, and only then add one to the count of `x`. Looking first means a number pairs only with earlier ones, and for `b = 0` it pairs with earlier copies of itself, never with itself."
+  ],
+  "solution": "def count_xor_pairs(nums, b):\n    seen = {}\n    pairs = 0\n    for x in nums:\n        pairs += seen.get(x ^ b, 0)\n        seen[x] = seen.get(x, 0) + 1\n    return pairs\n",
+  "explanation": "**The idea.** XOR is its own inverse: if `x ^ y = b` then `y = x ^ b`. So for each number there is exactly one partner value that completes a pair, and the problem becomes \"how many earlier numbers equal `x ^ b`?\".\n\n**Why a count and not a set.** Every earlier copy of the partner makes its own pair, so the table stores how many times each value has appeared. With `[5, 1, 5, 1]` and `b = 4`, each 5 pairs with each 1: four pairs, and a set would say one.\n\n**Why look first.** Looking before storing means only earlier places are in the table, so each pair of places is counted once, when its later place is reached, and a number never pairs with itself. For `b = 0` the partner of `x` is `x`, and the program counts pairs of equal values: `c` copies make `c(c - 1) / 2` pairs.\n\n**Complexity.** O(n) on average, O(n) memory. Trying every pair is O(n²). The answer can reach about n² / 2, which is more than a 32-bit integer holds: Python's integers have no limit, but in a language with fixed sizes the counter must be 64-bit.\n\n**Where it is used.** XOR is how RAID parity recovers a lost block from the others and how checksums combine data: solving for the missing partner is the same step.\n\n**Mistakes to avoid.** Storing the number before looking it up (every number pairs with itself when `b = 0`). Using a set, which counts a value once however many copies there are. Counting ordered pairs and doubling the answer. Using `+` or `-` for the partner."
+}

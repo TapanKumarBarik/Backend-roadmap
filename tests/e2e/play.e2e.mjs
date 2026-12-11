@@ -523,6 +523,47 @@ test('lecture 19: eight keys in seven buckets give three collisions and 12 looks
   await context.close();
 });
 
+test('lecture 20: a map of totals counts four runs of the stall\'s eight, a run is counted from its first number only, and a window deletes a key at zero', async () => {
+  const { context, page } = await open();
+  const count = await piece(page, 'prefix-count');
+  const meters = (figure) => figure.locator('.ar__meter .ar__n').allInnerTexts();
+  assert.match(await count.locator('.lec-step__caption').innerText(), /Count the runs of these 8 values that add up to 4\. The map starts with the total 0, seen once\./);
+  assert.equal(await count.locator('.ar').nth(1).locator('.ar__cell').count(), 9, 'eight values have nine running totals');
+  for (let i = 0; i < 3; i += 1) await count.getByRole('button', { name: 'Next →' }).click();
+  assert.match(await count.locator('.lec-step__caption').innerText(), /3: the total becomes 4\. Look for 4 − 4 = 0\. 0 has been seen 1 time, so 1 run that adds up to 4 ends here: 2, -1, 3\. Then store 4\./);
+  assert.match(await finish(page, count), /All 8 values are in: 4 runs add up to the sum, found with 8 lookups\. A double loop would try 36 runs\./);
+  assert.deepEqual(await meters(count), ['4', '36']);
+  await count.locator('input.lec-input').fill('0');
+  assert.match(await finish(page, count), /All 8 values are in: 1 run adds up to the sum/, 'only the single 0 adds up to 0: a total never matches itself');
+  await count.getByRole('button', { name: 'A run of zeros' }).click();
+  assert.equal(await count.locator('input.lec-input').inputValue(), '0', 'the preset brings its own sum');
+  assert.match(await finish(page, count), /All 4 values are in: 10 runs add up to the sum/, '4 + 3 + 2 + 1');
+
+  const starts = await piece(page, 'run-starts');
+  assert.match(await starts.locator('.lec-step__caption').innerText(), /9 different numbers, in the order they come\./);
+  await starts.getByRole('button', { name: 'Next →' }).click();
+  assert.match(await starts.locator('.lec-step__caption').innerText(), /41: 40 is in the set, so 41 is in the middle of a run\. Skip it: 1 look\./);
+  await starts.getByRole('button', { name: 'Next →' }).click();
+  assert.match(await starts.locator('.lec-step__caption').innerText(), /7: 6 is not in the set, so 7 starts a run\. Count up 7, 8, 9, and 10 is not in the set: a run of 3, 4 looks\./);
+  assert.match(await finish(page, starts), /The longest run is 40, 41, 42, 43, 4 numbers, found with 18 looks\./);
+  await starts.getByRole('button', { name: 'One scrambled run' }).click();
+  assert.match(await finish(page, starts), /found with 20 looks\. Counted the other way it would take 55\./, '10 questions about starts and one walk of 10');
+  assert.deepEqual(await meters(starts), ['20', '10', '55']);
+  await starts.getByRole('button', { name: 'from every number' }).click();
+  assert.match(await finish(page, starts), /found with 55 looks\. Counted the other way it would take 20\./, '10 + 9 + ... + 1');
+
+  const slide = await piece(page, 'window-counts');
+  assert.match(await slide.locator('.lec-step__caption').innerText(), /Windows of 4 neighbours over 10 numbers\./);
+  for (let i = 0; i < 7; i += 1) await slide.getByRole('button', { name: 'Next →' }).click();
+  assert.match(await slide.locator('.lec-step__caption').innerText(), /Add 3: its count is now 2\. Remove the 1 that leaves: its count falls to 0, so the key is deleted\. The window 3, 4, 2, 3 holds 3 different numbers\./);
+  assert.deepEqual(await slide.locator('.pl__seen').first().locator('.pl__chip').allInnerTexts(), ['2 → 1', '3 → 2', '4 → 1'], 'the key 1 is gone');
+  assert.match(await finish(page, slide), /Done: 3, 4, 4, 3, 3, 2, 2\. 16 updates in all; counting each of the 7 windows again would add 28 numbers\./);
+  await slide.getByRole('button', { name: 'Deletes at zero' }).click();
+  assert.equal(await slide.locator('input.lec-input').inputValue(), '3');
+  assert.match(await finish(page, slide), /Done: 2, 3, 2, 1\. 9 updates in all; counting each of the 4 windows again would add 12 numbers\./);
+  await context.close();
+});
+
 test('a crawler, who runs no script, gets every piece of every lecture as a captioned frame with its sentence (the browser bundle leaves the sentences out, so this reads the served page)', async () => {
   // The browser's own requests, not Node's fetch (which can fail to reach "localhost" where only one of its two addresses is served).
   const requests = await browser.newContext();

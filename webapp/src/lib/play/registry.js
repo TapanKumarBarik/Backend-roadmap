@@ -191,6 +191,18 @@ export const PLAYS = {
   'total-twice': {
     kind: 'Step through',
     title: 'A running total seen twice'
+  },
+  'prefix-count': {
+    kind: 'Step through',
+    title: 'Counting runs with a map of totals'
+  },
+  'run-starts': {
+    kind: 'Step through',
+    title: 'Counting a run from its first number'
+  },
+  'window-counts': {
+    kind: 'Step through',
+    title: 'A count map that slides'
   }
 };
 

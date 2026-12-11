@@ -54,5 +54,8 @@ export const PIECES = {
   'subset-roles': () => import('./widgets/subsetRoles.js'),
   'hash-table': () => import('./widgets/hashTable.js'),
   'pair-lookup': () => import('./widgets/pairLookup.js'),
-  'total-twice': () => import('./widgets/totalTwice.js')
+  'total-twice': () => import('./widgets/totalTwice.js'),
+  'prefix-count': () => import('./widgets/prefixCount.js'),
+  'run-starts': () => import('./widgets/runStarts.js'),
+  'window-counts': () => import('./widgets/windowCounts.js')
 };

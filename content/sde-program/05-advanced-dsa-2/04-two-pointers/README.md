@@ -17,7 +17,7 @@
 
 | Problem | Kind | Level | |
 |---|---|---|---|
-| Subarray with given sum | Code | Easy | *Soon* |
+| Subarray with given sum | Code | Easy | [Solve it now](/practice/code/subarray-with-given-sum/) |
 | Pairs with Given Difference | Code | Easy | *Soon* |
 | Container With Most Water | Code | Medium | [Solve it now](/practice/code/container-with-most-water/) |
 | 3 Sum Zero | Code | Medium | *Soon* |

@@ -1,0 +1,56 @@
+{
+  "title": "Distinct Numbers in Window",
+  "topic": "two-pointers-and-sliding-window",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/04-more-problems-on-hashing/README.md",
+  "description": "Count the different numbers in every window of k neighbours with a map of counts that gains one number and loses one at each step, deleting a key when its count reaches zero.",
+  "related": [
+    {
+      "slug": "longest-substring-without-repeating-characters",
+      "why": "Another window over a list whose contents a table keeps track of."
+    },
+    {
+      "slug": "find-all-anagrams",
+      "why": "A window of fixed size whose letter counts are updated as it slides."
+    },
+    {
+      "slug": "minimum-window-substring",
+      "why": "A window whose counts decide when it is big enough."
+    },
+    {
+      "slug": "contains-duplicate",
+      "why": "Asks whether a repeat exists, which is what the count of a key says."
+    }
+  ],
+  "statement": "Write `distinct_in_windows(nums, k)`. For every window of `k` consecutive numbers, from the left to the right, count how many **different** numbers it contains, and return the counts as a list.\n\n- There are `len(nums) - k + 1` windows. If `k` is larger than the list there are none: return `[]`.\n- `1 <= k`, `1 <= len(nums) <= 10**5` and `1 <= nums[i] <= 10**9`.\n- The large tests have 100,000 numbers and windows of up to 50,000: building a set for each window is about 2.5 × 10⁹ steps.\n\n**Examples**\n\n```python\nnums = [1, 2, 1, 3, 4, 2, 3]\ndistinct_in_windows(nums, 4)  # [3, 4, 4, 3]\ndistinct_in_windows(nums, 1)  # [1, 1, 1, 1, 1, 1, 1]\ndistinct_in_windows(nums, 9)  # []\n```\n\nThe windows of 4 are `[1, 2, 1, 3]`, `[2, 1, 3, 4]`, `[1, 3, 4, 2]` and `[3, 4, 2, 3]`.",
+  "starter": "def distinct_in_windows(nums, k):\n    \"\"\"The number of different values in each window of k neighbours.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\ndef by_sets(values, k):\n    \"\"\"The same answer another way: build a set for every window.\"\"\"\n    return [len(set(values[i:i + k])) for i in range(len(values) - k + 1)]\ndef by_previous_places(values, k):\n    \"\"\"And another, in one pass without a map of counts: a number is the first of its kind in a window when its previous equal number lies before the window, so each window's answer is how many such numbers it holds.\"\"\"\n    n = len(values)\n    last = {}\n    prev = []\n    for i, x in enumerate(values):\n        prev.append(last.get(x, -1))\n        last[x] = i\n    after = [n] * n\n    for i, p in enumerate(prev):\n        if p >= 0:\n            after[p] = i\n    if k > n:\n        return []\n    # the first window\n    counted = sum(1 for i in range(k) if prev[i] < 0)\n    answers = [counted]\n    for s in range(1, n - k + 1):\n        # the number at s - 1 leaves: it was counted, since its previous equal number lies before it\n        counted -= 1\n        # the next equal number, if it is inside the window, is now the first of its kind there\n        if after[s - 1] <= s + k - 2:\n            counted += 1\n        # the new number at s + k - 1 enters, and counts if no equal number is in the window\n        if prev[s + k - 1] < s:\n            counted += 1\n        answers.append(counted)\n    return answers\nrng = random.Random(61)\nsmall = [([rng.randint(1, 5) for _ in range(rng.randint(1, 12))], rng.randint(1, 8)) for _ in range(800)]\nperiod = [i % 1000 + 1 for i in range(100_000)]\nvaried = [rng.randint(1, 30) for _ in range(100_000)]",
+    "assert distinct_in_windows([1, 2, 1, 3, 4, 2, 3], 4) == [3, 4, 4, 3]",
+    "assert distinct_in_windows([1, 2, 1, 3, 4, 2, 3], 1) == [1] * 7, \"windows of one number\"",
+    "assert distinct_in_windows([1, 2, 1, 3, 4, 2, 3], 7) == [4], \"one window, the whole list\"",
+    "assert distinct_in_windows([1, 2, 1, 3, 4, 2, 3], 9) == [], \"the window is longer than the list\"",
+    "assert distinct_in_windows([4, 5, 4, 6, 6, 6], 3) == [2, 3, 2, 1], \"a key goes when its count reaches 0\"",
+    "assert distinct_in_windows([7, 7, 7, 7, 7], 2) == [1, 1, 1, 1]",
+    "assert distinct_in_windows([1, 2, 3, 4], 2) == [2, 2, 2], \"all different\"",
+    "assert distinct_in_windows([1, 1, 2, 2], 2) == [1, 2, 1], \"a pair of equal numbers, then a mixed pair\"",
+    "assert distinct_in_windows([5], 1) == [1]",
+    "assert distinct_in_windows([1, 2, 1, 2, 1, 2], 3) == [2, 2, 2, 2], \"an old copy leaves while a new one comes in\"",
+    "assert distinct_in_windows([9, 8, 9, 8], 3) == [2, 2]",
+    "assert distinct_in_windows([10**9, 1, 10**9], 3) == [2], \"large values\"",
+    "wrong = [(v, k) for v, k in small if distinct_in_windows(v, k) != by_sets(v, k)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert distinct_in_windows(period, 1000) == [1000] * 99_001, \"100,000 numbers in a repeating pattern of 1,000\"",
+    "assert distinct_in_windows(period, 400) == [400] * 99_601",
+    "assert distinct_in_windows(varied, 50_000) == by_previous_places(varied, 50_000), \"100,000 numbers and windows of 50,000\"",
+    "assert distinct_in_windows(varied, 5) == by_sets(varied, 5), \"100,000 numbers and windows of 5\"",
+    "assert distinct_in_windows(varied, 100_000) == [len(set(varied))], \"one window of 100,000 numbers\""
+  ],
+  "hints": [
+    "Write the windows of 4 of `[1, 2, 1, 3, 4, 2, 3]` one under another. What changes from one window to the next? How much of the window stays the same?",
+    "Keep a dictionary from each number to how many times it is in the current window. When the window slides, one number enters (add one to its count) and one leaves (subtract one). The answer for a window is how many numbers are in the dictionary.",
+    "After subtracting for the number that leaves, check its count: if it is 0, **delete** the key, or the dictionary will still count a number that is no longer in the window. The window is full once `i >= k - 1`, and the number that leaves at step `i` is `nums[i - k]`."
+  ],
+  "solution": "def distinct_in_windows(nums, k):\n    count = {}\n    answers = []\n    for i, x in enumerate(nums):\n        count[x] = count.get(x, 0) + 1\n        if i >= k:\n            old = nums[i - k]\n            count[old] -= 1\n            if count[old] == 0:\n                del count[old]\n        if i >= k - 1:\n            answers.append(len(count))\n    return answers\n",
+  "explanation": "**The idea.** Neighbouring windows overlap in all but two numbers: the next window gains one on the right and loses one on the left. Keep a map from each number to how many times it is in the window, change two entries per step, and the number of keys is the number of different numbers.\n\n**The deletion.** When the leaving number's count falls to 0 it is no longer in the window, so its key must go; a key with count 0 would still be counted by `len(count)`.\n\n**Which number leaves.** At step `i` the window is `nums[i - k + 1 .. i]` after the new number is added, so the number that has just left is `nums[i - k]`, and nothing leaves until `i >= k`. The first answer is written when the window is full, at `i = k - 1`.\n\n**Complexity.** One addition and at most one removal per number: O(n) on average, and memory for at most `k` keys. Building a set for every window is O(n · k).\n\n**Where it is used.** The number of different users, products or error codes in the last k events of a stream.\n\n**Mistakes to avoid.** Leaving a key with count 0 in the map. Removing `nums[i - k + 1]` or `nums[i - k - 1]`. Writing an answer before the window is full, or one step late. Using a set instead of counts: a number that appears twice in the window must stay when one copy leaves."
+}

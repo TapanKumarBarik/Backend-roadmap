@@ -1,0 +1,54 @@
+{
+  "title": "Valid Sudoku",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/04-more-problems-on-hashing/README.md",
+  "description": "Check whether a partly filled 9 x 9 Sudoku board breaks a rule: one set of keys made of a digit, a kind of unit and which unit finds a repeat in a row, a column or a box.",
+  "related": [
+    {
+      "slug": "contains-duplicate",
+      "why": "The same question, \"have I seen this?\", asked of one group of values."
+    },
+    {
+      "slug": "group-anagrams",
+      "why": "Another problem where the key of the table is built from the data."
+    },
+    {
+      "slug": "valid-anagram",
+      "why": "Another check that is easy with a table of what you have seen."
+    },
+    {
+      "slug": "longest-consecutive-sequence",
+      "why": "Another problem where a set answers \"is it there?\" in one look."
+    }
+  ],
+  "statement": "Write `is_valid_sudoku(board)`. `board` is a list of 9 strings of 9 characters: a digit `\"1\"` to `\"9\"`, or `\".\"` for an empty cell. Return `True` if no digit appears twice in any row, in any column, or in any of the nine 3 × 3 boxes, and `False` otherwise.\n\n- Only the filled cells matter. The board does not have to be solvable.\n- The boxes are the nine blocks of 3 rows and 3 columns: rows 0 to 2 with columns 0 to 2, and so on.\n- The board is always 9 × 9.\n\n**Example**\n\n```python\nboard = [\n    \".23..6..9\",\n    \"4...89.23\",\n    \"78.......\",\n    \"..4.6.8..\",\n    \"5678....4\",\n    \".9.23..6.\",\n    \"3..67...2\",\n    \"6....2.4.\",\n    \".1.3....8\",\n]\nis_valid_sudoku(board)  # True\n```\n\nChanging row 2 to `\"782......\"` makes it `False`: no row or column has two 2s, but the top left box does.",
+  "starter": "def is_valid_sudoku(board):\n    \"\"\"True if no digit repeats in a row, a column or a 3 x 3 box.\"\"\"\n    ...\n",
+  "tests": [
+    "import random\ndef rows_of(grid):\n    return [\"\".join(str(v) if v else \".\" for v in row) for row in grid]\ndef units_of(board):\n    \"\"\"Every row, every column and every box, as the list of digits in it.\"\"\"\n    units = []\n    for r in range(9):\n        units.append([board[r][c] for c in range(9)])\n    for c in range(9):\n        units.append([board[r][c] for r in range(9)])\n    for br in range(0, 9, 3):\n        for bc in range(0, 9, 3):\n            units.append([board[r][c] for r in range(br, br + 3) for c in range(bc, bc + 3)])\n    return units\ndef by_units(board):\n    \"\"\"The same answer another way: in each of the 27 units the filled cells must all be different.\"\"\"\n    for unit in units_of(board):\n        digits = [d for d in unit if d != \".\"]\n        if len(digits) != len(set(digits)):\n            return False\n    return True\ndef broken_kinds(board):\n    \"\"\"Which kinds of unit have a repeat: a subset of row, column, box.\"\"\"\n    kinds = set()\n    for n, unit in enumerate(units_of(board)):\n        digits = [d for d in unit if d != \".\"]\n        if len(digits) != len(set(digits)):\n            kinds.add(\"row\" if n < 9 else \"column\" if n < 18 else \"box\")\n    return kinds\nrng = random.Random(52)\ndef solved():\n    \"\"\"A full valid board: a standard pattern, with the digits renamed and the rows and columns shuffled within their bands.\"\"\"\n    base = [[(3 * (r % 3) + r // 3 + c) % 9 + 1 for c in range(9)] for r in range(9)]\n    names = list(range(1, 10))\n    rng.shuffle(names)\n    base = [[names[v - 1] for v in row] for row in base]\n    order = [b * 3 + i for b in rng.sample(range(3), 3) for i in rng.sample(range(3), 3)]\n    base = [base[r] for r in order]\n    cols = [b * 3 + i for b in rng.sample(range(3), 3) for i in rng.sample(range(3), 3)]\n    return [[row[c] for c in cols] for row in base]\ndef blank(grid, keep):\n    return [[v if rng.random() < keep else 0 for v in row] for row in grid]\nvalid = [rows_of(blank(solved(), rng.choice([0.2, 0.45, 0.7, 1.0]))) for _ in range(300)]\nmixed = []\nfor _ in range(1500):\n    grid = blank(solved(), rng.choice([0.3, 0.6]))\n    for _ in range(rng.randint(1, 2)):\n        r, c = rng.randrange(9), rng.randrange(9)\n        grid[r][c] = rng.randint(1, 9)\n    mixed.append(rows_of(grid))\nonly = {}\nfor board in mixed:\n    kinds = broken_kinds(board)\n    if len(kinds) == 1:\n        only.setdefault(next(iter(kinds)), []).append(board)\nexample = [\".23..6..9\", \"4...89.23\", \"78.......\", \"..4.6.8..\", \"5678....4\", \".9.23..6.\", \"3..67...2\", \"6....2.4.\", \".1.3....8\"]",
+    "assert is_valid_sudoku(example) is True",
+    "assert is_valid_sudoku(example[:2] + [\"782......\"] + example[3:]) is False, \"a 2 twice in the top left box, and in no row or column\"",
+    "assert is_valid_sudoku([\".\" * 9] * 9) is True, \"an empty board\"",
+    "assert is_valid_sudoku(example[:4] + [\"56788...4\"] + example[5:]) is False, \"an 8 twice in row 4\"",
+    "assert is_valid_sudoku(example[:8] + [\"4........\"]) is False, \"a 4 in the last row and a 4 already in the first column\"",
+    "assert all(is_valid_sudoku(b) is True for b in valid), \"a valid board, however much of it is filled in\"",
+    "assert all(is_valid_sudoku(b) is by_units(b) for b in mixed), \"1,500 boards with one or two cells changed\"",
+    "assert len(only.get(\"row\", [])) > 5 and len(only.get(\"column\", [])) > 5 and len(only.get(\"box\", [])) > 5, \"the tests need boards that break one kind of rule only\"",
+    "assert all(is_valid_sudoku(b) is False for b in only[\"row\"]), \"a repeat in a row only\"",
+    "assert all(is_valid_sudoku(b) is False for b in only[\"column\"]), \"a repeat in a column only\"",
+    "assert all(is_valid_sudoku(b) is False for b in only[\"box\"]), \"a repeat in a box only\"",
+    "last_row = [\".\" * 9] * 8 + [\"1.......1\"]\nlast_col = [\"........1\"] + [\".\" * 9] * 7 + [\"........1\"]\nlast_box = [\".\" * 9] * 6 + [\"......1..\"] + [\".\" * 9] + [\"........1\"]",
+    "assert is_valid_sudoku(last_row) is False, \"a repeat in the last row\"",
+    "assert is_valid_sudoku(last_col) is False, \"a repeat in the last column\"",
+    "assert is_valid_sudoku(last_box) is False, \"a repeat in the last box\"",
+    "assert is_valid_sudoku([\"1........\", \".1.......\", \"..1......\"] + [\".\" * 9] * 6) is False, \"the same digit three times in the top left box, on a diagonal\"",
+    "assert is_valid_sudoku([\"1\" + \".\" * 8, \".\" * 9, \".\" * 9, \".\" * 9, \".\" * 9, \".\" * 9, \".\" * 9, \".\" * 9, \".\" * 8 + \"2\"]) is True, \"different digits in the opposite corners\""
+  ],
+  "hints": [
+    "Take the board of the example and put a second 2 at row 2, column 2. Which of the three rules does it break, and which two does it not break? What do you have to remember to notice?",
+    "Each filled cell is in one row, one column and one 3 × 3 box, and the rule says the digit must be new in each of the three. A set can remember \"digit d is already in row r\". The box of the cell at row `r`, column `c` is number `r // 3 * 3 + c // 3`.",
+    "Make one set of keys. For each filled cell, build three keys: `(d, \"row\", r)`, `(d, \"column\", c)` and `(d, \"box\", box)`. If any is already in the set, return `False`; otherwise add all three. The kind of unit must be in the key, or the digit in row 3 and the digit in column 3 would look like a repeat."
+  ],
+  "solution": "def is_valid_sudoku(board):\n    seen = set()\n    for r in range(9):\n        for c in range(9):\n            d = board[r][c]\n            if d == \".\":\n                continue\n            box = r // 3 * 3 + c // 3\n            for key in ((d, \"row\", r), (d, \"column\", c), (d, \"box\", box)):\n                if key in seen:\n                    return False\n                seen.add(key)\n    return True\n",
+  "explanation": "**The idea.** There are 27 units (9 rows, 9 columns, 9 boxes), every filled cell is in exactly three of them, and the rule is that no digit repeats in a unit. So for each filled cell, ask three times \"have I seen this digit in this unit?\". One set of keys answers all three: a key is the digit, the kind of unit and which unit.\n\n**The box number.** Rows and columns are numbered 0 to 8, and the box of the cell at row `r` and column `c` is `r // 3 * 3 + c // 3`, which numbers the boxes 0 to 8 from the top left, row by row.\n\n**Why the kind is in the key.** Rows, columns and boxes are all numbered from 0. Without the kind, the digit 5 in row 3 and the digit 5 in column 3 would be the same key and would be reported as a repeat that does not exist.\n\n**Complexity.** 81 cells with 3 lookups each: constant time for a board of fixed size, and at most 243 keys.\n\n**Where it is used.** The same structure, a set of keys made of a value and the group it belongs to, is what a uniqueness rule over several columns of a table checks, and what a scheduler uses to ask whether a person is already booked at a time.\n\n**Mistakes to avoid.** Treating `\".\"` as a digit, so two empty cells in a row look like a repeat. A wrong box formula such as `r // 3 + c // 3`, which gives different boxes the same number. Checking only rows and columns. Leaving the kind out of the key."
+}

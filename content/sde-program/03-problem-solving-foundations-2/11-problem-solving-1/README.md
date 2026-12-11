@@ -18,7 +18,7 @@
 | Anagrams | Code | Easy | *Soon* |
 | Replicating Substring | Code | Easy | *Soon* |
 | Permutations of A in B | Code | Medium | *Soon* |
-| Is Dictionary? | Code | Easy | *Soon* |
+| Is Dictionary? | Code | Easy | [Solve it now](/practice/code/is-dictionary/) |
 | Odds Removed | Code | Very Easy | *Soon* |
 
 ---

@@ -1,0 +1,441 @@
+{
+  "title": "Hashing: choosing the key",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/04-more-problems-on-hashing/README.md",
+  "description": "Choosing the key of a hash table: running totals that count the runs with a sum, the partner of a pair by sum, difference or XOR, the start of a run of consecutive numbers, a rank table for a custom alphabet, a Sudoku key made of parts, a count map for a sliding window, and the remainder trap in JavaScript.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A list has 100,000 values. About how many runs (consecutive stretches) does it have, and about how many steps does the map of running totals take to count those that add up to k?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100,000 runs and 100,000 steps"
+        },
+        {
+          "id": "b",
+          "text": "About 5 billion runs, and about 100,000 steps"
+        },
+        {
+          "id": "c",
+          "text": "About 5 billion runs and about 5 billion steps"
+        },
+        {
+          "id": "d",
+          "text": "About 10 billion runs and about 100,000 steps"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A list of n values has n(n + 1) / 2 runs: 5,000,050,000 for n = 100,000. The map takes one lookup and one update per value."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the map-of-totals method, why does the map start as `{0: 1}`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So the dictionary is not empty"
+        },
+        {
+          "id": "b",
+          "text": "So the count is always at least 1"
+        },
+        {
+          "id": "c",
+          "text": "So a run that starts at the very first value can be found: its start total is 0"
+        },
+        {
+          "id": "d",
+          "text": "So that negative numbers work"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The run from the first value to place b has the sum P[b] − P[0] = P[b] − 0, so the total 0 has to be in the map before any value is read."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A two-pointers window looks for a run of `[7, -2, 1]` that adds up to 6. What does it find?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "The whole list"
+        },
+        {
+          "id": "c",
+          "text": "`7, -2`"
+        },
+        {
+          "id": "d",
+          "text": "`1`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The window adds 7, sees that 7 is more than 6 and drops it, and then −2 and 1 never reach 6. The run is the whole list, and the map of totals finds it, because the negative number breaks the window's reasoning."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "To count the pairs (i < j) with `a[i] ^ a[j] = b`, which value do you look up for x?",
+      "options": [
+        {
+          "id": "a",
+          "text": "b − x"
+        },
+        {
+          "id": "b",
+          "text": "x & b"
+        },
+        {
+          "id": "c",
+          "text": "b / x"
+        },
+        {
+          "id": "d",
+          "text": "x ^ b"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "XOR undoes itself: (x ^ b) ^ x = b, so the pair (x, x ^ b) has the XOR b."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How many pairs (i < j) of `[5, 5, 5]` add up to 10, and why is a set not enough to count them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3: every two of the three 5s make a pair, and a set holds the value 5 once"
+        },
+        {
+          "id": "b",
+          "text": "1: the value 5 pairs with 5"
+        },
+        {
+          "id": "c",
+          "text": "0: a value cannot pair with itself"
+        },
+        {
+          "id": "d",
+          "text": "2: each 5 pairs with the next"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Positions (0, 1), (0, 2) and (1, 2) all add up to 10. A map with counts finds 0, 1 and 2 earlier copies of 5 for the three values, 3 in all; a set would say only that a partner exists."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In JavaScript, what is `-7 % 5`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "−2"
+        },
+        {
+          "id": "c",
+          "text": "2"
+        },
+        {
+          "id": "d",
+          "text": "−3"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "JavaScript's % takes the sign of the left side, so −7 % 5 is −2. Python gives 3. For a remainder used as a key, write `((a % m) + m) % m` in JavaScript."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Is there a pair of different places in `[8, 3]` with `a[i] - a[j] = -5`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No: a difference cannot be negative"
+        },
+        {
+          "id": "b",
+          "text": "No: the list has only 8 − 3 = 5"
+        },
+        {
+          "id": "c",
+          "text": "Yes: 3 − 8 = −5, at places 1 and 0"
+        },
+        {
+          "id": "d",
+          "text": "Only if the list is sorted"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The pair (j, i) has the difference −k when the pair (i, j) has k, so only |k| matters. The program can look up `x − |k|` and `x + |k|`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does the longest-run solution count upward only from a number whose predecessor is missing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The set would raise an error otherwise"
+        },
+        {
+          "id": "b",
+          "text": "The numbers have to be sorted first"
+        },
+        {
+          "id": "c",
+          "text": "A number can only be looked at once"
+        },
+        {
+          "id": "d",
+          "text": "Counting from every number walks a long run again from each of its members, which is O(n²) for one run"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One run of 1,000 numbers costs 500,500 looks when every number counts upward, and 2,000 when only the first one does."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Are `[\"cat\", \"car\"]` in dictionary order in the normal alphabet?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes: they have the same length"
+        },
+        {
+          "id": "b",
+          "text": "No: the first difference is t against r, and r comes first"
+        },
+        {
+          "id": "c",
+          "text": "Yes: c, a and t come before r"
+        },
+        {
+          "id": "d",
+          "text": "Only if they are equal"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The words differ first at the third letter, and r is before t, so `car` must come before `cat`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Are `[\"app\", \"apple\"]` in dictionary order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes: the shorter word that starts the other goes first"
+        },
+        {
+          "id": "b",
+          "text": "No: the words must have the same length"
+        },
+        {
+          "id": "c",
+          "text": "No: `apple` comes first"
+        },
+        {
+          "id": "d",
+          "text": "It depends on the alphabet"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "No letter differs, so the lengths decide, and the shorter `app` goes first in every alphabet. `apple` before `app` would be out of order."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is it enough to compare neighbouring words when checking that a list is in dictionary order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster but sometimes gives the wrong answer"
+        },
+        {
+          "id": "b",
+          "text": "The words must already be sorted"
+        },
+        {
+          "id": "c",
+          "text": "Dictionary order is transitive: neighbours in order means all pairs in order"
+        },
+        {
+          "id": "d",
+          "text": "The alphabet has only 26 letters"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "If each word is at or before the next, then each word is at or before every later word. That is n − 1 comparisons and not n(n − 1) / 2."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A Sudoku check keeps `(digit, kind, which)` keys. What goes wrong with `(digit, which)` and no kind?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing: the kind is optional"
+        },
+        {
+          "id": "b",
+          "text": "The box number cannot be worked out"
+        },
+        {
+          "id": "c",
+          "text": "The set grows too fast"
+        },
+        {
+          "id": "d",
+          "text": "A 5 in row 3 and a 5 in column 3 would both be `(5, 3)` and look like a repeat"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Rows, columns and boxes are numbered from 0 each, so without the kind the unit 3 of one kind is the unit 3 of another."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A partly filled board has 33 digits. How many keys does the set hold when the board is valid?",
+      "options": [
+        {
+          "id": "a",
+          "text": "33"
+        },
+        {
+          "id": "b",
+          "text": "66"
+        },
+        {
+          "id": "c",
+          "text": "99"
+        },
+        {
+          "id": "d",
+          "text": "243"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each digit makes three keys, one for its row, one for its column and one for its box: 33 × 3 = 99. A full board of 81 digits would hold 243."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In a count map that follows a sliding window, why is a key deleted when its count falls to 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The size of the map is the answer, and a key with a count of 0 would still be counted"
+        },
+        {
+          "id": "b",
+          "text": "To save memory only"
+        },
+        {
+          "id": "c",
+          "text": "A count cannot be 0"
+        },
+        {
+          "id": "d",
+          "text": "Python does not allow a 0 in a dictionary"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "For `1, 2, 1, 3, 4, 2, 3, 3, 3, 5` and windows of 4, the window `[3, 4, 2, 3]` has 3 distinct numbers; without the deletion the map would still hold the 1 and say 4."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "About how many updates does a sliding count map make over 1,000 numbers with windows of 100?",
+      "options": [
+        {
+          "id": "a",
+          "text": "90,100"
+        },
+        {
+          "id": "b",
+          "text": "1,900"
+        },
+        {
+          "id": "c",
+          "text": "100"
+        },
+        {
+          "id": "d",
+          "text": "1,000,000"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "1,000 additions and 900 removals. Building a fresh set for each of the 901 windows adds 100 numbers each time: 90,100."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Any 5 whole numbers contain a run whose sum is a multiple of 5. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The sum of 5 whole numbers is always a multiple of 5"
+        },
+        {
+          "id": "b",
+          "text": "5 is a prime number"
+        },
+        {
+          "id": "c",
+          "text": "It is not true"
+        },
+        {
+          "id": "d",
+          "text": "There are 6 running totals (with 0) and only 5 remainders, so two totals share a remainder"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Two totals with the same remainder differ by a multiple of 5, and their difference is the sum of the run between them."
+    }
+  ]
+}

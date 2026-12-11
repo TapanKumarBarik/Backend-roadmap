@@ -187,15 +187,25 @@ test('every page says where to go next in one way: a lesson that ends with a sen
   await context.close();
 });
 
+/** The first lecture of track 03 that is not written yet (it is found, so writing the next lecture does not break the test): the lecture before it is written, so its pager has a previous card. */
+function firstUnwrittenLecture() {
+  const track = path.join(CONTENT_ROOT, 'sde-program', '03-problem-solving-foundations-2');
+  const folders = fs.readdirSync(track).filter((f) => fs.existsSync(path.join(track, f, 'README.md'))).sort();
+  const text = (f) => fs.readFileSync(path.join(track, f, 'README.md'), 'utf8');
+  const at = folders.findIndex((f) => /\*\*Coming soon\.\*\*/.test(text(f)));
+  return { url: `/sde-program/03-problem-solving-foundations-2/${folders[at]}/`, previous: text(folders[at - 1]).match(/^# (.+)$/m)[1] };
+}
+
 test('a page whose text has no ending of its own gets the pager, drawn with the same cards', async () => {
-  const { context, page, goto } = await open('/sde-program/03-problem-solving-foundations-2/04-more-problems-on-hashing/');
+  const soon = firstUnwrittenLecture();
+  const { context, page, goto } = await open(soon.url);
   await goto();
   const pager = page.locator('#pager');
   await pager.waitFor({ state: 'visible', timeout: 10000 });
   assert.match(await pager.getAttribute('class'), /\blec-next\b/, 'the same block as everywhere');
   // the lecture after it is not written either, and the pager only offers lessons that are, so there is a previous card and no next one
   assert.equal(await pager.locator('a.lec-next__card--prev').count(), 1, 'the previous lesson');
-  assert.match(await pager.locator('a.lec-next__card--prev .lec-next__title').innerText(), /Introduction to Hashing/);
+  assert.equal((await pager.locator('a.lec-next__card--prev .lec-next__title').innerText()).trim(), soon.previous);
   assert.equal(await pager.locator('a.lec-next__card--next').count(), 0);
   // and a written lesson's pager (this one is hidden under the cards of its own text) draws a next card in its colour: the same stylesheet as the cards of the text
   const strong = await page.evaluate(() => {

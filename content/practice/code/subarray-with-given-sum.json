@@ -1,0 +1,55 @@
+{
+  "title": "Subarray with given sum",
+  "topic": "two-pointers-and-sliding-window",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/04-more-problems-on-hashing/README.md",
+  "description": "Find the earliest run of positive numbers that adds up to a target with two pointers: grow the run on the right, shrink it from the left while it is too big.",
+  "related": [
+    {
+      "slug": "subarray-sum-equals-k",
+      "why": "Counts the runs with a given sum when the values may be negative, which needs the map of running totals."
+    },
+    {
+      "slug": "max-sum-contiguous-subarray",
+      "why": "Another problem about the sums of runs of a list."
+    },
+    {
+      "slug": "longest-substring-without-repeating-characters",
+      "why": "Another window that grows on the right and shrinks on the left."
+    },
+    {
+      "slug": "two-sum",
+      "why": "The same target, asked of pairs instead of runs."
+    }
+  ],
+  "statement": "Write `find_run(nums, target)`. Every number in `nums` is positive. Return the run of consecutive numbers that adds up to `target`, as a list. If several runs do, return the one that **starts earliest**. If none does, return `[-1]`.\n\n- `1 <= len(nums) <= 10**5`, `1 <= nums[i] <= 10**9` and `1 <= target <= 10**14`.\n- A run is one or more consecutive numbers, and the whole list is a run.\n- The large tests have 100,000 numbers: adding up every run is about 5 × 10⁹ steps.\n\n**Examples**\n\n```python\nfind_run([1, 2, 3, 7, 5], 12)  # [2, 3, 7]\nfind_run([3, 1, 4, 1, 5], 14)  # [3, 1, 4, 1, 5]\nfind_run([2, 4, 6], 5)         # [-1]\n```\n\nIn the first example `2, 3, 7` and `7, 5` both add up to 12, and the first starts earlier.",
+  "starter": "def find_run(nums, target):\n    \"\"\"The earliest run of positive numbers that adds up to target, or [-1].\"\"\"\n    ...\n",
+  "tests": [
+    "import random\ndef by_every_start(values, target):\n    \"\"\"The same answer another way: from every start, add values on until the total reaches or passes the target.\"\"\"\n    for i in range(len(values)):\n        total = 0\n        for j in range(i, len(values)):\n            total += values[j]\n            if total == target:\n                return values[i:j + 1]\n            if total > target:\n                break\n    return [-1]\ndef by_totals(values, target):\n    \"\"\"And another: running totals in a map, looking for the total that is `target` less (the first run found ends first, and with positive values also starts first).\"\"\"\n    first = {0: 0}\n    total = 0\n    for k, x in enumerate(values, 1):\n        total += x\n        if total - target in first:\n            return values[first[total - target]:k]\n        first.setdefault(total, k)\n    return [-1]\nrng = random.Random(21)\nsmall = [([rng.randint(1, 6) for _ in range(rng.randint(1, 9))], rng.randint(1, 30)) for _ in range(600)]\nlarge = [rng.randint(1, 1000) for _ in range(100_000)]\nslice_sum = sum(large[70_000:70_050])",
+    "assert find_run([1, 2, 3, 7, 5], 12) == [2, 3, 7], \"2 + 3 + 7 starts before 7 + 5\"",
+    "assert find_run([3, 1, 4, 1, 5], 14) == [3, 1, 4, 1, 5], \"the whole list\"",
+    "assert find_run([2, 4, 6], 5) == [-1]",
+    "assert find_run([5], 5) == [5], \"one number\"",
+    "assert find_run([5], 4) == [-1]",
+    "assert find_run([4, 5, 6], 4) == [4], \"a run at the start\"",
+    "assert find_run([4, 5, 6], 6) == [6], \"a run at the end\"",
+    "assert find_run([1, 2, 3, 4, 5], 9) == [2, 3, 4], \"2 + 3 + 4 starts before 4 + 5\"",
+    "assert find_run([10**9, 10**9], 2 * 10**9) == [10**9, 10**9], \"large values\"",
+    "assert find_run([1, 1, 1, 1], 3) == [1, 1, 1], \"the earliest of two runs\"",
+    "assert find_run([7, 7, 7], 21) == [7, 7, 7]",
+    "assert find_run([6, 1, 1, 5], 7) == [6, 1], \"the run is not 1, 1, 5\"",
+    "assert find_run([9, 1, 2, 3], 6) == [1, 2, 3]",
+    "wrong = [(v, t) for v, t in small if find_run(v, t) != by_every_start(v, t)]",
+    "assert not wrong, f\"{len(wrong)} small lists went wrong, for example {wrong[0]}\"",
+    "assert find_run(large, slice_sum) == by_totals(large, slice_sum), \"100,000 numbers, a run of 50 somewhere in the middle\"",
+    "assert find_run(large, sum(large)) == large, \"the whole list of 100,000\"",
+    "assert find_run(large, sum(large) + 1) == [-1], \"a target larger than every run\""
+  ],
+  "hints": [
+    "Add up `[1, 2, 3, 7, 5]` from the left until the total reaches 12. What happens to the total when you add another number? What happens when you drop the first one?",
+    "Because every number is positive, adding a number on the right can only make the total bigger, and dropping one from the left can only make it smaller. So if the total is too big the only repair is to drop from the left, and you never need to go back.",
+    "Keep `left` and a running `total`. For each `right`, add `nums[right]`. While the total is more than the target, subtract `nums[left]` and move `left` on. When the total equals the target, return `nums[left:right + 1]`. The first run you find is the one that starts earliest."
+  ],
+  "solution": "def find_run(nums, target):\n    left = 0\n    total = 0\n    for right, x in enumerate(nums):\n        total += x\n        while total > target:\n            total -= nums[left]\n            left += 1\n        if total == target:\n            return nums[left:right + 1]\n    return [-1]\n",
+  "explanation": "**The idea.** With positive numbers, the sum of a run grows when you add a number on the right and shrinks when you drop one on the left, and nothing else moves it. So keep a window `[left, right]`: add the next number, and while the total is too big drop from the left. If the total is exactly the target, the window is the run.\n\n**Why the first run is the earliest.** Two runs with the same sum cannot start at the same place, because positive numbers make the sum strictly bigger with each number added. A run that ends later therefore also starts later, and the scan finds runs in order of where they end.\n\n**Complexity.** Each number enters the window once and leaves once: O(n) time and O(1) extra memory. A map of running totals also works and is the right tool when numbers may be negative, but it costs O(n) memory.\n\n**Where it is used.** Finding a stretch of days whose takings reach a target, a block of bytes of a given size, or the shortest or earliest span that reaches a total, whenever every amount is positive.\n\n**Mistakes to avoid.** Using `if` instead of `while` to shrink: one drop may not be enough. Dropping when the total *equals* the target. Returning `nums[left:right]` and losing the last number. Using this on a list that may hold negative numbers: the window's reasoning fails there, and `[7, -2, 1]` with a target of 6 is the standard counter-example."
+}
