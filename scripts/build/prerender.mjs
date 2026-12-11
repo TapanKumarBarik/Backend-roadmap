@@ -106,6 +106,8 @@ const author = {
   '@type': 'Person',
   name: config.developer.name,
   url: config.developer.linkedin,
+  ...(config.developer.jobTitle && { jobTitle: config.developer.jobTitle }),
+  ...(config.developer.employer && { worksFor: { '@type': 'Organization', name: config.developer.employer } }),
   sameAs: [config.developer.linkedin, config.developer.github, config.youtube.channel]
 };
 const publisher = {

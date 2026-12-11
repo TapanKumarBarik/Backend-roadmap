@@ -594,7 +594,8 @@ test('the about page names who writes the site from the site config, says how th
   assert.ok(html.includes(`href="${config.developer.linkedin}"`) && html.includes(`href="${config.developer.github}"`) && html.includes(`href="${config.youtube.channel}"`), 'its links are the config\'s');
   assert.match(html, /was drafted with the help of AI tools/, 'it says how the lessons are made');
   assert.ok(html.includes('href="/corrections/"'), 'it points at the corrections');
-  assert.match(html, /"@type":"Person","name":"[^"]+","sameAs":\["https:/, 'a Person record');
+  assert.match(html, /"@type":"Person","name":"[^"]+","jobTitle":"[^"]+","worksFor":\{"@type":"Organization","name":"[^"]+"\},"sameAs":\["https:/, 'a Person record with the job and the employer');
+  assert.ok(html.includes(`class="about__bio">${config.developer.bio.slice(0, 40)}`), "the author's own words are on the page");
   assert.ok(sitemap().includes(`${config.site.url}/about/</loc>`), 'it is in the sitemap');
 });
 

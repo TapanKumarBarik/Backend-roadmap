@@ -61,6 +61,8 @@ function siteHead() {
     DEVELOPER_EMAIL: siteConfig.developer.email,
     DEVELOPER_LINKEDIN: siteConfig.developer.linkedin,
     DEVELOPER_GITHUB: siteConfig.developer.github,
+    DEVELOPER_JOB_TITLE: siteConfig.developer.jobTitle || '',
+    DEVELOPER_EMPLOYER: siteConfig.developer.employer || '',
     YOUTUBE_CHANNEL: siteConfig.youtube.channel
   };
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
