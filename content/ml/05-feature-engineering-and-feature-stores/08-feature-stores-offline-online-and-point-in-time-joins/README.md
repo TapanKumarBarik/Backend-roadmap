@@ -24,47 +24,27 @@ The **Enterprise Feature Store** (exemplified by open-source systems like **Feas
 
 ```mermaid
 flowchart TD
-    subgraph DataSources["Upstream Raw Data Sources"]
-        BatchSources["Batch Storage: Parquet / S3 / Snowflake / BigQuery"]
-        StreamSources["Streaming Ingestion: Apache Kafka / AWS Kinesis"]
-    end
+    Batch["Batch sources"] --> Offline["Offline store<br/>Parquet / Iceberg / BigQuery"]
+    Stream["Kafka / Kinesis"] --> Sync["Batch or stream materialization"]
+    Offline --> Sync
+    Sync --> Online["Online store<br/>Redis / DynamoDB"]
+```
 
-    subgraph FeatureStoreCore["Enterprise Feature Store Engine (e.g. Feast)"]
-        Registry["Central Feature Registry (Git / SQLite / Cloud Storage)"]
-        
-        subgraph OfflineStore["Offline Store (OLAP / Cold Path)"]
-            ParquetLake["Historical Parquet / Iceberg / BigQuery"]
-            PITEngine["Point-in-Time (Time-Travel) Join Engine"]
-        end
+**Step 2: Serve training and inference from the right store**
 
-        subgraph OnlineStore["Online Store (OLTP / Hot Path)"]
-            RedisCluster["In-Memory Key-Value Store (Redis / DynamoDB)"]
-        end
+```mermaid
+flowchart TD
+    Offline["Offline store"] --> PIT["Point-in-time join"]
+    PIT --> Training["Training and validation"]
+    Online["Online store"] --> Inference["Inference API<br/>under 5ms"]
+```
 
-        MaterializationJob["Materialization Engine: Batch / Stream Sync"]
-    end
+**Step 3: Validate both stores with the feature registry**
 
-    subgraph Consumers["Downstream ML Consumers"]
-        TrainingLoop["Model Training & Validation: get_historical_features()"]
-        InferenceAPI["Live Scoring Service (<5ms): get_online_features()"]
-    end
-
-    BatchSources --> ParquetLake
-    StreamSources --> MaterializationJob
-    ParquetLake --> MaterializationJob
-    MaterializationJob --> RedisCluster
-
-    Registry -.->|Validates Schema| ParquetLake
-    Registry -.->|Validates Schema| RedisCluster
-
-    ParquetLake --> PITEngine
-    PITEngine --> TrainingLoop
-    RedisCluster --> InferenceAPI
-
-    style DataSources fill:#e1f5fe,stroke:#0288d1,stroke-width:2px
-    style FeatureStoreCore fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px
-    style Consumers fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
-    style PITEngine fill:#fff3e0,stroke:#e65100,stroke-width:2px
+```mermaid
+flowchart TD
+    Registry["Central feature registry"] --> Offline["Validate offline schema"]
+    Registry --> Online["Validate online schema"]
 ```
 
 ### 1.1 The Fundamental Duality: Offline vs. Online
@@ -108,25 +88,18 @@ If no feature record exists within the valid window $[t_{o, i} - \text{TTL}, t_{
 $$\mathbf{x}^*(\mathbf{e}_i, t_{o, i}) = \varnothing \quad (\text{represented as NaN})$$
 
 ```mermaid
-flowchart LR
-    subgraph Timeline["Point-in-Time Join Geometry on Entity: user_id=101"]
-        direction LR
-        F1["Feature Update t_f=10:00 (Spend: 100 USD)"]
-        F2["Feature Update t_f=10:30 (Spend: 250 USD)"]
-        OBS["OBSERVATION t_o=11:00 (Loan Applied)"]
-        F3["Feature Update t_f=11:15 (Spend: 800 USD)"]
-        
-        F1 --> F2
-        F2 --> OBS
-        OBS --> F3
-    end
+flowchart TD
+    F1["10:00 update<br/>Spend $100"] --> F2["10:30 update<br/>Spend $250"]
+    F2 --> Obs["Observation at 11:00"]
+    Obs --> Match["Match latest prior value<br/>$250 at 10:30"]
+```
 
-    F2 -.->|"Matched: Latest state where t_f &lt;= t_o"| OBS
-    F3 -.->|"REJECTED: Leaked Future Event (t_f &gt; t_o)"| OBS
+**Step 2: Reject updates that occur after the observation**
 
-    style F2 fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
-    style OBS fill:#fff3e0,stroke:#e65100,stroke-width:2px
-    style F3 fill:#ffebee,stroke:#c62828,stroke-width:2px
+```mermaid
+flowchart TD
+    Obs["Observation at 11:00"] --> Rule{"Feature time <= observation?"}
+    Rule -->|"11:15, no"| Reject["Reject $800 update<br/>Future leakage"]
 ```
 
 ### 2.2 Why Standard Relational Joins Fail Disastrously
@@ -194,23 +167,28 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Driver as Ride-Hailing Driver
-    actor Rider as Passenger
-    participant App as Dispatch Microservice
-    participant Redis as Online Redis Feature Store
-    participant Flink as Streaming Ingestion Worker
+    participant Flink as Stream worker
+    participant Redis as Online store
 
-    Driver->>Flink: Emits GPS location & acceptance rate (t=18:00)
-    Flink->>Redis: Writes driver features with EXPIRE = 3600s (1 hour)
-    Note over Flink: At 19:00, Flink Kafka consumer crashes due to OOM!
-    Note over Redis: At 20:00, Redis TTL expires! Keys driver:101:* are EVICTED!
-    Rider->>App: Requests Ride from Airport (t=20:15)
-    App->>Redis: Queries driver:101 features (acceptance_rate, live_location)
-    Redis-->>App: Returns NULL / Default Values!
-    App->>App: Fallback logic assigns default 0.0 acceptance rate
-    Note over App: Dispatch algorithm deprioritizes available nearby drivers!
-    App-->>Rider: "No drivers available nearby" (Surge multiplies to 4.5x)
-    Note over Rider: Thousands of riders abandon app for competing service!
+    Flink->>Redis: Write driver features with 1h expiry at 18:00
+    Note over Flink: Worker crashes at 19:00
+    Note over Redis: Driver keys expire at 20:00
+```
+
+**Step 2: Missing online features degrade dispatch**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Rider as Passenger
+    participant App as Dispatch service
+    participant Redis as Online store
+
+    Rider->>App: Request ride at 20:15
+    App->>Redis: Read driver features
+    Redis-->>App: Return null values
+    App->>App: Default acceptance rate to 0
+    App-->>Rider: No drivers nearby, surge reaches 4.5x
 ```
 
 #### The Root Cause
@@ -623,4 +601,3 @@ Running batch materialization once every 24 hours while serving high-velocity dy
    - **Configure `maxmemory-policy: volatile-lru` or `noeviction`**: In a feature store, random key eviction (`allkeys-lru`) can drop active user features unexpectedly, forcing inference fallback to sub-optimal default values. If memory hits limit, alerting must fire immediately to scale the cluster shards rather than silently evicting production features.
 
 </details>
-

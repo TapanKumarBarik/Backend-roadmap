@@ -74,15 +74,9 @@ $$P(M \mid X_{\text{obs}}, X_{\text{mis}}, \psi)$$
 
 ```mermaid
 flowchart TD
-    subgraph RubinTaxonomy["Rubin's Missingness Taxonomy"]
-        MCAR["Missing Completely at Random (MCAR)<br/>P(M | X_obs, X_mis, ψ) = P(M | ψ)"]
-        MAR["Missing at Random (MAR)<br/>P(M | X_obs, X_mis, ψ) = P(M | X_obs, ψ)"]
-        MNAR["Missing Not at Random (MNAR)<br/>P(M | X_obs, X_mis, ψ) depends on X_mis"]
-    end
-
-    MCAR -->|"Mechanism is independent of all data"| CompleteCasesValid["Listwise Deletion Unbiased<br/>(Loss of Statistical Power)"]
-    MAR -->|"Mechanism depends only on observed data"| ImputationValid["Likelihood / Multiple Imputation / MICE Valid<br/>(Ignorable Missingness)"]
-    MNAR -->|"Mechanism depends on unobserved values"| ExplicitModelRequired["Must Model Selection Mechanism<br/>(MissingIndicator / Heckman Selection)"]
+    MCAR["MCAR"] --> CC["Deletion<br/>Unbiased, lower power"]
+    MAR["MAR"] --> Impute["MI / MICE<br/>Ignorable"]
+    MNAR["MNAR"] --> Model["Model M<br/>Flag / Heckman"]
 ```
 
 #### 1. Missing Completely at Random (MCAR)
@@ -130,45 +124,44 @@ $$y = \beta_0 + \beta_1 \hat{X} + \beta_2 M + \epsilon$$
 The partial derivative $\frac{\partial y}{\partial M} = \beta_2$ isolates the baseline shift associated with data absence, freeing $\hat{\beta}_1$ to estimate the local marginal effect over the observed subspace.
 
 ```mermaid
-flowchart LR
-    subgraph RawData["Raw Missing Feature"]
-        X_raw["Feature X (Contains NaNs)"]
-    end
-
-    subgraph SplitProcess["Dual Pipeline Processing"]
-        X_raw -->|"Imputation Path"| Imp["Numeric Imputer<br/>(Median / MICE / Mean)"]
-        X_raw -->|"Indicator Path"| Ind["MissingIndicator<br/>I(X is NaN)"]
-    end
-
-    subgraph FeatureSpace["Transformed Feature Representation"]
-        Imp --> X_imputed["X_clean (Continuous Value)"]
-        Ind --> X_missing_flag["X_is_missing (Binary Flag)"]
-    end
-
-    X_imputed --> Model["Downstream ML Model<br/>(Linear, NN, SVM, Tree)"]
-    X_missing_flag --> Model
+flowchart TD
+    X["Feature X with NaNs"] --> Imp["Impute\nMedian / MICE / mean"]
+    X --> Ind["MissingIndicator\nI(X is NaN)"]
+    Imp --> Clean["X_clean"]
+    Ind --> Flag["X_is_missing"]
+    Clean --> Model["Linear / NN / SVM / tree"]
+    Flag --> Model
 ```
 
 ---
 
 ### The Imputation Spectrum: Algorithmic Mechanics
 
+**Step 1: Choose an imputation strategy**
+
 ```mermaid
 flowchart TD
-    subgraph Strategies["Imputation Strategy Architecture"]
-        A["Input Feature Vector with Nulls"] --> B{Data Type?}
-        
-        B -->|Continuous| C{Computational Budget & Serving SLA?}
-        B -->|Categorical| D["Mode / Frequent Imputation OR<br/>Dedicated '__MISSING__' Level"]
-        
-        C -->|"Strict Real-Time (<5ms) / Streaming"| E["Univariate: Median Imputer<br/>+ MissingIndicator Flag"]
-        C -->|"Batch Scoring / High Model Accuracy"| F{Linear vs Non-linear Relationships?}
-        
-        F -->|Non-linear / Complex Correlation| G["IterativeImputer (MICE)<br/>Chained Equations / Trees"]
-        F -->|Local Neighborhood Clusters| H["KNN Imputer<br/>(Normalized Distance Weighted)"]
-        
-        A -->|Tree-based Engine: LightGBM / XGBoost| I["Native Tree Missingness Route<br/>(Sparsity-aware Split Direction)"]
-    end
+    Input["Null categorical feature"] --> Cat["Mode or __MISSING__"]
+```
+
+**Step 2: Choose a continuous-feature strategy**
+
+```mermaid
+flowchart TD
+    SLA{"Continuous feature<br/>serving SLA"}
+    SLA -->|"<5ms"| Fast["Median + missing flag"]
+    SLA -->|"Batch"| Shape{"Data structure"}
+    Shape -->|"Nonlinear"| MICE["MICE"]
+    Shape -->|"Local neighbors"| KNN["KNN"]
+```
+
+**Step 3: Consider tree-native missing routing**
+
+```mermaid
+flowchart TD
+    Input["Null feature"] --> Tree{"Tree model?"}
+    Tree -->|Yes| Native["LightGBM / XGBoost<br/>Learn default split direction"]
+    Tree -->|No| Impute["Impute before model"]
 ```
 
 #### 1. Univariate Imputation (Mean, Median, Mode, Constant)
@@ -214,23 +207,11 @@ MICE (van Buuren & Groothuis-Oudshoorn, 2011), implemented in scikit-learn as `I
 $$P(X_j \mid X_{-j}, \theta_j), \quad \text{where } X_{-j} = (X_1, \dots, X_{j-1}, X_{j+1}, \dots, X_D)$$
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    participant Step0 as Initialization
-    participant ChainedLoop as "Iterative Chain (m = 1..M)"
-    participant F1 as Feature 1 Estimator
-    participant F2 as Feature 2 Estimator
-    participant FD as Feature D Estimator
-
-    Step0->>ChainedLoop: Naive Imputation (Median) for all nulls
-    Note over ChainedLoop: Begin Round-Robin Chained Cycle
-    ChainedLoop->>F1: Fit f1(X2, ..., XD) on observed X1
-    F1-->>ChainedLoop: Predict and update missing cells in X1
-    ChainedLoop->>F2: Fit f2(X1_updated, X3, ..., XD) on observed X2
-    F2-->>ChainedLoop: Predict and update missing cells in X2
-    ChainedLoop->>FD: Fit fD(X1_updated, ..., XD-1_updated) on observed XD
-    FD-->>ChainedLoop: Predict and update missing cells in XD
-    Note over ChainedLoop: Check Convergence Frobenius Norm below epsilon
+flowchart TD
+    Init["Initialize nulls"] --> Cycle["For each j, fit fj(X-j)<br/>and update missing Xj"]
+    Cycle --> Converge{"Change < epsilon?"}
+    Converge -->|No| Fit
+    Converge -->|Yes| Done["Finish chained iterations"]
 ```
 
 The MICE algorithm executes through distinct mathematical phases:
@@ -255,19 +236,11 @@ Modern gradient boosted decision tree frameworks (LightGBM, XGBoost, CatBoost) d
 
 ```mermaid
 flowchart TD
-    subgraph SplitEvaluation["Split Evaluation on Feature X at Threshold s"]
-        Node["Parent Node: Total Gradients (G, H)"]
-        SplitL["Candidate Split Left:<br/>Route NaNs to LEFT child<br/>L = {x <= s} U {NaN}"]
-        SplitR["Candidate Split Right:<br/>Route NaNs to RIGHT child<br/>R = {x > s} U {NaN}"]
-    end
-
-    Node --> SplitL
-    Node --> SplitR
-    SplitL --> ScoreL["Compute Gain_L"]
-    SplitR --> ScoreR["Compute Gain_R"]
-    ScoreL --> Best{"max(Gain_L, Gain_R) > Best_Gain?"}
-    ScoreR --> Best
-    Best -->|"Yes"| SaveSplit["Store Split: Feature X, Threshold s, Default Path = (Left or Right)"]
+    Parent["Node gradients (G,H)"] --> Left["NaNs left<br/>L={x<=s} U {NaN}"]
+    Parent --> Right["NaNs right<br/>R={x>s} U {NaN}"]
+    Left --> Best{"Best gain?"}
+    Right --> Best
+    Best -->|"Yes"| Save["Save feature, s<br/>and default direction"]
 ```
 
 #### The XGBoost / LightGBM Split Algorithm with Missing Values
@@ -657,20 +630,19 @@ A production-grade re-architecture requires breaking the dependency on live mult
 
 ```mermaid
 flowchart TD
-    subgraph OfflineTraining["Offline Pipeline (Batch)"]
-        TrainData["Training Data"] --> MICE["Full MICE (IterativeImputer)"]
-        MICE --> ImputedData["Imputed Feature Matrix"]
-        ImputedData --> FinalGBDT["Train Production Model<br/>(e.g., LightGBM / CatBoost)"]
-    end
+    Train["Train data"] --> MICE["MICE imputation"]
+    MICE --> Matrix["Imputed matrix"]
+    Matrix --> GBDT["Fit GBDT"]
+```
 
-    subgraph OnlineServing["Online High-Throughput Serving (<15ms)"]
-        Payload["Incoming Request Payload (NaNs present)"] --> FastExtract["Extract MissingIndicator Flags<br/>O(1) bitwise scan"]
-        FastExtract --> CheckModel{"Model Engine Architecture?"}
-        
-        CheckModel -->|"Tree-Native (LightGBM)"| NativeRoute["Bypass Imputation Entirely!<br/>Route NaNs down default path.<br/>Latency: 0ms overhead"]
-        
-        CheckModel -->|"Linear / Neural Network"| PrecomputedFallback["Fast Univariate Median Table<br/>(Stored in Redis / In-Memory RAM)<br/>Vectorized fillna(). Latency: <1ms"]
-    end
+**Step 2: Serve with model-specific missing handling**
+
+```mermaid
+flowchart TD
+    Payload["Request with NaNs"] --> Flags["Extract missing flags<br/>O(1)"]
+    Flags --> Engine{"Model"}
+    Engine -->|"LightGBM"| Native["Native default route<br/>No imputation"]
+    Engine -->|"Linear / NN"| Median["Cached medians<br/>Vector fill <1ms"]
 ```
 
 1. **Leverage Native Tree Routing (Primary Solution):**
@@ -722,14 +694,20 @@ While tree-native sparsity routing is mathematically optimal under greedy split 
 
 ```mermaid
 flowchart TD
-    Start["Nullable Feature: liquid_assets (34% missing)"] --> Test1["Step 1: Test for MCAR<br/>Run Little's Multivariate Test & Logistic T-test"]
-    
-    Test1 --> CheckMCAR{"Is Missingness Independent of Other Features?"}
-    CheckMCAR -->|"p > 0.05 (Unlikely)"| MCAR_Confirmed["Data is MCAR.<br/>Univariate Imputation / Complete Cases Unbiased"]
-    CheckMCAR -->|"p < 0.05"| MAR_Hypothesis["MCAR Rejected. Data is MAR or MNAR."]
-    
-    MAR_Hypothesis --> Step2["Step 2: Investigate MNAR Mechanism<br/>Domain Check: Do High/Low Assets Drive Non-disclosure?"]
-    Step2 --> ModelMNAR["Auditable Production Architecture:<br/>1. Create Binary Flag: liquid_assets_is_missing<br/>2. Apply Quantile / Median Imputation to Value<br/>3. Fit Monotone-Constrained GBDT<br/>4. Calculate SHAP Values for Indicator Auditability"]
+    Start["liquid_assets<br/>34% missing"] --> Test["Little's test +<br/>logistic test"]
+    Test --> MCAR{"Reject MCAR?"}
+    MCAR -->|"No, p > 0.05"| Confirm["MCAR: univariate impute<br/>or complete cases"]
+    MCAR -->|"Yes"| Domain["Check if assets drive<br/>nondisclosure"]
+```
+
+**Step 2: Make suspected MNAR handling auditable**
+
+```mermaid
+flowchart TD
+    Domain["Suspect MNAR"] --> Flag["Add missing flag"]
+    Flag --> Impute["Median / quantile impute"]
+    Impute --> GBDT["Monotone-constrained GBDT"]
+    GBDT --> SHAP["Audit flag with SHAP"]
 ```
 
 1. **Testing MCAR vs MAR:**
@@ -749,4 +727,3 @@ flowchart TD
      If an adverse action notice must be sent to the applicant, the regulatory reason code can clearly cite "Failure to verify liquid assets" driven by the SHAP attribution of the indicator, rather than an unexplainable artifact of a latent imputation algorithm.
 
 </details>
-

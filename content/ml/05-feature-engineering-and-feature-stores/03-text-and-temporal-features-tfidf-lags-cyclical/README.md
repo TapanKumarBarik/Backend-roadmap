@@ -66,19 +66,20 @@ before risk circuit-breakers triggered emergency position liquidation.
 
 ```mermaid
 flowchart TD
-    subgraph TemporalHierarchy["Temporal Feature Space Architecture"]
-        RawEvents["Raw Time-Stamped Event Stream: (t, X_t)"] --> SplitPath{"Temporal Feature Dimension"}
-        
-        SplitPath -->|"Autoregressive Dynamics"| Lags["Lag Features<br/>L^k(X)_t = X_{t-k}"]
-        SplitPath -->|"Local Statistical Distribution"| Rolling["Shifted Rolling Aggregates<br/>Mean, Std, Skew, Min, Max"]
-        SplitPath -->|"Long-Term Memory"| Expanding["Expanding Windows & EWMA<br/>Exponential Decay Moving Average"]
-        SplitPath -->|"Periodic Astronomical Patterns"| Cyclical["Cyclical Trigonometric Projections<br/>sin(2πt/T), cos(2πt/T)"]
-    end
+    Events["Timestamped stream (t, X_t)"] --> Lag["Lags: X_(t-k)"]
+    Events --> Rolling["Shifted rolling stats<br/>Mean, std, skew, min, max"]
+    Lag --> Features["Causal feature vector X_t"]
+    Rolling --> Features
+```
 
-    Lags --> ModelReady["Causal Leak-Free Feature Vector X_t"]
-    Rolling --> ModelReady
-    Expanding --> ModelReady
-    Cyclical --> ModelReady
+**Step 2: Add memory and periodic features**
+
+```mermaid
+flowchart TD
+    Events["Timestamped stream"] --> Memory["Expanding windows / EWMA"]
+    Events --> Cycle["Cyclical: sin(2 pi t/T), cos(2 pi t/T)"]
+    Memory --> Features["Causal feature vector X_t"]
+    Cycle --> Features
 ```
 
 ---
@@ -92,19 +93,17 @@ When training a predictive model for target $Y_{t+h}$ with forecast horizon $h \
 - If $h = 0$ (contemporaneous prediction where $Y_t$ occurs at bar close), $X_t$ must be **strictly $\mathcal{F}_{t-1}$-measurable**.
 
 ```mermaid
-flowchart LR
-    subgraph LookaheadComparison["Lookahead Leakage vs Causal Filtration"]
-        direction TB
-        subgraph Flawed["FLAWED: Unshifted Rolling Window (LEAKS FUTURE)"]
-            T_minus_2["t-2"] --> T_minus_1["t-1"] --> T_0["t (Current Bar Close)"]
-            T_0 --> LeakCalc["Feature uses t: rolling(t-2 ... t)<br/>Target is ALSO Y_t! TARGET LEAKAGE!"]
-        end
-        
-        subgraph Causal["CAUSAL: Shifted Rolling Window (LEAK-FREE)"]
-            C_minus_2["t-3"] --> C_minus_1["t-2"] --> C_0["t-1 (Prior Bar Close)"]
-            C_0 --> CausalCalc["Feature uses: shift(1).rolling(t-3 ... t-1)<br/>Strictly in Filtration F_{t-1}. ZERO LEAKAGE."]
-        end
-    end
+flowchart TD
+    T2["t-2"] --> T1["t-1"] --> T0["Current close t"]
+    T0 --> Leak["Unshifted window includes t<br/>Leaks target Y_t"]
+```
+
+**Step 2: Shift the window to prevent lookahead**
+
+```mermaid
+flowchart TD
+    T3["t-3"] --> T2["t-2"] --> T1["t-1"]
+    T1 --> Safe["shift(1).rolling(t-3..t-1)<br/>Measurable in F_(t-1)"]
 ```
 
 #### 1. Lag Features (Autoregressive Operators)
@@ -169,15 +168,7 @@ $$x_{\sin} = \sin\left(\frac{2\pi t}{T}\right), \quad x_{\cos} = \cos\left(\frac
 
 ```mermaid
 flowchart TD
-    subgraph UnitCircle["Topological Continuity on S^1 Unit Circle"]
-        Top["Hour 06: (sin=1, cos=0)"]
-        Right["Hour 00: (sin=0, cos=1)"]
-        Bottom["Hour 18: (sin=-1, cos=0)"]
-        Left["Hour 12: (sin=0, cos=-1)"]
-        NearMidnight["Hour 23: (sin=-0.26, cos=0.97)"]
-        
-        Right <-->|"Euclidean Distance = 0.26<br/>Continuous Smooth Transition"| NearMidnight
-    end
+    H0["Hour 00<br/>(0, 1)"] <-->|"Distance 0.26"| H23["Hour 23<br/>(-0.26, 0.97)"]
 ```
 
 #### Mathematical Proof of Distance Preservation
@@ -207,13 +198,19 @@ The metric distance between $23:00$ and $00:00$ is **identical** to the distance
 Unstructured textual columns (e.g., transaction memos, customer support tickets, clinical notes) must be converted into numeric feature matrices without leaking document frequencies or overflowing RAM.
 
 ```mermaid
-flowchart LR
-    RawDoc["Raw Text Document d<br/>'urgent payment failed'"] --> Tokenizer["Regex Tokenizer & Lowercasing"]
-    Tokenizer --> NGram["N-Gram Generation<br/>('urgent', 'payment', 'failed', 'urgent_payment')"]
-    NGram --> SubTF["Sublinear TF Scaling<br/>1 + ln(f_td)"]
-    SubTF --> SmoothIDF["Smooth Corpus IDF<br/>ln((1+N)/(1+df)) + 1"]
-    SmoothIDF --> L2Norm["L2 Vector Normalization<br/>v / ||v||_2"]
-    L2Norm --> OutputVec["Cosine-Comparable Dense/Sparse Vector"]
+flowchart TD
+    Doc["Raw document d"] --> Tokens["Regex tokenize<br/>lowercase"]
+    Tokens --> Ngrams["Generate word n-grams"]
+```
+
+**Step 2: Weight and normalize terms**
+
+```mermaid
+flowchart TD
+    Ngrams["Word n-grams"] --> TF["Sublinear TF<br/>1 + ln(f_td)"]
+    TF --> IDF["Smoothed IDF<br/>ln((1+N)/(1+df)) + 1"]
+    IDF --> Norm["L2 normalize<br/>v / ||v||_2"]
+    Norm --> Output["Cosine-comparable vector"]
 ```
 
 #### 1. Term Frequency (TF) and Sublinear Scaling
@@ -624,17 +621,15 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Kafka as Kafka Event Stream
-    participant Flink as Apache Flink (Streaming Stateful Engine)
-    participant Redis as Redis Online Feature Store
-    participant API as Inference Scoring API (<10ms SLA)
+    participant Flink as Stateful stream processor
+    participant Redis as Online feature store
+    participant API as Scoring API
 
-    Kafka->>Flink: Ingest Transaction Event (user_123, $150, t)
-    Note over Flink: Keyed State per User:<br/>Maintain 30 daily buckets (T-30 ... T)<br/>Slide window daily: O(1) in-memory update
-    Flink->>Flink: Subtract expired bucket, Add new spend to running sum
-    Flink->>Redis: Set Key 'user:123:spend_30d' = $4,250 (Pipeline Write)
-    API->>Redis: MGET 'user:123:spend_30d'
-    Redis-->>API: Return $4,250 (< 1ms In-Memory Read)
+    Flink->>Flink: Consume event and update 30 daily buckets
+    Flink->>Flink: Subtract expired bucket, add new spend
+    Flink->>Redis: Write materialized 30-day sum
+    API->>Redis: Read user spend with MGET
+    Redis-->>API: Return value in under 1ms
 ```
 
 1. **Stateful Stream Processing with Bucketized Sliding Windows:**
@@ -707,17 +702,18 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    subgraph TargetLeakageSQL["Standard SQL Join (CAUSES LEAKAGE)"]
-        Obs1["Observation: User Loan Application<br/>Timestamp: 2024-06-01 14:00"]
-        Feat1["Bank Account Balance Table:<br/>Row A: 2024-06-01 13:30 ($500)<br/>Row B: 2024-06-01 16:00 ($50,000 loan disbursement)"]
-        Obs1 -->|"Standard JOIN on date(timestamp)"| Feat1
-        Feat1 --> LeakMatch["Matches Row B ($50,000)!<br/>Includes future transaction that occurred AFTER loan approval!<br/>Target leakage collapses model."]
-    end
+    Obs["Loan application<br/>14:00"] --> Join["Join by calendar date"]
+    Join --> Future["Picks 16:00 balance<br/>$50,000 after disbursement"]
+    Future --> Leak["Future information leaks"]
+```
 
-    subgraph AsOfJoin["Point-in-Time (AS-OF) Join (LEAK-FREE)"]
-        Obs2["Observation: User Loan Application<br/>Timestamp: 2024-06-01 14:00"]
-        Obs2 -->|"AS-OF JOIN: Max(timestamp) <= Observation.timestamp"| MatchA["Matches Row A ($500) STRICTLY.<br/>Zero lookahead. Causal state preserved."]
-    end
+**Step 2: Select only data available at observation time**
+
+```mermaid
+flowchart TD
+    Obs["Loan application<br/>14:00"] --> ASOF["AS-OF join<br/>max(feature time) <= observation time"]
+    ASOF --> Past["Picks 13:30 balance<br/>$500"]
+    Past --> Safe["Causal, leak-free feature"]
 ```
 
 1. **Why Standard SQL Joins Fail:**
@@ -750,4 +746,3 @@ flowchart TD
    This guarantees that every historical training sample sees the exact feature state that was available at the microsecond the prediction was requested.
 
 </details>
-

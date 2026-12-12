@@ -28,33 +28,12 @@ Unlike syntax errors, shape mismatches, or missing keys, leakage and skew **fail
 To reason formally about leakage, we frame feature engineering inside a causal timeline:
 
 ```mermaid
-flowchart LR
-    subgraph Past["Observation Window (t < T_decision)"]
-        H1["Historical Activity: Events, Transactions"]
-        H2["Static Profile: Account Age, Region"]
-    end
-
-    subgraph Decision["Decision Cutoff (t = T_decision)"]
-        TCut["T_decision (Inference Request Timestamp)"]
-    end
-
-    subgraph Future["Outcome Window (t > T_decision)"]
-        Y["Target Event Y: Loan Default / Sepsis / Churn"]
-        L1["Consequence C1: Account Sent to Collections"]
-        L2["Consequence C2: Vasopressor Administered"]
-        L3["Consequence C3: Dispute Ticket Filed"]
-    end
-
-    H1 --> TCut
-    H2 --> TCut
-    TCut -.->|Valid Predictive Association| Y
-    Y -->|Reverse Causality Leakage| L1
-    Y -->|Reverse Causality Leakage| L2
-    Y -->|Reverse Causality Leakage| L3
-
-    style Past fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
-    style Decision fill:#fff3e0,stroke:#e65100,stroke-width:2px
-    style Future fill:#ffebee,stroke:#c62828,stroke-width:2px
+flowchart TD
+    Past["Historical events and profile"] --> Cutoff["Decision time T"]
+    Cutoff -.->|"Valid predictive association"| Target["Future target Y"]
+    Target -->|"Reverse causality"| Collections["Collections"]
+    Target -->|"Reverse causality"| Treatment["Treatment"]
+    Target -->|"Reverse causality"| Dispute["Dispute filed"]
 ```
 
 Let $T_{\text{decision}} \in \mathbb{R}^+$ denote the exact temporal instant at which a prediction $\hat{y}$ is generated.
@@ -100,22 +79,17 @@ Temporal leakage occurs when calculating aggregations or metrics over a sliding 
 
 ```mermaid
 flowchart TD
-    subgraph LeakedTemporal["❌ Lookahead Bias (Leaked Future)"]
-        direction LR
-        L_Past["Past Events"] --> L_Event["Event at T_decision"]
-        L_Event --> L_Future["Future Aggregations: Sum(Spend next 30 days)"]
-        L_Future -.->|Leaked back into| L_Row["Feature Vector at T_decision"]
-    end
+    Past["Past events"] --> Cutoff["Decision time T"]
+    Cutoff --> Future["Aggregate spend over next 30 days"]
+    Future -.-> Leak["Leaks future data into feature at T"]
+```
 
-    subgraph PointInTime["✅ Point-in-Time Correct (Time-Travel Join)"]
-        direction LR
-        P_Window["Aggregations strictly over [T - 30d, T)"] --> P_Event["Event at T_decision"]
-        P_Event --> P_Row["Feature Vector at T_decision"]
-        P_Event --> P_Out["Target realized over [T, T + 30d]"]
-    end
+**Step 2: Keep feature and target windows separate**
 
-    style LeakedTemporal fill:#ffebee,stroke:#c62828,stroke-width:2px
-    style PointInTime fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
+```mermaid
+flowchart TD
+    History["Features from [T-30d, T)"] --> Row["Feature vector at T"]
+    Row --> Target["Target realized over [T, T+30d]"]
 ```
 
 If an engineer computes a rolling 30-day transaction count using SQL:
@@ -138,38 +112,36 @@ Even with zero target leakage, a model can fail catastrophically due to **Traini
 
 $$\mathcal{P}_{\text{train}}(\mathbf{X}, Y) \neq \mathcal{P}_{\text{serving}}(\mathbf{X}, Y)$$
 
+**Step 1: Match training and serving implementations**
+
 ```mermaid
 flowchart TD
-    subgraph Cause1["1. Dual-Codebase Divergence"]
-        DS["Data Science: Pandas / Python"] 
-        ENG["Backend Serving: Go / Java / C++"]
-        DS -.->|Semantic Drift: e.g. Regex, Quantiles| SKEW1["Skew Vector 1: Algorithmic Divergence"]
-    end
+    Train["Training: Python / Pandas"] --> Drift["Different regex or quantiles"]
+    Drift --> Skew["Algorithmic skew"]
+```
 
-    subgraph Cause2["2. Pipeline Latency Drift"]
-        BATCH["Offline Batch ETL: 24h Kafka -> Snowflake"]
-        ONLINE["Online Stream: Real-Time Redis KV Store"]
-        BATCH -.->|State Asynchrony: Stale Aggregates| SKEW2["Skew Vector 2: Feature Staleness"]
-    end
+**Step 2: Keep online features fresh**
 
-    subgraph Cause3["3. Covariate Shift"]
-        D_TRAIN["P_train(X): Historical Population"]
-        D_SERVE["P_serve(X): New Market / Bot Traffic"]
-        D_TRAIN -.->|Distribution Mismatch| SKEW3["Skew Vector 3: Covariate Drift"]
-    end
+```mermaid
+flowchart TD
+    Batch["Batch ETL, up to 24h"] --> Stale["Stale aggregates"]
+    Stale --> Skew["Feature staleness"]
+```
 
-    subgraph Cause4["4. Schema & Default Mutation"]
-        SCH_TR["Training: null -> Imputed Median (42.5)"]
-        SCH_SR["Serving: null -> Transformed to 0.0 or String 'None'"]
-        SCH_TR -.->|Encoding Mismatch| SKEW4["Skew Vector 4: Representation Drift"]
-    end
+**Step 3: Monitor population changes**
 
-    SKEW1 --> COLLAPSE["Production Performance Collapse (Silent Model Failure)"]
-    SKEW2 --> COLLAPSE
-    SKEW3 --> COLLAPSE
-    SKEW4 --> COLLAPSE
+```mermaid
+flowchart TD
+    Historical["Historical P_train(X)"] --> Change["New market or bot traffic"]
+    Change --> Skew["Covariate drift"]
+```
 
-    style COLLAPSE fill:#b71c1c,stroke:#d32f2f,stroke-width:2px,color:#ffffff
+**Step 4: Keep schema and defaults consistent**
+
+```mermaid
+flowchart TD
+    Train["Training null -> median"] --> Mismatch["Serving null -> 0 or string"]
+    Mismatch --> Skew["Representation drift"]
 ```
 
 1. **Dual-Codebase Divergence**: Preprocessing written in Python (`pandas.cut`, `scipy.stats.boxcox`) is reimplemented in Go, C++, or SQL for sub-10ms serving. A difference in edge-case handling (e.g. `pd.cut(..., right=True)` vs Go's `<` comparison) produces subtly altered feature values.
@@ -199,18 +171,16 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Nurse as ICU Clinician
-    actor Patient as Hospital Patient
-    participant EHR as Electronic Health Records
-    participant ML as Real-Time Sepsis Model
+    participant Nurse as ICU clinician
+    participant EHR as Medical record
+    participant ML as Sepsis model
 
-    Patient->>Nurse: Shows early subtle vital instability
-    Nurse->>Nurse: Suspects infection -> Orders Blood Culture & IV Ceftriaxone
-    Nurse->>EHR: Enters medication order: "Ceftriaxone IV STAT"
-    EHR->>ML: Ingests new feature: "medication_ceftriaxone_ordered = 1"
-    ML-->>Nurse: 🚨 HIGH ALARM: 99.8% Sepsis Probability!
-    Note over Nurse, ML: Alert fires 20 minutes AFTER clinician already diagnosed and treated the patient!
-    Note over ML: When patient is NOT yet diagnosed, medication flag is 0 -> Model predicts 0.01 risk!
+    Nurse->>Nurse: Observe instability and suspect infection
+    Nurse->>EHR: Order culture and IV antibiotic
+    EHR->>ML: Send medication ordered flag
+    ML-->>Nurse: High sepsis alarm
+    Note over Nurse,ML: Alarm follows diagnosis and treatment
+    Note over ML: Before the order, flag is 0 and risk is low
 ```
 
 #### The Root Cause Analysis
@@ -539,16 +509,15 @@ $$\operatorname{timestamp}(\mathcal{E}) < T_i$$
 ```mermaid
 sequenceDiagram
     autonumber
-    participant EventLog as Raw Event Log (Kafka / ClickHouse)
-    participant FeatureWorker as Feature Engineering Worker
-    participant TrainingRow as Leak-Free Training Row
+    participant Log as Event log
+    participant Worker as Feature worker
+    participant Row as Training row
 
-    Note over EventLog: Events: e1(t=10:00), e2(t=10:15), e3(t=10:45), Target Y(t=11:00), e4(t=11:15)
-    FeatureWorker->>EventLog: Query historical events with filter: timestamp < 11:00:00.000
-    EventLog-->>FeatureWorker: Returns [e1, e2, e3] (Excludes e4!)
-    FeatureWorker->>TrainingRow: Computes rolling aggregations over [e1, e2, e3]
-    FeatureWorker->>TrainingRow: Assigns Ground Truth Target Y (t=11:00)
-    Note over TrainingRow: Zero Lookahead Bias! Completely valid training row.
+    Worker->>Log: Read events before 11:00
+    Log-->>Worker: Return e1-e3, exclude e4 at 11:15
+    Worker->>Row: Compute features from e1-e3
+    Worker->>Row: Assign target Y at 11:00
+    Note over Row: No future event used
 ```
 
 ### 4.2 Production Implementation: The Temporal Point-in-Time Joiner
@@ -737,4 +706,3 @@ An engineer trains a fraud detection model using transactions from 2024. To fetc
    - **Continuous Parity Testing (Shadow Validation)**: Set up an automated canary test comparing the Flink streaming feature value against the BigQuery calculated feature value for a 1% sample of users. If the absolute percentage error exceeds 1%, raise an alert.
 
 </details>
-

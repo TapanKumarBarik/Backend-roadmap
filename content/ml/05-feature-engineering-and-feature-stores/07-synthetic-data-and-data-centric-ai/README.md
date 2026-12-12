@@ -65,19 +65,20 @@ $$\mathbf{x}_i \in \begin{cases}
 
 ```mermaid
 flowchart TD
-    subgraph Space["Borderline-SMOTE Neighborhood Topology"]
-        S["SAFE Set: m' < m/2 (Ignored: No oversampling needed)"]
-        D["DANGER Set: m/2 <= m' < m (GENERATE SYNTHETIC SAMPLES HERE!)"]
-        N["NOISE Set: m' = m (Ignored: Outliers / Corrupted Labels)"]
-    end
+    Count["Majority neighbors m' of m"] --> All{"m' = m?"}
+    All -->|Yes| Noise["NOISE<br/>Ignore"]
+    All -->|No| Half{"m' < m/2?"}
+    Half -->|Yes| Safe["SAFE<br/>No oversampling"]
+    Half -->|No| Danger["DANGER<br/>Generate samples"]
+```
 
-    D --> Interpolation["Linear Interpolation: x_new = x_i + λ(x_zi - x_i)"]
-    Interpolation --> NewBoundary["Refined, High-Precision Decision Boundary"]
+**Step 2: Interpolate only within the danger set**
 
-    style D fill:#ffe0b2,stroke:#f57c00,stroke-width:2px
-    style S fill:#e8f5e9,stroke:#388e3c,stroke-width:2px
-    style N fill:#ffebee,stroke:#d32f2f,stroke-width:2px
-    style NewBoundary fill:#e1f5fe,stroke:#0288d1,stroke-width:2px
+```mermaid
+flowchart TD
+    Danger["DANGER point x_i"] --> Neighbor["Minority neighbor x_zi"]
+    Neighbor --> Synth["x_new = x_i + lambda(x_zi - x_i)"]
+    Synth --> Boundary["Refine decision boundary"]
 ```
 
 ---
@@ -92,30 +93,30 @@ While SMOTE operates via local Euclidean interpolation on continuous features, e
 #### CTGAN (Conditional Table Generative Adversarial Network)
 CTGAN adapts the GAN framework to tabular data through two innovations: **Mode-Specific Normalization** and **Conditional Generator with Training-by-Sampling**.
 
+**Step 1: Normalize continuous modes**
+
 ```mermaid
-flowchart LR
-    subgraph Preprocessing["Mode-Specific Normalization"]
-        ContCol["Continuous Column X_j"] --> VGM["Variational Gaussian Mixture (VGM)"]
-        VGM --> Modes["Decomposed into: Mode Representation β_j (One-Hot) + Scalar Value α_j"]
-    end
+flowchart TD
+    Column["Continuous column X_j"] --> VGM["Fit variational Gaussian mixture"]
+    VGM --> Encode["Mode one-hot beta_j<br/>Normalized scalar alpha_j"]
+```
 
-    subgraph GeneratorArchitecture["Conditional Generator"]
-        CondVec["Condition Vector cond = [col_idx, val_idx]"]
-        Noise["Latent Gaussian Noise z ~ N(0, I)"]
-        CondVec --> Gen["Generator Network G(z, cond)"]
-        Noise --> Gen
-        Gen --> SyntheticRow["Synthetic Tabular Row x_hat"]
-    end
+**Step 2: Generate a conditionally sampled row**
 
-    subgraph DiscriminatorArchitecture["Conditional Critic (WGAN-GP)"]
-        SyntheticRow --> Disc["Critic Network D(x, cond)"]
-        RealRow["Real Tabular Row x"] --> Disc
-        Disc --> WassersteinLoss["Wasserstein Distance + Gradient Penalty"]
-    end
+```mermaid
+flowchart TD
+    Condition["Condition [column, value]"] --> Gen["Generator G(z, cond)"]
+    Noise["Latent z ~ N(0,I)"] --> Gen
+    Gen --> Row["Synthetic row x_hat"]
+```
 
-    style Preprocessing fill:#e1f5fe,stroke:#0288d1,stroke-width:2px
-    style GeneratorArchitecture fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px
-    style DiscriminatorArchitecture fill:#fff3e0,stroke:#e65100,stroke-width:2px
+**Step 3: Compare synthetic and real rows**
+
+```mermaid
+flowchart TD
+    Synth["Synthetic row x_hat"] --> Critic["Critic D(x, cond)"]
+    Real["Real row x"] --> Critic
+    Critic --> Loss["WGAN-GP loss"]
 ```
 
 #### 1. Mode-Specific Normalization (Continuous Columns)
@@ -168,22 +169,29 @@ Let:
 - $\tilde{y} \in \{1, \dots, C\}$ be the observed, potentially **noisy label**.
 - $\hat{\mathbf{P}} \in [0, 1]^{N \times C}$ be the matrix of **out-of-fold predicted probabilities** emitted by an estimator: $\hat{P}_{i, c} = \hat{\mathbb{P}}(\tilde{y} = c \mid \mathbf{x}_i)$.
 
+**Step 1: Estimate out-of-fold probabilities and class thresholds**
+
 ```mermaid
 flowchart TD
-    subgraph ConfidentLearning["Confident Learning Label Audit Pipeline"]
-        Data["Noisy Dataset (X, y_tilde)"] --> OOF["K-Fold Cross-Validation Predictions (Out-of-Fold Probs P_hat)"]
-        OOF --> Thresholds["Compute Class Thresholds: t_j = E_{i: y_tilde_i = j} [P_hat_{i, j}]"]
-        Thresholds --> JointDist["Estimate Unnormalized Confusion Matrix C_{j, k}"]
-        JointDist --> Calibration["Calibrate to True Joint Distribution Q_{y_tilde, y*}"]
-        Calibration --> Filter["Identify Definite Label Errors (Count & Prune)"]
-    end
+    Data["Noisy labels (X, y_tilde)"] --> OOF["K-fold out-of-fold probabilities P_hat"]
+    OOF --> Thresholds["Class threshold t_j"]
+```
 
-    Filter --> Clean["Cleaned High-Precision Dataset"]
-    Clean --> FinalModel["Production Retraining with Superior Generalization"]
+**Step 2: Estimate the confident joint**
 
-    style ConfidentLearning fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px
-    style Filter fill:#ffebee,stroke:#c62828,stroke-width:2px
-    style FinalModel fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
+```mermaid
+flowchart TD
+    Thresholds["Class thresholds t_j"] --> Joint["Count C_jk using P_hat"]
+    Joint --> Calibrate["Calibrate to Q_(y_tilde,y*)"]
+```
+
+**Step 3: Prune likely label errors and retrain**
+
+```mermaid
+flowchart TD
+    Joint["Confident joint"] --> Errors["Identify off-diagonal label errors"]
+    Errors --> Clean["Cleaned dataset"]
+    Clean --> Model["Retrain production model"]
 ```
 
 #### Step 1: Per-Class Confidence Thresholds
@@ -220,18 +228,16 @@ Off-diagonal elements ($j \neq k$) represent **systematic label errors** where t
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Team as Data Science Team
-    actor Attacker as Security Researcher / Vendor
-    participant Generator as Unregularized CTGAN
-    participant RealDB as Real Client Database (Private)
+    participant Team as Data science
+    participant Generator as CTGAN without DP
+    participant Vendor as Vendor researcher
 
-    Team->>Generator: Trains for 500 epochs with NO Differential Privacy
-    Note over Generator: Generator memorizes rare outliers in tail (Income > $1.5M)
-    Generator-->>Team: Emits "Synthetic" Borrowers File
-    Team->>Attacker: Ships Synthetic Borrowers File
-    Attacker->>Attacker: Runs Reconstruction Attack on Long-Tail Features
-    Attacker-->>RealDB: Matches exact unique debt balances down to the dollar!
-    Note over Attacker, RealDB: Critical Privacy Breach: PII & financial liabilities exposed!
+    Team->>Generator: Train 500 epochs without DP
+    Note over Generator: Memorizes rare income outliers above $1.5M
+    Generator-->>Team: Emit synthetic borrower file
+    Team->>Vendor: Ship synthetic file
+    Vendor->>Vendor: Reconstruct long-tail records
+    Note over Vendor: Match exact debts and borrower identities
 ```
 
 #### Remediation Architecture
@@ -648,4 +654,3 @@ When running Confident Learning or Cleanlab on severely imbalanced datasets, rar
    - Only samples where the model has high, confident belief in an alternative class that exceeds that class's empirical baseline are classified as errors, leaving hard, legitimate boundary points intact.
 
 </details>
-

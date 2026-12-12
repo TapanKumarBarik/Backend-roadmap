@@ -69,18 +69,17 @@ Feature selection algorithms fall into three distinct mathematical paradigms:
 
 ```mermaid
 flowchart TD
-    subgraph Taxonomy["Feature Selection Paradigm Architecture"]
-        Filter["1. Filter Methods<br/>(Model-Agnostic, Statistical Tests)<br/>Complexity: O(D)<br/>Speed: Ultra-Fast"]
-        Wrapper["2. Wrapper Methods<br/>(Greedy Combinatorial Search)<br/>Complexity: O(D^2 * Model)<br/>Speed: Computationally Expensive"]
-        Embedded["3. Embedded Methods<br/>(Integrated into Model Optimization)<br/>Complexity: O(Model)<br/>Speed: Optimal Balance"]
-    end
+    Raw["Raw pool<br/>D=1k-50k"] --> Filter["Filter tests<br/>Model-agnostic, O(D)"]
+    Filter --> Candidate["Prune noise<br/>D=200"]
+```
 
-    RawFeatures["Raw Candidate Feature Pool (D = 1,000 to 50,000)"] --> Filter
-    Filter -->|"Prune 80% Noise / Uncorrelated"| FilterOut["Candidate Subset (D = 200)"]
-    FilterOut --> Embedded
-    Embedded -->|"Prune Collinear / Zero-Penalty Weights"| EmbeddedOut["Optimized Subset (D = 50)"]
-    EmbeddedOut --> Wrapper
-    Wrapper -->|"Fine-Tune Minimal Predictive Set"| FinalFeatures["Production Feature Vector (D = 20-30)"]
+**Step 2: Refine with embedded and wrapper methods**
+
+```mermaid
+flowchart TD
+    Candidate["Candidate subset<br/>D=200"] --> Embedded["Embedded selection<br/>Optimize model, prune collinearity<br/>D=50"]
+    Embedded --> Wrapper["Wrapper search<br/>O(D^2 * model)"]
+    Wrapper --> Final["Production features<br/>D=20-30"]
 ```
 
 ---
@@ -90,13 +89,19 @@ flowchart TD
 Filter methods treat features independently of the downstream learning algorithm, ranking features by statistical dependency with the target $Y$.
 
 ```mermaid
-flowchart LR
-    Feature["Candidate Feature X_j"] --> CheckType{"Feature and Target Data Types?"}
-    
-    CheckType -->|"Continuous X, Continuous Y (Linear)"| Pearson["Pearson Correlation r<br/>Measures linear slope"]
-    CheckType -->|"Continuous X, Continuous Y (Monotonic)"| Spearman["Spearman Rank Correlation ρ<br/>Measures monotonic order"]
-    CheckType -->|"Continuous X, Categorical Y"| ANOVA["ANOVA F-Test<br/>Variance Between / Within"]
-    CheckType -->|"Arbitrary / Non-Linear Dependencies"| MI["Mutual Information I(X; Y)<br/>Shannon Entropy reduction"]
+flowchart TD
+    Target["Continuous target Y"] --> Shape{"Relationship"}
+    Shape -->|"Linear"| Pearson["Pearson r<br/>Linear association"]
+    Shape -->|"Monotonic"| Spearman["Spearman rho<br/>Rank association"]
+```
+
+**Step 2: Select tests for categorical or nonlinear targets**
+
+```mermaid
+flowchart TD
+    Data["Feature X and target Y"] --> Type{"Data pattern"}
+    Type -->|"Continuous X, categorical Y"| ANOVA["ANOVA F-test<br/>Between / within variance"]
+    Type -->|"Arbitrary nonlinear"| MI["Mutual information I(X;Y)<br/>Entropy reduction"]
 ```
 
 #### 1. Pearson Correlation Coefficient (Linear Association)
@@ -138,13 +143,25 @@ $$H(Y) = -\int p(y) \ln p(y) \, dy$$
 Wrapper methods evaluate subsets of features by training and validating an actual model on each candidate combination.
 
 ```mermaid
-flowchart LR
-    subgraph WrapperSearch["Wrapper Search Architectures"]
-        direction TB
-        Fwd["Forward Stepwise Selection<br/>Start: {} -> Greedily add best feature<br/>Complexity: O(k * D * TrainTime)"]
-        Bwd["Backward Elimination<br/>Start: {All} -> Greedily prune worst feature<br/>Complexity: O(D^2 * TrainTime)"]
-        RFE["Recursive Feature Elimination (RFE)<br/>Prune lowest weights |w_j| iteratively<br/>RFECV: Selects argmax CV score"]
-    end
+flowchart TD
+    Empty["Start with no features"] --> Add["Forward selection<br/>Greedily add best feature"]
+    Add --> Cost["O(k * D * train time)"]
+```
+
+**Step 2: Remove or recursively rank features**
+
+```mermaid
+flowchart TD
+    All["Start with all features"] --> Prune["Backward elimination<br/>Prune weakest feature"]
+    Prune --> Cost["O(D^2 * train time)"]
+```
+
+**Step 3: Choose the best cross-validated subset**
+
+```mermaid
+flowchart TD
+    Rank["RFE: prune lowest |w_j| iteratively"] --> CV["RFECV scores each subset"]
+    CV --> Best["Choose argmax CV score"]
 ```
 
 #### Recursive Feature Elimination with Cross-Validation (RFECV)
@@ -172,21 +189,16 @@ If you screen the top 50 features showing highest Pearson correlation with $Y$ a
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Bad as Flawed Selection (Selection Leakage)
-    participant Data as Full Dataset (10,000 Noise Features)
-    participant CV as Cross-Validation Folds
-    participant Good as Nested Selection (Freedman-Safe)
+    participant Bad as Flawed pipeline
+    participant CV as Cross-validation
+    participant Nested as Nested pipeline
 
-    Note over Bad: FLAWED: Feature selection BEFORE split
-    Bad->>Data: Screen top 20 correlated features across all rows
-    Data->>CV: Run 5-Fold Cross Validation on top 20
-    CV-->>Bad: Reports 94% Accuracy on Pure Random Noise!
-
-    Note over Good: PRODUCTION: Feature selection INSIDE CV
-    Good->>CV: Split raw data into Train Fold (4/5) and Val Fold (1/5)
-    CV->>CV: Screen top 20 features STRICTLY on Train Fold
-    CV->>CV: Evaluate on Val Fold
-    CV-->>Good: Reports 50.1% Accuracy (Correctly detects pure noise)
+    Bad->>CV: Select top 20 on full data, then run 5 folds
+    CV-->>Bad: 94% on pure noise
+    Nested->>CV: Split raw data into train and holdout
+    CV->>CV: Select top 20 on train fold only
+    CV->>CV: Evaluate on holdout fold
+    CV-->>Nested: 50.1%, detects noise
 ```
 
 **Production Invariant:** Feature selection must **never** be performed as a pre-processing step prior to cross-validation. It must be executed strictly within the training fold of each CV iteration.
@@ -225,11 +237,23 @@ Solving for $w_j^*$ yields the closed-form **Soft-Thresholding Operator**:
 $$w_j^* = \mathcal{S}_\lambda(w_j^{\text{OLS}}) = \operatorname{sign}(w_j^{\text{OLS}}) \max(|w_j^{\text{OLS}}| - \lambda, 0)$$
 
 ```mermaid
-flowchart LR
-    Input["OLS Estimate w_OLS"] --> SoftThreshold["Soft-Thresholding Operator: S_λ(w)"]
-    SoftThreshold -->|"|w_OLS| <= λ"| Zero["w* = 0.0 (Pruned Feature)"]
-    SoftThreshold -->|"w_OLS > λ"| Positive["w* = w_OLS - λ"]
-    SoftThreshold -->|"w_OLS < -λ"| Negative["w* = w_OLS + λ"]
+flowchart TD
+    Input["OLS weight w_OLS"] --> Rule["Soft threshold S_lambda(w)"]
+    Rule --> Zero["If |w_OLS| <= lambda<br/>w*=0, prune feature"]
+```
+
+**Step 2: Retain positive weights above the threshold**
+
+```mermaid
+flowchart TD
+    Input["w_OLS > lambda"] --> Positive["w*=w_OLS-lambda"]
+```
+
+**Step 3: Retain negative weights below the threshold**
+
+```mermaid
+flowchart TD
+    Input["w_OLS < -lambda"] --> Negative["w*=w_OLS+lambda"]
 ```
 
 Every feature whose unconstrained OLS weight falls within the threshold $[-\lambda, +\lambda]$ is set **identically to zero**, executing feature selection automatically.
@@ -589,11 +613,25 @@ $$L(w) = \frac{1}{2} \sum_{j=1}^D (w_j - w_j^{\text{OLS}})^2 + C$$
 
 ```mermaid
 flowchart TD
-    MDI["Mean Decrease in Impurity (MDI)"] --> InSample["Calculated on TRAIN set splits.<br/>Continuous noise offers N-1 split points.<br/>Accumulates artificial Gini gain on variance.<br/>HEAVILY BIASED TOWARD HIGH CARDINALITY"]
+    MDI["MDI uses training splits"] --> Candidates["Continuous noise: N-1 thresholds<br/>Binary feature: one threshold"]
+    Candidates --> Bias["Chance gains accumulate<br/>Bias toward high cardinality"]
+```
 
-    PFI["Permutation Feature Importance (PFI)"] --> Holdout["Calculated on HOLDOUT validation set.<br/>Shuffles column X_j to break relationship with Y.<br/>Measures actual generalization loss drop.<br/>UNBIASED BY CARDINALITY"]
-    
-    PFI --> PFIFail["PFI FAILURE MODE: Highly Collinear Features!<br/>If X1 ≈ X2, shuffling X1 leaves model able to use X2.<br/>Both X1 and X2 report near-zero importance!"]
+**Step 2: Measure held-out importance with PFI**
+
+```mermaid
+flowchart TD
+    PFI["Shuffle X_j on holdout"] --> Loss["Measure change in validation loss"]
+    Loss --> Score["Estimate generalization importance"]
+```
+
+**Step 3: Account for correlated features**
+
+```mermaid
+flowchart TD
+    Corr["X1 and X2 strongly correlated"] --> Shuffle["Shuffle each feature alone"]
+    Shuffle --> Hide["Each can substitute for the other<br/>Both PFI scores may be near zero"]
+    Hide --> Group["Permute the correlated group together"]
 ```
 
 2. **How PFI Resolves the Defect:**
@@ -626,13 +664,32 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    Raw["Raw Candidate Pool: D = 2,000 features, N = 10,000 rows"] --> Stage1["STAGE 1: Variance & Collinearity Filter<br/>Compute Spearman correlation cluster matrix.<br/>Drop features with r >= 0.90.<br/>Complexity: O(D * N log N) -> Run Time: ~15 seconds.<br/>Output: D = 600 features"]
-    
-    Stage1 --> Stage2["STAGE 2: Non-Linear Statistical Filter<br/>Compute Mutual Information KSG against target.<br/>Retain top 50% percentile.<br/>Complexity: O(D * N log N) -> Run Time: ~45 seconds.<br/>Output: D = 300 features"]
-    
-    Stage2 --> Stage3["STAGE 3: Fast Embedded Non-Linear Selector<br/>Train LightGBM with 100 trees on 5-fold CV.<br/>Compute Permutation Feature Importance (PFI).<br/>Retain top 150 features.<br/>Complexity: O(Trees * N * D) -> Run Time: ~90 seconds.<br/>Output: D = 150 features"]
-    
-    Stage3 --> Final["STAGE 4: Train Deep Learning Ranking Model<br/>Train on curated 150 features.<br/>Convergence: 45 minutes (vs 4 hours).<br/>Zero training-serving skew."]
+    Input["2,000 features<br/>10,000 rows"] --> Filter["Spearman clusters<br/>Drop |r| >= 0.90"]
+    Filter --> Output["600 features<br/>O(D*N log N), ~15s"]
+```
+
+**Step 2: Rank by nonlinear information**
+
+```mermaid
+flowchart TD
+    Input["600 features"] --> KSG["KSG mutual information<br/>Keep top 50%"]
+    KSG --> Output["300 features<br/>O(D*N log N), ~45s"]
+```
+
+**Step 3: Select with a fast tree surrogate**
+
+```mermaid
+flowchart TD
+    Input["300 features"] --> LGBM["LightGBM, 100 trees<br/>5-fold CV, compute PFI"]
+    LGBM --> Output["Top 150 features<br/>O(trees*N*D), ~90s"]
+```
+
+**Step 4: Train the production ranker**
+
+```mermaid
+flowchart TD
+    Input["Curated 150 features"] --> Model["Train deep ranking model"]
+    Model --> Result["~45 min, down from 4 hours<br/>No train-serving skew"]
 ```
 
 1. **Stage 1: Variance & Collinear Graph Pruning ($2,000 \to 600$ features)**
@@ -655,4 +712,3 @@ flowchart TD
    Feed the curated 150 features into the deep learning ranking model. Training time collapses from 4 hours to 45 minutes, gradient descent conditioning is optimized, and real-time inference latency improves by $13\times$.
 
 </details>
-

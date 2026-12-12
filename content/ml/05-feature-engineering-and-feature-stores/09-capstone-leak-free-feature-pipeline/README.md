@@ -30,59 +30,52 @@ The capstone system is structured around three synchronized execution loops:
 
 ```mermaid
 flowchart TD
-    subgraph DataPlane["1. Raw Data & Ingestion Plane"]
-        UserCDC["User Profile Updates (PostgreSQL CDC)"]
-        MerchantCDC["Merchant Risk Logs (Kafka Stream)"]
-        TxStream["Payment Transactions Stream"]
-    end
+    UserCDC["User profile CDC"] --> UserLake["User Parquet table"]
+```
 
-    subgraph FeatureStore["2. Enterprise Feature Store (Feast Architecture)"]
-        subgraph OfflineStore["Offline Data Lake (Cold Path / OLAP)"]
-            UserParquet["users_feature_table.parquet"]
-            MerchantParquet["merchants_feature_table.parquet"]
-            PITEngine["Point-in-Time Join Engine (merge_asof)"]
-        end
+**Step 2: Record merchant and transaction events**
 
-        subgraph OnlineStore["Online Cache (Hot Path / OLTP)"]
-            RedisCluster["Redis Key-Value Cluster (Sub-5ms Lookups)"]
-        end
+```mermaid
+flowchart TD
+    MerchantCDC["Merchant Kafka stream"] --> MerchantLake["Merchant Parquet"]
+    TxStream["Transaction stream"] --> Labels["Fraud observations"]
+```
 
-        Materializer["Materialization Engine (Incremental Offline -> Online Sync)"]
-    end
+**Step 3: Materialize entity features for online lookup**
 
-    subgraph TrainingFlow["3. Model Training & Serialization Plane"]
-        HistoricalLabels["Historical Fraud Labels (Observation Events)"]
-        HistoricalLabels --> PITEngine
-        UserParquet --> PITEngine
-        MerchantParquet --> PITEngine
-        PITEngine --> CleanMatrix["Leak-Free Historical Training Matrix"]
-        CleanMatrix --> SklearnDAG["Scikit-Learn Pipeline: SchemaValidator -> ColumnTransformer -> HistGBDT"]
-        SklearnDAG --> ModelArtifact["Serialized Frozen Artifact (fraud_pipeline_v1.joblib)"]
-    end
+```mermaid
+flowchart TD
+    UserLake["User Parquet"] --> Materialize["Incremental materializer"]
+    MerchantLake["Merchant Parquet"] --> Materialize
+    Materialize --> Redis["Redis online cache<br/>Sub-5ms"]
+```
 
-    subgraph ServingFlow["4. Real-Time Production Inference Plane"]
-        ClientReq["Live Transaction Request: {user_id: 101, merchant_id: 204, amount: 150 USD}"]
-        ClientReq --> Gateway["Inference API Gateway (FastAPI)"]
-        Gateway -->|Concurrent MGET| RedisCluster
-        RedisCluster -->|User & Merchant Features| Gateway
-        Gateway --> CompositePayload["Assembled Feature Vector: [Online Features + Request Features]"]
-        ModelArtifact -.->|Loaded in Memory| Gateway
-        CompositePayload --> GatewayPredict["ModelArtifact.predict_proba()"]
-        GatewayPredict --> RealTimeScore["Fraud Score & Automated Decision (<15ms SLA)"]
-    end
+**Step 4: Build leak-free historical training data**
 
-    UserCDC --> UserParquet
-    MerchantCDC --> MerchantParquet
-    TxStream --> HistoricalLabels
+```mermaid
+flowchart TD
+    Labels["Fraud observations"] --> UserJoin["Point-in-time user join"]
+    UserJoin --> MerchantJoin["Point-in-time merchant join"]
+    MerchantJoin --> Matrix["Leak-free training matrix"]
+```
 
-    UserParquet --> Materializer
-    MerchantParquet --> Materializer
-    Materializer --> RedisCluster
+**Step 5: Fit and serialize the model pipeline**
 
-    style DataPlane fill:#e1f5fe,stroke:#0288d1,stroke-width:2px
-    style FeatureStore fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px
-    style TrainingFlow fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
-    style ServingFlow fill:#fff3e0,stroke:#e65100,stroke-width:2px
+```mermaid
+flowchart TD
+    Matrix["Training matrix"] --> Pipeline["Schema validation, transforms, HistGBDT"]
+    Pipeline --> Artifact["Serialized joblib artifact"]
+```
+
+**Step 3: Score live transactions from the online store**
+
+```mermaid
+flowchart TD
+    Request["Transaction request"] --> Gateway["FastAPI gateway"]
+    Gateway --> Redis["Concurrent MGET"]
+    Redis --> Evaluate["Merge features and score<br/>with frozen model"]
+    Artifact["Frozen model artifact"] --> Evaluate
+    Evaluate --> Score["Fraud score and decision<br/>Under 15ms"]
 ```
 
 ---
@@ -114,20 +107,15 @@ $$\mathbf{f}_{\text{merchant}}^*(m, t) = \operatorname{Latest}\left\{ \mathbf{f}
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Customer as User (ID 101)
-    participant POS as Point-of-Sale Terminal
-    participant Gateway as Inference Microservice
-    participant Redis as Online Redis Feature Store
-    participant Pipeline as Frozen Scikit-Learn Pipeline
+    participant POS as Point-of-sale terminal
+    participant Gateway as Inference gateway
+    participant Redis as Online feature store
 
-    Customer->>POS: Swipes Card at Merchant 204 ($150.00)
-    POS->>Gateway: POST /v1/score {user_id: 101, merchant_id: 204, amount: 150.00, timestamp: 14:00:00}
-    Gateway->>Redis: MGET ["user:101", "merchant:204"]
-    Redis-->>Gateway: user:101: {credit_score: 720, 30d_tx_count: 14}<br>merchant:204: {risk_category: "HIGH", fraud_rate_90d: 0.045}
-    Gateway->>Pipeline: Pass complete DataFrame: [amount, credit_score, 30d_tx_count, risk_category, fraud_rate_90d]
-    Note over Pipeline: Preprocesses via ColumnTransformer -> Evaluates HistGBDT
-    Pipeline-->>Gateway: Probability of Fraud = 0.884
-    Gateway-->>POS: HTTP 200 {decision: "DECLINE_FRAUD_RISK", latency_ms: 4.2}
+    POS->>Gateway: Send transaction for user 101, merchant 204
+    Gateway->>Redis: MGET user and merchant features
+    Redis-->>Gateway: Return credit and risk features
+    Gateway->>Gateway: Merge payload and score with frozen pipeline
+    Gateway-->>POS: Fraud probability 0.884, 4.2ms
 ```
 
 ---
@@ -148,19 +136,16 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Fraudster as Organized Fraud Ring
-    participant Gateway as Gateway Service
-    participant OfflineDB as Snowflake Warehouse
-    participant Model as Production GBDT Model
+    participant Fraudster as Fraud ring
+    participant Gateway as Payment gateway
+    participant Model as Fraud model
 
-    Note over OfflineDB: Offline training queries transactions joined to chargeback logs
-    Note over OfflineDB: Query joined on merchant_id WITHOUT timestamp filter: fetched cumulative 2026 risk!
-    Fraudster->>Gateway: Launches card testing attack across new compromised merchants
-    Gateway->>Model: Passes live transaction features
-    Note over Model: Online feature "merchant_historical_chargeback_rate" is 0.0 (Merchant is brand new!)
-    Model-->>Gateway: Predicts 0.02 Fraud Risk (ALLOW TRANSACTION)
-    Gateway-->>Fraudster: Approves 65,000 fraudulent transactions!
-    Note over Gateway: 45 days later, cardholders file disputes: $6.5M in chargeback losses!
+    Note over Model: Training used all-time chargebacks without a time filter
+    Fraudster->>Gateway: Attack new merchants
+    Gateway->>Model: Score transaction with merchant rate 0.0
+    Model-->>Gateway: Risk 0.02, allow
+    Gateway-->>Fraudster: Approve 65,000 transactions
+    Note over Gateway: Disputes arrive 45 days later, losses reach $6.5M
 ```
 
 #### The Root Causes
@@ -741,4 +726,3 @@ if __name__ == "__main__":
    - **Cold-Start Indicator Feature**: Explicitly engineer a binary indicator feature: `is_new_user = 1 if user_lifetime_days < 7 or user_not_found else 0`. Train the model to evaluate new users under a distinct decision path tailored to initial transaction verification (e.g., triggering SMS Two-Factor Authentication rather than outright declining).
 
 </details>
-

@@ -72,15 +72,18 @@ At the minimum $w^*$, the gradient $\nabla L(w^*) = 0$. The local curvature is d
 
 ```mermaid
 flowchart TD
-    subgraph LossGeometry["Loss Surface Geometry & Gradient Dynamics"]
-        Unscaled["Unscaled Features<br/>x1 in [0, 1], x2 in [0, 100000]"] --> IllHessian["Ill-conditioned Hessian<br/>λ_max >> λ_min<br/>Condition Number κ >> 1"]
-        IllHessian --> EccentricContours["Highly Eccentric Elliptical Contours<br/>(Narrow Valley)"]
-        EccentricContours --> Oscillation["Gradient steps oscillate orthogonal to valley<br/>Must drop learning rate η to avoid divergence<br/>Slow O(κ) convergence"]
+    Raw["Unscaled features<br/>x1: 0-1, x2: 0-100k"] --> H1["Ill-conditioned H<br/>kappa >> 1"]
+    H1 --> G1["Narrow loss valley"]
+    G1 --> Slow["Oscillating gradients<br/>Small eta, slow O(kappa)"]
+```
 
-        Scaled["Standardized Features<br/>x1, x2 ~ N(0, 1)"] --> WellHessian["Well-conditioned Hessian<br/>λ_max ≈ λ_min<br/>Condition Number κ ≈ 1"]
-        WellHessian --> SphericalContours["Near-Spherical Isotropic Contours"]
-        SphericalContours --> DirectPath["Gradients point directly toward minimum w*<br/>Can use high learning rate η<br/>Rapid O(1) convergence"]
-    end
+**Step 2: Standardization improves gradient geometry**
+
+```mermaid
+flowchart TD
+    Scaled["Standardized features<br/>x1, x2 ~ N(0,1)"] --> H2["Well-conditioned H<br/>kappa ~ 1"]
+    H2 --> G2["Near-spherical contours"]
+    G2 --> Fast["Direct gradients<br/>Larger eta, fast O(1)"]
 ```
 
 Let $\lambda_{\max}$ and $\lambda_{\min}$ be the maximum and minimum eigenvalues of $H$. The **condition number** $\kappa$ of the Hessian is defined as:
@@ -131,19 +134,10 @@ Let $X \in \mathbb{R}^N$ be a continuous feature vector, and let $g: \mathbb{R} 
 $$\{i : x_i \le s^*\} \equiv \{i : g(x_i) \le g(s^*)\}$$
 
 ```mermaid
-flowchart LR
-    subgraph RawFeature["Raw Space X"]
-        X1["x_1 = 2"] --> X2["x_2 = 10"] --> X3["x_3 = 500"]
-        SplitRaw["Split at s = 50<br/>Left: {2, 10}, Right: {500}"]
-    end
-
-    subgraph TransformedFeature["Monotonic Transform g(X) = log(X)"]
-        Y1["y_1 = 0.69"] --> Y2["y_2 = 2.30"] --> Y3["y_3 = 6.21"]
-        SplitTrans["Split at t = log(50) = 3.91<br/>Left: {0.69, 2.30}, Right: {6.21}"]
-    end
-
-    RawFeature -->|"Order Preserved 100%"| TransformedFeature
-    SplitRaw -.->|"Identical Sample Subsets"| SplitTrans
+flowchart TD
+    Raw["Raw values: 2, 10, 500"] --> Log["log values: 0.69, 2.30, 6.21"]
+    Log --> Split["Raw split s=50<br/>Transformed split log(50)=3.91"]
+    Split --> Groups["Same rows left {2,10}<br/>and right {500}"]
 ```
 
 *Proof:*  
@@ -159,24 +153,36 @@ The partition of data points into $L(s) = \{i : x_i \le s\}$ and $R(s) = \{i : x
 
 ### Mathematical Formulations of the Scaler Taxonomy
 
+**Step 1: Choose a power transform for skewed features**
+
 ```mermaid
 flowchart TD
-    Start["Continuous Feature Vector X"] --> OutlierCheck{"Contains Extreme Outliers / Heavy Tails?"}
-    
-    OutlierCheck -->|Yes| BoundedOutliers{"Strictly Positive or Bounded Domain?"}
-    OutlierCheck -->|No| NormalDist{"Gaussian-like Distribution?"}
-    
-    BoundedOutliers -->|"Heavy Skew, Need Normality"| PowerPick{"Contains Zero or Negative Values?"}
-    PowerPick -->|"Strictly Positive (x > 0)"| BoxCox["Box-Cox Transform"]
-    PowerPick -->|"Supports All Real Values (x <= 0)"| YeoJohnson["Yeo-Johnson Transform"]
-    
-    BoundedOutliers -->|"Arbitrary Bizarre Skew / Multimodal"| Quantile["QuantileTransformer<br/>(Uniform or Normal ECDF)"]
-    BoundedOutliers -->|"Preserve Relative Spacing without Distorting Outliers"| Robust["RobustScaler<br/>(Median & IQR)"]
-    
-    NormalDist -->|Yes| Standard["StandardScaler<br/>(Zero Mean, Unit Variance)"]
-    NormalDist -->|No| MinMax{"Hard Lower and Upper Physical Bounds?"}
-    MinMax -->|"Image pixels, bounded physical sensors"| BoundedMinMax["MinMaxScaler<br/>([0, 1] or [-1, 1])"]
-    MinMax -->|"Unbounded open-ended streaming"| Robust
+    Domain{"Positive values only?"} -->|Yes| Box["Box-Cox"]
+    Domain -->|No| YJ["Yeo-Johnson"]
+```
+
+**Step 2: Handle arbitrary distribution shapes**
+
+```mermaid
+flowchart TD
+    Skew["Arbitrary or multimodal skew"] --> Quantile["Quantile transform<br/>Uniform or Gaussian ECDF"]
+```
+
+**Step 3: Preserve spacing while reducing outlier influence**
+
+```mermaid
+flowchart TD
+    Skew["Skewed data with outliers"] --> Robust["RobustScaler<br/>Median and IQR"]
+```
+
+**Step 2: Scale features without extreme outliers**
+
+```mermaid
+flowchart TD
+    Shape{"Distribution"} -->|"Gaussian-like"| Standard["StandardScaler<br/>Zero mean, unit variance"]
+    Shape -->|"Non-Gaussian"| Bounds{"Hard physical bounds?"}
+    Bounds -->|Yes| MinMax["MinMaxScaler<br/>[0,1] or [-1,1]"]
+    Bounds -->|No| Robust["RobustScaler<br/>Median and IQR"]
 ```
 
 #### 1. StandardScaler (Z-Score Standardization)
@@ -601,19 +607,31 @@ The only exception where scaling aids trees is if the pipeline uses downstream d
 
 **Model Answer:**
 
+**Step 1: StandardScaler is unstable**
+
 ```mermaid
 flowchart TD
-    Pareto["Pareto Distribution: alpha = 1.15<br/>E[X] exists, Var(X) = infinity"] --> CheckZ["StandardScaler: z = (x - mu) / sigma"]
-    CheckZ --> FailZ["FAILURE: Sample variance does not converge!<br/>Law of Large Numbers fails for sigma.<br/>Scalers become unstable across folds."]
+    Pareto["Pareto, alpha=1.15<br/>E[X] finite, Var(X)=infinity"] --> Z["StandardScaler: (x-mu)/sigma"]
+    Z --> Fail["Variance does not converge<br/>Fold estimates are unstable"]
+```
 
-    Pareto --> Option1["Log1p: y = log(1 + x)"]
-    Option1 --> WinLog["Converts Power-Law tail to Exponential tail.<br/>Var(y) becomes finite!<br/>Preserves relative order and zero-origin ($0 -> 0).<br/>RECOMMENDED FOR FINANCIAL AMOUNTS"]
+**Step 2: Log1p stabilizes the tail**
 
-    Pareto --> Option2["RobustScaler: (x - Med) / IQR"]
-    Option2 --> EvalRobust["Median and IQR exist.<br/>However, extreme tail remains uncompressed.<br/>Outliers still map to z = 50,000.<br/>May destabilize neural/linear layers."]
+```mermaid
+flowchart TD
+    X["Power-law tail"] --> Log["Log1p: y=log(1+x)"]
+    Log --> Exp["Exponential tail<br/>Finite variance"]
+    Exp --> Keep["Preserves order<br/>0 maps to 0"]
+```
 
-    Pareto --> Option3["QuantileTransformer: y = Probit(ECDF(x))"]
-    Option3 --> EvalQuant["Forces strict Gaussian distribution.<br/>Eliminates all outliers.<br/>CAUTION: Destroys linear elasticity!<br/>A \$10M transfer and \$50M transfer map to nearly identical z-scores."]
+**Step 3: Robust and quantile alternatives**
+
+```mermaid
+flowchart TD
+    X["Heavy-tailed values"] --> R["RobustScaler<br/>Subtract median, divide IQR"]
+    R --> RLimit["Stable median and IQR<br/>Extreme tail remains"]
+    X --> Q["Quantile transform<br/>Probit(ECDF(x))"]
+    Q --> QLimit["Removes outliers<br/>Flattens top-end distances"]
 ```
 
 1. **Why StandardScaler Fails:**
@@ -644,18 +662,16 @@ In high-throughput real-time serving architectures ($50,000\text{ QPS}$), dynami
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Spark as Offline Batch Engine (Daily)
-    participant Registry as Model & Feature Registry
-    participant Store as Online Feature Store (Redis / Feast)
-    participant Client as User Inference Client (50k QPS)
-    participant Service as Online Inference Service (C++ / Triton)
+    participant Batch as Offline batch
+    participant Registry as Model registry
+    participant API as Inference API
 
-    Spark->>Spark: Compute global statistics (mu, sigma, IQR) on Train Split
-    Spark->>Registry: Serialize Scaler Artifact (JSON / Protobuf weights)
-    Registry->>Service: Warm-up load: Compile scalers into Tensor graph / C++ LUT
-    Client->>Service: Send Raw Inference Payload (x_raw = 450.0)
-    Note over Service: Execute Vectorized SIMD Transform<br/>x_scaled = (x_raw - mu) / sigma<br/>Latency: <5 microseconds
-    Service->>Client: Return Score (P99 < 8ms)
+    Batch->>Batch: Fit mu, sigma, IQR on train split
+    Batch->>Registry: Publish versioned scaler artifact
+    Registry->>API: Load frozen parameters at startup
+    API->>API: Receive x_raw=450 and scale with SIMD
+    Note over API: x_scaled=(x_raw-mu)/sigma<br/>Under 5 microseconds
+    API->>API: Return score, P99 under 8ms
 ```
 
 1. **Strict Decoupling of Parameter Estimation and Execution:**
@@ -669,4 +685,3 @@ sequenceDiagram
    In ONNX Runtime, TensorRT, or TorchScript, this executes as a vectorized SIMD instruction (e.g., AVX-512 `_mm512_sub_ps` and `_mm512_mul_ps`) in $< 5\text{ nanoseconds}$ per vector, completely eliminating inter-service serialization overhead and eliminating training-serving skew by construction.
 
 </details>
-

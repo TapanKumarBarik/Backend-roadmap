@@ -49,27 +49,20 @@ For instance:
 
 ```mermaid
 flowchart TD
-    subgraph OfflineTraining["Offline Training (Fit + Transform)"]
-        RawTrain["Raw Training Data X_train"] --> CT["ColumnTransformer.fit_transform()"]
-        CT --> P1["Numerical Pipeline: Impute -> RobustScale"]
-        CT --> P2["Categorical Pipeline: Impute -> OneHotEncode"]
-        CT --> P3["Text/Domain Pipeline: Custom Feature Extraction"]
-        P1 --> ConcatTrain["Feature Block Concatenation (Sparse/Dense)"]
-        P2 --> ConcatTrain
-        P3 --> ConcatTrain
-        ConcatTrain --> EstimatorFit["Estimator (e.g. LightGBM / Ridge / MLP).fit()"]
-        EstimatorFit --> Serialized["Single Frozen Pipeline Artifact (.joblib)"]
-    end
+    Data["Training data"] --> Fit["ColumnTransformer.fit_transform"]
+    Fit --> Blocks["Numeric, categorical,<br/>text and domain pipelines"]
+    Blocks --> Model["Fit estimator"]
+    Model --> Artifact["Serialize frozen pipeline"]
+```
 
-    subgraph OnlineServing["Online Inference (Pure Transform - Zero State Mutation)"]
-        RawPayload["Live JSON Request / DataFrame"] --> DeSer["Frozen Pipeline Artifact"]
-        DeSer --> FrozenTransform["ColumnTransformer.transform() (Read-Only)"]
-        FrozenTransform --> FrozenPredict["Estimator.predict() / predict_proba()"]
-        FrozenPredict --> Response["Real-time Low-Latency Prediction"]
-    end
+**Step 2: Apply the frozen pipeline at inference**
 
-    style OfflineTraining fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px
-    style OnlineServing fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
+```mermaid
+flowchart TD
+    Payload["Live request"] --> Artifact["Load frozen pipeline"]
+    Artifact --> Transform["ColumnTransformer.transform<br/>Read-only"]
+    Transform --> Predict["predict / predict_proba"]
+    Predict --> Result["Low-latency prediction"]
 ```
 
 ### 1.2 Sequential Composition: Pipeline ($\circ$)
@@ -106,28 +99,38 @@ $$\mathcal{T}_{\text{composite}}(\mathbf{X}) = \bigoplus_{k=1}^K \mathcal{T}_k\l
 If $\mathcal{T}_k$ outputs dimension $d_k$, the resulting matrix dimension is:
 $$\mathbf{Z} \in \mathbb{R}^{N \times \sum_{k=1}^K d_k}$$
 
+**Step 1: Transform numeric columns**
+
 ```mermaid
-flowchart LR
-    X["Design Matrix X (N x D)"] --> Split1["Project J_num (Columns: Age, Income, Debt)"]
-    X --> Split2["Project J_cat (Columns: State, Job, Tier)"]
-    X --> Split3["Project J_txt (Columns: User Notes)"]
+flowchart TD
+    Numeric["Age, income, debt"] --> Impute["Median impute"]
+    Impute --> Scale["Robust scale"]
+    Scale --> Znum["Z_num: N x 3"]
+```
 
-    Split1 --> T1["MedianImputer -> RobustScaler"]
-    Split2 --> T2["MostFrequentImputer -> OneHotEncoder"]
-    Split3 --> T3["TfidfVectorizer(max_features=50)"]
+**Step 2: Transform categorical columns**
 
-    T1 --> Z1["Z_num (N x 3)"]
-    T2 --> Z2["Z_cat (N x 128)"]
-    T3 --> Z3["Z_txt (N x 50)"]
+```mermaid
+flowchart TD
+    Categorical["State, job, tier"] --> Impute["Most-frequent impute"]
+    Impute --> Encode["One-hot encode"]
+    Encode --> Zcat["Z_cat: N x 128"]
+```
 
-    Z1 --> BlockConcat["Block Concatenation: [Z_num | Z_cat | Z_txt]"]
-    Z2 --> BlockConcat
-    Z3 --> BlockConcat
-    BlockConcat --> Final["Final Feature Tensor Z (N x 181)"]
+**Step 3: Transform text and combine feature blocks**
 
-    style X fill:#e1f5fe,stroke:#0288d1,stroke-width:2px
-    style BlockConcat fill:#fff3e0,stroke:#e65100,stroke-width:2px
-    style Final fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
+```mermaid
+flowchart TD
+    Text["User notes"] --> TFIDF["TF-IDF, max 50 features"]
+    TFIDF --> Ztxt["Z_txt: N x 50"]
+```
+
+**Step 4: Concatenate transformed blocks**
+
+```mermaid
+flowchart TD
+    Blocks["Z_num (3) + Z_cat (128) + Z_txt (50)"] --> Join["Concatenate feature blocks"]
+    Join --> Output["Z: N x 181"]
 ```
 
 ### 1.4 FeatureUnion vs ColumnTransformer
@@ -177,18 +180,16 @@ A frequent point of confusion among engineers is the distinction between `Featur
 ```mermaid
 sequenceDiagram
     autonumber
-    actor DataScience as Data Science Team
-    actor Backend as Pricing Microservice
-    participant OfflineStore as BigQuery Feature Export
-    participant ProductionModel as Production Pricing Model
+    participant DS as Data science
+    participant Model as Pricing model
+    participant API as Backend API
 
-    DataScience->>OfflineStore: SELECT user_tier, historical_spend, item_margin, competitor_price
-    Note over DataScience: Trains model using positional indices: 0: user_tier, 1: historical_spend...
-    DataScience->>ProductionModel: Deploys Pipeline trained on positional NumPy array
-    Backend->>ProductionModel: Calls model.predict() with JSON: {"competitor_price": 49.99, "historical_spend": 120.0, ...}
-    Note over Backend, ProductionModel: Backend serialized JSON keys alphabetically: competitor_price at index 0!
-    ProductionModel-->>Backend: Outputs predatory discounts: $400 electronics priced at $12.50
-    Note over Backend: 14,000 units liquidated below cost before circuit breakers tripped!
+    DS->>DS: Query BigQuery in positional column order
+    DS->>Model: Train and deploy positional pipeline
+    API->>Model: Predict with alphabetically ordered JSON keys
+    Note over API,Model: competitor_price shifts to index 0
+    Model-->>API: $400 item predicted at $12.50
+    Note over API: 14,000 units sold below cost before circuit breaker
 ```
 
 #### Detailed Technical Root Cause
@@ -786,4 +787,3 @@ During cross-validation, Scikit-learn clones the entire pipeline DAG for each fo
    - Implement explicit garbage collection triggers or clear CUDA caches (`torch.cuda.empty_cache()`) inside the transformer's lifecycle if native memory fragmentation occurs.
 
 </details>
-

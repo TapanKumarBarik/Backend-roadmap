@@ -68,20 +68,25 @@ Before selecting an encoding strategy, categoricals must be classified by cardin
 
 ```mermaid
 flowchart TD
-    Start["Categorical Feature X"] --> CardinalityCheck{"Cardinality (Unique Levels K)?"}
-    
-    CardinalityCheck -->|"Low Cardinality (K <= 10)"| OrderCheck{"Natural Hierarchy / Semantic Order?"}
-    CardinalityCheck -->|"Moderate Cardinality (10 < K <= 1000)"| ModelCheck{"Downstream Model Architecture?"}
-    CardinalityCheck -->|"High Cardinality (K > 1000 to Millions)"| HighCardStrategy{"Storage / Streaming Constraints?"}
-    
-    OrderCheck -->|"Yes (e.g., Low, Med, High)"| Ordinal["Ordinal Encoding<br/>(Preserve Intrinsic Distance)"]
-    OrderCheck -->|"No (e.g., US, CA, UK)"| OHE["One-Hot Encoding<br/>(Drop first for Linear, keep all for Trees)"]
-    
-    ModelCheck -->|"Linear / Neural Network"| TargetOOF["Out-of-Fold Target Encoding<br/>with Empirical Bayes Smoothing"]
-    ModelCheck -->|"Tree-Based (LightGBM/CatBoost)"| NativeCat["Native Categorical Histogram / Ordered Target Encoding"]
-    
-    HighCardStrategy -->|"Batch Offline / High Precision"| TargetOOF
-    HighCardStrategy -->|"Real-Time Streaming / Unbounded Vocab"| HashingTrick["The Hashing Trick (MurmurHash3)<br/>with Sign Hash Preservation"]
+    K{"Cardinality K"} -->|"Low, K<=10"| Order{"Natural order?"}
+    Order -->|Yes| Ordinal["Ordinal encoding"]
+    Order -->|No| OHE["One-hot<br/>drop first for linear models"]
+```
+
+**Step 2: Encode moderate-cardinality features**
+
+```mermaid
+flowchart TD
+    Model{"Model type"} -->|"Linear / neural"| Target["OOF target encoding<br/>Empirical Bayes smoothing"]
+    Model -->|"LightGBM / CatBoost"| Native["Native categorical<br/>or ordered encoding"]
+```
+
+**Step 3: Handle high-cardinality features**
+
+```mermaid
+flowchart TD
+    Scale{"K > 1000<br/>Serving mode"} -->|"Batch"| Target["Smoothed target encoding"]
+    Scale -->|"Streaming / unbounded vocab"| Hash["MurmurHash3<br/>with sign hash"]
 ```
 
 ---
@@ -156,16 +161,9 @@ $$S_k = \lambda(n_k) \bar{y}_k + (1 - \lambda(n_k)) \bar{y}_{\text{global}}$$
 Where $\lambda(n_k) \in [0, 1]$ is a monotonically increasing weighting function satisfying $\lim_{n \to \infty} \lambda(n) = 1$ and $\lambda(0) = 0$.
 
 ```mermaid
-flowchart LR
-    subgraph EmpiricalBayes["Empirical Bayes Target Smoothing"]
-        SampleMean["Local Category Mean: y_bar_k<br/>High Variance when n_k is small"]
-        GlobalMean["Global Population Prior: y_bar_global<br/>Zero Variance, Higher Bias"]
-        Weight["Smoothing Weight: λ(n_k)"]
-    end
-    
-    SampleMean -->|"Weighted by λ"| Blend["Smoothed Feature S_k"]
-    GlobalMean -->|"Weighted by (1 - λ)"| Blend
-    Weight --> Blend
+flowchart TD
+    Local["Local mean y_bar_k<br/>Noisy when n is small"] --> Shrink["Shrink toward global prior<br/>Weight lambda(n_k)"]
+    Shrink --> Smoothed["Smoothed feature S_k"]
 ```
 
 ##### 1. The m-Estimate Formulation
@@ -189,20 +187,17 @@ To completely eliminate target leakage during training, we implement **Out-of-Fo
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Split as K-Fold Partitioner (K=5)
-    participant Folds as Train Folds (4/5 Data)
-    participant Val as Holdout Fold (1/5 Data)
-    participant Output as OOF Feature Matrix
+    participant Split as K-fold splitter
+    participant Train as K-1 train folds
+    participant OOF as OOF features
 
-    Note over Split: Partition Training Data into K Folds
-    loop For each fold j = 1 to K
-        Split->>Folds: Extract training partition (all folds except j)
-        Folds->>Folds: Compute category means y_bar_k and counts n_k
-        Folds->>Val: Compute smoothed S_k on fold j holdout instances
-        Note over Val: Instance y_i NEVER enters its own feature S(x_i)
-        Val->>Output: Write leak-free transformed features for fold j
+    loop Each holdout fold j
+        Split->>Train: Select all folds except j
+        Train->>Train: Compute category means and counts
+        Train->>OOF: Encode fold j with smoothed means
+        Note over Train,OOF: Holdout labels never enter their own features
     end
-    Note over Output: Full training feature set produced without leakage
+    OOF->>OOF: Combine all encoded folds
 ```
 
 1. **Training Pass:** Partition training set $\mathcal{D}_{\text{train}}$ into $K$ disjoint subsets $\mathcal{F}_1, \dots, \mathcal{F}_K$.
@@ -223,10 +218,9 @@ While OOF encoding prevents target leakage in standard batch datasets, gradient 
 CatBoost (Prokhorenkova et al., 2018) introduced **Ordered Target Encoding**, which simulates an online arrival process via random permutations:
 
 ```mermaid
-flowchart LR
-    subgraph Permutation["Random Permutation Order σ"]
-        T1["t=1: x_σ(1)<br/>No history.<br/>Feature = Prior P"] --> T2["t=2: x_σ(2)<br/>History: {t=1}"] --> T3["t=3: x_σ(3)<br/>History: {t=1, t=2}"] --> TN["t=N: x_σ(N)<br/>History: {1 ... N-1}"]
-    end
+flowchart TD
+    Perm["Random order sigma"] --> Row["At step t, encode x_sigma(t)"]
+    Row --> Prior["Use only labels from tau < t"]
 ```
 
 Let $\sigma = (\sigma(1), \dots, \sigma(N))$ be a random permutation of the training instances.
@@ -248,16 +242,22 @@ When handling ultra-high cardinality variables (e.g., User IDs with $K = 50,000,
 
 The **Hashing Trick** (Moody 1989; Weinberger et al., 2009) projects an unbounded symbol space $\mathcal{S}$ directly into a fixed $B$-dimensional space using hash functions, requiring **zero dictionary storage**.
 
+**Step 1: Hash the token into a bucket and sign**
+
 ```mermaid
-flowchart LR
-    String["String Token: 'merchant_84920'"] --> H1["Hash Function h(s)<br/>(MurmurHash3)"]
-    String --> H2["Sign Hash ξ(s)<br/>(Independent Bit)"]
-    
-    H1 -->|"h(s) mod B"| BucketIndex["Bucket Index j ∈ {0, ..., B-1}"]
-    H2 -->|"{+1, -1}"| SignVal["Sign Value ±1"]
-    
-    BucketIndex --> SparseVec["Write ±1 into Column j of Vector"]
-    SignVal --> SparseVec
+flowchart TD
+    Token["Token s"] --> Hash["MurmurHash3 h(s)"]
+    Token --> Sign["Independent sign hash xi(s)"]
+    Hash --> Bucket["Bucket j = h(s) mod B"]
+    Sign --> Value["Sign xi in {-1,+1}"]
+```
+
+**Step 2: Write the signed feature**
+
+```mermaid
+flowchart TD
+    Bucket["Bucket j"] --> Vector["Sparse vector column j"]
+    Value["Sign xi"] --> Vector
 ```
 
 Let $h: \mathcal{S} \to \{0, \dots, B-1\}$ be a uniform hash function, and let $\xi: \mathcal{S} \to \{-1, +1\}$ be an independent sign hash function.
@@ -588,11 +588,19 @@ While $K$-fold Out-of-Fold (OOF) target encoding eliminates leakage for a single
 
 ```mermaid
 flowchart TD
-    OOF["K-Fold OOF Target Encoding"] --> SplitShift["Within fold j: Feature S_i is computed from training folds.<br/>Across folds: S_i follows a different variance distribution than test data!"]
-    SplitShift --> GradientLeak["In GBDT: Tree 1 splits on S_i.<br/>Tree 2 computes negative gradients g_i = y_i - f_1(x_i).<br/>Because S_i was constructed using y_j, the residuals g_i<br/>are no longer conditionally independent across trees."]
-    GradientLeak --> PredictionShift["Result: 'Prediction Shift' and Overfitting across 1000 Trees"]
-    
-    CatBoost["CatBoost Ordered Target Encoding"] --> PermutationCausal["Simulates causal streaming arrival via random permutations σ.<br/>At step t, x_σ(t) sees ONLY past history τ < t.<br/>Residuals remain strictly unbiased across all boosting steps."]
+    OOF["K-fold OOF encodings"] --> Shift["Train uses K-1 folds<br/>Test uses all data"]
+    Shift --> Variance["Different variance<br/>Train vs test"]
+    Variance --> Residuals["Boosting residuals may<br/>correlate with encodings"]
+    Residuals --> Overfit["Prediction shift<br/>and overfit"]
+```
+
+**Step 2: CatBoost uses ordered target encoding**
+
+```mermaid
+flowchart TD
+    Perm["Random permutation sigma"] --> Past["Encode x_sigma(t)<br/>using only tau < t"]
+    Past --> Residual["Residual stays independent<br/>of current encoding"]
+    Residual --> Stable["Reduces prediction shift"]
 ```
 
 1. **Variance Inconsistency between Train and Test:**
@@ -622,19 +630,18 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    subgraph TradeoffMatrix["Architectural Trade-Off Matrix"]
-        Input["Raw Features: query (50M strings), user_id (120M IDs)"]
-        
-        Input --> ApproachA["Option A: Feature Hashing (MurmurHash3)"]
-        ApproachA --> MemA["Memory: O(1) in RAM.<br/>No dictionaries stored. Zero lookups."]
-        ApproachA --> ColdA["Cold Start: Deterministic hash bucket.<br/>No null errors."]
-        ApproachA --> DriftA["Drift: Automatically handles new vocabulary.<br/>Suffers from collision noise."]
-        
-        Input --> ApproachB["Option B: Distributed Target Encoding"]
-        ApproachB --> MemB["Memory: O(K) in RAM.<br/>Requires 170M float keys in Redis (~14 GB)."]
-        ApproachB --> ColdB["Cold Start: Falls back to global CTR prior.<br/>Clean bayesian shrinkage."]
-        ApproachB --> DriftB["Drift: Requires hourly streaming updates (Flink)<br/>to keep CTR statistics fresh."]
-    end
+    Hash["Feature hashing"] --> Memory["O(1) vocabulary memory<br/>No lookup table"]
+    Memory --> Cold["Cold start: deterministic bucket"]
+    Cold --> Drift["New terms supported<br/>Collision noise remains"]
+```
+
+**Step 2: Distributed target encoding trade-offs**
+
+```mermaid
+flowchart TD
+    Target["Target encoding"] --> Memory["O(K) memory<br/>170M keys about 14 GB"]
+    Memory --> Cold["Cold start: global CTR prior"]
+    Cold --> Drift["Hourly Flink updates<br/>keep statistics fresh"]
 ```
 
 | Evaluation Dimension | Feature Hashing (The Hashing Trick) | Smoothed Target Encoding |
@@ -691,4 +698,3 @@ LightGBM (Ke et al., 2017) generalizes Fisher's theorem to arbitrary gradient-bo
 **Regularization:** LightGBM adds a smoothing prior $l$ and minimum category constraint (`min_data_per_group`, `cat_smooth`) to ensure rare categories with noisy ratios do not cause overfitting.
 
 </details>
-
