@@ -67,17 +67,15 @@ Before analyzing multivariate geometry, we establish the mathematical foundation
 
 ```mermaid
 flowchart TD
-    subgraph UnivariateMethods["Univariate Outlier Detection"]
-        ZScore["Standard Z-Score<br/>z = (x - μ) / σ<br/>Breakdown Point: 0% (Extremely Fragile)"]
-        ModifiedZ["Modified Z-Score (MAD)<br/>M = 0.6745 * (x - x̃) / MAD<br/>Breakdown Point: 50% (Highly Robust)"]
-        TukeyIQR["Tukey's IQR Rule<br/>[Q1 - 1.5*IQR, Q3 + 1.5*IQR]<br/>Non-parametric & Distribution-Free"]
-    end
+    Gaussian["Strictly Gaussian and stationary"] --> ZScore["Z-score<br/>z = (x - mu) / sigma<br/>Breakdown: 0%"]
+```
 
-    subgraph DataCharacteristics["Data Distribution Regime"]
-        Gaussian["Strictly Gaussian & Stationary"] --> ZScore
-        HeavyTails["Heavy-Tailed / Skewed / Contaminated"] --> ModifiedZ
-        Asymmetric["Asymmetric / Unknown Distribution"] --> TukeyIQR
-    end
+**Step 2: Use robust rules for contaminated or unknown distributions**
+
+```mermaid
+flowchart TD
+    HeavyTails["Heavy-tailed, skewed, or contaminated"] --> MAD["Modified Z-score<br/>M = 0.6745 * (x - x_tilde) / MAD<br/>Breakdown: 50%"]
+    Unknown["Asymmetric or unknown distribution"] --> IQR["Tukey IQR rule<br/>[Q1 - 1.5*IQR, Q3 + 1.5*IQR]<br/>Distribution-free"]
 ```
 
 ### 1. The Classical Z-Score
@@ -238,19 +236,18 @@ $$\|z\|_2 = \sqrt{(x - \mu)^T V \Lambda^{-1/2} \Lambda^{-1/2} V^T (x - \mu)} = \
 $$\boxed{\text{Mahalanobis Distance } D_M(x) \equiv \text{Euclidean Distance in Decorrelated, Variance-Whitened Space}}$$
 
 ```mermaid
-flowchart LR
-    subgraph OriginalSpace["Correlated Feature Space R^p"]
-        RawPoint["Input Vector x"] --> Center["Subtract Mean: (x - μ)"]
-        Center --> Rotate["Rotate via Eigenvectors V^T"]
-    end
+flowchart TD
+    RawPoint["Input x in correlated space"] --> Center["Center: x - mu"]
+    Center --> Rotate["Rotate: V^T (x - mu)"]
+```
 
-    subgraph WhitenedSpace["Isotropic Whitened Space R^p"]
-        Rotate --> Scale["Scale by Inverse StDev: Λ^(-1/2)"]
-        Scale --> WhitenedPoint["Whitened Vector z ~ N(0, I)"]
-        WhitenedPoint --> EuclideanNorm["Standard Euclidean Norm: ||z||_2"]
-    end
+**Step 2: Whiten and compute Mahalanobis distance**
 
-    EuclideanNorm --> Output["Mahalanobis Distance D_M(x)"]
+```mermaid
+flowchart TD
+    Rotate["Rotated vector V^T (x - mu)"] --> Scale["Whiten: z = Lambda^(-1/2) V^T (x - mu)"]
+    Scale --> Norm["Euclidean norm ||z||_2, z ~ N(0, I)"]
+    Norm --> Output["Mahalanobis distance D_M(x)"]
 ```
 
 ---
@@ -369,25 +366,29 @@ By iteratively applying C-steps, $\det(\hat{\Sigma})$ strictly decreases until c
 ```mermaid
 sequenceDiagram
     autonumber
-    actor SensorBus as CAN Bus / Industrial SCADA
+    actor SensorBus as Industrial sensor bus
     participant Ingest as Telemetry Normalizer
-    participant Univariate as Univariate MAD Detector
-    participant RobustMCD as FastMCD Covariance Matrix
-    participant Metric as Mahalanobis Chi-Square Engine
-    participant Trip as SCADA Emergency Relay
+    participant Univariate as MAD Detector
 
     SensorBus->>Ingest: Stream Vector x_t in R^5 (P99 < 5ms)
     Ingest->>Univariate: Run 1D MAD Check per Sensor
     Univariate-->>Ingest: Passes (All 5 Sensors < 3.5 MAD)
-    
-    rect rgb(255, 240, 245)
-    Note over Ingest,Metric: Multivariate Correlation Evaluation
+```
+
+**Step 2: Evaluate multivariate correlation and trip**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Ingest as Telemetry Normalizer
+    participant Metric as Mahalanobis Engine
+    participant Trip as Emergency Relay
+
     Ingest->>Metric: Evaluate D_M^2 = (x - μ)^T Σ^(-1) (x - μ)
     Note over Metric: Uses Offline Fitted Robust FastMCD (μ_MCD, Σ_MCD)
     Metric->>Metric: Compute p-value = 1 - CDF_Chi2(D_M^2, df=5)
     Metric-->>Trip: D_M^2 = 342.8 > Chi2_crit (p < 10^-12)
     Trip->>Trip: Trigger Hardware Emergency Trip
-    end
 ```
 
 ### Comprehensive Technical Comparison Matrix

@@ -38,18 +38,37 @@ During a feature store migration, an engineer configured the feature ingestion s
 sequenceDiagram
     autonumber
     participant App as Loan Applications
-    participant Pipe as Unstandardized PCA Pipeline
-    participant RiskModel as XGBoost Scoring Engine
-    participant Underwriting as Loan Approval Engine
-    participant Audit as Quarterly Credit Loss Audit
+    participant Pipe as Unscaled PCA Pipeline
 
     App->>Pipe: Stream 450,000 loan applications
     Note over Pipe: annual_income_cents variance (10^13) dwarfs delinquency variance (10^0)
     Note over Pipe: Component 1 explains 99.8% of unscaled variance
     Note over Pipe: PCA prunes components 2 through 60 under the "95% variance rule"
-    Pipe->>RiskModel: Pass 1-dimensional projection (effectively unscaled income)
-    Note over RiskModel: Model blind to debt-to-income, missed payments, and revolving debt
+```
+
+**Step 2: The reduced features conceal credit risk**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Pipe as Unscaled PCA Pipeline
+    participant RiskModel as XGBoost Scoring Engine
+    participant Underwriting as Loan Approval Engine
+
+    Pipe->>RiskModel: Pass 1D projection dominated by income
+    Note over RiskModel: Debt-to-income, missed payments, and revolving debt are hidden
     RiskModel->>Underwriting: Approve high-income applicants with severe delinquency histories
+```
+
+**Step 3: Defaults expose the modeling failure**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Underwriting as Loan Approval Engine
+    participant App as Loan Applications
+    participant Audit as Credit Loss Audit
+
     Underwriting->>App: Disburse $140M in unsecured personal loans over 6 months
     Note over App: Default contagion strikes subprime cohort at 180 days past due
     Audit-->>Underwriting: Critical alert: Realized default rate surges from 2.1% to 14.8%
@@ -154,11 +173,17 @@ $$\lambda_1 \ge \lambda_2 \ge \dots \ge \lambda_k \ge \dots \ge \lambda_d \ge 0$
 
 ```mermaid
 flowchart TD
-    Cov["Covariance Matrix Sigma = (1/N) X^T X"] --> Eig["Eigen-Decomposition: Sigma * u = lambda * u"]
-    Eig --> Sort["Sort Eigenvalues: lambda_1 >= lambda_2 >= ... >= lambda_d"]
-    Sort --> SelectK["Select Top k Eigenvectors: U_k in R^(d x k)"]
-    SelectK --> Proj["Project Centered Data: Z = X * U_k in R^(N x k)"]
-    Proj --> Recon["Reconstruction: X_tilde = Z * U_k^T in R^(N x d)"]
+    Cov["Covariance Sigma = (1/N) X^T X"] --> Eig["Eigenvectors: Sigma u = lambda u"]
+    Eig --> Sort["Sort eigenvalues: lambda_1 >= ... >= lambda_d"]
+```
+
+**Step 2: Select components, project, and reconstruct**
+
+```mermaid
+flowchart TD
+    Sort["Descending eigenvalues"] --> SelectK["Select top k eigenvectors U_k"]
+    SelectK --> Proj["Project: Z = X U_k in R^(N x k)"]
+    Proj --> Recon["Reconstruct: X_tilde = Z U_k^T in R^(N x d)"]
 ```
 
 ---
@@ -248,14 +273,22 @@ Compare this directly to the spectral theorem eigendecomposition of symmetric ma
 ```mermaid
 sequenceDiagram
     autonumber
-    participant RAM as Input Matrix X (N x d)
-    participant Centering as In-Place Mean Centering
+    participant RAM as Input Matrix X
     participant SVD as Thin SVD Engine
-    participant Proj as Projection Output Z (N x k)
 
-    RAM->>Centering: X_centered = X - mean(X, axis=0)
-    Centering->>SVD: Compute Thin SVD: X_centered = U * S * V^T
+    RAM->>SVD: Center in place: X_c = X - mean(X, axis=0)
+    RAM->>SVD: Compute thin SVD: X_c = U * S * V^T
     Note over SVD: No X^T X multiplication -- Condition number preserved
+```
+
+**Step 2: Derive eigenvalues and project**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SVD as Thin SVD Engine
+    participant Proj as Projection Z
+
     Note over SVD: Eigenvalues: lambda_j = s_j^2 / N
     Note over SVD: Principal Directions = V[:, :k]
     SVD->>Proj: Projected Coordinates Z = U[:, :k] * S[:k]
@@ -393,25 +426,55 @@ $$y_k(x^*) = \langle v_k, \tilde{\Phi}(x^*) \rangle = \sum_{i=1}^N \alpha_i^{(k)
 
 ```mermaid
 flowchart TD
-    subgraph SVD_Pipeline ["Production Linear PCA (SVD Architecture)"]
-        RawX["Raw Feature Matrix X in R^(N x d)"] --> ZScore["StandardScaler: z = (x - mu) / sigma"]
-        ZScore --> CenteredX["Centered Matrix X_c (N x d)"]
-        CenteredX --> ThinSVD["Thin SVD: X_c = U * S * V^T"]
-        ThinSVD --> SingVals["Singular Values S = diag(s_1, ..., s_d)"]
-        SingVals --> CalcEVR["EVR_j = s_j^2 / sum(s^2)"]
-        CalcEVR --> ScreeCut{"Cumulative EVR >= tau (e.g. 0.95)?"}
-        ScreeCut --> PickK["Select top k components"]
-        PickK --> ProjMat["Projection: Z = X_c * V[:, :k] in R^(N x k)"]
-        ProjMat --> InverseRecon["Reconstruction: X_rec = Z * V[:, :k]^T + mu"]
-    end
+    RawX["Raw features X"] --> ZScore["Standardize: z = (x - mu) / sigma"]
+    ZScore --> CenteredX["Centered matrix X_c"]
+```
 
-    subgraph Kernel_Pipeline ["Kernel PCA (Non-Linear Architecture)"]
-        RawX2["Non-Convex Data X"] --> KernelComp["Compute Gram Matrix: K_ij = exp(-gamma ||x_i - x_j||^2)"]
-        KernelComp --> CenterK["Implicit Centering: K_tilde = K - 1_N*K - K*1_N + 1_N*K*1_N"]
-        CenterK --> EigK["Eigendecomposition: K_tilde * alpha = lambda * alpha"]
-        EigK --> NormAlpha["Normalize: alpha_k = alpha_k / sqrt(lambda_k)"]
-        NormAlpha --> NonLinProj["Non-Linear Projections Z_k = K_tilde * alpha_k"]
-    end
+**Step 2: Decompose the centered matrix**
+
+```mermaid
+flowchart TD
+    CenteredX["Centered matrix X_c"] --> ThinSVD["Thin SVD: X_c = U * S * V^T"]
+    ThinSVD --> EVR["EVR_j = s_j^2 / sum(s^2)"]
+```
+
+**Step 3: Choose the component count by cumulative explained variance**
+
+```mermaid
+flowchart TD
+    EVR["Explained variance ratios"] --> Cut{"Cumulative EVR >= tau (e.g. 0.95)?"}
+```
+
+**Step 4: Project and reconstruct with the selected components**
+
+```mermaid
+flowchart TD
+    Cut --> PickK["Select top k components"]
+    PickK --> Project["Z = X_c * V[:, :k]"]
+    Project --> Recon["X_rec = Z * V[:, :k]^T + mu"]
+```
+
+**Step 5: Build the RBF kernel matrix**
+
+```mermaid
+flowchart TD
+    RawX["Non-convex data X"] --> Gram["RBF kernel<br/>K_ij = exp(-gamma ||x_i - x_j||^2)"]
+```
+
+**Step 6: Center the kernel matrix**
+
+```mermaid
+flowchart TD
+    Gram["Kernel matrix K"] --> CenterK["K_tilde = H K H"]
+```
+
+**Step 7: Extract nonlinear kernel components**
+
+```mermaid
+flowchart TD
+    CenterK["Centered Gram matrix K_tilde"] --> EigK["K_tilde * alpha = lambda * alpha"]
+    EigK --> NormAlpha["Normalize alpha_k = alpha_k / sqrt(lambda_k)"]
+    NormAlpha --> NonLinProj["Project: Z_k = K_tilde * alpha_k"]
 ```
 
 ---

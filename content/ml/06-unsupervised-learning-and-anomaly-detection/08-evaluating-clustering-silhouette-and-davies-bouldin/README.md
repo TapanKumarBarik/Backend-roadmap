@@ -73,25 +73,35 @@ Cluster validation metrics fall into two distinct mathematical categories based 
 
 ```mermaid
 flowchart TD
-    subgraph ValidationTaxonomy["Clustering Validation Taxonomy"]
-        Internal["Internal Validation Metrics<br/>(Unsupervised: No Ground Truth Labels)<br/>Evaluates intrinsic geometric compactness & separation"]
-        External["External Validation Metrics<br/>(Supervised: Ground Truth Labels Available)<br/>Measures agreement against benchmark gold-standard"]
-    end
+    Sil["Silhouette s<br/>Internal, no labels<br/>[-1, 1], higher better<br/>O(N^2) pairwise"]
+```
 
-    subgraph InternalFamily["Internal Metrics (Production Serving)"]
-        Sil["Silhouette Coefficient (s)<br/>[-1, +1] | Higher is better<br/>O(N^2) pairwise distances"]
-        DB["Davies-Bouldin Index (DB)<br/>[0, ∞) | Lower is better<br/>O(N * d + k^2) centroid distances"]
-        CH["Calinski-Harabasz (CH)<br/>[0, ∞) | Higher is better<br/>ANOVA F-statistic ratio"]
-    end
+**Step 2: Score centroid separation with Davies-Bouldin**
 
-    subgraph ExternalFamily["External Metrics (Benchmark R&D)"]
-        ARI["Adjusted Rand Index (ARI)<br/>[-1, +1] | Corrected for chance"]
-        NMI["Normalized Mutual Info (NMI)<br/>[0, 1] | Information-theoretic"]
-        VMeasure["V-Measure (Harmonic Mean)<br/>Homogeneity & Completeness"]
-    end
+```mermaid
+flowchart TD
+    DB["Davies-Bouldin index<br/>Internal, no labels<br/>[0, infinity), lower better<br/>O(N*d + k^2)"]
+```
 
-    Internal --> InternalFamily
-    External --> ExternalFamily
+**Step 3: Compare within- and between-cluster variance**
+
+```mermaid
+flowchart TD
+    CH["Calinski-Harabasz<br/>Internal, no labels<br/>[0, infinity), higher better<br/>ANOVA F-ratio"]
+```
+
+**Step 4: Compare pair agreement and information with labels**
+
+```mermaid
+flowchart TD
+    ARI["Adjusted Rand Index<br/>Pairwise counts<br/>[-1, 1], chance-corrected"]
+```
+
+**Step 5: Measure shared information**
+
+```mermaid
+flowchart TD
+    NMI["Normalized Mutual Info<br/>Information-theoretic<br/>[0, 1]"]
 ```
 
 ### The Fundamental Mathematical Duality: Compactness vs Separation
@@ -290,13 +300,11 @@ $$\boxed{CH = \frac{\text{SSB} / (k - 1)}{\text{SSW} / (N - k)} = \frac{\text{SS
 
 When benchmarking clustering algorithms on labeled datasets or synthetic ground truth, we measure agreement between predicted cluster assignments $K = \{k_1, \dots, k_r\}$ and true class labels $C = \{c_1, \dots, c_m\}$.
 
+**Step 6: Compare homogeneity and completeness**
+
 ```mermaid
-flowchart LR
-    subgraph ExternalMetrics["Supervised External Validation"]
-        PairBased["Pairwise Counting<br/>Adjusted Rand Index (ARI)<br/>Range: [-1, +1]"]
-        InfoTheoretic["Information-Theoretic<br/>Normalized Mutual Info (NMI)<br/>Range: [0, 1]"]
-        ConditionalEntropy["Conditional Entropy<br/>Homogeneity, Completeness, V-Measure<br/>Range: [0, 1]"]
-    end
+flowchart TD
+    VMeasure["V-Measure [0, 1]<br/>Conditional entropy<br/>Homogeneity and completeness"]
 ```
 
 ### 1. Adjusted Rand Index (ARI)
@@ -343,25 +351,29 @@ Rosenberg and Hirschberg (2007) formalized clustering evaluation using condition
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Engine as ML AutoML Pipeline
+    actor Engine as AutoML Pipeline
     participant Sweep as Cluster Sweep Engine (K=2 to 10)
-    participant FastMetrics as Centroid Metrics (DB & CH)
-    participant ExactMetrics as Pairwise Metric (Silhouette)
-    participant Registry as Model Selection Gate
+    participant FastMetrics as Centroid Metrics
 
     Engine->>Sweep: Fit K-Means across K in [2..10]
     Sweep->>FastMetrics: Compute DB Index & CH Index
     Note over FastMetrics: O(N * D + K^2) Scaling -> Very Fast!
     FastMetrics-->>Sweep: Candidate K in {3, 4, 6}
+```
 
-    rect rgb(240, 248, 255)
-    Note over Sweep,ExactMetrics: High-Fidelity Silhouette Validation
-    Sweep->>ExactMetrics: Subsample N=10,000 & Compute s(i)
+**Step 2: Validate candidates with silhouette and promote the best**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Engine as AutoML Pipeline
+    participant ExactMetrics as Silhouette Metric
+    participant Registry as Model Selection Gate
+
+    Engine->>ExactMetrics: Validate K={3,4,6}, sample N=10,000, compute s(i)
     Note over ExactMetrics: O(N^2 * D) Scaling
     ExactMetrics->>ExactMetrics: Evaluate Negative Silhouette Fractions
     ExactMetrics-->>Registry: K=4 achieves Mean s=0.58 with 0% negative bars
-    end
-
     Registry-->>Engine: Promote K=4 Model Artifact to Production
 ```
 

@@ -36,22 +36,60 @@ During an emergency central bank interest rate announcement, an anomalous data p
 sequenceDiagram
     autonumber
     participant Feed as Market Data Ticker
-    participant GMM as Hourly Volatility GMM Pipeline
-    participant Pricing as Black-Scholes PDE Pricing Engine
-    participant Book as FX Option Market-Making Book
-    participant Risk as Real-Time Enterprise Risk Guard
+    participant GMM as GMM Pipeline
 
     Feed->>GMM: Ingest hourly volatility smile with single outlier tick
     Note over GMM: Centroid mu_4 lands directly on isolated outlier point x_outlier
     Note over GMM: Component 4 shrinks variance around single point: det(Sigma_4) -> 0
+```
+
+**Step 2: The density becomes unbounded**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant GMM as GMM Pipeline
+
+    GMM->>GMM: Evaluate component at x_outlier
     Note over GMM: Gaussian probability density N(x_outlier | mu_4, Sigma_4) -> Infinity
-    Note over GMM: Log-likelihood explodes: Sigma_4 becomes singular / non-positive-definite
-    Note over GMM: Matrix inversion np.linalg.inv(Sigma_4) raises LinAlgError / produces NaNs
+    Note over GMM: Log-likelihood is unbounded as Sigma_4 becomes singular / non-positive-definite
+```
+
+**Step 3: Numerical failure corrupts the pricing output**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant GMM as GMM Pipeline
+    participant Pricing as Pricing Engine
+
+    GMM->>GMM: Invert singular Sigma_4
+    Note over GMM: np.linalg.inv raises LinAlgError or produces NaNs
     GMM->>Pricing: Publish corrupted volatility surface containing NaN parameters
+```
+
+**Step 4: Observe downstream market impact**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Pricing as Pricing Engine
+    participant Book as FX Option Market-Making Book
+
     Note over Pricing: Option delta calculations evaluate to NaN
     Pricing->>Book: Default fallback: Delta-hedge trades suppressed for 35 minutes
     Note over Book: Currency market moves 180 basis points unhedged during central bank speech
-    Risk-->>Book: Emergency kill-switch: Forced market liquidation at wide spreads
+```
+
+**Step 5: The risk guard liquidates the exposed book**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Risk as Real-Time Risk Guard
+    participant Book as FX Option Market-Making Book
+
+    Risk-->>Book: Emergency kill-switch forces liquidation at wide spreads
     Note over Risk: Post-liquidation realized loss: $4,520,000
 ```
 
@@ -94,11 +132,9 @@ Let $X = \{x_1, x_2, \dots, x_N\} \subset \mathbb{R}^d$ be a set of $N$ independ
 
 ```mermaid
 flowchart TD
-    subgraph GenerativeProcess ["Generative Model Formulation"]
-        Pi["Mixing Proportions pi in Delta^(K-1)"] --> Z["Latent Indicator z_i ~ Categorical(pi)"]
-        Params["Parameters (mu_k, Sigma_k)"] --> X["Observed Sample x_i ~ N(mu_z, Sigma_z)"]
-        Z --> X
-    end
+    Pi["Mixing weights pi in Delta^(K-1)"] --> Z["z_i ~ Categorical(pi)"]
+    Params["Parameters (mu_k, Sigma_k)"] --> X["x_i ~ N(mu_z, Sigma_z)"]
+    Z --> X
 ```
 
 ### 1.1 The Marginal Likelihood
@@ -263,9 +299,9 @@ The geometric shape, orientation, and parameter capacity of a GMM depend on the 
 ```
 
 ```mermaid
-flowchart LR
-    Spherical["Spherical<br>Sigma_k = sigma_k^2 * I"] -->|Relax isotropy| Diagonal["Diagonal<br>Sigma_k = diag(s_1^2, ..., s_d^2)"]
-    Diagonal -->|Relax axis-alignment| Full["Full<br>Sigma_k = arbitrary PSD"]
+flowchart TD
+    Spherical["Spherical<br>Sigma_k = sigma_k^2 I"] -->|Relax isotropy| Diagonal["Diagonal<br>Sigma_k = diag(s_j^2)"]
+    Diagonal -->|Relax axis alignment| Full["Full<br>Sigma_k is arbitrary PSD"]
     Full -->|Share across clusters| Tied["Tied<br>Sigma_k = Sigma_common"]
 ```
 
@@ -337,32 +373,60 @@ $$\text{AIC} = -2 \ln \hat{L} + 2 p$$
 
 ```mermaid
 flowchart TD
-    subgraph Initialization ["Initialization Phase"]
-        RawX["Input Data X in R^(N x d)"] --> KM["Run K-Means++ to Seed mu_k"]
-        KM --> InitPi["pi_k = 1 / K (Uniform)"]
-        KM --> InitCov["Sigma_k = Empirical Covariance of Assigned K-Means Points"]
-    end
+    RawX["Input X in R^(N x d)"] --> KM["K-Means++ seeds mu_k"]
+    KM --> InitPi["Initialize pi_k = 1 / K"]
+    KM --> InitCov["Initialize Sigma_k from assigned-point covariance"]
+```
 
-    subgraph EMLoop ["Iterative EM Optimization Loop"]
-        InitCov --> EStep["E-Step: Compute Log-Probabilities via Cholesky Decomposition"]
-        EStep --> LogSumExp["Apply Log-Sum-Exp Trick for Stable Posterior Responsibilities gamma_ik"]
-        LogSumExp --> CheckUnderflow["Check: gamma_ik normalized across K"]
-        CheckUnderflow --> MStep["M-Step: Update Effective Point Counts N_k = sum(gamma_ik)"]
-        MStep --> UpdatePi["pi_k = N_k / N"]
-        MStep --> UpdateMu["mu_k = (1 / N_k) * sum(gamma_ik * x_i)"]
-        MStep --> UpdateSigma["Sigma_k = (1 / N_k) * sum(gamma_ik * (x_i - mu_k)(x_i - mu_k)^T)"]
-        UpdateSigma --> RidgeReg["Apply Ridge Regularization: Sigma_k += eps * I"]
-        RidgeReg --> EvalLL["Compute Incomplete Log-Likelihood: ln p(X | theta)"]
-        EvalLL --> Convergence{"|LL^(t+1) - LL^(t)| < tol OR t >= max_iter ?"}
-        Convergence -- No --> EStep
-        Convergence -- Yes --> FinalModel["Converged Mixture Model theta*"]
-    end
+**Step 2: Compute responsibilities in the E-step**
 
-    subgraph Inference ["Downstream Inference & Diagnostics"]
-        FinalModel --> PredictProba["Soft Predict Proba: Responsibilities gamma(x)"]
-        FinalModel --> AnomalyScore["Log-Density p(x) for Anomaly Scoring"]
-        FinalModel --> ComputeBIC["Compute AIC and BIC for Model Selection"]
-    end
+```mermaid
+flowchart TD
+    Params["Current parameters theta"] --> LogProb["Compute log probabilities with Cholesky"]
+    LogProb --> LSE["Apply Log-Sum-Exp for stable gamma_ik"]
+    LSE --> Normalize["Check gamma_ik sums to 1 across K"]
+```
+
+**Step 3: Update mixture parameters in the M-step**
+
+```mermaid
+flowchart TD
+    Gamma["Responsibilities gamma_ik"] --> Counts["N_k = sum_i gamma_ik"]
+    Counts --> Pi["pi_k = N_k / N"]
+    Counts --> Mu["mu_k = (1 / N_k)<br/>sum_i gamma_ik * x_i"]
+```
+
+**Step 4: Regularize each covariance update**
+
+```mermaid
+flowchart TD
+    Counts["N_k = sum_i gamma_ik"] --> Sigma["Sigma_k = (1 / N_k) sum_i gamma_ik<br/>(x_i - mu_k)<br/>(x_i - mu_k)^T"]
+    Sigma --> Ridge["Regularize: Sigma_k += eps * I"]
+```
+
+**Step 5: Compute the current log-likelihood**
+
+```mermaid
+flowchart TD
+    Ridge["Regularized covariance"] --> LL["Compute LL = ln p(X | theta)"]
+```
+
+**Step 6: Continue EM or accept the fitted model**
+
+```mermaid
+flowchart TD
+    LL["Current log-likelihood"] --> Converged{"|LL(t+1) - LL(t)| < tol<br/>or t >= max_iter?"}
+    Converged -->|No| EStep["Continue at E-step"]
+    Converged -->|Yes| Model["Fitted theta*"]
+```
+
+**Step 7: Use the fitted mixture**
+
+```mermaid
+flowchart TD
+    Model["Fitted mixture theta*"] --> Predict["Soft assignments<br/>gamma(x)"]
+    Model --> Anomaly["Anomaly score<br/>log-density p(x)"]
+    Model --> Select["Model selection<br/>AIC and BIC"]
 ```
 
 ---

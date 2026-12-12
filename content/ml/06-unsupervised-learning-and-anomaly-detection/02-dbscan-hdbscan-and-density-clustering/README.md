@@ -35,23 +35,29 @@ On the Wednesday evening preceding Thanksgiving, flight arrivals peaked simultan
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Rider Mobile Apps
-    participant Pipeline as Geospatial DBSCAN Worker
-    participant Dispatcher as Dispatch Matching Engine
-    participant Drivers as 2,500 Queued Drivers
-    participant Operations as Airport Operations Control
+    participant Apps as Rider apps
+    participant DBSCAN as Geospatial worker
+    participant Dispatch as Dispatch engine
 
-    App->>Pipeline: Stream 12,000 GPS pings across Terminals 1, 2, and 3
-    Note over Pipeline: High passenger density at Terminal 1 Curbside (Density = High)
-    Note over Pipeline: High passenger density at Terminal 3 Rideshare Zone (Density = High)
-    Note over Pipeline: Slow-moving taxi line crawls along access road between T1 and T3
-    Note over Pipeline: Taxi GPS pings satisfy eps=45m condition along the connecting road
-    Note over Pipeline: DBSCAN chaining triggers: T1, T3, and 1.5-mile roadway merge into Cluster_0
-    Pipeline->>Dispatcher: Publish single monolithic Cluster_0 (3,800 riders)
-    Dispatcher->>Drivers: Route all drivers to centroid of Cluster_0 (Empty Highway Median)
-    Note over Drivers: 2,500 vehicles head to airport median -- access lanes gridlock
-    Note over App: Terminal 1 and Terminal 3 riders experience 45-minute wait times
-    Operations-->>Dispatcher: Alert: Highway Patrol shuts down airport access road -- 1.4M USD revenue loss
+    Apps->>DBSCAN: Send 12,000 GPS pings across three terminals
+    Note over DBSCAN: Taxi queue pings form an eps=45m bridge
+    Note over DBSCAN: Two hubs and 1.5-mile road merge into one cluster
+    DBSCAN->>Dispatch: Publish one cluster of 3,800 riders
+```
+
+**Step 2: Observe the dispatch and revenue impact**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Dispatch as Dispatch engine
+    participant Drivers as 2,500 drivers
+    participant Ops as Airport operations
+
+    Dispatch->>Drivers: Route to cluster centroid on highway median
+    Note over Drivers: Access lanes gridlock
+    Ops-->>Dispatch: Road closure alert
+    Note over Dispatch: 45-minute waits, 1.4M USD revenue loss
 ```
 
 ### Root Cause Analysis
@@ -88,16 +94,18 @@ Noise Point        |N_eps(p)| < MinPts AND forall q in Core: p not in N_eps(q) B
 ```
 
 ```mermaid
-flowchart LR
-    subgraph CoreCluster ["Core Point Neighborhood"]
-        C(("Core Point p<br>|N_eps| >= MinPts"))
-        C --- B1(("Border Point b<br>|N_eps| < MinPts"))
-        C --- C2(("Core Point q"))
-    end
+flowchart TD
+    Neighbors{"|N_eps(p)| >= MinPts?"} -->|Yes| Core["Core point"]
+    Neighbors -->|No| Other["Non-core point"]
+```
 
-    subgraph NoiseRegion ["Noise Region"]
-        N1(("Noise Point n<br>Unreachable"))
-    end
+**Step 2: Separate border points from noise**
+
+```mermaid
+flowchart TD
+    Other["Non-core point"] --> Reachable{"Within a core point's eps-neighborhood?"}
+    Reachable -->|Yes| Border["Border point"]
+    Reachable -->|No| Noise["Noise point"]
 ```
 
 ### 1.1 Fundamental Definitions
@@ -218,13 +226,24 @@ Published in 2013 by Ricardo Campello, Davoud Moulavi, and Jörg Sander, **HDBSC
 
 ```mermaid
 flowchart TD
-    Raw["Data X in R^(N x d)"] --> CoreDist["1. Compute Core Distances core_k(x)"]
-    CoreDist --> MReach["2. Mutual Reachability Distance: d_mreach-k(a, b)"]
-    MReach --> MST["3. Build Minimum Spanning Tree (MST)"]
-    MST --> Dendro["4. Convert MST into Full Condensed Hierarchy"]
-    Dendro --> TreeCond["5. Condense Tree based on min_cluster_size"]
-    TreeCond --> Stability["6. Calculate Cluster Stability: sum(lambda_p - lambda_birth)"]
-    Stability --> OptClusters["7. Optimal Flat Clusters Selected (Excess of Mass)"]
+    Data["Data X"] --> Core["Compute core_k(x)"]
+    Core --> Reach["Compute mutual reachability"]
+```
+
+**Step 2: Build and condense the hierarchy**
+
+```mermaid
+flowchart TD
+    Reach["Mutual reachability distances"] --> MST["Build minimum spanning tree"]
+    MST --> Tree["Build hierarchy and condense by min_cluster_size"]
+```
+
+**Step 3: Select persistent clusters**
+
+```mermaid
+flowchart TD
+    Tree["Condensed hierarchy"] --> Stability["Calculate cluster stability"]
+    Stability --> Select["Select clusters by excess of mass"]
 ```
 
 ### 4.1 Core Distance and Mutual Reachability Distance
@@ -330,35 +349,61 @@ This allows HDBSCAN to select dense, tightly wound clusters at high $\lambda$ in
 
 ```mermaid
 flowchart TD
-    subgraph InputPhase ["Input & Indexing"]
-        RawX["Input Points X in R^(N x d)"] --> TreeIndex["Build Spatial Index (KD-Tree / BallTree)"]
-    end
+    Data["Input points X"] --> Index["Build KD-tree / BallTree"]
+    Index --> Query["Query N_eps(p) for each point"]
+```
 
-    subgraph CoreCalc ["Neighborhood Expansion"]
-        TreeIndex --> QueryK["Query N_eps(p) for all p"]
-        QueryK --> Classify{"|N_eps(p)| >= MinPts ?"}
-        Classify -- Yes --> MarkCore["Mark p as CORE"]
-        Classify -- No --> MarkUnk["Mark p as UNCLASSIFIED"]
-    end
+**Step 2: Mark core and unclassified points**
 
-    subgraph ClusterGrowth ["Vectorized BFS Cluster Expansion"]
-        MarkCore --> PickSeed["Select Unvisited Core Point c"]
-        PickSeed --> InitCluster["Assign new Cluster_ID to c"]
-        InitCluster --> Queue["Push N_eps(c) into BFS Queue Q"]
-        Queue --> PopPoint{"Is Q Empty?"}
-        PopPoint -- No --> PopP["Pop point q from Q"]
-        PopP --> CheckVisited{"Already Visited?"}
-        CheckVisited -- Yes --> PopPoint
-        CheckVisited -- No --> MarkVis["Mark q as Visited"]
-        MarkVis --> AssignCluster["Assign q to Cluster_ID"]
-        AssignCluster --> IsQCore{"Is q a CORE point?"}
-        IsQCore -- Yes --> MergeQueue["Append N_eps(q) to Queue Q"]
-        MergeQueue --> PopPoint
-        IsQCore -- No --> PopPoint
-        PopPoint -- Yes --> NextCluster{"Any Unvisited Core Points Remaining?"}
-        NextCluster -- Yes --> PickSeed
-        NextCluster -- No --> FinalizeNoise["Assign remaining unassigned points as NOISE (-1)"]
-    end
+```mermaid
+flowchart TD
+    Query["Neighborhood N_eps(p)"] --> Core{"|N_eps(p)| >= MinPts?"}
+    Core -->|Yes| MarkCore["Mark as core"]
+    Core -->|No| Unknown["Mark unclassified"]
+```
+
+**Step 3: Seed each cluster**
+
+```mermaid
+flowchart TD
+    Seed["Choose unvisited core c"] --> Start["Assign new cluster ID"]
+    Start --> Queue["Queue N_eps(c)"]
+```
+
+**Step 4: Process each queued point once**
+
+```mermaid
+flowchart TD
+    Queue --> Pop["Pop candidate q"]
+    Pop --> Visited{"Already visited?"}
+    Visited -->|Yes| Skip["Skip candidate"]
+    Visited -->|No| Assign["Mark visited and assign cluster"]
+```
+
+**Step 5: Expand neighborhoods of core points**
+
+```mermaid
+flowchart TD
+    Assigned["Assigned candidate q"] --> Core{"Is q a core point?"}
+    Core -->|Yes| Expand["Append N_eps(q) to queue"]
+    Core -->|No| Border["Keep as border point"]
+```
+
+**Step 6: Finish expanding the current cluster**
+
+```mermaid
+flowchart TD
+    Empty{"Queue empty?"} -->|No| Repeat["Process next candidate"]
+    Empty -->|Yes| Done["Current cluster is complete"]
+```
+
+**Step 7: Start another cluster or label remaining noise**
+
+```mermaid
+flowchart TD
+    Done["All clusters expanded"] --> Next{"Unvisited core remains?"}
+    Next -->|Yes| Seed["Start next cluster"]
+    Next -->|No| Noise["Mark remaining points noise (-1)"]
 ```
 
 ---

@@ -33,26 +33,31 @@ The feature engineering stage output a clean matrix of $N = 100,000$ customer pr
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Airflow as Airflow Orchestrator
-    participant Worker as AWS ECS Batch Worker (64GB RAM)
-    participant Kernel as Linux Kernel OOM Killer
-    participant DB as Production Risk Database
-    participant Exec as Monday Morning Trading Engine
+    participant Airflow as Orchestrator
+    participant Worker as ECS worker, 64GB RAM
+    participant Kernel as Linux kernel
 
-    Airflow->>Worker: Dispatch Weekly KYC Segmentation (N=100,000)
-    Note over Worker: Feature engineering succeeds (100,000 x 32 float64 = 25.6 MB)
-    Worker->>Worker: Call AgglomerativeClustering(linkage='ward')
-    Note over Worker: Allocating N x N condensed distance matrix: 100,000*(99,999)/2 floats
-    Note over Worker: Distance matrix requires ~37.25 GB raw memory
-    Note over Worker: Priority queue and Lance-Williams update structures allocate additional 35 GB
-    Note over Worker: Total memory consumption hits 72.25 GB (Exceeds 64 GB container limit)
-    Worker->>Kernel: Request additional heap memory page
-    Kernel-->>Worker: SIGKILL (Linux Out-Of-Memory Killer invoked)
-    Note over Worker: Container terminates abruptly with Exit Code 137
-    Airflow->>Worker: Retry task (Attempts 2 and 3 fail identically over 6 hours)
-    Worker--xDB: KYC Risk tiers missing for weekly portfolio rebalancing
-    Exec-->>Airflow: Monday 09:30 EST market open: 100,000 trading accounts frozen
-    Note over Exec: $850,000 liquidated in defensive compliance holds and client slippage
+    Airflow->>Worker: Cluster 100,000 profiles
+    Note over Worker: 32 features use 25.6MB
+    Worker->>Worker: Start Ward agglomeration
+    Note over Worker: Distances need 37.25GB, structures add 35GB
+    Worker->>Kernel: Request memory beyond 64GB
+    Kernel-->>Worker: SIGKILL, exit 137
+```
+
+**Step 2: Observe failed retries and business impact**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Airflow as Orchestrator
+    participant Worker as Batch worker
+    participant Exec as Trading engine
+
+    Airflow->>Worker: Retry twice over six hours
+    Worker--xExec: KYC tiers unavailable
+    Exec->>Exec: Freeze 100,000 accounts at market open
+    Note over Exec: $850,000 lost to defensive holds and slippage
 ```
 
 ### Root Cause Analysis
@@ -91,16 +96,24 @@ Divisive        Top-Down     1 macro root cluster      N singleton clusters   O(
 
 ```mermaid
 flowchart TD
-    subgraph Agglomerative ["Agglomerative (Bottom-Up)"]
-        A1["{x1}"] & A2["{x2}"] & A3["{x3}"] & A4["{x4}"] -->|Successive Merges| A12["{x1, x2}"] & A34["{x3, x4}"]
-        A12 & A34 -->|Final Merge| ARoot["{x1, x2, x3, x4}"]
-    end
+    X1["{x1}"] --> C12["{x1,x2}"]
+    X2["{x2}"] --> C12
+    X3["{x3}"] --> C34["{x3,x4}"]
+    X4["{x4}"] --> C34
+    C12 --> Root["{x1,x2,x3,x4}"]
+    C34 --> Root
+```
 
-    subgraph Divisive ["Divisive (Top-Down)"]
-        DRoot["{x1, x2, x3, x4}"] -->|Recursive Bi-Partition| D12["{x1, x2}"] & D34["{x3, x4}"]
-        D12 --> D1["{x1}"] & D2["{x2}"]
-        D34 --> D3["{x3}"] & D4["{x4}"]
-    end
+**Step 2: Divisive clustering splits from the root**
+
+```mermaid
+flowchart TD
+    Root["All observations"] --> C12["First subset"]
+    Root --> C34["Second subset"]
+    C12 --> X1["{x1}"]
+    C12 --> X2["{x2}"]
+    C34 --> X3["{x3}"]
+    C34 --> X4["{x4}"]
 ```
 
 ### 1.1 Agglomerative (Bottom-Up)
@@ -893,12 +906,25 @@ $$\frac{2 \times 10^6 \times 1.999999 \times 10^6}{2} \approx 2 \times 10^{12} \
 This makes direct agglomeration impossible. The solution requires a **three-stage multi-resolution hierarchical pipeline**:
 
 ```mermaid
-flowchart LR
-    Raw["2M Raw Embeddings"] --> BIRCH["Stage 1: Streaming BIRCH CF-Tree O(N)"]
-    BIRCH --> Micro["1,000 Micro-Centroids (LS, SS, N)"]
-    Micro --> Ward["Stage 2: Ward Agglomeration O(M^2)"]
-    Ward --> Tree["Multi-Scale Dendrogram Linkage Tree"]
-    Tree --> Query["Stage 3: Vector Quantizer / Routing Engine"]
+flowchart TD
+    Raw["2M raw embeddings"] --> BIRCH["Streaming BIRCH CF-tree<br/>O(N), O(B) memory"]
+    BIRCH --> Micro["1,000 summaries<br/>CF=(N, LS, SS)<br/>45s, under 500MB"]
+```
+
+**Step 2: Agglomerate the micro-clusters**
+
+```mermaid
+flowchart TD
+    Micro["1,000 weighted centroids"] --> Ward["Ward linkage, O(M^2)"]
+    Ward --> Tree["Dendrogram<br/>4MB, under 100ms"]
+```
+
+**Step 3: Route queries through the hierarchy**
+
+```mermaid
+flowchart TD
+    Tree["Macro dendrogram"] --> Leaves["Attach micro-cluster members"]
+    Leaves --> Query["Route query in O(log M)<br/>About 1.2ms"]
 ```
 
 1. **Stage 1: Streaming Online Micro-Clustering (BIRCH CF-Tree)**  

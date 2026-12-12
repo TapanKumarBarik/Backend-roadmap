@@ -74,27 +74,39 @@ Dimensionality reduction serves two distinct objectives in data engineering and 
 
 ```mermaid
 flowchart TD
-    subgraph DimRedTaxonomy["Dimensionality Reduction Paradigms"]
-        Linear["Linear Projection<br/>(Global Variance Preserving)"]
-        NonLinear["Non-Linear Manifold Learning<br/>(Local Neighborhood Preserving)"]
-    end
+    Linear["Linear projection<br/>Global variance"] --> PCA["PCA / SVD<br/>Y = X * W<br/>O(N * D^2 + D^3)"]
+    Linear --> ICA["ICA<br/>Non-Gaussian source separation"]
+```
 
-    subgraph LinearFamily["Linear Models"]
-        PCA["PCA / SVD<br/>Parametric: Y = X * W<br/>Exact O(N * D^2 + D^3)"]
-        ICA["Independent Component Analysis<br/>Non-Gaussian Blind Source Separation"]
-    end
+**Step 2: Compare nonlinear methods and transform support**
 
-    subgraph NonLinearFamily["Manifold Models"]
-        MetricMDS["Metric MDS / Isomap<br/>Geodesic Shortest Paths"]
-        tSNE["t-SNE (van der Maaten 2008)<br/>Non-Parametric: Optimizes Y directly<br/>Local Neighborhood Focus"]
-        UMAP["UMAP (McInnes 2018)<br/>Fuzzy Simplicial Sets<br/>Local + Semi-Global Balance"]
-    end
+```mermaid
+flowchart TD
+    NonLinear["Nonlinear methods"] --> MDS["Metric MDS / Isomap<br/>Geodesic paths"]
+    NonLinear --> TSNE["t-SNE<br/>Directly optimizes Y"]
+```
 
-    Linear --> LinearFamily
-    NonLinear --> NonLinearFamily
+**Step 3: UMAP preserves fuzzy neighborhoods**
 
-    tSNE -.->|"No natural out-of-sample operator"| NonParametricWarning["Cannot call .transform(X_new)<br/>Must re-optimize or train Parametric Proxy"]
-    UMAP -.->|"Approximate via Nearest Neighbors"| UMAPTransform["Supports .transform(X_new)<br/>via Graph Projection"]
+```mermaid
+flowchart TD
+    NonLinear["Nonlinear methods"] --> UMAP["UMAP<br/>Fuzzy simplicial sets<br/>Local and semi-global structure"]
+```
+
+**Step 4: t-SNE has no natural transform**
+
+```mermaid
+flowchart TD
+    TSNE["t-SNE"] --> NoTransform["No natural .transform(X_new)"]
+    NoTransform --> Refit["Re-optimize or use a parametric proxy"]
+```
+
+**Step 5: UMAP approximates transforms for new data**
+
+```mermaid
+flowchart TD
+    UMAP["UMAP"] --> Transform["Approximate .transform(X_new)"]
+    Transform --> Projection["Nearest-neighbor graph projection"]
 ```
 
 ### The Parametric vs Non-Parametric Divide
@@ -290,19 +302,20 @@ Introduced by Leland McInnes, John Healy, and James Melville in 2018, **Uniform 
 3. The manifold is locally homeomorphic to Euclidean space.
 
 ```mermaid
-flowchart LR
-    subgraph HighDimSpace["High-Dimensional Topological Graph"]
-        RawData["Input Points X in R^D"] --> KNN["Approximate KNN Graph<br/>(NN-Descent: O(N^1.14))"]
-        KNN --> LocalDist["Local Metric Scaling<br/>ρ_i (dist to 1st neighbor)<br/>σ_i (local scale)"]
-        LocalDist --> FuzzySimplicial["Fuzzy Simplicial Set<br/>p_{j|i} = exp(-(max(0, d - ρ))/σ)"]
-        FuzzySimplicial --> TConorm["Fuzzy Set Union (t-conorm)<br/>p_ij = p_{j|i} + p_{i|j} - p_{j|i} p_{i|j}"]
-    end
+flowchart TD
+    RawData["Points X in R^D"] --> KNN["Approximate KNN<br/>NN-Descent: O(N^1.14)"]
+    KNN --> Local["Local scales rho_i and sigma_i"]
+    Local --> Fuzzy["p_(j|i) = exp(-(max(0, d-rho_i))/sigma_i)"]
+```
 
-    subgraph LowDimOptimization["Low-Dimensional Stochastic Optimization"]
-        Init["Spectral Embedding Init<br/>(Normalized Laplacian)"] --> SGD["SGD with Negative Sampling<br/>Loss: Fuzzy Cross-Entropy"]
-        TConorm --> SGD
-        SGD --> Embedding["Final 2D Coordinates Y"]
-    end
+**Step 2: Combine fuzzy edges and optimize the embedding**
+
+```mermaid
+flowchart TD
+    Fuzzy["Directed fuzzy weights p_(j|i)"] --> Union["p_ij = p_(j|i) + p_(i|j)<br/>- p_(j|i) p_(i|j)"]
+    Init["Spectral init from normalized Laplacian"] --> SGD["SGD with negative sampling<br/>Fuzzy cross-entropy"]
+    Union --> SGD
+    SGD --> Embedding["Final 2D coordinates Y"]
 ```
 
 ### High-Dimensional Metric Approximation
@@ -352,39 +365,60 @@ This mathematical formulation reveals why UMAP maintains global structure superi
 
 ## 4. Architectural Comparison: t-SNE vs UMAP
 
+**Step 1: Prepare input and build t-SNE neighborhoods**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Data Engineer / Dashboard
-    participant Pre as Preprocessor (PCA/Scaling)
+    actor Client as Data Engineer
+    participant Pre as Preprocessor
     participant Engine as Manifold Learning Engine
-    participant Embed as 2D/3D Coordinate Output
 
     Client->>Pre: Send High-D Matrix X (N x D)
     Pre->>Pre: Standardize & Reduce (e.g. PCA to 50D)
-    
-    rect rgb(240, 248, 255)
-    Note over Pre,Engine: Flow A: t-SNE Execution
     Pre->>Engine: Run t-SNE (Perplexity=30)
     Engine->>Engine: Exact or QuadTree k-NN
-    Engine->>Engine: Solve Sigma via Binary Search
-    Engine->>Engine: Compute Pairwise P Matrix
-    Engine->>Engine: Run Gradient Descent (KL Divergence)
-    Engine-->>Embed: Non-parametric Coordinates Y
-    end
+```
 
-    rect rgb(255, 245, 238)
-    Note over Pre,Engine: Flow B: UMAP Execution
+**Step 2: Optimize and return t-SNE coordinates**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Engine as Manifold Learning Engine
+    actor Client as Data Engineer
+
+    Engine->>Engine: Solve Sigma and compute pairwise P
+    Engine->>Engine: Run Gradient Descent (KL Divergence)
+    Engine-->>Client: Non-parametric coordinates Y
+```
+
+**Step 3: Prepare input and build the UMAP graph**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client as Data Engineer
+    participant Pre as Preprocessor
+    participant Engine as Manifold Learning Engine
+
+    Client->>Pre: Send High-D Matrix X (N x D)
+    Pre->>Pre: Standardize and reduce (e.g. PCA to 50D)
     Pre->>Engine: Run UMAP (n_neighbors=15, min_dist=0.1)
     Engine->>Engine: Build Approx KNN via PyNNDescent (O(N^1.14))
-    Engine->>Engine: Compute Local Sigma & Rho metrics
-    Engine->>Engine: Fuzzy Simplicial Set Union (t-conorm)
-    Engine->>Engine: Spectral Laplacian Initialization
-    Engine->>Engine: SGD with Negative Sampling (Cross-Entropy)
-    Engine-->>Embed: Graph-Projected Coordinates Y
-    end
+```
 
-    Embed-->>Client: Render 2D Scatterplot
+**Step 4: Optimize and return UMAP coordinates**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Engine as Manifold Learning Engine
+    actor Client as Data Engineer
+
+    Engine->>Engine: Compute local sigma, rho, and fuzzy union
+    Engine->>Engine: Spectral initialization and SGD with negative sampling
+    Engine-->>Client: Graph-projected coordinates Y
 ```
 
 ### Comprehensive Technical Comparison Matrix
@@ -741,20 +775,21 @@ To maintain sub-15ms interactive visualization SLAs while preserving topological
 
 ```mermaid
 flowchart TD
-    subgraph OfflineBatch["Offline Training Pipeline (Weekly)"]
-        RawDataLake["Data Lake: 10M Historical Profiles"] --> Downsample["Stratified Sampling (100k)"]
-        Downsample --> FitUMAP["Fit UMAP Topology Graph"]
-        FitUMAP --> TrainEncoder["Train Parametric MLP Encoder<br/>Loss: UMAP Fuzzy Cross-Entropy"]
-        TrainEncoder --> ExportONNX["Export ONNX Runtime Model (3.2 MB)"]
-    end
+    RawDataLake["Weekly data lake<br/>10M historical profiles"] --> Sample["Stratified sample: 100k"]
+    Sample --> FitUMAP["Fit UMAP topology graph"]
+    FitUMAP --> Train["Train parametric MLP<br/>UMAP fuzzy cross-entropy"]
+    Train --> Export["Export ONNX model: 3.2 MB"]
+```
 
-    subgraph RealTimeServing["Real-Time Dashboard Serving (P99 < 12ms)"]
-        UserClick["User Requests Cohort Visualization (N=500k)"] --> StratifiedFilter["Client-Side / SQL Stratified Sampling (N=5,000)"]
-        StratifiedFilter --> FastInference["ONNX Runtime Session: batch_run(X)"]
-        FastInference --> ReturnCoords["Return 2D (x, y) WebGL Payloads"]
-    end
+**Step 5: Serve sampled dashboard embeddings**
 
-    ExportONNX -.->|"Hot-Loaded into API Memory"| FastInference
+```mermaid
+flowchart TD
+    Export["ONNX model: 3.2 MB"] --> Load["Hot-load into API memory"]
+    Request["Visualization request: N=500k"] --> Sample["Stratified sample: N=5,000"]
+    Sample --> Inference["ONNX batch_run(X)<br/>P99 < 12 ms"]
+    Load --> Inference
+    Inference --> Return["Return 2D coordinates<br/>as WebGL payload"]
 ```
 
 By decoupling manifold estimation into an offline deep parametric encoder, online inference complexity collapsed from $O(N^2)$ to a batch matrix-vector multiplication $O(N_{\text{display}} \cdot d_{\text{model}})$, achieving a P99 response time of **11.4 milliseconds** for 5,000 rendered nodes.

@@ -70,19 +70,27 @@ Before formalizing algorithms, we must define the mathematical taxonomy of anoma
 
 ```mermaid
 flowchart TD
-    subgraph AnomalyTaxonomy["Anomaly Detection Taxonomy"]
-        Supervised["Supervised Detection<br/>(Extreme Class Imbalance: < 0.1%)<br/>Focal Loss, XGBoost, PR-AUC"]
-        SemiSupervised["Semi-Supervised / Novelty Detection<br/>(Trained ONLY on Clean Nominal Data)<br/>One-Class SVM, Autoencoders"]
-        Unsupervised["Unsupervised / Outlier Detection<br/>(No Labels, Contaminated Training Set)<br/>Isolation Forest, Local Outlier Factor"]
-    end
+    Data["Labeled training data"] --> Supervised["Supervised detection"]
+    Supervised --> Imbalance["Rare positives: < 0.1%"]
+    Imbalance --> Methods["Focal loss, XGBoost, PR-AUC"]
+```
 
-    subgraph ProblemRegimes["Operational Regimes"]
-        Outlier["Outlier Detection<br/>Contaminated Training Data (X contains anomalies)<br/>Goal: Detect anomalies present in current dataset"]
-        Novelty["Novelty Detection<br/>Clean Baseline Data (X_clean has zero anomalies)<br/>Goal: Detect if incoming stream point x* is novel"]
-    end
+**Step 2: Detect outliers in a contaminated unlabeled set**
 
-    SemiSupervised --> Novelty
-    Unsupervised --> Outlier
+```mermaid
+flowchart TD
+    Data["No labels, anomalies may be present"] --> Outlier["Outlier detection"]
+    Outlier --> Goal["Find anomalies in the current dataset"]
+    Outlier --> Methods["Isolation Forest, Local Outlier Factor"]
+```
+
+**Step 3: Detect novel points against a clean baseline**
+
+```mermaid
+flowchart TD
+    Data["Clean nominal training data"] --> Novelty["Novelty detection"]
+    Novelty --> Goal["Flag novel incoming points x*"]
+    Novelty --> Methods["One-Class SVM, autoencoders"]
 ```
 
 ### The Three Operational Regimes
@@ -251,22 +259,16 @@ For standard subsample size $\psi = 256$, $h_{\text{max}} = \lceil \log_2(256) \
 Introduced by Bernhard Schölkopf et al. (2001), the **One-Class Support Vector Machine (OC-SVM)** extends support vector machines to the semi-supervised / novelty detection setting by mapping data into a high-dimensional feature space via a kernel function and finding a maximum-margin hyperplane that separates the data from the coordinate origin.
 
 ```mermaid
-flowchart LR
-    subgraph InputSpace["Input Space R^D"]
-        OriginInput["Origin (0,0)"]
-        NominalPoints["Nominal Cluster X"]
-    end
+flowchart TD
+    Origin["Input origin (0,0)"] --> MappedOrigin["RKHS origin 0"]
+    Nominal["Nominal cluster X in R^D"] -->|RBF feature map Phi(x)| Support["Support vectors in RKHS<br/>alpha_i > 0"]
+```
 
-    subgraph FeatureSpace["Reproducing Kernel Hilbert Space (RKHS) Φ(x)"]
-        OriginRKHS["Origin 0"]
-        Hyperplane["Separating Hyperplane: <w, Φ(x)> = ρ"]
-        Margin["Maximum Margin: ρ / ||w||"]
-        SupportVectors["Support Vectors (α_i > 0)"]
-    end
+**Step 2: Separate nominal points with a maximum-margin boundary**
 
-    NominalPoints -->|"Non-linear RBF Kernel Φ(x)"| SupportVectors
-    OriginInput --> OriginRKHS
-    Hyperplane --> Margin
+```mermaid
+flowchart TD
+    Hyperplane["Separating hyperplane<br/><w, Phi(x)> = rho"] --> Margin["Maximum margin<br/>rho / ||w||"]
 ```
 
 ### Primal Optimization Formulation
@@ -332,32 +334,42 @@ $$s_{\text{SVM}}(x^*) = \sum_{i=1}^N \alpha_i k(x_i, x^*) - \rho$$
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Pipeline as Ingestion Stream / Batch ETL
-    participant Pre as Preprocessor
-    participant IF as Isolation Forest (Subsampled)
-    participant OCSVM as One-Class SVM (Kernelized)
-    participant Alert as PagerDuty / Risk Engine
+    actor Pipeline as Ingestion / Batch ETL
+    participant IF as Isolation Forest
+    participant Alert as Risk Engine
 
-    Pipeline->>Pre: Send Telemetry Payload X (N=100k, D=50)
-    Pre->>Pre: Handle Missing Values & Sparse Features
-    
-    rect rgb(240, 248, 255)
-    Note over Pre,IF: Isolation Forest Pipeline (Linear Scaling)
-    Pre->>IF: Fit Ensemble (T=200, Subsample ψ=256)
+    Pipeline->>IF: Preprocess X (N=100k, D=50), handle missing and sparse values
+    Pipeline->>IF: Fit T=200 trees with subsample ψ=256
     IF->>IF: Construct 200 iTrees (Max Depth = 8)
+```
+
+**Step 2: Score points and emit alerts**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant IF as Isolation Forest
+    participant Alert as Risk Engine
+
     IF->>IF: Evaluate Average Path Length E(h(x))
     IF->>IF: Compute Anomaly Score s = 2^(-E(h)/c(256))
-    IF-->>Alert: Emit Scores in O(T * log ψ) time
-    end
+    IF-->>Alert: Emit scores in O(T * log ψ)
+```
 
-    rect rgb(255, 245, 238)
-    Note over Pre,OCSVM: One-Class SVM Pipeline (Quadratic Scaling)
-    Pre->>OCSVM: Fit Kernel SVM (Requires Strict Normalization)
-    OCSVM->>OCSVM: Compute N x N Kernel Gram Matrix (100k^2 = 10B entries)
-    Note over OCSVM: OOM Hazard / Compute Bottleneck!
-    OCSVM->>OCSVM: Solve Quadratic Program (SMO: O(N^2) to O(N^3))
-    OCSVM-->>Alert: Emit Distance to Margin
-    end
+**Step 2: Score telemetry with a One-Class SVM**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Pipeline as Ingestion / Batch ETL
+    participant OCSVM as One-Class SVM
+    participant Alert as Risk Engine
+
+    Pipeline->>OCSVM: Preprocess X (N=100k, D=50), strictly normalize
+    OCSVM->>OCSVM: Build Gram matrix N x N (10B entries)
+    Note over OCSVM: Memory and compute bottleneck risk
+    OCSVM->>OCSVM: Solve QP with SMO, O(N^2) to O(N^3)
+    OCSVM-->>Alert: Emit distance to margin
 ```
 
 ### Comprehensive Technical Comparison Matrix

@@ -37,22 +37,29 @@ During a scheduled pipeline modernization, an infrastructure engineer refactored
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Scheduler as Airflow Nightly Scheduler
-    participant BatchJob as Unscaled K-Means Container
-    participant KVStore as Redis Cluster Routing Cache
-    participant BidEngine as Real-Time Auction Bidders
-    participant FinOps as Financial Billing Audit
+    participant Scheduler as Nightly scheduler
+    participant Batch as K-Means batch job
+    participant Cache as Routing cache
 
-    Scheduler->>BatchJob: Trigger nightly advertiser tiering (N=250,000)
-    Note over BatchJob: Feature scale mismatch: Impressions (10^7) dominates CPC (1 USD)
-    Note over BatchJob: Random init places 4 centroids in dense long-tail outlier zone
-    Note over BatchJob: 3 centroids collapse into empty dead clusters -- high-budget spenders split arbitrarily
-    BatchJob->>KVStore: Publish corrupted Advertiser-to-Tier lookup table
-    KVStore->>BidEngine: Sync cluster IDs at 04:00 UTC
-    Note over BidEngine: Top-tier enterprise spenders classified as low-velocity SMBs
-    Note over BidEngine: 14,000 small SMB campaigns uncapped with hyper-aggressive bids
-    BidEngine->>FinOps: Spend burns 340% above daily targets within 9 hours
-    FinOps-->>Scheduler: Alert: Massive overdelivery on SMB accounts -- 1.2M USD credit write-down
+    Scheduler->>Batch: Tier 250,000 advertisers
+    Note over Batch: Unscaled impressions dominate CPC
+    Note over Batch: Random seeds leave empty clusters
+    Batch->>Cache: Publish corrupted tier lookup
+```
+
+**Step 2: Observe the downstream budget impact**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Cache as Routing cache
+    participant Bidders as Auction bidders
+    participant Finance as Billing audit
+
+    Cache->>Bidders: Sync corrupted cluster IDs
+    Note over Bidders: Enterprise and SMB tiers are misassigned
+    Bidders->>Finance: Spend reaches 340% of daily target
+    Note over Finance: 1.2M USD credit write-down
 ```
 
 ### Root Cause Analysis
@@ -191,13 +198,25 @@ Output: Initial centroid set C = {c_1, c_2, ..., c_K}
 
 ```mermaid
 flowchart TD
-    Start(["Input: Dataset X, Target K"]) --> InitFirst["Pick centroid c_1 uniformly at random from X"]
-    InitFirst --> CheckK{"Has |C| reached K?"}
-    CheckK -- Yes --> Done(["Initialize Lloyd Iterations with C"])
-    CheckK -- No --> CalcDist["For every x in X, compute D(x)^2 = min_{c in C} ||x - c||^2"]
-    CalcDist --> SampleProb["Sample c_next ~ P(x) = D(x)^2 / sum(D^2)"]
-    SampleProb --> AppendCentroid["C = C U {c_next}"]
-    AppendCentroid --> CheckK
+    Data["Dataset X, target K"] --> First["Choose c1 uniformly from X"]
+```
+
+**Step 2: Compute squared nearest-distance weights**
+
+```mermaid
+flowchart TD
+    Centers["Current centers C"] --> Distance["Compute D(x)^2=min_c ||x-c||^2"]
+    Distance --> Sample["Sample next center with prob. D(x)^2/sum(D^2)"]
+```
+
+**Step 3: Add centers until K is reached**
+
+```mermaid
+flowchart TD
+    Sample["Sample next center"] --> Add["Add center to C"]
+    Add --> Check{"Have K centers?"}
+    Check -->|No| Repeat["Repeat distance-weighted sampling"]
+    Check -->|Yes| Done["Initialize Lloyd iterations"]
 ```
 
 ### 2.2 Mathematical Intuition & Approximation Theorem
@@ -282,23 +301,17 @@ Standard Lloyd's algorithm requires a full pass over all $N$ observations in bot
 In 2010, D. Sculley introduced **Mini-Batch K-Means**, recasting clustering as an online stochastic gradient descent (SGD) problem.
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    participant RAM as Streaming Data Source
-    participant Batch as Mini-Batch Sampler (size b)
-    participant Centroids as Global Centroid Store M
-    participant Counts as Per-Centroid Sample Counter V
+flowchart TD
+    Batch["Draw mini-batch B of size b"] --> Assign["Assign each x to nearest centroid"]
+```
 
-    loop For each iteration t = 1 to T
-        RAM->>Batch: Draw random batch B of size b
-        Batch->>Centroids: Query nearest centroids for all x in B
-        Centroids-->>Batch: Return assignments c(x)
-        loop For each sample x in B
-            Batch->>Counts: Increment count: v_k = v_k + 1
-            Counts-->>Centroids: Compute learning rate eta = 1 / v_k
-            Batch->>Centroids: Update centroid: mu_k = (1 - eta)*mu_k + eta*x
-        end
-    end
+**Step 2: Update centroids with Robbins-Monro learning rates**
+
+```mermaid
+flowchart TD
+    Count["Increment cluster count v_k"] --> Rate["Set eta_k=1/v_k"]
+    Rate --> Update["mu_k=(1-eta_k)mu_k + eta_k*x"]
+    Update --> Next["Process next sample or batch"]
 ```
 
 ### 4.1 Stochastic Update Rule & Learning Rate
@@ -326,38 +339,43 @@ The end-to-end architecture of a production-grade K-Means engine includes initia
 
 ```mermaid
 flowchart TD
-    subgraph DataPrep ["Data Preprocessing Pipeline"]
-        RawData["Raw Continuous Matrix X"] --> Scaler["RobustScaler / StandardScaler"]
-        Scaler --> NormData["Scaled Matrix X_norm in R^(N x d)"]
-    end
+    Raw["Raw matrix X"] --> Scale["RobustScaler / StandardScaler"]
+    Scale --> Seed["K-Means++ initializes M^(0)"]
+```
 
-    subgraph Initialization ["K-Means++ Seeding Phase"]
-        NormData --> Seed1["c_1 ~ Uniform(X)"]
-        Seed1 --> DistComp["Compute D(x)^2 for all x"]
-        DistComp --> ProbPick["Sample c_k ~ D(x)^2 / sum(D^2)"]
-        ProbPick --> InitCheck{"k == K ?"}
-        InitCheck -- No --> DistComp
-        InitCheck -- Yes --> InitM["Centroids M^(0) Initialized"]
-    end
+**Step 2: Assign points and detect empty clusters**
 
-    subgraph LloydLoop ["Vectorized Lloyd Optimization Loop"]
-        InitM --> PairwiseDist["Compute Pairwise Squared Distances: ||X - M||^2"]
-        PairwiseDist --> EStep["E-Step: r_ik = argmin_k ||x_i - mu_k||^2"]
-        EStep --> DeadCheck{"Any Empty Cluster |S_k| == 0 ?"}
-        DeadCheck -- Yes --> Reseed["Re-seed Dead Centroid with Farthest Outlier"]
-        Reseed --> MStep
-        DeadCheck -- No --> MStep["M-Step: mu_k = mean(X[S_k])"]
-        MStep --> DeltaComp["Compute Centroid Shift: ||M^(t+1) - M^(t)||_F"]
-        DeltaComp --> TermCheck{"Shift < tol OR t >= max_iter ?"}
-        TermCheck -- No --> PairwiseDist
-        TermCheck -- Yes --> FinalCentroids["Converged Centroids M* & Labels"]
-    end
+```mermaid
+flowchart TD
+    Centers["Current centers M"] --> Dist["Compute pairwise squared distances"]
+    Dist --> Assign["Assign each point to nearest center"]
+    Assign --> Empty{"Any empty cluster?"}
+```
 
-    subgraph Evaluation ["Model Validation & Selection"]
-        FinalCentroids --> ComputeWCSS["Compute Final WCSS / Inertia"]
-        ComputeWCSS --> KneeAnalysis["Knee Point Chord Distance Analysis"]
-        KneeAnalysis --> ProdArtifact["Export Production Quantizer / Model"]
-    end
+**Step 3: Re-seed empty clusters or update centers**
+
+```mermaid
+flowchart TD
+    Empty{"Empty cluster?"} -->|Yes| Reseed["Re-seed with farthest point"]
+    Empty -->|No| Update["Set center to cluster mean"]
+```
+
+**Step 4: Iterate until centroid shift converges**
+
+```mermaid
+flowchart TD
+    Shift["Frobenius shift between centers"] --> Stop{"Shift < tol or max_iter?"}
+    Stop -->|No| Repeat["Repeat Lloyd iteration"]
+    Stop -->|Yes| Final["Converged centers and labels"]
+```
+
+**Step 5: Evaluate and export the selected model**
+
+```mermaid
+flowchart TD
+    Final["Final labels and centers"] --> WCSS["Compute WCSS / inertia"]
+    WCSS --> Knee["Select K with chord-distance knee"]
+    Knee --> Export["Export production quantizer"]
 ```
 
 ---

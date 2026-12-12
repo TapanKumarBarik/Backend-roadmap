@@ -12,36 +12,54 @@ Modern fintech, e-commerce, and SaaS platforms operate under a dual requirement:
 
 ```mermaid
 flowchart TD
-    subgraph BatchPlane["1. Enterprise Offline Training & Drift Sentinel (OLAP)"]
-        RawEvents["Raw Event Lakehouse<br/>(Transactions, Clickstream, Device Logs)"] --> RFMEngine["Feature Engineering: RFM + Telemetry<br/>Recency, Frequency, Monetary, Velocity, IP Churn"]
-        
-        RFMEngine --> SkewFix["Nonlinear Scaler Pipeline<br/>Yeo-Johnson Power Transform + RobustScaler"]
-        
-        SkewFix --> OutlierFilter["Pre-Cluster Cleansing<br/>Isolation Forest (contamination=0.01)<br/>Purges Fraud Spikes from Base Profiles"]
-        
-        OutlierFilter --> CleanTrainingData["Clean Historical Feature Matrix (N x D)"]
-        
-        subgraph DualModelFitting["Dual Statistical Learning Engines"]
-            CleanTrainingData --> GMM["Gaussian Mixture Model (K Components)<br/>Tied / Full Covariance + BIC Selection<br/>Produces Calibrated Cluster Responsibilities"]
-            CleanTrainingData --> IsoForest["Trained Isolation Forest & Robust MCD<br/>Global Anomaly Scoring Baseline"]
-        end
-        
-        GMM --> Registry["Model Registry & Feature Store (Feast / MLflow)<br/>Serialized Artifacts: Pipeline + Cluster Centroids"]
-        IsoForest --> Registry
-    end
+    RawEvents["Transactions, clickstream,<br/>and device logs"] --> RFM["RFM and telemetry features"]
+    RFM --> Scaling["Yeo-Johnson transform<br/>and RobustScaler"]
+```
 
-    subgraph StreamingPlane["2. Real-Time Online Inference Plane (Sub-15ms Gateway)"]
-        LiveEvent["Incoming Payment Request: {user_id, amount, velocity_1h, ip_risk}"] --> FeatureFetch["Online Store (Redis): Fetch Rolling User Baselines"]
-        FeatureFetch --> Vector["Assemble Feature Vector x in R^D"]
-        Registry -.->|Loaded in Memory| InferenceWorker["Inference Gateway Microservice"]
-        Vector --> InferenceWorker
-        
-        InferenceWorker --> AnomGate{"Anomaly Score s(x) >= 0.65?"}
-        AnomGate -->|"YES (Severe Anomaly)"| FraudAction["Trigger Fraud Intercept: Challenge MFA / Block<br/>Compute Attribution Vectors"]
-        AnomGate -->|"NO (Nominal)"| ClusterAssign["Compute Mahalanobis Distance to Centroids<br/>Assign Primary Persona + Soft Memberships"]
-        
-        ClusterAssign --> Engine["Real-Time Recommendation & Dynamic Routing"]
-    end
+**Step 2: Clean the batch profile matrix**
+
+```mermaid
+flowchart TD
+    Scaling["Scaled feature matrix"] --> Filter["Isolation Forest<br/>contamination = 0.01"]
+    Filter --> Clean["Remove fraud spikes<br/>Clean historical matrix X (N x D)"]
+```
+
+**Step 3: Fit and register both model families**
+
+```mermaid
+flowchart TD
+    Clean["Clean matrix X (N x D)"] --> GMM["GMM: K components<br/>Tied / Full covariance, BIC<br/>Calibrated memberships"]
+    Clean --> Baseline["Isolation Forest + Robust MCD<br/>Global anomaly baseline"]
+    GMM --> Registry["Feast / MLflow registry<br/>Pipeline and cluster centroids"]
+    Baseline --> Registry
+```
+
+**Step 4: Assemble online features and load models**
+
+```mermaid
+flowchart TD
+    Request["Payment: user_id, amount,<br/>velocity_1h, ip_risk"] --> Redis["Redis online store<br/>Fetch rolling user baselines"]
+    Redis --> Vector["Assemble x in R^D"]
+    Registry["Registered pipeline and models"] --> Worker["Inference gateway<br/>Sub-15ms target"]
+    Vector --> Worker
+```
+
+**Step 5: Score risk and route the request**
+
+```mermaid
+flowchart TD
+    Worker["Inference gateway"] --> Gate{"Anomaly score s(x) >= 0.65?"}
+    Gate -->|Yes| Fraud["Challenge MFA or block<br/>Compute attribution vectors"]
+    Gate -->|No| Assign["Nominal request"]
+```
+
+**Step 6: Assign a persona and recommendation for nominal requests**
+
+```mermaid
+flowchart TD
+    Assign["Nominal request"] --> Distance["Mahalanobis distance to centroids"]
+    Distance --> Persona["Primary persona<br/>and soft memberships"]
+    Persona --> Engine["Recommendations and dynamic routing"]
 ```
 
 ---
@@ -296,21 +314,39 @@ if __name__ == "__main__":
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as "Consumer Fintech Mobile App"
-    participant DB as "PostgreSQL Production DB"
-    participant Scheduler as "Airflow Batch Segmentation DAG"
-    participant CRM as "Marketing Automation Platform (Braze)"
-    participant Execs as "Executive Growth Committee"
+    participant App as Fintech mobile app
+    participant DB as PostgreSQL database
+    participant Scheduler as Batch segmentation DAG
 
-    Note over Scheduler: Nightly segmentation pipeline runs static K=5 GMM fitted 9 months prior
     App->>DB: Record user deposits, crypto swaps, and micro-loans
-    Scheduler->>Scheduler: Evaluate historical frozen GMM centroids
-    Note over Scheduler: Severe macro inflation causes user spend to migrate into higher nominal brackets
-    Scheduler->>CRM: Export 840,000 users as "Segment 1: Affluent High-Net-Worth VIPs"
-    CRM->>App: Blast \$100 concierge cashback vouchers and premium credit card offers
-    Note over App: 82% of recipients are actually low-income users experiencing high inflation costs
+    Scheduler->>Scheduler: Nightly run uses static K=5 GMM fitted 9 months ago
+    Note over Scheduler: Inflation shifts nominal spending upward
+```
+
+**Step 2: Mislabeling triggers ineffective campaigns**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Scheduler as Batch segmentation DAG
+    participant CRM as Marketing automation
+    participant App as Fintech mobile app
+
+    Scheduler->>CRM: Export 840,000 users as affluent VIPs
+    CRM->>App: Send \$100 cashback and premium card offers
+    Note over App: 82% are low-income users facing higher living costs
+```
+
+**Step 3: Audit discovers drift and halts campaigns**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Execs as Executive growth committee
+    participant Scheduler as Batch segmentation DAG
+
     Execs->>Execs: Quarterly review identifies $14.2M spent on cashback redemptions with 1.4% retention
-    Execs-->>Scheduler: HALT CAMPAIGNS: Centroid drift audit discovers catastrophic distribution shift
+    Execs-->>Scheduler: Halt campaigns after centroid drift audit finds distribution shift
 ```
 
 #### Incident Timeline & Root Cause Analysis
@@ -431,4 +467,3 @@ Relying solely on the global mean Silhouette Score $S = \frac{1}{N} \sum s(i)$ i
 4. **Downstream Business Stability Testing:** Evaluate bootstrap cluster stability across 5 random resamples using the Adjusted Rand Index (ARI). If retraining on $90\%$ data resamples yields $\text{ARI} < 0.85$, the cluster boundaries are mathematically unstable and unsuited for production deployment.
 
 </details>
-
