@@ -39,36 +39,53 @@ Today, Vision Transformers and their hierarchical descendants (Swin, EVA, DINOv2
 
 ## 1. ViT Mathematical Architecture & The Patch Embedding Pipeline
 
+**Step 1: Patchify the image and project each patch**
+
 ```mermaid
 flowchart TD
-    subgraph PatchifyPipeline["1. Patchification & Linear Projection"]
-        direction TB
-        RawImg["Raw Image: x in R^(H x W x C)"] --> Slice["Reshape into N Non-Overlapping Patches: (N, P^2 * C)"]
-        Slice --> LinProj["Linear Projection E in R^((P^2*C) x D)"]
-        LinProj --> PatchTokens["Patch Tokens: z_p in R^(N x D)"]
-    end
+    Image["Image x in R^(H x W x C)"] --> Patches["N non-overlapping patches, each P^2 * C"]
+    Patches --> Projection["Linear projection E in R^((P^2*C) x D)"]
+    Projection --> Tokens["Patch tokens z_p in R^(N x D)"]
+```
 
-    subgraph TokenPrep["2. Prepending [CLS] & Position Injection"]
-        direction TB
-        CLS["Learnable [CLS] Token: x_class in R^(1 x D)"] --> Cat["Concat: [x_class || z_p] in R^((N+1) x D)"]
-        PatchTokens --> Cat
-        Cat --> PosAdd["Add 1D Position Embeddings: E_pos in R^((N+1) x D)"]
-        PosAdd --> Z0["Embedded Token Sequence: z_0 in R^((N+1) x D)"]
-    end
+**Step 2: Add the class token and position embeddings**
 
-    subgraph TransformerEncoder["3. Standard Transformer Encoder Blocks (L Layers)"]
-        direction TB
-        Z0 --> PreLN1["LayerNorm"] --> MHSA["Multi-Head Self-Attention"] --> Res1["+ (Residual)"]
-        Res1 --> PreLN2["LayerNorm"] --> MLP["MLP Block (GELU)"] --> Res2["+ (Residual)"]
-        Res2 --> ZL["Final Latent Sequence: z_L"]
-    end
+```mermaid
+flowchart TD
+    CLS["Learnable x_class in R^(1 x D)"] --> Concat["[x_class || z_p] in R^((N+1) x D)"]
+    Tokens["Patch tokens z_p in R^(N x D)"] --> Concat
+    Concat --> Position["Add E_pos in R^((N+1) x D)"]
+    Position --> Z0["z_0 in R^((N+1) x D)"]
+```
 
-    subgraph ClassificationHead["4. Task Readout"]
-        ZL --> ClsSlice["Extract First Token: z_L^0 (CLS State)"]
-        ClsSlice --> HeadLN["LayerNorm"]
-        HeadLN --> LinearHead["Linear Classifier: R^D -> R^K"]
-        LinearHead --> ClassLogits["Class Probabilities: y_hat"]
-    end
+**Step 3: Apply pre-normalized self-attention**
+
+```mermaid
+flowchart TD
+    Z0["Input sequence z_0"] --> LN1["LayerNorm"]
+    LN1 --> MHSA["Multi-head self-attention"]
+    MHSA --> Res1["Residual add"]
+    Res1 --> AttnOut["Attention sublayer output"]
+```
+
+**Step 4: Apply the MLP sublayer and repeat L blocks**
+
+```mermaid
+flowchart TD
+    AttnOut["Attention sublayer output"] --> LN2["LayerNorm"]
+    LN2 --> MLP["MLP with GELU"]
+    MLP --> Res2["Residual add"]
+    Res2 --> ZL["Final sequence z_L after L blocks"]
+```
+
+**Step 5: Read out the class prediction**
+
+```mermaid
+flowchart TD
+    ZL["Final sequence z_L"] --> CLSState["First token z_L^0"]
+    CLSState --> LN["LayerNorm"]
+    LN --> Head["Linear classifier R^D -> R^K"]
+    Head --> Prediction["Class probabilities y_hat"]
 ```
 
 ### 1.1 The Patchification Operator
@@ -265,25 +282,33 @@ FINANCIAL LOSS: $2,150,000 in emergency fleet grounding and regulatory audits
 - **T+03:45 (Nov 04, 06:45 UTC):** 14 autonomous vehicles execute emergency "phantom braking" stops in the middle of active highways, detecting non-existent pedestrian obstacles in empty lanes. Three low-speed rear-end collisions occur.
 - **T+04:10 (Nov 04, 07:10 UTC):** Fleet operations issues an emergency safety freeze; all 420 active vehicles are ordered to pull over and disengage autonomous mode.
 
+**Step 1: Introduce padding artifacts at preprocessing**
+
 ```mermaid
 sequenceDiagram
-    participant Cam as 4K HDR Camera
-    participant Pre as Image Preprocessor
-    participant ViT as ViT-B/16 Perception Core
-    participant Post as 3D Bounding Box Head
-    participant Brake as Vehicle Motion Controller
+    participant Camera as Camera
+    participant Pre as Preprocessor
+    participant ViT as ViT-B/16
 
-    Cam->>Pre: Stream 16:9 4K Video Frame
-    Pre->>Pre: Naive Zero-Pad & Resize to 384x384 (Distorts Aspect Ratio)
-    Note over Pre: Black Letterbox Padding along top and bottom borders!
-    Pre->>ViT: Feed 384x384 Tensor (24x24 Patches)
-    Note over ViT: Hard Edge Discontinuity at Padding Boundary
-    Note over ViT: High-Frequency Fourier Artifacts in Boundary Patches
-    Note over ViT: Self-Attention couples Fog Noise with Letterbox Boundary!
-    ViT->>Post: Latent Embeddings (Corrupted Boundary Tokens)
-    Post-->>Brake: Pedestrian Detected at 12m Range (Confidence: 0.96)
-    Brake->>Brake: EMERGENCY MAXIMUM DECELERATION (-8.2 m/s^2)
-    Note over Brake: Phantom Collision on Empty Highway!
+    Camera->>Pre: Stream 16:9 4K frame
+    Pre->>Pre: Zero-pad and resize to 384x384
+    Note over Pre: Distorts ratio. Adds black top and bottom letterbox
+    Pre->>ViT: Send 384x384 tensor with 24x24 patches
+    Note over ViT: Hard edges create high-frequency Fourier artifacts. Self-attention couples fog noise to the boundary
+```
+
+**Step 2: Trace the corrupted tokens to false braking**
+
+```mermaid
+sequenceDiagram
+    participant ViT as ViT-B/16
+    participant Head as 3D bounding-box head
+    participant Brake as Vehicle controller
+
+    ViT->>Head: Latent embeddings contain corrupted boundary tokens
+    Head-->>Brake: Pedestrian at 12m with confidence 0.96
+    Brake->>Brake: Emergency deceleration at -8.2 m/s^2
+    Note over Brake: Phantom collision on an empty highway
 ```
 
 #### Root Cause Analysis

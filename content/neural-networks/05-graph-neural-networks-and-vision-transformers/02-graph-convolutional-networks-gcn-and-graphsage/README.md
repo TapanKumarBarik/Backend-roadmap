@@ -26,21 +26,23 @@ In 2016, Kipf & Welling published their seminal first-order Chebyshev approximat
 
 Yet, GCN retained a catastrophic vulnerability: it was strictly **transductive** and required **full-batch** training over the entire graph adjacency matrix simultaneously. In 2017, Hamilton et al. introduced **GraphSAGE (Sample and Aggregate)**, establishing inductive, mini-batch representation learning capable of scaling to web-scale networks (Pinterest, Uber, LinkedIn) via localized neighborhood sampling.
 
+**Step 1: Progress from spectral to local graph filters**
+
 ```mermaid
 flowchart TD
-    subgraph SpectralEvolution["Evolution of Graph Convolutions"]
-        direction TB
-        S1["Spectral Conv (Bruna 2013): O(N^3) Full Eigendecomposition"] --> S2["ChebNet (Defferrard 2016): O(K*M) K-th Order Chebyshev Polynomials"]
-        S2 --> S3["Kipf-Welling GCN (2016): O(M) First-Order Renormalized Local Filter"]
-    end
+    Spectral["Spectral conv (Bruna 2013): full eigendecomposition O(N^3)"]
+    Spectral --> Cheb["ChebNet (Defferrard 2016): K-order Chebyshev, O(K*M)"]
+    Cheb --> GCN["Kipf-Welling GCN (2016): first-order renormalized local filter, O(M)"]
+```
 
-    subgraph ScalabilityEvolution["Scaling to Industrial Graphs"]
-        direction TB
-        GCN_Limit["GCN Limitation: Transductive, Full-Batch O(N) GPU DRAM"] --> SAGE["GraphSAGE (Hamilton 2017): Inductive, Fixed-Budget Sampling"]
-        SAGE --> SAGE_Agg["Aggregators: Mean, Pooling, LSTM with O(B * S_1 * S_2) Mini-Batches"]
-    end
+**Step 2: Scale from full-batch GCN to sampled GraphSAGE**
 
-    S3 --> GCN_Limit
+```mermaid
+flowchart TD
+    Limit["GCN: transductive full-batch, O(N) GPU DRAM"]
+    Limit --> SAGE["GraphSAGE (Hamilton 2017): inductive fixed-budget sampling"]
+    SAGE --> Aggregators["Mean, pooling, or LSTM aggregators"]
+    Aggregators --> Batch["Mini-batch cost O(B * S_1 * S_2)"]
 ```
 
 This module unrolls the complete mathematical derivation of spectral convolutions from the Graph Fourier Transform down to Kipf-Welling's first-order approximation, contrasts transductive vs. inductive graph learning, analyzes neighborhood sampling dynamics, and constructs both models from scratch in production-grade PyTorch.
@@ -183,23 +185,19 @@ While Kipf-Welling GCN achieved state-of-the-art accuracy on transductive citati
 
 Hamilton, Ying, and Leskovec (NeurIPS 2017) solved this with **GraphSAGE (Sample and Aggregate)**.
 
+**Step 1: Sample and aggregate a two-hop neighborhood**
+
 ```mermaid
 flowchart TD
-    subgraph GraphSAGE_Forward["GraphSAGE 2-Hop Receptive Field"]
-        Target["Target Node v (Batch B)"]
-        Hop1["Sample S1 Neighbors uniformly: N_1(v)"]
-        Hop2["Sample S2 Neighbors uniformly: N_2(u) for each u in N_1(v)"]
-        
-        Hop2 -->|"Layer 1 Aggregation"| Hop1
-        Hop1 -->|"Layer 2 Aggregation"| Target
-    end
+    Samples["Target v in batch B<br/>Uniform S_1 sample N_1(v)<br/>Uniform S_2 sample N_2(u) for u in N_1(v)"]
+    Samples --> Aggregation["Layer 1 aggregates N_2(u) into N_1(v)<br/>Layer 2 aggregates N_1(v) into target v"]
+```
 
-    subgraph AggregatorOptions["Aggregator Architectures"]
-        direction TB
-        A1["Mean Aggregator: Concatenate h_v and Mean(h_u)"]
-        A2["Pooling Aggregator: Element-wise Max(ReLU(W_pool * h_u + b))"]
-        A3["LSTM Aggregator: Symmetric Random Permutation through LSTM Cell"]
-    end
+**Step 2: Choose a GraphSAGE aggregator**
+
+```mermaid
+flowchart TD
+    Options["Mean: concatenate h_v and mean(h_u)<br/>Pooling: element-wise max_u ReLU(W_pool * h_u + b)<br/>LSTM: symmetric random permutation through LSTM cell"]
 ```
 
 ### 3.1 Inductive Neighborhood Sampling
@@ -265,22 +263,32 @@ FINANCIAL LOSS: $1,840,000 in dropped transactions and redundant compute provisi
 - **T+00:35 (Nov 29, 00:36 EST):** Worker pods crash systematically with `CUDA out of memory: tried to allocate 28.4 GiB`. Autoscaling groups provision 120 emergency GPU nodes; new nodes crash immediately upon connecting to the graph store.
 - **T+02:45 (Nov 29, 02:46 EST):** SRE and ML platform teams roll back to a fallback cached matrix-factorization service. Normal traffic resumes, but over \$1.84M in cart checkout conversions are lost.
 
+**Step 1: Expand the cached recommendation neighborhood**
+
 ```mermaid
 sequenceDiagram
-    participant App as iOS / Web Client
-    participant API as Recs Gateway
-    participant Cluster as GCN Worker Fleet
-    participant Cache as Redis Graph Cache
+    participant App as Client
+    participant API as Recs API and Redis cache
+    participant Worker as GCN worker
 
-    App->>API: Fetch Recommendations for User U_8492
-    API->>Cache: Pull Subgraph for U_8492
-    Cache-->>Cluster: Subgraph: U_8492 interacted with "Deal of the Day" item
-    Note over Cluster: Deal of the Day item has degree d = 4,200,000 connections!
-    Cluster->>Cluster: Full 2-Hop Receptive Field Expansion
-    Note over Cluster: Layer 1: 4.2M neighbors. Layer 2: 120M nodes!
-    Cluster->>Cluster: PyTorch allocates 120M x 128 dim x 4 bytes = 61.4 GB
-    Cluster-->>API: FATAL: CUDA OOM / Worker Process Killed (Exit 137)
-    API-->>App: HTTP 504 Gateway Timeout (Empty Carousel)
+    App->>API: Get recommendations for U_8492
+    API->>Worker: Load cached subgraph for U_8492
+    Note over API: Redis subgraph includes a Deal of the Day item
+    Worker->>Worker: Expand full two-hop receptive field
+    Note over Worker: Item degree d = 4,200,000. Layer 1 has 4.2M neighbors and layer 2 reaches 120M nodes
+```
+
+**Step 2: Trace the allocation failure to the client**
+
+```mermaid
+sequenceDiagram
+    participant Worker as GCN worker
+    participant API as Recs API and Redis cache
+    participant App as Client
+
+    Worker->>Worker: Allocate 120M x 128 x 4 bytes = 61.4 GB
+    Worker-->>API: CUDA OOM and process killed with exit 137
+    API-->>App: HTTP 504 and empty carousel
 ```
 
 #### Root Cause Analysis

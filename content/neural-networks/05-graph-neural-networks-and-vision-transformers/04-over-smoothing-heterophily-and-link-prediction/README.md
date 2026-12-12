@@ -19,27 +19,34 @@ This pathology arises from three fundamental theoretical bottlenecks unique to n
 2. **Over-Squashing:** The volume of a node's receptive field expands exponentially ($\mathcal{O}(d^L)$), forcing information from millions of multi-hop vertices into a single fixed-size vector $\mathbf{h}_v \in \mathbb{R}^D$ across topological bottlenecks.
 3. **Heterophily Breakdown:** Standard GNNs assume **homophily** ("birds of a feather flock together"). When deployed on **heterophilic** graphs (where connected nodes have different classes, such as fraud rings or transaction bipartite networks), neighborhood averaging destroys class discriminability.
 
+**Step 1: Track over-smoothing**
+
 ```mermaid
 flowchart TD
-    subgraph OverSmoothingPathology["1. Over-Smoothing (Dirichlet Energy Collapse)"]
-        direction TB
-        L0["Layer 0: Rich Node Identity (High Variance)"] --> L2["Layer 2: Local Community Clustering"]
-        L2 --> L6["Layer 6+: h_v -> h_u (Stationary Subspace)"]
-        L6 --> ZeroEnergy["Dirichlet Energy E(H) -> 0 (Zero Distinguishability)"]
-    end
+    L0["Layer 0: rich node identity and high variance"]
+    L0 --> L2["Layer 2: local community clustering"]
+    L2 --> L6["Layer 6+: h_v -> h_u in a stationary subspace"]
+    L6 --> Energy["Dirichlet energy E(H) -> 0"]
+    Energy --> Lost["Node distinguishability vanishes"]
+```
 
-    subgraph OverSquashingPathology["2. Over-Squashing (Curvature Bottleneck)"]
-        direction TB
-        Tree["Exponential Neighborhood Growth: O(d^L) Nodes"] --> Neck["Topological Bridge / Neg Curvature Edge"]
-        Neck --> Bottleneck["Fixed Embedding Dimension R^D"]
-        Bottleneck --> Loss["Gradient Sensitivity ||dh_v/dx_u|| -> 0"]
-    end
+**Step 2: Trace over-squashing**
 
-    subgraph HeterophilyPathology["3. Heterophily (Class Mixing)"]
-        direction TB
-        HeteroGraph["Heterophilic Edge: Fraudster <-> Legitimate User"] --> AvgFilter["Low-Pass Averaging Filter"]
-        AvgFilter --> Corrupted["Mule Account Mimics Clean User Features"]
-    end
+```mermaid
+flowchart TD
+    Growth["Exponential neighborhood growth O(d^L)"]
+    Growth --> Neck["Topological bridge with negative curvature"]
+    Neck --> Bottleneck["Fixed embedding dimension R^D"]
+    Bottleneck --> Sensitivity["Gradient sensitivity ||dh_v/dx_u|| -> 0"]
+```
+
+**Step 3: Identify heterophily-induced feature mixing**
+
+```mermaid
+flowchart TD
+    Edge["Heterophilic edge: fraudster <-> legitimate user"]
+    Edge --> Filter["Low-pass averaging filter"]
+    Filter --> Mule["Mule account mimics clean-user features"]
 ```
 
 Simultaneously, one of the most critical industrial applications of GNNs—**Link Prediction** (recommender systems, drug-target interaction, knowledge graph completion)—is fraught with statistical evaluation pitfalls: data leakage, negative sampling bias, and misleading AUC-ROC scores on highly sparse graphs.
@@ -248,21 +255,31 @@ FINANCIAL LOSS: $5,640,000 in unrecovered automated account drainings
 - **T+24:00 (July 17, 04:00 UTC):** Offline fraud detection dashboards report zero anomalies: GraphSentry-Deep assigns a median fraud probability of **$0.008$** to all active botnet nodes.
 - **T+72:00 (July 19, 04:00 UTC):** Account holders discover drained balances. Emergency escalations confirm $\$5.64\text{M}$ stolen. Forensic analysis reveals that the 8-layer GCN was running in a state of **complete Dirichlet energy collapse**.
 
+**Step 1: Watch Dirichlet energy fall across GCN layers**
+
 ```mermaid
 sequenceDiagram
-    participant Bot as Botnet Mule Ring
-    participant Clean as Legitimate Accounts
-    participant Model as Deep GCN Model
-    participant Metric as Dirichlet Diagnostic Monitor
-    participant Alert as PagerDuty / Fraud Operations
+    participant Bot as Botnet mule ring
+    participant GCN as Deep GCN and Dirichlet monitor
+    participant Ops as Fraud operations
 
-    Bot->>Clean: Low-Velocity P2P Transfers (Heterophilic Edges)
-    Model->>Model: Layer 1-2: Local Feature Aggregation
-    Model->>Model: Layer 3-5: Dirichlet Energy drops from 3.8 to 0.04
-    Model->>Model: Layer 6-8: Total Over-Smoothing: h_mule == h_clean
-    Note over Model: All 12,000 bot accounts output identical score: 0.008!
-    Model-->>Metric: No Alert Raised (False Negative Rate = 99.4%)
-    Note over Alert: Silence for 72 hours while $5.6M is drained!
+    Bot->>GCN: Low-velocity P2P transfers create heterophilic edges
+    GCN->>GCN: Layers 1-2 aggregate local features
+    GCN->>GCN: Layers 3-5 drop Dirichlet energy from 3.8 to 0.04
+```
+
+**Step 2: Connect embedding collapse to the fraud loss**
+
+```mermaid
+sequenceDiagram
+    participant Bot as Botnet mule ring
+    participant GCN as Deep GCN and Dirichlet monitor
+    participant Ops as Fraud operations
+
+    GCN->>GCN: Layers 6-8 collapse h_mule == h_clean
+    Note over GCN: All 12,000 bot accounts score 0.008
+    GCN-->>Ops: No alert and 99.4% false-negative rate
+    Note over Ops: Silence lasts 72 hours while $5.6M is drained
 ```
 
 #### Root Cause Analysis

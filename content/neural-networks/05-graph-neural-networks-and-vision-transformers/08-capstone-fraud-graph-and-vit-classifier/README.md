@@ -18,27 +18,46 @@ Traditional financial defense infrastructure fails catastrophically because it i
 - The Know-Your-Customer (KYC) onboarding pipeline uses a standalone computer vision model to verify documents at registration.
 - The transaction monitoring pipeline uses standalone tabular rules (GBDTs / XGBoost) to score individual payment transactions weeks later.
 
+**Step 1: See why siloed checks miss syndicates**
+
 ```mermaid
 flowchart TD
-    subgraph TraditionalSiloedDefense["Legacy Siloed Defense (Vulnerable to Syndicates)"]
-        direction TB
-        DocImg["Uploaded ID Photo"] --> DocSilo["Standalone Document OCR: PASS (Image Looks Valid)"]
-        UserTx["Account Transactions"] --> TabSilo["Standalone XGBoost Rules: PASS (Tx Below $5,000 Threshold)"]
-        DocSilo -.-> Disconnect["DISCONNECTED DATA PIPELINES: Zero Multi-Hop Visibility!"]
-        TabSilo -.-> Disconnect
-    end
+    Photo["Uploaded ID photo"] --> OCR["Standalone document OCR: PASS, image looks valid"]
+    Transactions["Account transactions"] --> Rules["Standalone XGBoost: PASS below $5,000"]
+    OCR --> Silo["Disconnected pipelines: zero multi-hop visibility"]
+    Rules --> Silo
+```
 
-    subgraph UnifiedMultimodalDefense["Production Capstone Architecture: Joint Graph-ViT Defense"]
-        direction TB
-        Doc["Document Image: 224 x 224 x 3"] --> ViT["Vision Transformer KYC Inspector: Extracts Forgery Token v_doc in R^D"]
-        GraphData["Heterogeneous Graph (Users, Devices, IPs, Accounts)"] --> RGAT["Multi-Relational GAT (RGAT): Relational Attention over Ring Edges"]
-        TabFeats["Applicant Tabular Telemetry"] --> FeatureTokenizer["Tabular Feature Tokenizer"]
-        
-        ViT --> FusionHead["Gated Multimodal Cross-Attention Fusion Block"]
-        RGAT --> FusionHead
-        FeatureTokenizer --> FusionHead
-        FusionHead --> RiskOutput["Calibrated Real-Time Fraud Probability: y_hat in [0, 1] (< 50ms P99 SLA)"]
-    end
+**Step 2: Encode the document image**
+
+```mermaid
+flowchart TD
+    Document["Document image 224 x 224 x 3"] --> ViT["ViT KYC inspector"]
+    ViT --> Forgery["Forgery token v_doc in R^D"]
+```
+
+**Step 3: Encode the heterogeneous graph**
+
+```mermaid
+flowchart TD
+    Graph["Users, devices, IPs, accounts"] --> RGAT["Multi-relational GAT"]
+    RGAT --> Relations["Relational attention over ring edges"]
+```
+
+**Step 4: Tokenize applicant telemetry**
+
+```mermaid
+flowchart TD
+    Telemetry["Applicant tabular telemetry"] --> Tokenizer["Tabular feature tokenizer"]
+```
+
+**Step 5: Fuse representations and score risk**
+
+```mermaid
+flowchart TD
+    Inputs["Forgery token v_doc in R^D<br/>Relational graph representation<br/>Tabular feature tokens"]
+    Inputs --> Fusion["Gated multimodal cross-attention"]
+    Fusion --> Risk["Calibrated fraud probability y_hat in [0, 1]<br/>Real-time target under 50 ms P99"]
 ```
 
 When a syndicate creates 10,000 synthetic accounts, each account's transactions appear modest and legitimate in isolation. However, in the **topological graph domain**, their shared hardware identifiers and circular financial flows form distinctive ring topologies.
@@ -149,21 +168,31 @@ FINANCIAL LOSS: $14,230,000 in uncollateralized loan bust-outs across 10,400 acc
 - **T+38:00 (Oct 08, 02:00 - 05:00 UTC):** Coordinated bust-out: all 10,400 accounts simultaneously execute maximum instant balance transfers, draining **\$14,230,000** into crypto-offramps within a 3-hour window.
 - **T+42:00 (Oct 08, 09:00 UTC):** Risk Operations identifies that 10,400 accounts are completely unresponsive. Chargebacks mount; credit facilities are frozen.
 
+**Step 1: Separate models approve the coordinated inputs**
+
 ```mermaid
 sequenceDiagram
-    participant Syndicate as Synthetic Crime Ring
-    participant KYC as Standalone KYC Vision Model
-    participant GBDT as Standalone Tabular GBDT
-    participant Bank as Core Banking Payout Engine
+    participant Ring as Synthetic crime ring
+    participant Models as Isolated KYC and tabular GBDT
 
-    Syndicate->>KYC: Upload 10,400 Altered IDs
-    Note over KYC: Evaluates images in ISOLATION: PASS (Confidence: 0.98)
-    Syndicate->>GBDT: Ingest 30-Day Clean Micro-Transfers
-    Note over GBDT: Evaluates accounts in ISOLATION: PASS (Score: 0.02)
-    GBDT-->>Bank: Increase Credit Lines to $5,000 / Account
-    Syndicate->>Bank: Execute Simultaneous $5,000 Bust-Out Transfers
-    Bank->>Bank: Disburse $14,230,000 in Instant Capital
-    Note over Bank: CATASTROPHIC LOSS: Zero Graph Correlation at Ingestion!
+    Ring->>Models: Upload 10,400 altered IDs
+    Note over Models: Vision evaluates images alone and passes with confidence 0.98
+    Ring->>Models: Send 30 days of clean micro-transfers
+    Note over Models: Tabular model evaluates accounts alone and passes with score 0.02
+```
+
+**Step 2: Trace credit expansion to the loss**
+
+```mermaid
+sequenceDiagram
+    participant GBDT as Tabular GBDT
+    participant Bank as Core banking payout engine
+    participant Ring as Synthetic crime ring
+
+    GBDT-->>Bank: Raise credit lines to $5,000 per account
+    Ring->>Bank: Send simultaneous $5,000 bust-out transfers
+    Bank->>Bank: Disburse $14,230,000 in instant capital
+    Note over Bank: No graph correlation at ingestion causes the loss
 ```
 
 #### Root Cause Analysis

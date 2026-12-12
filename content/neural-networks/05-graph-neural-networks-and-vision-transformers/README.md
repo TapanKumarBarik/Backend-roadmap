@@ -8,31 +8,29 @@ This track explores the transition from rigid 1D/2D Euclidean grid structures to
 
 ## Track Curriculum & Architectural Map
 
+**Step 1: Part 1 — Build graph foundations**
+
 ```mermaid
 flowchart TD
-    subgraph Part1["Part 1: Graph Foundations & Message Passing"]
-        direction TB
-        M0["00. Graphs as ML Data: Laplacians & Symmetries"] --> M1["01. Message Passing Neural Networks (MPNN)"]
-        M1 --> M2["02. Spectral GCN & Inductive GraphSAGE"]
-        M2 --> M3["03. Graph Attention Networks: GAT & GATv2"]
-        M3 --> M4["04. Over-Smoothing, Heterophily & Link Prediction"]
-    end
+    M0["00 Graph data"] --> M1["01 Message passing"]
+    M1 --> M2["02 GCN and GraphSAGE"]
+    M2 --> M3["03 Graph attention"]
+    M3 --> M4["04 Graph pathologies and links"]
+```
 
-    subgraph Part2["Part 2: Vision Transformers & Multimodal Alignment"]
-        direction TB
-        M5["05. Vision Transformers (ViT): Patch Embeddings"] --> M6["06. Multimodal Contrastive Learning: CLIP & SigLIP"]
-    end
+**Step 2: Part 2 — Add vision and multimodal learning**
 
-    subgraph Part3["Part 3: Tabular Deep Learning & Enterprise Capstone"]
-        direction TB
-        M7["07. Tabular Deep Learning: Entity Embeddings & FT-Transformer"]
-        M4 --> M8["08. Production Capstone: Multi-Relational Fraud GAT & Document ViT"]
-        M5 --> M8
-        M7 --> M8
-    end
+```mermaid
+flowchart TD
+    M5["05 Vision Transformers"] --> M6["06 CLIP and SigLIP"]
+```
 
-    Part1 --> Part2
-    Part2 --> Part3
+**Step 3: Part 3 — Combine specializations in the capstone**
+
+```mermaid
+flowchart TD
+    Inputs["04 Graph learning<br/>05 Vision Transformers<br/>07 Tabular deep learning"]
+    Inputs --> M8["08 Fraud graph and document ViT"]
 ```
 
 ---

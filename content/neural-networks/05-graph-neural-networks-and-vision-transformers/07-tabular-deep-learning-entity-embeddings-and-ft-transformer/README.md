@@ -17,23 +17,18 @@ The historical reluctance of practitioners to deploy tabular neural networks ste
 2. **Axis-Aligned Decision Boundaries:** Decision trees naturally create sharp, axis-aligned hyperplanes ($x_j \le 42.5$) without requiring smooth gradient continuity. Neural networks, parameterized by smooth linear combinations $\sigma(\mathbf{W}\mathbf{x} + \mathbf{b})$, struggle to represent abrupt piecewise-constant step functions.
 3. **Out-of-Distribution Numerical Fragility:** If a financial indicator spikes outside its training min-max interval, tree models clip safely into their outer leaf nodes. In contrast, unconstrained neural network layers extrapolate linearly or polynomial-wise, producing catastrophic output predictions.
 
+**Step 1: Identify tabular data challenges**
+
 ```mermaid
 flowchart TD
-    subgraph TabularChallenges["Structural Challenges of Tabular Data"]
-        direction TB
-        MixedTypes["Heterogeneous Types: Categorical, Continuous, Ordinal"]
-        NoSpatial["No Spatial / Temporal Locality: Column Order Arbitrary"]
-        AxisAligned["Piecewise Axis-Aligned Splits vs Smooth Manifolds"]
-    end
+    Challenges["Mixed types: categorical, continuous, ordinal<br/>No spatial or temporal locality: column order is arbitrary<br/>Piecewise axis-aligned splits versus smooth manifolds"]
+```
 
-    subgraph DeepLearningSolutions["Modern Tabular Deep Learning Architecture"]
-        direction TB
-        EntityEmb["Entity Embeddings (Guo 2016): Dense Projections for Nominals"]
-        TabNet["TabNet (Google 2021): Sequential Sparse Attention over Columns"]
-        FT_Trans["FT-Transformer (Gorishniy 2021): Feature Tokenization + Attention"]
-    end
+**Step 2: Match deep-learning approaches to tabular data**
 
-    TabularChallenges ==>|"Solved By"| DeepLearningSolutions
+```mermaid
+flowchart TD
+    Approaches["Entity embeddings (Guo 2016): dense nominal projections<br/>TabNet (Google 2021): sequential sparse attention over columns<br/>FT-Transformer (Gorishniy 2021): feature tokenization and attention"]
 ```
 
 In recent years, two breakthroughs altered this landscape:
@@ -122,30 +117,33 @@ This provides automatic regularization, transfer learning capacity, and continuo
 
 Gorishniy et al. (NeurIPS 2021) introduced the **FT-Transformer (Feature Tokenizer Transformer)**, establishing that standard Transformer self-attention can outperform GBDTs when features are properly tokenized.
 
+**Step 1: Tokenize numerical and categorical features**
+
 ```mermaid
 flowchart TD
-    subgraph FeatureTokenizer["1. Feature Tokenizer"]
-        direction TB
-        NumFeats["Numerical Features: x_1, x_2 .. x_M_num"] --> NumProj["Linear Projection: e_j = x_j * w_j + b_j in R^D"]
-        CatFeats["Categorical Features: c_1 .. c_M_cat"] --> CatLookup["Embedding Lookup: E_k[c_k] in R^D"]
-        NumProj --> Tokens["Token Sequence: [T_1 .. T_M] in R^(M x D)"]
-        CatLookup --> Tokens
-    end
+    Num["Numerical x_1 .. x_M_num"] --> NumProj["e_j = x_j * w_j + b_j in R^D"]
+    Cat["Categorical c_1 .. c_M_cat"] --> Lookup["E_k[c_k] in R^D"]
+    NumProj --> Tokens["T_1 .. T_M in R^(M x D)"]
+    Lookup --> Tokens
+```
 
-    subgraph TransformerEncoderStack["2. Transformer Encoder (L Layers)"]
-        direction TB
-        CLS["Prepend [CLS] Token: e_cls in R^D"] --> CatAll["Sequence: [CLS, T_1 .. T_M] in R^((M+1) x D)"]
-        Tokens --> CatAll
-        CatAll --> TransBlock["Pre-LN Transformer Blocks with Multi-Head Self-Attention"]
-    end
+**Step 2: Prepend the class token and encode**
 
-    subgraph PredictionHead["3. Readout & Prediction"]
-        direction TB
-        TransBlock --> ClsOut["Extract [CLS] Final State in R^D"]
-        ClsOut --> ReadoutLN["LayerNorm"]
-        ReadoutLN --> Linear["Linear Layer: R^D -> R^C"]
-        Linear --> Output["Task Prediction: y_hat"]
-    end
+```mermaid
+flowchart TD
+    CLS["e_cls in R^D"] --> Sequence["[CLS, T_1 .. T_M] in R^((M+1) x D)"]
+    Tokens["T_1 .. T_M in R^(M x D)"] --> Sequence
+    Sequence --> Encoder["L pre-LN transformer blocks with multi-head self-attention"]
+```
+
+**Step 3: Read out the task prediction**
+
+```mermaid
+flowchart TD
+    Encoder["Final encoded sequence"] --> CLSState["Final [CLS] state in R^D"]
+    CLSState --> LN["LayerNorm"]
+    LN --> Linear["Linear R^D -> R^C"]
+    Linear --> Output["Task prediction y_hat"]
 ```
 
 ### 3.1 The Feature Tokenizer Layer
@@ -218,22 +216,30 @@ FINANCIAL LOSS: $8,520,000 in unintended automated long-delta liquidations
 - **T+00:15 (Aug 05, 09:45 EST):** Automated smart order routers execute \$140M in aggressive market orders, buying volatility at the absolute peak of the panic.
 - **T+00:45 (Aug 05, 10:15 EST):** VIX mean-reverts sharply. The algorithmic inventory collapses in value; risk management triggers an emergency kill switch, dumping inventory for a realized loss of **\$8,520,000**.
 
+**Step 1: Trace out-of-range values through the MLP**
+
 ```mermaid
 sequenceDiagram
-    participant Feed as Market Ingestion Feed
-    participant Model as Deep Tabular MLP
-    participant Router as Execution Gateway
-    participant GBDT as Shadow XGBoost Engine
+    participant Feed as Market feed
+    participant Model as Deep tabular MLP
+    participant Router as Execution gateway and shadow XGBoost
 
-    Feed->>Model: Market Record: VIX = 65.73, Bid-Ask Spread = $4.80
-    Note over Feed: Values are 8.4 Standard Deviations outside Training Max!
-    Model->>Model: Unnormalized Numerical Input: x_vix = 65.73
-    Model->>Model: Layer 1: W * x = 42.1 (ReLUs Saturated)
-    Model->>Model: Final Output Logit Extrapolates to +998.4!
-    Model-->>Router: Action: EXECUTE MAX AGGRESSIVE BUY
-    Router->>Router: Fills $140M at Market Peak
-    Note over GBDT: Shadow XGBoost -- VIX above 34.0 clips into Leaf #14 (Score -0.15)
-    Note over GBDT: GBDT would have HALTED trading!
+    Feed->>Model: VIX 65.73 and bid-ask spread $4.80
+    Note over Feed: Values are 8.4 SD beyond the training maximum
+    Model->>Model: Unnormalized x_vix = 65.73. Layer 1 W * x = 42.1 and ReLUs saturate
+    Model->>Router: Logit +998.4 triggers maximum aggressive buy
+```
+
+**Step 2: Compare the shadow tree and realized loss**
+
+```mermaid
+sequenceDiagram
+    participant Router as Execution gateway
+    participant XGBoost as Shadow XGBoost
+
+    Router->>Router: Fill $140M at market peak
+    XGBoost->>XGBoost: VIX above 34.0 clips to leaf 14 with score -0.15
+    Note over XGBoost: Shadow tree would have halted trading
 ```
 
 #### Root Cause Analysis

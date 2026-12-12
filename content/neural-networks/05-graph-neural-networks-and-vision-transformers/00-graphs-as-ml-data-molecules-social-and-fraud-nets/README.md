@@ -17,24 +17,26 @@ However, the physical and digital world is dominated by **non-Euclidean relation
 2. **Financial Transaction Networks:** Hundreds of millions of bank accounts, crypto wallets, and merchant terminals interact via directed, timestamped, heterogeneous transaction edges. Fraud rings deliberately craft multi-hop dispersion trees to evade Euclidean feature-engineering heuristics.
 3. **Telecommunication & Knowledge Graphs:** Complex webs of entities, web pages, social connections, and distributed microservices where node degree follows power-law distributions rather than fixed $3 \times 3$ convolutional receptive fields.
 
+**Step 1: Compare grid structure**
+
 ```mermaid
 flowchart TD
-    subgraph EuclideanDomain["Euclidean Topologies (Grid / Sequence)"]
-        direction TB
-        Grid["Image Grid: 2D Lattice"] --> FixedK["Fixed Neighborhood Size (e.g., 8 neighbors)"]
-        Grid --> SpatialCoord["Absolute Spatial Coordinates (x, y)"]
-        Seq["Sequence: 1D Array"] --> Order["Canonical Precedence (t, t+1)"]
-    end
+    Grid["Image grid: 2D lattice"] --> FixedK["Fixed neighborhood: e.g. 8"]
+    FixedK --> Coord["Absolute coordinates: (x, y)"]
+```
 
-    subgraph NonEuclideanDomain["Non-Euclidean Graph Topologies (V, E)"]
-        direction TB
-        GraphData["Arbitrary Graph G = (V, E)"] --> DynamicDeg["Dynamic Node Degree (k in 0 to 1,000,000+)"]
-        GraphData --> NoCoord["No Canonical Global Coordinate System"]
-        GraphData --> Permutation["Node Order Arbitrary: N! Equivalent Adjacency Matrices"]
-    end
+**Step 2: Preserve sequence order**
 
-    EuclideanDomain -.->|"Inapplicable to"| ArbitraryRelational["Relational Inference: Molecules, Fraud Rings, Knowledge Graphs"]
-    NonEuclideanDomain ==>|"Requires"| GraphNeuralNetworks["Graph Neural Networks & Geometric Deep Learning"]
+```mermaid
+flowchart TD
+    Seq["Sequence: 1D array"] --> Order["Canonical order: (t, t+1)"]
+```
+
+**Step 3: Model arbitrary graph structure**
+
+```mermaid
+flowchart TD
+    Graph["Arbitrary graph G = (V, E)"] --> Properties["Dynamic degree k up to 1,000,000+<br/>No canonical global coordinates<br/>Arbitrary node order: N! equivalent adjacency matrices<br/>Grid and sequence assumptions fail for relational inference<br/>Examples: molecules, fraud rings, knowledge graphs<br/>Use graph neural networks and geometric deep learning"]
 ```
 
 Applying traditional Euclidean architectures to graph-structured data fails catastrophically. Flattening a graph into an adjacency matrix and passing it through an MLP makes the model sensitive to the arbitrary indexing of nodes ($N!$ possible permutations of the same graph yield entirely different forward passes). Applying standard convolutions is impossible because a node might have 2 neighbors while another has 200,000.
@@ -189,23 +191,20 @@ Key properties of permutation matrices:
 2. Pre-multiplying a feature matrix $\mathbf{X} \in \mathbb{R}^{N \times F}$ by $\mathbf{P}$ permutes its rows: $(\mathbf{P} \mathbf{X})_i = \mathbf{X}_{\pi^{-1}(i)}$.
 3. Pre- and post-multiplying an adjacency matrix $\mathbf{A}$ permutes both rows and columns: $\mathbf{A}_{\pi} = \mathbf{P} \mathbf{A} \mathbf{P}^T$.
 
+**Step 1: Relabel the same graph**
+
 ```mermaid
-flowchart LR
-    subgraph OriginalGraph["Graph under Indexing A"]
-        direction TB
-        N1["v1: [Feature X1]"] --- N2["v2: [Feature X2]"]
-        N2 --- N3["v3: [Feature X3]"]
-    end
+flowchart TD
+    A["Index A: (v1, X1) — (v2, X2) — (v3, X3)"]
+    A -->|"Relabeling P"| B["Index B: (v1′, X3) — (v2′, X1) — (v3′, X2)"]
+```
 
-    subgraph PermutedGraph["Same Graph under Indexing B (Permutation P)"]
-        direction TB
-        P3["v1': [Feature X3]"] --- P1["v2': [Feature X1]"]
-        P1 --- P2["v3': [Feature X2]"]
-    end
+**Step 2: Preserve equivariance and invariance**
 
-    OriginalGraph -->|"Relabeling P"| PermutedGraph
-    PermutedGraph -.->|"Equivariant Layer"| OutEquiv["Node Embeddings Permuted by P"]
-    PermutedGraph -.->|"Invariant Function"| OutInvar["Graph Property Prediction IDENTICAL"]
+```mermaid
+flowchart TD
+    B["Permuted graph"] --> Equiv["Equivariant layer: node embeddings permuted by P"]
+    B --> Invar["Invariant function: identical graph prediction"]
 ```
 
 ### 3.2 Formal Definitions
@@ -334,23 +333,33 @@ FINANCIAL LOSS: $2,430,000 in fraudulent bust-out loans over 72 hours
 - **T+24:00 (Oct 16, 08:00 UTC):** Fraud risk scores for ring accounts inexplicably drop from $0.94$ (high risk) to $0.03$ (pristine creditworthy), despite possessing identical ring topologies. Auto-approval pipelines disburse \$2,430,000 in unsecured capital.
 - **T+72:00 (Oct 18, 08:00 UTC):** Risk Analytics identifies that credit card accounts sharing identical device IDs, IP subnets, and routing numbers were approved. Emergency kill switch activated; model rolled back to legacy GBDT.
 
+**Step 1: Extract the graph in arbitrary order**
+
 ```mermaid
 sequenceDiagram
-    participant API as Ingestion Gateway
-    participant DB as Neo4j Graph DB
-    participant Engine as Inference Service
-    participant Model as GNN Scoring Head
-    participant Payout as Auto-Disbursement Engine
+    participant API as Ingestion API
+    participant DB as Neo4j
+    participant Engine as Inference service
 
-    API->>DB: Ingest Account Application (v_new)
-    DB->>Engine: Subgraph Extraction (k-hop ego-net)
-    Note over Engine: Graph nodes returned in arbitrary DB cursor order
-    Engine->>Engine: Construct Adjacency A and Node Matrix X
-    Engine->>Model: Forward Pass: Score(A, X)
-    Note over Model: Custom MLP aggregation assumed ordered node indices!
-    Model-->>Engine: Risk Score = 0.03 (False Negative)
-    Engine-->>Payout: Status = APPROVED
-    Payout->>Payout: Disburse $50,000 Loan
+    API->>DB: Ingest application v_new
+    DB->>Engine: Extract k-hop ego-net
+    Note over Engine: DB cursor returns nodes in arbitrary order
+    Engine->>Engine: Build adjacency A and node matrix X
+```
+
+**Step 2: Score and disburse**
+
+```mermaid
+sequenceDiagram
+    participant Engine as Inference service
+    participant Model as GNN scoring head
+    participant Payout as Disbursement engine
+
+    Engine->>Model: Score(A, X)
+    Note over Model: Custom MLP assumes ordered node indices
+    Model-->>Engine: Risk score 0.03 false negative
+    Engine-->>Payout: APPROVED
+    Payout->>Payout: Disburse $50,000 loan
 ```
 
 #### Root Cause Analysis

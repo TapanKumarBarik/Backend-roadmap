@@ -23,23 +23,24 @@ To overcome this fundamental limitation, Veličković et al. (ICLR 2018) introdu
 
 However, in 2022, Brody, Alon, and Yahav (*How Attentive are Graph Attention Networks?*, ICLR 2022) exposed a profound theoretical flaw in the original GAT: **the Static Attention Problem**. Because GAT computes its linear projection before applying the LeakyReLU activation, the ranking of attention scores across candidate neighbors is strictly monotonic and independent of the query node. They introduced **GATv2**, establishing strictly dynamic, universal graph attention.
 
+**Step 1: Classic GAT (Veličković 2018) uses static attention**
+
 ```mermaid
 flowchart TD
-    subgraph ClassicGAT["Classic GAT (Veličković 2018): Static Attention"]
-        direction TB
-        InputGAT["Input: h_i, h_j"] --> LinProj["Linear Projection: W * h_i, W * h_j"]
-        LinProj --> Concat["Concat: [W*h_i || W*h_j]"]
-        Concat --> Leaky["LeakyReLU( a^T [W*h_i || W*h_j] )"]
-        Leaky -.-> Flaw["Flaw: Monotonic Ranking, Query-Independent Priority"]
-    end
+    Inputs["h_i and h_j"] --> Projections["W h_i and W h_j"]
+    Projections --> Concat["[W h_i || W h_j]"]
+    Concat --> Score["LeakyReLU(a^T [W h_i || W h_j])"]
+    Score --> Flaw["Static ranking: query-independent priority"]
+```
 
-    subgraph DynamicGATv2["GATv2 (Brody 2022): Dynamic Attention"]
-        direction TB
-        InputGAT2["Input: h_i, h_j"] --> AddProj["Linear Projection: W_L*h_i + W_R*h_j"]
-        AddProj --> Leaky2["LeakyReLU( W_L*h_i + W_R*h_j )"]
-        Leaky2 --> DotA["Dot Product: a^T * NonLinearState"]
-        DotA -.-> Benefit["Advantage: True Dynamic Attention, Query-Conditioned Ranking"]
-    end
+**Step 2: GATv2 (Brody 2022) makes ranking query-dependent**
+
+```mermaid
+flowchart TD
+    Inputs["h_i and h_j"] --> Combine["W_L h_i + W_R h_j"]
+    Combine --> Nonlinear["LeakyReLU(W_L h_i + W_R h_j)"]
+    Nonlinear --> Score["a^T nonlinear state"]
+    Score --> Benefit["Dynamic attention: query-conditioned ranking"]
 ```
 
 ---
@@ -191,23 +192,42 @@ FINANCIAL LOSS: $3,200,000 in regulatory non-compliance fines and illicit outflo
 - **T+24:00 (Sep 13, 02:00 UTC):** Sentinel-AML flags only 2 minor anomalies out of 450 accounts. The remaining 448 shell transfers pass compliance checks without triggering Suspicious Activity Reports (SARs).
 - **T+48:00 (Sep 14, 02:00 UTC):** Financial intelligence unit audits reveal unflagged multi-million dollar capital flight into non-extradition offshore jurisdictions. Regulatory authorities issue an emergency consent decree and impose \$3.2M in fines.
 
+**Step 1: Score the laundering edges**
+
 ```mermaid
 sequenceDiagram
-    participant Smurf as Smurf Shell Account
-    participant Hub as High-Volume Utility Merchant
-    participant Mule as Mule Cashout Account
-    participant GAT as Classic GAT AML Engine
-    participant Alert as Compliance SAR Dashboard
+    participant Smurf as Smurf account
+    participant Hub as Utility hub and mule
+    participant GAT as Classic GAT AML engine
 
-    Smurf->>Hub: Rapid Micro-Transfers (Layering)
-    Hub->>Mule: Outbound Consolidation
-    GAT->>GAT: Evaluate Edge (Hub to Mule) vs (Smurf to Hub)
-    Note over GAT: Classic GAT: a^T [W*h_i || W*h_j] = q_i + k_j
-    Note over GAT: Hub node features dominate key score -- k_hub much greater than k_bad
-    Note over GAT: STATIC ATTENTION COLLAPSE: All nodes attend 99.8% to Hub!
-    Note over GAT: Smurf account's suspicious velocity features are erased (alpha below 0.002)
-    GAT-->>Alert: Risk Score: 0.012 (Benign Utility Traffic)
-    Note over Alert: Zero SAR Alerts Raised! $3.2M Escapes
+    Smurf->>Hub: Rapid micro-transfers for layering
+    Hub->>Hub: Consolidate outbound cash to mule account
+    GAT->>GAT: Compare Hub-to-mule with Smurf-to-Hub
+    Note over GAT: Score a^T[W h_i || W h_j] = q_i + k_j. Hub k_hub >> k_bad
+```
+
+**Step 2: See static attention erase suspicious velocity**
+
+```mermaid
+sequenceDiagram
+    participant Smurf as Smurf account
+    participant Hub as Utility hub and mule
+    participant GAT as Classic GAT AML engine
+
+    GAT->>GAT: Static ranking sends 99.8% attention to Hub
+    Note over GAT: Smurf velocity disappears with alpha below 0.002
+```
+
+**Step 3: Observe the missed alert and loss**
+
+```mermaid
+sequenceDiagram
+    participant GAT as Classic GAT AML engine
+    participant SAR as Compliance SAR dashboard
+    participant Hub as Utility hub and mule
+
+    GAT-->>SAR: Benign risk score 0.012
+    Note over SAR: No SAR alert. $3.2M escapes detection
 ```
 
 #### Root Cause Analysis

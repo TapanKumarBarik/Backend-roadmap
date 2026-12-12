@@ -20,30 +20,24 @@ The MPNN abstracts spatial deep learning on graphs into three rigorously sequenc
 3. **State Update:** Recurrent or feed-forward state transformation merging node memory with aggregated context.
 4. **Readout:** Permutation-invariant global graph pooling.
 
+**Step 1: Generate and aggregate neighbor messages**
+
 ```mermaid
 flowchart TD
-    subgraph MessagePhase["Phase 1: Directional Message Generation"]
-        Nu["Neighbor u: h_u^(t-1)"] -->|"Edge e_vu"| MsgFn["Message Function M_t(h_v, h_u, e_vu)"]
-        Nv["Target v: h_v^(t-1)"] --> MsgFn
-        MsgFn --> Mvu["Edge Message m_vu^(t)"]
-    end
+    States["Neighbor h_u^(t-1), target h_v^(t-1), edge e_vu"]
+    States --> Message["m_vu^(t) = M_t(h_v^(t-1), h_u^(t-1), e_vu)"]
+    Message --> Operators["Permutation-invariant ⨁: sum, mean, or max"]
+    Other["Other neighbors k in N(v)"] --> Operators
+    Operators --> Aggregate["m_v^(t) = ⨁ for u in N(v) of m_vu^(t)"]
+```
 
-    subgraph AggregationPhase["Phase 2: Permutation-Invariant Aggregation"]
-        Mvu --> AggOp["Aggregation Operator ⨁ (Sum, Mean, Max)"]
-        Mku["Other Neighbors k in N(v)"] --> AggOp
-        AggOp --> Mv["Aggregated Neighborhood Message m_v^(t)"]
-    end
+**Step 2: Update node states and read out a graph prediction**
 
-    subgraph UpdatePhase["Phase 3: Node State Update"]
-        Mv --> UpdateFn["Update Function U_t(h_v^(t-1), m_v^(t))"]
-        Nv2["Old State: h_v^(t-1)"] --> UpdateFn
-        UpdateFn --> NewHv["Updated Latent State: h_v^(t)"]
-    end
-
-    subgraph ReadoutPhase["Phase 4: Global Readout (Graph-Level)"]
-        NewHv --> ReadoutFn["Readout Function R({h_v^(T)})"]
-        ReadoutFn --> GraphPred["Graph Property Prediction y_hat"]
-    end
+```mermaid
+flowchart TD
+    Inputs["Old state h_v^(t-1) and aggregate m_v^(t)"] --> Update["h_v^(t) = U_t(h_v^(t-1), m_v^(t))"]
+    Update --> Readout["R({h_v^(T)})"]
+    Readout --> Prediction["Graph property prediction y_hat"]
 ```
 
 Today, the MPNN formulation forms the underlying engine of modern molecular property prediction at pharmaceutical giants (e.g., DeepMind's AlphaFold, Schrödinger's active learning pipelines), quantum chemical property simulation, real-time risk scoring across banking graphs, and chip design routing at leading semiconductor fabs.
@@ -151,21 +145,32 @@ In molecular graphs and financial networks, edge attributes $\mathbf{e}_{uv}$ ca
 
 Three primary paradigms exist for fusing edge features into message passing:
 
+**Step 1: Concatenate endpoint and edge features**
+
 ```mermaid
-flowchart LR
-    subgraph ConcatenationFusion["1. Concatenation MLP"]
-        C1["h_u || h_v || e_uv"] --> C2["Linear(2*D + F_e, D_m)"] --> C3["Message m_uv"]
-    end
+flowchart TD
+    Features["h_u || h_v || e_uv"] --> Projection["Linear(2D + F_e, D_m)"]
+    Projection --> Message["Message m_uv"]
+```
 
-    subgraph TensorContraction["2. Edge Matrix Operator (NN-Conv)"]
-        T1["e_uv"] --> T2["MLP(F_e) -> Weight Matrix W_e in R^(D x D)"]
-        T3["h_u"] --> T4["W_e * h_u"] --> T5["Message m_uv"]
-    end
+**Step 2: Generate an edge-conditioned NN-Conv filter**
 
-    subgraph AdditiveFusion["3. Residual Projection"]
-        A1["Linear(h_u)"] --> A3["+"]
-        A2["Linear(e_uv)"] --> A3 --> A4["ReLU"] --> A5["Message m_uv"]
-    end
+```mermaid
+flowchart TD
+    Edge["e_uv"] --> Filter["MLP(F_e) -> W_e in R^(D x D)"]
+    Neighbor["h_u"] --> Apply["W_e * h_u"]
+    Filter --> Apply
+    Apply --> Message["Message m_uv"]
+```
+
+**Step 3: Add projected node and edge features**
+
+```mermaid
+flowchart TD
+    Node["Linear(h_u)"] --> Sum["+"]
+    Edge["Linear(e_uv)"] --> Sum
+    Sum --> Activation["ReLU"]
+    Activation --> Message["Message m_uv"]
 ```
 
 ### 3.1 Concatenation MLP
@@ -210,27 +215,46 @@ FINANCIAL LOSS: $4,120,000 in spoiled wet-lab assays, expired reagents, and clou
 - **T+28:00 (Aug 21, 10:00 UTC):** High-throughput wet-lab robotic synthesis line sits idle awaiting compound prioritization. Pre-ordered perishable chemical reagents expire.
 - **T+48:00 (Aug 22, 06:00 UTC):** Platform engineers kill the campaign. Total cloud expenditure exceeds $\$420,000$; delayed wet-lab synthesis contract penalties total $\$3,700,000$.
 
+**Step 1: Load the batch and allocate node states**
+
 ```mermaid
 sequenceDiagram
-    participant BatchLoader as Compound Batch Loader
-    participant Allocator as PyTorch CUDA Allocator
-    participant GPU as H100 80GB HBM3
-    participant Kernel as MPNN Message Kernel
-    participant Watchdog as K8s Liveness Probe
+    participant Batch as Loader
+    participant Allocator as CUDA allocator on H100 80GB
 
-    BatchLoader->>Allocator: Allocate Batch: 2,048 Macromolecules
-    Note over BatchLoader: Batch contains 1 Giant Polymer (N = 18,400, M = 380,000 edges)
-    Allocator->>GPU: Request Buffer for Node States H: 240 MB (OK)
-    BatchLoader->>Kernel: Execute Message Phase M(h_u, h_v, e_uv)
-    Note over Kernel: Naive Implementation: Dense M x (2D + Fe) Tensor Materialization!
-    Kernel->>Allocator: Request 380,000 edges * 1024 dim * 4 bytes = 1.55 GB
-    Allocator->>GPU: Allocate Message Tensor (OK)
-    Kernel->>Kernel: Outer Product Dynamic Filter A(e_uv)
-    Note over Kernel: Unvectorized Loop generated 380,000 x [1024 x 1024] = 1.59 TB!
-    Kernel->>Allocator: Request 1.59 Terabytes HBM Memory
-    Allocator-->>Kernel: CUDA OOM: Out Of Memory (Allocated: 78.4 GB, Reserved: 79.1 GB)
-    Kernel-->>BatchLoader: SIGABRT (Exit Code 137)
-    Watchdog->>BatchLoader: Pod Dead - Restarting Container
+    Batch->>Allocator: Load 2,048 molecules
+    Note over Batch: One polymer has N = 18,400 nodes and M = 380,000 edges
+    Allocator->>Allocator: Allocate H: 240 MB OK
+```
+
+**Step 2: Materialize the message tensor**
+
+```mermaid
+sequenceDiagram
+    participant Batch as Loader
+    participant Kernel as MPNN kernel
+    participant Allocator as CUDA allocator
+
+    Batch->>Kernel: Run M(h_u, h_v, e_uv)
+    Note over Kernel: Naive path materializes dense M x (2D + F_e)
+    Kernel->>Allocator: Request 380k x 1,024 x 4 = 1.55 GB
+    Allocator-->>Kernel: Buffer allocated
+```
+
+**Step 3: Expose the dynamic-filter memory blowup**
+
+```mermaid
+sequenceDiagram
+    participant Kernel as MPNN kernel
+    participant Allocator as CUDA allocator
+    participant Watchdog as Kubernetes liveness probe
+
+    Kernel->>Kernel: Build outer-product filter A(e_uv)
+    Note over Kernel: Unvectorized loop creates 380k x 1,024 x 1,024 = 1.59 TB
+    Kernel->>Allocator: Request 1.59 TB HBM
+    Allocator-->>Kernel: OOM at 78.4 GB allocated and 79.1 GB reserved
+    Kernel-->>Kernel: SIGABRT code 137
+    Watchdog->>Kernel: Restart dead pod
 ```
 
 #### Root Cause Analysis

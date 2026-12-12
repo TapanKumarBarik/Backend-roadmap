@@ -14,25 +14,25 @@ Traditional computer vision architectures were constrained by **closed-set class
 
 In 2021, Radford et al. (OpenAI) revolutionized vision representation learning with **CLIP (Contrastive Language-Image Pretraining)**. By replacing closed-set discrete labels with raw, unconstrained natural language descriptions sourced from 400 million internet image-text pairs, CLIP formulated visual learning as a **joint multimodal embedding alignment** problem. An image and its caption are mapped into a shared latent space $\mathbb{R}^D$ where true pairs exhibit maximal cosine similarity and mismatched pairs are repelled.
 
+**Step 1: Encode and normalize image-text pairs**
+
 ```mermaid
 flowchart TD
-    subgraph CLIP_Architecture["CLIP Dual-Encoder Architecture"]
-        direction TB
-        ImgBatch["Batch of Images: I_1 .. I_B"] --> ImgEnc["Vision Encoder (ViT-B/16)"]
-        TextBatch["Batch of Texts: T_1 .. T_B"] --> TextEnc["Text Encoder (Transformer)"]
-        
-        ImgEnc --> L2_Img["L2 Normalize: u_i = Enc(I_i) / ||Enc(I_i)||"]
-        TextEnc --> L2_Text["L2 Normalize: v_j = Enc(T_j) / ||Enc(T_j)||"]
-        
-        L2_Img --> SimMatrix["Cosine Similarity Matrix: S_ij = u_i^T * v_j"]
-        L2_Text --> SimMatrix
-    end
+    Images["Images I_1 .. I_B"] --> Vision["ViT-B/16 vision encoder"]
+    Vision --> U["u_i = Enc(I_i) / ||Enc(I_i)||"]
+    Texts["Texts T_1 .. T_B"] --> Text["Transformer text encoder"]
+    Text --> V["v_j = Enc(T_j) / ||Enc(T_j)||"]
+    U --> Similarity["Cosine matrix S_ij = u_i^T * v_j"]
+    V --> Similarity
+```
 
-    subgraph LossFormulations["Loss Paradigm Evolution"]
-        direction TB
-        SimMatrix --> InfoNCE["InfoNCE Softmax Loss (CLIP): Cross-GPU All-Gather Global Denominator"]
-        SimMatrix --> SigLIP["SigLIP (Google 2023): Pairwise Binary Sigmoid Loss (Zero Synchronization)"]
-    end
+**Step 2: Choose a contrastive loss**
+
+```mermaid
+flowchart TD
+    Similarity["Cosine similarity matrix S_ij"]
+    Similarity --> InfoNCE["CLIP InfoNCE softmax: cross-GPU all-gather and global denominator"]
+    Similarity --> SigLIP["SigLIP (Google 2023): pairwise binary sigmoid, no synchronization"]
 ```
 
 However, CLIP's symmetric InfoNCE loss introduces a severe distributed systems bottleneck: computing the softmax denominator requires synchronizing activations across all distributed GPUs via expensive `all-gather` collective communications. 
@@ -107,19 +107,20 @@ At $B = 32,768$, each image is contrasted against $32,767$ competitive negative 
 
 While an enormous batch size ($B = 32,768$) is mathematically ideal for InfoNCE, executing it on distributed GPU clusters introduces a severe communication and memory bottleneck:
 
+**Step 1: Gather embeddings and expose the logits matrix**
+
 ```mermaid
 sequenceDiagram
-    participant GPU0 as GPU Rank 0
-    participant GPU1 as GPU Rank 1
-    participant AllGather as NCCL all-gather Ring
-    participant DRAM as GPU High Bandwidth Memory
+    participant GPU0 as GPU rank 0
+    participant GPU1 as GPU rank 1
+    participant NCCL as NCCL all-gather ring
 
-    GPU0->>AllGather: Send local embeddings u_0, v_0
-    GPU1->>AllGather: Send local embeddings u_1, v_1
-    AllGather-->>GPU0: Global Tensor: [U_global, V_global] (Shape: 32,768 x D)
-    Note over GPU0: Must allocate B x B = 32,768 x 32,768 matrix in VRAM!
-    Note over GPU0: 32,768^2 * 4 bytes = 4.29 GB just for logits!
-    Note over GPU0: Backward pass requires full B x B gradient synchronization!
+    GPU0->>NCCL: Send local embeddings u_0 and v_0
+    GPU1->>NCCL: Send local embeddings u_1 and v_1
+    NCCL-->>GPU0: Global U and V have shape 32,768 x D
+    Note over GPU0: Logits require B x B = 32,768 x 32,768 entries
+    Note over GPU0: 32,768^2 x 4 bytes = 4.29 GB for logits alone
+    Note over GPU0: Backward pass synchronizes the full B x B gradient
 ```
 
 ### 2.1 The Global Denominator Coupling
@@ -187,27 +188,23 @@ Softmax (CLIP) vs Sigmoid (SigLIP):
 
 Once pretraining is complete, CLIP and SigLIP can perform **Zero-Shot Image Classification** across arbitrary unseen datasets without training a single classification weight.
 
+**Step 1: Build zero-shot class weights from prompts**
+
 ```mermaid
 flowchart TD
-    subgraph ZeroShotPrompting["1. Prompt Engineering & Text Synthesis"]
-        ClassNames["Class Vocabulary: ['plane', 'car', 'dog', 'bird']"] --> Template["Apply Prompt Template: 'a photo of a {label}.'"]
-        Template --> Prompts["Synthesized Prompts: 
-        1. 'a photo of a plane.'
-        2. 'a photo of a car.'
-        3. 'a photo of a dog.'
-        4. 'a photo of a bird.'"]
-        Prompts --> TextEnc["Pretrained Text Encoder g_phi(T)"]
-        TextEnc --> ZeroShotWeights["Zero-Shot Classifier Matrix W_zero in R^(K x D)"]
-    end
+    Classes["Vocabulary: plane, car, dog, bird"] --> Prompts["Apply 'a photo of a {label}.' to each class"]
+    Prompts --> Text["Pretrained text encoder g_phi(T)"]
+    Text --> Weights["W_zero in R^(K x D)"]
+```
 
-    subgraph ZeroShotInference["2. Zero-Shot Inference Engine"]
-        InputImg["Target Test Image: I_test"] --> ImgEnc["Pretrained Vision Encoder f_theta(I)"]
-        ImgEnc --> L2_Img["L2 Normalize: u_test in R^(1 x D)"]
-        L2_Img --> CosineSim["Matrix Multiply: Logits = u_test @ W_zero^T"]
-        ZeroShotWeights --> CosineSim
-        CosineSim --> Softmax["Softmax / Argmax"]
-        Softmax --> FinalPred["Predicted Class: 'dog' (Confidence: 94.2%)"]
-    end
+**Step 2: Classify an image with cosine logits**
+
+```mermaid
+flowchart TD
+    Image["Test image I_test"] --> Vision["u_test = L2Normalize(f_theta(I_test)) in R^(1 x D)"]
+    Vision --> Logits["Logits = u_test @ W_zero^T"]
+    Weights["W_zero in R^(K x D)"] --> Logits
+    Logits --> Prediction["Softmax and argmax: dog, confidence 94.2%"]
 ```
 
 ### 4.1 Prompt Engineering & Ensembling
@@ -254,22 +251,33 @@ FINANCIAL LOSS: $6,820,000 in unrecoverable H100 GPU compute and SLA downtime
 - **T+08:30 (May 10, 08:30 UTC):** Kubernetes liveness probes detect hung pods and restart worker containers. As pods restart, they immediately re-load the checkpoint, re-allocate the $65,536 \times 65,536$ tensor, and crash again, entering an endless cluster-wide crash loop.
 - **T+48:00 (May 12, 00:00 UTC):** Operations team terminates the run. 48 hours of compute on 256 H100 GPUs is completely lost (\$6.82M in depreciated compute and cloud contractual commitments).
 
+**Step 1: Gather the global batch and allocate logits**
+
 ```mermaid
 sequenceDiagram
-    participant Job as DDP Trainer
-    participant NCCL as NCCL All-Gather Collective
-    participant DRAM as GPU HBM3 Memory
-    participant Autograd as PyTorch Autograd Engine
+    participant Job as DDP trainer
+    participant NCCL as NCCL all-gather
+    participant Memory as GPU HBM3
 
-    Job->>NCCL: All-Gather Embeddings for Global Batch B = 65,536
-    NCCL-->>Job: Gathered Embeddings (Shape: 65,536 x 1024)
-    Job->>DRAM: Materialize Logits: S = U @ V^T (Shape: 65,536 x 65,536)
-    Note over DRAM: Logits Tensor: 65,536^2 * 4 bytes = 17.18 GB
-    Job->>Autograd: Compute InfoNCE Loss & Register Backward Graph
-    Note over Autograd: Softmax Backward Graph: Materializes Dual 17.18 GB Gradient Buffers!
-    Autograd->>DRAM: Request 34.36 GB contiguous memory
-    DRAM-->>Autograd: CUDA OOM: Out Of Memory (Allocated: 68.2 GB, Free: 11.8 GB)
-    Job-->>Job: Hard Process Abort (SIGKILL 137)
+    Job->>NCCL: Gather embeddings for global B = 65,536
+    NCCL-->>Job: Embeddings shape 65,536 x 1,024
+    Job->>Memory: Materialize S = U @ V^T with shape 65,536 x 65,536
+    Note over Memory: Logits need 65,536^2 x 4 bytes = 17.18 GB
+```
+
+**Step 2: Trace backward buffers to process abort**
+
+```mermaid
+sequenceDiagram
+    participant Job as DDP trainer
+    participant Memory as GPU HBM3
+    participant Autograd as PyTorch autograd
+
+    Job->>Autograd: Compute InfoNCE and register backward graph
+    Note over Autograd: Softmax backward materializes two 17.18 GB gradient buffers
+    Autograd->>Memory: Request 34.36 GB contiguous
+    Memory-->>Autograd: OOM with 68.2 GB allocated and 11.8 GB free
+    Job->>Job: Abort with SIGKILL 137
 ```
 
 #### Root Cause Analysis
