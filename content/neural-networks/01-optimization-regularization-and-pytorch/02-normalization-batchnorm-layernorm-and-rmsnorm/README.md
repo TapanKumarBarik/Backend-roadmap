@@ -9,16 +9,27 @@
 
 Training deep architectures requires passing representations through long cascades of parameterized non-linear transformations. As early layers update during optimization, the distribution of inputs to subsequent layers shifts continuously—a phenomenon originally termed **internal covariate shift** by Ioffe and Szegedy (2015). Although modern research demonstrates that normalization primarily functions by smoothing the loss landscape and ensuring well-conditioned Hessian spectra (Santurkar et al., 2018), normalization layers remain an essential structural primitive in deep learning.
 
+**Step 1: BatchNorm and LayerNorm reduction axes**
+
 ```mermaid
 flowchart TD
-    subgraph NormFamily["The Normalization Reduction Geometry"]
-        T["Input Tensor: Shape (Batch N, Channel C, Height H, Width W)"]
-        T --> BN["BatchNorm: Reduce over (N, H, W) for each Channel C"]
-        T --> LN["LayerNorm: Reduce over (C, H, W) for each Batch Sample N"]
-        T --> IN["InstanceNorm: Reduce over (H, W) for each Sample N & Channel C"]
-        T --> GN["GroupNorm: Reduce over (G channels, H, W) for each Sample N"]
-        T --> RMSN["RMSNorm: Scale by Root-Mean-Square over Feature D (No Mean Centering)"]
-    end
+    T["Input: (N, C, H, W)"] --> BN["BatchNorm<br/>reduce over N, H, W per channel"]
+    T --> LN["LayerNorm<br/>reduce over C, H, W per sample"]
+```
+
+**Step 2: GroupNorm uses within-sample channel groups**
+
+```mermaid
+flowchart TD
+    T["Input: (N, C, H, W)"] --> GN["GroupNorm<br/>reduce over G channels, H, W per sample"]
+```
+
+**Step 3: Per-instance normalization**
+
+```mermaid
+flowchart TD
+    T["Input: (N, C, H, W)"] --> IN["InstanceNorm<br/>reduce over H, W per sample and channel"]
+    T --> RMSN["RMSNorm<br/>scale by feature RMS<br/>without mean centering"]
 ```
 
 Different machine learning domains have settled on distinct normalization paradigms:
@@ -103,22 +114,28 @@ $$y_i = \gamma \hat{x}_i + \beta$$
 
 Let the upstream gradient arriving from subsequent layers be $\frac{\partial \mathcal{L}}{\partial y_i}$. We now derive the exact gradient with respect to the input $\frac{\partial \mathcal{L}}{\partial x_i}$ step-by-step using the multivariate chain rule.
 
+**Step 1: Compute normalized and affine outputs**
+
 ```mermaid
 flowchart TD
-    x["Input x_i"] --> mu["Mean: μ = (1/m) ∑ x_i"]
-    x --> var["Variance: σ² = (1/m) ∑ (x_i - μ)²"]
-    mu --> var
-    x --> x_hat["Normalized: x̂_i = (x_i - μ) / √(σ² + ε)"]
-    mu --> x_hat
-    var --> x_hat
-    x_hat --> y["Output: y_i = γ x̂_i + β"]
-    y --> Loss["Loss L"]
-    
-    Loss -.-> dy["∂L/∂y_i"]
-    dy -.-> dx_hat["∂L/∂x̂_i = γ · ∂L/∂y_i"]
-    dx_hat -.-> dvar["∂L/∂σ²"]
-    dx_hat -.-> dmu["∂L/∂μ"]
-    dvar & dmu & dx_hat -.-> dx["∂L/∂x_i (Analytical Sum)"]
+    X["Input x_i"] --> Stats["μ = (1/m) Σx_i<br/>σ² = (1/m) Σ(x_i - μ)²"]
+    X --> Norm["x̂_i = (x_i - μ) / √(σ² + ε)"]
+    Stats --> Norm
+    Norm --> Affine["y_i = γx̂_i + β"]
+    Affine --> Loss["Loss L"]
+```
+
+**Step 2: Backpropagate through normalization statistics**
+
+```mermaid
+flowchart TD
+    Loss["Loss L"] --> DY["∂L/∂y_i"]
+    DY --> DXHat["∂L/∂x̂_i = γ · ∂L/∂y_i"]
+    DXHat --> DVar["Contribute to ∂L/∂σ²"]
+    DXHat --> DMean["Contribute to ∂L/∂μ"]
+    DVar --> DX["Combine paths for ∂L/∂x_i"]
+    DMean --> DX
+    DXHat --> DX
 ```
 
 #### Step 1: Gradients with respect to Affine Parameters
@@ -188,18 +205,34 @@ Conversely, if `model.eval()` is called, but the running statistics failed to co
 
 Batch Normalization is entirely absent from modern Large Language Models and Vision Transformers. Two structural factors drove this transition:
 
+**Step 1: Padding can alter BatchNorm statistics**
+
 ```mermaid
 flowchart TD
-    subgraph BNCollapse["Why BatchNorm Fails in Transformers"]
-        A["Dynamic Sequence Lengths"] --> B["Batches padded with zeros corrupt batch mean and variance"]
-        C["Autoregressive Inference (T = 1)"] --> D["Batch size 1 at decode time has no batch statistics"]
-        E["Cross-Device Communication"] --> F["SyncBatchNorm requires expensive all-reduce latency on every layer"]
-    end
-    subgraph LNSuccess["Why LayerNorm / RMSNorm Succeed"]
-        G["Sample-Independent"] --> H["Statistics computed entirely within each token vector x ∈ Rᴰ"]
-        I["Sequence-Length Agnostic"] --> J["Padding has zero mathematical impact on non-pad tokens"]
-        K["No Communication Overhead"] --> L["Kernel runs 100% locally in SRAM on GPU without all-reduce"]
-    end
+    Length["Dynamic sequence lengths"] --> Padding["Padding changes batch<br/>mean and variance"]
+```
+
+**Step 2: Batch size one and synchronization are additional constraints**
+
+```mermaid
+flowchart TD
+    Decode["Autoregressive decode: T = 1"] --> BatchOne["Batch size 1 limits<br/>batch statistics"]
+    Devices["Multiple devices"] --> Sync["SyncBatchNorm adds<br/>per-layer all-reduce latency"]
+```
+
+**Step 3: LayerNorm and RMSNorm avoid batch coupling**
+
+```mermaid
+flowchart TD
+    Local["Statistics use each token<br/>vector x ∈ Rᴰ"] --> Independent["Independent of other samples"]
+    Independent --> NoSync["No cross-device all-reduce<br/>for normalization"]
+```
+
+**Step 4: Token-local statistics tolerate sequence padding**
+
+```mermaid
+flowchart TD
+    Padding["Variable-length padding"] --> Stable["Non-padding tokens keep<br/>their own statistics"]
 ```
 
 #### A. Autoregressive Decoding Dynamics
@@ -515,22 +548,26 @@ $$x_{l+1} = \operatorname{LayerNorm}(x_l + \operatorname{SubLayer}(x_l))$$
 In modern architectures, LayerNorm / RMSNorm is placed **before** the sub-layer (Pre-LN):
 $$x_{l+1} = x_l + \operatorname{SubLayer}(\operatorname{LayerNorm}(x_l))$$
 
+**Step 1: Post-LN applies normalization after the residual**
+
 ```mermaid
-flowchart LR
-    subgraph PostLN["Post-LN (Vaswani et al., 2017)"]
-        P1["x_l"] --> P2["SubLayer"]
-        P1 --> P3["Add: x_l + SubLayer(x_l)"]
-        P2 --> P3
-        P3 --> P4["LayerNorm"]
-        P4 --> P5["x_{l+1}"]
-    end
-    subgraph PreLN["Pre-LN (Modern Standard: LLaMA, GPT-3)"]
-        R1["x_l"] --> R2["LayerNorm / RMSNorm"]
-        R2 --> R3["SubLayer"]
-        R1 --> R4["Add: x_l + SubLayer(Norm(x_l))"]
-        R3 --> R4
-        R4 --> R5["x_{l+1}"]
-    end
+flowchart TD
+    X["Input x_l"] --> Sublayer["Sublayer(x_l)"]
+    X --> Add["Residual sum<br/>x_l + Sublayer(x_l)"]
+    Sublayer --> Add
+    Add --> Norm["LayerNorm"]
+    Norm --> Out["Output x_{l+1}"]
+```
+
+**Step 2: Pre-LN normalizes the sublayer input**
+
+```mermaid
+flowchart TD
+    X["Input x_l"] --> Norm["LayerNorm or RMSNorm"]
+    Norm --> Sublayer["Sublayer(Norm(x_l))"]
+    X --> Add["Residual sum<br/>x_l + Sublayer(Norm(x_l))"]
+    Sublayer --> Add
+    Add --> Out["Output x_{l+1}"]
 ```
 
 **Why Post-LN Diverges Without Warmup:**  
@@ -561,13 +598,20 @@ Pre-LN can be trained stably without warmup even at depths exceeding 100 layers.
 | `15:18` | Monitoring dashboards trigger severity-1 alerts: Object detection confidence scores collapse from $\approx 0.92$ to $\approx 0.18$. |
 | `15:22` | Traffic rolled back to previous model version. Outage duration: 7 minutes. |
 
+**Step 1: Export preserves training-mode behavior**
+
 ```mermaid
 flowchart TD
-    A["Export script runs torch.jit.trace() without model.eval()"] --> B["TorchScript graph bakes in Training-Mode BatchNorm Kernels"]
-    B --> C["Microservice ingests single live image: Batch Size N = 1"]
-    C --> D["BatchNorm computes variance over single image spatial dimensions"]
-    D --> E["Channel feature energy distorted; Running Statistics completely ignored"]
-    E --> F["Detector mAP collapses from 84.2% to 44.1% in production"]
+    A["torch.jit.trace() runs<br/>without model.eval()"] --> B["Graph captures training-mode<br/>BatchNorm kernels"]
+    B --> C["Serving receives one image<br/>with batch size N = 1"]
+```
+
+**Step 2: Single-image statistics reduce detector quality**
+
+```mermaid
+flowchart TD
+    A["BatchNorm uses spatial<br/>statistics from one image"] --> B["Running statistics are ignored<br/>and channel energy is distorted"]
+    B --> C["Detector mAP falls<br/>from 84.2% to 44.1%"]
 ```
 
 ### Root Cause Analysis

@@ -9,20 +9,33 @@
 
 Before a neural network ingests a single batch of training data, its optimization fate is largely sealed by its **initial weight distribution**. During the first forward and backward pass, the network has no learned features; its signal propagation relies strictly on the random variables drawn from the initialization sampler.
 
+**Step 1: Initialization failure regimes**
+
 ```mermaid
 flowchart TD
-    subgraph InitializationPathways["Initialization Regimes & Dynamical Regimes"]
-        Init["Weight Initialization W ~ P(W)"]
-        Init --> ZeroInit["All Zeros / Constant"]
-        Init --> LargeInit["Large Random Variance (σ² >> 1/fan)"]
-        Init --> SmallInit["Tiny Random Variance (σ² << 1/fan)"]
-        Init --> MatchedInit["Variance-Calibrated (Xavier / He / Orthogonal)"]
-        
-        ZeroInit --> Symm["Symmetry Trap: Neurons compute identical gradients"]
-        LargeInit --> ExpExplode["Forward Activations Explode / Saturate → Gradients Vanish or Explode"]
-        SmallInit --> Attenuate["Signal Attenuation: Activations Collapse to Zero Across Depth"]
-        MatchedInit --> Isometry["Dynamical Isometry: Var(a_l) ≈ Var(a_0) and Var(∂L/∂z_l) Preserved"]
-    end
+    Init["Weight initialization"] --> Zero["Zero or constant weights"]
+    Zero --> Symmetry["Neurons stay symmetric<br/>and get identical gradients"]
+```
+
+**Step 1b: Large variance can saturate or explode activations**
+
+```mermaid
+flowchart TD
+    Large["Variance too large<br/>σ² ≫ 1 / fan"] --> Explode["Activations or gradients<br/>explode or saturate"]
+```
+
+**Step 1c: Small variance attenuates signals**
+
+```mermaid
+flowchart TD
+    Init["Weight variance too small<br/>σ² ≪ 1 / fan"] --> Vanish["Signals shrink<br/>across depth"]
+```
+
+**Step 2: Variance-calibrated initialization preserves signal scale**
+
+```mermaid
+flowchart TD
+    Init["Xavier, He, or orthogonal weights"] --> Stable["Activation and gradient<br/>variance are better preserved"]
 ```
 
 In the early decades of neural network research, failure to maintain variance across depth prevented practitioners from training networks deeper than a few layers without manual layer-by-layer pre-training (e.g., Restricted Boltzmann Machines). Two foundational milestones resolved this:
@@ -103,17 +116,23 @@ $$\operatorname{Var}(y) = n_{\text{in}} \operatorname{Var}(w) \operatorname{Var}
 
 Glorot and Bengio (2010) analyzed deep networks under linear or symmetric activations ($\tanh$) operating in their linear regime ($z \approx 0 \implies \sigma'(z) \approx 1$).
 
+**Step 1: Preserve forward activation variance**
+
 ```mermaid
-flowchart LR
-    subgraph ForwardPass["Forward Constraint: Preserve Activation Energy"]
-        A_prev["Var(a_{l-1})"] -->|"× n_in · Var(W_l)"| A_curr["Var(a_l)"]
-        A_curr -.->|"Requires: Var(W_l) = 1 / n_in"| FCond["Var(a_l) = Var(a_{l-1})"]
-    end
-    subgraph BackwardPass["Backward Constraint: Preserve Gradient Energy"]
-        G_curr["Var(∂L/∂z_l)"] -->|"× n_out · Var(W_l)"| G_prev["Var(∂L/∂z_{l-1})"]
-        G_prev -.->|"Requires: Var(W_l) = 1 / n_out"| BCond["Var(∂L/∂z_{l-1}) = Var(∂L/∂z_l)"]
-    end
-    FCond & BCond --> Harmonic["Harmonic Mean Compromise: Var(W) = 2 / (n_in + n_out)"]
+flowchart TD
+    Prev["Input variance Var(a_{l-1})"] --> Layer["Layer scales variance by<br/>n_in · Var(W_l)"]
+    Layer --> Curr["Output variance Var(a_l)"]
+    Curr --> Match["Preserve energy when<br/>Var(W_l) = 1 / n_in"]
+```
+
+**Step 2: Balance the backward constraint**
+
+```mermaid
+flowchart TD
+    Grad["Var(∂L/∂z_l)"] --> Back["Backward variance scales by<br/>n_out · Var(W_l)"]
+    Back --> PrevGrad["Var(∂L/∂z_{l-1})"]
+    PrevGrad --> Match["Preserve energy when<br/>Var(W_l) = 1 / n_out"]
+    Match --> Xavier["Compromise: Var(W) = 2 / (n_in + n_out)"]
 ```
 
 #### Forward Pass Constraint
@@ -153,16 +172,22 @@ $$\operatorname{Var}(W) = \frac{2}{n_{\text{in}} + n_{\text{out}}}$$
 
 When Kaiming He et al. (2015) evaluated Xavier initialization on deep networks with $\operatorname{ReLU}(z) = \max(0, z)$, they discovered that models with $> 20$ layers completely failed to converge.
 
+**Step 1: ReLU removes half of a symmetric signal**
+
 ```mermaid
 flowchart TD
-    subgraph ReLUHalfSpace["The ReLU Energy Halving Effect"]
-        Z["Pre-activation: z ~ N(0, σ²) symmetric around 0"]
-        Z --> HalfNeg["Negative half (z < 0): Zeroed out (50% probability)"]
-        Z --> HalfPos["Positive half (z > 0): Linear identity (50% probability)"]
-        HalfNeg & HalfPos --> E2["Second Moment: E[a²] = (1/2) · Var(z)"]
-        E2 --> Drop["Var(a) drops by exactly 50% at every single layer!"]
-        Drop --> Llayers["Over L layers: Var(a_L) = (1/2)ᴸ · Var(a_0) → Vanishes to 0"]
-    end
+    Z["Pre-activation z ~ N(0, σ²)"] --> Neg["z < 0: output is 0<br/>with probability 1/2"]
+    Z --> Pos["z > 0: output is z<br/>with probability 1/2"]
+    Neg --> Moment["E[a²] = (1/2) Var(z)"]
+    Pos --> Moment
+```
+
+**Step 2: Unscaled variance decays with depth**
+
+```mermaid
+flowchart TD
+    Each["Each ReLU layer halves<br/>the second moment"] --> Depth["After L layers<br/>Var(a_L) = (1/2)ᴸ Var(a_0)"]
+    Depth --> Vanish["Without variance correction,<br/>the signal tends toward zero"]
 ```
 
 #### Detailed Derivation:
@@ -527,13 +552,20 @@ The network is completely dead upon initialization. Always explicitly initialize
 | `00:07:30` | 4 | Loss telemetry: `Step 2: 24.1`, `Step 3: 89.4`, `Step 4: NaN`. |
 | `00:08:00` | 5 | All 8,192 GPUs begin throwing NaN loss alerts. Training harness crashes. |
 
+**Step 1: Unscaled residual projections accumulate variance**
+
 ```mermaid
 flowchart TD
-    A["Unscaled Projection Weights (σ = 0.02 instead of 0.02 / √(2·96))"] --> B["Residual Stream Variance Grows Linearly: Var(h) ≈ 96 · σ²"]
-    B --> C["Layer 96 Activations Overwhelm FP8 Dynamic Range"]
-    C --> D["Backward Pass Gradient Norm Explodes: ||g|| = 8.9 × 10⁸ at Layer 4"]
-    D --> E["AdamW Update Overwrites Early Attention Weights with Massive Offsets"]
-    E --> F["Step 4: Loss Explodes to NaN across all 8,192 GPUs"]
+    A["Projection σ = 0.02<br/>instead of 0.02 / √(2 · 96)"] --> B["Residual variance grows<br/>Var(h) ≈ 96 · σ²"]
+    B --> C["Layer 96 activations exceed<br/>FP8 dynamic range"]
+```
+
+**Step 2: Unstable activations destabilize optimization**
+
+```mermaid
+flowchart TD
+    C["Gradient norm reaches<br/>||g|| = 8.9 × 10⁸ at layer 4"] --> D["AdamW overwrites early<br/>attention weights"]
+    D --> E["Step 4 loss becomes NaN<br/>across 8,192 GPUs"]
 ```
 
 ### Deep Forensic Analysis

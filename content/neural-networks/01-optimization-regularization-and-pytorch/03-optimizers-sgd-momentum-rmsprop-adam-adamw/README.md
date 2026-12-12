@@ -9,16 +9,23 @@
 
 Training deep neural networks is an optimization problem over a high-dimensional, non-convex, and ill-conditioned parameter space $\theta \in \mathbb{R}^P$. In modern architectures, $P$ ranges from tens of millions (ResNets, Vision Transformers) to hundreds of billions (LLaMA, GPT-4).
 
+**Step 1: Momentum methods build on SGD**
+
 ```mermaid
 flowchart TD
-    subgraph Lineage["The Evolution of First-Order Deep Learning Optimizers"]
-        SGD["Vanilla SGD (Robbins & Monro, 1951)"] --> Polyak["Polyak Heavy-Ball Momentum (1964)"]
-        Polyak --> NAG["Nesterov Accelerated Gradient (1983)"]
-        SGD --> AdaGrad["AdaGrad (Duchi et al., 2011)"]
-        AdaGrad --> RMSProp["RMSProp (Hinton, 2012)"]
-        Polyak & RMSProp --> Adam["Adam (Kingma & Ba, 2014)"]
-        Adam --> AdamW["AdamW (Loshchilov & Hutter, 2017)"]
-    end
+    SGD["Vanilla SGD<br/>Robbins and Monro, 1951"] --> Polyak["Heavy-ball momentum<br/>Polyak, 1964"]
+    Polyak --> NAG["Nesterov accelerated gradient<br/>1983"]
+```
+
+**Step 2: Adaptive methods lead to AdamW**
+
+```mermaid
+flowchart TD
+    SGD["Vanilla SGD"] --> Ada["AdaGrad<br/>Duchi et al., 2011"]
+    Ada --> RMS["RMSProp<br/>Hinton, 2012"]
+    Momentum["Heavy-ball momentum"] --> Adam["Adam<br/>Kingma and Ba, 2014"]
+    RMS --> Adam
+    Adam --> AdamW["AdamW<br/>Loshchilov and Hutter, 2017"]
 ```
 
 The fundamental challenge of neural network loss landscapes is **anisotropic curvature**:
@@ -47,14 +54,20 @@ $$H_{ij} = \frac{\partial^2 \mathcal{L}}{\partial \theta_i \partial \theta_j}$$
 Because $H$ is symmetric, it admits an eigendecomposition $H = Q \Lambda Q^T$, where $Q$ is an orthogonal matrix of eigenvectors and $\Lambda = \operatorname{diag}(\lambda_1, \dots, \lambda_P)$ contains the real eigenvalues ordered as:
 $$\lambda_{\max} = \lambda_1 \ge \lambda_2 \ge \dots \ge \lambda_P = \lambda_{\min} > 0$$
 
+**Step 1: Anisotropic curvature creates an ill-conditioned ravine**
+
 ```mermaid
-flowchart LR
-    subgraph RavineGeometry["Anisotropic Loss Ravine Geometry"]
-        A["Hessian Eigenvalues: λ_max >> λ_min"] --> B["Condition Number: κ = λ_max / λ_min >> 1"]
-        B --> C["Steep Curvature Axis (λ_max): Large gradients, violent oscillations"]
-        B --> D["Shallow Curvature Axis (λ_min): Tiny gradients, crawling progress"]
-        C & D --> E["Vanilla SGD bounces between walls without traversing floor"]
-    end
+flowchart TD
+    A["Hessian eigenvalues<br/>λ_max ≫ λ_min"] --> B["Condition number<br/>κ = λ_max / λ_min ≫ 1"]
+    B --> C["Steep axis: large gradients<br/>and oscillation"]
+    B --> D["Shallow axis: tiny gradients<br/>and slow progress"]
+```
+
+**Step 2: Vanilla SGD oscillates across the ravine**
+
+```mermaid
+flowchart TD
+    C["Steep and shallow directions"] --> E["SGD bounces between walls<br/>instead of traversing the floor"]
 ```
 
 The **condition number** of the Hessian is defined as:
@@ -102,18 +115,19 @@ $$\theta_{t+1} = \theta_t - v_t$$
 
 NAG adds an anticipatory damping force: if the current momentum is about to carry the parameters up an opposing slope, the lookahead gradient detects the rising slope in advance and decelerates the update, reducing overshoot.
 
+**Step 1: Nesterov evaluates the gradient at a lookahead point**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Theta as Current State (θ_t)
-    participant Look as Lookahead Point
-    participant Grad as Gradient Evaluation
-    participant Step as Updated State (θ_{t+1})
+    participant Theta as Current state θ_t
+    participant Look as Lookahead point
+    participant Grad as Gradient
 
-    Note over Theta: Classical Momentum: Step = Velocity + Grad(θ_t)
-    Theta->>Look: Jump ahead along current velocity: θ_t + β v_{t-1}
-    Look->>Grad: Compute gradient at lookahead: g = ∇L(Lookahead)
-    Grad->>Step: Correct velocity with anticipatory damping: θ_{t+1}
+    Note over Theta: NAG evaluates the gradient at the lookahead
+    Theta->>Look: Evaluate θ_t + βv_{t-1}
+    Look->>Grad: Compute g = ∇L(Look)
+    Grad->>Theta: Correct velocity and update θ_{t+1}
 ```
 
 #### D. AdaGrad (Adaptive Gradient Algorithm, Duchi et al., 2011)
@@ -186,22 +200,38 @@ Consider standard defaults $\beta_1 = 0.9$ and $\beta_2 = 0.999$:
 
 Loshchilov and Hutter (2017) demonstrated that the standard industry practice of implementing weight decay in Adam was mathematically broken.
 
+**Step 1: Coupled L2 regularization enters Adam's gradient**
+
 ```mermaid
 flowchart TD
-    subgraph L2Adam["L2 Regularization in Standard Adam (Coupled)"]
-        L1["Loss L_reg = L(θ) + (λ/2) ||θ||²"] --> G1["Gradient: g̃_t = g_t + λ θ_t"]
-        G1 --> V1["Second Moment: v_t = β₂ v_{t-1} + (1-β₂) (g_t + λ θ_t)²"]
-        V1 --> Step1["Update Step: Δθ ∝ (g_t + λ θ_t) / √(v_t)"]
-        Step1 --> Flaw["FLAW: Large gradients → Large v_t → λ θ_t is divided by large number!"]
-        Flaw --> DecaySuppressed["Weight decay is suppressed for high-gradient parameters!"]
-    end
-    subgraph AdamW["Decoupled Weight Decay in AdamW"]
-        L2["Loss L(θ) (Pure Task Loss)"] --> G2["Pure Gradient: g_t = ∇L(θ)"]
-        G2 --> V2["Pure Second Moment: v_t = β₂ v_{t-1} + (1-β₂) g_t²"]
-        V2 --> Step2["Adaptive Step: u_t = m̂_t / (√(v̂_t) + ε)"]
-        Step2 --> DecayDecoupled["θ_{t+1} = (1 - η λ) θ_t - η u_t"]
-        DecayDecoupled --> UniformDecay["Weight decay rate (1 - η λ) is constant across all parameters!"]
-    end
+    Loss["L_reg = L(θ) + (λ/2)||θ||²"] --> Grad["g̃_t = g_t + λθ_t"]
+    Grad --> Moment["v_t = β₂v_{t-1} + (1-β₂)(g_t + λθ_t)²"]
+```
+
+**Step 2: Adaptive moments can suppress coupled decay**
+
+```mermaid
+flowchart TD
+    Moment["Large gradients increase v_t"] --> Update["Update scales by<br/>(g_t + λθ_t) / √v_t"]
+    Update --> Suppress["Large v_t can suppress<br/>the decay contribution"]
+```
+
+**Step 3: AdamW keeps task gradients separate**
+
+```mermaid
+flowchart TD
+    Loss["Task loss L(θ)"] --> Grad["g_t = ∇L(θ)"]
+    Grad --> Moment["v_t = β₂v_{t-1} + (1-β₂)g_t²"]
+    Moment --> Adaptive["u_t = m̂_t / (√v̂_t + ε)"]
+```
+
+**Step 4: AdamW applies decoupled weight decay**
+
+```mermaid
+flowchart TD
+    Adaptive["Adaptive update u_t"] --> Update["θ_{t+1} = (1 - ηλ)θ_t - ηu_t"]
+    Decay["Decay factor: 1 - ηλ"] --> Uniform["Same decay factor<br/>for each parameter"]
+    Update --> Uniform
 ```
 
 #### The Mathematical Proof:
@@ -562,13 +592,21 @@ optimizer = torch.optim.AdamW(model.parameters(), lr=1e-4, eps=1e-6)
 | `06:32:00` | 3,822 | Attention logits overflow FP16 bounds. Softmax emits `NaN`. Cross-entropy returns `Loss: nan`. |
 | `06:35:00` | 3,850 | Checkpoint worker writes `NaN` weights to storage. Training auto-restarts from NaN checkpoint in an infinite crash loop for 28 hours over the weekend. |
 
+**Step 1: Coupled decay can dominate sparse embedding updates**
+
 ```mermaid
 flowchart TD
-    A["Script uses coupled Adam with weight_decay = 0.05"] --> B["Rare token embeddings receive sparse gradients: v_t ≈ 0"]
-    B --> C["Effective decay term λ / (√(v_t) + ε) blows up by 100,000×"]
-    C --> D["Embedding vectors for rare tokens contract to zero"]
-    D --> E["Attention logits QKᵀ / √d explode into FP16 overflow"]
-    E --> F["Softmax outputs NaNs → Complete checkpoint corruption"]
+    A["Coupled Adam<br/>weight_decay = 0.05"] --> B["Rare-token gradients are sparse<br/>v_t ≈ 0"]
+    B --> C["Effective decay scales as<br/>λ / (√v_t + ε)"]
+```
+
+**Step 2: Distorted embeddings can corrupt inference**
+
+```mermaid
+flowchart TD
+    C["Decay term grows<br/>by up to 100,000×"] --> D["Rare-token embeddings<br/>contract toward zero"]
+    D --> E["QKᵀ / √d overflows FP16"]
+    E --> F["Softmax yields NaNs<br/>checkpoint is corrupted"]
 ```
 
 ### Remediation & Architectural Standard

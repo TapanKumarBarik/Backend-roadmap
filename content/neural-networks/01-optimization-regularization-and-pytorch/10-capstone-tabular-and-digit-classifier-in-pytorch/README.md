@@ -24,45 +24,46 @@ This Capstone synthesizes every foundational concept mastered in Track 01—stri
 
 ## 1. Mathematical Architecture of the Multimodal Classifier
 
+**Step 1: Standardize numerical inputs**
+
 ```mermaid
 flowchart TD
-    subgraph DataIngestion["Multimodal Feature Ingestion Pipeline"]
-        CatInput["Categorical Inputs<br/>x_cat in Z^(B x M)<br/>(e.g., Merchant ID, Device ID)"]
-        NumInput["Continuous Numerical Inputs<br/>x_num in R^(B x N)<br/>(e.g., Transaction Amount, Age)"]
-        DigitInput["High-Dim Digit Embeddings<br/>x_digit in R^(B x D)<br/>(e.g., 784-dim check image vector)"]
+    Stats["Frozen training statistics<br/>μ, σ ∈ Rᴺ"] --> Normalize["x_norm = (x_num - μ) / (σ + ε)"]
+    Input["Numerical input<br/>x_num ∈ R^(B×N)"] --> Normalize
+```
 
-        NormStats["Frozen Training Parameters<br/>mu in R^N, sigma in R^N"]
-        NormStats -->|Standardization| StdNum["Normalized Numerical Features<br/>x_norm = (x_num - mu) / (sigma + eps)"]
-    end
+**Step 2: Embed categorical inputs**
 
-    subgraph FeatureTransformation["Feature Representation Subsystems"]
-        EmbTable1["nn.Embedding(C_1, D_1)"]
-        EmbTable2["nn.Embedding(C_2, D_2)"]
-        EmbTableM["nn.Embedding(C_M, D_M)"]
+```mermaid
+flowchart TD
+    Input["Categorical input<br/>x_cat ∈ Z^(B×M)"] --> Tables["Embedding tables<br/>nn.Embedding(C_i, D_i)"]
+    Tables --> Embeddings["Feature embeddings<br/>e₁, …, e_M"]
+```
 
-        CatInput --> EmbTable1 & EmbTable2 & EmbTableM
-        DigitProj["Digit Projection Layer<br/>Linear(D, H_proj) + GELU"]
-        DigitInput --> DigitProj
-    end
+**Step 3: Project the digit image**
 
-    subgraph FusionAndBackbone["Deep Residual Backbone"]
-        ConcatNode["Cross-Modal Feature Concatenation<br/>h_0 = Concat(e_1, ..., e_M, x_norm, h_digit)"]
-        EmbTable1 & EmbTable2 & EmbTableM --> ConcatNode
-        StdNum --> ConcatNode
-        DigitProj --> ConcatNode
+```mermaid
+flowchart TD
+    Input["Digit vector<br/>x_digit ∈ R^(B×D)<br/>D = 784"] --> Project["Linear(D, H_proj) + GELU"]
+    Project --> Feature["Projected digit feature h_digit"]
+```
 
-        InputProj["Input Projection Block<br/>Linear(D_fused, H) + LayerNorm"]
-        ConcatNode --> InputProj
+**Step 4: Fuse features and classify**
 
-        ResBlock1["Residual Block 1<br/>h_1 = h_0 + Drop(Linear2(GELU(LN(Linear1(h_0)))))"]
-        ResBlock2["Residual Block 2<br/>h_2 = h_1 + Drop(Linear2(GELU(LN(Linear1(h_1)))))"]
-        InputProj --> ResBlock1 --> ResBlock2
+```mermaid
+flowchart TD
+    Features["Concatenate e₁…e_M, x_norm, h_digit"] --> InputProj["Linear(D_fused, H)<br/>+ LayerNorm"]
+    InputProj --> Block1["Output h₀ ∈ R^H"]
+    Block1 --> Residual1["Residual block 1<br/>h₁ = h₀ + Drop(Linear₂(GELU(LN(Linear₁(h₀)))))"]
+```
 
-        Head["Classification Head<br/>LayerNorm(H) -> Linear(H, NumClasses)"]
-        ResBlock2 --> Head
-        Logits["Output Logits in R^(B x NumClasses)"]
-        Head --> Logits
-    end
+**Step 5: Apply the second residual block and classification head**
+
+```mermaid
+flowchart TD
+    Block1["h₁"] --> Residual2["Residual block 2<br/>h₂ = h₁ + Drop(Linear₂(GELU(LN(Linear₁(h₁)))))"]
+    Residual2 --> Head["LayerNorm(H)<br/>then Linear(H, NumClasses)"]
+    Head --> Logits["Logits ∈ R^(B×NumClasses)"]
 ```
 
 ### 1. Categorical Entity Embeddings
@@ -104,26 +105,22 @@ The identity matrix $\mathbf{I}$ prevents gradients from vanishing even when dep
 
 ## 2. Production Deployment Workflow: Tracing, ONNX, and Latency Profiling
 
+**Step 1: Export a TorchScript serving path**
+
 ```mermaid
-flowchart LR
-    subgraph Development["Training & Optimization"]
-        PyTorchModel["PyTorch nn.Module<br/>(Dynamic Python Runtime)"]
-    end
+flowchart TD
+    Model["PyTorch nn.Module<br/>dynamic Python runtime"] --> Trace["torch.jit.trace(model, dummy_input)"]
+    Trace --> TS["TorchScript C++ graph"]
+    TS --> Triton["Triton or C++ LibTorch<br/>no Python GIL, multi-instance serving"]
+```
 
-    subgraph Serialization["Graph Serialization"]
-        TorchScript["TorchScript (C++ Engine)<br/>torch.jit.trace(model, dummy_input)"]
-        ONNX["ONNX Intermediate Representation<br/>torch.onnx.export(dynamic_axes)"]
-    end
+**Step 2: Export an ONNX serving path**
 
-    subgraph ProductionExecution["High-Throughput Serving Engine"]
-        Triton["Triton Inference Server / C++ LibTorch<br/>No Python GIL / Multi-Instance Concurrency"]
-        ORT["ONNX Runtime (TensorRT Execution Provider)<br/>Kernel Fusion & Quantization"]
-    end
-
-    PyTorchModel -->|JIT Tracing| TorchScript
-    PyTorchModel -->|ONNX Export| ONNX
-    TorchScript --> Triton
-    ONNX --> ORT
+```mermaid
+flowchart TD
+    Model["PyTorch nn.Module"] --> Export["torch.onnx.export(dynamic_axes)"]
+    Export --> ONNX["ONNX intermediate representation"]
+    ONNX --> ORT["ONNX Runtime with TensorRT<br/>kernel fusion and quantization"]
 ```
 
 ### TorchScript: `torch.jit.trace` vs `torch.jit.script`

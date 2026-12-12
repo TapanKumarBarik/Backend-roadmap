@@ -41,19 +41,37 @@ self._forward_hooks = OrderedDict()      # Hooks executed after forward()
 self._backward_hooks = OrderedDict()     # Hooks executed during backward pass
 ```
 
+**Step 1: Attribute types determine module registration**
+
 ```mermaid
 flowchart TD
-    subgraph ModuleContainer["torch.nn.Module State Container"]
-        direction TB
-        AttrAccess["Attribute Assignment: self.name = value"]
-        CheckType{"Type of value?"}
+    Attr["Assign attribute"] --> Type{"Value type?"}
+    Type -->|nn.Parameter| Param["Stored in _parameters<br/>included in parameters() and state_dict()"]
+    Param --> Grad["requires_grad=True by default"]
+    Type -->|nn.Module| Module["Stored in _modules<br/>traversed by .to(), modules(), and state_dict()"]
+```
 
-        AttrAccess --> CheckType
-        CheckType -->|isinstance nn.Parameter| RegParam["Registered in self._parameters<br/>requires_grad=True (default)<br/>Included in self.parameters()<br/>Included in state_dict()"]
-        CheckType -->|isinstance nn.Module| RegModule["Registered in self._modules<br/>Recursively traversed by .to(device)<br/>Included in self.modules()<br/>Included in state_dict()"]
-        CheckType -->|"register_buffer(name, val)"| RegBuffer["Registered in self._buffers<br/>Tracks device changes (.to(device))<br/>Excluded from self.parameters()<br/>persistent=True: in state_dict()<br/>persistent=False: omitted"]
-        CheckType -->|Standard Python Object| RegPy["Standard Object Attribute<br/>Ignored by .to(device)<br/>Omitted from state_dict()"]
-    end
+**Step 2: Buffers and ordinary attributes**
+
+```mermaid
+flowchart TD
+    Buffer["register_buffer(name, value)"] --> Device["Stored in _buffers<br/>moves with .to(), not optimized"]
+```
+
+**Step 3: Buffer persistence controls checkpoint inclusion**
+
+```mermaid
+flowchart TD
+    Persist{"persistent?"} -->|True| Saved["Included in state_dict()"]
+    Persist -->|False| Omit["Omitted from state_dict()"]
+```
+
+**Step 4: Ordinary Python attributes are not module state**
+
+```mermaid
+flowchart TD
+    Attr["Assign ordinary Python object"] --> Plain["Not registered"]
+    Plain --> Ignore["Not moved by .to()<br/>omitted from state_dict()"]
 ```
 
 ### Parameter vs Buffer Registration
@@ -97,26 +115,31 @@ assert "causal_mask" not in state  # Excluded from serialized checkpoint!
 
 Hooks allow developers to inject custom execution logic into `nn.Module` without subclassing or monkey-patching `forward()`:
 
+**Step 1: Forward hooks surround `forward()`**
+
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant Engine as PyTorch Runtime
-    participant PreHook as Forward Pre-Hook
-    participant Fwd as Module forward()
-    participant PostHook as Forward Hook
-    participant BwdHook as Full Backward Hook
+    participant Engine as PyTorch runtime
+    participant Hook as Forward hooks
+    participant Module
 
-    Engine->>PreHook: (module, input)
-    Note over PreHook: Can inspect/modify input tensors
-    PreHook->>Fwd: (module, modified_or_original_input)
-    Fwd->>PostHook: (module, input, output)
-    Note over PostHook: Can inspect activations or modify output
-    PostHook-->>Engine: Final layer output
+    Engine->>Hook: Pre-hook receives module and input
+    Hook->>Module: Pass original or modified input
+    Module->>Hook: Return module output
+    Hook-->>Engine: Return final output
+```
 
-    Note over Engine: ... Loss calculation and Loss.backward() ...
-    Engine->>BwdHook: (module, grad_input, grad_output)
-    Note over BwdHook: Can inspect/alter incoming/outgoing gradients
-    BwdHook-->>Engine: Propagate gradients to preceding layer
+**Step 2: Backward hooks inspect gradients**
+
+```mermaid
+sequenceDiagram
+    participant Engine as Autograd engine
+    participant Hook as Full backward hook
+    participant Prior as Preceding layers
+
+    Engine->>Hook: Provide grad_input and grad_output
+    Hook->>Hook: Inspect or modify gradients
+    Hook-->>Prior: Propagate gradients backward
 ```
 
 1. **`register_forward_pre_hook(hook_fn)`:**
@@ -194,42 +217,32 @@ The gold standard pattern is compiling the dataset into a contiguous binary flat
 
 The `DataLoader` coordinates batch collation, asynchronous background prefetching, and memory management.
 
+**Step 1: The sampler dispatches work to data workers**
+
 ```mermaid
 flowchart TD
-    subgraph HostSystem["Host Memory & Multi-Worker Coordination"]
-        MasterProc["Master Python Training Process"]
-        BatchSampler["BatchSampler (Yields Indices: [4, 82, 19, 102])"]
-        TaskQueue["IPC Work Queue (multiprocessing.Queue)"]
+    Main["Training process"] --> Sampler["BatchSampler yields indices"]
+    Sampler --> Queue["Multiprocessing work queue"]
+    Queue --> Workers["Four workers call __getitem__()"]
+```
 
-        subgraph WorkerPool["Worker Subprocesses (num_workers=4)"]
-            W0["Worker 0: __getitem__()"]
-            W1["Worker 1: __getitem__()"]
-            W2["Worker 2: __getitem__()"]
-            W3["Worker 3: __getitem__()"]
-        end
+**Step 2: Workers return batches through shared memory**
 
-        SharedMem["POSIX Shared Memory (/dev/shm)<br/>Zero-copy Tensor Serialization"]
-        ResultQueue["Result IPC Queue"]
-        PinMemoryThread["Pin Memory Background Thread"]
-        PinnedBuffer["Page-Locked (Pinned) Host RAM"]
-    end
+```mermaid
+flowchart TD
+    Workers["Workers load samples"] --> Shared["POSIX shared memory<br/>zero-copy tensor serialization"]
+    Shared --> Results["Result IPC queue"]
+    Results --> PinThread["Pin-memory background thread"]
+    PinThread --> Pinned["Page-locked host RAM"]
+```
 
-    subgraph GPUEnvironment["Accelerator (VRAM)"]
-        DMATransfer["Async Direct Memory Access (DMA)<br/>via cudaMemcpyAsync()"]
-        GPUMem["GPU High-Bandwidth Memory (HBM)"]
-        GPUKernels["PyTorch CUDA Compute Stream"]
-    end
+**Step 3: Pinned batches transfer to the GPU**
 
-    MasterProc --> BatchSampler
-    BatchSampler --> TaskQueue
-    TaskQueue --> W0 & W1 & W2 & W3
-    W0 & W1 & W2 & W3 --> SharedMem
-    SharedMem --> ResultQueue
-    ResultQueue --> PinMemoryThread
-    PinMemoryThread --> PinnedBuffer
-    PinnedBuffer -->|Non-blocking PCIe Transfer| DMATransfer
-    DMATransfer --> GPUMem
-    GPUMem --> GPUKernels
+```mermaid
+flowchart TD
+    Pinned["Pinned host batch"] -->|Non-blocking PCIe| DMA["Async DMA<br/>cudaMemcpyAsync()"]
+    DMA --> HBM["GPU high-bandwidth memory"]
+    HBM --> Compute["PyTorch CUDA compute stream"]
 ```
 
 ### Pinned Memory (`pin_memory=True`) and Asynchronous DMA
@@ -269,21 +282,21 @@ If a process initializes a CUDA context (e.g., calling `torch.cuda.is_available(
 
 When the worker process attempts to interact with CUDA or exit, it waits indefinitely on a mutex held by a parent thread that does not exist in the child process. The entire training run hangs silently in an unrecoverable deadlock.
 
+**Step 1: Forking after CUDA initialization can deadlock workers**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Parent as Parent Script (Master Process)
-    participant CUDA as NVIDIA CUDA Driver
-    participant Worker as Forked Worker Process
+    participant Parent as Parent process
+    participant CUDA as CUDA driver
+    participant Worker as Forked worker
 
-    Parent->>CUDA: Calls torch.cuda.is_available() or creates CUDA Tensor
-    Note over CUDA: Driver allocates context, initializes mutexes & locks
-    Parent->>Parent: Creates DataLoader(num_workers=4, multiprocessing_context='fork')
-    Parent->>Worker: fork() child process
-    Note over Worker: Worker inherits parent memory space with locked CUDA mutexes!
-    Worker->>CUDA: Worker attempts CUDA call or memory clean-up
-    Note over Worker: Acquires locked mutex held by non-existent thread!
-    Worker-->>Worker: DEADLOCK: Infinite hang (100% CPU stall, 0% GPU activity)
+    Parent->>CUDA: Initialize CUDA context
+    Note over CUDA: Context uses mutexes and locks
+    Parent->>Worker: Start worker with fork
+    Note over Worker: Inherits locked CUDA state
+    Worker->>CUDA: Attempt CUDA call or cleanup
+    Worker-->>Worker: Deadlock on inherited lock
 ```
 
 ### Deterministic Worker Seeding

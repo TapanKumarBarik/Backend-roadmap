@@ -86,18 +86,22 @@ The distinction between `view()` and `reshape()` is a frequent source of perform
 - **`tensor.view(*shape)`**: Returns a new tensor that points to the **same underlying storage**. It requires the new shape to be algebraically compatible with the existing strides. If the tensor is non-contiguous, `view()` throws a runtime error (`RuntimeError: view size is not compatible with input tensor's size and stride`).
 - **`tensor.reshape(*shape)`**: Guarantees returning a tensor with the requested shape. It first inspects `is_contiguous()`. If the tensor is contiguous (or the strides permit a zero-copy re-stride), it returns a view. If the layout is non-contiguous and cannot be represented by adjusting strides, `reshape()` silently calls `.contiguous()`, triggering a **heap allocation and full memory copy**.
 
+**Step 1: `view` requires stride-compatible dimensions**
+
 ```mermaid
 flowchart TD
-    subgraph ViewVsReshape["view vs reshape Execution Flow"]
-        StartNode["Call x.reshape(new_shape)"] --> CheckContig{"Can new_shape be viewed<br/>with existing strides?"}
-        CheckContig -->|Yes| FastView["Return View (Zero-Copy)<br/>O(1) Time, O(1) Memory<br/>Shares Storage Buffer"]
-        CheckContig -->|No| AllocContig["Allocate New Storage Buffer<br/>Execute Deep Memory Copy (contiguous())<br/>O(N) Time, O(N) Memory Allocation"]
-        AllocContig --> ReturnNew["Return New Contiguous View"]
+    Call["Call x.view(new_shape)"] --> Compatible{"Are strides<br/>compatible?"}
+    Compatible -->|Yes| View["Return zero-copy view<br/>shares storage"]
+    Compatible -->|No| Error["Raise RuntimeError<br/>incompatible size and stride"]
+```
 
-        DirectView["Call x.view(new_shape)"] --> CheckDirect{"Is x contiguous?"}
-        CheckDirect -->|Yes| FastView2["Return View (Zero-Copy)"]
-        CheckDirect -->|No| Crash["Raise RuntimeError:<br/>view size is not compatible"]
-    end
+**Step 2: `reshape` may return a view or copy**
+
+```mermaid
+flowchart TD
+    Call["Call x.reshape(new_shape)"] --> Compatible{"Can strides represent<br/>the new shape?"}
+    Compatible -->|Yes| View["Return zero-copy view<br/>O(1) metadata"]
+    Compatible -->|No| Copy["Make contiguous copy<br/>O(N) time and memory"]
 ```
 
 ---
@@ -177,30 +181,22 @@ Backward Pass (Gradient Reduction via Summation):
 
 PyTorch uses a **tape-based dynamic automatic differentiation engine** (reverse-mode autograd). Unlike static computational graph frameworks (like legacy TensorFlow 1.x), the graph is constructed on the fly as operations execute.
 
+**Step 1: Forward operations build the autograd graph**
+
 ```mermaid
 flowchart TD
-    subgraph ForwardPass["Dynamic Forward Pass (Graph Construction)"]
-        W["Weight W<br/>(is_leaf=True, requires_grad=True)"]
-        X["Input X<br/>(is_leaf=True, requires_grad=False)"]
-        b["Bias b<br/>(is_leaf=True, requires_grad=True)"]
-        
-        Z1["Z1 = X @ W<br/>grad_fn: MmBackward0"]
-        Z2["Z2 = Z1 + b<br/>grad_fn: AddBackward0"]
-        Loss["Loss = MSE(Z2, Y)<br/>grad_fn: MseLossBackward0"]
+    Inputs["Leaf tensors: X, W, b<br/>W and b require gradients"] --> Matmul["Z1 = X @ W<br/>grad_fn: MmBackward0"]
+    Matmul --> Add["Z2 = Z1 + b<br/>grad_fn: AddBackward0"]
+    Add --> Loss["MSE(Z2, Y)<br/>grad_fn: MseLossBackward0"]
+```
 
-        X --> Z1
-        W --> Z1
-        Z1 --> Z2
-        b --> Z2
-        Z2 --> Loss
-    end
+**Step 2: Backward traverses the graph in reverse**
 
-    subgraph BackwardPass["Reverse Topological Backward Pass"]
-        LossBackward["Call Loss.backward()"] --> MSEGrad["Compute dL/dZ2 via MseLossBackward0"]
-        MSEGrad --> AddGrad["Accumulate dL/db via AccumulateGrad<br/>Pass dL/dZ1 via AddBackward0"]
-        AddGrad --> MmGrad["Pass dL/dW to MmBackward0"]
-        MmGrad --> WGrad["Accumulate dL/dW via AccumulateGrad"]
-    end
+```mermaid
+flowchart TD
+    Loss["Loss.backward()"] --> MSE["MSE backward<br/>∂L/∂Z2"]
+    MSE --> Add["Add backward<br/>passes ∂L/∂Z1 and accumulates ∂L/∂b"]
+    Add --> Grad["MmBackward0 passes ∂L/∂W<br/>AccumulateGrad stores leaf gradients"]
 ```
 
 ### Core Data Structures of Autograd
@@ -238,19 +234,15 @@ Every storage implementation tracks an atomic integer counter `_version`:
 sequenceDiagram
     autonumber
     participant App as User Script
-    participant Tensor as Tensor x (_version=0)
-    participant Autograd as Autograd Engine (grad_fn)
-    participant Storage as Raw VRAM Buffer
+    participant Tensor as Tensor x
+    participant Autograd as Autograd engine
 
     App->>Tensor: Forward Pass: y = torch.relu(x)
-    Tensor->>Autograd: ctx.save_for_backward(x)
-    Note over Autograd: Records saved_version = 0
-    App->>Tensor: In-place mutation: x.add_(1.0)
-    Tensor->>Storage: Mutates buffer in-place
-    Note over Tensor: Increments _version to 1
-    App->>Autograd: Backward Pass: y.backward()
-    Autograd->>Tensor: Check: x._version == saved_version?
-    Note over Autograd: Conflict: 1 != 0!
+    Tensor->>Autograd: Save x with version 0
+    App->>Tensor: Mutate in place with x.add_(1.0)
+    Tensor->>Tensor: Change shared storage and version to 1
+    App->>Autograd: Backward pass y.backward()
+    Autograd->>Tensor: Compare current version with saved version
     Autograd-->>App: Throw RuntimeError (In-place mutation detected)
 ```
 

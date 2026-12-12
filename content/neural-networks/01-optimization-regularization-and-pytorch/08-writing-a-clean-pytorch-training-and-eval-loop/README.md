@@ -30,24 +30,48 @@ A single flaw in any of these components can silently destroy weeks of compute. 
 
 ## 1. Production Training Loop Anatomy & Mathematical Foundations
 
+**Step 1: Prepare a microbatch and scale its loss**
+
 ```mermaid
 flowchart TD
-    subgraph StepExecution["Canonical Production Training Step"]
-        ZeroGrad["optimizer.zero_grad(set_to_none=True)<br/>Frees memory allocations; skips zeroing kernels"] --> Fwd["Forward Pass under torch.amp.autocast()<br/>Compute loss in FP16/BF16"]
-        Fwd --> ScaleLoss["Scale Loss: L_scaled = S * (L / K)<br/>K = Gradient Accumulation Steps"]
-        ScaleLoss --> Bwd["scaler.scale(loss).backward()<br/>Computes scaled gradients: S * g"]
-        Bwd --> AccCheck{"Step % K == 0?<br/>(Accumulation Window Complete)"}
-        
-        AccCheck -->|No| NextBatch["Fetch Next Batch"]
-        AccCheck -->|Yes| Unscale["scaler.unscale_(optimizer)<br/>Computes true gradients: g = (S * g) / S"]
-        Unscale --> Clip["torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm)<br/>Clips unscaled true gradients"]
-        Clip --> StepOpt["scaler.step(optimizer)<br/>Checks for Inf/NaN: if finite, step; else, skip"]
-        StepOpt --> UpdateScaler["scaler.update()<br/>Adjusts scale factor S dynamically"]
-        UpdateScaler --> CheckSkip{"Did optimizer step?"}
-        CheckSkip -->|Yes| StepSched["scheduler.step()<br/>Advance learning rate"]
-        CheckSkip -->|"No (Skipped due to Inf/NaN)"| SkipSched["Do NOT step scheduler<br/>Preserve schedule alignment"]
-        StepSched & SkipSched --> NextBatch
-    end
+    Zero["zero_grad(set_to_none=True)<br/>once per accumulation window"] --> Forward["Autocast forward pass<br/>compute loss in FP16 or BF16"]
+    Forward --> Scale["Scale loss: S · (L/K)<br/>K is accumulation steps"]
+```
+
+**Step 2: Accumulate scaled gradients until the window is complete**
+
+```mermaid
+flowchart TD
+    Scale["Scaled loss"] --> Backward["backward()<br/>accumulates scaled gradients S · g"]
+    Backward --> Check{"Step % K == 0?"}
+    Check -->|No| Next["Fetch next batch"]
+    Check -->|Yes| Complete["Accumulation window complete"]
+```
+
+**Step 3: Unscale and clip the true gradients**
+
+```mermaid
+flowchart TD
+    Complete["Accumulation window complete"] --> Unscale["scaler.unscale_(optimizer)<br/>g = (S · g) / S"]
+    Unscale --> Clip["clip_grad_norm_<br/>clips unscaled gradients"]
+```
+
+**Step 4: Step the optimizer and update the loss scale**
+
+```mermaid
+flowchart TD
+    Clip["Clipped true gradients"] --> Step["scaler.step(optimizer)<br/>skip if Inf or NaN"]
+    Step --> Update["scaler.update()<br/>adjust scale S"]
+```
+
+**Step 5: Advance the scheduler only after an optimizer step**
+
+```mermaid
+flowchart TD
+    Update["Did optimizer step?"] -->|Yes| Schedule["scheduler.step()<br/>advance learning rate"]
+    Update -->|No, Inf or NaN| Keep["Do not step scheduler<br/>preserve schedule alignment"]
+    Schedule --> Next["Fetch next batch"]
+    Keep --> Next
 ```
 
 ### 1. `optimizer.zero_grad(set_to_none=True)`
@@ -187,27 +211,35 @@ final_val_acc = total_correct / total_samples
 
 In large-scale training, compute nodes are frequently preempted (e.g., AWS EC2 Spot instances or Slurm job timeouts). Writing checkpoints naively using `torch.save(state, "model.pt")` risks creating corrupt, truncated files if the process is killed mid-write.
 
+**Step 1: Direct writes can leave a truncated checkpoint**
+
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant App as Trainer
-    participant FS as Host Filesystem
-    participant Preempt as Preemption Signal (SIGTERM)
+    participant Trainer
+    participant Files as Filesystem
+    participant Signal as SIGTERM
 
-    Note over App,FS: INSECURE CHECKPOINTING (Naive torch.save)
-    App->>FS: Open "checkpoint.pt" and stream bytes...
-    Preempt->>App: SIGTERM: Immediate node preemption!
-    Note over FS: "checkpoint.pt" is left TRUNCATED & CORRUPTED (0 bytes or partial)
-    Note over App,FS: Next run crashes on torch.load()!
+    Trainer->>Files: Open checkpoint.pt and stream bytes
+    Signal->>Trainer: Preempt process
+    Note over Files: Target file may be partial or empty
+    Trainer->>Files: Next run attempts torch.load()
+    Files-->>Trainer: Load fails on corrupted checkpoint
+```
 
-    Note over App,FS: ATOMIC CHECKPOINTING (Production Pattern)
-    App->>FS: Open temporary file: ".checkpoint_step_1000.tmp"
-    App->>FS: Stream all state bytes to .tmp file
-    App->>FS: Flush buffers & call os.fsync(fd)
-    App->>FS: Atomic Rename: os.replace(".tmp", "checkpoint.pt")
-    Note over FS: Target "checkpoint.pt" switches instantaneously via OS inode update!
-    Preempt->>App: SIGTERM arrives
-    Note over FS: Checkpoint is 100% valid, zero corruption risk!
+**Step 2: Atomic replacement preserves the previous checkpoint**
+
+```mermaid
+sequenceDiagram
+    participant Trainer
+    participant Files as Filesystem
+    participant Signal as SIGTERM
+
+    Trainer->>Files: Write state to a temporary file
+    Trainer->>Files: Flush and call os.fsync(fd)
+    Trainer->>Files: os.replace(temp, checkpoint.pt)
+    Note over Files: Rename switches the target atomically
+    Signal->>Trainer: Preempt process
+    Files-->>Trainer: Target is a complete checkpoint
 ```
 
 ---

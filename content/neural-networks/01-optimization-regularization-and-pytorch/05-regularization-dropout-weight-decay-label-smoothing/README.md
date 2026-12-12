@@ -11,21 +11,31 @@ In classical statistical learning theory, model complexity is governed by the **
 
 However, modern deep neural networks operate in an **overparameterized regime** where the number of parameters $P$ often vastly exceeds the number of training samples $N$ ($P \gg N$). Belkin et al. (2019) resolved this paradox through the theory of **Deep Double Descent**:
 
+**Step 1: Underparameterized models**
+
 ```mermaid
-flowchart LR
-    subgraph ClassicalRegime["1. Underparameterized Regime (P < N)"]
-        C1["High Bias, Low Variance"] --> C2["Underfitting"]
-        C2 --> C3["Test Risk decreases as capacity approaches N"]
-    end
-    subgraph InterpolationThreshold["2. Interpolation Boundary (P ≈ N)"]
-        I1["Zero Training Error"] --> I2["Hessian Near-Singular"]
-        I2 --> I3["Test Risk Explodes (Max Overfitting)"]
-    end
-    subgraph OverparameterizedRegime["3. Overparameterized Regime (P >> N)"]
-        O1["Benign Overfitting"] --> O2["Implicit Regularization (SGD)"]
-        O2 --> O3["Test Risk Decreases (Double Descent)"]
-    end
-    ClassicalRegime --> InterpolationThreshold --> OverparameterizedRegime
+flowchart TD
+    Params["P < N"] --> Bias["High bias, low variance"]
+    Bias --> Fit["Underfitting"]
+    Fit --> Risk["Test risk falls as capacity<br/>approaches N"]
+```
+
+**Step 2: Interpolation threshold**
+
+```mermaid
+flowchart TD
+    Params["P ≈ N"] --> Train["Training error reaches zero"]
+    Train --> Hessian["Hessian is near-singular"]
+    Hessian --> Risk["Test risk can peak"]
+```
+
+**Step 3: Overparameterized regime**
+
+```mermaid
+flowchart TD
+    Params["P ≫ N"] --> SGD["SGD provides implicit regularization"]
+    SGD --> Fit["Benign overfitting is possible"]
+    Fit --> Risk["Test risk may decrease<br/>in double descent"]
 ```
 
 Even within the overparameterized regime, neural networks are susceptible to insidious failure modes:
@@ -55,15 +65,20 @@ Under standard gradient descent:
 $$\theta_{t+1} = \theta_t - \eta \left( \nabla \mathcal{L}(\theta_t) + \lambda \theta_t \right) = (1 - \eta \lambda) \theta_t - \eta \nabla \mathcal{L}(\theta_t)$$
 The term $(1 - \eta \lambda)$ is a **shrinkage factor**. At each iteration, the parameter vector is first contracted toward the origin by $(1 - \eta \lambda)$ before the task gradient step is applied.
 
+**Step 1: Ridge regression in the SVD basis**
+
 ```mermaid
 flowchart TD
-    subgraph SVDRegularization["SVD Spectral Filter of L2 Weight Decay"]
-        X["Design Matrix X = U Σ Vᵀ"] --> Cov["Covariance: XᵀX = V Σ² Vᵀ"]
-        Cov --> Ridge["Ridge Inversion: (XᵀX + λI)⁻¹ Xᵀ = V (Σ² + λI)⁻¹ Σ Uᵀ"]
-        Ridge --> Shrink["Eigenvalue Shrinkage Factor: σ_i² / (σ_i² + λ)"]
-        Shrink --> Large["Large singular values (σ_i² >> λ): Factor ≈ 1.0 (Preserved)"]
-        Shrink --> Small["Small singular values (σ_i² << λ): Factor ≈ 0.0 (Filtered Noise)"]
-    end
+    X["Design matrix X = UΣVᵀ"] --> Cov["XᵀX = VΣ²Vᵀ"]
+    Cov --> Ridge["(XᵀX + λI)⁻¹Xᵀ<br/>= V(Σ² + λI)⁻¹ΣUᵀ"]
+```
+
+**Step 2: L2 regularization filters singular directions**
+
+```mermaid
+flowchart TD
+    Ridge["Shrinkage factor<br/>σ_i² / (σ_i² + λ)"] --> Large["σ_i² ≫ λ<br/>factor ≈ 1, preserved"]
+    Ridge --> Small["σ_i² ≪ λ<br/>factor ≈ 0, filtered"]
 ```
 
 #### The Singular Value Decomposition (SVD) Interpretation:
@@ -92,20 +107,20 @@ The factor $\frac{\sigma_i^2}{\sigma_i^2 + \lambda} \le 1$ acts as a **spectral 
 
 Srivastava et al. (2014) introduced Dropout to break co-adaptation among neurons. 
 
+**Step 1: Standard dropout scales activations at inference**
+
 ```mermaid
-flowchart LR
-    subgraph StandardVsInverted["Dropout Mathematical Variants"]
-        subgraph StandardDropout["Standard Dropout (Srivastava et al., 2014)"]
-            STrain["Train: h̃ = h ⊙ m,  m ~ Bernoulli(1-p)"]
-            STrain --> STest["Test: h_test = (1 - p) · h"]
-            STest --> SFlaw["Downside: Requires modifying inference forward pass!"]
-        end
-        subgraph InvertedDropout["Inverted Dropout (Modern PyTorch Standard)"]
-            ITrain["Train: h̃ = (h ⊙ m) / (1 - p)"]
-            ITrain --> ITest["Test: h_test = h (Exact Identity Mapping)"]
-            ITest --> IAdv["Advantage: Zero overhead or graph alterations at test time!"]
-        end
-    end
+flowchart TD
+    Train["Train: h̃ = h ⊙ m<br/>m ~ Bernoulli(1-p)"] --> Test["Test: h_test = (1-p)h"]
+    Test --> Cost["Inference path must apply<br/>the scaling"]
+```
+
+**Step 2: Inverted dropout scales during training**
+
+```mermaid
+flowchart TD
+    Train["Train: h̃ = (h ⊙ m) / (1-p)"] --> Test["Test: h_test = h"]
+    Test --> Cost["Identity inference mapping<br/>no extra scaling"]
 ```
 
 #### A. Inverted Dropout Formulation
@@ -146,17 +161,22 @@ If $\sigma_{\text{MC}}^2$ is large, the sub-networks disagree, indicating the in
 
 In multi-class classification over $K$ classes, training with standard one-hot encoded targets leads to extreme overconfidence and poor probability calibration (Guo et al., 2017).
 
+**Step 1: Hard labels can drive logits to extremes**
+
 ```mermaid
 flowchart TD
-    subgraph HardVsSoft["One-Hot vs. Label Smoothed Targets"]
-        Hard["Hard Target: y = [0, 0, 1, 0]"] --> LogitInf["Forces cross-entropy: -log(p_c) → 0 ⇒ p_c → 1.0"]
-        LogitInf --> Diverge["Requires logit z_c → +∞ and z_{k≠c} → -∞"]
-        Diverge --> Overconfident["Saturated Softmax: Severe Overconfidence on Mistakes"]
-        
-        Soft["Smoothed Target: y_LS = (1-α) y + α/K"] --> Bound["Forces p_c* = 1 - α + α/K"]
-        Bound --> FiniteLogit["Constrains logit gap: z_c* - z_k* = log((K-1)(1-α)/α) < ∞"]
-        FiniteLogit --> Calibrated["Linear Logit Separation: Calibrated Confidences & Clustering"]
-    end
+    Hard["One-hot target<br/>y = [0, 0, 1, 0]"] --> CE["Cross-entropy pushes p_c → 1"]
+    CE --> Logits["Requires z_c → +∞<br/>and z_{k≠c} → -∞"]
+    Logits --> Risk["Saturated softmax can be<br/>overconfident on mistakes"]
+```
+
+**Step 2: Label smoothing bounds the target probabilities**
+
+```mermaid
+flowchart TD
+    Smooth["y_LS = (1-α)y + α/K"] --> Prob["p_c* = 1 - α + α/K"]
+    Prob --> Gap["z_c* - z_k*<br/>= log((K-1)(1-α)/α)"]
+    Gap --> Result["Finite logit gap (&lt; ∞) supports<br/>calibrated confidence"]
 ```
 
 #### Mathematical Formulation of Label Smoothing:
@@ -514,13 +534,21 @@ Let $x$ be an activation vector with variance $\operatorname{Var}(x) = \sigma^2$
 | `Month 5` | Hospital Audit | Independent ophthalmologists audit 1,000 flagged "high-confidence" negative predictions. True error rate on degraded scans is discovered to be **$28.4\%$**, despite the model reporting $>98\%$ average confidence. |
 | `Month 5+1d` | Regulatory Action | Emergency recall issued; autonomous triage pipeline halted immediately. |
 
+**Step 1: Overconfident predictions bypass review**
+
 ```mermaid
 flowchart TD
-    A["Model trained with hard one-hot labels (α = 0)"] --> B["Weights driven to high norms; Logit gaps Δz > 25.0"]
-    B --> C["Softmax outputs 99.4% confidence on degraded/glare camera scans"]
-    C --> D["Autonomous triage bypasses human ophthalmologist review"]
-    D --> E["31 patients suffer un-diagnosed severe retinal detachment"]
-    E --> F["FDA Class II Recall: $4.5M liability and emergency pipeline halt"]
+    A["Hard one-hot labels<br/>α = 0"] --> B["Weight norms rise<br/>logit gap Δz > 25"]
+    B --> C["Glare scans receive<br/>99.4% confidence"]
+    C --> D["Automated triage bypasses<br/>ophthalmologist review"]
+```
+
+**Step 2: The missed cases trigger a recall**
+
+```mermaid
+flowchart TD
+    A["31 severe retinal detachments<br/>go undiagnosed"] --> B["FDA Class II recall"]
+    B --> C["$4.5M liability and<br/>emergency pipeline halt"]
 ```
 
 ### Forensic Analysis

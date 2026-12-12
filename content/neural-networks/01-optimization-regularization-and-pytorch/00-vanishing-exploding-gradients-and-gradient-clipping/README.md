@@ -9,24 +9,50 @@
 
 Training deep neural networks is fundamentally an exercise in high-dimensional non-convex optimization driven by backpropagation. As neural architectures expanded from shallow perceptrons to deep residual networks, recurrent sequence models, and multi-billion parameter transformer foundation models, the numerical stability of backpropagated gradients emerged as the single most critical gating factor for convergence.
 
+**Step 1: Forward propagation**
+
 ```mermaid
-flowchart LR
-    subgraph Forward["Forward Propagation (Feature Transformation)"]
-        x["x = a₀"] --> L1["Layer 1: z₁ = W₁a₀ + b₁"]
-        L1 --> A1["a₁ = σ(z₁)"]
-        A1 --> L2["Layer 2: z₂ = W₂a₁ + b₂"]
-        L2 --> A2["a₂ = σ(z₂)"]
-        A2 --> Dots["... L layers ..."]
-        Dots --> LL["Layer L: z_L = W_L a_{L-1} + b_L"]
-        LL --> Out["ŷ = σ(z_L)"]
-        Out --> Loss["Loss L(ŷ, y)"]
-    end
-    subgraph Backward["Backward Propagation (Chain Rule Jacobian Product)"]
-        Loss -.-> dLL["∂L/∂z_L"]
-        dLL -.->|"× W_Lᵀ diag(σ'(z_{L-1}))"| dL2["∂L/∂z_{L-1}"]
-        dL2 -.->|"Repeated Jacobian Products"| dL1["∂L/∂z₁"]
-        dL1 -.->|"Vanishing: ||g|| → 0 (Underflow) / Exploding: ||g|| → ∞ (NaN)"| Opt["Parameter Update: W ← W - η g"]
-    end
+flowchart TD
+    X["Input: a₀ = x"] --> L1["Layer 1<br/>z₁ = W₁a₀ + b₁"]
+    L1 --> A1["Activation<br/>a₁ = σ(z₁)"]
+    A1 --> More["Repeat layer transform<br/>through depth L"]
+```
+
+**Step 1b: Produce the output and loss**
+
+```mermaid
+flowchart TD
+    A["Final hidden activation a_{L-1}"] --> L["Layer L<br/>z_L = W_La_{L-1} + b_L"]
+    L --> Loss["Prediction ŷ = σ(z_L)"]
+    Loss --> Objective["Loss L(ŷ, y)"]
+```
+
+**Step 2: Backpropagation multiplies Jacobians**
+
+```mermaid
+flowchart TD
+    Loss["Output loss"] --> DeltaL["Output gradient: δ_L"]
+    DeltaL --> Jacobian["Each layer multiplies by<br/>diag(σ'(z_l)) W_{l+1}ᵀ"]
+    Jacobian --> DeltaK["Early gradient: δ_k<br/>product across L - k layers"]
+    DeltaK --> WeightGrad["Weight gradient:<br/>∂L/∂W_k = δ_k a_{k-1}ᵀ"]
+```
+
+**Step 3: Gradient scale controls the update**
+
+```mermaid
+flowchart TD
+    G["Backpropagated gradient g"] --> Small{"Does ||g|| shrink<br/>toward 0?"}
+    Small -->|Yes| Vanish["Vanishing gradients<br/>early layers stop learning"]
+    Small -->|No| Normal["Otherwise, gradients<br/>remain usable"]
+```
+
+**Step 3b: Exploding gradients destabilize updates**
+
+```mermaid
+flowchart TD
+    G["Backpropagated gradient g"] --> Large{"Does ||g|| grow<br/>without bound?"}
+    Large -->|Yes| Explode["Exploding gradients<br/>updates can produce Inf or NaN"]
+    Large -->|No| Update["Bounded update<br/>W ← W - ηg"]
 ```
 
 The mathematical engine of backpropagation is the chain rule. When applied across an $L$-layer network, the chain rule computes parameter gradients by chaining together $L$ distinct Jacobian matrices. This repeated matrix multiplication forms an exponential dynamical system:
@@ -127,20 +153,24 @@ This reveals the two catastrophic asymptotic regimes:
 
 The term $\operatorname{diag}(\sigma'(z))$ is profoundly impacted by the mathematical choice of the activation function:
 
+**Step 1: Saturating activations**
+
 ```mermaid
 flowchart TD
-    subgraph SigmoidTanh["Saturating Activations"]
-        S["Sigmoid: σ(z) = 1/(1+e⁻ᶻ)"] --> DS["σ'(z) = σ(z)(1 - σ(z)) ≤ 0.25"]
-        T["Tanh: tanh(z) = (eᶻ - e⁻ᶻ)/(eᶻ + e⁻ᶻ)"] --> DT["tanh'(z) = 1 - tanh²(z) ≤ 1.0"]
-        DS --> SatS["Max derivative 0.25 forces exponential decay (0.25)ᴸ"]
-        DT --> SatT["Derivative < 1 whenever |z| > 0; saturates to 0 as |z| → ∞"]
-    end
-    subgraph NonSaturating["Non-Saturating & Smooth Activations"]
-        R["ReLU: max(0, z)"] --> DR["σ'(z) = 1 if z > 0, else 0"]
-        G["GELU: z · Φ(z)"] --> DG["σ'(z) = Φ(z) + z · φ(z)"]
-        DR --> NoDecay["Derivative is exactly 1 in active half-space"]
-        DG --> Smooth["Smooth gradient flow across 0 boundary"]
-    end
+    S["Sigmoid: σ(z) = 1 / (1 + e⁻ᶻ)"] --> DS["σ'(z) = σ(z)(1 - σ(z)) ≤ 0.25"]
+    DS --> SatS["Repeated layers can shrink gradients<br/>by as much as (0.25)ᴸ"]
+    T["Tanh"] --> DT["tanh'(z) = 1 - tanh²(z) ≤ 1"]
+    DT --> SatT["Derivative approaches 0<br/>as |z| → ∞"]
+```
+
+**Step 2: ReLU and GELU gradients**
+
+```mermaid
+flowchart TD
+    R["ReLU: max(0, z)"] --> DR["σ'(z) = 1 if z > 0<br/>otherwise 0"]
+    DR --> Active["Active half-space preserves<br/>gradient magnitude"]
+    G["GELU: z · Φ(z)"] --> DG["σ'(z) = Φ(z) + z · φ(z)"]
+    DG --> Smooth["Smooth gradient transition<br/>around zero"]
 ```
 
 #### A. Logistic Sigmoid
@@ -170,15 +200,21 @@ When an optimization trajectory traverses high-curvature canyons or steep cliffs
 
 Pascanu, Mikolov, and Bengio (2013) demonstrated that when optimization encounters a cliff, a standard stochastic gradient descent (SGD) step $\theta_{t+1} = \theta_t - \eta \nabla_\theta \mathcal{L}$ shoots the parameters catastrophically far across the parameter space, destroying previously learned representations.
 
+**Step 1: An unclipped gradient can overshoot**
+
 ```mermaid
 flowchart TD
-    subgraph Unclipped["Unclipped Descent into Steep Ravine"]
-        P1["Point on Cliff: ||g|| = 10,000"] -->|"Step: -η · g"| P2["Catastrophic Leap: Lands far out of bounds (Loss = NaN)"]
-    end
-    subgraph NormClipping["Global L2 Norm Clipping"]
-        P3["Point on Cliff: ||g|| = 10,000"] -->|"Scale factor: c / ||g||"| P4["Scaled Step: Direction preserved, length constrained"]
-        P4 --> P5["Descends smoothly along ravine floor"]
-    end
+    P1["Steep ravine<br/>||g|| = 10,000"] --> Step["Full step: -ηg"]
+    Step --> P2["Overshoots the basin<br/>loss may become NaN"]
+```
+
+**Step 2: Norm clipping bounds the step**
+
+```mermaid
+flowchart TD
+    P3["Large gradient: ||g|| = 10,000"] --> Scale["Scale by c / ||g||"]
+    Scale --> P4["Direction is preserved<br/>step length is bounded"]
+    P4 --> P5["Training can descend<br/>along the ravine floor"]
 ```
 
 #### Algorithm 1: Element-Wise Value Clipping (Coordinate Clipping)
@@ -232,32 +268,56 @@ The unit direction vector is invariant under global norm clipping. Only the step
 
 The following sequence diagram traces the complete lifecycle of activations, adjoint backpropagation, global norm accumulation across multiple tensor shards, and atomic threshold scaling during a training iteration.
 
+**Step 1: Forward pass and loss**
+
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant D as DataLoader
-    participant M as Model Layers
-    participant C as Loss Function
-    participant G as Autograd Engine
-    participant GC as Gradient Clipper
-    participant O as Optimizer
+    participant Data as DataLoader
+    participant Model
+    participant Loss as Loss function
 
-    D->>M: Forward Batch (X, y)
-    M->>C: Compute Predictions (y_hat)
-    C->>G: Compute Loss L(y_hat, y)
-    Note over G: Backprop: dL/dz_l = diag(sigma'(z_l)) W_{l+1}^T dL/dz_{l+1}
-    G->>M: Populate .grad for all W_l, b_l
-    M->>GC: Inspect all parameter gradients
-    Note over GC: Compute global norm: ||g|| = sqrt(sum ||grad_l||^2)
-    alt ||g|| > threshold c
-        Note over GC: Scale factor = c / (||g|| + 1e-6)
-        GC->>M: In-place scale: grad = grad * scale_factor
-    else ||g|| <= threshold c
-        Note over GC: Gradients remain untouched
+    Data->>Model: Forward batch (X, y)
+    Model->>Loss: Compute predictions ŷ
+    Loss->>Loss: Compute L(ŷ, y)
+```
+
+**Step 2: Backpropagate the loss through model layers**
+
+```mermaid
+sequenceDiagram
+    participant Loss as Loss function
+    participant Auto as Autograd
+
+    Loss->>Auto: Backpropagate loss
+    Note over Auto: δ_l = diag(σ'(z_l)) W_{l+1}ᵀ δ_{l+1}
+    Auto->>Auto: Populate parameter gradients
+```
+
+**Step 2b: Clip the global gradient norm**
+
+```mermaid
+sequenceDiagram
+    participant Clip as Gradient clipper
+
+    Clip->>Clip: Compute global L2 norm
+    alt ||g|| > c
+        Clip->>Clip: Scale by c / (||g|| + 1e-6)
+    else ||g|| <= c
+        Clip->>Clip: Leave gradients unchanged
     end
-    GC->>O: Scaled gradients ready
-    O->>M: Parameter update: W = W - eta * grad
-    O->>O: Zero gradients for next step
+```
+
+**Step 3: Optimizer update**
+
+```mermaid
+sequenceDiagram
+    participant Clip as Gradient clipper
+    participant Opti as Optimizer
+    participant Model
+
+    Clip->>Opti: Provide clipped or unchanged gradients
+    Opti->>Model: Update W ← W - ηg
+    Opti->>Opti: Clear gradients for next step
 ```
 
 ---
@@ -674,16 +734,42 @@ for micro_step, (x, y) in enumerate(dataloader):
 | `2024-03-16 11:04` | 57h 04m | Step 146,212: Loss logs print `Loss: nan`. Automated checkpoint worker saves corrupted NaN weights over `checkpoint_latest.pt`. |
 | `2024-03-18 09:30` | 103h 30m | Engineering team inspects Monday morning dashboard. 46 hours of training had executed entirely on NaN parameters. |
 
+**Step 1: Long inputs can overflow attention**
+
 ```mermaid
 flowchart TD
-    A["Crawl Document with 8,420 Tokens Ingested"] --> B["Attention Matrix QKᵀ Exceeds Float16 Dynamic Range"]
-    B --> C["Softmax Generates Inf Logits"]
-    C --> D["Backward Pass Generates ||g|| = 1.48 × 10⁷"]
-    D --> E{"Is Gradient Clipping Active?"}
-    E -- No --> F["AdamW Second Moment v_t Overflows to Inf"]
-    F --> G["Weight Tensor Overwritten with NaNs"]
-    G --> H["Checkpoint Serializer Overwrites Latest Weights with NaNs"]
-    E -- Yes --> I["Norm Scaled Down to c = 1.0; Update Remains Bounded"]
+    A["8,420-token document"] --> B["Attention QKᵀ exceeds FP16 range"]
+```
+
+**Step 1b: Overflow creates non-finite gradients**
+
+```mermaid
+flowchart TD
+    B["Attention QKᵀ exceeds FP16 range"] --> C["Softmax produces Inf logits"]
+    C --> D["Backward gradient: ||g|| = 1.48 × 10⁷"]
+```
+
+**Step 2: Unclipped gradients can corrupt optimizer state**
+
+```mermaid
+flowchart TD
+    A["Without clipping"] --> B["AdamW second moment v_t<br/>overflows to Inf"]
+```
+
+**Step 2b: Corruption can reach the checkpoint**
+
+```mermaid
+flowchart TD
+    B["AdamW second moment v_t<br/>overflows to Inf"] --> C["Weights become NaN"]
+    C --> D["Checkpoint may persist<br/>corrupted weights"]
+```
+
+**Step 3: Clipping keeps the update bounded**
+
+```mermaid
+flowchart TD
+    A["Large gradient<br/>||g|| = 1.48 × 10⁷"] --> B["Scale norm to c = 1.0"]
+    B --> C["Apply a bounded update"]
 ```
 
 ### Root Cause Analysis

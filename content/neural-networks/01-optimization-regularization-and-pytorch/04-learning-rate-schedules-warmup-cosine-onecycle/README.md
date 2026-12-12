@@ -9,18 +9,20 @@
 
 The learning rate $\eta$ is universally acknowledged as the single most consequential hyperparameter in deep learning optimization. It controls the magnitude of the displacement vector $\Delta \theta = -\eta \mathbf{u}_t$ in parameter space.
 
+**Step 1: Learning-rate extremes**
+
 ```mermaid
 flowchart TD
-    subgraph LRDynamics["Learning Rate Optimization Dynamics"]
-        LR["Learning Rate Magnitude: η"]
-        LR --> TooHigh["Excessively High η: Landscape Divergence"]
-        LR --> TooLow["Excessively Low η: Suboptimal Saddle / Sharp Minimum Trap"]
-        LR --> Scheduled["Dynamically Scheduled η(t): Exploration → Exploitation"]
-        
-        TooHigh --> Diverge["Bounces out of loss basin; weights overflow to NaN"]
-        TooLow --> Slow["Overfits to sharp local valley; poor test generalization"]
-        Scheduled --> FlatMin["Escapes sharp valleys early; settles smoothly into flat minima"]
-    end
+    High["Excessively high η"] --> Diverge["Leaves loss basin<br/>weights may become NaN"]
+    Low["Excessively low η"] --> Slow["Slow progress or sharp-minimum<br/>generalization problems"]
+```
+
+**Step 2: Scheduling balances exploration and exploitation**
+
+```mermaid
+flowchart TD
+    Schedule["Time-varying η(t)"] --> Explore["Early exploration<br/>can escape sharp valleys"]
+    Explore --> Exploit["Later exploitation<br/>settles into flatter minima"]
 ```
 
 In modern deep neural networks, a static, unvarying learning rate is virtually never optimal:
@@ -38,20 +40,24 @@ Over the past decade, empirical and theoretical advances have transformed learni
 
 Hochreiter and Schmidhuber (1997), followed by Keskar et al. (2016), demonstrated that the generalization capability of a neural network is intimately connected to the **flatness** of the converged local minimum.
 
+**Step 1: A sharp minimum is sensitive to distribution shift**
+
 ```mermaid
-flowchart LR
-    subgraph MinimaComparison["Generalization Geometry: Flat vs. Sharp Minima"]
-        subgraph SharpMin["Sharp Minimum (High Curvature: λ_max >> 1)"]
-            S1["Narrow Loss Basin"] --> S2["Train Loss: 0.01"]
-            S2 --> S3["Test Distribution Shift Δx"]
-            S3 --> S4["Test Loss: 4.50 (Catastrophic Error)"]
-        end
-        subgraph FlatMin["Flat Minimum (Low Curvature: λ_max ≈ 1)"]
-            F1["Broad Loss Basin"] --> F2["Train Loss: 0.02"]
-            F2 --> F3["Test Distribution Shift Δx"]
-            F3 --> F4["Test Loss: 0.03 (Robust Generalization)"]
-        end
-    end
+flowchart TD
+    Curvature["High curvature<br/>λ_max ≫ 1"] --> Basin["Narrow loss basin"]
+    Basin --> Train["Train loss: 0.01"]
+    Train --> Shift["Test shift Δx"]
+    Shift --> Test["Test loss: 4.50"]
+```
+
+**Step 2: A flat minimum is more robust in this example**
+
+```mermaid
+flowchart TD
+    Curvature["Low curvature<br/>λ_max ≈ 1"] --> Basin["Broad loss basin"]
+    Basin --> Train["Train loss: 0.02"]
+    Train --> Shift["Test shift Δx"]
+    Shift --> Test["Test loss: 0.03"]
 ```
 
 #### The Hessian Curvature Metric:
@@ -106,18 +112,20 @@ While continuous, ExponentialLR contracts aggressively in early epochs and flatt
 
 When scaling training across hundreds of GPUs, the effective batch size $B$ must increase to fully saturate tensor cores. Goyal et al. (2017) demonstrated that to keep SGD dynamics invariant when scaling batch size by a factor of $k$, the learning rate must also be scaled linearly by $k$.
 
+**Step 1: Accumulate k small-batch updates**
+
 ```mermaid
 flowchart TD
-    subgraph GoyalEquivalence["Linear Scaling Equivalence Derivation"]
-        B1["k steps of batch size B at learning rate η"]
-        B2["1 step of batch size (k·B) at learning rate η_large"]
-        
-        B1 --> S1["Sum of updates: Δθ = -η ∑_{j=0}^{k-1} ∇L_{B_j}(θ_{t+j})"]
-        B2 --> S2["Unified update: Δθ_large = -η_large · (1/k) ∑_{j=0}^{k-1} ∇L_{B_j}(θ_t)"]
-        
-        S1 & S2 --> Equate["Equating updates: Assume θ_{t+j} ≈ θ_t"]
-        Equate --> Result["η_large = k · η (Linear Scaling Rule)"]
-    end
+    Small["k batches of size B<br/>learning rate η"] --> Sum["Δθ = -η Σⱼ ∇L_{Bⱼ}(θ_{t+j})"]
+```
+
+**Step 2: Approximate with one large-batch update**
+
+```mermaid
+flowchart TD
+    Large["One batch of size kB"] --> Approx["Δθ_large = -η_large · (1/k)<br/>Σⱼ ∇L_{Bⱼ}(θ_t)"]
+    Approx --> Assume["Assume θ_{t+j} ≈ θ_t"]
+    Assume --> Rule["η_large = kη<br/>linear scaling rule"]
 ```
 
 #### Mathematical Proof of the Linear Scaling Rule:
@@ -158,13 +166,25 @@ where:
 - $\eta_{\min}$ is the terminal learning rate (typically $0.01 \eta_{\max}$ or $0$),
 - $T_{\max}$ is the total number of iterations in the training budget.
 
+**Step 1: Cosine schedule starts with a smooth plateau**
+
 ```mermaid
-flowchart LR
-    subgraph CosinePhases["The Three Mathematical Regimes of Cosine Annealing"]
-        P1["Phase 1: Near t = 0"] --> C1["Zero initial derivative: dη/dt ≈ 0 (Smooth plateau at peak)"]
-        P2["Phase 2: Intermediate t"] --> C2["Linear descent: Rapid transition from exploration to exploitation"]
-        P3["Phase 3: Near t = T_max"] --> C3["Zero terminal derivative: dη/dt ≈ 0 (Asymptotic flat landing)"]
-    end
+flowchart TD
+    Start["Near t = 0"] --> StartSlope["dη/dt ≈ 0<br/>smooth at the peak"]
+```
+
+**Step 2: The middle phase descends**
+
+```mermaid
+flowchart TD
+    Middle["Intermediate t"] --> Descent["Learning rate descends<br/>from exploration to exploitation"]
+```
+
+**Step 3: Cosine schedule ends smoothly**
+
+```mermaid
+flowchart TD
+    End["Near t = T_max"] --> EndSlope["dη/dt ≈ 0<br/>flat landing"]
 ```
 
 #### Analytical Properties of the Cosine Trajectory:
@@ -189,22 +209,25 @@ The 1Cycle policy combines two coupled dynamics:
 1. **Triangular / Cosine Learning Rate Cycling:** Ramp up to a very aggressive $\eta_{\max}$, ramp down back to $\eta_{\text{init}}$, and finish with a steep annihilation decay to $\eta_{\min}$.
 2. **Inverse Momentum Cycling:** As learning rate increases, momentum decreases; as learning rate decreases, momentum increases.
 
+**Step 1: OneCycle exploration (0%–45%)**
+
 ```mermaid
 flowchart TD
-    subgraph OneCycleDynamics["The Coupled 1Cycle Schedule"]
-        subgraph Phase1["Phase 1: 0% to 45% of Steps (Exploration)"]
-            LR1["LR ramps UP: η_init → η_max"]
-            Mom1["Momentum ramps DOWN: β_max (0.95) → β_min (0.85)"]
-        end
-        subgraph Phase2["Phase 2: 45% to 90% of Steps (Consolidation)"]
-            LR2["LR ramps DOWN: η_max → η_init"]
-            Mom2["Momentum ramps UP: β_min (0.85) → β_max (0.95)"]
-        end
-        subgraph Phase3["Phase 3: Final 10% of Steps (Annihilation)"]
-            LR3["LR drops steeply: η_init → η_min = η_init / 1000"]
-            Mom3["Momentum constant: β_max (0.95)"]
-        end
-    end
+    LR["Learning rate rises<br/>η_init → η_max"] --> Momentum["Momentum falls<br/>β: 0.95 → 0.85"]
+```
+
+**Step 2: OneCycle consolidation (45%–90%)**
+
+```mermaid
+flowchart TD
+    LR["Learning rate falls<br/>η_max → η_init"] --> Momentum["Momentum rises<br/>β: 0.85 → 0.95"]
+```
+
+**Step 3: OneCycle annihilation (final 10%)**
+
+```mermaid
+flowchart TD
+    LR["Learning rate drops<br/>η_init → η_min = η_init / 1000"] --> Momentum["Momentum stays at β_max<br/>(0.95)"]
 ```
 
 #### Why Inverted Momentum is Mathematically Necessary:
@@ -414,13 +437,20 @@ if __name__ == "__main__":
 ### 1. Scaling Distributed Batch Size Without Adjusting Warmup Duration
 When scaling batch size from $B_1 = 512$ to $B_2 = 32,768$ (a $64\times$ increase), practitioners frequently scale the peak learning rate by $\sqrt{64} = 8\times$ or $64\times$, but **leave the warmup period unchanged in epochs**.
 
+**Step 1: Epoch-based warmup shrinks in optimizer steps**
+
 ```mermaid
 flowchart TD
-    A["Batch size scaled 64× from 512 to 32,768"] --> B["Epochs unchanged: 5 Epochs of Warmup"]
-    B --> C["PROBLEM: Steps per epoch collapses from 2,000 steps to 31 steps!"]
-    C --> D["Warmup executes in only 155 total steps instead of 10,000 steps!"]
-    D --> E["LR ramps up 64× faster than before; Batch Normalization & Adam moments uncalibrated"]
-    E --> F["Immediate loss divergence on Step 160"]
+    A["Batch size grows 64×<br/>512 → 32,768"] --> B["Warmup stays at 5 epochs"]
+    B --> C["Steps per epoch: 2,000 → 31"]
+```
+
+**Step 2: The shortened warmup destabilizes training**
+
+```mermaid
+flowchart TD
+    A["Warmup shrinks<br/>10,000 → 155 steps"] --> B["LR rises 64× faster<br/>statistics are uncalibrated"]
+    B --> C["Loss diverges<br/>at step 160"]
 ```
 
 **The Mathematical Flaw:**  
@@ -467,13 +497,21 @@ Parameter updates cease completely. If training runs for 100,000 steps, the fina
 | `00:05:00` | 8 | All 256 GPUs trigger NCCL unhandled system error due to NaN weights in all-reduce synchronization. |
 | `08:30:00` | 8 | Infrastructure alerts notify on-call team after 8 hours of stalled nodes. |
 
+**Step 1: Skipping warmup applies an uncalibrated peak update**
+
 ```mermaid
 flowchart TD
-    A["Batch size scaled to 32,768 on 256 H100 GPUs"] --> B["Warmup set to 0 steps (Immediate peak η = 1.2 × 10⁻³)"]
-    B --> C["Step 2: Massive uncalibrated update applied to Vision Patch Projections"]
-    C --> D["Cross-attention keys and queries drift by 40× baseline norm"]
-    D --> E["Attention logits saturate; Softmax outputs NaNs"]
-    E --> F["Cluster crashes on Step 8; $121,600 compute wasted"]
+    A["Batch size 32,768<br/>across 256 H100 GPUs"] --> B["Warmup is 0 steps<br/>η = 1.2 × 10⁻³ immediately"]
+    B --> C["Step 2 updates patch<br/>projections without calibration"]
+```
+
+**Step 2: The update destabilizes attention**
+
+```mermaid
+flowchart TD
+    A["Cross-attention Q and K<br/>norms drift by 40×"] --> B["Attention logits saturate"]
+    B --> C["Softmax returns NaNs"]
+    C --> D["Cluster fails at step 8<br/>$121,600 compute wasted"]
 ```
 
 ### Remediation & Architectural Standard

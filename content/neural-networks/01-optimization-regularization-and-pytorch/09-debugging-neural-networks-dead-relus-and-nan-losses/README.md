@@ -22,28 +22,39 @@ This module formalizes the taxonomy of training pathologies, derives the numeric
 
 ## 1. Taxonomy of Training Pathologies & Numerical Mechanics
 
+**Step 1: Triage non-finite loss**
+
 ```mermaid
 flowchart TD
-    subgraph TriageTree["Neural Network Pathology Diagnostic Flow"]
-        StartNode["Loss Pathology Observed"] --> LossCheck{"What is the loss doing?"}
-        
-        LossCheck -->|Loss is NaN or Inf| NanPath["Analyze Numerical Instability"]
-        LossCheck -->|Loss Flatlines / Stagnates| StagnantPath["Analyze Gradient Flow & Activations"]
-        LossCheck -->|Loss Oscillates Violently / Explodes| ExplodePath["Analyze Spectral Norms & Learning Rate"]
+    Loss["Loss is NaN or Inf"] --> Cause{"Which operation?"}
+    Cause -->|Softmax or cross-entropy| LSE["Use F.cross_entropy<br/>for log-sum-exp stability"]
+    Cause -->|LayerNorm or RMSNorm| Norm["In FP16, ensure ε ≥ 1e-5<br/>to limit variance underflow"]
+```
 
-        NanPath --> CheckLossFn{"Is Loss Log-Sum-Exp or Division?"}
-        CheckLossFn -->|Softmax/CrossEntropy| FixLSE["Log-Sum-Exp Overflow<br/>Use F.cross_entropy directly"]
-        CheckLossFn -->|LayerNorm / RMSNorm| FixNorm["Variance Underflow (eps too small)<br/>Ensure eps >= 1e-5 in FP16"]
-        CheckLossFn -->|Sqrt / Log| FixDomain["Domain Violation (x <= 0)<br/>Clamp input with eps guard"]
+**Step 1b: Guard invalid square-root and logarithm inputs**
 
-        StagnantPath --> CheckAct{"Inspect Layer Activation Histograms"}
-        CheckAct -->|> 50% Exact Zeros| DeadRelu["Dying ReLU Pathology<br/>Switch to LeakyReLU/GELU; reduce LR"]
-        CheckAct -->|Non-Zero but Tiny Gradients| VanishGrad["Vanishing Gradients<br/>Check Kaiming Init & Residual Scales"]
+```mermaid
+flowchart TD
+    Loss["Loss is NaN or Inf"] --> Domain{"Square root or log?"}
+    Domain --> Fix["Guard the domain<br/>clamp input with ε"]
+```
 
-        ExplodePath --> CheckGradNorm{"Calculate Global ||g||_2"}
-        CheckGradNorm -->|> 100.0| ExplodeGrad["Exploding Gradients<br/>Apply clip_grad_norm_; lower LR"]
-        CheckGradNorm -->|Normal Norm, High Oscillation| BigLR["Learning Rate Too High<br/>Add Warmup or Lower Peak LR"]
-    end
+**Step 2: Triage a flat or stagnant loss**
+
+```mermaid
+flowchart TD
+    Loss["Loss flatlines"] --> Hist["Inspect activation histograms"]
+    Hist -->|Over 50% exact zeros| Dead["Dying ReLU<br/>try LeakyReLU or GELU<br/>and reduce learning rate"]
+    Hist -->|Tiny nonzero gradients| Vanish["Vanishing gradients<br/>check Kaiming initialization<br/>and residual scales"]
+```
+
+**Step 3: Triage oscillating or exploding loss**
+
+```mermaid
+flowchart TD
+    Loss["Loss oscillates or explodes"] --> Norm["Measure global ||g||₂"]
+    Norm -->|Above 100| Clip["Exploding gradients<br/>clip_grad_norm_ and lower LR"]
+    Norm -->|Normal norm| LR["Learning rate may be too high<br/>add warmup or lower peak LR"]
 ```
 
 ### 1. The Dying ReLU Problem
