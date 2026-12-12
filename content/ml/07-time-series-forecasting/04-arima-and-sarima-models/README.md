@@ -33,22 +33,41 @@ To minimize fitting time on large distributed clusters, a junior engineer refact
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Catalog as Inventory DB
-    participant Engine as ARIMA Estimation Engine
-    participant SCM as Supply Chain PO Generator
-    participant Supplier as Tier-1 Manufacturer
-    participant Finance as Financial Audit
+    participant Catalog as Inventory
+    participant Engine as ARIMA Estimator
 
-    Catalog->>Engine: Ingest weekly warehouse SKU sales telemetry
-    Note over Engine: Numerical optimization converges on unconstrained boundary
-    Note over Engine: Moving Average root converges inside unit circle: \theta_1 = -1.04 (|z| = 0.96 < 1)
-    Note over Engine: Model becomes non-invertible: Historical error reconstruction oscillates wildly
-    Engine->>SCM: Output Week 1 forecast: -12,000 units (Clamped to 0) -> Zero replenishment
-    Engine->>SCM: Output Week 2 forecast: +48,000 units (Explosive oscillation) -> Massive over-order
+    Catalog->>Engine: Ingest weekly SKU sales
+    Note over Engine: Unconstrained optimizer gives MA root inside unit circle
+    Note over Engine: \theta_1 = -1.04, |z| = 0.96 < 1
+    Note over Engine: Non-invertible errors oscillate
+```
+
+**Step 2: Forecast oscillations cause stockout and over-order**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Engine as ARIMA Estimator
+    participant SCM as Purchase Order Generator
+    participant Supplier as Manufacturer
+
+    Engine->>SCM: Week 1 forecast -12,000, clamped to 0 replenishment
+    Engine->>SCM: Week 2 forecast +48,000, explosive over-order
     SCM->>Supplier: Dispatch automated PO for 48,000 emergency pallet units
     Note over Supplier: Supplier manufactures and delivers massive freight shipment
-    Supplier-->>Finance: Invoice issued for \$1.65M in emergency freight & dead inventory
-    Finance->>Engine: P0 Incident: Stockout on Week 1 (\$400K lost margin) + Excess dead stock holding
+```
+
+**Step 3: Audit identifies the financial impact**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Supplier as Manufacturer
+    participant Finance as Financial Audit
+    participant Engine as ARIMA Estimator
+
+    Supplier-->>Finance: Invoice \$1.65M for emergency freight and dead inventory
+    Finance->>Engine: P0 incident: Week 1 stockout, \$400K lost margin
 ```
 
 ### Root Cause Analysis
@@ -127,13 +146,15 @@ A time series model is practically useless unless it is both **causal** and **in
 
 ```mermaid
 flowchart TD
-    subgraph ComplexPlane["Complex Plane Unit Circle Evaluation"]
-        Roots["Compute Characteristic Roots:<br/>Roots of \Phi(z) = 0 and \Theta(z) = 0"]
-        InsideCircle{"Are any roots inside or<br/>on the unit circle (|z| <= 1.0)?"}
-        Roots --> InsideCircle
-        InsideCircle -- "Yes: |z| <= 1.0" --> FatalError["FATAL: Non-Causal or Non-Invertible<br/>Reject Parameter Vector!"]
-        InsideCircle -- "No: All |z| > 1.0" --> Stable["STABLE & INVERTIBLE<br/>Proceed to Kalman / CSS Estimation"]
-    end
+    Model["Candidate ARIMA parameters"] --> Roots["Compute roots of Phi(z), Theta(z)<br/>and test |z| > 1"]
+```
+
+**Step 2: Accept or reject the model**
+
+```mermaid
+flowchart TD
+    Check{"All roots satisfy<br/>|z| > 1?"} -->|No| Reject["Reject: non-causal or<br/>non-invertible"]
+    Check -->|Yes| Accept["Stable and invertible<br/>Estimate with Kalman / CSS"]
 ```
 
 #### Mathematical Proof of the Invertibility Requirement
@@ -217,11 +238,25 @@ $$(1 - \phi_1 B)(1 - \Phi_1 B^4)(1 - B)(1 - B^4) Y_t = (1 + \theta_1 B)(1 + \The
 
 ```mermaid
 flowchart TD
-    Step1["1. Model Identification:<br/>ADF & KPSS for d, D<br/>ACF & PACF for p, q, P, Q"] --> Step2["2. Parameter Estimation:<br/>Conditional Sum of Squares (CSS)<br/>or Exact Kalman Filter MLE"]
-    Step2 --> Step3["3. Diagnostic Checking:<br/>Ljung-Box Portmanteau Test on Residuals<br/>Verify Roots(|z|) > 1.0"]
-    Step3 --> IsWhiteNoise{"Are residuals Gaussian<br/>White Noise (p > 0.05)<br/>and roots strictly outside unit circle?"}
-    IsWhiteNoise -- "Yes" --> Step4["4. Production Deployment & Forecasting"]
-    IsWhiteNoise -- "No: Autocorrelation remains or non-invertible" --> Step1
+    Data["Time series"] --> Order["Identify orders<br/>ADF / KPSS for d, D<br/>ACF / PACF for p, q, P, Q"]
+    Order --> Fit["Estimate parameters<br/>CSS or exact Kalman MLE"]
+```
+
+**Step 2: Diagnose residuals and enforce root constraints**
+
+```mermaid
+flowchart TD
+    Fit["Estimated model"] --> Diagnostics["Ljung-Box residual test<br/>Check roots |z| > 1"]
+    Diagnostics --> Valid{"White noise and<br/>stable, invertible roots?"}
+```
+
+**Step 3: Deploy a valid model or revise it**
+
+```mermaid
+flowchart TD
+    Valid{"Diagnostics pass?"} -->|Yes| Deploy["Deploy and forecast"]
+    Valid -->|No| Refit["Revise model orders or constraints"]
+    Refit --> Order["Return to identification"]
 ```
 
 #### The Ljung-Box Portmanteau Test
@@ -662,4 +697,3 @@ $$\frac{\Phi(B)}{\Theta(B)} \approx \frac{(1 - 0.626 B)(1 - 0.20 B)}{(1 - 0.50 B
 3. Drop model order to $\text{ARMA}(1, 1)$, re-estimate parameters, and confirm that the condition number of the information matrix drops from $\sim 10^6$ to $< 50$."
 
 </details>
-

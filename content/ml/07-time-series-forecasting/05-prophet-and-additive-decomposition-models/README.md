@@ -35,20 +35,39 @@ The team trained an additive Prophet model on 3 years of daily transaction logs,
 sequenceDiagram
     autonumber
     participant DB as Historical Orders DB
-    participant Engine as Prophet Model Pipeline
-    participant Infra as Kubernetes Cloud Provisioning
-    participant Edge as Edge CDN & Checkout Ingress
-    participant Exec as Executive Incident Bridge
+    participant Engine as Prophet Pipeline
 
     DB->>Engine: Ingest 3-year daily order logs (Base sales grew from 50K USD/day to 175K USD/day)
     Note over Engine: Configured with default Additive Holiday Model: y(t) = g(t) + s(t) + h(t)
     Note over Engine: Historical Black Friday absolute surge estimated at +150K USD above baseline
-    Engine->>Infra: Predict Black Friday demand: 175K (base) + 150K (holiday) = 325K USD GMV
-    Infra->>Infra: Provision infrastructure for 1.8x baseline capacity
-    Note over Edge: Friday 00:01 EST: Actual Black Friday surge scales multiplicatively (3.5x base = 612K USD GMV)
-    Edge->>Edge: Checkout gateway connection pool exhausts -- 504 Gateway Timeouts explode
-    Edge-->>Exec: 42% of checkout attempts drop for 6 consecutive peak hours
-    Exec->>Infra: Emergency hot-scaling -- 2.1M USD in lost gross margins and cart abandonments
+```
+
+**Step 2: Under-provisioned capacity fails at peak**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Engine as Prophet Pipeline
+    participant Infra as Cloud Provisioning
+    participant Edge as Checkout Ingress
+
+    Engine->>Infra: Additive forecast: 175K base + 150K holiday = 325K GMV
+    Infra->>Infra: Provision 1.8x baseline capacity
+    Note over Edge: Actual surge is 3.5x base = 612K GMV
+    Edge->>Edge: Connection pool exhausted, 504 timeouts
+```
+
+**Step 3: Incident response records the loss**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Edge as Checkout Ingress
+    participant Exec as Executive Incident Bridge
+    participant Infra as Cloud Provisioning
+
+    Edge-->>Exec: 42% of checkout attempts drop for 6 peak hours
+    Exec->>Infra: Emergency scaling after \$2.1M lost margin and abandoned carts
 ```
 
 ### Root Cause Analysis
@@ -617,4 +636,3 @@ $$s(t) = \sum_{n=1}^{10} \left[ a_n \cos\left( \frac{2\pi n t}{365.25} \right) +
 3. **Regularization:** Low-order harmonics capture broad macroeconomic seasonal contours, while high-frequency noise is automatically filtered out."
 
 </details>
-

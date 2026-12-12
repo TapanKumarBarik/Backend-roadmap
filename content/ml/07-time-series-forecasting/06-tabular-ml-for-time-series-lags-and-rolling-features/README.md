@@ -34,23 +34,43 @@ The feature engineering pipeline was refactored into an Apache Spark streaming f
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Stream as Kafka Telemetry Ingress
-    participant FeatStore as Spark Rolling Feature Store
-    participant GBDT as LightGBM Forecast Microservice
-    participant Dispatch as Fleet Dispatching Engine
-    participant OpsBridge as VP Operations Control Center
+    participant Stream as Kafka Ingress
+    participant FeatStore as Rolling Feature Store
+    participant GBDT as Forecast Model
 
-    Stream->>FeatStore: Stream hourly package volume records
-    Note over FeatStore: Data engineering refactors: df.groupBy().rolling("24h").mean()
-    Note over FeatStore: CRITICAL BUG: Window defaults to closed='right' (Includes contemporaneous y_t)
-    FeatStore->>GBDT: Ingest training table: Feature 'vol_rolling_mean_24h' contains y_t!
-    Note over GBDT: Model assigns 91% feature importance to 'vol_rolling_mean_24h' (R^2 = 0.992)
-    GBDT->>Dispatch: Deploy to production serving
-    Note over Dispatch: At serving time t, actual package volume y_t is unknown (Feature evaluates to NaN or stale lag)
+    Stream->>FeatStore: Publish hourly package volumes
+    Note over FeatStore: Refactor uses rolling("24h").mean()
+    Note over FeatStore: Right-closed window includes current y_t
+    FeatStore->>GBDT: Training feature contains target y_t
+    Note over GBDT: Leaked feature importance 91%, R^2 = 0.992
+```
+
+**Step 2: Serving cannot reproduce the leaked feature**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant GBDT as Forecast Model
+    participant Dispatch as Fleet Dispatch
+
+    GBDT->>Dispatch: Deploy model to production
+    Note over Dispatch: At time t, actual y_t is unknown
+    Note over Dispatch: Leaked rolling feature becomes NaN or stale
     Dispatch->>Dispatch: Model outputs catastrophic under-forecasts (-78% package volume)
+```
+
+**Step 3: Under-forecasting disrupts operations**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Dispatch as Fleet Dispatch
+    participant Stream as Kafka Ingress
+    participant OpsBridge as Operations Control
+
     Dispatch->>Dispatch: Cancel 2,800 scheduled freight truck routes across Midwest hubs
     Note over Stream: Packages pile up at fulfillment centers -- massive regional freight gridlock
-    OpsBridge-->>GBDT: Emergency Sev-0: \$2.24M SLA breach penalties & third-party carrier spot surcharges
+    OpsBridge-->>Dispatch: Sev-0, \$2.24M SLA penalties and carrier surcharges
 ```
 
 ### Root Cause Analysis
@@ -101,28 +121,55 @@ $$\hat{y}_{t+h} = f(\mathbf{z}_t)$$
 where $\mathbf{z}_t \in \mathbb{R}^D$ is a tabular feature vector synthesized strictly from the historical filtration $\mathcal{F}_t = \sigma(\{y_s, \mathbf{x}_s\}_{s \le t})$.
 
 ```mermaid
-flowchart LR
-    subgraph RawTemporalStream["Raw Temporal Ingestion"]
-        YStream["Target Stream y_s (s <= t)"]
-        XStream["Exogenous Stream x_s (s <= t)"]
-    end
+flowchart TD
+    Target["Target history y_s, s <= t"] --> Shift["Shift barrier<br/>y_(t-1) = Shift(y_t, 1)"]
+    Shift --> Lags["Lags: 1, 2, 7, 14"]
+```
 
-    subgraph FeaturePipeline["Leak-Free Feature Store Processing"]
-        ShiftGate["Shift Barrier: y_{t-1} = Shift(y_t, 1)"]
-        YStream --> ShiftGate
-        ShiftGate --> Lags["Autoregressive Lags:<br/>L_1, L_2, L_7, L_14"]
-        ShiftGate --> Rolling["Rolling Statistics (W=7, 30):<br/>Mean, Std, Min, Max, Skew"]
-        ShiftGate --> EWMA["Exponentially Weighted Stats:<br/>EWMA(\alpha=0.1, 0.3)"]
-        XStream --> Calendar["Cyclical Encodings:<br/>Sin/Cos Fourier Transforms"]
-    end
+**Step 2: Compute rolling statistics from shifted targets**
 
-    subgraph TabularModel["Supervised Tabular Engine"]
-        Lags --> MatrixAssembler["Tabular Feature Row z_t"]
-        Rolling --> MatrixAssembler
-        EWMA --> MatrixAssembler
-        Calendar --> MatrixAssembler
-        MatrixAssembler --> GBDT["Gradient Boosted Trees (LightGBM)<br/>Objective: Minimize L(y_{t+h}, f(z_t))"]
-    end
+```mermaid
+flowchart TD
+    Shift["Shifted target history"] --> Rolling["Rolling stats, W=7, 30<br/>mean, std, min, max, skew"]
+```
+
+**Step 3: Track recent levels with EWMA**
+
+```mermaid
+flowchart TD
+    Shift["Shifted target history"] --> EWMA["EWMA, alpha = 0.1, 0.3"]
+```
+
+**Step 4: Encode exogenous and calendar features**
+
+```mermaid
+flowchart TD
+    Exogenous["Exogenous history x_s, s <= t"] --> Calendar["Cyclical encodings<br/>Sin/cos Fourier transforms"]
+```
+
+**Step 5: Assemble temporal features**
+
+```mermaid
+flowchart TD
+    Lags["Lags"] --> Row["Temporal feature row"]
+    Rolling["Rolling stats"] --> Row
+    EWMA["EWMA stats"] --> Row
+```
+
+**Step 6: Add calendar features**
+
+```mermaid
+flowchart TD
+    Row["Temporal feature row"] --> Features["Feature vector z_t"]
+    Calendar["Calendar features"] --> Features
+```
+
+**Step 7: Train for the selected horizon**
+
+```mermaid
+flowchart TD
+    Features["Feature vector z_t"] --> GBDT["LightGBM"]
+    GBDT --> Loss["Minimize L(y_(t+h), f(z_t))"]
 ```
 
 ---
@@ -170,14 +217,18 @@ $$x_{\sin}(t) = \sin\left( \frac{2\pi \cdot t}{P} \right), \quad x_{\cos}(t) = \
 
 ```mermaid
 flowchart TD
-    subgraph CyclicEncoding["Preserving Continuous Cyclic Boundaries"]
-        Sunday["Sunday (t = 6)"] --> SinSunday["sin(2*pi*6/7) = -0.7818"]
-        Sunday --> CosSunday["cos(2*pi*6/7) = +0.6235"]
-        Monday["Monday (t = 0)"] --> SinMonday["sin(2*pi*0/7) = 0.0000"]
-        Monday --> CosMonday["cos(2*pi*0/7) = +1.0000"]
-        SinSunday -. "Euclidean Distance = 0.867<br/>Clean Adjacency Preserved" .-> SinMonday
-        CosSunday -.-> CosMonday
-    end
+    Sunday["Sunday, t=6"] --> SinSunday["sin(12*pi/7) = -0.7818"]
+    Monday["Monday, t=0"] --> SinMonday["sin(0) = 0"]
+    SinSunday -. "Adjacent days, cyclic distance 0.867" .-> SinMonday
+```
+
+**Step 2: Encode the cosine coordinate**
+
+```mermaid
+flowchart TD
+    Sunday["Sunday, t=6"] --> CosSunday["cos(12*pi/7) = 0.6235"]
+    Monday["Monday, t=0"] --> CosMonday["cos(0) = 1"]
+    CosSunday -. "Continuous cyclic encoding" .-> CosMonday
 ```
 
 ---
@@ -523,4 +574,3 @@ where $c_m$ is a constant scalar (the mean of targets falling into leaf region $
 Train a shallow LightGBM model on the top 20 candidates across purged walk-forward cross-validation folds. Retain the top 12–15 features by Out-of-Fold Permutation Importance, discarding features whose permutation yields negative or zero change in validation loss."
 
 </details>
-

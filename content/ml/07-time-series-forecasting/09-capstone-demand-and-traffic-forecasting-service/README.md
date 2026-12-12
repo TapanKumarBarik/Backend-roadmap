@@ -38,21 +38,51 @@ The platform utilized a complex deep sequence model (Temporal Fusion Transformer
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Mobile App & Web Gateway
-    participant ETL as Hourly Telemetry Pipeline
-    participant Service as Forecasting Microservice
-    participant ERP as SAP Warehouse Replenishment
-    participant Supplier as Luxury Brand Suppliers
-    participant CFO as Corporate Audit
+    participant App as Mobile App
+    participant ETL as Telemetry Pipeline
+    participant Service as Forecasting Service
 
     App->>ETL: Unannounced 48-hour viral flash sale (Celebrity influencer endorsement: +850% demand)
     ETL->>Service: Ingest sudden 8.5x volume spike on 1,400 exclusive designer handbag SKUs
     Note over Service: Automated pipeline has NO promotional indicator or holiday masking
     Note over Service: Model misclassifies transient flash-sale impulse as permanent structural trend break
-    Service->>ERP: Project 30-day forward demand: 42,000 units/week (Extrapolating transient spike)
+```
+
+**Step 2: Forecast overreaction triggers irreversible orders**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Service as Forecasting Service
+    participant ERP as SAP Replenishment
+    participant Supplier as Luxury Suppliers
+
+    Service->>ERP: Project 42,000 units/week for 30 days
     ERP->>Supplier: Dispatch irreversible purchase orders: 7.8M USD in non-returnable luxury inventory
+```
+
+**Step 3: Demand collapses while inventory arrives**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as Mobile App
+    participant Supplier as Luxury Suppliers
+    participant ERP as SAP Replenishment
+
     Note over App: Flash sale concludes -- customer demand immediately collapses back to 450 units/week
     Supplier->>ERP: Deliver 42,000 handbag units to regional fulfillment centers
+```
+
+**Step 4: Audit reports the capacity and write-down impact**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant ERP as SAP Replenishment
+    participant CFO as Corporate Audit
+    participant Service as Forecasting Service
+
     ERP-->>CFO: Warehouses breach 98% physical capacity -- dead inventory carrying costs explode
     CFO->>Service: P0 Disaster: 4.35M USD inventory liquidation write-down and overflow leasing
 ```
@@ -74,33 +104,51 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    subgraph DataIngestion["1. Stream & Batch Ingestion"]
-        KafkaStream["Kafka Telemetry Stream<br/>(Real-Time Invocations / Orders)"] --> Resampler["Temporal Resampler & Grid Regularizer<br/>(Resample to fixed \Delta t; Linear Imputation)"]
-        BatchDB["Snowflake / BigQuery Warehouse<br/>(Historical Catalogs & Promos)"] --> Resampler
-    end
+    Kafka["Kafka: live orders and invocations"] --> Grid["Resample to fixed Delta t<br/>Impute missing values"]
+    Warehouse["Snowflake / BigQuery<br/>Catalog and promotion history"] --> Grid
+```
 
-    subgraph FeatureStore["2. Leak-Free Feature Store Engine"]
-        Resampler --> ShiftGate["Causal Shift Barrier: y_{t-1} = Shift(y_t, 1)"]
-        ShiftGate --> Lags["Autoregressive Lags:<br/>[1, 2, 7, 14, 28]"]
-        ShiftGate --> Rolling["Rolling Statistics (Left-Closed):<br/>Mean, Std, Min, Max (7d, 30d)"]
-        Resampler --> Calendar["Exogenous & Calendar Transforms:<br/>Sin/Cos Fourier + Promotional Flags"]
-    end
+**Step 2: Build leak-free temporal features**
 
-    subgraph ModelEnsemble["3. Hybrid Probabilistic Ensemble Engine"]
-        Resampler --> HWEngine["Econometric Anchor:<br/>Holt-Winters Damped Trend"]
-        Lags --> GBDTEngine["Quantile Tree Ensembles (LightGBM):<br/>P10, P50, P90 Multi-Horizon Regressors"]
-        Rolling --> GBDTEngine
-        Calendar --> GBDTEngine
-        HWEngine --> EnsembleCombiner["Ensemble Combiner & Monotonic Rearrangement"]
-        GBDTEngine --> EnsembleCombiner
-    end
+```mermaid
+flowchart TD
+    Grid["Regularized time series"] --> Shift["Causal shift barrier<br/>y_(t-1) = Shift(y_t, 1)"]
+    Shift --> Lags["Lags: 1, 2, 7, 14, 28"]
+    Shift --> Rolling["Left-closed rolling stats<br/>Mean, std, min, max, 7d / 30d"]
+    Grid --> Calendar["Calendar and exogenous features<br/>Fourier sin/cos, promo flags"]
+```
 
-    subgraph ProductionServing["4. FastAPI Serving Infrastructure"]
-        EnsembleCombiner --> ModelRegistry["Serialized Artifact Cache (Memory / Redis)"]
-        ModelRegistry --> APIRoutes["FastAPI REST / gRPC Gateway"]
-        APIRoutes --> PydanticValidation["Pydantic V2 Request & Response Validation"]
-        PydanticValidation --> Client["Enterprise Clients:<br/>ERP Replenishment | Autoscaler Daemon"]
-    end
+**Step 3: Fit an econometric baseline**
+
+```mermaid
+flowchart TD
+    Grid["Regularized series"] --> HW["Holt-Winters<br/>damped trend"]
+```
+
+**Step 4: Fit quantile models from temporal features**
+
+```mermaid
+flowchart TD
+    Features["Lag, rolling, calendar<br/>and promotion features"] --> GBDT["LightGBM quantiles<br/>P10, P50, P90"]
+```
+
+**Step 5: Combine forecasts and enforce quantile order**
+
+```mermaid
+flowchart TD
+    HW["Holt-Winters forecast"] --> Ensemble["Combine forecasts"]
+    GBDT["LightGBM quantiles"] --> Ensemble
+    Ensemble --> Order["Monotonic rearrangement"]
+```
+
+**Step 6: Validate requests and serve forecasts**
+
+```mermaid
+flowchart TD
+    Ensemble["Forecast ensemble"] --> Cache["Serialized artifacts<br/>Memory / Redis"]
+    Cache --> API["FastAPI REST / gRPC"]
+    API --> Validate["Pydantic v2 validation"]
+    Validate --> Clients["ERP replenishment<br/>and autoscaler clients"]
 ```
 
 ---
@@ -630,4 +678,3 @@ When an interactive user overrides assumptions (e.g., simulating an ad-hoc promo
 - Total P99 Latency: $< 30\text{ms}$, comfortably inside the 100ms statutory SLA."
 
 </details>
-

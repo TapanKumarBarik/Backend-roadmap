@@ -36,22 +36,51 @@ The forecasting daemon used **Holt's Linear Exponential Smoothing** ($\text{ETS}
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Gateway as API Edge Ingress
-    participant AutoDaemon as Autoscaler Forecasting Engine
-    participant CloudAPI as AWS EC2 Provisioning API
-    participant Clusters as Production Kubernetes Nodes
-    participant FinOps as Cloud Cost Monitoring
+    participant Gateway as API Edge
+    participant AutoDaemon as Autoscaler
 
     Gateway->>AutoDaemon: Sudden 4-hour traffic surge (Marketing viral campaign: +180% RPS)
     Note over AutoDaemon: Holt Linear Model fits level l_t and steep positive slope b_t
     Note over AutoDaemon: Multi-step forecast: y_{t+h} = l_t + h * b_t (Infinite linear extrapolation)
     Note over AutoDaemon: Friday 18:00 UTC: 72-hour forecast projects demand reaching 14,000 nodes by Sunday
-    AutoDaemon->>CloudAPI: Issue provision orders for 8,500 c5.18xlarge on-demand instances
-    CloudAPI->>Clusters: Attach and warm 8,500 dedicated bare-metal instances
+```
+
+**Step 2: The overshoot provisions expensive capacity**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant AutoDaemon as Autoscaler
+    participant CloudAPI as EC2 Provisioning API
+    participant Clusters as Kubernetes Nodes
+
+    AutoDaemon->>CloudAPI: Order 8,500 c5.18xlarge instances
+    CloudAPI->>Clusters: Attach and warm the instances
+```
+
+**Step 3: Traffic normalizes while the forecast remains high**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Gateway as API Edge
+    participant AutoDaemon as Autoscaler
+    participant Clusters as Kubernetes Nodes
+
     Note over Gateway: Friday 23:00 UTC: Marketing campaign ends -- actual traffic returns to baseline
     Note over AutoDaemon: Horizon forecast remains locked in explosive linear growth projection
-    Clusters-->>FinOps: 8,500 heavy-compute instances idle at 2.1% CPU for 60 hours
-    FinOps->>AutoDaemon: Monday 09:00 UTC: P0 Financial Alert: \$820,000 unbudgeted compute spend
+    Clusters-->>AutoDaemon: 8,500 instances idle at 2.1% CPU for 60 hours
+```
+
+**Step 4: FinOps reports the unbudgeted spend**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant FinOps as Cloud Cost Monitoring
+    participant AutoDaemon as Autoscaler
+
+    FinOps->>AutoDaemon: Monday 09:00 UTC, P0 alert: \$820,000 unbudgeted spend
 ```
 
 ### Root Cause Analysis
@@ -659,4 +688,3 @@ If an **Additive Seasonality** model were deployed:
 4. The residual errors will exhibit severe **heteroskedasticity** (variance growing with time), violating model assumptions and invalidating prediction intervals."
 
 </details>
-

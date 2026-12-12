@@ -40,20 +40,38 @@ where $\hat{\sigma}$ was the sample standard deviation of historical no-show res
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Engine as Overbooking Optimization Engine
-    participant Bookings as Global Reservation System
-    participant Gate as Airport Gate Check-in
-    participant Passengers as Ticketed Passengers
-    participant DOT as Dept of Transportation Compliance
+    participant Engine as Overbooking Optimizer
+    participant Bookings as Reservation System
 
     Engine->>Bookings: Compute mean no-shows (\mu=18, \sigma=3.2 under Gaussian assumption)
     Note over Engine: Calculates 95% interval: [12, 24] no-shows per Boeing 737 flight
     Engine->>Bookings: Authorize overselling 16 additional tickets per flight across 450 holiday flights
-    Bookings->>Passengers: Oversell 7,200 seats across Thanksgiving weekend flights
-    Note over Gate: Actual no-show distribution is HEAVY-TAILED & ASYMMETRIC
-    Note over Gate: Holiday travel incentives cause no-show rate to collapse to near-zero (0 to 2 per flight)
-    Passengers->>Gate: 4,200 valid ticketed passengers arrive with confirmed seats but zero physical aircraft capacity
-    Gate->>Passengers: Involuntarily bump 4,200 passengers at boarding gates
+```
+
+**Step 2: Heavy-tailed behavior leaves passengers without seats**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Bookings as Reservation System
+    participant Gate as Airport Gate
+    participant Passengers as Ticketed Passengers
+
+    Bookings->>Passengers: Oversell 7,200 Thanksgiving seats
+    Note over Gate: No-shows are heavy-tailed and asymmetric
+    Note over Gate: Holiday no-shows fall to 0-2 per flight
+    Passengers->>Gate: 4,200 ticketed travelers arrive, no seats remain
+    Gate->>Passengers: Bump 4,200 passengers at boarding
+```
+
+**Step 3: Regulatory penalties reveal the cost**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant DOT as Transportation Compliance
+    participant Engine as Overbooking Optimizer
+
     DOT->>Engine: Federal mandatory statutory denied-boarding cash penalties (400% of one-way fare)
     Engine-->>DOT: Sev-0 Audit: \$5.14M in direct cash compensation, hotel vouchers, and regulatory fines
 ```
@@ -175,13 +193,29 @@ in **finite samples**, without making any assumptions about the underlying distr
 
 ```mermaid
 flowchart TD
-    subgraph SplitConformalAlgorithm["Split-Conformal Calibration Workflow"]
-        DataSplit["Partition Historical Dataset:<br/>Training Set (n_train) & Calibration Set (n_cal)"]
-        DataSplit --> TrainBase["Train Base Forecaster \mu(x)<br/>on Training Set"]
-        TrainBase --> CalcScores["Compute Non-Conformity Scores on Calibration Set:<br/>s_i = |y_i - \mu(x_i)| for i = 1 ... n_cal"]
-        CalcScores --> QuantileCalc["Compute Critical Conformal Quantile \hat{q}:<br/>\hat{q} = Quantile(s_i, \frac{\lceil (n_cal+1)(1-\alpha) \rceil}{n_cal})"]
-        QuantileCalc --> Deploy["Deploy Production Prediction Interval:<br/>C(X_{new}) = [\mu(X_{new}) - \hat{q}, \,\, \mu(X_{new}) + \hat{q}]"]
-    end
+    Data["Historical data"] --> Split["Partition into train n_train<br/>and calibration n_cal"]
+    Split --> Train["Fit base predictor mu(x)<br/>on training data"]
+```
+
+**Step 2: Compute calibration residual scores**
+
+```mermaid
+flowchart TD
+    Train["Fitted predictor mu(x)"] --> Scores["Calibration scores<br/>s_i = |y_i - mu(x_i)|"]
+```
+
+**Step 3: Select the finite-sample quantile**
+
+```mermaid
+flowchart TD
+    Scores["Calibration scores s_i"] --> Quantile["q_hat = Quantile(s_i, ceil((n_cal+1)(1-alpha))/n_cal)"]
+```
+
+**Step 4: Form the production interval**
+
+```mermaid
+flowchart TD
+    Quantile["Critical conformal quantile q_hat"] --> Interval["C(X_new) = [mu(X_new)-q_hat,<br/>mu(X_new)+q_hat]"]
 ```
 
 #### The Split-Conformal Algorithm
@@ -627,4 +661,3 @@ The learning rate $\gamma$ governs the adaptation velocity:
 - Low $\gamma$ (e.g., $\gamma = 0.005$): Smooth interval widths, but slower adaptation lag following a structural volatility shock."
 
 </details>
-

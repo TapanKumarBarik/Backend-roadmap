@@ -38,23 +38,42 @@ During offline development, the quantitative research team used standard 10-fold
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Quant as Quant Research Team
-    participant Engine as Offline Training Pipeline
-    participant ProdHarness as Execution Gateway
-    participant Market as Exchange Matching Engine
-    participant Risk as Portfolio Risk Daemon
+    participant Quant as Quant Research
+    participant Engine as Training Pipeline
 
     Quant->>Engine: Run 10-Fold Shuffled Cross-Validation
     Note over Engine: Shuffling splits 15-min intervals randomly across folds
     Note over Engine: 3-day forward target spans leak directly into neighboring train samples
     Note over Engine: Shuffled CV reports Sharpe Ratio = 4.28, Max Drawdown = 1.8%
-    Quant->>ProdHarness: Deploy model with \$50M capital allocation
-    ProdHarness->>Market: Execute high-leverage mean-reversion trades
-    Note over Market: Live market unrolls chronologically (no future peeking)
-    Note over Market: Autoregressive error memory collapses out-of-sample prediction accuracy
-    Market-->>ProdHarness: Consecutive multi-day adverse execution fills
-    ProdHarness->>Risk: Cumulative loss reaches \$3.41M in 72 hours (Drawdown > 6.8%)
-    Risk-->>ProdHarness: Trigger Emergency Circuit Breaker: Halt all trading & liquidate
+```
+
+**Step 2: Deployment exposes the optimistic backtest**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Quant as Quant Research
+    participant Gateway as Execution Gateway
+    participant Market as Exchange
+
+    Quant->>Gateway: Deploy model with \$50M capital allocation
+    Gateway->>Market: Execute high-leverage mean-reversion trades
+    Note over Market: Live data is chronological with no future peeking
+```
+
+**Step 3: Live losses trigger the circuit breaker**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Market as Exchange
+    participant Gateway as Execution Gateway
+    participant Risk as Portfolio Risk Daemon
+
+    Note over Market: Autoregressive error memory collapses forecast accuracy
+    Market-->>Gateway: Consecutive multi-day adverse fills
+    Gateway->>Risk: Loss reaches \$3.41M in 72 hours, drawdown > 6.8%
+    Risk-->>Gateway: Halt trading and liquidate
 ```
 
 ### Root Cause Analysis
@@ -151,15 +170,26 @@ When evaluating time series chronologically, two primary window configurations e
 
 ```mermaid
 flowchart TD
-    Start["Empirical Time Series Dataset"] --> CheckStationary{"Is the process stationary<br/>or subject to structural shifts?"}
-    CheckStationary -- "Stationary / Long Memory / Deep Architecture" --> Expanding["Expanding Window Validation<br/>Train: [0 ... T_k]<br/>Test: [T_k ... T_{k+1}]"]
-    CheckStationary -- "Evolving Regimes / Concept Drift / Fast Macro Shifts" --> Rolling["Rolling Window Validation<br/>Train: [T_k - W ... T_k]<br/>Test: [T_k ... T_{k+1}]"]
-    Expanding --> TargetOverlap{"Do target labels span<br/>multiple time steps (h > 1)?"}
-    Rolling --> TargetOverlap
-    TargetOverlap -- "No: Single Step (h = 1)" --> StandardSplit["Execute Standard Temporal Split<br/>Ensure no future peeking"]
-    TargetOverlap -- "Yes: Multi-Horizon (h > 1)" --> PurgeApply["Apply López de Prado Purging<br/>Drop train samples where [t_start, t_end] overlaps test"]
-    PurgeApply --> EmbargoApply["Apply Post-Test Embargo Buffer<br/>Drop training samples within h_embargo after test set"]
-    EmbargoApply --> RunHarness["Execute Leak-Free Validation Harness"]
+    Start["Temporal dataset"] --> Regime{"Stable process or long memory?"}
+    Regime -->|Yes| Expand["Expanding window<br/>Train [0, T_k], test [T_k, T_(k+1)]"]
+    Regime -->|No, drift or regime shifts| Roll["Rolling window<br/>Train [T_k-W, T_k], test [T_k, T_(k+1)]"]
+```
+
+**Step 2: Check label horizons and purge overlap**
+
+```mermaid
+flowchart TD
+    Split["Expanding or rolling split"] --> Horizon{"Do labels span multiple steps h > 1?"}
+    Horizon -->|No| Temporal["Standard temporal split<br/>Never train on future data"]
+    Horizon -->|Yes| Purge["Purge train labels overlapping test"]
+```
+
+**Step 3: Embargo and run leak-free validation**
+
+```mermaid
+flowchart TD
+    Purge["Purged training set"] --> Embargo["Embargo samples within h_embargo after test"]
+    Embargo --> Harness["Run leak-free validation harness"]
 ```
 
 ---
@@ -549,4 +579,3 @@ CPCV produces a **distribution of $\binom{N}{k}$ historical performance paths** 
    This anchors the search in broad multi-regime stability while assigning exponentially higher mathematical weight to recent operational reality."
 
 </details>
-

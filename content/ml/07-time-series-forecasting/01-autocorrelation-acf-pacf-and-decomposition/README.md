@@ -34,21 +34,30 @@ The data team built an automated feature extractor that generated 60 autoregress
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Pipeline as Feature Store Batch ETL
-    participant PACFSelector as Automated Lag Selector
-    participant LightGBM as Tenant Demand Regressor
-    participant KubeAuto as Cluster Deprovisioning Daemon
-    participant Accounts as Enterprise Accounts Portal
+    participant Pipeline as Feature Store ETL
+    participant PACF as Lag Selector
+    participant Model as Demand Regressor
 
-    Pipeline->>PACFSelector: Compute raw PACF across 60 lags on tenant API volumes
-    Note over PACFSelector: Monthly batch invoice settlement runs on days 28, 29, 30, 31
-    Note over PACFSelector: Spurious PACF spike at lag 31 selected as top autoregressive feature
-    PACFSelector->>LightGBM: Train LightGBM with dominant lag-31 feature
-    Note over LightGBM: Month of February has only 28 days -- lag 31 evaluates to NaN / imputed 0
-    LightGBM->>KubeAuto: Predict 94% sudden demand drop across 3,200 Tier-1 enterprise tenants
-    KubeAuto->>KubeAuto: Aggressively drain nodes & deprovision 1,400 bare-metal instances
-    Note over Accounts: March 1st 08:00 UTC: Enterprise customers face massive 503 HTTP outages
-    Accounts-->>Pipeline: Major P0 Incident: \$2.4M contractual SLA breach penalties incurred
+    Pipeline->>PACF: Compute raw PACF across 60 lags
+    Note over PACF: Billing settles on days 28, 29, 30, and 31
+    Note over PACF: Spurious lag-31 spike is selected
+    PACF->>Model: Train with dominant lag-31 feature
+    Note over Model: February has 28 days, so lag 31 is missing or imputed as 0
+```
+
+**Step 2: A false forecast causes destructive scaling**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Model as Demand Regressor
+    participant Kube as Cluster Autoscaler
+    participant Accounts as Enterprise Portal
+
+    Model->>Kube: Predict 94% demand drop across 3,200 Tier-1 tenants
+    Kube->>Kube: Drain nodes and deprovision 1,400 bare-metal instances
+    Note over Accounts: March 1, 08:00 UTC, customers see widespread 503 outages
+    Accounts-->>Kube: P0 incident and $2.4M SLA penalties
 ```
 
 ### Root Cause Analysis
@@ -222,12 +231,18 @@ Hence, Quenouille's 95% confidence bounds are also $\pm \frac{1.96}{\sqrt{N}}$.
 
 ```mermaid
 flowchart TD
-    ACFPlot["Analyze Sample ACF"] --> ACFDecision{"Does ACF cut off sharply<br/>after lag q?"}
-    ACFDecision -- "Yes: Zero beyond q" --> MAIdent["Identify as MA(q)<br/>Confirm PACF tails off"]
-    ACFDecision -- "No: Exponential / Sinusoidal Decay" --> PACFAnalysis["Analyze Sample PACF"]
-    PACFAnalysis --> PACFDecision{"Does PACF cut off sharply<br/>after lag p?"}
-    PACFDecision -- "Yes: Zero beyond p" --> ARIdent["Identify as AR(p)<br/>Order = p"]
-    PACFDecision -- "No: Both ACF & PACF tail off" --> ARMAIdent["Identify as ARMA(p, q)<br/>Use AIC/BIC Search"]
+    ACFPlot["Analyze sample ACF"] --> ACFDecision{"ACF cuts off after lag q?"}
+    ACFDecision -->|Yes| MAIdent["MA(q)<br/>PACF should tail off"]
+    ACFDecision -->|No, it decays| PACFPlot["Analyze sample PACF"]
+```
+
+**Step 2: Use PACF behavior to identify AR structure**
+
+```mermaid
+flowchart TD
+    PACFPlot["Analyze sample PACF"] --> PACFDecision{"PACF cuts off after lag p?"}
+    PACFDecision -->|Yes| ARIdent["AR(p)<br/>Order is p"]
+    PACFDecision -->|No, both tail off| ARMAIdent["ARMA(p, q)<br/>Select with AIC / BIC"]
 ```
 
 ---
@@ -257,20 +272,27 @@ STL iterates across two nested loops:
 
 ```mermaid
 flowchart TD
-    subgraph OuterLoop["Outer Loop: Robustness Weighting (k = 1 ... n_o)"]
-        ResidCalc["Compute Residuals:<br/>R_t = Y_t - T_t - S_t"] --> BisquareWeights["Compute Robustness Weights \rho_t<br/>using Bisquare Function on R_t"]
-    end
+    Detrend["Detrend: Y_t - T_t^(k)"] --> Subseries["Smooth seasonal subseries with Loess"]
+    Subseries --> LowPass["Low-pass filter subseries<br/>Moving averages + Loess"]
+```
 
-    subgraph InnerLoop["Inner Loop: Signal Extraction (j = 1 ... n_i)"]
-        DetrendStep["1. Detrending:<br/>Y_t - T_t^(k)"] --> SubseriesLoess["2. Cycle-Subseries Smoothing:<br/>Loess smoothing on each seasonal phase"]
-        SubseriesLoess --> LowPassFilter["3. Low-Pass Filter of Subseries:<br/>Moving Averages + Loess to capture macro trend"]
-        LowPassFilter --> SeasonalBaseline["4. Detrending of Smoothed Subseries:<br/>Subtract low-pass filter to isolate pure Seasonality S_t"]
-        SeasonalBaseline --> Deseasonalize["5. Deseasonalizing:<br/>Y_t - S_t"]
-        Deseasonalize --> TrendLoess["6. Trend Smoothing:<br/>Loess smoothing on deseasonalized series -> T_t"]
-    end
+**Step 2: Extract seasonal and trend components**
 
-    BisquareWeights --> DetrendStep
-    TrendLoess --> ResidCalc
+```mermaid
+flowchart TD
+    LowPass["Low-pass filtered subseries"] --> Seasonal["Subtract low-pass curve<br/>to isolate S_t"]
+    Seasonal --> Deseasonalize["Deseasonalize: Y_t - S_t"]
+    Deseasonalize --> Trend["Loess smooth to estimate T_t"]
+```
+
+**Step 3: Reweight outliers and repeat the inner loop**
+
+```mermaid
+flowchart TD
+    Components["Current T_t and S_t"] --> Residual["Residual: R_t = Y_t - T_t - S_t"]
+    Residual --> Weights["Compute bisquare robustness weights rho_t"]
+    Weights --> Inner["Repeat inner signal extraction loop"]
+    Inner --> Components
 ```
 
 ##### The Outer Loop Robustness Bisquare Weights
@@ -760,4 +782,3 @@ As $k$ grows, $\phi_{k,k}$ decays geometrically at rate $\theta^k$, oscillating 
    When testing lag 7 for inclusion as an autoregressive feature, the engineer wants to determine whether lag 7 contains direct explanatory power **conditional on lags $1 \dots 6$**. The sample ACF cannot answer this because it conflates indirect paths. Quenouille's theorem guarantees that testing $\hat{\phi}_{7,7}$ against $\pm \frac{1.96}{\sqrt{N}}$ is a statistically valid Neyman-Pearson hypothesis test for whether the true autoregressive order $p \ge 7$."
 
 </details>
-

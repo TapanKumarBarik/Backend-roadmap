@@ -35,19 +35,37 @@ The team trained a regularized gradient boosting pipeline directly on historical
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Pipeline as Data Ingestion Pipeline
-    participant GBDT as GBDT Forecasting Engine
-    participant Desk as Trading Execution Engine
-    participant ERCOT as ERCOT Wholesale Settlement
-    participant Risk as Risk Audit System
+    participant Pipeline as Data Ingestion
+    participant GBDT as Forecasting Engine
 
     Pipeline->>GBDT: Ingest 4-year raw un-differenced hourly load & industrial metrics
     Note over GBDT: Features exhibit stochastic unit roots (non-stationary drift)
     Note over GBDT: Spurious correlation R^2 = 0.985 in sample -- t-stats artificially inflated (above 15.0)
+```
+
+**Step 2: Forecast errors create costly market exposure**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant GBDT as Forecasting Engine
+    participant Desk as Trading Desk
+    participant ERCOT as Wholesale Settlement
+
     GBDT->>Desk: Output next-day load forecast: 74,200 MW (Overestimated by 9,100 MW)
     Desk->>ERCOT: Submit aggressive day-ahead virtual buy positions & commit peaker plants
     Note over ERCOT: Mild cold front stalls -- actual peak demand realizes at 65,100 MW
     ERCOT->>Desk: Liquidate long positions in Real-Time Market at severe discount (18 USD/MWh vs 210 USD/MWh paid)
+```
+
+**Step 3: Risk controls halt trading after the loss**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Desk as Trading Desk
+    participant Risk as Risk Audit System
+
     Desk->>Risk: Intraday cash liquidation deficit triggers automatic breaker
     Risk-->>Desk: Halt operations -- 1.92M USD realized loss across 3 peak settlement hours
 ```
@@ -101,16 +119,35 @@ $$w_t = \begin{cases} \frac{Y_t^\lambda - 1}{\lambda} & \text{if } \lambda \neq 
 
 ```mermaid
 flowchart TD
-    A["Raw Historical Series Y_t"] --> B{"Does seasonal oscillation<br/>scale with trend level?"}
-    B -- "No: Constant Oscillation Amplitude" --> C["Additive Decomposition:<br/>Y_t = T_t + S_t + R_t"]
-    B -- "Yes: Oscillation Scales Proportionally" --> D["Multiplicative Decomposition:<br/>Y_t = T_t * S_t * R_t"]
-    D --> E["Logarithmic / Box-Cox Transform:<br/>ln(Y_t) = ln(T_t) + ln(S_t) + ln(R_t)"]
-    C --> F["Moving Average / Loess Trend Filtering"]
-    E --> F
-    F --> G["Extract Detrended Series"]
-    G --> H["Compute Normalized Seasonal Factor Profile"]
-    H --> I["Isolate Irregular Residual Component R_t"]
-    I --> J{"Stationarity Tests on R_t:<br/>ADF & KPSS"}
+    Series["Raw series Y_t"] --> Scales{"Does seasonal amplitude<br/>scale with trend level?"}
+    Scales -->|No| Additive["Additive: Y_t = T_t + S_t + R_t"]
+    Scales -->|Yes| Multiplicative["Multiplicative: Y_t = T_t * S_t * R_t"]
+```
+
+**Step 2: Stabilize variance when the seasonal scale changes**
+
+```mermaid
+flowchart TD
+    Multiplicative["Multiplicative series"] --> Transform["Log / Box-Cox transform"]
+    Transform --> AdditiveScale["ln(Y_t) = ln(T_t) + ln(S_t) + ln(R_t)"]
+```
+
+**Step 3: Estimate trend and seasonal components**
+
+```mermaid
+flowchart TD
+    Additive["Additive series"] --> Filter["Moving average / Loess trend filtering"]
+    AdditiveScale["Transformed series"] --> Filter
+    Filter --> Detrend["Extract detrended series"]
+    Detrend --> Seasonal["Compute normalized seasonal profile"]
+```
+
+**Step 4: Isolate residuals and test stationarity**
+
+```mermaid
+flowchart TD
+    Seasonal["Seasonal component S_t"] --> Residual["Isolate residual R_t"]
+    Residual --> Tests["Test stationarity with ADF and KPSS"]
 ```
 
 ---
@@ -214,14 +251,30 @@ To determine statistically whether a process requires differencing or detrending
 
 ```mermaid
 flowchart TD
-    Start["Empirical Time Series Y_t"] --> ADFTest["Run Augmented Dickey-Fuller (ADF)<br/>H0: Unit Root (Non-Stationary)<br/>H1: Stationary"]
-    Start --> KPSSTest["Run KPSS Test<br/>H0: Trend/Level Stationary<br/>H1: Unit Root (Non-Stationary)"]
-    ADFTest --> Compare{"Joint Evaluation"}
-    KPSSTest --> Compare
-    Compare -- "ADF Rejects H0 (p < 0.05)<br/>KPSS Fails to Reject (p > 0.05)" --> ResStat["Conclusion: Strictly Stationary I(0)<br/>Action: Do not difference."]
-    Compare -- "ADF Fails to Reject (p > 0.05)<br/>KPSS Rejects H0 (p < 0.05)" --> ResDiff["Conclusion: Unit Root Process I(1)<br/>Action: Apply First Difference \Delta Y_t"]
-    Compare -- "ADF Fails to Reject (p > 0.05)<br/>KPSS Fails to Reject (p > 0.05)" --> ResLow["Conclusion: Indeterminate / Underpowered<br/>Action: Gather longer sample or check structural breaks"]
-    Compare -- "ADF Rejects H0 (p < 0.05)<br/>KPSS Rejects H0 (p < 0.05)" --> ResFrac["Conclusion: Fractional Integration / Structural Break<br/>Action: Test for Perron Break or ARFIMA"]
+    Start["Series Y_t"] --> ADFTest["ADF test<br/>H0: unit root<br/>H1: stationary"]
+```
+
+**Step 2: Check stationarity with the KPSS test**
+
+```mermaid
+flowchart TD
+    Start["Series Y_t"] --> KPSS["KPSS test<br/>H0: stationary<br/>H1: unit root"]
+```
+
+**Step 3: Interpret the complementary test outcomes**
+
+```mermaid
+flowchart TD
+    Tests["ADF rejects, KPSS does not"] --> Stationary["Stationary I(0)<br/>Do not difference"]
+    Tests2["ADF does not reject, KPSS rejects"] --> UnitRoot["Unit root I(1)<br/>First difference Delta Y_t"]
+```
+
+**Step 4: Handle inconclusive or conflicting results**
+
+```mermaid
+flowchart TD
+    Tests["Neither test rejects"] --> Indeterminate["Indeterminate / low power<br/>Use a longer sample or check breaks"]
+    Tests2["Both tests reject"] --> Break["Possible break or fractional integration<br/>Test Perron break or ARFIMA"]
 ```
 
 #### The Augmented Dickey-Fuller (ADF) Test Formulation
@@ -278,36 +331,66 @@ using the Bartlett kernel $w(s, l) = 1 - \frac{s}{l+1}$.
 
 The following diagram illustrates an enterprise-grade automated time series decomposition, stationarity validation, and transformation engine.
 
+**Step 1: Regularize the input**
+
 ```mermaid
 flowchart TD
-    subgraph Ingestion["1. Ingestion & Pre-flight Diagnostics"]
-        RawStream["Telemetry / Demand Stream<br/>(Timestamp, Value)"] --> Regularizer["Regularize Temporal Grid<br/>(Resample to fixed \Delta t, Impute via Linear/Akima)"]
-        Regularizer --> VarianceCheck{"Variance Heteroskedastic?<br/>Var(Y) scales with Level"}
-        VarianceCheck -- "Yes" --> BoxCox["Apply Box-Cox / Log Transformation<br/>Z_t = ln(Y_t)"]
-        VarianceCheck -- "No" --> PassIdentity["Z_t = Y_t"]
-    end
+    Raw["Telemetry / demand stream"] --> Grid["Resample to fixed Delta t"]
+    Grid --> Impute["Impute gaps<br/>Linear or Akima"]
+```
 
-    subgraph Decomposition["2. Classical / STL Decomposition"]
-        BoxCox --> Decomp["Moving Average / Loess Decomposition"]
-        PassIdentity --> Decomp
-        Decomp --> TrendComp["Trend Component T_t<br/>(Centered moving average)"]
-        Decomp --> SeasonalComp["Seasonal Component S_t<br/>(Normalized seasonal indices)"]
-        Decomp --> ResidualComp["Residual Component R_t = Z_t - T_t - S_t"]
-    end
+**Step 2: Select the variance-stabilizing transform**
 
-    subgraph HypothesisTesting["3. Dual Stationarity Hypothesis Verification"]
-        ResidualComp --> ADF["Vectorized Augmented Dickey-Fuller<br/>H0: Unit Root | H1: Stationary"]
-        ResidualComp --> KPSS["KPSS Test Engine<br/>H0: Stationary | H1: Unit Root"]
-        ADF --> MatrixEval{"Stationarity Matrix"}
-        KPSS --> MatrixEval
-    end
+```mermaid
+flowchart TD
+    Impute["Regularized series"] --> Variance{"Does variance scale<br/>with level?"}
+    Variance -->|Yes| BoxCox["Box-Cox / log<br/>Z_t = ln(Y_t)"]
+    Variance -->|No| Identity["Identity transform<br/>Z_t = Y_t"]
+```
 
-    subgraph Decision["4. Downstream Pipeline Routing"]
-        MatrixEval -- "ADF p < 0.05 & KPSS p > 0.05" --> PassStationary["Stationary Residuals Verified<br/>Emit to ARMA / GBDT / Deep Learning"]
-        MatrixEval -- "ADF p >= 0.05 & KPSS p < 0.05" --> DiffTransform["Stochastic Non-Stationarity Found<br/>Apply First Difference \Delta R_t"]
-        MatrixEval -- "ADF p >= 0.05 & KPSS p >= 0.05" --> LowPower["Indeterminate State<br/>Expand Window Size / Alert Quant Ops"]
-        MatrixEval -- "ADF p < 0.05 & KPSS p < 0.05" --> StructuralBreak["Structural Break / Fractional<br/>Apply Andrews-Zivot Break Test"]
-    end
+**Step 3: Estimate the trend**
+
+```mermaid
+flowchart TD
+    BoxCox["Transformed series"] --> Decomp["Moving average / Loess decomposition"]
+    Identity["Untransformed series"] --> Decomp
+    Decomp --> Trend["Trend T_t"]
+```
+
+**Step 4: Estimate seasonality and residuals**
+
+```mermaid
+flowchart TD
+    Decomp["Decomposed series"] --> Seasonal["Normalized seasonal indices S_t"]
+    Decomp --> Residual["Residual R_t = Z_t - T_t - S_t"]
+```
+
+**Step 5: Run both stationarity tests**
+
+```mermaid
+flowchart TD
+    Residual["Residual series R_t"] --> ADF["ADF: H0 unit root<br/>H1 stationary"]
+    Residual --> KPSS["KPSS: H0 stationary<br/>H1 unit root"]
+    ADF --> Matrix{"Joint test results"}
+    KPSS --> Matrix
+```
+
+**Step 6: Route when the ADF test rejects the unit-root null**
+
+```mermaid
+flowchart TD
+    ADF["ADF p < 0.05"] --> KPSS{"KPSS p > 0.05?"}
+    KPSS -->|Yes| Pass["Stationary residuals<br/>Use ARMA / GBDT / deep learning"]
+    KPSS -->|No| Break["Both reject<br/>Apply Andrews-Zivot break test"]
+```
+
+**Step 7: Route when the ADF test does not reject the unit-root null**
+
+```mermaid
+flowchart TD
+    ADF["ADF p >= 0.05"] --> KPSS{"KPSS p < 0.05?"}
+    KPSS -->|Yes| Difference["Non-stationary<br/>First difference Delta R_t"]
+    KPSS -->|No| LowPower["Indeterminate<br/>Expand window or alert quant ops"]
 ```
 
 ---
@@ -867,4 +950,3 @@ The MA polynomial is $\Theta(z) = 1 - z$. Setting $\Theta(z) = 0$ yields root $z
 3. **Forecast Degradation:** Point forecasts become excessively sensitive to historical errors, creating large prediction interval explosions."
 
 </details>
-

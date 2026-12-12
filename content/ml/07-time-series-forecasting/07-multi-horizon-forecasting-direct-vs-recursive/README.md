@@ -39,18 +39,47 @@ The machine learning team deployed an iterative recursive LightGBM model. The mo
 sequenceDiagram
     autonumber
     participant Inventory as Dark Store ERP
-    participant RecurEngine as Recursive LightGBM Daemon
-    participant Vendor as Food Wholesaler Gateway
-    participant Customers as Mobile Grocery App Users
-    participant Audit as SCM Financial Review
+    participant RecurEngine as Recursive Forecast Model
 
-    Inventory->>RecurEngine: Request 14-day SKU demand vectors across 15,000 grocery items
-    Note over RecurEngine: Step 1: Predicts Day 1 with high precision (MAE = 2.1%)
-    Note over RecurEngine: Step 5: Small over-estimation error (+4%) feeds back into rolling mean feature
-    Note over RecurEngine: Step 10: Feedback loop compounds non-linearly: LightGBM leaf splits saturate
-    Note over RecurEngine: Step 14: Demand predictions for perishable produce collapse to 0 units
+    Inventory->>RecurEngine: Request 14-day forecasts for 15,000 SKUs
+    Note over RecurEngine: Day 1 MAE = 2.1%
+    Note over RecurEngine: Day 5 overestimate (+4%) feeds the rolling mean
+```
+
+**Step 2: Recursive error compounds through the horizon**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Inventory as Dark Store ERP
+    participant RecurEngine as Recursive Forecast Model
+
+    Note over RecurEngine: Day 10 errors compound, saturating tree splits
+    Note over RecurEngine: Day 14 produce forecasts collapse to zero
+```
+
+**Step 2: Forecast collapse causes a replenishment failure**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant RecurEngine as Recursive Forecast Model
+    participant Vendor as Wholesaler Gateway
+    participant Inventory as Dark Store ERP
+
     RecurEngine->>Vendor: Transmit purchase orders: Zero replenishment ordered for Days 10-14
     Vendor->>Inventory: Deliver zero fresh produce on Day 14
+```
+
+**Step 3: Stockouts drive cancellations and losses**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Customers as Grocery App Users
+    participant Inventory as Dark Store ERP
+    participant Audit as SCM Financial Review
+
     Customers->>Inventory: Friday grocery shopping surge: 84% of staple produce out-of-stock
     Customers-->>Audit: 68,000 orders cancelled -- \$1.82M in refunded GMV and lost perishable margins
 ```
@@ -162,13 +191,16 @@ $$\arg\min_{f_h} \frac{1}{N} \sum_{t=1}^N \mathcal{L}\left( y_{t+h}, \,\, f_h(\m
 
 ```mermaid
 flowchart TD
-    subgraph MultiHorizonSelection["Multi-Horizon Architecture Decision Flow"]
-        Start["Define Problem Horizon H"] --> CheckH{"Is H small (H <= 3)<br/>and model strictly linear?"}
-        CheckH -- "Yes" --> Recur["Use Recursive Strategy<br/>Fast, single model, minimal compute"]
-        CheckH -- "No: Non-linear model / Extended H" --> CheckCompute{"Is compute budget constrained<br/>or H large (e.g., H > 30)?"}
-        CheckCompute -- "No: Abundant Compute" --> Direct["Use Direct Strategy<br/>Train H separate LightGBM models"]
-        CheckCompute -- "Yes: Compute Constrained / Deep Network" --> MIMO["Use Joint MIMO Strategy<br/>Single neural architecture with H-dim output"]
-    end
+    Horizon{"H <= 3 and linear?"} -->|Yes| Recur["Recursive<br/>one model"]
+    Horizon -->|No| Compute{"Compute limited<br/>or H > 30?"}
+```
+
+**Step 2: Select the multi-horizon model**
+
+```mermaid
+flowchart TD
+    Compute{"Compute limited<br/>or H > 30?"} -->|No| Direct["Direct<br/>H LightGBM models"]
+    Compute -->|Yes| MIMO["MIMO<br/>one network, H outputs"]
 ```
 
 ---
@@ -545,4 +577,3 @@ Unless $f$ is strictly linear ($f'' = 0$), the recursive forecast is systematica
    This prevents a single runaway iteration from launching an exponential spiral."
 
 </details>
-
