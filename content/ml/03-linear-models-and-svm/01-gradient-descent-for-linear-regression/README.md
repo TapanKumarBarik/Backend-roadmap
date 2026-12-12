@@ -47,30 +47,24 @@ Why must production systems replace the elegant Normal Equation with iterative g
 | **Hyperparameter Tuning** | None (parameter-free) | Requires learning rate $\eta$, batch size $m$ |
 | **Crossover Threshold** | Fast when $d < 5,000$ and $n < 500,000$ | Dominates when $d > 10,000$ or $n > 1,000,000$ |
 
+**Step 1: Stream and normalize batches**
+
 ```mermaid
 flowchart TD
-    subgraph DataStream["Out-of-Core Data Ingestion"]
-        Disk["Cold Storage / S3 / Parquet (100M rows)"] --> Reader["Streaming Chunk Reader (chunk_size = 50,000)"]
-    end
+    Disk["S3 / Parquet\n100M rows"] --> Reader["Chunk reader\nchunk_size = 50,000"]
+    Reader --> Welford["Welford normalizer\nrunning mu, sigma\nO(d) RAM"]
+    Welford --> Batch["(X_b - mu) / sigma"]
+```
 
-    subgraph Scaler["Online Preconditioning"]
-        Reader --> Welford["Welford Online Normalizer\nRunning mu, sigma (O(d) RAM)"]
-        Welford --> NormBatch["Normalized Mini-Batch: (X_b - mu) / sigma"]
-    end
+**Step 2: Update weights batch by batch**
 
-    subgraph OptimizationEngine["Stochastic Gradient Engine"]
-        NormBatch --> GradCompute["Compute Gradient:\ng = (2/m) * X_b^T * (X_b*w - y_b)"]
-        GradCompute --> LRSchedule["Adaptive Step Size:\neta_t = eta_0 / (1 + decay * t)"]
-        LRSchedule --> WeightUpdate["w_(t+1) = w_t - eta_t * g"]
-        WeightUpdate --> Weights["Live Weight Vector: w in R^d"]
-        Weights -.->|"Forward pass next batch"| GradCompute
-    end
-
-    classDef storage fill:#1e293b,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    classDef compute fill:#064e3b,stroke:#10b981,stroke-width:2px,color:#d1fae5;
-    classDef warning fill:#7f1d1d,stroke:#ef4444,stroke-width:2px,color:#fee2e2;
-    class Disk,Reader storage;
-    class Welford,NormBatch,GradCompute,LRSchedule,WeightUpdate,Weights compute;
+```mermaid
+flowchart TD
+    Batch["Normalized mini-batch"] --> Grad["g = (2/m) * X_b^T * (X_b*w - y_b)"]
+    Grad --> Rate["eta_t = eta_0 / (1 + decay * t)"]
+    Rate --> Update["w_(t+1) = w_t - eta_t * g"]
+    Update --> Weights["Live w in R^d"]
+    Weights -.->|"Next batch"| Grad
 ```
 
 ### The Geometry of Loss Contours: Circles vs. Stretched Ellipses
@@ -243,31 +237,34 @@ $$\eta_t = \frac{\eta_0}{1 + \alpha \cdot t} \quad \text{or} \quad \eta_t = \fra
 
 Let us examine the exact architectural breakdown of the ad-tech engagement model failure.
 
+**Step 1: Collect features with different scales**
+
 ```mermaid
-flowchart LR
-    subgraph FeaturePipeline["Feature Ingestion & Transformation"]
-        RawEvents["Kafka Stream: Raw Ad Impressions"] --> Flume["Streaming Flink Worker"]
-        Flume -->|"feature 0: event_timestamp_ms (~1.68e12)"| UnscaledTable["Cassandra / Feature Store"]
-        Flume -->|"feature 1: user_ctr_7d (0.01 to 0.45)"| UnscaledTable
-        Flume -->|"feature 2: item_dwell_avg (1.2 to 300.0)"| UnscaledTable
-    end
+flowchart TD
+    Events["Kafka: ad impressions"] --> Flink["Flink worker"]
+    Flink --> Time["event_timestamp_ms\n~1.68e12"]
+    Flink --> CTR["user_ctr_7d\n0.01 to 0.45"]
+    Flink --> Dwell["item_dwell_avg\n1.2 to 300.0"]
+    Time --> Store["Cassandra feature store"]
+    CTR --> Store
+    Dwell --> Store
+```
 
-    subgraph RetrainingCluster["PyTorch / NumPy Distributed SGD Job"]
-        UnscaledTable --> Ingest["Mini-batch Ingest Worker"]
-        Ingest --> Compute["Gradient Compute: g = (2/m) * X_b^T * (X_b*w - y)"]
-        Compute --> GradNorm["Norm: ||g|| = 1.4e14 (dominated by timestamp)"]
-        GradNorm --> Step["w -= eta * g"]
-        Step --> Div{"Explosion / Divergence?"}
-        Div -->|"eta = 0.01"| NaNDrop["NaN Loss Overflow (Crash)"]
-        Div -->|"eta = 1e-15"| Stalled["Zero Movement on CTR / Dwell (Silent Failure)"]
-    end
+**Step 2: Unscaled features dominate the gradient**
 
-    classDef danger fill:#7f1d1d,stroke:#ef4444,stroke-width:2px,color:#fee2e2;
-    classDef safe fill:#064e3b,stroke:#10b981,stroke-width:2px,color:#d1fae5;
-    classDef process fill:#1e293b,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    class GradNorm,NaNDrop,Stalled danger;
-    class Step,Compute safe;
-    class RawEvents,Flume,UnscaledTable,Ingest process;
+```mermaid
+flowchart TD
+    Store["Feature store\nMini-batch"] --> Grad["g = (2/m) * X_b^T\n* (X_b*w - y)"]
+    Grad --> Norm["||g|| = 1.4e14\nTimestamp dominates"]
+```
+
+**Step 3: Learning rate determines the failure mode**
+
+```mermaid
+flowchart TD
+    Norm["Gradient norm = 1.4e14"] --> Diverge{"Learning rate"}
+    Diverge -->|"eta = 0.01"| Crash["w -= eta*g\nNaN loss overflow"]
+    Diverge -->|"eta = 1e-15"| Stall["w -= eta*g\nNo CTR / dwell movement"]
 ```
 
 ### Mathematical Breakdown of the Failure

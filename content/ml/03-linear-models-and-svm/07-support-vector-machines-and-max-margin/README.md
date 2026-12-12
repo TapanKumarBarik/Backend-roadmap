@@ -34,22 +34,31 @@ If out-of-sample production data shifts by a tiny fraction—due to sensor drift
 
 ## 1. Architectural Mental Model
 
+**Step 1: Select the margin formulation**
+
 ```mermaid
 flowchart TD
-    Data["Training Data (x_i, y_i with y_i in {-1, +1})"] --> Formulation{"Problem Linearly Separable?"}
-    
-    Formulation -->|"Yes (Idealized)"| HardPrimal["Hard-Margin SVM: min 1/2 ||w||^2 s.t. y_i(w^T x_i + b) >= 1"]
-    Formulation -->|"No (Real-World Noise)"| SoftPrimal["Soft-Margin SVM: min 1/2 ||w||^2 + C * sum(xi_i)"]
-    
-    HardPrimal --> Dual["Dual Formulation via KKT Conditions: max sum(alpha_i) - 1/2 sum(alpha_i alpha_j y_i y_j x_i^T x_j)"]
-    SoftPrimal --> Dual
-    
-    Dual --> Solvers{"Optimization Solver"}
-    Solvers -->|"Dual Quadratic Programming"| SMO["Sequential Minimal Optimization (SMO)"]
-    Solvers -->|"Primal Stochastic Subgradient"| Pegasos["Pegasos Algorithm (O(d) per step, highly scalable)"]
-    
-    SMO --> SupportVectors["Identify Support Vectors: alpha_i > 0 (Points on Margin)"]
-    Pegasos --> DecisionBoundary["Optimal Maximum-Margin Hyperplane: w^T x + b = 0"]
+    Data["(x_i, y_i), y_i in {-1, +1}"] --> Separable{"Linearly separable?"}
+    Separable -->|"Yes"| Hard["Hard margin\nmin 1/2 ||w||^2\ns.t. y_i(w^T x_i + b) >= 1"]
+    Separable -->|"No"| Soft["Soft margin\nmin 1/2 ||w||^2 + C * sum(xi_i)"]
+```
+
+**Step 2: Derive the dual using KKT conditions**
+
+```mermaid
+flowchart TD
+    Primal["Hard- or soft-margin primal"] --> Dual["KKT dual\nmax sum(alpha_i)\n- 1/2 sum(alpha_i alpha_j y_i y_j x_i^T x_j)"]
+```
+
+**Step 3: Solve and identify the boundary**
+
+```mermaid
+flowchart TD
+    Dual["Dual or primal objective"] --> Solver{"Optimization"}
+    Solver --> SMO["Dual QP: SMO"]
+    Solver --> Pegasos["Primal subgradient: Pegasos\nO(d) per step"]
+    SMO --> SV["Support vectors: alpha_i > 0"]
+    Pegasos --> Boundary["Maximum-margin boundary\nw^T x + b = 0"]
 ```
 
 ### The Geometry of the Margin Corridor

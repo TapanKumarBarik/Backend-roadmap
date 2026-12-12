@@ -59,42 +59,27 @@ Because $f(x)$ is strictly linear in $w$, every theorem, guarantee, and numerica
 
 $$\Phi = \begin{bmatrix} \phi(x_1)^T \\ \phi(x_2)^T \\ \vdots \\ \phi(x_n)^T \end{bmatrix} \in \mathbb{R}^{n \times M}$$
 
+**Step 1: Expand inputs into polynomial features**
+
 ```mermaid
-flowchart LR
-    subgraph RawInput["Input Domain: R^d"]
-        X["Raw Input Vector: x in R^d\n(e.g., Requests/sec, Latency)"]
-    end
+flowchart TD
+    X["x in R^d\n(e.g. requests/sec, latency)"] --> Phi["phi(x) in R^M includes:\nphi_0 = 1 (bias)\nphi_1 = x_1\nphi_2 = x_1^2\nphi_3 = x_1 * x_2\nphi_M = x_d^k"]
+```
 
-    subgraph Expansion["Non-Linear Feature Map: phi(x) in R^M"]
-        X --> B0["phi_0(x) = 1 (Bias)"]
-        X --> B1["phi_1(x) = x_1"]
-        X --> B2["phi_2(x) = x_1^2"]
-        X --> B3["phi_3(x) = x_1 * x_2"]
-        X --> BM["phi_M(x) = x_d^k"]
-    end
+**Step 2: Fit a linear model in feature space**
 
-    subgraph LinearModel["Linear Parameter Space: R^M"]
-        B0 --> Dot["Inner Product:\ny_hat = w^T * phi(x)"]
-        B1 --> Dot
-        B2 --> Dot
-        B3 --> Dot
-        BM --> Dot
-        W["Weights: w_0, w_1, ..., w_M"] --> Dot
-    end
+```mermaid
+flowchart TD
+    Features["phi_0, ..., phi_M"] --> Dot["y_hat = w^T * phi(x)"]
+    Weights["Weights w_0, ..., w_M"] --> Dot
+```
 
-    subgraph Evaluation["Generalization Behavior"]
-        Dot --> InDist["In-Distribution: High Fit, Low Bias"]
-        Dot --> Boundary["Out-of-Distribution: Catastrophic Extrapolation Variance"]
-    end
+**Step 3: Compare in-domain fit with extrapolation**
 
-    classDef raw fill:#1e293b,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    classDef phi fill:#0f172a,stroke:#8b5cf6,stroke-width:2px,color:#f8fafc;
-    classDef lin fill:#064e3b,stroke:#10b981,stroke-width:2px,color:#d1fae5;
-    classDef warn fill:#7f1d1d,stroke:#ef4444,stroke-width:2px,color:#fee2e2;
-    class X raw;
-    class B0,B1,B2,B3,BM,Dot,W phi;
-    class InDist lin;
-    class Boundary warn;
+```mermaid
+flowchart TD
+    Model["Polynomial model"] --> InDist["In-distribution\nHigh fit, low bias"]
+    Model --> OOD["Out-of-distribution\nHigh extrapolation variance"]
 ```
 
 ### The Combinatorial Explosion of Polynomial Spaces
@@ -256,29 +241,24 @@ As demonstrated in [Module 00](../00-ordinary-least-squares-and-normal-equation/
 
 Let us analyze the architectural breakdown of the predictive autoscaler failure.
 
+**Step 1: Monitor request load**
+
 ```mermaid
 flowchart TD
-    subgraph MetricIngestion["Metrics & Monitoring Pipeline"]
-        Prom["Prometheus Server"] -->|"RPS (Requests/sec)"| Influx["Feature Buffer"]
-        Influx --> ScalerModel["Autoscaler Prediction Worker"]
-    end
+    Prom["Prometheus"] -->|"RPS"| Buffer["Feature buffer"]
+    Buffer --> Model["Autoscaler prediction worker"]
+    Model --> Safe["10k-42k RPS\nCPU: 15%-82%"]
+    Model --> OOD["48k RPS\nDegree-9 polynomial at x=4.8"]
+```
 
-    subgraph ServingLogic["Autoscaler Control Plane"]
-        ScalerModel -->|"In-Domain (10k-42k RPS)"| SafePred["Accurate CPU: 15% - 82%"]
-        ScalerModel -->|"Out-of-Domain (48k RPS)"| Explode["Degree-9 Polynomial Evaluated at x=4.8"]
-        Explode --> NegativeCPU["Predicted CPU: -3,834%"]
-        NegativeCPU --> Clamp{"Sanity Clamp Logic"}
-        Clamp -->|"max(0.0, pred)"| ZeroCPU["Clamped CPU Target: 0.0%"]
-        ZeroCPU --> K8sScaleDown["HPA Scale-Down Directive:\nDrop replicas from 200 to 20!"]
-        K8sScaleDown --> Outage["Hard Outage on Payment Service"]
-    end
+**Step 2: Trace the unsafe scale-down**
 
-    classDef normal fill:#1e293b,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    classDef safe fill:#064e3b,stroke:#10b981,stroke-width:2px,color:#d1fae5;
-    classDef fail fill:#7f1d1d,stroke:#ef4444,stroke-width:2px,color:#fee2e2;
-    class Prom,Influx,ScalerModel normal;
-    class SafePred safe;
-    class Explode,NegativeCPU,Clamp,ZeroCPU,K8sScaleDown,Outage fail;
+```mermaid
+flowchart TD
+    OOD["Out-of-domain prediction"] --> Negative["Predicted CPU: -3,834%"]
+    Negative --> Clamp["Clamp: max(0.0, pred) = 0.0%"]
+    Clamp --> HPA["HPA drops replicas\n200 to 20"]
+    HPA --> Outage["Payment service outage"]
 ```
 
 ### Forensic Failure Analysis

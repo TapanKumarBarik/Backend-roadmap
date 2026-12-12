@@ -27,17 +27,29 @@ In this module, you will master the geometric, mathematical, and implementation 
 
 When mapping an input vector $x \in \mathbb{R}^D$ to one of $K$ discrete classes $\mathcal{Y} = \{0, 1, \dots, K-1\}$, machine learning architectures choose between three primary strategies.
 
+**Step 1: Choose a multiclass strategy**
+
 ```mermaid
 flowchart TD
-    In["Input Vector x (D features)"] --> Split{"Multiclass Strategy Selection"}
-    
-    Split -->|"Decomposition: One-vs-Rest (OvR)"| OvR["Train K Binary Classifiers: f_k(x) vs Rest"]
-    Split -->|"Decomposition: One-vs-One (OvO)"| OvO["Train K(K-1)/2 Pairwise Classifiers: f_jk(x)"]
-    Split -->|"Unified: Multinomial Softmax"| Softmax["Single Weight Matrix W (D x K): Joint Distribution P(Y|x)"]
-    
-    OvR --> OvROut["K Independent Sigmoids: p_k does not sum to 1.0"]
-    OvO --> OvOOut["Tournament Voting: Winner takes all, O(K^2) memory"]
-    Softmax --> SoftmaxOut["Normalized Probability Simplex: sum(p_k) = 1.0, Coupled Gradients"]
+    Input["Input x\nD features"] --> Strategy{"Strategy"}
+    Strategy --> OvR["OvR\nK binary f_k(x)\nvs rest"]
+    Strategy --> OvO["OvO\nK(K-1)/2 pairwise\nf_jk(x)"]
+    Strategy --> Softmax["Softmax\nOne W in R^(D x K)"]
+```
+
+**Step 2: Compare the resulting predictions**
+
+```mermaid
+flowchart TD
+    OvR["OvR"] --> OvROut["Independent sigmoids\nsum(p_k) != 1"]
+    OvO["OvO"] --> OvOOut["Vote\nO(K^2) memory"]
+```
+
+**Step 2 continued: Softmax normalizes the joint probabilities**
+
+```mermaid
+flowchart TD
+    Softmax["Softmax"] --> SoftmaxOut["Joint P(Y|x)\nsum(p_k) = 1\nCoupled gradients"]
 ```
 
 ### The Three Multiclass Paradigms

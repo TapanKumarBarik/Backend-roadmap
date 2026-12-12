@@ -93,33 +93,21 @@ This defines the standard **Sigmoid (Logistic) Function** $\sigma(z)$:
 
 $$\sigma(z) = \frac{1}{1 + e^{-z}}$$
 
+**Step 1: Map features to a probability**
+
 ```mermaid
-flowchart LR
-    subgraph InputSpace["Input Feature Space: x in R^d"]
-        X["Features: x_1, x_2, ..., x_d"]
-    end
+flowchart TD
+    X["Features x in R^d"] --> Score["Logit z = w^T * x + b"]
+    Score --> Sigmoid["p = sigma(z) = 1 / (1 + exp(-z))"]
+    Sigmoid --> Range["p in (0, 1)"]
+```
 
-    subgraph LinearProjection["Linear Scoring Layer: R^d -> R"]
-        X --> Score["Linear Score / Logit:\nz = w^T * x + b"]
-    end
+**Step 2: Use the probability for prediction or training**
 
-    subgraph Activation["Non-Linear Probability Mapping"]
-        Score --> Sigmoid["Sigmoid Function:\np = sigma(z) = 1 / (1 + exp(-z))\np in (0, 1)"]
-    end
-
-    subgraph DecisionAndLoss["Inference & Training Paths"]
-        Sigmoid -->|"Inference: p >= 0.5"| Pred["Hard Label:\ny_hat in {0, 1}"]
-        Sigmoid -->|"Training: Bernoulli Likelihood"| Loss["Binary Cross-Entropy Loss:\nJ(w) = -(1/n) * sum[ y*ln(p) + (1-y)*ln(1-p) ]"]
-    end
-
-    classDef raw fill:#1e293b,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    classDef lin fill:#0f172a,stroke:#8b5cf6,stroke-width:2px,color:#f8fafc;
-    classDef sig fill:#064e3b,stroke:#10b981,stroke-width:2px,color:#d1fae5;
-    classDef out fill:#1e1e38,stroke:#f59e0b,stroke-width:2px,color:#fef3c7;
-    class X raw;
-    class Score lin;
-    class Sigmoid sig;
-    class Pred,Loss out;
+```mermaid
+flowchart TD
+    P["Probability p"] -->|"Inference: p >= 0.5"| Pred["y_hat in {0, 1}"]
+    P -->|"Bernoulli likelihood"| Loss["J(w) = -(1/n) * sum[y*ln(p) + (1-y)*ln(1-p)]"]
 ```
 
 ---
@@ -273,29 +261,23 @@ $$\mathbf{\text{Odds Ratio (OR)}_j = \frac{\text{Odds}(x_j + 1)}{\text{Odds}(x_j
 
 Let us analyze the architectural breakdown of the consumer lending regulatory failure.
 
+**Step 1: Score an application and generate reasons**
+
 ```mermaid
 flowchart TD
-    subgraph ApplicantPipeline["Loan Application Ingress"]
-        Applicant["Borrower Application"] --> Bureau["Credit Bureau API Pull"]
-        Bureau --> FeatureEng["Feature Vector: DTI, Delinquency, Util, Inquiries"]
-    end
+    Applicant["Borrower application\nCredit bureau API"] --> Features["DTI, delinquency,\nutilization, inquiries"]
+    Features --> Model["1,000-tree GBDT\nscore = 0.42, denied"]
+    Model --> SHAP["TreeSHAP explainer"]
+    SHAP --> Reasons["Adverse action reasons"]
+```
 
-    subgraph DecisionService["Production Scoring Cluster"]
-        FeatureEng --> BlackBox["Deep GBDT Model (1,000 Trees)\nScore = 0.42 (Denied)"]
-        BlackBox --> SHAP["Post-Hoc TreeSHAP Explainer"]
-        SHAP --> ReasonGen["Adverse Action Generator"]
-    end
+**Step 2: Audit reason consistency**
 
-    subgraph AuditBreakdown["CFPB Regulatory Examination"]
-        ReasonGen --> Contradiction["Borrower A & B have identical credit profiles,\nbut receive different Adverse Action reasons!"]
-        Contradiction --> Violation["Violation of CFPB Circular 2022-03\nLack of Mathematical Monotonicity"]
-        Violation --> Consent["$35M Fine & Operational Injunction"]
-    end
-
-    classDef normal fill:#1e293b,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    classDef fail fill:#7f1d1d,stroke:#ef4444,stroke-width:2px,color:#fee2e2;
-    class Applicant,Bureau,FeatureEng normal;
-    class BlackBox,SHAP,ReasonGen,Contradiction,Violation,Consent fail;
+```mermaid
+flowchart TD
+    Reasons["Generated reasons"] --> Compare["Identical credit profiles,\ndifferent reasons"]
+    Compare --> Violation["CFPB Circular 2022-03\nNo mathematical monotonicity"]
+    Violation --> Penalty["$35M fine\nOperational injunction"]
 ```
 
 ### Forensic Failure Analysis

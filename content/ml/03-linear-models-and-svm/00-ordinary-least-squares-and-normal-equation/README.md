@@ -53,29 +53,22 @@ Because real-world data contains stochastic noise or unmeasured physical variabl
 
 Our engineering goal is to find the point $\hat{y} \in \text{Col}(X)$ that is closest in Euclidean distance to $y$. The shortest vector connecting an external point to a flat subspace is the perpendicular (orthogonal) drop.
 
+**Step 1: Span the column space**
+
 ```mermaid
 flowchart TD
-    subgraph Ambience["Ambient Space: R^n (n samples)"]
-        subgraph ColSpace["Column Space: Col(X) = span(x_1, ..., x_d) in R^d"]
-            YHat["Prediction: y_hat = X * w"]
-            X1["Column Vector: x_1"]
-            X2["Column Vector: x_2"]
-            X1 -.-> YHat
-            X2 -.-> YHat
-        end
-        Y["Target Vector: y in R^n"]
-        E["Residual Vector: e = y - y_hat"]
-        
-        Y -->|"Orthogonal Projection P"| YHat
-        YHat -->|"Error vector e perpendicular to Col(X)"| Y
-    end
+    X1["Column x_1"] --> Col["Col(X) = span(x_1, ..., x_d)"]
+    X2["Column x_2"] --> Col
+    Col --> Fit["Predictions lie in Col(X)\nAmbient space: R^n"]
+```
 
-    classDef subspace fill:#1e293b,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    classDef vector fill:#0f172a,stroke:#10b981,stroke-width:2px,color:#f8fafc;
-    classDef error fill:#450a0a,stroke:#ef4444,stroke-width:2px,color:#fca5a5;
-    class ColSpace subspace;
-    class Y,YHat,X1,X2 vector;
-    class E error;
+**Step 2: Project the target**
+
+```mermaid
+flowchart TD
+    Y["Target y in R^n"] -->|"Projection P"| YHat["Prediction\ny_hat = X * w"]
+    Y --> E["Residual e = y - y_hat"]
+    YHat -.->|"e perpendicular to Col(X)"| E
 ```
 
 ### Orthogonality and the Residual
@@ -240,36 +233,34 @@ The equality holds if and only if $D = \mathbf{0}$, meaning $\tilde{w} = \hat{w}
 
 Let us dissect how an algorithmic trading desk running linear pricing microservices fails in the presence of collinear data.
 
+**Step 1: Ingest and engineer features**
+
 ```mermaid
 flowchart TD
-    subgraph DataPipeline["Data Ingestion & Feature Engineering"]
-        DB["Raw Housing Listings DB"] --> ETL["Spark / Polars ETL Worker"]
-        ETL -->|"area_sqft (raw)"| FS["Feature Store Table"]
-        ETL -->|"area_sqm = area_sqft * 0.0929 + noise"| FS
-    end
+    DB["Housing listings DB"] --> ETL["Spark / Polars ETL"]
+    ETL --> Sqft["area_sqft (raw)"]
+    ETL --> Sqm["area_sqm = area_sqft * 0.0929 + noise"]
+    Sqft --> FS["Feature store"]
+    Sqm --> FS
+```
 
-    subgraph TrainingService["Automated Retraining Microservice"]
-        FS --> Batch["Query Training Set: X in R^(5000 x 5)"]
-        Batch --> Cov["Compute Gram Matrix: A = X^T * X"]
-        Cov --> CondCheck{"Condition Number Check kappa(A)?"}
-        CondCheck -->|"Bypassed / None"| Inv["w = np.linalg.inv(A) @ X^T @ y"]
-        Inv --> ExtremeW["Extreme Weight Vector:\nw_sqft = +1.4e7\nw_sqm = -1.5e8"]
-    end
+**Step 2: Fit and check the model**
 
-    subgraph ServingEngine["Real-Time Pricing Inference API"]
-        ExtremeW --> ModelReg["Model Artifact Registry"]
-        ModelReg --> Infer["Production Pricing Worker"]
-        Listing["Incoming Listing:\narea_sqft=2,150, area_sqm=200.0"] --> Infer
-        Infer --> Pred["Valuation: -$4,500,000"]
-        Pred --> BuyDesk["Automated Bidding Engine (Trips Breakers)"]
-    end
+```mermaid
+flowchart TD
+    FS["Feature store\nX in R^(5000 x 5)"] --> Check{"A = X^T * X\nCheck kappa(A)?"}
+    Check -->|"Bypassed / None"| Inv["w = inv(A) @ X^T @ y\nw_sqft = +1.4e7\nw_sqm = -1.5e8"]
+```
 
-    classDef danger fill:#7f1d1d,stroke:#ef4444,stroke-width:2px,color:#fee2e2;
-    classDef safe fill:#064e3b,stroke:#10b981,stroke-width:2px,color:#d1fae5;
-    classDef process fill:#1e293b,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    class Inv,ExtremeW,Pred danger;
-    class CondCheck safe;
-    class ETL,Batch,Cov,Infer,BuyDesk process;
+**Step 3: Serve the valuation**
+
+```mermaid
+flowchart TD
+    Weights["Extreme fitted weights"] --> Registry["Model artifact registry"]
+    Registry --> Worker["Pricing worker"]
+    Listing["area_sqft=2,150\narea_sqm=200.0"] --> Worker
+    Worker --> Pred["Valuation: -$4,500,000"]
+    Pred --> Bid["Bidding engine trips breakers"]
 ```
 
 ### The Root Cause: Condition Numbers and IEEE 754 Floating-Point Limits

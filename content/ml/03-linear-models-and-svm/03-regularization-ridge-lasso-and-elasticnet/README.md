@@ -60,28 +60,26 @@ $$\min_{w} \frac{1}{2n} \|y - Xw\|_2^2 \quad \text{subject to } \Omega(w) \le C$
 
 The unconstrained MSE loss surface forms concentric ellipsoids centered at the OLS solution $\hat{w}_{\text{OLS}}$. The constrained optimization seeks the point where the expanding loss ellipsoid first makes contact with the boundary of the constraint region $\Omega(w) \le C$.
 
+**Step 1: Ridge uses a smooth L2 constraint**
+
 ```mermaid
 flowchart TD
-    subgraph GeoL2["Ridge (L2) Geometry: Euclidean Ball ||w||_2^2 <= C"]
-        L2_Circle["Smooth Hypersphere:\nw_1^2 + w_2^2 <= C"]
-        L2_Contour["Elliptical Loss Contours of MSE"]
-        L2_Tangent["Tangency Point:\nContacts smooth arc at (w_1*, w_2*)\nBoth w_1* != 0 and w_2* != 0"]
-        L2_Contour -.->|"Expands outward"| L2_Tangent
-        L2_Circle -.-> L2_Tangent
-    end
+    Ball["Ridge: ||w||_2^2 <= C"]
+    Ball --> Sphere["w_1^2 + w_2^2 <= C"]
+    Contours["Elliptical MSE contours"] -.->|"Expand outward"| Tangency["Smooth-arc tangency"]
+    Sphere -.-> Tangency
+    Tangency --> Weights["w_1* != 0 and w_2* != 0"]
+```
 
-    subgraph GeoL1["Lasso (L1) Geometry: Cross-Polytope / Diamond ||w||_1 <= C"]
-        L1_Diamond["Sharp Diamond:\n|w_1| + |w_2| <= C"]
-        L1_Contour["Elliptical Loss Contours of MSE"]
-        L1_Corner["Corner Tangency Point:\nContacts sharp axis vertex at (0, w_2*)\nw_1* is set to EXACT ZERO!"]
-        L1_Contour -.->|"Expands outward"| L1_Corner
-        L1_Diamond -.-> L1_Corner
-    end
+**Step 2: Lasso corners can zero a weight**
 
-    classDef l2 fill:#1e293b,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    classDef l1 fill:#064e3b,stroke:#10b981,stroke-width:2px,color:#d1fae5;
-    class GeoL2 l2;
-    class GeoL1 l1;
+```mermaid
+flowchart TD
+    Diamond["Lasso: ||w||_1 <= C"]
+    Diamond --> Constraint["|w_1| + |w_2| <= C"]
+    Contours["Elliptical MSE contours"] -.->|"Expand outward"| Corner["Axis-corner tangency\n(0, w_2*)"]
+    Constraint -.-> Corner
+    Corner --> Zero["w_1* is exactly zero"]
 ```
 
 ```
@@ -260,35 +258,24 @@ $$w_j^* = \frac{\mathcal{S}_{n \lambda_1}(\rho_j)}{z_j + n \lambda_2}$$
 
 Let us dissect how the ICU sepsis predictor failed when new sensor hardware was introduced.
 
+**Step 1: Correlated sensors produce unstable OLS weights**
+
 ```mermaid
 flowchart TD
-    subgraph HospitalSensors["Bedside ICU Monitors"]
-        Patient["Patient Vitals"] --> SBP_raw["Systolic BP (SBP): ~120 mmHg"]
-        Patient --> DBP_raw["Diastolic BP (DBP): ~80 mmHg"]
-        Patient --> MAP_sensor["Mean Arterial Pressure (MAP):\nMAP = DBP + (SBP - DBP)/3 + calib_bias"]
-    end
+    Patient["Vitals: SBP ~120, DBP ~80 mmHg"] --> MAP["MAP = DBP + (SBP - DBP)/3\n+ calib_bias"]
+    Patient --> Scale["Z-score scaler"]
+    MAP --> Scale
+    Scale --> Corr["r(SBP, MAP) = 0.998"]
+    Corr --> OLS["OLS weights\nw_SBP = +452.1\nw_MAP = -449.8"]
+```
 
-    subgraph FeaturePipeline["Hospital Feature Store"]
-        SBP_raw --> Standardizer["Z-Score Scaler"]
-        MAP_sensor --> Standardizer
-        Standardizer --> Collinear{"Collinearity Check:\nr(SBP, MAP) = 0.998"}
-    end
+**Step 2: Sensor drift amplifies the prediction**
 
-    subgraph UnregularizedModel["Production Ingestion (Unregularized OLS)"]
-        Collinear --> OLS["Fitted Weights:\nw_SBP = +452.1\nw_MAP = -449.8"]
-        OLS --> DevTest["In-Sample Calibration:\n452.1*(1.0) - 449.8*(1.0) = +2.3 (Healthy)"]
-    end
-
-    subgraph DriftEvent["Hardware Firmware Update (+1.5% Drift)"]
-        DevTest --> Shift["MAP Sensor shifts: +1.5% (+0.015 std)"]
-        Shift --> Perturb["Perturbed Prediction:\n452.1*(1.0) - 449.8*(1.015) = -4.45\nSepsis Alarm Signal swings by +800%!"]
-        Perturb --> FalseAlarm["False Code Blue Alert Flood (ICU Alarm Fatigue)"]
-    end
-
-    classDef normal fill:#1e293b,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    classDef fail fill:#7f1d1d,stroke:#ef4444,stroke-width:2px,color:#fee2e2;
-    class Patient,SBP_raw,DBP_raw,MAP_sensor,Standardizer,Collinear normal;
-    class OLS,DevTest,Shift,Perturb,FalseAlarm fail;
+```mermaid
+flowchart TD
+    OLS["In-sample: 452.1*(1.0) - 449.8*(1.0) = +2.3\nHealthy"] --> Drift["Firmware update\nMAP +1.5% (+0.015 std)"]
+    Drift --> Perturb["452.1*(1.0) - 449.8*(1.015) = -4.45\nAlarm signal swings +800%"]
+    Perturb --> FalseAlarm["False Code Blue flood\nICU alarm fatigue"]
 ```
 
 ### Forensic Analysis of the Sepsis Model

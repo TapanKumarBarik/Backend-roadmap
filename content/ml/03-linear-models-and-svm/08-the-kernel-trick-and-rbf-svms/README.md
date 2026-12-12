@@ -37,20 +37,21 @@ In this module, you will master the dual formulation of SVMs, the mathematics of
 
 ## 1. Architectural Mental Model
 
+**Step 1: Compare explicit features with a kernel**
+
 ```mermaid
 flowchart TD
-    Input["Input Vectors: x, z in R^D (Low-Dimensional Space)"] --> Fork{"Method of Non-Linear Classification"}
-    
-    Fork -->|"Explicit Basis Expansion"| Explicit["Compute phi(x) in R^M: Combinatorial Explosion! M = O(D^d)"]
-    Fork -->|"The Kernel Trick"| Kernel["Compute Scalar Kernel Function: K(x, z) = exp(-gamma ||x - z||^2)"]
-    
-    Explicit --> DotProduct["Inner Product: phi(x)^T phi(z) in High-D Space (Slow, Memory Intensive)"]
-    Kernel --> GramMatrix["Direct Evaluation in O(D) Time: Matches Inner Product in Infinite-D Hilbert Space"]
-    
-    GramMatrix --> DualOpt["Dual Quadratic Optimization: max sum(alpha_i) - 1/2 sum(alpha_i alpha_j y_i y_j K_ij)"]
-    DotProduct --> DualOpt
-    
-    DualOpt --> DecisionRule["Non-Linear Decision Function: f(x) = sum(alpha_i y_i K(x_i, x)) + b"]
+    Input["x, z in R^D"] --> Method{"Non-linear method"}
+    Method --> Explicit["Explicit phi(x) in R^M\nphi(x)^T phi(z)\nM = O(D^d)\nSlow, memory intensive"]
+    Method --> Kernel["RBF K(x,z) = exp(-gamma ||x-z||^2)\nO(D) evaluation\nInfinite-D inner product"]
+```
+
+**Step 2: Use kernel values in the SVM**
+
+```mermaid
+flowchart TD
+    K["Kernel values K_ij"] --> Dual["Dual QP\nmax sum(alpha_i) - 1/2 sum(alpha_i alpha_j y_i y_j K_ij)"]
+    Dual --> Decision["f(x) = sum(alpha_i y_i K(x_i, x)) + b"]
 ```
 
 ### The Geometry of Implicit Feature Lifting

@@ -30,33 +30,45 @@ In this Capstone, you will build an end-to-end, production-grade Credit Risk and
 
 ## 1. Architectural Mental Model
 
+**Step 1: Preprocess without leakage**
+
 ```mermaid
 flowchart TD
-    RawData["Raw Applicant Stream: Multi-modal Data (1.5% Positive Default/Fraud)"] --> PipelineEngine{"Scikit-Learn ColumnTransformer Pipeline"}
-    
-    subgraph Preprocessing["Strict Leak-Free Preprocessing"]
-        PipelineEngine -->|"Numerical Features: DTI, Revolving Util, Income"| Scaler["StandardScaler: Fit on Train Folds Only"]
-        PipelineEngine -->|"Categorical Features: Purpose, Verification Status"| OneHot["OneHotEncoder(drop='first', sparse=False)"]
-        Scaler --> MatrixConcat["Design Matrix X in R^(N x D)"]
-        OneHot --> MatrixConcat
-    end
-    
-    subgraph ValidationEngine["Validation & Model Benchmarking"]
-        MatrixConcat --> CV["5-Fold Stratified K-Fold: Preserves 1.5% Imbalance"]
-        CV --> Benchmarks{"Model Arena"}
-        Benchmarks --> M1["Ridge Logistic Regression: L2 Regularization"]
-        Benchmarks --> M2["Class-Weighted Logistic Regression: Balanced Inverse Weights"]
-        Benchmarks --> M3["Linear SVC + Platt Scaling: CalibratedClassifierCV"]
-    end
-    
-    subgraph ServingOpt["Production Optimization & Compliance"]
-        M2 --> Probs["Calibrated Probabilities P(Default | x)"]
-        Probs --> CostCurve["Empirical Cost Curve Optimization: Min C_FP * FP + C_FN * FN"]
-        CostCurve --> Threshold["Optimal Decision Threshold tau*"]
-        
-        M2 --> LogOdds["Log-Odds Attribution: Delta z_ij = w_j * (x_ij - mean_j)"]
-        LogOdds --> FCRA["FCRA/ECOA Compliant Adverse Action Reason Codes"]
-    end
+    Pipeline["Applicant data\n1.5% default / fraud\nColumnTransformer pipeline"] --> Numeric["DTI, revolving utilization, income"]
+    Pipeline --> Numeric["DTI, revolving utilization, income"]
+    Pipeline --> Categorical["Purpose, verification status"]
+    Numeric --> Scale["StandardScaler\nFit on train folds only"]
+    Categorical --> Encode["OneHotEncoder\n(drop='first', sparse=False)"]
+    Scale --> Matrix["Design matrix X in R^(N x D)"]
+    Encode --> Matrix
+```
+
+**Step 2: Validate logistic regression baselines**
+
+```mermaid
+flowchart TD
+    Matrix["Design matrix X"] --> CV["5-fold stratified CV\nPreserves 1.5% imbalance"]
+    CV --> Ridge["Ridge logistic\nL2 regularization"]
+    CV --> Weighted["Class-weighted logistic\nBalanced inverse weights"]
+```
+
+**Step 2 continued: Benchmark a calibrated margin model**
+
+```mermaid
+flowchart TD
+    Matrix["Design matrix X"] --> CV["5-fold stratified CV\nPreserves 1.5% imbalance"]
+    CV --> SVC["Linear SVC + Platt scaling\nCalibratedClassifierCV"]
+```
+
+**Step 3: Set decisions and explain them**
+
+```mermaid
+flowchart TD
+    Weighted["Class-weighted model"] --> Probs["Calibrated P(Default | x)"]
+    Probs --> Cost["Min C_FP * FP + C_FN * FN"]
+    Cost --> Threshold["Optimal threshold tau*"]
+    Weighted --> Odds["Delta z_ij = w_j * (x_ij - mean_j)"]
+    Odds --> Reasons["FCRA/ECOA adverse-action reason codes"]
 ```
 
 ### The Architecture of a Regulated Financial Baseline

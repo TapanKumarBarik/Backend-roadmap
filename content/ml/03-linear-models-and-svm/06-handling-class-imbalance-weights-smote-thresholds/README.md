@@ -29,28 +29,40 @@ In this module, you will master the three architectural tiers of imbalance handl
 
 Addressing class imbalance requires intervention across three distinct stages of the machine learning pipeline:
 
+**Step 1: Under-sample or duplicate minority examples**
+
 ```mermaid
 flowchart TD
-    Raw["Raw Imbalanced Stream (99.9% Legitimate, 0.1% Fraud)"] --> Stage1{"Tier 1: Data Resampling"}
-    
-    Stage1 -->|"Random Under-Sampling (RUS)"| RUS["Discard Majority Data: Fast, but Information Loss"]
-    Stage1 -->|"Random Over-Sampling (ROS)"| ROS["Duplicate Minority Data: Causes Overfitting"]
-    Stage1 -->|"SMOTE (Synthetic Over-Sampling)"| SMOTE["Interpolate Synthetic Neighbors: Risk of Noise Hallucination"]
-    Stage1 -->|"Pass Through (Raw Distribution)"| RawPass["Retain Authentic Natural Posteriors"]
-    
-    RUS --> Stage2{"Tier 2: Algorithmic Weighting"}
-    ROS --> Stage2
-    SMOTE --> Stage2
-    RawPass --> Stage2
-    
-    Stage2 -->|"Unweighted Loss"| Unweighted["Standard Log-Loss: Majority Gradients Dominate"]
-    Stage2 -->|"Cost-Sensitive Weighting"| Weighted["class_weight='balanced': Gradients Scaled by Inverse Frequency"]
-    
-    Weighted --> Stage3{"Tier 3: Post-Processing Decision Rule"}
-    Unweighted --> Stage3
-    
-    Stage3 -->|"Default Threshold (tau = 0.5)"| NaiveThresh["High Precision, Low Recall: Fails Asymmetric Cost Reality"]
-    Stage3 -->|"Cost-Utility Optimization"| CostThresh["Optimal tau* Minimizing: C_FP * FP + C_FN * FN"]
+    Raw["99.9% legitimate\n0.1% fraud"] --> Method{"Resampling"}
+    Method --> RUS["RUS: discard majority\nFast, information loss"]
+    Method --> ROS["ROS: duplicate minority\nOverfitting risk"]
+```
+
+**Step 1 continued: Generate or preserve minority examples**
+
+```mermaid
+flowchart TD
+    Raw["99.9% legitimate\n0.1% fraud"] --> Method{"Resampling"}
+    Method --> SMOTE["SMOTE: interpolate neighbors\nNoise hallucination risk"]
+    Method --> Pass["Pass through raw distribution\nNatural posteriors retained"]
+```
+
+**Step 2: Choose the loss weighting**
+
+```mermaid
+flowchart TD
+    Data["Resampled or raw data"] --> Loss{"Training loss"}
+    Loss --> Unweighted["Standard log-loss\nMajority gradients dominate"]
+    Loss --> Weighted["class_weight='balanced'\nScale by inverse frequency"]
+```
+
+**Step 3: Set the decision threshold**
+
+```mermaid
+flowchart TD
+    Model["Trained classifier"] --> Default["tau = 0.5\nHigh precision, low recall"]
+    Model --> Optimize["Minimize C_FP * FP + C_FN * FN"]
+    Optimize --> Threshold["Cost-optimal tau*"]
 ```
 
 ### The Three Intervention Tiers
