@@ -27,51 +27,48 @@ MLflow has emerged as the de facto open-source standard for managing the machine
 
 The MLflow Tracking Server adopts a decoupled storage architecture that isolates high-frequency relational metadata from heavy, immutable binary artifacts.
 
+**Step 1: Clients send experiment data**
 ```mermaid
 flowchart TD
-    subgraph Clients["Experiment Execution Clients"]
-        C1["Training Worker 1 (GPU Node)"]
-        C2["Training Worker 2 (Distributed Ray)"]
-        C3["Local Researcher (Jupyter)"]
-    end
+    A["GPU worker, distributed Ray, or local Jupyter"] --> B["Log metrics and params via REST"]
+    B --> C["MLflow tracking gateway"]
+```
 
-    subgraph TrackingServer["MLflow Tracking Gateway (REST API)"]
-        API["Gunicorn / FastAPI Proxy (/api/2.0/mlflow/...)"]
-        Auth["Auth & Access Control Layer"]
-    end
+**Step 2: Route and authenticate MLflow requests**
+```mermaid
+flowchart TD
+    A["MLflow tracking gateway"] --> B["Gunicorn or FastAPI proxy"]
+    B --> C["/api/2.0/mlflow/..."]
+    C --> D["Authentication and access control"]
+```
 
-    subgraph BackendStore["Backend Store (Relational Metadata)"]
-        DB[("PostgreSQL / MySQL / SQLite")]
-        T_Runs["Runs Table: Run ID, Status, Timestamps"]
-        T_Params["Params Table: Key-Value Strings"]
-        T_Metrics["Metrics Table: Step, Value, Timestamp"]
-        T_Tags["Tags Table: System & User Metadata"]
-    end
+**Step 3: Relational backend stores run metadata**
+```mermaid
+flowchart TD
+    A["Authenticated tracking API"] --> B[("PostgreSQL, MySQL, or SQLite<br/>Runs: ID, status, timestamps<br/>Params: key-value strings<br/>Metrics: step, value, timestamp<br/>Tags: system and user metadata")]
+```
 
-    subgraph ArtifactStore["Artifact Store (Object Storage)"]
-        S3[("AWS S3 / Google Cloud Storage / Azure Blob")]
-        Art_Models["model/ (MLmodel, model.pkl, conda.yaml)"]
-        Art_Plots["plots/ (loss_curve.png, confusion_matrix.json)"]
-        Art_Data["datasets/ (input_schema.json, sample.parquet)"]
-    end
+**Step 4: Store model artifacts**
+```mermaid
+flowchart TD
+    A["Experiment clients"] -.->|"Direct or presigned PUT"| B[("S3, Google Cloud Storage, or Azure Blob")]
+    B --- C["model/: MLmodel, model.pkl, conda.yaml"]
+```
 
-    C1 -->|"Log Metrics & Params (REST)"| API
-    C2 -->|"Log Metrics & Params (REST)"| API
-    C3 -->|"Log Metrics & Params (REST)"| API
+**Step 5: Store plots**
+```mermaid
+flowchart TD
+    A["Experiment clients"] -.->|"Direct or presigned PUT"| B[("S3, Google Cloud Storage, or Azure Blob")]
+    B --- C["plots/: loss_curve.png"]
+    B --- D["confusion_matrix.json"]
+```
 
-    API --> Auth
-    Auth --> DB
-    DB --- T_Runs
-    DB --- T_Params
-    DB --- T_Metrics
-    DB --- T_Tags
-
-    C1 -.->|"Stream Artifacts (Direct / Presigned Put)"| S3
-    C2 -.->|"Stream Artifacts (Direct / Presigned Put)"| S3
-    C3 -.->|"Stream Artifacts (Direct / Presigned Put)"| S3
-    S3 --- Art_Models
-    S3 --- Art_Plots
-    S3 --- Art_Data
+**Step 6: Store datasets**
+```mermaid
+flowchart TD
+    A["Experiment clients"] -.->|"Direct or presigned PUT"| B[("S3, Google Cloud Storage, or Azure Blob")]
+    B --- C["datasets/: input_schema.json"]
+    B --- D["sample.parquet"]
 ```
 
 ### 1. The Backend Store (Relational Metadata)
@@ -100,18 +97,19 @@ Artifacts are written to scalable cloud object storage (AWS S3, Google Cloud Sto
 
 The MLflow Model Registry provides centralized model governance, auditability, and staging transitions. It introduces a formal state machine governing the promotion of candidate artifacts into production serving.
 
+**Step 1: Register an artifact**
 ```mermaid
-stateDiagram-v2
-    [*] --> Unregistered: "Model Artifact Logged to S3"
-    Unregistered --> Registered: "mlflow.register_model()"
-    
-    state Registered {
-        [*] --> Candidate: "Version v1 Created"
-        Candidate --> Staging: "Passes Static Schema Validation"
-        Staging --> Production: "Passes Champion-Challenger Tournament"
-        Production --> Archived: "Superseded by v2 / Deprecated"
-        Archived --> [*]
-    }
+flowchart TD
+    A["Model artifact logged to S3"] --> B["Unregistered"]
+    B -->|"mlflow.register_model()"| C["Registered: candidate v1 created"]
+```
+
+**Step 2: Validate and promote versions**
+```mermaid
+flowchart TD
+    A["Candidate"] -->|"Pass static schema validation"| B["Staging"]
+    B -->|"Pass champion-challenger tournament"| C["Production"]
+    C -->|"Superseded by v2 or deprecated"| D["Archived"]
 ```
 
 ### 1. Model Signatures: Enforcing Typed Input/Output Contracts
@@ -598,22 +596,21 @@ In March 2025, a Tier-1 retail fintech bank failed an audit conducted by the Con
 | **2025-03-01** | Internal compliance officers concede to regulators that `v3.4` cannot be mathematically reproduced or audited. |
 | **2025-03-12** | Regulatory consent decree signed: \$800,000 fine, mandatory loan review, and suspension of automated underwriting until MLOps compliance certification. |
 
+**Step 1: An untracked model reaches production**
 ```mermaid
-sequenceDiagram
-    participant DS as "Contractor Workstation"
-    participant S3 as "Ad-Hoc S3 Bucket"
-    participant K8s as "Live Serving Cluster"
-    participant CFPB as "CFPB Regulatory Audit"
-    participant MLOps as "Engineering Recovery Team"
+flowchart TD
+    A["Contractor uploads model_v3.4.pkl to ad-hoc S3"]
+    A --> B["No Git tag or seed"]
+    B --> C["Deploy v3.4 to live Kubernetes"]
+    C --> D["Contractor departs and laptop is wiped"]
+```
 
-    DS->>S3: "Upload model_v3.4.pkl (no git tag, no seed)"
-    DS->>K8s: "Deploy v3.4 to production"
-    Note over DS: "Contractor departs / laptop wiped"
-    CFPB->>K8s: "Audit Notice: Reproduce v3.4 Lineage"
-    MLOps->>S3: "Inspect model_v3.4.pkl"
-    MLOps->>MLOps: "Git commit lost! Dependencies unpinned!"
-    MLOps-->>CFPB: "Lineage unverifiable (Weights diverge)"
-    CFPB-->>K8s: "$800,000 Fine & Suspension Order"
+**Step 2: The lineage audit cannot be reproduced**
+```mermaid
+flowchart TD
+    A["CFPB audit requests v3.4 lineage"] --> B["Recovery team inspects S3 artifact<br/>Git commit lost, dependencies unpinned"]
+    B --> C["Lineage unverifiable: weights diverge"]
+    C --> D["CFPB issues $800,000 fine and suspension"]
 ```
 
 #### 3. Root Cause Analysis
@@ -747,4 +744,3 @@ To satisfy stringent regulatory standards (e.g., EU AI Act, US Federal Reserve S
    - Global feature importance scores (SHAP / Integrated Gradients) baseline tensor against which live inference drift can be evaluated.
 
 </details>
-

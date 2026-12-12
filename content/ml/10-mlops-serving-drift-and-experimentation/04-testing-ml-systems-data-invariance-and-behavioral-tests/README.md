@@ -28,18 +28,34 @@ To build reliable enterprise ML, organizations must adopt the **ML Testing Pyram
 
 The ML Testing Pyramid establishes a hierarchy of verification layers, moving from fast, deterministic code checks up to complex behavioral and fairness assertions.
 
+**Step 1: Layer 1 — deterministic code unit tests**
 ```mermaid
 flowchart TD
-    subgraph Pyramid["The ML Testing Pyramid"]
-        L4["Layer 4: Behavioral & Slice Testing<br/>- Invariance Tests (INV): Non-causal stability<br/>- Directional Tests (DIR): Monotonicity constraints<br/>- Minimum Functionality Tests (MFT): Edge cases"]
-        L3["Layer 3: Data Contracts & Distribution Tests<br/>- Schema validation (Pandera / Great Expectations)<br/>- Nullness, uniqueness, ranges, categorical sets<br/>- Baseline distribution drift checks"]
-        L2["Layer 2: Pipeline Integration Tests<br/>- End-to-end DAG execution on synthetic data<br/>- Step artifact serialization & deserialization<br/>- Model export signature verification"]
-        L1["Layer 1: Deterministic Code Unit Tests<br/>- Feature transformation math (pure functions)<br/>- Custom loss functions & gradient checks<br/>- Tensor dimension & shape matching"]
-    end
+    A["Feature transformation math: pure functions"] --> B["Custom loss functions and gradient checks"]
+    B --> C["Tensor dimensions and shape matching"]
+```
 
-    L1 --> L2
-    L2 --> L3
-    L3 --> L4
+**Step 2: Layer 2 — pipeline integration tests**
+```mermaid
+flowchart TD
+    A["End-to-end DAG on synthetic data"] --> B["Serialize and deserialize step artifacts"]
+    B --> C["Verify model export signature"]
+```
+
+**Step 3: Layer 3 — data contracts and distributions**
+```mermaid
+flowchart TD
+    A["Schema validation: Pandera or Great Expectations"]
+    A --> B["Check nullness, uniqueness, ranges, and categorical sets"]
+    B --> C["Check baseline distribution drift"]
+```
+
+**Step 4: Layer 4 — behavioral and slice testing**
+```mermaid
+flowchart TD
+    A["Invariance tests (INV): non-causal stability"]
+    A --> B["Directional tests (DIR): monotonicity constraints"]
+    B --> C["Minimum functionality tests (MFT): edge cases"]
 ```
 
 ### 1. Layer 1: Code Unit Tests
@@ -66,13 +82,28 @@ flowchart TD
 
 Formalized by Marco Tulio Ribeiro et al. (ACL 2020), behavioral testing decouples model evaluation from aggregate holdout test sets by testing specific behavioral capabilities via three test types:
 
+**Step 1: Invariance tests (INV)**
 ```mermaid
 flowchart TD
-    subgraph CheckList["CheckList Behavioral Testing Taxonomy"]
-        INV["Invariance Tests (INV)<br/>Apply label-preserving perturbation delta.<br/>Assert: Output prediction remains identical.<br/>Example: f(x) = f(x + non_causal_delta)"]
-        DIR["Directional Expectation Tests (DIR)<br/>Apply monotonic domain shift delta.<br/>Assert: Output changes in expected direction.<br/>Example: Delta_income > 0 => Delta_credit >= 0"]
-        MFT["Minimum Functionality Tests (MFT)<br/>Unit tests for ML models.<br/>Assert: Correct prediction on unambiguous corner cases.<br/>Example: Empty text, zero balance, extreme shock"]
-    end
+    A["Apply label-preserving perturbation delta"]
+    A --> B["Assert prediction remains identical"]
+    B --> C["f(x) = f(x + non_causal_delta)"]
+```
+
+**Step 2: Directional expectation tests (DIR)**
+```mermaid
+flowchart TD
+    A["Apply monotonic domain shift delta"]
+    A --> B["Assert output changes in expected direction"]
+    B --> C["Delta_income > 0 implies Delta_credit >= 0"]
+```
+
+**Step 3: Minimum functionality tests (MFT)**
+```mermaid
+flowchart TD
+    A["Unit tests for ML models"]
+    A --> B["Assert correct predictions on unambiguous corner cases"]
+    B --> C["Empty text, zero balance, or extreme shock"]
 ```
 
 ### 1. Invariance Tests (INV)
@@ -415,21 +446,21 @@ In February 2025, a Fortune 50 enterprise technology corporation suffered severe
 | **2025-01-23** | Corporate communications issues an emergency apology. The automated recruiting system is taken offline permanently. |
 | **2025-02-05** | EEOC launches an official federal compliance investigation. Enterprise market capitalization declines by \$1.2B over the subsequent trading week. |
 
+**Step 1: A biased model is promoted**
 ```mermaid
-sequenceDiagram
-    participant Team as "Data Science Team"
-    participant CI as "CI Deployment Pipeline"
-    participant Prod as "Live Resume Screening Service"
-    participant Audit as "External Investigative Audit"
-    participant EEOC as "EEOC Regulatory Body"
+flowchart TD
+    A["CandidateRank-v4.1 scores F1 0.92 on historical split"]
+    A --> B["CI promotes directly with zero invariance tests"]
+    B --> C["Live service reproduces historical male-heavy hiring bias"]
+```
 
-    Team->>CI: "Deploy CandidateRank-v4.1 (F1: 0.92 on historical split)"
-    CI->>Prod: "Promote directly (Zero Invariance Tests)"
-    Note over Prod: "Model reproduces historical male-heavy hiring bias"
-    Audit->>Prod: "Submit paired resumes: 'James' vs 'Emily'"
-    Prod-->>Audit: "'Emily' scored 24% lower on identical CV!"
-    Audit->>Team: "Publish expose on gender bias"
-    EEOC->>Team: "Federal Civil Rights Subpoena Issued"
+**Step 2: The bias is exposed**
+```mermaid
+flowchart TD
+    A["Audit submits paired resumes: James and Emily"]
+    A --> B["Emily scores 24% lower on identical CV"]
+    B --> C["Audit publishes gender-bias exposé"]
+    C --> D["EEOC issues federal civil-rights subpoena"]
 ```
 
 #### 3. Root Cause Analysis
@@ -571,4 +602,3 @@ Testing LLM serving systems requires combining deterministic invariant tests wit
    - If the candidate checkpoint's Faithfulness score drops by $> 2\%$ compared to the production baseline, the automated release gate blocks deployment.
 
 </details>
-

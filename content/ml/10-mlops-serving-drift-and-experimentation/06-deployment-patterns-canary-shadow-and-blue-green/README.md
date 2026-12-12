@@ -26,14 +26,36 @@ Consequently, deploying machine learning models directly into 100% production tr
 
 ## The Safe Deployment Taxonomy
 
+**Step 1: Blue/green deployment**
 ```mermaid
 flowchart TD
-    subgraph DeploymentTaxonomy["Safe ML Deployment Strategies"]
-        BG["1. Blue/Green Deployment<br/>Two identical production clusters.<br/>Instant router cutover; instant rollback.<br/>Best For: Zero-downtime framework/CUDA upgrades."]
-        Shadow["2. Shadow / Dark Deployment<br/>Duplicate 100% live traffic asynchronously.<br/>Challenger predictions discarded/logged.<br/>Best For: Stress testing latency & memory under live load."]
-        Canary["3. Canary Deployment<br/>Progressive traffic ramp: 1% -> 5% -> 25% -> 100%.<br/>Gated by automated statistical circuit breakers.<br/>Best For: Safe verification of business KPIs."]
-        Bandit["4. Multi-Armed Bandit Routing<br/>Dynamic algorithmic traffic allocation.<br/>Ramps traffic based on real-time conversion.<br/>Best For: Rapidly exploiting winning models."]
-    end
+    A["Two identical production clusters"] --> B["Instant router cutover"]
+    B --> C["Instant rollback"]
+    C --> D["Best for zero-downtime framework or CUDA upgrades"]
+```
+
+**Step 2: Shadow or dark deployment**
+```mermaid
+flowchart TD
+    A["Duplicate 100% of live traffic asynchronously"]
+    A --> B["Discard challenger responses and log predictions"]
+    B --> C["Best for stress-testing latency and memory under live load"]
+```
+
+**Step 3: Canary deployment**
+```mermaid
+flowchart TD
+    A["Ramp traffic: 1% to 5% to 25% to 100%"]
+    A --> B["Automated statistical circuit breakers gate each step"]
+    B --> C["Best for safe verification of business KPIs"]
+```
+
+**Step 4: Multi-armed bandit routing**
+```mermaid
+flowchart TD
+    A["Allocate traffic dynamically by algorithm"]
+    A --> B["Ramp using real-time conversion"]
+    B --> C["Best for rapidly exploiting winning models"]
 ```
 
 ### 1. Blue/Green Deployment
@@ -60,18 +82,21 @@ flowchart TD
 
 In cloud-native Kubernetes environments, safe rollout patterns are implemented transparently at the networking layer via service mesh proxies (Envoy sidecars managed by **Istio**), requiring zero modifications to application source code.
 
+**Step 1: Synchronous champion route**
 ```mermaid
-flowchart LR
-    Client["Client Traffic"] --> Ingress["Istio Ingress Gateway"]
-    
-    subgraph K8s["Kubernetes Service Mesh"]
-        Ingress -->|"VirtualService Route"| Envoy["Envoy Sidecar Proxy"]
-        
-        Envoy -->|"1. Primary Route (100% Sync)"| Champ["Champion Pod (v1.0)<br/>Returns prediction to user"]
-        Envoy -.->|"2. Mirror Traffic (Async Clone)"| Chall["Challenger Pod (v2.0)<br/>Response dropped; metrics logged"]
-    end
-    
-    Champ --> Ingress --> Client
+flowchart TD
+    A["Client traffic"] --> B["Istio ingress gateway<br/>Kubernetes service mesh"]
+    B -->|"VirtualService route"| C["Envoy sidecar proxy"]
+    C -->|"100% synchronous primary route"| D["Champion pod v1.0"]
+    D -->|"Prediction returned to user"| A
+```
+
+**Step 2: Asynchronous challenger mirror**
+```mermaid
+flowchart TD
+    A["Envoy sidecar proxy"] -.->|"Async mirror clone"| B["Challenger pod v2.0"]
+    B --> C["Drop response"]
+    C --> D["Log challenger metrics"]
 ```
 
 ### Declarative Istio VirtualService Specification for Shadow Traffic
@@ -408,21 +433,29 @@ On November 29, 2024, a major international travel and flight booking platform s
 | **08:32:00** | Cold restart of the Blue environment initiated. Kubernetes spends 12 minutes pulling heavy 18GB container images from the remote registry. |
 | **08:44:00** | Blue cluster pods achieve ready status. Traffic restored. Net outage duration: 44 minutes. Net financial impact: **\$1,850,000**. |
 
+**Step 1: A shallow health check permits cutover**
 ```mermaid
-sequenceDiagram
-    participant Envoy as "Envoy Load Balancer"
-    participant Blue as "Blue Cluster (Active v7)"
-    participant Green as "Green Cluster (New v8 - Broken CUDA)"
-    participant Eng as "Release Pipeline"
+flowchart TD
+    A["Release pipeline deploys v8 to Green"]
+    A --> B["/healthz returns 200 OK"]
+    B --> C["Health check does not test GPU"]
+    C --> D["Atomic cutover sends 100% traffic to Green"]
+```
 
-    Eng->>Green: "Deploy v8 container"
-    Eng->>Green: "Check /healthz (Returns 200 OK - No GPU check!)"
-    Eng->>Envoy: "Atomic Cutover: 100% Traffic to Green"
-    Envoy->>Green: "Route 3,800 QPS live traffic"
-    Note over Green: "CUDA Driver mismatch! Segfault! All pods crash!"
-    Green-->>Envoy: "Connection Refused / 503 Service Unavailable"
-    Eng->>Blue: "Terminate Blue to save costs (DISASTER!)"
-    Note over Envoy, Eng: "Total global outage for 44 minutes ($1.85M lost)"
+**Step 2: Broken CUDA causes a global outage**
+```mermaid
+flowchart TD
+    A["Envoy routes 3,800 QPS to Green"]
+    A --> B["CUDA driver mismatch causes segfaults"]
+    B --> C["All pods crash and return connection refused or 503"]
+```
+
+**Step 3: Terminating Blue deepens the outage**
+```mermaid
+flowchart TD
+    A["Release pipeline terminates active Blue v7 to save costs"]
+    A --> B["Global outage for 44 minutes"]
+    B --> C["$1.85M lost"]
 ```
 
 #### 3. Root Cause Analysis
@@ -594,4 +627,3 @@ $$\text{Target} = \begin{cases} \text{Challenger} & \text{if } h < W_{canary} \\
 3. **Monotonic Expansion**: When ramping traffic from 5% ($W=500$) to 10% ($W=1000$), all users originally assigned to the Canary remain assigned to the Canary; only previously unexposed users are added to the cohort.
 
 </details>
-

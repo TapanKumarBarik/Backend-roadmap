@@ -31,28 +31,52 @@ To deliver microsecond-tier latencies and maximize hardware saturation, enterpri
 
 ## The Three Inference Paradigms
 
+**Step 1: Offline batch scoring**
 ```mermaid
 flowchart TD
-    subgraph OfflineBatch["1. Offline Batch Scoring"]
-        B_Store[("Data Lakehouse (Iceberg/S3)")] --> B_Engine["Distributed Compute (Spark / Ray)"]
-        B_Engine --> B_Sink[("Preds Table / Feature Store (Redis)")]
-        B_Note["Characteristics:<br/>- Throughput maximized (Massive B)<br/>- High latency tolerance (hours)<br/>- Zero user-facing blocking"]
-    end
+    A[("Iceberg or S3 data lakehouse")] --> B["Spark or Ray distributed compute"]
+    B --> C[("Predictions table or Redis feature store")]
+```
 
-    subgraph OnlineServing["2. Real-Time Online Serving"]
-        Client["User Application Client"] -->|"Sync HTTP/gRPC Request"| Gateway["API Gateway / Envoy"]
-        Gateway --> DynBatch["Dynamic Batching Queue (Triton)"]
-        DynBatch --> CompiledModel["TensorRT / ONNX Engine (GPU)"]
-        CompiledModel -->|"Prediction Response"| Client
-        Online_Note["Characteristics:<br/>- Strict SLA (P99 < 15ms)<br/>- Synchronous request-response<br/>- Hardware cost sensitive"]
-    end
+**Step 2: Batch-scoring tradeoffs**
+```mermaid
+flowchart TD
+    A["Maximize throughput for massive batches"]
+    A --> B["Hours of latency are acceptable"]
+    B --> C["No user-facing blocking"]
+```
 
-    subgraph StreamingServing["3. Streaming Inference"]
-        Kafka_In["Kafka Event Topic"] --> Flink["Stream Processor (Flink)"]
-        Flink --> Streaming_Model["Inference Worker Pool"]
-        Streaming_Model --> Kafka_Out["Kafka Prediction Topic"]
-        Stream_Note["Characteristics:<br/>- Async continuous scoring<br/>- Event-driven (100ms - 2s latency)<br/>- Temporal sliding windows"]
-    end
+**Step 3: Real-time online serving**
+```mermaid
+flowchart TD
+    A["User application"] -->|"Synchronous HTTP or gRPC"| B["API Gateway or Envoy"]
+    B --> C["Triton dynamic batching queue"]
+    C --> D["GPU TensorRT or ONNX engine"]
+    D -->|"Prediction response"| A
+```
+
+**Step 4: Online-serving constraints**
+```mermaid
+flowchart TD
+    A["Strict SLA: P99 < 15ms"]
+    A --> B["Synchronous request-response"]
+    B --> C["Hardware cost sensitive"]
+```
+
+**Step 5: Streaming inference**
+```mermaid
+flowchart TD
+    A["Kafka event topic"] --> B["Flink stream processor"]
+    B --> C["Inference worker pool"]
+    C --> D["Kafka prediction topic"]
+```
+
+**Step 6: Streaming characteristics**
+```mermaid
+flowchart TD
+    A["Async continuous scoring"]
+    A --> B["Event-driven latency: 100ms to 2s"]
+    B --> C["Temporal sliding windows"]
 ```
 
 ### Architectural Trade-Off Analysis
@@ -77,25 +101,29 @@ Executing a forward pass on an individual sample ($B=1$) utilizes less than 5% o
 ### Dynamic Batching Mechanics
 Dynamic Batching is an algorithmic scheduling mechanism implemented in systems like NVIDIA Triton Inference Server. It aggregates independent, asynchronous client requests into a unified batch tensor before dispatching them to the GPU.
 
+**Step 1: Triton groups concurrent requests**
 ```mermaid
-sequenceDiagram
-    participant C1 as "Client 1 (t=0ms)"
-    participant C2 as "Client 2 (t=1ms)"
-    participant C3 as "Client 3 (t=3ms)"
-    participant Q as "Triton Dynamic Batch Queue"
-    participant GPU as "GPU Tensor Core (ONNX/TensorRT)"
+flowchart TD
+    A["Client 1<br/>t=0ms<br/>Sample A"] --> D["Triton dynamic<br/>batch queue"]
+    B["Client 2<br/>t=1ms<br/>Sample B"] --> D
+    C["Client 3<br/>t=3ms<br/>Sample C"] --> D
+    D --> E["Queue timer: delta t = 5ms"]
+    E --> F["Dispatch at max batch size B=4 or timeout"]
+```
 
-    C1->>Q: "Request 1 (Sample A)"
-    Note over Q: "Queue timer starts (Delta t = 5ms)"
-    C2->>Q: "Request 2 (Sample B)"
-    C3->>Q: "Request 3 (Sample C)"
-    Note over Q: "Max Batch Size (B=4) or Timeout reached!"
-    Q->>GPU: "Dispatch Combined Batch Tensor [3, D]"
-    GPU->>GPU: "High-Throughput Parallel Forward Pass"
-    GPU-->>Q: "Return Output Tensor [3, Output_D]"
-    Q-->>C1: "Response 1"
-    Q-->>C2: "Response 2"
-    Q-->>C3: "Response 3"
+**Step 2: GPU inference returns each prediction**
+```mermaid
+flowchart TD
+    A["Combined batch tensor [3, D]"] --> B["ONNX or TensorRT GPU tensor core"]
+    B --> C["High-throughput parallel forward pass"]
+```
+
+**Step 3: Return the three batch predictions**
+```mermaid
+flowchart TD
+    A["Output tensor [3, Output_D]"] --> B["Response 1 to client 1"]
+    B --> C["Response 2 to client 2"]
+    C --> D["Response 3 to client 3"]
 ```
 
 The dynamic batcher is governed by two parameters:
@@ -456,21 +484,22 @@ On Black Friday (November 29, 2024), a global payment processor experienced a ca
 | **09:40:00** | Executive incident bridge convened. Infrastructure engineers activate an emergency feature flag routing 100% of fraud traffic to a static rule-based heuristic engine, bypassing the PyTorch model. |
 | **10:27:00** | Latency normalizes to 6ms under the heuristic fallback. Transactions resume processing. Total downtime: 92 minutes. |
 
+**Step 1: CPU serving falls behind**
 ```mermaid
-sequenceDiagram
-    participant User as "Shopper / Merchant"
-    participant Gateway as "Payment API Gateway"
-    participant Fraud as "FastAPI PyTorch Service (CPU)"
-    participant HPA as "K8s Autoscaler"
-    participant Card as "Visa / Mastercard Network"
+flowchart TD
+    A["Shopper sends payment at 5,000 QPS"]
+    A --> B["Payment API sends async fraud check"]
+    B --> C["CPU FastAPI PyTorch service lacks dynamic batching"]
+    C --> D["GIL contention, 100% CPU lockup, queue P99 = 4,250ms"]
+```
 
-    User->>Gateway: "Submit Payment Request (5,000 QPS)"
-    Gateway->>Fraud: "Async Fraud Check (No Dynamic Batching)"
-    Note over Fraud: "GIL contention & 100% CPU lockup!<br/>Queue depth explodes (P99 = 4,250ms)"
-    Fraud-->>Gateway: "Response delayed > 2,000ms"
-    Card->>Gateway: "TIMEOUT BREACH: Reject Transaction"
-    Gateway-->>User: "Payment Declined ($2.8M Lost Volume)"
-    HPA->>HPA: "Node quota exhausted (Pods stuck in Pending)"
+**Step 2: Payments time out and capacity is exhausted**
+```mermaid
+flowchart TD
+    A["Fraud response delayed beyond 2,000ms"]
+    A --> B["Visa or Mastercard rejects transaction on timeout"]
+    B --> C["Payment declined: $2.8M lost volume"]
+    C --> D["Kubernetes autoscaler exhausts node quota<br/>Pods stuck in Pending"]
 ```
 
 #### 3. Root Cause Analysis
@@ -620,4 +649,3 @@ Serving 50 distinct full-parameter deep models simultaneously on a single GPU wi
    - Upon request arrival for an evicted model, stream weights over the PCIe bus (PCIe 5.0 delivers up to 64GB/s, loading a 2GB model in ~35ms) using non-blocking CUDA streams (`cudaMemcpyAsync`) while serving other active requests concurrently.
 
 </details>
-

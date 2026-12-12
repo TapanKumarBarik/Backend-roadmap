@@ -65,34 +65,57 @@ Without rigorous systems architecture, ML systems decay rapidly. Data distributi
 
 Google Cloud's MLOps framework codifies organizational maturity into three distinct evolutionary tiers, measuring automation, reproducibility, and velocity.
 
+**Step 1: Level 0 manual process**
 ```mermaid
 flowchart TD
-    subgraph Level0["Level 0: Manual Process"]
-        L0_DS["Data Scientist (Jupyter)"] -->|"Manual Extract"| L0_Data["Ad-Hoc CSV / SQL"]
-        L0_Data -->|"Local Run"| L0_Train["Training Script"]
-        L0_Train -->|"Pkl Export"| L0_Model["Model Artifact"]
-        L0_Model -->|"Manual Handoff"| L0_Eng["Software Engineer"]
-        L0_Eng -->|"Wrapped API"| L0_Serve["Endpoint Serving"]
-    end
+    A["Data scientist in Jupyter"] -->|"Manual extract"| B["Ad-hoc CSV or SQL"]
+    B -->|"Local run"| C["Training script"]
+```
 
-    subgraph Level1["Level 1: Continuous Training (CT) Pipeline"]
-        L1_Trigger["Retraining Trigger (Data Drift / Cron)"] --> L1_Orch["Orchestration Engine (KFP/Airflow)"]
-        L1_Orch --> L1_Data["Data Validation & Ingestion"]
-        L1_Data --> L1_Train["Distributed Training Stage"]
-        L1_Train --> L1_Eval["Automated Model Validation Gate"]
-        L1_Eval -->|"Pass"| L1_Reg["Model Registry (MLflow)"]
-        L1_Reg --> L1_CD["Continuous Deployment"]
-        L1_CD --> L1_Serving["Live Serving + Observability Sentinel"]
-        L1_Serving -.->|"Telemetry Feedback"| L1_Trigger
-    end
+**Step 2: Hand off the model for serving**
+```mermaid
+flowchart TD
+    A["Training script"] -->|"PKL export"| B["Model artifact"]
+    B -->|"Manual handoff"| C["Software engineer"]
+    C -->|"Wrap API"| D["Serving endpoint"]
+```
 
-    subgraph Level2["Level 2: Automated CI/CD & CT Pipeline"]
-        L2_Git["Source Repository (Git Commit)"] --> L2_CI["CI Pipeline: Unit, Data & Invariance Tests"]
-        L2_CI -->|"Artifact Build"| L2_CD_Pipe["CD Pipeline: Deploy KFP Pipeline Target"]
-        L2_CD_Pipe --> L2_CT["Production CT Pipeline Run"]
-        L2_CT --> L2_Reg["Model Registry Validation Gate"]
-        L2_Reg --> L2_Canary["Canary Deployment & Drift Sentinel"]
-    end
+**Step 3: Level 1 continuous training**
+```mermaid
+flowchart TD
+    A["Drift or cron trigger"] --> B["KFP or Airflow"]
+    B --> C["Validate and ingest data"]
+```
+
+**Step 4: Train and validate a candidate**
+```mermaid
+flowchart TD
+    A["Validated data"] --> B["Distributed train"]
+    B --> C{"Automated validation gate"}
+    C -->|"Pass"| D["MLflow registry"]
+```
+
+**Step 5: Deploy and feed back telemetry**
+```mermaid
+flowchart TD
+    A["MLflow registry"] --> B["Continuous deployment"]
+    B --> C["Live serving and observability"]
+    C -.->|"Telemetry feedback"| D["Drift or cron trigger"]
+```
+
+**Step 6: Level 2 CI/CD pipeline**
+```mermaid
+flowchart TD
+    A["Git source commit"] --> B["CI: unit, data, and invariance tests"]
+    B -->|"Build artifact"| C["CD: deploy KFP pipeline target"]
+```
+
+**Step 7: Production CT and rollout**
+```mermaid
+flowchart TD
+    A["CD deploys KFP pipeline target"] --> B["Production CT run"]
+    B --> C["Model registry validation"]
+    C --> D["Canary and drift sentinel"]
 ```
 
 ### 1. Level 0: Manual Workflow
@@ -662,24 +685,21 @@ On October 14, 2024, a leading algorithmic quantitative trading firm suffered a 
 | **09:48:00** | Human risk manager invokes manual emergency circuit breaker, freezing all API trading keys. |
 | **09:48:00 - 10:15:00** | Quantitative positions unwound manually. Net realized loss: **\$4,218,500**. |
 
+**Step 1: Tests and model promotion**
 ```mermaid
-sequenceDiagram
-    participant Git as "Git Repository"
-    participant CI as "CI Pipeline"
-    participant K8s as "K8s Retraining Container"
-    participant Reg as "MLflow Model Registry"
-    participant Prod as "Live Trading Service"
-    participant Mkt as "Stock Exchange"
+flowchart TD
+    A["PR fallback: USE_RISK_LIMIT = False"] --> B["Unit tests pass: mocks override to True"]
+    B --> C["Deploy retraining image"]
+    C --> D["Train without risk clamping"]
+    D --> E["Promote unconstrained model: Sharpe 4.8"]
+```
 
-    Git->>CI: "PR with fallback: USE_RISK_LIMIT = False"
-    CI->>CI: "Unit tests pass (mocks override to True)"
-    CI->>K8s: "Deploy retraining image"
-    K8s->>K8s: "Train model without risk clamping"
-    K8s->>Reg: "Promote unconstrained model (Sharpe 4.8)"
-    Prod->>Reg: "Fetch latest Production tag"
-    Prod->>Mkt: "Execute unconstrained levered orders"
-    Note over Prod, Mkt: "$4.2M loss in 18 minutes due to slippage"
-    Mkt-->>Prod: "Exchange Liquidity Alert"
+**Step 2: Production trading incident**
+```mermaid
+flowchart TD
+    A["Live service fetches latest Production tag"] --> B["Execute unconstrained levered orders"]
+    B --> C["$4.2M loss in 18 minutes due to slippage"]
+    C --> D["Exchange liquidity alert"]
 ```
 
 #### 3. Root Cause Analysis
@@ -828,4 +848,3 @@ A production-grade Model Registry promotion gate must operate as a strictly auto
 4. **Automated Progressive Canary Cutover**: Istio/Envoy gradually shifts user traffic (1%, 5%, 25%, 100%). If automated observability sentinels detect an anomaly (e.g., error rate $> 0.05\%$ or PSI spike), the circuit breaker trips, instantly reverting traffic to the Champion within 500 milliseconds.
 
 </details>
-

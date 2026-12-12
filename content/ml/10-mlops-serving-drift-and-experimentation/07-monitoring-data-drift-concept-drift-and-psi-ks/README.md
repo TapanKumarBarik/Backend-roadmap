@@ -36,13 +36,31 @@ $$P(X, Y) = P(X) \cdot P(Y \mid X) = P(Y) \cdot P(X \mid Y)$$
 
 Distribution shifts are formally classified based on which component of this decomposition is mutating:
 
+**Step 1: Covariate shift (data drift)**
 ```mermaid
 flowchart TD
-    subgraph DriftTaxonomy["Taxonomy of Production Distribution Drift"]
-        Covariate["1. Covariate Shift (Data Drift)<br/>P(X) shifts while P(Y|X) remains constant.<br/>Input feature distributions change, but the underlying physical law is unchanged."]
-        Concept["2. Concept Drift<br/>P(Y|X) shifts while P(X) remains constant.<br/>The fundamental relationship changes (e.g. inflation alters purchasing power)."]
-        Label["3. Prior Probability Shift (Label Drift)<br/>P(Y) shifts while P(X|Y) remains constant.<br/>The proportion of target classes changes (e.g. pandemic disease spike)."]
-    end
+    A["P(X) shifts"]
+    A --> B["P(Y|X) remains constant"]
+    B --> C["Input feature distributions change"]
+    C --> D["Underlying physical law is unchanged"]
+```
+
+**Step 2: Concept drift**
+```mermaid
+flowchart TD
+    A["P(Y|X) shifts"]
+    A --> B["P(X) remains constant"]
+    B --> C["Fundamental relationship changes"]
+    C --> D["Example: inflation alters purchasing power"]
+```
+
+**Step 3: Prior probability shift (label drift)**
+```mermaid
+flowchart TD
+    A["P(Y) shifts"]
+    A --> B["P(X|Y) remains constant"]
+    B --> C["Proportion of target classes changes"]
+    C --> D["Example: pandemic disease spike"]
 ```
 
 ### 1. Covariate Shift (Data Drift)
@@ -68,18 +86,28 @@ flowchart TD
 
 To detect distribution shifts systematically, MLOps systems employ distinct statistical distance metrics tailored to continuous, categorical, and multi-dimensional feature spaces.
 
+**Step 1: Choose numerical detectors**
 ```mermaid
-flowchart LR
-    Features["Production Inference Stream"] --> Splitter{"Feature Modality"}
-    
-    Splitter -->|"Continuous Numerical"| Num["Numerical Detectors<br/>- Kolmogorov-Smirnov (KS) Test<br/>- Population Stability Index (PSI)<br/>- Wasserstein-1 Distance (EMD)"]
-    
-    Splitter -->|"Categorical / Discrete"| Cat["Categorical Detectors<br/>- Population Stability Index (PSI)<br/>- Chi-Square Goodness-of-Fit<br/>- Jensen-Shannon Divergence (JSD)"]
-    
-    Num --> Alert{"Threshold Breach?"}
-    Cat --> Alert
-    Alert -->|"Yes (PSI > 0.20 or p < 0.01)"| Webhook["Trigger Retrain Pipeline & PagerDuty"]
-    Alert -->|"No"| Lakehouse[("Log to Parquet Lakehouse")]
+flowchart TD
+    A["Production inference stream"] --> B["Continuous numerical features"]
+    B --> C["KS test, PSI, and Wasserstein-1 distance (EMD)"]
+```
+
+**Step 2: Choose categorical detectors**
+```mermaid
+flowchart TD
+    A["Production inference stream"] --> B["Categorical or discrete features"]
+    B --> C["Population Stability Index (PSI)"]
+    C --> D["Chi-square goodness-of-fit"]
+    D --> E["Jensen-Shannon divergence (JSD)"]
+```
+
+**Step 3: Apply thresholds and route results**
+```mermaid
+flowchart TD
+    A["Numerical or categorical detector result"] --> B{"Threshold breached?"}
+    B -->|"PSI > 0.20 or p < 0.01"| C["Trigger retraining pipeline and PagerDuty"]
+    B -->|"No"| D[("Log to Parquet lakehouse")]
 ```
 
 ### 1. Population Stability Index (PSI)
@@ -463,22 +491,29 @@ Between March and October 2023, an automated AI lending platform experienced an 
 | **2023-10-20** | Executive committee orders immediate suspension of all automated lending originations. |
 | **2023-11-01** | Net cumulative credit charge-offs directly attributable to the model's undetected concept drift reach **\$8,520,000**. |
 
+**Step 1: Input-only PSI misses concept drift**
 ```mermaid
-sequenceDiagram
-    participant Fed as "Federal Reserve / Macro Economy"
-    participant Ingest as "Loan Ingestion Pipeline"
-    participant Drift as "PSI Monitor (Checks P(X) only)"
-    participant Model as "UnderwriteNet-v3 Serving"
-    participant Risk as "Credit Risk Committee"
+flowchart TD
+    A["Federal Reserve hikes rates 500 bps"]
+    A --> B["Loan pipeline streams applicant incomes and FICO"]
+    B --> C["PSI monitor checks P(X) only: PSI = 0.042, green"]
+    C --> D["Serving continues approvals because inputs appear stable"]
+```
 
-    Fed->>Fed: "Hike Rates 500 bps (Inflation Shock)"
-    Ingest->>Drift: "Stream Applicant Incomes & FICO"
-    Drift->>Drift: "Calculate PSI on P(X) -> 0.042 (GREEN!)"
-    Drift-->>Model: "Inputs stable: Continue approving"
-    Note over Model: "CONCEPT DRIFT: P(Y|X) inverted!<br/>Applicants with high FICO cannot service debt"
-    Model->>Model: "Originate $110M in loans at 4.2% expected loss"
-    Note over Risk: "6 months label delay matures:<br/>Actual default rate = 28.4% ($8.5M loss)"
-    Risk->>Model: "EMERGENCY SUSPENSION ORDER"
+**Step 2: Delayed labels reveal the loss**
+```mermaid
+flowchart TD
+    A["Concept drift: P(Y|X) inverted"]
+    A --> B["High-FICO applicants cannot service debt"]
+    B --> C["UnderwriteNet-v3 originates $110M at 4.2% expected loss"]
+```
+
+**Step 3: Delayed outcomes trigger suspension**
+```mermaid
+flowchart TD
+    A["After 6-month label delay: default rate is 28.4%"]
+    A --> B["$8.5M loss"]
+    B --> C["Credit Risk Committee orders emergency suspension"]
 ```
 
 #### 3. Root Cause Analysis
@@ -619,4 +654,3 @@ $$\mathcal{L}_{\text{recon}}(x) = \|x_{\text{prod}} - g(x_{\text{prod}})\|_2^2$$
    - If incoming production features deviate from the manifold, reconstruction error spikes immediately, providing a real-time, label-free warning of out-of-distribution drift.
 
 </details>
-

@@ -34,19 +34,19 @@ Two primary paradigms solve this problem at enterprise scale:
 
 Git was architected specifically for small, human-readable ASCII text files. Applying Git directly to large binary artifacts (Parquet, TFRecords, PyTorch weights) causes immediate systemic failure across four architectural dimensions:
 
+**Step 1: Git's big-data constraints**
 ```mermaid
 flowchart TD
-    subgraph GitArchitecture["Why Git Fails on Big Data"]
-        Packfile["Packfile Compression Overhead: O(N) delta-compression on opaque binaries explodes CPU & RAM"]
-        RepoBloat["Repository Bloat: Cloning requires downloading full historical object graph"]
-        BinaryMerge["Merge Conflicts: Delta engine cannot compute 3-way diffs on binary blobs"]
-        LFS_Choke["Git LFS Bottleneck: Centralized pointer server becomes costly single point of failure"]
-    end
+    A["100GB Parquet training dataset"] --> B["Opaque binaries: O(N) delta compression costs CPU and RAM"]
+    B --> C["Clones download the full historical object graph"]
+```
 
-    Data["100GB Parquet Training Dataset"] --> Packfile
-    Data --> RepoBloat
-    Data --> BinaryMerge
-    Data --> LFS_Choke
+**Step 2: Binary merging and LFS constraints**
+```mermaid
+flowchart TD
+    A["Binary blobs lack 3-way diffs"]
+    A --> B["Merge conflicts"]
+    B --> C["Git LFS pointer server is a costly single point of failure"]
 ```
 
 ### 1. Repository Bloat and Graph Traversal
@@ -70,22 +70,19 @@ Git LFS replaces large files in Git with pointer files containing an SHA-256 has
 
 Data Version Control (DVC) bridges the gap between Git and cloud object storage. It decouples **metadata tracking** from **data payload storage**.
 
+**Step 1: Track a dataset pointer locally**
 ```mermaid
-flowchart LR
-    subgraph LocalWorkspace["Local Developer Workspace"]
-        GitRepo["Git Repository (Tracks .dvc Pointers)"]
-        DVC_Cache[".dvc/cache/ (Local Content-Addressable Store)"]
-        WorkDir["Working Directory (Raw Parquet Files)"]
-    end
+flowchart TD
+    A["Raw Parquet in working directory"] -->|"dvc add data.parquet"| B[".dvc/cache/: local content-addressable store"]
+    B -->|"Generate md5 pointer"| C["Git repository tracks .dvc pointer"]
+    C -->|"git commit and git push"| D["GitHub or GitLab"]
+```
 
-    subgraph RemoteStorage["Enterprise Cloud Storage"]
-        S3_Remote[("S3 / GCS CAS Bucket: s3://ml-data-bucket/cache/")]
-    end
-
-    WorkDir -->|"dvc add data.parquet"| DVC_Cache
-    DVC_Cache -->|"Generates md5 pointer"| GitRepo
-    GitRepo -->|"git commit & git push"| GitOrigin["GitHub / GitLab"]
-    DVC_Cache -->|"dvc push"| S3_Remote
+**Step 2: Push the data to remote storage**
+```mermaid
+flowchart TD
+    A[".dvc/cache/: local content-addressable store"] -->|"dvc push"| B[("S3 or GCS CAS bucket")]
+    B --> C["s3://ml-data-bucket/cache/"]
 ```
 
 ### 1. Content-Addressable Storage (CAS)
@@ -601,22 +598,23 @@ On December 3, 2024, a major e-commerce marketplace experienced a **\$1,500,000 
 | **10:30:00 - 22:00:00** | Engineers frantically attempt to reconstruct the historical catalog embeddings from unindexed raw MySQL backups. Total downtime and degraded recommendation period: 36 hours. |
 | **Day +2 00:00:00** | Catalog recovered, stable model restored. Total verified lost margin: **\$1,520,000**. |
 
+**Step 1: Unversioned data corrupts a retrain**
 ```mermaid
-sequenceDiagram
-    participant Spark as "Catalog Spark Job"
-    participant S3 as "s3://prod-features/ (Unversioned)"
-    participant Retrain as "Nightly Retraining Pipeline"
-    participant Serving as "Live Recommendation Serving"
-    participant Team as "Emergency Response Team"
+flowchart TD
+    A["Spark overwrites catalog.parquet in unversioned S3<br/>s3://prod-features/"]
+    A --> B["Corrupt discount ratios feed nightly retrain"]
+    B --> C["Deploy Recommender-v12"]
+    C --> D["CTR drops 38%, revenue collapses"]
+```
 
-    Spark->>S3: "Overwrite catalog.parquet with corrupted discount ratios"
-    Retrain->>S3: "Read corrupted catalog.parquet"
-    Retrain->>Serving: "Deploy Recommender-v12"
-    Note over Serving: "CTR drops 38%! Revenue collapses!"
-    Team->>Serving: "Rollback to Recommender-v11"
-    Serving->>S3: "Fetch embeddings for v11..."
-    S3-->>Serving: "Returns corrupted embeddings (v11 crashes!)"
-    Note over Team, Serving: "System deadlocked for 36h ($1.5M lost)"
+**Step 2: Rollback also depends on corrupted data**
+```mermaid
+flowchart TD
+    A["Emergency team rolls back to Recommender-v11"]
+    A --> B["Serving fetches v11 embeddings from S3"]
+    B --> C["Corrupted embeddings make v11 crash"]
+    C --> D["System deadlocks for 36 hours"]
+    D --> E["$1.5M lost"]
 ```
 
 #### 3. Root Cause Analysis
@@ -751,4 +749,3 @@ Matching dataset hashes ($H(D_1) = H(D_2)$) proves content immutability of the r
    Differences in underlying C-libraries (CUDA driver version, cuDNN version, MKL runtime) can alter numerical approximations. A robust MLOps manifest must capture the complete container digest (`docker.io/repo@sha256:...`) alongside data hashes.
 
 </details>
-

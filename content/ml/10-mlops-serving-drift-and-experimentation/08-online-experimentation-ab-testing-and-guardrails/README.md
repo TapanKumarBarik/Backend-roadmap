@@ -32,14 +32,36 @@ However, executing online experiments on dynamic machine learning systems introd
 
 Selecting the **Unit of Randomization** is the most critical design choice in an online experiment:
 
+**Step 1: User ID randomization**
 ```mermaid
 flowchart TD
-    subgraph RandomizationUnits["Randomization Unit Hierarchy"]
-        User["1. User ID Randomization<br/>- Deterministic hashing: hash(user_id + salt)<br/>- Best For: Multi-session personalized ML experiences<br/>- Preserves session continuity"]
-        Device["2. Device / Cookie ID<br/>- Hashing on client hardware ID<br/>- Best For: Unauthenticated top-of-funnel web traffic<br/>- Risk: Cross-device user contamination"]
-        Session["3. Request / Session ID<br/>- Hashing on isolated transaction request<br/>- Best For: Low-latency stateless backend ranking<br/>- Severe Risk: Extreme user-experience flickering"]
-        Cluster["4. Geo-Cluster / Market Randomization<br/>- Randomizing entire cities (e.g. Austin vs Seattle)<br/>- Best For: Two-sided marketplaces with severe SUTVA interference"]
-    end
+    A["Deterministic hash: hash(user_id + salt)"]
+    A --> B["Best for multi-session personalized ML experiences"]
+    B --> C["Preserves session continuity"]
+```
+
+**Step 2: Device or cookie ID randomization**
+```mermaid
+flowchart TD
+    A["Hash client hardware ID"]
+    A --> B["Best for unauthenticated top-of-funnel web traffic"]
+    B --> C["Risk: cross-device user contamination"]
+```
+
+**Step 3: Request or session ID randomization**
+```mermaid
+flowchart TD
+    A["Hash isolated transaction request"]
+    A --> B["Best for low-latency stateless backend ranking"]
+    B --> C["Severe risk: extreme user-experience flickering"]
+```
+
+**Step 4: Geo-cluster or market randomization**
+```mermaid
+flowchart TD
+    A["Randomize entire cities, such as Austin vs Seattle"]
+    A --> B["Best for two-sided marketplaces"]
+    B --> C["Use when SUTVA interference is severe"]
 ```
 
 ### 1. Power Analysis & Sample Size Derivation
@@ -413,21 +435,23 @@ In Q3 2024, a premier global streaming entertainment platform experienced a **4.
 | **Day 75** | Data science leadership conducts a rigorous post-hoc A/A test and historical reconstruction. They discover that v6's true population effect was $-0.8\%$ (a net negative). The Day-7 "win" was purely stochastic noise captured via repeated peeking. |
 | **Day 76** | Emergency rollback to `RecEngine-v5`. Net financial loss: **\$14.2M in subscriber churn**. |
 
+**Step 1: Product team peeks in Looker on the live A/B test**
 ```mermaid
-sequenceDiagram
-    participant PM as "Product Team (Looker Dashboard)"
-    participant AB as "Live A/B Test Engine"
-    participant Prod as "Production Serving (Global Users)"
-    participant Audit as "Central Econometrics Audit"
+flowchart TD
+    A["Day 2: p-value = 0.35"]
+    A --> B["Day 4: p-value = 0.12"]
+    B --> C["Continuous peeking inflates alpha above 30%"]
+    C --> D["Day 7 transient spike: p-value = 0.038"]
+    D --> E["Product team stops test and deploys v6 to all global users"]
+```
 
-    PM->>AB: "Day 2: Check p-value (p = 0.35)"
-    PM->>AB: "Day 4: Check p-value (p = 0.12)"
-    Note over PM, AB: "Continuous Peeking Inflates Alpha to > 30%!"
-    PM->>AB: "Day 7: Check p-value (Transient spike: p = 0.038!)"
-    PM->>Prod: "Stop test early! Deploy v6 to 100% users!"
-    Note over Prod: "Real world: v6 causes user fatigue & churn"
-    Audit->>Prod: "Quarterly Audit: v6 caused -4.1% retention drop!"
-    Audit->>Prod: "Rollback v6! ($14.2M Annual Loss)"
+**Step 2: Global production launch and central audit reveal retention loss**
+```mermaid
+flowchart TD
+    A["v6 causes user fatigue and churn"]
+    A --> B["Quarterly central audit finds retention down 4.1%"]
+    B --> C["Rollback v6"]
+    C --> D["$14.2M annual loss"]
 ```
 
 #### 3. Root Cause Analysis
@@ -572,4 +596,3 @@ An Experimentation Circuit Breaker operates at the ingress proxy / service mesh 
    The platform emits an incident event to PagerDuty and persists a diagnostic snapshot containing the exact payload, stack traces, and system metrics that triggered the circuit breaker.
 
 </details>
-

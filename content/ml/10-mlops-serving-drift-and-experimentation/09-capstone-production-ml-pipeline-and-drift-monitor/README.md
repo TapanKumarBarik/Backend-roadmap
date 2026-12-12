@@ -59,43 +59,44 @@ This capstone module synthesizes the theoretical and practical foundations devel
 
 The platform separates the synchronous, latency-critical inference path from the asynchronous, compute-heavy telemetry and monitoring path.
 
+**Step 1: Serve the champion and mirror the challenger**
 ```mermaid
-sequenceDiagram
-    participant User as "Client / API Gateway"
-    participant Ingress as "FastAPI Ingress Router"
-    participant Champ as "Champion ONNX Runtime"
-    participant Chall as "Challenger Shadow Engine"
-    participant Queue as "Async Telemetry Queue"
-    participant Lakehouse as "Parquet Lakehouse Sink"
-    participant Sentinel as "Drift Sentinel Worker"
-    participant Circuit as "Circuit Breaker Controller"
+flowchart TD
+    A["Client or API gateway"] --> B["POST /predict {features: [...] }"]
+    B --> C["FastAPI ingress validates Pydantic schema"]
+    C --> D["Champion ONNX forward pass under 10ms"]
+    D --> E["HTTP 200: prediction 0.88"]
+```
 
-    User->>Ingress: "POST /predict { features: [...] }"
-    Ingress->>Ingress: "Validate Pydantic Schema Contract"
-    
-    par Synchronous Primary Execution
-        Ingress->>Champ: "Execute Forward Pass (Sub-10ms)"
-        Champ-->>Ingress: "Champion Prediction"
-        Ingress-->>User: "HTTP 200 OK { prediction: 0.88 }"
-    and Asynchronous Dark Mirroring
-        Ingress-)Chall: "Shadow Mirror Execution"
-        Chall--)Queue: "Challenger Telemetry Record"
-    and Asynchronous Telemetry Push
-        Ingress-)Queue: "Push Champion Telemetry Event"
-    end
+**Step 2: Mirror challenger requests asynchronously**
+```mermaid
+flowchart TD
+    A["FastAPI ingress"] -.-> B["Shadow mirror to challenger"]
+    B -.-> C["Challenger telemetry record"]
+    A -.-> D["Champion telemetry event"]
+    C --> E["Async telemetry queue"]
+    D --> E
+```
 
-    Note over Queue, Lakehouse: "Periodic Batch Flush (Every 5 seconds)"
-    Queue->>Lakehouse: "Write Columnar Parquet Records"
-    
-    loop Sliding Window Drift Evaluation
-        Sentinel->>Lakehouse: "Query Last N Minutes of Inferences"
-        Sentinel->>Sentinel: "Compute Vectorized PSI and KS-Test"
-        opt Statistical Drift Detected (PSI > 0.20)
-            Sentinel->>Circuit: "POST /circuit-breaker/trip"
-            Circuit->>Ingress: "Neutralize Canary / Halt Shadow"
-            Circuit->>Circuit: "Dispatch PagerDuty Webhook"
-        end
-    end
+**Step 3: Store telemetry and evaluate drift**
+```mermaid
+flowchart TD
+    A["Async telemetry queue"] -->|"Batch flush every 5 seconds"| B["Parquet lakehouse columnar records"]
+    B --> C["Drift sentinel queries last N minutes of inference"]
+```
+
+**Step 4: Detect drift and trip the circuit breaker**
+```mermaid
+flowchart TD
+    A["Compute vectorized PSI and KS test"] --> B{"Statistical drift?"}
+    B -->|"PSI > 0.20"| C["Trip: POST /circuit-breaker/trip"]
+```
+
+**Step 5: Apply circuit-breaker actions**
+```mermaid
+flowchart TD
+    A["Circuit breaker controller"] --> B["Neutralize canary or halt shadow"]
+    A --> C["Dispatch PagerDuty webhook"]
 ```
 
 ---
@@ -679,23 +680,32 @@ In October 2024, a commercial autonomous delivery vehicle robotics enterprise su
 | **22:30:00** | Systems engineers inspect the edge container logs and discover millions of silent buffer drop events. |
 | **23:15:00** | Fleet firmware rolled back to baseline exposure profiles. Ground operations resumed the following day. |
 
+**Step 1: Telemetry overflow hides severe drift**
 ```mermaid
-sequenceDiagram
-    participant Rover as "Autonomous Delivery Rover"
-    participant Queue as "In-Memory Telemetry Queue"
-    participant S3 as "Cloud Parquet Lakehouse"
-    participant Sentinel as "Drift Sentinel Dashboard"
-    participant Ops as "Field Safety Operations"
+flowchart TD
+    A["Firmware update corrupts gamma: severe drift"]
+    A --> B["Rover pushes 12,000 telemetry events per second"]
+    B --> C["In-memory queue overflows"]
+```
 
-    Rover->>Rover: "Firmware update corrupts gamma (Severe Drift!)"
-    Rover->>Queue: "Push 12,000 telemetry events/sec"
-    Note over Queue: "Buffer overflow! Silent drop:<br/>except QueueFull: pass"
-    Queue-->>Rover: "99.4% of telemetry dropped into /dev/null"
-    Queue->>S3: "Flush sparse trickle (150 stale events)"
-    Sentinel->>S3: "Query telemetry for drift scan"
-    Sentinel->>Sentinel: "Calculates PSI = 0.03 (FALSE GREEN!)"
-    Rover->>Ops: "EMERGENCY: Multiple rovers collide with curbs!"
-    Ops->>Rover: "Fleetwide Emergency Grounding"
+**Step 2: Silent drops hide the loss**
+```mermaid
+flowchart TD
+    A["Silent drop: except QueueFull: pass"]
+    A --> B["99.4% of telemetry dropped into /dev/null"]
+```
+
+**Step 3: False green precedes a safety incident**
+```mermaid
+flowchart LR
+    A["Flush 150 stale events to cloud Parquet lakehouse"] --> B["Sentinel queries telemetry<br/>PSI = 0.03, false green"]
+```
+
+**Step 4: Safety operations ground the fleet**
+```mermaid
+flowchart TD
+    A["Multiple autonomous delivery rovers collide with curbs"]
+    A --> B["Field safety operations order fleetwide emergency grounding"]
 ```
 
 #### 3. Root Cause Analysis
@@ -853,4 +863,3 @@ While both systems execute high-performance inference, they are optimized for fu
 - *Enterprise Pattern*: Deploy vLLM as an internal backend engine routed through Triton via the Triton-vLLM backend, unifying governance, metrics exposition, and ingress security across the enterprise fleet.
 
 </details>
-

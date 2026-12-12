@@ -42,25 +42,28 @@ Building resilient CT systems requires solving three architectural challenges:
 
 Selecting the orchestration engine dictates how tasks are scheduled, isolated, and executed across infrastructure clusters.
 
+**Step 1: Kubeflow Pipelines**
 ```mermaid
 flowchart TD
-    subgraph KFP["Kubeflow Pipelines (KFP)"]
-        KFP_API["KFP API Server"] --> KFP_K8s["Native Kubernetes Pods"]
-        KFP_K8s --> KFP_Vol["PV / CSI / S3 Artifact Passing"]
-        KFP_Desc["Best For: GPU-intensive, K8s-native distributed deep learning"]
-    end
+    A["KFP API server"] --> B["Native Kubernetes pods"]
+    B --> C["PV, CSI, or S3 artifact passing"]
+    C --> D["Best for GPU-intensive, K8s-native distributed deep learning"]
+```
 
-    subgraph Airflow["Apache Airflow"]
-        AF_Sched["Airflow Scheduler"] --> AF_Celery["Celery / K8s Workers"]
-        AF_Celery --> AF_DB[("PostgreSQL Metadata DB")]
-        AF_Desc["Best For: Enterprise ELT, complex cross-system DAG dependencies"]
-    end
+**Step 2: Apache Airflow**
+```mermaid
+flowchart TD
+    A["Airflow scheduler"] --> B["Celery or Kubernetes workers"]
+    B --> C[("PostgreSQL metadata DB")]
+    C --> D["Best for enterprise ELT and cross-system DAG dependencies"]
+```
 
-    subgraph Prefect["Prefect / Metaflow"]
-        Flow_Code["Dynamic Python Code (@task, @step)"] --> Flow_Orch["Hybrid Cloud Control Plane"]
-        Flow_Orch --> Flow_Exec["Local / AWS Batch / Ray Compute"]
-        Flow_Desc["Best For: Fast data science iteration, dynamic graphs, lightweight infra"]
-    end
+**Step 3: Prefect and Metaflow**
+```mermaid
+flowchart TD
+    A["Dynamic Python code: @task or @step"] --> B["Hybrid cloud control plane"]
+    B --> C["Local, AWS Batch, or Ray compute"]
+    C --> D["Best for fast iteration, dynamic graphs, and lightweight infrastructure"]
 ```
 
 ### Architectural Comparison Matrix
@@ -80,27 +83,38 @@ flowchart TD
 
 A robust continuous training architecture implements three distinct trigger modalities:
 
+**Step 1: Scheduled trigger**
 ```mermaid
-flowchart LR
-    subgraph Triggers["Continuous Retraining Trigger Taxonomies"]
-        T1["1. Cadence / Schedule (Cron)<br/>- Weekly / Monthly batch retrain<br/>- Predictable costs, simple setup"]
-        T2["2. Event-Driven (Data Arrival)<br/>- Lakehouse append event (S3/Kafka)<br/>- Threshold: N new samples arrive"]
-        T3["3. Telemetry & Drift Sentinel<br/>- Statistical drift: PSI > 0.20<br/>- Performance drop: F1 < threshold"]
-    end
+flowchart TD
+    A["Cron cadence"] --> B["Weekly or monthly batch retrain"]
+    B --> C["Predictable costs and simple setup"]
+```
 
-    subgraph Cooldown["Hysteresis & Cooldown Filter"]
-        Check["Rate Limiter & Cost Controller<br/>- Minimum interval: 24h<br/>- Retraining Budget: Max 2 runs/day"]
-    end
+**Step 2: Data-arrival trigger**
+```mermaid
+flowchart TD
+    A["Lakehouse append event from S3 or Kafka"] --> B["Trigger when N new samples arrive"]
+```
 
-    subgraph Pipeline["Containerized Execution"]
-        Run["Launch Retraining DAG (KFP/Airflow)"]
-    end
+**Step 3: Telemetry trigger**
+```mermaid
+flowchart TD
+    A["Drift sentinel"] --> B["Statistical drift: PSI > 0.20"]
+    A --> C["Performance drop: F1 below threshold"]
+```
 
-    T1 --> Check
-    T2 --> Check
-    T3 --> Check
-    Check -->|"Approved"| Run
-    Check -->|"Suppressed (Cooldown)"| Drop["Log & Alert Suppression"]
+**Step 4: Cooldown and execution gate**
+```mermaid
+flowchart TD
+    A["Rate limiter and cost controller"] --> B["Minimum interval: 24 hours"]
+    B --> C["Retraining budget: maximum 2 runs per day"]
+```
+
+**Step 5: Gate retraining execution**
+```mermaid
+flowchart TD
+    A{"Retraining approved?"} -->|"Yes"| B["Launch KFP or Airflow retraining DAG"]
+    A -->|"Cooldown"| C["Log and alert suppression"]
 ```
 
 ### 1. Cadence-Based Triggers (Cron)
@@ -505,23 +519,30 @@ Over the weekend of August 17-19, 2024, a fintech unicorn's automated MLOps infr
 | **Sunday 14:45:00** | Engineering logs into the AWS console, identifies the runaway retraining loop, and executes a hard termination of the EKS cluster autoscaler and Kafka consumer pods. |
 | **Sunday 16:00:00** | Cluster stabilized. Total direct compute charges: **\$220,412.80**. All 412 retrained models were invalid due to corrupted input features. |
 
+**Step 1: Repeated drift alerts launch training**
 ```mermaid
-sequenceDiagram
-    participant Gateway as "Payment Gateway (Malformed SDK)"
-    participant Sentinel as "Drift Sentinel (1-min Window)"
-    participant Kafka as "Kafka Alert Topic"
-    participant KFP as "KFP Autoscaler (AWS EKS)"
-    participant AWS as "AWS GPU Instances (A100s)"
+flowchart TD
+    A["Malformed payment SDK streams feature -1.0"]
+    A --> B["One-minute sentinel reports PSI = 0.62"]
+    B --> C["Kafka emits DRIFT_ALERT"]
+    C --> D["KFP on AWS EKS launches job 1: 8 A100s"]
+    D --> E["AWS p4d.24xlarge costs $32.77 per hour"]
+```
 
-    Gateway->>Sentinel: "Stream corrupt features (-1.0)"
-    Sentinel->>Kafka: "Emit DRIFT_ALERT (PSI=0.62)"
-    Kafka->>KFP: "Launch Retraining Job 1 (8x A100)"
-    KFP->>AWS: "Provision p4d.24xlarge ($32.77/hr)"
-    Note over Sentinel, Kafka: "No rate-limiting or cooldown!"
-    Sentinel->>Kafka: "Emit DRIFT_ALERT (1 min later)"
-    Kafka->>KFP: "Launch Retraining Job 2 (8x A100)"
-    Sentinel->>Kafka: "Emit DRIFT_ALERT (1 min later)..."
-    Note over AWS: "412 GPU instances spawned ($220k cost)"
+**Step 2: Missing cooldown multiplies the cost**
+```mermaid
+flowchart TD
+    A["No rate limit or cooldown"]
+    A --> B["Another DRIFT_ALERT arrives one minute later"]
+    B --> C["KFP launches job 2 with 8 A100s"]
+```
+
+**Step 3: Repeated alerts multiply GPU cost**
+```mermaid
+flowchart TD
+    A["Further alerts arrive every minute"]
+    A --> B["412 GPU instances spawned"]
+    B --> C["$220k cost"]
 ```
 
 #### 3. Root Cause Analysis
@@ -644,4 +665,3 @@ The architectural requirements diverge dramatically across compute intensity, va
 | **Retraining Cadence** | High frequency (daily or weekly) triggered easily by tabular drift alerts. | Low frequency (monthly or quarterly) due to substantial compute costs (\$10,000+ per run); supplemented by prompt engineering and RAG index refreshes. |
 
 </details>
-
