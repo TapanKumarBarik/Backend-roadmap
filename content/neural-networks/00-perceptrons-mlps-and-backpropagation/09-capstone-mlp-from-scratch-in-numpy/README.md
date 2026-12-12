@@ -39,33 +39,50 @@ A production-grade neural network engine decouples four orthogonal concerns:
 3. **Optimizers (`Optimizer`):** Stateful update rules (like SGD with Momentum or AdamW) that consume accumulated parameter gradients and mutate weights in-place.
 4. **Model Containers (`Sequential`):** Linear stacks that pipe tensors forward through layers and reverse-propagate sensitivities during backpropagation.
 
+**Step 1: Evaluate the hidden layers for a batch.**
+
 ```mermaid
 flowchart TD
-    subgraph ForwardPass["Forward Evaluation Pipeline"]
-        direction LR
-        X["Batch X (B, D_in)"] --> D1["Dense Layer 1 (B, H1)"]
-        D1 --> A1["GELU Activation (B, H1)"]
-        A1 --> D2["Dense Layer 2 (B, H2)"]
-        D2 --> A2["GELU Activation (B, H2)"]
-        A2 --> D3["Dense Layer 3 / Logits (B, C)"]
-        D3 --> Loss["Fused LogSumExp Softmax Loss"]
-        Loss --> ScalarL["Scalar Loss L"]
-    end
+    X["Batch X (B, D_in)"] --> D1["Dense 1 (B, H1)"]
+    D1 --> A1["GELU 1 (B, H1)"]
+    A1 --> D2["Dense 2 (B, H2)"]
+    D2 --> A2["GELU 2 (B, H2)"]
+```
 
-    subgraph BackwardPass["Backward Adjoint Propagation"]
-        direction RL
-        GradL["dL/dL = 1.0"] --> GLoss["dL/dZ_logits = (P - Y)/B"]
-        GLoss --> GD3["Dense 3 Backward -> grad_W3, grad_b3"]
-        GD3 --> GA2["GELU 2 Backward"]
-        GA2 --> GD2["Dense 2 Backward -> grad_W2, grad_b2"]
-        GD2 --> GA1["GELU 1 Backward"]
-        GA1 --> GD1["Dense 1 Backward -> grad_W1, grad_b1"]
-    end
+**Step 2: Produce logits and a stable scalar loss.**
 
-    ScalarL -.-> GradL
-    GD3 -.-> Opt["AdamW Optimizer Step (p -= lr * (m_hat / sqrt(v_hat) + wd * p))"]
-    GD2 -.-> Opt
-    GD1 -.-> Opt
+```mermaid
+flowchart TD
+    A2["GELU 2 output (B, H2)"] --> D3["Dense 3 logits (B, C)"]
+    D3 --> Loss["Fused LogSumExp softmax loss"]
+    Loss --> ScalarL["Scalar loss L"]
+```
+
+**Step 3: Seed gradients at the loss and output layer.**
+
+```mermaid
+flowchart TD
+    ScalarL["dL/dL = 1.0"] --> GLoss["dL/dZ_logits = (P - Y) / B"]
+    GLoss --> GD3["Dense 3 backward: grad_W3, grad_b3"]
+```
+
+**Step 4: Propagate gradients through the hidden layers.**
+
+```mermaid
+flowchart TD
+    GD3["Dense 3 backward"] --> GA2["GELU 2 backward"]
+    GA2 --> GD2["Dense 2 backward: grad_W2, grad_b2"]
+    GD2 --> GA1["GELU 1 backward"]
+    GA1 --> GD1["Dense 1 backward: grad_W1, grad_b1"]
+```
+
+**Step 5: Update parameters with AdamW.**
+
+```mermaid
+flowchart TD
+    GD1["Layer 1 gradients"] --> Opt["AdamW: p -= lr * (m_hat / sqrt(v_hat) + wd * p)"]
+    GD2["Layer 2 gradients"] --> Opt
+    GD3["Layer 3 gradients"] --> Opt
 ```
 
 ### Tensor Dimensions Across the Computational Pipe

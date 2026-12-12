@@ -67,43 +67,52 @@ In our minimal engine, every number is wrapped in an instance of the `Value` cla
 4. **`_op`**: An optional string metadata tag identifying which operation created this node (used for debugging and graph visualization).
 5. **`_backward`**: A parameterless Python closure (callback) that encapsulates the **local chain rule**. When invoked, it evaluates the local partial derivatives of the node's operation, multiplies them by the upstream gradient `out.grad`, and adds the product into the input operands' `grad` fields.
 
+**Step 1: Build the weighted-input computation graph.**
+
 ```mermaid
-flowchart LR
-    subgraph ComputationGraph["Dynamic Computation Graph (DAG)"]
-        direction LR
-        x1["x1: 2.0 (w=?)"]
-        w1["w1: -3.0"]
-        x2["x2: 0.0"]
-        w2["w2: 1.0"]
-        b["b: 6.88137"]
-        
-        x1w1["x1*w1: -6.0 (*)"]
-        x2w2["x2*w2: 0.0 (*)"]
-        sum12["x1w1 + x2w2: -6.0 (+)"]
-        n["n = sum + b: 0.88137 (+)"]
-        o["o = tanh(n): 0.7071 (tanh)"]
+flowchart TD
+    x1["x1 = 2.0"] -->|"operand"| x1w1["x1*w1 = -6.0"]
+    w1["w1 = -3.0"] -->|"operand"| x1w1
+    x2["x2 = 0.0"] -->|"operand"| x2w2["x2*w2 = 0.0"]
+    w2["w2 = 1.0"] -->|"operand"| x2w2
+    x1w1 --> sum["x1w1 + x2w2 = -6.0"]
+    x2w2 --> sum
+```
 
-        x1 -->|operand| x1w1
-        w1 -->|operand| x1w1
-        x2 -->|operand| x2w2
-        w2 -->|operand| x2w2
-        x1w1 -->|operand| sum12
-        x2w2 -->|operand| sum12
-        sum12 -->|operand| n
-        b -->|operand| n
-        n -->|operand| o
-    end
+**Step 2: Add the bias and apply tanh.**
 
-    subgraph GradientFlow["Reverse-Mode Gradient Flow (dL/d...)"]
-        direction RL
-        go["do/do = 1.0"] -.->|local: 1 - o^2| gn["dn: 0.50"]
-        gn -.->|local: 1.0| gb["db: 0.50"]
-        gn -.->|local: 1.0| gsum["dsum: 0.50"]
-        gsum -.->|local: 1.0| gx1w1["dx1w1: 0.50"]
-        gsum -.->|local: 1.0| gx2w2["dx2w2: 0.50"]
-        gx1w1 -.->|local: w1| gx1["dx1: -1.50"]
-        gx1w1 -.->|local: x1| gw1["dw1: 1.00"]
-    end
+```mermaid
+flowchart TD
+    sum["Weighted sum = -6.0"] --> n["n = sum + b = 0.88137"]
+    b["b = 6.88137"] --> n
+    n --> o["o = tanh(n) = 0.7071"]
+```
+
+**Step 3: Propagate gradients to the bias and product nodes.**
+
+```mermaid
+flowchart TD
+    go["do/do = 1.0"] -.->|"1 - o^2"| gn["dn = 0.50"]
+    gn -.->|"local derivative 1.0"| gb["db = 0.50"]
+    gn -.->|"local derivative 1.0"| gsum["dsum = 0.50"]
+    gsum -.->|"local derivative 1.0"| gx1w1["dx1w1 = 0.50"]
+    gsum -.->|"local derivative 1.0"| gx2w2["dx2w2 = 0.50"]
+```
+
+**Step 4: Apply the product rule to the first weighted input.**
+
+```mermaid
+flowchart TD
+    gx1w1["dx1w1 = 0.50"] -.->|"local w1 = -3.0"| gx1["dx1 = -1.50"]
+    gx1w1 -.->|"local x1 = 2.0"| gw1["dw1 = 1.00"]
+```
+
+**Step 5: Apply the product rule to the second weighted input.**
+
+```mermaid
+flowchart TD
+    gx2w2["dx2w2 = 0.50"] -.->|"local w2 = 1.0"| gx2["dx2 = 0.50"]
+    gx2w2 -.->|"local x2 = 0.0"| gw2["dw2 = 0.00"]
 ```
 
 ### The Ordering Imperative: Topological Sort
@@ -126,27 +135,23 @@ To compute $\frac{\partial e}{\partial a}$, we must ensure that **both** $\frac{
 
 To guarantee that a node is processed only after **all** its downstream dependents have completed their backward computations, we must process nodes in **reverse topological order**.
 
+**Step 6: Visit each node once with post-order DFS.**
+
 ```mermaid
 flowchart TD
-    subgraph TopoSort["Topological Sort via Post-Order DFS"]
-        direction TB
-        E["1. Visit Loss Node e"] --> C["2. Recurse to child c"]
-        C --> A1["3. Recurse to leaf a (push to visited)"]
-        E --> D["4. Recurse to child d"]
-        D --> A2["5. Check a (already visited, skip)"]
-        
-        Order["Reverse DFS Output Order: [e, d, c, a]"]
-    end
+    E["Visit loss node e"] --> C["Recurse to child c"]
+    C --> A1["Visit leaf a and append"]
+    E --> D["Recurse to child d"]
+    D --> A2["a already visited, so skip"]
+```
 
-    subgraph Execution["Backward Execution Sequence"]
-        direction TB
-        step1["Step 1: e._backward() -> updates c.grad, d.grad"]
-        step2["Step 2: d._backward() -> contributes (de/dd * dd/da) to a.grad"]
-        step3["Step 3: c._backward() -> contributes (de/dc * dc/da) to a.grad"]
-        step4["Step 4: a._backward() -> a.grad is now 100% complete!"]
-        
-        step1 --> step2 --> step3 --> step4
-    end
+**Step 7: Execute backward closures in reverse DFS order [e, d, c, a].**
+
+```mermaid
+flowchart TD
+    BackE["e._backward(): update c.grad and d.grad"] --> BackD["d._backward(): add de/dd * dd/da to a.grad"]
+    BackD --> BackC["c._backward(): add de/dc * dc/da to a.grad"]
+    BackC --> BackA["a._backward(): gradient is complete"]
 ```
 
 A **topological sort** of a directed graph is a linear ordering of its vertices such that for every directed edge $u \to v$, $u$ comes before $v$ in the ordering. In reverse-mode automatic differentiation:

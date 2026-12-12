@@ -70,29 +70,22 @@ We construct an intermediate **hidden layer** containing two neurons:
 
 Then, an **output neuron** ($y$) computes the conjunction $\text{AND}(h_1, h_2)$.
 
+**Step 1: Transform XOR inputs into hidden features.**
+
 ```mermaid
-flowchart LR
-    subgraph InputSpace["Input Layer: R^2 Space"]
-        x1["Input x_1 in {0, 1}"]
-        x2["Input x_2 in {0, 1}"]
-    end
+flowchart TD
+    x1["x_1 in {0, 1}"] -->|"w = -1.0"| h1["h_1 = NAND(x_1, x_2)"]
+    x2["x_2 in {0, 1}"] -->|"w = -1.0"| h1
+    x1 -->|"w = +1.0"| h2["h_2 = OR(x_1, x_2)"]
+    x2["x_2 in {0, 1}"] -->|"w = +1.0"| h2
+```
 
-    subgraph HiddenSpace["Hidden Layer: Coordinate Warping"]
-        h1["h_1 = NAND(x_1, x_2)"]
-        h2["h_2 = OR(x_1, x_2)"]
-    end
+**Step 2: Classify the transformed features.**
 
-    subgraph OutputSpace["Output Layer: Linearly Separable Classification"]
-        y["y = AND(h_1, h_2) = XOR(x_1, x_2)"]
-    end
-
-    x1 -->|"w = -1.0"| h1
-    x2 -->|"w = -1.0"| h1
-    x1 -->|"w = +1.0"| h2
-    x2 -->|"w = +1.0"| h2
-
-    h1 -->|"w = +1.0"| y
-    h2 -->|"w = +1.0"| y
+```mermaid
+flowchart TD
+    h1["h_1 = NAND(x_1, x_2)"] -->|"w = +1.0"| y["y = AND(h_1, h_2) = XOR(x_1, x_2)"]
+    h2["h_2 = OR(x_1, x_2)"] -->|"w = +1.0"| y
 ```
 
 ### 1.3 The Core Intuition: Hidden Layers as Space Warpers
@@ -284,22 +277,18 @@ In the late 1960s, academic research into artificial intelligence was divided in
 1. **The Symbolic AI (Good Old-Fashioned AI / GOFAI) Camp:** Led by Marvin Minsky, John McCarthy, and Allen Newell. They believed intelligence was governed by top-down symbolic manipulation, formal logic, and rule trees.
 2. **The Connectionist (Neural Network) Camp:** Led by Frank Rosenblatt, Bernard Widrow, and others. They believed intelligence emerged bottom-up from networks of adaptive, interconnected processing elements.
 
+**Step 3: Trace the early neural-network funding cycle.**
+
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant Rosenblatt as "Rosenblatt & Connectionists"
-    participant Minsky as "Minsky & Papert (MIT)"
-    participant DARPA as "DARPA & Defense Agencies"
-    participant Werbos as "Paul Werbos (Ph.D. 1974)"
-    participant Winter as "Global AI Research"
+    participant Rosenblatt
+    participant Minsky
+    participant Research
 
-    Rosenblatt->>DARPA: "Perceptrons will walk, talk, and see!"
-    Minsky->>DARPA: Publishes 'Perceptrons' (1969): Single layers cannot solve XOR!
-    Note over Minsky,DARPA: Extension to multi-layers deemed mathematically 'sterile'
-    DARPA->>Winter: Enacts Mansfield Amendment: Cancels all neural network grants
-    Note over Winter: First AI Winter begins -- research frozen for 15+ years
-    Werbos->>Winter: Derives Backprop (1974), but cannot publish under 'neural net' label
-    Note over Winter: Deep Learning delayed by over a decade
+    Rosenblatt->>Research: Predicts perceptrons will walk, talk, and see
+    Minsky->>Research: 1969 book shows single layers fail XOR and multilayers seem sterile
+    Research->>Research: Mansfield Amendment cancels grants, starting a 15+ year AI winter and decade-long deep-learning delay
+    Research->>Research: Werbos derives backprop in 1974 but cannot publish under the neural-net label
 ```
 
 #### The Political and Financial Fallout

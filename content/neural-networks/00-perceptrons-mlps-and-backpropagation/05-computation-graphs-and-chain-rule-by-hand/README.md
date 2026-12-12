@@ -37,45 +37,33 @@ To write custom autograd functions, debug vanishing and exploding gradients, imp
 
 A computation graph represents a complex mathematical function as a network of elementary operations (addition, multiplication, exponentials, activations).
 
+**Step 1: Build the first computation branch.**
+
 ```mermaid
 flowchart TD
-    subgraph Inputs["Input Variables"]
-        X["v1: x = 2.0"]
-        Y["v2: y = -1.0"]
-        Z["v3: z = 0.0"]
-    end
+    X["v1: x = 2.0"] --> V4["v4 = v1 + v2"]
+    Y["v2: y = -1.0"] --> V4
+    Z["v3: z = 0.0"] --> V5["v5 = sigma(v3)"]
+    V4 --> V6["v6 = v4 * v5"]
+    V5 --> V6
+```
 
-    subgraph Branch1["Branch 1: (x + y) * sigma(z)"]
-        V4["v4: v1 + v2 (Addition)"]
-        V5["v5: sigma(v3) (Sigmoid)"]
-        V6["v6: v4 * v5 (Multiplication)"]
-        X -->|Forward Flow| V4
-        Y -->|Forward Flow| V4
-        Z -->|Forward Flow| V5
-        V4 --> V6
-        V5 --> V6
-    end
+**Step 2: Build the exponential branch.**
 
-    subgraph Branch2["Branch 2: exp(x * y)"]
-        V7["v7: v1 * v2 (Multiplication)"]
-        V8["v8: exp(v7) (Exponential)"]
-        X -->|Fork / Multiple Consumer| V7
-        Y -->|Fork / Multiple Consumer| V7
-        V7 --> V8
-    end
+```mermaid
+flowchart TD
+    X["v1: x = 2.0"] --> V7["v7 = v1 * v2"]
+    Y["v2: y = -1.0"] --> V7
+    V7 --> V8["v8 = exp(v7)"]
+```
 
-    subgraph OutputNode["Scalar Objective"]
-        V9["v9: v6 + v8 (Final Output L)"]
-        V6 --> V9
-        V8 --> V9
-    end
+**Step 3: Combine both branches into the objective.**
 
-    classDef input fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
-    classDef op fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
-    classDef out fill:#e8f5e9,stroke:#388e3c,stroke-width:2px;
-    class X,Y,Z input;
-    class V4,V5,V6,V7,V8 op;
-    class V9 out;
+```mermaid
+flowchart TD
+    V6["v6 = (x + y) * sigma(z)"] --> V9["v9 = v6 + v8"]
+    V8["v8 = exp(x * y)"] --> V9
+    V9 --> L["Scalar objective L"]
 ```
 
 ### Graph Anatomy: Nodes, Edges, and Passes
@@ -290,31 +278,23 @@ $$\mathbf{y} = \mathbf{x} + \mathcal{F}(\mathbf{x}; \mathcal{W})$$
 
 where $\mathcal{F}$ represents a sequence of LayerNorm, Linear projections, and SwiGLU activations.
 
+**Step 4: Follow the residual block’s forward paths.**
+
 ```mermaid
 flowchart TD
-    subgraph ResidualBlock["Residual Forward & Backward Flow"]
-        X["Input Tensor x"]
-        F["Non-linear Transform F(x)"]
-        Add["Addition: y = x + F(x)"]
-        
-        X -->|Branch A: Shortcut Path| Add
-        X -->|Branch B: Residual Path| F
-        F --> Add
-    end
+    X["Input tensor x"] -->|"Shortcut path"| Add["y = x + F(x)"]
+    X -->|"Residual path"| F["Nonlinear transform F(x)"]
+    F --> Add
+```
 
-    subgraph BackwardFlow["Backward Adjoint Routing"]
-        Gy["Incoming Adjoint y_bar"]
-        GAdd["Grad of Addition: split y_bar"]
-        GF["Residual Grad: F_bar = y_bar * F'(x)"]
-        Accum["ACCUMULATE: x_bar = y_bar + F_bar"]
-        
-        Gy --> GAdd
-        GAdd -->|Shortcut Adjoint y_bar| Accum
-        GAdd --> GF
-        GF -->|Residual Adjoint F_bar| Accum
-    end
+**Step 5: Route backward adjoints and accumulate both paths.**
 
-    Add -.->|Seeds Backward| Gy
+```mermaid
+flowchart TD
+    YBar["Incoming adjoint y_bar"] --> Split["Addition splits y_bar"]
+    Split -->|"Shortcut adjoint y_bar"| Accumulate["Accumulate x_bar = y_bar + F_bar"]
+    Split --> Residual["F_bar = y_bar * F'(x)"]
+    Residual -->|"Residual adjoint F_bar"| Accumulate
 ```
 
 #### The Defective CUDA Implementation

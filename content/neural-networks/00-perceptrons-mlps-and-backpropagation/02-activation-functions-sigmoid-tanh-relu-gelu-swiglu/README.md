@@ -55,27 +55,57 @@ $$\hat{Y} = X \left( \prod_{l=1}^L W^{[l]} \right) + b_{\text{effective}} = X W_
 
 ### 1.2 The Taxonomy of Neural Activation Functions
 
+**Step 1: Compare classical saturating activations.**
+
 ```mermaid
 flowchart TD
-    subgraph Classical["1. Classical Saturating Activations"]
+    subgraph Classical["Classical saturating activations"]
+        direction TB
         Sigmoid["Sigmoid: sigma(z) = 1 / (1 + e^-z)"]
-        Tanh["Tanh: tanh(z) = (e^z - e^-z) / (e^z + e^-z)"]
+        Tanh["Tanh: (e^z - e^-z) / (e^z + e^-z)"]
     end
+```
 
-    subgraph Piecewise["2. Piecewise Linear Activations"]
-        ReLU["ReLU: max(0, z)"]
-        LeakyReLU["Leaky ReLU: max(alpha * z, z)"]
-        PReLU["PReLU: max(alpha_learnable * z, z)"]
-    end
+**Step 2: Replace saturation with piecewise-linear ReLU.**
 
-    subgraph Modern["3. Probabilistic & Transformer Gated Activations"]
-        GELU["GELU: x * Phi(x) (BERT, GPT-2/3, ViT)"]
-        SiLU["SiLU / Swish: x * sigma(x)"]
-        SwiGLU["SwiGLU: Swish(xW) * (xV) (LLaMA, PaLM, Gemma)"]
-    end
+```mermaid
+flowchart TD
+    ReLU["ReLU: max(0, z)"]
+```
 
-    Classical -->|"Overcomes Saturation"| Piecewise
-    Piecewise -->|"Smooth Non-Monotonicity & Gating"| Modern
+**Step 3: Keep a small negative slope with Leaky ReLU.**
+
+```mermaid
+flowchart TD
+    LeakyReLU["Leaky ReLU: max(alpha * z, z)"]
+```
+
+**Step 4: Learn the negative slope with PReLU.**
+
+```mermaid
+flowchart TD
+    PReLU["PReLU: max(alpha_learnable * z, z)"]
+```
+
+**Step 5: Use smooth, non-monotonic GELU.**
+
+```mermaid
+flowchart TD
+    GELU["GELU: x * Phi(x) (BERT, GPT-2/3, ViT)"]
+```
+
+**Step 6: Use SiLU / Swish.**
+
+```mermaid
+flowchart TD
+    SiLU["SiLU / Swish: x * sigma(x)"]
+```
+
+**Step 7: Gate transformer features with SwiGLU.**
+
+```mermaid
+flowchart TD
+    SwiGLU["SwiGLU: Swish(xW) * (xV) (LLaMA, PaLM, Gemma)"]
 ```
 
 ---
@@ -282,25 +312,20 @@ $$\text{FFN}_{\text{SwiGLU}}(x) = \left( \text{Swish}(x W) \odot (x V) \right) W
 
 During the pre-training of a 300-million parameter vision-language backbone on a cluster of 64 NVIDIA A100 GPUs, an engineering team experienced two distinct, catastrophic training failures tied directly to activation function mechanics.
 
+**Step 8: Compare vanishing gradients and dead ReLUs in training.**
+
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant Engine as "Distributed Training Engine (64x A100)"
-    participant Layer1 as "Early Layers (1-4)"
-    participant Middle as "Mid Layers (5-16)"
-    participant Loss as "Loss & Monitoring Telemetry"
+    participant Engine as 64 x A100
+    participant Layers
+    participant Telemetry
 
-    Note over Engine: Run A: Sigmoid Ablation on 16-Layer Stack
-    Engine->>Layer1: Backpropagate cross-entropy loss
-    Note over Middle: Local derivatives sigma' <= 0.25 attenuate signal
-    Middle-->>Layer1: Gradient magnitude drops to 1.8e-9
-    Layer1-->>Loss: Weight norm delta = 0.00000 -- Early features stay random!
-
-    Note over Engine: Run B: ReLU with Aggressive Warmup (LR = 1.2e-3)
-    Engine->>Middle: Large initial gradient step updates biases negatively
-    Note over Middle: Pre-activations z < 0 for 68% of hidden neurons
-    Middle-->>Loss: Alert: Active ReLU ratio collapses to 32%
-    Loss-->>Engine: Compute wasted: $120,000 GPU cluster hours terminated early!
+    Engine->>Layers: Sigmoid ablation on 16 layers
+    Note over Layers: sigma' <= 0.25 shrinks gradients
+    Layers-->>Telemetry: Gradient 1.8e-9, weight-norm delta 0.00000, features stay random
+    Engine->>Layers: ReLU warmup at 1.2e-3 drives biases negative
+    Note over Layers: z < 0 for 68%, leaving 32% active
+    Telemetry-->>Engine: Abort at $120,000 GPU-cluster hours
 ```
 
 #### Incident Breakdown: Two Sides of Activation Failure

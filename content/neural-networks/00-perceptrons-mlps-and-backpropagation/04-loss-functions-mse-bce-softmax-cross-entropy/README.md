@@ -35,48 +35,39 @@ Understanding loss functions requires understanding not only their statistical d
 
 To design robust deep learning architectures, you must maintain a clear mental model connecting the **task objective**, the **output layer activation**, the **loss function**, and the resulting **gradient error signal**.
 
+**Step 1: Pair regression outputs with MSE.**
+
 ```mermaid
 flowchart TD
-    subgraph InputSpace["Forward Representation Pipeline"]
-        Z["Raw Logits: z in R^K"]
-    end
+    Z["Logit z"] --> Output["Identity output: y_hat = z"]
+    Output --> Loss["Mean squared error"]
+    Loss --> Gradient["Gradient: y_hat - y"]
+```
 
-    subgraph TaskBranches["Task-Specific Activation & Canonical Loss Pairing"]
-        direction TB
-        
-        subgraph RegBranch["Continuous Regression"]
-            ActReg["Identity / Linear Output: y_hat = z"]
-            LossReg["Mean Squared Error (MSE)"]
-            GradReg["Gradient: (y_hat - y)"]
-            ActReg --> LossReg --> GradReg
-        end
+**Step 2: Pair binary outputs with BCE.**
 
-        subgraph BinBranch["Binary Classification"]
-            ActBin["Sigmoid: p = sigma(z)"]
-            LossBin["Binary Cross-Entropy (BCE)"]
-            GradBin["Gradient: (sigma(z) - y)"]
-            ActBin --> LossBin --> GradBin
-        end
+```mermaid
+flowchart TD
+    Z["Logit z"] --> Probability["Sigmoid: p = sigma(z)"]
+    Probability --> Loss["Binary cross-entropy"]
+    Loss --> Gradient["Gradient: sigma(z) - y"]
+```
 
-        subgraph MultiBranch["Multiclass Single-Label"]
-            ActMulti["Softmax: p_k = exp(z_k) / sum(exp(z))"]
-            LossMulti["Categorical Cross-Entropy"]
-            GradMulti["Gradient: (p_k - y_k)"]
-            ActMulti --> LossMulti --> GradMulti
-        end
-    end
+**Step 3: Pair multiclass outputs with cross-entropy.**
 
-    subgraph StabilityBoundary["Production Numerical Stability Guard"]
-        FusedOp["Fused Loss-with-Logits (Log-Sum-Exp Trick)"]
-        PreventsNaN["Eliminates exp() Overflow & log(0) Underflow"]
-        FusedOp -.-> PreventsNaN
-    end
+```mermaid
+flowchart TD
+    Z["Logits z in R^K"] --> Probability["Softmax: p_k = exp(z_k) / sum(exp(z))"]
+    Probability --> Loss["Categorical cross-entropy"]
+    Loss --> Gradient["Gradient: p_k - y_k"]
+```
 
-    Z --> RegBranch
-    Z --> BinBranch
-    Z --> MultiBranch
-    LossBin -.-> FusedOp
-    LossMulti -.-> FusedOp
+**Step 4: Stabilize classification losses from logits.**
+
+```mermaid
+flowchart TD
+    Logits["Raw logits"] --> Fused["Fused loss-with-logits"]
+    Fused --> Stable["Log-sum-exp avoids exp overflow and log(0) underflow"]
 ```
 
 ### The Output-Loss Compatibility Matrix
@@ -377,27 +368,19 @@ Under label smoothing, the network no longer attempts to drive logits to infinit
 #### Context
 An autonomous vehicle Perception team was training a multimodal Vision-and-LiDAR Transformer (1.3B parameters) on a dedicated cluster of 8 DGX A100 nodes (64 GPUs total) connected via 200 Gbps InfiniBand using PyTorch DistributedDataParallel (DDP) and NCCL.
 
+**Step 5: Trace an unstable loss poisoning distributed training.**
+
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant D as Worker 17 (GPU 17)
-    participant O as Other 63 Workers
-    participant N as NCCL Ring-AllReduce
-    participant C as Checkpoint Storage (S3)
+    participant Worker as GPU 17
+    participant Cluster as NCCL and 63 workers
+    participant Checkpoint as S3
 
-    Note over D: Step 14,280: Corrupted sensor frame<br/>Logit reaches z = -115.0
-    D->>D: Un-fused: softmax(z) -> 0.0
-    D->>D: log(0.0) -> -inf
-    D->>D: 0.0 * (-inf) -> NaN in Loss
-    D->>D: Backward Pass: grad_logits = NaN
-    D->>N: Transmit NaN Gradient Buffer
-    O->>N: Transmit Valid Gradient Buffers
-    Note over N: AllReduce computes:<br/>Sum(Valid + NaN) = NaN across ALL ranks
-    N-->>D: Return NaN Gradients
-    N-->>O: Return NaN Gradients
-    Note over D,O: Adam optimizer applies NaN step:<br/>weights = weights - lr * NaN -> weights = NaN
-    D->>C: Auto-save checkpoint step 14,300 (Weights: NaN)
-    Note over C: Silent overwrite of prior checkpoints!
+    Note over Worker: Step 14,280 has a corrupted frame and z = -115.0
+    Worker->>Cluster: Unfused softmax=0, log(0)=-inf, NaN loss and grad_logits sent with valid peer gradients
+    Note over Cluster: AllReduce spreads NaN to every rank
+    Cluster-->>Worker: Return NaN gradients and Adam makes NaN weights
+    Worker->>Checkpoint: Auto-save step 14,300 overwrites prior checkpoint with NaN weights
 ```
 
 #### The Architecture Flaw

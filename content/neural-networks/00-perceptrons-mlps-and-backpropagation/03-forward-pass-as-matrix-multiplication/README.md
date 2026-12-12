@@ -39,33 +39,28 @@ At the other end of the scale—during large-scale training—engineers frequent
 
 A Multi-Layer Perceptron (MLP) is a directed acyclic computation graph consisting of an input layer, $L-1$ hidden layers, and an output layer.
 
+**Step 1: Compute the first hidden layer.**
+
 ```mermaid
-flowchart LR
-    subgraph Layer0["Input Layer (l = 0)"]
-        X["A^[0] = X (Batch: B, D_in)"]
-    end
+flowchart TD
+    A0["A^[0] = X (B, D_in)"] --> Z1["Z^[1] = A^[0] @ W^[1] + b^[1] (B, D_1)"]
+    Z1 -->|"f^[1]"| A1["A^[1] = f^[1](Z^[1]) (B, D_1)"]
+```
 
-    subgraph Layer1["Hidden Layer 1 (l = 1)"]
-        Z1["Z^[1] = A^[0] @ W^[1] + b^[1] (B, D_1)"]
-        A1["A^[1] = f^[1](Z^[1]) (B, D_1)"]
-    end
+**Step 2: Compute the next hidden layer.**
 
-    subgraph Layer2["Hidden Layer 2 (l = 2)"]
-        Z2["Z^[2] = A^[1] @ W^[2] + b^[2] (B, D_2)"]
-        A2["A^[2] = f^[2](Z^[2]) (B, D_2)"]
-    end
+```mermaid
+flowchart TD
+    A1["A^[1] (B, D_1)"] --> Z2["Z^[2] = A^[1] @ W^[2] + b^[2] (B, D_2)"]
+    Z2 -->|"f^[2]"| A2["A^[2] = f^[2](Z^[2]) (B, D_2)"]
+```
 
-    subgraph LayerL["Output Layer (l = L)"]
-        ZL["Z^[L] = A^[L-1] @ W^[L] + b^[L] (B, D_out)"]
-        AL["A^[L] = f^[L](Z^[L]) (B, D_out)"]
-    end
+**Step 3: Compute the output layer.**
 
-    X --> Z1
-    Z1 -->|"Activation f^[1]"| A1
-    A1 --> Z2
-    Z2 -->|"Activation f^[2]"| A2
-    A2 -.->|"Hidden Depth"| ZL
-    ZL -->|"Activation f^[L]"| AL
+```mermaid
+flowchart TD
+    A2["A^[L-1] (B, D_(L-1))"] --> ZL["Z^[L] = A^[L-1] @ W^[L] + b^[L] (B, D_out)"]
+    ZL -->|"f^[L]"| AL["A^[L] = f^[L](Z^[L]) (B, D_out)"]
 ```
 
 The mathematical equations governing the forward pass for any layer $l \in \{1, 2, \dots, L\}$ are:
@@ -180,24 +175,26 @@ $$\text{Memory}_{\text{weights}} = 16.78 \times 10^6 \times 4\text{ bytes} \appr
 
 There is a fundamental difference in memory management between **inference** and **training**:
 
+**Step 4: Reuse activation buffers during inference.**
+
 ```mermaid
 flowchart TD
-    subgraph Inference["Inference Memory (Ephemeral Buffer)"]
-        A0_inf["A^[0]"] --> Z1_inf["Z^[1]"] --> A1_inf["A^[1]"]
-        A1_inf --> Z2_inf["Z^[2]"] --> A2_inf["A^[2]"]
-        Note1["Activations overwritten in-place! Memory = O(max layer width)"]
-    end
+    A0["A^[0]"] --> Z1["Z^[1]"] --> A1["A^[1]"]
+    A1 --> Z2["Z^[2]"] --> A2["A^[2]"]
+```
 
-    subgraph Training["Training Memory (Activation Graph Retained)"]
-        A0_tr["A^[0]"] --> Z1_tr["Z^[1]"] --> A1_tr["A^[1]"]
-        A1_tr --> Z2_tr["Z^[2]"] --> A2_tr["A^[2]"]
-        
-        Z1_tr -.->|"Cached in VRAM"| GradW1["Required for dL/dW^[1]"]
-        A0_tr -.->|"Cached in VRAM"| GradW1
-        Z2_tr -.->|"Cached in VRAM"| GradW2["Required for dL/dW^[2]"]
-        A1_tr -.->|"Cached in VRAM"| GradW2
-        Note2["All activations pinned in VRAM until backward pass completes!"]
-    end
+**Step 5: Bound inference memory by overwriting activations.**
+
+```mermaid
+flowchart TD
+    Overwrite["Overwrite activations in-place"] --> Cost["Memory: O(max layer width)"]
+```
+
+**Step 6: Retain activations for the backward pass.**
+
+```mermaid
+flowchart TD
+    Cache["VRAM cache:<br/>dL/dW^[1] needs A^[0] and Z^[1]<br/>dL/dW^[2] needs A^[1] and Z^[2]"] --> Retain["Keep activations until backward completes"]
 ```
 
 During **inference**, once post-activation $A^{[l]}$ is computed, pre-activation $Z^{[l]}$ and previous activation $A^{[l-1]}$ can be immediately freed or overwritten in-place. Maximum inference memory is simply the size of the two largest adjacent layers.
@@ -327,21 +324,19 @@ In modern deep networks and Transformers, sequence length multiplies this footpr
 #### Incident 1: High-Frequency Tick Scoring Latency Collapse
 A production inference microservice responsible for real-time market risk analysis began timing out under elevated market volatility.
 
+**Step 7: Trace the latency of a sequential pricing loop.**
+
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant Gateway as "Market Feed Gateway"
-    participant Engine as "Pricing Service (Naive Loop)"
-    participant CPU as "Compute Engine (Xeon 32-Core)"
-    participant Alert as "SLA Monitor"
+    participant Feed
+    participant Engine
+    participant SLA
 
-    Gateway->>Engine: Stream 2,048 tick records (Target SLA: 10 ms)
-    loop Sequential Python For-Loop
-        Engine->>CPU: Dispatch sample i: y_i = W2 @ relu(W1 @ x_i + b1)
-        Note over CPU: 95% CPU time spent in Python dispatch & L1 cache misses!
-    end
-    Engine-->>Alert: Execution finished: 485 ms elapsed
-    Alert-->>Engine: SLA VIOLATION! Dropped orders -- Financial penalty incurred.
+    Feed->>Engine: Send 2,048 ticks for a 10 ms SLA
+    Engine->>Engine: For each i, y_i = W2 @ relu(W1 @ x_i + b1)
+    Note over Engine: On a 32-core Xeon, Python dispatch and L1 misses use 95% of CPU time
+    Engine-->>SLA: Finish after 485 ms
+    SLA-->>Engine: SLA miss with dropped orders and financial penalty
 ```
 
 **Root Cause Analysis:**  

@@ -64,40 +64,28 @@ Input x ──► [Layer 1: Fold 1 (2 regions)] ──► [Layer 2: Fold 2 (4 re
 (Exponentially complex boundaries generated from linear parameter count O(L))
 ```
 
+**Step 1: Represent a shallow network as a bank of hyperplanes.**
+
 ```mermaid
 flowchart TD
-    subgraph Shallow["Shallow Architecture (Width W, Depth 1)"]
-        direction TB
-        S_IN["Input x in R^n"]
-        S_H1["Neuron 1 (Hyperplane 1)"]
-        S_H2["Neuron 2 (Hyperplane 2)"]
-        S_HDOTS["..."]
-        S_HW["Neuron W (Hyperplane W)"]
-        S_OUT["Output y = sum(v_i * sigma(w_i^T x + b_i))"]
-        
-        S_IN --> S_H1
-        S_IN --> S_H2
-        S_IN --> S_HDOTS
-        S_IN --> S_HW
-        S_H1 --> S_OUT
-        S_H2 --> S_OUT
-        S_HDOTS --> S_OUT
-        S_HW --> S_OUT
-    end
+    Input["Input x in R^n"] --> Neurons["Width W: W hyperplanes"]
+    Neurons --> Output["y = sum(v_i * sigma(w_i^T x + b_i))"]
+```
 
-    subgraph Deep["Deep Architecture (Depth L, Narrow Width)"]
-        direction TB
-        D_IN["Input x in R^n"]
-        D_L1["Layer 1: Linear Map + Fold (2^1 sub-regions)"]
-        D_L2["Layer 2: Linear Map + Fold (2^2 sub-regions)"]
-        D_L3["Layer 3: Linear Map + Fold (2^3 sub-regions)"]
-        D_OUT["Layer L: Output (2^L sub-regions)"]
-        
-        D_IN --> D_L1
-        D_L1 -->|Reused intermediate features| D_L2
-        D_L2 -->|Reused composite features| D_L3
-        D_L3 -->|Exponential space partitions| D_OUT
-    end
+**Step 2: Compose folds across a deep, narrow network.**
+
+```mermaid
+flowchart TD
+    Input["Input x in R^n"] --> L1["Layer 1: linear map and fold (2^1 regions)"]
+    L1 -->|"Reuse features"| L2["Layer 2: linear map and fold (2^2 regions)"]
+    L2 -->|"Reuse composites"| L3["Layer 3: linear map and fold (2^3 regions)"]
+```
+
+**Step 3: Extend the folding pattern to depth L.**
+
+```mermaid
+flowchart TD
+    Features["Continue reusing composite features"] --> Output["Layer L: exponential partitions (2^L regions)"]
 ```
 
 ### Hierarchical Feature Composition and Real-World Physics
@@ -113,25 +101,20 @@ If you attempt to learn "a golden retriever sitting in a field" using a shallow 
 
 The depth of the network acts as a structural **inductive bias**: it forces the computational graph to reuse intermediate subroutines, matching the generative laws of the physical world.
 
+**Step 4: Map low-level physical structure to network features.**
+
 ```mermaid
-flowchart LR
-    subgraph PhysicalHierarchy["Generative Physics of the Physical World"]
-        direction LR
-        P1["Pixels / Waveforms"] --> P2["Edges / Formants"]
-        P2 --> P3["Textures / Phonemes"]
-        P3 --> P4["Parts / Words"]
-        P4 --> P5["Semantic Objects / Discourse"]
-    end
+flowchart TD
+    Level1["Pixels / waveforms ↔ Layer 1"] --> Level2["Edges / formants ↔ Layer 2"]
+    Level2 --> Level3["Textures / phonemes ↔ Layer 3"]
+```
 
-    subgraph DeepRepresentation["Deep Network Representations (L Layers)"]
-        direction LR
-        L1["Layer 1 Features"] --> L2["Layer 2 Features"]
-        L2 --> L3["Layer 3 Features"]
-        L3 --> L4["Layer 4 Features"]
-        L4 --> L5["Final Latent State"]
-    end
+**Step 5: Map higher-level structure to latent features.**
 
-    PhysicalHierarchy -.-|Isomorphic Mapping| DeepRepresentation
+```mermaid
+flowchart TD
+    Level3["Textures / phonemes ↔ Layer 3"] --> Level4["Parts / words ↔ Layer 4"]
+    Level4 --> Level5["Semantic objects / discourse ↔ Final latent state"]
 ```
 
 ---

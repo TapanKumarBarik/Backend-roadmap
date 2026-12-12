@@ -40,41 +40,62 @@ Deriving backpropagation step by step through an arbitrary $L$-layer Multi-Layer
 
 To derive backpropagation across a multi-layer network, we must define an unambiguous mathematical notation for batched tensor flow.
 
+**Step 1: Compute the first hidden-layer activation.**
+
 ```mermaid
-flowchart LR
-    subgraph ForwardPass["Forward Activation Pipeline"]
-        direction LR
-        A0["A^[0] = X (B x d_0)"] -->|"W^[1], b^[1]"| Z1["Z^[1] (B x d_1)"]
-        Z1 -->|"f^[1]"| A1["A^[1] (B x d_1)"]
-        A1 -->|"W^[2], b^[2]"| Z2["Z^[2] (B x d_2)"]
-        Z2 -->|"f^[2]"| A2["A^[2] (B x d_2)"]
-        A2 -->|"W^[3], b^[3]"| Z3["Z^[3] (B x d_3)"]
-        Z3 -->|"Softmax"| A3["A^[3] = P (B x d_3)"]
-        A3 -->|"Loss L"| L["Scalar Objective L"]
-    end
+flowchart TD
+    A0["A^[0] = X (B x d_0)"] -->|"W^[1], b^[1]"| Z1["Z^[1] (B x d_1)"]
+    Z1 -->|"f^[1]"| A1["A^[1] (B x d_1)"]
+```
 
-    subgraph BackwardPass["Reverse Error Propagation Pipeline"]
-        direction RL
-        L -.->|"Seed"| D3["delta^[3] = A^[3] - Y"]
-        D3 -.->|"(W^[3])^T"| D2["delta^[2] = (delta^[3] W^[3]^T) * f'"]
-        D2 -.->|"(W^[2])^T"| D1["delta^[1] = (delta^[2] W^[2]^T) * f'"]
-    end
+**Step 2: Compute the next hidden-layer activation.**
 
-    subgraph ParameterGrads["Weight & Bias Gradient Taps"]
-        D3 -->|"A^[2]^T @ delta^[3]"| GW3["grad_W^[3]"]
-        D3 -->|"sum(delta^[3])"| GB3["grad_b^[3]"]
-        D2 -->|"A^[1]^T @ delta^[2]"| GW2["grad_W^[2]"]
-        D2 -->|"sum(delta^[2])"| GB2["grad_b^[2]"]
-        D1 -->|"A^[0]^T @ delta^[1]"| GW1["grad_W^[1]"]
-        D1 -->|"sum(delta^[1])"| GB1["grad_b^[1]"]
-    end
+```mermaid
+flowchart TD
+    A1["A^[1] (B x d_1)"] -->|"W^[2], b^[2]"| Z2["Z^[2] (B x d_2)"]
+    Z2 -->|"f^[2]"| A2["A^[2] (B x d_2)"]
+```
 
-    classDef fwd fill:#e3f2fd,stroke:#1565c0,stroke-width:2px;
-    classDef bwd fill:#fbe9e7,stroke:#d84315,stroke-width:2px;
-    classDef tap fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
-    class A0,Z1,A1,Z2,A2,Z3,A3,L fwd;
-    class D3,D2,D1 bwd;
-    class GW3,GB3,GW2,GB2,GW1,GB1 tap;
+**Step 3: Compute the output layer and loss.**
+
+```mermaid
+flowchart TD
+    A2["A^[2] (B x d_2)"] -->|"W^[3], b^[3]"| Z3["Z^[3] (B x d_3)"]
+    Z3 -->|"Softmax"| A3["A^[3] = P (B x d_3)"]
+    A3 -->|"Loss L"| L["Scalar objective L"]
+```
+
+**Step 4: Propagate error signals backward.**
+
+```mermaid
+flowchart TD
+    L["Loss seed"] -.-> D3["delta^[3] = A^[3] - Y"]
+    D3 -.->|"(W^[3])^T"| D2["delta^[2] = (delta^[3] @ W^[3]^T) * f'"]
+    D2 -.->|"(W^[2])^T"| D1["delta^[1] = (delta^[2] @ W^[2]^T) * f'"]
+```
+
+**Step 5: Compute the output-layer parameter gradients.**
+
+```mermaid
+flowchart TD
+    D3["delta^[3]"] --> GW3["grad_W^[3] = (A^[2])^T @ delta^[3]"]
+    D3 --> GB3["grad_b^[3] = sum(delta^[3])"]
+```
+
+**Step 6: Compute the second hidden-layer parameter gradients.**
+
+```mermaid
+flowchart TD
+    D2["delta^[2]"] --> GW2["grad_W^[2] = (A^[1])^T @ delta^[2]"]
+    D2 --> GB2["grad_b^[2] = sum(delta^[2])"]
+```
+
+**Step 7: Compute the first hidden-layer parameter gradients.**
+
+```mermaid
+flowchart TD
+    D1["delta^[1]"] --> GW1["grad_W^[1] = (A^[0])^T @ delta^[1]"]
+    D1 --> GB1["grad_b^[1] = sum(delta^[1])"]
 ```
 
 ### Layer Indexing and Batched Notation
@@ -295,24 +316,18 @@ $$\mathbf{O} = \mathbf{A} \mathbf{V} \in \mathbb{R}^{B \times H \times T \times 
 
 where $B$ is batch size, $H$ is attention heads, $T$ is sequence length, and $d_v$ is head dimension.
 
+**Step 8: Diagnose a silently inverted attention gradient.**
+
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant F as Forward Pass Kernel
-    participant B as Faulty Backward Kernel
-    participant N as Loss & Optimizer
-    participant E as Engineering Diagnostic
+    participant Forward
+    participant Backward
+    participant Diagnose
 
-    F->>F: Compute Output: O = A @ V<br/>Shape: (B, H, T, d_v)
-    Note over F: Caches A for backward: Shape (B, H, T, T)
-    N->>B: Seed incoming adjoint: delta_O<br/>Shape: (B, H, T, d_v)
-    Note over B: Expected: grad_V = A^T @ delta_O<br/>Actual Bug: grad_V = delta_O @ A.T
-    B->>B: Bug: Shapes (T, d_v) @ (T, T) FAILS<br/>BUT with Batched MatMul: A.T @ delta_O inverted!
-    Note over B: Inverted indices attend backward in time!<br/>Silent execution without shape crash.
-    B->>N: Deliver poisoned grad_V
-    N->>N: Perplexity stagnates at 11.4
-    E->>E: Run Finite-Difference Check on Head 0
-    Note over E: Analytical: -0.042<br/>Numerical: +0.819<br/>BUG EXPOSED!
+    Forward->>Forward: O = A @ V, shape (B,H,T,d_v), cache A (B,H,T,T)
+    Diagnose->>Backward: Seed delta_O: (B,H,T,d_v)
+    Backward->>Backward: Expected A^T @ delta_O, bug uses delta_O @ A.T and batched matmul silently reverses time indices
+    Backward->>Diagnose: No shape crash. Perplexity 11.4, head 0 analytic -0.042 vs numeric +0.819
 ```
 
 #### The Kernel Bug

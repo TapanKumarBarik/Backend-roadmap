@@ -27,22 +27,36 @@ For modern engineers building distributed systems, LLM pipelines, and deep neura
 
 To understand artificial neural networks, we must trace their evolutionary lineage from organic wetware to computational abstraction.
 
+**Step 1: Follow a biological neuron’s signal.**
+
 ```mermaid
 flowchart TD
-    subgraph BiologicalNeuron["Biological Neuron (Biophysical System)"]
-        Dendrites["Dendrites (Receptive Fields)"] -->|"Synaptic Potentials (EPSP / IPSP)"| Soma["Soma (Membrane Integration)"]
-        Soma -->|"Threshold Crossing (-55 mV)"| AxonHillock["Axon Hillock (All-or-Nothing Spike)"]
-        AxonHillock -->|"Action Potential (+40 mV)"| Axon["Axon (Saltatory Conduction)"]
-        Axon --> Synapses["Synaptic Terminals (Neurotransmitters)"]
-    end
+    Dendrites["Dendrites: receptive fields"] -->|"EPSP / IPSP"| Soma["Soma: membrane integration"]
+    Soma -->|"Threshold at -55 mV"| Hillock["Axon hillock: all-or-nothing spike"]
+```
 
-    subgraph ArtificialPerceptron["Artificial Perceptron (Linear Threshold Unit)"]
-        Inputs["Inputs: x_1, x_2, ..., x_n"] -->|"Synaptic Weights: w_1, w_2, ..., w_n"| Summation["Weighted Sum: z = w^T x + b"]
-        Summation -->|"Threshold Logic: z >= 0"| Activation["Heaviside Step Function: y_hat = Theta(z)"]
-        Activation --> Output["Discrete Decision: y_hat in {-1, +1}"]
-    end
+**Step 2: Conduct and transmit the action potential.**
 
-    BiologicalNeuron -.->|"Mathematical Abstraction"| ArtificialPerceptron
+```mermaid
+flowchart TD
+    Hillock["Axon hillock"] -->|"Action potential +40 mV"| Axon["Axon: saltatory conduction"]
+    Axon --> Synapses["Synaptic terminals: neurotransmitter release"]
+```
+
+**Step 3: Compute an artificial perceptron’s decision.**
+
+```mermaid
+flowchart TD
+    Inputs["Inputs x_1, ..., x_n"] --> Sum["z = w^T x + b"]
+    Sum --> Threshold["Heaviside: y_hat = Theta(z), z >= 0"]
+    Threshold --> Output["y_hat in {-1, +1}"]
+```
+
+**Step 4: Map biological signaling to the perceptron abstraction.**
+
+```mermaid
+flowchart TD
+    Biological["Synaptic integration"] -.->|"Mathematical abstraction"| Artificial["Weighted sum and threshold"]
 ```
 
 ### 1.1 The Biological Blueprint
@@ -360,26 +374,18 @@ This mathematical reality explains why **Rosenblatt had to invent an ad-hoc alge
 
 In late 1958, under Project PARA (Perceiving and Recognizing Automaton), Frank Rosenblatt's team constructed the Mark I Perceptron hardware. The system was designed to perform optical character recognition on simple letter patterns projected onto its 400-cell sensor grid.
 
+**Step 5: Trace the Mark I perceptron’s hardware training loop.**
+
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant Sensor as "Photocell Array (400 Units)"
-    participant S_Units as "Association Layer (Fixed Random Wiring)"
-    participant Weights as "Potentiometer Racks (Motor Driven)"
-    participant Solenoid as "Threshold Solenoid Relays"
-    participant Operator as "Hardware Monitor"
+    participant Sensor as Photocells
+    participant Circuit as Fixed random wiring, weights, relays
+    participant Monitor as Hardware monitor
 
-    Sensor->>S_Units: Transmit raw photocell resistances
-    S_Units->>Weights: Forward aggregated currents
-    Weights->>Solenoid: Compute analog sum z = Sum(w_i * x_i)
-    alt Misclassification Detected
-        Solenoid-->>Weights: Reverse polarity relay triggers gear motors
-        Weights->>Weights: Physical rotation of potentiometer wiper arms
-        Note over Weights: Mechanical backlash & non-separable data cause continuous oscillation!
-    else Correct Classification
-        Solenoid-->>Weights: Zero motor current (no adjustment)
-    end
-    Weights-->>Operator: Smoke, motor wear, and infinite training loops
+    Sensor->>Circuit: Send 400 photocell resistances
+    Circuit->>Circuit: Compute z = Sum(w_i * x_i) from aggregated currents
+    Circuit-->>Circuit: On error, reverse-polarity relay rotates wipers, correct output draws zero current
+    Circuit-->>Monitor: Backlash on non-separable data causes oscillation, smoke, motor wear, and endless loops
 ```
 
 #### Architectural Vulnerabilities
