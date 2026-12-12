@@ -18,33 +18,41 @@ In 1997, Sepp Hochreiter and Jürgen Schmidhuber published **Long Short-Term Mem
 
 In 2000, Felix Gers, Jürgen Schmidhuber, and Fred Cummins augmented the architecture with the **Forget Gate ($\mathbf{f}_t$)**, granting the network the mathematical power to reset its internal state when contexts change. This refined formulation became the definitive backbone of speech recognition, language modeling, and machine translation prior to the Transformer era, and remains vital in low-power edge telemetry, robotics, and ultra-low-latency financial time series.
 
+**Step 1: Compute the four gates**
+
+**Step 1: Compute forget and input gates**
+
 ```mermaid
 flowchart TD
-    subgraph LSTMCell["LSTM Cell Internal Micro-Architecture"]
-        direction TB
-        Input["Inputs: [h_{t-1}, x_t]"]
-        
-        Input --> FG["Forget Gate: f_t = sigma(W_f [h_{t-1}, x_t] + b_f)"]
-        Input --> IG["Input Gate: i_t = sigma(W_i [h_{t-1}, x_t] + b_i)"]
-        Input --> CG["Candidate State: C_tilde = tanh(W_c [h_{t-1}, x_t] + b_c)"]
-        Input --> OG["Output Gate: o_t = sigma(W_o [h_{t-1}, x_t] + b_o)"]
-        
-        C_prev["Cell State C_{t-1}"] --> Mul1["(x) Element-wise"]
-        FG --> Mul1
-        
-        IG --> Mul2["(x) Element-wise"]
-        CG --> Mul2
-        
-        Mul1 --> Add["(+) Additive Highway"]
-        Mul2 --> Add
-        
-        Add --> C_t["New Cell State C_t"]
-        C_t --> Tanh["tanh(C_t)"]
-        Tanh --> Mul3["(x) Element-wise"]
-        OG --> Mul3
-        
-        Mul3 --> H_t["New Hidden State h_t"]
-    end
+    Z["z_t = [h_{t-1}, x_t]"] --> F["f_t = sigmoid(W_f z_t + b_f)"]
+    Z --> I["i_t = sigmoid(W_i z_t + b_i)"]
+```
+
+**Step 2: Compute candidate and output gates**
+
+```mermaid
+flowchart TD
+    Z["z_t = [h_{t-1}, x_t]"] --> C["C_tilde = tanh(W_c z_t + b_c)"]
+    Z --> O["o_t = sigmoid(W_o z_t + b_o)"]
+```
+
+**Step 2: Update the additive cell state**
+
+```mermaid
+flowchart TD
+    F["f_t * C_{t-1}"] --> A["C_t = f_t * C_{t-1} + i_t * C_tilde"]
+    I["i_t * C_tilde"] --> A
+    A --> C["Cell memory C_t"]
+```
+
+**Step 3: Gate the visible hidden state**
+
+```mermaid
+flowchart TD
+    C["C_t"] --> T["tanh(C_t)"]
+    T --> M["o_t * tanh(C_t)"]
+    O["Output gate o_t"] --> M
+    M --> H["h_t"]
 ```
 
 ---
@@ -115,14 +123,13 @@ When we backpropagate the error from step $t$ back to step $k$:
 
 $$\frac{\partial \mathbf{C}_t}{\partial \mathbf{C}_k} = \prod_{j=k+1}^t \frac{\partial \mathbf{C}_j}{\partial \mathbf{C}_{j-1}} \approx \prod_{j=k+1}^t \text{diag}(\mathbf{f}_j)$$
 
+**Step 1: The forget gate scales the cell-state gradient**
+
 ```mermaid
-flowchart LR
-    subgraph CellHighway["The Additive Cell State Gradient Highway"]
-        direction LR
-        dC_t["dE / dC_t"] -->|"x f_t (Linear)"| dC_t1["dE / dC_{t-1}"]
-        dC_t1 -->|"x f_{t-1} (Linear)"| dC_t2["dE / dC_{t-2}"]
-        dC_t2 -->|"x f_{k+1} (Linear)"| dC_k["dE / dC_k (Unattenuated Highway)"]
-    end
+flowchart TD
+    A["dE / dC_t"] -->|"* f_t"| B["dE / dC_{t-1}"]
+    B -->|"* f_t-1"| C["dE / dC_{t-2}"]
+    C -->|"* f_{k+1}"| D["dE / dC_k"]
 ```
 
 #### Crucial Insights from the Derivation:
@@ -158,13 +165,12 @@ This forces the LSTM to default to an **open memory highway** at the beginning o
 
 ### 1.4 Architectural Ablations: Peephole Connections and CIFG
 
+**Step 1: Compare LSTM variants**
+
 ```mermaid
 flowchart TD
-    subgraph Variants["LSTM Architectural Variants"]
-        Standard["Standard LSTM (Gers 2000): Gates see [h_{t-1}, x_t]"]
-        Peephole["Peephole LSTM (Gers 2000): Gates see [h_{t-1}, x_t, C_{t-1}]"]
-        CIFG["Coupled Input-Forget (GRU precursor): i_t = 1 - f_t"]
-    end
+    S["Standard<br/>gates use [h_{t-1}, x_t]"] --> P["Peephole<br/>gates also see C_{t-1}"]
+    S --> C["CIFG<br/>i_t = 1 - f_t"]
 ```
 
 #### 1. Peephole Connections (Gers & Schmidhuber, 2000)
@@ -193,20 +199,20 @@ This eliminates $\mathbf{W}_i$ and $\mathbf{b}_i$, saving $25\%$ of gate paramet
 **Date:** November 29, 2024  
 **Impact:** \$1,920,000 in regulatory fines, 42,000 dropped emergency/corporate calls, automated 911 routing failure during regional hurricane event.
 
+**Step 1: Forget-gate decay drops emergency calls**
+
 ```mermaid
 sequenceDiagram
-    participant Caller as Inbound Emergency Call
-    participant AudioStream as RTP Audio Telemetry Stream
-    participant CustomLSTM as SipMatrix C++ TensorRT LSTM
-    participant Router as Session Border Controller (SBC)
+    participant Caller
+    participant LSTM as Custom LSTM
+    participant Router
 
-    Caller->>AudioStream: Call Initiated (Duration > 45 seconds)
-    AudioStream->>CustomLSTM: Stream 20ms Audio Energy Vectors (T = 2250)
-    Note over CustomLSTM: Custom kernel used b_f = 0.0 default!<br/>Cell memory f_t^T decays: (0.5)^2000 -> 0.0
-    Note over CustomLSTM: LSTM forgets caller speech after 3 seconds!<br/>Predicts "Silence / Dead Channel"
-    CustomLSTM-->>Router: Action: DROP_CHANNEL (Call Inactive)
-    Router->>Caller: SIP BYE (Call Terminated Abruptly)
-    Note over Router: Regulatory violation: Emergency calls dropped!
+    Caller->>LSTM: Send 20 ms audio vectors for 45 s
+    Note over LSTM: b_f=0 gives (0.5)^2000 -> 0
+    Note over LSTM: Speech is lost after 3 s
+    LSTM->>Router: Predict silence and drop channel
+    Router-->>Caller: Terminate emergency call
+    Note over Router: Regulatory violation
 ```
 
 ### 1. Root Cause Analysis (RCA)
@@ -244,18 +250,22 @@ o = torch.sigmoid(x @ W_o + h @ U_o + b_o)
 ```
 Each line launches a CUDA GEMM kernel, reads $\mathbf{x}$ and $\mathbf{h}$ from high-bandwidth GPU memory (HBM) into SRAM registers, computes the matrix product, writes the result back to HBM, and launches the activation kernel. This incurs **4 separate memory roundtrips**.
 
+**Step 1: Fuse the gate projections into one GEMM**
+
 ```mermaid
 flowchart TD
-    subgraph FusedGateOptimization["Fused GEMM Optimization"]
-        InputVectors["Input [h_{t-1}, x_t] (Shape: B x (H + D))"]
-        InputVectors --> SingleGEMM["Single Unified Matrix Multiplication: W_{gates} (Shape: (H + D) x 4H)"]
-        SingleGEMM --> LinearBuffer["Contiguous Memory Buffer (Shape: B x 4H)"]
-        LinearBuffer --> Chunk["Surgically Slice / Chunk into 4 Sub-Tensors"]
-        Chunk --> SliceF["Slice 0..H : Forget Gate pre-act"]
-        Chunk --> SliceI["Slice H..2H : Input Gate pre-act"]
-        Chunk --> SliceC["Slice 2H..3H : Candidate pre-act"]
-        Chunk --> SliceO["Slice 3H..4H : Output Gate pre-act"]
-    end
+    A["z_t = [h_{t-1}, x_t]<br/>B x (H + D)"] --> B["W_gates: (H + D) x 4H"]
+    B --> C["One GEMM<br/>buffer B x 4H"]
+```
+
+**Step 2: Split the fused output into gate slices**
+
+```mermaid
+flowchart TD
+    A["Buffer B x 4H"] --> F["0:H<br/>forget"]
+    A --> I["H:2H<br/>input"]
+    A --> C["2H:3H<br/>candidate"]
+    A --> O["3H:4H<br/>output"]
 ```
 
 By stacking the four weight matrices horizontally into a single master parameter matrix $\mathbf{W}_{gate} \in \mathbb{R}^{4h \times (d + h)}$:

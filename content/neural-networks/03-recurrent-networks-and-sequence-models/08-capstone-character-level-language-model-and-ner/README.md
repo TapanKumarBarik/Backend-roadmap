@@ -12,21 +12,22 @@ This module is the capstone of [Track 03: Recurrent Networks & Sequence Models](
 
 This capstone module synthesizes all the architectural, mathematical, and algorithmic principles mastered across Track 03 into two production-grade, end-to-end sequential systems implemented from first principles in PyTorch:
 
+**Step 1: Generate text with a character language model**
+
 ```mermaid
 flowchart TD
-    subgraph CapstoneDualScope["Track 03 Capstone Dual Scope"]
-        direction TB
-        subgraph Part1["Part 1: Generative Modeling"]
-            CharLM["Autoregressive Character-Level LSTM Language Model"]
-            CharLM --> SamplingEng["Sampling Engine: Temperature, Top-k, Top-p (Nucleus)"]
-            SamplingEng --> Perplexity["Evaluation: Shannon Entropy & Cross-Entropy Perplexity"]
-        end
-        subgraph Part2["Part 2: Structured Token Tagging"]
-            BiLSTMTagger["Bidirectional LSTM Sequence Tagger (NER / Token Classification)"]
-            BiLSTMTagger --> CRF["Linear-Chain Conditional Random Field (CRF)"]
-            CRF --> Viterbi["Viterbi Dynamic Programming Lattice Decoding"]
-        end
-    end
+    X["Character sequence"] --> L["Autoregressive LSTM"]
+    L --> S["Temperature, top-k, top-p sampling"]
+    S --> P["Cross-entropy and perplexity"]
+```
+
+**Step 2: Enforce valid tags with a BiLSTM-CRF**
+
+```mermaid
+flowchart TD
+    X["Token sequence"] --> B["BiLSTM emissions"]
+    B --> C["Linear-chain CRF"]
+    C --> V["Viterbi BIO decoding"]
 ```
 
 1. **System 1: Autoregressive Character-Level Language Model (Generative Modeling)**  
@@ -54,16 +55,21 @@ $$\mathbf{z}_{t+1} = \mathbf{W}_v \mathbf{h}_t + \mathbf{b}_v \in \mathbb{R}^{|\
 
 Where $\mathbf{z}_{t+1}$ represents the unnormalized logit vector for the subsequent character.
 
+**Step 1: Predict the next character from the prefix**
+
 ```mermaid
-flowchart LR
-    subgraph CharAutoregression["Causal Autoregressive Character Generation"]
-        direction LR
-        c1["'T'"] --> L1["LSTM Step 1"] --> pred1["'h' (Target)"]
-        pred1 -.->|"Feed as Input"| c2["'h'"]
-        c2 --> L2["LSTM Step 2"] --> pred2["'e' (Target)"]
-        pred2 -.->|"Feed as Input"| c3["'e'"]
-        c3 --> L3["LSTM Step 3"] --> pred3["' ' (Target)"]
-    end
+flowchart TD
+    C["Input character c_t"] --> L["LSTM state h_t"]
+    L --> Z["Logits for c_{t+1}"]
+```
+
+**Step 2: Feed each sampled character back**
+
+```mermaid
+flowchart TD
+    Z["Logits"] --> S["Sample next character"]
+    S --> N["Use as next input c_{t+1}"]
+    N --> L["Repeat LSTM step"]
 ```
 
 #### Perplexity ($\text{PPL}$) Derivation:
@@ -81,14 +87,21 @@ $$\text{PPL}(\mathbf{x}) = \exp(\mathcal{L}) = \exp\left(-\frac{1}{T} \sum_{t=1}
 
 When generating text from logits $\mathbf{z} \in \mathbb{R}^{|\mathcal{V}|}$, greedy decoding ($\hat{c} = \text{argmax}_i z_i$) causes repetitive loops, while pure Softmax sampling samples improbable low-mass tokens from the distribution's tail, producing gibberish.
 
+**Step 1: Scale logits and restrict candidates**
+
 ```mermaid
 flowchart TD
-    subgraph SamplingPipeline["Stochastic Sampling Transformation Pipeline"]
-        RawLogits["Raw Output Logits: z"] --> TempScale["Temperature Scaling: z / tau"]
-        TempScale --> TopKFilter["Top-k Truncation: Keep highest k values, set rest to -inf"]
-        TopKFilter --> NucleusFilter["Top-p (Nucleus) Truncation: Smallest set with sum(P) >= p"]
-        NucleusFilter --> RenormSoftmax["Re-normalized Softmax Sampling: c ~ Categorical(P_filtered)"]
-    end
+    Z["Logits z"] --> T["Temperature: z / tau"]
+    T --> K["Top-k keeps highest k"]
+    K --> P["Top-p keeps smallest set<br/>cumulative probability >= p"]
+```
+
+**Step 2: Renormalize and sample**
+
+```mermaid
+flowchart TD
+    P["Filtered logits"] --> S["Softmax and renormalize"]
+    S --> C["Sample categorical character"]
 ```
 
 #### 1. Temperature Scaling ($\tau > 0$):
@@ -157,16 +170,12 @@ $$\text{Score}(\mathbf{X}, \mathbf{y}) = \sum_{t=1}^T \mathbf{P}_{t, y_t} + \sum
 - $\mathbf{A}_{i, j} \in \mathbb{R}$: Transition score of transitioning from tag $i$ to tag $j$ ($K \times K$ learned transition matrix).  
   To forbid illegal transitions (e.g., `O` $\to$ `I-PER`), the model learns $\mathbf{A}_{\text{O}, \text{I-PER}} \to -\infty$.
 
+**Step 1: Advance Viterbi scores across tokens**
+
 ```mermaid
 flowchart TD
-    subgraph ViterbiLattice["Viterbi Trellis Dynamic Programming Lattice"]
-        direction LR
-        t1["Step t-1: [O, B-PER, I-PER, B-ORG, I-ORG]"]
-        t2["Step t: [O, B-PER, I-PER, B-ORG, I-ORG]"]
-        t3["Step t+1: [O, B-PER, I-PER, B-ORG, I-ORG]"]
-        t1 -->|"Transition Matrix A + Emission P"| t2
-        t2 -->|"Transition Matrix A + Emission P"| t3
-    end
+    A["Scores at t-1<br/>O, B-PER, I-PER, B-ORG, I-ORG"] -->|"Transition A + emission P"| B["Scores at t<br/>same tag set"]
+    B -->|"Transition A + emission P"| C["Scores at t+1<br/>same tag set"]
 ```
 
 #### Viterbi Dynamic Programming Decoding:
@@ -192,20 +201,19 @@ This solves the global sequence decoding in **$\mathcal{O}(T \cdot K^2)$ time**,
 **Date:** February 10, 2025  
 **Impact:** \$2,100,000 in regulatory damages, 14-day undetected exfiltration of corporate source code, P1 enterprise security SLA breach.
 
+**Step 1: Invalid BIO transitions suppress security alerts**
+
 ```mermaid
 sequenceDiagram
-    participant Firewall as Edge Palo Alto Firewall Log
-    participant Ingest as Kafka Event Stream
-    participant Tagger as BiLSTM Unconstrained Softmax Tagger
-    participant SIEM as Splunk Security Alert Pipeline
+    participant Firewall
+    participant Tagger as BiLSTM Tagger
+    participant SIEM
 
-    Firewall->>Ingest: Stream Raw Packet Payload (Contains Trojan Exploit)
-    Ingest->>Tagger: Extract Named Entities (Attacker, Tool, IP)
-    Note over Tagger: Unconstrained Softmax emits illegal transition!<br/>Outputs: ['O', 'I-MALWARE', 'I-MALWARE'] (Missing B-MALWARE)
-    Tagger-->>SIEM: JSON Entity Output: {"MALWARE": null}
-    Note over SIEM: Downstream Regex parser strictly validates BIO grammar!<br/>Invalid sequence dropped as corrupted anomaly!
-    SIEM-->>SIEM: Zero Alerts Triggered (Threat Dropped Silently)
-    Firewall->>Firewall: Attacker exfiltrates 45GB git repository unhindered!
+    Firewall->>Tagger: Send packet payload entities
+    Note over Tagger: Unconstrained Softmax emits O, I-MALWARE, I-MALWARE
+    Tagger->>SIEM: Entity JSON has null malware
+    Note over SIEM: Invalid BIO sequence is dropped
+    SIEM-->>Firewall: Zero alerts as 45 GB is exfiltrated
 ```
 
 ### 1. Root Cause Analysis (RCA)
@@ -236,26 +244,26 @@ preds = torch.argmax(self.fc_out(lstm_out), dim=-1)
 
 ## 3. High-Performance Architecture: The Dual-Pipeline System
 
+**Step 1: Generate text from raw characters**
+
 ```mermaid
 flowchart TD
-    subgraph ArchitectureTrellis["Capstone System Architecture"]
-        direction TB
-        RawInput["Raw Text Corpus: Strings / Log Streams"]
-        
-        RawInput --> PipeA["Pipeline A: Generative Char LM"]
-        PipeA --> CharEmbed["Byte/Char Embedding Layer (V=100)"]
-        CharEmbed --> MultiLSTM["2-Layer Stacked Causal LSTM"]
-        MultiLSTM --> LogitHead["Character Logit Projection"]
-        LogitHead --> SamplerModule["Stochastic Nucleus / Temp Sampler"]
-        SamplerModule --> GenText["Generated Text Stream"]
-        
-        RawInput --> PipeB["Pipeline B: Discriminative BiLSTM-CRF"]
-        PipeB --> TokenEmbed["Word / Subword Embeddings"]
-        TokenEmbed --> BiLSTM["Bidirectional LSTM Encoder"]
-        BiLSTM --> EmissionProj["Emission Matrix P in R^{T x K}"]
-        EmissionProj --> ViterbiBlock["Viterbi Trellis Dynamic Decoder"]
-        ViterbiBlock --> BIOSequence["Strict Grammatical BIO Sequence"]
-    end
+    X["Raw text corpus"] --> E["Character embedding"]
+    E --> L["Two-layer causal LSTM"]
+    L --> S["Logit projection and sampler"]
+    S --> Y["Generated text"]
+```
+
+**Step 2: Decode valid structured tags**
+
+**Step 2: Decode valid structured tags**
+
+```mermaid
+flowchart TD
+    X["Text or log stream"] --> E["Word/subword embeddings"]
+    E --> B["BiLSTM encoder"]
+    B --> P["Emissions P: T x K"]
+    P --> V["Viterbi enforces BIO"]
 ```
 
 ---

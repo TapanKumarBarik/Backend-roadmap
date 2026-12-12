@@ -22,18 +22,20 @@ In 2014, Kyunghyun Cho et al. introduced the **Gated Recurrent Unit (GRU)**. The
 
 Simultaneously, standard recurrent models process sequences unidirectionally from past to future ($t = 1 \to T$). In offline sequence understanding tasks (Named Entity Recognition, syntactic parsing, semantic segmentation, audio classification), future context is just as informative as historical context. **Bidirectional Recurrent Neural Networks (BiRNNs)** solve this by unrolling two independent recurrence streams in parallel, concatenating their representation spaces.
 
+**Step 1: Gating resolves the vanilla RNN limitation**
+
 ```mermaid
 flowchart TD
-    subgraph Progression["Evolution of Recurrent Topologies"]
-        direction TB
-        Vanilla["Vanilla RNN: h_t = tanh(W_hh h_{t-1} + W_xh x_t) (Vanishing Gradients)"]
-        LSTM["LSTM: 4 Gates + Additive Cell Highway C_t (Heavy Memory Footprint)"]
-        GRU["GRU: 2 Gates (Reset & Update) + Convex Interpolation (25% Fewer Params)"]
-        BiGRU["Bidirectional GRU: Forward + Backward Recurrent Concatenation [h_fwd; h_bwd]"]
-        StackedBiGRU["Deep Stacked BiGRU: Multi-Layer Hierarchy + Residual Skip Connections"]
-        
-        Vanilla --> LSTM --> GRU --> BiGRU --> StackedBiGRU
-    end
+    V["Vanilla RNN<br/>vanishing gradients"] --> L["LSTM<br/>4 gates, cell highway"]
+    L --> G["GRU<br/>2 gates, fewer parameters"]
+```
+
+**Step 2: Add direction and depth**
+
+```mermaid
+flowchart TD
+    G["GRU"] --> B["BiGRU<br/>forward and backward states"]
+    B --> S["Stacked BiGRU<br/>hierarchy and residuals"]
 ```
 
 ---
@@ -44,28 +46,22 @@ flowchart TD
 
 Let $\mathbf{x}_t \in \mathbb{R}^d$ be the input at time step $t$, and $\mathbf{h}_{t-1} \in \mathbb{R}^h$ be the previous hidden state. The GRU regulates information flow using two gates: the **Reset Gate ($\mathbf{r}_t$)** and the **Update Gate ($\mathbf{z}_t$)**.
 
+**Step 1: Reset and update gates form a candidate**
+
 ```mermaid
 flowchart TD
-    subgraph GRUMicroArchitecture["GRU Internal Micro-Architecture"]
-        direction TB
-        Inputs["Inputs: [h_{t-1}, x_t]"]
-        
-        Inputs --> RG["Reset Gate: r_t = sigma(W_r x_t + U_r h_{t-1} + b_r)"]
-        Inputs --> UG["Update Gate: z_t = sigma(W_z x_t + U_z h_{t-1} + b_z)"]
-        
-        h_prev["Previous Hidden: h_{t-1}"]
-        RG --> GatePrev["(x) Reset Modulation: r_t * h_{t-1}"]
-        h_prev --> GatePrev
-        
-        GatePrev --> Cand["Candidate State: h_tilde = tanh(W_h x_t + U_h (r_t * h_{t-1}) + b_h)"]
-        Inputs --> Cand
-        
-        Cand --> Interpolate["Convex Linear Combination"]
-        UG --> Interpolate
-        h_prev --> Interpolate
-        
-        Interpolate --> OutH["New Hidden State: h_t = (1 - z_t) * h_{t-1} + z_t * h_tilde"]
-    end
+    X["[h_{t-1}, x_t]"] --> R["r_t = sigmoid(W_r x_t + U_r h_{t-1} + b_r)"]
+    X --> Z["z_t = sigmoid(W_z x_t + U_z h_{t-1} + b_z)"]
+    R --> C["h_tilde = tanh(W_h x_t + U_h(r_t * h_{t-1}) + b_h)"]
+```
+
+**Step 2: Interpolate old and candidate states**
+
+```mermaid
+flowchart TD
+    H["h_{t-1}"] --> O["h_t = (1-z_t) * h_{t-1} + z_t * h_tilde"]
+    Z["Update gate z_t"] --> O
+    C["Candidate h_tilde"] --> O
 ```
 
 #### 1. The Reset Gate ($\mathbf{r}_t \in (0, 1)^h$)
@@ -147,24 +143,21 @@ In linguistic and temporal analysis, many token ambiguities cannot be resolved w
 
 At the moment the word *"bank"* is ingested at $t=2$, a unidirectional model has seen only *["The", "bank"]*. The semantic representation is completely ambiguous.
 
+**Step 1: Run independent forward and backward recurrences**
+
 ```mermaid
-flowchart LR
-    subgraph BiRNNGraph["Bidirectional Sequence Architecture"]
-        direction TB
-        x1["x_1"] --> h_f1["h_fwd_1"]
-        x2["x_2"] --> h_f2["h_fwd_2"]
-        x3["x_3"] --> h_f3["h_fwd_3"]
-        h_f1 --> h_f2 --> h_f3
-        
-        x1 --> h_b1["h_bwd_1"]
-        x2 --> h_b2["h_bwd_2"]
-        x3 --> h_b3["h_bwd_3"]
-        h_b3 --> h_b2 --> h_b1
-        
-        h_f1 & h_b1 --> Cat1["[h_f1; h_b1]"] --> y1["y_1"]
-        h_f2 & h_b2 --> Cat2["[h_f2; h_b2]"] --> y2["y_2"]
-        h_f3 & h_b3 --> Cat3["[h_f3; h_b3]"] --> y3["y_3"]
-    end
+flowchart TD
+    X["x1 to x2 to x3"] --> F["Forward GRU<br/>h_fwd1 to h_fwd2 to h_fwd3"]
+    X --> B["Backward GRU<br/>h_bwd3 to h_bwd2 to h_bwd1"]
+```
+
+**Step 2: Concatenate contexts at each position**
+
+```mermaid
+flowchart TD
+    F["h_t^{fwd}"] --> C["h_t^{bi} = [h_t^{fwd} ; h_t^{bwd}]"]
+    B["h_t^{bwd}"] --> C
+    C --> Y["Softmax(W_out h_t^{bi} + b_out)"]
 ```
 
 ### 2.1 Formal Bidirectional Mechanics
@@ -199,16 +192,15 @@ $$\mathbf{h}_t^{(1)} = \text{GRU}^{(1)}(\mathbf{x}_t, \mathbf{h}_{t-1}^{(1)})$$
 
 $$\mathbf{h}_t^{(l)} = \text{GRU}^{(l)}(\mathbf{h}_t^{(l-1)}, \mathbf{h}_{t-1}^{(l)}), \quad \forall l \in \{2, \dots, L\}$$
 
+**Step 1: Stack recurrent layers with an optional residual path**
+
 ```mermaid
 flowchart TD
-    subgraph StackedLayers["Deep Stacked Recurrent Layers with Residual Connections"]
-        direction TB
-        x_t["Input x_t"] --> L1["Layer 1: GRU"]
-        L1 --> L2["Layer 2: GRU"]
-        L1 -->|"Residual Skip Connection"| ResAdd["(+) Addition"]
-        L2 --> ResAdd
-        ResAdd --> L3["Layer 3: GRU"]
-    end
+    X["Input x_t"] --> L1["Layer 1 GRU"]
+    L1 --> L2["Layer 2 GRU"]
+    L1 --> A["Residual add"]
+    L2 --> A
+    A --> L3["Layer 3 GRU"]
 ```
 
 ### 3.2 The Vertical Vanishing Gradient & Residual Solutions
@@ -248,21 +240,19 @@ This maintains a consistent subnet throughout the temporal trajectory, regulariz
 **Date:** January 22, 2025  
 **Impact:** \$3,100,000 SLA penalty, termination of Fortune 50 banking client contract, complete collapse of real-time streaming telephony pipeline.
 
+**Step 1: A bidirectional model blocks streaming output**
+
 ```mermaid
 sequenceDiagram
-    participant CallCenter as SIP Audio Gateway
-    participant Ingest as Kafka Streaming Buffer
-    participant Service as Speech Transcription Engine
-    participant Agent as Live Human Agent UI
+    participant Gateway
+    participant BiGRU as BiGRU Service
+    participant Agent
 
-    CallCenter->>Ingest: Ingest 200ms Audio Chunks (WebSocket)
-    Ingest->>Service: Forward Chunk 1 (t = 0.2s)
-    Note over Service: Production deployed Stacked BiGRU!<br/>Backward GRU blocks waiting for EOS!
-    Service-->>Service: Buffer locked: Waiting for call completion...
-    Note over Service: Call duration: 7 minutes (420 seconds)<br/>Memory buffer grows to 128MB per call!
-    Service-->>Ingest: HTTP 504 Gateway Timeout (Queue Overfill)
-    Ingest-->>CallCenter: TCP Connection Reset
-    Agent->>Agent: Screen Blank (Transcription never arrived!)
+    Gateway->>BiGRU: Send 200 ms audio chunks
+    Note over BiGRU: Backward pass waits for end of sequence
+    Note over BiGRU: Seven-minute call buffers to 128 MB
+    BiGRU-->>Gateway: Queue overfill returns 504
+    Gateway-->>Agent: Connection reset leaves screen blank
 ```
 
 ### 1. Root Cause Analysis (RCA)

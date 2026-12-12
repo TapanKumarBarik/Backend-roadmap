@@ -18,19 +18,20 @@ In 2014, Ilya Sutskever, Oriol Vinyals, and Quoc Le (Google Brain), along with K
 
 However, early Seq2Seq models suffered from a catastrophic structural vulnerability known as the **Fixed-Vector Information Bottleneck**:
 
+**Step 1: The encoder compresses the source**
+
 ```mermaid
-flowchart LR
-    subgraph ClassicBottleneck["The Classic Seq2Seq Information Bottleneck"]
-        direction LR
-        x1["x_1"] --> e1["Enc 1"]
-        x2["x_2"] --> e2["Enc 2"]
-        xT["x_{T_x}"] --> eT["Enc T_x"]
-        e1 --> e2 --> eT
-        eT -->|"Single Fixed Vector c"| c["Context Vector c in R^H"]
-        c --> d1["Dec 1"] --> y1["y_1"]
-        d1 --> d2["Dec 2"] --> y2["y_2"]
-        d2 --> dTy["Dec T_y"] --> yTy["y_{T_y}"]
-    end
+flowchart TD
+    X["Source x1 ... x_Tx"] --> E["Encoder states h1 ... h_Tx"]
+    E --> C["Single fixed context c in R^H"]
+```
+
+**Step 2: The decoder expands the context**
+
+```mermaid
+flowchart TD
+    C["Fixed context c"] --> D["Decoder states s1 ... s_Ty"]
+    D --> Y["Target y1 ... y_Ty"]
 ```
 
 The encoder was forced to compress a source sentence of arbitrary length—whether 5 words or 80 words—into a single static numerical vector $\mathbf{c} \in \mathbb{R}^H$ (typically $H = 512$ or $1024$). 
@@ -43,18 +44,22 @@ In late 2014, Dzmitry Bahdanau, Kyunghyun Cho, and Yoshua Bengio shattered this 
 
 ## 1. Deep Mathematical Mental Model: Bahdanau vs. Luong Attention
 
+**Step 1: Score and normalize encoder alignment**
+
 ```mermaid
 flowchart TD
-    subgraph AttentionParadigm["The Attention-Augmented Seq2Seq Pipeline"]
-        direction TB
-        EncStates["Encoder States: [h_1, h_2, ..., h_{T_x}] (All Preserved!)"]
-        DecState["Current Decoder State: s_{i-1} (or s_i)"]
-        
-        EncStates & DecState --> AlignScore["Alignment Function: e_{ij} = Score(s, h_j)"]
-        AlignScore --> SoftmaxLayer["Softmax Normalization: alpha_{ij} = exp(e_{ij}) / sum(exp(e_{ik}))"]
-        SoftmaxLayer --> ContextSum["Dynamic Context Vector: c_i = sum(alpha_{ij} * h_j)"]
-        ContextSum --> Emission["Decoder Emission: P(y_i | context)"]
-    end
+    H["Encoder states h1 ... h_Tx"] --> E["e_ij = Score(s_{i-1}, h_j)"]
+    S["Decoder state s_{i-1}"] --> E
+    E --> A["alpha_ij = softmax_j(e_ij)"]
+```
+
+**Step 2: Build a dynamic context and emit**
+
+```mermaid
+flowchart TD
+    A["Attention weights alpha_ij"] --> C["c_i = sum_j alpha_ij h_j"]
+    H["Encoder states h_j"] --> C
+    C --> Y["Emit P(y_i | context)"]
 ```
 
 ### 1.1 The Generalized Attention Formulation
@@ -104,17 +109,23 @@ Where:
 2. Target emission is computed from the state, previous token, and context:
    $$\hat{\mathbf{y}}_i = \text{Softmax}(\mathbf{W}_o [\mathbf{s}_i; \mathbf{y}_{i-1}; \mathbf{c}_i])$$
 
+**Step 1: Project decoder and encoder states**
+
 ```mermaid
-flowchart LR
-    subgraph BahdanauFlow["Bahdanau Additive Attention Mechanics"]
-        direction LR
-        s_prev["s_{i-1}"] --> Wa["W_a"]
-        h_j["h_j"] --> Ua["U_a"]
-        Wa & Ua --> Add["(+) Addition"]
-        Add --> Tanh["tanh(W_a s_{i-1} + U_a h_j)"]
-        Tanh --> va["v_a^T"]
-        va --> e_ij["Energy e_{ij}"]
-    end
+flowchart TD
+    S["Decoder state s_{i-1}"] --> W["W_a s_{i-1}"]
+    H["Encoder state h_j"] --> U["U_a h_j"]
+    W --> A["Add projections"]
+    U --> A
+```
+
+**Step 2: Compute additive alignment energy**
+
+```mermaid
+flowchart TD
+    A["W_a s_{i-1} + U_a h_j"] --> T["tanh"]
+    T --> V["v_a^T"]
+    V --> E["e_ij"]
 ```
 
 ---
@@ -123,13 +134,19 @@ flowchart LR
 
 Minh-Thang Luong, Hieu Pham, and Christopher Manning (2015) proposed a computationally streamlined alternative. Rather than using an MLP with additive combinations, they utilized **matrix dot products** (multiplicative attention):
 
+**Step 1: Compare Luong scoring functions**
+
 ```mermaid
 flowchart TD
-    subgraph LuongVariants["Luong Attention Scoring Functions"]
-        Dot["Dot: Score(s_i, h_j) = s_i^T h_j (Requires H_dec = H_enc)"]
-        General["General: Score(s_i, h_j) = s_i^T W_a h_j"]
-        Concat["Concat: Score(s_i, h_j) = v_a^T tanh(W_a [s_i; h_j])"]
-    end
+    D["Dot<br/>s_i^T h_j<br/>requires H_dec = H_enc"]
+    G["General<br/>s_i^T W_a h_j"]
+```
+
+**Step 2: Score with concatenated states**
+
+```mermaid
+flowchart TD
+    C["Concat<br/>v_a^T tanh<br/>(W_a [s_i; h_j])"]
 ```
 
 #### The Three Luong Scoring Functions:
@@ -174,14 +191,13 @@ Under **Teacher Forcing** (Williams & Zipser, 1989), the decoder is fed the **gr
 
 $$\mathbf{s}_i = \text{RNN}(\mathbf{s}_{i-1}, [\mathbf{E}(y_{i-1}^*); \mathbf{c}_i])$$
 
+**Step 1: Teacher forcing feeds the gold previous token**
+
 ```mermaid
-flowchart LR
-    subgraph TeacherForcing["Training with Teacher Forcing"]
-        direction LR
-        SOS["Start-Of-Sequence SOS"] --> D1["Dec 1"] --> pred1["pred: 'le'"]
-        y1_true["Target 1: 'the'"] --> D2["Dec 2 (Fed Truth!)"] --> pred2["pred: 'cat'"]
-        y2_true["Target 2: 'cat'"] --> D3["Dec 3 (Fed Truth!)"] --> pred3["pred: 'sat'"]
-    end
+flowchart TD
+    S["SOS"] --> D["Decoder predicts 'the'"]
+    T["Gold token 'the'"] --> N["Next decoder input"]
+    N --> O["Next prediction 'cat'"]
 ```
 
 #### Why Teacher Forcing is Used:
@@ -198,14 +214,22 @@ $$\mathbf{s}_i = \text{RNN}(\mathbf{s}_{i-1}, [\mathbf{E}(\hat{y}_{i-1}); \mathb
 
 Where $\hat{y}_{i-1} = \text{argmax} P(y \mid \dots)$.
 
+**Step 1: Free-running inference feeds its prediction back**
+
 ```mermaid
-flowchart LR
-    subgraph FreeRunning["Inference: Free-Running Autoregression"]
-        direction LR
-        SOS["Start-Of-Sequence SOS"] --> D1["Dec 1"] --> p1["'the'"]
-        p1 -->|"Fed Model's Own Prediction!"| D2["Dec 2"] --> p2["'dog' (Error!)"]
-        p2 -->|"Compounding Error Cascade!"| D3["Dec 3"] --> p3["'barked'"]
-    end
+flowchart TD
+    S["SOS"] --> D["Decoder predicts 'the'"]
+    D --> F["Feed 'the' as next input"]
+    F --> N["Decoder predicts 'dog'"]
+```
+
+**Step 2: Prediction errors can compound**
+
+```mermaid
+flowchart TD
+    A["Unexpected 'dog'"] --> D["Next decoder step"]
+    D --> O["Predict 'barked'"]
+    O --> E["Error cascade"]
 ```
 
 #### The Exposure Bias Problem (Bengio et al., 2015):
@@ -230,22 +254,21 @@ $$\text{Inverse Sigmoid: } \epsilon_k = \frac{\mu}{\mu + \exp(k / \mu)}$$
 **Date:** September 05, 2024  
 **Impact:** \$2,800,000 in liquidated damages, missed European Patent Office filing deadline, forfeiture of exclusive pharmaceutical patent rights.
 
+**Step 1: An omitted mask lets PAD tokens hijack translation**
+
 ```mermaid
 sequenceDiagram
-    participant User as Patent Attorney
-    participant Ingest as Document Ingestion Worker
-    participant NMT as Seq2Seq Translation Service
-    participant Output as PDF Filing Generation
+    participant User
+    participant NMT
+    participant Filing
 
-    User->>Ingest: Upload German Chemical Patent (T_x = 45 words)
-    Ingest->>NMT: Translate German -> English
-    Note over NMT: Bug: Source sentence padded with 0 (PAD)!<br/>Attention mask was omitted in Softmax!
-    Note over NMT: PAD tokens receive positive attention mass!<br/>Decoder locks onto PAD representation
-    NMT-->>NMT: Repetition Loop: "and the method and the method and the method..."
-    Note over NMT: Reaches max_len=150 without emitting EOS token!
-    NMT-->>Output: Output truncated nonsense
-    Output-->>User: File submitted to Patent Office with corrupt text
-    Note over User: Patent rejected permanently: Priority date forfeited!
+    User->>NMT: Upload German patent, 45 words
+    Note over NMT: PAD is unmasked in Softmax
+    Note over NMT: Repeats "and the method"
+    Note over NMT: No EOS at max_len=150
+    NMT->>Filing: Truncated output
+    Filing-->>User: Rejected
+    Note over Filing: Priority date lost
 ```
 
 ### 1. Root Cause Analysis (RCA)

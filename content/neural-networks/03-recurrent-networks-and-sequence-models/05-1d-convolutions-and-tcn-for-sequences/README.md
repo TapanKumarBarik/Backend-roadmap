@@ -18,30 +18,32 @@ $$\mathbf{h}_t = \psi(\mathbf{h}_{t-1}, \mathbf{x}_t)$$
 
 To evaluate $\mathbf{h}_t$, the hardware must wait for $\mathbf{h}_{t-1}$ to finish computing. For an input sequence of length $T = 4096$, the GPU must execute **4,096 sequential kernel launches**, serialized along the temporal axis. Modern massively parallel accelerators (NVIDIA H100 with 16,896 CUDA cores) sit largely idle during recurrent training, constrained by memory latency and instruction stalls rather than arithmetic throughput.
 
+**Step 1: Recurrent state updates are serialized**
+
 ```mermaid
 flowchart TD
-    subgraph RecurrentBottleneck["The Recurrent Parallelism Barrier"]
-        direction LR
-        x1["x_1"] --> h1["h_1"]
-        h1 -->|"WAIT (Serialized)"| h2["h_2"]
-        x2["x_2"] --> h2
-        h2 -->|"WAIT (Serialized)"| h3["h_3"]
-        x3["x_3"] --> h3
-        h3 -->|"WAIT (Serialized)"| hT["h_T"]
-        xT["x_T"] --> hT
-    end
+    X["x1"] --> H1["h1"]
+    H1 -->|"must wait"| H2["h2"]
+    X2["x2"] --> H2
+    H2 -->|"must wait"| H3["h3"]
+```
+
+**Step 2: Convolution processes the full sequence in parallel**
+
+```mermaid
+flowchart TD
+    X["Full input matrix X"] --> C["Causal 1D convolution"]
+    C --> H["All h1 ... hT computed together"]
 ```
 
 In 2018, Shaojie Bai, J. Zico Kolter, and Vladlen Koltun published a groundbreaking comparative study: **Temporal Convolutional Networks (TCNs)**. They proved that a generic convolutional architecture equipped with **causal padding**, **dilated receptive fields**, and **residual connections** systematically outperforms canonical recurrent networks (LSTMs and GRUs) across diverse sequence benchmarks, while enabling **complete parallel training across the entire temporal dimension**.
 
+**Step 1: TCN parallel pipeline**
+
 ```mermaid
 flowchart TD
-    subgraph TCNAdvantage["The TCN Parallel Pipeline"]
-        direction TB
-        InputSeq["Input Sequence: [x_1, x_2, ..., x_T] (Entire Matrix)"]
-        InputSeq --> ParallelGEMM["Single Highly-Parallel 1D Causal Convolutional GEMM"]
-        ParallelGEMM --> HiddenSeq["All Time Steps [h_1, h_2, ..., h_T] Computed Simultaneously in O(1) Passes!"]
-    end
+    X["Input sequence X"] --> C["Parallel causal 1D convolution"]
+    C --> H["All time steps h1 ... hT"]
 ```
 
 ---
@@ -66,19 +68,24 @@ Standard 1D convolutions in PyTorch (`nn.Conv1d`) apply **symmetric padding**: f
 
 In sequential prediction, right padding causes **catastrophic future information leakage**: the feature representation at step $t$ would incorporate inputs from step $t+1$. The model cheats during offline training by looking into the future, collapsing completely when deployed to real-time streaming environments where future tokens do not yet exist!
 
+**Step 1: Symmetric padding leaks future input**
+
 ```mermaid
 flowchart TD
-    subgraph CausalVsNonCausal["Causal vs Non-Causal Convolution Mechanics"]
-        direction TB
-        subgraph NonCausal["Symmetric (Non-Causal) Conv: LEAKS FUTURE!"]
-            x_prev["x_{t-1}"] & x_curr["x_t"] & x_next["x_{t+1} (Future!)"] --> Kern1["Filter (k=3)"]
-            Kern1 --> y_bad["y_t (Corrupted by Future)"]
-        end
-        subgraph Causal["Causal Conv: STRICT PAST ONLY"]
-            x_m2["x_{t-2}"] & x_m1["x_{t-1}"] & x_t["x_t"] --> Kern2["Filter (k=3)"]
-            Kern2 --> y_good["y_t (Depends strictly on x_{<= t})"]
-        end
-    end
+    A["x_{t-1}"] --> F["Kernel k=3<br/>symmetric padding"]
+    B["x_t"] --> F
+    C["x_{t+1} future"] --> F
+    F --> Y["y_t leaks future"]
+```
+
+**Step 2: Causal padding uses past and present only**
+
+```mermaid
+flowchart TD
+    A["x_{t-2}"] --> F["Kernel k=3<br/>left pad k-1"]
+    B["x_{t-1}"] --> F
+    C["x_t"] --> F
+    F --> Y["y_t depends on x_<=t"]
 ```
 
 #### Mathematical Formulation of Causal Convolutions:
@@ -114,14 +121,12 @@ Formally, for a 1D sequence $\mathbf{x}$ and filter $f: \{0, \dots, k-1\} \to \m
 
 $$\mathbf{y}_t = (\mathbf{x} *_d f)(t) = \sum_{\tau=0}^{k-1} f(\tau) \cdot \mathbf{x}_{t - d \cdot \tau}$$
 
+**Step 1: Exponential dilation expands the receptive field**
+
 ```mermaid
 flowchart TD
-    subgraph DilatedTCNHierarchy["Exponential Receptive Field Hierarchy"]
-        direction TB
-        L3["Layer 3 (d = 4)"] -->|"k=3, d=4"| L2["Layer 2 (d = 2)"]
-        L2 -->|"k=3, d=2"| L1["Layer 1 (d = 1)"]
-        L1 -->|"k=3, d=1"| Inputs["Input Stream: x_0, x_1, ..., x_{t}"]
-    end
+    A["Layer dilations"] --> B["d = 1, 2, 4<br/>kernel k = 3"]
+    B --> C["Receptive field grows exponentially"]
 ```
 
 #### Exponential Receptive Field Derivation:
@@ -158,29 +163,28 @@ With only **12 layers**, a dilated TCN achieves an effective temporal memory hor
 
 To ensure stable optimization across deep dilated stacks, Bai et al. packaged pairs of dilated causal convolutional layers into a **Temporal Residual Block**.
 
+**Step 1: Apply two normalized causal convolutions**
+
 ```mermaid
 flowchart TD
-    subgraph ResidualBlock["TCN Temporal Residual Block"]
-        direction TB
-        Input["Block Input: x"] --> Causal1["Dilated Causal Conv 1D (kernel k, dilation d)"]
-        Causal1 --> WN1["WeightNorm / BatchNorm"]
-        WN1 --> Act1["ReLU Non-Linearity"]
-        Act1 --> Drop1["Spatial / Temporal Dropout"]
-        
-        Drop1 --> Causal2["Dilated Causal Conv 1D (kernel k, dilation d)"]
-        Causal2 --> WN2["WeightNorm / BatchNorm"]
-        WN2 --> Act2["ReLU Non-Linearity"]
-        Act2 --> Drop2["Spatial / Temporal Dropout"]
-        
-        Input --> Shortcut{"Channels Match?"}
-        Shortcut -->|Yes| Ident["Identity Shortcut: x"]
-        Shortcut -->|No| Conv1x1["1x1 Conv (Channel Projection)"]
-        
-        Drop2 --> Add["(+) Additive Highway"]
-        Ident --> Add
-        Conv1x1 --> Add
-        Add --> FinalAct["Final Output Activation: ReLU(F(x) + x)"]
-    end
+    X["Block input x"] --> C1["Causal conv 1<br/>kernel k, dilation d"]
+    C1 --> N1["Norm, ReLU, dropout"]
+    N1 --> C2["Causal conv 2"]
+    C2 --> N2["Norm, ReLU, dropout"]
+```
+
+**Step 2: Align the residual path and combine**
+
+**Step 2: Align the residual path and combine**
+
+```mermaid
+flowchart TD
+    X["Input x"] --> D{"Channels match?"}
+    D -->|Yes| I["Identity shortcut"]
+    D -->|No| P["1x1 projection"]
+    F["F(x)"] --> A["Add, then ReLU"]
+    I --> A
+    P --> A
 ```
 
 #### Weight Normalization (Salimans & Kingma, 2016):
@@ -202,20 +206,19 @@ This decouples the optimization of the weight vector's directional trajectory fr
 **Date:** August 12, 2024  
 **Impact:** \$1,600,000 catastrophic mechanical loss, complete destruction of a 3.4 MW wind turbine gearbox, emergency regional power curtailment.
 
+**Step 1: Future leakage hides a turbine fault**
+
 ```mermaid
 sequenceDiagram
-    participant Turbine as Turbine Vibration Sensor (1 kHz)
-    participant EdgeMCU as Embedded Jetson Edge Gateway
-    participant TCNModel as Vibration Anomaly Detector
-    participant SCADA as SCADA Emergency Brake Controller
+    participant Turbine
+    participant TCN as Edge TCN
+    participant Brake as SCADA Brake
 
-    Turbine->>EdgeMCU: Stream Vibration Accelerometer Tensors
-    EdgeMCU->>TCNModel: Real-Time Inference on Sliding Window
-    Note over TCNModel: PyTorch Conv1d used default padding='same' (Symmetric)!<br/>Model looked ahead 30ms during offline training
-    Note over TCNModel: In real-time streaming, future frames are 0!<br/>Predicted bearing anomaly score: 0.04 (NORMAL)
-    TCNModel-->>SCADA: Status: NOMINAL_OPERATION (No Action)
-    Note over Turbine: Micro-fracture escalates to catastrophic bearing weld!<br/>Turbine gearbox shreds at 1800 RPM!
-    Turbine->>Turbine: Fire & Catastrophic Mechanical Seizure
+    Turbine->>TCN: Stream 1 kHz vibration
+    Note over TCN: Symmetric padding sees 30 ms ahead in training
+    Note over TCN: Future frames become zero at inference
+    TCN->>Brake: Score 0.04 says normal
+    Note over Turbine: Bearing welds and gearbox seizes at 1800 RPM
 ```
 
 ### 1. Root Cause Analysis (RCA)

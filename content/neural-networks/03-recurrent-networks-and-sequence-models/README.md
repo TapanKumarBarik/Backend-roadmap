@@ -25,26 +25,33 @@ Across 9 comprehensive master modules, this track develops the theoretical found
 
 ## Curriculum Roadmap
 
+**Step 1: Build recurrent sequence models**
+
 ```mermaid
 flowchart TD
-    subgraph Track03["Track 03: Recurrent Networks & Sequence Models"]
-        direction TB
-        M0["00: Sequence Modeling Topologies & Dynamic Batching"]
-        M1["01: Vanilla RNNs, Analytical BPTT & Spectral Decay"]
-        M2["02: LSTM Internals, Constant Error Carousel & Vanishing Gradients"]
-        M3["03: GRU, Bidirectional Encoders & Deep Stacked Recurrence"]
-        M4["04: Dense Word Representations (Word2Vec, GloVe, FastText)"]
-        M5["05: 1D Convolutions & Temporal Convolutional Networks (TCN)"]
-        M6["06: Encoder-Decoder Models & Bahdanau Attention"]
-        M7["07: Self-Attention Bridge to Transformers & GenAI"]
-        M8["08: Capstone: Character Language Model & BiLSTM Sequence Tagger"]
+    A["00 Sequence patterns"] --> B["01 Vanilla RNN and BPTT"]
+    B --> C["02 LSTM"]
+    C --> D["03 GRU and bidirectional RNNs"]
+```
 
-        M0 --> M1 --> M2 --> M3 --> M6
-        M0 --> M4
-        M0 --> M5
-        M6 --> M7
-        M3 & M7 --> M8
-    end
+**Step 2: Extend to other sequence architectures**
+
+**Step 2: Extend to other sequence architectures**
+
+```mermaid
+flowchart TD
+    A["00 Sequence patterns"] --> B["04 Embeddings"]
+    A --> C["05 TCN"]
+    D["03 GRU / BiRNN"] --> E["06 Attention"]
+```
+
+**Step 3: Bridge attention to the capstone**
+
+```mermaid
+flowchart TD
+    A["06 Encoder-decoder attention"] --> B["07 Self-attention"]
+    B --> C["08 Character LM and BiLSTM-CRF"]
+    D["03 GRU and bidirectional RNNs"] --> C
 ```
 
 ---

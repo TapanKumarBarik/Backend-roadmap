@@ -52,19 +52,21 @@ Where the parameter matrices are shared globally across all time steps:
 - $\mathbf{b}_h \in \mathbb{R}^{h}, \mathbf{b}_y \in \mathbb{R}^{C}$: Hidden and output bias vectors.
 - $\mathbf{h}_0 \in \mathbb{R}^h$: Initial boundary condition, typically initialized as $\mathbf{0}$ or learned as a parameter.
 
+**Step 1: Compute one recurrent state**
+
 ```mermaid
-flowchart LR
-    subgraph RecurrentStep["Single RNN Step (t)"]
-        direction TB
-        xt["Input x_t"] --> Wxh["W_xh"]
-        htprev["Hidden h_{t-1}"] --> Whh["W_hh"]
-        Wxh --> Add["(+) + b_h"]
-        Whh --> Add
-        Add --> Tanh["tanh(a_t)"]
-        Tanh --> ht["Hidden h_t"]
-        ht --> Why["W_hy + b_y"]
-        Why --> yt["Logits o_t -> Softmax -> y_t"]
-    end
+flowchart TD
+    X["Input x_t"] --> A["a_t = W_xh x_t + W_hh h_{t-1} + b_h"]
+    H["Previous state h_{t-1}"] --> A
+    A --> T["h_t = tanh(a_t)"]
+```
+
+**Step 2: Emit a prediction**
+
+```mermaid
+flowchart TD
+    H["Hidden state h_t"] --> O["o_t = W_hy h_t + b_y"]
+    O --> Y["Softmax(o_t) = yhat_t"]
 ```
 
 ---
@@ -125,15 +127,14 @@ Therefore, the temporal adjoint mapping from step $t$ back to step $k$ is given 
 
 $$\frac{\partial \mathbf{h}_t}{\partial \mathbf{h}_k} = \prod_{j=k+1}^t \mathbf{W}_{hh}^T \text{diag}(1 - \mathbf{h}_j^2) = \mathbf{W}_{hh}^T \text{diag}(1 - \mathbf{h}_t^2) \dots \mathbf{W}_{hh}^T \text{diag}(1 - \mathbf{h}_{k+1}^2)$$
 
+**Step 1: Backpropagate through shared recurrent steps**
+
 ```mermaid
-flowchart RL
-    subgraph AdjointFlow["BPTT Backward Gradient Highway"]
-        direction RL
-        dL_t["dL_t / dh_t"] --> J_t["J_{t, t-1} = W_hh^T diag(1 - h_t^2)"]
-        J_t --> dL_prev["dL_t / dh_{t-1}"]
-        dL_prev --> J_prev["J_{t-1, t-2} = W_hh^T diag(1 - h_{t-1}^2)"]
-        J_prev --> dL_k["dL_t / dh_k (Exponentially Decayed or Exploded)"]
-    end
+flowchart TD
+    L["dL_t / dh_t"] --> J["J_t = W_hh^T diag(1 - h_t^2)"]
+    J --> P["dL_t / dh_{t-1}"]
+    P --> K["Repeat J products back to k"]
+    K --> G["Vanishing or exploding gradient"]
 ```
 
 ---
@@ -169,14 +170,21 @@ This defines two distinct catastrophic failure modes analyzed by Pascanu, Mikolo
 | **$\gamma \rho(\mathbf{W}_{hh}) < 1$** | $\lim_{\tau \to \infty} \left\| \frac{\partial \mathbf{h}_t}{\partial \mathbf{h}_{t-\tau}} \right\| = 0$ | **Vanishing Gradient:** Error signals from step $t$ decay exponentially to zero as they travel backward. Parameters cannot receive feedback from dependencies $> 10$ steps away. |
 | **$\gamma \rho(\mathbf{W}_{hh}) > 1$** (linear regime) | $\lim_{\tau \to \infty} \left\| \frac{\partial \mathbf{h}_t}{\partial \mathbf{h}_{t-\tau}} \right\| = \infty$ | **Exploding Gradient:** Gradients blow up exponentially to $\pm \infty$. Floating-point overflow produces `NaN` weights; parameter updates jump across loss valleys into high-error regions. |
 
+**Step 1: Spectral radius controls gradient scale**
+
+**Step 1: Identify vanishing and stable regimes**
+
 ```mermaid
 flowchart TD
-    subgraph SpectralBifurcation["Spectral Radius Bifurcation of W_hh"]
-        Rho["Spectral Radius: rho(W_hh)"]
-        Rho -->|"< 1.0"| Vanish["Vanishing Regime: Signal decays as O(rho^T) -> 0"]
-        Rho -->|"> 1.0 (unsaturated)"| Explode["Exploding Regime: Signal grows as O(rho^T) -> Infinity"]
-        Rho -->|"= 1.0 (Orthogonal)"| Stable["Critical Boundary: Stable Long-Term Memory"]
-    end
+    R["rho(W_hh) < 1"] --> V["Gradient decays as O(rho^T) to 0"]
+    S["rho(W_hh) = 1"] --> O["Orthogonal weights can preserve gradients"]
+```
+
+**Step 2: Detect the exploding regime**
+
+```mermaid
+flowchart TD
+    R["rho(W_hh) > 1"] --> E["Gradient grows as O(rho^T) to infinity"]
 ```
 
 ---
@@ -203,15 +211,14 @@ $$\frac{\mathbf{g}_{clipped}}{\|\mathbf{g}_{clipped}\|_2} = \frac{\mathbf{g}}{\|
 
 Norm clipping scales the magnitude of the step while preserving the exact directional trajectory of the steepest descent vector.
 
+**Step 1: Clip only oversized gradients**
+
 ```mermaid
-flowchart LR
-    subgraph NormClipping["Norm Clipping Geometry"]
-        direction LR
-        g_raw["Raw Gradient Vector g (||g|| = 450)"] --> Check{"||g|| > threshold (1.0)?"}
-        Check -->|Yes| Rescale["Scale: g * (threshold / ||g||)"]
-        Rescale --> g_safe["Clipped Gradient (||g_safe|| = 1.0, Direction Preserved)"]
-        Check -->|No| Pass["Keep Original g"]
-    end
+flowchart TD
+    G["Raw gradient g"] --> C{"||g|| > threshold?"}
+    C -->|Yes| R["g_safe = g * threshold / ||g||"]
+    C -->|No| P["Keep g unchanged"]
+    R --> O["Direction preserved"]
 ```
 
 ---
@@ -246,21 +253,20 @@ Calling `.detach()` strips the `grad_fn` pointer, freeing the backward computati
 **Date:** March 18, 2024  
 **Impact:** \$6,840,000 in liquidated futures contracts, automated risk trigger shutdown, 14 trading pairs disabled.
 
+**Step 1: Exploding gradients trigger unsafe trades**
+
 ```mermaid
 sequenceDiagram
-    participant Market as Exchange Tick Feed
-    participant Ingest as Redis Tick Buffer
-    participant Model as Vanilla RNN Volatility Model
-    participant Exec as High-Frequency Execution Broker
+    participant Feed as Tick Feed
+    participant RNN as Vanilla RNN
+    participant Broker
 
-    Market->>Ingest: VIX Spike (12,000 ticks/sec, extreme price delta)
-    Ingest->>Model: Process Tick Sequence (Window = 256)
-    Note over Model: Gradient explosion! ||g|| exceeds float32 max<br/>W_hh updated with NaN weights
-    Model-->>Model: Forward pass produces h_t = [NaN, NaN, ...]
-    Model-->>Exec: Logits = NaN -> Default Fallback = 0.0 Liquidity
-    Note over Exec: Circuit breaker interprets 0.0 as Market Collapse!<br/>Triggers emergency margin liquidation
-    Exec->>Market: DUMP 1,400 E-mini S&P Futures at Market Price
-    Market-->>Exec: Executed at deep slippage: -$6,840,000 Loss
+    Feed->>RNN: VIX spike at 12,000 ticks per second
+    Note over RNN: Gradient overflow writes NaN weights in W_hh
+    RNN-->>RNN: h_t and logits become NaN
+    RNN->>Broker: Fallback liquidity is zero
+    Broker->>Feed: Sell 1,400 futures at market
+    Feed-->>Broker: Deep slippage causes $6.84M loss
 ```
 
 ### 1. Root Cause Analysis (RCA)

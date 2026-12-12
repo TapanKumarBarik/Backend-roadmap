@@ -19,18 +19,19 @@ In early NLP pipelines, words were represented as **One-Hot Encoded Vectors** $\
 
 One-hot encoding destroys all semantic and syntactic geometry. It violates the **Distributional Hypothesis** formulated by linguist J.R. Firth (1957): *"You shall know a word by the company it keeps."*
 
+**Step 1: Sparse and global representations**
+
 ```mermaid
 flowchart TD
-    subgraph RepresentationParadigms["Evolution of Lexical Representations"]
-        direction TB
-        OneHot["One-Hot Vectors: High Dimensionality, Extreme Sparsity, Zero Semantic Geometry"]
-        SVD["LSA / SVD on Global Matrix: Global Co-occurrence, High Computational Complexity O(V^3)"]
-        W2V["Word2Vec (2013): Local Window, Skip-Gram with Negative Sampling (SGNS)"]
-        GloVe["GloVe (2014): Global Matrix Factorization + Local Window Log-Bilinear Fitting"]
-        FastText["FastText (2017): Subword Character n-Grams (Solves Morphology & OOV)"]
-        
-        OneHot --> SVD --> W2V --> GloVe --> FastText
-    end
+    O["One-hot<br/>sparse, no geometry"] --> L["LSA / SVD<br/>global counts"]
+```
+
+**Step 2: Dense word representations**
+
+```mermaid
+flowchart TD
+    W["Word2Vec<br/>local window"] --> G["GloVe<br/>global counts plus local fit"]
+    G --> F["FastText<br/>subword n-grams"]
 ```
 
 Between 2013 and 2017, the deep learning community engineered three fundamental distributed representation algorithms:
@@ -48,17 +49,21 @@ Let a corpus be represented as a sequence of words $(w_1, w_2, \dots, w_T) \in \
 
 $$\mathcal{L}_{SG} = \frac{1}{T} \sum_{t=1}^T \sum_{-c \le j \le c, j \neq 0} \log P(w_{t+j} \mid w_t)$$
 
+**Step 1: Look up a center-word embedding**
+
 ```mermaid
-flowchart LR
-    subgraph SkipGramFlow["Skip-Gram Architecture"]
-        CenterWord["Center Word: w_t"] --> Lookup["Center Embedding Matrix U"]
-        Lookup --> u_wt["Vector: u_{w_t}"]
-        u_wt --> SoftmaxLayer["Dot Products with Context Matrix V"]
-        SoftmaxLayer --> Context1["Predict: w_{t-1}"]
-        SoftmaxLayer --> Context2["Predict: w_{t+1}"]
-        SoftmaxLayer --> Context3["Predict: w_{t-2}"]
-        SoftmaxLayer --> Context4["Predict: w_{t+2}"]
-    end
+flowchart TD
+    W["Center word w_t"] --> U["Input matrix U"]
+    U --> E["Center vector u_wt"]
+    E --> V["Context matrix V"]
+```
+
+**Step 2: Score surrounding context words**
+
+```mermaid
+flowchart TD
+    V["Dot products with context vectors"] --> P["Predict w_t-2, w_t-1"]
+    V --> N["Predict w_t+1, w_t+2"]
 ```
 
 Every word $w \in \mathcal{V}$ is assigned two distinct representations:
@@ -127,13 +132,20 @@ Word2Vec relies exclusively on local sliding windows, discarding global corpus c
 
 Pennington, Socher, and Manning (Stanford, 2014) resolved this with **GloVe (Global Vectors)**.
 
+**Step 1: Compare co-occurrence probabilities**
+
 ```mermaid
 flowchart TD
-    subgraph GloVePhilosophy["GloVe Theoretical Formulation"]
-        Counts["Global Co-occurrence Matrix X_{ij}"] --> Ratios["Co-occurrence Probability Ratios: P(k|i) / P(k|j)"]
-        Ratios --> LogLinear["Log-Bilinear Relationship: w_i^T w_k - w_j^T w_k = log(P_ik / P_jk)"]
-        LogLinear --> Objective["Weighted Least Squares Objective J with Soft Clamping f(X_{ij})"]
-    end
+    X["Global counts X_ij"] --> P["Ratios P(k|i) / P(k|j)"]
+```
+
+**Step 2: Fit log counts with weighted least squares**
+
+```mermaid
+flowchart TD
+    P["Probability ratio"] --> L["w_i^T w_k - w_j^T w_k = log ratio"]
+    L --> J["Weighted least squares J"]
+    J --> F["f(X) clamps frequent counts"]
 ```
 
 ### 2.1 Derivation from Co-Occurrence Ratios
@@ -176,13 +188,12 @@ $$f(X) = \begin{cases} \left(\frac{X}{x_{max}}\right)^\alpha & \text{if } X < x_
 
 Standard production hyperparameters: $x_{max} = 100$, $\alpha = 0.75$.
 
+**Step 1: GloVe softly clamps co-occurrence weights**
+
 ```mermaid
-flowchart LR
-    subgraph WeightingGraph["GloVe Weighting Function f(X)"]
-        direction LR
-        X0["X = 0 -> f(X) = 0 (Zero Error Weight for Co-occurrence 0)"] --> X50["X = 50 -> f(X) ~ 0.59"]
-        X50 --> X100["X >= 100 -> f(X) = 1.0 (Strictly Clamped Upper Bound)"]
-    end
+flowchart TD
+    A["X = 0<br/>f(X) = 0"] --> B["X = 50<br/>f(X) about 0.59"]
+    B --> C["X >= 100<br/>f(X) = 1"]
 ```
 
 ---
@@ -218,15 +229,21 @@ The set of all possible character 3-grams, 4-grams, 5-grams, and 6-grams exceeds
 
 $$\text{hash}(g) \pmod K$$
 
+**Step 1: Extract and hash character n-grams**
+
 ```mermaid
 flowchart TD
-    subgraph FastTextLookup["FastText Subword Aggregation"]
-        Word["Input Word: 'unbreakable'"] --> Extract["Extract 3..6-grams: 'un', 'unb', 'brea', ..."]
-        Extract --> Hash["Hash Modulo K (e.g., 2,000,000 slots)"]
-        Hash --> EmbedTable["Embedding Table (2,000,000 x 300)"]
-        EmbedTable --> VectorSum["Vector Sum: sum(z_g)"]
-        VectorSum --> FinalVector["Dense Word Representation u_w (Even for Unknown Words!)"]
-    end
+    W["Word: unbreakable"] --> N["Extract 3- to 6-grams"]
+    N --> H["Hash modulo K<br/>K about 2,000,000"]
+```
+
+**Step 2: Sum subword vectors for any word**
+
+```mermaid
+flowchart TD
+    H["Hashed n-gram IDs"] --> E["Embedding table<br/>K x 300"]
+    E --> S["Sum z_g"]
+    S --> U["Dense u_w<br/>including OOV words"]
 ```
 
 If an unseen word arrives at inference time (*"unhappification"*), FastText extracts its subwords (*"un"*, *"happi"*, *"fication"*), retrieves their vectors from the hash table, and sums them. The resulting vector immediately lands in the correct semantic neighborhood!
@@ -241,21 +258,20 @@ If an unseen word arrives at inference time (*"unhappification"*), FastText extr
 **Date:** November 24, 2023 (Black Friday)  
 **Impact:** \$2,400,000 in lost gross merchandise value (GMV), 340,000 empty or irrelevant search results, $18\%$ surge in search bounce rates.
 
+**Step 1: OOV words collapse a search query**
+
 ```mermaid
 sequenceDiagram
-    participant User as Online Shopper
-    participant SearchAPI as Search Gateway API
-    participant VectorEngine as Elastic/Milvus KNN Service
-    participant Embedder as Word2Vec Embedding Model
+    participant Shopper
+    participant Embedder as Word2Vec
+    participant Search as KNN Search
 
-    User->>SearchAPI: Query: "Lululemon Align Leggings"
-    SearchAPI->>Embedder: Vectorize Query String
-    Note over Embedder: Word2Vec table missing "Lululemon"!<br/>Fallback returns zero vector: [0.0, 0.0, ... 0.0]
-    Embedder-->>VectorEngine: KNN Search with Vector [0, 0, ..., 0]
-    Note over VectorEngine: Cosine similarity with 0 is undefined / NaN!<br/>Falls back to random L2 distance near origin
-    VectorEngine-->>SearchAPI: Top Results: [Industrial Bolts, Plastic Buckets]
-    SearchAPI-->>User: Display irrelevant clearance hardware
-    User->>User: Abandons cart and exits site
+    Shopper->>Embedder: Query includes Lululemon
+    Note over Embedder: Missing token maps to zero vector
+    Embedder->>Search: Search with zero vector
+    Note over Search: Cosine similarity is undefined
+    Search-->>Shopper: Irrelevant hardware results
+    Note over Shopper: Abandons the cart
 ```
 
 ### 1. Root Cause Analysis (RCA)

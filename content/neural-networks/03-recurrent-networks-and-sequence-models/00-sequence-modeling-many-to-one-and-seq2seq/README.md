@@ -17,18 +17,23 @@ Real-world observations exhibit **temporal, spatial, and structural dependencies
 2. The conditional probability distribution of the token or event at timestamp $t$ depends intrinsically on the historical prefix $(\mathbf{x}_1, \dots, \mathbf{x}_{t-1})$.
 3. Statistical parameters must be shared invariant across temporal positions; learning position-specific linear weights destroys translation invariance and explodes parameter scale.
 
+**Step 1: Map the sequence task**
+
 ```mermaid
 flowchart TD
-    subgraph Topologies["Canonical Sequence Topologies"]
-        direction TB
-        O2M["One-to-Many (Image Captioning, TTS)"]
-        M2O["Many-to-One (Sentiment, Risk Scoring)"]
-        M2M_Sync["Many-to-Many Synced (NER, Token Tagging)"]
-        M2M_Async["Many-to-Many Seq2Seq (Translation, ASR)"]
-    end
-    Topologies --> Ingestion["Sequence Batching Engine"]
-    Ingestion --> Ragged["Ragged Batches: Variable Lengths"]
-    Ragged --> Solution["Padding, Attention Masking, PackedSequence"]
+    X["Input sequence X"] --> T["Choose mapping"]
+    T --> O["One-to-many<br/>caption or audio"]
+    T --> M["Many-to-one<br/>sequence to label"]
+    T --> S["Many-to-many<br/>tagging or Seq2Seq"]
+```
+
+**Step 2: Batch variable-length sequences**
+
+```mermaid
+flowchart TD
+    X["Variable-length sequences"] --> R["Ragged batch"]
+    R --> P["Pad and mask"]
+    R --> Q["PackedSequence"]
 ```
 
 Production systems must bridge the gap between mathematical sequences of variable length $T^{(i)}$ and SIMD/SIMT tensor hardware (NVIDIA GPUs, Google TPUs) that mandates rectangular dense memory buffers. Failure to handle padding, masking, causal bounds, and memory layout leads to subtle bugs: catastrophic silent attention leakage, numerical instability, or millions of dollars in compute waste due to zero-token padding overhead.
@@ -65,36 +70,39 @@ The recursive transformation $\psi$ compresses arbitrary-length history $\mathbf
 
 Every sequence modeling problem encountered in production falls into one of four topological mappings:
 
-```mermaid
-flowchart LR
-    subgraph O2M["1. One-to-Many"]
-        x1["x"] --> h1_1["h1"] --> y1_1["y1"]
-        h1_1 --> h1_2["h2"] --> y1_2["y2"]
-        h1_2 --> h1_3["h3"] --> y1_3["y3"]
-    end
-    subgraph M2O["2. Many-to-One"]
-        x2_1["x1"] --> h2_1["h1"]
-        x2_2["x2"] --> h2_2["h2"]
-        x2_3["x3"] --> h2_3["h3"]
-        h2_1 --> h2_2 --> h2_3 --> y2["y"]
-    end
-```
+**Step 1: One input generates a sequence**
 
 ```mermaid
-flowchart LR
-    subgraph M2M_Sync["3. Many-to-Many (Synced)"]
-        x3_1["x1"] --> h3_1["h1"] --> y3_1["y1"]
-        x3_2["x2"] --> h3_2["h2"] --> y3_2["y2"]
-        x3_3["x3"] --> h3_3["h3"] --> y3_3["y3"]
-        h3_1 --> h3_2 --> h3_3
-    end
-    subgraph M2M_Async["4. Many-to-Many (Seq2Seq)"]
-        x4_1["x1"] --> e1["enc1"]
-        x4_2["x2"] --> e2["enc2"]
-        e1 --> e2 --> ctx["Context Vector c"]
-        ctx --> d1["dec1"] --> y4_1["y1"]
-        d1 --> d2["dec2"] --> y4_2["y2"]
-    end
+flowchart TD
+    X["Static input x"] --> H0["Initialize h0 = f_init(x)"]
+    H0 --> H["Shared recurrent steps h1 to h2 to h3"]
+    H --> Y["Outputs y1, y2, y3"]
+```
+
+**Step 2: A sequence maps to one output**
+
+```mermaid
+flowchart TD
+    X["Inputs x1, x2, x3"] --> H["Shared recurrence h1 to h2 to h3"]
+    H --> P["Terminal or pooled state"]
+    P --> Y["One output y"]
+```
+
+**Step 1: Synchronized many-to-many outputs**
+
+```mermaid
+flowchart TD
+    X["x1, x2, x3"] --> H["Causal or bidirectional states<br/>h1, h2, h3"]
+    H --> Y["Aligned y1, y2, y3"]
+```
+
+**Step 2: Asynchronous encoder-decoder outputs**
+
+```mermaid
+flowchart TD
+    X["Source x1, x2, ..."] --> E["Encoder states"]
+    E --> C["Context c or attention"]
+    C --> D["Decoder y1, y2, ..."]
 ```
 
 #### Topology 1: One-to-Many (Static Input $\to$ Dynamic Sequence)
@@ -188,15 +196,13 @@ sorted_indices:       [ 0, 1, 2 ]
 unsorted_indices:     [ 0, 1, 2 ]
 ```
 
+**Step 1: Pack only valid time steps**
+
 ```mermaid
 flowchart TD
-    subgraph PackedMemory["PackedSequence Internal Memory Layout"]
-        Step1["Step 1: Sort sequences descending by length: L_0 >= L_1 >= ... >= L_{B-1}"]
-        Step2["Step 2: Transpose into time-major slices"]
-        Step3["Step 3: Flatten active non-padded tokens into contiguous 1D buffer"]
-        Step4["Step 4: Vectorize batch_sizes array indicating active threads per step"]
-        Step1 --> Step2 --> Step3 --> Step4
-    end
+    A["Sort by length<br/>L0 >= ... >= L_{B-1}"] --> B["Transpose to time-major"]
+    B --> C["Flatten active tokens"]
+    C --> D["batch_sizes[t]<br/>counts active sequences"]
 ```
 
 By unrolling the recurrence over `batch_sizes[t]`, the CUDA kernel launches matrix multiplications with dynamically decreasing batch dimensions:
@@ -217,21 +223,20 @@ Total matrix operations execute over exactly $\sum L_i = 7$ tokens instead of $B
 **Date:** October 14, 2024  
 **Impact:** \$4,200,000 in blocked legitimate corporate transactions, 18,400 user transaction failures, 4-hour SLA breach, merchant chargeback penalties.
 
+**Step 1: Padding corrupts sequence scores**
+
 ```mermaid
 sequenceDiagram
-    participant Client as Merchant API
-    participant Ingest as Gateway Ingest
-    participant FraudService as PyTorch Inference Engine
-    participant DB as Redis Risk Cache
+    participant Merchant
+    participant Model as Fraud Model
+    participant Cache as Risk Cache
 
-    Client->>Ingest: POST /v2/charge (100 Transactions)
-    Ingest->>FraudService: Predict Fraud Probability (Batch Size 128)
-    Note over FraudService: Sequence length mismatch!<br/>T_max=120, Batch padded with 0
-    Note over FraudService: Hidden state runs through 115 zeros!<br/>Final h_T corrupted by tanh(bias)
-    FraudService-->>FraudService: Output Score = 0.9998 (Fraud False Positive)
-    FraudService->>DB: Cache Risk Score: DECLINE
-    FraudService-->>Ingest: Status: 403 TRANSACTION_DECLINED_FRAUD
-    Ingest-->>Client: HTTP 403 Payment Denied
+    Merchant->>Model: Gateway sends 100 charges
+    Note over Model: Batch 128 padded to T=120
+    Note over Model: Short histories run through 115 PAD zeros
+    Model-->>Model: Corrupted h_T yields score 0.9998
+    Model->>Cache: Store false decline
+    Model-->>Merchant: Gateway returns HTTP 403
 ```
 
 ### 1. Root Cause Analysis (RCA)
@@ -276,16 +281,22 @@ Bucket 1: [len 12, len 14, len 18, len 22]  --> Padded to 22  (Waste: 8%)
 Bucket 2: [len 110, len 112, len 115, len 120] --> Padded to 120 (Waste: 3%)
 ```
 
+**Step 1: Bucket sequences by length**
+
 ```mermaid
 flowchart TD
-    Dataset["Raw Sequences (Lengths 1 to 512)"] --> Cluster["Sort / Bucket by Length (K Buckets)"]
-    Cluster --> Sampler["DynamicBatchSampler (Max Tokens per Batch)"]
-    Sampler --> B1["Batch 1: Small Sequences (e.g., 64 items x len 16)"]
-    Sampler --> B2["Batch 2: Medium Sequences (e.g., 16 items x len 64)"]
-    Sampler --> B3["Batch 3: Long Sequences (e.g., 2 items x len 512)"]
-    B1 --> GPU["SIMD/SIMT Tensor Core Allocation (Uniform Shape, ~0% Waste)"]
-    B2 --> GPU
-    B3 --> GPU
+    A["Raw lengths 1 to 512"] --> B["Sort into K buckets"]
+    B --> C["Dynamic sampler<br/>max tokens per batch"]
+```
+
+**Step 2: Batch similar lengths efficiently**
+
+```mermaid
+flowchart TD
+    A["Small: 64 x 16"] --> G["Uniform-shape GPU batches"]
+    B["Medium: 16 x 64"] --> G
+    C["Long: 2 x 512"] --> G
+    G --> W["Near-zero padding waste"]
 ```
 
 ---

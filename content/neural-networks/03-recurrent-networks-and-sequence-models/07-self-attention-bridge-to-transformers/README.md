@@ -12,18 +12,18 @@ This module is part of [Track 03: Recurrent Networks & Sequence Models](../READM
 
 For over three decades, recurrent neural architectures (RNNs, LSTMs, GRUs) stood as the undisputed foundational paradigm of temporal modeling. Even when augmented with Bahdanau and Luong attention (Module 06), the attention mechanism was treated merely as an **auxiliary bridge**—a subordinate routing module sitting atop a sequential recurrent backbone:
 
+**Step 1: Add attention to a recurrent backbone**
+
 ```mermaid
-flowchart LR
-    subgraph RecurrentAttention["Pre-2017: Attention as an Auxiliary Plugin"]
-        direction TB
-        RNN_Stack["Recurrent Backbone: O(T) Sequential Step-by-Step Execution"]
-        RNN_Stack --> Attn_Plugin["Attention Plugin: Dynamic Routing Between Hidden States"]
-    end
-    subgraph SelfAttentionPure["Post-2017: Attention is All You Need"]
-        direction TB
-        Pure_Attn["Self-Attention: O(1) Parallel Multi-Head Graph Routing (No Recurrence!)"]
-    end
-    RecurrentAttention -->|"Ablate the Recurrent Engine!"| SelfAttentionPure
+flowchart TD
+    R["RNN backbone<br/>O(T) sequential steps"] --> A["Attention routes between hidden states"]
+```
+
+**Step 2: Replace recurrence with self-attention**
+
+```mermaid
+flowchart TD
+    S["Self-attention<br/>parallel multi-head routing"] --> P["No recurrence<br/>O(1) sequential depth"]
 ```
 
 In 2017, Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez, Łukasz Kaiser, and Illia Polosukhin (Google Brain & Google Research) posed a profound theoretical question:
@@ -49,20 +49,24 @@ In **Self-Attention**, every token in a single sequence simultaneously plays all
 - **Key ($\mathbf{k}_j \in \mathbb{R}^{d_k}$):** The indexing label advertised by token $j$ (*"What information do I possess?"*).
 - **Value ($\mathbf{v}_j \in \mathbb{R}^{d_v}$):** The actual substantive feature payload delivered by token $j$ if its key matches the query.
 
+**Step 1: Project tokens and calculate scaled scores**
+
 ```mermaid
 flowchart TD
-    subgraph QKVProjections["Linear Projections into Query, Key, Value Spaces"]
-        direction TB
-        X["Input Sequence Matrix X in R^{T x d_model}"]
-        X --> WQ["x W_Q -> Queries Q in R^{T x d_k}"]
-        X --> WK["x W_K -> Keys K in R^{T x d_k}"]
-        X --> WV["x W_V -> Values V in R^{T x d_v}"]
-        
-        WQ & WK --> Dot["Batch Matrix Mult: Q K^T / sqrt(d_k)"]
-        Dot --> Softmax["Softmax along Columns"]
-        Softmax --> AttnWeights["Attention Distribution Matrix A in R^{T x T}"]
-        AttnWeights & WV --> ContextOut["Batch Matrix Mult: A V -> Output Representation in R^{T x d_v}"]
-    end
+    X["Input X: T x d_model"] --> Q["Q = X W_Q"]
+    X --> K["K = X W_K"]
+    X --> V["V = X W_V"]
+    Q --> S["Scores = Q K^T / sqrt(d_k)"]
+    K --> S
+```
+
+**Step 2: Normalize scores and mix values**
+
+```mermaid
+flowchart TD
+    S["Scaled scores"] --> A["A = softmax(scores)"]
+    A --> O["Output = A V"]
+    V["Values V"] --> O
 ```
 
 Let an input sequence of $T$ token representations be packed into a dense matrix $\mathbf{X} \in \mathbb{R}^{T \times d_{model}}$.  
@@ -114,17 +118,22 @@ As the projection dimension $d_k$ grows large (e.g., $d_k = 64$ or $128$ in mode
   $$\frac{\partial \text{Softmax}(\mathbf{z})_i}{\partial z_j} = \text{Softmax}(\mathbf{z})_i (\delta_{ij} - \text{Softmax}(\mathbf{z})_j)$$
   When $\text{Softmax}(\mathbf{z})_i \approx 1$ or $0$, the derivative evaluates to **identically zero**!
 
+**Step 1: Unscaled dot products grow with dimension**
+
 ```mermaid
-flowchart LR
-    subgraph ScalingEffect["The Necessity of the Sqrt(d_k) Normalizer"]
-        direction LR
-        LargeD["Large d_k (e.g. 128)"] --> ExplodeScore["Dot Product Var = 128 (StdDev ~ 11.3)"]
-        ExplodeScore --> SaturatedSoftmax["Softmax Saturates into Delta Function"]
-        SaturatedSoftmax --> VanishedGrad["Softmax Derivative -> 0 (Vanishing Gradient Collapse!)"]
-        
-        ExplodeScore -->|"Divide by sqrt(d_k)"| NormalizedScore["Scaled Score Var = 1.0"]
-        NormalizedScore --> ActiveSoftmax["Softmax Operates in Linear Sensitive Gradient Regime"]
-    end
+flowchart TD
+    D["d_k = 128"] --> V["Var(Q K^T) = 128"]
+    V --> S["Softmax saturates"]
+    S --> G["Gradient approaches zero"]
+```
+
+**Step 2: Scaling restores a useful range**
+
+```mermaid
+flowchart TD
+    Q["Q K^T"] --> N["Divide by sqrt(d_k)"]
+    N --> V["Scaled variance = 1"]
+    V --> S["Softmax retains gradient sensitivity"]
 ```
 
 By dividing by $\sqrt{d_k}$:
@@ -149,23 +158,21 @@ The token *"it"* must simultaneously resolve:
 
 A single Softmax head cannot focus on three distinct, distant tokens simultaneously without diluting its probability mass.
 
+**Step 1: Compute attention independently in each head**
+
 ```mermaid
 flowchart TD
-    subgraph MultiHeadStructure["Multi-Head Attention Pipeline (h Heads)"]
-        InputQ["Q"] & InputK["K"] & InputV["V"]
-        
-        InputQ --> WQ1["W_Q^1"] & WQ2["W_Q^2"] & WQh["W_Q^h"]
-        InputK --> WK1["W_K^1"] & WK2["W_K^2"] & WKh["W_K^h"]
-        InputV --> WV1["W_V^1"] & WV2["W_V^2"] & WVh["W_V^h"]
-        
-        WQ1 & WK1 & WV1 --> Head1["Head 1: Attention(Q_1, K_1, V_1)"]
-        WQ2 & WK2 & WV2 --> Head2["Head 2: Attention(Q_2, K_2, V_2)"]
-        WQh & WKh & WVh --> Headh["Head h: Attention(Q_h, K_h, V_h)"]
-        
-        Head1 & Head2 & Headh --> Concat["Concatenation: [head_1; head_2; ...; head_h]"]
-        Concat --> WO["Final Linear Projection W_O"]
-        WO --> FinalMHA["Multi-Head Output in R^{T x d_model}"]
-    end
+    Q["Q, K, V"] --> P["Per-head projections W_Q^i, W_K^i, W_V^i"]
+    P --> H["head_i = Attention(Q_i, K_i, V_i)<br/>for i = 1 ... h"]
+```
+
+**Step 2: Concatenate heads and project the output**
+
+```mermaid
+flowchart TD
+    H["head_1 ... head_h"] --> C["Concatenate heads"]
+    C --> O["Multiply by W_O"]
+    O --> Y["Output: T x d_model"]
 ```
 
 **Multi-Head Attention** projects Queries, Keys, and Values $h$ times with distinct learned linear projections to lower dimensions $d_k = d_{model} / h$:
@@ -255,20 +262,19 @@ The rotation matrix depends strictly on the relative distance $k$, not the absol
 **Date:** May 19, 2024  
 **Impact:** \$1,340,000 in unrecoverable cloud compute spend, 14 days of idle cluster time across 256 NVIDIA H100 GPUs, 3-month product launch delay.
 
+**Step 1: Missing scaling stalls distributed training**
+
 ```mermaid
 sequenceDiagram
-    participant Scheduler as Slurm GPU Cluster Master
-    participant Worker as 256x H100 Training Nodes
-    participant Kernel as Custom FlashAttention Kernel
-    participant LossTracker as WandB Telemetry Logger
+    participant Scheduler
+    participant Kernel as Attention Kernel
+    participant Logger as Loss Logger
 
-    Scheduler->>Worker: Launch Distributed Pre-Training (Batch 2048, Seq 8192)
-    Worker->>Kernel: Execute Scaled Dot-Product Attention
-    Note over Kernel: Custom CUDA engineer omitted sqrt(d_k) scaling!<br/>Scores computed as Q * K^T with d_k = 128
-    Note over Kernel: Dot product variance = 128! Max score = +86.4<br/>Softmax saturates to 1.0 (Gradient evaluates to 0.0)
-    Kernel-->>Worker: Forward pass succeeds, but backward gradient is ZERO!
-    Worker->>LossTracker: Log Perplexity: Plateaus at 84,200.0 (Zero Learning)
-    Note over Scheduler: 14 days elapsed before team inspected telemetry!<br/>$1,340,000 in cloud compute completely wasted.
+    Scheduler->>Kernel: Train with batch 2048 and sequence 8192
+    Note over Kernel: Missing sqrt(d_k), d_k=128, max score +86.4
+    Note over Kernel: Softmax saturates and gradients become zero
+    Kernel->>Logger: Perplexity stays at 84,200
+    Note over Logger: Fourteen days waste $1.34M compute
 ```
 
 ### 1. Root Cause Analysis (RCA)
