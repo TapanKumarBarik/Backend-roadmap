@@ -27,25 +27,44 @@ In November 2024, a major security robotics enterprise deployed an upgraded pede
 
 #### Timeline of Failure
 
+**Step 1: Unstructured pruning passes tests but regresses on edge hardware**
+
 ```mermaid
 sequenceDiagram
-    participant Eng as Optimization Pipeline
-    participant CI as CI/CD Automated Test
-    participant Drone as Fleet Drones (ARM SoC)
-    participant Cloud as Fleet Management Telemetry
+    participant Eng as Optimization team
+    participant CI as CI tests
+    participant Drone as 80,000 edge drones
+    Note over Eng,CI: Apply 80% unstructured magnitude pruning
+    Eng->>CI: FLOPs -80% and CSR size 240 MB to 48 MB
+    CI-->>Eng: Accuracy drop only 0.1%
+    Eng->>Drone: Release firmware v3.8
+    Drone->>Drone: Run PyTorch CSR GEMM on ARM SoCs
+    Note over CI,Drone: Non-coalesced pointer lookups
+    Note over CI,Drone: Test approved release without target-device latency checks
+```
 
-    Note over Eng,CI: Pipeline applies 80% Unstructured Magnitude Pruning
-    Eng->>CI: Theoretical Validation: FLOPs reduced by 80%, Size 240MB -> 48MB (Sparse CSR)
-    CI-->>Eng: Top-1 Accuracy drop: -0.1% (Approved for Release v3.8)
-    Eng->>Drone: OTA Firmware Update broadcast to 80,000 drones
-    Note over Drone: Drones boot v3.8 running PyTorch Sparse CSR Kernels
-    Drone->>Drone: Sparse GEMM executes via non-coalesced pointer lookups
-    Note over Drone: Cache Hit Rate plummets from 92% to 28% (Cache Thrashing)
-    Drone->>Drone: Inference latency regresses from 14.2 ms to 38.6 ms! (171% slower)
-    Drone->>Drone: CPU utilization pinned at 100% -- Power consumption doubles
-    Note over Drone,Cloud: Drone batteries deplete in 42 minutes instead of 3.5 hours
-    Drone-->>Cloud: 14,000 drones enter Emergency Land state due to low battery
-    Cloud-->>Eng: Critical Severity-1 Outage: Physical asset recovery initiated
+**Step 2: Irregular memory access drains batteries and forces recovery**
+
+```mermaid
+sequenceDiagram
+    participant Drone as Edge drones
+    participant Cloud as Fleet telemetry
+    participant Eng as Optimization team
+    Drone->>Drone: Cache hit rate falls from 92% to 28%
+    Drone->>Drone: Latency rises from 14.2 ms to 38.6 ms
+    Drone->>Drone: CPU reaches 100% and power doubles
+```
+
+**Step 3: Fleet telemetry triggers emergency recovery**
+
+```mermaid
+sequenceDiagram
+    participant Drone as Edge drones
+    participant Cloud as Fleet telemetry
+    participant Eng as Optimization team
+    Note over Drone,Cloud: Battery lasts 42 minutes instead of 3.5 hours
+    Drone-->>Cloud: 14,000 drones enter emergency land
+    Cloud-->>Eng: Severity-1 outage and asset recovery
 ```
 
 #### Incident Diagnostics & Root Cause Analysis
@@ -96,20 +115,30 @@ Where $\kappa \in (0, 1)$ is the target sparsity ratio, and $\|M\|_0 = \sum_{i, 
 
 ### 2. Unstructured Magnitude Pruning vs Structured Channel Pruning
 
+**Step 1: Unstructured pruning zeros individual weights**
+
 ```mermaid
 flowchart TD
-    subgraph Unstructured["Unstructured Pruning (Fine-Grained Sparsity)"]
-        U_Mat["Dense Weight Matrix [4x4]"] --> U_Mask["Random Elementwise Zeroing"]
-        U_Mask --> U_Sparse["Scattered Zeros (Sparse Formats: CSR, COO)"]
-        U_Sparse --> U_Cons["Cons: Irregular memory access, zero speedup on dense SIMD/Tensor Cores"]
-    end
+    Dense["Dense weights [4×4]"] --> Prune["Zero smallest individual magnitudes"]
+    Prune --> Sparse["Store scattered zeros as CSR or COO"]
+    Sparse --> Cost["Irregular access<br>No dense SIMD or Tensor Core speedup"]
+```
 
-    subgraph Structured["Structured Pruning (Coarse-Grained Channel/Filter Contraction)"]
-        S_Mat["Weight Tensor [C_out x C_in x K x K]"] --> S_Rank["Rank Entire Channels via L1/L2 Norm"]
-        S_Rank --> S_Drop["Physically Delete Lowest-Scoring Channels"]
-        S_Drop --> S_Contract["Physically Contracted Tensor [C'_out x C'_in x K x K]"]
-        S_Contract --> S_Pros["Pros: 100% contiguous dense GEMMs, direct latency & memory speedup on all hardware"]
-    end
+**Step 2: Structured pruning scores and removes whole channels**
+
+```mermaid
+flowchart TD
+    Tensor["Weight tensor [C_out × C_in × K × K]"] --> Rank["Rank channels by L1 or L2 norm"]
+    Rank --> Delete["Delete lowest-scoring channels"]
+```
+
+**Step 3: Contract the tensor to preserve dense hardware speed**
+
+```mermaid
+flowchart TD
+    Delete["Delete lowest-scoring channels"] --> Contract["Contract to [C'_out × C'_in × K × K]"]
+    Contract --> Benefit["Contiguous dense GEMMs"]
+    Benefit --> Result["Direct latency and memory gains on all hardware"]
 ```
 
 #### Analytical Breakdown of Sparsity Types
@@ -187,22 +216,29 @@ In small networks (e.g., LeNet on MNIST), winning tickets can be identified by p
 
 The universal solution is **Weight Rewinding to Step $k$**:
 
+**Step 1: Train a dense model and select a pruning mask**
+
 ```mermaid
 sequenceDiagram
-    participant Init as Init Step 0 (theta_0)
-    participant Early as Warmup Step k (theta_k)
-    participant Dense as Converged Step T (theta_T)
-    participant Prune as Mask Generator
-    participant Ticket as Winning Ticket Subnet
+    participant Init as Initialization
+    participant Dense as Dense model
+    participant Prune as Mask generator
+    Init->>Dense: Initialize weights theta_0
+    Dense->>Dense: Train k warmup steps such as k = 1000
+    Dense->>Dense: Save checkpoint theta_k
+    Dense->>Dense: Continue to convergence at step T
+    Dense->>Prune: Rank |theta_T| and mask lowest p percent
+```
 
-    Init->>Early: Train for k warmup steps (e.g. step k = 1000)
-    Note over Early: Checkpoint weights theta_k saved to disk
-    Early->>Dense: Continue training until convergence at step T
-    Dense->>Prune: Compute parameter magnitudes |theta_T|
-    Prune->>Prune: Zero lowest p% weights -> Generate Mask m
-    Prune->>Ticket: Apply mask m to checkpoint theta_k: m * theta_k (REWIND!)
-    Ticket->>Ticket: Train subnetwork from step k to T
-    Note over Ticket: Subnetwork matches or exceeds full dense accuracy at step T
+**Step 2: Rewind the mask to the early weights and retrain**
+
+```mermaid
+sequenceDiagram
+    participant Prune as Mask generator
+    participant Ticket as Winning ticket
+    Prune->>Ticket: Apply m to saved theta_k
+    Ticket->>Ticket: Train masked subnetwork from k to T
+    Note over Ticket: Match or exceed dense accuracy at step T
 ```
 
 #### The IMP with Rewinding Algorithm

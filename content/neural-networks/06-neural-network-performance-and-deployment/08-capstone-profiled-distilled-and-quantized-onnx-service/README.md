@@ -40,25 +40,46 @@ In November 2024, a leading global ad-tech exchange processed real-time ad biddi
 
 #### Timeline of Failure
 
+**Step 1: Synchronous inference blocks the async serving path**
+
 ```mermaid
 sequenceDiagram
-    participant Exchange as Ad Exchange (DSP Gateway)
-    participant Pod as 80 Serving Pods (FastAPI + Raw PyTorch)
-    participant Worker as CPython Worker Threads
-    participant GPU as NVIDIA A10G GPUs
+    participant Exchange as Ad exchange
+    participant Pod as FastAPI pod
+    participant Worker as Python workers
+    Note over Exchange,Pod: Traffic rises from 10,000 to 65,000 QPS
+    Exchange->>Pod: POST /v1/predict
+    Pod->>Worker: Run raw PyTorch in the event loop
+    Note over Pod,Worker: GIL contention stalls request handling
+    Worker->>Worker: Allocate tensors under burst traffic
+```
 
-    Note over Exchange,GPU: Black Friday Ad Volume: Traffic surges from 10k to 65k QPS
-    Exchange->>Pod: High-concurrency HTTP POST /v1/predict (65,000 QPS)
-    Note over Pod: Async FastAPI endpoint invokes raw PyTorch forward() directly in event loop!
-    Pod->>Worker: CPython Global Interpreter Lock (GIL) contention stalls event loop
-    Worker->>GPU: Python launches dozens of tiny un-fused PyTorch CUDA kernels
-    GPU->>GPU: Kernel launch queue fills -- GPU utilization hovers at 24% (CPU Starvation)
-    Note over Worker,GPU: PyTorch memory allocator triggers cudaMalloc under burst allocations
-    Worker-->>Worker: Worker thread blocks for 14.8 ms on CUDA stream synchronization
-    Pod-->>Exchange: HTTP Response returned after 24.6 ms (SLA was 10.0 ms)
-    Note over Exchange: 91.4% of bids rejected by Ad Exchange due to timeout (above 10ms)!
-    Note over Exchange,Pod: Ad impressions lost to competitors across entire Black Friday surge
-    Exchange-->>Pod: Gateway circuit breaker trips -- traffic blackholed for 3.5 hours
+**Step 2: Kernel launches and synchronization miss the latency SLA**
+
+```mermaid
+sequenceDiagram
+    participant Worker as Python worker
+    participant GPU as A10G GPU
+    participant Pod as FastAPI pod
+    Worker->>GPU: Launch dozens of unfused CUDA kernels
+    Note over GPU: Launch queue fills and utilization falls to 24%
+    GPU-->>Worker: cudaMalloc burst blocks on stream sync for 14.8 ms
+    Worker-->>Pod: Complete inference
+    Pod-->>Pod: Return after 24.6 ms against 10 ms SLA
+```
+
+**Step 3: Auction rejection triggers a prolonged circuit-breaker outage**
+
+```mermaid
+sequenceDiagram
+    participant Exchange as Ad exchange
+    participant Pod as Serving pods
+    participant Ops as Operations team
+    Pod-->>Exchange: Respond after the 10 ms timeout
+    Note over Exchange: Reject 91.4% of bids
+    Exchange->>Pod: Trip circuit breaker
+    Note over Exchange,Ops: Traffic is blackholed for 3.5 hours
+    Ops->>Pod: Replace raw PyTorch with async ONNX service
 ```
 
 #### Incident Diagnostics & Root Cause Analysis
@@ -98,12 +119,20 @@ sequenceDiagram
 
 The end-to-end performance improvement achieved by the capstone pipeline is multiplicative across four distinct architectural axes:
 
+**Step 1: Distill the teacher and quantize the compact student**
+
 ```mermaid
-flowchart LR
-    M0["Stage 0: Heavy FP32 Teacher"] -->|"1. Distillation"| M1["Stage 1: Compact Student (Architecture Compaction)"]
-    M1 -->|"2. INT8 Quantization"| M2["Stage 2: Quantized INT8 Student (Bitwidth Reduction)"]
-    M2 -->|"3. ONNX Compilation"| M3["Stage 3: Fused ONNX Engine (Graph Compilation)"]
-    M3 -->|"4. Async Serving"| M4["Stage 4: High-Concurrency Service (Systems Engineering)"]
+flowchart TD
+    Teacher["Stage 0: Heavy FP32 teacher"] -->|"1. Distillation"| Student["Stage 1: Compact student"]
+    Student -->|"2. INT8 quantization"| Quantized["Stage 2: Quantized student"]
+```
+
+**Step 2: Compile the graph and serve asynchronously**
+
+```mermaid
+flowchart TD
+    Quantized["Stage 2: Quantized INT8 student"] -->|"3. ONNX compilation"| Engine["Stage 3: Fused ONNX engine"]
+    Engine -->|"4. Async serving"| Service["Stage 4: High-concurrency service"]
 ```
 
 #### A. Total Parameter Compression Ratio ($C_{\text{total}}$)

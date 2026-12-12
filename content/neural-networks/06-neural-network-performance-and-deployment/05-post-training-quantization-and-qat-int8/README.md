@@ -29,24 +29,43 @@ In September 2024, a tier-1 e-commerce marketplace serving 45,000 queries per se
 
 #### Timeline of Failure
 
+**Step 1: Narrow synthetic calibration ships a static INT8 engine**
+
 ```mermaid
 sequenceDiagram
-    participant Eng as Optimization Team
-    participant Calib as PTQ Calibration Pipeline (100 synthetic queries)
-    participant Cluster as 500 Production Serving Nodes
-    participant User as Live E-Commerce Shoppers
+    participant Eng as Optimization team
+    participant Calib as PTQ calibration
+    participant Cluster as Serving cluster
+    Note over Eng,Calib: Calibrate on 100 synthetic catalog queries
+    Calib->>Calib: Max-min threshold is |x_max| = 6.2
+    Calib->>Cluster: Export INT8 engine with scale S = 0.0488
+    Note over Cluster: Release during Black Friday sale
+```
 
-    Note over Eng,Calib: Run Static PTQ Calibration using 100 random catalog queries
-    Calib->>Calib: Max-Min Observer sets Activation Clipping Threshold: |x_max| = 6.2
-    Calib->>Cluster: Export INT8 TensorRT Engine with static Scale S = 0.0488
-    Note over Cluster: Service deployed during "Black Friday" Flash Sale Launch
-    User->>Cluster: Massive surge of multi-keyword search queries (e.g. "4k oled 120hz tv")
-    Note over Cluster: Multi-head attention layer 11 develops extreme activation outliers (values up to 142.0)
-    Note over Cluster: Static INT8 threshold (6.2) aggressively clips 95.6% of outlier magnitude!
-    Cluster->>Cluster: Attention probabilities collapse to uniform noise across all candidates
-    Cluster-->>User: Search returns completely irrelevant products (e.g. socks for TV queries)
-    Note over User,Cluster: Conversion rate collapses by 84% across entire marketplace
-    Note over Eng,Cluster: 4 hours 15 minutes to diagnose, roll back, and restore FP16 cluster
+**Step 2: Real-query outliers saturate attention and hurt conversions**
+
+```mermaid
+sequenceDiagram
+    participant User as Shoppers
+    participant Cluster as Serving cluster
+    participant Eng as Optimization team
+    User->>Cluster: Search multi-keyword query such as 4K OLED 120Hz TV
+    Note over Cluster: Layer 11 activations reach 142
+    Cluster->>Cluster: Threshold 6.2 clips outlier magnitude by 95.6%
+    Cluster->>Cluster: Attention collapses to uniform noise
+    Cluster-->>User: Return irrelevant products
+    Note over User,Cluster: Marketplace conversion falls 84%
+```
+
+**Step 3: Roll back and restore the FP16 serving cluster**
+
+```mermaid
+sequenceDiagram
+    participant Cluster as INT8 serving cluster
+    participant Eng as Optimization team
+    Cluster-->>Eng: Report ranking failure
+    Eng->>Cluster: Roll back INT8 engine and restore FP16
+    Note over Cluster,Eng: Diagnosis and recovery take 4 hours 15 minutes
 ```
 
 #### Incident Diagnostics & Root Cause Analysis
@@ -110,23 +129,23 @@ Discrete INT8 Grid (q):
 
 ### 2. Symmetric vs Asymmetric Quantization
 
+**Step 1: Symmetric quantization centers the range on zero**
+
 ```mermaid
 flowchart TD
-    subgraph Symmetric["Symmetric Quantization (Z = 0)"]
-        S_Range["Real Range Symmetrized: [-R, +R] where R = max(|alpha|, |beta|)"]
-        S_Zero["Zero-Point strictly Z = 0"]
-        S_Scale["Scale S = R / 127"]
-        S_Math["Integer GEMM Math: Output = S_x * S_w * sum(q_x * q_w)"]
-        S_Benefit["Zero-point subtraction completely eliminated! Fastest hardware execution."]
-    end
+    Range["Symmetric real range [-R, +R]<br>R = max(|alpha|, |beta|)"] --> Zero["Zero-point Z = 0"]
+    Zero --> Scale["Scale S = R / 127"]
+    Scale --> GEMM["Output = S_x × S_w × sum(q_x × q_w)"]
+    GEMM --> Benefit["No zero-point subtraction<br>Fast hardware execution"]
+```
 
-    subgraph Asymmetric["Asymmetric Quantization (Z != 0)"]
-        A_Range["Real Range Arbitrary: [alpha, beta]"]
-        A_Zero["Zero-Point Z = round(-alpha / S) + q_min"]
-        A_Scale["Scale S = (beta - alpha) / 255"]
-        A_Math["Integer GEMM Math: Output = S_x * S_w * sum((q_x - Z_x)(q_w - Z_w))"]
-        A_Benefit["Preserves full 256 dynamic levels for skewed distributions (e.g. ReLU activations [0, beta])."]
-    end
+**Step 2: Asymmetric quantization preserves skewed ranges**
+
+```mermaid
+flowchart TD
+    Range["Real range [alpha, beta]"] --> Scale["S = (beta - alpha) / 255"]
+    Scale --> Zero["Z = round(-alpha / S) + q_min"]
+    Zero --> GEMM["Integer GEMM<br>sum((q_x - Z_x)(q_w - Z_w))<br>Preserves 256 levels for skewed ReLU"]
 ```
 
 #### Derivation of Asymmetric Quantization Parameters

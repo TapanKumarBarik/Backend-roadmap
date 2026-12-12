@@ -29,26 +29,47 @@ In October 2024, a leading AI research enterprise initiated a distributed pre-tr
 
 #### Timeline of Failure
 
+**Step 1: Trigger and detect FP16 overflow**
+
 ```mermaid
 sequenceDiagram
-    participant Orch as Training Orchestrator
-    participant Node0 as Rank 0 (Primary)
-    participant Worker as Ranks 1-2047 (Workers)
-    participant HBM as GPU HBM3 Memory
+    participant Orch as Orchestrator
+    participant Rank0 as Rank 0
+    participant Workers as Worker ranks
+    Note over Orch,Workers: Day 6 at step 42,100 with $1.42M spent
+    Orch->>Rank0: Start phase 2 scaling
+    Rank0->>Workers: Send micro-batch with fixed scale 65,536
+    Workers->>Workers: Run GEMMs on FP16 Tensor Cores
+    Workers->>Workers: Layer 48 softmax exceeds FP16 max 65,504
+    Note over Rank0,Workers: Scaled gradients overflow to Inf
+```
 
-    Note over Orch,Worker: Day 6 of Pre-Training (Step 42,100) -- Checkpoint Cost \$1.42M
-    Orch->>Node0: Broadcast Learning Rate Warmup & Phase 2 Scaling
-    Node0->>Worker: Distribute Micro-batch (FP16 Enabled, Fixed Scale 65536.0)
-    Worker->>HBM: Forward Pass (GEMMs executed on FP16 Tensor Cores)
-    Worker->>HBM: Attention Layer 48 Softmax Output exceeds Max Range
-    Note over Worker,HBM: Scaled Gradients exceed 65504.0 -> Overflow to Inf
-    Worker->>Worker: AllReduce gradients (Ring AllReduce contains Inf values)
-    Worker->>Node0: AdamW Optimizer Step with unvalidated Inf gradients
-    Node0->>HBM: Parameter Update: weights = weights - lr * Inf -> NaN
-    Note over Node0,Worker: NaNs silently infect LayerNorm and Self-Attention weights
-    Node0-->>Orch: Checkpoint written at Step 42,500 containing 98.4% NaN weights
-    Orch->>Orch: Loss telemetry script evaluates NaN as float('nan') -- Alert suppressed
-    Note over Orch,Worker: 6 days later: Engineers discover training loss has been NaN for 144 hours
+**Step 2: Propagate non-finite gradients into weights**
+
+```mermaid
+sequenceDiagram
+    participant Workers as Worker ranks
+    participant Rank0 as Rank 0
+    participant HBM as GPU memory
+    Workers->>Workers: Ring AllReduce includes Inf gradients
+    Workers->>Rank0: Send unvalidated gradients
+    Rank0->>HBM: AdamW update uses Inf
+    HBM->>HBM: Weights become NaN
+    Note over Rank0,HBM: NaNs spread to LayerNorm and attention weights
+```
+
+**Step 3: Missed alert preserves a corrupted checkpoint**
+
+```mermaid
+sequenceDiagram
+    participant Rank0 as Rank 0
+    participant Orch as Orchestrator
+    participant Telemetry as Loss telemetry
+    Rank0->>Orch: Save step 42,500 with 98.4% NaN weights
+    Orch->>Telemetry: Compare loss to alert threshold
+    Note over Telemetry: NaN > threshold is false
+    Telemetry-->>Orch: No alert for 144 hours
+    Note over Orch,Telemetry: Engineers discover failure after 6 days
 ```
 
 #### Incident Diagnostics & Root Cause Analysis
@@ -146,42 +167,50 @@ Bias = 127, Dynamic Range ~ 10^-38 to 10^38, Machine Epsilon ~ 7.81e-3
 
 AMP is not simply running all operations in half precision. Rather, it dynamically segments the computational directed acyclic graph (DAG) into safe operations, unsafe operations, and master copies.
 
+**Step 1: Keep master weights and optimizer state in FP32**
+
 ```mermaid
 flowchart TD
-    subgraph MasterStorage["FP32 Master Storage (CPU/GPU DRAM)"]
-        W32["Master Weights W (FP32)"]
-        OptState["Optimizer State (Moments m, v in FP32)"]
-    end
+    Storage["FP32 master weights W and optimizer moments m, v"] --> Cast["Autocast W to FP16 or BF16"]
+    Cast --> GEMM["GEMM or Conv2D on Tensor Cores"]
+    GEMM --> SafeOps["Softmax and normalization accumulate in FP32"]
+    SafeOps --> Loss["Compute loss in FP32"]
+```
 
-    subgraph ForwardPass["Autocast Forward Pass (Mixed Precision)"]
-        W16["Cast Weights W to FP16/BF16"]
-        GEMM["GEMM / Conv2D (FP16/BF16 Tensor Cores)"]
-        Softmax["Softmax / Normalization (Forced FP32 Accumulation)"]
-        Loss["Loss Calculation (FP32)"]
-    end
+**Step 2: Scale the loss and detect non-finite gradients**
 
-    subgraph BackwardPass["Backward Pass & Dynamic Scaling"]
-        ScaleLoss["Scaled Loss: L_s = S * L"]
-        GradCalc["Backprop Scaled Gradients: G_s = S * dL/dW (FP16/BF16)"]
-        CheckInf{"Any G_s contains Inf / NaN?"}
-        Unscale["Unscale Gradients: G = G_s / S (FP32)"]
-        Skip["Drop Step, Decrease Scale: S = S * alpha_down"]
-        OptStep["Optimizer Step: W32 = W32 - lr * Opt(G)"]
-        IncreaseScale["Every N Clean Steps: S = S * alpha_up"]
-    end
+```mermaid
+flowchart TD
+    Loss["FP32 loss L"] --> Scale["Scale loss: L_s = S × L"]
+    Scale --> Grad["Backpropagate scaled loss"]
+    Grad --> Result["FP16 or BF16 gradients<br>G_s = S × dL/dW"]
+```
 
-    W32 --> W16
-    W16 --> GEMM
-    GEMM --> Softmax
-    Softmax --> Loss
-    Loss --> ScaleLoss
-    ScaleLoss --> GradCalc
-    GradCalc --> CheckInf
-    CheckInf --"Yes (Overflow)"--> Skip
-    CheckInf --"No (Valid)"--> Unscale
-    Unscale --> OptStep
-    OptStep --> W32
-    OptStep --> IncreaseScale
+**Step 3: Skip updates when gradients contain non-finite values**
+
+```mermaid
+flowchart TD
+    Check{"Any gradient is Inf or NaN?"} -- "Yes" --> Skip["Skip optimizer step"]
+    Skip --> Down["Decrease scale by alpha_down"]
+    Check -- "No" --> Valid["Continue to unscale valid gradients"]
+```
+
+**Step 4: Unscale valid gradients and update FP32 weights**
+
+```mermaid
+flowchart TD
+    Valid["Non-finite check passed"] --> Unscale["Unscale in FP32: G = G_s / S"]
+    Unscale --> Update["Update master weights<br>W32 = W32 - lr × Opt(G)"]
+```
+
+**Step 5: Grow the scale after enough clean steps**
+
+```mermaid
+flowchart TD
+    Update["Successful optimizer step"] --> Count["Count clean steps"]
+    Count --> Clean{"N clean steps?"}
+    Clean -- "Yes" --> Up["Increase S by alpha_up"]
+    Clean -- "No" --> Keep["Keep current S"]
 ```
 
 #### Op-Type Classification in PyTorch AMP

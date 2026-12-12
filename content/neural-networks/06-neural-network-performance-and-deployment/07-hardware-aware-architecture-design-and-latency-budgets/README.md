@@ -31,27 +31,56 @@ In May 2024, a major telecommunications provider deployed a real-time deep reinf
 
 #### Timeline of Failure
 
+**Step 1: FLOP savings hide a memory-bound edge workload**
+
 ```mermaid
 sequenceDiagram
-    participant Arch as Architecture R&D Team
-    participant CI as CI Benchmark (Synthetic Batch 1)
-    participant Edge as 4,000 Cell Tower Edge Nodes
-    participant Net as Cellular Data Stream (Peak Traffic)
+    participant Arch as Architecture team
+    participant CI as Synthetic CI benchmark
+    participant Edge as 4,000 edge nodes
+    Arch->>CI: Replace ResNet with depthwise convolutions
+    Arch->>CI: Reduce FLOPs by 72% and parameters by 65%
+    CI-->>Arch: Single-sample latency is 2.8 ms
+    Arch->>Edge: Deploy firmware to all cell towers
+    Note over Arch,CI: Benchmark used synthetic batch size 1
+```
 
-    Note over Arch,CI: R&D replaces ResNet with MobileNet-style Depthwise Convolutions
-    Arch->>CI: Theoretical Validation: FLOPs reduced by 72%, Parameters down 65%
-    CI-->>Arch: Single-sample latency on dev-board: 2.8 ms (Approved for Release)
-    Arch->>Edge: Firmware update deployed across all 4,000 edge cell towers
-    Net->>Edge: Friday Evening Peak Traffic Surge (Poisson arrival rate lambda spikes)
-    Note over Edge: Batch size accumulates in queue under multi-flow packet bursts
-    Note over Edge: Depthwise separable kernels hit L2 cache thrashing & DRAM bandwidth limit
-    Edge->>Edge: Arithmetic Intensity I = 0.8 FLOPs/Byte (Hardware requires I_crit = 12.5)
-    Note over Edge: Memory bus pinned at 100% saturation -- CPU ALUs 85% idle!
-    Edge->>Edge: Inference execution time degrades from 2.8 ms to 9.4 ms!
-    Note over Edge: M/M/1 Queue enters unstable regime (rho = lambda * T_inf > 1.0)
-    Edge->>Edge: Memory packet queues overflow -- buffer drop rate hits 22.4%
-    Edge-->>Net: 8.5 million cellular dropped calls across nationwide network
-    Net-->>Arch: Critical Severity-0 Incident declared by telecom regulator
+**Step 2: Low intensity saturates memory and slows inference**
+
+```mermaid
+sequenceDiagram
+    participant Net as Traffic
+    participant Edge as Node
+    participant Arch as Team
+    Net->>Edge: Peak Poisson arrivals
+    Note over Edge: Depthwise kernels saturate DRAM
+    Edge->>Edge: I = 0.8 versus I_crit = 12.5
+    Note over Edge: Bus full and ALUs 85% idle
+    Edge->>Edge: Latency 2.8 ms to 9.4 ms
+```
+
+**Step 3: Queue utilization exceeds capacity**
+
+```mermaid
+sequenceDiagram
+    participant Net as Cellular traffic
+    participant Edge as Edge nodes
+    participant Arch as Architecture team
+    Note over Edge: M/M/1 rho = lambda × T_inf exceeds 1
+    Edge->>Edge: At lambda 320 and degraded mu 106, rho is 3.02
+```
+
+**Step 4: Buffer overflow causes a nationwide call outage**
+
+```mermaid
+sequenceDiagram
+    participant Edge as Edge nodes
+    participant Net as Cellular network
+    participant Arch as Architecture team
+    Edge->>Edge: Packet queues overflow
+    Note over Edge,Net: Buffer drop rate reaches 22.4%
+    Edge-->>Net: Drop 8.5 million cellular calls
+    Net-->>Arch: Regulator declares severity-0 incident
 ```
 
 #### Incident Diagnostics & Root Cause Analysis
@@ -226,14 +255,23 @@ Consider standard multi-head attention over sequence length $S$, batch size $B$,
 
 A production inference SLA is not a simple deterministic sum. Serving systems exhibit stochastic queueing delays under variable client request arrivals.
 
+**Step 1: Budget the inbound request path**
+
 ```mermaid
-flowchart LR
-    Client["Client Request"] -->|"Network (T_net)"| LoadBalancer["API Gateway / Queue"]
-    LoadBalancer -->|"Queueing Delay (T_queue)"| Worker["Inference Worker Pod"]
-    Worker -->|"Pre-process (T_pre)"| GPU["Accelerator"]
-    GPU -->|"Neural Inference (T_inf)"| GPU
-    GPU -->|"Post-process (T_post)"| Worker
-    Worker -->|"Network Return (T_net)"| Client
+flowchart TD
+    Client["Client request"] --> Inbound["Inbound network: T_net_in"]
+    Inbound --> Queue["Gateway queue: T_queue"]
+    Queue --> Worker["Worker preprocessing: T_pre"]
+    Worker --> GPU["Accelerator inference: T_inf"]
+```
+
+**Step 2: Budget the response path back to the client**
+
+```mermaid
+flowchart TD
+    GPU["Accelerator inference: T_inf"] --> Post["Worker postprocessing: T_post"]
+    Post --> Return["Outbound network: T_net_out"]
+    Return --> Client["Client response"]
 ```
 
 The total end-to-end response time $T_{\text{total}}$ is:

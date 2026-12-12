@@ -31,27 +31,43 @@ In July 2024, a major global payments fintech company sought to replace its clus
 
 #### Timeline of Failure
 
+**Step 1: Omitted temperature scaling weakens teacher supervision**
+
 ```mermaid
 sequenceDiagram
-    participant Pipeline as Distillation Training Job
-    participant CI as Evaluation Harness
-    participant Serving as CPU Production Endpoint
-    participant Payment as Live Payment Gateway
+    participant Job as Distillation job
+    participant CI as Evaluation harness
+    Note over Job: Configure T = 8 and alpha = 0.5
+    Job->>Job: Compute KL(p_T || p_S) without T squared
+    Note over Job: KD gradient shrinks by 1 / T² = 1 / 64
+    Job->>Job: Cross-entropy supplies 98.4% of gradient signal
+    Job->>CI: Report 94.2% accuracy on static synthetic data
+```
 
-    Note over Pipeline: Distillation configured with T = 8.0, alpha = 0.5
-    Note over Pipeline: BUG: Developer omitted T^2 gradient normalization factor!
-    Pipeline->>Pipeline: Compute KL Divergence Loss: L_kd = KL(p_T || p_S)
-    Note over Pipeline: Gradient magnitude of L_kd is attenuated by 1 / T^2 = 1 / 64!
-    Pipeline->>Pipeline: L_ce dominates gradients (98.4% of total gradient signal)
-    Pipeline->>CI: Student achieves 94.2% test accuracy on synthetic static dataset
-    CI->>Serving: Deploy Student Model to 200 CPU worker pods
-    Payment->>Serving: Ingest 40,000 live payment transactions per second
-    Note over Serving: Student receives subtle out-of-distribution fraud vectors
-    Note over Serving: Student has memorized hard labels, never learned dark manifold!
-    Serving-->>Payment: Classifies sophisticated coordinated fraud rings as "Legitimate" (False Negatives)
-    Note over Payment: 38,000 fraudulent transactions approved over 18 hours
-    Payment-->>Payment: Merchant chargeback cascade triggers \$1.28M direct loss
-    Serving->>Serving: Emergency rollback to heavy GPU ensemble
+**Step 2: Undistilled student misses live fraud patterns**
+
+```mermaid
+sequenceDiagram
+    participant CI as Evaluation harness
+    participant Serving as CPU service
+    participant Payment as Payment gateway
+    CI->>Serving: Deploy to 200 CPU pods
+    Payment->>Serving: Send 40,000 transactions per second
+    Note over Serving: Out-of-distribution fraud vectors arrive
+    Serving-->>Payment: Student calls coordinated fraud legitimate
+    Note over Payment: 38,000 fraudulent approvals in 18 hours
+```
+
+**Step 3: Losses trigger rollback to the teacher ensemble**
+
+```mermaid
+sequenceDiagram
+    participant Payment as Payment gateway
+    participant Serving as CPU service
+    participant Ops as Operations team
+    Payment->>Payment: Chargeback cascade causes $1.28M direct loss
+    Ops->>Serving: Roll back to heavy GPU ensemble
+    Note over Payment,Ops: Total loss including remediation is $1.425M
 ```
 
 #### Incident Diagnostics & Root Cause Analysis
@@ -174,30 +190,41 @@ $$\frac{\partial \mathcal{L}_{\text{KD}}}{\partial z_i^S} \approx \frac{1}{C \cd
 
 Matching final logits provides supervisory signals only at the network output. For deep architectures, Romero et al. (2015) introduced **FitNets (Hints for Thin Deep Nets)**, training the student's early and intermediate hidden layers to mimic the teacher's internal representations:
 
+**Step 1: Teacher produces its hint representation and logits**
+
 ```mermaid
-flowchart LR
-    subgraph TeacherNet["Teacher Network (Wide / Deep)"]
-        T_In["Input x"] --> T_L1["Layer 1"]
-        T_L1 --> T_Hint["Hint Layer (d_T channels)"]
-        T_Hint --> T_L3["Layer 3"]
-        T_L3 --> T_Logits["Teacher Logits z_T"]
-    end
+flowchart TD
+    Input["Input x"] --> T1["Teacher layer 1"]
+    T1 --> Hint["Hint features F_T<br>d_T channels"]
+    Hint --> T3["Teacher layer 3"]
+    T3 --> TLogits["Teacher logits z_T"]
+```
 
-    subgraph StudentNet["Student Network (Thin / Fast)"]
-        S_In["Input x"] --> S_L1["Layer 1"]
-        S_L1 --> S_Guided["Guided Layer (d_S channels)"]
-        S_Guided --> S_L3["Layer 3"]
-        S_L3 --> S_Logits["Student Logits z_S"]
-    end
+**Step 2: Student produces a thinner guided representation and logits**
 
-    subgraph FeatureDistill["Feature Alignment Objective"]
-        S_Guided --> Regress["Learned Projection W_r (d_S -> d_T)"]
-        Regress --> MSE["MSE Loss: || F_T - W_r(F_S) ||^2"]
-        T_Hint --> MSE
-    end
+```mermaid
+flowchart TD
+    Input["Input x"] --> S1["Student layer 1"]
+    S1 --> Guided["Guided features F_S<br>d_S channels with d_S < d_T"]
+    Guided --> S3["Student layer 3"]
+    S3 --> SLogits["Student logits z_S"]
+```
 
-    T_Logits --> KD_Loss["Soft Logit KD Loss (T^2 * KL)"]
-    S_Logits --> KD_Loss
+**Step 3: Project student features to the teacher dimension**
+
+```mermaid
+flowchart TD
+    Guided["Student features F_S"] --> Project["Learned projection W_r<br>d_S to d_T"]
+    Project --> Compare["Compare with teacher features F_T"]
+    Compare --> MSE["Feature MSE: ||F_T - W_r(F_S)||²"]
+```
+
+**Step 4: Align teacher and student output distributions**
+
+```mermaid
+flowchart TD
+    TLogits["Teacher logits z_T"] --> KD["Soft-logit KD loss<br>T² × KL(p_T || p_S)"]
+    SLogits["Student logits z_S"] --> KD
 ```
 
 Let $F_T \in \mathbb{R}^{B \times d_T}$ be the activation map from the teacher's "Hint" layer.  

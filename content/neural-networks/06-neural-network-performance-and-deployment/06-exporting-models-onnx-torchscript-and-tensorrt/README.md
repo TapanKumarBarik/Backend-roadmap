@@ -29,27 +29,43 @@ In November 2024, a premier fintech and fraud prevention platform processed real
 
 #### Timeline of Failure
 
+**Step 1: Tracing bakes the dummy sequence length into the model**
+
 ```mermaid
 sequenceDiagram
-    participant Eng as ML Platform Team
-    participant CI as Export CI Pipeline
-    participant Server as 120 C++ Inference Pods
-    participant Gateway as Payment Gateway (25,000 QPS)
+    participant Eng as ML platform team
+    participant CI as Export CI
+    participant Server as C++ inference pods
+    Eng->>CI: Trace with dummy shape [1, 32, 128]
+    CI->>CI: Record tensor.shape[1] as constant 32
+    CI->>Server: Deploy LibTorch binary to 120 pods
+    Note over CI,Server: Payment traffic reaches 25,000 QPS
+```
 
-    Note over Eng,CI: Model exported using naive torch.jit.trace(model, dummy_input)
-    Note over CI: Dummy input: batch_size = 1, sequence_length = 32
-    CI->>CI: Trace records tensor.shape[1] = 32 as a fixed integer constant!
-    CI->>Server: Deploy compiled LibTorch C++ model binary to 120 pods
-    Gateway->>Server: Black Friday traffic surge -- Real transactions stream in
-    Note over Server: Valid customer transactions vary in history length (N = 8 to 128)
-    Server->>Server: Customer transaction with 64 history events received
-    Note over Server: Model slices tensor using baked static constant: x = x[:, :32]!
-    Server->>Server: Silent Data Truncation: 50% of transaction history discarded!
-    Server-->>Gateway: Transaction scored as "Legitimate" (Missing fraud history)
-    Note over Gateway: Coordinated international fraud rings exploit blind spot
-    Gateway-->>Gateway: 42,000 fraudulent authorizations approved over 5 hours
-    Gateway-->>Eng: Critical Emergency Severity-1 Outage declared
-    Eng->>Server: Emergency hotfix roll-forward to dynamic ONNX pipeline
+**Step 2: Longer histories are silently truncated**
+
+```mermaid
+sequenceDiagram
+    participant Gateway as Payment gateway
+    participant Server as Inference pods
+    participant Eng as ML platform team
+    Gateway->>Server: Send transaction with 64 history events
+    Note over Server: Valid sequence lengths range from 8 to 128
+    Server->>Server: Apply baked slice x[:, :32]
+    Server-->>Gateway: Score after discarding 50% of its history
+    Note over Gateway,Server: Coordinated fraud rings exploit the blind spot
+```
+
+**Step 3: Incident response replaces the static trace**
+
+```mermaid
+sequenceDiagram
+    participant Gateway as Payment gateway
+    participant Eng as ML platform team
+    participant Server as Inference pods
+    Gateway->>Gateway: Approve 42,000 fraudulent payments in 5 hours
+    Gateway-->>Eng: Declare severity-1 emergency
+    Eng->>Server: Roll forward to dynamic ONNX pipeline
 ```
 
 #### Incident Diagnostics & Root Cause Analysis
@@ -82,22 +98,24 @@ sequenceDiagram
 
 ### 1. PyTorch Tracing vs Scripting Architecture
 
+**Step 1: Tracing records one execution as a static graph**
+
 ```mermaid
 flowchart TD
-    subgraph Tracing["torch.jit.trace(model, dummy_input)"]
-        T_Py["Python Source Code"] --> T_Run["Execute Model ONCE with Dummy Tensor"]
-        T_Run --> T_Rec["Record Flow of CUDA / C++ Kernels (Flat DAG)"]
-        T_Rec --> T_Graph["TorchScript IR (Static Graph)"]
-        T_Warn["WARNING: Dynamic if-branches and loop bounds are permanently baked or ignored!"]
-    end
+    Source["Python source"] --> Run["Run once with dummy tensor"]
+    Run --> Record["Record CUDA and C++ kernel flow"]
+    Record --> IR["Static TorchScript IR"]
+    IR --> Caveat["Dynamic branches and loop bounds may be baked or ignored"]
+```
 
-    subgraph Scripting["torch.jit.script(model)"]
-        S_Py["Python Source Code"] --> S_AST["Parse Python Abstract Syntax Tree (AST)"]
-        S_AST --> S_Type["Static Type Checking via TorchScript Compiler"]
-        S_Type --> S_Control["Preserve Loops, Conditionals, and Dynamic Bounds"]
-        S_Control --> S_Graph["TorchScript IR (Dynamic Graph)"]
-        S_Strict["REQUIREMENT: Strict Python subset; zero dynamic typing allowed."]
-    end
+**Step 2: Scripting parses control flow into a dynamic graph**
+
+```mermaid
+flowchart TD
+    Source["Python source"] --> AST["Parse AST and type-check"]
+    AST --> IR["Dynamic TorchScript IR"]
+    IR --> Control["Preserve loops, conditions, and bounds"]
+    Control --> Caveat["Strict Python subset<br>No dynamic typing"]
 ```
 
 #### Analytical Tradeoff Matrix
@@ -156,26 +174,32 @@ In the ONNX protobuf schema, dynamic dimensions are assigned alphanumeric string
 
 **TensorRT** is NVIDIA's closed-source, highly optimized deep learning inference compiler and runtime engine designed specifically to extract peak throughput from CUDA and Tensor Cores.
 
+**Step 1: Parse ONNX and create the TensorRT network definition**
+
 ```mermaid
 flowchart TD
-    subgraph InputPhase["1. Graph Ingestion & Parsing"]
-        ONNX["ONNX Model File (.onnx)"] --> Parser["TensorRT ONNX Parser (NvOnnxParser)"]
-        Parser --> NetworkDef["Internal Network Definition Graph"]
-    end
+    ONNX["ONNX model file"] --> Parser["NvOnnxParser"]
+    Parser --> Network["Internal TensorRT network graph"]
+```
 
-    subgraph OptimizationPhase["2. Graph Optimization Passes"]
-        NetworkDef --> ConstFold["Pass 1: Constant Folding & Dead Code Elimination"]
-        ConstFold --> VertFusion["Pass 2: Vertical Layer Fusion (Conv + Bias + ReLU -> CBR)"]
-        VertFusion --> HorizFusion["Pass 3: Horizontal Layer Fusion (Parallel 1x1 Convs -> Unified GEMM)"]
-        HorizFusion --> MemoryRealloc["Pass 4: Memory Footprint Optimization (Tensor Buffer Reuse)"]
-    end
+**Step 2: Optimize the graph and reuse tensor buffers**
 
-    subgraph KernelSelectionPhase["3. Kernel Auto-Tuning & Engine Build"]
-        MemoryRealloc --> Profiler["Hardware Profiler (Runs on Target GPU)"]
-        Profiler --> KernelSweep["Benchmark candidate CUDA/Triton/Cutlass kernels"]
-        KernelSweep --> OptimalSelection["Select Lowest-Latency Kernel per Operation"]
-        OptimalSelection --> SerializedEngine["Serialized Executable Engine (.engine / .plan)"]
-    end
+```mermaid
+flowchart TD
+    Network["Network graph"] --> Fold["Constant folding and dead-code elimination"]
+    Fold --> Vertical["Vertical fusion: Conv + bias + ReLU"]
+    Vertical --> Horizontal["Horizontal fusion: parallel 1×1 convs to GEMM"]
+    Horizontal --> Memory["Reuse tensor buffers to reduce memory"]
+```
+
+**Step 3: Tune kernels and serialize the executable engine**
+
+```mermaid
+flowchart TD
+    Memory["Optimized network"] --> Profile["Profile on target GPU"]
+    Profile --> Candidates["Benchmark CUDA, Triton, and Cutlass kernels"]
+    Candidates --> Select["Choose lowest-latency kernel per operation"]
+    Select --> Engine["Serialize engine as .engine or .plan"]
 ```
 
 #### The Four Core TensorRT Optimization Passes:

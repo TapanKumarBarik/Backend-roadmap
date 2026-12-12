@@ -6,24 +6,30 @@ Deploying deep neural networks into production requires transitioning from resea
 
 ## Architectural Track Roadmap
 
+**Step 1: Accelerate distributed training**
+
 ```mermaid
 flowchart TD
-    subgraph AcceleratingTraining["Phase 1: High-Performance Distributed Training"]
-        M0["00. Mixed Precision (FP16/BF16) & GradScaler"] --> M1["01. PyTorch 2.x Compiler & Profiler"]
-        M1 --> M2["02. Distributed Data Parallel (DDP) & Ring AllReduce"]
-    end
+    M0["00 Mixed precision and GradScaler"] --> M1["01 PyTorch compiler and profiler"]
+    M1 --> M2["02 DDP and Ring AllReduce"]
+```
 
-    subgraph CompressionFoundations["Phase 2: Model Compression & Capacity Transfer"]
-        M2 --> M3["03. Magnitude Pruning & Lottery Tickets"]
-        M3 --> M4["04. Knowledge Distillation & FitNets"]
-        M4 --> M5["05. INT8 Quantization (PTQ & QAT)"]
-    end
+**Step 2: Compress models and transfer capacity**
 
-    subgraph HardwareAndServing["Phase 3: Hardware Compilation & High-Concurrency Serving"]
-        M5 --> M6["06. Model Export: ONNX & TensorRT"]
-        M6 --> M7["07. Hardware-Aware Design & Roofline Budgets"]
-        M7 --> M8["08. Capstone: Distilled, Quantized ONNX Service"]
-    end
+```mermaid
+flowchart TD
+    M2["02 DDP and Ring AllReduce"] --> M3["03 Pruning and lottery tickets"]
+    M3 --> M4["04 Knowledge distillation and FitNets"]
+    M4 --> M5["05 INT8 quantization with PTQ and QAT"]
+```
+
+**Step 3: Compile for hardware and serve**
+
+```mermaid
+flowchart TD
+    M5["05 INT8 quantization with PTQ and QAT"] --> M6["06 ONNX and TensorRT export"]
+    M6 --> M7["07 Hardware-aware design and roofline budgets"]
+    M7 --> M8["08 Profiled ONNX inference service"]
 ```
 
 ---

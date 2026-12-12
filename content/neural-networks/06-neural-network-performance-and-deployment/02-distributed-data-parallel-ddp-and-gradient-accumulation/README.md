@@ -30,30 +30,59 @@ In March 2024, a major autonomous robotics enterprise was pre-training a multi-m
 
 #### Timeline of Failure
 
+**Step 1: Uneven data creates different accumulation counts**
+
 ```mermaid
 sequenceDiagram
-    participant Sched as Slurm Scheduler
-    participant Rank0 as Rank 0 (Primary)
-    participant Worker as Ranks 1-511 (Workers)
-    participant NCCL as NCCL Collective Engine
-    participant Fabric as InfiniBand Fabric
+    participant Rank0 as Rank 0
+    participant Workers as Ranks 1 to 511
+    participant Data as Distributed sampler
+    Note over Rank0,Workers: Training step 18,400
+    Data->>Rank0: Drop malformed sample locally
+    Rank0->>Rank0: Run 10 micro-batches
+    Data->>Workers: Keep remaining samples
+    Workers->>Workers: Run 11 micro-batches
+    Note over Rank0,Workers: Accumulation counts no longer match
+```
 
-    Note over Sched,Fabric: Step 18,400 -- Training Proceeding Normally
-    Rank0->>Rank0: Dynamic sequence packing drops malformed sample
-    Rank0->>Rank0: Forward pass executes 10 micro-batches
-    Worker->>Worker: Worker ranks execute 11 micro-batches (Imbalanced!)
-    Note over Rank0,Worker: Gradient Accumulation Loop Mismatch
-    Worker->>NCCL: Micro-batch 10: Grad Accumulation without sync (no_sync context active)
-    Rank0->>NCCL: Micro-batch 10: Final step! Invokes DDP AllReduce collective
-    NCCL->>Fabric: Rank 0 broadcasts Ring AllReduce synchronization barrier
-    Note over Fabric: Ranks 1-511 are executing local Micro-batch 11 backward pass!
-    Worker->>NCCL: Worker ranks invoke unexpected subsequent AllReduce
-    Note over NCCL,Fabric: NCCL Ring Collective Desynchronization -- Ring Mismatch
-    NCCL-->>NCCL: Watchdog Timer Expired (NCCL WARN: Call to connect returned Connection refused)
-    Note over Sched,Fabric: All 512 GPUs freeze in SIGABRT deadlock
-    Sched->>Sched: Hard node restart script triggered with dirty recovery checkpoint
-    Note over Sched,Fabric: Restored weights desynchronized -- AllReduce averaged partial gradients
-    Rank0->>Worker: Resume training from corrupted checkpoint -- Loss explodes to NaN
+**Step 2: Rank 0 enters AllReduce before workers finish**
+
+```mermaid
+sequenceDiagram
+    participant Rank0 as Rank 0
+    participant Workers as Worker ranks
+    participant NCCL as NCCL collective
+    Workers->>NCCL: Accumulate micro-batch 10 under no_sync
+    Rank0->>NCCL: Start final-step AllReduce
+    Note over NCCL,Workers: Workers still run micro-batch 11 backward
+    Workers->>NCCL: Enter a later AllReduce out of order
+```
+
+**Step 3: Ring mismatch blocks transfers until the watchdog expires**
+
+```mermaid
+sequenceDiagram
+    participant Rank0 as Rank 0
+    participant Workers as Worker ranks
+    participant NCCL as NCCL collective
+    NCCL->>NCCL: Ring mismatch blocks transfers
+    NCCL-->>Rank0: 30-minute watchdog expires
+    Note over Rank0,Workers: Connection refused and SIGABRT on 512 GPUs
+```
+
+**Step 4: Recovery saves divergent state and resumes with NaNs**
+
+```mermaid
+sequenceDiagram
+    participant Sched as Slurm scheduler
+    participant Ranks as Distributed ranks
+    participant Checkpoint as Recovery checkpoint
+    Sched->>Ranks: Restart nodes after deadlock
+    Ranks->>Checkpoint: Save state at different iteration offsets
+    Note over Ranks,Checkpoint: Model weights and optimizer states diverge
+    Checkpoint-->>Ranks: Restore inconsistent state
+    Ranks->>Ranks: Resume training with partial gradients
+    Note over Sched,Ranks: Loss explodes to NaN
 ```
 
 #### Incident Diagnostics & Root Cause Analysis
@@ -84,35 +113,36 @@ sequenceDiagram
 
 ### 1. DataParallel (DP) vs Distributed Data Parallel (DDP) Architecture
 
+**Step 1: DataParallel replicates and scatters from one Python process**
+
 ```mermaid
 flowchart TD
-    subgraph DataParallel["torch.nn.DataParallel (Single-Process, Multi-Threaded)"]
-        DP_Host["Host CPU (Single Python Process, GIL Bound)"]
-        DP_Rank0["GPU 0 (Primary)"]
-        DP_GPU1["GPU 1 (Worker)"]
-        DP_GPU2["GPU 2 (Worker)"]
-        
-        DP_Host -->|"1. Replicate Model"| DP_Rank0
-        DP_Rank0 -->|"2. Scatter Sub-Batches"| DP_GPU1
-        DP_Rank0 -->|"2. Scatter Sub-Batches"| DP_GPU2
-        DP_GPU1 -->|"3. Gather Outputs"| DP_Rank0
-        DP_GPU2 -->|"3. Gather Outputs"| DP_Rank0
-        DP_Rank0 -->|"4. Compute Loss & Gradients"| DP_Rank0
-        DP_Rank0 -->|"5. Update Weights & Broadcast"| DP_GPU1
-        DP_Rank0 -->|"5. Update Weights & Broadcast"| DP_GPU2
-    end
+    Host["Single Python process<br>GIL-bound host"] --> Replicate["Replicate model"]
+    Replicate --> GPU0["GPU 0 primary"]
+    GPU0 --> Scatter["Scatter sub-batches"]
+    Scatter --> GPU1["GPU 1"]
+    Scatter --> GPU2["GPU 2"]
+```
 
-    subgraph DistributedDataParallel["torch.nn.parallel.DistributedDataParallel (Multi-Process, Ring AllReduce)"]
-        DDP_P0["Process 0 (GPU 0)"]
-        DDP_P1["Process 1 (GPU 1)"]
-        DDP_P2["Process 2 (GPU 2)"]
-        DDP_P3["Process 3 (GPU 3)"]
+**Step 2: DataParallel gathers outputs and updates the replicas**
 
-        DDP_P0 <-->|"Ring AllReduce (NCCL)"| DDP_P1
-        DDP_P1 <-->|"Ring AllReduce (NCCL)"| DDP_P2
-        DDP_P2 <-->|"Ring AllReduce (NCCL)"| DDP_P3
-        DDP_P3 <-->|"Ring AllReduce (NCCL)"| DDP_P0
-    end
+```mermaid
+flowchart TD
+    GPU1["GPU 1 output"] --> Gather["Gather outputs on GPU 0"]
+    GPU2["GPU 2 output"] --> Gather
+    Gather --> Loss["Compute loss and gradients"]
+    Loss --> Update["Update weights on GPU 0"]
+    Update --> Broadcast["Broadcast weights to GPUs 1 and 2"]
+```
+
+**Step 3: DDP uses independent processes and a Ring AllReduce**
+
+```mermaid
+flowchart TD
+    P0["Process 0<br>GPU 0"] -->|"NCCL Ring AllReduce"| P1["Process 1<br>GPU 1"]
+    P1 -->|"NCCL Ring AllReduce"| P2["Process 2<br>GPU 2"]
+    P2 -->|"NCCL Ring AllReduce"| P3["Process 3<br>GPU 3"]
+    P3 -->|"Ring closes"| P0
 ```
 
 #### Analytical Architectural Comparison

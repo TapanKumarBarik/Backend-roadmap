@@ -34,27 +34,46 @@ In August 2024, an autonomous vehicle enterprise deployed a multi-camera bird's-
 
 #### Timeline of Failure
 
+**Step 1: Dynamic inputs trigger a compile on the request path**
+
 ```mermaid
 sequenceDiagram
-    participant Orch as Deployment Orchestrator
-    participant Host as Python CPU Host Thread
-    participant Dynamo as TorchDynamo / FX Engine
-    participant Driver as CUDA Driver / Stream
-    participant GPU as GPU Streaming Multiprocessors (SMs)
+    participant Orch as Orchestrator
+    participant Host as Python host
+    participant Dynamo as TorchDynamo
+    Note over Orch,Host: Release v4.12 uses naive torch.compile
+    Orch->>Host: Stream 30 FPS with batch sizes 1 to 8
+    Host->>Dynamo: Call compiled forward
+    Dynamo->>Dynamo: Shape guard fails
+    Dynamo->>Host: Break graph and request recompilation
+```
 
-    Note over Orch,GPU: Production Release v4.12 Deployed with naive torch.compile(model)
-    Orch->>Host: Stream 30 FPS Sensor Ingestion (Dynamic batch size N=1 to 8)
-    Host->>Dynamo: Invoke compiled forward(inputs)
-    Note over Dynamo: Guard Failure: Dynamic shape tensor size mismatch!
-    Dynamo->>Host: Graph Break & Re-compilation triggered via TorchInductor
-    Host->>Host: Invoke Clang / Triton compiler in critical request path (Blocking CPU)
-    Note over Host: Host CPU thread frozen for 420 ms compiling new Triton kernel
-    Host-->>Driver: Driver command buffer starves -- GPU pipeline drains
-    GPU-->>GPU: GPU SM Utilization drops from 94% to 0% (Idle Bubble)
-    Driver->>GPU: Belated kernel launch after 420 ms latency spike
-    GPU-->>Orch: Inference returns after 438 ms (SLA was 33.3 ms)
-    Note over Orch,GPU: Emergency Brake Shadow Tripwire triggered across 1,024 fleet nodes
-    Orch->>Orch: Safe-stop failover initiated -- cluster enters recovery limp-mode
+**Step 2: Recompilation starves the GPU and breaks the SLA**
+
+```mermaid
+sequenceDiagram
+    participant Host as Python host
+    participant Driver as CUDA driver
+    participant GPU as GPU
+    Host->>Host: Compile Triton or Clang kernel on request path for 420 ms
+    Host-->>Driver: Command buffer starves
+    Driver-->>GPU: Kernel launch is delayed
+    GPU->>GPU: Utilization falls from 94% to 0%
+    GPU-->>Host: Inference finishes after 438 ms
+    Note over Host,GPU: SLA was 33.3 ms
+```
+
+**Step 3: Fleet tripwire activates the safe-stop fallback**
+
+```mermaid
+sequenceDiagram
+    participant GPU as GPU fleet
+    participant Orch as Orchestrator
+    participant Fleet as Vehicle safety system
+    GPU-->>Orch: Report 438 ms inference latency
+    Orch->>Fleet: Trip emergency brake shadow check
+    Fleet-->>Orch: Trigger safe-stop failover
+    Note over Orch,Fleet: 1,024 nodes enter recovery limp mode
 ```
 
 #### Incident Diagnostics & Root Cause Analysis
@@ -200,31 +219,51 @@ By simply eliminating redundant memory round-trips to DRAM, throughput increases
 
 ### 3. The PyTorch 2.x Compiler Pipeline Architecture
 
+**Step 1: TorchDynamo captures Python into an FX graph**
+
 ```mermaid
 flowchart TD
-    subgraph Frontend["Tier 1: TorchDynamo (Graph Capture)"]
-        PyCode["Python Bytecode (User Code)"] --> PEP523["PEP 523 Frame Evaluation Hook"]
-        PEP523 --> GuardGen["Guard Generator (Tensor Properties, Aliasing, Globals)"]
-        PEP523 --> FXGraph["FX Graph Construction"]
-        PEP523 --"Unsupported Python (e.g. C-extensions, side-effects)"--> GraphBreak["Graph Break -> Fallback to Python Interpreter"]
-    end
+    Bytecode["Python bytecode"] --> Hook["PEP 523 frame evaluation hook"]
+    Hook --> Guards["Guard tensor properties, aliases, globals"]
+    Hook --> FX["Build FX graph"]
+```
 
-    subgraph MiddleEnd["Tier 2: AOTAutograd (Automatic Differentiation)"]
-        FXGraph --> AOT["Ahead-Of-Time FX Tracer"]
-        AOT --> JointGraph["Joint Forward-Backward Graph"]
-        JointGraph --> MinCut["Min-Cut Partitioning (Activation Memory vs Recomputation)"]
-        MinCut --> ForwardFX["Forward FX Graph"]
-        MinCut --> BackwardFX["Backward FX Graph"]
-    end
+**Step 2: Unsupported Python causes a graph break**
 
-    subgraph Backend["Tier 3: TorchInductor (Code Generation)"]
-        ForwardFX --> Scheduler["Loop Scheduler & Memory Layout Optimizer"]
-        BackwardFX --> Scheduler
-        Scheduler --> PatternMatch["Pattern Matcher (GEMM + Bias + Activation)"]
-        PatternMatch --> TritonCodeGen["Triton Kernel Generator (GPU)"]
-        PatternMatch --> CppCodeGen["OpenMP / C++ Generator (CPU)"]
-        TritonCodeGen --> PTX["Triton JIT -> PTX / CUBIN Compilation"]
-    end
+```mermaid
+flowchart TD
+    Hook["Frame evaluation hook"] --> Unsupported["Unsupported Python<br>C extension or side effect"]
+    Unsupported --> Break["Graph break"]
+    Break --> Fallback["Fall back to Python interpreter"]
+```
+
+**Step 3: AOTAutograd partitions forward and backward work**
+
+```mermaid
+flowchart TD
+    FX["FX graph"] --> Trace["Ahead-of-time FX tracer"]
+    Trace --> Joint["Joint forward-backward graph"]
+    Joint --> Cut["Min-cut balances activation memory and recomputation"]
+    Cut --> Forward["Forward FX graph"]
+    Cut --> Backward["Backward FX graph"]
+```
+
+**Step 4: TorchInductor schedules work and matches fused patterns**
+
+```mermaid
+flowchart TD
+    Graphs["Forward and backward FX graphs"] --> Schedule["Schedule loops"]
+    Schedule --> Layout["Optimize memory layout"]
+    Layout --> Match["Match fused GEMM, bias, and activation"]
+```
+
+**Step 5: Generate CPU or GPU code for the matched kernels**
+
+```mermaid
+flowchart TD
+    Match["Matched operator pattern"] --> GPU["Generate Triton GPU kernel"]
+    Match --> CPU["Generate OpenMP or C++ CPU code"]
+    GPU --> PTX["Triton JIT compiles PTX or CUBIN"]
 ```
 
 #### Detailed Breakdown of Tiers
