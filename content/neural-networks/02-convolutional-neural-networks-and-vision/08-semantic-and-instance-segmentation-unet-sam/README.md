@@ -8,15 +8,18 @@ This module is part of [Track 02: Convolutional Neural Networks & Vision](../REA
 
 Visual recognition spans a spectrum of granularities: from image-level classification ("is there a defect?") to object detection ("where are the defect bounding boxes?") to pixel-level dense prediction. Dense visual segmentation partitions an image into semantically coherent regions by assigning a label to every individual pixel $(u, v) \in \Omega$.
 
+**Step 1: Classification to Semantic Masks**
+
 ```mermaid
 flowchart TD
-    subgraph Taxonomy["Taxonomy of Dense Visual Prediction"]
-        direction TB
-        Classif["Image Classification<br/>y in {1, ..., C}"] --> Det["Object Detection<br/>Bounding Boxes: (x, y, w, h, c)"]
-        Det --> Sem["Semantic Segmentation<br/>Pixel mask: S(u,v) in {1, ..., C}<br/>No instance identity"]
-        Sem --> Inst["Instance Segmentation<br/>Pixel mask per detected object<br/>Separates overlapping instances"]
-        Inst --> Pan["Panoptic Segmentation<br/>Unified: Stuff (uncountable) + Things (countable)"]
-    end
+ C["Classification y in {1,...,C}"] --> D["Detection boxes (x,y,w,h,c)"] --> S["Semantic mask S(u,v)<br/>in {1,...,C}, no identity"]
+```
+
+**Step 2: Instance and Panoptic Masks**
+
+```mermaid
+flowchart TD
+ I["Instance mask per detected object"] --> O["Separates overlapping instances"] --> P["Panoptic: unifies stuff and things"]
 ```
 
 ### 1.1 The Segmentation Taxonomy: Semantic, Instance, and Panoptic
@@ -51,29 +54,39 @@ Ronneberger et al. (2015) introduced **U-Net** to resolve the resolution paradox
 - A **Synthesis / Expanding Path (Decoder):** Successive upsampling stages that recover spatial dimensions.
 - **Lateral Skip Connections:** Direct tensor concatenations that route high-resolution spatial feature maps from each encoder stage directly across to the corresponding decoder stage.
 
+**Step 1: U-Net Encoder, Stages 1?2**
+
 ```mermaid
-flowchart LR
-    subgraph Encoder["Contracting Encoder"]
-        direction TB
-        E1["Stage 1: H x W x 64"] -->|MaxPool 2x| E2["Stage 2: H/2 x W/2 x 128"]
-        E2 -->|MaxPool 2x| E3["Stage 3: H/4 x W/4 x 256"]
-        E3 -->|MaxPool 2x| E4["Stage 4: H/8 x W/8 x 512"]
-        E4 -->|MaxPool 2x| BN["Bottleneck: H/16 x W/16 x 1024"]
-    end
+flowchart TD
+ E1["Stage 1 H x W x 64"] -->|"MaxPool 2x"| E2["Stage 2 H/2 x W/2 x 128"]
+```
 
-    subgraph Decoder["Expanding Decoder"]
-        direction BT
-        BN -->|Upsample 2x| D4["Stage 4 Dec: H/8 x W/8 x 512"]
-        D4 -->|Upsample 2x| D3["Stage 3 Dec: H/4 x W/4 x 256"]
-        D3 -->|Upsample 2x| D2["Stage 2 Dec: H/2 x W/2 x 128"]
-        D2 -->|Upsample 2x| D1["Stage 1 Dec: H x W x 64"]
-        D1 --> Out["1x1 Conv: H x W x C (Logits)"]
-    end
+**Step 2: U-Net Encoder, Stages 3?4**
 
-    E4 -.->|"Skip Connection (Concat)"| D4
-    E3 -.->|"Skip Connection (Concat)"| D3
-    E2 -.->|"Skip Connection (Concat)"| D2
-    E1 -.->|"Skip Connection (Concat)"| D1
+```mermaid
+flowchart TD
+ E3["Stage 3 H/4 x W/4 x 256"] -->|"MaxPool 2x"| E4["Stage 4 H/8 x W/8 x 512"] -->|"MaxPool 2x"| B["Bottleneck H/16 x W/16 x 1024"]
+```
+
+**Step 3: U-Net Decoder, Stages 4?3**
+
+```mermaid
+flowchart TD
+ B["Bottleneck H/16 x W/16 x 1024"] -->|"Upsample 2x"| D4["Stage 4 H/8 x W/8 x 512"] -->|"Upsample 2x"| D3["Stage 3 H/4 x W/4 x 256"]
+```
+
+**Step 4: U-Net Decoder, Stages 2?1**
+
+```mermaid
+flowchart TD
+ D3["Stage 3 output"] -->|"Upsample 2x"| D2["Stage 2 H/2 x W/2 x 128"] -->|"Upsample 2x"| D1["Stage 1 H x W x 64"] --> O["1x1 conv logits H x W x C"]
+```
+
+**Step 5: U-Net Skip Connections**
+
+```mermaid
+flowchart TD
+ S4["E4 concat with D4"] --> S3["E3 concat with D3"] --> S2["E2 concat with D2"] --> S1["E1 concat with D1"]
 ```
 
 Let $X_{\text{enc}}^{(l)} \in \mathbb{R}^{H_l \times W_l \times C_l}$ denote the feature map from encoder level $l$. Let $X_{\text{dec}}^{(l+1)}$ denote the input to decoder level $l$. The decoder upsamples the deeper representation and concatenates the skip feature:
@@ -156,28 +169,35 @@ $$\mathcal{L}_{\text{Compound}} = \lambda_{\text{BCE}} \mathcal{L}_{\text{BCE}} 
 
 Kirillov et al. (2023, Meta AI) revolutionized dense prediction with the **Segment Anything Model (SAM)**, reframing segmentation as a promptable foundation task capable of zero-shot generalization across arbitrary domains.
 
+**Step 1: Encode Image Once**
+
 ```mermaid
 flowchart TD
-    subgraph SAMArchitecture["SAM (Segment Anything Model) Pipeline"]
-        Img["Input Image: 1024 x 1024 x 3"] --> ViT["Heavyweight Image Encoder<br/>(MAE-Pretrained ViT-H / ViT-L)<br/>Runs ONCE per image (360ms)"]
-        ViT --> Emb["Image Embedding<br/>64 x 64 x 256"]
+ I["Image 1024x1024x3"] --> V["MAE-pretrained ViT-H / ViT-L"] --> E["Image embedding 64x64x256"]
+ V --> T["Heavy encoder runs once<br/>360 ms per image"]
+```
 
-        subgraph Prompting["Interactive Real-Time Prompt Encoder"]
-            Pts["Foreground / Background Points"] --> PosEmb["Positional Encoding"]
-            Boxes["Bounding Boxes [x1, y1, x2, y2]"] --> BoxEmb["Coordinate Projection"]
-            Masks["Dense Prior Masks (256x256)"] --> ConvEmb["Convolutional Downsampling"]
-        end
+**Step 2: Encode Interactive Prompts**
 
-        Emb --> Dec["Lightweight Transformer Mask Decoder<br/>Two-Way Cross-Attention (50ms)<br/>Evaluates interactively in real time"]
-        PosEmb --> Dec
-        BoxEmb --> Dec
-        ConvEmb --> Dec
+```mermaid
+flowchart TD
+ P["Points: foreground / background<br/>positional encoding"] --> B["Boxes [x1,y1,x2,y2]<br/>coordinate projection"] --> M["Prior masks 256x256<br/>convolutional downsampling"]
+```
 
-        Dec --> Out1["Mask 1 (Sub-part)"]
-        Dec --> Out2["Mask 2 (Part)"]
-        Dec --> Out3["Mask 3 (Whole Object)"]
-        Dec --> IoU["IoU Confidence Head"]
-    end
+**Step 3: Decode Interactive Masks**
+
+```mermaid
+flowchart TD
+ E["Image embedding"] --> D["Light transformer decoder<br/>2-way cross-attention<br/>50 ms, interactive real time"]
+ P["Encoded points, boxes, masks"] --> D --> A["Mask 1: sub-part"] --> B["Mask 2: part"]
+```
+
+**Step 4: Whole-Object Mask and Confidence**
+
+```mermaid
+flowchart TD
+ D["Light transformer decoder"] --> C["Mask 3: whole object"]
+ D --> I["IoU confidence"]
 ```
 
 #### The Three Core Components of SAM:
@@ -438,23 +458,25 @@ if __name__ == "__main__":
 
 ### The \$1.7M Clinical Radiotherapy Plan Invalidation (The Checkerboard Artifact Disaster)
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Clinician as "Radiation Oncologist"
-    participant Gateway as "DICOM Ingestion API"
-    participant Worker as "U-Net Segmentation Worker"
-    participant TPS as "Treatment Planning System (TPS)"
-    participant QualityGate as "Medical Physics Audit"
+**Step 1: CT Ingestion and Segmentation**
 
-    Clinician->>Gateway: Upload 3D Pelvic CT Scan (512x512 slices)
-    Gateway->>Worker: Dispatch organ-at-risk (OAR) segmentation job
-    Note over Worker: Legacy U-Net with ConvTranspose2d (K=4, S=2) executes
-    Worker->>TPS: Export DICOM-RT Structure Set (Bladder, Rectum, Femoral Heads)
-    TPS->>TPS: Calculate 70 Gray Ionizing Radiation Beam Trajectories
-    TPS->>QualityGate: Submit plan for pre-treatment phantom gamma analysis
-    QualityGate-->>Clinician: CRITICAL AUDIT FAILURE: Rectal Wall Boundary Violation (p99 dose leaked)
-    Note over QualityGate: Boundary serrations caused 18% false dose volume histogram (DVH) inflation
+```mermaid
+flowchart TD
+ C["Pelvic CT, 512x512 slices"] --> W["U-Net worker<br/>ConvTranspose2d K=4, S=2"] --> D["DICOM-RT Structure Set<br/>bladder, rectum, femoral heads"]
+```
+
+**Step 2: Plan Generation and Audit**
+
+```mermaid
+flowchart TD
+ D["DICOM-RT structures"] --> T["TPS calculates 70 Gray<br/>ionizing-radiation trajectories"] --> Q["Pre-treatment phantom<br/>gamma analysis"]
+```
+
+**Step 3: Treatment-Plan Failure**
+
+```mermaid
+flowchart TD
+ Q["Gamma analysis"] --> F["Critical rectal-wall<br/>boundary violation"] --> V["p99 dose leaked<br/>serrations inflate DVH by 18%"]
 ```
 
 #### Incident Timeline & Root Cause Analysis

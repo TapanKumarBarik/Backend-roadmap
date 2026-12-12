@@ -12,15 +12,20 @@ This module is part of [Track 02: Convolutional Neural Networks & Vision](../REA
 
 In computer vision architectures, designing the spatial geometry of a neural network is a delicate balancing act between **computational tractability** and **receptive field coverage**. If an architecture maintains the full spatial resolution of a $1080\text{p}$ image across dozens of layers, activation memory footprints explode into tens of gigabytes, stalling GPU execution on memory bandwidth. Conversely, if an architecture downsamples feature maps too aggressively via large strides or excessive pooling, fine-grained spatial information, high-frequency textures, and sub-pixel localization boundaries are irreversibly destroyed.
 
+**Step 1: Preserve Spatial Detail**
+
 ```mermaid
 flowchart TD
-    subgraph Dilemma["The Spatial Geometry Dilemma"]
-        HighRes["High Spatial Resolution (Stride 1)"] -->|"Pros"| Detail["Preserves Sub-Pixel Localization & Fine Edges"]
-        HighRes -->|"Cons"| Cost["O(H x W) Activation Memory & Exploding FLOPs"]
-        
-        AggressiveDown["Aggressive Downsampling (Stride 2/4/8)"] -->|"Pros"| Throughput["Drastic FLOP Reduction & Large Context"]
-        AggressiveDown -->|"Cons"| Aliasing["Irreversible Spatial Aliasing & Boundary Drift"]
-    end
+ A["Stride 1: high resolution"] --> P["Preserves fine edges<br/>and sub-pixel localization"]
+ A --> C["O(H x W) memory<br/>and exploding FLOPs"]
+```
+
+**Step 2: Downsample Aggressively**
+
+```mermaid
+flowchart TD
+ A["Stride 2 / 4 / 8"] --> P["Drastically fewer FLOPs<br/>and larger context"]
+ A --> C["Irreversible spatial aliasing<br/>and boundary drift"]
 ```
 
 Every spatial operation—convolutions, paddings, strided sub-samplings, dilated filters, and pooling aggregations—systematically transforms the geometric coordinate frame of the underlying data. Understanding the precise mathematical mechanics governing these transformations is not merely an academic exercise. In autonomous driving, robotic microsurgery, and satellite remote sensing, an uncompensated 1-pixel coordinate offset introduced by asymmetric padding can translate to a catastrophic real-world positioning error.
@@ -33,16 +38,21 @@ This module establishes the rigorous mathematical foundation for spatial transfo
 
 When a 2D discrete convolution or pooling operation traverses an input feature map of spatial height $H_{in}$ and width $W_{in}$, the dimensions of the output feature map $H_{out} \times W_{out}$ are strictly governed by kernel support, stride, padding, and dilation.
 
+**Step 1: Padded Input Extent**
+
 ```mermaid
-flowchart LR
-    subgraph ArithmeticEngine["Spatial Dimension Arithmetic (1D Slice)"]
-        direction LR
-        P_left["Padding Left (P_w0)"] --- InputW["Input Width (W_in)"] --- P_right["Padding Right (P_w1)"]
-        KernelBox["Kernel Support Window (K_eff)"] -.->|"Slides with Stride S_w"| InputW
-        
-        TotalSpan["Total Padded Extent = W_in + P_left + P_right"]
-        NumSteps["Output Steps = floor((TotalSpan - K_eff) / S_w) + 1"]
-    end
+flowchart TD
+ P["Pad left P_w0"] --> T["Padded width<br/>W_in + P_w0 + P_w1"]
+ I["Input W_in"] --> T
+ R["Pad right P_w1"] --> T
+```
+
+**Step 2: Output Width**
+
+```mermaid
+flowchart TD
+ T["Padded span<br/>W_in + P_w0 + P_w1"] --> O["W_out = floor((span-K_eff)/S_w) + 1"]
+ K["Kernel K_eff<br/>slides by stride S_w"] --> O
 ```
 
 ### 1.1 The General Dimension Equation
@@ -90,21 +100,29 @@ $$W_{\text{out}} = \left\lfloor \frac{W_{\text{in}} - K_w + P_{\text{left}} + P_
 
 The treatment of image boundaries exerts a profound influence on numerical gradient flow, edge response fidelity, and spatial feature distortion.
 
+**Step 1: Padding Strategies**
+
 ```mermaid
 flowchart TD
-    subgraph PaddingTaxonomy["Padding Strategies & Boundary Conditions"]
-        PadStrategies["Spatial Boundary Handlers"]
-        
-        PadStrategies --> Valid["Valid Padding (P = 0)"]
-        PadStrategies --> Same["Same Padding (Preserves Resolution)"]
-        PadStrategies --> Full["Full Padding (P = K - 1)"]
-        
-        Same --> Modes["Boundary Interpolation Modes"]
-        Modes --> ZeroConst["Zero Padding (Constant 0.0)"]
-        Modes --> Reflect["Reflection Padding (Mirror across border)"]
-        Modes --> Replicate["Replication Padding (Clamp border pixel)"]
-        Modes --> Circular["Circular Padding (Toroidal Wrap)"]
-    end
+ S["Spatial padding"] --> V["Valid: P=0"]
+ S --> M["Same: preserves resolution"]
+ S --> F["Full: P=K-1"]
+```
+
+**Step 2: Constant and Reflect Modes**
+
+```mermaid
+flowchart TD
+ M["Same-padding boundary"] --> Z["Zero: constant 0.0"]
+ M --> R["Reflect: mirror at border"]
+```
+
+**Step 3: Replicate and Circular Modes**
+
+```mermaid
+flowchart TD
+ M["Same-padding boundary"] --> C["Replicate: clamp border pixel"]
+ M --> W["Circular: toroidal wrap"]
 ```
 
 ### 2.1 The Three Classical Regimes
@@ -150,26 +168,18 @@ Circular padding is indispensable when modeling panoramic $360^\circ$ cylindrica
 
 The **Receptive Field (RF)** of a unit in layer $l$ of a convolutional network is the spatial region in the input image $X_0$ that can influence the activation of that unit.
 
+**Step 1: Receptive Field Growth**
+
 ```mermaid
 flowchart TD
-    subgraph RFExpansion["Receptive Field Growth Across Stacked Layers"]
-        L0["Input Image X_0: Resolution H x W"]
-        L1["Layer 1: Conv 3x3, Stride 1 -> RF = 3x3"]
-        L2["Layer 2: Conv 3x3, Stride 2 -> RF = 7x7"]
-        L3["Layer 3: Conv 3x3, Stride 1 -> RF = 11x11"]
-        
-        L0 -->|"Kernel K_1=3, S_1=1"| L1
-        L1 -->|"Kernel K_2=3, S_2=2"| L2
-        L2 -->|"Kernel K_3=3, S_3=1"| L3
-    end
+ X["Input H x W"] --> L1["Conv 3x3, stride 1<br/>RF = 3x3"] --> L2["Conv 3x3, stride 2<br/>RF = 7x7"] --> L3["Conv 3x3, stride 1<br/>RF = 11x11"]
+```
 
-    subgraph ERFProfile["Effective Receptive Field (ERF) Profile"]
-        direction TB
-        Center["Center Pixel: Maximum Influence (Peak of 2D Gaussian)"]
-        Mid["Mid Radius: Exponential Gradient Decay"]
-        Edge["Perimeter: Vanishing Influence (< 1% of peak)"]
-        Center --> Mid --> Edge
-    end
+**Step 2: Effective Receptive Field**
+
+```mermaid
+flowchart TD
+ C["Center: maximum influence<br/>peak resembles 2D Gaussian"] --> M["Mid-radius<br/>exponential gradient decay"] --> E["Perimeter: <1% of peak<br/>vanishing influence"]
 ```
 
 ### 3.1 Mathematical Derivation of Theoretical Receptive Field (TRF)
@@ -244,13 +254,13 @@ A 2D dilated convolution with dilation rate $r \in \mathbb{Z}^+$ is defined as:
 
 $$(I \star_r K)(i, j) = \sum_{m=-k}^{k} \sum_{n=-k}^{k} I(i + r \cdot m, j + r \cdot n) \, K(m, n)$$
 
+**Step 1: Dense and Dilated Kernels**
+
+**Step 1: Dense and Dilated Kernels**
+
 ```mermaid
-flowchart LR
-    subgraph DilationComparison["Dense vs. Dilated Kernel Comparison"]
-        Dense["Standard Conv (r=1)"] --> D3["3x3 Kernel, Span: 3x3, Params: 9"]
-        Dilated2["Dilated Conv (r=2)"] --> D5["3x3 Kernel, Span: 5x5, Holes: 1, Params: 9"]
-        Dilated4["Dilated Conv (r=4)"] --> D9["3x3 Kernel, Span: 9x9, Holes: 3, Params: 9"]
-    end
+flowchart TD
+ D1["Dense, r=1<br/>3x3 span, 9 params"] --> D2["Dilated, r=2<br/>3x3 kernel, 5x5 span<br/>1 hole, 9 params"] --> D4["Dilated, r=4<br/>3x3 kernel, 9x9 span<br/>3 holes, 9 params"]
 ```
 
 ### 4.1 Exponential Receptive Field Expansion
@@ -288,19 +298,21 @@ A standard safe HDC pattern for $K = 3$ is $r = [1, 2, 3]$ (coprime rates), comp
 
 Pooling layers aggregate spatial neighborhoods to impart **local translation invariance**, reduce tensor memory, and prevent spatial overfitting.
 
+**Step 1: Local Pooling**
+
 ```mermaid
 flowchart TD
-    subgraph PoolingMechanisms["Pooling Operations Comparison"]
-        FeatureMap["Input Feature Map (C x H x W)"]
-        
-        FeatureMap --> MaxP["Max Pooling (2x2, S=2)"]
-        FeatureMap --> AvgP["Average Pooling (2x2, S=2)"]
-        FeatureMap --> GAP["Global Average Pooling (GAP)"]
-        
-        MaxP --> ResMax["Selects argmax, routes gradient strictly to winning unit"]
-        AvgP --> ResAvg["Computes mean, distributes gradient uniformly (1/K^2)"]
-        GAP --> ResGAP["Collapses (H x W) -> 1x1, replaces FC layers, 0 params"]
-    end
+ F["Feature map C x H x W"] --> M["Max pool 2x2, S=2"]
+ F --> A["Average pool 2x2, S=2"]
+ M --> G["Select argmax<br/>gradient to winner"]
+ A --> U["Mean of K^2 values<br/>gradient 1/K^2 each"]
+```
+
+**Step 2: Global Average Pooling**
+
+```mermaid
+flowchart TD
+ F["Feature map C x H x W"] --> G["Global average pool"] --> O["Collapse H x W to 1x1<br/>replaces FC layers, 0 params"]
 ```
 
 ### 5.1 Max Pooling vs. Average Pooling
@@ -651,23 +663,18 @@ FINANCIAL IMPACT: \$2,300,000 in clinical trial recalls and hardware re-certific
 ================================================================================
 ```
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Stereo as "Stereo Surgical Camera (4096 x 3072)"
-    participant Backbone as "Feature Extractor (Stacked Strided Conv DAG)"
-    participant Head as "Sub-Pixel Keypoint Regression Head"
-    participant Actuator as "Sub-Millimeter Laser Robotic Arm"
+**Step 1: Downsampling Alignment Drift**
 
-    Stereo->>Backbone: High-resolution stereo feed ingested
-    critical The Asymmetric Padding Coordinate Creep
-        Note over Backbone: Conv layers with ceil_mode & odd padding
-        Backbone->>Backbone: Cumulative 2.4-pixel horizontal coordinate drift
-        Backbone->>Head: Misaligned deep feature activation centroid
-    end
-    Head->>Actuator: Predicted incision coordinate (Drift: +0.48 mm)
-    Actuator-->>Actuator: Safety Interlock Threshold Tripped (Margin: 0.10 mm exceeded)
-    Actuator-->>Stereo: Emergency Robotic E-Stop Engaged (Trial Halted)
+```mermaid
+flowchart TD
+ S["Stereo input<br/>4096 x 3072"] --> B["Strided-conv backbone<br/>ceil_mode, odd padding"] --> D["Cumulative horizontal drift<br/>2.4 pixels"] --> H["Misaligned deep-feature<br/>centroid at keypoint head"]
+```
+
+**Step 2: Safety Interlock**
+
+```mermaid
+flowchart TD
+ H["Predicted incision<br/>coordinate drift +0.48 mm"] --> T["0.10 mm safety margin<br/>exceeded"] --> E["Robotic emergency stop"] --> X["Trial halted"]
 ```
 
 #### Incident Context

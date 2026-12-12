@@ -176,55 +176,82 @@ In this mode, $\mu_{run}$ and $\sigma_{run}^2$ are fixed constants, guaranteeing
 
 #### End-to-End Fine-Tuning Execution Pipeline
 
+**Step 1: Prepare a Linear Probe**
+
 ```mermaid
 flowchart TD
-    A["Pretrained Backbone (ImageNet-1k)"] --> B["Strip Classification Head"]
-    B --> C["Attach Target Task Head (Random Init)"]
-    C --> D["Phase 1: Linear Probing"]
-    
-    subgraph Phase1["Phase 1: Feature Extraction"]
-        D --> E["Freeze Backbone (requires_grad = False)"]
-        E --> F["Set Backbone BatchNorm to eval()"]
-        F --> G["Train Target Head Only (LR = 1e-3)"]
-        G --> H{"Target Head Loss Converged?"}
-        H -- "No" --> G
-    end
+ P["ImageNet-1K backbone"] --> S["Strip old classifier"] --> H["Attach randomly initialized<br/>target-task head"]
+```
 
-    H -- "Yes" --> I["Phase 2: Progressive Unfreezing"]
+**Step 2: Freeze and Train the Head**
 
-    subgraph Phase2["Phase 2: Discriminative Fine-Tuning"]
-        I --> J["Unfreeze Deep Blocks (Stage 3 & 4)"]
-        J --> K["Apply Layer-Wise LR Decay (LLRD)"]
-        K --> L["Enforce L2-SP Weight Regularization"]
-        L --> M["Train with Cosine Annealing + Warmup"]
-        M --> N{"Domain Shift High?"}
-        N -- "Yes" --> O["Unfreeze Mid Blocks with Small LR"]
-        N -- "No" --> P["Final Evaluation on Target Validation Set"]
-        O --> P
-    end
+**Step 2: Freeze and Train the Head**
+
+```mermaid
+flowchart TD
+ H["Target head"] --> F["Freeze backbone<br/>requires_grad=false<br/>BatchNorm eval()"] --> T["Train head only<br/>LR=1e-3"] --> Q{"Loss converged?"}
+ Q -- No --> T
+```
+
+**Step 3: Progressive Fine-Tuning**
+
+**Step 3: Progressive Fine-Tuning**
+
+```mermaid
+flowchart TD
+ Q["Head loss converged"] --> U["Unfreeze stages 3 and 4<br/>layer-wise LR decay"] --> R["L2-SP regularization"] --> C["Cosine annealing + warmup"]
+```
+
+**Step 4: Domain-Shift Check**
+
+```mermaid
+flowchart TD
+ C["Fine-tuned backbone"] --> D{"High domain shift?"}
+ D -- Yes --> M["Unfreeze mid blocks<br/>with small LR"] --> E["Evaluate target validation set"]
+ D -- No --> E
 ```
 
 #### Forward-Backward Pass Dynamics: FrozenBN vs Active Convolutions
 
+**Step 1: Frozen BatchNorm Forward Pass**
+
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant D as Data Loader
-    participant Conv as Backbone Conv Layer
-    participant BN as Frozen BatchNorm
-    participant TaskHead as New Task Head
-    participant OptimizerEngine as Optimizer Engine
+ autonumber
+ participant D as Data loader
+ participant C as Conv layer
+ participant B as Frozen BatchNorm
+ D->>C: Input tensor X
+ C->>B: Raw activations Z
+ Note over B: Uses locked running statistics
+```
 
-    D->>Conv: Input Tensor X
-    Conv->>BN: Raw Activations Z
-    Note over BN: Uses locked running statistics
-    BN->>TaskHead: Normalized Activations Y
-    TaskHead->>TaskHead: Linear Projection to Target Logits
-    TaskHead->>OptimizerEngine: Compute Target Loss
-    OptimizerEngine->>TaskHead: Backpropagate dL/dHead
-    OptimizerEngine->>BN: Backpropagate dL/dY
-    Note over BN: Gradients pass through affine params
-    OptimizerEngine->>Conv: Backpropagate dL/dW
+**Step 2: Head Loss and Backpropagation**
+
+```mermaid
+sequenceDiagram
+ autonumber
+ participant B as Frozen BatchNorm
+ participant H as Task head
+ participant O as Optimizer
+ B->>H: Normalized activations Y
+ H->>H: Project to target logits
+ H->>O: Compute target loss
+ O->>H: Backpropagate dL/dHead
+ O->>B: Backpropagate dL/dY
+ Note over B: Gradients pass through affine parameters
+```
+
+**Step 3: Gradient to Backbone**
+
+```mermaid
+sequenceDiagram
+ autonumber
+ participant O as Optimizer
+ participant B as Frozen BatchNorm
+ participant C as Conv layer
+ O->>B: Backpropagate through normalization
+ B->>C: Backpropagate dL/dW
 ```
 
 ---

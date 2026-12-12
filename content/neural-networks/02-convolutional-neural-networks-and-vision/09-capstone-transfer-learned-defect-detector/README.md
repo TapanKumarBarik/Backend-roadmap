@@ -8,38 +8,49 @@ This module is part of [Track 02: Convolutional Neural Networks & Vision](../REA
 
 Automated Optical Inspection (AOI) in high-throughput manufacturing lines (semiconductors, lithium-ion battery cells, automotive body panels) requires sub-second defect classification and sub-millimeter defect localization. In production manufacturing, defective parts constitute an extreme minority class (typically $< 1\%$ to $3\%$ of total production volume), while false negatives (shipping a cracked battery cell) incur multi-million dollar recall liabilities.
 
+**Step 1: Acquire and Preprocess Frames**
+
 ```mermaid
 flowchart TD
-    subgraph EdgeDevice["Factory Floor Edge Workstation (NVIDIA Jetson / TensorRT)"]
-        Camera["High-Speed Line-Scan Camera<br/>(4096 x 1024 @ 120 FPS)"] --> FrameGrabber["PCIe Frame Grabber & ROI Cropper"]
-        FrameGrabber --> Preproc["Preprocessing: Resize 512x512, Normalization, FP16 Cast"]
-        
-        subgraph NeuralInference["Dual-Head Multi-Task CNN Architecture"]
-            Preproc --> Backbone["Frozen / Fine-Tuned Backbone<br/>ResNet-50 / ConvNeXt-T Feature Extractor<br/>Stages C1 -> C2 -> C3 -> C4 -> C5"]
-            
-            Backbone --> C5["Stage C5 Features (16x16x2048)"]
-            
-            subgraph ClassHead["Branch 1: Global Classification Head"]
-                C5 --> GAP["Global Average Pooling (1x1x2048)"]
-                GAP --> LinearCls["Dense Layer -> BatchNorm -> Dropout(0.3) -> Linear(1)"]
-                LinearCls --> DefectScore["Defect Probability P(Defect | x)"]
-            end
-            
-            subgraph SegHead["Branch 2: Spatial Localization Head (U-Net Decoder)"]
-                C5 --> Dec4["Decoder Stage 4 + Skip C4"]
-                Dec4 --> Dec3["Decoder Stage 3 + Skip C3"]
-                Dec3 --> Dec2["Decoder Stage 2 + Skip C2"]
-                Dec2 --> Dec1["Decoder Stage 1 + Skip C1"]
-                Dec1 --> MaskOut["1x1 Conv -> Logits (512x512)"]
-                MaskOut --> DefectMask["Dense Pixel Segmentation Mask"]
-            end
-        end
-        
-        DefectScore --> DecisionGate{"P(Defect) >= Threshold?"}
-        DecisionGate -->|"No (Pass)"| Conveyor["Conveyor Belt: Route to Assembly"]
-        DecisionGate -->|"Yes (Reject)"| Actuator["Pneumatic Ejector: Divert to Scrap Bin"]
-        DefectMask --> QualityDB["Manufacturing Execution System (MES) Storage<br/>Audit Trail & Root-Cause Heatmaps"]
-    end
+ C["Line-scan camera<br/>4096x1024 at 120 FPS"] --> G["PCIe frame grabber<br/>and ROI crop"] --> P["Resize 512x512<br/>normalize, cast FP16"]
+```
+
+**Step 2: Extract Backbone Features**
+
+```mermaid
+flowchart TD
+ P["Preprocessed frame"] --> B["Frozen / fine-tuned<br/>ResNet-50 or ConvNeXt-T"] --> S["Stages C1 to C2 to C3<br/>to C4 to C5"] --> F["C5 features 16x16x2048"]
+```
+
+**Step 3: Classification Head**
+
+```mermaid
+flowchart TD
+ F["C5 features 16x16x2048"] --> G["Global average pool 1x1x2048"] --> L["Dense, BatchNorm<br/>Dropout 0.3, Linear(1)"] --> P["P(Defect | x)"]
+```
+
+**Step 4: Decode Spatial Features**
+
+```mermaid
+flowchart TD
+ F["C5 features"] --> D4["Decoder stage 4, skip C4"] --> D3["Decoder stage 3, skip C3"]
+```
+
+**Step 5: Produce Defect Mask**
+
+```mermaid
+flowchart TD
+ D3["Decoder stage 3 output"] --> D2["Decoder stage 2, skip C2"] --> D1["Decoder stage 1, skip C1"] --> M["1x1 conv logits 512x512"] --> O["Dense pixel mask"]
+```
+
+**Step 6: Edge Decision and Audit Trail**
+
+```mermaid
+flowchart TD
+ P["Defect probability"] --> Q{"P(Defect) >= threshold?"}
+ Q -- No --> A["Pass to assembly"]
+ Q -- Yes --> R["Pneumatic ejector, scrap bin"]
+ M["Defect mask"] --> D["MES storage<br/>audit trail, root-cause heatmaps"]
 ```
 
 ### 1.1 The Multi-Task Learning Objective
@@ -368,24 +379,24 @@ if __name__ == "__main__":
 
 ### The \$2.4M Automotive Body Panel False-Positive Avalanche
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Line as "Welding Line Robot"
-    participant Inspector as "Edge Vision Inspection Box (Jetson AGX)"
-    participant Actuator as "Pneumatic Eject Arm"
-    participant LineManager as "Plant Operations Center"
-    participant MES as "Manufacturing Execution System"
+**Step 1: Illumination Shift at Inspection**
 
-    Note over Line,Inspector: Plant retrofits halogen factory lighting with high-efficiency 3000K LED tubes
-    Line->>Inspector: Stream high-speed panel scan under new 3000K illumination
-    Inspector->>Inspector: Execute ResNet-50 Defect Classification Head
-    Note over Inspector: Shift from cool white (5000K) to warm yellow (3000K) triggers out-of-distribution feature activation
-    Inspector->>Actuator: Signal CRITICAL DEFECT: Surface Inclusion P(Defect) = 0.984
-    Actuator->>Actuator: Divert flawless door panel into scrap bin
-    Inspector->>MES: Log 340 consecutive defects within 45 minutes
-    MES->>LineManager: AUTOMATIC EMERGENCY SHUTDOWN: Scrap rate exceeds 85% limit
-    LineManager-->>Line: Halt main stamping and assembly line ($2.4M downtime impact)
+```mermaid
+flowchart TD
+ L["Welding-line robot"] --> E["Jetson AGX inspector"]
+ E --> C["Lighting changes 5000K to 3000K LEDs"] --> O["Out-of-distribution feature activation"]
+ E --> P["ResNet-50 predicts<br/>P(Defect)=0.984"] --> R["Flawless panel sent to scrap"]
+```
+
+**Step 2: Scrap-Rate Shutdown**
+
+**Step 2: Scrap-Rate Shutdown**
+
+**Step 2: Scrap-Rate Shutdown**
+
+```mermaid
+flowchart TD
+ E["Edge inspector"] --> M["MES logs 340 consecutive defects<br/>in 45 minutes"] --> Q["Scrap rate exceeds 85% limit"] --> H["Plant operations shutdown<br/>line halted, $2.4M downtime"]
 ```
 
 #### Incident Timeline & Root Cause Analysis

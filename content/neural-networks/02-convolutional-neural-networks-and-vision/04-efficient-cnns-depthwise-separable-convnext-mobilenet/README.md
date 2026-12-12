@@ -17,19 +17,18 @@ However, real-world deployment occurs at the edge: autonomous drones, automotive
 - **Memory Footprint:** Less than $50\text{ MB}$ total static RAM.
 - **Latency Budgets:** Sub-$15\text{ ms}$ per frame for interactive 60 FPS workloads.
 
+**Step 1: Edge Deployment Constraints**
+
 ```mermaid
 flowchart TD
-    subgraph EdgeParadigm["The Edge Deployment Reality"]
-        Accuracy["High Top-1 Accuracy"] -.-> Tradeoff["Hardware Efficiency Reality"]
-        Tradeoff --> FLOPs["FLOPs != Latency"]
-        Tradeoff --> Memory["Memory Access Cost (MAC) Dominates Energy"]
-        Tradeoff --> Thermal["Thermal Throttling Halts Sustained Compute"]
-        
-        ModernSolutions["Efficiency Milestones"]
-        ModernSolutions --> M1["MobileNetV1 (2017): Depthwise Separable Convolutions (8-9x FLOP reduction)"]
-        ModernSolutions --> M2["MobileNetV2 (2018): Inverted Residuals & Linear Bottlenecks"]
-        ModernSolutions --> M3["ConvNeXt (2022): Modernizing CNNs with ViT Principles (7x7 Kernels, LayerNorm)"]
-    end
+ A["High top-1 accuracy"] --> F["FLOPs do not equal latency"] --> M["Memory-access cost<br/>dominates energy"] --> T["Thermal throttling<br/>halts sustained compute"]
+```
+
+**Step 2: Efficiency Milestones**
+
+```mermaid
+flowchart TD
+ M1["MobileNetV1, 2017<br/>depthwise separable conv<br/>8?9x fewer FLOPs"] --> M2["MobileNetV2, 2018<br/>inverted residuals<br/>linear bottlenecks"] --> M3["ConvNeXt, 2022<br/>ViT-inspired CNN<br/>7x7 kernels, LayerNorm"]
 ```
 
 Critically, systems engineers quickly discovered that **FLOP count is a poor proxy for real-world latency**. A model with $50\%$ fewer FLOPs can run *slower* on a smartphone GPU than a standard ResNet if its architecture is memory-bandwidth bound or generates excessive memory allocations.
@@ -64,24 +63,18 @@ The **Roofline Model** (Williams et al., 2009) characterizes the operational cei
 
 $$I = \frac{\text{Total FLOPs}}{\text{Total Memory Traffic (Bytes)}} \quad [\text{FLOPs/Byte}]$$
 
+**Step 1: Memory-Bound Regime**
+
 ```mermaid
 flowchart TD
-    subgraph RooflineModel["The Hardware Roofline Model"]
-        direction TB
-        subgraph MemBound["Memory-Bandwidth Bound Regime (Low Intensity)"]
-            Slope["Performance = Arithmetic Intensity * Peak Memory Bandwidth"]
-            Note1["Execution stalled waiting for DRAM bytes; ALUs idle"]
-        end
-        
-        subgraph ComputeBound["Compute Bound Regime (High Intensity)"]
-            Ceiling["Performance = Peak Theoretical Hardware GFLOPS"]
-            Note2["Memory bus saturated; ALUs operating at maximum capacity"]
-        end
-        
-        Knee["Knee Point: I_crit = Peak GFLOPS / Peak Bandwidth (GB/s)"]
-        Slope --> Knee
-        Knee --> Ceiling
-    end
+ I["Low arithmetic intensity"] --> P["Performance = intensity<br/>x peak memory bandwidth"] --> W["Waiting for DRAM bytes<br/>ALUs idle"]
+```
+
+**Step 2: Compute-Bound Regime**
+
+```mermaid
+flowchart TD
+ K["Knee: I_crit = peak GFLOPS<br/>/ peak bandwidth (GB/s)"] --> C["High arithmetic intensity"] --> P["Performance = peak theoretical<br/>hardware GFLOPS"] --> S["Memory bus saturated<br/>ALUs at max capacity"]
 ```
 
 If a layer's arithmetic intensity falls to the left of the critical knee point $I < I_{\text{crit}}$, execution is **memory-bandwidth bound**: adding more GPU tensor cores or ALU lanes produces zero speedup because the arithmetic units spend the majority of clock cycles idling while awaiting data from DRAM.
@@ -96,23 +89,21 @@ Introduced by Howard et al. (Google, 2017) in *MobileNets: Efficient Convolution
 1. **Depthwise Convolution:** A spatial filtering layer that applies a single convolutional filter per input channel independently (channel groups = $C_{\text{in}}$).
 2. **Pointwise Convolution:** A $1 \times 1$ standard convolution that computes linear combinations across all channels to synthesize new features.
 
+**Step 1: Standard Convolution**
+
 ```mermaid
 flowchart TD
-    subgraph StandardVsDepthwise["Standard Conv vs. Depthwise Separable Conv"]
-        direction LR
-        
-        subgraph StandardConv["Standard Convolution"]
-            S_In["Input: (C_in x H x W)"] --> S_Filter["Filter Bank: C_out x C_in x K x K<br>(Filters simultaneously mix space & channels)"]
-            S_Filter --> S_Out["Output: (C_out x H x W)"]
-        end
+ I["Input C_in x H x W"] --> F["C_out filters<br/>C_in x K x K"] --> O["Output C_out x H x W"]
+ F --> M["Each filter mixes<br/>space and channels"]
+```
 
-        subgraph SeparableConv["Depthwise Separable Convolution"]
-            D_In["Input: (C_in x H x W)"] --> DW["Depthwise Conv: C_in x 1 x K x K<br>(Spatial filtering ONLY, zero channel mixing)"]
-            DW --> DW_Out["Intermediate: (C_in x H x W)"]
-            DW_Out --> PW["Pointwise Conv: C_out x C_in x 1 x 1<br>(Channel mixing ONLY, zero spatial filtering)"]
-            PW --> D_Out["Output: (C_out x H x W)"]
-        end
-    end
+**Step 2: Depthwise-Separable Convolution**
+
+```mermaid
+flowchart TD
+ I["Input C_in x H x W"] --> D["Depthwise conv<br/>C_in x 1 x K x K<br/>output C_in x H x W"] --> P["Pointwise conv<br/>C_out x C_in x 1 x 1"] --> O["Output C_out x H x W"]
+ D --> S["Spatial filtering only<br/>no channel mixing"]
+ P --> C["Channel mixing only<br/>no spatial filtering"]
 ```
 
 ### 2.1 Mathematical Derivation of FLOP Reduction
@@ -165,27 +156,20 @@ Mark Sandler et al. (Google, 2018) identified two critical flaws in MobileNetV1:
 1. Depthwise convolutions possessed insufficient representational capacity when operating on narrow channel manifolds.
 2. Applying non-linear activations (ReLU) inside narrow low-dimensional channels destroyed valuable manifold geometry.
 
+**Step 1: ResNet Bottleneck**
+
 ```mermaid
 flowchart TD
-    subgraph BottleneckComparison["ResNet vs. MobileNetV2 Block Topologies"]
-        direction LR
-        
-        subgraph ResNetBottleneck["ResNet Bottleneck (Wide -> Narrow -> Wide)"]
-            R_In["Input: High Dim (256 ch)"] --> R_1x1["1x1 Conv: Compress to 64 ch"]
-            R_1x1 --> R_3x3["3x3 Conv: Spatial Filter (64 ch)"]
-            R_3x3 --> R_Exp["1x1 Conv: Expand to 256 ch"]
-            R_Exp --> R_Add["Add (+)"]
-            R_In -->|"Skip Connection Across High-Dim Channels"| R_Add
-        end
+ I["Input 256 channels"] --> C1["1x1 conv<br/>compress to 64"] --> C2["3x3 conv<br/>spatial filter, 64"] --> C3["1x1 conv<br/>expand to 256"] --> A["Add"]
+ I -.->|"Skip across high dimensions"| A
+```
 
-        subgraph InvertedBottleneck["MobileNetV2 Inverted Residual (Narrow -> Wide -> Narrow)"]
-            M_In["Input: Low Dim (24 ch)"] --> M_Exp["1x1 Conv: Expand to 144 ch (t=6)"]
-            M_Exp --> M_DW["3x3 DW Conv: Spatial Filter (144 ch)"]
-            M_DW --> M_Proj["1x1 Conv: Linear Projection to 24 ch (NO ReLU!)"]
-            M_Proj --> M_Add["Add (+)"]
-            M_In -->|"Skip Connection Across Low-Dim Bottlenecks"| M_Add
-        end
-    end
+**Step 2: MobileNetV2 Inverted Residual**
+
+```mermaid
+flowchart TD
+ I["Input 24 channels"] --> E["1x1 expand to 144, t=6"] --> D["3x3 depthwise<br/>144 channels"] --> P["1x1 linear projection<br/>to 24, no ReLU"] --> A["Add"]
+ I -.->|"Skip across low dimensions"| A
 ```
 
 ### 3.1 The Manifold of Interest & The Linear Bottleneck
@@ -219,17 +203,40 @@ In 2020, Dosovitskiy et al. introduced the **Vision Transformer (ViT)**, demonst
 
 However, Zhuang Liu et al. (Meta AI / UC Berkeley, 2022) challenged this premise with **ConvNeXt**. They took a standard ResNet-50 and systematically refactored its architecture using modern Vision Transformer (specifically Swin Transformer) design choices, demonstrating that **a pure convolutional network can match Swin Transformers in accuracy, scalability, and throughput**.
 
+**Step 1: ConvNeXt Training Recipe**
+
 ```mermaid
 flowchart TD
-    subgraph ConvNeXtEvolution["The Modernization of ResNet into ConvNeXt (ImageNet Top-1)"]
-        direction TB
-        R50["ResNet-50 Baseline: 78.8%"] --> Step1["1. Modernize Training Recipes (AdamW, Mixup, RandAugment) -> 82.0%"]
-        Step1 --> Step2["2. Macro Design: ResNeXt Staged Ratio (3:3:9:3) + Patchify Stem (4x4, stride 4) -> 80.6%"]
-        Step2 --> Step3["3. Inverted Bottleneck & Depthwise Convolutions -> 80.5%"]
-        Step3 --> Step4["4. Large Kernel Size: 3x3 -> 7x7 Depthwise Conv -> 80.6%"]
-        Step4 --> Step5["5. Micro Design: ReLU -> GELU, BatchNorm -> LayerNorm, Fewer Norms -> 82.0%"]
-        Step5 --> Target["ConvNeXt-T: 82.1% (Matches Swin-T at 4.5 GFLOPs)"]
-    end
+ R["ResNet-50 baseline<br/>78.8% ImageNet top-1"] --> T["AdamW, Mixup<br/>RandAugment"] --> O["82.0% top-1"]
+```
+
+**Step 2: ConvNeXt Macro Design**
+
+```mermaid
+flowchart TD
+ T["Modernized recipe: 82.0%"] --> M["ResNeXt stage ratio 3:3:9:3<br/>4x4 stride-4 patchify stem"] --> O["80.6% top-1"]
+```
+
+**Step 3: ConvNeXt Block and Kernel Design**
+
+```mermaid
+flowchart TD
+ M["Macro design: 80.6%"] --> I["Inverted bottleneck<br/>depthwise conv"] --> O1["80.5%"]
+ O1 --> K["3x3 to 7x7<br/>depthwise kernel"] --> O2["80.6%"]
+```
+
+**Step 4: ConvNeXt Micro Design**
+
+```mermaid
+flowchart TD
+ I["ReLU to GELU"] --> N["BatchNorm to LayerNorm"] --> F["Fewer normalization layers"] --> O["82.0% top-1"]
+```
+
+**Step 5: ConvNeXt-T Result**
+
+```mermaid
+flowchart TD
+ C["ConvNeXt-T: 82.1%"] --> S["Matches Swin-T<br/>at 4.5 GFLOPs"]
 ```
 
 ### 4.1 Step-by-Step Modernization Roadmap
@@ -539,25 +546,22 @@ FINANCIAL IMPACT: \$2,100,000 in lost subscription revenue and engineering remed
 ================================================================================
 ```
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant App as "iOS / Android AR App"
-    participant Engine as "Vision Backbone (Custom MobileNetV1)"
-    participant Driver as "Mobile GPU Driver (Mali / Adreno)"
-    participant OS as "Mobile OS Thermal Daemon"
+**Step 1: Memory-Bound Mobile Inference**
 
-    App->>Engine: Stream 60 FPS Camera Frames (1080p)
-    critical The Memory-Bound GPU Stall
-        Note over Engine: 42 unfused Depthwise Conv layers executed
-        Engine->>Driver: Dispatch 42 separate small CUDA/Vulkan kernels
-        Driver->>Driver: DRAM Bus saturated (Low arithmetic intensity)
-        Driver->>Driver: High-frequency memory thrashing generates massive heat
-    end
-    OS->>Driver: Core temp reaches 84°C -> Trigger Hard Thermal Throttling
-    Driver-->>Engine: GPU clock throttled from 900MHz to 280MHz
-    Engine-->>App: Frame rate collapses from 60 FPS to 11 FPS (Thermal Stutter)
-    App-->>App: Extreme UI freeze -> User crash reports flood App Store
+**Step 1: Memory-Bound Mobile Inference**
+
+**Step 1: Memory-Bound Mobile Inference**
+
+```mermaid
+flowchart TD
+ A["iOS / Android AR app<br/>1080p, 60 FPS"] --> M["MobileNetV1<br/>42 unfused depthwise layers"] --> D["Mali / Adreno driver<br/>42 CUDA/Vulkan kernels"] --> B["Low arithmetic intensity<br/>DRAM saturated, memory thrash heats device"]
+```
+
+**Step 2: Thermal Throttling**
+
+```mermaid
+flowchart TD
+ H["Core temperature reaches 84 C"] --> O["Mobile OS triggers<br/>hard thermal throttling"] --> G["GPU clock 900 to 280 MHz"] --> F["Frame rate 60 to 11 FPS"] --> U["UI freezes<br/>crash reports rise"]
 ```
 
 #### Incident Context

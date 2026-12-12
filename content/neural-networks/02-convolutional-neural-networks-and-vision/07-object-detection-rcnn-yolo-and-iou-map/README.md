@@ -202,53 +202,57 @@ $$\operatorname{AP} = \int_0^1 p_{interp}(r) dr$$
 
 #### Two-Stage vs. One-Stage Detector Architecture
 
+**Step 1: Faster R-CNN Proposals**
+
 ```mermaid
 flowchart TD
-    subgraph TwoStage["Two-Stage Pipeline (Faster R-CNN)"]
-        A1["Input Image"] --> B1["Backbone (ResNet / ConvNeXt)"]
-        B1 --> C1["Feature Maps"]
-        C1 --> D1["Region Proposal Network (RPN)"]
-        D1 --> E1["Dense Proposals (~2000 boxes)"]
-        E1 --> F1["RoIAlign Layer"]
-        C1 --> F1
-        F1 --> G1["Fixed Feature Vectors (7x7xC)"]
-        G1 --> H1["Two-Stage Head (FC Layers)"]
-        H1 --> I1["Final Class Probabilities"]
-        H1 --> J1["Refined Bounding Boxes"]
-    end
+ I["Input image"] --> B["ResNet / ConvNeXt backbone"] --> F["Feature maps"] --> R["Region Proposal Network"] --> P["About 2000 dense proposals"]
+```
 
-    subgraph OneStage["One-Stage Pipeline (YOLOv8)"]
-        A2["Input Image"] --> B2["Backbone + Neck (FPN / PAN)"]
-        B2 --> C2["Multi-Scale Maps (P3, P4, P5)"]
-        C2 --> D2["Decoupled Detection Heads"]
-        D2 --> E2["Dense Predictions (Classes + Box Regressions)"]
-        E2 --> F2["Vectorized NMS / Soft-NMS"]
-        F2 --> G2["Final Detections"]
-    end
+**Step 2: Faster R-CNN RoI Head**
+
+```mermaid
+flowchart TD
+ F["Feature maps"] --> R["RoIAlign 7x7xC"]
+ P["Dense proposals"] --> R --> H["Two-stage FC head"] --> C["Final class probabilities"]
+ H --> B["Refined boxes"]
+```
+
+**Step 3: YOLOv8 Feature Extraction**
+
+```mermaid
+flowchart TD
+ I["Input image"] --> B["Backbone + neck, FPN/PAN"] --> F["Multi-scale maps P3, P4, P5"] --> H["Decoupled detection heads"] --> D["Dense classes and box regressions"]
+```
+
+**Step 4: YOLOv8 Post-Processing**
+
+```mermaid
+flowchart TD
+ D["Dense predictions"] --> N["Vectorized NMS / Soft-NMS"] --> O["Final detections"]
 ```
 
 #### Detailed Inference and Post-Processing Flow
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Input as Image Tensor [1, 3, 640, 640]
-    participant Net as Detector Backbone + Head
-    participant Dec as Anchor / Grid Decoder
-    participant Conf as Confidence Filter (s > 0.25)
-    participant NMS as Vectorized NMS Kernel
-    participant Out as Final Bounding Boxes
+**Step 1: Detector Outputs and Decode**
 
-    Input->>Net: Forward Pass
-    Net->>Dec: Raw Logits [1, 8400, K] and Box Offsets [1, 8400, 4]
-    Dec->>Dec: Decode: x = xa + tx*wa, w = wa*exp(tw)
-    Dec->>Conf: Absolute Boxes [8400, 4] and Scores [8400, K]
-    Conf->>Conf: Mask boxes with max_score < 0.25 -> Keep M candidate boxes
-    Conf->>NMS: Candidates [M, 4] and Scores [M]
-    NMS->>NMS: Sort descending by score
-    NMS->>NMS: Compute pairwise IoU matrix
-    NMS->>NMS: Suppress candidates where IoU >= 0.60
-    NMS->>Out: Filtered Bounding Boxes [P, 6] (x1, y1, x2, y2, score, class)
+```mermaid
+flowchart TD
+ I["Input [1,3,640,640]"] --> N["Detector forward pass"] --> R["Logits [1,8400,K]<br/>offsets [1,8400,4]"] --> D["x=xa+tx*wa<br/>w=wa*exp(tw)"]
+```
+
+**Step 2: Score Threshold**
+
+```mermaid
+flowchart TD
+ D["Decoded boxes [8400,4]<br/>scores [8400,K]"] --> F["Keep max score >= 0.25<br/>M candidates"]
+```
+
+**Step 3: Non-Maximum Suppression**
+
+```mermaid
+flowchart TD
+ F["Candidates [M,4], scores [M]"] --> S["Sort descending by score"] --> I["Compute pairwise IoU"] --> T["Suppress IoU >= 0.60"] --> O["P boxes [P,6]<br/>x1,y1,x2,y2,score,class"]
 ```
 
 ---

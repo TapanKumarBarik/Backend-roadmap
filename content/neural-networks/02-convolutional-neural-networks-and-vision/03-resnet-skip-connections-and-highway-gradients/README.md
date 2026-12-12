@@ -14,15 +14,12 @@ Prior to 2015, the prevailing consensus in deep learning was that increasing net
 
 Critically, this collapse was **not caused by overfitting**. Overfitting occurs when a high-capacity model achieves near-zero training error but fails to generalize, yielding high test error. In deep plain networks, however, a 56-layer model exhibited **higher training error** than a 20-layer model!
 
+**Step 1: The Degradation Problem**
+
 ```mermaid
-flowchart LR
-    subgraph TheDegradationProblem["The Degradation Problem (CIFAR-10)"]
-        direction TB
-        P20["20-Layer Plain Network: ~6.0% Training Error"]
-        P56["56-Layer Plain Network: ~13.5% Training Error"]
-        P56 -->|"Decline in expressive optimization!"| P20
-        note["56-layer network has strictly higher capacity,<br>yet optimizer fails to find even the 20-layer solution!"]
-    end
+flowchart TD
+ P20["20-layer plain net<br/>~6.0% training error"] --> N["56 layers, higher capacity<br/>yet optimizer fails to match<br/>the 20-layer solution"]
+ P56["56-layer plain net<br/>~13.5% training error"] --> N
 ```
 
 Because deep networks are parameterized to contain shallow networks in their hypothesis space (by simply setting all additional layers to the identity function $\mathcal{H}(\mathbf{x}) = \mathbf{x}$), the 56-layer network had strictly more representational capacity than the 20-layer network. Its inability to match the shallower model proved the existence of a fundamental **optimization barrier**: standard gradient descent through plain feedforward stacks fails to solve the identity mapping problem.
@@ -63,17 +60,12 @@ The original desired function is recovered via an additive shortcut:
 
 $$\mathcal{H}(\mathbf{x}) = \mathcal{F}(\mathbf{x}) + \mathbf{x}$$
 
+**Step 1: Residual Unit**
+
 ```mermaid
 flowchart TD
-    subgraph ResidualMechanics["Residual Unit Architecture"]
-        InputX["Input Tensor: x"] --> F1["Weight Layer: Conv 3x3"]
-        F1 --> Act1["ReLU Non-Linearity"]
-        Act1 --> F2["Weight Layer: Conv 3x3"]
-        F2 --> Add["Element-Wise Addition: F(x) + x"]
-        
-        InputX -->|"Identity Shortcut Connection (Zero Params)"| Add
-        Add --> FinalAct["Output Activation: y = ReLU(F(x) + x)"]
-    end
+ X["Input x"] --> C1["Conv 3x3"] --> R["ReLU"] --> C2["Conv 3x3"] --> A["Add F(x) + x"] --> Y["y = ReLU(F(x) + x)"]
+ X -.->|"Identity shortcut, 0 params"| A
 ```
 
 #### Why Residual Learning is Trivial to Optimize:
@@ -89,16 +81,23 @@ Driving weights toward zero is precisely what standard $L_2$ weight decay regula
 
 The profound scalability of ResNet across hundreds of layers is governed by the mathematics of its backward gradient flow.
 
+**Step 1: Gradient Paths**
+
 ```mermaid
-flowchart LR
-    subgraph GradientHighway["The Mathematical Gradient Highway"]
-        direction LR
-        Loss["Loss E"] --> GradL["Grad at Layer L: dE/dx_L"]
-        GradL -->|"Identity Path (Unattenuated I)"| Highway["Direct Gradient Flow to Layer l"]
-        GradL -->|"Residual Path (Sum of Jacobians)"| ConvStack["Modulated by dF_i / dx_l"]
-        Highway --> TotalGrad["Total Grad dE/dx_l = (dE/dx_L) * (I + Sum(dF_i/dx_l))"]
-        ConvStack --> TotalGrad
-    end
+flowchart TD
+ L["Loss E"] --> G["Gradient at layer L<br/>dE/dx_L"]
+ G --> I["Identity path<br/>unattenuated I"]
+ G --> R["Residual path<br/>sum of Jacobians"]
+ I --> T["Combine contributions"]
+ R --> T
+```
+
+**Step 2: Total Gradient**
+
+```mermaid
+flowchart TD
+ I["Identity contribution I"] --> T["dE/dx_l = (dE/dx_L)<br/>* (I + Sum(dF_i/dx_l))"]
+ R["Residual contribution<br/>Sum(dF_i/dx_l)"] --> T
 ```
 
 ### 2.1 Forward Recursive Unrolling
@@ -151,33 +150,20 @@ $$\frac{\partial \mathcal{E}}{\partial \mathbf{x}_l} = \frac{\partial \mathcal{E
 
 ResNet architectures are divided into two distinct block topologies based on parameter and computational constraints:
 
+**Step 1: BasicBlock (ResNet-18/34)**
+
 ```mermaid
 flowchart TD
-    subgraph BasicVsBottleneck["BasicBlock vs. Bottleneck Topology"]
-        direction LR
-        
-        subgraph Basic["BasicBlock (ResNet-18/34)"]
-            B_In["Input: C channels"] --> B_C1["Conv 3x3 (C ch)"]
-            B_C1 --> B_BN1["BN + ReLU"]
-            B_BN1 --> B_C2["Conv 3x3 (C ch)"]
-            B_C2 --> B_BN2["BN"]
-            B_BN2 --> B_Add["Add (+)"]
-            B_In -->|"Identity Shortcut"| B_Add
-            B_Add --> B_Act["ReLU"]
-        end
+ X["Input C channels"] --> F1["Conv 3x3, C<br/>BN + ReLU"] --> F2["Conv 3x3, C<br/>BN"] --> A["Add, then ReLU"]
+ X -.->|"Identity shortcut"| A
+```
 
-        subgraph Bottle["Bottleneck Block (ResNet-50/101/152)"]
-            T_In["Input: 4C channels"] --> T_C1["Conv 1x1 (C ch) [Compress 4x]"]
-            T_C1 --> T_BN1["BN + ReLU"]
-            T_BN1 --> T_C2["Conv 3x3 (C ch) [Spatial Filter]"]
-            T_C2 --> T_BN2["BN + ReLU"]
-            T_BN2 --> T_C3["Conv 1x1 (4C ch) [Expand 4x]"]
-            T_C3 --> T_BN3["BN"]
-            T_BN3 --> T_Add["Add (+)"]
-            T_In -->|"Shortcut (1x1 conv if downsample)"| T_Add
-            T_Add --> T_Act["ReLU"]
-        end
-    end
+**Step 2: Bottleneck (ResNet-50/101/152)**
+
+```mermaid
+flowchart TD
+ X["Input 4C"] --> C1["1x1 conv C<br/>compress 4x, BN/ReLU"] --> C2["3x3 conv C<br/>spatial, BN/ReLU"] --> C3["1x1 conv 4C<br/>expand 4x, BN"] --> A["Add + ReLU"]
+ X -.->|"Shortcut uses 1x1 conv if downsampling"| A
 ```
 
 ### 3.1 BasicBlock (ResNet-18 and ResNet-34)
@@ -238,34 +224,27 @@ $$\mathbf{x}_{l+1} \ge 0, \quad \forall l$$
 
 This means the identity shortcut is **not a clean identity mapping**—it is repeatedly thresholded by non-linearities.
 
+**Step 1: Post-Activation ResNet (2015)**
+
 ```mermaid
 flowchart TD
-    subgraph PostVsPre["Post-Activation vs. Pre-Activation ResNet Block"]
-        direction LR
-        
-        subgraph PostAct["Original Post-Activation (2015)"]
-            Post_In["Input x"] --> Post_C1["Conv 3x3"]
-            Post_C1 --> Post_BN1["BatchNorm"]
-            Post_BN1 --> Post_R1["ReLU"]
-            Post_R1 --> Post_C2["Conv 3x3"]
-            Post_C2 --> Post_BN2["BatchNorm"]
-            Post_BN2 --> Post_Add["Add (+)"]
-            Post_In --> Post_Add
-            Post_Add --> Post_Out["ReLU (Blocks pure identity!)"]
-        end
+ X["Input x"] --> F1["Conv 3x3<br/>BatchNorm + ReLU"] --> F2["Conv 3x3<br/>BatchNorm"] --> A["Add x + F(x)"] --> O["ReLU<br/>blocks pure identity"]
+ X -.-> A
+```
 
-        subgraph PreAct["Pre-Activation ResNet (2016)"]
-            Pre_In["Input x"] --> Pre_BN1["BatchNorm"]
-            Pre_BN1 --> Pre_R1["ReLU"]
-            Pre_R1 --> Pre_C1["Conv 3x3"]
-            Pre_C1 --> Pre_BN2["BatchNorm"]
-            Pre_BN2 --> Pre_R2["ReLU"]
-            Pre_R2 --> Pre_C2["Conv 3x3"]
-            Pre_C2 --> Pre_Add["Add (+)"]
-            Pre_In -->|"Pure Unimpeded Identity Highway"| Pre_Add
-            Pre_Add --> Pre_Out["Output y = x + F(x) (No trailing activation!)"]
-        end
-    end
+**Step 2: Pre-Activation Residual Path**
+
+```mermaid
+flowchart TD
+ X["Input x"] --> B1["BatchNorm + ReLU"] --> C1["Conv 3x3"] --> B2["BatchNorm + ReLU"] --> C2["Conv 3x3"]
+```
+
+**Step 3: Pre-Activation Identity Highway**
+
+```mermaid
+flowchart TD
+ X["Input x"] -.->|"Pure, unimpeded identity highway"| A["Add x + F(x)"]
+ F["Residual path F(x)"] --> A --> O["y = x + F(x)<br/>no trailing activation"]
 ```
 
 ### The Pre-Activation Solution
@@ -592,24 +571,22 @@ FINANCIAL IMPACT: \$1,800,000 in lost multi-node cloud GPU compute and breached 
 ================================================================================
 ```
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Slurm as "Slurm Scheduler (128x H100 Nodes)"
-    participant Trainer as "PyTorch DDP Training Loop"
-    participant Autograd as "PyTorch C++ Autograd Engine"
-    participant Memory as "GPU HBM3 Memory Pool"
+**Step 1: In-Place Residual Mutation**
 
-    Slurm->>Trainer: Launch 14-day distributed pre-training run
-    Trainer->>Autograd: Execute custom Residual Block with in-place addition
-    critical The Silent In-Place Graph Corruption
-        Note over Autograd: out += identity executed in-place!
-        Autograd->>Memory: Overwrite tensor buffer in physical memory
-        Note over Autograd: Gradient version counter silently desynchronized
-        Autograd-->>Trainer: Backward pass silently zeroes gradient on residual branch
-    end
-    Trainer-->>Trainer: Loss plateaus at epoch 12 (mIoU: 0.32 vs expected 0.81)
-    Trainer-->>Slurm: "\$1.8M compute budget exhausted with totally degraded weights"
+**Step 1: In-Place Residual Mutation**
+
+**Step 1: In-Place Residual Mutation**
+
+```mermaid
+flowchart TD
+ S["Slurm launches<br/>14-day distributed run"] --> T["PyTorch DDP / C++ Autograd<br/>custom residual block runs<br/>out += identity in-place"] --> M["GPU HBM3 buffer overwritten"] --> V["Autograd version counter<br/>desynchronized"]
+```
+
+**Step 2: Silent Training Failure**
+
+```mermaid
+flowchart TD
+ V["Version counter desynchronized"] --> G["Backward pass silently zeros<br/>residual-branch gradient"] --> L["Loss plateaus at epoch 12<br/>mIoU 0.32 vs 0.81 expected"] --> C["$1.8M compute budget spent<br/>weights degraded"]
 ```
 
 #### Incident Context

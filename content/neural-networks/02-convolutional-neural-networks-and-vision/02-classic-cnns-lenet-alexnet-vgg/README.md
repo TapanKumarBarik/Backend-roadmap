@@ -12,10 +12,12 @@ This module is part of [Track 02: Convolutional Neural Networks & Vision](../REA
 
 The modern era of deep learning was not ignited by abstract theoretical breakthroughs in optimization; it was forged through the convergence of **architectural design**, **massive datasets (ImageNet)**, and **GPU hardware acceleration**. The sixteen-year arc from Yann LeCun's LeNet-5 (1998) to Alex Krizhevsky's AlexNet (2012) and Simonyan & Zisserman's VGG (2014) established the foundational paradigms that govern deep convolutional networks to this day.
 
+**Step 1: Classic CNN Milestones**
+
 ```mermaid
-flowchart LR
-    LeNet["LeNet-5 (1998)<br>60K Params<br>AvgPool + Sigmoid/Tanh<br>Target: 32x32 Digits"] -->|"ImageNet + GPUs + ReLU"| AlexNet["AlexNet (2012)<br>60M Params<br>MaxPool + ReLU + Dropout<br>Split across 2x GTX 580 3GB"]
-    AlexNet -->|"Kernel Factorization"| VGG["VGG-16/19 (2014)<br>138M Params<br>Stacked 3x3 Convolutions<br>Strict Architectural Uniformity"]
+flowchart TD
+ L["LeNet-5, 1998<br/>60K params, avg pool<br/>sigmoid/tanh, 32x32 digits"] --> A["AlexNet, 2012<br/>60M params, max pool/ReLU<br/>dropout, 2 GTX 580 3GB"] --> V["VGG-16/19, 2014<br/>138M params, stacked 3x3<br/>uniform architecture"]
+ A -.->|"ImageNet, GPUs, ReLU"| V
 ```
 
 However, examining these foundational architectures reveals a severe architectural pathology that plagued early computer vision: **the parameter distribution bottleneck**. In both AlexNet and VGG-16, over $85\%$ of the total parameter budget was concentrated not in the convolutional feature extractors, but in the final fully connected classification layers. Stacking $7 \times 7 \times 512$ feature maps into dense $4096$-unit hidden layers created massive $100\text{M}+$ parameter weight matrices that caused catastrophic memory consumption and extreme spatial overfitting.
@@ -28,46 +30,60 @@ This module details the historical evolution, mathematical mechanics, parameter 
 
 ## 1. Architectural Evolution: LeNet to AlexNet to VGG
 
+**Step 1: LeNet-5 Feature Extractor**
+
 ```mermaid
 flowchart TD
-    subgraph ArchComparison["Architectural Evolution of Classical Vision Backbones"]
-        direction TB
-        
-        subgraph LeNet5["LeNet-5 (1998)"]
-            L_In["Input: 32x32 (1 Channel)"] --> L_C1["Conv 5x5 (s1, p0) -> 6 ch @ 28x28"]
-            L_C1 --> L_S2["AvgPool 2x2 (s2) -> 6 ch @ 14x14"]
-            L_S2 --> L_C3["Conv 5x5 (s1, p0) -> 16 ch @ 10x10"]
-            L_C3 --> L_S4["AvgPool 2x2 (s2) -> 16 ch @ 5x5"]
-            L_S4 --> L_C5["Conv 5x5 (s1, p0) -> 120 ch @ 1x1"]
-            L_C5 --> L_F6["Dense FC: 84 Units (Tanh)"]
-            L_F6 --> L_Out["Output: 10 Digits (RBF)"]
-        end
+ I["Input 32x32, 1 ch"] --> C1["Conv 5x5, s1, p0<br/>6 ch at 28x28"] --> P1["Avg pool 2x2, s2<br/>6 ch at 14x14"] --> C2["Conv 5x5, s1, p0<br/>16 ch at 10x10"] --> P2["Avg pool 2x2, s2<br/>16 ch at 5x5"]
+```
 
-        subgraph AlexNetArch["AlexNet (2012)"]
-            A_In["Input: 224x224 (3 Channels)"] --> A_C1["Conv 11x11 (s4, p2) -> 96 ch @ 55x55"]
-            A_C1 --> A_P1["MaxPool 3x3 (s2) -> 96 ch @ 27x27"]
-            A_P1 --> A_C2["Conv 5x5 (s1, p2) -> 256 ch @ 27x27"]
-            A_C2 --> A_P2["MaxPool 3x3 (s2) -> 256 ch @ 13x13"]
-            A_P2 --> A_C3["Conv 3x3 (s1, p1) -> 384 ch @ 13x13"]
-            A_C3 --> A_C4["Conv 3x3 (s1, p1) -> 384 ch @ 13x13"]
-            A_C4 --> A_C5["Conv 3x3 (s1, p1) -> 256 ch @ 13x13"]
-            A_C5 --> A_P5["MaxPool 3x3 (s2) -> 256 ch @ 6x6"]
-            A_P5 --> A_FC6["Dense FC: 4096 Units (Dropout 0.5)"]
-            A_FC6 --> A_FC7["Dense FC: 4096 Units (Dropout 0.5)"]
-            A_FC7 --> A_Out["Output: 1000 Classes (Softmax)"]
-        end
+**Step 2: LeNet-5 Classifier**
 
-        subgraph VGG16Arch["VGG-16 (2014)"]
-            V_In["Input: 224x224 (3 Channels)"] --> V_B1["Block 1: 2x Conv 3x3 (64 ch) + MaxPool"]
-            V_B1 --> V_B2["Block 2: 2x Conv 3x3 (128 ch) + MaxPool"]
-            V_B2 --> V_B3["Block 3: 3x Conv 3x3 (256 ch) + MaxPool"]
-            V_B3 --> V_B4["Block 4: 3x Conv 3x3 (512 ch) + MaxPool"]
-            V_B4 --> V_B5["Block 5: 3x Conv 3x3 (512 ch) + MaxPool"]
-            V_B5 --> V_FC1["Dense FC: 4096 Units"]
-            V_FC1 --> V_FC2["Dense FC: 4096 Units"]
-            V_FC2 --> V_Out["Output: 1000 Classes"]
-        end
-    end
+```mermaid
+flowchart TD
+ I["16 ch at 5x5"] --> C["Conv 5x5<br/>120 ch at 1x1"] --> F["FC 84 units, Tanh"] --> O["10 digits, RBF output"]
+```
+
+**Step 3: AlexNet Stem and Early Pooling**
+
+```mermaid
+flowchart TD
+ I["Input 224x224, 3 ch"] --> C1["Conv 11x11, s4, p2<br/>96 ch at 55x55"] --> P1["Max pool 3x3, s2<br/>96 ch at 27x27"] --> C2["Conv 5x5, s1, p2<br/>256 ch at 27x27"] --> P2["Max pool 3x3, s2<br/>256 ch at 13x13"]
+```
+
+**Step 4: AlexNet Convolutional Tail**
+
+```mermaid
+flowchart TD
+ I["256 ch at 13x13"] --> C3["Conv 3x3, s1, p1<br/>384 ch at 13x13"] --> C4["Conv 3x3, s1, p1<br/>384 ch at 13x13"] --> C5["Conv 3x3, s1, p1<br/>256 ch at 13x13"] --> P["Max pool 3x3, s2<br/>256 ch at 6x6"]
+```
+
+**Step 5: AlexNet Classifier**
+
+```mermaid
+flowchart TD
+ I["256 ch at 6x6"] --> F1["FC 4096<br/>dropout 0.5"] --> F2["FC 4096<br/>dropout 0.5"] --> O["1000 classes, softmax"]
+```
+
+**Step 6: VGG-16 Blocks 1?3**
+
+```mermaid
+flowchart TD
+ I["Input 224x224, 3 ch"] --> B1["Block 1: 2x conv 3x3<br/>64 ch, max pool"] --> B2["Block 2: 2x conv 3x3<br/>128 ch, max pool"] --> B3["Block 3: 3x conv 3x3<br/>256 ch, max pool"]
+```
+
+**Step 7: VGG-16 Blocks 4?5**
+
+```mermaid
+flowchart TD
+ I["Block 3 output"] --> B4["Block 4: 3x conv 3x3<br/>512 ch, max pool"] --> B5["Block 5: 3x conv 3x3<br/>512 ch, max pool"]
+```
+
+**Step 8: VGG-16 Classifier**
+
+```mermaid
+flowchart TD
+ I["Blocks 1?5 output"] --> F1["FC 4096"] --> F2["FC 4096"] --> O["1000 classes"]
 ```
 
 ### 1.1 LeNet-5 (1998): The Foundational Archetype
@@ -108,22 +124,18 @@ VGG validated that visual representations benefit decisively from deep cascades 
 
 The defining theoretical contribution of the VGG architecture is **kernel factorization**: proving that cascading two $3 \times 3$ convolutions possesses the exact same receptive field as a single $5 \times 5$ convolution, but with substantially fewer parameters, reduced computational cost, and greater non-linear capacity.
 
+**Step 1: Single 5x5 Convolution**
+
 ```mermaid
 flowchart TD
-    subgraph Factorization["Receptive Field Equivalence: 2x Stacked 3x3 vs. 1x 5x5"]
-        direction LR
-        subgraph Single5x5["Single 5x5 Convolution"]
-            In5["Input (C channels)"] --> Conv5["Conv 5x5 (Params: 25 C^2)"]
-            Conv5 --> Out5["Output (RF = 5x5, 1 Non-Linearity)"]
-        end
+ I["Input C channels"] --> C["Conv 5x5<br/>25 C^2 params"] --> O["Receptive field 5x5<br/>1 nonlinearity"]
+```
 
-        subgraph Stacked3x3["Two Stacked 3x3 Convolutions"]
-            In3["Input (C channels)"] --> Conv3a["Conv 3x3 (Params: 9 C^2)"]
-            Conv3a --> Act["ReLU Activation"]
-            Act --> Conv3b["Conv 3x3 (Params: 9 C^2)"]
-            Conv3b --> Out3["Output (RF = 5x5, 2 Non-Linearities)"]
-        end
-    end
+**Step 2: Two 3x3 Convolutions**
+
+```mermaid
+flowchart TD
+ I["Input C channels"] --> C1["Conv 3x3, 9 C^2 params"] --> R["ReLU"] --> C2["Conv 3x3, 9 C^2 params"] --> O["Receptive field 5x5<br/>2 nonlinearities"]
 ```
 
 ### 2.1 Receptive Field Equivalence Proof
@@ -190,12 +202,18 @@ This endows the network with a significantly richer hypothesis space, allowing i
 
 Despite their breakthrough performance, both AlexNet and VGG suffer from an architectural pathology: **the parameter distribution is severely warped toward the classification head**.
 
+**Step 1: VGG-16 Classifier Parameters**
+
 ```mermaid
-pie title VGG-16 Parameter Distribution (Total: 138.35 Million)
-    "Classifier FC1 (7x7x512 -> 4096)" : 102.76
-    "Classifier FC2 (4096 -> 4096)" : 16.78
-    "Classifier FC3 (4096 -> 1000)" : 4.10
-    "All 13 Convolutional Layers" : 14.71
+flowchart TD
+ T["VGG-16 total<br/>138.35M params"] --> A["FC1: 102.76M<br/>7x7x512 to 4096"] --> B["FC2: 16.78M<br/>4096 to 4096"] --> C["FC3: 4.10M<br/>4096 to 1000"]
+```
+
+**Step 2: VGG-16 Convolution Parameters**
+
+```mermaid
+flowchart TD
+ T["13 convolution layers<br/>14.71M parameters"]
 ```
 
 ### 3.1 Mathematical Audit of VGG-16 Parameters
@@ -463,24 +481,24 @@ FINANCIAL IMPACT: \$1,850,000 in manufacturing downtime and hardware replacement
 ================================================================================
 ```
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Line as "PCB Assembly Conveyor"
-    participant Device as "Industrial Edge Node (1GB Total RAM)"
-    participant Docker as "Container Engine (cgroup limit: 900MB)"
-    participant Kernel as "Linux Kernel OOM Killer"
+**Step 1: VGG-16 Edge Memory Budget**
 
-    Line->>Device: Ingest 4K PCB camera snapshot
-    Device->>Docker: Spawn inference container running legacy VGG-16
-    critical The Memory Spike Explosion
-        Note over Docker: Load FP32 Weights: 528 MB
-        Note over Docker: Feature Map Activations: 395 MB
-        Note over Docker: Peak RSS Memory: 923 MB (Breaches 900MB cgroup!)
-    end
-    Kernel->>Docker: Send SIGKILL (cgroup out of memory)
-    Docker-->>Device: Container Terminated (Exit code 137)
-    Device-->>Line: Zero inspection signals transmitted -> Emergency Conveyor Halt
+**Step 1: VGG-16 Edge Memory Budget**
+
+```mermaid
+flowchart TD
+ L["4K PCB snapshot"] --> D["Edge node, 1 GB RAM"] --> C["VGG-16 container<br/>900 MB cgroup limit"]
+ C --> W["FP32 weights: 528 MB"]
+ C --> A["Feature activations: 395 MB"]
+ W --> P["Peak RSS 923 MB<br/>exceeds limit"]
+ A --> P
+```
+
+**Step 2: OOM Shutdown**
+
+```mermaid
+flowchart TD
+ P["Peak RSS 923 MB<br/>cgroup limit 900 MB"] --> K["Linux OOM killer, SIGKILL"] --> C["Container exits code 137"] --> Z["No inspection signal"] --> H["Emergency conveyor halt"]
 ```
 
 #### Incident Context

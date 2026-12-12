@@ -175,57 +175,88 @@ This linear decomposition avoids allocating large $[B, K]$ dense soft-label matr
 
 #### Vectorized Batch-Level Mixing Pipeline
 
+**Step 1: CPU Image Preprocessing**
+
 ```mermaid
 flowchart TD
-    A["Raw Dataset Image"] --> B["Data Worker Thread (CPU)"]
-    
-    subgraph CPUWorker["CPU Preprocessing Worker"]
-        B --> C["RandAugment(N=2, M=14)"]
-        C --> D["Random Resized Crop (224x224)"]
-        D --> E["ToTensor + Normalization"]
-    end
+ I["Raw dataset image"] --> W["CPU data worker"] --> R["RandAugment N=2, M=14"] --> C["Random resized crop 224x224"] --> N["ToTensor + normalization"]
+```
 
-    E --> F["Collate Batch [B, 3, 224, 224]"]
-    F --> G["Pin Memory & Transfer to GPU"]
+**Step 2: Form the GPU Batch**
 
-    subgraph GPUPipeline["Vectorized GPU Mixing Operations"]
-        G --> H{"Select Augmentation Mode"}
-        H -- "p < 0.4" --> I["Apply GPU Mixup: Linear Blending"]
-        H -- "0.4 <= p < 0.8" --> J["Apply GPU CutMix: Random Patch Insertion"]
-        H -- "p >= 0.8" --> K["Identity: Retain Clean Batch"]
-        
-        I --> L["Compute Soft Targets: lambda * y_A + (1-lambda) * y_B"]
-        J --> L
-        K --> M["Retain One-Hot Targets"]
-    end
+```mermaid
+flowchart TD
+ N["Preprocessed image"] --> B["Collate batch [B,3,224,224]"] --> G["Pin memory, transfer to GPU"]
+```
 
-    L --> N["Forward Pass through Vision Backbone"]
-    M --> N
-    N --> O["Soft Cross-Entropy Loss Computation"]
-    O --> P["Backpropagation & Parameter Step"]
+**Step 3: Choose GPU Mixing Mode**
+
+**Step 3: Choose GPU Mixing Mode**
+
+```mermaid
+flowchart TD
+ G["GPU batch"] --> Q{"Select by p"}
+ Q -- "p < 0.4" --> M["Mixup"]
+ Q -- "0.4 <= p < 0.8" --> C["CutMix"]
+ Q -- "p >= 0.8" --> I["Clean batch"]
+```
+
+**Step 4: Build Augmentation Targets**
+
+**Step 4: Build Augmentation Targets**
+
+**Step 4: Soft Targets for Mixed Images**
+
+```mermaid
+flowchart TD
+ M["Mixup: linear blend"] --> S["lambda*y_A + (1-lambda)*y_B"]
+ C["CutMix: random patch"] --> S
+```
+
+**Step 5: Targets for Clean Images**
+
+```mermaid
+flowchart TD
+ I["Identity: clean batch"] --> O["One-hot targets"]
+```
+
+**Step 4: Train on Augmented Batch**
+
+**Step 5: Train on Augmented Batch**
+
+**Step 6: Train on Augmented Batch**
+
+```mermaid
+flowchart TD
+ X["Mixed batch and soft targets"] --> F["Vision backbone forward"] --> L["Soft cross-entropy"] --> B["Backpropagation"] --> P["Parameter step"]
+ I["Clean batch and one-hot targets"] --> F
 ```
 
 #### Sequence Execution of GPU CutMix Vectorization
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Loader as DataLoader Batch
-    participant CUDA as GPU Tensor Memory
-    participant Kernel as CutMix Vectorized Kernel
-    participant Model as Vision Backbone
-    participant Loss as Soft Cross-Entropy Loss
+**Step 1: Sample CutMix Patch**
 
-    Loader->>CUDA: Transfer Batch X [B, 3, H, W] and Labels Y [B]
-    CUDA->>Kernel: Roll Batch along Batch Dim -> Permuted X_rand, Y_rand
-    Kernel->>Kernel: Sample lambda from Beta(alpha, alpha)
-    Kernel->>Kernel: Compute Bounding Box coordinates (rx, ry, rw, rh)
-    Kernel->>CUDA: Scatter Patch X_rand into X yielding X_cutmix
-    Kernel->>CUDA: Compute exact area lambda_eff
-    CUDA->>Model: Forward Pass(X_cutmix) -> Logits Z [B, K]
-    Model->>Loss: Compute L1 = CE(Z, Y) and L2 = CE(Z, Y_rand)
-    Loss->>Loss: L_total = lambda_eff * L1 + (1 - lambda_eff) * L2
-    Loss->>CUDA: Backward Pass(dL_total / dZ)
+```mermaid
+flowchart TD
+ X["Batch X, labels Y"] --> R["Roll batch axis<br/>pair X_rand, Y_rand"] --> L["Sample lambda from<br/>Beta(alpha, alpha)"] --> B["Box coordinates<br/>rx, ry, rw, rh"]
+```
+
+**Step 2: Insert Patch and Correct Area**
+
+```mermaid
+flowchart TD
+ B["CutMix bounding box"] --> C["Scatter X_rand patch<br/>into X_cutmix"] --> E["Compute exact area<br/>lambda_eff"]
+```
+
+**Step 3: CutMix Loss and Gradient**
+
+```mermaid
+flowchart TD
+ X["X_cutmix"] --> M["Logits Z [B,K]"]
+ Y["Y and Y_rand"] --> L["L1=CE(Z,Y)<br/>L2=CE(Z,Y_rand)"]
+ M --> L
+ E["lambda_eff"] --> T["L_total=lambda_eff*L1<br/>+(1-lambda_eff)*L2"] --> G["Backward dL_total/dZ"]
+ L --> T
 ```
 
 ---

@@ -14,19 +14,18 @@ In classical multi-layer perceptrons (MLPs), an image of spatial dimensions $H \
 
 Even more catastrophic than parameter explosion is the complete destruction of **spatial topology**. Flattening an image treats two horizontally adjacent pixels with the exact same mathematical indifference as two pixels situated on opposite corners of the frame. Real-world visual data, however, is fundamentally governed by the physics of the natural world: local neighborhood correlations are extraordinarily high, features are localized, and visual concepts (such as an edge, texture, or object part) are translation-invariant—a pedestrian located in the upper-left quadrant of an image exhibits the same visual structure when shifted to the lower-right quadrant.
 
+**Step 1: Dense MLP Trade-offs**
+
 ```mermaid
 flowchart TD
-    subgraph MLPApproach["Dense MLP (Flattened)"]
-        RawImage["Image: 3840 x 2160 x 3"] -->|"Flatten Operation"| Vector["Vector: 24,883,200 elements"]
-        Vector -->|"Dense Weight Matrix (24.8M x 1024)"| Hidden["Hidden Layer: 1024 Units"]
-        Hidden -.-> Flaw["Fatal Flaws: 25.5B params, Zero Local Topology, No Translation Invariance"]
-    end
+ I["Input<br/>3840 x 2160 x 3<br/>flatten: 24,883,200"] --> W["Dense weights<br/>24.8M x 1024"] --> H["Hidden layer: 1024 units<br/>25.5B params<br/>no local topology<br/>no translation invariance"]
+```
 
-    subgraph CNNApproach["Convolutional Approach (Spatial Inductive Bias)"]
-        RawImage2["Image: 3840 x 2160 x 3"] -->|"Local 3x3x3 Kernel Sliding"| Conv["Shared 3x3x3 Weights (27 params)"]
-        Conv -->|"Weight Sharing & Local Receptive Fields"| FeatureMap["Feature Map: Preserves Spatial Grid (H x W)"]
-        FeatureMap -.-> Benefit["Advantages: O(K^2) params, Strict Equivariance, High Cache Locality"]
-    end
+**Step 2: Convolutional Inductive Bias**
+
+```mermaid
+flowchart TD
+ I["Image<br/>3840 x 2160 x 3"] --> K["Slide local 3x3x3 kernel<br/>shared weights: 27 params"] --> F["Feature map preserves H x W<br/>O(K^2) params<br/>equivariance, high cache locality"]
 ```
 
 The Convolutional Neural Network (CNN) solves this crisis by imposing two structural **inductive biases** directly into the computational graph:
@@ -55,23 +54,20 @@ $$s_d = \prod_{k=d+1}^{D-1} \text{shape}[k], \quad \text{with } s_{D-1} = 1$$
 
 Two primary memory conventions dominate modern deep learning:
 
-```mermaid
-flowchart LR
-    subgraph NCHW_Layout["NCHW Format (Channels-First - PyTorch Default)"]
-        direction TB
-        N1["Batch n"] --> C1["Channel 0 (All H x W pixels)"]
-        C1 --> C2["Channel 1 (All H x W pixels)"]
-        C2 --> C3["Channel 2 (All H x W pixels)"]
-        note1["Stride: s_N = C*H*W, s_C = H*W, s_H = W, s_W = 1"]
-    end
+**Step 1: NCHW Layout**
 
-    subgraph NHWC_Layout["NHWC Format (Channels-Last - cuDNN / Tensor Core Optimized)"]
-        direction TB
-        N2["Batch n"] --> P1["Pixel (0,0): [R, G, B, ...]"]
-        P1 --> P2["Pixel (0,1): [R, G, B, ...]"]
-        P2 --> P3["Pixel (0,2): [R, G, B, ...]"]
-        note2["Stride: s_N = H*W*C, s_H = W*C, s_W = C, s_C = 1"]
-    end
+**Step 1: NCHW Layout**
+
+```mermaid
+flowchart TD
+ N["Batch n, then channel planes<br/>0, 1, 2, each H x W"] --> S["PyTorch default<br/>sN=C*H*W, sC=H*W<br/>sH=W, sW=1"]
+```
+
+**Step 2: NHWC Layout**
+
+```mermaid
+flowchart TD
+ N["Batch n"] --> P["Pixels (0,0), (0,1), (0,2)<br/>each [R,G,B,...]"] --> S["cuDNN / Tensor Core optimized<br/>sN=H*W*C, sH=W*C<br/>sW=C, sC=1"]
 ```
 
 ### 1.2 Hardware Throughput: NCHW vs. NHWC
@@ -124,26 +120,21 @@ $$Y(c_{out}, i, j) = b(c_{out}) + \sum_{c_{in}=0}^{C_{in}-1} \sum_{m=0}^{K_h-1} 
 
 where $S = (S_h, S_w)$ represents the stride and $P = (P_h, P_w)$ represents spatial zero-padding.
 
+**Step 1: Channel-Wise Cross-Correlation**
+
 ```mermaid
 flowchart TD
-    subgraph MultiChannelConv["Multi-Channel 2D Convolution Mechanics"]
-        InputChannels["Input Tensor: (C_in x H x W)"]
-        KernelWeights["Kernel Bank: (C_out x C_in x K_h x K_w)"]
-        
-        InputChannels --> SumCh["For each Output Channel c_out:"]
-        KernelWeights --> SumCh
-        
-        SumCh --> Ch0["Channel 0: 2D Cross-Corr (X_0 * W_{c_out, 0})"]
-        SumCh --> Ch1["Channel 1: 2D Cross-Corr (X_1 * W_{c_out, 1})"]
-        SumCh --> ChN["Channel C_in-1: 2D Cross-Corr (X_{C-1} * W_{c_out, C-1})"]
-        
-        Ch0 --> Add["Element-wise Summation across Channels"]
-        Ch1 --> Add
-        ChN --> Add
-        
-        Bias["Bias Scalar: b(c_out)"] --> OutMap["Final Feature Map: Y(c_out, :, :)"]
-        Add --> OutMap
-    end
+ X["Input C_in x H x W"] --> C["For each output channel c_out"]
+ W["Kernel bank C_out x C_in x K_h x K_w"] --> C
+ C --> P["Cross-correlate X_c with W_(c_out,c)<br/>c = 0, 1, ..., C_in-1"]
+```
+
+**Step 2: Sum Channels and Add Bias**
+
+```mermaid
+flowchart TD
+ P["Per-channel cross-correlations<br/>for one c_out"] --> S["Element-wise sum across C_in"] --> Y["Output map Y(c_out,:,:) "]
+ B["Bias b(c_out)"] --> Y
 ```
 
 ### 2.3 Spatial Inductive Biases: Equivariance vs. Invariance
@@ -190,25 +181,33 @@ Standard convolution layers are **equivariant, not invariant**. If a cat moves 2
 
 Before deep learning automated feature extraction, computer vision relied on analytical spatial filters derived from differential geometry and continuous signal processing. Modern deep CNNs initialize randomly or learn these exact spatial filter structures in their earliest layers.
 
+**Step 1: Spatial Filter Families**
+
 ```mermaid
 flowchart TD
-    subgraph ClassicalKernels["Classical Spatial Filter Taxonomy"]
-        FilterBank["Spatial 2D Convolution Filters"]
-        
-        FilterBank --> Smoothing["Smoothing & Low-Pass"]
-        FilterBank --> FirstDeriv["First-Order Differential (Edges)"]
-        FilterBank --> SecondDeriv["Second-Order Differential (Zero-Crossings)"]
-        
-        Smoothing --> Gauss["Gaussian Blur (Noise Reduction)"]
-        Smoothing --> Box["Box Filter (Uniform Mean)"]
-        
-        FirstDeriv --> SobelX["Sobel-X (Vertical Edges, d/dx)"]
-        FirstDeriv --> SobelY["Sobel-Y (Horizontal Edges, d/dy)"]
-        FirstDeriv --> Prewitt["Prewitt / Scharr"]
-        
-        SecondDeriv --> Laplacian["Discrete Laplacian (Delta f)"]
-        SecondDeriv --> LoG["Laplacian of Gaussian (Blob Detection)"]
-    end
+ F["Spatial filters"] --> L["Smoothing / low-pass"] --> D1["First derivative: edges"] --> D2["Second derivative: zero-crossings"]
+```
+
+**Step 2: Smoothing Examples**
+
+```mermaid
+flowchart TD
+ L["Smoothing"] --> G["Gaussian blur<br/>noise reduction"]
+ L --> B["Box filter<br/>uniform mean"]
+```
+
+**Step 3: First-Derivative Examples**
+
+```mermaid
+flowchart TD
+ D["First derivatives"] --> X["Sobel-X: vertical edges<br/>d/dx"] --> Y["Sobel-Y: horizontal edges<br/>d/dy"] --> P["Prewitt / Scharr"]
+```
+
+**Step 4: Second-Derivative Examples**
+
+```mermaid
+flowchart TD
+ D["Second derivative"] --> L["Discrete Laplacian<br/>Delta f"] --> G["Laplacian of Gaussian<br/>blob detection"]
 ```
 
 ### 3.1 Gaussian Blur: Low-Pass Smoothing
@@ -289,22 +288,19 @@ Such scalar loops exhibit atrocious instruction-level parallelism, defeat hardwa
 
 Instead, Chellapilla et al. (2006) introduced the **`im2col` (image-to-column)** transformation. `im2col` restructures the local receptive field patches of an image into columns (or rows) of an auxiliary 2D matrix, converting the spatial convolution into a single, highly optimized **General Matrix Multiply (GEMM)**.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Input as "Input Tensor (C_in x H x W)"
-    participant Im2Col as "im2col Unfolding Engine"
-    participant MatrixX as "Matrix X_col (C_in*K_h*K_w, H_out*W_out)"
-    participant Weights as "Weight Matrix W_row (C_out, C_in*K_h*K_w)"
-    participant BLAS as "Hardware BLAS / cuBLAS GEMM"
-    participant Output as "Output Tensor (C_out x H_out x W_out)"
+**Step 1: Unfold Input Patches**
 
-    Input->>Im2Col: Extract all K_h x K_w patches across all C_in channels
-    Im2Col->>MatrixX: Flatten each 3D patch into a 1D column vector
-    Weights->>BLAS: Load reshaped weight tensor (C_out rows)
-    MatrixX->>BLAS: Stream column patches into GEMM engine
-    BLAS->>Output: Compute Y_col = W_row * X_col via Tensor Cores
-    Output->>Output: Reshape (C_out, H_out*W_out) into (C_out, H_out, W_out)
+```mermaid
+flowchart TD
+ X["Input C_in x H x W"] --> U["im2col extracts K_h x K_w patches"] --> C["X_col shape<br/>(C_in*K_h*K_w) x (H_out*W_out)"]
+```
+
+**Step 2: GEMM and Output Reshape**
+
+```mermaid
+flowchart TD
+ W["W_row shape<br/>C_out x (C_in*K_h*K_w)"] --> G["BLAS / cuBLAS GEMM<br/>Tensor Cores"]
+ C["X_col patches"] --> G --> Y["Y_col = W_row * X_col"] --> R["Reshape to C_out x H_out x W_out"]
 ```
 
 ### 4.1 Matrix Dimensions in `im2col`
@@ -688,23 +684,18 @@ FINANCIAL IMPACT: \$1,420,000 in SLA penalty breaches and cloud overage costs
 ================================================================================
 ```
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant RTSP as "RTSP Ingestion (4K Video Streams)"
-    participant GStreamer as "GStreamer / OpenCV (NHWC Buffers)"
-    participant TensorRT as "Vision Pipeline (PyTorch Triton Engine)"
-    participant GPU as "NVIDIA A100 Tensor Core (HBM2e)"
+**Step 1: Video Layout Conversion**
 
-    RTSP->>GStreamer: Ingest 60 FPS 4K H.264 streams
-    GStreamer->>TensorRT: Output NumPy frames in NHWC layout
-    critical The Silent Memory Fragmentation Flaw
-        TensorRT->>TensorRT: torch.from_numpy().permute(0, 3, 1, 2)
-        Note over TensorRT: Non-contiguous NCHW memory view created!
-        TensorRT->>GPU: Implicit deep cudaMemcpy / strided fallback triggered
-    end
-    GPU-->>TensorRT: Memory bus saturation (98.4% DRAM bandwidth, 11% SM compute)
-    TensorRT-->>RTSP: Frame drop storm (P99 latency surged from 14ms to 78ms)
+```mermaid
+flowchart TD
+ R["RTSP<br/>4K H.264, 60 FPS"] --> G["GStreamer / OpenCV"] --> N["NumPy frames<br/>NHWC layout"] --> P["PyTorch Triton engine<br/>permute (0,3,1,2)"] --> V["Non-contiguous NCHW view"]
+```
+
+**Step 2: GPU Bottleneck and Impact**
+
+```mermaid
+flowchart TD
+ V["Non-contiguous NCHW"] --> M["Implicit deep cudaMemcpy<br/>or strided fallback"] --> G["A100 HBM2e<br/>98.4% DRAM, 11% SM"] --> L["P99 latency 14 ms to 78 ms"] --> D["Frame-drop storm"]
 ```
 
 #### Incident Timeline
