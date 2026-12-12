@@ -282,6 +282,16 @@ export default function App() {
   }, []);
   const closePalette = useCallback(() => setPaletteOpen(false), []);
 
+  // The top bar of the pages that are not the app (tools/siteFrame.js) links here with the dialog it means: /?open=search, /?open=today, /?open=incident.
+  useEffect(() => {
+    const open = new URLSearchParams(location.search).get('open');
+    if (!open) return;
+    history.replaceState(null, '', location.pathname + location.hash);
+    if (open === 'search') openPalette();
+    else if (open === 'today') setTodayOpen(true);
+    else if (open === 'incident') setIncidentOpen(true);
+  }, [openPalette]);
+
   const visibility = useMemo(
     () => computeTreeVisibility(treeData, statusMap, filter, activePath?.fileSet),
     [treeData, statusMap, filter, activePath]

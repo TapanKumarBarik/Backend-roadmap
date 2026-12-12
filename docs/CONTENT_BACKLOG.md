@@ -67,7 +67,7 @@ Once the Operating Systems course (row 1 above) exists, the six OS lectures in t
 
 | Item | What | Status |
 |---|---|---|
-| **One look for every page** | The app has a top bar and a left rail; the labs, tracker, study packs, About and the new concept map, projects and roadmap pages draw a different frame. One frame everywhere | In progress (2026-12-12) |
+| **One look for every page** | The app has a top bar and a left rail; the labs, tracker, study packs, About and the new concept map, projects and roadmap pages draw a different frame. One frame everywhere | Built 2026-12-12, ships with the next deploy |
 | **My docs** | A private section where only the admin uploads PDFs and only people added by email can read them. Needs a Cloudflare storage bucket and a database migration, both run by the owner | Decide (go from the owner) |
 | **AI-engineer roadmap page** | Our own levelled AI roadmap, mapped to our lessons, not copied from anywhere | Decide |
 | **Roadmap items still "Not started"** | Redis simulator, AI learning assistant, project submissions, peer code reviews, leaderboards, learning groups | Not started |

@@ -17,7 +17,7 @@
 
 /* ------------------------------------------------------------------------------------------------------------------------------------- layout */
 .ac-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--space-6); align-items: start; }
-.ac-toc { position: sticky; top: var(--space-4); max-height: calc(100vh - 2 * var(--space-4)); overflow: auto; padding: var(--space-3); border: 1px solid var(--border); background: var(--bg-raised); font-size: 14px; }
+.ac-toc { position: sticky; top: calc(var(--frame-top, 0px) + var(--space-4)); max-height: calc(100vh - var(--frame-top, 0px) - 2 * var(--space-4)); overflow: auto; padding: var(--space-3); border: 1px solid var(--border); background: var(--bg-raised); font-size: 14px; }
 .ac-toc__title { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-weight: 700; font-size: 13px; }
 .ac-toc__title span { font-variant-numeric: tabular-nums; color: var(--fg-muted); font-weight: 600; }
 .ac-bar { height: 4px; margin-bottom: var(--space-3); background: var(--border-subtle); }
@@ -58,7 +58,7 @@
 .ac-concept.is-done { border-top-color: #059669; }
 
 /* ------------------------------------------------------------------------------------------------------------------------------------- a demo */
-.ac-demo { margin: 0; padding: var(--space-4); border: 1px solid var(--border); background: var(--bg); display: grid; gap: var(--space-3); align-content: start; min-width: 0; position: sticky; top: var(--space-4); }
+.ac-demo { margin: 0; padding: var(--space-4); border: 1px solid var(--border); background: var(--bg); display: grid; gap: var(--space-3); align-content: start; min-width: 0; position: sticky; top: calc(var(--frame-top, 0px) + var(--space-4)); }
 .ac-demo--wide { position: static; padding: var(--space-3); }
 .ac-demo:not(.is-live):empty::before { content: "Loading the diagram\2026"; color: var(--fg-muted); font-size: 14px; }
 .ac-demo svg { display: block; width: 100%; height: auto; font: 12px var(--sans); }
@@ -302,8 +302,8 @@
   .ac-bar i, .gd-ball, .cx-bar i, .gen-track i, .gs-track i, .mcp-track i, .at-word, .tf-box rect, .rg-pipe li { transition: none; }
 }
 @media print {
-  body.tool::before, #siteRail, .tool-top, .ac-toc, .ac-done, .ac-controls, .ac-seg, .ac-slider, .ac-check, .ac-quiz { display: none !important; }
-  body.tool.has-site-rail { padding-left: 0 !important; }
+  body.tool::before, #siteRail, #siteTop, .site-more, .tool-top, .ac-toc, .ac-done, .ac-controls, .ac-seg, .ac-slider, .ac-check, .ac-quiz { display: none !important; }
+  body.tool.has-site-frame { padding-left: 0 !important; padding-top: 0 !important; }
   .ac-layout { display: block; }
   .ac-concept { break-inside: avoid-page; border: 1px solid #999; border-top-width: 3px; }
   .ac-grid { grid-template-columns: 1fr 1fr; }
