@@ -47,37 +47,22 @@ Understanding the mathematical foundations of Out-of-Bag sample coverage and the
 
 The cornerstone of ensemble validation in Bagging and Random Forests is the **Out-of-Bag (OOB)** property.
 
+**Step 1: Separate in-bag and out-of-bag samples**
+
 ```mermaid
 flowchart TD
-    subgraph Population["Complete Training Dataset D (n samples)"]
-        S1["Sample 1"]
-        S2["Sample 2"]
-        S3["Sample 3"]
-        SN["Sample n"]
-    end
+    Data["D: n samples"] --> Draw["n uniform draws\nwith replacement"]
+    Draw --> InBag["In-bag ~63.2%\nGrow tree T_b"]
+    Draw --> OOB["OOB ~36.8%\nUnseen by T_b"]
+```
 
-    subgraph BootstrapDraw["Bootstrap Resampling (n uniform draws with replacement)"]
-        InBag["In-Bag Samples (~63.2%)<br/>Used to grow Tree T_b"]
-        OOB["Out-of-Bag (OOB) Samples (~36.8%)<br/>Completely Unseen by Tree T_b"]
-    end
+**Step 2: Build an OOB prediction for each sample**
 
-    subgraph ValidationEngine["OOB Validation Pipeline"]
-        PredOOB["Evaluate Tree T_b strictly on its OOB subset"]
-        AggOOB["For each sample i: Average predictions from all trees where i was OOB"]
-        ScoreOOB["Compute Global Unbiased OOB Generalization Error"]
-    end
-
-    Population --> BootstrapDraw
-    BootstrapDraw --> InBag
-    BootstrapDraw --> OOB
-    OOB --> PredOOB --> AggOOB --> ScoreOOB
-
-    classDef data fill:#1e293b,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    classDef bag fill:#0f172a,stroke:#10b981,stroke-width:2px,color:#f8fafc;
-    classDef val fill:#312e81,stroke:#818cf8,stroke-width:2px,color:#f8fafc;
-    class Population,S1,S2,S3,SN data;
-    class InBag,OOB bag;
-    class PredOOB,AggOOB,ScoreOOB val;
+```mermaid
+flowchart TD
+    OOB["OOB subset for each tree"] --> Eval["Evaluate T_b on its OOB samples"]
+    Eval --> Average["For sample i, average trees\nwhere i was OOB"]
+    Average --> Score["Global unbiased OOB\ngeneralization error"]
 ```
 
 ---

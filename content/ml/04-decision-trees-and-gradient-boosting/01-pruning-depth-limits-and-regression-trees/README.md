@@ -46,31 +46,14 @@ $$\hat{f}(x) = \sum_{m=1}^M \hat{c}_m \, \mathbb{I}(x \in R_m)$$
 
 Where $\hat{c}_m$ is the scalar prediction assigned to region $R_m$, and $\mathbb{I}(\cdot)$ is the indicator function.
 
+**Step 1: Regression trees partition a continuous feature**
+
 ```mermaid
 flowchart TD
-    subgraph SpacePartition["Continuous Feature Space R^1"]
-        R1["Region 1: (-inf, 2.5] -> Leaf 1: y_hat = 1.2"]
-        R2["Region 2: (2.5, 7.0]  -> Leaf 2: y_hat = 4.8"]
-        R3["Region 3: (7.0, +inf) -> Leaf 3: y_hat = 9.1"]
-    end
-
-    subgraph BinaryTree["Equivalent Regression Tree"]
-        N0["Split 0: x <= 2.5"]
-        N1["Split 1: x <= 7.0"]
-        L1["Leaf 1: c_1 = 1.2 (n=120)"]
-        L2["Leaf 2: c_2 = 4.8 (n=85)"]
-        L3["Leaf 3: c_3 = 9.1 (n=45)"]
-
-        N0 -->|"True"| L1
-        N0 -->|"False"| N1
-        N1 -->|"True"| L2
-        N1 -->|"False"| L3
-    end
-
-    classDef node fill:#1e293b,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    classDef leaf fill:#0f172a,stroke:#10b981,stroke-width:2px,color:#f8fafc;
-    class N0,N1 node;
-    class L1,L2,L3 leaf;
+    Split1["x <= 2.5?"] -->|"Yes"| R1["(-inf, 2.5]\ny_hat = 1.2, n=120"]
+    Split1 -->|"No"| Split2["x <= 7.0?"]
+    Split2 -->|"Yes"| R2["(2.5, 7.0]\ny_hat = 4.8, n=85"]
+    Split2 -->|"No"| R3["(7.0, +inf)\ny_hat = 9.1, n=45"]
 ```
 
 ### Optimal Leaf Value Formulations
@@ -163,30 +146,22 @@ Then $\bar{y}_L = S_L / n_L$ and $\bar{y}_R = S_R / n_R$. Computing $\Delta \tex
 
 Tree regularization fundamentally branches into two paradigms:
 
+**Step 2: Pre-prune with stopping criteria**
+
 ```mermaid
 flowchart TD
-    subgraph PrePruning["Pre-Pruning (Top-Down Stopping)"]
-        A1["Check Stopping Criteria at Current Node:"]
-        A2["depth >= max_depth ?"]
-        A3["n_samples < min_samples_split ?"]
-        A4["Delta Var < min_impurity_decrease ?"]
-        A1 --> A2 --> A3 --> A4
-        A4 -->|"Criteria Met"| StopEarly["Halt Recursion (Declare Leaf)"]
-        A4 -->|"Criteria Not Met"| ContinueSplit["Execute Split"]
-    end
+    Node["Current node"] --> Check{"depth >= max_depth\nor n_samples < min_samples_split\nor delta Var < min_impurity_decrease?"}
+    Check -->|"Yes"| Leaf["Pre-prune: stop at leaf"]
+    Check -->|"No"| Split["Pre-prune: split"]
+```
 
-    subgraph PostPruning["Post-Pruning (Cost-Complexity / Pruning Path)"]
-        B1["Grow Full Unconstrained Tree T_0 to Depth Limit"]
-        B2["Calculate Weakest Link Sequence g(t) for All Subtrees"]
-        B3["Generate Nested Sequence: T_0 > T_1 > ... > Root"]
-        B4["Select Optimal Subtree T* via K-Fold Cross-Validation"]
-        B1 --> B2 --> B3 --> B4
-    end
+**Step 3: Post-prune using cross-validation**
 
-    classDef pre fill:#1e293b,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    classDef post fill:#0f172a,stroke:#10b981,stroke-width:2px,color:#f8fafc;
-    class PrePruning pre;
-    class PostPruning post;
+```mermaid
+flowchart TD
+    Grow["Grow full T_0"] --> Weak["Find weakest links g(t)"]
+    Weak --> Path["Nested trees T_0 > T_1 > ... > Root"]
+    Path --> CV["K-fold CV selects T*"]
 ```
 
 ### The Myopic Failure of Pre-Pruning (The XOR / Interaction Trap)

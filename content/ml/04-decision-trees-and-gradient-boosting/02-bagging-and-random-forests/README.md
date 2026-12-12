@@ -52,37 +52,20 @@ Where:
 - $\text{Var}(\hat{f}(x)) = \mathbb{E}_{\mathcal{D}}\big[(\hat{f}(x) - \mathbb{E}_{\mathcal{D}}[\hat{f}(x)])^2\big]$ represents sensitivity to specific training sample draws $\mathcal{D}$.
 - $\sigma_\epsilon^2$ is the irreducible Bayes noise of the physical data-generating process.
 
+**Step 1: Train diverse trees on bootstrap samples**
+
 ```mermaid
 flowchart TD
-    subgraph DataD["Training Data D (n samples, d features)"]
-        B1["Bootstrap Sample D_1 (n draws with replacement)"]
-        B2["Bootstrap Sample D_2 (n draws with replacement)"]
-        BB["Bootstrap Sample D_B (n draws with replacement)"]
-    end
+    Data["D: n samples, d features"] --> Samples["D_1, D_2, ..., D_B\nn draws with replacement"]
+    Samples --> Trees["T_1, T_2, ..., T_B\nUnpruned, m = sqrt(d) features"]
+```
 
-    subgraph Forest["Random Forest Hierarchy"]
-        T1["Tree T_1 (Unpruned, Feature Subspace m = sqrt(d))"]
-        T2["Tree T_2 (Unpruned, Feature Subspace m = sqrt(d))"]
-        TB["Tree T_B (Unpruned, Feature Subspace m = sqrt(d))"]
-        
-        B1 --> T1
-        B2 --> T2
-        BB --> TB
-    end
+**Step 2: Aggregate tree predictions**
 
-    subgraph Aggregator["Ensemble Aggregator"]
-        Vote["Classification: Majority Vote / Soft Mean<br/>Regression: Arithmetic Average"]
-        T1 --> Vote
-        T2 --> Vote
-        TB --> Vote
-    end
-
-    classDef data fill:#1e293b,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    classDef tree fill:#0f172a,stroke:#10b981,stroke-width:2px,color:#f8fafc;
-    classDef agg fill:#312e81,stroke:#818cf8,stroke-width:2px,color:#f8fafc;
-    class B1,B2,BB data;
-    class T1,T2,TB tree;
-    class Vote agg;
+```mermaid
+flowchart TD
+    Trees["T_1(x), T_2(x), ..., T_B(x)"] --> Classify["Classification\nMajority vote or soft mean"]
+    Trees --> Regress["Regression\nArithmetic average"]
 ```
 
 ### Bootstrap Aggregating (Bagging - Breiman, 1996)

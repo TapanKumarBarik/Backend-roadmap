@@ -80,50 +80,62 @@ The ML engineering and customer success teams completely refactored the pipeline
 
 The production churn engine consists of six interconnected subsystems:
 
+**Step 1: Define observation and intervention windows**
+
 ```mermaid
 flowchart TD
-    Raw["Raw Warehouse Events (Logins, Invoices, Tickets, Telemetry)"] --> Temporal{"Tier 1: Temporal Windowing"}
-    
-    subgraph Tier1["Tier 1: Leak-Free Feature Store"]
-        Temporal -->|"Observation Window [T-90d, T-30d]"| FeatObs["Feature Aggregations (Login Velocity, Ticket Spikes)"]
-        Temporal -->|"Buffer Window [T-30d, T]"| Buffer["Operational Intervention Buffer"]
-        Temporal -->|"Outcome Window [T, T+30d]"| Label["Ground Truth Churn Label y in {0, 1}"]
-    end
+    Events["Logins, invoices,\ntickets, telemetry"] --> Window{"Time windows"}
+    Window --> Obs["Observation [T-90d,T-30d]\nLogin velocity, ticket spikes"]
+    Window --> Buffer["Buffer [T-30d,T]\nOperational intervention"]
+```
 
-    FeatObs --> Preproc{"Tier 2: Leak-Free ColumnTransformer"}
-    
-    subgraph Tier2["Tier 2: Pipeline Preprocessing"]
-        Preproc -->|"Continuous Metrics: Usage, Billing"| Scaler["StandardScaler / RobustScaler"]
-        Preproc -->|"Categorical Descriptors: Plan, Region"| OneHot["OneHotEncoder(drop='first')"]
-        Scaler --> Matrix["Design Matrix X in R^(N x D)"]
-        OneHot --> Matrix
-    end
+**Step 2: Label churn in the outcome window**
 
-    Matrix --> Arena{"Tier 3: Bayesian Tuning Arena"}
-    
-    subgraph Tier3["Tier 3: Optuna Optimization"]
-        Arena --> TPE["TPESampler (Learning Rate, Depth, Regularization)"]
-        TPE --> SKF["5-Fold Stratified K-Fold CV"]
-        SKF --> Pruner["MedianPruner (Aborts Inferior Trials)"]
-        Pruner --> BestModel["Best Regularized XGBoost Model"]
-    end
+```mermaid
+flowchart TD
+    Events["Warehouse events"] --> Outcome["Outcome [T,T+30d]\nChurn label y in {0,1}"]
+```
 
-    BestModel --> Calib{"Tier 4: Probability Calibration"}
-    
-    subgraph Tier4["Tier 4: Calibration & Utility"]
-        Calib --> Platt["Platt Scaling (CalibratedClassifierCV)"]
-        Platt --> CalibProbs["Calibrated Probabilities P(Churn | x)"]
-        CalibProbs --> UtilityOpt["Dollar Utility Matrix: Maximize Net Expected ARR"]
-        UtilityOpt --> OptThreshold["Optimal Decision Threshold tau*"]
-    end
+**Step 3: Preprocess columns without leakage**
 
-    OptThreshold --> Explain{"Tier 5: Interpretability & Action Engine"}
-    
-    subgraph Tier5["Tier 5: TreeSHAP & CRM Routing"]
-        Explain --> TreeSHAP["TreeSHAP Engine: phi_i(x) Attributions"]
-        TreeSHAP --> Filter["Partition: Actionable vs Immutable Features"]
-        Filter --> ActionCard["JSON Retention Action Card -> CRM / Webhook"]
-    end
+```mermaid
+flowchart TD
+    Features["Leak-free ColumnTransformer"] --> Numeric["Usage, billing"]
+    Features --> Categorical["Plan, region"]
+    Numeric --> Scale["StandardScaler / RobustScaler"]
+    Categorical --> Encode["OneHotEncoder(drop='first')"]
+    Scale --> Matrix["Design matrix X in R^(N x D)"]
+    Encode --> Matrix
+```
+
+**Step 4: Tune and validate XGBoost**
+
+```mermaid
+flowchart TD
+    Matrix["Design matrix X"] --> TPE["Optuna TPE\nLearning rate, depth, regularization"]
+    TPE --> CV["5-fold stratified CV"]
+    CV --> Pruner["MedianPruner\nAbort inferior trials"]
+    Pruner --> Best["Best regularized XGBoost"]
+```
+
+**Step 5: Calibrate probabilities and optimize utility**
+
+```mermaid
+flowchart TD
+    Best["Best model"] --> Platt["Platt scaling\nCalibratedClassifierCV"]
+    Platt --> Probs["Calibrated P(Churn | x)"]
+    Probs --> Utility["Dollar utility matrix\nMaximize net expected ARR"]
+    Utility --> Threshold["Optimal threshold tau*"]
+```
+
+**Step 6: Explain predictions and route actions**
+
+```mermaid
+flowchart TD
+    Threshold["Decision and prediction"] --> SHAP["TreeSHAP phi_i(x)"]
+    SHAP --> Filter["Separate actionable\nfrom immutable features"]
+    Filter --> Card["JSON retention action card"]
+    Card --> CRM["CRM / webhook"]
 ```
 
 ---
@@ -208,13 +220,26 @@ Operating at the naive $\tau = 0.50$ threshold would miss massive numbers of rec
 
 Because threshold optimization depends entirely on authentic probabilities, uncalibrated models destroy utility.
 
+**Step 1: Choose calibration for small samples**
+
 ```mermaid
-flowchart LR
-    Uncalib["Raw Tree Output: Margin z in (-inf, +inf) or Skewed Sigmoid"] --> Method{"Calibration Method"}
-    Method -->|"Parametric: Small N (< 5k)"| Platt["Platt Scaling: P(y=1 | s) = 1 / (1 + exp(A*s + B))"]
-    Method -->|"Non-Parametric: Large N (> 10k)"| Isotonic["Isotonic Regression: Min Sum (y_i - m(s_i))^2, m non-decreasing"]
-    Platt --> Calib["Calibrated Posterior Probabilities"]
-    Isotonic --> Calib
+flowchart TD
+    Score["Raw margin z in (-inf, +inf)\nor skewed sigmoid"] --> Platt["Small N (<5k)\nPlatt: P(y=1|s)=1/(1+exp(A*s+B))"]
+```
+
+**Step 2: Use isotonic regression for larger samples**
+
+```mermaid
+flowchart TD
+    Score["Raw model score"] --> Isotonic["Large N (>10k)\nMin sum (y_i-m(s_i))^2\nm non-decreasing"]
+```
+
+**Step 3: Both methods produce calibrated posteriors**
+
+```mermaid
+flowchart TD
+    Platt["Platt scaling"] --> Calib["Calibrated posterior probabilities"]
+    Isotonic["Isotonic regression"] --> Calib
 ```
 
 #### Brier Score Metric

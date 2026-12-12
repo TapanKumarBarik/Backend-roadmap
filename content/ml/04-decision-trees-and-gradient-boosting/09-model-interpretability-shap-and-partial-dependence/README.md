@@ -79,23 +79,21 @@ Explainable AI methods can be organized across three distinct operational dimens
 2. **Model-Agnostic vs. Model-Specific**: Methods operating purely through black-box input-output perturbation (LIME, KernelSHAP, PDP) versus methods that exploit internal tree graph topology (TreeSHAP).
 3. **Perturbation vs. Game-Theoretic**: Marginal feature scrambling versus axiomatic cooperative game payoffs.
 
+**Step 1: Explain one prediction**
+
 ```mermaid
 flowchart TD
-    subgraph Taxonomy["Explainable AI (XAI) Taxonomy"]
-        direction TB
-        Scope{"Explanatory Scope"}
-        Scope -->|"Local (Single Prediction)"| Local["Local Explanations: Why applicant #102 was denied"]
-        Scope -->|"Global (Population Level)"| Global["Global Explanations: What governs overall model behavior"]
+    Local["Local: why applicant #102 was denied"] --> SHAP["Game theory\nTreeSHAP waterfall / force"]
+    Local --> LIME["Perturbation\nLIME / local ICE"]
+```
 
-        Local --> L_Methods{"Methodology"}
-        L_Methods -->|"Game Theory (Axiomatic)"| TreeSHAP_Loc["TreeSHAP Local Waterfall / Force Plots"]
-        L_Methods -->|"Perturbation / Surrogate"| LIME["LIME / Local ICE Curves"]
+**Step 2: Explain population-level behavior**
 
-        Global --> G_Methods{"Methodology"}
-        G_Methods -->|"Game Theory Aggregation"| SHAP_Glob["SHAP Beeswarm Summary / Dependence Plots"]
-        G_Methods -->|"Marginal Integration"| PDP["Partial Dependence Plots (PDP) / ALE Plots"]
-        G_Methods -->|"Node Impurity (Flawed)"| MDI["Mean Decrease in Impurity (DO NOT USE)"]
-    end
+```mermaid
+flowchart TD
+    Global["Global"] --> Summary["SHAP\nBeeswarm, dependence"]
+    Global --> Marginal["PDP / ALE"]
+    Global --> MDI["MDI\nFlawed"]
 ```
 
 ### The Treachery of Mean Decrease in Impurity (MDI)

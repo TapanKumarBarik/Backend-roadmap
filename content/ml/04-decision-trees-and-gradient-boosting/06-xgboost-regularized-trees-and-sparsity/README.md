@@ -30,22 +30,22 @@ A global e-commerce marketplace served personalized search rankings across 45 mi
 ### The Failure Sequence
 Two days prior to Black Friday, the ranking team retrained the production model on a new feature store containing 800 sparse categorical features (user click history, merchant tags, item micro-categories). To maximize validation AUC, a data scientist set `reg_lambda = 0.0`, `gamma = 0.0`, and `min_child_weight = 0.0`:
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Retrain as Daily Retraining Pipeline
-    participant Registry as Model Registry
-    participant LiveGateway as Search Ranking Cluster
-    participant Shoppers as Black Friday Shoppers
+**Step 1: Unregularized trees pass offline evaluation**
 
-    Retrain->>Registry: Retrain with reg_lambda=0, min_child_weight=0, gamma=0
-    Note over Retrain: Model achieves +0.4% AUC on offline validation
-    Registry->>LiveGateway: Deploy artifact to 120 inference nodes
-    Shoppers->>LiveGateway: Black Friday traffic surge (85,000 req/sec)
-    Note over LiveGateway: Sparse categorical inputs traverse degenerate leaf spires
-    Note over LiveGateway: Tree depths reach depth 28 -- CPU L1/L2 cache misses spike by 480%
-    Note over LiveGateway: p99 latency explodes from 12ms to 145ms -- search timeouts trigger
-    LiveGateway-->>Shoppers: HTTP 504 Gateway Timeouts / Empty Search Fallbacks
+```mermaid
+flowchart TD
+    Train["Daily retrain\nlambda=0, min_child_weight=0, gamma=0"] --> AUC["Offline AUC improves +0.4%"]
+    AUC --> Deploy["Deploy to 120 inference nodes"]
+```
+
+**Step 2: Deep trees cause a traffic-time latency spike**
+
+```mermaid
+flowchart TD
+    Traffic["Black Friday\n85,000 req/sec"] --> Spires["Sparse categories\nDegenerate leaf spires"]
+    Spires --> Depth["Depth 28\nL1/L2 cache misses +480%"]
+    Depth --> Latency["p99: 12ms to 145ms"]
+    Latency --> Timeout["HTTP 504s\nEmpty search fallback"]
 ```
 
 ### Root Cause Analysis (RCA)
@@ -94,15 +94,23 @@ where:
 - $\lambda$ is the $L_2$ regularization parameter on leaf weights, preventing extreme updates.
 - $\alpha$ is the $L_1$ regularization parameter, promoting sparsity in leaf weights.
 
+**Step 1: Approximate the regularized objective**
+
 ```mermaid
 flowchart TD
-    Obj["Regularized Objective: L(t) = Sum l(y_i, y_hat^(t-1) + f_t(x_i)) + Omega(f_t)"] --> Taylor["Second-Order Taylor Series Expansion around y_hat^(t-1)"]
-    Taylor --> GradDef["Compute Gradients: g_i = d l / d y_hat, h_i = d^2 l / d y_hat^2"]
-    GradDef --> LeafGrouping["Group Samples by Leaf Partition: I_j = {i : q(x_i) = j}"]
-    LeafGrouping --> AggGrad["Aggregate Leaf Statistics: G_j = Sum g_i, H_j = Sum h_i"]
-    AggGrad --> OptWeight["Optimal Leaf Weight: w_j* = - G_j / (H_j + lambda)"]
-    OptWeight --> TreeScore["Optimal Objective Score: L*(q) = - 0.5 * Sum (G_j^2 / (H_j + lambda)) + gamma * T"]
-    TreeScore --> SplitGain["Candidate Split Gain: Gain = 0.5 * [G_L^2/(H_L+lam) + G_R^2/(H_R+lam) - G^2/(H+lam)] - gamma"]
+    Obj["L(t) = sum l(y_i, yhat_(t-1)+f_t(x_i)) + Omega(f_t)"] --> Taylor["Second-order Taylor expansion"]
+    Taylor -->     Grad["g_i = dl/dyhat\nh_i = d^2l/dyhat^2"]
+    Grad --> Group["Leaf I_j = {i: q(x_i)=j}"]
+    Group --> Stats["G_j = sum g_i\nH_j = sum h_i"]
+```
+
+**Step 2: Compute optimal leaf weights and split gain**
+
+```mermaid
+flowchart TD
+    Stats["G_j, H_j"] --> Weight["w_j* = -G_j / (H_j + lambda)"]
+    Weight --> Score["L*(q) = -0.5 * sum G_j^2/(H_j+lambda) + gamma*T"]
+    Score --> Gain["Gain = 0.5 * [G_L^2/(H_L+lambda)\n+ G_R^2/(H_R+lambda) - G^2/(H+lambda)] - gamma"]
 ```
 
 ---
@@ -166,15 +174,21 @@ The loss reduction (Gain) achieved by the split is the score before minus the sc
 $$\text{Gain} = \tilde{\mathcal{L}}^*_{\text{before}} - \tilde{\mathcal{L}}^*_{\text{after}}$$
 $$\text{Gain} = \frac{1}{2} \left[ \frac{G_L^2}{H_L + \lambda} + \frac{G_R^2}{H_R + \lambda} - \frac{(G_L + G_R)^2}{H_L + H_R + \lambda} \right] - \gamma$$
 
+**Step 1: Evaluate the candidate split**
+
 ```mermaid
-flowchart LR
-    ParentNode["Parent Node I: G = G_L + G_R, H = H_L + H_R"] --> EvaluateSplit{"Evaluate Split Condition: x_k <= threshold"}
-    EvaluateSplit --> LeftChild["Left Child I_L: Score_L = G_L^2 / (H_L + lambda)"]
-    EvaluateSplit --> RightChild["Right Child I_R: Score_R = G_R^2 / (H_R + lambda)"]
-    LeftChild & RightChild --> ComputeGain["Gain = 0.5 * (Score_L + Score_R - Score_Parent) - gamma"]
-    ComputeGain --> Decision{"Gain > 0 and H_L, H_R >= min_child_weight?"}
-    Decision -- Yes --> AcceptSplit["Split Accepted"]
-    Decision -- No --> RejectSplit["Do Not Split / Prune Node"]
+flowchart TD
+    Parent["Parent: G=G_L+G_R\nH=H_L+H_R"] --> Test["Test x_k <= threshold"]
+    Test --> Scores["Score_L=G_L^2/(H_L+lambda)\nScore_R=G_R^2/(H_R+lambda)"]
+```
+
+**Step 2: Apply gain and child-weight constraints**
+
+```mermaid
+flowchart TD
+    Scores["Child and parent scores"] --> Decision{"Gain=0.5*(Score_L+Score_R-Score_parent)-gamma\nGain > 0 and H_L,H_R >= min_child_weight?"}
+    Decision -->|"Yes"| Accept["Accept split"]
+    Decision -->|"No"| Prune["Reject / prune"]
 ```
 
 #### Significance of $\gamma$ as Built-In Pruning
@@ -188,14 +202,23 @@ Real-world tabular data frequently contains missing values (`NaN`, `None`), zero
 
 Standard algorithms require pre-imputing missing values with arbitrary constants (mean, median, -999), which distorts feature distributions and destroys performance. XGBoost handles missing values natively by learning a **default routing direction** for each split node.
 
+**Step 1: Evaluate missing values in each direction**
+
 ```mermaid
 flowchart TD
-    ScanNode["Node with Missing Values in Feature X_k"] --> Separate["Partition Instances: Non-Missing I_k vs Missing I_missing"]
-    Separate --> ScanL["Pass 1: Assign Missing to Left Child (I_L = I_L union I_missing)"]
-    Separate --> ScanR["Pass 2: Assign Missing to Right Child (I_R = I_R union I_missing)"]
-    ScanL --> EvaluateL["Compute Gain_L for all candidate thresholds"]
-    ScanR --> EvaluateR["Compute Gain_R for all candidate thresholds"]
-    EvaluateL & EvaluateR --> OptimalChoice["Select Threshold & Default Direction (Left or Right) Maximizing Gain"]
+    Node["Node has missing X_k"] --> Separate["I_k: non-missing\nI_missing: missing"]
+    Separate --> Left["Pass 1: I_L union I_missing"]
+    Separate --> Right["Pass 2: I_R union I_missing"]
+```
+
+**Step 2: Choose the best threshold and default direction**
+
+```mermaid
+flowchart TD
+    Left["Missing goes left"] --> GainL["Compute Gain_L\nfor each threshold"]
+    Right["Missing goes right"] --> GainR["Compute Gain_R\nfor each threshold"]
+    GainL --> Best["Choose threshold and direction\nwith maximum gain"]
+    GainR --> Best
 ```
 
 #### The Sparsity-Aware Algorithm

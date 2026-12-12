@@ -29,22 +29,23 @@ A tier-1 global ride-sharing platform deployed a dynamic surge pricing engine se
 ### The Trigger & Failure Sequence
 To accelerate training on 250 million historical ride dispatches, the pricing platform migrated from an XGBoost pipeline to LightGBM. The modeling team set `num_leaves = 256`, but left `max_depth = -1` (unconstrained) under LightGBM's default leaf-wise growth:
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Pipeline as Offline Dispatch Pipeline
-    participant LightGBM as LightGBM Trainer
-    participant Gateway as Live Pricing Microservice
-    participant Riders as Mobile App Riders
+**Step 1: High-cardinality features create deep trees**
 
-    Pipeline->>LightGBM: Ingest 250M dispatch records with granular Geo-Hexagon features
-    Note over LightGBM: Leaf-wise growth splits maximum gain node globally
-    Note over LightGBM: High-cardinality Geo-Hex interactions spawn asymmetric spires (depth 46)
-    LightGBM->>Gateway: Deploy compiled ensemble to 350 pricing pods
-    Riders->>Gateway: Morning commuter traffic peak (120,000 req/sec)
-    Note over Gateway: Branch traversal of depth-46 asymmetric spires triggers CPU cache thrashing
-    Note over Gateway: Branch mispredictions spike by 520% -- p99 latency explodes to 185ms
-    Gateway-->>Riders: HTTP 504 Dispatch Timeouts / Default Base Pricing Applied
+```mermaid
+flowchart TD
+    Data["250M dispatch records\nGeo-Hex features"] --> Growth["LightGBM leaf-wise growth\nSplits max-gain leaf"]
+    Growth --> Spires["Asymmetric spires\nDepth 46"]
+    Spires --> Deploy["Deploy to 350 pricing pods"]
+```
+
+**Step 2: Deep traversal increases serving latency**
+
+```mermaid
+flowchart TD
+    Traffic["Commuter peak\n120,000 req/sec"] --> Cache["Depth-46 branch traversal\nCPU cache thrashing"]
+    Cache --> Miss["Branch mispredictions +520%"]
+    Miss --> Latency["p99 latency 185ms"]
+    Latency --> Timeout["HTTP 504s\nBase pricing fallback"]
 ```
 
 ### Root Cause Analysis (RCA)
@@ -77,15 +78,22 @@ LightGBM replaces continuous feature vectors with **discrete 8-bit histograms** 
 3. **Linear Histogram Construction:** For each bin $k$, accumulate gradients $G_k = \sum_{i: \text{bin}(x_{ij}) = k} g_i$ and hessians $H_k = \sum_{i: \text{bin}(x_{ij}) = k} h_i$.
    Split search scans only the $K$ discrete bins, dropping computational complexity from $O(N_{\text{data}} \cdot D)$ to $O(K \cdot D)$ where $K \le 256 \ll N$.
 
+**Step 1: Quantize continuous features**
+
 ```mermaid
 flowchart TD
-    Continuous["Continuous Feature (float32): 1.42, 9.81, 0.15, ..."] --> Quantize["Quantile Binning (K <= 256 bins)"]
-    Quantize --> Compact["Compact Buffer (uint8): Bin 0, Bin 12, Bin 255 (4x RAM reduction)"]
-    Compact --> BuildHist["Construct Histogram for Parent Node: O(N_parent * D)"]
-    Split["Split Node into Left and Right Children"]
-    BuildHist --> Split
-    Split --> ScanLeft["Construct Left Histogram: O(N_left * D) (Smaller Child)"]
-    Split --> SubtractRight["O(K) Vector Subtraction: H_Right = H_Parent - H_Left (Zero Data Scanning!)"]
+    Values["float32 values\n1.42, 9.81, 0.15, ..."] --> Bins["Quantile bins\nK <= 256"]
+    Bins --> Buffer["uint8 bin IDs\n0, 12, 255"]
+    Buffer --> Memory["4x less RAM"]
+```
+
+**Step 2: Build child histograms efficiently**
+
+```mermaid
+flowchart TD
+    Parent["Parent histogram\nO(N_parent * D)"] --> Split["Split into left and right"]
+    Split --> Left["Build smaller child\nO(N_left * D)"]
+    Split --> Right["H_right = H_parent - H_left\nO(K), no data scan"]
 ```
 
 #### The Histogram Subtraction Trick
@@ -100,25 +108,28 @@ Because $K \le 256$, computing $H_R$ executes in a few CPU SIMD instructions, **
 
 ### 1.2 Leaf-Wise (Best-First) vs. Level-Wise Tree Growth
 
+**Step 1: Level-wise growth expands the same depth**
+
 ```mermaid
 flowchart TD
-    subgraph LevelWise["Level-Wise Growth (Traditional XGBoost)"]
-        LW0["Depth 0: Root"] --> LW1A["Depth 1: Node A"]
-        LW0 --> LW1B["Depth 1: Node B"]
-        LW1A --> LW2A["Depth 2: Leaf 1"]
-        LW1A --> LW2B["Depth 2: Leaf 2"]
-        LW1B --> LW2C["Depth 2: Leaf 3"]
-        LW1B --> LW2D["Depth 2: Leaf 4"]
-    end
+    Root["Root"] --> A["Node A"]
+    Root --> B["Node B"]
+    A --> A1["Leaf 1"]
+    A --> A2["Leaf 2"]
+    B --> B1["Leaf 3"]
+    B --> B2["Leaf 4"]
+```
 
-    subgraph LeafWise["Leaf-Wise Growth (LightGBM)"]
-        LF0["Depth 0: Root"] --> LF1A["Node A (High Gain Split)"]
-        LF0 --> LF1B["Node B (Leaf 1)"]
-        LF1A --> LF2A["Node C (High Gain Split)"]
-        LF1A --> LF2B["Leaf 2"]
-        LF2A --> LF3A["Leaf 3"]
-        LF2A --> LF3B["Leaf 4"]
-    end
+**Step 2: Leaf-wise growth follows the highest gain**
+
+```mermaid
+flowchart TD
+    Root["Root"] --> High["High-gain node"]
+    Root --> Leaf1["Leaf 1"]
+    High --> Next["Next high-gain node"]
+    High --> Leaf2["Leaf 2"]
+    Next --> Leaf3["Leaf 3"]
+    Next --> Leaf4["Leaf 4"]
 ```
 
 - **Level-wise (Depth-first):** Splits all nodes at depth $d$ concurrently before advancing to depth $d+1$, maintaining balanced trees at the cost of splitting low-gain leaves.
@@ -171,12 +182,10 @@ Even with Leave-One-Out encoding ($\sum_{j \neq i}$), the conditional distributi
 To eliminate target leakage, CatBoost enforces that **an instance's categorical feature can only be computed using data observed strictly prior to it**.
 
 ```mermaid
-flowchart LR
-    RandomPerm["Draw Random Permutation sigma: (3, 1, 4, 2, 5, ...)"] --> Sequence["Order Training Instances Along sigma"]
-    Sequence --> Stream["Instance sigma_p is evaluated"]
-    Stream --> ComputeOTS["Compute OTS Using ONLY Prior Instances: j = 1 ... p - 1"]
-    ComputeOTS --> TargetStat["x_sigma_p = [ Sum_{j < p} 1(x_j = x_p) * y_j + a * P ] / [ Count_{j < p} + a ]"]
-    TargetStat --> ZeroLeakage["Target y_sigma_p is UNSEEN => Zero Target Leakage!"]
+flowchart TD
+    Perm["Permute instances sigma"] --> Prior["At position p, use only j < p"]
+    Prior --> Stat["xhat_sigma_p^k = [sum_(j<p) 1(x_j^k=x_p^k)*y_j + a*P]\n/ [sum_(j<p) 1(x_j^k=x_p^k) + a]"]
+    Stat --> Safe["y_sigma_p unseen\nZero target leakage"]
 ```
 
 #### Formulation:
@@ -193,14 +202,30 @@ Because $y_{\sigma_p}$ and future instances $j \ge p$ are excluded, $\hat{x}_{\s
 
 CatBoost builds **Oblivious Decision Trees (ODTs)**, where all nodes at depth $d$ share the exact same split feature $f_d$ and threshold $\theta_d$, generating exactly $2^D$ terminal leaves.
 
+**Step 1: Oblivious trees repeat a split at each level**
+
 ```mermaid
 flowchart TD
-    Root["Depth 0: Split Condition [ Feature A > 3.5 ]"] --> L1_Left["Depth 1: Split [ Feature B > 10.0 ]"]
-    Root --> L1_Right["Depth 1: SAME Split [ Feature B > 10.0 ]"]
-    L1_Left --> Leaf0["Leaf 0 (00): Weight w_0"]
-    L1_Left --> Leaf1["Leaf 1 (01): Weight w_1"]
-    L1_Right --> Leaf2["Leaf 2 (10): Weight w_2"]
-    L1_Right --> Leaf3["Leaf 3 (11): Weight w_3"]
+    Root["Feature A > 3.5?"] -->|"No"| Right["Right subtree"]
+    Root -->|"Yes"| Left["Left subtree"]
+    Left --> SplitL["Feature B > 10?"]
+    Right --> SplitR["Feature B > 10?"]
+```
+
+**Step 2: Left subtree paths map to leaf weights**
+
+```mermaid
+flowchart TD
+    SplitL["Left subtree: B > 10?"] --> L0["Leaf 00: w_0"]
+    SplitL --> L1["Leaf 01: w_1"]
+```
+
+**Step 3: Right subtree paths map to leaf weights**
+
+```mermaid
+flowchart TD
+    SplitR["Right subtree: B > 10?"] --> L2["Leaf 10: w_2"]
+    SplitR --> L3["Leaf 11: w_3"]
 ```
 
 #### The Branch-Free Bitmask Hardware Advantage:
@@ -231,15 +256,29 @@ This eliminates conditional branches (`JMP`/`JNE`), completely preventing CPU br
 
 ### 3.2 Production Engine Selection Framework
 
+**Step 1: Prefer CatBoost for many categorical features**
+
 ```mermaid
 flowchart TD
-    Start["New Production Tabular ML Project"] --> CatCheck{"Are > 30% of features high-cardinality categoricals?"}
-    CatCheck -- Yes --> CatBoostEngine["Choose CatBoost: Native Ordered Target Statistics & Zero Leakage"]
-    CatCheck -- No --> DataScale{"Is dataset massive (> 20M rows) or training time constrained?"}
-    DataScale -- Yes --> LightGBMEngine["Choose LightGBM: Histogram Subtraction, GOSS, & Leaf-wise Speed"]
-    DataScale -- No --> LatencyCheck{"Is CPU inference SLA < 1 microsecond per sample?"}
-    LatencyCheck -- Yes --> CatBoostOblivious["Choose CatBoost: Branch-free Oblivious Trees"]
-    LatencyCheck -- No --> XGBoostEngine["Choose XGBoost: Proven Stability, Monotonic Constraints, Wide Ecosystem Support"]
+    Start["Tabular ML project"] --> Cats{">30% high-cardinality categoricals?"}
+    Cats -->|"Yes"| CatBoost["CatBoost\nOrdered target stats"]
+    Cats -->|"No"| Size["Check dataset size"]
+```
+
+**Step 2: Prefer LightGBM for large or time-constrained training**
+
+```mermaid
+flowchart TD
+    Size[">20M rows or time constrained?"] -->|"Yes"| LightGBM["LightGBM\nHistogram, GOSS, leaf-wise"]
+    Size -->|"No"| SLA["Check CPU inference SLA"]
+```
+
+**Step 3: Choose by inference constraints**
+
+```mermaid
+flowchart TD
+    SLA["CPU SLA <1us/sample?"] -->|"Yes"| CatBoost["CatBoost\nBranch-free oblivious trees"]
+    SLA -->|"No"| XGBoost["XGBoost\nStability, monotonic constraints,\nwide ecosystem"]
 ```
 
 ---

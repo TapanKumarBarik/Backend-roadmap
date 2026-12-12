@@ -31,22 +31,22 @@ An algorithmic merchant risk platform processed \$120M in daily cross-border pay
 ### The Trigger & Failure Sequence
 During a scheduled marketing holiday, an overseas partner bank misconfigured its fraud reporting webhook, transmitting 4,200 mislabeled transactions: legitimate high-value purchases (\$2,500 to \$15,000) were flagged as confirmed chargebacks ($y = +1$).
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant DataIngest as Ingestion Pipeline
-    participant TrainWorker as Daily Retraining Cluster
-    participant AdaModel as AdaBoost Ensemble
-    participant ProdAPI as Production Scoring Gateway
+**Step 1: Noisy labels distort AdaBoost training**
 
-    DataIngest->>TrainWorker: Ingest daily batch with 4,200 noisy mislabeled chargebacks
-    TrainWorker->>AdaModel: Fit 300 sequential decision stumps
-    Note over AdaModel: Outlier sample weights w_i explode exponentially (w_i ~ exp(+alpha*t))
-    Note over AdaModel: Later stumps allocate 94% of split gain to isolate noisy outliers
-    AdaModel->>ProdAPI: Deploy serialized artifact to live inference cluster
-    ProdAPI->>ProdAPI: Score VIP high-value checkout volume
-    Note over ProdAPI: Stumps fire false-positive fraud flags on legitimate VIP features
-    ProdAPI-->>DataIngest: False-positive merchant blockades triggered
+```mermaid
+flowchart TD
+    Batch["Daily batch\n4,200 mislabeled chargebacks"] --> Train["Fit 300 decision stumps"]
+    Train --> Weights["Outlier weights grow\nw_i ~ exp(+alpha*t)"]
+    Weights --> Gain["Later stumps spend 94% gain\nisolating noisy outliers"]
+```
+
+**Step 2: Distorted trees cause production false positives**
+
+```mermaid
+flowchart TD
+    Model["Deploy ensemble"] --> Traffic["Score VIP checkouts"]
+    Traffic --> Flags["Legitimate VIP features\ntrigger fraud flags"]
+    Flags --> Blocks["False-positive merchant blockades"]
 ```
 
 ### Root Cause Analysis (RCA)
@@ -83,19 +83,24 @@ The goal is to construct an additive strong classifier:
 $$F_T(x) = \text{sign}\left( \sum_{t=1}^T \alpha_t h_t(x) \right)$$
 where $h_t: \mathcal{X} \to \{-1, +1\}$ is a weak classifier and $\alpha_t \in \mathbb{R}$ is its voting weight.
 
+**Step 1: Fit a weak learner and update its weights**
+
 ```mermaid
 flowchart TD
-    Init["Initialize Weights: w_1(i) = 1/N"] --> LoopStart["Start Iteration t = 1 ... T"]
-    LoopStart --> TrainStump["Fit Weak Learner h_t(x) on Distribution D_t"]
-    TrainStump --> ComputeErr["Compute Weighted Error: eps_t = Sum w_t(i) [h_t(x_i) != y_i]"]
-    ComputeErr --> CheckErr{"eps_t >= 0.5?"}
-    CheckErr -- Yes --> StopEarly["Halt / Invert Learner"]
-    CheckErr -- No --> ComputeAlpha["Compute Model Weight: alpha_t = 0.5 * ln((1 - eps_t) / eps_t)"]
-    ComputeAlpha --> UpdateWeights["Update Sample Weights: w_{t+1}(i) = w_t(i) * exp(-alpha_t * y_i * h_t(x_i))"]
-    UpdateWeights --> Normalize["Normalize: w_{t+1}(i) = w_{t+1}(i) / Z_t"]
-    Normalize --> NextIter{"t < T?"}
-    NextIter -- Yes --> LoopStart
-    NextIter -- No --> Assemble["Final Strong Classifier: F(x) = sign( Sum alpha_t * h_t(x) )"]
+    Init["w_1(i)=1/N\nFit h_t on D_t"] --> Error["eps_t = sum w_t(i) * 1[h_t(x_i) != y_i]"]
+    Error --> Check{"eps_t >= 0.5?"}
+    Check -->|"Yes"| Stop["Halt or invert learner"]
+    Check -->|"No"| Alpha["alpha_t = 0.5 * ln((1-eps_t)/eps_t)"]
+```
+
+**Step 2: Update and normalize sample weights**
+
+```mermaid
+flowchart TD
+    Alpha["alpha_t and h_t"] --> Update["w_(t+1)(i)=w_t(i)*exp(-alpha_t*y_i*h_t(x_i))\nNormalize: w_(t+1)(i) /= Z_t"]
+    Update --> More{"t < T?"}
+    More -->|"Yes"| Next["Fit next h_t on D_t"]
+    More -->|"No"| Final["F(x) = sign(sum alpha_t * h_t(x))"]
 ```
 
 #### Step 1: Distribution Initialization
@@ -164,15 +169,22 @@ $$\implies f^*(x) = \frac{1}{2} \ln \left( \frac{P(Y = 1 | x)}{P(Y = -1 | x)} \r
 
 The optimal population function $f^*(x)$ is **one-half the logit (log-odds)** of the conditional class probability.
 
+**Surrogate loss values by margin z = y * f(x)**
+
+**Step 1: Compare 0-1 and exponential loss values**
+
 ```mermaid
-xychart-beta
-    title "Surrogate Loss Comparison vs Margin z = y * f(x)"
-    x-axis ["-2.0", "-1.5", "-1.0", "-0.5", "0.0", "0.5", "1.0", "1.5", "2.0"]
-    y-axis "Loss Value" 0 --> 8
-    line "0-1 Loss" [1.0, 1.0, 1.0, 1.0, 0.5, 0.0, 0.0, 0.0, 0.0]
-    line "Exponential Loss exp(-z)" [7.39, 4.48, 2.72, 1.65, 1.0, 0.61, 0.37, 0.22, 0.14]
-    line "Log-Loss ln(1 + exp(-z))" [2.13, 1.70, 1.31, 0.97, 0.69, 0.47, 0.31, 0.20, 0.13]
-    line "Squared Error (1 - z)^2" [9.0, 6.25, 4.0, 2.25, 1.0, 0.25, 0.0, 0.25, 1.0]
+flowchart TD
+    Margins["z = y*f(x)\n-2, -1.5, -1, -0.5, 0\n0.5, 1, 1.5, 2"] --> ZeroOne["0-1 loss\n1.0, 1.0, 1.0, 1.0, 0.5\n0.0, 0.0, 0.0, 0.0"]
+    Margins --> Exp["exp(-z)\n7.39, 4.48, 2.72, 1.65, 1.0\n0.61, 0.37, 0.22, 0.14"]
+```
+
+**Step 2: Compare log-loss and squared-error values**
+
+```mermaid
+flowchart TD
+    Margins["z = y*f(x)\n-2, -1.5, -1, -0.5, 0\n0.5, 1, 1.5, 2"] --> Log["Log loss ln(1+exp(-z))\n2.13, 1.70, 1.31, 0.97, 0.69\n0.47, 0.31, 0.20, 0.13"]
+    Margins --> Squared["Squared error (1-z)^2\n9.0, 6.25, 4.0, 2.25, 1.0\n0.25, 0.0, 0.25, 1.0"]
 ```
 
 ---

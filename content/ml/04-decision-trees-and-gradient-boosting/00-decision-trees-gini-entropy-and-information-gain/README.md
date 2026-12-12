@@ -46,31 +46,14 @@ $$\hat{f}(x) = \sum_{m=1}^M c_m \, \mathbb{I}(x \in R_m)$$
 
 Where $\mathbb{I}(\cdot)$ is the indicator function. In classification, $c_m$ represents the majority class label or empirical class probability distribution within region $R_m$.
 
+**Step 1: Split the feature space into regions**
+
 ```mermaid
 flowchart TD
-    subgraph FeatureSpace["Feature Space Partition (2D)"]
-        R1["Region R1: x_1 <= 4.5 and x_2 <= 2.1"]
-        R2["Region R2: x_1 <= 4.5 and x_2 > 2.1"]
-        R3["Region R3: x_1 > 4.5"]
-    end
-
-    subgraph BinaryTree["Equivalent Binary Tree Hierarchy"]
-        Root["Node 0: x_1 <= 4.5"]
-        SplitL["Node 1: x_2 <= 2.1"]
-        LeafR["Leaf R3: Class A"]
-        LeafLL["Leaf R1: Class B"]
-        LeafLR["Leaf R2: Class C"]
-
-        Root -->|"True"| SplitL
-        Root -->|"False"| LeafR
-        SplitL -->|"True"| LeafLL
-        SplitL -->|"False"| LeafLR
-    end
-
-    classDef node fill:#1e293b,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    classDef leaf fill:#0f172a,stroke:#10b981,stroke-width:2px,color:#f8fafc;
-    class Root,SplitL node;
-    class LeafR,LeafLL,LeafLR leaf;
+    Root["x_1 <= 4.5?"] -->|"No"| R3["R3: x_1 > 4.5\nClass A"]
+    Root -->|"Yes"| Next["x_2 <= 2.1?"]
+    Next -->|"Yes"| R1["R1\nClass B"]
+    Next -->|"No"| R2["R2\nClass C"]
 ```
 
 ### The CART Paradigm vs ID3 and C4.5
@@ -161,28 +144,23 @@ A naive scan checks all thresholds and re-slices arrays from scratch, taking $O(
 3. **Linear Sweep ($O(n)$):** Move sample $i$ from right to left, update counts in $O(1)$, and evaluate Gini in $O(K)$.
 4. **Fayyad & Irani Candidate Pruning (1992):** An optimal threshold $\theta^*$ under strictly concave criteria only occurs at class boundary transitions ($y_{(i)} \ne y_{(i+1)}$), skipping $60\% - 90\%$ of evaluations.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Engine as Split Engine
-    participant Sort as Sort Kernel
-    participant Hist as Prefix Accumulator
-    participant Evaluator as Impurity Evaluator
+**Step 2: Scan candidate thresholds efficiently**
 
-    Engine->>Sort: Submit column x_j of length n
-    Sort-->>Engine: Return sorted values x_(1)...x_(n) and labels y
-    Engine->>Hist: Initialize LeftCount = 0 and RightCount = FullCounts
-    loop For each sample i from 1 to n-1
-        Engine->>Hist: Transfer label y_(i) from Right to Left
-        alt x_(i) < x_(i+1) and y_(i) != y_(i+1)
-            Hist->>Evaluator: Dispatch LeftCount and RightCount
-            Evaluator->>Evaluator: Compute weighted Gini in O(K) time
-            Evaluator-->>Engine: Update BestGain if Delta G exceeds MaxGain
-        else Identical value or same label
-            Engine->>Engine: Skip candidate threshold
-        end
-    end
-    Engine-->>Engine: Return optimal feature j* and threshold theta*
+```mermaid
+flowchart TD
+    Sort["Sort x_j and y"] --> Init["Left=0\nRight=full counts"]
+    Init --> Move["Move y_i right to left"]
+```
+
+**Step 3: Evaluate valid thresholds**
+
+```mermaid
+flowchart TD
+    Move["Move y_i right to left"] --> Check{"x_i < x_(i+1)\nand y_i != y_(i+1)?"}
+    Check -->|"Yes"| Gini["Weighted Gini O(K)\nUpdate best gain"]
+    Check -->|"No"| Skip["Skip threshold"]
+    Gini --> Best["Return j* and theta*"]
+    Skip --> Best
 ```
 
 ---

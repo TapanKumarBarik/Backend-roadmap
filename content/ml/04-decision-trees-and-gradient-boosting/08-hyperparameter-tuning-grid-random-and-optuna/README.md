@@ -77,29 +77,30 @@ The infrastructure was refactored with the following production constraints:
 
 To understand why traditional search strategies collapse in tree ensemble spaces, consider the fundamental trade-offs between Grid Search, Random Search, and Bayesian Optimization.
 
+**Step 1: Exhaustive grid search**
+
 ```mermaid
 flowchart TD
-    subgraph Grid["1. Exhaustive Grid Search"]
-        G1["Cartesian Product of Discrete Steps"] --> G2["Evaluates All Grid Intersections"]
-        G2 --> G3["Curse of Dimensionality: O(S^D)"]
-        G3 --> G4["Wastes 90% of Compute on Inactive Parameters"]
-    end
+    Grid["Cartesian product\nof discrete steps"] --> All["Evaluate all intersections"]
+    All --> Cost["O(S^D)\n90% compute may hit inactive parameters"]
+```
 
-    subgraph Random["2. Uniform Random Search"]
-        R1["Continuous / Discrete Probability Priors"] --> R2["Random Coordinates Uniformly Sampled"]
-        R2 --> R3["Bergstra-Bengio Theorem: Low Effective Dimension"]
-        R3 --> R4["Explores Distinct Values on Every Dimension"]
-    end
+**Step 2: Uniform random search**
 
-    subgraph Bayesian["3. Bayesian Optimization (TPE)"]
-        B1["Historical Trials: (Theta_i, Score_i)"] --> B2["Split by Quantile gamma: Good l(theta) vs Bad g(theta)"]
-        B2 --> B3["Maximize Expected Improvement: Ratio l(theta) / g(theta)"]
-        B3 --> B4["Sample Next Trial Theta* from High-Probability Regions"]
-    end
+```mermaid
+flowchart TD
+    Priors["Continuous or discrete priors"] --> Sample["Sample random coordinates"]
+    Sample --> Theory["Low effective dimension\n(Bergstra-Bengio)"]
+    Theory --> Explore["Explore distinct values per dimension"]
+```
 
-    Grid --> Benchmark{"Search Efficiency & Compute Cost"}
-    Random --> Benchmark
-    Bayesian --> Benchmark
+**Step 3: Bayesian optimization with TPE**
+
+```mermaid
+flowchart TD
+    Trials["Historical (theta_i, score_i)"] --> Split["Quantile gamma\nGood l(theta), bad g(theta)"]
+    Split --> Improve["Maximize expected improvement\nl(theta) / g(theta)"]
+    Improve --> Next["Sample theta* in high-probability regions"]
 ```
 
 ### The Inefficiency of Grid Search
@@ -245,27 +246,24 @@ Hyperparameter optimization across tree ensembles involves two orthogonal dimens
 
 Training a gradient boosting model with 2,000 trees takes significant wall-clock time. If a trial exhibits poor learning after 50 trees, running the remaining 1,950 trees wastes GPU/CPU cycles without providing competitive information.
 
-```mermaid
-sequenceDiagram
-    participant O as Optuna Study (TPE Sampler)
-    participant T as Worker Trial
-    participant P as MedianPruner
-    participant M as XGBoost / LightGBM
+**Step 3: Train and report an Optuna trial**
 
-    O->>T: Suggest Hyperparameters (eta=0.01, depth=8, etc.)
-    loop Iterative Boosting (Step t = 1 to N_trees)
-        T->>M: Train Next Boosting Tree
-        M-->>T: Evaluation Metric (Validation LogLoss)
-        T->>P: Report Intermediate Score at Step t
-        P-->>T: Check Condition: score(t) > Median(Historical Trials at t)?
-        alt Score is worse than historical median
-            P-->>T: Action: PRUNE (Abort Execution)
-            T-->>O: Raise optuna.TrialPruned()
-        else Score is competitive
-            P-->>T: Action: CONTINUE
-        end
-    end
-    T->>O: Return Final Cross-Validated Metric
+```mermaid
+flowchart TD
+    TPE["TPE suggests eta, depth, ..."] --> Trial["Worker trial"]
+    Trial --> Model["Train next XGBoost / LightGBM tree"]
+    Model --> Metric["Validation log-loss at step t"]
+    Metric --> Pruner["Report intermediate score"]
+```
+
+**Step 4: Prune weak trials or return the result**
+
+```mermaid
+flowchart TD
+    Score["Score at step t"] --> Compare{"Worse than median\nof historical trials?"}
+    Compare -->|"Yes"| Prune["MedianPruner aborts\nTrialPruned"]
+    Compare -->|"No"| Continue["Continue boosting"]
+    Continue --> Done["Return final CV metric"]
 ```
 
 #### The Optuna MedianPruner Algorithm

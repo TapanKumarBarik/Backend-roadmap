@@ -32,24 +32,23 @@ A consumer credit FinTech platform deployed an in-house GBDT model to predict th
 ### The Failure Sequence
 The engineering team built a custom C++ inference and training engine intended to replicate scikit-learn's `GradientBoostingClassifier`. During the transition from prototype to production, an engineer implemented tree induction by fitting a standard CART regression tree to the classification pseudo-residuals $r_i = y_i - \sigma(F(x_i))$:
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Pipeline as Feature Pipeline
-    participant Trainer as Custom C++ GBDT Trainer
-    participant Engine as Tree Induction Engine
-    participant Gateway as Live Credit Gateway
+**Step 1: Fit trees to pseudo-residuals**
 
-    Pipeline->>Trainer: Stream 2.4M historical loan records
-    Trainer->>Engine: Induce tree on pseudo-residuals r_i = y_i - p_i
-    Note over Engine: Tree splits on feature thresholds minimizing MSE
-    Note over Engine: BUG: Stored raw CART leaf means as final tree weights!
-    Note over Engine: Omitted Newton-Raphson denominator Sum p_i*(1 - p_i)
-    Engine-->>Trainer: Serialize ensemble with raw leaf means
-    Trainer->>Gateway: Deploy model artifact to live scoring
-    Gateway->>Gateway: Score prime & subprime borrower applications
-    Note over Gateway: Logits under-step -- high-risk default probabilities severely compressed
-    Gateway-->>Pipeline: Originate 64M USD in high-risk loans at prime rates
+```mermaid
+flowchart TD
+    Data["2.4M historical loan records"] --> Residuals["r_i = y_i - p_i"]
+    Residuals --> Tree["C++ trainer fits CART\nthresholds minimize MSE"]
+    Tree --> Bug["Bug: use raw CART leaf means\nOmit sum p_i*(1-p_i)"]
+```
+
+**Step 2: Trace the production impact**
+
+```mermaid
+flowchart TD
+    Bug["Serialize raw leaf means"] --> Deploy["Deploy to credit gateway"]
+    Deploy --> Score["Score applicants"]
+    Score --> Understep["Logits under-step\nHigh-risk probabilities compressed"]
+    Understep --> Loss["$64M high-risk loans\nat prime rates"]
 ```
 
 ### Root Cause Analysis (RCA)
@@ -94,13 +93,11 @@ The unconstrained direction of steepest descent in $\mathbb{R}^N$ is the negativ
 $$-g_m = \begin{bmatrix} -g_{1m} \\ \vdots \\ -g_{Nm} \end{bmatrix} = \begin{bmatrix} -\left[\frac{\partial L(y_1, F(x_1))}{\partial F(x_1)}\right]_{F=F_{m-1}} \\ \vdots \\ -\left[\frac{\partial L(y_N, F(x_N))}{\partial F(x_N)}\right]_{F=F_{m-1}} \end{bmatrix}$$
 
 ```mermaid
-flowchart LR
-    subgraph FunctionSpace["Function Space R^N"]
-        FPrev["F_{m-1}: Current Model Predictions"] -->|True Steepest Descent| NegGrad["-g_m: Negative Gradient Vector in R^N"]
-        NegGrad -->|Orthogonal Projection| TreeHyp["h_m(x): CART Tree Partition {R_jm}"]
-        TreeHyp -->|Newton-Raphson Line Search| LeafSol["gamma_jm: Optimal Leaf Weights"]
-        LeafSol -->|Shrinkage nu| FNext["F_m(x) = F_{m-1}(x) + nu * Sum gamma_jm 1(x in R_jm)"]
-    end
+flowchart TD
+    FPrev["F_(m-1): predictions"] --> Grad["-g_m in R^N"]
+    Grad --> Tree["CART h_m(x), regions R_jm"]
+    Tree --> Leaves["Newton-Raphson\noptimal gamma_jm"]
+    Leaves --> Next["F_m = F_(m-1) + nu * sum gamma_jm * 1(x in R_jm)"]
 ```
 
 #### Why Direct Gradient Updates Fail to Generalize
@@ -149,16 +146,23 @@ Inputs:
 3. Output final strong learner: F_M(x)
 ```
 
+**Step 1: Initialize and fit each boosting stage**
+
 ```mermaid
 flowchart TD
-    Start["Initialize Baseline Prior: F_0(x) = argmin_rho Sum L(y_i, rho)"] --> IterLoop["Iteration m = 1 ... M"]
-    IterLoop --> CalcGrad["Compute Pseudo-Residuals: r_im = - [dL / dF]_{F_{m-1}}"]
-    CalcGrad --> FitTree["Fit CART Regression Tree on {r_im} -> Terminal Regions {R_jm}"]
-    FitTree --> SolveLeaves["For each leaf j: Solve gamma_jm via Line Search / Newton-Raphson"]
-    SolveLeaves --> UpdateEns["Update: F_m(x) = F_{m-1}(x) + nu * Sum gamma_jm * 1(x in R_jm)"]
-    UpdateEns --> CheckDone{"m == M?"}
-    CheckDone -- No --> IterLoop
-    CheckDone -- Yes --> End["Final Ensemble: F_M(x)"]
+    Start["F_0 = argmin_rho sum L(y_i, rho)"] --> Grad["r_im = -dL/dF at F_(m-1)"]
+    Grad --> Tree["Fit CART to r_im\nterminal regions R_jm"]
+    Tree --> Leaves["Solve gamma_jm per leaf\nline search / Newton-Raphson"]
+```
+
+**Step 2: Update the ensemble until all stages are fit**
+
+```mermaid
+flowchart TD
+    Leaves["Leaf values gamma_jm"] --> Update["F_m = F_(m-1) + nu * sum gamma_jm * 1(x in R_jm)"]
+    Update --> Check{"m == M?"}
+    Check -->|"No"| Grad["Compute next pseudo-residuals"]
+    Check -->|"Yes"| Final["Final ensemble F_M(x)"]
 ```
 
 ---
