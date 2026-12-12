@@ -40,50 +40,42 @@ This capstone module synthesizes the theoretical concepts developed across Track
 
 The routing engine is architected into three decoupled asynchronous tiers to guarantee sub-10ms inference latencies while continuously learning from streaming user interaction feedback:
 
+**Step 1: Synchronous request scoring**
+
 ```mermaid
 flowchart TD
-    User["Inbound Request / Impression Trigger"] --> Edge["Low-Latency Edge Scoring API (P99 < 10ms)"]
-    
-    subgraph ServingPath["Tier 1: Synchronous Scoring (Read-Only)"]
-        FeatureLookup["Local In-Memory Feature Cache: User & Context x_t ∈ ℝ^d"]
-        BanditEngine["LinUCB Engine: Score = x_t^T θ̂_a + α √(x_t^T A_a⁻¹ x_t)"]
-        Guardrails["Safety & SLA Guardrails: Channel Budget Caps & Fallbacks"]
-    end
+    Edge["Request to edge API: P99 < 10 ms"]
+    Features["In-memory user/context x_t ∈ R^d"]
+    Score["LinUCB score: x_t^T θ̂_a + α √(x_t^T A_a⁻¹ x_t)"]
+    Guard["Budget caps and fallbacks"]
+    Serve["Serve channel a_t"]
+    Edge --> Features --> Score --> Guard --> Serve
+```
 
-    subgraph StreamingPipeline["Tier 2: Event Logging & Attribution"]
-        KafkaImp["Kafka: Impression & Decision Logs (x_t, a_t, p_t, ts)"]
-        KafkaConv["Kafka: Asynchronous Conversion / Click Events"]
-        AttributionBuffer["Attribution Join Buffer (Delayed Feedback Window)"]
-    end
+**Step 2: Log outcomes and attribute feedback**
 
-    subgraph LearningPipeline["Tier 3: Asynchronous Model Updates"]
-        ModelWorker["Online Learning Daemon: Sherman-Morrison Rank-1 Update"]
-        EvalWorker["Continuous Counterfactual Evaluator (Doubly Robust)"]
-        WeightBroadcast["Atomic Shared-Memory Weight Synchronization"]
-    end
+```mermaid
+flowchart TD
+    Decision["Log impression and decision: x_t, a_t, p_t, ts"]
+    Click["Async Kafka click/conversion (hours later)"]
+    Join["Delayed-feedback attribution buffer"]
+    Tuple["Attributed tuple (x_t, a_t, r_t)"]
+    Decision --> Join
+    Click --> Join
+    Join --> Tuple
+```
 
-    Edge --> FeatureLookup
-    FeatureLookup --> BanditEngine
-    BanditEngine --> Guardrails
-    Guardrails -->|"Serve Selected Channel a_t"| User
+**Step 3: Update and evaluate asynchronously**
 
-    Guardrails -->|"Log Impression"| KafkaImp
-    User -.->|"User Action (Hours Later)"| KafkaConv
-
-    KafkaImp --> AttributionBuffer
-    KafkaConv --> AttributionBuffer
-    AttributionBuffer -->|"Attributed Tuples (x_t, a_t, r_t)"| ModelWorker
-    AttributionBuffer -->|"Evaluation Stream"| EvalWorker
-
-    ModelWorker --> WeightBroadcast
-    WeightBroadcast -.->|"Atomic Pointer Swap"| BanditEngine
-
-    classDef tier1 fill:#0f172a,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    classDef tier2 fill:#1e293b,stroke:#eab308,stroke-width:2px,color:#f8fafc;
-    classDef tier3 fill:#022c22,stroke:#10b981,stroke-width:2px,color:#f8fafc;
-    class Edge,FeatureLookup,BanditEngine,Guardrails tier1;
-    class KafkaImp,KafkaConv,AttributionBuffer tier2;
-    class ModelWorker,EvalWorker,WeightBroadcast tier3;
+```mermaid
+flowchart TD
+    Tuple["Attributed tuple (x_t, a_t, r_t)"]
+    Learn["Online update with Sherman-Morrison"]
+    Eval["Counterfactual evaluation with DR"]
+    Weights["Atomic shared-memory weight sync"]
+    Swap["Atomic pointer swap in scoring engine"]
+    Tuple --> Learn --> Weights --> Swap
+    Tuple --> Eval
 ```
 
 ### Architectural Principles:

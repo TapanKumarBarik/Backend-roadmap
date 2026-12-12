@@ -57,24 +57,25 @@ Let there be $K$ distinct arms (actions) $\mathcal{A} = \{1, 2, \dots, K\}$. At 
 5. For each suboptimal arm $a$, we define its **suboptimality gap** (or action regret gap):
    $$\Delta_a \doteq \mu^* - \mu_a \ge 0$$
 
+**Step 1: Choose an arm and observe reward**
+
 ```mermaid
 flowchart TD
-    subgraph BanditCycle["Discrete Bandit Step t"]
-        State["Agent observes time step t and history H_{t-1}"]
-        Choice{"Policy π selects arm A_t ∈ {1, ..., K}"}
-        Env["Environment samples reward R_t ~ D_{A_t}"]
-        Update["Update empirical statistics: N_{A_t} ← N_{A_t} + 1, μ̂_{A_t} ← update"]
-        RegretCalc["Accrue instant regret: Δ_{A_t} = μ* - μ_{A_t}"]
-    end
+    State["Observe t and history H_{t-1}"]
+    Choice{"Policy π chooses A_t"}
+    Reward["Sample R_t from D_{A_t}"]
+    State --> Choice --> Reward
+```
 
-    State --> Choice
-    Choice -->|"Arm A_t"| Env
-    Env -->|"Reward R_t"| Update
-    Update --> RegretCalc
-    RegretCalc -->|"Step t + 1"| State
+**Step 2: Update statistics and regret**
 
-    classDef process fill:#0f172a,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    class State,Choice,Env,Update,RegretCalc process;
+```mermaid
+flowchart TD
+    Reward["Observe reward R_t"]
+    Update["Update N_{A_t} and μ̂_{A_t}"]
+    Regret["Accrue Δ_{A_t} = μ* - μ_{A_t}"]
+    Next["Proceed to round t + 1"]
+    Reward --> Update --> Regret --> Next
 ```
 
 ---
@@ -209,21 +210,32 @@ For binary outcomes $R_t \in \{0, 1\}$ (e.g., Ad Clicks, Conversions):
 - **Posterior Conjugacy:** Because Beta is conjugate to the Binomial likelihood, the posterior distribution is analytically Beta:
   $$p(\theta_a \mid S_a, F_a) = \text{Beta}(\alpha_a + S_a, \, \beta_a + F_a)$$
 
+**Step 1: Sample and select**
+
 ```mermaid
 sequenceDiagram
-    participant Engine as "Bandit Decision Engine"
-    participant BetaPost as "Posterior Store: Beta(α, β)"
-    participant User as "End User / Impression"
+    participant E as Engine
+    participant P as Beta posterior store
+    participant U as User
+    E->>P: Sample θ̃_a ~ Beta(α_a, β_a)
+    P-->>E: Return arm samples θ̃_1...θ̃_K
+    Note over E: Choose A_t = argmax_a θ̃_a
+    E->>U: Serve action A_t
+    U-->>E: Return binary reward R_t
+```
 
-    Engine->>BetaPost: Sample θ̃_a ~ Beta(α_a, β_a) for each arm a
-    BetaPost-->>Engine: Returns sampled vectors [θ̃_1, θ̃_2, ..., θ̃_K]
-    Note over Engine: Select arm A_t = argmax_a θ̃_a
-    Engine->>User: Serve Creative / Action A_t
-    User-->>Engine: Returns feedback R_t ∈ {0, 1}
-    alt R_t == 1 (Success)
-        Engine->>BetaPost: Update: α_{A_t} ← α_{A_t} + 1
-    else R_t == 0 (Failure)
-        Engine->>BetaPost: Update: β_{A_t} ← β_{A_t} + 1
+**Step 2: Update the selected arm**
+
+```mermaid
+sequenceDiagram
+    participant E as Engine
+    participant P as Beta posterior store
+    participant U as User
+    U-->>E: Report R_t ∈ {0, 1}
+    alt Success R_t = 1
+        E->>P: α_{A_t} ← α_{A_t} + 1
+    else Failure R_t = 0
+        E->>P: β_{A_t} ← β_{A_t} + 1
     end
 ```
 
@@ -250,18 +262,14 @@ If a previously inferior arm suddenly becomes optimal (e.g., a competitor runs o
 
 ```mermaid
 flowchart TD
-    subgraph NonStationaryMitigations["Non-Stationary Production Adaptations"]
-        SW["Sliding Window UCB (SW-UCB): Retain only last W steps"]
-        D_UCB["Discounted UCB (D-UCB): Exponentially decay counts with γ ∈ (0, 1)"]
-        D_TS["Discounted Thompson Sampling: α ← γ α + 1, β ← γ β"]
-    end
-
-    Input["Non-Stationary Reward Stream R_t(a)"] --> SW
-    Input --> D_UCB
-    Input --> D_TS
-
-    classDef adapt fill:#1e293b,stroke:#10b981,stroke-width:2px,color:#f8fafc;
-    class SW,D_UCB,D_TS adapt;
+    Input["Drifting reward stream R_t(a)"]
+    SW["SW-UCB: keep last W steps"]
+    DU["Discounted UCB: decay counts by γ"]
+    DTS["Discounted Thompson: decay α, β toward prior"]
+    Input --> SW
+    Input --> DU
+    Input --> DTS
+    SW ~~~ DU ~~~ DTS
 ```
 
 #### Discounted Thompson Sampling Formulations:

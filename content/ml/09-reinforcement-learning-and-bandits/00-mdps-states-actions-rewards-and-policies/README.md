@@ -59,17 +59,15 @@ Where each component is defined with strict mathematical semantics:
    Or in its generalized transition-dependent form: $\mathcal{R}(s, a, s'): \mathcal{S} \times \mathcal{A} \times \mathcal{S} \to \mathbb{R}$.
 5. **Discount Factor $\gamma \in [0, 1)$:** The geometric temporal discount parameter that downweights future rewards relative to immediate rewards, ensuring analytical convergence over infinite horizons and modeling the cost of capital, risk, or mortality.
 
-```mermaid
-flowchart LR
-    Agent["Autonomous Agent (Policy π)"]
-    Env["Dynamic Environment (P, R)"]
+**Step 1: Agent–environment interaction**
 
+```mermaid
+flowchart TD
+    Agent["Agent policy π"]
+    Env["Environment model P, R"]
     Agent -->|"Action A_t"| Env
     Env -->|"Reward R_{t+1}"| Agent
-    Env -->|"Next State S_{t+1}"| Agent
-
-    classDef box fill:#0f172a,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    class Agent,Env box;
+    Env -->|"Next state S_{t+1}"| Agent
 ```
 
 ---
@@ -231,34 +229,42 @@ $$\|\mathcal{T}^* u - \mathcal{T}^* v\|_\infty = \max_{s \in \mathcal{S}} |(\mat
 
 To build scalable RL engines, transition matrices, value tables, and policies must be structured into dense, cache-aligned multidimensional tensors.
 
+**Step 1: MDP tensor layout**
+
 ```mermaid
 flowchart TD
-    subgraph EnvModel["Discrete MDP Tensor Architecture"]
-        T["Transition Tensor P: Shape (S, A, S')"]
-        R["Reward Matrix R: Shape (S, A)"]
-        V["Value Vector V: Shape (S,)"]
-        Q["Action-Value Matrix Q: Shape (S, A)"]
-    end
+    P["Transition tensor P: (S, A, S')"]
+    R["Reward matrix R: (S, A)"]
+    V["Value vector V: (S,)"]
+    Q["Action-value matrix Q: (S, A)"]
+    P ~~~ R ~~~ V ~~~ Q
+```
 
-    subgraph BellmanBackup["Vectorized Bellman Operator Step"]
-        P_dot_V["P @ V contraction: sum_s' P(s, a, s') * V(s')"]
-        Compute_Q["Q(s, a) = R(s, a) + gamma * (P @ V)"]
-        Max_Q["V_next(s) = max_a Q(s, a)"]
-        Argmax_Q["pi_star(s) = argmax_a Q(s, a)"]
-    end
+**Step 2: Bellman backup**
 
-    T --> P_dot_V
-    V --> P_dot_V
-    R --> Compute_Q
-    P_dot_V --> Compute_Q
-    Compute_Q --> Max_Q
-    Compute_Q --> Argmax_Q
-    Max_Q -->|"Norm Check: ||V_next - V||_inf < epsilon"| V
+```mermaid
+flowchart TD
+    PV["P @ V: sum over s' of P(s,a,s') V(s')"]
+    Q["Q(s,a) = R(s,a) + γ (P @ V)"]
+    V["V_next(s) = max_a Q(s,a)"]
+    PI["π*(s) = argmax_a Q(s,a)"]
+    PV --> Q
+    Q --> V
+    Q --> PI
+```
 
-    classDef tensor fill:#1e293b,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    classDef step fill:#0f172a,stroke:#10b981,stroke-width:2px,color:#f8fafc;
-    class T,R,V,Q tensor;
-    class P_dot_V,Compute_Q,Max_Q,Argmax_Q step;
+**Step 3: Check convergence**
+
+```mermaid
+flowchart TD
+    Diff["Compute ||V_next - V||_∞"]
+    Test{"Below ε?"}
+    Done["Stop: values converged"]
+    Repeat["Set V = V_next and repeat backup"]
+    Diff --> Test
+    Test -->|Yes| Done
+    Test -->|No| Repeat
+    Repeat --> Diff
 ```
 
 ### Transition Tensor Layout

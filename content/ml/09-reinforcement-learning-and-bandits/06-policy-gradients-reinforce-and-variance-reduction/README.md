@@ -63,22 +63,27 @@ Our goal is to find parameters $\theta^*$ that maximize $J(\theta)$ via gradient
 
 $$\theta_{k+1} = \theta_k + \alpha \nabla_\theta J(\theta_k)$$
 
+**Step 1: Collect a trajectory and return**
+
 ```mermaid
-flowchart LR
-    Policy["Parameterized Stochastic Policy π_θ(a|s)"]
-    Env["Environment Dynamics P(s'|s, a)"]
-    Traj["Trajectory τ = (s_0, a_0, r_1, ..., s_T)"]
-    Return["Return R(τ) = ∑ γ^t r_{t+1}"]
-    Grad["Score Gradient: ∇_θ ln π_θ(a|s) * [R(τ) - V_ϕ(s)]"]
+flowchart TD
+    Policy["Stochastic policy π_θ(a|s)"]
+    Env["Environment P(s'|s,a)"]
+    Trajectory["Trajectory τ = (s₀,a₀,r₁,...,s_T)"]
+    Return["R(τ) = Σ γ^t r_{t+1}"]
+    Policy -->|"Sample actions"| Env
+    Env -->|"Transitions"| Trajectory
+    Trajectory --> Return
+```
 
-    Policy -->|"Sample Actions a_t"| Env
-    Env -->|"Sample Transitions s_{t+1}"| Traj
-    Traj --> Return
-    Return --> Grad
-    Grad -->|"Gradient Ascent θ ← θ + α ∇_θ J(θ)"| Policy
+**Step 2: Estimate the gradient and update**
 
-    classDef box fill:#0f172a,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    class Policy,Env,Traj,Return,Grad box;
+```mermaid
+flowchart TD
+    Return["Return R(τ)"]
+    Gradient["∇θ ln πθ(a|s) [R(τ) - Vϕ(s)]"]
+    Update["Gradient ascent: θ ← θ + α ∇θ J(θ)"]
+    Return --> Gradient --> Update
 ```
 
 ---

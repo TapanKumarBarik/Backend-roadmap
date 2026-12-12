@@ -54,19 +54,13 @@ In known MDPs $(\mathcal{S}, \mathcal{A}, \mathcal{P}, \mathcal{R}, \gamma)$, Be
 
 ```mermaid
 flowchart TD
-    subgraph DPAlgorithms["Dynamic Programming Solution Spaces"]
-        PI["Policy Iteration: Alternates full Evaluation and Greedy Improvement"]
-        VI["Value Iteration: Truncates evaluation to 1 step via max backup"]
-        AsyncDP["Asynchronous DP: In-place updates, Gauss-Seidel sweeps"]
-        PS["Prioritized Sweeping: Bellman residual priority queue"]
-    end
-
-    PI -->|"Truncation of Evaluation"| VI
-    VI -->|"Cache & Memory Optimization"| AsyncDP
-    AsyncDP -->|"Residual-Driven Ordering"| PS
-
-    classDef method fill:#0f172a,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    class PI,VI,AsyncDP,PS method;
+    PI["Policy iteration: evaluate, then improve"]
+    VI["Value iteration: one-step max backup"]
+    Async["Asynchronous DP: in-place Gauss-Seidel"]
+    PS["Prioritized sweeping: order by Bellman residual"]
+    PI -->|"Truncate evaluation"| VI
+    VI -->|"Reduce memory traffic"| Async
+    Async -->|"Prioritize residuals"| PS
 ```
 
 ---
@@ -147,18 +141,17 @@ $$\pi_0 \xrightarrow{\text{Evaluation}} V^{\pi_0} \xrightarrow{\text{Improvement
 
 ```mermaid
 sequenceDiagram
-    participant Controller as Policy Iteration Engine
-    participant Eval as Policy Evaluation Engine
-    participant Impr as Policy Improvement Engine
-
-    Controller->>Eval: Compute exact V for current policy
-    Eval-->>Controller: Return converged value vector V
-    Controller->>Impr: Evaluate Q for all states and actions
-    Impr-->>Controller: Extract greedy policy
-    alt No policy change
-        Note over Controller: Policy has converged to optimal (STOP)
-    else Policy updated
-        Note over Controller: Strict improvement guaranteed -- loop to next iteration
+    participant C as Controller
+    participant E as Evaluator
+    participant I as Improver
+    C->>E: Evaluate policy
+    E-->>C: Return converged V
+    C->>I: Compute Q(s,a)
+    I-->>C: Return greedy π
+    alt Policy unchanged
+        Note over C: Stop
+    else Policy changed
+        Note over C: Strict improvement, repeat
     end
 ```
 

@@ -45,33 +45,29 @@ Understanding the exact mathematics of Advantage Actor-Critic (A2C), the GAE $\l
 
 ### 1.1 The Actor-Critic Decomposition
 
+**Step 1: Actor and critic evaluate a transition**
+
 ```mermaid
 flowchart TD
-    subgraph Environment["Physical / Simulated Environment"]
-        State["State S_t"]
-        Reward["Reward R_{t+1}, Next State S_{t+1}"]
-    end
+    State["State S_t"]
+    Actor["Actor π_θ(a|s) chooses A_t"]
+    Critic["Critic estimates Vϕ(S_t)"]
+    Env["Environment returns R_{t+1}, S_{t+1}"]
+    TD["δ_t = R_{t+1} + γVϕ(S_{t+1}) - Vϕ(S_t)"]
+    State --> Actor --> Env
+    State --> Critic --> TD
+    Env --> TD
+```
 
-    subgraph ActorCritic["Actor-Critic Architecture"]
-        Actor["Actor Network π_θ(a|s): Action Proposer"]
-        Critic["Critic Network V_ϕ(s): State Evaluator"]
-        TD_Error["TD Error Engine: δ_t = R_{t+1} + γ V_ϕ(S_{t+1}) - V_ϕ(S_t)"]
-    end
+**Step 2: Update both networks**
 
-    State --> Actor
-    State --> Critic
-    Actor -->|"Action A_t"| Environment
-    Environment --> Reward
-    Reward --> TD_Error
-    Critic -->|"V_ϕ(S_t), V_ϕ(S_{t+1})"| TD_Error
-
-    TD_Error -->|"Advantage Â_t updates Actor weights θ"| Actor
-    TD_Error -->|"MSE Loss updates Critic weights ϕ"| Critic
-
-    classDef env fill:#1e293b,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    classDef ac fill:#0f172a,stroke:#10b981,stroke-width:2px,color:#f8fafc;
-    class State,Reward env;
-    class Actor,Critic,TD_Error ac;
+```mermaid
+flowchart TD
+    TD["TD error δ_t estimates advantage Â_t"]
+    Actor["Update actor weights θ using Â_t"]
+    Critic["Update critic weights ϕ with TD MSE"]
+    TD --> Actor
+    TD --> Critic
 ```
 
 1. **The Actor (Policy):** Updates parameters $\theta$ in the direction of the policy gradient suggested by the Critic:
@@ -195,29 +191,33 @@ $$\mathcal{L}^{\text{CLIP}}(\theta) = \hat{\mathbb{E}}_t \left[ \min\left( r_t(\
 
 Where $\epsilon \approx 0.1 \text{ or } 0.2$ is a hyperparameter bounding the allowable policy deviation.
 
+**Step 1: Form the PPO probability ratio**
+
 ```mermaid
 flowchart TD
-    Ratio["Probability Ratio: r_t(θ) = π_θ(a_t|s_t) / π_{θ_old}(a_t|s_t)"]
-    Advantage{"Sign of Advantage Â_t"}
+    Policies["Old and updated policies"]
+    Ratio["r_t(θ) = πθ(a_t|s_t) / πθ_old(a_t|s_t)"]
+    Policies --> Ratio
+```
 
-    subgraph PositiveAdv["Case 1: Positive Advantage (Â_t > 0)"]
-        PosUnclipped["Unclipped Term: r_t(θ) * Â_t"]
-        PosClipped["Clipped Term: min(r_t, 1 + ε) * Â_t"]
-        PosRule["Prevents increasing probability beyond 1 + ε"]
-    end
+**Step 2: Clip positive advantages**
 
-    subgraph NegativeAdv["Case 2: Negative Advantage (Â_t < 0)"]
-        NegUnclipped["Unclipped Term: r_t(θ) * Â_t"]
-        NegClipped["Clipped Term: max(r_t, 1 - ε) * Â_t"]
-        NegRule["Prevents decreasing probability below 1 - ε"]
-    end
+```mermaid
+flowchart TD
+    Good["Â_t > 0: action better than expected"]
+    Terms["Compare r_t Â_t with min(r_t, 1+ε) Â_t"]
+    Cap["Above 1+ε, stop increasing action probability"]
+    Good --> Terms --> Cap
+```
 
-    Ratio --> Advantage
-    Advantage -->|"Â_t > 0 (Action Good)"| PositiveAdv
-    Advantage -->|"Â_t < 0 (Action Bad)"| NegativeAdv
+**Step 3: Clip negative advantages**
 
-    classDef box fill:#0f172a,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    class Ratio,Advantage,PosUnclipped,PosClipped,PosRule,NegUnclipped,NegClipped,NegRule box;
+```mermaid
+flowchart TD
+    Bad["Â_t < 0: action worse than expected"]
+    Terms["Compare r_t Â_t with max(r_t, 1-ε) Â_t"]
+    Cap["Below 1-ε, cap the penalty"]
+    Bad --> Terms --> Cap
 ```
 
 #### Detailed Breakdown of the Clipping Cases:

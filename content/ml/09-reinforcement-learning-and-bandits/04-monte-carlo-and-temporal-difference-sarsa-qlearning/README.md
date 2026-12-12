@@ -44,14 +44,10 @@ Model-free algorithms learn value functions without knowledge of transition prob
 
 ```mermaid
 flowchart TD
-    subgraph DimensionSampling["The Two Dimensions of Value Estimation"]
-        MC["Monte Carlo (MC): Full sampling, ZERO bootstrapping (Samples full trajectory to episode end)"]
-        DP["Dynamic Programming (DP): Full distribution, FULL bootstrapping (No sampling; computes expectations)"]
-        TD["Temporal Difference TD(0): One-step sampling, FULL bootstrapping (Samples 1 step; bootstraps from V(S_{t+1}))"]
-    end
-
-    classDef box fill:#0f172a,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    class MC,DP,TD box;
+    MC["Monte Carlo: full-episode sampling, no bootstrapping"]
+    DP["Dynamic programming: full expectation, full bootstrapping"]
+    TD["TD(0): one-step sampling, bootstrap from V(S_{t+1})"]
+    MC ~~~ DP ~~~ TD
 ```
 
 1. **Sampling:** Approximating expectations $\mathbb{E}[X]$ via empirical sample averages $\frac{1}{N} \sum X_i$ (Monte Carlo integration).
@@ -142,17 +138,14 @@ Notice the critical mathematical difference:
 - In Q-Learning, the target uses $\max_a Q(S_{t+1}, a)$, assuming that future behavior from $S_{t+1}$ onwards will be **$100\%$ optimal and greedy**, ignoring any exploratory noise that the behavior policy might execute.
 
 ```mermaid
-sequenceDiagram
-    participant Agent as "Agent Environment Interface"
-    participant SARSA as "SARSA (On-Policy Target)"
-    participant QLearn as "Q-Learning (Off-Policy Target)"
-
-    Agent->>Agent: Transition: (S_t, A_t) -> R_{t+1}, S_{t+1}
-    Agent->>Agent: Sample exploratory action A_{t+1} ~ π_ε(S_{t+1})
-    Agent->>SARSA: Target: R_{t+1} + γ * Q(S_{t+1}, A_{t+1})
-    Agent->>QLearn: Target: R_{t+1} + γ * max_a Q(S_{t+1}, a)
-    Note over SARSA: Backs up value of ACTUAL noisy action A_{t+1}
-    Note over QLearn: Backs up value of THEORETICAL best action max_a
+flowchart TD
+    Transition["Observe R_{t+1} and S_{t+1}"]
+    Action["Sample A_{t+1} ~ π_ε(S_{t+1})"]
+    SARSA["On-policy: R_{t+1} + γ Q(S_{t+1}, A_{t+1})"]
+    QLearn["Off-policy: R_{t+1} + γ max_a Q(S_{t+1}, a)"]
+    Transition --> Action
+    Action --> SARSA
+    Action --> QLearn
 ```
 
 ---
@@ -221,33 +214,30 @@ SARSA:      Safe path (Fault-Tolerant Buffer):    S -------------------> G
 
 ## 3. High-Performance Architecture: Temporal Difference Engines
 
+**Step 1: Collect transition and targets**
+
 ```mermaid
 flowchart TD
-    subgraph ExecutionLoop["Online TD Step Pipeline"]
-        Observe["Current State S_t"]
-        ActionSelect["Action Selection: A_t ~ π_ε(S_t)"]
-        EnvStep["Environment Step: Receive R_{t+1}, S_{t+1}"]
-        NextAction["Sample Candidate Next Action A_{t+1} ~ π_ε(S_{t+1})"]
-        
-        SARSA_Target["SARSA TD Target: R_{t+1} + γ Q(S_{t+1}, A_{t+1})"]
-        Q_Target["Q-Learning TD Target: R_{t+1} + γ max_a Q(S_{t+1}, a)"]
+    State["Observe S_t"]
+    Action["Choose A_t ~ π_ε(S_t)"]
+    Env["Receive R_{t+1}, S_{t+1}"]
+    Next["Sample A_{t+1} ~ π_ε(S_{t+1})"]
+    SARSA["SARSA: R_{t+1} + γ Q(S_{t+1}, A_{t+1})"]
+    QL["Q-learning: R_{t+1} + γ max_a Q(S_{t+1}, a)"]
+    State --> Action --> Env --> Next
+    Next --> SARSA
+    Next --> QL
+```
 
-        ComputeDelta["TD Error: δ = Target - Q(S_t, A_t)"]
-        UpdateQ["Q(S_t, A_t) ← Q(S_t, A_t) + α * δ"]
-    end
+**Step 2: Update action value**
 
-    Observe --> ActionSelect
-    ActionSelect --> EnvStep
-    EnvStep --> NextAction
-    NextAction -->|On-Policy SARSA| SARSA_Target
-    NextAction -->|Off-Policy Q-Learning| Q_Target
-    SARSA_Target --> ComputeDelta
-    Q_Target --> ComputeDelta
-    ComputeDelta --> UpdateQ
-    UpdateQ -->|"S_t ← S_{t+1}, A_t ← A_{t+1}"| Observe
-
-    classDef process fill:#0f172a,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    class Observe,ActionSelect,EnvStep,NextAction,SARSA_Target,Q_Target,ComputeDelta,UpdateQ process;
+```mermaid
+flowchart TD
+    Target["Select SARSA or Q-learning target"]
+    Delta["δ = Target - Q(S_t, A_t)"]
+    Update["Q(S_t,A_t) ← Q(S_t,A_t) + αδ"]
+    Advance["Advance to S_{t+1}, A_{t+1}"]
+    Target --> Delta --> Update --> Advance
 ```
 
 ---

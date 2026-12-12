@@ -17,21 +17,25 @@ Multi-armed bandits choose actions based solely on arm-level historical performa
 
 The **Contextual Bandit** framework bridges the gap between static supervised learning and full sequential reinforcement learning. At each round, the agent observes an informative context vector $x_t \in \mathbb{R}^d$ (user features, device metadata, time of day, historical affinities) *before* choosing which arm $a \in \mathcal{A}$ to display.
 
+**Step 1: Score and serve**
+
 ```mermaid
-flowchart LR
-    User["User arrives with Context vector x_t ∈ ℝ^d"]
-    Router["Contextual Bandit Engine (LinUCB / LinTS)"]
-    Arms["Candidate Set: K Items / Creatives"]
-    Obs["User Feedback R_t ∈ {0, 1}"]
+flowchart TD
+    Context["Observe context x_t ∈ R^d"]
+    Score["LinUCB score: x_t^T θ̂_a + α √(x_t^T A_a⁻¹ x_t)"]
+    Select["Choose highest-scoring candidate a_t"]
+    Serve["Serve item or creative a_t"]
+    Context --> Score --> Select --> Serve
+```
 
-    User --> Router
-    Router -->|"Compute Scores: x_t^T θ̂_a + α √(x_t^T A_a⁻¹ x_t)"| Arms
-    Arms -->|"Serve Winner a_t"| User
-    User -->|"Observed Reward R_t"| Obs
-    Obs -->|"Rank-1 Update A_{a_t}⁻¹ via Sherman-Morrison"| Router
+**Step 2: Learn from feedback**
 
-    classDef box fill:#0f172a,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    class User,Router,Arms,Obs box;
+```mermaid
+flowchart TD
+    Reward["Observe reward R_t ∈ {0, 1}"]
+    Update["Rank-1 update A⁻¹ with Sherman-Morrison"]
+    Next["Use updated model for next context"]
+    Reward --> Update --> Next
 ```
 
 Deploying contextual bandits at scale introduces severe operational and algorithmic hazards:
@@ -218,22 +222,36 @@ Solving Hybrid LinUCB requires maintaining a shared covariance matrix $\mathbf{A
 
 How do you validate a new contextual bandit policy $\pi$ offline before deploying it to live users?
 
+**Step 1: Replay evaluation**
+
 ```mermaid
 flowchart TD
-    Log["Logged Production Telemetry: (x_t, a_t, r_t, p_t) from logging policy π_0"]
-    
-    subgraph Estimators["Off-Policy Counterfactual Evaluation"]
-        Replay["Li et al. Replay Methodology: Filter where π(x_t) == a_t"]
-        IPS["Inverse Propensity Scoring (IPS): r_t * π(a_t|x_t) / p_t"]
-        DR["Doubly Robust (DR): Combines Direct Model with IPS correction"]
-    end
+    Log["Logged (x_t, a_t, r_t, p_t) from π_0"]
+    Match["Keep samples where π(x_t) = a_t"]
+    Estimate["Average accepted rewards"]
+    Log --> Match --> Estimate
+```
 
-    Log --> Replay
-    Log --> IPS
-    Log --> DR
+**Step 2: Propensity-weighted evaluation**
 
-    classDef eval fill:#0f172a,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    class Replay,IPS,DR eval;
+```mermaid
+flowchart TD
+    Log["Logged action, reward, propensity p_t"]
+    Weight["Weight reward by π(a_t|x_t) / p_t"]
+    IPS["IPS estimate"]
+    Log --> Weight --> IPS
+```
+
+**Step 3: Doubly robust evaluation**
+
+```mermaid
+flowchart TD
+    Log["Logged action, reward, propensity"]
+    Model["Predict reward with r̂(x, a)"]
+    Correct["Add IPS-weighted prediction error"]
+    DR["Doubly robust estimate"]
+    Log --> Model --> Correct --> DR
+    Log --> Correct
 ```
 
 ### 3.1 The Replay Methodology (Li et al., 2011)

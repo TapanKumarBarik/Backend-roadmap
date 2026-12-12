@@ -48,20 +48,9 @@ In their classic treatise, Sutton & Barto identify the **Deadly Triad**: the dan
 
 ```mermaid
 flowchart TD
-    subgraph TheDeadlyTriad["The Deadly Triad (Sutton & Barto)"]
-        FA["1. Function Approximation: Non-linear Neural Networks f(s; θ)"]
-        BS["2. Bootstrapping: Using estimated values as targets (TD learning)"]
-        OP["3. Off-Policy Learning: Learning target policy π while following behavior policy μ"]
-    end
-
-    FA --> Danger["Catastrophic Divergence & Q-Value Explosion"]
-    BS --> Danger
-    OP --> Danger
-
-    classDef danger fill:#450a0a,stroke:#ef4444,stroke-width:2px,color:#f8fafc;
-    classDef triad fill:#0f172a,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    class FA,BS,OP triad;
-    class Danger danger;
+    Triad["Function approximation + bootstrapping + off-policy learning"]
+    Diverge["Together: possible divergence and Q-value explosion"]
+    Triad --> Diverge
 ```
 
 #### Why Does the Triad Cause Divergence?
@@ -132,23 +121,14 @@ This yields the **Double DQN Target**:
 $$Y_t^{\text{DoubleQ}} = r + (1 - d) \gamma \, Q\left( s', \, \operatorname{argmax}_{a \in \mathcal{A}} Q(s', a; \theta_i); \, \theta_i^- \right)$$
 
 ```mermaid
-flowchart LR
-    StateNext["Next State s'"]
-    OnlineNet["Online Network Q(·; θ)"]
-    TargetNet["Target Network Q(·; θ⁻)"]
-    Argmax["Argmax Action Selector: a* = argmax_a Q(s', a; θ)"]
-    Evaluate["Evaluate: Target = r + γ Q(s', a*; θ⁻)"]
-
-    StateNext --> OnlineNet
-    OnlineNet --> Argmax
-    Argmax -->|"Selected Action a*"| Evaluate
-    StateNext --> TargetNet
-    TargetNet --> Evaluate
-
-    classDef net fill:#1e293b,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    classDef step fill:#0f172a,stroke:#10b981,stroke-width:2px,color:#f8fafc;
-    class OnlineNet,TargetNet net;
-    class Argmax,Evaluate step;
+flowchart TD
+    State["Next state s'"]
+    Online["Online net Q(·; θ)"]
+    Choose["Choose a* = argmax_a Q(s',a;θ)"]
+    Target["Target net Q(·; θ⁻)"]
+    Value["Target = r + γ Q(s',a*;θ⁻)"]
+    State --> Online --> Choose --> Value
+    State --> Target --> Value
 ```
 
 **Empirical Result:** Double DQN prevents Q-values from overestimating true returns, accelerating policy improvement and stabilizing neural network training across all benchmark environments.
@@ -175,24 +155,16 @@ $$Q(s, a; \theta) = V(s; \theta_V) + \left( A(s, a; \theta_A) - \frac{1}{|\mathc
 
 ```mermaid
 flowchart TD
-    Input["Input State s (e.g., ℝ^d or Image)"]
-    Backbone["Shared Convolutional / MLP Feature Extractor"]
-    
-    subgraph DuelingHeads["Dueling Network Heads"]
-        ValueStream["Value Stream V(s; θ_V) ∈ ℝ"]
-        AdvStream["Advantage Stream A(s, a; θ_A) ∈ ℝ^|A|"]
-    end
-
-    Aggregator["Aggregation Layer: Q(s, a) = V(s) + [A(s, a) - mean_a' A(s, a')]"]
-
-    Input --> Backbone
-    Backbone --> ValueStream
-    Backbone --> AdvStream
-    ValueStream --> Aggregator
-    AdvStream --> Aggregator
-
-    classDef stream fill:#1e293b,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    class Backbone,ValueStream,AdvStream,Aggregator stream;
+    Input["State s: vector or image"]
+    Shared["Shared CNN or MLP"]
+    Value["Value stream V(s; θ_V)"]
+    Advantage["Advantage stream A(s,a; θ_A)"]
+    Q["Q(s,a) = V(s) + A(s,a) - mean_a' A(s,a')"]
+    Input --> Shared
+    Shared --> Value
+    Shared --> Advantage
+    Value --> Q
+    Advantage --> Q
 ```
 
 Subtracting the mean ensures that $\frac{1}{|\mathcal{A}|} \sum_a Q(s, a) = V(s)$, meaning $V(s)$ tracks the true average state value directly.
@@ -217,25 +189,27 @@ Gradient behavior:
 
 To achieve maximum throughput and avoid memory fragmentation during millions of transitions, the Experience Replay Buffer must be implemented as a contiguous, pre-allocated **circular ring buffer** backed by flat NumPy arrays:
 
+**Step 1: Pre-allocated replay arrays**
+
 ```mermaid
-flowchart LR
-    subgraph MemoryLayout["Pre-Allocated Contiguous NumPy Memory Ring"]
-        S["states: shape (capacity, state_dim) float32"]
-        A["actions: shape (capacity,) int64"]
-        R["rewards: shape (capacity,) float32"]
-        S_next["next_states: shape (capacity, state_dim) float32"]
-        D["dones: shape (capacity,) bool"]
-    end
+flowchart TD
+    S["states: (capacity, state_dim), float32"]
+    A["actions: (capacity,), int64"]
+    R["rewards: (capacity,), float32"]
+    SN["next_states: (capacity, state_dim), float32"]
+    D["dones: (capacity,), bool"]
+    S ~~~ A ~~~ R ~~~ SN ~~~ D
+```
 
-    Pointer["Write Pointer: pos = (pos + 1) % capacity"]
-    Pointer --> S
-    Pointer --> A
-    Pointer --> R
-    Pointer --> S_next
-    Pointer --> D
+**Step 2: Write into the ring**
 
-    classDef mem fill:#0f172a,stroke:#3b82f6,stroke-width:2px,color:#f8fafc;
-    class S,A,R,S_next,D,Pointer mem;
+```mermaid
+flowchart TD
+    Pointer["Current write position: pos"]
+    Store["Write state, action, reward, next state, done"]
+    Advance["pos = (pos + 1) % capacity"]
+    Pointer --> Store --> Advance
+    Advance -->|"Next write"| Pointer
 ```
 
 This layout allows sampling a mini-batch of size $B=64$ via a single vectorized index slice (`states[indices]`), bypassing Python list comprehension overhead.
