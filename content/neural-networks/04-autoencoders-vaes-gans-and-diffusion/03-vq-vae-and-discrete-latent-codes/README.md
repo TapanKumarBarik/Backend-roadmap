@@ -42,36 +42,7 @@ Because discrete latent codes have no variance to penalize via KL divergence, **
 
 ## 1. Architectural Mental Model: The Vector Quantization Pipeline
 
-```mermaid
-flowchart TD
-    subgraph InputSpace["Input Domain"]
-        X["Input Observation: x<br/>(Image / Audio Spectrogram)"]
-    end
 
-    subgraph ContinuousEncoder["Continuous Feature Extraction"]
-        Encoder["Encoder CNN: z_e(x) = f_theta(x)<br/>Shape: (B, H, W, D)"]
-    end
-
-    subgraph QuantizationBlock["Vector Quantization Engine"]
-        Codebook["Codebook Dictionary: E in R^(K x D)<br/>K Discrete Embeddings {e_1, ..., e_K}"]
-        NNLookup["Nearest-Neighbor Codebook Search:<br/>k = argmin_j ||z_e - e_j||_2"]
-        QuantizedLatent["Quantized Latent Map: z_q(x) = e_k<br/>Shape: (B, H, W, D)"]
-        STE["Straight-Through Estimator (STE):<br/>z_q_ste = z_e + sg[z_q - z_e]"]
-    end
-
-    subgraph ReconstructionBlock["Decoder Synthesis"]
-        Decoder["Decoder CNN: x_hat = g_phi(z_q_ste)"]
-        XHat["Crisp Reconstruction: x_hat"]
-    end
-
-    X --> ContinuousEncoder
-    ContinuousEncoder -->|"Continuous Vectors z_e"| NNLookup
-    Codebook -->|"Candidate Vectors e_j"| NNLookup
-    NNLookup -->|"Discrete Code Assignment"| QuantizedLatent
-    QuantizedLatent --> STE
-    STE -->|"Gradient Highway"| Decoder
-    Decoder --> XHat
-```
 
 ### 1.1 Spatial Grid Tokenization
 Unlike a standard autoencoder that produces a single global vector $z \in \mathbb{R}^d$, a convolutional VQ-VAE produces a 2D spatial grid of latent vectors:
@@ -250,7 +221,49 @@ Microphone Audio (16 kHz)
 Transmitted over Cell Network   Voice Dequantizer & Synthesis
 ```
 
+**Step 1: Encode continuous features**
+
+```mermaid
+flowchart TD
+    X["Input image or audio spectrogram"] --> E["Encoder CNN z_e(x)=f_theta(x)"]
+    E --> Shape["Continuous map shape (B,H,W,D)"]
+```
+
+**Step 2: Quantize and pass gradients**
+
+```mermaid
+flowchart TD
+    E["Encoder vectors z_e"] --> NN["k = argmin_j ||z_e - e_j||_2"]
+    Code["Codebook E in R^(KxD)<br/>entries e_j"] --> NN
+    NN --> Zq["z_q=e_k, shape (B,H,W,D)"]
+    Zq --> STE["Straight-through estimator:<br/>z_e + sg[z_q-z_e]<br/>backward gradient is identity"]
+```
+
+**Step 3: Decode quantized codes**
+
+```mermaid
+flowchart TD
+    Zq["Quantized z_q_ste"] --> D["Decoder CNN x_hat=g_phi(z_q_ste)"]
+    D --> Xhat["Crisp reconstruction x_hat"]
+```
+
 #### What Went Wrong
+
+
+**Step 4: Trace a dead-code audio failure**
+
+```mermaid
+sequenceDiagram
+    participant Client as VoIP client
+    participant RVQ as Collapsed RVQ codec
+    participant Call as Relay and listeners
+    Client->>RVQ: Encode caller audio at 320 Hz F0
+    Note over RVQ: 82% dead, only 184 of 1024 active<br/>snaps to living male code at 120 Hz
+    RVQ-->>Call: Token 42 from distorted centroid
+    Call->>Call: Synthesize metallic robotic voice
+    Note over Call: Speech unintelligible and call dropped
+    Call->>Client: End meeting and file Sev-1 ticket
+```
 During a major marketing rollout in Southeast Asia, users reported severe, intermittent audio degradations:
 - Speakers with higher-pitched voices or tonal languages (Vietnamese, Thai) experienced **metallic buzzing, robotization, and silent dropouts**.
 - Codec packet analysis showed packets were arriving intact with 0% UDP packet loss, ruling out network degradation.
@@ -261,22 +274,7 @@ The investigation uncovered **Codebook Collapse**:
 3. **Out-of-Distribution Spectral Warping:** When speakers with tonal inflections or high fundamental frequencies ($F_0 > 250\text{ Hz}$) spoke, their spectral formants fell into the unrepresented geometric space of the dead vectors. The nearest-neighbor quantizer snapped their speech to acoustic embeddings designed for low-frequency male voices.
 4. Over a 10-day period before emergency rollback, customer churn in the region spiked by 8.4%, enterprise churn escalated, and the company issued **\$1.62M in SLA penalty credits**.
 
-```mermaid
-sequenceDiagram
-    participant Speaker as High-Pitch / Tonal Caller
-    participant App as Mobile VoIP Client
-    participant VQ as Collapsed RVQ Audio Codec
-    participant Server as Regional Media Relay
-    participant Listener as Meeting Participants
 
-    Speaker->>App: Audio Formant at 320 Hz (High F0)
-    App->>VQ: Frame continuous vector z_e
-    Note over VQ: 82% of codebook is DEAD (184/1024 active)<br/>Snaps to closest living male code (120 Hz)
-    VQ-->>Server: Quantized Token #42 (Distorted Centroid)
-    Server->>Listener: Stream Synthesized Audio
-    Note over Listener: Heavy metallic buzzing and robotic voice<br/>Voice unintelligible: Call dropped
-    Listener->>App: Terminate Meeting & Submit Sev-1 Ticket
-```
 
 #### Root Cause Analysis
 1. **Sub-optimal Codebook Initialization & Adam Updates:** Initializing codebook embeddings uniformly from $\mathcal{U}(-1/K, 1/K)$ left outer embeddings far away from the initial encoder output manifold. Gradient descent updates with Adam could not overcome the distance, causing 80%+ of vectors to never be selected.

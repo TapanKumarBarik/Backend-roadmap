@@ -39,39 +39,7 @@ When trained simultaneously via alternating gradient descent, the discriminator 
 
 ## 1. Architectural Mental Model: The Adversarial Minimax Game
 
-```mermaid
-flowchart LR
-    subgraph RealDistribution["True Data Domain"]
-        XReal["Real Samples: x ~ p_data(x)"]
-    end
 
-    subgraph NoisePrior["Stochastic Latent Space"]
-        Z["Prior Noise: z ~ p_z(z)<br/>(e.g., N(0, I_d))"]
-    end
-
-    subgraph GeneratorEngine["Generator Network G_theta"]
-        G["Generator G_theta(z)<br/>Maps Latent to Ambient"]
-        XFake["Generated Samples: x_fake = G(z)<br/>Distribution p_g(x)"]
-        Z --> G --> XFake
-    end
-
-    subgraph DiscriminatorEngine["Discriminator Network D_phi"]
-        D["Discriminator D_phi(x)<br/>Binary Classifier: Real vs Fake"]
-    end
-
-    subgraph GamePayoffs["Payoff Matrix & Loss"]
-        LossReal["log D(x)"]
-        LossFake["log(1 - D(G(z)))"]
-        Value["Minimax Objective:<br/>min_G max_D V(D, G)"]
-    end
-
-    XReal -->|"Label = 1"| D
-    XFake -->|"Label = 0"| D
-    D --> LossReal
-    D --> LossFake
-    LossReal --> Value
-    LossFake --> Value
-```
 
 ### 1.1 Non-Cooperative Zero-Sum Game
 The interaction between $D$ and $G$ is a non-cooperative, zero-sum game with value function $V(D, G)$:
@@ -257,32 +225,51 @@ Distributed Cluster (256x A100s)
 Generator Gradient Vanishes: grad_norm = 0   [Loss Flatlines for 72 Hours]
 ```
 
+**Step 1: Generate fake samples**
+
+```mermaid
+flowchart TD
+    Z["Prior noise z ~ p_z(z)<br/>for example N(0,I_d)"] --> G["Generator G_theta(z)"]
+    G --> Fake["x_fake=G(z), distribution p_g(x)"]
+```
+
+**Step 2: Discriminate and optimize**
+
+```mermaid
+flowchart TD
+    Real["Real x ~ p_data(x)"] --> D["Discriminator D_phi(x)<br/>binary real or fake classifier"]
+    Fake["Generated x_fake=G(z)"] --> D
+    D --> R["Real payoff log D(x)"]
+    D --> F["Fake payoff log(1-D(G(z)))"]
+    R --> V["V(D,G)=E_x log D(x)<br/>+ E_z log(1-D(G(z)))"]
+    F --> V
+    V --> Game["min_G max_D V(D,G)"]
+```
+
 #### What Went Wrong
+
+
+**Step 3: Trace vanishing GAN gradients**
+
+```mermaid
+sequenceDiagram
+    participant Cluster as Slurm cluster
+    participant D as Discriminator
+    participant G as Generator
+    Cluster->>D: 5 updates per step, Adam lr=2e-4
+    Note over D: Accuracy 99.99%<br/>D(G(z))=1e-7
+    Cluster->>G: Compute d/dtheta log(1-D(G(z)))
+    Note over G: Gradient ~1e-7, about zero<br/>generator weights freeze
+    Cluster->>Cluster: 72h no progress, burn $140k/day
+    Note over Cluster: Deadline missed, contract ended<br/>total project loss $2.24M
+```
 1. **Discriminator Over-Optimization:** The team set the discriminator training ratio to $k = 5$ (updating the discriminator 5 times for every 1 generator update) to "ensure the discriminator stays optimal."
 2. **Gradient Vanishing Event:** By epoch 3, the discriminator learned to detect subtle high-frequency checkerboard artifacts in the generator's transposed convolutions. The discriminator accuracy reached 99.98%, driving $D(G(z)) < 10^{-7}$.
 3. **Training Stall:** As proven mathematically above, under minimax loss $\log(1 - D)$, when $D(G(z)) \to 0$, the gradient $\nabla_{\theta_G} \mathcal{L}_G$ scales with $-D(G(z)) \approx 0$. The generator's weight gradient norm dropped from $4.2$ to $0.000012$.
 4. **Undetected Compute Burn:** Because the distributed training loss scripts logged only total value $V(D, G)$ (which remained stable at $\approx 0$), no automated watchdog triggered. The 256-GPU cluster ran completely stalled for 72 hours, consuming 44,200 GPU-hours of cloud compute with zero weight updates.
 5. **Project Milestone Miss & Cancellation:** The delayed launch caused the marketplace to miss their critical Q4 holiday catalog release window. The commercial sponsor canceled the contract, writing off **\$2.24M in sunk cloud compute, staff allocation, and lost catalog revenue**.
 
-```mermaid
-sequenceDiagram
-    participant Orchestrator as Slurm Training Cluster
-    participant GPUs as 256x A100 Cluster
-    participant Disc as Discriminator (k=5 updates)
-    participant Gen as Generator (Minimax log(1-D))
-    participant Board as Executive Steering Committee
 
-    Orchestrator->>GPUs: Launch Distributed GAN Training
-    loop 5x per Step
-        GPUs->>Disc: Gradient Updates (Adam lr=2e-4)
-    end
-    Note over Disc: Discriminator achieves 99.99% accuracy<br/>D(G(z)) collapses to 1e-7
-    GPUs->>Gen: Compute Minimax Gradient d/dtheta log(1 - D)
-    Note over Gen: Gradient = -D(G(z)) = 1e-7 ~ 0.000<br/>Generator weights freeze completely
-    GPUs->>GPUs: 72 Hours of Zero-Progress Compute Burn ($140k/day)
-    Board->>Orchestrator: Catalog Deadline Missed: Terminate Contract
-    Note over Board: $2.24M Total Project Loss Recorded
-```
 
 #### Root Cause Analysis
 1. **Flawed Loss Formulation:** Implementing the theoretical zero-sum minimax objective ($\min \log(1 - D)$) rather than the non-saturating formulation ($-\max \log D$) guaranteed gradient starvation as soon as the discriminator pulled ahead.

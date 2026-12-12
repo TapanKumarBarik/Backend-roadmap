@@ -37,49 +37,7 @@ Score = [ Unconditional Drift e(x_t, {}) ] + s * [ Conditional Contrast Vector (
 
 ## 1. Architectural Mental Model: U-Net Backbone & Conditioning Injection
 
-```mermaid
-flowchart TD
-    subgraph InputTensors["Diffusion Inputs"]
-        Xt["Noisy Latent / Image: x_t<br/>Shape: (B, C, H, W)"]
-        TimeT["Timestep Index: t in {1..T}"]
-        CondC["Condition Token / Embedding: c<br/>(Text / Class Label)"]
-    end
 
-    subgraph EmbeddingEngines["Time & Context Projection"]
-        SinEmbedding["Sinusoidal Positional Encoding<br/>d_model = 256"]
-        TimeMLP["Time MLP: Linear -> SiLU -> Linear<br/>Shape: (B, 512)"]
-        CondDropout["Conditioning Dropout (p = 0.15)<br/>c -> empty_token"]
-
-        TimeT --> SinEmbedding --> TimeMLP
-        CondC --> CondDropout
-    end
-
-    subgraph UNetArchitecture["Multi-Scale Denoising U-Net"]
-        Down1["DownBlock 1 + ResNet + TimeEmbed"] --> Down2["DownBlock 2 + CrossAttention"]
-        Down2 --> Down3["DownBlock 3 + CrossAttention"]
-        Down3 --> MidBlock["MidBlock: ResNet + SelfAttention + ResNet"]
-        MidBlock --> Up3["UpBlock 3 + Skip + CrossAttention"]
-        Up3 --> Up2["UpBlock 2 + Skip + CrossAttention"]
-        Up2 --> Up1["UpBlock 1 + Skip + ResNet"]
-        
-        Down1 -.->|"Skip Connection"| Up1
-        Down2 -.->|"Skip Connection"| Up2
-        Down3 -.->|"Skip Connection"| Up3
-    end
-
-    subgraph OutputTensors["Predicted Noise Output"]
-        EpsTheta["Predicted Noise: epsilon_theta(x_t, t, c)<br/>Shape: (B, C, H, W)"]
-    end
-
-    Xt --> Down1
-    TimeMLP -.->|"Additive Bias Injection"| Down1
-    TimeMLP -.->|"Additive Bias Injection"| Down2
-    TimeMLP -.->|"Additive Bias Injection"| MidBlock
-    TimeMLP -.->|"Additive Bias Injection"| Up2
-    CondDropout -.->|"Cross-Attention Key/Value"| Down2
-    CondDropout -.->|"Cross-Attention Key/Value"| Up2
-    Up1 --> EpsTheta
-```
 
 ### 1.1 Sinusoidal Timestep Embeddings
 To condition convolutional layers on the current scalar noise level $t \in \{1, \dots, T\}$, diffusion models borrow the sinusoidal positional encoding from the Transformer (Vaswani et al., 2017). For embedding dimension $d_{\text{model}}$ and frequency index $i \in \{0, \dots, d_{\text{model}}/2 - 1\}$:
@@ -248,27 +206,82 @@ Client Web Dashboard
 CFG Scale s = 25.0              [Extreme Latency & Saturated Artifacts]
 ```
 
+**Step 1: Embed time and condition**
+
+```mermaid
+flowchart TD
+    T["Timestep t in {1..T}"] --> Sin["Sinusoidal encoding, d_model=256"]
+    Sin --> MLP["Time MLP: Linear, SiLU, Linear"]
+    MLP --> Time["Time embedding shape (B,512)"]
+    C["Condition c: text or class"] --> Drop["Dropout p=0.15"]
+    Drop --> Empty["Replace c with empty token"]
+```
+
+**Step 2: Process down the U-Net**
+
+```mermaid
+flowchart TD
+    Xt["x_t shape (B,C,H,W)"] --> D1["Down 1: ResNet + time"]
+    D1 --> D2["Down 2: Cross-attention"] --> D3["Down 3: Cross-attention"]
+    D3 --> Mid["Mid: ResNet + self-attention + ResNet"]
+```
+
+**Step 3: Restore scales with skip paths**
+
+```mermaid
+flowchart TD
+    Mid["Mid out"] --> U3["Up 3: cross-attn + skip"]
+    U3 --> U2["Up 2: cross-attn + skip"] --> U1["Up 1: ResNet + skip"]
+    D1["Down 1"] -.->|"skip"| U1
+    D2["Down 2"] -.->|"skip"| U2
+    D3["Down 3"] -.->|"skip"| U3
+    U1 --> Eps["epsilon_theta(x_t,t,c)<br/>shape (B,C,H,W)"]
+```
+
+**Step 4: Inject the time embedding**
+
+```mermaid
+flowchart TD
+    MLP["Time MLP output (B,512)"] --> Bias["Additive bias injection"]
+    Bias -.-> D1["Down 1"]
+    Bias -.-> D2["Down 2"]
+    Bias -.-> Mid["Mid block"]
+    Bias -.-> U2["Up 2"]
+```
+
+**Step 5: Inject text or class context**
+
+```mermaid
+flowchart TD
+    C["Dropped condition c"] --> KV["Cross-attention key and value"]
+    KV -.-> D2["Down 2"]
+    KV -.-> U2["Up 2"]
+```
+
 #### What Went Wrong
+
+
+**Step 6: Trace overloaded diffusion inference**
+
+```mermaid
+sequenceDiagram
+    participant Brand
+    participant API as Gateway (30s)
+    participant Worker as Worker and GPUs
+    Brand->>API: Send 12,000 concurrent prompts
+    API->>Worker: DDPM T=1000, CFG=25
+    Note over Worker: 1,000 serial passes take 32.4s<br/>GPU queues saturate
+    API-->>Brand: 504 timeout, 94% fail
+    Note over Worker: Survivors have blown contrast<br/>color burn and crushed blacks
+    Brand->>API: Cancel subscriptions for breach
+    API-->>Brand: Issue $1.92M SLA credits
+```
 1. **Inference Latency Collapse:** The 1,000-step DDPM sampler took $28.4\text{ seconds}$ per prompt. When an enterprise retail client launched a nationwide marketing campaign triggering 12,000 concurrent image requests, the API queue depth exploded to 45,000 jobs.
 2. **Gateway Timeouts:** The API gateway had a hard timeout of $30.0\text{ seconds}$. As GPU worker memory bandwidth saturated, inference latency drifted to $32.1\text{ seconds}$, causing 94% of downstream HTTP requests to return `504 Gateway Timeout`.
 3. **Severe CFG Color Oversaturation & Clamping:** At $s = 25.0$, the extrapolated contrast vector $s (\epsilon_c - \epsilon_\emptyset)$ blew past the dynamic range of the image tensor. Latent activations hit values exceeding $\pm 18.0$. When passed through the decoder and clamped to $[-1, 1]$, output images exhibited severe color burning: marble pedestals turned neon yellow, shadows crushed into solid black voids, and human skin appeared plastic and scorched.
 4. **Contract Cancellations:** Forty-two enterprise brands canceled their enterprise annual contracts during the launch week, triggering **\$1.92M in SLA penalty refunds and unrecoverable pipeline infrastructure costs**.
 
-```mermaid
-sequenceDiagram
-    participant Brand as Enterprise Marketer
-    participant API as API Gateway (30s Timeout)
-    participant Worker as Diffusion Inference Worker (DDPM)
-    participant GPU as 8x A100 GPU Cluster
 
-    Brand->>API: 12,000 Concurrent Prompt Requests
-    API->>Worker: Dispatch Batch (T=1000 steps, CFG=25.0)
-    Note over Worker,GPU: 1,000 sequential passes take 32.4s<br/>Worker GPU queues saturate completely
-    API-->>Brand: 504 Gateway Timeout (94% Failure Rate)
-    Note over Worker: Surviving jobs output images with blown contrast<br/>Severe color burning & crushed blacks
-    Brand->>API: File Breach of Contract & Cancel Subscriptions
-    API-->>Brand: $1.92M SLA Penalty Credits Dispatched
-```
 
 #### Root Cause Analysis
 1. **Sequential DDPM in Production:** Deploying 1,000-step DDPM without accelerated ODE solvers (DDIM, DPMSolver) guaranteed high inference latency.

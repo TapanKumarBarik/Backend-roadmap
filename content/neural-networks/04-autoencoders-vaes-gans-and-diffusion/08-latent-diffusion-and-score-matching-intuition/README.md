@@ -49,41 +49,7 @@ By shifting the diffusion process from raw pixel space to a perceptually compres
 
 ## 1. Architectural Mental Model: Stable Diffusion Pipeline
 
-```mermaid
-flowchart LR
-    subgraph PixelDomain["Ambient Pixel Domain (512x512x3)"]
-        RawImage["Input Image: x in R^(512x512x3)"]
-        ReconImage["Output Image: x_hat in R^(512x512x3)"]
-    end
 
-    subgraph AutoencoderStage["Stage 1: Perceptual Compression (Fixed VAE)"]
-        Encoder["VAE Encoder: E(x)<br/>Downsample f=8"]
-        Decoder["VAE Decoder: D(z)<br/>Upsample f=8"]
-        ScaleNode["Latent Scaling Factor:<br/>z_scaled = z * 0.18215"]
-        UnscaleNode["Unscaling Node:<br/>z = z_scaled / 0.18215"]
-    end
-
-    subgraph LatentDomain["Stage 2: Latent Diffusion Manifold (64x64x4)"]
-        LatentZ0["Clean Latent: z_0 in R^(64x64x4)"]
-        NoisyZt["Noisy Latent: z_t = sqrt(abar)*z_0 + sqrt(1-abar)*eps"]
-        UNetEngine["Latent Denoising U-Net: eps_theta(z_t, t, tau(y))"]
-    end
-
-    subgraph ConditioningEngine["Multimodal Text Conditioning"]
-        Prompt["Text Prompt: 'A cybernetic owl'"]
-        CLIP["Frozen CLIP ViT-L/14 Text Encoder"]
-        TextTokens["Context Embeddings: tau(y) in R^(77 x 768)"]
-    end
-
-    RawImage --> Encoder
-    Encoder --> ScaleNode --> LatentZ0
-    LatentZ0 -->|"Forward Diffusion"| NoisyZt
-    Prompt --> CLIP --> TextTokens
-    TextTokens -.->|"Cross-Attention Key/Value"| UNetEngine
-    NoisyZt --> UNetEngine
-    UNetEngine -->|"Iterative Denoising"| LatentZ0
-    LatentZ0 --> UnscaleNode --> Decoder --> ReconImage
-```
 
 ---
 
@@ -244,7 +210,58 @@ Clay Mesh + Prompt
 Custom Latent Scaling Omitted   [Decoder Receives 30x Over-Scaled Latent]
 ```
 
+**Step 1: Compress pixels to scaled latents**
+
+```mermaid
+flowchart TD
+    X["Image x in R^(512x512x3)"] --> E["VAE encoder E(x), downsample f=8"]
+    E --> Z["Latent z in R^(64x64x4)"]
+    Z --> Scale["z_scaled = z * 0.18215"]
+```
+
+**Step 2: Encode the text condition**
+
+```mermaid
+flowchart TD
+    Prompt["Text prompt: cybernetic owl"] --> CLIP["Frozen CLIP ViT-L/14"]
+    CLIP --> Tau["Context tau(y) in R^(77x768)"]
+```
+
+**Step 3: Denoise in latent space**
+
+```mermaid
+flowchart TD
+    Z0["Clean latent z_0"] --> Zt["z_t=sqrt(abar_t)*z_0<br/>+sqrt(1-abar_t)*epsilon"]
+    Zt --> UNet["Latent U-Net epsilon_theta(z_t,t,tau(y))"]
+    Tau["Text context tau(y)"] -.->|"Cross-attention K/V"| UNet
+    UNet -->|"Iterative denoising"| Z0
+```
+
+**Step 4: Decode pixels**
+
+```mermaid
+flowchart TD
+    Zs["Denoised scaled latent z_scaled"] --> Unscale["z = z_scaled / 0.18215"]
+    Unscale --> D["VAE decoder D(z), upsample f=8"]
+    D --> Xhat["x_hat in R^(512x512x3)"]
+```
+
 #### What Went Wrong
+
+
+**Step 5: Trace a missing scale factor**
+
+```mermaid
+sequenceDiagram
+    participant Pipeline as Asset pipeline
+    participant LDM as Latent diffusion
+    participant Review as VAE, storage and art
+    Pipeline->>LDM: Batch 100k jobs omit factor 0.18215
+    Note over LDM: Latent variance 30.1, not 1.0<br/>U-Net activations explode
+    LDM->>Review: Decode and store 120k corrupted PBR textures
+    Note over Review: GroupNorm overflows and clips to static<br/>art review finds magenta unusable props<br/>milestone fails, emergency review
+    Review-->>Pipeline: $2.52M compute and overtime write-off
+```
 A machine learning engineer refactored the image serialization pipeline to replace HuggingFace `diffusers` with custom PyTorch C++ extensions to shave 40ms of latency off IPC transfers.
 
 During this refactor:
@@ -263,23 +280,7 @@ z = vae.encode(image).latent_dist.sample() # Variance ~ 30.1
 6. Every single texture map rendered as high-frequency static noise, psychedelic checkerboards, or pure solid magenta.
 7. Over a 5-day holiday pipeline run, the cluster burned 7,680 GPU-hours rendering 120,000 corrupt PBR asset maps. The studio missed its milestone delivery for the upcoming game title, writing off **\$2.52M in compute costs, artist overtime, and milestone delay penalties**.
 
-```mermaid
-sequenceDiagram
-    participant Pipeline as Ray Asset Pipeline
-    participant LDM as Fine-Tuned Latent Diffusion
-    participant VAE as VAE Decoder
-    participant Storage as Production Asset S3 Bucket
-    participant ArtDir as Studio Art Director
 
-    Pipeline->>LDM: Batch 100k Asset Jobs (Missing 0.18215 Factor)
-    Note over LDM: Latents have Var=30.1 instead of 1.0<br/>U-Net outputs exploded activations
-    LDM->>VAE: Forward Exploded Latents to Decoder
-    Note over VAE: GroupNorm overflows into numerical clipping<br/>Decodes pure psychedelic static noise
-    VAE->>Storage: Save 120,000 Corrupted PBR Textures
-    ArtDir->>Storage: Inspect Prop Textures for Milestone Sign-off
-    Note over ArtDir: Assets completely unusable (Pure Magenta Noise)<br/>Milestone failed: Emergency review convened
-    ArtDir-->>Pipeline: $2.52M Sunk Compute & Overtime Write-off
-```
 
 #### Root Cause Analysis
 1. **Failure to Respect Dimensional Scaling Contracts:** The developer treated the VAE latent code as a standard unit-variance vector, unaware that the KL-regularized VAE output has an unnormalized scaling constant of $1 / 0.18215 \approx 5.489$.

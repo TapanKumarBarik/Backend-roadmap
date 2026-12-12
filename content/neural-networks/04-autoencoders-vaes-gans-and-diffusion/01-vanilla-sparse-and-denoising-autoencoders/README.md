@@ -46,26 +46,7 @@ To resolve these limitations, modern neural architecture engineering introduces 
 
 ## 1. Architectural Mental Model: Bottlenecks vs. Sparsity vs. Manifold Projection
 
-```mermaid
-flowchart TD
-    subgraph DenoisingManifoldEngine["Denoising Autoencoder: Manifold Orthogonal Projection"]
-        CleanPoint["Clean Data Point: x in M<br/>(p(x) > 0)"]
-        NoiseProcess["Corrupting Process: q(x_tilde | x)<br/>(Gaussian / Masking)"]
-        CorruptedPoint["Off-Manifold Perturbation: x_tilde<br/>(p(x_tilde) ~ 0)"]
-        Encoder["Encoder: z = f_theta(x_tilde)"]
-        Decoder["Decoder: x_hat = g_phi(z)"]
-        ReconstructedPoint["Projected Point: x_hat in M"]
-        VectorField["Score Field: r(x_tilde) = x_hat - x_tilde<br/>~ sigma^2 grad_x log p(x_tilde)"]
 
-        CleanPoint -->|"Stochastic Noise Injection"| NoiseProcess
-        NoiseProcess --> CorruptedPoint
-        CorruptedPoint --> Encoder
-        Encoder --> Decoder
-        Decoder --> ReconstructedPoint
-        CorruptedPoint -.->|"Displacement Vector"| VectorField
-        VectorField -.->|"Restores"| CleanPoint
-    end
-```
 
 ### 1.1 Structural Capacity vs. Information Bottlenecks
 
@@ -249,7 +230,42 @@ Turbine Sensors (64-Ch, 10 kHz)
 Reconstructs Clean Spectrum
 ```
 
+**Step 1: Corrupt and reconstruct**
+
+```mermaid
+flowchart TD
+    X["Clean x on M, p(x)>0"] --> Xt["Corrupt q(x_tilde|x)<br/>Gaussian or masking<br/>x_tilde off M, p(x_tilde)~0"]
+    Xt --> Model["z=f_theta(x_tilde)<br/>x_hat=g_phi(z)"]
+    Model --> Xhat["Projection x_hat in M"]
+```
+
+**Step 2: Interpret the denoising vector**
+
+```mermaid
+flowchart TD
+    Xt["Off-manifold x_tilde"] --> R["Displacement r(x_tilde)<br/>= x_hat - x_tilde"]
+    Xhat["Reconstruction x_hat in M"] --> R
+    R --> S["r(x_tilde) ~ sigma^2 grad_x log p(x_tilde)"]
+    S --> Restore["Direction restores clean manifold point x"]
+```
+
 #### What Went Wrong
+
+
+**Step 3: Trace the false anomaly**
+
+```mermaid
+sequenceDiagram
+    participant Sensor as Turbine sensors
+    participant DAE as Gaussian DAE
+    participant Control as PLC and grid
+    Sensor->>DAE: Salt fault rails sensor at +24V
+    Note over DAE: 200 sigma off-manifold<br/>reconstruction loss 14,250
+    DAE->>Control: Critical bearing failure alert
+    Control->>Sensor: PLC commands full-wind calipers<br/>to clamp spinning shaft
+    Note over Sensor: Torque shears drive pins<br/>and destroys 6 gearboxes
+    Control->>Control: Curtail 180 MW, $850k grid penalty
+```
 The engineering team originally trained the DAE using standard additive isotropic Gaussian noise ($\tilde{x} = x + \epsilon$, $\epsilon \sim \mathcal{N}(0, 0.1^2 I)$). 
 
 During winter storms off the North Sea, salt encrustation inside the nacelle terminal junction boxes created intermittent electrical ground faults. The ground faults did not introduce Gaussian noise; instead, they caused severe **impulsive burst noise and channel dropouts** (random sensor channels suddenly dropping to exactly $0.0\text{V}$ or railing to $+24.0\text{V}$ for 20ms durations).
@@ -260,23 +276,7 @@ When evaluated against this out-of-distribution impulsive noise:
 3. **Flapping Alarm Storm:** The reconstruction error exploded to $\|x - \hat{x}\|^2 = 14,250 \gg 0.85$. The control plane registered an unrecoverable structural bearing failure across 42 turbines simultaneously.
 4. **Physical Emergency Shutdown & Grid Penalties:** The automated control system initiated emergency mechanical friction braking on 42 spinning multi-megawatt turbines in 65 mph gale-force winds. The sudden mechanical shock sheared gearbox drive pins on 6 turbines, requiring offshore heavy-lift crane vessel mobilization. Total emergency repair costs, replacement components, and grid curtailment penalties reached **\$2.41M**.
 
-```mermaid
-sequenceDiagram
-    participant Turbine as Nacelle Sensor Bus
-    participant EdgeDAE as Gaussian-Trained DAE
-    participant Control as Turbine PLC Controller
-    participant Actuator as Mechanical Friction Brake
-    participant Grid as Regional Power Dispatcher
 
-    Turbine->>EdgeDAE: Impulsive Salt-Fault (+24V Sensor Railing)
-    Note over EdgeDAE: Input is 200 sigma off-manifold<br/>Reconstruction explodes: Loss = 14,250
-    EdgeDAE->>Control: ANOMALY ALERT: Critical Bearing Failure
-    Control->>Actuator: Command Emergency Hard Brake (Full Wind)
-    Actuator->>Turbine: Emergency Calipers Clamp Spinning Shaft
-    Note over Turbine: Mechanical drive pins shear under torque load<br/>6 gearboxes destroyed
-    Control->>Grid: Sudden 180 MW Generation Curtailment
-    Grid-->>Control: Assess $850k Grid Instability Penalty
-```
 
 #### Root Cause Analysis
 1. **Narrow Corrupting Distribution:** The model was trained exclusively with small Gaussian perturbations ($\sigma = 0.1$). It never learned the orthogonal projection operator for sparse dropouts or rail saturation.

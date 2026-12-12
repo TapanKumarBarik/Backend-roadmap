@@ -47,20 +47,7 @@ A Variational Autoencoder defines a joint probability distribution over observed
 
 $$p_\theta(x, z) = p_\theta(x|z) \, p(z)$$
 
-```mermaid
-flowchart TD
-    subgraph GenerativeProcess["Generative Process (Decoder p_theta)"]
-        ZPrior["Latent Variable Prior: z ~ p(z) = N(0, I)"] -->|"Decoder Parameterized by theta"| Likelihood["Likelihood: p_theta(x | z)"]
-        Likelihood --> SyntheticX["Generated Observation: x in R^D"]
-    end
 
-    subgraph InferenceProcess["Inference Process (Encoder q_phi)"]
-        RealX["Observed Data: x ~ p_data(x)"] -->|"Encoder Parameterized by phi"| PosteriorParameters["Distribution Parameters: mu_phi(x), log_var_phi(x)"]
-        PosteriorParameters --> LatentPosterior["Approximate Posterior: q_phi(z | x)"]
-    end
-
-    LatentPosterior -.->|"Minimize D_KL(q_phi || p)"| ZPrior
-```
 
 ### 1.1 The Intractability Dilemma
 To train this generative model via Maximum Likelihood Estimation, we must maximize the marginal log-likelihood of our dataset $\mathcal{D}$:
@@ -304,7 +291,43 @@ Road Condition Vector c
 Stress-Test Stack: Edge Cases Generated?
 ```
 
+**Step 1: Infer a latent posterior**
+
+```mermaid
+flowchart TD
+    X["Observed x sampled from p_data(x)"] --> Enc["Encoder q_phi"]
+    Enc --> Params["Parameters mu_phi(x), log_var_phi(x)"]
+    Params --> Q["Approximate posterior q_phi(z | x)"]
+    Q -.-> KL["Minimize D_KL(q_phi || p)"]
+```
+
+**Step 2: Generate from the prior**
+
+```mermaid
+flowchart TD
+    Prior["Prior z ~ p(z) = N(0,I)"] --> Dec["Decoder p_theta"]
+    Dec --> Likelihood["Likelihood p_theta(x | z)"]
+    Likelihood --> X["Generated observation x in R^D"]
+    KL["Posterior-to-prior KL objective"] -.-> Prior
+```
+
 #### What Went Wrong
+
+
+**Step 3: Trace posterior collapse**
+
+```mermaid
+sequenceDiagram
+    participant Lead
+    participant CVAE
+    participant Fleet as Sim / DMV
+    Lead->>CVAE: Train on 64 H100s<br/>without KL annealing
+    Note over CVAE: Decoder dominates z<br/>KL=0.003 nats
+    CVAE-->>Fleet: Deploy with zero diversity
+    Note over Fleet: 100k tests show identical benign paths<br/>then release v4.2
+    Fleet->>Fleet: Robotaxi hits median unseen<br/>grounding order issued
+    Fleet-->>Lead: Permit suspended<br/>$3.15M outage and audit
+```
 To improve visual fidelity, the team replaced their lightweight MLP decoder with a high-capacity multi-head spatial self-attention Transformer decoder. They also increased the batch size to 2048 across 64 NVIDIA H100 GPUs and trained for 100,000 steps without a KL warmup schedule.
 
 Within the first 5,000 steps:
@@ -314,24 +337,7 @@ Within the first 5,000 steps:
 4. **Silent Simulation Homogenization:** Because the synthetic generator ignored $z$, it produced zero variance across edge-case scenarios. 100,000 simulated test runs that were supposed to explore diverse pedestrian collision vectors instead generated identical, benign straight-line trajectories.
 5. **Real-World Fleet Incident:** The perception software passed all virtual simulation safety gates and was pushed to the production robotaxi fleet. Two weeks later, a robotaxi encountered a pedestrian pushing an irregular grocery cart at dusk—a scenario that the simulation was supposed to have tested. The perception model failed to segment the cart, causing an emergency collision with a median barrier. The entire 450-vehicle fleet was grounded by regulatory order for 21 days. Direct revenue losses, engineering audits, and regulatory fines totaled **\$3.15M**.
 
-```mermaid
-sequenceDiagram
-    participant Eng as Sim Platform Lead
-    participant Training as CVAE on 64x H100s
-    participant SimEngine as Cloud Simulation Engine
-    participant AVFleet as Production Robotaxi Fleet
-    participant DMV as Transportation Regulator
 
-    Eng->>Training: Train Transformer-CVAE without KL Annealing
-    Note over Training: Transformer decoder overpowers latent code<br/>KL collapses to 0.003 nats (Posterior Collapse)
-    Training-->>SimEngine: Deploy Collapsed Model (Zero Sample Diversity)
-    SimEngine->>SimEngine: Run 100k Stress Tests (All benign identical trajectories)
-    SimEngine->>AVFleet: Greenlight Firmware v4.2 Release
-    AVFleet->>AVFleet: Fleet Operates in Production
-    Note over AVFleet: Robotaxi strikes median in unseen edge case<br/>Regulatory grounding order issued
-    DMV->>AVFleet: Suspend Autonomous Testing Permit
-    AVFleet-->>Eng: $3.15M Outage & Audit Remediation Cost
-```
 
 #### Root Cause Analysis
 1. **High-Capacity Autoregressive Decoder without Regularization:** The Transformer decoder possessed sufficient autoregressive capacity to predict spatial LiDAR tokens conditioned solely on $c$, rendering $z$ redundant.

@@ -45,34 +45,7 @@ This module covers the mathematical mechanics and production implementations tha
 
 ## 1. Architectural Mental Model: From Heuristic DCGAN to StyleGAN
 
-```mermaid
-flowchart TD
-    subgraph WGANEngine["Wasserstein GAN with Gradient Penalty (WGAN-GP)"]
-        RealX["Real Image: x ~ p_data"]
-        FakeX["Fake Image: x_tilde = G(z)"]
-        Interpolate["Linear Interpolation:<br/>x_hat = epsilon * x + (1 - epsilon) * x_tilde"]
-        Critic["Critic Network: f_w(x)<br/>(Unbounded Linear Output)"]
-        GradPenalty["Gradient Penalty:<br/>(||grad_{x_hat} f(x_hat)||_2 - 1)^2"]
-        WassersteinLoss["Critic Objective:<br/>E[f(x_tilde)] - E[f(x)] + lambda * GP"]
 
-        RealX --> Critic
-        FakeX --> Critic
-        RealX --> Interpolate
-        FakeX --> Interpolate
-        Interpolate --> GradPenalty
-        Critic --> WassersteinLoss
-        GradPenalty --> WassersteinLoss
-    end
-
-    subgraph StyleGANEngine["StyleGAN Generative Architecture"]
-        ZSpace["Input Latent: z in Z ~ N(0, I)"] -->|"8-Layer MLP Mapping"| WSpace["Disentangled Latent: w in W"]
-        WSpace -->|"Affine Transform (y_s, y_b)"| AdaIN["Adaptive Instance Norm (AdaIN)"]
-        ConstTensor["Learned Constant Tensor (4x4x512)"] --> SynthesisBlocks["Synthesis Network (4x4 -> 1024x1024)"]
-        AdaIN -.->|"Modulates Channel Statistics"| SynthesisBlocks
-        PerPixelNoise["Per-Pixel Gaussian Noise Injection"] -.->|"Stochastic Texture Variation"| SynthesisBlocks
-        SynthesisBlocks --> HighResOutput["Photorealistic 1024x1024 Image"]
-    end
-```
 
 ### 1.1 The Deep Convolutional GAN (DCGAN) Architecture Guidelines
 Before WGAN, Radford et al. (2015) identified an empirical set of spatial architectural constraints that made deep convolutional GANs reliably trainable:
@@ -279,30 +252,68 @@ Actor 4K Footage (IMAX)
 Weight Clipping c=0.01 Causes Saturation  [Silent High-Frequency Artifacts]
 ```
 
+**Step 1: Interpolate real and fake samples**
+
+```mermaid
+flowchart TD
+    Real["Real image x ~ p_data"] --> Mix["x_hat=epsilon*x<br/>+(1-epsilon)*x_tilde"]
+    Fake["Fake x_tilde=G(z)"] --> Mix
+    Mix --> GP["Gradient penalty<br/>(||grad_xhat f(x_hat)||_2-1)^2"]
+```
+
+**Step 2: Train the Wasserstein critic**
+
+```mermaid
+flowchart TD
+    Real["Real x"] --> Critic["Unbounded critic f_w(x)"]
+    Fake["Fake x_tilde"] --> Critic
+    Critic --> Loss["E[f(x_tilde)]-E[f(x)]"]
+    GP["Gradient penalty from x_hat"] --> Objective["Critic objective"]
+    Loss --> Objective
+    Objective --> Full["E[f(x_tilde)]-E[f(x)]<br/>+ lambda*GP"]
+```
+
+**Step 3: Synthesize with StyleGAN**
+
+```mermaid
+flowchart TD
+    Z["z ~ N(0,I) in Z"] --> Map["8-layer MLP mapping"] --> W["Disentangled w in W"]
+    W --> Affine["Affine transform (y_s,y_b)"] --> AdaIN["Adaptive instance norm"]
+```
+
+**Step 4: Synthesize at multiple scales**
+
+```mermaid
+flowchart TD
+    Const["Learned constant 4x4x512"] --> Synth["Synthesis net<br/>4x4 to 1024x1024"]
+    Style["AdaIN channel modulation<br/>per-pixel Gaussian noise adds texture"] --> Synth
+    Synth --> Image["Photorealistic 1024x1024 image"]
+```
+
 #### What Went Wrong
+
+
+**Step 5: Trace weight-clipping failure**
+
+```mermaid
+sequenceDiagram
+    participant VFX as VFX lead
+    participant Stack as 128 V100 training stack
+    participant Studio as Studio review
+    VFX->>Stack: Train 4K WGAN, clipping c=0.01
+    Note over Stack: 92% weights clamp at +/-0.01<br/>critic gradients vanish, capacity lost
+    Stack->>Stack: Lighting shift collapses modes<br/>identical plastic face, flatlined loss
+    Stack->>Studio: Submit de-aged action sequence
+    Note over Studio: Waxen faces, checkerboard skin<br/>violent temporal jitter
+    Studio->>VFX: Reject for breach, $3.85M reshoot<br/>and penalty write-off
+```
 1. **Weight Clipping Boundary Saturation:** Under high-resolution 4K training, the critic weights quickly hit the clipping boundaries $\pm 0.01$. 92% of the convolutional weights in the critic's deeper layers saturated at exactly $+0.01$ or $-0.01$.
 2. **Gradient Vanishing at High Resolutions:** The critic's capacity collapsed into a simple linear discriminator, failing to penalize fine high-frequency errors. The generator began hallucinating periodic grid artifacts across the actor's skin and eyes.
 3. **Severe Mode Collapse Under Scene Transitions:** During an intense action sequence featuring rapid lighting shifts (explosions and strobe flashes), the generator suffered severe **mode collapse**. Regardless of the actor's physical expression, the generator rendered the exact same neutral, porcelain-like face mask.
 4. **Disastrous Executive Review:** The studio presented the rendered cut to executive producers. The lead actor's face appeared waxen, unnatural, and jittered violently between cuts.
 5. **Contract Default & Re-Shoots:** The studio missed the final IMAX festival submission deadline. The VFX company forfeited delivery milestones, paid contractual delay penalties, and covered physical pickup re-shoots, incurring **\$3.85M in liquidated damages and unbillable compute costs**.
 
-```mermaid
-sequenceDiagram
-    participant VFX as VFX Tech Lead
-    participant Cluster as 128x V100 GPU Cluster
-    participant Critic as WGAN Critic (Weight Clipping c=0.01)
-    participant Gen as 4K Face Generator
-    participant Exec as Studio Executive Screening
 
-    VFX->>Cluster: Launch 4K Training with Weight Clipping
-    Note over Critic: 92% of weights hit clamp limit (+-0.01)<br/>Critic gradient vanishes: capacity destroyed
-    Note over Gen: Mode collapse triggered by lighting shift<br/>Generates identical plastic face mask
-    Cluster-->>VFX: Training "Converged" (Critic Loss Flatlined)
-    VFX->>Exec: Screen De-Aged Action Sequence
-    Note over Exec: Actor appears waxen with checkerboard skin artifacts<br/>Violent temporal jitter
-    Exec->>VFX: Reject Cut: Contract Breach & Liquidated Damages
-    Note over VFX: $3.85M Emergency Re-shoot & Penalty Write-Off
-```
 
 #### Root Cause Analysis
 1. **Weight Clipping Instability:** Restricting weights to $[-0.01, 0.01]$ severely crippled the critic's capacity, rendering it incapable of learning subtle 4K skin texture distributions.

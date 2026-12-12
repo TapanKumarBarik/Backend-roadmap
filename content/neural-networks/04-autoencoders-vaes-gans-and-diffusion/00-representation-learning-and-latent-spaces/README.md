@@ -56,38 +56,7 @@ Mastering representation learning is the critical foundation before building Var
 
 At the core of every representation learning architecture lies an **information bottleneck**: an intentional constriction in channel capacity or dimensionality that forces a neural network to discard ambient noise and retain only the underlying generative factors.
 
-```mermaid
-flowchart LR
-    subgraph AmbientInput["Ambient Input Space (R^D)"]
-        X["High-D Input: x in R^D<br/>(Pixels, Audio, Features)"]
-    end
 
-    subgraph EncoderEngine["Encoder Network f_theta"]
-        E1["Layer 1: Linear / Conv2D"] --> E2["Activation: GELU / SiLU"]
-        E2 --> E3["Downsampling / Strided Conv"]
-        E3 --> E4["Bottleneck Projection"]
-    end
-
-    subgraph LatentSpace["Latent Coordinate Space (R^d)"]
-        Z["Latent Vector: z in R^d<br/>(d << D)"]
-    end
-
-    subgraph DecoderEngine["Decoder Network g_phi"]
-        D1["Latent Unprojection"] --> D2["Upsampling / Transposed Conv"]
-        D2 --> D3["Activation: GELU / SiLU"]
-        D3 --> D4["Reconstruction Layer"]
-    end
-
-    subgraph AmbientReconstruction["Ambient Output Space (R^D)"]
-        XHat["Reconstructed Input: x_hat in R^D"]
-    end
-
-    X --> EncoderEngine
-    EncoderEngine -->|"Compress: z = f_theta(x)"| LatentSpace
-    LatentSpace -->|"Reconstruct: x_hat = g_phi(z)"| DecoderEngine
-    DecoderEngine --> AmbientReconstruction
-    XHat -.->|"Loss: L(x, x_hat)"| Objective["Reconstruction Objective: min ||x - x_hat||^2"]
-```
 
 ### 1.1 The Information Bottleneck Principle
 
@@ -274,7 +243,40 @@ Incoming Transaction x (D = 842)
 Reconstruction Error ||x - x_hat||^2 > tau  ==> Flagged as Fraud
 ```
 
+**Step 1: Compress to a latent**
+
+```mermaid
+flowchart TD
+    X["Input x in R^D<br/>pixels, audio or features"] --> Enc["Encoder f_theta: Linear/Conv2D<br/>GELU/SiLU, downsample/strided conv<br/>bottleneck projection"]
+    Enc --> Z["Latent z = f_theta(x) in R^d<br/>d << D"]
+```
+
+**Step 2: Reconstruct and score**
+
+```mermaid
+flowchart TD
+    Z["Latent z in R^d"] --> Dec["Decoder g_phi: unprojection<br/>upsample/transposed conv<br/>GELU/SiLU, reconstruction layer"]
+    Dec --> Xhat["x_hat = g_phi(z) in R^D"]
+    Xhat --> Loss["minimize ||x - x_hat||^2"]
+```
+
 #### What Went Wrong
+
+
+**Step 3: Detect a clipped bottleneck**
+
+```mermaid
+sequenceDiagram
+    participant Attacker
+    participant API as API and ledger
+    participant AE as INT8 autoencoder
+    Attacker->>API: 14,200 bursts totaling $1.8M
+    API->>AE: Features x with D=842, INT8 quantized
+    Note over AE: Clipping saturates bottleneck<br/>and reconstructs training mean x_bar
+    AE-->>API: Error 0.418 below threshold 0.450
+    API->>API: Score normal and settle to mule accounts
+    Note over API: $1.8M drained before Monday reconciliation
+```
 During a Friday evening deployment (v3.2.0), the platform engineering team migrated the model serving infrastructure from a legacy FP32 Triton server to an INT8 TensorRT engine to reduce inference latency from 18ms to 3.2ms. Concurrently, a feature engineering team introduced 120 new sparse categorical flags (one-hot encoded merchant MCC codes) without updating the normalization pipeline.
 
 The sequence of cascading failures:
@@ -287,22 +289,7 @@ $$\text{clip}\left(\left\lfloor \frac{W}{\text{scale}} \right\rceil, -128, 127\r
 4. Because the training set mean $\bar{\mu}$ produced a uniform reconstruction error of $\approx 0.42$ across both benign and fraudulent transactions, the dynamic thresholding service ($\tau = 0.45$) never triggered.
 5. Over a 48-hour weekend window, an organized Eastern European carding ring executed 14,200 coordinated transaction bursts through compromised POS terminals. Every single fraudulent transaction passed undetected.
 
-```mermaid
-sequenceDiagram
-    participant Attacker as Carding Botnet
-    participant API as Transaction API Gateway
-    participant TRT as Quantized INT8 Autoencoder
-    participant Rules as Fraud Rules Engine
-    participant Ledger as Core Ledger DB
 
-    Attacker->>API: 14,200 High-Velocity Card Bursts ($1.8M total)
-    API->>TRT: Raw Features x (D = 842, INT8 Quantized)
-    Note over TRT: Bottleneck saturated via INT8 clipping<br/>Reconstructs training mean x_bar for all inputs
-    TRT-->>Rules: Reconstruction Error = 0.418 (Threshold = 0.450)
-    Rules-->>API: Score: Normal (Anomaly Flag = False)
-    API->>Ledger: Settle Transaction Authorization
-    Note over Ledger: Immediate financial settlement to mule accounts<br/>$1.8M drained before Monday morning recon
-```
 
 #### Root Cause Analysis
 1. **Lack of Dynamic Range Verification:** The post-training quantization (PTQ) calibration used only 500 samples of benign data. The sparse features never activated during calibration, setting the INT8 scaling factor $\alpha$ artificially small. When fraud bursts arrived with active sparse features, activations overflowed the INT8 range.

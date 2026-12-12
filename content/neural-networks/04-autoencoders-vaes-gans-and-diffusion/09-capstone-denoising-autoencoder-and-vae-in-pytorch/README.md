@@ -60,34 +60,7 @@ In this capstone, we synthesize these theoretical foundations into two hardened,
 
 ## 1. Architectural Mental Model: Dual-Model Capstone Pipeline
 
-```mermaid
-flowchart TD
-    subgraph PipelineA["Pipeline A: Convolutional Denoising Autoencoder"]
-        CleanInputA["Clean Input: x in M"] --> CorruptA["Composite Corruptor:<br/>Gaussian + Salt/Pepper + Masking"]
-        CorruptA --> CorruptedA["Noisy Input: x_tilde"]
-        CorruptedA --> EncA["Conv2D Downsampling Encoder"]
-        EncA --> LatentA["Dense Bottleneck: z in R^d"]
-        LatentA --> DecA["ConvTranspose2D Upsampling Decoder"]
-        DecA --> OutputA["Restored Observation: x_hat in M"]
-        OutputA -.->|"Log-Cosh / MSE Loss"| CleanInputA
-    end
 
-    subgraph PipelineB["Pipeline B: Disentangled Beta-VAE with Annealing"]
-        InputB["Training Image: x in R^D"] --> EncB["Convolutional Encoder Backbone"]
-        EncB --> HeadMu["Linear Head: mu(x)"]
-        EncB --> HeadVar["Linear Head: log_var(x)"]
-        HeadMu --> ReparamB["Reparameterization Trick:<br/>z = mu + exp(0.5*log_var) * eps"]
-        HeadVar --> ReparamB
-        NoisePriorB["Noise Source: eps ~ N(0, I)"] --> ReparamB
-        ReparamB --> DecB["Convolutional Synthesis Decoder"]
-        DecB --> ReconB["Reconstructed Observation: x_hat"]
-        
-        HeadMu -.->|"Analytical Gaussian KL"| KLLoss["KL Penalty: D_KL(q_phi || N(0, I))"]
-        HeadVar -.->|"Analytical Gaussian KL"| KLLoss
-        KLLoss -.->|"Multiply by Cyclical beta(t)"| TotalELBO["Total ELBO Loss"]
-        ReconB -.->|"Likelihood (MSE / BCE)"| TotalELBO
-    end
-```
 
 ---
 
@@ -173,30 +146,88 @@ Raw Satellite Downlink
 Posterior Collapse + Generative Hallucination  [Phantom Highways Synthesized]
 ```
 
+**Step 1: Corrupt and encode with DAE**
+
+```mermaid
+flowchart TD
+    X["Clean x in manifold M"] --> Corrupt["Gaussian, salt/pepper, masking"]
+    Corrupt --> Xt["Corrupted x_tilde"]
+    Xt --> Enc["Conv2D downsampling encoder"] --> Z["Dense bottleneck z in R^d"]
+```
+
+**Step 2: Decode and score DAE**
+
+```mermaid
+flowchart TD
+    Z["Dense bottleneck z"] --> Dec["ConvTranspose2D upsampling decoder"]
+    Dec --> Xhat["Restored x_hat in M"]
+    Xhat -.->|"Log-cosh or MSE loss"| X["Clean target x"]
+```
+
+**Step 3: Estimate the beta-VAE posterior**
+
+```mermaid
+flowchart TD
+    X["Image x in R^D"] --> Enc["Convolutional encoder"]
+    Enc --> Mu["Mean head mu(x)"]
+    Enc --> LV["Variance head log_var(x)"]
+```
+
+**Step 4: Sample and decode the latent**
+
+```mermaid
+flowchart TD
+    Eps["epsilon ~ N(0,I)"] --> Sample["z=mu+exp(0.5*log_var)*epsilon"]
+    Mu["mu(x)"] --> Sample
+    LV["log_var(x)"] --> Sample
+    Sample --> Dec["Convolutional synthesis decoder"]
+    Dec --> Xhat["Reconstructed x_hat"]
+```
+
+**Step 5: Combine reconstruction and KL losses**
+
+```mermaid
+flowchart TD
+    Mu["mu and log_var"] --> KL["Analytical D_KL(q_phi || N(0,I))"]
+    KL --> Beta["Cyclical beta(t) weighting"]
+    Beta --> Total["Total ELBO loss"]
+    Xhat["x_hat"] --> Like["Likelihood: MSE or BCE"]
+    Like --> Total
+```
+
 #### What Went Wrong
+
+
+**Step 6: Trace hallucinated-road incident**
+
+```mermaid
+sequenceDiagram
+    participant Bus as Satellite
+    participant VAE
+    participant Ops
+    Bus->>VAE: Cosmic-ray artifact
+    Note over VAE: Posterior collapse uses prior<br/>hallucinates 4-lane paved road
+    VAE-->>Ops: Synthetic tile
+    Ops->>Ops: Detector flags Sev-1 corridor<br/>ops scrambles recon
+    Note over Ops: Recon confirms empty desert, zero roads
+```
+
+**Step 7: Record contract impact**
+
+```mermaid
+sequenceDiagram
+    participant Ops
+    participant VAE
+    Ops->>VAE: Terminate contract
+    Note over Ops: $4.25M damages and forfeiture
+```
 1. **Unconstrained Generative Prior in Restoration:** The team used a standard VAE with an expressive unconditioned decoder rather than a deterministic Denoising Autoencoder.
 2. **Latent Space Posterior Collapse:** Due to a lack of KL annealing, the latent code $z \in \mathbb{R}^{64}$ suffered posterior collapse. The decoder ignored $z$ and relied on its internal convolutional priors, effectively hallucinating generic features typical of agricultural landscapes.
 3. **Synthesis of Phantom Infrastructure:** When a cosmic ray strike produced a diagonal streak of hot saturated pixels across an arid desert terrain tile, the generative VAE did not merely remove the noise: it interpreted the linear feature as an incomplete road, hallucinating an entire paved multi-lane highway connecting to an unpopulated salt flat.
 4. **Autonomous Alert Triggering:** Downstream defense analysis scripts detected a newly constructed military transport corridor in a disputed geopolitical zone, triggering high-priority defense escalations and satellite tasking re-allocations.
 5. **Human Reconnaissance & Crisis Audit:** High-altitude reconnaissance confirmed the "highway" was an empty desert; the feature was entirely fabricated by the generative VAE. The defense agency halted all automated geospatial processing, voided the startup's multi-year contract, and levied **\$4.25M in operational audit fees and liquidated damages**.
 
-```mermaid
-sequenceDiagram
-    participant Downlink as Optical Satellite Bus
-    participant VAE as Generative VAE Restorer
-    participant SegEngine as Automated Road Detector
-    participant OpsCenter as Defense Operations Center
-    participant Recon as High-Altitude Recon Aircraft
 
-    Downlink->>VAE: Transmit Raw Tile (Cosmic Ray Artifact Streak)
-    Note over VAE: Posterior collapsed VAE decodes from prior<br/>Hallucinates 4-lane paved highway over artifact
-    VAE-->>SegEngine: Deliver "Restored" Synthetic Tile
-    SegEngine->>OpsCenter: SEV-1 CRITICAL: New Military Corridor Detected!
-    OpsCenter->>Recon: Scramble Aerial Reconnaissance Flight
-    Recon-->>OpsCenter: Visual Recon Confirms: Empty Desert (Zero Roads)
-    OpsCenter->>VAE: Terminate Platform Contract & Issue Penalty
-    Note over OpsCenter: $4.25M Liquidated Damages & Contract Forfeiture
-```
 
 #### Root Cause Analysis
 1. **Wrong Architectural Choice for Restoration:** Generative VAEs sample from a stochastic prior, making them fundamentally unsuitable for deterministic artifact removal where pixel-level fidelity to the true scene is non-negotiable. Restoration tasks require a **Denoising Autoencoder (CDAE)** that projects strictly onto the nearest manifold point without hallucinating off-manifold semantics.
