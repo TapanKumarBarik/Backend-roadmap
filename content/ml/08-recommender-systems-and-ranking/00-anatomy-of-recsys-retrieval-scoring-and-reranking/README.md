@@ -159,38 +159,69 @@ The following sequence diagram illustrates the lifecycle of a real-time recommen
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as "Mobile/Web Client"
-    participant Gateway as "API Gateway"
-    participant Orch as "Recommendation Orchestrator"
-    participant UserCache as "User State & History Store"
-    participant ANN as "Vector Index (HNSW / ScaNN)"
-    participant FeatStore as "Online Feature Store"
-    participant Ranker as "Heavy Ranker (DLRM / GPU)"
-    participant ReRank as "Re-Ranking & Diversity"
+    participant Client as Mobile Client
+    participant Gateway as API Gateway
+    participant Orch as Feed Orchestrator
 
-    Client->>Gateway: "GET /feed?user_id=89214&context=home"
-    Gateway->>Orch: "Route request (Timeout: 80ms)"
-    
-    par Hydrate User & Retrieve
-        Orch->>UserCache: "Fetch real-time history (last 20 clicks)"
-        UserCache-->>Orch: "Return recent entity IDs"
-        Orch->>ANN: "ANN query: u_vector (Top 1000)"
-        ANN-->>Orch: "Return 1000 Candidate IDs (Latency: 7ms)"
-    end
+    Client->>Gateway: GET feed request
+    Gateway->>Orch: Route request, 80ms timeout
+```
 
-    Orch->>FeatStore: "Batch get features for 1000 items + context"
-    FeatStore-->>Orch: "Return dense/sparse tensors (Latency: 5ms)"
+**Step 2: Hydrate user state and retrieve candidates**
 
-    Orch->>Ranker: "Batch forward pass (1000 candidates)"
-    Ranker-->>Orch: "Return predicted pCTR/pCVR scores (Latency: 22ms)"
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Orch as Feed Orchestrator
+    participant UserCache as User History Store
+    participant ANN as Vector Index
 
-    Orch->>ReRank: "Top 150 items for Slate Optimization"
-    ReRank->>ReRank: "Run DPP / MMR Diversity + Deduplication"
-    ReRank->>ReRank: "Inject business rules & ad slots"
-    ReRank-->>Orch: "Final 20 ranked item IDs (Latency: 4ms)"
+    Orch->>UserCache: Fetch last 20 clicks
+    UserCache-->>Orch: Return recent entity IDs
+    Orch->>ANN: Query user vector, top 1000
+    ANN-->>Orch: Return 1000 candidates, 7ms
+```
 
-    Orch-->>Gateway: "20 items with tracking tokens"
-    Gateway-->>Client: "HTTP 200 JSON payload"
+**Step 3: Fetch features and score candidates**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Orch as Feed Orchestrator
+    participant FeatStore as Online Feature Store
+    participant Ranker as DLRM Heavy Ranker
+
+    Orch->>FeatStore: Batch features for 1000 items and context
+    FeatStore-->>Orch: Dense and sparse tensors, 5ms
+    Orch->>Ranker: Score 1000 candidates
+    Ranker-->>Orch: pCTR/pCVR scores, 22ms
+```
+
+**Step 4: Diversify and finalize the slate**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Orch as Feed Orchestrator
+    participant ReRank as Diversity Re-Ranker
+
+    Orch->>ReRank: Send top 150 for slate optimization
+    ReRank->>ReRank: Apply DPP/MMR, deduplicate
+    ReRank->>ReRank: Apply business rules and ad slots
+    ReRank-->>Orch: Final 20 items, 4ms
+```
+
+**Step 5: Return the personalized feed**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Orch as Feed Orchestrator
+    participant Gateway as API Gateway
+    participant Client as Mobile Client
+
+    Orch-->>Gateway: 20 items with tracking tokens
+    Gateway-->>Client: HTTP 200 JSON payload
 ```
 
 ---
@@ -719,4 +750,3 @@ $$\text{NDCG@}K_2(\text{Full Pipeline}) \le \text{Recall@}K_1(\text{Retrieval}) 
 Consequently, engineering efforts in Stage 1 must focus exclusively on maximizing coverage and recall across diverse behavioral segments (e.g., using multi-source retrieval: combining collaborative filtering, semantic vector search, visual embeddings, and graph random walks) rather than fine-grained calibration.
 
 </details>
-

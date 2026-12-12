@@ -158,25 +158,29 @@ The diagram below illustrates how an enterprise content-based recommender proces
 
 ```mermaid
 flowchart TD
-    subgraph Ingestion["Catalog Ingestion Pipeline (Asynchronous)"]
-        A["New Item Ingested (Catalog DB)"] --> B["Text Extraction: Title, Specs, Tags"]
-        B --> C["Tokenize, Lemmatize, Stopwords"]
-        C --> D["BM25 / TF-IDF Vectorizer Engine"]
-        D --> E["Normalized Item Vector Store (HNSW / Milvus)"]
-    end
+    Item["New catalog item"] --> Text["Extract title, specs, tags"]
+    Text --> Tokens["Tokenize, lemmatize,<br/>remove stopwords"]
+    Tokens --> Vectorize["Build BM25 / TF-IDF vector"]
+    Vectorize --> Index["Normalize and index<br/>HNSW / Milvus"]
+```
 
-    subgraph OnlineServing["Online Query Pipeline (< 15ms)"]
-        U["User Query: user_id=4091"] --> F["Fetch User History & Engagement Weights"]
-        F --> G["Compute Time-Decayed User Centroid Vector u"]
-        G --> H["Vector Similarity Search (Top 500 Candidates)"]
-        E -.->|Item Embeddings| H
-        H --> I["Popularity / Quality Score Blending"]
-        I --> J["Diversity Penalty (MMR / ILD Filter)"]
-        J --> K["Final Slate Output (Top 20 Items)"]
-    end
+**Step 2: Build a time-decayed user query**
 
-    style Ingestion fill:#f9f0ea,stroke:#d97706,stroke-width:2px
-    style OnlineServing fill:#eef2ff,stroke:#4f46e5,stroke-width:2px
+```mermaid
+flowchart TD
+    Query["User query"] --> History["Fetch history and<br/>engagement weights"]
+    History --> Centroid["Compute time-decayed<br/>user centroid u"]
+```
+
+**Step 3: Retrieve, score, and diversify**
+
+```mermaid
+flowchart TD
+    Centroid["User centroid u"] --> Search["Vector search<br/>top 500 candidates"]
+    Index["Item vector index"] --> Search
+    Search --> Blend["Blend popularity<br/>and quality scores"]
+    Blend --> Diversity["Apply MMR / ILD diversity"]
+    Diversity --> Slate["Return top 20 items<br/>under 15ms"]
 ```
 
 ---
@@ -675,4 +679,3 @@ Content-based filtering systematically outperforms collaborative filtering under
 4. **Regulatory Transparency and Explainability**: In regulated domains (e.g., medical recommendation, financial investment products, job matching), collaborative filtering's latent factors lack human-interpretable justifications. Content-based filtering provides transparent, auditable rationales: "Recommended because this posting matches your verified skills: *Distributed Systems, Go, Kubernetes*."
 
 </details>
-

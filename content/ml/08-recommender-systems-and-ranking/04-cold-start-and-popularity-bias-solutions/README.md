@@ -119,7 +119,7 @@ LinUCB guarantees an upper bound on cumulative regret of $\mathcal{O}(\sqrt{d T 
 The observational data-generating process can be formalized as a Causal Directed Acyclic Graph:
 
 ```mermaid
-flowchart LR
+flowchart TD
     U["User Context (U)"] --> O["Observation / Exposure (O)"]
     I["Item Features (I)"] --> O
     U --> Y["True Relevance (Y)"]
@@ -175,29 +175,67 @@ $$\hat{p}_{ui}^{\text{clipped}} = \max\left(p_{ui}, \frac{1}{M_{\text{clip}}}\ri
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as "User App Session"
-    participant Gateway as "API Ingress"
-    participant ColdOrch as "Cold-Start Orchestrator"
-    participant Bandit as "LinUCB Bandit Service"
-    participant HybridRet as "DropoutNet Hybrid Retrieval"
-    participant IPWRank as "IPS-Debiased Heavy Ranker"
+    participant Client as User App
+    participant Gateway as API Ingress
+    participant ColdOrch as Cold-Start Orchestrator
 
-    Client->>Gateway: "GET /feed (user_id=new_guest, geo=US_CA)"
-    Gateway->>ColdOrch: "Route anonymous new user request"
+    Client->>Gateway: Request feed, new guest in US_CA
+    Gateway->>ColdOrch: Route anonymous request
+```
 
-    alt User History Length < 3 (Cold User)
-        ColdOrch->>Bandit: "Select exploration arm with LinUCB(geo, context)"
-        Bandit-->>ColdOrch: "Return top 5 exploratory category clusters"
-        ColdOrch->>HybridRet: "Retrieve top items via category clusters"
-    else Warm User
-        ColdOrch->>HybridRet: "Standard Two-Tower / iALS Retrieval"
-    end
+**Step 2: Explore for users with little history**
 
-    HybridRet-->>ColdOrch: "Return 500 candidates (includes 15% boosted cold items)"
-    ColdOrch->>IPWRank: "Score candidates using IPS-calibrated weights"
-    IPWRank-->>ColdOrch: "Return debiased ranking"
-    ColdOrch-->>Gateway: "Final 20 item slate"
-    Gateway-->>Client: "Present feed"
+```mermaid
+sequenceDiagram
+    autonumber
+    participant ColdOrch as Cold-Start Orchestrator
+    participant Bandit as LinUCB Service
+    participant HybridRet as Hybrid Retrieval
+
+    Note over ColdOrch: Cold user has fewer than 3 interactions
+    ColdOrch->>Bandit: Select arm from geo and context
+    Bandit-->>ColdOrch: Return top 5 category clusters
+    ColdOrch->>HybridRet: Retrieve items for those clusters
+```
+
+**Step 3: Retrieve for users with established history**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant ColdOrch as Cold-Start Orchestrator
+    participant HybridRet as Hybrid Retrieval
+
+    Note over ColdOrch: Warm user has at least 3 interactions
+    ColdOrch->>HybridRet: Use Two-Tower / iALS retrieval
+```
+
+**Step 4: Debias candidates and return the slate**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant HybridRet as Hybrid Retrieval
+    participant IPWRank as IPS-Debiased Ranker
+    participant ColdOrch as Cold-Start Orchestrator
+
+    HybridRet-->>IPWRank: 500 candidates, 15% cold-item boost
+    IPWRank->>IPWRank: Score with IPS-calibrated weights
+    IPWRank-->>ColdOrch: Return debiased ranking
+    ColdOrch->>ColdOrch: Select final 20-item slate
+```
+
+**Step 5: Return the personalized feed**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant ColdOrch as Cold-Start Orchestrator
+    participant Gateway as API Ingress
+    participant Client as User App
+
+    ColdOrch->>Gateway: Send final 20-item slate
+    Gateway-->>Client: Present feed
 ```
 
 ---
@@ -679,4 +717,3 @@ Session-based models (such as SR-GNN or SASRec) shift the recommendation paradig
 This eliminates reliance on user ID tables entirely. The system achieves high personalization accuracy on anonymous guests by modeling real-time behavioral trajectory rather than static historical identity.
 
 </details>
-

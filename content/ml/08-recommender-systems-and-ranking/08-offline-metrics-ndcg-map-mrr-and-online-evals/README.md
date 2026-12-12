@@ -182,27 +182,36 @@ If **either** the propensity model $\pi_0(a \mid x)$ **or** the reward model $\h
 
 ```mermaid
 flowchart TD
-    subgraph OfflinePipeline["Offline Experimentation & Validation"]
-        M["Trained Candidate Ranker"] --> V["Vectorized Metric Evaluator"]
-        D["Holdout Test Logs (Temporal Split)"] --> V
-        V --> S["Metric Scorecard: NDCG@10, MAP, MRR, ILD, Gini"]
-        S --> G{"Meets Offline Guardrails?"}
-        G -->|No| R["Reject Model"]
-        G -->|Yes| C["Promote to Online Canary"]
-    end
+    Model["Trained candidate ranker"] --> Eval["Vectorized metric evaluator"]
+    Logs["Temporal holdout logs"] --> Eval
+    Eval --> Scorecard["NDCG@10, MAP, MRR,<br/>ILD, and Gini scorecard"]
+    Scorecard --> Guardrail{"Meets offline<br/>guardrails?"}
+```
 
-    subgraph OnlineInterleaving["Fast Online Validation: Team Draft Interleaving"]
-        C --> I["Interleaving Router (5% Traffic)"]
-        I --> T["Generate Interleaved Slates (Model A vs B)"]
-        T --> U["Client Interaction Logs"]
-        U --> P["Binomial Significance Engine"]
-        P --> A{"Statistically Superior? (p < 0.01)"}
-        A -->|Yes| AB["Promote to 50/50 Full A/B Test"]
-        A -->|No| R
-    end
+**Step 2: Route passing models to a canary**
 
-    style OfflinePipeline fill:#f8fafc,stroke:#64748b,stroke-width:2px
-    style OnlineInterleaving fill:#eff6ff,stroke:#2563eb,stroke-width:2px
+```mermaid
+flowchart TD
+    Guardrail{"Meets offline<br/>guardrails?"} -->|No| Reject["Reject model"]
+    Guardrail -->|Yes| Router["Interleaving router<br/>5% of traffic"]
+    Router --> Slates["Team Draft interleaved<br/>slates, models A and B"]
+```
+
+**Step 3: Collect online evidence**
+
+```mermaid
+flowchart TD
+    Slates["Interleaved slates"] --> Logs["Client interaction logs"]
+    Logs --> Test["Binomial significance test"]
+```
+
+**Step 4: Promote or reject the candidate**
+
+```mermaid
+flowchart TD
+    Test["Binomial significance test"] --> Superior{"Superior at p < 0.01?"}
+    Superior -->|Yes| AB["Promote to 50/50 A/B test"]
+    Superior -->|No| Reject["Reject model"]
 ```
 
 ---
@@ -659,4 +668,3 @@ $$N_{\text{per\_variant}} = \frac{\left(Z_{\alpha/2} \sqrt{2 \bar{p}(1 - \bar{p}
   where $\theta = \frac{\text{Cov}(Y, X)}{\text{Var}(X)}$. CUPED reduces required sample size by $(1 - \rho_{XY}^2)$, typically cutting required runtime by $30\% - 50\%$.
 
 </details>
-

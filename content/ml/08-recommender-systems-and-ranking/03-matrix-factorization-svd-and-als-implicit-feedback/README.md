@@ -159,31 +159,53 @@ This reduces the total training time per epoch from $\mathcal{O}(M N k^2)$ to $\
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Spark as "Distributed Spark / Ray Cluster"
-    participant DB as "Implicit Event Logs (Parquet)"
-    participant iALS as "iALS Coordinate Descent Engine"
-    participant VectorDB as "ANN Vector Store (Milvus / Vespa)"
-    participant API as "Online Serving Microservice"
+    participant Spark as Spark / Ray Cluster
+    participant DB as Parquet Event Logs
 
-    Spark->>DB: "Read 24h interaction events (clicks, dwells)"
-    DB-->>Spark: "Stream 500M implicit records"
-    Spark->>Spark: "Build sparse CSR confidence matrix C"
-    
-    rect rgb(240, 248, 255)
-        Note over iALS: Distributed ALS Optimization Loop
-        iALS->>iALS: "Compute Gramian: Gamma_V = V^T * V"
-        iALS->>iALS: "Parallel User Step: Solve A_u * u = b_u across CPU cores"
-        iALS->>iALS: "Compute Gramian: Gamma_U = U^T * U"
-        iALS->>iALS: "Parallel Item Step: Solve A_i * v = b_i across CPU cores"
-    end
+    Spark->>DB: Read 24h clicks and dwell events
+    DB-->>Spark: Stream 500M implicit records
+    Spark->>Spark: Build sparse CSR confidence matrix C
+```
 
-    iALS->>VectorDB: "Bulk upload Item Embeddings V (k=64)"
-    iALS->>Spark: "Persist User Factors U to Feature Store"
-    
-    API->>Spark: "GET /user_factors?user_id=8192"
-    Spark-->>API: "Return u_vector (64 floats)"
-    API->>VectorDB: "ANN Dot-Product Search (Top 200)"
-    VectorDB-->>API: "Return top item IDs in 3.8ms"
+**Step 2: Optimize user and item factors**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant iALS as Distributed iALS Engine
+
+    Note over iALS: Precompute Gamma_V = V^T V
+    iALS->>iALS: Solve A_u u = b_u across CPU cores
+    Note over iALS: Recompute Gamma_U = U^T U
+    iALS->>iALS: Solve A_i v = b_i across CPU cores
+```
+
+**Step 3: Publish the learned factors**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant iALS as iALS Engine
+    participant VectorDB as ANN Vector Store
+    participant Spark as Feature Store
+
+    iALS->>VectorDB: Upload item embeddings V, k = 64
+    iALS->>Spark: Persist user factors U
+```
+
+**Step 4: Serve a user recommendation**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant API as Serving API
+    participant Spark as Feature Store
+    participant VectorDB as ANN Vector Store
+
+    API->>Spark: Fetch factors for user 8192
+    Spark-->>API: Return 64-value u vector
+    API->>VectorDB: Dot-product search, top 200
+    VectorDB-->>API: Return item IDs, 3.8ms
 ```
 
 ---
@@ -599,4 +621,3 @@ When user $u$ generates new interactions $\mathcal{R}_u^{\text{new}} = \{(i_1, w
 This hybrid architecture gives the system the global semantic structure of matrix factorization combined with the instant real-time reactivity of memory-based collaborative filtering.
 
 </details>
-

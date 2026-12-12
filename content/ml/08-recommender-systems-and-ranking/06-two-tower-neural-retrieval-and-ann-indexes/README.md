@@ -145,27 +145,54 @@ HNSW organizes vectors into a multi-layer graph hierarchy where the top layers c
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as "Mobile App Client"
-    participant Gateway as "API Ingress"
-    participant UserTower as "User Tower Service (GPU/Triton)"
-    participant FeatStore as "Real-time Feature Store (Redis)"
-    participant ANN as "Vector Search Engine (HNSW / Milvus)"
-    participant Ranker as "Stage 2 Heavy Ranker"
+    participant App as Mobile App
+    participant Gateway as API Ingress
+    participant UserTower as User Tower, GPU/Triton
 
-    App->>Gateway: "GET /feed?user_id=4021"
-    Gateway->>UserTower: "Route request"
-    UserTower->>FeatStore: "Fetch real-time context & last 10 clicks"
-    FeatStore-->>UserTower: "Return feature payload (Latency: 1.5ms)"
-    UserTower->>UserTower: "Run User Tower forward pass (PyTorch C++ runtime)"
-    UserTower-->>Gateway: "Return 128-d Query Vector u (Latency: 2.2ms)"
+    App->>Gateway: Request feed for user 4021
+    Gateway->>UserTower: Route request
+```
 
-    Gateway->>ANN: "ANN Search: query=u, top_k=1000, efSearch=64"
-    ANN->>ANN: "Traverse HNSW multi-layer graph"
-    ANN-->>Gateway: "Return 1000 Candidate Item IDs (Latency: 4.8ms)"
+**Step 2: Build the user query vector**
 
-    Gateway->>Ranker: "Forward candidates to Heavy Ranker"
-    Ranker-->>Gateway: "Return top 50 scored items"
-    Gateway-->>App: "Render personalized feed (Total: 28ms)"
+```mermaid
+sequenceDiagram
+    autonumber
+    participant UserTower as User Tower
+    participant FeatStore as Redis Feature Store
+    participant Gateway as API Ingress
+
+    UserTower->>FeatStore: Fetch context and last 10 clicks
+    FeatStore-->>UserTower: Feature payload, 1.5ms
+    UserTower->>UserTower: Forward pass in PyTorch C++
+    UserTower-->>Gateway: 128-d vector u, 2.2ms
+```
+
+**Step 3: Retrieve candidates from the ANN index**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Gateway as API Ingress
+    participant ANN as HNSW / Milvus
+
+    Gateway->>ANN: Search u, top_k=1000, efSearch=64
+    ANN->>ANN: Traverse multi-layer HNSW graph
+    ANN-->>Gateway: 1000 item IDs, 4.8ms
+```
+
+**Step 4: Rank candidates and return the feed**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Gateway as API Ingress
+    participant Ranker as Heavy Ranker
+    participant App as Mobile App
+
+    Gateway->>Ranker: Score retrieved candidates
+    Ranker-->>Gateway: Return top 50 items
+    Gateway-->>App: Render feed, total 28ms
 ```
 
 ---
@@ -663,4 +690,3 @@ Real-time contextual features represent dynamic variables that cannot be precomp
    The context-aware query vector $\mathbf{u}$ is queried against the static ANN index. If the user is on mobile at 11 PM, the User Tower naturally projects $\mathbf{u}$ toward regions of the embedding space occupied by short-form mobile late-night content, without requiring dynamic re-indexing of items.
 
 </details>
-

@@ -125,37 +125,68 @@ where $\mathbf{c}_i$ is the projection of item $i$ onto the subspace spanned by 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as "Mobile App Client"
-    participant Gateway as "API Gateway"
-    participant Orch as "Feed Orchestrator"
-    participant UserCache as "User State & Redis"
-    participant ANN as "Vector Index (100k SKUs)"
-    participant Ranker as "DLRM Ranker Service"
-    participant SlateOpt as "DPP Re-Ranker & Rules"
+    participant App as Mobile App
+    participant Gateway as API Gateway
+    participant Orch as Feed Orchestrator
 
-    App->>Gateway: "GET /feed?user_id=94812"
-    Gateway->>Orch: "Route Feed Request (SLA: 40ms)"
+    App->>Gateway: Request feed for user 94812
+    Gateway->>Orch: Route request, 40ms SLA
+```
 
-    par Hydrate User & Retrieve
-        Orch->>UserCache: "MGET user profile, recent clicks, context"
-        UserCache-->>Orch: "Return user state (1.2ms)"
-        Orch->>Orch: "Forward pass User Tower -> u_vector (1.5ms)"
-        Orch->>ANN: "HNSW Query: u_vector, top_k=500"
-        ANN-->>Orch: "Return 500 Candidate IDs (4.1ms)"
-    end
+**Step 2: Hydrate user state and retrieve items**
 
-    Orch->>Ranker: "Batch forward pass: 500 candidates"
-    Ranker->>Ranker: "Embeddings + Bottom MLP + Explicit Cross + Top MLP"
-    Ranker-->>Orch: "Return Top 100 Scored Candidates (18.5ms)"
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Orch as Feed Orchestrator
+    participant UserCache as User State Store
+    participant ANN as Vector Index, 100k SKUs
 
-    Orch->>SlateOpt: "Top 100 Scored Candidates"
-    SlateOpt->>SlateOpt: "Greedy DPP Diversity Optimization (2.8ms)"
-    SlateOpt->>SlateOpt: "Enforce Category Capping (Max 2 per category)"
-    SlateOpt->>SlateOpt: "Inject Sponsored Ad Slot at Position 3"
-    SlateOpt-->>Orch: "Final 10-Item Slate (0.8ms)"
+    Orch->>UserCache: Fetch profile, clicks, and context
+    UserCache-->>Orch: Return state, 1.2ms
+    Orch->>Orch: Build user vector, 1.5ms
+    Orch->>ANN: HNSW query, top_k=500
+    ANN-->>Orch: Return 500 candidates, 4.1ms
+```
 
-    Orch-->>Gateway: "JSON Response Payload"
-    Gateway-->>App: "HTTP 200 OK (Total Pipeline Latency: 28.9ms)"
+**Step 3: Score candidates with DLRM**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Orch as Feed Orchestrator
+    participant Ranker as DLRM Ranker
+
+    Orch->>Ranker: Batch score 500 candidates
+    Ranker->>Ranker: Embeddings, bottom MLP, crosses, top MLP
+    Ranker-->>Orch: Top 100 scored candidates, 18.5ms
+```
+
+**Step 4: Diversify and apply business rules**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Orch as Feed Orchestrator
+    participant SlateOpt as DPP Re-Ranker
+
+    Orch->>SlateOpt: Send top 100 candidates
+    SlateOpt->>SlateOpt: Greedy DPP, 2.8ms
+    SlateOpt->>SlateOpt: Cap categories at 2, add ad at position 3
+    SlateOpt-->>Orch: Final 10 items, 0.8ms
+```
+
+**Step 5: Return the feed**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Orch as Feed Orchestrator
+    participant Gateway as API Gateway
+    participant App as Mobile App
+
+    Orch-->>Gateway: JSON response
+    Gateway-->>App: HTTP 200, total latency 28.9ms
 ```
 
 ---
@@ -689,4 +720,3 @@ $$\text{ILD}(\mathcal{S}) \ge \tau_{\text{diversity}}, \quad \text{AdCount}(\mat
 3. **DPP Diversity Conditioning**: During Stage 3 DPP slate construction, the sponsored items are fixed first as initial conditioning vectors. The remaining organic slots are then selected to maximize the orthogonal subspace volume relative to the sponsored items, ensuring ads do not cannibalize organic variety.
 
 </details>
-

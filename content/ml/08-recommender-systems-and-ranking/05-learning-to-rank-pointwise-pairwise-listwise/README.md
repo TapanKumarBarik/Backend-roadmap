@@ -156,30 +156,42 @@ $$\gamma_{lm} = \frac{\sum_{i \in R_{lm}} \lambda_i}{\sum_{i \in R_{lm}} w_i}$$
 
 ```mermaid
 flowchart TD
-    subgraph DataGen["LTR Training Data Generation"]
-        A["Impression Logs: Search Sessions"] --> B["Group by Query ID (qid)"]
-        B --> C["Compute Query-Normalized IDCG"]
-        C --> D["Feature Extraction: User, Query, Item, Context Features"]
-    end
+    Logs["Search impression logs"] --> Groups["Group by query ID"]
+    Groups --> IDCG["Compute query-normalized IDCG"]
+    IDCG --> Features["Extract user, query,<br/>item, and context features"]
+```
 
-    subgraph TrainingLoop["LambdaMART / BPR Training Engine"]
-        D --> E["Forward Pass: Predict Current Scores s_i"]
-        E --> F["Sort Candidates to get Current Permutation pi"]
-        F --> G["Compute Pairwise |Delta NDCG_ij| Matrix"]
-        G --> H["Synthesize Virtual Gradients: lambda_i = Sum lambda_ij"]
-        H --> I["Fit GBDT Regression Tree to Pseudo-Residuals"]
-        I --> J["Update Model Weights with Step Size eta"]
-    end
+**Step 2: Score and order each query group**
 
-    subgraph Serving["Online Low-Latency Inference (< 20ms)"]
-        K["User Query"] --> L["Retrieve Top 500 Candidates"]
-        L --> M["Fast Tree Traversal (vireo / Treelite C++ runtime)"]
-        M --> N["Sort by Final Score -> Serve Top 20"]
-    end
+```mermaid
+flowchart TD
+    Features["Query-group features"] --> Scores["Predict current scores s_i"]
+    Scores --> Order["Sort candidates,<br/>get permutation pi"]
+```
 
-    style DataGen fill:#fef3c7,stroke:#d97706,stroke-width:2px
-    style TrainingLoop fill:#eef2ff,stroke:#4f46e5,stroke-width:2px
-    style Serving fill:#ecfdf5,stroke:#059669,stroke-width:2px
+**Step 3: Compute LambdaMART updates**
+
+```mermaid
+flowchart TD
+    Order["Current permutation pi"] --> Delta["Compute pairwise<br/>|Delta NDCG_ij|"]
+    Delta --> Gradients["Sum lambda_ij<br/>into virtual gradients lambda_i"]
+```
+
+**Step 4: Fit and update the ranker**
+
+```mermaid
+flowchart TD
+    Gradients["Virtual gradients lambda_i"] --> Tree["Fit GBDT to pseudo-residuals"]
+    Tree --> Update["Update weights with step size eta"]
+```
+
+**Step 5: Serve a ranked result**
+
+```mermaid
+flowchart TD
+    Query["User query"] --> Retrieve["Retrieve top 500 candidates"]
+    Retrieve --> Score["Tree inference<br/>vireo / Treelite C++"]
+    Score --> Rank["Sort scores, return top 20<br/>under 20ms"]
 ```
 
 ---
@@ -620,4 +632,3 @@ The choice between LambdaMART (GBDT) and Deep Learning (DLRM / Transformers) is 
 3. **Continuous Streaming Updates**: Deep models can be updated incrementally online via single-batch SGD passes as clicks stream in via Kafka. Retraining GBDTs incrementally is structurally difficult and typically requires periodic batch refits.
 
 </details>
-

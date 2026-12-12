@@ -122,25 +122,35 @@ In large-scale production architectures, **Item-Item CF completely supersedes Us
 
 ```mermaid
 flowchart TD
-    subgraph OfflineBatch["Offline Batch Pipeline (Apache Spark / Daily)"]
-        A["Raw User Interaction Logs (Hive / Parquet)"] --> B["Construct Sparse Interaction Matrix R"]
-        B --> C["Compute Pairwise Item Cosine Similarity Matrix S"]
-        C --> D["Apply Significance Shrinkage (beta = 50)"]
-        D --> E["Truncate to Top-K Neighbors (K = 100 per item)"]
-        E --> F["Bulk Load into Distributed KV Store (Redis / Aerospike)"]
-    end
+    Logs["User interaction logs<br/>Hive / Parquet"] --> Matrix["Build sparse interaction<br/>matrix R"]
+    Matrix --> Similarity["Compute pairwise<br/>item cosine similarity S"]
+```
 
-    subgraph OnlineServing["Online Real-Time Recommendation (< 10ms)"]
-        U["User Request: GET /recs?user_id=9812"] --> G["Fetch User's Recent Interacted Item IDs (Last 30)"]
-        G --> H["Multi-Get Item Neighbor Lists from Redis"]
-        F -.->|"Key: item_id, Value: list of (neighbor_id, sim)"| H
-        H --> I["Aggregate & Weight Candidate Scores in Memory"]
-        I --> J["Filter Already Consumed Items"]
-        J --> K["Return Top 20 Candidates to Downstream Ranker"]
-    end
+**Step 2: Shrink similarities and publish neighbors**
 
-    style OfflineBatch fill:#fef3c7,stroke:#d97706,stroke-width:2px
-    style OnlineServing fill:#ecfdf5,stroke:#059669,stroke-width:2px
+```mermaid
+flowchart TD
+    Similarity["Similarity matrix S"] --> Shrink["Significance shrinkage<br/>beta = 50"]
+    Shrink --> TopK["Keep top K = 100<br/>neighbors per item"]
+    TopK --> Store["Load item-to-neighbor lists<br/>into Redis / Aerospike"]
+```
+
+**Step 3: Retrieve neighbors online**
+
+```mermaid
+flowchart TD
+    Request["Recommendation request"] --> History["Fetch last 30<br/>interacted item IDs"]
+    History --> Neighbors["Multi-get neighbor lists"]
+    Store["Distributed neighbor store"] --> Neighbors
+```
+
+**Step 4: Rank and filter candidates**
+
+```mermaid
+flowchart TD
+    Neighbors["Item neighbor lists"] --> Scores["Aggregate weighted<br/>candidate scores"]
+    Scores --> Filter["Filter consumed items"]
+    Filter --> Return["Return top 20 to ranker<br/>under 10ms"]
 ```
 
 ---
@@ -577,4 +587,3 @@ By centering across rows (users) before computing similarity across columns (ite
 If two items are rated above the mean by the same users and below the mean by the same users, their adjusted cosine is strongly positive. If users consistently like item $i$ but dislike item $j$, the product of their deviations is negative, correctly driving $\text{sim}_{\text{adj}}(i, j) < 0$.
 
 </details>
-
