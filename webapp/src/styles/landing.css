@@ -82,10 +82,16 @@
 .lp-topics > a:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 
 /* ── the areas: image-led cards. Each has its own colour (--area, areas.css) on a tint, with a small drawing of what it is about ── */
-/* nine areas: three rows of three on a wide screen (four columns would leave the ninth alone on a row), two on a tablet, one on a phone */
+/* three columns on a wide screen, two on a tablet, one on a phone. A last card that would stand alone on its row (the tenth of ten) takes the whole row, art beside text */
 .lp-areas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
 @media (max-width: 900px) { .lp-areas { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 560px) { .lp-areas { grid-template-columns: 1fr; } }
+@media (min-width: 901px) {
+  .lp-areas li:last-child:nth-child(3n + 1) { grid-column: 1 / -1; }
+  .lp-areas li:last-child:nth-child(3n + 1) .lp-area { flex-direction: row; }
+  .lp-areas li:last-child:nth-child(3n + 1) .lp-area-art { flex: 0 0 34%; height: auto; min-height: 170px; }
+  .lp-areas li:last-child:nth-child(3n + 1) .lp-area-body { justify-content: center; }
+}
 .lp-areas li { display: flex; }
 .lp-area { display: flex; flex-direction: column; width: 100%; overflow: hidden; color: var(--fg); background: var(--bg-raised); border: 1px solid var(--border-subtle); border-radius: var(--r-lg); transition: transform .18s ease, box-shadow .18s ease; }
 a.lp-area:hover { transform: translateY(-3px); box-shadow: var(--shadow-md, 0 14px 30px rgba(15,20,25,.12)); }

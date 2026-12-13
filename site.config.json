@@ -60,7 +60,8 @@
       "learn",
       "lld",
       "knowledge-graphs",
-      "sde-program"
+      "sde-program",
+      "cs-core"
     ],
     "placeholderMarker": "has not been written yet",
     "placeholderScanLines": 25,
@@ -203,6 +204,13 @@
             ]
           },
           {
+            "label": "Statistics and optimisation",
+            "tracks": [
+              "11-probability-and-statistics-for-ml",
+              "12-optimisation-for-ml"
+            ]
+          },
+          {
             "label": "Classical supervised",
             "tracks": [
               "03-linear-models-and-svm",
@@ -309,6 +317,14 @@
               "18-evaluation-harnesses-and-benchmarks",
               "16-speech-and-multimodal-models",
               "19-vision-language-models-in-practice"
+            ]
+          },
+          {
+            "label": "Inference engineering",
+            "tracks": [
+              "20-inference-performance-kernels-and-compilers",
+              "21-serving-at-scale-parallelism-and-routing",
+              "22-model-compression-and-on-device-inference"
             ]
           }
         ]
@@ -548,6 +564,33 @@
             "tracks": [
               "13-product-management",
               "14-dsa-for-competitive-programming"
+            ]
+          }
+        ]
+      },
+      "cs-core": {
+        "label": "CS Core: Operating Systems, Maths and Puzzles",
+        "short": "CS Core",
+        "blurb": "Operating systems from the inside, discrete maths and counting, and puzzles that train how you think. The computer-science ground under every backend, systems and interview topic.",
+        "groups": [
+          {
+            "label": "Operating systems",
+            "tracks": [
+              "00-how-a-program-runs",
+              "01-processes-and-threads",
+              "02-cpu-scheduling",
+              "03-synchronization-and-deadlock",
+              "04-memory-and-virtual-memory",
+              "05-files-disks-and-io",
+              "06-virtualization-and-containers",
+              "07-os-interview-prep-and-capstone"
+            ]
+          },
+          {
+            "label": "Maths and thinking",
+            "tracks": [
+              "08-discrete-maths-and-combinatorics",
+              "09-puzzles-and-ways-of-thinking"
             ]
           }
         ]

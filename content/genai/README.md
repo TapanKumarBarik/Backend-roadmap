@@ -80,6 +80,12 @@ Same convention as `backend/` and `learn/`:
 | 14 | [Inference & Serving — vLLM](14-inference-and-serving-vllm/README.md) | The serving problem, KV cache and continuous batching, PagedAttention and vLLM, quantized/multi-GPU serving, choosing a serving stack |
 | 15 | [Evaluation, Observability & Safety](15-evaluation-observability-and-safety/README.md) | Evaluating LLM outputs, hallucination detection, guardrails, observability/tracing for agents, cost monitoring |
 | 16 | [Speech & Multimodal Models](16-speech-and-multimodal-models/README.md) | Speech recognition (Whisper-style STT), text-to-speech, realtime speech-to-speech voice agents, vision/multimodal LLMs |
+| 17 | [Agent Harness Engineering](17-agent-harness-engineering/README.md) | An agent is a model plus a harness: the loop, the tools, the context and the safety around the model |
+| 18 | [Evaluation Harnesses and Benchmarks](18-evaluation-harnesses-and-benchmarks/README.md) | The program that produces an evaluation score: how a harness works, running real ones, and a regression gate built on their logs |
+| 19 | [Vision-Language Models in Practice](19-vision-language-models-in-practice/README.md) | How a vision encoder is joined to a language model, and what that means for quality, cost and serving |
+| 20 | [Inference Performance: Kernels and Compilers](20-inference-performance-kernels-and-compilers/README.md) | *Soon.* Where inference time goes inside a GPU, fused attention kernels, CUDA graphs, Triton and compilers |
+| 21 | [Serving at Scale: Parallelism and Routing](21-serving-at-scale-parallelism-and-routing/README.md) | *Soon.* Splitting a model across GPUs, separating prefill from decode, caching across machines, routing, latency targets and cost per token |
+| 22 | [Model Compression and On-Device Inference](22-model-compression-and-on-device-inference/README.md) | *Soon.* Quantisation in depth, pruning, distillation, and running models on a laptop, a phone or in the browser |
 
 By the end of track 15 (with track 16 as an optional modality extension), you should be able to design an agentic RAG system,
 justify every architectural choice in it (retrieval strategy, agent

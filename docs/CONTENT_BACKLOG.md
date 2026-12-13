@@ -23,11 +23,11 @@ What is still to do, in one place. Written 2026-12-12 after an audit of every wr
 
 | # | Track | What it covers | Where | Size | Status |
 |---|---|---|---|---|---|
-| 1 | **Operating Systems** | How a program runs (CPU, memory hierarchy, system calls); processes and threads; CPU scheduling; locks, semaphores, deadlock; memory, paging and virtual memory; files, disks and I/O; virtualization and containers from the inside; interview questions and a build-a-small-OS-piece capstone | new "CS Core" area | 8 tracks, about 44 lessons | Proposed |
-| 2 | **Puzzles** | Ways of thinking (invariants, parity, working backwards); probability paradoxes; weighing and coin puzzles; logic and game puzzles. Some playable in the page. Every answer checked by a brute-force program, written in our own words | CS Core, plus a Practice shelf | about 8 lessons, 30+ puzzles | Proposed |
-| 3 | **Inference engineering beyond vLLM** | The performance stack (kernels, CUDA graphs, compilers); serving at scale (tensor, pipeline and expert parallelism, split prefill and decode, cache tiers, gateways, cost per token); compression; on-device. Must not repeat `genai/14` | `genai/20` to `22` | 3 tracks, about 28 lessons | Proposed |
-| 4 | **Probability and statistics for ML** | Law of large numbers and the central limit theorem, estimation, confidence intervals, hypothesis tests, the maths of A/B tests, Bayesian inference. **Optimisation for ML**: convexity, Lagrange and KKT | `ml/11` and `12` | 2 tracks, about 16 lessons | Proposed |
-| 5 | **Discrete maths and combinatorics** | Logic, sets, counting, graphs, recurrences. Feeds puzzles and DSA | CS Core | 1 track, about 8 lessons | Proposed |
+| 1 | **Operating Systems** | How a program runs (CPU, memory hierarchy, system calls); processes and threads; CPU scheduling; locks, semaphores, deadlock; memory, paging and virtual memory; files, disks and I/O; virtualization and containers from the inside; interview questions and a build-a-small-OS-piece capstone | new "CS Core" area (`content/cs-core`, tracks 00 to 07) | 8 tracks, 49 lessons | Placeholders built 2026-12-13: all 49 lessons say "Soon" |
+| 2 | **Puzzles** | Ways of thinking (invariants, parity, working backwards); probability paradoxes; weighing and coin puzzles; logic and game puzzles. Some playable in the page. Every answer checked by a brute-force program, written in our own words | CS Core (`cs-core/09`), plus a Practice shelf later | 8 lessons, 30+ puzzles | Placeholders built 2026-12-13: 8 lessons say "Soon"; the Practice shelf is not started |
+| 3 | **Inference engineering beyond vLLM** | The performance stack (kernels, CUDA graphs, compilers); serving at scale (tensor, pipeline and expert parallelism, split prefill and decode, cache tiers, gateways, cost per token); compression; on-device. Must not repeat `genai/14` | `genai/20` to `22` | 3 tracks, 27 lessons | Placeholders built 2026-12-13: 27 lessons say "Soon" |
+| 4 | **Probability and statistics for ML** | Law of large numbers and the central limit theorem, estimation, confidence intervals, hypothesis tests, the maths of A/B tests, Bayesian inference. **Optimisation for ML**: convexity, Lagrange and KKT | `ml/11` and `12` | 2 tracks, 17 lessons | Placeholders built 2026-12-13: 17 lessons say "Soon" |
+| 5 | **Discrete maths and combinatorics** | Logic, sets, counting, graphs, recurrences. Feeds puzzles and DSA | CS Core (`cs-core/08`) | 1 track, 8 lessons | Placeholders built 2026-12-13: 8 lessons say "Soon" |
 | 6 | **Responsible ML** | Explainability (SHAP, LIME), fairness, privacy (differential privacy, federated learning), causal inference. Today these appear only in passing | `ml/13` | about 1 to 2 tracks | Not started |
 | 7 | **Career and behavioural interviews** | Resume, behavioural answers (STAR), stories, negotiation, how to run an interview loop. Today there is one lesson (`system-design/23/11-behavioral-architecture-stories`) | to decide | about 1 track | Decide |
 | 8 | **AI security and governance** | Threat model and the OWASP LLM Top 10 map; securing a knowledge base (retrieval poisoning); governance, the EU AI Act and India's DPDP (check the current timeline before writing: it has moved); a red-team capstone | `genai`, next free number | about 1 track | Not started |
@@ -36,10 +36,12 @@ What is still to do, in one place. Written 2026-12-12 after an audit of every wr
 | 11 | **LLMOps completion** | The parts of running an LLM app in production the current tracks leave out | `genai`, next free number | about 1 track | Not started |
 | 12 | **AI-assisted development, Python for AI, FastAPI** | Using coding assistants well; Python habits for AI work; serving a model with FastAPI | `genai`, next free number | about 1 track | Not started |
 | 13 | **AI design case studies, design-doc capstone, AI-engineer interview prep** | Worked designs, one written design document, interview questions | `genai` or `system-design`, to decide | about 2 tracks | Not started |
-| 14 | **Data engineering** | Spark, Airflow, dbt, warehouses and lakehouses. No written course; the SDE program has 24 placeholder lectures on it | to decide | to decide | Decide |
-| 15 | **Language fundamentals for backend engineers** | Go, TypeScript, Java, Rust. Only Python (refresher) and C# (inside LLD) exist. Rust has no mention at all | to decide | one track per language | Decide |
+| 14 | **Data engineering** | Spark, Airflow, dbt, warehouses and lakehouses. No written course; the SDE program has 24 placeholder lectures on it | to decide | to decide | Decided 2026-12-13: wait; the SDE program's 24 data-engineering lectures are its home |
+| 15 | **Language fundamentals for backend engineers** | Go, TypeScript, Java, Rust. Only Python (refresher) and C# (inside LLD) exist. Rust has no mention at all | to decide | one track per language | Decided 2026-12-13: none in the first batch (Go would be the first if wanted) |
 
 Left out on purpose: frontend, mobile, blockchain, quantum. Say so if you want any of them.
+
+**Decided 2026-12-13** (the owner left the choices to us): the OS, discrete maths and puzzles tracks live in a new "CS Core" area (the tenth area; the home grid gives a lone last card the full row); the first batch is rows 1 to 5; data engineering waits for the SDE lectures; no language track yet. The placeholders are made by `scripts/scaffold-planned-tracks.mjs`, which never overwrites a lesson that has been written.
 
 ## 3. SDE program: the lectures that are still placeholders
 
@@ -67,7 +69,7 @@ Once the Operating Systems course (row 1 above) exists, the six OS lectures in t
 
 | Item | What | Status |
 |---|---|---|
-| **One look for every page** | The app has a top bar and a left rail; the labs, tracker, study packs, About and the new concept map, projects and roadmap pages draw a different frame. One frame everywhere | Built 2026-12-12, ships with the next deploy |
+| **One look for every page** | The app has a top bar and a left rail; the labs, tracker, study packs, About and the new concept map, projects and roadmap pages draw a different frame. One frame everywhere | Built 2026-12-12; deploy 2026-12-13 held up by flaky browser tests, see the notes in the repo history |
 | **My docs** | A private section where only the admin uploads PDFs and only people added by email can read them. Needs a Cloudflare storage bucket and a database migration, both run by the owner | Decide (go from the owner) |
 | **AI-engineer roadmap page** | Our own levelled AI roadmap, mapped to our lessons, not copied from anywhere | Decide |
 | **Roadmap items still "Not started"** | Redis simulator, AI learning assistant, project submissions, peer code reviews, leaderboards, learning groups | Not started |

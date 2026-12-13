@@ -128,6 +128,17 @@ function SdeProgram() {
   );
 }
 
+function CsCore() {
+  // a chip with its pins: the machine an operating system shares between programs
+  return (
+    <svg {...SVG_PROPS}>
+      <rect x="92" y="32" width="96" height="86" rx="10" fill={PAPER} />
+      <rect x="116" y="54" width="48" height="42" rx="6" fill="var(--area)" />
+      <path d="M112 32v-14M140 32v-14M168 32v-14M112 118v14M140 118v14M168 118v14M92 56H76M92 75H76M92 94H76M188 56h16M188 75h16M188 94h16" />
+    </svg>
+  );
+}
+
 const ART = {
   backend: Backend,
   'system-design': SystemDesign,
@@ -137,7 +148,8 @@ const ART = {
   learn: LinuxToCloud,
   lld: LowLevelDesign,
   'knowledge-graphs': KnowledgeGraphs,
-  'sde-program': SdeProgram
+  'sde-program': SdeProgram,
+  'cs-core': CsCore
 };
 
 export default function AreaArt({ id }) {
