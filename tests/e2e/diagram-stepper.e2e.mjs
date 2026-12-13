@@ -100,6 +100,10 @@ test('Present opens the diagram full screen, already stepping, fitted to the scr
   const stepAfter = Number((await dialog.locator('.diagram-stepper__caption').innerText()).match(/Step (\d+)/)[1]);
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
+  // The drawing and its bar go back to the lesson on the dialog's close event, a task after the dialog stops being visible: wait for them
+  // instead of counting at once (on a busy CI runner the count came back 0, "0 !== 1").
+  await frame(page).locator('svg').first().waitFor();
+  await frame(page).locator('.diagram-stepper').first().waitFor();
   assert.equal(await frame(page).locator('svg').count(), 1, 'the drawing is back in the lesson');
   assert.equal(await frame(page).locator('.diagram-stepper').count(), 1, 'and so is the bar');
   assert.match(await frame(page).locator('.diagram-stepper__caption').innerText(), new RegExp(`^Step ${stepAfter} of 5`));
