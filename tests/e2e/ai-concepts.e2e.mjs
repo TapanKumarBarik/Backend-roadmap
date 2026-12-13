@@ -1,7 +1,7 @@
 // /ai-concepts/: every concept's demo starts, answers the reader, and the page keeps its own progress. Runs against the built site (npm run preview).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launchBrowser, openPage } from './support.mjs';
+import { answerApiInProcess, launchBrowser, openPage } from './support.mjs';
 
 let browser;
 test.before(async () => { browser = await launchBrowser(); });
@@ -9,6 +9,7 @@ test.after(async () => { await browser.close(); });
 
 test('the page has all 22 concepts, each with a live demo, and no errors under the real Content-Security-Policy', async () => {
   const { context, page, goto, problems } = await openPage(browser, '/ai-concepts/', { withCsp: true });
+  await answerApiInProcess(context, { email: null }); // the site's top bar asks who is signed in; the static preview has no API to answer (a 404 is a console error)
   await goto();
   await page.locator('.ac-demo.is-live').nth(21).waitFor();
   assert.equal(await page.locator('.ac-concept').count(), 22);
@@ -20,6 +21,7 @@ test('the page has all 22 concepts, each with a live demo, and no errors under t
 
 test('the demos answer: tokens, attention, the context packer, MCP, evals, LoRA and the harness', async () => {
   const { context, page, goto, problems } = await openPage(browser, '/ai-concepts/');
+  await answerApiInProcess(context, { email: null });
   await goto();
 
   const tok = page.locator('#tokenization');
