@@ -30,6 +30,20 @@ async function eventually(page, read, ok = (value) => !!value) {
   return value;
 }
 
+/** The paths the page's own copy of the lesson marks (IndexedDB 'docs-progress', store 'status', see lib/indexedDb.js) holds. */
+const localProgress = (page) => page.evaluate(() => new Promise((resolve) => {
+  const open = indexedDB.open('docs-progress', 1);
+  open.onerror = () => resolve([]);
+  open.onsuccess = () => {
+    const db = open.result;
+    try {
+      const request = db.transaction('status', 'readonly').objectStore('status').getAllKeys();
+      request.onsuccess = () => { db.close(); resolve(request.result); };
+      request.onerror = () => { db.close(); resolve([]); };
+    } catch { db.close(); resolve([]); }
+  };
+}));
+
 async function openWorkspace() {
   const opened = await openPage(browser, '/#__workspace');
   const env = await answerApiInProcess(opened.context, { email: EMAIL });
@@ -146,6 +160,10 @@ test('a study plan from a learning path lists its lessons as links, grouped by s
   await eventually(page, () => rows(env, 'SELECT path FROM module_progress'), (r) => r.length === 0);
   assert.deepEqual(rows(env, 'SELECT path FROM module_progress'), []);
 
+  // The app keeps a copy of the marks in the browser too, written a moment after the server's. A reload can cut a write still on its way, and the
+  // copy would then bring the un-ticked lesson back (it is merged into the server's marks): let it land first.
+  for (let i = 0; i < 50 && (await localProgress(page)).includes(lessons[0]); i += 1) await page.waitForTimeout(100);
+
   // a lesson finished somewhere else (its own page) is ticked in the plan after a reload
   env.DB.raw.prepare('INSERT INTO module_progress (user_id, path, status, updated_at) VALUES (?, ?, ?, ?)').run(USER, lessons[1], 'done', new Date().toISOString());
   await page.reload({ waitUntil: 'networkidle' });
@@ -153,7 +171,8 @@ test('a study plan from a learning path lists its lessons as links, grouped by s
   await page.locator('.wsx-item').first().waitFor();
   // (the reader's progress arrives from the server a moment after the page)
   await page.waitForFunction(() => document.querySelectorAll('.wsx-item input[type="checkbox"]')[1]?.checked, null, { timeout: 10000 });
-  assert.equal(await page.locator('.wsx-item input[type="checkbox"]').first().isChecked(), false);
+  assert.equal(await page.locator('.wsx-item input[type="checkbox"]').first().isChecked(), false,
+    `the un-ticked lesson shows ticked after the reload; the browser's copy holds ${JSON.stringify(await localProgress(page))}, the server's rows ${JSON.stringify(rows(env, 'SELECT path, status FROM module_progress'))}`);
   assert.match(await page.locator('.wsx-summary').textContent(), new RegExp(`1 of ${lessons.length} done`));
 
   assert.deepEqual(problems, []);
