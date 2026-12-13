@@ -89,4 +89,11 @@ runs:
         npm run preview > preview.log 2>&1 &
         for _ in $(seq 1 30); do curl -sf -o /dev/null http://localhost:4180/ && break; sleep 1; done
         curl -sf -o /dev/null http://localhost:4180/ || { cat preview.log; echo "::error::the preview server did not start"; exit 1; }
-        npm run test:e2e
+        # The log of a run is open to the repository's admins only; an annotation is public. So a failed test is named on the run's page
+        # (scripts/dev/annotate-failed-tests.mjs), and the step still fails with the tests' own exit code.
+        set +e
+        npm run test:e2e 2>&1 | tee e2e.log
+        code=${PIPESTATUS[0]}
+        set -e
+        if [ "$code" != 0 ]; then node scripts/dev/annotate-failed-tests.mjs e2e.log; fi
+        exit "$code"
