@@ -190,23 +190,16 @@ sequenceDiagram
 
 ### The Anatomy of a Cache Decision
 
-```text
-  GET /app.html
-      │
-      ▼
- [Browser cache]──fresh?──────────yes──> serve from memory/disk                 0 bytes, 0 RTT   (DevTools: "(disk cache)")
-      │ no (stale or missing)
-      ▼
- [CDN / shared cache]──fresh? (s-maxage / max-age − Age)──yes──> serve at edge    ~0.5 RTT to PoP  (header: Age, X-Cache: HIT)
-      │ no
-      ▼
- conditional request: If-None-Match: "v7"  (and/or If-Modified-Since)
-      │
-      ▼
- [Origin]──ETag still "v7"?──yes──> 304 Not Modified, no body                     ~300 B, 1 RTT
-      │ no
-      ▼
-      200 OK + new ETag + new Cache-Control + body                                full size S, 1 RTT
+```mermaid
+flowchart TD
+    Req["GET /app.html"] --> Browser{"Browser cache fresh?"}
+    Browser -->|"yes"| HitB["Serve from memory/disk: 0 B, 0 RTT (DevTools: disk cache)"]
+    Browser -->|"no (stale or missing)"| CDN{"CDN / shared cache fresh? (s-maxage / max-age - Age)"}
+    CDN -->|"yes"| HitC["Serve at edge: ~0.5 RTT to PoP (Age, X-Cache: HIT)"]
+    CDN -->|"no"| Cond["Conditional request: If-None-Match: v7 / If-Modified-Since"]
+    Cond --> Origin{"Origin: ETag still v7?"}
+    Origin -->|"yes"| NotMod["304 Not Modified, no body: ~300 B, 1 RTT"]
+    Origin -->|"no"| Full["200 OK + new ETag + Cache-Control + body: full size S, 1 RTT"]
 ```
 
 ### The Observability Gap: What Each Layer Can and Cannot See

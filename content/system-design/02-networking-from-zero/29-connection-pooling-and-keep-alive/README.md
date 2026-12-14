@@ -194,14 +194,30 @@ Suppose you give a Go/Java pod a "safe" pool size of `25` connections against a 
 
 ### Anatomy of Borrow → Use → Return
 
-```text
- REQUEST HANDLERS                         SHARED POOL                         UPSTREAM
-  Req1 ──borrow─────────────────────────> [conn1 IDLE] ──in use─────────────> Payments API
-  Req2 ──borrow─────────────────────────> [conn2 IN USE]
-  Req3 ──borrow (wait / pool timeout)──> [conn3 IDLE]                         TLS keep-alive
-       <──give back (must drain body!)──  [conn4 IN USE]
-                                          [conn5 IDLE] ──idle timer─────────> close before server does
- Size = rate × duration + headroom   Total across pods must fit downstream max_connections
+```mermaid
+flowchart LR
+    subgraph Handlers["Request Handlers"]
+        R1["Req1"]
+        R2["Req2"]
+        R3["Req3"]
+    end
+    subgraph Pool["Shared Pool (size = rate × duration + headroom)"]
+        C1["conn1 IDLE"]
+        C2["conn2 IN USE"]
+        C3["conn3 IDLE"]
+        C4["conn4 IN USE"]
+        C5["conn5 IDLE"]
+    end
+    subgraph Up["Upstream (total across pods <= max_connections)"]
+        API["Payments API (TLS keep-alive)"]
+        Close["Close before server does"]
+    end
+    R1 -->|"borrow"| C1
+    R2 -->|"borrow"| C2
+    R3 -->|"borrow (wait / pool timeout)"| C3
+    C4 -->|"give back (must drain body!)"| R3
+    C1 -->|"in use"| API
+    C5 -->|"idle timer"| Close
 ```
 
 ### The Observability Gap: Pool Metrics That Lie

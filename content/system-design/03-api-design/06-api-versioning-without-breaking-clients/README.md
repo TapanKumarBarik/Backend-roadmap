@@ -67,9 +67,13 @@ Payments example: `"amount": 12.50` → `"amount_cents": 1250, "currency":"USD"`
 
 ## Component Anatomy & The Observability Gap
 
-```text
- Old partners ──/v1──► Gateway ──► v1 adapter ──► Core (v2 model)
- New clients  ──/v2──────────────►──────────────► Core
+```mermaid
+flowchart LR
+    OP["Old partners"] -->|"/v1"| GW["Gateway"]
+    NC["New clients"] -->|"/v2"| GW
+    GW --> V1["v1 adapter"]
+    V1 --> C["Core (v2 model)"]
+    GW --> C
 ```
 
 | Vantage | Captures | Hides |

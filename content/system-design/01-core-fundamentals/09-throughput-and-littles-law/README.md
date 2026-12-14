@@ -111,21 +111,9 @@ $$L_{\text{degraded}} = 2,000 \times 0.200\text{ s} = \mathbf{400\text{ concurre
 
 *Figure 3. At 2,000 requests/s, a database slowing from 50 ms to 200 ms demands four times as many connections. A pool sized for 150 runs dry.*
 
-```
-Traffic: λ = 2,000 RPS (Constant)
-+-------------------------------------------------------+
-| Normal State: W = 50 ms                               |
-| L = 2,000 * 0.050 = 100 in-flight connections        |
-| [====================] 100 / 150 Pool Cap (Healthy)   |
-+-------------------------------------------------------+
-                           |
-                           v  Downstream DB slows 4x (Lock contention / Missing Index)
-+-------------------------------------------------------+
-| Degraded State: W = 200 ms                            |
-| L = 2,000 * 0.200 = 400 in-flight connections needed! |
-| [==============================] 150 / 150 SATURATED! |
-| [++++++++++++++++++++++++++++++] 250 requests QUEUED! |
-+-------------------------------------------------------+
+```mermaid
+flowchart TD
+    Normal["Normal (λ=2k RPS, W=50ms): L=100, Pool 100/150 Healthy"] -->|"DB slows 4x (Lock / Missing Index)"| Degraded["Degraded (λ=2k RPS, W=200ms): L=400 needed, 150/150 SATURATED, 250 QUEUED"]
 ```
 
 ### The Metastable Concurrency Collapse Cycle
@@ -145,14 +133,10 @@ flowchart TD
 
 In multi-tier distributed systems, overall throughput is strictly capped by the slowest stage in the execution path—the **bottleneck**. Adding compute to non-bottleneck tiers provides zero throughput improvement (Amdahl's Law applied to distributed infrastructure):
 
-```
-+-----------------------------------+     +-----------------------------------+
-| API Server Fleet (Horizontal)     |     | PostgreSQL Master Database        |
-| Total Capacity: 10,000 RPS        | --> | Max Write Capacity: 2,000 QPS     |
-+-----------------------------------+     +-----------------------------------+
-                  \                                 /
-                   \_______ Maximum System ________/
-                            Throughput: 2,000 RPS
+```mermaid
+flowchart LR
+    API["API Server Fleet: 10,000 RPS"] --> DB["PostgreSQL Master DB: Max 2,000 QPS"]
+    DB --> Cap["Max System Throughput: 2,000 RPS"]
 ```
 
 > [!WARNING]
@@ -199,11 +183,14 @@ Response Time (x service time)
 
 When systems saturate, the default behavior of client libraries turns a minor blip into an existential outage:
 
-```
-[Service Slows Down] ---> [Queues Fill Up] ---> [Clients Time Out at 1s]
-         ^                                                   |
-         |                                                   v
-[Metastable Outage] <--- [Traffic Surges 3x] <--- [Aggressive Immediate Retries]
+```mermaid
+flowchart LR
+    Slow["Service Slows Down"] --> Queues["Queues Fill Up"]
+    Queues --> Timeout["Clients Time Out at 1s"]
+    Timeout --> Retries["Aggressive Immediate Retries"]
+    Retries --> Surge["Traffic Surges 3x"]
+    Surge --> Outage["Metastable Outage"]
+    Outage --> Slow
 ```
 
 ### The Four Backpressure Defenses

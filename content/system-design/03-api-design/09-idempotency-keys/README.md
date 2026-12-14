@@ -87,16 +87,13 @@ sequenceDiagram
 | **5. In flight** | Same key still `in_progress` | `409 Conflict` — client retries later |
 | **6. Mismatch** | Same key, different fingerprint | `422` — client bug, do not replay wrong payment |
 
-```
-Request
-Idempotency-Key: k1, body hash h1
-        │
-        ▼
-   Look up k1 ──► new? ──► insert in_progress → charge once → store response
-        │
-        ├── done, hash=h1 ──► replay stored status + body
-        ├── in_progress ────► 409 Conflict (retry later)
-        └── hash ≠ h1 ──────► 422 Unprocessable Entity
+```mermaid
+flowchart LR
+    Req["Request: Idempotency-Key k1, body hash h1"] --> Look{"Look up k1"}
+    Look -->|"new"| New["insert in_progress -> charge once -> store response"]
+    Look -->|"done, hash = h1"| Replay["replay stored status + body"]
+    Look -->|"in_progress"| Conflict["409 Conflict (retry later)"]
+    Look -->|"hash != h1"| Mismatch["422 Unprocessable Entity"]
 ```
 
 > [!WARNING]

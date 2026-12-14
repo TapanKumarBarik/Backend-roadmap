@@ -171,15 +171,15 @@ Four roles are routinely confused; each answers a different question:
 
 A name lookup is a **layered cache hierarchy** in front of a **three-hop tree walk**. Worst case is the full walk; typical case never leaves the first two layers.
 
-```text
-  App ─► [1 Language/runtime cache?] ─► [2 OS: /etc/hosts, nscd, systemd-resolved] ─► [3 Stub: search/ndots]
-                                                                                              │ UDP 53 (RD=1)
-                                                                                              ▼
-                 [4 Recursive resolver cache (shared by many users)]  hit: ~1-5 ms
-                       │ miss
-                       ├──► Root  (.)            referral: .com NS (+glue)        ~5-25 ms   (cached 48 h)
-                       ├──► TLD   (.com)         referral: example.com NS (+glue) ~10-40 ms  (cached 48 h)
-                       └──► Authoritative        ANSWER: A 203.0.113.10 TTL 3600  ~10-60 ms
+```mermaid
+flowchart TD
+    App["App"] --> L1["1. Language / runtime cache?"]
+    L1 --> L2["2. OS (/etc/hosts, nscd, systemd-resolved)"]
+    L2 --> L3["3. Stub (search / ndots)"]
+    L3 -->|"UDP 53 (RD=1)"| L4["4. Recursive resolver cache (shared) — hit: ~1-5 ms"]
+    L4 -->|"miss"| Root["Root (.) -> referral: .com NS + glue (~5-25 ms, cached 48 h)"]
+    Root --> TLD["TLD (.com) -> referral: example.com NS + glue (~10-40 ms, cached 48 h)"]
+    TLD --> Auth["Authoritative -> ANSWER: A 203.0.113.10 TTL 3600 (~10-60 ms)"]
 ```
 
 | Layer | Who controls it | Caches? | Typical latency | What goes wrong |

@@ -70,10 +70,12 @@ Example request:
 > [!pitfall]
 > **Silently ignoring unknown query parameters.** If a client sends `?categroy=shoes` (typo) and your API ignores it, the client receives unfiltered results and assumes the filter is broken. Failing fast with `400` and listing valid fields catches bugs immediately.
 
-```text
-Query params → Allow list → Map public name→column → Bind $1,$2 → Index scan
-     │                                                              │
-     └─ unknown sort/filter → 400 with allowed list ───────────────┘
+```mermaid
+flowchart TD
+    QP["Query params"] --> AL{"Allow list"}
+    AL -->|"valid"| MAP["Map public name -> column"]
+    MAP --> BIND["Bind $1, $2 -> Index scan"]
+    AL -->|"unknown sort/filter"| ERR["400 with allowed list"]
 ```
 
 | Vantage | Captures | Hides |

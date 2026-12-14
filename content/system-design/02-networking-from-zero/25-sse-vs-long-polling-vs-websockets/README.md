@@ -216,12 +216,12 @@ $$\text{SSE over HTTP/2} = 0\text{ new HTTP req/s once open} \quad (\text{only }
 
 ### Anatomy: Four Ways to Deliver Two News Events
 
-```text
- Short poll   Client ticks every T s --------> often empty 200s; news waits up to T (avg T/2)
- Long poll    Client GET held <= timeout ----> 200 with body when news; gap while next GET inflight
- SSE          GET Accept: text/event-stream -> 200 kept open; id:/event:/data: lines; : comments keepalive
-              drop -> browser reconnects with Last-Event-ID: <last>
- WebSocket    Upgrade 101 --------------------> full-duplex frames both ways (you build resume)
+```mermaid
+flowchart LR
+    SP["Short poll: Client ticks every T s"] --> SP_Out["Often empty 200s; news waits up to T (avg T/2)"]
+    LP["Long poll: Client GET held <= timeout"] --> LP_Out["200 with body on news; gap while next GET inflight"]
+    SSE["SSE: GET Accept: text/event-stream"] --> SSE_Out["200 kept open (id:/event:/data:, : keepalive); drop -> reconnects with Last-Event-ID"]
+    WS["WebSocket: Upgrade 101"] --> WS_Out["Full-duplex frames both ways (you build resume)"]
 ```
 
 ### The Observability Gap: Why "Origin Is Fast" Lies

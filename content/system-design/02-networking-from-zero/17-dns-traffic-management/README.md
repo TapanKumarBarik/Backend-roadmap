@@ -206,16 +206,18 @@ Six mechanisms are regularly mixed up in architecture discussions:
 
 ### Anatomy of One Routed Answer
 
-```text
-  Tokyo phone ──> carrier / ISP resolver ──> [ECS?] ──> AUTHORITATIVE GSLB (Route 53 / NS1 / Cloudflare)
-                                                         │
-                       1. Health gate     : drop targets whose last N probes failed        (state: UP/DOWN)
-                       2. Geo / latency   : match resolver IP or ECS /24 -> region table   (state: RTT map)
-                       3. Weighted split  : roll dice over healthy targets by weight       (state: weights)
-                       4. Build answer    : A / AAAA set + TTL (30-60 s for failover records)
-                                                         │
-  answer cached at ISP resolver ─> OS stub ─> browser/JVM/pool ─> TCP connect to ONE unicast IP
-                                          (each layer keeps its OWN countdown and its own stickiness)
+```mermaid
+flowchart TD
+    Phone["Tokyo phone"] --> ISP["Carrier / ISP resolver"]
+    ISP -->|"ECS?"| GSLB["Authoritative GSLB (Route 53 / NS1 / Cloudflare)"]
+    subgraph GSLB_Steps["GSLB Routing Pipeline"]
+        S1["1. Health gate: drop targets failing last N probes (UP/DOWN)"] --> S2["2. Geo / latency: match resolver IP or ECS /24 -> region (RTT map)"]
+        S2 --> S3["3. Weighted split: roll dice over healthy targets (weights)"]
+        S3 --> S4["4. Build answer: A / AAAA set + TTL (30-60 s for failover)"]
+    end
+    GSLB --> S1
+    S4 --> Cache["Answer cached: ISP resolver -> OS stub -> browser/JVM/pool (independent countdowns & stickiness)"]
+    Cache --> Conn["TCP connect to ONE unicast IP"]
 ```
 
 ### The Observability Gap: Where Each Metric Lies

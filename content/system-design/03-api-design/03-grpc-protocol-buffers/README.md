@@ -67,13 +67,13 @@ After this lecture you will be able to:
 
 ## Component Anatomy & The Observability Gap
 
-```text
- inventory.proto ──protoc──► Go server stub + Python client stub
-         │
-         ▼
- Orders (Python) ──HTTP/2 multiplexed streams──► Inventory (Go) ──ctx deadline──► DB
-         │                                              │
-         └── status: OK | NOT_FOUND | DEADLINE_EXCEEDED | UNAVAILABLE
+```mermaid
+flowchart TD
+    P["inventory.proto"] -->|"protoc"| S["Go server stub + Python client stub"]
+    S --> O["Orders (Python)"]
+    O -->|"HTTP/2 multiplexed streams"| I["Inventory (Go)"]
+    I -->|"ctx deadline"| DB["DB"]
+    I -.->|"status: OK, NOT_FOUND, DEADLINE_EXCEEDED, UNAVAILABLE"| O
 ```
 
 | Vantage Point | Captures | Hides |

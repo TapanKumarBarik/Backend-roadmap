@@ -225,25 +225,22 @@ Network latency is primarily determined by distance and speed-of-light in glass 
 
 When an HTTP client opens a fresh connection across a $100\text{ ms}$ WAN link, it must pay for **three full round trips** before receiving a single byte of application response:
 
-```
-COLD CONNECTION (No Reuse): 300 ms Total Latency
-Client                                                             Server
-  |                                                                   |
-  |--- 1. TCP SYN --------------------------------------------------->| (100 ms RTT)
-  |<-- TCP SYN-ACK ---------------------------------------------------|
-  |                                                                   |
-  |--- 2. TLS 1.3 ClientHello ---------------------------------------->| (100 ms RTT)
-  |<-- TLS ServerHello + Finished ------------------------------------|
-  |                                                                   |
-  |--- 3. HTTP GET /checkout ---------------------------------------->| (100 ms RTT)
-  |<-- HTTP 200 OK (Response Payload) --------------------------------|
-  |                                                                   |
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Server
 
-PERSISTENT CONNECTION REUSE (HTTP/2 / Keep-Alive): 100 ms Total Latency
-Client                                                             Server
-  |                                                                   |
-  |--- 1. HTTP GET /checkout (Reused TCP+TLS Socket) ---------------->| (100 ms RTT)
-  |<-- HTTP 200 OK ---------------------------------------------------|
+    Note over C,S: Cold Connection (No Reuse) — 300 ms Total Latency
+    C->>S: 1. TCP SYN
+    S-->>C: TCP SYN-ACK (100 ms RTT)
+    C->>S: 2. TLS 1.3 ClientHello
+    S-->>C: TLS ServerHello + Finished (100 ms RTT)
+    C->>S: 3. HTTP GET /checkout
+    S-->>C: HTTP 200 OK + Payload (100 ms RTT)
+
+    Note over C,S: Persistent Connection Reuse (HTTP/2 / Keep-Alive) — 100 ms Total Latency
+    C->>S: 1. HTTP GET /checkout (Reused TCP+TLS)
+    S-->>C: HTTP 200 OK (100 ms RTT)
 ```
 
 > [!TIP]

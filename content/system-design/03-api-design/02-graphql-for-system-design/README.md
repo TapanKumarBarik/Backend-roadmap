@@ -69,14 +69,17 @@ After this lecture you will be able to:
 
 ## Component Anatomy & The Observability Gap
 
-```text
- CLIENT                         GRAPHQL EDGE                         DATA
- +------------------+  query   +------------------------+   batch   +----------+
- | Mobile / Web     | --------> | Parse → Validate       | --------> | Products |
- | chooses fields   |           | Depth/cost/auth        |           | Reviews  |
- |                  | <-------- | Execute resolvers      | <-------- | Sellers  |
- +------------------+   JSON    | DataLoader (per req)   |           +----------+
-                                +------------------------+
+```mermaid
+sequenceDiagram
+    participant C as Client (Mobile/Web)
+    participant G as GraphQL Edge
+    participant D as Data (Products/Reviews/Sellers)
+    C->>G: query (chooses fields)
+    Note over G: Parse -> Validate (depth/cost/auth)
+    G->>D: batch via DataLoader (per req)
+    D-->>G: batched rows
+    Note over G: Execute resolvers
+    G-->>C: JSON
 ```
 
 | Vantage Point | What It Captures | What It Hides |

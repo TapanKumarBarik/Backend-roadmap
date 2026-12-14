@@ -190,19 +190,18 @@ flowchart TD
 
 ### Anatomy of a Hybrid-Encrypted Message
 
-```text
-  ASYMMETRIC PHASE  (once per connection, microseconds-milliseconds of CPU)
-     client eph. secret a ──> A = a·G  (32 B) ───────────┐                   ┌── server eph. secret b ──> B = b·G (32 B)
-                                                         ▼                   ▼
-                              shared = a·B = b·A  (never transmitted) ──HKDF-SHA256──> 256-bit AES key
-     server STATIC private key signs the transcript (CertificateVerify) -> proves WHO owns B
-
-  SYMMETRIC PHASE   (every byte afterwards, GB/s per core)
-     [ nonce 12 B ][ ciphertext  (= len(plaintext)) ][ auth tag 16 B ]       AES-256-GCM / ChaCha20-Poly1305
-       └─ unique per message under one key           └─ any flipped bit => tag check fails => message rejected
-
-  FIXED OVERHEAD per standalone message = 32 (eph. pub) + 12 (nonce) + 16 (tag) = 60 B
-  TLS record overhead                   = 5 (header) + 1 (inner type) + 16 (tag) = 22 B per <=16 KB record (0.13%)
+```mermaid
+flowchart TD
+    subgraph Asym["Asymmetric Phase (once per connection, µs-ms CPU)"]
+        CE["Client eph. secret a -> A = a·G (32 B)"] --> Shared["Shared = a·B = b·A (never transmitted)"]
+        SE["Server eph. secret b -> B = b·G (32 B)"] --> Shared
+        Shared -->|"HKDF-SHA256"| Key["256-bit AES Key"]
+        Sign["Server static private key signs transcript (CertificateVerify) -> proves WHO owns B"]
+    end
+    subgraph Sym["Symmetric Phase (every byte afterwards, GB/s per core)"]
+        Key --> Record["AES-256-GCM / ChaCha20-Poly1305: nonce (12 B) | ciphertext (= len(plaintext)) | auth tag (16 B)"]
+        Record --> Notes["Unique nonce per msg; any flipped bit fails tag check. Fixed overhead: 60 B standalone; 22 B per <=16 KB TLS record (0.13%)"]
+    end
 ```
 
 ### The Observability Gap: Where Plaintext Actually Exists

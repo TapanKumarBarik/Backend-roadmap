@@ -179,18 +179,23 @@ Four near-identical symptoms get conflated in incident channels. Distinguish the
 
 A connection's lifetime after the application decides to stop decomposes into: **(1)** application close decision, **(2)** kernel FIN exchange (`≈ 1 RTT` each way), **(3)** the half-close window (data still draining), **(4)** the `TIME_WAIT` quarantine (`60 s`), **(5)** final release of the 4-tuple and the ephemeral port.
 
-```text
-        ACTIVE CLOSER (client)                                   PASSIVE CLOSER (server)
-        ESTABLISHED                                               ESTABLISHED
-        close()  ── FIN seq=x ───────────────────────────────►   CLOSE_WAIT   ◄── waits for server app close()
-        FIN_WAIT_1                                               (kernel ACKs, app not yet told to close)
-                 ◄────────────────────────────── ACK x+1 ────
-        FIN_WAIT_2                                               ... server app drains response ...
-                                                                 close() ── LAST_ACK
-                 ◄────────────────────────────── FIN seq=y ───
-        TIME_WAIT ── ACK y+1 ─────────────────────────────────►  CLOSED
-        ... 60 s quarantine: tuple (src,sport,dst,dport) blocked ...
-        CLOSED  (port is free again)
+```mermaid
+sequenceDiagram
+    participant C as Active Closer (Client)
+    participant S as Passive Closer (Server)
+
+    Note over C,S: Both in ESTABLISHED
+    C->>S: close() -> FIN seq=x
+    Note over C: FIN_WAIT_1
+    Note over S: CLOSE_WAIT (kernel ACKs, waits for app close())
+    S-->>C: ACK x+1
+    Note over C: FIN_WAIT_2
+    Note over S: Server app drains response, calls close() -> LAST_ACK
+    S->>C: FIN seq=y
+    C-->>S: ACK y+1
+    Note over S: CLOSED
+    Note over C: TIME_WAIT (60 s quarantine: 4-tuple blocked)
+    Note over C: CLOSED (port free again)
 ```
 
 | Phase | Who Controls It | Resource Held | Failure Signature |

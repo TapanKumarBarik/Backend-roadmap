@@ -74,10 +74,12 @@ After this lecture you will be able to:
 
 ## Component Anatomy & The Observability Gap
 
-```text
- Partners ──REST/JSON──► API Gateway ──┐
- Mobile/Web ──GraphQL──► BFF ──────────┼── gRPC ──► Orders / Inventory / Pricing / Users
-                                       └──────────►
+```mermaid
+flowchart LR
+    P["Partners"] -->|"REST/JSON"| GW["API Gateway"]
+    M["Mobile / Web"] -->|"GraphQL"| BFF["BFF"]
+    GW -->|"gRPC"| S["Orders / Inventory / Pricing / Users"]
+    BFF -->|"gRPC"| S
 ```
 
 | Vantage | Sees | Misses |

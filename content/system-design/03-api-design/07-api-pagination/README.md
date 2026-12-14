@@ -66,12 +66,10 @@ After this lecture you will be able to:
 > [!pitfall]
 > **Sorting by a non-unique column like `created_at` alone.** Two posts created in the same millisecond share a timestamp; without a unique tie-breaker (`id`) in both the `ORDER BY` and the `WHERE` predicate, boundary rows are silently skipped or repeated.
 
-```text
-GET /feed?limit=20&cursor=eyJ0Ijoi...sig
-        │
-        ▼ decode+verify → WHERE (created_at,id)<(?,?) ORDER BY ... LIMIT 21
-        │
-        ▼ return 20 items + next_cursor (null if <21)
+```mermaid
+flowchart TD
+    R["GET /feed?limit=20&cursor=eyJ0Ijoi...sig"] --> Q["decode+verify -> WHERE (created_at,id)<(?,?) ORDER BY ... LIMIT 21"]
+    Q --> Res["return 20 items + next_cursor (null if <21)"]
 ```
 
 | Vantage | Captures | Hides |

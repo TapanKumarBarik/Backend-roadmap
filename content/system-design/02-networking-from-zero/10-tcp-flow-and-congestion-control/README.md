@@ -184,14 +184,13 @@ $$T_{\text{total}} = T_{\text{handshake}} + T_{\text{slow-start}} + T_{\text{ste
 | **Loss recovery (`T_loss-recovery`)** | Dup-ACK fast retransmit (`~1 RTT`) vs. RTO (`≥ 200 ms`, doubling) | `1 RTT` to seconds | Fix lossy hop, SACK, TLP, pacing |
 | **Receiver stall (`T_receiver-stall`)** | App not draining `Recv-Q`; `rwnd = 0` windows | `0` to seconds | Fix slow consumer, enlarge `tcp_rmem`, backpressure |
 
-```text
- SENDER APP        SENDER KERNEL                NETWORK PATH               RECEIVER KERNEL          RECEIVER APP
- write(buf) ──►  [ Send-Q  ]                                               [ Recv-Q (sk_rmem) ] ──► read(buf)
-                  │ limited by min(cwnd, rwnd)                                   ▲  advertises rwnd in every ACK
-                  ▼                                                              │
-             in-flight bytes ═══════►  routers + queues + loss  ═══════════════►│
-                  ▲                         (cwnd probes this)                   │
-                  └───────────────────────── ACK + window ◄──────────────────────┘
+```mermaid
+flowchart LR
+    SApp["Sender App"] -->|"write(buf)"| SKern["Sender Kernel (Send-Q)"]
+    SKern -->|"in-flight bytes: min(cwnd, rwnd)"| Net["Network Path (routers, queues, loss; cwnd probes)"]
+    Net --> RKern["Receiver Kernel (Recv-Q / sk_rmem)"]
+    RKern -->|"read(buf)"| RApp["Receiver App"]
+    RKern -->|"ACK + advertised rwnd"| SKern
 ```
 
 ### The Observability Gap: Who Sees Which Number?

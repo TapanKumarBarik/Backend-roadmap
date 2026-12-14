@@ -205,17 +205,17 @@ Four pairs of ideas are routinely conflated in design reviews and incident chann
 
 ### Anatomy of One Answer: From Zone File to Browser
 
-```text
- AUTHORITATIVE ZONE (source of truth)                     CACHE LAYERS (each keeps its own countdown)
- +-----------------------------------------+   miss   +--------------------+   +---------------+   +-------------+
- | api.example.com. 300 IN A 198.51.100.10 | -------> | Recursive Resolver | ->| OS Stub Cache | ->| App / JVM / |
- |  ^     ^          ^   ^  ^               |  TTL=300 | (ISP, 8.8.8.8, VPC)|   | (systemd-     |   | Browser     |
- |  |     |          |   |  +-- RDATA       |          | counts 300 -> 0    |   | resolved...)  |   | Pool Cache  |
- |  |     |          |   +---- TYPE         |          +--------------------+   +---------------+   +-------------+
- |  |     |          +-------- CLASS (IN)   |
- |  |     +------------------- TTL (seconds)|     Wire format (RFC 1035): NAME | TYPE(2B) | CLASS(2B) | TTL(4B) | RDLENGTH(2B) | RDATA
- |  +------------------------- NAME         |     TTL is an unsigned 32-bit integer: max 2^32-1 s, practical cap 604,800 s (7 days)
- +-----------------------------------------+
+```mermaid
+flowchart LR
+    subgraph Auth["Authoritative Zone (Source of Truth)"]
+        Rec["Record: api.example.com. 300 IN A 198.51.100.10 (NAME | TTL | CLASS | TYPE | RDATA)"]
+        Wire["Wire format (RFC 1035): NAME | TYPE(2B) | CLASS(2B) | TTL(4B, max 2^32-1 s, practical 7d) | RDLENGTH(2B) | RDATA"]
+    end
+    subgraph Caches["Cache Layers (Each Keeps Its Own Countdown)"]
+        Rec -->|"miss (TTL=300)"| Res["Recursive Resolver (ISP, 8.8.8.8, VPC): counts 300 -> 0"]
+        Res --> OS["OS Stub Cache (systemd-resolved...)"]
+        OS --> App["App / JVM / Browser Pool Cache"]
+    end
 ```
 
 A resolver that fetched the record `T_age` seconds ago reports **`TTL_remaining = TTL_published - T_age`** to its clients, which is why repeating `dig` against a recursive resolver shows a *decaying* number while the same query against the authoritative server always shows the full value.

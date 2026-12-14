@@ -186,22 +186,20 @@ $$T_{\text{TLS 1.3 (0-RTT PSK)}} = (1_{\text{TCP}} + 0_{\text{TLS}} + 1_{\text{H
 
 ### Anatomy of the Three Flights
 
-```text
- CLIENT                                                                                       SERVER
-   │  TCP SYN ─────────────────────────────────────────────────────────────────────────────────>│
-   │<─────────────────────────────────────────────────────────────────────────────── SYN-ACK    │   (1 RTT: TCP)
-   │  ACK + FLIGHT 1  [ClientHello  ~300-600 B  CLEARTEXT]                                       │
-   │     legacy_version 0x0303 | supported_versions [TLS1.3] | cipher_suites (AEAD only)         │
-   │     SNI | ALPN [h2, http/1.1] | supported_groups | key_share X25519 (32 B) | PSK (resume)   │
-   │ ───────────────────────────────────────────────────────────────────────────────────────────>│
-   │                                  server: HKDF(client_share, server_share, transcript) ──>   │
-   │<─ FLIGHT 2  [ServerHello + key_share 32 B  CLEARTEXT]                                       │   (1 RTT: TLS)
-   │             {EncryptedExtensions}{Certificate ~1.5-5 KB}{CertificateVerify ~64-256 B}{Finished 32-48 B}
-   │     client: verify chain + signature + Finished, derive application keys                    │
-   │  FLIGHT 3  {Finished} + {HTTP GET /}   (first request rides in the SAME flight)             │
-   │ ───────────────────────────────────────────────────────────────────────────────────────────>│
-   │<─ {NewSessionTicket} + {HTTP 200 OK ...}                                                    │   (1 RTT: HTTP)
-   Legend: {...} = encrypted with handshake/application traffic keys derived by HKDF
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+
+    C->>S: TCP SYN
+    S-->>C: SYN-ACK (1 RTT: TCP)
+    C->>S: ACK + Flight 1 [ClientHello ~300-600 B CLEARTEXT: TLS1.3, AEAD, SNI, ALPN h2/http1.1, X25519 key_share 32 B, PSK]
+    Note over S: Derive keys: HKDF(client_share, server_share, transcript)
+    S-->>C: Flight 2 [ServerHello + key_share 32 B CLEARTEXT] + {EncryptedExtensions}{Certificate 1.5-5 KB}{CertificateVerify 64-256 B}{Finished 32-48 B} (1 RTT: TLS)
+    Note over C: Verify chain + signature + Finished; derive application keys
+    C->>S: Flight 3 {Finished} + {HTTP GET /} (first request rides in same flight)
+    S-->>C: {NewSessionTicket} + {HTTP 200 OK ...} (1 RTT: HTTP)
+    Note over C,S: Legend: {...} = encrypted with handshake/application traffic keys derived by HKDF
 ```
 
 **Key schedule (RFC 8446 §7.1):** `PSK -> Early Secret -> (EC)DHE -> Handshake Secret -> Master Secret`, each stage `HKDF-Extract`ed and `HKDF-Expand`ed into separate labelled keys (`client/server handshake traffic`, `client/server application traffic`, `resumption`, `exporter`). Separate keys per direction and per phase mean compromising one never reveals another.

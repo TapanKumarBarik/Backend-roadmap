@@ -184,15 +184,21 @@ From [lesson 19](../19-http-status-codes-and-caching/README.md), `Cache-Control:
 
 ### Anatomy of One CDN Request
 
-```text
- USER (Mumbai)                    EDGE PoP (Mumbai)                 SHIELD (optional)              ORIGIN (Virginia)
-   |  TCP+TLS (~5 ms RTT) ------> |                                   |                              |
-   |  GET /img/shoe.jpg           |                                   |                              |
-   |                              |-- HIT? serve from NVMe (~few ms)  |                              |
-   |                              |-- MISS + coalesce --------------->|-- MISS? fetch once ---------->|
-   |                              |<-- 200 + Cache-Control -----------|<-- 200 + body ----------------|
-   |<-- 200 from edge             |  store under cache key            |  warm keep-alive pool        |
- Cache key = scheme+host+path (+ selected query/headers); ignore utm_*/fbclid or hit ratio collapses
+```mermaid
+sequenceDiagram
+    participant U as User (Mumbai)
+    participant E as Edge PoP (Mumbai)
+    participant Sh as Shield (Optional)
+    participant O as Origin (Virginia)
+
+    U->>E: TCP+TLS (~5 ms RTT) + GET /img/shoe.jpg
+    Note over E: HIT? Serve from NVMe (~few ms)
+    E->>Sh: MISS + coalesce
+    Sh->>O: MISS? Fetch once (warm keep-alive pool)
+    O-->>Sh: 200 + body
+    Sh-->>E: 200 + Cache-Control (store under cache key)
+    E-->>U: 200 from edge
+    Note over U,O: Cache key = scheme+host+path (+ selected query/headers); ignore utm_*/fbclid
 ```
 
 ### The Observability Gap: Where CDN Metrics Lie

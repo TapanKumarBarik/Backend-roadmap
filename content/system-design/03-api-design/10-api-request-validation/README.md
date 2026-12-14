@@ -54,20 +54,15 @@ What it is **not:** trusting the browser form, or returning `422` for “email a
 > [!pitfall]
 > **Putting database queries inside Pydantic/schema validators.** Doing `SELECT 1 FROM users WHERE email = ...` inside a schema validator couples parsing to DB I/O, turns state conflicts into `422` instead of `409`, and makes unit testing schemas without a database painful.
 
-```
-POST /signup
-   │
-   ▼
-Gateway / proxy ── body ≤ 1 MB, Content-Type JSON ──► 413 / 415
-   │
-   ▼
-Schema (service edge) ── types, required, formats, ranges ──► 422
-   │
-   ▼
-Domain layer ── is it allowed now? (DB) ──► 409
-   │
-   ▼
-OK — only valid, permitted data arrives
+```mermaid
+flowchart TD
+    R["POST /signup"] --> GW["Gateway / proxy"]
+    GW -->|"body > 1 MB or bad Content-Type"| E1["413 / 415"]
+    GW -->|"body <= 1 MB, Content-Type JSON"| SC["Schema (service edge)"]
+    SC -->|"bad types, required, formats, ranges"| E2["422"]
+    SC -->|"valid shape & ranges"| DM["Domain layer (DB)"]
+    DM -->|"not allowed now"| E3["409"]
+    DM -->|"allowed"| OK["OK: only valid, permitted data arrives"]
 ```
 
 | Layer | Cheap check | Status | What never runs |

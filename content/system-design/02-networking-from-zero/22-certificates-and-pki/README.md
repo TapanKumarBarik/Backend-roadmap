@@ -190,20 +190,18 @@ sequenceDiagram
 
 ### Anatomy of the Trust Chain (What the Server Must Send)
 
-```text
- SENT BY THE SERVER IN THE HANDSHAKE          ALREADY ON THE DEVICE (trust store)
- +----------------------------------+         +----------------------------------+
- | Leaf certificate                 |         | Root X (self-signed)             |
- |   SAN: shop.example.com          |  signs  |   public key                     |
- |   public key                     | <------ |   lives in OS / browser store    |
- |   valid 90 days                  |         |   kept offline / HSM             |
- |   issuer: Intermediate R         |         +----------------------------------+
- +----------------------------------+                      ^
- | Intermediate R                   |                      | signs
- |   public key                     | ---------------------+
- |   issuer: Root X                 |
- +----------------------------------+
- Browser checks: signatures up the chain | SAN match | dates | not revoked | CertificateVerify (owns key)
+```mermaid
+flowchart LR
+    subgraph Device["Already on Device (Trust Store)"]
+        Root["Root X (self-signed) — public key, lives in OS/browser store, kept offline / HSM"]
+    end
+    subgraph Server["Sent by Server in Handshake"]
+        Inter["Intermediate R — public key, issuer: Root X"]
+        Leaf["Leaf cert — SAN: shop.example.com, public key, valid 90d, issuer: Intermediate R"]
+    end
+    Root -->|"signs"| Inter
+    Inter -->|"signs"| Leaf
+    Leaf -.->|"Browser checks: chain signatures, SAN match, dates, not revoked, CertificateVerify"| Device
 ```
 
 *The root is never sent. Omitting the intermediate is the #1 production chain bug: Chrome may hide it via `AIA`/cache; `curl`, Go, Python, and mobile SDKs do not.*

@@ -71,17 +71,18 @@ After this lecture you will be able to:
 
 ### Anatomy of One REST Call
 
-```text
- CLIENT                         EDGE / LAYERS                      ORIGIN
- +------------------+   HTTPS   +------------------+   proxy   +------------------+
- | App / curl / SDK | --------> | CDN + API GW     | --------> | Stateless app    |
- | builds: method + |           | auth, rate limit |           | handler          |
- | URI + headers +  |           | cache (GET)      |           | - parse resource |
- | body (repr.)     | <-------- | ETag / 304       | <-------- | - enforce rules  |
- +------------------+  status   +------------------+  2xx/4xx  | - return repr.   |
-        ^                 +                      |             |   + Link headers  |
-        |            Cache-Control / Vary        |             +------------------+
-        +---- retries only if idempotent --------+
+```mermaid
+sequenceDiagram
+    participant C as Client (App/curl/SDK)
+    participant E as Edge (CDN + API GW)
+    participant O as Origin (Stateless App)
+    C->>E: HTTPS (method + URI + headers + body repr.)
+    Note over E: auth, rate limit, GET cache
+    E->>O: proxy
+    Note over O: parse resource, enforce rules
+    O-->>E: 2xx/4xx + repr. + Link headers
+    E-->>C: status + ETag/304 + Cache-Control/Vary
+    Note over C,E: retries only if idempotent
 ```
 
 | HTTP Method | Meaning | Safe? | Idempotent? |
